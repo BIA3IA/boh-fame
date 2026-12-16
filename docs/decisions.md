@@ -163,3 +163,27 @@ Runtime da `mise.toml`: Node 26.13.1, pnpm 12.29.0. Tutte le dipendenze sono a v
   nelle proposte arriva con M4.
 - **Preferenze del browser**: negozio, dispensa e carta fedeltà scelti sono ricordati in
   `localStorage` (solo id opachi; il server verifica sempre la proprietà).
+
+## Deploy (anticipo di M6) e ruota della fortuna
+
+- **Deploy**: stack Docker Compose unico (`compose.prod.yml`) con Postgres, app, Caddy e backup,
+  come in §24.4.
+  - L'immagine contiene solo i bundle esbuild (`server.js`, `migrate.js`, `seed.js`), il sito
+    compilato e le dipendenze di produzione dell'API (`pnpm deploy --prod`, circa 28 MB di
+    `node_modules`). Niente tsx né sorgenti TypeScript.
+  - A ogni avvio il container applica le migrazioni e riallinea il seed del catalogo, che è
+    idempotente (`SEED_ON_START=true`). I dati demo entrano solo con `DEMO_MODE=true`.
+  - Il seed e le migrazioni bundlati leggono i file da `BOHFAME_SEED_DATA_DIR` e
+    `BOHFAME_MIGRATIONS_DIR`. In sviluppo valgono i percorsi del pacchetto `db`.
+- **Backup**: un servizio `backup` esegue un `pg_dump` (formato custom) ogni notte in `./backups`,
+  con una conservazione di `BACKUP_KEEP_DAYS` giorni. La copia fuori dal VPS resta a carico della
+  proprietaria (§24.6) ed è documentata in `docs/deploy.md`, insieme a ripristino e prova di
+  ripristino.
+- **Ruota della fortuna** (richiesta della proprietaria, oltre la specifica):
+  - Ogni partecipante sceglie un piatto e la ruota decide.
+  - L'estrazione avviene una sola volta sul server, con `pickWheelIndex` e una sorgente casuale
+    iniettata. Ogni browser anima la stessa ruota verso lo stesso spicchio
+    (`wheelTargetRotation`), con un punto d'arrivo deterministico per estrazione.
+  - Con movimento ridotto la ruota si ferma subito.
+  - Il vincitore viene annunciato in una regione `aria-live`, e l'elenco completo dei piatti è
+    sempre leggibile anche senza guardare la ruota.
