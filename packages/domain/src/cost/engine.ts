@@ -141,6 +141,8 @@ export interface EngineInput {
   budget: Budget | null;
   people: number | null;
   evaluationMode: DataSourceType;
+  /** Suggested recheck delay (spec §12.11: default 15 minutes). */
+  recheckMinutes?: number;
 }
 
 export interface EngineResult {
@@ -155,7 +157,6 @@ export interface EngineResult {
   recheckAfter: string;
 }
 
-const RECHECK_MS = 15 * 60 * 1000;
 const ZERO = new D(0);
 
 // ---------------------------------------------------------------------------
@@ -965,7 +966,7 @@ export function computeQuote(input: EngineInput): EngineResult {
   ];
   if (excluded.some((e) => e.reason === "tap_water")) assumptions.push("Acqua del rubinetto ed energia escluse dal costo degli alimenti.");
 
-  let recheck = now.getTime() + RECHECK_MS;
+  let recheck = now.getTime() + (input.recheckMinutes ?? 15) * 60_000;
   for (const p of [...full.used, ...missing.used]) {
     if (p.obs.validUntil) recheck = Math.min(recheck, Math.max(now.getTime(), Date.parse(p.obs.validUntil)));
     const until = p.obs.promotion?.validUntil;
