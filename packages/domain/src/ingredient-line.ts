@@ -294,7 +294,7 @@ export function parseIngredientLine(input: string): ParsedIngredientLine {
 /** Lowercase, apostrophes and spaces normalized, leading articles dropped: the alias key. */
 export function normalizeIngredientName(name: string): string {
   return normalizeSpaces(name.toLowerCase().normalize("NFC"))
-    .replace(/^(?:il|lo|la|i|gli|le|l')\s*/, "")
+    .replace(/^(?:(?:il|lo|la|i|gli|le)\s+|l')/, "")
     .replace(/[.,;:]+$/, "")
     .trim();
 }

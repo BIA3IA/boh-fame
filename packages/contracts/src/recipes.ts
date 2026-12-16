@@ -211,8 +211,10 @@ export const RecipeInput = z
       if (n < 2) ctx.addIssue({ code: "custom", path: ["ingredients"], message: `Il gruppo di alternative "${g}" ha una sola opzione` });
   });
 export type RecipeInput = z.input<typeof RecipeInput>;
+/** RecipeInput after validation (empty strings normalized to null). */
+export type RecipeInputParsed = z.output<typeof RecipeInput>;
 
-export const NewRecipeVersion = z.object({ expectedVersion: z.int().positive(), recipe: RecipeInput });
+export const NewRecipeVersion = z.object({ expectedVersion: z.int().nonnegative(), recipe: RecipeInput });
 export type NewRecipeVersion = z.input<typeof NewRecipeVersion>;
 
 export const RecipeAttribution = z.object({
@@ -258,7 +260,7 @@ export type RecipeVersionRef = z.infer<typeof RecipeVersionRef>;
 
 export const RecipeDetail = RecipeSummary.extend({
   /** Optimistic concurrency token of the recipe (not of the revision). */
-  version: z.int().positive(),
+  version: z.int().nonnegative(),
   currentVersion: RecipeVersionRef,
   /** The revision being shown; differs from currentVersion when an old one is requested. */
   shownVersion: RecipeVersionRef,

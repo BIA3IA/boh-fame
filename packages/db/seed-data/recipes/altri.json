@@ -1,0 +1,289 @@
+[
+  {
+    "slug": "frittata-di-zucchine",
+    "title": "Frittata di zucchine",
+    "description": "Morbida dentro, dorata fuori. Si gira con un piatto e un po' di coraggio.",
+    "yield": "2 persone",
+    "times": { "prep": 10, "cook": 15, "active": 25, "total": 25 },
+    "difficulty": "easy",
+    "categories": ["secondi"],
+    "occasions": ["tutti_i_giorni", "picnic"],
+    "attributes": ["vegetariano", "fornelli"],
+    "ingredients": [
+      "4 uova",
+      "2 zucchine",
+      "30 g di parmigiano reggiano grattugiato",
+      "2 cucchiai di latte",
+      "oppure 2 cucchiai di acqua",
+      "2 cucchiai di olio extravergine d'oliva",
+      "sale q.b.",
+      "pepe nero q.b."
+    ],
+    "steps": [
+      "Lavate le zucchine, tagliatele a rondelle sottili e cuocetele in padella con metà dell'olio per 8 minuti; salate.",
+      "Sbattete le uova con parmigiano, latte (o acqua), sale e pepe, poi unite le zucchine tiepide.",
+      "Scaldate il resto dell'olio nella padella, versate il composto e cuocete a fuoco basso, coperto, per 6-7 minuti.",
+      "Girate la frittata aiutandovi con un piatto e cuocete l'altro lato per 2-3 minuti."
+    ]
+  },
+  {
+    "slug": "pollo-al-limone",
+    "title": "Pollo al limone",
+    "description": "Bocconcini infarinati e una salsina agrumata che si forma in padella.",
+    "yield": "4 persone",
+    "times": { "prep": 10, "cook": 15, "active": 25, "total": 25 },
+    "difficulty": "easy",
+    "categories": ["secondi"],
+    "occasions": ["tutti_i_giorni"],
+    "attributes": ["fornelli"],
+    "ingredients": [
+      "600 g di petto di pollo",
+      "1 e mezzo limone",
+      "farina 00 q.b.",
+      "30 g di burro",
+      "2 cucchiai di olio extravergine d'oliva",
+      "prezzemolo q.b.",
+      "sale q.b."
+    ],
+    "steps": [
+      "Tagliate il pollo a bocconcini e passateli nella farina, scuotendo l'eccesso.",
+      "Rosolateli in padella con olio e burro finché sono dorati su tutti i lati.",
+      "Unite il succo dei limoni e un po' di scorza grattugiata, salate e cuocete 5 minuti finché il fondo diventa una salsa.",
+      "Completate con prezzemolo tritato."
+    ]
+  },
+  {
+    "slug": "polenta-concia",
+    "title": "Polenta concia",
+    "description": "Polenta morbida con formaggio fuso e burro: piatto di montagna, da mangiare subito.",
+    "yield": "4 persone",
+    "times": { "prep": 5, "cook": 50, "active": 50, "total": 55 },
+    "difficulty": "medium",
+    "categories": ["piatti_unici"],
+    "occasions": ["amici", "tutti_i_giorni"],
+    "attributes": ["vegetariano", "fornelli"],
+    "ingredients": [
+      "300 g di farina di mais per polenta",
+      "1,2 l di acqua",
+      "200 g di fontina",
+      "80 g di burro",
+      "50 g di parmigiano reggiano grattugiato",
+      "sale q.b."
+    ],
+    "steps": [
+      "Portate a bollore l'acqua salata e versate la farina a pioggia mescolando con una frusta.",
+      "Cuocete a fuoco basso per circa 45 minuti, mescolando spesso con un cucchiaio di legno.",
+      "Negli ultimi minuti unite la fontina a cubetti e il parmigiano, mescolando finché si sciolgono.",
+      "Fate imbiondire il burro in un pentolino e versatelo sulla polenta appena servita."
+    ]
+  },
+  {
+    "slug": "patate-al-forno",
+    "title": "Patate al forno con rosmarino",
+    "description": "Croccanti fuori e morbide dentro, grazie a una breve sbollentatura.",
+    "yield": "4 persone",
+    "times": { "prep": 15, "cook": 50, "active": 15, "total": 65 },
+    "difficulty": "easy",
+    "categories": ["contorni"],
+    "occasions": ["tutti_i_giorni", "amici"],
+    "attributes": ["vegano", "forno"],
+    "ingredients": [
+      "1 kg di patate",
+      "2 rametti di rosmarino",
+      "2 spicchi d'aglio (facoltativo)",
+      "4 cucchiai di olio extravergine d'oliva",
+      "sale q.b."
+    ],
+    "steps": [
+      "Sbucciate le patate e tagliatele a spicchi. Sbollentatele 5 minuti in acqua salata e scolatele bene.",
+      "Conditele in una teglia con olio, rosmarino, sale ed eventualmente l'aglio in camicia.",
+      "Cuocete in forno a 200 °C per 40-45 minuti, girandole a metà cottura."
+    ]
+  },
+  {
+    "slug": "insalata-di-ceci",
+    "title": "Insalata di ceci, pomodorini e cipolla rossa",
+    "description": "Fresca, senza fornelli, buona anche il giorno dopo.",
+    "yield": "2 persone",
+    "times": { "prep": 10, "cook": 0, "rest": 0, "active": 10, "total": 10 },
+    "difficulty": "very_easy",
+    "categories": ["contorni", "piatti_unici"],
+    "occasions": ["tutti_i_giorni", "picnic"],
+    "attributes": ["vegano", "senza_cottura", "preparabile_in_anticipo"],
+    "ingredients": [
+      "400 g di ceci cotti (sgocciolati)",
+      "200 g di pomodorini",
+      "½ cipolla rossa",
+      "1 cucchiaio di aceto di vino",
+      "3 cucchiai di olio extravergine d'oliva",
+      "basilico q.b.",
+      "sale q.b."
+    ],
+    "steps": [
+      "Sciacquate e scolate i ceci.",
+      "Tagliate i pomodorini a metà e affettate sottilmente la cipolla.",
+      "Condite tutto con olio, aceto, sale e basilico spezzato. Se avete tempo, lasciate insaporire 15 minuti."
+    ]
+  },
+  {
+    "slug": "bruschette-al-pomodoro",
+    "title": "Bruschette al pomodoro",
+    "description": "Pane abbrustolito, pomodoro maturo e un filo d'olio: l'antipasto che mette d'accordo tutti.",
+    "yield": "4 persone",
+    "times": { "prep": 10, "cook": 5, "active": 15, "total": 15 },
+    "difficulty": "very_easy",
+    "categories": ["antipasti", "aperitivi_snack"],
+    "occasions": ["amici", "picnic"],
+    "attributes": ["vegano", "forno"],
+    "ingredients": [
+      "8 fette di pane casereccio",
+      "4 pomodori ramati",
+      "1 spicchio d'aglio",
+      "basilico q.b.",
+      "olio extravergine d'oliva q.b.",
+      "sale q.b."
+    ],
+    "steps": [
+      "Tagliate i pomodori a dadini, conditeli con sale, olio e basilico e lasciateli riposare mentre tostate il pane.",
+      "Abbrustolite le fette di pane in forno o su una griglia finché sono dorate.",
+      "Strofinate il pane caldo con l'aglio e distribuite sopra i pomodori."
+    ]
+  },
+  {
+    "slug": "hummus-di-ceci",
+    "title": "Hummus di ceci",
+    "description": "Crema di ceci e tahina da intingere: pronta in cinque minuti con il frullatore.",
+    "yield": "400 g",
+    "times": { "prep": 10, "cook": 0, "active": 10, "total": 10 },
+    "difficulty": "very_easy",
+    "categories": ["aperitivi_snack", "antipasti"],
+    "occasions": ["amici", "picnic"],
+    "attributes": ["vegano", "senza_cottura", "frullatore", "preparabile_in_anticipo"],
+    "ingredients": [
+      "400 g di ceci cotti (sgocciolati)",
+      "2 cucchiai di tahina",
+      "1 limone",
+      "1 spicchio d'aglio",
+      "3-4 cucchiai di acqua fredda",
+      "3 cucchiai di olio extravergine d'oliva",
+      "paprika dolce q.b.",
+      "sale q.b."
+    ],
+    "steps": [
+      "Frullate ceci, tahina, succo di limone, aglio e sale.",
+      "Aggiungete l'acqua un cucchiaio alla volta e l'olio, frullando finché la crema è liscia.",
+      "Servite con un filo d'olio e una spolverata di paprika."
+    ]
+  },
+  {
+    "slug": "focaccia-a-lunga-lievitazione",
+    "title": "Focaccia a lunga lievitazione",
+    "description": "Poco lievito e tante ore in frigo: lavoro attivo minimo, risultato alveolato.",
+    "yield": "una teglia 30×40 cm",
+    "times": { "prep": 20, "cook": 25, "rest": 960, "active": 25, "total": 1005 },
+    "difficulty": "easy",
+    "categories": ["aperitivi_snack", "antipasti"],
+    "occasions": ["amici", "picnic"],
+    "attributes": ["vegano", "forno"],
+    "ingredients": [
+      "500 g di farina 0",
+      "380 ml di acqua",
+      "2-3 g di lievito di birra secco",
+      "12 g di sale",
+      "Per la superficie:",
+      "40 ml di olio extravergine d'oliva",
+      "50 ml di acqua",
+      "sale grosso q.b."
+    ],
+    "steps": [
+      "Sciogliete il lievito nell'acqua, aggiungete la farina e mescolate; dopo 15 minuti unite il sale e impastate brevemente.",
+      "Coprite e lasciate in frigorifero per 12-16 ore.",
+      "Riportate l'impasto a temperatura ambiente, stendetelo nella teglia unta e lasciatelo lievitare ancora 2 ore.",
+      "Premete con le dita per formare i buchi, irrorate con l'emulsione di olio e acqua e il sale grosso.",
+      "Cuocete in forno già caldo a 230 °C per 20-25 minuti."
+    ]
+  },
+  {
+    "slug": "biscotti-di-frolla",
+    "title": "Biscotti di frolla al limone",
+    "description": "Frolla classica con scorza di limone: da tagliare con le formine che avete.",
+    "yield": "30 biscotti",
+    "times": { "prep": 20, "cook": 12, "rest": 30, "active": 30, "total": 62 },
+    "difficulty": "easy",
+    "categories": ["dolci", "colazioni_merende"],
+    "occasions": ["natale", "tutti_i_giorni"],
+    "attributes": ["vegetariano", "forno"],
+    "ingredients": [
+      "250 g di farina 00",
+      "125 g di burro freddo",
+      "100 g di zucchero",
+      "1 uovo",
+      "1 tuorlo",
+      "1 limone non trattato (solo la scorza)",
+      "1 pizzico di sale"
+    ],
+    "steps": [
+      "Lavorate rapidamente farina, burro a pezzetti e sale fino a ottenere un composto sabbioso.",
+      "Unite zucchero, uovo, tuorlo e scorza di limone e impastate solo finché l'impasto è compatto.",
+      "Avvolgete nella pellicola e fate riposare in frigorifero per 30 minuti.",
+      "Stendete a 4-5 mm, ritagliate i biscotti e cuoceteli a 180 °C per 10-12 minuti, finché i bordi sono appena dorati."
+    ]
+  },
+  {
+    "slug": "torta-di-mele",
+    "title": "Torta di mele soffice",
+    "description": "La torta da colazione: tante mele e un impasto semplice.",
+    "yield": "8 porzioni",
+    "times": { "prep": 20, "cook": 45, "active": 20, "total": 65 },
+    "difficulty": "easy",
+    "categories": ["dolci", "colazioni_merende"],
+    "occasions": ["tutti_i_giorni", "compleanno"],
+    "attributes": ["vegetariano", "forno"],
+    "ingredients": [
+      "2-3 mele",
+      "3 uova",
+      "150 g di zucchero",
+      "250 g di farina 00",
+      "100 g di burro fuso",
+      "120 ml di latte",
+      "1 bustina di lievito per dolci (16 g)",
+      "1 limone non trattato (solo la scorza)",
+      "zucchero a velo q.b. (facoltativo)"
+    ],
+    "steps": [
+      "Sbucciate le mele, tagliatele a fettine e bagnatele con un po' di succo di limone.",
+      "Montate le uova con lo zucchero finché sono chiare e spumose.",
+      "Unite burro fuso, latte e scorza di limone, poi la farina setacciata con il lievito.",
+      "Versate in una tortiera da 24 cm, aggiungete le mele e cuocete a 180 °C per circa 45 minuti. Fate la prova stecchino."
+    ]
+  },
+  {
+    "slug": "tiramisu",
+    "title": "Tiramisù",
+    "description": "Savoiardi, caffè e crema al mascarpone. Meglio se fatto la sera prima.",
+    "yield": "6 persone",
+    "times": { "prep": 30, "cook": 0, "rest": 240, "active": 30, "total": 270 },
+    "difficulty": "medium",
+    "categories": ["dolci"],
+    "occasions": ["amici", "compleanno", "san_valentino"],
+    "attributes": ["vegetariano", "senza_cottura", "preparabile_in_anticipo"],
+    "ingredients": [
+      "Per la crema:",
+      "4 uova",
+      "100 g di zucchero",
+      "500 g di mascarpone",
+      "Per la bagna:",
+      "300 ml di caffè",
+      "1 cucchiaio di zucchero",
+      "Per comporre:",
+      "300 g di savoiardi",
+      "cacao amaro in polvere q.b."
+    ],
+    "steps": [
+      "Preparate il caffè, zuccheratelo e lasciatelo raffreddare.",
+      "Montate i tuorli con lo zucchero, poi unite il mascarpone. A parte montate gli albumi a neve e incorporateli delicatamente.",
+      "Bagnate velocemente i savoiardi nel caffè e disponeteli in una pirofila; alternate strati di savoiardi e crema.",
+      "Finite con la crema e lasciate in frigorifero almeno 4 ore. Spolverate di cacao prima di servire."
+    ]
+  }
+]

@@ -9,3 +9,6 @@ export function createDb(databaseUrl: string, options: { max?: number } = {}) {
   const db = drizzle(client, { schema });
   return { db, close: () => client.end({ timeout: 5 }) };
 }
+
+/** A transaction handle; accepted wherever a Database is. */
+export type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];

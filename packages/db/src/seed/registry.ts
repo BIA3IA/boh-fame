@@ -39,6 +39,17 @@ export const RECIPE_SOURCES: RecipeSourceSeed[] = [
     parserVersion: null,
   },
   {
+    key: "boh-fame",
+    name: "Boh, fame.",
+    allowedHosts: [],
+    status: "enabled",
+    // Original recipes written for this project: public catalog, nothing fetched.
+    permissions: { ...OFF, storePrivateAllowed: true, publishMetadataAllowed: true, publishInstructionsAllowed: true, publishImagesAllowed: true },
+    limits: DEFAULT_LIMITS,
+    rightsReference: "Testi originali scritti per Boh, fame. (packages/db/seed-data/recipes)",
+    parserVersion: null,
+  },
+  {
     key: "giallozafferano",
     name: "GialloZafferano",
     allowedHosts: ["www.giallozafferano.it", "ricette.giallozafferano.it"],

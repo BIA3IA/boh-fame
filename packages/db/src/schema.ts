@@ -1,15 +1,18 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   check,
   index,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -166,6 +169,224 @@ export const salesContexts = pgTable(
     check("sales_contexts_private_owner", sql`${t.scope} = 'public' or ${t.ownerPrincipalId} is not null`),
     check("sales_contexts_currency", sql`${t.currency} = 'EUR'`),
   ],
+);
+
+// ---------------------------------------------------------------------------
+// Recipes and normalization (spec §19.3)
+// ---------------------------------------------------------------------------
+
+const NIL_UUID = sql.raw("'00000000-0000-0000-0000-000000000000'::uuid");
+const qty = (name: string) => numeric(name, { precision: 20, scale: 6 });
+
+export const dimension = pgEnum("dimension", ["mass", "volume", "count"]);
+export const unit = pgEnum("unit", ["mg", "g", "kg", "ml", "cl", "l", "piece"]);
+export const recipeVisibility = pgEnum("recipe_visibility", ["public_curated", "private", "room_shared"]);
+export const recipeStatus = pgEnum("recipe_status", ["draft", "needs_review", "ready", "archived"]);
+export const difficulty = pgEnum("difficulty", ["very_easy", "easy", "medium", "hard", "unknown"]);
+export const yieldKind = pgEnum("yield_kind", ["servings", "pieces", "weight", "unknown"]);
+export const quantityKind = pgEnum("quantity_kind", ["exact", "range", "to_taste", "unspecified"]);
+export const scalingStrategy = pgEnum("scaling_strategy", ["linear", "fixed", "to_taste", "manual"]);
+export const resolutionStatus = pgEnum("resolution_status", ["confirmed", "inferred", "unresolved"]);
+export const tagType = pgEnum("tag_type", ["category", "occasion", "attribute"]);
+export const aliasStatus = pgEnum("alias_status", ["approved", "pending", "rejected"]);
+
+/** Canonical ingredient (spec §9.1): not a product, not a barcode. */
+export const ingredients = pgTable("ingredients", {
+  id: id(),
+  key: text("key").notNull().unique(),
+  canonicalName: text("canonical_name").notNull(),
+  baseDimension: dimension("base_dimension"),
+  attributes: jsonb("attributes").notNull().default(sql`'{}'::jsonb`),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/**
+ * Reviewed synonyms. The same alias may point to several ingredients: that is an
+ * ambiguity to show, never one to resolve implicitly (spec §19.3).
+ */
+export const ingredientAliases = pgTable(
+  "ingredient_aliases",
+  {
+    id: id(),
+    aliasNormalized: text("alias_normalized").notNull(),
+    locale: text("locale").notNull().default("it"),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id, { onDelete: "cascade" }),
+    scope: scope("scope").notNull().default("public"),
+    ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
+    status: aliasStatus("status").notNull().default("approved"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("ingredient_aliases_uq").on(t.aliasNormalized, t.ingredientId, t.ownerPrincipalId).nullsNotDistinct(),
+    index("ingredient_aliases_alias_idx").on(t.aliasNormalized),
+    check("ingredient_aliases_private_owner", sql`(${t.scope} = 'public') = (${t.ownerPrincipalId} is null)`),
+  ],
+);
+
+export const recipes = pgTable(
+  "recipes",
+  {
+    id: id(),
+    /** null for public curated recipes; otherwise the private owner. */
+    ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
+    visibility: recipeVisibility("visibility").notNull(),
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => recipeSources.id),
+    canonicalUrl: text("canonical_url"),
+    /** Stable key inside the source (seed slug, external id). */
+    externalId: text("external_id"),
+    slug: text("slug").notNull(),
+    status: recipeStatus("status").notNull().default("ready"),
+    /** Set right after the first revision is inserted, in the same transaction. */
+    currentVersionId: uuid("current_version_id").references((): AnyPgColumn => recipeVersions.id, { onDelete: "set null" }),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("recipes_owner_idx").on(t.ownerPrincipalId),
+    index("recipes_visibility_idx").on(t.visibility, t.status),
+    // Dedupe per scope (spec §8.6): the public catalog counts as one scope (null owner).
+    uniqueIndex("recipes_source_external_uq")
+      .on(t.sourceId, t.externalId, sql`coalesce(${t.ownerPrincipalId}, ${NIL_UUID})`)
+      .where(sql`${t.externalId} is not null`),
+    uniqueIndex("recipes_url_scope_uq")
+      .on(t.canonicalUrl, sql`coalesce(${t.ownerPrincipalId}, ${NIL_UUID})`)
+      .where(sql`${t.canonicalUrl} is not null`),
+    check("recipes_owner_visibility", sql`(${t.visibility} = 'public_curated') = (${t.ownerPrincipalId} is null)`),
+  ],
+);
+
+/** Immutable revision: never updated in place (spec §19.1). */
+export const recipeVersions = pgTable(
+  "recipe_versions",
+  {
+    id: id(),
+    recipeId: uuid("recipe_id")
+      .notNull()
+      .references(() => recipes.id, { onDelete: "cascade" }),
+    revision: integer("revision").notNull(),
+    title: text("title").notNull(),
+    description: text("description"),
+    language: text("language").notNull().default("it"),
+    author: text("author"),
+    yieldRaw: text("yield_raw"),
+    yieldKind: yieldKind("yield_kind").notNull(),
+    yieldValue: qty("yield_value"),
+    prepMinutes: integer("prep_minutes"),
+    cookMinutes: integer("cook_minutes"),
+    restMinutes: integer("rest_minutes"),
+    activeMinutes: integer("active_minutes"),
+    totalMinutes: integer("total_minutes"),
+    totalIsDerived: boolean("total_is_derived").notNull().default(false),
+    difficulty: difficulty("difficulty").notNull().default("unknown"),
+    imageUrl: text("image_url"),
+    imageAlt: text("image_alt"),
+    /** Adapter, parser version, import date, content hash... (spec §7.2 Provenienza). */
+    provenance: jsonb("provenance").notNull().default(sql`'{}'::jsonb`),
+    contentHash: text("content_hash").notNull(),
+    createdByPrincipalId: uuid("created_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("recipe_versions_revision_uq").on(t.recipeId, t.revision),
+    check("recipe_versions_title_len", sql`char_length(${t.title}) between 1 and 160`),
+    check("recipe_versions_yield_unknown", sql`${t.yieldKind} <> 'unknown' or ${t.yieldValue} is null`),
+    check("recipe_versions_yield_positive", sql`${t.yieldValue} is null or ${t.yieldValue} > 0`),
+  ],
+);
+
+export const recipeIngredients = pgTable(
+  "recipe_ingredients",
+  {
+    id: id(),
+    recipeVersionId: uuid("recipe_version_id")
+      .notNull()
+      .references(() => recipeVersions.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    section: text("section"),
+    rawText: text("raw_text").notNull(),
+    name: text("name").notNull(),
+    ingredientId: uuid("ingredient_id").references(() => ingredients.id),
+    resolutionStatus: resolutionStatus("resolution_status").notNull().default("unresolved"),
+    quantityKind: quantityKind("quantity_kind").notNull(),
+    quantityMin: qty("quantity_min"),
+    quantityMax: qty("quantity_max"),
+    unit: unit("unit"),
+    unitText: text("unit_text"),
+    preparationNote: text("preparation_note"),
+    optional: boolean("optional").notNull().default(false),
+    alternativeGroup: text("alternative_group"),
+    scaling: scalingStrategy("scaling").notNull().default("linear"),
+  },
+  (t) => [
+    uniqueIndex("recipe_ingredients_position_uq").on(t.recipeVersionId, t.position),
+    index("recipe_ingredients_ingredient_idx").on(t.ingredientId),
+    check("recipe_ingredients_qty_nonneg", sql`coalesce(${t.quantityMin}, 0) >= 0 and coalesce(${t.quantityMax}, 0) >= 0`),
+    check("recipe_ingredients_qty_order", sql`${t.quantityMin} is null or ${t.quantityMax} is null or ${t.quantityMin} <= ${t.quantityMax}`),
+    check(
+      "recipe_ingredients_qty_kind",
+      sql`(${t.quantityKind} in ('exact', 'range')) = (${t.quantityMin} is not null and ${t.quantityMax} is not null)`,
+    ),
+  ],
+);
+
+export const recipeSteps = pgTable(
+  "recipe_steps",
+  {
+    id: id(),
+    recipeVersionId: uuid("recipe_version_id")
+      .notNull()
+      .references(() => recipeVersions.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    section: text("section"),
+    text: text("text").notNull(),
+    timerSeconds: integer("timer_seconds"),
+  },
+  (t) => [uniqueIndex("recipe_steps_position_uq").on(t.recipeVersionId, t.position)],
+);
+
+export const tags = pgTable(
+  "tags",
+  {
+    id: id(),
+    type: tagType("type").notNull(),
+    slug: text("slug").notNull(),
+    label: text("label").notNull(),
+  },
+  (t) => [uniqueIndex("tags_type_slug_uq").on(t.type, t.slug)],
+);
+
+/** Tags belong to a revision, so an old revision keeps its taxonomy. */
+export const recipeVersionTags = pgTable(
+  "recipe_version_tags",
+  {
+    recipeVersionId: uuid("recipe_version_id")
+      .notNull()
+      .references(() => recipeVersions.id, { onDelete: "cascade" }),
+    tagId: uuid("tag_id")
+      .notNull()
+      .references(() => tags.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.recipeVersionId, t.tagId] }), index("recipe_version_tags_tag_idx").on(t.tagId)],
+);
+
+export const favorites = pgTable(
+  "favorites",
+  {
+    principalId: uuid("principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    recipeId: uuid("recipe_id")
+      .notNull()
+      .references(() => recipes.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.principalId, t.recipeId] })],
 );
 
 // ---------------------------------------------------------------------------

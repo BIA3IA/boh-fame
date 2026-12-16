@@ -1,0 +1,216 @@
+[
+  {
+    "slug": "spaghetti-aglio-olio-peperoncino",
+    "title": "Spaghetti aglio, olio e peperoncino",
+    "description": "Il piatto di mezzanotte: pochi ingredienti, dieci minuti, nessuna scusa.",
+    "yield": "2 persone",
+    "times": { "prep": 5, "cook": 10, "active": 15, "total": 15 },
+    "difficulty": "very_easy",
+    "categories": ["primi"],
+    "occasions": ["tutti_i_giorni", "cena_in_coppia"],
+    "attributes": ["vegano", "fornelli"],
+    "ingredients": [
+      "180 g di spaghetti",
+      "2 spicchi d'aglio",
+      "4 cucchiai di olio extravergine d'oliva",
+      "1 peperoncino fresco",
+      "prezzemolo q.b.",
+      "sale q.b."
+    ],
+    "steps": [
+      "Portate a bollore abbondante acqua, salatela e cuocete gli spaghetti.",
+      "Nel frattempo sbucciate l'aglio e tagliatelo a fettine sottili; affettate il peperoncino.",
+      "Scaldate l'olio in una padella larga a fuoco basso con aglio e peperoncino: l'aglio deve diventare appena dorato, non scuro.",
+      "Scolate la pasta al dente tenendo da parte un mestolo d'acqua di cottura.",
+      "Saltate gli spaghetti in padella con un goccio d'acqua di cottura finché il condimento li vela, poi completate con prezzemolo tritato."
+    ]
+  },
+  {
+    "slug": "pasta-al-pomodoro-e-basilico",
+    "title": "Pasta al pomodoro e basilico",
+    "description": "Sugo semplice di passata, cotto quanto basta perché perda l'acidità.",
+    "yield": "4 persone",
+    "times": { "prep": 10, "cook": 30, "active": 15, "total": 40 },
+    "difficulty": "easy",
+    "categories": ["primi"],
+    "occasions": ["tutti_i_giorni"],
+    "attributes": ["vegetariano", "fornelli"],
+    "ingredients": [
+      "360 g di pasta corta",
+      "700 g di passata di pomodoro",
+      "½ cipolla",
+      "3 cucchiai di olio extravergine d'oliva",
+      "basilico q.b.",
+      "sale q.b.",
+      "40 g di parmigiano reggiano grattugiato (facoltativo)"
+    ],
+    "steps": [
+      "Tritate finemente la cipolla e fatela appassire nell'olio a fuoco dolce per 5 minuti.",
+      "Unite la passata, salate e cuocete a fuoco basso, semicoperto, per circa 25 minuti.",
+      "Cuocete la pasta in acqua salata e scolatela al dente.",
+      "Spegnete il sugo, aggiungete il basilico spezzato a mano e condite la pasta. Il parmigiano si aggiunge in tavola."
+    ]
+  },
+  {
+    "slug": "risotto-alla-milanese",
+    "title": "Risotto alla milanese",
+    "description": "Zafferano, burro e un brodo buono: il risotto di casa a Milano.",
+    "yield": "4 persone",
+    "times": { "prep": 10, "cook": 20, "active": 30, "total": 30 },
+    "difficulty": "medium",
+    "categories": ["primi"],
+    "occasions": ["tutti_i_giorni", "amici"],
+    "attributes": ["fornelli"],
+    "ingredients": [
+      "320 g di riso carnaroli",
+      "1-1,2 l di brodo di carne",
+      "1 bustina di zafferano in polvere",
+      "Per la tostatura:",
+      "½ cipolla",
+      "30 g di burro",
+      "100 ml di vino bianco secco",
+      "Per la mantecatura:",
+      "40 g di burro",
+      "60 g di parmigiano reggiano grattugiato",
+      "sale q.b."
+    ],
+    "steps": [
+      "Scaldate il brodo e tenetelo a fuoco minimo. Sciogliete lo zafferano in un mestolo di brodo.",
+      "Tritate la cipolla e fatela appassire con il primo burro.",
+      "Aggiungete il riso e tostatelo per 2 minuti mescolando, poi sfumate con il vino.",
+      "Portate a cottura aggiungendo il brodo un mestolo alla volta, per circa 17 minuti. A metà cottura unite lo zafferano.",
+      "Togliete dal fuoco, mantecate con il burro freddo e il parmigiano, regolate di sale e lasciate riposare un minuto coperto."
+    ]
+  },
+  {
+    "slug": "spaghetti-alla-carbonara",
+    "title": "Spaghetti alla carbonara",
+    "description": "Guanciale croccante e crema di tuorli e pecorino, senza panna.",
+    "yield": "4 persone",
+    "times": { "prep": 10, "cook": 15, "active": 25, "total": 25 },
+    "difficulty": "medium",
+    "categories": ["primi"],
+    "occasions": ["tutti_i_giorni", "cena_in_coppia", "amici"],
+    "attributes": ["fornelli"],
+    "ingredients": [
+      "360 g di spaghetti",
+      "150 g di guanciale",
+      "4 tuorli",
+      "1 uovo",
+      "60 g di pecorino romano grattugiato",
+      "pepe nero q.b.",
+      "sale q.b."
+    ],
+    "steps": [
+      "Tagliate il guanciale a listarelle e rosolatelo in padella senza grassi finché è croccante; spegnete.",
+      "In una ciotola sbattete tuorli, uovo, pecorino e abbondante pepe.",
+      "Cuocete gli spaghetti in acqua poco salata e scolateli al dente, tenendo da parte un po' d'acqua di cottura.",
+      "Fuori dal fuoco, versate la pasta nella padella del guanciale, poi la crema di uova: mescolate in fretta aggiungendo acqua di cottura finché la salsa è cremosa e non rappresa."
+    ]
+  },
+  {
+    "slug": "vellutata-di-zucca",
+    "title": "Vellutata di zucca",
+    "description": "Zucca, patata e un po' di zenzero: liscia e calda, perfetta a fine ottobre.",
+    "yield": "4 persone",
+    "times": { "prep": 15, "cook": 30, "active": 20, "total": 45 },
+    "difficulty": "easy",
+    "categories": ["primi"],
+    "occasions": ["tutti_i_giorni", "halloween"],
+    "attributes": ["vegetariano", "fornelli", "frullatore", "una_pentola"],
+    "ingredients": [
+      "1 kg di zucca",
+      "1 patata",
+      "1 cipolla",
+      "800 ml di brodo vegetale",
+      "2 cucchiai di olio extravergine d'oliva",
+      "1 cucchiaino di zenzero fresco grattugiato (facoltativo)",
+      "100 ml di panna da cucina (facoltativo)",
+      "sale q.b.",
+      "pepe nero q.b."
+    ],
+    "steps": [
+      "Pulite la zucca eliminando buccia e semi e tagliatela a cubetti; fate lo stesso con la patata.",
+      "Affettate la cipolla e fatela appassire nell'olio in una pentola capiente.",
+      "Unite zucca, patata ed eventualmente lo zenzero, coprite con il brodo caldo e cuocete 25-30 minuti.",
+      "Frullate fino a ottenere una crema liscia, regolate di sale e pepe e, se volete, aggiungete la panna."
+    ]
+  },
+  {
+    "slug": "minestrone-di-verdure",
+    "title": "Minestrone di verdure",
+    "description": "Una pentola, tante verdure e una crosta di parmigiano se ce l'avete.",
+    "yield": "6 persone",
+    "times": { "prep": 25, "cook": 60, "active": 30, "total": 85 },
+    "difficulty": "easy",
+    "categories": ["primi", "piatti_unici"],
+    "occasions": ["tutti_i_giorni"],
+    "attributes": ["fornelli", "una_pentola", "preparabile_in_anticipo"],
+    "ingredients": [
+      "2 carote",
+      "2 coste di sedano",
+      "1 cipolla",
+      "2 patate",
+      "2 zucchine",
+      "200 g di fagiolini",
+      "400 g di fagioli borlotti cotti (sgocciolati)",
+      "200 g di pomodori pelati",
+      "2 l di acqua",
+      "1 crosta di parmigiano reggiano (facoltativo)",
+      "150 g di pasta corta (facoltativo)",
+      "4 cucchiai di olio extravergine d'oliva",
+      "sale q.b."
+    ],
+    "steps": [
+      "Lavate e tagliate tutte le verdure a dadini di dimensioni simili.",
+      "In una pentola capiente fate insaporire cipolla, carota e sedano nell'olio per 5 minuti.",
+      "Aggiungete le altre verdure, i pelati, l'acqua e la crosta di parmigiano se la usate; salate.",
+      "Cuocete a fuoco basso, coperto, per circa un'ora. Negli ultimi 15 minuti unite i borlotti.",
+      "Se volete un minestrone più sostanzioso, cuocete la pasta direttamente nella pentola negli ultimi minuti."
+    ]
+  },
+  {
+    "slug": "lasagne-alla-bolognese",
+    "title": "Lasagne alla bolognese",
+    "description": "Ragù cotto a lungo, besciamella fatta in casa e tanta pazienza: il piatto delle domeniche.",
+    "yield": "8 persone",
+    "times": { "prep": 60, "cook": 200, "active": 90, "total": 260 },
+    "difficulty": "hard",
+    "categories": ["primi"],
+    "occasions": ["amici", "natale", "compleanno"],
+    "attributes": ["forno", "fornelli", "preparabile_in_anticipo"],
+    "ingredients": [
+      "Per il ragù:",
+      "300 g di carne macinata di manzo",
+      "200 g di carne macinata di maiale",
+      "1 carota",
+      "1 costa di sedano",
+      "1 cipolla",
+      "150 ml di vino rosso",
+      "700 g di passata di pomodoro",
+      "3 cucchiai di olio extravergine d'oliva",
+      "sale q.b.",
+      "Per la besciamella:",
+      "1 l di latte intero",
+      "80 g di burro",
+      "80 g di farina 00",
+      "noce moscata q.b.",
+      "Per comporre:",
+      "500 g di sfoglia per lasagne",
+      "150 g di parmigiano reggiano grattugiato",
+      "30 g di burro"
+    ],
+    "steps": [
+      "Per il ragù:",
+      "Tritate carota, sedano e cipolla e fateli appassire nell'olio.",
+      "Unite le carni e rosolatele bene a fuoco vivace, poi sfumate con il vino.",
+      "Aggiungete la passata, salate e cuocete a fuoco minimo, coperto, per almeno 2 ore e mezza.",
+      "Per la besciamella:",
+      "Sciogliete il burro, aggiungete la farina e cuocete 2 minuti mescolando.",
+      "Versate il latte caldo a filo, sempre mescolando, e cuocete finché la salsa vela il cucchiaio. Profumate con noce moscata.",
+      "Per comporre:",
+      "In una teglia alternate besciamella, sfoglia, ragù e parmigiano fino a esaurire gli ingredienti; finite con ragù, besciamella e parmigiano.",
+      "Distribuite il burro a fiocchetti e cuocete in forno a 180 °C per circa 40 minuti. Lasciate riposare 15 minuti prima di tagliare."
+    ]
+  }
+]

@@ -1,4 +1,5 @@
 import { createDb } from "../client.ts";
+import { seedCatalog, seedIngredients, seedTags } from "../seed/catalog.ts";
 import { seedDemo, seedRegistry } from "../seed/index.ts";
 
 const url = process.env.DATABASE_URL;
@@ -9,6 +10,12 @@ if (!url) {
 const { db, close } = createDb(url, { max: 1 });
 try {
   await seedRegistry(db);
+  await seedTags(db);
+  const ingredients = await seedIngredients(db);
+  const catalog = await seedCatalog(db);
+  console.log(
+    `Ingredienti: ${ingredients}. Ricette: ${catalog.created} nuove, ${catalog.revised} aggiornate, ${catalog.unchanged} invariate.`,
+  );
   if (process.env.DEMO_MODE === "true") {
     await seedDemo(db);
     console.log("Registro fonti e dati demo inseriti.");

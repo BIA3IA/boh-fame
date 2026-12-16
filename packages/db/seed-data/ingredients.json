@@ -1,0 +1,1125 @@
+[
+ {
+  "key": "acqua",
+  "name": "acqua",
+  "dimension": "volume",
+  "aliases": [
+   "acqua calda",
+   "acqua fredda",
+   "acqua frizzante",
+   "acqua tiepida"
+  ]
+ },
+ {
+  "key": "sale-fino",
+  "name": "sale fino",
+  "dimension": "mass",
+  "aliases": [
+   "sale"
+  ]
+ },
+ {
+  "key": "sale-grosso",
+  "name": "sale grosso",
+  "dimension": "mass",
+  "aliases": []
+ },
+ {
+  "key": "pepe-nero",
+  "name": "pepe nero",
+  "dimension": "mass",
+  "aliases": [
+   "pepe",
+   "pepe macinato",
+   "pepe nero macinato"
+  ]
+ },
+ {
+  "key": "olio-evo",
+  "name": "olio extravergine d'oliva",
+  "dimension": "volume",
+  "aliases": [
+   "olio",
+   "olio d'oliva extravergine",
+   "olio di oliva extravergine",
+   "olio evo",
+   "olio extra vergine d'oliva",
+   "olio extravergine di oliva"
+  ]
+ },
+ {
+  "key": "olio-semi",
+  "name": "olio di semi",
+  "dimension": "volume",
+  "aliases": [
+   "olio di arachidi",
+   "olio di girasole",
+   "olio di semi di girasole",
+   "olio per friggere"
+  ]
+ },
+ {
+  "key": "aceto-vino",
+  "name": "aceto di vino",
+  "dimension": "volume",
+  "aliases": [
+   "aceto",
+   "aceto di vino bianco",
+   "aceto di vino rosso"
+  ]
+ },
+ {
+  "key": "aceto-balsamico",
+  "name": "aceto balsamico",
+  "dimension": "volume",
+  "aliases": [
+   "aceto balsamico di modena"
+  ]
+ },
+ {
+  "key": "burro",
+  "name": "burro",
+  "dimension": "mass",
+  "aliases": [
+   "burro a temperatura ambiente",
+   "burro freddo",
+   "burro fuso",
+   "burro morbido"
+  ]
+ },
+ {
+  "key": "uovo",
+  "name": "uovo",
+  "dimension": "count",
+  "aliases": [
+   "uova",
+   "uova grandi",
+   "uova intere",
+   "uova medie",
+   "uovo intero"
+  ]
+ },
+ {
+  "key": "tuorlo",
+  "name": "tuorlo",
+  "dimension": "count",
+  "aliases": [
+   "tuorli",
+   "tuorli d'uovo",
+   "tuorlo d'uovo"
+  ]
+ },
+ {
+  "key": "albume",
+  "name": "albume",
+  "dimension": "count",
+  "aliases": [
+   "albumi",
+   "chiara d'uovo",
+   "chiare d'uovo"
+  ]
+ },
+ {
+  "key": "latte-intero",
+  "name": "latte intero",
+  "dimension": "volume",
+  "aliases": [
+   "latte",
+   "latte fresco",
+   "latte fresco intero"
+  ]
+ },
+ {
+  "key": "latte-parzialmente-scremato",
+  "name": "latte parzialmente scremato",
+  "dimension": "volume",
+  "aliases": []
+ },
+ {
+  "key": "bevanda-soia",
+  "name": "bevanda di soia",
+  "dimension": "volume",
+  "aliases": [
+   "latte di soia"
+  ]
+ },
+ {
+  "key": "panna-fresca",
+  "name": "panna fresca liquida",
+  "dimension": "volume",
+  "aliases": [
+   "panna",
+   "panna da montare",
+   "panna fresca",
+   "panna liquida"
+  ]
+ },
+ {
+  "key": "panna-cucina",
+  "name": "panna da cucina",
+  "dimension": "volume",
+  "aliases": [
+   "panna",
+   "panna da cucina uht"
+  ]
+ },
+ {
+  "key": "mascarpone",
+  "name": "mascarpone",
+  "dimension": "mass",
+  "aliases": []
+ },
+ {
+  "key": "ricotta",
+  "name": "ricotta",
+  "dimension": "mass",
+  "aliases": [
+   "ricotta fresca",
+   "ricotta vaccina"
+  ]
+ },
+ {
+  "key": "mozzarella",
+  "name": "mozzarella",
+  "dimension": "mass",
+  "aliases": [
+   "fiordilatte",
+   "mozzarella fiordilatte"
+  ]
+ },
+ {
+  "key": "parmigiano",
+  "name": "parmigiano reggiano",
+  "dimension": "mass",
+  "aliases": [
+   "formaggio grattugiato",
+   "parmigiano",
+   "parmigiano grattugiato",
+   "parmigiano reggiano dop",
+   "parmigiano reggiano grattugiato"
+  ]
+ },
+ {
+  "key": "crosta-parmigiano",
+  "name": "crosta di parmigiano reggiano",
+  "dimension": "count",
+  "aliases": [
+   "crosta di parmigiano",
+   "croste di parmigiano"
+  ]
+ },
+ {
+  "key": "grana-padano",
+  "name": "grana padano",
+  "dimension": "mass",
+  "aliases": [
+   "grana",
+   "grana grattugiato",
+   "grana padano grattugiato"
+  ]
+ },
+ {
+  "key": "pecorino-romano",
+  "name": "pecorino romano",
+  "dimension": "mass",
+  "aliases": [
+   "pecorino",
+   "pecorino grattugiato",
+   "pecorino romano grattugiato"
+  ]
+ },
+ {
+  "key": "fontina",
+  "name": "fontina",
+  "dimension": "mass",
+  "aliases": [
+   "fontina dop",
+   "fontina valdostana"
+  ]
+ },
+ {
+  "key": "gorgonzola",
+  "name": "gorgonzola",
+  "dimension": "mass",
+  "aliases": [
+   "gorgonzola dolce"
+  ]
+ },
+ {
+  "key": "yogurt-bianco",
+  "name": "yogurt bianco",
+  "dimension": "mass",
+  "aliases": [
+   "yogurt",
+   "yogurt greco",
+   "yogurt intero"
+  ]
+ },
+ {
+  "key": "farina-00",
+  "name": "farina 00",
+  "dimension": "mass",
+  "aliases": [
+   "farina",
+   "farina di grano tenero 00",
+   "farina tipo 00"
+  ]
+ },
+ {
+  "key": "farina-0",
+  "name": "farina 0",
+  "dimension": "mass",
+  "aliases": [
+   "farina",
+   "farina di grano tenero 0",
+   "farina manitoba",
+   "farina tipo 0"
+  ]
+ },
+ {
+  "key": "farina-mais-polenta",
+  "name": "farina di mais per polenta",
+  "dimension": "mass",
+  "aliases": [
+   "farina di mais",
+   "farina di mais bramata",
+   "farina per polenta"
+  ]
+ },
+ {
+  "key": "semola",
+  "name": "semola rimacinata di grano duro",
+  "dimension": "mass",
+  "aliases": [
+   "semola",
+   "semola rimacinata"
+  ]
+ },
+ {
+  "key": "fecola",
+  "name": "fecola di patate",
+  "dimension": "mass",
+  "aliases": []
+ },
+ {
+  "key": "amido-mais",
+  "name": "amido di mais",
+  "dimension": "mass",
+  "aliases": [
+   "maizena"
+  ]
+ },
+ {
+  "key": "zucchero",
+  "name": "zucchero semolato",
+  "dimension": "mass",
+  "aliases": [
+   "zucchero",
+   "zucchero bianco"
+  ]
+ },
+ {
+  "key": "zucchero-velo",
+  "name": "zucchero a velo",
+  "dimension": "mass",
+  "aliases": []
+ },
+ {
+  "key": "zucchero-canna",
+  "name": "zucchero di canna",
+  "dimension": "mass",
+  "aliases": [
+   "zucchero grezzo di canna"
+  ]
+ },
+ {
+  "key": "miele",
+  "name": "miele",
+  "dimension": "mass",
+  "aliases": [
+   "miele millefiori"
+  ]
+ },
+ {
+  "key": "lievito-birra-secco",
+  "name": "lievito di birra secco",
+  "dimension": "mass",
+  "aliases": [
+   "lievito di birra disidratato",
+   "lievito secco"
+  ]
+ },
+ {
+  "key": "lievito-birra-fresco",
+  "name": "lievito di birra fresco",
+  "dimension": "mass",
+  "aliases": [
+   "lievito di birra"
+  ]
+ },
+ {
+  "key": "lievito-dolci",
+  "name": "lievito per dolci",
+  "dimension": "mass",
+  "aliases": [
+   "lievito chimico",
+   "lievito in polvere per dolci",
+   "lievito istantaneo per dolci",
+   "lievito vanigliato"
+  ]
+ },
+ {
+  "key": "bicarbonato",
+  "name": "bicarbonato di sodio",
+  "dimension": "mass",
+  "aliases": [
+   "bicarbonato"
+  ]
+ },
+ {
+  "key": "cacao-amaro",
+  "name": "cacao amaro in polvere",
+  "dimension": "mass",
+  "aliases": [
+   "cacao",
+   "cacao amaro",
+   "cacao in polvere"
+  ]
+ },
+ {
+  "key": "cioccolato-fondente",
+  "name": "cioccolato fondente",
+  "dimension": "mass",
+  "aliases": [
+   "cioccolato fondente al 70%"
+  ]
+ },
+ {
+  "key": "vaniglia",
+  "name": "baccello di vaniglia",
+  "dimension": "count",
+  "aliases": [
+   "bacca di vaniglia",
+   "vaniglia"
+  ]
+ },
+ {
+  "key": "savoiardi",
+  "name": "savoiardi",
+  "dimension": "mass",
+  "aliases": [
+   "biscotti savoiardi"
+  ]
+ },
+ {
+  "key": "caffe",
+  "name": "caffè",
+  "dimension": "volume",
+  "aliases": [
+   "caffè della moka",
+   "caffè espresso",
+   "caffè freddo"
+  ]
+ },
+ {
+  "key": "spaghetti",
+  "name": "spaghetti",
+  "dimension": "mass",
+  "aliases": []
+ },
+ {
+  "key": "pasta-corta",
+  "name": "pasta corta",
+  "dimension": "mass",
+  "aliases": [
+   "fusilli",
+   "mezze maniche",
+   "pasta corta di semola",
+   "penne",
+   "rigatoni"
+  ]
+ },
+ {
+  "key": "pasta-lunga",
+  "name": "pasta lunga",
+  "dimension": "mass",
+  "aliases": [
+   "bucatini",
+   "linguine",
+   "vermicelli"
+  ]
+ },
+ {
+  "key": "sfoglia-lasagne",
+  "name": "sfoglia per lasagne",
+  "dimension": "mass",
+  "aliases": [
+   "lasagne",
+   "lasagne secche",
+   "pasta per lasagne",
+   "sfoglie per lasagne"
+  ]
+ },
+ {
+  "key": "riso-carnaroli",
+  "name": "riso carnaroli",
+  "dimension": "mass",
+  "aliases": [
+   "riso",
+   "riso per risotti"
+  ]
+ },
+ {
+  "key": "riso-arborio",
+  "name": "riso arborio",
+  "dimension": "mass",
+  "aliases": [
+   "riso"
+  ]
+ },
+ {
+  "key": "pane-casereccio",
+  "name": "pane casereccio",
+  "dimension": "mass",
+  "aliases": [
+   "pane",
+   "pane di grano duro",
+   "pane raffermo",
+   "pane toscano"
+  ]
+ },
+ {
+  "key": "pangrattato",
+  "name": "pangrattato",
+  "dimension": "mass",
+  "aliases": [
+   "pane grattugiato"
+  ]
+ },
+ {
+  "key": "pomodoro",
+  "name": "pomodoro",
+  "dimension": "count",
+  "aliases": [
+   "pomodori",
+   "pomodori da insalata",
+   "pomodori maturi",
+   "pomodori ramati",
+   "pomodoro ramato"
+  ]
+ },
+ {
+  "key": "pomodorino",
+  "name": "pomodorino",
+  "dimension": "mass",
+  "aliases": [
+   "pomodori ciliegino",
+   "pomodori datterini",
+   "pomodorini",
+   "pomodorini ciliegino",
+   "pomodorini datterini"
+  ]
+ },
+ {
+  "key": "passata-pomodoro",
+  "name": "passata di pomodoro",
+  "dimension": "volume",
+  "aliases": [
+   "passata",
+   "salsa di pomodoro"
+  ]
+ },
+ {
+  "key": "pomodori-pelati",
+  "name": "pomodori pelati",
+  "dimension": "mass",
+  "aliases": [
+   "pelati",
+   "pomodori pelati in scatola"
+  ]
+ },
+ {
+  "key": "concentrato-pomodoro",
+  "name": "concentrato di pomodoro",
+  "dimension": "mass",
+  "aliases": [
+   "doppio concentrato di pomodoro"
+  ]
+ },
+ {
+  "key": "cipolla",
+  "name": "cipolla",
+  "dimension": "count",
+  "aliases": [
+   "cipolla bianca",
+   "cipolla dorata",
+   "cipolle",
+   "cipolle dorate"
+  ]
+ },
+ {
+  "key": "cipolla-rossa",
+  "name": "cipolla rossa",
+  "dimension": "count",
+  "aliases": [
+   "cipolla di tropea",
+   "cipolle rosse"
+  ]
+ },
+ {
+  "key": "scalogno",
+  "name": "scalogno",
+  "dimension": "count",
+  "aliases": [
+   "scalogni"
+  ]
+ },
+ {
+  "key": "aglio",
+  "name": "aglio",
+  "dimension": "count",
+  "aliases": [
+   "aglio fresco",
+   "spicchio d'aglio"
+  ]
+ },
+ {
+  "key": "carota",
+  "name": "carota",
+  "dimension": "count",
+  "aliases": [
+   "carote"
+  ]
+ },
+ {
+  "key": "sedano",
+  "name": "sedano",
+  "dimension": "count",
+  "aliases": [
+   "costa di sedano",
+   "coste di sedano"
+  ]
+ },
+ {
+  "key": "patata",
+  "name": "patata",
+  "dimension": "count",
+  "aliases": [
+   "patate",
+   "patate a pasta gialla",
+   "patate novelle"
+  ]
+ },
+ {
+  "key": "zucchina",
+  "name": "zucchina",
+  "dimension": "count",
+  "aliases": [
+   "zucchine"
+  ]
+ },
+ {
+  "key": "melanzana",
+  "name": "melanzana",
+  "dimension": "count",
+  "aliases": [
+   "melanzane"
+  ]
+ },
+ {
+  "key": "peperone",
+  "name": "peperone",
+  "dimension": "count",
+  "aliases": [
+   "peperoni"
+  ]
+ },
+ {
+  "key": "zucca",
+  "name": "zucca",
+  "dimension": "mass",
+  "aliases": [
+   "polpa di zucca",
+   "zucca delica",
+   "zucca mantovana"
+  ]
+ },
+ {
+  "key": "fagiolini",
+  "name": "fagiolini",
+  "dimension": "mass",
+  "aliases": [
+   "cornetti"
+  ]
+ },
+ {
+  "key": "spinaci",
+  "name": "spinaci",
+  "dimension": "mass",
+  "aliases": [
+   "spinaci freschi",
+   "spinaci in foglia"
+  ]
+ },
+ {
+  "key": "funghi-champignon",
+  "name": "funghi champignon",
+  "dimension": "mass",
+  "aliases": [
+   "champignon",
+   "funghi"
+  ]
+ },
+ {
+  "key": "porro",
+  "name": "porro",
+  "dimension": "count",
+  "aliases": [
+   "porri"
+  ]
+ },
+ {
+  "key": "insalata-lattuga",
+  "name": "lattuga",
+  "dimension": "count",
+  "aliases": [
+   "insalata",
+   "lattuga romana"
+  ]
+ },
+ {
+  "key": "rucola",
+  "name": "rucola",
+  "dimension": "mass",
+  "aliases": []
+ },
+ {
+  "key": "piselli",
+  "name": "piselli",
+  "dimension": "mass",
+  "aliases": [
+   "piselli surgelati",
+   "pisellini"
+  ]
+ },
+ {
+  "key": "ceci-cotti",
+  "name": "ceci cotti",
+  "dimension": "mass",
+  "aliases": [
+   "ceci in scatola",
+   "ceci lessati",
+   "ceci precotti"
+  ]
+ },
+ {
+  "key": "ceci-secchi",
+  "name": "ceci secchi",
+  "dimension": "mass",
+  "aliases": []
+ },
+ {
+  "key": "borlotti-cotti",
+  "name": "fagioli borlotti cotti",
+  "dimension": "mass",
+  "aliases": [
+   "borlotti cotti",
+   "borlotti in scatola",
+   "fagioli borlotti lessati"
+  ]
+ },
+ {
+  "key": "cannellini-cotti",
+  "name": "fagioli cannellini cotti",
+  "dimension": "mass",
+  "aliases": [
+   "cannellini cotti",
+   "cannellini in scatola"
+  ]
+ },
+ {
+  "key": "lenticchie-secche",
+  "name": "lenticchie secche",
+  "dimension": "mass",
+  "aliases": [
+   "lenticchie"
+  ]
+ },
+ {
+  "key": "tahina",
+  "name": "tahina",
+  "dimension": "mass",
+  "aliases": [
+   "crema di sesamo",
+   "tahin"
+  ]
+ },
+ {
+  "key": "limone",
+  "name": "limone",
+  "dimension": "count",
+  "aliases": [
+   "limone non trattato",
+   "limoni",
+   "limoni non trattati",
+   "succo di limone"
+  ]
+ },
+ {
+  "key": "arancia",
+  "name": "arancia",
+  "dimension": "count",
+  "aliases": [
+   "arance",
+   "arancia non trattata"
+  ]
+ },
+ {
+  "key": "mela",
+  "name": "mela",
+  "dimension": "count",
+  "aliases": [
+   "mele",
+   "mele golden",
+   "mele renette"
+  ]
+ },
+ {
+  "key": "pera",
+  "name": "pera",
+  "dimension": "count",
+  "aliases": [
+   "pere"
+  ]
+ },
+ {
+  "key": "banana",
+  "name": "banana",
+  "dimension": "count",
+  "aliases": [
+   "banane"
+  ]
+ },
+ {
+  "key": "basilico",
+  "name": "basilico",
+  "dimension": "mass",
+  "aliases": [
+   "basilico fresco",
+   "foglie di basilico"
+  ]
+ },
+ {
+  "key": "prezzemolo",
+  "name": "prezzemolo",
+  "dimension": "mass",
+  "aliases": [
+   "prezzemolo fresco",
+   "prezzemolo tritato"
+  ]
+ },
+ {
+  "key": "rosmarino",
+  "name": "rosmarino",
+  "dimension": "mass",
+  "aliases": [
+   "rosmarino fresco"
+  ]
+ },
+ {
+  "key": "salvia",
+  "name": "salvia",
+  "dimension": "mass",
+  "aliases": [
+   "salvia fresca"
+  ]
+ },
+ {
+  "key": "alloro",
+  "name": "alloro",
+  "dimension": "count",
+  "aliases": [
+   "foglia di alloro",
+   "foglie di alloro"
+  ]
+ },
+ {
+  "key": "origano",
+  "name": "origano",
+  "dimension": "mass",
+  "aliases": [
+   "origano secco"
+  ]
+ },
+ {
+  "key": "timo",
+  "name": "timo",
+  "dimension": "mass",
+  "aliases": [
+   "timo fresco"
+  ]
+ },
+ {
+  "key": "peperoncino-fresco",
+  "name": "peperoncino fresco",
+  "dimension": "count",
+  "aliases": [
+   "peperoncini freschi",
+   "peperoncino"
+  ]
+ },
+ {
+  "key": "peperoncino-secco",
+  "name": "peperoncino secco",
+  "dimension": "mass",
+  "aliases": [
+   "peperoncino",
+   "peperoncino frantumato",
+   "peperoncino in polvere"
+  ]
+ },
+ {
+  "key": "noce-moscata",
+  "name": "noce moscata",
+  "dimension": "mass",
+  "aliases": [
+   "noce moscata grattugiata"
+  ]
+ },
+ {
+  "key": "zafferano",
+  "name": "zafferano in polvere",
+  "dimension": "mass",
+  "aliases": [
+   "bustina di zafferano",
+   "zafferano"
+  ]
+ },
+ {
+  "key": "zenzero-fresco",
+  "name": "zenzero fresco",
+  "dimension": "mass",
+  "aliases": [
+   "zenzero",
+   "zenzero fresco grattugiato"
+  ]
+ },
+ {
+  "key": "paprika-dolce",
+  "name": "paprika dolce",
+  "dimension": "mass",
+  "aliases": [
+   "paprika"
+  ]
+ },
+ {
+  "key": "cannella",
+  "name": "cannella in polvere",
+  "dimension": "mass",
+  "aliases": [
+   "cannella"
+  ]
+ },
+ {
+  "key": "brodo-vegetale",
+  "name": "brodo vegetale",
+  "dimension": "volume",
+  "aliases": [
+   "brodo di verdure"
+  ]
+ },
+ {
+  "key": "brodo-carne",
+  "name": "brodo di carne",
+  "dimension": "volume",
+  "aliases": [
+   "brodo",
+   "brodo di manzo"
+  ]
+ },
+ {
+  "key": "brodo-pollo",
+  "name": "brodo di pollo",
+  "dimension": "volume",
+  "aliases": [
+   "brodo"
+  ]
+ },
+ {
+  "key": "dado",
+  "name": "dado da brodo",
+  "dimension": "count",
+  "aliases": [
+   "dado",
+   "dado vegetale"
+  ]
+ },
+ {
+  "key": "vino-bianco",
+  "name": "vino bianco secco",
+  "dimension": "volume",
+  "aliases": [
+   "vino bianco"
+  ]
+ },
+ {
+  "key": "vino-rosso",
+  "name": "vino rosso",
+  "dimension": "volume",
+  "aliases": [
+   "vino rosso secco"
+  ]
+ },
+ {
+  "key": "petto-pollo",
+  "name": "petto di pollo",
+  "dimension": "mass",
+  "aliases": [
+   "fesa di pollo",
+   "petti di pollo"
+  ]
+ },
+ {
+  "key": "cosce-pollo",
+  "name": "cosce di pollo",
+  "dimension": "mass",
+  "aliases": [
+   "fusi di pollo",
+   "sovracosce di pollo"
+  ]
+ },
+ {
+  "key": "macinato-manzo",
+  "name": "carne macinata di manzo",
+  "dimension": "mass",
+  "aliases": [
+   "carne trita di manzo",
+   "macinato di manzo",
+   "manzo macinato"
+  ]
+ },
+ {
+  "key": "macinato-maiale",
+  "name": "carne macinata di maiale",
+  "dimension": "mass",
+  "aliases": [
+   "carne trita di maiale",
+   "macinato di maiale",
+   "maiale macinato"
+  ]
+ },
+ {
+  "key": "salsiccia",
+  "name": "salsiccia",
+  "dimension": "mass",
+  "aliases": [
+   "salsicce",
+   "salsiccia di maiale"
+  ]
+ },
+ {
+  "key": "guanciale",
+  "name": "guanciale",
+  "dimension": "mass",
+  "aliases": []
+ },
+ {
+  "key": "pancetta",
+  "name": "pancetta",
+  "dimension": "mass",
+  "aliases": [
+   "pancetta a cubetti",
+   "pancetta affumicata",
+   "pancetta tesa"
+  ]
+ },
+ {
+  "key": "prosciutto-cotto",
+  "name": "prosciutto cotto",
+  "dimension": "mass",
+  "aliases": []
+ },
+ {
+  "key": "prosciutto-crudo",
+  "name": "prosciutto crudo",
+  "dimension": "mass",
+  "aliases": []
+ },
+ {
+  "key": "tonno-olio",
+  "name": "tonno sott'olio",
+  "dimension": "mass",
+  "aliases": [
+   "tonno",
+   "tonno in scatola"
+  ]
+ },
+ {
+  "key": "acciughe",
+  "name": "acciughe sott'olio",
+  "dimension": "mass",
+  "aliases": [
+   "acciughe",
+   "alici sott'olio",
+   "filetti di acciuga"
+  ]
+ },
+ {
+  "key": "salmone",
+  "name": "salmone",
+  "dimension": "mass",
+  "aliases": [
+   "filetto di salmone",
+   "salmone fresco"
+  ]
+ },
+ {
+  "key": "capperi",
+  "name": "capperi",
+  "dimension": "mass",
+  "aliases": [
+   "capperi sott'aceto",
+   "capperi sotto sale"
+  ]
+ },
+ {
+  "key": "olive-nere",
+  "name": "olive nere",
+  "dimension": "mass",
+  "aliases": [
+   "olive",
+   "olive taggiasche"
+  ]
+ },
+ {
+  "key": "olive-verdi",
+  "name": "olive verdi",
+  "dimension": "mass",
+  "aliases": [
+   "olive"
+  ]
+ },
+ {
+  "key": "pinoli",
+  "name": "pinoli",
+  "dimension": "mass",
+  "aliases": []
+ },
+ {
+  "key": "noci",
+  "name": "noci",
+  "dimension": "mass",
+  "aliases": [
+   "gherigli di noce",
+   "noci sgusciate"
+  ]
+ },
+ {
+  "key": "mandorle",
+  "name": "mandorle",
+  "dimension": "mass",
+  "aliases": [
+   "mandorle pelate"
+  ]
+ }
+]

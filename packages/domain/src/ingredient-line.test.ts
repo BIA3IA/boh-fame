@@ -54,5 +54,8 @@ describe("normalizeIngredientName", () => {
   it("lowercases, normalizes apostrophes and drops articles", () => {
     expect(normalizeIngredientName("L’Olio  extravergine d’oliva")).toBe("olio extravergine d'oliva");
     expect(normalizeIngredientName("le uova.")).toBe("uova");
+    expect(normalizeIngredientName("latte")).toBe("latte");
+    expect(normalizeIngredientName("lievito")).toBe("lievito");
+    expect(normalizeIngredientName("l'aglio")).toBe("aglio");
   });
 });
