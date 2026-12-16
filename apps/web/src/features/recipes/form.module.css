@@ -1,0 +1,92 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: 900px;
+}
+
+.twoCols {
+  display: grid;
+  gap: var(--space-5);
+}
+
+@media (min-width: 720px) {
+  .twoCols {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.checks {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  column-gap: var(--space-3);
+}
+
+.checks legend {
+  margin-bottom: var(--space-1);
+}
+
+.times {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.times legend {
+  margin-bottom: var(--space-1);
+}
+
+.times > :global(p),
+.times > label:last-of-type {
+  flex-basis: 100%;
+}
+
+.timeField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 8.5rem;
+}
+
+.textarea {
+  padding: var(--space-3);
+  min-height: 10rem;
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.preview {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.table th {
+  color: var(--text-muted);
+  font-weight: 650;
+}
+
+.alert {
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-s);
+  padding: var(--space-3);
+}

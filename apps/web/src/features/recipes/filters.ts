@@ -1,0 +1,83 @@
+import { Attribute, Category, Difficulty, Occasion } from "@boh/contracts";
+
+/**
+ * Catalog filters live in the URL: they are not private, survive refresh and
+ * the back button (AC-02), and every preset writes into the same object (spec §13.1).
+ */
+export interface CatalogFilters {
+  q: string;
+  category: Category[];
+  difficulty: Exclude<Difficulty, "unknown">[];
+  occasion: Occasion[];
+  attribute: Attribute[];
+  maxTotalMinutes: number | null;
+  mine: boolean;
+}
+
+export const EMPTY_FILTERS: CatalogFilters = {
+  q: "",
+  category: [],
+  difficulty: [],
+  occasion: [],
+  attribute: [],
+  maxTotalMinutes: null,
+  mine: false,
+};
+
+export const TIME_OPTIONS = [15, 30, 45, 60, 120] as const;
+
+const list = <T extends string>(params: URLSearchParams, key: string, allowed: readonly T[]): T[] => {
+  const values = params.getAll(key).flatMap((v) => v.split(","));
+  return [...new Set(values.filter((v): v is T => (allowed as readonly string[]).includes(v)))];
+};
+
+export const PRESETS = {
+  "zero-sbatti": { label: "Zero sbatti", apply: (f: CatalogFilters): CatalogFilters => ({ ...f, difficulty: ["very_easy", "easy"], maxTotalMinutes: 30 }) },
+  chef: { label: "Oggi facciamo gli chef", apply: (f: CatalogFilters): CatalogFilters => ({ ...f, difficulty: ["medium", "hard"], maxTotalMinutes: null }) },
+} as const;
+export type PresetKey = keyof typeof PRESETS;
+
+export function readFilters(params: URLSearchParams): CatalogFilters {
+  const max = Number(params.get("tempo"));
+  const filters: CatalogFilters = {
+    q: (params.get("q") ?? "").slice(0, 100),
+    category: list(params, "categoria", Category.options),
+    difficulty: list(params, "difficolta", Difficulty.exclude(["unknown"]).options),
+    occasion: list(params, "occasione", Occasion.options),
+    attribute: list(params, "con", Attribute.options),
+    maxTotalMinutes: Number.isInteger(max) && max > 0 ? max : null,
+    mine: params.get("mie") === "1",
+  };
+  const preset = params.get("preset");
+  return preset && preset in PRESETS ? PRESETS[preset as PresetKey].apply(filters) : filters;
+}
+
+/** Italian URL for the page. */
+export function writeFilters(f: CatalogFilters): URLSearchParams {
+  const p = new URLSearchParams();
+  if (f.q) p.set("q", f.q);
+  if (f.category.length) p.set("categoria", f.category.join(","));
+  if (f.difficulty.length) p.set("difficolta", f.difficulty.join(","));
+  if (f.occasion.length) p.set("occasione", f.occasion.join(","));
+  if (f.attribute.length) p.set("con", f.attribute.join(","));
+  if (f.maxTotalMinutes !== null) p.set("tempo", String(f.maxTotalMinutes));
+  if (f.mine) p.set("mie", "1");
+  return p;
+}
+
+/** API query string, stable for cache keys. */
+export function apiSearch(f: CatalogFilters): string {
+  const p = new URLSearchParams();
+  if (f.q) p.set("q", f.q);
+  if (f.category.length) p.set("category", f.category.join(","));
+  if (f.difficulty.length) p.set("difficulty", f.difficulty.join(","));
+  if (f.occasion.length) p.set("occasion", f.occasion.join(","));
+  for (const a of f.attribute) p.append("attribute", a);
+  if (f.maxTotalMinutes !== null) p.set("maxTotalMinutes", String(f.maxTotalMinutes));
+  if (f.mine) p.set("mine", "true");
+  return p.toString();
+}
+
+export function activeFilterCount(f: CatalogFilters): number {
+  return f.category.length + f.difficulty.length + f.occasion.length + f.attribute.length + (f.maxTotalMinutes !== null ? 1 : 0) + (f.mine ? 1 : 0);
+}

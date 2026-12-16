@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { SalesContext } from "@boh/contracts";
 import { useEffect, useId, useState } from "react";
+import { useDebounced } from "../../lib/hooks.ts";
 import { useSearchParams } from "react-router";
 import { Badge, Card, PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
@@ -9,16 +10,6 @@ import f from "../forms.module.css";
 
 const CHANNEL: Record<SalesContext["channel"], string> = { physical: "Negozio fisico", online: "Catalogo online per questa area" };
 const FULFILLMENT: Record<NonNullable<SalesContext["fulfillment"]>, string> = { in_store: "In negozio", pickup: "Ritiro", delivery: "Consegna" };
-
-/** Text search is public and shareable, so it lives in the URL (spec §18.4). */
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
-}
 
 export function StoresPage() {
   const [params, setParams] = useSearchParams();

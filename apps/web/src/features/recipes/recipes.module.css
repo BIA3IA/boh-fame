@@ -1,0 +1,190 @@
+/* Catalog (spec §5.1): side filters on desktop, a disclosure panel on mobile. */
+.catalog {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: 1fr;
+  grid-template-areas: "search" "filters" "results";
+}
+
+.searchBar {
+  grid-area: search;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.searchBar input {
+  flex: 1;
+  min-width: 0;
+}
+
+.filters {
+  grid-area: filters;
+  display: none;
+  flex-direction: column;
+  gap: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  padding: var(--space-4);
+}
+
+.filters[data-open="true"] {
+  display: flex;
+}
+
+.results {
+  grid-area: results;
+  min-width: 0;
+}
+
+.filterGroup {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  column-gap: var(--space-3);
+}
+
+.filterLegend {
+  font-weight: 700;
+  margin-bottom: var(--space-1);
+  padding: 0;
+}
+
+.filterGroup :global(p) {
+  grid-column: 1 / -1;
+}
+
+.presets,
+.filterActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+@media (min-width: 900px) {
+  .catalog {
+    grid-template-columns: 280px 1fr;
+    grid-template-areas: "filters search" "filters results";
+    align-items: start;
+  }
+
+  .filters {
+    display: flex;
+    position: sticky;
+    top: var(--space-4);
+    max-height: calc(100vh - 2 * var(--space-4));
+    overflow-y: auto;
+  }
+
+  .filterGroup {
+    grid-template-columns: 1fr;
+  }
+
+  .filterToggle,
+  .showResults {
+    display: none;
+  }
+}
+
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  overflow: hidden;
+}
+
+.card:hover,
+.card:focus-within {
+  border-color: var(--primary);
+}
+
+.cardImage,
+.cardPlaceholder {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  object-fit: cover;
+}
+
+.cardPlaceholder {
+  display: grid;
+  place-items: center;
+  background: var(--surface-raised);
+  color: var(--primary);
+  font-size: 2.5rem;
+  font-weight: 800;
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  flex: 1;
+}
+
+.cardTitle {
+  font-size: 1.125rem;
+  margin: 0;
+}
+
+.cardLink {
+  color: var(--text);
+  text-decoration: none;
+}
+
+/* The whole card is clickable, the link stays the single focus stop. */
+.cardLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.cardMeta {
+  color: var(--text-muted);
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 650;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-5);
+}

@@ -6,6 +6,11 @@ import { PrivacyPage } from "../features/misc/PrivacyPage.tsx";
 import { PantriesPage } from "../features/pantry/PantriesPage.tsx";
 import { PantryDetailPage } from "../features/pantry/PantryDetailPage.tsx";
 import { StoresPage } from "../features/pricing/StoresPage.tsx";
+import { CatalogPage } from "../features/recipes/CatalogPage.tsx";
+import { FavoritesPage } from "../features/recipes/FavoritesPage.tsx";
+import { ImportPage } from "../features/recipes/ImportPage.tsx";
+import { RecipeDetailPage } from "../features/recipes/RecipeDetailPage.tsx";
+import { EditRecipePage, NewRecipePage } from "../features/recipes/RecipeFormPage.tsx";
 import { SettingsPage } from "../features/settings/SettingsPage.tsx";
 import { SourcesPage } from "../features/sources/SourcesPage.tsx";
 import { Shell } from "./Shell.tsx";
@@ -18,14 +23,11 @@ export const routes = [
     errorElement: <RouteError />,
     children: [
       { index: true, element: <HomePage /> },
-      {
-        path: "ricette",
-        element: <ComingSoon title="Ricette" lead="Catalogo, categorie, difficoltà, tempi e occasioni." milestone="M1" what="Il catalogo con filtri e dettaglio delle ricette." />,
-      },
-      {
-        path: "ricette/:recipeId/:slug?",
-        element: <ComingSoon title="Ricetta" lead="Ingredienti, porzioni e costo." milestone="M1" what="Il dettaglio delle ricette." />,
-      },
+      { path: "ricette", element: <CatalogPage /> },
+      { path: "ricette/nuova", element: <NewRecipePage /> },
+      { path: "ricette/:recipeId/modifica", element: <EditRecipePage /> },
+      { path: "ricette/:recipeId/versioni/:versionId", element: <RecipeDetailPage /> },
+      { path: "ricette/:recipeId/:slug?", element: <RecipeDetailPage /> },
       {
         path: "scegli",
         element: <ComingSoon title="Tre proposte" lead="Boh, scegli tu." milestone="M4" what="Le tre proposte con rimescolamento." />,
@@ -33,10 +35,7 @@ export const routes = [
       { path: "dispense", element: <PantriesPage /> },
       { path: "dispense/:pantryId", element: <PantryDetailPage /> },
       { path: "negozi", element: <StoresPage /> },
-      {
-        path: "importa",
-        element: <ComingSoon title="Importa ricette" lead="Inserisci una ricetta o incolla dei link." milestone="M1–M2" what="Inserimento manuale (M1) e importazione da URL (M2)." />,
-      },
+      { path: "importa", element: <ImportPage /> },
       {
         path: "importazioni/:jobId",
         element: <ComingSoon title="Importazione" lead="Stato e revisione." milestone="M2" what="La revisione delle importazioni." />,
@@ -55,10 +54,7 @@ export const routes = [
       },
       { path: "gruppi/:roomId", element: <ComingSoon title="Stanza" lead="" milestone="M5" what="Le stanze di gruppo." /> },
       { path: "invito/:roomId", element: <ComingSoon title="Invito" lead="" milestone="M5" what="Gli inviti alle stanze." /> },
-      {
-        path: "preferiti",
-        element: <ComingSoon title="Preferiti" lead="Le ricette che vuoi ritrovare." milestone="M1" what="I preferiti." />,
-      },
+      { path: "preferiti", element: <FavoritesPage /> },
       {
         path: "storico",
         element: <ComingSoon title="Storico" lead="Cosa hai cucinato." milestone="M4" what="Lo storico dei piatti cucinati." />,
