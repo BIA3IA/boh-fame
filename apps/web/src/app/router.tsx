@@ -7,6 +7,7 @@ import { PantriesPage } from "../features/pantry/PantriesPage.tsx";
 import { PantryDetailPage } from "../features/pantry/PantryDetailPage.tsx";
 import { StoresPage } from "../features/pricing/StoresPage.tsx";
 import { CatalogPage } from "../features/recipes/CatalogPage.tsx";
+import { DraftReviewPage } from "../features/recipes/DraftReviewPage.tsx";
 import { FavoritesPage } from "../features/recipes/FavoritesPage.tsx";
 import { ImportPage } from "../features/recipes/ImportPage.tsx";
 import { RecipeDetailPage } from "../features/recipes/RecipeDetailPage.tsx";
@@ -36,10 +37,7 @@ export const routes = [
       { path: "dispense/:pantryId", element: <PantryDetailPage /> },
       { path: "negozi", element: <StoresPage /> },
       { path: "importa", element: <ImportPage /> },
-      {
-        path: "importazioni/:jobId",
-        element: <ComingSoon title="Importazione" lead="Stato e revisione." milestone="M2" what="La revisione delle importazioni." />,
-      },
+      { path: "importazioni/:draftId", element: <DraftReviewPage /> },
       {
         path: "liste",
         element: <ComingSoon title="Liste della spesa" lead="Quello che manca, in confezioni vere." milestone="M4" what="Le liste della spesa." />,

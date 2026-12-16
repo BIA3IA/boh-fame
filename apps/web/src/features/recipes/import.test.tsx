@@ -1,0 +1,168 @@
+import type { ImportBatch, ImportSelectionList, RecipeDraft, SourceRegistry } from "@boh/contracts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { routes } from "../../app/router.tsx";
+
+const BATCH = "11111111-1111-4111-8111-111111111111";
+const DRAFT = "22222222-2222-4222-8222-222222222222";
+
+const sources: SourceRegistry = {
+  recipeSources: [
+    {
+      id: "33333333-3333-4333-8333-333333333333",
+      key: "giallozafferano",
+      name: "GialloZafferano",
+      allowedHosts: ["ricette.giallozafferano.it"],
+      status: "enabled",
+      permissions: { fetchAllowed: true, storePrivateAllowed: true, publishMetadataAllowed: false, publishInstructionsAllowed: false, publishImagesAllowed: false, sendToAIAllowed: false },
+      limits: { rateLimitPerMinute: 6, timeoutMs: 10000, maxResponseBytes: 5242880 },
+      rightsReference: null,
+      reviewedAt: null,
+      parserVersion: "jsonld-1",
+    },
+  ],
+  priceProviders: [],
+};
+const selections: ImportSelectionList = {
+  items: [
+    {
+      key: "giallozafferano-classici",
+      title: "I grandi classici di GialloZafferano",
+      description: "Una selezione di prova.",
+      sourceName: "GialloZafferano",
+      available: true,
+      recipes: [{ title: "Piatto di prova", url: "https://ricette.giallozafferano.it/Prova.html" }],
+    },
+  ],
+};
+const item = (over: Partial<ImportBatch["items"][number]>): ImportBatch["items"][number] => ({
+  id: crypto.randomUUID(),
+  position: 0,
+  url: "https://ricette.giallozafferano.it/Prova.html",
+  status: "queued",
+  errorCode: null,
+  message: null,
+  retryable: false,
+  sourceName: "GialloZafferano",
+  title: null,
+  draftId: null,
+  recipeId: null,
+  updatesExisting: false,
+  updatedAt: new Date().toISOString(),
+  ...over,
+});
+const batch: ImportBatch = {
+  id: BATCH,
+  status: "done",
+  selection: null,
+  createdAt: new Date().toISOString(),
+  counts: { total: 3, pending: 0, ready: 1, imported: 0, duplicate: 0, failed: 2, cancelled: 0 },
+  items: [
+    item({ position: 0, status: "ready", title: "Pasta di prova", draftId: DRAFT }),
+    item({ position: 1, url: "https://www.altro-sito.it/x", status: "failed", errorCode: "UNSUPPORTED_SOURCE", message: "Questo sito non è ancora importabile. Puoi salvare il link o inserire una tua ricetta." }),
+    item({ position: 2, status: "failed", errorCode: "FETCH_TIMEOUT", message: "Il sito non ha risposto in tempo. Riprova tra poco.", retryable: true }),
+  ],
+};
+const draft: RecipeDraft = {
+  id: DRAFT,
+  version: 0,
+  status: "ready",
+  sourceKey: "giallozafferano",
+  sourceName: "GialloZafferano",
+  canonicalUrl: "https://ricette.giallozafferano.it/Prova.html",
+  author: "Autrice Finta",
+  imageUrl: null,
+  recipe: {
+    title: "Pasta di prova",
+    description: null,
+    yield: { raw: "una pentola", kind: "unknown", value: null },
+    times: { prepMinutes: 10, cookMinutes: 20, restMinutes: null, activeMinutes: null, totalMinutes: null, totalIsDerived: false },
+    difficulty: "unknown",
+    categories: ["primi"],
+    occasions: [],
+    attributes: [],
+    ingredients: [{ rawText: "200 g di pasta", section: null, name: "pasta", ingredientId: null, quantityKind: "exact", quantityMin: "200", quantityMax: "200", unit: "g", unitText: null, preparationNote: null, optional: false, alternativeGroup: null, scaling: "linear" }],
+    steps: [{ section: null, text: "Cuocete.", timerSeconds: null }],
+  },
+  resolutions: {},
+  notes: [{ field: "yield", level: "warning", message: "Non abbiamo capito per quante persone è («una pentola»)." }],
+  existingRecipeId: null,
+  committedRecipeId: null,
+  importedAt: new Date().toISOString(),
+  batchId: BATCH,
+};
+
+function renderAt(path: string) {
+  const calls: Array<{ url: string; method: string; body: unknown }> = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
+      if (url.endsWith("/meta")) return json({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1" });
+      if (url.endsWith("/sources")) return json(sources);
+      if (url.endsWith("/recipe-imports/selections")) return json(selections);
+      if (url.endsWith("/recipe-imports")) return json({ items: [] });
+      if (url.endsWith(`/recipe-imports/${BATCH}`)) return json(batch);
+      if (url.endsWith(`/recipe-drafts/${DRAFT}`)) return json(draft);
+      if (url.endsWith("/ingredients/resolve")) return json({ items: [] });
+      return json({ error: { code: "SESSION_REQUIRED", message: "x", fieldErrors: {}, retryable: true, requestId: "r" } }, 401);
+    }),
+  );
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return calls;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("/importa", () => {
+  it("offers pasting links, the curated selection and manual entry", async () => {
+    renderAt("/importa");
+    expect(await screen.findByRole("heading", { level: 1, name: "Aggiungi ricette" })).toBeInTheDocument();
+    expect(await screen.findByText("GialloZafferano", { selector: "strong" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Importa la selezione consigliata" })).toBeEnabled();
+    expect(screen.getByRole("link", { name: "Nuova ricetta" })).toHaveAttribute("href", "/ricette/nuova");
+    const importButton = screen.getByRole("button", { name: "Importa" });
+    expect(importButton).toBeDisabled();
+    const area = screen.getByLabelText("Incolla i link");
+    await userEvent.type(area, "https://ricette.giallozafferano.it/A.html{enter}https://ricette.giallozafferano.it/B.html");
+    expect(screen.getByText("2 link")).toBeInTheDocument();
+    expect(importButton).toBeEnabled();
+  });
+
+  it("shows each item's state in plain words, with the right action", async () => {
+    renderAt(`/importa?lotto=${BATCH}`);
+    expect(await screen.findByRole("heading", { name: "La tua importazione" })).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Pagine lette" })).toHaveAttribute("aria-valuenow", "3");
+    expect(screen.getByRole("link", { name: "Controlla e salva: Pasta di prova" })).toHaveAttribute("href", `/importazioni/${DRAFT}`);
+    expect(screen.getByText(/Questo sito non è ancora importabile/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Riprova: / })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Riprova le non riuscite (1)" })).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /Scrivila a mano/ })).toHaveLength(1);
+    expect(document.body.textContent).not.toMatch(/SSRF|UNSUPPORTED_SOURCE|FETCH_TIMEOUT/);
+  });
+});
+
+describe("/importazioni/:draftId", () => {
+  it("shows the source, what to check, and the prefilled form", async () => {
+    renderAt(`/importazioni/${DRAFT}`);
+    expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", draft.canonicalUrl);
+    expect(screen.getByText(/Autrice Finta/)).toBeInTheDocument();
+    const notes = screen.getByRole("region", { name: "Da controllare (1)" });
+    expect(within(notes).getByText(/una pentola/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Titolo")).toHaveValue("Pasta di prova");
+    expect(screen.getByLabelText("Ingredienti, uno per riga")).toHaveValue("200 g di pasta");
+    expect(screen.getByRole("button", { name: "Salva nelle mie ricette" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Salva la bozza per dopo" })).toBeEnabled();
+  });
+});

@@ -18,8 +18,9 @@ const UNIT_WORD = { servings: ["persona", "persone"], pieces: ["pezzo", "pezzi"]
 const STEP = { servings: 1, pieces: 1, weight: 50, unknown: 1 } as const;
 
 function Attribution({ r }: { r: RecipeDetail }) {
-  if (r.isOwn) return <p className={styles.attribution}>La tua ricetta · visibile solo a te</p>;
+  if (r.isOwn && r.attribution.sourceKey === "own") return <p className={styles.attribution}>La tua ricetta · visibile solo a te</p>;
   if (r.attribution.sourceKey === "boh-fame") return <p className={styles.attribution}>Ricetta originale di Boh, fame.</p>;
+  // Imported recipes always credit the source, the author and the original link (spec §8.5).
   return (
     <p className={styles.attribution}>
       Da {r.attribution.sourceName}
@@ -32,6 +33,7 @@ function Attribution({ r }: { r: RecipeDetail }) {
           </a>
         </>
       ) : null}
+      {r.isOwn ? " · importata, visibile solo a te" : null}
     </p>
   );
 }
@@ -165,6 +167,10 @@ export function RecipeDetailPage() {
   return (
     <article>
       <PageHeader title={r.title} lead={r.description ?? undefined}>
+        {r.imageUrl && r.capabilities.canShowImage ? (
+          // Linked from the source, never copied (spec §8.3): no referrer leaks to it.
+          <img className={styles.photo} src={r.imageUrl} alt={r.imageAlt ?? ""} referrerPolicy="no-referrer" loading="lazy" />
+        ) : null}
         <Attribution r={r} />
         <div className={styles.tags}>
           {r.categories.map((c) => (

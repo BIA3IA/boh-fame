@@ -14,7 +14,7 @@ import {
 } from "@boh/contracts";
 import { deriveTotalMinutes, formatQuantityIt, ingredientsToText, parseIngredientsText, parseStepsText, parseYield, stepsToText } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useMemo, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
@@ -26,9 +26,9 @@ import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import styles from "./form.module.css";
 
-type Minutes = { prep: string; cook: string; rest: string; total: string };
+export type Minutes = { prep: string; cook: string; rest: string; total: string };
 
-interface FormState {
+export interface FormState {
   title: string;
   description: string;
   yieldText: string;
@@ -44,7 +44,7 @@ interface FormState {
   picks: Record<string, string>;
 }
 
-const EMPTY: FormState = {
+export const EMPTY: FormState = {
   title: "",
   description: "",
   yieldText: "",
@@ -78,6 +78,27 @@ function fromDetail(r: RecipeDetail): FormState {
     attributes: r.attributes,
     ingredientsText: ingredientsToText(r.ingredients),
     stepsText: r.steps ? stepsToText(r.steps) : "",
+    picks,
+  };
+}
+
+/** Editable state from a recipe body (e.g. an import draft). */
+export function fromInput(r: RecipeInput): FormState {
+  const picks: Record<string, string> = {};
+  for (const l of r.ingredients) if (l.ingredientId) picks[key(l.name)] = l.ingredientId;
+  const m = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
+  return {
+    title: r.title,
+    description: r.description ?? "",
+    yieldText: r.yield.raw ?? (r.yield.value ? `${r.yield.value} persone` : ""),
+    minutes: { prep: m(r.times.prepMinutes), cook: m(r.times.cookMinutes), rest: m(r.times.restMinutes), total: m(r.times.totalIsDerived ? null : r.times.totalMinutes) },
+    sequential: r.times.totalIsDerived,
+    difficulty: r.difficulty,
+    categories: [...r.categories],
+    occasions: [...r.occasions],
+    attributes: [...r.attributes],
+    ingredientsText: ingredientsToText(r.ingredients),
+    stepsText: stepsToText(r.steps),
     picks,
   };
 }
@@ -198,42 +219,50 @@ function Preview({ state, setPicks }: { state: FormState; setPicks: (p: Record<s
   );
 }
 
-function RecipeForm({ initial, existing }: { initial: FormState; existing?: RecipeDetail }) {
+export interface RecipeFormProps {
+  initial: FormState;
+  submitLabel: string;
+  pendingLabel?: string;
+  /** Saves and returns the recipe to open next. */
+  onSave: (input: RecipeInput) => Promise<{ id: string; slug: string }>;
+  /** Optional second action that keeps the user on the page (e.g. "save draft"). */
+  secondary?: { label: string; pendingLabel: string; doneLabel: string; onSave: (input: RecipeInput) => Promise<void> };
+  notice?: ReactNode;
+  conflictMessage?: string;
+}
+
+export function RecipeForm({ initial, submitLabel, pendingLabel = "Salvo…", onSave, secondary, notice, conflictMessage }: RecipeFormProps) {
   const [state, setState] = useState(initial);
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const intentKey = useRef(newIdempotencyKey());
   const ids = { title: useId(), desc: useId(), yieldId: useId(), ingredients: useId(), steps: useId(), help: useId() };
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setState((s) => ({ ...s, [k]: v }));
   const parsedYield = parseYield(state.yieldText);
 
   const save = useMutation({
-    mutationFn: async () => {
-      const input = toInput(state);
-      await ensureGuestSession();
-      if (existing) {
-        return api<RecipeDetail>(`/recipes/${existing.id}/versions`, { method: "POST", body: { expectedVersion: existing.version, recipe: input } });
-      }
-      return api<RecipeDetail>("/recipes", { method: "POST", body: input, idempotencyKey: intentKey.current });
-    },
+    mutationFn: () => onSave(toInput(state)),
     onSuccess: (r) => {
-      intentKey.current = newIdempotencyKey();
       void qc.invalidateQueries({ queryKey: queryKeys.recipes });
       void qc.invalidateQueries({ queryKey: queryKeys.me });
       void navigate(`/ricette/${r.id}/${r.slug}`);
     },
   });
+  const saveSecondary = useMutation({ mutationFn: () => secondary!.onSave(toInput(state)) });
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     save.mutate();
   };
-  const err = save.error instanceof ApiError ? save.error : null;
+  const lastError = save.error ?? saveSecondary.error;
+  const err = lastError instanceof ApiError ? lastError : null;
   const fieldErrors = err?.fieldErrors ?? {};
+  // Draft endpoints nest the recipe under "recipe.": the form shows the same fields.
   const fieldError = (prefix: string) =>
     Object.entries(fieldErrors)
+      .map(([k, v]) => [k.replace(/^recipe\./, ""), v] as const)
       .filter(([k]) => k === prefix || k.startsWith(`${prefix}.`))
       .flatMap(([, v]) => v)[0];
+  const busy = save.isPending || saveSecondary.isPending;
 
   return (
     <form onSubmit={onSubmit} noValidate className={styles.form}>
@@ -341,20 +370,57 @@ function RecipeForm({ initial, existing }: { initial: FormState; existing?: Reci
 
       {err ? (
         <div role="alert" className={styles.alert}>
-          <p className={f.error}>{err.code === "VERSION_CONFLICT" ? "La ricetta è stata modificata altrove. Ricarica la pagina per vedere l'ultima versione; il testo qui sopra resta finché non ricarichi." : err.message}</p>
+          <p className={f.error}>
+            {err.code === "VERSION_CONFLICT"
+              ? (conflictMessage ?? "La ricetta è stata modificata altrove. Ricarica la pagina per vedere l'ultima versione; il testo qui sopra resta finché non ricarichi.")
+              : err.message}
+          </p>
+        </div>
+      ) : lastError ? (
+        <div role="alert" className={styles.alert}>
+          <p className={f.error}>Qualcosa è andato storto. Riprova: il testo che hai scritto resta qui.</p>
         </div>
       ) : null}
       <div className={f.actions}>
-        <Button type="submit" disabled={save.isPending}>
-          {save.isPending ? "Salvo…" : existing ? "Salva nuova versione" : "Salva ricetta"}
+        <Button type="submit" disabled={busy}>
+          {save.isPending ? pendingLabel : submitLabel}
         </Button>
+        {secondary ? (
+          <Button variant="secondary" disabled={busy} onClick={() => saveSecondary.mutate()}>
+            {saveSecondary.isPending ? secondary.pendingLabel : secondary.label}
+          </Button>
+        ) : null}
+        {secondary && saveSecondary.isSuccess && !saveSecondary.isPending ? (
+          <p className={f.hint} role="status">
+            {secondary.doneLabel}
+          </p>
+        ) : null}
       </div>
-      <p className={f.notice}>
-        {existing
-          ? "Le versioni precedenti restano consultabili."
-          : "La ricetta è privata: la vedi solo tu da questo browser. I tuoi dati sono salvati sul servizio e accessibili da questo browser. Se cancelli i cookie, potresti perdere l'accesso."}
-      </p>
+      {notice ? <p className={f.notice}>{notice}</p> : null}
     </form>
+  );
+}
+
+function OwnRecipeForm({ initial, existing }: { initial: FormState; existing?: RecipeDetail }) {
+  const intentKey = useRef(newIdempotencyKey());
+  return (
+    <RecipeForm
+      initial={initial}
+      submitLabel={existing ? "Salva nuova versione" : "Salva ricetta"}
+      onSave={async (input) => {
+        await ensureGuestSession();
+        const r = existing
+          ? await api<RecipeDetail>(`/recipes/${existing.id}/versions`, { method: "POST", body: { expectedVersion: existing.version, recipe: input } })
+          : await api<RecipeDetail>("/recipes", { method: "POST", body: input, idempotencyKey: intentKey.current });
+        intentKey.current = newIdempotencyKey();
+        return r;
+      }}
+      notice={
+        existing
+          ? "Le versioni precedenti restano consultabili."
+          : "La ricetta è privata: la vedi solo tu da questo browser. I tuoi dati sono salvati sul servizio e accessibili da questo browser. Se cancelli i cookie, potresti perdere l'accesso."
+      }
+    />
   );
 }
 
@@ -362,7 +428,7 @@ export function NewRecipePage() {
   return (
     <>
       <PageHeader title="Nuova ricetta" lead="Inserisci una tua ricetta. La vedi solo tu." />
-      <RecipeForm initial={EMPTY} />
+      <OwnRecipeForm initial={EMPTY} />
     </>
   );
 }
@@ -379,7 +445,7 @@ export function EditRecipePage() {
   return (
     <>
       <PageHeader title={`Modifica: ${recipe.data.title}`} lead="Salvando crei una nuova versione; quella attuale resta consultabile." />
-      <RecipeForm key={recipe.data.currentVersion.id} initial={fromDetail(recipe.data)} existing={recipe.data} />
+      <OwnRecipeForm key={recipe.data.currentVersion.id} initial={fromDetail(recipe.data)} existing={recipe.data} />
     </>
   );
 }

@@ -1,4 +1,16 @@
-import type { AppMeta, Me, PantrySummary, RecipeDetail, RecipeList, SalesContext, SourceRegistry } from "@boh/contracts";
+import type {
+  AppMeta,
+  ImportBatch,
+  ImportBatchList,
+  ImportSelectionList,
+  Me,
+  PantrySummary,
+  RecipeDetail,
+  RecipeDraft,
+  RecipeList,
+  SalesContext,
+  SourceRegistry,
+} from "@boh/contracts";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { api, ApiError } from "./api.ts";
 
@@ -13,6 +25,10 @@ export const queryKeys = {
   recipeList: (search: string) => ["recipes", "list", search] as const,
   recipe: (id: string, versionId?: string) => ["recipes", "detail", id, versionId ?? "current"] as const,
   favorites: ["recipes", "favorites"] as const,
+  imports: ["imports"] as const,
+  importSelections: ["imports", "selections"] as const,
+  importBatch: (id: string) => ["imports", "batch", id] as const,
+  draft: (id: string) => ["drafts", id] as const,
 };
 
 export const metaQuery = queryOptions({
@@ -84,3 +100,33 @@ export const favoritesQuery = queryOptions({
   queryKey: queryKeys.favorites,
   queryFn: ({ signal }) => api<RecipeList>("/favorites", { signal }),
 });
+
+export const importSelectionsQuery = queryOptions({
+  queryKey: queryKeys.importSelections,
+  queryFn: ({ signal }) => api<ImportSelectionList>("/recipe-imports/selections", { signal }),
+  staleTime: 5 * 60_000,
+});
+
+export const importBatchesQuery = queryOptions({
+  queryKey: queryKeys.imports,
+  queryFn: ({ signal }) => api<ImportBatchList>("/recipe-imports", { signal }),
+});
+
+/**
+ * Polls while something is still pending. TanStack Query pauses interval
+ * refetches while the tab is hidden (refetchIntervalInBackground: false).
+ */
+export const importBatchQuery = (id: string) =>
+  queryOptions({
+    queryKey: queryKeys.importBatch(id),
+    queryFn: ({ signal }) => api<ImportBatch>(`/recipe-imports/${id}`, { signal }),
+    refetchInterval: (q) => (q.state.data?.status === "running" ? 2_000 : false),
+    refetchIntervalInBackground: false,
+  });
+
+export const draftQuery = (id: string) =>
+  queryOptions({
+    queryKey: queryKeys.draft(id),
+    queryFn: ({ signal }) => api<RecipeDraft>(`/recipe-drafts/${id}`, { signal }),
+    staleTime: Infinity,
+  });
