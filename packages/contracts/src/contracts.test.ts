@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiError, DecimalString, Money, PantryCreate, Quote } from "./index.ts";
+import { ApiError, DecimalString, IngredientLineInput, Money, PantryCreate, Quote, RecipeInput, RecipeListQuery } from "./index.ts";
 
 describe("wire formats (spec §19.1, §20.1)", () => {
   it("accepts only plain non-negative decimal strings for quantities", () => {
@@ -51,5 +51,60 @@ describe("wire formats (spec §19.1, §20.1)", () => {
       createdAt: "2026-12-16T19:00:00.000Z",
     });
     expect(quote.costs.missingPurchase.totalCents).toBeNull();
+  });
+});
+
+describe("recipe contracts", () => {
+  const line = {
+    rawText: "sale q.b.",
+    section: null,
+    name: "sale",
+    ingredientId: null,
+    quantityKind: "to_taste",
+    quantityMin: null,
+    quantityMax: null,
+    unit: null,
+    unitText: null,
+    preparationNote: null,
+    optional: false,
+    alternativeGroup: null,
+    scaling: "to_taste",
+  } as const;
+
+  it("q.b. lines cannot carry a number", () => {
+    expect(IngredientLineInput.safeParse(line).success).toBe(true);
+    expect(IngredientLineInput.safeParse({ ...line, quantityMin: "0", quantityMax: "0" }).success).toBe(false);
+  });
+
+  it("exact lines need a quantity and a unit", () => {
+    const exact = { ...line, quantityKind: "exact", scaling: "linear" };
+    expect(IngredientLineInput.safeParse(exact).success).toBe(false);
+    expect(IngredientLineInput.safeParse({ ...exact, quantityMin: "2", quantityMax: "2", unit: "piece" }).success).toBe(true);
+    expect(IngredientLineInput.safeParse({ ...exact, quantityMin: "3", quantityMax: "2", unit: "piece" }).success).toBe(false);
+  });
+
+  it("an alternative group needs at least two branches", () => {
+    const recipe = {
+      title: "Prova",
+      description: null,
+      yield: { raw: null, kind: "unknown", value: null },
+      times: { prepMinutes: null, cookMinutes: null, restMinutes: null, activeMinutes: null, totalMinutes: null, totalIsDerived: false },
+      difficulty: "unknown",
+      categories: [],
+      occasions: [],
+      attributes: [],
+      ingredients: [{ ...line, alternativeGroup: "a" }],
+      steps: [],
+    };
+    expect(RecipeInput.safeParse(recipe).success).toBe(false);
+    expect(RecipeInput.safeParse({ ...recipe, ingredients: [{ ...line, alternativeGroup: "a" }, { ...line, alternativeGroup: "a" }] }).success).toBe(true);
+  });
+
+  it("list filters accept comma separated values", () => {
+    const q = RecipeListQuery.parse({ category: "primi,secondi", difficulty: "easy" });
+    expect(q.category).toEqual(["primi", "secondi"]);
+    expect(q.difficulty).toEqual(["easy"]);
+    expect(q.limit).toBe(24);
+    expect(RecipeListQuery.safeParse({ category: "pizza" }).success).toBe(false);
   });
 });
