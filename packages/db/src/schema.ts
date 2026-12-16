@@ -29,13 +29,18 @@ const version = () => integer("version").notNull().default(0);
 
 export const principalKind = pgEnum("principal_kind", ["guest", "account", "operator"]);
 
-export const principals = pgTable("principals", {
-  id: id(),
-  kind: principalKind("kind").notNull(),
-  createdAt: createdAt(),
-  lastActiveAt: timestamp("last_active_at", { withTimezone: true }).notNull().defaultNow(),
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-});
+export const principals = pgTable(
+  "principals",
+  {
+    id: id(),
+    kind: principalKind("kind").notNull(),
+    createdAt: createdAt(),
+    lastActiveAt: timestamp("last_active_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  // Retention cleanup (spec §23.7) scans by expiry.
+  (t) => [index("principals_expires_idx").on(t.expiresAt)],
+);
 
 export const sessions = pgTable(
   "sessions",
@@ -51,7 +56,11 @@ export const sessions = pgTable(
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
-  (t) => [uniqueIndex("sessions_token_hash_uq").on(t.tokenHash), index("sessions_principal_idx").on(t.principalId)],
+  (t) => [
+    uniqueIndex("sessions_token_hash_uq").on(t.tokenHash),
+    index("sessions_principal_idx").on(t.principalId),
+    index("sessions_expires_idx").on(t.expiresAt),
+  ],
 );
 
 export const theme = pgEnum("theme", ["system", "dark", "light"]);
@@ -117,6 +126,9 @@ export const priceProviders = pgTable("price_providers", {
   capabilities: jsonb("capabilities").notNull().default(sql`'[]'::jsonb`),
   policy: jsonb("policy").notNull().default(sql`'{}'::jsonb`),
   lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+  /** Last failed refresh and its classified error (no URLs, no payloads). */
+  lastFailureAt: timestamp("last_failure_at", { withTimezone: true }),
+  lastError: text("last_error"),
   notes: text("notes"),
   version: version(),
   createdAt: createdAt(),
@@ -162,10 +174,13 @@ export const salesContexts = pgTable(
     scope: scope("scope").notNull(),
     ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
     dataMode: dataSourceType("data_mode").notNull(),
+    /** The provider's own id for this place (Open Prices location id): refreshes upsert on it. */
+    externalId: text("external_id"),
     createdAt: createdAt(),
   },
   (t) => [
     index("sales_contexts_owner_idx").on(t.ownerPrincipalId),
+    uniqueIndex("sales_contexts_provider_external_uq").on(t.providerId, t.externalId).where(sql`${t.externalId} is not null`),
     check("sales_contexts_store_or_area", sql`${t.storeId} is not null or ${t.area} is not null`),
     check("sales_contexts_private_owner", sql`${t.scope} = 'public' or ${t.ownerPrincipalId} is not null`),
     check("sales_contexts_currency", sql`${t.currency} = 'EUR'`),
@@ -671,10 +686,18 @@ export const priceObservations = pgTable(
     availability: availability("availability").notNull().default("unknown"),
     /** Manual prices are private to who entered them (spec §11.6). */
     ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
+    /** The provider's id of this price: a refresh that runs twice never stores it twice (spec §22.2). */
+    externalId: text("external_id"),
+    /**
+     * Where the number came from, as the provider gave it: adapter version, original
+     * price and currency, the provider's location id, kind of proof. Never contributor names.
+     */
+    provenance: jsonb("provenance"),
     createdAt: createdAt(),
   },
   (t) => [
     index("price_observations_lookup_idx").on(t.contextId, t.productId, t.observedAt),
+    uniqueIndex("price_observations_provider_external_uq").on(t.providerId, t.externalId).where(sql`${t.externalId} is not null`),
     check("price_observations_price_nonneg", sql`${t.priceCents} >= 0`),
     check("price_observations_currency", sql`${t.currency} = 'EUR'`),
     check("price_observations_manual_owner", sql`${t.sourceType} <> 'manual' or ${t.ownerPrincipalId} is not null`),
@@ -742,9 +765,47 @@ export const jobs = pgTable(
   },
   (t) => [
     index("jobs_status_run_at_idx").on(t.status, t.runAt),
+    index("jobs_dedupe_idx").on(t.dedupeKey),
     uniqueIndex("jobs_dedupe_active_uq")
       .on(t.dedupeKey)
       .where(sql`${t.dedupeKey} is not null and ${t.status} in ('queued', 'running')`),
+  ],
+);
+
+/**
+ * Reviewed link between a provider's product code (EAN/GTIN) and a catalog
+ * ingredient (spec §9.6). Refreshes only fetch prices for approved codes and
+ * never guess a match: a "candidate" row is ignored until someone approves it.
+ * The usable quantity is the reviewed one, not the provider's free-text quantity.
+ */
+export const providerProductMappings = pgTable(
+  "provider_product_mappings",
+  {
+    id: id(),
+    providerId: uuid("provider_id")
+      .notNull()
+      .references(() => priceProviders.id, { onDelete: "cascade" }),
+    gtin: text("gtin").notNull(),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id, { onDelete: "cascade" }),
+    status: matchStatus("status").notNull().default("candidate"),
+    name: text("name").notNull(),
+    brand: text("brand"),
+    packageLabel: text("package_label").notNull(),
+    usableQuantity: qty("usable_quantity").notNull(),
+    usableUnit: unit("usable_unit").notNull(),
+    variableWeight: boolean("variable_weight").notNull().default(false),
+    /** Who reviewed it and why (free text, no personal data). */
+    reviewNote: text("review_note"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("provider_product_mappings_uq").on(t.providerId, t.gtin),
+    check("provider_product_mappings_gtin", sql`${t.gtin} ~ '^[0-9]{8,14}$'`),
+    check("provider_product_mappings_usable_pos", sql`${t.usableQuantity} > 0`),
   ],
 );
 
@@ -762,7 +823,7 @@ export const idempotencyRecords = pgTable(
     createdAt: createdAt(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   },
-  (t) => [primaryKey({ columns: [t.principalId, t.operation, t.key] })],
+  (t) => [primaryKey({ columns: [t.principalId, t.operation, t.key] }), index("idempotency_records_expires_idx").on(t.expiresAt)],
 );
 
 export const auditEvents = pgTable(
