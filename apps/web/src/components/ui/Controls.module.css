@@ -50,8 +50,8 @@
   color: var(--on-primary);
 }
 
-.chip[aria-pressed="true"]::before {
-  content: "✓";
+/* A visible tick besides the colour; aria-pressed carries the state for assistive tech. */
+.tick {
   font-weight: 800;
 }
 

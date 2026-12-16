@@ -135,7 +135,8 @@ export const searchRoutes = new Hono<AppEnv>()
       strictCount: strict.length,
       indicativeCount: body.allowIndicativeResults ? indicative.length : 0,
       candidateCount: rows.length,
-      poolExhausted,
+      // Nothing compatible at all is "no results", not "you have seen them all".
+      poolExhausted: strict.length > 0 && poolExhausted,
       budgetUnavailable: body.budget !== null && ctx === null,
       mode: body.mode,
     };

@@ -6,7 +6,8 @@ export type TimerState = "running" | "paused" | "done";
 
 export function timerState(t: CookingTimer, nowMs: number): { state: TimerState; left: number } {
   if (t.endsAt === null) return { state: "paused", left: t.pausedRemainingSeconds ?? t.durationSeconds };
-  const left = remainingSeconds(t.endsAt, nowMs);
+  // Clamped: a clock read just before the start must not show more than the duration.
+  const left = Math.min(t.durationSeconds, remainingSeconds(t.endsAt, nowMs));
   return { state: left > 0 ? "running" : "done", left };
 }
 

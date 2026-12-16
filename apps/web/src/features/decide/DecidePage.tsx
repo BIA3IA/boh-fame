@@ -227,7 +227,7 @@ export function DecidePage() {
                   <ProposalCard key={r.recipe.id} result={r} index={i} />
                 ))}
               </ul>
-            ) : data.poolExhausted || (data.strictCount > 0 && state.history.length > 0) ? (
+            ) : data.strictCount > 0 && (data.poolExhausted || state.history.length > 0) ? (
               <Empty title="Hai visto tutte le proposte compatibili">
                 <p>Non ripetiamo le stesse idee finché ce ne sono altre. Puoi ricominciare dall'inizio o cambiare i filtri.</p>
                 <Button onClick={restart}>Ricomincia</Button>
