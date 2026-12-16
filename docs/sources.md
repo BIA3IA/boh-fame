@@ -33,10 +33,18 @@ per presunzione.
 - Stato: **enabled**, `is_demo = true`. Due negozi inventati ("Bottega Demo Alfa", "Mercato Demo
   Beta" a "Borgo Demo"). Visibili solo con `DEMO_MODE=true`; il provider non può essere ottenuto
   con `DEMO_MODE=false` (test `apps/api/test/demo-mode.test.ts`).
+- M3: 39 prodotti «Marca Demo» con prezzi diversi tra i due negozi, un prodotto esaurito, un
+  prezzo mancante, un'offerta scaduta, un'offerta con carta fedeltà, tre prodotti a peso variabile.
+  Freschezza 1 anno (`policy.freshnessMaxAgeHours = 8760`) perché i dati sono statici. Le stime
+  fatte con questi prezzi sono marcate `demo` e non contano come recupero automatico.
 
 ### manual — Prezzi inseriti da te
 
-- Stato: **enabled**. Prezzi privati con confezione, negozio e data (arriva in M3).
+- Stato: **enabled** (M3). Prezzi privati dell'utente, ciascuno legato a un negozio (contesto di
+  vendita), a un prodotto con confezione e a una data. Inserimento atomico di negozio, prodotto e
+  osservazione (AC-27); una data nel futuro è rifiutata. Mai condivisi con altri utenti.
+- Freschezza: 7 giorni (`policy.freshnessMaxAgeHours = 168`); una data senza ora vale dall'inizio
+  di quel giorno a Roma. Un prezzo vecchio resta visibile ma non prova un budget.
 
 ### open-prices — Open Prices (Open Food Facts)
 

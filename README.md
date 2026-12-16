@@ -17,18 +17,28 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | M0 | Fondamenta: monorepo, API, database, sessioni ospite, shell, temi, dati demo | **Fatto** |
 | M1 | Catalogo, ricette proprie, ingredienti, ridimensionamento | **Fatto** |
 | M2 | Importazione da URL (JSON-LD) e revisione | Da fare |
-| M3 | Dispense, prezzi manuali, motore dei costi | Da fare |
+| M3 | Dispense, prezzi manuali, motore dei costi | **Fatto** |
 | M4 | Tre proposte, lista della spesa, modalità cucina | Da fare |
 | M5 | Stanze di gruppo e voti | Da fare |
 | M6 | Prima fonte prezzi reale, deploy su VPS, backup | Da fare |
 
-Cosa funziona oggi (M0–M1):
+Cosa funziona oggi (M0, M1, M3):
 
 - Home con le scorciatoie, navigazione mobile (barra in basso) e desktop, tema scuro/chiaro.
 - Sessione ospite creata al primo salvataggio, cookie `HttpOnly`, scadenza dopo 90 giorni di
   inattività; esportazione e cancellazione dei dati personali.
-- Dispense: crea, rinomina (con controllo di versione), elimina. Gli ingredienti arrivano in M3.
-- Negozi: ricerca per comune, CAP o nome. Oggi ci sono solo i due negozi **demo**.
+- **Dispense**: crea, rinomina, elimina; ingredienti con quantità oppure «ce l'ho ma non so
+  quanto», scadenza, modifica e rimozione con controllo di versione, «Le basi» in un tocco.
+  Eventi di inventario idempotenti (acquisto/consumo) via API.
+- **Negozi**: ricerca, negozio in uso ricordato nel browser, negozi tuoi privati, prezzi inseriti
+  a mano (prodotto, confezione, prezzo, data, disponibilità) validi solo per quel negozio.
+- **Costo delle ricette** nel dettaglio: tre metriche separate («Da spendere», «Spesa partendo
+  da zero», «Valore degli ingredienti usati»), ognuna con la sua copertura («mancano N prezzi»),
+  data della stima, negozio e canale, dispensa scelta, carta fedeltà, budget totale o a persona
+  (dentro/oltre/non ancora determinabile), conferme per q.b. e per gli ingredienti di quantità
+  ignota, dettaglio per ingrediente con prodotto, confezioni, prezzo e data del prezzo,
+  «Aggiorna stima». Il costo segue dosi, alternative, facoltativi e arrotondamenti scelti.
+  Motore deterministico in `packages/domain` con le fixture A–E della spec.
 - Pagina **Fonti**: stato e permessi di ogni fonte. GialloZafferano e Open Prices sono "in
   verifica" e non vengono usati.
 - **Ricette**: catalogo con 18 ricette originali scritte per il progetto, ricerca, filtri per
@@ -41,8 +51,9 @@ Cosa funziona oggi (M0–M1):
 - **Preferiti** per questo browser.
 - Le pagine delle milestone successive dicono esplicitamente che non sono ancora disponibili.
 
-Fonti prezzi: **nessuna fonte reale attiva**. Esistono solo i prezzi demo (dati inventati,
-etichettati, solo con `DEMO_MODE=true`).
+Fonti prezzi: **nessuna fonte automatica reale attiva**. Ci sono i prezzi che inserisci tu
+(privati) e i prezzi demo (dati inventati, etichettati, solo con `DEMO_MODE=true`). Il recupero
+automatico dei prezzi arriva con M6.
 
 ## Avvio in locale
 
