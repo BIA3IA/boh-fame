@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "./router.tsx";
 
-function renderAt(path: string, meta = { name: "Boh, fame.", demoMode: true, engineVersion: "0", apiVersion: "v1" }) {
+function renderAt(path: string, meta = { name: "Boh, fame.", demoMode: true, engineVersion: "0", apiVersion: "v1", auth: { google: false } }) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
@@ -56,7 +56,7 @@ describe("routing (AC-02)", () => {
   });
 
   it("hides the demo banner outside demo mode", async () => {
-    renderAt("/", { name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1" });
+    renderAt("/", { name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { google: false } });
     await screen.findByRole("heading", { level: 1, name: /Hai fame/ });
     expect(screen.queryByRole("note")).toBeNull();
   });

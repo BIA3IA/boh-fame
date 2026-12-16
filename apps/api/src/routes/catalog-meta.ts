@@ -5,6 +5,7 @@ import { and, asc, eq, ilike, or, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../http/env.ts";
+import { oidcClientFor } from "./auth.ts";
 
 const SalesContextQuery = z.object({ q: z.string().trim().max(80).optional() });
 
@@ -15,6 +16,7 @@ export const metaRoutes = new Hono<AppEnv>()
       demoMode: c.get("deps").config.DEMO_MODE,
       engineVersion: ENGINE_VERSION,
       apiVersion: "v1",
+      auth: { google: oidcClientFor(c.get("deps")) !== null },
     };
     return c.json(body);
   })

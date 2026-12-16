@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ErrorCode } from "./errors.ts";
 import { Id, Limits, ResolutionStatus, Timestamp } from "./primitives.ts";
-import { RecipeInput } from "./recipes.ts";
+import { RecipeInput, RecipeLimits } from "./recipes.ts";
 
 /** Import limits (spec §8.1, §23.3). The curated selection is server-defined and may exceed the paste limit. */
 export const ImportLimits = {
@@ -134,6 +134,19 @@ export const RecipeDraft = z.object({
   committedRecipeId: Id.nullable(),
   importedAt: Timestamp,
   batchId: Id.nullable(),
+  /** Video drafts (TikTok): link and caption kept for reference during review. */
+  video: z
+    .object({
+      url: z.string(),
+      authorName: z.string().nullable(),
+      authorUrl: z.string().nullable(),
+      caption: z.string().nullable(),
+      /** Linked from the platform's CDN for this screen only; never stored in the recipe or downloaded. */
+      thumbnailUrl: z.string().nullable(),
+      /** How ingredients and steps were read: caption heuristics or AI extraction (then reviewed). */
+      extraction: z.enum(["caption", "ai"]),
+    })
+    .nullable(),
 });
 export type RecipeDraft = z.infer<typeof RecipeDraft>;
 
@@ -150,3 +163,26 @@ export const CommitDraftResponse = z.object({
   outcome: z.enum(["created", "revised", "unchanged"]),
 });
 export type CommitDraftResponse = z.infer<typeof CommitDraftResponse>;
+
+/**
+ * Recipe read from a video caption by the optional AI step (TikTok). The model
+ * output is parsed against this schema and then goes through the normal review:
+ * it is a suggestion, never a saved recipe.
+ */
+export const CaptionRecipeExtraction = z.object({
+  /** false when the caption does not describe a recipe (or only says "ricetta nel video"). */
+  isRecipe: z.boolean(),
+  title: z.string().trim().min(1).max(160).nullable(),
+  /** Number of people, only when the caption says it. */
+  servings: z.int().min(1).max(100).nullable(),
+  /** Total time in minutes, only when the caption says it. */
+  totalMinutes: z.int().min(1).max(10_080).nullable(),
+  /** One ingredient per item, written as in the caption ("200 g di farina"). */
+  ingredients: z
+    .array(z.object({ section: z.string().trim().max(RecipeLimits.section).nullable(), text: z.string().trim().min(1).max(RecipeLimits.rawLine) }))
+    .max(RecipeLimits.ingredientLines),
+  steps: z
+    .array(z.object({ section: z.string().trim().max(RecipeLimits.section).nullable(), text: z.string().trim().min(1).max(RecipeLimits.stepText) }))
+    .max(RecipeLimits.steps),
+});
+export type CaptionRecipeExtraction = z.infer<typeof CaptionRecipeExtraction>;

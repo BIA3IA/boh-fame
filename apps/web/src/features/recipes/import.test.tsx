@@ -93,6 +93,7 @@ const draft: RecipeDraft = {
   committedRecipeId: null,
   importedAt: new Date().toISOString(),
   batchId: BATCH,
+  video: null,
 };
 
 function renderAt(path: string) {
@@ -102,7 +103,7 @@ function renderAt(path: string) {
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined });
       const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
-      if (url.endsWith("/meta")) return json({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1" });
+      if (url.endsWith("/meta")) return json({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { google: false } });
       if (url.endsWith("/sources")) return json(sources);
       if (url.endsWith("/recipe-imports/selections")) return json(selections);
       if (url.endsWith("/recipe-imports")) return json({ items: [] });

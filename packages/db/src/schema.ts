@@ -547,3 +547,51 @@ export const auditEvents = pgTable(
   },
   (t) => [index("audit_events_resource_idx").on(t.resourceType, t.resourceId)],
 );
+
+// ---------------------------------------------------------------------------
+// Accounts (R2 FR-24, spec §17.1) — external identities linked to a principal
+// ---------------------------------------------------------------------------
+
+/**
+ * A verified identity from an OIDC provider (Google). The subject is the
+ * provider's stable user id; the email is kept only to show "Accesso come …"
+ * and to apply AUTH_ALLOWED_EMAILS (spec §23.7: minimization).
+ */
+export const authIdentities = pgTable(
+  "auth_identities",
+  {
+    id: id(),
+    principalId: uuid("principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    subject: text("subject").notNull(),
+    email: text("email"),
+    createdAt: createdAt(),
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("auth_identities_provider_subject_uq").on(t.provider, t.subject),
+    uniqueIndex("auth_identities_principal_provider_uq").on(t.principalId, t.provider),
+  ],
+);
+
+/**
+ * One sign-in in progress (OIDC state, nonce and PKCE verifier), bound to the
+ * browser that started it through a random cookie whose hash is the key.
+ * Single use, valid for 10 minutes, never linked to a principal.
+ */
+export const authLoginAttempts = pgTable(
+  "auth_login_attempts",
+  {
+    browserTokenHash: text("browser_token_hash").primaryKey(),
+    provider: text("provider").notNull(),
+    state: text("state").notNull(),
+    nonce: text("nonce").notNull(),
+    codeVerifier: text("code_verifier").notNull(),
+    returnTo: text("return_to").notNull().default("/impostazioni"),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("auth_login_attempts_expires_idx").on(t.expiresAt)],
+);

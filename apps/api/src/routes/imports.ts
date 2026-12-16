@@ -175,6 +175,7 @@ function toDraft(row: Awaited<ReturnType<typeof requireDraft>>): RecipeDraft {
     committedRecipeId: d.committedRecipeId,
     importedAt: d.createdAt.toISOString(),
     batchId: row.batchId ?? null,
+    video: (d.extracted as { video?: RecipeDraft["video"] }).video ?? null,
   };
 }
 

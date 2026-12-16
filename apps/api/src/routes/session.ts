@@ -2,6 +2,7 @@ import { type Me, PreferencesPatch, Preferences } from "@boh/contracts";
 import { schema as s } from "@boh/db";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { accountInfo } from "./auth.ts";
 import { loadDetail } from "./recipes.ts";
 import { z } from "zod";
 import { AppError, versionConflict } from "../http/errors.ts";
@@ -16,10 +17,12 @@ async function loadPreferences(deps: Deps, principalId: string): Promise<Prefere
 }
 
 async function me(deps: Deps, session: SessionPrincipal): Promise<Me> {
+  const account = session.kind === "guest" ? null : await accountInfo(deps, session.principalId);
   return {
     principalId: session.principalId,
     kind: session.kind,
     expiresAt: session.expiresAt.toISOString(),
+    account: account ? { provider: "google", email: account.email } : null,
     preferences: await loadPreferences(deps, session.principalId),
   };
 }
@@ -80,6 +83,8 @@ export const sessionRoutes = new Hono<AppEnv>()
     return c.json({
       exportedAt: new Date().toISOString(),
       principal: { id: session.principalId, kind: session.kind, expiresAt: session.expiresAt.toISOString() },
+      // Identity data kept for an account: provider, email, dates. The provider subject id stays server-side.
+      account: await accountInfo(c.get("deps"), session.principalId),
       preferences: await loadPreferences(c.get("deps"), session.principalId),
       pantries,
       recipes,
@@ -91,7 +96,8 @@ export const sessionRoutes = new Hono<AppEnv>()
     await jsonBody(c, z.object({ confirm: z.literal(true) }));
     const deps = c.get("deps");
     await revokeAllSessions(deps, session.principalId);
-    // Cascades remove sessions, preferences and private resources (spec §23.7).
+    // Cascades remove sessions, preferences, private resources and, for an account,
+    // its identities: the account is gone and signing in again starts from zero (spec §23.7).
     const deleted = await deps.db.delete(s.principals).where(eq(s.principals.id, session.principalId)).returning({ id: s.principals.id });
     if (deleted.length === 0) throw new AppError(404, "NOT_FOUND", "Non abbiamo trovato i tuoi dati.");
     clearSessionCookie(c);
