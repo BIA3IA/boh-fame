@@ -187,7 +187,7 @@ export function StoresPage() {
       <AddStoreForm onCreated={(ctx) => setCurrentId(ctx.id)} />
       <p className={f.notice}>
         I prezzi demo sono inventati e servono solo a provare il sito. Nessun prezzo viene recuperato automaticamente finché una fonte non è
-        verificata (vedi <Link to="/fonti">Fonti</Link>).
+        verificata: <Link to="/fonti">da dove vengono i dati</Link>.
       </p>
     </>
   );

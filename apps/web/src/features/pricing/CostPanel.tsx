@@ -69,7 +69,7 @@ function MetricTile({ metric, title, hint, primary }: { metric: CostMetric; titl
     note = metric.totalGroups === 1 ? "manca 1 prezzo" : `mancano ${metric.totalGroups} prezzi`;
   }
   return (
-    <div className={styles.tile} data-primary={primary || undefined} data-complete={metric.coverage === "complete" || undefined}>
+    <div role="group" aria-label={title} className={styles.tile} data-primary={primary || undefined} data-complete={metric.coverage === "complete" || undefined}>
       <p className={styles.tileTitle}>{title}</p>
       <p className={styles.tileValue}>{value}</p>
       <p className={styles.tileNote}>
