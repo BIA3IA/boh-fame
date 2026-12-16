@@ -24,11 +24,14 @@ pnpm build
 PLAYWRIGHT_BROWSERS_PATH=/opt/dragobianco/playwright/browsers E2E_PORT=<free port> pnpm test:e2e
 ```
 
-Run them before opening a PR. `pnpm build` must precede `test:e2e` (it runs the production build).
+Run them before pushing a milestone. `pnpm build` must precede `test:e2e` (it runs the production build).
 
 ## Conventions
 
-- Conventional commits: `feat: …`, `fix(scope): …`, `chore: …`. One PR per milestone or slice.
+- Conventional commits: `feat: …`, `fix(scope): …`, `chore: …`.
+- Workflow (owner's explicit choice for this repo, 2026-12-16): work directly on `main`, commit
+  small coherent steps often and push each one. No feature branches or PRs. Never force-push or
+  rewrite pushed history; keep every pushed commit typechecking and its tests green.
 - Layout: `apps/web`, `apps/api`, `packages/{contracts,domain,db}`. `packages/domain` must not
   import React, the ORM, or HTTP clients.
 - Contracts first: request/response shapes live in `packages/contracts` (Zod) and are shared.
