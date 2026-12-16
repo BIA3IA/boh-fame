@@ -1,0 +1,82 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { routes } from "./router.tsx";
+
+function renderAt(path: string, meta = { name: "Boh, fame.", demoMode: true, engineVersion: "0", apiVersion: "v1" }) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url.endsWith("/meta")) return new Response(JSON.stringify(meta), { status: 200 });
+      if (url.endsWith("/pantries") || url.endsWith("/me"))
+        return new Response(JSON.stringify({ error: { code: "SESSION_REQUIRED", message: "x", fieldErrors: {}, retryable: true, requestId: "r" } }), { status: 401 });
+      return new Response("{}", { status: 404 });
+    }),
+  );
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+beforeEach(() => vi.unstubAllGlobals());
+afterEach(() => vi.unstubAllGlobals());
+
+describe("routing (AC-02)", () => {
+  it("renders the home with the main action and the presets", async () => {
+    renderAt("/");
+    expect(await screen.findByRole("heading", { level: 1, name: /Hai fame/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Troviamo qualcosa" })).toHaveAttribute("href", "/scegli");
+    for (const preset of ["Boh, scegli tu", "Ho solo questo", "Ho un budget", "Zero sbatti", "Ho voglia di…", "Decidiamo insieme"]) {
+      expect(screen.getByText(preset)).toBeInTheDocument();
+    }
+  });
+
+  it("shows a 404 page for unknown routes, inside the shell", async () => {
+    renderAt("/questa-non-esiste");
+    expect(await screen.findByRole("heading", { name: "Pagina non trovata" })).toBeInTheDocument();
+    expect(screen.getAllByRole("navigation", { name: /Principale/ }).length).toBeGreaterThan(0);
+  });
+
+  it("deep-links directly into a nested route", async () => {
+    renderAt("/dispense");
+    expect(await screen.findByRole("heading", { name: "Le tue dispense" })).toBeInTheDocument();
+    expect(await screen.findByText("Nessuna dispensa per ora")).toBeInTheDocument();
+  });
+
+  it("labels the demo mode visibly (AC-53)", async () => {
+    renderAt("/");
+    expect(await screen.findByRole("note")).toHaveTextContent("Modalità demo");
+  });
+
+  it("hides the demo banner outside demo mode", async () => {
+    renderAt("/", { name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1" });
+    await screen.findByRole("heading", { level: 1, name: /Hai fame/ });
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("does not pretend unfinished features work", async () => {
+    renderAt("/gruppi");
+    expect(await screen.findByText("Non ancora disponibile")).toBeInTheDocument();
+    expect(screen.getByText(/M5/)).toBeInTheDocument();
+  });
+
+  it("opens and closes the secondary menu from the keyboard", async () => {
+    renderAt("/");
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", { name: "Altro" });
+    await user.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    const menu = document.getElementById(button.getAttribute("aria-controls")!)!;
+    expect(within(menu).getByRole("link", { name: "Impostazioni" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(button).toHaveFocus();
+  });
+});

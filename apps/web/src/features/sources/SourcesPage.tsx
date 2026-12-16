@@ -1,0 +1,74 @@
+import { useQuery } from "@tanstack/react-query";
+import type { RecipeSource, SourceStatus } from "@boh/contracts";
+import { Badge, Card, PageHeader } from "../../components/ui/Page.tsx";
+import { ErrorState, Loading } from "../../components/ui/Status.tsx";
+import { sourcesQuery } from "../../lib/queries.ts";
+import f from "../forms.module.css";
+
+const STATUS: Record<SourceStatus, { label: string; tone: "success" | "warning" | "muted" }> = {
+  enabled: { label: "Attiva", tone: "success" },
+  evaluating: { label: "In verifica", tone: "warning" },
+  degraded: { label: "Con problemi", tone: "warning" },
+  disabled: { label: "Disattivata", tone: "muted" },
+};
+
+const PERMISSIONS: [keyof RecipeSource["permissions"], string][] = [
+  ["fetchAllowed", "Importazione automatica"],
+  ["storePrivateAllowed", "Salvataggio privato"],
+  ["publishInstructionsAllowed", "Procedimento visibile a tutti"],
+  ["publishImagesAllowed", "Foto"],
+];
+
+/** Provenance is part of the product: where recipes and prices come from, and their limits (spec §4.4 /fonti). */
+export function SourcesPage() {
+  const registry = useQuery(sourcesQuery);
+  return (
+    <>
+      <PageHeader
+        title="Fonti e limiti dei prezzi"
+        lead="Da dove vengono ricette e prezzi, cosa possiamo farci e cosa no. Un prezzo è sempre legato a un negozio, a un canale e a una data."
+      />
+      {registry.isPending ? (
+        <Loading />
+      ) : registry.isError ? (
+        <ErrorState error={registry.error} onRetry={() => void registry.refetch()} />
+      ) : (
+        <>
+          <h2>Ricette</h2>
+          <ul className={f.list}>
+            {registry.data.recipeSources.map((s) => (
+              <Card as="li" key={s.id}>
+                <div className={f.row}>
+                  <p className={f.rowTitle}>{s.name}</p>
+                  <Badge tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Badge>
+                </div>
+                <p className={f.hint}>
+                  {PERMISSIONS.map(([k, label]) => `${label}: ${s.permissions[k] ? "sì" : "no"}`).join(" · ")}
+                </p>
+              </Card>
+            ))}
+          </ul>
+          <h2 className={f.sectionTitle}>Prezzi</h2>
+          <ul className={f.list}>
+            {registry.data.priceProviders.map((p) => (
+              <Card as="li" key={p.id}>
+                <div className={f.row}>
+                  <p className={f.rowTitle}>{p.name}</p>
+                  <div className={f.actions}>
+                    {p.isDemo ? <Badge tone="demo">Demo</Badge> : null}
+                    <Badge tone={STATUS[p.status].tone}>{STATUS[p.status].label}</Badge>
+                  </div>
+                </div>
+                {p.notes ? <p className={f.hint}>{p.notes}</p> : null}
+              </Card>
+            ))}
+          </ul>
+          <p className={f.notice}>
+            Non promettiamo i prezzi di tutti i supermercati italiani: mostriamo solo quelli che possiamo verificare, con la data
+            della rilevazione.
+          </p>
+        </>
+      )}
+    </>
+  );
+}

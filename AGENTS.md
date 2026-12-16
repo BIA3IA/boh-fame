@@ -1,0 +1,51 @@
+# Boh, fame.
+
+Responsive React site that helps choose what to cook (alone, as a couple or in a group) from
+people, time, pantry and budget at a chosen store. Private use by the owner and a few friends.
+The product spec is `docs/spec.md` (Italian, authoritative); read the sections for the milestone
+you work on before changing the data model or the cost engine. UI copy is Italian.
+
+## Setup
+
+```sh
+mise install
+pnpm install
+docker compose -f compose.dev.yml up -d --wait
+eval "$(scripts/dev-env.sh)"     # DATABASE_URL / TEST_DATABASE_URL from the random compose port
+pnpm db:migrate && pnpm db:seed  # synthetic data only
+```
+
+## Checks
+
+```sh
+pnpm typecheck
+pnpm test        # needs TEST_DATABASE_URL (API integration tests use real Postgres)
+pnpm build
+PLAYWRIGHT_BROWSERS_PATH=/opt/dragobianco/playwright/browsers E2E_PORT=<free port> pnpm test:e2e
+```
+
+Run them before opening a PR. `pnpm build` must precede `test:e2e` (it runs the production build).
+
+## Conventions
+
+- Conventional commits: `feat: …`, `fix(scope): …`, `chore: …`. One PR per milestone or slice.
+- Layout: `apps/web`, `apps/api`, `packages/{contracts,domain,db}`. `packages/domain` must not
+  import React, the ORM, or HTTP clients.
+- Contracts first: request/response shapes live in `packages/contracts` (Zod) and are shared.
+- Schema changes: edit `packages/db/src/schema.ts`, then `pnpm db:generate --name <topic>` and
+  commit the SQL migration. Never hand-edit applied migrations.
+- TypeScript is `erasableSyntaxOnly`: no parameter properties, no TS `enum`/`namespace`.
+- Money is integer cents, quantities are decimal strings (`decimal.js` in the domain). Unknown
+  stays `null`: never turn a missing price, time or quantity into zero.
+- Every private query filters by the session principal; a foreign or malformed id answers 404.
+- Demo data is labelled `demo` and only exists with `DEMO_MODE=true`.
+- Record deviations from the spec in `docs/decisions.md`, source decisions in `docs/sources.md`,
+  and keep the milestone table in `README.md` true.
+
+## Never
+
+- Use production data or real personal data; seeds and fixtures are synthetic.
+- Enable a recipe or price source without recording the evidence in `docs/sources.md`.
+- Rehost third-party recipe photos or publish imported instructions publicly.
+- Mark automatic price retrieval as done with demo or fake data.
+- Put secrets in `VITE_*` variables, commits or logs.

@@ -1,0 +1,28 @@
+{
+  "name": "boh-fame",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=26.13.1"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @boh/api --filter @boh/web dev",
+    "dev:api": "pnpm --filter @boh/api dev",
+    "dev:web": "pnpm --filter @boh/web dev",
+    "build": "pnpm --filter @boh/web build && pnpm --filter @boh/api build",
+    "start": "pnpm --filter @boh/api start",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r --no-bail test",
+    "test:e2e": "playwright test",
+    "db:generate": "pnpm --filter @boh/db generate",
+    "db:migrate": "pnpm --filter @boh/db migrate",
+    "db:seed": "pnpm --filter @boh/db seed",
+    "check": "pnpm typecheck && pnpm test && pnpm build"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
+  }
+}

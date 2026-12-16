@@ -1,0 +1,63 @@
+.hero {
+  padding: var(--space-6) 0 var(--space-5);
+}
+
+.title {
+  font-size: clamp(2.25rem, 8vw, 4rem);
+  letter-spacing: -0.035em;
+  margin-bottom: var(--space-3);
+}
+
+.title em {
+  font-style: normal;
+  color: var(--primary);
+}
+
+.slogan {
+  color: var(--text-muted);
+  font-size: 1.125rem;
+  margin-bottom: var(--space-5);
+}
+
+.presets {
+  list-style: none;
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: var(--space-3);
+}
+
+.preset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  height: 100%;
+  min-height: 96px;
+  padding: var(--space-4);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.preset:hover {
+  border-color: var(--primary);
+  background: var(--surface-raised);
+}
+
+.presetTitle {
+  font-weight: 750;
+  font-size: 1.125rem;
+}
+
+.presetTitle::after {
+  content: " →";
+  color: var(--accent);
+}
+
+.presetHint {
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}

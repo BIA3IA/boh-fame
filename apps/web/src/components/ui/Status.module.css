@@ -1,0 +1,19 @@
+.box {
+  padding: var(--space-5);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.error {
+  border-color: var(--danger);
+}
+
+.title {
+  font-weight: 700;
+  margin-bottom: var(--space-2);
+}
+
+.muted {
+  color: var(--text-muted);
+}

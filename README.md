@@ -1,0 +1,100 @@
+# Boh, fame.
+
+> Hai fame. Non hai idee.
+
+Sito web responsive per scegliere cosa cucinare da soli, in coppia o con amici, in base a
+persone, tempo, voglia di cucinare, ingredienti in casa e spesa nel negozio scelto. React +
+TypeScript, API Hono, PostgreSQL. Nessuna installazione e nessun account obbligatorio.
+
+La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostamenti in
+[`docs/decisions.md`](docs/decisions.md); fonti di ricette e prezzi in
+[`docs/sources.md`](docs/sources.md).
+
+## Stato
+
+| Milestone | Contenuto | Stato |
+| --- | --- | --- |
+| M0 | Fondamenta: monorepo, API, database, sessioni ospite, shell, temi, dati demo | **Fatto** |
+| M1 | Catalogo, ricette proprie, ingredienti, ridimensionamento | Da fare |
+| M2 | Importazione da URL (JSON-LD) e revisione | Da fare |
+| M3 | Dispense, prezzi manuali, motore dei costi | Da fare |
+| M4 | Tre proposte, lista della spesa, modalità cucina | Da fare |
+| M5 | Stanze di gruppo e voti | Da fare |
+| M6 | Prima fonte prezzi reale, deploy su VPS, backup | Da fare |
+
+Cosa funziona oggi (M0):
+
+- Home con le scorciatoie, navigazione mobile (barra in basso) e desktop, tema scuro/chiaro.
+- Sessione ospite creata al primo salvataggio, cookie `HttpOnly`, scadenza dopo 90 giorni di
+  inattività; esportazione e cancellazione dei dati personali.
+- Dispense: crea, rinomina (con controllo di versione), elimina. Gli ingredienti arrivano in M3.
+- Negozi: ricerca per comune, CAP o nome. Oggi ci sono solo i due negozi **demo**.
+- Pagina **Fonti**: stato e permessi di ogni fonte. GialloZafferano e Open Prices sono "in
+  verifica" e non vengono usati.
+- Le pagine delle milestone successive dicono esplicitamente che non sono ancora disponibili.
+
+Fonti prezzi: **nessuna fonte reale attiva**. Esistono solo i prezzi demo (dati inventati,
+etichettati, solo con `DEMO_MODE=true`).
+
+## Avvio in locale
+
+Servono [mise](https://mise.jdx.dev) e Docker.
+
+```sh
+mise install                                   # Node 26.13.1 e pnpm 12.29.0
+pnpm install
+docker compose -f compose.dev.yml up -d --wait # PostgreSQL su una porta casuale
+eval "$(scripts/dev-env.sh)"                   # DATABASE_URL, TEST_DATABASE_URL, DEMO_MODE=true
+pnpm db:migrate
+pnpm db:seed                                   # registro fonti + dati demo (sintetici)
+pnpm dev                                       # API su :3000, sito su http://localhost:5173
+```
+
+Vite inoltra `/api` all'API, quindi il browser vede un'unica origine come in produzione.
+Per usare altre porte: `PORT=3100 APP_ORIGIN=http://localhost:5200` per l'API,
+`WEB_PORT=5200 API_PROXY_TARGET=http://127.0.0.1:3100` per il sito.
+
+Spegnere tutto: `docker compose -f compose.dev.yml down -v`.
+
+## Configurazione
+
+Tutte le variabili, con default e significato, sono in [`.env.example`](.env.example) e
+validate in `apps/api/src/config.ts`. In produzione `APP_ORIGIN` deve essere `https://` e
+`DEMO_MODE` è spento salvo richiesta esplicita: il provider demo non può fare da ripiego.
+
+## Test
+
+```sh
+eval "$(scripts/dev-env.sh)"
+pnpm typecheck
+pnpm test          # unit (domain, web) + integrazione API su PostgreSQL vero
+pnpm build
+pnpm test:e2e      # Playwright contro la build di produzione
+```
+
+I test d'integrazione creano un database temporaneo per file e lo eliminano alla fine.
+Per gli E2E: `E2E_PORT` sceglie la porta del server di prova (default 4173). Sulla box Drago
+Bianco aggiungere `PLAYWRIGHT_BROWSERS_PATH=/opt/dragobianco/playwright/browsers`; altrove
+`pnpm exec playwright install chromium`.
+
+## Produzione (anteprima)
+
+```sh
+pnpm build
+DATABASE_URL=... APP_ORIGIN=https://... WEB_DIST_DIR=apps/web/dist pnpm start
+```
+
+L'API serve anche il sito sulla stessa origine. Dockerfile, reverse proxy, backup e procedura
+di deploy sul VPS arrivano con M6.
+
+## Struttura
+
+| Percorso | Contenuto |
+| --- | --- |
+| `apps/web` | Sito React (Vite, React Router, TanStack Query, CSS Modules) |
+| `apps/api` | API Hono: rotte, sessioni, sicurezza, adapter dei provider |
+| `packages/contracts` | Schemi Zod condivisi tra sito e API |
+| `packages/domain` | Logica pura: quantità, unità, denaro (niente React, DB o HTTP) |
+| `packages/db` | Schema Drizzle, migrazioni SQL, seed |
+| `tests/e2e` | Percorsi nel browser |
+| `docs` | Specifica, decisioni, fonti |

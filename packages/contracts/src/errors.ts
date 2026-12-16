@@ -1,0 +1,40 @@
+import { z } from "zod";
+
+export const ErrorCode = z.enum([
+  "BAD_REQUEST",
+  "VALIDATION_FAILED",
+  "SESSION_REQUIRED",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "VERSION_CONFLICT",
+  "GONE",
+  "RATE_LIMITED",
+  "DEPENDENCY_UNAVAILABLE",
+  "INTERNAL",
+  // Import (spec §8.7)
+  "UNSUPPORTED_SOURCE",
+  "SOURCE_DISABLED",
+  "FETCH_BLOCKED",
+  "FETCH_TIMEOUT",
+  "RECIPE_NOT_FOUND",
+  "MULTIPLE_RECIPES",
+  "PARSE_ERROR",
+  "NEEDS_REVIEW",
+  "ALREADY_IMPORTED",
+  // Rooms / quotes
+  "QUOTE_CHANGED",
+]);
+export type ErrorCode = z.infer<typeof ErrorCode>;
+
+/** Error envelope (spec §20.1). */
+export const ApiError = z.object({
+  error: z.object({
+    code: ErrorCode,
+    message: z.string(),
+    fieldErrors: z.record(z.string(), z.array(z.string())).default({}),
+    currentVersion: z.int().optional(),
+    retryable: z.boolean(),
+    requestId: z.string(),
+  }),
+});
+export type ApiError = z.infer<typeof ApiError>;

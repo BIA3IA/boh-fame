@@ -1,0 +1,7 @@
+# Toolchains for this project. `mise install` in the repo installs them.
+[tools]
+node = "26.13.1"
+pnpm = "12.29.0"
+
+[env]
+# Non-secret defaults only. DATABASE_URL comes from scripts/dev-env.sh (random compose port).

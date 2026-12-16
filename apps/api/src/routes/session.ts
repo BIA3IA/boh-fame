@@ -1,0 +1,81 @@
+import { type Me, PreferencesPatch, Preferences } from "@boh/contracts";
+import { schema as s } from "@boh/db";
+import { and, eq, sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { z } from "zod";
+import { AppError, versionConflict } from "../http/errors.ts";
+import type { AppEnv, Deps, SessionPrincipal } from "../http/env.ts";
+import { jsonBody } from "../http/validate.ts";
+import { clearSessionCookie, createGuestSession, requireSession, revokeAllSessions } from "../security/session.ts";
+
+async function loadPreferences(deps: Deps, principalId: string): Promise<Preferences> {
+  const [row] = await deps.db.select().from(s.preferences).where(eq(s.preferences.principalId, principalId));
+  if (!row) return { locale: "it-IT", theme: "system", version: 0 };
+  return { locale: "it-IT", theme: row.theme, version: row.version };
+}
+
+async function me(deps: Deps, session: SessionPrincipal): Promise<Me> {
+  return {
+    principalId: session.principalId,
+    kind: session.kind,
+    expiresAt: session.expiresAt.toISOString(),
+    preferences: await loadPreferences(deps, session.principalId),
+  };
+}
+
+export const sessionRoutes = new Hono<AppEnv>()
+  .post("/sessions/guest", async (c) => {
+    const { session, created } = await createGuestSession(c);
+    return c.json(await me(c.get("deps"), session), created ? 201 : 200);
+  })
+  .get("/me", async (c) => {
+    const session = requireSession(c);
+    c.header("Cache-Control", "private, no-store");
+    return c.json(await me(c.get("deps"), session));
+  })
+  .patch("/me/preferences", async (c) => {
+    const session = requireSession(c);
+    const body = await jsonBody(c, PreferencesPatch);
+    const { db } = c.get("deps");
+    const updated = await db
+      .update(s.preferences)
+      .set({
+        ...(body.theme ? { theme: body.theme } : {}),
+        version: sql`${s.preferences.version} + 1`,
+        updatedAt: sql`now()`,
+      })
+      .where(and(eq(s.preferences.principalId, session.principalId), eq(s.preferences.version, body.expectedVersion)))
+      .returning();
+    if (updated.length === 0) {
+      const current = await loadPreferences(c.get("deps"), session.principalId);
+      throw versionConflict(current.version);
+    }
+    return c.json(await loadPreferences(c.get("deps"), session.principalId));
+  })
+  .get("/me/export", async (c) => {
+    const session = requireSession(c);
+    const { db } = c.get("deps");
+    const pantries = await db
+      .select({ id: s.pantries.id, name: s.pantries.name, createdAt: s.pantries.createdAt, updatedAt: s.pantries.updatedAt })
+      .from(s.pantries)
+      .where(eq(s.pantries.ownerPrincipalId, session.principalId));
+    c.header("Cache-Control", "private, no-store");
+    c.header("Content-Disposition", 'attachment; filename="boh-fame-export.json"');
+    return c.json({
+      exportedAt: new Date().toISOString(),
+      principal: { id: session.principalId, kind: session.kind, expiresAt: session.expiresAt.toISOString() },
+      preferences: await loadPreferences(c.get("deps"), session.principalId),
+      pantries,
+    });
+  })
+  .delete("/me/data", async (c) => {
+    const session = requireSession(c);
+    await jsonBody(c, z.object({ confirm: z.literal(true) }));
+    const deps = c.get("deps");
+    await revokeAllSessions(deps, session.principalId);
+    // Cascades remove sessions, preferences and private resources (spec §23.7).
+    const deleted = await deps.db.delete(s.principals).where(eq(s.principals.id, session.principalId)).returning({ id: s.principals.id });
+    if (deleted.length === 0) throw new AppError(404, "NOT_FOUND", "Non abbiamo trovato i tuoi dati.");
+    clearSessionCookie(c);
+    return c.body(null, 204);
+  });

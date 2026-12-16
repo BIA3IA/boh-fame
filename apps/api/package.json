@@ -1,0 +1,28 @@
+{
+  "name": "@boh/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "node build.mjs",
+    "start": "node dist/server.js",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@boh/contracts": "workspace:*",
+    "@boh/db": "workspace:*",
+    "@boh/domain": "workspace:*",
+    "@hono/node-server": "2.1.13",
+    "drizzle-orm": "0.45.4",
+    "hono": "5.0.3",
+    "postgres": "3.4.11",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "tsx": "4.23.16",
+    "vitest": "5.1.2",
+    "@types/node": "26.6.12"
+  }
+}

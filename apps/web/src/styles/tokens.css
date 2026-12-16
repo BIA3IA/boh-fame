@@ -1,0 +1,80 @@
+/*
+ * Design tokens (spec §6.1). Dark is the default; light inverts the semantic
+ * roles with its own backgrounds instead of reusing the dark ones.
+ * Contrast pairs are checked in src/styles/contrast.test.ts.
+ */
+:root {
+  --bg: #19171f;
+  --surface: #25212d;
+  --surface-raised: #302a3a;
+  --border: #4a4256;
+  --primary: #b99af5;
+  --on-primary: #19171f;
+  --accent: #ffad80;
+  --on-accent: #19171f;
+  --success: #b9d7ac;
+  --warning: #f2d27a;
+  --danger: #ff9b9b;
+  --text: #f5f0e8;
+  --text-muted: #c7bfce;
+  --focus: #ffad80;
+  --demo-bg: #3d2f12;
+  --demo-text: #f2d27a;
+
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --radius-s: 12px;
+  --radius-m: 16px;
+  --radius-l: 20px;
+  --tap: 44px;
+  --content-max: 1120px;
+  --bottom-nav-h: 64px;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #fbf8f3;
+    --surface: #ffffff;
+    --surface-raised: #f3eef8;
+    --border: #d9d0e3;
+    --primary: #5b3ba8;
+    --on-primary: #ffffff;
+    --accent: #a8461a;
+    --on-accent: #ffffff;
+    --success: #3f6b32;
+    --warning: #7a5a00;
+    --danger: #a42828;
+    --text: #1e1a24;
+    --text-muted: #5a5163;
+    --focus: #a8461a;
+    --demo-bg: #fff1cc;
+    --demo-text: #5c4300;
+    color-scheme: light;
+  }
+}
+
+:root[data-theme="light"] {
+  --bg: #fbf8f3;
+  --surface: #ffffff;
+  --surface-raised: #f3eef8;
+  --border: #d9d0e3;
+  --primary: #5b3ba8;
+  --on-primary: #ffffff;
+  --accent: #a8461a;
+  --on-accent: #ffffff;
+  --success: #3f6b32;
+  --warning: #7a5a00;
+  --danger: #a42828;
+  --text: #1e1a24;
+  --text-muted: #5a5163;
+  --focus: #a8461a;
+  --demo-bg: #fff1cc;
+  --demo-text: #5c4300;
+  color-scheme: light;
+}

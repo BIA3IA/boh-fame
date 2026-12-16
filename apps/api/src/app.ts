@@ -1,0 +1,77 @@
+import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { secureHeaders } from "hono/secure-headers";
+import { AppError, errorBody } from "./http/errors.ts";
+import type { AppEnv, Deps } from "./http/env.ts";
+import { createLogger } from "./log.ts";
+import { metaRoutes } from "./routes/catalog-meta.ts";
+import { pantryRoutes } from "./routes/pantries.ts";
+import { sessionRoutes } from "./routes/session.ts";
+import { requireSameOrigin } from "./security/origin.ts";
+import { loadSession } from "./security/session.ts";
+
+export function createApp(deps: Deps) {
+  const log = createLogger(deps.config.LOG_LEVEL);
+  const app = new Hono<AppEnv>();
+
+  app.use("*", async (c, next) => {
+    c.set("deps", deps);
+    c.set("requestId", randomUUID());
+    c.header("X-Request-Id", c.get("requestId"));
+    const started = performance.now();
+    await next();
+    // Path only: query strings and fragments may carry private data or tokens (spec §23.2).
+    log.info("request", { requestId: c.get("requestId"), method: c.req.method, path: c.req.path, status: c.res.status, ms: Math.round(performance.now() - started) });
+  });
+
+  app.use(
+    "*",
+    secureHeaders({
+      contentSecurityPolicy: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'"],
+        imgSrc: ["'self'", "data:", "https:"],
+        connectSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+      },
+      referrerPolicy: "same-origin",
+      xFrameOptions: "DENY",
+      crossOriginEmbedderPolicy: false,
+    }),
+  );
+
+  // Liveness never touches the database or providers (spec §24.4).
+  app.get("/health", (c) => c.json({ status: "ok" }));
+  app.get("/ready", async (c) => {
+    try {
+      await deps.db.execute(sql`select 1`);
+      return c.json({ status: "ready" });
+    } catch {
+      return c.json({ status: "db_unavailable" }, 503);
+    }
+  });
+
+  const api = new Hono<AppEnv>();
+  api.use("*", requireSameOrigin, loadSession);
+  api.route("/", sessionRoutes);
+  api.route("/", pantryRoutes);
+  api.route("/", metaRoutes);
+  // A mounted sub-app's notFound is ignored by the parent, so unknown API paths get an explicit catch-all.
+  api.all("*", (c) => c.json(errorBody(c, new AppError(404, "NOT_FOUND", "Questa risorsa non esiste.")), 404));
+  app.route("/api/v1", api);
+
+  app.onError((err, c) => {
+    if (err instanceof AppError) return c.json(errorBody(c, err), err.status);
+    log.error("unhandled", { requestId: c.get("requestId"), error: err instanceof Error ? err.message : String(err) });
+    return c.json(errorBody(c, new AppError(500, "INTERNAL", "Qualcosa è andato storto da parte nostra. Riprova tra poco.", { retryable: true })), 500);
+  });
+
+  return app;
+}
+
+export type App = ReturnType<typeof createApp>;
