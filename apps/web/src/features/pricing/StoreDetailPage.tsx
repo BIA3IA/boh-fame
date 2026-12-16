@@ -14,6 +14,7 @@ import f from "../forms.module.css";
 import { euro, observedLabel, parseAmount, parseEuroToCents, todayInRome, UNIT_OPTIONS } from "./format.ts";
 import { contextDetails, contextName, coverageLabel } from "./labels.ts";
 import styles from "./pricing.module.css";
+import { PriceCredit } from "./PriceCredit.tsx";
 
 const AVAILABILITY: Array<{ value: Availability; label: string }> = [
   { value: "available", label: "C'era" },
@@ -278,6 +279,7 @@ function ProductRow({ contextId, product }: { contextId: string; product: Produc
           <p className={f.hint}>
             {product.packageLabel}
             {o ? ` · visto il ${observedLabel(o.observedAt, o.observedAtPrecision)}` : ""}
+            <PriceCredit attribution={o?.attribution} />
           </p>
           <div className={styles.badges}>
             {o?.sourceType === "demo" ? <Badge tone="demo">Demo</Badge> : null}
