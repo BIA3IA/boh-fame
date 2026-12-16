@@ -1,0 +1,470 @@
+import { describe, expect, it } from "vitest";
+import { D } from "../decimal.ts";
+import { computeQuote, convertBase, evaluateBudget, extraLimitStatus, type EngineInput } from "./engine.ts";
+import { fixtureA, input, line, lot, NOW, observation, product, recipe } from "./fixtures.ts";
+import { distributeCents, roundAndDistribute } from "./rounding.ts";
+import { zonedDate, zonedStartOfDay } from "./time.ts";
+
+const req = (res: ReturnType<typeof computeQuote>, ingredient: string) => res.requirements.find((r) => r.requirementId.startsWith(`ing:${ingredient}:`))!;
+const confirm = (requirementId: string, requiredQuantity: string | null, kind: "sufficient" | "one_package" | "not_enough" = "sufficient", scale = "1") => ({
+  requirementId,
+  kind,
+  requiredQuantity,
+  scale,
+});
+
+describe("fixture A (spec §25.1)", () => {
+  const a = fixtureA();
+  const base = (extra: Partial<EngineInput> = {}) => input({ products: a.products, observations: a.observations, recipes: [recipe(a.lines)], ...extra });
+
+  it("AC-18: 5,52 € consumed, 10,70 € from zero, 6,80 € with pasta and eggs confirmed", () => {
+    const res = computeQuote(
+      base({ confirmations: [confirm("ing:pasta:mass", "200"), confirm("ing:uova:count", "2")] }),
+    );
+    expect(res.costs.consumption.totalCents).toBe(552);
+    expect(res.costs.fullPurchase.totalCents).toBe(1070);
+    expect(res.costs.missingPurchase.totalCents).toBe(680);
+    for (const m of Object.values(res.costs)) {
+      expect(m.coverage).toBe("complete");
+      expect(m.quality).toBe("demo");
+      expect(m.freshness).toBe("fresh");
+    }
+    expect(res.requirements.map((r) => r.consumptionCents)).toEqual([48, 300, 90, 114]);
+    expect(req(res, "pasta").status).toBe("available");
+    expect(req(res, "guanciale").status).toBe("to_buy");
+    // 2,76 € per person is the informative division of the total.
+    expect(res.costs.consumption.totalCents! / 2).toBe(276);
+  });
+
+  it("AC-19: for 4 people the spend is 13,70 €, not twice 10,70 €; consumed 11,04 €", () => {
+    const res = computeQuote(input({ products: a.products, observations: a.observations, recipes: [recipe(a.lines, "2")] }));
+    expect(res.costs.fullPurchase.totalCents).toBe(1370);
+    expect(res.costs.consumption.totalCents).toBe(1104);
+    const packages = Object.fromEntries(res.purchaseLines.filter((l) => l.metric === "full_purchase").map((l) => [l.productId, l.packages]));
+    expect(packages).toEqual({ "p-pasta": 1, "p-guanciale": 2, "p-uova": 1, "p-pecorino": 1 });
+  });
+
+  it("budget 10 €: over from zero, within with pasta and eggs, unknown without the guanciale price", () => {
+    const budget = { amountCents: 1000, mode: "total" as const, basis: "missing_purchase" as const, strict: true };
+    expect(computeQuote(base({ budget })).budget!.status).toBe("over");
+    const withPantry = computeQuote(base({ budget, confirmations: [confirm("ing:pasta:mass", "200"), confirm("ing:uova:count", "2")] }));
+    expect(withPantry.budget!.status).toBe("within");
+    expect(withPantry.budget!.evaluationMode).toBe("demo");
+    const noGuanciale = computeQuote(
+      base({
+        budget,
+        observations: a.observations.filter((o) => o.productId !== "p-guanciale"),
+        confirmations: [confirm("ing:pasta:mass", "200"), confirm("ing:uova:count", "2")],
+      }),
+    );
+    expect(noGuanciale.costs.missingPurchase.totalCents).toBeNull();
+    expect(noGuanciale.costs.missingPurchase.knownSubtotalCents).toBe(380);
+    expect(noGuanciale.costs.missingPurchase.coverage).toBe("partial");
+    expect(noGuanciale.budget!.status).toBe("unknown");
+    expect(noGuanciale.unresolvedRequirements).toContainEqual({ requirementId: "ing:guanciale:mass", metric: "missing_purchase", reason: "missing_price" });
+  });
+});
+
+describe("fixture B: R1 single-format solver (spec §25.2, AC-20)", () => {
+  const small = product("pasta", { value: "500", unit: "g" }, { productId: "p-500" });
+  const big = product("pasta", { value: "1", unit: "kg" }, { productId: "p-1000" });
+  const run = (grams: string) =>
+    computeQuote(
+      input({
+        products: [small, big],
+        observations: [observation(small, 120), observation(big, 200)],
+        recipes: [recipe([line("pasta", "pasta", grams, "g")])],
+      }),
+    );
+
+  it.each([
+    ["300", 120, "p-500", 1],
+    ["750", 200, "p-1000", 1],
+    ["1100", 360, "p-500", 3],
+  ])("%s g → %i cents", (grams, cents, productId, packages) => {
+    const res = run(grams);
+    expect(res.costs.fullPurchase.totalCents).toBe(cents);
+    const l = res.purchaseLines.find((p) => p.metric === "full_purchase")!;
+    expect(l.productId).toBe(productId);
+    expect(l.packages).toBe(packages);
+  });
+
+  it("does not explore 1 kg + 500 g (3,20 €) for 1.100 g: the limit is declared", () => {
+    const res = run("1100");
+    expect(res.costs.fullPurchase.totalCents).toBe(360);
+    expect(res.assumptions).toContain("Opzione meno costosa tra quelle confrontate: un formato per ingrediente.");
+  });
+});
+
+describe("fixture C: aggregated list (spec §25.3, AC-17)", () => {
+  it("two recipes × 200 g with 50 g in the pantry buy one 500 g package", () => {
+    const pasta = product("pasta", { value: "500", unit: "g" });
+    const res = computeQuote(
+      input({
+        products: [pasta],
+        observations: [observation(pasta, 120)],
+        recipes: [recipe([line("pasta", "pasta", "200", "g")]), recipe([line("pasta", "pasta", "200", "g")])],
+        lots: [lot("pasta", { value: "50", unit: "g" })],
+      }),
+    );
+    const r = req(res, "pasta");
+    expect(r.required).toBe("400");
+    expect(r.allocated).toBe("50");
+    expect(r.missing).toBe("350");
+    expect(r.lineIds).toHaveLength(2);
+    const missing = res.purchaseLines.find((l) => l.metric === "missing_purchase")!;
+    expect(missing.packages).toBe(1);
+    expect(missing.leftover).toEqual({ value: "150", unit: "g" });
+    expect(res.costs.missingPurchase.totalCents).toBe(120);
+  });
+});
+
+describe("fixture D: uncertainty (spec §25.4, AC-21, AC-28)", () => {
+  const budget = { amountCents: 1000, mode: "total" as const, basis: "missing_purchase" as const, strict: true };
+  const metric = (over: Partial<ReturnType<typeof computeQuote>["costs"]["missingPurchase"]>) => ({
+    totalCents: null,
+    estimatedTotalCents: null,
+    knownSubtotalCents: 0,
+    eligibleSubtotalCents: 0,
+    coverage: "partial" as const,
+    coveredGroups: 1,
+    totalGroups: 2,
+    freshness: "fresh" as const,
+    quality: "demo" as const,
+    unresolved: [{ requirementId: "x", metric: "missing_purchase" as const, reason: "missing_price" as const }],
+    ...over,
+  });
+
+  it("8 € fresh + a missing price → unknown; 12 € fresh → already over; 12 € stale → unknown", () => {
+    expect(evaluateBudget(budget, metric({ knownSubtotalCents: 800, eligibleSubtotalCents: 800 }), null, "demo").status).toBe("unknown");
+    expect(evaluateBudget(budget, metric({ knownSubtotalCents: 1200, eligibleSubtotalCents: 1200 }), null, "demo").status).toBe("over");
+    expect(evaluateBudget(budget, metric({ knownSubtotalCents: 1200, eligibleSubtotalCents: 0, freshness: "stale" }), null, "demo").status).toBe("unknown");
+  });
+
+  it("the same through the engine: a stale 12 € subtotal never proves over", () => {
+    const a = product("a", { value: "1", unit: "piece" });
+    const b = product("b", { value: "1", unit: "piece" });
+    const lines = [line("a", "a", "1", "piece"), line("b", "b", "1", "piece")];
+    const stale = computeQuote(
+      input({ products: [a, b], observations: [observation(a, 1200, { observedAt: "2026-11-01T09:00:00.000Z" })], recipes: [recipe(lines)], budget }),
+    );
+    expect(stale.costs.missingPurchase.knownSubtotalCents).toBe(1200);
+    expect(stale.costs.missingPurchase.eligibleSubtotalCents).toBe(0);
+    expect(stale.budget!.status).toBe("unknown");
+    const fresh = computeQuote(input({ products: [a, b], observations: [observation(a, 1200)], recipes: [recipe(lines)], budget }));
+    expect(fresh.budget!.status).toBe("over");
+  });
+
+  it("two certain missing and three unknown quantities: extraMin=2, extraMax=5", () => {
+    const lines = ["a", "b", "c", "d", "e"].map((x) => line(x, x, "100", "g"));
+    const res = computeQuote(
+      input({
+        recipes: [recipe(lines)],
+        lots: [lot("c", null), lot("d", null), lot("e", null)],
+      }),
+    );
+    expect(res.extras).toEqual({ extraMin: 2, extraMax: 5 });
+    expect(extraLimitStatus(res.extras, 2)).toBe("uncertain");
+    expect(extraLimitStatus(res.extras, 1)).toBe("exceeded");
+    expect(extraLimitStatus(res.extras, 5)).toBe("respected");
+  });
+});
+
+describe("fixture E: restrictive requirements first (spec §25.5, AC-16)", () => {
+  it("whole milk covers the specific need, skimmed covers the generic one: nothing to buy", () => {
+    const specific = line("latte intero", "latte-intero", "200", "ml", { position: 1 });
+    const generic = line("latte", "latte-intero", "200", "ml", { position: 2, acceptedIngredientIds: ["latte-intero", "latte-scremato"] });
+    // The whole-milk lot comes first in pantry order: a naive allocation would give it to the generic need.
+    const lots = [
+      lot("latte-intero", { value: "200", unit: "ml" }, { lotId: "lot-intero", createdAt: "2026-12-01T00:00:00Z" }),
+      lot("latte-scremato", { value: "200", unit: "ml" }, { lotId: "lot-scremato", createdAt: "2026-12-02T00:00:00Z" }),
+    ];
+    const res = computeQuote(input({ recipes: [recipe([generic, specific])], lots }));
+    const s = res.requirements.find((r) => r.requirementId === "ing:latte-intero:volume")!;
+    const g = res.requirements.find((r) => r.requirementId === "ing:latte-intero+latte-scremato:volume")!;
+    expect(s.allocations).toEqual([{ lotId: "lot-intero", quantity: "200", unit: "ml" }]);
+    expect(g.allocations).toEqual([{ lotId: "lot-scremato", quantity: "200", unit: "ml" }]);
+    expect(res.requirements.every((r) => r.status === "available")).toBe(true);
+    expect(res.costs.missingPurchase.totalCents).toBe(0);
+    expect(res.costs.missingPurchase.freshness).toBe("not_applicable");
+    expect(res.extras).toEqual({ extraMin: 0, extraMax: 0 });
+  });
+
+  it("a lot is never used twice", () => {
+    const lines = [line("latte", "latte", "150", "ml", { position: 1 }), line("latte b", "latte", "150", "ml", { position: 2, acceptedIngredientIds: ["latte", "panna"] })];
+    const res = computeQuote(input({ recipes: [recipe(lines)], lots: [lot("latte", { value: "200", unit: "ml" })] }));
+    const total = res.requirements.reduce((s, r) => s.plus(r.allocated), new D(0));
+    expect(total.toString()).toBe("200");
+  });
+});
+
+describe("pantry and quantities", () => {
+  const pasta = product("pasta", { value: "500", unit: "g" });
+  const prices = [observation(pasta, 120)];
+
+  it("AC-11: 50 g of 200 g leaves 150 g missing and counts one extra", () => {
+    const res = computeQuote(input({ products: [pasta], observations: prices, recipes: [recipe([line("pasta", "pasta", "200", "g")])], lots: [lot("pasta", { value: "50", unit: "g" })] }));
+    const r = req(res, "pasta");
+    expect(r.missing).toBe("150");
+    expect(r.status).toBe("partial");
+    expect(res.extras).toEqual({ extraMin: 1, extraMax: 1 });
+  });
+
+  it("AC-12: unknown quantity is not sufficient; a confirmation stops applying when the need grows", () => {
+    const lines = [line("pasta", "pasta", "200", "g")];
+    const unknown = computeQuote(input({ products: [pasta], observations: prices, recipes: [recipe(lines)], lots: [lot("pasta", null)] }));
+    expect(req(unknown, "pasta").status).toBe("to_confirm");
+    expect(unknown.costs.missingPurchase.totalCents).toBeNull();
+    expect(unknown.costs.missingPurchase.unresolved[0]!.reason).toBe("pantry_quantity_unknown");
+    expect(unknown.costs.fullPurchase.totalCents).toBe(120);
+
+    const c = confirm("ing:pasta:mass", "200");
+    const confirmed = computeQuote(input({ products: [pasta], observations: prices, recipes: [recipe(lines)], lots: [lot("pasta", null)], confirmations: [c] }));
+    expect(req(confirmed, "pasta").status).toBe("available");
+    expect(confirmed.costs.missingPurchase.totalCents).toBe(0);
+
+    const grown = computeQuote(input({ products: [pasta], observations: prices, recipes: [recipe(lines, "2")], lots: [lot("pasta", null)], confirmations: [c] }));
+    expect(req(grown, "pasta").confirmation).toEqual({ kind: "sufficient", valid: false });
+    expect(req(grown, "pasta").status).toBe("to_confirm");
+  });
+
+  it("\"non basta\" ignores a lot of unknown quantity and buys the need", () => {
+    const res = computeQuote(
+      input({ products: [pasta], observations: prices, recipes: [recipe([line("pasta", "pasta", "200", "g")])], lots: [lot("pasta", null)], confirmations: [confirm("ing:pasta:mass", "200", "not_enough")] }),
+    );
+    expect(req(res, "pasta").status).toBe("to_buy");
+    expect(res.costs.missingPurchase.totalCents).toBe(120);
+  });
+
+  it("AC-13: 200 ml do not cover 200 g without a specific conversion", () => {
+    const panna = product("panna", { value: "200", unit: "ml" });
+    const lines = [line("panna", "panna", "200", "g")];
+    const res = computeQuote(input({ products: [panna], observations: [observation(panna, 150)], recipes: [recipe(lines)], lots: [lot("panna", { value: "200", unit: "ml" })] }));
+    expect(req(res, "panna").allocated).toBe("0");
+    expect(res.costs.fullPurchase.unresolved[0]!.reason).toBe("no_product");
+    // With a registered density the same lot and product become usable.
+    const conversions = [{ ingredientId: "panna", fromUnit: "ml" as const, fromUnitText: null, toUnit: "g" as const, factor: "1", provenance: "test" }];
+    const ok = computeQuote(input({ products: [panna], observations: [observation(panna, 150)], recipes: [recipe(lines)], lots: [lot("panna", { value: "200", unit: "ml" })], conversions }));
+    expect(req(ok, "panna").status).toBe("available");
+    expect(ok.costs.fullPurchase.totalCents).toBe(150);
+  });
+
+  it("AC-14: a drained jar covers its drained weight; cooked and dry chickpeas are different ingredients", () => {
+    const jar = product("ceci-cotti", { value: "240", unit: "g" }, { packageLabel: "400 g (240 g sgocciolati)" });
+    const dry = product("ceci-secchi", { value: "500", unit: "g" });
+    const res = computeQuote(
+      input({ products: [jar, dry], observations: [observation(jar, 99), observation(dry, 150)], recipes: [recipe([line("ceci", "ceci-cotti", "400", "g")])] }),
+    );
+    const l = res.purchaseLines.find((p) => p.metric === "full_purchase")!;
+    expect(l.productId).toBe(jar.productId);
+    expect(l.packages).toBe(2);
+    expect(res.costs.fullPurchase.totalCents).toBe(198);
+  });
+
+  it("AC-15: q.b. stays unresolved, never zero; one package can be confirmed; alternatives count once", () => {
+    const sale = product("sale", { value: "1", unit: "kg" });
+    const qb = [line("sale", "sale", null, null, { baseDimension: "mass" })];
+    const open = computeQuote(input({ products: [sale], observations: [observation(sale, 50)], recipes: [recipe(qb)] }));
+    expect(open.costs.fullPurchase.totalCents).toBeNull();
+    expect(open.costs.fullPurchase.knownSubtotalCents).toBe(0);
+    expect(open.costs.fullPurchase.unresolved[0]!.reason).toBe("quantity_unknown");
+    expect(req(open, "sale").status).toBe("to_confirm");
+
+    const onePack = computeQuote(input({ products: [sale], observations: [observation(sale, 50)], recipes: [recipe(qb)], confirmations: [confirm("ing:sale:mass", null, "one_package")] }));
+    expect(onePack.costs.fullPurchase.totalCents).toBe(50);
+    expect(onePack.costs.missingPurchase.totalCents).toBe(50);
+    // Purchase complete, consumption still unknown: coverages are independent (spec §9.4).
+    expect(onePack.costs.consumption.totalCents).toBeNull();
+
+    const latte = product("latte", { value: "1", unit: "l" });
+    const soia = product("soia", { value: "1", unit: "l" });
+    const alt = [
+      line("latte", "latte", "200", "ml", { lineId: "alt-latte", alternativeGroup: "g1", position: 1 }),
+      line("soia", "soia", "200", "ml", { lineId: "alt-soia", alternativeGroup: "g1", position: 2 }),
+    ];
+    const both = computeQuote(input({ products: [latte, soia], observations: [observation(latte, 100), observation(soia, 200)], recipes: [recipe(alt, "1", { selectedAlternativeIds: ["alt-soia"] })] }));
+    expect(both.costs.fullPurchase.totalCents).toBe(200);
+    expect(both.excluded).toEqual([{ lineId: "alt-latte", name: "latte", reason: "alternative_not_selected" }]);
+  });
+
+  it("optionals are excluded until selected", () => {
+    const parm = product("parmigiano", { value: "100", unit: "g" });
+    const lines = [line("parmigiano", "parmigiano", "40", "g", { lineId: "opt", optional: true })];
+    const off = computeQuote(input({ products: [parm], observations: [observation(parm, 300)], recipes: [recipe(lines)] }));
+    expect(off.requirements).toHaveLength(0);
+    expect(off.excluded[0]!.reason).toBe("optional_not_selected");
+    const on = computeQuote(input({ products: [parm], observations: [observation(parm, 300)], recipes: [recipe(lines, "1", { selectedOptionalIds: ["opt"] })] }));
+    expect(on.costs.fullPurchase.totalCents).toBe(300);
+  });
+
+  it("tap water is excluded with a declared rule; an expired lot does not count", () => {
+    const pasta2 = product("pasta", { value: "500", unit: "g" });
+    const res = computeQuote(
+      input({
+        products: [pasta2],
+        observations: [observation(pasta2, 120)],
+        recipes: [recipe([line("acqua", "acqua", "1", "l"), line("pasta", "pasta", "200", "g")])],
+        excludedIngredients: [{ ingredientId: "acqua", reason: "tap_water" }],
+        lots: [lot("pasta", { value: "500", unit: "g" }, { expiresOn: "2026-12-15" })],
+      }),
+    );
+    expect(res.excluded[0]!.reason).toBe("tap_water");
+    expect(res.assumptions).toContain("Acqua del rubinetto ed energia escluse dal costo degli alimenti.");
+    expect(req(res, "pasta").allocated).toBe("0");
+  });
+
+  it("culinary units need a registered conversion", () => {
+    const olio = product("olio", { value: "1", unit: "l" });
+    const l = [line("olio", "olio", "2", null, { unitText: "cucchiaio", baseDimension: "volume" })];
+    const none = computeQuote(input({ products: [olio], observations: [observation(olio, 800)], recipes: [recipe(l)] }));
+    expect(none.costs.fullPurchase.unresolved[0]!.reason).toBe("unit_not_convertible");
+    const conversions = [{ ingredientId: "olio", fromUnit: null, fromUnitText: "cucchiaio", toUnit: "ml" as const, factor: "10", provenance: "stima editoriale" }];
+    const ok = computeQuote(input({ products: [olio], observations: [observation(olio, 800)], recipes: [recipe(l)], conversions }));
+    expect(req(ok, "olio").required).toBe("20");
+    expect(ok.costs.consumption.totalCents).toBe(16);
+    expect(ok.costs.fullPurchase.totalCents).toBe(800);
+  });
+});
+
+describe("products, promotions and variable weight", () => {
+  it("AC-25: loyalty promo without eligibility, expired offer and unmodelled promo do not reduce the total", () => {
+    const mk = (id: string) => product(id, { value: "1", unit: "piece" }, { productId: `p-${id}` });
+    const [a, b, c, d] = ["a", "b", "c", "d"].map(mk) as [ReturnType<typeof mk>, ReturnType<typeof mk>, ReturnType<typeof mk>, ReturnType<typeof mk>];
+    const promo = (extra: object) => ({ kind: "price_cut" as const, priceCents: 50, requiresLoyaltyCard: false, validFrom: null, validUntil: null, description: "Sconto", modeled: true, ...extra });
+    const obs = [
+      observation(a, 100, { promotion: promo({ kind: "loyalty_price", requiresLoyaltyCard: true }) }),
+      observation(b, 100, { promotion: promo({ validUntil: "2026-12-10T00:00:00Z" }) }),
+      observation(c, 100, { promotion: promo({ kind: "multi_buy", modeled: false }) }),
+      observation(d, 100, { promotion: promo({}) }),
+    ];
+    const lines = ["a", "b", "c", "d"].map((x) => line(x, x, "1", "piece"));
+    const res = computeQuote(input({ products: [a, b, c, d], observations: obs, recipes: [recipe(lines)] }));
+    const status = Object.fromEntries(res.purchaseLines.filter((l) => l.metric === "full_purchase").map((l) => [l.productId, l.promotion!.status]));
+    expect(status).toEqual({ "p-a": "not_eligible", "p-b": "expired", "p-c": "not_modeled", "p-d": "applied" });
+    expect(res.costs.fullPurchase.totalCents).toBe(350);
+    const card = computeQuote(input({ products: [a, b, c, d], observations: obs, recipes: [recipe(lines)], loyaltyEligibility: true }));
+    expect(card.costs.fullPurchase.totalCents).toBe(300);
+  });
+
+  it("AC-26: variable weight stays indicative and cannot prove a strict within", () => {
+    const zucca = product("zucca", { value: "1", unit: "kg" }, { variableWeight: true, packageLabel: "circa 1 kg" });
+    const res = computeQuote(
+      input({
+        products: [zucca],
+        observations: [observation(zucca, 250)],
+        recipes: [recipe([line("zucca", "zucca", "800", "g")])],
+        budget: { amountCents: 1000, mode: "total", basis: "missing_purchase", strict: true },
+      }),
+    );
+    expect(res.costs.missingPurchase.totalCents).toBeNull();
+    expect(res.costs.missingPurchase.estimatedTotalCents).toBe(250);
+    expect(res.costs.missingPurchase.quality).toBe("estimated");
+    expect(res.budget!.status).toBe("unknown");
+    expect(res.purchaseLines[0]!.costCents).toBeNull();
+  });
+
+  it("unavailable products are not chosen; sold out everywhere is unresolved", () => {
+    const a = product("x", { value: "1", unit: "piece" });
+    const b = product("x", { value: "1", unit: "piece" });
+    const res = computeQuote(
+      input({ products: [a, b], observations: [observation(a, 100, { availability: "unavailable" }), observation(b, 300)], recipes: [recipe([line("x", "x", "1", "piece")])] }),
+    );
+    expect(res.costs.fullPurchase.totalCents).toBe(300);
+    const none = computeQuote(input({ products: [a], observations: [observation(a, 100, { availability: "unavailable" })], recipes: [recipe([line("x", "x", "1", "piece")])] }));
+    expect(none.costs.fullPurchase.unresolved[0]!.reason).toBe("unavailable");
+  });
+
+  it("a product override among compatible products is honoured", () => {
+    const cheap = product("x", { value: "1", unit: "piece" }, { productId: "cheap" });
+    const fav = product("x", { value: "1", unit: "piece" }, { productId: "fav" });
+    const res = computeQuote(
+      input({
+        products: [cheap, fav],
+        observations: [observation(cheap, 100), observation(fav, 180)],
+        recipes: [recipe([line("x", "x", "1", "piece")])],
+        productOverrides: { "ing:x:count": "fav" },
+      }),
+    );
+    expect(res.costs.fullPurchase.totalCents).toBe(180);
+  });
+
+  it("two requirements sharing one SKU are rounded once and their shares add up", () => {
+    const milk = product("latte", { value: "1", unit: "l" }, { productId: "milk" });
+    const lines = [
+      line("latte", "latte", "600", "ml", { position: 1 }),
+      line("latte o panna", "latte", "600", "ml", { position: 2, acceptedIngredientIds: ["latte", "panna"] }),
+    ];
+    const res = computeQuote(input({ products: [milk], observations: [observation(milk, 139)], recipes: [recipe(lines)] }));
+    const full = res.purchaseLines.filter((l) => l.metric === "full_purchase");
+    expect(full).toHaveLength(1);
+    expect(full[0]!.packages).toBe(2);
+    expect(full[0]!.shares.reduce((s, x) => s + x.cents, 0)).toBe(278);
+    expect(res.costs.fullPurchase.totalCents).toBe(278);
+  });
+
+  it("budget per person is converted once; budget zero is allowed with confirmed stock (AC-22)", () => {
+    const a = fixtureA();
+    const perPerson = computeQuote(
+      input({
+        products: a.products,
+        observations: a.observations,
+        recipes: [recipe(a.lines)],
+        budget: { amountCents: 535, mode: "per_person", basis: "full_purchase", strict: true },
+        people: 2,
+      }),
+    );
+    expect(perPerson.budget!.totalBudgetCents).toBe(1070);
+    expect(perPerson.budget!.status).toBe("within");
+    const zero = computeQuote(
+      input({
+        products: a.products,
+        observations: a.observations,
+        recipes: [recipe(a.lines)],
+        budget: { amountCents: 0, mode: "total", basis: "missing_purchase", strict: true },
+        confirmations: a.lines.map((l) => confirm(`ing:${l.ingredientId}:${l.unit === "piece" ? "count" : "mass"}`, l.quantityMin)),
+      }),
+    );
+    expect(zero.costs.missingPurchase.totalCents).toBe(0);
+    expect(zero.budget!.status).toBe("within");
+    const noPeople = computeQuote(input({ recipes: [recipe(a.lines)], budget: { amountCents: 500, mode: "per_person", basis: "missing_purchase", strict: true } }));
+    expect(noPeople.budget!.status).toBe("unknown");
+  });
+});
+
+describe("rounding (spec §12.10, AC-23)", () => {
+  it("rows always sum to the total rounded once, half up", () => {
+    const rows = [new D("33.333333"), new D("33.333333"), new D("33.333334")];
+    const { total, rows: out } = roundAndDistribute(rows);
+    expect(total).toBe(100);
+    expect(out.reduce((s, x) => s + x, 0)).toBe(100);
+    expect(roundAndDistribute([new D("0.5")]).total).toBe(1);
+    expect(distributeCents([new D("1.4"), new D("1.6")], 3)).toEqual([1, 2]);
+  });
+
+  it("never accepts negative amounts", () => {
+    expect(() => distributeCents([new D(-1)], 0)).toThrow();
+  });
+});
+
+describe("time", () => {
+  it("a date-only observation ages from the start of that day in Rome", () => {
+    expect(zonedStartOfDay("2026-12-16").toISOString()).toBe("2026-12-15T23:00:00.000Z");
+    expect(zonedStartOfDay("2026-07-01").toISOString()).toBe("2026-06-30T22:00:00.000Z");
+    expect(zonedDate(new Date("2026-12-15T23:30:00Z"))).toBe("2026-12-16");
+  });
+
+  it("converts between dimensions only with a registered conversion", () => {
+    expect(convertBase(new D(2), "count", "mass", ["zucchina"], [])).toBeNull();
+    const conv = [{ ingredientId: "zucchina", fromUnit: "piece" as const, fromUnitText: null, toUnit: "g" as const, factor: "200", provenance: "t" }];
+    expect(convertBase(new D(2), "count", "mass", ["zucchina"], conv)!.toString()).toBe("400");
+    expect(convertBase(new D(400), "mass", "count", ["zucchina"], conv)!.toString()).toBe("2");
+  });
+});
+
+describe("determinism", () => {
+  it("the same snapshot gives the same result", () => {
+    const a = fixtureA();
+    const i = input({ products: a.products, observations: a.observations, recipes: [recipe(a.lines)], now: NOW });
+    expect(computeQuote(JSON.parse(JSON.stringify(i)))).toEqual(computeQuote(JSON.parse(JSON.stringify(i))));
+  });
+});

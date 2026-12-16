@@ -1,0 +1,41 @@
+/**
+ * Time helpers for freshness (spec §11.7). Only Intl is used: no clock is read
+ * here, the engine always receives `now` explicitly.
+ */
+
+export const DEFAULT_TIME_ZONE = "Europe/Rome";
+
+function zoneOffsetMs(instant: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(new Date(instant));
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? "0");
+  const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
+  return asUtc - Math.floor(instant / 1000) * 1000;
+}
+
+/**
+ * Start of a calendar day in a time zone, as a UTC instant. A price known only
+ * by its date is aged from here: the conservative choice (spec §11.7).
+ */
+export function zonedStartOfDay(date: string, timeZone = DEFAULT_TIME_ZONE): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!m) throw new RangeError(`Data non valida: ${date}`);
+  const guess = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  let t = guess - zoneOffsetMs(guess, timeZone);
+  const second = guess - zoneOffsetMs(t, timeZone);
+  if (second !== t) t = second;
+  return new Date(t);
+}
+
+/** Calendar date (YYYY-MM-DD) of an instant in a time zone. */
+export function zonedDate(instant: Date, timeZone = DEFAULT_TIME_ZONE): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(instant);
+}
