@@ -175,7 +175,7 @@ export async function loadPantryLots(
 }
 
 /** Products and latest visible prices for some ingredients in one context. */
-export async function loadMarket(db: Db, config: Config, ctx: ContextRow, principalId: string, ingredientIds: string[]) {
+export async function loadMarket(db: Db, config: Config, ctx: ContextRow, principalId: string | null, ingredientIds: string[]) {
   if (ingredientIds.length === 0) return { products: [] as EngineProduct[], observations: [] as EngineObservation[] };
   const demoContext = ctx.ctx.dataMode === "demo";
   const rows = await db
