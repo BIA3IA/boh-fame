@@ -8,6 +8,7 @@ import { routes } from "../../app/router.tsx";
 
 const BATCH = "11111111-1111-4111-8111-111111111111";
 const DRAFT = "22222222-2222-4222-8222-222222222222";
+const VIDEO_DRAFT = "44444444-4444-4444-8444-444444444444";
 
 const sources: SourceRegistry = {
   recipeSources: [
@@ -96,6 +97,24 @@ const draft: RecipeDraft = {
   video: null,
 };
 
+const videoDraft: RecipeDraft = {
+  ...draft,
+  id: VIDEO_DRAFT,
+  sourceKey: "tiktok",
+  sourceName: "TikTok",
+  canonicalUrl: "https://www.tiktok.com/@cuoca.finta/video/7300000000000000001",
+  author: "@cuoca.finta",
+  notes: [{ field: "ingredients", level: "warning", message: "La didascalia non elenca gli ingredienti: guardali nel video." }],
+  video: {
+    url: "https://www.tiktok.com/@cuoca.finta/video/7300000000000000001",
+    authorName: "@cuoca.finta",
+    authorUrl: "https://www.tiktok.com/@cuoca.finta",
+    caption: "Pasta al limone in 15 minuti 🍋 ricetta nel video!",
+    thumbnailUrl: null,
+    extraction: "caption",
+  },
+};
+
 function renderAt(path: string) {
   const calls: Array<{ url: string; method: string; body: unknown }> = [];
   vi.stubGlobal(
@@ -109,6 +128,7 @@ function renderAt(path: string) {
       if (url.endsWith("/recipe-imports")) return json({ items: [] });
       if (url.endsWith(`/recipe-imports/${BATCH}`)) return json(batch);
       if (url.endsWith(`/recipe-drafts/${DRAFT}`)) return json(draft);
+      if (url.endsWith(`/recipe-drafts/${VIDEO_DRAFT}`)) return json(videoDraft);
       if (url.endsWith("/ingredients/resolve")) return json({ items: [] });
       return json({ error: { code: "SESSION_REQUIRED", message: "x", fieldErrors: {}, retryable: true, requestId: "r" } }, 401);
     }),
@@ -165,5 +185,18 @@ describe("/importazioni/:draftId", () => {
     expect(screen.getByLabelText("Ingredienti, uno per riga")).toHaveValue("200 g di pasta");
     expect(screen.getByRole("button", { name: "Salva nelle mie ricette" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Salva la bozza per dopo" })).toBeEnabled();
+  });
+});
+
+describe("/importazioni/:draftId for a TikTok video", () => {
+  it("links the video, shows the caption and credits the author, with no copied media", async () => {
+    renderAt(`/importazioni/${VIDEO_DRAFT}`);
+    expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Da TikTok · @cuoca.finta" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Guarda il video originale" })).toHaveAttribute("href", videoDraft.video!.url);
+    expect(screen.getByText("Didascalia del video")).toBeInTheDocument();
+    expect(screen.getByText(/ricetta nel video!/)).toBeInTheDocument();
+    expect(screen.getByText(/il video resta sulla piattaforma/)).toBeInTheDocument();
+    expect(document.querySelector("video, iframe")).toBeNull();
   });
 });

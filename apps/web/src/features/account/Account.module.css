@@ -1,0 +1,247 @@
+/* Google sign-in button: neutral surface with the four-colour mark (Google branding). */
+.google {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: 48px;
+  padding: 0 var(--space-5) 0 var(--space-4);
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-weight: 650;
+  text-decoration: none;
+  transition: border-color 120ms ease, background-color 120ms ease, transform 120ms ease;
+}
+
+.google:hover {
+  border-color: var(--primary);
+}
+
+.google:active {
+  transform: translateY(1px);
+}
+
+.compact {
+  width: 100%;
+  min-height: var(--tap);
+  background: var(--surface);
+}
+
+.mark {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.panel {
+  position: relative;
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  margin: 0 0 var(--space-6);
+  padding: var(--space-5);
+  border-radius: var(--radius-l);
+  border: 1px solid var(--border);
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--primary) 16%, transparent) 0%, transparent 55%),
+    radial-gradient(90% 120% at 0% 100%, color-mix(in srgb, var(--accent) 10%, transparent) 0%, transparent 60%),
+    var(--surface);
+  min-height: 96px;
+}
+
+.panelTitle {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.explain {
+  margin: 0;
+  max-width: 56ch;
+}
+
+.small {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+  max-width: 56ch;
+}
+
+.unavailable {
+  margin: 0;
+  color: var(--text-muted);
+  max-width: 56ch;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 800;
+  font-size: 1.125rem;
+}
+
+.whoText {
+  display: grid;
+  min-width: 0;
+}
+
+.whoLabel {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.email {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logout,
+.menuLogout {
+  min-height: var(--tap);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-s);
+  border: 2px solid var(--border);
+  background: transparent;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.logout:hover,
+.menuLogout:hover {
+  border-color: var(--primary);
+}
+
+.logout:disabled,
+.menuLogout:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.errorLine {
+  margin: 0;
+  color: var(--danger);
+}
+
+.menuBlock {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-3);
+  margin-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.menuLogout {
+  width: 100%;
+}
+
+.menuHint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+/* `?accesso=` outcome banner, under the header. */
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-5);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-radius: var(--radius-m);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.notice:focus {
+  outline: none;
+}
+
+.notice:focus-visible {
+  outline: 3px solid var(--focus);
+}
+
+.success {
+  border-color: var(--success);
+}
+
+.info {
+  border-color: var(--primary);
+}
+
+.error {
+  border-color: var(--danger);
+}
+
+.noticeIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-top: 1px;
+  border-radius: 50%;
+  font-weight: 800;
+  color: var(--bg);
+}
+
+.success .noticeIcon {
+  background: var(--success);
+}
+
+.info .noticeIcon {
+  background: var(--primary);
+}
+
+.error .noticeIcon {
+  background: var(--danger);
+}
+
+.noticeText {
+  flex: 1;
+  margin: 3px 0 0;
+}
+
+.noticeClose {
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  margin: calc(var(--space-2) * -1) 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.noticeClose:hover {
+  color: var(--text);
+  background: var(--surface-raised);
+}

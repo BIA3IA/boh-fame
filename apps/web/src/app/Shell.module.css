@@ -94,17 +94,23 @@
   position: absolute;
   right: 0;
   top: calc(100% + var(--space-2));
-  min-width: 220px;
-  margin: 0;
+  width: min(280px, calc(100vw - 2 * var(--space-4)));
+  max-height: calc(100dvh - 80px);
+  overflow-y: auto;
   padding: var(--space-2);
-  list-style: none;
   background: var(--surface-raised);
   border: 1px solid var(--border);
   border-radius: var(--radius-m);
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
 }
 
-.menu a {
+.menuList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.menuList a {
   display: flex;
   align-items: center;
   min-height: var(--tap);
@@ -114,8 +120,8 @@
   text-decoration: none;
 }
 
-.menu a:hover,
-.menu a[aria-current="page"] {
+.menuList a:hover,
+.menuList a[aria-current="page"] {
   background: var(--surface);
 }
 
