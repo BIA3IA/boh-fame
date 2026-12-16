@@ -160,6 +160,69 @@ Runtime da `mise.toml`: Node 26.13.1, pnpm 12.29.0. Tutte le dipendenze sono a v
   tra due richieste contemporanee con la stessa chiave.
 - **Card del catalogo**: niente costo per ricetta nell'elenco (servirebbe un preventivo per ogni
   card); il costo è nel dettaglio. Il badge «Costo: non ancora calcolato» è stato tolto. Il costo
-  nelle proposte arriva con M4.
+  nelle proposte arriva con M4 (vedi sotto: ora c'è, calcolato in blocco).
 - **Preferenze del browser**: negozio, dispensa e carta fedeltà scelti sono ricordati in
   `localStorage` (solo id opachi; il server verifica sempre la proprietà).
+
+## Scelte tecniche di M4
+
+- **Un solo motore**: ricerca, stime delle card, liste e consumo usano lo stesso motore dei costi
+  di M3 tramite `apps/api/src/pricing/quote-service.ts` (estratto da `routes/quotes.ts`, senza
+  copie). La ricerca filtra prima in SQL (visibilità, categoria, occasione, difficoltà, tempo),
+  poi carica in blocco righe, prezzi, conversioni e dispensa e valuta ogni candidato in memoria.
+- **Stime delle card non salvate**: `/recipe-search` e `/recipe-estimates` non creano preventivi
+  (sarebbero centinaia di righe per ogni ricerca). Il preventivo immutabile resta quello del
+  dettaglio e della lista. Le card mostrano sempre la «spesa mancante», etichettata.
+- **Persone nella ricerca**: le ricette con resa in persone sono valutate alle persone del
+  contesto; quelle in pezzi o peso alla resa originale (mai pezzi→persone).
+- **Rigorosi e indicativi**: rigorosa = limite di extra rispettato (`extraMax <= limite`) e budget
+  «dentro» quando richiesto; indicativa = limite o budget incerti, con l'elenco di cosa non si
+  può dimostrare; esclusa = superato. Il budget senza negozio non esclude nulla e la risposta
+  dice `budgetUnavailable`.
+- **Ordinamento**: lessicografico per modalità come in §13.4 («Dispensa» usa `extraMax`, poi le
+  quantità da confermare, poi il costo solo tra totali completi, poi tempo e id); i valori ignoti
+  vanno in fondo. «Evita quelle recenti» (cucinate negli ultimi 14 giorni) le sposta in fondo
+  senza nasconderle.
+- **Sorprendimi e «Altre idee»**: seed per scheda (`sessionStorage`) e cronologia degli ultimi 20
+  id proposti tenuti nel browser e mandati come `shuffle.seed` / `exclude`. «Altre idee» segue
+  l'ordinamento; «Sorprendimi» estrae a caso tra i compatibili variando la categoria. Quando il
+  bacino è esaurito lo diciamo e si può ricominciare.
+- **Contesto di «Scopri»**: persone, tempo, budget, limite di extra ed «evita recenti» stanno in
+  `localStorage` (filtri generici ripristinabili, §4.2), mai nell'URL; nell'URL ci sono solo i
+  preset di `/scegli` (`?preset=svuota-frigo,zero-sbatti`), che non sono dati personali.
+  «Svuota frigo» vale «massimo 2 extra» finché non scegli un altro limite; «Zero sbatti» limita
+  a 30 minuti senza alzare un limite più stretto già scelto.
+- **Liste senza negozio** ammesse: le righe hanno quantità e il motivo «nessun negozio scelto»,
+  il totale è assente (non zero).
+- **Una riga per riga di acquisto**: le righe della lista nascono dalle righe d'acquisto del
+  motore (dopo aggregazione e dispensa), con chiave stabile = id dei fabbisogni coperti; poi le
+  righe da completare (q.b., unità non convertibili, prodotto mancante). I fabbisogni coperti
+  dalla dispensa sono elencati a parte («Già in dispensa»).
+- **Reparti** da una mappa editoriale delle chiavi ingrediente (`packages/domain/src/lists/departments.ts`),
+  default «Altro», modificabili riga per riga.
+- **Ricalcolo**: l'anteprima è salvata (`list_recalculations`) con versione della lista e della
+  dispensa e scade dopo 15 minuti; l'applicazione accetta solo `recalculationId` +
+  `expectedVersion`, ripianifica sulle righe attuali (le spunte date nel frattempo restano) e un
+  nuovo invio restituisce il risultato già applicato. Dispensa cambiata dopo l'anteprima → 409 e
+  nuova anteprima. Le righe spuntate conservano quantità e prezzo osservati: se il fabbisogno
+  cresce mostrano «da integrare», se sparisce passano in «già acquistato, non più necessario».
+  Spuntare non cambia la versione della lista, così non invalida un'anteprima aperta.
+- **Righe eliminabili**: quelle a mano e quelle «non più necessarie». Le righe da ricetta cambiano
+  solo cambiando ricette o dosi.
+- **Acquisti → dispensa** rimandato: la spunta non aggiunge scorte alla dispensa (eviterebbe il
+  doppio conteggio di §15.3 ma richiede un comando esplicito che non c'è ancora).
+- **Spunte offline**: restano sulla pagina come «non ancora salvate» e partono al ritorno della
+  connessione; niente bozza persistente dopo la chiusura (§15.5).
+- **Timer** solo da durate scritte nel testo dei passaggi («per 25 minuti», «25-30 minuti» →
+  limite inferiore, «un'ora e mezza») o inserite a mano. Salvati come istante di fine; il suono
+  parte solo dopo un gesto (avvio del timer) ed è sempre accompagnato da un avviso visivo.
+- **Avanzamento in cucina** per revisione: sul server con una sessione (`cooking_progress`),
+  altrimenti nella scheda. Una nuova revisione riparte dal suo primo passo.
+- **«Ho cucinato»**: `operationId` per scheda e ricetta (`sessionStorage`), lo stesso consumo
+  passa da `applyInventoryEvent` con `cook:<operationId>`, quindi record e scarico avvengono una
+  volta sola. Il consumo proposto è la quantità nota disponibile in dispensa; le scorte di
+  quantità ignota non sono scalate se non lo chiedi. Togliere un piatto dallo storico non
+  rimette gli ingredienti in dispensa.
+- **Esportazione** (`/me/export`) include liste (righe e selezioni), storico e avanzamento; la
+  cancellazione avviene a cascata con la sessione.
+

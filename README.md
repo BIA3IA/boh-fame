@@ -18,11 +18,11 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | M1 | Catalogo, ricette proprie, ingredienti, ridimensionamento | **Fatto** |
 | M2 | Importazione da URL (JSON-LD) e revisione | **Fatto** |
 | M3 | Dispense, prezzi manuali, motore dei costi | **Fatto** |
-| M4 | Tre proposte, lista della spesa, modalità cucina | Da fare |
+| M4 | Tre proposte, lista della spesa, modalità cucina | **Fatto** |
 | M5 | Stanze di gruppo e voti | Da fare |
 | M6 | Prima fonte prezzi reale, deploy su VPS, backup | Da fare |
 
-Cosa funziona oggi (M0–M3):
+Cosa funziona oggi (M0–M4):
 
 - Home con le scorciatoie, navigazione mobile (barra in basso) e desktop, tema scuro/chiaro.
 - Sessione ospite creata al primo salvataggio, cookie `HttpOnly`, scadenza dopo 90 giorni di
@@ -56,6 +56,29 @@ Cosa funziona oggi (M0–M3):
   salvata, resta privata e mostra sempre fonte, autore e link all'originale. Le foto restano
   sul sito d'origine. Link già importati non creano doppioni; se la fonte è cambiata, nasce una
   nuova versione.
+- **Scopri** (home e `/scegli`): persone, tempo, dispensa, negozio, budget e ingredienti da
+  comprare, nessuno obbligatorio e ricordati nel browser. Tre proposte con le ragioni prese dai
+  dati («Hai già 4 ingredienti su 5», «25 minuti totali», «Rientra nel budget stimato») e la spesa
+  mancante etichettata; preset combinabili «Svuota frigo», «Zero sbatti», «Ho un budget»,
+  «Veloce»; «Altre idee» e «Sorprendimi» senza ripetizioni finché ci sono alternative; risultati
+  indicativi in un blocco separato con cosa non si può verificare; nessun allargamento automatico
+  dei filtri, ma proposte esplicite per farlo. Tornando da una ricetta le proposte sono le stesse.
+- **Costo sulle card del catalogo**: una richiesta per pagina (`/recipe-estimates`), mai una per
+  card, solo dati già nel database.
+- **Liste della spesa** (`/liste`): da una o più ricette con dosi indipendenti, righe aggregate
+  per confezioni intere e per reparto, quantità richiesta e mancante, prezzo, motivo
+  dell'incertezza, ricette che contribuiscono; righe a mano; spunte esplicite (anche offline:
+  restano «non salvate» e partono al ritorno della connessione); note, reparto e prezzo pagato;
+  copia testo e stampa. Cambiare ricette, dosi, negozio o dispensa mostra prima un'anteprima del
+  server, poi la applica una volta sola (le righe prese e quelle a mano restano, con
+  «da integrare» e «già acquistato, non più necessario»).
+- **Modalità cucina** (`/cucina/:id`): un passaggio alla volta con indice e frecce della
+  tastiera, timer per le durate scritte nei passaggi o inserite a mano (istante di fine, ripresi
+  dopo cambio scheda o ricarica, segnale sonoro dopo un tocco e sempre visivo), schermo sempre
+  acceso a richiesta, avanzamento salvato per revisione. «Hai cucinato?» registra nello storico e,
+  solo se richiesto, toglie dalla dispensa le quantità indicate, una volta sola anche ripetendo.
+- **Storico** (`/storico`): piatti cucinati con «Rifarei / Così così / Non rifarei» e note
+  private; incluso nell'esportazione e nella cancellazione dei dati.
 - Le pagine delle milestone successive dicono esplicitamente che non sono ancora disponibili.
 
 Fonti prezzi: **nessuna fonte automatica reale attiva**. Ci sono i prezzi che inserisci tu
