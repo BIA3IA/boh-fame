@@ -1,32 +1,144 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import type { SalesContext } from "@boh/contracts";
-import { useEffect, useId, useState } from "react";
-import { useDebounced } from "../../lib/hooks.ts";
-import { useSearchParams } from "react-router";
-import { Badge, Card, PageHeader } from "../../components/ui/Page.tsx";
+import type { ManualContextCreate, SalesContext } from "@boh/contracts";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
-import { salesContextsQuery } from "../../lib/queries.ts";
+import { api, newIdempotencyKey } from "../../lib/api.ts";
+import { useDebounced } from "../../lib/hooks.ts";
+import { usePreference } from "../../lib/preferences.ts";
+import { ensureGuestSession, queryKeys, salesContextQuery, salesContextsQuery } from "../../lib/queries.ts";
 import f from "../forms.module.css";
+import { contextDetails, contextName, coverageLabel } from "./labels.ts";
+import styles from "./pricing.module.css";
 
-const CHANNEL: Record<SalesContext["channel"], string> = { physical: "Negozio fisico", online: "Catalogo online per questa area" };
-const FULFILLMENT: Record<NonNullable<SalesContext["fulfillment"]>, string> = { in_store: "In negozio", pickup: "Ritiro", delivery: "Consegna" };
+function ContextBadges({ ctx }: { ctx: SalesContext }) {
+  return (
+    <>
+      {ctx.dataMode === "demo" ? <Badge tone="demo">Demo</Badge> : null}
+      {ctx.scope === "private" ? <Badge>Aggiunto da te</Badge> : null}
+      <Badge tone={ctx.coverage?.pricedProducts ? "success" : "muted"}>{coverageLabel(ctx)}</Badge>
+    </>
+  );
+}
+
+function CurrentStore({ id, onClear }: { id: string; onClear: () => void }) {
+  const ctx = useQuery(salesContextQuery(id));
+  useEffect(() => {
+    // A store that disappeared (demo off, deleted) is forgotten, not shown as broken.
+    if (ctx.isError) onClear();
+  }, [ctx.isError, onClear]);
+  if (!ctx.data) return null;
+  return (
+    <section className={styles.current} aria-labelledby="current-store">
+      <p className={styles.eyebrow} id="current-store">
+        Il tuo negozio per le stime
+      </p>
+      <p className={styles.currentName}>{contextName(ctx.data)}</p>
+      <p className={f.hint}>{contextDetails(ctx.data)}</p>
+      <div className={styles.badges}>
+        <ContextBadges ctx={ctx.data} />
+      </div>
+      <div className={f.actions}>
+        <ButtonLink to={`/negozi/${ctx.data.id}`}>Vedi e inserisci prezzi</ButtonLink>
+        <Button variant="secondary" onClick={onClear}>
+          Non usare un negozio
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function AddStoreForm({ onCreated }: { onCreated: (ctx: SalesContext) => void }) {
+  const qc = useQueryClient();
+  const nameId = useId();
+  const cityId = useId();
+  const capId = useId();
+  const [name, setName] = useState("");
+  const [city, setCity] = useState("");
+  const [cap, setCap] = useState("");
+  const [tried, setTried] = useState(false);
+  const key = useRef(newIdempotencyKey());
+  const capOk = cap.trim() === "" || /^\d{5}$/.test(cap.trim());
+  const create = useMutation({
+    mutationFn: async (body: ManualContextCreate) => {
+      await ensureGuestSession();
+      return api<SalesContext>("/sales-contexts/manual", { method: "POST", body, idempotencyKey: key.current });
+    },
+    onSuccess: (ctx) => {
+      key.current = newIdempotencyKey();
+      void qc.invalidateQueries({ queryKey: queryKeys.salesContextsAll });
+      void qc.invalidateQueries({ queryKey: queryKeys.me });
+      setName("");
+      setCity("");
+      setCap("");
+      setTried(false);
+      onCreated(ctx);
+    },
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    if (!name.trim() || !capOk) return;
+    create.mutate({ storeName: name.trim(), city: city.trim() || null, postalCode: cap.trim() || null, channel: "physical", fulfillment: "in_store" });
+  };
+  return (
+    <details className={styles.addStore}>
+      <summary>Aggiungi un tuo negozio</summary>
+      <form className={styles.stack} onSubmit={submit} noValidate>
+        <p className={f.hint}>Lo vedi solo tu. Poi potrai inserire i prezzi che leggi sullo scaffale o sullo scontrino.</p>
+        <div className={f.field}>
+          <label htmlFor={nameId} className={f.label}>
+            Nome del negozio
+          </label>
+          <input id={nameId} className={f.input} value={name} maxLength={200} aria-invalid={tried && !name.trim()} onChange={(e) => setName(e.target.value)} placeholder="es. Alimentari sotto casa" />
+          {tried && !name.trim() ? <p className={f.error}>Dai un nome al negozio.</p> : null}
+        </div>
+        <div className={styles.twoCols}>
+          <div className={f.field}>
+            <label htmlFor={cityId} className={f.label}>
+              Comune <span className={styles.optional}>(facoltativo)</span>
+            </label>
+            <input id={cityId} className={f.input} value={city} maxLength={80} onChange={(e) => setCity(e.target.value)} />
+          </div>
+          <div className={f.field}>
+            <label htmlFor={capId} className={f.label}>
+              CAP <span className={styles.optional}>(facoltativo)</span>
+            </label>
+            <input id={capId} className={f.input} value={cap} inputMode="numeric" maxLength={5} aria-invalid={tried && !capOk} onChange={(e) => setCap(e.target.value)} />
+            {tried && !capOk ? <p className={f.error}>Il CAP ha 5 cifre.</p> : null}
+          </div>
+        </div>
+        <Button type="submit" disabled={create.isPending}>
+          {create.isPending ? "Aggiungo…" : "Aggiungi negozio"}
+        </Button>
+        {create.isError ? <ErrorState error={create.error} /> : null}
+      </form>
+    </details>
+  );
+}
 
 export function StoresPage() {
   const [params, setParams] = useSearchParams();
   const [text, setText] = useState(params.get("q") ?? "");
   const q = useDebounced(text.trim(), 300);
   const inputId = useId();
+  const [currentId, setCurrentId] = usePreference("salesContextId");
   useEffect(() => {
     setParams(q ? { q } : {}, { replace: true });
   }, [q, setParams]);
   const contexts = useQuery({ ...salesContextsQuery(q), placeholderData: keepPreviousData });
+  const clear = () => setCurrentId(null);
 
   return (
     <>
       <PageHeader
         title="Negozio e prezzi"
-        lead="Scegli dove fai la spesa: i costi delle ricette si calcolano sui prezzi disponibili per quel negozio e canale."
+        lead="Scegli dove fai la spesa: i costi delle ricette si calcolano sui prezzi disponibili per quel negozio e canale. Un prezzo vale solo per il negozio in cui l'hai visto."
       />
+      {currentId ? <CurrentStore id={currentId} onClear={clear} /> : null}
+
       <div className={f.form} role="search">
         <div className={f.field}>
           <label htmlFor={inputId} className={f.label}>
@@ -40,34 +152,43 @@ export function StoresPage() {
       ) : contexts.isError ? (
         <ErrorState error={contexts.error} onRetry={() => void contexts.refetch()} />
       ) : contexts.data.items.length === 0 ? (
-        <Empty title={q ? "Nessun negozio trovato" : "Nessun negozio supportato per ora"}>
-          I prezzi reali arrivano con la prima fonte verificata (Milano e San Giorgio sono le prime zone da provare). Con la
-          milestone M3 potrai aggiungere un tuo negozio e inserire i prezzi a mano.
+        <Empty title={q ? "Nessun negozio trovato" : "Nessun negozio per ora"}>
+          I prezzi automatici arrivano con la prima fonte verificata. Intanto puoi aggiungere un tuo negozio e inserire i prezzi a mano.
         </Empty>
       ) : (
-        <ul className={f.list} aria-label="Negozi" aria-busy={contexts.isFetching}>
-          {contexts.data.items.map((ctx) => (
-            <Card as="li" key={ctx.id}>
-              <div className={f.row}>
-                <div>
-                  <p className={f.rowTitle}>{ctx.storeName ?? ctx.area}</p>
-                  <p className={f.hint}>
-                    {[ctx.retailerName, ctx.city, ctx.postalCode].filter(Boolean).join(" · ")}
-                    {" · "}
-                    {CHANNEL[ctx.channel]}
-                    {ctx.fulfillment ? ` · ${FULFILLMENT[ctx.fulfillment]}` : ""}
-                  </p>
+        <ul className={styles.storeList} aria-label="Negozi" aria-busy={contexts.isFetching}>
+          {contexts.data.items.map((ctx) => {
+            const isCurrent = ctx.id === currentId;
+            return (
+              <li key={ctx.id} className={styles.store} data-current={isCurrent || undefined}>
+                <div className={styles.storeText}>
+                  <Link to={`/negozi/${ctx.id}`} className={styles.storeName}>
+                    {contextName(ctx)}
+                  </Link>
+                  <p className={f.hint}>{contextDetails(ctx)}</p>
+                  <div className={styles.badges}>
+                    <ContextBadges ctx={ctx} />
+                  </div>
                 </div>
-                <div className={f.actions}>
-                  {ctx.dataMode === "demo" ? <Badge tone="demo">Demo</Badge> : null}
-                  {ctx.scope === "private" ? <Badge>Aggiunto da te</Badge> : null}
-                  <Badge>Nessun prezzo disponibile</Badge>
+                <div className={styles.storeActions}>
+                  {isCurrent ? (
+                    <Badge tone="success">In uso</Badge>
+                  ) : (
+                    <Button variant="secondary" onClick={() => setCurrentId(ctx.id)} aria-label={`Usa ${contextName(ctx)} per le stime`}>
+                      Usa questo
+                    </Button>
+                  )}
                 </div>
-              </div>
-            </Card>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
+      <AddStoreForm onCreated={(ctx) => setCurrentId(ctx.id)} />
+      <p className={f.notice}>
+        I prezzi demo sono inventati e servono solo a provare il sito. Nessun prezzo viene recuperato automaticamente finché una fonte non è
+        verificata (vedi <Link to="/fonti">Fonti</Link>).
+      </p>
     </>
   );
 }

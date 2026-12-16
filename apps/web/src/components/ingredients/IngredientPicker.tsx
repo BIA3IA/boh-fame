@@ -1,0 +1,109 @@
+import type { IngredientRef } from "@boh/contracts";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useId, useState, type KeyboardEvent } from "react";
+import { useDebounced } from "../../lib/hooks.ts";
+import { suggestQuery } from "../../lib/queries.ts";
+import f from "../../features/forms.module.css";
+import styles from "./IngredientPicker.module.css";
+
+/**
+ * Combobox over /ingredients/suggest (ARIA 1.2 pattern): type, move with the
+ * arrows, Enter to choose. Choosing is explicit: a typed name alone is never
+ * turned into an ingredient (spec §9.6).
+ */
+export function IngredientPicker({
+  label,
+  value,
+  onChange,
+  required,
+}: {
+  label: string;
+  value: IngredientRef | null;
+  onChange: (v: IngredientRef | null) => void;
+  required?: boolean;
+}) {
+  const inputId = useId();
+  const listId = useId();
+  const [text, setText] = useState(value?.name ?? "");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const q = useDebounced(text.trim(), 200);
+  const suggest = useQuery({ ...suggestQuery(q), placeholderData: keepPreviousData });
+  const items = q.length >= 2 ? (suggest.data?.items ?? []) : [];
+  const shown = open && items.length > 0 && value?.name !== text;
+
+  const choose = (item: IngredientRef) => {
+    onChange(item);
+    setText(item.name);
+    setOpen(false);
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setOpen(true);
+      setActive((a) => Math.min(a + 1, items.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((a) => Math.max(a - 1, 0));
+    } else if (e.key === "Enter" && shown) {
+      e.preventDefault();
+      const item = items[active];
+      if (item) choose(item);
+    } else if (e.key === "Escape") {
+      setOpen(false);
+    }
+  };
+
+  return (
+    <div className={`${f.field} ${styles.wrap}`}>
+      <label htmlFor={inputId} className={f.label}>
+        {label}
+      </label>
+      <input
+        id={inputId}
+        className={f.input}
+        role="combobox"
+        aria-expanded={shown}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={shown && items[active] ? `${listId}-${active}` : undefined}
+        aria-required={required}
+        autoComplete="off"
+        value={text}
+        maxLength={80}
+        placeholder="Scrivi almeno 2 lettere, es. spaghetti"
+        onChange={(e) => {
+          setText(e.target.value);
+          setActive(0);
+          setOpen(true);
+          if (value && e.target.value !== value.name) onChange(null);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={onKeyDown}
+      />
+      <ul id={listId} role="listbox" aria-label={label} className={styles.list} hidden={!shown}>
+        {items.map((item, i) => (
+          <li
+            key={item.id}
+            id={`${listId}-${i}`}
+            role="option"
+            aria-selected={i === active}
+            className={styles.option}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              choose(item);
+            }}
+          >
+            {item.name}
+          </li>
+        ))}
+      </ul>
+      {q.length >= 2 && !suggest.isPending && items.length === 0 && value === null ? (
+        <p className={f.hint} role="status">
+          Non conosciamo «{q}». Prova con un nome più semplice, ad esempio «farina» o «pomodoro».
+        </p>
+      ) : null}
+    </div>
+  );
+}
