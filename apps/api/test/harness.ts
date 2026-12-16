@@ -24,10 +24,10 @@ export async function createTestContext(options: { demoMode?: boolean; catalog?:
   await runMigrations(databaseUrl);
   const { db, close } = createDb(databaseUrl, { max: 4 });
   await seedRegistry(db);
+  await seedIngredients(db);
   await seedDemo(db);
   if (options.catalog) {
     await seedTags(db);
-    await seedIngredients(db);
     await seedCatalog(db);
   }
 

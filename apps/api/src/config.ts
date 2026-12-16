@@ -18,7 +18,7 @@ const EnvSchema = z.object({
   ROOM_TTL_HOURS: z.coerce.number().int().min(1).default(72),
   ROOM_MAX_MEMBERS: z.coerce.number().int().min(2).max(50).default(12),
   PRICE_MAX_AGE_HOURS: z.coerce.number().int().min(1).default(24),
-  QUOTE_RECHECK_MINUTES: z.coerce.number().int().min(1).default(30),
+  QUOTE_RECHECK_MINUTES: z.coerce.number().int().min(1).default(15),
   IMPORT_MAX_URLS: z.coerce.number().int().min(1).max(20).default(20),
   IMPORT_MAX_BYTES: z.coerce.number().int().min(1024).default(5 * 1024 * 1024),
   /** In-process job worker (imports). Off only for special deployments; tests drive it directly. */

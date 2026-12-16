@@ -1,7 +1,8 @@
-import { sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { inArray, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import * as s from "../schema.ts";
-import { DEMO_IDS, DEMO_STORES } from "./demo.ts";
+import { DEMO_IDS, DEMO_PRODUCTS, DEMO_STORES, demoUuid } from "./demo.ts";
 import { PRICE_PROVIDERS, RECIPE_SOURCES } from "./registry.ts";
 
 /** Registry rows are needed in every environment, demo or not. */
@@ -31,7 +32,10 @@ export async function seedRegistry(db: Database): Promise<void> {
     await db
       .insert(s.priceProviders)
       .values(p)
-      .onConflictDoUpdate({ target: s.priceProviders.key, set: { name: p.name, notes: p.notes, updatedAt: sql`now()` } });
+      .onConflictDoUpdate({
+        target: s.priceProviders.key,
+        set: { name: p.name, notes: p.notes, policy: p.policy, capabilities: p.capabilities, updatedAt: sql`now()` },
+      });
   }
 }
 
@@ -67,6 +71,104 @@ export async function seedDemo(db: Database): Promise<void> {
     .values([
       { id: DEMO_IDS.pantryA, ownerPrincipalId: DEMO_IDS.principalA, name: "Casa (demo A)" },
       { id: DEMO_IDS.pantryB, ownerPrincipalId: DEMO_IDS.principalB, name: "Da Tommi (demo B)" },
+    ])
+    .onConflictDoNothing();
+
+  await seedDemoPrices(db, demoProvider.id);
+}
+
+const sha1 = (v: string) => createHash("sha1").update(v).digest("hex");
+const uuidFor = (key: string) => demoUuid(key, sha1);
+
+/**
+ * Demo products, mappings and observations in the two demo contexts. Needs the
+ * canonical ingredients (seedIngredients) first. Ids are derived from keys:
+ * running it again changes nothing.
+ */
+async function seedDemoPrices(db: Database, providerId: string): Promise<void> {
+  const keys = [...new Set(DEMO_PRODUCTS.flatMap((p) => p.ingredients))];
+  const ingredientRows = await db.select({ id: s.ingredients.id, key: s.ingredients.key }).from(s.ingredients).where(inArray(s.ingredients.key, keys));
+  if (ingredientRows.length === 0) throw new Error("Esegui prima seedIngredients: i prodotti demo si collegano agli ingredienti canonici");
+  const ingredientId = new Map(ingredientRows.map((r) => [r.key, r.id]));
+
+  const now = Date.now();
+  const hoursAgo = (h: number) => new Date(now - h * 3_600_000);
+  const daysFromNow = (d: number) => new Date(now + d * 86_400_000).toISOString();
+
+  for (const p of DEMO_PRODUCTS) {
+    const productId = uuidFor(`product:${p.key}`);
+    await db
+      .insert(s.products)
+      .values({
+        id: productId,
+        providerId,
+        externalId: `demo-${p.key}`,
+        name: p.name,
+        brand: p.brand,
+        packageLabel: p.label,
+        netQuantity: (p.net ?? p.usable).value,
+        netUnit: (p.net ?? p.usable).unit,
+        drainedQuantity: p.drained?.value ?? null,
+        drainedUnit: p.drained?.unit ?? null,
+        usableQuantity: p.usable.value,
+        usableUnit: p.usable.unit,
+        variableWeight: p.variableWeight ?? false,
+        scope: "public",
+      })
+      .onConflictDoNothing();
+    for (const key of p.ingredients) {
+      const id = ingredientId.get(key);
+      if (!id) throw new Error(`Ingrediente demo sconosciuto: ${key}`);
+      await db.insert(s.productMatches).values({ productId, ingredientId: id, scope: "public", status: "approved" }).onConflictDoNothing();
+    }
+    const stores = [
+      { store: "alfa", contextId: DEMO_IDS.contextAlfa, price: p.alfa, promo: p.alfaPromo, unavailable: false },
+      { store: "beta", contextId: DEMO_IDS.contextBeta, price: p.beta, promo: p.betaPromo, unavailable: p.betaUnavailable ?? false },
+    ];
+    for (const st of stores) {
+      // No observation = "prezzo mancante" in that store (spec §25.7).
+      if (st.price === undefined || st.price === null) continue;
+      const promotion =
+        st.promo === "expired"
+          ? { kind: "price_cut", priceCents: Math.round(st.price * 0.8), requiresLoyaltyCard: false, validFrom: daysFromNow(-10), validUntil: daysFromNow(-3), description: "Offerta −20% (scaduta)", modeled: true }
+          : st.promo === "loyalty"
+            ? { kind: "loyalty_price", priceCents: Math.round(st.price * 0.8), requiresLoyaltyCard: true, validFrom: daysFromNow(-1), validUntil: daysFromNow(30), description: "−20% con la carta fedeltà", modeled: true }
+            : null;
+      await db
+        .insert(s.priceObservations)
+        .values({
+          id: uuidFor(`observation:${p.key}:${st.store}`),
+          productId,
+          contextId: st.contextId,
+          priceCents: st.price,
+          usableQuantity: p.usable.value,
+          usableUnit: p.usable.unit,
+          observedAt: hoursAgo(2),
+          observedAtPrecision: "instant",
+          sourceType: "demo",
+          providerId,
+          promotion,
+          availability: st.unavailable ? "unavailable" : "available",
+        })
+        .onConflictDoNothing();
+    }
+  }
+
+  // Demo pantry A: known, partial and unknown stock (spec §25.7).
+  const lot = (key: string, extra: Partial<typeof s.pantryLots.$inferInsert>) => ({
+    id: uuidFor(`lot:${key}`),
+    pantryId: DEMO_IDS.pantryA,
+    ingredientId: ingredientId.get(key)!,
+    quantityState: "known" as const,
+    ...extra,
+  });
+  await db
+    .insert(s.pantryLots)
+    .values([
+      lot("spaghetti", { quantity: "200", unit: "g" }),
+      lot("uovo", { quantity: "2", unit: "piece" }),
+      lot("guanciale", { quantityState: "present_unknown" }),
+      lot("sale-fino", { quantityState: "present_unknown" }),
     ])
     .onConflictDoNothing();
 }

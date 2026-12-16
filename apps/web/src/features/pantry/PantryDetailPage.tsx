@@ -1,69 +1,325 @@
+import type { IngredientRef, LotQuantityState, PantryDetail, PantryLot, PantrySummary, Unit } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { PantrySummary } from "@boh/contracts";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
+import { IngredientPicker } from "../../components/ingredients/IngredientPicker.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
-import { PageHeader } from "../../components/ui/Page.tsx";
+import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
-import { api, ApiError } from "../../lib/api.ts";
-import { queryKeys } from "../../lib/queries.ts";
+import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
+import { basicsQuery, pantryDetailQuery, queryKeys } from "../../lib/queries.ts";
+import { usePreference } from "../../lib/preferences.ts";
 import f from "../forms.module.css";
+import { parseAmount, qtyLabel, UNIT_OPTIONS } from "../pricing/format.ts";
+import styles from "./pantry.module.css";
 
-export function PantryDetailPage() {
-  const { pantryId = "" } = useParams();
+type Mode = "known" | "present_unknown";
+
+function ModeToggle({ mode, setMode, name }: { mode: Mode; setMode: (m: Mode) => void; name: string }) {
+  return (
+    <fieldset className={styles.segmented}>
+      <legend className="visually-hidden">Quanto ne hai?</legend>
+      <label className={styles.segment}>
+        <input type="radio" name={name} checked={mode === "known"} onChange={() => setMode("known")} />
+        <span>So quanto</span>
+      </label>
+      <label className={styles.segment}>
+        <input type="radio" name={name} checked={mode === "present_unknown"} onChange={() => setMode("present_unknown")} />
+        <span>Ce l'ho ma non so quanto</span>
+      </label>
+    </fieldset>
+  );
+}
+
+function QuantityFields({ amount, setAmount, unit, setUnit, invalid }: { amount: string; setAmount: (v: string) => void; unit: Unit; setUnit: (u: Unit) => void; invalid: boolean }) {
+  const amountId = useId();
+  const unitId = useId();
+  return (
+    <div className={styles.qtyRow}>
+      <div className={f.field}>
+        <label htmlFor={amountId} className={f.label}>
+          Quantità
+        </label>
+        <input
+          id={amountId}
+          className={f.input}
+          inputMode="decimal"
+          value={amount}
+          aria-invalid={invalid}
+          onChange={(e) => setAmount(e.target.value)}
+          placeholder="es. 500"
+        />
+      </div>
+      <div className={`${f.field} ${styles.unitField}`}>
+        <label htmlFor={unitId} className={f.label}>
+          Unità
+        </label>
+        <select id={unitId} className={f.input} value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
+          {UNIT_OPTIONS.map((u) => (
+            <option key={u.value} value={u.value}>
+              {u.label}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
+function AddLotForm({ pantry }: { pantry: PantryDetail }) {
+  const qc = useQueryClient();
+  const [ingredient, setIngredient] = useState<IngredientRef | null>(null);
+  const [mode, setMode] = useState<Mode>("known");
+  const [amount, setAmount] = useState("");
+  const [unit, setUnit] = useState<Unit>("g");
+  const [expiresOn, setExpiresOn] = useState("");
+  const [pickerKey, setPickerKey] = useState(0);
+  const [tried, setTried] = useState(false);
+  const intentKey = useRef(newIdempotencyKey());
+  const expiryId = useId();
+  const radioName = useId();
+  const value = parseAmount(amount);
+
+  const add = useMutation({
+    mutationFn: () =>
+      api<PantryDetail>(`/pantries/${pantry.id}/lots`, {
+        method: "POST",
+        idempotencyKey: intentKey.current,
+        body: {
+          ingredientId: ingredient!.id,
+          quantityState: mode,
+          quantity: mode === "known" ? { value: value!, unit } : null,
+          expiresOn: expiresOn || null,
+        },
+      }),
+    onSuccess: (data) => {
+      qc.setQueryData(queryKeys.pantry(pantry.id), data);
+      void qc.invalidateQueries({ queryKey: queryKeys.quotes });
+      intentKey.current = newIdempotencyKey();
+      setIngredient(null);
+      setAmount("");
+      setExpiresOn("");
+      setTried(false);
+      setPickerKey((k) => k + 1);
+    },
+  });
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    if (!ingredient || (mode === "known" && !value)) return;
+    add.mutate();
+  };
+
+  return (
+    <form className={styles.addCard} onSubmit={onSubmit} noValidate aria-labelledby="add-lot-title">
+      <h2 id="add-lot-title" className={styles.cardTitle}>
+        Aggiungi un ingrediente
+      </h2>
+      <IngredientPicker key={pickerKey} label="Ingrediente" value={ingredient} onChange={setIngredient} required />
+      {tried && !ingredient ? <p className={f.error}>Scegli un ingrediente dall'elenco.</p> : null}
+      <ModeToggle mode={mode} setMode={setMode} name={radioName} />
+      {mode === "known" ? (
+        <QuantityFields amount={amount} setAmount={setAmount} unit={unit} setUnit={setUnit} invalid={tried && !value} />
+      ) : (
+        <p className={f.hint}>Lo segniamo come presente: nelle stime ti chiederemo se basta, senza inventare quantità.</p>
+      )}
+      {tried && mode === "known" && !value ? <p className={f.error}>Indica una quantità maggiore di zero, ad esempio 250.</p> : null}
+      <div className={f.field}>
+        <label htmlFor={expiryId} className={f.label}>
+          Scadenza <span className={styles.optional}>(facoltativa)</span>
+        </label>
+        <input id={expiryId} type="date" className={f.input} value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
+      </div>
+      <Button type="submit" disabled={add.isPending}>
+        {add.isPending ? "Aggiungo…" : "Aggiungi alla dispensa"}
+      </Button>
+      {add.isError ? <ErrorState error={add.error} /> : null}
+    </form>
+  );
+}
+
+function Basics({ pantry }: { pantry: PantryDetail }) {
+  const qc = useQueryClient();
+  const basics = useQuery(basicsQuery);
+  const have = new Set(pantry.lots.filter((l) => l.quantityState !== "absent").map((l) => l.ingredient.id));
+  const add = useMutation({
+    mutationFn: (ingredientId: string) =>
+      api<PantryDetail>(`/pantries/${pantry.id}/lots`, { method: "POST", body: { ingredientId, quantityState: "present_unknown" } }),
+    onSuccess: (data) => {
+      qc.setQueryData(queryKeys.pantry(pantry.id), data);
+      void qc.invalidateQueries({ queryKey: queryKeys.quotes });
+    },
+  });
+  if (!basics.data) return null;
+  return (
+    <section aria-labelledby="basics-title" className={styles.basics}>
+      <h2 id="basics-title" className={styles.cardTitle}>
+        Le basi
+      </h2>
+      <p className={f.hint}>Tocca quello che hai in casa. Non diamo per scontato niente: sale e olio non sono gratis.</p>
+      <ul className={styles.chips}>
+        {basics.data.items.map((b) => {
+          const on = have.has(b.id);
+          return (
+            <li key={b.id}>
+              <button
+                type="button"
+                className={styles.chip}
+                aria-pressed={on}
+                disabled={on || add.isPending}
+                onClick={() => add.mutate(b.id)}
+              >
+                <span aria-hidden="true">{on ? "✓" : "+"}</span> {b.name}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {add.isError ? <p className={f.error} role="alert">{(add.error as Error).message}</p> : null}
+    </section>
+  );
+}
+
+const STATE_LABEL: Record<LotQuantityState, string> = {
+  known: "",
+  present_unknown: "Quantità ignota",
+  absent: "Finito",
+  check_expiry: "Da verificare",
+};
+
+function LotRow({ pantryId, lot }: { pantryId: string; lot: PantryLot }) {
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [mode, setMode] = useState<Mode>(lot.quantityState === "known" ? "known" : "present_unknown");
+  const [amount, setAmount] = useState(lot.quantity ? lot.quantity.value.replace(".", ",") : "");
+  const [unit, setUnit] = useState<Unit>(lot.quantity?.unit ?? "g");
+  const [expiresOn, setExpiresOn] = useState(lot.expiresOn ?? "");
+  const radioName = useId();
+  const expiryId = useId();
+  const value = parseAmount(amount);
+  const done = (data: PantryDetail) => {
+    qc.setQueryData(queryKeys.pantry(pantryId), data);
+    void qc.invalidateQueries({ queryKey: queryKeys.quotes });
+  };
+
+  const save = useMutation({
+    mutationFn: () =>
+      api<PantryDetail>(`/pantries/${pantryId}/lots/${lot.id}`, {
+        method: "PATCH",
+        body: { expectedVersion: lot.version, quantityState: mode, quantity: mode === "known" ? { value: value!, unit } : null, expiresOn: expiresOn || null, note: lot.note },
+      }),
+    onSuccess: (data) => {
+      done(data);
+      setEditing(false);
+    },
+    onError: (err) => {
+      if (err instanceof ApiError && err.code === "VERSION_CONFLICT") void qc.invalidateQueries({ queryKey: queryKeys.pantry(pantryId) });
+    },
+  });
+  const remove = useMutation({
+    mutationFn: () => api<void>(`/pantries/${pantryId}/lots/${lot.id}?expectedVersion=${lot.version}`, { method: "DELETE" }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.pantry(pantryId) });
+      void qc.invalidateQueries({ queryKey: queryKeys.quotes });
+    },
+  });
+
+  return (
+    <li className={styles.lot}>
+      <div className={styles.lotMain}>
+        <span className={styles.lotName}>{lot.ingredient.name}</span>
+        <span className={styles.lotQty}>
+          {lot.quantity ? qtyLabel(lot.quantity) : <Badge tone={lot.quantityState === "present_unknown" ? "warning" : "muted"}>{STATE_LABEL[lot.quantityState]}</Badge>}
+        </span>
+        {lot.expiresOn ? (
+          lot.expired ? (
+            <Badge tone="warning">Scadenza passata: controlla</Badge>
+          ) : (
+            <span className={styles.lotMeta}>scade il {new Date(lot.expiresOn).toLocaleDateString("it-IT", { day: "numeric", month: "short" })}</span>
+          )
+        ) : null}
+        <span className={styles.lotActions}>
+          <Button variant="secondary" aria-expanded={editing} onClick={() => setEditing((v) => !v)} aria-label={`Modifica ${lot.ingredient.name}`}>
+            Modifica
+          </Button>
+          <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()} aria-label={`Rimuovi ${lot.ingredient.name}`}>
+            Rimuovi
+          </Button>
+        </span>
+      </div>
+      {editing ? (
+        <form
+          className={styles.lotEdit}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (mode === "known" && !value) return;
+            save.mutate();
+          }}
+        >
+          <ModeToggle mode={mode} setMode={setMode} name={radioName} />
+          {mode === "known" ? <QuantityFields amount={amount} setAmount={setAmount} unit={unit} setUnit={setUnit} invalid={!value} /> : null}
+          <div className={f.field}>
+            <label htmlFor={expiryId} className={f.label}>
+              Scadenza
+            </label>
+            <input id={expiryId} type="date" className={f.input} value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
+          </div>
+          <div className={f.actions}>
+            <Button type="submit" disabled={save.isPending || (mode === "known" && !value)}>
+              Salva
+            </Button>
+            <Button variant="secondary" onClick={() => setEditing(false)}>
+              Annulla
+            </Button>
+          </div>
+          {save.isError ? (
+            <p className={f.error} role="alert">
+              {save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT"
+                ? "Questo ingrediente è stato modificato in un'altra scheda: abbiamo ricaricato i dati, riprova."
+                : (save.error as Error).message}
+            </p>
+          ) : null}
+        </form>
+      ) : null}
+    </li>
+  );
+}
+
+function PantrySettings({ pantry }: { pantry: PantryDetail }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const nameId = useId();
-  const pantry = useQuery({
-    queryKey: queryKeys.pantry(pantryId),
-    queryFn: ({ signal }) => api<PantrySummary>(`/pantries/${encodeURIComponent(pantryId)}`, { signal }),
-    retry: (count, err) => !(err instanceof ApiError && (err.status === 404 || err.status === 401)) && count < 2,
-  });
-  const [name, setName] = useState("");
-  useEffect(() => {
-    if (pantry.data) setName(pantry.data.name);
-  }, [pantry.data]);
-
+  const [name, setName] = useState(pantry.name);
+  const [activePantry, setActivePantry] = usePreference("pantryId");
+  useEffect(() => setName(pantry.name), [pantry.name]);
   const rename = useMutation({
-    mutationFn: (vars: { name: string; expectedVersion: number }) =>
-      api<PantrySummary>(`/pantries/${pantryId}`, { method: "PATCH", body: vars }),
-    onSuccess: (data) => {
-      qc.setQueryData(queryKeys.pantry(pantryId), data);
+    mutationFn: (vars: { name: string; expectedVersion: number }) => api<PantrySummary>(`/pantries/${pantry.id}`, { method: "PATCH", body: vars }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.pantry(pantry.id) });
       void qc.invalidateQueries({ queryKey: queryKeys.pantries });
     },
   });
   const remove = useMutation({
-    mutationFn: () => api<void>(`/pantries/${pantryId}`, { method: "DELETE" }),
+    mutationFn: () => api<void>(`/pantries/${pantry.id}`, { method: "DELETE" }),
     onSuccess: async () => {
-      qc.removeQueries({ queryKey: queryKeys.pantry(pantryId) });
+      if (activePantry === pantry.id) setActivePantry(null);
+      qc.removeQueries({ queryKey: queryKeys.pantry(pantry.id) });
       await qc.invalidateQueries({ queryKey: queryKeys.pantries });
       void navigate("/dispense");
     },
   });
-
-  if (pantry.isPending) return <Loading />;
-  if (pantry.isError) {
-    if (pantry.error instanceof ApiError && (pantry.error.status === 404 || pantry.error.status === 401)) {
-      return (
-        <>
-          <PageHeader title="Dispensa non trovata" lead="Non esiste, è stata eliminata oppure appartiene a un altro browser." />
-          <ButtonLink to="/dispense">Le tue dispense</ButtonLink>
-        </>
-      );
-    }
-    return <ErrorState error={pantry.error} onRetry={() => void pantry.refetch()} />;
-  }
-
   const conflict = rename.error instanceof ApiError && rename.error.code === "VERSION_CONFLICT";
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (name.trim() && name.trim() !== pantry.data.name) rename.mutate({ name: name.trim(), expectedVersion: pantry.data.version });
-  };
-
   return (
-    <>
-      <PageHeader title={pantry.data.name} lead="Gestisci nome e ingredienti di questa dispensa." />
-      <form className={f.form} onSubmit={onSubmit}>
+    <details className={styles.settings}>
+      <summary>Nome e altre azioni</summary>
+      <form
+        className={f.form}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim() && name.trim() !== pantry.name) rename.mutate({ name: name.trim(), expectedVersion: pantry.version });
+        }}
+      >
         <div className={f.field}>
           <label htmlFor={nameId} className={f.label}>
             Nome
@@ -77,32 +333,94 @@ export function PantryDetailPage() {
       {conflict ? (
         <div role="alert">
           <p className={f.error}>La dispensa è stata modificata da un'altra scheda. Ricarica i dati e riprova.</p>
-          <Button variant="secondary" onClick={() => void pantry.refetch().then(() => rename.reset())}>
+          <Button variant="secondary" onClick={() => void qc.invalidateQueries({ queryKey: queryKeys.pantry(pantry.id) }).then(() => rename.reset())}>
             Ricarica
           </Button>
         </div>
       ) : rename.isError ? (
         <ErrorState error={rename.error} />
       ) : null}
-
-      <h2>Ingredienti</h2>
-      <Empty title="Gli ingredienti arrivano presto">
-        Quantità, “ce l'ho ma non so quanto” e scadenze arrivano con la milestone M3 (dispense e prezzi).
-      </Empty>
-
-      <h2 className="visually-hidden">Azioni</h2>
-      <p className={f.notice}>
-        <Button
-          variant="danger"
-          disabled={remove.isPending}
-          onClick={() => {
-            if (window.confirm(`Eliminare la dispensa “${pantry.data.name}”? Non si può annullare.`)) remove.mutate();
-          }}
-        >
-          Elimina dispensa
-        </Button>
-      </p>
+      <Button
+        variant="danger"
+        disabled={remove.isPending}
+        onClick={() => {
+          if (window.confirm(`Eliminare la dispensa “${pantry.name}”? Non si può annullare.`)) remove.mutate();
+        }}
+      >
+        Elimina dispensa
+      </Button>
       {remove.isError ? <ErrorState error={remove.error} /> : null}
+    </details>
+  );
+}
+
+export function PantryDetailPage() {
+  const { pantryId = "" } = useParams();
+  const pantry = useQuery(pantryDetailQuery(pantryId));
+  const [activePantry, setActivePantry] = usePreference("pantryId");
+
+  if (pantry.isPending) return <Loading />;
+  if (pantry.isError) {
+    if (pantry.error instanceof ApiError && (pantry.error.status === 404 || pantry.error.status === 401)) {
+      return (
+        <>
+          <PageHeader title="Dispensa non trovata" lead="Non esiste, è stata eliminata oppure appartiene a un altro browser." />
+          <ButtonLink to="/dispense">Le tue dispense</ButtonLink>
+        </>
+      );
+    }
+    return <ErrorState error={pantry.error} onRetry={() => void pantry.refetch()} />;
+  }
+  const p = pantry.data;
+  const active = activePantry === p.id;
+  const lots = p.lots.filter((l) => l.quantityState !== "absent");
+  const finished = p.lots.filter((l) => l.quantityState === "absent");
+
+  return (
+    <>
+      <PageHeader title={p.name} lead="Quello che hai qui. Le stime dei costi tolgono dalla spesa solo quello che sappiamo che basta.">
+        <div className={styles.headerActions}>
+          {active ? (
+            <Badge tone="success">Dispensa in uso per le stime</Badge>
+          ) : (
+            <Button variant="secondary" onClick={() => setActivePantry(p.id)}>
+              Usa per le stime
+            </Button>
+          )}
+        </div>
+      </PageHeader>
+
+      <div className={styles.layout}>
+        <div className={styles.sideCol}>
+          <AddLotForm pantry={p} />
+          <Basics pantry={p} />
+        </div>
+        <section aria-labelledby="lots-title" className={styles.mainCol}>
+          <h2 id="lots-title" className={styles.cardTitle}>
+            In dispensa <span className={styles.count}>{lots.length}</span>
+          </h2>
+          {lots.length === 0 ? (
+            <Empty title="La dispensa è vuota">Aggiungi quello che hai: anche solo «ce l'ho», senza quantità.</Empty>
+          ) : (
+            <ul className={styles.lots}>
+              {lots.map((l) => (
+                <LotRow key={`${l.id}-${l.version}`} pantryId={p.id} lot={l} />
+              ))}
+            </ul>
+          )}
+          {finished.length > 0 ? (
+            <details className={styles.settings}>
+              <summary>Finiti ({finished.length})</summary>
+              <ul className={styles.lots}>
+                {finished.map((l) => (
+                  <LotRow key={`${l.id}-${l.version}`} pantryId={p.id} lot={l} />
+                ))}
+              </ul>
+            </details>
+          ) : null}
+          <PantrySettings pantry={p} />
+        </section>
+      </div>
     </>
   );
 }

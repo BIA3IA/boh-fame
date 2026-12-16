@@ -40,7 +40,6 @@ export function RecipeCard({ recipe }: { recipe: RecipeSummary }) {
         <div className={styles.badges}>
           {recipe.isOwn ? <Badge>Tua</Badge> : null}
           {recipe.isFavorite ? <Badge tone="success">Preferita</Badge> : null}
-          <Badge>Costo: non ancora calcolato</Badge>
         </div>
       </div>
     </li>

@@ -1,0 +1,987 @@
+import type {
+  Availability,
+  Budget,
+  BudgetResult,
+  ConfirmationKind,
+  CostMetric,
+  DataSourceType,
+  Dimension,
+  ExclusionReason,
+  ExtraClass,
+  Freshness,
+  LotQuantityState,
+  MetricKey,
+  MetricQuality,
+  ObservedAtPrecision,
+  Promotion,
+  PromotionStatus,
+  PurchaseLine,
+  Quantity,
+  QuantityKind,
+  Requirement,
+  RequirementStatus,
+  ScalingStrategy,
+  SufficiencyConfirmation,
+  Unit,
+  UnresolvedReason,
+  UnresolvedRequirement,
+} from "@boh/contracts";
+import { D, parseDecimalString, toDecimalString } from "../decimal.ts";
+import { BASE_UNIT, dimensionOf, toBase, unitToBaseFactor } from "../quantity.ts";
+import { scaleLine } from "../scaling.ts";
+import { distributeCents, roundAndDistribute } from "./rounding.ts";
+import { DEFAULT_TIME_ZONE, zonedDate } from "./time.ts";
+
+/**
+ * Cost and budget engine (spec §12). Pure and deterministic: the same input
+ * always gives the same output; `now` is an input, never read from a clock.
+ *
+ * Order (spec §12.2): fix recipes, yields, alternatives and optionals →
+ * resolve quantities → aggregate compatible needs → allocate the pantry once →
+ * find compatible products → pick packages for the full and the missing need →
+ * freeze SKUs, merge requirements sharing one, round once per product →
+ * totals, coverages, leftovers → budget.
+ */
+
+export interface EngineLine {
+  lineId: string;
+  position: number;
+  name: string;
+  ingredientId: string | null;
+  ingredientName: string | null;
+  /**
+   * Ingredients that satisfy the line. A specific need ("latte intero") has
+   * one; a generic one ("latte") several. Defaults to [ingredientId].
+   */
+  acceptedIngredientIds?: string[];
+  baseDimension: Dimension | null;
+  quantityKind: QuantityKind;
+  quantityMin: string | null;
+  quantityMax: string | null;
+  unit: Unit | null;
+  unitText: string | null;
+  scaling: ScalingStrategy;
+  optional: boolean;
+  alternativeGroup: string | null;
+}
+
+export interface EngineRecipe {
+  recipeVersionId: string;
+  /** target yield / original yield; "1" when not scalable. */
+  scale: string;
+  lines: EngineLine[];
+  selectedAlternativeIds: string[];
+  selectedOptionalIds: string[];
+  /** lineId → chosen value in the line's own unit (explicit rounding). */
+  quantityOverrides: Record<string, string>;
+}
+
+/** 1 `from` = factor `toUnit`, for one ingredient or (ingredientId null) for any. */
+export interface EngineConversion {
+  ingredientId: string | null;
+  fromUnit: Unit | null;
+  fromUnitText: string | null;
+  toUnit: Unit;
+  factor: string;
+  provenance: string;
+}
+
+export interface EngineLot {
+  lotId: string;
+  ingredientId: string;
+  state: LotQuantityState;
+  quantity: Quantity | null;
+  expiresOn: string | null;
+  createdAt: string;
+}
+
+export interface EngineProduct {
+  productId: string;
+  name: string;
+  brand: string | null;
+  packageLabel: string;
+  ingredientIds: string[];
+  /** Usable quantity of one selling unit (drained, total of a multipack...). */
+  usable: Quantity;
+  /** "circa 500 g": the cost is indicative and cannot prove a budget (spec §12.5). */
+  variableWeight: boolean;
+  /** Loose products: smallest purchasable step. Price refers to `usable`. */
+  increment: Quantity | null;
+}
+
+export interface EngineObservation {
+  observationId: string;
+  productId: string;
+  priceCents: number;
+  observedAt: string;
+  observedAtPrecision: ObservedAtPrecision;
+  sourceType: DataSourceType;
+  availability: Availability;
+  promotion: Promotion | null;
+  validUntil: string | null;
+  /** Freshness limit of the provider (spec §11.7). */
+  maxAgeHours: number;
+}
+
+export interface EngineInput {
+  now: string;
+  timeZone?: string;
+  recipes: EngineRecipe[];
+  /** null: no pantry chosen. */
+  lots: EngineLot[] | null;
+  products: EngineProduct[];
+  /** At most one per product: the one the caller selected for this context. */
+  observations: EngineObservation[];
+  conversions: EngineConversion[];
+  excludedIngredients: Array<{ ingredientId: string; reason: "tap_water" }>;
+  loyaltyEligibility: boolean;
+  /** requirementId → productId chosen by the user among compatible ones. */
+  productOverrides: Record<string, string>;
+  confirmations: SufficiencyConfirmation[];
+  budget: Budget | null;
+  people: number | null;
+  evaluationMode: DataSourceType;
+  /** Suggested recheck delay (spec §12.11: default 15 minutes). */
+  recheckMinutes?: number;
+}
+
+export interface EngineResult {
+  costs: { consumption: CostMetric; fullPurchase: CostMetric; missingPurchase: CostMetric };
+  budget: BudgetResult | null;
+  extras: { extraMin: number; extraMax: number };
+  requirements: Requirement[];
+  purchaseLines: PurchaseLine[];
+  excluded: Array<{ lineId: string; name: string; reason: ExclusionReason }>;
+  unresolvedRequirements: UnresolvedRequirement[];
+  assumptions: string[];
+  recheckAfter: string;
+}
+
+const ZERO = new D(0);
+
+// ---------------------------------------------------------------------------
+// Units
+// ---------------------------------------------------------------------------
+
+function sortedConversions(conversions: EngineConversion[], ingredientIds: string[]): EngineConversion[] {
+  return conversions
+    .filter((c) => c.ingredientId === null || ingredientIds.includes(c.ingredientId))
+    .sort((a, b) => Number(a.ingredientId === null) - Number(b.ingredientId === null));
+}
+
+/** Convert a base quantity between dimensions only through a registered conversion (spec §9.3, AC-13). */
+export function convertBase(value: D, from: Dimension, to: Dimension, ingredientIds: string[], conversions: EngineConversion[]): D | null {
+  if (from === to) return value;
+  for (const c of sortedConversions(conversions, ingredientIds)) {
+    if (!c.fromUnit) continue;
+    const fd = dimensionOf(c.fromUnit);
+    const td = dimensionOf(c.toUnit);
+    // 1 base(from) = factor × toBase(to) / toBase(from) base(to)
+    const rate = parseDecimalString(c.factor).times(unitToBaseFactor(c.toUnit)).div(unitToBaseFactor(c.fromUnit));
+    if (rate.isZero()) continue;
+    if (fd === from && td === to) return value.times(rate);
+    if (fd === to && td === from) return value.div(rate);
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Requirements (steps 1–3)
+// ---------------------------------------------------------------------------
+
+type UnknownReason = "quantity_unknown" | "unit_not_convertible";
+
+interface Req {
+  id: string;
+  accepted: string[];
+  ingredientId: string | null;
+  ingredientName: string | null;
+  name: string;
+  dimension: Dimension;
+  lineIds: string[];
+  known: D;
+  hasKnown: boolean;
+  unknownReasons: Set<UnknownReason>;
+  scale: D;
+  recipesSeen: Set<string>;
+  order: [number, number];
+  assumptions: string[];
+  unresolvedIngredient: boolean;
+}
+
+interface ResolvedLine {
+  known: D | null;
+  dimension: Dimension;
+  unknown: UnknownReason | null;
+  assumptions: string[];
+}
+
+function formatIt(v: D): string {
+  return toDecimalString(v).replace(".", ",");
+}
+
+function resolveLine(line: EngineLine, recipe: EngineRecipe, conversions: EngineConversion[]): ResolvedLine {
+  const fallbackDim: Dimension = line.baseDimension ?? "count";
+  const assumptions: string[] = [];
+  let value: D | null = null;
+  const override = recipe.quantityOverrides[line.lineId];
+  if (override !== undefined) {
+    value = parseDecimalString(override);
+  } else {
+    const scaled = scaleLine(
+      {
+        quantityKind: line.quantityKind,
+        quantityMin: line.quantityMin,
+        quantityMax: line.quantityMax,
+        unit: line.unit,
+        unitText: line.unitText,
+        scaling: line.scaling,
+      },
+      parseDecimalString(recipe.scale),
+    );
+    switch (scaled.kind) {
+      case "to_taste":
+      case "unspecified":
+        return { known: null, dimension: fallbackDim, unknown: "quantity_unknown", assumptions };
+      case "manual":
+        assumptions.push(`${line.name}: quantità originale, da adattare a mano.`);
+        value = parseDecimalString(scaled.max);
+        break;
+      case "fixed":
+        value = parseDecimalString(scaled.max);
+        break;
+      case "scaled":
+        value = parseDecimalString(scaled.max);
+        if (scaled.rounding) assumptions.push(`${line.name}: in proporzione ${formatIt(value)}, arrotondamento non scelto.`);
+        break;
+    }
+    if (line.quantityKind === "range") assumptions.push(`${line.name}: intervallo, per la spesa usiamo il massimo.`);
+  }
+
+  if (line.unit) {
+    const base = toBase({ value: toDecimalString(value), unit: line.unit });
+    return { known: base.value, dimension: base.dimension, unknown: null, assumptions };
+  }
+  if (line.unitText) {
+    const ids = line.ingredientId ? [line.ingredientId] : [];
+    const conv = sortedConversions(conversions, ids).find((c) => c.fromUnitText === line.unitText && c.ingredientId !== null);
+    if (conv) {
+      const toBaseValue = value.times(conv.factor).times(unitToBaseFactor(conv.toUnit));
+      assumptions.push(`${line.name}: ${line.unitText} convertito con ${conv.provenance}.`);
+      return { known: toBaseValue, dimension: dimensionOf(conv.toUnit), unknown: null, assumptions };
+    }
+    return { known: null, dimension: fallbackDim, unknown: "unit_not_convertible", assumptions };
+  }
+  return { known: null, dimension: fallbackDim, unknown: "quantity_unknown", assumptions };
+}
+
+interface Excluded {
+  lineId: string;
+  name: string;
+  reason: ExclusionReason;
+}
+
+function buildRequirements(input: EngineInput): { reqs: Req[]; excluded: Excluded[] } {
+  const groups = new Map<string, Req>();
+  const excluded: Excluded[] = [];
+  const excludedIngredients = new Map(input.excludedIngredients.map((e) => [e.ingredientId, e.reason]));
+
+  input.recipes.forEach((recipe, recipeIndex) => {
+    const lines = [...recipe.lines].sort((a, b) => a.position - b.position || a.lineId.localeCompare(b.lineId));
+    const chosenInGroup = new Map<string, string>();
+    for (const l of lines) {
+      if (!l.alternativeGroup) continue;
+      const selected = recipe.selectedAlternativeIds.includes(l.lineId);
+      if (selected) chosenInGroup.set(l.alternativeGroup, l.lineId);
+    }
+    for (const l of lines) {
+      if (l.alternativeGroup && !chosenInGroup.has(l.alternativeGroup)) chosenInGroup.set(l.alternativeGroup, l.lineId);
+    }
+    for (const line of lines) {
+      if (line.alternativeGroup && chosenInGroup.get(line.alternativeGroup) !== line.lineId) {
+        excluded.push({ lineId: line.lineId, name: line.name, reason: "alternative_not_selected" });
+        continue;
+      }
+      if (line.optional && !recipe.selectedOptionalIds.includes(line.lineId)) {
+        excluded.push({ lineId: line.lineId, name: line.name, reason: "optional_not_selected" });
+        continue;
+      }
+      const exclusion = line.ingredientId ? excludedIngredients.get(line.ingredientId) : undefined;
+      if (exclusion) {
+        excluded.push({ lineId: line.lineId, name: line.name, reason: exclusion });
+        continue;
+      }
+      const resolved = resolveLine(line, recipe, input.conversions);
+      const accepted = line.ingredientId
+        ? [...new Set(line.acceptedIngredientIds?.length ? line.acceptedIngredientIds : [line.ingredientId])].sort()
+        : [];
+      const id = accepted.length ? `ing:${accepted.join("+")}:${resolved.dimension}` : `line:${line.lineId}`;
+      let req = groups.get(id);
+      if (!req) {
+        req = {
+          id,
+          accepted,
+          ingredientId: line.ingredientId,
+          ingredientName: line.ingredientName,
+          name: line.ingredientName ?? line.name,
+          dimension: resolved.dimension,
+          lineIds: [],
+          known: ZERO,
+          hasKnown: false,
+          unknownReasons: new Set(),
+          scale: ZERO,
+          recipesSeen: new Set(),
+          order: [recipeIndex, line.position],
+          assumptions: [],
+          unresolvedIngredient: accepted.length === 0,
+        };
+        groups.set(id, req);
+      }
+      req.lineIds.push(line.lineId);
+      if (!req.recipesSeen.has(recipe.recipeVersionId)) {
+        req.recipesSeen.add(recipe.recipeVersionId);
+        req.scale = req.scale.plus(parseDecimalString(recipe.scale));
+      }
+      if (resolved.known !== null) {
+        req.known = req.known.plus(resolved.known);
+        req.hasKnown = true;
+      }
+      if (resolved.unknown) req.unknownReasons.add(resolved.unknown);
+      req.assumptions.push(...resolved.assumptions);
+    }
+  });
+
+  const reqs = [...groups.values()].sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1] || a.id.localeCompare(b.id));
+  return { reqs, excluded };
+}
+
+// ---------------------------------------------------------------------------
+// Confirmations and pantry allocation (step 4, spec §10.4)
+// ---------------------------------------------------------------------------
+
+function validConfirmation(c: SufficiencyConfirmation, req: Req): boolean {
+  if (req.hasKnown) {
+    if (c.requiredQuantity === null) return false;
+    if (req.known.gt(parseDecimalString(c.requiredQuantity))) return false;
+  }
+  if (req.unknownReasons.size > 0 && req.scale.gt(parseDecimalString(c.scale))) return false;
+  if (c.kind === "one_package" && req.unknownReasons.size === 0) return false;
+  return true;
+}
+
+interface Allocation {
+  lotId: string;
+  quantity: D;
+  unit: Unit;
+}
+
+interface ReqState {
+  req: Req;
+  confirmation: { kind: ConfirmationKind; valid: boolean } | null;
+  confirmed: ConfirmationKind | null;
+  allocated: D;
+  allocations: Allocation[];
+  presenceUnknownLotIds: string[];
+  hasPresence: boolean;
+  missing: D | null;
+  status: RequirementStatus;
+  extra: ExtraClass;
+}
+
+function allocate(input: EngineInput, reqs: Req[]): Map<string, ReqState> {
+  const states = new Map<string, ReqState>();
+  for (const req of reqs) {
+    const c = input.confirmations.find((x) => x.requirementId === req.id);
+    const valid = c ? validConfirmation(c, req) : false;
+    states.set(req.id, {
+      req,
+      confirmation: c ? { kind: c.kind, valid } : null,
+      confirmed: c && valid ? c.kind : null,
+      allocated: ZERO,
+      allocations: [],
+      presenceUnknownLotIds: [],
+      hasPresence: false,
+      missing: null,
+      status: "to_confirm",
+      extra: "uncertain",
+    });
+  }
+
+  const today = zonedDate(new Date(input.now), input.timeZone ?? DEFAULT_TIME_ZONE);
+  const lots = (input.lots ?? []).filter((l) => !(l.expiresOn !== null && l.expiresOn < today));
+  // Remaining capacity of each known lot, in its own base dimension.
+  const capacity = new Map<string, { dimension: Dimension; value: D }>();
+  for (const l of lots) {
+    if (l.state === "known" && l.quantity) {
+      const b = toBase(l.quantity);
+      if (b.value.gt(0)) capacity.set(l.lotId, { dimension: b.dimension, value: b.value });
+    }
+  }
+  const lotOrder = [...lots].sort(
+    (a, b) =>
+      (a.expiresOn ?? "9999-12-31").localeCompare(b.expiresOn ?? "9999-12-31") ||
+      a.createdAt.localeCompare(b.createdAt) ||
+      a.lotId.localeCompare(b.lotId),
+  );
+
+  // Restrictive requirements first, then generic ones; stable id on ties (spec §10.4, fixture E).
+  const order = [...reqs].sort((a, b) => a.accepted.length - b.accepted.length || a.id.localeCompare(b.id));
+  for (const req of order) {
+    const st = states.get(req.id)!;
+    if (req.unresolvedIngredient || st.confirmed === "sufficient") continue;
+    const compatible = lotOrder.filter((l) => req.accepted.includes(l.ingredientId));
+    const canAllocate = req.hasKnown && req.unknownReasons.size === 0;
+    for (const lot of compatible) {
+      if (lot.state === "present_unknown") {
+        st.presenceUnknownLotIds.push(lot.lotId);
+        st.hasPresence = true;
+        continue;
+      }
+      const cap = capacity.get(lot.lotId);
+      if (!cap) continue;
+      const capInReq = convertBase(cap.value, cap.dimension, req.dimension, [lot.ingredientId], input.conversions);
+      if (capInReq === null) {
+        // Same ingredient, measured in a way we cannot compare: presence, not quantity.
+        st.presenceUnknownLotIds.push(lot.lotId);
+        st.hasPresence = true;
+        continue;
+      }
+      st.hasPresence = true;
+      if (!canAllocate) continue;
+      const need = req.known.minus(st.allocated);
+      if (need.lte(0)) break;
+      const take = D.min(need, capInReq);
+      if (take.lte(0)) continue;
+      st.allocated = st.allocated.plus(take);
+      st.allocations.push({ lotId: lot.lotId, quantity: take, unit: BASE_UNIT[req.dimension] });
+      const usedInLot = convertBase(take, req.dimension, cap.dimension, [lot.ingredientId], input.conversions)!;
+      const rest = cap.value.minus(usedInLot);
+      cap.value = rest.isNegative() ? ZERO : rest;
+    }
+  }
+
+  for (const st of states.values()) {
+    const { req } = st;
+    if (req.unresolvedIngredient) {
+      st.status = "to_confirm";
+      st.extra = "uncertain";
+      continue;
+    }
+    if (st.confirmed === "sufficient") {
+      st.allocated = req.hasKnown ? req.known : ZERO;
+      st.missing = ZERO;
+      st.status = "available";
+      st.extra = "none";
+      continue;
+    }
+    if (req.unknownReasons.size > 0) {
+      st.missing = null;
+      if (st.confirmed === "one_package") {
+        st.status = "to_buy";
+        st.extra = "certain";
+      } else {
+        st.status = "to_confirm";
+        st.extra = st.hasPresence && st.confirmed !== "not_enough" ? "uncertain" : "certain";
+      }
+      continue;
+    }
+    const d = req.known.minus(st.allocated);
+    if (d.lte(0)) {
+      st.missing = ZERO;
+      st.status = "available";
+      st.extra = "none";
+    } else if (st.presenceUnknownLotIds.length > 0 && st.confirmed !== "not_enough") {
+      st.missing = null;
+      st.status = "to_confirm";
+      st.extra = "uncertain";
+    } else {
+      st.missing = d;
+      st.status = st.allocated.gt(0) ? "partial" : "to_buy";
+      st.extra = "certain";
+    }
+  }
+  return states;
+}
+
+// ---------------------------------------------------------------------------
+// Product selection (steps 5–7, spec §12.3–§12.6)
+// ---------------------------------------------------------------------------
+
+interface PricedObservation {
+  obs: EngineObservation;
+  basePrice: number;
+  applied: number;
+  promoStatus: PromotionStatus | null;
+  fresh: boolean;
+}
+
+export function applyPromotion(obs: EngineObservation, now: Date, loyalty: boolean): { applied: number; status: PromotionStatus | null } {
+  const p = obs.promotion;
+  if (!p) return { applied: obs.priceCents, status: null };
+  const base = obs.priceCents;
+  if (!p.modeled || p.priceCents === null || (p.kind !== "price_cut" && p.kind !== "loyalty_price")) return { applied: base, status: "not_modeled" };
+  if (p.validUntil && now.getTime() > Date.parse(p.validUntil)) return { applied: base, status: "expired" };
+  if (p.validFrom && now.getTime() < Date.parse(p.validFrom)) return { applied: base, status: "not_started" };
+  if ((p.requiresLoyaltyCard || p.kind === "loyalty_price") && !loyalty) return { applied: base, status: "not_eligible" };
+  if (p.priceCents >= base) return { applied: base, status: "not_cheaper" };
+  return { applied: p.priceCents, status: "applied" };
+}
+
+export function isFresh(obs: EngineObservation, now: Date): boolean {
+  const age = now.getTime() - Date.parse(obs.observedAt);
+  if (age > obs.maxAgeHours * 3_600_000) return false;
+  if (obs.validUntil && now.getTime() > Date.parse(obs.validUntil)) return false;
+  return true;
+}
+
+interface Candidate {
+  product: EngineProduct;
+  /** Usable quantity of one selling unit in the requirement's dimension. */
+  usableInReq: D;
+  priced: PricedObservation | null;
+}
+
+interface Selection {
+  req: Req;
+  candidate: Candidate & { priced: PricedObservation };
+  /** Needed quantity in the requirement's dimension; null for "one package". */
+  need: D | null;
+}
+
+type SelectOutcome = { ok: true; selection: Selection } | { ok: false; reason: UnresolvedReason };
+
+function packagesFor(c: Candidate, need: D | null): { purchased: D; packages: number; exactCost: D; leftover: D } {
+  const price = new D(c.priced!.applied);
+  const inc = c.product.increment ? convertIncrement(c) : null;
+  if (need === null) {
+    return { purchased: c.usableInReq, packages: 1, exactCost: price, leftover: ZERO };
+  }
+  if (inc) {
+    const steps = need.div(inc).ceil();
+    const purchased = steps.times(inc);
+    return { purchased, packages: Math.max(1, steps.toNumber()), exactCost: purchased.times(price).div(c.usableInReq), leftover: purchased.minus(need) };
+  }
+  const n = need.div(c.usableInReq).ceil();
+  const purchased = n.times(c.usableInReq);
+  return { purchased, packages: n.toNumber(), exactCost: n.times(price), leftover: purchased.minus(need) };
+}
+
+function convertIncrement(c: Candidate): D | null {
+  if (!c.product.increment) return null;
+  const inc = toBase(c.product.increment);
+  const usable = toBase(c.product.usable);
+  if (inc.dimension !== usable.dimension || usable.value.isZero()) return null;
+  // Same ratio as the usable quantity, so it is expressed in the requirement's dimension.
+  return c.usableInReq.times(inc.value).div(usable.value);
+}
+
+function isIndicative(p: EngineProduct): boolean {
+  return p.variableWeight || p.increment !== null;
+}
+
+class Selector {
+  private readonly input: EngineInput;
+  private readonly now: Date;
+  private readonly priced = new Map<string, PricedObservation>();
+  constructor(input: EngineInput) {
+    this.input = input;
+    this.now = new Date(input.now);
+    for (const o of input.observations) {
+      const { applied, status } = applyPromotion(o, this.now, input.loyaltyEligibility);
+      this.priced.set(o.productId, { obs: o, basePrice: o.priceCents, applied, promoStatus: status, fresh: isFresh(o, this.now) });
+    }
+  }
+
+  candidates(req: Req): Candidate[] {
+    const out: Candidate[] = [];
+    for (const p of this.input.products) {
+      const shared = p.ingredientIds.filter((id) => req.accepted.includes(id));
+      if (shared.length === 0) continue;
+      const usable = toBase(p.usable);
+      if (usable.value.lte(0)) continue;
+      const inReq = convertBase(usable.value, usable.dimension, req.dimension, shared, this.input.conversions);
+      if (inReq === null || inReq.lte(0)) continue;
+      out.push({ product: p, usableInReq: inReq, priced: this.priced.get(p.productId) ?? null });
+    }
+    return out;
+  }
+
+  select(req: Req, need: D | null): SelectOutcome {
+    const all = this.candidates(req);
+    if (all.length === 0) return { ok: false, reason: "no_product" };
+    const withPrice = all.filter((c) => c.priced !== null);
+    if (withPrice.length === 0) return { ok: false, reason: "missing_price" };
+    let usable = withPrice.filter((c) => c.priced!.obs.availability !== "unavailable");
+    if (usable.length === 0) return { ok: false, reason: "unavailable" };
+    const override = this.input.productOverrides[req.id];
+    if (override) {
+      const forced = usable.filter((c) => c.product.productId === override);
+      if (forced.length) usable = forced;
+    }
+    // Determined candidates win over indicative ones: only they can prove a total.
+    const determined = usable.filter((c) => !isIndicative(c.product));
+    const pool = determined.length ? determined : usable;
+    const ranked = pool
+      .map((c) => ({ c, p: packagesFor(c, need) }))
+      .sort(
+        (a, b) =>
+          a.p.exactCost.comparedTo(b.p.exactCost) ||
+          a.p.leftover.comparedTo(b.p.leftover) ||
+          Date.parse(b.c.priced!.obs.observedAt) - Date.parse(a.c.priced!.obs.observedAt) ||
+          a.c.product.productId.localeCompare(b.c.product.productId),
+      );
+    const best = ranked[0]!.c as Candidate & { priced: PricedObservation };
+    return { ok: true, selection: { req, candidate: best, need } };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Metrics (steps 8–9)
+// ---------------------------------------------------------------------------
+
+type Cell =
+  | { kind: "zero" }
+  | { kind: "unresolved"; reason: UnresolvedReason }
+  | { kind: "priced"; exact: D; cents: number; indicative: boolean; fresh: boolean; sourceType: DataSourceType };
+
+function q(value: D, dimension: Dimension): Quantity {
+  return { value: toDecimalString(value), unit: BASE_UNIT[dimension] };
+}
+
+interface PurchaseResult {
+  cells: Map<string, Cell>;
+  lines: PurchaseLine[];
+  used: PricedObservation[];
+}
+
+function purchaseMetric(
+  metric: "full_purchase" | "missing_purchase",
+  states: ReqState[],
+  pick: (st: ReqState) => { kind: "zero" } | { kind: "need"; need: D | null } | { kind: "unresolved"; reason: UnresolvedReason },
+  selector: Selector,
+): PurchaseResult & { selections: Map<string, Selection> } {
+  const cells = new Map<string, Cell>();
+  const selections = new Map<string, Selection>();
+  for (const st of states) {
+    const p = pick(st);
+    if (p.kind === "zero") cells.set(st.req.id, { kind: "zero" });
+    else if (p.kind === "unresolved") cells.set(st.req.id, { kind: "unresolved", reason: p.reason });
+    else {
+      const out = selector.select(st.req, p.need);
+      if (out.ok) selections.set(st.req.id, out.selection);
+      else cells.set(st.req.id, { kind: "unresolved", reason: out.reason });
+    }
+  }
+
+  // Freeze SKUs, then merge requirements sharing one and round once per product (spec §12.4).
+  const byProduct = new Map<string, Selection[]>();
+  for (const sel of selections.values()) {
+    const list = byProduct.get(sel.candidate.product.productId) ?? [];
+    list.push(sel);
+    byProduct.set(sel.candidate.product.productId, list);
+  }
+  const lines: PurchaseLine[] = [];
+  const used: PricedObservation[] = [];
+  const reqOrder = new Map(states.map((s, i) => [s.req.id, i]));
+  const groups = [...byProduct.values()].sort((a, b) => reqOrder.get(a[0]!.req.id)! - reqOrder.get(b[0]!.req.id)!);
+  for (const group of groups) {
+    group.sort((a, b) => reqOrder.get(a.req.id)! - reqOrder.get(b.req.id)!);
+    const first = group[0]!;
+    const product = first.candidate.product;
+    const priced = first.candidate.priced;
+    const usable = toBase(product.usable);
+    // Express every need in the product's own dimension to add them up.
+    const needs = group.map((sel) => {
+      if (sel.need === null) return usable.value;
+      const ratio = usable.value.div(sel.candidate.usableInReq);
+      return sel.need.times(ratio);
+    });
+    const total = needs.reduce((s, n) => s.plus(n), ZERO);
+    const anyOnePackage = group.some((g) => g.need === null);
+    const unit: Candidate = { product, usableInReq: usable.value, priced };
+    const pk = packagesFor(unit, anyOnePackage && group.length === 1 ? null : total);
+    const indicative = isIndicative(product);
+    const estimated = pk.exactCost.toDecimalPlaces(0, D.ROUND_HALF_UP).toNumber();
+    const shares = distributeCents(
+      needs.map((n) => (total.isZero() ? ZERO : n.times(estimated).div(total))),
+      estimated,
+    );
+    group.forEach((sel, i) => {
+      cells.set(sel.req.id, {
+        kind: "priced",
+        exact: new D(shares[i]!),
+        cents: shares[i]!,
+        indicative,
+        fresh: priced.fresh,
+        sourceType: priced.obs.sourceType,
+      });
+    });
+    used.push(priced);
+    lines.push({
+      metric,
+      productId: product.productId,
+      productName: product.name,
+      brand: product.brand,
+      packageLabel: product.packageLabel,
+      usable: q(usable.value, usable.dimension),
+      variableWeight: indicative,
+      requirementIds: group.map((g) => g.req.id),
+      needed: q(total, usable.dimension),
+      packages: pk.packages,
+      purchased: q(pk.purchased, usable.dimension),
+      leftover: q(pk.leftover.isNegative() ? ZERO : pk.leftover, usable.dimension),
+      observationId: priced.obs.observationId,
+      observedAt: priced.obs.observedAt,
+      observedAtPrecision: priced.obs.observedAtPrecision,
+      sourceType: priced.obs.sourceType,
+      fresh: priced.fresh,
+      basePriceCents: priced.basePrice,
+      appliedPriceCents: priced.applied,
+      promotion: priced.obs.promotion ? { description: priced.obs.promotion.description, status: priced.promoStatus! } : null,
+      costCents: indicative ? null : estimated,
+      estimatedCostCents: estimated,
+      availability: priced.obs.availability,
+      shares: group.map((g, i) => ({ requirementId: g.req.id, cents: shares[i]! })),
+    });
+  }
+  return { cells, lines, used, selections };
+}
+
+function qualityOf(cells: Cell[]): MetricQuality | null {
+  const kinds = new Set<MetricQuality>();
+  for (const c of cells) {
+    if (c.kind !== "priced") continue;
+    if (c.indicative || c.sourceType === "reference_estimate") kinds.add("estimated");
+    else kinds.add(c.sourceType === "provider" ? "observed" : c.sourceType === "manual" ? "manual" : "demo");
+  }
+  if (kinds.size === 0) return null;
+  return kinds.size === 1 ? [...kinds][0]! : "mixed";
+}
+
+function freshnessOf(cells: Cell[]): Freshness {
+  const priced = cells.filter((c): c is Extract<Cell, { kind: "priced" }> => c.kind === "priced");
+  if (priced.length === 0) return "not_applicable";
+  const fresh = priced.filter((c) => c.fresh).length;
+  if (fresh === priced.length) return "fresh";
+  return fresh === 0 ? "stale" : "mixed";
+}
+
+function summarize(metric: MetricKey, states: ReqState[], cells: Map<string, Cell>): CostMetric {
+  const list = states.map((s) => cells.get(s.req.id)!);
+  const unresolved: UnresolvedRequirement[] = [];
+  states.forEach((s, i) => {
+    const c = list[i]!;
+    if (c.kind === "unresolved") unresolved.push({ requirementId: s.req.id, metric, reason: c.reason });
+  });
+  const determined = list.filter((c) => c.kind === "priced" && !c.indicative && c.sourceType !== "reference_estimate") as Array<
+    Extract<Cell, { kind: "priced" }>
+  >;
+  const knownSubtotal = determined.reduce((s, c) => s + c.cents, 0);
+  const eligibleSubtotal = determined.filter((c) => c.fresh).reduce((s, c) => s + c.cents, 0);
+  const allDetermined = list.every((c) => c.kind === "zero" || (c.kind === "priced" && !c.indicative && c.sourceType !== "reference_estimate"));
+  const allValued = list.every((c) => c.kind !== "unresolved");
+  const estimated = list.reduce((s, c) => s + (c.kind === "priced" ? c.cents : 0), 0);
+  const covered = list.filter((c) => c.kind !== "unresolved").length;
+  return {
+    totalCents: allDetermined ? knownSubtotal : null,
+    estimatedTotalCents: allValued ? estimated : null,
+    knownSubtotalCents: knownSubtotal,
+    eligibleSubtotalCents: eligibleSubtotal,
+    coverage: list.length === 0 || covered === list.length ? "complete" : covered === 0 ? "none" : "partial",
+    coveredGroups: covered,
+    totalGroups: list.length,
+    freshness: freshnessOf(list),
+    quality: qualityOf(list),
+    unresolved,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Budget (spec §12.7) and extras (spec §13.2)
+// ---------------------------------------------------------------------------
+
+export function evaluateBudget(budget: Budget, metric: CostMetric, people: number | null, evaluationMode: DataSourceType): BudgetResult {
+  const base = { basis: budget.basis, mode: budget.mode, amountCents: budget.amountCents, people, evaluationMode };
+  // Converted once (spec §12.7); the per-person value shown later is informative only.
+  const totalBudget = budget.mode === "total" ? budget.amountCents : people !== null ? budget.amountCents * people : null;
+  if (totalBudget === null) {
+    return { ...base, totalBudgetCents: null, status: "unknown", reason: "Per un budget a persona serve sapere quante persone siete." };
+  }
+  const eligibleComplete =
+    metric.totalCents !== null && (metric.freshness === "fresh" || metric.freshness === "not_applicable") && metric.quality !== "estimated";
+  if (eligibleComplete) {
+    const within = metric.totalCents! <= totalBudget;
+    return { ...base, totalBudgetCents: totalBudget, status: within ? "within" : "over", reason: within ? "Entro il budget stimato." : "Oltre il budget." };
+  }
+  if (metric.eligibleSubtotalCents > totalBudget) {
+    return { ...base, totalBudgetCents: totalBudget, status: "over", reason: "Già oltre il budget con i soli prezzi noti e recenti." };
+  }
+  let reason = "Mancano dei prezzi: non possiamo dire se rientra.";
+  if (metric.unresolved.length === 0) {
+    if (metric.totalCents === null) reason = "Alcuni prezzi sono indicativi (peso variabile): non provano il budget.";
+    else reason = "Alcuni prezzi non sono recenti: non possiamo confermarlo.";
+  }
+  return { ...base, totalBudgetCents: totalBudget, status: "unknown", reason };
+}
+
+export type ExtraLimitStatus = "respected" | "exceeded" | "uncertain";
+
+/** A limit holds when extraMax ≤ limit, fails when extraMin > limit, otherwise uncertain (spec §13.2). */
+export function extraLimitStatus(extras: { extraMin: number; extraMax: number }, limit: number): ExtraLimitStatus {
+  if (extras.extraMax <= limit) return "respected";
+  if (extras.extraMin > limit) return "exceeded";
+  return "uncertain";
+}
+
+// ---------------------------------------------------------------------------
+// Entry point
+// ---------------------------------------------------------------------------
+
+function unknownReason(req: Req): UnresolvedReason {
+  return req.unknownReasons.has("unit_not_convertible") ? "unit_not_convertible" : "quantity_unknown";
+}
+
+export function computeQuote(input: EngineInput): EngineResult {
+  const now = new Date(input.now);
+  const { reqs, excluded } = buildRequirements(input);
+  const stateMap = allocate(input, reqs);
+  const states = reqs.map((r) => stateMap.get(r.id)!);
+  const selector = new Selector(input);
+
+  const full = purchaseMetric(
+    "full_purchase",
+    states,
+    (st) => {
+      const r = st.req;
+      if (r.unresolvedIngredient) return { kind: "unresolved", reason: "ingredient_unresolved" };
+      if (r.unknownReasons.size > 0) {
+        return st.confirmed === "one_package" ? { kind: "need", need: null } : { kind: "unresolved", reason: unknownReason(r) };
+      }
+      return r.known.isZero() ? { kind: "zero" } : { kind: "need", need: r.known };
+    },
+    selector,
+  );
+
+  const missing = purchaseMetric(
+    "missing_purchase",
+    states,
+    (st) => {
+      const r = st.req;
+      if (r.unresolvedIngredient) return { kind: "unresolved", reason: "ingredient_unresolved" };
+      if (st.missing !== null) return st.missing.isZero() ? { kind: "zero" } : { kind: "need", need: st.missing };
+      if (st.confirmed === "one_package") return { kind: "need", need: null };
+      return { kind: "unresolved", reason: r.unknownReasons.size > 0 ? unknownReason(r) : "pantry_quantity_unknown" };
+    },
+    selector,
+  );
+
+  // Consumption: r × reference price / reference usable quantity, with the
+  // product chosen for the full purchase (spec §12.3).
+  const consumptionCells = new Map<string, Cell>();
+  const determinedExact: Array<{ id: string; exact: D }> = [];
+  for (const st of states) {
+    const r = st.req;
+    if (r.unresolvedIngredient) {
+      consumptionCells.set(r.id, { kind: "unresolved", reason: "ingredient_unresolved" });
+      continue;
+    }
+    if (r.unknownReasons.size > 0) {
+      consumptionCells.set(r.id, { kind: "unresolved", reason: unknownReason(r) });
+      continue;
+    }
+    if (r.known.isZero()) {
+      consumptionCells.set(r.id, { kind: "zero" });
+      continue;
+    }
+    const sel = full.selections.get(r.id);
+    if (!sel) {
+      const cell = full.cells.get(r.id);
+      consumptionCells.set(r.id, { kind: "unresolved", reason: cell?.kind === "unresolved" ? cell.reason : "missing_price" });
+      continue;
+    }
+    const exact = r.known.times(sel.candidate.priced.applied).div(sel.candidate.usableInReq);
+    const indicative = isIndicative(sel.candidate.product);
+    const cell: Cell = {
+      kind: "priced",
+      exact,
+      cents: indicative ? exact.toDecimalPlaces(0, D.ROUND_HALF_UP).toNumber() : 0,
+      indicative,
+      fresh: sel.candidate.priced.fresh,
+      sourceType: sel.candidate.priced.obs.sourceType,
+    };
+    consumptionCells.set(r.id, cell);
+    if (!indicative && sel.candidate.priced.obs.sourceType !== "reference_estimate") determinedExact.push({ id: r.id, exact });
+  }
+  // Round the proportional total once, then split it so the rows add up (spec §12.10).
+  const split = roundAndDistribute(determinedExact.map((d) => d.exact));
+  determinedExact.forEach((d, i) => {
+    const cell = consumptionCells.get(d.id) as Extract<Cell, { kind: "priced" }>;
+    cell.cents = split.rows[i]!;
+  });
+
+  const costs = {
+    consumption: summarize("consumption", states, consumptionCells),
+    fullPurchase: summarize("full_purchase", states, full.cells),
+    missingPurchase: summarize("missing_purchase", states, missing.cells),
+  };
+
+  const basisMetric = (b: Budget["basis"]) =>
+    b === "consumption" ? costs.consumption : b === "full_purchase" ? costs.fullPurchase : costs.missingPurchase;
+  const budget = input.budget ? evaluateBudget(input.budget, basisMetric(input.budget.basis), input.people, input.evaluationMode) : null;
+
+  const extras = {
+    extraMin: states.filter((s) => s.extra === "certain").length,
+    extraMax: states.filter((s) => s.extra !== "none").length,
+  };
+
+  const requirements: Requirement[] = states.map((st) => {
+    const r = st.req;
+    const cell = consumptionCells.get(r.id)!;
+    return {
+      requirementId: r.id,
+      ingredient: r.ingredientId && r.ingredientName ? { id: r.ingredientId, name: r.ingredientName } : null,
+      name: r.name,
+      dimension: r.dimension,
+      baseUnit: BASE_UNIT[r.dimension],
+      lineIds: r.lineIds,
+      required: r.hasKnown ? toDecimalString(r.known) : null,
+      hasUnknownPart: r.unknownReasons.size > 0 || r.unresolvedIngredient,
+      scale: toDecimalString(r.scale),
+      allocated: toDecimalString(st.allocated),
+      missing: st.missing === null ? null : toDecimalString(st.missing),
+      allocations: st.allocations.map((a) => ({ lotId: a.lotId, quantity: toDecimalString(a.quantity), unit: a.unit })),
+      presenceUnknownLotIds: st.presenceUnknownLotIds,
+      confirmation: st.confirmation,
+      status: st.status,
+      extra: st.extra,
+      consumptionCents: cell.kind === "priced" ? cell.cents : cell.kind === "zero" ? 0 : null,
+      consumptionIndicative: cell.kind === "priced" && cell.indicative,
+      assumptions: r.assumptions,
+    };
+  });
+
+  const assumptions: string[] = [
+    "Valore degli ingredienti usati calcolato con i prezzi della spesa da zero, non con quanto li hai pagati.",
+    "Opzione meno costosa tra quelle confrontate: un formato per ingrediente.",
+  ];
+  if (excluded.some((e) => e.reason === "tap_water")) assumptions.push("Acqua del rubinetto ed energia escluse dal costo degli alimenti.");
+
+  let recheck = now.getTime() + (input.recheckMinutes ?? 15) * 60_000;
+  for (const p of [...full.used, ...missing.used]) {
+    if (p.obs.validUntil) recheck = Math.min(recheck, Math.max(now.getTime(), Date.parse(p.obs.validUntil)));
+    const until = p.obs.promotion?.validUntil;
+    if (p.promoStatus === "applied" && until) recheck = Math.min(recheck, Math.max(now.getTime(), Date.parse(until)));
+  }
+
+  return {
+    costs,
+    budget,
+    extras,
+    requirements,
+    purchaseLines: [...full.lines, ...missing.lines],
+    excluded,
+    unresolvedRequirements: [...costs.consumption.unresolved, ...costs.fullPurchase.unresolved, ...costs.missingPurchase.unresolved],
+    assumptions,
+    recheckAfter: new Date(recheck).toISOString(),
+  };
+}

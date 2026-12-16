@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiError, DecimalString, IngredientLineInput, Money, PantryCreate, Quote, RecipeInput, RecipeListQuery } from "./index.ts";
+import { ApiError, DecimalString, IngredientLineInput, ManualPriceCreate, Money, PantryCreate, Quote, RecipeInput, RecipeListQuery } from "./index.ts";
 
 describe("wire formats (spec §19.1, §20.1)", () => {
   it("accepts only plain non-negative decimal strings for quantities", () => {
@@ -27,30 +27,49 @@ describe("wire formats (spec §19.1, §20.1)", () => {
     expect(parsed.error.fieldErrors).toEqual({});
   });
 
-  it("parses the abbreviated quote of spec §20.6 and keeps unknown totals as null", () => {
+  it("parses a quote and keeps unknown totals as null (spec §20.6)", () => {
     const metric = (cents: number | null) => ({
       totalCents: cents,
       estimatedTotalCents: cents,
       knownSubtotalCents: cents ?? 0,
+      eligibleSubtotalCents: cents ?? 0,
       coverage: cents === null ? "partial" : "complete",
+      coveredGroups: cents === null ? 3 : 4,
+      totalGroups: 4,
       quality: "demo",
       freshness: "fresh",
+      unresolved: cents === null ? [{ requirementId: "ing:x:mass", metric: "missing_purchase", reason: "missing_price" }] : [],
     });
     const quote = Quote.parse({
       quoteId: "3f1f6a2e-8c1b-4b7e-9f55-0f2b6a1c9d10",
       engineVersion: "1",
       dataMode: "demo",
-      context: { salesContextId: "00000000-0000-4000-8000-0000000000c1", channel: "physical", currency: "EUR" },
+      createdAt: "2026-12-16T19:00:00.000Z",
+      recheckAfter: "2026-12-16T19:15:00.000Z",
+      context: { salesContextId: "00000000-0000-4000-8000-0000000000c1", storeName: "Bottega Demo Alfa", city: null, channel: "physical", fulfillment: "in_store", currency: "EUR", scope: "public" },
+      recipes: [],
+      pantry: null,
+      loyaltyEligibility: false,
       costs: { consumption: metric(552), fullPurchase: metric(1070), missingPurchase: metric(null) },
-      budget: { basis: "missing_purchase", amountCents: 1000, status: "unknown", evaluationMode: "demo" },
+      budget: { basis: "missing_purchase", mode: "total", amountCents: 1000, totalBudgetCents: 1000, people: null, status: "unknown", reason: null, evaluationMode: "demo" },
+      extras: { extraMin: 0, extraMax: 1 },
       requirements: [],
       purchaseLines: [],
+      excluded: [],
       unresolvedRequirements: [],
       assumptions: [],
       availability: "unknown",
-      createdAt: "2026-12-16T19:00:00.000Z",
     });
     expect(quote.costs.missingPurchase.totalCents).toBeNull();
+  });
+
+  it("refuses a manual price without a product or with an empty package (spec §11.6)", () => {
+    const base = { contextId: "00000000-0000-4000-8000-0000000000c1", priceCents: 120, observedOn: "2026-12-16" };
+    expect(ManualPriceCreate.safeParse(base).success).toBe(false);
+    const newProduct = { ingredientId: "00000000-0000-4000-8000-0000000000c1", name: "Pasta", packageQuantity: { value: "0", unit: "g" } };
+    expect(ManualPriceCreate.safeParse({ ...base, newProduct }).success).toBe(false);
+    expect(ManualPriceCreate.safeParse({ ...base, newProduct: { ...newProduct, packageQuantity: { value: "500", unit: "g" } } }).success).toBe(true);
+    expect(ManualPriceCreate.safeParse({ ...base, priceCents: -1, newProduct: { ...newProduct, packageQuantity: { value: "500", unit: "g" } } }).success).toBe(false);
   });
 });
 

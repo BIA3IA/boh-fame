@@ -4,11 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
-import { Badge, Card, PageHeader } from "../../components/ui/Page.tsx";
+import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { ensureGuestSession, queryKeys, recipeQuery } from "../../lib/queries.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
+import { CostPanel } from "../pricing/CostPanel.tsx";
 import f from "../forms.module.css";
 import { formatMinutes, yieldLabel } from "./format.ts";
 import { type IngredientChoices, IngredientList } from "./IngredientList.tsx";
@@ -212,12 +213,7 @@ export function RecipeDetailPage() {
               ))}
             </ul>
           </details>
-          <Card as="section">
-            <h3 className={styles.costTitle}>Costo</h3>
-            <p className={f.hint}>
-              Non ancora calcolato: costi e budget arrivano con i prezzi del negozio scelto (milestone M3). Non mostriamo cifre inventate.
-            </p>
-          </Card>
+          <CostPanel recipe={r} target={target} choices={choices} />
         </section>
 
         <section aria-labelledby="steps-title" className={styles.stepsCol}>

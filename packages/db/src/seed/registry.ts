@@ -76,8 +76,13 @@ export interface PriceProviderSeed {
   status: "disabled" | "evaluating" | "enabled" | "degraded";
   isDemo: boolean;
   capabilities: string[];
+  /** Freshness limit for "entro il budget stimato" (spec §11.7: configurable per provider). */
+  policy: { freshnessMaxAgeHours: number };
   notes: string;
 }
+
+/** Spec default: observations no older than 24 hours (spec §11.7). */
+export const DEFAULT_FRESHNESS_HOURS = 24;
 
 export const PRICE_PROVIDERS: PriceProviderSeed[] = [
   {
@@ -87,6 +92,8 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
     status: "enabled",
     isDemo: true,
     capabilities: ["contexts", "observations"],
+    // Demo prices are seeded once: a year keeps the demo usable; never applies to real data.
+    policy: { freshnessMaxAgeHours: 24 * 365 },
     notes: "Dati inventati per provare il sito. Non compaiono mai nella versione con prezzi reali.",
   },
   {
@@ -96,6 +103,8 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
     status: "enabled",
     isDemo: false,
     capabilities: ["observations"],
+    // A price you checked yourself stays usable for a week (decision M3, docs/decisions.md).
+    policy: { freshnessMaxAgeHours: 24 * 7 },
     notes: "Prezzi che inserisci tu: restano privati e sono sempre segnati come «Inserito da te».",
   },
   {
@@ -105,6 +114,7 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
     status: "evaluating",
     isDemo: false,
     capabilities: [],
+    policy: { freshnessMaxAgeHours: DEFAULT_FRESHNESS_HOURS },
     notes: "Fonte candidata per Milano e San Giorgio. Copertura e condizioni d'uso ancora da verificare: per ora non fornisce prezzi.",
   },
 ];

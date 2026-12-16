@@ -171,10 +171,6 @@
   align-items: center;
 }
 
-.costTitle {
-  margin: 0 0 var(--space-2);
-  font-size: 1.0625rem;
-}
 
 .steps {
   margin: 0;

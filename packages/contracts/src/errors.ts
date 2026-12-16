@@ -23,6 +23,7 @@ export const ErrorCode = z.enum([
   "ALREADY_IMPORTED",
   // Rooms / quotes
   "QUOTE_CHANGED",
+  "IDEMPOTENCY_CONFLICT",
   // Limits (spec §13.6)
   "LIMIT_REACHED",
 ]);

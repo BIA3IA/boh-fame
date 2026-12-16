@@ -115,3 +115,51 @@ Runtime da `mise.toml`: Node 26.13.1, pnpm 12.29.0. Tutte le dipendenze sono a v
   mai li alzano.
 - **Selezione dei classici non verificata in rete** (vedi `docs/sources.md#giallozafferano`): gli
   URL che non esistono più vengono segnalati al primo import come «Questa pagina non esiste».
+## Scelte tecniche di M3
+
+- **Motore dei costi** puro in `packages/domain/src/cost` (`computeQuote`), deterministico con
+  `now` in ingresso; `ENGINE_VERSION = "1"` salvato in ogni preventivo. Ordine della spec §12.2.
+  Fixture A–E e proprietà §26.3 in `engine.test.ts` e `properties.test.ts`.
+- **R1, un formato per ingrediente**: tra i prodotti con prezzo si sceglie il formato che costa
+  meno per coprire il fabbisogno con confezioni intere; nessuna combinazione di formati diversi.
+  A parità di costo vince il prodotto con meno avanzo, poi il prezzo più recente, poi l'id. Un prodotto con costo
+  determinato è preferito a uno indicativo (peso variabile o venduto a incremento).
+- **Stesso prodotto per più righe** (tuorli e uovo → «Uova fresche»): i fabbisogni si sommano,
+  le confezioni si arrotondano una volta e il costo si ripartisce per resto maggiore.
+- **Arrotondamento**: centesimi interi half-up sul totale, righe distribuite col metodo del resto
+  maggiore così che la somma delle righe sia il totale.
+- **Freschezza per fornitore** (scostamento da un unico `PRICE_MAX_AGE_HOURS`):
+  `price_providers.policy.freshnessMaxAgeHours`, demo 1 anno, manuale 7 giorni, altrimenti 24 ore
+  o `PRICE_MAX_AGE_HOURS`.
+- **Conferme di sufficienza** (q.b., quantità ignota in dispensa) restano nel browser e viaggiano
+  nella richiesta di preventivo; sono salvate nello snapshot del preventivo invece che in una
+  tabella `quote_assumptions`. Valgono solo se il fabbisogno non è cresciuto (quantità e scala):
+  altrimenti tornano «da confermare» (AC-12). Per un q.b. si risponde con «basta» o «compro una
+  confezione»; non c'è inserimento di una quantità libera.
+- **Ingredienti generici**: il motore accetta più ingredienti per un fabbisogno
+  (`acceptedIngredientIds`), ma il catalogo non ha ancora una gerarchia, quindi oggi ogni riga
+  accetta solo il suo ingrediente. Uova intere coprono «tuorlo» e «albume» tramite le
+  associazioni prodotto–ingrediente.
+- **Conversioni culinarie** (`unit_conversions`): 24 conversioni editoriali specifiche per
+  ingrediente con provenienza in `seed-data/unit-conversions.json` (es. cucchiaio d'olio 10 ml,
+  spicchio d'aglio, patata media 200 g). Senza conversione la riga resta «unità non convertibile».
+- **Acqua del rubinetto** ed energia escluse dal costo, con l'assunzione scritta nel preventivo.
+- **Budget**: `strict` viene solo riportato; lo stato è «dentro» o «oltre» solo con un totale
+  completo, fresco e non stimato, «oltre» anche quando il solo subtotale idoneo supera già il
+  budget, altrimenti «non ancora determinabile» con il motivo. Budget a persona convertito una
+  volta; budget zero ammesso.
+- **Preventivi**: `POST /quotes` richiede una sessione (creata dal pulsante «Calcola il costo» se
+  non c'è ancora), salva input e output immutabili e risponde 201 anche se parziale.
+  `QUOTE_RECHECK_MINUTES` ora vale 15 (era 30) per proporre «Aggiorna stima» prima.
+- **Eliminazione delle ricette proprie** resta definitiva: i preventivi conservano il loro
+  snapshot e il collegamento alla versione diventa `null`. L'archiviazione arriverà con le liste
+  della spesa (M4) se servirà.
+- **Idempotenza**: gli eventi di inventario usano `operation_id` univoco per dispensa con lock
+  sulla dispensa, quindi anche le richieste concorrenti identiche producono un solo effetto
+  (AC-34). Le altre scritture usano ancora l'idempotenza generica di M0, che non copre la gara
+  tra due richieste contemporanee con la stessa chiave.
+- **Card del catalogo**: niente costo per ricetta nell'elenco (servirebbe un preventivo per ogni
+  card); il costo è nel dettaglio. Il badge «Costo: non ancora calcolato» è stato tolto. Il costo
+  nelle proposte arriva con M4.
+- **Preferenze del browser**: negozio, dispensa e carta fedeltà scelti sono ricordati in
+  `localStorage` (solo id opachi; il server verifica sempre la proprietà).

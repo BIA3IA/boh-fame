@@ -5,6 +5,7 @@ import { NotFoundPage, RouteError } from "../features/misc/NotFoundPage.tsx";
 import { PrivacyPage } from "../features/misc/PrivacyPage.tsx";
 import { PantriesPage } from "../features/pantry/PantriesPage.tsx";
 import { PantryDetailPage } from "../features/pantry/PantryDetailPage.tsx";
+import { StoreDetailPage } from "../features/pricing/StoreDetailPage.tsx";
 import { StoresPage } from "../features/pricing/StoresPage.tsx";
 import { CatalogPage } from "../features/recipes/CatalogPage.tsx";
 import { DraftReviewPage } from "../features/recipes/DraftReviewPage.tsx";
@@ -36,6 +37,7 @@ export const routes = [
       { path: "dispense", element: <PantriesPage /> },
       { path: "dispense/:pantryId", element: <PantryDetailPage /> },
       { path: "negozi", element: <StoresPage /> },
+      { path: "negozi/:contextId", element: <StoreDetailPage /> },
       { path: "importa", element: <ImportPage /> },
       { path: "importazioni/:draftId", element: <DraftReviewPage /> },
       {

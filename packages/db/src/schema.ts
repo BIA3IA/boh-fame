@@ -3,6 +3,7 @@ import {
   type AnyPgColumn,
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -485,6 +486,236 @@ export const recipeDrafts = pgTable(
     uniqueIndex("recipe_drafts_item_uq").on(t.importItemId),
     index("recipe_drafts_owner_idx").on(t.ownerPrincipalId, t.updatedAt),
   ],
+);
+
+// ---------------------------------------------------------------------------
+// Pantry & pricing (M3): spec §10, §11, §12, §19.2, §19.4
+// ---------------------------------------------------------------------------
+
+export const lotQuantityState = pgEnum("lot_quantity_state", ["known", "present_unknown", "absent", "check_expiry"]);
+
+/**
+ * Pantry lot. "Sufficient" is never stored here as an infinite quantity: it is
+ * a confirmation of a quote requirement (spec §19.2).
+ */
+export const pantryLots = pgTable(
+  "pantry_lots",
+  {
+    id: id(),
+    pantryId: uuid("pantry_id")
+      .notNull()
+      .references(() => pantries.id, { onDelete: "cascade" }),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id),
+    productId: uuid("product_id").references((): AnyPgColumn => products.id, { onDelete: "set null" }),
+    quantityState: lotQuantityState("quantity_state").notNull(),
+    quantity: qty("quantity"),
+    unit: unit("unit"),
+    expiresOn: date("expires_on"),
+    note: text("note"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("pantry_lots_pantry_idx").on(t.pantryId, t.ingredientId),
+    check("pantry_lots_qty_nonneg", sql`${t.quantity} is null or ${t.quantity} >= 0`),
+    check(
+      "pantry_lots_known_qty",
+      sql`(${t.quantityState} = 'known') = (${t.quantity} is not null and ${t.unit} is not null)`,
+    ),
+    check("pantry_lots_note_len", sql`${t.note} is null or char_length(${t.note}) <= 200`),
+  ],
+);
+
+export const inventoryEventType = pgEnum("inventory_event_type", ["purchase", "consumption"]);
+
+/** Immutable and idempotent: the operation id is unique for the pantry forever (spec §21.5, AC-34). */
+export const inventoryEvents = pgTable(
+  "inventory_events",
+  {
+    id: id(),
+    pantryId: uuid("pantry_id")
+      .notNull()
+      .references(() => pantries.id, { onDelete: "cascade" }),
+    type: inventoryEventType("type").notNull(),
+    operationId: text("operation_id").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    adjustments: jsonb("adjustments").notNull(),
+    /** What was really applied (e.g. quantities that could not be subtracted). */
+    result: jsonb("result").notNull(),
+    createdByPrincipalId: uuid("created_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("inventory_events_operation_uq").on(t.pantryId, t.operationId)],
+);
+
+/**
+ * Ingredient-specific unit conversions with provenance (spec §9.3): piece
+ * weights, spoon volumes, densities. 1 from = factor to_unit.
+ */
+export const unitConversions = pgTable(
+  "unit_conversions",
+  {
+    id: id(),
+    ingredientId: uuid("ingredient_id").references(() => ingredients.id, { onDelete: "cascade" }),
+    fromUnit: unit("from_unit"),
+    fromUnitText: text("from_unit_text"),
+    toUnit: unit("to_unit").notNull(),
+    factor: qty("factor").notNull(),
+    provenance: text("provenance").notNull(),
+    status: aliasStatus("status").notNull().default("approved"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("unit_conversions_uq").on(t.ingredientId, t.fromUnit, t.fromUnitText, t.toUnit).nullsNotDistinct(),
+    check("unit_conversions_factor_pos", sql`${t.factor} > 0`),
+    check("unit_conversions_from", sql`(${t.fromUnit} is null) <> (${t.fromUnitText} is null)`),
+  ],
+);
+
+/**
+ * Commercial product (spec §11.3). Net, drained and usable quantities are
+ * distinct; a variable-weight package is never a certain amount.
+ */
+export const products = pgTable(
+  "products",
+  {
+    id: id(),
+    providerId: uuid("provider_id").references(() => priceProviders.id),
+    externalId: text("external_id"),
+    gtin: text("gtin"),
+    name: text("name").notNull(),
+    brand: text("brand"),
+    packageLabel: text("package_label").notNull(),
+    netQuantity: qty("net_quantity"),
+    netUnit: unit("net_unit"),
+    drainedQuantity: qty("drained_quantity"),
+    drainedUnit: unit("drained_unit"),
+    usableQuantity: qty("usable_quantity").notNull(),
+    usableUnit: unit("usable_unit").notNull(),
+    multipackCount: integer("multipack_count"),
+    variableWeight: boolean("variable_weight").notNull().default(false),
+    incrementQuantity: qty("increment_quantity"),
+    attributes: jsonb("attributes").notNull().default(sql`'{}'::jsonb`),
+    scope: scope("scope").notNull(),
+    ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("products_owner_idx").on(t.ownerPrincipalId),
+    uniqueIndex("products_provider_external_uq").on(t.providerId, t.externalId).where(sql`${t.externalId} is not null`),
+    check("products_private_owner", sql`(${t.scope} = 'public') = (${t.ownerPrincipalId} is null)`),
+    check("products_usable_pos", sql`${t.usableQuantity} > 0`),
+    check("products_net_pos", sql`${t.netQuantity} is null or ${t.netQuantity} > 0`),
+    check("products_increment_pos", sql`${t.incrementQuantity} is null or ${t.incrementQuantity} > 0`),
+    check("products_multipack", sql`${t.multipackCount} is null or ${t.multipackCount} >= 2`),
+    check("products_name_len", sql`char_length(${t.name}) between 1 and 160`),
+  ],
+);
+
+export const matchStatus = pgEnum("match_status", ["approved", "candidate", "rejected"]);
+
+/** Ingredient ↔ product. A private choice never changes the public mapping (spec §9.6). */
+export const productMatches = pgTable(
+  "product_matches",
+  {
+    id: id(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id, { onDelete: "cascade" }),
+    status: matchStatus("status").notNull().default("approved"),
+    scope: scope("scope").notNull(),
+    ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("product_matches_uq").on(t.productId, t.ingredientId, t.ownerPrincipalId).nullsNotDistinct(),
+    index("product_matches_ingredient_idx").on(t.ingredientId),
+    check("product_matches_private_owner", sql`(${t.scope} = 'public') = (${t.ownerPrincipalId} is null)`),
+  ],
+);
+
+export const availability = pgEnum("availability", ["available", "unavailable", "unknown"]);
+export const observedAtPrecision = pgEnum("observed_at_precision", ["instant", "date"]);
+
+/** Append-only price observation in one sales context (spec §11.4). Never updated. */
+export const priceObservations = pgTable(
+  "price_observations",
+  {
+    id: id(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    contextId: uuid("context_id")
+      .notNull()
+      .references(() => salesContexts.id, { onDelete: "cascade" }),
+    priceCents: integer("price_cents").notNull(),
+    currency: text("currency").notNull().default("EUR"),
+    /** Usable quantity of the package when observed (spec §11.4). */
+    usableQuantity: qty("usable_quantity").notNull(),
+    usableUnit: unit("usable_unit").notNull(),
+    observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+    observedAtPrecision: observedAtPrecision("observed_at_precision").notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+    validFrom: timestamp("valid_from", { withTimezone: true }),
+    validUntil: timestamp("valid_until", { withTimezone: true }),
+    sourceType: dataSourceType("source_type").notNull(),
+    sourceUrl: text("source_url"),
+    providerId: uuid("provider_id").references(() => priceProviders.id),
+    promotion: jsonb("promotion"),
+    availability: availability("availability").notNull().default("unknown"),
+    /** Manual prices are private to who entered them (spec §11.6). */
+    ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("price_observations_lookup_idx").on(t.contextId, t.productId, t.observedAt),
+    check("price_observations_price_nonneg", sql`${t.priceCents} >= 0`),
+    check("price_observations_currency", sql`${t.currency} = 'EUR'`),
+    check("price_observations_manual_owner", sql`${t.sourceType} <> 'manual' or ${t.ownerPrincipalId} is not null`),
+    check("price_observations_usable_pos", sql`${t.usableQuantity} > 0`),
+  ],
+);
+
+/** Immutable quote snapshot (spec §12.11, §19.4). */
+export const quotes = pgTable(
+  "quotes",
+  {
+    id: id(),
+    ownerPrincipalId: uuid("owner_principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    requestHash: text("request_hash").notNull(),
+    engineVersion: text("engine_version").notNull(),
+    salesContextId: uuid("sales_context_id").references(() => salesContexts.id, { onDelete: "set null" }),
+    pantryId: uuid("pantry_id").references(() => pantries.id, { onDelete: "set null" }),
+    pantryVersion: integer("pantry_version"),
+    dataMode: dataSourceType("data_mode").notNull(),
+    inputSnapshot: jsonb("input_snapshot").notNull(),
+    outputSnapshot: jsonb("output_snapshot").notNull(),
+    createdAt: createdAt(),
+    recheckAfter: timestamp("recheck_after", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("quotes_owner_created_idx").on(t.ownerPrincipalId, t.createdAt)],
+);
+
+/** Traceability without keeping deleted resources forever (spec §19.4). */
+export const quoteLinks = pgTable(
+  "quote_links",
+  {
+    id: id(),
+    quoteId: uuid("quote_id")
+      .notNull()
+      .references(() => quotes.id, { onDelete: "cascade" }),
+    recipeVersionId: uuid("recipe_version_id").references(() => recipeVersions.id, { onDelete: "set null" }),
+    observationId: uuid("observation_id").references(() => priceObservations.id, { onDelete: "set null" }),
+  },
+  (t) => [index("quote_links_quote_idx").on(t.quoteId)],
 );
 
 // ---------------------------------------------------------------------------

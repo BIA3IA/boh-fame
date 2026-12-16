@@ -229,8 +229,8 @@ export async function loadDetail(db: Database, id: string, principalId: string |
     canShowInstructions,
     canShowImage: summary.isOwn || perms.publishImagesAllowed,
     canEdit: summary.isOwn,
-    // The cost engine arrives with M3: nothing is estimated yet.
-    canEstimateCost: false,
+    // Quotes need at least one line; missing prices are a partial quote, not a refusal.
+    canEstimateCost: ingredients.length > 0,
   };
   const ref = (v: { id: string; revision: number; createdAt: Date }) => ({ id: v.id, revision: v.revision, createdAt: v.createdAt.toISOString() });
   const tagList = extras.tags.get(row.versionId) ?? [];
@@ -396,7 +396,7 @@ export const recipeRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
     await requireOwnRecipe(db, id, session.principalId);
-    // Nothing references a revision yet (quotes and lists arrive in M3/M4): delete for real.
+    // Quotes keep their own snapshot (quote_links set null): the recipe can go for real.
     await db.delete(s.recipes).where(and(eq(s.recipes.id, id), eq(s.recipes.ownerPrincipalId, session.principalId)));
     return c.body(null, 204);
   })

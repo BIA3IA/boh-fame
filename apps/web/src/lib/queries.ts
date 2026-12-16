@@ -1,10 +1,14 @@
 import type {
   AppMeta,
+  BasicIngredients,
   ImportBatch,
   ImportBatchList,
   ImportSelectionList,
+  IngredientSuggestResponse,
   Me,
+  PantryDetail,
   PantrySummary,
+  ProductWithPrice,
   RecipeDetail,
   RecipeDraft,
   RecipeList,
@@ -21,6 +25,13 @@ export const queryKeys = {
   pantry: (id: string) => ["pantries", id] as const,
   sources: ["sources"] as const,
   salesContexts: (q: string) => ["sales-contexts", q] as const,
+  salesContextsAll: ["sales-contexts"] as const,
+  salesContext: (id: string) => ["sales-contexts", "one", id] as const,
+  products: (contextId: string, q: string) => ["products", contextId, q] as const,
+  productsAll: ["products"] as const,
+  quotes: ["quotes"] as const,
+  basics: ["ingredients", "basics"] as const,
+  suggest: (q: string) => ["ingredients", "suggest", q] as const,
   recipes: ["recipes"] as const,
   recipeList: (search: string) => ["recipes", "list", search] as const,
   recipe: (id: string, versionId?: string) => ["recipes", "detail", id, versionId ?? "current"] as const,
@@ -129,4 +140,39 @@ export const draftQuery = (id: string) =>
     queryKey: queryKeys.draft(id),
     queryFn: ({ signal }) => api<RecipeDraft>(`/recipe-drafts/${id}`, { signal }),
     staleTime: Infinity,
+  });
+
+export const pantryDetailQuery = (id: string) =>
+  queryOptions({
+    queryKey: queryKeys.pantry(id),
+    queryFn: ({ signal }) => api<PantryDetail>(`/pantries/${encodeURIComponent(id)}`, { signal }),
+    retry: (count, err) => !(err instanceof ApiError && (err.status === 404 || err.status === 401)) && count < 2,
+  });
+
+export const salesContextQuery = (id: string) =>
+  queryOptions({
+    queryKey: queryKeys.salesContext(id),
+    queryFn: ({ signal }) => api<SalesContext>(`/sales-contexts/${encodeURIComponent(id)}`, { signal }),
+    retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 2,
+  });
+
+export const productsQuery = (contextId: string, q: string) =>
+  queryOptions({
+    queryKey: queryKeys.products(contextId, q),
+    queryFn: ({ signal }) =>
+      api<{ items: ProductWithPrice[] }>(`/products?contextId=${encodeURIComponent(contextId)}${q ? `&q=${encodeURIComponent(q)}` : ""}`, { signal }),
+  });
+
+export const basicsQuery = queryOptions({
+  queryKey: queryKeys.basics,
+  queryFn: ({ signal }) => api<BasicIngredients>("/ingredients/basics", { signal }),
+  staleTime: Infinity,
+});
+
+export const suggestQuery = (q: string) =>
+  queryOptions({
+    queryKey: queryKeys.suggest(q),
+    queryFn: ({ signal }) => api<IngredientSuggestResponse>(`/ingredients/suggest?q=${encodeURIComponent(q)}`, { signal }),
+    staleTime: 60_000,
+    enabled: q.trim().length >= 2,
   });

@@ -22,6 +22,13 @@
       "when": 1797461076174,
       "tag": "0002_import",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797462830533,
+      "tag": "0003_pricing",
+      "breakpoints": true
     }
   ]
 }

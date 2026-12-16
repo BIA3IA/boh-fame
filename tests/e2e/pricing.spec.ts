@@ -1,0 +1,117 @@
+import { expect, type Page, test } from "@playwright/test";
+
+const CARBONARA = "/ricette?q=carbonara";
+
+async function createPantry(page: Page, name: string) {
+  await page.goto("/dispense");
+  await page.getByLabel("Nome della dispensa").fill(name);
+  await page.getByRole("button", { name: "Crea dispensa" }).click();
+  await page.getByRole("link", { name }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
+async function addLot(page: Page, ingredient: string, amount: string | null) {
+  await page.getByRole("combobox", { name: "Ingrediente" }).fill(ingredient);
+  await page.getByRole("option", { name: new RegExp(`^${ingredient}`, "i") }).first().click();
+  if (amount === null) await page.getByRole("radio", { name: "Ce l'ho ma non so quanto" }).check();
+  else await page.getByLabel("Quantità").fill(amount);
+  await page.getByRole("button", { name: "Aggiungi alla dispensa" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: new RegExp(ingredient, "i") }).first()).toBeVisible();
+}
+
+async function openCarbonara(page: Page) {
+  await page.goto(CARBONARA);
+  await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Spaghetti alla carbonara" })).toBeVisible();
+}
+
+const tile = (page: Page, name: string) => page.getByRole("group", { name });
+
+test("pantry → demo store → recipe: three metrics with coverage, update on servings and store", async ({ page }) => {
+  await createPantry(page, "Casa E2E");
+  await addLot(page, "spaghetti", "300");
+  await expect(page.getByText("300 g")).toBeVisible();
+  await page.getByRole("button", { name: "Usa per le stime" }).click();
+  await expect(page.getByText("Dispensa in uso per le stime")).toBeVisible();
+
+  await page.goto("/negozi");
+  await page.getByRole("button", { name: "Usa Bottega Demo Alfa per le stime" }).click();
+  await expect(page.getByText("Il tuo negozio per le stime")).toBeVisible();
+
+  await openCarbonara(page);
+  const cost = page.getByRole("region", { name: "Costo" });
+  await expect(cost.getByLabel("Dispensa", { exact: true })).toHaveValue(/.+/);
+  for (const name of ["Da spendere", "Spesa partendo da zero", "Valore degli ingredienti usati"]) {
+    await expect(tile(page, name)).toBeVisible();
+    await expect(tile(page, name)).toContainText("ingredienti con prezzo");
+  }
+  // Pepper and salt are q.b.: the cost is honest about what is missing (spec §5.6).
+  await expect(cost.getByText("Possiamo suggerirti il piatto. Per il costo mancano ancora dei prezzi.")).toBeVisible();
+  await expect(tile(page, "Spesa partendo da zero")).toContainText(/mancano 2 prezzi/);
+  await expect(cost.getByText(/Prezzi demo/)).toBeVisible();
+
+  // 300 g in the pantry against 360 g: spaghetti are only partly covered.
+  await cost.getByText("Dettaglio per ingrediente").click();
+  await expect(cost.getByRole("row", { name: /Spaghetti/ }).first()).toContainText("In parte in dispensa");
+
+  const fullBefore = await tile(page, "Spesa partendo da zero").textContent();
+  await page.getByLabel("Più persone").click();
+  await page.getByLabel("Più persone").click();
+  await expect(tile(page, "Spesa partendo da zero")).not.toHaveText(fullBefore!);
+
+  const stamp = cost.getByText(/Stimato il/);
+  await expect(stamp).toContainText("Bottega Demo Alfa");
+  await cost.getByLabel("Negozio", { exact: true }).selectOption({ label: "Mercato Demo Beta · Borgo Demo (demo)" });
+  await expect(stamp).toContainText("Mercato Demo Beta");
+
+  await cost.getByRole("button", { name: "Aggiorna stima" }).click();
+  await expect(cost.getByText(/Stima aggiornata/)).toBeVisible();
+});
+
+test("AC-12: 'ce l'ho ma non so quanto' asks, the answer is bound to the quantity it confirmed", async ({ page }) => {
+  await createPantry(page, "Montagna E2E");
+  await addLot(page, "guanciale", null);
+  await expect(page.getByText("Quantità ignota")).toBeVisible();
+  await page.getByRole("button", { name: "Usa per le stime" }).click();
+  await page.goto("/negozi");
+  await page.getByRole("button", { name: "Usa Bottega Demo Alfa per le stime" }).click();
+
+  await openCarbonara(page);
+  const cost = page.getByRole("region", { name: "Costo" });
+  const guanciale = cost.getByRole("listitem").filter({ has: page.getByText(/^guanciale$/i) });
+  await expect(guanciale).toContainText("Hai questo ingrediente, ma non sappiamo se basta.");
+  await guanciale.getByRole("button", { name: "Basta", exact: true }).click();
+  await expect(guanciale).toHaveCount(0);
+
+  // More people: the confirmation was for 150 g, it no longer covers the requirement.
+  await page.getByLabel("Più persone").click();
+  await expect(cost.getByText("Le dosi sono cambiate dall'ultima conferma: confermi di nuovo?")).toBeVisible();
+});
+
+test("AC-27: a private store with a manually entered price is used only there", async ({ page }) => {
+  await page.goto("/negozi");
+  await page.getByText("Aggiungi un tuo negozio").click();
+  await page.getByRole("textbox", { name: "Nome del negozio" }).fill("Alimentari E2E");
+  await page.getByRole("button", { name: "Aggiungi negozio" }).click();
+  await expect(page.getByText("Il tuo negozio per le stime")).toBeVisible();
+  await page.getByRole("link", { name: "Vedi e inserisci prezzi" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Alimentari E2E" })).toBeVisible();
+  await expect(page.getByText("Nessun prezzo disponibile")).toBeVisible();
+
+  await page.getByRole("button", { name: "Inserisci un prezzo" }).click();
+  await page.getByRole("combobox", { name: "Che ingrediente è?" }).fill("pecorino");
+  await page.getByRole("option", { name: /^pecorino/i }).first().click();
+  await page.getByLabel("Nome sulla confezione").fill("Pecorino della E2E");
+  await page.getByLabel("Contenuto della confezione").fill("250");
+  await page.getByLabel("Prezzo della confezione (€)").fill("4,20");
+  await page.getByRole("button", { name: "Salva prezzo" }).click();
+  await expect(page.getByText("Prezzo di «Pecorino della E2E» salvato.")).toBeVisible();
+  const row = page.getByRole("listitem").filter({ hasText: "Pecorino della E2E" });
+  await expect(row).toContainText("4,20");
+  await expect(row).toContainText("Inserito da te");
+
+  await openCarbonara(page);
+  const cost = page.getByRole("region", { name: "Costo" });
+  await expect(cost.getByText(/Stimato il/)).toContainText("Alimentari E2E");
+  await expect(tile(page, "Spesa partendo da zero")).toContainText("1/7 ingredienti con prezzo");
+});

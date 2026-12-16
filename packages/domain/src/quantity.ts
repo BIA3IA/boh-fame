@@ -64,3 +64,8 @@ export function compareBase(a: BaseQuantity, b: BaseQuantity): -1 | 0 | 1 {
   assertSameDimension(a, b);
   return a.value.comparedTo(b.value) as -1 | 0 | 1;
 }
+
+/** How many base units one `unit` is worth (kg → 1000 g). */
+export function unitToBaseFactor(unit: Unit): D {
+  return new D(UNIT_TABLE[unit].toBase);
+}

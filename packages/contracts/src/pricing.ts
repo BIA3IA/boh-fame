@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DataSourceType, DecimalString, Id, Money, Quantity, Timestamp } from "./primitives.ts";
+import { DataSourceType, DecimalString, Dimension, Id, Limits, Money, Quantity, Timestamp, Unit } from "./primitives.ts";
 
 export const Channel = z.enum(["physical", "online"]);
 export type Channel = z.infer<typeof Channel>;
@@ -9,6 +9,14 @@ export type Fulfillment = z.infer<typeof Fulfillment>;
 
 export const Scope = z.enum(["public", "private"]);
 export type Scope = z.infer<typeof Scope>;
+
+/** Price coverage of a context for the person asking (spec §11.2, §5.4). */
+export const ContextCoverage = z.object({
+  /** Products with at least one price visible to the caller in this context. */
+  pricedProducts: z.int().nonnegative(),
+  lastObservedAt: Timestamp.nullable(),
+});
+export type ContextCoverage = z.infer<typeof ContextCoverage>;
 
 /** A price belongs to a sales context, not just a chain (spec §11.1). */
 export const SalesContext = z.object({
@@ -25,13 +33,41 @@ export const SalesContext = z.object({
   currency: z.literal("EUR"),
   scope: Scope,
   dataMode: DataSourceType,
+  coverage: ContextCoverage.optional(),
 });
 export type SalesContext = z.infer<typeof SalesContext>;
+
+const shortText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullable()
+    .optional()
+    .transform((v) => (v ? v : null));
+
+/** POST /sales-contexts/manual: a private store of the caller (spec §20.5). */
+export const ManualContextCreate = z.object({
+  storeName: z.string().trim().min(1).max(Limits.title),
+  city: shortText(80),
+  postalCode: z
+    .string()
+    .trim()
+    .regex(/^\d{5}$/, "CAP di 5 cifre")
+    .nullable()
+    .optional()
+    .or(z.literal("").transform(() => null))
+    .transform((v) => v ?? null),
+  channel: Channel.default("physical"),
+  fulfillment: Fulfillment.nullable().default("in_store"),
+});
+export type ManualContextCreate = z.input<typeof ManualContextCreate>;
 
 export const Availability = z.enum(["available", "unavailable", "unknown"]);
 export type Availability = z.infer<typeof Availability>;
 
 export const ObservedAtPrecision = z.enum(["instant", "date"]);
+export type ObservedAtPrecision = z.infer<typeof ObservedAtPrecision>;
 
 export const Promotion = z.object({
   kind: z.enum(["price_cut", "loyalty_price", "multi_buy", "other"]),
@@ -40,7 +76,7 @@ export const Promotion = z.object({
   requiresLoyaltyCard: z.boolean(),
   validFrom: Timestamp.nullable(),
   validUntil: Timestamp.nullable(),
-  description: z.string().nullable(),
+  description: z.string().max(200).nullable(),
   /** Promotions the engine cannot model never reduce a total (spec §12.6). */
   modeled: z.boolean(),
 });
@@ -67,68 +103,337 @@ export const PriceObservation = z.object({
 });
 export type PriceObservation = z.infer<typeof PriceObservation>;
 
+/**
+ * Commercial product (spec §11.3). `usable` is what covers a requirement:
+ * drained weight for a jar of chickpeas, total for a multipack. A variable
+ * weight package ("circa 500 g") is never a certain 500 g.
+ */
+export const Product = z.object({
+  id: Id,
+  name: z.string(),
+  brand: z.string().nullable(),
+  packageLabel: z.string(),
+  net: Quantity.nullable(),
+  drained: Quantity.nullable(),
+  usable: Quantity,
+  multipackCount: z.int().positive().nullable(),
+  variableWeight: z.boolean(),
+  scope: Scope,
+  ingredientIds: z.array(Id),
+});
+export type Product = z.infer<typeof Product>;
+
+export const ProductWithPrice = Product.extend({
+  /** Latest observation visible to the caller in the requested context. */
+  observation: PriceObservation.nullable(),
+});
+export type ProductWithPrice = z.infer<typeof ProductWithPrice>;
+
+export const ProductQuery = z.object({
+  contextId: Id,
+  ingredientId: Id.optional(),
+  q: z.string().trim().max(80).optional(),
+});
+
+const isoDate = z.iso.date();
+
+/**
+ * POST /price-observations/manual (spec §11.6, FR-16). Either an accessible
+ * product or a new one; either an accessible context or a new private store.
+ * The server creates what is missing and the observation in one transaction.
+ */
+export const ManualPriceCreate = z
+  .object({
+    contextId: Id.nullable().default(null),
+    newContext: ManualContextCreate.nullable().default(null),
+    productId: Id.nullable().default(null),
+    newProduct: z
+      .object({
+        ingredientId: Id,
+        name: z.string().trim().min(1).max(Limits.title),
+        brand: shortText(80),
+        /** Net quantity of the package as sold. */
+        packageQuantity: Quantity,
+        /** Drained/usable quantity when it differs (jar of chickpeas). */
+        usableQuantity: Quantity.nullable().default(null),
+        multipackCount: z.int().min(2).max(48).nullable().default(null),
+        variableWeight: z.boolean().default(false),
+      })
+      .nullable()
+      .default(null),
+    priceCents: z.int().nonnegative().max(1_000_000),
+    /** Date the price was seen. Never in the future (spec §11.6). */
+    observedOn: isoDate,
+    availability: Availability.default("unknown"),
+  })
+  .superRefine((v, ctx) => {
+    if ((v.contextId === null) === (v.newContext === null))
+      ctx.addIssue({ code: "custom", path: ["contextId"], message: "Indica un negozio esistente oppure uno nuovo" });
+    if ((v.productId === null) === (v.newProduct === null))
+      ctx.addIssue({ code: "custom", path: ["productId"], message: "Indica un prodotto esistente oppure uno nuovo" });
+    for (const key of ["packageQuantity", "usableQuantity"] as const) {
+      const q = v.newProduct?.[key];
+      if (q && Number(q.value) <= 0) ctx.addIssue({ code: "custom", path: ["newProduct", key], message: "La confezione non può essere vuota" });
+    }
+  });
+export type ManualPriceCreate = z.input<typeof ManualPriceCreate>;
+
+export const ManualPriceResult = z.object({
+  context: SalesContext,
+  product: ProductWithPrice,
+});
+export type ManualPriceResult = z.infer<typeof ManualPriceResult>;
+
+// ---------------------------------------------------------------------------
+// Quotes (spec §12, §20.6)
+// ---------------------------------------------------------------------------
+
 export const Coverage = z.enum(["complete", "partial", "none"]);
 export type Coverage = z.infer<typeof Coverage>;
 
-export const Freshness = z.enum(["fresh", "stale", "unknown"]);
+/** Freshness of the observations behind a metric (spec §12.8). */
+export const Freshness = z.enum(["fresh", "stale", "mixed", "not_applicable"]);
 export type Freshness = z.infer<typeof Freshness>;
 
+export const MetricQuality = z.enum(["observed", "manual", "estimated", "mixed", "demo"]);
+export type MetricQuality = z.infer<typeof MetricQuality>;
+
 export const BudgetMode = z.enum(["total", "per_person"]);
+export type BudgetMode = z.infer<typeof BudgetMode>;
 export const BudgetBasis = z.enum(["missing_purchase", "full_purchase", "consumption"]);
 export type BudgetBasis = z.infer<typeof BudgetBasis>;
 
 export const Budget = z.object({
-  amountCents: z.int().nonnegative(),
-  mode: BudgetMode,
-  basis: BudgetBasis,
-  strict: z.boolean(),
+  amountCents: z.int().nonnegative().max(10_000_000),
+  mode: BudgetMode.default("total"),
+  basis: BudgetBasis.default("missing_purchase"),
+  strict: z.boolean().default(true),
 });
 export type Budget = z.infer<typeof Budget>;
 
 export const BudgetStatus = z.enum(["within", "over", "unknown"]);
 export type BudgetStatus = z.infer<typeof BudgetStatus>;
 
+export const UnresolvedReason = z.enum([
+  /** The recipe line is not linked to a canonical ingredient. */
+  "ingredient_unresolved",
+  /** q.b. or no quantity, not confirmed. */
+  "quantity_unknown",
+  /** Culinary unit without a registered conversion (spec §9.3). */
+  "unit_not_convertible",
+  /** The pantry has it with unknown quantity: maybe enough, maybe not (spec §10.2). */
+  "pantry_quantity_unknown",
+  "no_product",
+  "missing_price",
+  "unavailable",
+]);
+export type UnresolvedReason = z.infer<typeof UnresolvedReason>;
+
+export const MetricKey = z.enum(["consumption", "full_purchase", "missing_purchase"]);
+export type MetricKey = z.infer<typeof MetricKey>;
+
+export const UnresolvedRequirement = z.object({
+  requirementId: z.string(),
+  metric: MetricKey,
+  reason: UnresolvedReason,
+});
+export type UnresolvedRequirement = z.infer<typeof UnresolvedRequirement>;
+
+/** One of the three metrics (spec §12.1, §12.8). Coverages are independent. */
 export const CostMetric = z.object({
+  /** Only for a complete, determined calculation. Never a disguised subtotal. */
   totalCents: z.int().nonnegative().nullable(),
+  /** Complete but possibly indicative (variable weight). null when something is missing. */
   estimatedTotalCents: z.int().nonnegative().nullable(),
+  /** Determined rows only. */
   knownSubtotalCents: z.int().nonnegative(),
+  /** Determined rows backed by fresh, valid observations: the only basis for "already over". */
+  eligibleSubtotalCents: z.int().nonnegative(),
   coverage: Coverage,
-  quality: DataSourceType,
+  /** Requirement groups with a value, out of the groups that need one (spec §12.8: groups, not euros). */
+  coveredGroups: z.int().nonnegative(),
+  totalGroups: z.int().nonnegative(),
   freshness: Freshness,
+  quality: MetricQuality.nullable(),
+  unresolved: z.array(UnresolvedRequirement),
 });
 export type CostMetric = z.infer<typeof CostMetric>;
 
+export const RequirementStatus = z.enum(["available", "partial", "to_buy", "to_confirm"]);
+export type RequirementStatus = z.infer<typeof RequirementStatus>;
+
+export const ConfirmationKind = z.enum([
+  /** "Ne ho abbastanza" for this requirement (spec §9.4, §10.2). */
+  "sufficient",
+  /** "Una confezione basta" for the purchase; consumption stays unknown. */
+  "one_package",
+  /** "Non basta": ignore a pantry lot of unknown quantity and buy what is needed. */
+  "not_enough",
+]);
+export type ConfirmationKind = z.infer<typeof ConfirmationKind>;
+
 /**
- * Quote shell (spec §20.6). Requirement and purchase line shapes are filled in
- * by the cost engine milestone (M3); M0 fixes the envelope and the data mode.
+ * A confirmation is bound to the requirement as it was shown: if people or
+ * recipes make it grow, it no longer applies (spec §10.2, AC-12).
  */
+export const SufficiencyConfirmation = z.object({
+  requirementId: z.string().min(1).max(300),
+  kind: ConfirmationKind,
+  /** Known part of the requirement when confirmed, in base units; null when it had none. */
+  requiredQuantity: DecimalString.nullable(),
+  /** Scale factor of the recipes when confirmed. */
+  scale: DecimalString,
+});
+export type SufficiencyConfirmation = z.infer<typeof SufficiencyConfirmation>;
+
+export const ExtraClass = z.enum(["none", "certain", "uncertain"]);
+export type ExtraClass = z.infer<typeof ExtraClass>;
+
+export const Requirement = z.object({
+  requirementId: z.string(),
+  ingredient: z.object({ id: Id, name: z.string() }).nullable(),
+  name: z.string(),
+  dimension: Dimension,
+  baseUnit: Unit,
+  lineIds: z.array(Id),
+  /** Known part of the need in base units (g/ml/pieces). null when only q.b. lines. */
+  required: DecimalString.nullable(),
+  /** Some line is q.b., unspecified or not convertible. */
+  hasUnknownPart: z.boolean(),
+  scale: DecimalString,
+  allocated: DecimalString,
+  /** Missing after the pantry; null when not determinable. */
+  missing: DecimalString.nullable(),
+  allocations: z.array(z.object({ lotId: Id, quantity: DecimalString, unit: Unit })),
+  presenceUnknownLotIds: z.array(Id),
+  confirmation: z.object({ kind: ConfirmationKind, valid: z.boolean() }).nullable(),
+  status: RequirementStatus,
+  extra: ExtraClass,
+  /** Integer cents shown on the row; rows sum to the metric subtotal. */
+  consumptionCents: z.int().nonnegative().nullable(),
+  consumptionIndicative: z.boolean(),
+  assumptions: z.array(z.string()),
+});
+export type Requirement = z.infer<typeof Requirement>;
+
+export const PromotionStatus = z.enum(["applied", "expired", "not_started", "not_eligible", "not_modeled", "not_cheaper"]);
+export type PromotionStatus = z.infer<typeof PromotionStatus>;
+
+export const PurchaseLine = z.object({
+  metric: z.enum(["full_purchase", "missing_purchase"]),
+  productId: Id,
+  productName: z.string(),
+  brand: z.string().nullable(),
+  packageLabel: z.string(),
+  usable: Quantity,
+  variableWeight: z.boolean(),
+  requirementIds: z.array(z.string()),
+  needed: Quantity,
+  packages: z.int().positive(),
+  purchased: Quantity,
+  leftover: Quantity,
+  observationId: Id,
+  observedAt: Timestamp,
+  observedAtPrecision: ObservedAtPrecision,
+  sourceType: DataSourceType,
+  fresh: z.boolean(),
+  basePriceCents: z.int().nonnegative(),
+  appliedPriceCents: z.int().nonnegative(),
+  promotion: z.object({ description: z.string().nullable(), status: PromotionStatus }).nullable(),
+  /** null when indicative (variable weight): it cannot prove a budget. */
+  costCents: z.int().nonnegative().nullable(),
+  estimatedCostCents: z.int().nonnegative(),
+  availability: Availability,
+  /** Cost of the product split over the requirements it serves; sums to the cost. */
+  shares: z.array(z.object({ requirementId: z.string(), cents: z.int().nonnegative() })),
+});
+export type PurchaseLine = z.infer<typeof PurchaseLine>;
+
+export const ExclusionReason = z.enum(["optional_not_selected", "alternative_not_selected", "tap_water"]);
+export type ExclusionReason = z.infer<typeof ExclusionReason>;
+
+export const BudgetResult = z.object({
+  basis: BudgetBasis,
+  mode: BudgetMode,
+  amountCents: z.int().nonnegative(),
+  /** Per-person budgets are converted once: amount × people (spec §12.7). */
+  totalBudgetCents: z.int().nonnegative().nullable(),
+  people: z.int().positive().nullable(),
+  status: BudgetStatus,
+  reason: z.string().nullable(),
+  evaluationMode: DataSourceType,
+});
+export type BudgetResult = z.infer<typeof BudgetResult>;
+
+export const QuoteRecipeInput = z.object({
+  recipeVersionId: Id,
+  /** Target yield of the same kind as the recipe; null keeps the original. */
+  targetYield: z.object({ kind: z.enum(["servings", "pieces", "weight"]), value: DecimalString }).nullable().default(null),
+  selectedAlternativeIds: z.array(Id).max(80).default([]),
+  selectedOptionalIngredientIds: z.array(Id).max(80).default([]),
+  /** Explicit roundings of indivisible quantities (spec §7.4), in the line's own unit. */
+  quantityOverrides: z.array(z.object({ lineId: Id, value: DecimalString })).max(80).default([]),
+});
+export type QuoteRecipeInput = z.input<typeof QuoteRecipeInput>;
+
+/**
+ * POST /quotes (spec §20.6). No final prices, permissions or ownership from the
+ * client: overrides are ids of accessible products, never amounts.
+ */
+export const QuoteRequest = z.object({
+  recipes: z.array(QuoteRecipeInput).min(1).max(10),
+  pantryId: Id.nullable().default(null),
+  expectedPantryVersion: z.int().nonnegative().nullable().default(null),
+  salesContextId: Id,
+  loyaltyEligibility: z.boolean().default(false),
+  productOverrides: z.array(z.object({ requirementId: z.string().max(300), productId: Id })).max(80).default([]),
+  sufficiencyConfirmations: z.array(SufficiencyConfirmation).max(80).default([]),
+  budget: Budget.nullable().default(null),
+  /** People for a per-person budget; defaults to the target servings. */
+  people: z.int().positive().max(200).nullable().default(null),
+});
+export type QuoteRequest = z.input<typeof QuoteRequest>;
+
+/** Immutable quote snapshot (spec §12.11, §20.6). */
 export const Quote = z.object({
   quoteId: Id,
   engineVersion: z.string(),
   dataMode: DataSourceType,
+  createdAt: Timestamp,
+  /** Technical hint to recheck, not a commercial validity (spec §12.11). */
+  recheckAfter: Timestamp,
   context: z.object({
     salesContextId: Id,
+    storeName: z.string().nullable(),
+    city: z.string().nullable(),
     channel: Channel,
+    fulfillment: Fulfillment.nullable(),
     currency: z.literal("EUR"),
+    scope: Scope,
   }),
+  recipes: z.array(
+    z.object({
+      recipeId: Id,
+      recipeVersionId: Id,
+      title: z.string(),
+      targetYield: z.object({ kind: z.string(), value: DecimalString }).nullable(),
+      scale: DecimalString,
+    }),
+  ),
+  pantry: z.object({ pantryId: Id, name: z.string(), version: z.int().nonnegative() }).nullable(),
+  loyaltyEligibility: z.boolean(),
   costs: z.object({
     consumption: CostMetric,
     fullPurchase: CostMetric,
     missingPurchase: CostMetric,
   }),
-  budget: z
-    .object({
-      basis: BudgetBasis,
-      amountCents: z.int().nonnegative(),
-      status: BudgetStatus,
-      evaluationMode: DataSourceType,
-    })
-    .nullable(),
-  requirements: z.array(z.unknown()),
-  purchaseLines: z.array(z.unknown()),
-  unresolvedRequirements: z.array(z.unknown()),
-  assumptions: z.array(z.unknown()),
+  budget: BudgetResult.nullable(),
+  extras: z.object({ extraMin: z.int().nonnegative(), extraMax: z.int().nonnegative() }),
+  requirements: z.array(Requirement),
+  purchaseLines: z.array(PurchaseLine),
+  excluded: z.array(z.object({ lineId: Id, name: z.string(), reason: ExclusionReason })),
+  unresolvedRequirements: z.array(UnresolvedRequirement),
+  assumptions: z.array(z.string()),
   availability: Availability,
-  createdAt: Timestamp,
 });
 export type Quote = z.infer<typeof Quote>;
