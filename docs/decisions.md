@@ -88,7 +88,7 @@ Runtime da `mise.toml`: Node 26.13.1, pnpm 12.29.0. Tutte le dipendenze sono a v
   Fixture A–E e proprietà §26.3 in `engine.test.ts` e `properties.test.ts`.
 - **R1, un formato per ingrediente**: tra i prodotti con prezzo si sceglie il formato che costa
   meno per coprire il fabbisogno con confezioni intere; nessuna combinazione di formati diversi.
-  A parità di costo vince il prodotto con meno avanzo, poi l'id. Un prodotto con costo
+  A parità di costo vince il prodotto con meno avanzo, poi il prezzo più recente, poi l'id. Un prodotto con costo
   determinato è preferito a uno indicativo (peso variabile o venduto a incremento).
 - **Stesso prodotto per più righe** (tuorli e uovo → «Uova fresche»): i fabbisogni si sommano,
   le confezioni si arrotondano una volta e il costo si ripartisce per resto maggiore.
