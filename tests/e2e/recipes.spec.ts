@@ -1,0 +1,53 @@
+import { expect, test } from "@playwright/test";
+
+test("AC-03: presets and filters combine and survive refresh and back", async ({ page }) => {
+  await page.goto("/ricette?preset=zero-sbatti");
+  await expect(page).toHaveURL(/difficolta=very_easy%2Ceasy|difficolta=very_easy,easy/);
+  await expect(page).toHaveURL(/tempo=30/);
+  await page.getByRole("checkbox", { name: "Primi" }).click();
+  await expect(page.getByRole("checkbox", { name: "Primi" })).toBeChecked();
+  await expect(page.getByRole("link", { name: "Spaghetti aglio, olio e peperoncino" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Lasagne alla bolognese" })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("checkbox", { name: "Primi" })).toBeChecked();
+  await page.getByRole("link", { name: "Spaghetti aglio, olio e peperoncino" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Spaghetti aglio, olio e peperoncino" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("checkbox", { name: "Primi" })).toBeChecked();
+});
+
+test("AC-06: pieces yield scales in pieces with explicit rounding", async ({ page }) => {
+  await page.goto("/ricette?q=biscotti");
+  await page.getByRole("link", { name: "Biscotti di frolla al limone" }).click();
+  await expect(page.getByLabel(/Quanti biscotti/)).toHaveValue("30");
+  await page.getByLabel(/Quanti biscotti/).fill("45");
+  await expect(page.getByText("La resa è in pezzi: non la convertiamo in persone.")).toBeVisible();
+  // 1 uovo × 1,5 = 1,5: the user chooses, nothing is rounded silently.
+  await expect(page.getByRole("button", { name: "usa 2" }).first()).toBeVisible();
+});
+
+test("own recipe: create, find, open, scale; invisible to another browser (AC-04)", async ({ page, browser }) => {
+  await page.goto("/ricette/nuova");
+  await page.getByLabel("Titolo").fill("Pasta e patate della E2E");
+  await page.getByLabel("Dosi per").fill("2 persone");
+  await page.getByLabel("Ingredienti, uno per riga").fill("160 g di pasta corta\n2 patate\nsale q.b.\nfarina q.b.");
+  await expect(page.getByRole("combobox", { name: "Quale farina intendi?" })).toBeVisible();
+  await page.getByLabel("Procedimento, un passaggio per riga").fill("Cuocete le patate.\nAggiungete la pasta.");
+  await page.getByRole("button", { name: "Salva ricetta" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Pasta e patate della E2E" })).toBeVisible();
+  await expect(page.getByText("La tua ricetta · visibile solo a te")).toBeVisible();
+  const url = page.url();
+
+  await page.getByLabel("Più persone").click();
+  await page.getByLabel("Più persone").click();
+  await expect(page.getByText("320 g")).toBeVisible();
+
+  await page.goto("/ricette?mie=1");
+  await expect(page.getByRole("link", { name: "Pasta e patate della E2E" })).toBeVisible();
+
+  const other = await browser.newContext();
+  const otherPage = await other.newPage();
+  await otherPage.goto(url);
+  await expect(otherPage.getByRole("heading", { name: "Pagina non trovata" })).toBeVisible();
+  await other.close();
+});

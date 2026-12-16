@@ -57,3 +57,26 @@ Runtime da `mise.toml`: Node 26.13.1, pnpm 12.29.0. Tutte le dipendenze sono a v
   `img-src` ammette `https:` per mostrare le foto linkate alle fonti.
 - **Test d'integrazione.** Ogni file di test crea un database usa e getta nel Postgres di compose
   e lo elimina alla fine: niente stato condiviso tra file o tra worktree.
+
+## Scelte tecniche di M1
+
+- **Catalogo iniziale**: 18 ricette originali scritte per il progetto (fonte `boh-fame` nel
+  registro), importate dal formato JSON interno validato in `packages/db/seed-data/recipes`. Sono
+  contenuti reali, non dati demo: restano anche con `DEMO_MODE=false`. Le ~40 ricette di
+  GialloZafferano arrivano con l'importazione URL (M2) e restano private.
+- **Ingredienti canonici**: 126 voci con sinonimi rivisti (`seed-data/ingredients.json`). Un
+  sinonimo può puntare a più canonici (es. «farina», «panna», «riso»): la riga resta
+  `unresolved` con i candidati, mai scelta in automatico. Un solo candidato produce `inferred`;
+  la scelta dell'utente produce `confirmed`.
+- **`POST /ingredients/resolve`** (in aggiunta a `GET /ingredients/suggest` della spec): risolve
+  in un colpo i nomi di una ricetta per l'anteprima del modulo. Solo lettura, nessun effetto.
+- **Tag per revisione** (`recipe_version_tags`): una revisione vecchia conserva la sua tassonomia.
+- **`unit_conversions` rinviata a M3**: in M1 nessuna conversione tra unità culinarie
+  («cucchiaio», «spicchio») e unità economiche; le quantità culinarie restano scritte così.
+- **Decilitri** convertiti esattamente in millilitri (l'enum delle unità non ha `dl`).
+- **Formato testo degli ingredienti** condiviso tra modulo e import JSON: sezioni con riga che
+  finisce con «:», alternative con riga che inizia con «oppure», «(facoltativo)».
+- **Cucina, stagioni, tecniche** (spec §7.2) non ancora modellate: nessun dato le richiede in R1.
+- **Limite 100 ricette private** per principal (spec §13.6), con errore `LIMIT_REACHED`.
+- **Eliminazione** delle ricette proprie definitiva finché nessun preventivo o lista le
+  referenzia (arrivano in M3/M4: allora diventerà archiviazione).

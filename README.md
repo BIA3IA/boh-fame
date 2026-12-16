@@ -15,14 +15,14 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | Milestone | Contenuto | Stato |
 | --- | --- | --- |
 | M0 | Fondamenta: monorepo, API, database, sessioni ospite, shell, temi, dati demo | **Fatto** |
-| M1 | Catalogo, ricette proprie, ingredienti, ridimensionamento | Da fare |
+| M1 | Catalogo, ricette proprie, ingredienti, ridimensionamento | **Fatto** |
 | M2 | Importazione da URL (JSON-LD) e revisione | Da fare |
 | M3 | Dispense, prezzi manuali, motore dei costi | Da fare |
 | M4 | Tre proposte, lista della spesa, modalità cucina | Da fare |
 | M5 | Stanze di gruppo e voti | Da fare |
 | M6 | Prima fonte prezzi reale, deploy su VPS, backup | Da fare |
 
-Cosa funziona oggi (M0):
+Cosa funziona oggi (M0–M1):
 
 - Home con le scorciatoie, navigazione mobile (barra in basso) e desktop, tema scuro/chiaro.
 - Sessione ospite creata al primo salvataggio, cookie `HttpOnly`, scadenza dopo 90 giorni di
@@ -31,6 +31,14 @@ Cosa funziona oggi (M0):
 - Negozi: ricerca per comune, CAP o nome. Oggi ci sono solo i due negozi **demo**.
 - Pagina **Fonti**: stato e permessi di ogni fonte. GialloZafferano e Open Prices sono "in
   verifica" e non vengono usati.
+- **Ricette**: catalogo con 18 ricette originali scritte per il progetto, ricerca, filtri per
+  categoria, difficoltà, occasione, tempo e caratteristiche, preset «Zero sbatti» e «Oggi facciamo
+  gli chef», paginazione «Carica altre». I filtri stanno nell'URL.
+- **Dettaglio**: tempi distinti, dosi ridimensionabili (persone, pezzi o peso; mai pezzi→persone),
+  arrotondamenti espliciti per uova e simili, alternative e facoltativi, testo originale.
+- **Ricette tue**: inserimento con ingredienti scritti a mano («200 g di farina», «sale q.b.»,
+  «oppure …», sezioni), anteprima di come vengono letti, versioni immutabili, eliminazione.
+- **Preferiti** per questo browser.
 - Le pagine delle milestone successive dicono esplicitamente che non sono ancora disponibili.
 
 Fonti prezzi: **nessuna fonte reale attiva**. Esistono solo i prezzi demo (dati inventati,
