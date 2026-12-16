@@ -1,0 +1,198 @@
+.wheel {
+  margin: 0;
+  display: grid;
+  gap: var(--space-5);
+  justify-items: center;
+}
+
+@media (min-width: 760px) {
+  .wheel {
+    grid-template-columns: minmax(280px, 420px) minmax(220px, 1fr);
+    align-items: center;
+    justify-items: stretch;
+  }
+  .status {
+    grid-column: 1 / -1;
+  }
+}
+
+.stage {
+  position: relative;
+  width: min(100%, 420px);
+  aspect-ratio: 1;
+  padding-top: 18px;
+}
+
+.disc {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition-property: transform;
+  /* Fast start, long gentle stop: reads as a real wheel losing momentum. */
+  transition-timing-function: cubic-bezier(0.12, 0.72, 0.08, 1);
+  filter: drop-shadow(0 10px 24px rgb(0 0 0 / 0.35));
+  will-change: transform;
+}
+
+.pointer {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 36px;
+  height: 40px;
+  transform: translateX(-50%);
+  z-index: 1;
+  filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.4));
+}
+
+.pointer path {
+  fill: var(--text);
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+
+.stage[data-phase="settled"] .pointer {
+  animation: tick 420ms ease-out 1;
+}
+
+@keyframes tick {
+  30% {
+    transform: translateX(-50%) rotate(-12deg);
+  }
+  60% {
+    transform: translateX(-50%) rotate(6deg);
+  }
+}
+
+.rim {
+  fill: var(--surface-raised);
+  stroke: var(--border);
+  stroke-width: 2;
+}
+
+.empty {
+  fill: var(--surface);
+  stroke: var(--border);
+  stroke-dasharray: 6 6;
+}
+
+.fill0 {
+  fill: var(--primary);
+  background: var(--primary);
+}
+.fill1 {
+  fill: var(--accent);
+  background: var(--accent);
+}
+.fill2 {
+  fill: color-mix(in srgb, var(--primary) 55%, var(--bg));
+  background: color-mix(in srgb, var(--primary) 55%, var(--bg));
+}
+.fill3 {
+  fill: color-mix(in srgb, var(--accent) 55%, var(--bg));
+  background: color-mix(in srgb, var(--accent) 55%, var(--bg));
+}
+
+.disc path {
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+
+.disc path.winnerSlice {
+  stroke: var(--text);
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+
+.label {
+  font-family: var(--font);
+  font-weight: 700;
+  pointer-events: none;
+}
+.text0 {
+  fill: var(--on-primary);
+}
+.text1 {
+  fill: var(--on-accent);
+}
+.text2,
+.text3 {
+  fill: var(--text);
+}
+
+.hub {
+  fill: var(--surface);
+  stroke: var(--border);
+  stroke-width: 3;
+}
+
+.hubDot {
+  fill: var(--accent);
+}
+
+.legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  border: 2px solid transparent;
+  transition: border-color 200ms ease, background-color 200ms ease;
+}
+
+.legend li.legendWinner {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+}
+
+.swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+.legendText {
+  display: grid;
+  min-width: 0;
+}
+
+.legendLabel {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.legendDetail {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.status {
+  margin: 0;
+  min-height: 1.6em;
+  text-align: center;
+  font-size: 1.25rem;
+}
+
+.status strong {
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .disc {
+    transition: none;
+  }
+  .stage[data-phase="settled"] .pointer {
+    animation: none;
+  }
+}
