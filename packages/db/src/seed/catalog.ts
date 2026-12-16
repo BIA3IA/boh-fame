@@ -20,7 +20,9 @@ import type { Database } from "../client.ts";
 import { saveRecipeVersion, recipeContentHash } from "../recipes/save.ts";
 import * as s from "../schema.ts";
 
-export const SEED_DATA_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "seed-data");
+/** Override with BOHFAME_SEED_DATA_DIR when the seed CLI is bundled (production image). */
+export const SEED_DATA_DIR =
+  process.env.BOHFAME_SEED_DATA_DIR ?? join(dirname(fileURLToPath(import.meta.url)), "..", "..", "seed-data");
 
 const IngredientSeed = z.array(
   z.object({

@@ -1,0 +1,13 @@
+# Caddy obtains and renews the HTTPS certificate for {$BOHFAME_DOMAIN} automatically.
+{$BOHFAME_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:3000
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	log {
+		output stdout
+		format json
+	}
+}

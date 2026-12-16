@@ -1,0 +1,83 @@
+# Production stack for one VPS: Postgres, the app, Caddy (HTTPS) and nightly backups.
+#   cp deploy/env.prod.example .env      # then edit it (never commit .env)
+#   docker compose -f compose.prod.yml up -d --build
+# Full guide: docs/deploy.md
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bohfame
+      POSTGRES_DB: bohfame
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?imposta POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bohfame -d bohfame"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    image: boh-fame:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      APP_ORIGIN: https://${BOHFAME_DOMAIN:?imposta BOHFAME_DOMAIN in .env}
+      DATABASE_URL: postgres://bohfame:${POSTGRES_PASSWORD}@db:5432/bohfame
+    depends_on:
+      db:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      BOHFAME_DOMAIN: ${BOHFAME_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+  # Nightly pg_dump into ./backups at BACKUP_HOUR (UTC), keeping BACKUP_KEEP_DAYS days.
+  backup:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: bohfame
+      PGDATABASE: bohfame
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+    volumes:
+      - ./backups:/backups
+      - ./deploy/backup.sh:/usr/local/bin/backup.sh:ro
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        while true; do
+          if [ "$$(date -u +%H)" = "$$(printf %02d "$$BACKUP_HOUR")" ]; then
+            sh /usr/local/bin/backup.sh || echo "backup FAILED"
+            sleep 3600
+          fi
+          sleep 300
+        done
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
