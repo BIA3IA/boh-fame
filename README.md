@@ -4,7 +4,7 @@
 
 Sito web responsive per scegliere cosa cucinare da soli, in coppia o con amici, in base a
 persone, tempo, voglia di cucinare, ingredienti in casa e spesa nel negozio scelto. React +
-TypeScript, API Hono, PostgreSQL. Nessuna installazione e nessun account obbligatorio.
+TypeScript, API Hono, PostgreSQL. Nessuna installazione e nessun account obbligatorio (l'accesso con Google è facoltativo).
 
 La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostamenti in
 [`docs/decisions.md`](docs/decisions.md); fonti di ricette e prezzi in
@@ -46,6 +46,13 @@ Cosa funziona oggi (M0–M2):
   salvata, resta privata e mostra sempre fonte, autore e link all'originale. Le foto restano
   sul sito d'origine. Link già importati non creano doppioni; se la fonte è cambiata, nasce una
   nuova versione.
+- **Accesso con Google** (facoltativo, vedi sotto): da Impostazioni o dal menu «Altro». Chi
+  era ospite diventa un account e tiene tutto; se l'account esisteva già, i dati dell'ospite
+  vi confluiscono. Senza configurazione il sito lo dice e resta tutto da ospite.
+- **Video TikTok**: in `/importa` si incolla il link di un video (anche quello corto di
+  «Condividi»). Leggiamo solo la risposta pubblica oEmbed (didascalia e autore), mai il video,
+  e ne facciamo una bozza dalla didascalia; la ricetta salvata mostra «Da TikTok · @autore ·
+  video originale». Se la didascalia non ha gli ingredienti la bozza lo dice e tiene il link.
 - Le pagine delle milestone successive dicono esplicitamente che non sono ancora disponibili.
 
 Fonti prezzi: **nessuna fonte reale attiva**. Esistono solo i prezzi demo (dati inventati,
@@ -77,6 +84,69 @@ Tutte le variabili, con default e significato, sono in [`.env.example`](.env.exa
 validate in `apps/api/src/config.ts`. In produzione `APP_ORIGIN` deve essere `https://` e
 `DEMO_MODE` è spento salvo richiesta esplicita: il provider demo non può fare da ripiego.
 
+## Accesso con Google
+
+Facoltativo: senza queste variabili il sito funziona solo con sessioni ospite e lo dice
+nelle Impostazioni. Il flusso è OpenID Connect con codice di autorizzazione + PKCE, tutto
+lato server: nel browser non arriva nessun token, solo il cookie di sessione `HttpOnly`.
+
+1. Apri la [Google Cloud Console](https://console.cloud.google.com/) e crea un progetto (o
+   scegline uno), per esempio «Boh, fame.».
+2. **API e servizi → Schermata consenso OAuth** (in alcune versioni «Google Auth Platform →
+   Branding»): tipo di utente **Esterno**, nome dell'app, la tua email di assistenza e di
+   contatto. Ambiti: solo `openid` e `email` (non servono altri). Finché l'app resta «In
+   test», aggiungi tra gli **utenti di prova** gli indirizzi Google tuoi e degli amici: gli
+   altri non potranno entrare. Per uso privato non serve pubblicarla né farla verificare.
+3. **API e servizi → Credenziali → Crea credenziali → ID client OAuth**, tipo **Applicazione
+   web**. In **URI di reindirizzamento autorizzati** aggiungi:
+   - `https://<dominio>/api/v1/auth/google/callback` (produzione, il tuo dominio);
+   - `http://localhost:5173/api/v1/auth/google/callback` (sviluppo in locale con `pnpm dev`).
+
+   Le «origini JavaScript autorizzate» non servono: il browser non parla mai con Google via script.
+4. Copia **ID client** e **Client secret** e impostali nell'ambiente dell'API (mai in un file
+   committato, mai in variabili `VITE_*`):
+
+   ```sh
+   GOOGLE_CLIENT_ID=1234567890-xxxx.apps.googleusercontent.com
+   GOOGLE_CLIENT_SECRET=...            # segreto: solo nell'ambiente del server
+   AUTH_ALLOWED_EMAILS=tu@example.com,amica@example.com   # facoltativo, vedi sotto
+   ```
+
+   `APP_ORIGIN` deve essere esattamente l'origine del sito (`https://<dominio>` in produzione,
+   `http://localhost:5173` in locale): l'URI di ritorno è `${APP_ORIGIN}/api/v1/auth/google/callback`
+   e deve coincidere con quello registrato al punto 3.
+5. Riavvia l'API. In Impostazioni compare «Accedi con Google».
+
+- `AUTH_ALLOWED_EMAILS` (facoltativa): elenco separato da virgole. Se c'è, entrano solo quegli
+  indirizzi (controllato a ogni accesso: togliere un indirizzo blocca gli accessi successivi).
+  Se manca, entra qualsiasi account Google con email verificata ammesso dalla schermata di
+  consenso (in modalità «test», solo gli utenti di prova).
+- Conserviamo solo l'identificativo Google dell'account e l'email (per mostrare «Accesso come …»
+  e per l'elenco ammessi). Niente nome, foto o token.
+- Un account resta finché lo usi; la politica è cancellarlo dopo `ACCOUNT_IDLE_DAYS` giorni
+  senza accessi (default 730, due anni), ma il job di pulizia arriva con M6 (vedi
+  `docs/decisions.md`). Ogni browser resta collegato per 90 giorni dall'ultima visita. «Esci» chiude solo questo browser; «Cancella account e dati» elimina tutto.
+
+## Importare da TikTok e lettura con l'AI (facoltativa)
+
+L'import TikTok non ha bisogno di configurazione: è nel registro delle fonti
+(`docs/sources.md#tiktok`) e usa solo l'endpoint pubblico oEmbed. La bozza nasce da una
+lettura euristica della didascalia, senza AI.
+
+Se vuoi che le didascalie scritte in prosa (senza elenco di ingredienti) vengano lette da
+Claude, servono **due** passi, entrambi espliciti:
+
+1. Imposta la chiave API di Anthropic nell'ambiente dell'API: `ANTHROPIC_API_KEY=...` (dalla
+   [Console Anthropic](https://console.anthropic.com/), segreto: mai nel repository).
+2. Concedi il permesso alla fonte: in `packages/db/src/seed/registry.ts`, nella voce `tiktok`,
+   cambia `permissions` in `{ ...OFF, fetchAllowed: true, storePrivateAllowed: true, sendToAIAllowed: true }`,
+   annota la decisione con la data in `docs/sources.md#tiktok`, poi esegui `pnpm db:seed`
+   (riallinea i permessi nel database).
+
+Con una sola delle due cose l'AI resta spenta. Al modello (`claude-opus-5-5`) mandiamo solo il
+testo della didascalia, mai link, video, immagini o dati dell'utente; la risposta viene
+validata e, se non torna, si usa la lettura euristica. Le bozze lette così lo dicono.
+
 ## Test
 
 ```sh
@@ -88,6 +158,8 @@ pnpm test:e2e      # Playwright contro la build di produzione
 ```
 
 I test d'integrazione creano un database temporaneo per file e lo eliminano alla fine.
+Gli E2E avviano anche un finto provider OpenID (`tests/e2e/fake-oidc.mjs`, al posto di Google)
+e un finto TikTok oEmbed nel server di fixture: nessun test parla con servizi esterni.
 Per gli E2E: `E2E_PORT` sceglie la porta del server di prova (default 4173). Sulla box Drago
 Bianco aggiungere `PLAYWRIGHT_BROWSERS_PATH=/opt/dragobianco/playwright/browsers`; altrove
 `pnpm exec playwright install chromium`.
