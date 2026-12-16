@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest";
+import { D } from "./decimal.ts";
+import { deriveTotalMinutes, formatQuantityIt, parseYield, scaleFactor, scaleLine, type ScalableLine } from "./scaling.ts";
+
+const line = (over: Partial<ScalableLine>): ScalableLine => ({
+  quantityKind: "exact",
+  quantityMin: "200",
+  quantityMax: "200",
+  unit: "g",
+  unitText: null,
+  scaling: "linear",
+  ...over,
+});
+
+describe("parseYield", () => {
+  it.each([
+    ["4 persone", "servings", "4"],
+    ["Dosi per 4 persone", "servings", "4"],
+    ["per 2", "servings", "2"],
+    ["6 porzioni", "servings", "6"],
+    ["4-6 persone", "servings", null],
+    ["12 biscotti", "pieces", "12"],
+    ["1 kg", "weight", "1000"],
+    ["una teglia", "unknown", null],
+    ["", "unknown", null],
+  ])("%s → %s %s", (raw, kind, value) => {
+    const y = parseYield(raw);
+    expect(y.kind).toBe(kind);
+    expect(y.value).toBe(value);
+  });
+
+  it("AC-06: 12 biscotti stays pieces and cannot be scaled by people", () => {
+    const y = parseYield("12 biscotti");
+    expect(y).toEqual({ raw: "12 biscotti", kind: "pieces", value: "12" });
+    expect(scaleFactor(y, { kind: "servings", value: "12" })).toBeNull();
+    expect(scaleFactor(y, { kind: "pieces", value: "24" })?.toString()).toBe("2");
+  });
+
+  it("unknown yield cannot be scaled", () => {
+    expect(scaleFactor(parseYield("una teglia"), { kind: "servings", value: "4" })).toBeNull();
+  });
+});
+
+describe("scaleLine", () => {
+  it("scales linear quantities exactly", () => {
+    expect(scaleLine(line({}), new D("1.5"))).toMatchObject({ kind: "scaled", min: "300", max: "300", rounding: null });
+  });
+
+  it("scales ranges on both ends", () => {
+    expect(scaleLine(line({ quantityKind: "range", quantityMax: "250" }), new D(2))).toMatchObject({ min: "400", max: "500" });
+  });
+
+  it("proposes explicit rounding for indivisible pieces (1,5 uova → 1 or 2)", () => {
+    const r = scaleLine(line({ quantityMin: "1", quantityMax: "1", unit: "piece" }), new D("1.5"));
+    expect(r).toMatchObject({ kind: "scaled", min: "1.5", rounding: { theoretical: "1.5", options: ["1", "2"] } });
+  });
+
+  it("drops a zero rounding option", () => {
+    const r = scaleLine(line({ quantityMin: "1", quantityMax: "1", unit: "piece" }), new D("0.5"));
+    expect(r).toMatchObject({ rounding: { options: ["1"] } });
+  });
+
+  it("keeps fixed quantities", () => {
+    expect(scaleLine(line({ scaling: "fixed", quantityMin: "16", quantityMax: "16" }), new D(3))).toMatchObject({ kind: "fixed", min: "16" });
+  });
+
+  it("manual lines keep the original and show the theoretical value to confirm", () => {
+    expect(scaleLine(line({ scaling: "manual" }), new D(2))).toMatchObject({ kind: "manual", min: "200", theoreticalMin: "400" });
+  });
+
+  it("AC-15: q.b. never becomes a number", () => {
+    expect(scaleLine(line({ quantityKind: "to_taste", quantityMin: null, quantityMax: null, scaling: "to_taste" }), new D(2))).toEqual({ kind: "to_taste" });
+  });
+});
+
+describe("formatQuantityIt", () => {
+  it.each([
+    ["250", "250", "g", null, "250 g"],
+    ["1.5", "1.5", "kg", null, "1,5 kg"],
+    ["333.333333", "333.333333", "g", null, "≈ 333 g"],
+    ["2", "2", "piece", null, "2"],
+    ["1", "1", null, "cucchiaio", "1 cucchiaio"],
+    ["3", "3", null, "cucchiaio", "3 cucchiai"],
+    ["200", "250", "g", null, "200–250 g"],
+  ])("%s %s %s %s → %s", (min, max, unit, unitText, expected) => {
+    expect(formatQuantityIt(min, max, unit as never, unitText)).toBe(expected);
+  });
+});
+
+describe("deriveTotalMinutes", () => {
+  it("keeps a declared total", () => {
+    expect(deriveTotalMinutes({ prepMinutes: 10, cookMinutes: 20, restMinutes: 0, totalMinutes: 25 }, true)).toEqual({ totalMinutes: 25, totalIsDerived: false });
+  });
+  it("does not add phases that may overlap", () => {
+    expect(deriveTotalMinutes({ prepMinutes: 10, cookMinutes: 20, restMinutes: 0, totalMinutes: null }, false).totalMinutes).toBeNull();
+  });
+  it("derives only when sequential and complete", () => {
+    expect(deriveTotalMinutes({ prepMinutes: 10, cookMinutes: 20, restMinutes: 0, totalMinutes: null }, true)).toEqual({ totalMinutes: 30, totalIsDerived: true });
+    expect(deriveTotalMinutes({ prepMinutes: 10, cookMinutes: null, restMinutes: 0, totalMinutes: null }, true).totalMinutes).toBeNull();
+  });
+});
