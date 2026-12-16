@@ -13,6 +13,8 @@ export interface RecipeSourceSeed {
   permissions: SourcePermissions;
   limits: SourceLimits;
   rightsReference: string | null;
+  /** When the evidence in docs/sources.md was last reviewed. */
+  reviewedAt: Date | null;
   parserVersion: string | null;
 }
 
@@ -36,6 +38,7 @@ export const RECIPE_SOURCES: RecipeSourceSeed[] = [
     permissions: { ...OFF, storePrivateAllowed: true, publishMetadataAllowed: true, publishInstructionsAllowed: true, publishImagesAllowed: true },
     limits: DEFAULT_LIMITS,
     rightsReference: "Contenuti scritti dagli utenti di Boh, fame.",
+    reviewedAt: null,
     parserVersion: null,
   },
   {
@@ -47,17 +50,22 @@ export const RECIPE_SOURCES: RecipeSourceSeed[] = [
     permissions: { ...OFF, storePrivateAllowed: true, publishMetadataAllowed: true, publishInstructionsAllowed: true, publishImagesAllowed: true },
     limits: DEFAULT_LIMITS,
     rightsReference: "Testi originali scritti per Boh, fame. (packages/db/seed-data/recipes)",
+    reviewedAt: null,
     parserVersion: null,
   },
   {
     key: "giallozafferano",
     name: "GialloZafferano",
     allowedHosts: ["www.giallozafferano.it", "ricette.giallozafferano.it"],
-    status: "evaluating",
-    permissions: OFF,
+    // Owner's decision (16/12/2026, docs/sources.md#giallozafferano): private use only.
+    // Fetch on the user's request and keep a private copy; nothing is ever published,
+    // photos are only linked, and nothing is sent to AI models.
+    status: "enabled",
+    permissions: { ...OFF, fetchAllowed: true, storePrivateAllowed: true },
     limits: DEFAULT_LIMITS,
     rightsReference: "docs/sources.md#giallozafferano",
-    parserVersion: null,
+    reviewedAt: new Date("2026-12-16T00:00:00Z"),
+    parserVersion: "jsonld-1",
   },
 ];
 

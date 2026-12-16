@@ -12,7 +12,19 @@ export async function seedRegistry(db: Database): Promise<void> {
       .values(src)
       .onConflictDoUpdate({
         target: s.recipeSources.key,
-        set: { name: src.name, allowedHosts: src.allowedHosts, limits: src.limits, updatedAt: sql`now()` },
+        // The registry in code is the policy of record (docs/sources.md): re-seeding applies
+        // status and permission changes decided there. Guests can never change it.
+        set: {
+          name: src.name,
+          allowedHosts: src.allowedHosts,
+          status: src.status,
+          permissions: src.permissions,
+          limits: src.limits,
+          rightsReference: src.rightsReference,
+          reviewedAt: src.reviewedAt,
+          parserVersion: src.parserVersion,
+          updatedAt: sql`now()`,
+        },
       });
   }
   for (const p of PRICE_PROVIDERS) {

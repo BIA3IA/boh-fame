@@ -390,6 +390,104 @@ export const favorites = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// Import (M2) — URL import batches, one item per input, reviewable drafts (spec §8, §19.3)
+// ---------------------------------------------------------------------------
+
+export const importItemStatus = pgEnum("import_item_status", ["queued", "running", "ready", "imported", "duplicate", "failed", "cancelled"]);
+export const recipeDraftStatus = pgEnum("recipe_draft_status", ["ready", "committed", "discarded"]);
+
+/** A request to import several inputs. Its status is derived from its items (spec §22.1). */
+export const importBatches = pgTable(
+  "import_batches",
+  {
+    id: id(),
+    ownerPrincipalId: uuid("owner_principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    /** Curated selection key, or null for pasted URLs. */
+    selection: text("selection"),
+    requestedCount: integer("requested_count").notNull(),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("import_batches_owner_created_idx").on(t.ownerPrincipalId, t.createdAt)],
+);
+
+/** One result per input (spec §19.3). Each item has its own job, so it retries and fails alone. */
+export const importItems = pgTable(
+  "import_items",
+  {
+    id: id(),
+    batchId: uuid("batch_id")
+      .notNull()
+      .references(() => importBatches.id, { onDelete: "cascade" }),
+    ownerPrincipalId: uuid("owner_principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    inputUrl: text("input_url").notNull(),
+    sourceId: uuid("source_id").references(() => recipeSources.id),
+    status: importItemStatus("status").notNull().default("queued"),
+    errorCode: text("error_code"),
+    /** Plain-language reason shown to the user; never a stack trace or a URL with secrets. */
+    errorMessage: text("error_message"),
+    retryable: boolean("retryable").notNull().default(false),
+    draftId: uuid("draft_id").references((): AnyPgColumn => recipeDrafts.id, { onDelete: "set null" }),
+    recipeId: uuid("recipe_id").references(() => recipes.id, { onDelete: "set null" }),
+    jobId: uuid("job_id").references((): AnyPgColumn => jobs.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("import_items_position_uq").on(t.batchId, t.position),
+    index("import_items_owner_idx").on(t.ownerPrincipalId),
+  ],
+);
+
+/**
+ * Extracted recipe waiting for review (spec §8.5). Private to its owner and
+ * never searchable. `import_item_id` is unique: a re-run of the same job after
+ * a crash finds the draft instead of creating a second one (AC-50).
+ */
+export const recipeDrafts = pgTable(
+  "recipe_drafts",
+  {
+    id: id(),
+    ownerPrincipalId: uuid("owner_principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    importItemId: uuid("import_item_id").references((): AnyPgColumn => importItems.id, { onDelete: "set null" }),
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => recipeSources.id),
+    canonicalUrl: text("canonical_url").notNull(),
+    externalId: text("external_id"),
+    author: text("author"),
+    imageUrl: text("image_url"),
+    /** Original fields as found in the page, plus adapter provenance. */
+    extracted: jsonb("extracted").notNull(),
+    /** Per-field original value, derivation method and status (spec §8.4). */
+    resolutions: jsonb("resolutions").notNull().default(sql`'{}'::jsonb`),
+    /** Current editable content (RecipeInput shape). */
+    recipe: jsonb("recipe").notNull(),
+    notes: jsonb("notes").notNull().default(sql`'[]'::jsonb`),
+    /** Hash of the content as extracted (before review): detects unchanged re-imports. */
+    sourceContentHash: text("source_content_hash").notNull(),
+    existingRecipeId: uuid("existing_recipe_id").references(() => recipes.id, { onDelete: "set null" }),
+    committedRecipeId: uuid("committed_recipe_id").references(() => recipes.id, { onDelete: "set null" }),
+    status: recipeDraftStatus("status").notNull().default("ready"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("recipe_drafts_item_uq").on(t.importItemId),
+    index("recipe_drafts_owner_idx").on(t.ownerPrincipalId, t.updatedAt),
+  ],
+);
+
+// ---------------------------------------------------------------------------
 // Jobs, idempotency and audit (spec §19.6)
 // ---------------------------------------------------------------------------
 
