@@ -41,8 +41,8 @@ per presunzione.
 ### open-prices — Open Prices (Open Food Facts)
 
 - Stato: **evaluating**, nessuna capacità.
-- Zone pilota indicate dalla proprietaria: **Milano** e **San Giorgio** (località Tassito; provincia
-  da confermare).
+- Zone pilota indicate dalla proprietaria: **Milano** e **San Giorgio Scarampi (AT)**, località Tassito,
+  vicino a Roccaverano (Langa Astigiana): negozi della zona e dei paesi vicini.
 - Da fare in M6: misurare la copertura su quelle zone e sugli ingredienti del catalogo, verificare
   licenza e campi restituiti, superare il gate della spec §11.8 con un campione di almeno 20
   prodotti.

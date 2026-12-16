@@ -11,7 +11,7 @@ l'implementazione e ogni scostamento, con il motivo.
 | Utenti | Uso privato: la proprietaria e qualche amico. Privacy e permessi restano quelli della specifica |
 | Repository | GitHub privato `BIA3IA/boh-fame` |
 | Ricette | Da GialloZafferano e altri siti pubblici: ~40 classici scelti dall'agente, importati come privati (vedi [`sources.md`](sources.md)) |
-| Zone prezzi | Milano; poi San Giorgio, località Tassito (montagna) |
+| Zone prezzi | Milano; poi San Giorgio Scarampi (AT), località Tassito, vicino a Roccaverano (montagna) |
 | Hosting | VPS della proprietaria con Docker (preparato in M6) |
 
 ## Versioni bloccate (M0)
