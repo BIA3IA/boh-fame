@@ -1,0 +1,555 @@
+import type { ImportBatch, RecipeDetail, RecipeDraft, RecipeInput } from "@boh/contracts";
+import { saveRecipeVersion, schema as s } from "@boh/db";
+import { and, eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { IMPORT_JOB_TYPE, processImportItem } from "../src/import/pipeline.ts";
+import { SourceRateLimiter } from "../src/import/rate-limit.ts";
+import { createImportWorker } from "../src/import/runtime.ts";
+import { type Resolver, SafeFetcher, type Transport } from "../src/import/safe-fetch.ts";
+import type { JobWorker } from "../src/jobs/worker.ts";
+import { Client, createTestContext } from "./harness.ts";
+
+/**
+ * Import flow against a real database, with an in-memory "web" (synthetic pages
+ * written for these tests) injected into the safe fetch client. No real network.
+ */
+
+const GZ = "https://ricette.giallozafferano.it";
+const PUBLIC = "93.184.215.14";
+
+interface FixtureRecipe {
+  name: string;
+  ingredients?: string[];
+  steps?: string[];
+  yield?: string;
+  url?: string;
+}
+const recipePage = (r: FixtureRecipe | FixtureRecipe[]) =>
+  `<!doctype html><html><head><script type="application/ld+json">${JSON.stringify(
+    (Array.isArray(r) ? r : [r]).map((x) => ({
+      "@context": "https://schema.org",
+      "@type": "Recipe",
+      name: x.name,
+      url: x.url,
+      author: { "@type": "Person", name: "Autrice Finta" },
+      image: "https://img.example.it/foto.jpg",
+      recipeYield: x.yield ?? "4 persone",
+      prepTime: "PT10M",
+      cookTime: "PT20M",
+      totalTime: "PT30M",
+      recipeCategory: "Primi piatti",
+      recipeIngredient: x.ingredients ?? ["320 g di spaghetti", "2 spicchi d'aglio", "olio extravergine d'oliva q.b."],
+      recipeInstructions: (x.steps ?? ["Cuocete la pasta.", "Condite."]).map((text) => ({ "@type": "HowToStep", text })),
+    })),
+  )}</script></head><body></body></html>`;
+
+type Route = { status: number; body?: string; headers?: Record<string, string> };
+const web = new Map<string, Route>();
+const fetched: string[] = [];
+const dns = new Map<string, string>();
+const resolver: Resolver = async (host) => [{ address: dns.get(host) ?? PUBLIC, family: 4 }];
+const transport: Transport = async ({ url }) => {
+  fetched.push(url.href);
+  const r = web.get(url.href) ?? { status: 404 };
+  const body = Buffer.from(r.body ?? "");
+  return {
+    status: r.status,
+    headers: { "content-type": "text/html; charset=utf-8", ...r.headers },
+    body: (async function* () {
+      yield body;
+    })(),
+    dispose: () => {},
+  };
+};
+
+let ctx: Awaited<ReturnType<typeof createTestContext>>;
+let clock = new Date();
+let worker: JobWorker;
+const now = () => clock;
+const advance = (ms: number) => {
+  clock = new Date(clock.getTime() + ms);
+};
+
+/** Runs jobs until none is pending, moving the clock past rate limits and backoffs. */
+async function settle(rounds = 12) {
+  for (let i = 0; i < rounds; i++) {
+    await worker.drain();
+    const [{ n } = { n: 0 }] = await ctx.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(s.jobs)
+      .where(sql`${s.jobs.status} in ('queued', 'running')`);
+    if (n === 0) return;
+    advance(16 * 60_000);
+  }
+  throw new Error("jobs did not settle");
+}
+
+beforeAll(async () => {
+  ctx = await createTestContext({ catalog: true });
+  // Jobs get run_at = now() from the database; start the worker clock just after it.
+  clock = new Date(Date.now() + 1_000);
+  worker = createImportWorker({ db: ctx.db, config: ctx.config, now, resolver, transport });
+});
+afterAll(async () => {
+  await ctx.dispose();
+});
+beforeEach(() => {
+  fetched.length = 0;
+});
+
+async function newUser() {
+  const c = new Client(ctx.app);
+  await c.guest();
+  return c;
+}
+
+async function startImport(c: Client, urls: string[]) {
+  const res = await c.req("POST", "/recipe-imports", { urls });
+  expect(res.status).toBe(202);
+  return res.json as ImportBatch;
+}
+
+async function batch(c: Client, id: string) {
+  const res = await c.req("GET", `/recipe-imports/${id}`);
+  expect(res.status).toBe(200);
+  return res.json as ImportBatch;
+}
+
+async function commitDraft(c: Client, draftId: string, edit: (r: RecipeInput) => RecipeInput = (r) => r) {
+  const draft = (await c.req("GET", `/recipe-drafts/${draftId}`)).json as RecipeDraft;
+  return c.req("POST", `/recipe-drafts/${draftId}/commit`, { expectedVersion: draft.version, recipe: edit(draft.recipe as RecipeInput) });
+}
+
+describe("batch import with partial failures (AC-07)", () => {
+  it("keeps the 3 successes and retries only the failed ones", async () => {
+    web.set(`${GZ}/Ok-1.html`, { status: 200, body: recipePage({ name: "Pasta uno" }) });
+    web.set(`${GZ}/Ok-2.html`, { status: 200, body: recipePage({ name: "Pasta due" }) });
+    web.set(`${GZ}/Ok-3.html`, { status: 200, body: recipePage({ name: "Pasta tre" }) });
+    web.set(`${GZ}/Sparita.html`, { status: 404 });
+    web.set(`${GZ}/Lenta.html`, { status: 503 });
+    const c = await newUser();
+    const created = await startImport(c, [`${GZ}/Ok-1.html`, `${GZ}/Ok-2.html`, `${GZ}/Sparita.html`, `${GZ}/Ok-3.html`, `${GZ}/Lenta.html`]);
+    expect(created.status).toBe("running");
+    expect(created.items.map((i) => i.status)).toEqual(["queued", "queued", "queued", "queued", "queued"]);
+
+    await settle();
+    let b = await batch(c, created.id);
+    expect(b.status).toBe("done");
+    expect(b.counts).toMatchObject({ total: 5, ready: 3, failed: 2, pending: 0 });
+    const byUrl = Object.fromEntries(b.items.map((i) => [i.url.replace(GZ, ""), i]));
+    expect(byUrl["/Sparita.html"]).toMatchObject({ status: "failed", errorCode: "RECIPE_NOT_FOUND", retryable: false });
+    expect(byUrl["/Lenta.html"]).toMatchObject({ status: "failed", errorCode: "DEPENDENCY_UNAVAILABLE", retryable: true });
+    expect(byUrl["/Lenta.html"]!.message).not.toMatch(/503|SSRF|HTTP/);
+    // Three attempts with backoff for the temporary failure, one for the others.
+    expect(fetched.filter((u) => u.endsWith("/Lenta.html"))).toHaveLength(3);
+    expect(fetched.filter((u) => u.endsWith("/Sparita.html"))).toHaveLength(1);
+    expect(byUrl["/Ok-1.html"]).toMatchObject({ status: "ready", title: "Pasta uno", sourceName: "GialloZafferano" });
+    const readyDrafts = b.items.filter((i) => i.status === "ready").map((i) => i.draftId);
+
+    web.set(`${GZ}/Lenta.html`, { status: 200, body: recipePage({ name: "Pasta lenta" }) });
+    fetched.length = 0;
+    const retried = (await c.req("POST", `/recipe-imports/${created.id}/retry`, {})).json as ImportBatch;
+    expect(retried.items.find((i) => i.url.endsWith("/Lenta.html"))!.status).toBe("queued");
+    expect(retried.items.find((i) => i.url.endsWith("/Sparita.html"))!.status).toBe("failed");
+    await settle();
+    b = await batch(c, created.id);
+    expect(b.counts).toMatchObject({ ready: 4, failed: 1 });
+    // Successes were neither fetched again nor replaced.
+    expect(fetched).toEqual([`${GZ}/Lenta.html`]);
+    expect(b.items.filter((i) => i.status === "ready" && !i.url.endsWith("/Lenta.html")).map((i) => i.draftId)).toEqual(readyDrafts);
+  });
+
+  it("counts repeated links once and refuses more than 20 pasted links", async () => {
+    const c = await newUser();
+    const b = await startImport(c, [`${GZ}/Ok-1.html`, `${GZ}/Ok-1.html#commenti`, `${GZ}/Ok-1.html?utm_source=x`]);
+    expect(b.items).toHaveLength(1);
+    await c.req("POST", `/recipe-imports/${b.id}/cancel`, {});
+    const many = Array.from({ length: 21 }, (_, i) => `${GZ}/R${i}.html`);
+    const res = await c.req("POST", "/recipe-imports", { urls: many });
+    expect(res.status).toBe(422);
+  });
+});
+
+describe("dedupe and revisions (AC-08)", () => {
+  it("does not duplicate the same URL in the same scope and adds a revision when the source changed", async () => {
+    const url = `${GZ}/Dedupe.html`;
+    web.set(url, { status: 200, body: recipePage({ name: "Sugo semplice", ingredients: ["400 g di passata di pomodoro", "sale q.b."] }) });
+    const c = await newUser();
+    let b = await startImport(c, [url]);
+    await settle();
+    b = await batch(c, b.id);
+    const commit = await commitDraft(c, b.items[0]!.draftId!);
+    expect(commit.status).toBe(201);
+    expect(commit.json.outcome).toBe("created");
+    const recipeId = commit.json.recipeId as string;
+    const v1 = (await c.req("GET", `/recipes/${recipeId}`)).json as RecipeDetail;
+
+    // Same content again, even with tracking parameters: already there, no draft.
+    b = await startImport(c, [`${url}?utm_medium=social`]);
+    await settle();
+    b = await batch(c, b.id);
+    expect(b.items[0]).toMatchObject({ status: "duplicate", errorCode: "ALREADY_IMPORTED", recipeId, draftId: null });
+
+    // The source changed: a draft that updates the existing recipe.
+    web.set(url, { status: 200, body: recipePage({ name: "Sugo semplice", ingredients: ["500 g di passata di pomodoro", "sale q.b.", "basilico q.b."] }) });
+    b = await startImport(c, [url]);
+    await settle();
+    b = await batch(c, b.id);
+    expect(b.items[0]).toMatchObject({ status: "ready", updatesExisting: true });
+    const revised = await commitDraft(c, b.items[0]!.draftId!);
+    expect(revised.status).toBe(200);
+    expect(revised.json).toMatchObject({ recipeId, outcome: "revised" });
+
+    const recipes = await ctx.db.select().from(s.recipes).where(eq(s.recipes.canonicalUrl, url));
+    expect(recipes).toHaveLength(1);
+    const after = (await c.req("GET", `/recipes/${recipeId}`)).json as RecipeDetail;
+    expect(after.versions.map((v) => v.revision)).toEqual([2, 1]);
+    expect(after.ingredients).toHaveLength(3);
+    // The old revision is untouched.
+    const old = (await c.req("GET", `/recipes/${recipeId}/versions/${v1.currentVersion.id}`)).json as RecipeDetail;
+    expect(old.ingredients.map((l) => l.rawText)).toEqual(v1.ingredients.map((l) => l.rawText));
+    expect(old.ingredients[0]!.quantityMin).toBe("400");
+
+    // Another person importing the same URL gets their own private copy.
+    const other = await newUser();
+    let ob = await startImport(other, [url]);
+    await settle();
+    ob = await batch(other, ob.id);
+    expect(ob.items[0]).toMatchObject({ status: "ready", updatesExisting: false });
+  });
+
+  it("returns the same recipe when a draft is committed twice, even concurrently", async () => {
+    const url = `${GZ}/Doppio.html`;
+    web.set(url, { status: 200, body: recipePage({ name: "Doppio click" }) });
+    const c = await newUser();
+    let b = await startImport(c, [url]);
+    await settle();
+    b = await batch(c, b.id);
+    const draftId = b.items[0]!.draftId!;
+    const [a, bb] = await Promise.all([commitDraft(c, draftId), commitDraft(c, draftId)]);
+    expect([a.status, bb.status].sort()).toEqual([200, 201]);
+    expect(a.json.recipeId).toBe(bb.json.recipeId);
+    expect(await ctx.db.select().from(s.recipes).where(eq(s.recipes.canonicalUrl, url))).toHaveLength(1);
+  });
+});
+
+describe("review and commit", () => {
+  it("lets the owner fix the draft with version control, then saves a private recipe with provenance", async () => {
+    const url = `${GZ}/Revisione.html`;
+    web.set(url, { status: 200, body: recipePage({ name: "Pasta da rivedere", yield: "una pentola" }) });
+    const c = await newUser();
+    let b = await startImport(c, [url]);
+    await settle();
+    b = await batch(c, b.id);
+    const draftId = b.items[0]!.draftId!;
+    const draft = (await c.req("GET", `/recipe-drafts/${draftId}`)).json as RecipeDraft;
+    expect(draft).toMatchObject({ status: "ready", sourceKey: "giallozafferano", author: "Autrice Finta", imageUrl: "https://img.example.it/foto.jpg", canonicalUrl: url });
+    expect(draft.resolutions.yield).toMatchObject({ status: "unresolved", original: "una pentola" });
+    expect(draft.resolutions.categories).toMatchObject({ status: "inferred" });
+    expect(draft.notes.some((n) => n.field === "yield" && n.level === "warning")).toBe(true);
+    const recipe = draft.recipe as RecipeInput;
+    expect(recipe.categories).toEqual(["primi"]);
+
+    const fixed = { ...recipe, title: "Pasta rivista", yield: { raw: "4 persone", kind: "servings" as const, value: "4" } };
+    const patched = await c.req("PATCH", `/recipe-drafts/${draftId}`, { expectedVersion: draft.version, recipe: fixed });
+    expect(patched.status).toBe(200);
+    expect((patched.json as RecipeDraft).version).toBe(draft.version + 1);
+    const stale = await c.req("PATCH", `/recipe-drafts/${draftId}`, { expectedVersion: draft.version, recipe: fixed });
+    expect(stale.status).toBe(409);
+    expect(stale.json.error.code).toBe("VERSION_CONFLICT");
+    const invalid = await c.req("PATCH", `/recipe-drafts/${draftId}`, { expectedVersion: draft.version + 1, recipe: { ...fixed, ingredients: [] } });
+    expect(invalid.status).toBe(422);
+
+    const commit = await c.req("POST", `/recipe-drafts/${draftId}/commit`, { expectedVersion: draft.version + 1, recipe: fixed });
+    expect(commit.status).toBe(201);
+    const detail = (await c.req("GET", `/recipes/${commit.json.recipeId}`)).json as RecipeDetail;
+    expect(detail).toMatchObject({
+      title: "Pasta rivista",
+      visibility: "private",
+      isOwn: true,
+      attribution: { sourceKey: "giallozafferano", sourceName: "GialloZafferano", author: "Autrice Finta", url },
+      imageUrl: "https://img.example.it/foto.jpg",
+      capabilities: { canShowInstructions: true, canScale: true },
+    });
+    expect(detail.steps!.map((st) => st.text)).toEqual(["Cuocete la pasta.", "Condite."]);
+    const [version] = await ctx.db.select().from(s.recipeVersions).where(eq(s.recipeVersions.recipeId, commit.json.recipeId));
+    expect(version!.provenance).toMatchObject({ kind: "import", adapter: "jsonld", adapterVersion: "jsonld-1", parserVersion: "jsonld-1", sourceKey: "giallozafferano" });
+    expect((version!.provenance as { importedAt: string }).importedAt).toMatch(/^\d{4}-/);
+    const [r] = await ctx.db.select().from(s.recipes).where(eq(s.recipes.id, commit.json.recipeId));
+    expect(r).toMatchObject({ externalId: "/Revisione.html", canonicalUrl: url });
+
+    const after = (await c.req("GET", `/recipe-drafts/${draftId}`)).json as RecipeDraft;
+    expect(after).toMatchObject({ status: "committed", committedRecipeId: commit.json.recipeId });
+    expect((await c.req("PATCH", `/recipe-drafts/${draftId}`, { expectedVersion: after.version, recipe: fixed })).status).toBe(409);
+    const item = (await batch(c, b.id)).items[0]!;
+    expect(item).toMatchObject({ status: "imported", recipeId: commit.json.recipeId, title: "Pasta rivista" });
+  });
+
+  it("classifies pages without a recipe, with several recipes, and blocked pages", async () => {
+    web.set(`${GZ}/Articolo.html`, { status: 200, body: "<html><body>Solo testo</body></html>" });
+    web.set(`${GZ}/Raccolta.html`, { status: 200, body: recipePage([{ name: "A", url: `${GZ}/A.html` }, { name: "B", url: `${GZ}/B.html` }]) });
+    web.set(`${GZ}/Bloccata.html`, { status: 403 });
+    web.set(`${GZ}/Rimbalzo.html`, { status: 302, headers: { location: "https://www.giallozafferano.it/altro" } });
+    dns.set("www.giallozafferano.it", "10.0.0.8");
+    const c = await newUser();
+    let b = await startImport(c, [`${GZ}/Articolo.html`, `${GZ}/Raccolta.html`, `${GZ}/Bloccata.html`, `${GZ}/Rimbalzo.html`]);
+    await settle();
+    b = await batch(c, b.id);
+    expect(b.items.map((i) => [i.errorCode, i.retryable])).toEqual([
+      ["RECIPE_NOT_FOUND", false],
+      ["MULTIPLE_RECIPES", false],
+      ["FETCH_BLOCKED", false],
+      ["FETCH_BLOCKED", false],
+    ]);
+    // A block is never retried or worked around.
+    expect(fetched.filter((u) => u.endsWith("/Bloccata.html"))).toHaveLength(1);
+    expect(fetched.some((u) => u.includes("www.giallozafferano.it"))).toBe(false);
+    dns.delete("www.giallozafferano.it");
+  });
+});
+
+describe("source policy (AC-09, AC-10)", () => {
+  it("refuses unsupported, unsafe and disabled sources at once, without fetching or queueing", async () => {
+    const c = await newUser();
+    const jobsBefore = (await ctx.db.select().from(s.jobs)).length;
+    await ctx.db.update(s.recipeSources).set({ status: "disabled" }).where(eq(s.recipeSources.key, "giallozafferano"));
+    try {
+      const b = await startImport(c, [
+        `${GZ}/Ok-1.html`,
+        "https://www.sito-sconosciuto.it/ricetta",
+        "http://ricette.giallozafferano.it/Ok-1.html",
+        "https://169.254.169.254/latest/meta-data",
+        "ciao",
+      ]);
+      expect(b.status).toBe("done");
+      expect(b.items.map((i) => i.errorCode)).toEqual(["SOURCE_DISABLED", "UNSUPPORTED_SOURCE", "FETCH_BLOCKED", "FETCH_BLOCKED", "VALIDATION_FAILED"]);
+      expect(b.items[0]!.message).toMatch(/a mano/);
+      expect(b.items[1]!.message).toBe("Questo sito non è ancora importabile. Puoi salvare il link o inserire una tua ricetta.");
+      expect(b.items.every((i) => !/SSRF|DNS|HTTP/.test(i.message ?? ""))).toBe(true);
+      await settle();
+      expect(fetched).toEqual([]);
+      expect((await ctx.db.select().from(s.jobs)).length).toBe(jobsBefore);
+    } finally {
+      await ctx.db.update(s.recipeSources).set({ status: "enabled" }).where(eq(s.recipeSources.key, "giallozafferano"));
+    }
+  });
+
+  it("stops a queued item if the source is disabled before it runs", async () => {
+    const c = await newUser();
+    const b = await startImport(c, [`${GZ}/Ok-2.html`]);
+    await ctx.db.update(s.recipeSources).set({ status: "degraded" }).where(eq(s.recipeSources.key, "giallozafferano"));
+    try {
+      await settle();
+      expect((await batch(c, b.id)).items[0]).toMatchObject({ status: "failed", errorCode: "SOURCE_DISABLED" });
+      expect(fetched).toEqual([]);
+    } finally {
+      await ctx.db.update(s.recipeSources).set({ status: "enabled" }).where(eq(s.recipeSources.key, "giallozafferano"));
+    }
+  });
+
+  it("never exposes instructions or photos of a source that does not allow publishing them", async () => {
+    const [gz] = await ctx.db.select().from(s.recipeSources).where(eq(s.recipeSources.key, "giallozafferano"));
+    // Simulate an operator publishing only the metadata of an imported recipe.
+    const recipeId = await ctx.db.transaction(async (tx) => {
+      const [r] = await tx
+        .insert(s.recipes)
+        .values({ visibility: "public_curated", sourceId: gz!.id, canonicalUrl: `${GZ}/Pubblica.html`, slug: "pubblica", status: "ready" })
+        .returning({ id: s.recipes.id });
+      await saveRecipeVersion(tx, {
+        recipeId: r!.id,
+        revision: 1,
+        principalId: null,
+        author: "Autrice Finta",
+        imageUrl: "https://img.example.it/pubblica.jpg",
+        input: {
+          title: "Ricetta pubblica di prova",
+          description: null,
+          yield: { raw: "2 persone", kind: "servings", value: "2" },
+          times: { prepMinutes: null, cookMinutes: null, restMinutes: null, activeMinutes: null, totalMinutes: null, totalIsDerived: false },
+          difficulty: "easy",
+          categories: [],
+          occasions: [],
+          attributes: [],
+          ingredients: [{ rawText: "1 uovo", section: null, name: "uovo", ingredientId: null, quantityKind: "exact", quantityMin: "1", quantityMax: "1", unit: "piece", unitText: null, preparationNote: null, optional: false, alternativeGroup: null, scaling: "linear" }],
+          steps: [{ section: null, text: "Passaggio riservato.", timerSeconds: null }],
+        },
+      });
+      return r!.id;
+    });
+    const anon = new Client(ctx.app);
+    const detail = (await anon.req("GET", `/recipes/${recipeId}`)).json as RecipeDetail;
+    expect(detail.steps).toBeNull();
+    expect(detail.imageUrl).toBeNull();
+    expect(detail.capabilities).toMatchObject({ canShowInstructions: false, canShowImage: false });
+    expect(detail.attribution).toMatchObject({ sourceName: "GialloZafferano", author: "Autrice Finta", url: `${GZ}/Pubblica.html` });
+    const list = (await anon.req("GET", "/recipes?q=pubblica")).json;
+    expect(list.items[0].imageUrl).toBeNull();
+    expect(JSON.stringify(list)).not.toContain("Passaggio riservato");
+    await ctx.db.delete(s.recipes).where(eq(s.recipes.id, recipeId));
+  });
+
+  it("keeps imported recipes private: invisible to other people and to the public catalog", async () => {
+    const url = `${GZ}/Privata.html`;
+    web.set(url, { status: 200, body: recipePage({ name: "Ricetta privatissima" }) });
+    const c = await newUser();
+    let b = await startImport(c, [url]);
+    await settle();
+    b = await batch(c, b.id);
+    const draftId = b.items[0]!.draftId!;
+    const recipeId = (await commitDraft(c, draftId)).json.recipeId as string;
+
+    const other = await newUser();
+    const anon = new Client(ctx.app);
+    expect((await other.req("GET", `/recipes/${recipeId}`)).status).toBe(404);
+    expect((await anon.req("GET", `/recipes/${recipeId}`)).status).toBe(404);
+    expect(JSON.stringify((await anon.req("GET", "/recipes?q=privatissima")).json.items)).toBe("[]");
+    expect((await other.req("GET", `/recipe-imports/${b.id}`)).status).toBe(404);
+    expect((await other.req("GET", `/recipe-drafts/${draftId}`)).status).toBe(404);
+    expect((await other.req("POST", `/recipe-drafts/${draftId}/commit`, { expectedVersion: 0, recipe: {} })).status).toBe(422);
+    expect((await other.req("POST", `/recipe-imports/${b.id}/cancel`, {})).status).toBe(404);
+    expect((await other.req("POST", `/recipe-imports/${b.id}/retry`, {})).status).toBe(404);
+    expect((await other.req("GET", "/recipe-imports/non-un-id")).status).toBe(404);
+    expect((await anon.req("POST", "/recipe-imports", { urls: [url] })).status).toBe(401);
+    expect((await anon.req("GET", "/recipe-imports")).json).toEqual({ items: [] });
+    // The owner's list shows their batch.
+    expect((await c.req("GET", "/recipe-imports")).json.items.map((x: { id: string }) => x.id)).toContain(b.id);
+  });
+});
+
+describe("worker crash and lease expiry (AC-50)", () => {
+  async function queuedJob(c: Client, url: string) {
+    const b = await startImport(c, [url]);
+    const [item] = await ctx.db.select().from(s.importItems).where(eq(s.importItems.batchId, b.id));
+    return { batchId: b.id, itemId: item!.id, jobId: item!.jobId! };
+  }
+
+  it("recovers a job abandoned by a crashed worker after the lease expires", async () => {
+    const url = `${GZ}/Crash-1.html`;
+    web.set(url, { status: 200, body: recipePage({ name: "Dopo il crash" }) });
+    const c = await newUser();
+    const { batchId, jobId } = await queuedJob(c, url);
+    const claimed = await worker.claim();
+    expect(claimed!.id).toBe(jobId);
+    // The worker dies here. Nothing happens until the lease expires.
+    expect(await worker.drain()).toBe(0);
+    advance(61_000);
+    await settle();
+    const [job] = await ctx.db.select().from(s.jobs).where(eq(s.jobs.id, jobId));
+    expect(job).toMatchObject({ status: "succeeded", attempts: 2 });
+    expect((await batch(c, batchId)).items[0]!.status).toBe("ready");
+  });
+
+  it("does not duplicate the draft when the crash happens after it was written", async () => {
+    const url = `${GZ}/Crash-2.html`;
+    web.set(url, { status: 200, body: recipePage({ name: "Scritta poi crash" }) });
+    const c = await newUser();
+    const { batchId, itemId, jobId } = await queuedJob(c, url);
+    const claimed = await worker.claim();
+    expect(claimed!.id).toBe(jobId);
+    // Same work the worker would do, then a crash before the job is marked done.
+    const fetcher = new SafeFetcher({ userAgent: "t", resolver, transport });
+    await processImportItem({ db: ctx.db, fetcher, limiter: new SourceRateLimiter(), now }, itemId, claimed!.attempts, claimed!.maxAttempts);
+    // Simulate the crash window: the item is still "running" from the job's point of view.
+    await ctx.db.update(s.importItems).set({ status: "running" }).where(eq(s.importItems.id, itemId));
+    advance(61_000);
+    await settle();
+    const drafts = await ctx.db.select().from(s.recipeDrafts).where(eq(s.recipeDrafts.importItemId, itemId));
+    expect(drafts).toHaveLength(1);
+    const [job] = await ctx.db.select().from(s.jobs).where(eq(s.jobs.id, jobId));
+    expect(job!.status).toBe("succeeded");
+    expect((await batch(c, batchId)).items[0]).toMatchObject({ status: "ready", draftId: drafts[0]!.id });
+  });
+
+  it("ignores the late outcome of a worker that lost its lease (fencing)", async () => {
+    const url = `${GZ}/Crash-3.html`;
+    web.set(url, { status: 200, body: recipePage({ name: "Due worker" }) });
+    const c = await newUser();
+    const { jobId } = await queuedJob(c, url);
+    const slow = await worker.claim();
+    advance(61_000);
+    await worker.drain(); // the second worker takes over and completes
+    await worker.execute(slow!); // the first one wakes up late
+    const [job] = await ctx.db.select().from(s.jobs).where(eq(s.jobs.id, jobId));
+    expect(job).toMatchObject({ status: "succeeded", attempts: 2 });
+    expect(await ctx.db.select().from(s.recipeDrafts).where(sql`${s.recipeDrafts.canonicalUrl} = ${url}`)).toHaveLength(1);
+  });
+
+  it("gives up with a classified failure when the lease expires on the last attempt", async () => {
+    const c = await newUser();
+    const { batchId, jobId } = await queuedJob(c, `${GZ}/Mai.html`);
+    await ctx.db.update(s.jobs).set({ attempts: 3 }).where(eq(s.jobs.id, jobId));
+    // attempts is already at the maximum: a crash on that attempt must not loop forever.
+    await ctx.db.update(s.jobs).set({ status: "running", leaseUntil: new Date(clock.getTime() - 1) }).where(eq(s.jobs.id, jobId));
+    await settle();
+    const [job] = await ctx.db.select().from(s.jobs).where(eq(s.jobs.id, jobId));
+    expect(job!.status).toBe("failed");
+    expect((await batch(c, batchId)).items[0]).toMatchObject({ status: "failed", retryable: true });
+  });
+});
+
+describe("cancel, polling and the curated selection", () => {
+  it("cancels what is still waiting and keeps what is done", async () => {
+    web.set(`${GZ}/Prima.html`, { status: 200, body: recipePage({ name: "Prima" }) });
+    const c = await newUser();
+    const b = await startImport(c, [`${GZ}/Prima.html`, `${GZ}/Seconda.html`, `${GZ}/Terza.html`]);
+    await worker.runOnce();
+    const cancelled = (await c.req("POST", `/recipe-imports/${b.id}/cancel`, {})).json as ImportBatch;
+    expect(cancelled.status).toBe("cancelled");
+    expect(cancelled.items.map((i) => i.status)).toEqual(["ready", "cancelled", "cancelled"]);
+    fetched.length = 0;
+    await settle();
+    expect(fetched).toEqual([]);
+    const jobs = await ctx.db.select().from(s.jobs).where(and(eq(s.jobs.type, IMPORT_JOB_TYPE), eq(s.jobs.status, "cancelled")));
+    expect(jobs.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("answers 304 to polling when nothing changed", async () => {
+    const c = await newUser();
+    const b = await startImport(c, ["https://www.sito-sconosciuto.it/x"]);
+    const first = await c.req("GET", `/recipe-imports/${b.id}`);
+    const etag = first.headers.get("etag")!;
+    const again = await c.req("GET", `/recipe-imports/${b.id}`, undefined, { "if-none-match": etag });
+    expect(again.status).toBe(304);
+  });
+
+  it("offers the curated selection and queues it as one private batch", async () => {
+    const sel = (await new Client(ctx.app).req("GET", "/recipe-imports/selections")).json;
+    const gz = sel.items.find((x: { key: string }) => x.key === "giallozafferano-classici");
+    expect(gz.available).toBe(true);
+    expect(gz.recipes.length).toBeGreaterThanOrEqual(35);
+    expect(gz.recipes.every((r: { url: string }) => r.url.startsWith(`${GZ}/`))).toBe(true);
+
+    const c = await newUser();
+    const res = await c.req("POST", "/recipe-imports", { selection: "giallozafferano-classici" }, { "idempotency-key": "sel-1" });
+    expect(res.status).toBe(202);
+    const b = res.json as ImportBatch;
+    expect(b.selection).toBe("giallozafferano-classici");
+    expect(b.items).toHaveLength(gz.recipes.length);
+    expect(b.items.every((i) => i.status === "queued")).toBe(true);
+    // Retrying the same click does not create a second batch.
+    const again = await c.req("POST", "/recipe-imports", { selection: "giallozafferano-classici" }, { "idempotency-key": "sel-1" });
+    expect(again.json.id).toBe(b.id);
+    await c.req("POST", `/recipe-imports/${b.id}/cancel`, {});
+    expect((await c.req("POST", "/recipe-imports", { selection: "altro" })).status).toBe(422);
+  });
+
+  it("respects the per-source rate limit by deferring, not failing", async () => {
+    const c = await newUser();
+    const urls = Array.from({ length: 8 }, (_, i) => `${GZ}/Ritmo-${i}.html`);
+    for (const u of urls) web.set(u, { status: 200, body: recipePage({ name: u }) });
+    const b = await startImport(c, urls);
+    advance(61_000); // fresh window
+    await worker.drain();
+    expect(fetched).toHaveLength(6);
+    const mid = await batch(c, b.id);
+    expect(mid.counts.pending).toBe(2);
+    await settle();
+    expect((await batch(c, b.id)).counts.ready).toBe(8);
+    const [{ attempts } = { attempts: 0 }] = await ctx.db
+      .select({ attempts: sql<number>`max(${s.jobs.attempts})::int` })
+      .from(s.jobs)
+      .innerJoin(s.importItems, eq(s.importItems.jobId, s.jobs.id))
+      .where(eq(s.importItems.batchId, b.id));
+    expect(attempts).toBe(1);
+  });
+});

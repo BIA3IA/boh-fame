@@ -17,8 +17,8 @@ export async function withIdempotency<T>(
   principalId: string,
   operation: string,
   payload: unknown,
-  run: () => Promise<{ status: 200 | 201; body: T }>,
-): Promise<{ status: 200 | 201; body: T }> {
+  run: () => Promise<{ status: 200 | 201 | 202; body: T }>,
+): Promise<{ status: 200 | 201 | 202; body: T }> {
   const key = c.req.header("idempotency-key");
   if (!key) return run();
   if (key.length > 128) throw new AppError(400, "BAD_REQUEST", "Idempotency-Key troppo lunga.");
@@ -35,7 +35,7 @@ export async function withIdempotency<T>(
     if (existing.payloadHash !== payloadHash) {
       throw new AppError(422, "VALIDATION_FAILED", "Questa chiave è già stata usata per una richiesta diversa.");
     }
-    return { status: existing.statusCode as 200 | 201, body: existing.response as T };
+    return { status: existing.statusCode as 200 | 201 | 202, body: existing.response as T };
   }
 
   const result = await run();

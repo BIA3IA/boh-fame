@@ -7,6 +7,7 @@ import { Hono } from "hono";
 import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import type { AppEnv } from "./http/env.ts";
+import { createImportWorker } from "./import/runtime.ts";
 
 const config = loadConfig();
 const { db, close } = createDb(config.DATABASE_URL);
@@ -25,12 +26,25 @@ if (config.WEB_DIST_DIR) {
   app.get("*", (c) => (c.req.path.startsWith("/api/") ? c.notFound() : c.html(indexHtml)));
 }
 
+// Import jobs run in this process (spec §22.1: one worker, no Redis).
+const worker = config.IMPORT_WORKER_ENABLED
+  ? createImportWorker({
+      db,
+      config,
+      onError: (err) => console.error(JSON.stringify({ level: "error", msg: "job_error", error: err instanceof Error ? err.message : String(err) })),
+    })
+  : null;
+if (config.IMPORT_TEST_UPSTREAM) {
+  console.warn(JSON.stringify({ level: "warn", msg: "import fetches go to the test upstream", upstream: config.IMPORT_TEST_UPSTREAM }));
+}
+worker?.start();
+
 const server = serve({ fetch: app.fetch, port: config.PORT, hostname: "0.0.0.0" }, (info) => {
   console.log(JSON.stringify({ level: "info", msg: "listening", port: info.port, demoMode: config.DEMO_MODE }));
 });
 
 const shutdown = () => {
-  server.close(() => void close().finally(() => process.exit(0)));
+  void (worker?.stop() ?? Promise.resolve()).finally(() => server.close(() => void close().finally(() => process.exit(0))));
 };
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

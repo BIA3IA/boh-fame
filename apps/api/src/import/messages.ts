@@ -1,0 +1,32 @@
+import type { ErrorCode } from "@boh/contracts";
+
+/**
+ * Plain-Italian reasons for each import outcome (spec §5.6, §8.7). No technical
+ * words: every message says what happened and what the user can do.
+ */
+export const IMPORT_MESSAGES = {
+  invalidUrl: "Questo non sembra un indirizzo web: copia il link dalla barra del browser.",
+  unsafeUrl: "Possiamo aprire solo indirizzi pubblici che iniziano con https://.",
+  unsupported: "Questo sito non è ancora importabile. Puoi salvare il link o inserire una tua ricetta.",
+  disabled: (source: string) => `Le importazioni da ${source} sono sospese. Puoi inserire la ricetta a mano.`,
+  blocked: "Il sito non ci ha lasciato leggere la pagina, e non insistiamo. Puoi inserire la ricetta a mano.",
+  unreachable: "Non riusciamo a raggiungere il sito in modo sicuro. Controlla il link.",
+  timeout: "Il sito non ha risposto in tempo. Riprova tra poco.",
+  busy: "Il sito è occupato in questo momento. Riprova tra qualche minuto.",
+  notFoundPage: "Questa pagina non esiste (più). Controlla il link.",
+  notRecipe: "In questa pagina non abbiamo trovato una ricetta leggibile. Puoi inserirla a mano.",
+  tooLarge: "La pagina è troppo grande per essere letta.",
+  notHtml: "Questo link non porta a una pagina di ricetta.",
+  multiple: "Questa pagina contiene più ricette: apri quella che ti interessa e incolla il suo link.",
+  parse: "Abbiamo trovato la ricetta ma non riusciamo a leggerla. Puoi inserirla a mano.",
+  already: "È già tra le tue ricette, uguale.",
+  retrying: "Il sito non ha risposto: riproviamo tra poco.",
+  internal: "Qualcosa è andato storto da parte nostra. Riprova.",
+} as const;
+
+export interface ItemFailure {
+  code: ErrorCode;
+  message: string;
+  /** Whether a manual "Riprova" can help. */
+  retryable: boolean;
+}

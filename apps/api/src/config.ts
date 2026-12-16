@@ -21,6 +21,14 @@ const EnvSchema = z.object({
   QUOTE_RECHECK_MINUTES: z.coerce.number().int().min(1).default(30),
   IMPORT_MAX_URLS: z.coerce.number().int().min(1).max(20).default(20),
   IMPORT_MAX_BYTES: z.coerce.number().int().min(1024).default(5 * 1024 * 1024),
+  /** In-process job worker (imports). Off only for special deployments; tests drive it directly. */
+  IMPORT_WORKER_ENABLED: bool.default(true),
+  /**
+   * Tests only: send every validated import fetch to this local fixture server
+   * (http, same path). URL validation and host allowlists still apply to the
+   * original address. Refused in production.
+   */
+  IMPORT_TEST_UPSTREAM: z.url().optional(),
   PROVIDER_REFRESH_ENABLED: bool.default(false),
   /** Off unless explicitly enabled: demo data must never be a production fallback. */
   DEMO_MODE: bool.default(false),
@@ -44,6 +52,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const secureCookies = cfg.APP_ORIGIN.startsWith("https://");
   if (cfg.NODE_ENV === "production" && !secureCookies) {
     throw new Error("In produzione APP_ORIGIN deve essere https://");
+  }
+  if (cfg.NODE_ENV === "production" && cfg.IMPORT_TEST_UPSTREAM) {
+    throw new Error("IMPORT_TEST_UPSTREAM è solo per i test e non può essere usata in produzione");
   }
   return {
     ...cfg,
