@@ -42,6 +42,7 @@
 
 .editor {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   padding: var(--space-4);
   border-radius: var(--radius-l);
@@ -67,6 +68,16 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
+}
+
+.places > * {
+  min-width: 0;
+}
+
+.places select,
+.places input {
+  width: 100%;
+  min-width: 0;
 }
 
 .check {

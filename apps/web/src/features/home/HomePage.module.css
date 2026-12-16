@@ -64,6 +64,7 @@
 
 .scopri {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   max-width: 760px;
   margin-bottom: var(--space-6);
