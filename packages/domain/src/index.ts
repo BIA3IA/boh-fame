@@ -11,3 +11,8 @@ export const ENGINE_VERSION = "1";
 export * from "./cost/engine.ts";
 export * from "./cost/rounding.ts";
 export * from "./cost/time.ts";
+export * from "./lists/departments.ts";
+export * from "./lists/build.ts";
+export * from "./lists/diff.ts";
+export * from "./search/rank.ts";
+export * from "./search/surprise.ts";
