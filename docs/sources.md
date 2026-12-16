@@ -15,16 +15,31 @@ per presunzione.
 
 ### giallozafferano
 
-- Stato: **evaluating**, tutti i permessi a `false`.
+- Stato: **enabled** dal 16/12/2026, solo `fetchAllowed` e `storePrivateAllowed`.
+  `publishMetadataAllowed`, `publishContentAllowed`, `sendToAIAllowed` e le immagini restano
+  `false`. Parser `jsonld-1`.
 - Host ammessi: `www.giallozafferano.it`, `ricette.giallozafferano.it`.
 - Evidenza: le condizioni consultate nella stesura della specifica contengono limiti alla
   riproduzione/pubblicazione e una clausola sull'estrazione per sistemi AI (spec §8.2, [S03]).
-- Decisione della proprietaria (16/12/2026): uso **privato**, lei e qualche amico. Le ricette
-  vengono importate da una selezione di ~40 piatti, salvate come private, con link e autore
-  della fonte sempre visibili e foto solo linkate, mai ricopiate.
-- Da fare in M2: registrare qui l'esito della rilettura delle condizioni, poi abilitare solo
-  `fetchAllowed` e `storePrivateAllowed`. `publish*` e `sendToAIAllowed` restano `false`. Ritmo
-  lento (6 richieste/minuto), nessun aggiramento di CAPTCHA, login o blocchi.
+  Per questo nulla di importato viene pubblicato o mandato a modelli AI.
+- `robots.txt` (letto il 16/12/2026): per `User-agent: *` le pagine ricetta non sono escluse (sono
+  esclusi percorsi come `/ricerca/` e `/ingredienti/`); gli agenti di Anthropic (`ClaudeBot`,
+  `Claude-Web`, `anthropic-ai`) sono invece esclusi del tutto. Per questo l'agente che ha
+  sviluppato M2 **non ha aperto pagine ricetta** di GialloZafferano: adapter e test usano solo
+  pagine sintetiche scritte per il progetto, e le condizioni d'uso non sono state rilette.
+- Decisione della proprietaria (16/12/2026): uso **privato**, lei e qualche amico. Le ricette si
+  importano su richiesta dell'utente, restano private, con link e autore della fonte sempre
+  visibili; le foto sono solo linkate, mai ricopiate.
+- Come scarichiamo: una pagina per richiesta dell'utente, User-Agent
+  `BohFame/0.2 (ricettario privato; importa una ricetta su richiesta del suo utente)`, al massimo
+  6 richieste al minuto, timeout 10 s, massimo 5 MB, massimo 3 redirect sugli host ammessi.
+  Un 403/401 ferma l'elemento senza nuovi tentativi; un 429 rispetta `Retry-After`. Nessun
+  aggiramento di CAPTCHA, login o blocchi.
+- Selezione «I grandi classici» (`packages/db/seed-data/import-selections/giallozafferano-classici.json`):
+  41 titoli con URL scritti a mano, **non verificati in rete** (vedi sopra). Il primo import
+  segnala gli URL morti come «Questa pagina non esiste»: vanno corretti nel file.
+- Adapter dimostrato nei test con fixture sintetiche; non c'è stata una prova reale contro il
+  sito. La prima importazione vera della proprietaria è anche la prima verifica sul campo.
 
 ## Prezzi
 

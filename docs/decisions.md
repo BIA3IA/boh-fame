@@ -80,3 +80,38 @@ Runtime da `mise.toml`: Node 26.13.1, pnpm 12.29.0. Tutte le dipendenze sono a v
 - **Limite 100 ricette private** per principal (spec §13.6), con errore `LIMIT_REACHED`.
 - **Eliminazione** delle ricette proprie definitiva finché nessun preventivo o lista le
   referenzia (arrivano in M3/M4: allora diventerà archiviazione).
+
+## Scelte tecniche di M2
+
+- **Un job per link** (`recipe_import.item`, dedupe `import-item:<id>`) invece di un job per
+  lotto: un link lento o fallito non blocca gli altri, il nuovo tentativo è selettivo e lo stato
+  del lotto si ricava dagli elementi (nessun contatore da tenere allineato).
+- **Worker nel processo dell'API** (`apps/api/src/jobs/worker.ts`): presa con `FOR UPDATE SKIP
+  LOCKED` e lease di 60 s, più lunga del timeout di rete (10 s), quindi niente rinnovo. Ogni
+  scrittura finale è "recintata" sul numero di tentativi: un worker che si risveglia dopo che il
+  lease è scaduto non sovrascrive niente. Backoff esponenziale con jitter (5 s → 15 min); il
+  limite di ritmo della fonte rimanda il job senza consumare tentativi. Le bozze hanno
+  `import_item_id` unico: un crash dopo la scrittura non produce doppioni (AC-50).
+- **Selezione consigliata = un lotto** fino a 60 link (il limite per i link incollati resta 20).
+  Con 6 richieste/minuto i 41 classici richiedono circa 7 minuti; il lotto si può fermare.
+- **Più ricette nella stessa pagina**: se una sola corrisponde all'URL della pagina si usa
+  quella, altrimenti `MULTIPLE_RECIPES` e nessuna bozza (niente scelte arbitrarie).
+- **Blocchi (401/403)**: classificati `FETCH_BLOCKED`, mai ritentati in automatico. La fonte non
+  viene degradata da sola: la decisione resta a chi gestisce il registro.
+- **Il registro nel codice è la politica**: `pnpm db:seed` riallinea stato, permessi e
+  riferimento delle fonti esistenti, non solo le nuove.
+- **`http://` rifiutato**, non promosso a `https://`: il client accetta solo HTTPS (l'HTTP è
+  iniettabile solo nei test).
+- **`IMPORT_TEST_UPSTREAM`** (solo test e2e, vietato in produzione): gli URL già validati
+  vengono serviti da un server locale di fixture sintetiche. La validazione degli host resta
+  identica.
+- **Percorso della revisione**: `/importazioni/:draftId` (una bozza per link).
+- **Salvataggio bozza** (`PATCH /recipe-drafts/:id`) richiede una ricetta valida, come il
+  salvataggio finale, con `expectedVersion`.
+- **Tempi**: le durate ISO-8601 sono lette per fase; il totale viene solo dalla fonte, mai dalla
+  somma delle fasi (che spesso si sovrappongono). Categoria assegnata solo se la corrispondenza
+  è univoca, ed è marcata come dedotta.
+- **`IMPORT_MAX_URLS`** e **`IMPORT_MAX_BYTES`** riducono i limiti predefiniti (20 link, 5 MB),
+  mai li alzano.
+- **Selezione dei classici non verificata in rete** (vedi `docs/sources.md#giallozafferano`): gli
+  URL che non esistono più vengono segnalati al primo import come «Questa pagina non esiste».
