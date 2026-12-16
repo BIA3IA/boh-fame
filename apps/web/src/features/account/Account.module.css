@@ -178,12 +178,10 @@
   background: var(--surface);
 }
 
-.notice:focus {
-  outline: none;
-}
-
+/* Focused by script so screen readers land on it; not an interactive control. */
+.notice:focus,
 .notice:focus-visible {
-  outline: 3px solid var(--focus);
+  outline: none;
 }
 
 .success {
