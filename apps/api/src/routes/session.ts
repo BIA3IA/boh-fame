@@ -1,7 +1,8 @@
 import { type Me, PreferencesPatch, Preferences } from "@boh/contracts";
 import { schema as s } from "@boh/db";
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { loadDetail } from "./recipes.ts";
 import { z } from "zod";
 import { AppError, versionConflict } from "../http/errors.ts";
 import type { AppEnv, Deps, SessionPrincipal } from "../http/env.ts";
@@ -59,6 +60,21 @@ export const sessionRoutes = new Hono<AppEnv>()
       .select({ id: s.pantries.id, name: s.pantries.name, createdAt: s.pantries.createdAt, updatedAt: s.pantries.updatedAt })
       .from(s.pantries)
       .where(eq(s.pantries.ownerPrincipalId, session.principalId));
+    const ownIds = await db
+      .select({ id: s.recipes.id })
+      .from(s.recipes)
+      .where(eq(s.recipes.ownerPrincipalId, session.principalId))
+      .orderBy(asc(s.recipes.createdAt));
+    const recipes = [];
+    for (const { id } of ownIds) recipes.push(await loadDetail(db, id, session.principalId));
+    // Third-party recipes are referenced by id and source, never expanded (spec §16.2).
+    const favorites = await db
+      .select({ recipeId: s.favorites.recipeId, addedAt: s.favorites.createdAt, sourceKey: s.recipeSources.key, title: s.recipeVersions.title })
+      .from(s.favorites)
+      .innerJoin(s.recipes, eq(s.recipes.id, s.favorites.recipeId))
+      .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
+      .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+      .where(eq(s.favorites.principalId, session.principalId));
     c.header("Cache-Control", "private, no-store");
     c.header("Content-Disposition", 'attachment; filename="boh-fame-export.json"');
     return c.json({
@@ -66,6 +82,8 @@ export const sessionRoutes = new Hono<AppEnv>()
       principal: { id: session.principalId, kind: session.kind, expiresAt: session.expiresAt.toISOString() },
       preferences: await loadPreferences(c.get("deps"), session.principalId),
       pantries,
+      recipes,
+      favorites,
     });
   })
   .delete("/me/data", async (c) => {

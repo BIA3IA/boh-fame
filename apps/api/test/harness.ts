@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { createDb, runMigrations, seedDemo, seedRegistry } from "@boh/db";
+import { createDb, runMigrations, seedCatalog, seedDemo, seedIngredients, seedRegistry, seedTags } from "@boh/db";
 import postgres from "postgres";
 import { createApp } from "../src/app.ts";
 import { loadConfig } from "../src/config.ts";
@@ -11,7 +11,7 @@ export const ORIGIN = "http://localhost:5173";
  * gets its own throwaway database inside the compose server, so parallel files
  * and parallel worktrees never share state.
  */
-export async function createTestContext(options: { demoMode?: boolean } = {}) {
+export async function createTestContext(options: { demoMode?: boolean; catalog?: boolean } = {}) {
   const adminUrl = process.env.TEST_DATABASE_URL;
   if (!adminUrl) throw new Error("TEST_DATABASE_URL non impostata: eval \"$(scripts/dev-env.sh)\"");
   const name = `bohfame_test_${randomBytes(6).toString("hex")}`;
@@ -25,6 +25,11 @@ export async function createTestContext(options: { demoMode?: boolean } = {}) {
   const { db, close } = createDb(databaseUrl, { max: 4 });
   await seedRegistry(db);
   await seedDemo(db);
+  if (options.catalog) {
+    await seedTags(db);
+    await seedIngredients(db);
+    await seedCatalog(db);
+  }
 
   const config = loadConfig({
     NODE_ENV: "test",

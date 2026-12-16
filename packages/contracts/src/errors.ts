@@ -23,6 +23,8 @@ export const ErrorCode = z.enum([
   "ALREADY_IMPORTED",
   // Rooms / quotes
   "QUOTE_CHANGED",
+  // Limits (spec §13.6)
+  "LIMIT_REACHED",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

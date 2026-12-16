@@ -1,0 +1,446 @@
+import {
+  IngredientResolveRequest,
+  NewRecipeVersion,
+  RecipeInput,
+  RecipeLimits,
+  RecipeListQuery,
+  type Attribute,
+  type Category,
+  type IngredientLine,
+  type Occasion,
+  type RecipeCapabilities,
+  type RecipeDetail,
+  type RecipeSummary,
+  type SourcePermissions,
+  type Step,
+} from "@boh/contracts";
+import { resolveIngredientNames, saveRecipeVersion, schema as s, slugify, suggestIngredients, type Database } from "@boh/db";
+import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { Hono } from "hono";
+import { AppError, notFound, versionConflict } from "../http/errors.ts";
+import type { AppEnv } from "../http/env.ts";
+import { jsonBody, uuidParam } from "../http/validate.ts";
+import { withIdempotency } from "../security/idempotency.ts";
+import { requireSession } from "../security/session.ts";
+
+const forbiddenPublic = () =>
+  new AppError(403, "FORBIDDEN", "Questa ricetta fa parte del catalogo comune: puoi consultarla ma non modificarla.");
+
+/** Visible = public curated and ready, or owned by the caller (spec §13.3 step 1). */
+function visibleTo(principalId: string | null): SQL {
+  const pub = sql`(${s.recipes.visibility} = 'public_curated' and ${s.recipes.status} = 'ready')`;
+  return principalId ? sql`(${pub} or ${s.recipes.ownerPrincipalId} = ${principalId})` : pub;
+}
+
+const baseColumns = {
+  id: s.recipes.id,
+  slug: s.recipes.slug,
+  visibility: s.recipes.visibility,
+  status: s.recipes.status,
+  ownerPrincipalId: s.recipes.ownerPrincipalId,
+  canonicalUrl: s.recipes.canonicalUrl,
+  version: s.recipes.version,
+  versionId: s.recipeVersions.id,
+  revision: s.recipeVersions.revision,
+  versionCreatedAt: s.recipeVersions.createdAt,
+  title: s.recipeVersions.title,
+  description: s.recipeVersions.description,
+  author: s.recipeVersions.author,
+  imageUrl: s.recipeVersions.imageUrl,
+  imageAlt: s.recipeVersions.imageAlt,
+  difficulty: s.recipeVersions.difficulty,
+  yieldRaw: s.recipeVersions.yieldRaw,
+  yieldKind: s.recipeVersions.yieldKind,
+  yieldValue: s.recipeVersions.yieldValue,
+  prepMinutes: s.recipeVersions.prepMinutes,
+  cookMinutes: s.recipeVersions.cookMinutes,
+  restMinutes: s.recipeVersions.restMinutes,
+  activeMinutes: s.recipeVersions.activeMinutes,
+  totalMinutes: s.recipeVersions.totalMinutes,
+  totalIsDerived: s.recipeVersions.totalIsDerived,
+  sourceKey: s.recipeSources.key,
+  sourceName: s.recipeSources.name,
+  permissions: s.recipeSources.permissions,
+};
+type BaseRow = {
+  [K in keyof typeof baseColumns]: (typeof baseColumns)[K]["_"]["data"] | ((typeof baseColumns)[K]["_"]["notNull"] extends true ? never : null);
+};
+
+/** Trim the decimal tail Postgres numeric(20,6) adds: "4.000000" → "4". */
+function dec(v: string | null): string | null {
+  if (v === null) return null;
+  return v.includes(".") ? v.replace(/0+$/, "").replace(/\.$/, "") : v;
+}
+
+interface PageExtras {
+  tags: Map<string, Array<{ type: string; slug: string }>>;
+  counts: Map<string, number>;
+  favorites: Set<string>;
+}
+
+async function loadExtras(db: Database, rows: BaseRow[], principalId: string | null): Promise<PageExtras> {
+  const versionIds = rows.map((r) => r.versionId);
+  const tags = new Map<string, Array<{ type: string; slug: string }>>();
+  const counts = new Map<string, number>();
+  const favorites = new Set<string>();
+  if (versionIds.length === 0) return { tags, counts, favorites };
+  const tagRows = await db
+    .select({ versionId: s.recipeVersionTags.recipeVersionId, type: s.tags.type, slug: s.tags.slug })
+    .from(s.recipeVersionTags)
+    .innerJoin(s.tags, eq(s.tags.id, s.recipeVersionTags.tagId))
+    .where(inArray(s.recipeVersionTags.recipeVersionId, versionIds))
+    .orderBy(asc(s.tags.slug));
+  for (const t of tagRows) {
+    const list = tags.get(t.versionId) ?? [];
+    list.push({ type: t.type, slug: t.slug });
+    tags.set(t.versionId, list);
+  }
+  const countRows = await db
+    .select({ versionId: s.recipeIngredients.recipeVersionId, n: sql<number>`count(*)::int` })
+    .from(s.recipeIngredients)
+    .where(inArray(s.recipeIngredients.recipeVersionId, versionIds))
+    .groupBy(s.recipeIngredients.recipeVersionId);
+  for (const c of countRows) counts.set(c.versionId, c.n);
+  if (principalId) {
+    const favRows = await db
+      .select({ recipeId: s.favorites.recipeId })
+      .from(s.favorites)
+      .where(and(eq(s.favorites.principalId, principalId), inArray(s.favorites.recipeId, rows.map((r) => r.id))));
+    for (const f of favRows) favorites.add(f.recipeId);
+  }
+  return { tags, counts, favorites };
+}
+
+function toSummary(r: BaseRow, x: PageExtras, principalId: string | null): RecipeSummary {
+  const perms = r.permissions as SourcePermissions;
+  const isOwn = principalId !== null && r.ownerPrincipalId === principalId;
+  const tagList = x.tags.get(r.versionId) ?? [];
+  return {
+    id: r.id,
+    slug: r.slug,
+    title: r.title,
+    description: r.description,
+    visibility: r.visibility,
+    status: r.status,
+    isOwn,
+    isFavorite: x.favorites.has(r.id),
+    attribution: { sourceKey: r.sourceKey, sourceName: r.sourceName, author: r.author, url: r.canonicalUrl },
+    // Third-party photos are linked only when the source allows it, never rehosted.
+    imageUrl: isOwn || perms.publishImagesAllowed ? r.imageUrl : null,
+    imageAlt: isOwn || perms.publishImagesAllowed ? r.imageAlt : null,
+    categories: tagList.filter((t) => t.type === "category").map((t) => t.slug as Category),
+    difficulty: r.difficulty,
+    times: {
+      prepMinutes: r.prepMinutes,
+      cookMinutes: r.cookMinutes,
+      restMinutes: r.restMinutes,
+      activeMinutes: r.activeMinutes,
+      totalMinutes: r.totalMinutes,
+      totalIsDerived: r.totalIsDerived,
+    },
+    yield: { raw: r.yieldRaw, kind: r.yieldKind, value: dec(r.yieldValue) },
+    ingredientCount: x.counts.get(r.versionId) ?? 0,
+  };
+}
+
+function encodeCursor(title: string, id: string): string {
+  return Buffer.from(JSON.stringify([title.toLowerCase(), id])).toString("base64url");
+}
+function decodeCursor(cursor: string): [string, string] | null {
+  try {
+    const v = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as unknown;
+    if (Array.isArray(v) && v.length === 2 && typeof v[0] === "string" && typeof v[1] === "string") return [v[0], v[1]];
+  } catch {
+    /* fallthrough */
+  }
+  return null;
+}
+
+const hasTag = (type: "category" | "occasion" | "attribute", slugs: string[]) => sql`exists (
+  select 1 from ${s.recipeVersionTags} rvt join ${s.tags} t on t.id = rvt.tag_id
+  where rvt.recipe_version_id = ${s.recipeVersions.id} and t.type = ${type} and t.slug in ${slugs})`;
+
+async function loadRecipeRow(db: Database, id: string, principalId: string | null, versionId?: string): Promise<BaseRow | null> {
+  const [row] = await db
+    .select(baseColumns)
+    .from(s.recipes)
+    .innerJoin(
+      s.recipeVersions,
+      versionId
+        ? and(eq(s.recipeVersions.recipeId, s.recipes.id), eq(s.recipeVersions.id, versionId))
+        : eq(s.recipeVersions.id, s.recipes.currentVersionId),
+    )
+    .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
+    .where(and(eq(s.recipes.id, id), visibleTo(principalId)));
+  return (row as BaseRow | undefined) ?? null;
+}
+
+export async function loadDetail(db: Database, id: string, principalId: string | null, versionId?: string): Promise<RecipeDetail | null> {
+  const row = await loadRecipeRow(db, id, principalId, versionId);
+  if (!row) return null;
+  const extras = await loadExtras(db, [row], principalId);
+  const summary = toSummary(row, extras, principalId);
+  const perms = row.permissions as SourcePermissions;
+
+  const [versions, current, lines, steps] = await Promise.all([
+    db
+      .select({ id: s.recipeVersions.id, revision: s.recipeVersions.revision, createdAt: s.recipeVersions.createdAt })
+      .from(s.recipeVersions)
+      .where(eq(s.recipeVersions.recipeId, id))
+      .orderBy(desc(s.recipeVersions.revision)),
+    db
+      .select({ id: s.recipeVersions.id, revision: s.recipeVersions.revision, createdAt: s.recipeVersions.createdAt })
+      .from(s.recipeVersions)
+      .innerJoin(s.recipes, eq(s.recipes.currentVersionId, s.recipeVersions.id))
+      .where(eq(s.recipes.id, id)),
+    db
+      .select({ line: s.recipeIngredients, ingredientName: s.ingredients.canonicalName })
+      .from(s.recipeIngredients)
+      .leftJoin(s.ingredients, eq(s.ingredients.id, s.recipeIngredients.ingredientId))
+      .where(eq(s.recipeIngredients.recipeVersionId, row.versionId))
+      .orderBy(asc(s.recipeIngredients.position)),
+    db.select().from(s.recipeSteps).where(eq(s.recipeSteps.recipeVersionId, row.versionId)).orderBy(asc(s.recipeSteps.position)),
+  ]);
+
+  const ingredients: IngredientLine[] = lines.map(({ line: l, ingredientName }) => ({
+    id: l.id,
+    position: l.position,
+    rawText: l.rawText,
+    section: l.section,
+    name: l.name,
+    ingredient: l.ingredientId && ingredientName ? { id: l.ingredientId, name: ingredientName } : null,
+    resolutionStatus: l.resolutionStatus,
+    quantityKind: l.quantityKind,
+    quantityMin: dec(l.quantityMin),
+    quantityMax: dec(l.quantityMax),
+    unit: l.unit,
+    unitText: l.unitText,
+    preparationNote: l.preparationNote,
+    optional: l.optional,
+    alternativeGroup: l.alternativeGroup,
+    scaling: l.scaling,
+  }));
+  const canShowInstructions = summary.isOwn || perms.publishInstructionsAllowed;
+  const stepList: Step[] | null = canShowInstructions
+    ? steps.map((st) => ({ id: st.id, position: st.position, section: st.section, text: st.text, timerSeconds: st.timerSeconds }))
+    : null;
+  const capabilities: RecipeCapabilities = {
+    canScale: summary.yield.kind !== "unknown" && summary.yield.value !== null,
+    canShowInstructions,
+    canShowImage: summary.isOwn || perms.publishImagesAllowed,
+    canEdit: summary.isOwn,
+    // The cost engine arrives with M3: nothing is estimated yet.
+    canEstimateCost: false,
+  };
+  const ref = (v: { id: string; revision: number; createdAt: Date }) => ({ id: v.id, revision: v.revision, createdAt: v.createdAt.toISOString() });
+  const tagList = extras.tags.get(row.versionId) ?? [];
+  return {
+    ...summary,
+    version: row.version,
+    currentVersion: ref(current[0]!),
+    shownVersion: ref({ id: row.versionId, revision: row.revision, createdAt: row.versionCreatedAt }),
+    versions: versions.map(ref),
+    occasions: tagList.filter((t) => t.type === "occasion").map((t) => t.slug as Occasion),
+    attributes: tagList.filter((t) => t.type === "attribute").map((t) => t.slug as Attribute),
+    ingredients,
+    steps: stepList,
+    capabilities,
+  };
+}
+
+/** Distinguish "not yours" (404) from "public, read-only" (403) for write attempts. */
+async function requireOwnRecipe(db: Database, id: string, principalId: string) {
+  const [row] = await db
+    .select({ id: s.recipes.id, owner: s.recipes.ownerPrincipalId, visibility: s.recipes.visibility, version: s.recipes.version })
+    .from(s.recipes)
+    .where(eq(s.recipes.id, id));
+  if (!row) throw notFound();
+  if (row.owner === principalId) return row;
+  if (row.visibility === "public_curated") throw forbiddenPublic();
+  throw notFound();
+}
+
+export const recipeRoutes = new Hono<AppEnv>()
+  .get("/recipes", async (c) => {
+    const parsed = RecipeListQuery.safeParse({
+      ...c.req.query(),
+      category: c.req.queries("category")?.join(","),
+      difficulty: c.req.queries("difficulty")?.join(","),
+      occasion: c.req.queries("occasion")?.join(","),
+      attribute: c.req.queries("attribute")?.join(","),
+    });
+    if (!parsed.success) throw new AppError(422, "VALIDATION_FAILED", "Filtri non validi.");
+    const q = parsed.data;
+    const principalId = c.get("session")?.principalId ?? null;
+    const { db } = c.get("deps");
+
+    const where: SQL[] = [visibleTo(principalId)];
+    if (q.mine) where.push(principalId ? eq(s.recipes.ownerPrincipalId, principalId) : sql`false`);
+    if (q.q) where.push(sql`${s.recipeVersions.title} ilike ${`%${q.q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`}`);
+    // Categories are OR'd, groups are AND'd (spec §13.1).
+    if (q.category.length) where.push(hasTag("category", q.category));
+    if (q.occasion.length) where.push(hasTag("occasion", q.occasion));
+    for (const a of q.attribute) where.push(hasTag("attribute", [a]));
+    if (q.difficulty.length) where.push(inArray(s.recipeVersions.difficulty, q.difficulty));
+    // Unknown time never passes a hard time limit (spec §7.5, AC-30).
+    if (q.maxTotalMinutes !== undefined)
+      where.push(sql`${s.recipeVersions.totalMinutes} is not null and ${s.recipeVersions.totalMinutes} <= ${q.maxTotalMinutes}`);
+    if (q.cursor) {
+      const cur = decodeCursor(q.cursor);
+      if (!cur) throw new AppError(422, "VALIDATION_FAILED", "Cursore non valido.");
+      where.push(sql`(lower(${s.recipeVersions.title}), ${s.recipes.id}) > (${cur[0]}, ${cur[1]}::uuid)`);
+    }
+
+    const rows = (await db
+      .select(baseColumns)
+      .from(s.recipes)
+      .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+      .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
+      .where(and(...where))
+      .orderBy(sql`lower(${s.recipeVersions.title})`, asc(s.recipes.id))
+      .limit(q.limit + 1)) as BaseRow[];
+    const page = rows.slice(0, q.limit);
+    const extras = await loadExtras(db, page, principalId);
+    const last = page[page.length - 1];
+    c.header("Cache-Control", "private, no-store");
+    return c.json({
+      items: page.map((r) => toSummary(r, extras, principalId)),
+      nextCursor: rows.length > q.limit && last ? encodeCursor(last.title, last.id) : null,
+    });
+  })
+  .get("/recipes/:id", async (c) => {
+    const id = uuidParam(c, "id");
+    const detail = await loadDetail(c.get("deps").db, id, c.get("session")?.principalId ?? null);
+    if (!detail) throw notFound();
+    c.header("Cache-Control", "private, no-store");
+    return c.json(detail);
+  })
+  .get("/recipes/:id/versions/:versionId", async (c) => {
+    const id = uuidParam(c, "id");
+    const versionId = uuidParam(c, "versionId");
+    const detail = await loadDetail(c.get("deps").db, id, c.get("session")?.principalId ?? null, versionId);
+    if (!detail) throw notFound();
+    c.header("Cache-Control", "private, no-store");
+    return c.json(detail);
+  })
+  .post("/recipes", async (c) => {
+    const session = requireSession(c);
+    const input = await jsonBody(c, RecipeInput);
+    const { db } = c.get("deps");
+    const result = await withIdempotency(c, session.principalId, "recipes.create", input, async () => {
+      const recipeId = await db.transaction(async (tx) => {
+        // Serialize creations per principal so the limit holds under concurrency.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`recipes:${session.principalId}`}))`);
+        const [{ n } = { n: 0 }] = await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(s.recipes)
+          .where(eq(s.recipes.ownerPrincipalId, session.principalId));
+        if (n >= RecipeLimits.privateRecipesPerPrincipal) {
+          throw new AppError(
+            409,
+            "LIMIT_REACHED",
+            `Hai raggiunto il limite di ${RecipeLimits.privateRecipesPerPrincipal} ricette personali. Eliminane qualcuna per aggiungerne altre.`,
+          );
+        }
+        const [source] = await tx.select({ id: s.recipeSources.id }).from(s.recipeSources).where(eq(s.recipeSources.key, "own"));
+        if (!source) throw new Error("Registro fonti mancante: esegui il seed");
+        const [recipe] = await tx
+          .insert(s.recipes)
+          .values({ ownerPrincipalId: session.principalId, visibility: "private", sourceId: source.id, slug: slugify(input.title), status: "ready" })
+          .returning({ id: s.recipes.id });
+        await saveRecipeVersion(tx, {
+          recipeId: recipe!.id,
+          revision: 1,
+          input,
+          principalId: session.principalId,
+          provenance: { kind: "manual" },
+        });
+        return recipe!.id;
+      });
+      return { status: 201, body: (await loadDetail(db, recipeId, session.principalId))! };
+    });
+    return c.json(result.body, result.status);
+  })
+  .post("/recipes/:id/versions", async (c) => {
+    const session = requireSession(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, NewRecipeVersion);
+    const { db } = c.get("deps");
+    await requireOwnRecipe(db, id, session.principalId);
+    await db.transaction(async (tx) => {
+      const [bumped] = await tx
+        .update(s.recipes)
+        .set({ version: sql`${s.recipes.version} + 1`, slug: slugify(body.recipe.title), updatedAt: sql`now()` })
+        .where(and(eq(s.recipes.id, id), eq(s.recipes.ownerPrincipalId, session.principalId), eq(s.recipes.version, body.expectedVersion)))
+        .returning({ id: s.recipes.id });
+      if (!bumped) {
+        const [cur] = await tx.select({ version: s.recipes.version }).from(s.recipes).where(eq(s.recipes.id, id));
+        throw versionConflict(cur?.version ?? 0);
+      }
+      const [{ max } = { max: 0 }] = await tx
+        .select({ max: sql<number>`coalesce(max(${s.recipeVersions.revision}), 0)::int` })
+        .from(s.recipeVersions)
+        .where(eq(s.recipeVersions.recipeId, id));
+      await saveRecipeVersion(tx, {
+        recipeId: id,
+        revision: max + 1,
+        input: RecipeInput.parse(body.recipe),
+        principalId: session.principalId,
+        provenance: { kind: "manual" },
+      });
+    });
+    return c.json((await loadDetail(db, id, session.principalId))!, 201);
+  })
+  .delete("/recipes/:id", async (c) => {
+    const session = requireSession(c);
+    const id = uuidParam(c, "id");
+    const { db } = c.get("deps");
+    await requireOwnRecipe(db, id, session.principalId);
+    // Nothing references a revision yet (quotes and lists arrive in M3/M4): delete for real.
+    await db.delete(s.recipes).where(and(eq(s.recipes.id, id), eq(s.recipes.ownerPrincipalId, session.principalId)));
+    return c.body(null, 204);
+  })
+  .get("/favorites", async (c) => {
+    const session = c.get("session");
+    c.header("Cache-Control", "private, no-store");
+    if (!session) return c.json({ items: [], nextCursor: null });
+    const { db } = c.get("deps");
+    const rows = (await db
+      .select(baseColumns)
+      .from(s.favorites)
+      .innerJoin(s.recipes, eq(s.recipes.id, s.favorites.recipeId))
+      .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+      .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
+      .where(and(eq(s.favorites.principalId, session.principalId), visibleTo(session.principalId)))
+      .orderBy(desc(s.favorites.createdAt), asc(s.recipes.id))) as BaseRow[];
+    const extras = await loadExtras(db, rows, session.principalId);
+    return c.json({ items: rows.map((r) => toSummary(r, extras, session.principalId)), nextCursor: null });
+  })
+  .put("/favorites/:recipeId", async (c) => {
+    const session = requireSession(c);
+    const id = uuidParam(c, "recipeId");
+    const { db } = c.get("deps");
+    if (!(await loadRecipeRow(db, id, session.principalId))) throw notFound();
+    await db.insert(s.favorites).values({ principalId: session.principalId, recipeId: id }).onConflictDoNothing();
+    return c.body(null, 204);
+  })
+  .delete("/favorites/:recipeId", async (c) => {
+    const session = requireSession(c);
+    const id = uuidParam(c, "recipeId");
+    await c
+      .get("deps")
+      .db.delete(s.favorites)
+      .where(and(eq(s.favorites.principalId, session.principalId), eq(s.favorites.recipeId, id)));
+    return c.body(null, 204);
+  })
+  .get("/ingredients/suggest", async (c) => {
+    const q = (c.req.query("q") ?? "").slice(0, 80);
+    const items = await suggestIngredients(c.get("deps").db, q);
+    c.header("Cache-Control", "private, max-age=60");
+    return c.json({ items });
+  })
+  .post("/ingredients/resolve", async (c) => {
+    const body = await jsonBody(c, IngredientResolveRequest);
+    const items = await resolveIngredientNames(c.get("deps").db, body.names, c.get("session")?.principalId ?? null);
+    return c.json({ items });
+  });
