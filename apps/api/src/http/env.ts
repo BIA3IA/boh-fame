@@ -1,4 +1,5 @@
 import type { Database } from "@boh/db";
+import type { OidcClient } from "../auth/oidc.ts";
 import type { Config } from "../config.ts";
 
 export interface SessionPrincipal {
@@ -12,6 +13,8 @@ export interface Deps {
   config: Config;
   db: Database;
   now?: () => Date;
+  /** Tests: a client bound to a fake OIDC provider (null: sign-in off). Default: built from config. */
+  oidc?: OidcClient | null;
 }
 
 export type AppEnv = {

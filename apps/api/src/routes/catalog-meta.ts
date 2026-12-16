@@ -4,6 +4,7 @@ import { schema as s } from "@boh/db";
 import { asc } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AppEnv } from "../http/env.ts";
+import { oidcClientFor } from "./auth.ts";
 
 export const metaRoutes = new Hono<AppEnv>()
   .get("/meta", (c) => {
@@ -12,6 +13,7 @@ export const metaRoutes = new Hono<AppEnv>()
       demoMode: c.get("deps").config.DEMO_MODE,
       engineVersion: ENGINE_VERSION,
       apiVersion: "v1",
+      auth: { google: oidcClientFor(c.get("deps")) !== null },
     };
     return c.json(body);
   })

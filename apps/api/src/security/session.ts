@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { schema as s } from "@boh/db";
+import { schema as s, type Tx } from "@boh/db";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -17,9 +17,34 @@ export function hashToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
 
-const now = (deps: Deps) => (deps.now ? deps.now() : new Date());
+export const now = (deps: Deps) => (deps.now ? deps.now() : new Date());
 
-function writeCookie(c: Context<AppEnv>, token: string, expiresAt: Date) {
+type Kind = SessionPrincipal["kind"];
+
+/** Each browser session ends after SESSION_IDLE_DAYS of disuse. */
+export function sessionExpiry(config: Deps["config"], at: Date): Date {
+  return new Date(at.getTime() + config.SESSION_IDLE_DAYS * DAY_MS);
+}
+
+/** Guests vanish with their last session; accounts keep their data for ACCOUNT_IDLE_DAYS (docs/decisions.md). */
+export function principalExpiry(config: Deps["config"], kind: Kind, at: Date): Date {
+  const days = kind === "guest" ? config.SESSION_IDLE_DAYS : config.ACCOUNT_IDLE_DAYS;
+  return new Date(at.getTime() + days * DAY_MS);
+}
+
+/** New session row with a fresh token; the caller sets the cookie once the transaction commits. */
+export async function insertSession(tx: Tx, config: Deps["config"], principalId: string, at: Date) {
+  const token = newSessionToken();
+  const expiresAt = sessionExpiry(config, at);
+  const [sess] = await tx
+    .insert(s.sessions)
+    .values({ principalId, tokenHash: hashToken(token), expiresAt, lastSeenAt: at })
+    .returning({ id: s.sessions.id });
+  if (!sess) throw new Error("session insert failed");
+  return { token, sessionId: sess.id, expiresAt };
+}
+
+export function writeCookie(c: Context<AppEnv>, token: string, expiresAt: Date) {
   const { config } = c.get("deps");
   setCookie(c, config.sessionCookieName, token, {
     httpOnly: true,
@@ -67,10 +92,13 @@ export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
     if (row) {
       let expiresAt = row.expiresAt;
       if (at.getTime() - row.lastSeenAt.getTime() >= DAY_MS) {
-        expiresAt = new Date(at.getTime() + deps.config.SESSION_IDLE_DAYS * DAY_MS);
+        expiresAt = sessionExpiry(deps.config, at);
         await deps.db.transaction(async (tx) => {
           await tx.update(s.sessions).set({ lastSeenAt: at, expiresAt }).where(eq(s.sessions.id, row.sessionId));
-          await tx.update(s.principals).set({ lastActiveAt: at, expiresAt }).where(eq(s.principals.id, row.principalId));
+          await tx
+            .update(s.principals)
+            .set({ lastActiveAt: at, expiresAt: principalExpiry(deps.config, row.kind, at) })
+            .where(eq(s.principals.id, row.principalId));
         });
         writeCookie(c, token, expiresAt);
       }
@@ -95,27 +123,25 @@ export async function createGuestSession(c: Context<AppEnv>): Promise<{ session:
 
   const deps = c.get("deps");
   const at = now(deps);
-  const expiresAt = new Date(at.getTime() + deps.config.SESSION_IDLE_DAYS * DAY_MS);
-  const token = newSessionToken();
 
-  const session = await deps.db.transaction(async (tx) => {
+  const { session, token } = await deps.db.transaction(async (tx) => {
     const [principal] = await tx
       .insert(s.principals)
-      .values({ kind: "guest", lastActiveAt: at, expiresAt })
+      .values({ kind: "guest", lastActiveAt: at, expiresAt: principalExpiry(deps.config, "guest", at) })
       .returning({ id: s.principals.id });
     if (!principal) throw new Error("principal insert failed");
     await tx.insert(s.preferences).values({ principalId: principal.id });
-    const [sess] = await tx
-      .insert(s.sessions)
-      .values({ principalId: principal.id, tokenHash: hashToken(token), expiresAt, lastSeenAt: at })
-      .returning({ id: s.sessions.id });
-    if (!sess) throw new Error("session insert failed");
-    return { principalId: principal.id, kind: "guest" as const, sessionId: sess.id, expiresAt };
+    const issued = await insertSession(tx, deps.config, principal.id, at);
+    return { token: issued.token, session: { principalId: principal.id, kind: "guest" as const, sessionId: issued.sessionId, expiresAt: issued.expiresAt } };
   });
 
-  writeCookie(c, token, expiresAt);
+  writeCookie(c, token, session.expiresAt);
   c.set("session", session);
   return { session, created: true };
+}
+
+export async function revokeSession(deps: Deps, sessionId: string) {
+  await deps.db.update(s.sessions).set({ revokedAt: sql`now()` }).where(and(eq(s.sessions.id, sessionId), isNull(s.sessions.revokedAt)));
 }
 
 export async function revokeAllSessions(deps: Deps, principalId: string) {

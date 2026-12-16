@@ -229,6 +229,7 @@ function PasteForm({ onStarted, supported }: { onStarted: (b: ImportBatch) => vo
         {supported.length ? (
           <>
             Oggi si importa da: <strong>{supported.join(", ")}</strong>.
+            {supported.includes("TikTok") ? " Per TikTok incolla il link del video, anche quello corto di «Condividi»." : null}
           </>
         ) : (
           "Al momento nessun sito è importabile."
@@ -242,7 +243,7 @@ function PasteForm({ onStarted, supported }: { onStarted: (b: ImportBatch) => vo
         spellCheck={false}
         autoCapitalize="off"
         autoCorrect="off"
-        placeholder={"https://ricette.giallozafferano.it/…\nhttps://ricette.giallozafferano.it/…"}
+        placeholder={"https://ricette.giallozafferano.it/…\nhttps://vm.tiktok.com/…"}
         aria-describedby={`${ids.help} ${ids.count}`}
         aria-invalid={tooMany}
         onChange={(e) => setText(e.target.value)}

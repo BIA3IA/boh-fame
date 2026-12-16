@@ -396,3 +396,93 @@
   display: inline-block;
   margin-bottom: var(--space-3);
 }
+
+/* Video drafts (TikTok): link + caption, nothing rehosted. */
+.video {
+  display: grid;
+  gap: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  padding: var(--space-3);
+}
+
+.videoHead {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  min-width: 0;
+}
+
+.videoThumbLink {
+  position: relative;
+  flex: none;
+  display: block;
+}
+
+.videoThumb,
+.videoPlaceholder {
+  width: 72px;
+  height: 96px;
+  flex: none;
+  object-fit: cover;
+  border-radius: var(--radius-m);
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--primary) 35%, transparent), color-mix(in srgb, var(--accent) 30%, transparent)),
+    var(--surface-raised);
+}
+
+.videoPlaceholder {
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  font-size: 1.5rem;
+}
+
+.play {
+  position: absolute;
+  inset: auto 6px 6px auto;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 0.75rem;
+}
+
+.videoTitle {
+  margin: 0;
+  font-size: 1.0625rem;
+  overflow-wrap: anywhere;
+}
+
+.videoLink {
+  font-weight: 650;
+}
+
+.caption {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-3);
+}
+
+.caption summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.captionText {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-3);
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--surface-raised);
+  border-radius: var(--radius-m);
+  font-size: 0.9375rem;
+}

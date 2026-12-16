@@ -72,6 +72,11 @@ export interface FetchLimits {
   maxBytes: number;
   timeoutMs: number;
   maxRedirects?: number;
+  /**
+   * false: a redirect is returned (status + `location`) instead of followed, and
+   * no body is read. Used to resolve short links without opening the page behind them.
+   */
+  followRedirects?: boolean;
 }
 
 export interface SafeFetchResult {
@@ -82,6 +87,8 @@ export interface SafeFetchResult {
   /** Decoded text; empty for non-2xx answers (their body is never read). */
   body: string;
   retryAfterSeconds: number | null;
+  /** Absolute redirect target, only when followRedirects is false and the answer is a redirect. */
+  location?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -252,6 +259,16 @@ export class SafeFetcher {
           signal,
         });
         const location = res.headers.location;
+        if (REDIRECTS.has(res.status) && location && limits.followRedirects === false) {
+          res.dispose();
+          let target: string | null = null;
+          try {
+            target = new URL(location, url).href;
+          } catch {
+            throw new SafeFetchError("invalid_url", "redirect");
+          }
+          return { status: res.status, url, contentType: null, body: "", retryAfterSeconds: null, location: target };
+        }
         if (REDIRECTS.has(res.status) && location) {
           res.dispose();
           if (hop >= maxRedirects) throw new SafeFetchError("redirect_limit");

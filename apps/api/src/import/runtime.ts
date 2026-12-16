@@ -2,6 +2,7 @@ import http from "node:http";
 import type { Database } from "@boh/db";
 import type { Config } from "../config.ts";
 import { JobWorker } from "../jobs/worker.ts";
+import { AnthropicCaptionAI, type CaptionAI } from "./caption-ai.ts";
 import { IMPORT_JOB_TYPE, importJobHandler } from "./pipeline.ts";
 import { SourceRateLimiter } from "./rate-limit.ts";
 import { type Resolver, SafeFetcher, type Transport } from "./safe-fetch.ts";
@@ -14,7 +15,9 @@ export const IMPORT_USER_AGENT = "BohFame/0.2 (ricettario privato; importa una r
 
 export interface ImportRuntimeOptions {
   db: Database;
-  config: Pick<Config, "IMPORT_MAX_BYTES" | "IMPORT_TEST_UPSTREAM">;
+  config: Pick<Config, "IMPORT_MAX_BYTES" | "IMPORT_TEST_UPSTREAM" | "ANTHROPIC_API_KEY">;
+  /** Tests: a fake caption reader. Default: Claude when ANTHROPIC_API_KEY is set, otherwise none. */
+  captionAI?: CaptionAI | null;
   now?: () => Date;
   resolver?: Resolver;
   transport?: Transport;
@@ -56,7 +59,9 @@ export function createImportWorker(options: ImportRuntimeOptions): JobWorker {
     resolver: options.resolver ?? injected?.resolver,
     transport: options.transport ?? injected?.transport,
   });
-  const deps = { db: options.db, fetcher, limiter: new SourceRateLimiter(), now: options.now, maxBytes: options.config.IMPORT_MAX_BYTES };
+  const captionAI =
+    options.captionAI !== undefined ? options.captionAI : options.config.ANTHROPIC_API_KEY ? new AnthropicCaptionAI(options.config.ANTHROPIC_API_KEY) : null;
+  const deps = { db: options.db, fetcher, limiter: new SourceRateLimiter(), now: options.now, maxBytes: options.config.IMPORT_MAX_BYTES, captionAI };
   return new JobWorker({
     db: options.db,
     handlers: { [IMPORT_JOB_TYPE]: importJobHandler(deps) },

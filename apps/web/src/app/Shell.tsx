@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
 import { DemoBanner } from "../components/ui/DemoBanner.tsx";
+import { AccountMenuBlock, SignInNotice } from "../features/account/AccountUI.tsx";
 import styles from "./Shell.module.css";
 
 /** Primary destinations (spec §4.4): bottom bar on mobile, top bar on desktop. */
@@ -55,13 +56,16 @@ function MoreMenu() {
         Altro
       </button>
       {open ? (
-        <ul id={id} className={styles.menu}>
-          {SECONDARY.map((item) => (
-            <li key={item.to}>
-              <NavLink to={item.to}>{item.label}</NavLink>
-            </li>
-          ))}
-        </ul>
+        <div id={id} className={styles.menu}>
+          <AccountMenuBlock />
+          <ul className={styles.menuList}>
+            {SECONDARY.map((item) => (
+              <li key={item.to}>
+                <NavLink to={item.to}>{item.label}</NavLink>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
     </div>
   );
@@ -91,6 +95,7 @@ export function Shell() {
         </div>
       </header>
       <main id="contenuto" className={styles.main}>
+        <SignInNotice />
         <Outlet />
       </main>
       <footer className={styles.footer}>

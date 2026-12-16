@@ -5,6 +5,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { AppError, errorBody } from "./http/errors.ts";
 import type { AppEnv, Deps } from "./http/env.ts";
 import { createLogger } from "./log.ts";
+import { authRoutes } from "./routes/auth.ts";
 import { metaRoutes } from "./routes/catalog-meta.ts";
 import { importRoutes } from "./routes/imports.ts";
 import { pantryRoutes } from "./routes/pantries.ts";
@@ -63,6 +64,7 @@ export function createApp(deps: Deps) {
   const api = new Hono<AppEnv>();
   api.use("*", requireSameOrigin, loadSession);
   api.route("/", sessionRoutes);
+  api.route("/", authRoutes());
   api.route("/", pantryRoutes);
   api.route("/", recipeRoutes);
   api.route("/", importRoutes);

@@ -3,6 +3,7 @@ import { createDb, runMigrations, seedCatalog, seedDemo, seedIngredients, seedRe
 import postgres from "postgres";
 import { createApp } from "../src/app.ts";
 import { loadConfig } from "../src/config.ts";
+import type { Deps } from "../src/http/env.ts";
 
 export const ORIGIN = "http://localhost:5173";
 
@@ -11,7 +12,9 @@ export const ORIGIN = "http://localhost:5173";
  * gets its own throwaway database inside the compose server, so parallel files
  * and parallel worktrees never share state.
  */
-export async function createTestContext(options: { demoMode?: boolean; catalog?: boolean } = {}) {
+export async function createTestContext(
+  options: { demoMode?: boolean; catalog?: boolean; env?: Record<string, string>; oidc?: Deps["oidc"]; now?: () => Date } = {},
+) {
   const adminUrl = process.env.TEST_DATABASE_URL;
   if (!adminUrl) throw new Error("TEST_DATABASE_URL non impostata: eval \"$(scripts/dev-env.sh)\"");
   const name = `bohfame_test_${randomBytes(6).toString("hex")}`;
@@ -37,8 +40,9 @@ export async function createTestContext(options: { demoMode?: boolean; catalog?:
     DATABASE_URL: databaseUrl,
     DEMO_MODE: options.demoMode === false ? "false" : "true",
     LOG_LEVEL: "error",
+    ...options.env,
   });
-  const app = createApp({ config, db });
+  const app = createApp({ config, db, ...(options.oidc !== undefined ? { oidc: options.oidc } : {}), ...(options.now ? { now: options.now } : {}) });
 
   return {
     app,
@@ -54,27 +58,43 @@ export async function createTestContext(options: { demoMode?: boolean; catalog?:
 
 type AppLike = { request: (input: string, init?: RequestInit) => Response | Promise<Response> };
 
-/** A minimal browser: keeps the session cookie and sends our Origin on mutations. */
+const SESSION_COOKIE = "bohfame_session";
+
+/** A minimal browser: keeps its cookies and sends our Origin on mutations. */
 export class Client {
-  cookie: string | null = null;
+  readonly jar = new Map<string, string>();
   private readonly app: AppLike;
   constructor(app: AppLike) {
     this.app = app;
   }
 
+  /** The session cookie as "name=value", or null. */
+  get cookie(): string | null {
+    const v = this.jar.get(SESSION_COOKIE);
+    return v ? `${SESSION_COOKIE}=${v}` : null;
+  }
+  set cookie(pair: string | null) {
+    if (!pair) this.jar.delete(SESSION_COOKIE);
+    else this.jar.set(SESSION_COOKIE, pair.slice(pair.indexOf("=") + 1));
+  }
+
   async req(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
     const h: Record<string, string> = { ...headers };
-    if (this.cookie) h.cookie = this.cookie;
+    if (this.jar.size && !("cookie" in h)) h.cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join("; ");
     if (method !== "GET" && !("origin" in h)) h.origin = ORIGIN;
     if (body !== undefined) h["content-type"] = "application/json";
     const res = await this.app.request(`/api/v1${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
-    const set = res.headers.get("set-cookie");
-    if (set) {
+    for (const set of res.headers.getSetCookie()) {
       const pair = set.split(";")[0]!;
-      this.cookie = pair.endsWith("=") ? null : pair;
+      const eq = pair.indexOf("=");
+      const name = pair.slice(0, eq);
+      const value = pair.slice(eq + 1);
+      if (!value || /max-age=0/i.test(set)) this.jar.delete(name);
+      else this.jar.set(name, value);
     }
     const text = await res.text();
-    return { status: res.status, headers: res.headers, json: text ? JSON.parse(text) : null };
+    const isJson = (res.headers.get("content-type") ?? "").includes("json");
+    return { status: res.status, headers: res.headers, json: text && isJson ? JSON.parse(text) : null };
   }
 
   async guest() {

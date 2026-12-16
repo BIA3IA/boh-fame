@@ -187,3 +187,81 @@ Runtime da `mise.toml`: Node 26.13.1, pnpm 12.29.0. Tutte le dipendenze sono a v
   - Con movimento ridotto la ruota si ferma subito.
   - Il vincitore viene annunciato in una regione `aria-live`, e l'elenco completo dei piatti è
     sempre leggibile anche senza guardare la ruota.
+
+
+## Accesso con Google e import da TikTok (17/12/2026)
+
+Richiesta R2 FR-24 (accesso facoltativo) e import dei video TikTok, sul ramo `feat/auth-tiktok`.
+
+### Accesso con Google
+
+- **OIDC lato server** (codice + PKCE S256 + `state` + `nonce`), `jose` per verificare l'ID token
+  contro il JWKS di Google: firma RS256, `iss`, `aud`, scadenza (tolleranza 60 s), `azp` se ci
+  sono più audience, `nonce`, `email_verified`. Dalla risposta del token endpoint si legge solo
+  `id_token`; access e refresh token non vengono né letti né salvati. Ambiti: `openid email`.
+- **Tentativo legato al browser**: `/auth/google/start` crea un tentativo (stato, nonce,
+  verificatore PKCE, pagina di ritorno) valido 10 minuti e monouso, la cui chiave è l'hash di un
+  cookie `HttpOnly` (`bohfame_login`, `__Host-bohfame-login` su https). Il callback lo consuma
+  subito: una risposta di Google aperta in un altro browser (login CSRF) o ripetuta non vale.
+  `returnTo` accetta solo percorsi locali.
+- **Esiti senza pagine API**: il callback reindirizza sempre al sito con `?accesso=<esito>`
+  (`ok`, `annullato`, `scaduto`, `non-verificato`, `non-ammesso`, `non-configurato`, `errore`);
+  il sito lo traduce in italiano e lo toglie dall'indirizzo. I log riportano solo l'esito, mai
+  email, `sub`, codici o token.
+- **Ospite → account**: se l'identità è nuova, il principal ospite diventa `account` e tiene
+  tutti i dati. Se l'identità appartiene già a un altro account, si entra in quello e i dati
+  dell'ospite vi confluiscono **in una transazione**, poi l'ospite viene cancellato. La fusione
+  scopre le chiavi esterne verso `principals` e `recipes` dal catalogo di PostgreSQL, così le
+  tabelle delle milestone successive seguono da sole. Conflitti sui vincoli unici: preferiti e
+  alias doppi si uniscono; la stessa ricetta importata due volte (stesso URL canonico o stessa
+  coppia fonte/id esterno) diventa una sola con tutte le versioni; vincono le preferenze
+  dell'account. Un conflitto non previsto annulla la transazione invece di perdere dati.
+- **Rotazione della sessione**: a ogni accesso la sessione corrente viene revocata e ne nasce
+  una nuova; vale anche entrando in un account già esistente.
+- **Politica di conservazione**: un account non scade dopo 90 giorni come l'ospite. Resta finché
+  viene usato: `principals.expires_at` = ultimo uso + `ACCOUNT_IDLE_DAYS` (default 730); ogni
+  browser resta collegato per `SESSION_IDLE_DAYS` (90) dall'ultima visita. **Da fare**: oggi
+  nessun job cancella i principal scaduti (né ospiti né account, come già in M0); la pulizia
+  periodica va aggiunta con M6, prima del deploy.
+- **Elenco ammessi** (`AUTH_ALLOWED_EMAILS`) controllato a ogni accesso, non solo al primo.
+  Un indirizzo tolto non chiude le sessioni già aperte (si chiudono con «Esci» o con la
+  scadenza); se servirà, la revoca immediata è una piccola aggiunta.
+- **Logout**: `POST /auth/logout`, con il controllo di origine come ogni scrittura; chiude solo
+  la sessione di questo browser. `DELETE /me/data` cancella account e identità (cascata).
+- **Senza configurazione** (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` assenti; vanno impostate
+  insieme) `/meta` dice `auth.google: false`, il sito lo spiega e `/start` risponde
+  `non-configurato`.
+- **Provider finto solo per i test**: `GOOGLE_OIDC_TEST_ISSUER` punta a
+  `tests/e2e/fake-oidc.mjs`; in produzione la configurazione la rifiuta.
+- **Limite di frequenza su `/auth/google/start`**: non c'è ancora. Ogni chiamata scrive una riga
+  che scade in 10 minuti (le scadute si cancellano alla chiamata successiva); il rate limit
+  generale arriva in M6.
+
+### Import da TikTok
+
+- **Solo oEmbed pubblico**, nessuna pagina, video o immagine scaricati (evidenza in
+  `docs/sources.md#tiktok`). La miniatura si mostra solo nella revisione, dal CDN di TikTok, e
+  non si salva: è un link firmato che scade.
+- **Lettore euristico della didascalia** in `packages/domain/src/caption.ts`: funzione pura,
+  emoji come elenchi, numeri a tasto (1️⃣), intestazioni «Ingredienti»/«Procedimento» anche in
+  linea, dosi, tempi, sottosezioni, «Farina: 250 g» riordinato in «250 g farina». Non inventa:
+  quello che non trova resta vuoto con una nota.
+- **Bozza M2 normale** (`DraftOrigin` permette messaggi diversi da quelli JSON-LD); attribuzione
+  `{ sourceKey: "tiktok", author: "@utente", url }` e provenienza `tiktok-oembed`. Lo stesso
+  video non crea doppioni (URL canonico `https://www.tiktok.com/@utente/video/<id>`).
+- **AI facoltativa e spenta**: serve `ANTHROPIC_API_KEY` **e** `sendToAIAllowed` sulla fonte.
+  Si usa solo se la lettura euristica trova meno di 2 ingredienti in una didascalia di almeno 40
+  caratteri utili. Modello `claude-opus-5-5` con output strutturato (schema Zod), effort `low`,
+  fallback lato server in caso di rifiuto, 1 nuovo tentativo, 45 s. Al modello va solo la
+  didascalia (max 4000 caratteri) dentro un tag, con l'istruzione di trattarla come dato e di
+  non inventare. La risposta passa dal contratto `CaptionRecipeExtraction`; rifiuto, troncamento,
+  errore o risposta non valida → si torna alla lettura euristica. Nei test il modello è finto.
+
+### Versioni aggiunte
+
+| Pacchetto | Versione | Note |
+| --- | --- | --- |
+| jose | 6.2.19 | Verifica JWT/JWKS; fuori dalla finestra di età minima di pnpm |
+| @anthropic-ai/sdk | 1.20.0 | Solo se l'AI è accesa; importato comunque dal runtime |
+| @opentelemetry/api | 1.10.0 | Dipendenza di `packages/db`: l'SDK Anthropic la porta come peer di drizzle-orm, che altrimenti si risolveva in due varianti con tipi `SQL` incompatibili |
+

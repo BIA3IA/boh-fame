@@ -30,7 +30,7 @@ function Attribution({ r }: { r: RecipeDetail }) {
         <>
           {" · "}
           <a href={r.attribution.url} target="_blank" rel="noopener noreferrer">
-            ricetta originale
+            {r.attribution.sourceKey === "tiktok" ? "video originale" : "ricetta originale"}
           </a>
         </>
       ) : null}

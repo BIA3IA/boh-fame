@@ -29,7 +29,7 @@ Note sul file `.env`:
 
 - Non va mai messo nel repository: `.gitignore` lo esclude già.
 - `DEMO_MODE=true` mostra negozi e prezzi inventati, con il banner "Modalità demo". Serve per far provare il sito; lascialo `false` quando usi prezzi veri.
-- Le variabili dell'accesso con Google sono descritte in `.env.example`, nella sezione dell'autenticazione.
+- Per l'accesso con Google compila `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` (guida nel README, «Accesso con Google»). L'URI di reindirizzamento da registrare è `https://<BOHFAME_DOMAIN>/api/v1/auth/google/callback`.
 
 ## Aggiornare
 
