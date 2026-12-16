@@ -75,8 +75,9 @@ describe("account in Settings", () => {
     expect(screen.getByText(/legati al tuo account Google/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Esci" }));
     expect(calls.some((c) => c.url.endsWith("/auth/logout") && c.method === "POST")).toBe(true);
-    expect(await screen.findByRole("link", { name: "Accedi con Google" })).toBeInTheDocument();
+    const signIn = await screen.findByRole("link", { name: "Accedi con Google" });
     expect(screen.queryByText("persona@example.com")).toBeNull();
+    await waitFor(() => expect(signIn).toHaveFocus());
   });
 });
 

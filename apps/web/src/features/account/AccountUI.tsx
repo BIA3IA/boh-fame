@@ -25,6 +25,26 @@ export function GoogleSignInLink({ returnTo, compact = false }: { returnTo: stri
   );
 }
 
+/**
+ * Logout whose button disappears with it: once the sign-in offer is back,
+ * keyboard focus moves to it instead of falling to the page start.
+ */
+function useLogoutWithFocus(status: ReturnType<typeof useAccount>["status"]) {
+  const logout = useLogout();
+  const ref = useRef<HTMLElement & HTMLDivElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!refocus.current || status === "signed-in" || status === "loading") return;
+    refocus.current = false;
+    ref.current?.querySelector<HTMLElement>("a")?.focus();
+  }, [status]);
+  const run = () => {
+    refocus.current = true;
+    logout.mutate(undefined, { onError: () => (refocus.current = false) });
+  };
+  return { ref, run, pending: logout.isPending, failed: logout.isError };
+}
+
 function initialOf(email: string | null): string {
   return (email?.trim()[0] ?? "✓").toUpperCase();
 }
@@ -47,13 +67,13 @@ function Who({ email }: { email: string | null }) {
 export function AccountPanel() {
   const account = useAccount();
   const location = useLocation();
-  const logout = useLogout();
+  const logout = useLogoutWithFocus(account.status);
 
-  if (account.status === "loading") return <div className={styles.panel} aria-busy="true" />;
+  if (account.status === "loading") return <div ref={logout.ref} className={styles.panel} aria-busy="true" />;
 
   if (account.status === "signed-in") {
     return (
-      <section className={styles.panel} aria-labelledby="account-title">
+      <section ref={logout.ref} className={styles.panel} aria-labelledby="account-title">
         <h2 id="account-title" className={styles.panelTitle}>
           Il tuo account
         </h2>
@@ -62,12 +82,12 @@ export function AccountPanel() {
           Dispense, preferiti e ricette sono legati al tuo account Google: li ritrovi su ogni dispositivo in cui accedi.
         </p>
         <div className={styles.row}>
-          <button type="button" className={styles.logout} disabled={logout.isPending} onClick={() => logout.mutate()}>
-            {logout.isPending ? "Esco…" : "Esci"}
+          <button type="button" className={styles.logout} disabled={logout.pending} onClick={logout.run}>
+            {logout.pending ? "Esco…" : "Esci"}
           </button>
           <span className={styles.small}>Esci solo da questo browser: i tuoi dati restano nell'account.</span>
         </div>
-        {logout.isError ? (
+        {logout.failed ? (
           <p className={styles.errorLine} role="alert">
             Non siamo riusciti a farti uscire. Riprova tra poco.
           </p>
@@ -78,7 +98,7 @@ export function AccountPanel() {
 
   if (account.status === "unavailable") {
     return (
-      <section className={styles.panel} aria-labelledby="account-title">
+      <section ref={logout.ref} className={styles.panel} aria-labelledby="account-title">
         <h2 id="account-title" className={styles.panelTitle}>
           Accesso
         </h2>
@@ -88,7 +108,7 @@ export function AccountPanel() {
   }
 
   return (
-    <section className={styles.panel} aria-labelledby="account-title">
+    <section ref={logout.ref} className={styles.panel} aria-labelledby="account-title">
       <h2 id="account-title" className={styles.panelTitle}>
         Accesso
       </h2>
@@ -107,28 +127,28 @@ export function AccountPanel() {
 export function AccountMenuBlock() {
   const account = useAccount();
   const location = useLocation();
-  const logout = useLogout();
+  const logout = useLogoutWithFocus(account.status);
 
-  if (account.status === "loading") return null;
+  if (account.status === "loading") return <div ref={logout.ref} />;
   if (account.status === "signed-in") {
     return (
-      <div className={styles.menuBlock}>
+      <div ref={logout.ref} className={styles.menuBlock}>
         <Who email={account.email} />
-        <button type="button" className={styles.menuLogout} disabled={logout.isPending} onClick={() => logout.mutate()}>
-          {logout.isPending ? "Esco…" : "Esci"}
+        <button type="button" className={styles.menuLogout} disabled={logout.pending} onClick={logout.run}>
+          {logout.pending ? "Esco…" : "Esci"}
         </button>
       </div>
     );
   }
   if (account.status === "unavailable") {
     return (
-      <div className={styles.menuBlock}>
+      <div ref={logout.ref} className={styles.menuBlock}>
         <p className={styles.menuHint}>Accesso con Google non attivo: sei ospite su questo browser.</p>
       </div>
     );
   }
   return (
-    <div className={styles.menuBlock}>
+    <div ref={logout.ref} className={styles.menuBlock}>
       <GoogleSignInLink returnTo={currentReturnTo(location)} compact />
       <p className={styles.menuHint}>Ritrovi le tue cose su ogni dispositivo.</p>
     </div>
