@@ -21,7 +21,7 @@
 
 .presets {
   list-style: none;
-  margin: var(--space-6) 0 0;
+  margin: 0;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
@@ -60,4 +60,109 @@
 .presetHint {
   color: var(--text-muted);
   font-size: 0.9375rem;
+}
+
+.scopri {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 760px;
+  margin-bottom: var(--space-6);
+  padding: var(--space-5);
+  border-radius: var(--radius-l);
+  background: radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--primary) 22%, transparent), transparent 55%),
+    radial-gradient(circle at 0% 100%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 50%), var(--surface);
+  border: 1px solid var(--border);
+}
+
+.scopri > div {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.scopriHead {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.scopriTitle {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.cta {
+  justify-self: start;
+}
+
+.scopriHint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.resume {
+  margin: var(--space-2) 0 var(--space-6);
+}
+
+.resumeTitle,
+.presetsTitle {
+  font-size: 1.125rem;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.resumeList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+}
+
+.resumeItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.resumeItem:hover {
+  border-color: var(--accent);
+}
+
+.resumeItem > span:last-child {
+  display: grid;
+}
+
+.resumeIcon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 800;
+}
+
+.resumeHint {
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+@media (max-width: 640px) {
+  .scopri {
+    padding: var(--space-4);
+  }
+
+  .cta {
+    justify-self: stretch;
+  }
 }

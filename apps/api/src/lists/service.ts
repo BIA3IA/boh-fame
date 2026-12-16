@@ -7,7 +7,7 @@ import type { z } from "zod";
 import type { Config } from "../config.ts";
 import { notFound } from "../http/errors.ts";
 import { evaluateRecipes, storeQuote, type Evaluation } from "../pricing/quote-service.ts";
-import { loadVisibleContext } from "../pricing/visibility.ts";
+import { dec, loadVisibleContext } from "../pricing/visibility.ts";
 
 type Db = Database | Tx;
 type RecipeInput = z.output<typeof QuoteRecipeInput>;
@@ -145,7 +145,7 @@ export async function loadList(db: Db, config: Config, principalId: string, id: 
   if (!list) return null;
   const [selections, items] = await Promise.all([
     db
-      .select({ sel: s.listRecipeSelections, yieldKind: s.recipeVersions.yieldKind, yieldRaw: s.recipeVersions.yieldRaw })
+      .select({ sel: s.listRecipeSelections, yieldKind: s.recipeVersions.yieldKind, yieldValue: s.recipeVersions.yieldValue })
       .from(s.listRecipeSelections)
       .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.listRecipeSelections.recipeVersionId))
       .where(eq(s.listRecipeSelections.listId, id))
@@ -157,13 +157,14 @@ export async function loadList(db: Db, config: Config, principalId: string, id: 
     ? await db.select({ name: s.pantries.name }).from(s.pantries).where(and(eq(s.pantries.id, list.pantryId), eq(s.pantries.ownerPrincipalId, principalId)))
     : [];
   const shopping = items.map(toItem);
-  const sels: ListSelection[] = selections.map(({ sel, yieldKind, yieldRaw }) => ({
+  const sels: ListSelection[] = selections.map(({ sel, yieldKind, yieldValue }) => ({
     recipeId: sel.recipeId,
     recipeVersionId: sel.recipeVersionId,
     title: sel.title,
     input: QuoteRecipeInput.parse(sel.input),
     yieldKind: yieldKind ?? "unknown",
-    originalYield: yieldRaw ?? null,
+    /** Numeric original yield ("4"), so the client can show and change the portions. */
+    originalYield: dec(yieldValue),
   }));
   return {
     ...summaryOf(list, sels.map((x) => x.title), shopping),

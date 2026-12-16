@@ -1,10 +1,14 @@
-import { CATEGORY_LABELS, DIFFICULTY_LABELS, type RecipeSummary } from "@boh/contracts";
+import { CATEGORY_LABELS, DIFFICULTY_LABELS, type RecipeEvaluation, type RecipeSummary } from "@boh/contracts";
 import { Link } from "react-router";
 import { Badge } from "../../components/ui/Page.tsx";
+import { estimateLabel, extrasLabel, toConfirmLabel } from "../decide/estimate.ts";
 import { totalTimeLabel, yieldLabel } from "./format.ts";
 import styles from "./recipes.module.css";
 
-export function RecipeCard({ recipe }: { recipe: RecipeSummary }) {
+export function RecipeCard({ recipe, evaluation }: { recipe: RecipeSummary; evaluation?: RecipeEvaluation }) {
+  const cost = evaluation ? estimateLabel(evaluation.estimate) : null;
+  const extras = evaluation ? extrasLabel(evaluation) : null;
+  const confirm = evaluation ? toConfirmLabel(evaluation) : null;
   return (
     <li className={styles.card}>
       {recipe.imageUrl ? (
@@ -37,7 +41,15 @@ export function RecipeCard({ recipe }: { recipe: RecipeSummary }) {
             <dd>{yieldLabel(recipe.yield)}</dd>
           </div>
         </dl>
+        {cost ? (
+          <p className={styles.cardCost}>
+            <span className={styles.cardCostLabel}>Da spendere</span> <strong>{cost.value}</strong>
+            {cost.note ? <span className={styles.cardCostLabel}> · {cost.note}</span> : null}
+          </p>
+        ) : null}
         <div className={styles.badges}>
+          {extras ? <Badge tone={evaluation?.extras.extraMin === 0 ? "success" : undefined}>{extras}</Badge> : null}
+          {confirm ? <Badge tone="warning">{confirm}</Badge> : null}
           {recipe.isOwn ? <Badge>Tua</Badge> : null}
           {recipe.isFavorite ? <Badge tone="success">Preferita</Badge> : null}
         </div>

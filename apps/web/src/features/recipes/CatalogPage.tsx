@@ -28,6 +28,7 @@ import {
   writeFilters,
 } from "./filters.ts";
 import { formatMinutes } from "./format.ts";
+import { useCardEstimates } from "./estimates.ts";
 import { RecipeCard } from "./RecipeCard.tsx";
 import styles from "./recipes.module.css";
 
@@ -88,6 +89,7 @@ export function CatalogPage() {
   const recipes = useInfiniteQuery({ ...recipeListQuery(search), placeholderData: keepPreviousData });
   const count = activeFilterCount(filters);
   const items = recipes.data?.pages.flatMap((p) => p.items) ?? [];
+  const estimates = useCardEstimates(items.map((r) => r.id));
 
   const showResults = () => {
     setPanelOpen(false);
@@ -187,7 +189,7 @@ export function CatalogPage() {
             <>
               <ul className={styles.grid}>
                 {items.map((r) => (
-                  <RecipeCard key={r.id} recipe={r} />
+                  <RecipeCard key={r.id} recipe={r} evaluation={estimates.get(r.id)} />
                 ))}
               </ul>
               {recipes.hasNextPage ? (

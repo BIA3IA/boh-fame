@@ -1,5 +1,10 @@
 import { createBrowserRouter } from "react-router";
+import { CookPage } from "../features/cook/CookPage.tsx";
+import { DecidePage } from "../features/decide/DecidePage.tsx";
+import { HistoryPage } from "../features/history/HistoryPage.tsx";
 import { HomePage } from "../features/home/HomePage.tsx";
+import { ListDetailPage } from "../features/lists/ListDetailPage.tsx";
+import { ListsPage } from "../features/lists/ListsPage.tsx";
 import { ComingSoon } from "../features/misc/ComingSoon.tsx";
 import { NotFoundPage, RouteError } from "../features/misc/NotFoundPage.tsx";
 import { PrivacyPage } from "../features/misc/PrivacyPage.tsx";
@@ -30,24 +35,15 @@ export const routes = [
       { path: "ricette/:recipeId/modifica", element: <EditRecipePage /> },
       { path: "ricette/:recipeId/versioni/:versionId", element: <RecipeDetailPage /> },
       { path: "ricette/:recipeId/:slug?", element: <RecipeDetailPage /> },
-      {
-        path: "scegli",
-        element: <ComingSoon title="Tre proposte" lead="Boh, scegli tu." milestone="M4" what="Le tre proposte con rimescolamento." />,
-      },
+      { path: "scegli", element: <DecidePage /> },
       { path: "dispense", element: <PantriesPage /> },
       { path: "dispense/:pantryId", element: <PantryDetailPage /> },
       { path: "negozi", element: <StoresPage /> },
       { path: "negozi/:contextId", element: <StoreDetailPage /> },
       { path: "importa", element: <ImportPage /> },
       { path: "importazioni/:draftId", element: <DraftReviewPage /> },
-      {
-        path: "liste",
-        element: <ComingSoon title="Liste della spesa" lead="Quello che manca, in confezioni vere." milestone="M4" what="Le liste della spesa." />,
-      },
-      {
-        path: "liste/:listId",
-        element: <ComingSoon title="Lista della spesa" lead="" milestone="M4" what="Il dettaglio delle liste." />,
-      },
+      { path: "liste", element: <ListsPage /> },
+      { path: "liste/:listId", element: <ListDetailPage /> },
       {
         path: "gruppi",
         element: <ComingSoon title="Decidiamo insieme" lead="Una stanza, un link, i voti di tutti." milestone="M5" what="Le stanze di gruppo." />,
@@ -55,11 +51,8 @@ export const routes = [
       { path: "gruppi/:roomId", element: <ComingSoon title="Stanza" lead="" milestone="M5" what="Le stanze di gruppo." /> },
       { path: "invito/:roomId", element: <ComingSoon title="Invito" lead="" milestone="M5" what="Gli inviti alle stanze." /> },
       { path: "preferiti", element: <FavoritesPage /> },
-      {
-        path: "storico",
-        element: <ComingSoon title="Storico" lead="Cosa hai cucinato." milestone="M4" what="Lo storico dei piatti cucinati." />,
-      },
-      { path: "cucina/:recipeId", element: <ComingSoon title="Modalità cucina" lead="" milestone="M4" what="Passaggi e timer." /> },
+      { path: "storico", element: <HistoryPage /> },
+      { path: "cucina/:recipeId", element: <CookPage /> },
       { path: "impostazioni", element: <SettingsPage /> },
       { path: "fonti", element: <SourcesPage /> },
       { path: "privacy", element: <PrivacyPage /> },

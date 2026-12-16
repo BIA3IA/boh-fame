@@ -185,6 +185,8 @@ describe("shopping lists (spec §15, §20.7)", () => {
     expect(row.product?.packageLabel).toBe("500 g");
     expect(row.recipes.map((r) => r.title).sort()).toEqual(["Spaghetti aglio, olio e peperoncino", "Spaghetti alla carbonara"]);
     expect(list.recipeTitles).toHaveLength(2);
+    // Portions are editable on the client: the original yield is a number, not the raw text.
+    expect(list.selections.every((sel) => sel.yieldKind === "servings" && /^\d+(\.\d+)?$/.test(sel.originalYield ?? ""))).toBe(true);
     expect(list.context.dataMode).toBe("demo");
     expect(list.context.quoteId).not.toBeNull();
     // q.b. lines stay rows to complete, never 0 €.

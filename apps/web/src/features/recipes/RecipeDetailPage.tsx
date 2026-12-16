@@ -9,6 +9,7 @@ import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { ensureGuestSession, queryKeys, recipeQuery } from "../../lib/queries.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
+import { ListActions } from "../lists/ListActions.tsx";
 import { CostPanel } from "../pricing/CostPanel.tsx";
 import f from "../forms.module.css";
 import { formatMinutes, yieldLabel } from "./format.ts";
@@ -164,6 +165,10 @@ export function RecipeDetailPage() {
     setParams(next, { replace: true });
   };
   const isOld = r.shownVersion.id !== r.currentVersion.id;
+  const cookParams = new URLSearchParams();
+  if (isOld) cookParams.set("versione", r.shownVersion.id);
+  if (target !== original) cookParams.set("dosi", target);
+  const cookHref = `/cucina/${r.id}${cookParams.size ? `?${cookParams}` : ""}`;
 
   return (
     <article>
@@ -214,10 +219,18 @@ export function RecipeDetailPage() {
             </ul>
           </details>
           <CostPanel recipe={r} target={target} choices={choices} />
+          <ListActions recipe={r} target={target} choices={choices} />
         </section>
 
         <section aria-labelledby="steps-title" className={styles.stepsCol}>
-          <h2 id="steps-title">Procedimento</h2>
+          <div className={styles.stepsHead}>
+            <h2 id="steps-title">Procedimento</h2>
+            {r.steps && r.steps.length > 0 ? (
+              <ButtonLink to={cookHref}>
+                <span aria-hidden="true">▶</span> Cucina passo passo
+              </ButtonLink>
+            ) : null}
+          </div>
           {r.steps === null ? (
             <p>
               La fonte non permette di mostrare il procedimento qui.{" "}
@@ -246,7 +259,8 @@ export function RecipeDetailPage() {
       </div>
 
       <section aria-label="Azioni" className={styles.actions}>
-        <Button variant={r.isFavorite ? "secondary" : "primary"} disabled={favorite.isPending} onClick={() => favorite.mutate(!r.isFavorite)}>
+        <ButtonLink to={cookHref}>Cucina</ButtonLink>
+        <Button variant="secondary" disabled={favorite.isPending} onClick={() => favorite.mutate(!r.isFavorite)}>
           {r.isFavorite ? "Togli dai preferiti" : "Aggiungi ai preferiti"}
         </Button>
         {r.capabilities.canEdit && !isOld ? (

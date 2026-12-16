@@ -1,0 +1,116 @@
+import type { QuoteRecipeInput, RecipeDetail, ShoppingList } from "@boh/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useId, useRef, useState } from "react";
+import { useNavigate } from "react-router";
+import { Button } from "../../components/ui/Button.tsx";
+import { api, newIdempotencyKey } from "../../lib/api.ts";
+import { ensureGuestSession, listsQuery, queryKeys } from "../../lib/queries.ts";
+import { useResolvedPlaces } from "../decide/resolved.ts";
+import type { IngredientChoices } from "../recipes/IngredientList.tsx";
+import f from "../forms.module.css";
+import type { PendingAdd } from "./RecipesEditor.tsx";
+import styles from "./lists.module.css";
+
+/** The same recipe input the cost panel uses: portions, alternatives, optionals, roundings. */
+export function recipeInput(recipe: RecipeDetail, target: string, choices: IngredientChoices): QuoteRecipeInput {
+  const groups = new Set(recipe.ingredients.map((l) => l.alternativeGroup).filter(Boolean) as string[]);
+  const alternatives = [...groups].map((g) => choices.alternatives[g] ?? recipe.ingredients.find((l) => l.alternativeGroup === g)!.id);
+  const scaled = recipe.capabilities.canScale && recipe.yield.kind !== "unknown" && target !== (recipe.yield.value ?? "1");
+  return {
+    recipeVersionId: recipe.shownVersion.id,
+    targetYield: scaled ? { kind: recipe.yield.kind as "servings" | "pieces" | "weight", value: target } : null,
+    selectedAlternativeIds: alternatives,
+    selectedOptionalIngredientIds: choices.optionals,
+    quantityOverrides: Object.entries(choices.rounding).map(([lineId, value]) => ({ lineId, value })),
+  };
+}
+
+/** "Crea la lista" / "Aggiungi a una lista" from a recipe (spec §4.3, §15.1). */
+export function ListActions({ recipe, target, choices }: { recipe: RecipeDetail; target: string; choices: IngredientChoices }) {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const places = useResolvedPlaces();
+  const lists = useQuery(listsQuery);
+  const active = (lists.data ?? []).filter((l) => l.status === "active");
+  const [picking, setPicking] = useState(false);
+  const [listId, setListId] = useState("");
+  const key = useRef(newIdempotencyKey());
+  const selectId = useId();
+  const input = recipeInput(recipe, target, choices);
+
+  const create = useMutation({
+    mutationFn: async () => {
+      await ensureGuestSession();
+      return api<ShoppingList>("/shopping-lists", {
+        method: "POST",
+        body: { recipes: [input], pantryId: places.pantryId, salesContextId: places.salesContextId, loyaltyEligibility: places.loyalty },
+        idempotencyKey: key.current,
+      });
+    },
+    onSuccess: (list) => {
+      key.current = newIdempotencyKey();
+      qc.setQueryData(queryKeys.list(list.id), list);
+      void qc.invalidateQueries({ queryKey: queryKeys.lists, exact: true });
+      void qc.invalidateQueries({ queryKey: queryKeys.me });
+      void navigate(`/liste/${list.id}`);
+    },
+  });
+
+  const addTo = (id: string) => {
+    const add: PendingAdd = {
+      title: recipe.title,
+      recipeId: recipe.id,
+      yieldKind: recipe.yield.kind,
+      originalYield: recipe.yield.value,
+      input,
+    };
+    void navigate(`/liste/${id}`, { state: { add } });
+  };
+
+  return (
+    <div className={styles.listActions}>
+      <Button onClick={() => create.mutate()} disabled={create.isPending || !recipe.capabilities.canEstimateCost}>
+        {create.isPending ? "Creo la lista…" : "Crea la lista della spesa"}
+      </Button>
+      {active.length > 0 ? (
+        picking ? (
+          <form
+            className={styles.pick}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (listId) addTo(listId);
+            }}
+          >
+            <label htmlFor={selectId} className="visually-hidden">
+              Lista a cui aggiungere la ricetta
+            </label>
+            <select id={selectId} className={f.input} value={listId} onChange={(e) => setListId(e.target.value)} autoFocus>
+              <option value="">Scegli una lista…</option>
+              {active.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+            <Button type="submit" variant="secondary" disabled={!listId}>
+              Aggiungi
+            </Button>
+          </form>
+        ) : (
+          <Button variant="secondary" onClick={() => setPicking(true)} disabled={!recipe.capabilities.canEstimateCost}>
+            Aggiungi a una lista
+          </Button>
+        )
+      ) : null}
+      {!recipe.capabilities.canEstimateCost ? <p className={f.hint}>Servono ingredienti strutturati per fare una lista.</p> : null}
+      {!places.salesContextId && recipe.capabilities.canEstimateCost ? (
+        <p className={f.hint}>Senza negozio la lista avrà le quantità ma non i prezzi.</p>
+      ) : null}
+      {create.isError ? (
+        <p className={f.error} role="alert">
+          {(create.error as Error).message}
+        </p>
+      ) : null}
+    </div>
+  );
+}
