@@ -113,6 +113,11 @@ Stendete, farcite e cuocete a 180° per 35 minuti.`);
     ]);
   });
 
+  it("takes 'in N minuti' in the title as the total time, but not in the method", () => {
+    expect(parseRecipeCaption("Pasta al limone in 15 minuti\nIngredienti: 160 g di spaghetti, 1 limone").totalMinutes).toBe(15);
+    expect(parseRecipeCaption("Risotto\nProcedimento: tostate il riso e cuocetelo in 18 minuti.").totalMinutes).toBeNull();
+  });
+
   it("reads preparation and cooking times without taking them as ingredients", () => {
     const r = parseRecipeCaption(`Frittata al forno
 ⏱ 25 min

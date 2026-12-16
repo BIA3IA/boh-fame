@@ -27,6 +27,7 @@ import { IMPORT_JOB_TYPE, sourceAllowsImport, sourceForHost } from "../import/pi
 import { JSONLD_ADAPTER_VERSION, normalizePageUrl } from "../import/jsonld.ts";
 import { IMPORT_MESSAGES } from "../import/messages.ts";
 import { parseTargetUrl, SafeFetchError, validateTarget } from "../import/safe-fetch.ts";
+import { normalizeTikTokInput, TIKTOK_SOURCE_KEY } from "../import/tiktok.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
@@ -53,7 +54,13 @@ function classifyInput(raw: string, sources: SourceRow[]): { url: string; source
   if (url.protocol !== "https:" && url.protocol !== "http:")
     return { url: raw, sourceId: null, failure: { code: "VALIDATION_FAILED", message: IMPORT_MESSAGES.invalidUrl } };
   const source = sourceForHost(sources, url.hostname);
-  const normalized = normalizePageUrl(url);
+  let normalized = normalizePageUrl(url);
+  if (source?.key === TIKTOK_SOURCE_KEY && url.protocol === "https:") {
+    // Only video links (or share short links): every query parameter on TikTok is tracking.
+    const tiktok = normalizeTikTokInput(url);
+    if (!tiktok) return { url: normalized, sourceId: source.id, failure: { code: "UNSUPPORTED_SOURCE", message: IMPORT_MESSAGES.tiktokNotVideo } };
+    normalized = tiktok;
+  }
   try {
     validateTarget(url, source?.allowedHosts ?? [url.hostname.toLowerCase()]);
   } catch (err) {
@@ -392,14 +399,17 @@ export const importRoutes = new Hono<AppEnv>()
       if (draft.version !== body.expectedVersion) throw versionConflict(draft.version);
 
       const input = RecipeInput.parse(body.recipe);
+      const extractedProv = (draft.extracted as { provenance?: { fetchedAt?: string; adapter?: string; adapterVersion?: string; extraction?: string } }).provenance ?? {};
       const provenance = {
         kind: "import",
-        adapter: "jsonld",
-        adapterVersion: JSONLD_ADAPTER_VERSION,
+        adapter: extractedProv.adapter ?? "jsonld",
+        adapterVersion: extractedProv.adapterVersion ?? JSONLD_ADAPTER_VERSION,
+        // Video captions: read by heuristics or by the AI step, always reviewed before saving.
+        ...(extractedProv.extraction ? { extraction: extractedProv.extraction, reviewed: true } : {}),
         parserVersion: source.parserVersion,
         sourceKey: source.key,
         sourceUrl: draft.canonicalUrl,
-        fetchedAt: (draft.extracted as { provenance?: { fetchedAt?: string } }).provenance?.fetchedAt ?? null,
+        fetchedAt: extractedProv.fetchedAt ?? null,
         importedAt: new Date().toISOString(),
         sourceContentHash: draft.sourceContentHash,
         draftId: draft.id,

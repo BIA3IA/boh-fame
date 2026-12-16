@@ -73,13 +73,31 @@ const DIET_MAP: Record<string, Attribute> = { VegetarianDiet: "vegetariano", Veg
 
 const clip = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max - 1).trimEnd()}…`);
 
-export function buildDraft(x: ExtractedRecipe): DraftContent {
+/** Where the extracted fields come from: method names and the wording of "not found" notes. */
+export interface DraftOrigin {
+  methods: { title: string; steps: string; ingredients: string; times: string };
+  missingIngredients: string;
+  missingSteps: string;
+  missingTimes: string;
+  /** JSON-LD pages carry no readable difficulty; a caption never does, so the note is noise there. */
+  difficultyNote: boolean;
+}
+
+export const JSONLD_ORIGIN: DraftOrigin = {
+  methods: { title: "jsonld:name", steps: "jsonld:recipeInstructions", ingredients: "parseIngredientLine", times: "iso8601" },
+  missingIngredients: "Non abbiamo trovato gli ingredienti: aggiungili prima di salvare.",
+  missingSteps: "Non abbiamo trovato il procedimento: puoi scriverlo tu o seguirlo sulla ricetta originale.",
+  missingTimes: "La fonte non indica i tempi: senza totale la ricetta non passa i filtri sul tempo.",
+  difficultyNote: true,
+};
+
+export function buildDraft(x: ExtractedRecipe, origin: DraftOrigin = JSONLD_ORIGIN): DraftContent {
   const notes: ReviewNote[] = [];
   const resolutions: Record<string, FieldResolution> = {};
 
   // Title
   const title = clip(x.title ?? "", 160);
-  resolutions.title = { original: x.title, method: "jsonld:name", status: title ? "confirmed" : "unresolved" };
+  resolutions.title = { original: x.title, method: origin.methods.title, status: title ? "confirmed" : "unresolved" };
   if (!title) notes.push({ field: "title", level: "warning", message: "La pagina non indica un titolo: scrivilo tu." });
 
   // Yield: the first candidate we can read; otherwise the text stays, without a value (spec §7.4).
@@ -107,7 +125,7 @@ export function buildDraft(x: ExtractedRecipe): DraftContent {
   const total = parseIsoDurationMinutes(x.totalTime);
   resolutions.times = {
     original: [x.prepTime && `prep ${x.prepTime}`, x.cookTime && `cook ${x.cookTime}`, x.totalTime && `total ${x.totalTime}`].filter(Boolean).join(", ") || null,
-    method: "iso8601",
+    method: origin.methods.times,
     status: total !== null ? "confirmed" : "unresolved",
   };
   if (total === null && (prep !== null || cook !== null)) {
@@ -117,7 +135,7 @@ export function buildDraft(x: ExtractedRecipe): DraftContent {
       message: "La fonte non indica il tempo totale. Non lo calcoliamo sommando le fasi, che spesso si sovrappongono: scrivilo tu se lo sai.",
     });
   } else if (total === null) {
-    notes.push({ field: "times", level: "warning", message: "La fonte non indica i tempi: senza totale la ricetta non passa i filtri sul tempo." });
+    notes.push({ field: "times", level: "warning", message: origin.missingTimes });
   } else if ((prep !== null && total < prep) || (cook !== null && total < cook)) {
     notes.push({ field: "times", level: "warning", message: "Il tempo totale è più corto di una delle fasi: controllalo." });
   }
@@ -131,9 +149,9 @@ export function buildDraft(x: ExtractedRecipe): DraftContent {
     preparationNote: l.preparationNote ? clip(l.preparationNote, 200) : null,
     section: l.section ? clip(l.section, RecipeLimits.section) : null,
   }));
-  resolutions.ingredients = { original: `${x.ingredients.length} righe`, method: "parseIngredientLine", status: "inferred" };
+  resolutions.ingredients = { original: `${x.ingredients.length} righe`, method: origin.methods.ingredients, status: "inferred" };
   if (ingredients.length === 0) {
-    notes.push({ field: "ingredients", level: "warning", message: "Non abbiamo trovato gli ingredienti: aggiungili prima di salvare." });
+    notes.push({ field: "ingredients", level: "warning", message: origin.missingIngredients });
   } else {
     const noQty = ingredients.filter((l) => l.quantityKind === "unspecified").length;
     if (noQty > 0)
@@ -159,9 +177,9 @@ export function buildDraft(x: ExtractedRecipe): DraftContent {
     text: clip(s.text, RecipeLimits.stepText),
     timerSeconds: null,
   }));
-  resolutions.steps = { original: `${x.steps.length} passaggi`, method: "jsonld:recipeInstructions", status: steps.length ? "confirmed" : "unresolved" };
+  resolutions.steps = { original: `${x.steps.length} passaggi`, method: origin.methods.steps, status: steps.length ? "confirmed" : "unresolved" };
   if (steps.length === 0)
-    notes.push({ field: "steps", level: "warning", message: "Non abbiamo trovato il procedimento: puoi scriverlo tu o seguirlo sulla ricetta originale." });
+    notes.push({ field: "steps", level: "warning", message: origin.missingSteps });
   if (x.steps.length > RecipeLimits.steps)
     notes.push({ field: "steps", level: "warning", message: `Il procedimento ha più di ${RecipeLimits.steps} passaggi: abbiamo tenuto i primi.` });
 
@@ -185,7 +203,7 @@ export function buildDraft(x: ExtractedRecipe): DraftContent {
     notes.push({ field: "attributes", level: "info", message: "Le indicazioni vegetariana/vegana vengono dalla fonte: controllale." });
   }
 
-  notes.push({ field: "difficulty", level: "info", message: "La fonte non indica la difficoltà in modo leggibile: sceglila tu se vuoi." });
+  if (origin.difficultyNote) notes.push({ field: "difficulty", level: "info", message: "La fonte non indica la difficoltà in modo leggibile: sceglila tu se vuoi." });
 
   const recipe: RecipeInput = {
     title,

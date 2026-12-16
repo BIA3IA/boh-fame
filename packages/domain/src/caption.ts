@@ -258,6 +258,9 @@ export function parseRecipeCaption(caption: string | null | undefined): ParsedCa
     }
 
     // Intro: title, servings, times, and lines that only *look* like a recipe.
+    // "Pasta al limone in 15 minuti": before any heading, "in N minuti" is the total time.
+    const quick = /\bin\s+(\d{1,3})\s*(minuti|min)\b/iu.exec(line);
+    if (quick && out.totalMinutes === null) out.totalMinutes = minutes(quick[1]!, quick[2]!);
     const withoutServings = takeServings(line);
     if (!out.title && !IN_VIDEO.test(line) && !TIME_LINE.test(line) && !looksLikeIngredient(line) && !/^\d{1,2}\s*[.)]\s/.test(line)) {
       const t = withoutServings.replace(/^(?:ricetta|recipe)\s*[:\-–]\s*/i, "").replace(/[\s:,.!-]+$/u, "");

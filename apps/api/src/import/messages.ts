@@ -22,6 +22,8 @@ export const IMPORT_MESSAGES = {
   already: "È già tra le tue ricette, uguale.",
   retrying: "Il sito non ha risposto: riproviamo tra poco.",
   internal: "Qualcosa è andato storto da parte nostra. Riprova.",
+  tiktokNotVideo: "Questo link TikTok non porta a un video: apri il video e copia il link da «Condividi».",
+  tiktokUnavailable: "Questo video non è disponibile: è privato, è stato rimosso, oppure il link non è giusto.",
 } as const;
 
 export interface ItemFailure {

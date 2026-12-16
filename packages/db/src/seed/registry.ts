@@ -67,6 +67,21 @@ export const RECIPE_SOURCES: RecipeSourceSeed[] = [
     reviewedAt: new Date("2026-12-16T00:00:00Z"),
     parserVersion: "jsonld-1",
   },
+  {
+    key: "tiktok",
+    name: "TikTok",
+    // Short links are resolved from their redirect; the oEmbed answer comes from www.tiktok.com.
+    allowedHosts: ["www.tiktok.com", "tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"],
+    // Owner's request (16/12/2026, docs/sources.md#tiktok): public oEmbed only (caption, author,
+    // thumbnail link). Private copy on the user's request; video, audio and thumbnail are never
+    // downloaded or published. sendToAIAllowed stays false until the owner turns it on here.
+    status: "enabled",
+    permissions: { ...OFF, fetchAllowed: true, storePrivateAllowed: true },
+    limits: { rateLimitPerMinute: 6, timeoutMs: 10_000, maxResponseBytes: 256 * 1024 },
+    rightsReference: "docs/sources.md#tiktok",
+    reviewedAt: new Date("2026-12-17T00:00:00Z"),
+    parserVersion: "tiktok-oembed-1",
+  },
 ];
 
 export interface PriceProviderSeed {
