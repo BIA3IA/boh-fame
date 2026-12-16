@@ -15,3 +15,5 @@ export function createLogger(min: Level) {
     error: (m: string, f?: Record<string, unknown>) => write("error", m, f),
   };
 }
+
+export type Logger = ReturnType<typeof createLogger>;

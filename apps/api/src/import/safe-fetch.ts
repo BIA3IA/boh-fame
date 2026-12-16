@@ -77,6 +77,8 @@ export interface FetchLimits {
    * no body is read. Used to resolve short links without opening the page behind them.
    */
   followRedirects?: boolean;
+  /** Accept header; default: HTML and JSON-LD pages. */
+  accept?: string;
 }
 
 export interface SafeFetchResult {
@@ -252,7 +254,7 @@ export class SafeFetcher {
           address,
           headers: {
             "user-agent": this.userAgent,
-            accept: "text/html,application/xhtml+xml;q=0.9,application/ld+json;q=0.8",
+            accept: limits.accept ?? "text/html,application/xhtml+xml;q=0.9,application/ld+json;q=0.8",
             "accept-encoding": "gzip, deflate, br",
             "accept-language": "it-IT,it;q=0.9",
           },

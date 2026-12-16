@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { QuoteRequest, type Quote } from "@boh/contracts";
+import { attributionFor, type PriceAttribution, QuoteRequest, type Quote } from "@boh/contracts";
 import { schema as s, type Database } from "@boh/db";
 import {
   computeQuote,
@@ -21,6 +21,7 @@ import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { dec, latestObservations, loadVisibleContext, matchVisible, productVisible, type ContextRow } from "../pricing/visibility.ts";
+import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { requireSession } from "../security/session.ts";
 
 /** Canonical JSON (sorted keys) so equal inputs hash equally. */
@@ -119,7 +120,7 @@ async function loadRecipe(db: Database, principalId: string, input: ReturnType<t
 }
 
 async function loadMarket(db: Database, config: Config, ctx: ContextRow, principalId: string, ingredientIds: string[]) {
-  if (ingredientIds.length === 0) return { products: [] as EngineProduct[], observations: [] as EngineObservation[], used: [] as string[] };
+  if (ingredientIds.length === 0) return { products: [] as EngineProduct[], observations: [] as EngineObservation[], attributions: new Map<string, PriceAttribution>() };
   const demoContext = ctx.ctx.dataMode === "demo";
   const rows = await db
     .select({ product: s.products, ingredientId: s.productMatches.ingredientId })
@@ -155,14 +156,20 @@ async function loadMarket(db: Database, config: Config, ctx: ContextRow, princip
   const products = [...byId.values()];
   for (const p of products) p.ingredientIds.sort();
 
-  const providers = await db.select({ id: s.priceProviders.id, policy: s.priceProviders.policy, isDemo: s.priceProviders.isDemo }).from(s.priceProviders);
+  const providers = await db
+    .select({ id: s.priceProviders.id, key: s.priceProviders.key, policy: s.priceProviders.policy, isDemo: s.priceProviders.isDemo })
+    .from(s.priceProviders);
   const maxAge = new Map(providers.map((p) => [p.id, (p.policy as { freshnessMaxAgeHours?: number }).freshnessMaxAgeHours ?? config.PRICE_MAX_AGE_HOURS]));
   const demoProviders = new Set(providers.filter((p) => p.isDemo).map((p) => p.id));
   const latest = await latestObservations(db, ctx.ctx.id, products.map((p) => p.productId), principalId);
+  const keys = new Map(providers.map((p) => [p.id, p.key]));
   const observations: EngineObservation[] = [];
+  const attributions = new Map<string, PriceAttribution>();
   for (const o of latest.values()) {
     // Demo prices never enter a real quote, not even through a public context (AC-53).
     if (!demoContext && (o.sourceType === "demo" || (o.providerId && demoProviders.has(o.providerId)))) continue;
+    const credit = o.sourceType === "provider" && o.providerId ? attributionFor(keys.get(o.providerId)) : null;
+    if (credit) attributions.set(o.id, credit);
     observations.push({
       observationId: o.id,
       productId: o.productId,
@@ -177,7 +184,7 @@ async function loadMarket(db: Database, config: Config, ctx: ContextRow, princip
     });
   }
   observations.sort((a, b) => a.productId.localeCompare(b.productId));
-  return { products, observations };
+  return { products, observations, attributions };
 }
 
 export const quoteRoutes = new Hono<AppEnv>()
@@ -187,6 +194,7 @@ export const quoteRoutes = new Hono<AppEnv>()
    */
   .post("/quotes", async (c) => {
     const session = requireSession(c);
+    enforceLimit(c, LIMITS.quotes);
     const body = await jsonBody(c, QuoteRequest);
     const { db, config } = c.get("deps");
     const now = c.get("deps").now?.() ?? new Date();
@@ -219,7 +227,7 @@ export const quoteRoutes = new Hono<AppEnv>()
     }
 
     const ingredientIds = [...new Set(recipes.flatMap((r) => r.engine.lines.map((l) => l.ingredientId)).filter((x): x is string => x !== null))];
-    const { products, observations } = await loadMarket(db, config, ctx, session.principalId, ingredientIds);
+    const { products, observations, attributions } = await loadMarket(db, config, ctx, session.principalId, ingredientIds);
     const conversions = ingredientIds.length
       ? await db
           .select()
@@ -287,7 +295,11 @@ export const quoteRoutes = new Hono<AppEnv>()
       budget: result.budget,
       extras: result.extras,
       requirements: result.requirements,
-      purchaseLines: result.purchaseLines,
+      // Source and licence travel with every price from a real provider (ODbL attribution).
+      purchaseLines: result.purchaseLines.map((l) => {
+        const credit = attributions.get(l.observationId);
+        return credit ? { ...l, attribution: credit } : l;
+      }),
       excluded: result.excluded,
       unresolvedRequirements: result.unresolvedRequirements,
       assumptions: result.assumptions,

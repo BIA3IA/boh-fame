@@ -32,6 +32,7 @@ import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { withIdempotency } from "../security/idempotency.ts";
+import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { requireSession } from "../security/session.ts";
 
 /**
@@ -256,6 +257,8 @@ export const importRoutes = new Hono<AppEnv>()
       const inputs = rawUrls
         .map((u) => classifyInput(u, sources))
         .filter((x) => (seen.has(x.url) ? false : (seen.add(x.url), true)));
+      // Each link counts once against the hourly budget (spec §23.6); a replayed request does not.
+      enforceLimit(c, LIMITS.importUrls, Math.max(inputs.length, 1));
 
       const batchId = await db.transaction(async (tx) => {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`imports:${session.principalId}`}))`);

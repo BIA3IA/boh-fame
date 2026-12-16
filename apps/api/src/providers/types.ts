@@ -1,4 +1,4 @@
-import type { PriceObservation, SalesContext } from "@boh/contracts";
+import type { Promotion } from "@boh/contracts";
 
 /**
  * Adapter contracts (spec §20.8). Adapters never write public recipes and
@@ -15,11 +15,24 @@ export interface Provenance {
   sourceUrl: string | null;
 }
 
+/**
+ * Why a provider call failed, classified for the job runner (spec §22.3):
+ * temporary → retry with backoff; rate_limited → wait Retry-After;
+ * blocked / incompatible → stop and degrade the provider, never work around it.
+ */
+export interface ProviderFailure {
+  kind: "temporary" | "rate_limited" | "blocked" | "incompatible";
+  retryAfterSeconds: number | null;
+  /** Short classified code for logs and `price_providers.last_error` (no URLs, no payloads). */
+  code: string;
+}
+
 export interface AdapterResult<T> {
   status: AdapterStatus;
   data: T | null;
   provenance: Provenance;
   limits: string[];
+  failure?: ProviderFailure;
 }
 
 export interface RecipeDraftExtract {
@@ -40,11 +53,49 @@ export interface RecipeProvider {
   extract(url: URL): Promise<AdapterResult<RecipeDraftExtract[]>>;
 }
 
+/** A physical place where the provider has prices: becomes a public sales context. */
+export interface ProviderLocation {
+  externalId: string;
+  name: string;
+  brand: string | null;
+  city: string | null;
+  postalCode: string | null;
+  countryCode: string | null;
+  priceCount: number;
+}
+
+/** One price of one package, as observed by the provider, already validated. */
+export interface ProviderObservation {
+  externalId: string;
+  locationExternalId: string;
+  productCode: string;
+  /** Regular price of the selling unit, integer cents, EUR. */
+  priceCents: number;
+  /** Day of the observation (YYYY-MM-DD): providers here know the date, not the time. */
+  observedOn: string;
+  /** Observed discount; never modelled (its end is unknown), so it never lowers a total. */
+  promotion: Promotion | null;
+  sourceUrl: string;
+  provenance: Record<string, string | number | boolean | null>;
+}
+
+export interface AreaQuery {
+  kind: "city" | "nearby";
+  city?: string;
+  countryCode?: string;
+  lat?: number;
+  lon?: number;
+  radiusKm?: number;
+  limit: number;
+}
+
 export interface PriceProvider {
   readonly key: string;
   readonly version: string;
   readonly isDemo: boolean;
   capabilities(): readonly ("contexts" | "products" | "observations" | "promotions")[];
-  listContexts(query: { text?: string }): Promise<AdapterResult<Omit<SalesContext, "id" | "providerId">[]>>;
-  observations(contextExternalId: string, productExternalIds: string[]): Promise<AdapterResult<Omit<PriceObservation, "id" | "productId" | "contextId">[]>>;
+  /** Places with prices in an area, largest price count first. */
+  listContexts(area: AreaQuery): Promise<AdapterResult<ProviderLocation[]>>;
+  /** Prices for the given product codes at one place, observed on or after `sinceDate`. */
+  observations(locationExternalId: string, productCodes: string[], sinceDate: string): Promise<AdapterResult<ProviderObservation[]>>;
 }

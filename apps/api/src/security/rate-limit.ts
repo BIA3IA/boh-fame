@@ -1,0 +1,127 @@
+import { getConnInfo } from "@hono/node-server/conninfo";
+import type { Context, MiddlewareHandler } from "hono";
+import { AppError } from "../http/errors.ts";
+import type { AppEnv } from "../http/env.ts";
+
+/**
+ * Abuse limits (spec §23.6). Fixed windows kept in memory: R1 runs one API
+ * process (spec §22.1), so a shared store is not needed yet.
+ *
+ * The key is the session principal when there is one: shared addresses
+ * (universities, flats) must not be the only identity of a limit. Without a
+ * session the client address is used; X-Forwarded-For is honoured only with
+ * TRUST_PROXY=true (production runs behind Caddy, which overwrites it).
+ */
+export interface LimitRule {
+  /** Bucket name, also the log label. */
+  name: string;
+  limit: number;
+  windowMs: number;
+}
+
+/** Defaults, documented in docs/decisions.md (M6) next to the spec's table. */
+export const LIMITS = {
+  /** Any write to the API (POST/PUT/PATCH/DELETE). */
+  mutations: { name: "mutations", limit: 120, windowMs: 60_000 },
+  /** New guest sessions from one address without a session. */
+  guestSessions: { name: "guest-sessions", limit: 30, windowMs: 60 * 60_000 },
+  /** Google sign-in start and callback. */
+  auth: { name: "auth", limit: 20, windowMs: 10 * 60_000 },
+  /** Links submitted for import (each link counts once): 100 an hour. */
+  importUrls: { name: "import-urls", limit: 100, windowMs: 60 * 60_000 },
+  /** Quotes (spec: 60/minute per principal). */
+  quotes: { name: "quotes", limit: 60, windowMs: 60_000 },
+} as const satisfies Record<string, LimitRule>;
+
+export class RateLimiter {
+  private readonly windows = new Map<string, { start: number; count: number }>();
+  private readonly maxKeys: number;
+
+  constructor(maxKeys = 50_000) {
+    this.maxKeys = maxKeys;
+  }
+
+  /** Counts `cost` hits against the rule; refuses when the window would overflow. */
+  hit(rule: LimitRule, key: string, nowMs: number, cost = 1): { ok: true } | { ok: false; retryAfterSeconds: number } {
+    const id = `${rule.name}\u0000${key}`;
+    let w = this.windows.get(id);
+    if (!w || nowMs - w.start >= rule.windowMs) {
+      if (!w && this.windows.size >= this.maxKeys) this.prune(nowMs);
+      w = { start: nowMs, count: 0 };
+      this.windows.set(id, w);
+    }
+    if (w.count + cost > rule.limit) {
+      return { ok: false, retryAfterSeconds: Math.max(1, Math.ceil((w.start + rule.windowMs - nowMs) / 1000)) };
+    }
+    w.count += cost;
+    return { ok: true };
+  }
+
+  /** Drops expired windows; if still full, the oldest ones (memory stays bounded). */
+  private prune(nowMs: number) {
+    for (const [id, w] of this.windows) if (nowMs - w.start >= 60 * 60_000) this.windows.delete(id);
+    if (this.windows.size < this.maxKeys) return;
+    const drop = Math.ceil(this.maxKeys / 10);
+    let i = 0;
+    for (const id of this.windows.keys()) {
+      if (i++ >= drop) break;
+      this.windows.delete(id);
+    }
+  }
+}
+
+/** The client address: last X-Forwarded-For hop behind a trusted proxy, else the socket. */
+export function clientAddress(c: Context<AppEnv>, trustProxy: boolean): string {
+  if (trustProxy) {
+    const xff = c.req.header("x-forwarded-for");
+    const last = xff?.split(",").map((p) => p.trim()).filter(Boolean).at(-1);
+    if (last && last.length <= 64) return last;
+  }
+  try {
+    return getConnInfo(c).remote.address ?? "unknown";
+  } catch {
+    // Not running on the Node server (tests call app.request directly).
+    return "unknown";
+  }
+}
+
+/** `p:<principal>` with a session, `ip:<address>` without. */
+export function limitKey(c: Context<AppEnv>): string {
+  const session = c.get("session");
+  if (session) return `p:${session.principalId}`;
+  return `ip:${clientAddress(c, c.get("deps").config.TRUST_PROXY)}`;
+}
+
+/** Throws the standard 429 envelope with Retry-After when the rule is exceeded. */
+export function enforceLimit(c: Context<AppEnv>, rule: LimitRule, cost = 1, key = limitKey(c)): void {
+  const deps = c.get("deps");
+  if (!deps.config.RATE_LIMIT_ENABLED) return;
+  const limiter = c.get("rateLimiter");
+  const nowMs = (deps.now?.() ?? new Date()).getTime();
+  const res = limiter.hit(rule, key, nowMs, cost);
+  if (!res.ok) {
+    c.header("Retry-After", String(res.retryAfterSeconds));
+    throw new AppError(429, "RATE_LIMITED", rateLimitMessage(res.retryAfterSeconds), { retryable: true });
+  }
+}
+
+export function rateLimitMessage(seconds: number): string {
+  const wait = seconds < 90 ? `${seconds} secondi` : `${Math.ceil(seconds / 60)} minuti`;
+  return `Troppe richieste in poco tempo. Riprova tra ${wait}.`;
+}
+
+/** Middleware form of enforceLimit for a whole route. */
+export const rateLimit =
+  (rule: LimitRule): MiddlewareHandler<AppEnv> =>
+  async (c, next) => {
+    enforceLimit(c, rule);
+    await next();
+  };
+
+const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/** Every write to the API counts against `LIMITS.mutations`. */
+export const limitMutations: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (!SAFE.has(c.req.method)) enforceLimit(c, LIMITS.mutations);
+  await next();
+};

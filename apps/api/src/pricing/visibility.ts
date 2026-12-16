@@ -1,4 +1,4 @@
-import type { ContextCoverage, PriceObservation, Product, ProductWithPrice, Promotion, SalesContext } from "@boh/contracts";
+import { attributionFor, type ContextCoverage, type PriceObservation, type Product, type ProductWithPrice, type Promotion, type SalesContext } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
 import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Config } from "../config.ts";
@@ -112,7 +112,13 @@ export async function contextCoverage(db: Db, contextIds: string[], principalId:
 type ObservationRow = typeof s.priceObservations.$inferSelect;
 type ProductRow = typeof s.products.$inferSelect;
 
-export function toObservation(o: ObservationRow): PriceObservation {
+/** Registry key of every price provider, by id (a handful of rows). */
+export async function providerKeys(db: Db): Promise<Map<string, string>> {
+  const rows = await db.select({ id: s.priceProviders.id, key: s.priceProviders.key }).from(s.priceProviders);
+  return new Map(rows.map((r) => [r.id, r.key]));
+}
+
+export function toObservation(o: ObservationRow, keys?: Map<string, string>): PriceObservation {
   return {
     id: o.id,
     productId: o.productId,
@@ -130,6 +136,8 @@ export function toObservation(o: ObservationRow): PriceObservation {
     providerId: o.providerId,
     promotion: (o.promotion as Promotion | null) ?? null,
     availability: o.availability,
+    // Only provider prices carry a credit line; manual and demo never do.
+    attribution: o.sourceType === "provider" && o.providerId ? attributionFor(keys?.get(o.providerId)) : null,
   };
 }
 
@@ -176,9 +184,9 @@ export async function productIngredients(db: Db, productIds: string[], principal
 
 export async function withPrices(db: Db, products: ProductRow[], contextId: string, principalId: string | null): Promise<ProductWithPrice[]> {
   const ids = products.map((p) => p.id);
-  const [ings, obs] = await Promise.all([productIngredients(db, ids, principalId), latestObservations(db, contextId, ids, principalId)]);
+  const [ings, obs, keys] = await Promise.all([productIngredients(db, ids, principalId), latestObservations(db, contextId, ids, principalId), providerKeys(db)]);
   return products.map((p) => {
     const o = obs.get(p.id);
-    return { ...toProduct(p, ings.get(p.id) ?? []), observation: o ? toObservation(o) : null };
+    return { ...toProduct(p, ings.get(p.id) ?? []), observation: o ? toObservation(o, keys) : null };
   });
 }

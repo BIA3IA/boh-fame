@@ -7,7 +7,9 @@ import { Hono } from "hono";
 import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import type { AppEnv } from "./http/env.ts";
-import { createImportWorker } from "./import/runtime.ts";
+import { createJobRuntime } from "./jobs/runtime.ts";
+import { scheduleDailyJobs } from "./jobs/scheduler.ts";
+import { createLogger } from "./log.ts";
 
 const config = loadConfig();
 const { db, close } = createDb(config.DATABASE_URL);
@@ -26,24 +28,37 @@ if (config.WEB_DIST_DIR) {
   app.get("*", (c) => (c.req.path.startsWith("/api/") ? c.notFound() : c.html(indexHtml)));
 }
 
-// Import jobs run in this process (spec §22.1: one worker, no Redis).
+// One in-process worker (spec §22.1: no Redis): imports, price refreshes and the
+// daily retention cleanup. The scheduler queues the daily jobs (deduplicated per day).
+const log = createLogger(config.LOG_LEVEL);
 const worker = config.IMPORT_WORKER_ENABLED
-  ? createImportWorker({
+  ? createJobRuntime({
       db,
       config,
-      onError: (err) => console.error(JSON.stringify({ level: "error", msg: "job_error", error: err instanceof Error ? err.message : String(err) })),
+      log,
+      onError: (err, job) => log.error("job_error", { jobId: job?.id ?? null, type: job?.type ?? null, error: err instanceof Error ? err.message : String(err) }),
     })
   : null;
 if (config.IMPORT_TEST_UPSTREAM) {
-  console.warn(JSON.stringify({ level: "warn", msg: "import fetches go to the test upstream", upstream: config.IMPORT_TEST_UPSTREAM }));
+  log.warn("import fetches go to the test upstream", { upstream: config.IMPORT_TEST_UPSTREAM });
 }
 worker?.start();
+const schedule = () =>
+  void scheduleDailyJobs(db, config, new Date(), log).catch((err) => log.error("schedule_error", { error: err instanceof Error ? err.message : String(err) }));
+let scheduler: NodeJS.Timeout | null = null;
+if (worker) {
+  schedule();
+  scheduler = setInterval(schedule, 10 * 60_000);
+  scheduler.unref();
+}
+log.info("jobs", { worker: !!worker, retention: config.RETENTION_ENABLED, providerRefresh: config.PROVIDER_REFRESH_ENABLED });
 
 const server = serve({ fetch: app.fetch, port: config.PORT, hostname: "0.0.0.0" }, (info) => {
-  console.log(JSON.stringify({ level: "info", msg: "listening", port: info.port, demoMode: config.DEMO_MODE }));
+  log.info("listening", { port: info.port, demoMode: config.DEMO_MODE, trustProxy: config.TRUST_PROXY });
 });
 
 const shutdown = () => {
+  if (scheduler) clearInterval(scheduler);
   void (worker?.stop() ?? Promise.resolve()).finally(() => server.close(() => void close().finally(() => process.exit(0))));
 };
 process.on("SIGTERM", shutdown);

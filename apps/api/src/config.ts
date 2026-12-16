@@ -35,7 +35,21 @@ const EnvSchema = z.object({
    * original address. Refused in production.
    */
   IMPORT_TEST_UPSTREAM: z.url().optional(),
+  /**
+   * Global switch for scheduled price refreshes (spec §22.4). Off by default; a
+   * provider also needs its registry flag (policy.refresh.enabled) and the
+   * status "enabled" in the database (the operator's kill switch).
+   */
   PROVIDER_REFRESH_ENABLED: bool.default(false),
+  /** Daily retention cleanup (spec §23.7) in the in-process worker. */
+  RETENTION_ENABLED: bool.default(true),
+  /** Abuse limits (spec §23.6): per session, with an IP fallback. Off only for local experiments. */
+  RATE_LIMIT_ENABLED: bool.default(true),
+  /**
+   * Behind a reverse proxy (Caddy in production): take the client address from the
+   * last X-Forwarded-For entry. Never enable without a proxy that overwrites it.
+   */
+  TRUST_PROXY: bool.default(false),
   /** Off unless explicitly enabled: demo data must never be a production fallback. */
   DEMO_MODE: bool.default(false),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
