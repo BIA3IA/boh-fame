@@ -91,7 +91,7 @@ export function reasonsFor(c: RankCandidate, o: RankOptions): SearchReason[] {
   const out: SearchReason[] = [];
   if (o.pantry && c.groups > 0) {
     if (c.availableGroups === c.groups) out.push({ kind: "pantry", text: "Hai già tutto in dispensa", tone: "good" });
-    else if (c.availableGroups > 0) out.push({ kind: "pantry", text: `Hai già ${c.availableGroups} ingredienti su ${c.groups}`, tone: "good" });
+    else if (c.availableGroups > 0) out.push({ kind: "pantry", text: `Hai già ${plural(c.availableGroups, "ingrediente", "ingredienti")} su ${c.groups}`, tone: "good" });
   }
   if (c.extras.extraMax === 0) {
     if (!o.pantry || c.availableGroups !== c.groups) out.push({ kind: "extras", text: "Niente da comprare", tone: "good" });
