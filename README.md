@@ -20,7 +20,7 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | M3 | Dispense, prezzi manuali, motore dei costi | **Fatto** |
 | M4 | Tre proposte, lista della spesa, modalità cucina | Da fare |
 | M5 | Stanze di gruppo e voti | Da fare |
-| M6 | Prima fonte prezzi reale, deploy su VPS, backup | Da fare |
+| M6 | Prima fonte prezzi reale, deploy su VPS, backup | In corso: deploy e backup pronti |
 
 Cosa funziona oggi (M0–M3):
 
@@ -103,15 +103,21 @@ Per gli E2E: `E2E_PORT` sceglie la porta del server di prova (default 4173). Sul
 Bianco aggiungere `PLAYWRIGHT_BROWSERS_PATH=/opt/dragobianco/playwright/browsers`; altrove
 `pnpm exec playwright install chromium`.
 
-## Produzione (anteprima)
+## Produzione
+
+Il deploy su un VPS usa Docker Compose (`compose.prod.yml`) con quattro servizi:
+
+- l'immagine dell'app (`Dockerfile`);
+- PostgreSQL;
+- Caddy, che si occupa dell'HTTPS automatico;
+- i backup notturni del database.
 
 ```sh
-pnpm build
-DATABASE_URL=... APP_ORIGIN=https://... WEB_DIST_DIR=apps/web/dist pnpm start
+cp deploy/env.prod.example .env   # dominio e password del database
+docker compose -f compose.prod.yml up -d --build
 ```
 
-L'API serve anche il sito sulla stessa origine. Dockerfile, reverse proxy, backup e procedura
-di deploy sul VPS arrivano con M6.
+Guida completa, con aggiornamenti, backup e ripristino: [`docs/deploy.md`](docs/deploy.md).
 
 ## Struttura
 
