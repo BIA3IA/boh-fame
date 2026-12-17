@@ -104,8 +104,11 @@ export type SkipReason =
 
 const NOT_REPRESENTATIVE = new Set(["EXPIRES_SOON", "SECOND_HAND", "PICK_IT_YOURSELF"]);
 
+/** Whole cents, or null when the number is not a plain amount of euro cents (1e-7, 1.2345678, 1e21). */
 function toCents(value: number): number | null {
-  const d = parseDecimalString(String(value)).mul(100);
+  const text = String(value);
+  if (!/^\d{1,14}(\.\d{1,6})?$/.test(text)) return null;
+  const d = parseDecimalString(text).mul(100);
   return d.isInteger() ? d.toNumber() : null;
 }
 
@@ -138,6 +141,8 @@ export function mapPrice(
 
   const paid = toCents(p.price);
   if (paid === null) return { skip: "sub_cent" };
+  // A zero price is a typo, not a free product: unknown stays unknown.
+  if (paid === 0) return { skip: "no_price" };
   let priceCents = paid;
   let promotion: Promotion | null = null;
   if (p.price_is_discounted) {

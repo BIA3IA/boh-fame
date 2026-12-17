@@ -78,6 +78,16 @@ describe("Open Prices mapping (unit)", () => {
     expect(mapPrice({ ...base, date: null }, ctx)).toEqual({ skip: "no_date" });
     expect(mapPrice({ ...base, type: "CATEGORY", product_code: null }, ctx)).toEqual({ skip: "not_product" });
     expect(mapPrice({ ...base, location_id: 1 }, ctx)).toEqual({ skip: "other_place" });
+  });
+
+  it("skips junk amounts instead of failing the whole page or storing a free product", () => {
+    const base = byId(990001);
+    expect(mapPrice({ ...base, price: 1.2999999 }, ctx)).toEqual({ skip: "sub_cent" });
+    expect(mapPrice({ ...base, price: 1e-7 }, ctx)).toEqual({ skip: "sub_cent" });
+    expect(mapPrice({ ...base, price: 1e21 }, ctx)).toEqual({ skip: "sub_cent" });
+    expect(mapPrice({ ...base, price: 0 }, ctx)).toEqual({ skip: "no_price" });
+    const discounted = byId(990002);
+    expect(mapPrice({ ...discounted, price_without_discount: 1.2999999 }, ctx)).toEqual({ skip: "regular_price_unknown" });
     expect(mapPrice({ ...base, price_is_discounted: true, price_without_discount: 2, discount_type: "EXPIRES_SOON" }, ctx)).toEqual({ skip: "not_representative" });
     const loyalty = mapPrice({ ...base, price_is_discounted: true, price_without_discount: 1.79, discount_type: "LOYALTY_PROGRAM" }, ctx);
     expect(loyalty).toMatchObject({ priceCents: 179, promotion: { kind: "loyalty_price", priceCents: 149, requiresLoyaltyCard: true, modeled: false } });
