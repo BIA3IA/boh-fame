@@ -1,0 +1,20 @@
+.mark {
+  display: block;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  filter: drop-shadow(0 3px 8px color-mix(in srgb, var(--primary) 35%, transparent));
+}
+
+.wordmark {
+  font-weight: 850;
+  font-size: 1.375rem;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.comma,
+.dot {
+  color: var(--accent);
+}
