@@ -235,7 +235,7 @@
   border-style: dashed;
 }
 
-.cardArt {
+.cardMedia > .cardArt {
   position: absolute;
   inset: 0;
 }
