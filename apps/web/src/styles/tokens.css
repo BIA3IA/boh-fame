@@ -12,6 +12,9 @@
   --on-primary: #19171f;
   --accent: #ffad80;
   --on-accent: #19171f;
+  /* Orange surfaces (key buttons, number discs); text accents use --accent. */
+  --accent-fill: #ffa070;
+  --on-accent-fill: #19171f;
   --success: #b9d7ac;
   --warning: #f2d27a;
   --danger: #ff9b9b;
@@ -47,12 +50,12 @@
   --primary-soft: color-mix(in srgb, var(--primary) 16%, transparent);
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
   --primary-gradient: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 82%, var(--accent)));
-  --accent-gradient: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 85%, var(--primary)));
+  --accent-gradient: linear-gradient(135deg, var(--accent-fill), color-mix(in srgb, var(--accent-fill) 88%, #ff5f8a));
   --shadow-color: 0 0 0;
   --shadow-s: 0 1px 2px rgb(var(--shadow-color) / 0.25), 0 2px 8px rgb(var(--shadow-color) / 0.18);
   --shadow-m: 0 2px 6px rgb(var(--shadow-color) / 0.22), 0 12px 28px rgb(var(--shadow-color) / 0.28);
   --glow-primary: 0 6px 20px color-mix(in srgb, var(--primary) 30%, transparent);
-  --glow-accent: 0 6px 20px color-mix(in srgb, var(--accent) 32%, transparent);
+  --glow-accent: 0 6px 20px color-mix(in srgb, var(--accent-fill) 32%, transparent);
   color-scheme: dark;
 }
 
@@ -64,14 +67,16 @@
     --border: #d9d0e3;
     --primary: #5b3ba8;
     --on-primary: #ffffff;
-    --accent: #a8461a;
+    --accent: #b4481a;
     --on-accent: #ffffff;
+    --accent-fill: #ff8a4c;
+    --on-accent-fill: #241306;
     --success: #3f6b32;
     --warning: #7a5a00;
     --danger: #a42828;
     --text: #1e1a24;
     --text-muted: #5a5163;
-    --focus: #a8461a;
+    --focus: #b4481a;
     --demo-bg: #fff1cc;
     --demo-text: #5c4300;
     --shadow-color: 60 30 110;
@@ -88,14 +93,16 @@
   --border: #d9d0e3;
   --primary: #5b3ba8;
   --on-primary: #ffffff;
-  --accent: #a8461a;
+  --accent: #b4481a;
   --on-accent: #ffffff;
+  --accent-fill: #ff8a4c;
+  --on-accent-fill: #241306;
   --success: #3f6b32;
   --warning: #7a5a00;
   --danger: #a42828;
   --text: #1e1a24;
   --text-muted: #5a5163;
-  --focus: #a8461a;
+  --focus: #b4481a;
   --demo-bg: #fff1cc;
   --demo-text: #5c4300;
   --shadow-color: 60 30 110;

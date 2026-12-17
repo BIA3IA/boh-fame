@@ -47,13 +47,13 @@
 /* The orange call to action: one per screen, for the key step. */
 .accent {
   background: var(--accent-gradient);
-  color: var(--on-accent);
+  color: var(--on-accent-fill);
   box-shadow: var(--glow-accent);
 }
 
 .accent:hover:not(:disabled) {
   filter: brightness(1.05) saturate(1.05);
-  box-shadow: 0 8px 26px color-mix(in srgb, var(--accent) 42%, transparent);
+  box-shadow: 0 8px 26px color-mix(in srgb, var(--accent-fill) 42%, transparent);
 }
 
 .secondary {

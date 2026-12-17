@@ -271,8 +271,8 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accent-fill);
+  color: var(--on-accent-fill);
   font-size: 1rem;
   font-weight: 800;
 }
@@ -394,7 +394,7 @@
   min-height: var(--tap);
   border-radius: var(--radius-m);
   background: var(--accent-gradient);
-  color: var(--on-accent);
+  color: var(--on-accent-fill);
   font-weight: 800;
   text-decoration: none;
   box-shadow: var(--glow-accent);
