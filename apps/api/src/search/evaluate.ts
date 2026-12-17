@@ -9,6 +9,8 @@ import type { BaseRow } from "../routes/recipes.ts";
 export interface BatchOptions {
   principalId: string | null;
   pantryId: string | null;
+  /** Availability shared into a room, used instead of a pantry (spec §15.4). */
+  lots?: EngineLot[];
   ctx: ContextRow | null;
   people: number | null;
   budget: Budget | null;
@@ -28,7 +30,8 @@ export async function evaluateBatch(db: Database, config: Config, rows: BaseRow[
   const lines = await loadEngineLines(db, rows.map((r) => r.versionId));
   let lots: EngineLot[] | null = null;
   let pantry: PantryRef | null = null;
-  if (o.pantryId) {
+  if (o.lots) lots = o.lots;
+  else if (o.pantryId) {
     if (!o.principalId) lots = null;
     else ({ pantry, lots } = await loadPantryLots(db, o.principalId, o.pantryId));
   }

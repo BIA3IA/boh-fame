@@ -89,7 +89,15 @@ export interface LoadedRecipe {
 }
 
 /** Validate one recipe of a request against its revision and build its engine form. */
-export async function loadQuoteRecipe(db: Db, principalId: string, input: RecipeInput, index: number): Promise<LoadedRecipe> {
+export async function loadQuoteRecipe(
+  db: Db,
+  principalId: string,
+  input: RecipeInput,
+  index: number,
+  /** Revisions readable through a room (shared private recipes, spec §14.6). */
+  allowedVersionIds?: ReadonlySet<string>,
+): Promise<LoadedRecipe> {
+  const visible = allowedVersionIds?.has(input.recipeVersionId) ? sql`true` : recipeVisible(principalId);
   const [v] = await db
     .select({
       recipeId: s.recipes.id,
@@ -100,7 +108,7 @@ export async function loadQuoteRecipe(db: Db, principalId: string, input: Recipe
     })
     .from(s.recipeVersions)
     .innerJoin(s.recipes, eq(s.recipes.id, s.recipeVersions.recipeId))
-    .where(and(eq(s.recipeVersions.id, input.recipeVersionId), recipeVisible(principalId)));
+    .where(and(eq(s.recipeVersions.id, input.recipeVersionId), visible));
   if (!v) throw notFound();
 
   const original = { raw: v.yieldRaw, kind: v.yieldKind, value: dec(v.yieldValue) };
@@ -275,6 +283,15 @@ export interface EvaluationRequest {
   people: number | null;
 }
 
+/**
+ * A room evaluates as its host, with the availability members explicitly
+ * shared instead of any private pantry (spec §14.3, §15.4).
+ */
+export interface RoomEvaluation {
+  allowedVersionIds: ReadonlySet<string>;
+  lots: EngineLot[];
+}
+
 export interface Evaluation {
   recipes: LoadedRecipe[];
   pantry: PantryRef | null;
@@ -288,18 +305,18 @@ export interface Evaluation {
  * (spec §12.2). Without a store there are no products: quantities, pantry and
  * extras are still computed, costs stay unknown.
  */
-export async function evaluateRecipes(db: Db, config: Config, principalId: string, body: EvaluationRequest, now: Date): Promise<Evaluation> {
+export async function evaluateRecipes(db: Db, config: Config, principalId: string, body: EvaluationRequest, now: Date, room?: RoomEvaluation): Promise<Evaluation> {
   const ctx = body.salesContextId ? await loadVisibleContext(db, config, body.salesContextId, principalId) : null;
   if (body.salesContextId && !ctx) throw notFound();
   const recipes: LoadedRecipe[] = [];
-  for (const [i, r] of body.recipes.entries()) recipes.push(await loadQuoteRecipe(db, principalId, r, i));
-  const pantryData = body.pantryId ? await loadPantryLots(db, principalId, body.pantryId, body.expectedPantryVersion) : null;
+  for (const [i, r] of body.recipes.entries()) recipes.push(await loadQuoteRecipe(db, principalId, r, i, room?.allowedVersionIds));
+  const pantryData = room ? null : body.pantryId ? await loadPantryLots(db, principalId, body.pantryId, body.expectedPantryVersion) : null;
   const ingredientIds = ingredientIdsOf(recipes.map((r) => r.engine));
   const market = ctx ? await loadMarket(db, config, ctx, principalId, ingredientIds) : { products: [], observations: [] };
   const engineInput: EngineInput = {
     now: now.toISOString(),
     recipes: recipes.map((r) => r.engine),
-    lots: pantryData?.lots ?? null,
+    lots: room ? room.lots : (pantryData?.lots ?? null),
     products: market.products,
     observations: market.observations,
     conversions: await loadConversions(db, ingredientIds),
