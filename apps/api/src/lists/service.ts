@@ -6,7 +6,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
 import { notFound } from "../http/errors.ts";
-import { evaluateRecipes, storeQuote, type Evaluation } from "../pricing/quote-service.ts";
+import { attributedPurchaseLines, evaluateRecipes, storeQuote, type Evaluation } from "../pricing/quote-service.ts";
 import { dec, loadVisibleContext } from "../pricing/visibility.ts";
 
 type Db = Database | Tx;
@@ -73,7 +73,7 @@ export async function computeProposal(db: Database, config: Config, principalId:
     : [];
   const keyOf = new Map(keys.map((k) => [k.id, k.key]));
   const built = buildListItems(
-    { requirements: evaluation.result.requirements, purchaseLines: evaluation.result.purchaseLines, missingUnresolved: evaluation.result.costs.missingPurchase.unresolved },
+    { requirements: evaluation.result.requirements, purchaseLines: attributedPurchaseLines(evaluation), missingUnresolved: evaluation.result.costs.missingPurchase.unresolved },
     { lineRecipe, departmentOfIngredient: (id) => departmentOf(id ? keyOf.get(id) : null), hasStore: evaluation.ctx !== null },
   );
   return {

@@ -18,7 +18,7 @@ Lo stack di produzione è in `compose.prod.yml` e ha quattro servizi:
 ```sh
 git clone git@github.com:BIA3IA/boh-fame.git && cd boh-fame
 cp deploy/env.prod.example .env
-# modifica .env: BOHFAME_DOMAIN e POSTGRES_PASSWORD (openssl rand -base64 32)
+# modifica .env: BOHFAME_DOMAIN e POSTGRES_PASSWORD (openssl rand -hex 32)
 docker compose -f compose.prod.yml up -d --build
 docker compose -f compose.prod.yml logs -f app   # attendi "listening"
 ```

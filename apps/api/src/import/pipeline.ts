@@ -127,34 +127,43 @@ export async function processImportItem(deps: ImportPipelineDeps, itemId: string
   if ("kind" in prepared) return prepared;
   const { canonicalUrl, externalId, draft } = prepared;
 
-  // 4. Dedupe in the owner's scope (AC-08): same content already saved → nothing to review.
-  const [existing] = await db
-    .select({ id: s.recipes.id })
-    .from(s.recipes)
-    .where(and(eq(s.recipes.canonicalUrl, canonicalUrl), eq(s.recipes.ownerPrincipalId, item.ownerPrincipalId)));
-  if (existing) {
-    const [same] = await db
-      .select({ id: s.recipeVersions.id })
-      .from(s.recipeVersions)
-      .where(and(eq(s.recipeVersions.recipeId, existing.id), sql`${s.recipeVersions.provenance}->>'sourceContentHash' = ${draft.sourceContentHash}`))
-      .limit(1);
-    if (same) {
-      await db
-        .update(s.importItems)
-        .set({ status: "duplicate", errorCode: "ALREADY_IMPORTED", errorMessage: IMPORT_MESSAGES.already, retryable: false, recipeId: existing.id, updatedAt: sql`now()` })
-        .where(and(eq(s.importItems.id, itemId), inArray(s.importItems.status, ["queued", "running"])));
-      return { kind: "done" };
-    }
-  }
-
-  // 5. Draft + item state in one transaction; the unique item id makes it idempotent (AC-50).
+  // 4–5. Dedupe in the owner's scope (AC-08), then draft + item state, in one
+  // transaction on the locked item. The owner is read again under the lock: a
+  // guest who signed in while the page was being fetched has been merged into
+  // an account, and the draft must belong to that account (not to the deleted
+  // guest, which would be a foreign-key error and a wasted attempt).
+  // The unique item id makes the insert idempotent (AC-50).
   await db.transaction(async (tx) => {
-    const [locked] = await tx.select({ status: s.importItems.status }).from(s.importItems).where(eq(s.importItems.id, itemId)).for("update");
+    const [locked] = await tx
+      .select({ status: s.importItems.status, ownerPrincipalId: s.importItems.ownerPrincipalId })
+      .from(s.importItems)
+      .where(eq(s.importItems.id, itemId))
+      .for("update");
     if (!locked || (locked.status !== "queued" && locked.status !== "running")) return;
+    const owner = locked.ownerPrincipalId;
+    const [existing] = await tx
+      .select({ id: s.recipes.id })
+      .from(s.recipes)
+      .where(and(eq(s.recipes.canonicalUrl, canonicalUrl), eq(s.recipes.ownerPrincipalId, owner)));
+    if (existing) {
+      const [same] = await tx
+        .select({ id: s.recipeVersions.id })
+        .from(s.recipeVersions)
+        .where(and(eq(s.recipeVersions.recipeId, existing.id), sql`${s.recipeVersions.provenance}->>'sourceContentHash' = ${draft.sourceContentHash}`))
+        .limit(1);
+      if (same) {
+        // Same content already saved → nothing to review.
+        await tx
+          .update(s.importItems)
+          .set({ status: "duplicate", errorCode: "ALREADY_IMPORTED", errorMessage: IMPORT_MESSAGES.already, retryable: false, recipeId: existing.id, updatedAt: sql`now()` })
+          .where(eq(s.importItems.id, itemId));
+        return;
+      }
+    }
     const inserted = await tx
       .insert(s.recipeDrafts)
       .values({
-        ownerPrincipalId: item.ownerPrincipalId,
+        ownerPrincipalId: owner,
         importItemId: itemId,
         sourceId: source.id,
         canonicalUrl,

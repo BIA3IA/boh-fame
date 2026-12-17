@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEMO_IDS } from "@boh/db";
+import { sql } from "drizzle-orm";
+import { errorFields } from "../src/log.ts";
 import { Client, createTestContext } from "./harness.ts";
 
 let ctx: Awaited<ReturnType<typeof createTestContext>>;
@@ -75,6 +77,33 @@ describe("CSRF and input validation (AC-49)", () => {
     expect(invalid.json.error.fieldErrors.name).toBeTruthy();
     const tooLong = await c.req("POST", "/pantries", { name: "x".repeat(81) });
     expect(tooLong.status).toBe(422);
+  });
+
+  it("answers malformed query parameters with 422, never 500", async () => {
+    const c = new Client(ctx.app);
+    const cursor = Buffer.from(JSON.stringify(["a", "not-a-uuid"])).toString("base64url");
+    const badCursor = await c.req("GET", `/recipes?cursor=${cursor}`);
+    expect(badCursor.status).toBe(422);
+    expect(badCursor.json.error.code).toBe("VALIDATION_FAILED");
+    const longQuery = await c.req("GET", `/sales-contexts?q=${"a".repeat(81)}`);
+    expect(longQuery.status).toBe(422);
+    expect(longQuery.json.error.code).toBe("VALIDATION_FAILED");
+  });
+
+  it("never logs the SQL parameters of a failed query (private data)", async () => {
+    let caught: unknown;
+    try {
+      await ctx.db.execute(sql`select ${"persona.privata@example.com"}::uuid`);
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).message).toContain("persona.privata@example.com"); // what used to be logged
+    const fields = errorFields(caught);
+    expect(JSON.stringify(fields)).not.toContain("persona.privata");
+    expect(fields).toMatchObject({ dbCode: "22P02" });
+    expect(errorFields(new Error("Failed query: insert into x\nparams: segreto"))).toEqual({ error: "Error" });
+    expect(errorFields(new Error("boom\nparams: segreto")).message).toBe("boom");
   });
 
   it("replays an idempotent creation instead of duplicating it", async () => {

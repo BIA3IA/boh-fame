@@ -323,6 +323,14 @@ export async function evaluateRecipes(db: Db, config: Config, principalId: strin
   return { recipes, pantry: pantryData?.pantry ?? null, ctx, engineInput, result: computeQuote(engineInput), attributions: market.attributions };
 }
 
+/** Purchase lines with the licence credit of every price from a real provider (ODbL). */
+export function attributedPurchaseLines(ev: Pick<Evaluation, "result" | "attributions">): Quote["purchaseLines"] {
+  return ev.result.purchaseLines.map((l) => {
+    const credit = ev.attributions.get(l.observationId);
+    return credit ? { ...l, attribution: credit } : l;
+  });
+}
+
 /** Persist an immutable quote snapshot of an evaluation with a store (spec §12.11). */
 export async function storeQuote(db: Db, principalId: string, ev: Evaluation, now: Date): Promise<Quote> {
   const ctx = ev.ctx;
@@ -361,10 +369,7 @@ export async function storeQuote(db: Db, principalId: string, ev: Evaluation, no
     extras: result.extras,
     requirements: result.requirements,
     // Source and licence travel with every price from a real provider (ODbL attribution).
-    purchaseLines: result.purchaseLines.map((l) => {
-      const credit = ev.attributions.get(l.observationId);
-      return credit ? { ...l, attribution: credit } : l;
-    }),
+    purchaseLines: attributedPurchaseLines(ev),
     excluded: result.excluded,
     unresolvedRequirements: result.unresolvedRequirements,
     assumptions: result.assumptions,

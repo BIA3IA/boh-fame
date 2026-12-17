@@ -5,6 +5,7 @@ import { Badge } from "../../components/ui/Page.tsx";
 import { cap } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { euro, parseEuroToCents, qtyLabel } from "../pricing/format.ts";
+import { PriceCredit } from "../pricing/PriceCredit.tsx";
 import { costText, needText, productText, UNCERTAINTY } from "./text.ts";
 import styles from "./lists.module.css";
 
@@ -54,6 +55,11 @@ export function ItemRow({
           <span className={styles.itemName}>{cap(item.name)}</span>
           <span id={`${id}-detail`} className={styles.itemDetail}>
             {product ? <span>{product}</span> : null}
+            {item.content?.product?.attribution ? (
+              <span className={styles.muted}>
+                <PriceCredit attribution={item.content.product.attribution} prefix="prezzo da " />
+              </span>
+            ) : null}
             {need ? <span className={styles.muted}>{need}</span> : null}
             {uncertainty ? <span className={styles.warn}>{UNCERTAINTY[uncertainty]}</span> : null}
             {showRecipes && item.content && item.content.recipes.length > 0 ? (

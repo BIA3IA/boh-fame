@@ -4,6 +4,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { accountInfo } from "./auth.ts";
+import { loadPantryDetail } from "./pantries.ts";
 import { loadDetail } from "./recipes.ts";
 import { listSummaries, loadList } from "../lists/service.ts";
 import { z } from "zod";
@@ -63,10 +64,14 @@ export const sessionRoutes = new Hono<AppEnv>()
   .get("/me/export", async (c) => {
     const session = requireSession(c);
     const { db } = c.get("deps");
-    const pantries = await db
-      .select({ id: s.pantries.id, name: s.pantries.name, createdAt: s.pantries.createdAt, updatedAt: s.pantries.updatedAt })
+    const pantryRows = await db
+      .select({ id: s.pantries.id })
       .from(s.pantries)
-      .where(eq(s.pantries.ownerPrincipalId, session.principalId));
+      .where(eq(s.pantries.ownerPrincipalId, session.principalId))
+      .orderBy(asc(s.pantries.createdAt), asc(s.pantries.id));
+    // With their contents: what is in a pantry is personal data too (spec §19.2, §20.2).
+    const pantries = [];
+    for (const { id } of pantryRows) pantries.push(await loadPantryDetail(db, session.principalId, id, new Date()));
     const ownIds = await db
       .select({ id: s.recipes.id })
       .from(s.recipes)

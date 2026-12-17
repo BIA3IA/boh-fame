@@ -67,7 +67,9 @@ export const priceRoutes = new Hono<AppEnv>()
    */
   .get("/sales-contexts", async (c) => {
     const { db, config } = c.get("deps");
-    const { q } = SalesContextQuery.parse(c.req.query());
+    const parsed = SalesContextQuery.safeParse(c.req.query());
+    if (!parsed.success) throw new AppError(422, "VALIDATION_FAILED", "Parametri non validi.");
+    const { q } = parsed.data;
     const principalId = c.get("session")?.principalId ?? null;
     const filters: SQL[] = [contextVisible(config, principalId)];
     if (q) {

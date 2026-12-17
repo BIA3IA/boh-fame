@@ -2,6 +2,7 @@ import type { ImportBatch, RecipeDetail, RecipeDraft, RecipeInput } from "@boh/c
 import { saveRecipeVersion, schema as s } from "@boh/db";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { mergePrincipalInto } from "../src/auth/accounts.ts";
 import { IMPORT_JOB_TYPE, processImportItem } from "../src/import/pipeline.ts";
 import { SourceRateLimiter } from "../src/import/rate-limit.ts";
 import { createImportWorker } from "../src/import/runtime.ts";
@@ -46,10 +47,13 @@ const recipePage = (r: FixtureRecipe | FixtureRecipe[]) =>
 type Route = { status: number; body?: string; headers?: Record<string, string> };
 const web = new Map<string, Route>();
 const fetched: string[] = [];
+/** Runs while a page is "on the wire" (e.g. the user signs in meanwhile). */
+const duringFetch = new Map<string, () => Promise<void>>();
 const dns = new Map<string, string>();
 const resolver: Resolver = async (host) => [{ address: dns.get(host) ?? PUBLIC, family: 4 }];
 const transport: Transport = async ({ url }) => {
   fetched.push(url.href);
+  await duringFetch.get(url.href)?.();
   const r = web.get(url.href) ?? { status: 404 };
   const body = Buffer.from(r.body ?? "");
   return {
@@ -484,6 +488,33 @@ describe("worker crash and lease expiry (AC-50)", () => {
     const [job] = await ctx.db.select().from(s.jobs).where(eq(s.jobs.id, jobId));
     expect(job!.status).toBe("failed");
     expect((await batch(c, batchId)).items[0]).toMatchObject({ status: "failed", retryable: true });
+  });
+});
+
+describe("guest → account merge while an import runs", () => {
+  it("writes the draft for the account the guest was merged into, on the first attempt", async () => {
+    const url = `${GZ}/Durante-accesso.html`;
+    web.set(url, { status: 200, body: recipePage({ name: "Importata durante l'accesso" }) });
+    const guest = await newUser();
+    const guestId = (await guest.req("GET", "/me")).json.principalId as string;
+    const account = await newUser();
+    const accountId = (await account.req("GET", "/me")).json.principalId as string;
+    await ctx.db.update(s.principals).set({ kind: "account" }).where(eq(s.principals.id, accountId));
+    const b = await startImport(guest, [url]);
+    const [item] = await ctx.db.select().from(s.importItems).where(eq(s.importItems.batchId, b.id));
+    // The guest signs in (and is merged) while the page is being fetched.
+    duringFetch.set(url, () => ctx.db.transaction((tx) => mergePrincipalInto(tx, guestId, accountId)));
+    try {
+      await worker.drain();
+    } finally {
+      duringFetch.delete(url);
+    }
+    const [job] = await ctx.db.select().from(s.jobs).where(eq(s.jobs.id, item!.jobId!));
+    expect(job).toMatchObject({ status: "succeeded", attempts: 1 });
+    const [done] = await ctx.db.select().from(s.importItems).where(eq(s.importItems.id, item!.id));
+    expect(done).toMatchObject({ status: "ready", ownerPrincipalId: accountId });
+    const [draft] = await ctx.db.select().from(s.recipeDrafts).where(eq(s.recipeDrafts.importItemId, item!.id));
+    expect(draft!.ownerPrincipalId).toBe(accountId);
   });
 });
 

@@ -77,4 +77,11 @@ describe("list text", () => {
     expect(text).not.toContain("Vecchio");
     expect(text).toContain("Da spendere: 1,19 €");
   });
+
+  it("keeps the source and licence of provider prices in the copied text (ODbL)", () => {
+    const priced = { ...spaghetti, content: { ...spaghetti.content!, product: { ...spaghetti.content!.product!, sourceType: "provider" as const, attribution: { providerKey: "open-prices", label: "Open Prices (Open Food Facts)", licence: "ODbL", url: "https://prices.openfoodfacts.org" } } } };
+    const list = { name: "Spesa", context: { storeName: "Negozio" }, items: [priced], totals: { knownCents: 119, undeterminedRows: 0, complete: true } } as unknown as ShoppingList;
+    expect(listAsText(list)).toContain("Prezzi: Open Prices (Open Food Facts), licenza ODbL (https://prices.openfoodfacts.org)");
+    expect(listAsText({ ...list, items: [spaghetti] })).not.toContain("Prezzi:");
+  });
 });

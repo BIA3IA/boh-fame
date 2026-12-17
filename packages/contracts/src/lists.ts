@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
-import { QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
+import { PriceAttribution, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
 
 /** Indicative departments (spec §15.2): editable, not a map of the store. */
 export const Department = z.enum(["ortofrutta", "carne_pesce", "latticini_uova", "dispensa", "surgelati", "altro"]);
@@ -45,6 +45,8 @@ export const ItemProduct = z.object({
   observedAt: Timestamp,
   sourceType: DataSourceType,
   fresh: z.boolean(),
+  /** Credit for a price from a real provider (ODbL); absent or null for manual and demo prices. */
+  attribution: PriceAttribution.nullable().optional(),
 });
 export type ItemProduct = z.infer<typeof ItemProduct>;
 

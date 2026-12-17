@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { ProductWithPrice, Quote, RecipeDetail, SalesContext } from "@boh/contracts";
+import type { ProductWithPrice, Quote, RecipeDetail, SalesContext, ShoppingList } from "@boh/contracts";
 import { applyProviderMappings, schema as s } from "@boh/db";
 import { parseIngredientsText, zonedDate, zonedStartOfDay } from "@boh/domain";
 import { and, eq, sql } from "drizzle-orm";
@@ -78,6 +78,16 @@ describe("Open Prices mapping (unit)", () => {
     expect(mapPrice({ ...base, date: null }, ctx)).toEqual({ skip: "no_date" });
     expect(mapPrice({ ...base, type: "CATEGORY", product_code: null }, ctx)).toEqual({ skip: "not_product" });
     expect(mapPrice({ ...base, location_id: 1 }, ctx)).toEqual({ skip: "other_place" });
+  });
+
+  it("skips junk amounts instead of failing the whole page or storing a free product", () => {
+    const base = byId(990001);
+    expect(mapPrice({ ...base, price: 1.2999999 }, ctx)).toEqual({ skip: "sub_cent" });
+    expect(mapPrice({ ...base, price: 1e-7 }, ctx)).toEqual({ skip: "sub_cent" });
+    expect(mapPrice({ ...base, price: 1e21 }, ctx)).toEqual({ skip: "sub_cent" });
+    expect(mapPrice({ ...base, price: 0 }, ctx)).toEqual({ skip: "no_price" });
+    const discounted = byId(990002);
+    expect(mapPrice({ ...discounted, price_without_discount: 1.2999999 }, ctx)).toEqual({ skip: "regular_price_unknown" });
     expect(mapPrice({ ...base, price_is_discounted: true, price_without_discount: 2, discount_type: "EXPIRES_SOON" }, ctx)).toEqual({ skip: "not_representative" });
     const loyalty = mapPrice({ ...base, price_is_discounted: true, price_without_discount: 1.79, discount_type: "LOYALTY_PROGRAM" }, ctx);
     expect(loyalty).toMatchObject({ priceCents: 179, promotion: { kind: "loyalty_price", priceCents: 149, requiresLoyaltyCard: true, modeled: false } });
@@ -315,6 +325,47 @@ describe("Open Prices refresh (integration)", () => {
     // Known by date only: aged from the start of that day in Rome (spec §11.7), never from fetchedAt.
     expect(line.observedAtPrecision).toBe("date");
     expect(line.observedAt).toBe(zonedStartOfDay(zonedDate(new Date(clock.getTime() - DAY))).toISOString());
+  });
+
+  it("keeps the ODbL credit on shopping-list rows priced by the provider, and on the list's quote", async () => {
+    const c = new Client(ctx.app);
+    await c.guest();
+    const store = ((await c.req("GET", "/sales-contexts?q=Prova")).json.items as SalesContext[]).find((x) => x.storeName === "Supermercato Prova Centro")!;
+    const recipe = (
+      await c.req("POST", "/recipes", {
+        title: "Latte freddo",
+        description: null,
+        yield: { raw: "1 persona", kind: "servings", value: "1" },
+        times: { prepMinutes: null, cookMinutes: null, restMinutes: null, activeMinutes: null, totalMinutes: null, totalIsDerived: false },
+        difficulty: "easy",
+        categories: [],
+        occasions: [],
+        attributes: [],
+        ingredients: parseIngredientsText("200 ml di latte intero"),
+        steps: [],
+      })
+    ).json as RecipeDetail;
+    const created = await c.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: recipe.shownVersion.id }], salesContextId: store.id });
+    expect(created.status).toBe(201);
+    const list = created.json as ShoppingList;
+    const row = list.items.find((i) => i.content?.product?.name === "Latte intero prova")!;
+    expect(row.content!.product).toMatchObject({ sourceType: "provider", attribution: { providerKey: "open-prices", licence: "ODbL" } });
+    const quote = (await c.req("GET", `/quotes/${list.context.quoteId}`)).json as Quote;
+    expect(quote.purchaseLines.find((l) => l.productName === "Latte intero prova")).toMatchObject({ attribution: { providerKey: "open-prices" } });
+
+    // A recalculation keeps it too.
+    const preview = await c.req("POST", `/shopping-lists/${list.id}/recalculate`, {
+      recipes: [{ recipeVersionId: recipe.shownVersion.id, targetYield: { kind: "servings", value: "2" } }],
+      pantryId: null,
+      salesContextId: store.id,
+      loyaltyEligibility: false,
+      sufficiencyConfirmations: [],
+    });
+    expect(preview.status).toBe(201);
+    const applied = await c.req("POST", `/shopping-lists/${list.id}/apply-recalculation`, { recalculationId: preview.json.recalculationId, expectedVersion: list.version });
+    expect(applied.status).toBe(200);
+    const again = (applied.json as ShoppingList).items.find((i) => i.content?.product?.name === "Latte intero prova")!;
+    expect(again.content!.product?.attribution).toMatchObject({ providerKey: "open-prices", licence: "ODbL" });
   });
 
   it("applies a review change: a code no longer approved stops counting", async () => {

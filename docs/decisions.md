@@ -446,3 +446,28 @@ Le 14 pagine non di primo piano sono caricate con `React.lazy` (helper in `route
 che passa da circa 625 kB a **381 kB** (120 kB gzip). `AccountUI` importa i tipi dei contratti
 solo come tipi e controlla gli esiti di accesso con `Object.hasOwn`, così Zod non finisce nella
 shell. Nuove pagine (M4, M5) vanno aggiunte nello stesso modo.
+
+## Revisione finale di sicurezza e correttezza (17/12/2026)
+
+- **Password del database in produzione**: non sta più dentro `DATABASE_URL`, passa come
+  `PGPASSWORD`. Una password generata con `/`, `+` o `=` rendeva l'URL non valido e l'app non
+  partiva. La guida suggerisce `openssl rand -hex 32`.
+- **Log**: degli errori del database si registrano solo nome, codice, vincolo e tabella, mai il
+  messaggio con i parametri, che può contenere email, nomi o note.
+  - Caddy non scrive nel log di accesso i parametri `code` e `state` del ritorno da Google, né le
+    ricerche `q`.
+- **Esportazione dei dati**: include il contenuto di ogni dispensa, non solo il nome.
+- **Deploy senza pagine rotte**:
+  - un file `/assets/*` mancante risponde 404 invece della pagina HTML;
+  - l'HTML non va in cache;
+  - se dopo un aggiornamento una parte del sito non si carica, la pagina si ricarica da sola, al
+    massimo una volta al minuto.
+- **Licenza ODbL**: le righe delle liste della spesa e il testo copiato della lista citano fonte e
+  licenza dei prezzi di Open Prices, come i preventivi.
+- **Punti aperti** (decisioni della proprietaria, non difetti):
+  - i backup in `./backups` sono leggibili da tutti gli utenti del VPS: restringerli richiede di
+    scegliere chi li copia fuori;
+  - due host GialloZafferano con lo stesso id esterno fanno fallire il salvataggio dell'import:
+    è un caso raro;
+  - il totale della lista conta anche le righe già spuntate;
+  - le anteprime di ricalcolo delle liste si cancellano solo con l'account.

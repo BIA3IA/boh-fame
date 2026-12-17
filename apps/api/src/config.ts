@@ -10,7 +10,15 @@ const bool = z
  */
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  APP_ORIGIN: z.url().default("http://localhost:5173"),
+  /**
+   * Public origin of the site. Normalized to scheme://host[:port]: a trailing
+   * slash or a path would never equal a browser's Origin header (every write
+   * refused) and would break the OIDC redirect URI.
+   */
+  APP_ORIGIN: z
+    .url({ protocol: /^https?$/ })
+    .default("http://localhost:5173")
+    .transform((v) => new URL(v).origin),
   PORT: z.coerce.number().int().min(0).max(65535).default(3000),
   DATABASE_URL: z.string().min(1, "DATABASE_URL è obbligatoria"),
   SESSION_COOKIE_NAME: z.string().regex(/^[A-Za-z0-9_-]+$/).optional(),

@@ -19,4 +19,45 @@ describe("configuration (spec §24.5)", () => {
   it("explains missing variables", () => {
     expect(() => loadConfig({})).toThrow(/DATABASE_URL/);
   });
+  it("normalizes APP_ORIGIN to an origin, so the CSRF check and the OIDC redirect URI still match", () => {
+    expect(loadConfig({ DATABASE_URL: "postgres://x", APP_ORIGIN: "https://fame.example.org/" }).APP_ORIGIN).toBe("https://fame.example.org");
+    expect(loadConfig({ DATABASE_URL: "postgres://x", APP_ORIGIN: "https://Fame.Example.org:443/x" }).APP_ORIGIN).toBe("https://fame.example.org");
+    expect(loadConfig({ DATABASE_URL: "postgres://x", APP_ORIGIN: "http://localhost:5173/" }).APP_ORIGIN).toBe("http://localhost:5173");
+    expect(() => loadConfig({ DATABASE_URL: "postgres://x", APP_ORIGIN: "ftp://fame.example.org" })).toThrow(/APP_ORIGIN/);
+  });
+});
+
+
+describe("production compose file (deploy)", () => {
+  it("keeps the database password out of DATABASE_URL, so any generated password works", async () => {
+    const { readFileSync } = await import("node:fs");
+    const compose = readFileSync(new URL("../../../compose.prod.yml", import.meta.url), "utf8");
+    const app = compose.slice(compose.indexOf("\n  app:"), compose.indexOf("\n  caddy:"));
+    const url = /DATABASE_URL: (\S+)/.exec(app)?.[1];
+    expect(url).toBeDefined();
+    expect(url).not.toContain("POSTGRES_PASSWORD");
+    expect(new URL(url!).password).toBe("");
+    expect(app).toMatch(/PGPASSWORD: \$\{POSTGRES_PASSWORD\}/);
+    // What postgres-js does with it: the password comes from PGPASSWORD, "/" included.
+    const postgres = (await import("postgres")).default;
+    const prev = process.env.PGPASSWORD;
+    process.env.PGPASSWORD = "ab/cd+ef==";
+    try {
+      const sql = postgres(url!.replace("db:5432", "127.0.0.1:1"), { max: 1 });
+      expect(sql.options.pass).toBe("ab/cd+ef==");
+      await sql.end({ timeout: 0 });
+    } finally {
+      if (prev === undefined) delete process.env.PGPASSWORD;
+      else process.env.PGPASSWORD = prev;
+    }
+  });
+});
+
+describe("Caddy (deploy)", () => {
+  it("drops the OAuth code and state (and free-text searches) from the access log", async () => {
+    const { readFileSync } = await import("node:fs");
+    const caddyfile = readFileSync(new URL("../../../deploy/Caddyfile", import.meta.url), "utf8");
+    const filter = /request>uri query \{([^}]*)\}/.exec(caddyfile)?.[1] ?? "";
+    for (const key of ["code", "state", "q"]) expect(filter).toMatch(new RegExp(`delete ${key}\\b`));
+  });
 });
