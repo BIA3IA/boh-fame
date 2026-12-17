@@ -9,7 +9,7 @@ import { loadConfig } from "./config.ts";
 import type { AppEnv } from "./http/env.ts";
 import { createJobRuntime } from "./jobs/runtime.ts";
 import { scheduleDailyJobs } from "./jobs/scheduler.ts";
-import { createLogger } from "./log.ts";
+import { createLogger, errorFields } from "./log.ts";
 
 const config = loadConfig();
 const { db, close } = createDb(config.DATABASE_URL);
@@ -36,7 +36,7 @@ const worker = config.IMPORT_WORKER_ENABLED
       db,
       config,
       log,
-      onError: (err, job) => log.error("job_error", { jobId: job?.id ?? null, type: job?.type ?? null, error: err instanceof Error ? err.message : String(err) }),
+      onError: (err, job) => log.error("job_error", { jobId: job?.id ?? null, type: job?.type ?? null, ...errorFields(err) }),
     })
   : null;
 if (config.IMPORT_TEST_UPSTREAM) {
@@ -44,7 +44,7 @@ if (config.IMPORT_TEST_UPSTREAM) {
 }
 worker?.start();
 const schedule = () =>
-  void scheduleDailyJobs(db, config, new Date(), log).catch((err) => log.error("schedule_error", { error: err instanceof Error ? err.message : String(err) }));
+  void scheduleDailyJobs(db, config, new Date(), log).catch((err) => log.error("schedule_error", errorFields(err)));
 let scheduler: NodeJS.Timeout | null = null;
 if (worker) {
   schedule();

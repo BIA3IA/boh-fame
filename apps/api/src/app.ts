@@ -4,7 +4,7 @@ import { type Context, Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { AppError, errorBody } from "./http/errors.ts";
 import type { AppEnv, Deps } from "./http/env.ts";
-import { createLogger } from "./log.ts";
+import { createLogger, errorFields } from "./log.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { metaRoutes } from "./routes/catalog-meta.ts";
 import { cookingRoutes } from "./routes/cooking.ts";
@@ -95,7 +95,7 @@ export function createApp(deps: Deps) {
 
   app.onError((err, c) => {
     if (err instanceof AppError) return c.json(errorBody(c, err), err.status);
-    log.error("unhandled", { requestId: c.get("requestId"), error: err instanceof Error ? err.message : String(err) });
+    log.error("unhandled", { requestId: c.get("requestId"), ...errorFields(err) });
     return c.json(errorBody(c, new AppError(500, "INTERNAL", "Qualcosa è andato storto da parte nostra. Riprova tra poco.", { retryable: true })), 500);
   });
 
