@@ -18,6 +18,7 @@ export function ItemRow({
   onPatch,
   onDelete,
   busy,
+  canEditDepartment = true,
 }: {
   item: ShoppingItem;
   checked: boolean;
@@ -27,6 +28,8 @@ export function ItemRow({
   onPatch: (patch: Omit<ItemPatch, "expectedVersion">) => Promise<unknown>;
   onDelete: (() => void) | null;
   busy: boolean;
+  /** Shared room lists: only the host changes the structure (spec §15.4). */
+  canEditDepartment?: boolean;
 }) {
   const id = useId();
   const [editing, setEditing] = useState(false);
@@ -93,7 +96,7 @@ export function ItemRow({
           onSubmit={(e) => {
             e.preventDefault();
             if (paidInvalid) return;
-            void onPatch({ note: note.trim() || null, department, paidCents: paid.trim() ? parseEuroToCents(paid) : null }).then(() => setEditing(false));
+            void onPatch({ note: note.trim() || null, ...(canEditDepartment ? { department } : {}), paidCents: paid.trim() ? parseEuroToCents(paid) : null }).then(() => setEditing(false));
           }}
         >
           <div className={f.field}>
@@ -102,7 +105,7 @@ export function ItemRow({
             </label>
             <input id={`${id}-note`} className={f.input} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="es. quella integrale" />
           </div>
-          <div className={f.field}>
+          {canEditDepartment ? <div className={f.field}>
             <label className={f.label} htmlFor={`${id}-dep`}>
               Reparto
             </label>
@@ -113,7 +116,7 @@ export function ItemRow({
                 </option>
               ))}
             </select>
-          </div>
+          </div> : null}
           <div className={f.field}>
             <label className={f.label} htmlFor={`${id}-paid`}>
               Prezzo pagato (facoltativo, €)

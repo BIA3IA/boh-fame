@@ -172,6 +172,16 @@ export async function mergePrincipalInto(tx: Tx, guestId: string, accountId: str
     delete from cooking_records g where g.owner_principal_id = ${guestId}
       and exists (select 1 from cooking_records x where x.owner_principal_id = ${accountId}
         and x.operation_id = g.operation_id)`);
+  // Same room on both sides (room_members is unique per room and principal): one membership
+  // survives. The host's row wins, so the room keeps its host; otherwise the account's.
+  await tx.execute(sql`
+    delete from room_members a where a.principal_id = ${accountId} and a.role = 'member'
+      and exists (select 1 from room_members g where g.principal_id = ${guestId}
+        and g.room_id = a.room_id and g.role = 'host')`);
+  await tx.execute(sql`
+    delete from room_members g where g.principal_id = ${guestId}
+      and exists (select 1 from room_members a where a.principal_id = ${accountId}
+        and a.room_id = g.room_id)`);
   const [accountPrefs] = await tx.select({ id: s.preferences.principalId }).from(s.preferences).where(eq(s.preferences.principalId, accountId));
   if (accountPrefs) await tx.delete(s.preferences).where(eq(s.preferences.principalId, guestId));
   // Idempotency keys are per principal and short-lived: replaying them across principals makes no sense.

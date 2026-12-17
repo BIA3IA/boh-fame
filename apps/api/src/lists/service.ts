@@ -1,12 +1,12 @@
 import type { ItemRecipeRef, ListSelection, ProposedItem, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SufficiencyConfirmation } from "@boh/contracts";
 import { QuoteRecipeInput } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
-import { buildListItems, departmentOf, listTotals } from "@boh/domain";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { buildListItems, departmentOf, listTotals, type ExistingItem, type RecalculationOp } from "@boh/domain";
+import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
 import { notFound } from "../http/errors.ts";
-import { attributedPurchaseLines, evaluateRecipes, storeQuote, type Evaluation } from "../pricing/quote-service.ts";
+import { attributedPurchaseLines, evaluateRecipes, storeQuote, type Evaluation, type RoomEvaluation } from "../pricing/quote-service.ts";
 import { dec, loadVisibleContext } from "../pricing/visibility.ts";
 
 type Db = Database | Tx;
@@ -45,7 +45,14 @@ export interface Proposal {
  * packages, fixture C), then list rows. With a store the run is also kept as
  * an immutable quote, the list's source (spec §19.5).
  */
-export async function computeProposal(db: Database, config: Config, principalId: string, inputs: ListInputs, now: Date): Promise<{ proposal: Proposal; evaluation: Evaluation }> {
+export async function computeProposal(
+  db: Database,
+  config: Config,
+  principalId: string,
+  inputs: ListInputs,
+  now: Date,
+  room?: RoomEvaluation,
+): Promise<{ proposal: Proposal; evaluation: Evaluation }> {
   const evaluation = await evaluateRecipes(
     db,
     config,
@@ -62,6 +69,7 @@ export async function computeProposal(db: Database, config: Config, principalId:
       people: null,
     },
     now,
+    room,
   );
   const quote = evaluation.ctx ? await storeQuote(db, principalId, evaluation, now) : null;
 
@@ -125,8 +133,12 @@ export const recipeItemValues = (listId: string, item: ProposedItem) => ({
   department: item.department,
 });
 
-/** Every query filters by owner: knowing a UUID grants nothing (AC-49). */
-export const ownedList = (principalId: string, id: string) => and(eq(s.shoppingLists.id, id), eq(s.shoppingLists.ownerPrincipalId, principalId));
+/**
+ * Every query filters by owner: knowing a UUID grants nothing (AC-49). Room
+ * lists are reachable only through the room's routes and membership.
+ */
+export const ownedList = (principalId: string, id: string) =>
+  and(eq(s.shoppingLists.id, id), eq(s.shoppingLists.ownerPrincipalId, principalId), isNull(s.shoppingLists.roomId));
 
 export async function requireList(db: Db, principalId: string, id: string, lock = false): Promise<ListRow> {
   const q = db.select().from(s.shoppingLists).where(ownedList(principalId, id));
@@ -141,8 +153,20 @@ export const bumpList = (db: Db, id: string) =>
 const itemOrder = [asc(s.shoppingItems.createdAt), asc(s.shoppingItems.id)];
 
 export async function loadList(db: Db, config: Config, principalId: string, id: string): Promise<ShoppingList | null> {
-  const [list] = await db.select().from(s.shoppingLists).where(ownedList(principalId, id));
+  return loadListWhere(db, config, ownedList(principalId, id));
+}
+
+/** A room's shared list: the caller has already checked the membership. */
+export async function loadRoomList(db: Db, config: Config, roomId: string): Promise<ShoppingList | null> {
+  return loadListWhere(db, config, eq(s.shoppingLists.roomId, roomId));
+}
+
+async function loadListWhere(db: Db, config: Config, where: SQL | undefined): Promise<ShoppingList | null> {
+  const [list] = await db.select().from(s.shoppingLists).where(where);
   if (!list) return null;
+  const id = list.id;
+  // Store names and pantry follow the list owner (the host for a room list), never the reader.
+  const principalId = list.ownerPrincipalId;
   const [selections, items] = await Promise.all([
     db
       .select({ sel: s.listRecipeSelections, yieldKind: s.recipeVersions.yieldKind, yieldValue: s.recipeVersions.yieldValue })
@@ -203,7 +227,7 @@ export async function listSummaries(db: Db, principalId: string): Promise<Shoppi
   const lists = await db
     .select()
     .from(s.shoppingLists)
-    .where(eq(s.shoppingLists.ownerPrincipalId, principalId))
+    .where(and(eq(s.shoppingLists.ownerPrincipalId, principalId), isNull(s.shoppingLists.roomId)))
     .orderBy(desc(s.shoppingLists.updatedAt), asc(s.shoppingLists.id));
   if (lists.length === 0) return [];
   const ids = lists.map((l) => l.id);
@@ -218,4 +242,47 @@ export async function listSummaries(db: Db, principalId: string): Promise<Shoppi
       items.filter((x) => x.listId === l.id),
     ),
   );
+}
+
+export async function writeSelections(tx: Tx, listId: string, proposal: Proposal) {
+  await tx.delete(s.listRecipeSelections).where(eq(s.listRecipeSelections.listId, listId));
+  if (proposal.selections.length)
+    await tx.insert(s.listRecipeSelections).values(
+      proposal.selections.map((sel) => ({ listId, position: sel.position, recipeId: sel.recipeId, recipeVersionId: sel.recipeVersionId, title: sel.title, input: sel.input })),
+    );
+}
+
+export const listContext = (proposal: Proposal, now: Date) => ({
+  salesContextId: proposal.salesContextId,
+  pantryId: proposal.pantryId,
+  loyaltyEligibility: proposal.loyaltyEligibility,
+  sourceQuoteId: proposal.quoteId,
+  dataMode: proposal.dataMode,
+  coveredByPantry: proposal.coveredByPantry,
+  computedAt: now,
+});
+
+export function existingOf(r: ItemRow): ExistingItem {
+  return { id: r.id, origin: r.origin, content: (r.content as ProposedItem | null) ?? null, checked: r.checked, state: r.state, topUp: (r.topUp as Quantity | null) ?? null };
+}
+
+/** Apply a recalculation plan on the rows as they are now: ticks and manual rows stay (spec §15.3). */
+export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) {
+  for (const op of ops) {
+    if (op.op === "add") await tx.insert(s.shoppingItems).values(recipeItemValues(listId, op.item));
+    else if (op.op === "update")
+      await tx
+        .update(s.shoppingItems)
+        .set({ content: op.item, name: op.item.name.slice(0, 300), department: op.item.department, state: "needed", topUp: null, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
+        .where(eq(s.shoppingItems.id, op.itemId));
+    // The snapshot of what was bought stays; only the top-up and the state move.
+    else if (op.op === "keep_checked")
+      await tx
+        .update(s.shoppingItems)
+        .set({ state: "needed", topUp: op.topUp, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
+        .where(eq(s.shoppingItems.id, op.itemId));
+    else if (op.op === "not_needed")
+      await tx.update(s.shoppingItems).set({ state: "not_needed", topUp: null, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` }).where(eq(s.shoppingItems.id, op.itemId));
+    else await tx.delete(s.shoppingItems).where(eq(s.shoppingItems.id, op.itemId));
+  }
 }

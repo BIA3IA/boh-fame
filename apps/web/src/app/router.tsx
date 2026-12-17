@@ -2,7 +2,6 @@ import { lazy, type ReactNode, Suspense } from "react";
 import { createBrowserRouter } from "react-router";
 import { Loading } from "../components/ui/Status.tsx";
 import { HomePage } from "../features/home/HomePage.tsx";
-import { ComingSoon } from "../features/misc/ComingSoon.tsx";
 import { NotFoundPage, RouteError } from "../features/misc/NotFoundPage.tsx";
 import { Shell } from "./Shell.tsx";
 
@@ -29,10 +28,15 @@ const ListsPage = page(() => import("../features/lists/ListsPage.tsx"), "ListsPa
 const ListDetailPage = page(() => import("../features/lists/ListDetailPage.tsx"), "ListDetailPage");
 const CookPage = page(() => import("../features/cook/CookPage.tsx"), "CookPage");
 const HistoryPage = page(() => import("../features/history/HistoryPage.tsx"), "HistoryPage");
+const GroupsPage = page(() => import("../features/rooms/GroupsPage.tsx"), "GroupsPage");
+const RoomPage = page(() => import("../features/rooms/RoomPage.tsx"), "RoomPage");
+const RoomListPage = page(() => import("../features/rooms/RoomListPage.tsx"), "RoomListPage");
+const RoomRecipePage = page(() => import("../features/rooms/RoomRecipePage.tsx"), "RoomRecipePage");
+const JoinPage = page(() => import("../features/rooms/JoinPage.tsx"), "JoinPage");
 
 const lazyPage = (element: ReactNode) => <Suspense fallback={<Loading />}>{element}</Suspense>;
 
-/** Routes from spec §4.4. Later milestones replace the ComingSoon elements. */
+/** Routes from spec §4.4. */
 export const routes = [
   {
     path: "/",
@@ -54,12 +58,13 @@ export const routes = [
       { path: "importazioni/:draftId", element: lazyPage(<DraftReviewPage />) },
       { path: "liste", element: lazyPage(<ListsPage />) },
       { path: "liste/:listId", element: lazyPage(<ListDetailPage />) },
-      {
-        path: "gruppi",
-        element: <ComingSoon title="Decidiamo insieme" lead="Una stanza, un link, i voti di tutti." milestone="M5" what="Le stanze di gruppo." />,
-      },
-      { path: "gruppi/:roomId", element: <ComingSoon title="Stanza" lead="" milestone="M5" what="Le stanze di gruppo." /> },
-      { path: "invito/:roomId", element: <ComingSoon title="Invito" lead="" milestone="M5" what="Gli inviti alle stanze." /> },
+      { path: "gruppi", element: lazyPage(<GroupsPage />) },
+      { path: "gruppi/:roomId", element: lazyPage(<RoomPage />) },
+      { path: "gruppi/:roomId/lista", element: lazyPage(<RoomListPage />) },
+      { path: "gruppi/:roomId/ricette/:versionId", element: lazyPage(<RoomRecipePage />) },
+      // The token travels in the fragment (#…): the room id is never needed in the link.
+      { path: "invito", element: lazyPage(<JoinPage />) },
+      { path: "invito/:roomId", element: lazyPage(<JoinPage />) },
       { path: "preferiti", element: lazyPage(<FavoritesPage />) },
       { path: "storico", element: lazyPage(<HistoryPage />) },
       { path: "cucina/:recipeId", element: lazyPage(<CookPage />) },

@@ -768,6 +768,11 @@ export const shoppingLists = pgTable(
     pantryId: uuid("pantry_id").references(() => pantries.id, { onDelete: "set null" }),
     loyaltyEligibility: boolean("loyalty_eligibility").notNull().default(false),
     sourceQuoteId: uuid("source_quote_id").references(() => quotes.id, { onDelete: "set null" }),
+    /**
+     * Shared list of a room (spec §15.4): owned by the host, readable and tickable
+     * by the room's members, never listed among the host's private lists.
+     */
+    roomId: uuid("room_id").references((): AnyPgColumn => rooms.id, { onDelete: "cascade" }),
     /** Engine data mode of the last computation (demo prices are labelled). */
     dataMode: dataSourceType("data_mode"),
     /** Requirement names fully covered by the pantry at the last computation. */
@@ -779,6 +784,7 @@ export const shoppingLists = pgTable(
   },
   (t) => [
     index("shopping_lists_owner_updated_idx").on(t.ownerPrincipalId, t.updatedAt),
+    uniqueIndex("shopping_lists_room_uq").on(t.roomId).where(sql`${t.roomId} is not null`),
     check("shopping_lists_name_len", sql`char_length(${t.name}) between 1 and 160`),
   ],
 );
@@ -915,6 +921,253 @@ export const cookingProgress = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [primaryKey({ columns: [t.principalId, t.recipeVersionId] }), check("cooking_progress_step_nonneg", sql`${t.stepIndex} >= 0`)],
+);
+
+// ---------------------------------------------------------------------------
+// Group rooms and the wheel game (M5): spec §14, §19.5
+// ---------------------------------------------------------------------------
+
+export const roomMode = pgEnum("room_mode", ["vote", "wheel"]);
+/** `expired` is derived from expires_at, never stored (spec §14.4). */
+export const roomState = pgEnum("room_state", ["lobby", "voting", "chosen", "closed"]);
+export const roomMemberRole = pgEnum("room_member_role", ["host", "member"]);
+export const roomMemberState = pgEnum("room_member_state", ["active", "left", "removed"]);
+export const roundStatus = pgEnum("round_status", ["voting", "chosen", "invalidated"]);
+export const voteValue = pgEnum("vote_value", ["yes", "maybe", "no"]);
+export const wheelPickKind = pgEnum("wheel_pick_kind", ["recipe", "text"]);
+
+/** The host is a principal, never derived from an invite (spec §19.5, §23.2). */
+export const rooms = pgTable(
+  "rooms",
+  {
+    id: id(),
+    hostPrincipalId: uuid("host_principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    name: text("name"),
+    mode: roomMode("mode").notNull().default("vote"),
+    state: roomState("state").notNull().default("lobby"),
+    /** RoomSettings as validated (people, time, store, budget, represented diners). */
+    settings: jsonb("settings").notNull(),
+    activeRoundId: uuid("active_round_id").references((): AnyPgColumn => rounds.id, { onDelete: "set null" }),
+    chosenCandidateId: uuid("chosen_candidate_id").references((): AnyPgColumn => roundCandidates.id, { onDelete: "set null" }),
+    /** Why the last round stopped counting (member left, constraint changed...). */
+    notice: text("notice"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("rooms_host_idx").on(t.hostPrincipalId),
+    index("rooms_expires_idx").on(t.expiresAt),
+    check("rooms_name_len", sql`${t.name} is null or char_length(${t.name}) between 1 and 80`),
+  ],
+);
+
+/** High-entropy invite: only the hash is stored; it lets people in, never administers (spec §23.2). */
+export const roomInvites = pgTable(
+  "room_invites",
+  {
+    id: id(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("room_invites_token_hash_uq").on(t.tokenHash), index("room_invites_room_idx").on(t.roomId)],
+);
+
+/** One membership per principal and room; leaving keeps the row (spec §19.5). */
+export const roomMembers = pgTable(
+  "room_members",
+  {
+    id: id(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    principalId: uuid("principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    displayName: text("display_name").notNull(),
+    role: roomMemberRole("role").notNull(),
+    state: roomMemberState("state").notNull().default("active"),
+    /** RoomConstraints of this member, private: only an aggregate reaches the host. */
+    constraints: jsonb("constraints").notNull().default(sql`'{"diet":null,"excludedIngredientIds":[]}'::jsonb`),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+    leftAt: timestamp("left_at", { withTimezone: true }),
+    version: version(),
+  },
+  (t) => [
+    uniqueIndex("room_members_room_principal_uq").on(t.roomId, t.principalId),
+    index("room_members_principal_idx").on(t.principalId),
+    check("room_members_name_len", sql`char_length(${t.displayName}) between 1 and 40`),
+  ],
+);
+
+/**
+ * Pantry items a member explicitly copied into the room (spec §10.6, §19.5
+ * room_pantry_snapshots): a copy, never a link to the private pantry.
+ */
+export const roomSharedItems = pgTable(
+  "room_shared_items",
+  {
+    id: id(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => roomMembers.id, { onDelete: "cascade" }),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id),
+    quantityState: lotQuantityState("quantity_state").notNull(),
+    quantity: qty("quantity"),
+    unit: unit("unit"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("room_shared_items_room_idx").on(t.roomId), check("room_shared_items_qty", sql`(${t.quantity} is null) = (${t.unit} is null)`)],
+);
+
+/** A private revision a member chose to show inside the room (spec §14.6, AC-43). */
+export const roomRecipeShares = pgTable(
+  "room_recipe_shares",
+  {
+    id: id(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => roomMembers.id, { onDelete: "cascade" }),
+    recipeId: uuid("recipe_id")
+      .notNull()
+      .references(() => recipes.id, { onDelete: "cascade" }),
+    recipeVersionId: uuid("recipe_version_id")
+      .notNull()
+      .references(() => recipeVersions.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("room_recipe_shares_version_uq").on(t.roomId, t.recipeVersionId), index("room_recipe_shares_member_idx").on(t.memberId)],
+);
+
+/** A round freezes members, constraints, context and candidates (spec §14.4). */
+export const rounds = pgTable(
+  "rounds",
+  {
+    id: id(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    revision: integer("revision").notNull(),
+    status: roundStatus("status").notNull().default("voting"),
+    /** Settings, aggregated constraints, shared items and rules version at the start. */
+    settingsSnapshot: jsonb("settings_snapshot").notNull(),
+    invalidatedReason: text("invalidated_reason"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("rounds_room_revision_uq").on(t.roomId, t.revision)],
+);
+
+export const roundMembers = pgTable(
+  "round_members",
+  {
+    roundId: uuid("round_id")
+      .notNull()
+      .references(() => rounds.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => roomMembers.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.roundId, t.memberId] })],
+);
+
+export const roundCandidates = pgTable(
+  "round_candidates",
+  {
+    id: id(),
+    roundId: uuid("round_id")
+      .notNull()
+      .references(() => rounds.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    recipeId: uuid("recipe_id").references(() => recipes.id, { onDelete: "set null" }),
+    recipeVersionId: uuid("recipe_version_id").references(() => recipeVersions.id, { onDelete: "set null" }),
+    /** Card snapshot (title, time, image if allowed, compatibility, estimate, input). */
+    summary: jsonb("summary").notNull(),
+    /** The candidate's current quote; a recheck replaces it (spec §14.6). */
+    quoteId: uuid("quote_id").references(() => quotes.id, { onDelete: "set null" }),
+  },
+  (t) => [uniqueIndex("round_candidates_position_uq").on(t.roundId, t.position)],
+);
+
+/** Upsert on (round, member, candidate) with its own version (spec §19.5, §21.4). */
+export const votes = pgTable(
+  "votes",
+  {
+    id: id(),
+    roundId: uuid("round_id")
+      .notNull()
+      .references(() => rounds.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => roomMembers.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => roundCandidates.id, { onDelete: "cascade" }),
+    value: voteValue("value").notNull(),
+    version: integer("version").notNull().default(1),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("votes_round_member_candidate_uq").on(t.roundId, t.memberId, t.candidateId)],
+);
+
+/** Wheel game: one dish per member (a recipe or free text). */
+export const wheelPicks = pgTable(
+  "wheel_picks",
+  {
+    id: id(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => roomMembers.id, { onDelete: "cascade" }),
+    kind: wheelPickKind("kind").notNull(),
+    recipeId: uuid("recipe_id").references(() => recipes.id, { onDelete: "cascade" }),
+    recipeVersionId: uuid("recipe_version_id").references(() => recipeVersions.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("wheel_picks_room_member_uq").on(t.roomId, t.memberId),
+    check("wheel_picks_title_len", sql`char_length(${t.title}) between 1 and 160`),
+    check("wheel_picks_kind_recipe", sql`(${t.kind} = 'recipe') = (${t.recipeVersionId} is not null)`),
+  ],
+);
+
+/**
+ * Every spin is drawn once on the server and kept, with the entries it was
+ * drawn from: a re-spin is a new row that everybody sees.
+ */
+export const wheelDraws = pgTable(
+  "wheel_draws",
+  {
+    id: id(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    entries: jsonb("entries").notNull(),
+    winnerIndex: integer("winner_index").notNull(),
+    drawnByMemberId: uuid("drawn_by_member_id").references(() => roomMembers.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("wheel_draws_room_seq_uq").on(t.roomId, t.seq), check("wheel_draws_winner_nonneg", sql`${t.winnerIndex} >= 0`)],
 );
 
 // ---------------------------------------------------------------------------

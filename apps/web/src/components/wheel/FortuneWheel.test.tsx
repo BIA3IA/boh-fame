@@ -41,6 +41,17 @@ describe("FortuneWheel", () => {
     expect(onSettled).toHaveBeenCalledTimes(2);
   });
 
+  it("lands at once for a late arrival, and never re-spins when that option changes", () => {
+    const onSettled = vi.fn();
+    const { rerender } = render(<FortuneWheel entries={entries} winnerIndex={1} spinId="d1" durationMs={5000} instant onSettled={onSettled} />);
+    act(() => vi.advanceTimersByTime(100));
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith(1);
+    rerender(<FortuneWheel entries={entries} winnerIndex={1} spinId="d1" durationMs={5000} onSettled={onSettled} />);
+    act(() => vi.advanceTimersByTime(6000));
+    expect(onSettled).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status")).toHaveTextContent("Ha deciso la ruota: Pizza margherita");
+  });
+
   it("never gives neighbouring slices the same colour, across the seam too", () => {
     for (let count = 2; count <= 24; count++) {
       for (let i = 0; i < count; i++) {

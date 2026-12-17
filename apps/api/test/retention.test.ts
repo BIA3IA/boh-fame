@@ -187,6 +187,22 @@ describe("retention cleanup (spec §23.7)", () => {
     expect((await c.req("GET", "/me")).status).toBe(200);
   });
 
+  it("removes rooms 7 days after they expire, keeps them readable before that (M5)", async () => {
+    const host = new Client(ctx.app);
+    await host.guest();
+    const old = (await host.req("POST", "/rooms", { displayName: "Anna" })).json.room.id as string;
+    const recent = (await host.req("POST", "/rooms", { displayName: "Anna" })).json.room.id as string;
+    await ctx.db.update(s.rooms).set({ expiresAt: ago(RETENTION.roomsAfterExpiryDays + 1) }).where(eq(s.rooms.id, old));
+    await ctx.db.update(s.rooms).set({ expiresAt: ago(RETENTION.roomsAfterExpiryDays - 1) }).where(eq(s.rooms.id, recent));
+
+    const counts = await runRetention(ctx.db, ctx.config, new Date());
+    expect(counts.rooms).toBeGreaterThanOrEqual(1);
+    expect((await host.req("GET", `/rooms/${old}`)).status).toBe(404);
+    // Expired but within the grace period: still readable.
+    expect((await host.req("GET", `/rooms/${recent}`)).status).toBe(200);
+    expect((await runRetention(ctx.db, ctx.config, new Date())).rooms).toBe(0);
+  });
+
   it("keeps a quote that another record still points to", async () => {
     const { principalId } = await guestWithData();
     const [q] = await ctx.db

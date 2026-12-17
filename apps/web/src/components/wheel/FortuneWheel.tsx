@@ -25,6 +25,11 @@ export type FortuneWheelProps = {
   durationMs?: number;
   /** Accessible name of the wheel. */
   label?: string;
+  /**
+   * Land on the winner without the long spin (someone who arrives after the
+   * draw, or sees it again): the result is the same, there is just no show.
+   */
+  instant?: boolean;
 };
 
 const SIZE = 320;
@@ -43,23 +48,28 @@ export function FortuneWheel({
   onSettled,
   durationMs = 5200,
   label = "Ruota della fortuna",
+  instant = false,
 }: FortuneWheelProps) {
   const [rotation, setRotation] = useState(0);
   const [phase, setPhase] = useState<"idle" | "spinning" | "settled">("idle");
   const [settledIndex, setSettledIndex] = useState<number | null>(null);
+  const [spinMs, setSpinMs] = useState(0);
   const rotationRef = useRef(0);
   const settledRef = useRef(onSettled);
   settledRef.current = onSettled;
   const legendId = useId();
   const count = entries.length;
   const reducedMotion = usePrefersReducedMotion();
-  const duration = reducedMotion ? 0 : durationMs;
+  const duration = reducedMotion || instant ? 0 : durationMs;
+  // Read at spin time: changing `instant` or the motion preference never re-spins a settled draw.
+  const durationRef = useRef(duration);
+  durationRef.current = duration;
 
   useEffect(() => {
     if (winnerIndex === null || count === 0 || winnerIndex < 0 || winnerIndex >= count) return;
     const target = wheelTargetRotation(winnerIndex, count, {
       from: rotationRef.current,
-      turns: reducedMotion ? 1 : 6,
+      turns: durationRef.current === 0 ? 1 : 6,
       // Deterministic per draw: every browser shows the same landing point.
       jitter: jitterFor(`${spinId ?? ""}:${winnerIndex}`),
     });
@@ -72,9 +82,10 @@ export function FortuneWheel({
       setPhase("settled");
       setSettledIndex(winnerIndex);
       settledRef.current?.(winnerIndex);
-    }, duration + 80);
+    }, durationRef.current + 80);
+    setSpinMs(durationRef.current);
     return () => window.clearTimeout(timer);
-  }, [winnerIndex, spinId, count, duration, reducedMotion]);
+  }, [winnerIndex, spinId, count]);
 
   const winner = settledIndex !== null ? entries[settledIndex] : undefined;
   const slice = count > 0 ? wheelSliceAngle(count) : 360;
@@ -97,7 +108,7 @@ export function FortuneWheel({
           aria-hidden="true"
           style={{
             transform: `rotate(${rotation}deg)`,
-            transitionDuration: `${duration}ms`,
+            transitionDuration: `${spinMs}ms`,
           }}
         >
           <circle cx={R} cy={R} r={R - 1} className={styles.rim} />
@@ -113,15 +124,17 @@ export function FortuneWheel({
             ))}
           {entries.map((entry, i) => {
             const mid = count === 1 ? 0 : (i + 0.5) * slice;
+            // Labels on the left half are turned the other way round, so no slice reads upside down.
+            const flip = mid > 180;
             return (
               <text
                 key={entry.id}
                 className={`${styles.label} ${styles[`text${fillIndex(i, count)}`]}`}
-                transform={`rotate(${mid - 90} ${R} ${R})`}
-                x={R + LABEL_OUTER}
+                transform={`rotate(${flip ? mid + 90 : mid - 90} ${R} ${R})`}
+                x={flip ? R - LABEL_OUTER : R + LABEL_OUTER}
                 y={R}
                 fontSize={fontSize}
-                textAnchor="end"
+                textAnchor={flip ? "start" : "end"}
                 dominantBaseline="middle"
               >
                 {shorten(entry.label, maxChars)}

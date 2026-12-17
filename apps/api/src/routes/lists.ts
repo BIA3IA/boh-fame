@@ -6,19 +6,30 @@ import {
   RecalculationRequest,
   ShoppingListCreate,
   ShoppingListPatch,
-  type ProposedItem,
-  type Quantity,
   type Recalculation,
   type ShoppingList,
 } from "@boh/contracts";
 import { schema as s, type Tx } from "@boh/db";
-import { planRecalculation, type ExistingItem } from "@boh/domain";
+import { planRecalculation } from "@boh/domain";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
-import { bumpList, computeProposal, listSummaries, loadList, recipeItemValues, requireList, toItem, type Proposal } from "../lists/service.ts";
+import {
+  applyPlan,
+  bumpList,
+  computeProposal,
+  existingOf,
+  listContext,
+  listSummaries,
+  loadList,
+  recipeItemValues,
+  requireList,
+  toItem,
+  writeSelections,
+  type Proposal,
+} from "../lists/service.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { requireSession } from "../security/session.ts";
 
@@ -32,24 +43,6 @@ function defaultName(titles: string[]): string {
   const name = titles.length === 1 ? titles[0]! : `${titles[0]} e altre ${titles.length - 1}`;
   return name.slice(0, 160);
 }
-
-async function writeSelections(tx: Tx, listId: string, proposal: Proposal) {
-  await tx.delete(s.listRecipeSelections).where(eq(s.listRecipeSelections.listId, listId));
-  if (proposal.selections.length)
-    await tx.insert(s.listRecipeSelections).values(
-      proposal.selections.map((sel) => ({ listId, position: sel.position, recipeId: sel.recipeId, recipeVersionId: sel.recipeVersionId, title: sel.title, input: sel.input })),
-    );
-}
-
-const listContext = (proposal: Proposal, now: Date) => ({
-  salesContextId: proposal.salesContextId,
-  pantryId: proposal.pantryId,
-  loyaltyEligibility: proposal.loyaltyEligibility,
-  sourceQuoteId: proposal.quoteId,
-  dataMode: proposal.dataMode,
-  coveredByPantry: proposal.coveredByPantry,
-  computedAt: now,
-});
 
 async function requireItem(tx: Tx | AppEnv["Variables"]["deps"]["db"], listId: string, itemId: string) {
   const [row] = await tx.select().from(s.shoppingItems).where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.listId, listId)));
@@ -265,24 +258,7 @@ export const listRoutes = new Hono<AppEnv>()
       }
       // Re-plan on the rows as they are now: ticks added since the preview are kept.
       const items = await tx.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, id));
-      const plan = planRecalculation(items.map(existingOf), proposal.items);
-      for (const op of plan.ops) {
-        if (op.op === "add") await tx.insert(s.shoppingItems).values(recipeItemValues(id, op.item));
-        else if (op.op === "update")
-          await tx
-            .update(s.shoppingItems)
-            .set({ content: op.item, name: op.item.name.slice(0, 300), department: op.item.department, state: "needed", topUp: null, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
-            .where(eq(s.shoppingItems.id, op.itemId));
-        // The snapshot of what was bought stays; only the top-up and the state move.
-        else if (op.op === "keep_checked")
-          await tx
-            .update(s.shoppingItems)
-            .set({ state: "needed", topUp: op.topUp, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
-            .where(eq(s.shoppingItems.id, op.itemId));
-        else if (op.op === "not_needed")
-          await tx.update(s.shoppingItems).set({ state: "not_needed", topUp: null, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` }).where(eq(s.shoppingItems.id, op.itemId));
-        else await tx.delete(s.shoppingItems).where(eq(s.shoppingItems.id, op.itemId));
-      }
+      await applyPlan(tx, id, planRecalculation(items.map(existingOf), proposal.items).ops);
       await writeSelections(tx, id, proposal);
       await tx
         .update(s.shoppingLists)
@@ -294,8 +270,4 @@ export const listRoutes = new Hono<AppEnv>()
     });
     return c.json("replay" in outcome ? outcome.replay : outcome.applied, 200);
   });
-
-function existingOf(r: typeof s.shoppingItems.$inferSelect): ExistingItem {
-  return { id: r.id, origin: r.origin, content: (r.content as ProposedItem | null) ?? null, checked: r.checked, state: r.state, topUp: (r.topUp as Quantity | null) ?? null };
-}
 

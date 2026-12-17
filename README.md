@@ -19,10 +19,10 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | M2 | Importazione da URL (JSON-LD) e revisione | **Fatto** |
 | M3 | Dispense, prezzi manuali, motore dei costi | **Fatto** |
 | M4 | Tre proposte, lista della spesa, modalità cucina | **Fatto** |
-| M5 | Stanze di gruppo e voti | Da fare |
+| M5 | Stanze di gruppo, voti e ruota della fortuna | **Fatto** |
 | M6 | Prima fonte prezzi reale, deploy su VPS, backup | **Fatto, variante «prezzi manuali»**: deploy, backup, limiti, pulizia e comandi operatore pronti; Open Prices collegata ma non attiva (dati insufficienti nelle zone pilota) |
 
-Cosa funziona oggi (M0–M4 e M6):
+Cosa funziona oggi (M0–M6):
 
 - Home con le scorciatoie, navigazione mobile (barra in basso) e desktop, tema scuro/chiaro.
 - Sessione ospite creata al primo salvataggio, cookie `HttpOnly`, scadenza dopo 90 giorni di
@@ -87,7 +87,19 @@ Cosa funziona oggi (M0–M4 e M6):
   solo se richiesto, toglie dalla dispensa le quantità indicate, una volta sola anche ripetendo.
 - **Storico** (`/storico`): piatti cucinati con «Rifarei / Così così / Non rifarei» e note
   private; incluso nell'esportazione e nella cancellazione dei dati.
-- Le pagine delle milestone successive dicono esplicitamente che non sono ancora disponibili.
+- **Decidiamo insieme** (`/gruppi`): stanza con un link d'invito da copiare o condividere,
+  ingresso con un nome e senza account, vincoli scritti per quella stanza (dieta, ingredienti da
+  evitare) visti dagli altri solo in forma aggregata, condivisione esplicita di ingredienti della
+  propria dispensa e di ricette private. L'host sceglie da 3 a 12 ricette adatte a tutti (con
+  prezzi del negozio della stanza e budget), ognuno vota Sì/Forse/No, il server calcola accordo
+  unanime, compromesso o indecisione, e l'host conferma la scelta con il prezzo ricontrollato.
+  Lista della spesa condivisa: tutti spuntano, aggiungono righe e note; chiunque può copiarla tra
+  le proprie liste. Aggiornamento automatico ogni pochi secondi, in pausa con la scheda nascosta.
+- **Ruota della fortuna** (`/gruppi?modo=ruota`): ognuno mette un piatto (ricetta o testo),
+  l'host gira, il server estrae una volta sola e tutti vedono la stessa ruota fermarsi sullo
+  stesso piatto; «Rigira» e lo storico dei giri, «Aggiungi alla lista» per il vincitore.
+- Stanze con scadenza (`ROOM_TTL_HOURS`, default 72 ore) e numero massimo di persone
+  (`ROOM_MAX_MEMBERS`, default 12); scadute o chiuse restano leggibili.
 
 Fonti prezzi: **nessuna fonte automatica reale attiva**. Ci sono i prezzi che inserisci tu
 (privati) e i prezzi demo (dati inventati, etichettati, solo con `DEMO_MODE=true`).
