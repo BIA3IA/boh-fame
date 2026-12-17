@@ -143,13 +143,16 @@ export function toSummary(r: BaseRow, x: PageExtras, principalId: string | null)
   };
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function encodeCursor(title: string, id: string): string {
   return Buffer.from(JSON.stringify([title.toLowerCase(), id])).toString("base64url");
 }
 function decodeCursor(cursor: string): [string, string] | null {
   try {
     const v = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as unknown;
-    if (Array.isArray(v) && v.length === 2 && typeof v[0] === "string" && typeof v[1] === "string") return [v[0], v[1]];
+    // The id goes into a uuid comparison: anything else would be a database error (500), not a bad cursor.
+    if (Array.isArray(v) && v.length === 2 && typeof v[0] === "string" && typeof v[1] === "string" && UUID_RE.test(v[1])) return [v[0], v[1]];
   } catch {
     /* fallthrough */
   }
