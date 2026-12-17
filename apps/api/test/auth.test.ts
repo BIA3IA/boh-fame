@@ -372,6 +372,31 @@ describe("accounts", () => {
     expect(progress.json.stepIndex).toBe(3);
   });
 
+  it("merges room memberships (M5): one membership per room survives, the host keeps the room", async () => {
+    const sub = newSub();
+    const laptop = new Client(ctx.app);
+    await signIn(laptop, { sub });
+    const phone = new Client(ctx.app);
+    await phone.guest();
+
+    // Room 1: the account is host, the guest (same person, other device) joined as member.
+    const r1 = (await laptop.req("POST", "/rooms", { displayName: "Anna" })).json;
+    expect((await phone.req("POST", "/rooms/join", { token: r1.inviteToken, displayName: "Anna dal telefono" })).status).toBe(200);
+    // Room 2: the guest is host, the account joined as member.
+    const r2 = (await phone.req("POST", "/rooms", { displayName: "Anna" })).json;
+    expect((await laptop.req("POST", "/rooms/join", { token: r2.inviteToken, displayName: "Anna dal portatile" })).status).toBe(200);
+
+    expect(outcomeOf(await signIn(phone, { sub }))).toBe("ok");
+    const one = await phone.req("GET", `/rooms/${r1.room.id}`);
+    const two = await phone.req("GET", `/rooms/${r2.room.id}`);
+    expect(one.status).toBe(200);
+    expect(two.status).toBe(200);
+    expect(one.json.me.role).toBe("host");
+    expect(two.json.me.role).toBe("host");
+    expect(one.json.members).toHaveLength(1);
+    expect(two.json.members).toHaveLength(1);
+  });
+
   it("switches to another account without merging accounts", async () => {
     const c = new Client(ctx.app);
     await signIn(c, { sub: newSub() });
