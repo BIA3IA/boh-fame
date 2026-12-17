@@ -7,13 +7,15 @@ import { build } from "esbuild";
 const deps = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).dependencies ?? {};
 const external = Object.keys(deps).filter((name) => !name.startsWith("@boh/"));
 
-// server.js, plus the database CLIs for the production image (migrate.js, seed.js):
+// server.js, plus the CLIs for the production image (migrate.js, seed.js, ops.js):
 // they read migrations and seed data from BOHFAME_MIGRATIONS_DIR / BOHFAME_SEED_DATA_DIR.
 await build({
   entryPoints: {
     server: new URL("./src/server.ts", import.meta.url).pathname,
     migrate: new URL("../../packages/db/src/cli/migrate.ts", import.meta.url).pathname,
     seed: new URL("../../packages/db/src/cli/seed.ts", import.meta.url).pathname,
+    // Operator commands (spec §22.6): docker compose exec app node dist/ops.js <command>
+    ops: new URL("./src/cli/ops.ts", import.meta.url).pathname,
   },
   outdir: new URL("./dist", import.meta.url).pathname,
   bundle: true,
