@@ -1,4 +1,4 @@
-import { SignInOutcome } from "@boh/contracts";
+import type { SignInOutcome } from "@boh/contracts";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { ACCOUNT_COPY, currentReturnTo, googleStartHref, SIGN_IN_MESSAGES, useAccount, useLogout } from "./account.ts";
@@ -168,8 +168,9 @@ export function SignInNotice() {
   useEffect(() => {
     const raw = new URLSearchParams(location.search).get("accesso");
     if (raw === null) return;
-    const parsed = SignInOutcome.safeParse(raw);
-    setOutcome(parsed.success ? parsed.data : "errore");
+    // Checked against the message table, not the Zod schema: the shell stays free of
+    // the contracts bundle (M6 bundle split).
+    setOutcome(Object.hasOwn(SIGN_IN_MESSAGES, raw) ? (raw as SignInOutcome) : "errore");
     const rest = new URLSearchParams(location.search);
     rest.delete("accesso");
     const search = rest.toString();

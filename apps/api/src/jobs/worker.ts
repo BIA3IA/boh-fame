@@ -1,5 +1,6 @@
 import { schema as s, type Database } from "@boh/db";
 import { and, eq, sql } from "drizzle-orm";
+import type { Logger } from "../log.ts";
 
 /**
  * Persistent job runner (spec §22.1–22.3). One in-process worker, no Redis.
@@ -38,6 +39,8 @@ export interface WorkerOptions {
   pollMs?: number;
   random?: () => number;
   onError?: (err: unknown, job: JobRow | null) => void;
+  /** Structured job log (spec §24.3): type, id, attempt, outcome, duration. Never the payload. */
+  log?: Logger;
 }
 
 export class JobWorker {
@@ -48,6 +51,7 @@ export class JobWorker {
   private readonly pollMs: number;
   private readonly random: () => number;
   private readonly onError: (err: unknown, job: JobRow | null) => void;
+  private readonly log: Logger | null;
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<void> | null = null;
   private stopped = true;
@@ -60,6 +64,7 @@ export class JobWorker {
     this.pollMs = options.pollMs ?? 1_000;
     this.random = options.random ?? Math.random;
     this.onError = options.onError ?? (() => {});
+    this.log = options.log ?? null;
   }
 
   /** Takes one due job (or one whose lease expired) and leases it. */
@@ -115,11 +120,25 @@ export class JobWorker {
       return;
     }
     let outcome: JobOutcome;
+    const started = performance.now();
     try {
       outcome = await handler.run(job, attempt);
     } catch (err) {
       this.onError(err, job);
       outcome = { kind: "retry", error: "internal" };
+    }
+    if (this.log) {
+      const fields = {
+        jobId: job.id,
+        type: job.type,
+        attempt,
+        maxAttempts: job.maxAttempts,
+        outcome: outcome.kind,
+        ms: Math.round(performance.now() - started),
+        ...(outcome.kind === "retry" || outcome.kind === "fail" ? { error: outcome.error } : {}),
+      };
+      if (outcome.kind === "fail" || (outcome.kind === "retry" && attempt >= job.maxAttempts)) this.log.warn("job", fields);
+      else this.log.info("job", fields);
     }
     const now = this.now();
     switch (outcome.kind) {

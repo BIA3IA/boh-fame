@@ -25,6 +25,7 @@ import f from "../forms.module.css";
 import { euro, observedLabel, parseEuroToCents, qtyLabel } from "./format.ts";
 import { contextName } from "./labels.ts";
 import styles from "./cost.module.css";
+import { PriceCredit } from "./PriceCredit.tsx";
 
 const STATUS: Record<RequirementStatus, { label: string; tone: "success" | "warning" | "muted" }> = {
   available: { label: "In dispensa", tone: "success" },
@@ -221,6 +222,7 @@ function Details({ quote, optionalLineIds, onUndo }: { quote: Quote; optionalLin
                     <span key={l.productId} className={l.fresh ? undefined : styles.stale}>
                       {observedLabel(l.observedAt, l.observedAtPrecision)}
                       {l.sourceType === "demo" ? " · demo" : l.sourceType === "manual" ? " · inserito da te" : ""}
+                      <PriceCredit attribution={l.attribution} />
                     </span>
                   ))}
                 </td>

@@ -92,8 +92,33 @@ export interface PriceProviderSeed {
   isDemo: boolean;
   capabilities: string[];
   /** Freshness limit for "entro il budget stimato" (spec §11.7: configurable per provider). */
-  policy: { freshnessMaxAgeHours: number };
+  policy: { freshnessMaxAgeHours: number; refresh?: ProviderRefreshPolicy };
   notes: string;
+}
+
+/** An area a provider refresh covers: a city by name, or a circle around a point. */
+export type RefreshArea =
+  | { key: string; label: string; kind: "city"; city: string; countryCode: string }
+  | { key: string; label: string; kind: "nearby"; lat: number; lon: number; radiusKm: number };
+
+/**
+ * Scheduled refresh of a real provider (spec §22.4). `enabled` is the registry
+ * flag: it is code, re-applied by every seed, and only turned on together with
+ * the evidence in docs/sources.md (spec §11.8). It still needs
+ * PROVIDER_REFRESH_ENABLED=true and the provider status "enabled" in the database
+ * (the operator's kill switch, which seeding never overrides).
+ */
+export interface ProviderRefreshPolicy {
+  enabled: boolean;
+  /** Requests per minute to the provider, across all jobs of this process. */
+  rateLimitPerMinute: number;
+  timeoutMs: number;
+  maxResponseBytes: number;
+  /** Only prices observed in the last N days are fetched; older ones are history. */
+  lookbackDays: number;
+  /** At most this many places per area (largest price count first). */
+  maxLocationsPerArea: number;
+  areas: RefreshArea[];
 }
 
 /** Spec default: observations no older than 24 hours (spec §11.7). */
@@ -128,8 +153,26 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
     adapter: "open-prices",
     status: "evaluating",
     isDemo: false,
-    capabilities: [],
-    policy: { freshnessMaxAgeHours: DEFAULT_FRESHNESS_HOURS },
-    notes: "Fonte candidata per Milano e San Giorgio. Copertura e condizioni d'uso ancora da verificare: per ora non fornisce prezzi.",
+    // The adapter exists (M6) but the activation gate of spec §11.8 is not passed:
+    // the 17/12/2026 sample found 91 prices in Milano (newest 36 days old) and none
+    // within 30 km of San Giorgio Scarampi (docs/sources.md#open-prices). Refresh stays off.
+    capabilities: ["contexts", "observations"],
+    policy: {
+      freshnessMaxAgeHours: DEFAULT_FRESHNESS_HOURS,
+      refresh: {
+        enabled: false,
+        rateLimitPerMinute: 10,
+        timeoutMs: 15_000,
+        maxResponseBytes: 2 * 1024 * 1024,
+        lookbackDays: 30,
+        maxLocationsPerArea: 25,
+        areas: [
+          { key: "milano", label: "Milano", kind: "city", city: "Milano", countryCode: "IT" },
+          // San Giorgio Scarampi (AT), near Roccaverano: the owner's mountain area.
+          { key: "langa-astigiana", label: "San Giorgio Scarampi e dintorni", kind: "nearby", lat: 44.6115, lon: 8.2425, radiusKm: 30 },
+        ],
+      },
+    },
+    notes: "Prezzi raccolti dalla comunità Open Food Facts (licenza ODbL). Collegata ma non attiva: nelle nostre zone i dati sono ancora troppo pochi e vecchi.",
   },
 ];

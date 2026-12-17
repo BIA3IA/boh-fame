@@ -20,9 +20,9 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | M3 | Dispense, prezzi manuali, motore dei costi | **Fatto** |
 | M4 | Tre proposte, lista della spesa, modalità cucina | **Fatto** |
 | M5 | Stanze di gruppo e voti | Da fare |
-| M6 | Prima fonte prezzi reale, deploy su VPS, backup | In corso: deploy e backup pronti |
+| M6 | Prima fonte prezzi reale, deploy su VPS, backup | **Fatto, variante «prezzi manuali»**: deploy, backup, limiti, pulizia e comandi operatore pronti; Open Prices collegata ma non attiva (dati insufficienti nelle zone pilota) |
 
-Cosa funziona oggi (M0–M4):
+Cosa funziona oggi (M0–M4 e M6):
 
 - Home con le scorciatoie, navigazione mobile (barra in basso) e desktop, tema scuro/chiaro.
 - Sessione ospite creata al primo salvataggio, cookie `HttpOnly`, scadenza dopo 90 giorni di
@@ -40,7 +40,8 @@ Cosa funziona oggi (M0–M4):
   «Aggiorna stima». Il costo segue dosi, alternative, facoltativi e arrotondamenti scelti.
   Motore deterministico in `packages/domain` con le fixture A–E della spec.
 - Pagina **Fonti**: stato e permessi di ogni fonte. GialloZafferano è attiva solo per
-  l'importazione privata; Open Prices è "in verifica" e non viene usata.
+  l'importazione privata; Open Prices è "in verifica" e non viene usata (se un giorno lo sarà,
+  ogni suo prezzo mostrerà fonte, data e licenza ODbL).
 - **Ricette**: catalogo con 18 ricette originali scritte per il progetto, ricerca, filtri per
   categoria, difficoltà, occasione, tempo e caratteristiche, preset «Zero sbatti» e «Oggi facciamo
   gli chef», paginazione «Carica altre». I filtri stanno nell'URL.
@@ -89,8 +90,17 @@ Cosa funziona oggi (M0–M4):
 - Le pagine delle milestone successive dicono esplicitamente che non sono ancora disponibili.
 
 Fonti prezzi: **nessuna fonte automatica reale attiva**. Ci sono i prezzi che inserisci tu
-(privati) e i prezzi demo (dati inventati, etichettati, solo con `DEMO_MODE=true`). Il recupero
-automatico dei prezzi arriva con M6.
+(privati) e i prezzi demo (dati inventati, etichettati, solo con `DEMO_MODE=true`).
+L'aggiornamento automatico da **Open Prices** (Open Food Facts, licenza ODbL) è pronto ma
+spento: il 17/12/2026 a Milano c'erano 91 prezzi, nessuno degli ultimi 30 giorni e solo 3
+prodotti utili alle nostre ricette; in Langa Astigiana nessun negozio. Evidenze e cosa serve
+per accenderlo: [`docs/sources.md`](docs/sources.md#open-prices--open-prices-open-food-facts).
+
+Operatività (M6): limiti contro gli abusi con risposta `429` e `Retry-After`, pulizia
+giornaliera dei dati scaduti (ospiti e account inattivi, sessioni, job, bozze, preventivi non
+collegati), `/health/ready` con il controllo del database, log strutturati dei job e comandi
+operatore (`pnpm ops providers|provider-status|refresh|coverage|failed-jobs|retry-job|retention`).
+Dettagli in [`docs/deploy.md`](docs/deploy.md) e in [`docs/decisions.md`](docs/decisions.md).
 
 ## Avvio in locale
 
@@ -117,6 +127,9 @@ Spegnere tutto: `docker compose -f compose.dev.yml down -v`.
 Tutte le variabili, con default e significato, sono in [`.env.example`](.env.example) e
 validate in `apps/api/src/config.ts`. In produzione `APP_ORIGIN` deve essere `https://` e
 `DEMO_MODE` è spento salvo richiesta esplicita: il provider demo non può fare da ripiego.
+Con M6: `TRUST_PROXY` (solo dietro un proxy che riscrive `X-Forwarded-For`, già impostato in
+`compose.prod.yml`), `RATE_LIMIT_ENABLED`, `RETENTION_ENABLED`, `PROVIDER_REFRESH_ENABLED`
+(spento; vedi `docs/deploy.md` prima di accenderlo).
 
 ## Accesso con Google
 

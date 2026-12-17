@@ -2,6 +2,7 @@ import { type Me, PreferencesPatch, Preferences } from "@boh/contracts";
 import { schema as s } from "@boh/db";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { accountInfo } from "./auth.ts";
 import { loadDetail } from "./recipes.ts";
 import { listSummaries, loadList } from "../lists/service.ts";
@@ -30,6 +31,8 @@ async function me(deps: Deps, session: SessionPrincipal): Promise<Me> {
 
 export const sessionRoutes = new Hono<AppEnv>()
   .post("/sessions/guest", async (c) => {
+    // A new guest is a new principal: limit how many one address can create (spec §23.6).
+    if (!c.get("session")) enforceLimit(c, LIMITS.guestSessions);
     const { session, created } = await createGuestSession(c);
     return c.json(await me(c.get("deps"), session), created ? 201 : 200);
   })

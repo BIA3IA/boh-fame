@@ -7,6 +7,7 @@ import { notFound } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { evaluateRecipes, storeQuote } from "../pricing/quote-service.ts";
+import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { requireSession } from "../security/session.ts";
 
 export const quoteRoutes = new Hono<AppEnv>()
@@ -16,6 +17,7 @@ export const quoteRoutes = new Hono<AppEnv>()
    */
   .post("/quotes", async (c) => {
     const session = requireSession(c);
+    enforceLimit(c, LIMITS.quotes);
     const body = await jsonBody(c, QuoteRequest);
     const { db, config } = c.get("deps");
     const now = c.get("deps").now?.() ?? new Date();

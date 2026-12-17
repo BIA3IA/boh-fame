@@ -1,6 +1,7 @@
 import { createDb } from "../client.ts";
 import { seedCatalog, seedIngredients, seedTags } from "../seed/catalog.ts";
 import { seedDemo, seedRegistry } from "../seed/index.ts";
+import { seedProviderMappings } from "../seed/provider-mappings.ts";
 
 const url = process.env.DATABASE_URL;
 if (!url) {
@@ -13,8 +14,9 @@ try {
   await seedTags(db);
   const ingredients = await seedIngredients(db);
   const catalog = await seedCatalog(db);
+  const mappings = await seedProviderMappings(db);
   console.log(
-    `Ingredienti: ${ingredients}. Ricette: ${catalog.created} nuove, ${catalog.revised} aggiornate, ${catalog.unchanged} invariate.`,
+    `Ingredienti: ${ingredients}. Ricette: ${catalog.created} nuove, ${catalog.revised} aggiornate, ${catalog.unchanged} invariate. Associazioni prodotto–ingrediente dei provider: ${mappings}.`,
   );
   if (process.env.DEMO_MODE === "true") {
     await seedDemo(db);

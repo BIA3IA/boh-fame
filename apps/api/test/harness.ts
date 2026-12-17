@@ -40,6 +40,8 @@ export async function createTestContext(
     DATABASE_URL: databaseUrl,
     DEMO_MODE: options.demoMode === false ? "false" : "true",
     LOG_LEVEL: "error",
+    // Each test Client sends its own X-Forwarded-For, like distinct users behind Caddy.
+    TRUST_PROXY: "true",
     ...options.env,
   });
   const app = createApp({ config, db, ...(options.oidc !== undefined ? { oidc: options.oidc } : {}), ...(options.now ? { now: options.now } : {}) });
@@ -64,8 +66,11 @@ const SESSION_COOKIE = "bohfame_session";
 export class Client {
   readonly jar = new Map<string, string>();
   private readonly app: AppLike;
-  constructor(app: AppLike) {
+  /** This client's address (sent as X-Forwarded-For; the harness trusts the proxy header). */
+  ip: string;
+  constructor(app: AppLike, ip = `10.${randomBytes(1)[0]}.${randomBytes(1)[0]}.${1 + (randomBytes(1)[0]! % 254)}`) {
     this.app = app;
+    this.ip = ip;
   }
 
   /** The session cookie as "name=value", or null. */
@@ -82,6 +87,7 @@ export class Client {
     const h: Record<string, string> = { ...headers };
     if (this.jar.size && !("cookie" in h)) h.cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join("; ");
     if (method !== "GET" && !("origin" in h)) h.origin = ORIGIN;
+    if (!("x-forwarded-for" in h)) h["x-forwarded-for"] = this.ip;
     if (body !== undefined) h["content-type"] = "application/json";
     const res = await this.app.request(`/api/v1${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
     for (const set of res.headers.getSetCookie()) {

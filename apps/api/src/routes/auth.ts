@@ -8,6 +8,7 @@ import { completeSignIn } from "../auth/accounts.ts";
 import { GOOGLE_ENDPOINTS, OidcClient, OidcError, randomUrlToken, testEndpoints } from "../auth/oidc.ts";
 import type { AppEnv, Deps } from "../http/env.ts";
 import { createLogger } from "../log.ts";
+import { LIMITS, rateLimit } from "../security/rate-limit.ts";
 import { clearSessionCookie, hashToken, now, requireSession, revokeSession, writeCookie } from "../security/session.ts";
 
 /**
@@ -73,7 +74,7 @@ export function authRoutes() {
   let log: ReturnType<typeof createLogger> | null = null;
   const logger = (deps: Deps) => (log ??= createLogger(deps.config.LOG_LEVEL));
 
-  routes.get("/auth/google/start", async (c) => {
+  routes.get("/auth/google/start", rateLimit(LIMITS.auth), async (c) => {
     const deps = c.get("deps");
     const returnTo = safeReturnTo(c.req.query("returnTo"));
     const client = oidcClientFor(deps);
@@ -109,7 +110,7 @@ export function authRoutes() {
     return c.redirect(client.authorizationUrl({ state, nonce, codeVerifier }), 302);
   });
 
-  routes.get("/auth/google/callback", async (c) => {
+  routes.get("/auth/google/callback", rateLimit(LIMITS.auth), async (c) => {
     const deps = c.get("deps");
     const client = oidcClientFor(deps);
     const browserToken = getCookie(c, attemptCookieName(deps));

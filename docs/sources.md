@@ -107,9 +107,103 @@ per presunzione.
 
 ### open-prices — Open Prices (Open Food Facts)
 
-- Stato: **evaluating**, nessuna capacità.
-- Zone pilota indicate dalla proprietaria: **Milano** e **San Giorgio Scarampi (AT)**, località Tassito,
-  vicino a Roccaverano (Langa Astigiana): negozi della zona e dei paesi vicini.
-- Da fare in M6: misurare la copertura su quelle zone e sugli ingredienti del catalogo, verificare
-  licenza e campi restituiti, superare il gate della spec §11.8 con un campione di almeno 20
-  prodotti.
+- Stato: **evaluating**, aggiornamento **spento** (`policy.refresh.enabled = false`,
+  `PROVIDER_REFRESH_ENABLED=false`). Capacità dichiarate: `contexts`, `observations`. L'adapter
+  (`apps/api/src/providers/open-prices.ts`, versione `1`) e l'aggiornamento giornaliero esistono
+  e sono provati, ma **il gate della spec §11.8 non è superato**: la fonte non è attiva, nessun
+  prezzo Open Prices compare nel sito e M6 resta nella variante «prezzi manuali».
+- Zone pilota indicate dalla proprietaria: **Milano** (città) e **San Giorgio Scarampi (AT)**,
+  località Tassito, vicino a Roccaverano (Langa Astigiana). Nel registro: `milano` (città
+  «Milano», IT) e `langa-astigiana` (lat 44.6115, lon 8.2425, raggio 30 km).
+
+#### Evidenze (raccolte il 17/12/2026)
+
+API pubblica `https://prices.openfoodfacts.org/api/v1`, letture senza autenticazione (schema
+OpenAPI in `/api/schema`). Circa 40 richieste in tutto, con lo User-Agent generico qui sotto.
+
+- **Milano** (`/locations?osm_address_city__like=Milano&osm_address_country_code=IT`): 14 punti
+  vendita OSM (15 cercando anche «Milan»), 13 con almeno un prezzo, **91 prezzi in tutto**:
+  - per negozio: Esselunga (id 283) 59, Carrefour Market (7081) 8, Esselunga (6256) 7, Conad
+    (3646) 4, gli altri 3 o meno;
+  - 62 prodotti distinti, tutti `PRODUCT` con EAN, tutti in EUR; prove: 81 scontrini, 10
+    cartellini; 16 prezzi scontati, di cui 3 senza prezzo pieno; 17 senza quantità del prodotto;
+  - date: il più recente è dell'11/11/2026 (36 giorni fa), il più vecchio del 22/03/2024;
+    **0 prezzi negli ultimi 30 giorni**, 1 negli ultimi 90, 22 nel 2026;
+  - utili per il nostro catalogo (18 ricette): **3** prodotti riconducibili senza dubbi a un
+    ingrediente e 4 candidati discutibili; il resto sono piatti pronti, snack e bevande.
+- **San Giorgio Scarampi / Roccaverano** (`/locations/nearby`): **0 punti vendita** entro 15 km
+  e entro 30 km. Entro 60 km ce ne sono 4 (Bra, Alessandria, Novi Ligure, Serravalle Scrivia)
+  con 3 prezzi in tutto: nessuno è un negozio della zona.
+- **Italia intera**: 1.737 prezzi in tutto, 12 negli ultimi 30 giorni.
+- Prova dell'adapter vero contro l'API (database di sviluppo usa e getta, gate aperto solo per
+  la prova e poi richiuso, finestra allargata a 365 giorni): 13 negozi di Milano creati come
+  contesti pubblici, **2 osservazioni** salvate (latte intero 8002580018446 a 1,89 € del
+  05/09/2026 al Carrefour Market 7081; datterino 8001440132339 a 1,89 € del 05/08/2026
+  all'Esselunga 6461), 0 negozi in Langa. Con la finestra normale di 30 giorni: 0 prezzi.
+  La prima richiesta non in cache di `/locations` ha impiegato 7,4 s (la seconda 0,1 s):
+  per questo il timeout di inattività dell'adapter è 15 s.
+
+#### Cosa manca per attivarla (gate §11.8)
+
+1. Un campione di almeno **20 prodotti rilevanti** per le ricette, in negozi delle zone pilota,
+   con prezzi **recenti** (oggi: 3 prodotti, il più recente di 3 mesi fa).
+2. Copertura in Langa Astigiana: oggi zero.
+3. Confronto a mano di qualche prezzo con lo scaffale o lo scontrino.
+
+Una strada concreta: la proprietaria e gli amici caricano i propri scontrini su Open Prices
+(prices.openfoodfacts.org, con un account Open Food Facts loro). L'app non scrive mai su
+Open Prices. Quando i dati ci sono, chi attiva la fonte annota qui data, numeri del nuovo
+campione e motivo, poi accende i tre interruttori descritti in `docs/deploy.md`.
+
+#### Licenza e come la rispettiamo
+
+- Dati: **ODbL** (Open Database License). Dalla documentazione del progetto
+  (`API.md` e `docs/guides/data.md` nel repository `openfoodfacts/open-prices`): «Make sure you
+  comply with the OdBL licence, mentioning the source of your data, and ensuring to avoid
+  combining non free data you can't release legally as open data». Il codice dell'API è
+  AGPL-3.0 (non lo usiamo, chiamiamo solo l'API). Esistono anche esportazioni giornaliere JSONL
+  e un dataset su Hugging Face; l'ambiente di prova è `prices.openfoodfacts.net`. Non c'è un
+  limite di richieste documentato; le scritture richiedono un token (non ci servono).
+- Attribuzione: ogni prezzo Open Prices porta `attribution` (nome, licenza ODbL, link) e si
+  mostra sempre con fonte e data nel costo della ricetta e nella pagina del negozio; `/fonti`
+  ha la riga «Dati di Open Prices (Open Food Facts), licenza ODbL» con la data dell'ultimo
+  aggiornamento. Ogni osservazione ha anche `source_url` verso la pagina del prezzo.
+- Separazione: osservazioni, contesti e prodotti Open Prices sono righe del provider
+  `open-prices` (`provider_id`, `external_id`), distinte dai prezzi manuali privati e mai
+  mescolate con essi nel database. Non ripubblichiamo il database.
+- **Decisione aperta per la proprietaria**: una stima che usa insieme prezzi tuoi e prezzi Open
+  Prices la trattiamo come «Produced Work» ODbL (basta l'attribuzione, che c'è), non come un
+  database derivato da rilasciare. Va confermata prima di attivare la fonte.
+
+#### Come leggiamo e cosa teniamo
+
+- User-Agent `BohFame/0.3 (ricettario privato; aggiornamento giornaliero di pochi prezzi)`, nessun
+  dato personale; al massimo 10 richieste al minuto, timeout 15 s, risposte fino a 2 MB, nessun
+  redirect seguito, client sicuro (`SafeFetcher`).
+- Una volta al giorno (dalle 05:00, ora di Roma, sfasato per zona) un job per zona elenca fino
+  a 25 negozi con prezzi; un job per negozio chiede solo i codici EAN **approvati** degli ultimi
+  30 giorni (`lookbackDays`). Doppioni impossibili: indice unico su (`provider_id`,
+  `external_id`) per contesti e osservazioni.
+- Teniamo: prezzo in centesimi, data (precisione «giorno», vale dall'inizio del giorno a Roma),
+  negozio, EAN, e una provenienza con id del prezzo e del negozio, prezzo e valuta originali,
+  tipo di prova, tipo di sconto, licenza. **Non** teniamo proprietario, commenti, foto o file
+  delle prove.
+- Scartiamo: prezzi non legati a un prodotto con EAN, valute diverse dall'euro, prezzi al
+  chilo, senza data o con data futura, troppo vecchi, sotto il centesimo, prezzi «in scadenza»,
+  «usato» o «raccolto da te», e sconti senza prezzo pieno. Uno sconto diventa un'offerta non
+  modellata (`modeled: false`) sopra il prezzo pieno.
+- Freschezza: 24 ore (`policy.freshnessMaxAgeHours`, default della spec per i provider): un
+  prezzo più vecchio resta visibile con la sua data ma non prova un budget.
+- Prodotto ↔ ingrediente: **mai indovinato**. Solo gli abbinamenti `approved` di
+  `packages/db/seed-data/provider-mappings/open-prices.json` (riletti da `pnpm db:seed`, che
+  porta a `rejected` i codici tolti dal file) diventano corrispondenze usate dal motore dei
+  costi. Oggi: approvati 8002580018446 latte intero 1 l, 8001440132339 pomodorino datterino
+  350 g, 8002330004132 bevanda di soia 1 l; candidati non usati 8009004815384 (pasta corta di
+  Khorasan), 4335619378452 (ceci cotti, peso sgocciolato ignoto), 8002330010317 (yogurt magro),
+  8004127000693 (mozzarella di bufala).
+- Errori: `429` rispetta `Retry-After` (almeno 30 s); 5xx, timeout e errori di rete ritentano
+  con attesa crescente; `401`/`403` o risposte che non capiamo portano la fonte in `degraded`
+  da sola e fermano i job. Lo stato `disabled` (comando `ops.js provider-status`) ferma tutto
+  subito, anche i job già in coda.
+- Test: solo fixture **sintetiche** registrate a mano (`apps/api/test/fixtures/open-prices/`,
+  id e codici inventati, nessun dato personale); nessun test chiama l'API vera.

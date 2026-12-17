@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Budget, Quote, SufficiencyConfirmation } from "@boh/contracts";
+import { attributionFor, type Budget, type PriceAttribution, type Quote, type SufficiencyConfirmation } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
 import {
   computeQuote,
@@ -176,7 +176,7 @@ export async function loadPantryLots(
 
 /** Products and latest visible prices for some ingredients in one context. */
 export async function loadMarket(db: Db, config: Config, ctx: ContextRow, principalId: string | null, ingredientIds: string[]) {
-  if (ingredientIds.length === 0) return { products: [] as EngineProduct[], observations: [] as EngineObservation[] };
+  if (ingredientIds.length === 0) return { products: [] as EngineProduct[], observations: [] as EngineObservation[], attributions: new Map<string, PriceAttribution>() };
   const demoContext = ctx.ctx.dataMode === "demo";
   const rows = await db
     .select({ product: s.products, ingredientId: s.productMatches.ingredientId })
@@ -212,14 +212,20 @@ export async function loadMarket(db: Db, config: Config, ctx: ContextRow, princi
   const products = [...byId.values()];
   for (const p of products) p.ingredientIds.sort();
 
-  const providers = await db.select({ id: s.priceProviders.id, policy: s.priceProviders.policy, isDemo: s.priceProviders.isDemo }).from(s.priceProviders);
+  const providers = await db
+    .select({ id: s.priceProviders.id, key: s.priceProviders.key, policy: s.priceProviders.policy, isDemo: s.priceProviders.isDemo })
+    .from(s.priceProviders);
   const maxAge = new Map(providers.map((p) => [p.id, (p.policy as { freshnessMaxAgeHours?: number }).freshnessMaxAgeHours ?? config.PRICE_MAX_AGE_HOURS]));
   const demoProviders = new Set(providers.filter((p) => p.isDemo).map((p) => p.id));
   const latest = await latestObservations(db, ctx.ctx.id, products.map((p) => p.productId), principalId);
+  const keys = new Map(providers.map((p) => [p.id, p.key]));
   const observations: EngineObservation[] = [];
+  const attributions = new Map<string, PriceAttribution>();
   for (const o of latest.values()) {
     // Demo prices never enter a real quote, not even through a public context (AC-53).
     if (!demoContext && (o.sourceType === "demo" || (o.providerId && demoProviders.has(o.providerId)))) continue;
+    const credit = o.sourceType === "provider" && o.providerId ? attributionFor(keys.get(o.providerId)) : null;
+    if (credit) attributions.set(o.id, credit);
     observations.push({
       observationId: o.id,
       productId: o.productId,
@@ -234,7 +240,7 @@ export async function loadMarket(db: Db, config: Config, ctx: ContextRow, princi
     });
   }
   observations.sort((a, b) => a.productId.localeCompare(b.productId));
-  return { products, observations };
+  return { products, observations, attributions };
 }
 
 export async function loadConversions(db: Db, ingredientIds: string[]): Promise<EngineConversion[]> {
@@ -281,6 +287,8 @@ export interface Evaluation {
   ctx: ContextRow | null;
   engineInput: EngineInput;
   result: EngineResult;
+  /** Licence credit per observation id, for prices from a real provider (ODbL). */
+  attributions: Map<string, PriceAttribution>;
 }
 
 /**
@@ -295,7 +303,7 @@ export async function evaluateRecipes(db: Db, config: Config, principalId: strin
   for (const [i, r] of body.recipes.entries()) recipes.push(await loadQuoteRecipe(db, principalId, r, i));
   const pantryData = body.pantryId ? await loadPantryLots(db, principalId, body.pantryId, body.expectedPantryVersion) : null;
   const ingredientIds = ingredientIdsOf(recipes.map((r) => r.engine));
-  const market = ctx ? await loadMarket(db, config, ctx, principalId, ingredientIds) : { products: [], observations: [] };
+  const market = ctx ? await loadMarket(db, config, ctx, principalId, ingredientIds) : { products: [], observations: [], attributions: new Map<string, PriceAttribution>() };
   const engineInput: EngineInput = {
     now: now.toISOString(),
     recipes: recipes.map((r) => r.engine),
@@ -312,7 +320,7 @@ export async function evaluateRecipes(db: Db, config: Config, principalId: strin
     evaluationMode: ctx?.ctx.dataMode ?? "manual",
     recheckMinutes: config.QUOTE_RECHECK_MINUTES,
   };
-  return { recipes, pantry: pantryData?.pantry ?? null, ctx, engineInput, result: computeQuote(engineInput) };
+  return { recipes, pantry: pantryData?.pantry ?? null, ctx, engineInput, result: computeQuote(engineInput), attributions: market.attributions };
 }
 
 /** Persist an immutable quote snapshot of an evaluation with a store (spec §12.11). */
@@ -352,7 +360,11 @@ export async function storeQuote(db: Db, principalId: string, ev: Evaluation, no
     budget: result.budget,
     extras: result.extras,
     requirements: result.requirements,
-    purchaseLines: result.purchaseLines,
+    // Source and licence travel with every price from a real provider (ODbL attribution).
+    purchaseLines: result.purchaseLines.map((l) => {
+      const credit = ev.attributions.get(l.observationId);
+      return credit ? { ...l, attribution: credit } : l;
+    }),
     excluded: result.excluded,
     unresolvedRequirements: result.unresolvedRequirements,
     assumptions: result.assumptions,

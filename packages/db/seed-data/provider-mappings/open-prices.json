@@ -1,0 +1,76 @@
+{
+  "provider": "open-prices",
+  "about": "Codici EAN visti nel campione Open Prices di Milano del 17/12/2026, associati a mano a un ingrediente del catalogo. Solo le righe 'approved' vengono usate; le 'candidate' aspettano una revisione della proprietaria. Quantità utilizzabile rivista a mano: mai quella testuale del provider.",
+  "mappings": [
+    {
+      "gtin": "8002580018446",
+      "ingredient": "latte-intero",
+      "status": "approved",
+      "name": "Latte intero",
+      "brand": null,
+      "packageLabel": "1 l",
+      "usable": { "value": "1000", "unit": "ml" },
+      "note": "Nome e formato da Open Prices (latte intero, 1000 ml); associazione diretta."
+    },
+    {
+      "gtin": "8001440132339",
+      "ingredient": "pomodorino",
+      "status": "approved",
+      "name": "Pomodoro datterino",
+      "brand": null,
+      "packageLabel": "350 g",
+      "usable": { "value": "350", "unit": "g" },
+      "note": "Datterini in vaschetta da 350 g: sono pomodorini."
+    },
+    {
+      "gtin": "8002330004132",
+      "ingredient": "bevanda-soia",
+      "status": "approved",
+      "name": "Bevanda vegetale di soia",
+      "brand": null,
+      "packageLabel": "1 l",
+      "usable": { "value": "1000", "unit": "ml" },
+      "note": "Bevanda di soia da 1000 ml; associazione diretta."
+    },
+    {
+      "gtin": "8009004815384",
+      "ingredient": "pasta-corta",
+      "status": "candidate",
+      "name": "Penne rigate di grano Khorasan",
+      "brand": null,
+      "packageLabel": "500 g",
+      "usable": { "value": "500", "unit": "g" },
+      "note": "Penne di grano Khorasan: pasta corta, ma non di semola comune. Da decidere."
+    },
+    {
+      "gtin": "4335619378452",
+      "ingredient": "ceci-cotti",
+      "status": "candidate",
+      "name": "Ceci in scatola",
+      "brand": null,
+      "packageLabel": "400 g (sgocciolato non noto)",
+      "usable": { "value": "400", "unit": "g" },
+      "note": "400 g è il peso netto: il peso sgocciolato non è noto, quindi la quantità utilizzabile è sbagliata finché non si controlla l'etichetta."
+    },
+    {
+      "gtin": "8002330010317",
+      "ingredient": "yogurt-bianco",
+      "status": "candidate",
+      "name": "Yogurt magro bianco",
+      "brand": null,
+      "packageLabel": "500 g",
+      "usable": { "value": "500", "unit": "g" },
+      "note": "Magro: va bene come yogurt bianco nelle ricette? Da decidere."
+    },
+    {
+      "gtin": "8004127000693",
+      "ingredient": "mozzarella",
+      "status": "candidate",
+      "name": "Mozzarella di bufala campana",
+      "brand": null,
+      "packageLabel": "300 g",
+      "usable": { "value": "300", "unit": "g" },
+      "note": "Bufala invece di fior di latte: costa di più, da decidere se vale come «mozzarella»."
+    }
+  ]
+}

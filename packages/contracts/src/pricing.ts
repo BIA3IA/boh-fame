@@ -82,6 +82,31 @@ export const Promotion = z.object({
 });
 export type Promotion = z.infer<typeof Promotion>;
 
+/**
+ * Who to credit for a price from a real provider (spec §11.4 provenance). Open
+ * Prices data is ODbL: wherever such a price is shown, its source and date are too.
+ */
+export const PriceAttribution = z.object({
+  providerKey: z.string(),
+  label: z.string(),
+  licence: z.string().nullable(),
+  url: z.string().nullable(),
+});
+export type PriceAttribution = z.infer<typeof PriceAttribution>;
+
+/** Attribution of each real provider, by registry key. Manual and demo prices have none. */
+export const PRICE_ATTRIBUTIONS: Record<string, PriceAttribution> = {
+  "open-prices": {
+    providerKey: "open-prices",
+    label: "Open Prices (Open Food Facts)",
+    licence: "ODbL",
+    url: "https://prices.openfoodfacts.org",
+  },
+};
+
+export const attributionFor = (providerKey: string | null | undefined): PriceAttribution | null =>
+  (providerKey && PRICE_ATTRIBUTIONS[providerKey]) || null;
+
 /** Immutable price observation (spec §11.4). */
 export const PriceObservation = z.object({
   id: Id,
@@ -100,6 +125,8 @@ export const PriceObservation = z.object({
   providerId: Id.nullable(),
   promotion: Promotion.nullable(),
   availability: Availability,
+  /** Credit for prices from a real provider (source, licence, link); null for manual and demo. */
+  attribution: PriceAttribution.nullable().default(null),
 });
 export type PriceObservation = z.infer<typeof PriceObservation>;
 
@@ -346,6 +373,8 @@ export const PurchaseLine = z.object({
   availability: Availability,
   /** Cost of the product split over the requirements it serves; sums to the cost. */
   shares: z.array(z.object({ requirementId: z.string(), cents: z.int().nonnegative() })),
+  /** Credit for a price from a real provider; absent or null for manual and demo prices. */
+  attribution: PriceAttribution.nullable().optional(),
 });
 export type PurchaseLine = z.infer<typeof PurchaseLine>;
 
