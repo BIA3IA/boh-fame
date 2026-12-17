@@ -231,6 +231,8 @@ export class OpenPricesProvider implements PriceProvider {
         timeoutMs: this.limits.timeoutMs,
         maxRedirects: 0,
         accept: "application/json",
+        // Uncached queries can take several seconds before the first byte (7.4 s seen on 17/12/2026).
+        idleTimeoutMs: this.limits.timeoutMs,
       });
     } catch (err) {
       return { ok: false, failure: classifyFailure(err instanceof Error ? err : new Error(String(err))) };

@@ -57,6 +57,8 @@ export interface TransportRequest {
   address: ResolvedAddress;
   headers: Record<string, string>;
   signal: AbortSignal;
+  /** Socket inactivity limit (default 5 s); the total timeout is the signal. */
+  idleTimeoutMs?: number;
 }
 export interface TransportResponse {
   status: number;
@@ -79,6 +81,8 @@ export interface FetchLimits {
   followRedirects?: boolean;
   /** Accept header; default: HTML and JSON-LD pages. */
   accept?: string;
+  /** Socket inactivity limit; default 5 s. A slow API may need longer (still bounded by timeoutMs). */
+  idleTimeoutMs?: number;
 }
 
 export interface SafeFetchResult {
@@ -184,7 +188,7 @@ export const systemResolver: Resolver = async (hostname) => {
 
 type LookupCallback = (err: Error | null, address: string | Array<{ address: string; family: number }>, family?: number) => void;
 
-export const httpsTransport: Transport = ({ url, address, headers, signal }) =>
+export const httpsTransport: Transport = ({ url, address, headers, signal, idleTimeoutMs }) =>
   new Promise((resolve, reject) => {
     const req = https.request(
       {
@@ -197,7 +201,7 @@ export const httpsTransport: Transport = ({ url, address, headers, signal }) =>
         headers,
         signal,
         agent: false,
-        timeout: 5_000,
+        timeout: idleTimeoutMs ?? 5_000,
         // Pin the socket to the address we validated: no second resolution.
         lookup: (_host: string, opts: { all?: boolean }, cb: LookupCallback) =>
           opts?.all ? cb(null, [{ address: address.address, family: address.family }]) : cb(null, address.address, address.family),
@@ -208,7 +212,7 @@ export const httpsTransport: Transport = ({ url, address, headers, signal }) =>
         resolve({ status: res.statusCode ?? 0, headers: flat, body: res, dispose: () => res.destroy() });
       },
     );
-    req.on("timeout", () => req.destroy(new SafeFetchError("timeout", "connect")));
+    req.on("timeout", () => req.destroy(new SafeFetchError("timeout", "idle")));
     req.on("error", (err) => reject(err));
     req.end();
   });
@@ -259,6 +263,7 @@ export class SafeFetcher {
             "accept-language": "it-IT,it;q=0.9",
           },
           signal,
+          idleTimeoutMs: limits.idleTimeoutMs,
         });
         const location = res.headers.location;
         if (REDIRECTS.has(res.status) && location && limits.followRedirects === false) {
