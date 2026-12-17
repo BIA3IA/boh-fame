@@ -359,7 +359,7 @@ export function StoreDetailPage() {
           <label htmlFor={searchId} className={f.label}>
             Cerca un prodotto
           </label>
-          <input id={searchId} className={f.input} type="search" value={text} maxLength={80} onChange={(e) => setText(e.target.value)} />
+          <input id={searchId} className={f.input} type="search" value={text} maxLength={80} placeholder="es. pasta, uova, basilico" onChange={(e) => setText(e.target.value)} />
         </div>
         {products.isPending ? (
           <Loading />

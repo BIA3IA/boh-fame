@@ -144,7 +144,7 @@ export function StoresPage() {
           <label htmlFor={inputId} className={f.label}>
             Comune, CAP o nome del negozio
           </label>
-          <input id={inputId} className={f.input} type="search" value={text} onChange={(e) => setText(e.target.value)} maxLength={80} />
+          <input id={inputId} className={f.input} type="search" value={text} onChange={(e) => setText(e.target.value)} maxLength={80} placeholder="es. Milano, 20121 o Bottega" />
         </div>
       </div>
       {contexts.isPending ? (

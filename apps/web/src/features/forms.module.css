@@ -31,6 +31,15 @@
   border-color: var(--text-muted);
 }
 
+/* A magnifying glass in every search box (data: URI, allowed by the CSP). */
+.input[type="search"] {
+  padding-left: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239a90a6' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M16 16l4.5 4.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 12px center;
+  background-size: 20px;
+}
+
 .input:focus-visible {
   border-color: var(--primary);
   box-shadow: 0 0 0 4px var(--primary-soft);
