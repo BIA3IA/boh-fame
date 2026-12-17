@@ -327,3 +327,85 @@ Richiesta R2 FR-24 (accesso facoltativo) e import dei video TikTok, sul ramo `fe
 - **Esportazione** (`/me/export`) include liste (righe e selezioni), storico e avanzamento; la
   cancellazione avviene a cascata con la sessione.
 
+
+## Scelte tecniche di M5 (stanze di gruppo e ruota della fortuna)
+
+Migrazione unica `0006_rooms`: `rooms`, `room_invites`, `room_members`, `room_shared_items`,
+`room_recipe_shares`, `rounds`, `round_members`, `round_candidates`, `votes`, `wheel_picks`,
+`wheel_draws` e `shopping_lists.room_id`. Logica pura in `packages/domain/src/rooms/`
+(risultati, quorum congelato, spareggio, vincoli; fixture F), API in `apps/api/src/routes/rooms.ts`
+con servizio e vista in `apps/api/src/rooms/`, pagine in `apps/web/src/features/rooms/`.
+
+- **Inviti**: 24 byte casuali in base64url (192 bit); il server salva solo lo SHA-256. Il link è
+  `/invito#<token>`: il token sta nel frammento, quindi non arriva mai al server nelle richieste di
+  pagina né nei log, e la pagina lo toglie subito dalla barra degli indirizzi (resta nella scheda
+  in `sessionStorage` finché non si entra). Le rotte sono `POST /rooms/invite-preview` e
+  `POST /rooms/join` (il token da solo identifica la stanza) invece di `/rooms/:id/join` della
+  spec; `/invito/:roomId` resta come alias. Il «codice» dell'invito è lo stesso token, incollabile
+  in `/gruppi`; niente QR in R1 (nessuna libreria).
+- **Il link esiste solo nel browser dell'host** (`localStorage`), perché il server non conosce il
+  token in chiaro. Da un altro dispositivo l'host ne crea uno nuovo, che sostituisce il vecchio.
+  Ripetere la creazione con la stessa Idempotency-Key restituisce la stessa stanza con un token
+  nuovo (il vecchio è revocato).
+- **Ruoli**: chi crea è host; chi entra con l'invito è sempre `member`, mai promosso. Togliere
+  qualcuno lo segna `removed` e non può rientrare con lo stesso invito; chi esce (`left`) può
+  rientrare. L'host che esce chiude la stanza (§14.2): non c'è passaggio di ruolo in R1.
+- **Vincoli della stanza**: in R1 sono tutti rigidi e scritti esplicitamente all'ingresso o in
+  «Per te» (dieta vegetariana/vegana, ingredienti esclusi), perché non esistono ancora preferenze
+  personali da copiare. Il controllo della dieta è editoriale per reparto (carne e pesce non sono
+  vegetariani; latticini, uova e miele non sono vegani, lievito escluso). Ingredienti non
+  riconosciuti o facoltativi che violano un vincolo rendono la ricetta «da verificare», non
+  compatibile. Gli altri vedono solo l'unione dei vincoli (all'host), mai chi ha messo cosa.
+- **Disponibilità condivisa**: copia esplicita di righe scelte della propria dispensa
+  (`room_shared_items`) invece di `room_pantry_snapshots`; nessuna dispensa viene letta senza
+  quella scelta. Gli altri vedono ingredienti aggregati senza nomi. Le copie entrano nel round
+  successivo: il round congela le sue.
+- **Round**: congela membri attivi, vincoli aggregati, impostazioni, disponibilità condivisa,
+  candidati (1–12; sotto 3 l'interfaccia lo sconsiglia) e un preventivo per candidato calcolato
+  come host con la disponibilità condivisa. Chi entra durante il voto aspetta il round dopo.
+  Invalidano il round: cambio di impostazioni o di modo, vincoli di un membro incluso diversi da
+  quelli congelati, uscita di un votante (il quorum non si completerebbe più).
+- **Voti**: un record per membro e candidato con la sua versione (`expectedVoteVersion`, 0 per il
+  primo); lo stesso valore ripetuto restituisce il voto esistente, una versione vecchia dà 409. I
+  voti non cambiano la versione della stanza. Gli esiti si calcolano sul server
+  (`RESULT_RULES_VERSION = 1`); l'interfaccia mostra la classifica solo quando hanno votato tutti
+  (prima nessun piatto è sceglibile e una classifica parziale influenzerebbe gli altri).
+- **Scelta finale**: solo l'host, solo esiti «unanime» o «compromesso», con il `quoteId` del
+  candidato. Il server ricalcola nel contesto congelato: se cambia il rispetto del budget → 409
+  `QUOTE_CHANGED` con `requiresNewRound`; se cambia solo il totale → nuovo preventivo salvato e
+  409 `QUOTE_CHANGED` con i dettagli, e la scelta si conferma con il nuovo `quoteId`.
+- **Versione della stanza e azioni dell'host**: la versione sale anche quando qualcuno entra,
+  sceglie un piatto o condivide, il che non dice niente su cosa ha deciso l'host. Per avviare un
+  round, scegliere o salvare le impostazioni il sito riprova una volta con la versione indicata
+  dal 409; gli altri conflitti (stanza chiusa, round sparito, voto vecchio) restano errori.
+- **Lista condivisa**: una per stanza, di proprietà dell'host, nascosta da `/liste`. Nasce con la
+  scelta (o con «Aggiungi alla lista» del vincitore della ruota) e si ripianifica in modo
+  additivo, senza anteprima. Tutti spuntano, aggiungono righe e scrivono note o prezzo pagato;
+  reparti e righe da togliere restano all'host (403 per gli altri). Ogni riga ha la sua versione
+  (409 «Qualcuno ha appena cambiato questa riga…»). Chiunque può copiarla tra le proprie liste
+  (la spec dice l'host); le ricette non visibili a chi copia perdono il collegamento. Il
+  ricalcolo delle dosi della lista di stanza è rimandato.
+- **Sincronizzazione** a polling (TanStack Query): stanza ogni 3 s e lista ogni 4 s, solo con la
+  scheda visibile, con ritardo crescente fino a 30 s dopo errori e stop su stanza chiusa o
+  scaduta. `GET /rooms/:id` ha un ETag sul corpo: una stanza ferma risponde 304. Niente websocket.
+- **Scadenza** derivata da `expires_at` (`ROOM_TTL_HOURS`, default 72): la stanza scaduta o
+  chiusa resta leggibile, ogni scrittura risponde 410. La cancellazione delle stanze scadute
+  spetta al job di pulizia di M6.
+- **Ruota della fortuna** come modo della stanza: ogni membro mette un solo piatto (ricetta
+  visibile o condivisa, oppure testo fino a 80 caratteri; una ricetta privata scelta viene
+  condivisa nella stanza). Gira solo l'host, con almeno due piatti e la conferma se manca
+  qualcuno. Il server estrae una volta (`pickWheelIndex` con `crypto.randomInt`), salva voci e
+  indice, e `expectedDraws` rende innocui doppio tocco e ripetizioni. «Rigira» è una nuova
+  estrazione, visibile nello storico «I giri» (ultime 20, dalla più recente). Chi apre la pagina
+  dopo un'estrazione vede il risultato senza animazione. I nomi accanto ai piatti sono visibili a
+  tutti (è il gioco). Un vincitore scritto a mano non va in lista.
+- **Ordine dei membri** stabile ovunque (elenco, avanzamento, spicchi): host, poi ordine di
+  ingresso.
+- **Esportazione**: `/me/export` include le proprie partecipazioni (nome, vincoli, ingredienti
+  condivisi, voti, piatto della ruota), mai nomi o voti degli altri. Cancellare i dati cancella le
+  partecipazioni e le stanze create (a cascata).
+- **Unione ospite → account**: se ospite e account sono nella stessa stanza resta una sola
+  partecipazione (quella dell'host se uno dei due lo è), poi le altre passano all'account.
+- **Rimandati**: «sorteggia tra i pari merito» (§14.5), QR dell'invito, passaggio del ruolo di
+  host, anteprima e ricalcolo delle dosi della lista di stanza, limiti di frequenza su
+  `invite-preview` e `join` (li aggiunge M6 con gli altri rate limit).
