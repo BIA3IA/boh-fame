@@ -19,7 +19,7 @@ import styles from "./detail.module.css";
 const UNIT_WORD = { servings: ["persona", "persone"], pieces: ["pezzo", "pezzi"], weight: ["g", "g"], unknown: ["", ""] } as const;
 const STEP = { servings: 1, pieces: 1, weight: 50, unknown: 1 } as const;
 
-function Attribution({ r }: { r: RecipeDetail }) {
+export function Attribution({ r }: { r: RecipeDetail }) {
   if (r.isOwn && r.attribution.sourceKey === "own") return <p className={styles.attribution}>La tua ricetta · visibile solo a te</p>;
   if (r.attribution.sourceKey === "boh-fame") return <p className={styles.attribution}>Ricetta originale di Boh, fame.</p>;
   // Imported recipes always credit the source, the author and the original link (spec §8.5).
@@ -40,7 +40,7 @@ function Attribution({ r }: { r: RecipeDetail }) {
   );
 }
 
-function Times({ r }: { r: RecipeDetail }) {
+export function Times({ r }: { r: RecipeDetail }) {
   const t = r.times;
   const rows: Array<[string, number | null]> = [
     ["Preparazione", t.prepMinutes],

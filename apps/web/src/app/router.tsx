@@ -5,7 +5,6 @@ import { HistoryPage } from "../features/history/HistoryPage.tsx";
 import { HomePage } from "../features/home/HomePage.tsx";
 import { ListDetailPage } from "../features/lists/ListDetailPage.tsx";
 import { ListsPage } from "../features/lists/ListsPage.tsx";
-import { ComingSoon } from "../features/misc/ComingSoon.tsx";
 import { NotFoundPage, RouteError } from "../features/misc/NotFoundPage.tsx";
 import { PrivacyPage } from "../features/misc/PrivacyPage.tsx";
 import { PantriesPage } from "../features/pantry/PantriesPage.tsx";
@@ -18,11 +17,16 @@ import { FavoritesPage } from "../features/recipes/FavoritesPage.tsx";
 import { ImportPage } from "../features/recipes/ImportPage.tsx";
 import { RecipeDetailPage } from "../features/recipes/RecipeDetailPage.tsx";
 import { EditRecipePage, NewRecipePage } from "../features/recipes/RecipeFormPage.tsx";
+import { GroupsPage } from "../features/rooms/GroupsPage.tsx";
+import { JoinPage } from "../features/rooms/JoinPage.tsx";
+import { RoomListPage } from "../features/rooms/RoomListPage.tsx";
+import { RoomPage } from "../features/rooms/RoomPage.tsx";
+import { RoomRecipePage } from "../features/rooms/RoomRecipePage.tsx";
 import { SettingsPage } from "../features/settings/SettingsPage.tsx";
 import { SourcesPage } from "../features/sources/SourcesPage.tsx";
 import { Shell } from "./Shell.tsx";
 
-/** Routes from spec §4.4. Later milestones replace the ComingSoon elements. */
+/** Routes from spec §4.4. */
 export const routes = [
   {
     path: "/",
@@ -44,12 +48,13 @@ export const routes = [
       { path: "importazioni/:draftId", element: <DraftReviewPage /> },
       { path: "liste", element: <ListsPage /> },
       { path: "liste/:listId", element: <ListDetailPage /> },
-      {
-        path: "gruppi",
-        element: <ComingSoon title="Decidiamo insieme" lead="Una stanza, un link, i voti di tutti." milestone="M5" what="Le stanze di gruppo." />,
-      },
-      { path: "gruppi/:roomId", element: <ComingSoon title="Stanza" lead="" milestone="M5" what="Le stanze di gruppo." /> },
-      { path: "invito/:roomId", element: <ComingSoon title="Invito" lead="" milestone="M5" what="Gli inviti alle stanze." /> },
+      { path: "gruppi", element: <GroupsPage /> },
+      { path: "gruppi/:roomId", element: <RoomPage /> },
+      { path: "gruppi/:roomId/lista", element: <RoomListPage /> },
+      { path: "gruppi/:roomId/ricette/:versionId", element: <RoomRecipePage /> },
+      // The token travels in the fragment (#…): the room id is never needed in the link.
+      { path: "invito", element: <JoinPage /> },
+      { path: "invito/:roomId", element: <JoinPage /> },
       { path: "preferiti", element: <FavoritesPage /> },
       { path: "storico", element: <HistoryPage /> },
       { path: "cucina/:recipeId", element: <CookPage /> },

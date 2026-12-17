@@ -13,7 +13,8 @@ const PRESETS = [
   { to: "/scegli?preset=budget", title: "Ho un budget", hint: "Una cifra massima, per tutti o a persona." },
   { to: "/ricette?preset=zero-sbatti", title: "Zero sbatti", hint: "Facile e veloce." },
   { to: "/ricette", title: "Ho voglia di…", hint: "Primi, dolci, Natale, cena in coppia e altro." },
-  { to: "/gruppi", title: "Decidiamo insieme", hint: "Una stanza con un link: ognuno vota, l'host sceglie." },
+  { to: "/gruppi", title: "Decidiamo insieme", hint: "Una stanza con un link: ognuno vota, vince il piatto che mette d'accordo tutti." },
+  { to: "/gruppi?modo=ruota", title: "Ruota della fortuna", hint: "Ognuno mette un piatto, la ruota decide per tutti." },
 ] as const;
 
 /** "Ripresa del contesto" (spec §4.4): what was left open in this browser. */
