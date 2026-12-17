@@ -19,4 +19,11 @@ describe("configuration (spec §24.5)", () => {
   it("explains missing variables", () => {
     expect(() => loadConfig({})).toThrow(/DATABASE_URL/);
   });
+  it("normalizes APP_ORIGIN to an origin, so the CSRF check and the OIDC redirect URI still match", () => {
+    expect(loadConfig({ DATABASE_URL: "postgres://x", APP_ORIGIN: "https://fame.example.org/" }).APP_ORIGIN).toBe("https://fame.example.org");
+    expect(loadConfig({ DATABASE_URL: "postgres://x", APP_ORIGIN: "https://Fame.Example.org:443/x" }).APP_ORIGIN).toBe("https://fame.example.org");
+    expect(loadConfig({ DATABASE_URL: "postgres://x", APP_ORIGIN: "http://localhost:5173/" }).APP_ORIGIN).toBe("http://localhost:5173");
+    expect(() => loadConfig({ DATABASE_URL: "postgres://x", APP_ORIGIN: "ftp://fame.example.org" })).toThrow(/APP_ORIGIN/);
+  });
 });
+
