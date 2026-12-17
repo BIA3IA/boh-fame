@@ -265,7 +265,7 @@ export function RoomListPage() {
           {copied}
         </p>
       ) : null}
-      {!isHost ? <p className={f.hint}>Puoi spuntare, aggiungere righe e scrivere note. Reparti e righe da togliere li gestisce chi ha creato la stanza.</p> : null}
+      {!isHost ? <p className={styles.listHint}>Puoi spuntare, aggiungere righe e scrivere note. Reparti e righe da togliere li gestisce chi ha creato la stanza.</p> : null}
       {checkError || patchItem.isError || deleteItem.isError || copyPrivate.isError ? (
         <p className={f.error} role="alert">
           {checkError ?? ((patchItem.error ?? deleteItem.error ?? copyPrivate.error) as Error).message}

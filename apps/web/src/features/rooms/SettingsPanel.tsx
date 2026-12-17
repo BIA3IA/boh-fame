@@ -9,7 +9,7 @@ import f from "../forms.module.css";
 import { euro, parseEuroToCents } from "../pricing/format.ts";
 import { ConstraintsEditor, type ConstraintsDraft, draftOf, toConstraints } from "./ConstraintsEditor.tsx";
 import { MODE_LABELS } from "./data.ts";
-import { useRoomAction } from "./hooks.ts";
+import { useRoomAction, withRoomVersion } from "./hooks.ts";
 import styles from "./rooms.module.css";
 
 const TIMES: Array<number | null> = [null, 20, 30, 45, 60, 90];
@@ -41,7 +41,7 @@ export function SettingsPanel({ room }: { room: RoomView }) {
 
   const save = useRoomAction(
     room.id,
-    (body: object) => api<RoomView>(`/rooms/${room.id}`, { method: "PATCH", body }),
+    (body: object) => withRoomVersion(room.version, (expectedVersion) => api<RoomView>(`/rooms/${room.id}`, { method: "PATCH", body: { ...body, expectedVersion } })),
     () => setSaved("Impostazioni salvate."),
   );
 
@@ -66,7 +66,6 @@ export function SettingsPanel({ room }: { room: RoomView }) {
     }
     setBudgetError(null);
     save.mutate({
-      expectedVersion: room.version,
       name: name.trim() || null,
       mode,
       settings: {

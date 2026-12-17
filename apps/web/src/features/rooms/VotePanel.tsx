@@ -18,7 +18,7 @@ import { useDebounced } from "../../lib/hooks.ts";
 import f from "../forms.module.css";
 import { euro } from "../pricing/format.ts";
 import { roomKeys } from "./data.ts";
-import { useRoomAction } from "./hooks.ts";
+import { useRoomAction, withRoomVersion } from "./hooks.ts";
 import { recipeHref, RecipeTile, Thumb, recipeMeta } from "./RecipeThumb.tsx";
 import styles from "./rooms.module.css";
 
@@ -59,7 +59,7 @@ function CandidatePicker({ room, onCancel }: { room: RoomView; onCancel?: () => 
     staleTime: 60_000,
   });
   const start = useRoomAction(room.id, (recipeIds: string[]) =>
-    api<RoomView>(`/rooms/${room.id}/rounds`, { method: "POST", body: { expectedVersion: room.version, recipeIds } }),
+    withRoomVersion(room.version, (expectedVersion) => api<RoomView>(`/rooms/${room.id}/rounds`, { method: "POST", body: { expectedVersion, recipeIds } })),
   );
   const toggle = (card: Pickable) => {
     if (!card.recipeId) return;
@@ -304,7 +304,9 @@ function Results({ room, onNewRound }: { room: RoomView; onNewRound: () => void 
   const choose = useRoomAction(
     room.id,
     (v: { candidateId: string; quoteId: string | null }) =>
-      api<RoomView>(`/rooms/${room.id}/choose`, { method: "POST", body: { roundId: round.id, candidateId: v.candidateId, quoteId: v.quoteId, expectedVersion: room.version } }),
+      withRoomVersion(room.version, (expectedVersion) =>
+        api<RoomView>(`/rooms/${room.id}/choose`, { method: "POST", body: { roundId: round.id, candidateId: v.candidateId, quoteId: v.quoteId, expectedVersion } }),
+      ),
     () => setQuote(null),
   );
   useEffect(() => {
@@ -314,12 +316,21 @@ function Results({ room, onNewRound }: { room: RoomView; onNewRound: () => void 
 
   const ranked = [...round.candidates].sort((a, b) => a.result.rank - b.result.rank);
   const allVoted = round.progress.every((p) => p.voted === p.total);
+  // Until the last ballot nothing is selectable, and a partial ranking only nudges the others.
+  if (!allVoted && round.status === "voting")
+    return isHost && room.state === "voting" ? (
+      <p className={styles.hostBar}>
+        I risultati arrivano quando hanno votato tutti.{" "}
+        <button type="button" className={styles.linkButton} onClick={onNewRound}>
+          Nuovo round con altre ricette
+        </button>
+      </p>
+    ) : null;
   return (
     <section className={styles.panel} aria-labelledby="results-title">
       <h2 id="results-title" className={styles.panelTitle}>
-        {allVoted ? "Ecco com'è andata" : "Come sta andando"}
+        Ecco com'è andata
       </h2>
-      {!allVoted ? <p className={f.hint}>Manca ancora qualche voto: la classifica può cambiare.</p> : null}
       <ol className={styles.results}>
         {ranked.map((c) => (
           <li key={c.id} className={styles.result} data-tone={OUTCOME_TONE[c.result.outcome]}>

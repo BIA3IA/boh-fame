@@ -9,7 +9,7 @@ import { ErrorState } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { ensureGuestSession, queryKeys } from "../../lib/queries.ts";
 import f from "../forms.module.css";
-import { expiryLabel, MODE_LABELS, people, putRoom, rememberedName, rememberName, roomsQuery, roomTitle, saveInvite, STATE_LABELS, tokenFrom } from "./data.ts";
+import { expiryLabel, MODE_LABELS, people, putRoom, rememberedName, rememberName, roomsQuery, roomTitle, saveInvite, stateLabel, tokenFrom } from "./data.ts";
 import styles from "./rooms.module.css";
 
 const MODES: Array<{ mode: RoomMode; icon: string; title: string; text: string }> = [
@@ -197,7 +197,7 @@ function MyRooms() {
               </span>
             </span>
             <span className={styles.stateBadge} data-state={r.state}>
-              {STATE_LABELS[r.state]}
+              {stateLabel(r.state, r.mode)}
             </span>
           </li>
         ))}

@@ -124,15 +124,17 @@ export function FortuneWheel({
             ))}
           {entries.map((entry, i) => {
             const mid = count === 1 ? 0 : (i + 0.5) * slice;
+            // Labels on the left half are turned the other way round, so no slice reads upside down.
+            const flip = mid > 180;
             return (
               <text
                 key={entry.id}
                 className={`${styles.label} ${styles[`text${fillIndex(i, count)}`]}`}
-                transform={`rotate(${mid - 90} ${R} ${R})`}
-                x={R + LABEL_OUTER}
+                transform={`rotate(${flip ? mid + 90 : mid - 90} ${R} ${R})`}
+                x={flip ? R - LABEL_OUTER : R + LABEL_OUTER}
                 y={R}
                 fontSize={fontSize}
-                textAnchor="end"
+                textAnchor={flip ? "start" : "end"}
                 dominantBaseline="middle"
               >
                 {shorten(entry.label, maxChars)}

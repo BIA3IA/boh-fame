@@ -41,3 +41,19 @@ export function useConfirm(): [boolean, () => void, () => void] {
   const [asking, setAsking] = useState(false);
   return [asking, () => setAsking(true), () => setAsking(false)];
 }
+
+/**
+ * Host actions carry the room version so they never act on a stale room. But
+ * the version also moves when someone joins, picks a dish or shares an
+ * ingredient, which says nothing about what the host decided: retry once with
+ * the version the server reports. Real conflicts (state changed, round gone)
+ * still fail with their own error.
+ */
+export async function withRoomVersion<T>(version: number, send: (version: number) => Promise<T>): Promise<T> {
+  try {
+    return await send(version);
+  } catch (err) {
+    if (err instanceof ApiError && err.code === "VERSION_CONFLICT" && err.currentVersion !== undefined && err.currentVersion !== version) return send(err.currentVersion);
+    throw err;
+  }
+}

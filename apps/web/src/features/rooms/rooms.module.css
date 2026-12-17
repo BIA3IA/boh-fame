@@ -1377,3 +1377,17 @@
   display: grid;
   gap: var(--space-1);
 }
+
+.hostBar {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-m);
+  border: 1px dashed var(--border);
+  color: var(--text-muted);
+}
+
+.listHint {
+  margin: 0 0 var(--space-4);
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}

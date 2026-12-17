@@ -103,6 +103,12 @@ export const STATE_LABELS: Record<RoomState, string> = {
   expired: "Scaduta",
 };
 
+/** The wheel has no vote: an open wheel room is "aperta" until someone spins. */
+export function stateLabel(state: RoomState, mode: RoomMode, spun = false): string {
+  if (mode === "wheel" && state === "lobby") return spun ? "Ruota girata" : "Aperta";
+  return STATE_LABELS[state];
+}
+
 export function expiryLabel(iso: string, now = Date.now()): string {
   const ms = new Date(iso).getTime() - now;
   if (ms <= 0) return "scaduta";

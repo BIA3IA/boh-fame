@@ -8,7 +8,7 @@ import { PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import f from "../forms.module.css";
-import { expiryLabel, inviteLink, MODE_LABELS, people, readInvite, roomKeys, roomQuery, roomTitle, saveInvite, STATE_LABELS } from "./data.ts";
+import { expiryLabel, inviteLink, MODE_LABELS, people, readInvite, roomKeys, roomQuery, roomTitle, saveInvite, stateLabel } from "./data.ts";
 import { useAnnouncer, useConfirm, useRoomAction } from "./hooks.ts";
 import { MyPanel } from "./MyPanel.tsx";
 import { SettingsPanel } from "./SettingsPanel.tsx";
@@ -295,9 +295,9 @@ export function RoomPage() {
       <PageHeader title={roomTitle(r)}>
         <p className={styles.roomMetaLine}>
           <span className={styles.stateBadge} data-state={r.state}>
-            {STATE_LABELS[r.state]}
+            {stateLabel(r.state, r.mode, r.wheel.draws.length > 0)}
           </span>
-          <span>{MODE_LABELS[r.mode]}</span>
+          {r.name ? <span>{MODE_LABELS[r.mode]}</span> : null}
           {!finished ? <span>{expiryLabel(r.expiresAt)}</span> : null}
           {isHost ? <span>la gestisci tu</span> : null}
         </p>
