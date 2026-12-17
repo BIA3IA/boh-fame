@@ -29,7 +29,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 40px;
+  min-height: var(--tap);
   padding: 0 var(--space-4);
   border-radius: 999px;
   border: 1.5px solid var(--border);
@@ -37,17 +37,26 @@
   color: var(--text);
   font-weight: 650;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 160ms var(--ease-out);
 }
 
-.chip:hover {
+.chip:hover:not(:disabled) {
   border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+}
+
+.chip:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .chip[aria-pressed="true"] {
   background: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--primary) 28%, transparent);
 }
 
 /* A visible tick besides the colour; aria-pressed carries the state for assistive tech. */
@@ -77,6 +86,8 @@
 }
 
 .stepperButton {
+  display: grid;
+  place-items: center;
   width: var(--tap);
   height: var(--tap);
   border-radius: 50%;
@@ -85,6 +96,11 @@
   font-size: 1.25rem;
   font-weight: 700;
   cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, transform 160ms var(--ease-out);
+}
+
+.stepperButton:active:not(:disabled) {
+  transform: scale(0.94);
 }
 
 .stepperButton:hover:not(:disabled) {

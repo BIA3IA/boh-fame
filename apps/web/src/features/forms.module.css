@@ -15,6 +15,7 @@
 
 .label {
   font-weight: 650;
+  font-size: 0.9375rem;
 }
 
 .input {
@@ -23,10 +24,16 @@
   border-radius: var(--radius-s);
   border: 1px solid var(--border);
   background: var(--surface);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .input:hover {
   border-color: var(--text-muted);
+}
+
+.input:focus-visible {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px var(--primary-soft);
 }
 
 .input[aria-invalid="true"] {
@@ -81,9 +88,10 @@
 
 .fieldset {
   border: 1px solid var(--border);
-  border-radius: var(--radius-m);
+  border-radius: var(--radius-l);
   padding: var(--space-4);
   margin: 0 0 var(--space-5);
+  background: var(--surface);
 }
 
 .radio {
