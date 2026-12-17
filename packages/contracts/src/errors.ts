@@ -23,6 +23,7 @@ export const ErrorCode = z.enum([
   "ALREADY_IMPORTED",
   // Rooms / quotes
   "QUOTE_CHANGED",
+  "ROOM_FULL",
   "IDEMPOTENCY_CONFLICT",
   // Limits (spec §13.6)
   "LIMIT_REACHED",
@@ -36,6 +37,8 @@ export const ApiError = z.object({
     message: z.string(),
     fieldErrors: z.record(z.string(), z.array(z.string())).default({}),
     currentVersion: z.int().optional(),
+    /** Machine-readable extra data, e.g. the new quote of a QUOTE_CHANGED (spec §14.6). */
+    details: z.record(z.string(), z.unknown()).optional(),
     retryable: z.boolean(),
     requestId: z.string(),
   }),

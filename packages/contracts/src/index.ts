@@ -10,3 +10,4 @@ export * from "./imports.ts";
 export * from "./search.ts";
 export * from "./lists.ts";
 export * from "./cooking.ts";
+export * from "./rooms.ts";
