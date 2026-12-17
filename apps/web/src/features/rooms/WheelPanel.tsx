@@ -183,6 +183,8 @@ export function WheelPanel({ room }: { room: RoomView }) {
   const entries = latest ? toWheel(latest.entries) : toWheel(picks);
   // The latest result joins the history only once the wheel has stopped: no spoilers.
   const history = latest && settledId === latest.id ? draws : draws.slice(1);
+  // While this browser's wheel is still turning, no re-spin and no spoiler on the button.
+  const turning = latest !== null && settledId !== latest.id;
   const tryspin = () => (missing.length > 0 ? ask() : spin.mutate(undefined));
 
   return (
@@ -220,8 +222,8 @@ export function WheelPanel({ room }: { room: RoomView }) {
                   </div>
                 </div>
               ) : (
-                <Button size="large" className={styles.spinButton} onClick={tryspin} disabled={picks.length < 2 || spin.isPending}>
-                  {spin.isPending ? "Gira…" : latest ? "Rigira" : "Gira la ruota"}
+                <Button size="large" className={styles.spinButton} onClick={tryspin} disabled={picks.length < 2 || spin.isPending || turning}>
+                  {spin.isPending || turning ? "La ruota gira…" : latest ? "Rigira" : "Gira la ruota"}
                 </Button>
               )}
               {picks.length < 2 ? <p className={f.hint}>Servono almeno due piatti per girare.</p> : null}

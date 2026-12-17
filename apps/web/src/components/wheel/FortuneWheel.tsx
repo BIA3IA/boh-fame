@@ -55,6 +55,7 @@ export function FortuneWheel({
   const [settledIndex, setSettledIndex] = useState<number | null>(null);
   const [spinMs, setSpinMs] = useState(0);
   const rotationRef = useRef(0);
+  const stageRef = useRef<HTMLDivElement>(null);
   const settledRef = useRef(onSettled);
   settledRef.current = onSettled;
   const legendId = useId();
@@ -77,6 +78,13 @@ export function FortuneWheel({
     setRotation(target);
     setSettledIndex(null);
     setPhase("spinning");
+    // On a phone the spin button sits below the legend: bring the wheel on screen to watch it turn.
+    if (durationRef.current > 0) {
+      const box = stageRef.current?.getBoundingClientRect();
+      if (box && (box.top < 0 || box.bottom > window.innerHeight)) {
+        stageRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+      }
+    }
     // A timer, not transitionend: it also fires when the tab is hidden or CSS is off.
     const timer = window.setTimeout(() => {
       setPhase("settled");
@@ -98,7 +106,7 @@ export function FortuneWheel({
       <figcaption id={`${legendId}-caption`} className="visually-hidden">
         {label}
       </figcaption>
-      <div className={styles.stage} data-phase={phase}>
+      <div ref={stageRef} className={styles.stage} data-phase={phase}>
         <svg className={styles.pointer} viewBox="0 0 40 44" aria-hidden="true">
           <path d="M20 42 L4 6 Q20 -2 36 6 Z" />
         </svg>
