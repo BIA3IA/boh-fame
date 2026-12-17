@@ -52,3 +52,12 @@ describe("production compose file (deploy)", () => {
     }
   });
 });
+
+describe("Caddy (deploy)", () => {
+  it("drops the OAuth code and state (and free-text searches) from the access log", async () => {
+    const { readFileSync } = await import("node:fs");
+    const caddyfile = readFileSync(new URL("../../../deploy/Caddyfile", import.meta.url), "utf8");
+    const filter = /request>uri query \{([^}]*)\}/.exec(caddyfile)?.[1] ?? "";
+    for (const key of ["code", "state", "q"]) expect(filter).toMatch(new RegExp(`delete ${key}\\b`));
+  });
+});
