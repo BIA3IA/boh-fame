@@ -1,4 +1,5 @@
 .button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -7,41 +8,73 @@
   min-width: var(--tap);
   padding: 0 var(--space-4);
   border-radius: var(--radius-s);
-  border: 2px solid transparent;
-  font-weight: 650;
+  border: 1.5px solid transparent;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
-  transition: transform 120ms ease, background-color 120ms ease;
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    filter 160ms ease;
 }
 
-.button:active {
-  transform: translateY(1px);
+.button:active:not(:disabled) {
+  transform: translateY(1px) scale(0.98);
 }
 
 .button:disabled,
 .button[aria-disabled="true"] {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
+  box-shadow: none;
 }
 
 .primary {
-  background: var(--primary);
+  background: var(--primary-gradient);
   color: var(--on-primary);
+  box-shadow: var(--glow-primary);
+}
+
+.primary:hover:not(:disabled) {
+  filter: brightness(1.06) saturate(1.05);
+  box-shadow: 0 8px 26px color-mix(in srgb, var(--primary) 38%, transparent);
+}
+
+/* The orange call to action: one per screen, for the key step. */
+.accent {
+  background: var(--accent-gradient);
+  color: var(--on-accent-fill);
+  box-shadow: var(--glow-accent);
+}
+
+.accent:hover:not(:disabled) {
+  filter: brightness(1.05) saturate(1.05);
+  box-shadow: 0 8px 26px color-mix(in srgb, var(--accent-fill) 42%, transparent);
 }
 
 .secondary {
-  background: transparent;
+  background: var(--surface);
   color: var(--text);
   border-color: var(--border);
 }
 
-.secondary:hover {
+.secondary:hover:not(:disabled) {
   border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
 }
 
 .danger {
   background: transparent;
   color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 70%, transparent);
+}
+
+.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
   border-color: var(--danger);
 }
 
@@ -50,4 +83,10 @@
   padding: 0 var(--space-5);
   font-size: 1.125rem;
   border-radius: var(--radius-m);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button:active:not(:disabled) {
+    transform: none;
+  }
 }

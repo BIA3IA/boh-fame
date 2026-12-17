@@ -1,0 +1,87 @@
+import type { ShoppingItem, ShoppingList } from "@boh/contracts";
+import { describe, expect, it } from "vitest";
+import { groupByDepartment, listAsText, needText } from "./text.ts";
+
+const ts = "2026-12-17T10:00:00.000Z";
+const item = (over: Partial<ShoppingItem>): ShoppingItem => ({
+  id: crypto.randomUUID(),
+  origin: "manual",
+  content: null,
+  name: "x",
+  quantityText: null,
+  department: "altro",
+  note: null,
+  checked: false,
+  checkedAt: null,
+  state: "needed",
+  topUp: null,
+  paidCents: null,
+  version: 0,
+  createdAt: ts,
+  updatedAt: ts,
+  ...over,
+});
+
+const spaghetti = item({
+  origin: "recipe",
+  name: "Spaghetti",
+  department: "dispensa",
+  content: {
+    key: "k",
+    requirementIds: ["k"],
+    ingredientId: null,
+    name: "Spaghetti",
+    department: "dispensa",
+    required: { value: "540", unit: "g" },
+    missing: { value: "490", unit: "g" },
+    hasUnknownPart: false,
+    product: {
+      productId: "11111111-1111-4111-8111-111111111111",
+      name: "Spaghetti",
+      brand: null,
+      packageLabel: "500 g",
+      packages: 1,
+      purchased: { value: "500", unit: "g" },
+      leftover: { value: "10", unit: "g" },
+      costCents: 119,
+      estimatedCostCents: 119,
+      observedAt: ts,
+      sourceType: "demo",
+      fresh: true,
+    },
+    uncertainty: null,
+    recipes: [],
+  },
+});
+
+describe("list text", () => {
+  it("shows needed and missing apart", () => {
+    expect(needText(spaghetti)).toBe("servono 540 g · ne mancano 490 g");
+  });
+
+  it("groups by department in the editorial order", () => {
+    const groups = groupByDepartment([item({ name: "Tovaglioli" }), spaghetti, item({ name: "Mele", department: "ortofrutta" })]);
+    expect(groups.map((g) => g.label)).toEqual(["Ortofrutta", "Dispensa", "Altro"]);
+  });
+
+  it("copies only what is needed, with ticks and totals", () => {
+    const list = {
+      name: "Spesa",
+      context: { storeName: "Bottega Demo Alfa" },
+      items: [spaghetti, item({ name: "Tovaglioli", checked: true, quantityText: "1 pacco" }), item({ name: "Vecchio", state: "not_needed" })],
+      totals: { knownCents: 119, undeterminedRows: 0, complete: true },
+    } as unknown as ShoppingList;
+    const text = listAsText(list).replace(/\s/g, " ");
+    expect(text).toContain("[ ] Spaghetti — 1 × Spaghetti · 500 g");
+    expect(text).toContain("[x] Tovaglioli — 1 pacco");
+    expect(text).not.toContain("Vecchio");
+    expect(text).toContain("Da spendere: 1,19 €");
+  });
+
+  it("keeps the source and licence of provider prices in the copied text (ODbL)", () => {
+    const priced = { ...spaghetti, content: { ...spaghetti.content!, product: { ...spaghetti.content!.product!, sourceType: "provider" as const, attribution: { providerKey: "open-prices", label: "Open Prices (Open Food Facts)", licence: "ODbL", url: "https://prices.openfoodfacts.org" } } } };
+    const list = { name: "Spesa", context: { storeName: "Negozio" }, items: [priced], totals: { knownCents: 119, undeterminedRows: 0, complete: true } } as unknown as ShoppingList;
+    expect(listAsText(list)).toContain("Prezzi: Open Prices (Open Food Facts), licenza ODbL (https://prices.openfoodfacts.org)");
+    expect(listAsText({ ...list, items: [spaghetti] })).not.toContain("Prezzi:");
+  });
+});

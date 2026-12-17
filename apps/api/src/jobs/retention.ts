@@ -1,0 +1,161 @@
+import { type Database } from "@boh/db";
+import { sql, type SQL } from "drizzle-orm";
+import type { Config } from "../config.ts";
+import type { Logger } from "../log.ts";
+import type { JobHandler } from "./worker.ts";
+
+/**
+ * Daily retention cleanup (spec §23.7, docs/decisions.md "M6").
+ *
+ * - Batched: each step deletes at most `batchSize` rows per statement and loops,
+ *   so no single transaction locks a large part of a table.
+ * - Idempotent: every rule is "older than X at `now`"; running it twice deletes
+ *   nothing more the second time.
+ * - Logged with counts only: no ids, emails, URLs or contents.
+ */
+
+export const RETENTION_JOB = "maintenance.retention";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Retention windows that are not environment variables (spec §23.7 table). */
+export const RETENTION = {
+  /** Finished, failed or cancelled jobs. */
+  finishedJobsDays: 7,
+  /** Drafts already saved or discarded keep the raw import payload (spec: max 7 days). */
+  closedDraftsDays: 7,
+  /** Drafts never reviewed: kept longer so a guest does not lose unfinished work in a week. */
+  openDraftsDays: 30,
+  /** Import batches (progress view of finished imports). */
+  importBatchesDays: 30,
+  /** Quotes that no list or other record points to. */
+  unlinkedQuotesDays: 30,
+  /** Revoked sessions (sign-out, rotation) are kept one day for diagnosis. */
+  revokedSessionsDays: 1,
+  /** Rooms stay readable to members for 7 days after they expire, then go (spec §23.7). */
+  roomsAfterExpiryDays: 7,
+} as const;
+
+export interface RetentionCounts {
+  guests: number;
+  accounts: number;
+  sessions: number;
+  loginAttempts: number;
+  idempotencyRecords: number;
+  jobs: number;
+  drafts: number;
+  importBatches: number;
+  quotes: number;
+  rooms: number;
+}
+
+type Cfg = Pick<Config, "SESSION_IDLE_DAYS" | "ACCOUNT_IDLE_DAYS">;
+
+/** Deletes `select ctid … limit n` batches until a batch comes back short. */
+async function deleteInBatches(db: Database, table: string, where: SQL, batchSize: number, maxBatches = 1_000): Promise<number> {
+  let total = 0;
+  for (let i = 0; i < maxBatches; i++) {
+    const rows = await db.execute(sql`
+      delete from ${sql.identifier(table)}
+      where ctid in (select ctid from ${sql.identifier(table)} where ${where} limit ${batchSize})
+      returning 1`);
+    total += rows.length;
+    if (rows.length < batchSize) break;
+  }
+  return total;
+}
+
+/** Columns (other than quote_links) that point to a quote: such a quote is "linked" and kept. */
+async function quoteReferences(db: Database): Promise<{ table_name: string; column_name: string }[]> {
+  const rows = await db.execute<{ table_name: string; column_name: string }>(sql`
+    select cl.relname as table_name, a.attname as column_name
+    from pg_constraint c
+    join pg_class cl on cl.oid = c.conrelid
+    join pg_namespace n on n.oid = cl.relnamespace
+    join lateral unnest(c.conkey) as k(attnum) on true
+    join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+    where c.contype = 'f' and n.nspname = 'public' and c.confrelid = 'public.quotes'::regclass and cl.relname <> 'quote_links'
+    order by 1, 2`);
+  return [...rows];
+}
+
+export async function runRetention(db: Database, config: Cfg, now: Date, options: { batchSize?: number } = {}): Promise<RetentionCounts> {
+  const batch = options.batchSize ?? 500;
+  const at = now.toISOString();
+  const ago = (days: number) => new Date(now.getTime() - days * DAY_MS).toISOString();
+
+  // Principals: both the promised expiry and the idle window of the current
+  // configuration must be past, so a shorter setting never deletes early.
+  // Everything they own goes with them (ON DELETE CASCADE).
+  const guests = await deleteInBatches(
+    db,
+    "principals",
+    sql`kind = 'guest' and expires_at < ${at}::timestamptz and last_active_at < ${ago(config.SESSION_IDLE_DAYS)}::timestamptz`,
+    Math.min(batch, 100),
+  );
+  const accounts = await deleteInBatches(
+    db,
+    "principals",
+    sql`kind = 'account' and expires_at < ${at}::timestamptz and last_active_at < ${ago(config.ACCOUNT_IDLE_DAYS)}::timestamptz`,
+    Math.min(batch, 100),
+  );
+  const sessions = await deleteInBatches(
+    db,
+    "sessions",
+    sql`expires_at < ${at}::timestamptz or (revoked_at is not null and revoked_at < ${ago(RETENTION.revokedSessionsDays)}::timestamptz)`,
+    batch,
+  );
+  const loginAttempts = await deleteInBatches(db, "auth_login_attempts", sql`expires_at < ${at}::timestamptz`, batch);
+  const idempotencyRecords = await deleteInBatches(db, "idempotency_records", sql`expires_at < ${at}::timestamptz`, batch);
+  const jobs = await deleteInBatches(
+    db,
+    "jobs",
+    sql`status in ('succeeded', 'failed', 'cancelled') and updated_at < ${ago(RETENTION.finishedJobsDays)}::timestamptz`,
+    batch,
+  );
+  const drafts = await deleteInBatches(
+    db,
+    "recipe_drafts",
+    sql`(status in ('committed', 'discarded') and updated_at < ${ago(RETENTION.closedDraftsDays)}::timestamptz)
+      or (status = 'ready' and updated_at < ${ago(RETENTION.openDraftsDays)}::timestamptz)`,
+    batch,
+  );
+  // A batch with work still queued or running is never removed.
+  const importBatches = await deleteInBatches(
+    db,
+    "import_batches",
+    sql`created_at < ${ago(RETENTION.importBatchesDays)}::timestamptz
+      and not exists (select 1 from import_items i where i.batch_id = import_batches.id and i.status in ('queued', 'running'))`,
+    batch,
+  );
+  const refs = await quoteReferences(db);
+  const linked = refs.map((r) => sql`exists (select 1 from ${sql.identifier(r.table_name)} x where x.${sql.identifier(r.column_name)} = quotes.id)`);
+  const quotes = await deleteInBatches(
+    db,
+    "quotes",
+    linked.length
+      ? sql`created_at < ${ago(RETENTION.unlinkedQuotesDays)}::timestamptz and not (${sql.join(linked, sql` or `)})`
+      : sql`created_at < ${ago(RETENTION.unlinkedQuotesDays)}::timestamptz`,
+    batch,
+  );
+
+  // Everything under a room (members, invites, rounds, votes, wheel draws, shared list) cascades.
+  const rooms = await deleteInBatches(db, "rooms", sql`expires_at < ${ago(RETENTION.roomsAfterExpiryDays)}::timestamptz`, Math.min(batch, 100));
+
+  return { guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms };
+}
+
+export function retentionHandler(deps: { db: Database; config: Cfg & Pick<Config, "RETENTION_ENABLED">; now?: () => Date; log?: Logger }): JobHandler {
+  return {
+    async run(job) {
+      if (!deps.config.RETENTION_ENABLED) {
+        deps.log?.info("retention_skipped", { jobId: job.id, reason: "disabled" });
+        return { kind: "done" };
+      }
+      const started = performance.now();
+      const counts = await runRetention(deps.db, deps.config, deps.now?.() ?? new Date());
+      deps.log?.info("retention", { jobId: job.id, ...counts, ms: Math.round(performance.now() - started) });
+      return { kind: "done" };
+    },
+  };
+}

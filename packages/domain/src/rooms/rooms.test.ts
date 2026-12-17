@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import { recipeCompatibility, sameConstraints, unionConstraints, violatesDiet, type CompatibilityLine } from "./constraints.ts";
+import { deriveRoundResults, memberProgress, outcomeOf, selectableIds, type RoundVote, type VoteValue } from "./results.ts";
+
+describe("fixture F (spec §25.6): three included members A, B, C", () => {
+  const cases: Array<[Array<VoteValue | null>, string, boolean, number]> = [
+    [["yes", "yes", null], "pending", false, 1],
+    [["yes", "yes", "yes"], "unanimous", true, 0],
+    [["yes", "maybe", "maybe"], "compromise", true, 0],
+    [["maybe", "maybe", "maybe"], "shared_indecision", false, 0],
+    [["yes", "no", "yes"], "not_shared", false, 0],
+    [["no", null, "yes"], "not_shared", false, 1],
+  ];
+  it.each(cases)("%j → %s (selectable %s, missing %i)", (votes, outcome, selectable, missing) => {
+    const r = outcomeOf(votes);
+    expect(r.outcome).toBe(outcome);
+    expect(r.selectable).toBe(selectable);
+    expect(r.missing).toBe(missing);
+  });
+
+  it("AC-37: two yes and an absent member never make an agreement", () => {
+    const r = outcomeOf(["yes", "yes", null]);
+    expect(r.yes).toBe(2);
+    expect(r.outcome).not.toBe("unanimous");
+    expect(r.selectable).toBe(false);
+  });
+
+  it("a compromise needs at least one maybe and one yes; no members means pending", () => {
+    expect(outcomeOf(["yes", "maybe"]).outcome).toBe("compromise");
+    expect(outcomeOf([]).outcome).toBe("pending");
+    expect(outcomeOf([]).selectable).toBe(false);
+  });
+});
+
+describe("deriveRoundResults", () => {
+  const members = ["A", "B", "C"];
+  const cand = (id: string, position: number, comparableCents: number | null = null, totalMinutes: number | null = null) => ({ id, position, comparableCents, totalMinutes });
+  const votes = (candidateId: string, values: Array<VoteValue | null>): RoundVote[] =>
+    values.flatMap((value, i) => (value ? [{ memberId: members[i]!, candidateId, value }] : []));
+
+  it("orders by category, then more yes, then cost, then time, then round order", () => {
+    const candidates = [cand("p1", 0, 900, 20), cand("p2", 1, 700, 40), cand("p3", 2, null, 10), cand("p4", 3, 700, 30), cand("p5", 4)];
+    const all = [
+      ...votes("p1", ["yes", "maybe", "maybe"]), // compromise, 1 yes
+      ...votes("p2", ["yes", "yes", "maybe"]), // compromise, 2 yes, 7 €
+      ...votes("p3", ["yes", "yes", "yes"]), // unanimous
+      ...votes("p4", ["yes", "yes", "maybe"]), // compromise, 2 yes, 7 €, faster
+      ...votes("p5", ["no", null, null]), // veto
+    ];
+    const results = deriveRoundResults(candidates, members, all);
+    expect(results.map((r) => r.candidateId)).toEqual(["p3", "p4", "p2", "p1", "p5"]);
+    expect(results.map((r) => r.rank)).toEqual([1, 2, 3, 4, 5]);
+    expect(selectableIds(results)).toEqual(["p3", "p4", "p2", "p1"]);
+  });
+
+  it("ignores votes of members outside the frozen quorum (a late joiner never counts)", () => {
+    const results = deriveRoundResults([cand("p1", 0)], ["A", "B"], [
+      { memberId: "A", candidateId: "p1", value: "yes" },
+      { memberId: "B", candidateId: "p1", value: "yes" },
+      { memberId: "LATE", candidateId: "p1", value: "no" },
+    ]);
+    expect(results[0]!.outcome).toBe("unanimous");
+    expect(results[0]!.no).toBe(0);
+  });
+
+  it("a disconnected member keeps the quorum: their ballot stays missing, never yes", () => {
+    const results = deriveRoundResults([cand("p1", 0)], members, votes("p1", ["yes", "yes", null]));
+    expect(results[0]!.outcome).toBe("pending");
+    expect(results[0]!.missing).toBe(1);
+  });
+
+  it("memberProgress counts ballots per member without exposing values", () => {
+    const p = memberProgress(members, ["p1", "p2"], [...votes("p1", ["yes", "no", null]), ...votes("p2", ["maybe", null, null])]);
+    expect(p).toEqual([
+      { memberId: "A", voted: 2, total: 2 },
+      { memberId: "B", voted: 1, total: 2 },
+      { memberId: "C", voted: 0, total: 2 },
+    ]);
+    expect(JSON.stringify(p)).not.toMatch(/yes|no|maybe/);
+  });
+});
+
+describe("room constraints (spec §9.7, §14.2)", () => {
+  const line = (name: string, extra: Partial<CompatibilityLine> = {}): CompatibilityLine => ({
+    ingredientId: `id-${name}`,
+    ingredientKey: name,
+    name,
+    optional: false,
+    alternativeGroup: null,
+    ...extra,
+  });
+
+  it("union keeps the strictest diet and every exclusion, order-independent", () => {
+    const u = unionConstraints([
+      { diet: "vegetariano", excludedIngredientIds: ["b"] },
+      { diet: "vegano", excludedIngredientIds: ["a", "b"] },
+      { diet: null, excludedIngredientIds: [] },
+    ]);
+    expect(u).toEqual({ diet: "vegano", excludedIngredientIds: ["a", "b"] });
+    expect(sameConstraints({ diet: null, excludedIngredientIds: ["b", "a"] }, { diet: null, excludedIngredientIds: ["a", "b"] })).toBe(true);
+    expect(sameConstraints({ diet: null, excludedIngredientIds: [] }, { diet: "vegetariano", excludedIngredientIds: [] })).toBe(false);
+  });
+
+  it("a required excluded ingredient makes the recipe incompatible", () => {
+    const r = recipeCompatibility({ attributes: [], lines: [line("spaghetti"), line("guanciale")] }, { diet: null, excludedIngredientIds: ["id-guanciale"] });
+    expect(r.status).toBe("incompatible");
+    expect(r.notes[0]).toContain("guanciale");
+  });
+
+  it("optional or alternative hits, unknown ingredients and undeclared diets are only 'to check'", () => {
+    const c = { diet: null, excludedIngredientIds: ["id-parmigiano"] };
+    expect(recipeCompatibility({ attributes: [], lines: [line("pasta"), line("parmigiano", { optional: true })] }, c).status).toBe("unverified");
+    expect(recipeCompatibility({ attributes: [], lines: [line("pasta"), line("boh", { ingredientId: null, ingredientKey: null })] }, c).status).toBe("unverified");
+    expect(recipeCompatibility({ attributes: [], lines: [line("pasta"), line("zucchina")] }, { diet: "vegetariano", excludedIngredientIds: [] }).status).toBe("unverified");
+    expect(recipeCompatibility({ attributes: ["vegetariano"], lines: [line("pasta"), line("zucchina")] }, { diet: "vegetariano", excludedIngredientIds: [] }).status).toBe("compatible");
+    expect(recipeCompatibility({ attributes: [], lines: [line("pasta")] }, { diet: null, excludedIngredientIds: [] }).status).toBe("compatible");
+  });
+
+  it("diets: meat and fish are never vegetarian; dairy, eggs and honey are not vegan (yeast is)", () => {
+    expect(violatesDiet("guanciale", "vegetariano")).toBe(true);
+    expect(violatesDiet("parmigiano", "vegetariano")).toBe(false);
+    expect(violatesDiet("parmigiano", "vegano")).toBe(true);
+    expect(violatesDiet("miele", "vegano")).toBe(true);
+    expect(violatesDiet("lievito-birra-fresco", "vegano")).toBe(false);
+    const carbonara = { attributes: ["vegetariano"], lines: [line("spaghetti"), line("guanciale"), line("uovo")] };
+    expect(recipeCompatibility(carbonara, { diet: "vegetariano", excludedIngredientIds: [] }).status).toBe("incompatible");
+  });
+});

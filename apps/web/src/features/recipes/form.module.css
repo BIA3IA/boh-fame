@@ -5,6 +5,12 @@
   max-width: 900px;
 }
 
+/* Shared `.field` is sized for horizontal rows (flex-basis 220px); in this
+   vertical form that basis would become a 220px height. */
+.form > * {
+  flex: 0 0 auto;
+}
+
 .twoCols {
   display: grid;
   gap: var(--space-5);

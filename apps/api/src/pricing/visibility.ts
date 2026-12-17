@@ -1,0 +1,192 @@
+import { attributionFor, type ContextCoverage, type PriceObservation, type Product, type ProductWithPrice, type Promotion, type SalesContext } from "@boh/contracts";
+import { schema as s, type Database, type Tx } from "@boh/db";
+import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import type { Config } from "../config.ts";
+
+/** Trim the decimal tail Postgres numeric(20,6) adds: "4.000000" → "4". */
+export function dec(v: string): string;
+export function dec(v: string | null): string | null;
+export function dec(v: string | null): string | null {
+  if (v === null) return null;
+  return v.includes(".") ? v.replace(/0+$/, "").replace(/\.$/, "") : v;
+}
+
+type Db = Database | Tx;
+
+/**
+ * A context is visible when it is public (and not demo outside DEMO_MODE) or
+ * private and owned by the caller (spec §11.6, AC-27, AC-53).
+ */
+export function contextVisible(config: Pick<Config, "DEMO_MODE">, principalId: string | null): SQL {
+  const scope = principalId
+    ? or(eq(s.salesContexts.scope, "public"), eq(s.salesContexts.ownerPrincipalId, principalId))!
+    : eq(s.salesContexts.scope, "public");
+  return config.DEMO_MODE ? scope : and(scope, sql`${s.salesContexts.dataMode} <> 'demo'`)!;
+}
+
+/** Observations the caller may use: public ones and their own manual prices. */
+export function observationVisible(principalId: string | null): SQL {
+  return principalId
+    ? or(isNull(s.priceObservations.ownerPrincipalId), eq(s.priceObservations.ownerPrincipalId, principalId))!
+    : isNull(s.priceObservations.ownerPrincipalId);
+}
+
+/** Public products (demo ones only for demo contexts) and the caller's private ones. */
+export function productVisible(principalId: string | null, demoContext: boolean): SQL {
+  const pub = demoContext
+    ? eq(s.products.scope, "public")
+    : and(
+        eq(s.products.scope, "public"),
+        sql`not exists (select 1 from ${s.priceProviders} pp where pp.id = ${s.products.providerId} and pp.is_demo)`,
+      )!;
+  return principalId ? or(pub, eq(s.products.ownerPrincipalId, principalId))! : pub;
+}
+
+export function matchVisible(principalId: string | null): SQL {
+  return principalId
+    ? or(isNull(s.productMatches.ownerPrincipalId), eq(s.productMatches.ownerPrincipalId, principalId))!
+    : isNull(s.productMatches.ownerPrincipalId);
+}
+
+export type ContextRow = {
+  ctx: typeof s.salesContexts.$inferSelect;
+  store: typeof s.stores.$inferSelect | null;
+  retailer: typeof s.retailers.$inferSelect | null;
+};
+
+export function toSalesContext({ ctx, store, retailer }: ContextRow, coverage?: ContextCoverage): SalesContext {
+  return {
+    id: ctx.id,
+    providerId: ctx.providerId,
+    storeId: ctx.storeId,
+    retailerName: retailer?.name ?? null,
+    storeName: store?.name ?? null,
+    city: store?.city ?? null,
+    postalCode: store?.postalCode ?? null,
+    area: ctx.area,
+    channel: ctx.channel,
+    fulfillment: ctx.fulfillment,
+    currency: "EUR",
+    scope: ctx.scope,
+    dataMode: ctx.dataMode,
+    ...(coverage ? { coverage } : {}),
+  };
+}
+
+export async function loadContexts(db: Db, where: SQL, limit = 50): Promise<ContextRow[]> {
+  return db
+    .select({ ctx: s.salesContexts, store: s.stores, retailer: s.retailers })
+    .from(s.salesContexts)
+    .leftJoin(s.stores, eq(s.stores.id, s.salesContexts.storeId))
+    .leftJoin(s.retailers, eq(s.retailers.id, s.stores.retailerId))
+    .where(where)
+    .orderBy(sql`${s.salesContexts.scope} desc`, s.stores.name, s.salesContexts.id)
+    .limit(limit);
+}
+
+export async function loadVisibleContext(db: Db, config: Pick<Config, "DEMO_MODE">, id: string, principalId: string | null): Promise<ContextRow | null> {
+  const [row] = await loadContexts(db, and(eq(s.salesContexts.id, id), contextVisible(config, principalId))!, 1);
+  return row ?? null;
+}
+
+/** How many products have a usable price for the caller in each context, and the latest date. */
+export async function contextCoverage(db: Db, contextIds: string[], principalId: string | null): Promise<Map<string, ContextCoverage>> {
+  const out = new Map<string, ContextCoverage>();
+  for (const id of contextIds) out.set(id, { pricedProducts: 0, lastObservedAt: null });
+  if (contextIds.length === 0) return out;
+  const rows = await db
+    .select({
+      contextId: s.priceObservations.contextId,
+      n: sql<number>`count(distinct ${s.priceObservations.productId})::int`,
+      last: sql<Date | null>`max(${s.priceObservations.observedAt})`,
+    })
+    .from(s.priceObservations)
+    .where(and(inArray(s.priceObservations.contextId, contextIds), observationVisible(principalId)))
+    .groupBy(s.priceObservations.contextId);
+  for (const r of rows) {
+    out.set(r.contextId, { pricedProducts: r.n, lastObservedAt: r.last ? new Date(r.last).toISOString() : null });
+  }
+  return out;
+}
+
+type ObservationRow = typeof s.priceObservations.$inferSelect;
+type ProductRow = typeof s.products.$inferSelect;
+
+/** Registry key of every price provider, by id (a handful of rows). */
+export async function providerKeys(db: Db): Promise<Map<string, string>> {
+  const rows = await db.select({ id: s.priceProviders.id, key: s.priceProviders.key }).from(s.priceProviders);
+  return new Map(rows.map((r) => [r.id, r.key]));
+}
+
+export function toObservation(o: ObservationRow, keys?: Map<string, string>): PriceObservation {
+  return {
+    id: o.id,
+    productId: o.productId,
+    contextId: o.contextId,
+    price: { amountCents: o.priceCents, currency: "EUR" },
+    unitPriceCentsPerBase: null,
+    usableQuantity: { value: dec(o.usableQuantity), unit: o.usableUnit },
+    observedAt: o.observedAt.toISOString(),
+    observedAtPrecision: o.observedAtPrecision,
+    fetchedAt: o.fetchedAt.toISOString(),
+    validFrom: o.validFrom?.toISOString() ?? null,
+    validUntil: o.validUntil?.toISOString() ?? null,
+    sourceType: o.sourceType,
+    sourceUrl: o.sourceUrl,
+    providerId: o.providerId,
+    promotion: (o.promotion as Promotion | null) ?? null,
+    availability: o.availability,
+    // Only provider prices carry a credit line; manual and demo never do.
+    attribution: o.sourceType === "provider" && o.providerId ? attributionFor(keys?.get(o.providerId)) : null,
+  };
+}
+
+export function toProduct(p: ProductRow, ingredientIds: string[]): Product {
+  return {
+    id: p.id,
+    name: p.name,
+    brand: p.brand,
+    packageLabel: p.packageLabel,
+    net: p.netQuantity && p.netUnit ? { value: dec(p.netQuantity), unit: p.netUnit } : null,
+    drained: p.drainedQuantity && p.drainedUnit ? { value: dec(p.drainedQuantity), unit: p.drainedUnit } : null,
+    usable: { value: dec(p.usableQuantity), unit: p.usableUnit },
+    multipackCount: p.multipackCount,
+    variableWeight: p.variableWeight,
+    scope: p.scope,
+    ingredientIds,
+  };
+}
+
+/** Latest visible observation per product in one context (DISTINCT ON). */
+export async function latestObservations(db: Db, contextId: string, productIds: string[], principalId: string | null): Promise<Map<string, ObservationRow>> {
+  const out = new Map<string, ObservationRow>();
+  if (productIds.length === 0) return out;
+  const rows = await db
+    .selectDistinctOn([s.priceObservations.productId])
+    .from(s.priceObservations)
+    .where(and(eq(s.priceObservations.contextId, contextId), inArray(s.priceObservations.productId, productIds), observationVisible(principalId)))
+    .orderBy(s.priceObservations.productId, sql`${s.priceObservations.observedAt} desc`, sql`${s.priceObservations.createdAt} desc`);
+  for (const r of rows) out.set(r.productId, r);
+  return out;
+}
+
+/** Visible ingredient mappings of the given products. */
+export async function productIngredients(db: Db, productIds: string[], principalId: string | null): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (productIds.length === 0) return out;
+  const rows = await db
+    .select({ productId: s.productMatches.productId, ingredientId: s.productMatches.ingredientId })
+    .from(s.productMatches)
+    .where(and(inArray(s.productMatches.productId, productIds), eq(s.productMatches.status, "approved"), matchVisible(principalId)));
+  for (const r of rows) out.set(r.productId, [...(out.get(r.productId) ?? []), r.ingredientId].sort());
+  return out;
+}
+
+export async function withPrices(db: Db, products: ProductRow[], contextId: string, principalId: string | null): Promise<ProductWithPrice[]> {
+  const ids = products.map((p) => p.id);
+  const [ings, obs, keys] = await Promise.all([productIngredients(db, ids, principalId), latestObservations(db, contextId, ids, principalId), providerKeys(db)]);
+  return products.map((p) => {
+    const o = obs.get(p.id);
+    return { ...toProduct(p, ings.get(p.id) ?? []), observation: o ? toObservation(o, keys) : null };
+  });
+}

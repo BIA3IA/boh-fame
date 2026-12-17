@@ -2,7 +2,10 @@
   "name": "@boh/contracts",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "vitest run"

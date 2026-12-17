@@ -1,0 +1,47 @@
+import { expect, test } from "@playwright/test";
+
+// The API runs with IMPORT_TEST_UPSTREAM: the https address below is validated
+// against the registry, then served by tests/e2e/fixture-server.mjs (synthetic).
+const RECIPE = "https://ricette.giallozafferano.it/E2E-Pasta-al-pomodoro.html";
+
+test("import → review → commit: an imported recipe is private and credits its source", async ({ page, browser }) => {
+  await page.goto("/importa");
+  await expect(page.getByRole("button", { name: "Importa la selezione consigliata" })).toBeVisible();
+  await page.getByLabel("Incolla i link").fill(`${RECIPE}\nhttps://www.sito-non-supportato.it/ricetta`);
+  await expect(page.getByText("2 link")).toBeVisible();
+  await page.getByRole("button", { name: "Importa", exact: true }).click();
+
+  await expect(page).toHaveURL(/lotto=/);
+  await expect(page.getByText("Questo sito non è ancora importabile", { exact: false })).toBeVisible();
+  const review = page.getByRole("link", { name: "Controlla e salva: Pasta al pomodoro E2E" });
+  await expect(review).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("progressbar", { name: "Pagine lette" })).toHaveAttribute("aria-valuenow", "2");
+  const batchUrl = page.url();
+  await review.click();
+
+  await expect(page.getByRole("heading", { level: 1, name: "Controlla e salva" })).toBeVisible();
+  await expect(page.getByText("Autrice E2E")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", RECIPE);
+  await expect(page.getByText(/non lo calcoliamo sommando le fasi/i)).toBeVisible();
+  await expect(page.getByLabel("Titolo")).toHaveValue("Pasta al pomodoro E2E");
+  await expect(page.getByLabel("Ingredienti, uno per riga")).toHaveValue(/320 g di spaghetti/);
+  await page.getByLabel("Titolo").fill("Pasta al pomodoro della E2E");
+  await page.getByRole("button", { name: "Salva la bozza per dopo" }).click();
+  await expect(page.getByText("Bozza salvata.", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Salva nelle mie ricette" }).click();
+
+  await expect(page.getByRole("heading", { level: 1, name: "Pasta al pomodoro della E2E" })).toBeVisible();
+  await expect(page.getByText(/Da GialloZafferano · Autrice E2E · ricetta originale · importata, visibile solo a te/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "ricetta originale" })).toHaveAttribute("href", RECIPE);
+  await expect(page.getByRole("heading", { level: 3, name: "Il sugo" })).toBeVisible();
+  const recipeUrl = page.url();
+
+  await page.goto(batchUrl);
+  await expect(page.getByRole("link", { name: "Apri: Pasta al pomodoro della E2E" })).toBeVisible();
+
+  const other = await browser.newContext();
+  const otherPage = await other.newPage();
+  await otherPage.goto(recipeUrl);
+  await expect(otherPage.getByRole("heading", { name: "Pagina non trovata" })).toBeVisible();
+  await other.close();
+});

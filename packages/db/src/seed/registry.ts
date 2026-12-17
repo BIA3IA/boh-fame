@@ -13,6 +13,8 @@ export interface RecipeSourceSeed {
   permissions: SourcePermissions;
   limits: SourceLimits;
   rightsReference: string | null;
+  /** When the evidence in docs/sources.md was last reviewed. */
+  reviewedAt: Date | null;
   parserVersion: string | null;
 }
 
@@ -36,6 +38,7 @@ export const RECIPE_SOURCES: RecipeSourceSeed[] = [
     permissions: { ...OFF, storePrivateAllowed: true, publishMetadataAllowed: true, publishInstructionsAllowed: true, publishImagesAllowed: true },
     limits: DEFAULT_LIMITS,
     rightsReference: "Contenuti scritti dagli utenti di Boh, fame.",
+    reviewedAt: null,
     parserVersion: null,
   },
   {
@@ -47,17 +50,37 @@ export const RECIPE_SOURCES: RecipeSourceSeed[] = [
     permissions: { ...OFF, storePrivateAllowed: true, publishMetadataAllowed: true, publishInstructionsAllowed: true, publishImagesAllowed: true },
     limits: DEFAULT_LIMITS,
     rightsReference: "Testi originali scritti per Boh, fame. (packages/db/seed-data/recipes)",
+    reviewedAt: null,
     parserVersion: null,
   },
   {
     key: "giallozafferano",
     name: "GialloZafferano",
     allowedHosts: ["www.giallozafferano.it", "ricette.giallozafferano.it"],
-    status: "evaluating",
-    permissions: OFF,
+    // Owner's decision (16/12/2026, docs/sources.md#giallozafferano): private use only.
+    // Fetch on the user's request and keep a private copy; nothing is ever published,
+    // photos are only linked, and nothing is sent to AI models.
+    status: "enabled",
+    permissions: { ...OFF, fetchAllowed: true, storePrivateAllowed: true },
     limits: DEFAULT_LIMITS,
     rightsReference: "docs/sources.md#giallozafferano",
-    parserVersion: null,
+    reviewedAt: new Date("2026-12-16T00:00:00Z"),
+    parserVersion: "jsonld-1",
+  },
+  {
+    key: "tiktok",
+    name: "TikTok",
+    // Short links are resolved from their redirect; the oEmbed answer comes from www.tiktok.com.
+    allowedHosts: ["www.tiktok.com", "tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"],
+    // Owner's request (16/12/2026, docs/sources.md#tiktok): public oEmbed only (caption, author,
+    // thumbnail link). Private copy on the user's request; video, audio and thumbnail are never
+    // downloaded or published. sendToAIAllowed stays false until the owner turns it on here.
+    status: "enabled",
+    permissions: { ...OFF, fetchAllowed: true, storePrivateAllowed: true },
+    limits: { rateLimitPerMinute: 6, timeoutMs: 10_000, maxResponseBytes: 256 * 1024 },
+    rightsReference: "docs/sources.md#tiktok",
+    reviewedAt: new Date("2026-12-17T00:00:00Z"),
+    parserVersion: "tiktok-oembed-1",
   },
 ];
 
@@ -68,8 +91,38 @@ export interface PriceProviderSeed {
   status: "disabled" | "evaluating" | "enabled" | "degraded";
   isDemo: boolean;
   capabilities: string[];
+  /** Freshness limit for "entro il budget stimato" (spec §11.7: configurable per provider). */
+  policy: { freshnessMaxAgeHours: number; refresh?: ProviderRefreshPolicy };
   notes: string;
 }
+
+/** An area a provider refresh covers: a city by name, or a circle around a point. */
+export type RefreshArea =
+  | { key: string; label: string; kind: "city"; city: string; countryCode: string }
+  | { key: string; label: string; kind: "nearby"; lat: number; lon: number; radiusKm: number };
+
+/**
+ * Scheduled refresh of a real provider (spec §22.4). `enabled` is the registry
+ * flag: it is code, re-applied by every seed, and only turned on together with
+ * the evidence in docs/sources.md (spec §11.8). It still needs
+ * PROVIDER_REFRESH_ENABLED=true and the provider status "enabled" in the database
+ * (the operator's kill switch, which seeding never overrides).
+ */
+export interface ProviderRefreshPolicy {
+  enabled: boolean;
+  /** Requests per minute to the provider, across all jobs of this process. */
+  rateLimitPerMinute: number;
+  timeoutMs: number;
+  maxResponseBytes: number;
+  /** Only prices observed in the last N days are fetched; older ones are history. */
+  lookbackDays: number;
+  /** At most this many places per area (largest price count first). */
+  maxLocationsPerArea: number;
+  areas: RefreshArea[];
+}
+
+/** Spec default: observations no older than 24 hours (spec §11.7). */
+export const DEFAULT_FRESHNESS_HOURS = 24;
 
 export const PRICE_PROVIDERS: PriceProviderSeed[] = [
   {
@@ -79,6 +132,8 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
     status: "enabled",
     isDemo: true,
     capabilities: ["contexts", "observations"],
+    // Demo prices are seeded once: a year keeps the demo usable; never applies to real data.
+    policy: { freshnessMaxAgeHours: 24 * 365 },
     notes: "Dati inventati per provare il sito. Non compaiono mai nella versione con prezzi reali.",
   },
   {
@@ -88,6 +143,8 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
     status: "enabled",
     isDemo: false,
     capabilities: ["observations"],
+    // A price you checked yourself stays usable for a week (decision M3, docs/decisions.md).
+    policy: { freshnessMaxAgeHours: 24 * 7 },
     notes: "Prezzi che inserisci tu: restano privati e sono sempre segnati come «Inserito da te».",
   },
   {
@@ -96,7 +153,26 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
     adapter: "open-prices",
     status: "evaluating",
     isDemo: false,
-    capabilities: [],
-    notes: "Fonte candidata per Milano e San Giorgio. Copertura e condizioni d'uso ancora da verificare: per ora non fornisce prezzi.",
+    // The adapter exists (M6) but the activation gate of spec §11.8 is not passed:
+    // the 17/12/2026 sample found 91 prices in Milano (newest 36 days old) and none
+    // within 30 km of San Giorgio Scarampi (docs/sources.md#open-prices). Refresh stays off.
+    capabilities: ["contexts", "observations"],
+    policy: {
+      freshnessMaxAgeHours: DEFAULT_FRESHNESS_HOURS,
+      refresh: {
+        enabled: false,
+        rateLimitPerMinute: 10,
+        timeoutMs: 15_000,
+        maxResponseBytes: 2 * 1024 * 1024,
+        lookbackDays: 30,
+        maxLocationsPerArea: 25,
+        areas: [
+          { key: "milano", label: "Milano", kind: "city", city: "Milano", countryCode: "IT" },
+          // San Giorgio Scarampi (AT), near Roccaverano: the owner's mountain area.
+          { key: "langa-astigiana", label: "San Giorgio Scarampi e dintorni", kind: "nearby", lat: 44.6115, lon: 8.2425, radiusKm: 30 },
+        ],
+      },
+    },
+    notes: "Prezzi raccolti dalla comunità Open Food Facts (licenza ODbL). Collegata ma non attiva: nelle nostre zone i dati sono ancora troppo pochi e vecchi.",
   },
 ];

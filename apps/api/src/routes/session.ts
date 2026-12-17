@@ -2,7 +2,11 @@ import { type Me, PreferencesPatch, Preferences } from "@boh/contracts";
 import { schema as s } from "@boh/db";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
+import { accountInfo } from "./auth.ts";
+import { loadPantryDetail } from "./pantries.ts";
 import { loadDetail } from "./recipes.ts";
+import { listSummaries, loadList } from "../lists/service.ts";
 import { z } from "zod";
 import { AppError, versionConflict } from "../http/errors.ts";
 import type { AppEnv, Deps, SessionPrincipal } from "../http/env.ts";
@@ -16,16 +20,20 @@ async function loadPreferences(deps: Deps, principalId: string): Promise<Prefere
 }
 
 async function me(deps: Deps, session: SessionPrincipal): Promise<Me> {
+  const account = session.kind === "guest" ? null : await accountInfo(deps, session.principalId);
   return {
     principalId: session.principalId,
     kind: session.kind,
     expiresAt: session.expiresAt.toISOString(),
+    account: account ? { provider: "google", email: account.email } : null,
     preferences: await loadPreferences(deps, session.principalId),
   };
 }
 
 export const sessionRoutes = new Hono<AppEnv>()
   .post("/sessions/guest", async (c) => {
+    // A new guest is a new principal: limit how many one address can create (spec §23.6).
+    if (!c.get("session")) enforceLimit(c, LIMITS.guestSessions);
     const { session, created } = await createGuestSession(c);
     return c.json(await me(c.get("deps"), session), created ? 201 : 200);
   })
@@ -56,10 +64,14 @@ export const sessionRoutes = new Hono<AppEnv>()
   .get("/me/export", async (c) => {
     const session = requireSession(c);
     const { db } = c.get("deps");
-    const pantries = await db
-      .select({ id: s.pantries.id, name: s.pantries.name, createdAt: s.pantries.createdAt, updatedAt: s.pantries.updatedAt })
+    const pantryRows = await db
+      .select({ id: s.pantries.id })
       .from(s.pantries)
-      .where(eq(s.pantries.ownerPrincipalId, session.principalId));
+      .where(eq(s.pantries.ownerPrincipalId, session.principalId))
+      .orderBy(asc(s.pantries.createdAt), asc(s.pantries.id));
+    // With their contents: what is in a pantry is personal data too (spec §19.2, §20.2).
+    const pantries = [];
+    for (const { id } of pantryRows) pantries.push(await loadPantryDetail(db, session.principalId, id, new Date()));
     const ownIds = await db
       .select({ id: s.recipes.id })
       .from(s.recipes)
@@ -75,15 +87,78 @@ export const sessionRoutes = new Hono<AppEnv>()
       .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
       .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
       .where(eq(s.favorites.principalId, session.principalId));
+    const shoppingLists = [];
+    for (const l of await listSummaries(db, session.principalId)) shoppingLists.push(await loadList(db, c.get("deps").config, session.principalId, l.id));
+    // History references recipes by id and title snapshot only (spec §16.2).
+    const cookingRecords = await db
+      .select({
+        id: s.cookingRecords.id,
+        recipeId: s.cookingRecords.recipeId,
+        recipeVersionId: s.cookingRecords.recipeVersionId,
+        title: s.cookingRecords.title,
+        servings: s.cookingRecords.servings,
+        cookedAt: s.cookingRecords.cookedAt,
+        feedback: s.cookingRecords.feedback,
+        note: s.cookingRecords.note,
+        consumption: s.cookingRecords.consumption,
+      })
+      .from(s.cookingRecords)
+      .where(eq(s.cookingRecords.ownerPrincipalId, session.principalId))
+      .orderBy(asc(s.cookingRecords.cookedAt));
+    const cookingProgress = await db
+      .select({ recipeVersionId: s.cookingProgress.recipeVersionId, stepIndex: s.cookingProgress.stepIndex, timers: s.cookingProgress.timers, updatedAt: s.cookingProgress.updatedAt })
+      .from(s.cookingProgress)
+      .where(eq(s.cookingProgress.principalId, session.principalId));
+    // Group rooms (M5): only what this person put in. Other members' names, votes and
+    // shares are theirs, not part of this export.
+    const memberships = await db
+      .select({
+        memberId: s.roomMembers.id,
+        roomId: s.rooms.id,
+        roomName: s.rooms.name,
+        mode: s.rooms.mode,
+        role: s.roomMembers.role,
+        state: s.roomMembers.state,
+        displayName: s.roomMembers.displayName,
+        constraints: s.roomMembers.constraints,
+        joinedAt: s.roomMembers.joinedAt,
+        leftAt: s.roomMembers.leftAt,
+      })
+      .from(s.roomMembers)
+      .innerJoin(s.rooms, eq(s.rooms.id, s.roomMembers.roomId))
+      .where(eq(s.roomMembers.principalId, session.principalId))
+      .orderBy(asc(s.roomMembers.joinedAt));
+    const rooms = [];
+    for (const { memberId, ...m } of memberships) {
+      const [sharedItems, votes, wheelPick] = await Promise.all([
+        db
+          .select({ ingredientId: s.roomSharedItems.ingredientId, quantityState: s.roomSharedItems.quantityState, quantity: s.roomSharedItems.quantity, unit: s.roomSharedItems.unit })
+          .from(s.roomSharedItems)
+          .where(eq(s.roomSharedItems.memberId, memberId)),
+        db
+          .select({ roundId: s.votes.roundId, candidateTitle: sql<string>`${s.roundCandidates.summary}->>'title'`, value: s.votes.value, updatedAt: s.votes.updatedAt })
+          .from(s.votes)
+          .innerJoin(s.roundCandidates, eq(s.roundCandidates.id, s.votes.candidateId))
+          .where(eq(s.votes.memberId, memberId)),
+        db.select({ kind: s.wheelPicks.kind, title: s.wheelPicks.title, recipeId: s.wheelPicks.recipeId }).from(s.wheelPicks).where(eq(s.wheelPicks.memberId, memberId)),
+      ]);
+      rooms.push({ ...m, sharedItems, votes, wheelPick: wheelPick[0] ?? null });
+    }
     c.header("Cache-Control", "private, no-store");
     c.header("Content-Disposition", 'attachment; filename="boh-fame-export.json"');
     return c.json({
       exportedAt: new Date().toISOString(),
       principal: { id: session.principalId, kind: session.kind, expiresAt: session.expiresAt.toISOString() },
+      // Identity data kept for an account: provider, email, dates. The provider subject id stays server-side.
+      account: await accountInfo(c.get("deps"), session.principalId),
       preferences: await loadPreferences(c.get("deps"), session.principalId),
       pantries,
       recipes,
       favorites,
+      shoppingLists,
+      cookingRecords,
+      cookingProgress,
+      rooms,
     });
   })
   .delete("/me/data", async (c) => {
@@ -91,7 +166,8 @@ export const sessionRoutes = new Hono<AppEnv>()
     await jsonBody(c, z.object({ confirm: z.literal(true) }));
     const deps = c.get("deps");
     await revokeAllSessions(deps, session.principalId);
-    // Cascades remove sessions, preferences and private resources (spec §23.7).
+    // Cascades remove sessions, preferences, private resources and, for an account,
+    // its identities: the account is gone and signing in again starts from zero (spec §23.7).
     const deleted = await deps.db.delete(s.principals).where(eq(s.principals.id, session.principalId)).returning({ id: s.principals.id });
     if (deleted.length === 0) throw new AppError(404, "NOT_FOUND", "Non abbiamo trovato i tuoi dati.");
     clearSessionCookie(c);

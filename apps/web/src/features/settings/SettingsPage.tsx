@@ -8,7 +8,10 @@ import { api } from "../../lib/api.ts";
 import { meQuery, queryKeys } from "../../lib/queries.ts";
 import { applyTheme, readTheme } from "../../lib/theme.ts";
 import f from "../forms.module.css";
+import { AccountPanel } from "../account/AccountUI.tsx";
 import { GUEST_NOTICE } from "../pantry/PantriesPage.tsx";
+
+const longDate = (iso: string) => new Date(iso).toLocaleDateString("it-IT", { dateStyle: "long" });
 
 const THEMES: [Theme, string][] = [
   ["system", "Come il dispositivo"],
@@ -47,6 +50,7 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader title="Impostazioni" />
+      <AccountPanel />
       <fieldset className={f.fieldset}>
         <legend className={f.label}>Tema</legend>
         {THEMES.map(([value, label]) => (
@@ -60,24 +64,39 @@ export function SettingsPage() {
       <h2>I tuoi dati</h2>
       {me.data ? (
         <>
-          <p>{GUEST_NOTICE}</p>
-          <p className={f.hint}>
-            Sessione ospite valida fino al {new Date(me.data.expiresAt).toLocaleDateString("it-IT", { dateStyle: "long" })} se
-            non torni prima: ogni visita la rinnova.
-          </p>
+          {me.data.kind === "guest" ? (
+            <>
+              <p>{GUEST_NOTICE}</p>
+              <p className={f.hint}>
+                Sessione ospite valida fino al {longDate(me.data.expiresAt)} se non torni prima: ogni visita la rinnova.
+              </p>
+            </>
+          ) : (
+            <>
+              <p>I tuoi dati sono salvati sul servizio e legati al tuo account: li ritrovi accedendo con Google da qualsiasi dispositivo.</p>
+              <p className={f.hint}>
+                Conserviamo l&apos;account finché lo usi. Se non accedi per molto tempo (di norma due anni) lo cancelliamo, con tutti i dati. Su questo
+                browser resti dentro fino al {longDate(me.data.expiresAt)} se non torni prima.
+              </p>
+            </>
+          )}
           <div className={f.actions}>
             <a href="/api/v1/me/export" download="boh-fame-export.json" className={f.rowTitle}>
               Scarica i tuoi dati (JSON)
             </a>
           </div>
           <h3 className={f.sectionTitle}>Cancella tutto</h3>
-          <p>Elimina dispense, preferenze e sessione da questo servizio. Non si può annullare.</p>
+          <p>
+            {me.data.kind === "guest"
+              ? "Elimina dispense, preferenze e sessione da questo servizio. Non si può annullare."
+              : "Elimina l'account, il collegamento con Google e tutti i dati: dispense, preferiti, ricette. Non si può annullare."}
+          </p>
           <label className={f.radio} htmlFor={confirmId}>
             <input id={confirmId} type="checkbox" checked={confirmDelete} onChange={(e) => setConfirmDelete(e.target.checked)} />
             Ho capito, voglio cancellare i miei dati
           </label>
           <Button variant="danger" disabled={!confirmDelete || deleteAll.isPending} onClick={() => deleteAll.mutate()}>
-            Cancella i miei dati
+            {me.data.kind === "guest" ? "Cancella i miei dati" : "Cancella account e dati"}
           </Button>
           {deleteAll.isError ? <ErrorState error={deleteAll.error} /> : null}
         </>

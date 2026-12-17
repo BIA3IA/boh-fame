@@ -1,0 +1,52 @@
+{
+  "items": [
+    {
+      "id": 91001,
+      "type": "OSM",
+      "osm_id": 1,
+      "osm_type": "NODE",
+      "osm_name": "Supermercato Prova Centro",
+      "osm_brand": "Catena Prova",
+      "osm_tag_key": "shop",
+      "osm_tag_value": "supermarket",
+      "osm_address_postcode": "20100",
+      "osm_address_city": "Città Prova",
+      "osm_address_country": "Italia",
+      "osm_address_country_code": "IT",
+      "osm_lat": 45.0,
+      "osm_lon": 9.0,
+      "price_count": 12,
+      "product_count": 9,
+      "created": "2026-01-01T00:00:00Z",
+      "updated": "2026-12-01T00:00:00Z"
+    },
+    {
+      "id": 91002,
+      "type": "OSM",
+      "osm_name": "Bottega Prova",
+      "osm_brand": null,
+      "osm_address_postcode": "20101",
+      "osm_address_city": "Città Prova",
+      "osm_address_country_code": "IT",
+      "price_count": 3
+    },
+    {
+      "id": 91003,
+      "type": "ONLINE",
+      "osm_name": null,
+      "website_url": "https://shop.example.invalid",
+      "price_count": 50
+    },
+    {
+      "id": 91004,
+      "type": "OSM",
+      "osm_name": "Negozio Senza Prezzi",
+      "osm_address_city": "Città Prova",
+      "price_count": 0
+    }
+  ],
+  "page": 1,
+  "pages": 1,
+  "size": 50,
+  "total": 4
+}

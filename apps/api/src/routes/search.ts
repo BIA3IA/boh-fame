@@ -1,0 +1,169 @@
+import { RecipeEstimateRequest, RecipeSearchRequest, type RecipeSearchResponse, type SearchResult } from "@boh/contracts";
+import { schema as s } from "@boh/db";
+import { classify, pickSurprise, rankCandidates, reasonsFor, type RankCandidate, type RankOptions } from "@boh/domain";
+import { and, eq, gte, inArray } from "drizzle-orm";
+import { Hono } from "hono";
+import { notFound } from "../http/errors.ts";
+import type { AppEnv } from "../http/env.ts";
+import { jsonBody } from "../http/validate.ts";
+import { loadVisibleContext } from "../pricing/visibility.ts";
+import { evaluateBatch } from "../search/evaluate.ts";
+import { baseColumns, catalogConditions, loadExtras, toSummary, type BaseRow } from "./recipes.ts";
+
+const RECENT_DAYS = 14;
+
+/** Private inputs (pantry, budget) need a session; a foreign id answers 404 (AC-49). */
+function principalFor(c: { get: (k: "session") => { principalId: string } | null }, pantryId: string | null): string | null {
+  const session = c.get("session");
+  if (pantryId && !session) throw notFound();
+  return session?.principalId ?? null;
+}
+
+export const searchRoutes = new Hono<AppEnv>()
+  /**
+   * Proposals and filtered search (spec §13, §20.4): catalog filters in SQL,
+   * then pantry, extras and budget on every visible candidate before the order
+   * and the page (spec §13.6: never only the first page).
+   */
+  .post("/recipe-search", async (c) => {
+    const body = await jsonBody(c, RecipeSearchRequest);
+    const principalId = principalFor(c, body.pantryId);
+    const { db, config } = c.get("deps");
+    const now = c.get("deps").now?.() ?? new Date();
+    const ctx = body.salesContextId ? await loadVisibleContext(db, config, body.salesContextId, principalId) : null;
+    if (body.salesContextId && !ctx) throw notFound();
+
+    const rows = (await db
+      .select(baseColumns)
+      .from(s.recipes)
+      .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+      .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
+      .where(
+        and(
+          ...catalogConditions(principalId, {
+            q: body.query,
+            categories: body.filters.categories,
+            occasions: body.filters.occasionTags,
+            attributes: body.filters.attributes,
+            difficulty: body.filters.difficulty,
+            maxTotalMinutes: body.filters.maxTotalMinutes,
+            mine: false,
+          }),
+        ),
+      )) as BaseRow[];
+
+    const { items, comparable, pantry } = await evaluateBatch(db, config, rows, {
+      principalId,
+      pantryId: body.pantryId,
+      ctx,
+      people: body.people,
+      budget: body.budget,
+      now,
+    });
+    const extras = await loadExtras(db, rows, principalId);
+    const recent = new Set<string>();
+    if (principalId && rows.length) {
+      const since = new Date(now.getTime() - RECENT_DAYS * 86_400_000);
+      const cooked = await db
+        .select({ recipeId: s.cookingRecords.recipeId })
+        .from(s.cookingRecords)
+        .where(and(eq(s.cookingRecords.ownerPrincipalId, principalId), gte(s.cookingRecords.cookedAt, since), inArray(s.cookingRecords.recipeId, rows.map((r) => r.id))));
+      for (const r of cooked) if (r.recipeId) recent.add(r.recipeId);
+    }
+
+    const options: RankOptions = {
+      mode: body.mode,
+      maxExtras: body.filters.maxExtraIngredients,
+      budget: body.budget && ctx ? { strict: body.budget.strict } : null,
+      pantry: pantry !== null,
+      avoidRecent: body.avoidRecent,
+    };
+    type Cand = RankCandidate & { row: BaseRow; why: string[] };
+    const strict: Cand[] = [];
+    const indicative: Cand[] = [];
+    for (const row of rows) {
+      const ev = items.get(row.id)!;
+      const cost = comparable.get(row.id)!;
+      const cand: Cand = {
+        id: row.id,
+        title: row.title,
+        totalMinutes: row.totalMinutes,
+        difficulty: row.difficulty,
+        category: extras.tags.get(row.versionId)?.find((t) => t.type === "category")?.slug ?? null,
+        groups: ev.groups,
+        availableGroups: ev.availableGroups,
+        extras: ev.extras,
+        toConfirm: ev.toConfirm,
+        comparableCents: cost.cents,
+        approxCents: cost.approx,
+        budget: ev.budget,
+        cookedRecently: recent.has(row.id),
+        servings: ev.servings,
+        peopleRequested: body.people,
+        row,
+        why: [],
+      };
+      const verdict = classify(cand, options);
+      if (verdict.kind === "strict") strict.push(cand);
+      else if (verdict.kind === "indicative") indicative.push({ ...cand, why: verdict.why });
+    }
+
+    const rankedStrict = rankCandidates(strict, options);
+    const exclude = new Set(body.exclude);
+    let picked: Cand[];
+    let poolExhausted: boolean;
+    if (body.shuffle) {
+      const draw = pickSurprise(rankedStrict, body.shuffle.seed, body.exclude, body.limit);
+      picked = draw.picked;
+      poolExhausted = draw.exhausted;
+    } else {
+      const fresh = rankedStrict.filter((cnd) => !exclude.has(cnd.id));
+      picked = fresh.slice(0, body.limit);
+      poolExhausted = fresh.length <= body.limit;
+    }
+    const rankedIndicative = body.allowIndicativeResults ? rankCandidates(indicative, options).filter((cnd) => !exclude.has(cnd.id)).slice(0, body.limit) : [];
+
+    const toResult = (cnd: Cand): SearchResult => ({
+      recipe: toSummary(cnd.row, extras, principalId),
+      evaluation: items.get(cnd.id)!,
+      reasons: reasonsFor(cnd, options),
+      uncertainties: cnd.why,
+    });
+    const response: RecipeSearchResponse = {
+      results: picked.map(toResult),
+      indicative: rankedIndicative.map(toResult),
+      strictCount: strict.length,
+      indicativeCount: body.allowIndicativeResults ? indicative.length : 0,
+      candidateCount: rows.length,
+      // Nothing compatible at all is "no results", not "you have seen them all".
+      poolExhausted: strict.length > 0 && poolExhausted,
+      budgetUnavailable: body.budget !== null && ctx === null,
+      mode: body.mode,
+    };
+    c.header("Cache-Control", "private, no-store");
+    return c.json(response);
+  })
+  /** Card estimates for one catalog page in one request (spec §5.1, §13.6). */
+  .post("/recipe-estimates", async (c) => {
+    const body = await jsonBody(c, RecipeEstimateRequest);
+    const principalId = principalFor(c, body.pantryId);
+    const { db, config } = c.get("deps");
+    const ctx = body.salesContextId ? await loadVisibleContext(db, config, body.salesContextId, principalId) : null;
+    if (body.salesContextId && !ctx) throw notFound();
+    const rows = (await db
+      .select(baseColumns)
+      .from(s.recipes)
+      .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+      .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
+      .where(and(inArray(s.recipes.id, body.recipeIds), ...catalogConditions(principalId, { q: "", categories: [], occasions: [], attributes: [], difficulty: [], maxTotalMinutes: null, mine: false })))) as BaseRow[];
+    const { items } = await evaluateBatch(db, config, rows, {
+      principalId,
+      pantryId: body.pantryId,
+      ctx,
+      people: body.people,
+      budget: null,
+      now: c.get("deps").now?.() ?? new Date(),
+    });
+    c.header("Cache-Control", "private, no-store");
+    return c.json({ items: body.recipeIds.map((id) => items.get(id)).filter((x) => x !== undefined) });
+  });

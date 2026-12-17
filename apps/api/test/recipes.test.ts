@@ -79,7 +79,7 @@ describe("recipe detail", () => {
     const list = (await c.req("GET", "/recipes?q=biscotti")).json as RecipeList;
     const d = (await c.req("GET", `/recipes/${list.items[0]!.id}`)).json as RecipeDetail;
     expect(d.yield).toEqual({ raw: "30 biscotti", kind: "pieces", value: "30" });
-    expect(d.capabilities).toMatchObject({ canScale: true, canShowInstructions: true, canEdit: false, canEstimateCost: false });
+    expect(d.capabilities).toMatchObject({ canScale: true, canShowInstructions: true, canEdit: false, canEstimateCost: true });
     expect(d.attribution).toMatchObject({ sourceKey: "boh-fame", author: "Boh, fame." });
     expect(d.ingredients[0]).toMatchObject({ name: "farina 00", quantityMin: "250", unit: "g", resolutionStatus: "inferred" });
 

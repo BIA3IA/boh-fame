@@ -1,0 +1,244 @@
+import { z } from "zod";
+import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
+import { PriceAttribution, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
+
+/** Indicative departments (spec §15.2): editable, not a map of the store. */
+export const Department = z.enum(["ortofrutta", "carne_pesce", "latticini_uova", "dispensa", "surgelati", "altro"]);
+export type Department = z.infer<typeof Department>;
+
+export const DEPARTMENT_LABELS: Record<Department, string> = {
+  ortofrutta: "Ortofrutta",
+  carne_pesce: "Carne e pesce",
+  latticini_uova: "Latticini e uova",
+  dispensa: "Dispensa",
+  surgelati: "Surgelati",
+  altro: "Altro",
+};
+
+export const DEPARTMENT_ORDER: readonly Department[] = Department.options;
+
+/** Why a list row cannot be fully determined (spec §15.1). */
+export const ItemUncertainty = z.enum([
+  "quantity_unknown",
+  "pantry_quantity_unknown",
+  "unit_not_convertible",
+  "ingredient_unresolved",
+  "no_product",
+  "missing_price",
+  "unavailable",
+  "variable_weight",
+  "no_store",
+]);
+export type ItemUncertainty = z.infer<typeof ItemUncertainty>;
+
+export const ItemProduct = z.object({
+  productId: Id,
+  name: z.string(),
+  brand: z.string().nullable(),
+  packageLabel: z.string(),
+  packages: z.int().positive(),
+  purchased: Quantity,
+  leftover: Quantity,
+  /** null when indicative (variable weight). */
+  costCents: z.int().nonnegative().nullable(),
+  estimatedCostCents: z.int().nonnegative(),
+  observedAt: Timestamp,
+  sourceType: DataSourceType,
+  fresh: z.boolean(),
+  /** Credit for a price from a real provider (ODbL); absent or null for manual and demo prices. */
+  attribution: PriceAttribution.nullable().optional(),
+});
+export type ItemProduct = z.infer<typeof ItemProduct>;
+
+export const ItemRecipeRef = z.object({ recipeId: Id, title: z.string() });
+export type ItemRecipeRef = z.infer<typeof ItemRecipeRef>;
+
+/**
+ * Structured content of a recipe row as the server computed it. Manual rows
+ * never carry one: "tovaglioli" is not reinterpreted (spec §15.1).
+ */
+export const ProposedItem = z.object({
+  /** Stable aggregation key: the engine requirement ids it covers. */
+  key: z.string(),
+  requirementIds: z.array(z.string()),
+  ingredientId: Id.nullable(),
+  name: z.string(),
+  department: Department,
+  /** Total need in base units; null when only q.b. */
+  required: Quantity.nullable(),
+  /** Still to buy after the pantry; null when not determinable. */
+  missing: Quantity.nullable(),
+  hasUnknownPart: z.boolean(),
+  product: ItemProduct.nullable(),
+  uncertainty: ItemUncertainty.nullable(),
+  recipes: z.array(ItemRecipeRef),
+});
+export type ProposedItem = z.infer<typeof ProposedItem>;
+
+export const ItemState = z.enum(["needed", "not_needed"]);
+export type ItemState = z.infer<typeof ItemState>;
+
+export const ShoppingItem = z.object({
+  id: Id,
+  origin: z.enum(["recipe", "manual"]),
+  /** Recipe rows only. */
+  content: ProposedItem.nullable(),
+  /** Display name: the ingredient for recipe rows, the text for manual rows. */
+  name: z.string(),
+  /** Free quantity text of a manual row ("2 pacchi"). */
+  quantityText: z.string().nullable(),
+  department: Department,
+  note: z.string().nullable(),
+  checked: z.boolean(),
+  checkedAt: Timestamp.nullable(),
+  /** "Già acquistato, non più necessario" (spec §15.3). */
+  state: ItemState,
+  /** Bought already, but the need grew by this much (spec §15.3). */
+  topUp: Quantity.nullable(),
+  /** Optional purchase facts: never a silent correction of a price source (spec §15.2). */
+  paidCents: z.int().nonnegative().nullable(),
+  version: z.int().nonnegative(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type ShoppingItem = z.infer<typeof ShoppingItem>;
+
+export const ListSelection = z.object({
+  recipeId: Id.nullable(),
+  recipeVersionId: Id.nullable(),
+  title: z.string(),
+  input: QuoteRecipeInput.extend({}),
+  /** Yield kind of the recipe, so the client knows what the target means. */
+  yieldKind: z.enum(["servings", "pieces", "weight", "unknown"]),
+  originalYield: z.string().nullable(),
+});
+export type ListSelection = z.infer<typeof ListSelection>;
+
+export const ListTotals = z.object({
+  /** Sum of determined row costs still to buy; null when no store. */
+  knownCents: z.int().nonnegative().nullable(),
+  /** Rows to buy without a determined cost. */
+  undeterminedRows: z.int().nonnegative(),
+  complete: z.boolean(),
+});
+export type ListTotals = z.infer<typeof ListTotals>;
+
+export const ShoppingListSummary = z.object({
+  id: Id,
+  name: z.string(),
+  status: z.enum(["active", "archived"]),
+  recipeTitles: z.array(z.string()),
+  itemCount: z.int().nonnegative(),
+  checkedCount: z.int().nonnegative(),
+  version: z.int().nonnegative(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type ShoppingListSummary = z.infer<typeof ShoppingListSummary>;
+
+export const ShoppingList = ShoppingListSummary.extend({
+  selections: z.array(ListSelection),
+  items: z.array(ShoppingItem),
+  /** Context of the last computation; the pantry itself is never exposed (spec §15.4). */
+  context: z.object({
+    salesContextId: Id.nullable(),
+    storeName: z.string().nullable(),
+    pantryId: Id.nullable(),
+    pantryName: z.string().nullable(),
+    quoteId: Id.nullable(),
+    computedAt: Timestamp,
+    dataMode: DataSourceType.nullable(),
+  }),
+  /** Requirements fully covered by the pantry, for the "già in casa" note. */
+  coveredByPantry: z.array(z.string()),
+  totals: ListTotals,
+});
+export type ShoppingList = z.infer<typeof ShoppingList>;
+
+const listInputs = {
+  recipes: z.array(QuoteRecipeInput).min(1).max(10),
+  pantryId: Id.nullable().default(null),
+  salesContextId: Id.nullable().default(null),
+  loyaltyEligibility: z.boolean().default(false),
+  sufficiencyConfirmations: z.array(SufficiencyConfirmation).max(80).default([]),
+};
+
+/** POST /shopping-lists (Idempotency-Key). Unresolved quantities become rows "da completare". */
+export const ShoppingListCreate = z.object({
+  name: z.string().trim().min(1).max(Limits.title).nullable().default(null),
+  ...listInputs,
+});
+export type ShoppingListCreate = z.input<typeof ShoppingListCreate>;
+
+export const ShoppingListPatch = z.object({
+  expectedVersion: z.int().nonnegative(),
+  name: z.string().trim().min(1).max(Limits.title).optional(),
+  status: z.enum(["active", "archived"]).optional(),
+});
+export type ShoppingListPatch = z.input<typeof ShoppingListPatch>;
+
+const note = z
+  .string()
+  .trim()
+  .max(500)
+  .nullable()
+  .transform((v) => (v ? v : null));
+
+export const ManualItemCreate = z.object({
+  name: z.string().trim().min(1).max(Limits.title),
+  quantityText: z
+    .string()
+    .trim()
+    .max(40)
+    .nullable()
+    .default(null)
+    .transform((v) => (v ? v : null)),
+  department: Department.default("altro"),
+});
+export type ManualItemCreate = z.input<typeof ManualItemCreate>;
+
+export const ItemPatch = z.object({
+  expectedVersion: z.int().nonnegative(),
+  name: z.string().trim().min(1).max(Limits.title).optional(),
+  quantityText: z.string().trim().max(40).nullable().optional(),
+  department: Department.optional(),
+  note: note.optional(),
+  paidCents: z.int().nonnegative().max(10_000_000).nullable().optional(),
+});
+export type ItemPatch = z.input<typeof ItemPatch>;
+
+/** PUT .../check: the desired state, never a blind toggle (spec §15.2, AC-32). */
+export const ItemCheck = z.object({ checked: z.boolean() });
+export type ItemCheck = z.infer<typeof ItemCheck>;
+
+/** POST /shopping-lists/:id/recalculate: the new full set of recipes and portions. */
+export const RecalculationRequest = z.object(listInputs);
+export type RecalculationRequest = z.input<typeof RecalculationRequest>;
+
+export const RecalculationChange = z.object({
+  kind: z.enum(["add", "update", "top_up", "not_needed", "remove", "unchanged_checked"]),
+  itemId: Id.nullable(),
+  name: z.string(),
+  before: Quantity.nullable(),
+  after: Quantity.nullable(),
+});
+export type RecalculationChange = z.infer<typeof RecalculationChange>;
+
+/** Immutable server preview (spec §15.3). Only its id is accepted when applying. */
+export const Recalculation = z.object({
+  recalculationId: Id,
+  listId: Id,
+  baseListVersion: z.int().nonnegative(),
+  expiresAt: Timestamp,
+  quoteId: Id.nullable(),
+  changes: z.array(RecalculationChange),
+  manualKept: z.int().nonnegative(),
+  selections: z.array(z.object({ title: z.string(), targetYield: z.string().nullable() })),
+});
+export type Recalculation = z.infer<typeof Recalculation>;
+
+export const ApplyRecalculation = z.object({
+  recalculationId: Id,
+  expectedVersion: z.int().nonnegative(),
+});
+export type ApplyRecalculation = z.infer<typeof ApplyRecalculation>;

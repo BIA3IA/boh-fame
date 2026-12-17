@@ -4,7 +4,7 @@
 
 Sito web responsive per scegliere cosa cucinare da soli, in coppia o con amici, in base a
 persone, tempo, voglia di cucinare, ingredienti in casa e spesa nel negozio scelto. React +
-TypeScript, API Hono, PostgreSQL. Nessuna installazione e nessun account obbligatorio.
+TypeScript, API Hono, PostgreSQL. Nessuna installazione e nessun account obbligatorio (l'accesso con Google è facoltativo).
 
 La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostamenti in
 [`docs/decisions.md`](docs/decisions.md); fonti di ricette e prezzi in
@@ -16,21 +16,32 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | --- | --- | --- |
 | M0 | Fondamenta: monorepo, API, database, sessioni ospite, shell, temi, dati demo | **Fatto** |
 | M1 | Catalogo, ricette proprie, ingredienti, ridimensionamento | **Fatto** |
-| M2 | Importazione da URL (JSON-LD) e revisione | Da fare |
-| M3 | Dispense, prezzi manuali, motore dei costi | Da fare |
-| M4 | Tre proposte, lista della spesa, modalità cucina | Da fare |
-| M5 | Stanze di gruppo e voti | Da fare |
-| M6 | Prima fonte prezzi reale, deploy su VPS, backup | Da fare |
+| M2 | Importazione da URL (JSON-LD) e revisione | **Fatto** |
+| M3 | Dispense, prezzi manuali, motore dei costi | **Fatto** |
+| M4 | Tre proposte, lista della spesa, modalità cucina | **Fatto** |
+| M5 | Stanze di gruppo, voti e ruota della fortuna | **Fatto** |
+| M6 | Prima fonte prezzi reale, deploy su VPS, backup | **Fatto, variante «prezzi manuali»**: deploy, backup, limiti, pulizia e comandi operatore pronti; Open Prices collegata ma non attiva (dati insufficienti nelle zone pilota) |
 
-Cosa funziona oggi (M0–M1):
+Cosa funziona oggi (M0–M6):
 
 - Home con le scorciatoie, navigazione mobile (barra in basso) e desktop, tema scuro/chiaro.
 - Sessione ospite creata al primo salvataggio, cookie `HttpOnly`, scadenza dopo 90 giorni di
   inattività; esportazione e cancellazione dei dati personali.
-- Dispense: crea, rinomina (con controllo di versione), elimina. Gli ingredienti arrivano in M3.
-- Negozi: ricerca per comune, CAP o nome. Oggi ci sono solo i due negozi **demo**.
-- Pagina **Fonti**: stato e permessi di ogni fonte. GialloZafferano e Open Prices sono "in
-  verifica" e non vengono usati.
+- **Dispense**: crea, rinomina, elimina; ingredienti con quantità oppure «ce l'ho ma non so
+  quanto», scadenza, modifica e rimozione con controllo di versione, «Le basi» in un tocco.
+  Eventi di inventario idempotenti (acquisto/consumo) via API.
+- **Negozi**: ricerca, negozio in uso ricordato nel browser, negozi tuoi privati, prezzi inseriti
+  a mano (prodotto, confezione, prezzo, data, disponibilità) validi solo per quel negozio.
+- **Costo delle ricette** nel dettaglio: tre metriche separate («Da spendere», «Spesa partendo
+  da zero», «Valore degli ingredienti usati»), ognuna con la sua copertura («mancano N prezzi»),
+  data della stima, negozio e canale, dispensa scelta, carta fedeltà, budget totale o a persona
+  (dentro/oltre/non ancora determinabile), conferme per q.b. e per gli ingredienti di quantità
+  ignota, dettaglio per ingrediente con prodotto, confezioni, prezzo e data del prezzo,
+  «Aggiorna stima». Il costo segue dosi, alternative, facoltativi e arrotondamenti scelti.
+  Motore deterministico in `packages/domain` con le fixture A–E della spec.
+- Pagina **Fonti**: stato e permessi di ogni fonte. GialloZafferano è attiva solo per
+  l'importazione privata; Open Prices è "in verifica" e non viene usata (se un giorno lo sarà,
+  ogni suo prezzo mostrerà fonte, data e licenza ODbL).
 - **Ricette**: catalogo con 18 ricette originali scritte per il progetto, ricerca, filtri per
   categoria, difficoltà, occasione, tempo e caratteristiche, preset «Zero sbatti» e «Oggi facciamo
   gli chef», paginazione «Carica altre». I filtri stanno nell'URL.
@@ -39,10 +50,69 @@ Cosa funziona oggi (M0–M1):
 - **Ricette tue**: inserimento con ingredienti scritti a mano («200 g di farina», «sale q.b.»,
   «oppure …», sezioni), anteprima di come vengono letti, versioni immutabili, eliminazione.
 - **Preferiti** per questo browser.
-- Le pagine delle milestone successive dicono esplicitamente che non sono ancora disponibili.
+- **Importazione da link** (`/importa`): fino a 20 link per volta, o la selezione consigliata di
+  41 classici di GialloZafferano. Le pagine si leggono in background (dati strutturati JSON-LD),
+  con avanzamento, stati in italiano semplice, nuovo tentativo e stop. Ogni ricetta arriva come
+  bozza da controllare (`/importazioni/:id`), con note su cosa non è stato letto con certezza;
+  salvata, resta privata e mostra sempre fonte, autore e link all'originale. Le foto restano
+  sul sito d'origine. Link già importati non creano doppioni; se la fonte è cambiata, nasce una
+  nuova versione.
+- **Accesso con Google** (facoltativo, vedi sotto): da Impostazioni o dal menu «Altro». Chi
+  era ospite diventa un account e tiene tutto; se l'account esisteva già, i dati dell'ospite
+  vi confluiscono. Senza configurazione il sito lo dice e resta tutto da ospite.
+- **Video TikTok**: in `/importa` si incolla il link di un video (anche quello corto di
+  «Condividi»). Leggiamo solo la risposta pubblica oEmbed (didascalia e autore), mai il video,
+  e ne facciamo una bozza dalla didascalia; la ricetta salvata mostra «Da TikTok · @autore ·
+  video originale». Se la didascalia non ha gli ingredienti la bozza lo dice e tiene il link.
+- **Scopri** (home e `/scegli`): persone, tempo, dispensa, negozio, budget e ingredienti da
+  comprare, nessuno obbligatorio e ricordati nel browser. Tre proposte con le ragioni prese dai
+  dati («Hai già 4 ingredienti su 5», «25 minuti totali», «Rientra nel budget stimato») e la spesa
+  mancante etichettata; preset combinabili «Svuota frigo», «Zero sbatti», «Ho un budget»,
+  «Veloce»; «Altre idee» e «Sorprendimi» senza ripetizioni finché ci sono alternative; risultati
+  indicativi in un blocco separato con cosa non si può verificare; nessun allargamento automatico
+  dei filtri, ma proposte esplicite per farlo. Tornando da una ricetta le proposte sono le stesse.
+- **Costo sulle card del catalogo**: una richiesta per pagina (`/recipe-estimates`), mai una per
+  card, solo dati già nel database.
+- **Liste della spesa** (`/liste`): da una o più ricette con dosi indipendenti, righe aggregate
+  per confezioni intere e per reparto, quantità richiesta e mancante, prezzo, motivo
+  dell'incertezza, ricette che contribuiscono; righe a mano; spunte esplicite (anche offline:
+  restano «non salvate» e partono al ritorno della connessione); note, reparto e prezzo pagato;
+  copia testo e stampa. Cambiare ricette, dosi, negozio o dispensa mostra prima un'anteprima del
+  server, poi la applica una volta sola (le righe prese e quelle a mano restano, con
+  «da integrare» e «già acquistato, non più necessario»).
+- **Modalità cucina** (`/cucina/:id`): un passaggio alla volta con indice e frecce della
+  tastiera, timer per le durate scritte nei passaggi o inserite a mano (istante di fine, ripresi
+  dopo cambio scheda o ricarica, segnale sonoro dopo un tocco e sempre visivo), schermo sempre
+  acceso a richiesta, avanzamento salvato per revisione. «Hai cucinato?» registra nello storico e,
+  solo se richiesto, toglie dalla dispensa le quantità indicate, una volta sola anche ripetendo.
+- **Storico** (`/storico`): piatti cucinati con «Rifarei / Così così / Non rifarei» e note
+  private; incluso nell'esportazione e nella cancellazione dei dati.
+- **Decidiamo insieme** (`/gruppi`): stanza con un link d'invito da copiare o condividere,
+  ingresso con un nome e senza account, vincoli scritti per quella stanza (dieta, ingredienti da
+  evitare) visti dagli altri solo in forma aggregata, condivisione esplicita di ingredienti della
+  propria dispensa e di ricette private. L'host sceglie da 3 a 12 ricette adatte a tutti (con
+  prezzi del negozio della stanza e budget), ognuno vota Sì/Forse/No, il server calcola accordo
+  unanime, compromesso o indecisione, e l'host conferma la scelta con il prezzo ricontrollato.
+  Lista della spesa condivisa: tutti spuntano, aggiungono righe e note; chiunque può copiarla tra
+  le proprie liste. Aggiornamento automatico ogni pochi secondi, in pausa con la scheda nascosta.
+- **Ruota della fortuna** (`/gruppi?modo=ruota`): ognuno mette un piatto (ricetta o testo),
+  l'host gira, il server estrae una volta sola e tutti vedono la stessa ruota fermarsi sullo
+  stesso piatto; «Rigira» e lo storico dei giri, «Aggiungi alla lista» per il vincitore.
+- Stanze con scadenza (`ROOM_TTL_HOURS`, default 72 ore) e numero massimo di persone
+  (`ROOM_MAX_MEMBERS`, default 12); scadute o chiuse restano leggibili.
 
-Fonti prezzi: **nessuna fonte reale attiva**. Esistono solo i prezzi demo (dati inventati,
-etichettati, solo con `DEMO_MODE=true`).
+Fonti prezzi: **nessuna fonte automatica reale attiva**. Ci sono i prezzi che inserisci tu
+(privati) e i prezzi demo (dati inventati, etichettati, solo con `DEMO_MODE=true`).
+L'aggiornamento automatico da **Open Prices** (Open Food Facts, licenza ODbL) è pronto ma
+spento: il 17/12/2026 a Milano c'erano 91 prezzi, nessuno degli ultimi 30 giorni e solo 3
+prodotti utili alle nostre ricette; in Langa Astigiana nessun negozio. Evidenze e cosa serve
+per accenderlo: [`docs/sources.md`](docs/sources.md#open-prices--open-prices-open-food-facts).
+
+Operatività (M6): limiti contro gli abusi con risposta `429` e `Retry-After`, pulizia
+giornaliera dei dati scaduti (ospiti e account inattivi, sessioni, job, bozze, preventivi non
+collegati), `/health/ready` con il controllo del database, log strutturati dei job e comandi
+operatore (`pnpm ops providers|provider-status|refresh|coverage|failed-jobs|retry-job|retention`).
+Dettagli in [`docs/deploy.md`](docs/deploy.md) e in [`docs/decisions.md`](docs/decisions.md).
 
 ## Avvio in locale
 
@@ -69,6 +139,72 @@ Spegnere tutto: `docker compose -f compose.dev.yml down -v`.
 Tutte le variabili, con default e significato, sono in [`.env.example`](.env.example) e
 validate in `apps/api/src/config.ts`. In produzione `APP_ORIGIN` deve essere `https://` e
 `DEMO_MODE` è spento salvo richiesta esplicita: il provider demo non può fare da ripiego.
+Con M6: `TRUST_PROXY` (solo dietro un proxy che riscrive `X-Forwarded-For`, già impostato in
+`compose.prod.yml`), `RATE_LIMIT_ENABLED`, `RETENTION_ENABLED`, `PROVIDER_REFRESH_ENABLED`
+(spento; vedi `docs/deploy.md` prima di accenderlo).
+
+## Accesso con Google
+
+Facoltativo: senza queste variabili il sito funziona solo con sessioni ospite e lo dice
+nelle Impostazioni. Il flusso è OpenID Connect con codice di autorizzazione + PKCE, tutto
+lato server: nel browser non arriva nessun token, solo il cookie di sessione `HttpOnly`.
+
+1. Apri la [Google Cloud Console](https://console.cloud.google.com/) e crea un progetto (o
+   scegline uno), per esempio «Boh, fame.».
+2. **API e servizi → Schermata consenso OAuth** (in alcune versioni «Google Auth Platform →
+   Branding»): tipo di utente **Esterno**, nome dell'app, la tua email di assistenza e di
+   contatto. Ambiti: solo `openid` e `email` (non servono altri). Finché l'app resta «In
+   test», aggiungi tra gli **utenti di prova** gli indirizzi Google tuoi e degli amici: gli
+   altri non potranno entrare. Per uso privato non serve pubblicarla né farla verificare.
+3. **API e servizi → Credenziali → Crea credenziali → ID client OAuth**, tipo **Applicazione
+   web**. In **URI di reindirizzamento autorizzati** aggiungi:
+   - `https://<dominio>/api/v1/auth/google/callback` (produzione, il tuo dominio);
+   - `http://localhost:5173/api/v1/auth/google/callback` (sviluppo in locale con `pnpm dev`).
+
+   Le «origini JavaScript autorizzate» non servono: il browser non parla mai con Google via script.
+4. Copia **ID client** e **Client secret** e impostali nell'ambiente dell'API (mai in un file
+   committato, mai in variabili `VITE_*`):
+
+   ```sh
+   GOOGLE_CLIENT_ID=1234567890-xxxx.apps.googleusercontent.com
+   GOOGLE_CLIENT_SECRET=...            # segreto: solo nell'ambiente del server
+   AUTH_ALLOWED_EMAILS=tu@example.com,amica@example.com   # facoltativo, vedi sotto
+   ```
+
+   `APP_ORIGIN` deve essere esattamente l'origine del sito (`https://<dominio>` in produzione,
+   `http://localhost:5173` in locale): l'URI di ritorno è `${APP_ORIGIN}/api/v1/auth/google/callback`
+   e deve coincidere con quello registrato al punto 3.
+5. Riavvia l'API. In Impostazioni compare «Accedi con Google».
+
+- `AUTH_ALLOWED_EMAILS` (facoltativa): elenco separato da virgole. Se c'è, entrano solo quegli
+  indirizzi (controllato a ogni accesso: togliere un indirizzo blocca gli accessi successivi).
+  Se manca, entra qualsiasi account Google con email verificata ammesso dalla schermata di
+  consenso (in modalità «test», solo gli utenti di prova).
+- Conserviamo solo l'identificativo Google dell'account e l'email (per mostrare «Accesso come …»
+  e per l'elenco ammessi). Niente nome, foto o token.
+- Un account resta finché lo usi; la politica è cancellarlo dopo `ACCOUNT_IDLE_DAYS` giorni
+  senza accessi (default 730, due anni), ma il job di pulizia arriva con M6 (vedi
+  `docs/decisions.md`). Ogni browser resta collegato per 90 giorni dall'ultima visita. «Esci» chiude solo questo browser; «Cancella account e dati» elimina tutto.
+
+## Importare da TikTok e lettura con l'AI (facoltativa)
+
+L'import TikTok non ha bisogno di configurazione: è nel registro delle fonti
+(`docs/sources.md#tiktok`) e usa solo l'endpoint pubblico oEmbed. La bozza nasce da una
+lettura euristica della didascalia, senza AI.
+
+Se vuoi che le didascalie scritte in prosa (senza elenco di ingredienti) vengano lette da
+Claude, servono **due** passi, entrambi espliciti:
+
+1. Imposta la chiave API di Anthropic nell'ambiente dell'API: `ANTHROPIC_API_KEY=...` (dalla
+   [Console Anthropic](https://console.anthropic.com/), segreto: mai nel repository).
+2. Concedi il permesso alla fonte: in `packages/db/src/seed/registry.ts`, nella voce `tiktok`,
+   cambia `permissions` in `{ ...OFF, fetchAllowed: true, storePrivateAllowed: true, sendToAIAllowed: true }`,
+   annota la decisione con la data in `docs/sources.md#tiktok`, poi esegui `pnpm db:seed`
+   (riallinea i permessi nel database).
+
+Con una sola delle due cose l'AI resta spenta. Al modello (`claude-opus-5-5`) mandiamo solo il
+testo della didascalia, mai link, video, immagini o dati dell'utente; la risposta viene
+validata e, se non torna, si usa la lettura euristica. Le bozze lette così lo dicono.
 
 ## Test
 
@@ -81,19 +217,27 @@ pnpm test:e2e      # Playwright contro la build di produzione
 ```
 
 I test d'integrazione creano un database temporaneo per file e lo eliminano alla fine.
+Gli E2E avviano anche un finto provider OpenID (`tests/e2e/fake-oidc.mjs`, al posto di Google)
+e un finto TikTok oEmbed nel server di fixture: nessun test parla con servizi esterni.
 Per gli E2E: `E2E_PORT` sceglie la porta del server di prova (default 4173). Sulla box Drago
 Bianco aggiungere `PLAYWRIGHT_BROWSERS_PATH=/opt/dragobianco/playwright/browsers`; altrove
 `pnpm exec playwright install chromium`.
 
-## Produzione (anteprima)
+## Produzione
+
+Il deploy su un VPS usa Docker Compose (`compose.prod.yml`) con quattro servizi:
+
+- l'immagine dell'app (`Dockerfile`);
+- PostgreSQL;
+- Caddy, che si occupa dell'HTTPS automatico;
+- i backup notturni del database.
 
 ```sh
-pnpm build
-DATABASE_URL=... APP_ORIGIN=https://... WEB_DIST_DIR=apps/web/dist pnpm start
+cp deploy/env.prod.example .env   # dominio e password del database
+docker compose -f compose.prod.yml up -d --build
 ```
 
-L'API serve anche il sito sulla stessa origine. Dockerfile, reverse proxy, backup e procedura
-di deploy sul VPS arrivano con M6.
+Guida completa, con aggiornamenti, backup e ripristino: [`docs/deploy.md`](docs/deploy.md).
 
 ## Struttura
 

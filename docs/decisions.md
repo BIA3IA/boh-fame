@@ -80,3 +80,495 @@ Runtime da `mise.toml`: Node 26.13.1, pnpm 12.29.0. Tutte le dipendenze sono a v
 - **Limite 100 ricette private** per principal (spec §13.6), con errore `LIMIT_REACHED`.
 - **Eliminazione** delle ricette proprie definitiva finché nessun preventivo o lista le
   referenzia (arrivano in M3/M4: allora diventerà archiviazione).
+
+## Scelte tecniche di M2
+
+- **Un job per link** (`recipe_import.item`, dedupe `import-item:<id>`) invece di un job per
+  lotto: un link lento o fallito non blocca gli altri, il nuovo tentativo è selettivo e lo stato
+  del lotto si ricava dagli elementi (nessun contatore da tenere allineato).
+- **Worker nel processo dell'API** (`apps/api/src/jobs/worker.ts`): presa con `FOR UPDATE SKIP
+  LOCKED` e lease di 60 s, più lunga del timeout di rete (10 s), quindi niente rinnovo. Ogni
+  scrittura finale è "recintata" sul numero di tentativi: un worker che si risveglia dopo che il
+  lease è scaduto non sovrascrive niente. Backoff esponenziale con jitter (5 s → 15 min); il
+  limite di ritmo della fonte rimanda il job senza consumare tentativi. Le bozze hanno
+  `import_item_id` unico: un crash dopo la scrittura non produce doppioni (AC-50).
+- **Selezione consigliata = un lotto** fino a 60 link (il limite per i link incollati resta 20).
+  Con 6 richieste/minuto i 41 classici richiedono circa 7 minuti; il lotto si può fermare.
+- **Più ricette nella stessa pagina**: se una sola corrisponde all'URL della pagina si usa
+  quella, altrimenti `MULTIPLE_RECIPES` e nessuna bozza (niente scelte arbitrarie).
+- **Blocchi (401/403)**: classificati `FETCH_BLOCKED`, mai ritentati in automatico. La fonte non
+  viene degradata da sola: la decisione resta a chi gestisce il registro.
+- **Il registro nel codice è la politica**: `pnpm db:seed` riallinea stato, permessi e
+  riferimento delle fonti esistenti, non solo le nuove.
+- **`http://` rifiutato**, non promosso a `https://`: il client accetta solo HTTPS (l'HTTP è
+  iniettabile solo nei test).
+- **`IMPORT_TEST_UPSTREAM`** (solo test e2e, vietato in produzione): gli URL già validati
+  vengono serviti da un server locale di fixture sintetiche. La validazione degli host resta
+  identica.
+- **Percorso della revisione**: `/importazioni/:draftId` (una bozza per link).
+- **Salvataggio bozza** (`PATCH /recipe-drafts/:id`) richiede una ricetta valida, come il
+  salvataggio finale, con `expectedVersion`.
+- **Tempi**: le durate ISO-8601 sono lette per fase; il totale viene solo dalla fonte, mai dalla
+  somma delle fasi (che spesso si sovrappongono). Categoria assegnata solo se la corrispondenza
+  è univoca, ed è marcata come dedotta.
+- **`IMPORT_MAX_URLS`** e **`IMPORT_MAX_BYTES`** riducono i limiti predefiniti (20 link, 5 MB),
+  mai li alzano.
+- **Selezione dei classici non verificata in rete** (vedi `docs/sources.md#giallozafferano`): gli
+  URL che non esistono più vengono segnalati al primo import come «Questa pagina non esiste».
+## Scelte tecniche di M3
+
+- **Motore dei costi** puro in `packages/domain/src/cost` (`computeQuote`), deterministico con
+  `now` in ingresso; `ENGINE_VERSION = "1"` salvato in ogni preventivo. Ordine della spec §12.2.
+  Fixture A–E e proprietà §26.3 in `engine.test.ts` e `properties.test.ts`.
+- **R1, un formato per ingrediente**: tra i prodotti con prezzo si sceglie il formato che costa
+  meno per coprire il fabbisogno con confezioni intere; nessuna combinazione di formati diversi.
+  A parità di costo vince il prodotto con meno avanzo, poi il prezzo più recente, poi l'id. Un prodotto con costo
+  determinato è preferito a uno indicativo (peso variabile o venduto a incremento).
+- **Stesso prodotto per più righe** (tuorli e uovo → «Uova fresche»): i fabbisogni si sommano,
+  le confezioni si arrotondano una volta e il costo si ripartisce per resto maggiore.
+- **Arrotondamento**: centesimi interi half-up sul totale, righe distribuite col metodo del resto
+  maggiore così che la somma delle righe sia il totale.
+- **Freschezza per fornitore** (scostamento da un unico `PRICE_MAX_AGE_HOURS`):
+  `price_providers.policy.freshnessMaxAgeHours`, demo 1 anno, manuale 7 giorni, altrimenti 24 ore
+  o `PRICE_MAX_AGE_HOURS`.
+- **Conferme di sufficienza** (q.b., quantità ignota in dispensa) restano nel browser e viaggiano
+  nella richiesta di preventivo; sono salvate nello snapshot del preventivo invece che in una
+  tabella `quote_assumptions`. Valgono solo se il fabbisogno non è cresciuto (quantità e scala):
+  altrimenti tornano «da confermare» (AC-12). Per un q.b. si risponde con «basta» o «compro una
+  confezione»; non c'è inserimento di una quantità libera.
+- **Ingredienti generici**: il motore accetta più ingredienti per un fabbisogno
+  (`acceptedIngredientIds`), ma il catalogo non ha ancora una gerarchia, quindi oggi ogni riga
+  accetta solo il suo ingrediente. Uova intere coprono «tuorlo» e «albume» tramite le
+  associazioni prodotto–ingrediente.
+- **Conversioni culinarie** (`unit_conversions`): 24 conversioni editoriali specifiche per
+  ingrediente con provenienza in `seed-data/unit-conversions.json` (es. cucchiaio d'olio 10 ml,
+  spicchio d'aglio, patata media 200 g). Senza conversione la riga resta «unità non convertibile».
+- **Acqua del rubinetto** ed energia escluse dal costo, con l'assunzione scritta nel preventivo.
+- **Budget**: `strict` viene solo riportato; lo stato è «dentro» o «oltre» solo con un totale
+  completo, fresco e non stimato, «oltre» anche quando il solo subtotale idoneo supera già il
+  budget, altrimenti «non ancora determinabile» con il motivo. Budget a persona convertito una
+  volta; budget zero ammesso.
+- **Preventivi**: `POST /quotes` richiede una sessione (creata dal pulsante «Calcola il costo» se
+  non c'è ancora), salva input e output immutabili e risponde 201 anche se parziale.
+  `QUOTE_RECHECK_MINUTES` ora vale 15 (era 30) per proporre «Aggiorna stima» prima.
+- **Eliminazione delle ricette proprie** resta definitiva: i preventivi conservano il loro
+  snapshot e il collegamento alla versione diventa `null`. L'archiviazione arriverà con le liste
+  della spesa (M4) se servirà.
+- **Idempotenza**: gli eventi di inventario usano `operation_id` univoco per dispensa con lock
+  sulla dispensa, quindi anche le richieste concorrenti identiche producono un solo effetto
+  (AC-34). Le altre scritture usano ancora l'idempotenza generica di M0, che non copre la gara
+  tra due richieste contemporanee con la stessa chiave.
+- **Card del catalogo**: niente costo per ricetta nell'elenco (servirebbe un preventivo per ogni
+  card); il costo è nel dettaglio. Il badge «Costo: non ancora calcolato» è stato tolto. Il costo
+  nelle proposte arriva con M4 (vedi sotto: ora c'è, calcolato in blocco).
+- **Preferenze del browser**: negozio, dispensa e carta fedeltà scelti sono ricordati in
+  `localStorage` (solo id opachi; il server verifica sempre la proprietà).
+
+## Deploy (anticipo di M6) e ruota della fortuna
+
+- **Deploy**: stack Docker Compose unico (`compose.prod.yml`) con Postgres, app, Caddy e backup,
+  come in §24.4.
+  - L'immagine contiene solo i bundle esbuild (`server.js`, `migrate.js`, `seed.js`), il sito
+    compilato e le dipendenze di produzione dell'API (`pnpm deploy --prod`, circa 28 MB di
+    `node_modules`). Niente tsx né sorgenti TypeScript.
+  - A ogni avvio il container applica le migrazioni e riallinea il seed del catalogo, che è
+    idempotente (`SEED_ON_START=true`). I dati demo entrano solo con `DEMO_MODE=true`.
+  - Il seed e le migrazioni bundlati leggono i file da `BOHFAME_SEED_DATA_DIR` e
+    `BOHFAME_MIGRATIONS_DIR`. In sviluppo valgono i percorsi del pacchetto `db`.
+- **Backup**: un servizio `backup` esegue un `pg_dump` (formato custom) ogni notte in `./backups`,
+  con una conservazione di `BACKUP_KEEP_DAYS` giorni. La copia fuori dal VPS resta a carico della
+  proprietaria (§24.6) ed è documentata in `docs/deploy.md`, insieme a ripristino e prova di
+  ripristino.
+- **Ruota della fortuna** (richiesta della proprietaria, oltre la specifica):
+  - Ogni partecipante sceglie un piatto e la ruota decide.
+  - L'estrazione avviene una sola volta sul server, con `pickWheelIndex` e una sorgente casuale
+    iniettata. Ogni browser anima la stessa ruota verso lo stesso spicchio
+    (`wheelTargetRotation`), con un punto d'arrivo deterministico per estrazione.
+  - Con movimento ridotto la ruota si ferma subito.
+  - Il vincitore viene annunciato in una regione `aria-live`, e l'elenco completo dei piatti è
+    sempre leggibile anche senza guardare la ruota.
+
+
+## Accesso con Google e import da TikTok (17/12/2026)
+
+Richiesta R2 FR-24 (accesso facoltativo) e import dei video TikTok, sul ramo `feat/auth-tiktok`.
+
+### Accesso con Google
+
+- **OIDC lato server** (codice + PKCE S256 + `state` + `nonce`), `jose` per verificare l'ID token
+  contro il JWKS di Google: firma RS256, `iss`, `aud`, scadenza (tolleranza 60 s), `azp` se ci
+  sono più audience, `nonce`, `email_verified`. Dalla risposta del token endpoint si legge solo
+  `id_token`; access e refresh token non vengono né letti né salvati. Ambiti: `openid email`.
+- **Tentativo legato al browser**: `/auth/google/start` crea un tentativo (stato, nonce,
+  verificatore PKCE, pagina di ritorno) valido 10 minuti e monouso, la cui chiave è l'hash di un
+  cookie `HttpOnly` (`bohfame_login`, `__Host-bohfame-login` su https). Il callback lo consuma
+  subito: una risposta di Google aperta in un altro browser (login CSRF) o ripetuta non vale.
+  `returnTo` accetta solo percorsi locali.
+- **Esiti senza pagine API**: il callback reindirizza sempre al sito con `?accesso=<esito>`
+  (`ok`, `annullato`, `scaduto`, `non-verificato`, `non-ammesso`, `non-configurato`, `errore`);
+  il sito lo traduce in italiano e lo toglie dall'indirizzo. I log riportano solo l'esito, mai
+  email, `sub`, codici o token.
+- **Ospite → account**: se l'identità è nuova, il principal ospite diventa `account` e tiene
+  tutti i dati. Se l'identità appartiene già a un altro account, si entra in quello e i dati
+  dell'ospite vi confluiscono **in una transazione**, poi l'ospite viene cancellato. La fusione
+  scopre le chiavi esterne verso `principals` e `recipes` dal catalogo di PostgreSQL, così le
+  tabelle delle milestone successive seguono da sole. Conflitti sui vincoli unici: preferiti e
+  alias doppi si uniscono; la stessa ricetta importata due volte (stesso URL canonico o stessa
+  coppia fonte/id esterno) diventa una sola con tutte le versioni; vincono le preferenze
+  dell'account. Un conflitto non previsto annulla la transazione invece di perdere dati.
+- **Rotazione della sessione**: a ogni accesso la sessione corrente viene revocata e ne nasce
+  una nuova; vale anche entrando in un account già esistente.
+- **Politica di conservazione**: un account non scade dopo 90 giorni come l'ospite. Resta finché
+  viene usato: `principals.expires_at` = ultimo uso + `ACCOUNT_IDLE_DAYS` (default 730); ogni
+  browser resta collegato per `SESSION_IDLE_DAYS` (90) dall'ultima visita. La pulizia
+  periodica dei principal scaduti è arrivata con M6 (vedi «M6», conservazione).
+- **Elenco ammessi** (`AUTH_ALLOWED_EMAILS`) controllato a ogni accesso, non solo al primo.
+  Un indirizzo tolto non chiude le sessioni già aperte (si chiudono con «Esci» o con la
+  scadenza); se servirà, la revoca immediata è una piccola aggiunta.
+- **Logout**: `POST /auth/logout`, con il controllo di origine come ogni scrittura; chiude solo
+  la sessione di questo browser. `DELETE /me/data` cancella account e identità (cascata).
+- **Senza configurazione** (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` assenti; vanno impostate
+  insieme) `/meta` dice `auth.google: false`, il sito lo spiega e `/start` risponde
+  `non-configurato`.
+- **Provider finto solo per i test**: `GOOGLE_OIDC_TEST_ISSUER` punta a
+  `tests/e2e/fake-oidc.mjs`; in produzione la configurazione la rifiuta.
+- **Limite di frequenza su `/auth/google/start`**: ogni chiamata scrive una riga che scade in 10
+  minuti (le scadute si cancellano alla chiamata successiva e nella pulizia giornaliera). Dal M6
+  `/start` e il callback hanno il loro limite (vedi «M6», limiti).
+
+### Import da TikTok
+
+- **Solo oEmbed pubblico**, nessuna pagina, video o immagine scaricati (evidenza in
+  `docs/sources.md#tiktok`). La miniatura si mostra solo nella revisione, dal CDN di TikTok, e
+  non si salva: è un link firmato che scade.
+- **Lettore euristico della didascalia** in `packages/domain/src/caption.ts`: funzione pura,
+  emoji come elenchi, numeri a tasto (1️⃣), intestazioni «Ingredienti»/«Procedimento» anche in
+  linea, dosi, tempi, sottosezioni, «Farina: 250 g» riordinato in «250 g farina». Non inventa:
+  quello che non trova resta vuoto con una nota.
+- **Bozza M2 normale** (`DraftOrigin` permette messaggi diversi da quelli JSON-LD); attribuzione
+  `{ sourceKey: "tiktok", author: "@utente", url }` e provenienza `tiktok-oembed`. Lo stesso
+  video non crea doppioni (URL canonico `https://www.tiktok.com/@utente/video/<id>`).
+- **AI facoltativa e spenta**: serve `ANTHROPIC_API_KEY` **e** `sendToAIAllowed` sulla fonte.
+  Si usa solo se la lettura euristica trova meno di 2 ingredienti in una didascalia di almeno 40
+  caratteri utili. Modello `claude-opus-5-5` con output strutturato (schema Zod), effort `low`,
+  fallback lato server in caso di rifiuto, 1 nuovo tentativo, 45 s. Al modello va solo la
+  didascalia (max 4000 caratteri) dentro un tag, con l'istruzione di trattarla come dato e di
+  non inventare. La risposta passa dal contratto `CaptionRecipeExtraction`; rifiuto, troncamento,
+  errore o risposta non valida → si torna alla lettura euristica. Nei test il modello è finto.
+
+### Versioni aggiunte
+
+| Pacchetto | Versione | Note |
+| --- | --- | --- |
+| jose | 6.2.19 | Verifica JWT/JWKS; fuori dalla finestra di età minima di pnpm |
+| @anthropic-ai/sdk | 1.20.0 | Solo se l'AI è accesa; importato comunque dal runtime |
+| @opentelemetry/api | 1.10.0 | Dipendenza di `packages/db`: l'SDK Anthropic la porta come peer di drizzle-orm, che altrimenti si risolveva in due varianti con tipi `SQL` incompatibili |
+
+## Scelte tecniche di M4
+
+- **Un solo motore**: ricerca, stime delle card, liste e consumo usano lo stesso motore dei costi
+  di M3 tramite `apps/api/src/pricing/quote-service.ts` (estratto da `routes/quotes.ts`, senza
+  copie). La ricerca filtra prima in SQL (visibilità, categoria, occasione, difficoltà, tempo),
+  poi carica in blocco righe, prezzi, conversioni e dispensa e valuta ogni candidato in memoria.
+- **Stime delle card non salvate**: `/recipe-search` e `/recipe-estimates` non creano preventivi
+  (sarebbero centinaia di righe per ogni ricerca). Il preventivo immutabile resta quello del
+  dettaglio e della lista. Le card mostrano sempre la «spesa mancante», etichettata.
+- **Persone nella ricerca**: le ricette con resa in persone sono valutate alle persone del
+  contesto; quelle in pezzi o peso alla resa originale (mai pezzi→persone).
+- **Rigorosi e indicativi**: rigorosa = limite di extra rispettato (`extraMax <= limite`) e budget
+  «dentro» quando richiesto; indicativa = limite o budget incerti, con l'elenco di cosa non si
+  può dimostrare; esclusa = superato. Il budget senza negozio non esclude nulla e la risposta
+  dice `budgetUnavailable`.
+- **Ordinamento**: lessicografico per modalità come in §13.4 («Dispensa» usa `extraMax`, poi le
+  quantità da confermare, poi il costo solo tra totali completi, poi tempo e id); i valori ignoti
+  vanno in fondo. «Evita quelle recenti» (cucinate negli ultimi 14 giorni) le sposta in fondo
+  senza nasconderle.
+- **Sorprendimi e «Altre idee»**: seed per scheda (`sessionStorage`) e cronologia degli ultimi 20
+  id proposti tenuti nel browser e mandati come `shuffle.seed` / `exclude`. «Altre idee» segue
+  l'ordinamento; «Sorprendimi» estrae a caso tra i compatibili variando la categoria. Quando il
+  bacino è esaurito lo diciamo e si può ricominciare.
+- **Contesto di «Scopri»**: persone, tempo, budget, limite di extra ed «evita recenti» stanno in
+  `localStorage` (filtri generici ripristinabili, §4.2), mai nell'URL; nell'URL ci sono solo i
+  preset di `/scegli` (`?preset=svuota-frigo,zero-sbatti`), che non sono dati personali.
+  «Svuota frigo» vale «massimo 2 extra» finché non scegli un altro limite; «Zero sbatti» limita
+  a 30 minuti senza alzare un limite più stretto già scelto.
+- **Liste senza negozio** ammesse: le righe hanno quantità e il motivo «nessun negozio scelto»,
+  il totale è assente (non zero).
+- **Una riga per riga di acquisto**: le righe della lista nascono dalle righe d'acquisto del
+  motore (dopo aggregazione e dispensa), con chiave stabile = id dei fabbisogni coperti; poi le
+  righe da completare (q.b., unità non convertibili, prodotto mancante). I fabbisogni coperti
+  dalla dispensa sono elencati a parte («Già in dispensa»).
+- **Reparti** da una mappa editoriale delle chiavi ingrediente (`packages/domain/src/lists/departments.ts`),
+  default «Altro», modificabili riga per riga.
+- **Ricalcolo**: l'anteprima è salvata (`list_recalculations`) con versione della lista e della
+  dispensa e scade dopo 15 minuti; l'applicazione accetta solo `recalculationId` +
+  `expectedVersion`, ripianifica sulle righe attuali (le spunte date nel frattempo restano) e un
+  nuovo invio restituisce il risultato già applicato. Dispensa cambiata dopo l'anteprima → 409 e
+  nuova anteprima. Le righe spuntate conservano quantità e prezzo osservati: se il fabbisogno
+  cresce mostrano «da integrare», se sparisce passano in «già acquistato, non più necessario».
+  Spuntare non cambia la versione della lista, così non invalida un'anteprima aperta.
+- **Righe eliminabili**: quelle a mano e quelle «non più necessarie». Le righe da ricetta cambiano
+  solo cambiando ricette o dosi.
+- **Acquisti → dispensa** rimandato: la spunta non aggiunge scorte alla dispensa (eviterebbe il
+  doppio conteggio di §15.3 ma richiede un comando esplicito che non c'è ancora).
+- **Spunte offline**: restano sulla pagina come «non ancora salvate» e partono al ritorno della
+  connessione; niente bozza persistente dopo la chiusura (§15.5).
+- **Timer** solo da durate scritte nel testo dei passaggi («per 25 minuti», «25-30 minuti» →
+  limite inferiore, «un'ora e mezza») o inserite a mano. Salvati come istante di fine; il suono
+  parte solo dopo un gesto (avvio del timer) ed è sempre accompagnato da un avviso visivo.
+- **Avanzamento in cucina** per revisione: sul server con una sessione (`cooking_progress`),
+  altrimenti nella scheda. Una nuova revisione riparte dal suo primo passo.
+- **«Ho cucinato»**: `operationId` per scheda e ricetta (`sessionStorage`), lo stesso consumo
+  passa da `applyInventoryEvent` con `cook:<operationId>`, quindi record e scarico avvengono una
+  volta sola. Il consumo proposto è la quantità nota disponibile in dispensa; le scorte di
+  quantità ignota non sono scalate se non lo chiedi. Togliere un piatto dallo storico non
+  rimette gli ingredienti in dispensa.
+- **Esportazione** (`/me/export`) include liste (righe e selezioni), storico e avanzamento; la
+  cancellazione avviene a cascata con la sessione.
+
+## M6: prezzi automatici, limiti, conservazione, operatività (17/12/2026)
+
+Sul ramo `feat/m6-ops`, migrazione `0005_m6_ops`. Esito: **variante «prezzi manuali»**.
+L'adapter Open Prices c'è ed è provato, ma la fonte non supera il gate §11.8 nelle zone pilota
+(numeri in `docs/sources.md` (sezione «open-prices»)): resta `evaluating` con l'aggiornamento spento.
+
+### Open Prices e aggiornamento dei prezzi
+
+- **Contratto §20.8 rivisto**: `PriceProvider` ha `listContexts(area)` e
+  `observations(locationExternalId, productCodes, sinceDate)`; i risultati possono portare un
+  `failure` classificato (`temporary`, `rate_limited` con `retryAfterSeconds`, `blocked`,
+  `incompatible`). L'adapter demo risponde `unsupported` a entrambi.
+- **Tre interruttori, tutti necessari**: `PROVIDER_REFRESH_ENABLED=true` (ambiente),
+  `policy.refresh.enabled = true` nel registro in codice (il seed lo riapplica, quindi serve un
+  commit con le evidenze) e stato `enabled` nel database. Il seed non tocca mai lo stato dei
+  provider di prezzi: è l'interruttore d'emergenza dell'operatore (`ops.js provider-status`),
+  ricontrollato all'inizio di ogni job, così anche i job già in coda si fermano. Un `401`/`403`
+  o una risposta incomprensibile mette la fonte in `degraded` da sola.
+- **Job**: lo scheduler (all'avvio e ogni 10 minuti) accoda per ogni zona un job
+  `price_refresh.area` al giorno (dalle 05:00 di Roma più uno sfasamento fino a 1 h, chiave
+  `price-refresh-area:<fonte>:<zona>:<giorno>`); questo crea o aggiorna i negozi e accoda un
+  `price_refresh.place` per negozio (chiave con giorno e versione degli abbinamenti approvati).
+  Lo scheduler non riaccoda se esiste un job con la stessa chiave in **qualunque** stato: l'indice
+  unico della coda vale solo per i job in attesa o in corso.
+- **Gentilezza**: limitatore per fonte (10 richieste al minuto; oltre, il job è rimandato
+  senza consumare tentativi), `Retry-After` rispettato (minimo 30 s), backoff con jitter dei
+  job, User-Agent generico senza dati personali, timeout 15 s anche di inattività del socket
+  (il client sicuro aveva 5 s fissi: la prima richiesta non in cache di Open Prices ne impiega 7).
+- **Dati**: contesti e osservazioni hanno `external_id` con indice unico per provider (doppioni
+  impossibili anche rieseguendo); le osservazioni hanno `provenance` (jsonb) e `source_url`. La
+  data di Open Prices è senza ora: precisione «giorno», vale dall'inizio del giorno a Roma.
+  Finestra di 30 giorni. Si scartano i prezzi ambigui (al chilo, senza prezzo pieno,
+  «in scadenza», usato, altre valute…); uno sconto diventa un'offerta `modeled: false` sopra il
+  prezzo pieno.
+- **Prodotto ↔ ingrediente solo da revisione**: nuova tabella `provider_product_mappings`
+  (fonte, GTIN, ingrediente, stato `candidate`/`approved`/`rejected`, confezione, nota). Il file
+  `packages/db/seed-data/provider-mappings/open-prices.json` è la revisione; il seed lo applica e
+  porta a `rejected` i codici tolti. Solo gli `approved` diventano corrispondenze pubbliche usate
+  dal motore; una revisione che toglie un codice rimuove anche la sua corrispondenza.
+- **Attribuzione**: `PriceObservation.attribution` e `PurchaseLine.attribution` (contratti) con
+  nome, licenza e link; il sito la mostra accanto alla data nel costo e nel negozio, `/fonti`
+  aggiunge la riga ODbL e la data dell'ultimo aggiornamento. `toObservation(o, providerKeys)` ora
+  riceve le chiavi dei provider per decidere l'attribuzione.
+- **Colonne nuove su `price_providers`**: `last_failure_at` e `last_error` (solo il codice
+  classificato, mai URL o risposte).
+
+### Limiti contro gli abusi (§23.6)
+
+Contatori in memoria a finestra fissa, uno per processo (un solo processo `app` in produzione;
+con più repliche servirebbe un archivio condiviso). Chiave: il principal della sessione; senza
+sessione l'indirizzo del client. `X-Forwarded-For` (ultimo valore, quello scritto da Caddy) si
+usa solo con `TRUST_PROXY=true`. Superato il limite: `429` `RATE_LIMITED`, `retryable: true`,
+`Retry-After` in secondi e messaggio in italiano. `RATE_LIMIT_ENABLED=false` li spegne.
+
+| Azione | Limite | Nota |
+| --- | --- | --- |
+| Ogni scrittura API (POST/PUT/PATCH/DELETE) | 120/minuto | per principal, o per indirizzo |
+| Nuove sessioni ospite | 30/ora per indirizzo | solo richieste senza sessione |
+| `/auth/google/start` e callback | 20 ogni 10 minuti | |
+| Link da importare | **100/ora** per principal | spec: 40/ora |
+| Preventivi | 60/minuto per principal | come la spec |
+
+- **Scostamento import**: la selezione consigliata di GialloZafferano è di 41 link e un
+  utente deve poterla importare tutta in una volta; 100/ora ne lascia spazio per un secondo
+  tentativo. Resta il limite di 20 link per richiesta (M2). Ogni link conta una volta; la
+  ripetizione idempotente di una richiesta non conta di nuovo.
+- **Non limitati a parte**: le letture (ricerca compresa, spec 60/minuto). Per un sito privato
+  con pochi utenti le letture costano poco; si aggiunge se i log lo richiedono. Stanze e voti
+  non esistono ancora (M5).
+- I test d'integrazione mandano un `X-Forwarded-For` diverso per ogni client finto (il test
+  harness imposta `TRUST_PROXY=true`), così i limiti per indirizzo non si sommano tra test.
+
+### Conservazione (§23.7)
+
+Job `maintenance.retention` ogni giorno dalle 03:30 di Roma (chiave `retention:<giorno>`),
+cancellazioni a lotti (`ctid`, 500 righe; 100 per gli account), idempotente, log con soli
+conteggi (`"msg":"retention"`). `RETENTION_ENABLED=false` lo spegne; `ops.js retention` lo
+esegue subito.
+
+- **Ospiti**: cancellati se `expires_at` è passato **e** l'ultima attività è più vecchia di
+  `SESSION_IDLE_DAYS`. **Account**: lo stesso con `ACCOUNT_IDLE_DAYS` (730). Non si cancella mai
+  prima della scadenza promessa; gli operatori non si cancellano mai. Tutti i dati collegati
+  vanno via con la cascata.
+- Sessioni scadute o revocate da più di un giorno, tentativi di accesso e record di
+  idempotenza scaduti.
+- Job finiti, falliti o annullati da più di 7 giorni.
+- **Bozze d'importazione**: quelle salvate o scartate dopo 7 giorni (contengono il payload
+  grezzo: limite della spec); quelle **mai riviste dopo 30 giorni** (scostamento: un ospite non
+  deve perdere in una settimana una bozza che non ha ancora guardato). Lotti d'importazione dopo
+  30 giorni, se non hanno elementi in coda o in corso.
+- **Preventivi non collegati** dopo 30 giorni. «Non collegato» si scopre dal catalogo di
+  PostgreSQL: un preventivo a cui punta una qualunque chiave esterna (tranne i propri
+  `quote_links`) resta, così le liste della spesa di M4 lo conservano senza toccare questo job.
+- **Log tecnici**: `compose.prod.yml` limita i log di ogni servizio a 5 file da 10 MB (driver
+  `local`): un limite di spazio, non di giorni; con il traffico previsto copre ben più di 14
+  giorni, che è un'approssimazione accettata della spec.
+- **Backup**: conservano i dati cancellati fino a `BACKUP_KEEP_DAYS` (14). Dopo un ripristino
+  si esegue subito `ops.js retention` (scritto in `docs/deploy.md`); non teniamo un registro
+  delle cancellazioni da riapplicare.
+
+### Operatività
+
+- `/health` invariato (solo processo). Nuovo `/health/ready` (alias `/ready`): interroga il
+  database entro 2 s, `503` `not_ready` se non risponde; mai fonti esterne.
+- Ogni job scrive una riga strutturata `"msg":"job"` (id, tipo, tentativo, esito, durata,
+  codice d'errore), `warn` per fallimenti e ultimi tentativi; refresh e pulizia aggiungono le
+  loro righe con soli conteggi.
+- **Comandi operatore** (§22.6) in `apps/api/src/cli/ops.ts`, bundlati come `dist/ops.js`:
+  `providers`, `provider-status`, `refresh`, `coverage`, `failed-jobs`, `retry-job`,
+  `retention`. Non c'è un pannello web per l'operatore: per pochi utenti basta la riga di
+  comando nel container.
+- Un unico worker (`createJobRuntime`) esegue importazioni, aggiornamento prezzi e pulizia.
+
+### Pacchetto del sito
+
+Le 14 pagine non di primo piano sono caricate con `React.lazy` (helper in `router.tsx`, con
+`<Loading />` come attesa); shell, home, «in arrivo» e 404 restano nel pacchetto principale,
+che passa da circa 625 kB a **381 kB** (120 kB gzip). `AccountUI` importa i tipi dei contratti
+solo come tipi e controlla gli esiti di accesso con `Object.hasOwn`, così Zod non finisce nella
+shell. Nuove pagine (M4, M5) vanno aggiunte nello stesso modo.
+
+## Revisione finale di sicurezza e correttezza (17/12/2026)
+
+- **Password del database in produzione**: non sta più dentro `DATABASE_URL`, passa come
+  `PGPASSWORD`. Una password generata con `/`, `+` o `=` rendeva l'URL non valido e l'app non
+  partiva. La guida suggerisce `openssl rand -hex 32`.
+- **Log**: degli errori del database si registrano solo nome, codice, vincolo e tabella, mai il
+  messaggio con i parametri, che può contenere email, nomi o note.
+  - Caddy non scrive nel log di accesso i parametri `code` e `state` del ritorno da Google, né le
+    ricerche `q`.
+- **Esportazione dei dati**: include il contenuto di ogni dispensa, non solo il nome.
+- **Deploy senza pagine rotte**:
+  - un file `/assets/*` mancante risponde 404 invece della pagina HTML;
+  - l'HTML non va in cache;
+  - se dopo un aggiornamento una parte del sito non si carica, la pagina si ricarica da sola, al
+    massimo una volta al minuto.
+- **Licenza ODbL**: le righe delle liste della spesa e il testo copiato della lista citano fonte e
+  licenza dei prezzi di Open Prices, come i preventivi.
+- **Punti aperti** (decisioni della proprietaria, non difetti):
+  - i backup in `./backups` sono leggibili da tutti gli utenti del VPS: restringerli richiede di
+    scegliere chi li copia fuori;
+  - due host GialloZafferano con lo stesso id esterno fanno fallire il salvataggio dell'import:
+    è un caso raro;
+  - il totale della lista conta anche le righe già spuntate;
+  - le anteprime di ricalcolo delle liste si cancellano solo con l'account.
+
+
+## Scelte tecniche di M5 (stanze di gruppo e ruota della fortuna)
+
+Migrazione unica `0006_rooms`: `rooms`, `room_invites`, `room_members`, `room_shared_items`,
+`room_recipe_shares`, `rounds`, `round_members`, `round_candidates`, `votes`, `wheel_picks`,
+`wheel_draws` e `shopping_lists.room_id`. Logica pura in `packages/domain/src/rooms/`
+(risultati, quorum congelato, spareggio, vincoli; fixture F), API in `apps/api/src/routes/rooms.ts`
+con servizio e vista in `apps/api/src/rooms/`, pagine in `apps/web/src/features/rooms/`.
+
+- **Inviti**: 24 byte casuali in base64url (192 bit); il server salva solo lo SHA-256. Il link è
+  `/invito#<token>`: il token sta nel frammento, quindi non arriva mai al server nelle richieste di
+  pagina né nei log, e la pagina lo toglie subito dalla barra degli indirizzi (resta nella scheda
+  in `sessionStorage` finché non si entra). Le rotte sono `POST /rooms/invite-preview` e
+  `POST /rooms/join` (il token da solo identifica la stanza) invece di `/rooms/:id/join` della
+  spec; `/invito/:roomId` resta come alias. Il «codice» dell'invito è lo stesso token, incollabile
+  in `/gruppi`; niente QR in R1 (nessuna libreria).
+- **Il link esiste solo nel browser dell'host** (`localStorage`), perché il server non conosce il
+  token in chiaro. Da un altro dispositivo l'host ne crea uno nuovo, che sostituisce il vecchio.
+  Ripetere la creazione con la stessa Idempotency-Key restituisce la stessa stanza con un token
+  nuovo (il vecchio è revocato).
+- **Ruoli**: chi crea è host; chi entra con l'invito è sempre `member`, mai promosso. Togliere
+  qualcuno lo segna `removed` e non può rientrare con lo stesso invito; chi esce (`left`) può
+  rientrare. L'host che esce chiude la stanza (§14.2): non c'è passaggio di ruolo in R1.
+- **Vincoli della stanza**: in R1 sono tutti rigidi e scritti esplicitamente all'ingresso o in
+  «Per te» (dieta vegetariana/vegana, ingredienti esclusi), perché non esistono ancora preferenze
+  personali da copiare. Il controllo della dieta è editoriale per reparto (carne e pesce non sono
+  vegetariani; latticini, uova e miele non sono vegani, lievito escluso). Ingredienti non
+  riconosciuti o facoltativi che violano un vincolo rendono la ricetta «da verificare», non
+  compatibile. Gli altri vedono solo l'unione dei vincoli (all'host), mai chi ha messo cosa.
+- **Disponibilità condivisa**: copia esplicita di righe scelte della propria dispensa
+  (`room_shared_items`) invece di `room_pantry_snapshots`; nessuna dispensa viene letta senza
+  quella scelta. Gli altri vedono ingredienti aggregati senza nomi. Le copie entrano nel round
+  successivo: il round congela le sue.
+- **Round**: congela membri attivi, vincoli aggregati, impostazioni, disponibilità condivisa,
+  candidati (1–12; sotto 3 l'interfaccia lo sconsiglia) e un preventivo per candidato calcolato
+  come host con la disponibilità condivisa. Chi entra durante il voto aspetta il round dopo.
+  Invalidano il round: cambio di impostazioni o di modo, vincoli di un membro incluso diversi da
+  quelli congelati, uscita di un votante (il quorum non si completerebbe più).
+- **Voti**: un record per membro e candidato con la sua versione (`expectedVoteVersion`, 0 per il
+  primo); lo stesso valore ripetuto restituisce il voto esistente, una versione vecchia dà 409. I
+  voti non cambiano la versione della stanza. Gli esiti si calcolano sul server
+  (`RESULT_RULES_VERSION = 1`); l'interfaccia mostra la classifica solo quando hanno votato tutti
+  (prima nessun piatto è sceglibile e una classifica parziale influenzerebbe gli altri).
+- **Scelta finale**: solo l'host, solo esiti «unanime» o «compromesso», con il `quoteId` del
+  candidato. Il server ricalcola nel contesto congelato: se cambia il rispetto del budget → 409
+  `QUOTE_CHANGED` con `requiresNewRound`; se cambia solo il totale → nuovo preventivo salvato e
+  409 `QUOTE_CHANGED` con i dettagli, e la scelta si conferma con il nuovo `quoteId`.
+- **Versione della stanza e azioni dell'host**: la versione sale anche quando qualcuno entra,
+  sceglie un piatto o condivide, il che non dice niente su cosa ha deciso l'host. Per avviare un
+  round, scegliere o salvare le impostazioni il sito riprova una volta con la versione indicata
+  dal 409; gli altri conflitti (stanza chiusa, round sparito, voto vecchio) restano errori.
+- **Lista condivisa**: una per stanza, di proprietà dell'host, nascosta da `/liste`. Nasce con la
+  scelta (o con «Aggiungi alla lista» del vincitore della ruota) e si ripianifica in modo
+  additivo, senza anteprima. Tutti spuntano, aggiungono righe e scrivono note o prezzo pagato;
+  reparti e righe da togliere restano all'host (403 per gli altri). Ogni riga ha la sua versione
+  (409 «Qualcuno ha appena cambiato questa riga…»). Chiunque può copiarla tra le proprie liste
+  (la spec dice l'host); le ricette non visibili a chi copia perdono il collegamento. Il
+  ricalcolo delle dosi della lista di stanza è rimandato.
+- **Sincronizzazione** a polling (TanStack Query): stanza ogni 3 s e lista ogni 4 s, solo con la
+  scheda visibile, con ritardo crescente fino a 30 s dopo errori e stop su stanza chiusa o
+  scaduta. `GET /rooms/:id` ha un ETag sul corpo: una stanza ferma risponde 304. Niente websocket.
+- **Scadenza** derivata da `expires_at` (`ROOM_TTL_HOURS`, default 72): la stanza scaduta o
+  chiusa resta leggibile, ogni scrittura risponde 410. La cancellazione delle stanze scadute
+  spetta al job di pulizia di M6.
+- **Ruota della fortuna** come modo della stanza: ogni membro mette un solo piatto (ricetta
+  visibile o condivisa, oppure testo fino a 80 caratteri; una ricetta privata scelta viene
+  condivisa nella stanza). Gira solo l'host, con almeno due piatti e la conferma se manca
+  qualcuno. Il server estrae una volta (`pickWheelIndex` con `crypto.randomInt`), salva voci e
+  indice, e `expectedDraws` rende innocui doppio tocco e ripetizioni. «Rigira» è una nuova
+  estrazione, visibile nello storico «I giri» (ultime 20, dalla più recente). Chi apre la pagina
+  dopo un'estrazione vede il risultato senza animazione. I nomi accanto ai piatti sono visibili a
+  tutti (è il gioco). Un vincitore scritto a mano non va in lista.
+- **Ordine dei membri** stabile ovunque (elenco, avanzamento, spicchi): host, poi ordine di
+  ingresso.
+- **Esportazione**: `/me/export` include le proprie partecipazioni (nome, vincoli, ingredienti
+  condivisi, voti, piatto della ruota), mai nomi o voti degli altri. Cancellare i dati cancella le
+  partecipazioni e le stanze create (a cascata).
+- **Unione ospite → account**: se ospite e account sono nella stessa stanza resta una sola
+  partecipazione (quella dell'host se uno dei due lo è), poi le altre passano all'account.
+- **Rimandati**: «sorteggia tra i pari merito» (§14.5), QR dell'invito, passaggio del ruolo di
+  host, anteprima e ricalcolo delle dosi della lista di stanza, limiti di frequenza su
+  `invite-preview` e `join` (li aggiunge M6 con gli altri rate limit).
+
+## Rifinitura grafica (17/12/2026)
+
+Viola come colore del marchio, arancione per l'azione principale di ogni schermata.
+
+- **Font**: sempre e solo font di sistema (§6.1), ma con i nomi espliciti prima di `system-ui`
+  (`-apple-system`, `Segoe UI`, `Roboto`, `Noto Sans`…). Su alcuni Linux `system-ui` sceglieva un
+  font cinese senza grassetto e i titoli uscivano sottili.
+- **Arancione pieno**: nuovo token `--accent-fill` / `--on-accent-fill` per i pulsanti arancioni
+  (testo scuro su arancione chiaro in entrambi i temi), verificato in `contrast.test.ts`. `--accent`
+  resta il colore del testo in evidenza; nel tema chiaro passa da `#a8461a` a `#b4481a`, sempre AA.
+- **Immagini delle ricette**: senza foto utilizzabile mostriamo un segnaposto per categoria (emoji
+  su sfondo viola/arancione), mai un'immagine generata del piatto.
+- **Icona e manifest**: logo (una ciotola con un punto di domanda al posto del vapore) in SVG,
+  PNG 192/512 e `apple-touch-icon` generati dallo stesso SVG; `manifest.webmanifest` con
+  `display: standalone` e `theme-color` per tema.
+- **Lista della spesa**: «Rinomina», «Archivia» ed «Elimina» stanno sotto «Gestisci lista»; «Copia
+  testo» e «Stampa» restano visibili.

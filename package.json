@@ -18,6 +18,7 @@
     "db:generate": "pnpm --filter @boh/db generate",
     "db:migrate": "pnpm --filter @boh/db migrate",
     "db:seed": "pnpm --filter @boh/db seed",
+    "ops": "pnpm --filter @boh/api ops",
     "check": "pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {

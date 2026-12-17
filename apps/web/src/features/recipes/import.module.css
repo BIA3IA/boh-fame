@@ -1,0 +1,488 @@
+/* URL import (spec §8): paste + progress on the left, curated selection on the right. */
+.grid {
+  display: grid;
+  gap: var(--space-5);
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+}
+
+.main,
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.cardTitle {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  margin: 0 0 var(--space-1);
+}
+
+.paste,
+.panel,
+.ownCard {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+@media (min-width: 600px) {
+  .paste,
+  .panel {
+    padding: var(--space-5);
+  }
+}
+
+.textarea {
+  padding: var(--space-3);
+  min-height: 8.5rem;
+  line-height: 1.5;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9375rem;
+}
+
+.pasteFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+/* Curated selection: the one warm, inviting block of the page. */
+.selection {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-l);
+  padding: var(--space-5) var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  background:
+    radial-gradient(120% 80% at 100% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%),
+    radial-gradient(120% 90% at 0% 100%, color-mix(in srgb, var(--primary) 20%, transparent), transparent 55%),
+    var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--accent);
+  font-weight: 750;
+  font-size: 0.8125rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.selectionText {
+  margin: 0;
+}
+
+.selectionButton {
+  width: 100%;
+  margin-top: var(--space-2);
+}
+
+.details summary {
+  cursor: pointer;
+  color: var(--primary);
+  font-weight: 650;
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+}
+
+.selectionList {
+  margin: 0;
+  padding: 0 0 0 var(--space-4);
+  columns: 2;
+  column-gap: var(--space-4);
+  font-size: 0.9375rem;
+  color: var(--text-muted);
+}
+
+.selectionList li {
+  break-inside: avoid;
+  margin-bottom: 2px;
+}
+
+.fineprint {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+/* Progress */
+.progressAnchor {
+  scroll-margin-top: var(--space-4);
+}
+
+.progressAnchor:empty {
+  display: none;
+}
+
+.panelHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.panelTitle {
+  font-size: 1.25rem;
+  margin: 0 0 2px;
+}
+
+.progress {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.progressBar {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  transition: width 400ms ease;
+}
+
+.summary {
+  margin: 0;
+}
+
+.sumReady {
+  color: var(--primary);
+  font-weight: 650;
+}
+
+.sumFailed {
+  color: var(--danger);
+  font-weight: 650;
+}
+
+.items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.item {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  justify-self: center;
+}
+
+.item[data-status="running"] .dot {
+  background: var(--accent);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.item[data-status="ready"] .dot {
+  background: var(--primary);
+}
+
+.item[data-status="imported"] .dot,
+.item[data-status="duplicate"] .dot {
+  background: var(--success);
+}
+
+.item[data-status="failed"] .dot {
+  background: var(--danger);
+}
+
+.item[data-status="cancelled"] .dot,
+.item[data-status="queued"] .dot {
+  background: transparent;
+  border: 2px solid var(--text-muted);
+}
+
+@keyframes pulse {
+  50% {
+    transform: scale(1.5);
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item[data-status="running"] .dot {
+    animation: none;
+  }
+  .progressBar {
+    transition: none;
+  }
+}
+
+.itemBody {
+  min-width: 0;
+}
+
+.itemTitle {
+  margin: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.itemMeta {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.item[data-status="failed"] .statusText {
+  color: var(--danger);
+  font-weight: 650;
+}
+
+.item[data-status="ready"] .statusText {
+  color: var(--primary);
+  font-weight: 650;
+}
+
+.itemUrl {
+  margin: 0;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.itemUrl a {
+  color: var(--text-muted);
+}
+
+.itemAction {
+  display: flex;
+}
+
+@media (max-width: 520px) {
+  .item {
+    grid-template-columns: 14px minmax(0, 1fr);
+  }
+  .itemAction {
+    grid-column: 2;
+  }
+}
+
+/* Recent batches */
+.sectionTitle {
+  font-size: 1.125rem;
+}
+
+.recentList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.recentLink {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.recentLink:hover {
+  border-color: var(--primary);
+}
+
+.recentTitle {
+  font-weight: 650;
+}
+
+/* Draft review */
+.review {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.source {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  padding: var(--space-3);
+}
+
+.sourceImage {
+  width: 96px;
+  height: 96px;
+  flex: none;
+  object-fit: cover;
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+}
+
+.sourceText {
+  min-width: 0;
+}
+
+.sourceText p {
+  margin: 0;
+}
+
+.notes {
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+  background: color-mix(in srgb, var(--warning) 7%, var(--surface));
+  border-radius: var(--radius-l);
+  padding: var(--space-4);
+}
+
+.notes h2 {
+  font-size: 1.125rem;
+}
+
+.noteList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.note {
+  display: grid;
+  grid-template-columns: 1.5rem 1fr;
+  gap: var(--space-2);
+}
+
+.note::before {
+  content: "•";
+  color: var(--text-muted);
+  font-weight: 800;
+  text-align: center;
+}
+
+.note[data-level="warning"]::before {
+  content: "!";
+  color: var(--warning);
+}
+
+.back {
+  display: inline-block;
+  margin-bottom: var(--space-3);
+}
+
+/* Video drafts (TikTok): link + caption, nothing rehosted. */
+.video {
+  display: grid;
+  gap: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  padding: var(--space-3);
+}
+
+.videoHead {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  min-width: 0;
+}
+
+.videoThumbLink {
+  position: relative;
+  flex: none;
+  display: block;
+}
+
+.videoThumb,
+.videoPlaceholder {
+  width: 72px;
+  height: 96px;
+  flex: none;
+  object-fit: cover;
+  border-radius: var(--radius-m);
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--primary) 35%, transparent), color-mix(in srgb, var(--accent) 30%, transparent)),
+    var(--surface-raised);
+}
+
+.videoPlaceholder {
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  font-size: 1.5rem;
+}
+
+.play {
+  position: absolute;
+  inset: auto 6px 6px auto;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 0.75rem;
+}
+
+.videoTitle {
+  margin: 0;
+  font-size: 1.0625rem;
+  overflow-wrap: anywhere;
+}
+
+.videoLink {
+  font-weight: 650;
+}
+
+.caption {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-3);
+}
+
+.caption summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.captionText {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-3);
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--surface-raised);
+  border-radius: var(--radius-m);
+  font-size: 0.9375rem;
+}

@@ -1,23 +1,34 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { AppError, errorBody } from "./http/errors.ts";
 import type { AppEnv, Deps } from "./http/env.ts";
-import { createLogger } from "./log.ts";
+import { createLogger, errorFields } from "./log.ts";
+import { authRoutes } from "./routes/auth.ts";
 import { metaRoutes } from "./routes/catalog-meta.ts";
+import { cookingRoutes } from "./routes/cooking.ts";
+import { importRoutes } from "./routes/imports.ts";
+import { listRoutes } from "./routes/lists.ts";
 import { pantryRoutes } from "./routes/pantries.ts";
+import { priceRoutes } from "./routes/prices.ts";
+import { quoteRoutes } from "./routes/quotes.ts";
 import { recipeRoutes } from "./routes/recipes.ts";
+import { roomRoutes } from "./routes/rooms.ts";
+import { searchRoutes } from "./routes/search.ts";
 import { sessionRoutes } from "./routes/session.ts";
 import { requireSameOrigin } from "./security/origin.ts";
+import { limitMutations, RateLimiter } from "./security/rate-limit.ts";
 import { loadSession } from "./security/session.ts";
 
 export function createApp(deps: Deps) {
   const log = createLogger(deps.config.LOG_LEVEL);
   const app = new Hono<AppEnv>();
+  const rateLimiter = deps.rateLimiter ?? new RateLimiter();
 
   app.use("*", async (c, next) => {
     c.set("deps", deps);
+    c.set("rateLimiter", rateLimiter);
     c.set("requestId", randomUUID());
     c.header("X-Request-Id", c.get("requestId"));
     const started = performance.now();
@@ -46,30 +57,47 @@ export function createApp(deps: Deps) {
     }),
   );
 
-  // Liveness never touches the database or providers (spec §24.4).
+  // Liveness never touches the database or providers (spec §24.4): a provider
+  // outage or a slow database must not get the container restarted.
   app.get("/health", (c) => c.json({ status: "ok" }));
-  app.get("/ready", async (c) => {
+  // Readiness: the database answers within 2 s. `/ready` is the older name.
+  const ready = async (c: Context<AppEnv>) => {
+    c.header("Cache-Control", "no-store");
     try {
-      await deps.db.execute(sql`select 1`);
-      return c.json({ status: "ready" });
+      await Promise.race([
+        deps.db.execute(sql`select 1`),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 2_000).unref()),
+      ]);
+      return c.json({ status: "ready", checks: { database: "ok" } });
     } catch {
-      return c.json({ status: "db_unavailable" }, 503);
+      return c.json({ status: "not_ready", checks: { database: "unavailable" } }, 503);
     }
-  });
+  };
+  app.get("/health/ready", ready);
+  app.get("/ready", ready);
 
   const api = new Hono<AppEnv>();
-  api.use("*", requireSameOrigin, loadSession);
+  // Abuse limits run after the session is known, so they are keyed by principal (spec §23.6).
+  api.use("*", requireSameOrigin, loadSession, limitMutations);
   api.route("/", sessionRoutes);
+  api.route("/", authRoutes());
   api.route("/", pantryRoutes);
   api.route("/", recipeRoutes);
+  api.route("/", importRoutes);
   api.route("/", metaRoutes);
+  api.route("/", priceRoutes);
+  api.route("/", quoteRoutes);
+  api.route("/", searchRoutes);
+  api.route("/", listRoutes);
+  api.route("/", cookingRoutes);
+  api.route("/", roomRoutes);
   // A mounted sub-app's notFound is ignored by the parent, so unknown API paths get an explicit catch-all.
   api.all("*", (c) => c.json(errorBody(c, new AppError(404, "NOT_FOUND", "Questa risorsa non esiste.")), 404));
   app.route("/api/v1", api);
 
   app.onError((err, c) => {
     if (err instanceof AppError) return c.json(errorBody(c, err), err.status);
-    log.error("unhandled", { requestId: c.get("requestId"), error: err instanceof Error ? err.message : String(err) });
+    log.error("unhandled", { requestId: c.get("requestId"), ...errorFields(err) });
     return c.json(errorBody(c, new AppError(500, "INTERNAL", "Qualcosa è andato storto da parte nostra. Riprova tra poco.", { retryable: true })), 500);
   });
 

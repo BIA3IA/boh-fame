@@ -7,6 +7,8 @@ export class ApiError extends Error {
   readonly fieldErrors: Record<string, string[]>;
   readonly currentVersion: number | undefined;
   readonly retryable: boolean;
+  /** Machine-readable extras of some errors (QUOTE_CHANGED carries the new quote). */
+  readonly details: Record<string, unknown>;
   constructor(
     status: number,
     code: ErrorCode | "NETWORK",
@@ -14,6 +16,7 @@ export class ApiError extends Error {
     fieldErrors: Record<string, string[]> = {},
     currentVersion?: number,
     retryable = false,
+    details: Record<string, unknown> = {},
   ) {
     super(message);
     this.name = "ApiError";
@@ -22,6 +25,7 @@ export class ApiError extends Error {
     this.fieldErrors = fieldErrors;
     this.currentVersion = currentVersion;
     this.retryable = retryable;
+    this.details = details;
   }
 }
 
@@ -57,7 +61,7 @@ export async function api<T>(
   }
   if (!res.ok) {
     const body = (data as ApiErrorBody | null)?.error;
-    if (body) throw new ApiError(res.status, body.code, body.message, body.fieldErrors ?? {}, body.currentVersion, body.retryable);
+    if (body) throw new ApiError(res.status, body.code, body.message, body.fieldErrors ?? {}, body.currentVersion, body.retryable, body.details ?? {});
     throw new ApiError(res.status, res.status >= 500 ? "DEPENDENCY_UNAVAILABLE" : "BAD_REQUEST", NETWORK_MESSAGE, {}, undefined, res.status >= 500);
   }
   return data as T;

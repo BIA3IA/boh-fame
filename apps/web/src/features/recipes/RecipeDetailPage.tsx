@@ -4,11 +4,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
-import { Badge, Card, PageHeader } from "../../components/ui/Page.tsx";
+import { Badge, PageHeader } from "../../components/ui/Page.tsx";
+import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { ensureGuestSession, queryKeys, recipeQuery } from "../../lib/queries.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
+import { ListActions } from "../lists/ListActions.tsx";
+import { CostPanel } from "../pricing/CostPanel.tsx";
 import f from "../forms.module.css";
 import { formatMinutes, yieldLabel } from "./format.ts";
 import { type IngredientChoices, IngredientList } from "./IngredientList.tsx";
@@ -17,9 +20,10 @@ import styles from "./detail.module.css";
 const UNIT_WORD = { servings: ["persona", "persone"], pieces: ["pezzo", "pezzi"], weight: ["g", "g"], unknown: ["", ""] } as const;
 const STEP = { servings: 1, pieces: 1, weight: 50, unknown: 1 } as const;
 
-function Attribution({ r }: { r: RecipeDetail }) {
-  if (r.isOwn) return <p className={styles.attribution}>La tua ricetta · visibile solo a te</p>;
+export function Attribution({ r }: { r: RecipeDetail }) {
+  if (r.isOwn && r.attribution.sourceKey === "own") return <p className={styles.attribution}>La tua ricetta · visibile solo a te</p>;
   if (r.attribution.sourceKey === "boh-fame") return <p className={styles.attribution}>Ricetta originale di Boh, fame.</p>;
+  // Imported recipes always credit the source, the author and the original link (spec §8.5).
   return (
     <p className={styles.attribution}>
       Da {r.attribution.sourceName}
@@ -28,15 +32,16 @@ function Attribution({ r }: { r: RecipeDetail }) {
         <>
           {" · "}
           <a href={r.attribution.url} target="_blank" rel="noopener noreferrer">
-            ricetta originale
+            {r.attribution.sourceKey === "tiktok" ? "video originale" : "ricetta originale"}
           </a>
         </>
       ) : null}
+      {r.isOwn ? " · importata, visibile solo a te" : null}
     </p>
   );
 }
 
-function Times({ r }: { r: RecipeDetail }) {
+export function Times({ r }: { r: RecipeDetail }) {
   const t = r.times;
   const rows: Array<[string, number | null]> = [
     ["Preparazione", t.prepMinutes],
@@ -161,10 +166,19 @@ export function RecipeDetailPage() {
     setParams(next, { replace: true });
   };
   const isOld = r.shownVersion.id !== r.currentVersion.id;
+  const cookParams = new URLSearchParams();
+  if (isOld) cookParams.set("versione", r.shownVersion.id);
+  if (target !== original) cookParams.set("dosi", target);
+  const cookHref = `/cucina/${r.id}${cookParams.size ? `?${cookParams}` : ""}`;
 
   return (
     <article>
+      {r.imageUrl && r.capabilities.canShowImage ? null : <RecipeArt categories={r.categories} className={styles.heroArt} />}
       <PageHeader title={r.title} lead={r.description ?? undefined}>
+        {r.imageUrl && r.capabilities.canShowImage ? (
+          // Linked from the source, never copied (spec §8.3): no referrer leaks to it.
+          <img className={styles.photo} src={r.imageUrl} alt={r.imageAlt ?? ""} referrerPolicy="no-referrer" loading="lazy" />
+        ) : null}
         <Attribution r={r} />
         <div className={styles.tags}>
           {r.categories.map((c) => (
@@ -206,16 +220,19 @@ export function RecipeDetailPage() {
               ))}
             </ul>
           </details>
-          <Card as="section">
-            <h3 className={styles.costTitle}>Costo</h3>
-            <p className={f.hint}>
-              Non ancora calcolato: costi e budget arrivano con i prezzi del negozio scelto (milestone M3). Non mostriamo cifre inventate.
-            </p>
-          </Card>
+          <CostPanel recipe={r} target={target} choices={choices} />
+          <ListActions recipe={r} target={target} choices={choices} />
         </section>
 
         <section aria-labelledby="steps-title" className={styles.stepsCol}>
-          <h2 id="steps-title">Procedimento</h2>
+          <div className={styles.stepsHead}>
+            <h2 id="steps-title">Procedimento</h2>
+            {r.steps && r.steps.length > 0 ? (
+              <ButtonLink to={cookHref} variant="secondary">
+                <span aria-hidden="true">▶</span> Cucina passo passo
+              </ButtonLink>
+            ) : null}
+          </div>
           {r.steps === null ? (
             <p>
               La fonte non permette di mostrare il procedimento qui.{" "}
@@ -244,7 +261,13 @@ export function RecipeDetailPage() {
       </div>
 
       <section aria-label="Azioni" className={styles.actions}>
-        <Button variant={r.isFavorite ? "secondary" : "primary"} disabled={favorite.isPending} onClick={() => favorite.mutate(!r.isFavorite)}>
+        <ButtonLink to={cookHref} variant="accent" size="large">
+          Cucina
+        </ButtonLink>
+        <Button variant="secondary" size="large" disabled={favorite.isPending} onClick={() => favorite.mutate(!r.isFavorite)}>
+          <span aria-hidden="true" className={styles.heart}>
+            {r.isFavorite ? "♥" : "♡"}
+          </span>
           {r.isFavorite ? "Togli dai preferiti" : "Aggiungi ai preferiti"}
         </Button>
         {r.capabilities.canEdit && !isOld ? (

@@ -1,0 +1,144 @@
+import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type Department, type ItemPatch, type ShoppingItem } from "@boh/contracts";
+import { useId, useState } from "react";
+import { Button } from "../../components/ui/Button.tsx";
+import { Badge } from "../../components/ui/Page.tsx";
+import { cap } from "../../lib/text.ts";
+import f from "../forms.module.css";
+import { euro, parseEuroToCents, qtyLabel } from "../pricing/format.ts";
+import { PriceCredit } from "../pricing/PriceCredit.tsx";
+import { costText, needText, productText, UNCERTAINTY } from "./text.ts";
+import styles from "./lists.module.css";
+
+export function ItemRow({
+  item,
+  checked,
+  pending,
+  showRecipes,
+  onCheck,
+  onPatch,
+  onDelete,
+  busy,
+  canEditDepartment = true,
+}: {
+  item: ShoppingItem;
+  checked: boolean;
+  pending: boolean;
+  showRecipes: boolean;
+  onCheck: (checked: boolean) => void;
+  onPatch: (patch: Omit<ItemPatch, "expectedVersion">) => Promise<unknown>;
+  onDelete: (() => void) | null;
+  busy: boolean;
+  /** Shared room lists: only the host changes the structure (spec §15.4). */
+  canEditDepartment?: boolean;
+}) {
+  const id = useId();
+  const [editing, setEditing] = useState(false);
+  const [note, setNote] = useState(item.note ?? "");
+  const [department, setDepartment] = useState<Department>(item.department);
+  const [paid, setPaid] = useState(item.paidCents !== null ? (item.paidCents / 100).toFixed(2).replace(".", ",") : "");
+  const paidInvalid = paid.trim() !== "" && parseEuroToCents(paid) === null;
+  const product = productText(item);
+  const need = needText(item);
+  const cost = costText(item);
+  const uncertainty = item.content?.uncertainty;
+  const notNeeded = item.state === "not_needed";
+
+  return (
+    <li className={styles.item} data-checked={checked || undefined} data-pending={pending || undefined}>
+      <div className={styles.itemMain}>
+        <input
+          id={`${id}-check`}
+          type="checkbox"
+          className={styles.checkbox}
+          checked={checked}
+          onChange={(e) => onCheck(e.target.checked)}
+          aria-describedby={`${id}-detail`}
+        />
+        <label htmlFor={`${id}-check`} className={styles.itemLabel}>
+          <span className={styles.itemName}>{cap(item.name)}</span>
+          <span id={`${id}-detail`} className={styles.itemDetail}>
+            {product ? <span>{product}</span> : null}
+            {item.content?.product?.attribution ? (
+              <span className={styles.muted}>
+                <PriceCredit attribution={item.content.product.attribution} prefix="prezzo da " />
+              </span>
+            ) : null}
+            {need ? <span className={styles.muted}>{need}</span> : null}
+            {uncertainty ? <span className={styles.warn}>{UNCERTAINTY[uncertainty]}</span> : null}
+            {showRecipes && item.content && item.content.recipes.length > 0 ? (
+              <span className={styles.muted}>per {item.content.recipes.map((r) => r.title).join(", ")}</span>
+            ) : null}
+            {item.origin === "manual" ? <span className={styles.muted}>aggiunta a mano</span> : null}
+            {item.note ? <span className={styles.note}>«{item.note}»</span> : null}
+            {item.paidCents !== null ? <span className={styles.muted}>pagato {euro(item.paidCents)}</span> : null}
+            {pending ? <span className={styles.warn}>non ancora salvato</span> : null}
+          </span>
+        </label>
+        <div className={styles.itemSide}>
+          {cost && !notNeeded ? <span className={styles.itemCost}>{cost}</span> : null}
+          {item.topUp ? <Badge tone="warning">da integrare +{qtyLabel(item.topUp)}</Badge> : null}
+          <button
+            type="button"
+            className={styles.more}
+            aria-expanded={editing}
+            aria-controls={`${id}-edit`}
+            aria-label={`Modifica ${item.name}`}
+            onClick={() => setEditing((v) => !v)}
+          >
+            ⋯
+          </button>
+        </div>
+      </div>
+      {editing ? (
+        <form
+          id={`${id}-edit`}
+          className={styles.itemEdit}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (paidInvalid) return;
+            void onPatch({ note: note.trim() || null, ...(canEditDepartment ? { department } : {}), paidCents: paid.trim() ? parseEuroToCents(paid) : null }).then(() => setEditing(false));
+          }}
+        >
+          <div className={f.field}>
+            <label className={f.label} htmlFor={`${id}-note`}>
+              Nota
+            </label>
+            <input id={`${id}-note`} className={f.input} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="es. quella integrale" />
+          </div>
+          {canEditDepartment ? <div className={f.field}>
+            <label className={f.label} htmlFor={`${id}-dep`}>
+              Reparto
+            </label>
+            <select id={`${id}-dep`} className={f.input} value={department} onChange={(e) => setDepartment(e.target.value as Department)}>
+              {DEPARTMENT_ORDER.map((d) => (
+                <option key={d} value={d}>
+                  {DEPARTMENT_LABELS[d]}
+                </option>
+              ))}
+            </select>
+          </div> : null}
+          <div className={f.field}>
+            <label className={f.label} htmlFor={`${id}-paid`}>
+              Prezzo pagato (facoltativo, €)
+            </label>
+            <input id={`${id}-paid`} className={f.input} inputMode="decimal" value={paid} aria-invalid={paidInvalid} onChange={(e) => setPaid(e.target.value)} />
+            <p className={f.hint}>Resta nella lista: non cambia i prezzi del negozio.</p>
+          </div>
+          <div className={f.actions}>
+            <Button type="submit" disabled={busy || paidInvalid}>
+              Salva
+            </Button>
+            <Button variant="secondary" onClick={() => setEditing(false)}>
+              Annulla
+            </Button>
+            {onDelete ? (
+              <Button variant="danger" onClick={onDelete} disabled={busy}>
+                Togli dalla lista
+              </Button>
+            ) : null}
+          </div>
+        </form>
+      ) : null}
+    </li>
+  );
+}

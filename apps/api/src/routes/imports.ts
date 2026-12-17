@@ -1,0 +1,511 @@
+import { createHash } from "node:crypto";
+import {
+  CommitDraftRequest,
+  type CommitDraftResponse,
+  CreateImportRequest,
+  type ErrorCode,
+  type FieldResolution,
+  type ImportBatch,
+  type ImportBatchList,
+  type ImportBatchSummary,
+  type ImportCounts,
+  type ImportItem,
+  ImportLimits,
+  type ImportSelectionKey,
+  type ImportSelectionList,
+  PatchDraftRequest,
+  RecipeInput,
+  RecipeLimits,
+  type RecipeDraft,
+  RetryImportRequest,
+  type ReviewNote,
+} from "@boh/contracts";
+import { getImportSelection, IMPORT_SELECTIONS, recipeContentHash, saveRecipeVersion, schema as s, slugify, type Database } from "@boh/db";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { IMPORT_JOB_TYPE, sourceAllowsImport, sourceForHost } from "../import/pipeline.ts";
+import { JSONLD_ADAPTER_VERSION, normalizePageUrl } from "../import/jsonld.ts";
+import { IMPORT_MESSAGES } from "../import/messages.ts";
+import { parseTargetUrl, SafeFetchError, validateTarget } from "../import/safe-fetch.ts";
+import { normalizeTikTokInput, TIKTOK_SOURCE_KEY } from "../import/tiktok.ts";
+import { AppError, notFound, versionConflict } from "../http/errors.ts";
+import type { AppEnv } from "../http/env.ts";
+import { jsonBody, uuidParam } from "../http/validate.ts";
+import { withIdempotency } from "../security/idempotency.ts";
+import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
+import { requireSession } from "../security/session.ts";
+
+/**
+ * URL import (spec §8, §20.3). Only the qualified importer fetches, and only in
+ * the worker: these routes validate, queue and report. Everything is private to
+ * the session principal; foreign or malformed ids answer 404.
+ */
+
+type ItemInsert = typeof s.importItems.$inferInsert;
+type SourceRow = typeof s.recipeSources.$inferSelect;
+
+/** Static checks done at request time, so unsupported or unsafe links never reach the worker (AC-10, AC-48). */
+function classifyInput(raw: string, sources: SourceRow[]): { url: string; sourceId: string | null; failure: { code: ErrorCode; message: string } | null } {
+  let url: URL;
+  try {
+    url = parseTargetUrl(raw);
+  } catch {
+    return { url: raw, sourceId: null, failure: { code: "VALIDATION_FAILED", message: IMPORT_MESSAGES.invalidUrl } };
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:")
+    return { url: raw, sourceId: null, failure: { code: "VALIDATION_FAILED", message: IMPORT_MESSAGES.invalidUrl } };
+  const source = sourceForHost(sources, url.hostname);
+  let normalized = normalizePageUrl(url);
+  if (source?.key === TIKTOK_SOURCE_KEY && url.protocol === "https:") {
+    // Only video links (or share short links): every query parameter on TikTok is tracking.
+    const tiktok = normalizeTikTokInput(url);
+    if (!tiktok) return { url: normalized, sourceId: source.id, failure: { code: "UNSUPPORTED_SOURCE", message: IMPORT_MESSAGES.tiktokNotVideo } };
+    normalized = tiktok;
+  }
+  try {
+    validateTarget(url, source?.allowedHosts ?? [url.hostname.toLowerCase()]);
+  } catch (err) {
+    if (err instanceof SafeFetchError) return { url: normalized, sourceId: source?.id ?? null, failure: { code: "FETCH_BLOCKED", message: IMPORT_MESSAGES.unsafeUrl } };
+    throw err;
+  }
+  if (!source) return { url: normalized, sourceId: null, failure: { code: "UNSUPPORTED_SOURCE", message: IMPORT_MESSAGES.unsupported } };
+  if (!sourceAllowsImport(source)) return { url: normalized, sourceId: source.id, failure: { code: "SOURCE_DISABLED", message: IMPORT_MESSAGES.disabled(source.name) } };
+  return { url: normalized, sourceId: source.id, failure: null };
+}
+
+function batchStatus(counts: ImportCounts, cancelledAt: Date | null): ImportBatchSummary["status"] {
+  if (counts.pending > 0) return "running";
+  return cancelledAt ? "cancelled" : "done";
+}
+
+function countItems(statuses: string[]): ImportCounts {
+  const c: ImportCounts = { total: statuses.length, pending: 0, ready: 0, imported: 0, duplicate: 0, failed: 0, cancelled: 0 };
+  for (const st of statuses) {
+    if (st === "queued" || st === "running") c.pending++;
+    else if (st === "ready") c.ready++;
+    else if (st === "imported") c.imported++;
+    else if (st === "duplicate") c.duplicate++;
+    else if (st === "failed") c.failed++;
+    else if (st === "cancelled") c.cancelled++;
+  }
+  return c;
+}
+
+export async function loadBatch(db: Database, batchId: string, principalId: string): Promise<ImportBatch | null> {
+  const [batch] = await db
+    .select()
+    .from(s.importBatches)
+    .where(and(eq(s.importBatches.id, batchId), eq(s.importBatches.ownerPrincipalId, principalId)));
+  if (!batch) return null;
+  const rows = await db
+    .select({
+      item: s.importItems,
+      sourceName: s.recipeSources.name,
+      draftTitle: sql<string | null>`${s.recipeDrafts.recipe}->>'title'`,
+      updatesExisting: sql<boolean>`${s.recipeDrafts.existingRecipeId} is not null`,
+      recipeTitle: s.recipeVersions.title,
+    })
+    .from(s.importItems)
+    .leftJoin(s.recipeSources, eq(s.recipeSources.id, s.importItems.sourceId))
+    .leftJoin(s.recipeDrafts, eq(s.recipeDrafts.id, s.importItems.draftId))
+    .leftJoin(s.recipes, and(eq(s.recipes.id, s.importItems.recipeId), eq(s.recipes.ownerPrincipalId, principalId)))
+    .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+    .where(eq(s.importItems.batchId, batchId))
+    .orderBy(s.importItems.position);
+  const items: ImportItem[] = rows.map(({ item, sourceName, draftTitle, updatesExisting, recipeTitle }) => ({
+    id: item.id,
+    position: item.position,
+    url: item.inputUrl,
+    status: item.status,
+    errorCode: (item.errorCode as ErrorCode | null) ?? null,
+    message: item.errorMessage,
+    retryable: item.status === "failed" && item.retryable,
+    sourceName: sourceName ?? null,
+    title: recipeTitle ?? draftTitle ?? null,
+    draftId: item.draftId,
+    recipeId: item.recipeId,
+    updatesExisting: item.status === "ready" && !!updatesExisting,
+    updatedAt: item.updatedAt.toISOString(),
+  }));
+  const counts = countItems(items.map((i) => i.status));
+  return {
+    id: batch.id,
+    status: batchStatus(counts, batch.cancelledAt),
+    selection: (batch.selection as ImportSelectionKey | null) ?? null,
+    counts,
+    createdAt: batch.createdAt.toISOString(),
+    items,
+  };
+}
+
+async function enqueueItems(tx: Parameters<Parameters<Database["transaction"]>[0]>[0], itemIds: string[]) {
+  for (const [i, itemId] of itemIds.entries()) {
+    const [job] = await tx
+      .insert(s.jobs)
+      // Staggered by a millisecond so items run in the order they were pasted.
+      .values({ type: IMPORT_JOB_TYPE, payload: { itemId }, dedupeKey: `import-item:${itemId}`, maxAttempts: 3, runAt: sql`now() + ${i} * interval '1 millisecond'` })
+      .onConflictDoNothing()
+      .returning({ id: s.jobs.id });
+    if (job) await tx.update(s.importItems).set({ jobId: job.id }).where(eq(s.importItems.id, itemId));
+  }
+}
+
+function etagOf(body: unknown): string {
+  return `"${createHash("sha256").update(JSON.stringify(body)).digest("base64url").slice(0, 27)}"`;
+}
+
+async function requireDraft(db: Database, id: string, principalId: string) {
+  const [row] = await db
+    .select({ draft: s.recipeDrafts, source: s.recipeSources, batchId: s.importItems.batchId })
+    .from(s.recipeDrafts)
+    .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipeDrafts.sourceId))
+    .leftJoin(s.importItems, eq(s.importItems.id, s.recipeDrafts.importItemId))
+    .where(and(eq(s.recipeDrafts.id, id), eq(s.recipeDrafts.ownerPrincipalId, principalId)));
+  if (!row) throw notFound();
+  return row;
+}
+
+function toDraft(row: Awaited<ReturnType<typeof requireDraft>>): RecipeDraft {
+  const d = row.draft;
+  return {
+    id: d.id,
+    version: d.version,
+    status: d.status,
+    sourceKey: row.source.key,
+    sourceName: row.source.name,
+    canonicalUrl: d.canonicalUrl,
+    author: d.author,
+    imageUrl: d.imageUrl,
+    recipe: d.recipe,
+    resolutions: d.resolutions as Record<string, FieldResolution>,
+    notes: d.notes as ReviewNote[],
+    existingRecipeId: d.existingRecipeId,
+    committedRecipeId: d.committedRecipeId,
+    importedAt: d.createdAt.toISOString(),
+    batchId: row.batchId ?? null,
+    video: (d.extracted as { video?: RecipeDraft["video"] }).video ?? null,
+  };
+}
+
+const committedAlready = () => new AppError(409, "VERSION_CONFLICT", "Questa bozza è già stata salvata tra le tue ricette.");
+
+export const importRoutes = new Hono<AppEnv>()
+  .get("/recipe-imports/selections", async (c) => {
+    const { db } = c.get("deps");
+    const sources = await db.select().from(s.recipeSources);
+    const body: ImportSelectionList = {
+      items: IMPORT_SELECTIONS.map((sel) => {
+        const src = sources.find((x) => x.key === sel.sourceKey);
+        return {
+          key: sel.key,
+          title: sel.title,
+          description: sel.description,
+          sourceName: src?.name ?? sel.sourceKey,
+          available: !!src && sourceAllowsImport(src),
+          recipes: sel.recipes.map((r) => ({ title: r.title, url: r.url })),
+        };
+      }),
+    };
+    c.header("Cache-Control", "private, max-age=60");
+    return c.json(body);
+  })
+  .get("/recipe-imports", async (c) => {
+    const session = c.get("session");
+    c.header("Cache-Control", "private, no-store");
+    if (!session) return c.json({ items: [] } satisfies ImportBatchList);
+    const { db } = c.get("deps");
+    const batches = await db
+      .select()
+      .from(s.importBatches)
+      .where(eq(s.importBatches.ownerPrincipalId, session.principalId))
+      .orderBy(desc(s.importBatches.createdAt))
+      .limit(10);
+    const ids = batches.map((b) => b.id);
+    const statuses = ids.length
+      ? await db.select({ batchId: s.importItems.batchId, status: s.importItems.status }).from(s.importItems).where(inArray(s.importItems.batchId, ids))
+      : [];
+    const body: ImportBatchList = {
+      items: batches.map((b) => {
+        const counts = countItems(statuses.filter((x) => x.batchId === b.id).map((x) => x.status));
+        return {
+          id: b.id,
+          status: batchStatus(counts, b.cancelledAt),
+          selection: (b.selection as ImportSelectionKey | null) ?? null,
+          counts,
+          createdAt: b.createdAt.toISOString(),
+        };
+      }),
+    };
+    return c.json(body);
+  })
+  .post("/recipe-imports", async (c) => {
+    const session = requireSession(c);
+    const body = await jsonBody(c, CreateImportRequest);
+    const { db, config } = c.get("deps");
+    const selection = "selection" in body ? getImportSelection(body.selection) : undefined;
+    if ("selection" in body && !selection) throw notFound();
+    const rawUrls = selection ? selection.recipes.map((r) => r.url) : "urls" in body ? body.urls : [];
+    const maxUrls = Math.min(config.IMPORT_MAX_URLS, ImportLimits.urlsPerBatch);
+    if (rawUrls.length > (selection ? ImportLimits.curatedPerBatch : maxUrls)) {
+      throw new AppError(422, "VALIDATION_FAILED", `Al massimo ${maxUrls} link per volta.`, { fieldErrors: { urls: [`Al massimo ${maxUrls} link per volta.`] } });
+    }
+
+    const result = await withIdempotency(c, session.principalId, "recipe-imports.create", body, async () => {
+      const sources = await db.select().from(s.recipeSources);
+      // One result per distinct input (spec §19.3): repeated links in the same paste count once.
+      const seen = new Set<string>();
+      const inputs = rawUrls
+        .map((u) => classifyInput(u, sources))
+        .filter((x) => (seen.has(x.url) ? false : (seen.add(x.url), true)));
+      // Each link counts once against the hourly budget (spec §23.6); a replayed request does not.
+      enforceLimit(c, LIMITS.importUrls, Math.max(inputs.length, 1));
+
+      const batchId = await db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`imports:${session.principalId}`}))`);
+        const [{ active } = { active: 0 }] = await tx
+          .select({ active: sql<number>`count(distinct ${s.importItems.batchId})::int` })
+          .from(s.importItems)
+          .where(and(eq(s.importItems.ownerPrincipalId, session.principalId), inArray(s.importItems.status, ["queued", "running"])));
+        if (active >= ImportLimits.activeBatchesPerPrincipal) {
+          throw new AppError(429, "RATE_LIMITED", "Hai già alcune importazioni in corso: aspetta che finiscano, poi riprova.", { retryable: true });
+        }
+        const [batch] = await tx
+          .insert(s.importBatches)
+          .values({ ownerPrincipalId: session.principalId, selection: selection?.key ?? null, requestedCount: rawUrls.length })
+          .returning({ id: s.importBatches.id });
+        const values: ItemInsert[] = inputs.map((x, position) => ({
+          batchId: batch!.id,
+          ownerPrincipalId: session.principalId,
+          position,
+          inputUrl: x.url.slice(0, 2048),
+          sourceId: x.sourceId,
+          status: x.failure ? "failed" : "queued",
+          errorCode: x.failure?.code ?? null,
+          errorMessage: x.failure?.message ?? null,
+          retryable: false,
+        }));
+        const items = await tx.insert(s.importItems).values(values).returning({ id: s.importItems.id, status: s.importItems.status });
+        await enqueueItems(
+          tx,
+          items.filter((i) => i.status === "queued").map((i) => i.id),
+        );
+        return batch!.id;
+      });
+      return { status: 202 as const, body: (await loadBatch(db, batchId, session.principalId))! };
+    });
+    return c.json(result.body, result.status);
+  })
+  .get("/recipe-imports/:batchId", async (c) => {
+    const session = requireSession(c);
+    const id = uuidParam(c, "batchId");
+    const batch = await loadBatch(c.get("deps").db, id, session.principalId);
+    if (!batch) throw notFound();
+    // Polling-friendly (spec §20.1): unchanged state answers 304.
+    const etag = etagOf(batch);
+    c.header("Cache-Control", "private, no-cache");
+    c.header("ETag", etag);
+    if (c.req.header("if-none-match") === etag) return c.body(null, 304);
+    return c.json(batch);
+  })
+  .post("/recipe-imports/:batchId/cancel", async (c) => {
+    const session = requireSession(c);
+    const id = uuidParam(c, "batchId");
+    const { db } = c.get("deps");
+    if (!(await loadBatch(db, id, session.principalId))) throw notFound();
+    // Stops what is still waiting; finished and in-flight items keep their result (spec §8.6).
+    await db.transaction(async (tx) => {
+      const cancelled = await tx
+        .update(s.importItems)
+        .set({ status: "cancelled", errorCode: null, errorMessage: null, updatedAt: sql`now()` })
+        .where(and(eq(s.importItems.batchId, id), eq(s.importItems.status, "queued")))
+        .returning({ jobId: s.importItems.jobId });
+      const jobIds = cancelled.map((r) => r.jobId).filter((j): j is string => !!j);
+      if (jobIds.length) {
+        await tx
+          .update(s.jobs)
+          .set({ status: "cancelled", updatedAt: sql`now()` })
+          .where(and(inArray(s.jobs.id, jobIds), eq(s.jobs.status, "queued")));
+      }
+      await tx.update(s.importBatches).set({ cancelledAt: sql`now()`, updatedAt: sql`now()` }).where(eq(s.importBatches.id, id));
+    });
+    return c.json((await loadBatch(db, id, session.principalId))!);
+  })
+  .post("/recipe-imports/:batchId/retry", async (c) => {
+    const session = requireSession(c);
+    const id = uuidParam(c, "batchId");
+    const body = await jsonBody(c, RetryImportRequest);
+    const { db } = c.get("deps");
+    if (!(await loadBatch(db, id, session.principalId))) throw notFound();
+    // Selective retry (AC-07): only failed items whose failure a retry can fix; successes are untouched.
+    await db.transaction(async (tx) => {
+      const where = [eq(s.importItems.batchId, id), eq(s.importItems.status, "failed"), eq(s.importItems.retryable, true)];
+      if (body.itemIds?.length) where.push(inArray(s.importItems.id, body.itemIds));
+      const reset = await tx
+        .update(s.importItems)
+        .set({ status: "queued", errorCode: null, errorMessage: null, retryable: false, updatedAt: sql`now()` })
+        .where(and(...where))
+        .returning({ id: s.importItems.id });
+      await enqueueItems(
+        tx,
+        reset.map((r) => r.id),
+      );
+    });
+    return c.json((await loadBatch(db, id, session.principalId))!);
+  })
+  .get("/recipe-drafts/:id", async (c) => {
+    const session = requireSession(c);
+    const row = await requireDraft(c.get("deps").db, uuidParam(c, "id"), session.principalId);
+    c.header("Cache-Control", "private, no-store");
+    return c.json(toDraft(row));
+  })
+  .patch("/recipe-drafts/:id", async (c) => {
+    const session = requireSession(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, PatchDraftRequest);
+    const { db } = c.get("deps");
+    const row = await requireDraft(db, id, session.principalId);
+    if (row.draft.status !== "ready") throw committedAlready();
+    const [updated] = await db
+      .update(s.recipeDrafts)
+      .set({ recipe: body.recipe, version: sql`${s.recipeDrafts.version} + 1`, updatedAt: sql`now()` })
+      .where(and(eq(s.recipeDrafts.id, id), eq(s.recipeDrafts.version, body.expectedVersion), eq(s.recipeDrafts.status, "ready")))
+      .returning({ id: s.recipeDrafts.id });
+    if (!updated) throw versionConflict(row.draft.version);
+    return c.json(toDraft(await requireDraft(db, id, session.principalId)));
+  })
+  .post("/recipe-drafts/:id/commit", async (c) => {
+    const session = requireSession(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, CommitDraftRequest);
+    const { db } = c.get("deps");
+    const pre = await requireDraft(db, id, session.principalId);
+    const source = pre.source;
+    if (!(source.permissions as { storePrivateAllowed: boolean }).storePrivateAllowed) {
+      throw new AppError(403, "SOURCE_DISABLED", IMPORT_MESSAGES.disabled(source.name));
+    }
+
+    const response = await db.transaction(async (tx): Promise<CommitDraftResponse> => {
+      // Same lock as manual creation: the private-recipe limit and URL dedupe hold under concurrency.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`recipes:${session.principalId}`}))`);
+      const [draft] = await tx
+        .select()
+        .from(s.recipeDrafts)
+        .where(and(eq(s.recipeDrafts.id, id), eq(s.recipeDrafts.ownerPrincipalId, session.principalId)))
+        .for("update");
+      if (!draft) throw notFound();
+      if (draft.status === "committed" && draft.committedRecipeId) {
+        // A repeated commit (double click, retry after a lost answer) returns the same recipe.
+        const [r] = await tx.select({ slug: s.recipes.slug }).from(s.recipes).where(eq(s.recipes.id, draft.committedRecipeId));
+        if (r) return { recipeId: draft.committedRecipeId, slug: r.slug, outcome: "unchanged" };
+      }
+      if (draft.status !== "ready") throw committedAlready();
+      if (draft.version !== body.expectedVersion) throw versionConflict(draft.version);
+
+      const input = RecipeInput.parse(body.recipe);
+      const extractedProv = (draft.extracted as { provenance?: { fetchedAt?: string; adapter?: string; adapterVersion?: string; extraction?: string } }).provenance ?? {};
+      const provenance = {
+        kind: "import",
+        adapter: extractedProv.adapter ?? "jsonld",
+        adapterVersion: extractedProv.adapterVersion ?? JSONLD_ADAPTER_VERSION,
+        // Video captions: read by heuristics or by the AI step, always reviewed before saving.
+        ...(extractedProv.extraction ? { extraction: extractedProv.extraction, reviewed: true } : {}),
+        parserVersion: source.parserVersion,
+        sourceKey: source.key,
+        sourceUrl: draft.canonicalUrl,
+        fetchedAt: extractedProv.fetchedAt ?? null,
+        importedAt: new Date().toISOString(),
+        sourceContentHash: draft.sourceContentHash,
+        draftId: draft.id,
+      };
+
+      // Dedupe by canonical URL in the owner's scope (AC-08): an existing recipe gets a new revision.
+      const [existing] = await tx
+        .select({ id: s.recipes.id, slug: s.recipes.slug, currentVersionId: s.recipes.currentVersionId })
+        .from(s.recipes)
+        .where(and(eq(s.recipes.canonicalUrl, draft.canonicalUrl), eq(s.recipes.ownerPrincipalId, session.principalId)))
+        .for("update");
+
+      let recipeId: string;
+      let slug: string;
+      let outcome: CommitDraftResponse["outcome"];
+      if (existing) {
+        recipeId = existing.id;
+        const [current] = existing.currentVersionId
+          ? await tx.select({ hash: s.recipeVersions.contentHash }).from(s.recipeVersions).where(eq(s.recipeVersions.id, existing.currentVersionId))
+          : [];
+        if (current?.hash === recipeContentHash(input)) {
+          slug = existing.slug;
+          outcome = "unchanged";
+        } else {
+          const [{ max } = { max: 0 }] = await tx
+            .select({ max: sql<number>`coalesce(max(${s.recipeVersions.revision}), 0)::int` })
+            .from(s.recipeVersions)
+            .where(eq(s.recipeVersions.recipeId, recipeId));
+          slug = slugify(input.title);
+          await tx.update(s.recipes).set({ version: sql`${s.recipes.version} + 1`, slug, updatedAt: sql`now()` }).where(eq(s.recipes.id, recipeId));
+          await saveRecipeVersion(tx, {
+            recipeId,
+            revision: max + 1,
+            input,
+            principalId: session.principalId,
+            author: draft.author,
+            imageUrl: draft.imageUrl,
+            imageAlt: input.title,
+            provenance,
+          });
+          outcome = "revised";
+        }
+      } else {
+        const [{ n } = { n: 0 }] = await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(s.recipes)
+          .where(eq(s.recipes.ownerPrincipalId, session.principalId));
+        if (n >= RecipeLimits.privateRecipesPerPrincipal) {
+          throw new AppError(
+            409,
+            "LIMIT_REACHED",
+            `Hai raggiunto il limite di ${RecipeLimits.privateRecipesPerPrincipal} ricette personali. Eliminane qualcuna per aggiungerne altre.`,
+          );
+        }
+        slug = slugify(input.title);
+        const [recipe] = await tx
+          .insert(s.recipes)
+          .values({
+            ownerPrincipalId: session.principalId,
+            // Imports are always private (spec §8.5): publishing is a separate operator action.
+            visibility: "private",
+            sourceId: draft.sourceId,
+            canonicalUrl: draft.canonicalUrl,
+            externalId: draft.externalId,
+            slug,
+            status: "ready",
+          })
+          .returning({ id: s.recipes.id });
+        recipeId = recipe!.id;
+        await saveRecipeVersion(tx, {
+          recipeId,
+          revision: 1,
+          input,
+          principalId: session.principalId,
+          author: draft.author,
+          imageUrl: draft.imageUrl,
+          imageAlt: input.title,
+          provenance,
+        });
+        outcome = "created";
+      }
+
+      await tx
+        .update(s.recipeDrafts)
+        .set({ status: "committed", recipe: body.recipe, committedRecipeId: recipeId, version: sql`${s.recipeDrafts.version} + 1`, updatedAt: sql`now()` })
+        .where(eq(s.recipeDrafts.id, id));
+      if (draft.importItemId) {
+        await tx
+          .update(s.importItems)
+          .set({ status: "imported", recipeId, errorCode: null, errorMessage: null, updatedAt: sql`now()` })
+          .where(eq(s.importItems.id, draft.importItemId));
+      }
+      return { recipeId, slug, outcome };
+    });
+    return c.json(response, response.outcome === "created" ? 201 : 200);
+  });

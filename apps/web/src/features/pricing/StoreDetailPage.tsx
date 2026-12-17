@@ -1,0 +1,382 @@
+import type { Availability, IngredientRef, ManualPriceCreate, ManualPriceResult, ProductWithPrice, Unit } from "@boh/contracts";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useId, useRef, useState } from "react";
+import { useParams } from "react-router";
+import { IngredientPicker } from "../../components/ingredients/IngredientPicker.tsx";
+import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { Badge, PageHeader } from "../../components/ui/Page.tsx";
+import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
+import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
+import { useDebounced } from "../../lib/hooks.ts";
+import { usePreference } from "../../lib/preferences.ts";
+import { ensureGuestSession, productsQuery, queryKeys, salesContextQuery } from "../../lib/queries.ts";
+import f from "../forms.module.css";
+import { euro, observedLabel, parseAmount, parseEuroToCents, todayInRome, UNIT_OPTIONS } from "./format.ts";
+import { contextDetails, contextName, coverageLabel } from "./labels.ts";
+import styles from "./pricing.module.css";
+import { PriceCredit } from "./PriceCredit.tsx";
+
+const AVAILABILITY: Array<{ value: Availability; label: string }> = [
+  { value: "available", label: "C'era" },
+  { value: "unavailable", label: "Esaurito" },
+  { value: "unknown", label: "Non so" },
+];
+
+/** Price, date and availability: shared by "new product" and "update price". */
+function PriceFields({
+  price,
+  setPrice,
+  date,
+  setDate,
+  availability,
+  setAvailability,
+  tried,
+}: {
+  price: string;
+  setPrice: (v: string) => void;
+  date: string;
+  setDate: (v: string) => void;
+  availability: Availability;
+  setAvailability: (v: Availability) => void;
+  tried: boolean;
+}) {
+  const priceId = useId();
+  const dateId = useId();
+  const name = useId();
+  const cents = parseEuroToCents(price);
+  const today = todayInRome();
+  const future = date > today;
+  return (
+    <>
+      <div className={styles.twoCols}>
+        <div className={f.field}>
+          <label htmlFor={priceId} className={f.label}>
+            Prezzo della confezione (€)
+          </label>
+          <input
+            id={priceId}
+            className={f.input}
+            inputMode="decimal"
+            value={price}
+            placeholder="es. 1,29"
+            aria-invalid={tried && cents === null}
+            onChange={(e) => setPrice(e.target.value)}
+          />
+          {tried && cents === null ? <p className={f.error}>Scrivi il prezzo in euro, ad esempio 1,29.</p> : null}
+        </div>
+        <div className={f.field}>
+          <label htmlFor={dateId} className={f.label}>
+            Visto il
+          </label>
+          <input id={dateId} type="date" className={f.input} value={date} max={today} aria-invalid={future} onChange={(e) => setDate(e.target.value)} />
+          {future ? <p className={f.error}>La data non può essere nel futuro.</p> : null}
+        </div>
+      </div>
+      <fieldset className={styles.inlineRadios}>
+        <legend className={f.label}>Disponibilità</legend>
+        {AVAILABILITY.map((a) => (
+          <label key={a.value} className={styles.pill}>
+            <input type="radio" name={name} checked={availability === a.value} onChange={() => setAvailability(a.value)} />
+            <span>{a.label}</span>
+          </label>
+        ))}
+      </fieldset>
+    </>
+  );
+}
+
+function usePriceMutation(contextId: string, onDone: () => void) {
+  const qc = useQueryClient();
+  const key = useRef(newIdempotencyKey());
+  return useMutation({
+    mutationFn: async (body: ManualPriceCreate) => {
+      await ensureGuestSession();
+      return api<ManualPriceResult>("/price-observations/manual", { method: "POST", body, idempotencyKey: key.current });
+    },
+    onSuccess: () => {
+      key.current = newIdempotencyKey();
+      void qc.invalidateQueries({ queryKey: queryKeys.productsAll });
+      void qc.invalidateQueries({ queryKey: queryKeys.salesContextsAll });
+      void qc.invalidateQueries({ queryKey: queryKeys.salesContext(contextId) });
+      void qc.invalidateQueries({ queryKey: queryKeys.quotes });
+      onDone();
+    },
+  });
+}
+
+function NewProductForm({ contextId }: { contextId: string }) {
+  const [open, setOpen] = useState(false);
+  const [ingredient, setIngredient] = useState<IngredientRef | null>(null);
+  const [name, setName] = useState("");
+  const [brand, setBrand] = useState("");
+  const [amount, setAmount] = useState("");
+  const [unit, setUnit] = useState<Unit>("g");
+  const [variableWeight, setVariableWeight] = useState(false);
+  const [price, setPrice] = useState("");
+  const [date, setDate] = useState(todayInRome());
+  const [availability, setAvailability] = useState<Availability>("available");
+  const [tried, setTried] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [pickerKey, setPickerKey] = useState(0);
+  const ids = { name: useId(), brand: useId(), amount: useId(), unit: useId() };
+  const qty = parseAmount(amount);
+  const cents = parseEuroToCents(price);
+
+  const save = usePriceMutation(contextId, () => {
+    setSaved(name.trim());
+    setIngredient(null);
+    setName("");
+    setBrand("");
+    setAmount("");
+    setPrice("");
+    setVariableWeight(false);
+    setTried(false);
+    setPickerKey((k) => k + 1);
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    setSaved(null);
+    if (!ingredient || !name.trim() || !qty || cents === null || date > todayInRome()) return;
+    save.mutate({
+      contextId,
+      newProduct: { ingredientId: ingredient.id, name: name.trim(), brand: brand.trim() || null, packageQuantity: { value: qty, unit }, variableWeight },
+      priceCents: cents,
+      observedOn: date,
+      availability,
+    });
+  };
+
+  if (!open) {
+    return (
+      <div className={styles.addProductCta}>
+        <div>
+          <p className={styles.ctaTitle}>Hai visto un prezzo?</p>
+          <p className={f.hint}>Inseriscilo: vale solo per questo negozio e lo vedi solo tu.</p>
+        </div>
+        <Button onClick={() => setOpen(true)}>Inserisci un prezzo</Button>
+        {saved ? (
+          <p role="status" className={styles.saved}>
+            Prezzo di «{saved}» salvato.
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <form className={styles.priceForm} onSubmit={submit} noValidate aria-labelledby="new-price-title">
+      <h2 id="new-price-title" className={styles.sectionTitle}>
+        Nuovo prodotto e prezzo
+      </h2>
+      <IngredientPicker key={pickerKey} label="Che ingrediente è?" value={ingredient} onChange={setIngredient} required />
+      {tried && !ingredient ? <p className={f.error}>Scegli l'ingrediente dall'elenco: serve per usarlo nelle ricette.</p> : null}
+      <div className={styles.twoCols}>
+        <div className={f.field}>
+          <label htmlFor={ids.name} className={f.label}>
+            Nome sulla confezione
+          </label>
+          <input id={ids.name} className={f.input} value={name} maxLength={200} placeholder="es. Spaghetti n.5" aria-invalid={tried && !name.trim()} onChange={(e) => setName(e.target.value)} />
+          {tried && !name.trim() ? <p className={f.error}>Scrivi il nome del prodotto.</p> : null}
+        </div>
+        <div className={f.field}>
+          <label htmlFor={ids.brand} className={f.label}>
+            Marca <span className={styles.optional}>(facoltativa)</span>
+          </label>
+          <input id={ids.brand} className={f.input} value={brand} maxLength={80} onChange={(e) => setBrand(e.target.value)} />
+        </div>
+      </div>
+      <div className={styles.qtyRow}>
+        <div className={f.field}>
+          <label htmlFor={ids.amount} className={f.label}>
+            Contenuto della confezione
+          </label>
+          <input id={ids.amount} className={f.input} inputMode="decimal" value={amount} placeholder="es. 500" aria-invalid={tried && !qty} onChange={(e) => setAmount(e.target.value)} />
+        </div>
+        <div className={f.field}>
+          <label htmlFor={ids.unit} className={f.label}>
+            Unità
+          </label>
+          <select id={ids.unit} className={f.input} value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
+            {UNIT_OPTIONS.map((u) => (
+              <option key={u.value} value={u.value}>
+                {u.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      {tried && !qty ? <p className={f.error}>Indica quanto contiene la confezione, ad esempio 500 g.</p> : null}
+      <label className={styles.check}>
+        <input type="checkbox" checked={variableWeight} onChange={(e) => setVariableWeight(e.target.checked)} />
+        <span>Peso variabile (frutta, verdura, banco): il costo sarà indicativo</span>
+      </label>
+      <PriceFields price={price} setPrice={setPrice} date={date} setDate={setDate} availability={availability} setAvailability={setAvailability} tried={tried} />
+      <div className={f.actions}>
+        <Button type="submit" disabled={save.isPending}>
+          {save.isPending ? "Salvo…" : "Salva prezzo"}
+        </Button>
+        <Button variant="secondary" onClick={() => setOpen(false)}>
+          Chiudi
+        </Button>
+      </div>
+      {saved ? (
+        <p role="status" className={styles.saved}>
+          Prezzo di «{saved}» salvato. Puoi inserirne un altro.
+        </p>
+      ) : null}
+      {save.isError ? <ErrorState error={save.error} /> : null}
+    </form>
+  );
+}
+
+function UpdatePriceForm({ contextId, product, onClose }: { contextId: string; product: ProductWithPrice; onClose: () => void }) {
+  const [price, setPrice] = useState(product.observation ? (product.observation.price.amountCents / 100).toFixed(2).replace(".", ",") : "");
+  const [date, setDate] = useState(todayInRome());
+  const [availability, setAvailability] = useState<Availability>("available");
+  const [tried, setTried] = useState(false);
+  const save = usePriceMutation(contextId, onClose);
+  const cents = parseEuroToCents(price);
+  return (
+    <form
+      className={styles.inlineForm}
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        setTried(true);
+        if (cents === null || date > todayInRome()) return;
+        save.mutate({ contextId, productId: product.id, priceCents: cents, observedOn: date, availability });
+      }}
+    >
+      <PriceFields price={price} setPrice={setPrice} date={date} setDate={setDate} availability={availability} setAvailability={setAvailability} tried={tried} />
+      <div className={f.actions}>
+        <Button type="submit" disabled={save.isPending}>
+          Salva prezzo
+        </Button>
+        <Button variant="secondary" onClick={onClose}>
+          Annulla
+        </Button>
+      </div>
+      {save.isError ? <ErrorState error={save.error} /> : null}
+    </form>
+  );
+}
+
+function ProductRow({ contextId, product }: { contextId: string; product: ProductWithPrice }) {
+  const [editing, setEditing] = useState(false);
+  const o = product.observation;
+  const promo = o?.promotion;
+  const promoActive = promo && (!promo.validUntil || new Date(promo.validUntil) > new Date());
+  return (
+    <li className={styles.product}>
+      <div className={styles.productMain}>
+        <div className={styles.productText}>
+          <p className={styles.productName}>
+            {product.name}
+            {product.brand ? <span className={styles.brand}> · {product.brand}</span> : null}
+          </p>
+          <p className={f.hint}>
+            {product.packageLabel}
+            {o ? ` · visto il ${observedLabel(o.observedAt, o.observedAtPrecision)}` : ""}
+            <PriceCredit attribution={o?.attribution} />
+          </p>
+          <div className={styles.badges}>
+            {o?.sourceType === "demo" ? <Badge tone="demo">Demo</Badge> : null}
+            {o?.sourceType === "manual" ? <Badge>Inserito da te</Badge> : null}
+            {product.variableWeight ? <Badge>Peso variabile</Badge> : null}
+            {o?.availability === "unavailable" ? <Badge tone="warning">Esaurito</Badge> : null}
+            {promo && promoActive ? (
+              <Badge tone="success">
+                {promo.description ?? "In offerta"}
+                {promo.requiresLoyaltyCard ? " · con carta" : ""}
+              </Badge>
+            ) : null}
+          </div>
+        </div>
+        <div className={styles.productPrice}>
+          {o ? <span className={styles.price}>{euro(o.price.amountCents)}</span> : <span className={f.hint}>Nessun prezzo</span>}
+          <Button variant="secondary" aria-expanded={editing} onClick={() => setEditing((v) => !v)} aria-label={`Aggiorna il prezzo di ${product.name}`}>
+            Aggiorna
+          </Button>
+        </div>
+      </div>
+      {editing ? <UpdatePriceForm contextId={contextId} product={product} onClose={() => setEditing(false)} /> : null}
+    </li>
+  );
+}
+
+export function StoreDetailPage() {
+  const { contextId = "" } = useParams();
+  const ctx = useQuery(salesContextQuery(contextId));
+  const [text, setText] = useState("");
+  const q = useDebounced(text.trim(), 250);
+  const searchId = useId();
+  const products = useQuery({ ...productsQuery(contextId, q), enabled: ctx.isSuccess, placeholderData: keepPreviousData });
+  const [currentId, setCurrentId] = usePreference("salesContextId");
+
+  if (ctx.isPending) return <Loading />;
+  if (ctx.isError) {
+    if (ctx.error instanceof ApiError && ctx.error.status === 404) {
+      return (
+        <>
+          <PageHeader title="Negozio non trovato" lead="Non esiste oppure non è visibile da questo browser." />
+          <ButtonLink to="/negozi">Tutti i negozi</ButtonLink>
+        </>
+      );
+    }
+    return <ErrorState error={ctx.error} onRetry={() => void ctx.refetch()} />;
+  }
+  const c = ctx.data;
+  return (
+    <>
+      <PageHeader title={contextName(c)} lead={contextDetails(c)}>
+        <div className={styles.badges}>
+          {c.dataMode === "demo" ? <Badge tone="demo">Demo: prezzi inventati</Badge> : null}
+          {c.scope === "private" ? <Badge>Aggiunto da te</Badge> : null}
+          <Badge tone={c.coverage?.pricedProducts ? "success" : "muted"}>{coverageLabel(c)}</Badge>
+          {c.coverage?.lastObservedAt ? <Badge>Ultimo prezzo: {observedLabel(c.coverage.lastObservedAt, "date")}</Badge> : null}
+        </div>
+        <div className={f.actions} style={{ marginTop: "var(--space-3)" }}>
+          {currentId === c.id ? (
+            <Badge tone="success">Negozio in uso per le stime</Badge>
+          ) : (
+            <Button onClick={() => setCurrentId(c.id)}>Usa questo negozio</Button>
+          )}
+          <ButtonLink variant="secondary" to="/negozi">
+            Altri negozi
+          </ButtonLink>
+        </div>
+      </PageHeader>
+
+      <NewProductForm contextId={c.id} />
+
+      <section aria-labelledby="products-title" className={styles.productsSection}>
+        <h2 id="products-title" className={styles.sectionTitle}>
+          Prodotti e prezzi
+        </h2>
+        <div className={f.field}>
+          <label htmlFor={searchId} className={f.label}>
+            Cerca un prodotto
+          </label>
+          <input id={searchId} className={f.input} type="search" value={text} maxLength={80} placeholder="es. pasta, uova, basilico" onChange={(e) => setText(e.target.value)} />
+        </div>
+        {products.isPending ? (
+          <Loading />
+        ) : products.isError ? (
+          <ErrorState error={products.error} onRetry={() => void products.refetch()} />
+        ) : products.data.items.length === 0 ? (
+          <Empty title={q ? "Nessun prodotto trovato" : "Ancora nessun prezzo qui"}>
+            {q ? "Prova con un altro nome, oppure inserisci il prodotto con il suo prezzo." : "Inserisci il primo prezzo che hai visto in questo negozio."}
+          </Empty>
+        ) : (
+          <ul className={styles.products} aria-busy={products.isFetching}>
+            {products.data.items.map((p) => (
+              <ProductRow key={p.id} contextId={c.id} product={p} />
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}

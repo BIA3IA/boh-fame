@@ -6,5 +6,7 @@ export const AppMeta = z.object({
   demoMode: z.boolean(),
   engineVersion: z.string(),
   apiVersion: z.literal("v1"),
+  /** Which sign-in methods the server has configured (none: guests only). */
+  auth: z.object({ google: z.boolean() }),
 });
 export type AppMeta = z.infer<typeof AppMeta>;

@@ -20,11 +20,32 @@ export const PreferencesPatch = z.object({
 });
 export type PreferencesPatch = z.infer<typeof PreferencesPatch>;
 
+export const AuthProvider = z.enum(["google"]);
+export type AuthProvider = z.infer<typeof AuthProvider>;
+
+/** The identity an account signs in with. Never a token (spec §23.1). */
+export const AccountInfo = z.object({
+  provider: AuthProvider,
+  /** Verified email, shown as "Accesso come …"; null if the provider gave none. */
+  email: z.string().nullable(),
+});
+export type AccountInfo = z.infer<typeof AccountInfo>;
+
 /** GET /me — never contains the session token (spec §20.2). */
 export const Me = z.object({
   principalId: Id,
   kind: PrincipalKind,
+  /** When this browser's session ends if unused (each visit renews it). */
   expiresAt: Timestamp,
+  /** null for guests. */
+  account: AccountInfo.nullable(),
   preferences: Preferences,
 });
 export type Me = z.infer<typeof Me>;
+
+/**
+ * Outcome of a sign-in, passed back to the site as `?accesso=<code>` after the
+ * provider redirect (the API never renders pages). The UI turns it into Italian.
+ */
+export const SignInOutcome = z.enum(["ok", "annullato", "scaduto", "non-verificato", "non-ammesso", "non-configurato", "errore"]);
+export type SignInOutcome = z.infer<typeof SignInOutcome>;

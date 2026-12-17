@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import type { RecipeSource, SourceStatus } from "@boh/contracts";
+import { attributionFor, type RecipeSource, type SourceStatus } from "@boh/contracts";
 import { Badge, Card, PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { sourcesQuery } from "../../lib/queries.ts";
+import { PriceCredit } from "../pricing/PriceCredit.tsx";
 import f from "../forms.module.css";
 
 const STATUS: Record<SourceStatus, { label: string; tone: "success" | "warning" | "muted" }> = {
@@ -60,12 +61,21 @@ export function SourcesPage() {
                   </div>
                 </div>
                 {p.notes ? <p className={f.hint}>{p.notes}</p> : null}
+                {attributionFor(p.key) ? (
+                  <p className={f.hint}>
+                    <PriceCredit attribution={attributionFor(p.key)} prefix="Dati di " />
+                    {": li mostriamo sempre con fonte e data. "}
+                    {p.lastSuccessAt
+                      ? `Ultimo aggiornamento riuscito: ${new Date(p.lastSuccessAt).toLocaleDateString("it-IT")}.`
+                      : "Nessun aggiornamento automatico finora."}
+                  </p>
+                ) : null}
               </Card>
             ))}
           </ul>
           <p className={f.notice}>
             Non promettiamo i prezzi di tutti i supermercati italiani: mostriamo solo quelli che possiamo verificare, con la data
-            della rilevazione.
+            in cui sono stati visti.
           </p>
         </>
       )}

@@ -1,0 +1,215 @@
+{
+  "key": "giallozafferano-classici",
+  "title": "I grandi classici di GialloZafferano",
+  "description": "Una selezione di piatti italiani classici, dagli antipasti ai dolci, con difficoltà diverse. Le ricette arrivano come bozze private: le controlli una per una prima di salvarle.",
+  "sourceKey": "giallozafferano",
+  "chosenBy": "agente, 16/12/2026",
+  "verification": "Solo titoli e indirizzi: nessun contenuto della fonte è nel repository. Gli indirizzi non sono stati aperti dall'agente (vedi docs/sources.md); la prima importazione dice quali non esistono più.",
+  "recipes": [
+    {
+      "title": "Bruschette al pomodoro",
+      "category": "antipasti",
+      "url": "https://ricette.giallozafferano.it/Bruschette-al-pomodoro.html"
+    },
+    {
+      "title": "Arancini di riso",
+      "category": "antipasti",
+      "url": "https://ricette.giallozafferano.it/Arancini-di-riso.html"
+    },
+    {
+      "title": "Vitello tonnato",
+      "category": "antipasti",
+      "url": "https://ricette.giallozafferano.it/Vitello-tonnato.html"
+    },
+    {
+      "title": "Insalata caprese",
+      "category": "antipasti",
+      "url": "https://ricette.giallozafferano.it/Insalata-caprese.html"
+    },
+    {
+      "title": "Focaccia genovese",
+      "category": "antipasti",
+      "url": "https://ricette.giallozafferano.it/Focaccia-genovese.html"
+    },
+    {
+      "title": "Panzanella",
+      "category": "antipasti",
+      "url": "https://ricette.giallozafferano.it/Panzanella.html"
+    },
+    {
+      "title": "Spaghetti alla carbonara",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Spaghetti-alla-Carbonara.html"
+    },
+    {
+      "title": "Spaghetti all'amatriciana",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Spaghetti-all-Amatriciana.html"
+    },
+    {
+      "title": "Spaghetti cacio e pepe",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Spaghetti-Cacio-e-Pepe.html"
+    },
+    {
+      "title": "Lasagne alla bolognese",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Lasagne-alla-Bolognese.html"
+    },
+    {
+      "title": "Risotto alla milanese",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Risotto-alla-milanese.html"
+    },
+    {
+      "title": "Pesto alla genovese",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Pesto-alla-Genovese.html"
+    },
+    {
+      "title": "Gnocchi di patate",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Gnocchi-di-patate.html"
+    },
+    {
+      "title": "Spaghetti alle vongole",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Spaghetti-alle-vongole.html"
+    },
+    {
+      "title": "Pasta alla Norma",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Pasta-alla-Norma.html"
+    },
+    {
+      "title": "Ragù alla bolognese",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Ragu-alla-bolognese.html"
+    },
+    {
+      "title": "Pasta e fagioli",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Pasta-e-fagioli.html"
+    },
+    {
+      "title": "Penne all'arrabbiata",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Penne-all-arrabbiata.html"
+    },
+    {
+      "title": "Orecchiette con le cime di rapa",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Orecchiette-con-le-cime-di-rapa.html"
+    },
+    {
+      "title": "Risotto ai funghi",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Risotto-ai-funghi.html"
+    },
+    {
+      "title": "Minestrone di verdure",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Minestrone-di-verdure.html"
+    },
+    {
+      "title": "Ossobuco alla milanese",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Ossobuco-alla-milanese.html"
+    },
+    {
+      "title": "Cotoletta alla milanese",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Cotoletta-alla-milanese.html"
+    },
+    {
+      "title": "Saltimbocca alla romana",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Saltimbocca-alla-romana.html"
+    },
+    {
+      "title": "Pollo alla cacciatora",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Pollo-alla-cacciatora.html"
+    },
+    {
+      "title": "Polpette al sugo",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Polpette-al-sugo.html"
+    },
+    {
+      "title": "Scaloppine al limone",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Scaloppine-al-limone.html"
+    },
+    {
+      "title": "Parmigiana di melanzane",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Parmigiana-di-melanzane.html"
+    },
+    {
+      "title": "Peperonata",
+      "category": "contorni",
+      "url": "https://ricette.giallozafferano.it/Peperonata.html"
+    },
+    {
+      "title": "Caponata di melanzane",
+      "category": "contorni",
+      "url": "https://ricette.giallozafferano.it/Caponata-di-melanzane.html"
+    },
+    {
+      "title": "Patate al forno",
+      "category": "contorni",
+      "url": "https://ricette.giallozafferano.it/Patate-al-forno.html"
+    },
+    {
+      "title": "Carciofi alla romana",
+      "category": "contorni",
+      "url": "https://ricette.giallozafferano.it/Carciofi-alla-romana.html"
+    },
+    {
+      "title": "Melanzane a funghetto",
+      "category": "contorni",
+      "url": "https://ricette.giallozafferano.it/Melanzane-a-funghetto.html"
+    },
+    {
+      "title": "Tiramisù",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Tiramisu.html"
+    },
+    {
+      "title": "Panna cotta",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Panna-cotta.html"
+    },
+    {
+      "title": "Crostata di marmellata",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Crostata-di-marmellata.html"
+    },
+    {
+      "title": "Torta della nonna",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Torta-della-nonna.html"
+    },
+    {
+      "title": "Cantucci",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Cantucci.html"
+    },
+    {
+      "title": "Torta caprese",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Torta-caprese.html"
+    },
+    {
+      "title": "Salame di cioccolato",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Salame-di-cioccolato.html"
+    },
+    {
+      "title": "Ciambellone",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Ciambellone.html"
+    }
+  ]
+}

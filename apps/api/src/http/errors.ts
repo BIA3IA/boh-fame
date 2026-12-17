@@ -3,7 +3,7 @@ import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { z } from "zod";
 
-type ErrorExtra = { fieldErrors?: Record<string, string[]>; currentVersion?: number; retryable?: boolean };
+type ErrorExtra = { fieldErrors?: Record<string, string[]>; currentVersion?: number; retryable?: boolean; details?: Record<string, unknown> };
 
 export class AppError extends Error {
   readonly status: ContentfulStatusCode;
@@ -34,6 +34,7 @@ export function errorBody(c: Context, err: AppError) {
       message: err.message,
       fieldErrors: err.extra.fieldErrors ?? {},
       ...(err.extra.currentVersion !== undefined ? { currentVersion: err.extra.currentVersion } : {}),
+      ...(err.extra.details ? { details: err.extra.details } : {}),
       retryable: err.extra.retryable ?? false,
       requestId: c.get("requestId") ?? "unknown",
     },

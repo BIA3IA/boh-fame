@@ -1,4 +1,24 @@
-import type { AppMeta, Me, PantrySummary, RecipeDetail, RecipeList, SalesContext, SourceRegistry } from "@boh/contracts";
+import type {
+  AppMeta,
+  CookingProgress,
+  CookingRecordList,
+  ShoppingList,
+  ShoppingListSummary,
+  BasicIngredients,
+  ImportBatch,
+  ImportBatchList,
+  ImportSelectionList,
+  IngredientSuggestResponse,
+  Me,
+  PantryDetail,
+  PantrySummary,
+  ProductWithPrice,
+  RecipeDetail,
+  RecipeDraft,
+  RecipeList,
+  SalesContext,
+  SourceRegistry,
+} from "@boh/contracts";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { api, ApiError } from "./api.ts";
 
@@ -9,10 +29,27 @@ export const queryKeys = {
   pantry: (id: string) => ["pantries", id] as const,
   sources: ["sources"] as const,
   salesContexts: (q: string) => ["sales-contexts", q] as const,
+  salesContextsAll: ["sales-contexts"] as const,
+  salesContext: (id: string) => ["sales-contexts", "one", id] as const,
+  products: (contextId: string, q: string) => ["products", contextId, q] as const,
+  productsAll: ["products"] as const,
+  quotes: ["quotes"] as const,
+  basics: ["ingredients", "basics"] as const,
+  suggest: (q: string) => ["ingredients", "suggest", q] as const,
   recipes: ["recipes"] as const,
   recipeList: (search: string) => ["recipes", "list", search] as const,
   recipe: (id: string, versionId?: string) => ["recipes", "detail", id, versionId ?? "current"] as const,
   favorites: ["recipes", "favorites"] as const,
+  imports: ["imports"] as const,
+  importSelections: ["imports", "selections"] as const,
+  importBatch: (id: string) => ["imports", "batch", id] as const,
+  draft: (id: string) => ["drafts", id] as const,
+  search: ["search"] as const,
+  estimates: ["estimates"] as const,
+  lists: ["lists"] as const,
+  list: (id: string) => ["lists", id] as const,
+  cookingRecords: ["cooking-records"] as const,
+  progress: (versionId: string) => ["cooking-progress", versionId] as const,
 };
 
 export const metaQuery = queryOptions({
@@ -84,3 +121,114 @@ export const favoritesQuery = queryOptions({
   queryKey: queryKeys.favorites,
   queryFn: ({ signal }) => api<RecipeList>("/favorites", { signal }),
 });
+
+export const importSelectionsQuery = queryOptions({
+  queryKey: queryKeys.importSelections,
+  queryFn: ({ signal }) => api<ImportSelectionList>("/recipe-imports/selections", { signal }),
+  staleTime: 5 * 60_000,
+});
+
+export const importBatchesQuery = queryOptions({
+  queryKey: queryKeys.imports,
+  queryFn: ({ signal }) => api<ImportBatchList>("/recipe-imports", { signal }),
+});
+
+/**
+ * Polls while something is still pending. TanStack Query pauses interval
+ * refetches while the tab is hidden (refetchIntervalInBackground: false).
+ */
+export const importBatchQuery = (id: string) =>
+  queryOptions({
+    queryKey: queryKeys.importBatch(id),
+    queryFn: ({ signal }) => api<ImportBatch>(`/recipe-imports/${id}`, { signal }),
+    refetchInterval: (q) => (q.state.data?.status === "running" ? 2_000 : false),
+    refetchIntervalInBackground: false,
+  });
+
+export const draftQuery = (id: string) =>
+  queryOptions({
+    queryKey: queryKeys.draft(id),
+    queryFn: ({ signal }) => api<RecipeDraft>(`/recipe-drafts/${id}`, { signal }),
+    staleTime: Infinity,
+  });
+
+export const pantryDetailQuery = (id: string) =>
+  queryOptions({
+    queryKey: queryKeys.pantry(id),
+    queryFn: ({ signal }) => api<PantryDetail>(`/pantries/${encodeURIComponent(id)}`, { signal }),
+    retry: (count, err) => !(err instanceof ApiError && (err.status === 404 || err.status === 401)) && count < 2,
+  });
+
+export const salesContextQuery = (id: string) =>
+  queryOptions({
+    queryKey: queryKeys.salesContext(id),
+    queryFn: ({ signal }) => api<SalesContext>(`/sales-contexts/${encodeURIComponent(id)}`, { signal }),
+    retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 2,
+  });
+
+export const productsQuery = (contextId: string, q: string) =>
+  queryOptions({
+    queryKey: queryKeys.products(contextId, q),
+    queryFn: ({ signal }) =>
+      api<{ items: ProductWithPrice[] }>(`/products?contextId=${encodeURIComponent(contextId)}${q ? `&q=${encodeURIComponent(q)}` : ""}`, { signal }),
+  });
+
+export const basicsQuery = queryOptions({
+  queryKey: queryKeys.basics,
+  queryFn: ({ signal }) => api<BasicIngredients>("/ingredients/basics", { signal }),
+  staleTime: Infinity,
+});
+
+export const suggestQuery = (q: string) =>
+  queryOptions({
+    queryKey: queryKeys.suggest(q),
+    queryFn: ({ signal }) => api<IngredientSuggestResponse>(`/ingredients/suggest?q=${encodeURIComponent(q)}`, { signal }),
+    staleTime: 60_000,
+    enabled: q.trim().length >= 2,
+  });
+
+export const listsQuery = queryOptions({
+  queryKey: queryKeys.lists,
+  queryFn: async ({ signal }) => {
+    try {
+      return (await api<{ items: ShoppingListSummary[] }>("/shopping-lists", { signal })).items;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) return [];
+      throw err;
+    }
+  },
+});
+
+export const listQuery = (id: string) =>
+  queryOptions({
+    queryKey: queryKeys.list(id),
+    queryFn: ({ signal }) => api<ShoppingList>(`/shopping-lists/${encodeURIComponent(id)}`, { signal }),
+    retry: (count, err) => !(err instanceof ApiError && (err.status === 404 || err.status === 401)) && count < 2,
+  });
+
+export const cookingRecordsQuery = queryOptions({
+  queryKey: queryKeys.cookingRecords,
+  queryFn: async ({ signal }) => {
+    try {
+      return (await api<CookingRecordList>("/cooking-records", { signal })).items;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) return [];
+      throw err;
+    }
+  },
+});
+
+/** null without a session: progress then lives only in this tab. */
+export const progressQuery = (versionId: string) =>
+  queryOptions({
+    queryKey: queryKeys.progress(versionId),
+    queryFn: async ({ signal }) => {
+      try {
+        return await api<CookingProgress>(`/cooking-progress/${encodeURIComponent(versionId)}`, { signal });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) return null;
+        throw err;
+      }
+    },
+    staleTime: Infinity,
+  });

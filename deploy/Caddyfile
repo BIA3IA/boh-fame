@@ -1,0 +1,25 @@
+# Caddy obtains and renews the HTTPS certificate for {$BOHFAME_DOMAIN} automatically.
+{$BOHFAME_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:3000
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	# Access log without secrets (spec §23.2): Caddy already redacts Cookie and
+	# Authorization; the query keeps the OAuth code and state of the Google
+	# callback and free-text searches, so those parameters are dropped.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete code
+					delete state
+					delete q
+				}
+			}
+		}
+	}
+}

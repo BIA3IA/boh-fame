@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "./router.tsx";
 
-function renderAt(path: string, meta = { name: "Boh, fame.", demoMode: true, engineVersion: "0", apiVersion: "v1" }) {
+function renderAt(path: string, meta = { name: "Boh, fame.", demoMode: true, engineVersion: "0", apiVersion: "v1", auth: { google: false } }) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
@@ -33,7 +33,7 @@ describe("routing (AC-02)", () => {
     renderAt("/");
     expect(await screen.findByRole("heading", { level: 1, name: /Hai fame/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Troviamo qualcosa" })).toHaveAttribute("href", "/scegli");
-    for (const preset of ["Boh, scegli tu", "Ho solo questo", "Ho un budget", "Zero sbatti", "Ho voglia di…", "Decidiamo insieme"]) {
+    for (const preset of ["Boh, scegli tu", "Ho solo questo", "Ho un budget", "Zero sbatti", "Ho voglia di…", "Decidiamo insieme", "Ruota della fortuna"]) {
       expect(screen.getByText(preset)).toBeInTheDocument();
     }
   });
@@ -56,15 +56,17 @@ describe("routing (AC-02)", () => {
   });
 
   it("hides the demo banner outside demo mode", async () => {
-    renderAt("/", { name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1" });
+    renderAt("/", { name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { google: false } });
     await screen.findByRole("heading", { level: 1, name: /Hai fame/ });
     expect(screen.queryByRole("note")).toBeNull();
   });
 
-  it("does not pretend unfinished features work", async () => {
-    renderAt("/gruppi");
-    expect(await screen.findByText("Non ancora disponibile")).toBeInTheDocument();
-    expect(screen.getByText(/M5/)).toBeInTheDocument();
+  it("opens the group rooms (M5), with the wheel preselected from its shortcut", async () => {
+    renderAt("/gruppi?modo=ruota");
+    expect(await screen.findByRole("heading", { level: 1, name: "Decidiamo insieme" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Ruota della fortuna/ })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Crea la ruota" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Link o codice dell'invito")).toBeInTheDocument();
   });
 
   it("opens and closes the secondary menu from the keyboard", async () => {

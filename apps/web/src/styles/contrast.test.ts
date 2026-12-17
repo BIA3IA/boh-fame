@@ -35,6 +35,7 @@ const PAIRS: [fg: string, bg: string, min: number][] = [
   ["accent", "bg", 4.5],
   ["accent", "surface", 4.5],
   ["on-accent", "accent", 4.5],
+  ["on-accent-fill", "accent-fill", 4.5],
   ["success", "surface", 4.5],
   ["warning", "surface", 4.5],
   ["danger", "surface", 4.5],

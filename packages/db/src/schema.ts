@@ -3,6 +3,7 @@ import {
   type AnyPgColumn,
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -28,13 +29,18 @@ const version = () => integer("version").notNull().default(0);
 
 export const principalKind = pgEnum("principal_kind", ["guest", "account", "operator"]);
 
-export const principals = pgTable("principals", {
-  id: id(),
-  kind: principalKind("kind").notNull(),
-  createdAt: createdAt(),
-  lastActiveAt: timestamp("last_active_at", { withTimezone: true }).notNull().defaultNow(),
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-});
+export const principals = pgTable(
+  "principals",
+  {
+    id: id(),
+    kind: principalKind("kind").notNull(),
+    createdAt: createdAt(),
+    lastActiveAt: timestamp("last_active_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  // Retention cleanup (spec §23.7) scans by expiry.
+  (t) => [index("principals_expires_idx").on(t.expiresAt)],
+);
 
 export const sessions = pgTable(
   "sessions",
@@ -50,7 +56,11 @@ export const sessions = pgTable(
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
-  (t) => [uniqueIndex("sessions_token_hash_uq").on(t.tokenHash), index("sessions_principal_idx").on(t.principalId)],
+  (t) => [
+    uniqueIndex("sessions_token_hash_uq").on(t.tokenHash),
+    index("sessions_principal_idx").on(t.principalId),
+    index("sessions_expires_idx").on(t.expiresAt),
+  ],
 );
 
 export const theme = pgEnum("theme", ["system", "dark", "light"]);
@@ -116,6 +126,9 @@ export const priceProviders = pgTable("price_providers", {
   capabilities: jsonb("capabilities").notNull().default(sql`'[]'::jsonb`),
   policy: jsonb("policy").notNull().default(sql`'{}'::jsonb`),
   lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+  /** Last failed refresh and its classified error (no URLs, no payloads). */
+  lastFailureAt: timestamp("last_failure_at", { withTimezone: true }),
+  lastError: text("last_error"),
   notes: text("notes"),
   version: version(),
   createdAt: createdAt(),
@@ -161,10 +174,13 @@ export const salesContexts = pgTable(
     scope: scope("scope").notNull(),
     ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
     dataMode: dataSourceType("data_mode").notNull(),
+    /** The provider's own id for this place (Open Prices location id): refreshes upsert on it. */
+    externalId: text("external_id"),
     createdAt: createdAt(),
   },
   (t) => [
     index("sales_contexts_owner_idx").on(t.ownerPrincipalId),
+    uniqueIndex("sales_contexts_provider_external_uq").on(t.providerId, t.externalId).where(sql`${t.externalId} is not null`),
     check("sales_contexts_store_or_area", sql`${t.storeId} is not null or ${t.area} is not null`),
     check("sales_contexts_private_owner", sql`${t.scope} = 'public' or ${t.ownerPrincipalId} is not null`),
     check("sales_contexts_currency", sql`${t.currency} = 'EUR'`),
@@ -390,6 +406,771 @@ export const favorites = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// Import (M2) — URL import batches, one item per input, reviewable drafts (spec §8, §19.3)
+// ---------------------------------------------------------------------------
+
+export const importItemStatus = pgEnum("import_item_status", ["queued", "running", "ready", "imported", "duplicate", "failed", "cancelled"]);
+export const recipeDraftStatus = pgEnum("recipe_draft_status", ["ready", "committed", "discarded"]);
+
+/** A request to import several inputs. Its status is derived from its items (spec §22.1). */
+export const importBatches = pgTable(
+  "import_batches",
+  {
+    id: id(),
+    ownerPrincipalId: uuid("owner_principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    /** Curated selection key, or null for pasted URLs. */
+    selection: text("selection"),
+    requestedCount: integer("requested_count").notNull(),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("import_batches_owner_created_idx").on(t.ownerPrincipalId, t.createdAt)],
+);
+
+/** One result per input (spec §19.3). Each item has its own job, so it retries and fails alone. */
+export const importItems = pgTable(
+  "import_items",
+  {
+    id: id(),
+    batchId: uuid("batch_id")
+      .notNull()
+      .references(() => importBatches.id, { onDelete: "cascade" }),
+    ownerPrincipalId: uuid("owner_principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    inputUrl: text("input_url").notNull(),
+    sourceId: uuid("source_id").references(() => recipeSources.id),
+    status: importItemStatus("status").notNull().default("queued"),
+    errorCode: text("error_code"),
+    /** Plain-language reason shown to the user; never a stack trace or a URL with secrets. */
+    errorMessage: text("error_message"),
+    retryable: boolean("retryable").notNull().default(false),
+    draftId: uuid("draft_id").references((): AnyPgColumn => recipeDrafts.id, { onDelete: "set null" }),
+    recipeId: uuid("recipe_id").references(() => recipes.id, { onDelete: "set null" }),
+    jobId: uuid("job_id").references((): AnyPgColumn => jobs.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("import_items_position_uq").on(t.batchId, t.position),
+    index("import_items_owner_idx").on(t.ownerPrincipalId),
+  ],
+);
+
+/**
+ * Extracted recipe waiting for review (spec §8.5). Private to its owner and
+ * never searchable. `import_item_id` is unique: a re-run of the same job after
+ * a crash finds the draft instead of creating a second one (AC-50).
+ */
+export const recipeDrafts = pgTable(
+  "recipe_drafts",
+  {
+    id: id(),
+    ownerPrincipalId: uuid("owner_principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    importItemId: uuid("import_item_id").references((): AnyPgColumn => importItems.id, { onDelete: "set null" }),
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => recipeSources.id),
+    canonicalUrl: text("canonical_url").notNull(),
+    externalId: text("external_id"),
+    author: text("author"),
+    imageUrl: text("image_url"),
+    /** Original fields as found in the page, plus adapter provenance. */
+    extracted: jsonb("extracted").notNull(),
+    /** Per-field original value, derivation method and status (spec §8.4). */
+    resolutions: jsonb("resolutions").notNull().default(sql`'{}'::jsonb`),
+    /** Current editable content (RecipeInput shape). */
+    recipe: jsonb("recipe").notNull(),
+    notes: jsonb("notes").notNull().default(sql`'[]'::jsonb`),
+    /** Hash of the content as extracted (before review): detects unchanged re-imports. */
+    sourceContentHash: text("source_content_hash").notNull(),
+    existingRecipeId: uuid("existing_recipe_id").references(() => recipes.id, { onDelete: "set null" }),
+    committedRecipeId: uuid("committed_recipe_id").references(() => recipes.id, { onDelete: "set null" }),
+    status: recipeDraftStatus("status").notNull().default("ready"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("recipe_drafts_item_uq").on(t.importItemId),
+    index("recipe_drafts_owner_idx").on(t.ownerPrincipalId, t.updatedAt),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Pantry & pricing (M3): spec §10, §11, §12, §19.2, §19.4
+// ---------------------------------------------------------------------------
+
+export const lotQuantityState = pgEnum("lot_quantity_state", ["known", "present_unknown", "absent", "check_expiry"]);
+
+/**
+ * Pantry lot. "Sufficient" is never stored here as an infinite quantity: it is
+ * a confirmation of a quote requirement (spec §19.2).
+ */
+export const pantryLots = pgTable(
+  "pantry_lots",
+  {
+    id: id(),
+    pantryId: uuid("pantry_id")
+      .notNull()
+      .references(() => pantries.id, { onDelete: "cascade" }),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id),
+    productId: uuid("product_id").references((): AnyPgColumn => products.id, { onDelete: "set null" }),
+    quantityState: lotQuantityState("quantity_state").notNull(),
+    quantity: qty("quantity"),
+    unit: unit("unit"),
+    expiresOn: date("expires_on"),
+    note: text("note"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("pantry_lots_pantry_idx").on(t.pantryId, t.ingredientId),
+    check("pantry_lots_qty_nonneg", sql`${t.quantity} is null or ${t.quantity} >= 0`),
+    check(
+      "pantry_lots_known_qty",
+      sql`(${t.quantityState} = 'known') = (${t.quantity} is not null and ${t.unit} is not null)`,
+    ),
+    check("pantry_lots_note_len", sql`${t.note} is null or char_length(${t.note}) <= 200`),
+  ],
+);
+
+export const inventoryEventType = pgEnum("inventory_event_type", ["purchase", "consumption"]);
+
+/** Immutable and idempotent: the operation id is unique for the pantry forever (spec §21.5, AC-34). */
+export const inventoryEvents = pgTable(
+  "inventory_events",
+  {
+    id: id(),
+    pantryId: uuid("pantry_id")
+      .notNull()
+      .references(() => pantries.id, { onDelete: "cascade" }),
+    type: inventoryEventType("type").notNull(),
+    operationId: text("operation_id").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    adjustments: jsonb("adjustments").notNull(),
+    /** What was really applied (e.g. quantities that could not be subtracted). */
+    result: jsonb("result").notNull(),
+    createdByPrincipalId: uuid("created_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("inventory_events_operation_uq").on(t.pantryId, t.operationId)],
+);
+
+/**
+ * Ingredient-specific unit conversions with provenance (spec §9.3): piece
+ * weights, spoon volumes, densities. 1 from = factor to_unit.
+ */
+export const unitConversions = pgTable(
+  "unit_conversions",
+  {
+    id: id(),
+    ingredientId: uuid("ingredient_id").references(() => ingredients.id, { onDelete: "cascade" }),
+    fromUnit: unit("from_unit"),
+    fromUnitText: text("from_unit_text"),
+    toUnit: unit("to_unit").notNull(),
+    factor: qty("factor").notNull(),
+    provenance: text("provenance").notNull(),
+    status: aliasStatus("status").notNull().default("approved"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("unit_conversions_uq").on(t.ingredientId, t.fromUnit, t.fromUnitText, t.toUnit).nullsNotDistinct(),
+    check("unit_conversions_factor_pos", sql`${t.factor} > 0`),
+    check("unit_conversions_from", sql`(${t.fromUnit} is null) <> (${t.fromUnitText} is null)`),
+  ],
+);
+
+/**
+ * Commercial product (spec §11.3). Net, drained and usable quantities are
+ * distinct; a variable-weight package is never a certain amount.
+ */
+export const products = pgTable(
+  "products",
+  {
+    id: id(),
+    providerId: uuid("provider_id").references(() => priceProviders.id),
+    externalId: text("external_id"),
+    gtin: text("gtin"),
+    name: text("name").notNull(),
+    brand: text("brand"),
+    packageLabel: text("package_label").notNull(),
+    netQuantity: qty("net_quantity"),
+    netUnit: unit("net_unit"),
+    drainedQuantity: qty("drained_quantity"),
+    drainedUnit: unit("drained_unit"),
+    usableQuantity: qty("usable_quantity").notNull(),
+    usableUnit: unit("usable_unit").notNull(),
+    multipackCount: integer("multipack_count"),
+    variableWeight: boolean("variable_weight").notNull().default(false),
+    incrementQuantity: qty("increment_quantity"),
+    attributes: jsonb("attributes").notNull().default(sql`'{}'::jsonb`),
+    scope: scope("scope").notNull(),
+    ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("products_owner_idx").on(t.ownerPrincipalId),
+    uniqueIndex("products_provider_external_uq").on(t.providerId, t.externalId).where(sql`${t.externalId} is not null`),
+    check("products_private_owner", sql`(${t.scope} = 'public') = (${t.ownerPrincipalId} is null)`),
+    check("products_usable_pos", sql`${t.usableQuantity} > 0`),
+    check("products_net_pos", sql`${t.netQuantity} is null or ${t.netQuantity} > 0`),
+    check("products_increment_pos", sql`${t.incrementQuantity} is null or ${t.incrementQuantity} > 0`),
+    check("products_multipack", sql`${t.multipackCount} is null or ${t.multipackCount} >= 2`),
+    check("products_name_len", sql`char_length(${t.name}) between 1 and 160`),
+  ],
+);
+
+export const matchStatus = pgEnum("match_status", ["approved", "candidate", "rejected"]);
+
+/** Ingredient ↔ product. A private choice never changes the public mapping (spec §9.6). */
+export const productMatches = pgTable(
+  "product_matches",
+  {
+    id: id(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id, { onDelete: "cascade" }),
+    status: matchStatus("status").notNull().default("approved"),
+    scope: scope("scope").notNull(),
+    ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("product_matches_uq").on(t.productId, t.ingredientId, t.ownerPrincipalId).nullsNotDistinct(),
+    index("product_matches_ingredient_idx").on(t.ingredientId),
+    check("product_matches_private_owner", sql`(${t.scope} = 'public') = (${t.ownerPrincipalId} is null)`),
+  ],
+);
+
+export const availability = pgEnum("availability", ["available", "unavailable", "unknown"]);
+export const observedAtPrecision = pgEnum("observed_at_precision", ["instant", "date"]);
+
+/** Append-only price observation in one sales context (spec §11.4). Never updated. */
+export const priceObservations = pgTable(
+  "price_observations",
+  {
+    id: id(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    contextId: uuid("context_id")
+      .notNull()
+      .references(() => salesContexts.id, { onDelete: "cascade" }),
+    priceCents: integer("price_cents").notNull(),
+    currency: text("currency").notNull().default("EUR"),
+    /** Usable quantity of the package when observed (spec §11.4). */
+    usableQuantity: qty("usable_quantity").notNull(),
+    usableUnit: unit("usable_unit").notNull(),
+    observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+    observedAtPrecision: observedAtPrecision("observed_at_precision").notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+    validFrom: timestamp("valid_from", { withTimezone: true }),
+    validUntil: timestamp("valid_until", { withTimezone: true }),
+    sourceType: dataSourceType("source_type").notNull(),
+    sourceUrl: text("source_url"),
+    providerId: uuid("provider_id").references(() => priceProviders.id),
+    promotion: jsonb("promotion"),
+    availability: availability("availability").notNull().default("unknown"),
+    /** Manual prices are private to who entered them (spec §11.6). */
+    ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
+    /** The provider's id of this price: a refresh that runs twice never stores it twice (spec §22.2). */
+    externalId: text("external_id"),
+    /**
+     * Where the number came from, as the provider gave it: adapter version, original
+     * price and currency, the provider's location id, kind of proof. Never contributor names.
+     */
+    provenance: jsonb("provenance"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("price_observations_lookup_idx").on(t.contextId, t.productId, t.observedAt),
+    uniqueIndex("price_observations_provider_external_uq").on(t.providerId, t.externalId).where(sql`${t.externalId} is not null`),
+    check("price_observations_price_nonneg", sql`${t.priceCents} >= 0`),
+    check("price_observations_currency", sql`${t.currency} = 'EUR'`),
+    check("price_observations_manual_owner", sql`${t.sourceType} <> 'manual' or ${t.ownerPrincipalId} is not null`),
+    check("price_observations_usable_pos", sql`${t.usableQuantity} > 0`),
+  ],
+);
+
+/** Immutable quote snapshot (spec §12.11, §19.4). */
+export const quotes = pgTable(
+  "quotes",
+  {
+    id: id(),
+    ownerPrincipalId: uuid("owner_principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    requestHash: text("request_hash").notNull(),
+    engineVersion: text("engine_version").notNull(),
+    salesContextId: uuid("sales_context_id").references(() => salesContexts.id, { onDelete: "set null" }),
+    pantryId: uuid("pantry_id").references(() => pantries.id, { onDelete: "set null" }),
+    pantryVersion: integer("pantry_version"),
+    dataMode: dataSourceType("data_mode").notNull(),
+    inputSnapshot: jsonb("input_snapshot").notNull(),
+    outputSnapshot: jsonb("output_snapshot").notNull(),
+    createdAt: createdAt(),
+    recheckAfter: timestamp("recheck_after", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("quotes_owner_created_idx").on(t.ownerPrincipalId, t.createdAt)],
+);
+
+/** Traceability without keeping deleted resources forever (spec §19.4). */
+export const quoteLinks = pgTable(
+  "quote_links",
+  {
+    id: id(),
+    quoteId: uuid("quote_id")
+      .notNull()
+      .references(() => quotes.id, { onDelete: "cascade" }),
+    recipeVersionId: uuid("recipe_version_id").references(() => recipeVersions.id, { onDelete: "set null" }),
+    observationId: uuid("observation_id").references(() => priceObservations.id, { onDelete: "set null" }),
+  },
+  (t) => [index("quote_links_quote_idx").on(t.quoteId)],
+);
+
+// ---------------------------------------------------------------------------
+// Decide, shop and cook (M4): spec §15, §16, §19.5
+// ---------------------------------------------------------------------------
+
+export const listStatus = pgEnum("list_status", ["active", "archived"]);
+export const itemOrigin = pgEnum("item_origin", ["recipe", "manual"]);
+export const itemState = pgEnum("item_state", ["needed", "not_needed"]);
+export const department = pgEnum("department", ["ortofrutta", "carne_pesce", "latticini_uova", "dispensa", "surgelati", "altro"]);
+export const cookFeedback = pgEnum("cook_feedback", ["again", "meh", "never"]);
+
+/**
+ * Private shopping list (spec §15). Rooms (M5) will add a room owner; the
+ * pantry and store of the last computation are references, never copied.
+ */
+export const shoppingLists = pgTable(
+  "shopping_lists",
+  {
+    id: id(),
+    ownerPrincipalId: uuid("owner_principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    status: listStatus("status").notNull().default("active"),
+    salesContextId: uuid("sales_context_id").references(() => salesContexts.id, { onDelete: "set null" }),
+    pantryId: uuid("pantry_id").references(() => pantries.id, { onDelete: "set null" }),
+    loyaltyEligibility: boolean("loyalty_eligibility").notNull().default(false),
+    sourceQuoteId: uuid("source_quote_id").references(() => quotes.id, { onDelete: "set null" }),
+    /**
+     * Shared list of a room (spec §15.4): owned by the host, readable and tickable
+     * by the room's members, never listed among the host's private lists.
+     */
+    roomId: uuid("room_id").references((): AnyPgColumn => rooms.id, { onDelete: "cascade" }),
+    /** Engine data mode of the last computation (demo prices are labelled). */
+    dataMode: dataSourceType("data_mode"),
+    /** Requirement names fully covered by the pantry at the last computation. */
+    coveredByPantry: jsonb("covered_by_pantry").notNull().default(sql`'[]'::jsonb`),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull().defaultNow(),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("shopping_lists_owner_updated_idx").on(t.ownerPrincipalId, t.updatedAt),
+    uniqueIndex("shopping_lists_room_uq").on(t.roomId).where(sql`${t.roomId} is not null`),
+    check("shopping_lists_name_len", sql`char_length(${t.name}) between 1 and 160`),
+  ],
+);
+
+/** Recipes and portions a list was computed from: the base of a recalculation (spec §19.5). */
+export const listRecipeSelections = pgTable(
+  "list_recipe_selections",
+  {
+    id: id(),
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => shoppingLists.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    recipeId: uuid("recipe_id").references(() => recipes.id, { onDelete: "set null" }),
+    recipeVersionId: uuid("recipe_version_id").references(() => recipeVersions.id, { onDelete: "set null" }),
+    /** Snapshot: the list stays readable if the recipe is deleted. */
+    title: text("title").notNull(),
+    /** QuoteRecipeInput as validated (target yield, alternatives, optionals, roundings). */
+    input: jsonb("input").notNull(),
+  },
+  (t) => [uniqueIndex("list_recipe_selections_position_uq").on(t.listId, t.position)],
+);
+
+/** Row with an id independent of its position (spec §19.5). Recipe rows carry the engine snapshot. */
+export const shoppingItems = pgTable(
+  "shopping_items",
+  {
+    id: id(),
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => shoppingLists.id, { onDelete: "cascade" }),
+    origin: itemOrigin("origin").notNull(),
+    /** Aggregation key of recipe rows (engine requirement ids); null for manual rows. */
+    itemKey: text("item_key"),
+    /** ProposedItem snapshot for recipe rows. */
+    content: jsonb("content"),
+    name: text("name").notNull(),
+    quantityText: text("quantity_text"),
+    department: department("department").notNull().default("altro"),
+    note: text("note"),
+    checked: boolean("checked").notNull().default(false),
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
+    state: itemState("state").notNull().default("needed"),
+    topUp: jsonb("top_up"),
+    paidCents: integer("paid_cents"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("shopping_items_list_idx").on(t.listId),
+    uniqueIndex("shopping_items_key_uq").on(t.listId, t.itemKey).where(sql`${t.itemKey} is not null`),
+    check("shopping_items_origin_content", sql`(${t.origin} = 'recipe') = (${t.content} is not null and ${t.itemKey} is not null)`),
+    check("shopping_items_name_len", sql`char_length(${t.name}) between 1 and 300`),
+    check("shopping_items_note_len", sql`${t.note} is null or char_length(${t.note}) <= 500`),
+    check("shopping_items_paid_nonneg", sql`${t.paidCents} is null or ${t.paidCents} >= 0`),
+  ],
+);
+
+/**
+ * Immutable recalculation preview (spec §15.3): applying accepts only its id
+ * and the expected list version; the applied result is replayed on retry.
+ */
+export const listRecalculations = pgTable(
+  "list_recalculations",
+  {
+    id: id(),
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => shoppingLists.id, { onDelete: "cascade" }),
+    baseListVersion: integer("base_list_version").notNull(),
+    pantryVersion: integer("pantry_version"),
+    inputSnapshot: jsonb("input_snapshot").notNull(),
+    proposedQuoteId: uuid("proposed_quote_id").references(() => quotes.id, { onDelete: "set null" }),
+    /** Proposed items, covered names and selections, as computed by the server. */
+    proposal: jsonb("proposal").notNull(),
+    proposedDiff: jsonb("proposed_diff").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    appliedAt: timestamp("applied_at", { withTimezone: true }),
+    appliedResult: jsonb("applied_result"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("list_recalculations_list_idx").on(t.listId)],
+);
+
+/**
+ * "Ho cucinato" (spec §16.1–16.2). One record per operation id and principal,
+ * created in the same transaction as the optional pantry consumption (AC-34, AC-46).
+ */
+export const cookingRecords = pgTable(
+  "cooking_records",
+  {
+    id: id(),
+    ownerPrincipalId: uuid("owner_principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    operationId: text("operation_id").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    recipeId: uuid("recipe_id").references(() => recipes.id, { onDelete: "set null" }),
+    recipeVersionId: uuid("recipe_version_id").references(() => recipeVersions.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    servings: integer("servings"),
+    feedback: cookFeedback("feedback"),
+    note: text("note"),
+    pantryId: uuid("pantry_id").references(() => pantries.id, { onDelete: "set null" }),
+    inventoryEventId: uuid("inventory_event_id").references(() => inventoryEvents.id, { onDelete: "set null" }),
+    /** What was asked and what really happened (names, quantities not subtracted). */
+    consumption: jsonb("consumption"),
+    cookedAt: timestamp("cooked_at", { withTimezone: true }).notNull().defaultNow(),
+    version: version(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("cooking_records_operation_uq").on(t.ownerPrincipalId, t.operationId),
+    index("cooking_records_owner_cooked_idx").on(t.ownerPrincipalId, t.cookedAt),
+    check("cooking_records_note_len", sql`${t.note} is null or char_length(${t.note}) <= 2000`),
+    check("cooking_records_servings_pos", sql`${t.servings} is null or ${t.servings} > 0`),
+  ],
+);
+
+/** Cook-mode progress per session and revision (spec §16.1): step and timer end instants. */
+export const cookingProgress = pgTable(
+  "cooking_progress",
+  {
+    principalId: uuid("principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    recipeVersionId: uuid("recipe_version_id")
+      .notNull()
+      .references(() => recipeVersions.id, { onDelete: "cascade" }),
+    stepIndex: integer("step_index").notNull().default(0),
+    timers: jsonb("timers").notNull().default(sql`'[]'::jsonb`),
+    version: version(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.principalId, t.recipeVersionId] }), check("cooking_progress_step_nonneg", sql`${t.stepIndex} >= 0`)],
+);
+
+// ---------------------------------------------------------------------------
+// Group rooms and the wheel game (M5): spec §14, §19.5
+// ---------------------------------------------------------------------------
+
+export const roomMode = pgEnum("room_mode", ["vote", "wheel"]);
+/** `expired` is derived from expires_at, never stored (spec §14.4). */
+export const roomState = pgEnum("room_state", ["lobby", "voting", "chosen", "closed"]);
+export const roomMemberRole = pgEnum("room_member_role", ["host", "member"]);
+export const roomMemberState = pgEnum("room_member_state", ["active", "left", "removed"]);
+export const roundStatus = pgEnum("round_status", ["voting", "chosen", "invalidated"]);
+export const voteValue = pgEnum("vote_value", ["yes", "maybe", "no"]);
+export const wheelPickKind = pgEnum("wheel_pick_kind", ["recipe", "text"]);
+
+/** The host is a principal, never derived from an invite (spec §19.5, §23.2). */
+export const rooms = pgTable(
+  "rooms",
+  {
+    id: id(),
+    hostPrincipalId: uuid("host_principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    name: text("name"),
+    mode: roomMode("mode").notNull().default("vote"),
+    state: roomState("state").notNull().default("lobby"),
+    /** RoomSettings as validated (people, time, store, budget, represented diners). */
+    settings: jsonb("settings").notNull(),
+    activeRoundId: uuid("active_round_id").references((): AnyPgColumn => rounds.id, { onDelete: "set null" }),
+    chosenCandidateId: uuid("chosen_candidate_id").references((): AnyPgColumn => roundCandidates.id, { onDelete: "set null" }),
+    /** Why the last round stopped counting (member left, constraint changed...). */
+    notice: text("notice"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("rooms_host_idx").on(t.hostPrincipalId),
+    index("rooms_expires_idx").on(t.expiresAt),
+    check("rooms_name_len", sql`${t.name} is null or char_length(${t.name}) between 1 and 80`),
+  ],
+);
+
+/** High-entropy invite: only the hash is stored; it lets people in, never administers (spec §23.2). */
+export const roomInvites = pgTable(
+  "room_invites",
+  {
+    id: id(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("room_invites_token_hash_uq").on(t.tokenHash), index("room_invites_room_idx").on(t.roomId)],
+);
+
+/** One membership per principal and room; leaving keeps the row (spec §19.5). */
+export const roomMembers = pgTable(
+  "room_members",
+  {
+    id: id(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    principalId: uuid("principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    displayName: text("display_name").notNull(),
+    role: roomMemberRole("role").notNull(),
+    state: roomMemberState("state").notNull().default("active"),
+    /** RoomConstraints of this member, private: only an aggregate reaches the host. */
+    constraints: jsonb("constraints").notNull().default(sql`'{"diet":null,"excludedIngredientIds":[]}'::jsonb`),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+    leftAt: timestamp("left_at", { withTimezone: true }),
+    version: version(),
+  },
+  (t) => [
+    uniqueIndex("room_members_room_principal_uq").on(t.roomId, t.principalId),
+    index("room_members_principal_idx").on(t.principalId),
+    check("room_members_name_len", sql`char_length(${t.displayName}) between 1 and 40`),
+  ],
+);
+
+/**
+ * Pantry items a member explicitly copied into the room (spec §10.6, §19.5
+ * room_pantry_snapshots): a copy, never a link to the private pantry.
+ */
+export const roomSharedItems = pgTable(
+  "room_shared_items",
+  {
+    id: id(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => roomMembers.id, { onDelete: "cascade" }),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id),
+    quantityState: lotQuantityState("quantity_state").notNull(),
+    quantity: qty("quantity"),
+    unit: unit("unit"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("room_shared_items_room_idx").on(t.roomId), check("room_shared_items_qty", sql`(${t.quantity} is null) = (${t.unit} is null)`)],
+);
+
+/** A private revision a member chose to show inside the room (spec §14.6, AC-43). */
+export const roomRecipeShares = pgTable(
+  "room_recipe_shares",
+  {
+    id: id(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => roomMembers.id, { onDelete: "cascade" }),
+    recipeId: uuid("recipe_id")
+      .notNull()
+      .references(() => recipes.id, { onDelete: "cascade" }),
+    recipeVersionId: uuid("recipe_version_id")
+      .notNull()
+      .references(() => recipeVersions.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("room_recipe_shares_version_uq").on(t.roomId, t.recipeVersionId), index("room_recipe_shares_member_idx").on(t.memberId)],
+);
+
+/** A round freezes members, constraints, context and candidates (spec §14.4). */
+export const rounds = pgTable(
+  "rounds",
+  {
+    id: id(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    revision: integer("revision").notNull(),
+    status: roundStatus("status").notNull().default("voting"),
+    /** Settings, aggregated constraints, shared items and rules version at the start. */
+    settingsSnapshot: jsonb("settings_snapshot").notNull(),
+    invalidatedReason: text("invalidated_reason"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("rounds_room_revision_uq").on(t.roomId, t.revision)],
+);
+
+export const roundMembers = pgTable(
+  "round_members",
+  {
+    roundId: uuid("round_id")
+      .notNull()
+      .references(() => rounds.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => roomMembers.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.roundId, t.memberId] })],
+);
+
+export const roundCandidates = pgTable(
+  "round_candidates",
+  {
+    id: id(),
+    roundId: uuid("round_id")
+      .notNull()
+      .references(() => rounds.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    recipeId: uuid("recipe_id").references(() => recipes.id, { onDelete: "set null" }),
+    recipeVersionId: uuid("recipe_version_id").references(() => recipeVersions.id, { onDelete: "set null" }),
+    /** Card snapshot (title, time, image if allowed, compatibility, estimate, input). */
+    summary: jsonb("summary").notNull(),
+    /** The candidate's current quote; a recheck replaces it (spec §14.6). */
+    quoteId: uuid("quote_id").references(() => quotes.id, { onDelete: "set null" }),
+  },
+  (t) => [uniqueIndex("round_candidates_position_uq").on(t.roundId, t.position)],
+);
+
+/** Upsert on (round, member, candidate) with its own version (spec §19.5, §21.4). */
+export const votes = pgTable(
+  "votes",
+  {
+    id: id(),
+    roundId: uuid("round_id")
+      .notNull()
+      .references(() => rounds.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => roomMembers.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => roundCandidates.id, { onDelete: "cascade" }),
+    value: voteValue("value").notNull(),
+    version: integer("version").notNull().default(1),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("votes_round_member_candidate_uq").on(t.roundId, t.memberId, t.candidateId)],
+);
+
+/** Wheel game: one dish per member (a recipe or free text). */
+export const wheelPicks = pgTable(
+  "wheel_picks",
+  {
+    id: id(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => roomMembers.id, { onDelete: "cascade" }),
+    kind: wheelPickKind("kind").notNull(),
+    recipeId: uuid("recipe_id").references(() => recipes.id, { onDelete: "cascade" }),
+    recipeVersionId: uuid("recipe_version_id").references(() => recipeVersions.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("wheel_picks_room_member_uq").on(t.roomId, t.memberId),
+    check("wheel_picks_title_len", sql`char_length(${t.title}) between 1 and 160`),
+    check("wheel_picks_kind_recipe", sql`(${t.kind} = 'recipe') = (${t.recipeVersionId} is not null)`),
+  ],
+);
+
+/**
+ * Every spin is drawn once on the server and kept, with the entries it was
+ * drawn from: a re-spin is a new row that everybody sees.
+ */
+export const wheelDraws = pgTable(
+  "wheel_draws",
+  {
+    id: id(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    entries: jsonb("entries").notNull(),
+    winnerIndex: integer("winner_index").notNull(),
+    drawnByMemberId: uuid("drawn_by_member_id").references(() => roomMembers.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("wheel_draws_room_seq_uq").on(t.roomId, t.seq), check("wheel_draws_winner_nonneg", sql`${t.winnerIndex} >= 0`)],
+);
+
+// ---------------------------------------------------------------------------
 // Jobs, idempotency and audit (spec §19.6)
 // ---------------------------------------------------------------------------
 
@@ -413,9 +1194,47 @@ export const jobs = pgTable(
   },
   (t) => [
     index("jobs_status_run_at_idx").on(t.status, t.runAt),
+    index("jobs_dedupe_idx").on(t.dedupeKey),
     uniqueIndex("jobs_dedupe_active_uq")
       .on(t.dedupeKey)
       .where(sql`${t.dedupeKey} is not null and ${t.status} in ('queued', 'running')`),
+  ],
+);
+
+/**
+ * Reviewed link between a provider's product code (EAN/GTIN) and a catalog
+ * ingredient (spec §9.6). Refreshes only fetch prices for approved codes and
+ * never guess a match: a "candidate" row is ignored until someone approves it.
+ * The usable quantity is the reviewed one, not the provider's free-text quantity.
+ */
+export const providerProductMappings = pgTable(
+  "provider_product_mappings",
+  {
+    id: id(),
+    providerId: uuid("provider_id")
+      .notNull()
+      .references(() => priceProviders.id, { onDelete: "cascade" }),
+    gtin: text("gtin").notNull(),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id, { onDelete: "cascade" }),
+    status: matchStatus("status").notNull().default("candidate"),
+    name: text("name").notNull(),
+    brand: text("brand"),
+    packageLabel: text("package_label").notNull(),
+    usableQuantity: qty("usable_quantity").notNull(),
+    usableUnit: unit("usable_unit").notNull(),
+    variableWeight: boolean("variable_weight").notNull().default(false),
+    /** Who reviewed it and why (free text, no personal data). */
+    reviewNote: text("review_note"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("provider_product_mappings_uq").on(t.providerId, t.gtin),
+    check("provider_product_mappings_gtin", sql`${t.gtin} ~ '^[0-9]{8,14}$'`),
+    check("provider_product_mappings_usable_pos", sql`${t.usableQuantity} > 0`),
   ],
 );
 
@@ -433,7 +1252,7 @@ export const idempotencyRecords = pgTable(
     createdAt: createdAt(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   },
-  (t) => [primaryKey({ columns: [t.principalId, t.operation, t.key] })],
+  (t) => [primaryKey({ columns: [t.principalId, t.operation, t.key] }), index("idempotency_records_expires_idx").on(t.expiresAt)],
 );
 
 export const auditEvents = pgTable(
@@ -448,4 +1267,52 @@ export const auditEvents = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("audit_events_resource_idx").on(t.resourceType, t.resourceId)],
+);
+
+// ---------------------------------------------------------------------------
+// Accounts (R2 FR-24, spec §17.1) — external identities linked to a principal
+// ---------------------------------------------------------------------------
+
+/**
+ * A verified identity from an OIDC provider (Google). The subject is the
+ * provider's stable user id; the email is kept only to show "Accesso come …"
+ * and to apply AUTH_ALLOWED_EMAILS (spec §23.7: minimization).
+ */
+export const authIdentities = pgTable(
+  "auth_identities",
+  {
+    id: id(),
+    principalId: uuid("principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    subject: text("subject").notNull(),
+    email: text("email"),
+    createdAt: createdAt(),
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("auth_identities_provider_subject_uq").on(t.provider, t.subject),
+    uniqueIndex("auth_identities_principal_provider_uq").on(t.principalId, t.provider),
+  ],
+);
+
+/**
+ * One sign-in in progress (OIDC state, nonce and PKCE verifier), bound to the
+ * browser that started it through a random cookie whose hash is the key.
+ * Single use, valid for 10 minutes, never linked to a principal.
+ */
+export const authLoginAttempts = pgTable(
+  "auth_login_attempts",
+  {
+    browserTokenHash: text("browser_token_hash").primaryKey(),
+    provider: text("provider").notNull(),
+    state: text("state").notNull(),
+    nonce: text("nonce").notNull(),
+    codeVerifier: text("code_verifier").notNull(),
+    returnTo: text("return_to").notNull().default("/impostazioni"),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("auth_login_attempts_expires_idx").on(t.expiresAt)],
 );

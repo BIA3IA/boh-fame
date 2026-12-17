@@ -15,6 +15,48 @@
       "when": 1797459852354,
       "tag": "0001_recipes",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797461076174,
+      "tag": "0002_import",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797462830533,
+      "tag": "0003_pricing",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797464311940,
+      "tag": "0004_auth_identities",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797465595210,
+      "tag": "0005_decide",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797466481439,
+      "tag": "0006_m6_ops",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797468715538,
+      "tag": "0007_rooms",
+      "breakpoints": true
     }
   ]
 }

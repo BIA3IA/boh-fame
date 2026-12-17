@@ -1,0 +1,341 @@
+.layout {
+  display: grid;
+  gap: var(--space-5);
+}
+
+@media (min-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(320px, 2fr) 3fr;
+    align-items: start;
+  }
+}
+
+.sideCol,
+.mainCol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.headerActions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.addCard,
+.basics {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-l);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.addCard {
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--primary) 14%, transparent), transparent 55%),
+    var(--surface);
+}
+
+.cardTitle {
+  font-size: 1.125rem;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.count {
+  font-size: 0.875rem;
+  font-weight: 700;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-raised);
+  color: var(--text-muted);
+}
+
+.optional {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  padding: 3px;
+  margin: 0;
+  background: var(--bg);
+}
+
+.segment {
+  position: relative;
+  display: flex;
+}
+
+.segment input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.segment span {
+  flex: 1;
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: var(--space-1) var(--space-2);
+  border-radius: 9px;
+  font-weight: 650;
+  font-size: 0.9375rem;
+  color: var(--text-muted);
+  line-height: 1.2;
+}
+
+.segment input:checked + span {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.segment input:focus-visible + span {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.qtyRow {
+  display: grid;
+  grid-template-columns: 1fr 120px;
+  gap: var(--space-2);
+}
+
+.unitField {
+  min-width: 0;
+}
+
+.chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chip {
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.chip[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--success) 18%, transparent);
+  border-color: var(--success);
+  color: var(--text);
+  cursor: default;
+}
+
+.lots {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.lot {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  box-shadow: var(--shadow-s);
+}
+
+.lotMain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.iconButton {
+  width: var(--tap);
+  padding: 0;
+  border-radius: 50%;
+}
+
+.lotName {
+  font-weight: 700;
+  font-size: 1.0625rem;
+}
+
+.lotQty {
+  font-weight: 650;
+  color: var(--accent);
+}
+
+.lotMeta {
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.lotActions {
+  margin-left: auto;
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* Pantry list (/dispense): a row per pantry, the whole row is the link. */
+.pantryList {
+  list-style: none;
+  margin: 0 0 var(--space-6);
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+
+.pantryRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 72px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-s);
+  transition:
+    border-color 160ms ease,
+    transform 200ms var(--ease-out);
+}
+
+.pantryRow:hover,
+.pantryRow:focus-within {
+  border-color: var(--primary);
+}
+
+.pantryRow:hover {
+  transform: translateY(-1px);
+}
+
+.pantryIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--primary-soft);
+  font-size: 1.375rem;
+}
+
+.pantryText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1;
+}
+
+.pantryLink {
+  color: var(--text);
+  font-weight: 750;
+  font-size: 1.0625rem;
+  text-decoration: none;
+}
+
+.pantryLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.chevron {
+  color: var(--text-muted);
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.newPantry {
+  padding: var(--space-4);
+  border-radius: var(--radius-l);
+  border: 1px dashed var(--border);
+  background: var(--surface);
+}
+
+.newPantryTitle {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.lotEdit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.settings {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.settings summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+
+.settings[open] > :not(summary) {
+  margin-top: var(--space-3);
+}
+
+/* forms.module.css fields grow along a row; in these columns they must not. */
+.addCard > *,
+.basics > *,
+.lotEdit > *,
+.settings > * {
+  flex: none;
+}
+
+.lotName::first-letter {
+  text-transform: uppercase;
+}

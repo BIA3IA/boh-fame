@@ -11,6 +11,7 @@ import {
   Occasion,
   RecipeInput,
   ScalingStrategy,
+  Unit,
 } from "@boh/contracts";
 import { parseIngredientsText, parseStepsText, parseYield } from "@boh/domain";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -19,7 +20,9 @@ import type { Database } from "../client.ts";
 import { saveRecipeVersion, recipeContentHash } from "../recipes/save.ts";
 import * as s from "../schema.ts";
 
-export const SEED_DATA_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "seed-data");
+/** Override with BOHFAME_SEED_DATA_DIR when the seed CLI is bundled (production image). */
+export const SEED_DATA_DIR =
+  process.env.BOHFAME_SEED_DATA_DIR ?? join(dirname(fileURLToPath(import.meta.url)), "..", "..", "seed-data");
 
 const IngredientSeed = z.array(
   z.object({
@@ -85,6 +88,47 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
       .insert(s.ingredientAliases)
       .values(aliases.map((aliasNormalized) => ({ aliasNormalized, ingredientId: row!.id })))
       .onConflictDoNothing();
+  }
+  await seedConversions(db);
+  return items.length;
+}
+
+const ConversionSeed = z.array(
+  z.object({
+    ingredient: z.string(),
+    from: z.string().min(1),
+    to: Unit,
+    factor: z.string().regex(/^\d+(\.\d+)?$/),
+    provenance: z.string().min(1),
+  }),
+);
+
+/**
+ * Reviewed, ingredient-specific conversions (spec §9.3). Each one carries its
+ * provenance, which the quote shows as an assumption.
+ */
+export async function seedConversions(db: Database, file = join(SEED_DATA_DIR, "unit-conversions.json")): Promise<number> {
+  const items = ConversionSeed.parse(JSON.parse(readFileSync(file, "utf8")));
+  const rows = await db.select({ id: s.ingredients.id, key: s.ingredients.key }).from(s.ingredients);
+  const byKey = new Map(rows.map((r) => [r.key, r.id]));
+  for (const c of items) {
+    const ingredientId = byKey.get(c.ingredient);
+    if (!ingredientId) throw new Error(`Conversione per un ingrediente sconosciuto: ${c.ingredient}`);
+    const isUnit = Unit.safeParse(c.from).success;
+    await db
+      .insert(s.unitConversions)
+      .values({
+        ingredientId,
+        fromUnit: isUnit ? (c.from as Unit) : null,
+        fromUnitText: isUnit ? null : c.from,
+        toUnit: c.to,
+        factor: c.factor,
+        provenance: c.provenance,
+      })
+      .onConflictDoUpdate({
+        target: [s.unitConversions.ingredientId, s.unitConversions.fromUnit, s.unitConversions.fromUnitText, s.unitConversions.toUnit],
+        set: { factor: c.factor, provenance: c.provenance },
+      });
   }
   return items.length;
 }

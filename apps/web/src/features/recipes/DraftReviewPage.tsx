@@ -1,0 +1,188 @@
+import type { CommitDraftResponse, RecipeDraft, RecipeInput } from "@boh/contracts";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { Link, useParams } from "react-router";
+import { ButtonLink } from "../../components/ui/Button.tsx";
+import { PageHeader } from "../../components/ui/Page.tsx";
+import { ErrorState, Loading } from "../../components/ui/Status.tsx";
+import { api, ApiError } from "../../lib/api.ts";
+import { draftQuery, queryKeys } from "../../lib/queries.ts";
+import { NotFoundPage } from "../misc/NotFoundPage.tsx";
+import f from "../forms.module.css";
+import styles from "./import.module.css";
+import { fromInput, RecipeForm } from "./RecipeFormPage.tsx";
+
+function SourceCard({ d }: { d: RecipeDraft }) {
+  if (d.video) return <VideoCard d={d} video={d.video} />;
+  return (
+    <div className={styles.source}>
+      {d.imageUrl ? <img className={styles.sourceImage} src={d.imageUrl} alt="" referrerPolicy="no-referrer" loading="lazy" /> : null}
+      <div className={styles.sourceText}>
+        <p>
+          Da <strong>{d.sourceName}</strong>
+          {d.author ? ` · ${d.author}` : ""}
+        </p>
+        <p>
+          <a href={d.canonicalUrl} target="_blank" rel="noopener noreferrer">
+            Apri la ricetta originale
+          </a>
+        </p>
+        <p className={f.hint}>Importata il {new Date(d.importedAt).toLocaleDateString("it-IT", { dateStyle: "long" })} · resta privata</p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A recipe read from a video's caption: the video stays on its platform, we
+ * link it and show the caption so the user can compare while correcting.
+ * The thumbnail is the platform's own (short-lived) link, never a copy.
+ */
+function VideoCard({ d, video }: { d: RecipeDraft; video: NonNullable<RecipeDraft["video"]> }) {
+  const [thumbOk, setThumbOk] = useState(true);
+  return (
+    <section className={styles.video} aria-labelledby="video-title">
+      <div className={styles.videoHead}>
+        {video.thumbnailUrl && thumbOk ? (
+          <a href={video.url} target="_blank" rel="noopener noreferrer" className={styles.videoThumbLink} tabIndex={-1} aria-hidden="true">
+            <img
+              className={styles.videoThumb}
+              src={video.thumbnailUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              loading="lazy"
+              onError={() => setThumbOk(false)}
+            />
+            <span className={styles.play}>▶</span>
+          </a>
+        ) : (
+          <span className={styles.videoPlaceholder} aria-hidden="true">
+            ▶
+          </span>
+        )}
+        <div className={styles.sourceText}>
+          <h2 id="video-title" className={styles.videoTitle}>
+            Da {d.sourceName}
+            {video.authorName ? ` · ${video.authorName}` : d.author ? ` · ${d.author}` : ""}
+          </h2>
+          <p>
+            <a href={video.url} target="_blank" rel="noopener noreferrer" className={styles.videoLink}>
+              Guarda il video originale
+            </a>
+          </p>
+          <p className={f.hint}>
+            {video.extraction === "ai" ? "Ricetta estratta dall'AI dalla sola didascalia" : "Ricetta letta dalla didascalia"} · resta privata
+          </p>
+        </div>
+      </div>
+      {video.caption ? (
+        <details className={styles.caption}>
+          <summary>Didascalia del video</summary>
+          <p className={styles.captionText}>{video.caption}</p>
+        </details>
+      ) : (
+        <p className={f.hint}>Il video non ha una didascalia: scrivi tu ingredienti e passaggi guardandolo.</p>
+      )}
+    </section>
+  );
+}
+
+function ReviewForm({ d }: { d: RecipeDraft }) {
+  const qc = useQueryClient();
+  // The draft's version moves forward with every "save draft"; the form keeps the user's text.
+  const version = useRef(d.version);
+  return (
+    <RecipeForm
+      initial={fromInput(d.recipe as RecipeInput)}
+      submitLabel={d.existingRecipeId ? "Salva come nuova versione" : "Salva nelle mie ricette"}
+      onSave={async (recipe) => {
+        const r = await api<CommitDraftResponse>(`/recipe-drafts/${d.id}/commit`, { method: "POST", body: { expectedVersion: version.current, recipe } });
+        void qc.invalidateQueries({ queryKey: queryKeys.imports });
+        void qc.invalidateQueries({ queryKey: queryKeys.draft(d.id) });
+        return { id: r.recipeId, slug: r.slug };
+      }}
+      secondary={{
+        label: "Salva la bozza per dopo",
+        pendingLabel: "Salvo la bozza…",
+        doneLabel: "Bozza salvata. La ritrovi nell'importazione.",
+        onSave: async (recipe) => {
+          const next = await api<RecipeDraft>(`/recipe-drafts/${d.id}`, { method: "PATCH", body: { expectedVersion: version.current, recipe } });
+          version.current = next.version;
+        },
+      }}
+      conflictMessage="La bozza è stata modificata in un'altra scheda. Ricarica la pagina per vedere l'ultima versione; il testo qui sopra resta finché non ricarichi."
+      notice={
+        d.video
+          ? "La ricetta resta privata: la vedi solo tu. Autore e link al video restano sempre visibili; il video resta sulla piattaforma."
+          : "La ricetta resta privata: la vedi solo tu. Autore e link all'originale restano sempre visibili; la foto resta sul sito di origine."
+      }
+    />
+  );
+}
+
+export function DraftReviewPage() {
+  const { draftId = "" } = useParams();
+  const draft = useQuery({ ...draftQuery(draftId), enabled: /^[0-9a-f-]{36}$/i.test(draftId) });
+
+  if (!/^[0-9a-f-]{36}$/i.test(draftId)) return <NotFoundPage />;
+  if (draft.isPending) return <Loading label="Carico la bozza…" />;
+  if (draft.isError) {
+    if (draft.error instanceof ApiError && (draft.error.status === 404 || draft.error.status === 401)) return <NotFoundPage />;
+    return <ErrorState error={draft.error} onRetry={() => void draft.refetch()} />;
+  }
+  const d = draft.data;
+  const back = d.batchId ? `/importa?lotto=${d.batchId}` : "/importa";
+  const recipe = d.recipe as RecipeInput;
+
+  if (d.status !== "ready") {
+    return (
+      <>
+        <Link to={back} className={styles.back}>
+          ← Torna all'importazione
+        </Link>
+        <PageHeader title={recipe.title || "Bozza"} lead="Questa bozza è già stata salvata tra le tue ricette." />
+        {d.committedRecipeId ? <ButtonLink to={`/ricette/${d.committedRecipeId}`}>Apri la ricetta</ButtonLink> : null}
+      </>
+    );
+  }
+
+  const warnings = d.notes.filter((n) => n.level === "warning").length;
+  return (
+    <>
+      <Link to={back} className={styles.back}>
+        ← Torna all'importazione
+      </Link>
+      <PageHeader
+        title="Controlla e salva"
+        lead={`${recipe.title || "Ricetta senza titolo"}: dai un'occhiata a quello che abbiamo letto, correggi se serve e salvala tra le tue.`}
+      />
+      <div className={styles.review}>
+        <SourceCard d={d} />
+        {d.existingRecipeId ? (
+          <p className={f.notice} role="note">
+            Hai già questa ricetta e sulla fonte è cambiata. Salvando ne crei una nuova versione: quelle precedenti restano consultabili.{" "}
+            <Link to={`/ricette/${d.existingRecipeId}`}>Apri quella che hai</Link>
+          </p>
+        ) : null}
+        {d.notes.length ? (
+          <section className={styles.notes} aria-labelledby="notes-title">
+            <h2 id="notes-title">{warnings ? `Da controllare (${warnings})` : "Note sulla lettura"}</h2>
+            <ul className={styles.noteList}>
+              {[...d.notes]
+                .sort((a, b) => (a.level === b.level ? 0 : a.level === "warning" ? -1 : 1))
+                .map((n, i) => (
+                  <li key={i} className={styles.note} data-level={n.level}>
+                    <span>
+                      {n.level === "warning" ? <span className="visually-hidden">Attenzione: </span> : null}
+                      {n.message}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          </section>
+        ) : null}
+        <ReviewForm d={d} />
+      </div>
+    </>
+  );
+}
