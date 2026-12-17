@@ -240,11 +240,30 @@ function LotRow({ pantryId, lot }: { pantryId: string; lot: PantryLot }) {
           )
         ) : null}
         <span className={styles.lotActions}>
-          <Button variant="secondary" aria-expanded={editing} onClick={() => setEditing((v) => !v)} aria-label={`Modifica ${lot.ingredient.name}`}>
-            Modifica
+          <Button
+            variant="secondary"
+            className={styles.iconButton}
+            aria-expanded={editing}
+            onClick={() => setEditing((v) => !v)}
+            aria-label={`Modifica ${lot.ingredient.name}`}
+            title="Modifica"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-4-4L4 16z" />
+              <path d="M13.5 6.5l4 4" />
+            </svg>
           </Button>
-          <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()} aria-label={`Rimuovi ${lot.ingredient.name}`}>
-            Rimuovi
+          <Button
+            variant="danger"
+            className={styles.iconButton}
+            disabled={remove.isPending}
+            onClick={() => remove.mutate()}
+            aria-label={`Rimuovi ${lot.ingredient.name}`}
+            title="Rimuovi"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5" />
+            </svg>
           </Button>
         </span>
       </div>
