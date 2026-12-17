@@ -3,11 +3,13 @@ import type { PantrySummary } from "@boh/contracts";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
-import { Card, PageHeader } from "../../components/ui/Page.tsx";
+import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { ensureGuestSession, pantriesQuery, queryKeys } from "../../lib/queries.ts";
+import { usePreference } from "../../lib/preferences.ts";
 import f from "../forms.module.css";
+import styles from "./pantry.module.css";
 
 export const GUEST_NOTICE =
   "I tuoi dati sono salvati sul servizio e accessibili da questo browser. Se cancelli i cookie, potresti perdere l'accesso.";
@@ -15,6 +17,7 @@ export const GUEST_NOTICE =
 export function PantriesPage() {
   const qc = useQueryClient();
   const pantries = useQuery(pantriesQuery);
+  const [activeId] = usePreference("pantryId");
   const [name, setName] = useState("");
   const inputId = useId();
   const errorId = useId();
@@ -47,7 +50,37 @@ export function PantriesPage() {
         title="Le tue dispense"
         lead="Una per ogni posto dove cucini: casa, da un amico, la casa in montagna. Nella ricerca ne usi una alla volta."
       />
-      <form className={f.form} onSubmit={onSubmit} noValidate>
+
+      {pantries.isPending ? (
+        <Loading />
+      ) : pantries.isError ? (
+        <ErrorState error={pantries.error} onRetry={() => void pantries.refetch()} />
+      ) : pantries.data.length === 0 ? (
+        <Empty title="Nessuna dispensa per ora">Creane una per dire a Boh, fame. cosa hai già in casa.</Empty>
+      ) : (
+        <ul className={styles.pantryList} aria-label="Dispense">
+          {pantries.data.map((p) => (
+            <li key={p.id} className={styles.pantryRow}>
+              <span className={styles.pantryIcon} aria-hidden="true">
+                🫙
+              </span>
+              <span className={styles.pantryText}>
+                <Link to={`/dispense/${p.id}`} className={styles.pantryLink}>
+                  {p.name}
+                </Link>
+                {p.id === activeId ? <Badge tone="success">In uso per le stime</Badge> : null}
+              </span>
+              <span className={styles.chevron} aria-hidden="true">
+                ›
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className={`${f.form} ${styles.newPantry}`} onSubmit={onSubmit} noValidate aria-labelledby="new-pantry-title">
+        <h2 id="new-pantry-title" className={styles.newPantryTitle}>
+          {pantries.data?.length ? "Aggiungi una dispensa" : "Crea la prima dispensa"}
+        </h2>
         <div className={f.field}>
           <label htmlFor={inputId} className={f.label}>
             Nome della dispensa
@@ -75,25 +108,6 @@ export function PantriesPage() {
       </form>
       {create.isError && !fieldError ? <ErrorState error={create.error} /> : null}
 
-      {pantries.isPending ? (
-        <Loading />
-      ) : pantries.isError ? (
-        <ErrorState error={pantries.error} onRetry={() => void pantries.refetch()} />
-      ) : pantries.data.length === 0 ? (
-        <Empty title="Nessuna dispensa per ora">Creane una per dire a Boh, fame. cosa hai già in casa.</Empty>
-      ) : (
-        <ul className={f.list} aria-label="Dispense">
-          {pantries.data.map((p) => (
-            <Card as="li" key={p.id}>
-              <div className={f.row}>
-                <Link to={`/dispense/${p.id}`} className={f.rowTitle}>
-                  {p.name}
-                </Link>
-              </div>
-            </Card>
-          ))}
-        </ul>
-      )}
       <p className={f.notice}>{GUEST_NOTICE}</p>
     </>
   );

@@ -1,6 +1,7 @@
 import { CATEGORY_LABELS, DIFFICULTY_LABELS, type SearchResult } from "@boh/contracts";
 import { Link } from "react-router";
 import { Badge } from "../../components/ui/Page.tsx";
+import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { totalTimeLabel } from "../recipes/format.ts";
 import { estimateLabel, extrasLabel, toConfirmLabel } from "./estimate.ts";
 import styles from "./decide.module.css";
@@ -27,7 +28,7 @@ export function ProposalCard({ result, index, indicative = false }: { result: Se
         {recipe.imageUrl ? (
           <img src={recipe.imageUrl} alt={recipe.imageAlt ?? ""} loading="lazy" referrerPolicy="no-referrer" />
         ) : (
-          <span aria-hidden="true">{recipe.title.slice(0, 1)}</span>
+          <RecipeArt categories={recipe.categories} className={styles.cardArt} />
         )}
         {index !== undefined ? (
           <span className={styles.cardIndex} aria-hidden="true">

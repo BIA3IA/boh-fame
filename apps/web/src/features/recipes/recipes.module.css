@@ -94,7 +94,7 @@
   padding: 0;
   display: grid;
   gap: var(--space-4);
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
 }
 
 .card {
@@ -103,8 +103,13 @@
   flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-m);
+  border-radius: var(--radius-l);
   overflow: hidden;
+  box-shadow: var(--shadow-s);
+  transition:
+    transform 200ms var(--ease-out),
+    border-color 160ms ease,
+    box-shadow 200ms ease;
 }
 
 .card:hover,
@@ -112,20 +117,16 @@
   border-color: var(--primary);
 }
 
-.cardImage,
-.cardPlaceholder {
-  aspect-ratio: 16 / 9;
-  width: 100%;
-  object-fit: cover;
+.card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-m);
 }
 
+.cardImage,
 .cardPlaceholder {
-  display: grid;
-  place-items: center;
-  background: var(--surface-raised);
-  color: var(--primary);
-  font-size: 2.5rem;
-  font-weight: 800;
+  aspect-ratio: 2 / 1;
+  width: 100%;
+  object-fit: cover;
 }
 
 .cardBody {
@@ -138,6 +139,7 @@
 
 .cardTitle {
   font-size: 1.125rem;
+  line-height: 1.25;
   margin: 0;
 }
 
@@ -194,7 +196,59 @@
   font-size: 1rem;
 }
 
+.cardCostValue {
+  color: var(--accent);
+  font-weight: 800;
+}
+
 .cardCostLabel {
   color: var(--text-muted);
   font-size: 0.875rem;
+}
+
+/* Phones: a compact row (picture on the left), so a screen shows several recipes. */
+@media (max-width: 599px) {
+  .card {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+
+  .cardImage,
+  .cardPlaceholder {
+    aspect-ratio: auto;
+    height: 100%;
+    min-height: 120px;
+  }
+
+  .cardPlaceholder :global(span) {
+    font-size: 2.25rem;
+  }
+
+  .cardBody {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .facts {
+    display: block;
+    font-size: 0.9375rem;
+  }
+
+  .facts div,
+  .facts dd {
+    display: inline;
+  }
+
+  .facts dt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .facts div + div dd::before {
+    content: " · ";
+    color: var(--text-muted);
+  }
 }

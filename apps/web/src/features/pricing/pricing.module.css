@@ -83,6 +83,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-m);
   padding: var(--space-3) var(--space-4);
+  box-shadow: var(--shadow-s);
 }
 
 .store {
@@ -91,6 +92,7 @@
   gap: var(--space-3);
   align-items: center;
   justify-content: space-between;
+  box-shadow: var(--shadow-s);
 }
 
 .store[data-current] {
@@ -106,6 +108,9 @@
 }
 
 .storeName {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
   font-weight: 700;
   font-size: 1.0625rem;
   color: var(--text);

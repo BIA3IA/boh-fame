@@ -554,3 +554,21 @@ con servizio e vista in `apps/api/src/rooms/`, pagine in `apps/web/src/features/
 - **Rimandati**: «sorteggia tra i pari merito» (§14.5), QR dell'invito, passaggio del ruolo di
   host, anteprima e ricalcolo delle dosi della lista di stanza, limiti di frequenza su
   `invite-preview` e `join` (li aggiunge M6 con gli altri rate limit).
+
+## Rifinitura grafica (17/12/2026)
+
+Viola come colore del marchio, arancione per l'azione principale di ogni schermata.
+
+- **Font**: sempre e solo font di sistema (§6.1), ma con i nomi espliciti prima di `system-ui`
+  (`-apple-system`, `Segoe UI`, `Roboto`, `Noto Sans`…). Su alcuni Linux `system-ui` sceglieva un
+  font cinese senza grassetto e i titoli uscivano sottili.
+- **Arancione pieno**: nuovo token `--accent-fill` / `--on-accent-fill` per i pulsanti arancioni
+  (testo scuro su arancione chiaro in entrambi i temi), verificato in `contrast.test.ts`. `--accent`
+  resta il colore del testo in evidenza; nel tema chiaro passa da `#a8461a` a `#b4481a`, sempre AA.
+- **Immagini delle ricette**: senza foto utilizzabile mostriamo un segnaposto per categoria (emoji
+  su sfondo viola/arancione), mai un'immagine generata del piatto.
+- **Icona e manifest**: logo (una ciotola con un punto di domanda al posto del vapore) in SVG,
+  PNG 192/512 e `apple-touch-icon` generati dallo stesso SVG; `manifest.webmanifest` con
+  `display: standalone` e `theme-color` per tema.
+- **Lista della spesa**: «Rinomina», «Archivia» ed «Elimina» stanno sotto «Gestisci lista»; «Copia
+  testo» e «Stampa» restano visibili.

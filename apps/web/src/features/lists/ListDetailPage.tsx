@@ -272,28 +272,33 @@ export function ListDetailPage() {
         <Button variant="secondary" onClick={() => window.print()}>
           Stampa
         </Button>
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setName(l.name);
-            setRenaming((v) => !v);
-          }}
-          aria-expanded={renaming}
-        >
-          Rinomina
-        </Button>
-        <Button variant="secondary" onClick={() => patchList.mutate({ status: l.status === "active" ? "archived" : "active" })} disabled={patchList.isPending}>
-          {l.status === "active" ? "Archivia" : "Riattiva"}
-        </Button>
-        <Button
-          variant="danger"
-          disabled={remove.isPending}
-          onClick={() => {
-            if (window.confirm(`Eliminare la lista «${l.name}»? Non si può annullare.`)) remove.mutate();
-          }}
-        >
-          Elimina
-        </Button>
+        <details className={styles.manage}>
+          <summary>Gestisci lista</summary>
+          <div className={styles.manageActions}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setName(l.name);
+                setRenaming((v) => !v);
+              }}
+              aria-expanded={renaming}
+            >
+              Rinomina
+            </Button>
+            <Button variant="secondary" onClick={() => patchList.mutate({ status: l.status === "active" ? "archived" : "active" })} disabled={patchList.isPending}>
+              {l.status === "active" ? "Archivia" : "Riattiva"}
+            </Button>
+            <Button
+              variant="danger"
+              disabled={remove.isPending}
+              onClick={() => {
+                if (window.confirm(`Eliminare la lista «${l.name}»? Non si può annullare.`)) remove.mutate();
+              }}
+            >
+              Elimina
+            </Button>
+          </div>
+        </details>
       </div>
       {copied ? (
         <p className={f.hint} role="status">

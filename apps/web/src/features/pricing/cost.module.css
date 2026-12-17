@@ -10,6 +10,7 @@
     radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 60%),
     linear-gradient(170deg, color-mix(in srgb, var(--primary) 14%, transparent), transparent 55%),
     var(--surface);
+  box-shadow: var(--shadow-s);
 }
 
 .panel[aria-busy="true"] .tiles {

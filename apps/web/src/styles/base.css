@@ -6,6 +6,7 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -16,6 +17,9 @@ body {
   font-family: var(--font);
   font-size: 1rem;
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 h1,
@@ -23,6 +27,27 @@ h2,
 h3 {
   line-height: 1.15;
   margin: 0 0 var(--space-3);
+  font-weight: var(--weight-strong);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+h1 {
+  font-weight: var(--weight-heavy);
+  letter-spacing: -0.03em;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--primary) 40%, transparent);
+}
+
+img,
+svg {
+  max-width: 100%;
 }
 
 p {
@@ -40,6 +65,17 @@ select,
 textarea {
   font: inherit;
   color: inherit;
+}
+
+button {
+  touch-action: manipulation;
+}
+
+input,
+select,
+textarea,
+progress {
+  accent-color: var(--primary);
 }
 
 :focus-visible {

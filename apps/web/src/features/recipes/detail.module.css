@@ -15,15 +15,36 @@
   padding: var(--space-3);
 }
 
+.heroArt {
+  display: grid;
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  max-height: 220px;
+  margin-bottom: var(--space-5);
+  border-radius: var(--radius-l);
+  border: 1px solid var(--border);
+}
+
+.heroArt > span {
+  font-size: clamp(2.75rem, 8vw, 4.5rem);
+}
+
+.heart {
+  color: var(--accent);
+  font-size: 1.125em;
+  line-height: 1;
+}
+
 .facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--space-5);
-  margin: 0 0 var(--space-5);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0 0 var(--space-6);
   padding: var(--space-4);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-m);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-s);
 }
 
 .facts dt {
@@ -68,10 +89,19 @@
   gap: var(--space-2);
 }
 
+/* Same look as the shared Stepper: round − and +, the number in between. */
+.stepper > button {
+  width: var(--tap);
+  padding: 0;
+  border-radius: 50%;
+  font-size: 1.25rem;
+}
+
 .stepperInput {
   width: 5.5ch;
   text-align: center;
-  font-weight: 700;
+  font-weight: 750;
+  font-size: 1.125rem;
 }
 
 .ingredients {
@@ -114,6 +144,7 @@
 .qty {
   font-weight: 750;
   min-width: 6ch;
+  color: var(--primary);
 }
 
 .qtyMuted {
@@ -174,15 +205,45 @@
 
 .steps {
   margin: 0;
-  padding-left: var(--space-5);
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
+}
+
+.steps > li {
+  counter-increment: step;
+  position: relative;
+  padding-left: 48px;
+}
+
+/* Numbered discs instead of a plain "1." */
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: -2px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 800;
+  font-size: 0.9375rem;
+}
+
+.steps > li:has(> h3)::before {
+  top: calc(1rem * 1.15 + var(--space-2) - 2px);
 }
 
 .steps p {
   margin: 0;
   max-width: 70ch;
+  line-height: 1.6;
 }
 
 .actions {

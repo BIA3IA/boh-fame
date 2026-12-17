@@ -135,7 +135,7 @@ export function StoresPage() {
     <>
       <PageHeader
         title="Negozio e prezzi"
-        lead="Scegli dove fai la spesa: i costi delle ricette si calcolano sui prezzi disponibili per quel negozio e canale. Un prezzo vale solo per il negozio in cui l'hai visto."
+        lead="Scegli dove fai la spesa: il costo delle ricette lo calcoliamo con i prezzi di quel negozio. Un prezzo vale solo dove l'hai visto."
       />
       {currentId ? <CurrentStore id={currentId} onClear={clear} /> : null}
 
@@ -144,7 +144,7 @@ export function StoresPage() {
           <label htmlFor={inputId} className={f.label}>
             Comune, CAP o nome del negozio
           </label>
-          <input id={inputId} className={f.input} type="search" value={text} onChange={(e) => setText(e.target.value)} maxLength={80} />
+          <input id={inputId} className={f.input} type="search" value={text} onChange={(e) => setText(e.target.value)} maxLength={80} placeholder="es. Milano, 20121 o Bottega" />
         </div>
       </div>
       {contexts.isPending ? (

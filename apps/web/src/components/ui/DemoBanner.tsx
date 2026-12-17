@@ -9,8 +9,8 @@ export function DemoBanner() {
   if (!data?.demoMode) return null;
   return (
     <div className={styles.banner} role="note">
-      <strong>Modalità demo.</strong> Negozi e prezzi sono dati inventati per provare il sito, non rilevazioni reali.{" "}
-      <Link to="/fonti">Da dove vengono i dati</Link>
+      <strong>Modalità demo</strong>
+      Negozi e prezzi sono inventati, non reali. <Link to="/fonti">Scopri di più</Link>
     </div>
   );
 }
