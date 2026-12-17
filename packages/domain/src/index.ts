@@ -19,3 +19,5 @@ export * from "./lists/diff.ts";
 export * from "./search/rank.ts";
 export * from "./search/surprise.ts";
 export * from "./cooking/timers.ts";
+export * from "./rooms/results.ts";
+export * from "./rooms/constraints.ts";
