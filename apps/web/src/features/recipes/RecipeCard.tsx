@@ -1,6 +1,7 @@
 import { CATEGORY_LABELS, DIFFICULTY_LABELS, type RecipeEvaluation, type RecipeSummary } from "@boh/contracts";
 import { Link } from "react-router";
 import { Badge } from "../../components/ui/Page.tsx";
+import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { estimateLabel, extrasLabel, toConfirmLabel } from "../decide/estimate.ts";
 import { totalTimeLabel, yieldLabel } from "./format.ts";
 import styles from "./recipes.module.css";
@@ -14,9 +15,7 @@ export function RecipeCard({ recipe, evaluation }: { recipe: RecipeSummary; eval
       {recipe.imageUrl ? (
         <img className={styles.cardImage} src={recipe.imageUrl} alt={recipe.imageAlt ?? ""} loading="lazy" referrerPolicy="no-referrer" />
       ) : (
-        <div className={styles.cardPlaceholder} aria-hidden="true">
-          {recipe.title.slice(0, 1)}
-        </div>
+        <RecipeArt categories={recipe.categories} className={styles.cardPlaceholder} />
       )}
       <div className={styles.cardBody}>
         <h3 className={styles.cardTitle}>
@@ -43,7 +42,7 @@ export function RecipeCard({ recipe, evaluation }: { recipe: RecipeSummary; eval
         </dl>
         {cost ? (
           <p className={styles.cardCost}>
-            <span className={styles.cardCostLabel}>Da spendere</span> <strong>{cost.value}</strong>
+            <span className={styles.cardCostLabel}>Da spendere</span> <strong className={styles.cardCostValue}>{cost.value}</strong>
             {cost.note ? <span className={styles.cardCostLabel}> · {cost.note}</span> : null}
           </p>
         ) : null}

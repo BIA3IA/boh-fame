@@ -13,6 +13,7 @@
   border-radius: var(--radius-l);
   background: var(--surface);
   border: 1px solid var(--border);
+  box-shadow: var(--shadow-s);
 }
 
 .summary {
@@ -27,7 +28,7 @@
 .summary li {
   padding: 4px var(--space-3);
   border-radius: 999px;
-  background: var(--surface-raised);
+  background: var(--primary-soft);
   font-size: 0.9375rem;
   font-weight: 600;
 }
@@ -100,7 +101,9 @@
   margin: var(--space-4) 0 var(--space-2);
   overflow-x: auto;
   padding-bottom: var(--space-2);
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  /* A fade on the right edge says "there is more" on phones. */
+  mask-image: linear-gradient(90deg, #000 85%, transparent);
 }
 
 .presetRow > button {
@@ -111,6 +114,7 @@
   .presetRow {
     flex-wrap: wrap;
     overflow: visible;
+    mask-image: none;
   }
 }
 
@@ -203,7 +207,8 @@
   background: var(--surface);
   border: 1px solid var(--border);
   overflow: hidden;
-  animation: rise 260ms ease both;
+  box-shadow: var(--shadow-s);
+  animation: rise 320ms var(--ease-out) both;
 }
 
 .card:nth-child(2) {
@@ -230,9 +235,14 @@
   border-style: dashed;
 }
 
+.cardArt {
+  position: absolute;
+  inset: 0;
+}
+
 .cardMedia {
   position: relative;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 2 / 1;
   display: grid;
   place-items: center;
   background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--primary) 35%, transparent), transparent 60%),
@@ -252,10 +262,12 @@
 
 .cardIndex {
   position: absolute;
+  z-index: 1;
   top: var(--space-3);
   left: var(--space-3);
   width: 32px;
   height: 32px;
+  box-shadow: var(--glow-accent);
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -314,12 +326,12 @@
 
 .reasons li[data-tone="good"] .reasonIcon {
   background: var(--success);
-  color: var(--bg);
+  color: var(--surface);
 }
 
 .reasons li[data-tone="warning"] .reasonIcon {
   background: var(--warning);
-  color: var(--bg);
+  color: var(--surface);
 }
 
 .uncertain li {
@@ -356,6 +368,7 @@
   font-size: 1.5rem;
   font-weight: 800;
   letter-spacing: -0.01em;
+  color: var(--accent);
 }
 
 .cost[data-tone="good"] .costValue {
@@ -379,15 +392,29 @@
   gap: var(--space-2);
   justify-content: center;
   min-height: var(--tap);
-  border-radius: var(--radius-s);
-  background: var(--primary);
-  color: var(--on-primary);
-  font-weight: 750;
+  border-radius: var(--radius-m);
+  background: var(--accent-gradient);
+  color: var(--on-accent);
+  font-weight: 800;
   text-decoration: none;
+  box-shadow: var(--glow-accent);
+  transition: filter 160ms ease, transform 160ms var(--ease-out);
 }
 
 .choose:hover {
   filter: brightness(1.05);
+}
+
+.choose:active {
+  transform: scale(0.98);
+}
+
+.choose span[aria-hidden] {
+  transition: transform 200ms var(--ease-out);
+}
+
+.choose:hover span[aria-hidden] {
+  transform: translateX(3px);
 }
 
 .actions {
