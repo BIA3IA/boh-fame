@@ -220,9 +220,8 @@ Richiesta R2 FR-24 (accesso facoltativo) e import dei video TikTok, sul ramo `fe
   una nuova; vale anche entrando in un account già esistente.
 - **Politica di conservazione**: un account non scade dopo 90 giorni come l'ospite. Resta finché
   viene usato: `principals.expires_at` = ultimo uso + `ACCOUNT_IDLE_DAYS` (default 730); ogni
-  browser resta collegato per `SESSION_IDLE_DAYS` (90) dall'ultima visita. **Da fare**: oggi
-  nessun job cancella i principal scaduti (né ospiti né account, come già in M0); la pulizia
-  periodica va aggiunta con M6, prima del deploy.
+  browser resta collegato per `SESSION_IDLE_DAYS` (90) dall'ultima visita. La pulizia
+  periodica dei principal scaduti è arrivata con M6 (vedi «M6», conservazione).
 - **Elenco ammessi** (`AUTH_ALLOWED_EMAILS`) controllato a ogni accesso, non solo al primo.
   Un indirizzo tolto non chiude le sessioni già aperte (si chiudono con «Esci» o con la
   scadenza); se servirà, la revoca immediata è una piccola aggiunta.
@@ -233,9 +232,9 @@ Richiesta R2 FR-24 (accesso facoltativo) e import dei video TikTok, sul ramo `fe
   `non-configurato`.
 - **Provider finto solo per i test**: `GOOGLE_OIDC_TEST_ISSUER` punta a
   `tests/e2e/fake-oidc.mjs`; in produzione la configurazione la rifiuta.
-- **Limite di frequenza su `/auth/google/start`**: non c'è ancora. Ogni chiamata scrive una riga
-  che scade in 10 minuti (le scadute si cancellano alla chiamata successiva); il rate limit
-  generale arriva in M6.
+- **Limite di frequenza su `/auth/google/start`**: ogni chiamata scrive una riga che scade in 10
+  minuti (le scadute si cancellano alla chiamata successiva e nella pulizia giornaliera). Dal M6
+  `/start` e il callback hanno il loro limite (vedi «M6», limiti).
 
 ### Import da TikTok
 
@@ -265,3 +264,123 @@ Richiesta R2 FR-24 (accesso facoltativo) e import dei video TikTok, sul ramo `fe
 | @anthropic-ai/sdk | 1.20.0 | Solo se l'AI è accesa; importato comunque dal runtime |
 | @opentelemetry/api | 1.10.0 | Dipendenza di `packages/db`: l'SDK Anthropic la porta come peer di drizzle-orm, che altrimenti si risolveva in due varianti con tipi `SQL` incompatibili |
 
+## M6: prezzi automatici, limiti, conservazione, operatività (17/12/2026)
+
+Sul ramo `feat/m6-ops`, migrazione `0005_m6_ops`. Esito: **variante «prezzi manuali»**.
+L'adapter Open Prices c'è ed è provato, ma la fonte non supera il gate §11.8 nelle zone pilota
+(numeri in `docs/sources.md` (sezione «open-prices»)): resta `evaluating` con l'aggiornamento spento.
+
+### Open Prices e aggiornamento dei prezzi
+
+- **Contratto §20.8 rivisto**: `PriceProvider` ha `listContexts(area)` e
+  `observations(locationExternalId, productCodes, sinceDate)`; i risultati possono portare un
+  `failure` classificato (`temporary`, `rate_limited` con `retryAfterSeconds`, `blocked`,
+  `incompatible`). L'adapter demo risponde `unsupported` a entrambi.
+- **Tre interruttori, tutti necessari**: `PROVIDER_REFRESH_ENABLED=true` (ambiente),
+  `policy.refresh.enabled = true` nel registro in codice (il seed lo riapplica, quindi serve un
+  commit con le evidenze) e stato `enabled` nel database. Il seed non tocca mai lo stato dei
+  provider di prezzi: è l'interruttore d'emergenza dell'operatore (`ops.js provider-status`),
+  ricontrollato all'inizio di ogni job, così anche i job già in coda si fermano. Un `401`/`403`
+  o una risposta incomprensibile mette la fonte in `degraded` da sola.
+- **Job**: lo scheduler (all'avvio e ogni 10 minuti) accoda per ogni zona un job
+  `price_refresh.area` al giorno (dalle 05:00 di Roma più uno sfasamento fino a 1 h, chiave
+  `price-refresh-area:<fonte>:<zona>:<giorno>`); questo crea o aggiorna i negozi e accoda un
+  `price_refresh.place` per negozio (chiave con giorno e versione degli abbinamenti approvati).
+  Lo scheduler non riaccoda se esiste un job con la stessa chiave in **qualunque** stato: l'indice
+  unico della coda vale solo per i job in attesa o in corso.
+- **Gentilezza**: limitatore per fonte (10 richieste al minuto; oltre, il job è rimandato
+  senza consumare tentativi), `Retry-After` rispettato (minimo 30 s), backoff con jitter dei
+  job, User-Agent generico senza dati personali, timeout 15 s anche di inattività del socket
+  (il client sicuro aveva 5 s fissi: la prima richiesta non in cache di Open Prices ne impiega 7).
+- **Dati**: contesti e osservazioni hanno `external_id` con indice unico per provider (doppioni
+  impossibili anche rieseguendo); le osservazioni hanno `provenance` (jsonb) e `source_url`. La
+  data di Open Prices è senza ora: precisione «giorno», vale dall'inizio del giorno a Roma.
+  Finestra di 30 giorni. Si scartano i prezzi ambigui (al chilo, senza prezzo pieno,
+  «in scadenza», usato, altre valute…); uno sconto diventa un'offerta `modeled: false` sopra il
+  prezzo pieno.
+- **Prodotto ↔ ingrediente solo da revisione**: nuova tabella `provider_product_mappings`
+  (fonte, GTIN, ingrediente, stato `candidate`/`approved`/`rejected`, confezione, nota). Il file
+  `packages/db/seed-data/provider-mappings/open-prices.json` è la revisione; il seed lo applica e
+  porta a `rejected` i codici tolti. Solo gli `approved` diventano corrispondenze pubbliche usate
+  dal motore; una revisione che toglie un codice rimuove anche la sua corrispondenza.
+- **Attribuzione**: `PriceObservation.attribution` e `PurchaseLine.attribution` (contratti) con
+  nome, licenza e link; il sito la mostra accanto alla data nel costo e nel negozio, `/fonti`
+  aggiunge la riga ODbL e la data dell'ultimo aggiornamento. `toObservation(o, providerKeys)` ora
+  riceve le chiavi dei provider per decidere l'attribuzione.
+- **Colonne nuove su `price_providers`**: `last_failure_at` e `last_error` (solo il codice
+  classificato, mai URL o risposte).
+
+### Limiti contro gli abusi (§23.6)
+
+Contatori in memoria a finestra fissa, uno per processo (un solo processo `app` in produzione;
+con più repliche servirebbe un archivio condiviso). Chiave: il principal della sessione; senza
+sessione l'indirizzo del client. `X-Forwarded-For` (ultimo valore, quello scritto da Caddy) si
+usa solo con `TRUST_PROXY=true`. Superato il limite: `429` `RATE_LIMITED`, `retryable: true`,
+`Retry-After` in secondi e messaggio in italiano. `RATE_LIMIT_ENABLED=false` li spegne.
+
+| Azione | Limite | Nota |
+| --- | --- | --- |
+| Ogni scrittura API (POST/PUT/PATCH/DELETE) | 120/minuto | per principal, o per indirizzo |
+| Nuove sessioni ospite | 30/ora per indirizzo | solo richieste senza sessione |
+| `/auth/google/start` e callback | 20 ogni 10 minuti | |
+| Link da importare | **100/ora** per principal | spec: 40/ora |
+| Preventivi | 60/minuto per principal | come la spec |
+
+- **Scostamento import**: la selezione consigliata di GialloZafferano è di 41 link e un
+  utente deve poterla importare tutta in una volta; 100/ora ne lascia spazio per un secondo
+  tentativo. Resta il limite di 20 link per richiesta (M2). Ogni link conta una volta; la
+  ripetizione idempotente di una richiesta non conta di nuovo.
+- **Non limitati a parte**: le letture (ricerca compresa, spec 60/minuto). Per un sito privato
+  con pochi utenti le letture costano poco; si aggiunge se i log lo richiedono. Stanze e voti
+  non esistono ancora (M5).
+- I test d'integrazione mandano un `X-Forwarded-For` diverso per ogni client finto (il test
+  harness imposta `TRUST_PROXY=true`), così i limiti per indirizzo non si sommano tra test.
+
+### Conservazione (§23.7)
+
+Job `maintenance.retention` ogni giorno dalle 03:30 di Roma (chiave `retention:<giorno>`),
+cancellazioni a lotti (`ctid`, 500 righe; 100 per gli account), idempotente, log con soli
+conteggi (`"msg":"retention"`). `RETENTION_ENABLED=false` lo spegne; `ops.js retention` lo
+esegue subito.
+
+- **Ospiti**: cancellati se `expires_at` è passato **e** l'ultima attività è più vecchia di
+  `SESSION_IDLE_DAYS`. **Account**: lo stesso con `ACCOUNT_IDLE_DAYS` (730). Non si cancella mai
+  prima della scadenza promessa; gli operatori non si cancellano mai. Tutti i dati collegati
+  vanno via con la cascata.
+- Sessioni scadute o revocate da più di un giorno, tentativi di accesso e record di
+  idempotenza scaduti.
+- Job finiti, falliti o annullati da più di 7 giorni.
+- **Bozze d'importazione**: quelle salvate o scartate dopo 7 giorni (contengono il payload
+  grezzo: limite della spec); quelle **mai riviste dopo 30 giorni** (scostamento: un ospite non
+  deve perdere in una settimana una bozza che non ha ancora guardato). Lotti d'importazione dopo
+  30 giorni, se non hanno elementi in coda o in corso.
+- **Preventivi non collegati** dopo 30 giorni. «Non collegato» si scopre dal catalogo di
+  PostgreSQL: un preventivo a cui punta una qualunque chiave esterna (tranne i propri
+  `quote_links`) resta, così le liste della spesa di M4 lo conservano senza toccare questo job.
+- **Log tecnici**: `compose.prod.yml` limita i log di ogni servizio a 5 file da 10 MB (driver
+  `local`): un limite di spazio, non di giorni; con il traffico previsto copre ben più di 14
+  giorni, che è un'approssimazione accettata della spec.
+- **Backup**: conservano i dati cancellati fino a `BACKUP_KEEP_DAYS` (14). Dopo un ripristino
+  si esegue subito `ops.js retention` (scritto in `docs/deploy.md`); non teniamo un registro
+  delle cancellazioni da riapplicare.
+
+### Operatività
+
+- `/health` invariato (solo processo). Nuovo `/health/ready` (alias `/ready`): interroga il
+  database entro 2 s, `503` `not_ready` se non risponde; mai fonti esterne.
+- Ogni job scrive una riga strutturata `"msg":"job"` (id, tipo, tentativo, esito, durata,
+  codice d'errore), `warn` per fallimenti e ultimi tentativi; refresh e pulizia aggiungono le
+  loro righe con soli conteggi.
+- **Comandi operatore** (§22.6) in `apps/api/src/cli/ops.ts`, bundlati come `dist/ops.js`:
+  `providers`, `provider-status`, `refresh`, `coverage`, `failed-jobs`, `retry-job`,
+  `retention`. Non c'è un pannello web per l'operatore: per pochi utenti basta la riga di
+  comando nel container.
+- Un unico worker (`createJobRuntime`) esegue importazioni, aggiornamento prezzi e pulizia.
+
+### Pacchetto del sito
+
+Le 14 pagine non di primo piano sono caricate con `React.lazy` (helper in `router.tsx`, con
+`<Loading />` come attesa); shell, home, «in arrivo» e 404 restano nel pacchetto principale,
+che passa da circa 625 kB a **381 kB** (120 kB gzip). `AccountUI` importa i tipi dei contratti
+solo come tipi e controlla gli esiti di accesso con `Object.hasOwn`, così Zod non finisce nella
+shell. Nuove pagine (M4, M5) vanno aggiunte nello stesso modo.
