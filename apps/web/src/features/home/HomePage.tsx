@@ -108,19 +108,21 @@ export function HomePage() {
         </div>
         <HeroArt />
       </section>
-      <section className={styles.scopri} aria-labelledby="scopri-title">
-        <div className={styles.scopriHead}>
-          <h2 id="scopri-title" className={styles.scopriTitle}>
-            Per stasera
-          </h2>
-          <p className={styles.scopriHint}>Niente è obbligatorio: più ci dici, più le proposte ti somigliano.</p>
-        </div>
-        <ContextEditor compact />
-        <ButtonLink to="/scegli" variant="secondary" className={styles.cta}>
-          Mostra le tre proposte →
-        </ButtonLink>
-      </section>
-      <Resume />
+      <div className={styles.duo}>
+        <section className={styles.scopri} aria-labelledby="scopri-title">
+          <div className={styles.scopriHead}>
+            <h2 id="scopri-title" className={styles.scopriTitle}>
+              Per stasera
+            </h2>
+            <p className={styles.scopriHint}>Niente è obbligatorio: più ci dici, più le proposte ti somigliano.</p>
+          </div>
+          <ContextEditor compact />
+          <ButtonLink to="/scegli" variant="secondary" className={styles.cta}>
+            Mostra le tre proposte →
+          </ButtonLink>
+        </section>
+        <Resume />
+      </div>
       <section aria-labelledby="presets-title">
         <h2 id="presets-title" className={styles.presetsTitle}>
           Scorciatoie

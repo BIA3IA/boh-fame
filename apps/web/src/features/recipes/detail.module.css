@@ -25,6 +25,10 @@
   border: 1px solid var(--border);
 }
 
+.heroArt > span {
+  font-size: clamp(2.75rem, 8vw, 4.5rem);
+}
+
 .heart {
   color: var(--accent);
   font-size: 1.125em;
