@@ -10,11 +10,12 @@ import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { ensureGuestSession, queryKeys } from "../../lib/queries.ts";
 import f from "../forms.module.css";
 import { expiryLabel, MODE_LABELS, people, putRoom, rememberedName, rememberName, roomsQuery, roomTitle, saveInvite, stateLabel, tokenFrom } from "./data.ts";
+import { ModeIcon } from "./ModeIcon.tsx";
 import styles from "./rooms.module.css";
 
-const MODES: Array<{ mode: RoomMode; icon: string; title: string; text: string }> = [
-  { mode: "vote", icon: "✓", title: "Votiamo", text: "Scegli da 3 a 12 ricette, ognuno vota Sì, Forse o No. Vince quello su cui siete d'accordo." },
-  { mode: "wheel", icon: "◔", title: "Ruota della fortuna", text: "Ognuno mette un piatto sulla ruota, poi si gira. Decide il caso, uguale per tutti." },
+const MODES: Array<{ mode: RoomMode; title: string; text: string }> = [
+  { mode: "vote", title: "Votiamo", text: "Scegli da 3 a 12 ricette, ognuno vota Sì, Forse o No. Vince quello su cui siete d'accordo." },
+  { mode: "wheel", title: "Ruota della fortuna", text: "Ognuno mette un piatto sulla ruota, poi si gira. Decide il caso, uguale per tutti." },
 ];
 
 function CreateRoom() {
@@ -71,7 +72,7 @@ function CreateRoom() {
               <label key={m.mode} className={styles.modeCard} data-mode={m.mode}>
                 <input type="radio" name="mode" value={m.mode} checked={mode === m.mode} onChange={() => setMode(m.mode)} className={styles.modeRadio} />
                 <span className={styles.modeIcon} aria-hidden="true">
-                  {m.icon}
+                  <ModeIcon mode={m.mode} />
                 </span>
                 <span className={styles.modeTitle}>{m.title}</span>
                 <span className={styles.modeText}>{m.text}</span>
@@ -184,7 +185,7 @@ function MyRooms() {
         {[...open, ...past].map((r) => (
           <li key={r.id} className={styles.roomItem} data-finished={r.state === "closed" || r.state === "expired" ? "true" : undefined}>
             <span className={styles.roomIcon} aria-hidden="true" data-mode={r.mode}>
-              {r.mode === "wheel" ? "◔" : "✓"}
+              <ModeIcon mode={r.mode} />
             </span>
             <span className={styles.roomItemBody}>
               <Link to={`/gruppi/${r.id}`} className={styles.roomLink}>

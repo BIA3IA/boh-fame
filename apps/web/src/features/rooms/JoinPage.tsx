@@ -10,6 +10,7 @@ import { ensureGuestSession, queryKeys } from "../../lib/queries.ts";
 import f from "../forms.module.css";
 import { ConstraintsEditor, type ConstraintsDraft, EMPTY_DRAFT, toConstraints } from "./ConstraintsEditor.tsx";
 import { expiryLabel, MODE_LABELS, putRoom, rememberedName, rememberName, tokenFrom } from "./data.ts";
+import { ModeIcon } from "./ModeIcon.tsx";
 import styles from "./rooms.module.css";
 
 const PENDING = "bohfame.pendingInvite";
@@ -118,7 +119,7 @@ export function JoinPage() {
       <div className={styles.joinGrid}>
         <aside className={styles.invitePreview} aria-label="L'invito" data-mode={p.mode}>
           <span className={styles.inviteIcon} aria-hidden="true">
-            {p.mode === "wheel" ? "◔" : "✓"}
+            <ModeIcon mode={p.mode} />
           </span>
           <dl className={styles.facts}>
             <div>

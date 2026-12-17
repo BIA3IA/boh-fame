@@ -289,6 +289,7 @@ export function RoomPage() {
   const r = room.data!;
   const isHost = r.me.role === "host";
   const finished = r.state === "closed" || r.state === "expired";
+  const inviteFirst = isHost && !finished && r.members.length === 1;
 
   return (
     <div className={styles.room} data-mode={r.mode}>
@@ -325,12 +326,14 @@ export function RoomPage() {
               <span aria-hidden="true">↻</span> {r.notice}
             </p>
           ) : null}
+          {/* Alone in the room, inviting is the first thing to do (on phones the side column comes last). */}
+          {inviteFirst ? <InvitePanel room={r} /> : null}
           {r.mode === "vote" ? <VotePanel room={r} /> : <WheelPanel room={r} />}
           <ListCard room={r} />
         </div>
         <aside className={styles.roomSide} aria-label="La stanza">
           <Members room={r} />
-          {isHost && !finished ? <InvitePanel room={r} /> : null}
+          {isHost && !finished && !inviteFirst ? <InvitePanel room={r} /> : null}
           {isHost && !finished ? <SettingsPanel room={r} /> : null}
           {!finished ? <MyPanel room={r} /> : null}
           <Leave room={r} />
