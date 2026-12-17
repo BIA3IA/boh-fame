@@ -59,5 +59,8 @@ export function listAsText(list: ShoppingList): string {
   if (list.totals.knownCents !== null) {
     lines.push("", `Da spendere: ${euro(list.totals.knownCents)}${list.totals.complete ? "" : ` + ${list.totals.undeterminedRows} righe senza prezzo`}`);
   }
+  // Prices from a real provider keep their credit in the copied text too (ODbL).
+  const credits = new Map(needed.flatMap((i) => (i.content?.product?.attribution ? [[i.content.product.attribution.providerKey, i.content.product.attribution] as const] : [])));
+  for (const a of credits.values()) lines.push(`Prezzi: ${a.label}${a.licence ? `, licenza ${a.licence}` : ""}${a.url ? ` (${a.url})` : ""}`);
   return lines.join("\n");
 }

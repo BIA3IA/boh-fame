@@ -98,6 +98,8 @@ export function buildListItems(source: ListSource, ctx: ListBuildContext): Built
         observedAt: line.observedAt,
         sourceType: line.sourceType,
         fresh: line.fresh,
+        // The licence credit travels with the price into the list (ODbL).
+        ...(line.attribution ? { attribution: line.attribution } : {}),
       },
       uncertainty: line.variableWeight ? "variable_weight" : line.availability === "unavailable" ? "unavailable" : null,
       recipes: recipesOf(reqs, ctx),
