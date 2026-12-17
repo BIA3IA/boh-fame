@@ -80,5 +80,21 @@ docker compose -f compose.prod.yml exec db dropdb -U bohfame prova
 ## Operatività
 
 - **Log:** `docker compose -f compose.prod.yml logs -f app` mostra JSON su una riga, senza cookie né dati personali.
-- **Stato:** `docker compose -f compose.prod.yml ps` mostra anche l'healthcheck di `app`, che interroga `/health`.
+- **Stato:** `docker compose -f compose.prod.yml ps` mostra anche l'healthcheck di `app`, che interroga `/health` (il processo risponde, senza toccare database né fonti esterne). Per sapere se il database risponde: `curl -s https://<BOHFAME_DOMAIN>/health/ready` (`503` con `"database": "unavailable"` se non risponde entro 2 secondi).
+- **Job in background:** importazioni, aggiornamento prezzi e pulizia giornaliera girano nel processo `app`. Ogni job scrive una riga `"msg":"job"` con tipo, tentativo, esito e durata; la pulizia scrive `"msg":"retention"` con i conteggi.
+- **Pulizia giornaliera (dalle 03:30, ora di Roma):** cancella gli ospiti inattivi da `SESSION_IDLE_DAYS` giorni e gli account inattivi da `ACCOUNT_IDLE_DAYS` giorni (con tutti i loro dati), le sessioni scadute, i job finiti da più di 7 giorni, le bozze d'importazione chiuse da 7 giorni o mai riviste da 30, i lotti d'importazione vecchi di 30 giorni e i preventivi di oltre 30 giorni a cui non punta nient'altro. `RETENTION_ENABLED=false` la spegne. I backup notturni conservano i dati cancellati fino a `BACKUP_KEEP_DAYS` giorni: dopo un ripristino lancia subito `node dist/ops.js retention`.
+- **Limiti contro gli abusi:** chi supera un limite riceve `429` con `Retry-After` (valori in `docs/decisions.md`, «M6»). Il conteggio è per sessione; senza sessione vale l'indirizzo del client, letto da `X-Forwarded-For` solo perché `compose.prod.yml` imposta `TRUST_PROXY=true` e Caddy riscrive quell'intestazione. Non esporre la porta 3000 di `app` direttamente: con `TRUST_PROXY=true` chiunque potrebbe inventarsi l'indirizzo.
+- **Comandi operatore** (spec §22.6), dentro il container:
+
+  ```sh
+  docker compose -f compose.prod.yml exec app node dist/ops.js providers                          # stato delle fonti prezzi
+  docker compose -f compose.prod.yml exec app node dist/ops.js provider-status open-prices disabled # interruttore d'emergenza
+  docker compose -f compose.prod.yml exec app node dist/ops.js refresh open-prices                 # aggiornamento subito (se permesso)
+  docker compose -f compose.prod.yml exec app node dist/ops.js coverage open-prices                # negozi, prodotti con prezzo, data più recente
+  docker compose -f compose.prod.yml exec app node dist/ops.js failed-jobs                         # ultimi job falliti
+  docker compose -f compose.prod.yml exec app node dist/ops.js retry-job <id>                      # rimette in coda un job fallito
+  docker compose -f compose.prod.yml exec app node dist/ops.js retention                           # pulizia subito, con i conteggi
+  ```
+
+- **Prezzi automatici (Open Prices):** spenti. Si accendono solo quando la fonte supera il gate di `docs/sources.md#open-prices`, e servono tre interruttori: `PROVIDER_REFRESH_ENABLED=true` in `.env`, `refresh.enabled: true` nel registro (`packages/db/src/seed/registry.ts`, con le evidenze) e lo stato `enabled` (`ops.js provider-status open-prices enabled`). Per fermarli subito basta il terzo, senza nuovo rilascio: anche i job già in coda si fermano. Un `401`/`403` o una risposta che non capiamo mette la fonte in stato `degraded` da sola.
 - **Spegnere tutto:** `docker compose -f compose.prod.yml down`. I volumi restano; con `-v` si cancellano anche i dati.

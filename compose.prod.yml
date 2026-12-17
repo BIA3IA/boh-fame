@@ -27,6 +27,8 @@ services:
     environment:
       NODE_ENV: production
       APP_ORIGIN: https://${BOHFAME_DOMAIN:?imposta BOHFAME_DOMAIN in .env}
+      # Caddy overwrites X-Forwarded-For with the real client address: the abuse limits use it.
+      TRUST_PROXY: "true"
       DATABASE_URL: postgres://bohfame:${POSTGRES_PASSWORD}@db:5432/bohfame
     depends_on:
       db:
