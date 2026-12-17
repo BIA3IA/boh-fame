@@ -13,6 +13,7 @@
   border-radius: var(--radius-l);
   background: var(--surface);
   border: 1px solid var(--border);
+  box-shadow: var(--shadow-s);
 }
 
 .head {
@@ -37,7 +38,11 @@
 }
 
 .title a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
   color: var(--text);
+  text-decoration-color: var(--accent);
 }
 
 .meta {
