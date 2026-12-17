@@ -16,13 +16,6 @@
   height: 10px;
   border-radius: 50%;
   background: currentColor;
-  animation: pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  50% {
-    opacity: 0.35;
-  }
 }
 
 .chip {
@@ -32,31 +25,29 @@
   min-height: var(--tap);
   padding: 0 var(--space-4);
   border-radius: 999px;
-  border: 1.5px solid var(--border);
-  background: var(--surface);
+  border: 1px solid var(--border);
+  background: transparent;
   color: var(--text);
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
   transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    transform 160ms var(--ease-out);
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    transform var(--dur-fast) var(--ease-out);
 }
 
 .chip:hover:not(:disabled) {
   border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
 }
 
 .chip:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: translateY(1px);
 }
 
 .chip[aria-pressed="true"] {
   background: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary);
-  box-shadow: 0 3px 12px color-mix(in srgb, var(--primary) 28%, transparent);
 }
 
 /* A visible tick besides the colour; aria-pressed carries the state for assistive tech. */
@@ -76,7 +67,7 @@
 }
 
 .stepperLabel {
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .stepper {
@@ -90,17 +81,17 @@
   place-items: center;
   width: var(--tap);
   height: var(--tap);
-  border-radius: 50%;
-  border: 1.5px solid var(--border);
-  background: var(--surface);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: transparent;
   font-size: 1.25rem;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
-  transition: border-color 140ms ease, color 140ms ease, transform 160ms var(--ease-out);
+  transition: border-color var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
 }
 
 .stepperButton:active:not(:disabled) {
-  transform: scale(0.94);
+  transform: translateY(1px);
 }
 
 .stepperButton:hover:not(:disabled) {
@@ -117,8 +108,10 @@
   width: 3.5ch;
   min-height: var(--tap);
   text-align: center;
-  font-size: 1.125rem;
-  font-weight: 750;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   border: 0;
   background: transparent;
 }

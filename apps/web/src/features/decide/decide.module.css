@@ -267,7 +267,6 @@
   left: var(--space-3);
   width: 32px;
   height: 32px;
-  box-shadow: var(--glow-accent);
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -392,17 +391,16 @@
   gap: var(--space-2);
   justify-content: center;
   min-height: var(--tap);
-  border-radius: var(--radius-m);
-  background: var(--accent-gradient);
+  border-radius: var(--radius-control);
+  background: var(--accent-fill);
   color: var(--on-accent-fill);
-  font-weight: 800;
+  font-weight: 700;
   text-decoration: none;
-  box-shadow: var(--glow-accent);
-  transition: filter 160ms ease, transform 160ms var(--ease-out);
+  transition: background-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
 }
 
 .choose:hover {
-  filter: brightness(1.05);
+  background: color-mix(in srgb, var(--accent-fill) 86%, #fff);
 }
 
 .choose:active {

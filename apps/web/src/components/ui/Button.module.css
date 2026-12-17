@@ -7,64 +7,58 @@
   min-height: var(--tap);
   min-width: var(--tap);
   padding: 0 var(--space-4);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-control);
   border: 1.5px solid transparent;
-  font-weight: 700;
+  font-weight: 650;
   line-height: 1.2;
   text-align: center;
   text-decoration: none;
   cursor: pointer;
   transition:
-    transform 160ms var(--ease-out),
-    background-color 160ms ease,
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    filter 160ms ease;
+    transform var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
 }
 
 .button:active:not(:disabled) {
-  transform: translateY(1px) scale(0.98);
+  transform: translateY(1px);
 }
 
 .button:disabled,
 .button[aria-disabled="true"] {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: not-allowed;
-  box-shadow: none;
 }
 
 .primary {
-  background: var(--primary-gradient);
+  background: var(--primary);
   color: var(--on-primary);
-  box-shadow: var(--glow-primary);
 }
 
 .primary:hover:not(:disabled) {
-  filter: brightness(1.06) saturate(1.05);
-  box-shadow: 0 8px 26px color-mix(in srgb, var(--primary) 38%, transparent);
+  background: color-mix(in srgb, var(--primary) 88%, var(--text));
 }
 
 /* The orange call to action: one per screen, for the key step. */
 .accent {
-  background: var(--accent-gradient);
+  background: var(--accent-fill);
   color: var(--on-accent-fill);
-  box-shadow: var(--glow-accent);
 }
 
 .accent:hover:not(:disabled) {
-  filter: brightness(1.05) saturate(1.05);
-  box-shadow: 0 8px 26px color-mix(in srgb, var(--accent-fill) 42%, transparent);
+  background: color-mix(in srgb, var(--accent-fill) 86%, #fff);
 }
 
 .secondary {
-  background: var(--surface);
+  background: transparent;
   color: var(--text);
   border-color: var(--border);
 }
 
 .secondary:hover:not(:disabled) {
   border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  background: var(--primary-soft);
 }
 
 .danger {
@@ -81,8 +75,7 @@
 .large {
   min-height: 56px;
   padding: 0 var(--space-5);
-  font-size: 1.125rem;
-  border-radius: var(--radius-m);
+  font-size: 1.0625rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

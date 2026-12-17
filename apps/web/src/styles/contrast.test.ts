@@ -40,6 +40,9 @@ const PAIRS: [fg: string, bg: string, min: number][] = [
   ["warning", "surface", 4.5],
   ["danger", "surface", 4.5],
   ["demo-text", "demo-bg", 4.5],
+  ["on-brand", "brand", 4.5],
+  ["on-brand-muted", "brand", 4.5],
+  ["accent-fill", "brand", 4.5],
   ["focus", "bg", 3],
   ["focus", "surface", 3],
 ];

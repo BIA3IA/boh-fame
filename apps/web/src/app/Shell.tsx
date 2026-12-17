@@ -1,62 +1,16 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
+import { CookingPot, Menu, Refrigerator, ShoppingBasket, Users } from "lucide-react";
 import { DemoBanner } from "../components/ui/DemoBanner.tsx";
+import { Icon } from "../components/ui/Icon.tsx";
 import { LogoMark, Wordmark } from "../components/ui/Logo.tsx";
 import { AccountMenuBlock, SignInNotice } from "../features/account/AccountUI.tsx";
 import styles from "./Shell.module.css";
 
-/** Line icons for the primary destinations (24 px grid, drawn with currentColor). */
-const ICONS = {
-  scopri: (
-    <>
-      <path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z" />
-      <path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" />
-    </>
-  ),
-  dispensa: (
-    <>
-      <path d="M7 6.5h10" />
-      <path d="M8 3.5h8v3H8z" />
-      <path d="M6.5 9.5c0-1.7 1.3-3 3-3h5c1.7 0 3 1.3 3 3v8a3 3 0 0 1-3 3h-5a3 3 0 0 1-3-3z" />
-      <path d="M9.5 12.5h5" />
-    </>
-  ),
-  lista: (
-    <>
-      <path d="M9.5 7h10M9.5 12h10M9.5 17h10" />
-      <path d="M4.5 7l1 1 2-2M4.5 12l1 1 2-2" />
-      <circle cx="6" cy="17" r="1" />
-    </>
-  ),
-  gruppi: (
-    <>
-      <circle cx="9" cy="8.5" r="3" />
-      <path d="M3.5 19c.6-3 2.8-5 5.5-5s4.9 2 5.5 5" />
-      <circle cx="16.5" cy="9.5" r="2.5" />
-      <path d="M15.5 14.2c2.6-.4 4.6 1.4 5 4.3" />
-    </>
-  ),
-  menu: <path d="M4 7h16M4 12h16M4 17h10" />,
-} as const;
+const ICONS = { scopri: CookingPot, dispensa: Refrigerator, lista: ShoppingBasket, gruppi: Users, menu: Menu } as const;
 
 function NavIcon({ name, className }: { name: keyof typeof ICONS; className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      width="24"
-      height="24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      {ICONS[name]}
-    </svg>
-  );
+  return <Icon as={ICONS[name]} size={22} className={className} />;
 }
 
 /** Primary destinations (spec §4.4): bottom bar on mobile, top bar on desktop. */

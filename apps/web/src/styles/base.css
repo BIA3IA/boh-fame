@@ -25,16 +25,24 @@ body {
 h1,
 h2,
 h3 {
-  line-height: 1.15;
+  font-family: var(--font-display);
+  line-height: 1.12;
   margin: 0 0 var(--space-3);
   font-weight: var(--weight-strong);
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
   text-wrap: balance;
 }
 
 h1 {
   font-weight: var(--weight-heavy);
-  letter-spacing: -0.03em;
+  letter-spacing: -0.025em;
+}
+
+/* Prices, counts and timers line up in columns. */
+data,
+time,
+.num {
+  font-variant-numeric: tabular-nums;
 }
 
 p {
@@ -42,7 +50,8 @@ p {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--primary) 40%, transparent);
+  background: color-mix(in srgb, var(--accent-fill) 45%, transparent);
+  color: var(--text);
 }
 
 img,
