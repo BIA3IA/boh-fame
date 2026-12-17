@@ -13,7 +13,8 @@ import type {
   ShoppingList,
 } from "@boh/contracts";
 import { DEMO_IDS, schema as s } from "@boh/db";
-import { eq } from "drizzle-orm";
+import { parseIngredientsText, parseStepsText } from "@boh/domain";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
 import { Client, createTestContext } from "./harness.ts";
@@ -429,10 +430,75 @@ describe("cook mode, 'Ho cucinato', history (spec §16)", () => {
     expect(exp.cookingProgress).toHaveLength(1);
     expect(exp.favorites).toHaveLength(1);
     const principalId = exp.principal.id as string;
+    expect(exp.pantries).toEqual([]);
 
     expect((await c.req("DELETE", "/me/data", { confirm: true })).status).toBe(204);
     expect(await ctx.db.select().from(s.shoppingLists).where(eq(s.shoppingLists.ownerPrincipalId, principalId))).toEqual([]);
     expect(await ctx.db.select().from(s.cookingRecords).where(eq(s.cookingRecords.ownerPrincipalId, principalId))).toEqual([]);
     expect(await ctx.db.select().from(s.cookingProgress).where(eq(s.cookingProgress.principalId, principalId))).toEqual([]);
+  });
+
+  it("export includes what is in each pantry, not only its name", async () => {
+    const c = await guest();
+    const pantry = await pantryWith(c, [["spaghetti", "250"], ["guanciale", null]]);
+    const exp = (await c.req("GET", "/me/export")).json;
+    expect(exp.pantries).toHaveLength(1);
+    expect(exp.pantries[0]).toMatchObject({ id: pantry.id, name: "Casa" });
+    expect(exp.pantries[0].lots.map((l: { ingredient: { name: string }; quantityState: string }) => [l.ingredient.name, l.quantityState]).sort()).toEqual([
+      ["guanciale", "present_unknown"],
+      ["spaghetti", "known"],
+    ]);
+  });
+
+  it("DELETE /me/data leaves nothing of the principal in any table (M0–M6)", async () => {
+    const marker = `segreto-${Date.now()}`;
+    const c = await guest();
+    const principalId = (await c.req("GET", "/me")).json.principalId as string;
+    const carbonara = await recipe(c, "carbonara");
+    const pantry = (await c.req("POST", "/pantries", { name: `Dispensa ${marker}` }, { "idempotency-key": `${marker}-p` })).json;
+    const spaghetti = await ingredientId(c, "spaghetti");
+    await c.req("POST", `/pantries/${pantry.id}/lots`, { ingredientId: spaghetti, quantityState: "known", quantity: { value: "500", unit: "g" }, note: marker });
+    await c.req("POST", `/pantries/${pantry.id}/inventory-events`, { operationId: `${marker}-buy`, type: "purchase", adjustments: [{ ingredientId: spaghetti, quantity: { value: "100", unit: "g" } }] });
+    const own = await c.req("POST", "/recipes", {
+      title: `Ricetta ${marker}`,
+      description: marker,
+      yield: { raw: "2 persone", kind: "servings", value: "2" },
+      times: { prepMinutes: 10, cookMinutes: null, restMinutes: null, activeMinutes: null, totalMinutes: 20, totalIsDerived: false },
+      difficulty: "easy",
+      categories: [],
+      occasions: [],
+      attributes: [],
+      ingredients: parseIngredientsText("200 g di spaghetti"),
+      steps: parseStepsText(`Cuocete. ${marker}`),
+    });
+    expect(own.status).toBe(201);
+    await c.req("PUT", `/favorites/${carbonara.id}`);
+    await c.req("PATCH", "/me/preferences", { theme: "dark", expectedVersion: 0 });
+    const manual = await c.req("POST", "/price-observations/manual", {
+      newContext: { storeName: `Negozio ${marker}`, city: "Milano", postalCode: "20121" },
+      newProduct: { ingredientId: spaghetti, name: `Pasta ${marker}`, brand: null, packageQuantity: { value: "500", unit: "g" } },
+      priceCents: 99,
+      observedOn: new Date().toISOString().slice(0, 10),
+    });
+    expect(manual.status).toBe(201);
+    await c.req("POST", "/quotes", { recipes: [{ recipeVersionId: carbonara.shownVersion.id }], salesContextId: DEMO_IDS.contextAlfa, pantryId: pantry.id });
+    const list = (await c.req("POST", "/shopping-lists", { name: `Lista ${marker}`, recipes: [{ recipeVersionId: carbonara.shownVersion.id }], salesContextId: DEMO_IDS.contextAlfa })).json as ShoppingList;
+    await c.req("POST", `/shopping-lists/${list.id}/items`, { name: `Tovaglioli ${marker}` });
+    await c.req("POST", `/shopping-lists/${list.id}/recalculate`, { recipes: [{ recipeVersionId: carbonara.shownVersion.id }], salesContextId: DEMO_IDS.contextAlfa });
+    await c.req("POST", "/cooking-records", { operationId: `${marker}-cook`, recipeVersionId: carbonara.shownVersion.id, note: marker, consumption: { pantryId: pantry.id, adjustments: [{ ingredientId: spaghetti, quantity: { value: "50", unit: "g" } }] } });
+    await c.req("PUT", `/cooking-progress/${carbonara.shownVersion.id}`, { stepIndex: 2, timers: [] });
+    await c.req("POST", "/recipe-imports", { urls: [`https://ricette.giallozafferano.it/${marker}.html`] });
+
+    expect((await c.req("DELETE", "/me/data", { confirm: true })).status).toBe(204);
+    const tables = await ctx.db.execute<{ name: string }>(sql`select tablename as name from pg_tables where schemaname = 'public'`);
+    const leftovers: string[] = [];
+    for (const { name } of tables) {
+      const [row] = await ctx.db.execute<{ n: number }>(
+        sql`select count(*)::int as n from ${sql.identifier(name)} t where to_jsonb(t)::text like ${`%${marker}%`} or to_jsonb(t)::text like ${`%${principalId}%`}`,
+      );
+      if (row!.n > 0) leftovers.push(`${name}: ${row!.n}`);
+    }
+    expect(leftovers).toEqual([]);
+    expect((await c.req("GET", "/me")).status).toBe(401);
   });
 });
