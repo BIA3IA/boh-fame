@@ -372,6 +372,48 @@ describe("accounts", () => {
     expect(progress.json.stepIndex).toBe(3);
   });
 
+  it("re-points lists, quotes and cooking records of a folded guest recipe to the account's copy (M4)", async () => {
+    const sub = newSub();
+    const laptop = new Client(ctx.app);
+    await signIn(laptop, { sub });
+    const accRecipe = (await laptop.req("POST", "/recipes", recipe("Spaghetti del portatile"))).json;
+    const phone = new Client(ctx.app);
+    const guest = (await phone.guest()).json.principalId as string;
+    const guestRecipe = (await phone.req("POST", "/recipes", recipe("Spaghetti del telefono"))).json;
+    const guestVersion = guestRecipe.shownVersion.id as string;
+    await ctx.db.execute(sql`
+      update recipes set source_id = (select id from recipe_sources where key = 'giallozafferano'),
+        canonical_url = 'https://ricette.giallozafferano.it/Spaghetti-M4.html', external_id = '/Spaghetti-M4.html'
+      where id in (${accRecipe.id}, ${guestRecipe.id})`);
+    const contextId = ((await phone.req("GET", "/sales-contexts")).json.items as Array<{ id: string }>)[0]!.id;
+    const list = await phone.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: guestVersion }], salesContextId: contextId });
+    expect(list.status).toBe(201);
+    const quote = await phone.req("POST", "/quotes", { recipes: [{ recipeVersionId: guestVersion }], salesContextId: contextId });
+    expect(quote.status).toBe(201);
+    const cooked = await phone.req("POST", "/cooking-records", { operationId: "merge-m4-cook-1", recipeVersionId: guestVersion, feedback: "again" });
+    expect(cooked.status).toBe(201);
+    await phone.req("PUT", `/cooking-progress/${guestVersion}`, { stepIndex: 1, timers: [] });
+
+    expect(outcomeOf(await signIn(phone, { sub }))).toBe("ok");
+    expect((await phone.req("GET", "/me")).json.principalId).not.toBe(guest);
+    // The guest copy is folded into the account's recipe; its revision keeps its id.
+    expect((await phone.req("GET", `/recipes/${guestRecipe.id}`)).status).toBe(404);
+    const merged = (await phone.req("GET", `/shopping-lists/${list.json.id}`)).json;
+    expect(merged.selections).toHaveLength(1);
+    expect(merged.selections[0]).toMatchObject({ recipeId: accRecipe.id, recipeVersionId: guestVersion });
+    expect((await phone.req("GET", `/quotes/${quote.json.quoteId}`)).status).toBe(200);
+    const history = (await phone.req("GET", "/cooking-records")).json.items as Array<{ id: string; recipeId: string; recipe: { id: string } | null }>;
+    expect(history.find((h) => h.id === cooked.json.record.id)).toMatchObject({ recipeId: accRecipe.id, recipe: { id: accRecipe.id } });
+    expect((await phone.req("GET", `/cooking-progress/${guestVersion}`)).json.stepIndex).toBe(1);
+    // A recalculation of the merged list still works on the folded recipe.
+    const preview = await phone.req("POST", `/shopping-lists/${list.json.id}/recalculate`, { recipes: [{ recipeVersionId: guestVersion }], salesContextId: contextId });
+    expect(preview.status).toBe(201);
+    // Replaying the guest's "Ho cucinato" from the same browser does not add a second record.
+    const replay = await phone.req("POST", "/cooking-records", { operationId: "merge-m4-cook-1", recipeVersionId: guestVersion, feedback: "again" });
+    expect(replay.status).toBe(200);
+    expect(replay.json.replayed).toBe(true);
+  });
+
   it("switches to another account without merging accounts", async () => {
     const c = new Client(ctx.app);
     await signIn(c, { sub: newSub() });
