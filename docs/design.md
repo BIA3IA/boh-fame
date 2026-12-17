@@ -1,0 +1,57 @@
+# Design: regole e direzione
+
+Questa pagina vale per ogni modifica all'interfaccia. Ha due parti: la direzione visiva di Boh, fame. e le regole per non scivolare nell'estetica generica da "sito fatto con l'AI" (AI slop). Le regole vengono dalle fonti in fondo, adattate a questo progetto. La specifica (§6.1, §6.2) resta l'autorità su accessibilità, token e font di sistema; le deviazioni sono in `docs/decisions.md`.
+
+## Direzione: melanzana e zucca
+
+Il viola e l'arancione li ha scelti la proprietaria. Li prendiamo dal cibo, non da un kit di interfaccia.
+
+- **Melanzana** è il colore del marchio. Il viola tende al rosso (tinta intorno a 290°), non al blu-violetto dei kit (#6366f1, #8b5cf6, #b99af5): quello è il segno più riconoscibile delle interfacce generate. Si usa per link, selezione, icone delle scorciatoie e per i **blocchi melanzana** (`.brand-surface`).
+- **Zucca** (`--accent-fill`) è riservato all'**unica azione principale** della schermata e ai dettagli sopra la melanzana: il segno della pagina corrente, la virgola del wordmark. Tre pulsanti arancioni pieni nella stessa vista sono un errore.
+- I fondi sono neutri con una punta di melanzana; il testo è crema, non grigio puro.
+- **Titoli:** Bricolage Grotesque (OFL, incluso nel bundle con `@fontsource-variable`, nessun servizio esterno). **Testo corrente:** stack di sistema, come chiede la specifica. Niente terzo font.
+- **Icone:** solo Lucide, tramite `components/ui/Icon.tsx`, a tratto fisso. Mai emoji come icone o come elenchi puntati. Frecce e spunte Unicode (→ ✓) vanno bene nel testo.
+
+## Regole
+
+### Colore
+1. Niente sfumature decorative: niente testo sfumato, niente sfondi radiali sulle schede, niente pulsanti in gradiente. Le eccezioni sono funzionali: lo shimmer dei caricamenti e la sfumatura di uno scroll orizzontale.
+2. Niente aloni (`box-shadow` colorati, "glow") e niente vetro smerigliato (`backdrop-filter`).
+3. Ogni colore ha un ruolo: zucca = agisci, melanzana = marchio e selezione, verde/giallo/rosso = stato. Un colore di stato non si usa per decorare.
+4. Le coppie di contrasto stanno in `styles/contrast.test.ts`. Un token nuovo che porta testo va aggiunto lì.
+
+### Composizione
+5. Niente muro di schede uguali. Le voci di navigazione sono **righe di una lista** con filetti sottili. Una scheda si usa solo quando contiene un'interazione (un modulo, una proposta da scegliere).
+6. Prova della scheda: se togli bordo, fondo e raggio e si capisce lo stesso, la scheda non serve.
+7. Una sola azione principale per vista. Le secondarie sono a contorno o link.
+8. Le composizioni asimmetriche (7/5 su desktop) sono meglio dei blocchi centrati impilati. Su desktop nessuna colonna resta vuota per metà pagina.
+9. Le spaziature vengono dalla scala dei token (4, 8, 12, 16, 24, 32, 48, 64). Nessun valore inventato.
+
+### Forma
+10. Il raggio dipende dal ruolo: controlli `--radius-control` (10 px), schede `--radius-m` (16 px), dialoghi e fogli `--radius-l` (20 px), chip e badge di stato a pillola. Non lo stesso raggio ovunque.
+11. Nel tema scuro la profondità viene dai gradini di superficie (`--bg` → `--surface` → `--surface-raised`) e dai filetti, non dalle ombre. Ombre solo su ciò che galleggia (menu, dialoghi).
+12. Segnaposto delle ricette senza foto: una piastrella piatta con una sola icona di categoria (spec §6.1). Mai finte foto e mai "blob" astratti.
+
+### Testo
+13. Il testo dice cose concrete: "Tre idee che rispettano i tuoi vincoli", non "Scopri un mondo di sapori". Le frasi di riempimento si tagliano.
+14. Gli stati vuoti, di caricamento e di errore sono scritti come parlerebbe una persona e dicono cosa fare dopo.
+15. Maiuscolo solo per etichette brevi, con un po' di spaziatura tra le lettere. Titoli in maiuscola solo all'inizio della frase.
+16. Numeri, prezzi e tempi in cifre tabulari (`.num`, `<data>`, `<time>`).
+
+### Movimento
+17. Il movimento segnala un cambio di stato: la ruota che gira, un menu che si apre, il vincitore che compare. Niente animazioni in loop per decorare (la vecchia ciotola "fumante" e il puntino pulsante del banner sono stati tolti).
+18. Durate: 120 ms per le azioni di routine (`--dur-fast`), 200 ms per le transizioni (`--dur`). Si animano solo `transform` e `opacity`. Ogni movimento rispetta `prefers-reduced-motion`.
+19. Ogni controllo ha gli stati di riposo, hover, focus visibile, premuto e disabilitato. Un pulsante pieno disabilitato diventa neutro, non una versione sbiadita del suo colore.
+
+### Controllo prima di consegnare
+20. Screenshot di telefono (390 px) e desktop (1440 px), in tema scuro e chiaro, delle pagine toccate. Guardali davvero prima del commit.
+21. Se nella stessa schermata compaiono tre di questi segni, la schermata va rifatta: viola-blu, sfumature, aloni, emoji come icone, schede tutte uguali, tutto centrato, lo stesso raggio ovunque, animazioni in loop.
+22. Ogni scelta deve avere una ragione legata a questo prodotto ("la melanzana perché è un ortaggio"), non "perché sta bene".
+
+## Fonti
+
+- Anthropic, [Improving frontend design through Skills](https://claude.com/blog/improving-frontend-design-through-skills): font da evitare come display, palette con un colore dominante e un accento netto, critica delle sfumature viola.
+- Refero, [anti-ai-slop.md](https://raw.githubusercontent.com/referodesign/refero_skill/f78b4eccf112d7a179b92afeafdd7e8684560ac2/references/anti-ai-slop.md): niente indaco o violetto di default, prova della scheda, niente emoji come icone.
+- Kosta Canatselis, [Spot the slop](https://world.hey.com/kostac/spot-the-slop-a-ui-designer-s-guide-to-fixing-ai-defaults-4c448c9c): colori con un ruolo, movimento solo con uno scopo, testo concreto, guardare prima di consegnare.
+- [Anti AI slop ban list](https://github.com/Laith0003/ux-skill/wiki/Anti-AI-slop-ban-list): niente tre schede uguali, raggio per ruolo, ombre leggere, durate e curve.
+- Wathan e Schoger, Refactoring UI ([riassunto](https://cdn.jsdelivr.net/npm/claude-code-skills@0.5.0/data/skills/ux-ui-design-system/references/refactoring-ui.md)): gerarchia con peso e colore prima della dimensione, scale fisse, grigi con una tinta.

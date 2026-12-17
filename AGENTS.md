@@ -42,6 +42,8 @@ Run them before pushing a milestone. `pnpm build` must precede `test:e2e` (it ru
   stays `null`: never turn a missing price, time or quantity into zero.
 - Every private query filters by the session principal; a foreign or malformed id answers 404.
 - Demo data is labelled `demo` and only exists with `DEMO_MODE=true`.
+- UI changes follow `docs/design.md` (direction and anti-"AI slop" rules); screenshot phone and
+  desktop, dark and light, before committing.
 - Record deviations from the spec in `docs/decisions.md`, source decisions in `docs/sources.md`,
   and keep the milestone table in `README.md` true.
 

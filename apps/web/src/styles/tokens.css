@@ -1,35 +1,44 @@
 /*
- * Design tokens (spec §6.1). Dark is the default; light inverts the semantic
- * roles with its own backgrounds instead of reusing the dark ones.
+ * Design tokens (spec §6.1, direction in docs/design.md): "melanzana e zucca".
+ * Purple is eggplant (red-leaning, not the blue-violet of stock UI kits) and is the
+ * brand: surfaces tint, links, selection, the plum blocks. Orange is pumpkin and is
+ * reserved for the one key action per screen and for highlights on plum.
+ * No gradients, no glows: depth comes from surface steps and hairline borders.
  * Contrast pairs are checked in src/styles/contrast.test.ts.
  */
 :root {
-  --bg: #19171f;
-  --surface: #25212d;
-  --surface-raised: #302a3a;
-  --border: #4a4256;
-  --primary: #b99af5;
-  --on-primary: #19171f;
-  --accent: #ffad80;
-  --on-accent: #19171f;
-  /* Orange surfaces (key buttons, number discs); text accents use --accent. */
-  --accent-fill: #ffa070;
-  --on-accent-fill: #19171f;
-  --success: #b9d7ac;
-  --warning: #f2d27a;
-  --danger: #ff9b9b;
-  --text: #f5f0e8;
-  --text-muted: #c7bfce;
-  --focus: #ffad80;
-  --demo-bg: #3d2f12;
-  --demo-text: #f2d27a;
+  --bg: #140e17;
+  --surface: #1e1622;
+  --surface-raised: #291e2f;
+  --border: #4a3a52;
+  --border-soft: #32263a;
+  --primary: #dcaaea;
+  --on-primary: #1d0f24;
+  --accent: #ffa463;
+  --on-accent: #1f0e03;
+  /* Orange surfaces (the key button, number discs); text accents use --accent. */
+  --accent-fill: #ff8b3d;
+  --on-accent-fill: #1f0e03;
+  /* Plum blocks: the hero band, the group feature, the winner card. */
+  --brand: #3d1a4a;
+  --on-brand: #f6efe6;
+  --on-brand-muted: #d9c4de;
+  --success: #a9d59b;
+  --warning: #efcb6c;
+  --danger: #ff9d92;
+  --text: #f6efe6;
+  --text-muted: #c2b3c7;
+  --focus: #ffa463;
+  --demo-bg: #3a2c10;
+  --demo-text: #efcb6c;
 
-  /* System fonts only (spec §6.1). Named faces first: a bare system-ui can resolve to
-     an unrelated fallback (a CJK face without bold on some Linux desktops). */
+  /* Display face: Bricolage Grotesque (OFL, bundled, no external service). Body stays on
+     the system stack, as the spec asks, so long text reads in the platform's own face. */
+  --font-display: "Bricolage Grotesque Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, "Noto Sans", Ubuntu, Cantarell,
     "Helvetica Neue", Arial, system-ui, sans-serif;
-  --weight-strong: 700;
-  --weight-heavy: 800;
+  --weight-strong: 650;
+  --weight-heavy: 760;
   --text-s: 0.875rem;
   --text-xs: 0.8125rem;
   --space-1: 4px;
@@ -38,75 +47,86 @@
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  /* Radius by role: controls are tighter than cards, sheets are the softest. */
+  --radius-control: 10px;
   --radius-s: 12px;
   --radius-m: 16px;
   --radius-l: 20px;
   --tap: 44px;
   --content-max: 1120px;
   --bottom-nav-h: 68px;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 120ms;
+  --dur: 200ms;
 
-  /* Tints and depth. Derived from the palette, so both themes follow it. */
-  --primary-soft: color-mix(in srgb, var(--primary) 16%, transparent);
-  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
-  --primary-gradient: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 82%, var(--accent)));
-  --accent-gradient: linear-gradient(135deg, var(--accent-fill), color-mix(in srgb, var(--accent-fill) 88%, #ff5f8a));
+  /* Tints: flat, derived from the palette so both themes follow it. */
+  --primary-soft: color-mix(in srgb, var(--primary) 14%, transparent);
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --shadow-color: 0 0 0;
-  --shadow-s: 0 1px 2px rgb(var(--shadow-color) / 0.25), 0 2px 8px rgb(var(--shadow-color) / 0.18);
-  --shadow-m: 0 2px 6px rgb(var(--shadow-color) / 0.22), 0 12px 28px rgb(var(--shadow-color) / 0.28);
-  --glow-primary: 0 6px 20px color-mix(in srgb, var(--primary) 30%, transparent);
-  --glow-accent: 0 6px 20px color-mix(in srgb, var(--accent-fill) 32%, transparent);
+  /* Dark theme: elevation reads from surface steps; shadows only lift floating layers. */
+  --shadow-s: none;
+  --shadow-m: 0 8px 24px rgb(var(--shadow-color) / 0.35);
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-    --bg: #fbf8f3;
+    --bg: #f7f4f0;
     --surface: #ffffff;
-    --surface-raised: #f3eef8;
-    --border: #d9d0e3;
-    --primary: #5b3ba8;
+    --surface-raised: #f2ebf3;
+    --border: #d9cbdd;
+    --border-soft: #e9e0ea;
+    --primary: #6e2a82;
     --on-primary: #ffffff;
-    --accent: #b4481a;
+    --accent: #b0440c;
     --on-accent: #ffffff;
-    --accent-fill: #ff8a4c;
-    --on-accent-fill: #241306;
-    --success: #3f6b32;
-    --warning: #7a5a00;
-    --danger: #a42828;
-    --text: #1e1a24;
-    --text-muted: #5a5163;
-    --focus: #b4481a;
+    --accent-fill: #ff8b3d;
+    --on-accent-fill: #1f0e03;
+    --brand: #4b1a5c;
+    --on-brand: #fbf3ea;
+    --on-brand-muted: #e2cde6;
+    --success: #3d6a30;
+    --warning: #785800;
+    --danger: #a3261f;
+    --text: #1f1423;
+    --text-muted: #5d4d62;
+    --focus: #b0440c;
     --demo-bg: #fff1cc;
     --demo-text: #5c4300;
-    --shadow-color: 60 30 110;
-    --shadow-s: 0 1px 2px rgb(var(--shadow-color) / 0.06), 0 2px 10px rgb(var(--shadow-color) / 0.06);
-    --shadow-m: 0 2px 6px rgb(var(--shadow-color) / 0.08), 0 14px 32px rgb(var(--shadow-color) / 0.12);
+    --shadow-color: 52 20 64;
+    --shadow-s: 0 1px 2px rgb(var(--shadow-color) / 0.06);
+    --shadow-m: 0 1px 3px rgb(var(--shadow-color) / 0.08), 0 10px 28px rgb(var(--shadow-color) / 0.1);
     color-scheme: light;
   }
 }
 
 :root[data-theme="light"] {
-  --bg: #fbf8f3;
+  --bg: #f7f4f0;
   --surface: #ffffff;
-  --surface-raised: #f3eef8;
-  --border: #d9d0e3;
-  --primary: #5b3ba8;
+  --surface-raised: #f2ebf3;
+  --border: #d9cbdd;
+  --border-soft: #e9e0ea;
+  --primary: #6e2a82;
   --on-primary: #ffffff;
-  --accent: #b4481a;
+  --accent: #b0440c;
   --on-accent: #ffffff;
-  --accent-fill: #ff8a4c;
-  --on-accent-fill: #241306;
-  --success: #3f6b32;
-  --warning: #7a5a00;
-  --danger: #a42828;
-  --text: #1e1a24;
-  --text-muted: #5a5163;
-  --focus: #b4481a;
+  --accent-fill: #ff8b3d;
+  --on-accent-fill: #1f0e03;
+  --brand: #4b1a5c;
+  --on-brand: #fbf3ea;
+  --on-brand-muted: #e2cde6;
+  --success: #3d6a30;
+  --warning: #785800;
+  --danger: #a3261f;
+  --text: #1f1423;
+  --text-muted: #5d4d62;
+  --focus: #b0440c;
   --demo-bg: #fff1cc;
   --demo-text: #5c4300;
-  --shadow-color: 60 30 110;
-  --shadow-s: 0 1px 2px rgb(var(--shadow-color) / 0.06), 0 2px 10px rgb(var(--shadow-color) / 0.06);
-  --shadow-m: 0 2px 6px rgb(var(--shadow-color) / 0.08), 0 14px 32px rgb(var(--shadow-color) / 0.12);
+  --shadow-color: 52 20 64;
+  --shadow-s: 0 1px 2px rgb(var(--shadow-color) / 0.06);
+  --shadow-m: 0 1px 3px rgb(var(--shadow-color) / 0.08), 0 10px 28px rgb(var(--shadow-color) / 0.1);
   color-scheme: light;
 }

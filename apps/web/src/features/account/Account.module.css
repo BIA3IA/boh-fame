@@ -42,12 +42,9 @@
   justify-items: start;
   margin: 0 0 var(--space-6);
   padding: var(--space-5);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   border: 1px solid var(--border);
-  background:
-    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--primary) 16%, transparent) 0%, transparent 55%),
-    radial-gradient(90% 120% at 0% 100%, color-mix(in srgb, var(--accent) 10%, transparent) 0%, transparent 60%),
-    var(--surface);
+  background: var(--surface);
   min-height: 96px;
 }
 
@@ -98,7 +95,7 @@
   border-radius: 50%;
   background: var(--primary);
   color: var(--on-primary);
-  font-weight: 800;
+  font-weight: 700;
   font-size: 1.125rem;
 }
 
@@ -204,7 +201,7 @@
   height: 28px;
   margin-top: 1px;
   border-radius: 50%;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--bg);
 }
 

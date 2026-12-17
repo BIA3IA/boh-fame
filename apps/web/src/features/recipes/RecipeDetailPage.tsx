@@ -173,7 +173,7 @@ export function RecipeDetailPage() {
 
   return (
     <article>
-      {r.imageUrl && r.capabilities.canShowImage ? null : <RecipeArt categories={r.categories} className={styles.heroArt} />}
+      {r.imageUrl && r.capabilities.canShowImage ? null : <RecipeArt categories={r.categories} className={styles.heroArt} size="large" />}
       <PageHeader title={r.title} lead={r.description ?? undefined}>
         {r.imageUrl && r.capabilities.canShowImage ? (
           // Linked from the source, never copied (spec §8.3): no referrer leaks to it.

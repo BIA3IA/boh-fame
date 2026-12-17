@@ -53,17 +53,14 @@
   gap: var(--space-2);
   padding: var(--space-4) var(--space-5);
   margin-bottom: var(--space-5);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   border: 1px solid color-mix(in srgb, var(--primary) 55%, var(--border));
-  background:
-    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%),
-    linear-gradient(160deg, color-mix(in srgb, var(--primary) 20%, transparent), transparent 70%),
-    var(--surface);
+  background: var(--surface);
 }
 
 .currentName {
   font-size: 1.375rem;
-  font-weight: 750;
+  font-weight: 650;
   margin: 0;
 }
 
@@ -155,13 +152,13 @@
   gap: var(--space-3);
   padding: var(--space-4);
   margin-bottom: var(--space-5);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   border: 1px solid var(--border);
-  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%), var(--surface);
+  background: var(--surface);
 }
 
 .ctaTitle {
-  font-weight: 750;
+  font-weight: 650;
   font-size: 1.125rem;
   margin: 0;
 }
@@ -179,7 +176,7 @@
   gap: var(--space-3);
   padding: var(--space-4);
   margin-bottom: var(--space-5);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   border: 1px solid var(--border);
   background: var(--surface);
 }
@@ -282,7 +279,7 @@
 
 .price {
   font-size: 1.25rem;
-  font-weight: 750;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
   color: var(--accent);
 }

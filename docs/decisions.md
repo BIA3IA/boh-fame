@@ -572,3 +572,37 @@ Viola come colore del marchio, arancione per l'azione principale di ogni scherma
   `display: standalone` e `theme-color` per tema.
 - **Lista della spesa**: «Rinomina», «Archivia» ed «Elimina» stanno sotto «Gestisci lista»; «Copia
   testo» e «Stampa» restano visibili.
+
+## Seconda rifinitura: «melanzana e zucca», niente estetica generica (17/12/2026)
+
+La proprietaria ha chiesto un'interfaccia più bella che non sembri fatta con l'AI. Regole e fonti
+sono in `docs/design.md`. Cosa cambia rispetto alla specifica e alla rifinitura precedente:
+
+- **Palette (§6.1, valori iniziali)**: `--primary` passa da `#B99AF5` (lavanda che tende al blu, il
+  colore tipico delle interfacce generate) a un viola melanzana che tende al rosso: `#DCAAEA` nel
+  tema scuro, `#6E2A82` nel chiaro. Fondi e superfici prendono una punta di melanzana; nuovi token
+  `--brand`, `--on-brand` e `--on-brand-muted` per i blocchi melanzana, più la classe
+  `.brand-surface`, che rimappa i token dentro quei blocchi. Tutte le coppie sono in
+  `contrast.test.ts`.
+- **Font (§6.1: «stack di sistema, senza dipendenza obbligatoria da un servizio esterno»)**: per i
+  titoli usiamo Bricolage Grotesque (OFL), incluso nel bundle con `@fontsource-variable`. Nessun
+  servizio esterno, quindi lo spirito della regola resta. Il testo corrente resta sullo stack di
+  sistema.
+- **Raggi (§6.1: 12–20 px)**: i controlli passano a 10 px (`--radius-control`), così pulsanti e
+  schede hanno raggi diversi. Schede 16 px, dialoghi 20 px.
+- **Niente sfumature e niente aloni**: tolti dai pulsanti, dalle schede, dal titolo della home e
+  dal logo. Tolto anche il vetro smerigliato da intestazione e barra in basso, ora opache.
+- **Icone**: Lucide (`lucide-react`, MIT) al posto delle icone disegnate a mano e delle emoji. Il
+  segnaposto delle ricette senza foto diventa una piastrella piatta con l'icona della categoria.
+  Gli antipasti usano una spiga e i secondi le posate: un prosciutto o una coscia di pollo
+  avrebbero suggerito carne anche per piatti vegetariani.
+- **Home**: un solo pulsante arancione. Le scorciatoie sono righe di una lista, non sette schede
+  uguali. Il gioco di gruppo (voto e ruota) ha un blocco melanzana a parte: su desktop sta a
+  destra del titolo, con le scorciatoie sotto. Tolta la ciotola illuminata dell'hero.
+- **Pagina corrente**: segnata da una lineetta arancione (sotto il link su desktop, sopra l'icona
+  su telefono) invece che da una pillola colorata.
+- **Ruota**: spicchi in quattro colori piatti della palette (melanzana chiaro, zucca, zucca
+  chiaro, melanzana tenue). Il vincitore compare in un blocco melanzana.
+- **Proposte**: i tre «Questa» sono pulsanti a contorno arancione, perché tre pulsanti arancioni
+  pieni nella stessa vista si contendono l'attenzione. Senza foto, la fascia del segnaposto è più
+  bassa (4:1).

@@ -19,7 +19,7 @@
   display: grid;
   gap: var(--space-2);
   padding: var(--space-4);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-s);
@@ -32,7 +32,7 @@
 
 .summaryLink {
   font-size: 1.125rem;
-  font-weight: 750;
+  font-weight: 650;
   color: var(--text);
   text-decoration: none;
 }
@@ -68,7 +68,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--primary), var(--accent));
+  background: var(--accent-fill);
   transition: width 240ms ease;
 }
 
@@ -93,8 +93,8 @@
   grid-template-columns: 1.4fr 1fr;
   gap: var(--space-4);
   padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-l);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 18%, var(--surface)), var(--surface) 70%);
+  border-radius: var(--radius-m);
+  background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-m);
 }
@@ -111,7 +111,7 @@
 .totalValue {
   margin: 0;
   font-size: 2rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 
@@ -341,7 +341,7 @@
 }
 
 .itemCost {
-  font-weight: 750;
+  font-weight: 650;
   white-space: nowrap;
 }
 
@@ -378,7 +378,7 @@
 
 .allSet {
   padding: var(--space-5);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   background: var(--surface);
   border: 1px solid var(--success);
   color: var(--success);
@@ -397,7 +397,7 @@
   align-items: flex-end;
   gap: var(--space-3);
   padding: var(--space-4);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   background: var(--surface);
   border: 1px dashed var(--border);
   margin-bottom: var(--space-4);
@@ -409,7 +409,7 @@
 
 .recipes {
   padding: var(--space-4);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   background: var(--surface);
   border: 1px solid var(--border);
 }
@@ -441,7 +441,7 @@
 }
 
 .selectionTitle {
-  font-weight: 750;
+  font-weight: 650;
   color: var(--text);
 }
 
@@ -484,7 +484,7 @@
 
 .changeTitle {
   margin: 0 0 var(--space-1);
-  font-weight: 750;
+  font-weight: 650;
 }
 
 .changeGroup[data-kind="add"] .changeTitle {

@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router/dom";
 import { createRouter } from "./app/router.tsx";
 import { ApiError } from "./lib/api.ts";
+import "@fontsource-variable/bricolage-grotesque/opsz.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
 
