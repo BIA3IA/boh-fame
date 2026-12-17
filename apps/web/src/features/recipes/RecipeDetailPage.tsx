@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
+import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { ensureGuestSession, queryKeys, recipeQuery } from "../../lib/queries.ts";
@@ -172,6 +173,7 @@ export function RecipeDetailPage() {
 
   return (
     <article>
+      {r.imageUrl && r.capabilities.canShowImage ? null : <RecipeArt categories={r.categories} className={styles.heroArt} />}
       <PageHeader title={r.title} lead={r.description ?? undefined}>
         {r.imageUrl && r.capabilities.canShowImage ? (
           // Linked from the source, never copied (spec §8.3): no referrer leaks to it.
@@ -226,7 +228,7 @@ export function RecipeDetailPage() {
           <div className={styles.stepsHead}>
             <h2 id="steps-title">Procedimento</h2>
             {r.steps && r.steps.length > 0 ? (
-              <ButtonLink to={cookHref}>
+              <ButtonLink to={cookHref} variant="secondary">
                 <span aria-hidden="true">▶</span> Cucina passo passo
               </ButtonLink>
             ) : null}
@@ -259,8 +261,13 @@ export function RecipeDetailPage() {
       </div>
 
       <section aria-label="Azioni" className={styles.actions}>
-        <ButtonLink to={cookHref}>Cucina</ButtonLink>
-        <Button variant="secondary" disabled={favorite.isPending} onClick={() => favorite.mutate(!r.isFavorite)}>
+        <ButtonLink to={cookHref} variant="accent" size="large">
+          Cucina
+        </ButtonLink>
+        <Button variant="secondary" size="large" disabled={favorite.isPending} onClick={() => favorite.mutate(!r.isFavorite)}>
+          <span aria-hidden="true" className={styles.heart}>
+            {r.isFavorite ? "♥" : "♡"}
+          </span>
           {r.isFavorite ? "Togli dai preferiti" : "Aggiungi ai preferiti"}
         </Button>
         {r.capabilities.canEdit && !isOld ? (
