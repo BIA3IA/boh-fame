@@ -10,7 +10,7 @@
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-s);
@@ -46,7 +46,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   padding: var(--space-4);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   background: var(--surface);
   border: 1px solid var(--border);
 }
@@ -185,7 +185,7 @@
 
 .skeleton {
   height: 380px;
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   background: linear-gradient(100deg, var(--surface) 30%, var(--surface-raised) 50%, var(--surface) 70%);
   background-size: 300% 100%;
   animation: shimmer 1.4s ease-in-out infinite;
@@ -203,7 +203,7 @@
 .card {
   display: flex;
   flex-direction: column;
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   background: var(--surface);
   border: 1px solid var(--border);
   overflow: hidden;
@@ -245,11 +245,15 @@
   aspect-ratio: 2 / 1;
   display: grid;
   place-items: center;
-  background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--primary) 35%, transparent), transparent 60%),
-    radial-gradient(circle at 80% 90%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 55%), var(--surface-raised);
+  background: var(--surface-raised);
   color: var(--text);
   font-size: 3rem;
-  font-weight: 800;
+  font-weight: 700;
+}
+
+/* No photo: a short band, not half a card of empty tile. */
+.cardMedia:has(.cardArt) {
+  aspect-ratio: 4 / 1;
 }
 
 .cardMedia img {
@@ -273,7 +277,7 @@
   background: var(--accent-fill);
   color: var(--on-accent-fill);
   font-size: 1rem;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .cardBody {
@@ -319,7 +323,7 @@
   place-items: center;
   border-radius: 50%;
   font-size: 0.75rem;
-  font-weight: 800;
+  font-weight: 700;
   background: var(--surface-raised);
 }
 
@@ -339,7 +343,7 @@
 
 .uncertain li::before {
   content: "? ";
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .cardFoot {
@@ -365,7 +369,7 @@
 
 .costValue {
   font-size: 1.5rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--accent);
 }
@@ -392,15 +396,16 @@
   justify-content: center;
   min-height: var(--tap);
   border-radius: var(--radius-control);
-  background: var(--accent-fill);
-  color: var(--on-accent-fill);
-  font-weight: 700;
+  border: 1px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+  font-weight: 650;
   text-decoration: none;
   transition: background-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
 }
 
 .choose:hover {
-  background: color-mix(in srgb, var(--accent-fill) 86%, #fff);
+  background: var(--accent-soft);
 }
 
 .choose:active {

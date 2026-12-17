@@ -22,7 +22,7 @@
 .cardTitle {
   display: block;
   font-size: 1.25rem;
-  font-weight: 750;
+  font-weight: 650;
   letter-spacing: -0.01em;
   margin: 0 0 var(--space-1);
 }
@@ -32,7 +32,7 @@
 .ownCard {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   padding: var(--space-4);
   display: flex;
   flex-direction: column;
@@ -67,13 +67,10 @@
 .selection {
   position: relative;
   overflow: hidden;
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   padding: var(--space-5) var(--space-4);
   border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-  background:
-    radial-gradient(120% 80% at 100% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%),
-    radial-gradient(120% 90% at 0% 100%, color-mix(in srgb, var(--primary) 20%, transparent), transparent 55%),
-    var(--surface);
+  background: var(--surface);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -82,7 +79,7 @@
 .eyebrow {
   margin: 0;
   color: var(--accent);
-  font-weight: 750;
+  font-weight: 650;
   font-size: 0.8125rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -158,7 +155,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--primary), var(--accent));
+  background: var(--accent-fill);
   transition: width 400ms ease;
 }
 
@@ -334,7 +331,7 @@
   align-items: center;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   padding: var(--space-3);
 }
 
@@ -358,7 +355,7 @@
 .notes {
   border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
   background: color-mix(in srgb, var(--warning) 7%, var(--surface));
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   padding: var(--space-4);
 }
 
@@ -383,7 +380,7 @@
 .note::before {
   content: "•";
   color: var(--text-muted);
-  font-weight: 800;
+  font-weight: 700;
   text-align: center;
 }
 
@@ -403,7 +400,7 @@
   gap: var(--space-3);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   padding: var(--space-3);
 }
 
@@ -427,9 +424,7 @@
   flex: none;
   object-fit: cover;
   border-radius: var(--radius-m);
-  background:
-    linear-gradient(160deg, color-mix(in srgb, var(--primary) 35%, transparent), color-mix(in srgb, var(--accent) 30%, transparent)),
-    var(--surface-raised);
+  background: var(--surface-raised);
 }
 
 .videoPlaceholder {

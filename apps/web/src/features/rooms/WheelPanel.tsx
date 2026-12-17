@@ -137,7 +137,7 @@ function Winner({ room, draw }: { room: RoomView; draw: WheelDraw }) {
   const inList = room.list?.recipeTitles.includes(w.title) ?? false;
   const add = useRoomAction(room.id, () => api<RoomView>(`/rooms/${room.id}/list/recipes`, { method: "POST", body: { drawId: draw.id } }));
   return (
-    <section className={styles.winner} aria-labelledby="winner-title">
+    <section className={`${styles.winner} brand-surface`} aria-labelledby="winner-title">
       <div className={styles.winnerBody}>
         <p className={styles.kicker}>Ha deciso la ruota</p>
         <h2 id="winner-title" className={styles.winnerTitle}>

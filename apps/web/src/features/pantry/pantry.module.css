@@ -31,15 +31,13 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   border: 1px solid var(--border);
   background: var(--surface);
 }
 
 .addCard {
-  background:
-    linear-gradient(160deg, color-mix(in srgb, var(--primary) 14%, transparent), transparent 55%),
-    var(--surface);
+  background: var(--surface);
 }
 
 .cardTitle {
@@ -227,7 +225,7 @@
   gap: var(--space-3);
   min-height: 72px;
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-s);
@@ -267,7 +265,7 @@
 
 .pantryLink {
   color: var(--text);
-  font-weight: 750;
+  font-weight: 650;
   font-size: 1.0625rem;
   text-decoration: none;
 }
@@ -287,7 +285,7 @@
 
 .newPantry {
   padding: var(--space-4);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   border: 1px dashed var(--border);
   background: var(--surface);
 }

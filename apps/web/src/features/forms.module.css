@@ -103,7 +103,7 @@ a.rowTitle {
 
 .fieldset {
   border: 1px solid var(--border);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   padding: var(--space-4);
   margin: 0 0 var(--space-5);
   background: var(--surface);

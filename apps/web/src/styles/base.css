@@ -115,3 +115,23 @@ progress {
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * Plum blocks (hero band, group play, the winner): re-map the semantic tokens so any
+ * component placed inside keeps its contrast without knowing where it sits.
+ */
+.brand-surface {
+  --text: var(--on-brand);
+  --text-muted: var(--on-brand-muted);
+  --primary: #f3cdf8;
+  --on-primary: #2a0f33;
+  --primary-soft: color-mix(in srgb, #f3cdf8 16%, transparent);
+  --accent: var(--accent-fill);
+  --surface: color-mix(in srgb, var(--on-brand) 7%, var(--brand));
+  --surface-raised: color-mix(in srgb, var(--on-brand) 12%, var(--brand));
+  --border: color-mix(in srgb, var(--on-brand) 30%, var(--brand));
+  --border-soft: color-mix(in srgb, var(--on-brand) 18%, var(--brand));
+  --focus: var(--accent-fill);
+  background: var(--brand);
+  color: var(--on-brand);
+}

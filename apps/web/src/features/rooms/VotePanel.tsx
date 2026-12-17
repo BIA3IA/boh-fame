@@ -392,7 +392,7 @@ function Chosen({ room, onNewRound }: { room: RoomView; onNewRound: () => void }
   const c = room.chosen!;
   const href = recipeHref(room.id, c);
   return (
-    <section className={styles.winner} aria-labelledby="chosen-title">
+    <section className={`${styles.winner} brand-surface`} aria-labelledby="chosen-title">
       <Thumb card={c} size="l" />
       <div className={styles.winnerBody}>
         <p className={styles.kicker}>Si mangia</p>

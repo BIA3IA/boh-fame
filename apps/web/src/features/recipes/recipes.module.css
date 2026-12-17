@@ -103,7 +103,7 @@
   flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   overflow: hidden;
   box-shadow: var(--shadow-s);
   transition:
@@ -198,7 +198,7 @@
 
 .cardCostValue {
   color: var(--accent);
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .cardCostLabel {

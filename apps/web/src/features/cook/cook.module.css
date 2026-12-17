@@ -14,7 +14,7 @@
 .eyebrow {
   margin: 0 0 var(--space-1);
   color: var(--accent);
-  font-weight: 750;
+  font-weight: 650;
   font-size: 0.875rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -81,7 +81,7 @@
   background: var(--accent);
   color: var(--on-accent);
   font-size: 1.25rem;
-  font-weight: 800;
+  font-weight: 700;
   animation: flash 1s ease-in-out infinite alternate;
 }
 
@@ -127,7 +127,7 @@
 
 .timerClock {
   font-size: 1.75rem;
-  font-weight: 800;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
@@ -220,7 +220,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--surface-raised);
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .index button[aria-current="step"] .indexNum {
@@ -248,7 +248,7 @@
 
 .stepCard {
   padding: var(--space-5);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   background: var(--surface);
   border: 1px solid var(--border);
   display: flex;
@@ -266,7 +266,7 @@
 .stepBar > span {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, var(--primary), var(--accent));
+  background: var(--accent-fill);
   transition: width 240ms ease;
 }
 
@@ -334,7 +334,7 @@
 
 .ingredients {
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   background: var(--surface);
   border: 1px solid var(--border);
 }
@@ -343,14 +343,14 @@
   min-height: var(--tap);
   display: flex;
   align-items: center;
-  font-weight: 750;
+  font-weight: 650;
   cursor: pointer;
 }
 
 .cooked {
   padding: var(--space-5);
-  border-radius: var(--radius-l);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, var(--surface)), var(--surface) 65%);
+  border-radius: var(--radius-m);
+  background: var(--surface);
   border: 2px solid var(--accent);
   display: grid;
   gap: var(--space-3);

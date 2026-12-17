@@ -98,7 +98,7 @@ export function HomePage() {
 
       <aside className={styles.side}>
         <Resume />
-        <section className={styles.together} aria-labelledby="together-title">
+        <section className={`${styles.together} brand-surface`} aria-labelledby="together-title">
           <h2 id="together-title" className={styles.togetherTitle}>
             Siete in tanti?
           </h2>

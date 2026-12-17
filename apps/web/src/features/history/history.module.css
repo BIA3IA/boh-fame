@@ -10,7 +10,7 @@
   display: grid;
   gap: var(--space-3);
   padding: var(--space-4);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-s);

@@ -18,10 +18,10 @@
 .heroArt {
   display: grid;
   width: 100%;
-  aspect-ratio: 3 / 1;
-  max-height: 220px;
+  aspect-ratio: 4 / 1;
+  max-height: 160px;
   margin-bottom: var(--space-5);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   border: 1px solid var(--border);
 }
 
@@ -43,7 +43,7 @@
   padding: var(--space-4);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   box-shadow: var(--shadow-s);
 }
 
@@ -100,7 +100,7 @@
 .stepperInput {
   width: 5.5ch;
   text-align: center;
-  font-weight: 750;
+  font-weight: 650;
   font-size: 1.125rem;
 }
 
@@ -142,7 +142,7 @@
 }
 
 .qty {
-  font-weight: 750;
+  font-weight: 650;
   min-width: 6ch;
   color: var(--primary);
 }
@@ -232,7 +232,7 @@
   border-radius: 50%;
   background: var(--accent-soft);
   color: var(--accent);
-  font-weight: 800;
+  font-weight: 700;
   font-size: 0.9375rem;
 }
 
@@ -259,7 +259,7 @@
   max-width: 640px;
   aspect-ratio: 16 / 9;
   object-fit: cover;
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   background: var(--surface-raised);
   margin: var(--space-3) 0;
 }

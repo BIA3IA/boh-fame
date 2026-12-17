@@ -27,8 +27,17 @@
 
 .button:disabled,
 .button[aria-disabled="true"] {
-  opacity: 0.5;
+  opacity: 0.55;
   cursor: not-allowed;
+}
+
+.primary:disabled,
+.accent:disabled,
+.primary[aria-disabled="true"],
+.accent[aria-disabled="true"] {
+  opacity: 1;
+  background: var(--surface-raised);
+  color: var(--text-muted);
 }
 
 .primary {

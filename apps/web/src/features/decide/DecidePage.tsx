@@ -1,3 +1,5 @@
+import { Dices } from "lucide-react";
+import { Icon } from "../../components/ui/Icon.tsx";
 import type { RecipeSearchRequest, RecipeSearchResponse, SearchResult } from "@boh/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -246,7 +248,7 @@ export function DecidePage() {
                   Altre idee
                 </Button>
                 <Button size="large" variant="secondary" onClick={surprise} disabled={search.isFetching}>
-                  <span aria-hidden="true">✦</span> Sorprendimi
+                  <Icon as={Dices} /> Sorprendimi
                 </Button>
                 {state.history.length > 0 ? (
                   <Button variant="secondary" onClick={restart}>
