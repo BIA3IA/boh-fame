@@ -550,3 +550,19 @@ describe("wheel of fortune", () => {
     if (own2.status === 201) expect((await a.req("PUT", `/rooms/${id}/wheel/pick`, { kind: "recipe", recipeId: own2.json.id })).status).toBe(404);
   });
 });
+
+describe("rooms in the personal export (spec §16.2)", () => {
+  it("exports the member's own name, constraints, votes and pick, never the others'", async () => {
+    const { a, b, id } = await trio();
+    const round = (await startRound(a, id, ["carbonara", "aglio"])).round!;
+    const candidate = round.candidates[0]!;
+    expect((await b.req("PUT", `/rounds/${round.id}/votes/${candidate.id}`, { value: "yes", expectedVoteVersion: 0 })).status).toBe(200);
+    const out = (await b.req("GET", "/me/export")).json as { rooms: Array<Record<string, unknown>> };
+    expect(out.rooms).toHaveLength(1);
+    const room = out.rooms[0]!;
+    expect(room).toMatchObject({ roomId: id, role: "member", state: "active" });
+    expect(room.votes).toEqual([expect.objectContaining({ roundId: round.id, candidateTitle: candidate.title, value: "yes" })]);
+    const text = JSON.stringify(out.rooms);
+    for (const m of (await get(a, id)).members.filter((x) => x.displayName !== room.displayName)) expect(text).not.toContain(m.displayName);
+  });
+});

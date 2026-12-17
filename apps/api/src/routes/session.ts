@@ -101,6 +101,41 @@ export const sessionRoutes = new Hono<AppEnv>()
       .select({ recipeVersionId: s.cookingProgress.recipeVersionId, stepIndex: s.cookingProgress.stepIndex, timers: s.cookingProgress.timers, updatedAt: s.cookingProgress.updatedAt })
       .from(s.cookingProgress)
       .where(eq(s.cookingProgress.principalId, session.principalId));
+    // Group rooms (M5): only what this person put in. Other members' names, votes and
+    // shares are theirs, not part of this export.
+    const memberships = await db
+      .select({
+        memberId: s.roomMembers.id,
+        roomId: s.rooms.id,
+        roomName: s.rooms.name,
+        mode: s.rooms.mode,
+        role: s.roomMembers.role,
+        state: s.roomMembers.state,
+        displayName: s.roomMembers.displayName,
+        constraints: s.roomMembers.constraints,
+        joinedAt: s.roomMembers.joinedAt,
+        leftAt: s.roomMembers.leftAt,
+      })
+      .from(s.roomMembers)
+      .innerJoin(s.rooms, eq(s.rooms.id, s.roomMembers.roomId))
+      .where(eq(s.roomMembers.principalId, session.principalId))
+      .orderBy(asc(s.roomMembers.joinedAt));
+    const rooms = [];
+    for (const { memberId, ...m } of memberships) {
+      const [sharedItems, votes, wheelPick] = await Promise.all([
+        db
+          .select({ ingredientId: s.roomSharedItems.ingredientId, quantityState: s.roomSharedItems.quantityState, quantity: s.roomSharedItems.quantity, unit: s.roomSharedItems.unit })
+          .from(s.roomSharedItems)
+          .where(eq(s.roomSharedItems.memberId, memberId)),
+        db
+          .select({ roundId: s.votes.roundId, candidateTitle: sql<string>`${s.roundCandidates.summary}->>'title'`, value: s.votes.value, updatedAt: s.votes.updatedAt })
+          .from(s.votes)
+          .innerJoin(s.roundCandidates, eq(s.roundCandidates.id, s.votes.candidateId))
+          .where(eq(s.votes.memberId, memberId)),
+        db.select({ kind: s.wheelPicks.kind, title: s.wheelPicks.title, recipeId: s.wheelPicks.recipeId }).from(s.wheelPicks).where(eq(s.wheelPicks.memberId, memberId)),
+      ]);
+      rooms.push({ ...m, sharedItems, votes, wheelPick: wheelPick[0] ?? null });
+    }
     c.header("Cache-Control", "private, no-store");
     c.header("Content-Disposition", 'attachment; filename="boh-fame-export.json"');
     return c.json({
@@ -115,6 +150,7 @@ export const sessionRoutes = new Hono<AppEnv>()
       shoppingLists,
       cookingRecords,
       cookingProgress,
+      rooms,
     });
   })
   .delete("/me/data", async (c) => {
