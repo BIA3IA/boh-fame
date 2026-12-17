@@ -158,6 +158,20 @@ export async function mergePrincipalInto(tx: Tx, guestId: string, accountId: str
     delete from product_matches g where g.owner_principal_id = ${guestId}
       and exists (select 1 from product_matches x where x.owner_principal_id = ${accountId}
         and x.product_id = g.product_id and x.ingredient_id = g.ingredient_id)`);
+  // Cooking progress on the same revision on both sides: the most recently updated one wins.
+  await tx.execute(sql`
+    delete from cooking_progress g where g.principal_id = ${guestId}
+      and exists (select 1 from cooking_progress x where x.principal_id = ${accountId}
+        and x.recipe_version_id = g.recipe_version_id and x.updated_at >= g.updated_at)`);
+  await tx.execute(sql`
+    delete from cooking_progress a where a.principal_id = ${accountId}
+      and exists (select 1 from cooking_progress g where g.principal_id = ${guestId}
+        and g.recipe_version_id = a.recipe_version_id)`);
+  // "Ho cucinato" operation ids are random per browser; a shared one would be the same operation.
+  await tx.execute(sql`
+    delete from cooking_records g where g.owner_principal_id = ${guestId}
+      and exists (select 1 from cooking_records x where x.owner_principal_id = ${accountId}
+        and x.operation_id = g.operation_id)`);
   const [accountPrefs] = await tx.select({ id: s.preferences.principalId }).from(s.preferences).where(eq(s.preferences.principalId, accountId));
   if (accountPrefs) await tx.delete(s.preferences).where(eq(s.preferences.principalId, guestId));
   // Idempotency keys are per principal and short-lived: replaying them across principals makes no sense.

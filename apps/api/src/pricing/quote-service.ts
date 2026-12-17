@@ -1,0 +1,387 @@
+import { createHash } from "node:crypto";
+import type { Budget, Quote, SufficiencyConfirmation } from "@boh/contracts";
+import { schema as s, type Database, type Tx } from "@boh/db";
+import {
+  computeQuote,
+  ENGINE_VERSION,
+  parseDecimalString,
+  scaleFactor,
+  toDecimalString,
+  type EngineConversion,
+  type EngineInput,
+  type EngineLine,
+  type EngineLot,
+  type EngineObservation,
+  type EngineProduct,
+  type EngineRecipe,
+  type EngineResult,
+} from "@boh/domain";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import type { z } from "zod";
+import type { QuoteRecipeInput as QuoteRecipeInputSchema } from "@boh/contracts";
+import type { Config } from "../config.ts";
+import { AppError, notFound, versionConflict } from "../http/errors.ts";
+import { dec, latestObservations, loadVisibleContext, matchVisible, productVisible, type ContextRow } from "./visibility.ts";
+
+type Db = Database | Tx;
+type RecipeInput = z.output<typeof QuoteRecipeInputSchema>;
+
+/** Canonical JSON (sorted keys) so equal inputs hash equally. */
+export function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value as Record<string, unknown>)
+      .filter((k) => (value as Record<string, unknown>)[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stableStringify((value as Record<string, unknown>)[k])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+export const unprocessable = (message: string, field: string) => new AppError(422, "VALIDATION_FAILED", message, { fieldErrors: { [field]: [message] } });
+
+/** Visible = public curated and ready, or owned by the caller (spec §13.3 step 1). */
+export const recipeVisible = (principalId: string) =>
+  sql`((${s.recipes.visibility} = 'public_curated' and ${s.recipes.status} = 'ready') or ${s.recipes.ownerPrincipalId} = ${principalId})`;
+
+/** All ingredient lines of several revisions in one query (spec §13.6: no query per row). */
+export async function loadEngineLines(db: Db, versionIds: string[]): Promise<Map<string, EngineLine[]>> {
+  const out = new Map<string, EngineLine[]>();
+  for (const id of versionIds) out.set(id, []);
+  if (versionIds.length === 0) return out;
+  const rows = await db
+    .select({ line: s.recipeIngredients, name: s.ingredients.canonicalName, dimension: s.ingredients.baseDimension })
+    .from(s.recipeIngredients)
+    .leftJoin(s.ingredients, eq(s.ingredients.id, s.recipeIngredients.ingredientId))
+    .where(inArray(s.recipeIngredients.recipeVersionId, versionIds))
+    .orderBy(asc(s.recipeIngredients.recipeVersionId), asc(s.recipeIngredients.position));
+  for (const { line: l, name, dimension } of rows) {
+    out.get(l.recipeVersionId)!.push({
+      lineId: l.id,
+      position: l.position,
+      name: l.name,
+      ingredientId: l.ingredientId,
+      ingredientName: name,
+      baseDimension: dimension,
+      quantityKind: l.quantityKind,
+      quantityMin: dec(l.quantityMin),
+      quantityMax: dec(l.quantityMax),
+      unit: l.unit,
+      unitText: l.unitText,
+      scaling: l.scaling,
+      optional: l.optional,
+      alternativeGroup: l.alternativeGroup,
+    });
+  }
+  return out;
+}
+
+export interface LoadedRecipe {
+  recipeId: string;
+  title: string;
+  yieldKind: "servings" | "pieces" | "weight" | "unknown";
+  yieldRaw: string | null;
+  engine: EngineRecipe;
+  targetYield: RecipeInput["targetYield"];
+  input: RecipeInput;
+  servings: number | null;
+}
+
+/** Validate one recipe of a request against its revision and build its engine form. */
+export async function loadQuoteRecipe(db: Db, principalId: string, input: RecipeInput, index: number): Promise<LoadedRecipe> {
+  const [v] = await db
+    .select({
+      recipeId: s.recipes.id,
+      title: s.recipeVersions.title,
+      yieldKind: s.recipeVersions.yieldKind,
+      yieldValue: s.recipeVersions.yieldValue,
+      yieldRaw: s.recipeVersions.yieldRaw,
+    })
+    .from(s.recipeVersions)
+    .innerJoin(s.recipes, eq(s.recipes.id, s.recipeVersions.recipeId))
+    .where(and(eq(s.recipeVersions.id, input.recipeVersionId), recipeVisible(principalId)));
+  if (!v) throw notFound();
+
+  const original = { raw: v.yieldRaw, kind: v.yieldKind, value: dec(v.yieldValue) };
+  let scale = "1";
+  if (input.targetYield) {
+    const k = scaleFactor(original, input.targetYield);
+    if (!k) throw unprocessable("Questa ricetta non si può ridimensionare in questo modo.", `recipes.${index}.targetYield`);
+    scale = toDecimalString(k);
+  }
+
+  const lines = (await loadEngineLines(db, [input.recipeVersionId])).get(input.recipeVersionId)!;
+  const lineIds = new Set(lines.map((l) => l.lineId));
+  for (const [field, ids] of [
+    ["selectedAlternativeIds", input.selectedAlternativeIds],
+    ["selectedOptionalIngredientIds", input.selectedOptionalIngredientIds],
+    ["quantityOverrides", input.quantityOverrides.map((o) => o.lineId)],
+  ] as const) {
+    if (ids.some((id) => !lineIds.has(id))) throw unprocessable("Una scelta non appartiene a questa ricetta.", `recipes.${index}.${field}`);
+  }
+  const servingsTarget = input.targetYield?.kind === "servings" ? input.targetYield.value : original.kind === "servings" ? original.value : null;
+  const servings = servingsTarget && /^\d+$/.test(servingsTarget) ? Number(servingsTarget) : null;
+  return {
+    recipeId: v.recipeId,
+    title: v.title,
+    yieldKind: v.yieldKind,
+    yieldRaw: v.yieldRaw,
+    targetYield: input.targetYield,
+    input,
+    servings,
+    engine: {
+      recipeVersionId: input.recipeVersionId,
+      scale,
+      lines,
+      selectedAlternativeIds: input.selectedAlternativeIds,
+      selectedOptionalIds: input.selectedOptionalIngredientIds,
+      quantityOverrides: Object.fromEntries(input.quantityOverrides.map((o) => [o.lineId, o.value])),
+    },
+  };
+}
+
+export interface PantryRef {
+  id: string;
+  name: string;
+  version: number;
+}
+
+/** The caller's pantry and its lots; 404 for a foreign or missing id (AC-49). */
+export async function loadPantryLots(
+  db: Db,
+  principalId: string,
+  pantryId: string,
+  expectedVersion: number | null = null,
+): Promise<{ pantry: PantryRef; lots: EngineLot[] }> {
+  const [p] = await db
+    .select()
+    .from(s.pantries)
+    .where(and(eq(s.pantries.id, pantryId), eq(s.pantries.ownerPrincipalId, principalId)));
+  if (!p) throw notFound();
+  if (expectedVersion !== null && expectedVersion !== p.version) throw versionConflict(p.version);
+  const rows = await db.select().from(s.pantryLots).where(eq(s.pantryLots.pantryId, p.id)).orderBy(asc(s.pantryLots.id));
+  return {
+    pantry: { id: p.id, name: p.name, version: p.version },
+    lots: rows.map((l) => ({
+      lotId: l.id,
+      ingredientId: l.ingredientId,
+      state: l.quantityState,
+      quantity: l.quantity !== null && l.unit ? { value: dec(l.quantity), unit: l.unit } : null,
+      expiresOn: l.expiresOn,
+      createdAt: l.createdAt.toISOString(),
+    })),
+  };
+}
+
+/** Products and latest visible prices for some ingredients in one context. */
+export async function loadMarket(db: Db, config: Config, ctx: ContextRow, principalId: string | null, ingredientIds: string[]) {
+  if (ingredientIds.length === 0) return { products: [] as EngineProduct[], observations: [] as EngineObservation[] };
+  const demoContext = ctx.ctx.dataMode === "demo";
+  const rows = await db
+    .select({ product: s.products, ingredientId: s.productMatches.ingredientId })
+    .from(s.productMatches)
+    .innerJoin(s.products, eq(s.products.id, s.productMatches.productId))
+    .where(
+      and(
+        inArray(s.productMatches.ingredientId, ingredientIds),
+        eq(s.productMatches.status, "approved"),
+        matchVisible(principalId),
+        productVisible(principalId, demoContext),
+      ),
+    )
+    .orderBy(asc(s.products.id));
+  const byId = new Map<string, EngineProduct>();
+  for (const { product: p, ingredientId } of rows) {
+    const existing = byId.get(p.id);
+    if (existing) {
+      if (!existing.ingredientIds.includes(ingredientId)) existing.ingredientIds.push(ingredientId);
+      continue;
+    }
+    byId.set(p.id, {
+      productId: p.id,
+      name: p.name,
+      brand: p.brand,
+      packageLabel: p.packageLabel,
+      ingredientIds: [ingredientId],
+      usable: { value: dec(p.usableQuantity), unit: p.usableUnit },
+      variableWeight: p.variableWeight,
+      increment: p.incrementQuantity ? { value: dec(p.incrementQuantity), unit: p.usableUnit } : null,
+    });
+  }
+  const products = [...byId.values()];
+  for (const p of products) p.ingredientIds.sort();
+
+  const providers = await db.select({ id: s.priceProviders.id, policy: s.priceProviders.policy, isDemo: s.priceProviders.isDemo }).from(s.priceProviders);
+  const maxAge = new Map(providers.map((p) => [p.id, (p.policy as { freshnessMaxAgeHours?: number }).freshnessMaxAgeHours ?? config.PRICE_MAX_AGE_HOURS]));
+  const demoProviders = new Set(providers.filter((p) => p.isDemo).map((p) => p.id));
+  const latest = await latestObservations(db, ctx.ctx.id, products.map((p) => p.productId), principalId);
+  const observations: EngineObservation[] = [];
+  for (const o of latest.values()) {
+    // Demo prices never enter a real quote, not even through a public context (AC-53).
+    if (!demoContext && (o.sourceType === "demo" || (o.providerId && demoProviders.has(o.providerId)))) continue;
+    observations.push({
+      observationId: o.id,
+      productId: o.productId,
+      priceCents: o.priceCents,
+      observedAt: o.observedAt.toISOString(),
+      observedAtPrecision: o.observedAtPrecision,
+      sourceType: o.sourceType,
+      availability: o.availability,
+      promotion: (o.promotion as EngineObservation["promotion"]) ?? null,
+      validUntil: o.validUntil?.toISOString() ?? null,
+      maxAgeHours: (o.providerId && maxAge.get(o.providerId)) || config.PRICE_MAX_AGE_HOURS,
+    });
+  }
+  observations.sort((a, b) => a.productId.localeCompare(b.productId));
+  return { products, observations };
+}
+
+export async function loadConversions(db: Db, ingredientIds: string[]): Promise<EngineConversion[]> {
+  if (ingredientIds.length === 0) return [];
+  const rows = await db
+    .select()
+    .from(s.unitConversions)
+    .where(and(eq(s.unitConversions.status, "approved"), or(isNull(s.unitConversions.ingredientId), inArray(s.unitConversions.ingredientId, ingredientIds))))
+    .orderBy(asc(s.unitConversions.id));
+  return rows.map((cv) => ({
+    ingredientId: cv.ingredientId,
+    fromUnit: cv.fromUnit,
+    fromUnitText: cv.fromUnitText,
+    toUnit: cv.toUnit,
+    factor: dec(cv.factor),
+    provenance: cv.provenance,
+  }));
+}
+
+/** Tap water is excluded from food cost, with the assumption written (spec §12.9). */
+export async function loadExclusions(db: Db): Promise<EngineInput["excludedIngredients"]> {
+  const [water] = await db.select({ id: s.ingredients.id }).from(s.ingredients).where(eq(s.ingredients.key, "acqua"));
+  return water ? [{ ingredientId: water.id, reason: "tap_water" }] : [];
+}
+
+export const ingredientIdsOf = (recipes: EngineRecipe[]) =>
+  [...new Set(recipes.flatMap((r) => r.lines.map((l) => l.ingredientId)).filter((x): x is string => x !== null))].sort();
+
+export interface EvaluationRequest {
+  recipes: RecipeInput[];
+  pantryId: string | null;
+  expectedPantryVersion: number | null;
+  salesContextId: string | null;
+  loyaltyEligibility: boolean;
+  productOverrides: Array<{ requirementId: string; productId: string }>;
+  sufficiencyConfirmations: SufficiencyConfirmation[];
+  budget: Budget | null;
+  people: number | null;
+}
+
+export interface Evaluation {
+  recipes: LoadedRecipe[];
+  pantry: PantryRef | null;
+  ctx: ContextRow | null;
+  engineInput: EngineInput;
+  result: EngineResult;
+}
+
+/**
+ * Load everything the engine needs for one set of recipes and run it once
+ * (spec §12.2). Without a store there are no products: quantities, pantry and
+ * extras are still computed, costs stay unknown.
+ */
+export async function evaluateRecipes(db: Db, config: Config, principalId: string, body: EvaluationRequest, now: Date): Promise<Evaluation> {
+  const ctx = body.salesContextId ? await loadVisibleContext(db, config, body.salesContextId, principalId) : null;
+  if (body.salesContextId && !ctx) throw notFound();
+  const recipes: LoadedRecipe[] = [];
+  for (const [i, r] of body.recipes.entries()) recipes.push(await loadQuoteRecipe(db, principalId, r, i));
+  const pantryData = body.pantryId ? await loadPantryLots(db, principalId, body.pantryId, body.expectedPantryVersion) : null;
+  const ingredientIds = ingredientIdsOf(recipes.map((r) => r.engine));
+  const market = ctx ? await loadMarket(db, config, ctx, principalId, ingredientIds) : { products: [], observations: [] };
+  const engineInput: EngineInput = {
+    now: now.toISOString(),
+    recipes: recipes.map((r) => r.engine),
+    lots: pantryData?.lots ?? null,
+    products: market.products,
+    observations: market.observations,
+    conversions: await loadConversions(db, ingredientIds),
+    excludedIngredients: await loadExclusions(db),
+    loyaltyEligibility: body.loyaltyEligibility,
+    productOverrides: Object.fromEntries(body.productOverrides.map((o) => [o.requirementId, o.productId])),
+    confirmations: body.sufficiencyConfirmations,
+    budget: ctx ? body.budget : null,
+    people: body.people ?? (recipes.length === 1 ? recipes[0]!.servings : null),
+    evaluationMode: ctx?.ctx.dataMode ?? "manual",
+    recheckMinutes: config.QUOTE_RECHECK_MINUTES,
+  };
+  return { recipes, pantry: pantryData?.pantry ?? null, ctx, engineInput, result: computeQuote(engineInput) };
+}
+
+/** Persist an immutable quote snapshot of an evaluation with a store (spec §12.11). */
+export async function storeQuote(db: Db, principalId: string, ev: Evaluation, now: Date): Promise<Quote> {
+  const ctx = ev.ctx;
+  if (!ctx) throw new Error("storeQuote richiede un contesto di vendita");
+  const { result, engineInput, recipes, pantry } = ev;
+  const requestHash = createHash("sha256")
+    .update(stableStringify({ ...engineInput, now: undefined, engineVersion: ENGINE_VERSION }))
+    .digest("hex");
+  const quoteId = crypto.randomUUID();
+  const quote: Quote = {
+    quoteId,
+    engineVersion: ENGINE_VERSION,
+    dataMode: ctx.ctx.dataMode,
+    createdAt: now.toISOString(),
+    recheckAfter: result.recheckAfter,
+    context: {
+      salesContextId: ctx.ctx.id,
+      storeName: ctx.store?.name ?? ctx.ctx.area,
+      city: ctx.store?.city ?? null,
+      channel: ctx.ctx.channel,
+      fulfillment: ctx.ctx.fulfillment,
+      currency: "EUR",
+      scope: ctx.ctx.scope,
+    },
+    recipes: recipes.map((r) => ({
+      recipeId: r.recipeId,
+      recipeVersionId: r.engine.recipeVersionId,
+      title: r.title,
+      targetYield: r.targetYield,
+      scale: toDecimalString(parseDecimalString(r.engine.scale)),
+    })),
+    pantry: pantry ? { pantryId: pantry.id, name: pantry.name, version: pantry.version } : null,
+    loyaltyEligibility: engineInput.loyaltyEligibility,
+    costs: result.costs,
+    budget: result.budget,
+    extras: result.extras,
+    requirements: result.requirements,
+    purchaseLines: result.purchaseLines,
+    excluded: result.excluded,
+    unresolvedRequirements: result.unresolvedRequirements,
+    assumptions: result.assumptions,
+    // R1 never claims current stock: a price does not prove availability (spec §11.3).
+    availability: "unknown",
+  };
+  const write = async (tx: Db) => {
+    await tx.insert(s.quotes).values({
+      id: quoteId,
+      ownerPrincipalId: principalId,
+      requestHash,
+      engineVersion: ENGINE_VERSION,
+      salesContextId: ctx.ctx.id,
+      pantryId: pantry?.id ?? null,
+      pantryVersion: pantry?.version ?? null,
+      dataMode: ctx.ctx.dataMode,
+      inputSnapshot: engineInput,
+      outputSnapshot: quote,
+      createdAt: now,
+      recheckAfter: new Date(result.recheckAfter),
+    });
+    const usedObservations = [...new Set(result.purchaseLines.map((l) => l.observationId))];
+    const links = [
+      ...recipes.map((r) => ({ quoteId, recipeVersionId: r.engine.recipeVersionId, observationId: null })),
+      ...usedObservations.map((o) => ({ quoteId, recipeVersionId: null, observationId: o })),
+    ];
+    if (links.length) await tx.insert(s.quoteLinks).values(links);
+  };
+  await db.transaction(write);
+  return quote;
+}
+

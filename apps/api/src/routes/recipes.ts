@@ -27,12 +27,12 @@ const forbiddenPublic = () =>
   new AppError(403, "FORBIDDEN", "Questa ricetta fa parte del catalogo comune: puoi consultarla ma non modificarla.");
 
 /** Visible = public curated and ready, or owned by the caller (spec §13.3 step 1). */
-function visibleTo(principalId: string | null): SQL {
+export function visibleTo(principalId: string | null): SQL {
   const pub = sql`(${s.recipes.visibility} = 'public_curated' and ${s.recipes.status} = 'ready')`;
   return principalId ? sql`(${pub} or ${s.recipes.ownerPrincipalId} = ${principalId})` : pub;
 }
 
-const baseColumns = {
+export const baseColumns = {
   id: s.recipes.id,
   slug: s.recipes.slug,
   visibility: s.recipes.visibility,
@@ -62,7 +62,7 @@ const baseColumns = {
   sourceName: s.recipeSources.name,
   permissions: s.recipeSources.permissions,
 };
-type BaseRow = {
+export type BaseRow = {
   [K in keyof typeof baseColumns]: (typeof baseColumns)[K]["_"]["data"] | ((typeof baseColumns)[K]["_"]["notNull"] extends true ? never : null);
 };
 
@@ -72,13 +72,13 @@ function dec(v: string | null): string | null {
   return v.includes(".") ? v.replace(/0+$/, "").replace(/\.$/, "") : v;
 }
 
-interface PageExtras {
+export interface PageExtras {
   tags: Map<string, Array<{ type: string; slug: string }>>;
   counts: Map<string, number>;
   favorites: Set<string>;
 }
 
-async function loadExtras(db: Database, rows: BaseRow[], principalId: string | null): Promise<PageExtras> {
+export async function loadExtras(db: Database, rows: BaseRow[], principalId: string | null): Promise<PageExtras> {
   const versionIds = rows.map((r) => r.versionId);
   const tags = new Map<string, Array<{ type: string; slug: string }>>();
   const counts = new Map<string, number>();
@@ -111,7 +111,7 @@ async function loadExtras(db: Database, rows: BaseRow[], principalId: string | n
   return { tags, counts, favorites };
 }
 
-function toSummary(r: BaseRow, x: PageExtras, principalId: string | null): RecipeSummary {
+export function toSummary(r: BaseRow, x: PageExtras, principalId: string | null): RecipeSummary {
   const perms = r.permissions as SourcePermissions;
   const isOwn = principalId !== null && r.ownerPrincipalId === principalId;
   const tagList = x.tags.get(r.versionId) ?? [];
@@ -156,9 +156,35 @@ function decodeCursor(cursor: string): [string, string] | null {
   return null;
 }
 
-const hasTag = (type: "category" | "occasion" | "attribute", slugs: string[]) => sql`exists (
+export const hasTag = (type: "category" | "occasion" | "attribute", slugs: string[]) => sql`exists (
   select 1 from ${s.recipeVersionTags} rvt join ${s.tags} t on t.id = rvt.tag_id
   where rvt.recipe_version_id = ${s.recipeVersions.id} and t.type = ${type} and t.slug in ${slugs})`;
+
+/** One filter object for catalog, search and proposals (spec §13.1). */
+export interface CatalogConditions {
+  q: string;
+  categories: string[];
+  occasions: string[];
+  attributes: string[];
+  difficulty: string[];
+  maxTotalMinutes: number | null;
+  mine: boolean;
+}
+
+export function catalogConditions(principalId: string | null, f: CatalogConditions): SQL[] {
+  const where: SQL[] = [visibleTo(principalId)];
+  if (f.mine) where.push(principalId ? eq(s.recipes.ownerPrincipalId, principalId) : sql`false`);
+  if (f.q) where.push(sql`${s.recipeVersions.title} ilike ${`%${f.q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`}`);
+  // Categories are OR'd, groups are AND'd (spec §13.1).
+  if (f.categories.length) where.push(hasTag("category", f.categories));
+  if (f.occasions.length) where.push(hasTag("occasion", f.occasions));
+  for (const a of f.attributes) where.push(hasTag("attribute", [a]));
+  if (f.difficulty.length) where.push(inArray(s.recipeVersions.difficulty, f.difficulty as Array<"very_easy" | "easy" | "medium" | "hard">));
+  // Unknown time never passes a hard time limit (spec §7.5, AC-30).
+  if (f.maxTotalMinutes !== null)
+    where.push(sql`${s.recipeVersions.totalMinutes} is not null and ${s.recipeVersions.totalMinutes} <= ${f.maxTotalMinutes}`);
+  return where;
+}
 
 async function loadRecipeRow(db: Database, id: string, principalId: string | null, versionId?: string): Promise<BaseRow | null> {
   const [row] = await db
@@ -274,17 +300,15 @@ export const recipeRoutes = new Hono<AppEnv>()
     const principalId = c.get("session")?.principalId ?? null;
     const { db } = c.get("deps");
 
-    const where: SQL[] = [visibleTo(principalId)];
-    if (q.mine) where.push(principalId ? eq(s.recipes.ownerPrincipalId, principalId) : sql`false`);
-    if (q.q) where.push(sql`${s.recipeVersions.title} ilike ${`%${q.q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`}`);
-    // Categories are OR'd, groups are AND'd (spec §13.1).
-    if (q.category.length) where.push(hasTag("category", q.category));
-    if (q.occasion.length) where.push(hasTag("occasion", q.occasion));
-    for (const a of q.attribute) where.push(hasTag("attribute", [a]));
-    if (q.difficulty.length) where.push(inArray(s.recipeVersions.difficulty, q.difficulty));
-    // Unknown time never passes a hard time limit (spec §7.5, AC-30).
-    if (q.maxTotalMinutes !== undefined)
-      where.push(sql`${s.recipeVersions.totalMinutes} is not null and ${s.recipeVersions.totalMinutes} <= ${q.maxTotalMinutes}`);
+    const where: SQL[] = catalogConditions(principalId, {
+      q: q.q ?? "",
+      categories: q.category,
+      occasions: q.occasion,
+      attributes: q.attribute,
+      difficulty: q.difficulty,
+      maxTotalMinutes: q.maxTotalMinutes ?? null,
+      mine: q.mine,
+    });
     if (q.cursor) {
       const cur = decodeCursor(q.cursor);
       if (!cur) throw new AppError(422, "VALIDATION_FAILED", "Cursore non valido.");

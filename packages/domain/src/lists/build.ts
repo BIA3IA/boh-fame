@@ -1,0 +1,145 @@
+import type {
+  Department,
+  ItemRecipeRef,
+  ItemUncertainty,
+  ProposedItem,
+  PurchaseLine,
+  Quantity,
+  Requirement,
+  UnresolvedRequirement,
+} from "@boh/contracts";
+import { DEPARTMENT_ORDER } from "@boh/contracts";
+import { D, toDecimalString } from "../decimal.ts";
+
+/** The part of an engine result a shopping list is built from. */
+export interface ListSource {
+  requirements: Requirement[];
+  purchaseLines: PurchaseLine[];
+  missingUnresolved: UnresolvedRequirement[];
+}
+
+export interface ListBuildContext {
+  /** Which recipe each recipe line belongs to, for "per: Carbonara, Amatriciana". */
+  lineRecipe: ReadonlyMap<string, ItemRecipeRef>;
+  departmentOfIngredient: (ingredientId: string | null) => Department;
+  /** Without a store there are no products: rows say so instead of "missing price". */
+  hasStore: boolean;
+}
+
+export interface BuiltList {
+  items: ProposedItem[];
+  /** Requirement names fully covered by the pantry (not listed). */
+  coveredByPantry: string[];
+}
+
+const keyOf = (requirementIds: readonly string[]) => [...requirementIds].sort().join("|");
+
+function recipesOf(reqs: Requirement[], ctx: ListBuildContext): ItemRecipeRef[] {
+  const out = new Map<string, ItemRecipeRef>();
+  for (const r of reqs) for (const lineId of r.lineIds) {
+    const ref = ctx.lineRecipe.get(lineId);
+    if (ref && !out.has(ref.recipeId)) out.set(ref.recipeId, ref);
+  }
+  return [...out.values()];
+}
+
+/** Sum quantities only when they share one unit; otherwise the total is not shown as one number. */
+function sumSameUnit(qs: Array<Quantity | null>): Quantity | null {
+  if (qs.length === 0 || qs.some((q) => q === null)) return null;
+  const unit = qs[0]!.unit;
+  if (qs.some((q) => q!.unit !== unit)) return null;
+  return { value: toDecimalString(qs.reduce((acc, q) => acc.plus(q!.value), new D(0))), unit };
+}
+
+function uncertaintyFor(req: Requirement, unresolved: Map<string, UnresolvedRequirement["reason"]>, ctx: ListBuildContext): ItemUncertainty | null {
+  const reason = unresolved.get(req.requirementId);
+  if (!reason) return null;
+  if ((reason === "no_product" || reason === "missing_price") && !ctx.hasStore) return "no_store";
+  return reason;
+}
+
+/**
+ * Shopping rows from one engine run over all the list's recipes (spec §15.1):
+ * needs were aggregated before the pantry and the packages (fixture C), so a
+ * product shared by several requirements is one row, bought once.
+ */
+export function buildListItems(source: ListSource, ctx: ListBuildContext): BuiltList {
+  const byId = new Map(source.requirements.map((r) => [r.requirementId, r]));
+  const unresolved = new Map(source.missingUnresolved.map((u) => [u.requirementId, u.reason]));
+  const needing = source.requirements.filter((r) => r.status !== "available");
+  const covered = new Set<string>();
+  const items: ProposedItem[] = [];
+
+  for (const line of source.purchaseLines) {
+    if (line.metric !== "missing_purchase") continue;
+    const reqs = line.requirementIds.map((id) => byId.get(id)).filter((r): r is Requirement => r !== undefined && r.status !== "available");
+    if (reqs.length === 0) continue;
+    for (const r of reqs) covered.add(r.requirementId);
+    const first = reqs[0]!;
+    items.push({
+      key: keyOf(reqs.map((r) => r.requirementId)),
+      requirementIds: reqs.map((r) => r.requirementId).sort(),
+      ingredientId: reqs.length === 1 ? first.ingredient?.id ?? null : null,
+      name: reqs.map((r) => r.name).join(", "),
+      department: ctx.departmentOfIngredient(first.ingredient?.id ?? null),
+      required: sumSameUnit(reqs.map((r) => (r.required !== null ? { value: r.required, unit: r.baseUnit } : null))),
+      missing: reqs.length === 1 && first.missing !== null ? { value: first.missing, unit: first.baseUnit } : line.needed,
+      hasUnknownPart: reqs.some((r) => r.hasUnknownPart),
+      product: {
+        productId: line.productId,
+        name: line.productName,
+        brand: line.brand,
+        packageLabel: line.packageLabel,
+        packages: line.packages,
+        purchased: line.purchased,
+        leftover: line.leftover,
+        costCents: line.costCents,
+        estimatedCostCents: line.estimatedCostCents,
+        observedAt: line.observedAt,
+        sourceType: line.sourceType,
+        fresh: line.fresh,
+      },
+      uncertainty: line.variableWeight ? "variable_weight" : line.availability === "unavailable" ? "unavailable" : null,
+      recipes: recipesOf(reqs, ctx),
+    });
+  }
+
+  for (const r of needing) {
+    if (covered.has(r.requirementId)) continue;
+    items.push({
+      key: keyOf([r.requirementId]),
+      requirementIds: [r.requirementId],
+      ingredientId: r.ingredient?.id ?? null,
+      name: r.name,
+      department: ctx.departmentOfIngredient(r.ingredient?.id ?? null),
+      required: r.required !== null ? { value: r.required, unit: r.baseUnit } : null,
+      missing: r.missing !== null ? { value: r.missing, unit: r.baseUnit } : null,
+      hasUnknownPart: r.hasUnknownPart,
+      product: null,
+      uncertainty: uncertaintyFor(r, unresolved, ctx) ?? (r.status === "to_confirm" ? (r.presenceUnknownLotIds.length ? "pantry_quantity_unknown" : "quantity_unknown") : null),
+      recipes: recipesOf([r], ctx),
+    });
+  }
+
+  const order = (d: Department) => DEPARTMENT_ORDER.indexOf(d);
+  items.sort((a, b) => order(a.department) - order(b.department) || a.name.localeCompare(b.name, "it") || a.key.localeCompare(b.key));
+  const coveredByPantry = source.requirements.filter((r) => r.status === "available").map((r) => r.name);
+  return { items, coveredByPantry };
+}
+
+/** Determined cost still to buy, and how many rows have none (spec §12.8: no zero for unknown). */
+export function listTotals(items: Array<{ content: ProposedItem | null; checked: boolean; state: "needed" | "not_needed" }>, hasStore: boolean) {
+  if (!hasStore) {
+    const rows = items.filter((i) => i.content && i.state === "needed").length;
+    return { knownCents: null, undeterminedRows: rows, complete: false };
+  }
+  let known = 0;
+  let undetermined = 0;
+  for (const i of items) {
+    if (!i.content || i.state !== "needed") continue;
+    const cost = i.content.product?.costCents;
+    if (cost === undefined || cost === null) undetermined++;
+    else known += cost;
+  }
+  return { knownCents: known, undeterminedRows: undetermined, complete: undetermined === 0 };
+}

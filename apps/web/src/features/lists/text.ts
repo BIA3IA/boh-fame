@@ -1,0 +1,63 @@
+import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemUncertainty, type ShoppingItem, type ShoppingList } from "@boh/contracts";
+import { cap } from "../../lib/text.ts";
+import { euro, qtyLabel } from "../pricing/format.ts";
+
+export const UNCERTAINTY: Record<ItemUncertainty, string> = {
+  quantity_unknown: "quantità da completare",
+  pantry_quantity_unknown: "non sappiamo se quello in dispensa basta",
+  unit_not_convertible: "unità non convertibile",
+  ingredient_unresolved: "ingrediente da riconoscere",
+  no_product: "nessun prodotto in questo negozio",
+  missing_price: "prezzo mancante",
+  unavailable: "esaurito in questo negozio",
+  variable_weight: "peso variabile: prezzo indicativo",
+  no_store: "nessun negozio scelto",
+};
+
+/** "servono 540 g · ne mancano 490 g" — unknown stays unknown. */
+export function needText(item: ShoppingItem): string | null {
+  const c = item.content;
+  if (!c) return item.quantityText;
+  const parts: string[] = [];
+  if (c.required) parts.push(`servono ${qtyLabel(c.required)}${c.hasUnknownPart ? " + q.b." : ""}`);
+  else if (c.hasUnknownPart) parts.push("q.b.");
+  if (c.missing && c.required && c.missing.value !== c.required.value) parts.push(`ne mancano ${qtyLabel(c.missing)}`);
+  return parts.join(" · ") || null;
+}
+
+export function productText(item: ShoppingItem): string | null {
+  const p = item.content?.product;
+  if (!p) return null;
+  return `${p.packages} × ${p.name}${p.brand ? ` (${p.brand})` : ""} · ${p.packageLabel}`;
+}
+
+export function costText(item: ShoppingItem): string | null {
+  const p = item.content?.product;
+  if (!p) return null;
+  return p.costCents !== null ? euro(p.costCents) : `circa ${euro(p.estimatedCostCents)}`;
+}
+
+export function groupByDepartment(items: ShoppingItem[]) {
+  return DEPARTMENT_ORDER.map((d) => ({ department: d, label: DEPARTMENT_LABELS[d], items: items.filter((i) => i.department === d) })).filter(
+    (g) => g.items.length > 0,
+  );
+}
+
+/** Plain text for "Copia testo" (spec §15.2): what to buy, by department. */
+export function listAsText(list: ShoppingList): string {
+  const needed = list.items.filter((i) => i.state === "needed");
+  const lines = [list.name];
+  if (list.context.storeName) lines.push(`Negozio: ${list.context.storeName}`);
+  for (const g of groupByDepartment(needed)) {
+    lines.push("", g.label.toUpperCase());
+    for (const i of g.items) {
+      const detail = productText(i) ?? needText(i);
+      const top = i.topUp ? ` (da integrare: +${qtyLabel(i.topUp)})` : "";
+      lines.push(`${i.checked ? "[x]" : "[ ]"} ${cap(i.name)}${detail ? ` — ${detail}` : ""}${top}${i.note ? ` · ${i.note}` : ""}`);
+    }
+  }
+  if (list.totals.knownCents !== null) {
+    lines.push("", `Da spendere: ${euro(list.totals.knownCents)}${list.totals.complete ? "" : ` + ${list.totals.undeterminedRows} righe senza prezzo`}`);
+  }
+  return lines.join("\n");
+}

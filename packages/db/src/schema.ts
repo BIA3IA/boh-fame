@@ -719,6 +719,182 @@ export const quoteLinks = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// Decide, shop and cook (M4): spec §15, §16, §19.5
+// ---------------------------------------------------------------------------
+
+export const listStatus = pgEnum("list_status", ["active", "archived"]);
+export const itemOrigin = pgEnum("item_origin", ["recipe", "manual"]);
+export const itemState = pgEnum("item_state", ["needed", "not_needed"]);
+export const department = pgEnum("department", ["ortofrutta", "carne_pesce", "latticini_uova", "dispensa", "surgelati", "altro"]);
+export const cookFeedback = pgEnum("cook_feedback", ["again", "meh", "never"]);
+
+/**
+ * Private shopping list (spec §15). Rooms (M5) will add a room owner; the
+ * pantry and store of the last computation are references, never copied.
+ */
+export const shoppingLists = pgTable(
+  "shopping_lists",
+  {
+    id: id(),
+    ownerPrincipalId: uuid("owner_principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    status: listStatus("status").notNull().default("active"),
+    salesContextId: uuid("sales_context_id").references(() => salesContexts.id, { onDelete: "set null" }),
+    pantryId: uuid("pantry_id").references(() => pantries.id, { onDelete: "set null" }),
+    loyaltyEligibility: boolean("loyalty_eligibility").notNull().default(false),
+    sourceQuoteId: uuid("source_quote_id").references(() => quotes.id, { onDelete: "set null" }),
+    /** Engine data mode of the last computation (demo prices are labelled). */
+    dataMode: dataSourceType("data_mode"),
+    /** Requirement names fully covered by the pantry at the last computation. */
+    coveredByPantry: jsonb("covered_by_pantry").notNull().default(sql`'[]'::jsonb`),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull().defaultNow(),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("shopping_lists_owner_updated_idx").on(t.ownerPrincipalId, t.updatedAt),
+    check("shopping_lists_name_len", sql`char_length(${t.name}) between 1 and 160`),
+  ],
+);
+
+/** Recipes and portions a list was computed from: the base of a recalculation (spec §19.5). */
+export const listRecipeSelections = pgTable(
+  "list_recipe_selections",
+  {
+    id: id(),
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => shoppingLists.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    recipeId: uuid("recipe_id").references(() => recipes.id, { onDelete: "set null" }),
+    recipeVersionId: uuid("recipe_version_id").references(() => recipeVersions.id, { onDelete: "set null" }),
+    /** Snapshot: the list stays readable if the recipe is deleted. */
+    title: text("title").notNull(),
+    /** QuoteRecipeInput as validated (target yield, alternatives, optionals, roundings). */
+    input: jsonb("input").notNull(),
+  },
+  (t) => [uniqueIndex("list_recipe_selections_position_uq").on(t.listId, t.position)],
+);
+
+/** Row with an id independent of its position (spec §19.5). Recipe rows carry the engine snapshot. */
+export const shoppingItems = pgTable(
+  "shopping_items",
+  {
+    id: id(),
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => shoppingLists.id, { onDelete: "cascade" }),
+    origin: itemOrigin("origin").notNull(),
+    /** Aggregation key of recipe rows (engine requirement ids); null for manual rows. */
+    itemKey: text("item_key"),
+    /** ProposedItem snapshot for recipe rows. */
+    content: jsonb("content"),
+    name: text("name").notNull(),
+    quantityText: text("quantity_text"),
+    department: department("department").notNull().default("altro"),
+    note: text("note"),
+    checked: boolean("checked").notNull().default(false),
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
+    state: itemState("state").notNull().default("needed"),
+    topUp: jsonb("top_up"),
+    paidCents: integer("paid_cents"),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("shopping_items_list_idx").on(t.listId),
+    uniqueIndex("shopping_items_key_uq").on(t.listId, t.itemKey).where(sql`${t.itemKey} is not null`),
+    check("shopping_items_origin_content", sql`(${t.origin} = 'recipe') = (${t.content} is not null and ${t.itemKey} is not null)`),
+    check("shopping_items_name_len", sql`char_length(${t.name}) between 1 and 300`),
+    check("shopping_items_note_len", sql`${t.note} is null or char_length(${t.note}) <= 500`),
+    check("shopping_items_paid_nonneg", sql`${t.paidCents} is null or ${t.paidCents} >= 0`),
+  ],
+);
+
+/**
+ * Immutable recalculation preview (spec §15.3): applying accepts only its id
+ * and the expected list version; the applied result is replayed on retry.
+ */
+export const listRecalculations = pgTable(
+  "list_recalculations",
+  {
+    id: id(),
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => shoppingLists.id, { onDelete: "cascade" }),
+    baseListVersion: integer("base_list_version").notNull(),
+    pantryVersion: integer("pantry_version"),
+    inputSnapshot: jsonb("input_snapshot").notNull(),
+    proposedQuoteId: uuid("proposed_quote_id").references(() => quotes.id, { onDelete: "set null" }),
+    /** Proposed items, covered names and selections, as computed by the server. */
+    proposal: jsonb("proposal").notNull(),
+    proposedDiff: jsonb("proposed_diff").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    appliedAt: timestamp("applied_at", { withTimezone: true }),
+    appliedResult: jsonb("applied_result"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("list_recalculations_list_idx").on(t.listId)],
+);
+
+/**
+ * "Ho cucinato" (spec §16.1–16.2). One record per operation id and principal,
+ * created in the same transaction as the optional pantry consumption (AC-34, AC-46).
+ */
+export const cookingRecords = pgTable(
+  "cooking_records",
+  {
+    id: id(),
+    ownerPrincipalId: uuid("owner_principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    operationId: text("operation_id").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    recipeId: uuid("recipe_id").references(() => recipes.id, { onDelete: "set null" }),
+    recipeVersionId: uuid("recipe_version_id").references(() => recipeVersions.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    servings: integer("servings"),
+    feedback: cookFeedback("feedback"),
+    note: text("note"),
+    pantryId: uuid("pantry_id").references(() => pantries.id, { onDelete: "set null" }),
+    inventoryEventId: uuid("inventory_event_id").references(() => inventoryEvents.id, { onDelete: "set null" }),
+    /** What was asked and what really happened (names, quantities not subtracted). */
+    consumption: jsonb("consumption"),
+    cookedAt: timestamp("cooked_at", { withTimezone: true }).notNull().defaultNow(),
+    version: version(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("cooking_records_operation_uq").on(t.ownerPrincipalId, t.operationId),
+    index("cooking_records_owner_cooked_idx").on(t.ownerPrincipalId, t.cookedAt),
+    check("cooking_records_note_len", sql`${t.note} is null or char_length(${t.note}) <= 2000`),
+    check("cooking_records_servings_pos", sql`${t.servings} is null or ${t.servings} > 0`),
+  ],
+);
+
+/** Cook-mode progress per session and revision (spec §16.1): step and timer end instants. */
+export const cookingProgress = pgTable(
+  "cooking_progress",
+  {
+    principalId: uuid("principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    recipeVersionId: uuid("recipe_version_id")
+      .notNull()
+      .references(() => recipeVersions.id, { onDelete: "cascade" }),
+    stepIndex: integer("step_index").notNull().default(0),
+    timers: jsonb("timers").notNull().default(sql`'[]'::jsonb`),
+    version: version(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.principalId, t.recipeVersionId] }), check("cooking_progress_step_nonneg", sql`${t.stepIndex} >= 0`)],
+);
+
+// ---------------------------------------------------------------------------
 // Jobs, idempotency and audit (spec §19.6)
 // ---------------------------------------------------------------------------
 

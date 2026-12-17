@@ -4,6 +4,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { accountInfo } from "./auth.ts";
 import { loadDetail } from "./recipes.ts";
+import { listSummaries, loadList } from "../lists/service.ts";
 import { z } from "zod";
 import { AppError, versionConflict } from "../http/errors.ts";
 import type { AppEnv, Deps, SessionPrincipal } from "../http/env.ts";
@@ -78,6 +79,28 @@ export const sessionRoutes = new Hono<AppEnv>()
       .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
       .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
       .where(eq(s.favorites.principalId, session.principalId));
+    const shoppingLists = [];
+    for (const l of await listSummaries(db, session.principalId)) shoppingLists.push(await loadList(db, c.get("deps").config, session.principalId, l.id));
+    // History references recipes by id and title snapshot only (spec §16.2).
+    const cookingRecords = await db
+      .select({
+        id: s.cookingRecords.id,
+        recipeId: s.cookingRecords.recipeId,
+        recipeVersionId: s.cookingRecords.recipeVersionId,
+        title: s.cookingRecords.title,
+        servings: s.cookingRecords.servings,
+        cookedAt: s.cookingRecords.cookedAt,
+        feedback: s.cookingRecords.feedback,
+        note: s.cookingRecords.note,
+        consumption: s.cookingRecords.consumption,
+      })
+      .from(s.cookingRecords)
+      .where(eq(s.cookingRecords.ownerPrincipalId, session.principalId))
+      .orderBy(asc(s.cookingRecords.cookedAt));
+    const cookingProgress = await db
+      .select({ recipeVersionId: s.cookingProgress.recipeVersionId, stepIndex: s.cookingProgress.stepIndex, timers: s.cookingProgress.timers, updatedAt: s.cookingProgress.updatedAt })
+      .from(s.cookingProgress)
+      .where(eq(s.cookingProgress.principalId, session.principalId));
     c.header("Cache-Control", "private, no-store");
     c.header("Content-Disposition", 'attachment; filename="boh-fame-export.json"');
     return c.json({
@@ -89,6 +112,9 @@ export const sessionRoutes = new Hono<AppEnv>()
       pantries,
       recipes,
       favorites,
+      shoppingLists,
+      cookingRecords,
+      cookingProgress,
     });
   })
   .delete("/me/data", async (c) => {

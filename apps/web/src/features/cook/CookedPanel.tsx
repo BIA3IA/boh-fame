@@ -1,0 +1,230 @@
+import {
+  type ConsumptionPreview,
+  type CookFeedback,
+  type CookingRecordCreate,
+  type CookingRecordResult,
+  FEEDBACK_LABELS,
+  type QuoteRecipeInput,
+} from "@boh/contracts";
+import { D } from "@boh/domain";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useRef, useState } from "react";
+import { Link } from "react-router";
+import { Button } from "../../components/ui/Button.tsx";
+import { Chip } from "../../components/ui/Controls.tsx";
+import { api, ApiError } from "../../lib/api.ts";
+import { finishOperation, operationId } from "../../lib/operation.ts";
+import { ensureGuestSession, queryKeys } from "../../lib/queries.ts";
+import { useResolvedPlaces } from "../decide/resolved.ts";
+import { cap } from "../../lib/text.ts";
+import f from "../forms.module.css";
+import { parseAmount, qtyLabel } from "../pricing/format.ts";
+import styles from "./cook.module.css";
+
+const unitLabel = (u: string) => (u === "piece" ? "pz" : u);
+const decimalIt = (v: string) => new D(v).toDecimalPlaces(2).toString().replace(".", ",");
+
+interface Row {
+  use: boolean;
+  amount: string;
+}
+
+/**
+ * "Hai cucinato?" (spec §16.1): a private record, and only if asked an explicit
+ * pantry update. Finishing the steps never consumes anything (AC-46); the
+ * operation id makes a retry record and subtract once (AC-34).
+ */
+export function CookedPanel({ recipeVersionId, title, input, servings }: { recipeVersionId: string; title: string; input: QuoteRecipeInput; servings: number | null }) {
+  const qc = useQueryClient();
+  const places = useResolvedPlaces();
+  const scope = `cook:${recipeVersionId}`;
+  const [feedback, setFeedback] = useState<CookFeedback | null>(null);
+  const [note, setNote] = useState("");
+  const [usePantry, setUsePantry] = useState(false);
+  const [rows, setRows] = useState<Record<string, Row>>({});
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const ids = { note: useId() };
+  useEffect(() => headingRef.current?.focus(), []);
+
+  const preview = useQuery({
+    queryKey: ["cook-preview", recipeVersionId, places.pantryId, JSON.stringify(input)],
+    queryFn: ({ signal }) => api<ConsumptionPreview>("/cooking-records/preview", { method: "POST", body: { recipe: input, pantryId: places.pantryId }, signal }),
+    enabled: usePantry && places.pantryId !== null,
+    staleTime: Infinity,
+  });
+  useEffect(() => {
+    if (!preview.data) return;
+    setRows(
+      Object.fromEntries(
+        preview.data.items.map((i) => [i.ingredientId, { use: i.fromPantry !== null, amount: i.fromPantry ? decimalIt(i.fromPantry.value) : "" }]),
+      ),
+    );
+  }, [preview.data]);
+
+  const items = preview.data?.items ?? [];
+  const invalid = usePantry && items.some((i) => rows[i.ingredientId]?.use && parseAmount(rows[i.ingredientId]!.amount) === null);
+
+  const save = useMutation({
+    mutationFn: async () => {
+      await ensureGuestSession();
+      const adjustments =
+        usePantry && preview.data
+          ? items
+              .filter((i) => rows[i.ingredientId]?.use)
+              .map((i) => {
+                const unit = (i.fromPantry ?? i.required)?.unit ?? "g";
+                return { ingredientId: i.ingredientId, quantity: { value: parseAmount(rows[i.ingredientId]!.amount)!, unit } };
+              })
+          : [];
+      const body: CookingRecordCreate = {
+        operationId: operationId(scope),
+        recipeVersionId,
+        servings,
+        feedback,
+        note: note.trim() || null,
+        consumption: usePantry && preview.data && adjustments.length > 0 ? { pantryId: preview.data.pantryId, adjustments } : null,
+      };
+      return api<CookingRecordResult>("/cooking-records", { method: "POST", body });
+    },
+    onSuccess: (res) => {
+      finishOperation(scope);
+      void qc.invalidateQueries({ queryKey: queryKeys.cookingRecords });
+      void qc.invalidateQueries({ queryKey: queryKeys.pantries });
+      if (res.pantry) qc.setQueryData(queryKeys.pantry(res.pantry.id), res.pantry);
+      void qc.invalidateQueries({ queryKey: queryKeys.search });
+    },
+  });
+
+  if (save.isSuccess) {
+    const r = save.data.record;
+    return (
+      <section className={styles.cooked} aria-labelledby="cooked-done">
+        <h2 id="cooked-done" ref={headingRef} tabIndex={-1} className={styles.cookedTitle}>
+          Buon appetito!
+        </h2>
+        <p>
+          «{title}» è nello storico{r.feedback ? ` come «${FEEDBACK_LABELS[r.feedback]}»` : ""}.
+          {r.consumption && r.consumption.adjustments.length > 0
+            ? ` Dalla dispensa «${r.consumption.pantryName ?? ""}» abbiamo tolto ${r.consumption.adjustments.length === 1 ? "1 ingrediente" : `${r.consumption.adjustments.length} ingredienti`}.`
+            : " La dispensa non è cambiata."}
+        </p>
+        {r.consumption && r.consumption.notSubtracted.length > 0 ? (
+          <p className={f.hint}>Per alcuni ingredienti in dispensa ce n'era meno di quanto indicato: abbiamo tolto quello che c'era.</p>
+        ) : null}
+        <div className={f.actions}>
+          <Link to="/storico" className={styles.linkButton}>
+            Vai allo storico
+          </Link>
+          {r.consumption?.pantryId ? (
+            <Link to={`/dispense/${r.consumption.pantryId}`} className={styles.linkButton}>
+              Vedi la dispensa
+            </Link>
+          ) : null}
+          <Link to="/scegli" className={styles.linkButton}>
+            Cosa cucino la prossima volta?
+          </Link>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className={styles.cooked} aria-labelledby="cooked-title">
+      <h2 id="cooked-title" ref={headingRef} tabIndex={-1} className={styles.cookedTitle}>
+        Hai cucinato?
+      </h2>
+      <p className={f.hint}>Lo segniamo nello storico, solo per te. La dispensa cambia solo se lo chiedi qui sotto.</p>
+
+      <fieldset className={styles.fieldset}>
+        <legend className={f.label}>Com'è andata?</legend>
+        <div className={styles.chips}>
+          {(Object.keys(FEEDBACK_LABELS) as CookFeedback[]).map((k) => (
+            <Chip key={k} pressed={feedback === k} onClick={() => setFeedback(feedback === k ? null : k)}>
+              {FEEDBACK_LABELS[k]}
+            </Chip>
+          ))}
+        </div>
+      </fieldset>
+
+      <div className={f.field}>
+        <label htmlFor={ids.note} className={f.label}>
+          Nota privata (facoltativa)
+        </label>
+        <textarea id={ids.note} className={`${f.input} ${styles.textarea}`} value={note} maxLength={2000} rows={2} onChange={(e) => setNote(e.target.value)} placeholder="es. meno sale la prossima volta" />
+      </div>
+
+      {places.pantryId ? (
+        <label className={styles.check}>
+          <input type="checkbox" checked={usePantry} onChange={(e) => setUsePantry(e.target.checked)} />
+          <span>Togli gli ingredienti usati dalla dispensa «{places.pantryName}»</span>
+        </label>
+      ) : places.ready ? (
+        <p className={f.hint}>Nessuna dispensa attiva: lo storico si salva lo stesso.</p>
+      ) : null}
+
+      {usePantry ? (
+        preview.isPending ? (
+          <p role="status">Controllo la dispensa…</p>
+        ) : preview.isError ? (
+          <p className={f.error} role="alert">
+            {(preview.error as Error).message}
+          </p>
+        ) : items.length === 0 ? (
+          <p className={f.hint}>Nessun ingrediente di questa ricetta è nella dispensa.</p>
+        ) : (
+          <ul className={styles.consume} aria-label="Da togliere dalla dispensa">
+            {items.map((i) => {
+              const row = rows[i.ingredientId] ?? { use: false, amount: "" };
+              const unit = (i.fromPantry ?? i.required)?.unit ?? "g";
+              const bad = row.use && parseAmount(row.amount) === null;
+              return (
+                <li key={i.ingredientId} className={styles.consumeRow}>
+                  <label className={styles.check}>
+                    <input
+                      type="checkbox"
+                      checked={row.use}
+                      onChange={(e) => setRows((r) => ({ ...r, [i.ingredientId]: { ...row, use: e.target.checked } }))}
+                    />
+                    <span>
+                      {cap(i.name)}
+                      <span className={styles.muted}>
+                        {i.required ? ` · ricetta: ${qtyLabel(i.required)}` : " · q.b."}
+                        {i.presenceUnknown ? " · in dispensa senza quantità" : ""}
+                      </span>
+                    </span>
+                  </label>
+                  <span className={styles.amount}>
+                    <input
+                      className={f.input}
+                      inputMode="decimal"
+                      aria-label={`Quanto togli di ${i.name} (${unitLabel(unit)})`}
+                      value={row.amount}
+                      disabled={!row.use}
+                      aria-invalid={bad}
+                      placeholder="quanto?"
+                      onChange={(e) => setRows((r) => ({ ...r, [i.ingredientId]: { ...row, amount: e.target.value } }))}
+                    />
+                    <span aria-hidden="true">{unitLabel(unit)}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )
+      ) : null}
+
+      <div className={f.actions}>
+        <Button size="large" onClick={() => save.mutate()} disabled={save.isPending || invalid || (usePantry && preview.isPending)}>
+          {save.isPending ? "Salvo…" : "Sì, ho cucinato"}
+        </Button>
+      </div>
+      {invalid ? <p className={f.error}>Scrivi una quantità valida per le righe selezionate, oppure deselezionale.</p> : null}
+      {save.isError ? (
+        <p className={f.error} role="alert">
+          {(save.error as Error).message}
+          {save.error instanceof ApiError && save.error.code === "NETWORK" ? " Riprova: non lo registriamo due volte." : ""}
+        </p>
+      ) : null}
+    </section>
+  );
+}

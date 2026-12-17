@@ -1,0 +1,173 @@
+import type { ItemRecipeRef, ProposedItem } from "@boh/contracts";
+import { describe, expect, it } from "vitest";
+import { computeQuote } from "../cost/engine.ts";
+import { input, line, lot, observation, product, recipe } from "../cost/fixtures.ts";
+import { buildListItems, listTotals } from "./build.ts";
+import { departmentOf } from "./departments.ts";
+import { type ExistingItem, planRecalculation } from "./diff.ts";
+
+const refs = (pairs: Array<[string, ItemRecipeRef]>) => new Map(pairs);
+const dept = (id: string | null) => (id === "pasta" ? ("dispensa" as const) : id === "uova" ? ("latticini_uova" as const) : ("altro" as const));
+
+function build(res: ReturnType<typeof computeQuote>, lineRecipe = new Map<string, ItemRecipeRef>(), hasStore = true) {
+  return buildListItems(
+    { requirements: res.requirements, purchaseLines: res.purchaseLines, missingUnresolved: res.costs.missingPurchase.unresolved },
+    { lineRecipe, departmentOfIngredient: dept, hasStore },
+  );
+}
+
+describe("list aggregation (spec §15.1, fixture C, AC-17)", () => {
+  it("two recipes × 200 g of pasta, 50 g in the pantry: one row, one 500 g package, both recipes credited", () => {
+    const pasta = product("pasta", { value: "500", unit: "g" });
+    const a = line("pasta", "pasta", "200", "g", { lineId: "la" });
+    const b = line("pasta", "pasta", "200", "g", { lineId: "lb" });
+    const res = computeQuote(
+      input({
+        products: [pasta],
+        observations: [observation(pasta, 120)],
+        recipes: [recipe([a]), recipe([b])],
+        lots: [lot("pasta", { value: "50", unit: "g" })],
+      }),
+    );
+    const { items } = build(
+      res,
+      refs([
+        ["la", { recipeId: "r1", title: "Carbonara" }],
+        ["lb", { recipeId: "r2", title: "Cacio e pepe" }],
+      ]),
+    );
+    expect(items).toHaveLength(1);
+    const [row] = items;
+    expect(row!.required).toEqual({ value: "400", unit: "g" });
+    expect(row!.missing).toEqual({ value: "350", unit: "g" });
+    expect(row!.product).toMatchObject({ packages: 1, costCents: 120, leftover: { value: "150", unit: "g" } });
+    expect(row!.recipes.map((r) => r.title)).toEqual(["Carbonara", "Cacio e pepe"]);
+    expect(row!.department).toBe("dispensa");
+    expect(listTotals([{ content: row!, checked: false, state: "needed" }], true)).toEqual({ knownCents: 120, undeterminedRows: 0, complete: true });
+  });
+
+  it("one product for two requirements (yolks and whites from whole eggs) is one row, bought once", () => {
+    const eggs = product("uova", { value: "6", unit: "piece" }, { ingredientIds: ["albume", "tuorlo"] });
+    const res = computeQuote(
+      input({
+        products: [eggs],
+        observations: [observation(eggs, 260)],
+        recipes: [recipe([line("tuorlo", "tuorlo", "3", "piece"), line("albume", "albume", "2", "piece")])],
+      }),
+    );
+    const { items } = build(res);
+    expect(items).toHaveLength(1);
+    expect(items[0]!.requirementIds).toHaveLength(2);
+    expect(items[0]!.name).toBe("tuorlo, albume");
+    expect(items[0]!.product?.packages).toBe(1);
+  });
+
+  it("covered requirements are not listed; q.b. and missing prices stay rows to complete, never 0 €", () => {
+    const pasta = product("pasta", { value: "500", unit: "g" });
+    const res = computeQuote(
+      input({
+        products: [pasta],
+        observations: [observation(pasta, 120)],
+        recipes: [recipe([line("pasta", "pasta", "200", "g"), line("sale", "sale", null, null), line("guanciale", "guanciale", "100", "g")])],
+        lots: [lot("pasta", { value: "1000", unit: "g" }), lot("sale", null)],
+      }),
+    );
+    const built = build(res);
+    expect(built.coveredByPantry).toEqual(["pasta"]);
+    const byName = new Map(built.items.map((i) => [i.name, i]));
+    expect([...byName.keys()].sort()).toEqual(["guanciale", "sale"]);
+    expect(byName.get("sale")!.uncertainty).toBe("quantity_unknown");
+    expect(byName.get("guanciale")!.uncertainty).toBe("no_product");
+    expect(byName.get("guanciale")!.missing).toEqual({ value: "100", unit: "g" });
+    const totals = listTotals(built.items.map((content) => ({ content, checked: false, state: "needed" as const })), true);
+    expect(totals).toEqual({ knownCents: 0, undeterminedRows: 2, complete: false });
+  });
+
+  it("without a store the rows say so instead of 'missing price'", () => {
+    const res = computeQuote(input({ recipes: [recipe([line("pasta", "pasta", "200", "g")])] }));
+    const { items } = build(res, new Map(), false);
+    expect(items[0]!.uncertainty).toBe("no_store");
+    expect(listTotals([{ content: items[0]!, checked: false, state: "needed" }], false).knownCents).toBeNull();
+  });
+
+  it("departments come from the editorial map and default to 'altro'", () => {
+    expect(departmentOf("spaghetti")).toBe("dispensa");
+    expect(departmentOf("zucchina")).toBe("ortofrutta");
+    expect(departmentOf("guanciale")).toBe("carne_pesce");
+    expect(departmentOf("uovo")).toBe("latticini_uova");
+    expect(departmentOf("sconosciuto")).toBe("altro");
+    expect(departmentOf(null)).toBe("altro");
+  });
+});
+
+function item(key: string, value: string | null, extra: Partial<ProposedItem> = {}): ProposedItem {
+  return {
+    key,
+    requirementIds: [key],
+    ingredientId: null,
+    name: key,
+    department: "altro",
+    required: value === null ? null : { value, unit: "g" },
+    missing: value === null ? null : { value, unit: "g" },
+    hasUnknownPart: value === null,
+    product: null,
+    uncertainty: null,
+    recipes: [{ recipeId: "r1", title: "Ricetta" }],
+    ...extra,
+  };
+}
+
+const existing = (id: string, content: ProposedItem | null, checked = false, extra: Partial<ExistingItem> = {}): ExistingItem => ({
+  id,
+  origin: content ? "recipe" : "manual",
+  content,
+  checked,
+  state: "needed",
+  topUp: null,
+  ...extra,
+});
+
+describe("recalculation plan (spec §15.3, AC-33)", () => {
+  it("keeps manual rows and ticks; a grown need on a bought row shows the top-up", () => {
+    const plan = planRecalculation(
+      [existing("m1", null), existing("i-pasta", item("pasta", "200"), true), existing("i-uova", item("uova", "2"))],
+      [item("pasta", "350"), item("uova", "4")],
+    );
+    expect(plan.manualKept).toBe(1);
+    expect(plan.ops).toEqual([
+      { op: "keep_checked", itemId: "i-pasta", item: item("pasta", "350"), topUp: { value: "150", unit: "g" } },
+      { op: "update", itemId: "i-uova", item: item("uova", "4") },
+    ]);
+    expect(plan.changes.map((c) => c.kind)).toEqual(["top_up", "update"]);
+  });
+
+  it("a bought row no longer needed is kept apart; an unbought one is removed; new needs are added", () => {
+    const plan = planRecalculation(
+      [existing("i-a", item("a", "100"), true), existing("i-b", item("b", "100")), existing("i-c", item("c", "100"))],
+      [item("c", "100"), item("d", "50")],
+    );
+    expect(plan.ops).toEqual([
+      { op: "add", item: item("d", "50") },
+      { op: "not_needed", itemId: "i-a" },
+      { op: "remove", itemId: "i-b" },
+    ]);
+  });
+
+  it("is idempotent: planning again over the applied state changes nothing", () => {
+    const proposed = [item("a", "100"), item("b", null)];
+    const plan = planRecalculation([existing("i-a", item("a", "100")), existing("i-b", item("b", null))], proposed);
+    expect(plan.ops).toEqual([]);
+    expect(plan.changes).toEqual([]);
+  });
+
+  it("a smaller need on a bought row keeps the tick without a top-up", () => {
+    const plan = planRecalculation([existing("i-a", item("a", "300"), true)], [item("a", "100")]);
+    expect(plan.ops).toEqual([{ op: "keep_checked", itemId: "i-a", item: item("a", "100"), topUp: null }]);
+    expect(plan.changes[0]!.kind).toBe("unchanged_checked");
+  });
+
+  it("a row that was 'no longer needed' and is needed again comes back", () => {
+    const plan = planRecalculation([existing("i-a", item("a", "100"), false, { state: "not_needed" })], [item("a", "100")]);
+    expect(plan.ops).toEqual([{ op: "update", itemId: "i-a", item: item("a", "100") }]);
+  });
+});

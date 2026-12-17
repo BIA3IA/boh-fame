@@ -1,5 +1,9 @@
 import type {
   AppMeta,
+  CookingProgress,
+  CookingRecordList,
+  ShoppingList,
+  ShoppingListSummary,
   BasicIngredients,
   ImportBatch,
   ImportBatchList,
@@ -40,6 +44,12 @@ export const queryKeys = {
   importSelections: ["imports", "selections"] as const,
   importBatch: (id: string) => ["imports", "batch", id] as const,
   draft: (id: string) => ["drafts", id] as const,
+  search: ["search"] as const,
+  estimates: ["estimates"] as const,
+  lists: ["lists"] as const,
+  list: (id: string) => ["lists", id] as const,
+  cookingRecords: ["cooking-records"] as const,
+  progress: (versionId: string) => ["cooking-progress", versionId] as const,
 };
 
 export const metaQuery = queryOptions({
@@ -175,4 +185,50 @@ export const suggestQuery = (q: string) =>
     queryFn: ({ signal }) => api<IngredientSuggestResponse>(`/ingredients/suggest?q=${encodeURIComponent(q)}`, { signal }),
     staleTime: 60_000,
     enabled: q.trim().length >= 2,
+  });
+
+export const listsQuery = queryOptions({
+  queryKey: queryKeys.lists,
+  queryFn: async ({ signal }) => {
+    try {
+      return (await api<{ items: ShoppingListSummary[] }>("/shopping-lists", { signal })).items;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) return [];
+      throw err;
+    }
+  },
+});
+
+export const listQuery = (id: string) =>
+  queryOptions({
+    queryKey: queryKeys.list(id),
+    queryFn: ({ signal }) => api<ShoppingList>(`/shopping-lists/${encodeURIComponent(id)}`, { signal }),
+    retry: (count, err) => !(err instanceof ApiError && (err.status === 404 || err.status === 401)) && count < 2,
+  });
+
+export const cookingRecordsQuery = queryOptions({
+  queryKey: queryKeys.cookingRecords,
+  queryFn: async ({ signal }) => {
+    try {
+      return (await api<CookingRecordList>("/cooking-records", { signal })).items;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) return [];
+      throw err;
+    }
+  },
+});
+
+/** null without a session: progress then lives only in this tab. */
+export const progressQuery = (versionId: string) =>
+  queryOptions({
+    queryKey: queryKeys.progress(versionId),
+    queryFn: async ({ signal }) => {
+      try {
+        return await api<CookingProgress>(`/cooking-progress/${encodeURIComponent(versionId)}`, { signal });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) return null;
+        throw err;
+      }
+    },
+    staleTime: Infinity,
   });

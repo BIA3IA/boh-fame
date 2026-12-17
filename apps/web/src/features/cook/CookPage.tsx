@@ -1,0 +1,347 @@
+import type { CookingProgress, CookingTimer, QuoteRecipeInput, RecipeDetail } from "@boh/contracts";
+import { D, formatClock, scaleFactor, stepDurations } from "@boh/domain";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
+import { Button } from "../../components/ui/Button.tsx";
+import { ConnectionBanner } from "../../components/ui/Controls.tsx";
+import { ErrorState, Loading } from "../../components/ui/Status.tsx";
+import { api, ApiError } from "../../lib/api.ts";
+import { progressQuery, recipeQuery } from "../../lib/queries.ts";
+import { NotFoundPage } from "../misc/NotFoundPage.tsx";
+import { type IngredientChoices, IngredientList } from "../recipes/IngredientList.tsx";
+import f from "../forms.module.css";
+import { CookedPanel } from "./CookedPanel.tsx";
+import { useBeep, useWakeLock } from "./device.ts";
+import { pauseTimer, resumeTimer, startTimer, timerState, useNow } from "./timers.ts";
+import styles from "./cook.module.css";
+
+interface Progress {
+  stepIndex: number;
+  timers: CookingTimer[];
+}
+
+const localKey = (versionId: string) => `bohfame.cook.${versionId}`;
+
+function readLocal(versionId: string): Progress | null {
+  try {
+    const raw = window.sessionStorage.getItem(localKey(versionId));
+    return raw ? (JSON.parse(raw) as Progress) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Progress per revision (spec §16.1): on the server when there is a session,
+ * otherwise in this tab. A new revision starts from its own first step.
+ */
+function useProgress(versionId: string, stepCount: number) {
+  const remote = useQuery(progressQuery(versionId));
+  const [progress, setProgress] = useState<Progress | null>(null);
+  useEffect(() => {
+    if (remote.isPending || progress) return;
+    const base: Progress = remote.data ? { stepIndex: remote.data.stepIndex, timers: remote.data.timers } : (readLocal(versionId) ?? { stepIndex: 0, timers: [] });
+    setProgress({ ...base, stepIndex: Math.min(base.stepIndex, Math.max(stepCount, 1) - 1) });
+  }, [remote.isPending, remote.data, progress, versionId, stepCount]);
+
+  const hasSession = remote.data !== null && remote.data !== undefined;
+  const last = useRef<string | null>(null);
+  useEffect(() => {
+    if (!progress) return;
+    const json = JSON.stringify(progress);
+    if (json === last.current) return;
+    const first = last.current === null;
+    last.current = json;
+    if (first) return;
+    try {
+      window.sessionStorage.setItem(localKey(versionId), json);
+    } catch {
+      /* memory only */
+    }
+    if (!hasSession) return;
+    const t = window.setTimeout(() => {
+      void api<CookingProgress>(`/cooking-progress/${versionId}`, { method: "PUT", body: progress }).catch(() => {
+        /* the tab copy is enough until the next change */
+      });
+    }, 600);
+    return () => window.clearTimeout(t);
+  }, [progress, hasSession, versionId]);
+
+  return [progress, setProgress] as const;
+}
+
+function inputFor(r: RecipeDetail, target: string): QuoteRecipeInput {
+  const groups = new Set(r.ingredients.map((l) => l.alternativeGroup).filter(Boolean) as string[]);
+  const alternatives = [...groups].map((g) => r.ingredients.find((l) => l.alternativeGroup === g)!.id);
+  const scaled = r.capabilities.canScale && r.yield.kind !== "unknown" && target !== (r.yield.value ?? "1");
+  return {
+    recipeVersionId: r.shownVersion.id,
+    targetYield: scaled ? { kind: r.yield.kind as "servings" | "pieces" | "weight", value: target } : null,
+    selectedAlternativeIds: alternatives,
+    selectedOptionalIngredientIds: [],
+    quantityOverrides: [],
+  };
+}
+
+function Timers({
+  timers,
+  now,
+  onChange,
+}: {
+  timers: CookingTimer[];
+  now: number;
+  onChange: (fn: (t: CookingTimer[]) => CookingTimer[]) => void;
+}) {
+  if (timers.length === 0) return null;
+  return (
+    <section className={styles.timers} aria-label="Timer">
+      <ul>
+        {timers.map((t) => {
+          const { state, left } = timerState(t, now);
+          return (
+            <li key={t.id} className={styles.timer} data-state={state}>
+              <span className={styles.timerLabel}>{t.label}</span>
+              <span className={styles.timerClock} aria-live={state === "done" ? "assertive" : "off"}>
+                {state === "done" ? "Finito!" : formatClock(left)}
+              </span>
+              <span className={styles.timerActions}>
+                {state === "running" ? (
+                  <Button variant="secondary" onClick={() => onChange((all) => all.map((x) => (x.id === t.id ? pauseTimer(x, Date.now()) : x)))}>
+                    Pausa
+                  </Button>
+                ) : state === "paused" ? (
+                  <Button variant="secondary" onClick={() => onChange((all) => all.map((x) => (x.id === t.id ? resumeTimer(x, Date.now()) : x)))}>
+                    Riprendi
+                  </Button>
+                ) : null}
+                <Button variant={state === "done" ? "primary" : "secondary"} onClick={() => onChange((all) => all.filter((x) => x.id !== t.id))}>
+                  {state === "done" ? "OK" : "Annulla"}
+                  <span className="visually-hidden"> timer {t.label}</span>
+                </Button>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+export function CookPage() {
+  const { recipeId = "" } = useParams();
+  const [params] = useSearchParams();
+  const versionParam = params.get("versione") ?? undefined;
+  const recipe = useQuery(recipeQuery(recipeId, versionParam));
+  if (recipe.isPending) return <Loading />;
+  if (recipe.isError) {
+    if (recipe.error instanceof ApiError && recipe.error.status === 404) return <NotFoundPage />;
+    return <ErrorState error={recipe.error} onRetry={() => void recipe.refetch()} />;
+  }
+  return <Cook key={recipe.data.shownVersion.id} r={recipe.data} dosi={params.get("dosi")} />;
+}
+
+function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
+  const steps = r.steps ?? [];
+  const versionId = r.shownVersion.id;
+  const [progress, setProgress] = useProgress(versionId, steps.length);
+  const [finished, setFinished] = useState(false);
+  const [choices, setChoices] = useState<IngredientChoices>({ alternatives: {}, optionals: [], rounding: {} });
+  const [custom, setCustom] = useState("");
+  const wake = useWakeLock();
+  const { unlock, beep } = useBeep();
+  const fired = useRef(new Set<string>());
+  const stepRef = useRef<HTMLHeadingElement>(null);
+  const ids = { custom: useId() };
+
+  const original = r.yield.value ?? "1";
+  const target = dosi && /^\d{1,5}$/.test(dosi) ? dosi : original;
+  const factor = r.capabilities.canScale ? (scaleFactor(r.yield, { kind: r.yield.kind, value: target }) ?? new D(1)) : new D(1);
+  const input = useMemo(() => inputFor(r, target), [r, target]);
+  const recipeHref = `/ricette/${r.id}/${r.slug}${target !== original ? `?dosi=${target}` : ""}`;
+
+  const timers = progress?.timers ?? [];
+  const running = timers.some((t) => t.endsAt !== null);
+  const now = useNow(running);
+  const index = progress?.stepIndex ?? 0;
+  const step = steps[index];
+
+  // A timer that reaches zero rings once, with a visual equivalent always.
+  const done = timers.filter((t) => timerState(t, now).state === "done");
+  useEffect(() => {
+    for (const t of done) {
+      if (fired.current.has(t.id)) continue;
+      fired.current.add(t.id);
+      beep();
+      if ("vibrate" in navigator) navigator.vibrate?.([200, 100, 200]);
+    }
+  }, [done, beep]);
+
+  const go = (i: number) => {
+    if (!progress) return;
+    const next = Math.max(0, Math.min(steps.length - 1, i));
+    setProgress({ ...progress, stepIndex: next });
+    setFinished(false);
+    requestAnimationFrame(() => stepRef.current?.focus({ preventScroll: true }));
+  };
+  const setTimers = (fn: (t: CookingTimer[]) => CookingTimer[]) => progress && setProgress({ ...progress, timers: fn(progress.timers).slice(-10) });
+  const addTimer = (label: string, seconds: number) => {
+    unlock();
+    setTimers((all) => [...all, startTimer(label, seconds, step?.id ?? null, Date.now())]);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (el.closest("input, textarea, select, [contenteditable]") || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === "ArrowRight") go(index + 1);
+      if (e.key === "ArrowLeft") go(index - 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  useEffect(() => {
+    document.title = `Cucina: ${r.title} · Boh, fame.`;
+  }, [r.title]);
+
+  const servings = r.yield.kind === "servings" ? Number(target) : null;
+
+  if (r.steps === null) {
+    return (
+      <div className={styles.page}>
+        <h1 className={styles.title}>{r.title}</h1>
+        <p>
+          La fonte non permette di mostrare il procedimento qui.{" "}
+          {r.attribution.url ? (
+            <a href={r.attribution.url} target="_blank" rel="noopener noreferrer">
+              Seguilo sulla ricetta originale
+            </a>
+          ) : null}
+        </p>
+        <CookedPanel recipeVersionId={versionId} title={r.title} input={input} servings={servings} />
+      </div>
+    );
+  }
+  if (!progress) return <Loading />;
+
+  const suggestions = step ? (step.timerSeconds ? [{ seconds: step.timerSeconds, label: formatClock(step.timerSeconds) }] : stepDurations(step.text)) : [];
+  const customMinutes = Number(custom.replace(",", "."));
+  const customValid = custom.trim() !== "" && Number.isFinite(customMinutes) && customMinutes > 0 && customMinutes <= 600;
+  const last = index === steps.length - 1;
+
+  return (
+    <div className={styles.page}>
+      <ConnectionBanner />
+      <header className={styles.top}>
+        <div>
+          <p className={styles.eyebrow}>Modalità cucina{servings ? ` · ${servings} ${servings === 1 ? "persona" : "persone"}` : ""}</p>
+          <h1 className={styles.title}>{r.title}</h1>
+        </div>
+        <Link to={recipeHref} className={styles.exit}>
+          Esci
+        </Link>
+      </header>
+
+      <div className={styles.toolbar}>
+        <label className={styles.check} title={wake.supported ? undefined : "Il browser non lo permette"}>
+          <input type="checkbox" checked={wake.wanted} disabled={!wake.supported} onChange={(e) => wake.setWanted(e.target.checked)} />
+          <span>
+            Schermo sempre acceso
+            {wake.wanted && wake.active ? <span className={styles.on}> · attivo</span> : null}
+            {!wake.supported ? <span className={styles.muted}> · non supportato da questo browser</span> : null}
+          </span>
+        </label>
+        {wake.error ? <p className={f.hint}>{wake.error}</p> : null}
+      </div>
+
+      {done.length > 0 ? (
+        <div className={styles.alarm} role="alert">
+          <span aria-hidden="true">⏰</span> {done.length === 1 ? `Timer «${done[0]!.label}» finito!` : `${done.length} timer finiti!`}
+        </div>
+      ) : null}
+      <Timers timers={timers} now={now} onChange={setTimers} />
+
+      {steps.length === 0 ? (
+        <p className={f.hint}>Questa ricetta non ha passaggi inseriti.</p>
+      ) : (
+        <div className={styles.layout}>
+          <nav className={styles.index} aria-label="Passaggi">
+            <ol>
+              {steps.map((s, i) => (
+                <li key={s.id}>
+                  <button type="button" aria-current={i === index ? "step" : undefined} data-done={i < index || undefined} onClick={() => go(i)}>
+                    <span className={styles.indexNum}>{i + 1}</span>
+                    <span className={styles.indexText}>{s.text}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </nav>
+
+          <section className={styles.stepCard} aria-labelledby="step-title">
+            <div className={styles.stepBar} aria-hidden="true">
+              <span style={{ width: `${((index + 1) / steps.length) * 100}%` }} />
+            </div>
+            <h2 id="step-title" ref={stepRef} tabIndex={-1} className={styles.stepCount}>
+              Passo {index + 1} di {steps.length}
+              {step?.section ? <span className={styles.section}> · {step.section}</span> : null}
+            </h2>
+            <p className={styles.stepText}>{step?.text}</p>
+            {factor.eq(1) ? null : <p className={f.hint}>Le quantità scritte nei passaggi restano quelle originali.</p>}
+
+            <div className={styles.timerStart}>
+              {suggestions.map((d) => (
+                <Button key={d.label} variant="secondary" onClick={() => addTimer(`Passo ${index + 1} · ${d.label}`, d.seconds)}>
+                  <span aria-hidden="true">⏱</span> Timer {d.label}
+                </Button>
+              ))}
+              <form
+                className={styles.customTimer}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!customValid) return;
+                  addTimer(`Passo ${index + 1} · ${custom.trim()} min`, Math.round(customMinutes * 60));
+                  setCustom("");
+                }}
+              >
+                <label htmlFor={ids.custom} className={styles.customLabel}>
+                  {suggestions.length ? "Oppure" : "Timer"}<span className="visually-hidden">: minuti per un timer tuo</span>
+                </label>
+                <input id={ids.custom} className={f.input} inputMode="decimal" placeholder="min" value={custom} onChange={(e) => setCustom(e.target.value)} />
+                <Button type="submit" variant="secondary" disabled={!customValid}>
+                  Avvia
+                </Button>
+              </form>
+            </div>
+
+            <div className={styles.nav}>
+              <Button variant="secondary" size="large" onClick={() => go(index - 1)} disabled={index === 0}>
+                ← Indietro
+              </Button>
+              {last ? (
+                <Button size="large" onClick={() => setFinished(true)}>
+                  Ho finito
+                </Button>
+              ) : (
+                <Button size="large" onClick={() => go(index + 1)}>
+                  Avanti →
+                </Button>
+              )}
+            </div>
+            <p className={styles.keys}>Puoi usare anche le frecce ← → della tastiera.</p>
+          </section>
+
+          <details className={styles.ingredients}>
+            <summary>Ingredienti</summary>
+            <IngredientList lines={r.ingredients} factor={factor} choices={choices} onChange={setChoices} />
+          </details>
+        </div>
+      )}
+
+      {finished || steps.length === 0 ? (
+        <CookedPanel recipeVersionId={versionId} title={r.title} input={input} servings={servings} />
+      ) : null}
+    </div>
+  );
+}

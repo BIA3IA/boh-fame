@@ -352,6 +352,26 @@ describe("accounts", () => {
     expect(n).toBe(1);
   });
 
+  it("merges cooking progress on the same recipe (M4): the most recent wins, no unique conflict", async () => {
+    const [recipeId] = await catalogRecipeIds(1);
+    const sub = newSub();
+    const laptop = new Client(ctx.app);
+    await signIn(laptop, { sub });
+    const detail = (await laptop.req("GET", `/recipes/${recipeId}`)).json;
+    const versionId = detail.shownVersion.id as string;
+    expect(versionId).toBeTruthy();
+    expect((await laptop.req("PUT", `/cooking-progress/${versionId}`, { stepIndex: 1, timers: [] })).status).toBe(200);
+
+    const phone = new Client(ctx.app);
+    await phone.guest();
+    expect((await phone.req("PUT", `/cooking-progress/${versionId}`, { stepIndex: 3, timers: [] })).status).toBe(200);
+
+    expect(outcomeOf(await signIn(phone, { sub }))).toBe("ok");
+    const progress = await phone.req("GET", `/cooking-progress/${versionId}`);
+    expect(progress.status).toBe(200);
+    expect(progress.json.stepIndex).toBe(3);
+  });
+
   it("switches to another account without merging accounts", async () => {
     const c = new Client(ctx.app);
     await signIn(c, { sub: newSub() });
