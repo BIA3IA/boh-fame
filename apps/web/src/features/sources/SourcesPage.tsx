@@ -75,7 +75,7 @@ export function SourcesPage() {
           </ul>
           <p className={f.notice}>
             Non promettiamo i prezzi di tutti i supermercati italiani: mostriamo solo quelli che possiamo verificare, con la data
-            della rilevazione.
+            in cui sono stati visti.
           </p>
         </>
       )}

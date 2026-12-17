@@ -529,7 +529,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
               </ul>
             ) : null}
             <p className={f.hint}>
-              I prezzi valgono solo per questo negozio e canale. <Link to={`/negozi/${q.context.salesContextId}`}>Inserisci o correggi un prezzo</Link>
+              I prezzi valgono solo per questo negozio. <Link to={`/negozi/${q.context.salesContextId}`}>Inserisci o correggi un prezzo</Link>
             </p>
           </details>
         </>
