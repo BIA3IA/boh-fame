@@ -325,6 +325,8 @@ export const RoomView = z.object({
   constraintsSummary: z
     .object({ diet: Diet.nullable(), excluded: z.array(z.object({ id: Id, name: z.string() })), membersWithConstraints: z.int().nonnegative() })
     .nullable(),
+  /** Names of the ingredients in `me.constraints` and (host) `settings.representedGuestConstraints`. */
+  ingredientNames: z.record(Id, z.string()),
   /** What members explicitly shared from their pantries, aggregated without names. */
   sharedAvailability: z.array(z.object({ ingredientId: Id, name: z.string(), quantity: Quantity.nullable(), unknownQuantity: z.boolean() })),
   sharedRecipes: z.array(RoomRecipeCard.extend({ mine: z.boolean() })),
@@ -335,6 +337,7 @@ export const RoomView = z.object({
   chosen: RoomRecipeCard.extend({ candidateId: Id }).nullable(),
   wheel: z.object({
     picks: z.array(WheelEntryView.extend({ isMine: z.boolean() })),
+    /** Newest first, the last 20: every spin and re-spin stays visible to all. */
     draws: z.array(WheelDraw),
   }),
   list: z.object({ id: Id, itemCount: z.int().nonnegative(), checkedCount: z.int().nonnegative(), recipeTitles: z.array(z.string()) }).nullable(),

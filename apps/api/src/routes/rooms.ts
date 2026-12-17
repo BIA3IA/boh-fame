@@ -56,6 +56,7 @@ import {
   invalidateActiveRound,
   invalidInvite,
   lotsOf,
+  memberOrder,
   nowOf,
   recipeCards,
   roomVersionIds,
@@ -949,7 +950,7 @@ export const roomRoutes = new Hono<AppEnv>()
         .from(s.wheelPicks)
         .innerJoin(s.roomMembers, eq(s.roomMembers.id, s.wheelPicks.memberId))
         .where(and(eq(s.wheelPicks.roomId, id), eq(s.roomMembers.state, "active")))
-        .orderBy(asc(s.roomMembers.joinedAt), asc(s.roomMembers.id));
+        .orderBy(...memberOrder);
       if (picks.length < 2) throw new AppError(422, "VALIDATION_FAILED", "Servono almeno due piatti sulla ruota.");
       if (picks.length > WHEEL_MAX_ENTRIES) throw new AppError(422, "VALIDATION_FAILED", `Al massimo ${WHEEL_MAX_ENTRIES} piatti sulla ruota.`);
       const cards = await recipeCards(tx, picks.map((p) => p.pick.recipeVersionId).filter((x): x is string => !!x));

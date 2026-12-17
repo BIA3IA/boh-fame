@@ -489,7 +489,9 @@ describe("wheel of fortune", () => {
     expect(va.wheel.draws).toHaveLength(1);
     for (const v of [vb, vc]) expect(v.wheel.draws).toEqual(va.wheel.draws);
     const draw = va.wheel.draws[0]!;
-    expect(draw.entries.map((e) => e.title)).toEqual(["Spaghetti alla carbonara", expect.any(String), "Sushi da asporto"]);
+    // Host first, then by arrival (Bruno and Carla joined in the same instant here).
+    expect(draw.entries[0]!.title).toBe("Spaghetti alla carbonara");
+    expect(draw.entries.map((e) => e.title)).toContain("Sushi da asporto");
     expect(draw.winnerIndex).toBeGreaterThanOrEqual(0);
     expect(draw.winnerIndex).toBeLessThan(3);
     const stored = await ctx.db.select().from(s.wheelDraws).where(eq(s.wheelDraws.roomId, id));

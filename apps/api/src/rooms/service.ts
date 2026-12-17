@@ -19,6 +19,9 @@ export type RecipeInput = z.output<typeof QuoteRecipeInput>;
 
 export const nowOf = (deps: Deps) => deps.now?.() ?? new Date();
 
+/** Stable member order everywhere (list, progress, wheel slices): host first, then by arrival. */
+export const memberOrder = [sql`case when ${s.roomMembers.role} = 'host' then 0 else 1 end`, asc(s.roomMembers.joinedAt), asc(s.roomMembers.id)] as const;
+
 /** `expired` is derived, never stored: a closed room stays closed (spec §14.4). */
 export function effectiveState(room: Pick<RoomRow, "state" | "expiresAt">, now: Date): RoomState {
   if (room.state === "closed") return "closed";
@@ -98,7 +101,7 @@ export async function activeMembers(db: Db, roomId: string): Promise<MemberRow[]
     .select()
     .from(s.roomMembers)
     .where(and(eq(s.roomMembers.roomId, roomId), eq(s.roomMembers.state, "active")))
-    .orderBy(asc(s.roomMembers.joinedAt), asc(s.roomMembers.id));
+    .orderBy(...memberOrder);
 }
 
 /** Union of the members' hard constraints and the represented diners' (spec §14.2). */

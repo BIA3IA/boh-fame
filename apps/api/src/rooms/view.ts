@@ -4,7 +4,7 @@ import { deriveRoundResults, isEmptyConstraints, memberProgress, type EngineLot,
 import { and, asc, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { Config } from "../config.ts";
 import { loadVisibleContext } from "../pricing/visibility.ts";
-import { access, activeMembers, aggregateConstraints, constraintsOf, effectiveState, recipeCards, settingsOf, sharedItems, type RecipeInput } from "./service.ts";
+import { access, activeMembers, aggregateConstraints, constraintsOf, effectiveState, memberOrder, recipeCards, settingsOf, sharedItems, type RecipeInput } from "./service.ts";
 
 type Db = Database | Tx;
 
@@ -60,7 +60,7 @@ export async function loadRoomView(db: Db, config: Config, roomId: string, princ
       .from(s.wheelPicks)
       .innerJoin(s.roomMembers, eq(s.roomMembers.id, s.wheelPicks.memberId))
       .where(and(eq(s.wheelPicks.roomId, roomId), eq(s.roomMembers.state, "active")))
-      .orderBy(asc(s.roomMembers.joinedAt), asc(s.roomMembers.id)),
+      .orderBy(...memberOrder),
     db.select().from(s.wheelDraws).where(eq(s.wheelDraws.roomId, roomId)).orderBy(desc(s.wheelDraws.seq)).limit(20),
     db
       .select({ id: s.roomInvites.id })
@@ -101,6 +101,16 @@ export async function loadRoomView(db: Db, config: Config, roomId: string, princ
       excluded: names.sort((a, b) => a.name.localeCompare(b.name, "it")),
       membersWithConstraints: members.filter((m) => !isEmptyConstraints(constraintsOf(m))).length,
     };
+  }
+
+  // Names for the ingredients this viewer already knows about: their own
+  // exclusions and, for the host, the represented diners'. Nothing else.
+  const knownIds = [...new Set([...constraintsOf(me).excludedIngredientIds, ...(isHost ? settings.representedGuestConstraints.excludedIngredientIds : [])])];
+  const ingredientNames: Record<string, string> = {};
+  if (knownIds.length) {
+    for (const row of await db.select({ id: s.ingredients.id, name: s.ingredients.canonicalName }).from(s.ingredients).where(inArray(s.ingredients.id, knownIds))) {
+      ingredientNames[row.id] = row.name;
+    }
   }
 
   let chosen: RoomView["chosen"] = null;
@@ -155,6 +165,7 @@ export async function loadRoomView(db: Db, config: Config, roomId: string, princ
       representedGuestConstraints: isHost ? settings.representedGuestConstraints : null,
     },
     constraintsSummary,
+    ingredientNames,
     sharedAvailability: [...availability.values()].map((a) => ({ ...a, quantity: a.quantity as RoomView["sharedAvailability"][number]["quantity"] })),
     sharedRecipes: shares
       .map((x) => {
@@ -214,7 +225,7 @@ async function loadRound(db: Db, roundId: string, myMemberId: string, nameOf: Ma
       .from(s.roundMembers)
       .innerJoin(s.roomMembers, eq(s.roomMembers.id, s.roundMembers.memberId))
       .where(eq(s.roundMembers.roundId, roundId))
-      .orderBy(asc(s.roomMembers.joinedAt), asc(s.roomMembers.id)),
+      .orderBy(...memberOrder),
     db.select().from(s.roundCandidates).where(eq(s.roundCandidates.roundId, roundId)).orderBy(asc(s.roundCandidates.position)),
     db.select().from(s.votes).where(eq(s.votes.roundId, roundId)),
   ]);
