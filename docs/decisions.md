@@ -1284,3 +1284,21 @@ dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un v
   del marchio (parole in melanzana, punteggiatura in zucca, `Phrase` in
   `components/ui/Logo.tsx`). Per ora solo nella card «Com'è andata?»: il chip così così si legge
   «Kind of» e il sottotitolo è «I mean, dicci tu.». Lo storico continua a dire «Così così».
+
+## Il motore dei consigli (18/12/2026)
+
+Progetto per l'issue #39, prima del codice: `docs/algoritmi/consigli.md`. Un solo motore per
+Sorprendimi, la home, il riempimento della ruota, il calendario e le stanze: filtri rigidi, un
+peso fatto di fattori che si moltiplicano, un'estrazione pesata con seme, a giri, con varietà, e
+una frase sola per proposta.
+
+Le domande aperte le ha decise l'agente su delega della proprietaria, scegliendo l'opzione più
+prudente; sono nel §12 del documento e si possono cambiare. Le due principali:
+
+- **Gruppi**: «non dispiace a nessuno». Conta la persona meno contenta, con un decimo della media
+  per gli spareggi; un «non rifarei» di chiunque a tavola toglie la ricetta.
+- **Risparmio e gusti**: prima i gusti. Il costo sposta una ricetta al massimo del 10%, quindi
+  conta solo tra ricette quasi alla pari, tranne con «Risparmio» acceso.
+
+Il codice non cambia con questo documento: i passi per arrivarci senza rompere niente sono nel
+§11.
