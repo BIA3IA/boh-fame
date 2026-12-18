@@ -40,7 +40,11 @@ describe("/scegli filters", () => {
     await user.click(time);
     expect(time).toHaveAttribute("aria-expanded", "true");
     await user.click(screen.getByRole("button", { name: "30 min" }));
-    expect(screen.getByRole("button", { name: "Tempo: entro 30 min" })).toBeInTheDocument();
+    const chosen = screen.getByRole("button", { name: "Tempo: entro 30 min" });
+
+    // A click on a blank spot of the open panel keeps it open.
+    await user.click(screen.getByRole("group", { name: /Tempo/ }));
+    expect(chosen).toHaveAttribute("aria-expanded", "true");
 
     // Another filter closes the first one.
     const store = screen.getByRole("button", { name: "Negozio: nessuno" });
