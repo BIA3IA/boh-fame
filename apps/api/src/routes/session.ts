@@ -1,6 +1,6 @@
 import { AuthProvider, type Me, PreferencesPatch, Preferences } from "@boh/contracts";
 import { schema as s } from "@boh/db";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { forgetAudioOf } from "../import/transcript.ts";
 import { transcriberFor } from "./transcripts.ts";
@@ -151,6 +151,58 @@ export const sessionRoutes = new Hono<AppEnv>()
       ]);
       rooms.push({ ...m, sharedItems, votes, wheelPick: wheelPick[0] ?? null });
     }
+    // Houses (docs/algoritmi/condivisione.md §6.4): one's name and role, and only the rows one
+    // wrote or ticked. Never the whole house, never anything personal of the others.
+    const houseRows = await db
+      .select({
+        houseId: s.houses.id,
+        houseName: s.houses.name,
+        displayName: s.houseMembers.displayName,
+        role: s.houseMembers.role,
+        state: s.houseMembers.state,
+        joinedAt: s.houseMembers.joinedAt,
+        leftAt: s.houseMembers.leftAt,
+        removedAt: s.houseMembers.removedAt,
+      })
+      .from(s.houseMembers)
+      .innerJoin(s.houses, eq(s.houses.id, s.houseMembers.houseId))
+      .where(eq(s.houseMembers.principalId, session.principalId))
+      .orderBy(asc(s.houseMembers.joinedAt));
+    const houses = [];
+    for (const h of houseRows) {
+      const authored = await db
+        .select({
+          listName: s.shoppingLists.name,
+          name: s.shoppingItems.name,
+          quantityText: s.shoppingItems.quantityText,
+          version: s.shoppingItems.version,
+          addedByMe: sql<boolean>`${s.shoppingItems.createdByPrincipalId} = ${session.principalId}`,
+          checked: s.shoppingItems.checked,
+          checkedAt: s.shoppingItems.checkedAt,
+          checkedByMe: sql<boolean>`${s.shoppingItems.checkedByPrincipalId} = ${session.principalId}`,
+          createdAt: s.shoppingItems.createdAt,
+        })
+        .from(s.shoppingItems)
+        .innerJoin(s.shoppingLists, eq(s.shoppingLists.id, s.shoppingItems.listId))
+        .where(
+          and(
+            eq(s.shoppingLists.houseId, h.houseId),
+            or(eq(s.shoppingItems.createdByPrincipalId, session.principalId), eq(s.shoppingItems.checkedByPrincipalId, session.principalId)),
+          ),
+        )
+        .orderBy(asc(s.shoppingItems.createdAt));
+      houses.push({
+        ...h,
+        // In a house everyone edits every row (§6.1): once a row changed after it was added, its
+        // text may be someone else's, so the export keeps only the fact that it was added (§6.4).
+        rowsAdded: authored
+          .filter((r) => r.addedByMe)
+          .map(({ listName, name, quantityText, version, createdAt }) =>
+            version === 0 ? { listName, name, quantityText, createdAt, changedLater: false } : { listName, name: null, quantityText: null, createdAt, changedLater: true },
+          ),
+        rowsTicked: authored.filter((r) => r.checkedByMe && r.checked).map(({ listName, name, checkedAt }) => ({ listName, name, checkedAt })),
+      });
+    }
     // Own stores, typed in or chosen nearby: where someone shops is personal too. Their prices
     // are not repeated here; a chosen shop's address is public OpenStreetMap data.
     const stores = (await loadContexts(db, eq(s.salesContexts.ownerPrincipalId, session.principalId), 1_000)).map((r) => toSalesContext(r));
@@ -171,6 +223,7 @@ export const sessionRoutes = new Hono<AppEnv>()
       cookingRecords,
       cookingProgress,
       rooms,
+      houses,
       stores,
     });
   })

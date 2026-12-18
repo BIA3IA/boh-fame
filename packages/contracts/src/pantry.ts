@@ -1,9 +1,14 @@
 import { z } from "zod";
+import { Ownership } from "./houses.ts";
 import { Id, Limits, Quantity, Timestamp } from "./primitives.ts";
 
 export const PantrySummary = z.object({
   id: Id,
   name: z.string().min(1).max(Limits.pantryName),
+  /** Mine or a house's (docs/algoritmi/condivisione.md §4). */
+  owner: Ownership,
+  /** Mine; or, for a house's, the caller manages the house or created it (§6.1). */
+  canDelete: z.boolean(),
   version: z.int().nonnegative(),
   createdAt: Timestamp,
   updatedAt: Timestamp,

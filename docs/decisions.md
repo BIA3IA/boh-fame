@@ -1998,3 +1998,85 @@ negozi intendo»: vale per tutte le catene, non solo Esselunga.
 - **Schema**: `provider_product_mappings.external_code` (migrazione `0009`, solo una colonna
   nuova che può restare vuota: la versione precedente funziona ancora con il database
   migrato). Serve perché Esselunga si legge per codice suo, non per barcode.
+
+## Case condivise: prima versione (18/12/2026, issue #43)
+
+Il progetto è `docs/algoritmi/condivisione.md`. La proprietaria ha delegato le domande del §14 e
+le scelte prese il 18/12/2026 sono queste:
+
+- fino a **5 case per persona**, con un selettore («Mie · Casa Milano · …»);
+- **6 persone per casa** (`HOUSE_MAX_MEMBERS`, configurabile come i 12 delle stanze);
+- dentro la casa **tutti cambiano tutto** quello che è della casa;
+- gli **inviti** li creano gli amministratori; l'interruttore «Anche gli altri possono invitare»
+  parte spento; un link vale **un uso** se non si sceglie altro (fino a 5);
+- gli **amministratori sono tutti uguali** e non si resta mai a zero: se non ce n'è nessuno
+  attivo, gestisce la casa il membro attivo entrato per primo;
+- chi entra **vede il passato** della casa, mai il personale degli altri;
+- **allergie**: dire chiaramente che chi vive con te può dedurle; un interruttore personale per
+  mostrarle; l'avviso «Qualcuno a tavola non può mangiarla» solo con almeno altre due persone a
+  tavola;
+- le esigenze degli **ospiti a tavola** le vede solo chi le scrive e si cancellano 7 giorni dopo
+  il pasto;
+- chi **cancella l'account** lascia alla casa le righe che ha scritto, senza nome; la sua
+  esportazione contiene solo le sue righe;
+- dispense e liste personali si possono **portare in casa**; tornano indietro solo **copiandole**;
+- l'**ultima persona** che esce elimina la casa dopo una conferma;
+- la lista di casa si aggiorna **ogni 4 s** (polling con ETag), niente SSE;
+- il **ponte stanza → casa** non è in questa versione.
+
+### Cosa c'è in questa versione
+
+Il passo 2 e il passo 3 del §13: case, membri, ruoli, inviti, uscire e togliere, dispense e liste
+di casa con il filtro d'accesso comune, «Porta in casa» e «Copia tra le mie», spunte con nome e
+contatore proprio, coda delle spunte senza rete, cancellazione e pulizia. Il calendario è #29.
+
+### Dove ci si scosta dal documento
+
+- **Niente `rooms.house_id` e niente `house_recipe_shares`.** Servono al ponte stanza → casa e
+  alle ricette condivise con la casa, che arrivano con il calendario. Le colonne si aggiungeranno
+  con la loro migrazione. Finché non c'è la condivisione delle ricette, una lista di casa
+  calcolata con una ricetta privata di Anna si legge da tutti (il titolo è salvato nella lista),
+  ma se la ricalcola Marco la ricetta non gli è visibile e il ricalcolo risponde 404.
+- **Allergie e ospiti a tavola rimandati.** Le esigenze alimentari (#24) non sono ancora nel
+  codice, e gli ospiti a tavola sono dei pasti del calendario. L'anteprima dell'invito dice già
+  «chi vive con te può dedurle dalle ricette escluse»; l'interruttore personale e l'avviso
+  «Qualcuno a tavola non può mangiarla» (con almeno altre due persone a tavola) arrivano con #24
+  e #29.
+- **Due colonne in più.** `house_members.invited_by_member_id` serve a scrivere «entrato con il
+  link di Giulia» anche dopo che il link è stato revocato o pulito (§5.2 lo chiede, la tabella del
+  §3.4 non lo elencava). `shopping_lists.notice` tiene la riga «Calcolata con la dispensa di una
+  casa da cui sei uscita» (§6.2).
+- **Eliminare una dispensa di casa** segue la regola delle liste: per sempre solo chi gestisce la
+  casa o chi l'ha creata; gli altri ricevono 403. Il documento lo diceva solo per le liste.
+- **Le rotte.** `GET /pantries` e `GET /shopping-lists` restano «le mie», come prima; quelle di
+  una casa sono `GET /houses/:id/pantries` e `GET /houses/:id/shopping-lists` (e `POST` per
+  crearne). Le rotte di una singola dispensa o lista (`/pantries/:id`, `/shopping-lists/:id`)
+  valgono per tutte e due grazie al filtro comune.
+- **Un id malformato nel corpo** (per esempio `houseId` in «Porta in casa») risponde 422 come nel
+  resto dell'API; nel percorso risponde 404, come chiede il §12.
+- **Due amministratori che si tolgono il ruolo a vicenda.** Il lock sulla casa li mette in fila:
+  il primo riesce, il secondo non è più amministratore e riceve 403. Quando invece ognuno toglie il
+  ruolo a sé stesso, il secondo riceve 409 «Resteresti senza nessuno che gestisce la casa». In
+  tutti e due i casi resta un amministratore.
+- **Uscire da gestore implicito** (nessun amministratore, ero il primo entrato): non serve
+  scegliere un successore, perché il prossimo membro entrato per primo gestisce da solo; se lo si
+  sceglie, diventa amministratore.
+- **Al più 20 link validi per casa**: abbastanza per qualunque casa vera, un limite contro gli
+  abusi.
+- **«Porta in casa» con una dispensa che non è della casa** (§7.4): la lista perde la dispensa e
+  anche il «già in casa» che quella dispensa copriva, e porta l'avviso `pantry_not_in_house`
+  («ricalcola»), perché le righe non comprendono ancora quello che la dispensa aveva.
+- **Il filtro d'accesso dentro la scrittura (§8.7)** c'è dove una scrittura tardiva lascerebbe un
+  nome sbagliato o sovrascriverebbe il lavoro degli altri: spunte, modifica di una riga, modifica
+  di lista e dispensa. Aggiungere o togliere una riga, i lotti, i movimenti della dispensa,
+  applicare un ricalcolo ed eliminare controllano l'accesso subito prima: una richiesta già
+  partita da chi viene tolto proprio in quell'istante può ancora arrivare, ed equivale a farla un
+  attimo prima. Accettato per ora: chiuderlo del tutto vorrebbe un lock sul membro in ogni
+  scrittura.
+- **Esportazione**: una riga aggiunta da me porta il suo testo finché nessuno l'ha cambiata (non si
+  sa chi l'ha cambiata per ultimo, quindi anche una mia modifica lo nasconde); le spunte portano il
+  nome della riga spuntata, che è della casa e che ho visto spuntandola.
+- **La migrazione è `0014_houses`**: era nata come `0009_houses`, ma `main` ha preso la `0009`
+  con i negozi vicini, poi la `0010` (allergie), la `0011` (la voce dei video), la `0012` (le
+  stagioni degli ingredienti) e la `0013` (i codici dei prodotti delle catene); è stata
+  rigenerata sopra quelle, con lo stesso contenuto.

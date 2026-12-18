@@ -14,4 +14,5 @@ export * from "./cooking.ts";
 export * from "./rooms.ts";
 export * from "./dietary.ts";
 export * from "./wheel.ts";
+export * from "./houses.ts";
 export * from "./recommendations.ts";

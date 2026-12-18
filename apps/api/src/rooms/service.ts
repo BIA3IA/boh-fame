@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { QuoteRecipeInput, RoomConstraints, RoomSettings, type RoomState } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
 import { isPublicVisibility } from "@boh/contracts";
@@ -11,7 +10,7 @@ import type { Deps } from "../http/env.ts";
 import { applyPlan, computeProposal, existingOf, listContext, recipeItemValues, writeSelections } from "../lists/service.ts";
 import type { RoomEvaluation } from "../pricing/quote-service.ts";
 import { dec } from "../pricing/visibility.ts";
-import { hashToken } from "../security/session.ts";
+import { inviteHash, newInviteToken, validInvite } from "../sharing/invites.ts";
 
 type Db = Database | Tx;
 export type RoomRow = typeof s.rooms.$inferSelect;
@@ -76,12 +75,18 @@ export function assertMode(room: RoomRow, mode: RoomRow["mode"]) {
 // Invites (spec §14.3, §23.2)
 // ---------------------------------------------------------------------------
 
-/** 192 random bits, base64url. Only the SHA-256 reaches the database. */
-export const newInviteToken = () => randomBytes(24).toString("base64url");
-
-export async function createInvite(tx: Db, room: Pick<RoomRow, "id" | "expiresAt">): Promise<string> {
+/**
+ * Room links use the shared invite model (docs/algoritmi/condivisione.md §5.4)
+ * with values that change nothing: no use limit, made by the host, expiring
+ * with the room.
+ */
+export async function createInvite(tx: Db, room: Pick<RoomRow, "id" | "expiresAt" | "hostPrincipalId">): Promise<string> {
   const token = newInviteToken();
-  await tx.insert(s.roomInvites).values({ roomId: room.id, tokenHash: hashToken(token), expiresAt: room.expiresAt });
+  const [host] = await tx
+    .select({ id: s.roomMembers.id })
+    .from(s.roomMembers)
+    .where(and(eq(s.roomMembers.roomId, room.id), eq(s.roomMembers.principalId, room.hostPrincipalId)));
+  await tx.insert(s.roomInvites).values({ roomId: room.id, tokenHash: inviteHash(token), expiresAt: room.expiresAt, createdByMemberId: host?.id ?? null });
   return token;
 }
 
@@ -90,7 +95,7 @@ export async function findInvite(db: Db, token: string, now: Date) {
     .select({ invite: s.roomInvites, room: s.rooms })
     .from(s.roomInvites)
     .innerJoin(s.rooms, eq(s.rooms.id, s.roomInvites.roomId))
-    .where(and(eq(s.roomInvites.tokenHash, hashToken(token)), isNull(s.roomInvites.revokedAt), gt(s.roomInvites.expiresAt, now)));
+    .where(and(eq(s.roomInvites.tokenHash, inviteHash(token)), validInvite("room", now)));
   return row ?? null;
 }
 

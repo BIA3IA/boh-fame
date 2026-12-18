@@ -1,13 +1,15 @@
-import type { Category, ItemRecipeRef, ListRecipeRef, ListSelection, ProposedItem, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
+import type { Category, ItemAuthor, ItemRecipeRef, ListRecipeRef, ListSelection, ProposedItem, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { QuoteRecipeInput } from "@boh/contracts";
 import { recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
 import { buildListItems, departmentOf, listTotals, type ExistingItem, type RecalculationOp } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
-import { notFound } from "../http/errors.ts";
+import { AppError, notFound } from "../http/errors.ts";
 import { attributedPurchaseLines, evaluateRecipes, storeQuote, type Evaluation, type RoomEvaluation } from "../pricing/quote-service.ts";
-import { dec, loadVisibleContext } from "../pricing/visibility.ts";
+import { dec, loadContexts, loadVisibleContext } from "../pricing/visibility.ts";
+import { listVisible, pantryVisible as pantryVisibleSql } from "../houses/access.ts";
+import { readerOf, type Reader } from "../houses/service.ts";
 
 type Db = Database | Tx;
 type RecipeInput = z.output<typeof QuoteRecipeInput>;
@@ -103,7 +105,26 @@ export async function computeProposal(
 type ItemRow = typeof s.shoppingItems.$inferSelect;
 type ListRow = typeof s.shoppingLists.$inferSelect;
 
-export function toItem(r: ItemRow): ShoppingItem {
+/** Names of a house's members by principal, for «spuntata da…» (any state: who left is still named). */
+export type HouseNames = Map<string, { name: string; inHouse: boolean }>;
+
+export async function houseNames(db: Db, houseId: string): Promise<HouseNames> {
+  const rows = await db
+    .select({ principalId: s.houseMembers.principalId, name: s.houseMembers.displayName, state: s.houseMembers.state })
+    .from(s.houseMembers)
+    .where(eq(s.houseMembers.houseId, houseId));
+  return new Map(rows.map((r) => [r.principalId, { name: r.name, inHouse: r.state === "active" }]));
+}
+
+function authorOf(principalId: string | null, names: HouseNames | null, happened: boolean): ItemAuthor | null {
+  if (!names || !happened) return null;
+  // The account is gone: the row stays, without a name (§6.4).
+  if (!principalId) return { name: null, inHouse: false };
+  const who = names.get(principalId);
+  return who ? { name: who.name, inHouse: who.inHouse } : { name: null, inHouse: false };
+}
+
+export function toItem(r: ItemRow, names: HouseNames | null = null): ShoppingItem {
   return {
     id: r.id,
     origin: r.origin,
@@ -114,6 +135,9 @@ export function toItem(r: ItemRow): ShoppingItem {
     note: r.note,
     checked: r.checked,
     checkedAt: r.checkedAt?.toISOString() ?? null,
+    checkVersion: r.checkVersion,
+    checkedBy: authorOf(r.checkedByPrincipalId, names, r.checked && r.checkVersion > 0),
+    addedBy: authorOf(r.createdByPrincipalId, names, r.origin === "manual"),
     state: r.state,
     topUp: (r.topUp as Quantity | null) ?? null,
     paidCents: r.paidCents,
@@ -134,11 +158,11 @@ export const recipeItemValues = (listId: string, item: ProposedItem) => ({
 });
 
 /**
- * Every query filters by owner: knowing a UUID grants nothing (AC-49). Room
- * lists are reachable only through the room's routes and membership.
+ * Every query goes through the shared filter: the list is mine or of a house I
+ * am in, and never a room's list, which is reachable only through the room's
+ * routes and membership (AC-49, docs/algoritmi/condivisione.md §8.4).
  */
-export const ownedList = (principalId: string, id: string) =>
-  and(eq(s.shoppingLists.id, id), eq(s.shoppingLists.ownerPrincipalId, principalId), isNull(s.shoppingLists.roomId));
+export const ownedList = (principalId: string, id: string) => and(eq(s.shoppingLists.id, id), listVisible(principalId));
 
 export async function requireList(db: Db, principalId: string, id: string, lock = false): Promise<ListRow> {
   const q = db.select().from(s.shoppingLists).where(ownedList(principalId, id));
@@ -153,7 +177,7 @@ export const bumpList = (db: Db, id: string) =>
 const itemOrder = [asc(s.shoppingItems.createdAt), asc(s.shoppingItems.id)];
 
 export async function loadList(db: Db, config: Config, principalId: string, id: string): Promise<ShoppingList | null> {
-  return loadListWhere(db, config, ownedList(principalId, id), principalId);
+  return loadListWhere(db, config, ownedList(principalId, id), await readerOf(db, principalId));
 }
 
 /**
@@ -162,6 +186,19 @@ export async function loadList(db: Db, config: Config, principalId: string, id: 
  */
 export async function loadRoomList(db: Db, config: Config, roomId: string): Promise<ShoppingList | null> {
   return loadListWhere(db, config, eq(s.shoppingLists.roomId, roomId), null);
+}
+
+/** The pantry a list may use: a house list only its house's, a personal list its owner's or one of their houses' (§7.4). */
+export function listPantryCondition(list: { houseId: string | null; ownerPrincipalId: string | null }, pantryId: string) {
+  if (list.houseId) return and(eq(s.pantries.id, pantryId), eq(s.pantries.houseId, list.houseId));
+  return and(eq(s.pantries.id, pantryId), pantryVisibleSql(list.ownerPrincipalId!));
+}
+
+/** The quote id if the person owns that quote, else null (quotes are private to who computed them). */
+export async function ownQuoteId(db: Db, principalId: string, quoteId: string | null): Promise<string | null> {
+  if (!quoteId) return null;
+  const [q] = await db.select({ id: s.quotes.id }).from(s.quotes).where(and(eq(s.quotes.id, quoteId), eq(s.quotes.ownerPrincipalId, principalId)));
+  return q?.id ?? null;
 }
 
 /**
@@ -219,11 +256,12 @@ function refsOf(recipeIds: Array<string | null>, refs: Map<string, ListRecipeRef
   return out;
 }
 
-async function loadListWhere(db: Db, config: Config, where: SQL | undefined, viewer: string | null): Promise<ShoppingList | null> {
+async function loadListWhere(db: Db, config: Config, where: SQL | undefined, reader: Reader | null): Promise<ShoppingList | null> {
   const [list] = await db.select().from(s.shoppingLists).where(where);
   if (!list) return null;
   const id = list.id;
   // Store names and pantry follow the list owner (the host for a room list), never the reader.
+  // A house list shows the store its last computation used, whoever chose it (§4).
   const principalId = list.ownerPrincipalId;
   const [selections, items] = await Promise.all([
     db
@@ -234,11 +272,17 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, vie
       .orderBy(asc(s.listRecipeSelections.position)),
     db.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, id)).orderBy(...itemOrder),
   ]);
-  const ctx = list.salesContextId ? await loadVisibleContext(db, config, list.salesContextId, principalId) : null;
-  const [pantry] = list.pantryId
-    ? await db.select({ name: s.pantries.name }).from(s.pantries).where(and(eq(s.pantries.id, list.pantryId), eq(s.pantries.ownerPrincipalId, principalId)))
-    : [];
-  const shopping = items.map(toItem);
+  const ctx = !list.salesContextId
+    ? null
+    : list.houseId
+      ? ((await loadContexts(db, eq(s.salesContexts.id, list.salesContextId), 1))[0] ?? null)
+      : await loadVisibleContext(db, config, list.salesContextId, principalId);
+  const storeUsable = !!ctx && (!list.houseId || !!(reader && (await loadVisibleContext(db, config, list.salesContextId!, reader.principalId))));
+  // A quote belongs to whoever computed it: in a house list only they can open it.
+  const quoteId = list.houseId ? (reader ? await ownQuoteId(db, reader.principalId, list.sourceQuoteId) : null) : list.sourceQuoteId;
+  const [pantry] = list.pantryId ? await db.select({ name: s.pantries.name }).from(s.pantries).where(listPantryCondition(list, list.pantryId)) : [];
+  const names = list.houseId ? await houseNames(db, list.houseId) : null;
+  const shopping = items.map((i) => toItem(i, names));
   const sels: ListSelection[] = selections.map(({ sel, yieldKind, yieldValue }) => ({
     recipeId: sel.recipeId,
     recipeVersionId: sel.recipeVersionId,
@@ -248,9 +292,9 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, vie
     /** Numeric original yield ("4"), so the client can show and change the portions. */
     originalYield: dec(yieldValue),
   }));
-  const refs = await loadRecipeRefs(db, viewer, sels.map((x) => x.recipeId).filter((x): x is string => x !== null));
+  const refs = await loadRecipeRefs(db, reader?.principalId ?? null, sels.map((x) => x.recipeId).filter((x): x is string => x !== null));
   return {
-    ...summaryOf(list, sels.map((x) => x.title), refsOf(sels.map((x) => x.recipeId), refs), shopping),
+    ...summaryOf(list, sels.map((x) => x.title), refsOf(sels.map((x) => x.recipeId), refs), shopping, reader),
     selections: sels,
     items: shopping,
     context: {
@@ -258,20 +302,25 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, vie
       storeName: ctx ? (ctx.store?.name ?? ctx.ctx.area) : null,
       pantryId: pantry ? list.pantryId : null,
       pantryName: pantry?.name ?? null,
-      quoteId: list.sourceQuoteId,
+      quoteId,
       computedAt: list.computedAt.toISOString(),
       dataMode: list.dataMode,
+      storeUsable: !list.houseId ? ctx !== null : storeUsable,
     },
+    notice: list.notice === "pantry_left_house" || list.notice === "pantry_not_in_house" ? list.notice : null,
     coveredByPantry: list.coveredByPantry as string[],
     totals: listTotals(shopping, ctx !== null),
   };
 }
 
-function summaryOf(list: ListRow, titles: string[], recipes: ListRecipeRef[], items: Array<{ checked: boolean; state: string }>): ShoppingListSummary {
+function summaryOf(list: ListRow, titles: string[], recipes: ListRecipeRef[], items: Array<{ checked: boolean; state: string }>, reader: Reader | null): ShoppingListSummary {
   const live = items.filter((i) => i.state === "needed");
+  const house = list.houseId ? reader?.houses.get(list.houseId) : undefined;
   return {
     id: list.id,
     name: list.name,
+    owner: list.houseId ? { kind: "house", houseId: list.houseId, houseName: house?.name ?? "" } : { kind: "me" },
+    canDelete: list.houseId ? !!house && (house.manages || list.createdByPrincipalId === reader?.principalId) : !!reader && list.ownerPrincipalId === reader.principalId,
     status: list.status,
     recipeTitles: titles,
     recipes,
@@ -283,11 +332,18 @@ function summaryOf(list: ListRow, titles: string[], recipes: ListRecipeRef[], it
   };
 }
 
-export async function listSummaries(db: Db, principalId: string): Promise<ShoppingListSummary[]> {
+/** The caller's own lists, or with `houseId` that house's (the caller's membership is checked by the route). */
+export async function listSummaries(db: Db, principalId: string, houseId: string | null = null): Promise<ShoppingListSummary[]> {
+  const reader = await readerOf(db, principalId);
   const lists = await db
     .select()
     .from(s.shoppingLists)
-    .where(and(eq(s.shoppingLists.ownerPrincipalId, principalId), isNull(s.shoppingLists.roomId)))
+    .where(
+      and(
+        houseId ? eq(s.shoppingLists.houseId, houseId) : eq(s.shoppingLists.ownerPrincipalId, principalId),
+        listVisible(principalId),
+      ),
+    )
     .orderBy(desc(s.shoppingLists.updatedAt), asc(s.shoppingLists.id));
   if (lists.length === 0) return [];
   const ids = lists.map((l) => l.id);
@@ -305,6 +361,7 @@ export async function listSummaries(db: Db, principalId: string): Promise<Shoppi
       own.map((x) => x.title),
       refsOf(own.map((x) => x.recipeId), refs),
       items.filter((x) => x.listId === l.id),
+      reader,
     );
   });
 }
@@ -350,4 +407,63 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
       await tx.update(s.shoppingItems).set({ state: "not_needed", topUp: null, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` }).where(eq(s.shoppingItems.id, op.itemId));
     else await tx.delete(s.shoppingItems).where(eq(s.shoppingItems.id, op.itemId));
   }
+}
+
+/**
+ * Inside a conditional UPDATE of a row: its list is still one the caller sees
+ * (§8.7). Someone removed from the house between the access check and the
+ * write gets 404, and the write does not land under their name.
+ */
+export const itemStillVisible = (principalId: string): SQL =>
+  sql`exists (select 1 from ${s.shoppingLists} where ${s.shoppingLists.id} = ${s.shoppingItems.listId} and ${listVisible(principalId)})`;
+
+/**
+ * A tick (docs/algoritmi/condivisione.md §10.1, A.6). It moves `check_version`
+ * and never `version`, so a tick and a price written on the same row never
+ * conflict. Online the last tick wins; the same state twice changes nothing.
+ * From the offline queue (`expectedCheckVersion`): applied only if nobody
+ * touched the tick since; otherwise 409 CHECK_CONFLICT with the row as it is.
+ */
+export async function applyCheck(
+  db: Db,
+  listId: string,
+  itemId: string,
+  principalId: string,
+  body: { checked: boolean; expectedCheckVersion?: number | undefined },
+  /** Personal and house lists pass `itemStillVisible`; a room list checks the room itself. */
+  guard?: SQL,
+): Promise<ItemRow> {
+  const [current] = await db.select().from(s.shoppingItems).where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.listId, listId)));
+  if (!current) throw notFound();
+  if (current.checked === body.checked) return current;
+  const [row] = await db
+    .update(s.shoppingItems)
+    .set({
+      checked: body.checked,
+      checkedAt: body.checked ? sql`now()` : null,
+      checkedByPrincipalId: principalId,
+      checkVersion: sql`${s.shoppingItems.checkVersion} + 1`,
+    })
+    .where(
+      and(
+        eq(s.shoppingItems.id, itemId),
+        eq(s.shoppingItems.listId, listId),
+        sql`${s.shoppingItems.checked} <> ${body.checked}`,
+        body.expectedCheckVersion !== undefined ? eq(s.shoppingItems.checkVersion, body.expectedCheckVersion) : undefined,
+        guard,
+      ),
+    )
+    .returning();
+  if (row) return row;
+  if (guard) {
+    const [still] = await db.select({ id: s.shoppingItems.id }).from(s.shoppingItems).where(and(eq(s.shoppingItems.id, itemId), guard));
+    if (!still) throw notFound();
+  }
+  const [now] = await db.select().from(s.shoppingItems).where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.listId, listId)));
+  if (!now) throw notFound();
+  if (now.checked === body.checked || body.expectedCheckVersion === undefined) return now;
+  throw new AppError(409, "CHECK_CONFLICT", "Mentre eri senza rete qualcuno ha cambiato questa spunta: abbiamo tenuto la sua.", {
+    currentVersion: now.checkVersion,
+    details: { checked: now.checked, checkVersion: now.checkVersion },
+  });
 }

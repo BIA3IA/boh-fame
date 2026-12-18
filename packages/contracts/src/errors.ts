@@ -38,6 +38,19 @@ export const ErrorCode = z.enum([
   "IDEMPOTENCY_CONFLICT",
   // Limits (spec §13.6)
   "LIMIT_REACHED",
+  // Houses (docs/algoritmi/condivisione.md)
+  /** 409: the house already has its maximum number of people; the invite keeps its use. */
+  "HOUSE_FULL",
+  /** 409: this person is already in the maximum number of houses. */
+  "HOUSE_LIMIT",
+  /** 409: another active member already uses this name (case and accents ignored). */
+  "NAME_TAKEN",
+  /** 409: the change would leave nobody managing the house. */
+  "LAST_ADMIN",
+  /** 409: the last person leaving must confirm that the house goes too. */
+  "LAST_MEMBER",
+  /** 409, offline tick replay: someone else touched the tick meanwhile; details carry the row. */
+  "CHECK_CONFLICT",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

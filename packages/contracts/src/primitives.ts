@@ -56,3 +56,10 @@ export const Limits = {
   url: 2048,
   pantryName: 80,
 } as const;
+
+/**
+ * A room or house link: at least 128 bits, base64url (spec §23.2). Only its hash is stored.
+ * Here and not in rooms.ts: pantries and lists import houses, which imports it, and rooms
+ * imports pantries, so taking it from rooms would make an import cycle.
+ */
+export const InviteToken = z.string().regex(/^[A-Za-z0-9_-]{22,128}$/, "Invito non valido");
