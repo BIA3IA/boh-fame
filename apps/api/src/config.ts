@@ -48,6 +48,27 @@ const EnvSchema = z.object({
    */
   IMPORT_TEST_UPSTREAM: z.url().optional(),
   /**
+   * «Negozi vicini» (docs/sources.md, «OpenStreetMap»): the server asks Overpass for
+   * shops and Nominatim for typed places. Off is the kill switch the OSM usage
+   * policies ask apps to have: the page then offers only stores added by hand.
+   */
+  OSM_PLACES_ENABLED: bool.default(true),
+  /**
+   * Overpass endpoints, tried in order (comma-separated, https). The main instance
+   * (overpass-api.de) asks websites and apps not to use it, so it is not a default.
+   */
+  OSM_OVERPASS_URLS: z
+    .string()
+    .default("https://overpass.private.coffee/api/interpreter,https://ovp.dresel.systems/api/interpreter")
+    .transform((v) => v.split(",").map((u) => u.trim()).filter(Boolean))
+    .pipe(z.array(z.url({ protocol: /^https$/ })).min(1)),
+  OSM_NOMINATIM_URL: z.url({ protocol: /^https$/ }).default("https://nominatim.openstreetmap.org/search"),
+  /**
+   * Tests only: send every OpenStreetMap request to this local fixture server (http,
+   * same path and query), like IMPORT_TEST_UPSTREAM. Refused in production.
+   */
+  PLACES_TEST_UPSTREAM: z.url().optional(),
+  /**
    * Global switch for scheduled price refreshes (spec §22.4). Off by default; a
    * provider also needs its registry flag (policy.refresh.enabled) and the
    * status "enabled" in the database (the operator's kill switch).
@@ -111,6 +132,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   }
   if (cfg.NODE_ENV === "production" && cfg.IMPORT_TEST_UPSTREAM) {
     throw new Error("IMPORT_TEST_UPSTREAM è solo per i test e non può essere usata in produzione");
+  }
+  if (cfg.NODE_ENV === "production" && cfg.PLACES_TEST_UPSTREAM) {
+    throw new Error("PLACES_TEST_UPSTREAM è solo per i test e non può essere usata in produzione");
   }
   const oidcSet = [cfg.OIDC_ISSUER, cfg.OIDC_CLIENT_ID, cfg.OIDC_CLIENT_SECRET].filter(Boolean).length;
   if (oidcSet !== 0 && oidcSet !== 3) {

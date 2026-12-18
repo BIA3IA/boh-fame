@@ -36,6 +36,11 @@ export const RETENTION = {
   roomsAfterExpiryDays: 7,
   /** House links expired or revoked this long ago (docs/algoritmi/condivisione.md §9.3). */
   houseInvitesDays: 30,
+  /**
+   * OpenStreetMap answers stay this long after they expire: a search falls back on
+   * them while the services are down (docs/decisions.md, «Negozi vicini»).
+   */
+  placeCacheAfterExpiryDays: 30,
 } as const;
 
 export interface RetentionCounts {
@@ -51,6 +56,7 @@ export interface RetentionCounts {
   rooms: number;
   houses: number;
   houseInvites: number;
+  placeCache: number;
 }
 
 type Cfg = Pick<Config, "SESSION_IDLE_DAYS" | "ACCOUNT_IDLE_DAYS">;
@@ -161,7 +167,9 @@ export async function runRetention(db: Database, config: Cfg, now: Date, options
     batch,
   );
 
-  return { guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, houses, houseInvites };
+  const placeCache = await deleteInBatches(db, "place_cache", sql`expires_at < ${ago(RETENTION.placeCacheAfterExpiryDays)}::timestamptz`, batch);
+
+  return { guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, houses, houseInvites, placeCache };
 }
 
 export function retentionHandler(deps: { db: Database; config: Cfg & Pick<Config, "RETENTION_ENABLED">; now?: () => Date; log?: Logger }): JobHandler {

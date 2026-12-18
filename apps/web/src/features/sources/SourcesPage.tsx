@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { attributionFor, type RecipeSource, type SourceStatus } from "@boh/contracts";
+import { attributionFor, OSM_ATTRIBUTION, type RecipeSource, type SourceStatus } from "@boh/contracts";
 import { Badge, Card, PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { sourcesQuery } from "../../lib/queries.ts";
@@ -72,6 +72,23 @@ export function SourcesPage() {
                 ) : null}
               </Card>
             ))}
+          </ul>
+          <h2 className={f.sectionTitle}>Negozi vicini</h2>
+          <ul className={f.list}>
+            <Card as="li">
+              <div className={f.row}>
+                <p className={f.rowTitle}>OpenStreetMap</p>
+              </div>
+              <p className={f.hint}>
+                I supermercati e gli alimentari vicini a te (Overpass) e i posti che scrivi (Nominatim): solo nome e indirizzo dei
+                negozi, mai prezzi. Teniamo le risposte per qualche giorno, così non chiediamo due volte la stessa zona.
+                Dati{" "}
+                <a href={OSM_ATTRIBUTION.url} target="_blank" rel="noreferrer">
+                  {OSM_ATTRIBUTION.text}
+                </a>
+                , licenza {OSM_ATTRIBUTION.licence}.
+              </p>
+            </Card>
           </ul>
           <p className={f.notice}>
             Non promettiamo i prezzi di tutti i supermercati italiani: mostriamo solo quelli che possiamo verificare, con la data

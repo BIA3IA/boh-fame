@@ -430,7 +430,11 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
       {!contextId || !contextKnown ? (
         <div className={styles.emptyState}>
           <p>Scegli il negozio dove fai la spesa: i costi si calcolano solo sui prezzi di quel negozio.</p>
-          {contexts.data && contexts.data.items.length === 0 ? (
+          {access === "account" ? (
+            <ButtonLink to="/negozi#vicini" variant="secondary">
+              Trova un negozio vicino
+            </ButtonLink>
+          ) : contexts.data && contexts.data.items.length === 0 ? (
             <ButtonLink to="/negozi" variant="secondary">
               Aggiungi un negozio
             </ButtonLink>

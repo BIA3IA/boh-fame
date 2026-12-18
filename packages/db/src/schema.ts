@@ -157,9 +157,20 @@ export const stores = pgTable(
     city: text("city"),
     postalCode: text("postal_code"),
     ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
+    /**
+     * The OpenStreetMap shop this store is (`node/123`): one public row per shop,
+     * shared by everybody who chose it nearby (docs/decisions.md, «Negozi vicini»).
+     */
+    osmId: text("osm_id"),
     createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
-  (t) => [index("stores_city_idx").on(t.city), index("stores_postal_idx").on(t.postalCode)],
+  (t) => [
+    index("stores_city_idx").on(t.city),
+    index("stores_postal_idx").on(t.postalCode),
+    uniqueIndex("stores_osm_id_uq").on(t.osmId).where(sql`${t.osmId} is not null`),
+    check("stores_osm_public", sql`${t.osmId} is null or ${t.ownerPrincipalId} is null`),
+  ],
 );
 
 export const channel = pgEnum("channel", ["physical", "online"]);
@@ -186,10 +197,35 @@ export const salesContexts = pgTable(
   },
   (t) => [
     index("sales_contexts_owner_idx").on(t.ownerPrincipalId),
+    // A person has one store per physical shop: choosing a nearby shop twice finds the first.
+    uniqueIndex("sales_contexts_owner_store_uq").on(t.ownerPrincipalId, t.storeId).where(sql`${t.ownerPrincipalId} is not null and ${t.storeId} is not null`),
     uniqueIndex("sales_contexts_provider_external_uq").on(t.providerId, t.externalId).where(sql`${t.externalId} is not null`),
     check("sales_contexts_store_or_area", sql`${t.storeId} is not null or ${t.area} is not null`),
     check("sales_contexts_private_owner", sql`${t.scope} = 'public' or ${t.ownerPrincipalId} is not null`),
     check("sales_contexts_currency", sql`${t.currency} = 'EUR'`),
+  ],
+);
+
+/**
+ * Answers of OpenStreetMap services (Overpass shops of an area cell, Nominatim places
+ * of a typed search), kept for days as their usage policies ask. Keys never hold a
+ * person's position: a cell centre, or a hash of the typed words. Not personal data:
+ * no principal, no time of a person's search (spec §23.7).
+ */
+export const placeCache = pgTable(
+  "place_cache",
+  {
+    key: text("key").primaryKey(),
+    kind: text("kind").notNull(),
+    payload: jsonb("payload").notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    index("place_cache_expires_idx").on(t.expiresAt),
+    // Choosing a shop finds it by OSM id in the cached areas (payload @> [{"osmId": …}]).
+    index("place_cache_payload_idx").using("gin", t.payload.op("jsonb_path_ops")).where(sql`${t.kind} = 'overpass'`),
+    check("place_cache_kind", sql`${t.kind} in ('overpass', 'nominatim')`),
   ],
 );
 

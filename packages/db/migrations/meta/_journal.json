@@ -68,8 +68,15 @@
     {
       "idx": 9,
       "version": "7",
-      "when": 1797608786869,
-      "tag": "0009_houses",
+      "when": 1797608623962,
+      "tag": "0009_nearby-stores",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797620984738,
+      "tag": "0010_houses",
       "breakpoints": true
     }
   ]

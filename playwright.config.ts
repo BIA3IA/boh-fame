@@ -48,6 +48,8 @@ export default defineConfig({
             DATABASE_URL: process.env.DATABASE_URL ?? "",
             // Import fetches go to the local fixture site, never to the internet.
             IMPORT_TEST_UPSTREAM: `http://127.0.0.1:${fixturePort}`,
+            // So do OpenStreetMap requests (nearby stores): synthetic shops and places only.
+            PLACES_TEST_UPSTREAM: `http://127.0.0.1:${fixturePort}`,
             // "Accedi con PocketID" goes to the local fake provider (test values, not secrets;
             // http is accepted because NODE_ENV is not production).
             OIDC_ISSUER: `http://127.0.0.1:${oidcPort}`,
