@@ -31,9 +31,37 @@ const list = <T extends string>(params: URLSearchParams, key: string, allowed: r
   return [...new Set(values.filter((v): v is T => (allowed as readonly string[]).includes(v)))];
 };
 
+const sameSet = <T>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((v) => b.includes(v));
+
+/**
+ * The ways you want it on the catalogue, the same cards as «Boh, scegli tu» where they make
+ * sense here (Svuota frigo needs a pantry, so it stays there). Each one writes plain filters:
+ * `on` says whether the filters are what it sets, `off` clears what it set.
+ */
 export const PRESETS = {
-  "zero-sbatti": { label: "Zero sbatti", apply: (f: CatalogFilters): CatalogFilters => ({ ...f, difficulty: ["very_easy", "easy"], maxTotalMinutes: 30 }) },
-  chef: { label: "Oggi facciamo gli chef", apply: (f: CatalogFilters): CatalogFilters => ({ ...f, difficulty: ["medium", "hard"], maxTotalMinutes: null }) },
+  "zero-sbatti": {
+    label: "Zero sbatti",
+    hint: "facile, max 30 min",
+    // Combines with Veloce as on «Boh, scegli tu»: 30 minutes at most, 15 if Veloce is on too.
+    apply: (f: CatalogFilters): CatalogFilters => ({ ...f, difficulty: ["very_easy", "easy"], maxTotalMinutes: Math.min(f.maxTotalMinutes ?? 30, 30) }),
+    on: (f: CatalogFilters) => sameSet(f.difficulty, ["very_easy", "easy"]) && f.maxTotalMinutes !== null && f.maxTotalMinutes <= 30,
+    off: (f: CatalogFilters): CatalogFilters => ({ ...f, difficulty: [], maxTotalMinutes: f.maxTotalMinutes === 30 ? null : f.maxTotalMinutes }),
+  },
+  veloce: {
+    label: "Veloce",
+    hint: "pronta in 15 minuti",
+    apply: (f: CatalogFilters): CatalogFilters => ({ ...f, maxTotalMinutes: 15 }),
+    on: (f: CatalogFilters) => f.maxTotalMinutes === 15,
+    // With Zero sbatti still on, its 30 minutes come back.
+    off: (f: CatalogFilters): CatalogFilters => ({ ...f, maxTotalMinutes: sameSet(f.difficulty, ["very_easy", "easy"]) ? 30 : null }),
+  },
+  chef: {
+    label: "Oggi facciamo gli chef",
+    hint: "media o difficile, con calma",
+    apply: (f: CatalogFilters): CatalogFilters => ({ ...f, difficulty: ["medium", "hard"], maxTotalMinutes: null }),
+    on: (f: CatalogFilters) => sameSet(f.difficulty, ["medium", "hard"]),
+    off: (f: CatalogFilters): CatalogFilters => ({ ...f, difficulty: [] }),
+  },
 } as const;
 export type PresetKey = keyof typeof PRESETS;
 
@@ -49,7 +77,7 @@ export function readFilters(params: URLSearchParams): CatalogFilters {
     mine: params.get("mie") === "1",
   };
   const preset = params.get("preset");
-  return preset && preset in PRESETS ? PRESETS[preset as PresetKey].apply(filters) : filters;
+  return preset && Object.hasOwn(PRESETS, preset) ? PRESETS[preset as PresetKey].apply(filters) : filters;
 }
 
 /** Italian URL for the page. */

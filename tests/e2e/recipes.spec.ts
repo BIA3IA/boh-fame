@@ -5,6 +5,9 @@ test("AC-03: presets and filters combine and survive refresh and back", async ({
   await page.goto("/ricette?preset=zero-sbatti");
   await expect(page).toHaveURL(/difficolta=very_easy%2Ceasy|difficolta=very_easy,easy/);
   await expect(page).toHaveURL(/tempo=30/);
+  await expect(page.getByRole("button", { name: /^Zero sbatti/ })).toHaveAttribute("aria-pressed", "true");
+  // The filters open and close; one with something chosen starts open.
+  await page.locator("summary", { hasText: "Categoria" }).click();
   await page.getByRole("checkbox", { name: "Primi" }).click();
   await expect(page.getByRole("checkbox", { name: "Primi" })).toBeChecked();
   await expect(page.getByRole("link", { name: "Spaghetti aglio, olio e peperoncino" })).toBeVisible();
@@ -27,16 +30,18 @@ test("AC-06: pieces yield scales in pieces with explicit rounding", async ({ pag
   await expect(page.getByRole("button", { name: "usa 2" }).first()).toBeVisible();
 });
 
-test("own recipe: create, find, open, scale; invisible to another browser (AC-04)", async ({ page, browser }) => {
+test("own recipe: private by default; create, find, open, scale; invisible to another browser (AC-04)", async ({ page, browser }) => {
   await signIn(page, "/ricette/nuova");
   await page.getByLabel("Titolo").fill("Pasta e patate della E2E");
   await page.getByLabel("Dosi per").fill("2 persone");
   await page.getByLabel("Ingredienti, uno per riga").fill("160 g di pasta corta\n2 patate\nsale q.b.\nfarina q.b.");
   await expect(page.getByRole("button", { name: /Quale farina intendi\?$/ })).toBeVisible();
   await page.getByLabel("Procedimento, un passaggio per riga").fill("Cuocete le patate.\nAggiungete la pasta.");
+  await expect(page.getByRole("switch", { name: "Privata" })).toBeChecked();
   await page.getByRole("button", { name: "Salva ricetta" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Pasta e patate della E2E" })).toBeVisible();
-  await expect(page.getByText("La tua ricetta · visibile solo a te")).toBeVisible();
+  await expect(page.getByText("La tua ricetta", { exact: true })).toBeVisible();
+  await expect(page.getByText("Solo per te", { exact: true })).toBeVisible();
   const url = page.url();
 
   await page.getByLabel("Più persone").click();

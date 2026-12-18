@@ -1,0 +1,250 @@
+{
+  "key": "giallozafferano-casa",
+  "title": "Le ricette di casa",
+  "description": "Le ricette scelte dalla proprietaria su GialloZafferano: dai primi ai dolci, più qualche piatto da fuori. Arrivano come bozze da controllare; una volta salvate sono nel catalogo di tutti.",
+  "sourceKey": "giallozafferano",
+  "chosenBy": "proprietaria, 18/12/2026",
+  "verification": "Solo titoli e indirizzi, dati dalla proprietaria: i titoli sono ricavati dagli indirizzi. Nessun contenuto della fonte è nel repository e l'agente non ha aperto le pagine (vedi docs/sources.md).",
+  "recipes": [
+    {
+      "title": "Tiramisù",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Tiramisu.html"
+    },
+    {
+      "title": "Pancakes allo sciroppo d'acero",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Pancakes-allo-sciroppo-d-acero.html"
+    },
+    {
+      "title": "Spaghetti alla carbonara",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Spaghetti-alla-Carbonara.html"
+    },
+    {
+      "title": "Polpette al sugo",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Polpette-al-sugo.html"
+    },
+    {
+      "title": "Lasagne alla bolognese",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Lasagne-alla-Bolognese.html"
+    },
+    {
+      "title": "Risotto alla zucca",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Risotto-alla-zucca.html"
+    },
+    {
+      "title": "Biscotti di pan di zenzero",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Biscotti-di-Pan-di-zenzero-gingerbread.html"
+    },
+    {
+      "title": "Salame di cioccolato",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Salame-di-cioccolato.html"
+    },
+    {
+      "title": "Spaghetti all'amatriciana",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Spaghetti-all-Amatriciana.html"
+    },
+    {
+      "title": "Ragù alla bolognese",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Ragu-alla-bolognese.html"
+    },
+    {
+      "title": "Cinnamon rolls",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Cinnamon-rolls.html"
+    },
+    {
+      "title": "Crêpe alla Nutella",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Crepe-alla-Nutella.html"
+    },
+    {
+      "title": "Patate al forno",
+      "category": "contorni",
+      "url": "https://ricette.giallozafferano.it/Patate-al-forno.html"
+    },
+    {
+      "title": "Brasato al Barolo",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Brasato-al-Barolo.html"
+    },
+    {
+      "title": "Pasta alla gricia",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Pasta-alla-gricia.html"
+    },
+    {
+      "title": "Torta della nonna",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Torta-della-nonna.html"
+    },
+    {
+      "title": "Gnocchi alla romana",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Gnocchi-alla-romana.html"
+    },
+    {
+      "title": "Risotto allo zafferano",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Risotto-allo-Zafferano.html"
+    },
+    {
+      "title": "Parmigiana di melanzane",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Parmigiana-di-melanzane.html"
+    },
+    {
+      "title": "Cioccolata calda",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Cioccolata-calda.html"
+    },
+    {
+      "title": "Involtini primavera",
+      "category": "antipasti",
+      "url": "https://ricette.giallozafferano.it/Involtini-primavera.html"
+    },
+    {
+      "title": "Arancini di riso",
+      "category": "antipasti",
+      "url": "https://ricette.giallozafferano.it/Arancini-di-riso.html"
+    },
+    {
+      "title": "Crêpes dolci e salate",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Crepes-dolci-e-salate-ricetta-base.html"
+    },
+    {
+      "title": "Crema pasticcera",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Crema-pasticcera.html"
+    },
+    {
+      "title": "Muffin con gocce di cioccolato",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Muffin-con-gocce-di-cioccolato.html"
+    },
+    {
+      "title": "Torta al cioccolato",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Torta-al-cioccolato.html"
+    },
+    {
+      "title": "Pollo al curry",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Pollo-al-curry.html"
+    },
+    {
+      "title": "Vin brulé",
+      "category": "bevande",
+      "url": "https://ricette.giallozafferano.it/Vin-brule-Mulled-wine.html"
+    },
+    {
+      "title": "Pasta al forno",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Pasta-al-forno.html"
+    },
+    {
+      "title": "Cannelloni",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Cannelloni.html"
+    },
+    {
+      "title": "Gnocchi alla sorrentina",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Gnocchi-alla-sorrentina.html"
+    },
+    {
+      "title": "Risotto al pomodoro",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Risotto-al-pomodoro.html"
+    },
+    {
+      "title": "Pollo alla cacciatora",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Pollo-alla-cacciatora.html"
+    },
+    {
+      "title": "Rösti",
+      "category": "contorni",
+      "url": "https://ricette.giallozafferano.it/rosti.html"
+    },
+    {
+      "title": "Torta paradiso",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Torta-paradiso.html"
+    },
+    {
+      "title": "Ciambellone",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Ciambellone.html"
+    },
+    {
+      "title": "Salsiccia e patate al forno",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Salsiccia-e-patate-al-forno.html"
+    },
+    {
+      "title": "Arrosto di vitello al forno con patate",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Arrosto-di-vitello-al-forno-con-patate.html"
+    },
+    {
+      "title": "Gulasch ungherese",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Gulash-Ungherese.html"
+    },
+    {
+      "title": "Couscous alle verdure",
+      "category": "piatti unici",
+      "url": "https://ricette.giallozafferano.it/Couscous-alle-verdure.html"
+    },
+    {
+      "title": "Pollo arrosto",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Pollo-arrosto.html"
+    },
+    {
+      "title": "Spaghetti aglio, olio e peperoncino",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Spaghetti-aglio-olio-e-peperoncino.html"
+    },
+    {
+      "title": "Biscotti al burro",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Biscotti-al-burro.html"
+    },
+    {
+      "title": "Polpette di patate",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Polpette-di-patate.html"
+    },
+    {
+      "title": "Spaghetti alla puttanesca",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Spaghetti-alla-puttanesca.html"
+    },
+    {
+      "title": "Croque monsieur",
+      "category": "piatti unici",
+      "url": "https://ricette.giallozafferano.it/Croque-monsieur.html"
+    },
+    {
+      "title": "Salsiccia e fagioli",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Salsiccia-e-fagioli.html"
+    },
+    {
+      "title": "Peperonata",
+      "category": "contorni",
+      "url": "https://ricette.giallozafferano.it/Peperonata.html"
+    }
+  ]
+}

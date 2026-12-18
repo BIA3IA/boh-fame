@@ -1,5 +1,6 @@
 import { createHash, randomInt } from "node:crypto";
 import {
+  isPublicVisibility,
   ChooseRequest,
   ConstraintsPut,
   InvitePreviewRequest,
@@ -28,7 +29,7 @@ import {
   type Suggestion,
   type SuggestionsResponse,
 } from "@boh/contracts";
-import { schema as s, type Database, type Tx } from "@boh/db";
+import { publicRecipeSql, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
 import { pickWheelIndex, recipeCompatibility, RESULT_RULES_VERSION, sameConstraints, WHEEL_MAX_ENTRIES, deriveRoundResults, type EngineResult } from "@boh/domain";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
@@ -474,8 +475,9 @@ export const roomRoutes = new Hono<AppEnv>()
     const { room, member } = await access(deps.db, id, session.principalId);
     assertWritable(room, nowOf(deps));
     const [recipe] = await deps.db.select().from(s.recipes).where(eq(s.recipes.id, body.recipeId));
-    if (!recipe || (recipe.ownerPrincipalId !== session.principalId && recipe.visibility !== "public_curated")) throw notFound();
-    if (recipe.ownerPrincipalId !== session.principalId) throw new AppError(422, "VALIDATION_FAILED", "Questa ricetta è già nel catalogo di tutti: non serve condividerla.");
+    const isPublic = isPublicVisibility(recipe?.visibility ?? "private") && recipe?.status === "ready";
+    if (!recipe || (recipe.ownerPrincipalId !== session.principalId && !isPublic)) throw notFound();
+    if (isPublic) throw new AppError(422, "VALIDATION_FAILED", "Questa ricetta è già nel catalogo di tutti: non serve condividerla.");
     if (!recipe.currentVersionId) throw notFound();
     await deps.db.transaction(async (tx) => {
       await tx.insert(s.roomRecipeShares).values({ roomId: id, memberId: member.id, recipeId: recipe.id, recipeVersionId: recipe.currentVersionId! }).onConflictDoNothing();
@@ -645,7 +647,7 @@ export const roomRoutes = new Hono<AppEnv>()
     const visible = await db
       .select({ id: s.recipes.id, versionId: s.recipes.currentVersionId })
       .from(s.recipes)
-      .where(and(inArray(s.recipes.id, recipeIds), sql`((${s.recipes.visibility} = 'public_curated' and ${s.recipes.status} = 'ready')${ownerFilter})`));
+      .where(and(inArray(s.recipes.id, recipeIds), sql`(${publicRecipeSql()}${ownerFilter})`));
     const versionOf = new Map<string, string>();
     for (const v of visible) if (v.versionId) versionOf.set(v.id, v.versionId);
     for (const sh of shared) if (!versionOf.has(sh.recipeId)) versionOf.set(sh.recipeId, sh.versionId);
@@ -897,7 +899,7 @@ export const roomRoutes = new Hono<AppEnv>()
         .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
         .where(eq(s.recipes.id, body.recipeId));
       const own = session.kind === "account" && r?.owner === session.principalId;
-      const pub = r?.visibility === "public_curated" && r.status === "ready";
+      const pub = !!r && isPublicVisibility(r.visibility) && r.status === "ready";
       let versionId = r?.versionId ?? null;
       if (r && !own && !pub) {
         const [share] = await deps.db
@@ -1118,7 +1120,7 @@ export const roomRoutes = new Hono<AppEnv>()
               await deps.db
                 .select({ id: s.recipes.id })
                 .from(s.recipes)
-                .where(and(inArray(s.recipes.id, recipeIds), sql`((${s.recipes.visibility} = 'public_curated' and ${s.recipes.status} = 'ready') or ${s.recipes.ownerPrincipalId} = ${session.principalId})`))
+                .where(and(inArray(s.recipes.id, recipeIds), recipeVisibleTo(session.principalId)))
             ).map((r) => r.id)
           : [],
       );

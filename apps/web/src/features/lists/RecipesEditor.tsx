@@ -202,7 +202,9 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
                     {s.title}
                   </Link>
                 ) : (
-                  <span className={styles.selectionTitle}>{s.title}</span>
+                  <span className={styles.selectionTitle}>
+                    {s.title} <span className={styles.muted}>· non più disponibile</span>
+                  </span>
                 )}
                 <Button
                   variant="secondary"

@@ -127,7 +127,7 @@ export async function processImportItem(deps: ImportPipelineDeps, itemId: string
   if ("kind" in prepared) return prepared;
   const { canonicalUrl, externalId, draft } = prepared;
 
-  // 4–5. Dedupe in the owner's scope (AC-08), then draft + item state, in one
+  // 4–5. Dedupe in the owner's scope (AC-08), then against the public catalog, then draft + item state, in one
   // transaction on the locked item. The owner is read again under the lock: a
   // guest who signed in while the page was being fetched has been merged into
   // an account, and the draft must belong to that account (not to the deleted
@@ -156,6 +156,20 @@ export async function processImportItem(deps: ImportPipelineDeps, itemId: string
         await tx
           .update(s.importItems)
           .set({ status: "duplicate", errorCode: "ALREADY_IMPORTED", errorMessage: IMPORT_MESSAGES.already, retryable: false, recipeId: existing.id, updatedAt: sql`now()` })
+          .where(eq(s.importItems.id, itemId));
+        return;
+      }
+    } else {
+      // Already public, imported by someone else (docs/decisions.md, 18/12/2026): no second
+      // copy, the item links to the one in the catalog.
+      const [published] = await tx
+        .select({ id: s.recipes.id })
+        .from(s.recipes)
+        .where(and(eq(s.recipes.canonicalUrl, canonicalUrl), eq(s.recipes.visibility, "public")));
+      if (published) {
+        await tx
+          .update(s.importItems)
+          .set({ status: "duplicate", errorCode: "DUPLICATE_RECIPE", errorMessage: IMPORT_MESSAGES.inCatalog, retryable: false, recipeId: published.id, updatedAt: sql`now()` })
           .where(eq(s.importItems.id, itemId));
         return;
       }

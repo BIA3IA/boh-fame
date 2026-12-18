@@ -1,0 +1,155 @@
+{
+  "key": "giallozafferano-casa-2",
+  "title": "Le ricette di casa: le feste",
+  "description": "La seconda parte delle ricette scelte dalla proprietaria su GialloZafferano: piatti di tutti i giorni e quelli delle feste (cotechino, lenticchie, struffoli). Arrivano come bozze da controllare; una volta salvate sono nel catalogo di tutti.",
+  "sourceKey": "giallozafferano",
+  "chosenBy": "proprietaria, 18/12/2026",
+  "verification": "Solo titoli e indirizzi, dati dalla proprietaria: i titoli sono ricavati dagli indirizzi. Nessun contenuto della fonte è nel repository e l'agente non ha aperto le pagine (vedi docs/sources.md).",
+  "recipes": [
+    {
+      "title": "Burrito",
+      "category": "piatti unici",
+      "url": "https://ricette.giallozafferano.it/Burrito.html"
+    },
+    {
+      "title": "Mozzarella in carrozza",
+      "category": "antipasti",
+      "url": "https://ricette.giallozafferano.it/Mozzarella-in-carrozza.html"
+    },
+    {
+      "title": "Polenta",
+      "category": "contorni",
+      "url": "https://ricette.giallozafferano.it/Polenta.html"
+    },
+    {
+      "title": "Insalata russa",
+      "category": "antipasti",
+      "url": "https://ricette.giallozafferano.it/Insalata-russa.html"
+    },
+    {
+      "title": "Frittata di patate",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Frittata-di-patate.html"
+    },
+    {
+      "title": "Frittata di spaghetti",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Frittata-di-spaghetti.html"
+    },
+    {
+      "title": "Stinco di maiale al forno con patate",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Stinco-di-maiale-al-forno-con-patate.html"
+    },
+    {
+      "title": "Biscotti al cioccolato",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Biscotti-al-cioccolato.html"
+    },
+    {
+      "title": "Ciambella",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Ciambella.html"
+    },
+    {
+      "title": "Torta di mele della nonna",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Torta-di-mele-della-nonna.html"
+    },
+    {
+      "title": "Cotechino e lenticchie al sugo",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Cotechino-e-lenticchie-al-sugo.html"
+    },
+    {
+      "title": "Cotechino in crosta di sfoglia con lenticchie",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Cotechino-in-crosta-di-sfoglia-con-lenticchie.html"
+    },
+    {
+      "title": "Cotechino con lenticchie",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Cotechino-con-lenticchie.html"
+    },
+    {
+      "title": "Lenticchie in umido",
+      "category": "contorni",
+      "url": "https://ricette.giallozafferano.it/Lenticchie-in-umido.html"
+    },
+    {
+      "title": "Lenticchie saporite agli aromi",
+      "category": "contorni",
+      "url": "https://ricette.giallozafferano.it/Lenticchie-saporite-agli-aromi.html"
+    },
+    {
+      "title": "Cotechino su crema di patate",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Cotechino-su-crema-di-patate.html"
+    },
+    {
+      "title": "Conchiglioni ripieni",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Conchiglioni-ripieni.html"
+    },
+    {
+      "title": "Crema al mascarpone",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Crema-al-mascarpone.html"
+    },
+    {
+      "title": "Crema per pandoro al cioccolato",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Crema-per-pandoro-al-cioccolato.html"
+    },
+    {
+      "title": "Panettone farcito",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Panettone-farcito.html"
+    },
+    {
+      "title": "Polpettone di patate",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Polpettone-di-patate.html"
+    },
+    {
+      "title": "Alberello di Natale di pasta sfoglia",
+      "category": "antipasti",
+      "url": "https://ricette.giallozafferano.it/Alberello-di-Natale-di-pasta-sfoglia.html"
+    },
+    {
+      "title": "Biscotti salati di Natale",
+      "category": "antipasti",
+      "url": "https://ricette.giallozafferano.it/Biscotti-salati-di-Natale.html"
+    },
+    {
+      "title": "Girelle di lasagne al ragù",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Girelle-di-lasagne-al-ragu.html"
+    },
+    {
+      "title": "Crespelle ripiene di carciofi e salsiccia",
+      "category": "primi",
+      "url": "https://ricette.giallozafferano.it/Crespelle-ripiene-di-carciofi-e-salsiccia.html"
+    },
+    {
+      "title": "Roast beef all'inglese",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Roast-beef-all-inglese.html"
+    },
+    {
+      "title": "Faraona al forno",
+      "category": "secondi",
+      "url": "https://ricette.giallozafferano.it/Faraona-al-forno.html"
+    },
+    {
+      "title": "Tronchetto di Natale (Bûche de Noël)",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Tronchetto-di-Natale-Buche-de-Noel.html"
+    },
+    {
+      "title": "Struffoli",
+      "category": "dolci",
+      "url": "https://ricette.giallozafferano.it/Struffoli.html"
+    }
+  ]
+}

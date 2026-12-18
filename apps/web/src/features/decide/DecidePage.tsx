@@ -14,6 +14,7 @@ import { sessionSeed } from "../../lib/operation.ts";
 import { queryKeys } from "../../lib/queries.ts";
 import { euro } from "../pricing/format.ts";
 import { MovingCarrot, MovingSoup, MovingSparkles, MovingTimer } from "../../components/ui/MovingIcons.tsx";
+import { PresetCards } from "../../components/ui/PresetCards.tsx";
 import { ContextFilters, FILTER_IDS, type FilterId } from "./ContextEditor.tsx";
 import { ProposalCard } from "./ProposalCard.tsx";
 import { useResolvedPlaces } from "./resolved.ts";
@@ -113,19 +114,6 @@ function Relaxations({ ctx, presets, update, setPresets }: {
   );
 }
 
-/** One way you want it: a card with a moving icon that you switch on and off (orange when on). */
-function PresetCard({ label, hint, icon: Glyph, pressed, onClick }: { label: string; hint: string; icon: typeof MovingCarrot; pressed: boolean; onClick: () => void }) {
-  return (
-    <button type="button" className={styles.presetCard} aria-pressed={pressed} onClick={onClick}>
-      <Glyph size={28} className={styles.presetIcon} />
-      <span className={styles.presetText}>
-        <span className={styles.presetTitle}>{label}</span>
-        <span className={styles.presetHint}>{hint}</span>
-      </span>
-    </button>
-  );
-}
-
 export function DecidePage() {
   const [params, setParams] = useSearchParams();
   const presets = readPresets(params);
@@ -205,23 +193,21 @@ export function DecidePage() {
       <section className={styles.contextBar} aria-label="I tuoi filtri">
         <ContextFilters open={openFilter} onOpenChange={setOpenFilter} />
         {/* The ways you want it today: cards you switch on and off, combinable. */}
-        <div className={styles.presets} role="group" aria-labelledby="decide-presets">
-          <h2 id="decide-presets" className={styles.presetLabel}>
-            Come la vuoi?
-          </h2>
-          <div className={styles.presetCards}>
-            {(Object.keys(DECIDE_PRESETS) as DecidePreset[]).map((k) => (
-              <PresetCard key={k} {...DECIDE_PRESETS[k]} pressed={presets.has(k)} onClick={() => togglePreset(k)} />
-            ))}
-            <PresetCard
-              label="Qualcosa di nuovo"
-              hint="non cucinata di recente"
-              icon={MovingSparkles}
-              pressed={ctx.avoidRecent}
-              onClick={() => update({ avoidRecent: !ctx.avoidRecent })}
-            />
-          </div>
-        </div>
+        <PresetCards
+          id="decide-presets"
+          title="Come la vuoi?"
+          options={[
+            ...(Object.keys(DECIDE_PRESETS) as DecidePreset[]).map((k) => ({ key: k, ...DECIDE_PRESETS[k], pressed: presets.has(k), onToggle: () => togglePreset(k) })),
+            {
+              key: "nuovo",
+              label: "Qualcosa di nuovo",
+              hint: "non cucinata di recente",
+              icon: MovingSparkles,
+              pressed: ctx.avoidRecent,
+              onToggle: () => update({ avoidRecent: !ctx.avoidRecent }),
+            },
+          ]}
+        />
       </section>
 
       {data?.budgetUnavailable ? (

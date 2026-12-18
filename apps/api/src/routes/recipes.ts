@@ -1,6 +1,10 @@
 import {
+  CreateRecipeRequest,
+  type DuplicateRecipeDetails,
   IngredientResolveRequest,
+  isPublicVisibility,
   NewRecipeVersion,
+  type OwnRecipeVisibility,
   RecipeInput,
   RecipeLimits,
   RecipeListQuery,
@@ -14,7 +18,8 @@ import {
   type SourcePermissions,
   type Step,
 } from "@boh/contracts";
-import { resolveIngredientNames, saveRecipeVersion, schema as s, slugify, suggestIngredients, type Database } from "@boh/db";
+import { recipeTitleKey } from "@boh/domain";
+import { publicRecipeSql, recipeVisibleTo, resolveIngredientNames, saveRecipeVersion, schema as s, slugify, suggestIngredients, type Database, type Tx } from "@boh/db";
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
@@ -24,13 +29,37 @@ import { withIdempotency } from "../security/idempotency.ts";
 import { accountIdOf, accountRequired, requireAccount } from "../security/session.ts";
 
 const forbiddenPublic = () =>
-  new AppError(403, "FORBIDDEN", "Questa ricetta fa parte del catalogo comune: puoi consultarla ma non modificarla.");
+  new AppError(403, "FORBIDDEN", "Questa ricetta è di tutti ma l'ha scritta qualcun altro: puoi leggerla, non modificarla.");
 
-/** Visible = public curated and ready, or owned by the caller (spec §13.3 step 1). */
-export function visibleTo(principalId: string | null): SQL {
-  const pub = sql`(${s.recipes.visibility} = 'public_curated' and ${s.recipes.status} = 'ready')`;
-  return principalId ? sql`(${pub} or ${s.recipes.ownerPrincipalId} = ${principalId})` : pub;
+/** Visible = public and ready, or owned by the caller (spec §13.3 step 1; docs/decisions.md 18/12/2026). */
+export const visibleTo = recipeVisibleTo;
+
+/** 409 DUPLICATE_RECIPE (docs/decisions.md, 18/12/2026): the same recipe is already public. */
+export function duplicateRecipe(existing: DuplicateRecipeDetails, message: string): AppError {
+  return new AppError(409, "DUPLICATE_RECIPE", message, { details: { recipeId: existing.recipeId, title: existing.title } });
 }
+
+/**
+ * An own recipe made public must not repeat the title of another public recipe: same words,
+ * case and accents ignored (recipeTitleKey). Privately, duplicates are fine. Call it inside the
+ * transaction that saves, after taking the "recipes:public-titles" lock.
+ */
+async function publicTitleTaken(tx: Tx, title: string, exceptRecipeId: string | null): Promise<DuplicateRecipeDetails | null> {
+  const key = recipeTitleKey(title);
+  // Accents are folded in code (Postgres has no unaccent here): the public catalog is small
+  // (a few hundred titles), so one narrow query and a scan in memory are enough.
+  const rows = await tx
+    .select({ id: s.recipes.id, title: s.recipeVersions.title })
+    .from(s.recipes)
+    .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+    .where(exceptRecipeId ? and(publicRecipeSql(), sql`${s.recipes.id} <> ${exceptRecipeId}`) : publicRecipeSql());
+  const hit = rows.find((r) => recipeTitleKey(r.title) === key);
+  return hit ? { recipeId: hit.id, title: hit.title } : null;
+}
+
+const lockPublicTitles = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('recipes:public-titles'))`);
+const duplicateTitle = (d: DuplicateRecipeDetails) =>
+  duplicateRecipe(d, `C'è già una ricetta pubblica che si chiama «${d.title}». Cambia il titolo oppure tienila per te.`);
 
 export const baseColumns = {
   id: s.recipes.id,
@@ -280,13 +309,29 @@ export async function loadDetail(db: Database, id: string, principalId: string |
 /** Distinguish "not yours" (404) from "public, read-only" (403) for write attempts. */
 async function requireOwnRecipe(db: Database, id: string, principalId: string) {
   const [row] = await db
-    .select({ id: s.recipes.id, owner: s.recipes.ownerPrincipalId, visibility: s.recipes.visibility, version: s.recipes.version })
+    .select({ id: s.recipes.id, owner: s.recipes.ownerPrincipalId, visibility: s.recipes.visibility, status: s.recipes.status, version: s.recipes.version, sourceKey: s.recipeSources.key })
     .from(s.recipes)
+    .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
     .where(eq(s.recipes.id, id));
   if (!row) throw notFound();
   if (row.owner === principalId) return row;
-  if (row.visibility === "public_curated") throw forbiddenPublic();
+  if (isPublicVisibility(row.visibility) && row.status === "ready") throw forbiddenPublic();
   throw notFound();
+}
+
+/**
+ * Who can read the recipe after an edit. Only own recipes («own» source) switch between
+ * «Rendila pubblica» and «Tienila per te»; imports keep theirs (public, or private for the
+ * extra copies of a page someone else made public first).
+ */
+function nextVisibility(row: { sourceKey: string; visibility: RecipeSummary["visibility"] }, requested: OwnRecipeVisibility | undefined): RecipeSummary["visibility"] {
+  if (requested === undefined || requested === row.visibility) return row.visibility;
+  if (row.sourceKey !== "own") {
+    throw new AppError(422, "VALIDATION_FAILED", "Le ricette importate restano come sono: pubbliche, con il link all'originale.", {
+      fieldErrors: { visibility: ["Si sceglie solo per le ricette scritte da te."] },
+    });
+  }
+  return requested;
 }
 
 /**
@@ -370,12 +415,18 @@ export const recipeRoutes = new Hono<AppEnv>()
   })
   .post("/recipes", async (c) => {
     const session = requireAccount(c);
-    const input = await jsonBody(c, RecipeInput);
+    const body = await jsonBody(c, CreateRecipeRequest);
+    const { visibility, ...input } = body;
     const { db } = c.get("deps");
-    const result = await withIdempotency(c, session.principalId, "recipes.create", input, async () => {
+    const result = await withIdempotency(c, session.principalId, "recipes.create", body, async () => {
       const recipeId = await db.transaction(async (tx) => {
         // Serialize creations per principal so the limit holds under concurrency.
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`recipes:${session.principalId}`}))`);
+        if (visibility === "public") {
+          await lockPublicTitles(tx);
+          const taken = await publicTitleTaken(tx, input.title, null);
+          if (taken) throw duplicateTitle(taken);
+        }
         const [{ n } = { n: 0 }] = await tx
           .select({ n: sql<number>`count(*)::int` })
           .from(s.recipes)
@@ -391,7 +442,7 @@ export const recipeRoutes = new Hono<AppEnv>()
         if (!source) throw new Error("Registro fonti mancante: esegui il seed");
         const [recipe] = await tx
           .insert(s.recipes)
-          .values({ ownerPrincipalId: session.principalId, visibility: "private", sourceId: source.id, slug: slugify(input.title), status: "ready" })
+          .values({ ownerPrincipalId: session.principalId, visibility, sourceId: source.id, slug: slugify(input.title), status: "ready" })
           .returning({ id: s.recipes.id });
         await saveRecipeVersion(tx, {
           recipeId: recipe!.id,
@@ -411,11 +462,19 @@ export const recipeRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, NewRecipeVersion);
     const { db } = c.get("deps");
-    await requireOwnRecipe(db, id, session.principalId);
+    const own = await requireOwnRecipe(db, id, session.principalId);
+    const visibility = nextVisibility(own, body.visibility);
+    const input = RecipeInput.parse(body.recipe);
     await db.transaction(async (tx) => {
+      // Own recipes that are (or become) public keep a title no other public recipe has.
+      if (own.sourceKey === "own" && visibility === "public") {
+        await lockPublicTitles(tx);
+        const taken = await publicTitleTaken(tx, input.title, id);
+        if (taken) throw duplicateTitle(taken);
+      }
       const [bumped] = await tx
         .update(s.recipes)
-        .set({ version: sql`${s.recipes.version} + 1`, slug: slugify(body.recipe.title), updatedAt: sql`now()` })
+        .set({ version: sql`${s.recipes.version} + 1`, slug: slugify(body.recipe.title), visibility, updatedAt: sql`now()` })
         .where(and(eq(s.recipes.id, id), eq(s.recipes.ownerPrincipalId, session.principalId), eq(s.recipes.version, body.expectedVersion)))
         .returning({ id: s.recipes.id });
       if (!bumped) {
@@ -429,7 +488,7 @@ export const recipeRoutes = new Hono<AppEnv>()
       await saveRecipeVersion(tx, {
         recipeId: id,
         revision: max + 1,
-        input: RecipeInput.parse(body.recipe),
+        input,
         principalId: session.principalId,
         provenance: { kind: "manual" },
       });

@@ -73,6 +73,12 @@ export async function loadRoomView(db: Db, config: Config, roomId: string, princ
     storeNameOf(db, config, settings.salesContextId, room.hostPrincipalId),
   ]);
 
+  const drawnVersions = [...new Set(draws.flatMap((d) => (d.entries as WheelEntry[]).map((e) => e.recipeVersionId).filter((x): x is string => !!x)))];
+  const liveVersions = new Set(
+    drawnVersions.length
+      ? (await db.select({ id: s.recipeVersions.id }).from(s.recipeVersions).where(inArray(s.recipeVersions.id, drawnVersions))).map((r) => r.id)
+      : [],
+  );
   const cards = await recipeCards(db, [...new Set([...shares.map((x) => x.versionId), ...picks.map((p) => p.pick.recipeVersionId).filter((x): x is string => !!x)])]);
 
   // Availability shared by members, summed per ingredient only when the units agree.
@@ -117,7 +123,7 @@ export async function loadRoomView(db: Db, config: Config, roomId: string, princ
   let chosen: RoomView["chosen"] = null;
   if (room.chosenCandidateId) {
     const [c] = await db.select().from(s.roundCandidates).where(eq(s.roundCandidates.id, room.chosenCandidateId));
-    if (c) chosen = { ...cardOf(c.summary as CandidateSummary), candidateId: c.id };
+    if (c) chosen = { ...cardOf(c.summary as CandidateSummary, c.recipeVersionId !== null), candidateId: c.id };
   }
 
   let list: RoomView["list"] = null;
@@ -190,7 +196,7 @@ export async function loadRoomView(db: Db, config: Config, roomId: string, princ
         isPublic: pick.recipeVersionId ? (cards.get(pick.recipeVersionId)?.isPublic ?? false) : false,
         isMine: pick.memberId === me.id,
       })),
-      draws: draws.map((d) => ({ id: d.id, seq: d.seq, entries: d.entries as WheelEntry[], winnerIndex: d.winnerIndex, createdAt: d.createdAt.toISOString() })),
+      draws: draws.map((d) => ({ id: d.id, seq: d.seq, entries: (d.entries as WheelEntry[]).map((e) => liveEntry(e, liveVersions)), winnerIndex: d.winnerIndex, createdAt: d.createdAt.toISOString() })),
     },
     list,
   };
@@ -207,16 +213,26 @@ const publicCard = (c: { recipeId: string; recipeVersionId: string; title: strin
   isPublic: c.isPublic,
 });
 
-const cardOf = (sum: CandidateSummary): RoomRecipeCard => ({
-  recipeId: sum.recipeId,
-  recipeVersionId: sum.recipeVersionId,
+/**
+ * The card a candidate saved. When its recipe has been deleted since (the reference became
+ * null), the saved title stays, without a link that would 404.
+ */
+const cardOf = (sum: CandidateSummary, live: boolean): RoomRecipeCard => ({
+  recipeId: live ? sum.recipeId : null,
+  recipeVersionId: live ? sum.recipeVersionId : null,
   title: sum.title,
-  imageUrl: sum.imageUrl,
-  imageAlt: sum.imageAlt,
+  imageUrl: live ? sum.imageUrl : null,
+  imageAlt: live ? sum.imageAlt : null,
   totalMinutes: sum.totalMinutes,
   difficulty: sum.difficulty,
-  isPublic: sum.isPublic,
+  isPublic: live && sum.isPublic,
 });
+
+/** A past draw keeps its slices; one whose recipe is gone becomes a plain title. */
+function liveEntry(e: WheelEntry, liveVersions: Set<string>): WheelEntry {
+  if (e.kind !== "recipe" || (e.recipeVersionId && liveVersions.has(e.recipeVersionId))) return e;
+  return { ...e, kind: "text", recipeId: null, recipeVersionId: null, isPublic: false };
+}
 
 async function loadRound(db: Db, roundId: string, myMemberId: string, nameOf: Map<string, string>): Promise<{ view: RoundView; memberIds: string[] } | null> {
   const [round] = await db.select().from(s.rounds).where(eq(s.rounds.id, roundId));
@@ -268,7 +284,7 @@ async function loadRound(db: Db, roundId: string, myMemberId: string, nameOf: Ma
       const mine = votes.find((v) => v.candidateId === c.id && v.memberId === myMemberId);
       const r = resultOf.get(c.id)!;
       return {
-        ...cardOf(sum),
+        ...cardOf(sum, c.recipeVersionId !== null),
         id: c.id,
         position: c.position,
         compatibility: sum.compatibility,

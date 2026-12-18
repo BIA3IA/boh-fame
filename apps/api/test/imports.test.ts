@@ -213,12 +213,12 @@ describe("dedupe and revisions (AC-08)", () => {
     expect(old.ingredients.map((l) => l.rawText)).toEqual(v1.ingredients.map((l) => l.rawText));
     expect(old.ingredients[0]!.quantityMin).toBe("400");
 
-    // Another person importing the same URL gets their own private copy.
+    // Another person importing the same URL is sent to the public one (docs/decisions.md, 18/12/2026).
     const other = await newUser();
-    let ob = await startImport(other, [url]);
-    await settle();
-    ob = await batch(other, ob.id);
-    expect(ob.items[0]).toMatchObject({ status: "ready", updatesExisting: false });
+    const dup = await other.req("POST", "/recipe-imports", { urls: [url] });
+    expect(dup.status).toBe(409);
+    expect(dup.json.error).toMatchObject({ code: "DUPLICATE_RECIPE", details: { recipeId, title: "Sugo semplice" } });
+    expect(fetched.filter((u) => u === url)).toHaveLength(3);
   });
 
   it("returns the same recipe when a draft is committed twice, even concurrently", async () => {
@@ -236,8 +236,84 @@ describe("dedupe and revisions (AC-08)", () => {
   });
 });
 
+describe("already in the catalog (docs/decisions.md, 18/12/2026)", () => {
+  it("marks batch items «già nel catalogo» with a link, without fetching them again", async () => {
+    const url = `${GZ}/GiaPubblica.html`;
+    const fresh = `${GZ}/Nuova.html`;
+    web.set(url, { status: 200, body: recipePage({ name: "Torta già pubblica" }) });
+    web.set(fresh, { status: 200, body: recipePage({ name: "Torta nuova" }) });
+    const first = await newUser();
+    let b = await startImport(first, [url]);
+    await settle();
+    b = await batch(first, b.id);
+    const recipeId = (await commitDraft(first, b.items[0]!.draftId!)).json.recipeId as string;
+
+    const second = await newUser();
+    fetched.length = 0;
+    let sb = await startImport(second, [`${url}?utm_source=x`, fresh]);
+    expect(sb.items[0]).toMatchObject({ status: "duplicate", errorCode: "DUPLICATE_RECIPE", recipeId, title: "Torta già pubblica" });
+    await settle();
+    sb = await batch(second, sb.id);
+    expect(sb.items.map((i) => i.status)).toEqual(["duplicate", "ready"]);
+    expect(sb.counts).toMatchObject({ duplicate: 1, ready: 1 });
+    expect(fetched).toEqual([fresh]);
+  });
+
+  it("does the same for an item of a curated selection", async () => {
+    const sel = (await new Client(ctx.app).req("GET", "/recipe-imports/selections")).json;
+    const first = sel.items.find((x: { key: string }) => x.key === "giallozafferano-classici").recipes[0].url as string;
+    web.set(first, { status: 200, body: recipePage({ name: "Classico già pubblico" }) });
+    const owner = await newUser();
+    let b = await startImport(owner, [first]);
+    await settle();
+    b = await batch(owner, b.id);
+    const recipeId = (await commitDraft(owner, b.items[0]!.draftId!)).json.recipeId as string;
+
+    const c = await newUser();
+    const res = await c.req("POST", "/recipe-imports", { selection: "giallozafferano-classici" });
+    expect(res.status).toBe(202);
+    const items = (res.json as ImportBatch).items;
+    expect(items.find((i) => i.url === first)).toMatchObject({ status: "duplicate", errorCode: "DUPLICATE_RECIPE", recipeId });
+    expect(items.filter((i) => i.status === "duplicate")).toHaveLength(1);
+    await c.req("POST", `/recipe-imports/${(res.json as ImportBatch).id}/cancel`, {});
+    // Later tests import the whole selection again.
+    expect((await owner.req("DELETE", `/recipes/${recipeId}`)).status).toBe(204);
+  });
+
+  it("catches a page reached by another address after the fetch, and a race at save time with 409", async () => {
+    const url = `${GZ}/Gara.html`;
+    const alias = `${GZ}/Gara-alias.html`;
+    // The alias page declares the same canonical address.
+    web.set(url, { status: 200, body: recipePage({ name: "Ricetta contesa", url }) });
+    web.set(alias, { status: 200, body: recipePage({ name: "Ricetta contesa", url }) });
+    const a = await newUser();
+    const b = await newUser();
+    // Both fetch before anyone saves: both get a draft.
+    let ba = await startImport(a, [url]);
+    let bb = await startImport(b, [url]);
+    await settle();
+    ba = await batch(a, ba.id);
+    bb = await batch(b, bb.id);
+    expect([ba.items[0]!.status, bb.items[0]!.status]).toEqual(["ready", "ready"]);
+    const saved = await commitDraft(a, ba.items[0]!.draftId!);
+    expect(saved.status).toBe(201);
+    const lost = await commitDraft(b, bb.items[0]!.draftId!);
+    expect(lost.status).toBe(409);
+    expect(lost.json.error).toMatchObject({ code: "DUPLICATE_RECIPE", details: { recipeId: saved.json.recipeId, title: "Ricetta contesa" } });
+    expect((await batch(b, bb.id)).items[0]).toMatchObject({ status: "duplicate", errorCode: "DUPLICATE_RECIPE", recipeId: saved.json.recipeId });
+    expect(await ctx.db.select().from(s.recipes).where(eq(s.recipes.canonicalUrl, url))).toHaveLength(1);
+
+    // Another address of the same page: the worker finds the public one after reading it.
+    const c = await newUser();
+    let bc = await startImport(c, [alias]);
+    await settle();
+    bc = await batch(c, bc.id);
+    expect(bc.items[0]).toMatchObject({ status: "duplicate", errorCode: "DUPLICATE_RECIPE", recipeId: saved.json.recipeId, draftId: null });
+  });
+});
+
 describe("review and commit", () => {
-  it("lets the owner fix the draft with version control, then saves a private recipe with provenance", async () => {
+  it("lets the owner fix the draft with version control, then saves a public recipe with provenance", async () => {
     const url = `${GZ}/Revisione.html`;
     web.set(url, { status: 200, body: recipePage({ name: "Pasta da rivedere", yield: "una pentola" }) });
     const c = await newUser();
@@ -268,7 +344,7 @@ describe("review and commit", () => {
     const detail = (await c.req("GET", `/recipes/${commit.json.recipeId}`)).json as RecipeDetail;
     expect(detail).toMatchObject({
       title: "Pasta rivista",
-      visibility: "private",
+      visibility: "public",
       isOwn: true,
       attribution: { sourceKey: "giallozafferano", sourceName: "GialloZafferano", author: "Autrice Finta", url },
       imageUrl: "https://img.example.it/foto.jpg",
@@ -352,6 +428,9 @@ describe("source policy (AC-09, AC-10)", () => {
 
   it("never exposes instructions or photos of a source that does not allow publishing them", async () => {
     const [gz] = await ctx.db.select().from(s.recipeSources).where(eq(s.recipeSources.key, "giallozafferano"));
+    // GialloZafferano allows publishing since 18/12/2026: close it for this test only.
+    const closed = { ...(gz!.permissions as Record<string, boolean>), publishMetadataAllowed: true, publishInstructionsAllowed: false, publishImagesAllowed: false };
+    await ctx.db.update(s.recipeSources).set({ permissions: closed }).where(eq(s.recipeSources.id, gz!.id));
     // Simulate an operator publishing only the metadata of an imported recipe.
     const recipeId = await ctx.db.transaction(async (tx) => {
       const [r] = await tx
@@ -389,11 +468,12 @@ describe("source policy (AC-09, AC-10)", () => {
     expect(list.items[0].imageUrl).toBeNull();
     expect(JSON.stringify(list)).not.toContain("Passaggio riservato");
     await ctx.db.delete(s.recipes).where(eq(s.recipes.id, recipeId));
+    await ctx.db.update(s.recipeSources).set({ permissions: gz!.permissions }).where(eq(s.recipeSources.id, gz!.id));
   });
 
-  it("keeps imported recipes private: invisible to other people and to the public catalog", async () => {
-    const url = `${GZ}/Privata.html`;
-    web.set(url, { status: 200, body: recipePage({ name: "Ricetta privatissima" }) });
+  it("makes a saved import public: everyone reads it with source, link and linked photo; only the importer edits it", async () => {
+    const url = `${GZ}/Pubblicata.html`;
+    web.set(url, { status: 200, body: recipePage({ name: "Ricetta di tutti" }) });
     const c = await newUser();
     let b = await startImport(c, [url]);
     await settle();
@@ -403,9 +483,32 @@ describe("source policy (AC-09, AC-10)", () => {
 
     const other = await newUser();
     const anon = new Client(ctx.app);
-    expect((await other.req("GET", `/recipes/${recipeId}`)).status).toBe(404);
-    expect((await anon.req("GET", `/recipes/${recipeId}`)).status).toBe(404);
-    expect(JSON.stringify((await anon.req("GET", "/recipes?q=privatissima")).json.items)).toBe("[]");
+    const guest = new Client(ctx.app);
+    await guest.guest();
+    for (const reader of [other, anon, guest]) {
+      const res = await reader.req("GET", `/recipes/${recipeId}`);
+      expect(res.status).toBe(200);
+      expect(res.json).toMatchObject({
+        visibility: "public",
+        isOwn: false,
+        attribution: { sourceKey: "giallozafferano", sourceName: "GialloZafferano", author: "Autrice Finta", url },
+        // Hotlinked from the source, never a copy of ours.
+        imageUrl: "https://img.example.it/foto.jpg",
+        capabilities: { canEdit: false, canShowInstructions: true, canShowImage: true },
+      });
+      expect((res.json as RecipeDetail).steps!.map((st) => st.text)).toEqual(["Cuocete la pasta.", "Condite."]);
+    }
+    const listed = (await anon.req("GET", "/recipes?q=di%20tutti")).json.items as Array<{ id: string; imageUrl: string | null }>;
+    expect(listed.map((r) => r.id)).toEqual([recipeId]);
+    expect(listed[0]!.imageUrl).toBe("https://img.example.it/foto.jpg");
+    // Only the importer edits or deletes it; the others read it.
+    const current = (await c.req("GET", `/recipes/${recipeId}`)).json as RecipeDetail;
+    const edit = { expectedVersion: current.version, recipe: (await c.req("GET", `/recipe-drafts/${draftId}`)).json.recipe };
+    expect((await other.req("POST", `/recipes/${recipeId}/versions`, edit)).status).toBe(403);
+    expect((await other.req("DELETE", `/recipes/${recipeId}`)).status).toBe(403);
+    // An import stays public: the private/public choice is for one's own recipes.
+    expect((await c.req("POST", `/recipes/${recipeId}/versions`, { ...edit, visibility: "private" })).status).toBe(422);
+    // Batches and drafts stay private to the importer.
     expect((await other.req("GET", `/recipe-imports/${b.id}`)).status).toBe(404);
     expect((await other.req("GET", `/recipe-drafts/${draftId}`)).status).toBe(404);
     expect((await other.req("POST", `/recipe-drafts/${draftId}/commit`, { expectedVersion: 0, recipe: {} })).status).toBe(422);

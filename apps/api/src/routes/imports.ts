@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   CommitDraftRequest,
   type CommitDraftResponse,
+  type DuplicateRecipeDetails,
   CreateImportRequest,
   type ErrorCode,
   type FieldResolution,
@@ -20,7 +21,7 @@ import {
   RetryImportRequest,
   type ReviewNote,
 } from "@boh/contracts";
-import { getImportSelection, IMPORT_SELECTIONS, recipeContentHash, saveRecipeVersion, schema as s, slugify, type Database } from "@boh/db";
+import { getImportSelection, IMPORT_SELECTIONS, recipeContentHash, recipeVisibleTo, saveRecipeVersion, schema as s, slugify, type Database, type Tx } from "@boh/db";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { IMPORT_JOB_TYPE, sourceAllowsImport, sourceForHost } from "../import/pipeline.ts";
@@ -34,6 +35,7 @@ import { jsonBody, uuidParam } from "../http/validate.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { requireAccount } from "../security/session.ts";
+import { duplicateRecipe } from "./recipes.ts";
 
 /**
  * URL import (spec §8, §20.3). Only the qualified importer fetches, and only in
@@ -108,7 +110,8 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
     .from(s.importItems)
     .leftJoin(s.recipeSources, eq(s.recipeSources.id, s.importItems.sourceId))
     .leftJoin(s.recipeDrafts, eq(s.recipeDrafts.id, s.importItems.draftId))
-    .leftJoin(s.recipes, and(eq(s.recipes.id, s.importItems.recipeId), eq(s.recipes.ownerPrincipalId, principalId)))
+    // Yours, or the public one an item links to ("già nel catalogo").
+    .leftJoin(s.recipes, and(eq(s.recipes.id, s.importItems.recipeId), recipeVisibleTo(principalId)))
     .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
     .where(eq(s.importItems.batchId, batchId))
     .orderBy(s.importItems.position);
@@ -123,7 +126,8 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
     sourceName: sourceName ?? null,
     title: recipeTitle ?? draftTitle ?? null,
     draftId: item.draftId,
-    recipeId: item.recipeId,
+    // Only a recipe the caller can open: a link to one gone private or deleted would 404.
+    recipeId: recipeTitle !== null ? item.recipeId : null,
     updatesExisting: item.status === "ready" && !!updatesExisting,
     updatedAt: item.updatedAt.toISOString(),
   }));
@@ -185,6 +189,39 @@ function toDraft(row: Awaited<ReturnType<typeof requireDraft>>): RecipeDraft {
     batchId: row.batchId ?? null,
     video: (d.extracted as { video?: RecipeDraft["video"] }).video ?? null,
   };
+}
+
+/** The public recipe for a source page, if someone already saved it (recipes_public_url_uq). */
+async function publicRecipeForUrl(db: Database | Tx, canonicalUrl: string): Promise<DuplicateRecipeDetails | null> {
+  const [row] = await db
+    .select({ recipeId: s.recipes.id, title: s.recipeVersions.title })
+    .from(s.recipes)
+    .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+    .where(and(eq(s.recipes.canonicalUrl, canonicalUrl), eq(s.recipes.visibility, "public")));
+  return row ?? null;
+}
+
+const inCatalog = (d: DuplicateRecipeDetails) => duplicateRecipe(d, `C'è già: «${d.title}» è nel catalogo, importata da qualcun altro.`);
+
+/** A concurrent import of the same page won the unique index: same answer as finding it first. */
+function isPublicUrlConflict(err: unknown): boolean {
+  for (let e: unknown = err; e && typeof e === "object"; e = (e as { cause?: unknown }).cause) {
+    const pg = e as { code?: string; constraint_name?: string };
+    if (pg.code === "23505" && pg.constraint_name === "recipes_public_url_uq") return true;
+  }
+  return false;
+}
+
+async function ownsRecipe(db: Database, recipeId: string, principalId: string): Promise<boolean> {
+  const [row] = await db.select({ id: s.recipes.id }).from(s.recipes).where(and(eq(s.recipes.id, recipeId), eq(s.recipes.ownerPrincipalId, principalId)));
+  return !!row;
+}
+
+function markInCatalog(db: Database | Tx, itemId: string, recipeId: string) {
+  return db
+    .update(s.importItems)
+    .set({ status: "duplicate", errorCode: "DUPLICATE_RECIPE", errorMessage: IMPORT_MESSAGES.inCatalog, retryable: false, recipeId, updatedAt: sql`now()` })
+    .where(eq(s.importItems.id, itemId));
 }
 
 const committedAlready = () => new AppError(409, "VERSION_CONFLICT", "Questa bozza è già stata salvata tra le tue ricette.");
@@ -249,6 +286,14 @@ export const importRoutes = new Hono<AppEnv>()
       throw new AppError(422, "VALIDATION_FAILED", `Al massimo ${maxUrls} link per volta.`, { fieldErrors: { urls: [`Al massimo ${maxUrls} link per volta.`] } });
     }
 
+    // A single link to a page someone else already made public answers right away, without
+    // fetching it (docs/decisions.md, 18/12/2026): the page shows «C'è già: apri la ricetta».
+    if (!selection && rawUrls.length === 1) {
+      const only = classifyInput(rawUrls[0]!, await db.select().from(s.recipeSources));
+      const published = only.failure ? null : await publicRecipeForUrl(db, only.url);
+      if (published && !(await ownsRecipe(db, published.recipeId, session.principalId))) throw inCatalog(published);
+    }
+
     const result = await withIdempotency(c, session.principalId, "recipe-imports.create", body, async () => {
       const sources = await db.select().from(s.recipeSources);
       // One result per distinct input (spec §19.3): repeated links in the same paste count once.
@@ -256,6 +301,17 @@ export const importRoutes = new Hono<AppEnv>()
       const inputs = rawUrls
         .map((u) => classifyInput(u, sources))
         .filter((x) => (seen.has(x.url) ? false : (seen.add(x.url), true)));
+      // Pages someone else already made public are not fetched again: «già nel catalogo».
+      // (A link that is not the canonical address is caught by the worker after the fetch.)
+      const linkable = inputs.filter((x) => !x.failure).map((x) => x.url);
+      const published = new Map<string, string>();
+      if (linkable.length) {
+        const rows = await db
+          .select({ url: s.recipes.canonicalUrl, id: s.recipes.id, owner: s.recipes.ownerPrincipalId })
+          .from(s.recipes)
+          .where(and(inArray(s.recipes.canonicalUrl, linkable), eq(s.recipes.visibility, "public")));
+        for (const r of rows) if (r.url && r.owner !== session.principalId) published.set(r.url, r.id);
+      }
       // Each link counts once against the hourly budget (spec §23.6); a replayed request does not.
       enforceLimit(c, LIMITS.importUrls, Math.max(inputs.length, 1));
 
@@ -272,17 +328,21 @@ export const importRoutes = new Hono<AppEnv>()
           .insert(s.importBatches)
           .values({ ownerPrincipalId: session.principalId, selection: selection?.key ?? null, requestedCount: rawUrls.length })
           .returning({ id: s.importBatches.id });
-        const values: ItemInsert[] = inputs.map((x, position) => ({
-          batchId: batch!.id,
-          ownerPrincipalId: session.principalId,
-          position,
-          inputUrl: x.url.slice(0, 2048),
-          sourceId: x.sourceId,
-          status: x.failure ? "failed" : "queued",
-          errorCode: x.failure?.code ?? null,
-          errorMessage: x.failure?.message ?? null,
-          retryable: false,
-        }));
+        const values: ItemInsert[] = inputs.map((x, position) => {
+          const inCatalogId = x.failure ? undefined : published.get(x.url);
+          return {
+            batchId: batch!.id,
+            ownerPrincipalId: session.principalId,
+            position,
+            inputUrl: x.url.slice(0, 2048),
+            sourceId: x.sourceId,
+            status: x.failure ? "failed" : inCatalogId ? "duplicate" : "queued",
+            errorCode: x.failure?.code ?? (inCatalogId ? "DUPLICATE_RECIPE" : null),
+            errorMessage: x.failure?.message ?? (inCatalogId ? IMPORT_MESSAGES.inCatalog : null),
+            recipeId: inCatalogId ?? null,
+            retryable: false,
+          };
+        });
         const items = await tx.insert(s.importItems).values(values).returning({ id: s.importItems.id, status: s.importItems.status });
         await enqueueItems(
           tx,
@@ -383,68 +443,117 @@ export const importRoutes = new Hono<AppEnv>()
       throw new AppError(403, "SOURCE_DISABLED", IMPORT_MESSAGES.disabled(source.name));
     }
 
-    const response = await db.transaction(async (tx): Promise<CommitDraftResponse> => {
-      // Same lock as manual creation: the private-recipe limit and URL dedupe hold under concurrency.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`recipes:${session.principalId}`}))`);
-      const [draft] = await tx
-        .select()
-        .from(s.recipeDrafts)
-        .where(and(eq(s.recipeDrafts.id, id), eq(s.recipeDrafts.ownerPrincipalId, session.principalId)))
-        .for("update");
-      if (!draft) throw notFound();
-      if (draft.status === "committed" && draft.committedRecipeId) {
-        // A repeated commit (double click, retry after a lost answer) returns the same recipe.
-        const [r] = await tx.select({ slug: s.recipes.slug }).from(s.recipes).where(eq(s.recipes.id, draft.committedRecipeId));
-        if (r) return { recipeId: draft.committedRecipeId, slug: r.slug, outcome: "unchanged" };
-      }
-      if (draft.status !== "ready") throw committedAlready();
-      if (draft.version !== body.expectedVersion) throw versionConflict(draft.version);
+    let response: CommitDraftResponse | { duplicateOf: DuplicateRecipeDetails };
+    try {
+      response = await db.transaction(async (tx): Promise<CommitDraftResponse | { duplicateOf: DuplicateRecipeDetails }> => {
+        // Same lock as manual creation: the private-recipe limit and URL dedupe hold under concurrency.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`recipes:${session.principalId}`}))`);
+        const [draft] = await tx
+          .select()
+          .from(s.recipeDrafts)
+          .where(and(eq(s.recipeDrafts.id, id), eq(s.recipeDrafts.ownerPrincipalId, session.principalId)))
+          .for("update");
+        if (!draft) throw notFound();
+        if (draft.status === "committed" && draft.committedRecipeId) {
+          // A repeated commit (double click, retry after a lost answer) returns the same recipe.
+          const [r] = await tx.select({ slug: s.recipes.slug }).from(s.recipes).where(eq(s.recipes.id, draft.committedRecipeId));
+          if (r) return { recipeId: draft.committedRecipeId, slug: r.slug, outcome: "unchanged" };
+        }
+        if (draft.status !== "ready") throw committedAlready();
+        if (draft.version !== body.expectedVersion) throw versionConflict(draft.version);
 
-      const input = RecipeInput.parse(body.recipe);
-      const extractedProv = (draft.extracted as { provenance?: { fetchedAt?: string; adapter?: string; adapterVersion?: string; extraction?: string } }).provenance ?? {};
-      const provenance = {
-        kind: "import",
-        adapter: extractedProv.adapter ?? "jsonld",
-        adapterVersion: extractedProv.adapterVersion ?? JSONLD_ADAPTER_VERSION,
-        // Video captions: read by heuristics or by the AI step, always reviewed before saving.
-        ...(extractedProv.extraction ? { extraction: extractedProv.extraction, reviewed: true } : {}),
-        parserVersion: source.parserVersion,
-        sourceKey: source.key,
-        sourceUrl: draft.canonicalUrl,
-        fetchedAt: extractedProv.fetchedAt ?? null,
-        importedAt: new Date().toISOString(),
-        sourceContentHash: draft.sourceContentHash,
-        draftId: draft.id,
-      };
+        const input = RecipeInput.parse(body.recipe);
+        const extractedProv = (draft.extracted as { provenance?: { fetchedAt?: string; adapter?: string; adapterVersion?: string; extraction?: string } }).provenance ?? {};
+        const provenance = {
+          kind: "import",
+          adapter: extractedProv.adapter ?? "jsonld",
+          adapterVersion: extractedProv.adapterVersion ?? JSONLD_ADAPTER_VERSION,
+          // Video captions: read by heuristics or by the AI step, always reviewed before saving.
+          ...(extractedProv.extraction ? { extraction: extractedProv.extraction, reviewed: true } : {}),
+          parserVersion: source.parserVersion,
+          sourceKey: source.key,
+          sourceUrl: draft.canonicalUrl,
+          fetchedAt: extractedProv.fetchedAt ?? null,
+          importedAt: new Date().toISOString(),
+          sourceContentHash: draft.sourceContentHash,
+          draftId: draft.id,
+        };
 
-      // Dedupe by canonical URL in the owner's scope (AC-08): an existing recipe gets a new revision.
-      const [existing] = await tx
-        .select({ id: s.recipes.id, slug: s.recipes.slug, currentVersionId: s.recipes.currentVersionId })
-        .from(s.recipes)
-        .where(and(eq(s.recipes.canonicalUrl, draft.canonicalUrl), eq(s.recipes.ownerPrincipalId, session.principalId)))
-        .for("update");
+        // Dedupe by canonical URL in the owner's scope (AC-08): an existing recipe gets a new revision.
+        const [existing] = await tx
+          .select({ id: s.recipes.id, slug: s.recipes.slug, currentVersionId: s.recipes.currentVersionId })
+          .from(s.recipes)
+          .where(and(eq(s.recipes.canonicalUrl, draft.canonicalUrl), eq(s.recipes.ownerPrincipalId, session.principalId)))
+          .for("update");
 
-      let recipeId: string;
-      let slug: string;
-      let outcome: CommitDraftResponse["outcome"];
-      if (existing) {
-        recipeId = existing.id;
-        const [current] = existing.currentVersionId
-          ? await tx.select({ hash: s.recipeVersions.contentHash }).from(s.recipeVersions).where(eq(s.recipeVersions.id, existing.currentVersionId))
-          : [];
-        if (current?.hash === recipeContentHash(input)) {
-          slug = existing.slug;
-          outcome = "unchanged";
+        let recipeId: string;
+        let slug: string;
+        let outcome: CommitDraftResponse["outcome"];
+        if (existing) {
+          recipeId = existing.id;
+          const [current] = existing.currentVersionId
+            ? await tx.select({ hash: s.recipeVersions.contentHash }).from(s.recipeVersions).where(eq(s.recipeVersions.id, existing.currentVersionId))
+            : [];
+          if (current?.hash === recipeContentHash(input)) {
+            slug = existing.slug;
+            outcome = "unchanged";
+          } else {
+            const [{ max } = { max: 0 }] = await tx
+              .select({ max: sql<number>`coalesce(max(${s.recipeVersions.revision}), 0)::int` })
+              .from(s.recipeVersions)
+              .where(eq(s.recipeVersions.recipeId, recipeId));
+            slug = slugify(input.title);
+            await tx.update(s.recipes).set({ version: sql`${s.recipes.version} + 1`, slug, updatedAt: sql`now()` }).where(eq(s.recipes.id, recipeId));
+            await saveRecipeVersion(tx, {
+              recipeId,
+              revision: max + 1,
+              input,
+              principalId: session.principalId,
+              author: draft.author,
+              imageUrl: draft.imageUrl,
+              imageAlt: input.title,
+              provenance,
+            });
+            outcome = "revised";
+          }
         } else {
-          const [{ max } = { max: 0 }] = await tx
-            .select({ max: sql<number>`coalesce(max(${s.recipeVersions.revision}), 0)::int` })
-            .from(s.recipeVersions)
-            .where(eq(s.recipeVersions.recipeId, recipeId));
+          // One public recipe per source page (docs/decisions.md, 18/12/2026): a later import of
+          // a page someone else saved links to theirs. The item says so in the batch.
+          const published = await publicRecipeForUrl(tx, draft.canonicalUrl);
+          if (published) {
+            if (draft.importItemId) await markInCatalog(tx, draft.importItemId, published.recipeId);
+            return { duplicateOf: published };
+          }
+          const [{ n } = { n: 0 }] = await tx
+            .select({ n: sql<number>`count(*)::int` })
+            .from(s.recipes)
+            .where(eq(s.recipes.ownerPrincipalId, session.principalId));
+          if (n >= RecipeLimits.privateRecipesPerPrincipal) {
+            throw new AppError(
+              409,
+              "LIMIT_REACHED",
+              `Hai raggiunto il limite di ${RecipeLimits.privateRecipesPerPrincipal} ricette personali. Eliminane qualcuna per aggiungerne altre.`,
+            );
+          }
           slug = slugify(input.title);
-          await tx.update(s.recipes).set({ version: sql`${s.recipes.version} + 1`, slug, updatedAt: sql`now()` }).where(eq(s.recipes.id, recipeId));
+          const [recipe] = await tx
+            .insert(s.recipes)
+            .values({
+              ownerPrincipalId: session.principalId,
+              // Saved imports are public, read-only for everyone but the importer (owner's
+              // decision, 18/12/2026; replaces spec §8.5 "private"). Photo hotlinked, never copied.
+              visibility: "public",
+              sourceId: draft.sourceId,
+              canonicalUrl: draft.canonicalUrl,
+              externalId: draft.externalId,
+              slug,
+              status: "ready",
+            })
+            .returning({ id: s.recipes.id });
+          recipeId = recipe!.id;
           await saveRecipeVersion(tx, {
             recipeId,
-            revision: max + 1,
+            revision: 1,
             input,
             principalId: session.principalId,
             author: draft.author,
@@ -452,59 +561,28 @@ export const importRoutes = new Hono<AppEnv>()
             imageAlt: input.title,
             provenance,
           });
-          outcome = "revised";
+          outcome = "created";
         }
-      } else {
-        const [{ n } = { n: 0 }] = await tx
-          .select({ n: sql<number>`count(*)::int` })
-          .from(s.recipes)
-          .where(eq(s.recipes.ownerPrincipalId, session.principalId));
-        if (n >= RecipeLimits.privateRecipesPerPrincipal) {
-          throw new AppError(
-            409,
-            "LIMIT_REACHED",
-            `Hai raggiunto il limite di ${RecipeLimits.privateRecipesPerPrincipal} ricette personali. Eliminane qualcuna per aggiungerne altre.`,
-          );
-        }
-        slug = slugify(input.title);
-        const [recipe] = await tx
-          .insert(s.recipes)
-          .values({
-            ownerPrincipalId: session.principalId,
-            // Imports are always private (spec §8.5): publishing is a separate operator action.
-            visibility: "private",
-            sourceId: draft.sourceId,
-            canonicalUrl: draft.canonicalUrl,
-            externalId: draft.externalId,
-            slug,
-            status: "ready",
-          })
-          .returning({ id: s.recipes.id });
-        recipeId = recipe!.id;
-        await saveRecipeVersion(tx, {
-          recipeId,
-          revision: 1,
-          input,
-          principalId: session.principalId,
-          author: draft.author,
-          imageUrl: draft.imageUrl,
-          imageAlt: input.title,
-          provenance,
-        });
-        outcome = "created";
-      }
 
-      await tx
-        .update(s.recipeDrafts)
-        .set({ status: "committed", recipe: body.recipe, committedRecipeId: recipeId, version: sql`${s.recipeDrafts.version} + 1`, updatedAt: sql`now()` })
-        .where(eq(s.recipeDrafts.id, id));
-      if (draft.importItemId) {
         await tx
-          .update(s.importItems)
-          .set({ status: "imported", recipeId, errorCode: null, errorMessage: null, updatedAt: sql`now()` })
-          .where(eq(s.importItems.id, draft.importItemId));
-      }
-      return { recipeId, slug, outcome };
-    });
+          .update(s.recipeDrafts)
+          .set({ status: "committed", recipe: body.recipe, committedRecipeId: recipeId, version: sql`${s.recipeDrafts.version} + 1`, updatedAt: sql`now()` })
+          .where(eq(s.recipeDrafts.id, id));
+        if (draft.importItemId) {
+          await tx
+            .update(s.importItems)
+            .set({ status: "imported", recipeId, errorCode: null, errorMessage: null, updatedAt: sql`now()` })
+            .where(eq(s.importItems.id, draft.importItemId));
+        }
+        return { recipeId, slug, outcome };
+      });
+    } catch (err) {
+      if (!isPublicUrlConflict(err)) throw err;
+      const published = await publicRecipeForUrl(db, pre.draft.canonicalUrl);
+      if (!published) throw err;
+      if (pre.draft.importItemId) await markInCatalog(db, pre.draft.importItemId, published.recipeId);
+      response = { duplicateOf: published };
+    }
+    if ("duplicateOf" in response) throw inCatalog(response.duplicateOf);
     return c.json(response, response.outcome === "created" ? 201 : 200);
   });

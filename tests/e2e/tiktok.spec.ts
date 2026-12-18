@@ -4,10 +4,12 @@ import { signIn } from "./account.ts";
 // A TikTok share link, resolved and read through the public oEmbed answer
 // served by tests/e2e/fixture-server.mjs (IMPORT_TEST_UPSTREAM). No video,
 // image or page is downloaded; the draft keeps the link and the caption.
-const SHORT = "https://vm.tiktok.com/ZSE2Etest/";
-const VIDEO = "https://www.tiktok.com/@cuoca.e2e/video/7300000000000000042";
+// A video of its own for each run: saved imports are public and one per video.
+const RUN = String(Date.now() % 1e12);
+const SHORT = `https://vm.tiktok.com/ZSE2E${RUN}/`;
+const VIDEO = `https://www.tiktok.com/@cuoca.e2e/video/7300${RUN.padStart(15, "0")}`;
 
-test("TikTok link → draft from the caption → private recipe crediting the video", async ({ page }) => {
+test("TikTok link → draft from the caption → public recipe crediting the video", async ({ page }) => {
   await signIn(page, "/importa");
   await expect(page.getByText(/Per TikTok incolla il link del video/)).toBeVisible();
   await page.getByLabel("Incolla i link").fill(SHORT);
@@ -25,8 +27,9 @@ test("TikTok link → draft from the caption → private recipe crediting the vi
   await expect(page.getByLabel("Ingredienti, uno per riga")).toHaveValue(/200 ml di panna fresca/);
   await expect(page.locator("video, iframe")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Salva nelle mie ricette" }).click();
+  await page.getByRole("button", { name: "Salva nel catalogo" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /Crema al caffè/ })).toBeVisible();
-  await expect(page.getByText(/Da TikTok · @cuoca\.e2e · video originale · importata, visibile solo a te/)).toBeVisible();
+  await expect(page.getByText(/Da TikTok · @cuoca\.e2e · video originale · importata da te/)).toBeVisible();
+  await expect(page.getByText("Pubblica", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "video originale" })).toHaveAttribute("href", VIDEO);
 });

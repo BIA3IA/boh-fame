@@ -1,4 +1,4 @@
-import type { RecipeList, RoomView } from "@boh/contracts";
+import { isPublicVisibility, type RecipeList, type RoomView } from "@boh/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -144,7 +144,7 @@ function ShareRecipes({ room }: { room: RoomView }) {
   const unshare = useRoomAction(room.id, (versionId: string) => api<RoomView>(`/rooms/${room.id}/recipes/${versionId}`, { method: "DELETE" }));
   const mine = room.sharedRecipes.filter((r) => r.mine);
   const sharedIds = new Set(mine.map((r) => r.recipeId));
-  const candidates = (own.data?.items ?? []).filter((r) => r.visibility !== "public_curated" && !sharedIds.has(r.id));
+  const candidates = (own.data?.items ?? []).filter((r) => !isPublicVisibility(r.visibility) && !sharedIds.has(r.id));
   if (mine.length === 0 && candidates.length === 0) return <p className={f.hint}>Non hai ricette tue da condividere.</p>;
   return (
     <div className={styles.stack}>

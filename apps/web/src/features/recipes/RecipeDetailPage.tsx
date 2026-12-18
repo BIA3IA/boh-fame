@@ -1,4 +1,4 @@
-import { ATTRIBUTE_LABELS, CATEGORY_LABELS, DIFFICULTY_LABELS, OCCASION_LABELS, type RecipeDetail } from "@boh/contracts";
+import { ATTRIBUTE_LABELS, CATEGORY_LABELS, DIFFICULTY_LABELS, isPublicVisibility, OCCASION_LABELS, type RecipeDetail } from "@boh/contracts";
 import { D, formatNumberIt, scaleFactor } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
@@ -23,8 +23,9 @@ const UNIT_WORD = { servings: ["persona", "persone"], pieces: ["pezzo", "pezzi"]
 const STEP = { servings: 1, pieces: 1, weight: 50, unknown: 1 } as const;
 
 export function Attribution({ r }: { r: RecipeDetail }) {
-  if (r.isOwn && r.attribution.sourceKey === "own") return <p className={styles.attribution}>La tua ricetta · visibile solo a te</p>;
-  if (r.attribution.sourceKey === "boh-fame") return <p className={styles.attribution}>Ricetta originale di Boh, fame.</p>;
+  if (r.isOwn && r.attribution.sourceKey === "own") return <p className={styles.attribution}>La tua ricetta</p>;
+  if (r.attribution.sourceKey === "own") return <p className={styles.attribution}>Scritta da una persona che usa Boh, fame.</p>;
+  if (r.attribution.sourceKey === "boh-fame") return <p className={styles.attribution}>Ricetta di prova di Boh, fame.</p>;
   // Imported recipes always credit the source, the author and the original link (spec §8.5).
   return (
     <p className={styles.attribution}>
@@ -38,7 +39,7 @@ export function Attribution({ r }: { r: RecipeDetail }) {
           </a>
         </>
       ) : null}
-      {r.isOwn ? " · importata, visibile solo a te" : null}
+      {r.isOwn ? " · importata da te" : null}
     </p>
   );
 }
@@ -159,7 +160,7 @@ export function RecipeDetailPage() {
       return (
         <Reading>
           <PageHeader title="Una tua ricetta" />
-          <SignInPanel title={GATES.recipes.title}>{GATES.recipes.text}</SignInPanel>
+          <SignInPanel title={GATES.recipes.title} art={GATES.recipes.art}>{GATES.recipes.text}</SignInPanel>
         </Reading>
       );
     }
@@ -193,6 +194,14 @@ export function RecipeDetailPage() {
         ) : null}
         <Attribution r={r} />
         <div className={styles.tags}>
+          {/* Only the owner needs to know who else reads it (docs/decisions.md, 18/12/2026). */}
+          {r.isOwn ? (
+            isPublicVisibility(r.visibility) ? (
+              <Badge tone="success">Pubblica</Badge>
+            ) : (
+              <Badge>Solo per te</Badge>
+            )
+          ) : null}
           {r.categories.map((c) => (
             <Badge key={c}>{CATEGORY_LABELS[c]}</Badge>
           ))}
