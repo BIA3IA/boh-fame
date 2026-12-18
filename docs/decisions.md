@@ -1306,6 +1306,7 @@ condivisa (#43).
     sola in «Da ricomprare»;
   - la data proposta è la più prudente del catalogo; quella stampata vince;
   - nella lista sono già selezionate solo le voci da un fatto o da una stima con fiducia alta.
-- Le stime («Sta finendo» per stima, domande) si accendono solo quando la simulazione del §9
-  raggiunge gli obiettivi. Ogni passo dell'implementazione aggiunge qui la sua voce, con i valori
+- «Sta finendo» per stima e le domande «in bilico» si accendono solo quando la simulazione del §9
+  raggiunge gli obiettivi; le parti fatte solo di fatti (eventi, «Da ricomprare» da finito o sotto
+  soglia, date proposte) non aspettano. Ogni passo dell'implementazione aggiunge qui la sua voce, con i valori
   regolati e gli scostamenti dal documento.
