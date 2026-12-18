@@ -67,6 +67,9 @@ test("import → review → commit: an imported recipe is public, credits its so
   const notice = otherPage.getByRole("alert").filter({ hasText: "C'è già" });
   await expect(notice).toBeVisible();
   await notice.getByRole("link", { name: "apri la ricetta" }).click();
-  await expect(otherPage).toHaveURL(new RegExp(`${new URL(recipeUrl).pathname}$`));
+  // The notice links the recipe by its id (the 409 carries no slug): the same recipe, with or without it.
+  const recipeId = new URL(recipeUrl).pathname.split("/")[2]!;
+  await expect(otherPage).toHaveURL(new RegExp(`/ricette/${recipeId}(/[^/]+)?$`));
+  await expect(otherPage.getByRole("heading", { level: 1, name: "Pasta al pomodoro della E2E" })).toBeVisible();
   await other.close();
 });
