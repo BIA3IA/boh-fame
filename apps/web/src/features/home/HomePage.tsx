@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { ArrowRight, Carrot, ChevronRight, FerrisWheel, ShoppingBasket, Shuffle, Soup, Timer, Vote, Wallet } from "lucide-react";
+import { ArrowRight, Carrot, ChevronRight, ShoppingBasket, Shuffle, Soup, Timer, Wallet } from "lucide-react";
 import { ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
+import { MovingVote, MovingWheel } from "../../components/ui/MovingIcons.tsx";
 import { listsQuery } from "../../lib/queries.ts";
 import { hasDecideHistory } from "../decide/session.ts";
 import styles from "./HomePage.module.css";
@@ -19,18 +20,18 @@ const PRESETS = [
   { to: "/ricette", title: "Ho voglia di…", icon: Soup },
 ] as const;
 
-/** Deciding with other people: the two room modes, on the plum band. */
+/** Deciding with other people: the two room modes, on the plum band, with icons that move. */
 const TOGETHER = [
-  { to: "/gruppi", title: "Decidiamo insieme", hint: "Ognuno vota, vince chi mette d'accordo.", icon: Vote },
-  { to: "/gruppi?modo=ruota", title: "Ruota della fortuna", hint: "Ognuno mette un piatto, la ruota decide.", icon: FerrisWheel },
+  { to: "/gruppi", title: "Decidiamo insieme", hint: "Ognuno vota, vince chi mette d'accordo.", icon: MovingVote },
+  { to: "/gruppi?modo=ruota", title: "Ruota della fortuna", hint: "Ognuno mette un piatto, la ruota decide.", icon: MovingWheel },
 ] as const;
 
-type Row = { to: string; title: string; hint: string; icon: typeof Vote };
+type Row = { to: string; title: string; hint: string; icon: typeof MovingVote };
 
 function RowLink({ row }: { row: Row }) {
   return (
     <Link to={row.to} className={styles.row}>
-      <Icon as={row.icon} size={24} className={styles.rowIcon} />
+      <row.icon size={24} className={styles.rowIcon} />
       <span className={styles.rowText}>
         <span className={styles.rowTitle}>{row.title}</span>
         <span className={styles.rowHint}>{row.hint}</span>

@@ -866,3 +866,14 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
 - **Negozio**: i prodotti vanno in due colonne sopra i 900 px, con il prezzo sempre accanto al nome.
 - **Home**: le schede del carosello si allineano ai bordi del contenuto (prima rientravano di 9 px).
 
+## Le icone dei gruppi si muovono (18/12/2026)
+
+- **Cosa**: nella fascia viola della home, «Ruota della fortuna» e «Decidiamo insieme» hanno
+  icone che si muovono di continuo. La ruota gira (un giro ogni 6 s); l'urna apre e chiude il
+  coperchio e poi si disegna il segno di spunta, che svanisce prima del voto dopo (2,4 s). La
+  proprietaria: «la ruota gira, il tick compare… si apre si chiude».
+- **Come**: `components/ui/MovingIcons.tsx` ridisegna le due icone Lucide (`Vote`,
+  `FerrisWheel`) con le parti che si muovono separate. La ruota diventa un cerchio intero con
+  sei raggi, perché un arco aperto che gira si vede rompersi. Stessa griglia di 24 px, tratto di
+  1,75 px e `currentColor`. Solo `transform`, `opacity` e il tratteggio del segno di spunta; con
+  «riduci movimento» stanno ferme e mostrano il disegno intero.

@@ -1,0 +1,96 @@
+/* Icons that move (MovingIcons.tsx). Only transform, opacity and the tick's dash move.
+   At rest, and with reduced motion, each shows the whole Lucide-like drawing. */
+.icon {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+
+.icon * {
+  transform-box: view-box;
+}
+
+/* The lid turns on its left hinge (5, 7). */
+.lid {
+  transform-origin: 5px 7px;
+}
+
+.tick {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 0;
+}
+
+.wheel {
+  transform-origin: 12px 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Longhands only: a shorthand without a name is minified to `animation: none`. */
+  .lid,
+  .tick {
+    animation-duration: 2.4s;
+    animation-iteration-count: infinite;
+    animation-timing-function: ease-in-out;
+  }
+
+  .lid {
+    animation-name: lid;
+  }
+
+  .tick {
+    animation-name: tick;
+  }
+
+  .wheel {
+    animation-name: wheel;
+    animation-duration: 6s;
+    animation-iteration-count: infinite;
+    animation-timing-function: linear;
+  }
+}
+
+/* The lid opens and closes, then the tick is drawn, stays, and fades before the next vote. */
+@keyframes lid {
+  0% {
+    transform: none;
+  }
+  12%,
+  22% {
+    transform: rotate(-28deg);
+  }
+  34%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes tick {
+  0%,
+  34% {
+    opacity: 0;
+    stroke-dashoffset: 1;
+  }
+  34.01% {
+    opacity: 1;
+    stroke-dashoffset: 1;
+  }
+  56%,
+  86% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  96%,
+  100% {
+    opacity: 0;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes wheel {
+  from {
+    transform: none;
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
