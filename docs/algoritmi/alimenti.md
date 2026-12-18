@@ -8,8 +8,11 @@ non sul testo delle righe. Se «2 spicchi d'aglio», «aglio 10 g» e «1 testa 
 diventano lo stesso alimento con unità convertibili, la lista non somma, la dispensa non
 scala e il prezzo non si trova. Questo documento decide come ci arriviamo.
 
-Riferimenti: spec §7.4 (resa), §9 (normalizzazione), §10 (dispensa), §12 (costi), §19.3
-(tabelle).
+Riferimenti: spec §7.4 (resa), §8.4 (stati e fiducia), §9 (normalizzazione), §10 (dispensa),
+§12 (costi), §19.3 (tabelle).
+
+**Una regola sopra tutte**: le allergie. Nessuna scelta di questo documento (sinonimi, regole,
+famiglie, unioni, conferme) può far sparire un allergene da una riga. Le regole sono al §7.1.
 
 ## 1. Parole
 
@@ -17,7 +20,7 @@ Riferimenti: spec §7.4 (resa), §9 (normalizzazione), §10 (dispensa), §12 (co
 |---|---|---|
 | **Riga** | Il testo di una ricetta: «250 g di pomodorini datterini, lavati» | `recipe_ingredients` |
 | **Alimento** | Una cosa da mangiare, senza marca: «pomodoro datterino» | `ingredients` |
-| **Unità** | Come si misura: g, ml, pezzo, spicchio, cucchiaio, q.b. | enum `unit` + `CULINARY_UNITS` nel parser |
+| **Unità** | Come si misura: g, ml, pezzo, spicchio, cucchiaio, q.b. | enum `unit` + `CULINARY_UNITS` nel lettore |
 | **Conversione** | Il passaggio da un'unità all'altra, con la sua provenienza | `unit_conversions` |
 | **Prodotto** | Una confezione vera in un negozio, con il suo codice a barre | `products`, `product_matches` |
 
@@ -26,40 +29,56 @@ Le tabelle restano con i nomi inglesi di oggi: nel testo diciamo «alimento», n
 
 ## 2. Cosa c'è già
 
-Il documento parte da qui, non da zero.
+Il documento parte da `main` (ddc2f5a), non da zero.
 
-- **126 alimenti** con sinonimi rivisti in `packages/db/seed-data/ingredients.json`, ciascuno
-  con una dimensione di base (massa, volume o conteggio).
+- **126 alimenti** con sinonimi in `packages/db/seed-data/ingredients.json`, ciascuno con una
+  dimensione di base (massa, volume o conteggio).
 - **24 conversioni** scritte a mano in `seed-data/unit-conversions.json`, ognuna con la sua
-  provenienza: cucchiaio d'olio 10 ml, spicchio d'aglio 0,1 teste, patata 200 g. L'uovo non c'è.
+  provenienza: cucchiaio d'olio 10 ml, cucchiaio di latte 15 ml, spicchio d'aglio 0,1 teste,
+  patata 200 g. L'uovo non c'è.
+- **Il seed dei sinonimi** (`seedIngredients` in `packages/db/src/seed/catalog.ts`) li inserisce
+  e basta: un sinonimo tolto dal file resta nel database di produzione.
 - **Il lettore di righe** `packages/domain/src/ingredient-line.ts`: virgola decimale,
   frazioni, ½, intervalli, «q.b.», «facoltativo», 35 unità culinarie e la confezione con
   peso («1 bustina di lievito (16 g)» diventa 16 g).
 - **L'abbinamento** in `packages/db/src/recipes/resolve.ts`: solo per sinonimo esatto. Un
   sinonimo con un solo alimento dà `inferred`; con più alimenti la riga resta `unresolved` con i
   candidati; la scelta della persona dà `confirmed`. Nessuna ricerca approssimata.
-- **Il motore dei costi** converte tra dimensioni solo con una conversione registrata; senza,
-  la riga resta «unità non convertibile» (`packages/domain/src/cost/engine.ts`).
+- **Il motore dei costi** converte tra dimensioni solo con una conversione registrata, nei due
+  sensi; senza, la riga resta «unità non convertibile» (`packages/domain/src/cost/engine.ts`).
 - **I reparti** sono una mappa nel codice (`packages/domain/src/lists/departments.ts`), non un
   dato dell'alimento.
-- **In arrivo**:
-  - la PR #37 aggiunge `ingredients.season_months` (migrazione `0009_ingredient-season`);
-  - il ramo `feat/allergies-solo-wheel` (#24) aggiunge `ingredients.allergens`,
-    `ingredients.may_contain` e `avoided_ingredients` (migrazione `0009_allergies`).
+- **Uova, tuorli e albumi**: oggi sono legati solo dai **prodotti** dimostrativi
+  (`packages/db/src/seed/demo.ts`: la confezione «6 uova» copre uovo, tuorlo e albume), non da un
+  legame tra alimenti.
+- **In arrivo**, tre PR aperte con una migrazione numero **0009**:
+  - PR #37: `0009_ingredient-season` (`ingredients.season_months`);
+  - PR #46: `0009_allergies` (`ingredients.allergens`, `ingredients.may_contain`,
+    `avoided_ingredients`, e la funzione `allergensInName` che riconosce gli allergeni dalle
+    parole di una riga);
+  - PR #48: `0009_provider-mapping-code`.
 
-  Hanno lo **stesso numero di migrazione**: chi entra per secondo deve rigenerare la sua come
-  `0010`.
+  Solo una può restare 0009. Le altre vanno **rigenerate** dopo il rebase (`pnpm db:generate`),
+  non rinominate: drizzle tiene il numero anche in `meta/_journal.json` e nello snapshot.
 
-Dove il lettore di oggi sbaglia, su righe vere:
+### Dove il lettore di oggi sbaglia
 
 | Riga | Oggi | Problema |
 |---|---|---|
 | `aglio 10 g` | nome «aglio 10 g», quantità non indicata | la quantità dopo il nome non si legge |
+| `zuchine 300 g` | nessun abbinamento | refuso, e quantità dopo il nome |
 | `1 testa d'aglio` | 1 pezzo di «testa d'aglio» | «testa» non è un'unità, e «testa d'aglio» non è un sinonimo |
 | `sale e pepe q.b.` | un alimento «sale e pepe» | sono due alimenti |
-| `il succo di mezzo limone` | nome intero, quantità non indicata | la parte («succo di») nasconde la quantità |
 | `2 uova + 1 tuorlo` | 2 pezzi di «uova + 1 tuorlo» | sono due righe |
-| `zuchine 300 g` | nessun abbinamento | refuso e quantità dopo il nome |
+| `il succo di mezzo limone` | nome intero, quantità non indicata | la parte («succo di») nasconde la quantità |
+| `un cucchiaio raso di zucchero` | il cucchiaio si perde | «raso», «colmo», «abbondante», «scarso» vanno nella nota |
+| `1 cucchiaio e mezzo di olio` | il cucchiaio si perde | «e mezzo» dopo l'unità non si legge |
+| `un uovo e mezzo` | 1 pezzo di «uovo e mezzo» | «e mezzo» dopo il nome non si legge |
+| `2/3 uova` | 0,67 uova | con un alimento che si conta è un intervallo, da 2 a 3 |
+| `1 noce di cocco` | 1 «noce» di cocco | «noce» qui è l'alimento, non l'unità |
+| `2 filetti di acciuga` | oggi va, perché «filetti di acciuga» è un sinonimo | aggiungendo l'unità «filetto» si rompe: resta «acciuga», che non è un sinonimo |
+
+Tutte queste righe entrano nel corpus (§9).
 
 ## 3. Il catalogo degli alimenti
 
@@ -69,116 +88,157 @@ Dove il lettore di oggi sbaglia, su righe vere:
 |---|---|---|
 | `key` | `aglio` | stabile, mai riusata |
 | nome | aglio | singolare, minuscolo |
-| **plurale** | — (aglio), uova (uovo) | nuovo: per scrivere «1 uovo», «2 uova» quando si scala |
+| **plurale** | uova (per uovo) | nuovo: per scrivere «1 uovo», «2 uova» quando si scala |
 | dimensione di base | conteggio | la quantità di riferimento per spesa e dispensa |
-| **famiglia** (`parent_id`) | `aglio` → `ortaggi` | nuovo, vedi 3.2 |
+| **famiglia** (`parent_id`) | `latte-intero` → `latte` | nuovo, vedi 3.2 |
+| **varietà dichiarate** | per pomodoro: cuore di bue, ramato, San Marzano | nuovo, vedi 6.3 |
 | **reparto** | ortofrutta | nuovo come dato; oggi è nel codice |
-| allergeni, «può contenere» | `[]`, `[]` | dal ramo di #24 |
-| mesi di stagione | `[6,7,8,9]` o `null` | dalla PR #37 |
-| **durata** | frigo 3–5 giorni dopo l'apertura | nuovo, vedi §7 |
-| **base** | sì per sale e olio | nuovo, vedi §7 |
-| **stato** | `approved`, `pending`, `merged` | nuovo, vedi 3.4 |
-| **proprietario** | `null` = pubblico | nuovo, vedi 3.4 |
-| **riferimenti esterni** | `{"wikidata": "Q…"}` | nuovo, solo per tracciare da dove viene un sinonimo |
+| allergeni, «può contenere» | `[]`, `[]` | dalla PR #46 |
+| **vegetariano, vegano** | sì / no / non rivisto | nuovo, vedi 7.6 |
+| mesi di stagione | `[6,7,8,9]` o vuoto | dalla PR #37 |
+| **durata** | in frigo 3–5 giorni dopo l'apertura | nuovo, vedi 7.4 |
+| **base** | sì per sale e olio | nuovo, vedi 7.5 |
+| **stato** | approvato, in attesa, unito | nuovo, vedi 3.4 e 3.6 |
+| **proprietario** | nessuno = pubblico | nuovo, vedi 3.4 |
+| **riferimenti esterni** | Wikidata `Q…` | nuovo, solo per sapere da dove viene un sinonimo |
 
 ### 3.2 Famiglie: un albero, non etichette
 
 Mealie dà a ogni alimento un'**etichetta**, che fa sia da reparto del negozio sia da gruppo. Da
-noi le due cose vanno separate, perché non coincidono: il salmone fresco sta al banco del pesce,
-quello surgelato in surgelati, ma è sempre pesce.
+noi le due cose restano separate, perché non coincidono: il salmone fresco sta al banco del
+pesce, quello surgelato nei surgelati, ma è sempre pesce.
 
-- **Reparto**: dove si compra. Uno per alimento, con eccezione possibile sul prodotto
-  (piselli surgelati o in scatola).
+- **Reparto**: dove si compra. Uno per alimento; un prodotto può avere il suo (piselli surgelati
+  o in scatola).
 - **Famiglia**: cosa è. Un alimento può avere un genitore, e il genitore un altro genitore.
-
-Esempio:
 
 ```text
 latte
 ├── latte intero
 ├── latte parzialmente scremato
 └── latte senza lattosio
-pesce
-├── salmone
-├── tonno
-└── acciughe
+farina
+├── farina 00
+├── farina 0
+└── farina di mandorle     (famiglia sì, ma NON copre «farina»: ha la frutta a guscio)
 ```
 
 Regole:
 
-- Una riga sul genitore accetta i figli: «200 ml di latte» si copre con latte intero o
-  parzialmente scremato. È quello che il motore già sa fare con `acceptedIngredientIds`.
+- **Una riga sul genitore accetta i figli accettati**: «200 ml di latte» si copre con latte
+  intero o parzialmente scremato. È quello che il motore già sa fare con `acceptedIngredientIds`.
+- **Un figlio è accettato dal genitore solo se non ha allergeni in più**, né certi né «può
+  contenere». La farina di mandorle sta nella famiglia «farina» (serve a «non mangio...» e ai
+  raggruppamenti), ma non copre una riga «farina». Lo stesso per il gianduia rispetto al
+  cioccolato. Il seed lo controlla e segna da solo i figli non accettati; un controllo nei test
+  impedisce di cambiarlo a mano.
 - Una riga sul figlio non accetta il genitore né i fratelli: «latte intero» non si copre con
   «latte parzialmente scremato».
-- Nella dispensa si usa prima il lotto più preciso (spec §10.4).
-- «Non mangio pesce» (#24) vale per tutta la famiglia.
+- **Dispensa** (spec §10.4): un lotto copre un requisito solo se l'alimento è lo stesso o un figlio
+  accettato. Si usa prima il lotto più preciso.
+- **«Non mangio pesce»** (#24) vale per tutta la famiglia, figli accettati e no.
 - **Le alternative non sono famiglie**: latte e bevanda di soia non hanno un genitore comune
   (spec §9.3). Le sostituzioni restano scelte esplicite.
-- Gli allergeni di un genitore valgono per tutti i figli. Un figlio non può averne meno del
-  genitore; il seed lo controlla.
 
 ### 3.3 Da dove nasce la lista di base
 
-Abbiamo controllato il 18/12/2026 le fonti candidate, leggendo le loro condizioni:
+Le fonti candidate, con le loro condizioni lette il 18/12/2026:
 
-| Fonte | Licenza verificata | Cosa ci dà | Verdetto |
+| Fonte | Cosa dicono le condizioni | Cosa ci dà | Verdetto |
 |---|---|---|---|
 | **Lista nostra** (126 voci oggi) | nostra | nomi, sinonimi, conversioni con provenienza | **è la base** |
-| **Wikidata** | **CC0**, pubblico dominio (pagina `Wikidata:Licensing`: tutti i dati strutturati sono CC0) | nomi italiani e «noto anche come» per migliaia di alimenti | **sì, come aiuto** per proporre sinonimi; ogni sinonimo lo rivediamo noi |
-| **USDA FoodData Central** | **CC0** (pagina principale di fdc.nal.usda.gov: «public domain… CC0 1.0»; chiedono di citarli) | pesi delle porzioni («1 large egg = 50 g»), densità | **sì, come aiuto** per pesi e densità, con la provenienza su ogni conversione |
-| **Reg. (UE) 1169/2011, allegato II** (EUR-Lex) | riuso consentito (Decisione 2011/833/UE; contenuti EUR-Lex in CC BY 4.0) | i 14 allergeni e le loro eccezioni | **sì**, è già la base di #24 |
-| **Open Food Facts, tassonomie** (`ingredients.txt`, `allergens.txt`) | il database è **ODbL**, che è *share-alike*; i file delle tassonomie stanno in un repository **AGPL-3.0** e il loro README non indica una licenza dei dati | nomi in molte lingue, allergeni | **no come base**. La licenza non è chiara, e con l'ODbL il nostro catalogo diventerebbe un database derivato da pubblicare con la stessa licenza |
-| **CREA, tabelle di composizione** (alimentinutrizione.it) | nessuna licenza di riuso trovata | nomi italiani, valori nutrizionali | **no**: senza licenza non si riusa |
+| **Wikidata** | **CC0**, pubblico dominio: lo dice `Wikidata:Licensing` per i dati, compresi i **lessemi** (le forme delle parole, plurali compresi) | nomi italiani, «noto anche come», plurali | **sì, come aiuto** per proporre sinonimi e plurali, che rivediamo noi |
+| **USDA FoodData Central** | **CC0** (fdc.nal.usda.gov); chiedono di citarli come fonte | pesi delle porzioni, densità | **sì, come aiuto** per pesi e densità; la provenienza va su ogni conversione |
+| **USDA FSIS FoodKeeper** (catalog.data.gov) | opera del governo federale USA, quindi pubblico dominio negli USA (17 U.S.C. §105); il catalogo non indica altre licenze | quanto dura un alimento in frigo, dispensa e freezer | **sì, come aiuto** per le durate. Sono consigli americani: li adattiamo e li rendiamo più prudenti |
+| **Reg. (UE) 1169/2011, allegato II** (EUR-Lex) | riuso consentito (Decisione 2011/833/UE); i contenuti EUR-Lex sono **CC BY 4.0**: citare la fonte e dire cosa abbiamo cambiato | i 14 allergeni e le loro eccezioni | **sì**, è già la base della PR #46 |
+| **CREA, tabelle di composizione** (alimentinutrizione.it) | le note del sito: dati e testi «non possono essere copiati… senza una chiara indicazione della fonte originale». Quindi si possono riprendere citando la fonte; c'è anche il principio dei dati aperti per default della PA (art. 52, c. 2, D.Lgs. 82/2005). Non dicono niente sulle opere derivate | nomi italiani, pensati per la nutrizione («Bufalo, solo tessuto muscolare, crudo») | **possibile, come aiuto per i nomi**, citando CREA. Domanda 1 |
+| **Open Food Facts, tassonomie** (`ingredients.txt`, `allergens.txt`) | il database è **ODbL**, *share-alike*: un database derivato e usato in pubblico va ripubblicato con la stessa licenza. I file delle tassonomie stanno in un repository **AGPL-3.0**, e il loro README non indica una licenza dei dati | nomi in molte lingue, allergeni | **no come base**: il nostro catalogo è un database pubblico, e diventerebbe un derivato ODbL |
 
 Proposta:
 
 1. **La base resta la lista nostra**, scritta e rivista a mano. Va portata da 126 a circa
    **400 alimenti**, quelli che servono davvero.
-2. **Quali 400**: li sceglie la frequenza. Contiamo i nomi non riconosciuti nelle ricette salvate
-   (solo i conteggi per nome, nessun dato personale) e aggiungiamo prima i più frequenti.
-3. **Wikidata e USDA** sono solo aiuti: uno script, lanciato a mano fuori dal sito, propone sinonimi
-   e pesi in un file. Noi li rivediamo e li copiamo nel seed con la provenienza. Il sito non chiama
-   mai queste fonti.
-4. **`docs/sources.md`** riceve una sezione «Alimenti e unità» con le tre fonti, la licenza,
+2. **Quali 400**: li sceglie la frequenza nelle ricette salvate, che sono dati veri. **I conteggi
+   li lancia Bianca**, con uno script che produce solo nomi e numeri. Agli agenti arriva quella
+   lista, dopo che Bianca l'ha guardata.
+3. **Wikidata, USDA, FoodKeeper ed eventualmente CREA** sono solo aiuti: uno script, lanciato a
+   mano fuori dal sito, propone sinonimi, plurali, pesi e durate in un file. Noi li rivediamo e
+   li copiamo nel seed con la provenienza. Il sito non chiama mai queste fonti.
+4. **`docs/sources.md`** riceve una sezione «Alimenti e unità» con le fonti usate, la licenza,
    la data della verifica e il modo di citarle (AGENTS.md: nessuna fonte senza evidenza).
 
-Open Food Facts resta la fonte dei **prodotti** per il codice a barre (#33), con l'attribuzione
-ODbL già descritta in `docs/sources.md` per Open Prices. Il legame prodotto → alimento lo
-scriviamo noi (§10).
+Open Food Facts resta la fonte dei **prodotti** per il codice a barre (#33). Vale la stessa
+lettura dell'ODbL già scritta in `docs/sources.md` (sezione Open Prices, «Licenza e come la
+rispettiamo»): un risultato mostrato con l'attribuzione è un «Produced Work», mentre il database
+dei prodotti non va mescolato con dati non liberi. Il legame prodotto → alimento lo scriviamo
+noi (§11).
 
 ### 3.4 Come cresce, e chi lo cambia
 
 - **Il catalogo pubblico** lo cambia solo l'operatrice (oggi Bianca, principal `operator`): nuovi
   alimenti, sinonimi pubblici, conversioni, unioni.
-- **Chi importa una ricetta** può, nella revisione:
-  - scegliere un alimento esistente per una riga. Diventa un **sinonimo privato** suo (spec
-    §9.6): la prossima volta, per chi l'ha scelto, «zuchine» è già zucchina;
-  - lasciare la riga non riconosciuta. La ricetta si salva lo stesso; quella riga non entra nei
-    costi, e le allergie la trattano come «da controllare»;
-  - **proporre un alimento nuovo**, se Bianca lo vuole (domanda 3). Nasce `pending` e privato,
-    vale subito nelle sue ricette, e diventa pubblico solo con l'ok dell'operatrice.
-- **La coda «Nomi non riconosciuti»**, per l'operatrice: i nomi delle righe `unresolved`,
-  raggruppati e contati, con due esempi ciascuno. È una query, non una tabella nuova.
+- **Le ricette pubbliche usano solo alimenti pubblici e approvati.** Gli import salvati sono
+  pubblici (AGENTS.md), quindi una loro riga non può puntare a un alimento privato o in attesa.
+- **Chi importa o scrive una ricetta**, nella revisione:
+  - **sceglie un alimento esistente per una riga**. La scelta vale per quella riga. Diventa anche
+    un **sinonimo privato** suo, così la prossima volta «zuchine» per chi l'ha scelto è già
+    zucchina. Eccezione: dopo un avviso sugli allergeni (6.5) non si impara niente;
+  - **lascia la riga non riconosciuta**. La ricetta si salva lo stesso. Quella riga non entra nei
+    costi, e per le allergie la ricetta è «da controllare»;
+  - **propone un alimento nuovo**, se Bianca lo vuole (domanda 3). Nasce in attesa e privato, e
+    vale subito nelle ricette **private** di chi l'ha proposto. Diventa pubblico solo con l'ok
+    dell'operatrice.
+- **Chi guarda la ricetta pubblica di un altro** e corregge un abbinamento: la correzione vale
+  **solo per sé** (nei suoi costi e nelle sue liste), salvata a parte, senza toccare la ricetta.
+  Diventa anche una **proposta** nella coda dell'operatrice. La mappatura pubblica non cambia mai
+  da sola (spec §9.6). Domanda 13.
+- **La coda «Nomi non riconosciuti»**, per l'operatrice: i nomi delle righe non riconosciute,
+  raggruppati e contati. Gli esempi mostrati vengono **solo dalle ricette pubbliche**. È una
+  query, non una tabella nuova.
 - **La promozione dei sinonimi**: quando due persone diverse scelgono in privato lo stesso
   sinonimo per lo stesso alimento, il sinonimo compare nella coda come proposta pubblica. Non
   diventa mai pubblico da solo.
 
-### 3.5 Unire i doppioni
+### 3.5 Il seed dei sinonimi
+
+Oggi il seed aggiunge e non toglie mai. Per poter correggere un sinonimo sbagliato:
+
+- ogni sinonimo pubblico ha una **provenienza**: `seed`, `operatore`, `utente`, `wikidata`
+  (4.3);
+- una migrazione segna `seed` i sinonimi pubblici che oggi sono nel file;
+- il seed **cancella i sinonimi pubblici `seed` che non sono più nel file**. Non tocca quelli
+  dell'operatrice né quelli privati.
+
+Questo deve uscire **nello stesso rilascio** che crea i genitori nuovi. Esempio: «latte» oggi è
+sinonimo di `latte-intero`. Se nasce l'alimento «latte» senza togliere quel sinonimo, «latte»
+punta a due alimenti, e ogni riga «latte» diventa non riconosciuta.
+
+### 3.6 Unire i doppioni
 
 Due alimenti che sono la stessa cosa («pomodorino» e «pomodoro ciliegino»):
 
-1. **Trovarli**: la coda dell'operatrice mostra le coppie sospette, cioè stesso nome una volta
-   tolto il plurale, un sinonimo in comune, o nomi molto simili.
-2. **Unire = reindirizzare.** L'alimento tolto resta nel database con `status = merged` e
-   `merged_into_id`. Chi legge segue il rimando. Così:
-   - le revisioni delle ricette e i preventivi, che sono immutabili, non si riscrivono;
-   - si può annullare finché il rimando c'è.
-3. **Spostare** sinonimi, conversioni, abbinamenti ai prodotti, lotti della dispensa e cibi
-   evitati (#24) verso l'alimento che resta, togliendo i doppioni.
-   - Se le conversioni sono in conflitto (uno dice 150 g, l'altro 120 g), vince quella
-     dell'alimento che resta. L'altra diventa `pending` per una revisione.
-   - Se gli allergeni sono diversi, si **uniscono**: in caso di dubbio, se ne tengono di più.
-4. **Scriverlo** nel registro (`audit`): chi, quando, cosa è finito dove.
+1. **Trovarli**: la coda dell'operatrice mostra le coppie sospette: un sinonimo in comune,
+   oppure nomi quasi uguali.
+2. **Controllare**: l'unione si rifiuta se i due alimenti hanno dimensioni diverse (uno a peso,
+   uno a pezzi) e non c'è una conversione tra le due.
+3. **Unire = reindirizzare.** L'alimento tolto resta nel database, segnato «unito», con il rimando
+   all'altro. Chi legge segue il rimando. Così le revisioni delle ricette e i preventivi, che sono
+   immutabili, non si riscrivono.
+4. **Spostare** sinonimi, conversioni, abbinamenti ai prodotti, lotti della dispensa e cibi
+   evitati (#24) verso l'alimento che resta.
+   - Quando la riga esiste già dall'altra parte, non si sposta: **resta sull'alimento unito** e
+     finisce in una lista da rivedere. Succede per esempio con due conversioni dello stesso
+     cucchiaio (le chiavi uniche di `unit_conversions`, `product_matches` e `avoided_ingredients`
+     non lasciano due righe uguali).
+   - Gli allergeni si **uniscono**: nel dubbio, se ne tengono di più.
+5. **Scriverlo** nel registro (`audit`): chi, quando, e l'id di ogni riga spostata con il suo
+   valore di prima. Così annullare un'unione rimette davvero tutto com'era.
+6. **Niente catene e niente cerchi.**
+   - Un vincolo nel database impedisce a un alimento di rimandare a se stesso.
+   - Non si unisce verso un alimento già unito.
+   - Quando si unisce A in B, gli alimenti che rimandavano ad A passano a B, e il registro lo
+     scrive.
+   - Il seed controlla che non esistano cerchi.
 
 Chi può unire: domanda 2.
 
@@ -187,16 +247,23 @@ Chi può unire: domanda 2.
 ### 4.1 La chiave di confronto
 
 Esiste già `normalizeIngredientName`: minuscole, apostrofi uniformi, via gli articoli. Si
-aggiungono altri due passi, usati **solo per confrontare** (il testo originale resta com'è):
+aggiungono altri due passi, usati **solo per confrontare** (il testo originale resta com'è).
 
-- una **seconda chiave senza accenti**, solo per la ricerca approssimata («pate» trova «paté»);
-- **via le parole neutre**, che non cambiano l'alimento. Finiscono nella nota o nella taglia:
-  - stato: maturo, fresco di giornata, a temperatura ambiente, freddo, tiepido;
-  - taglio: tritato, a cubetti, a fettine, grattugiato, sbucciato;
-  - taglia: piccolo, medio, grande;
-  - marchi di qualità: DOP, IGP, bio, biologico.
+**Una seconda chiave senza accenti**, solo per la ricerca approssimata: «pate» trova «paté».
 
-Le **parole che cambiano l'alimento** invece non si tolgono mai:
+**Via le parole neutre**, che non cambiano l'alimento e finiscono nella nota o nella taglia:
+
+- stato: maturo, a temperatura ambiente, freddo, tiepido;
+- taglio: a cubetti, a fettine, sbucciato;
+- taglia: piccolo, medio, grande;
+- marchi di qualità: DOP, IGP, bio, biologico.
+
+Si toglie una parola neutra **solo se la frase intera non è già un sinonimo**. «Tritato» e
+«grattugiato» non sono neutri, perché ci sono prodotti diversi: pane grattugiato è pangrattato,
+carne tritata è macinato, mandorle tritate non sono mandorle intere. Questi casi entrano nel
+corpus.
+
+**Le parole che cambiano l'alimento** non si tolgono mai:
 
 | Parole | Esempi |
 |---|---|
@@ -206,40 +273,44 @@ Le **parole che cambiano l'alimento** invece non si tolgono mai:
 | intero / scremato | latte intero |
 | integrale, 00, 0 | farina 00, farina integrale |
 | da montare / da cucina | panna da montare, panna da cucina |
-| di cocco, di soia, di mandorla | latte di cocco, latte di soia |
+| di cocco, di soia, di mandorla, di arachidi | latte di cocco, olio di arachidi |
+| tritato, grattugiato | carne tritata, pane grattugiato |
 
 La lista delle parole neutre è corta, scritta a mano e provata nel corpus (§9). Una parola
 dubbia non entra.
 
 ### 4.2 Plurali
 
-L'italiano ha regole, ma le eccezioni fanno danni: «pesca» fa «pesche», non «pesce».
+**I plurali sono sinonimi salvati e rivisti**, mai calcolati mentre si legge una riga. Togliere o
+aggiungere una lettera fa danni: «pesce» → «pesca».
 
-- **Generati, poi rivisti.** Uno script propone il plurale con le regole:
-  - -o → -i, -a → -e, -e → -i;
-  - -ca → -che, -go → -ghi, -cia → -ce o -cie.
-
-  L'operatrice lo approva o lo corregge, e solo allora diventa un sinonimo `plurale`.
-- **Irregolari scritti a mano**: uovo/uova, carciofo/carciofi, bue/buoi; e i nomi senza
-  singolare d'uso (spinaci, fagiolini).
+- **Proposti da uno script**, da Wikidata (lessemi, CC0) o con le regole dell'italiano (-o → -i,
+  -a → -e, -e → -i, -ca → -che, -go → -ghi). L'operatrice li approva o li corregge.
+- **Irregolari**: uovo/uova, bue/buoi.
+- **Senza singolare d'uso**: spinaci, fagiolini, finocchi, asparagi (si trova anche
+  «1 finocchio», quindi tutte e due le forme).
+- **Invariabili**: caffè, tè, kiwi, yogurt, würstel, ragù: una forma sola.
 - **Il plurale si salva sull'alimento**, per scrivere «1 uovo», «2 uova», «1,5 uova → 2 uova»
   quando si scala (spec §7.4).
 
-### 4.3 Tipi di sinonimo
+### 4.3 Tipi di sinonimo, e quelli da togliere
 
 `ingredient_aliases` riceve due colonne:
 
 - `kind`: `sinonimo` (olio evo), `plurale` (zucchine), `abbreviazione` (parmigiano), `regionale`
   (melanzana/petonciano), `refuso` (zuchine);
-- `source`: `seed`, `operatore`, `utente`, `wikidata`.
+- `source`: `seed`, `operatore`, `utente`, `wikidata` (serve al seed, 3.5).
 
-Servono per la qualità (§9), non cambiano l'abbinamento.
+Servono per la qualità e per il seed, non cambiano l'abbinamento.
 
-I sinonimi che oggi cambiano l'alimento si tolgono e diventano altro. Due esempi nel seed:
+**Sinonimi di oggi da togliere**, perché cambiano l'alimento:
 
-- `succo di limone` → `limone`. Il succo è una **parte** dell'alimento (vedi 5.4): «2 cucchiai di
-  succo di limone» non sono 2 limoni;
-- `latte` → `latte intero`. Con le famiglie, «latte» diventa il genitore.
+| Sinonimo | Oggi punta a | Problema | Diventa |
+|---|---|---|---|
+| `olio di arachidi` | olio di semi | l'olio di semi ha le arachidi solo come «può contenere». L'allegato II non esclude l'olio di arachidi raffinato (lo fa solo per la soia), quindi qui le arachidi sono certe | alimento a sé, «olio di arachidi», con l'allergene arachidi |
+| `succo di limone` | limone | «2 cucchiai di succo di limone» non sono 2 limoni | una **parte** del limone (5.4) |
+| `latte` | latte intero | con le famiglie, «latte» è il genitore | sinonimo del genitore «latte» (3.5) |
+| `panna` | panna fresca **e** panna da cucina | oggi la riga resta non riconosciuta, giustamente | resta così, oppure un genitore «panna» che accetta le due |
 
 ## 5. Unità
 
@@ -255,218 +326,284 @@ Per ogni unità: chiave, singolare, plurale, abbreviazioni e tipo.
 |---|---|---|
 | **misura** | mg, g, kg, ml, cl, dl, l | sempre, con un fattore esatto (dl → 100 ml) |
 | **pezzo** | pezzo, e i pezzi propri di un alimento: spicchio, testa, foglia, costa, rametto, fetta, filetto, gambo, cespo | solo con una conversione dell'alimento |
-| **cucina** | cucchiaio, cucchiaino, tazza, tazzina, bicchiere, mestolo, pizzico, noce, goccio, filo, manciata | cucchiaio e cucchiaino in generale; le altre solo per alimento |
+| **cucina** | cucchiaio, cucchiaino, tazza, tazzina, bicchiere, mestolo, pizzico, noce, goccio, filo, manciata | cucchiaio e cucchiaino anche in generale (domanda 12); le altre solo per alimento |
 | **confezione** | bustina, busta, barattolo, lattina, scatola, vasetto, panetto, dado, rotolo, confezione | solo con un peso scritto nella riga o un formato comune dell'alimento |
 | **indefinita** | q.b., a piacere, «per friggere», «un po'» | mai |
+
+Quando la parola di un'unità è anche un alimento («noce», «dado»), vince l'alimento se la frase
+intera è un sinonimo: «1 noce di cocco» è una noce di cocco, «1 noce di burro» è burro.
 
 Nel database l'enum `unit` resta com'è (g, ml, pezzo e le misure): sono le unità con cui si
 compra e si conta. Le altre restano testo (`unit_text`), con chiavi prese dal catalogo.
 
-### 5.2 Le conversioni, a livelli
+### 5.2 Le conversioni
 
-Per arrivare dall'unità della riga alla dimensione di base dell'alimento si prova in ordine. Vince
-il primo livello che risponde.
+Una conversione dice quanto vale un'unità in un'altra. Ne esistono quattro tipi:
 
-1. **Misura → misura, stessa dimensione**: esatta, sempre (1 kg = 1000 g).
-2. **Conversione dell'alimento, con la taglia**: uovo medio 60 g; patata grande 300 g.
-3. **Conversione dell'alimento, senza taglia**: spicchio d'aglio ≈ 0,1 teste ≈ 5 g;
-   cucchiaio d'olio ≈ 10 ml.
-4. **Densità dell'alimento**, da volume a massa o viceversa: olio ≈ 0,92 g/ml, farina in
-   cucchiai ≈ 10 g l'uno.
-5. **Conversione generale**, solo per cucchiaio (15 ml) e cucchiaino (5 ml), e solo verso un
-   volume. Per un alimento che si misura a peso serve poi il livello 4.
+| Tipo | Esempio | Vale per |
+|---|---|---|
+| **misura** | 1 kg = 1000 g | sempre, esatta |
+| **dell'alimento** | uovo medio ≈ 50 g sgusciato; spicchio d'aglio ≈ 5 g; 1 testa d'aglio ≈ 10 spicchi; cucchiaio di farina ≈ 10 g; cucchiaio d'olio ≈ 10 ml | quell'alimento, a volte con la taglia |
+| **densità dell'alimento** | olio ≈ 0,92 g per ml | quell'alimento e i suoi figli |
+| **generale** | cucchiaio ≈ 15 ml o 10 ml (domanda 12), cucchiaino ≈ 5 ml | solo verso un volume, e solo se l'alimento non ne ha una sua |
+
+Per arrivare dall'unità della riga alla dimensione di base dell'alimento si cerca un **percorso
+di al massimo due conversioni**. Se ce n'è più d'uno, si sceglie così:
+
+1. il percorso con meno stime (una misura esatta non è una stima);
+2. a parità, quello con le conversioni più specifiche: alimento con taglia, poi alimento, poi
+   densità, poi generale;
+3. a parità, l'id più basso, così il risultato non cambia da un giorno all'altro.
 
 Regole:
 
-- **Al massimo due passaggi.** «2 spicchi» → 0,2 teste → 10 g va bene; tre passaggi no. Ogni
-  passaggio lascia la sua provenienza, che il preventivo mostra («spicchio convertito con: stima
-  editoriale, una testa ≈ 10 spicchi»).
+- **Le conversioni valgono nei due sensi**, anche quelle di cucina. «Aglio 10 g» diventa 2
+  spicchi (5 g l'uno), poi 0,2 teste: due passaggi, ammessi. Il motore lo fa già.
+- **Ogni passaggio lascia la sua provenienza**, e il preventivo la mostra («spicchio convertito
+  con: stima editoriale, una testa ≈ 10 spicchi»).
 - **Massa e volume non si mescolano** senza una densità registrata (spec §9.3).
-- **Una conversione stimata resta stimata.** Il risultato è segnato «stima», e il budget lo tratta
-  come le altre stime (spec §12.8).
-- **Le conversioni di un alimento valgono per i suoi figli** quando il figlio non ne ha di sue:
-  «latte intero» usa le densità di «latte».
+- **Una conversione stimata resta stimata.** Il risultato è segnato «stima», e il budget lo
+  tratta come le altre stime (spec §12.8).
+- **I figli ereditano dal genitore solo la densità.** Non ereditano pezzi, unità di cucina o
+  taglie: un pomodorino non pesa 150 g come un pomodoro.
+- **Una conversione dell'alimento vince sempre su quella generale.** Oggi il seed ha cucchiaio
+  d'olio 10 ml e cucchiaio di latte 15 ml: restano, e il cucchiaio generale vale solo per gli
+  alimenti senza una conversione loro.
 
 ### 5.3 Pezzi, spicchi, q.b., «un pizzico»
 
 | Riga | Cosa diventa | Perché |
 |---|---|---|
-| `3 uova medie` | uovo, 3 pezzi, taglia media → ≈ 180 g con guscio | per la spesa conta il pezzo; il peso serve per sostituire con uova grandi |
-| `2 spicchi d'aglio` | aglio, 2 spicchi → 0,2 teste → ≈ 10 g | l'aglio si compra a teste o a peso |
+| `3 uova medie` | uovo, 3 pezzi, taglia media | per la spesa conta il pezzo |
+| `150 g di uova` | uovo, 150 g sgusciate → 3 pezzi (stima) | i grammi delle uova sono sempre **senza guscio** |
+| `2 spicchi d'aglio` | aglio, 2 spicchi → 0,2 teste (stima) | l'aglio si compra a teste o a peso |
 | `1 testa d'aglio` | aglio, 1 testa | «testa» è il pezzo dell'aglio |
-| `Sale q.b.` | sale fino, `to_taste`, nessuna quantità | **mai zero** (spec §9.4) |
-| `un pizzico di sale` | sale fino, 1 pizzico → ≈ 0,5 g, stima | il pizzico vale solo per le polveri che hanno una conversione: sale, pepe, zucchero, cannella, noce moscata |
+| `Sale q.b.` | sale fino, q.b., nessuna quantità | **mai zero** (spec §9.4) |
+| `un pizzico di sale` | sale fino, 1 pizzico → ≈ 0,5 g (stima) | il pizzico si converte solo per le polveri che hanno una conversione: sale, pepe, zucchero, cannella, noce moscata |
 | `un pizzico di prezzemolo` | prezzemolo, 1 pizzico, non convertibile | nessuna conversione: la quantità resta «1 pizzico» |
-| `una noce di burro` | burro, 1 noce → ≈ 10 g, stima | conversione del burro |
+| `una noce di burro` | burro, 1 noce → ≈ 10 g (stima) | conversione del burro |
 | `un filo d'olio` | olio evo, 1 filo, non convertibile | troppo vago anche come stima; per la spesa basta sapere che serve olio |
-| `1 bustina di lievito per dolci` | lievito per dolci, 1 bustina → 16 g | formato comune italiano, provenienza scritta |
-| `1 barattolo di pelati` | pomodori pelati, 1 barattolo → 400 g, stima | formato comune; se la riga dice «da 800 g», vince la riga |
+| `1 bustina di lievito per dolci` | lievito per dolci, 1 bustina → 16 g | formato comune italiano, con la provenienza |
+| `1 barattolo da 400 g di ceci` | ceci cotti, 1 barattolo, **400 g netti** | 400 g è il peso netto, liquido compreso. Ai ceci scolati servono circa 240 g: è il peso sgocciolato, una conversione a parte, segnata come stima (spec §9.3) |
 | `1 confezione di panna` | panna, 1 confezione, non convertibile | nessun formato comune affidabile |
 
 Cosa resta sconosciuto, e come si vede:
 
-- **Nessuna quantità** (`Olio per friggere`): `unspecified`. In lista c'è «olio di semi», senza
-  numero.
-- **q.b.**: `to_taste`. In lista c'è «controlla di avere: sale». Per comprarlo serve la conferma
-  «una confezione basta» (spec §9.4).
+- **Nessuna quantità** (`Olio per friggere`): in lista c'è «olio di semi», senza numero.
+- **q.b.**: in lista c'è «controlla di avere: sale». Per comprarlo serve la conferma «una
+  confezione basta» (spec §9.4).
 - **Unità non convertibile**: la quantità resta nella sua unità («1 filo») e il requisito si
   segna «unità non convertibile», come fa già il motore.
 - **Mai uno zero al posto di un dato che manca**: né nella quantità, né nel peso, né nel costo.
 
-### 5.4 Parti di un alimento
+### 5.4 Uova e parti di un alimento
 
-«Il succo di mezzo limone», «la scorza grattugiata di 1 arancia», «2 tuorli».
+**Uova.**
+
+- Uovo medio: circa **50 g senza guscio**, la quantità che si usa in cucina. Il valore USDA per un
+  uovo grande, 50 g, è già senza guscio.
+- Circa **60 g con il guscio**: solo da mostrare, mai per i conti.
+- **Tuorlo** circa 18–20 g, **albume** circa 30–35 g: conversioni dei loro alimenti.
+- Tuorlo e albume restano alimenti a sé, che si comprano come uova. Oggi lo dicono solo i
+  prodotti dimostrativi (§2): nel catalogo nuovo diventa un legame tra alimenti, «si compra come
+  uovo», con 1 uovo = 1 tuorlo + 1 albume.
+
+**Parti.** «Il succo di mezzo limone», «la scorza grattugiata di 1 arancia».
 
 - **Succo e scorza** sono una **parte**: l'alimento resta il limone, la quantità resta in
   limoni (0,5 pezzi), e la nota dice «succo». Per la spesa conta il limone intero.
 - Quando la quantità è della parte («2 cucchiai di succo di limone»), serve una conversione
   dell'alimento: 1 limone ≈ 40 ml di succo, stima. Senza, la riga resta non convertibile.
-- **Tuorlo e albume** restano alimenti a sé, come oggi: si comprano come uova. Ce lo dicono gli
-  abbinamenti uovo → tuorlo e uovo → albume, che il motore usa già (`docs/decisions.md`,
-  «Ingredienti generici»).
 
 ## 6. Abbinare una riga
 
-Dalla riga si arriva ad alimento, unità e quantità in sei passi. Sono tutti funzioni pure in
-`packages/domain`, quindi niente database, React o rete. Il catalogo arriva come istantanea in
-memoria (qualche migliaio di sinonimi).
+Dalla riga si arriva ad alimento, unità e quantità con i passi qui sotto. Sono tutte funzioni pure
+in `packages/domain`: niente database, React o rete.
+
+Il catalogo arriva come istantanea in memoria. Contiene i sinonimi pubblici, più i sinonimi
+privati **solo della persona per cui si legge**, mai quelli di altri.
 
 ### 6.1 Leggere
 
-Si parte da `parseIngredientLine`, con queste aggiunte:
+Si parte da `parseIngredientLine`, con le correzioni della tabella al §2:
 
-- **la quantità dopo il nome**: `aglio 10 g`, `zuchine 300 g`, `farina 00 – 200 g`;
-- **le unità del catalogo**, comprese quelle che oggi mancano, come «testa» e «filetto»;
-- **due alimenti in una riga** solo quando entrambi i pezzi sono alimenti noti: `sale e pepe
-  q.b.` diventa due righe. Lo stesso per «+» (`2 uova + 1 tuorlo`). «Sale e pepe» si divide,
-  «pasta e fagioli» no;
-- **le parti**: `il succo di`, `la scorza di`;
-- **lo scopo**: «per friggere», «per la spianatoia», «per spennellare» va nella nota;
-- **la seconda quantità tra parentesi** (`500 g di patate (circa 4 medie)`) va nella nota, ma si
-  confronta con la conversione: se dicono cose molto diverse, è un segnale da mostrare.
+- la quantità dopo il nome (`aglio 10 g`);
+- le unità del catalogo, con «testa» e «filetto». «Filetto» entra insieme al sinonimo «acciuga»;
+- «raso», «colmo», «abbondante», «scarso» nella nota;
+- «e mezzo» dopo l'unità o dopo il nome;
+- «2/3» con un alimento che si conta: un intervallo da 2 a 3;
+- le **parti**: `il succo di`, `la scorza di`;
+- lo **scopo**: «per friggere», «per la spianatoia», «per spennellare» vanno nella nota;
+- la **seconda quantità tra parentesi** (`500 g di patate (circa 4 medie)`) va nella nota, ma si
+  confronta con la conversione. Se le due dicono cose molto diverse, si segnala.
+
+**Dividere una riga in due**, con regole strette:
+
+- **mai** se la frase intera è un sinonimo: «pasta e fagioli» resta una riga;
+- **«e»** solo con q.b. o senza quantità («sale e pepe q.b.»), e mai in «e mezzo»;
+- **«+»** solo se ogni parte ha la sua quantità («2 uova + 1 tuorlo»);
+- negli altri casi la riga non si divide e resta **non riconosciuta**. Esempio: «500 g di
+  macinato di manzo e maiale» (quanto dell'uno e quanto dell'altro?).
 
 ### 6.2 Cercare per sinonimo
 
-Si cerca la chiave del nome (4.1) tra i sinonimi approvati: quelli pubblici e quelli privati
-della persona (filtrati per lei, come ogni dato privato).
+Si cerca la chiave del nome (4.1) tra i sinonimi approvati, plurali compresi.
 
-### 6.3 Varianti a regola
+### 6.3 Varietà e provenienze dichiarate
 
-Se il sinonimo non c'è, si provano in ordine:
+Se il sinonimo non c'è, si guarda se il nome è un alimento noto seguito da una **varietà o
+provenienza dichiarata per quell'alimento**:
 
-1. il plurale o il singolare;
-2. il nome senza le parole neutre;
-3. il nome senza le code di provenienza: «di Sorrento», «San Marzano», «di Tropea». Si tolgono
-   solo se ciò che resta è un alimento noto;
-4. **il genitore**: «pomodori cuore di bue» → «pomodoro», se «cuore di bue» non è un alimento.
-   È un abbinamento **generico**, e si vede come tale.
+- «pomodori cuore di bue» → pomodoro, se «cuore di bue» è tra le varietà del pomodoro;
+- «cipolla di Tropea» → cipolla rossa, se «di Tropea» è tra le sue provenienze.
+
+La varietà va nella nota. Le liste sono **chiuse**, scritte nel seed alimento per alimento
+(Sorrento, Tropea, San Marzano, Pachino…). **Non si toglie mai** una coda generica «di X», e mai
+una coda che contiene un alimento noto o una parola di allergene. Se lo facessimo:
+
+- «olio di arachidi» diventerebbe olio;
+- «latte di cocco» diventerebbe latte;
+- «farina di mandorle» diventerebbe farina;
+- «noce di cocco» diventerebbe noce.
+
+Il **genitore** si usa solo così, attraverso una varietà dichiarata. Mai togliendo parole finché
+resta qualcosa che si riconosce.
 
 ### 6.4 Ricerca approssimata
 
-Solo se le regole non trovano niente. Somiglianza tra trigrammi e distanza di modifica sulle due
-chiavi, con e senza accenti. Al massimo tre candidati, sopra una soglia minima. La ricerca
-**propone e basta**: non abbina mai da sola (spec §9.6).
+Solo se i passi prima non trovano niente. Si confrontano le lettere: quante ne bisogna cambiare
+per passare da un nome all'altro («zuchine» → «zucchine»: una), e quanti pezzi di parola hanno in
+comune. Si usano le due chiavi, con e senza accenti, e si tengono al massimo tre candidati, sopra
+una soglia minima.
 
-### 6.5 Fiducia
+La ricerca **propone e basta**: non abbina mai da sola (spec §9.6).
 
-La fiducia è un livello, non una percentuale (spec §8.4). Il punteggio numerico serve solo a
-ordinare i candidati.
+### 6.5 Fiducia, e il controllo degli allergeni
+
+La fiducia è un livello, non una percentuale (spec §8.4: una probabilità non sostituisce la
+revisione). Il punteggio numerico serve solo a ordinare i candidati.
 
 | Livello | Quando | Stato della riga | Si chiede? |
 |---|---|---|---|
 | **certa** | l'ha scelto una persona | `confirmed` | no |
-| **alta** | un solo alimento per sinonimo esatto o per variante a regola (1–3 di 6.3) | `inferred` | no |
-| **media** | il genitore (6.3, passo 4), o un candidato approssimato | `unresolved`, con il candidato già selezionato | sì, un tocco |
+| **alta** | un solo alimento, per sinonimo (6.2) o per varietà dichiarata (6.3) | `inferred` | no |
+| **media** | un candidato dalla ricerca approssimata | `unresolved`, con il candidato già selezionato | sì, un tocco |
 | **nessuna** | più alimenti per lo stesso sinonimo, o nessun candidato | `unresolved` | sì, se ci sono candidati |
 
-Le soglie si fissano col corpus (§9), non a occhio.
+**Il controllo degli allergeni** vince sulla tabella:
 
-Due regole in più, che vincono sulla tabella:
+- Si confrontano le parole della riga (`allergensInName` sul testo originale, dalla PR #46) con
+  l'alimento candidato.
+- Se le parole indicano un allergene che il candidato non ha, né certo né «può contenere»:
+  - la riga **si chiede sempre**, anche se è opzionale o se la fiducia sarebbe alta;
+  - **nessun candidato è selezionato**;
+  - la domanda lo spiega: «questa riga parla di arachidi; "burro" non le contiene»;
+  - la scelta vale solo per quella riga: **non diventa un sinonimo**, privato o pubblico.
+- Anche dopo la scelta, l'allergene delle parole resta sulla riga (7.1).
 
-- **Allergeni**: se le parole della riga indicano un allergene (la funzione di #24,
-  `allergensInName`) e l'alimento trovato non ce l'ha, la riga scende a **media**.
-  Esempio: «burro di arachidi» non deve diventare «burro».
-- **Le righe che non contano** non chiedono mai: acqua, e le righe opzionali finché non si
-  attivano.
+Le soglie dei livelli si fissano col corpus (§9), non a occhio. Le righe senza allergeni nelle
+parole e che non contano non chiedono mai: l'acqua, e le opzionali finché non si attivano.
 
 ### 6.6 Unità e quantità
 
 - L'unità si prende dal catalogo. Un'unità di pezzo che non appartiene all'alimento
   («1 spicchio di burro») resta testo e non si converte.
-- La quantità resta quella letta (min e max). **Non si salva la quantità convertita**: si
-  calcola quando serve con le conversioni del momento. Così una conversione corretta vale
-  subito per tutte le ricette. Il preventivo conserva comunque ciò che ha usato (spec §12.11).
-- Sulla riga si salvano solo il **metodo** (`alias`, `regola`, `genitore`, `approssimata`,
-  `persona`) e la **versione** dell'abbinatore, per poter rifare i conti e misurare.
+- La quantità resta quella letta (minimo e massimo). **Non si salva la quantità convertita**: si
+  calcola quando serve con le conversioni del momento. Così una conversione corretta vale subito
+  per tutte le ricette. Il preventivo conserva comunque ciò che ha usato (spec §12.11).
+- Sulla riga si salvano solo il **metodo** (sinonimo, varietà, approssimata, persona) e la
+  **versione** dell'abbinatore, per poter rifare i conti e misurare.
 
 ### 6.7 Quando chiedere
 
 Nella revisione dell'import (spec §8.5) e nel modulo della ricetta:
 
-- **in cima**, le righe da confermare, con il candidato già scelto: un tocco per confermare,
-  uno per cambiare;
+- **in cima** le righe da confermare. Dove è permesso (6.5), il candidato è già scelto: un tocco
+  per confermare, uno per cambiare;
 - **le altre** si possono aprire, ma non si chiedono;
-- **si può salvare** con righe in sospeso: la ricetta funziona, solo quelle righe restano fuori
-  da costi e lista, e le allergie dicono «da controllare»;
-- **la scelta** diventa un sinonimo privato (3.4), quindi la stessa domanda non torna.
+- **si può salvare** con righe in sospeso. La ricetta funziona; solo quelle righe restano fuori da
+  costi e lista, e per le allergie la ricetta è «da controllare»;
+- **la scelta diventa un sinonimo privato** (3.4), quindi la stessa domanda non torna. Fanno
+  eccezione le scelte dopo un avviso sugli allergeni.
 
 ### 6.8 Quando il catalogo migliora
 
-Quando arrivano sinonimi o alimenti nuovi, un job rifà l'abbinamento delle righe `unresolved` e
-`inferred` delle ricette salvate. Non tocca mai le `confirmed`.
+Quando arrivano sinonimi o alimenti nuovi, un job rilegge le righe delle ricette salvate:
 
-Cambia solo l'abbinamento, non il testo: il testo della revisione resta immutabile. Domanda 10.
+- una riga **non riconosciuta** che ora ha un solo candidato sicuro diventa riconosciuta, da sola;
+- una riga **già riconosciuta in automatico** che ora porterebbe a un **altro** alimento non
+  cambia: torna «da rivedere» per chi possiede la ricetta;
+- una riga **confermata** da una persona non si tocca mai;
+- per le **ricette pubbliche** il job usa solo i sinonimi pubblici.
+
+Cambia solo l'abbinamento, mai il testo: il testo della revisione resta immutabile. Domanda 10.
 
 ## 7. Attributi per gli altri algoritmi
 
-| Attributo | Forma | Sconosciuto | Chi lo usa |
+| Attributo | Forma | Se non si sa | Chi lo usa |
 |---|---|---|---|
-| **Allergeni** (14 UE) | `allergens allergen[]`, `may_contain allergen[]` | `allergens = null`: «da controllare», mai «senza» | #24, stanze, ruota |
-| **Stagione** | `season_months int[]`, mesi in Italia | `null`: neutro nel punteggio | consigli del giorno (#37) |
-| **Reparto** | `department`, l'enum di oggi | `altro` | lista (#34, #40), basi (#33) |
-| **Durata** | `shelf_life jsonb`, vedi sotto | assente: nessun suggerimento | dispensa (#30, #33) |
-| **Base** | `is_staple boolean` | `false` | dispensa (#33), filtro «ingredienti in più» |
-| **Dieta** | dalla famiglia: carne e pesce non sono vegetariani; latte, uova e miele non sono vegani | non dedotta: «da controllare» | filtri, stanze |
-| **Dimensione di base** | c'è già | `null`: la riga non si somma | motore |
+| **Allergeni** (14 UE) | due elenchi: certi e «può contenere» | elenco vuoto ma mai rivisto: «da controllare», mai «senza» | #24, stanze, ruota |
+| **Stagione** | i mesi in Italia | nessun mese: neutro nel punteggio | consigli del giorno (#37) |
+| **Reparto** | uno dei reparti | «altro» | lista (#34, #40), basi (#33) |
+| **Durata** | giorni per luogo e stato, vedi 7.4 | nessun suggerimento | dispensa (#30, #33) |
+| **Base** | sì / no | no | dispensa (#33), filtro «ingredienti in più» |
+| **Vegetariano, vegano** | sì / no / non rivisto | «da controllare» | filtri, stanze |
+| **Dimensione di base** | c'è già | la riga non si somma | motore |
 
-### 7.1 Allergeni
+### 7.1 Allergeni della riga
 
-- La lista e le eccezioni vengono dall'allegato II del Reg. (UE) 1169/2011 (§3.3).
-- Si scrivono sull'alimento e si rivedono. Un genitore passa i suoi ai figli.
-- `null` vuol dire «non rivisto», non «nessuno».
-- **Una cosa da correggere in #24**: la chiave `lattosio` mescola due cose diverse.
-  - L'allergene UE è «latte e prodotti a base di latte (incluso lattosio)».
-  - Chi è allergico alle proteine del latte non può bere latte senza lattosio. Nel ramo di #24,
-    invece, una riga con «senza lattosio» non conta come latte.
-  - Proposta: chiamarlo «latte e derivati», tenere «senza lattosio» dentro l'allergene, e
-    aggiungere l'intolleranza al lattosio come preferenza a parte. Domanda 5.
+La lista e le eccezioni vengono dall'allegato II del Reg. (UE) 1169/2011 (§3.3). Gli allergeni si
+scrivono sull'alimento e si rivedono. Un elenco mai rivisto vuol dire «non lo so», non «nessuno».
+
+**La regola**, per ogni riga, confermata o no, obbligatoria o opzionale:
+
+```text
+allergeni della riga = allergeni dell'alimento
+                     ∪ «può contenere» dell'alimento
+                     ∪ allergeni trovati nelle parole della riga (allergensInName sul testo originale)
+```
+
+- Le parole della riga possono **aggiungere** allergeni, mai toglierli. «Pasta senza glutine»
+  resta con il glutine finché chi cucina non decide altro (spec §9.7).
+- Una riga non riconosciuta ha solo gli allergeni delle sue parole, e rende la ricetta «da
+  controllare».
+- Quale allergene è certo e quale «può contenere» si vede nell'avviso «Contiene: …». Per
+  escludere una ricetta contano tutti e due, come già fa la PR #46.
+- Nessuna scelta, unione, famiglia o sinonimo può togliere un allergene da una riga: è la
+  garanzia del §6.5.
+
+**Una cosa da correggere nella PR #46**: la chiave `lattosio` mescola due cose diverse.
+
+- L'allergene UE è «latte e prodotti a base di latte (incluso lattosio)».
+- Chi è allergico alle proteine del latte non può prendere latte senza lattosio. Nella PR #46,
+  invece, una riga con «senza lattosio» non conta come latte.
+- Proposta: chiamarlo «latte e derivati», tenere «senza lattosio» dentro l'allergene, e
+  aggiungere l'intolleranza al lattosio come preferenza a parte. Domanda 5.
 
 ### 7.2 Stagione
 
 - Mesi interi, Italia, prudenti, come nella PR #37.
-- Solo frutta, verdura e qualche pesce. Il resto rimane `null`.
+- Solo frutta, verdura e qualche pesce. Il resto non ha mesi.
 - Nessuna fonte esterna per ora: è una tabella nostra, scritta in `docs/decisions.md`.
 
 ### 7.3 Reparto
 
-- La mappa di `departments.ts` passa nel seed (`department` su ogni alimento). Il codice la
+- La mappa di `departments.ts` passa nel seed, con un reparto su ogni alimento. Il codice lo
   legge dal database.
 - Un prodotto può avere il suo reparto, che vince su quello dell'alimento.
 - I reparti sono i sei di oggi; se ne servono altri, domanda 6.
 
 ### 7.4 Durata
 
-```json
-{ "frigo": { "chiuso": null, "aperto": [3, 5] }, "dispensa": { "chiuso": [180, 365] }, "freezer": null }
-```
+Per ogni luogo (frigo, dispensa, freezer) e stato (chiuso, aperto), i giorni minimi e massimi.
+Esempio per la panna da cucina: chiusa in dispensa 3–6 mesi, aperta in frigo 2–3 giorni.
 
-- Giorni minimi e massimi per luogo e stato.
 - Serve **solo a proporre** una data di scadenza quando si aggiunge un lotto senza data. La
   persona la vede e la conferma.
 - **Non è un giudizio di sicurezza** (spec §10.2): non nasconde e non butta niente.
 - La data stampata su un prodotto vince sempre.
-- Fonte: una tabella nostra, prudente. FoodKeeper (USDA) è un candidato, ma la sua licenza non
-  l'abbiamo ancora verificata. Domanda 8.
+- Fonte: una tabella nostra, prudente, aiutata da FoodKeeper (§3.3), che dà consigli americani.
+  Domanda 8.
 
 ### 7.5 Base
 
@@ -478,22 +615,34 @@ Cambia solo l'abbinamento, non il testo: il testo della revisione resta immutabi
 - **Cosa non fa**: non si presume di averla e non costa zero (spec §10.3).
 - Solo l'acqua del rubinetto è esclusa dal prezzo, come già oggi.
 
+### 7.6 Vegetariano e vegano
+
+Sono **due campi rivisti** sull'alimento: sì, no, oppure non rivisto («da controllare»). Non si
+ricavano dalla famiglia, perché la famiglia sbaglia proprio dove conta:
+
+- strutto, gelatina, colatura di alici e salsa Worcester non stanno nella famiglia «carne» o
+  «pesce», ma non sono vegetariani;
+- brodo e dado possono esserlo o no.
+
+La famiglia serve solo a proporre il valore durante la revisione del seed.
+
 ## 8. Esempi completi
 
-| Riga | Alimento | Quantità e unità | In base | Fiducia |
+| Riga | Alimento | Quantità e unità | Nella dimensione di base | Fiducia |
 |---|---|---|---|---|
 | `2 spicchi d'aglio` | aglio | 2 spicchi | 0,2 teste (stima) | alta |
-| `aglio 10 g` | aglio | 10 g | 0,2 teste (stima, testa ≈ 50 g) | alta |
+| `aglio 10 g` | aglio | 10 g | 0,2 teste (stima: 2 spicchi da 5 g) | alta |
 | `1 testa d'aglio` | aglio | 1 testa | 1 testa | alta |
 | `3 uova medie` | uovo | 3 pezzi, taglia media | 3 pezzi | alta |
 | `Sale q.b.` | sale fino | q.b. | — | alta |
 | `un pizzico di noce moscata` | noce moscata (non è frutta a guscio) | 1 pizzico | ≈ 0,3 g (stima) | alta |
 | `il succo di mezzo limone` | limone, parte «succo» | 0,5 pezzi | 0,5 pezzi | alta |
 | `200 ml di latte di cocco` | latte di cocco (non è latte) | 200 ml | 200 ml | alta |
-| `pomodori cuore di bue` | pomodoro (generico) | — | — | media: si chiede |
+| `pomodori cuore di bue` | pomodoro, varietà dichiarata | — | — | alta |
 | `zuchine 300 g` | zucchina, proposta | 300 g | 1,5 pezzi (stima) | media: si chiede |
-| `2 filetti di orata` | orata | 2 filetti | non convertibile | alta |
+| `2 filetti di acciuga` | acciughe | 2 filetti | non convertibile | alta |
 | `panna 200 ml` | panna da cucina o panna fresca? | 200 ml | 200 ml | nessuna: si chiede |
+| `2 cucchiai di burro di arachidi` | nessun candidato scelto («burro» non ha le arachidi) | 2 cucchiai | — | si chiede, con l'avviso; allergene arachidi in ogni caso |
 
 Le prime tre righe, in una lista della stessa settimana, fanno **1,4 teste d'aglio**: per la
 spesa si compra il formato che copre 1,4 teste. È il caso della issue.
@@ -502,8 +651,9 @@ spesa si compra il formato che copre 1,4 teste. È il caso della issue.
 
 ### 9.1 Il corpus
 
-Un file `packages/domain/test/corpus/righe.it.json` con **almeno 400 righe italiane
-sintetiche**, scritte da noi nello stile delle ricette vere. Non sono copiate da nessun sito.
+Un file accanto al codice, `packages/domain/src/matching/corpus.it.json`, con il suo test.
+Contiene **almeno 400 righe italiane sintetiche**, scritte da noi nello stile delle ricette vere,
+non copiate da nessun sito.
 
 Per ogni riga, il risultato atteso:
 
@@ -516,70 +666,83 @@ Quote per tipo, perché i casi facili non nascondano quelli difficili:
 
 | Tipo | Righe | Esempi |
 |---|---|---|
-| misure | 60 | `1,5 kg di patate`, `farina 00 – 200 g` |
-| pezzi e taglie | 50 | `3 uova medie`, `1 testa d'aglio` |
-| unità di cucina | 50 | `2 cucchiai d'olio`, `un filo d'olio` |
+| misure | 60 | `1,5 kg di patate`, `aglio 10 g` |
+| pezzi e taglie | 50 | `3 uova medie`, `1 testa d'aglio`, `2/3 uova`, `un uovo e mezzo` |
+| unità di cucina | 50 | `1 cucchiaio e mezzo di olio`, `un cucchiaio raso di zucchero`, `un filo d'olio` |
 | q.b. e pizzichi | 30 | `pepe q.b.`, `un pizzico di sale` |
 | intervalli | 20 | `3-4 foglie di basilico` |
 | confezioni | 30 | `1 rotolo di pasta sfoglia`, `1 barattolo da 400 g di ceci` |
-| righe doppie e parti | 30 | `sale e pepe`, `2 uova + 1 tuorlo`, `la scorza di 1 arancia` |
+| righe doppie e parti | 30 | `sale e pepe q.b.`, `2 uova + 1 tuorlo`, `pasta e fagioli`, `500 g di macinato di manzo e maiale` |
 | refusi e regionali | 30 | `zuchine`, `melanzane perline` |
-| **trappole** | 60 | pesche/pesce, noce di burro/noci, latte di cocco, farina di mandorle, burro di arachidi, ceci secchi/cotti, panna da montare/da cucina, «olio per friggere» |
+| **trappole** | 60 | pesche/pesce, noce di burro/noce di cocco/noci, latte di cocco, farina di mandorle, olio di arachidi, burro di arachidi, ceci secchi/cotti, panna da montare/da cucina, pane grattugiato, carne tritata, mandorle tritate, `2 filetti di acciuga` |
 | non alimenti | 40 | titoli di sezione, «Per la crema:», righe vuote |
+
+**Una parte tenuta da parte.** Chi scrive le regole scrive anche il corpus, quindi le regole
+finiscono per «imparare» il corpus. Per questo:
+
+- almeno **100 righe** si scrivono **prima** delle regole, oppure le scrive Bianca (domanda 14);
+- si chiudono e non si guardano mentre si scrivono le regole;
+- gli obiettivi valgono su queste righe.
 
 ### 9.2 I numeri
 
 | Misura | Obiettivo | Cosa vuol dire |
 |---|---|---|
-| **Precisione degli abbinamenti automatici** | **≥ 99%** | tra le righe abbinate senza chiedere, quelle giuste. Un errore qui è il caso grave: un allergene perso, una spesa sbagliata |
+| **Precisione degli abbinamenti automatici** | **≥ 99%** | tra le righe abbinate senza chiedere, quelle giuste. Su circa 340 righe abbinate da sole vuol dire **al massimo 3 errori**. Un errore qui è il caso grave: una spesa sbagliata |
 | **Righe abbinate senza chiedere** | **≥ 85%** | quante righe non disturbano la persona |
 | **Domande** | **≤ 15%** delle righe | l'altra faccia della riga sopra |
 | Quantità e unità giuste | ≥ 97% | su tutte le righe |
-| **Trappole allergeni** | **0 errori** | blocca: il test fallisce |
-| **q.b. o quantità mancante diventata zero** | **0** | blocca |
+| **Errore allergene** | **0**: blocca | un allergene dell'alimento atteso **manca** dagli allergeni calcolati della riga (7.1). Vale per ogni riga, confermata, opzionale o non riconosciuta |
+| **q.b. o quantità mancante diventata zero** | **0**: blocca | |
 
-- Il test del corpus gira con `pnpm test`. Stampa i numeri per tipo e fallisce sotto gli
-  obiettivi.
+- Il test del corpus gira con `pnpm test`. Stampa i numeri per tipo, separando la parte tenuta da
+  parte, e fallisce sotto gli obiettivi.
 - Ogni errore trovato in uso diventa una riga nuova del corpus, scritta da noi.
 - Sulle ricette salvate (dati veri) si misura solo la **copertura**, cioè quante righe sono
-  abbinate e con quale metodo, come numeri aggregati. Non c'è una risposta giusta da confrontare,
-  e nessuna riga vera entra nel corpus.
+  abbinate e con quale metodo, come numeri aggregati che lancia Bianca (3.3). Non c'è una
+  risposta giusta da confrontare, e nessuna riga vera entra nel corpus.
 
 ## 10. Migrazione
 
 Ogni passo è una PR con i suoi test. Nessun passo toglie colonne. Ogni migrazione aggiunge solo
-colonne che possono essere `null` o hanno un default, così il ritorno automatico alla versione
-precedente funziona (`docs/deploy.md`).
+colonne vuote o con un valore di default, così il ritorno automatico alla versione precedente
+funziona (`docs/deploy.md`).
 
-| Passo | Cosa | Tabelle |
+**L'ordine dei rilasci conta per il ritorno indietro.** Il codice che **legge** stato,
+proprietario e rimando di un alimento esce **un rilascio prima** di quello che **scrive**
+alimenti uniti, privati o in attesa. Così, se un rilascio torna indietro, la versione precedente
+sa già ignorare un alimento privato e seguire un rimando.
+
+| Passo | Cosa | Dove |
 |---|---|---|
-| 0 | Mettere in fila le due `0009` (#37 e #24) | — |
-| 1 | Colonne nuove sugli alimenti: `plural_name`, `parent_id`, `department`, `is_staple`, `shelf_life`, `status` (default `approved`), `owner_principal_id`, `merged_into_id`, `external_refs` | `ingredients` |
-| 1 | `kind` e `source` sui sinonimi | `ingredient_aliases` |
-| 1 | `size` (taglia) sulle conversioni, nella chiave unica | `unit_conversions` |
-| 1 | `match_method`, `matcher_version` | `recipe_ingredients` |
-| 2 | Reparti dal codice al seed; `departmentOf` legge il database, con la mappa come riserva per un rilascio, poi la mappa sparisce | seed, `lists/departments.ts` |
-| 3 | Catalogo delle unità in `packages/domain/src/units.ts`; il lettore lo usa | codice |
-| 4 | Il corpus, prima dell'abbinatore, con i numeri di oggi come punto di partenza | test |
-| 5 | L'abbinatore puro in `packages/domain`; `resolve.ts` lo chiama | codice |
-| 6 | Il catalogo da 126 a circa 400 alimenti; famiglie; plurali; conversioni (uovo compreso) | seed |
-| 7 | Il job che rifà gli abbinamenti non confermati. Prima un giro di prova che conta soltanto | job |
-| 8 | Coda dell'operatrice: nomi non riconosciuti, sinonimi proposti, doppioni, unione | API, web |
+| 0 | Mettere in fila le tre `0009` (PR #37, #46, #48), rigenerando le migrazioni | — |
+| 1 | Colonne nuove sugli alimenti: plurale, genitore, accettato dal genitore, reparto, base, durata, vegetariano, vegano, stato (default approvato), proprietario, rimando, riferimenti esterni. Un vincolo impedisce il rimando a se stessi | `ingredients` |
+| 1 | `kind` e `source` sui sinonimi; i sinonimi del file del seed diventano `seed` | `ingredient_aliases` |
+| 1 | La taglia sulle conversioni, dentro la chiave unica | `unit_conversions` |
+| 1 | Metodo e versione dell'abbinatore sulle righe; una tabella per le correzioni personali sulle ricette di altri (3.4) | `recipe_ingredients`, nuova |
+| 2 | Il codice **legge** stato, proprietario e rimando (rilascio N) | API, motore |
+| 3 | Reparti dal codice al seed; `departmentOf` legge il database, con la mappa come riserva per un rilascio, poi la mappa sparisce | seed, `lists/departments.ts` |
+| 4 | Catalogo delle unità in `packages/domain/src/units.ts`; il lettore lo usa | codice |
+| 5 | Il corpus, con la parte tenuta da parte, prima dell'abbinatore; i numeri di oggi come punto di partenza | test |
+| 6 | L'abbinatore puro in `packages/domain`; `resolve.ts` lo chiama | codice |
+| 7 | Nello stesso rilascio: catalogo da 126 a circa 400 alimenti, famiglie, plurali, conversioni (uova comprese), sinonimi corretti (4.3), e il seed che cancella i sinonimi `seed` tolti dal file (3.5) | seed |
+| 8 | Il job che rilegge le righe (6.8). Prima un giro di prova che conta soltanto | job |
+| 9 | Coda dell'operatrice: nomi non riconosciuti, sinonimi proposti, doppioni, unione. Da qui in poi si **scrivono** alimenti uniti, privati o in attesa (rilascio N+1 o dopo) | API, web |
 
 Le tabelle dei prodotti (`products`, `product_matches`) non cambiano. Più avanti un prodotto
-potrà avere il suo reparto (§7.3).
+potrà avere il suo reparto (7.3).
 
-Il seed di produzione aggiorna gli alimenti per `key`, come oggi. Non cancella mai un alimento
-usato: al massimo lo unisce (3.5).
+Il seed di produzione aggiorna gli alimenti per `key`, come oggi. Non cancella mai un alimento:
+al massimo lo unisce (3.6).
 
 ## 11. Cosa cambia per le altre issue
 
-- **#24, allergie e cibi che non mangi**
-  - Gli allergeni stanno sull'alimento e passano ai figli.
+- **#24, allergie e cibi che non mangi (PR #46)**
+  - Gli allergeni della riga seguono la regola del 7.1, anche per le righe confermate e
+    opzionali.
   - «Non mangio pesce» copre tutta la famiglia.
   - Meno righe non riconosciute vuol dire meno ricette «da controllare».
-  - Correzione proposta su `lattosio` (7.1).
-  - La regola di 6.5 impedisce che «burro di arachidi» diventi «burro».
+  - Correzione proposta su `lattosio` (7.1) e su `olio di arachidi` (4.3).
 - **#30, «Da ricomprare»**
   - La soglia «da tenere sempre» si scrive nella dimensione di base dell'alimento (2 teste
     d'aglio, 500 ml d'olio), così si confronta con quello che le ricette consumano in spicchi e
@@ -587,12 +750,13 @@ usato: al massimo lo unisce (3.5).
   - La durata (7.4) propone la scadenza.
   - Una quantità ignota resta ignota: il promemoria parte quando la segni finita.
 - **#33, dispensa**
-  - Le basi si ordinano per reparto e per base (`is_staple`).
+  - Le basi si ordinano per reparto e per base.
   - L'inserimento guidato cerca tra alimenti, plurali e sinonimi.
   - Il codice a barre porta al prodotto Open Food Facts (attribuzione ODbL). Dal prodotto si
     arriva all'alimento con `product_matches`; la categoria Open Food Facts serve solo a
     proporre l'alimento, e la persona conferma.
-  - La quantità netta del prodotto diventa la quantità del lotto.
+  - La quantità netta del prodotto diventa la quantità del lotto; quella sgocciolata, se c'è,
+    serve per le ricette.
 - **#34, lista guidata**
   - Due righe si sommano se hanno lo stesso alimento (o un genitore che accetta l'altro) e unità
     convertibili. È la regola di Mealie, più le famiglie.
@@ -600,10 +764,11 @@ usato: al massimo lo unisce (3.5).
   - I q.b. compaiono come «controlla di avere».
   - Le righe non convertibili restano separate, con il loro testo.
 - **#40, dalla settimana alla spesa**
-  - Riceve fabbisogni nella dimensione di base, ognuno con la sua catena di conversioni e la sua
-    fiducia.
+  - Riceve fabbisogni nella dimensione di base, ognuno con la sua catena di conversioni e la
+    sua fiducia.
   - Il contratto fra i due documenti è una funzione:
-    `toBase(alimento, quantità, unità) → { valore, unità, passaggi, stima } | null`.
+    `toBase(alimento, quantità, unità) → { valore, unità, passaggi, stima } | null`. `valore` è
+    un decimale scritto come testo (`"0.2"`), come tutte le quantità del progetto.
   - `null` vuol dire «non so», e `spesa.md` lo tratta come tale.
 
 ## 12. Fuori da questo documento
@@ -617,27 +782,41 @@ usato: al massimo lo unisce (3.5).
 ## 13. Domande per Bianca
 
 1. **La lista di base.** Va bene partire dalla nostra lista (da 126 a circa 400 alimenti, scelti
-   per frequenza)? Wikidata (CC0) aiuterebbe con i sinonimi e USDA (CC0) con pesi e densità.
-   Open Food Facts resterebbe fuori come base per la licenza *share-alike*, e solo per i
-   prodotti.
+   per frequenza)? Ci aiuterebbero Wikidata e USDA (pubblico dominio) per sinonimi, plurali e
+   pesi, e FoodKeeper per le durate. I conteggi sulle ricette salvate li lanceresti tu, e agli
+   agenti arriverebbero solo nomi e numeri. Inoltre:
+   - usiamo anche i nomi del CREA, citando la fonte come chiedono?
+   - Open Food Facts resterebbe fuori come base, per la licenza *share-alike*, e solo per i
+     prodotti. Va bene?
 2. **Unire i doppioni.** Solo tu come operatrice, o anche ogni persona per i propri alimenti
    privati?
-3. **Alimenti nuovi dagli utenti.** Chi importa può proporre un alimento nuovo (privato, in
-   attesa del tuo ok)? Oppure sceglie solo tra quelli esistenti, o lascia la riga non
-   riconosciuta?
+3. **Alimenti nuovi dagli utenti.** Chi importa può proporre un alimento nuovo, privato e in
+   attesa del tuo ok, da usare nelle sue ricette private? Oppure sceglie solo tra quelli esistenti,
+   o lascia la riga non riconosciuta?
 4. **Ricerca approssimata.** Sempre con una conferma, anche per un refuso evidente come
-   «zuchine»? Proposta: sì, con il candidato già scelto e un tocco solo.
-5. **Latte e lattosio.** Rinominiamo l'allergene «lattosio» in «latte e derivati», contiamo il
-   latte senza lattosio come latte, e mettiamo l'intolleranza al lattosio come voce a parte?
+   «zuchine»? Proposta: sì, con il candidato già scelto e un tocco solo. Fanno eccezione le righe
+   con un allergene, dove non si sceglie niente in anticipo.
+5. **Latte e lattosio (PR #46).** Rinominiamo l'allergene «lattosio» in «latte e derivati»,
+   contiamo il latte senza lattosio come latte, e mettiamo l'intolleranza al lattosio come voce a
+   parte?
 6. **Reparti.** Bastano i sei di oggi (ortofrutta, carne e pesce, latticini e uova, dispensa,
    surgelati, altro)? Oppure ne vuoi altri, come pane, bevande o spezie? E vuoi poterli ordinare
    come nel tuo supermercato?
 7. **Basi.** Quali sono? Proposta: sale, pepe, olio extravergine, olio di semi, aceto, zucchero,
    farina 00, acqua.
-8. **Durate.** Va bene una tabella prudente scritta da noi, usata solo per proporre una data che
-   confermi tu?
-9. **L'uovo.** Uovo medio = 60 g con il guscio, circa 50 g senza? Per la spesa conta il pezzo.
-10. **Ricette già salvate.** Quando il catalogo migliora, possiamo aggiornare da soli gli
-    abbinamenti non confermati (mai quelli confermati) senza creare una revisione nuova?
-11. **Obiettivi di qualità.** Vanno bene il 99% di precisione sugli abbinamenti automatici e
-    l'85% di righe senza domande?
+8. **Durate.** Va bene una tabella prudente scritta da noi, aiutata da FoodKeeper, usata solo
+   per proporre una data che confermi tu?
+9. **Le uova.** Uovo medio = circa 50 g senza guscio, che è il peso usato nei conti (60 g con il
+   guscio solo da mostrare)? Tuorlo circa 18–20 g, albume circa 30–35 g?
+10. **Ricette già salvate.** Una ricetta già salvata può cambiare alimento da sola? Proposta:
+    solo da «non riconosciuto» a riconosciuto. Una riga già riconosciuta che cambierebbe alimento
+    torna da rivedere, e una riga confermata non cambia mai. Il testo della ricetta resta com'è.
+11. **Obiettivi di qualità.** Vanno bene il 99% di precisione sugli abbinamenti automatici (al
+    massimo 3 errori su circa 340) e l'85% di righe senza domande?
+12. **Il cucchiaio.** Quando un alimento non ha una conversione sua, un cucchiaio vale 10 ml
+    (il cucchiaio di casa) o 15 ml (la misura standard)? Il cucchiaino resta 5 ml.
+13. **Correzioni sulle ricette di altri.** Se correggi un abbinamento sulla ricetta pubblica di
+    un'altra persona, la correzione vale solo per te e arriva anche a te come proposta da
+    approvare per tutti. Va bene così?
+14. **Il corpus.** Te la senti di scrivere tu una parte delle righe di prova, anche solo 50–100?
+    Sono le righe che misurano davvero le regole, perché chi le scrive non è chi scrive le regole.
