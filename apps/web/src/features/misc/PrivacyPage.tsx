@@ -27,6 +27,32 @@ export function PrivacyPage() {
           Dispense, restrizioni alimentari, prezzi inseriti da te e ricette importate sono privati. Non finiscono negli URL
           condivisibili né nei log tecnici.
         </p>
+        <h2>Le case</h2>
+        <p>
+          In una <Link to="/casa">casa</Link> fino a sei persone con un account condividono dispense e liste della spesa. Chi è in
+          casa vede tutto quello che è della casa, anche il passato: le liste archiviate, le dispense, chi ha aggiunto una riga e
+          chi l'ha spuntata, con il nome che ha scelto per la casa. Non vede niente di personale degli altri: storico, preferiti,
+          ricette private, dispense e liste personali.
+        </p>
+        <p>
+          Le tue allergie e i cibi che non mangi non li mostriamo a nessuno. Chi vive con te, però, può dedurli dalle ricette che
+          non vi proponiamo: tienilo presente prima di entrare.
+        </p>
+        <p>
+          Una dispensa o una lista la porti in casa tu, con «Porta in casa», e da lì torna indietro solo come copia. Se in una
+          lista personale usi la dispensa di una casa, la casa non vede la tua lista.
+        </p>
+        <p>
+          Se esci da una casa, o se qualcuno ti toglie, perdi subito l'accesso alle sue cose. Quello che hai scritto in casa
+          (righe aggiunte, spunte) resta alla casa, con il tuo nome e «non è più in casa». Se cancelli i tuoi dati, quelle righe
+          restano alla casa senza nome. Nell'esportazione dei tuoi dati, per ogni casa trovi il nome, il tuo nome in casa, il tuo
+          ruolo e solo le righe che hai scritto tu.
+        </p>
+        <p>
+          Gli inviti sono link che scadono (in un giorno, una settimana o un mese) e valgono per un numero di persone deciso da chi
+          li crea. Non teniamo il link, solo un'impronta che non si può rigirare: per questo un link perso non si recupera, se ne
+          crea uno nuovo.
+        </p>
         <h2>La tua posizione</h2>
         <p>
           «Usa la mia posizione», in Negozio e prezzi, la chiede al browser solo quando premi il pulsante. Serve a calcolare la
