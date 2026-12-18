@@ -214,7 +214,7 @@ img.picture {
   color: var(--primary);
 }
 
-/* A secondary button like the others on the page, under the first slide: no arrow, no lone link text. */
+/* A secondary button like the others on the site, left-aligned under the carousel in line with the heading. */
 .all {
   justify-self: start;
 }
