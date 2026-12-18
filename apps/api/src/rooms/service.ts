@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { QuoteRecipeInput, RoomConstraints, RoomSettings, type RoomState } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
+import { isPublicVisibility } from "@boh/contracts";
 import { planRecalculation, unionConstraints, type CompatibilityRecipe, type EngineLot, type RoomConstraintSet } from "@boh/domain";
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -227,7 +228,7 @@ export async function recipeCards(db: Db, versionIds: string[]) {
       imageAlt: images ? r.imageAlt : null,
       totalMinutes: r.totalMinutes,
       difficulty: r.difficulty,
-      isPublic: r.visibility === "public_curated" && r.status === "ready",
+      isPublic: isPublicVisibility(r.visibility) && r.status === "ready",
       ownerPrincipalId: r.owner,
       yieldKind: r.yieldKind,
       yieldValue: dec(r.yieldValue),

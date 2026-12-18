@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { attributionFor, type Budget, type PriceAttribution, type Quote, type SufficiencyConfirmation } from "@boh/contracts";
-import { schema as s, type Database, type Tx } from "@boh/db";
+import { recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
 import {
   computeQuote,
   ENGINE_VERSION,
@@ -41,11 +41,8 @@ export function stableStringify(value: unknown): string {
 
 export const unprocessable = (message: string, field: string) => new AppError(422, "VALIDATION_FAILED", message, { fieldErrors: { [field]: [message] } });
 
-/** Visible = public curated and ready, or owned by the caller (spec §13.3 step 1). */
-export const recipeVisible = (principalId: string | null) =>
-  principalId === null
-    ? sql`(${s.recipes.visibility} = 'public_curated' and ${s.recipes.status} = 'ready')`
-    : sql`((${s.recipes.visibility} = 'public_curated' and ${s.recipes.status} = 'ready') or ${s.recipes.ownerPrincipalId} = ${principalId})`;
+/** Visible = public and ready, or owned by the caller (spec §13.3 step 1). */
+export const recipeVisible = recipeVisibleTo;
 
 /** All ingredient lines of several revisions in one query (spec §13.6: no query per row). */
 export async function loadEngineLines(db: Db, versionIds: string[]): Promise<Map<string, EngineLine[]>> {

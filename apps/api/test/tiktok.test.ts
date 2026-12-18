@@ -147,7 +147,7 @@ describe("TikTok URLs", () => {
     expect(fetched).toEqual([]);
   });
 
-  it("lists TikTok in the source registry with AI off", async () => {
+  it("lists TikTok in the source registry: public imports, AI off", async () => {
     const reg = (await new Client(ctx.app).req("GET", "/sources")).json;
     await setAIPermission(false);
     const tiktok = reg.recipeSources.find((x: { key: string }) => x.key === "tiktok");
@@ -155,9 +155,9 @@ describe("TikTok URLs", () => {
     expect(tiktok.permissions).toEqual({
       fetchAllowed: true,
       storePrivateAllowed: true,
-      publishMetadataAllowed: false,
-      publishInstructionsAllowed: false,
-      publishImagesAllowed: false,
+      publishMetadataAllowed: true,
+      publishInstructionsAllowed: true,
+      publishImagesAllowed: true,
       sendToAIAllowed: false,
     });
   });
@@ -191,7 +191,7 @@ describe("TikTok import", () => {
     expect(aiCalls).toEqual([]);
   });
 
-  it("resolves a short link from its redirect alone, then commits a private recipe that credits the video", async () => {
+  it("resolves a short link from its redirect alone, then commits a public recipe that credits the video", async () => {
     const video = "https://www.tiktok.com/@cuoca.finta/video/7300000000000000002";
     web.set("https://vm.tiktok.com/ZMabc123/", { status: 301, headers: { location: `${video}?_r=1&_t=8abc` } });
     oembed(video, RECIPE_CAPTION.replace("Pasta al limone", "Pasta al limone bis"));
@@ -205,12 +205,23 @@ describe("TikTok import", () => {
     const commit = await c.req("POST", `/recipe-drafts/${draft.id}/commit`, { expectedVersion: draft.version, recipe: draft.recipe });
     expect(commit.status).toBe(201);
     const detail = (await c.req("GET", `/recipes/${commit.json.recipeId}`)).json as RecipeDetail;
-    expect(detail).toMatchObject({ visibility: "private", isOwn: true, imageUrl: null });
+    // Public since 18/12/2026; the thumbnail is never kept, so there is no photo.
+    expect(detail).toMatchObject({ visibility: "public", isOwn: true, imageUrl: null });
     expect(detail.attribution).toEqual({ sourceKey: "tiktok", sourceName: "TikTok", author: "@cuoca.finta", url: video });
     const [v] = await ctx.db.select({ provenance: s.recipeVersions.provenance }).from(s.recipeVersions).where(eq(s.recipeVersions.recipeId, commit.json.recipeId));
     expect(v!.provenance).toMatchObject({ adapter: "tiktok-oembed", adapterVersion: "tiktok-oembed-1", extraction: "caption", sourceKey: "tiktok" });
-    // Not visible to anyone else.
-    expect((await (await signedIn()).req("GET", `/recipes/${commit.json.recipeId}`)).status).toBe(404);
+    // Everyone reads it, guests too, always with the author and the link to the video.
+    const guest = new Client(ctx.app);
+    await guest.guest();
+    const seen = await guest.req("GET", `/recipes/${commit.json.recipeId}`);
+    expect(seen.status).toBe(200);
+    expect(seen.json).toMatchObject({ isOwn: false, attribution: { author: "@cuoca.finta", url: video }, capabilities: { canEdit: false, canShowInstructions: true } });
+
+    // Someone else pasting the same video is sent to it: no second copy.
+    const other = await signedIn();
+    const dup = await other.req("POST", "/recipe-imports", { urls: [video] });
+    expect(dup.status).toBe(409);
+    expect(dup.json.error).toMatchObject({ code: "DUPLICATE_RECIPE", details: { recipeId: commit.json.recipeId } });
 
     // Importing the same unchanged video again creates nothing.
     const again = await importOne(c, video);
