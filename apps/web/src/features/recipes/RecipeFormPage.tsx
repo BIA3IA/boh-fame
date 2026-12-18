@@ -9,6 +9,7 @@ import {
   type IngredientResolveResponse,
   OCCASION_LABELS,
   Occasion,
+  type OwnRecipeVisibility,
   type RecipeDetail,
   type RecipeInput,
 } from "@boh/contracts";
@@ -27,6 +28,7 @@ import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import styles from "./form.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
+import { DuplicateNotice, duplicateOf } from "./DuplicateNotice.tsx";
 
 export type Minutes = { prep: string; cook: string; rest: string; total: string };
 
@@ -228,9 +230,13 @@ export interface RecipeFormProps {
   secondary?: { label: string; pendingLabel: string; doneLabel: string; onSave: (input: RecipeInput) => Promise<void> };
   notice?: ReactNode;
   conflictMessage?: string;
+  /** Own recipes only: «Rendila pubblica» or «Tienila per te». */
+  visibility?: { value: OwnRecipeVisibility; onChange: (v: OwnRecipeVisibility) => void };
+  /** What to do when the same recipe is already public (409 DUPLICATE_RECIPE). */
+  duplicateHint?: string;
 }
 
-export function RecipeForm({ initial, submitLabel, pendingLabel = "Salvo…", onSave, secondary, notice, conflictMessage }: RecipeFormProps) {
+export function RecipeForm({ initial, submitLabel, pendingLabel = "Salvo…", onSave, secondary, notice, conflictMessage, visibility, duplicateHint }: RecipeFormProps) {
   const [state, setState] = useState(initial);
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -262,6 +268,7 @@ export function RecipeForm({ initial, submitLabel, pendingLabel = "Salvo…", on
       .filter(([k]) => k === prefix || k.startsWith(`${prefix}.`))
       .flatMap(([, v]) => v)[0];
   const busy = save.isPending || saveSecondary.isPending;
+  const duplicate = duplicateOf(lastError);
 
   return (
     <form onSubmit={onSubmit} noValidate className={styles.form}>
@@ -367,7 +374,14 @@ export function RecipeForm({ initial, submitLabel, pendingLabel = "Salvo…", on
         <textarea id={ids.steps} className={`${f.input} ${styles.textarea}`} rows={8} value={state.stepsText} onChange={(e) => set("stepsText", e.target.value)} />
       </div>
 
-      {err ? (
+      {visibility ? <VisibilityChoice value={visibility.value} onChange={visibility.onChange} /> : null}
+
+      {duplicate ? (
+        <div className={styles.alert}>
+          <DuplicateNotice duplicate={duplicate} />
+          {duplicateHint ? <p className={f.hint}>{duplicateHint}</p> : null}
+        </div>
+      ) : err ? (
         <div role="alert" className={styles.alert}>
           <p className={f.error}>
             {err.code === "VERSION_CONFLICT"
@@ -400,24 +414,57 @@ export function RecipeForm({ initial, submitLabel, pendingLabel = "Salvo…", on
   );
 }
 
+/**
+ * Who reads an own recipe (docs/decisions.md, 18/12/2026): one «Privata» switch, on by
+ * default. Off = public, readable by everyone.
+ */
+function VisibilityChoice({ value, onChange }: { value: OwnRecipeVisibility; onChange: (v: OwnRecipeVisibility) => void }) {
+  const hint = useId();
+  const isPrivate = value === "private";
+  return (
+    <div className={styles.visibility}>
+      <label className={styles.switch}>
+        <input type="checkbox" role="switch" checked={isPrivate} aria-describedby={hint} onChange={() => onChange(isPrivate ? "public" : "private")} />
+        <span className={styles.track} aria-hidden="true" />
+        <span className={f.label}>Privata</span>
+      </label>
+      <p id={hint} className={f.hint}>
+        {isPrivate
+          ? "La vedi solo tu, da ogni dispositivo in cui accedi. Spegnila per renderla pubblica."
+          : "Pubblica: la leggono tutti, anche chi non ha un account. Solo tu puoi modificarla."}
+      </p>
+    </div>
+  );
+}
+
 function OwnRecipeForm({ initial, existing }: { initial: FormState; existing?: RecipeDetail }) {
   const intentKey = useRef(newIdempotencyKey());
+  // Imports are always public (they keep their visibility): the choice is for one's own recipes.
+  const choosable = !existing || existing.attribution.sourceKey === "own";
+  const [visibility, setVisibility] = useState<OwnRecipeVisibility>(existing?.visibility === "public" ? "public" : "private");
   return (
     <RecipeForm
       initial={initial}
       submitLabel={existing ? "Salva nuova versione" : "Salva ricetta"}
+      visibility={choosable ? { value: visibility, onChange: setVisibility } : undefined}
+      duplicateHint="Cambia il titolo, oppure lasciala privata: in privato i doppioni vanno bene."
       onSave={async (input) => {
         await ensureGuestSession();
         const r = existing
-          ? await api<RecipeDetail>(`/recipes/${existing.id}/versions`, { method: "POST", body: { expectedVersion: existing.version, recipe: input } })
-          : await api<RecipeDetail>("/recipes", { method: "POST", body: input, idempotencyKey: intentKey.current });
+          ? await api<RecipeDetail>(`/recipes/${existing.id}/versions`, {
+              method: "POST",
+              body: { expectedVersion: existing.version, recipe: input, ...(choosable ? { visibility } : {}) },
+            })
+          : await api<RecipeDetail>("/recipes", { method: "POST", body: { ...input, visibility }, idempotencyKey: intentKey.current });
         intentKey.current = newIdempotencyKey();
         return r;
       }}
       notice={
         existing
-          ? "Le versioni precedenti restano consultabili."
-          : "La ricetta è privata: la vedi solo tu, da ogni dispositivo in cui accedi."
+          ? choosable
+            ? "Le versioni precedenti restano consultabili."
+            : "Le versioni precedenti restano consultabili. Le ricette importate sono di tutti, con il link all'originale."
+          : null
       }
     />
   );
@@ -426,7 +473,7 @@ function OwnRecipeForm({ initial, existing }: { initial: FormState; existing?: R
 function NewRecipePageContent() {
   return (
     <>
-      <PageHeader title="Nuova ricetta" lead="Inserisci una tua ricetta. La vedi solo tu." />
+      <PageHeader title="Nuova ricetta" lead="Inserisci una tua ricetta. È privata finché non decidi di renderla pubblica." />
       <OwnRecipeForm initial={EMPTY} />
     </>
   );

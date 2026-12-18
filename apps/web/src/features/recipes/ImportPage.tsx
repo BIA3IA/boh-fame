@@ -10,6 +10,7 @@ import { ensureGuestSession, importBatchesQuery, importBatchQuery, importSelecti
 import f from "../forms.module.css";
 import styles from "./import.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
+import { DuplicateNotice, duplicateOf } from "./DuplicateNotice.tsx";
 
 const MAX_URLS = 20;
 
@@ -45,13 +46,15 @@ const STATUS_LABEL: Record<ImportItem["status"], string> = {
 
 function ItemRow({ item, onRetry, retrying }: { item: ImportItem; onRetry: (id: string) => void; retrying: boolean }) {
   const title = item.title ?? shortUrl(item.url);
+  // Someone else made this page public first: link to theirs (docs/decisions.md, 18/12/2026).
+  const inCatalog = item.status === "duplicate" && item.errorCode === "DUPLICATE_RECIPE";
   return (
     <li className={styles.item} data-status={item.status}>
       <span className={styles.dot} aria-hidden="true" />
       <div className={styles.itemBody}>
         <p className={styles.itemTitle}>{title}</p>
         <p className={styles.itemMeta}>
-          <span className={styles.statusText}>{STATUS_LABEL[item.status]}</span>
+          <span className={styles.statusText}>{inCatalog ? "Già nel catalogo" : STATUS_LABEL[item.status]}</span>
           {item.status === "ready" && item.updatesExisting ? <> · aggiorna una ricetta che hai già</> : null}
           {item.message && item.status !== "ready" ? <> · {item.message}</> : null}
         </p>
@@ -70,7 +73,7 @@ function ItemRow({ item, onRetry, retrying }: { item: ImportItem; onRetry: (id: 
           </ButtonLink>
         ) : (item.status === "imported" || item.status === "duplicate") && item.recipeId ? (
           <ButtonLink to={`/ricette/${item.recipeId}`} variant="secondary" aria-label={`Apri: ${title}`}>
-            Apri
+            {inCatalog ? "Apri la ricetta" : "Apri"}
           </ButtonLink>
         ) : item.status === "failed" && item.retryable ? (
           <Button variant="secondary" disabled={retrying} onClick={() => onRetry(item.id)} aria-label={`Riprova: ${title}`}>
@@ -162,7 +165,7 @@ function BatchProgress({ batchId }: { batchId: string }) {
         lette
         {c.ready ? <> · <span className={styles.sumReady}>{c.ready} da controllare</span></> : null}
         {c.imported ? <> · {c.imported} salvate</> : null}
-        {c.duplicate ? <> · {c.duplicate} già presenti</> : null}
+        {c.duplicate ? <> · {c.duplicate} già nel catalogo o tra le tue</> : null}
         {c.failed ? <> · <span className={styles.sumFailed}>{c.failed} non riuscite</span></> : null}
         {c.cancelled ? <> · {c.cancelled} fermate</> : null}
       </p>
@@ -259,9 +262,13 @@ function PasteForm({ onStarted, supported }: { onStarted: (b: ImportBatch) => vo
         </Button>
       </div>
       {start.isError ? (
-        <p className={f.error} role="alert">
-          {(start.error as Error).message}
-        </p>
+        duplicateOf(start.error) ? (
+          <DuplicateNotice duplicate={duplicateOf(start.error)!}>Qualcuno l'ha importata prima di te: è nel catalogo per tutti.</DuplicateNotice>
+        ) : (
+          <p className={f.error} role="alert">
+            {(start.error as Error).message}
+          </p>
+        )
       ) : null}
     </form>
   );
@@ -287,7 +294,7 @@ function SelectionCard({ selection, onStarted }: { selection: ImportSelection; o
       </h2>
       <p className={styles.selectionText}>{selection.description}</p>
       <p className={f.hint}>
-        {selection.recipes.length} ricette da {selection.sourceName} · private · con link e autore dell'originale
+        {selection.recipes.length} ricette da {selection.sourceName} · nel catalogo per tutti · con link e autore dell'originale
       </p>
       <details className={styles.details}>
         <summary>Vedi l'elenco</summary>
@@ -369,7 +376,7 @@ function ImportPageContent() {
     <>
       <PageHeader
         title="Aggiungi ricette"
-        lead="Incolla dei link: leggiamo la ricetta e te la prepariamo come bozza. La controlli, la sistemi e la salvi tra le tue, visibile solo a te."
+        lead="Incolla dei link: leggiamo la ricetta e te la prepariamo come bozza. La controlli, la sistemi e la salvi nel catalogo: la leggono tutti, con il link all'originale."
       />
 
       <div className={styles.grid}>

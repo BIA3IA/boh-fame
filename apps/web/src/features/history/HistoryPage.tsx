@@ -47,6 +47,8 @@ function RecordItem({ record }: { record: CookingRecord }) {
           {record.recipe ? <Link to={`/ricette/${record.recipe.id}/${record.recipe.slug}`}>{record.title}</Link> : record.title}
         </h2>
         <p className={styles.meta}>
+          {/* The recipe was deleted: the title saved with the entry stays, without a link. */}
+          {record.recipe ? null : "Ricetta non più disponibile · "}
           {record.servings ? `${record.servings} ${record.servings === 1 ? "persona" : "persone"}` : "dosi originali"}
           {c && c.adjustments.length > 0
             ? ` · tolto dalla dispensa${c.pantryName ? ` «${c.pantryName}»` : ""}: ${c.adjustments.map((a) => `${cap(a.name)} ${qtyLabel(a.quantity)}`).join(", ")}`

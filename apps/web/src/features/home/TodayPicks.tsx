@@ -1,4 +1,4 @@
-import { CATEGORY_LABELS, DIFFICULTY_LABELS, type RecipeList, type RecipeSummary } from "@boh/contracts";
+import { CATEGORY_LABELS, DIFFICULTY_LABELS, isPublicVisibility, type RecipeList, type RecipeSummary } from "@boh/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -116,6 +116,6 @@ export function useTodayPicks(): RecipeSummary[] | undefined {
   const list = useQuery(catalogQuery);
   if (list.isError) return [];
   if (!list.data) return undefined;
-  const pool = list.data.items.filter((r) => r.visibility === "public_curated" && r.status === "ready");
+  const pool = list.data.items.filter((r) => isPublicVisibility(r.visibility) && r.status === "ready");
   return picksOfTheDay(pool, todayInRome(), PICKS);
 }
