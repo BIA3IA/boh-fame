@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Preferences, Theme } from "@boh/contracts";
 import { useId, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
-import { PageHeader } from "../../components/ui/Page.tsx";
+import { PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { ErrorState } from "../../components/ui/Status.tsx";
 import { api } from "../../lib/api.ts";
 import { meQuery, queryKeys } from "../../lib/queries.ts";
@@ -50,7 +50,7 @@ export function SettingsPage() {
   };
 
   return (
-    <>
+    <Reading>
       <PageHeader title="Impostazioni" />
       <AccountPanel />
       <fieldset className={f.fieldset}>
@@ -107,6 +107,6 @@ export function SettingsPage() {
       ) : (
         <p className={f.hint}>Non hai ancora salvato niente: nessun dato personale è conservato sul servizio.</p>
       )}
-    </>
+    </Reading>
   );
 }

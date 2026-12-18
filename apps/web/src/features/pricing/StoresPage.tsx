@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
-import { Badge, PageHeader } from "../../components/ui/Page.tsx";
+import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, newIdempotencyKey } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
@@ -135,7 +135,7 @@ export function StoresPage() {
   const clear = () => setCurrentId(null);
 
   return (
-    <>
+    <Reading>
       <PageHeader
         title="Negozio e prezzi"
         lead="Scegli dove fai la spesa: il costo delle ricette lo calcoliamo con i prezzi di quel negozio. Un prezzo vale solo dove l'hai visto."
@@ -199,6 +199,6 @@ export function StoresPage() {
         I prezzi demo sono inventati e servono solo a provare il sito. Nessun prezzo viene recuperato automaticamente finché una fonte non è
         verificata: <Link to="/fonti">da dove vengono i dati</Link>.
       </p>
-    </>
+    </Reading>
   );
 }

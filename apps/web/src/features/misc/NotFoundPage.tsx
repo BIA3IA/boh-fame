@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { isRouteErrorResponse, useRouteError } from "react-router";
 import { isChunkLoadError, reloadForNewVersion } from "../../lib/new-version.ts";
 import { ButtonLink } from "../../components/ui/Button.tsx";
-import { PageHeader } from "../../components/ui/Page.tsx";
+import { PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { LogoMark } from "../../components/ui/Logo.tsx";
 import styles from "./misc.module.css";
 
 export function NotFoundPage() {
   return (
-    <>
+    <Reading>
       <LogoMark className={styles.mark} size={120} />
       <PageHeader title="Pagina non trovata" lead="Qui non c'è niente da mangiare. Forse il link è sbagliato o la pagina non esiste più." />
       <div className={styles.actions}>
@@ -17,7 +17,7 @@ export function NotFoundPage() {
           Sfoglia le ricette
         </ButtonLink>
       </div>
-    </>
+    </Reading>
   );
 }
 
@@ -37,19 +37,19 @@ export function RouteError() {
   if (isRouteErrorResponse(error) && error.status === 404) return <NotFoundPage />;
   if (newVersion) {
     return (
-      <>
+      <Reading>
         <PageHeader
           title="C'è una versione nuova"
           lead={reloading ? "Ricarico la pagina per aggiornarla…" : "Il sito è stato aggiornato mentre era aperto. Ricarica la pagina per continuare."}
         />
         <ButtonLink to="/">Torna alla home</ButtonLink>
-      </>
+      </Reading>
     );
   }
   return (
-    <>
+    <Reading>
       <PageHeader title="Qualcosa è andato storto" lead="Ricarica la pagina. Se continua, riprova tra poco." />
       <ButtonLink to="/">Torna alla home</ButtonLink>
-    </>
+    </Reading>
   );
 }

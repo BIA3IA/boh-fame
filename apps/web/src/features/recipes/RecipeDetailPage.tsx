@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
-import { Badge, PageHeader } from "../../components/ui/Page.tsx";
+import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
@@ -157,10 +157,10 @@ export function RecipeDetailPage() {
     // A guest's own recipe from before accounts: it comes back with sign-in.
     if (recipe.error instanceof ApiError && recipe.error.code === "ACCOUNT_REQUIRED") {
       return (
-        <>
+        <Reading>
           <PageHeader title="Una tua ricetta" />
           <SignInPanel title={GATES.recipes.title}>{GATES.recipes.text}</SignInPanel>
-        </>
+        </Reading>
       );
     }
     return <ErrorState error={recipe.error} onRetry={() => void recipe.refetch()} />;

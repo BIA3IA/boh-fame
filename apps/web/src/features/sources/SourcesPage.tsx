@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { attributionFor, type RecipeSource, type SourceStatus } from "@boh/contracts";
-import { Badge, Card, PageHeader } from "../../components/ui/Page.tsx";
+import { Badge, Card, PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { sourcesQuery } from "../../lib/queries.ts";
 import { PriceCredit } from "../pricing/PriceCredit.tsx";
@@ -24,7 +24,7 @@ const PERMISSIONS: [keyof RecipeSource["permissions"], string][] = [
 export function SourcesPage() {
   const registry = useQuery(sourcesQuery);
   return (
-    <>
+    <Reading>
       <PageHeader
         title="Fonti e limiti dei prezzi"
         lead="Da dove vengono ricette e prezzi, cosa possiamo farci e cosa no. Un prezzo è sempre legato a un negozio, a un canale e a una data."
@@ -79,6 +79,6 @@ export function SourcesPage() {
           </p>
         </>
       )}
-    </>
+    </Reading>
   );
 }

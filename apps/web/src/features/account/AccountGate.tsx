@@ -1,7 +1,7 @@
 import { type ReactNode, useId } from "react";
 import { useLocation } from "react-router";
 import { LogoMark } from "../../components/ui/Logo.tsx";
-import { PageHeader } from "../../components/ui/Page.tsx";
+import { PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { Loading } from "../../components/ui/Status.tsx";
 import { ACCOUNT_COPY, currentReturnTo, signInHref, useAccess, useAccount, useProviderName } from "./account.ts";
 import { SignInLink } from "./AccountUI.tsx";
@@ -80,10 +80,10 @@ export function AccountOnly({
   if (access === "loading") return <Loading />;
   if (access === "account") return <>{children}</>;
   return (
-    <>
+    <Reading>
       <PageHeader title={title} lead={lead} />
       <SignInPanel title={gate.title}>{gate.text}</SignInPanel>
-    </>
+    </Reading>
   );
 }
 

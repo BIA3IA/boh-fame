@@ -6,7 +6,7 @@ import { IngredientPicker } from "../../components/ingredients/IngredientPicker.
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
 import { Select } from "../../components/ui/Select.tsx";
-import { Badge, PageHeader } from "../../components/ui/Page.tsx";
+import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
@@ -310,19 +310,19 @@ export function StoreDetailPage() {
   if (ctx.isError) {
     if (ctx.error instanceof ApiError && ctx.error.status === 404) {
       return (
-        <>
+        <Reading>
           <PageHeader title="Negozio non trovato" lead="Non esiste oppure non è visibile da questo browser." />
           <ButtonLink to="/negozi">Tutti i negozi</ButtonLink>
-        </>
+        </Reading>
       );
     }
     // A guest's own store from before accounts: it comes back with sign-in.
     if (ctx.error instanceof ApiError && ctx.error.code === "ACCOUNT_REQUIRED") {
       return (
-        <>
+        <Reading>
           <PageHeader title="Un tuo negozio" />
           <SignInPanel title={GATES.stores.title}>{GATES.stores.text}</SignInPanel>
-        </>
+        </Reading>
       );
     }
     return <ErrorState error={ctx.error} onRetry={() => void ctx.refetch()} />;

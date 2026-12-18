@@ -1,11 +1,12 @@
 import { Link } from "react-router";
-import { PageHeader } from "../../components/ui/Page.tsx";
+import { PageHeader, Reading } from "../../components/ui/Page.tsx";
+import styles from "./misc.module.css";
 
 export function PrivacyPage() {
   return (
-    <>
+    <Reading>
       <PageHeader title="Privacy" lead="Cosa teniamo, perché e per quanto." />
-      <section>
+      <section className={styles.prose}>
         <h2>Senza account</h2>
         <p>
           Ricette, proposte, costi nei negozi pubblici e gruppi si usano senza registrarsi. Quando serve ricordare qualcosa (un
@@ -31,6 +32,6 @@ export function PrivacyPage() {
           lancio pubblico.
         </p>
       </section>
-    </>
+    </Reading>
   );
 }
