@@ -228,3 +228,315 @@ campione e motivo, poi accende i tre interruttori descritti in `docs/deploy.md`.
   subito, anche i job già in coda.
 - Test: solo fixture **sintetiche** registrate a mano (`apps/api/test/fixtures/open-prices/`,
   id e codici inventati, nessun dato personale); nessun test chiama l'API vera.
+
+### Catene della grande distribuzione: valutazione del 18/12/2026
+
+Richiesta della proprietaria del 18/12/2026: prendere i prezzi dai siti delle catene più comuni,
+anche dalle loro API interne (decisione in `docs/decisions.md`, «Prezzi delle catene dalle API
+dei loro siti»). Nessuna di queste fonti è attiva; sono **candidate**. Raccolta con `curl` e lo
+User-Agent `BohFame-ricerca/0.1 (valutazione fonti prezzi per un ricettario privato; poche
+richieste a mano)`, almeno 2 s tra due richieste allo stesso host, al massimo una trentina per
+sito (circa 25 per Esselunga, 14 per Conad, 30 per Coop, 1 per Carrefour, 20 per Lidl, 13 per
+Eurospin, 13 per Penny, 18 per Aldi, 13 per Pam). Nessun login, nessun dato personale, nessuna
+sfida anti-bot aggirata: dove c'era, ci siamo fermati alla prima risposta. Nessun `robots.txt`
+letto esclude gli agenti di Anthropic (quello di Aldi li ammette esplicitamente).
+
+#### Riepilogo
+
+| Catena | Dati leggibili senza login | Prezzi di quale contesto | EAN | Ostacoli | Rischio legale | Rischio operativo | Esito |
+|---|---|---|---|---|---|---|---|
+| **Esselunga** | Sì, tutto l'assortimento online (API JSON del sito) | Negozio predefinito anonimo `SULT`, non nominato e non mostrato dal sito | Sì (scheda) | Scegliere l'area richiede reCAPTCHA | Basso-medio: nessun divieto esplicito; il sito nasconde quei prezzi | Basso | **Adapter fatto, spento**: gate non superabile così com'è |
+| **Aldi** | Sì, API commerce pubblica, prezzi in centesimi e al chilo | Per punto vendita (`servicePoint`, 358 negozi nel sitemap); due negozi provati, stessi prezzi | No | Catalogo online ridotto | Basso-medio: divieto di riprodurre i «Servizi» | Basso | **Prossima candidata** |
+| **Penny** | Sì, API JSON pulita, prezzo PENNYCard e validità | Nazionale (nessun parametro negozio) | No | Solo i prodotti del volantino | Medio: divieto di riprodurre senza autorizzazione scritta, salvo uso personale | Basso | Fattibile, solo offerte |
+| **Lidl** | Sì, JSON nelle pagine e API di ricerca; prezzo Lidl Plus e date | Per regione di magazzino; uniforme nei campioni | Solo EAN-8 interni in scheda | Soprattutto offerte e assortimento in vetrina; WAF Myra | Basso: nessuna clausola trovata | Medio | Fattibile con limiti |
+| **Coop (EasyCoop)** | Sì, GraphQL con prezzi; area scelta con l'intestazione `Store` | Per sito/dark store online | Sì (JSON-LD) | Copre solo Emilia-Romagna e Veneto | Basso | Basso-medio | Fattibile, ma fuori dalle zone della proprietaria |
+| **Coop (coopshop.it, Lombardia)** | Catalogo ed EAN sì, prezzi no | Per cooperativa e magazzino (dedotto) | Sì | Prezzi solo con negozio di sessione, non impostabile da anonimi; condizioni non leggibili (errore 500) | Medio | Medio | Non fattibile oggi |
+| **Eurospin** | Sì, JSON del catalogo | Negozio nazionale `100023` per gli anonimi | No | Prezzi solo dei prodotti in offerta; gli altri richiedono login | Medio: divieto di copiare salvo uso personale | Medio | Solo offerte |
+| **Conad** | Volantini per negozio (metadati JSON, articoli in PDF) | Per negozio (`anacanId`) | Sì (scheda, senza prezzo) | Prezzi della spesa online dietro reCAPTCHA; volantini in PDF/ShopFully | Basso-medio: nessuna clausola trovata | Medio-alto | Non fattibile per la spesa; volantini solo con parsing PDF |
+| **Carrefour** | Non verificato | Non verificato | Non verificato | Cloudflare blocca anche `robots.txt` (403, `cf-mitigated: challenge`) | Medio (condizioni non leggibili) | Alto | **Non fattibile** |
+| **Pam** | Contenuti sì, prezzi no | Volantini per negozio (immagini) | Non verificato | Pam a casa risponde 403 (Azure Front Door) già a `robots.txt`; prezzi solo a utenti registrati | Basso | Alto | **Non fattibile** |
+
+**Raccomandazione.** Esselunga è l'unica con l'assortimento intero leggibile, ma i suoi prezzi
+anonimi sono di un negozio che non sappiamo quale sia: va bene come «prezzo online indicativo»,
+non come prezzo del negozio vicino. Per «i negozi vicini alla posizione» la candidata migliore
+è **Aldi**: negozio sceglibile in modo ripetibile, prezzi visibili sul sito a chiunque (quindi
+il confronto a mano del gate si può fare), `robots.txt` che ci ammette; manca l'EAN, quindi le
+associazioni vanno fatte per codice Aldi. Poi **Penny** e **Lidl** per le offerte della
+settimana. EasyCoop solo se serve l'Emilia-Romagna o il Veneto. Conad, Coop Lombardia,
+Eurospin (prezzi normali), Carrefour e Pam no, finché non cambiano accesso.
+
+**Cosa deve decidere la proprietaria.**
+1. Esselunga: va bene usare prezzi che il sito **non mostra** ai visitatori anonimi (li dà
+   l'API, la pagina li nasconde finché non verifichi un indirizzo)? E come contesto basta
+   «Esselunga online, area predefinita», sapendo che non è il suo negozio?
+2. Chi fa il campione di 20 prodotti per Esselunga, e contro cosa (pagina dopo aver verificato
+   il suo indirizzo, oppure scontrino)?
+3. Quali catene dopo Esselunga: proposta Aldi, poi Penny e Lidl.
+4. Fonti di sole offerte (Penny, Lidl, Eurospin): le vuole, sapendo che coprono pochi prodotti
+   e solo per una settimana?
+
+#### Conad (spesaonline.conad.it, www.conad.it)
+
+- **Accesso**: la spesa online (Adobe AEM, Fastly; backend SAP Commerce) ha JSON sotto
+  `/api/ecommerce/it-it.*.json`; la scheda prodotto ha JSON-LD `Product` con `sku` (6 cifre) e
+  `gtin`, `offers` **senza prezzo**, e un attributo `data-product` con `netQuantity`,
+  `netQuantityUm`, `basePrice`. I volantini su `www.conad.it`:
+  `POST /api/corporate/it-it.retrievePointOfService.json` (negozi vicino a un punto, con
+  `anacanId`) e `GET /api/corporate/it-it.flyers.json?anacanId=…` (titolo, `validFrom`/`validTo`,
+  `pdfUrl`, `shopfullyFlyerCode`): gli articoli stanno solo nel PDF o nel visualizzatore ShopFully.
+- **Negozio**: scegliere il punto vendita chiama `gpGetProtectionToken("entryaccess")`:
+  impronta del browser e **reCAPTCHA Enterprise** («Sorry, I think you are a bot»). Senza, nessun
+  prezzo. Le condizioni: il punto vendita «viene selezionato dal Cliente … sulla base di un
+  criterio di prossimità con il CAP»; «procedendo i prezzi e i prodotti del tuo ordine potrebbero
+  variare».
+- **robots.txt**: spesaonline 404; www.conad.it `User-agent: *` `Allow: /`
+  `Disallow: /excel-volantini.xlsx`.
+- **Condizioni** (`https://spesaonline.conad.it/condizioni-di-vendita`): nessuna clausola su
+  accesso automatico o banche dati. «Nel caso in cui a un prodotto si applichino delle
+  promozioni, sulla relativa pagina di visualizzazione sarà mostrato il Prezzo iniziale e quello
+  finale»; 8.6: «Le promozioni riservate ai possessori di Carta Insieme o CONAD Card saranno
+  applicate solo se il Cliente effettua l'Ordine da registrato». Nessuna pagina di condizioni
+  d'uso di conad.it (`/note-legali` 404).
+- **Protezioni**: nessuna sfida sulle GET; reCAPTCHA sulla scelta del negozio.
+
+#### Coop (coopshop.it, easycoop.com, coop.it)
+
+- **coopshop.it** (Nova Coop, Coop Liguria, Coop Lombardia): `GET /ebsn/api/products?q=…`
+  risponde con `code`, `barcode` (EAN), `description` («1000 G»), `productInfos.WEIGHT_NET`, ma
+  **senza** campi prezzo per un anonimo; scegliere il negozio (`/ebsn/api/store-proximity/select`)
+  risponde 404 senza sessione. `robots.txt`: `User-agent: *` `Disallow:` (niente escluso).
+  Condizioni non lette: il CMS rispondeva 500 «Errore del database».
+- **easycoop.com** (Digitail S.r.l. per Coop Alleanza 3.0): GraphQL `/graphql` con
+  l'intestazione `Store: c_901` (dark store di Bologna) dà `sku`, nome,
+  `price_range.minimum_price.regular_price`/`final_price`/`discount.percent_off`; le schede hanno
+  JSON-LD con `gtin`. Servizio solo in Emilia-Romagna e Veneto. `robots.txt` non esclude
+  `/graphql`. Condizioni (`/condizioni-generali-di-vendita`): nessuna clausola su accesso
+  automatico; «Tutti i prezzi dei Prodotti pubblicati sulle Piattaforme EasyCoop sono espressi
+  in euro, sono comprensivi di IVA e non comprendono le spese di consegna».
+- **coop.it**: elenco negozi pubblico (`/api/esb/storelocator/getStoresLocation`, 1903 negozi),
+  nessun prezzo; nessuna pagina di condizioni d'uso trovata. `www.e-coop.it` rimanda a coop.it.
+- Nessun volantino Coop leggibile come dati trovato.
+
+#### Carrefour (www.carrefour.it)
+
+- La **prima** richiesta, `robots.txt`, ha ricevuto 403 con sfida Cloudflare (`server:
+  cloudflare`, `cf-mitigated: challenge`, «Just a moment...»). Ci siamo fermati: nessun'altra
+  richiesta all'host, condizioni non lette (una ricerca web cita
+  `https://www.carrefour.it/condizioni-generali.html`, non verificata).
+
+#### Lidl (www.lidl.it)
+
+- **Accesso**: griglie con il JSON dei prodotti nell'attributo `data-grid-data`; schede con
+  JSON-LD `Product`/`Offer`; API di ricerca `GET /q/api/search?q=…&assortment=IT&locale=it_IT…`
+  (`numFound`, `items[].gridbox.data`); volantino su Schwarz «leaflets»
+  (`endpoints.leaflets.schwarz/v4/flyer`, con `pdfUrl` e `products`, vuoto per il volantino
+  provato). La spesa online rimanda a Everli (terzi, non esplorato).
+- **Campi**: `erpNumber`/`productId`, `price.price`, `oldPrice`, `price.packaging.text`
+  («500 g confezione»), `price.basePrice.text` («1 kg = 1.50 €»), `price.discount`,
+  `lidlPlus[].price` («Con Lidl Plus»), `regionsPrices.*.currentPrice.startDate/endDate`.
+  EAN solo in scheda e a 8 cifre interno.
+- **Contesto**: `regionsV2` con ~18 regioni di magazzino, tutte con lo stesso `regionPriceId`
+  nei campioni; il volantino chiede un punto vendita.
+- **Limiti**: copre soprattutto offerte e assortimento in vetrina (ricerca «farina»: 5
+  risultati, nessuna farina).
+- **robots.txt**: `User-agent: *` con `Disallow: /q/search?id=*`, `/cc.js*`, `/1*`…`/9*`.
+- **Condizioni**: nessuna clausola su accesso automatico o riuso nelle pagine lette
+  (`/c/informazioni-legali/s10018358`, `/c/informazioni-legali/s10019370`, termini Lidl Plus).
+- **Protezioni**: WAF Myra (`server: myracloud`), nessuna sfida.
+
+#### Eurospin (www.eurospin.com/it-it)
+
+- **Accesso**: JSON pubblico del catalogo AEM
+  (`/content/eurospin/it/it/home/products/jcr:content/root/container/productlisting.model.json?q=…`):
+  `code`, `name`, `weight`, `visiblePrice`, `visiblePriceToKg`, `promotionType`,
+  `promotionEndDate`; 1453 prodotti. **Per un anonimo i prezzi ci sono solo per i prodotti in
+  offerta** («Per visualizzare i prezzi di tutti i prodotti accedi o registrati»). Il volantino
+  (`flyer.eurospin.com`) usa un'API con un codice di autorizzazione nella pagina: non usata.
+- **Contesto**: negozio nazionale `100023` per gli anonimi; «Le offerte possono variare in base
+  al negozio e al periodo».
+- **robots.txt**: `Disallow: /error/`, `/area-riservata/`, `/leaflet/`, `/404/`,
+  `/search-results/`.
+- **Condizioni** (`/it-it/termini-condizioni/`): «I contenuti delle pagine del sito sono
+  riservati e pertanto non possono – né totalmente né in parte – essere copiati, riprodotti,
+  trasferiti, caricati, pubblicati o distribuiti in qualsiasi modo senza il preventivo consenso
+  scritto della scrivente società; per utilizzo personale è tuttavia consentito immagazzinarli
+  nel proprio computer o di stamparne estratti.»
+- Nessun EAN nei dati; prezzo «Family» (carta) mostrato accanto al pieno.
+
+#### Penny (www.penny.it)
+
+- **Accesso**: API JSON pubblica (`/api/product-discovery/categories/tree`,
+  `/api/product-discovery/categories/{categoria}/products`, `/api/product-discovery/products/{sku}`),
+  backend commercetools. Prezzi in centesimi: `price.regular.value`, `price.loyalty.value`
+  (PENNYCard), `price.crossed`, `discountPercentage`, `validityStart`/`validityEnd`,
+  `amount` + `volumeLabelShort`, `perStandardizedQuantity`. Solo i prodotti del volantino.
+- **Contesto**: nessun parametro di negozio: nazionale (dedotto).
+- **robots.txt**: solo `Sitemap:`, nessun divieto.
+- **Condizioni** (`/note-legali`, «Termini di Utilizzo»): «L'accesso al sito non fornisce al
+  singolo utente il diritto di appropriarsi, riprodurre, modificare, distribuire, ripubblicare,
+  in qualsiasi forma, totalmente o in parte le informazioni in esso contenute senza l'espressa
+  autorizzazione scritta da parte di PENNY. E' fatta salva la possibilità di memorizzare e/o
+  stampare tali informazioni e/o contenuti soli per usi esclusivamente personali.»
+- Nessun EAN (`sku` «11-109389»). Nessuna sfida (Friendly Captcha solo sui moduli).
+
+#### Aldi (www.aldi.it)
+
+- **Accesso**: API commerce pubblica senza autenticazione,
+  `https://asl.api.aldi.it/commerce/v3/product-search?currency=EUR&serviceType=walk-in&categoryKey=…&servicePoint=H371`
+  (`sku` di 18 cifre, `name`, `brandName`, `sellingSize` «500 g», `price.amount` in centesimi,
+  `price.comparison` e `comparisonDisplay` «2,18 €/1 kg», `wasPriceDisplay`, `onSaleDate`) e
+  dettaglio `/commerce/v2/products/{sku}?servicePoint=…`. Volantino Publitas senza prezzi nei dati.
+- **Contesto**: `servicePoint` = punto vendita (358 negozi in `sitemap_stores.xml`, es.
+  `/milano/via-cenisio-11/h371` → `H371`); sceglibile e ripetibile. H254 (Veneto) e H371
+  (Milano): stessi prezzi per 10 prodotti.
+- **robots.txt**: `User-agent: *` `Disallow: /tools`, `Disallow: /*?q=`; e `User-Agent:
+  ClaudeBot` / `User-agent: anthropic-ai` / `User-Agent: Claude-Web` con `Allow: /`.
+- **Condizioni** (`/servizi-aldi/servizio-clienti/condizioni-duso`): «l'utente non è autorizzato
+  a utilizzare i Servizi oltre l'uso concordato; in particolare, non è consentito riprodurre,
+  vendere o mettere a disposizione di terzi i Servizi, in tutto o in parte … salvo previa
+  espressa approvazione per iscritto di ALDI»; «Un Account può essere utilizzato solo per le
+  proprie finalità personali e non commerciali».
+- Nessun EAN; catalogo online ridotto (`notForSale: true`, niente spesa online). Nessuna sfida.
+
+#### Pam (www.pampanorama.it, pamacasa.pampanorama.it)
+
+- **Pam a casa**: 403 «The request is blocked» (Azure Front Door) già su `robots.txt`: fermi lì.
+- **Sito**: contenuti da `coeus.ppapi.it` (volantini come immagini per negozio, un piccolo
+  catalogo editoriale); le schede mostrano il prezzo solo a utenti registrati
+  (`priceIsShown: null !== user`): non abbiamo chiesto i prezzi.
+- **robots.txt**: `User-agent: *` `Allow: /` (un solo `Disallow` su un regolamento di concorso).
+- **Condizioni**: nessuna clausola su accesso automatico; le condizioni di vendita online
+  riguardano gli ordini («Il Prezzo dei Prodotti … è quello indicato nella Conferma d'Ordine»).
+
+### esselunga — Esselunga Spesa Online
+
+- Stato: **evaluating**, aggiornamento **spento** (`policy.refresh.enabled = false`). Capacità
+  dichiarate: `contexts`, `observations`, `promotions`. Adapter `apps/api/src/providers/esselunga.ts`
+  (versione `1`), provato solo con fixture sintetiche. **Il gate della spec §11.8 non è superato**
+  (vedi sotto): nessun prezzo Esselunga compare nel sito.
+- **Decisione della proprietaria del 18/12/2026** (riportata dall'agente che coordina il lavoro
+  su Drago Nero): «per me possiamo anche usare le API del sito perché tanto davvero non è che la
+  userà chissà chi», e poi «dei vari negozi intendo». Accetta il rischio di usare le API interne
+  dei siti delle catene per questa app privata (lei e pochi amici). Dettagli e rischi residui in
+  `docs/decisions.md` («Prezzi delle catene dalle API dei loro siti»). La decisione **non** apre
+  il gate: serve comunque il confronto a mano.
+
+#### Evidenze (raccolte il 18/12/2026)
+
+Circa 25 richieste con `curl` e lo User-Agent `BohFame-ricerca/0.1 (valutazione fonti prezzi per
+un ricettario privato; poche richieste a mano)`, almeno 2 s tra l'una e l'altra, più **una**
+visita a una scheda prodotto con il Chromium headless della macchina (stesso User-Agent) per
+vedere cosa mostra il sito a un visitatore anonimo. Nessun login, nessun indirizzo inserito,
+nessun CAPTCHA toccato.
+
+- **Accesso**: sito Angular che chiama JSON sotto `https://spesaonline.esselunga.it/commerce/resources/`.
+  Tutte le chiamate mandano l'intestazione `X-PAGE-PATH: supermercato`. Anonime, senza account:
+  - `GET /commerce/resources/route/v1/supermercato` (≈ 0,9 MB): reparti (`leftMenuItems[].menuItemProductSets[].pk.productSetId`)
+    e la configurazione della visita, tra cui `"freeVisit": true`, `"hideProductPrice": true` e
+    `"store": {"code": "SULT", "storeRef": 335, "storeAbbreviation": "SULW", "name": null, "city": null}`;
+  - `POST /commerce/resources/displayable/productset` (`productSetIds`, `start`, `length` ≤ 25,
+    `menuItemId`…): un reparto, con `rowCount` (47 per «Riso bianco»);
+  - `POST /commerce/resources/search/facet` (`query`, `length` ≤ 100…): ricerca, risposta in
+    `displayables.entities` e `displayables.rowCount` (39 per «zucchine»);
+  - `GET /commerce/resources/displayable/detail/code/{code}`: un prodotto, con il barcode. Risponde
+    anche **senza** cookie di sessione, con lo stesso prezzo. È l'unica chiamata che usa l'adapter.
+- **Negozio e area**: la visita anonima è legata dal sito a un negozio predefinito che non nomina
+  (codice `SULT`, ref. 335: uguale in due sessioni nuove). **Il sito non mostra i prezzi** a chi
+  non ha verificato un indirizzo: la scheda di «Riso Gallo Carnaroli 1 kg» nel browser headless
+  ha il pulsante «Aggiungi» e «Inizia la spesa — VERIFICA INDIRIZZO», nessun prezzo; ogni
+  prodotto dice `"showPriceInFreeVisit": false`. L'API invece restituisce i prezzi di quel
+  negozio. Per scegliere una zona il sito apre una sessione «power guest» con CAP e via
+  (`/commerce/resources/onboarding/postcode/check`, `…/street/search`), preceduta da un token
+  **reCAPTCHA Enterprise** (azione `power_guest_session` in `/ng-app/shell.min.js`). Non lo
+  automatizziamo: **non c'è una scelta ripetibile del negozio o dell'area** senza aggirare un
+  CAPTCHA.
+- **Prezzi per negozio o per area**: per negozio di servizio dell'online (il `store` della
+  sessione); le Condizioni dicono anche che la vendita online ha prezzi suoi («Alla spesa del
+  cliente si applicherà esclusivamente il prezzo … calcolato al momento dell'Ordine»). Non
+  sappiamo a quale zona corrisponda `SULT`.
+- **robots.txt** (`https://spesaonline.esselunga.it/robots.txt`, modificato il 25/11/2026): solo
+  `User-agent: *`, con tra l'altro `Disallow: */ricerca/*`, `*/account/*`, `*/auth/*`,
+  `*/nav/supermercato/visit*`, `*state=*`, `*freevisit=*`, `/*/checkout/`, `/*/lista/`. Le
+  risorse `/commerce/resources/…` e le schede `/commerce/nav/supermercato/store/prodotto/…` non
+  sono escluse. Nessuna regola per gli agenti di Anthropic. `www.esselunga.it/robots.txt`:
+  esclude ricerca, area utenti e le API di ricerca del sito istituzionale.
+- **Condizioni** (`https://spesaonline.esselunga.it/content/ecommerce35/Pagine_info/condizioni-35.html`,
+  «Condizioni generali per l'utilizzo del sito / Condizioni generali di vendita», lette il
+  18/12/2026): **nessuna clausola** su accesso automatico, scraping, robot, estrazione o banche
+  dati. Le frasi pertinenti: «costituiscono un accordo vincolante per la fruizione del Servizio e
+  l'utilizzo del Sito e/o dell'App»; «Tutti i prodotti ed i prezzi indicati sul Sito e/o sull'App
+  costituiscono un'offerta al pubblico»; «La vendita al dettaglio … non potrà essere destinata ad
+  attività imprenditoriale o professionale»; per il peso variabile il peso effettivo «potrà
+  variare fino al 20% in più o in meno»; «Esselunga declina ogni responsabilità … conseguenti
+  all'utilizzo del Sito e dell'App e/o delle notizie, foto ed informazioni ivi contenute». Nel
+  sitemap di `www.esselunga.it` non c'è una pagina «Note legali» o «Condizioni d'uso» del sito.
+  Una ricerca web non ha trovato altro.
+- **Identificatori**: `code` di 6 cifre (es. 107157), stabile nell'URL della scheda; `barcode`
+  solo nella scheda di dettaglio (EAN-13 per i quattro prodotti guardati, es. 8001420010732;
+  secondo l'esempio dell'amica della proprietaria a volte è un codice interno di 11 cifre o un
+  EAN con zeri davanti: noi teniamo il codice Esselunga come chiave e il barcode come GTIN).
+- **Quantità e prezzo**: `price` (prezzo pieno della confezione, numero in euro), `discountedPrice`,
+  `unitText` + `unitValue` (es. `kg`/`1`, `g`/`850`, `pz`/`6`, `l`/`1`, `cl`/`50`; anche `ms`
+  per i lavaggi), `label` col prezzo al chilo o al pezzo come testo («5,87 € / kg »),
+  `variableWeight`, `outOfStock`. Per il peso variabile `price` è al chilo (Zucchine 2,48 €/kg,
+  con `intervals[].value` 900 g): l'adapter li salta.
+- **Offerte e carta**: `promotionsDetail[]` (`promoType` `DISCOUNT` o `STRAWBERRY`; la
+  `description` comincia con un numero d'azione) e `values[]` con `messageType: "PROMO"` e un
+  testo con le date, es. «Il prezzo finale e' gia' scontato (dal 13/12/2026 al 07/01/2027)».
+  Visti: `4 - Prezzo Imposto` e `3 - Prezzi Corti` (sconti per tutti), `15 - Sconto Articolo
+  Fìdaty` (sconto con la carta, «Il prodotto e' scontato del 20 %»), `35 - Sconto Valore Q.tà
+  Limitata` e `44 - Sconto Set Q.tà Limitata` («MAX 1 PEZZO»), `45`/`20` punti Fragola (non sono
+  prezzi). Il prezzo con carta è in `discountedPrice`, il pieno in `price`.
+- **Limiti e protezioni**: nessun limite dichiarato, nessuna intestazione di rate limit, nessuna
+  sfida anti-bot sulle GET e sulle POST anonime (server Apache/WebLogic dietro F5 BIG-IP, cookie
+  `JSESSIONID` e `BIGipServer…`). L'unica protezione vista è il reCAPTCHA Enterprise sulla
+  verifica dell'indirizzo.
+
+#### Come leggiamo e cosa teniamo
+
+- User-Agent `BohFame/0.4 (ricettario privato; legge pochi prezzi una volta al giorno, con cache)`;
+  solo `GET`, solo `spesaonline.esselunga.it`, nessun cookie, nessun redirect seguito (un
+  redirect è trattato come blocco), risposte fino a 2 MB, timeout 15 s.
+- Una volta al giorno (quando sarà accesa) o con `pnpm ops refresh esselunga`: una lettura della
+  navigazione per sapere il negozio predefinito (un solo contesto pubblico, canale `online`,
+  «Esselunga Spesa Online (area predefinita SULT)»), poi **una scheda per codice approvato**,
+  una ogni 2 s (`rateLimitPerMinute: 30`). Cache in memoria di 6 ore per codice. Un giro dura
+  al massimo ~40 s; se restano codici il job si riprende da solo dopo un minuto.
+- Teniamo: prezzo pieno in centesimi, l'istante della lettura (`observedAtPrecision: instant`),
+  disponibilità come la dice il sito, l'offerta, il link alla scheda e una provenienza con
+  codice, barcode, descrizione, confezione dichiarata dal sito, prezzo al chilo come testo e
+  codici promozione. Non scarichiamo immagini.
+- Offerte: «Fìdaty» → prezzo con carta (`loyalty_price`, vale solo per chi dice di averla);
+  sconto per tutti con date note e un solo codice → applicabile (`modeled: true`); «Q.tà
+  Limitata», date mancanti o codici sconosciuti → mostrati, mai applicati. Validità fino alla
+  fine dell'ultimo giorno, ora di Roma.
+- Saltati e contati: peso variabile, prezzo assente o zero, importi non in centesimi, prodotto
+  diverso da quello chiesto, codici malformati, prodotti spariti (404).
+- Errori: 403/401 o redirect → fonte `degraded` e stop; 429 → `Retry-After`; 5xx e rete →
+  nuovi tentativi con attesa. Nessun aggiramento.
+- Prodotto ↔ ingrediente: solo le righe `approved` di
+  `packages/db/seed-data/provider-mappings/esselunga.json` (con `externalCode`, il codice
+  Esselunga). Oggi quattro **candidate** viste nella valutazione (riso Carnaroli 107157, riso
+  Arborio 107013, 4 uova 331034, latte fresco intero 301242): nessuna è usata.
+- Test: fixture **sintetiche** (`apps/api/test/fixtures/esselunga/`, codici `9000xx`, barcode
+  `20…`, nomi «prova»), con la forma delle risposte vere; nessun test chiama il sito.
+
+#### Cosa manca per attivarla (gate §11.8)
+
+| Requisito | Stato |
+|---|---|
+| Accesso e condizioni verificati | Accesso anonimo sì; condizioni senza divieti espliciti; rischio accettato dalla proprietaria il 18/12/2026 |
+| Selezione ripetibile di negozio/area | **No**: solo il negozio predefinito `SULT`, senza nome né zona; sceglierne un altro richiede il reCAPTCHA |
+| Identificazione stabile | Sì: codice Esselunga + barcode |
+| Quantità e prezzo senza ambiguità | Sì per confezioni e pezzi; peso variabile escluso; manca un controllo automatico che la confezione sul sito sia ancora quella approvata (oggi solo in provenienza) |
+| Assenze, offerte, scadenze, indisponibilità | Sì (test) |
+| Aggiornamento idempotente e guasti | Sì (test) |
+| Campione di ≥ 20 prodotti | **No**: 4 candidati |
+| Confronto a mano nello stesso contesto | **No, e oggi non si può fare**: il sito non mostra i prezzi della visita anonima, e chi verifica un indirizzo vede quelli del suo negozio, non di `SULT` |
+
+Strade possibili, da decidere: (a) accettare come contesto «Esselunga online, area
+predefinita» sapendo che non è il negozio di chi cucina, e confrontare i prezzi con quelli che
+la proprietaria vede dopo aver verificato un indirizzo (se coincidono per 20 prodotti, il
+prezzo è probabilmente nazionale per l'online); (b) confrontarli con lo scontrino di un
+negozio fisico; (c) lasciarla spenta. In ogni caso il campione lo fa una persona, sul sito,
+con data e prodotti annotati qui.
