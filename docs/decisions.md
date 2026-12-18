@@ -2115,3 +2115,13 @@ La seconda parte di #43 (la prima è il modello con le API, sopra). Scelte prese
   la pagina non poteva scrivere «Mentre eri senza rete Giulia ha tolto la spunta al latte», come
   chiede il §10.3. Nessuna migrazione: la colonna `checked_by_principal_id` c'era già.
 
+
+## La spesa: correzioni del motore (19/12/2026, issue #40)
+
+Le correzioni 1, 2, 5, 6 e 7 di `docs/algoritmi/spesa.md` A.10. Le 3 (preferenze di marca) e 4
+(una carta per catena) sono funzioni nuove e arrivano con i passi successivi. Cosa si nota:
+
+- **La stessa ricetta in due pasti conta due volte** anche per le conferme (A.2). Una conferma
+  «ne ho abbastanza» o «una confezione basta» data per il sale q.b. di un pasto non vale più quando
+  la stessa ricetta si aggiunge un'altra volta: la lista lo richiede. Prima restava valida, perché
+  la scala del requisito si contava una volta per revisione.

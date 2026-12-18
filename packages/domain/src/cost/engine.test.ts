@@ -468,3 +468,20 @@ describe("determinism", () => {
     expect(computeQuote(JSON.parse(JSON.stringify(i)))).toEqual(computeQuote(JSON.parse(JSON.stringify(i))));
   });
 });
+
+describe("the same revision in several meals (docs/algoritmi/spesa.md A.2)", () => {
+  it("counts the scale once per meal, so a confirmation for one meal stops applying to two", () => {
+    const qb = [line("sale", "sale", null, null, { lineId: "l-sale", baseDimension: "mass" })];
+    const meal = () => recipe(qb, "1", { recipeVersionId: "rv-same" });
+    const ok = confirm("ing:sale:mass", null, "sufficient", "1");
+    const one = computeQuote(input({ recipes: [meal()], confirmations: [ok] }));
+    expect(req(one, "sale").scale).toBe("1");
+    expect(req(one, "sale").confirmation).toEqual({ kind: "sufficient", valid: true });
+
+    const two = computeQuote(input({ recipes: [meal(), meal()], confirmations: [ok] }));
+    expect(req(two, "sale").scale).toBe("2");
+    expect(req(two, "sale").lineIds).toEqual(["l-sale", "l-sale"]);
+    expect(req(two, "sale").confirmation).toEqual({ kind: "sufficient", valid: false });
+    expect(req(two, "sale").status).toBe("to_confirm");
+  });
+});

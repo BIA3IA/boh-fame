@@ -202,8 +202,9 @@ interface Req {
   known: D;
   hasKnown: boolean;
   unknownReasons: Set<UnknownReason>;
+  /** Sum of the scales of the meals using it: one per meal, even for the same revision (spesa.md A.2). */
   scale: D;
-  recipesSeen: Set<string>;
+  mealsSeen: Set<number>;
   order: [number, number];
   assumptions: string[];
   unresolvedIngredient: boolean;
@@ -330,7 +331,7 @@ function buildRequirements(input: EngineInput): { reqs: Req[]; excluded: Exclude
           hasKnown: false,
           unknownReasons: new Set(),
           scale: ZERO,
-          recipesSeen: new Set(),
+          mealsSeen: new Set(),
           order: [recipeIndex, line.position],
           assumptions: [],
           unresolvedIngredient: accepted.length === 0,
@@ -338,8 +339,9 @@ function buildRequirements(input: EngineInput): { reqs: Req[]; excluded: Exclude
         groups.set(id, req);
       }
       req.lineIds.push(line.lineId);
-      if (!req.recipesSeen.has(recipe.recipeVersionId)) {
-        req.recipesSeen.add(recipe.recipeVersionId);
+      // Per meal (index), not per revision: the same recipe cooked twice needs twice the q.b.
+      if (!req.mealsSeen.has(recipeIndex)) {
+        req.mealsSeen.add(recipeIndex);
         req.scale = req.scale.plus(parseDecimalString(recipe.scale));
       }
       if (resolved.known !== null) {
