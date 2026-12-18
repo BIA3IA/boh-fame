@@ -45,8 +45,21 @@ La proprietaria ha delegato queste scelte. Sono scritte anche in `docs/decisions
    correzioni: un codice sconosciuto diventa un codice tuo, privato, solo da noi (§5).
    *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
 
-Una cosa **resta aperta** e non è coperta dalla delega: la lettura della licenza ODbL, la stessa
-domanda già aperta per Open Prices (§3.4, domanda 1 al §12). Va chiusa prima di accendere la fonte.
+4. **La licenza ODbL: un «Produced Work».** Mostrare a una persona i dati di Open Food Facts con
+   l'attribuzione è un «Produced Work», la stessa lettura proposta per Open Prices in
+   `docs/sources.md`. La nostra cache non si ridistribuisce; se un giorno la pubblicassimo come
+   database, uscirebbe sotto ODbL. La fonte si può accendere quando la PR dell'adapter ha scritto le
+   evidenze in `docs/sources.md` (§3.4).
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+5. **Il contatto nello User-Agent è l'indirizzo del repository**, nessuna email personale:
+   `BohFame/<versione> (+https://github.com/BIA3IA/boh-fame)` (§3.4).
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+6. **Il modulo facoltativo di Open Food Facts** («Tell us how you'll use it») per ora non si
+   compila.
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+7. **Un limite nuovo: 30 ricerche di codice al minuto per persona** (§9). La spec (§23.6) non ne
+   prevede uno per questa azione; è scritto anche in `docs/decisions.md`.
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
 
 ## 1. Come si usa
 
@@ -195,7 +208,7 @@ Lette il 18/12/2026 nella documentazione dell'API e nelle condizioni d'uso (indi
 
 | Regola di Open Food Facts | Cosa facciamo |
 |---|---|
-| Lettura senza account, ma «usate sempre uno User-Agent vostro» nella forma `NomeApp/Versione (contatto)` | `BohFame/<versione> (<contatto>)`; il contatto lo sceglie la proprietaria (§12) |
+| Lettura senza account, ma «usate sempre uno User-Agent vostro» nella forma `NomeApp/Versione (contatto)` | `BohFame/<versione> (+https://github.com/BIA3IA/boh-fame)`: l'indirizzo del repository, nessuna email personale (Decisione 5) |
 | Al massimo **15 letture di prodotto al minuto** per indirizzo IP; chi esagera può essere bloccato | noi ne facciamo **al massimo 10 al minuto**, per tutto il sito, e una alla volta |
 | «1 chiamata = 1 scansione vera di una persona»; niente raccolte massive con l'API | chiediamo solo quando qualcuno scansiona o scrive un codice; mai in anticipo, mai a lotti |
 | Per tanti prodotti usare gli export giornalieri, non l'API | non ci serve oggi (§3.2) |
@@ -204,14 +217,13 @@ Lette il 18/12/2026 nella documentazione dell'API e nelle condizioni d'uso (indi
 | Attribuzione: citare la licenza e Open Food Facts con un link, anche alla pagina del prodotto | sulla scheda: «Dati prodotto: Open Food Facts, licenza ODbL» con il link alla pagina del prodotto; in /fonti una riga fissa |
 | «Non mescolate i dati di Open Food Facts con dati di prodotto di altre fonti» | i dati di Open Food Facts stanno in una tabella loro, com'erano; non li copiamo nei nostri prodotti né in quelli delle catene. Il nostro legame codice → alimento sta a parte |
 
-**La licenza: una domanda aperta.** In `docs/sources.md`, per Open Prices, è già scritta come
-**decisione aperta per la proprietaria**: noi pensiamo che mostrare a una persona un dato con
-l'attribuzione sia un «Produced Work» ODbL (basta l'attribuzione), non un database derivato da
-ripubblicare. Qui la domanda è la stessa, con un pezzo in più: teniamo una copia dei prodotti
-letti (la cache) accanto ai nostri legami con gli alimenti, e mostriamo i risultati anche agli amici
-con un account. Se la risposta fosse «è un database derivato usato in pubblico», dovremmo offrire
-sotto ODbL la parte che viene da Open Food Facts (la cache, ed eventualmente i legami), il che è
-fattibile ma va deciso. **Non si accende la fonte prima della risposta** (domanda 1 al §12).
+**La licenza** (Decisione 4). Mostrare a una persona un prodotto con l'attribuzione è un
+«Produced Work» ODbL: basta l'attribuzione, non si ripubblica un database. È la stessa lettura
+proposta per Open Prices in `docs/sources.md` (lì è ancora segnata come decisione aperta per Open
+Prices; questa decisione vale per Open Food Facts). La cache (`off_products`) serve solo a
+rispondere alle scansioni: non la esportiamo, non la mostriamo come elenco e non la diamo a nessuno.
+Se un giorno la pubblicassimo come database, la parte che viene da Open Food Facts uscirebbe sotto
+ODbL.
 
 **Prima di accenderla** la fonte va anche in `docs/sources.md` con le evidenze. La bozza della voce
 è nell'appendice (§F); la aggiunge la PR che scrive l'adapter.
@@ -369,7 +381,7 @@ sito»).
 
 ## 9. Limiti
 
-- Al più **30 ricerche di codice al minuto per persona**. È un limite nuovo, scelto qui: la spec
+- Al più **30 ricerche di codice al minuto per persona** (Decisione 7). È un limite nuovo: la spec
   (§23.6) non ne ha uno per questa azione; 30 bastano a scansionare un carrello di corsa.
 - Verso Open Food Facts **10 al minuto per tutto il sito** (§3.4). Se il limite è raggiunto, il
   prodotto si cerca nei nostri dati e nelle fonti dei prezzi, e per il resto ti chiediamo di
@@ -434,18 +446,8 @@ sito»).
 
 ## 12. Domande per Bianca
 
-Le tre decisioni sopra sono prese. Restano tre cose:
-
-1. **La licenza di Open Food Facts** (§3.4). È la stessa domanda già aperta per Open Prices: va bene
-   trattare quello che mostriamo come «Produced Work» (basta l'attribuzione)? E se un giorno servisse,
-   sei d'accordo a pubblicare sotto ODbL la nostra copia dei loro dati? Senza risposta la fonte
-   resta spenta; tutto il resto (i tuoi codici, i dati delle catene, il campo a mano) funziona lo
-   stesso.
-2. **Il contatto nello User-Agent.** Open Food Facts chiede un contatto (un indirizzo email) nello
-   User-Agent. Non mettiamo il tuo senza che tu lo dica: va bene un alias, o l'indirizzo del sito
-   (`https://bohfame.bia3ia.com`) finché non ne scegli uno?
-3. **Il modulo «Tell us how you'll use it».** Open Food Facts invita, senza obbligo, a dire come si
-   usa l'API. Vuoi compilarlo tu?
+Nessuna aperta: licenza, contatto dello User-Agent, modulo di Open Food Facts e limite delle
+ricerche sono diventati le Decisioni 4–7. Ognuna si può cambiare.
 
 ---
 
@@ -574,14 +576,14 @@ solo un indice su `products.gtin` e non usa `product_matches`.
 
 | Cambio | Perché |
 |---|---|
-| Riga `open-food-facts` nel registro delle fonti (`price_providers`, `seed/registry.ts`), `capabilities: ["products"]`, stato `evaluating` finché la voce di `docs/sources.md` non c'è e la domanda sulla licenza (§12) non ha risposta | stato, errori e interruttore come le altre fonti. Non dà mai osservazioni di prezzo |
+| Riga `open-food-facts` nel registro delle fonti (`price_providers`, `seed/registry.ts`), `capabilities: ["products"]`, stato `evaluating` finché la voce di `docs/sources.md` non c'è | stato, errori e interruttore come le altre fonti. Non dà mai osservazioni di prezzo |
 | Nuova `off_products`: `gtin` (chiave), `outcome` `found`/`not_found`, `name`, `brand`, `quantity_label`, `net_quantity` e `net_unit` (nullable), `categories`, `allergens`, `traces` (array di tag), `lang`, `source_modified_at`, `checked_at`. **Senza principal**, nessun legame con le altre tabelle dei prodotti | la cache del §3.5, compresi «non lo hanno» e i prodotti senza quantità; i dati di Open Food Facts restano separati, com'erano |
 | Nuova `barcode_foods`: `scope` e `owner_principal_id` (come `products`: privata ⇔ proprietario), `gtin`, `retailer_id` (nullable: solo per i codici del negozio), `ingredient_id` (nullable), `is_food`, `name`, `brand`, `quantity`, `unit` (nullable: scritti dalla persona per un codice sconosciuto), `created_at`, `updated_at`. Unica su (`owner_principal_id`, `gtin`, `retailer_id`) nulls not distinct | «conferma una volta, poi si ricorda» (riga privata) e il legame rivisto dall'operatrice (riga pubblica); i codici sconosciuti del §5. Non tocca `product_matches`, quindi non cambia i preventivi |
 | Nuova `off_category_ingredients` (categoria → `ingredient_id`), scritta dal seed da un file rivisto | il passo 3 del §4 |
 | `pantry_lots.gtin` (nullable) e `pantry_lots.declared_allergens` (jsonb nullable: `{ contains, mayContain }`) | il lotto ricorda il codice e gli allergeni del prodotto (§4.1). `product_id` si riempie solo quando il prodotto è una riga di `products` |
 | `shopping_items.purchased_gtin` (nullable) | il prodotto preso davvero (spec §15.2), solo nelle liste personali |
 | `products`: indice su `gtin` | passi 1 e 2 del §3.2 |
-| `LIMITS.barcodeLookups` = 30 al minuto (`security/rate-limit.ts`) | §9; da scrivere anche in `docs/decisions.md` quando si implementa |
+| `LIMITS.barcodeLookups` = 30 al minuto (`security/rate-limit.ts`) | §9, Decisione 7 (già in `docs/decisions.md`) |
 
 `off_products` non compare in `GET /products` (la ricerca dei prodotti): la si legge solo per codice.
 Una scelta fatta dopo un avviso sugli allergeni (§4.1) non scrive `barcode_foods`.
@@ -674,10 +676,9 @@ non trovato   HTTP 404  {"code":"9520000000010","result":{"id":"product_not_foun
   5 s** (c'è una persona che aspetta).
 - Configurazione: `OFF_BASE_URL` (produzione `https://world.openfoodfacts.org`; sviluppo
   `https://world.openfoodfacts.net`, con l'autenticazione di prova pubblica indicata nella loro
-  documentazione e l'host permesso preso dalla stessa variabile), `OFF_CONTACT` (§12),
-  `OFF_LOOKUP_ENABLED` (spento di default) oltre allo stato del registro.
-- User-Agent `BohFame/<versione> (<contatto>)`. Lo stesso formato, con lo stesso contatto, va usato
-  anche per Open Prices, che oggi non ha contatto.
+  documentazione e l'host permesso preso dalla stessa variabile),   `OFF_LOOKUP_ENABLED` (spento di default) oltre allo stato del registro.
+- User-Agent `BohFame/<versione> (+https://github.com/BIA3IA/boh-fame)` (Decisione 5): nessuna
+  email personale. Lo stesso contatto si può dare anche a Open Prices, che oggi non ne ha uno.
 - Limite: un secchiello di 10 gettoni al minuto per processo, una richiesta alla volta; l'app è un
   solo processo (`docs/deploy.md`). Nessun nuovo tentativo dentro la richiesta della persona.
 - `429`, `503`, timeout ripetuti: pausa di 10 minuti (`source_unavailable`), `last_failure_at` e
@@ -698,13 +699,14 @@ La aggiunge la PR dell'adapter, con la sezione nuova «Prodotti»:
 >   1 real scan by a user». Indirizzi in `docs/algoritmi/codice-a-barre.md` §11.
 > - Licenza: ODbL (database), DbCL (contenuti), CC BY-SA (foto, che non usiamo). Attribuzione su ogni
 >   prodotto con link alla sua pagina e in /fonti. Dati tenuti in una tabella loro (`off_products`).
->   **Decisione aperta**: «Produced Work» o database derivato (come per Open Prices).
+>   Lettura: «Produced Work»; la cache non si ridistribuisce, e se si pubblicasse come database
+>   uscirebbe sotto ODbL (decisione su delega della proprietaria del 18/12/2026,
+>   `docs/decisions.md`).
 > - Come leggiamo: §3.4–3.5 e appendice E del documento di progetto.
 > - Per accenderla:
->   1. risposta della proprietaria sulla licenza;
->   2. contatto dello User-Agent scelto;
->   3. adapter con test verdi;
->   4. prova a mano su 20 codici di prodotti veri presi dalla dispensa della proprietaria (lanciata da
+>   1. questa voce scritta, con le evidenze;
+>   2. adapter con test verdi, User-Agent `BohFame/<versione> (+https://github.com/BIA3IA/boh-fame)`;
+>   3. prova a mano su 20 codici di prodotti veri presi dalla dispensa della proprietaria (lanciata da
 >      lei: gli agenti non vedono codici veri di nessuno), con quanti trovati, quanti con quantità
 >      leggibile, quanti con alimento proposto giusto.
 
@@ -738,7 +740,7 @@ Ogni passo è una PR con i suoi test.
    Permissions-Policy.
 6. Spunta con il codice nelle liste personali e di gruppo.
 7. Tabella delle categorie (§4, passo 3), iniziata con le categorie degli alimenti più frequenti.
-8. Risposte della proprietaria (§12), prova a mano (§F) e accensione.
+8. Prova a mano (§F) e accensione.
 
 Il passo 4 del §4 (nome del prodotto attraverso l'abbinatore) arriva quando c'è l'abbinatore del
 catalogo (catalogo, §10, passo 6); prima si propone solo con i passi 1–3. Il blocco dei lotti con
