@@ -1361,4 +1361,5 @@ limiti sono in `docs/sources.md` («openstreetmap»).
 Deciso su delega della proprietaria («prendi le risolvi tutte quante»), si può cambiare: nome,
 indirizzo e id OSM dei negozi scelti restano in `stores`, con l'attribuzione «© OpenStreetMap
 contributors» dove si mostrano. Non li ridistribuiamo come database; se mai lo facessimo, con
-licenza ODbL. Dettagli in `docs/sources.md`, «openstreetmap».
+licenza ODbL. Dettagli in `docs/sources.md`, «openstreetmap». Stessa lettura («Produced Work»
+con l'attribuzione) per le stime che usano Open Prices, che era rimasta aperta.

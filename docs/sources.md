@@ -192,9 +192,10 @@ campione e motivo, poi accende i tre interruttori descritti in `docs/deploy.md`.
 - Separazione: osservazioni, contesti e prodotti Open Prices sono righe del provider
   `open-prices` (`provider_id`, `external_id`), distinte dai prezzi manuali privati e mai
   mescolate con essi nel database. Non ripubblichiamo il database.
-- **Decisione aperta per la proprietaria**: una stima che usa insieme prezzi tuoi e prezzi Open
-  Prices la trattiamo come «Produced Work» ODbL (basta l'attribuzione, che c'è), non come un
-  database derivato da rilasciare. Va confermata prima di attivare la fonte.
+- **Deciso su delega della proprietaria (18/12/2026, si può cambiare)**: una stima che usa
+  insieme prezzi tuoi e prezzi Open Prices la trattiamo come «Produced Work» ODbL (basta
+  l'attribuzione, che c'è), non come un database derivato da rilasciare. Stessa lettura per
+  OpenStreetMap e Open Food Facts.
 
 #### Come leggiamo e cosa teniamo
 
