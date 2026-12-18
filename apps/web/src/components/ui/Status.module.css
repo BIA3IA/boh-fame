@@ -21,7 +21,8 @@
   gap: var(--space-2);
   text-align: center;
   padding: var(--space-6) var(--space-5);
-  border-style: dashed;
+  /* No frame: a dashed box read as a slot to drop something into. */
+  border-color: transparent;
   background: transparent;
 }
 

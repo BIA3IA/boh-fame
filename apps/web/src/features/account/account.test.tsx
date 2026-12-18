@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
+import { writePreference } from "../../lib/preferences.ts";
 import { currentReturnTo, signInHref } from "./account.ts";
 
 const ACCOUNT_ME: Me = {
@@ -31,6 +32,8 @@ function renderAt(path: string, opts: { enabled: boolean; name?: string; me: Me 
         me = null;
         return new Response(null, { status: 204 });
       }
+      if (url.endsWith("/sessions/guest") && method === "POST") return me ? json(me) : unauthorized();
+      if (url.endsWith("/pantries") && method === "POST") return json(NEW_PANTRY, 201);
       if (url.endsWith("/pantries")) return me ? json({ items: [] }) : unauthorized();
       return json({}, 404);
     }),
@@ -46,6 +49,8 @@ function renderAt(path: string, opts: { enabled: boolean; name?: string; me: Me 
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+const NEW_PANTRY = { id: "66666666-6666-4666-8666-666666666666", name: "Casa", lotCount: 0, version: 0 };
 
 const GUEST_ME: Me = { ...ACCOUNT_ME, kind: "guest", account: null };
 
@@ -163,8 +168,17 @@ describe("account-only pages (docs/decisions.md, «Cosa serve l'account»)", () 
 
   it("shows the feature itself to an account", async () => {
     renderAt("/dispense", { enabled: true, me: ACCOUNT_ME });
-    expect(await screen.findByText("Nessuna dispensa per ora")).toBeInTheDocument();
+    expect(await screen.findByText("Ancora nessuna dispensa")).toBeInTheDocument();
     expect(screen.getByLabelText("Nome della dispensa")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Accedi con PocketID" })).toBeNull();
+  });
+
+  it("makes the first pantry the shopping one, even over an id saved by someone else on this browser", async () => {
+    writePreference("pantryId", "77777777-7777-4777-8777-777777777777");
+    const { router } = renderAt("/dispense", { enabled: true, me: ACCOUNT_ME });
+    await userEvent.click(await screen.findByRole("button", { name: "Crea la dispensa" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/dispense/${NEW_PANTRY.id}`));
+    expect(window.localStorage.getItem("bohfame.pantryId")).toBe(NEW_PANTRY.id);
+    writePreference("pantryId", null);
   });
 });

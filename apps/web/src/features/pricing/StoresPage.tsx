@@ -155,7 +155,7 @@ export function StoresPage() {
       ) : contexts.isError ? (
         <ErrorState error={contexts.error} onRetry={() => void contexts.refetch()} />
       ) : contexts.data.items.length === 0 ? (
-        <Empty title={q ? "Nessun negozio trovato" : "Nessun negozio per ora"}>
+        <Empty title={q ? "Nessun negozio trovato" : "Nessun negozio per ora"} art={q ? "search" : "store"}>
           I prezzi automatici arrivano con la prima fonte verificata. Intanto puoi aggiungere un tuo negozio e inserire i prezzi a mano.
         </Empty>
       ) : (

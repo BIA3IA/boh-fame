@@ -1,18 +1,12 @@
 import type { RoomMode } from "@boh/contracts";
+import { MovingVote, MovingWheel } from "../../components/ui/MovingIcons.tsx";
 
-/** A tick for voting, a four-slice wheel for the wheel game. Decorative. */
-export function ModeIcon({ mode }: { mode: RoomMode }) {
-  return (
-    <svg viewBox="0 0 24 24" width="60%" height="60%" aria-hidden="true" focusable="false">
-      {mode === "wheel" ? (
-        <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 3v18M3 12h18" />
-          <circle cx="12" cy="12" r="2" fill="currentColor" />
-        </g>
-      ) : (
-        <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-      )}
-    </svg>
-  );
+/**
+ * The room's mode, with the same moving icons as the home: the ballot box for voting, the
+ * Ferris wheel for the wheel game (a plain circle with spokes read as a steering wheel).
+ * Decorative: the mode's name is always next to it. `still` in lists of rooms: one moving
+ * icon per row would break the "two or three things move" rule (docs/design.md, 18).
+ */
+export function ModeIcon({ mode, size = 26, still }: { mode: RoomMode; size?: number; still?: boolean }) {
+  return mode === "wheel" ? <MovingWheel size={size} still={still} /> : <MovingVote size={size} still={still} />;
 }

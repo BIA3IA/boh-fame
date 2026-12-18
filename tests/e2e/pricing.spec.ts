@@ -6,17 +6,18 @@ const CARBONARA = "/ricette?q=carbonara";
 async function createPantry(page: Page, name: string) {
   await signIn(page, "/dispense");
   await page.getByLabel("Nome della dispensa").fill(name);
-  await page.getByRole("button", { name: "Crea dispensa" }).click();
-  await page.getByRole("link", { name }).first().click();
+  await page.getByRole("button", { name: "Crea la dispensa" }).click();
+  // The first pantry opens straight away and is the one the shopping uses.
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await expect(page.getByText("In uso per la spesa")).toBeVisible();
 }
 
 async function addLot(page: Page, ingredient: string, amount: string | null) {
-  await page.getByRole("combobox", { name: "Ingrediente" }).fill(ingredient);
+  await page.getByRole("combobox", { name: "Cerca un ingrediente" }).fill(ingredient);
   await page.getByRole("option", { name: new RegExp(`^${ingredient}`, "i") }).first().click();
   if (amount === null) await page.getByRole("radio", { name: "Ce l'ho ma non so quanto" }).check();
   else await page.getByLabel("Quantità").fill(amount);
-  await page.getByRole("button", { name: "Aggiungi alla dispensa" }).click();
+  await page.getByRole("form", { name: "Aggiungi un ingrediente" }).getByRole("button", { name: /^Aggiungi / }).click();
   await expect(page.getByRole("listitem").filter({ hasText: new RegExp(ingredient, "i") }).first()).toBeVisible();
 }
 
@@ -32,8 +33,6 @@ test("pantry → demo store → recipe: three metrics with coverage, update on s
   await createPantry(page, "Casa E2E");
   await addLot(page, "spaghetti", "300");
   await expect(page.getByText("300 g")).toBeVisible();
-  await page.getByRole("button", { name: "Usa per le stime" }).click();
-  await expect(page.getByText("Dispensa in uso per le stime")).toBeVisible();
 
   await page.goto("/negozi");
   await page.getByRole("button", { name: "Usa Bottega Demo Alfa per le stime" }).click();
@@ -74,7 +73,6 @@ test("AC-12: 'ce l'ho ma non so quanto' asks, the answer is bound to the quantit
   await createPantry(page, "Montagna E2E");
   await addLot(page, "guanciale", null);
   await expect(page.getByText("Quantità ignota")).toBeVisible();
-  await page.getByRole("button", { name: "Usa per le stime" }).click();
   await page.goto("/negozi");
   await page.getByRole("button", { name: "Usa Bottega Demo Alfa per le stime" }).click();
 

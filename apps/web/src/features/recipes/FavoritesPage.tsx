@@ -17,7 +17,7 @@ function FavoritesPageContent() {
       ) : favorites.isError ? (
         <ErrorState error={favorites.error} onRetry={() => void favorites.refetch()} />
       ) : favorites.data.items.length === 0 ? (
-        <Empty title="Ancora nessun preferito">
+        <Empty title="Ancora nessun preferito" art="favorites">
           <p>Apri una ricetta e tocca «Aggiungi ai preferiti».</p>
           <ButtonLink to="/ricette" variant="secondary">
             Vai alle ricette

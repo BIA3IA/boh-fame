@@ -36,7 +36,7 @@ Cosa funziona oggi (M0–M6):
   scadenza dopo 90 giorni di inattività; esportazione e cancellazione dei dati personali per
   ospiti e account.
 - **Dispense**: crea, rinomina, elimina; ingredienti con quantità oppure «ce l'ho ma non so
-  quanto», scadenza, modifica e rimozione con controllo di versione, «Le basi» in un tocco.
+  quanto», scadenza, modifica e rimozione con controllo di versione, le basi in un tocco; la prima dispensa è già quella della spesa.
   Eventi di inventario idempotenti (acquisto/consumo) via API.
 - **Negozi**: ricerca, negozio in uso ricordato nel browser, negozi tuoi privati, prezzi inseriti
   a mano (prodotto, confezione, prezzo, data, disponibilità) validi solo per quel negozio.

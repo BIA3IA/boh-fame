@@ -1,9 +1,9 @@
-import { Dices } from "lucide-react";
+import { Dices, RefreshCw, RotateCcw } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
 import type { RecipeSearchRequest, RecipeSearchResponse, SearchResult } from "@boh/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Chip, ConnectionBanner } from "../../components/ui/Controls.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
@@ -12,7 +12,6 @@ import { api, ApiError } from "../../lib/api.ts";
 import { type SearchContext, useSearchContext } from "../../lib/context.ts";
 import { sessionSeed } from "../../lib/operation.ts";
 import { queryKeys } from "../../lib/queries.ts";
-import { useAccess } from "../account/account.ts";
 import { euro } from "../pricing/format.ts";
 import { ContextEditor, ContextSummary } from "./ContextEditor.tsx";
 import { ProposalCard } from "./ProposalCard.tsx";
@@ -91,7 +90,7 @@ function Relaxations({ ctx, presets, update, setPresets }: {
     options.push({ label: "Togli il budget", run: () => update({ budget: null }) });
   }
   return (
-    <Empty title="Nessuna ricetta rispetta tutti i vincoli">
+    <Empty title="Nessuna ricetta rispetta tutti i vincoli" art="search">
       <p>Non allarghiamo i filtri da soli. Se vuoi, scegli tu cosa cambiare:</p>
       {options.length > 0 ? (
         <div className={styles.relax}>
@@ -102,9 +101,9 @@ function Relaxations({ ctx, presets, update, setPresets }: {
           ))}
         </div>
       ) : (
-        <p>
-          <Link to="/ricette">Sfoglia tutto il catalogo</Link> oppure aggiungi una ricetta tua.
-        </p>
+        <ButtonLink to="/ricette" variant="secondary">
+          Sfoglia tutto il catalogo
+        </ButtonLink>
       )}
     </Empty>
   );
@@ -115,7 +114,6 @@ export function DecidePage() {
   const presets = readPresets(params);
   const [ctx, update] = useSearchContext();
   const places = useResolvedPlaces();
-  const access = useAccess();
   const [state, setState] = useDecideState();
   const [editing, setEditing] = useState(presets.has("budget") && !ctx.budget);
   const editorRef = useRef<HTMLDivElement>(null);
@@ -175,31 +173,37 @@ export function DecidePage() {
       <PageHeader title="Boh, scegli tu" lead="Tre idee che rispettano i tuoi vincoli. Se non ti convincono, rimescoliamo." />
       <ConnectionBanner />
 
-      <section className={styles.contextBar} aria-label="Il tuo contesto">
-        <ContextSummary />
-        <Button variant="secondary" aria-expanded={editing} aria-controls="decide-editor" onClick={() => setEditing((v) => !v)}>
-          {editing ? "Chiudi" : "Cambia filtri"}
-        </Button>
+      {/* Everything that filters the proposals sits in this one box: the context, its editor
+          and the shortcuts, which combine with it. */}
+      <section className={styles.contextBar} aria-label="I tuoi vincoli">
+        <div className={styles.contextTop}>
+          <ContextSummary />
+          <Button variant="secondary" aria-expanded={editing} aria-controls="decide-editor" onClick={() => setEditing((v) => !v)}>
+            {editing ? "Chiudi" : "Cambia filtri"}
+          </Button>
+        </div>
+        <div id="decide-editor" ref={editorRef} hidden={!editing} className={styles.editorWrap}>
+          {editing ? <ContextEditor /> : null}
+        </div>
+        <div className={styles.presetRow} role="group" aria-labelledby="decide-presets">
+          <span id="decide-presets" className={styles.presetLabel}>
+            Scorciatoie
+          </span>
+          {(Object.keys(DECIDE_PRESETS) as DecidePreset[]).map((k) => (
+            <Chip key={k} pressed={presets.has(k)} onClick={() => togglePreset(k)}>
+              {DECIDE_PRESETS[k].label}
+              <span className={styles.chipHint}>{DECIDE_PRESETS[k].hint}</span>
+            </Chip>
+          ))}
+        </div>
       </section>
-      <div id="decide-editor" ref={editorRef} hidden={!editing} className={styles.editorWrap}>
-        {editing ? <ContextEditor /> : null}
-      </div>
-
-      <div className={styles.presetRow} role="group" aria-label="Preset combinabili">
-        {(Object.keys(DECIDE_PRESETS) as DecidePreset[]).map((k) => (
-          <Chip key={k} pressed={presets.has(k)} onClick={() => togglePreset(k)}>
-            {DECIDE_PRESETS[k].label}
-            <span className={styles.chipHint}>{DECIDE_PRESETS[k].hint}</span>
-          </Chip>
-        ))}
-      </div>
 
       {data?.budgetUnavailable ? (
         <p className={styles.notice} role="status">
           Hai un budget ma nessun negozio: ti proponiamo ricette, ma non possiamo controllare il costo.{" "}
-          <button type="button" className={styles.linkButton} onClick={() => setEditing(true)}>
+          <Button variant="secondary" onClick={() => setEditing(true)}>
             Scegli un negozio
-          </button>
+          </Button>
         </p>
       ) : null}
       {presets.has("budget") && !ctx.budget ? (
@@ -208,10 +212,28 @@ export function DecidePage() {
         </p>
       ) : null}
 
-      <h2 ref={resultsRef} tabIndex={-1} className={styles.resultsTitle}>
-        {state.surprise ? "Sorpresa!" : "Le proposte"}
-        {data ? <span className={styles.count}> · {data.strictCount === 1 ? "1 compatibile" : `${data.strictCount} compatibili`}</span> : null}
-      </h2>
+      {/* The ways to change the proposals sit by their title, where the eye already is. */}
+      <div className={styles.resultsHead}>
+        <h2 ref={resultsRef} tabIndex={-1} className={styles.resultsTitle}>
+          {state.surprise ? "Sorpresa!" : "Le proposte"}
+          {data ? <span className={styles.count}> · {data.strictCount === 1 ? "1 compatibile" : `${data.strictCount} compatibili`}</span> : null}
+        </h2>
+        {shown.length > 0 ? (
+          <div className={styles.toolbar}>
+            <Button variant="secondary" onClick={moreIdeas} disabled={search.isFetching}>
+              <Icon as={RefreshCw} /> Altre idee
+            </Button>
+            <Button variant="secondary" onClick={surprise} disabled={search.isFetching}>
+              <Icon as={Dices} /> Sorprendimi
+            </Button>
+            {state.history.length > 0 ? (
+              <Button variant="secondary" onClick={restart}>
+                <Icon as={RotateCcw} /> Ricomincia
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
 
       <div aria-live="polite" aria-busy={search.isFetching}>
         {search.isPending ? (
@@ -232,33 +254,19 @@ export function DecidePage() {
                 ))}
               </ul>
             ) : data.strictCount > 0 && (data.poolExhausted || state.history.length > 0) ? (
-              <Empty title="Hai visto tutte le proposte compatibili">
+              <Empty title="Hai visto tutte le proposte compatibili" art="dice">
                 <p>Non ripetiamo le stesse idee finché ce ne sono altre. Puoi ricominciare dall'inizio o cambiare i filtri.</p>
                 <Button onClick={restart}>Ricomincia</Button>
               </Empty>
             ) : data.indicative.length === 0 ? (
               <Relaxations ctx={ctx} presets={presets} update={update} setPresets={setPresets} />
             ) : (
-              <Empty title="Nessuna ricetta rispetta di sicuro tutti i vincoli">
-                <p>Qui sotto ce ne sono alcune che potrebbero andare: controlla cosa non sappiamo.</p>
-              </Empty>
+              <p className={styles.hint} role="status">
+                <strong>Nessuna ricetta rispetta di sicuro tutti i vincoli.</strong> Qui sotto ce ne sono alcune che potrebbero
+                andare: controlla cosa non sappiamo.
+              </p>
             )}
 
-            {shown.length > 0 ? (
-              <div className={styles.actions}>
-                <Button size="large" onClick={moreIdeas} disabled={search.isFetching}>
-                  Altre idee
-                </Button>
-                <Button size="large" variant="secondary" onClick={surprise} disabled={search.isFetching}>
-                  <Icon as={Dices} /> Sorprendimi
-                </Button>
-                {state.history.length > 0 ? (
-                  <Button variant="secondary" onClick={restart}>
-                    Ricomincia
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
             {data.poolExhausted && shown.length > 0 ? (
               <p className={styles.hint} role="status">
                 Queste sono le ultime compatibili: dopo si ricomincia.
@@ -284,21 +292,6 @@ export function DecidePage() {
           </>
         ) : null}
       </div>
-
-      <p className={styles.footer}>
-        Preferisci sfogliare? <Link to="/ricette">Tutto il catalogo</Link>
-        {places.ready && !places.pantryId && access === "account" ? (
-          <>
-            {" · "}
-            <Link to="/dispense">Imposta la dispensa</Link>
-          </>
-        ) : null}
-      </p>
-      {places.ready && !places.salesContextId ? (
-        <p className={styles.hint}>
-          Senza negozio non mostriamo i costi. <ButtonLink to="/negozi" variant="secondary">Scegli un negozio</ButtonLink>
-        </p>
-      ) : null}
     </div>
   );
 }

@@ -190,7 +190,7 @@ export function CatalogPage() {
           ) : recipes.isError ? (
             <ErrorState error={recipes.error} onRetry={() => void recipes.refetch()} />
           ) : items.length === 0 ? (
-            <Empty title="Con questi filtri non abbiamo trovato ricette.">
+            <Empty title="Con questi filtri non abbiamo trovato ricette." art="search">
               Puoi aumentare il tempo, togliere qualche filtro o cercare un'altra parola.
             </Empty>
           ) : (

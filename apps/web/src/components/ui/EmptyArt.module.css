@@ -1,0 +1,306 @@
+/* Empty-state drawings (EmptyArt.tsx): eggplant lines, pumpkin for what moves. Only
+   transform, opacity and the ticks' dash move; at rest every drawing is whole. */
+.art {
+  display: block;
+  flex: none;
+  overflow: visible;
+  color: var(--primary);
+}
+
+.art * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bit,
+.dot {
+  fill: var(--accent-fill);
+}
+
+.bitLine,
+.tick,
+.spark,
+.steam {
+  fill: none;
+  stroke: var(--accent-fill);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tick {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 0;
+}
+
+/* The price tag hangs from its nail. */
+.swing {
+  transform-box: view-box;
+  transform-origin: 48px 46px;
+}
+
+.lid {
+  transform-origin: 50% 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Longhands only: a shorthand without a name is minified to `animation: none`. */
+  .lid,
+  .tick,
+  .beat,
+  .spark,
+  .lidJump,
+  .steam,
+  .look,
+  .swing,
+  .tumble {
+    animation-iteration-count: infinite;
+    animation-timing-function: ease-in-out;
+  }
+
+  .lid {
+    animation-name: lid;
+    animation-duration: 2.4s;
+  }
+
+  .d1 {
+    animation-delay: 0.3s;
+  }
+
+  .d2 {
+    animation-delay: 0.6s;
+  }
+
+  .tick {
+    animation-duration: 3.6s;
+  }
+
+  .t0 {
+    animation-name: tick0;
+  }
+
+  .t1 {
+    animation-name: tick1;
+  }
+
+  .t2 {
+    animation-name: tick2;
+  }
+
+  .beat {
+    animation-name: beat;
+    animation-duration: 1.4s;
+  }
+
+  .spark {
+    animation-name: spark;
+    animation-duration: 1.4s;
+    animation-fill-mode: backwards;
+  }
+
+  .lidJump {
+    animation-name: lidJump;
+    animation-duration: 1.6s;
+  }
+
+  .steam {
+    animation-name: steam;
+    animation-duration: 2s;
+    animation-fill-mode: backwards;
+  }
+
+  .look {
+    animation-name: look;
+    animation-duration: 3.2s;
+  }
+
+  .swing {
+    animation-name: swing;
+    animation-duration: 2.2s;
+  }
+
+  .tumble {
+    animation-name: tumble;
+    animation-duration: 2.4s;
+  }
+}
+
+@keyframes lid {
+  0%,
+  40%,
+  100% {
+    transform: none;
+  }
+  14% {
+    transform: translateY(-9px) rotate(-10deg);
+  }
+  26% {
+    transform: translateY(0) rotate(3deg);
+  }
+}
+
+/* The three ticks are drawn one after the other, stay, then fade before the next round. */
+@keyframes tick0 {
+  0%,
+  6% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  18%,
+  84% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  94%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes tick1 {
+  0%,
+  24% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  36%,
+  84% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  94%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes tick2 {
+  0%,
+  42% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  54%,
+  84% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  94%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes beat {
+  0%,
+  45%,
+  100% {
+    transform: none;
+  }
+  12% {
+    transform: scale(1.12);
+  }
+  24% {
+    transform: scale(0.98);
+  }
+  34% {
+    transform: scale(1.07);
+  }
+}
+
+@keyframes spark {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: scale(0.6);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes lidJump {
+  0%,
+  50%,
+  100% {
+    transform: none;
+  }
+  18% {
+    transform: translateY(-7px) rotate(-5deg);
+  }
+  32% {
+    transform: translateY(-2px) rotate(3deg);
+  }
+}
+
+@keyframes steam {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes look {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translate(10px, -4px);
+  }
+  50% {
+    transform: translate(16px, 3px);
+  }
+  75% {
+    transform: translate(5px, 6px);
+  }
+}
+
+@keyframes swing {
+  0%,
+  100% {
+    transform: rotate(14deg);
+  }
+  50% {
+    transform: rotate(-14deg);
+  }
+}
+
+/* The die rolls half a turn and lands: the three dots look the same after 180°. */
+@keyframes tumble {
+  0% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(-16px) rotate(90deg);
+  }
+  55% {
+    transform: translateY(0) rotate(180deg);
+  }
+  62% {
+    transform: translateY(0) scale(1.06, 0.92) rotate(180deg);
+  }
+  70%,
+  100% {
+    transform: rotate(180deg);
+  }
+}

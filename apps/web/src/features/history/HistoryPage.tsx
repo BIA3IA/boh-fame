@@ -133,7 +133,7 @@ function HistoryPageContent() {
       ) : records.isError ? (
         <ErrorState error={records.error} onRetry={() => void records.refetch()} />
       ) : records.data.length === 0 ? (
-        <Empty title="Ancora niente qui">
+        <Empty title="Ancora niente qui" art="history">
           <p>Quando finisci una ricetta in modalità cucina, premi «Sì, ho cucinato»: la ritrovi qui con il tuo giudizio.</p>
           <ButtonLink to="/scegli">Trova cosa cucinare</ButtonLink>
         </Empty>
