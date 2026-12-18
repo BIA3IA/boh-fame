@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Ownership } from "./houses.ts";
 import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
 import { PriceAttribution, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
 
@@ -78,6 +79,13 @@ export type ProposedItem = z.infer<typeof ProposedItem>;
 export const ItemState = z.enum(["needed", "not_needed"]);
 export type ItemState = z.infer<typeof ItemState>;
 
+/**
+ * Who ticked or added a row of a house list («spuntata da Giulia»). `name` is
+ * null when the account no longer exists; `inHouse` is false once they left.
+ */
+export const ItemAuthor = z.object({ name: z.string().nullable(), inHouse: z.boolean() });
+export type ItemAuthor = z.infer<typeof ItemAuthor>;
+
 export const ShoppingItem = z.object({
   id: Id,
   origin: z.enum(["recipe", "manual"]),
@@ -91,6 +99,12 @@ export const ShoppingItem = z.object({
   note: z.string().nullable(),
   checked: z.boolean(),
   checkedAt: Timestamp.nullable(),
+  /** Counts ticks only; ticks never move `version` (docs/algoritmi/condivisione.md §10.1). */
+  checkVersion: z.int().nonnegative(),
+  /** House lists only: who ticked it last. */
+  checkedBy: ItemAuthor.nullable(),
+  /** House lists only: who added this manual row. */
+  addedBy: ItemAuthor.nullable(),
   /** "Già acquistato, non più necessario" (spec §15.3). */
   state: ItemState,
   /** Bought already, but the need grew by this much (spec §15.3). */
@@ -126,6 +140,13 @@ export type ListTotals = z.infer<typeof ListTotals>;
 export const ShoppingListSummary = z.object({
   id: Id,
   name: z.string(),
+  /** Mine or a house's (docs/algoritmi/condivisione.md §4). */
+  owner: Ownership,
+  /**
+   * Deleting for good: one's own lists; a house's only for who manages the
+   * house or created it. Everyone else archives (§6.1).
+   */
+  canDelete: z.boolean(),
   status: z.enum(["active", "archived"]),
   recipeTitles: z.array(z.string()),
   itemCount: z.int().nonnegative(),
@@ -148,7 +169,15 @@ export const ShoppingList = ShoppingListSummary.extend({
     quoteId: Id.nullable(),
     computedAt: Timestamp,
     dataMode: DataSourceType.nullable(),
+    /**
+     * Whether the reader can use this store in a recalculation. A house list
+     * shows the store another member chose; if it is their own, the reader
+     * picks another one (§4).
+     */
+    storeUsable: z.boolean(),
   }),
+  /** Why the context changed without a recalculation: the pantry was of a house one left (§6.2). */
+  notice: z.enum(["pantry_left_house"]).nullable(),
   /** Requirements fully covered by the pantry, for the "già in casa" note. */
   coveredByPantry: z.array(z.string()),
   totals: ListTotals,
@@ -207,8 +236,14 @@ export const ItemPatch = z.object({
 });
 export type ItemPatch = z.input<typeof ItemPatch>;
 
-/** PUT .../check: the desired state, never a blind toggle (spec §15.2, AC-32). */
-export const ItemCheck = z.object({ checked: z.boolean() });
+/**
+ * PUT .../check: the desired state, never a blind toggle (spec §15.2, AC-32).
+ * Online, the last tick wins. A tick replayed from the offline queue carries
+ * the tick counter seen before the first offline change: if someone else
+ * ticked meanwhile, the server keeps their state and answers 409 CHECK_CONFLICT
+ * (docs/algoritmi/condivisione.md §10.3, A.6).
+ */
+export const ItemCheck = z.object({ checked: z.boolean(), expectedCheckVersion: z.int().nonnegative().optional() });
 export type ItemCheck = z.infer<typeof ItemCheck>;
 
 /** POST /shopping-lists/:id/recalculate: the new full set of recipes and portions. */

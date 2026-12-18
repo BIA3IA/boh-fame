@@ -76,13 +76,17 @@ export const preferences = pgTable("preferences", {
   updatedAt: updatedAt(),
 });
 
+/**
+ * A pantry belongs to exactly one owner: a person or a house, never both
+ * (docs/algoritmi/condivisione.md §3.4). Who created it is only information.
+ */
 export const pantries = pgTable(
   "pantries",
   {
     id: id(),
-    ownerPrincipalId: uuid("owner_principal_id")
-      .notNull()
-      .references(() => principals.id, { onDelete: "cascade" }),
+    ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
+    houseId: uuid("house_id").references((): AnyPgColumn => houses.id, { onDelete: "cascade" }),
+    createdByPrincipalId: uuid("created_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
     name: text("name").notNull(),
     version: version(),
     createdAt: createdAt(),
@@ -90,7 +94,9 @@ export const pantries = pgTable(
   },
   (t) => [
     index("pantries_owner_updated_idx").on(t.ownerPrincipalId, t.updatedAt),
+    index("pantries_house_idx").on(t.houseId),
     check("pantries_name_len", sql`char_length(${t.name}) between 1 and 80`),
+    check("pantries_one_owner", sql`num_nonnulls(${t.ownerPrincipalId}, ${t.houseId}) = 1`),
   ],
 );
 
@@ -765,9 +771,10 @@ export const shoppingLists = pgTable(
   "shopping_lists",
   {
     id: id(),
-    ownerPrincipalId: uuid("owner_principal_id")
-      .notNull()
-      .references(() => principals.id, { onDelete: "cascade" }),
+    /** Exactly one of owner and house (docs/algoritmi/condivisione.md §3.4). */
+    ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
+    houseId: uuid("house_id").references((): AnyPgColumn => houses.id, { onDelete: "cascade" }),
+    createdByPrincipalId: uuid("created_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
     name: text("name").notNull(),
     status: listStatus("status").notNull().default("active"),
     salesContextId: uuid("sales_context_id").references(() => salesContexts.id, { onDelete: "set null" }),
@@ -784,14 +791,22 @@ export const shoppingLists = pgTable(
     /** Requirement names fully covered by the pantry at the last computation. */
     coveredByPantry: jsonb("covered_by_pantry").notNull().default(sql`'[]'::jsonb`),
     computedAt: timestamp("computed_at", { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Why the context of the last computation changed without a recalculation
+     * (e.g. "pantry_left_house": its owner left the house whose pantry it used).
+     */
+    notice: text("notice"),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     index("shopping_lists_owner_updated_idx").on(t.ownerPrincipalId, t.updatedAt),
+    index("shopping_lists_house_updated_idx").on(t.houseId, t.updatedAt),
     uniqueIndex("shopping_lists_room_uq").on(t.roomId).where(sql`${t.roomId} is not null`),
     check("shopping_lists_name_len", sql`char_length(${t.name}) between 1 and 160`),
+    check("shopping_lists_one_owner", sql`num_nonnulls(${t.ownerPrincipalId}, ${t.houseId}) = 1`),
+    check("shopping_lists_house_or_room", sql`${t.houseId} is null or ${t.roomId} is null`),
   ],
 );
 
@@ -833,6 +848,11 @@ export const shoppingItems = pgTable(
     note: text("note"),
     checked: boolean("checked").notNull().default(false),
     checkedAt: timestamp("checked_at", { withTimezone: true }),
+    /** «Spuntata da…» and «aggiunta da…»: emptied when the account goes. */
+    checkedByPrincipalId: uuid("checked_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    createdByPrincipalId: uuid("created_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    /** Counts ticks only: a tick never moves `version` (docs/algoritmi/condivisione.md §10.1). */
+    checkVersion: integer("check_version").notNull().default(0),
     state: itemState("state").notNull().default("needed"),
     topUp: jsonb("top_up"),
     paidCents: integer("paid_cents"),
@@ -981,11 +1001,19 @@ export const roomInvites = pgTable(
       .notNull()
       .references(() => rooms.id, { onDelete: "cascade" }),
     tokenHash: text("token_hash").notNull(),
+    /** null: no limit, as every room link so far (docs/algoritmi/condivisione.md §5.4). */
+    maxUses: integer("max_uses"),
+    uses: integer("uses").notNull().default(0),
+    createdByMemberId: uuid("created_by_member_id").references((): AnyPgColumn => roomMembers.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
-  (t) => [uniqueIndex("room_invites_token_hash_uq").on(t.tokenHash), index("room_invites_room_idx").on(t.roomId)],
+  (t) => [
+    uniqueIndex("room_invites_token_hash_uq").on(t.tokenHash),
+    index("room_invites_room_idx").on(t.roomId),
+    check("room_invites_uses", sql`${t.uses} >= 0 and (${t.maxUses} is null or ${t.uses} <= ${t.maxUses})`),
+  ],
 );
 
 /** One membership per principal and room; leaving keeps the row (spec §19.5). */
@@ -1174,6 +1202,89 @@ export const wheelDraws = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("wheel_draws_room_seq_uq").on(t.roomId, t.seq), check("wheel_draws_winner_nonneg", sql`${t.winnerIndex} >= 0`)],
+);
+
+
+// ---------------------------------------------------------------------------
+// Houses: people sharing pantries and lists for a long time
+// (docs/algoritmi/condivisione.md, issue #43)
+// ---------------------------------------------------------------------------
+
+export const houseMemberRole = pgEnum("house_member_role", ["admin", "member"]);
+export const houseMemberState = pgEnum("house_member_state", ["active", "left", "removed"]);
+
+/** 1–6 people with an account. The creator has no powers beyond the other admins. */
+export const houses = pgTable(
+  "houses",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    /** HouseSettings as validated (`membersCanInvite`). */
+    settings: jsonb("settings").notNull().default(sql`'{"membersCanInvite":false}'::jsonb`),
+    createdByPrincipalId: uuid("created_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check("houses_name_len", sql`char_length(${t.name}) between 1 and 60`)],
+);
+
+/**
+ * One row per person and house; leaving or being removed keeps the row.
+ * Coming back reuses it as a newcomer: role member, joined now.
+ */
+export const houseMembers = pgTable(
+  "house_members",
+  {
+    id: id(),
+    houseId: uuid("house_id")
+      .notNull()
+      .references(() => houses.id, { onDelete: "cascade" }),
+    principalId: uuid("principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    displayName: text("display_name").notNull(),
+    role: houseMemberRole("role").notNull().default("member"),
+    state: houseMemberState("state").notNull().default("active"),
+    /** Whose link let this person in («entrato con il link di Giulia»). */
+    invitedByMemberId: uuid("invited_by_member_id").references((): AnyPgColumn => houseMembers.id, { onDelete: "set null" }),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+    leftAt: timestamp("left_at", { withTimezone: true }),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    version: version(),
+  },
+  (t) => [
+    uniqueIndex("house_members_house_principal_uq").on(t.houseId, t.principalId),
+    index("house_members_principal_state_idx").on(t.principalId, t.state),
+    index("house_members_house_state_idx").on(t.houseId, t.state),
+    check("house_members_name_len", sql`char_length(${t.displayName}) between 1 and 40`),
+  ],
+);
+
+/** Same scheme as room invites: only the hash is stored; a link lets people in as members, nothing more. */
+export const houseInvites = pgTable(
+  "house_invites",
+  {
+    id: id(),
+    houseId: uuid("house_id")
+      .notNull()
+      .references(() => houses.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    createdByMemberId: uuid("created_by_member_id")
+      .notNull()
+      .references(() => houseMembers.id, { onDelete: "cascade" }),
+    maxUses: integer("max_uses").notNull().default(1),
+    uses: integer("uses").notNull().default(0),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("house_invites_token_hash_uq").on(t.tokenHash),
+    index("house_invites_house_idx").on(t.houseId),
+    check("house_invites_max_uses", sql`${t.maxUses} between 1 and 5`),
+    check("house_invites_uses", sql`${t.uses} >= 0 and ${t.uses} <= ${t.maxUses}`),
+  ],
 );
 
 // ---------------------------------------------------------------------------

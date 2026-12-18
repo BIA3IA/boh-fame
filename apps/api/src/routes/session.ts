@@ -1,6 +1,6 @@
 import { AuthProvider, type Me, PreferencesPatch, Preferences } from "@boh/contracts";
 import { schema as s } from "@boh/db";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { accountInfo } from "./auth.ts";
@@ -147,6 +147,52 @@ export const sessionRoutes = new Hono<AppEnv>()
       ]);
       rooms.push({ ...m, sharedItems, votes, wheelPick: wheelPick[0] ?? null });
     }
+    // Houses (docs/algoritmi/condivisione.md §6.4): one's name and role, and only the rows one
+    // wrote or ticked. Never the whole house, never anything personal of the others.
+    const houseRows = await db
+      .select({
+        houseId: s.houses.id,
+        houseName: s.houses.name,
+        displayName: s.houseMembers.displayName,
+        role: s.houseMembers.role,
+        state: s.houseMembers.state,
+        joinedAt: s.houseMembers.joinedAt,
+        leftAt: s.houseMembers.leftAt,
+        removedAt: s.houseMembers.removedAt,
+      })
+      .from(s.houseMembers)
+      .innerJoin(s.houses, eq(s.houses.id, s.houseMembers.houseId))
+      .where(eq(s.houseMembers.principalId, session.principalId))
+      .orderBy(asc(s.houseMembers.joinedAt));
+    const houses = [];
+    for (const h of houseRows) {
+      const authored = await db
+        .select({
+          listName: s.shoppingLists.name,
+          name: s.shoppingItems.name,
+          quantityText: s.shoppingItems.quantityText,
+          note: s.shoppingItems.note,
+          addedByMe: sql<boolean>`${s.shoppingItems.createdByPrincipalId} = ${session.principalId}`,
+          checked: s.shoppingItems.checked,
+          checkedAt: s.shoppingItems.checkedAt,
+          checkedByMe: sql<boolean>`${s.shoppingItems.checkedByPrincipalId} = ${session.principalId}`,
+          createdAt: s.shoppingItems.createdAt,
+        })
+        .from(s.shoppingItems)
+        .innerJoin(s.shoppingLists, eq(s.shoppingLists.id, s.shoppingItems.listId))
+        .where(
+          and(
+            eq(s.shoppingLists.houseId, h.houseId),
+            or(eq(s.shoppingItems.createdByPrincipalId, session.principalId), eq(s.shoppingItems.checkedByPrincipalId, session.principalId)),
+          ),
+        )
+        .orderBy(asc(s.shoppingItems.createdAt));
+      houses.push({
+        ...h,
+        rowsAdded: authored.filter((r) => r.addedByMe).map(({ listName, name, quantityText, note, createdAt }) => ({ listName, name, quantityText, note, createdAt })),
+        rowsTicked: authored.filter((r) => r.checkedByMe && r.checked).map(({ listName, name, checkedAt }) => ({ listName, name, checkedAt })),
+      });
+    }
     c.header("Cache-Control", "private, no-store");
     c.header("Content-Disposition", 'attachment; filename="boh-fame-export.json"');
     return c.json({
@@ -162,6 +208,7 @@ export const sessionRoutes = new Hono<AppEnv>()
       cookingRecords,
       cookingProgress,
       rooms,
+      houses,
     });
   })
   .delete("/me/data", async (c) => {

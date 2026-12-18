@@ -36,7 +36,7 @@ import { Hono, type Context } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
-import { bumpList, loadRoomList, recipeItemValues, toItem } from "../lists/service.ts";
+import { applyCheck, bumpList, loadRoomList, recipeItemValues, toItem } from "../lists/service.ts";
 import { evaluateRecipes, loadPantryLots, storeQuote, type Evaluation } from "../pricing/quote-service.ts";
 import { loadContextForSession, loadVisibleContext } from "../pricing/visibility.ts";
 import {
@@ -71,6 +71,7 @@ import { withIdempotency } from "../security/idempotency.ts";
 import { requireAccount, requireSession } from "../security/session.ts";
 import { baseColumns, catalogConditions, loadDetail } from "./recipes.ts";
 import { evaluateBatch } from "../search/evaluate.ts";
+import { consumeInvite } from "../sharing/invites.ts";
 
 type C = Context<AppEnv>;
 const HOUR_MS = 3_600_000;
@@ -265,6 +266,9 @@ export const roomRoutes = new Hono<AppEnv>()
       } else {
         await tx.insert(s.roomMembers).values({ roomId, principalId: session.principalId, displayName: body.displayName, role: "member", constraints: body.constraints, joinedAt: now });
       }
+      // The use is spent last (docs/algoritmi/condivisione.md, A.2): room links have no limit, so
+      // this only counts, but a link revoked meanwhile stops the join.
+      if (!(await consumeInvite(tx, "room", body.token, now))) throw invalidInvite();
       await bumpRoom(tx, roomId);
     });
     return view(c, roomId);
@@ -1038,15 +1042,8 @@ export const roomRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, ItemCheck);
     const deps = c.get("deps");
     const { list } = await roomListFor(deps.db, id, session.principalId, nowOf(deps));
-    const [row] = await deps.db
-      .update(s.shoppingItems)
-      .set({ checked: body.checked, checkedAt: body.checked ? sql`now()` : null, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
-      .where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.listId, list.id), sql`${s.shoppingItems.checked} <> ${body.checked}`))
-      .returning();
-    if (row) return c.json(toItem(row));
-    const [current] = await deps.db.select().from(s.shoppingItems).where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.listId, list.id)));
-    if (!current) throw notFound();
-    return c.json(toItem(current));
+    // Ticks have their own counter: they never block a note or a price on the same row (condivisione.md §10.1).
+    return c.json(toItem(await applyCheck(deps.db, list.id, itemId, session.principalId, body)));
   })
   /** Members: note and price paid. Host: also department, and name and quantity of manual rows. */
   .patch("/rooms/:id/list/items/:itemId", async (c) => {

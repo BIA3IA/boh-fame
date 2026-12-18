@@ -21,6 +21,7 @@ import type { z } from "zod";
 import type { QuoteRecipeInput as QuoteRecipeInputSchema } from "@boh/contracts";
 import type { Config } from "../config.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
+import { pantryVisible } from "../houses/access.ts";
 import { dec, latestObservations, loadVisibleContext, matchVisible, productVisible, type ContextRow } from "./visibility.ts";
 
 type Db = Database | Tx;
@@ -154,7 +155,10 @@ export interface PantryRef {
   version: number;
 }
 
-/** The caller's pantry and its lots; 404 for a foreign or missing id (AC-49). */
+/**
+ * A pantry the caller can see (their own or one of a house they are in) and
+ * its lots; 404 for a foreign or missing id (AC-49, docs/algoritmi/condivisione.md §8.4).
+ */
 export async function loadPantryLots(
   db: Db,
   principalId: string,
@@ -164,7 +168,7 @@ export async function loadPantryLots(
   const [p] = await db
     .select()
     .from(s.pantries)
-    .where(and(eq(s.pantries.id, pantryId), eq(s.pantries.ownerPrincipalId, principalId)));
+    .where(and(eq(s.pantries.id, pantryId), pantryVisible(principalId)));
   if (!p) throw notFound();
   if (expectedVersion !== null && expectedVersion !== p.version) throw versionConflict(p.version);
   const rows = await db.select().from(s.pantryLots).where(eq(s.pantryLots.pantryId, p.id)).orderBy(asc(s.pantryLots.id));

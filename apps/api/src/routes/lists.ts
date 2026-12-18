@@ -1,27 +1,33 @@
+import { createHash } from "node:crypto";
 import {
   ApplyRecalculation,
   ItemCheck,
   ItemPatch,
   ManualItemCreate,
+  MoveToHouse,
   RecalculationRequest,
   ShoppingListCreate,
   ShoppingListPatch,
   type Recalculation,
   type ShoppingList,
 } from "@boh/contracts";
-import { schema as s, type Tx } from "@boh/db";
+import { schema as s, type Database, type Tx } from "@boh/db";
 import { planRecalculation } from "@boh/domain";
-import { and, eq, sql } from "drizzle-orm";
-import { Hono } from "hono";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import type { z } from "zod";
+import { type Context, Hono } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import {
+  applyCheck,
   applyPlan,
   bumpList,
   computeProposal,
   existingOf,
+  houseNames,
   listContext,
+  listPantryCondition,
   listSummaries,
   loadList,
   recipeItemValues,
@@ -30,6 +36,8 @@ import {
   writeSelections,
   type Proposal,
 } from "../lists/service.ts";
+import { houseAccess } from "../houses/access.ts";
+import type { SessionPrincipal } from "../http/env.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { requireAccount } from "../security/session.ts";
 
@@ -50,6 +58,46 @@ async function requireItem(tx: Tx | AppEnv["Variables"]["deps"]["db"], listId: s
   return row;
 }
 
+type ListRow = typeof s.shoppingLists.$inferSelect;
+
+/** A house list may use only a pantry of that house (docs/algoritmi/condivisione.md §7.4): another one answers 404. */
+async function assertListPantry(db: Database | Tx, list: Pick<ListRow, "houseId" | "ownerPrincipalId">, pantryId: string | null) {
+  if (!pantryId || !list.houseId) return;
+  const [p] = await db.select({ id: s.pantries.id }).from(s.pantries).where(listPantryCondition(list, pantryId));
+  if (!p) throw notFound();
+}
+
+const namesFor = (db: Database | Tx, list: Pick<ListRow, "houseId">) => (list.houseId ? houseNames(db, list.houseId) : Promise.resolve(null));
+
+/** Create a list from recipes, personal or of a house (spec §15.1). */
+async function createList(
+  c: Context<AppEnv>,
+  session: SessionPrincipal,
+  body: z.output<typeof ShoppingListCreate>,
+  houseId: string | null,
+) {
+  const { db, config } = c.get("deps");
+  const now = nowOf(c);
+  await assertListPantry(db, { houseId, ownerPrincipalId: houseId ? null : session.principalId }, body.pantryId);
+  const { proposal } = await computeProposal(db, config, session.principalId, body, now);
+  const listId = await db.transaction(async (tx) => {
+    if (houseId) await houseAccess(tx, houseId, session.principalId, true);
+    const [list] = await tx
+      .insert(s.shoppingLists)
+      .values({
+        ...(houseId ? { houseId } : { ownerPrincipalId: session.principalId }),
+        createdByPrincipalId: session.principalId,
+        name: body.name ?? defaultName(proposal.selections.map((x) => x.title)),
+        ...listContext(proposal, now),
+      })
+      .returning({ id: s.shoppingLists.id });
+    await writeSelections(tx, list!.id, proposal);
+    if (proposal.items.length) await tx.insert(s.shoppingItems).values(proposal.items.map((i) => recipeItemValues(list!.id, i)));
+    return list!.id;
+  });
+  return (await loadList(db, config, session.principalId, listId))!;
+}
+
 export const listRoutes = new Hono<AppEnv>()
   .get("/shopping-lists", async (c) => {
     const session = requireAccount(c);
@@ -60,31 +108,42 @@ export const listRoutes = new Hono<AppEnv>()
   .post("/shopping-lists", async (c) => {
     const session = requireAccount(c);
     const body = await jsonBody(c, ShoppingListCreate);
-    const { db, config } = c.get("deps");
-    const result = await withIdempotency(c, session.principalId, "lists.create", body, async () => {
-      const now = nowOf(c);
-      const { proposal } = await computeProposal(db, config, session.principalId, body, now);
-      const listId = await db.transaction(async (tx) => {
-        const [list] = await tx
-          .insert(s.shoppingLists)
-          .values({ ownerPrincipalId: session.principalId, name: body.name ?? defaultName(proposal.selections.map((x) => x.title)), ...listContext(proposal, now) })
-          .returning({ id: s.shoppingLists.id });
-        await writeSelections(tx, list!.id, proposal);
-        if (proposal.items.length) await tx.insert(s.shoppingItems).values(proposal.items.map((i) => recipeItemValues(list!.id, i)));
-        return list!.id;
-      });
-      return { status: 201, body: (await loadList(db, config, session.principalId, listId))! };
-    });
+    const result = await withIdempotency(c, session.principalId, "lists.create", body, async () => ({ status: 201, body: await createList(c, session, body, null) }));
     return c.json(result.body, result.status);
   })
+  .get("/houses/:houseId/shopping-lists", async (c) => {
+    const session = requireAccount(c);
+    const houseId = uuidParam(c, "houseId");
+    const { db } = c.get("deps");
+    await houseAccess(db, houseId, session.principalId);
+    c.header("Cache-Control", "private, no-store");
+    return c.json({ items: await listSummaries(db, session.principalId, houseId) });
+  })
+  /** A list «Per Casa Milano»: every member reads, ticks and changes it (§6.1). */
+  .post("/houses/:houseId/shopping-lists", async (c) => {
+    const session = requireAccount(c);
+    const houseId = uuidParam(c, "houseId");
+    await houseAccess(c.get("deps").db, houseId, session.principalId);
+    const body = await jsonBody(c, ShoppingListCreate);
+    const result = await withIdempotency(c, session.principalId, `houses.lists.create:${houseId}`, body, async () => ({ status: 201, body: await createList(c, session, body, houseId) }));
+    return c.json(result.body, result.status);
+  })
+  /**
+   * Polled every 4 s while a house list is open (§10.2): with the ETag an
+   * unchanged list answers 304 with no body.
+   */
   .get("/shopping-lists/:id", async (c) => {
     const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const { db, config } = c.get("deps");
     const list = await loadList(db, config, session.principalId, id);
     if (!list) throw notFound();
-    c.header("Cache-Control", "private, no-store");
-    return c.json(list);
+    const body = JSON.stringify(list);
+    const etag = `"${createHash("sha256").update(body).digest("base64url").slice(0, 27)}"`;
+    c.header("ETag", etag);
+    c.header("Cache-Control", "private, no-cache");
+    if (c.req.header("if-none-match") === etag) return c.body(null, 304);
+    return c.body(body, 200, { "content-type": "application/json; charset=utf-8" });
   })
   .patch("/shopping-lists/:id", async (c) => {
     const session = requireAccount(c);
@@ -103,13 +162,92 @@ export const listRoutes = new Hono<AppEnv>()
     }
     return c.json((await loadList(db, config, session.principalId, id))!);
   })
+  /**
+   * Deleting for good. A house list: only who manages the house or created
+   * the list; the others archive it (PATCH status) (§6.1).
+   */
   .delete("/shopping-lists/:id", async (c) => {
     const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
-    await requireList(db, session.principalId, id);
-    await db.delete(s.shoppingLists).where(and(eq(s.shoppingLists.id, id), eq(s.shoppingLists.ownerPrincipalId, session.principalId)));
+    await db.transaction(async (tx) => {
+      const list = await requireList(tx, session.principalId, id, true);
+      if (list.houseId) {
+        const a = await houseAccess(tx, list.houseId, session.principalId);
+        if (a.role !== "admin" && list.createdByPrincipalId !== session.principalId) {
+          throw new AppError(403, "FORBIDDEN", "Una lista di casa la elimina per sempre chi gestisce la casa o chi l'ha creata. Puoi archiviarla.");
+        }
+      }
+      await tx.delete(s.shoppingLists).where(eq(s.shoppingLists.id, id));
+    });
     return c.body(null, 204);
+  })
+  /**
+   * «Porta in casa» (§4): one's own list becomes the house's. A pantry that is
+   * not of that house is dropped from it, so the house never reads a personal pantry (§7.4).
+   */
+  .post("/shopping-lists/:id/move-to-house", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, MoveToHouse);
+    const { db, config } = c.get("deps");
+    await db.transaction(async (tx) => {
+      await houseAccess(tx, body.houseId, session.principalId, true);
+      const [list] = await tx
+        .select()
+        .from(s.shoppingLists)
+        .where(and(eq(s.shoppingLists.id, id), eq(s.shoppingLists.ownerPrincipalId, session.principalId), isNull(s.shoppingLists.roomId)))
+        .for("update");
+      if (!list) throw notFound();
+      let pantryId = list.pantryId;
+      if (pantryId) {
+        const [p] = await tx.select({ id: s.pantries.id }).from(s.pantries).where(listPantryCondition({ houseId: body.houseId, ownerPrincipalId: null }, pantryId));
+        if (!p) pantryId = null;
+      }
+      await tx
+        .update(s.shoppingLists)
+        .set({ ownerPrincipalId: null, houseId: body.houseId, pantryId, notice: null, version: sql`${s.shoppingLists.version} + 1`, updatedAt: sql`now()` })
+        .where(eq(s.shoppingLists.id, id));
+    });
+    return c.json((await loadList(db, config, session.principalId, id))!);
+  })
+  /** «Copia tra le mie»: a personal copy with its rows and ticks; the original is untouched. */
+  .post("/shopping-lists/:id/copy", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const { db, config } = c.get("deps");
+    const result = await withIdempotency(c, session.principalId, `lists.copy:${id}`, {}, async () => {
+      const copyId = await db.transaction(async (tx) => {
+        const list = await requireList(tx, session.principalId, id);
+        const [copy] = await tx
+          .insert(s.shoppingLists)
+          .values({
+            ownerPrincipalId: session.principalId,
+            createdByPrincipalId: session.principalId,
+            name: list.name,
+            status: list.status,
+            salesContextId: list.salesContextId,
+            // The copy is personal: it keeps a pantry it may use (one's own houses'), never another one.
+            pantryId: list.pantryId,
+            loyaltyEligibility: list.loyaltyEligibility,
+            sourceQuoteId: list.sourceQuoteId,
+            dataMode: list.dataMode,
+            coveredByPantry: list.coveredByPantry,
+            computedAt: list.computedAt,
+          })
+          .returning({ id: s.shoppingLists.id });
+        const sels = await tx.select().from(s.listRecipeSelections).where(eq(s.listRecipeSelections.listId, id));
+        if (sels.length) await tx.insert(s.listRecipeSelections).values(sels.map(({ id: _id, listId: _l, ...rest }) => ({ ...rest, listId: copy!.id })));
+        const items = await tx.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, id));
+        if (items.length)
+          await tx.insert(s.shoppingItems).values(
+            items.map(({ id: _id, listId: _l, version: _v, checkVersion: _cv, createdAt: _c, updatedAt: _u, checkedByPrincipalId: _cb, createdByPrincipalId: _ab, ...rest }) => ({ ...rest, listId: copy!.id, createdByPrincipalId: session.principalId })),
+          );
+        return copy!.id;
+      });
+      return { status: 201, body: (await loadList(db, config, session.principalId, copyId))! };
+    });
+    return c.json(result.body, result.status);
   })
   /** A manual row is a note, never an ingredient of a recipe (spec §15.1). */
   .post("/shopping-lists/:id/items", async (c) => {
@@ -120,7 +258,7 @@ export const listRoutes = new Hono<AppEnv>()
     const result = await withIdempotency(c, session.principalId, `lists.items.create:${id}`, body, async () => {
       await db.transaction(async (tx) => {
         await requireList(tx, session.principalId, id, true);
-        await tx.insert(s.shoppingItems).values({ listId: id, origin: "manual", name: body.name, quantityText: body.quantityText, department: body.department });
+        await tx.insert(s.shoppingItems).values({ listId: id, origin: "manual", name: body.name, quantityText: body.quantityText, department: body.department, createdByPrincipalId: session.principalId });
         await bumpList(tx, id);
       });
       return { status: 201, body: (await loadList(db, config, session.principalId, id))! };
@@ -133,7 +271,7 @@ export const listRoutes = new Hono<AppEnv>()
     const itemId = uuidParam(c, "itemId");
     const body = await jsonBody(c, ItemPatch);
     const { db } = c.get("deps");
-    await requireList(db, session.principalId, id);
+    const list = await requireList(db, session.principalId, id);
     const item = await requireItem(db, id, itemId);
     if (item.origin === "recipe" && (body.name !== undefined || body.quantityText !== undefined)) {
       throw new AppError(422, "VALIDATION_FAILED", "Le righe che vengono dalle ricette cambiano con le ricette e le dosi della lista.");
@@ -146,14 +284,15 @@ export const listRoutes = new Hono<AppEnv>()
       ...(body.paidCents !== undefined ? { paidCents: body.paidCents } : {}),
     };
     const same = Object.entries(patch).every(([k, v]) => (item as Record<string, unknown>)[k] === v);
-    if (same) return c.json(toItem(item));
+    const names = await namesFor(db, list);
+    if (same) return c.json(toItem(item, names));
     const [row] = await db
       .update(s.shoppingItems)
       .set({ ...patch, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
       .where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.version, body.expectedVersion)))
       .returning();
     if (!row) throw versionConflict(item.version);
-    return c.json(toItem(row));
+    return c.json(toItem(row, names));
   })
   /**
    * Explicit desired state per row (spec §15.2, §21.4): a retry with the same
@@ -165,14 +304,10 @@ export const listRoutes = new Hono<AppEnv>()
     const itemId = uuidParam(c, "itemId");
     const body = await jsonBody(c, ItemCheck);
     const { db } = c.get("deps");
-    await requireList(db, session.principalId, id);
-    const [row] = await db
-      .update(s.shoppingItems)
-      .set({ checked: body.checked, checkedAt: body.checked ? sql`now()` : null, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
-      .where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.listId, id), sql`${s.shoppingItems.checked} <> ${body.checked}`))
-      .returning();
-    if (row) return c.json(toItem(row));
-    return c.json(toItem(await requireItem(db, id, itemId)));
+    const list = await requireList(db, session.principalId, id);
+    const names = await namesFor(db, list);
+    const row = await applyCheck(db, id, itemId, session.principalId, body);
+    return c.json(toItem(row, names));
   })
   .delete("/shopping-lists/:id/items/:itemId", async (c) => {
     const session = requireAccount(c);
@@ -197,6 +332,7 @@ export const listRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, RecalculationRequest);
     const { db, config } = c.get("deps");
     const list = await requireList(db, session.principalId, id);
+    await assertListPantry(db, list, body.pantryId);
     const now = nowOf(c);
     const { proposal } = await computeProposal(db, config, session.principalId, body, now);
     const items = await db.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, id));
@@ -262,7 +398,7 @@ export const listRoutes = new Hono<AppEnv>()
       await writeSelections(tx, id, proposal);
       await tx
         .update(s.shoppingLists)
-        .set({ ...listContext(proposal, now), version: sql`${s.shoppingLists.version} + 1`, updatedAt: sql`now()` })
+        .set({ ...listContext(proposal, now), notice: null, version: sql`${s.shoppingLists.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.shoppingLists.id, id));
       const applied = (await loadList(tx, config, session.principalId, id))!;
       await tx.update(s.listRecalculations).set({ appliedAt: now, appliedResult: applied }).where(eq(s.listRecalculations.id, recalc.id));

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   InventoryEventCreate,
+  MoveToHouse,
   PantryCreate,
   PantryLotCreate,
   PantryLotPatch,
@@ -13,7 +14,7 @@ import {
 } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
 import { D, fromBase, toBase, toDecimalString, zonedDate } from "@boh/domain";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
@@ -21,20 +22,36 @@ import { jsonBody, uuidParam } from "../http/validate.ts";
 import { dec } from "../pricing/visibility.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { requireAccount } from "../security/session.ts";
+import { houseAccess, pantryVisible } from "../houses/access.ts";
+import { readerOf, type Reader } from "../houses/service.ts";
 
 type PantryRow = typeof s.pantries.$inferSelect;
 type LotRow = typeof s.pantryLots.$inferSelect;
 
-const toSummary = (p: PantryRow): PantrySummary => ({
-  id: p.id,
-  name: p.name,
-  version: p.version,
-  createdAt: p.createdAt.toISOString(),
-  updatedAt: p.updatedAt.toISOString(),
-});
+const toSummary = (p: PantryRow, reader: Reader): PantrySummary => {
+  const house = p.houseId ? reader.houses.get(p.houseId) : undefined;
+  return {
+    id: p.id,
+    name: p.name,
+    owner: p.houseId ? { kind: "house", houseId: p.houseId, houseName: house?.name ?? "" } : { kind: "me" },
+    canDelete: p.houseId ? !!house && (house.manages || p.createdByPrincipalId === reader.principalId) : p.ownerPrincipalId === reader.principalId,
+    version: p.version,
+    createdAt: p.createdAt.toISOString(),
+    updatedAt: p.updatedAt.toISOString(),
+  };
+};
 
-/** Every query filters by owner: knowing a UUID grants nothing (spec §23.2, AC-49). */
-const owned = (principalId: string, id: string) => and(eq(s.pantries.id, id), eq(s.pantries.ownerPrincipalId, principalId));
+/**
+ * Every query goes through the shared filter: the pantry is mine or of a house
+ * I am in (docs/algoritmi/condivisione.md §8.4). Knowing a UUID grants nothing (AC-49).
+ */
+const owned = (principalId: string, id: string) => and(eq(s.pantries.id, id), pantryVisible(principalId));
+
+export async function pantrySummaries(db: Database | Tx, principalId: string, where: SQL | undefined): Promise<PantrySummary[]> {
+  const reader = await readerOf(db, principalId);
+  const rows = await db.select().from(s.pantries).where(and(where, pantryVisible(principalId))).orderBy(asc(s.pantries.createdAt), asc(s.pantries.id));
+  return rows.map((p) => toSummary(p, reader));
+}
 
 function toLot(l: LotRow, ingredientName: string, today: string): PantryLot {
   return {
@@ -61,14 +78,14 @@ export async function loadPantryDetail(db: Database | Tx, principalId: string, i
     .where(eq(s.pantryLots.pantryId, id))
     .orderBy(asc(s.ingredients.canonicalName), asc(s.pantryLots.createdAt), asc(s.pantryLots.id));
   const today = zonedDate(now);
-  return { ...toSummary(pantry), lots: rows.map((r) => toLot(r.lot, r.name, today)) };
+  return { ...toSummary(pantry, await readerOf(db, principalId)), lots: rows.map((r) => toLot(r.lot, r.name, today)) };
 }
 
 /** Lot changes are structural for quotes: the pantry version moves too (spec §21.4). */
 const bumpPantry = (tx: Tx, id: string) =>
   tx.update(s.pantries).set({ version: sql`${s.pantries.version} + 1`, updatedAt: sql`now()` }).where(eq(s.pantries.id, id));
 
-async function requireOwnedPantry(tx: Database | Tx, principalId: string, id: string, lock = false): Promise<PantryRow> {
+export async function requireOwnedPantry(tx: Database | Tx, principalId: string, id: string, lock = false): Promise<PantryRow> {
   const q = tx.select().from(s.pantries).where(owned(principalId, id));
   const [row] = lock ? await q.for("update") : await q;
   if (!row) throw notFound();
@@ -180,16 +197,11 @@ export async function applyInventoryEvent(
 const nowOf = (c: { get: (k: "deps") => { now?: () => Date } }) => c.get("deps").now?.() ?? new Date();
 
 export const pantryRoutes = new Hono<AppEnv>()
+  /** The caller's own pantries; a house's are under /houses/:id/pantries. */
   .get("/pantries", async (c) => {
     const session = requireAccount(c);
-    const rows = await c
-      .get("deps")
-      .db.select()
-      .from(s.pantries)
-      .where(eq(s.pantries.ownerPrincipalId, session.principalId))
-      .orderBy(asc(s.pantries.createdAt), asc(s.pantries.id));
     c.header("Cache-Control", "private, no-store");
-    return c.json({ items: rows.map(toSummary) });
+    return c.json({ items: await pantrySummaries(c.get("deps").db, session.principalId, eq(s.pantries.ownerPrincipalId, session.principalId)) });
   })
   .post("/pantries", async (c) => {
     const session = requireAccount(c);
@@ -198,9 +210,9 @@ export const pantryRoutes = new Hono<AppEnv>()
       const [row] = await c
         .get("deps")
         .db.insert(s.pantries)
-        .values({ ownerPrincipalId: session.principalId, name: body.name })
+        .values({ ownerPrincipalId: session.principalId, createdByPrincipalId: session.principalId, name: body.name })
         .returning();
-      return { status: 201, body: toSummary(row!) };
+      return { status: 201, body: toSummary(row!, await readerOf(c.get("deps").db, session.principalId)) };
     });
     return c.json(result.body, result.status);
   })
@@ -222,17 +234,93 @@ export const pantryRoutes = new Hono<AppEnv>()
       .set({ name: body.name, version: sql`${s.pantries.version} + 1`, updatedAt: sql`now()` })
       .where(and(owned(session.principalId, id), eq(s.pantries.version, body.expectedVersion)))
       .returning();
-    if (row) return c.json(toSummary(row));
+    if (row) return c.json(toSummary(row, await readerOf(db, session.principalId)));
     const [current] = await db.select({ version: s.pantries.version }).from(s.pantries).where(owned(session.principalId, id));
     if (!current) throw notFound();
     throw versionConflict(current.version);
   })
+  /** A house's pantry goes for good only by an admin or by who created it (§6.1). */
   .delete("/pantries/:id", async (c) => {
     const session = requireAccount(c);
     const id = uuidParam(c, "id");
-    const deleted = await c.get("deps").db.delete(s.pantries).where(owned(session.principalId, id)).returning({ id: s.pantries.id });
-    if (deleted.length === 0) throw notFound();
+    const { db } = c.get("deps");
+    await db.transaction(async (tx) => {
+      const pantry = await requireOwnedPantry(tx, session.principalId, id, true);
+      if (pantry.houseId) {
+        const a = await houseAccess(tx, pantry.houseId, session.principalId);
+        if (a.role !== "admin" && pantry.createdByPrincipalId !== session.principalId) {
+          throw new AppError(403, "FORBIDDEN", "Una dispensa di casa la elimina chi la gestisce o chi l'ha creata.");
+        }
+      }
+      await tx.delete(s.pantries).where(eq(s.pantries.id, id));
+    });
     return c.body(null, 204);
+  })
+  /**
+   * «Porta in casa» (§4): one's own pantry becomes the house's. There is no way
+   * back except a copy. Someone else's pantry, or a house one is not in: 404.
+   */
+  .post("/pantries/:id/move-to-house", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, MoveToHouse);
+    const { db } = c.get("deps");
+    await db.transaction(async (tx) => {
+      await houseAccess(tx, body.houseId, session.principalId, true);
+      const [row] = await tx
+        .update(s.pantries)
+        .set({ ownerPrincipalId: null, houseId: body.houseId, version: sql`${s.pantries.version} + 1`, updatedAt: sql`now()` })
+        .where(and(eq(s.pantries.id, id), eq(s.pantries.ownerPrincipalId, session.principalId)))
+        .returning({ id: s.pantries.id });
+      if (!row) throw notFound();
+    });
+    return c.json((await loadPantryDetail(db, session.principalId, id, nowOf(c)))!);
+  })
+  /** «Copia tra le mie»: a personal copy of a pantry one can see; the original is untouched. */
+  .post("/pantries/:id/copy", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const { db } = c.get("deps");
+    const result = await withIdempotency(c, session.principalId, `pantries.copy:${id}`, {}, async () => {
+      const copyId = await db.transaction(async (tx) => {
+        const pantry = await requireOwnedPantry(tx, session.principalId, id);
+        const [copy] = await tx
+          .insert(s.pantries)
+          .values({ ownerPrincipalId: session.principalId, createdByPrincipalId: session.principalId, name: pantry.name })
+          .returning({ id: s.pantries.id });
+        const lots = await tx.select().from(s.pantryLots).where(eq(s.pantryLots.pantryId, id));
+        if (lots.length)
+          await tx.insert(s.pantryLots).values(
+            lots.map((l) => ({ pantryId: copy!.id, ingredientId: l.ingredientId, productId: l.productId, quantityState: l.quantityState, quantity: l.quantity, unit: l.unit, expiresOn: l.expiresOn, note: l.note })),
+          );
+        return copy!.id;
+      });
+      return { status: 201, body: (await loadPantryDetail(db, session.principalId, copyId, nowOf(c)))! };
+    });
+    return c.json(result.body, result.status);
+  })
+  .get("/houses/:houseId/pantries", async (c) => {
+    const session = requireAccount(c);
+    const houseId = uuidParam(c, "houseId");
+    const { db } = c.get("deps");
+    await houseAccess(db, houseId, session.principalId);
+    c.header("Cache-Control", "private, no-store");
+    return c.json({ items: await pantrySummaries(db, session.principalId, eq(s.pantries.houseId, houseId)) });
+  })
+  /** Every member can add a pantry to the house (§6.1). */
+  .post("/houses/:houseId/pantries", async (c) => {
+    const session = requireAccount(c);
+    const houseId = uuidParam(c, "houseId");
+    const body = await jsonBody(c, PantryCreate);
+    const { db } = c.get("deps");
+    const result = await withIdempotency(c, session.principalId, `houses.pantries.create:${houseId}`, body, async () => {
+      const [row] = await db.transaction(async (tx) => {
+        await houseAccess(tx, houseId, session.principalId, true);
+        return tx.insert(s.pantries).values({ houseId, createdByPrincipalId: session.principalId, name: body.name }).returning();
+      });
+      return { status: 201, body: toSummary(row!, await readerOf(db, session.principalId)) };
+    });
+    return c.json(result.body, result.status);
   })
   /** A lot with a known quantity, or "ce l'ho ma non so quanto" (spec §10.1–10.2). */
   .post("/pantries/:id/lots", async (c) => {

@@ -31,6 +31,10 @@ const EnvSchema = z.object({
   ACCOUNT_IDLE_DAYS: z.coerce.number().int().min(30).max(3650).default(730),
   ROOM_TTL_HOURS: z.coerce.number().int().min(1).default(72),
   ROOM_MAX_MEMBERS: z.coerce.number().int().min(2).max(50).default(12),
+  /** People in one house (docs/algoritmi/condivisione.md §3.1; owner's decision of 18/12/2026: 6). */
+  HOUSE_MAX_MEMBERS: z.coerce.number().int().min(2).max(20).default(6),
+  /** Houses one person can be in at the same time (same decision: 5). */
+  HOUSES_PER_PERSON: z.coerce.number().int().min(1).max(20).default(5),
   PRICE_MAX_AGE_HOURS: z.coerce.number().int().min(1).default(24),
   QUOTE_RECHECK_MINUTES: z.coerce.number().int().min(1).default(15),
   IMPORT_MAX_URLS: z.coerce.number().int().min(1).max(20).default(20),

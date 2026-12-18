@@ -19,6 +19,7 @@ import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { evaluateRecipes, recipeVisible } from "../pricing/quote-service.ts";
 import { accountIdOf, requireAccount, requireSession } from "../security/session.ts";
+import { pantryVisible } from "../houses/access.ts";
 import { applyInventoryEvent, loadPantryDetail } from "./pantries.ts";
 import { baseColumns, loadExtras, toSummary, type BaseRow } from "./recipes.ts";
 
@@ -174,7 +175,7 @@ export const cookingRoutes = new Hono<AppEnv>()
           eventId = applied.eventId;
           notSubtracted = applied.notSubtracted;
         }
-        const [pantry] = await tx.select({ name: s.pantries.name }).from(s.pantries).where(and(eq(s.pantries.id, pantryId), eq(s.pantries.ownerPrincipalId, session.principalId)));
+        const [pantry] = await tx.select({ name: s.pantries.name }).from(s.pantries).where(and(eq(s.pantries.id, pantryId), pantryVisible(session.principalId)));
         if (!pantry) throw notFound();
         consumption = { pantryId, pantryName: pantry.name, adjustments: adjustments.map((a) => ({ ...a, name: nameOf.get(a.ingredientId)! })), notSubtracted };
       }

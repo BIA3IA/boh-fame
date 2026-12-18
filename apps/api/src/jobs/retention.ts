@@ -34,6 +34,8 @@ export const RETENTION = {
   revokedSessionsDays: 1,
   /** Rooms stay readable to members for 7 days after they expire, then go (spec §23.7). */
   roomsAfterExpiryDays: 7,
+  /** House links expired or revoked this long ago (docs/algoritmi/condivisione.md §9.3). */
+  houseInvitesDays: 30,
 } as const;
 
 export interface RetentionCounts {
@@ -47,6 +49,8 @@ export interface RetentionCounts {
   importBatches: number;
   quotes: number;
   rooms: number;
+  houses: number;
+  houseInvites: number;
 }
 
 type Cfg = Pick<Config, "SESSION_IDLE_DAYS" | "ACCOUNT_IDLE_DAYS">;
@@ -142,7 +146,22 @@ export async function runRetention(db: Database, config: Cfg, now: Date, options
   // Everything under a room (members, invites, rounds, votes, wheel draws, shared list) cascades.
   const rooms = await deleteInBatches(db, "rooms", sql`expires_at < ${ago(RETENTION.roomsAfterExpiryDays)}::timestamptz`, Math.min(batch, 100));
 
-  return { guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms };
+  // A house nobody lives in any more (the last person's account was deleted without leaving):
+  // its pantries, lists, invites and members cascade (docs/algoritmi/condivisione.md §6.3).
+  const houses = await deleteInBatches(
+    db,
+    "houses",
+    sql`not exists (select 1 from house_members m where m.house_id = houses.id and m.state = 'active')`,
+    Math.min(batch, 100),
+  );
+  const houseInvites = await deleteInBatches(
+    db,
+    "house_invites",
+    sql`expires_at < ${ago(RETENTION.houseInvitesDays)}::timestamptz or (revoked_at is not null and revoked_at < ${ago(RETENTION.houseInvitesDays)}::timestamptz)`,
+    batch,
+  );
+
+  return { guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, houses, houseInvites };
 }
 
 export function retentionHandler(deps: { db: Database; config: Cfg & Pick<Config, "RETENTION_ENABLED">; now?: () => Date; log?: Logger }): JobHandler {
