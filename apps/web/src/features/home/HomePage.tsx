@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { ArrowRight, Carrot, ChevronRight, ShoppingBasket, Soup, Timer, Wallet } from "lucide-react";
-import { ButtonLink } from "../../components/ui/Button.tsx";
+import { Carrot, ChevronRight, ShoppingBasket, Soup, Sparkles, Timer, Wallet } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { MovingVote, MovingWheel } from "../../components/ui/MovingIcons.tsx";
 import { listsQuery } from "../../lib/queries.ts";
@@ -9,10 +8,11 @@ import styles from "./HomePage.module.css";
 import { TodayCarousel, TodayRecipe, useTodayPicks } from "./TodayPicks.tsx";
 
 /**
- * Shortcuts are presets of one search (spec §4.1). "Boh, scegli tu" is the main action
- * itself (it opens the page of that name), so it isn't repeated as a chip.
+ * The ways in, all as the same button: the owner wants none of them to look less important.
+ * "Troviamo qualcosa" opens "Boh, scegli tu"; the others are presets of one search (spec §4.1).
  */
-const PRESETS = [
+const STARTS = [
+  { to: "/scegli", title: "Troviamo qualcosa", icon: Sparkles },
   { to: "/scegli?preset=svuota-frigo", title: "Ho solo questo", icon: Carrot },
   { to: "/scegli?preset=budget", title: "Ho un budget", icon: Wallet },
   { to: "/ricette?preset=zero-sbatti", title: "Zero sbatti", icon: Timer },
@@ -66,7 +66,7 @@ function Resume() {
 }
 
 /**
- * Home: the headline with the one orange action and the shortcuts as chips; beside it the
+ * Home: the headline and five equal buttons to start from; beside it the
  * recipe of the day; below, more ideas for today in a carousel and the plum band for group
  * play. The search context lives on /scegli, so the home asks nothing (spec §4.2).
  */
@@ -79,16 +79,13 @@ export function HomePage() {
           Hai fame. <em>Non hai idee.</em>
         </h1>
         <p className={styles.slogan}>Il difficile non è cucinare. È decidere cosa.</p>
-        <ButtonLink to="/scegli" size="large" variant="accent" className={styles.heroCta}>
-          Troviamo qualcosa
-          <Icon as={ArrowRight} className={styles.ctaArrow} />
-        </ButtonLink>
-        <ul className={styles.chips} aria-label="Scorciatoie">
-          {PRESETS.map((p) => (
-            <li key={p.title}>
-              <Link to={p.to} className={styles.chip}>
-                <Icon as={p.icon} size={18} />
-                {p.title}
+        <ul className={styles.starts} aria-label="Da dove partiamo">
+          {STARTS.map((s) => (
+            <li key={s.title}>
+              <Link to={s.to} className={styles.start}>
+                <Icon as={s.icon} size={22} />
+                <span className={styles.startLabel}>{s.title}</span>
+                <Icon as={ChevronRight} className={styles.startArrow} />
               </Link>
             </li>
           ))}

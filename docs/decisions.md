@@ -897,3 +897,13 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   ripulito da `?accesso=ok` e chi sei lo dice il menu dell'omino. Restano i messaggi quando
   l'accesso è annullato, scaduto o rifiutato, perché lì serve sapere cosa fare.
 
+## In home i cinque modi di partire sono pulsanti uguali (18/12/2026)
+
+- **Prima**: «Troviamo qualcosa» era il grande pulsante arancione; sotto c'erano quattro
+  scorciatoie piccole a contorno («Ho solo questo», «Ho un budget», «Zero sbatti», «Ho voglia
+  di…»).
+- **Ora**: la proprietaria le vuole «tutte uguali come pulsanti, non di minore importanza quelli
+  sotto». Sono cinque pulsanti arancioni della stessa misura, uno sotto l'altro, ciascuno con la
+  sua icona e la freccia. È un'eccezione voluta alla regola «un solo pulsante arancione per vista»
+  di `docs/design.md`: la scelta di come partire conta come un'azione sola.
+

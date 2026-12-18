@@ -7,7 +7,7 @@ Questa pagina vale per ogni modifica all'interfaccia. Ha due parti: la direzione
 Il viola e l'arancione li ha scelti la proprietaria. Li prendiamo dal cibo, non da un kit di interfaccia.
 
 - **Melanzana** è il colore del marchio. Il viola tende al rosso (tinta intorno a 290°), non al blu-violetto dei kit (#6366f1, #8b5cf6, #b99af5): quello è il segno più riconoscibile delle interfacce generate. Si usa per link, selezione, icone delle scorciatoie e per i **blocchi melanzana** (`.brand-surface`).
-- **Zucca** (`--accent-fill`) è riservato all'**unica azione principale** della schermata e ai dettagli sopra la melanzana: il segno della pagina corrente, la virgola del wordmark. Tre pulsanti arancioni pieni nella stessa vista sono un errore.
+- **Zucca** (`--accent-fill`) è riservato all'**unica azione principale** della schermata e ai dettagli sopra la melanzana: il segno della pagina corrente, la virgola del wordmark. Tre pulsanti arancioni pieni nella stessa vista sono un errore, con un'eccezione voluta dalla proprietaria: in home i cinque modi di partire («Troviamo qualcosa», «Ho solo questo», «Ho un budget», «Zero sbatti», «Ho voglia di…») sono un solo gruppo di pulsanti uguali, tutti arancioni, uno sotto l'altro.
 - I fondi sono neutri con una punta di melanzana; il testo è crema, non grigio puro.
 - **Titoli:** Bricolage Grotesque (OFL, incluso nel bundle con `@fontsource-variable`, nessun servizio esterno). **Testo corrente:** stack di sistema, come chiede la specifica. Niente terzo font.
 - **Icone:** solo Lucide, tramite `components/ui/Icon.tsx`, a tratto fisso. Mai emoji come icone o come elenchi puntati. Frecce e spunte Unicode (→ ✓) vanno bene nel testo.
@@ -37,7 +37,7 @@ Controllo: screenshot a 1280, 1440, 1920 e 2560 px oltre a quelli della regola 2
 ### Composizione
 5. Niente muro di schede uguali. Le voci di navigazione sono **righe di una lista** con filetti sottili. Una scheda si usa solo quando contiene un'interazione (un modulo, una proposta da scegliere).
 6. Prova della scheda: se togli bordo, fondo e raggio e si capisce lo stesso, la scheda non serve.
-7. Una sola azione principale per vista. Le secondarie sono a contorno o link.
+7. Una sola azione principale per vista. Le secondarie sono a contorno o link. In home la scelta di come partire conta come un'azione sola, divisa in cinque pulsanti uguali (vedi Zucca, sopra).
 8. Le composizioni asimmetriche (7/5 su desktop) sono meglio dei blocchi centrati impilati. Su desktop nessuna colonna resta vuota per metà pagina.
 9. Le spaziature vengono dalla scala dei token (4, 8, 12, 16, 24, 32, 48, 64). Nessun valore inventato.
 
