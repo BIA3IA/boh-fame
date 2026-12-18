@@ -1,0 +1,191 @@
+import type { Category, CookFeedback, Occasion } from "@boh/contracts";
+import { describe, expect, it } from "vitest";
+import {
+  nextRanked,
+  pickSurprise,
+  picksForToday,
+  planWheelFill,
+  seededDraw,
+  splitByDietary,
+  surpriseWeight,
+  tasteProfile,
+  tasteReason,
+  type CompatibilityStatus,
+  type CookedEntry,
+  type TasteProfile,
+} from "../index.ts";
+
+/**
+ * Fotografie (docs/algoritmi/consigli.md §11 step 1, appendix A.6): what Sorprendimi, the home's
+ * picks of the day and the personal wheel's fill propose today, on fixed synthetic catalogues
+ * (10, 36 and 80 recipes) with fixed seeds, through the package's public names. Moving the code
+ * (step 2) must leave every snapshot identical; a behaviour change (step 4) updates them in its
+ * own PR, with the reason in the commit message.
+ */
+
+const CATEGORIES: ReadonlyArray<Category | null> = ["antipasti", "primi", "secondi", "contorni", "piatti_unici", "dolci", "colazioni_merende", "aperitivi_snack", null];
+const OCCASIONS: readonly Occasion[] = ["tutti_i_giorni", "cena_in_coppia", "amici", "natale", "capodanno", "pasqua", "halloween", "san_valentino", "compleanno", "picnic"];
+// Seasons of a few kinds of produce: summer, autumn–winter, spring, all year round.
+const SEASONS: ReadonlyArray<readonly number[]> = [[6, 7, 8, 9], [9, 10, 11, 12, 1], [3, 4, 5], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], [10, 11, 12, 1, 2, 3]];
+
+interface Synthetic {
+  id: string;
+  category: Category | null;
+  occasions: Occasion[];
+  produce: Array<{ months: number[] }>;
+  dietary: CompatibilityStatus | null;
+}
+
+/** A tiny LCG of the test's own, so the catalogues don't depend on the code under test. */
+function lcg(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function catalogue(size: number): Synthetic[] {
+  const r = lcg(size * 7919);
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(r() * list.length)]!;
+  const out: Synthetic[] = [];
+  for (let i = 0; i < size; i++) {
+    const occasions = OCCASIONS.filter(() => r() < 0.12);
+    const produce = Array.from({ length: Math.floor(r() * 3) }, () => ({ months: [...pick(SEASONS)] }));
+    const d = r();
+    out.push({
+      // Shuffled-looking ids: the draw sorts by id, so the order here must not matter.
+      id: `r${String((i * 37) % 101).padStart(3, "0")}-${i}`,
+      category: pick(CATEGORIES),
+      occasions,
+      produce,
+      dietary: d < 0.1 ? "incompatible" : d < 0.2 ? "unverified" : d < 0.6 ? "compatible" : null,
+    });
+  }
+  return out;
+}
+
+// 18/12/2026 at 20:00 in Rome.
+const NOW = new Date("2026-12-18T19:00:00Z");
+const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000 - 3_600_000);
+
+/** A signed-in person's history on a catalogue: liked, «così così», «non rifarei», favourites, just cooked. */
+function history(cat: readonly Synthetic[]): { cooked: CookedEntry[]; favorites: string[] } {
+  const cooked: CookedEntry[] = [];
+  const favorites: string[] = [];
+  cat.forEach((c, i) => {
+    const feedback: CookFeedback | null = i % 7 === 0 ? "again" : i % 11 === 3 ? "meh" : i % 13 === 5 ? "never" : null;
+    if (feedback) cooked.push({ recipeId: c.id, category: c.category, feedback, cookedAt: daysAgo(10 + (i % 30)) });
+    if (i % 5 === 2) favorites.push(c.id);
+    // Just cooked: today, yesterday, the day before; one a week ago (not recent).
+    if (i % 9 === 4) cooked.push({ recipeId: c.id, category: c.category, feedback: null, cookedAt: daysAgo(i % 4 === 0 ? 7 : i % 3) });
+  });
+  // A deleted recipe cooked yesterday still counts for variety by category.
+  cooked.push({ recipeId: null, category: "primi", feedback: null, cookedAt: daysAgo(1) });
+  return { cooked, favorites };
+}
+
+const SIZES = [10, 36, 80] as const;
+const tasteOf = (cat: readonly Synthetic[]): TasteProfile => {
+  const h = history(cat);
+  return tasteProfile(h.cooked, h.favorites, NOW);
+};
+
+describe("fotografia: Sorprendimi (pickSurprise)", () => {
+  for (const size of SIZES) {
+    it(`${size} recipes: guest and account, fourteen pages in a row`, () => {
+      const cat = catalogue(size);
+      const out: string[] = [];
+      for (const who of ["guest", "account"] as const) {
+        const taste = who === "account" ? tasteOf(cat) : null;
+        const weightOf = taste ? (c: Synthetic) => surpriseWeight(c, taste) : undefined;
+        // Like the browser: the history grows within a round and restarts from the page on screen.
+        let exclude: string[] = [];
+        let onScreen: string[] = [];
+        for (let draw = 1; draw <= 14; draw++) {
+          const res = pickSurprise(cat, `sess-${size}:${draw}`, { exclude, onScreen }, 3, weightOf);
+          const ids = res.picked.map((c) => c.id);
+          const reasons = taste ? res.picked.map((c) => tasteReason(c, taste)?.text ?? "-") : [];
+          out.push(`${who} #${draw}: ${ids.join(" ")} | new=${res.newRound} pool=${res.poolSize}${reasons.length ? ` | ${reasons.join(" / ")}` : ""}`);
+          exclude = res.newRound ? ids : [...exclude, ...ids];
+          onScreen = ids;
+        }
+      }
+      expect(out).toMatchSnapshot();
+    });
+  }
+
+  it("«Altre idee» (nextRanked) and the plain seeded draw", () => {
+    const cat = catalogue(36);
+    const out: string[] = [];
+    let exclude: string[] = [];
+    let onScreen: string[] = [];
+    for (let page = 1; page <= 14; page++) {
+      const res = nextRanked(cat, { exclude, onScreen }, 3);
+      const ids = res.picked.map((c) => c.id);
+      out.push(`ranked #${page}: ${ids.join(" ")} | new=${res.newRound}`);
+      exclude = res.newRound ? ids : [...exclude, ...ids];
+      onScreen = ids;
+    }
+    const weights = (c: Synthetic) => 1 + (c.occasions.length % 3);
+    out.push(`seeded: ${seededDraw(cat, 9, "seed-x", weights, [cat[0]!]).map((c) => c.id).join(" ")}`);
+    expect(out).toMatchSnapshot();
+  });
+});
+
+// Days with different signals: Christmas and New Year, out of every feast, Easter 2027
+// (28 March), picnic season, Halloween, San Valentino.
+const DAYS = ["2026-12-18", "2026-12-28", "2027-01-15", "2027-03-20", "2026-07-15", "2026-10-25", "2027-02-10"] as const;
+
+describe("fotografia: the home's picks of the day (picksForToday)", () => {
+  for (const size of SIZES) {
+    it(`${size} recipes: guest, account, and an account's allergies first`, () => {
+      const cat = catalogue(size);
+      const taste = tasteOf(cat);
+      // The home only proposes what is known to be fine (routes/recommendations.ts).
+      const safe = splitByDietary(cat, (c) => c.dietary).propose;
+      const out: string[] = [];
+      for (const day of DAYS) {
+        const rows = [
+          ["guest", picksForToday(cat, day, `today:${day}`, 9, null)],
+          ["account", picksForToday(cat, day, `today:${day}:acct-1`, 9, taste)],
+          ["allergies", picksForToday(safe, day, `today:${day}:acct-2`, 9, taste)],
+        ] as const;
+        for (const [who, picks] of rows) out.push(`${day} ${who}: ${picks.map((p) => `${p.candidate.id}×${p.weight}${p.reason ? `[${p.reason.kind}:${p.reason.text}]` : ""}`).join(" ")}`);
+      }
+      expect(out).toMatchSnapshot();
+    });
+  }
+
+  it("asks for nothing, or from nothing", () => {
+    expect(picksForToday(catalogue(10), "2026-12-18", "s", 0, null)).toEqual([]);
+    expect(picksForToday([], "2026-12-18", "s", 9, null)).toEqual([]);
+  });
+});
+
+describe("fotografia: the personal wheel's fill (planWheelFill)", () => {
+  for (const size of SIZES) {
+    it(`${size} recipes: guest and account, with entries already on the wheel`, () => {
+      const cat = catalogue(size);
+      const taste = tasteOf(cat);
+      const onWheel = cat.filter((_, i) => i % 6 === 1).map((c) => c.id);
+      const out: string[] = [];
+      // 40 is more than the safe ones of the small catalogues: the ones to check come last.
+      for (const count of [8, 12, 40]) {
+        for (const [who, t] of [
+          ["guest", null],
+          ["account", taste],
+        ] as const) {
+          for (const [label, wheel] of [
+            ["empty", []],
+            ["half", onWheel],
+          ] as const) {
+            const picks = planWheelFill(cat, count, `wheel-${size}-${count}`, { onWheel: wheel, taste: t });
+            out.push(`${who} ${count} ${label}: ${picks.map((p) => `${p.candidate.id}${p.toCheck ? "?" : ""}${p.reason ? `[${p.reason}]` : ""}`).join(" ")}`);
+          }
+        }
+      }
+      expect(out).toMatchSnapshot();
+    });
+  }
+});
