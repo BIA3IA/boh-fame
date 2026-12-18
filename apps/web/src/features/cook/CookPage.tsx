@@ -384,7 +384,11 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
             input={input}
             servings={servings}
             active={finished || steps.length === 0}
-            onSaved={() => setSaved(true)}
+            onSaved={() => {
+              setSaved(true);
+              // Saved while back on the steps: the card comes back, since the steps are closed now.
+              setFinished(true);
+            }}
           />
         </div>
       ) : null}
