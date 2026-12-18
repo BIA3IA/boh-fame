@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
+import { Category } from "./recipes.ts";
 import { PriceAttribution, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
 
 /** Indicative departments (spec §15.2): editable, not a map of the store. */
@@ -123,11 +124,28 @@ export const ListTotals = z.object({
 });
 export type ListTotals = z.infer<typeof ListTotals>;
 
+/**
+ * A recipe a list was made from, enough for a small card (photo or drawing, title, link). Only
+ * the recipes the owner can still open: a deleted one or one no longer visible stays only in
+ * `recipeTitles`. The photo follows the source's permissions, like everywhere else.
+ */
+export const ListRecipeRef = z.object({
+  id: Id,
+  slug: z.string(),
+  title: z.string(),
+  imageUrl: z.string().nullable(),
+  imageAlt: z.string().nullable(),
+  categories: z.array(Category),
+});
+export type ListRecipeRef = z.infer<typeof ListRecipeRef>;
+
 export const ShoppingListSummary = z.object({
   id: Id,
   name: z.string(),
   status: z.enum(["active", "archived"]),
   recipeTitles: z.array(z.string()),
+  /** In the list's order (docs/decisions.md «La ricetta di oggi»: the home shows them beside the list). */
+  recipes: z.array(ListRecipeRef),
   itemCount: z.int().nonnegative(),
   checkedCount: z.int().nonnegative(),
   version: z.int().nonnegative(),

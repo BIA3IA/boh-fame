@@ -1,0 +1,1 @@
+ALTER TABLE "ingredients" ADD COLUMN "season_months" integer[];

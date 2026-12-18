@@ -41,6 +41,8 @@ export const queryKeys = {
   recipeList: (search: string) => ["recipes", "list", search] as const,
   recipe: (id: string, versionId?: string) => ["recipes", "detail", id, versionId ?? "current"] as const,
   favorites: ["recipes", "favorites"] as const,
+  /** Under "recipes": editing, deleting or saving a recipe refreshes the home's picks too. */
+  today: ["recipes", "today"] as const,
   importedRecipes: ["recipes", "imported"] as const,
   imports: ["imports"] as const,
   importBatch: (id: string) => ["imports", "batch", id] as const,

@@ -144,6 +144,8 @@ function AccountCookedPanel({ recipeVersionId, title, input, servings, active, o
       finishOperation(scope);
       onSaved?.();
       void qc.invalidateQueries({ queryKey: queryKeys.cookingRecords });
+      // What you cooked and how it went change the home's personal picks.
+      void qc.invalidateQueries({ queryKey: queryKeys.today });
       void qc.invalidateQueries({ queryKey: queryKeys.pantries });
       if (res.pantry) qc.setQueryData(queryKeys.pantry(res.pantry.id), res.pantry);
       void qc.invalidateQueries({ queryKey: queryKeys.search });

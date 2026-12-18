@@ -20,6 +20,21 @@ img.picture {
   font-size: 0.9375rem;
 }
 
+/* Why this pick: brand colour, not a status colour (docs/design.md rule 3). */
+.reason {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--primary);
+  font-size: 0.9375rem;
+  font-weight: var(--weight-strong);
+}
+
+.reason svg {
+  flex: none;
+}
+
 .cover {
   color: inherit;
   text-decoration: none;

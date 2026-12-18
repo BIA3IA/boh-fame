@@ -1,5 +1,5 @@
 {
-  "id": "6cee7375-348e-48df-9c59-e4d2dcadd816",
+  "id": "7b6ef352-ebe3-4458-a472-ec17d80637ac",
   "prevId": "098d9bcf-76aa-4707-a552-f0e10b0190c4",
   "version": "7",
   "dialect": "postgresql",
@@ -1347,6 +1347,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'::allergen[]"
+        },
+        "season_months": {
+          "name": "season_months",
+          "type": "integer[]",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -3147,12 +3153,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "external_code": {
-          "name": "external_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "ingredient_id": {
           "name": "ingredient_id",
           "type": "uuid",
@@ -3253,28 +3253,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "provider_product_mappings_code_uq": {
-          "name": "provider_product_mappings_code_uq",
-          "columns": [
-            {
-              "expression": "provider_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "external_code",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"provider_product_mappings\".\"external_code\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -3309,10 +3287,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "provider_product_mappings_code": {
-          "name": "provider_product_mappings_code",
-          "value": "\"provider_product_mappings\".\"external_code\" is null or \"provider_product_mappings\".\"external_code\" ~ '^[0-9A-Za-z_-]{1,32}$'"
-        },
         "provider_product_mappings_gtin": {
           "name": "provider_product_mappings_gtin",
           "value": "\"provider_product_mappings\".\"gtin\" ~ '^[0-9]{8,14}$'"

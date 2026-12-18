@@ -1,0 +1,87 @@
+import { TodayRecommendationsQuery, type Occasion, type TodayRecommendations } from "@boh/contracts";
+import { schema as s } from "@boh/db";
+import { picksForToday, splitByDietary, tasteProfile, zonedDate, type RecommendCandidate } from "@boh/domain";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { Hono } from "hono";
+import { AppError } from "../http/errors.ts";
+import type { AppEnv } from "../http/env.ts";
+import { accountIdOf } from "../security/session.ts";
+import { loadCooked } from "../search/taste.ts";
+import { baseColumns, loadExtras, toSummary, visibleTo, type BaseRow } from "./recipes.ts";
+
+export const recommendationRoutes = new Hono<AppEnv>()
+  /**
+   * The home's picks of the day (docs/decisions.md «La ricetta di oggi»): the time of year for
+   * everybody, plus an account's own taste. Candidates are the public, ready recipes and the
+   * account's own; every private read filters by the session's account.
+   */
+  .get("/recommendations/today", async (c) => {
+    const parsed = TodayRecommendationsQuery.safeParse(c.req.query());
+    if (!parsed.success) throw new AppError(422, "VALIDATION_FAILED", "Parametri non validi.");
+    const { limit } = parsed.data;
+    const principalId = accountIdOf(c);
+    const { db } = c.get("deps");
+    const now = c.get("deps").now?.() ?? new Date();
+    const day = zonedDate(now);
+
+    const rows = (await db
+      .select(baseColumns)
+      .from(s.recipes)
+      .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+      .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
+      .where(and(visibleTo(principalId), eq(s.recipes.status, "ready")))) as BaseRow[];
+
+    const extras = await loadExtras(db, rows, principalId);
+    // Allergies and foods the account doesn't eat (docs/decisions.md «La ricetta di oggi e le
+    // allergie»): the home only proposes what is known to be fine. «Da controllare» stays out too,
+    // unlike Boh, scegli tu and the wheel, which show it last: here nobody asked for a list.
+    const safe = splitByDietary(rows, (row) => extras.dietary.get(row.versionId)?.status).propose;
+    // Seasonal produce among the required lines: optional ones and alternatives can be left out
+    // or swapped, so they say nothing about the season of the dish.
+    const produce = new Map<string, Array<{ months: number[] }>>();
+    if (rows.length) {
+      const lines = await db
+        .select({ versionId: s.recipeIngredients.recipeVersionId, months: s.ingredients.seasonMonths })
+        .from(s.recipeIngredients)
+        .innerJoin(s.ingredients, eq(s.ingredients.id, s.recipeIngredients.ingredientId))
+        .where(
+          and(
+            inArray(s.recipeIngredients.recipeVersionId, rows.map((r) => r.versionId)),
+            eq(s.recipeIngredients.optional, false),
+            isNull(s.recipeIngredients.alternativeGroup),
+            isNotNull(s.ingredients.seasonMonths),
+          ),
+        );
+      for (const l of lines) {
+        if (!l.months?.length) continue;
+        const list = produce.get(l.versionId) ?? [];
+        list.push({ months: l.months });
+        produce.set(l.versionId, list);
+      }
+    }
+
+    type Cand = RecommendCandidate & { row: BaseRow };
+    const candidates: Cand[] = safe.map((row) => {
+      const tags = extras.tags.get(row.versionId) ?? [];
+      return {
+        id: row.id,
+        category: tags.find((t) => t.type === "category")?.slug ?? null,
+        occasions: tags.filter((t) => t.type === "occasion").map((t) => t.slug as Occasion),
+        produce: produce.get(row.versionId) ?? [],
+        row,
+      };
+    });
+
+    // Guests: the time of year only. Accounts: also what they liked, saved and just ate.
+    const taste = principalId && candidates.length ? tasteProfile(await loadCooked(db, principalId, now), extras.favorites, now) : null;
+    const seed = principalId ? `today:${day}:${principalId}` : `today:${day}`;
+    const picks = picksForToday(candidates, day, seed, limit, taste);
+
+    const body: TodayRecommendations = {
+      day,
+      personal: principalId !== null,
+      picks: picks.map((p) => ({ recipe: toSummary(p.candidate.row, extras, principalId), reason: p.reason })),
+    };
+    c.header("Cache-Control", "private, no-store");
+    return c.json(body);
+  });

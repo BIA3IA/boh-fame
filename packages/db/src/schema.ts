@@ -280,6 +280,12 @@ export const ingredients = pgTable("ingredients", {
   allergens: allergen("allergens").array(),
   /** "May contain": generic products that are often made with it (olio di semi → arachidi). */
   mayContain: allergen("may_contain").array().notNull().default(sql`'{}'::allergen[]`),
+  /**
+   * Months (1–12) when this fruit or vegetable is in season in Italy, curated by hand in the seed.
+   * Null when it has no season (pantry staples) or nobody wrote one: unknown stays neutral in
+   * the picks of the day (docs/decisions.md «La ricetta di oggi»).
+   */
+  seasonMonths: integer("season_months").array(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
