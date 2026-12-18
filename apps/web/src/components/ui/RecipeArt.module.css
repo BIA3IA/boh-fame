@@ -1,8 +1,13 @@
-/* Flat tile, tinted by tone, one large line icon: no plate, no gradient. */
+/* Flat tile, tinted by tone, one line drawing: no plate, no gradient. The moving
+   bits take the other brand colour. One beat of about 1.3 s every 7 s, shifted per
+   recipe by --phase (a negative delay); with reduced motion the drawing stays still. */
 .art {
   --tone: var(--primary);
+  --other: var(--accent);
   position: relative;
   display: grid;
+  /* A definite row, so the drawing's max-height can refer to the tile. */
+  grid-template-rows: 100%;
   place-items: center;
   overflow: hidden;
   background: color-mix(in srgb, var(--tone) 12%, var(--surface));
@@ -11,4 +16,213 @@
 
 .art[data-tone="accent"] {
   --tone: var(--accent);
+  --other: var(--primary);
+}
+
+.drawing {
+  overflow: visible;
+  /* A short band (the recipe page on a phone) shrinks the drawing instead of cutting it. */
+  max-height: 86%;
+}
+
+.drawing * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bit {
+  fill: var(--other);
+}
+
+.flame,
+.wiggle {
+  transform-origin: 50% 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .steam,
+  .flip,
+  .toss,
+  .flame,
+  .rise,
+  .hop,
+  .wiggle {
+    animation: 7s ease-in-out infinite;
+    animation-delay: var(--phase, 0ms);
+  }
+
+  .d1 {
+    animation-delay: calc(var(--phase, 0ms) + 150ms);
+  }
+
+  .d2 {
+    animation-delay: calc(var(--phase, 0ms) + 300ms);
+  }
+
+  .d3 {
+    animation-delay: calc(var(--phase, 0ms) + 450ms);
+  }
+
+  .steam {
+    animation-name: steam;
+  }
+
+  .flip {
+    animation-name: flip;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.7, 1);
+  }
+
+  .toss {
+    animation-name: toss;
+  }
+
+  .flame {
+    animation-name: flame;
+  }
+
+  .rise {
+    animation-name: rise;
+  }
+
+  .hop {
+    animation-name: hop;
+  }
+
+  .wiggle {
+    animation-name: wiggle;
+  }
+}
+
+/* The steam and the bubbles rise and fade, then a new puff comes in: at rest they are there. */
+@keyframes steam {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  8% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  8.01% {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  18%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes flip {
+  0%,
+  1.71% {
+    transform: none;
+  }
+  9.43% {
+    transform: translateY(-15px) rotate(180deg);
+  }
+  17.14% {
+    transform: translateY(0) rotate(360deg);
+  }
+  19.71% {
+    transform: translateY(0) scale(1.08, 0.9) rotate(360deg);
+  }
+  22.29%,
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes toss {
+  0%,
+  1.71% {
+    transform: none;
+  }
+  8.57% {
+    transform: translateY(-11px) rotate(var(--r, 30deg));
+  }
+  16.29%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes flame {
+  0%,
+  20.57%,
+  100% {
+    transform: none;
+  }
+  4.29% {
+    transform: scale(0.85, 1.18) rotate(-7deg);
+  }
+  8.57% {
+    transform: scale(1.1, 0.9) rotate(5deg);
+  }
+  12.86% {
+    transform: scale(0.92, 1.1) rotate(-4deg);
+  }
+  17.14% {
+    transform: scale(1.04, 0.96);
+  }
+}
+
+@keyframes rise {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  9% {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+  9.01% {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  17.14%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hop {
+  0%,
+  9.43%,
+  100% {
+    transform: none;
+  }
+  3.43% {
+    transform: translateY(-9px);
+  }
+  6.86% {
+    transform: translateY(0) scale(1.12, 0.88);
+  }
+}
+
+@keyframes wiggle {
+  0%,
+  17.14%,
+  100% {
+    transform: none;
+  }
+  4.29% {
+    transform: rotate(-12deg);
+  }
+  8.57% {
+    transform: rotate(9deg);
+  }
+  12.86% {
+    transform: rotate(-4deg);
+  }
 }

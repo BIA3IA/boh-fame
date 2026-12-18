@@ -40,7 +40,7 @@ Il viola e l'arancione li ha scelti la proprietaria. Li prendiamo dal cibo, non 
 17. Numeri, prezzi e tempi in cifre tabulari (`.num`, `<data>`, `<time>`).
 
 ### Movimento
-18. Il movimento segnala un cambio di stato: la ruota che gira, un menu che si apre, il vincitore che compare. Niente animazioni in loop per decorare (la vecchia ciotola "fumante" e il puntino pulsante del banner sono stati tolti). Unica eccezione, scelta dalla proprietaria: il logo. Nella padella saltano i pezzi e il «?» saltella, poco più di un secondo ogni 8 s (`LogoMark`, `motion="periodic"`: barra in alto, stati vuoti, pannello di accesso, 404), e senza pause mentre qualcosa carica (`motion="loop"`, in `Loading`). Altri loop no.
+18. Il movimento segnala un cambio di stato: la ruota che gira, un menu che si apre, il vincitore che compare. Niente animazioni in loop per decorare (la vecchia ciotola "fumante" e il puntino pulsante del banner sono stati tolti). Unica eccezione, scelta dalla proprietaria: il logo. Nella padella saltano i pezzi e il «?» saltella, poco più di un secondo ogni 8 s (`LogoMark`, `motion="periodic"`: barra in alto, stati vuoti, pannello di accesso, 404), e senza pause mentre qualcosa carica (`motion="loop"`, in `Loading`). Lo stesso vale per i disegni delle ricette senza foto (`RecipeArt`): un colpo ogni 7 s, in un momento diverso per ogni ricetta. Altri loop no.
 19. Durate: 120 ms per le azioni di routine (`--dur-fast`), 200 ms per le transizioni (`--dur`). Si animano solo `transform` e `opacity`. Ogni movimento rispetta `prefers-reduced-motion`.
 20. Ogni controllo ha gli stati di riposo, hover, focus visibile, premuto e disabilitato. Un pulsante pieno disabilitato diventa neutro, non una versione sbiadita del suo colore.
 

@@ -801,3 +801,21 @@ senza account») e da §3.
   per i due periodi (8 s e 1,8 s). Un'animazione CSS non può fare pause tra un giro e l'altro,
   quindi la pausa è parte della keyframe. Niente JavaScript e niente timer.
 
+
+## Le ricette senza foto si muovono (18/12/2026)
+
+- **Cosa**: le tavole al posto della foto (schede del catalogo, carosello e ricetta del giorno
+  in home, proposte di «Boh, scegli tu», testa della pagina ricetta) non usano più un'icona di
+  libreria ma un disegno nostro per categoria, a tratto, nello stile del logo. Una cosa si muove:
+  la pentola fuma (primi), la bistecca si gira (secondi), l'insalata salta (contorni), la
+  ciotola fuma (piatti unici), la candelina tremola (dolci), il caffè fuma (colazioni), salgono
+  le bollicine (aperitivi), le olive saltellano sul tagliere (antipasti), le posate oscillano
+  (senza categoria). La proprietaria: «quando non ci sono immagini le facciamo animate»; le ha
+  viste tutte prima e le ha approvate.
+- **Ritmo**: un colpo di poco più di un secondo ogni 7 s. Il momento dipende dalla ricetta (un
+  hash dell'id fa da ritardo negativo), così in una griglia di schede non si muovono tutte
+  insieme. Si muovono solo `transform` e `opacity`; con «riduci movimento» il disegno sta fermo,
+  e il vapore e le bollicine restano visibili. Come per il logo, è un'eccezione voluta alla
+  regola 18 di `docs/design.md`.
+- **Colori**: il tratto prende il tono della tavola (melanzana o zucca, come prima); le parti che
+  si muovono prendono l'altro colore del marchio.
