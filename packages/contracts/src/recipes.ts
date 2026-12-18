@@ -235,6 +235,13 @@ export const NewRecipeVersion = z.object({ expectedVersion: z.int().nonnegative(
 export type NewRecipeVersion = z.input<typeof NewRecipeVersion>;
 
 /**
+ * PUT /recipes/:id/visibility: the «Privata» switch of the recipe page. Own recipes only;
+ * changes who reads the recipe without a new revision (the content does not change).
+ */
+export const RecipeVisibilityUpdate = z.object({ expectedVersion: z.int().nonnegative(), visibility: OwnRecipeVisibility });
+export type RecipeVisibilityUpdate = z.input<typeof RecipeVisibilityUpdate>;
+
+/**
  * `details` of a 409 DUPLICATE_RECIPE: the public recipe that already exists, same source page
  * (imports) or same title (own recipes made public).
  */

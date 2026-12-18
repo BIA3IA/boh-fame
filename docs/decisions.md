@@ -745,7 +745,7 @@ senza account») e da §3.
   - liste della spesa personali: tutte le rotte `/shopping-lists/...` (crea, aggiungi, spunte,
     ricalcolo, «Aggiungi gli acquisti alla dispensa»);
   - negozi e prezzi propri: `POST /sales-contexts/manual`, `POST /price-observations/manual`;
-  - ricette proprie: `POST /recipes`, `POST /recipes/:id/versions`, `DELETE /recipes/:id`,
+  - ricette proprie: `POST /recipes`, `POST /recipes/:id/versions`, `PUT /recipes/:id/visibility`, `DELETE /recipes/:id`,
     `GET /recipes?mine=true` e tutte le importazioni `/recipe-imports/...`;
   - preferiti (`/favorites`) e storico (`/cooking-records/...`, compreso «Sì, ho cucinato»);
   - nei gruppi: condividere la propria dispensa (`PUT /rooms/:id/me/shared-items` con
