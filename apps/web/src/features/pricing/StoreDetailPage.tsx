@@ -1,4 +1,4 @@
-import type { Availability, IngredientRef, ManualPriceCreate, ManualPriceResult, ProductWithPrice, Unit } from "@boh/contracts";
+import { type Availability, type IngredientRef, type ManualPriceCreate, type ManualPriceResult, OSM_ATTRIBUTION, type ProductWithPrice, type Unit } from "@boh/contracts";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { useParams } from "react-router";
@@ -16,7 +16,7 @@ import { GATES, SignInPanel } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
 import f from "../forms.module.css";
 import { euro, observedLabel, parseAmount, parseEuroToCents, todayInRome, UNIT_OPTIONS } from "./format.ts";
-import { contextDetails, contextName, coverageLabel } from "./labels.ts";
+import { contextDetails, contextName, coverageLabel, NEARBY_PRICES_NOTE } from "./labels.ts";
 import styles from "./pricing.module.css";
 import { PriceCredit } from "./PriceCredit.tsx";
 
@@ -333,10 +333,19 @@ export function StoreDetailPage() {
       <PageHeader title={contextName(c)} lead={contextDetails(c)}>
         <div className={styles.badges}>
           {c.dataMode === "demo" ? <Badge tone="demo">Demo: prezzi inventati</Badge> : null}
-          {c.scope === "private" ? <Badge>Aggiunto da te</Badge> : null}
+          {c.osmId ? <Badge>Scelto vicino a te</Badge> : c.scope === "private" ? <Badge>Aggiunto da te</Badge> : null}
           <Badge tone={c.coverage?.pricedProducts ? "success" : "muted"}>{coverageLabel(c)}</Badge>
           {c.coverage?.lastObservedAt ? <Badge>Ultimo prezzo: {observedLabel(c.coverage.lastObservedAt, "date")}</Badge> : null}
         </div>
+        {c.osmId ? (
+          <p className={`${f.hint} ${styles.osmNote}`}>
+            {NEARBY_PRICES_NOTE} Nome e indirizzo da{" "}
+            <a href={OSM_ATTRIBUTION.url} target="_blank" rel="noreferrer">
+              {OSM_ATTRIBUTION.text}
+            </a>
+            .
+          </p>
+        ) : null}
         <div className={f.actions} style={{ marginTop: "var(--space-3)" }}>
           {currentId === c.id ? (
             <Badge tone="success">Negozio in uso per le stime</Badge>
