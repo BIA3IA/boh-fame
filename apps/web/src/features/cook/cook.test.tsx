@@ -1,0 +1,151 @@
+import type { CookingProgress, CookingTimer, Me, RecipeDetail } from "@boh/contracts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { routes } from "../../app/router.tsx";
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const RECIPE = id(1);
+const VERSION = id(2);
+const STEPS = [id(11), id(12), id(13)];
+
+const ACCOUNT_ME: Me = {
+  principalId: id(5),
+  kind: "account",
+  expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+  account: { provider: "pocketid", email: "persona@example.com" },
+  preferences: { locale: "it-IT", theme: "system", version: 0 },
+};
+
+const versionRef = { id: VERSION, revision: 1, createdAt: "2026-12-18T10:00:00.000Z" };
+const recipe = {
+  id: RECIPE,
+  slug: "pasta-al-forno",
+  title: "Pasta al forno",
+  description: null,
+  visibility: "public",
+  status: "ready",
+  isOwn: false,
+  isFavorite: false,
+  attribution: { sourceKey: "own", sourceName: "Boh, fame.", author: null, url: null },
+  imageUrl: null,
+  imageAlt: null,
+  categories: ["primi"],
+  difficulty: "easy",
+  times: { prepMinutes: 10, cookMinutes: 30, restMinutes: null, activeMinutes: null, totalMinutes: 40, totalIsDerived: false },
+  yield: { raw: "2 persone", kind: "servings", value: "2" },
+  version: 0,
+  currentVersion: versionRef,
+  shownVersion: versionRef,
+  versions: [versionRef],
+  occasions: [],
+  attributes: [],
+  ingredients: [],
+  steps: STEPS.map((stepId, i) => ({ id: stepId, section: null, text: `Passaggio numero ${i + 1}.`, timerSeconds: null })),
+  capabilities: { canEdit: false, canScale: false, canShowInstructions: true, canShowImage: false },
+} as unknown as RecipeDetail;
+
+const timer = (over: Partial<CookingTimer>): CookingTimer => ({
+  id: "t1",
+  label: "Passo 1 · 20 min",
+  stepId: STEPS[0]!,
+  durationSeconds: 1200,
+  endsAt: new Date(Date.now() + 600_000).toISOString(),
+  pausedRemainingSeconds: null,
+  ...over,
+});
+
+/** The API double: an account on the last step, with the timers given. */
+function renderCook(timers: CookingTimer[], saving?: Promise<void>) {
+  const records: unknown[] = [];
+  const progress: CookingProgress = { recipeVersionId: VERSION, stepIndex: 2, timers, version: 0, updatedAt: "2026-12-18T10:00:00.000Z" };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
+      if (url.endsWith("/meta")) return json({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: true, name: "PocketID" } });
+      if (url.endsWith("/me") || url.endsWith("/sessions/guest")) return json(ACCOUNT_ME);
+      if (url.endsWith(`/recipes/${RECIPE}`)) return json(recipe);
+      if (url.includes("/cooking-progress/")) return json(progress);
+      if (url.endsWith("/pantries")) return json([]);
+      if (url.includes("/sales-contexts")) return json({ items: [] });
+      if (url.endsWith("/cooking-records") && method === "POST") {
+        const body = JSON.parse(String(init?.body)) as { feedback: string | null; note: string | null };
+        records.push(body);
+        await saving;
+        return json(
+          {
+            record: { id: id(90 + records.length), recipeId: RECIPE, recipeVersionId: VERSION, title: recipe.title, recipe: null, servings: null, cookedAt: "2026-12-18T12:00:00.000Z", feedback: body.feedback, note: body.note, consumption: null, version: 0 },
+            replayed: false,
+            pantry: null,
+          },
+          201,
+        );
+      }
+      return json({}, 404);
+    }),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [`/cucina/${RECIPE}`] })} />
+    </QueryClientProvider>,
+  );
+  return records;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+});
+
+describe("«Com'è andata?» at the end of cooking", () => {
+  it("keeps what was typed when going back to the steps, and saves once: no way back after", async () => {
+    const records = renderCook([]);
+    await userEvent.click(await screen.findByRole("button", { name: "Ho finito" }));
+    const card = await screen.findByRole("region", { name: "Com'è andata?" });
+    await userEvent.type(within(card).getByLabelText(/Nota privata/), "meno sale");
+
+    // Back to the steps: the focus goes to the step's heading, the note waits.
+    await userEvent.click(screen.getByRole("button", { name: "Torna ai passaggi" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: /Passo 3 di 3/ })).toHaveFocus());
+    await userEvent.click(screen.getByRole("button", { name: "Ho finito" }));
+    expect(within(screen.getByRole("region", { name: "Com'è andata?" })).getByLabelText(/Nota privata/)).toHaveValue("meno sale");
+
+    await userEvent.click(screen.getByRole("button", { name: "Salva" }));
+    expect(await screen.findByRole("heading", { name: "Buon appetito!" })).toBeInTheDocument();
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ note: "meno sale" });
+    // Saved: the cooking is over, so no second record (and no second pantry deduction).
+    expect(screen.queryByRole("button", { name: "Torna ai passaggi" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ho finito" })).toBeNull();
+  });
+
+  it("shows the saved card again when the save ends after going back to the steps", async () => {
+    let done = () => {};
+    const records = renderCook([], new Promise<void>((resolve) => (done = resolve)));
+    await userEvent.click(await screen.findByRole("button", { name: "Ho finito" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(records).toHaveLength(1));
+    // Back to the steps while the save is on its way: once it lands, the cooking is over.
+    await userEvent.click(screen.getByRole("button", { name: "Torna ai passaggi" }));
+    done();
+    expect(await screen.findByRole("heading", { name: "Buon appetito!" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Ho finito" })).toBeNull();
+    expect(records).toHaveLength(1);
+  });
+
+  it("keeps running timers and the alarm of a finished one in sight", async () => {
+    renderCook([timer({}), timer({ id: "t2", label: "Passo 2 · 5 min", stepId: STEPS[1]!, durationSeconds: 300, endsAt: new Date(Date.now() - 1000).toISOString() })]);
+    await userEvent.click(await screen.findByRole("button", { name: "Ho finito" }));
+    expect(await screen.findByRole("region", { name: "Com'è andata?" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Timer «Passo 2 · 5 min» finito!");
+    const list = screen.getByRole("region", { name: "Timer" });
+    expect(list).toHaveTextContent("Passo 1 · 20 min");
+    expect(within(list).getByRole("button", { name: /Pausa/ })).toBeInTheDocument();
+    // The steps are not here, so neither is the way to them from a timer.
+    expect(within(list).queryByRole("button", { name: /Vai al passo/ })).toBeNull();
+  });
+});

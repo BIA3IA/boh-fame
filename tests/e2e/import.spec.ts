@@ -45,10 +45,12 @@ test("import → review → commit: an imported recipe is public, credits its so
   await page.getByRole("button", { name: "Salva nel catalogo" }).click();
 
   await expect(page.getByRole("heading", { level: 1, name: "Pasta al pomodoro della E2E" })).toBeVisible();
-  await expect(page.getByText(/Da GialloZafferano · Autrice E2E · importata da te/)).toBeVisible();
+  // Source and author under the title; the original link in «Fonte e crediti», at the end.
+  await expect(page.getByText("Da GialloZafferano · Autrice E2E · importata da te", { exact: true })).toBeVisible();
   await expect(page.getByText("Pubblica", { exact: true })).toBeVisible();
-  // The link to the source sits in «Fonte e crediti», not in the line under the title.
-  await expect(page.getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", RECIPE);
+  const credits = page.getByRole("region", { name: "Fonte e crediti" });
+  await expect(credits).toContainText("Importata da GialloZafferano, di Autrice E2E.");
+  await expect(credits.getByRole("link", { name: "Apri la ricetta originale", exact: true })).toHaveAttribute("href", RECIPE);
   await expect(page.getByRole("heading", { level: 3, name: "Il sugo" })).toBeVisible();
   const recipeUrl = page.url();
 
@@ -66,7 +68,10 @@ test("import → review → commit: an imported recipe is public, credits its so
   const otherPage = await other.newPage();
   await otherPage.goto(recipeUrl);
   await expect(otherPage.getByRole("heading", { level: 1, name: "Pasta al pomodoro della E2E" })).toBeVisible();
-  await expect(otherPage.getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", RECIPE);
+  await expect(otherPage.getByText("Da GialloZafferano · Autrice E2E", { exact: true })).toBeVisible();
+  const otherCredits = otherPage.getByRole("region", { name: "Fonte e crediti" });
+  await expect(otherCredits).toContainText("Importata da GialloZafferano, di Autrice E2E.");
+  await expect(otherCredits.getByRole("link", { name: "Apri la ricetta originale", exact: true })).toHaveAttribute("href", RECIPE);
   await expect(otherPage.getByRole("heading", { level: 3, name: "Il sugo" })).toBeVisible();
   await expect(otherPage.getByText("Pubblica", { exact: true })).toHaveCount(0);
 
@@ -77,8 +82,9 @@ test("import → review → commit: an imported recipe is public, credits its so
   const notice = otherPage.getByRole("alert").filter({ hasText: "C'è già" });
   await expect(notice).toBeVisible();
   await notice.getByRole("link", { name: "apri la ricetta" }).click();
-  // The notice links /ricette/<id>; the page may add the slug.
-  const recipePath = new URL(recipeUrl).pathname.split("/").slice(0, 3).join("/");
-  await expect(otherPage).toHaveURL(new RegExp(`${recipePath}(/[^/]*)?$`));
+  // The notice links the recipe by its id (the 409 carries no slug): the same recipe, with or without it.
+  const recipeId = new URL(recipeUrl).pathname.split("/")[2]!;
+  await expect(otherPage).toHaveURL(new RegExp(`/ricette/${recipeId}(/[^/]+)?$`));
+  await expect(otherPage.getByRole("heading", { level: 1, name: "Pasta al pomodoro della E2E" })).toBeVisible();
   await other.close();
 });
