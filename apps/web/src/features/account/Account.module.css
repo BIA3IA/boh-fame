@@ -252,11 +252,6 @@
   background: var(--surface);
 }
 
-.gateMark {
-  width: 56px;
-  height: 56px;
-}
-
 /* Inside an open page, next to what it replaces: a ruled block, not another card. */
 .gateCompact {
   display: grid;

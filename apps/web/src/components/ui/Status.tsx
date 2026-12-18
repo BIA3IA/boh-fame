@@ -8,7 +8,7 @@ import styles from "./Status.module.css";
 export function Loading({ label = "Un attimo…" }: { label?: string }) {
   return (
     <div className={`${styles.box} ${styles.loading}`} role="status" aria-live="polite">
-      <LogoMark className={styles.loadingMark} motion="loop" />
+      <LogoMark motion="loop" size={40} />
       <span className={styles.muted}>{label}</span>
     </div>
   );
@@ -17,7 +17,7 @@ export function Loading({ label = "Un attimo…" }: { label?: string }) {
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className={`${styles.box} ${styles.empty}`}>
-      <LogoMark className={styles.emptyMark} />
+      <LogoMark className={styles.emptyMark} size={64} />
       <p className={styles.title}>{title}</p>
       {children ? <div className={styles.muted}>{children}</div> : null}
     </div>

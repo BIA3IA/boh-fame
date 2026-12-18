@@ -9,7 +9,7 @@ import styles from "./misc.module.css";
 export function NotFoundPage() {
   return (
     <>
-      <LogoMark className={styles.mark} />
+      <LogoMark className={styles.mark} size={120} />
       <PageHeader title="Pagina non trovata" lead="Qui non c'è niente da mangiare. Forse il link è sbagliato o la pagina non esiste più." />
       <div className={styles.actions}>
         <ButtonLink to="/">Torna alla home</ButtonLink>

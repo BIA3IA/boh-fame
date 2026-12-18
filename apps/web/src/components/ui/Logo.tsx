@@ -5,15 +5,15 @@ export type LogoMotion = "periodic" | "loop" | "still";
 /**
  * The brand mark: a speech bubble that says "pan?", the question the app answers
  * ("boh, fame."): things jump in the pan and the question mark hops. Same drawing as
- * public/favicon.svg and the app icons. `motion`: "periodic" plays the jump every 8 s
+ * public/favicon.svg and the app icons. `size` in CSS pixels (36 in the header). `motion`: "periodic" plays the jump every 8 s
  * (the default: header, empty states), "loop" keeps it going while something loads,
  * "still" never moves. Reduced motion always keeps it still. Decorative: the wordmark or
  * the text next to it carries the meaning.
  */
-export function LogoMark({ className, motion = "periodic" }: { className?: string; motion?: LogoMotion }) {
+export function LogoMark({ className, motion = "periodic", size = 36 }: { className?: string; motion?: LogoMotion; size?: number }) {
   const classes = [styles.mark, motion === "still" ? null : styles[motion], className].filter(Boolean).join(" ");
   return (
-    <svg className={classes} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+    <svg className={classes} width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
       <rect width="64" height="64" rx="16" fill="#4b1a5c" />
       <path d="M14 11h36a8 8 0 0 1 8 8v18a8 8 0 0 1-8 8H30l-11 9v-9h-5a8 8 0 0 1-8-8V19a8 8 0 0 1 8-8z" fill="#fbf3ea" />
       <circle className={`${styles.bit} ${styles.bit1}`} cx="17.5" cy="26" r="1.8" fill="#ff8b3d" />

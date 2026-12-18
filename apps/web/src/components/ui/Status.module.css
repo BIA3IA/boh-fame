@@ -15,11 +15,6 @@
   gap: var(--space-3);
 }
 
-.loadingMark {
-  width: 40px;
-  height: 40px;
-}
-
 .empty {
   display: grid;
   justify-items: center;
@@ -47,8 +42,6 @@
 }
 
 .emptyMark {
-  width: 64px;
-  height: 64px;
   margin-bottom: var(--space-1);
 }
 

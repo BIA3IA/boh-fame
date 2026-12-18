@@ -22,7 +22,7 @@ export function SignInPanel({ title, children, compact = false }: { title: strin
   const Heading = compact ? "h3" : "h2";
   return (
     <section className={compact ? styles.gateCompact : styles.gate} aria-labelledby={id}>
-      {compact ? null : <LogoMark className={styles.gateMark} />}
+      {compact ? null : <LogoMark size={56} />}
       <Heading id={id} className={compact ? styles.gateTitleCompact : styles.panelTitle}>
         {title}
       </Heading>

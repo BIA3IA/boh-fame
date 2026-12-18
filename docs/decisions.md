@@ -794,12 +794,18 @@ senza account») e da §3.
   «a ripetizione, ogni tot». Mentre qualcosa carica si ripete ogni 1,8 s e prende il posto dei
   tre puntini di `Loading`. Si muove solo `transform`. Con «riduci movimento» il disegno sta
   fermo.
-- **Dove**: barra in alto, piè di pagina, stati vuoti (al posto del piatto con il «?»), pannello
-  di accesso e pagina 404 (al posto del piatto vuoto). È un'eccezione voluta alla regola 18 di
+- **Dove**: barra in alto, stati vuoti (al posto del piatto con il «?»), pannello di accesso e
+  pagina 404 (al posto del piatto vuoto); nel piè di pagina c'è ma sta fermo, perché con la barra
+  in alto e uno stato di caricamento sarebbero tre loghi in movimento sulla stessa schermata. È un'eccezione voluta alla regola 18 di
   `docs/design.md` (niente loop decorativi), scritta lì.
 - **Come**: le keyframe nascono da un'unica sequenza in secondi, poi riportata in percentuali
   per i due periodi (8 s e 1,8 s). Un'animazione CSS non può fare pause tra un giro e l'altro,
-  quindi la pausa è parte della keyframe. Niente JavaScript e niente timer.
+  quindi la pausa è parte della keyframe. Niente JavaScript e niente timer. I pezzi atterrano su
+  un giro intero e restano lì fino alla fine del ciclo: tornare a `none` li farebbe girare
+  all'indietro. Durata, ritardo e ripetizioni sono scritti con le proprietà singole, perché il
+  minificatore CSS della build trasforma una scorciatoia `animation:` senza nome in
+  `animation: none`, e in produzione il logo restava fermo. Un test e2e sulla build di produzione
+  controlla che si muova, e che stia fermo con «riduci movimento».
 
 
 ## Le ricette senza foto si muovono (18/12/2026)

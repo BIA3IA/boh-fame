@@ -92,3 +92,26 @@ test.describe("session and isolation (spec §23.1, AC-49)", () => {
     await expect(page).toHaveURL(/#contenuto$/);
   });
 });
+
+// docs/decisions.md, «Il logo è una padella e si muove»: checked on the production build,
+// whose CSS minifier once turned the animation shorthand into `animation: none`.
+test.describe("moving logo and recipe drawings", () => {
+  const animationsOf = (page: import("@playwright/test").Page, selector: string) =>
+    page.locator(selector).first().evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length);
+
+  test("they move", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/ricette");
+    await expect(page.locator("[data-tone] svg").first()).toBeVisible();
+    expect(await animationsOf(page, 'a[aria-label="Boh, fame. — home"] svg')).toBeGreaterThan(0);
+    expect(await animationsOf(page, "[data-tone] svg")).toBeGreaterThan(0);
+  });
+
+  test("they stay still with reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/ricette");
+    await expect(page.locator("[data-tone] svg").first()).toBeVisible();
+    expect(await animationsOf(page, 'a[aria-label="Boh, fame. — home"] svg')).toBe(0);
+    expect(await animationsOf(page, "[data-tone] svg")).toBe(0);
+  });
+});

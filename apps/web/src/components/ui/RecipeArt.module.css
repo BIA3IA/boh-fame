@@ -55,7 +55,10 @@
   .rise,
   .hop,
   .wiggle {
-    animation: 7s ease-in-out infinite;
+    /* Longhands only: a shorthand without a name is minified to `animation: none`. */
+    animation-duration: 7s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
     animation-delay: var(--phase, 0ms);
   }
 
