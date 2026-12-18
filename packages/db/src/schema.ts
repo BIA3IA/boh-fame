@@ -535,6 +535,12 @@ export const recipeDrafts = pgTable(
     existingRecipeId: uuid("existing_recipe_id").references(() => recipes.id, { onDelete: "set null" }),
     committedRecipeId: uuid("committed_recipe_id").references(() => recipes.id, { onDelete: "set null" }),
     status: recipeDraftStatus("status").notNull().default("ready"),
+    /**
+     * The words heard in a video uploaded during review (TikTok, docs/algoritmi/import.md §7):
+     * status, the transcriber's audio id while it exists, the cleaned transcript and what the
+     * merge took. Lives and dies with the draft; never copied into the recipe.
+     */
+    transcription: jsonb("transcription"),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -543,6 +549,24 @@ export const recipeDrafts = pgTable(
     uniqueIndex("recipe_drafts_item_uq").on(t.importItemId),
     index("recipe_drafts_owner_idx").on(t.ownerPrincipalId, t.updatedAt),
   ],
+);
+
+/**
+ * One row per video whose audio was extracted, for the limit of 10 a day per account
+ * (docs/algoritmi/import.md §7.4): counted in the database, so a restart does not reset
+ * it. Who and when only; the retention job deletes rows after 2 days.
+ */
+export const videoUploads = pgTable(
+  "video_uploads",
+  {
+    id: id(),
+    ownerPrincipalId: uuid("owner_principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    draftId: uuid("draft_id").references(() => recipeDrafts.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("video_uploads_owner_idx").on(t.ownerPrincipalId, t.createdAt)],
 );
 
 // ---------------------------------------------------------------------------
