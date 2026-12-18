@@ -128,9 +128,13 @@ export function SettingsPanel({ room }: { room: RoomView }) {
           <legend className={f.label}>Persone a tavola</legend>
           <label className={f.radio}>
             <input type="checkbox" checked={!fixed} onChange={(e) => setFixed(!e.target.checked)} />
-            Quante ne entrano nella stanza ({room.members.length})
+            Come chi è nella stanza ({room.members.length})
           </label>
-          {fixed ? <Stepper label="Quante persone mangiano" value={diners} min={1} max={50} onChange={setDiners} /> : null}
+          {fixed ? (
+            <Stepper label="Quante siete" value={diners} min={1} max={50} onChange={setDiners} />
+          ) : (
+            <p className={f.hint}>Mangia anche chi non entra nella stanza? Togli la spunta e scrivi quanti siete.</p>
+          )}
         </fieldset>
         <fieldset className={styles.plainFieldset}>
           <legend className={f.label}>Tempo massimo</legend>

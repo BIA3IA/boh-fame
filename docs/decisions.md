@@ -942,6 +942,8 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   il budget della stanza si controlla su quel numero. Serve un numero unico per tutti.
 - **Ora**: il modulo non lo chiede più. Il numero segue da solo quante persone sono nella stanza
   (`settings.people = null`). Chi ha creato la stanza può fissarlo dalle impostazioni, togliendo la
-  spunta da «Quante ne entrano nella stanza»: da lì resta quel numero. Un round in corso tiene il numero di quando
-  è partito: chi entra durante il voto conta dal round dopo. Le stanze create prima hanno già un
+  spunta da «Come chi è nella stanza»: da lì resta quel numero. Serve anche quando a tavola c'è chi
+  non entra nella stanza: gli «altri a tavola che non votano» portano solo vincoli, non un numero. Un round in corso tiene il numero di quando
+  è partito: chi entra durante il voto conta dal round dopo. Nella ruota non
+  c'è un round: la lista usa il numero del momento in cui si aggiunge il piatto. Le stanze create prima hanno già un
   numero e restano fisse.
