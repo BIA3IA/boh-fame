@@ -23,6 +23,9 @@
   --brand: #3d1a4a;
   --on-brand: #f6efe6;
   --on-brand-muted: #d9c4de;
+  /* The logo: its bubble and what is drawn in it (components/ui/Logo.tsx). */
+  --logo-bubble: #fbf3ea;
+  --logo-ink: #4b1a5c;
   --success: #a9d59b;
   --warning: #efcb6c;
   --danger: #ff9d92;
@@ -108,6 +111,8 @@
     --brand: #4b1a5c;
     --on-brand: #fbf3ea;
     --on-brand-muted: #e2cde6;
+    --logo-bubble: #4b1a5c;
+    --logo-ink: #fbf3ea;
     --success: #3d6a30;
     --warning: #785800;
     --danger: #a3261f;
@@ -138,6 +143,8 @@
   --brand: #4b1a5c;
   --on-brand: #fbf3ea;
   --on-brand-muted: #e2cde6;
+  --logo-bubble: #4b1a5c;
+  --logo-ink: #fbf3ea;
   --success: #3d6a30;
   --warning: #785800;
   --danger: #a3261f;

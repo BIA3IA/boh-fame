@@ -11,6 +11,20 @@
   transform-box: view-box;
 }
 
+/* Colours from the theme (tokens.css): the bubble is cream on dark, plum on light; the pan
+   and the small bit take the other colour. Orange stays the same in both. */
+.bubble {
+  fill: var(--logo-bubble);
+}
+
+.inkFill {
+  fill: var(--logo-ink);
+}
+
+.inkStroke {
+  stroke: var(--logo-ink);
+}
+
 .pan {
   transform-origin: 23.1px 32.6px;
 }
