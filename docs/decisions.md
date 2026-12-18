@@ -1355,3 +1355,128 @@ limiti sono in `docs/sources.md` («openstreetmap»).
   account, negozio condiviso e contesti separati, prezzi a mano, servizi giù), pagina web e un
   e2e con il server di fixture (`PLACES_TEST_UPSTREAM`, vietata in produzione come
   `IMPORT_TEST_UPSTREAM`).
+
+## Allergie e cibi che non mangi (18/12/2026)
+
+La proprietaria: «Dobbiamo salvare allergie e cose che la persona non mangia e non proporgli
+ricette con quelle cose». È il primo pezzo di §9.7 (restrizioni alimentari) e dei
+`private_constraints` di §19.2.
+
+- **Cosa si salva**: le allergie, scelte tra i 14 allergeni del Reg. (UE) 1169/2011, allegato II, e
+  fino a 30 ingredienti del catalogo che la persona non mangia («coriandolo»). Il latte si chiama
+  «Latte e derivati» (chiave `latte`), come la voce 7 dell'allegato: «latte e prodotti a base di
+  latte (incluso lattosio)». Vale per latte e tutti i latticini, parmigiano compreso, **anche senza
+  lattosio**: «latte senza lattosio», «mozzarella senza lattosio», «yogurt delattosato» contengono
+  ancora le proteine del latte, quindi «senza lattosio» non toglie mai l'allergene (al contrario di
+  «senza latte», che porta al massimo a «da controllare»). Le diete (vegetariano, vegano) restano
+  nelle stanze, come prima: nel profilo non le ha chieste nessuno.
+- **Domanda aperta per la proprietaria: l'intolleranza al lattosio.** Chi è solo intollerante
+  potrebbe mangiare i prodotti senza lattosio e i formaggi stagionati, che «Latte e derivati»
+  esclude. Si potrebbe aggiungere una voce separata e facoltativa, «Intolleranza al lattosio», che
+  escluda i latticini con lattosio e lasci passare quelli senza. Per ora non c'è: servirebbe sapere,
+  ingrediente per ingrediente, quali sono naturalmente senza lattosio, e scegliere dalla parte
+  sicura è «Latte e derivati».
+- **Solo con account** (§«Cosa serve l'account»): `GET` e `PUT /me/dietary` rispondono
+  `ACCOUNT_REQUIRED` agli ospiti. Sono dati sulla salute: un ospite sconosciuto non li lascia sul
+  servizio. In Impostazioni l'ospite vede il pannello compatto «Accedi». Il profilo è nel
+  `preferences` dell'account (allergeni) e in `avoided_ingredients`; esportazione e cancellazione
+  li includono, la cancellazione dell'account li porta via in cascata. Il `PUT` sostituisce tutto il
+  profilo, senza versione: lo modifica una persona sola, dalla sua pagina.
+- **Gli allergeni stanno sugli ingredienti** (`ingredients.allergens`, `may_contain`, migrazione
+  0010), scritti a mano in `seed-data/ingredients.json` e riallineati dal seed a ogni avvio.
+  `allergens` mancante vuol dire «non ancora controllato», cioè ignoto: una ricetta con quell'ingrediente
+  non è mai «compatibile» con un'allergia. `mayContain` («può contenere», le tracce) è per i
+  prodotti generici fatti spesso con un allergene: l'olio di semi (arachidi, soia), il dado
+  (sedano, glutine, soia), il cioccolato fondente (latte, frutta a guscio). **Le tracce escludono
+  come un allergene certo** (decisione presa per la proprietaria, come nel progetto del catalogo
+  `docs/algoritmi/alimenti.md` §7.1): per chi è allergico alle arachidi una ricetta con l'olio di
+  semi generico non viene proposta, e il badge dice «Contiene: arachidi», la nota «può contenere». Aggiunti 19 ingredienti per poterli escludere o riconoscere
+  (coriandolo, cumino, curry, cetriolo, arachidi, burro di arachidi, nocciole, pistacchi, anacardi,
+  semi di sesamo, senape, salsa di soia, tofu, gamberi, cozze, vongole, calamari, merluzzo, funghi
+  porcini). I pinoli non sono frutta a guscio per il regolamento: restano senza allergene.
+- **Ingredienti non riconosciuti** (righe importate senza ingrediente del catalogo): si leggono le
+  parole della riga («pecorino», «gamberi», «farina» ma non «farina di riso», «noci» ma non «noce
+  moscata»; `packages/domain/src/dietary/allergens.ts`). Una parola che tradisce un allergene basta
+  per «Contiene». Se non c'è nessuna parola utile, la ricetta resta «da controllare», mai sicura.
+  «Senza glutine» scritto in una riga non riconosciuta non rende sicura la ricetta: la porta a
+  «da controllare».
+- **Le parole della riga aggiungono, non tolgono mai.** Anche su una riga collegata a un ingrediente
+  del catalogo si leggono le parole, e ogni allergene che nominano si somma a quelli
+  dell'ingrediente: «olio di arachidi» collegato all'olio di semi generico è olio di arachidi
+  (l'allegato II non ha esenzioni per l'olio di arachidi), «burro di arachidi» collegato al burro ha
+  le arachidi. Nessuna parola toglie un allergene dell'ingrediente: «latte di cocco» collegato per
+  errore al latte resta latte, «spaghetti senza glutine» collegati agli spaghetti restano glutine.
+  Meglio una ricetta nascosta per sbaglio che una proposta per sbaglio. I falsi amici più comuni
+  delle ricette sono eccezioni nell'elenco delle parole: «zucchero semolato», «patate a pasta
+  gialla», «lievito di birra», «calamarata», «lumachine», «farina di granoturco», «panelle»,
+  «funghi portobello», «acetosella».
+- **Tre esiti**, gli stessi delle stanze: *contiene* (un ingrediente obbligatorio con l'allergene o
+  con le sue tracce), *da controllare* (solo quando non sappiamo: un ingrediente non riconosciuto o
+  non ancora controllato, una riga non riconosciuta che si dice «senza glutine», o un ingrediente
+  facoltativo o con un'alternativa che si può lasciare fuori) e *compatibile in base ai dati che
+  abbiamo*. Non è una garanzia medica e l'interfaccia non lo dice mai.
+- **Dove vale**: un solo filtro (`splitByDietary`, `packages/domain/src/dietary/gate.ts`) divide
+  le ricette in proponibili, da controllare ed escluse prima di ogni classifica o estrazione; ogni
+  pagina decide solo cosa fare di quelle da controllare.
+  - *Boh, scegli tu* (`/recipe-search`): le ricette che contengono qualcosa sono tolte prima di ogni
+    altro filtro (§13.3, passo 2) e non tornano mai per «riempire» lo schermo. Quelle da controllare
+    non sono mai proposte sicure: finiscono in «Forse vanno bene» con il motivo. Sopra le proposte una
+    riga dice quante ricette sono state tolte, con il link alle impostazioni.
+  - *Stanze*: i vincoli della stanza ora hanno anche gli allergeni. Chi crea o entra in una stanza
+    con un account parte dalla copia delle sue impostazioni (§14.2: «si propone una copia delle
+    preferenze personali»), che vede e può cambiare solo per quella stanza. Cambiare le impostazioni
+    non tocca le stanze già aperte. Suggerimenti e round rifiutano le ricette incompatibili, come già
+    facevano con le diete.
+  - *Ruota singola*: il riempimento non usa mai una ricetta che contiene qualcosa (vedi «Boh, sceglie
+    la ruota»).
+  - *Catalogo, preferiti, storico e pagina ricetta*: le ricette non spariscono, hanno il badge rosso
+    «Contiene: latte e derivati, coriandolo» o quello giallo «Da controllare»; nella ricetta un riquadro
+    sopra gli ingredienti dice cosa e perché.
+- **Correzione di passaggio**: tonno sott'olio e acciughe stavano nel reparto «dispensa» e quindi
+  risultavano vegetariani nelle stanze. Ora la dieta guarda anche gli allergeni: pesce, crostacei e
+  molluschi non sono mai vegetariani, uova e latticini mai vegani.
+
+## Boh, sceglie la ruota (18/12/2026)
+
+La proprietaria: «Una modalità "sceglie la ruota" in cui inserisci a mano tu da solo delle cose e
+ti esce qualcosa … e nella ruota singola prevedere un pulsante "riempila con qualcosa che
+potrebbe piacermi", e si riempie da sola e poi l'utente può farla girare».
+
+- **Pagina `/ruota`**, con la stessa ruota (`FortuneWheel`) e la stessa animazione delle stanze.
+  Si scrivono fino a 12 idee qualsiasi (un piatto, «pizza da asporto», un ristorante), si tolgono
+  una alla volta o tutte, e si gira con almeno due idee. La stessa idea due volte (maiuscole e
+  spazi a parte) è rifiutata: raddoppierebbe la fetta per sbaglio.
+- **Le idee restano nel browser** (`localStorage`), anche per gli ospiti: è una lista usa e getta
+  di una persona, non serve al server e non c'è niente da condividere. Su un altro dispositivo la
+  ruota riparte vuota. La chiave è **per account** (`boh.ruota.v1.account.<id>`), mentre gli
+  ospiti ne condividono una (`boh.ruota.v1.guest`): chi entra col proprio account sul browser di
+  un'amica non vede né sovrascrive la sua ruota, e uscendo si torna a quella dell'ospite.
+- **L'estrazione avviene nel browser** (`crypto.getRandomValues`), non sul server come nelle
+  stanze: lì il server estrae per far vedere a tutti lo stesso risultato, qui guarda solo chi gira.
+- **«Riempila con qualcosa che potrebbe piacermi»** (`POST /wheel-fill`) porta la ruota a 8 idee,
+  o a 12 se ne ha già 8 o più, con ricette del catalogo visibile a quella persona, senza quelle
+  già sulla ruota. **Non ha un punteggio suo**: la proprietaria vuole un solo modo di consigliare
+  in tutta l'app, quindi usa quello di Sorprendimi («Sorprendimi personale e senza fine»), cioè
+  lo stesso profilo dei gusti (`tasteProfile`), gli stessi pesi (`surpriseWeight`) e la stessa
+  estrazione pesata con le categorie alternate (`pickSurprise`). In
+  `packages/domain/src/wheel-fill.ts` si aggiungono solo le regole di una ruota, che a
+  differenza di Sorprendimi ha un numero fisso di posti:
+  - prima il filtro unico per allergie e cibi che non mangi (`splitByDietary`, lo stesso di «Boh,
+    scegli tu» e delle stanze): le ricette che li contengono non entrano mai, quelle «da
+    controllare» entrano solo dopo tutte le sicure, con la nota;
+  - le ricette cucinate oggi, ieri o l'altro ieri (lo stesso «di recente» del profilo) restano
+    fuori: Sorprendimi le rende solo rare perché non finisce mai, la ruota ha al massimo 12
+    posti e la proprietaria ha chiesto di saltarle;
+  - «Non rifarei» non esce mai (peso 0), «Rifarei» e i preferiti escono più spesso, «Così così»
+    meno;
+  - ospiti: estrazione uniforme sul catalogo visibile, con le categorie alternate, senza storico,
+    preferiti né allergie (servono un account). La pagina lo dice, con il link per accedere.
+  Accanto a ogni ricetta la ruota scrive il perché con le parole di Sorprendimi («ti era
+  piaciuta», «tra i tuoi preferiti», «qualcosa di diverso da ieri») o «da controllare». Se la
+  ruota si ferma su una ricetta, «Apri la ricetta» porta alla sua pagina.
+  Una prima versione aveva un ordinamento a fasce tutto suo (prima «rifarei» e preferiti, poi il
+  resto): è stata sostituita prima della revisione, per non avere due modi di consigliare.
+- **Nel menu sta in «Cucina»**, subito dopo «Boh, scegli tu», come «Boh, sceglie la ruota»: è
+  l'altro modo di decidere da soli cosa cucinare, non serve un gruppo. La ruota delle stanze resta
+  dentro «Gruppi» («Boh, decidiamo insieme», modo ruota), perché lì ognuno mette un piatto e
+  decide la stanza.

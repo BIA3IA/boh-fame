@@ -6,9 +6,10 @@ import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
-import { ensureGuestSession, queryKeys } from "../../lib/queries.ts";
+import { dietaryQuery, ensureGuestSession, queryKeys } from "../../lib/queries.ts";
+import { useAccess } from "../account/account.ts";
 import f from "../forms.module.css";
-import { ConstraintsEditor, type ConstraintsDraft, EMPTY_DRAFT, toConstraints } from "./ConstraintsEditor.tsx";
+import { ConstraintsEditor, type ConstraintsDraft, draftFromProfile, EMPTY_DRAFT, toConstraints } from "./ConstraintsEditor.tsx";
 import { expiryLabel, MODE_LABELS, putRoom, rememberedName, rememberName, tokenFrom } from "./data.ts";
 import { ModeIcon } from "./ModeIcon.tsx";
 import styles from "./rooms.module.css";
@@ -60,7 +61,15 @@ export function JoinPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [displayName, setDisplayName] = useState(rememberedName);
-  const [constraints, setConstraints] = useState<ConstraintsDraft>(EMPTY_DRAFT);
+  // Signed in: start from one's own allergies and avoided foods (spec §14.2), still editable
+  // here. `null` means untouched, so the profile can arrive after the page.
+  const [edited, setConstraints] = useState<ConstraintsDraft | null>(null);
+  const access = useAccess();
+  const profile = useQuery({ ...dietaryQuery, enabled: access === "account" });
+  const own = profile.data && (profile.data.allergens.length > 0 || profile.data.avoidedIngredients.length > 0) ? profile.data : null;
+  const constraints = edited ?? (own ? draftFromProfile(own) : EMPTY_DRAFT);
+  // Until the profile is known, nothing to edit or submit: a draft started now would drop it.
+  const waitingProfile = access === "loading" || (access === "account" && profile.isPending);
   const [nameError, setNameError] = useState<string | null>(null);
   const nameId = useId();
 
@@ -171,11 +180,15 @@ export function JoinPage() {
             </div>
             <details className={styles.disclosure}>
               <summary>Diete o ingredienti da evitare? (facoltativo)</summary>
-              <ConstraintsEditor legend="I tuoi vincoli in questa stanza" value={constraints} onChange={setConstraints} />
+              {waitingProfile ? (
+                <p className={f.hint}>Un attimo, prendiamo le tue impostazioni…</p>
+              ) : (
+                <ConstraintsEditor legend="I tuoi vincoli in questa stanza" value={constraints} onChange={setConstraints} fromProfile={own !== null} />
+              )}
             </details>
             {join.error ? <ErrorState error={join.error} /> : null}
             <div>
-              <Button type="submit" size="large" disabled={join.isPending}>
+              <Button type="submit" size="large" disabled={join.isPending || waitingProfile}>
                 {join.isPending ? "Entriamo…" : "Entra nella stanza"}
               </Button>
             </div>

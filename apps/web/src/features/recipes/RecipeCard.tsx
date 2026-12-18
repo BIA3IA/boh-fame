@@ -1,6 +1,7 @@
 import { CATEGORY_LABELS, DIFFICULTY_LABELS, type RecipeEvaluation, type RecipeSummary } from "@boh/contracts";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+import { DietaryBadge } from "../../components/dietary/Dietary.tsx";
 import { Badge } from "../../components/ui/Page.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { estimateLabel, extrasLabel, toConfirmLabel } from "../decide/estimate.ts";
@@ -67,6 +68,7 @@ export function RecipeCard({
           </p>
         ) : null}
         <div className={styles.badges}>
+          <DietaryBadge check={recipe.dietary} />
           {extras ? <Badge tone={evaluation?.extras.extraMin === 0 ? "success" : undefined}>{extras}</Badge> : null}
           {confirm ? <Badge tone="warning">{confirm}</Badge> : null}
           {recipe.isOwn ? <Badge>Tua</Badge> : null}

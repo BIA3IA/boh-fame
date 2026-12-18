@@ -1,0 +1,140 @@
+/* Allergies and foods not eaten: the same pieces in Settings, rooms and recipes. */
+
+.group {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.covers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.covers strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tags {
+  list-style: none;
+  margin: var(--space-1) 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 4px 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.tagRemove {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 1.125rem;
+  cursor: pointer;
+}
+
+.tagRemove:hover {
+  color: var(--danger);
+}
+
+.tagRemove:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The recipe page: what the dish contains against your profile, above the ingredients. */
+.notice {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) var(--space-3);
+  align-items: start;
+  margin: 0 0 var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-m);
+  border: 1px solid color-mix(in srgb, var(--notice-tone) 45%, transparent);
+  color: var(--text);
+}
+
+.notice[data-status="incompatible"] {
+  --notice-tone: var(--danger);
+}
+
+.notice[data-status="unverified"] {
+  --notice-tone: var(--warning);
+}
+
+.notice[data-status="compatible"] {
+  --notice-tone: var(--border);
+}
+
+.noticeIcon {
+  color: var(--notice-tone);
+  margin-top: 2px;
+}
+
+.notice[data-status="compatible"] .noticeIcon {
+  color: var(--success);
+}
+
+.noticeTitle {
+  margin: 0;
+  font-weight: 700;
+}
+
+.noticeNotes {
+  grid-column: 2;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* Settings: a column, not the inline row of forms.module.css. */
+.form {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-5);
+}
+
+.form > p {
+  margin: 0;
+}
+
+.save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}

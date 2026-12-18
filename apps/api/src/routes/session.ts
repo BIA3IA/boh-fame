@@ -6,6 +6,7 @@ import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { accountInfo } from "./auth.ts";
 import { loadPantryDetail } from "./pantries.ts";
 import { loadDetail } from "./recipes.ts";
+import { loadDietaryProfile } from "../dietary/service.ts";
 import { listSummaries, loadList } from "../lists/service.ts";
 import { loadContexts, toSalesContext } from "../pricing/visibility.ts";
 import { z } from "zod";
@@ -159,6 +160,8 @@ export const sessionRoutes = new Hono<AppEnv>()
       // Identity data kept for an account: provider, email, dates. The provider subject id stays server-side.
       account: await accountInfo(c.get("deps"), session.principalId),
       preferences: await loadPreferences(c.get("deps"), session.principalId),
+      // Allergies and foods not eaten: an account's only (guests have none).
+      dietary: await loadDietaryProfile(db, session.principalId),
       pantries,
       recipes,
       favorites,
