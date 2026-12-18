@@ -2125,3 +2125,16 @@ Le correzioni 1, 2, 5, 6 e 7 di `docs/algoritmi/spesa.md` A.10. Le 3 (preferenze
   «ne ho abbastanza» o «una confezione basta» data per il sale q.b. di un pasto non vale più quando
   la stessa ricetta si aggiunge un'altra volta: la lista lo richiede. Prima restava valida, perché
   la scala del requisito si contava una volta per revisione.
+- **Una riga si somma nella dimensione dell'alimento** (A.3). «Aglio 10 g» e «2 spicchi» sono un
+  fabbisogno solo, in teste, e trovano il prodotto del negozio; «2 patate» diventa 400 g di patate
+  con il peso medio registrato, e l'assunzione lo dice («convertito con …»). Il percorso usa al
+  massimo due conversioni registrate, anche attraverso una parola dell'alimento («spicchio»), e
+  vale anche per i lotti della dispensa e per i formati dei prodotti (l'aglio in rete da 250 g
+  copre un fabbisogno in teste). Cambia l'id di questi requisiti (`ing:patata:mass` invece di
+  `ing:patata:count`): una conferma data prima per uno di loro si richiede una volta.
+  **Scostamento da A.3**: quando non c'è un percorso verso la dimensione dell'alimento, la riga
+  non diventa «unità non convertibile» ma resta un requisito a sé nella sua dimensione, come
+  prima, così un prodotto venduto in quella dimensione la copre ancora (si perderebbero prezzi che
+  oggi funzionano). Le conversioni non hanno ancora un segno «stima» nei dati
+  (`unit_conversions`): il requisito convertito non è ancora trattato come stima dal budget;
+  arriva con il catalogo delle unità di `alimenti.md`.

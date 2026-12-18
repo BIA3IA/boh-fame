@@ -485,3 +485,38 @@ describe("the same revision in several meals (docs/algoritmi/spesa.md A.2)", () 
     expect(req(two, "sale").status).toBe("to_confirm");
   });
 });
+
+describe("requirements in the food's base dimension (docs/algoritmi/spesa.md A.3)", () => {
+  // Aglio is counted in heads; a clove is 5 g and a tenth of a head (synthetic estimates).
+  const conversions = [
+    { ingredientId: "aglio", fromUnit: null, fromUnitText: "spicchio", toUnit: "g" as const, factor: "5", provenance: "stima: spicchio ≈ 5 g" },
+    { ingredientId: "aglio", fromUnit: null, fromUnitText: "spicchio", toUnit: "piece" as const, factor: "0.1", provenance: "stima: testa ≈ 10 spicchi" },
+  ];
+  const grams = line("aglio", "aglio", "10", "g", { lineId: "l-g", position: 1, baseDimension: "count" });
+  const cloves = line("aglio", "aglio", "2", null, { lineId: "l-spicchi", position: 2, baseDimension: "count", unitText: "spicchio" });
+
+  it("«aglio 10 g» and «2 spicchi» make one requirement in heads, priced with one store", () => {
+    const head = product("aglio", { value: "1", unit: "piece" }, { productId: "p-testa" });
+    const res = computeQuote(input({ products: [head], observations: [observation(head, 60)], recipes: [recipe([grams, cloves])], conversions }));
+    expect(res.requirements.map((r) => r.requirementId)).toEqual(["ing:aglio:count"]);
+    expect(req(res, "aglio").required).toBe("0.4");
+    expect(req(res, "aglio").lineIds).toEqual(["l-g", "l-spicchi"]);
+    expect(res.costs.fullPurchase.coverage).toBe("complete");
+    expect(res.costs.fullPurchase.totalCents).toBe(60);
+    expect(res.purchaseLines.find((l) => l.metric === "full_purchase")!.packages).toBe(1);
+  });
+
+  it("a product sold by weight covers a need in heads through the clove", () => {
+    const net = product("aglio", { value: "250", unit: "g" }, { productId: "p-rete" });
+    const res = computeQuote(input({ products: [net], observations: [observation(net, 150)], recipes: [recipe([grams, cloves])], conversions }));
+    expect(res.costs.fullPurchase.totalCents).toBe(150);
+    expect(convertBase(new D("0.4"), "count", "mass", ["aglio"], conversions)!.toString()).toBe("20");
+    expect(convertBase(new D("20"), "mass", "count", ["aglio"], conversions)!.toString()).toBe("0.4");
+  });
+
+  it("without a path to the food's dimension the line keeps its own, as before", () => {
+    const res = computeQuote(input({ recipes: [recipe([grams])], conversions: [conversions[1]!] }));
+    expect(res.requirements.map((r) => r.requirementId)).toEqual(["ing:aglio:mass"]);
+    expect(req(res, "aglio").required).toBe("10");
+  });
+});
