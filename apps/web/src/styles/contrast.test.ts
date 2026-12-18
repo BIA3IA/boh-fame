@@ -43,6 +43,10 @@ const PAIRS: [fg: string, bg: string, min: number][] = [
   ["on-brand", "brand", 4.5],
   ["on-brand-muted", "brand", 4.5],
   ["accent-fill", "brand", 4.5],
+  // The logo is a graphic, so 3:1 (WCAG 1.4.11): its bubble on the page, the pan on the bubble.
+  ["logo-bubble", "bg", 3],
+  ["logo-bubble", "surface", 3],
+  ["logo-ink", "logo-bubble", 3],
   ["focus", "bg", 3],
   ["focus", "surface", 3],
 ];

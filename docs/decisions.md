@@ -789,6 +789,14 @@ senza account») e da §3.
   pentola da cui saltano fuori i pezzi): «la 2 è bellissima». A 16 px (la favicon) i pezzi
   spariscono, ma il fumetto, la padella e il «?» si leggono ancora. Stesso disegno in
   `components/ui/Logo.tsx`, `public/favicon.svg`, `public/icon.svg` e nelle icone PNG.
+- **Solo il fumetto, sul sito**: la padella stava quasi fuori dal fumetto, quindi è stata
+  rimpicciolita e spostata a destra. Poi la proprietaria ha chiesto il logo «non come blocco» e
+  con il fumetto più grande: sul sito non c'è più il quadrato melanzana dietro, il fumetto è
+  crema sul tema scuro e melanzana sul chiaro, con la padella dell'altro colore
+  (`--logo-bubble`, `--logo-ink`), e nella barra misura 44 px invece di 36. Il quadrato resta
+  nella favicon e nelle icone dell'app, che hanno bisogno di uno sfondo pieno.
+  `public/brand/logo-chiaro` e `logo-scuro` (SVG e PNG) sono lo stesso fumetto senza sfondo,
+  per le pagine di accesso di PocketID.
 - **Movimento**: la padella fa un colpo, i pezzi saltano e girano uno dopo l'altro, il «?»
   saltella. Dura poco più di un secondo e si ripete ogni 8 s, perché la proprietaria lo voleva
   «a ripetizione, ogni tot». Mentre qualcosa carica si ripete ogni 1,8 s e prende il posto dei
