@@ -750,14 +750,28 @@ senza account») e da §3.
     `pantryId`; togliere la condivisione resta aperto), proporre una propria ricetta
     (`POST /rooms/:id/recipes`) e copiare la lista del gruppo nelle proprie
     (`POST /rooms/:id/list/copy`).
-  - La regola «id altrui o malformato → 404» resta per gli account.
+  - La regola «id altrui o malformato → 404» resta per gli account. Un ospite riceve
+    `ACCOUNT_REQUIRED` prima che l'id venga controllato: su queste rotte non c'è niente da
+    distinguere, e così non scopre se un id esiste.
 - **Dati già salvati da ospite**: non si cancella niente. Le dispense, liste, ricette e negozi
   creati da ospiti prima di oggi restano nel database ma non si vedono più da ospite: una ricetta o
   un negozio propri rispondono `ACCOUNT_REQUIRED` (non 404, così la pagina può dire di accedere),
   la ricerca e il costo li ignorano. All'accesso con PocketID la fusione già esistente
-  (`mergePrincipalInto`) li porta nell'account. L'interfaccia lo dice: «Accedi: ritrovi anche quello
-  che avevi salvato su questo browser». Esportazione e cancellazione li includono sempre. La
-  pulizia degli ospiti inattivi (90 giorni) resta quella di prima.
+  (`mergePrincipalInto`) li porta nell'account. Esportazione e cancellazione li includono sempre.
+  La pulizia degli ospiti inattivi (90 giorni) resta quella di prima.
+  - **Nei gruppi** vale lo stesso per chi ha creato la stanza: le ricette, il negozio privato, i
+    prodotti e i prezzi propri dell'host contano solo se l'host ha un account (`hostViewer` in
+    `apps/api/src/rooms/service.ts`). Un host ospite non vede la sua ricetta tra le proposte né la
+    può mettere in un round (404), e i suoi prezzi a mano non cambiano le stime. Una stanza creata
+    prima di oggi da un ospite con il suo negozio privato fa come una stanza senza negozio: niente
+    nome del negozio, niente prezzi, proposte, round e lista funzionano (`roomStore`). Un round già
+    partito con quel negozio non si può più scegliere: chiede un nuovo round. L'impostazione salvata
+    non si tocca, quindi dopo l'accesso (la fusione sposta la stanza sull'account) il negozio torna.
+  - Il sito non sa se una sessione ospite contiene davvero dati salvati (`/me` non lo dice), quindi
+    sotto «Accedi» la frase è condizionale e vera in entrambi i casi: «Se su questo browser avevi
+    già salvato dispense, liste o ricette, dopo l'accesso le ritrovi nel tuo account».
+  - Il negozio e la dispensa scelti e salvati nel browser restano salvati anche se l'ospite non li
+    vede: il pannello del costo li dimentica solo per un account, per cui spariti davvero.
 - **Interfaccia**: un solo pannello riutilizzabile (titolo, una frase, «Accedi con <nome>»; se
   l'accesso non è configurato dice che non è ancora attivo), senza arancione: la pagina tiene la
   sua azione principale. Pagine intere (Dispense, Liste, Preferiti, Storico, Importa, bozze, nuova
@@ -774,8 +788,13 @@ senza account») e da §3.
   - gruppi: condividere dispensa e ricette proprie diventa una riga con l'accesso, «Copia nelle
     mie liste» sparisce.
   La navigazione tiene «Dispensa» e «Lista»: portano al pannello.
-- **Test**: `apps/api/test/access.test.ts` prova ogni famiglia di rotte (401 senza sessione, 403
-  da ospite, funziona da account, 404 sugli id altrui) e che le rotte aperte restino aperte. Gli
+- **Test**: `apps/api/test/access.test.ts` prova ogni rotta solo-account (401 senza sessione, 403
+  da ospite), che le rotte aperte restino aperte, e il 404 sugli id di un altro account per
+  dispense, ricette proprie, liste, importazioni, bozze, storico e negozi privati (anche usati in
+  ricerca, costo e prezzi). Per i dati di un ospite di prima prova: ricetta e negozio propri
+  nascosti (ricerca compresa) e, da host di una stanza, la sua ricetta assente da proposte e round,
+  il suo prezzo a mano ignorato nelle stime, il negozio privato trattato come nessun negozio
+  (vista, proposte, round, lista) e il round vecchio con quel negozio non più sceglibile. Gli
   e2e entrano con il provider finto tramite `tests/e2e/account.ts`; il provider finto ora dà un
   `sub` nuovo a ogni accesso (stessa email sintetica), così i test in parallelo non vedono i dati
   l'uno dell'altro. L'helper parte da una sessione ospite, come un visitatore vero: il limite
