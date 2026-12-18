@@ -1582,3 +1582,30 @@ di alimenti e unità (#38) e la condivisione in casa (#43).
     `SULT` letto dall'adapter (§11.8 chiede lo stesso contesto): vale solo se i prezzi coincidono.
 - **Cose da correggere nel codice** trovate scrivendo il documento: appendice A.10.
 - Ogni passo dell'implementazione aggiunge qui la sua voce, con gli scostamenti dal documento.
+
+## Codice a barre: progetto (18/12/2026)
+
+Il progetto della lettura dei codici a barre (issue #42) è in
+[`algoritmi/codice-a-barre.md`](algoritmi/codice-a-barre.md). Sette scelte, delegate dalla
+proprietaria e motivate lì («Decisioni»), tutte **decise su delega della proprietaria, 18/12/2026,
+si può cambiare**:
+
+- **iPhone e Android**: si usa il lettore del browser dove c'è (Chrome su Android e pochi altri) e
+  altrimenti una libreria WebAssembly (`barcode-detector` con `zxing-wasm`), caricata solo quando si
+  preme «Scansiona». Il numero si può sempre scrivere a mano, e al server arriva solo il numero.
+- **Open Food Facts** va bene per nomi e quantità dei prodotti, non per i prezzi, con
+  l'attribuzione ODbL su ogni prodotto e una cache nostra (30 giorni i trovati, 7 i non trovati,
+  al massimo 10 richieste al minuto).
+- **Nessun contributo a Open Food Facts** nella prima versione: un codice sconosciuto diventa un
+  codice privato di chi l'ha scansionato.
+- **Licenza ODbL**: mostrare i dati di Open Food Facts con l'attribuzione è un «Produced Work», la
+  stessa lettura proposta per Open Prices in [`sources.md`](sources.md). La cache non si
+  ridistribuisce; se un giorno la pubblicassimo come database, uscirebbe sotto ODbL. La fonte si può
+  accendere quando la PR dell'adapter ha scritto le evidenze in [`sources.md`](sources.md).
+- **User-Agent**: `BohFame/<versione> (+https://github.com/BIA3IA/boh-fame)`, con l'indirizzo del
+  repository come contatto e nessuna email personale.
+- **Il modulo facoltativo di Open Food Facts** su come si usa l'API per ora non si compila.
+- **Limite nuovo**: al più **30 ricerche di codice al minuto per persona**
+  (`LIMITS.barcodeLookups`). La spec (§23.6) non prevede un limite per questa azione.
+
+Non c'è ancora codice: l'ordine dei lavori è nell'appendice del documento.
