@@ -11,6 +11,10 @@ const fixturePort = Number(process.env.E2E_FIXTURE_PORT ?? port + 1);
 /** Fake OpenID provider standing in for PocketID (tests/e2e/fake-oidc.mjs). */
 const oidcPort = Number(process.env.E2E_OIDC_PORT ?? port + 2);
 const oidc = { clientId: "e2e-client", secret: "e2e-secret" };
+/** The transcriber service with fake media tools (tests/e2e/fake-transcriber.mjs). */
+const transcriberPort = Number(process.env.E2E_TRANSCRIBER_PORT ?? port + 3);
+/** A test value shared by the app and the fake transcriber, not a secret. */
+const transcriberToken = "e2e-transcriber-token-0123456789abcdef";
 const baseURL = process.env.E2E_BASE_URL ?? `http://127.0.0.1:${port}`;
 
 export default defineConfig({
@@ -36,6 +40,12 @@ export default defineConfig({
           env: { E2E_OIDC_PORT: String(oidcPort), E2E_OIDC_CLIENT_ID: oidc.clientId, E2E_OIDC_CLIENT_SECRET: oidc.secret },
         },
         {
+          command: "node tests/e2e/fake-transcriber.mjs",
+          url: `http://127.0.0.1:${transcriberPort}/health`,
+          reuseExistingServer: false,
+          env: { E2E_TRANSCRIBER_PORT: String(transcriberPort), TRANSCRIBER_TOKEN: transcriberToken },
+        },
+        {
           command: "node apps/api/dist/server.js",
           url: `${baseURL}/health`,
           reuseExistingServer: false,
@@ -55,6 +65,10 @@ export default defineConfig({
             OIDC_ISSUER: `http://127.0.0.1:${oidcPort}`,
             OIDC_CLIENT_ID: oidc.clientId,
             OIDC_CLIENT_SECRET: oidc.secret,
+            // «La ricetta è detta nel video?» (off by default; docs/algoritmi/import.md §7).
+            TRANSCRIBE_ENABLED: "true",
+            TRANSCRIBER_URL: `http://127.0.0.1:${transcriberPort}`,
+            TRANSCRIBER_TOKEN: transcriberToken,
           },
         },
       ],
