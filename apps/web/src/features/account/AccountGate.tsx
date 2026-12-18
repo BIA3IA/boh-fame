@@ -135,6 +135,11 @@ export const GATES = {
     text: "Per salvarle serve un account. Poi le ricette che le contengono non te le proponiamo in «Boh, scegli tu», nei gruppi e nella ruota, e nel catalogo hanno un avviso.",
     art: null,
   },
+  houses: {
+    title: "Le case sono per chi ha un account",
+    text: "Con un account condividi dispense e liste della spesa con chi vive con te, e le spuntate insieme al supermercato. Per scegliere una cena con gli amici basta un gruppo, anche senza account.",
+    art: null,
+  },
   stores: {
     title: "Negozi e prezzi tuoi sono per chi ha un account",
     text: "Con un account trovi i supermercati vicini a te, o aggiungi il negozio dove fai la spesa, e inserisci i prezzi che leggi sullo scaffale. I negozi pubblici li usano tutti.",
