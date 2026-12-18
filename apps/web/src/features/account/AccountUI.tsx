@@ -117,7 +117,7 @@ export function AccountPanel() {
   );
 }
 
-/** The header's "Altro" menu: a compact version on top of the links. */
+/** The header's account menu (the person icon): a compact version on top of the links. */
 export function AccountMenuBlock() {
   const account = useAccount();
   const location = useLocation();

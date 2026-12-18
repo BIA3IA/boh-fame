@@ -70,10 +70,10 @@ describe("routing (AC-02)", () => {
     expect(screen.getByLabelText("Link o codice dell'invito")).toBeInTheDocument();
   });
 
-  it("opens and closes the secondary menu from the keyboard", async () => {
+  it("opens and closes the account menu from the keyboard", async () => {
     renderAt("/");
     const user = userEvent.setup();
-    const button = await screen.findByRole("button", { name: "Altro" });
+    const button = await screen.findByRole("button", { name: "Account" });
     await user.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
     const menu = document.getElementById(button.getAttribute("aria-controls")!)!;
@@ -81,5 +81,34 @@ describe("routing (AC-02)", () => {
     await user.keyboard("{Escape}");
     expect(button).toHaveAttribute("aria-expanded", "false");
     expect(button).toHaveFocus();
+  });
+  it("groups the header in sections with their pages, one panel open at a time", async () => {
+    renderAt("/ricette");
+    const user = userEvent.setup();
+    const nav = await screen.findByRole("navigation", { name: "Principale" });
+    const cucina = within(nav).getByRole("button", { name: /Cucina/ });
+    expect(cucina).toHaveAttribute("data-current", "true");
+    await user.click(cucina);
+    const panel = document.getElementById(cucina.getAttribute("aria-controls")!)!;
+    expect(within(panel).getByRole("link", { name: /Tutte le ricette/ })).toHaveAttribute("aria-current", "page");
+    expect(within(panel).getByRole("link", { name: /Boh, scegli tu/ })).toHaveAttribute("href", "/scegli");
+
+    const spesa = within(nav).getByRole("button", { name: /Spesa/ });
+    await user.click(spesa);
+    expect(cucina).toHaveAttribute("aria-expanded", "false");
+    expect(spesa).toHaveAttribute("aria-expanded", "true");
+    const spesaPanel = document.getElementById(spesa.getAttribute("aria-controls")!)!;
+    expect(within(spesaPanel).getByRole("link", { name: /Lista della spesa/ })).toHaveAttribute("href", "/liste");
+  });
+
+  it("marks the wheel, not the vote, when the room mode is the wheel", async () => {
+    renderAt("/gruppi?modo=ruota");
+    const user = userEvent.setup();
+    const nav = await screen.findByRole("navigation", { name: "Principale" });
+    const gruppi = within(nav).getByRole("button", { name: /Gruppi/ });
+    await user.click(gruppi);
+    const panel = document.getElementById(gruppi.getAttribute("aria-controls")!)!;
+    expect(within(panel).getByRole("link", { name: /Ruota della fortuna/ })).toHaveAttribute("aria-current", "page");
+    expect(within(panel).getByRole("link", { name: /Decidiamo insieme/ })).not.toHaveAttribute("aria-current");
   });
 });

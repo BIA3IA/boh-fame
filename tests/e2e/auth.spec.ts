@@ -33,7 +33,7 @@ test("guest → sign-in panel → Accedi con PocketID → pantry → Esci", asyn
   await page.goto("/dispense");
   await expect(page.getByText(pantry)).toBeVisible();
 
-  await page.getByRole("button", { name: "Altro" }).click();
+  await page.getByRole("button", { name: "Account" }).click();
   await expect(page.getByText(EMAIL)).toBeVisible();
   await page.getByRole("button", { name: "Esci" }).click();
   // The menu stays open and turns back into the sign-in offer.

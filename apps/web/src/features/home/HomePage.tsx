@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { ArrowRight, Carrot, ChevronRight, ShoppingBasket, Shuffle, Soup, Timer, Wallet } from "lucide-react";
+import { ArrowRight, Carrot, ChevronRight, ShoppingBasket, Soup, Timer, Wallet } from "lucide-react";
 import { ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { MovingVote, MovingWheel } from "../../components/ui/MovingIcons.tsx";
 import { listsQuery } from "../../lib/queries.ts";
-import { hasDecideHistory } from "../decide/session.ts";
 import styles from "./HomePage.module.css";
 import { TodayCarousel, TodayRecipe, useTodayPicks } from "./TodayPicks.tsx";
 
@@ -41,24 +40,24 @@ function RowLink({ row }: { row: Row }) {
   );
 }
 
-/** "Ripresa del contesto" (spec §4.4): what was left open in this browser, as one quiet line. */
+/**
+ * "Ripresa del contesto" (spec §4.4): shopping lists left half done, as one quiet line. The
+ * last proposals are not here: "Troviamo qualcosa" opens them again anyway.
+ */
 function Resume() {
   const lists = useQuery(listsQuery);
   const open = (lists.data ?? []).filter((l) => l.status === "active" && l.checkedCount < l.itemCount).slice(0, 2);
-  const items = [
-    ...(hasDecideHistory() ? [{ to: "/scegli", label: "Le tue proposte", icon: Shuffle }] : []),
-    ...open.map((l) => {
-      const left = l.itemCount - l.checkedCount;
-      return { to: `/liste/${l.id}`, label: `${l.name} · ${left === 1 ? "1 cosa da prendere" : `${left} cose da prendere`}`, icon: ShoppingBasket };
-    }),
-  ];
+  const items = open.map((l) => {
+    const left = l.itemCount - l.checkedCount;
+    return { to: `/liste/${l.id}`, label: `${l.name} · ${left === 1 ? "1 cosa da prendere" : `${left} cose da prendere`}` };
+  });
   if (items.length === 0) return null;
   return (
-    <nav aria-label="Riprendi da dove eri" className={styles.resume}>
-      <span className={styles.resumeLabel}>Riprendi:</span>
+    <nav aria-label="Spesa da finire" className={styles.resume}>
+      <span className={styles.resumeLabel}>Spesa da finire:</span>
       {items.map((i) => (
         <Link key={i.to} to={i.to} className={styles.resumeLink}>
-          <Icon as={i.icon} size={18} />
+          <Icon as={ShoppingBasket} size={18} />
           {i.label}
         </Link>
       ))}

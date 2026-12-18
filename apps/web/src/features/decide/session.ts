@@ -68,7 +68,3 @@ export function useDecideState(): [DecideState, (fn: (s: DecideState) => DecideS
   const set = useCallback((fn: (s: DecideState) => DecideState) => write(fn(snapshot())), []);
   return [state, set];
 }
-
-export function hasDecideHistory(): boolean {
-  return snapshot().history.length > 0;
-}
