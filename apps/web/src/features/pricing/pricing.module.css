@@ -74,6 +74,20 @@
   gap: var(--space-2);
 }
 
+/* Wide screens: the products of a store fill the row in columns instead of one long
+   column of cards with the price far from its name. */
+@media (min-width: 900px) {
+  .products {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  }
+
+  /* The price stays beside its product; long names wrap instead. */
+  .products .productMain {
+    flex-wrap: nowrap;
+  }
+}
+
 .store,
 .product {
   background: var(--surface);
