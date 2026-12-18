@@ -649,3 +649,8 @@ sono in `docs/design.md`. Cosa cambia rispetto alla specifica e alla rifinitura 
   `--radius-l` (20 px) e `--radius-pill`. I campi di testo erano a 12 px e i pulsanti a 10: ora sono
   uguali. I badge di stato diventano a pillola, come già diceva `docs/design.md`. Il focus non
   cambia più il raggio dell'elemento.
+- **Logo**: un fumetto color crema con dentro una pentola melanzana e un punto di domanda zucca,
+  la domanda a cui risponde il sito. Sostituisce la ciotola con il vapore a punto di domanda, che
+  non piaceva alla proprietaria. Scelto tra quattro varianti (cucchiaio, pentola, carota, fumetto
+  arancione): la pentola si legge come «cucina» anche a 16 px. Stesso disegno in
+  `components/ui/Logo.tsx`, `public/favicon.svg`, `public/icon.svg` e nelle icone PNG.
