@@ -21,7 +21,7 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | M4 | Tre proposte, lista della spesa, modalità cucina | **Fatto** |
 | M5 | Stanze di gruppo, voti e ruota della fortuna | **Fatto** |
 | M6 | Prima fonte prezzi reale, deploy su VPS, backup | **Fatto, variante «prezzi manuali»**: deploy, backup, limiti, pulizia e comandi operatore pronti; Open Prices collegata ma non attiva (dati insufficienti nelle zone pilota) |
-| R2 · Case | Case condivise (#43, `docs/algoritmi/condivisione.md`): membri, inviti, dispense e liste di casa | **In corso**: modello e API fatti; l'interfaccia arriva nella PR successiva; il calendario è #29 |
+| R2 · Case | Case condivise (#43, `docs/algoritmi/condivisione.md`): membri, inviti, dispense e liste di casa | **Fatto** (senza calendario): modello, API e interfaccia (pagina Casa, inviti, «Mie · Casa …», lista di casa con spunte e coda senza rete); il calendario è #29 |
 
 Cosa funziona oggi (M0–M6):
 

@@ -2080,3 +2080,38 @@ contatore proprio, coda delle spunte senza rete, cancellazione e pulizia. Il cal
   con i negozi vicini, poi la `0010` (allergie), la `0011` (la voce dei video), la `0012` (le
   stagioni degli ingredienti) e la `0013` (i codici dei prodotti delle catene); è stata
   rigenerata sopra quelle, con lo stesso contenuto.
+
+## Case condivise: l'interfaccia (19/12/2026, issue #43)
+
+La seconda parte di #43 (la prima è il modello con le API, sopra). Scelte prese nel farla:
+
+- **Dove sta la casa.** Una quarta sezione nella barra in alto, **Casa**, link diretto a `/casa`
+  come Gruppi (una pagina sola: l'elenco delle case e, per ognuna, persone, link e impostazioni).
+  Dispense e liste di casa restano in **Spesa**: in alto a Dispensa e Liste c'è il selettore
+  «Mie · Casa Milano · …» (§3.3), che compare solo a chi è in almeno una casa. La scelta si ricorda
+  per persona in questo browser (`bohfame.owner.<persona>`); una casa da cui si è usciti torna a
+  «Mie» senza errori.
+- **Chi non gestisce la casa** vede una spiegazione al posto dei comandi: chi può invitare,
+  togliere, nominare o eliminare, con il nome di chi gestisce. Gli ospiti senza account vedono il
+  pannello d'accesso, come per dispense e liste.
+- **Invito.** `/casa/invito#<token>`, come le stanze: il token passa in `sessionStorage` e sparisce
+  dall'indirizzo, così sopravvive all'accesso con PocketID nella stessa scheda e non finisce
+  nell'indirizzo di ritorno.
+- **Crea la lista** da una ricetta chiede «Per chi è la lista» («Per me», «Per Casa Milano») solo a
+  chi ha una casa. Una lista di casa prende la dispensa in uso se è di quella casa, altrimenti
+  l'unica dispensa della casa, altrimenti nessuna (§7.4). I selettori di dispensa (costo, «Boh,
+  scegli tu», ricalcolo di una lista personale) mostrano anche le dispense delle proprie case, col
+  nome della casa; il ricalcolo di una lista di casa solo quelle della sua casa.
+- **Polling**: la lista di casa aperta ogni 4 s, la dispensa di casa e l'elenco delle liste di casa
+  ogni 15 s, solo a scheda visibile, più lenti dopo gli errori (lo stesso `pollDelay` delle stanze).
+  L'ETag lo usa il browser da solo, perché la lista di casa risponde `private, no-cache`.
+- **Coda delle spunte** (§10.3, A.6) per tutte le liste, personali e di casa: la spunta mandata con
+  la rete non porta contatore e vince l'ultima; quella che non è partita per mancanza di rete
+  diventa «senza rete» e porta `expectedCheckVersion`. Su `CHECK_CONFLICT` la pagina dice chi ha
+  cambiato la spunta e offre «Spunta di nuovo» (che, con la rete, vince), invece di riprovare da
+  sola. Mentre ci sono spunte in coda si riprova ogni 5 s e chiudere la scheda chiede conferma.
+- **Un cambio all'API, piccolo**: `checkedBy` di una riga di casa ora dice chi ha cambiato la
+  spunta per ultimo anche quando l'ha tolta (prima era `null` per una riga non spuntata). Senza,
+  la pagina non poteva scrivere «Mentre eri senza rete Giulia ha tolto la spunta al latte», come
+  chiede il §10.3. Nessuna migrazione: la colonna `checked_by_principal_id` c'era già.
+
