@@ -1948,6 +1948,57 @@ quelli con un ingrediente di cui non si sa ancora se contiene l'allergene: lì l
 una lista e li vede in fondo con l'avviso, qui nessuno ha chiesto niente e un consiglio dubbio non
 serve. Deciso su delega della proprietaria, 18/12/2026, si può cambiare.
 
+## Prezzi delle catene dalle API dei loro siti (18/12/2026)
+
+La proprietaria (18/12/2026): «Per i negozi dobbiamo veramente prendere i negozi vicini alla
+posizione e poi tipo scrapare il sito o reverse-ingegnerizzarlo e prenderne le API, dei più
+comuni almeno.» Dopo che le è stato detto che le condizioni d'uso possono vietarlo, la sua
+decisione, riportata dall'agente che coordina il lavoro su Drago Nero: «per me possiamo anche
+usare le API del sito perché tanto davvero non è che la userà chissà chi», e poi «dei vari
+negozi intendo»: vale per tutte le catene, non solo Esselunga.
+
+- **Cosa accetta**: il rischio di leggere i prezzi dalle API interne, anonime, dei siti delle
+  catene, per un'app privata usata da lei e pochi amici. Nelle condizioni lette il 18/12/2026
+  nessuna catena raggiungibile ha una clausola esplicita contro l'accesso automatico; le clausole
+  trovate sono in `docs/sources.md` (Esselunga: «accordo vincolante per … l'utilizzo del Sito»,
+  vendita «non … destinata ad attività imprenditoriale»; Eurospin e Penny vietano di riprodurre
+  i contenuti senza consenso scritto, salvo uso personale; Carrefour non è leggibile perché
+  Cloudflare blocca anche `robots.txt`).
+- **Cosa resta vietato**, anche con questa decisione: login, account o carte fedeltà usati da
+  un programma; aggirare CAPTCHA, sfide anti-bot (Cloudflare, reCAPTCHA) o blocchi; cambiare lo
+  User-Agent per sembrare un browser; scaricare cataloghi interi; ripubblicare i dati delle
+  catene come banca dati. Solo i prodotti approvati, una richiesta ogni pochi secondi, cache sul
+  server, User-Agent che dice chi siamo.
+- **Rischi residui**, che la proprietaria si prende:
+  - blocco dell'IP del server di produzione da parte della catena (anche per tutto il sito);
+  - API cambiate senza preavviso: l'adapter smette di capire le risposte e la fonte passa da
+    sola a `degraded`;
+  - una richiesta di smettere (diffida) dalla catena.
+- **Se una catena obietta o ci blocca**: la fonte si spegne subito
+  (`pnpm ops provider-status <chiave> disabled`), senza cercare strade alternative, e lo si
+  annota in `docs/sources.md`.
+- **Il gate della spec §11.8 resta**: ogni adapter diventa `enabled` solo dopo un campione di
+  almeno 20 prodotti confrontati a mano con il sito nello stesso negozio o area, con offerte,
+  pesi e pezzi coperti. La decisione apre l'uso delle API, non il gate.
+- **Esselunga** (la più promettente): adapter fatto, registrato `evaluating` con
+  l'aggiornamento spento. Non passa il gate per due motivi che non dipendono da noi: la visita
+  anonima dà i prezzi di un negozio predefinito (`SULT`) che il sito non nomina e **non
+  mostra** a chi non ha verificato un indirizzo, e scegliere un'area richiede reCAPTCHA. Quindi
+  il confronto a mano «nello stesso contesto» oggi non si può fare. Le strade sono in
+  `docs/sources.md#esselunga--esselunga-spesa-online`.
+- **Scostamento dal modello delle osservazioni**: i prezzi di un negozio online letti in quel
+  momento hanno precisione `instant` (l'istante della lettura), non «giorno» come Open Prices.
+  Un'osservazione per prodotto, giorno e prezzo: un nuovo giro nello stesso giorno non la
+  duplica, un prezzo cambiato sì.
+- **Ancora da decidere** (elenco completo in `docs/sources.md`, «Cosa deve decidere la
+  proprietaria»): se usare prezzi che Esselunga **non mostra** ai visitatori anonimi (per Pam,
+  dove il sito mostra i prezzi solo a chi è registrato, non li abbiamo nemmeno chiesti); chi fa
+  il campione di 20 prodotti e contro cosa; quali catene dopo Esselunga (proposta: Aldi, poi
+  Penny e Lidl).
+- **Schema**: `provider_product_mappings.external_code` (migrazione `0009`, solo una colonna
+  nuova che può restare vuota: la versione precedente funziona ancora con il database
+  migrato). Serve perché Esselunga si legge per codice suo, non per barcode.
+
 ## Case condivise: prima versione (18/12/2026, issue #43)
 
 Il progetto è `docs/algoritmi/condivisione.md`. La proprietaria ha delegato le domande del §14 e
@@ -2025,6 +2076,7 @@ contatore proprio, coda delle spunte senza rete, cancellazione e pulizia. Il cal
 - **Esportazione**: una riga aggiunta da me porta il suo testo finché nessuno l'ha cambiata (non si
   sa chi l'ha cambiata per ultimo, quindi anche una mia modifica lo nasconde); le spunte portano il
   nome della riga spuntata, che è della casa e che ho visto spuntandola.
-- **La migrazione è `0013_houses`**: era nata come `0009_houses`, ma `main` ha preso la `0009`
-  con i negozi vicini, poi la `0010` (allergie), la `0011` (la voce dei video) e la `0012` (le
-  stagioni degli ingredienti); è stata rigenerata sopra quelle, con lo stesso contenuto.
+- **La migrazione è `0014_houses`**: era nata come `0009_houses`, ma `main` ha preso la `0009`
+  con i negozi vicini, poi la `0010` (allergie), la `0011` (la voce dei video), la `0012` (le
+  stagioni degli ingredienti) e la `0013` (i codici dei prodotti delle catene); è stata
+  rigenerata sopra quelle, con lo stesso contenuto.

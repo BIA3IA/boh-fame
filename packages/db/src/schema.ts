@@ -1440,6 +1440,11 @@ export const providerProductMappings = pgTable(
       .notNull()
       .references(() => priceProviders.id, { onDelete: "cascade" }),
     gtin: text("gtin").notNull(),
+    /**
+     * The provider's own product code, when it fetches by that and not by the
+     * barcode (Esselunga's 6-digit code). Null: the provider fetches by `gtin`.
+     */
+    externalCode: text("external_code"),
     ingredientId: uuid("ingredient_id")
       .notNull()
       .references(() => ingredients.id, { onDelete: "cascade" }),
@@ -1458,6 +1463,8 @@ export const providerProductMappings = pgTable(
   },
   (t) => [
     uniqueIndex("provider_product_mappings_uq").on(t.providerId, t.gtin),
+    uniqueIndex("provider_product_mappings_code_uq").on(t.providerId, t.externalCode).where(sql`${t.externalCode} is not null`),
+    check("provider_product_mappings_code", sql`${t.externalCode} is null or ${t.externalCode} ~ '^[0-9A-Za-z_-]{1,32}$'`),
     check("provider_product_mappings_gtin", sql`${t.gtin} ~ '^[0-9]{8,14}$'`),
     check("provider_product_mappings_usable_pos", sql`${t.usableQuantity} > 0`),
   ],

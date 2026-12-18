@@ -1,0 +1,50 @@
+{
+  "provider": "esselunga",
+  "about": "Prodotti di Esselunga Spesa Online visti il 18/12/2026 durante la valutazione (docs/sources.md#esselunga), associati a mano a un ingrediente del catalogo. Tutti 'candidate': nessuno viene usato finché la proprietaria non li rivede e il gate della spec §11.8 non è superato. 'externalCode' è il codice prodotto di Esselunga (quello con cui l'adapter legge il prezzo), 'gtin' il barcode che il sito dà nella scheda prodotto. Quantità utilizzabile rivista a mano: mai quella testuale del sito.",
+  "mappings": [
+    {
+      "gtin": "8001420010732",
+      "externalCode": "107157",
+      "ingredient": "riso-carnaroli",
+      "status": "candidate",
+      "name": "Riso Gallo Carnaroli",
+      "brand": "Riso Gallo",
+      "packageLabel": "1 kg",
+      "usable": { "value": "1000", "unit": "g" },
+      "note": "Sul sito 1 kg (unitText kg, unitValue 1). Il 18/12/2026 aveva uno sconto senza carta fino al 07/01/2027: utile per il campione delle offerte."
+    },
+    {
+      "gtin": "8002330008536",
+      "externalCode": "107013",
+      "ingredient": "riso-arborio",
+      "status": "candidate",
+      "name": "Riso Arborio",
+      "brand": "Esselunga",
+      "packageLabel": "1 kg",
+      "usable": { "value": "1000", "unit": "g" },
+      "note": "Sul sito 1000 g (unitText kg, unitValue 1); associazione diretta."
+    },
+    {
+      "gtin": "8002330116255",
+      "externalCode": "331034",
+      "ingredient": "uovo",
+      "status": "candidate",
+      "name": "Uova fresche medie, 4 pezzi",
+      "brand": "Esselunga",
+      "packageLabel": "4 uova",
+      "usable": { "value": "4", "unit": "piece" },
+      "note": "Sul sito 4 pezzi (unitText pz, unitValue 4): prodotto a pezzi per il campione."
+    },
+    {
+      "gtin": "8002330125912",
+      "externalCode": "301242",
+      "ingredient": "latte-intero",
+      "status": "candidate",
+      "name": "Latte fresco intero",
+      "brand": "Esselunga",
+      "packageLabel": "1 l",
+      "usable": { "value": "1000", "unit": "ml" },
+      "note": "Sul sito 1 l (unitText l, unitValue 1); associazione diretta."
+    }
+  ]
+}

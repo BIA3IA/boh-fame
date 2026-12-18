@@ -83,6 +83,11 @@ export interface FetchLimits {
   accept?: string;
   /** Socket inactivity limit; default 5 s. A slow API may need longer (still bounded by timeoutMs). */
   idleTimeoutMs?: number;
+  /**
+   * Extra request headers an API needs (e.g. Esselunga's `X-PAGE-PATH`). Only `X-…`
+   * headers pass: they can never replace the User-Agent, Accept, encoding or carry credentials.
+   */
+  extraHeaders?: Readonly<Record<string, string>>;
 }
 
 export interface SafeFetchResult {
@@ -222,6 +227,19 @@ export const httpsTransport: Transport = ({ url, address, headers, signal, idleT
 // ---------------------------------------------------------------------------
 
 const ALLOWED_TYPES = ["text/html", "application/xhtml+xml", "application/ld+json", "application/json"];
+/**
+ * Lower-cased extra headers. Only application headers (`x-…`) pass, never
+ * forwarding ones: the fetcher owns identity, encoding, framing and credentials.
+ */
+function extraHeaders(input: Readonly<Record<string, string>> | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(input ?? {})) {
+    const key = k.toLowerCase();
+    if (/^x-[a-z0-9-]+$/.test(key) && !key.startsWith("x-forwarded-") && !/[\r\n]/.test(v)) out[key] = v;
+  }
+  return out;
+}
+
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
 export interface SafeFetcherOptions {
@@ -257,6 +275,7 @@ export class SafeFetcher {
           url,
           address,
           headers: {
+            ...extraHeaders(limits.extraHeaders),
             "user-agent": this.userAgent,
             accept: limits.accept ?? "text/html,application/xhtml+xml;q=0.9,application/ld+json;q=0.8",
             "accept-encoding": "gzip, deflate, br",

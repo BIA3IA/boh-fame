@@ -1,0 +1,30 @@
+{
+  "displayableProduct": {
+    "id": 5000007,
+    "code": "900007",
+    "companyCode": "ESS",
+    "description": "Passata prova 700 g",
+    "brand": "Marca Prova",
+    "price": null,
+    "discountedPrice": null,
+    "label": null,
+    "labelNoVat": null,
+    "imageURL": "https://images.example.invalid/900007.jpg",
+    "variableWeight": false,
+    "outOfStock": false,
+    "showPriceInFreeVisit": false,
+    "unitText": "g",
+    "unitValue": "700",
+    "quantity": 1,
+    "pezzatura": 1,
+    "intervals": [],
+    "barcode": "2000000900073",
+    "sanitizeDescription": "passata-prova-700-g",
+    "promotionsDetail": [],
+    "values": []
+  },
+  "informations": [],
+  "seo": {
+    "attributes": []
+  }
+}
