@@ -62,6 +62,22 @@ img.picture {
   outline-offset: 2px;
 }
 
+/* Beside the headline on desktop the card fills the row: the picture takes what's left. */
+@media (min-width: 960px) {
+  .spotlight {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  /* contain: size, so a tall photo can't push the card (and the row) past the buttons. */
+  .spotlight .picture {
+    aspect-ratio: auto;
+    align-self: stretch;
+    height: auto;
+    min-height: 180px;
+    contain: size;
+  }
+}
+
 .spotlightBody {
   display: grid;
   gap: var(--space-1);

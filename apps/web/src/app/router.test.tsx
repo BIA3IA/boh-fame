@@ -31,7 +31,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("routing (AC-02)", () => {
   it("renders the home with the main action and the presets", async () => {
     renderAt("/");
-    expect(await screen.findByRole("heading", { level: 1, name: /Hai fame/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: /Cosa mangiamo/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Troviamo qualcosa" })).toHaveAttribute("href", "/scegli");
     for (const preset of ["Ho solo questo", "Ho un budget", "Zero sbatti", "Ho voglia di…", "Decidiamo insieme", "Ruota della fortuna"]) {
       expect(screen.getByText(preset)).toBeInTheDocument();
@@ -58,7 +58,7 @@ describe("routing (AC-02)", () => {
 
   it("hides the demo banner outside demo mode", async () => {
     renderAt("/", { name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: false, name: "PocketID" } });
-    await screen.findByRole("heading", { level: 1, name: /Hai fame/ });
+    await screen.findByRole("heading", { level: 1, name: /Cosa mangiamo/ });
     expect(screen.queryByRole("note")).toBeNull();
   });
 

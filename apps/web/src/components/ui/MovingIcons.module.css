@@ -48,8 +48,180 @@
     animation-timing-function: linear;
   }
 
+  .star,
+  .twinkle,
+  .twinkleLate,
+  .leaves,
+  .coin,
+  .steam,
+  .spoon {
+    animation-duration: 2s;
+    animation-iteration-count: infinite;
+    animation-timing-function: ease-in-out;
+  }
+
+  .star {
+    animation-name: star;
+  }
+
+  .twinkle {
+    animation-name: twinkle;
+  }
+
+  .twinkleLate {
+    animation-name: twinkle;
+    animation-delay: -1s;
+  }
+
+  .leaves {
+    animation-name: leaves;
+  }
+
+  .coin {
+    animation-name: coin;
+    animation-duration: 2.4s;
+  }
+
+  .hand {
+    animation-name: wheel;
+    animation-duration: 4s;
+    animation-iteration-count: infinite;
+    animation-timing-function: steps(12);
+  }
+
+  .steam {
+    animation-name: steam;
+  }
+
+  .steam2 {
+    animation-delay: -0.66s;
+  }
+
+  .steam3 {
+    animation-delay: -1.33s;
+  }
+
+  .spoon {
+    animation-name: spoon;
+    animation-duration: 2.4s;
+  }
+
   .still * {
     animation-name: none;
+  }
+}
+
+/* Where each moving part turns or grows from, in the icon's 24-unit grid. */
+.star {
+  transform-origin: 12px 12px;
+}
+
+.twinkle {
+  transform-origin: 20px 4px;
+}
+
+.twinkleLate {
+  transform-origin: 4px 20px;
+}
+
+.leaves {
+  transform-origin: 15px 9px;
+}
+
+.hand {
+  transform-origin: 12px 14px;
+}
+
+.spoon {
+  transform-origin: 19.5px 12px;
+}
+
+/* The coin only shows while it falls: at rest, and with reduced motion, the wallet is Lucide's. */
+.coin {
+  opacity: 0;
+}
+
+@keyframes star {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: scale(0.82) rotate(12deg);
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+  50% {
+    opacity: 0.2;
+    transform: scale(0.5);
+  }
+}
+
+@keyframes leaves {
+  0%,
+  40%,
+  100% {
+    transform: none;
+  }
+  10% {
+    transform: rotate(-14deg);
+  }
+  20% {
+    transform: rotate(12deg);
+  }
+  30% {
+    transform: rotate(-6deg);
+  }
+}
+
+/* A small filled coin drops onto the wallet's top edge (y 2 → 4) and fades into it. */
+@keyframes coin {
+  0% {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(2px);
+  }
+  55%,
+  100% {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+@keyframes steam {
+  0% {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes spoon {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: rotate(-18deg);
   }
 }
 

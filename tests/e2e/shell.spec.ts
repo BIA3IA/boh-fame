@@ -13,7 +13,7 @@ test.describe("AC-01 responsive home without login", () => {
     test(`usable at ${vp.width}px`, async ({ page }) => {
       await page.setViewportSize(vp);
       await page.goto("/");
-      await expect(page.getByRole("heading", { level: 1, name: /Hai fame/ })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: /Cosa mangiamo/ })).toBeVisible();
       const cta = page.getByRole("link", { name: "Troviamo qualcosa" });
       await expect(cta).toBeVisible();
 
