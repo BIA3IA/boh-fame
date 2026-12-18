@@ -1549,3 +1549,36 @@ Due decisioni cambiano quello che c'è oggi, quando arriverà il codice:
 
 Il codice non cambia con questo documento: i passi per arrivarci senza rompere niente sono nel
 §11.
+
+## La spesa: dai pasti al conto (18/12/2026)
+
+Progetto dell'issue #40, prima del codice: [`algoritmi/spesa.md`](algoritmi/spesa.md). Dai pasti
+scelti (una settimana del calendario, #29) a cosa comprare, dove e quanto costa. Usa il catalogo
+di alimenti e unità (#38) e la condivisione in casa (#43).
+
+- **Le scelte** (§13 del documento) le ha prese l'agente il 18/12/2026, **su delega della
+  proprietaria**. Si possono ancora cambiare:
+  - un negozio solo; due solo se si risparmiano almeno 5 € e i due negozi distano al massimo 1 km;
+  - il prodotto più economico che va bene, ma la marca scelta si ricorda (per alimento e catena);
+  - dopo Esselunga: Aldi, poi Penny e Lidl. Le fonti di sole offerte (Penny, Lidl, Eurospin)
+    valgono solo sopra un prezzo pieno di un'altra fonte, mai come unico prezzo;
+  - Esselunga: API del sito (decisione già presa dalla proprietaria), ma la fonte resta
+    `evaluating` finché la proprietaria stessa non confronta 20 prodotti con il suo negozio dopo
+    aver verificato il suo indirizzo (spec §11.8). Gli agenti non possono farlo. Se i prezzi
+    coincidono con quelli del negozio predefinito letto dall'adapter, la fonte si accende come
+    «Esselunga online»; se no, resta spenta;
+  - quantità ignote in dispensa: si chiede, e una domanda saltata lascia la riga senza prezzo;
+  - le scelte di marca sono di chi possiede la lista (persona o casa);
+  - carte fedeltà per catena, nell'account;
+  - i pasti del calendario non ancora cucinati prenotano la loro parte di dispensa;
+  - un prezzo online usato per un negozio fisico è indicativo.
+- **Scostamenti dalla spec** che il documento propone:
+  - i pasti del calendario prenotano la dispensa, mentre in R1 la spec non prenota mai (§10.4);
+  - per la spesa divisa una soglia di risparmio e una distanza massima al posto di un costo degli
+    spostamenti esplicito (§17.2);
+  - un prodotto o una marca scelti dall'utente vengono prima del costo, come nell'ordine della
+    spec §9.6; la spec §12.3 li mette solo come spareggio;
+  - Esselunga si confronta con il negozio della proprietaria, non con il negozio predefinito
+    `SULT` letto dall'adapter (§11.8 chiede lo stesso contesto): vale solo se i prezzi coincidono.
+- **Cose da correggere nel codice** trovate scrivendo il documento: appendice A.10.
+- Ogni passo dell'implementazione aggiunge qui la sua voce, con gli scostamenti dal documento.
