@@ -22,6 +22,7 @@ const recipe: RecipeDetail = {
   times: { prepMinutes: 5, cookMinutes: 10, restMinutes: null, activeMinutes: null, totalMinutes: null, totalIsDerived: false },
   yield: { raw: "2 persone", kind: "servings", value: "2" },
   ingredientCount: 2,
+  dietary: null,
   version: 3,
   currentVersion: version,
   shownVersion: version,

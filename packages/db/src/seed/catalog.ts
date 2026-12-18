@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   ATTRIBUTE_LABELS,
+  Allergen,
   Attribute,
   CATEGORY_LABELS,
   Category,
@@ -32,6 +33,10 @@ const IngredientSeed = z.array(
     /** Months in season (1–12), only for seasonal fruit and vegetables (docs/decisions.md «La ricetta di oggi»). */
     season: z.array(z.int().min(1).max(12)).min(1).max(11).optional(),
     aliases: z.array(z.string()),
+    /** Reviewed allergens (Reg. UE 1169/2011); missing = not reviewed yet, so unknown. */
+    allergens: z.array(Allergen).optional(),
+    /** Generic products often made with these ("may contain"). */
+    mayContain: z.array(Allergen).default([]),
   }),
 );
 
@@ -82,11 +87,25 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
   for (const item of items) {
     const [row] = await db
       .insert(s.ingredients)
-      .values({ key: item.key, canonicalName: item.name, baseDimension: item.dimension, seasonMonths: season(item.season) })
+      .values({
+        key: item.key,
+        canonicalName: item.name,
+        baseDimension: item.dimension,
+        seasonMonths: season(item.season),
+        allergens: item.allergens ?? null,
+        mayContain: item.mayContain,
+      })
       .onConflictDoUpdate({
         target: s.ingredients.key,
         // A season removed from the file is removed here too: no season is neutral.
-        set: { canonicalName: item.name, baseDimension: item.dimension, seasonMonths: season(item.season), updatedAt: sql`now()` },
+        set: {
+          canonicalName: item.name,
+          baseDimension: item.dimension,
+          seasonMonths: season(item.season),
+          allergens: item.allergens ?? null,
+          mayContain: item.mayContain,
+          updatedAt: sql`now()`,
+        },
       })
       .returning({ id: s.ingredients.id });
     const aliases = [...new Set([item.name, ...item.aliases].map((a) => a.toLowerCase().trim()))];

@@ -3,6 +3,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { CalendarHeart, ChevronLeft, ChevronRight, Heart, Leaf } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { api } from "../../lib/api.ts";
@@ -125,9 +126,9 @@ export function TodayCarousel({ picks }: { picks: TodayPick[] }) {
           </li>
         ))}
       </ul>
-      <Link to="/ricette" className={styles.all}>
-        Tutte le ricette →
-      </Link>
+      <ButtonLink to="/ricette" variant="secondary" className={styles.all}>
+        Tutte le ricette
+      </ButtonLink>
     </section>
   );
 }

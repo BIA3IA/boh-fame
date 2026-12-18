@@ -1,5 +1,5 @@
 {
-  "id": "a808609d-a7cc-4de8-b5b8-54462577a4e0",
+  "id": "703955ac-e7b1-4457-bb9c-1a872168bdd6",
   "prevId": "06a72792-95a7-4829-96ca-452700849d25",
   "version": "7",
   "dialect": "postgresql",
@@ -286,6 +286,73 @@
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.avoided_ingredients": {
+      "name": "avoided_ingredients",
+      "schema": "",
+      "columns": {
+        "principal_id": {
+          "name": "principal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ingredient_id": {
+          "name": "ingredient_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "avoided_ingredients_principal_id_principals_id_fk": {
+          "name": "avoided_ingredients_principal_id_principals_id_fk",
+          "tableFrom": "avoided_ingredients",
+          "tableTo": "principals",
+          "columnsFrom": [
+            "principal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "avoided_ingredients_ingredient_id_ingredients_id_fk": {
+          "name": "avoided_ingredients_ingredient_id_ingredients_id_fk",
+          "tableFrom": "avoided_ingredients",
+          "tableTo": "ingredients",
+          "columnsFrom": [
+            "ingredient_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "avoided_ingredients_principal_id_ingredient_id_pk": {
+          "name": "avoided_ingredients_principal_id_ingredient_id_pk",
+          "columns": [
+            "principal_id",
+            "ingredient_id"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -1266,11 +1333,20 @@
           "notNull": true,
           "default": "'{}'::jsonb"
         },
-        "season_months": {
-          "name": "season_months",
-          "type": "integer[]",
+        "allergens": {
+          "name": "allergens",
+          "type": "allergen[]",
+          "typeSchema": "public",
           "primaryKey": false,
           "notNull": false
+        },
+        "may_contain": {
+          "name": "may_contain",
+          "type": "allergen[]",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::allergen[]"
         },
         "created_at": {
           "name": "created_at",
@@ -2182,6 +2258,14 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'system'"
+        },
+        "allergens": {
+          "name": "allergens",
+          "type": "allergen[]",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::allergen[]"
         },
         "version": {
           "name": "version",
@@ -7087,6 +7171,26 @@
         "approved",
         "pending",
         "rejected"
+      ]
+    },
+    "public.allergen": {
+      "name": "allergen",
+      "schema": "public",
+      "values": [
+        "glutine",
+        "latte",
+        "uova",
+        "frutta_a_guscio",
+        "arachidi",
+        "soia",
+        "pesce",
+        "crostacei",
+        "molluschi",
+        "sedano",
+        "senape",
+        "sesamo",
+        "solfiti",
+        "lupini"
       ]
     },
     "public.availability": {

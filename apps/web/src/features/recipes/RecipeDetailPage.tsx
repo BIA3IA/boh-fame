@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, CookingPot, ExternalLink, Heart, Pencil, Settings2, Tags, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { DietaryNotice } from "../../components/dietary/Dietary.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
@@ -482,6 +483,8 @@ export function RecipeDetailPage() {
       ) : null}
 
       <Times r={r} />
+
+      <DietaryNotice check={r.dietary} />
 
       <section aria-label="Azioni" className={styles.mainActions}>
         <ButtonLink to={cookHref} variant="accent" size="large">

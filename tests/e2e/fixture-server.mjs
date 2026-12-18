@@ -37,14 +37,19 @@ const pageFor = (path) => (/^\/E2E-Pasta-al-pomodoro[\w-]*\.html$/.test(path) ? 
 
 // TikTok stand-ins: a share short link that redirects to a video, and the
 // public oEmbed answer for it (only the caption, the author and the embed).
-// /ZSE2E<digits>/ leads to a video of its own, so each run can import a new one.
+// /ZSE2E<digits>/ leads to a video of its own, so each run can import a new one;
+// /ZSE2EV<digits>/ to one whose caption says only «la ricetta è nel video»
+// (the voice of the video: tests/e2e/tiktok-voice.spec.ts).
 const TIKTOK_VIDEO = "https://www.tiktok.com/@cuoca.e2e/video/7300000000000000042";
 const tiktokRedirect = (path) => {
   if (path === "/ZSE2Etest/") return TIKTOK_VIDEO;
+  const v = /^\/ZSE2EV(\d{1,12})\/$/.exec(path);
+  if (v) return `https://www.tiktok.com/@cuoca.e2e/video/7301${v[1].padStart(15, "0")}`;
   const m = /^\/ZSE2E(\d{1,12})\/$/.exec(path);
   return m ? `https://www.tiktok.com/@cuoca.e2e/video/7300${m[1].padStart(15, "0")}` : undefined;
 };
-const isE2EVideo = (url) => /^https:\/\/www\.tiktok\.com\/@cuoca\.e2e\/video\/7300\d{15}$/.test(url ?? "");
+const isE2EVideo = (url) => /^https:\/\/www\.tiktok\.com\/@cuoca\.e2e\/video\/730[01]\d{15}$/.test(url ?? "");
+const SPOKEN_CAPTION = "Pasta al limone 🍋 la ricetta è tutta nel video!\n\n#ricetta #primi";
 const tiktokOEmbed = {
   version: "1.0",
   type: "video",
@@ -67,7 +72,9 @@ function tiktok(req, res, host, path, query) {
   }
   if (host === "www.tiktok.com" && path === "/oembed") {
     const target = new URLSearchParams(query).get("url");
-    if (isE2EVideo(target)) res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ...tiktokOEmbed, embed_product_id: target.split("/").pop() }));
+    if (isE2EVideo(target)) res.writeHead(200, { "content-type": "application/json" }).end(
+        JSON.stringify({ ...tiktokOEmbed, ...(target.includes("/video/7301") ? { title: SPOKEN_CAPTION } : {}), embed_product_id: target.split("/").pop() }),
+      );
     else res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ code: 400, message: "Something went wrong" }));
     return true;
   }

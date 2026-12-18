@@ -65,12 +65,32 @@ export const sessions = pgTable(
 
 export const theme = pgEnum("theme", ["system", "dark", "light"]);
 
+/** Reg. (UE) 1169/2011, allegato II; the same list as ALLERGEN_KEYS in @boh/contracts. */
+export const allergen = pgEnum("allergen", [
+  "glutine",
+  "latte",
+  "uova",
+  "frutta_a_guscio",
+  "arachidi",
+  "soia",
+  "pesce",
+  "crostacei",
+  "molluschi",
+  "sedano",
+  "senape",
+  "sesamo",
+  "solfiti",
+  "lupini",
+]);
+
 export const preferences = pgTable("preferences", {
   principalId: uuid("principal_id")
     .primaryKey()
     .references(() => principals.id, { onDelete: "cascade" }),
   locale: text("locale").notNull().default("it-IT"),
   theme: theme("theme").notNull().default("system"),
+  /** Allergies of an account (spec §9.7, §19.2 private_constraints): hard, private. */
+  allergens: allergen("allergens").array().notNull().default(sql`'{}'::allergen[]`),
   version: version(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -254,6 +274,13 @@ export const ingredients = pgTable("ingredients", {
   baseDimension: dimension("base_dimension"),
   attributes: jsonb("attributes").notNull().default(sql`'{}'::jsonb`),
   /**
+   * Safety metadata (spec §19.3): the allergens it contains. null = not reviewed,
+   * so unknown: a recipe with it is never "compatible" with an allergy.
+   */
+  allergens: allergen("allergens").array(),
+  /** "May contain": generic products that are often made with it (olio di semi → arachidi). */
+  mayContain: allergen("may_contain").array().notNull().default(sql`'{}'::allergen[]`),
+  /**
    * Months (1–12) when this fruit or vegetable is in season in Italy, curated by hand in the seed.
    * Null when it has no season (pantry staples) or nobody wrote one: unknown stays neutral in
    * the picks of the day (docs/decisions.md «La ricetta di oggi»).
@@ -262,6 +289,21 @@ export const ingredients = pgTable("ingredients", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/** Catalogue ingredients an account does not eat (spec §9.7): a hard constraint, private. */
+export const avoidedIngredients = pgTable(
+  "avoided_ingredients",
+  {
+    principalId: uuid("principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.principalId, t.ingredientId] })],
+);
 
 /**
  * Reviewed synonyms. The same alias may point to several ingredients: that is an
@@ -541,6 +583,12 @@ export const recipeDrafts = pgTable(
     existingRecipeId: uuid("existing_recipe_id").references(() => recipes.id, { onDelete: "set null" }),
     committedRecipeId: uuid("committed_recipe_id").references(() => recipes.id, { onDelete: "set null" }),
     status: recipeDraftStatus("status").notNull().default("ready"),
+    /**
+     * The words heard in a video uploaded during review (TikTok, docs/algoritmi/import.md §7):
+     * status, the transcriber's audio id while it exists, the cleaned transcript and what the
+     * merge took. Lives and dies with the draft; never copied into the recipe.
+     */
+    transcription: jsonb("transcription"),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -549,6 +597,24 @@ export const recipeDrafts = pgTable(
     uniqueIndex("recipe_drafts_item_uq").on(t.importItemId),
     index("recipe_drafts_owner_idx").on(t.ownerPrincipalId, t.updatedAt),
   ],
+);
+
+/**
+ * One row per video whose audio was extracted, for the limit of 10 a day per account
+ * (docs/algoritmi/import.md §7.4): counted in the database, so a restart does not reset
+ * it. Who and when only; the retention job deletes rows after 2 days.
+ */
+export const videoUploads = pgTable(
+  "video_uploads",
+  {
+    id: id(),
+    ownerPrincipalId: uuid("owner_principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    draftId: uuid("draft_id").references(() => recipeDrafts.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("video_uploads_owner_idx").on(t.ownerPrincipalId, t.createdAt)],
 );
 
 // ---------------------------------------------------------------------------

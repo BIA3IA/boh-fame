@@ -11,8 +11,9 @@ const VIDEO = `https://www.tiktok.com/@cuoca.e2e/video/7300${RUN.padStart(15, "0
 
 test("TikTok link → draft from the caption → public recipe crediting the video", async ({ page }) => {
   await signIn(page, "/importa");
-  await expect(page.getByText(/Per TikTok incolla il link del video/)).toBeVisible();
-  await page.getByLabel("Incolla i link").fill(SHORT);
+  const tiktok = page.getByRole("region", { name: "Da dove si importa" }).getByRole("listitem").filter({ hasText: "TikTok" });
+  await expect(tiktok.getByText(/Il link del video, anche quello corto di «Condividi»/)).toBeVisible();
+  await page.getByLabel("Incolla il link").fill(SHORT);
   await page.getByRole("button", { name: "Importa", exact: true }).click();
 
   const review = page.getByRole("link", { name: /Controlla e salva: Crema al caffè/ });
@@ -29,7 +30,8 @@ test("TikTok link → draft from the caption → public recipe crediting the vid
 
   await page.getByRole("button", { name: "Salva nel catalogo" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /Crema al caffè/ })).toBeVisible();
-  await expect(page.getByText(/Da TikTok · @cuoca\.e2e · video originale · importata da te/)).toBeVisible();
+  await expect(page.getByText(/Da TikTok · @cuoca\.e2e · importata da te/)).toBeVisible();
   await expect(page.getByText("Pubblica", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "video originale" })).toHaveAttribute("href", VIDEO);
+  // The link to the video sits in «Fonte e crediti», not in the line under the title.
+  await expect(page.getByRole("link", { name: "Guarda il video originale" })).toHaveAttribute("href", VIDEO);
 });

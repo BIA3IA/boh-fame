@@ -14,7 +14,15 @@ export const ORIGIN = "http://localhost:5173";
  * and parallel worktrees never share state.
  */
 export async function createTestContext(
-  options: { demoMode?: boolean; catalog?: boolean; env?: Record<string, string>; oidc?: Deps["oidc"]; now?: () => Date; places?: Deps["places"] } = {},
+  options: {
+    demoMode?: boolean;
+    catalog?: boolean;
+    env?: Record<string, string>;
+    oidc?: Deps["oidc"];
+    now?: () => Date;
+    places?: Deps["places"];
+    transcriber?: Deps["transcriber"];
+  } = {},
 ) {
   const adminUrl = process.env.TEST_DATABASE_URL;
   if (!adminUrl) throw new Error("TEST_DATABASE_URL non impostata: eval \"$(scripts/dev-env.sh)\"");
@@ -45,7 +53,7 @@ export async function createTestContext(
     TRUST_PROXY: "true",
     ...options.env,
   });
-  const app = createApp({ config, db, ...(options.oidc !== undefined ? { oidc: options.oidc } : {}), ...(options.now ? { now: options.now } : {}), ...(options.places ? { places: options.places } : {}) });
+  const app = createApp({ config, db, ...(options.oidc !== undefined ? { oidc: options.oidc } : {}), ...(options.now ? { now: options.now } : {}), ...(options.places ? { places: options.places } : {}), ...(options.transcriber !== undefined ? { transcriber: options.transcriber } : {}) });
 
   return {
     app,
@@ -108,12 +116,20 @@ export class Client {
   }
 
   async req(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
+    return this.send(method, path, body === undefined ? undefined : JSON.stringify(body), body === undefined ? headers : { ...headers, "content-type": "application/json" });
+  }
+
+  /** A raw body (a video upload), sent as the browser would. */
+  async upload(path: string, bytes: Uint8Array, contentType = "video/mp4") {
+    return this.send("POST", path, bytes, { "content-type": contentType, "content-length": String(bytes.length) });
+  }
+
+  private async send(method: string, path: string, body: string | Uint8Array | undefined, headers: Record<string, string>) {
     const h: Record<string, string> = { ...headers };
     if (this.jar.size && !("cookie" in h)) h.cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join("; ");
     if (method !== "GET" && !("origin" in h)) h.origin = ORIGIN;
     if (!("x-forwarded-for" in h)) h["x-forwarded-for"] = this.ip;
-    if (body !== undefined) h["content-type"] = "application/json";
-    const res = await this.app.request(`/api/v1${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await this.app.request(`/api/v1${path}`, { method, headers: h, body: body as RequestInit["body"] });
     for (const set of res.headers.getSetCookie()) {
       const pair = set.split(";")[0]!;
       const eq = pair.indexOf("=");

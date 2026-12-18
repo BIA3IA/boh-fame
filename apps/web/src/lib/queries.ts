@@ -2,12 +2,13 @@ import type {
   AppMeta,
   CookingProgress,
   CookingRecordList,
+  DietaryProfile,
   ShoppingList,
   ShoppingListSummary,
   BasicIngredients,
   ImportBatch,
   ImportBatchList,
-  ImportSelectionList,
+  ImportedRecipeList,
   IngredientSuggestResponse,
   Me,
   PantryDetail,
@@ -42,8 +43,8 @@ export const queryKeys = {
   favorites: ["recipes", "favorites"] as const,
   /** Under "recipes": editing, deleting or saving a recipe refreshes the home's picks too. */
   today: ["recipes", "today"] as const,
+  importedRecipes: ["recipes", "imported"] as const,
   imports: ["imports"] as const,
-  importSelections: ["imports", "selections"] as const,
   importBatch: (id: string) => ["imports", "batch", id] as const,
   draft: (id: string) => ["drafts", id] as const,
   search: ["search"] as const,
@@ -52,6 +53,7 @@ export const queryKeys = {
   list: (id: string) => ["lists", id] as const,
   cookingRecords: ["cooking-records"] as const,
   progress: (versionId: string) => ["cooking-progress", versionId] as const,
+  dietary: ["me", "dietary"] as const,
 };
 
 export const metaQuery = queryOptions({
@@ -130,15 +132,16 @@ export const favoritesQuery = queryOptions({
   queryFn: ({ signal }) => api<RecipeList>("/favorites", { signal }),
 });
 
-export const importSelectionsQuery = queryOptions({
-  queryKey: queryKeys.importSelections,
-  queryFn: ({ signal }) => api<ImportSelectionList>("/recipe-imports/selections", { signal }),
-  staleTime: 5 * 60_000,
-});
-
+/** The account's latest import batches («Da finire» lists those with work left). */
 export const importBatchesQuery = queryOptions({
   queryKey: queryKeys.imports,
   queryFn: ({ signal }) => api<ImportBatchList>("/recipe-imports", { signal }),
+});
+
+/** The account's last imported recipes («Importa»): under "recipes", so saving or deleting one refreshes it. */
+export const importedRecipesQuery = queryOptions({
+  queryKey: queryKeys.importedRecipes,
+  queryFn: ({ signal }) => api<ImportedRecipeList>("/recipe-imports/recipes?limit=3", { signal }),
 });
 
 /**
@@ -240,3 +243,16 @@ export const progressQuery = (versionId: string) =>
     },
     staleTime: Infinity,
   });
+
+/** Allergies and foods not eaten: accounts only. A visitor reads an empty profile, never an error. */
+export const dietaryQuery = queryOptions({
+  queryKey: queryKeys.dietary,
+  queryFn: async ({ signal }): Promise<DietaryProfile> => {
+    try {
+      return await api<DietaryProfile>("/me/dietary", { signal });
+    } catch (err) {
+      if (noAccount(err)) return { allergens: [], avoidedIngredients: [] };
+      throw err;
+    }
+  },
+});

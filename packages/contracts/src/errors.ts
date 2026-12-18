@@ -25,6 +25,13 @@ export const ErrorCode = z.enum([
   "ALREADY_IMPORTED",
   /** 409: the same recipe is already public (same source page, or same title); details carry its id. */
   "DUPLICATE_RECIPE",
+  // Video added to a TikTok draft (docs/algoritmi/import.md §7)
+  /** 413: over VideoLimits.maxBytes. */
+  "VIDEO_TOO_LARGE",
+  /** 415: not an MP4, MOV or WebM file (checked on the first bytes), or no audio track. */
+  "VIDEO_UNSUPPORTED",
+  /** 422: longer than VideoLimits.maxSeconds. */
+  "VIDEO_TOO_LONG",
   // Rooms / quotes
   "QUOTE_CHANGED",
   "ROOM_FULL",

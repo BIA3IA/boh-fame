@@ -229,14 +229,9 @@ img.picture {
   color: var(--primary);
 }
 
+/* A secondary button like the others on the site, left-aligned under the carousel in line with the heading. */
 .all {
   justify-self: start;
-  font-weight: var(--weight-strong);
-  text-decoration: none;
-}
-
-.all:hover {
-  text-decoration: underline;
 }
 
 @media (min-width: 960px) {

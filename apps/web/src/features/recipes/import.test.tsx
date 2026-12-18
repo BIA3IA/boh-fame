@@ -1,10 +1,13 @@
-import type { ImportBatch, ImportSelectionList, Me, RecipeDraft, SourceRegistry } from "@boh/contracts";
+import type { ImportBatch, ImportedRecipeList, ImportSelectionList, Me, RecipeDraft, RecipeInput, RecipeSummary, SourceRegistry } from "@boh/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
+
+const upload = vi.hoisted(() => ({ fn: vi.fn() }));
+vi.mock("../../lib/upload.ts", () => ({ uploadFile: (...args: unknown[]) => upload.fn(...args) }));
 
 const BATCH = "11111111-1111-4111-8111-111111111111";
 const ACCOUNT_ME: Me = {
@@ -34,18 +37,36 @@ const sources: SourceRegistry = {
   ],
   priceProviders: [],
 };
-const selections: ImportSelectionList = {
-  items: [
-    {
-      key: "giallozafferano-classici",
-      title: "I grandi classici di GialloZafferano",
-      description: "Una selezione di prova.",
-      sourceName: "GialloZafferano",
-      available: true,
-      recipes: [{ title: "Piatto di prova", url: "https://ricette.giallozafferano.it/Prova.html" }],
-    },
-  ],
+const tiktok = {
+  ...sources.recipeSources[0]!,
+  id: "77777777-7777-4777-8777-777777777777",
+  key: "tiktok",
+  name: "TikTok",
+  allowedHosts: ["www.tiktok.com", "vm.tiktok.com"],
+  parserVersion: "tiktok-1",
 };
+sources.recipeSources.push(tiktok);
+const summary = (n: number, over: Partial<RecipeSummary> = {}): RecipeSummary => ({
+  id: `8888888${n}-8888-4888-8888-888888888888`,
+  slug: `importata-${n}`,
+  title: `Importata ${n}`,
+  description: null,
+  visibility: "public",
+  status: "ready",
+  isOwn: true,
+  isFavorite: false,
+  attribution: { sourceKey: "giallozafferano", sourceName: "GialloZafferano", author: "Autrice Finta", url: `https://ricette.giallozafferano.it/Importata-${n}.html` },
+  imageUrl: null,
+  imageAlt: null,
+  categories: ["primi"],
+  difficulty: "easy",
+  times: { prepMinutes: 10, cookMinutes: 20, restMinutes: null, activeMinutes: null, totalMinutes: 30, totalIsDerived: false },
+  yield: { raw: "4 persone", kind: "servings", value: "4" },
+  ingredientCount: 3,
+  dietary: null,
+  ...over,
+});
+const imported: ImportedRecipeList = { items: [summary(4), summary(3, { imageUrl: "https://img.example.it/foto.jpg", imageAlt: "Importata 3" }), summary(2)], total: 4 };
 const item = (over: Partial<ImportBatch["items"][number]>): ImportBatch["items"][number] => ({
   id: crypto.randomUUID(),
   position: 0,
@@ -102,6 +123,8 @@ const draft: RecipeDraft = {
   importedAt: new Date().toISOString(),
   batchId: BATCH,
   video: null,
+  transcript: null,
+  videoUpload: null,
 };
 
 const videoDraft: RecipeDraft = {
@@ -140,7 +163,7 @@ function renderAt(path: string, override?: (url: string, method: string) => Resp
       // Imports and drafts need an account (docs/decisions.md, «Cosa serve l'account»).
       if (url.endsWith("/me")) return json(ACCOUNT_ME);
       if (url.endsWith("/sources")) return json(sources);
-      if (url.endsWith("/recipe-imports/selections")) return json(selections);
+      if (url.endsWith("/recipe-imports/recipes?limit=3")) return json(imported);
       if (url.endsWith("/recipe-imports")) return json({ items: [] });
       if (url.endsWith(`/recipe-imports/${BATCH}`)) return json(batch);
       if (url.endsWith(`/recipe-drafts/${DRAFT}`)) return json(draft);
@@ -160,20 +183,97 @@ function renderAt(path: string, override?: (url: string, method: string) => Resp
 }
 
 afterEach(() => vi.unstubAllGlobals());
+// jsdom does not scroll: starting an import scrolls to its progress.
+Element.prototype.scrollIntoView = () => {};
 
 describe("/importa", () => {
-  it("offers pasting links, the curated selection and manual entry", async () => {
-    renderAt("/importa");
+  it("takes one link at a time, lists where links come from, and offers manual entry", async () => {
+    const calls = renderAt("/importa", (url, method) =>
+      url.endsWith("/sessions/guest") ? json(ACCOUNT_ME) : url.endsWith("/recipe-imports") && method === "POST" ? json(batch, 202) : undefined,
+    );
     expect(await screen.findByRole("heading", { level: 1, name: "Boh, importa ricette" })).toBeInTheDocument();
-    expect(await screen.findByText("GialloZafferano", { selector: "strong" })).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Importa la selezione consigliata" })).toBeEnabled();
+    // One block per importable source, then the others.
+    const where = await screen.findByRole("region", { name: "Da dove si importa" });
+    const rows = within(where).getAllByRole("listitem");
+    expect(within(where).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["GialloZafferano", "TikTok", "Altri siti"]);
+    expect(within(rows[1]!).getByText(/anche quello corto di «Condividi»/)).toBeInTheDocument();
+    // The curated selection is no longer offered here (issue #31).
+    expect(screen.queryByText(/Non sai da dove partire/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /selezione consigliata/ })).toBeNull();
+    expect(calls.some((c) => c.url.endsWith("/recipe-imports/selections"))).toBe(false);
     expect(screen.getByRole("link", { name: "Nuova ricetta" })).toHaveAttribute("href", "/ricette/nuova");
+    expect(screen.getByRole("heading", { name: "Scrivila tu" })).toBeInTheDocument();
+
+    // A single-line field, not a textarea.
+    const field = screen.getByLabelText("Incolla il link");
+    expect(field.tagName).toBe("INPUT");
+    expect(document.querySelector("textarea")).toBeNull();
     const importButton = screen.getByRole("button", { name: "Importa" });
     expect(importButton).toBeDisabled();
-    const area = screen.getByLabelText("Incolla i link");
-    await userEvent.type(area, "https://ricette.giallozafferano.it/A.html{enter}https://ricette.giallozafferano.it/B.html");
-    expect(screen.getByText("2 link")).toBeInTheDocument();
-    expect(importButton).toBeEnabled();
+    await userEvent.type(field, "https://ricette.giallozafferano.it/A.html https://ricette.giallozafferano.it/B.html");
+    expect(screen.getByText("Un link alla volta: lascia solo il primo.")).toBeInTheDocument();
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(importButton).toBeDisabled();
+    // Line breaks dropped by the browser glue the links together: still two.
+    await userEvent.clear(field);
+    await userEvent.type(field, "https://ricette.giallozafferano.it/A.htmlhttps://vm.tiktok.com/B/");
+    expect(screen.getByText("Un link alla volta: lascia solo il primo.")).toBeInTheDocument();
+    expect(importButton).toBeDisabled();
+    await userEvent.clear(field);
+    await userEvent.type(field, "  https://ricette.giallozafferano.it/A.html {enter}");
+    expect(await screen.findByRole("heading", { name: "La tua importazione" })).toBeInTheDocument();
+    const sent = calls.find((c) => c.url.endsWith("/recipe-imports") && c.method === "POST")!;
+    expect(sent.body).toEqual({ urls: ["https://ricette.giallozafferano.it/A.html"] });
+    expect(field).toHaveValue("");
+  });
+
+  it("shows the last 3 imported recipes as cards, with «Vedi tutte» when there are more", async () => {
+    renderAt("/importa");
+    const recent = await screen.findByRole("region", { name: "Le ultime che hai importato" });
+    const cards = within(recent).getAllByRole("listitem");
+    expect(cards).toHaveLength(3);
+    expect(within(cards[0]!).getByRole("link", { name: "Importata 4" })).toHaveAttribute("href", "/ricette/88888884-8888-4888-8888-888888888888/importata-4");
+    expect(within(cards[1]!).getByRole("img", { name: "Importata 3" })).toHaveAttribute("src", "https://img.example.it/foto.jpg");
+    expect(within(recent).getByRole("link", { name: "Vedi tutte" })).toHaveAttribute("href", "/ricette?mie=1");
+    expect(screen.queryByText("Importazioni recenti")).toBeNull();
+  });
+
+  it("links back to imports with drafts to check or pages still being read, and only those", async () => {
+    const summaryOf = (id: string, status: ImportBatch["status"], ready: number, pending = 0) => ({
+      id,
+      status,
+      selection: null,
+      createdAt: new Date().toISOString(),
+      counts: { total: 2, pending, ready, imported: 2 - ready - pending, duplicate: 0, failed: 0, cancelled: 0 },
+    });
+    const TO_CHECK = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const RUNNING = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const DONE = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    renderAt("/importa", (url, method) =>
+      url.endsWith("/recipe-imports") && method === "GET"
+        ? json({ items: [summaryOf(TO_CHECK, "done", 1), summaryOf(RUNNING, "running", 0, 2), summaryOf(DONE, "done", 0)] })
+        : undefined,
+    );
+    const pending = await screen.findByRole("region", { name: "Da finire" });
+    const links = within(pending).getAllByRole("link");
+    expect(links.map((l) => l.getAttribute("href"))).toEqual([`/importa?lotto=${TO_CHECK}`, `/importa?lotto=${RUNNING}`]);
+    expect(links[0]).toHaveTextContent("1 da controllare");
+    expect(links[1]).toHaveTextContent("La sto leggendo…");
+  });
+
+  it("hides «Vedi tutte» when every import is on the page", async () => {
+    renderAt("/importa", (url) => (url.endsWith("/recipe-imports/recipes?limit=3") ? json({ items: [summary(1)], total: 1 }) : undefined));
+    const recent = await screen.findByRole("region", { name: "Le ultime che hai importato" });
+    expect(within(recent).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(recent).queryByRole("link", { name: "Vedi tutte" })).toBeNull();
+  });
+
+  it("leaves the section out before the first import", async () => {
+    const calls = renderAt("/importa", (url) => (url.endsWith("/recipe-imports/recipes?limit=3") ? json({ items: [], total: 0 }) : undefined));
+    expect(await screen.findByLabelText("Incolla il link")).toBeInTheDocument();
+    await screen.findByRole("region", { name: "Da dove si importa" });
+    expect(calls.some((c) => c.url.endsWith("/recipe-imports/recipes?limit=3"))).toBe(true);
+    expect(screen.queryByRole("region", { name: "Le ultime che hai importato" })).toBeNull();
   });
 
   it("shows each item's state in plain words, with the right action", async () => {
@@ -203,8 +303,8 @@ describe("/importa", () => {
     renderAt("/importa", (url, method) =>
       url.endsWith("/sessions/guest") ? json(ACCOUNT_ME) : url.endsWith("/recipe-imports") && method === "POST" ? duplicate() : undefined,
     );
-    const area = await screen.findByLabelText("Incolla i link");
-    await userEvent.type(area, "https://ricette.giallozafferano.it/Torta.html");
+    const field = await screen.findByLabelText("Incolla il link");
+    await userEvent.type(field, "https://ricette.giallozafferano.it/Torta.html");
     await userEvent.click(screen.getByRole("button", { name: "Importa" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/C'è già: apri la ricetta «Torta di tutti»/);
@@ -248,6 +348,132 @@ describe("/importazioni/:draftId for a TikTok video", () => {
     expect(screen.getByText(/ricetta nel video!/)).toBeInTheDocument();
     expect(screen.getByText(/il video resta sulla piattaforma/)).toBeInTheDocument();
     expect(document.querySelector("video, iframe")).toBeNull();
+    // The voice feature is off on this server: nothing about it shows.
+    expect(screen.queryByText("La ricetta è detta nel video?")).toBeNull();
+  });
+});
+
+describe("/importazioni/:draftId: the voice of a TikTok video", () => {
+  const LIMITS = { maxBytes: 100 * 1024 * 1024, maxSeconds: 180 };
+  const transcript = (over: Partial<NonNullable<RecipeDraft["transcript"]>>): NonNullable<RecipeDraft["transcript"]> => ({
+    status: "queued",
+    videoSeconds: 42,
+    preview: null,
+    text: null,
+    message: null,
+    filled: [],
+    missing: [],
+    conflicts: [],
+    needsCheck: false,
+    ...over,
+  });
+  const canUpload: RecipeDraft = { ...videoDraft, videoUpload: { allowed: true, reason: null, uploadsLeftToday: 10, ...LIMITS } };
+  const listening: RecipeDraft = { ...canUpload, transcript: transcript({ status: "queued" }), videoUpload: { ...canUpload.videoUpload!, allowed: false, reason: "Stiamo già ascoltando un video." } };
+  const ready: RecipeDraft = { ...listening, transcript: transcript({ status: "ready", preview: "Ciao a tutti, oggi pasta al limone. Vi servono 320 g di spaghetti…" }) };
+  const applied: RecipeDraft = {
+    ...ready,
+    version: 1,
+    recipe: { ...(videoDraft.recipe as RecipeInput), ingredients: [{ ...(videoDraft.recipe as RecipeInput).ingredients[0]!, rawText: "320 g di spaghetti", name: "spaghetti", quantityMin: "320", quantityMax: "320" }] },
+    transcript: transcript({
+      status: "applied",
+      text: "Ciao a tutti, oggi pasta al limone. Vi servono 320 g di spaghetti e 2 limoni.",
+      filled: ["ingredients"],
+      missing: ["2 limoni"],
+      needsCheck: true,
+    }),
+  };
+
+  const at = (d: RecipeDraft) => (url: string, method: string) => (url.endsWith(`/recipe-drafts/${VIDEO_DRAFT}`) && method === "GET" ? json(d) : undefined);
+
+  afterEach(() => upload.fn.mockReset());
+
+  it("offers adding the saved video, with the limits and what is deleted when", async () => {
+    let current = canUpload;
+    upload.fn.mockImplementation(async (_path: string, _file: File, onProgress: (n: number) => void) => {
+      onProgress(0.5);
+      current = listening;
+      return listening;
+    });
+    renderAt(`/importazioni/${VIDEO_DRAFT}`, (url, method) => at(current)(url, method));
+    expect(await screen.findByRole("heading", { name: "La ricetta è detta nel video?" }, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByText(/Al massimo 3 minuti e 100 MB/)).toBeInTheDocument();
+    expect(screen.getByText(/Il video si cancella appena ne abbiamo tolto l'audio/)).toBeInTheDocument();
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await userEvent.upload(input, new File([new Uint8Array(64)], "ricetta.mp4", { type: "video/mp4" }));
+    expect(await screen.findByRole("heading", { name: "Sto ascoltando il video…" })).toBeInTheDocument();
+    expect(upload.fn).toHaveBeenCalledWith(`/recipe-drafts/${VIDEO_DRAFT}/video`, expect.any(File), expect.any(Function));
+    expect(screen.queryByRole("button", { name: "Aggiungi il video" })).toBeNull();
+  });
+
+  it("refuses a file over 100 MB before sending it", async () => {
+    renderAt(`/importazioni/${VIDEO_DRAFT}`, at(canUpload));
+    await screen.findByRole("heading", { name: "La ricetta è detta nel video?" }, { timeout: 5000 });
+    const big = new File([new Uint8Array(8)], "lungo.mp4", { type: "video/mp4" });
+    Object.defineProperty(big, "size", { value: LIMITS.maxBytes + 1 });
+    await userEvent.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, big);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/più grande di 100 MB/);
+    expect(upload.fn).not.toHaveBeenCalled();
+  });
+
+  it("says why no video can be added, without the button", async () => {
+    const used: RecipeDraft = { ...canUpload, videoUpload: { ...canUpload.videoUpload!, allowed: false, uploadsLeftToday: 0, reason: "Oggi hai già aggiunto 10 video: riprova domani." } };
+    renderAt(`/importazioni/${VIDEO_DRAFT}`, at(used));
+    expect(await screen.findByText(/Oggi hai già aggiunto 10 video/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aggiungi il video" })).toBeNull();
+  });
+
+  it("asks «È questo video?» and merges what was heard into the form as it is now", async () => {
+    let current = ready;
+    const calls = renderAt(`/importazioni/${VIDEO_DRAFT}`, (url, method) => {
+      if (url.endsWith("/transcript") && method === "POST") {
+        current = applied;
+        return json(applied);
+      }
+      if (url.endsWith("/commit") && method === "POST") return json({ recipeId: PUBLIC_ID, slug: "pasta-al-limone", status: "imported" });
+      return at(current)(url, method);
+    });
+    expect(await screen.findByRole("heading", { name: "È questo video?" }, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByText(/Vi servono 320 g di spaghetti/)).toBeInTheDocument();
+    const title = screen.getByLabelText("Titolo");
+    await userEvent.clear(title);
+    await userEvent.type(title, "Pasta al limone di prova");
+    await userEvent.click(screen.getByRole("button", { name: "Sì, usa le parole del video" }));
+
+    expect(await screen.findByRole("heading", { name: "Parole del video usate" })).toBeInTheDocument();
+    const sent = calls.find((c) => c.url.endsWith("/transcript"))!;
+    expect(sent.body).toMatchObject({ expectedVersion: 0, decision: "confirm", recipe: { title: "Pasta al limone di prova" } });
+    expect(screen.getByText(/Dal video: ingredienti/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Ingredienti, uno per riga")).toHaveValue("320 g di spaghetti");
+
+    // «Forse manca»: one tap adds the line the caption did not have.
+    await userEvent.click(screen.getByRole("button", { name: "Aggiungi 2 limoni" }));
+    expect(screen.getByLabelText("Ingredienti, uno per riga")).toHaveValue("320 g di spaghetti\n2 limoni");
+
+    // Numbers heard are confirmed by a person, never by themselves.
+    const check = screen.getByRole("checkbox", { name: "Ho controllato dosi e tempi sentiti nel video" });
+    expect(check).not.toBeChecked();
+    await userEvent.click(check);
+    await userEvent.click(screen.getByRole("button", { name: "Salva nel catalogo" }));
+    await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/commit"))).toBe(true));
+    const commit = calls.find((c) => c.url.endsWith("/commit"))!;
+    expect(commit.body).toMatchObject({ expectedVersion: 1, heardChecked: true });
+  });
+
+  it("«No, non è questo» keeps the caption and offers another video", async () => {
+    let current = ready;
+    const rejected: RecipeDraft = { ...ready, transcript: transcript({ status: "rejected" }), videoUpload: canUpload.videoUpload };
+    const calls = renderAt(`/importazioni/${VIDEO_DRAFT}`, (url, method) => {
+      if (url.endsWith("/transcript") && method === "POST") {
+        current = rejected;
+        return json(rejected);
+      }
+      return at(current)(url, method);
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "No, non è questo" }, { timeout: 5000 }));
+    expect(await screen.findByText(/Non abbiamo usato le parole di quel video/)).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith("/transcript"))!.body).toEqual({ expectedVersion: 0, decision: "reject" });
+    expect(screen.getByRole("button", { name: "Aggiungi il video" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Ho controllato/ })).toBeNull();
   });
 });
 

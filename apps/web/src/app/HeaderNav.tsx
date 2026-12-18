@@ -22,6 +22,7 @@ export const SECTIONS: readonly Section[] = [
     icon: CookingPot,
     items: [
       { to: "/scegli", label: "Boh, scegli tu", hint: "Tre idee con quello che hai" },
+      { to: "/ruota", label: "Boh, sceglie la ruota", hint: "Scrivi tu le idee, poi gira" },
       { to: "/ricette", label: "Boh, tutte le ricette", hint: "Cerca e filtra il catalogo", also: ["/cucina"] },
       { to: "/preferiti", label: "Boh, preferiti", hint: "Le ricette che hai salvato" },
       { to: "/storico", label: "Boh, storico", hint: "Cosa hai cucinato" },

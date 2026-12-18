@@ -8,7 +8,8 @@ const TASTE_DAYS = 60;
 /**
  * The principal's own cooking records of the last TASTE_DAYS days, plus every older one with a
  * feedback («non rifarei» means never, not for two months), with the main category of the
- * version cooked (first by slug, as on the cards). Only `principalId`'s rows are read.
+ * version cooked (first by slug, as on the cards). Only `principalId`'s rows are read. The
+ * taste profile of Sorprendimi, of the picks of the day and of the personal wheel's fill (routes/wheel.ts).
  */
 export async function loadCooked(db: Database, principalId: string, now: Date): Promise<CookedEntry[]> {
   const since = new Date(now.getTime() - TASTE_DAYS * 86_400_000);
