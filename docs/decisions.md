@@ -1385,9 +1385,12 @@ ricette con quelle cose». È il primo pezzo di §9.7 (restrizioni alimentari) e
 - **Gli allergeni stanno sugli ingredienti** (`ingredients.allergens`, `may_contain`, migrazione
   0010), scritti a mano in `seed-data/ingredients.json` e riallineati dal seed a ogni avvio.
   `allergens` mancante vuol dire «non ancora controllato», cioè ignoto: una ricetta con quell'ingrediente
-  non è mai «compatibile» con un'allergia. `mayContain` è per i prodotti generici fatti spesso
-  con un allergene: l'olio di semi (arachidi, soia), il dado (sedano, glutine, soia), il cioccolato
-  fondente (latte, frutta a guscio). Aggiunti 19 ingredienti per poterli escludere o riconoscere
+  non è mai «compatibile» con un'allergia. `mayContain` («può contenere», le tracce) è per i
+  prodotti generici fatti spesso con un allergene: l'olio di semi (arachidi, soia), il dado
+  (sedano, glutine, soia), il cioccolato fondente (latte, frutta a guscio). **Le tracce escludono
+  come un allergene certo** (decisione presa per la proprietaria, come nel progetto del catalogo
+  `docs/algoritmi/alimenti.md` §7.1): per chi è allergico alle arachidi una ricetta con l'olio di
+  semi generico non viene proposta, e il badge dice «Contiene: arachidi», la nota «può contenere». Aggiunti 19 ingredienti per poterli escludere o riconoscere
   (coriandolo, cumino, curry, cetriolo, arachidi, burro di arachidi, nocciole, pistacchi, anacardi,
   semi di sesamo, senape, salsa di soia, tofu, gamberi, cozze, vongole, calamari, merluzzo, funghi
   porcini). I pinoli non sono frutta a guscio per il regolamento: restano senza allergene.
@@ -1407,9 +1410,11 @@ ricette con quelle cose». È il primo pezzo di §9.7 (restrizioni alimentari) e
   delle ricette sono eccezioni nell'elenco delle parole: «zucchero semolato», «patate a pasta
   gialla», «lievito di birra», «calamarata», «lumachine», «farina di granoturco», «panelle»,
   «funghi portobello», «acetosella».
-- **Tre esiti**, gli stessi delle stanze: *contiene* (un ingrediente obbligatorio), *da controllare*
-  (un facoltativo o un'alternativa, un «può contenere», un ingrediente ignoto) e *compatibile in base
-  ai dati che abbiamo*. Non è una garanzia medica e l'interfaccia non lo dice mai.
+- **Tre esiti**, gli stessi delle stanze: *contiene* (un ingrediente obbligatorio con l'allergene o
+  con le sue tracce), *da controllare* (solo quando non sappiamo: un ingrediente non riconosciuto o
+  non ancora controllato, una riga non riconosciuta che si dice «senza glutine», o un ingrediente
+  facoltativo o con un'alternativa che si può lasciare fuori) e *compatibile in base ai dati che
+  abbiamo*. Non è una garanzia medica e l'interfaccia non lo dice mai.
 - **Dove vale**: un solo filtro (`splitByDietary`, `packages/domain/src/dietary/gate.ts`) divide
   le ricette in proponibili, da controllare ed escluse prima di ogni classifica o estrazione; ogni
   pagina decide solo cosa fare di quelle da controllare.

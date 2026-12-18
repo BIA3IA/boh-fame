@@ -177,10 +177,13 @@ describe("room constraints (spec §9.7, §14.2)", () => {
     const c = { diet: null, excludedIngredientIds: [], allergens: ["arachidi" as const] };
     // An ingredient whose allergens were never reviewed.
     expect(recipeCompatibility({ attributes: [], lines: [line("pasta", { allergens: null })] }, c).status).toBe("unverified");
-    // "May contain" is only to check.
+    // Traces («può contenere») exclude like a certain allergen; only an unknown food is to check.
     const oil = recipeCompatibility({ attributes: [], lines: [line("olio di semi", { allergens: [], mayContain: ["arachidi"] })] }, c);
-    expect(oil.status).toBe("unverified");
-    expect(oil.notes[0]).toContain("può contenere arachidi");
+    expect(oil.status).toBe("incompatible");
+    expect(oil.contains).toEqual(["arachidi"]);
+    expect(oil.notes[0]).toBe("«olio di semi» può contenere arachidi.");
+    // An optional line with traces can be left out: to check, as for a certain allergen.
+    expect(recipeCompatibility({ attributes: [], lines: [line("olio di semi", { allergens: [], mayContain: ["arachidi"], optional: true })] }, c).status).toBe("unverified");
     // The words of the line say more than the catalogue ingredient.
     expect(recipeCompatibility({ attributes: [], lines: [line("olio di semi", { allergens: [], mayContain: ["arachidi"], text: "olio di arachidi per friggere" })] }, c).status).toBe("incompatible");
     // An unrecognised line with no telling word.

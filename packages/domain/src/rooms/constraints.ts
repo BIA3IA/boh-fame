@@ -137,8 +137,10 @@ export function recipeCompatibility(recipe: CompatibilityRecipe, c: RoomConstrai
   for (const line of recipe.lines) {
     const resolved = line.ingredientId !== null;
     const named = allergensInName(line.text ? `${line.name} ${line.text}` : line.name);
-    // Allergens this line surely has, and those it may have.
+    // Allergens this line surely has, its traces («può contenere»), and what an unrecognised
+    // line only declares absent («pasta senza glutine»): the last is the only doubt left.
     let sure: Allergen[];
+    let traces: Allergen[] = [];
     const maybe = new Set<Allergen>();
     if (resolved) {
       // The words of the line only add allergens, never remove one: «olio di arachidi» matched
@@ -146,7 +148,8 @@ export function recipeCompatibility(recipe: CompatibilityRecipe, c: RoomConstrai
       // peanuts too, and «senza glutine» or «senza lattosio» never clear what the catalogue
       // ingredient has. Their false friends («zucchero semolato») are exceptions in allergens.ts.
       sure = [...new Set([...(line.allergens ?? []), ...named.contains])];
-      for (const a of line.mayContain ?? []) maybe.add(a);
+      // Traces exclude like a certain allergen (docs/decisions.md, «Allergie e cibi che non mangi»).
+      traces = (line.mayContain ?? []).filter((a) => banned.has(a) && !sure.includes(a));
     } else {
       sure = named.contains;
       for (const a of named.declaredFree) maybe.add(a);
@@ -158,22 +161,24 @@ export function recipeCompatibility(recipe: CompatibilityRecipe, c: RoomConstrai
     for (const a of sure) if (banned.has(a)) hits.push(ALLERGEN_LABELS[a]);
     const dietHit = c.diet !== null && violatesDiet(line.ingredientKey, c.diet, sure);
 
-    if (hits.length > 0 || dietHit) {
+    if (hits.length > 0 || traces.length > 0 || dietHit) {
       if (line.optional || line.alternativeGroup) {
         unverified = true;
         notes.push(`Senza «${line.name}»: è facoltativo o ha un'alternativa.`);
       } else {
         incompatible = true;
         for (const h of hits) found(h);
+        for (const a of traces) found(ALLERGEN_LABELS[a]);
         const what = hits.filter((h) => h !== line.name);
-        notes.push(what.length ? `Contiene «${line.name}» (${what.join(", ")}).` : `Contiene «${line.name}».`);
+        if (hits.length > 0 || dietHit) notes.push(what.length ? `Contiene «${line.name}» (${what.join(", ")}).` : `Contiene «${line.name}».`);
+        if (traces.length > 0) notes.push(`«${line.name}» può contenere ${traces.map((a) => ALLERGEN_LABELS[a]).join(", ")}.`);
       }
       continue;
     }
     const doubtful = [...maybe].filter((a) => banned.has(a));
     if (doubtful.length > 0) {
       unverified = true;
-      notes.push(`«${line.name}» può contenere ${doubtful.map((a) => ALLERGEN_LABELS[a]).join(", ")}: controlla l'etichetta.`);
+      notes.push(`«${line.name}» dice di essere senza ${doubtful.map((a) => ALLERGEN_LABELS[a]).join(", ")}: controlla l'etichetta.`);
       continue;
     }
     if (!resolved) {
