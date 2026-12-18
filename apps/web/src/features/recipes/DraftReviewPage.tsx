@@ -1,6 +1,6 @@
 import type { CommitDraftResponse, RecipeDraft, RecipeInput } from "@boh/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { type MutableRefObject, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ButtonLink } from "../../components/ui/Button.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
@@ -10,7 +10,8 @@ import { draftQuery, queryKeys } from "../../lib/queries.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import styles from "./import.module.css";
-import { fromInput, RecipeForm } from "./RecipeFormPage.tsx";
+import { fromInput, RecipeForm, type RecipeFormControl } from "./RecipeFormPage.tsx";
+import { HeardCheck, VideoVoice } from "./VideoVoice.tsx";
 import type { TagHints } from "./TagPicker.tsx";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 
@@ -105,18 +106,24 @@ export function tagHintsOf(d: Pick<RecipeDraft, "resolutions">): TagHints {
   return hints;
 }
 
-function ReviewForm({ d }: { d: RecipeDraft }) {
+function ReviewForm({ d, version, control }: { d: RecipeDraft; version: MutableRefObject<number>; control: MutableRefObject<RecipeFormControl | null> }) {
   const qc = useQueryClient();
-  // The draft's version moves forward with every "save draft"; the form keeps the user's text.
-  const version = useRef(d.version);
+  // Numbers heard in the video are never confirmed by themselves (docs/algoritmi/import.md §7.3).
+  const [heardChecked, setHeardChecked] = useState(false);
+  const needsCheck = d.transcript?.status === "applied" && d.transcript.needsCheck;
   return (
     <RecipeForm
       initial={fromInput(d.recipe as RecipeInput)}
       tagHints={tagHintsOf(d)}
+      control={control}
+      beforeActions={needsCheck ? <HeardCheck checked={heardChecked} onChange={setHeardChecked} /> : null}
       submitLabel={d.existingRecipeId ? "Salva come nuova versione" : "Salva nel catalogo"}
       duplicateHint="Qualcuno l'ha importata prima di te: è già nel catalogo per tutti, non serve salvarla di nuovo."
       onSave={async (recipe) => {
-        const r = await api<CommitDraftResponse>(`/recipe-drafts/${d.id}/commit`, { method: "POST", body: { expectedVersion: version.current, recipe } });
+        const r = await api<CommitDraftResponse>(`/recipe-drafts/${d.id}/commit`, {
+          method: "POST",
+          body: { expectedVersion: version.current, recipe, ...(needsCheck ? { heardChecked } : {}) },
+        });
         void qc.invalidateQueries({ queryKey: queryKeys.imports });
         void qc.invalidateQueries({ queryKey: queryKeys.draft(d.id) });
         return { id: r.recipeId, slug: r.slug };
@@ -140,9 +147,20 @@ function ReviewForm({ d }: { d: RecipeDraft }) {
   );
 }
 
+const LISTENING = new Set(["queued", "running"]);
+
 function DraftReviewPageContent() {
   const { draftId = "" } = useParams();
-  const draft = useQuery({ ...draftQuery(draftId), enabled: /^[0-9a-f-]{36}$/i.test(draftId) });
+  const qc = useQueryClient();
+  // While the video is being heard the page asks again every few seconds.
+  const draft = useQuery({
+    ...draftQuery(draftId),
+    enabled: /^[0-9a-f-]{36}$/i.test(draftId),
+    refetchInterval: (q) => (LISTENING.has(q.state.data?.transcript?.status ?? "") ? 4_000 : false),
+  });
+  // The draft's version moves forward with every "save draft" and every merge; the form keeps the user's text.
+  const version = useRef<number | null>(null);
+  const control = useRef<RecipeFormControl | null>(null);
 
   if (!/^[0-9a-f-]{36}$/i.test(draftId)) return <NotFoundPage />;
   if (draft.isPending) return <Loading label="Carico la bozza…" />;
@@ -151,6 +169,8 @@ function DraftReviewPageContent() {
     return <ErrorState error={draft.error} onRetry={() => void draft.refetch()} />;
   }
   const d = draft.data;
+  version.current ??= d.version;
+  const versionRef = version as MutableRefObject<number>;
   const back = d.batchId ? `/importa?lotto=${d.batchId}` : "/importa";
   const recipe = d.recipe as RecipeInput;
 
@@ -178,6 +198,7 @@ function DraftReviewPageContent() {
       />
       <div className={styles.review}>
         <SourceCard d={d} />
+        <VideoVoice d={d} control={control} version={versionRef} onDraft={(next) => qc.setQueryData(queryKeys.draft(d.id), next)} />
         {d.existingRecipeId ? (
           <p className={f.notice} role="note">
             Hai già questa ricetta e sulla fonte è cambiata. Salvando ne crei una nuova versione: quelle precedenti restano consultabili.{" "}
@@ -201,7 +222,8 @@ function DraftReviewPageContent() {
             </ul>
           </section>
         ) : null}
-        <ReviewForm d={d} />
+        {/* After «Sì, è questo» the form starts again from the merged draft. */}
+        <ReviewForm key={d.transcript?.status === "applied" ? "heard" : "caption"} d={d} version={versionRef} control={control} />
       </div>
     </>
   );
