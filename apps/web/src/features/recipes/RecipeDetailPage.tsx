@@ -159,8 +159,11 @@ function FavoriteHeart({ r }: { r: RecipeDetail }) {
         aria-pressed={on}
         aria-label="Preferita"
         title={on ? "Togli dai preferiti" : "Aggiungi ai preferiti"}
-        disabled={favorite.isPending}
-        onClick={() => favorite.mutate(!r.isFavorite)}
+        // aria-disabled, not disabled: the button keeps focus while the click is saved.
+        aria-disabled={favorite.isPending || undefined}
+        onClick={() => {
+          if (!favorite.isPending) favorite.mutate(!r.isFavorite);
+        }}
       >
         <Icon as={Heart} size={26} filled={on} />
       </button>
@@ -301,7 +304,13 @@ function ManageMenu({ r, isOld }: { r: RecipeDetail; isOld: boolean }) {
           </Link>
         ) : null}
         {r.attribution.sourceKey === "own" && !isOld ? <PrivateSwitch r={r} /> : null}
-        {r.attribution.sourceKey !== "own" ? <p className={styles.manageNote}>Importata: resta pubblica, con il link all'originale.</p> : null}
+        {r.attribution.sourceKey !== "own" ? (
+          <p className={styles.manageNote}>
+            {isPublicVisibility(r.visibility)
+              ? "Importata: è pubblica, con il link all'originale."
+              : "Importata: la vedi solo tu, perché la stessa pagina è già pubblica nel catalogo."}
+          </p>
+        ) : null}
         <button
           type="button"
           className={`${styles.manageItem} ${styles.manageDanger}`}
@@ -343,9 +352,12 @@ function PrivateSwitch({ r }: { r: RecipeDetail }) {
           type="checkbox"
           role="switch"
           checked={isPrivate}
-          disabled={set.isPending}
+          // aria-disabled, not disabled: the switch keeps focus while the change is saved.
+          aria-disabled={set.isPending || undefined}
           aria-describedby={hint}
-          onChange={() => set.mutate(isPrivate ? "public" : "private")}
+          onChange={() => {
+            if (!set.isPending) set.mutate(isPrivate ? "public" : "private");
+          }}
         />
         <span className={styles.track} aria-hidden="true" />
         <span>Privata</span>

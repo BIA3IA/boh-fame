@@ -8,9 +8,7 @@ import {
   Occasion,
 } from "@boh/contracts";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
-import { Icon } from "../../components/ui/Icon.tsx";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { MovingSoup, MovingSparkles, MovingTimer } from "../../components/ui/MovingIcons.tsx";
 import { PresetCards } from "../../components/ui/PresetCards.tsx";
 import { useSearchParams } from "react-router";
@@ -34,6 +32,7 @@ import {
 } from "./filters.ts";
 import { formatMinutes } from "./format.ts";
 import { useCardEstimates } from "./estimates.ts";
+import { FilterSection } from "./FilterSection.tsx";
 import { RecipeCard } from "./RecipeCard.tsx";
 import styles from "./recipes.module.css";
 
@@ -48,29 +47,6 @@ function toggle<T>(list: readonly T[], value: T): T[] {
  * chosen; it starts open when something in it is chosen. Native <details>, so keyboard and
  * screen readers know it as a disclosure.
  */
-function FilterSection({ legend, chosen, children }: { legend: string; chosen: number; children: ReactNode }) {
-  // Starts open when something is chosen; after that it stays as the user leaves it.
-  const [open, setOpen] = useState(chosen > 0);
-  return (
-    <details className={styles.filterSection} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className={styles.filterSummary}>
-        <span>{legend}</span>
-        {chosen > 0 ? (
-          <span className={styles.filterCount}>
-            {chosen}
-            <span className="visually-hidden"> {chosen === 1 ? "scelto" : "scelti"}</span>
-          </span>
-        ) : null}
-        <Icon as={ChevronDown} size={18} className={styles.filterChevron} />
-      </summary>
-      <fieldset className={styles.filterGroup}>
-        <legend className="visually-hidden">{legend}</legend>
-        {children}
-      </fieldset>
-    </details>
-  );
-}
-
 function CheckGroup<T extends string>({
   legend,
   options,
@@ -85,7 +61,7 @@ function CheckGroup<T extends string>({
   onChange: (next: T[]) => void;
 }) {
   return (
-    <FilterSection legend={legend} chosen={selected.length}>
+    <FilterSection legend={legend} chosen={selected.length} groupClassName={styles.filterGroup}>
       {options.map((o) => (
         <label key={o} className={f.radio}>
           <input type="checkbox" checked={selected.includes(o)} onChange={() => onChange(toggle(selected, o))} />
@@ -192,7 +168,7 @@ export function CatalogPage() {
         <aside id={panelId} className={styles.filters} data-open={panelOpen} aria-label="Filtri">
           <CheckGroup legend="Categoria" options={Category.options} labels={CATEGORY_LABELS} selected={filters.category} onChange={(category) => update({ ...filters, category })} />
           <CheckGroup legend="Difficoltà" options={DIFFICULTIES} labels={DIFFICULTY_LABELS} selected={filters.difficulty} onChange={(difficulty) => update({ ...filters, difficulty })} />
-          <FilterSection legend="Tempo totale massimo" chosen={filters.maxTotalMinutes === null ? 0 : 1}>
+          <FilterSection legend="Tempo totale massimo" chosen={filters.maxTotalMinutes === null ? 0 : 1} groupClassName={styles.filterGroup}>
             <label className={f.radio}>
               <input type="radio" name="tempo" checked={filters.maxTotalMinutes === null} onChange={() => update({ ...filters, maxTotalMinutes: null })} />
               Qualsiasi

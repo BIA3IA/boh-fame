@@ -71,7 +71,10 @@ export function Phrase({ text }: { text: string }): ReactNode {
   if (!m) return text;
   return (
     <>
-      <span className={styles.phrase}>{m[1]}</span>
+      {/* «Kind of» and «I mean» are English: screen readers say them so. */}
+      <span className={styles.phrase} lang={/^non lo so$/i.test(m[1]!) ? undefined : "en"}>
+        {m[1]}
+      </span>
       {m[2] ? <span className={styles.phrasePunct}>{m[2]}</span> : null}
       {m[3]}
     </>

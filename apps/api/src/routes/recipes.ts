@@ -517,9 +517,19 @@ export const recipeRoutes = new Hono<AppEnv>()
     const own = await requireOwnRecipe(db, id, session.principalId);
     if (own.sourceKey !== "own") throw importsKeepVisibility();
     const visibility = body.visibility;
+    // Already so: nothing to save, and a retry of a switch that went through is not a conflict.
+    if (visibility === own.visibility) return c.json((await loadDetail(db, id, session.principalId))!);
     await db.transaction(async (tx) => {
-      if (visibility === "public" && own.visibility !== "public") {
-        await lockPublicTitles(tx);
+      // Locks in the same order as a new revision: the public titles, then the recipe.
+      if (visibility === "public") await lockPublicTitles(tx);
+      // The version first: a stale switch is a conflict, whatever the title check would say.
+      const [locked] = await tx
+        .select({ version: s.recipes.version })
+        .from(s.recipes)
+        .where(and(eq(s.recipes.id, id), eq(s.recipes.ownerPrincipalId, session.principalId)))
+        .for("update");
+      if (!locked || locked.version !== body.expectedVersion) throw versionConflict(locked?.version ?? 0);
+      if (visibility === "public") {
         const [current] = await tx
           .select({ title: s.recipeVersions.title })
           .from(s.recipes)
@@ -528,15 +538,10 @@ export const recipeRoutes = new Hono<AppEnv>()
         const taken = await publicTitleTaken(tx, current?.title ?? "", id);
         if (taken) throw duplicateTitle(taken);
       }
-      const [bumped] = await tx
+      await tx
         .update(s.recipes)
         .set({ version: sql`${s.recipes.version} + 1`, visibility, updatedAt: sql`now()` })
-        .where(and(eq(s.recipes.id, id), eq(s.recipes.ownerPrincipalId, session.principalId), eq(s.recipes.version, body.expectedVersion)))
-        .returning({ id: s.recipes.id });
-      if (!bumped) {
-        const [cur] = await tx.select({ version: s.recipes.version }).from(s.recipes).where(eq(s.recipes.id, id));
-        throw versionConflict(cur?.version ?? 0);
-      }
+        .where(and(eq(s.recipes.id, id), eq(s.recipes.ownerPrincipalId, session.principalId)));
     });
     return c.json((await loadDetail(db, id, session.principalId))!);
   })
