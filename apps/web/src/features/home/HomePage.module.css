@@ -1,8 +1,7 @@
 /*
- * Home: a headline with the one orange action, then lists. Every list on the page is the
- * same row (icon, title, hint, chevron, hairline between rows) under the same section
- * title, so the page reads as one system (docs/design.md, rules 5–9). No cards: the
- * only coloured block is the plum band for group play, a different way of using the app.
+ * Home: headline, the one orange action and the shortcuts as chips; the recipe of the day
+ * beside it; more ideas for today in a carousel; the plum band for group play. Fewer things
+ * to click than a list of rows, and no empty column on desktop (docs/design.md, rules 5–9).
  */
 .page {
   display: grid;
@@ -10,13 +9,10 @@
   gap: var(--space-7);
 }
 
-.lead {
-  display: grid;
-  gap: var(--space-7);
-  align-content: start;
-}
-
 .hero {
+  display: grid;
+  align-content: start;
+  justify-items: start;
   padding-top: var(--space-2);
 }
 
@@ -54,20 +50,85 @@
   transform: translateX(3px);
 }
 
-/* One title style for every section on the page. */
+/* Shortcuts: chips under the main action. */
+.chips {
+  list-style: none;
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-4) 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-weight: var(--weight-strong);
+  font-size: 0.9375rem;
+  text-decoration: none;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+
+.chip svg {
+  color: var(--primary);
+}
+
+.chip:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* "Riprendi": one quiet line of links, only when something was left open. */
+.resume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-5);
+  font-size: 0.9375rem;
+}
+
+.resumeLabel {
+  color: var(--text-muted);
+}
+
+.resumeLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  font-weight: var(--weight-strong);
+}
+
+.today,
+.wide {
+  min-width: 0;
+}
+
 .sectionTitle {
   font-size: 1.25rem;
   margin: 0 0 var(--space-2);
 }
 
-/* One list style: rows with hairlines between them. */
-.list {
+/* Group play: the plum band. */
+.together {
+  padding: var(--space-4) var(--space-4) var(--space-1);
+  border-radius: var(--radius-m);
+}
+
+.togetherList {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.list li + li {
+.togetherList li + li {
   border-top: 1px solid var(--border-soft);
 }
 
@@ -83,7 +144,7 @@
 
 .rowIcon {
   flex: none;
-  color: var(--primary);
+  color: var(--accent-fill);
 }
 
 .rowText {
@@ -112,32 +173,17 @@
 }
 
 .row:hover .rowTitle {
-  color: var(--primary);
-}
-
-.row:hover .chevron {
-  transform: translateX(3px);
-}
-
-/* Group play: the plum band. Same rows, re-coloured by .brand-surface. */
-.together {
-  padding: var(--space-5) var(--space-5) var(--space-2);
-  border-radius: var(--radius-m);
-}
-
-.together .rowIcon {
-  color: var(--accent-fill);
-}
-
-.together .row:hover .rowTitle {
-  color: var(--text);
   text-decoration: underline;
   text-decoration-color: var(--accent-fill);
   text-decoration-thickness: 2px;
   text-underline-offset: 4px;
 }
 
-/* Desktop: headline (7) beside the shortcuts (5); the plum band spans both, its two rows side by side. */
+.row:hover .chevron {
+  transform: translateX(3px);
+}
+
+/* Desktop: headline (7) beside the recipe of the day (5); carousel and plum band full width. */
 @media (min-width: 960px) {
   .page {
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
@@ -146,11 +192,15 @@
   }
 
   .hero {
-    padding-top: var(--space-5);
+    padding-top: var(--space-6);
+  }
+
+  .wide,
+  .together {
+    grid-column: 1 / -1;
   }
 
   .together {
-    grid-column: 1 / -1;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
@@ -174,16 +224,11 @@
 }
 
 @media (max-width: 640px) {
-  .page,
-  .lead {
+  .page {
     gap: var(--space-6);
   }
 
   .heroCta {
     width: 100%;
-  }
-
-  .together {
-    padding: var(--space-4) var(--space-4) var(--space-1);
   }
 }

@@ -623,13 +623,19 @@ sono in `docs/design.md`. Cosa cambia rispetto alla specifica e alla rifinitura 
 
 ## Home più calma e controlli nostri (18/12/2026)
 
-- **Home**: tolto il blocco «Per stasera» (persone, tempo, dispensa, negozio) e il secondo
-  pulsante «Mostra le tre proposte». Il contesto si imposta in «Boh, scegli tu» (`/scegli`, «Cambia
-  filtri»), dove serve: la spec chiede di non obbligare a compilare campi prima delle idee (§4.2) e
-  la home ora non chiede niente. Restano il titolo con l'unico pulsante arancione, «Riprendi da
-  dove eri» quando c'è qualcosa, le cinque scorciatoie di §4.1 («Cosa ti va?») e la fascia melanzana
-  per il gioco di gruppo. Tutti gli elenchi della home sono la stessa riga sotto lo stesso titolo
-  di sezione.
+- **Home**: tolti il blocco «Per stasera» e il secondo pulsante «Mostra le tre proposte». Il
+  contesto si imposta in «Boh, scegli tu» (`/scegli`, «Cambia filtri»), dove serve: la spec chiede
+  di non obbligare a compilare campi prima delle idee (§4.2) e la home ora non chiede niente.
+  Restano il titolo con l'unico pulsante arancione, le scorciatoie come chip sotto il pulsante,
+  «Riprendi» in una riga quando c'è qualcosa e la fascia melanzana per il gioco di gruppo.
+  «Boh, scegli tu» non compare come chip: è il pulsante principale stesso, che apre la pagina con
+  quel nome.
+- **Le ricette di oggi**: accanto al titolo la ricetta del giorno, sotto un carousel con altre otto.
+  Le sceglie il browser dal catalogo pubblico (solo ricette pubbliche e pronte) con un mescolamento
+  che dipende dalla data di Roma: cambiano ogni giorno e sono le stesse per tutti, senza dati
+  personali e senza lavoro sul server. Oggi nessuna ricetta del catalogo ha una foto, quindi si
+  vedono le piastrelle per categoria; quando arriveranno foto con i diritti giusti (§6.1) le schede
+  le mostrano senza altre modifiche.
 - **Niente controlli di sistema**: select, date, checkbox e radio del browser cambiano aspetto da
   un sistema all'altro e non seguono i nostri token. Select e date usano `components/ui/Select.tsx`
   e `components/ui/DateField.tsx`, costruiti su React Aria Components (Adobe, Apache-2.0), che dà

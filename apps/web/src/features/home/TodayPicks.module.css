@@ -1,0 +1,218 @@
+/*
+ * Today's picks. Cards here hold a choice (open this recipe), so they pass the card test
+ * (docs/design.md rule 6). The whole card is the link: the title's link stretches over it
+ * (.cover::after), so there is one tab stop per recipe and the title stays its name.
+ */
+.picture {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-control);
+}
+
+img.picture {
+  display: block;
+}
+
+.meta {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.cover {
+  color: inherit;
+  text-decoration: none;
+}
+
+.cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.cover:focus-visible {
+  outline: none;
+}
+
+/* Spotlight: the recipe of the day. */
+.spotlight {
+  position: relative;
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  transition: border-color var(--dur-fast) ease;
+}
+
+.spotlight .picture {
+  aspect-ratio: 16 / 10;
+}
+
+.spotlight:hover,
+.spotlight:has(.cover:focus-visible) {
+  border-color: var(--primary);
+}
+
+.spotlight:has(.cover:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.spotlightBody {
+  display: grid;
+  gap: var(--space-1);
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+.kicker {
+  margin: 0;
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.spotlightTitle {
+  margin: 0;
+  font-size: 1.625rem;
+  line-height: 1.15;
+}
+
+.spotlight:hover .spotlightTitle {
+  color: var(--primary);
+}
+
+.skeleton {
+  min-height: 340px;
+  background: var(--surface);
+}
+
+/* Carousel. */
+.carousel {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.arrows {
+  display: none;
+  gap: var(--space-2);
+}
+
+.arrow {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) ease;
+}
+
+.arrow:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+
+.arrow:disabled {
+  cursor: default;
+  color: var(--text-muted);
+  border-color: var(--border-soft);
+  background: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .arrows {
+    display: flex;
+  }
+}
+
+.track {
+  list-style: none;
+  margin: 0 calc(-1 * var(--space-4));
+  padding: var(--space-1) var(--space-4) var(--space-3);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(72%, 260px);
+  gap: var(--space-4);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--space-4);
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.track::-webkit-scrollbar {
+  display: none;
+}
+
+.slide {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-m);
+  border: 1px solid transparent;
+  scroll-snap-align: start;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+
+.slide:hover {
+  background: var(--surface);
+  border-color: var(--border-soft);
+}
+
+.slide:has(.cover:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.slideTitle {
+  margin: var(--space-1) 0 0;
+  font-size: 1.0625rem;
+  line-height: 1.25;
+}
+
+.slide:hover .slideTitle {
+  color: var(--primary);
+}
+
+.all {
+  justify-self: start;
+  font-weight: var(--weight-strong);
+  text-decoration: none;
+}
+
+.all:hover {
+  text-decoration: underline;
+}
+
+@media (min-width: 960px) {
+  .track {
+    margin: 0;
+    padding-inline: 0;
+    scroll-padding-inline: 0;
+    grid-auto-columns: calc((100% - 3 * var(--space-4)) / 4);
+  }
+}
