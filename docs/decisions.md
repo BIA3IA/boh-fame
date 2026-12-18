@@ -1285,6 +1285,77 @@ dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un v
   `components/ui/Logo.tsx`). Per ora solo nella card «Com'è andata?»: il chip così così si legge
   «Kind of» e il sottotitolo è «I mean, dicci tu.». Lo storico continua a dire «Così così».
 
+## Negozi vicini con OpenStreetMap (18/12/2026)
+
+La proprietaria: «Dobbiamo veramente prendere i negozi vicini alla posizione». Prima un negozio si
+sceglieva da un elenco (i negozi demo, solo con `DEMO_MODE`) o si scriveva a mano. Ora in «Boh,
+negozio e prezzi» si cercano i supermercati vicini e se ne sceglie uno. Fonti, regole d'uso e
+limiti sono in `docs/sources.md` («openstreetmap»).
+
+- **Dove sei, in due modi**: «Usa la mia posizione» (Geolocation del browser, chiesta solo a quel
+  clic: è il permesso del browser a fare da consenso) oppure un comune, un indirizzo o un CAP
+  scritto e cercato con «Cerca» (niente ricerca mentre scrivi: Nominatim la vieta). Raggio 1, 2 o
+  5 km, 2 per partire.
+- **La posizione non si tiene**. Non è una deviazione: la spec §23.7 dice già
+  «Coordinate usate per una ricerca non vengono archiviate come cronologia personale; conservare
+  il contesto scelto», e facciamo così:
+  - il browser arrotonda la posizione a tre decimali (circa 100 m) prima di mandarla;
+  - il server la usa solo per le distanze di quella risposta: non la scrive nel database, nei log
+    (che hanno solo il percorso) o nelle preferenze, e la richiesta è un POST, quindi non finisce
+    in un indirizzo;
+  - a OpenStreetMap va solo il **centro della cella** di 0,01° (circa 1 km) in cui cade, mai la
+    posizione; la cache è indicizzata per cella e per l'hash delle parole cercate, senza persona,
+    e la data di lettura è arrotondata al giorno, così non dice a che ora qualcuno ha cercato;
+  - un **indirizzo scritto** (una via o un numero civico: può essere dove abiti) non entra nel
+    database: la risposta di Nominatim resta solo nella memoria del processo per un giorno (al
+    massimo 500 risposte), quanto basta a non chiedere due volte la stessa cosa. Comuni, frazioni
+    e CAP vanno nella cache per 30 giorni;
+  - nel browser restano solo i risultati a schermo; nessun `localStorage`.
+  Si tiene **solo il negozio scelto**.
+- **Negozio pubblico, contesto privato**. Il negozio fisico è un dato pubblico di OpenStreetMap:
+  una riga di `stores` per negozio, senza proprietario, chiave `osm_id` (`node/123`), condivisa da
+  chi lo sceglie. Il **contesto di vendita** invece è privato (`scope = private`, proprietario la
+  persona, provider `manual`, `data_mode = manual`): i prezzi su quel negozio sono quelli che inserisci tu
+  (spec §11.6), e nessun altro vede dove fai la spesa (§23.7). Scegliere di nuovo lo stesso
+  negozio ritrova lo stesso contesto (indice unico su proprietario e negozio). Il limite è quello
+  dei negozi tuoi: 50 in tutto, scritti a mano o trovati vicini. Ora entrambe le strade contano i
+  contesti privati, sotto lo stesso lock: prima quella a mano contava i negozi con proprietario, e
+  un negozio scelto vicino (che non ha proprietario) le sarebbe sfuggito.
+- **Serve un account** per cercare e per scegliere, come per i negozi scritti a mano (decisione
+  «Cosa serve l'account»): il contesto è privato, e un visitatore non deve consumare la parte di
+  servizi OpenStreetMap che spetta all'app. Il visitatore vede il pannello per accedere.
+- **Prezzi**: un negozio trovato così non ha prezzi automatici. La pagina lo dice («I prezzi di
+  questo negozio non sono automatici: li inserisci tu»). Un'altra valutazione sulle fonti di prezzo
+  delle catene è in corso; quando una fonte supererà il gate §11.8, il suo contesto pubblico potrà
+  puntare alla stessa riga di `stores` grazie all'id OSM.
+- **Contratti** (deviazione dalla tabella §20.5, che prevedeva coordinate facoltative su
+  `GET /sales-contexts`): due rotte nuove, entrambe POST perché una posizione non stia in un URL.
+  `POST /nearby-stores/search` (`NearbySearch` → `NearbyResult`) e `POST /nearby-stores/choose`
+  (`NearbyChoose` → `SalesContext`, 201 la prima volta, 200 dopo). `SalesContext` ha in più
+  `address` e `osmId`. Errori: luogo non trovato 422 (`fieldErrors.place`), servizi giù o
+  spenti 503 `DEPENDENCY_UNAVAILABLE`, un negozio mai elencato 404.
+- **Cosa mostriamo**: nome, marca (tag `brand`, altrimenti la catena riconosciuta), indirizzo e
+  distanza, il più vicino per primo, al massimo 40. Le catene principali (Esselunga, Conad, Coop,
+  Carrefour, Lidl, Eurospin, Penny, Aldi, Pam, Despar, Iper, Tigros, Bennet, MD, Crai, Sigma,
+  Famila) si riconoscono da `brand:wikidata` (solo i due codici visti nei dati veri: Esselunga e
+  Carrefour Express; non ne inventiamo altri), poi da `brand`, poi da `name`, sempre a parole
+  intere («Ipercoop» è Coop, «Pamela» non è Pam). Un negozio senza nome ma con un indirizzo si
+  chiama «Supermercato» o «Alimentari»; senza nome né indirizzo non si mostra.
+- **Dove si sceglie poi**: il negozio scelto entra nell'elenco dei tuoi negozi (`GET
+  /sales-contexts`), quindi compare da solo nel filtro «Negozio» di `/scegli`, nel costo della
+  ricetta e nelle liste. In `/scegli` e nel costo c'è anche il link «Trova un negozio vicino».
+- **Esportazione**: `/me/export` ora ha `stores`, i tuoi negozi (scritti a mano o scelti vicini).
+  Prima mancavano anche quelli scritti a mano.
+- **Migrazione** `0009_nearby-stores`: solo aggiunte (tabella `place_cache` con un indice GIN
+  sulle risposte di Overpass, per ritrovare un negozio dal suo id quando lo scegli; colonne
+  `stores.osm_id` e `stores.updated_at`, due indici unici, un vincolo). La versione precedente
+  gira sullo stesso schema, quindi il ritorno automatico alla release precedente funziona.
+- **Test**: parser di Overpass e Nominatim con fixture sintetiche, client (seconda istanza,
+  una richiesta al secondo, code piene, al massimo due Overpass insieme), API con OpenStreetMap finto (cache, nessuna posizione salvata,
+  account, negozio condiviso e contesti separati, prezzi a mano, servizi giù), pagina web e un
+  e2e con il server di fixture (`PLACES_TEST_UPSTREAM`, vietata in produzione come
+  `IMPORT_TEST_UPSTREAM`).
+
 ## Allergie e cibi che non mangi (18/12/2026)
 
 La proprietaria: «Dobbiamo salvare allergie e cose che la persona non mangia e non proporgli
@@ -1312,7 +1383,7 @@ ricette con quelle cose». È il primo pezzo di §9.7 (restrizioni alimentari) e
   li includono, la cancellazione dell'account li porta via in cascata. Il `PUT` sostituisce tutto il
   profilo, senza versione: lo modifica una persona sola, dalla sua pagina.
 - **Gli allergeni stanno sugli ingredienti** (`ingredients.allergens`, `may_contain`, migrazione
-  0009), scritti a mano in `seed-data/ingredients.json` e riallineati dal seed a ogni avvio.
+  0010), scritti a mano in `seed-data/ingredients.json` e riallineati dal seed a ogni avvio.
   `allergens` mancante vuol dire «non ancora controllato», cioè ignoto: una ricetta con quell'ingrediente
   non è mai «compatibile» con un'allergia. `mayContain` è per i prodotti generici fatti spesso
   con un allergene: l'olio di semi (arachidi, soia), il dado (sedano, glutine, soia), il cioccolato

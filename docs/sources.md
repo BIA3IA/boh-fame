@@ -1,6 +1,6 @@
 # Registro delle fonti
 
-Stato e permessi di ogni fonte di ricette e prezzi (spec §8.3, §11.8). Il database
+Stato e permessi di ogni fonte di ricette, prezzi e luoghi (spec §8.3, §11.8). Il database
 (`recipe_sources`, `price_providers`) parte da `packages/db/src/seed/registry.ts`; questo file
 tiene le evidenze e le decisioni che giustificano ogni stato. Nessuna fonte esterna è attiva
 per presunzione.
@@ -228,3 +228,102 @@ campione e motivo, poi accende i tre interruttori descritti in `docs/deploy.md`.
   subito, anche i job già in coda.
 - Test: solo fixture **sintetiche** registrate a mano (`apps/api/test/fixtures/open-prices/`,
   id e codici inventati, nessun dato personale); nessun test chiama l'API vera.
+
+## Luoghi
+
+### openstreetmap — Negozi vicini (Overpass e Nominatim)
+
+- Stato: **attiva** dal 18/12/2026 (`OSM_PLACES_ENABLED=true`, il default). Serve solo a trovare
+  i negozi vicini e a dare un nome e un indirizzo al negozio scelto. **Non è una fonte di prezzi**:
+  un negozio trovato così ha solo i prezzi che inserisci tu (provider `manual`), e la pagina lo
+  dice. Nessun prezzo automatico è attivo per una catena.
+- Cosa chiediamo, sempre dal server e mai dal browser (`apps/api/src/places/`):
+  - **Overpass** (shop dell'area): `shop=supermarket` e `shop=convenience` entro 5,8 km dal
+    centro di una cella di 0,01° (circa 1,1 × 0,8 km); `[timeout:20]`, `out center tags qt`.
+    `greengrocer` e `butcher` no: un fruttivendolo o una macelleria da soli non bastano a fare il
+    costo di una ricetta. `convenience` sì: in un paese spesso è l'unico negozio (prova del
+    18/12/2026: entro 5 km da Roccaverano ci sono due «alimentari» e nessun supermercato).
+  - **Nominatim** (un comune, un indirizzo o un CAP scritto da chi cerca): `/search` con
+    `countrycodes=it`, `format=jsonv2`, `addressdetails=1`, `limit=5`, `accept-language=it`; un
+    CAP di cinque cifre va nella ricerca strutturata `postalcode=`. Solo quando si preme
+    «Cerca»: **nessun completamento automatico** mentre si scrive.
+- Dove: Overpass `https://overpass.private.coffee/api/interpreter`, e se non risponde bene
+  `https://ovp.dresel.systems/api/interpreter` (`OSM_OVERPASS_URLS`, in ordine). Nominatim
+  `https://nominatim.openstreetmap.org/search` (`OSM_NOMINATIM_URL`).
+- User-Agent `BohFame/0.4 (+<APP_ORIGIN>; ricettario privato: cerca i negozi vicini su
+  richiesta di chi lo usa)`: il nome dell'app e il suo indirizzo pubblico, così chi gestisce i
+  servizi sa chi siamo. Nessun dato personale. Client sicuro (`SafeFetcher`): solo https, solo
+  l'host configurato, timeout 25 s per Overpass e 10 s per Nominatim, risposte fino a 4 MB e
+  512 KB. Una ricerca di negozi finisce entro 30 s in tutto, seconda istanza compresa.
+
+#### Evidenze (lette il 18/12/2026)
+
+- **Nominatim**, regole d'uso (operations.osmfoundation.org/policies/nominatim): «an absolute
+  maximum of 1 request per second», somma di tutti gli utenti dell'app; «Provide a valid HTTP
+  Referer or User-Agent identifying the application (stock User-Agents as set by http libraries
+  will not do)»; «Results must be cached on your side»; niente completamento automatico lato
+  client; niente scaricamento sistematico dei punti di interesse di un'area (per quello c'è
+  Overpass, e non lo chiediamo a Nominatim); attribuzione chiara; le app devono poter essere
+  spente su richiesta. Documentazione di `/search` (nominatim.org/release-docs/latest/api/Search):
+  `countrycodes`, `format=jsonv2`, `addressdetails`, `limit` (massimo 40) e `accept-language`
+  esistono; l'indirizzo email serve solo per «large numbers of request», non è il nostro caso.
+- **Overpass**, istanze pubbliche (wiki.openstreetmap.org/wiki/Overpass_API, testo della
+  pagina letto il 18/12/2026):
+  - l'istanza principale `overpass-api.de` (FOSSGIS) dice: «Usage in websites and apps that only
+    use OpenStreetMap data (as opposed to editing/maintaining OSM data) is strongly
+    discouraged». Per questo **non la usiamo**;
+  - `overpass.private.coffee`: «Feel free to use our service in any project, there is no rate
+    limit in place. Please notify us in advance if you intend to use our service in a large
+    scale project.» Il nostro non è un progetto grande (qualche persona, risposte in cache);
+  - `ovp.dresel.systems` (Europa): «Free to use, no API key. Limit of 4 parallel queries per IP
+    address [...] Please send a User-Agent or Referer that identifies your app.»;
+  - regole generali (dev.overpass-api.de/overpass-doc/en/preface/commons.html): circa 10.000
+    richieste e 1 GB al giorno al massimo; un 429 è il limite di frequenza.
+- **Attribuzione e licenza** (openstreetmap.org/copyright, osmfoundation.org/wiki/Licence/
+  Attribution_Guidelines): dati ODbL; la dicitura «© OpenStreetMap contributors» con il link a
+  `openstreetmap.org/copyright` va «in the vicinity» di ciò che mostriamo; chi usa un geocoder
+  basato su OSM deve citare OpenStreetMap.
+- **Prova reale** (sviluppo, 18/12/2026, 5 richieste in tutto): 2 a Nominatim («Roccaverano», CAP
+  20121) e 3 a Overpass. `overpass.private.coffee` in quel momento rispondeva con una pagina
+  HTML di errore («runtime error: open64 … osm3s_osm_base»): è il motivo della seconda istanza
+  e del passaggio automatico all'altra. `ovp.dresel.systems` ha risposto in 2 s con 17 negozi
+  entro 1 km dal centro di Milano (9 KB). Le forme delle risposte sono copiate nelle fixture
+  sintetiche (`apps/api/test/fixtures/osm/`, nomi e id inventati); nessun test chiama i servizi.
+
+#### Come rispettiamo le regole
+
+- **Cache** in PostgreSQL (`place_cache`): le botteghe di una cella per **7 giorni**, un luogo
+  scritto per **30 giorni** (un luogo non trovato per 1 giorno). Una via o un numero civico non
+  entrano nel database: restano un giorno nella memoria del processo (vedi la decisione «Negozi
+  vicini»). La chiave delle botteghe contiene tipi di negozio e raggio: se cambiano, le vecchie
+  risposte non valgono più. Stessa area e qualunque raggio
+  (1, 2 o 5 km) vogliono dire **nessuna nuova richiesta**: chiediamo sempre il raggio più grande e
+  filtriamo noi. Due persone che cercano la stessa area insieme aspettano la stessa risposta. Se
+  il servizio non risponde, una risposta scaduta resta buona (con la sua data) per altri 30
+  giorni, poi la pulizia giornaliera la toglie. Una risposta parziale di Overpass (`remark` con
+  un errore) non entra mai in cache.
+- **Frequenza**: Nominatim al massimo una richiesta ogni 1,1 s per tutta l'app (una coda nel
+  processo; in R1 c'è un solo processo API); se l'attesa supererebbe 5 s la ricerca risponde
+  «riprova» invece di restare appesa. Overpass al massimo due richieste insieme (le istanze ne
+  accettano poche per indirizzo), con al più sei in coda. In tutto, al massimo 60 richieste a Overpass e 120 a
+  Nominatim l'ora; oltre, la ricerca risponde «riprova più tardi». Ogni persona può cercare 20
+  volte ogni 10 minuti. Solo chi ha un account può cercare: un visitatore non consuma la nostra
+  parte dei servizi.
+- **Interruttore**: `OSM_PLACES_ENABLED=false` spegne tutto (le rotte rispondono 503 e la pagina
+  propone di aggiungere il negozio a mano), come chiedono le regole di Nominatim. Gli indirizzi
+  dei servizi si cambiano con `OSM_OVERPASS_URLS` e `OSM_NOMINATIM_URL` senza toccare il codice.
+- **Attribuzione**: «© OpenStreetMap contributors» con il link sotto ogni elenco di negozi
+  vicini, nella pagina di un negozio trovato così e in `/fonti`.
+- **Cosa teniamo**: della risposta di Overpass solo id OSM, nome, marca, catena riconosciuta,
+  tipo, via e numero, comune, CAP e coordinate del negozio (niente telefono, orari, siti). Del
+  negozio scelto, una riga pubblica di `stores` con nome, indirizzo e id OSM (`stores.osm_id`);
+  la catena diventa un `retailer`. **La posizione di chi cerca non la teniamo mai** (vedi
+  `docs/decisions.md`, «Negozi vicini»).
+- **Licenza dei dati tenuti**: i negozi scelti e le risposte in cache sono un estratto piccolo di
+  OpenStreetMap, ODbL, che non ridistribuiamo. **Decisione aperta per la proprietaria**, come per
+  Open Prices: se un giorno quei dati si pubblicassero come database (un'esportazione, un'API),
+  andrebbero rilasciati con licenza ODbL e la stessa attribuzione.
+- **Per la produzione**: con poche persone siamo lontanissimi dai limiti. Se l'uso crescesse, le
+  istanze gratuite non vanno bene per un'app con molti utenti: servirebbe un'istanza nostra o a
+  pagamento (lo dicono le stesse pagine). Se un'istanza smette di rispondere o chiede di
+  smettere, si cambia `OSM_OVERPASS_URLS`; se Nominatim ci blocca, `OSM_PLACES_ENABLED=false`.

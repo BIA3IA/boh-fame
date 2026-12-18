@@ -258,7 +258,14 @@ export function ContextFilters({ open, onOpenChange }: { open: FilterId | null; 
           ]}
         >
           <p className={f.hint}>
-            Con un negozio vedi quanto spendi. <Link to="/negozi">Gestisci i negozi</Link>
+            Con un negozio vedi quanto spendi.{" "}
+            {access === "account" ? (
+              <>
+                <Link to="/negozi#vicini">Trova un negozio vicino</Link> · <Link to="/negozi">Gestisci i negozi</Link>
+              </>
+            ) : (
+              <Link to="/negozi">Gestisci i negozi</Link>
+            )}
           </p>
         </Select>
       </Filter>

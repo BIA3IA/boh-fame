@@ -1,5 +1,5 @@
 {
-  "id": "923d06da-a2bd-4fdd-8325-50e0dd1582a9",
+  "id": "06a72792-95a7-4829-96ca-452700849d25",
   "prevId": "d4ddd712-ccdd-427d-bcf0-f8c4c3390539",
   "version": "7",
   "dialect": "postgresql",
@@ -286,73 +286,6 @@
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.avoided_ingredients": {
-      "name": "avoided_ingredients",
-      "schema": "",
-      "columns": {
-        "principal_id": {
-          "name": "principal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ingredient_id": {
-          "name": "ingredient_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "avoided_ingredients_principal_id_principals_id_fk": {
-          "name": "avoided_ingredients_principal_id_principals_id_fk",
-          "tableFrom": "avoided_ingredients",
-          "tableTo": "principals",
-          "columnsFrom": [
-            "principal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "avoided_ingredients_ingredient_id_ingredients_id_fk": {
-          "name": "avoided_ingredients_ingredient_id_ingredients_id_fk",
-          "tableFrom": "avoided_ingredients",
-          "tableTo": "ingredients",
-          "columnsFrom": [
-            "ingredient_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "avoided_ingredients_principal_id_ingredient_id_pk": {
-          "name": "avoided_ingredients_principal_id_ingredient_id_pk",
-          "columns": [
-            "principal_id",
-            "ingredient_id"
-          ]
-        }
-      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -1333,21 +1266,6 @@
           "notNull": true,
           "default": "'{}'::jsonb"
         },
-        "allergens": {
-          "name": "allergens",
-          "type": "allergen[]",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "may_contain": {
-          "name": "may_contain",
-          "type": "allergen[]",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::allergen[]"
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2153,6 +2071,87 @@
       },
       "isRLSEnabled": false
     },
+    "public.place_cache": {
+      "name": "place_cache",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fetched_at": {
+          "name": "fetched_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "place_cache_expires_idx": {
+          "name": "place_cache_expires_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "place_cache_payload_idx": {
+          "name": "place_cache_payload_idx",
+          "columns": [
+            {
+              "expression": "payload",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "jsonb_path_ops"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"place_cache\".\"kind\" = 'overpass'",
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "place_cache_kind": {
+          "name": "place_cache_kind",
+          "value": "\"place_cache\".\"kind\" in ('overpass', 'nominatim')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.preferences": {
       "name": "preferences",
       "schema": "",
@@ -2177,14 +2176,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'system'"
-        },
-        "allergens": {
-          "name": "allergens",
-          "type": "allergen[]",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::allergen[]"
         },
         "version": {
           "name": "version",
@@ -5733,6 +5724,28 @@
           "method": "btree",
           "with": {}
         },
+        "sales_contexts_owner_store_uq": {
+          "name": "sales_contexts_owner_store_uq",
+          "columns": [
+            {
+              "expression": "owner_principal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"sales_contexts\".\"owner_principal_id\" is not null and \"sales_contexts\".\"store_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "sales_contexts_provider_external_uq": {
           "name": "sales_contexts_provider_external_uq",
           "columns": [
@@ -6397,8 +6410,21 @@
           "primaryKey": false,
           "notNull": false
         },
+        "osm_id": {
+          "name": "osm_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
@@ -6435,6 +6461,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "stores_osm_id_uq": {
+          "name": "stores_osm_id_uq",
+          "columns": [
+            {
+              "expression": "osm_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"stores\".\"osm_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -6468,7 +6510,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "stores_osm_public": {
+          "name": "stores_osm_public",
+          "value": "\"stores\".\"osm_id\" is null or \"stores\".\"owner_principal_id\" is null"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.tags": {
@@ -7034,26 +7081,6 @@
         "approved",
         "pending",
         "rejected"
-      ]
-    },
-    "public.allergen": {
-      "name": "allergen",
-      "schema": "public",
-      "values": [
-        "glutine",
-        "latte",
-        "uova",
-        "frutta_a_guscio",
-        "arachidi",
-        "soia",
-        "pesce",
-        "crostacei",
-        "molluschi",
-        "sedano",
-        "senape",
-        "sesamo",
-        "solfiti",
-        "lupini"
       ]
     },
     "public.availability": {

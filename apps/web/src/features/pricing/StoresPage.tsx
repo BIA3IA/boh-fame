@@ -12,14 +12,15 @@ import { ensureGuestSession, queryKeys, salesContextQuery, salesContextsQuery } 
 import { GATES, SignInPanel } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
 import f from "../forms.module.css";
-import { contextDetails, contextName, coverageLabel } from "./labels.ts";
+import { contextDetails, contextName, coverageLabel, NEARBY_PRICES_NOTE } from "./labels.ts";
+import { NearbyStores } from "./NearbyStores.tsx";
 import styles from "./pricing.module.css";
 
 function ContextBadges({ ctx }: { ctx: SalesContext }) {
   return (
     <>
       {ctx.dataMode === "demo" ? <Badge tone="demo">Demo</Badge> : null}
-      {ctx.scope === "private" ? <Badge>Aggiunto da te</Badge> : null}
+      {ctx.osmId ? <Badge>Scelto vicino a te</Badge> : ctx.scope === "private" ? <Badge>Aggiunto da te</Badge> : null}
       <Badge tone={ctx.coverage?.pricedProducts ? "success" : "muted"}>{coverageLabel(ctx)}</Badge>
     </>
   );
@@ -42,6 +43,7 @@ function CurrentStore({ id, onClear }: { id: string; onClear: () => void }) {
       <div className={styles.badges}>
         <ContextBadges ctx={ctx.data} />
       </div>
+      {ctx.data.osmId ? <p className={f.hint}>{NEARBY_PRICES_NOTE}</p> : null}
       <div className={f.actions}>
         <ButtonLink to={`/negozi/${ctx.data.id}`}>Vedi e inserisci prezzi</ButtonLink>
         <Button variant="secondary" onClick={onClear}>
@@ -52,7 +54,7 @@ function CurrentStore({ id, onClear }: { id: string; onClear: () => void }) {
   );
 }
 
-function AddStoreForm({ onCreated }: { onCreated: (ctx: SalesContext) => void }) {
+function AddStoreForm({ onCreated, onToggle }: { onCreated: (ctx: SalesContext) => void; onToggle: (open: boolean) => void }) {
   const qc = useQueryClient();
   const nameId = useId();
   const cityId = useId();
@@ -86,7 +88,7 @@ function AddStoreForm({ onCreated }: { onCreated: (ctx: SalesContext) => void })
     create.mutate({ storeName: name.trim(), city: city.trim() || null, postalCode: cap.trim() || null, channel: "physical", fulfillment: "in_store" });
   };
   return (
-    <details className={styles.addStore}>
+    <details className={styles.addStore} onToggle={(e) => onToggle(e.currentTarget.open)}>
       <summary>Aggiungi un tuo negozio</summary>
       <form className={styles.stack} onSubmit={submit} noValidate>
         <p className={f.hint}>Lo vedi solo tu. Poi potrai inserire i prezzi che leggi sullo scaffale o sullo scontrino.</p>
@@ -133,6 +135,8 @@ export function StoresPage() {
   }, [q, setParams]);
   const contexts = useQuery({ ...salesContextsQuery(q), placeholderData: keepPreviousData });
   const clear = () => setCurrentId(null);
+  // One primary action per view (docs/design.md): the open form's «Aggiungi negozio» wins.
+  const [adding, setAdding] = useState(false);
 
   return (
     <Reading>
@@ -142,59 +146,70 @@ export function StoresPage() {
       />
       {currentId ? <CurrentStore id={currentId} onClear={clear} /> : null}
 
-      <div className={f.form} role="search">
-        <div className={f.field}>
-          <label htmlFor={inputId} className={f.label}>
-            Comune, CAP o nome del negozio
-          </label>
-          <input id={inputId} className={f.input} type="search" value={text} onChange={(e) => setText(e.target.value)} maxLength={80} placeholder="es. Milano, 20121 o Bottega" />
-        </div>
-      </div>
-      {contexts.isPending ? (
-        <Loading />
-      ) : contexts.isError ? (
-        <ErrorState error={contexts.error} onRetry={() => void contexts.refetch()} />
-      ) : contexts.data.items.length === 0 ? (
-        <Empty title={q ? "Nessun negozio trovato" : "Nessun negozio per ora"} art={q ? "search" : "store"}>
-          I prezzi automatici arrivano con la prima fonte verificata. Intanto puoi aggiungere un tuo negozio e inserire i prezzi a mano.
-        </Empty>
-      ) : (
-        <ul className={styles.storeList} aria-label="Negozi" aria-busy={contexts.isFetching}>
-          {contexts.data.items.map((ctx) => {
-            const isCurrent = ctx.id === currentId;
-            return (
-              <li key={ctx.id} className={styles.store} data-current={isCurrent || undefined}>
-                <div className={styles.storeText}>
-                  <Link to={`/negozi/${ctx.id}`} className={styles.storeName}>
-                    {contextName(ctx)}
-                  </Link>
-                  <p className={f.hint}>{contextDetails(ctx)}</p>
-                  <div className={styles.badges}>
-                    <ContextBadges ctx={ctx} />
-                  </div>
-                </div>
-                <div className={styles.storeActions}>
-                  {isCurrent ? (
-                    <Badge tone="success">In uso</Badge>
-                  ) : (
-                    <Button variant="secondary" onClick={() => setCurrentId(ctx.id)} aria-label={`Usa ${contextName(ctx)} per le stime`}>
-                      Usa questo
-                    </Button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {/* Private stores need an account; public ones stay open to everybody. */}
+      {/* Nearby stores and private stores need an account; public ones stay open to everybody. */}
       {access === "account" ? (
-        <AddStoreForm onCreated={(ctx) => setCurrentId(ctx.id)} />
+        <NearbyStores currentId={currentId} onChosen={(ctx) => setCurrentId(ctx.id)} primary={!currentId && !adding} />
       ) : access === "visitor" ? (
-        <SignInPanel title={GATES.stores.title} compact>
-          {GATES.stores.text}
-        </SignInPanel>
+        <div className={styles.nearby}>
+          <SignInPanel title={GATES.stores.title} compact>
+            {GATES.stores.text}
+          </SignInPanel>
+        </div>
       ) : null}
+
+      <section className={styles.allStores} aria-labelledby="all-stores-title">
+        <h2 id="all-stores-title" className={styles.sectionTitle}>
+          I negozi nell'elenco
+        </h2>
+        <div className={f.form} role="search" aria-label="Filtra i negozi nell'elenco">
+          <div className={f.field}>
+            <label htmlFor={inputId} className={f.label}>
+              Filtra per nome, comune o CAP
+            </label>
+            <input id={inputId} className={f.input} type="search" value={text} onChange={(e) => setText(e.target.value)} maxLength={80} placeholder="es. Milano, 20121 o Bottega" />
+          </div>
+        </div>
+        {contexts.isPending ? (
+          <Loading />
+        ) : contexts.isError ? (
+          <ErrorState error={contexts.error} onRetry={() => void contexts.refetch()} />
+        ) : contexts.data.items.length === 0 ? (
+          <Empty title={q ? "Nessun negozio trovato" : "Nessun negozio per ora"} art={q ? "search" : "store"}>
+            {access === "account"
+              ? "Trova un negozio vicino qui sopra, oppure aggiungine uno a mano. I prezzi li inserisci tu: quelli automatici arrivano con la prima fonte verificata."
+              : "I prezzi automatici arrivano con la prima fonte verificata. Con un account trovi i negozi vicini e inserisci i prezzi a mano."}
+          </Empty>
+        ) : (
+          <ul className={styles.storeList} aria-label="Negozi" aria-busy={contexts.isFetching}>
+            {contexts.data.items.map((ctx) => {
+              const isCurrent = ctx.id === currentId;
+              return (
+                <li key={ctx.id} className={styles.store} data-current={isCurrent || undefined}>
+                  <div className={styles.storeText}>
+                    <Link to={`/negozi/${ctx.id}`} className={styles.storeName}>
+                      {contextName(ctx)}
+                    </Link>
+                    <p className={f.hint}>{contextDetails(ctx)}</p>
+                    <div className={styles.badges}>
+                      <ContextBadges ctx={ctx} />
+                    </div>
+                  </div>
+                  <div className={styles.storeActions}>
+                    {isCurrent ? (
+                      <Badge tone="success">In uso</Badge>
+                    ) : (
+                      <Button variant="secondary" onClick={() => setCurrentId(ctx.id)} aria-label={`Usa ${contextName(ctx)} per le stime`}>
+                        Usa questo
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {access === "account" ? <AddStoreForm onCreated={(ctx) => setCurrentId(ctx.id)} onToggle={setAdding} /> : null}
+      </section>
       <p className={f.notice}>
         I prezzi demo sono inventati e servono solo a provare il sito. Nessun prezzo viene recuperato automaticamente finché una fonte non è
         verificata: <Link to="/fonti">da dove vengono i dati</Link>.
