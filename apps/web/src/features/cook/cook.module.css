@@ -512,7 +512,8 @@
   display: none;
 }
 
-.finish > section {
+.finish > section,
+.finish > .alarm {
   width: 100%;
 }
 
