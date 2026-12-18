@@ -82,6 +82,10 @@ Cosa funziona oggi (M0–M6):
   «Condividi»). Leggiamo solo la risposta pubblica oEmbed (didascalia e autore), mai il video,
   e ne facciamo una bozza dalla didascalia; la ricetta salvata è pubblica e mostra «Da TikTok ·
   @autore · video originale». Se la didascalia non ha gli ingredienti la bozza lo dice e tiene il link.
+  Se la ricetta è detta a voce, nella revisione si può aggiungere il video salvato dal telefono
+  («La ricetta è detta nel video?»): lo ascolta whisper.cpp sulla macchina, e dopo «È questo
+  video?» le parole riempiono i campi che la didascalia lascia vuoti. Spento per ora
+  (`TRANSCRIBE_ENABLED`, `docs/deploy.md` «La voce dei video»).
 - **Scopri** (home e `/scegli`): persone, tempo, dispensa, negozio, budget e ingredienti da
   comprare, nessuno obbligatorio e ricordati nel browser. Tre proposte con le ragioni prese dai
   dati («Hai già 4 ingredienti su 5», «25 minuti totali», «Rientra nel budget stimato») e la spesa
@@ -162,6 +166,8 @@ validate in `apps/api/src/config.ts`. In produzione `APP_ORIGIN` deve essere `ht
 Con M6: `TRUST_PROXY` (solo dietro un proxy che riscrive `X-Forwarded-For`, già impostato in
 `compose.prod.yml`), `RATE_LIMIT_ENABLED`, `RETENTION_ENABLED`, `PROVIDER_REFRESH_ENABLED`
 (spento; vedi `docs/deploy.md` prima di accenderlo).
+`TRANSCRIBE_ENABLED`, `TRANSCRIBER_URL` e `TRANSCRIBER_TOKEN` accendono la voce dei video TikTok
+(spenta; vedi `docs/deploy.md`, «La voce dei video»).
 
 ## Accesso con PocketID
 
@@ -258,7 +264,10 @@ pnpm test:e2e      # Playwright contro la build di produzione
 
 I test d'integrazione creano un database temporaneo per file e lo eliminano alla fine.
 Gli E2E avviano anche un finto provider OpenID (`tests/e2e/fake-oidc.mjs`, al posto di PocketID)
-e un finto TikTok oEmbed nel server di fixture: nessun test parla con servizi esterni.
+e un finto TikTok oEmbed nel server di fixture: nessun test parla con servizi esterni. La voce dei
+video si prova con il vero servizio `transcriber` e strumenti finti al posto di ffprobe, ffmpeg e
+whisper-cli (`apps/api/test/fake-media.ts`, `tests/e2e/fake-transcriber.mjs`), su file sintetici
+di pochi byte: nessun video vero, nessun modello.
 Per gli E2E: `E2E_PORT` sceglie la porta del server di prova (default 4173). Sulla box Drago
 Bianco aggiungere `PLAYWRIGHT_BROWSERS_PATH=/opt/dragobianco/playwright/browsers`; altrove
 `pnpm exec playwright install chromium`.
@@ -274,6 +283,8 @@ Per un VPS qualsiasi, il deploy usa Docker Compose (`compose.prod.yml`) con quat
 - PostgreSQL;
 - Caddy, che si occupa dell'HTTPS automatico;
 - i backup notturni del database.
+
+Un quinto, `transcriber` (la stessa immagine), parte solo con la voce dei video accesa.
 
 ```sh
 cp deploy/env.prod.example .env   # dominio e password del database

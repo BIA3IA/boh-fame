@@ -1355,3 +1355,58 @@ limiti sono in `docs/sources.md` («openstreetmap»).
   account, negozio condiviso e contesti separati, prezzi a mano, servizi giù), pagina web e un
   e2e con il server di fixture (`PLACES_TEST_UPSTREAM`, vietata in produzione come
   `IMPORT_TEST_UPSTREAM`).
+
+## La voce dei video TikTok (18/12/2026)
+
+Prima parte del progetto dell'import (PR #60, `docs/algoritmi/import.md` §7 e §12, decisioni 8–11 e
+15): la ricetta detta a voce in un video TikTok. L'import di tanti link, il segnalibro e l'AI che
+legge le pagine arrivano dopo. Come funziona: «Aggiungi il video» nella revisione di una bozza
+TikTok, il video salvato dal telefono va al servizio `transcriber`, che tiene solo l'audio e cancella
+il video, whisper.cpp (`small`, 1 thread) ascolta in un job, e dopo «È questo video?» le parole
+riempiono i campi vuoti. **Spenta** (`TRANSCRIBE_ENABLED=false`) finché la prova non è rifatta su
+Drago Nero (decisione 9): spenta, la pagina e l'API sono quelle di prima.
+
+Scostamenti dal documento:
+
+- **Un'immagine sola.** Il §7.4 prevedeva un'immagine a parte per `transcriber`. È invece la stessa
+  `boh-fame`, avviata con il comando `transcriber` (`deploy/entrypoint.sh`): il comando di deploy
+  di Drago Nero accetta un solo archivio e solo l'immagine `boh-fame`, e così resta com'è (§7.8: alla
+  macchina serve solo il servizio nel compose e il limite di nginx sulla rotta del video).
+  whisper.cpp e ffmpeg si compilano incrociati in uno stage che gira sulla piattaforma del builder,
+  come lo stage di build: l'immagine arm64 si fa ancora senza emulazione. Il prezzo è il peso:
+  l'immagine cresce di circa 500 MB (il modello è 488 MB), anche per `app`, che non li usa, e
+  l'archivio di ogni deploy passa a circa 540 MB compressi.
+- **ffmpeg compilato da noi, non quello di Debian.** Quello di Debian porta con sé un centinaio di
+  librerie (codec video, rete, dispositivi). Il nostro (9.1, sha256 fissato) legge solo MP4/MOV e
+  WebM/MKV, decodifica solo l'audio (AAC, MP3, Opus, Vorbis, FLAC, ALAC, PCM), scrive solo WAV e
+  conosce solo il protocollo `file`: meno codice davanti a file che arrivano da fuori.
+- **La trascrizione ha una colonna sua**, `recipe_drafts.transcription`, invece di
+  `extracted.transcript`: ha uno stato (in coda, in ascolto, pronta, usata, scartata, non riuscita)
+  che cambia mentre la bozza è aperta, mentre `extracted` è quello che ha dato la fonte. Se ne va
+  con la bozza, come previsto.
+- **I 10 video al giorno** si contano in una tabella `video_uploads` (account, bozza, ora): i video
+  rifiutati non contano, una bozza cancellata non azzera il conto. Le righe si cancellano dopo 2
+  giorni con la pulizia giornaliera.
+- **I campi già scritti.** Le parole si uniscono al modulo com'è in quel momento, anche con le
+  modifiche non ancora salvate, e riempiono solo i campi vuoti. Per un campo già scritto non
+  compare una proposta accanto: il testo sentito si legge in «Cosa abbiamo sentito». Per gli
+  ingredienti valgono «Forse manca» e le dosi diverse del §7.3.
+- **I consigli** vanno nella descrizione breve, se è vuota: la ricetta non ha un campo note.
+- **«Ho controllato dosi e tempi sentiti nel video».** Un numero sentito non diventa mai
+  `confirmed` da solo (decisione 11): oltre allo stato `inferred` e alla nota «Sentito nel video»,
+  per salvare una bozza con numeri sentiti serve questa spunta. Senza, l'API risponde 422.
+- **Un WebM senza durata.** I WebM registrati da un browser non scrivono la durata
+  nell'intestazione: allora si misura l'audio estratto, estraendo un secondo in più del limite per
+  riconoscere un video troppo lungo.
+- **Richieste lunghe.** Con la funzione accesa il server accetta richieste fino a 15 minuti, per i
+  caricamenti lenti da telefono; spenta, i tempi sono quelli di prima.
+- **Scartare una bozza.** Non c'è ancora un modo di scartarla: l'audio di una bozza lasciata lì si
+  cancella con la pulizia oraria (al massimo 2 ore). Cancellando l'account, l'app chiede subito al
+  transcriber di cancellare l'audio in attesa.
+
+Prova dell'immagine, il 18/12/2026 su Drago Bianco: l'immagine amd64 con gli strumenti veri ha
+ascoltato gli 11 secondi del campione `samples/jfk.wav` di whisper.cpp (dal tarball fissato),
+messo in un WebM e in un MP4 dal Chromium di Playwright, in circa 12 secondi a 1 thread, con 780 MB
+di memoria al picco e la cartella di lavoro vuota alla fine. L'immagine arm64 si costruisce, ma qui
+non si può avviare: va provata su Drago Nero prima di accendere la funzione (decisione 9).
+

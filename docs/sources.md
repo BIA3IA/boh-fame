@@ -105,6 +105,27 @@ per presunzione.
   true` in questa voce del registro (procedura nel README, «Importare da TikTok e lettura con
   l'AI»). Anche allora si manda al modello solo il testo della didascalia, e solo quando la
   lettura euristica non trova un elenco di ingredienti. Chi la accende annota qui data e motivo.
+- Voce del video (dal 18/12/2026, **spenta** finché la prova non è rifatta su Drago Nero;
+  `docs/algoritmi/import.md` §7, `docs/decisions.md` «La voce dei video TikTok»):
+  - **il video lo carica l'utente**, dalla revisione di una bozza nata da un link: lo salva dal
+    telefono con «Salva video», dove TikTok lo permette. Il server **non scarica niente da
+    TikTok** (niente `yt-dlp`, niente pagine di tiktok.com): da TikTok legge solo l'oEmbed,
+    come sopra;
+  - il video si cancella appena estratto l'audio (pochi secondi, mai in coda); l'audio si
+    cancella dopo la trascrizione, anche se qualcosa va storto, e comunque entro 2 ore. Nessuno
+    dei due tocca il database o i backup;
+  - la trascrizione resta solo nella bozza (e quindi nei backup per i loro 14 giorni) e se ne va
+    con lei; nella ricetta restano le righe scelte in revisione e la provenienza (motore,
+    versione, modello, durata), mai il testo. Nei log solo id, durate e dimensioni;
+  - motore: whisper.cpp v1.9.6 (MIT), con i pesi Whisper `small` di OpenAI (MIT) nel formato
+    `ggml` del repository `ggerganov/whisper.cpp` su Hugging Face, a una revisione e uno sha256
+    fissati nel `Dockerfile`. Gira sulla macchina, senza rete: la voce non va a nessun servizio
+    esterno. ffmpeg 9.1 (LGPL), compilato con solo quello che serve a leggere l'audio;
+  - diritti: la ricetta salvata è pubblica come le altre da TikTok, con autore e link, anche
+    quando ingredienti e passaggi vengono dalle parole dette; la trascrizione intera non si
+    pubblica mai (decisione 15 del documento, che estende la decisione della proprietaria del
+    18/12/2026 sulle ricette pubbliche);
+  - `sendToAIAllowed` resta `false`: la trascrizione non va a nessun modello.
 
 ## Prezzi
 

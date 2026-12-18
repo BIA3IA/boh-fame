@@ -27,6 +27,12 @@ Il sito vero gira su Drago Nero, la macchina Oracle di Bianca, definita in `BIA3
   `DEPLOY_USER` (`bohfame`).
 - Una migrazione che la versione precedente non sa gestire rende inutile il ritorno indietro automatico: in quel
   caso si corregge in avanti con un nuovo commit.
+- **La voce dei video TikTok** (sotto, «La voce dei video») è spenta. Per accenderla, alla macchina servono il
+  servizio `transcriber` nel suo compose (la stessa immagine `boh-fame:<commit>`, comando `transcriber`, una rete
+  interna con `app`), il segreto `TRANSCRIBER_TOKEN` per tutti e due e, in nginx, un limite di 100 MB **solo** su
+  `POST /api/v1/recipe-drafts/<id>/video` (il resto del sito resta a 10 MB). Il comando di deploy non cambia:
+  l'immagine è una sola. Prima si rifà la prova di whisper.cpp sulla macchina, mentre i siti lavorano
+  (`docs/algoritmi/import.md` §8.3).
 
 Il resto di questa pagina vale per un VPS qualsiasi, con `compose.prod.yml` e Caddy.
 
@@ -38,6 +44,8 @@ Lo stack di produzione è in `compose.prod.yml` e ha quattro servizi:
 - **app**: l'immagine del `Dockerfile`. L'API serve anche il sito già compilato sulla stessa origine. A ogni avvio applica le migrazioni e poi il seed di produzione (`node dist/seed.js`, saltato con `SEED_ON_START=false`), che è idempotente: riallinea registro delle fonti, tag, ingredienti e abbinamenti dei prezzi, e cancella le 18 ricette di prova della fonte `boh-fame` se ci sono (decisione del 18/12/2026, `docs/decisions.md`). Le ricette di prova esistono solo in sviluppo e nei test (`pnpm db:seed`, che passa `--sample-recipes`).
 - **caddy**: HTTPS automatico (Let's Encrypt) e reverse proxy verso `app`.
 - **backup**: un `pg_dump` ogni notte nella cartella `./backups`.
+- **transcriber** (solo con il profilo `voce`): la stessa immagine avviata con il comando `transcriber`, per la
+  voce dei video TikTok. Sotto, «La voce dei video».
 
 ### Cosa serve
 
@@ -111,6 +119,39 @@ docker build -t boh-fame:latest .
 docker save boh-fame:latest | ssh vps docker load
 ssh vps 'cd boh-fame && docker compose -f compose.prod.yml up -d --no-build'
 ```
+
+### La voce dei video
+
+«La ricetta è detta nel video?» nelle bozze TikTok (`docs/algoritmi/import.md` §7). È spenta di default; spenta,
+il servizio non parte e la pagina non ne mostra niente.
+
+- **Il servizio `transcriber`** è l'immagine dell'app avviata con il comando `transcriber`. Riceve il video
+  dall'app, ne tiene solo l'audio (ffmpeg, 16 kHz mono, al massimo 3 minuti) e cancella subito il video; poi un
+  job dell'app gli chiede di ascoltarlo (whisper.cpp, modello `small` dentro l'immagine, 1 thread, una
+  trascrizione alla volta, al massimo 10 minuti) e l'audio si cancella. Un audio in attesa da più di 2 ore si
+  cancella da solo; ne aspettano al massimo 30. Non ha database né internet: la sua sola rete è quella interna
+  con `app`, e ogni richiesta porta il segreto condiviso.
+- **Accenderla**, in `.env`: `TRANSCRIBE_ENABLED=true`, `COMPOSE_PROFILES=voce` (fa partire `transcriber`) e
+  `TRANSCRIBER_TOKEN` (`openssl rand -hex 32`, un segreto: lo leggono tutti e due). Poi
+  `docker compose -f compose.prod.yml up -d`. Spegnerla: `TRANSCRIBE_ENABLED=false` e di nuovo `up -d`; i job
+  rimasti in coda non partono, gli audio si cancellano entro 2 ore.
+- **Limiti** (`compose.prod.yml`): 1 CPU con peso basso (`cpu_shares: 256`), 1,5 GB di memoria (ne usa circa
+  0,8 mentre ascolta), file system in sola lettura tranne il volume `transcriber_work`, nessun privilegio.
+- **Il proxy** deve lasciar passare 100 MB sulla sola rotta `POST /api/v1/recipe-drafts/<id>/video`, senza
+  tenere tutto il corpo in memoria e con un'attesa lunga (fino a 15 minuti) per i telefoni lenti. Il `Caddyfile`
+  lo fa già (10 MB per il resto del sito). Con nginx:
+
+  ```nginx
+  location ~ ^/api/v1/recipe-drafts/[0-9a-fA-F-]{36}/video$ {
+      client_max_body_size 101m;
+      proxy_request_buffering off;
+      proxy_read_timeout 900s;
+      proxy_send_timeout 900s;
+      proxy_pass http://127.0.0.1:3100;
+  }
+  ```
+
+- **Log**: `docker compose -f compose.prod.yml logs -f transcriber`. Solo id, byte e durate, mai il testo.
 
 ### Backup e ripristino
 
