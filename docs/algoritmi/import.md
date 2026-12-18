@@ -21,7 +21,7 @@ In breve:
    partenza.
 4. **Dopo l'import** ogni riga passa dall'abbinamento agli alimenti, e la ricetta si salva solo
    con una categoria.
-5. **TikTok con la voce**: carichi tu il video salvato dal telefono, insieme al link. Il server
+5. **TikTok con la voce**: dopo il link, carichi tu il video salvato dal telefono. Il server
    estrae l'audio, lo trascrive con whisper.cpp sulla macchina, unisce trascrizione e didascalia,
    poi cancella video e audio. Nella ricetta resta solo il testo che serve.
 6. **La prova di whisper.cpp** (§8): il modello `small` legge bene una ricetta parlata di un
@@ -151,11 +151,14 @@ dell'utente. Il lavoro per sito, con l'adapter che c'è, è una riga nel registr
 ### 4.1 Dove sta
 
 La PR #55 fa della pagina «Importa» un campo per **un link alla volta**, come ha chiesto la
-proprietaria. Il lotto non la cambia: sotto il campo c'è una riga chiusa, **«Hai tanti link?»**,
-che apre un riquadro dove incollarne fino a 20, uno per riga. Così la pagina resta semplice per
-il caso di tutti i giorni.
+proprietaria, e così resta. Sotto il campo c'è una riga chiusa, **«Hai tanti link?»**, che apre un
+riquadro dove incollarne fino a 20, uno per riga. Così la pagina resta semplice per il caso di
+tutti i giorni.
 
-L'API non cambia: `POST /recipe-imports` con `urls`, come oggi.
+L'API resta `POST /recipe-imports` con `urls`, con un cambio solo: un link ripetuto nello stesso
+lotto non si toglie più, ma diventa un elemento `duplicate` con il codice nuovo
+`DUPLICATE_IN_BATCH`. Così il server conserva l'ordine e il numero delle righe, e il resoconto
+riaperto da «Da finire» è lo stesso di quando l'hai incollato.
 
 ### 4.2 Il resoconto
 
@@ -179,7 +182,8 @@ Ogni riga ha tre cose: cosa hai incollato (il link accorciato), cosa è successo
 - In cima, i conti: «12 link: 8 pronte, 2 già nel catalogo, 1 non importabile, 1 non riuscita».
 - **Riprova le non riuscite** riprova solo quelle che hanno senso (`retryable`), come oggi.
 - **Le righe ripetute** oggi si tolgono in silenzio. Il resoconto deve mostrarle: chi incolla 15
-  righe e vede 13 risultati pensa di aver perso qualcosa.
+  righe e vede 13 risultati pensa di aver perso qualcosa. Per questo il cambio dell'API in 4.1.
+- **Il video di TikTok non passa dal lotto**: si aggiunge nella revisione della bozza (7.2).
 - **Nessun «Salva tutte».** Ogni bozza si controlla e si salva una per una, con «Prossima da
   controllare» in fondo alla revisione. Le ricette importate sono pubbliche, e una ricetta
   salvata senza guardarla porta nel catalogo righe sbagliate per tutti.
@@ -207,11 +211,14 @@ corpus di `alimenti.md` come tipi nuovi:
 | Tipo | Esempi |
 |---|---|
 | **didascalie** | `Farina: 250 g`, `🥚 2 uova`, `1️⃣ zucchine 300g`, `pomodorini q.b. 🍅` |
-| **parlato** | `centottanta grammi di spaghetti`, `un etto di pancetta`, `mezzo chilo di patate`, `un paio di uova`, `otto, dieci minuti` |
-| **trascrizione sbagliata** | `uno spicchio daio`, `olio, stravergine`, `parmigiano brefuggiato` (vere, dalla prova del §8) |
+| **parlato** | `centottanta grammi di spaghetti`, `un etto di pancetta`, `mezzo chilo di patate`, `un paio di uova` |
+| **trascrizione sbagliata** | `uno spicchio daio`, `olio, stravergine`, `perigiano brefuggiato` (vere, dalla prova del §8) |
 
 - **I numeri a parole** («centottanta», «un etto» = 100 g, «mezzo chilo» = 500 g) li legge il
-  lettore, come le cifre. «Un paio» è 2, ma come stima.
+  lettore, come le cifre. «Un paio» diventa 2, e la nota della riga tiene «un paio», così in
+  revisione si vede che non era un numero preciso.
+- **I tempi detti** («otto, dieci minuti») non sono righe di ingredienti: restano nel testo del
+  passaggio, come oggi i tempi scritti.
 - **Le parole sbagliate dalla trascrizione** non si correggono a regole: arrivano alla ricerca
   approssimata di `alimenti.md` §6.4, che propone e non sceglie mai da sola.
 
@@ -250,7 +257,7 @@ approvati (`alimenti.md` §3.4).
 
 ### 6.2 Tag
 
-Restano le regole di oggi («Tag delle ricette» in `docs/decisions.md`), con quattro aggiunte:
+Restano le regole di oggi («Tag delle ricette» in `docs/decisions.md`), con due novità:
 
 | Tag | Da dove viene | Novità |
 |---|---|---|
@@ -275,32 +282,55 @@ servono l'audio e una trascrizione.
 Delle tre strade della issue, la proprietaria ha scelto la prima: **il video lo carichi tu**.
 
 - Lo salvi dal telefono (TikTok lo permette con «Salva video», quando l'autore lo consente) e lo
-  dai all'app **insieme al link**.
+  dai all'app.
 - **Non scarichiamo niente da TikTok**: niente `yt-dlp`, niente pagine di tiktok.com. Dal sito di
   TikTok leggiamo solo l'oEmbed, come oggi.
-- Il link serve per l'autore, il link al video e i doppioni (una ricetta pubblica per video). Un
-  video senza link non si importa: lo puoi guardare e scrivere la ricetta tu.
+- **Il video si aggiunge a una bozza che c'è già**, cioè dopo il link. Il link serve per l'autore,
+  il link al video e i doppioni (una ricetta pubblica per video). Così un video si carica solo
+  quando il link è già passato dai controlli di oggi: se la ricetta è già nel catalogo, o tra le
+  tue, non si carica niente. Un video senza link non si importa: lo puoi guardare e scrivere la
+  ricetta tu.
 
 ### 7.2 Il percorso
 
-1. **Carichi** link e file nella pagina «Importa» («Aggiungi il video, se la ricetta è detta a
-   voce»). Solo chi ha un account: la trascrizione costa CPU, e un ospite non ha limiti propri.
-2. **Il server controlla** il file mentre arriva: al massimo **100 MB**; il tipo si riconosce dai
-   primi byte (MP4/MOV con `ftyp`, WebM), non dal nome. Il file va in una cartella di lavoro
-   del servizio che trascrive (7.4), mai nel database, mai nei backup.
-3. **L'oEmbed** si legge come oggi: didascalia, autore.
-4. **L'audio**: `ffmpeg` estrae solo la traccia audio, mono a 16 kHz. Il **video si cancella
-   subito dopo**. Se il video dura più di **3 minuti**, non si trascrive: la bozza usa solo la
-   didascalia e lo dice.
-5. **La trascrizione** con whisper.cpp (7.4). L'**audio si cancella subito dopo**.
-6. **Si pulisce il testo**: via le righe tra parentesi quadre come `[Musica]` (nella prova il
+1. **Incolli il link**, come oggi. Arrivano didascalia e autore, e la bozza.
+2. **Nella revisione** della bozza TikTok, accanto alla miniatura dell'oEmbed: «La ricetta è detta
+   nel video? Aggiungi il video». Gli import richiedono già un account, quindi anche questo.
+3. **L'app passa il file a `transcriber`** (7.4) mentre arriva, senza tenerlo. `transcriber`:
+   - si ferma oltre **100 MB**;
+   - riconosce il tipo dai primi byte (MP4/MOV con `ftyp`, WebM), non dal nome;
+   - legge la durata con `ffprobe`. Oltre **3 minuti** si ferma: la bozza resta con la sola
+     didascalia e lo dice;
+   - estrae l'audio con `ffmpeg`, mono a 16 kHz, al massimo 180 secondi (`-t 180`);
+   - **cancella il video**, e risponde con l'id dell'audio e la durata.
+
+   Tutto questo dura pochi secondi, dentro la richiesta del caricamento: **il video non aspetta
+   mai in coda**.
+4. **La trascrizione** è un job (7.4). Finita, `transcriber` **cancella l'audio**.
+5. **Si pulisce il testo**: via le righe tra parentesi quadre come `[Musica]` (nella prova il
    modello `small` ha scritto proprio questo su 20 secondi di sola musica) e le frasi che whisper
    inventa sul silenzio, in una lista chiusa (per l'italiano la più nota è «Sottotitoli creati
    dalla comunità Amara.org»).
-7. **Si uniscono** didascalia e trascrizione (7.3), e si fa la bozza normale.
+6. **«È questo video?»** La revisione mostra la miniatura del link accanto alle prime frasi
+   sentite, e chiede di confermarlo. Senza conferma la trascrizione non entra nella bozza. Così un
+   video sbagliato non finisce, con il nome di un altro autore, nell'unica ricetta pubblica di
+   quel link.
+7. **Si uniscono** didascalia e trascrizione (7.3). I campi che hai già cambiato a mano non si
+   toccano: per quelli il valore sentito compare accanto, come proposta.
 
-Video e audio si cancellano in un blocco `finally`, anche quando qualcosa va storto. All'avvio il
-servizio svuota la cartella di lavoro, per i file rimasti da un crash.
+**Pulizia.** Video e audio si cancellano in un blocco `finally`, anche quando qualcosa va storto.
+In più `transcriber` cancella da solo:
+
+- all'avvio, tutta la cartella di lavoro (i file rimasti da un crash);
+- ogni ora, gli audio più vecchi di 2 ore. Un audio che nessuno ha trascritto in 2 ore (bozza
+  scartata, account cancellato, trascrizione spenta, un ritorno alla versione precedente) non
+  serve più. Il job che poi non lo trova chiude con «Non siamo riusciti ad ascoltare il video» e
+  la bozza resta con la didascalia;
+- quando l'app scarta una bozza o cancella un account, l'app gli chiede di cancellare l'audio
+  collegato.
+
+E ha un tetto: al massimo **30 audio** in attesa (un audio di 3 minuti è circa 6 MB). Oltre, il
+caricamento risponde «Troppi video in coda, riprova tra poco».
 
 ### 7.3 Unire didascalia e parole
 
@@ -310,8 +340,7 @@ questo **vince la didascalia**.
 - **Un lettore nuovo, `transcript.ts`**, in `packages/domain`, puro come `caption.ts`:
   - gli ingredienti sono l'elenco dopo frasi come «vi servono», «ci servono», «occorrono»,
     «gli ingredienti sono», fino alla fine della frase. Si divide sulle virgole e su «e» con le
-    regole di `alimenti.md` §6.1 («sale e pepe quanto basta» resta una riga sola q.b. divisa in
-    due alimenti);
+    regole di `alimenti.md` §6.1 («sale e pepe quanto basta» diventa due righe q.b., come lì);
   - le persone da «per N persone»; il tempo totale solo da una frase sulla ricetta intera
     («pronta in 20 minuti»);
   - i passaggi sono le frasi dopo l'elenco, una per frase, in ordine;
@@ -340,46 +369,70 @@ questo **vince la didascalia**.
 dell'autore verso un altro servizio. In locale è gratis e i dati restano qui. Il prezzo è la CPU
 di Drago Nero, che serve anche i siti: per questo i limiti qui sotto.
 
-- **Un servizio a parte**, `transcriber`, nello stesso compose dell'app:
-  - un'immagine con whisper.cpp a una versione fissata, `ffmpeg` di Debian e il modello, con lo
-    sha256 controllato;
-  - **niente rete verso l'esterno**, niente database: riceve il file dall'app sulla rete interna
-    e risponde con il testo;
-  - limiti del container: **1 CPU**, 1,5 GB di memoria, file system in sola lettura tranne la
-    cartella di lavoro;
-  - `ffmpeg` legge un file che arriva da fuori: il formato si forza da quello riconosciuto al
-    passo 2 (così un file finto non apre playlist o indirizzi di rete), con
-    `-protocol_whitelist file`, solo la traccia audio e un tempo massimo.
-- **Così l'immagine dell'app non cambia.** Oggi è costruita senza codice nativo, per poterla fare
-  per arm64 su un runner amd64 senza emulazione (`Dockerfile`). whisper.cpp è C++ nativo: sta
-  meglio in un'immagine sua, costruita a parte.
-- **Il modello è `small`** (§8): 488 MB, 0,84 GB di memoria, dati giusti nella prova.
-- **Una trascrizione alla volta** su tutto il sito: un tipo di job a parte,
-  `recipe_import.transcribe`, con un solo lavoratore. Gli import senza video non aspettano.
-- **1 thread**, a priorità bassa (`nice 19`): un core resta ai siti. Sulla macchina della prova
-  vuol dire circa un minuto per un minuto di video (§8).
-- **Tempo massimo** 10 minuti per trascrizione; oltre, la bozza usa solo la didascalia.
-- **Al massimo 10 video al giorno per account.**
-- **Spenta finché non è misurata su Drago Nero**: `TRANSCRIBE_ENABLED=false` di default. La prova
-  del §8 è su un processore x86; Drago Nero è arm64 con 2 core. Prima di accenderla si rifà la
-  stessa prova là.
+**Un servizio a parte**, `transcriber`, nello stesso compose dell'app:
 
-Cosa serve fuori da questo repo, e lo fa la proprietaria: il servizio nel compose di Drago Nero
-(`BIA3IA/dragonero`), e in nginx un limite per i caricamenti di almeno 100 MB **solo** sulla
-rotta del video.
+- un'immagine con whisper.cpp a una versione fissata, `ffmpeg` di Debian e il modello, con lo
+  sha256 controllato;
+- **niente rete verso l'esterno**, niente database. Parla solo con l'app, sulla rete interna, con
+  un segreto condiviso in un'intestazione: nessun altro container può mandargli file;
+- gira come utente non root, con `no-new-privileges`, file system in sola lettura tranne la
+  cartella di lavoro, e un limite ai processi;
+- **CPU**: al massimo 1 CPU (`cpus: 1`) e **peso basso** rispetto agli altri container
+  (`cpu_shares`). Un `nice` dentro il container non basterebbe: ordina solo i processi del
+  container, non il container rispetto a nginx e all'app. 1,5 GB di memoria;
+- `ffmpeg` legge un file che arriva da fuori: il formato si forza da quello riconosciuto dai primi
+  byte (così un file finto non apre playlist o indirizzi di rete), con
+  `-protocol_whitelist file`, solo la traccia audio (`-vn -sn -dn`), al massimo 180 secondi
+  d'audio e 60 secondi di orologio.
+
+**L'immagine dell'app non cambia.** Oggi è costruita senza codice nativo, per poterla fare per
+arm64 su un runner amd64 senza emulazione (`Dockerfile`). whisper.cpp è C++ nativo: ha
+un'immagine sua, costruita per arm64 a parte (con emulazione o su un runner arm64), fissata per
+digest e mandata a Drago Nero insieme all'altra. Il comando di deploy della macchina oggi accetta
+solo `boh-fame:<commit>`: va cambiato (7.8).
+
+**I job.** Oggi il server ha un solo lavoratore per tutti i job (import, prezzi, conservazione),
+con un affitto di 60 secondi. Una trascrizione di minuti lo bloccherebbe. Quindi:
+
+- un tipo di job nuovo, `recipe_import.transcribe`, preso da un **secondo lavoratore** dell'app
+  che ha solo quello. Il lavoratore di oggi non lo prende, perché prende solo i tipi che sa fare
+  (`apps/api/src/jobs/worker.ts`). Gli altri job non aspettano;
+- il secondo lavoratore ne fa **uno alla volta**, con un affitto di 15 minuti, più lungo del tempo
+  massimo;
+- **tempo massimo 10 minuti** per trascrizione; oltre, la bozza resta con la didascalia e lo dice;
+- dopo un ritorno alla versione precedente, che non conosce questo tipo, i job restano in coda; se
+  intanto l'audio è stato cancellato (dopo 2 ore), chiudono come sopra.
+
+**Il modello è `small`** (§8): 488 MB, 0,84 GB di memoria, tutti i dati giusti nella prova.
+**1 thread**: sulla macchina della prova vuol dire circa un minuto per un minuto di video, quindi
+un video di 3 minuti sta nei 10 minuti anche se Drago Nero è due volte più lento. Cambiare
+modello o thread vuol dire rifare il conto di 3 minuti, 10 minuti e affitto: `large-v3-turbo` con
+1 thread non ci starebbe.
+
+**Al massimo 10 video al giorno per account**, contati nel database (gli elementi con un video
+nelle ultime 24 ore), non con i limiti in memoria di oggi, che ripartono a ogni riavvio.
+
+**Spenta finché non è misurata su Drago Nero**: `TRANSCRIBE_ENABLED=false` di default, e senza il
+pulsante «Aggiungi il video». La prova del §8 è su un processore x86; Drago Nero è arm64 con 2
+core. Prima di accenderla si rifà la stessa prova là, **mentre i siti lavorano**, e si guarda che
+le loro risposte non rallentino.
 
 ### 7.5 Cosa si salva
 
 | Cosa | Dove | Per quanto |
 |---|---|---|
-| video | cartella di lavoro di `transcriber` | fino all'estrazione dell'audio |
-| audio | cartella di lavoro di `transcriber` | fino alla fine della trascrizione |
-| **trascrizione** | nella **bozza** (`extracted.transcript`), per confrontarla in revisione | con la bozza: 7 giorni dopo il salvataggio, 30 se nessuno la guarda |
+| video | cartella di lavoro di `transcriber` | pochi secondi, fino all'estrazione dell'audio |
+| audio | cartella di lavoro di `transcriber` | fino alla fine della trascrizione, al massimo 2 ore |
+| **trascrizione** | nella **bozza** (`extracted.transcript`), per confrontarla in revisione | con la bozza: 7 giorni dopo il salvataggio o lo scarto, 30 dall'ultima modifica se resta aperta |
 | righe e passaggi scelti | nella ricetta | come ogni ricetta |
 | provenienza | nella ricetta: `transcript: { engine: "whisper.cpp", version, model: "small", seconds }` | come ogni ricetta |
 
 La ricetta **non tiene il testo della trascrizione**: solo quello che serve alla ricetta, scelto
 in revisione. La didascalia invece resta nella provenienza, come oggi.
+
+Le bozze stanno nel database, quindi la trascrizione finisce anche nel `pg_dump` notturno e nei
+backup, per i 14 giorni dei backup (`docs/decisions.md`, «Conservazione»). Video e audio no: non
+toccano mai il database.
 
 Nei log: solo id, durate e dimensioni. Mai il testo, mai il nome del file.
 
@@ -390,10 +443,27 @@ l'utente, il server non lo scarica da TikTok, video e audio si cancellano dopo l
 il motore è whisper.cpp (MIT) con i pesi Whisper di OpenAI (MIT). `sendToAIAllowed` resta
 `false`.
 
+**I diritti.** La decisione della proprietaria del 18/12/2026 («Diritti» nella voce TikTok) rende
+pubblica la ricetta salvata da un video, con autore e link. Vale anche quando ingredienti e
+passaggi vengono dalle parole dette, non dalla didascalia: è sempre la ricetta che chi importa
+controlla e salva, e la trascrizione intera non si pubblica mai. È una scelta in più rispetto a
+quella di allora, che parlava della didascalia: è la decisione 15, e la voce in `sources.md` la
+scrive.
+
 ### 7.7 Instagram e YouTube
 
 Non ora. Il percorso del video caricato non dipende da TikTok: una fonte nuova ha bisogno solo
 del suo modo di leggere autore e didascalia dal link, e passa dal §3.5.
+
+### 7.8 Cosa serve fuori da questo repo
+
+Lo fa la proprietaria, in `BIA3IA/dragonero`, quando arriva il codice:
+
+- il servizio `transcriber` nel compose della macchina, con i limiti del 7.4 e il segreto
+  condiviso con l'app;
+- il comando `dragonero-app bohfame deploy`, che accetti anche l'immagine `transcriber` fissata
+  per digest, e che torni indietro con tutte e due insieme;
+- in nginx, un limite di almeno 100 MB per i caricamenti **solo** sulla rotta del video.
 
 ## 8. La prova di whisper.cpp
 
@@ -452,10 +522,11 @@ Cosa si vede:
 - **CPU**: con 1 thread, qui, `small` impiega circa un minuto per un minuto di video. Su Drago
   Nero (arm64, 2 core) ci aspettiamo di più, forse il doppio: **va misurato là** prima di
   accendere la trascrizione (7.4). Un video di 3 minuti potrebbe tenere occupato un core per
-  qualche minuto, a priorità bassa.
+  qualche minuto, con peso basso rispetto ai siti.
 - **Se `small` sbaglia troppo sui video veri**, il passo successivo è `large-v3-turbo` q5_0, con
-  la stessa memoria e circa 3,5 volte il tempo. È una variabile del servizio, non un cambio di
-  codice.
+  la stessa memoria e circa 3,5 volte il tempo. Il modello è una variabile del servizio, ma con
+  1 thread un video di 3 minuti non starebbe nei 10 minuti: cambiarlo vuol dire decidere di nuovo
+  durata massima, tempo massimo, affitto e thread (7.4).
 - **Il limite della prova**: una voce sintetica è più pulita di una persona che parla veloce in
   cucina, con la cappa accesa. I numeri veri saranno peggiori. Per questo un numero sentito non
   è mai confermato da solo (7.3).
@@ -480,7 +551,9 @@ trascrizione presa da un sito o da un video veri.
   uguali ogni volta. Uno script a mano, fuori dai test, rifà audio e trascrizioni quando cambia
   il modello.
 - Come in `alimenti.md` §9.1, **una parte si scrive prima delle regole** e non si guarda mentre
-  si scrivono: 20 didascalie e 5 trascrizioni.
+  si scrivono: 20 didascalie e 8 trascrizioni. Con circa 10 ingredienti l'una, sono circa 80 righe
+  dette: poche per un numero preciso, abbastanza per vedere un errore grave. Gli obiettivi si
+  misurano per riga, non per ricetta.
 
 ### 9.2 I numeri
 
@@ -489,14 +562,20 @@ trascrizione presa da un sito o da un video veri.
 | ingredienti trovati (tra quelli scritti o detti) | ≥ 95% | ≥ 90% |
 | **righe con l'alimento giusto, o chiesto** | **≥ 95%** | **≥ 95%** |
 | righe con l'alimento sbagliato e non chiesto | ≤ 1% | ≤ 1% |
+| righe chieste | ≤ 15% | ≤ 25% |
 | quantità e unità giuste | ≥ 97% | ≥ 90% |
 | persone e tempo totale giusti, quando ci sono | ≥ 95% | ≥ 90% |
 | passaggi nell'ordine giusto | 100% | ≥ 95% |
 | **un numero inventato** (dose, persone, tempo che il testo non ha) | **0: blocca** | **0: blocca** |
 | **un dato che manca diventato zero** | **0: blocca** | **0: blocca** |
 
+- **Un numero inventato** è un numero che il testo di partenza non ha: la pagina, la didascalia o
+  la trascrizione. Un numero che whisper ha capito male è nella trascrizione: conta tra le
+  «quantità giuste», non tra gli inventati.
 - «Alimento giusto, o chiesto» è il 95% della issue: una riga va bene se l'alimento è giusto
-  oppure se la revisione lo chiede. Una riga sbagliata in silenzio è l'errore grave, e per le
+  oppure se la revisione lo chiede. Per non vincere chiedendo sempre, va insieme al tetto
+  delle righe chieste (15% come in `alimenti.md` §9.2; 25% per le trascrizioni, che hanno più
+  parole storpiate). Una riga sbagliata in silenzio è l'errore grave, e per le
   righe vale l'obiettivo più severo di `alimenti.md` (99% di precisione).
 - Il test dei corpus gira con `pnpm test`, stampa i numeri per campo e per corpus (con la parte
   tenuta da parte separata) e fallisce sotto gli obiettivi.
@@ -507,15 +586,17 @@ trascrizione presa da un sito o da un video veri.
 Ogni passo è una PR con i suoi test. Le migrazioni aggiungono solo tabelle o colonne con un
 default, così il ritorno automatico alla versione precedente funziona (`docs/deploy.md`).
 
-1. **Il resoconto del lotto** e il riquadro «Hai tanti link?» (§4). Nessuna migrazione.
+1. **Il resoconto del lotto** e il riquadro «Hai tanti link?» (§4), con il codice
+   `DUPLICATE_IN_BATCH` nei contratti. Nessuna migrazione.
 2. **Microdata** e **titolo e immagine** (§3.1), con il **segnalibro** (§3.3): tabella nuova
    `recipe_bookmarks`.
 3. **La categoria obbligatoria** negli import (§6.2). Nessuna migrazione.
 4. **Il lettore delle trascrizioni** (`transcript.ts`) e l'unione con la didascalia (§7.3), con i
    corpus (§9). Codice puro, provato con le trascrizioni salvate come testo.
-5. **Il servizio `transcriber`** e il caricamento del video (§7.2, §7.4), spento. Una colonna
-   nuova su `import_items` per sapere se c'è un video. Poi la prova su Drago Nero, poi la
-   proprietaria lo accende.
+5. **Il servizio `transcriber`**, il secondo lavoratore dei job e il caricamento del video nella
+   revisione (§7.2, §7.4), spenti. Una colonna nuova sulle bozze per l'audio collegato e lo stato
+   della trascrizione. Poi i cambi su Drago Nero (§7.8), la prova là, e la proprietaria lo
+   accende.
 6. **Il controllo dei numeri** (§5.3), insieme al primo uso dell'AI che lo richiede. L'AI della
    pagina (§3.2) si scrive solo quando una fonte che la permette entra nel registro.
 
@@ -554,28 +635,33 @@ didascalia, eventualmente passa dall'AI, poi cancella video e audio.
    vuota. *Decisa su delega della proprietaria, 18/12/2026, si può cambiare.*
 5. **Tanti link insieme.** Fino a 20, in un riquadro secondario «Hai tanti link?» sotto il campo
    per un link solo della PR #55. Un resoconto di una riga per ogni riga incollata, anche le
-   ripetute e quelle che non sono link. Nessun «Salva tutte»: ogni bozza si controlla. *Decisa su
+   ripetute (che l'API tiene come elementi `DUPLICATE_IN_BATCH`) e quelle che non sono link.
+   Nessun «Salva tutte»: ogni bozza si controlla. *Decisa su
    delega della proprietaria, 18/12/2026, si può cambiare.*
 6. **Il lettore delle righe.** Solo regole, quelle di `alimenti.md`. L'AI non legge le righe; dove
    è accesa mette solo in fila il testo, e ogni numero che scrive deve stare nel testo di
    partenza, altrimenti si toglie. *Decisa su delega della proprietaria, 18/12/2026, si può
    cambiare.*
 7. **I tag degli import.** Categoria obbligatoria per salvare un import (dedotta e proposta, o
-   scelta con un tocco). Vegetariano e vegano dagli alimenti solo con tutte le righe
-   riconosciute. Occasioni mai dedotte. La trascrizione non dà tag. *Decisa su delega della
-   proprietaria, 18/12/2026, si può cambiare.*
-8. **Il video di TikTok.** Si carica insieme al link, solo con un account. Al massimo 100 MB, 3
-   minuti trascritti, 10 video al giorno per account. Un video senza link non si importa. *Decisa
-   su delega della proprietaria, 18/12/2026, si può cambiare.*
+   scelta con un tocco). Vegetariano e vegano dagli alimenti solo con tutte le righe riconosciute.
+   Occasioni mai dedotte. La trascrizione non dà tag. È uno scostamento dalla spec §8.5 («l'utente
+   può salvare una bozza incompleta»), solo per la categoria. *Decisa su delega della proprietaria,
+   18/12/2026, si può cambiare.*
+8. **Il video di TikTok.** Si aggiunge nella revisione di una bozza che viene da un link, quindi
+   dopo i controlli sui doppioni, e la trascrizione entra solo dopo «È questo video?». Al massimo
+   100 MB e 3 minuti (letti prima di estrarre l'audio), 10 video al giorno per account contati nel
+   database. Un video senza link non si importa. *Decisa su delega della proprietaria, 18/12/2026,
+   si può cambiare.*
 9. **Whisper in locale, non via API.** whisper.cpp con il modello `small`, in un servizio a parte
-   senza rete esterna né database, con 1 CPU e 1,5 GB. Una trascrizione alla volta, 1 thread a
-   priorità bassa, 10 minuti al massimo. Niente VAD. Spento finché la prova non è rifatta su
-   Drago Nero. *Decisa su delega della proprietaria, 18/12/2026, si può cambiare.*
-10. **Cosa si salva.** Video cancellato dopo l'estrazione dell'audio, audio cancellato dopo la
-    trascrizione, anche se qualcosa va storto. La trascrizione resta solo nella bozza e se ne va
-    con lei; nella ricetta restano le righe scelte e la provenienza (motore, versione, modello,
-    durata), non il testo. Nei log niente testo. *Decisa su delega della proprietaria,
-    18/12/2026, si può cambiare.*
+   senza rete esterna né database, con 1 CPU a peso basso e 1,5 GB. Una trascrizione alla volta, in
+   un secondo lavoratore dei job, 1 thread, 10 minuti al massimo. Niente VAD. Spento finché la
+   prova non è rifatta su Drago Nero. *Decisa su delega della proprietaria, 18/12/2026, si può
+   cambiare.*
+10. **Cosa si salva.** Video cancellato dopo l'estrazione dell'audio, mai in coda; audio cancellato
+    dopo la trascrizione, anche se qualcosa va storto, e comunque dopo 2 ore. La trascrizione resta
+    solo nella bozza e se ne va con lei; nella ricetta restano le righe scelte e la provenienza
+    (motore, versione, modello, durata), non il testo. Nei log niente testo. *Decisa su delega
+    della proprietaria, 18/12/2026, si può cambiare.*
 11. **Didascalia e parole.** Vince la didascalia. La trascrizione riempie solo i campi vuoti, con
     il segno «Sentito nel video»; gli alimenti detti e non scritti sono solo proposte; due dosi
     diverse si mostrano tutte e due. Un numero sentito non è mai confermato da solo. *Decisa su
@@ -589,3 +675,22 @@ didascalia, eventualmente passa dall'AI, poi cancella video e audio.
     regole. *Decisa su delega della proprietaria, 18/12/2026, si può cambiare.*
 14. **Instagram e YouTube.** Non ora; il percorso del video caricato è pronto per loro. *Decisa su
     delega della proprietaria, 18/12/2026, si può cambiare.*
+15. **I diritti di una ricetta dalle parole dette.** È pubblica come le altre ricette da TikTok,
+    con autore e link, anche quando ingredienti e passaggi vengono dalla trascrizione. La
+    trascrizione intera non si pubblica mai. Estende la decisione della proprietaria del 18/12/2026
+    sulle ricette pubbliche, che parlava della didascalia. *Decisa su delega della proprietaria,
+    18/12/2026, si può cambiare.*
+
+**Scostamenti**, registrati anche in `docs/decisions.md` («Importare le ricette»):
+
+- **l'AI che legge la pagina** (decisione 1) va oltre la spec §8.4, che dopo i dati strutturati e
+  i selettori prevede solo la revisione a mano, «niente tentativi di ricostruire a caso una
+  ricetta». Il controllo dei numeri e la revisione servono proprio a non ricostruire a caso; resta
+  comunque spenta finché una fonte non lo permette;
+- **la categoria obbligatoria** (decisione 7) contro la spec §8.5;
+- **il segnalibro privato** (decisione 4) contro «gli import salvati sono pubblici»;
+- **il video caricato** cambia «Import da TikTok» (17/12/2026: «nessuna pagina, video o immagine
+  scaricati») e la voce TikTok di `docs/sources.md` («Non scarichiamo né ricopiamo video,
+  audio»): da TikTok continuiamo a non scaricare niente, ma il server tiene per pochi secondi una
+  copia del video che gli dai tu, e per al massimo 2 ore il suo audio. `sources.md` si aggiorna
+  con il codice (7.6).
