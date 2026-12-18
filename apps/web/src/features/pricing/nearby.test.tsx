@@ -1,0 +1,233 @@
+import type { Me, NearbyResult, SalesContext } from "@boh/contracts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { routes } from "../../app/router.tsx";
+import { distanceLabel } from "./labels.ts";
+
+const ACCOUNT_ME: Me = {
+  principalId: "55555555-5555-4555-8555-555555555555",
+  kind: "account",
+  expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+  account: { provider: "pocketid", email: "persona@example.com" },
+  preferences: { locale: "it-IT", theme: "system", version: 0 },
+};
+
+const RESULT: NearbyResult = {
+  origin: { kind: "position", label: null },
+  alternatives: [],
+  radiusKm: 2,
+  items: [
+    {
+      osmId: "node/9000000001",
+      name: "Esselunga",
+      brand: "Esselunga",
+      chain: "Esselunga",
+      kind: "supermarket",
+      address: "Via Finta 1",
+      city: "Borgo Finto",
+      postalCode: "20121",
+      distanceMeters: 101,
+      contextId: null,
+    },
+    {
+      osmId: "node/9000000002",
+      name: "Conad City",
+      brand: "Conad",
+      chain: "Conad",
+      kind: "convenience",
+      address: "Corso Inventato 12",
+      city: null,
+      postalCode: "20121",
+      distanceMeters: 1468,
+      contextId: null,
+    },
+  ],
+  truncated: false,
+  dataFetchedAt: "2026-12-17T10:00:00.000Z",
+  attribution: { text: "© OpenStreetMap contributors", url: "https://www.openstreetmap.org/copyright", licence: "ODbL" },
+};
+
+const CHOSEN: SalesContext = {
+  id: "77777777-7777-4777-8777-777777777777",
+  providerId: null,
+  storeId: "88888888-8888-4888-8888-888888888888",
+  retailerName: "Esselunga",
+  storeName: "Esselunga",
+  address: "Via Finta 1",
+  city: "Borgo Finto",
+  postalCode: "20121",
+  area: null,
+  channel: "physical",
+  fulfillment: "in_store",
+  currency: "EUR",
+  scope: "private",
+  dataMode: "manual",
+  osmId: "node/9000000001",
+  coverage: { pricedProducts: 0, lastObservedAt: null },
+};
+
+type Call = { url: string; method: string; body: unknown };
+
+function renderAt(path: string, opts: { me: Me | null; search?: (body: Record<string, unknown>) => Response }) {
+  const calls: Call[] = [];
+  let chosen = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ url, method, body });
+      const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
+      if (url.endsWith("/meta")) return json({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: true, name: "PocketID" } });
+      if (url.endsWith("/me")) return opts.me ? json(opts.me) : json({ error: { code: "SESSION_REQUIRED", message: "x", fieldErrors: {}, retryable: true, requestId: "r" } }, 401);
+      if (url.endsWith("/nearby-stores/search")) return opts.search ? opts.search(body) : json(RESULT);
+      if (url.endsWith("/nearby-stores/choose")) {
+        chosen = true;
+        return json(CHOSEN, 201);
+      }
+      if (url.endsWith(`/sales-contexts/${CHOSEN.id}`)) return json(CHOSEN);
+      if (url.includes("/sales-contexts")) return json({ items: chosen ? [CHOSEN] : [] });
+      return json({}, 404);
+    }),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
+    </QueryClientProvider>,
+  );
+  return { calls, searches: () => calls.filter((c) => c.url.endsWith("/nearby-stores/search")) };
+}
+
+function stubGeolocation(answer: { coords: { latitude: number; longitude: number } } | { code: number }) {
+  const getCurrentPosition = vi.fn((ok: PositionCallback, fail: PositionErrorCallback) => {
+    if ("coords" in answer) ok(answer as unknown as GeolocationPosition);
+    else fail(answer as unknown as GeolocationPositionError);
+  });
+  Object.defineProperty(navigator, "geolocation", { value: { getCurrentPosition }, configurable: true });
+  return getCurrentPosition;
+}
+
+beforeEach(() => {
+  localStorage.clear();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, "geolocation");
+});
+
+describe("distanceLabel", () => {
+  it("writes metres to the ten, then kilometres with a comma", () => {
+    expect(distanceLabel(4)).toBe("10 m");
+    expect(distanceLabel(101)).toBe("100 m");
+    expect(distanceLabel(994)).toBe("990 m");
+    expect(distanceLabel(996)).toBe("1 km");
+    expect(distanceLabel(1468)).toBe("1,5 km");
+  });
+});
+
+describe("Trova un negozio vicino", () => {
+  it("is for accounts: a visitor sees the sign-in panel and no search", async () => {
+    const geo = stubGeolocation({ code: 1 });
+    renderAt("/negozi", { me: null });
+    expect(await screen.findByText("Negozi e prezzi tuoi sono per chi ha un account", {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Usa la mia posizione" })).not.toBeInTheDocument();
+    expect(geo).not.toHaveBeenCalled();
+  });
+
+  it("asks for the position only on the click, sends it rounded, and chooses a store", async () => {
+    const user = userEvent.setup();
+    const geo = stubGeolocation({ coords: { latitude: 45.471234, longitude: 9.187456 } });
+    const { calls, searches } = renderAt("/negozi", { me: ACCOUNT_ME });
+    const locate = await screen.findByRole("button", { name: "Usa la mia posizione" }, { timeout: 5000 });
+    expect(geo).not.toHaveBeenCalled();
+    await user.click(locate);
+    expect(geo).toHaveBeenCalledTimes(1);
+
+    const list = await screen.findByRole("list", { name: "Negozi vicini" });
+    expect(searches()[0]!.body).toEqual({ position: { lat: 45.471, lon: 9.187 }, label: null, radiusKm: 2 });
+    expect(screen.getByRole("heading", { name: "Vicino a te" })).toBeInTheDocument();
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("Esselunga");
+    expect(rows[0]).toHaveTextContent("Supermercato · Via Finta 1 · Borgo Finto");
+    expect(rows[0]).toHaveTextContent("100 m");
+    expect(rows[1]).toHaveTextContent("Conad · Alimentari · Corso Inventato 12");
+    expect(rows[1]).toHaveTextContent("1,5 km");
+    expect(screen.getByRole("link", { name: "© OpenStreetMap contributors" })).toHaveAttribute("href", "https://www.openstreetmap.org/copyright");
+    expect(screen.getByText(/non sono automatici/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Usa Esselunga, Via Finta 1 per le stime" }));
+    expect(await screen.findByText(/è il tuo negozio per le stime/)).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith("/nearby-stores/choose"))!.body).toEqual({ osmId: "node/9000000001" });
+    expect(localStorage.getItem("bohfame.salesContextId")).toBe(CHOSEN.id);
+    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("In uso");
+    // The store at the top of the page says its prices are the person's own.
+    expect(await screen.findByText("Il tuo negozio per le stime")).toBeInTheDocument();
+    // The position is never kept in the browser.
+    expect(JSON.stringify({ ...localStorage })).not.toContain("45.47");
+  });
+
+  it("says what to do when the position is refused, without searching", async () => {
+    const user = userEvent.setup();
+    stubGeolocation({ code: 1 });
+    const { searches } = renderAt("/negozi", { me: ACCOUNT_ME });
+    await user.click(await screen.findByRole("button", { name: "Usa la mia posizione" }, { timeout: 5000 }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Non abbiamo il permesso di usare la posizione");
+    expect(searches()).toHaveLength(0);
+  });
+
+  it("searches a typed place only on «Cerca», offers the other places, and keeps the place for a new radius", async () => {
+    const user = userEvent.setup();
+    const withAlternatives: NearbyResult = {
+      ...RESULT,
+      origin: { kind: "place", label: "Borgo Finto, Milano" },
+      alternatives: [{ label: "Borgo Finto, Asti", position: { lat: 44.6, lon: 8.27 } }],
+    };
+    const { searches } = renderAt("/negozi", {
+      me: ACCOUNT_ME,
+      search: (body) => new Response(JSON.stringify({ ...withAlternatives, radiusKm: body.radiusKm })),
+    });
+    const input = await screen.findByLabelText("Oppure scrivi un comune, un indirizzo o un CAP", {}, { timeout: 5000 });
+    await user.type(input, "Borgo Finto");
+    // No search while typing: Nominatim forbids autocomplete.
+    expect(searches()).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Cerca" }));
+    expect(await screen.findByRole("heading", { name: "Vicino a Borgo Finto, Milano" })).toBeInTheDocument();
+    expect(searches()[0]!.body).toEqual({ place: "Borgo Finto", radiusKm: 2 });
+
+    await user.click(screen.getByRole("button", { name: "5 km" }));
+    await waitFor(() => expect(searches()).toHaveLength(2));
+    expect(searches()[1]!.body).toEqual({ place: "Borgo Finto", radiusKm: 5 });
+
+    await user.click(await screen.findByRole("button", { name: "Borgo Finto, Asti" }));
+    await waitFor(() => expect(searches()).toHaveLength(3));
+    expect(searches()[2]!.body).toEqual({ position: { lat: 44.6, lon: 8.27 }, label: "Borgo Finto, Asti", radiusKm: 5 });
+  });
+
+  it("shows the server's words when a place is not found", async () => {
+    const user = userEvent.setup();
+    renderAt("/negozi", {
+      me: ACCOUNT_ME,
+      search: () =>
+        new Response(
+          JSON.stringify({
+            error: { code: "VALIDATION_FAILED", message: "Non troviamo questo posto. Prova con il nome del comune o con il CAP.", fieldErrors: { place: ["Posto non trovato"] }, retryable: false, requestId: "r" },
+          }),
+          { status: 422 },
+        ),
+    });
+    await user.type(await screen.findByLabelText("Oppure scrivi un comune, un indirizzo o un CAP", {}, { timeout: 5000 }), "Nessunposto{Enter}");
+    expect(await screen.findByText("Non troviamo questo posto. Prova con il nome del comune o con il CAP.")).toBeInTheDocument();
+  });
+
+  it("says when nothing is near, and suggests a wider radius", async () => {
+    const user = userEvent.setup();
+    stubGeolocation({ coords: { latitude: 44.6, longitude: 8.27 } });
+    renderAt("/negozi", { me: ACCOUNT_ME, search: () => new Response(JSON.stringify({ ...RESULT, items: [] })) });
+    await user.click(await screen.findByRole("button", { name: "Usa la mia posizione" }, { timeout: 5000 }));
+    expect(await screen.findByText("Nessun negozio entro 2 km")).toBeInTheDocument();
+    expect(screen.getByText(/Prova a cercare più lontano/)).toBeInTheDocument();
+  });
+});

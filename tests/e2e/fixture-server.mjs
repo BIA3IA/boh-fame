@@ -1,6 +1,7 @@
 // Local stand-in for a recipe site during E2E runs. The API is started with
 // IMPORT_TEST_UPSTREAM pointing here: it validates the original https address,
 // then this server answers on the same path. Synthetic content only.
+import { readFileSync } from "node:fs";
 import http from "node:http";
 
 const port = Number(process.env.E2E_FIXTURE_PORT ?? 4174);
@@ -73,6 +74,25 @@ function tiktok(req, res, host, path, query) {
   return false;
 }
 
+// OpenStreetMap stand-ins (PLACES_TEST_UPSTREAM): the synthetic answers of the API tests.
+// Overpass always lists the shops of the synthetic village; Nominatim knows «Borgo Finto»
+// and the CAP 20121, and nothing else.
+const osmFixture = (name) => readFileSync(new URL(`../../apps/api/test/fixtures/osm/${name}`, import.meta.url), "utf8");
+function osm(res, host, path, query) {
+  const params = new URLSearchParams(query);
+  if (/overpass|ovp\./.test(host) && path === "/api/interpreter") {
+    res.writeHead(200, { "content-type": "application/json" }).end(osmFixture("overpass-borgo.json"));
+    return true;
+  }
+  if (host === "nominatim.openstreetmap.org" && path === "/search") {
+    const q = (params.get("q") ?? "").toLowerCase();
+    const body = params.get("postalcode") === "20121" ? osmFixture("nominatim-cap.json") : q === "borgo finto" ? osmFixture("nominatim-borgo.json") : "[]";
+    res.writeHead(200, { "content-type": "application/json" }).end(body);
+    return true;
+  }
+  return false;
+}
+
 http
   .createServer((req, res) => {
     const [path, query = ""] = (req.url ?? "/").split("?");
@@ -81,6 +101,7 @@ http
       return;
     }
     if (tiktok(req, res, String(req.headers["x-original-host"] ?? ""), path, query)) return;
+    if (osm(res, String(req.headers["x-original-host"] ?? ""), path, query)) return;
     const body = pageFor(path);
     if (!body) {
       res.writeHead(404, { "content-type": "text/html; charset=utf-8" }).end("<h1>Non trovata</h1>");

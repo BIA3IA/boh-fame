@@ -42,6 +42,9 @@ Cosa funziona oggi (M0–M6):
   Eventi di inventario idempotenti (acquisto/consumo) via API.
 - **Negozi**: ricerca, negozio in uso ricordato nel browser, negozi tuoi privati, prezzi inseriti
   a mano (prodotto, confezione, prezzo, data, disponibilità) validi solo per quel negozio.
+  **Negozi vicini** (con un account): supermercati e alimentari da OpenStreetMap intorno alla tua
+  posizione o a un comune o CAP, entro 1, 2 o 5 km; quello scelto diventa un tuo negozio, con i
+  prezzi che inserisci tu. La posizione non si salva (`docs/decisions.md`, «Negozi vicini»).
 - **Costo delle ricette** nel dettaglio: tre metriche separate («Da spendere», «Spesa partendo
   da zero», «Valore degli ingredienti usati»), ognuna con la sua copertura («mancano N prezzi»),
   data della stima, negozio e canale, dispensa scelta, carta fedeltà, budget totale o a persona

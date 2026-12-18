@@ -11,6 +11,7 @@ import { cookingRoutes } from "./routes/cooking.ts";
 import { importRoutes } from "./routes/imports.ts";
 import { listRoutes } from "./routes/lists.ts";
 import { pantryRoutes } from "./routes/pantries.ts";
+import { placeRoutes } from "./routes/places.ts";
 import { priceRoutes } from "./routes/prices.ts";
 import { quoteRoutes } from "./routes/quotes.ts";
 import { recipeRoutes } from "./routes/recipes.ts";
@@ -18,6 +19,10 @@ import { recommendationRoutes } from "./routes/recommendations.ts";
 import { roomRoutes } from "./routes/rooms.ts";
 import { searchRoutes } from "./routes/search.ts";
 import { sessionRoutes } from "./routes/session.ts";
+import { upstreamTransport } from "./import/runtime.ts";
+import { SafeFetcher } from "./import/safe-fetch.ts";
+import { OsmClient, placesUserAgent } from "./places/osm.ts";
+import { PlacesService } from "./places/service.ts";
 import { requireSameOrigin } from "./security/origin.ts";
 import { limitMutations, RateLimiter } from "./security/rate-limit.ts";
 import { loadSession } from "./security/session.ts";
@@ -87,6 +92,7 @@ export function createApp(deps: Deps) {
   api.route("/", importRoutes);
   api.route("/", metaRoutes);
   api.route("/", priceRoutes);
+  api.route("/", placeRoutes(createPlaces(deps)));
   api.route("/", quoteRoutes);
   api.route("/", searchRoutes);
   api.route("/", recommendationRoutes);
@@ -104,6 +110,20 @@ export function createApp(deps: Deps) {
   });
 
   return app;
+}
+
+/** «Negozi vicini»: one client per app, so the one-request-per-second limit of Nominatim holds. */
+function createPlaces(deps: Deps): PlacesService | null {
+  const { config } = deps;
+  if (!config.OSM_PLACES_ENABLED) return null;
+  const injected = config.PLACES_TEST_UPSTREAM ? upstreamTransport(config.PLACES_TEST_UPSTREAM) : null;
+  const fetcher = new SafeFetcher({
+    userAgent: placesUserAgent(config.APP_ORIGIN),
+    resolver: deps.places?.resolver ?? injected?.resolver,
+    transport: deps.places?.transport ?? injected?.transport,
+  });
+  const client = new OsmClient({ fetcher, overpassUrls: config.OSM_OVERPASS_URLS, nominatimUrl: config.OSM_NOMINATIM_URL, sleep: deps.places?.sleep });
+  return new PlacesService({ db: deps.db, client, now: deps.now, budget: deps.places?.budget });
 }
 
 export type App = ReturnType<typeof createApp>;

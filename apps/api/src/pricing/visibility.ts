@@ -63,6 +63,7 @@ export function toSalesContext({ ctx, store, retailer }: ContextRow, coverage?: 
     storeId: ctx.storeId,
     retailerName: retailer?.name ?? null,
     storeName: store?.name ?? null,
+    address: store?.address ?? null,
     city: store?.city ?? null,
     postalCode: store?.postalCode ?? null,
     area: ctx.area,
@@ -71,6 +72,7 @@ export function toSalesContext({ ctx, store, retailer }: ContextRow, coverage?: 
     currency: "EUR",
     scope: ctx.scope,
     dataMode: ctx.dataMode,
+    osmId: store?.osmId ?? null,
     ...(coverage ? { coverage } : {}),
   };
 }
