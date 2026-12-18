@@ -134,3 +134,9 @@
 .check {
   flex: none;
 }
+
+/* Hints and errors under the field, spaced like the field's own gap. */
+.below {
+  display: grid;
+  gap: var(--space-1);
+}

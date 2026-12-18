@@ -16,6 +16,7 @@ import {
   I18nProvider,
   Label,
   Popover,
+  Text,
 } from "react-aria-components";
 import f from "../../features/forms.module.css";
 import s from "./DateField.module.css";
@@ -74,7 +75,7 @@ export function DateField({
         onChange={(d) => onChange(d ? d.toString() : "")}
         maxValue={toDate(max)}
         minValue={toDate(min)}
-        isInvalid={invalid}
+        isInvalid={invalid || undefined}
         shouldForceLeadingZeros
       >
         <Label className={f.label}>{label}</Label>
@@ -85,10 +86,14 @@ export function DateField({
             <Icon as={CalendarDays} size={18} />
           </Button>
         </Group>
-        {children}
+        {children ? (
+          <Text slot="description" elementType="div" className={s.below}>
+            {children}
+          </Text>
+        ) : null}
         <Popover className={s.popover} offset={6} placement="bottom end">
           <Dialog className={s.dialog}>
-            <Calendar className={s.calendar}>
+            <Calendar>
               <header className={s.header}>
                 <Button slot="previous" className={s.iconButton} aria-label="Mese precedente">
                   <Icon as={ChevronLeft} size={18} />

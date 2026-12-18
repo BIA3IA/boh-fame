@@ -24,7 +24,7 @@ const centsText = (c: number) => (c / 100).toFixed(2).replace(".", ",").replace(
  */
 export function SettingsPanel({ room }: { room: RoomView }) {
   const s = room.settings;
-  const ids = { name: useId(), store: useId(), budget: useId() };
+  const ids = { name: useId(), budget: useId() };
   const stores = useQuery(salesContextsQuery(""));
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(room.name ?? "");

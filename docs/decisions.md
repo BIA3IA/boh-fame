@@ -636,7 +636,8 @@ sono in `docs/design.md`. Cosa cambia rispetto alla specifica e alla rifinitura 
   tastiera, ricerca per lettere, lettori di schermo e date in italiano senza scriverle a mano.
   Checkbox e radio sono disegnati in `styles/base.css` (con `:where()`, così un modulo può ancora
   ridimensionarli o nasconderli dietro un'etichetta). Costo: circa 100 kB gzip di JavaScript in
-  più, solo nelle pagine che hanno un modulo (le due parti sono caricate a parte, non nella home).
+  più, in pezzi separati che la home non carica; li caricano le pagine con un modulo, compresi
+  «Boh, scegli tu» (il modulo dei filtri) e il dettaglio di ogni ricetta (il pannello dei costi).
 - **Raggi per ruolo**: tolto `--radius-s` (12 px) e i valori sparsi (6, 8, 9, 14 px). Restano
   `--radius-inner` (6 px, dentro un controllo), `--radius-control` (10 px), `--radius-m` (16 px),
   `--radius-l` (20 px) e `--radius-pill`. I campi di testo erano a 12 px e i pulsanti a 10: ora sono

@@ -210,6 +210,9 @@
 
 .modeRadio {
   position: absolute;
+  /* Stretch over the label: the global checkbox/radio size (base.css) doesn't apply here. */
+  width: auto;
+  height: auto;
   opacity: 0;
   inset: 0;
   margin: 0;

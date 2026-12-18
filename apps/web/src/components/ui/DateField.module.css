@@ -168,3 +168,8 @@
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+.below {
+  display: grid;
+  gap: var(--space-1);
+}

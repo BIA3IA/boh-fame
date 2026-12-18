@@ -1,6 +1,6 @@
 import { Check, ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
-import { Button, type Key, Label, ListBox, ListBoxItem, Popover, Select as AriaSelect, SelectValue } from "react-aria-components";
+import { Button, type Key, Label, ListBox, ListBoxItem, Popover, Select as AriaSelect, SelectValue, Text } from "react-aria-components";
 import f from "../../features/forms.module.css";
 import { Icon } from "./Icon.tsx";
 import s from "./Select.module.css";
@@ -16,7 +16,7 @@ const fromKey = (k: Key | null): string => (k === null || k === NONE ? "" : Stri
  * The one select of the app: our own trigger and popover instead of the system menu,
  * with the keyboard, typeahead and screen-reader behaviour of a listbox (React Aria).
  * `value` is a string; "" is the empty option ("Nessuna", "Scegli…") when one is listed.
- * Children render under the field, for hints and errors.
+ * Children render under the field, for hints and errors, and describe it (aria-describedby).
  */
 export function Select({
   label,
@@ -47,7 +47,7 @@ export function Select({
       value={toKey(value)}
       onChange={(k) => onChange(fromKey(k))}
       isDisabled={disabled}
-      isInvalid={invalid}
+      isInvalid={invalid || undefined}
       autoFocus={autoFocus}
       placeholder="Scegli…"
     >
@@ -56,7 +56,11 @@ export function Select({
         <SelectValue className={s.value} />
         <Icon as={ChevronDown} className={s.chevron} />
       </Button>
-      {children}
+      {children ? (
+        <Text slot="description" elementType="div" className={s.below}>
+          {children}
+        </Text>
+      ) : null}
       <Popover className={s.popover} offset={6}>
         <ListBox className={s.listbox} items={options.map((o) => ({ ...o, id: toKey(o.value) }))}>
           {(o) => (

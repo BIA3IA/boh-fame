@@ -97,7 +97,8 @@ progress {
   width: 20px;
   height: 20px;
   margin: 0;
-  border: 2px solid var(--border);
+  /* --text-muted, not --border: the edge is all that shows an empty box, so it needs 3:1. */
+  border: 2px solid var(--text-muted);
   background: var(--surface);
   cursor: pointer;
   vertical-align: middle;
@@ -141,8 +142,15 @@ progress {
 
 :where(input[type="checkbox"], input[type="radio"]):disabled {
   cursor: not-allowed;
-  background: var(--bg);
-  border-color: var(--border-soft);
+  opacity: 0.5;
+}
+
+/* Forced colours drop backgrounds: draw the radio dot in the system text colour. */
+@media (forced-colors: active) {
+  :where(input[type="radio"]):checked::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
 }
 
 :focus-visible {

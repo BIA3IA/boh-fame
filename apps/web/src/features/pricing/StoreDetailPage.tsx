@@ -115,7 +115,7 @@ function NewProductForm({ contextId }: { contextId: string }) {
   const [tried, setTried] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [pickerKey, setPickerKey] = useState(0);
-  const ids = { name: useId(), brand: useId(), amount: useId(), unit: useId() };
+  const ids = { name: useId(), brand: useId(), amount: useId() };
   const qty = parseAmount(amount);
   const cents = parseEuroToCents(price);
 
