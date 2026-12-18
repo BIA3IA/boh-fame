@@ -1,5 +1,5 @@
 /*
- * Home: headline, the one orange action and the shortcuts as chips; the recipe of the day
+ * Home: headline and five equal orange buttons to start from; the recipe of the day
  * beside it; more ideas for today in a carousel; the plum band for group play. Fewer things
  * to click than a list of rows, and no empty column on desktop (docs/design.md, rules 5–9).
  */
@@ -37,54 +37,53 @@
   margin-bottom: var(--space-5);
 }
 
-.heroCta {
-  min-width: min(100%, 260px);
-  justify-content: space-between;
+/* The ways in: five buttons of the same size and colour, none less important than the
+   others (the owner's choice; docs/decisions.md). One column, as wide as the slogan. */
+.starts {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+  width: min(100%, 420px);
 }
 
-.ctaArrow {
+.start {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 56px;
+  padding: 0 var(--space-4) 0 var(--space-5);
+  border-radius: var(--radius-control);
+  background: var(--accent-fill);
+  color: var(--on-accent-fill);
+  font-size: 1.0625rem;
+  font-weight: var(--weight-strong);
+  text-decoration: none;
+  transition: background-color var(--dur-fast) ease;
+}
+
+.start:hover {
+  background: color-mix(in srgb, var(--accent-fill) 86%, #fff);
+}
+
+.start:active {
+  transform: translateY(1px);
+}
+
+.startLabel {
+  flex: 1;
+}
+
+.startArrow {
   transition: transform var(--dur) var(--ease-out);
 }
 
-.heroCta:hover .ctaArrow {
+.start:hover .startArrow {
   transform: translateX(3px);
 }
 
-/* Shortcuts: chips under the main action. */
-.chips {
-  list-style: none;
-  margin: var(--space-5) 0 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 40px;
-  padding: 0 var(--space-4) 0 var(--space-3);
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  color: var(--text);
-  font-weight: var(--weight-strong);
-  font-size: 0.9375rem;
-  text-decoration: none;
-  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
-}
-
-.chip svg {
-  color: var(--primary);
-}
-
-.chip:hover {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-}
-
-/* "Riprendi": one quiet line of links, only when something was left open. */
+/* "Spesa da finire": one quiet line of links, only when a shopping list was left half done. */
 .resume {
   display: flex;
   flex-wrap: wrap;
@@ -228,7 +227,7 @@
     gap: var(--space-6);
   }
 
-  .heroCta {
+  .starts {
     width: 100%;
   }
 }

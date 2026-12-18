@@ -1,19 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { ArrowRight, Carrot, ChevronRight, ShoppingBasket, Shuffle, Soup, Timer, Wallet } from "lucide-react";
-import { ButtonLink } from "../../components/ui/Button.tsx";
+import { Carrot, ChevronRight, ShoppingBasket, Soup, Sparkles, Timer, Wallet } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { MovingVote, MovingWheel } from "../../components/ui/MovingIcons.tsx";
 import { listsQuery } from "../../lib/queries.ts";
-import { hasDecideHistory } from "../decide/session.ts";
 import styles from "./HomePage.module.css";
 import { TodayCarousel, TodayRecipe, useTodayPicks } from "./TodayPicks.tsx";
 
 /**
- * Shortcuts are presets of one search (spec §4.1). "Boh, scegli tu" is the main action
- * itself (it opens the page of that name), so it isn't repeated as a chip.
+ * The ways in, all as the same button: the owner wants none of them to look less important.
+ * "Troviamo qualcosa" opens "Boh, scegli tu"; the others are presets of one search (spec §4.1).
  */
-const PRESETS = [
+const STARTS = [
+  { to: "/scegli", title: "Troviamo qualcosa", icon: Sparkles },
   { to: "/scegli?preset=svuota-frigo", title: "Ho solo questo", icon: Carrot },
   { to: "/scegli?preset=budget", title: "Ho un budget", icon: Wallet },
   { to: "/ricette?preset=zero-sbatti", title: "Zero sbatti", icon: Timer },
@@ -41,24 +40,24 @@ function RowLink({ row }: { row: Row }) {
   );
 }
 
-/** "Ripresa del contesto" (spec §4.4): what was left open in this browser, as one quiet line. */
+/**
+ * "Ripresa del contesto" (spec §4.4): shopping lists left half done, as one quiet line. The
+ * last proposals are not here: "Troviamo qualcosa" opens them again anyway.
+ */
 function Resume() {
   const lists = useQuery(listsQuery);
   const open = (lists.data ?? []).filter((l) => l.status === "active" && l.checkedCount < l.itemCount).slice(0, 2);
-  const items = [
-    ...(hasDecideHistory() ? [{ to: "/scegli", label: "Le tue proposte", icon: Shuffle }] : []),
-    ...open.map((l) => {
-      const left = l.itemCount - l.checkedCount;
-      return { to: `/liste/${l.id}`, label: `${l.name} · ${left === 1 ? "1 cosa da prendere" : `${left} cose da prendere`}`, icon: ShoppingBasket };
-    }),
-  ];
+  const items = open.map((l) => {
+    const left = l.itemCount - l.checkedCount;
+    return { to: `/liste/${l.id}`, label: `${l.name} · ${left === 1 ? "1 cosa da prendere" : `${left} cose da prendere`}` };
+  });
   if (items.length === 0) return null;
   return (
-    <nav aria-label="Riprendi da dove eri" className={styles.resume}>
-      <span className={styles.resumeLabel}>Riprendi:</span>
+    <nav aria-label="Spesa da finire" className={styles.resume}>
+      <span className={styles.resumeLabel}>Spesa da finire:</span>
       {items.map((i) => (
         <Link key={i.to} to={i.to} className={styles.resumeLink}>
-          <Icon as={i.icon} size={18} />
+          <Icon as={ShoppingBasket} size={18} />
           {i.label}
         </Link>
       ))}
@@ -67,7 +66,7 @@ function Resume() {
 }
 
 /**
- * Home: the headline with the one orange action and the shortcuts as chips; beside it the
+ * Home: the headline and five equal buttons to start from; beside it the
  * recipe of the day; below, more ideas for today in a carousel and the plum band for group
  * play. The search context lives on /scegli, so the home asks nothing (spec §4.2).
  */
@@ -80,16 +79,13 @@ export function HomePage() {
           Hai fame. <em>Non hai idee.</em>
         </h1>
         <p className={styles.slogan}>Il difficile non è cucinare. È decidere cosa.</p>
-        <ButtonLink to="/scegli" size="large" variant="accent" className={styles.heroCta}>
-          Troviamo qualcosa
-          <Icon as={ArrowRight} className={styles.ctaArrow} />
-        </ButtonLink>
-        <ul className={styles.chips} aria-label="Scorciatoie">
-          {PRESETS.map((p) => (
-            <li key={p.title}>
-              <Link to={p.to} className={styles.chip}>
-                <Icon as={p.icon} size={18} />
-                {p.title}
+        <ul className={styles.starts} aria-label="Da dove partiamo">
+          {STARTS.map((s) => (
+            <li key={s.title}>
+              <Link to={s.to} className={styles.start}>
+                <Icon as={s.icon} size={22} />
+                <span className={styles.startLabel}>{s.title}</span>
+                <Icon as={ChevronRight} className={styles.startArrow} />
               </Link>
             </li>
           ))}

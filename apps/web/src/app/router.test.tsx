@@ -70,16 +70,83 @@ describe("routing (AC-02)", () => {
     expect(screen.getByLabelText("Link o codice dell'invito")).toBeInTheDocument();
   });
 
-  it("opens and closes the secondary menu from the keyboard", async () => {
+  it("opens and closes the account menu from the keyboard", async () => {
     renderAt("/");
     const user = userEvent.setup();
-    const button = await screen.findByRole("button", { name: "Altro" });
-    await user.click(button);
+    const button = await screen.findByRole("button", { name: "Account" });
+    button.focus();
+    await user.keyboard("{Enter}");
     expect(button).toHaveAttribute("aria-expanded", "true");
     const menu = document.getElementById(button.getAttribute("aria-controls")!)!;
     expect(within(menu).getByRole("link", { name: "Impostazioni" })).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(button).toHaveAttribute("aria-expanded", "false");
     expect(button).toHaveFocus();
+  });
+  it("groups the header in sections with their pages, one panel open at a time", async () => {
+    renderAt("/ricette");
+    const user = userEvent.setup();
+    const nav = await screen.findByRole("navigation", { name: "Principale" });
+    const cucina = within(nav).getByRole("button", { name: /Cucina/ });
+    expect(cucina).toHaveAttribute("data-current", "true");
+    await user.click(cucina);
+    const panel = document.getElementById(cucina.getAttribute("aria-controls")!)!;
+    expect(within(panel).getByRole("link", { name: /Tutte le ricette/ })).toHaveAttribute("aria-current", "page");
+    expect(within(panel).getByRole("link", { name: /Boh, scegli tu/ })).toHaveAttribute("href", "/scegli");
+
+    const spesa = within(nav).getByRole("button", { name: /Spesa/ });
+    await user.click(spesa);
+    expect(cucina).toHaveAttribute("aria-expanded", "false");
+    expect(spesa).toHaveAttribute("aria-expanded", "true");
+    const spesaPanel = document.getElementById(spesa.getAttribute("aria-controls")!)!;
+    expect(within(spesaPanel).getByRole("link", { name: /Lista della spesa/ })).toHaveAttribute("href", "/liste");
+  });
+
+  it("marks the wheel, not the vote, when the room mode is the wheel", async () => {
+    renderAt("/gruppi?modo=ruota");
+    const user = userEvent.setup();
+    const nav = await screen.findByRole("navigation", { name: "Principale" });
+    const gruppi = within(nav).getByRole("button", { name: /Gruppi/ });
+    await user.click(gruppi);
+    const panel = document.getElementById(gruppi.getAttribute("aria-controls")!)!;
+    expect(within(panel).getByRole("link", { name: /Ruota della fortuna/ })).toHaveAttribute("aria-current", "page");
+    expect(within(panel).getByRole("link", { name: /Decidiamo insieme/ })).not.toHaveAttribute("aria-current");
+  });
+  it("switches the room mode when the header's wheel link reopens the same page", async () => {
+    renderAt("/gruppi");
+    const user = userEvent.setup();
+    expect(await screen.findByRole("radio", { name: /Votiamo/ })).toBeChecked();
+    const nav = screen.getByRole("navigation", { name: "Principale" });
+    await user.click(within(nav).getByRole("button", { name: /Gruppi/ }));
+    await user.click(within(nav).getByRole("link", { name: /Ruota della fortuna/ }));
+    expect(await screen.findByRole("radio", { name: /Ruota della fortuna/ })).toBeChecked();
+    // The panel closes on the navigation, and the radio writes the mode back to the address.
+    expect(within(nav).queryByRole("link", { name: /Ruota della fortuna/ })).toBeNull();
+    await user.click(screen.getByRole("radio", { name: /Votiamo/ }));
+    await user.click(within(nav).getByRole("button", { name: /Gruppi/ }));
+    expect(within(nav).getByRole("link", { name: /Decidiamo insieme/ })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("puts an import draft under «Importa ricette», not under the catalogue", async () => {
+    renderAt("/ricette/nuova");
+    const user = userEvent.setup();
+    const nav = await screen.findByRole("navigation", { name: "Principale" });
+    await user.click(within(nav).getByRole("button", { name: /Cucina/ }));
+    expect(within(nav).getByRole("link", { name: /Importa ricette/ })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: /Tutte le ricette/ })).not.toHaveAttribute("aria-current");
+  });
+
+  it("shows every section in the phone menu, under its heading", async () => {
+    renderAt("/");
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { level: 1 });
+    const phone = screen.getByRole("navigation", { name: "Sezioni" });
+    await user.click(within(phone).getByRole("button", { name: "Menu" }));
+    for (const [heading, link] of [["Cucina", /Boh, scegli tu/], ["Spesa", /Dispensa/], ["Gruppi", /Ruota della fortuna/]] as const) {
+      expect(within(phone).getByRole("list", { name: heading })).toBeInTheDocument();
+      expect(within(within(phone).getByRole("list", { name: heading })).getByRole("link", { name: link })).toBeInTheDocument();
+    }
+    await user.click(document.body);
+    expect(within(phone).queryByRole("list", { name: "Cucina" })).toBeNull();
   });
 });

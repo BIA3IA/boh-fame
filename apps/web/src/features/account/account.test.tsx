@@ -94,21 +94,21 @@ describe("account in the header menu", () => {
   it("uses the provider name the server configured", async () => {
     renderAt("/", { enabled: true, name: "Casa ID", me: null });
     await screen.findByRole("heading", { level: 1 });
-    await userEvent.click(screen.getByRole("button", { name: "Altro" }));
+    await userEvent.click(screen.getByRole("button", { name: "Account" }));
     expect(await screen.findByRole("link", { name: "Accedi con Casa ID" })).toHaveAttribute("href", "/api/v1/auth/oidc/start?returnTo=%2F");
   });
 
-  it("puts sign-in on top of «Altro»", async () => {
+  it("puts sign-in on top of the account menu", async () => {
     renderAt("/", { enabled: true, me: null });
     await screen.findByRole("heading", { level: 1 });
-    await userEvent.click(screen.getByRole("button", { name: "Altro" }));
+    await userEvent.click(screen.getByRole("button", { name: "Account" }));
     expect(await screen.findByRole("link", { name: "Accedi con PocketID" })).toHaveAttribute("href", "/api/v1/auth/oidc/start?returnTo=%2F");
   });
 
   it("shows the signed-in email and «Esci»", async () => {
     renderAt("/", { enabled: true, me: ACCOUNT_ME });
     await screen.findByRole("heading", { level: 1 });
-    await userEvent.click(screen.getByRole("button", { name: "Altro" }));
+    await userEvent.click(screen.getByRole("button", { name: "Account" }));
     expect(await screen.findByText("persona@example.com")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Esci" })).toBeInTheDocument();
   });
@@ -121,9 +121,12 @@ describe("sign-in outcome", () => {
     await waitFor(() => expect(router.state.location.search).toBe(""));
   });
 
-  it("confirms a successful sign-in", async () => {
-    renderAt("/impostazioni?accesso=ok", { enabled: true, me: ACCOUNT_ME });
-    expect(await screen.findByRole("status", { name: "" })).toHaveTextContent("sei dentro");
+  it("says nothing after a successful sign-in, and cleans the address", async () => {
+    const { router } = renderAt("/impostazioni?accesso=ok", { enabled: true, me: ACCOUNT_ME });
+    await waitFor(() => expect(router.state.location.search).toBe(""));
+    expect(await screen.findByText("persona@example.com")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("treats an unknown outcome as a generic error", async () => {

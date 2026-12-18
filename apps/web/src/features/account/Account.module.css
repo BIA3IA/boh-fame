@@ -180,10 +180,6 @@
   outline: none;
 }
 
-.success {
-  border-color: var(--success);
-}
-
 .info {
   border-color: var(--primary);
 }
@@ -202,10 +198,6 @@
   border-radius: 50%;
   font-weight: 700;
   color: var(--bg);
-}
-
-.success .noticeIcon {
-  background: var(--success);
 }
 
 .info .noticeIcon {

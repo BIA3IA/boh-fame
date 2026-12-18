@@ -65,7 +65,7 @@ Cosa funziona oggi (M0–M6):
   salvata, resta privata e mostra sempre fonte, autore e link all'originale. Le foto restano
   sul sito d'origine. Link già importati non creano doppioni; se la fonte è cambiata, nasce una
   nuova versione.
-- **Accesso con PocketID** (facoltativo, vedi sotto): da Impostazioni, dal menu «Altro» o dal
+- **Accesso con PocketID** (facoltativo, vedi sotto): da Impostazioni, dal menu dell'omino in alto a destra o dal
   pannello delle parti riservate. Chi era ospite diventa un account e ritrova tutto, anche
   quello salvato prima che servisse l'account; se l'account esisteva già, i dati dell'ospite vi
   confluiscono. Senza configurazione il sito lo dice e le parti riservate restano chiuse.
@@ -187,7 +187,7 @@ indirizzi di PocketID li leggiamo dal suo documento di discovery
    `APP_ORIGIN` deve essere esattamente l'origine del sito: l'URI di ritorno è
    `${APP_ORIGIN}/api/v1/auth/oidc/callback` e deve coincidere con quello del punto 1.
    L'API deve raggiungere `OIDC_ISSUER` anche da dentro il suo container.
-5. Riavvia l'API. In Impostazioni e nel menu «Altro» compare «Accedi con PocketID».
+5. Riavvia l'API. In Impostazioni e nel menu dell'omino compare «Accedi con PocketID».
 
 - **Chi entra** lo decide PocketID: hanno un account solo le persone invitate, e l'accesso al
   client si limita per gruppi (punto 3). È questo il controllo che conta. `AUTH_ALLOWED_EMAILS`

@@ -7,7 +7,7 @@ Questa pagina vale per ogni modifica all'interfaccia. Ha due parti: la direzione
 Il viola e l'arancione li ha scelti la proprietaria. Li prendiamo dal cibo, non da un kit di interfaccia.
 
 - **Melanzana** è il colore del marchio. Il viola tende al rosso (tinta intorno a 290°), non al blu-violetto dei kit (#6366f1, #8b5cf6, #b99af5): quello è il segno più riconoscibile delle interfacce generate. Si usa per link, selezione, icone delle scorciatoie e per i **blocchi melanzana** (`.brand-surface`).
-- **Zucca** (`--accent-fill`) è riservato all'**unica azione principale** della schermata e ai dettagli sopra la melanzana: il segno della pagina corrente, la virgola del wordmark. Tre pulsanti arancioni pieni nella stessa vista sono un errore.
+- **Zucca** (`--accent-fill`) è riservato all'**unica azione principale** della schermata e ai dettagli sopra la melanzana: il segno della pagina corrente, la virgola del wordmark. Tre pulsanti arancioni pieni nella stessa vista sono un errore, con un'eccezione voluta dalla proprietaria: in home i cinque modi di partire («Troviamo qualcosa», «Ho solo questo», «Ho un budget», «Zero sbatti», «Ho voglia di…») sono un solo gruppo di pulsanti uguali, tutti arancioni, uno sotto l'altro.
 - I fondi sono neutri con una punta di melanzana; il testo è crema, non grigio puro.
 - **Titoli:** Bricolage Grotesque (OFL, incluso nel bundle con `@fontsource-variable`, nessun servizio esterno). **Testo corrente:** stack di sistema, come chiede la specifica. Niente terzo font.
 - **Icone:** solo Lucide, tramite `components/ui/Icon.tsx`, a tratto fisso. Mai emoji come icone o come elenchi puntati. Frecce e spunte Unicode (→ ✓) vanno bene nel testo.
@@ -17,6 +17,7 @@ Il viola e l'arancione li ha scelti la proprietaria. Li prendiamo dal cibo, non 
 Su uno schermo largo le cose stanno al centro e in ordine, non ammucchiate a sinistra. Valgono per ogni pagina:
 
 - **Due larghezze, nei token.** `--page-wide` (1200 px) per le griglie e le pagine a due colonne; `--page-reading` (720 px; il corpo del testo lì dentro si ferma a 68 caratteri, vedi sotto) per le pagine fatte di testo, di una sola lista o di un pannello di accesso: Privacy, Fonti, Negozio e prezzi, Impostazioni, 404, e le pagine per chi ha un account viste da un ospite. La colonna di lettura sta al centro con il suo titolo dentro (`Reading` in `components/ui/Page.tsx`): mai un blocco stretto attaccato a sinistra con mezza pagina vuota a destra.
+- **Barra in alto a sezioni.** Il logo porta alla home. Accanto ci sono tre sezioni, ciascuna con le sue pagine in una tendina e una riga che spiega a cosa serve ciascuna: **Cucina** (Boh scegli tu, tutte le ricette, preferiti, storico, importa), **Spesa** (dispensa, lista, negozio e prezzi), **Gruppi** (decidiamo insieme, ruota della fortuna). A destra c'è solo l'omino: accesso o chi sei, impostazioni, fonti, privacy. Sul telefono le stesse sezioni stanno in un unico pannello «Menu», mentre la barra in basso resta per le quattro mete più usate. Le tendine sono pulsanti che aprono link normali (schema *disclosure*, non un menu ARIA), una aperta alla volta; Esc le chiude e riporta il fuoco sul pulsante.
 - **Gli stessi bordi per tutti.** Barra in alto, contenuto largo e piè di pagina partono e finiscono negli stessi punti: il logo, il titolo di una pagina larga e il filetto del piè di pagina stanno sulla stessa linea (nelle pagine di lettura il titolo sta nella colonna centrata). Sui telefoni con il notch il margine è il più grande tra `--page-gutter` e la zona sicura, in barra, pagina e piè di pagina. Il margine laterale (`--page-gutter`) cresce con lo schermo: 16, 24, 32 px.
 - **Le griglie riempiono la riga.** Pochi elementi si allargano (`auto-fit`, come i tempi della ricetta); tanti elementi vanno in colonne con una larghezza minima (i prodotti di un negozio in due colonne). Niente tracce vuote a destra e niente prezzo a un metro dal suo nome.
 - **Righe di testo da 60–75 caratteri.** Nella colonna di lettura paragrafi ed elementi di elenco si fermano a 68 caratteri (`.reading p, .reading li`): 720 px ne terrebbero circa 100. Nelle pagine larghe il testo va in colonne, non su tutta la larghezza.
@@ -36,7 +37,7 @@ Controllo: screenshot a 1280, 1440, 1920 e 2560 px oltre a quelli della regola 2
 ### Composizione
 5. Niente muro di schede uguali. Le voci di navigazione sono **righe di una lista** con filetti sottili. Una scheda si usa solo quando contiene un'interazione (un modulo, una proposta da scegliere).
 6. Prova della scheda: se togli bordo, fondo e raggio e si capisce lo stesso, la scheda non serve.
-7. Una sola azione principale per vista. Le secondarie sono a contorno o link.
+7. Una sola azione principale per vista. Le secondarie sono a contorno o link. In home la scelta di come partire conta come un'azione sola, divisa in cinque pulsanti uguali (vedi Zucca, sopra).
 8. Le composizioni asimmetriche (7/5 su desktop) sono meglio dei blocchi centrati impilati. Su desktop nessuna colonna resta vuota per metà pagina.
 9. Le spaziature vengono dalla scala dei token (4, 8, 12, 16, 24, 32, 48, 64). Nessun valore inventato.
 

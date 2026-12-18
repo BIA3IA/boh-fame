@@ -68,8 +68,12 @@ export function useLogout() {
 }
 
 /** Plain-Italian text for each `?accesso=` outcome, given the provider's name. */
-export const SIGN_IN_MESSAGES: Record<SignInOutcome, { tone: "success" | "info" | "error"; text: (name: string) => string }> = {
-  ok: { tone: "success", text: (name) => `Fatto, sei dentro. Ritrovi le tue cose su ogni dispositivo in cui accedi con ${name}.` },
+/**
+ * What the page says after the provider round trip. A successful sign-in says nothing: the
+ * owner didn't want a banner for it, and the account menu already shows who you are.
+ */
+export const SIGN_IN_MESSAGES: Record<SignInOutcome, { tone: "info" | "error"; text: (name: string) => string } | null> = {
+  ok: null,
   annullato: { tone: "info", text: () => "Accesso annullato: nessun problema, puoi continuare come ospite." },
   scaduto: {
     tone: "error",

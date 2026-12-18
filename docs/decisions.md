@@ -877,3 +877,33 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   sei raggi, perché un arco aperto che gira si vede rompersi. Stessa griglia di 24 px, tratto di
   1,75 px e `currentColor`. Solo `transform`, `opacity` e il tratteggio del segno di spunta; con
   «riduci movimento» stanno ferme e mostrano il disegno intero.
+
+## Barra in alto a sezioni, l'omino a destra (18/12/2026)
+
+- **Prima**: quattro link in alto (Scopri, Dispensa, Lista, Gruppi) e tutto il resto in «Altro».
+  La proprietaria non capiva perché alcune pagine stessero in alto e altre in «Altro».
+- **Ora**: tre sezioni con una tendina ciascuna (Cucina, Spesa, Gruppi), dove ogni pagina ha una
+  riga che dice a cosa serve. A destra solo l'omino, con l'accesso (o chi sei e «Esci»),
+  Impostazioni, Fonti e Privacy. La home è il logo. Sul telefono le sezioni stanno in un pannello
+  «Menu»; la barra in basso di §4.4 resta com'è.
+- **«Riprendi: Le tue proposte» tolto dalla home**: non si capiva cosa fosse. Riportava a
+  `/scegli` con le stesse proposte, cosa che fa già «Troviamo qualcosa». La riga resta per le
+  liste della spesa a metà, con l'etichetta «Spesa da finire».
+
+## Nessun messaggio dopo un accesso riuscito (18/12/2026)
+
+- Dopo il ritorno da PocketID compariva il riquadro «Fatto, sei dentro…». La proprietaria: «lo
+  dobbiamo decisamente togliere». Ora un accesso riuscito non mostra niente: l'indirizzo viene
+  ripulito da `?accesso=ok` e chi sei lo dice il menu dell'omino. Restano i messaggi quando
+  l'accesso è annullato, scaduto o rifiutato, perché lì serve sapere cosa fare.
+
+## In home i cinque modi di partire sono pulsanti uguali (18/12/2026)
+
+- **Prima**: «Troviamo qualcosa» era il grande pulsante arancione; sotto c'erano quattro
+  scorciatoie piccole a contorno («Ho solo questo», «Ho un budget», «Zero sbatti», «Ho voglia
+  di…»).
+- **Ora**: la proprietaria le vuole «tutte uguali come pulsanti, non di minore importanza quelli
+  sotto». Sono cinque pulsanti arancioni della stessa misura, uno sotto l'altro, ciascuno con la
+  sua icona e la freccia. È un'eccezione voluta alla regola «un solo pulsante arancione per vista»
+  di `docs/design.md`: la scelta di come partire conta come un'azione sola.
+
