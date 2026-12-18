@@ -2,7 +2,7 @@ import { Dices, RefreshCw } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
 import type { RecipeSearchRequest, RecipeSearchResponse, SearchResult } from "@boh/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Chip, ConnectionBanner } from "../../components/ui/Controls.tsx";
@@ -132,11 +132,19 @@ export function DecidePage() {
   const [ctx, update] = useSearchContext();
   const places = useResolvedPlaces();
   const [state, setState] = useDecideState();
-  // One filter open at a time; ?filtro=budget (the home's «Ho un budget») opens that one.
+  // One filter open at a time; ?filtro=budget (the home's «Ho un budget») opens that one, and
+  // so does an old ?preset=budget link, from when the budget was a preset.
   const [openFilter, setOpenFilter] = useState<FilterId | null>(() => {
-    const asked = params.get("filtro");
+    const asked = params.get("filtro") ?? (params.getAll("preset").some((v) => v.split(",").includes("budget")) ? "budget" : null);
     return FILTER_IDS.find((id) => id === asked) ?? null;
   });
+  // ?filtro= is a way in, not a state: drop it, so a reload doesn't reopen the panel.
+  useEffect(() => {
+    if (!params.has("filtro")) return;
+    const p = new URLSearchParams(params);
+    p.delete("filtro");
+    setParams(p, { replace: true });
+  }, [params, setParams]);
   const resultsRef = useRef<HTMLHeadingElement>(null);
 
   const setPresets = (next: Set<DecidePreset>) => {
@@ -151,6 +159,13 @@ export function DecidePage() {
     else next.add(key);
     setPresets(next);
   };
+
+  // What was already shown belongs to these filters: change them and you start again (the
+  // proposals and Sorprendimi), so no «Ricomincia» is needed next to the proposals.
+  const filtersKey = JSON.stringify(buildRequest(ctx, presets, places, { exclude: [], seed: null }));
+  useEffect(() => {
+    if (places.ready && state.filters !== filtersKey) setState(() => ({ history: [], surprise: false, draw: 0, filters: filtersKey }));
+  }, [places.ready, state.filters, filtersKey, setState]);
 
   const seed = state.surprise ? `${sessionSeed()}:${state.draw}` : null;
   const request = buildRequest(ctx, presets, places, { exclude: state.history, seed });
@@ -167,15 +182,16 @@ export function DecidePage() {
   const shown: SearchResult[] = search.data?.results ?? [];
   const remember = (ids: string[], patch: Partial<typeof state> = {}) =>
     setState((s) => ({ ...s, ...patch, history: [...s.history.filter((h) => !ids.includes(h)), ...ids].slice(-HISTORY_SIZE) }));
+  // «Altre idee» leaves the surprise: the next three come in the usual order again.
   const moreIdeas = () => {
-    remember(shown.map((r) => r.recipe.id));
+    remember(shown.map((r) => r.recipe.id), { surprise: false });
     resultsRef.current?.focus();
   };
   const surprise = () => {
     remember(shown.map((r) => r.recipe.id), { surprise: true, draw: state.draw + 1 });
     resultsRef.current?.focus();
   };
-  const restart = () => setState(() => ({ history: [], surprise: false, draw: 0 }));
+  const restart = () => setState(() => ({ history: [], surprise: false, draw: 0, filters: filtersKey }));
 
   const data = search.data;
 

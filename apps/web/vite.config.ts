@@ -9,11 +9,11 @@ const apiTarget = process.env.API_PROXY_TARGET ?? "http://127.0.0.1:3000";
 // of 127.0.0.1): the API then refuses every POST because the Origin isn't APP_ORIGIN. When the
 // browser itself says the request comes from this same page (Sec-Fetch-Site: same-origin),
 // the proxy passes it on with APP_ORIGIN. Cross-site requests keep their Origin and are refused.
-const appOrigin = process.env.APP_ORIGIN;
+// The API's own default when APP_ORIGIN isn't set (apps/api/src/config.ts): localhost:5173.
+const appOrigin = process.env.APP_ORIGIN ?? `http://localhost:${process.env.WEB_PORT ?? 5173}`;
 const sameOriginAsApp: ProxyOptions = {
   target: apiTarget,
   configure: (proxy) => {
-    if (!appOrigin) return;
     proxy.on("proxyReq", (proxyReq, req) => {
       if (req.headers["sec-fetch-site"] === "same-origin" && req.headers.origin) proxyReq.setHeader("origin", appOrigin);
     });

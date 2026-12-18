@@ -67,7 +67,8 @@ function Filter({
 
   useEffect(() => {
     if (!isOpen) return;
-    panelRef.current?.querySelector<HTMLElement>("input, button")?.focus();
+    panelRef.current?.querySelector<HTMLElement>("input:not(:disabled), button:not(:disabled), a[href]")?.focus();
+    pointerInside.current = false;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (e.target !== document.body && !wrapRef.current?.contains(e.target as Node)) return;
@@ -96,9 +97,11 @@ function Filter({
       onPointerDown={() => {
         pointerInside.current = true;
       }}
-      // Tabbing out closes the panel; moving into a select's list (a portal) doesn't.
-      onBlur={() => {
-        if (!isOpen) return;
+      // Tabbing out closes the panel; moving into a select's list (a portal) doesn't, and neither
+      // does a click on a blank part of the panel (focus goes to the page: relatedTarget null).
+      // Clicks outside are the pointerdown listener's job.
+      onBlur={(e) => {
+        if (!isOpen || e.relatedTarget === null || wrapRef.current?.contains(e.relatedTarget as Node)) return;
         blurTimer.current = window.setTimeout(() => {
           if (openNow.current === id) onOpenChange(null);
         }, 0);
