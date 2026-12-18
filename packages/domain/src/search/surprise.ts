@@ -135,11 +135,6 @@ export function seededDraw<T extends SurpriseCandidate>(items: readonly T[], n: 
   return drawOrder(items, n, rng(hash(seed)), weightOf, before);
 }
 
-/** A stable number in [0, 1) for a text: a seeded tie-break that changes with the seed. */
-export function seededUnit(text: string): number {
-  return rng(hash(text))();
-}
-
 /**
  * Sorprendimi: `count` candidates drawn with `weightOf` (1 for everybody when omitted: the
  * guests' uniform draw), never forever out of ideas. Variety by category comes after the

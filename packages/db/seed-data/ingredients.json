@@ -706,7 +706,6 @@
   "key": "piselli",
   "name": "piselli",
   "dimension": "mass",
-  "season": [4, 5, 6],
   "aliases": [
    "piselli surgelati",
    "pisellini"
@@ -815,7 +814,6 @@
   "key": "basilico",
   "name": "basilico",
   "dimension": "mass",
-  "season": [5, 6, 7, 8, 9],
   "aliases": [
    "basilico fresco",
    "foglie di basilico"
@@ -875,7 +873,6 @@
   "key": "peperoncino-fresco",
   "name": "peperoncino fresco",
   "dimension": "count",
-  "season": [7, 8, 9, 10],
   "aliases": [
    "peperoncini freschi",
    "peperoncino"

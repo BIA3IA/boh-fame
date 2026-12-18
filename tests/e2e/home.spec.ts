@@ -11,13 +11,18 @@ test.describe("home: picks of the day and shopping to finish", () => {
     await expect(title).toBeVisible();
     const carousel = page.getByRole("region", { name: "Altre idee per oggi" });
     await expect(carousel.getByRole("listitem").first()).toBeVisible();
-    const before = [await title.textContent(), ...(await carousel.getByRole("heading", { level: 3 }).allTextContents())];
+    const links = async () => [
+      await spotlight.getByRole("link").getAttribute("href"),
+      ...(await carousel.getByRole("listitem").getByRole("link").evaluateAll((as) => as.map((a) => a.getAttribute("href")))),
+    ];
+    const before = await links();
+    // Nine different recipes: the recipe of the day is not repeated in the carousel.
     expect(new Set(before).size).toBe(before.length);
 
     await page.reload();
     await expect(title).toBeVisible();
     await expect(carousel.getByRole("listitem").first()).toBeVisible();
-    expect([await title.textContent(), ...(await carousel.getByRole("heading", { level: 3 }).allTextContents())]).toEqual(before);
+    expect(await links()).toEqual(before);
   });
 
   test("a half-done list shows its recipe beside it, as a link to the recipe", async ({ page }) => {

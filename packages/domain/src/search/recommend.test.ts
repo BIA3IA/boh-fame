@@ -161,34 +161,49 @@ describe("picksForToday", () => {
     expect(new Set(picks.map((p) => p.candidate.category)).size).toBe(6);
   });
 
-  it("brings feasts near to the top more often than not, and keeps the out of season back", () => {
+  it("brings feasts near to the top far more often than chance, and holds the out of season back", () => {
     const pool = [
       ...Array.from({ length: 3 }, (_, i) => cand(`xmas${i}`, { category: CATS[i]!, occasions: ["natale"] })),
       ...Array.from({ length: 3 }, (_, i) => cand(`summer${i}`, { category: CATS[i]!, produce: [SUMMER] })),
       ...Array.from({ length: 30 }, (_, i) => cand(`plain${i}`, { category: CATS[i % CATS.length]! })),
     ];
+    const days = 300;
     let firstIsXmas = 0;
-    let summerPicked = 0;
-    const days = 60;
+    const shown = { xmas: 0, summer: 0, plain: 0 };
     for (let d = 0; d < days; d++) {
-      const day = `2026-12-${String((d % 31) + 1).padStart(2, "0")}`;
-      const picks = picksForToday(pool, day, `today:${day}:${d}`, 3, null);
+      const picks = picksForToday(pool, "2026-12-18", `today:${d}`, 9, null);
       if (picks[0]!.candidate.id.startsWith("xmas")) firstIsXmas++;
-      summerPicked += picks.filter((p) => p.candidate.id.startsWith("summer")).length;
+      for (const p of picks) shown[p.candidate.id.replace(/\d+$/, "") as keyof typeof shown]++;
     }
-    // Uniform would be 3 / 36 ≈ 8%; among the best six (three ×3, three ×1) about 75%.
-    expect(firstIsXmas / days).toBeGreaterThan(0.5);
-    // Out of season, they never make the pool of the best six while 30 neutral ones exist.
-    expect(summerPicked).toBe(0);
-    // With the home's nine picks the recipe of the day still comes from the best six.
-    let firstOfNine = 0;
-    for (let d = 0; d < days; d++) {
-      if (picksForToday(pool, "2026-12-18", `nine:${d}`, 9, null)[0]!.candidate.id.startsWith("xmas")) firstOfNine++;
-    }
-    expect(firstOfNine / days).toBeGreaterThan(0.5);
+    // Chance would be 3 / 36 ≈ 8%; with the squared weights about 45%.
+    expect(firstIsXmas / days).toBeGreaterThan(0.3);
+    // Per recipe: Christmas ones come out more than the plain ones, the out of season ones less.
+    const per = { xmas: shown.xmas / 3, summer: shown.summer / 3, plain: shown.plain / 30 };
+    expect(per.xmas).toBeGreaterThan(per.plain * 1.5);
+    expect(per.summer).toBeLessThan(per.plain * 0.7);
   });
 
-  it("draws among the best, not always the same top", () => {
+  it("no hard cut: recipes without a signal still come out when many are in season", () => {
+    const pool = [
+      ...Array.from({ length: 20 }, (_, i) => cand(`zucca${i}`, { category: CATS[i % CATS.length]!, produce: [ZUCCA] })),
+      ...Array.from({ length: 60 }, (_, i) => cand(`plain${i}`, { category: CATS[i % CATS.length]! })),
+    ];
+    let plain = 0;
+    let total = 0;
+    for (let d = 1; d <= 31; d++) {
+      const day = `2026-12-${String(d).padStart(2, "0")}`;
+      for (const p of picksForToday(pool, day, `today:${day}`, 9, null)) {
+        total++;
+        if (p.candidate.id.startsWith("plain")) plain++;
+      }
+    }
+    // The 60 plain ones are three quarters of the catalogue: they must be a good part of the
+    // picks, though less than their share.
+    expect(plain / total).toBeGreaterThan(0.4);
+    expect(plain / total).toBeLessThan(0.75);
+  });
+
+  it("does not always lead with the same recipe", () => {
     const pool = Array.from({ length: 12 }, (_, i) => cand(`x${i}`, { category: CATS[i % CATS.length]!, occasions: ["natale"] }));
     const firsts = new Set<string>();
     for (let d = 1; d <= 20; d++) {

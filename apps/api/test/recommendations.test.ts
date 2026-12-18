@@ -3,6 +3,7 @@ import { schema as s } from "@boh/db";
 import { parseIngredientsText, parseStepsText } from "@boh/domain";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadRecipeRefs } from "../src/lists/service.ts";
 import { Client, createTestContext } from "./harness.ts";
 
 // 18/12/2026 at 20:00 in Rome: Natale is near, zucca and spinaci are in season, zucchine are not.
@@ -185,5 +186,19 @@ describe("shopping list summaries carry their recipes", () => {
     const after = ((await a.req("GET", "/shopping-lists")).json.items as ShoppingListSummary[]).find((l) => l.id === list.id)!;
     expect(after.recipeTitles).toEqual(["Spaghetti per la lista", carbonara.title]);
     expect(after.recipes.map((r) => r.id)).toEqual([carbonara.id]);
+  });
+
+  it("cards show only what the reader may open: a private recipe only to its owner, never on a room list (no reader)", async () => {
+    const a = await ctx.account();
+    const own = (await a.req("POST", "/recipes", ownRecipe("Spaghetti segreti"))).json as RecipeDetail;
+    const pub = ((await a.req("GET", "/recipes?q=carbonara")).json as RecipeList).items[0]!;
+    const me = (await a.req("GET", "/me")).json as { principalId: string };
+    const other = await ctx.account();
+    const otherId = ((await other.req("GET", "/me")).json as { principalId: string }).principalId;
+    const ids = [own.id, pub.id];
+    expect([...(await loadRecipeRefs(ctx.db, me.principalId, ids)).keys()].sort()).toEqual(ids.slice().sort());
+    // Room lists pass no reader: members are not the host.
+    expect([...(await loadRecipeRefs(ctx.db, null, ids)).keys()]).toEqual([pub.id]);
+    expect([...(await loadRecipeRefs(ctx.db, otherId, ids)).keys()]).toEqual([pub.id]);
   });
 });

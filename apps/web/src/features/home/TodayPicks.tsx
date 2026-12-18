@@ -6,6 +6,7 @@ import { Link } from "react-router";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { api } from "../../lib/api.ts";
+import { queryKeys } from "../../lib/queries.ts";
 import { totalTimeLabel } from "../recipes/format.ts";
 import styles from "./TodayPicks.module.css";
 
@@ -14,10 +15,11 @@ const PICKS = 9;
 
 /**
  * The picks of the day from the server (docs/decisions.md «La ricetta di oggi»): the time of
- * year for everybody, plus an account's own taste. Signing in or out resets every query.
+ * year for everybody, plus an account's own taste. Signing in or out resets every query;
+ * recipe changes refresh it (its key is under "recipes"), and so does what you cook.
  */
 export const todayQuery = queryOptions({
-  queryKey: ["recommendations", "today"] as const,
+  queryKey: queryKeys.today,
   queryFn: ({ signal }) => api<TodayRecommendations>(`/recommendations/today?limit=${PICKS}`, { signal }),
   staleTime: 10 * 60_000,
 });
@@ -130,9 +132,8 @@ export function TodayCarousel({ picks }: { picks: TodayPick[] }) {
   );
 }
 
-/** Today's picks; `undefined` while loading, `[]` if there is nothing to show (or the request failed). */
-export function useTodayPicks(): TodayPick[] | undefined {
+/** Today's picks: `picks` is `undefined` while loading or after an error, `[]` when there is nothing to show. */
+export function useTodayPicks() {
   const today = useQuery(todayQuery);
-  if (today.isError) return [];
-  return today.data?.picks;
+  return { picks: today.data?.picks, error: today.isError ? today.error : null, retry: () => void today.refetch() };
 }

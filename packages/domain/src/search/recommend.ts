@@ -1,5 +1,5 @@
 import type { Occasion, RecommendationReason } from "@boh/contracts";
-import { seededDraw, seededUnit } from "./surprise.ts";
+import { seededDraw } from "./surprise.ts";
 import { SURPRISE_RECENT_DAYS, SURPRISE_WEIGHTS, surpriseWeight, tasteReason, type TasteProfile } from "./taste.ts";
 
 /**
@@ -33,15 +33,14 @@ export const TODAY_WEIGHTS = {
   outOfSeason: 0.35,
 } as const;
 
-/** The draw happens among the best `count × POOL_FACTOR`, so the picks change from day to day. */
-export const TODAY_POOL_FACTOR = 2;
-
 /**
- * The recipe of the day, the first pick, is drawn among fewer: the best six. Among eighteen, three
- * Christmas recipes in a catalogue of neutral ones would lead about one day in three; among six,
- * three days in four.
+ * The recipe of the day, the first pick, is drawn with the weights raised to this power: what
+ * the time of year or your taste pushes leads more often (three Christmas recipes among
+ * thirty-six lead almost one day in two, against one in twelve by chance), yet every recipe can
+ * still come out. No hard cut to "the best N": that made the neutral recipes vanish for months
+ * whenever enough of them were in season (PR review).
  */
-export const TODAY_FIRST_POOL = 6;
+export const TODAY_FIRST_POWER = 2;
 
 /** Easter Sunday in the Gregorian calendar (anonymous algorithm, Meeus/Jones/Butcher). */
 export function easterSunday(year: number): { month: number; day: number } {
@@ -165,23 +164,26 @@ export function scoreForToday<T extends RecommendCandidate>(c: T, day: string, t
 }
 
 /**
- * `count` picks for `day`: candidates scored and ordered (equal scores by a seeded tie-break, so
- * the neutral ones change every day). The first pick, the recipe of the day, is a seeded weighted
- * draw among the best TODAY_FIRST_POOL; the others among the best `count × TODAY_POOL_FACTOR`,
- * with one per category first (the first pick's included). The seed is the day, plus the account
- * for a personal ranking: the same page all day, until the data changes.
+ * `count` picks for `day`: every candidate scored, then seeded weighted draws over all of them.
+ * The first pick, the recipe of the day, uses the weights to the power TODAY_FIRST_POWER; the
+ * others the plain weights, with one per category first (the first pick's included). The seed
+ * is the day, plus the account for a personal ranking: the same page all day, until the data
+ * changes.
  */
 export function picksForToday<T extends RecommendCandidate>(candidates: readonly T[], day: string, seed: string, count: number, taste: TasteProfile | null): Array<Scored<T>> {
   if (count <= 0) return [];
   const scored = candidates.map((c) => scoreForToday(c, day, taste)).filter((s) => s.weight > 0);
   if (scored.length === 0) return [];
-  const tie = new Map(scored.map((s) => [s.candidate.id, seededUnit(`${seed}:${s.candidate.id}`)]));
-  scored.sort((a, b) => b.weight - a.weight || tie.get(a.candidate.id)! - tie.get(b.candidate.id)! || (a.candidate.id < b.candidate.id ? -1 : 1));
   const byId = new Map(scored.map((s) => [s.candidate.id, s]));
   const weightOf = (c: T) => byId.get(c.id)!.weight;
-  const ranked = scored.map((s) => s.candidate);
-  const [first] = seededDraw(ranked.slice(0, TODAY_FIRST_POOL), 1, `${seed}:first`, weightOf);
-  const pool = ranked.slice(0, Math.max(count * TODAY_POOL_FACTOR, TODAY_FIRST_POOL)).filter((c) => c !== first);
-  const rest = seededDraw(pool, count - 1, seed, weightOf, [first!]);
+  const all = scored.map((s) => s.candidate);
+  const [first] = seededDraw(all, 1, `${seed}:first`, (c) => weightOf(c) ** TODAY_FIRST_POWER);
+  const rest = seededDraw(
+    all.filter((c) => c !== first),
+    count - 1,
+    seed,
+    weightOf,
+    [first!],
+  );
   return [first!, ...rest].map((c) => byId.get(c.id)!);
 }

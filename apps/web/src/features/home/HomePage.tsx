@@ -5,7 +5,7 @@ import { ChevronRight, ShoppingBasket } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { LogoMark } from "../../components/ui/Logo.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
-import { Empty } from "../../components/ui/Status.tsx";
+import { Empty, ErrorState } from "../../components/ui/Status.tsx";
 import {
   MovingCarrot,
   MovingSoup,
@@ -74,7 +74,8 @@ function ResumeRecipe({ recipe }: { recipe: ListRecipeRef }) {
 function ResumeList({ list }: { list: ShoppingListSummary }) {
   const left = list.itemCount - list.checkedCount;
   const shown = list.recipes.slice(0, RESUME_RECIPES);
-  const more = list.recipeTitles.length - shown.length;
+  // Titles count each recipe once (a deleted one is a title only), like the cards.
+  const more = Math.max(0, new Set(list.recipeTitles).size - shown.length);
   return (
     <li className={styles.resumeList}>
       <Link to={`/liste/${list.id}`} className={styles.resumeLink}>
@@ -124,7 +125,7 @@ function Resume() {
  * play. The search context lives on /scegli, so the home asks nothing (spec §4.2).
  */
 export function HomePage() {
-  const picks = useTodayPicks();
+  const { picks, error, retry } = useTodayPicks();
   return (
     <div className={styles.page}>
       <section className={styles.hero} aria-labelledby="home-title">
@@ -150,7 +151,9 @@ export function HomePage() {
       </section>
 
       <div className={styles.today}>
-        {picks === undefined || picks.length > 0 ? (
+        {error ? (
+          <ErrorState error={error} onRetry={retry} />
+        ) : picks === undefined || picks.length > 0 ? (
           <TodayRecipe pick={picks?.[0]} />
         ) : (
           <Empty title="Oggi non abbiamo ricette da proporti" art="search">

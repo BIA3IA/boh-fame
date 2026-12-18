@@ -1338,29 +1338,31 @@ feste e gusti.
   | Ingrediente | Mesi |
   | --- | --- |
   | pomodoro, pomodorino, melanzana, peperone, fagiolini | giugno–settembre |
-  | zucchina, basilico | maggio–settembre |
-  | peperoncino fresco | luglio–ottobre |
-  | piselli | aprile–giugno |
+  | zucchina | maggio–settembre |
   | zucca | settembre–gennaio |
   | spinaci | ottobre–aprile |
   | porro | ottobre–marzo |
   | arancia | novembre–aprile |
 
   Restano senza stagione, quindi neutri: patate, cipolle, carote, aglio, sedano, limoni, mele,
-  pere, banane, champignon, lattuga, rucola e le altre erbe. Ci sono tutto l'anno, conservati o
-  di serra, e dire «fuori stagione» sarebbe sbagliato. Il seed di produzione riallinea la
+  pere, banane, champignon, lattuga, rucola e le erbe, basilico compreso. Ci sono tutto l'anno,
+  conservati o di serra, e dire «fuori stagione» sarebbe sbagliato. Restano neutri anche i
+  piselli, perché «piselli surgelati» è un loro sinonimo, e il peperoncino fresco, perché
+  «peperoncino» da solo è spesso quello secco. Il seed di produzione riallinea la
   tabella a ogni avvio: per cambiarla basta modificare il file. La colonna nuova accetta `null`
   e la versione precedente la ignora, quindi il ritorno automatico al rilascio precedente
   funziona.
-- **Estrazione**: si ordinano le candidate per peso (a parità, con uno spareggio che dipende dal
-  seed, così le neutre cambiano ogni giorno). La ricetta di oggi si estrae con i pesi tra le sei
-  migliori; le altre idee tra le migliori, il doppio delle carte da mostrare (diciotto), con la
-  varietà: una per categoria finché si può, contando anche la ricetta di oggi. L'estrazione
-  pesata usa le chiavi di Efraimidis–Spirakis, come «Sorprendimi». Così non escono sempre le
-  stesse, ma le feste vicine sì: con tre ricette di Natale su trentasei, quella di oggi è di
-  Natale circa tre giorni su quattro (contro uno su dodici col caso; estraendo subito tra
-  diciotto sarebbe stato uno su tre, per questo la prima ha un bacino suo). Quelle fuori stagione
-  restano fuori finché ce ne sono abbastanza di migliori.
+- **Estrazione**: niente taglio alle «migliori N». La ricetta di oggi si estrae tra tutte le
+  candidate con i pesi al quadrato; le altre idee tra tutte, con i pesi semplici e la varietà
+  (una per categoria finché si può, contando anche la ricetta di oggi). L'estrazione pesata usa
+  le chiavi di Efraimidis–Spirakis, come «Sorprendimi». Così le feste e la stagione si vedono,
+  ma ogni ricetta può uscire. Con tre ricette di Natale su trentasei, quella di oggi è di Natale
+  quasi un giorno su due (contro uno su dodici col caso), con sei due giorni su tre. Con venti
+  ricette di zucca su ottanta, a dicembre le altre sono ancora due carte su tre. Quelle fuori
+  stagione escono, ma molto meno.
+  - Una prima versione estraeva solo tra le 6 e le 18 migliori. La revisione della PR ha
+    mostrato che diventava una soglia rigida: con abbastanza ricette di stagione, quelle neutre
+    non uscivano più per mesi.
 - **Nove, non tre**: la richiesta parlava di «tre proposte», ma la home ne mostra nove (la
   ricetta di oggi e otto nel carosello) e le teniamo. La varietà per categoria vale su tutte e
   nove, finché le categorie bastano.
@@ -1371,7 +1373,10 @@ feste e gusti.
   i preferiti si leggono con la stessa query di «Sorprendimi», filtrata per l'account collegato
   (spostata in `apps/api/src/search/taste.ts`).
 - **Catalogo vuoto**: al posto della ricetta di oggi c'è lo stato vuoto con «Importa una
-  ricetta»; con poche ricette se ne mostrano quante ce ne sono.
+  ricetta»; con poche ricette se ne mostrano quante ce ne sono. Se la richiesta fallisce c'è
+  lo stato di errore con «Riprova», non quello del catalogo vuoto.
+- **Aggiornamento**: la home rilegge le proposte quando cambia una ricetta o un preferito, e
+  dopo aver cucinato o cambiato un giudizio nello storico.
 - **Spesa da finire**: accanto a ogni lista lasciata a metà ci sono le sue ricette come piccole
   card (foto o disegno, titolo, link alla ricetta), al massimo due e poi «e altre N».
   `ShoppingListSummary` porta `recipes` (id, slug, titolo, foto, categorie) oltre a
