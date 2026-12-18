@@ -2,12 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Preferences, Theme } from "@boh/contracts";
 import { useId, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
-import { PageHeader } from "../../components/ui/Page.tsx";
+import { PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { ErrorState } from "../../components/ui/Status.tsx";
 import { api } from "../../lib/api.ts";
 import { meQuery, queryKeys } from "../../lib/queries.ts";
 import { applyTheme, readTheme } from "../../lib/theme.ts";
 import f from "../forms.module.css";
+import { useProviderName } from "../account/account.ts";
 import { AccountPanel } from "../account/AccountUI.tsx";
 import { GUEST_NOTICE } from "../pantry/PantriesPage.tsx";
 
@@ -22,6 +23,7 @@ const THEMES: [Theme, string][] = [
 export function SettingsPage() {
   const qc = useQueryClient();
   const me = useQuery(meQuery);
+  const providerName = useProviderName();
   const [theme, setTheme] = useState<Theme>(readTheme);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const confirmId = useId();
@@ -48,7 +50,7 @@ export function SettingsPage() {
   };
 
   return (
-    <>
+    <Reading>
       <PageHeader title="Impostazioni" />
       <AccountPanel />
       <fieldset className={f.fieldset}>
@@ -73,7 +75,7 @@ export function SettingsPage() {
             </>
           ) : (
             <>
-              <p>I tuoi dati sono salvati sul servizio e legati al tuo account: li ritrovi accedendo con Google da qualsiasi dispositivo.</p>
+              <p>I tuoi dati sono salvati sul servizio e legati al tuo account: li ritrovi accedendo con {providerName} da qualsiasi dispositivo.</p>
               <p className={f.hint}>
                 Conserviamo l&apos;account finché lo usi. Se non accedi per molto tempo (di norma due anni) lo cancelliamo, con tutti i dati. Su questo
                 browser resti dentro fino al {longDate(me.data.expiresAt)} se non torni prima.
@@ -89,7 +91,7 @@ export function SettingsPage() {
           <p>
             {me.data.kind === "guest"
               ? "Elimina dispense, preferenze e sessione da questo servizio. Non si può annullare."
-              : "Elimina l'account, il collegamento con Google e tutti i dati: dispense, preferiti, ricette. Non si può annullare."}
+              : `Elimina l'account, il collegamento con ${providerName} e tutti i dati: dispense, preferiti, ricette. Non si può annullare.`}
           </p>
           <label className={f.radio} htmlFor={confirmId}>
             <input id={confirmId} type="checkbox" checked={confirmDelete} onChange={(e) => setConfirmDelete(e.target.checked)} />
@@ -105,6 +107,6 @@ export function SettingsPage() {
       ) : (
         <p className={f.hint}>Non hai ancora salvato niente: nessun dato personale è conservato sul servizio.</p>
       )}
-    </>
+    </Reading>
   );
 }

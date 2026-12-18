@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { signIn } from "./account.ts";
 
 const VIEWPORTS = [
   { width: 320, height: 640 },
@@ -53,9 +54,9 @@ test.describe("AC-02 routing", () => {
   });
 });
 
-test.describe("guest session and isolation (spec §23.1, AC-49)", () => {
-  test("saving creates an HttpOnly guest session; another browser cannot open the pantry", async ({ page, browser }) => {
-    await page.goto("/dispense");
+test.describe("session and isolation (spec §23.1, AC-49)", () => {
+  test("the session is an HttpOnly cookie; a guest or another account cannot open the pantry", async ({ page, browser }) => {
+    await signIn(page, "/dispense");
     await page.getByLabel("Nome della dispensa").fill("Casa in montagna");
     await page.getByRole("button", { name: "Crea dispensa" }).click();
     const link = page.getByRole("link", { name: "Casa in montagna" });
@@ -74,6 +75,9 @@ test.describe("guest session and isolation (spec §23.1, AC-49)", () => {
     const other = await browser.newContext();
     const otherPage = await other.newPage();
     await otherPage.goto(url);
+    await expect(otherPage.getByRole("heading", { name: "Le dispense sono per chi ha un account" })).toBeVisible();
+    await expect(otherPage.getByText("Casa in montagna")).toHaveCount(0);
+    await signIn(otherPage, new URL(url).pathname);
     await expect(otherPage.getByRole("heading", { name: "Dispensa non trovata" })).toBeVisible();
     await expect(otherPage.getByText("Casa in montagna")).toHaveCount(0);
     await other.close();
@@ -86,5 +90,28 @@ test.describe("guest session and isolation (spec §23.1, AC-49)", () => {
     await expect(page.getByRole("link", { name: "Vai al contenuto" })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/#contenuto$/);
+  });
+});
+
+// docs/decisions.md, «Il logo è una padella e si muove»: checked on the production build,
+// whose CSS minifier once turned the animation shorthand into `animation: none`.
+test.describe("moving logo and recipe drawings", () => {
+  const animationsOf = (page: import("@playwright/test").Page, selector: string) =>
+    page.locator(selector).first().evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length);
+
+  test("they move", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/ricette");
+    await expect(page.locator("[data-tone] svg").first()).toBeVisible();
+    expect(await animationsOf(page, 'a[aria-label="Boh, fame. — home"] svg')).toBeGreaterThan(0);
+    expect(await animationsOf(page, "[data-tone] svg")).toBeGreaterThan(0);
+  });
+
+  test("they stay still with reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/ricette");
+    await expect(page.locator("[data-tone] svg").first()).toBeVisible();
+    expect(await animationsOf(page, 'a[aria-label="Boh, fame. — home"] svg')).toBe(0);
+    expect(await animationsOf(page, "[data-tone] svg")).toBe(0);
   });
 });

@@ -37,7 +37,7 @@ import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { bumpList, loadRoomList, recipeItemValues, toItem } from "../lists/service.ts";
 import { evaluateRecipes, loadPantryLots, storeQuote, type Evaluation } from "../pricing/quote-service.ts";
-import { loadVisibleContext } from "../pricing/visibility.ts";
+import { loadContextForSession, loadVisibleContext } from "../pricing/visibility.ts";
 import {
   access,
   activeMembers,
@@ -66,7 +66,7 @@ import {
 } from "../rooms/service.ts";
 import { loadRoomView, storeNameOf, type CandidateSummary, type RoundSnapshot, type WheelEntry } from "../rooms/view.ts";
 import { withIdempotency } from "../security/idempotency.ts";
-import { requireSession } from "../security/session.ts";
+import { requireAccount, requireSession } from "../security/session.ts";
 import { baseColumns, catalogConditions, loadDetail } from "./recipes.ts";
 import { evaluateBatch } from "../search/evaluate.ts";
 
@@ -93,9 +93,10 @@ async function validateConstraints(db: Database, constraints: RoomConstraints, f
   if (found.length !== ids.length) throw new AppError(422, "VALIDATION_FAILED", "Un ingrediente da escludere non esiste.", { fieldErrors: { [field]: ["Ingrediente sconosciuto"] } });
 }
 
-async function validateSettings(c: C, settings: RoomSettings, principalId: string) {
+async function validateSettings(c: C, settings: RoomSettings) {
   const { db, config } = c.get("deps");
-  if (settings.salesContextId && !(await loadVisibleContext(db, config, settings.salesContextId, principalId))) throw notFound();
+  // Rooms are open to guests, with public stores; a private store needs its owner's account.
+  if (settings.salesContextId && !(await loadContextForSession(db, config, settings.salesContextId, c.get("session")))) throw notFound();
   await validateConstraints(db, settings.representedGuestConstraints, "settings.representedGuestConstraints");
 }
 
@@ -165,7 +166,7 @@ export const roomRoutes = new Hono<AppEnv>()
     const session = requireSession(c);
     const body = await jsonBody(c, RoomCreate);
     const deps = c.get("deps");
-    await validateSettings(c, body.settings, session.principalId);
+    await validateSettings(c, body.settings);
     await validateConstraints(deps.db, body.constraints, "constraints");
     let token: string | null = null;
     const result = await withIdempotency(c, session.principalId, "rooms.create", body, async () => {
@@ -284,7 +285,7 @@ export const roomRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, RoomPatch);
     const deps = c.get("deps");
-    if (body.settings) await validateSettings(c, body.settings, session.principalId);
+    if (body.settings) await validateSettings(c, body.settings);
     await deps.db.transaction(async (tx) => {
       const { room, member } = await access(tx, id, session.principalId, true);
       assertHost(member);
@@ -445,6 +446,8 @@ export const roomRoutes = new Hono<AppEnv>()
     assertWritable(room, nowOf(deps));
     let copies: Array<typeof s.roomSharedItems.$inferInsert> = [];
     if (body.pantryId) {
+      // Pantries are an account's: a guest can only clear what they shared before.
+      requireAccount(c);
       const { lots } = await loadPantryLots(deps.db, session.principalId, body.pantryId);
       const byId = new Map(lots.map((l) => [l.lotId, l]));
       if (body.lotIds.some((l) => !byId.has(l))) throw new AppError(422, "VALIDATION_FAILED", "Una delle cose scelte non è in questa dispensa.");
@@ -462,7 +465,8 @@ export const roomRoutes = new Hono<AppEnv>()
   })
   /** Share one of one's private recipes with the room (spec §14.6): that revision only. */
   .post("/rooms/:id/recipes", async (c) => {
-    const session = requireSession(c);
+    // Own recipes are an account's (docs/decisions.md, «Cosa serve l'account»).
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, RecipeShareCreate);
     const deps = c.get("deps");
@@ -628,7 +632,9 @@ export const roomRoutes = new Hono<AppEnv>()
     const host = room.hostPrincipalId;
 
     // Each recipe must be visible to the host or shared into this room by an active member.
+    // The host's own recipes count only with an account: a guest's are hidden until sign-in.
     const recipeIds = [...new Set(body.recipeIds)];
+    const ownerFilter = session.kind === "account" ? sql` or ${s.recipes.ownerPrincipalId} = ${host}` : sql``;
     const shared = await db
       .select({ recipeId: s.roomRecipeShares.recipeId, versionId: s.roomRecipeShares.recipeVersionId })
       .from(s.roomRecipeShares)
@@ -637,7 +643,7 @@ export const roomRoutes = new Hono<AppEnv>()
     const visible = await db
       .select({ id: s.recipes.id, versionId: s.recipes.currentVersionId })
       .from(s.recipes)
-      .where(and(inArray(s.recipes.id, recipeIds), sql`((${s.recipes.visibility} = 'public_curated' and ${s.recipes.status} = 'ready') or ${s.recipes.ownerPrincipalId} = ${host})`));
+      .where(and(inArray(s.recipes.id, recipeIds), sql`((${s.recipes.visibility} = 'public_curated' and ${s.recipes.status} = 'ready')${ownerFilter})`));
     const versionOf = new Map<string, string>();
     for (const v of visible) if (v.versionId) versionOf.set(v.id, v.versionId);
     for (const sh of shared) if (!versionOf.has(sh.recipeId)) versionOf.set(sh.recipeId, sh.versionId);
@@ -886,7 +892,7 @@ export const roomRoutes = new Hono<AppEnv>()
         .from(s.recipes)
         .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
         .where(eq(s.recipes.id, body.recipeId));
-      const own = r?.owner === session.principalId;
+      const own = session.kind === "account" && r?.owner === session.principalId;
       const pub = r?.visibility === "public_curated" && r.status === "ready";
       let versionId = r?.versionId ?? null;
       if (r && !own && !pub) {
@@ -1088,7 +1094,8 @@ export const roomRoutes = new Hono<AppEnv>()
    * the host, and recipes the reader cannot see keep only their title.
    */
   .post("/rooms/:id/list/copy", async (c) => {
-    const session = requireSession(c);
+    // The copy becomes a personal list, and personal lists need an account.
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const deps = c.get("deps");
     const { room } = await access(deps.db, id, session.principalId);

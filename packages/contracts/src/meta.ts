@@ -6,7 +6,10 @@ export const AppMeta = z.object({
   demoMode: z.boolean(),
   engineVersion: z.string(),
   apiVersion: z.literal("v1"),
-  /** Which sign-in methods the server has configured (none: guests only). */
-  auth: z.object({ google: z.boolean() }),
+  /**
+   * Sign-in through the OpenID provider (PocketID): whether the server has it
+   * configured (otherwise guests only) and the name the button shows.
+   */
+  auth: z.object({ enabled: z.boolean(), name: z.string() }),
 });
 export type AppMeta = z.infer<typeof AppMeta>;

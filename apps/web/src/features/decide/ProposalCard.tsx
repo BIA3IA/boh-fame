@@ -28,7 +28,7 @@ export function ProposalCard({ result, index, indicative = false }: { result: Se
         {recipe.imageUrl ? (
           <img src={recipe.imageUrl} alt={recipe.imageAlt ?? ""} loading="lazy" referrerPolicy="no-referrer" />
         ) : (
-          <RecipeArt categories={recipe.categories} className={styles.cardArt} />
+          <RecipeArt categories={recipe.categories} className={styles.cardArt} seed={recipe.id} />
         )}
         {index !== undefined ? (
           <span className={styles.cardIndex} aria-hidden="true">

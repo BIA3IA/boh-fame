@@ -24,12 +24,9 @@ afterAll(async () => {
 
 const ago = (days: number) => new Date(Date.now() - days * DAY);
 
-/** A guest with a session, a pantry and a quote, through the API. */
+/** A guest with a session and a pantry (from before pantries needed an account). */
 async function guestWithData() {
-  const c = new Client(ctx.app);
-  const me = (await c.guest()).json as { principalId: string };
-  await c.req("POST", "/pantries", { name: "Casa" });
-  return { c, principalId: me.principalId };
+  return ctx.legacyGuest((c) => c.req("POST", "/pantries", { name: "Casa" }));
 }
 
 /** Moves a principal's last activity (and expiry) into the past, as if idle for `days`. */
@@ -98,8 +95,8 @@ describe("retention cleanup (spec §23.7)", () => {
       .values({ principalId, tokenHash: "y".repeat(64), expiresAt: new Date(Date.now() + DAY), revokedAt: ago(2) })
       .returning({ id: s.sessions.id });
     await ctx.db.insert(s.authLoginAttempts).values([
-      { browserTokenHash: "old", provider: "google", state: "s", nonce: "n", codeVerifier: "v", expiresAt: ago(1) },
-      { browserTokenHash: "new", provider: "google", state: "s", nonce: "n", codeVerifier: "v", expiresAt: new Date(Date.now() + 600_000) },
+      { browserTokenHash: "old", provider: "pocketid", state: "s", nonce: "n", codeVerifier: "v", expiresAt: ago(1) },
+      { browserTokenHash: "new", provider: "pocketid", state: "s", nonce: "n", codeVerifier: "v", expiresAt: new Date(Date.now() + 600_000) },
     ]);
     await ctx.db.insert(s.idempotencyRecords).values([
       { principalId, operation: "t", key: "old", payloadHash: "h", expiresAt: ago(1) },

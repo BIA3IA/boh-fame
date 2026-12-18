@@ -14,6 +14,7 @@ import { cap } from "../../lib/text.ts";
 import { ItemRow } from "../lists/ItemRow.tsx";
 import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "../lists/text.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
+import { useAccess } from "../account/account.ts";
 import { euro } from "../pricing/format.ts";
 import f from "../forms.module.css";
 import ls from "../lists/lists.module.css";
@@ -128,6 +129,7 @@ export function RoomListPage() {
   const [copied, setCopied] = useState<string | null>(null);
   const copyKey = useRef(newIdempotencyKey());
   const isHost = room.data?.me.role === "host";
+  const access = useAccess();
   const open = room.data ? room.data.state !== "closed" && room.data.state !== "expired" : false;
 
   const patchItem = useMutation({
@@ -246,9 +248,12 @@ export function RoomListPage() {
         <Button variant="secondary" onClick={() => void copyText()}>
           Copia testo
         </Button>
-        <Button variant="secondary" onClick={() => copyPrivate.mutate()} disabled={copyPrivate.isPending}>
-          Copia nelle mie liste
-        </Button>
+        {/* The copy becomes a personal list, and those need an account. */}
+        {access === "account" ? (
+          <Button variant="secondary" onClick={() => copyPrivate.mutate()} disabled={copyPrivate.isPending}>
+            Copia nelle mie liste
+          </Button>
+        ) : null}
       </div>
       {copied ? (
         <p className={f.hint} role="status">

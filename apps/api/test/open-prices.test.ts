@@ -303,7 +303,7 @@ describe("Open Prices refresh (integration)", () => {
       expect(p.observation!.sourceUrl).toMatch(/^https:\/\/prices\.openfoodfacts\.org\/prices\/\d+$/);
     }
 
-    await c.guest();
+    await ctx.account(c);
     const recipe = (
       await c.req("POST", "/recipes", {
         title: "Latte caldo",
@@ -329,7 +329,7 @@ describe("Open Prices refresh (integration)", () => {
 
   it("keeps the ODbL credit on shopping-list rows priced by the provider, and on the list's quote", async () => {
     const c = new Client(ctx.app);
-    await c.guest();
+    await ctx.account(c);
     const store = ((await c.req("GET", "/sales-contexts?q=Prova")).json.items as SalesContext[]).find((x) => x.storeName === "Supermercato Prova Centro")!;
     const recipe = (
       await c.req("POST", "/recipes", {

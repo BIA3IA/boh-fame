@@ -50,9 +50,9 @@ describe("guest sessions (spec §23.1)", () => {
   });
 
   it("exports and deletes personal data, then forgets the session", async () => {
-    const c = new Client(ctx.app);
-    await c.guest();
-    await c.req("POST", "/pantries", { name: "Casa" });
+    // Export and deletion stay open to any principal with data, also a guest whose
+    // pantry predates accounts being required.
+    const { c } = await ctx.legacyGuest((c) => c.req("POST", "/pantries", { name: "Casa" }));
     const exp = await c.req("GET", "/me/export");
     expect(exp.status).toBe(200);
     expect(exp.json.pantries).toHaveLength(1);

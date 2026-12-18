@@ -12,6 +12,19 @@ Il viola e l'arancione li ha scelti la proprietaria. Li prendiamo dal cibo, non 
 - **Titoli:** Bricolage Grotesque (OFL, incluso nel bundle con `@fontsource-variable`, nessun servizio esterno). **Testo corrente:** stack di sistema, come chiede la specifica. Niente terzo font.
 - **Icone:** solo Lucide, tramite `components/ui/Icon.tsx`, a tratto fisso. Mai emoji come icone o come elenchi puntati. Frecce e spunte Unicode (→ ✓) vanno bene nel testo.
 
+## Impaginazione
+
+Su uno schermo largo le cose stanno al centro e in ordine, non ammucchiate a sinistra. Valgono per ogni pagina:
+
+- **Due larghezze, nei token.** `--page-wide` (1200 px) per le griglie e le pagine a due colonne; `--page-reading` (720 px; il corpo del testo lì dentro si ferma a 68 caratteri, vedi sotto) per le pagine fatte di testo, di una sola lista o di un pannello di accesso: Privacy, Fonti, Negozio e prezzi, Impostazioni, 404, e le pagine per chi ha un account viste da un ospite. La colonna di lettura sta al centro con il suo titolo dentro (`Reading` in `components/ui/Page.tsx`): mai un blocco stretto attaccato a sinistra con mezza pagina vuota a destra.
+- **Gli stessi bordi per tutti.** Barra in alto, contenuto largo e piè di pagina partono e finiscono negli stessi punti: il logo, il titolo di una pagina larga e il filetto del piè di pagina stanno sulla stessa linea (nelle pagine di lettura il titolo sta nella colonna centrata). Sui telefoni con il notch il margine è il più grande tra `--page-gutter` e la zona sicura, in barra, pagina e piè di pagina. Il margine laterale (`--page-gutter`) cresce con lo schermo: 16, 24, 32 px.
+- **Le griglie riempiono la riga.** Pochi elementi si allargano (`auto-fit`, come i tempi della ricetta); tanti elementi vanno in colonne con una larghezza minima (i prodotti di un negozio in due colonne). Niente tracce vuote a destra e niente prezzo a un metro dal suo nome.
+- **Righe di testo da 60–75 caratteri.** Nella colonna di lettura paragrafi ed elementi di elenco si fermano a 68 caratteri (`.reading p, .reading li`): 720 px ne terrebbero circa 100. Nelle pagine larghe il testo va in colonne, non su tutta la larghezza.
+- **Colonne che finiscono insieme.** Su desktop quello che allungherebbe una colonna molto più dell'altra va in una riga intera sotto entrambe (il costo nella pagina ricetta). L'ordine del DOM è quello che si vede, su ogni schermo: la tastiera e i lettori di schermo non saltano su e giù.
+- **Ritmo verticale.** Un titolo di sezione ha più spazio sopra (32 px) che sotto (12 px), così si vede dove comincia una parte nuova. Oggi lo fa la classe `.prose` (Privacy); le altre pagine lo prendono quando vengono riviste.
+
+Controllo: screenshot a 1280, 1440, 1920 e 2560 px oltre a quelli della regola 21.
+
 ## Regole
 
 ### Colore
@@ -40,13 +53,13 @@ Il viola e l'arancione li ha scelti la proprietaria. Li prendiamo dal cibo, non 
 17. Numeri, prezzi e tempi in cifre tabulari (`.num`, `<data>`, `<time>`).
 
 ### Movimento
-18. Il movimento segnala un cambio di stato: la ruota che gira, un menu che si apre, il vincitore che compare. Niente animazioni in loop per decorare (la vecchia ciotola "fumante" e il puntino pulsante del banner sono stati tolti).
+18. Il movimento segnala un cambio di stato: la ruota che gira, un menu che si apre, il vincitore che compare. Niente animazioni in loop per decorare (la vecchia ciotola "fumante" e il puntino pulsante del banner sono stati tolti). Unica eccezione, scelta dalla proprietaria: il logo. Nella padella saltano i pezzi e il «?» saltella, poco più di un secondo ogni 8 s (`LogoMark`, `motion="periodic"`: barra in alto, stati vuoti, pannello di accesso, 404), e ogni 1,8 s mentre qualcosa carica (`motion="loop"`, in `Loading`). Il piccolo logo del piè di pagina sta fermo (`motion="still"`), così su una schermata se ne muovono al massimo due o tre. Animazioni solo con le proprietà singole (`animation-duration`, `animation-delay`, …): una scorciatoia `animation:` senza nome diventa `animation: none` nella build di produzione. Lo stesso vale per i disegni delle ricette senza foto (`RecipeArt`): un colpo ogni 7 s, in un momento diverso per ogni ricetta. Altri loop no.
 19. Durate: 120 ms per le azioni di routine (`--dur-fast`), 200 ms per le transizioni (`--dur`). Si animano solo `transform` e `opacity`. Ogni movimento rispetta `prefers-reduced-motion`.
 20. Ogni controllo ha gli stati di riposo, hover, focus visibile, premuto e disabilitato. Un pulsante pieno disabilitato diventa neutro, non una versione sbiadita del suo colore.
 
 ### Controllo prima di consegnare
 21. Screenshot di telefono (390 px) e desktop (1440 px), in tema scuro e chiaro, delle pagine toccate. Guardali davvero prima del commit.
-22. Se nella stessa schermata compaiono tre di questi segni, la schermata va rifatta: viola-blu, sfumature, aloni, emoji come icone, schede tutte uguali, tutto centrato, lo stesso raggio ovunque, animazioni in loop.
+22. Se nella stessa schermata compaiono tre di questi segni, la schermata va rifatta: viola-blu, sfumature, aloni, emoji come icone, schede tutte uguali, tutto centrato, lo stesso raggio ovunque, animazioni in loop (il logo a parte, regola 18).
 23. Ogni scelta deve avere una ragione legata a questo prodotto ("la melanzana perché è un ortaggio"), non "perché sta bene".
 
 ## Fonti

@@ -23,9 +23,9 @@
 }
 
 .headerInner {
-  max-width: var(--content-max);
+  max-width: calc(var(--page-wide) + 2 * var(--page-gutter));
   margin: 0 auto;
-  padding: var(--space-2) max(var(--space-4), env(safe-area-inset-right)) var(--space-2) max(var(--space-4), env(safe-area-inset-left));
+  padding: var(--space-2) max(var(--page-gutter), env(safe-area-inset-right)) var(--space-2) max(var(--page-gutter), env(safe-area-inset-left));
   display: flex;
   align-items: center;
   gap: var(--space-4);
@@ -164,9 +164,10 @@
 }
 
 .main {
-  max-width: var(--content-max);
+  max-width: calc(var(--page-wide) + 2 * var(--page-gutter));
   margin: 0 auto;
-  padding: var(--space-5) var(--space-4) calc(var(--bottom-nav-h) + var(--space-6));
+  padding: var(--space-5) max(var(--page-gutter), env(safe-area-inset-right)) calc(var(--bottom-nav-h) + var(--space-6))
+    max(var(--page-gutter), env(safe-area-inset-left));
 }
 
 /* Bottom bar on phones: opaque, the active tab marked by an orange bar on top. */
@@ -229,10 +230,15 @@
   transform: translateY(1px);
 }
 
+/* The rule over the footer starts and ends where the content does: the width is the
+   content's, not the content's plus the gutters. */
 .footer {
-  max-width: var(--content-max);
+  width: min(
+    var(--page-wide),
+    calc(100% - max(var(--page-gutter), env(safe-area-inset-left)) - max(var(--page-gutter), env(safe-area-inset-right)))
+  );
   margin: var(--space-6) auto 0;
-  padding: var(--space-5) var(--space-4) calc(var(--bottom-nav-h) + var(--space-5));
+  padding: var(--space-5) 0 calc(var(--bottom-nav-h) + var(--space-5));
   border-top: 1px solid var(--border-soft);
   color: var(--text-muted);
   font-size: var(--text-s);
@@ -254,8 +260,6 @@
 }
 
 .footerMark {
-  width: 24px;
-  height: 24px;
   filter: none;
 }
 
@@ -263,6 +267,12 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* The last link's tap padding would leave it short of the content's right edge
+   (two classes: `.footer p` resets the margin). */
+.footer .footerLinks {
+  margin-right: calc(-1 * var(--space-1));
 }
 
 .footerLinks a {

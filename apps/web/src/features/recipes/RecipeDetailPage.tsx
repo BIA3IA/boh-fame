@@ -4,11 +4,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
-import { Badge, PageHeader } from "../../components/ui/Page.tsx";
+import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { ensureGuestSession, queryKeys, recipeQuery } from "../../lib/queries.ts";
+import { GATES, SignInPanel } from "../account/AccountGate.tsx";
+import { useAccess } from "../account/account.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import { ListActions } from "../lists/ListActions.tsx";
 import { CostPanel } from "../pricing/CostPanel.tsx";
@@ -128,6 +130,7 @@ export function RecipeDetailPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const recipe = useQuery(recipeQuery(recipeId, versionId));
+  const access = useAccess();
   const [choices, setChoices] = useState<IngredientChoices>({ alternatives: {}, optionals: [], rounding: {} });
 
   const favorite = useMutation({
@@ -151,6 +154,15 @@ export function RecipeDetailPage() {
   if (recipe.isPending) return <Loading />;
   if (recipe.isError) {
     if (recipe.error instanceof ApiError && recipe.error.status === 404) return <NotFoundPage />;
+    // A guest's own recipe from before accounts: it comes back with sign-in.
+    if (recipe.error instanceof ApiError && recipe.error.code === "ACCOUNT_REQUIRED") {
+      return (
+        <Reading>
+          <PageHeader title="Una tua ricetta" />
+          <SignInPanel title={GATES.recipes.title}>{GATES.recipes.text}</SignInPanel>
+        </Reading>
+      );
+    }
     return <ErrorState error={recipe.error} onRetry={() => void recipe.refetch()} />;
   }
   const r = recipe.data;
@@ -173,7 +185,7 @@ export function RecipeDetailPage() {
 
   return (
     <article>
-      {r.imageUrl && r.capabilities.canShowImage ? null : <RecipeArt categories={r.categories} className={styles.heroArt} size="large" />}
+      {r.imageUrl && r.capabilities.canShowImage ? null : <RecipeArt categories={r.categories} className={styles.heroArt} size="large" seed={r.id} />}
       <PageHeader title={r.title} lead={r.description ?? undefined}>
         {r.imageUrl && r.capabilities.canShowImage ? (
           // Linked from the source, never copied (spec §8.3): no referrer leaks to it.
@@ -220,8 +232,6 @@ export function RecipeDetailPage() {
               ))}
             </ul>
           </details>
-          <CostPanel recipe={r} target={target} choices={choices} />
-          <ListActions recipe={r} target={target} choices={choices} />
         </section>
 
         <section aria-labelledby="steps-title" className={styles.stepsCol}>
@@ -258,18 +268,29 @@ export function RecipeDetailPage() {
             </>
           )}
         </section>
+
+        {/* Cost and shopping list: after the steps in the page (and in the reading and tab
+            order, on every screen), a full row under both columns on desktop, so neither
+            column runs on alone (docs/design.md, Impaginazione). */}
+        <div className={styles.buyCol}>
+          <CostPanel recipe={r} target={target} choices={choices} />
+          <ListActions recipe={r} target={target} choices={choices} />
+        </div>
       </div>
 
       <section aria-label="Azioni" className={styles.actions}>
         <ButtonLink to={cookHref} variant="accent" size="large">
           Cucina
         </ButtonLink>
-        <Button variant="secondary" size="large" disabled={favorite.isPending} onClick={() => favorite.mutate(!r.isFavorite)}>
-          <span aria-hidden="true" className={styles.heart}>
-            {r.isFavorite ? "♥" : "♡"}
-          </span>
-          {r.isFavorite ? "Togli dai preferiti" : "Aggiungi ai preferiti"}
-        </Button>
+        {/* Favorites need an account: guests get the prompt next to the shopping list instead. */}
+        {access === "account" ? (
+          <Button variant="secondary" size="large" disabled={favorite.isPending} onClick={() => favorite.mutate(!r.isFavorite)}>
+            <span aria-hidden="true" className={styles.heart}>
+              {r.isFavorite ? "♥" : "♡"}
+            </span>
+            {r.isFavorite ? "Togli dai preferiti" : "Aggiungi ai preferiti"}
+          </Button>
+        ) : null}
         {r.capabilities.canEdit && !isOld ? (
           <ButtonLink to={`/ricette/${r.id}/modifica`} variant="secondary">
             Modifica

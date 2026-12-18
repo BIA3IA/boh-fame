@@ -6,10 +6,11 @@ import { PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { listsQuery } from "../../lib/queries.ts";
 import styles from "./lists.module.css";
+import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 
 const dateLabel = (iso: string) => new Date(iso).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "Europe/Rome" });
 
-export function ListsPage() {
+function ListsPageContent() {
   const lists = useQuery(listsQuery);
   return (
     <>
@@ -56,5 +57,14 @@ export function ListsPage() {
         </ul>
       )}
     </>
+  );
+}
+
+/** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
+export function ListsPage() {
+  return (
+    <AccountOnly title="Liste della spesa" gate={GATES.lists}>
+      <ListsPageContent />
+    </AccountOnly>
   );
 }

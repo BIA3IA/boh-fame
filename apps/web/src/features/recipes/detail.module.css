@@ -25,10 +25,6 @@
   border: 1px solid var(--border);
 }
 
-.heroArt > span {
-  font-size: clamp(2.75rem, 8vw, 4.5rem);
-}
-
 .heart {
   color: var(--accent);
   font-size: 1.125em;
@@ -37,7 +33,8 @@
 
 .facts {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  /* auto-fit, not auto-fill: the facts share the whole row instead of leaving empty tracks on the right. */
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
   gap: var(--space-3) var(--space-4);
   margin: 0 0 var(--space-6);
   padding: var(--space-4);
@@ -65,12 +62,33 @@
 @media (min-width: 900px) {
   .layout {
     grid-template-columns: minmax(300px, 5fr) 7fr;
+    grid-template-areas: "ingredients steps";
     align-items: start;
+  }
+
+  /* The cost row exists only on the recipe page, not on a room's copy of it. */
+  .layout:has(> .buyCol) {
+    grid-template-areas:
+      "ingredients steps"
+      "buy buy";
+  }
+
+  .ingredientsCol {
+    grid-area: ingredients;
+  }
+
+  .stepsCol {
+    grid-area: steps;
+  }
+
+  .buyCol {
+    grid-area: buy;
   }
 }
 
 .ingredientsCol,
-.stepsCol {
+.stepsCol,
+.buyCol {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);

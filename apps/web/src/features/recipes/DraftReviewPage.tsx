@@ -11,6 +11,7 @@ import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import styles from "./import.module.css";
 import { fromInput, RecipeForm } from "./RecipeFormPage.tsx";
+import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 
 function SourceCard({ d }: { d: RecipeDraft }) {
   if (d.video) return <VideoCard d={d} video={d.video} />;
@@ -120,7 +121,7 @@ function ReviewForm({ d }: { d: RecipeDraft }) {
   );
 }
 
-export function DraftReviewPage() {
+function DraftReviewPageContent() {
   const { draftId = "" } = useParams();
   const draft = useQuery({ ...draftQuery(draftId), enabled: /^[0-9a-f-]{36}$/i.test(draftId) });
 
@@ -184,5 +185,14 @@ export function DraftReviewPage() {
         <ReviewForm d={d} />
       </div>
     </>
+  );
+}
+
+/** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
+export function DraftReviewPage() {
+  return (
+    <AccountOnly title="Controlla e salva" gate={GATES.recipes}>
+      <DraftReviewPageContent />
+    </AccountOnly>
   );
 }

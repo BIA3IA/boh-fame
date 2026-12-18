@@ -28,7 +28,7 @@ function Picture({ recipe, size }: { recipe: RecipeSummary; size: "normal" | "la
   return recipe.imageUrl ? (
     <img className={styles.picture} src={recipe.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
   ) : (
-    <RecipeArt categories={recipe.categories} className={styles.picture} size={size} />
+    <RecipeArt categories={recipe.categories} className={styles.picture} size={size} seed={recipe.id} />
   );
 }
 

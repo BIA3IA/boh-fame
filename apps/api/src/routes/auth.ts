@@ -5,25 +5,28 @@ import { eq, lt, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { completeSignIn } from "../auth/accounts.ts";
-import { GOOGLE_ENDPOINTS, OidcClient, OidcError, randomUrlToken, testEndpoints } from "../auth/oidc.ts";
+import { OidcClient, OidcError, randomUrlToken } from "../auth/oidc.ts";
 import type { AppEnv, Deps } from "../http/env.ts";
 import { createLogger } from "../log.ts";
 import { LIMITS, rateLimit } from "../security/rate-limit.ts";
 import { clearSessionCookie, hashToken, now, requireSession, revokeSession, writeCookie } from "../security/session.ts";
 
 /**
- * Sign in with Google (spec §17.1). Both endpoints answer with redirects: the
- * site shows the outcome from `?accesso=<code>`. Nothing here renders HTML or
- * puts a token in a URL, a log line or a JSON body.
+ * Sign in with OpenID Connect, i.e. PocketID (spec §17.1, docs/decisions.md
+ * "Accesso con PocketID"). Both endpoints answer with redirects: the site shows
+ * the outcome from `?accesso=<code>`. Nothing here renders HTML or puts a token
+ * in a URL, a log line or a JSON body. The paths say `oidc`, not the product:
+ * the callback registered in the provider is `${APP_ORIGIN}/api/v1/auth/oidc/callback`.
  */
 
-const PROVIDER = "google" as const;
+/** Stored in auth_identities.provider and auth_login_attempts.provider. */
+const PROVIDER = "pocketid" as const;
 const ATTEMPT_TTL_MS = 10 * 60 * 1000;
 const DEFAULT_RETURN = "/impostazioni";
 
 const clients = new WeakMap<Deps, OidcClient | null>();
 
-/** The OIDC client for this deploy (one per app, so the JWKS cache lives), or null when not configured. */
+/** The OIDC client for this deploy (one per app, so discovery and JWKS caches live), or null when not configured. */
 export function oidcClientFor(deps: Deps): OidcClient | null {
   if (deps.oidc !== undefined) return deps.oidc;
   if (!clients.has(deps)) clients.set(deps, buildClient(deps));
@@ -32,12 +35,13 @@ export function oidcClientFor(deps: Deps): OidcClient | null {
 
 function buildClient(deps: Deps): OidcClient | null {
   const { config } = deps;
-  if (!config.googleAuthEnabled) return null;
+  if (!config.oidcEnabled) return null;
   return new OidcClient({
-    endpoints: config.GOOGLE_OIDC_TEST_ISSUER ? testEndpoints(config.GOOGLE_OIDC_TEST_ISSUER) : GOOGLE_ENDPOINTS,
-    clientId: config.GOOGLE_CLIENT_ID!,
-    clientSecret: config.GOOGLE_CLIENT_SECRET!,
-    redirectUri: `${config.APP_ORIGIN}/api/v1/auth/google/callback`,
+    issuer: config.OIDC_ISSUER!,
+    clientId: config.OIDC_CLIENT_ID!,
+    clientSecret: config.OIDC_CLIENT_SECRET!,
+    redirectUri: `${config.APP_ORIGIN}/api/v1/auth/oidc/callback`,
+    allowHttp: config.NODE_ENV !== "production",
     now: deps.now,
   });
 }
@@ -74,7 +78,7 @@ export function authRoutes() {
   let log: ReturnType<typeof createLogger> | null = null;
   const logger = (deps: Deps) => (log ??= createLogger(deps.config.LOG_LEVEL));
 
-  routes.get("/auth/google/start", rateLimit(LIMITS.auth), async (c) => {
+  routes.get("/auth/oidc/start", rateLimit(LIMITS.auth), async (c) => {
     const deps = c.get("deps");
     const returnTo = safeReturnTo(c.req.query("returnTo"));
     const client = oidcClientFor(deps);
@@ -87,6 +91,15 @@ export function authRoutes() {
     const state = randomUrlToken();
     const nonce = randomUrlToken();
     const codeVerifier = randomUrlToken(48);
+    let authorizationUrl: string;
+    try {
+      // First use discovers the provider; if it is unreachable, nothing is stored.
+      authorizationUrl = await client.authorizationUrl({ state, nonce, codeVerifier });
+    } catch (err) {
+      if (!(err instanceof OidcError)) throw err;
+      logger(deps).warn("auth_failed", { requestId: c.get("requestId"), reason: err.reason, detail: err.detail });
+      return finish(c, returnTo, "errore");
+    }
     await deps.db.delete(s.authLoginAttempts).where(lt(s.authLoginAttempts.expiresAt, at));
     await deps.db.insert(s.authLoginAttempts).values({
       browserTokenHash: hashToken(browserToken),
@@ -107,10 +120,10 @@ export function authRoutes() {
       maxAge: ATTEMPT_TTL_MS / 1000,
     });
     c.header("Cache-Control", "no-store");
-    return c.redirect(client.authorizationUrl({ state, nonce, codeVerifier }), 302);
+    return c.redirect(authorizationUrl, 302);
   });
 
-  routes.get("/auth/google/callback", rateLimit(LIMITS.auth), async (c) => {
+  routes.get("/auth/oidc/callback", rateLimit(LIMITS.auth), async (c) => {
     const deps = c.get("deps");
     const client = oidcClientFor(deps);
     const browserToken = getCookie(c, attemptCookieName(deps));
@@ -130,7 +143,14 @@ export function authRoutes() {
       logger(deps).warn("auth_state_mismatch", { requestId: c.get("requestId") });
       return finish(c, returnTo, "scaduto");
     }
-    if (c.req.query("error")) return finish(c, returnTo, "annullato");
+    const providerError = c.req.query("error");
+    if (providerError) {
+      // The OAuth error code (access_denied, invalid_client, …) is not a secret and tells a
+      // user who said no apart from a misconfigured client. Only a short [\w.-] code is logged.
+      const error = /^[\w.-]{1,64}$/.test(providerError) ? providerError : "altro";
+      logger(deps).info("auth_provider_error", { requestId: c.get("requestId"), error });
+      return finish(c, returnTo, "annullato");
+    }
     const code = c.req.query("code");
     if (!code || code.length > 2048) return finish(c, returnTo, "errore");
 
@@ -139,12 +159,17 @@ export function authRoutes() {
       identity = await client.complete({ code, codeVerifier: attempt.codeVerifier, nonce: attempt.nonce });
     } catch (err) {
       if (!(err instanceof OidcError)) throw err;
-      logger(deps).warn("auth_failed", { requestId: c.get("requestId"), reason: err.reason });
-      return finish(c, returnTo, err.reason === "unverified_email" ? "non-verificato" : "errore");
+      logger(deps).warn("auth_failed", { requestId: c.get("requestId"), reason: err.reason, detail: err.detail });
+      return finish(c, returnTo, "errore");
     }
     const allowed = deps.config.authAllowedEmails;
     // Checked at every sign-in, so removing an address from the list also closes existing accounts.
-    if (allowed && !allowed.includes(identity.email)) {
+    // The list needs an address the provider vouches for; without the list, none is required.
+    if (allowed && identity.email === null) {
+      logger(deps).warn("auth_unverified_email", { requestId: c.get("requestId") });
+      return finish(c, returnTo, "non-verificato");
+    }
+    if (allowed && !allowed.includes(identity.email!)) {
       logger(deps).warn("auth_not_allowed", { requestId: c.get("requestId") });
       return finish(c, returnTo, "non-ammesso");
     }

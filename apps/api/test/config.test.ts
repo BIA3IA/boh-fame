@@ -12,8 +12,8 @@ describe("configuration (spec §24.5)", () => {
     expect(cfg.secureCookies).toBe(true);
   });
   it("treats empty variables (VAR= in a .env file) as unset", () => {
-    const cfg = loadConfig({ DATABASE_URL: "postgres://x", GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: " ", AUTH_ALLOWED_EMAILS: "", ANTHROPIC_API_KEY: "" });
-    expect(cfg.googleAuthEnabled).toBe(false);
+    const cfg = loadConfig({ DATABASE_URL: "postgres://x", OIDC_ISSUER: "", OIDC_CLIENT_ID: "", OIDC_CLIENT_SECRET: " ", AUTH_ALLOWED_EMAILS: "", ANTHROPIC_API_KEY: "" });
+    expect(cfg.oidcEnabled).toBe(false);
     expect(cfg.ANTHROPIC_API_KEY).toBeUndefined();
   });
   it("explains missing variables", () => {

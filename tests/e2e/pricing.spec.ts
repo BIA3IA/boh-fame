@@ -1,9 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
+import { signIn } from "./account.ts";
 
 const CARBONARA = "/ricette?q=carbonara";
 
 async function createPantry(page: Page, name: string) {
-  await page.goto("/dispense");
+  await signIn(page, "/dispense");
   await page.getByLabel("Nome della dispensa").fill(name);
   await page.getByRole("button", { name: "Crea dispensa" }).click();
   await page.getByRole("link", { name }).first().click();
@@ -90,7 +91,7 @@ test("AC-12: 'ce l'ho ma non so quanto' asks, the answer is bound to the quantit
 });
 
 test("AC-27: a private store with a manually entered price is used only there", async ({ page }) => {
-  await page.goto("/negozi");
+  await signIn(page, "/negozi");
   await page.getByText("Aggiungi un tuo negozio").click();
   await page.getByRole("textbox", { name: "Nome del negozio" }).fill("Alimentari E2E");
   await page.getByRole("button", { name: "Aggiungi negozio" }).click();
@@ -115,4 +116,21 @@ test("AC-27: a private store with a manually entered price is used only there", 
   const cost = page.getByRole("region", { name: "Costo" });
   await expect(cost.getByText(/Stimato il/)).toContainText("Alimentari E2E");
   await expect(tile(page, "Spesa partendo da zero")).toContainText("1/7 ingredienti con prezzo");
+});
+
+test("a guest prices a recipe at a public store, without pantry, own stores or prices", async ({ page }) => {
+  await page.goto("/negozi");
+  await expect(page.getByText("Aggiungi un tuo negozio")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Negozi e prezzi tuoi sono per chi ha un account" })).toBeVisible();
+  await page.getByRole("button", { name: "Usa Bottega Demo Alfa per le stime" }).click();
+  await expect(page.getByText("Il tuo negozio per le stime")).toBeVisible();
+
+  await openCarbonara(page);
+  const cost = page.getByRole("region", { name: "Costo" });
+  // Without a session yet the estimate waits for a click (it starts a guest session).
+  await cost.getByRole("button", { name: "Calcola il costo" }).click();
+  await expect(cost.getByText(/Stimato il/)).toContainText("Bottega Demo Alfa");
+  await expect(tile(page, "Da spendere")).toContainText("ingredienti con prezzo");
+  await expect(cost.getByRole("button", { name: /Dispensa$/ })).toHaveCount(0);
+  await expect(cost.getByText(/serve un account/)).toBeVisible();
 });

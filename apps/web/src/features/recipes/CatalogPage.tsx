@@ -15,6 +15,7 @@ import { PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { useDebounced } from "../../lib/hooks.ts";
 import { recipeListQuery } from "../../lib/queries.ts";
+import { useAccess } from "../account/account.ts";
 import f from "../forms.module.css";
 import {
   activeFilterCount,
@@ -66,6 +67,7 @@ function CheckGroup<T extends string>({
 
 export function CatalogPage() {
   const [params, setParams] = useSearchParams();
+  const access = useAccess();
   const filters = useMemo(() => readFilters(params), [params]);
   const [text, setText] = useState(filters.q);
   const q = useDebounced(text.trim(), 300);
@@ -85,7 +87,8 @@ export function CatalogPage() {
     if (q !== filters.q) setParams(writeFilters({ ...filters, q }), { replace: true });
   }, [q, filters, setParams]);
 
-  const search = apiSearch(filters);
+  // "Le mie ricette" is an account's: a guest's ?mie=1 shows the public catalog.
+  const search = apiSearch(access === "visitor" ? { ...filters, mine: false } : filters);
   const recipes = useInfiniteQuery({ ...recipeListQuery(search), placeholderData: keepPreviousData });
   const count = activeFilterCount(filters);
   const items = recipes.data?.pages.flatMap((p) => p.items) ?? [];
@@ -99,11 +102,14 @@ export function CatalogPage() {
   return (
     <>
       <PageHeader title="Ricette" lead="Cerca per nome o filtra per categoria, difficoltà, occasione e tempo.">
-        <div className={f.actions}>
-          <ButtonLink to="/ricette/nuova" variant="secondary">
-            Aggiungi una tua ricetta
-          </ButtonLink>
-        </div>
+        {/* Own recipes need an account: guests browse the shared catalog. */}
+        {access === "account" ? (
+          <div className={f.actions}>
+            <ButtonLink to="/ricette/nuova" variant="secondary">
+              Aggiungi una tua ricetta
+            </ButtonLink>
+          </div>
+        ) : null}
       </PageHeader>
 
       <div className={styles.catalog}>
@@ -157,10 +163,12 @@ export function CatalogPage() {
           </fieldset>
           <CheckGroup legend="Occasione" options={Occasion.options} labels={OCCASION_LABELS} selected={filters.occasion} onChange={(occasion) => update({ ...filters, occasion })} />
           <CheckGroup legend="Caratteristiche (tutte)" options={Attribute.options} labels={ATTRIBUTE_LABELS} selected={filters.attribute} onChange={(attribute) => update({ ...filters, attribute })} />
-          <label className={f.radio}>
-            <input type="checkbox" checked={filters.mine} onChange={() => update({ ...filters, mine: !filters.mine })} />
-            Solo le mie ricette
-          </label>
+          {access === "account" ? (
+            <label className={f.radio}>
+              <input type="checkbox" checked={filters.mine} onChange={() => update({ ...filters, mine: !filters.mine })} />
+              Solo le mie ricette
+            </label>
+          ) : null}
           <div className={styles.filterActions}>
             <Button className={styles.showResults} onClick={showResults}>
               Mostra risultati

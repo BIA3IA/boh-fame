@@ -26,6 +26,7 @@ import { ensureGuestSession, queryKeys, recipeQuery } from "../../lib/queries.ts
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import styles from "./form.module.css";
+import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 
 export type Minutes = { prep: string; cook: string; rest: string; total: string };
 
@@ -416,13 +417,13 @@ function OwnRecipeForm({ initial, existing }: { initial: FormState; existing?: R
       notice={
         existing
           ? "Le versioni precedenti restano consultabili."
-          : "La ricetta è privata: la vedi solo tu da questo browser. I tuoi dati sono salvati sul servizio e accessibili da questo browser. Se cancelli i cookie, potresti perdere l'accesso."
+          : "La ricetta è privata: la vedi solo tu, da ogni dispositivo in cui accedi."
       }
     />
   );
 }
 
-export function NewRecipePage() {
+function NewRecipePageContent() {
   return (
     <>
       <PageHeader title="Nuova ricetta" lead="Inserisci una tua ricetta. La vedi solo tu." />
@@ -431,7 +432,7 @@ export function NewRecipePage() {
   );
 }
 
-export function EditRecipePage() {
+function EditRecipePageContent() {
   const { recipeId = "" } = useParams();
   const recipe = useQuery(recipeQuery(recipeId));
   if (recipe.isPending) return <Loading />;
@@ -445,5 +446,23 @@ export function EditRecipePage() {
       <PageHeader title={`Modifica: ${recipe.data.title}`} lead="Salvando crei una nuova versione; quella attuale resta consultabile." />
       <OwnRecipeForm key={recipe.data.currentVersion.id} initial={fromDetail(recipe.data)} existing={recipe.data} />
     </>
+  );
+}
+
+/** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
+export function NewRecipePage() {
+  return (
+    <AccountOnly title="Nuova ricetta" gate={GATES.recipes}>
+      <NewRecipePageContent />
+    </AccountOnly>
+  );
+}
+
+/** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
+export function EditRecipePage() {
+  return (
+    <AccountOnly title="Modifica la ricetta" gate={GATES.recipes}>
+      <EditRecipePageContent />
+    </AccountOnly>
   );
 }

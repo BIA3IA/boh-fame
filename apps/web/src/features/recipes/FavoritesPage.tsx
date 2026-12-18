@@ -5,12 +5,13 @@ import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { favoritesQuery } from "../../lib/queries.ts";
 import { RecipeCard } from "./RecipeCard.tsx";
 import styles from "./recipes.module.css";
+import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 
-export function FavoritesPage() {
+function FavoritesPageContent() {
   const favorites = useQuery(favoritesQuery);
   return (
     <>
-      <PageHeader title="Preferiti" lead="Le ricette che vuoi ritrovare, salvate per questo browser." />
+      <PageHeader title="Preferiti" lead="Le ricette che vuoi ritrovare, su ogni dispositivo in cui accedi." />
       {favorites.isPending ? (
         <Loading />
       ) : favorites.isError ? (
@@ -30,5 +31,14 @@ export function FavoritesPage() {
         </ul>
       )}
     </>
+  );
+}
+
+/** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
+export function FavoritesPage() {
+  return (
+    <AccountOnly title="Preferiti" gate={GATES.favorites}>
+      <FavoritesPageContent />
+    </AccountOnly>
   );
 }

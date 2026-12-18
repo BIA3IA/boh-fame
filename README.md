@@ -4,7 +4,7 @@
 
 Sito web responsive per scegliere cosa cucinare da soli, in coppia o con amici, in base a
 persone, tempo, voglia di cucinare, ingredienti in casa e spesa nel negozio scelto. React +
-TypeScript, API Hono, PostgreSQL. Nessuna installazione e nessun account obbligatorio (l'accesso con Google è facoltativo).
+TypeScript, API Hono, PostgreSQL. Nessuna installazione e nessun account obbligatorio (l'accesso con PocketID è facoltativo).
 
 La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostamenti in
 [`docs/decisions.md`](docs/decisions.md); fonti di ricette e prezzi in
@@ -25,8 +25,16 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 Cosa funziona oggi (M0–M6):
 
 - Home con le scorciatoie, navigazione mobile (barra in basso) e desktop, tema scuro/chiaro.
-- Sessione ospite creata al primo salvataggio, cookie `HttpOnly`, scadenza dopo 90 giorni di
-  inattività; esportazione e cancellazione dei dati personali.
+- **Cosa serve l'account** (dettagli in `docs/decisions.md`): senza account si usano home,
+  catalogo e ricette pubbliche, Fonti e Privacy, `/scegli` (persone, tempo, budget, negozi
+  pubblici, senza dispensa), il costo con i negozi pubblici, la modalità cucina (si finisce senza
+  salvare) e tutti i gruppi. Dispense, liste della spesa personali, negozi e prezzi propri,
+  ricette proprie e importazioni, preferiti e storico servono un account: al loro posto c'è un
+  pannello «Accedi con PocketID». L'API risponde `403 ACCOUNT_REQUIRED` agli ospiti e `401` senza
+  sessione.
+- Sessione ospite creata quando serve (gruppi, costo, avanzamento in cucina), cookie `HttpOnly`,
+  scadenza dopo 90 giorni di inattività; esportazione e cancellazione dei dati personali per
+  ospiti e account.
 - **Dispense**: crea, rinomina, elimina; ingredienti con quantità oppure «ce l'ho ma non so
   quanto», scadenza, modifica e rimozione con controllo di versione, «Le basi» in un tocco.
   Eventi di inventario idempotenti (acquisto/consumo) via API.
@@ -49,7 +57,7 @@ Cosa funziona oggi (M0–M6):
   arrotondamenti espliciti per uova e simili, alternative e facoltativi, testo originale.
 - **Ricette tue**: inserimento con ingredienti scritti a mano («200 g di farina», «sale q.b.»,
   «oppure …», sezioni), anteprima di come vengono letti, versioni immutabili, eliminazione.
-- **Preferiti** per questo browser.
+- **Preferiti** dell'account.
 - **Importazione da link** (`/importa`): fino a 20 link per volta, o la selezione consigliata di
   41 classici di GialloZafferano. Le pagine si leggono in background (dati strutturati JSON-LD),
   con avanzamento, stati in italiano semplice, nuovo tentativo e stop. Ogni ricetta arriva come
@@ -57,9 +65,10 @@ Cosa funziona oggi (M0–M6):
   salvata, resta privata e mostra sempre fonte, autore e link all'originale. Le foto restano
   sul sito d'origine. Link già importati non creano doppioni; se la fonte è cambiata, nasce una
   nuova versione.
-- **Accesso con Google** (facoltativo, vedi sotto): da Impostazioni o dal menu «Altro». Chi
-  era ospite diventa un account e tiene tutto; se l'account esisteva già, i dati dell'ospite
-  vi confluiscono. Senza configurazione il sito lo dice e resta tutto da ospite.
+- **Accesso con PocketID** (facoltativo, vedi sotto): da Impostazioni, dal menu «Altro» o dal
+  pannello delle parti riservate. Chi era ospite diventa un account e ritrova tutto, anche
+  quello salvato prima che servisse l'account; se l'account esisteva già, i dati dell'ospite vi
+  confluiscono. Senza configurazione il sito lo dice e le parti riservate restano chiuse.
 - **Video TikTok**: in `/importa` si incolla il link di un video (anche quello corto di
   «Condividi»). Leggiamo solo la risposta pubblica oEmbed (didascalia e autore), mai il video,
   e ne facciamo una bozza dalla didascalia; la ricetta salvata mostra «Da TikTok · @autore ·
@@ -143,48 +152,68 @@ Con M6: `TRUST_PROXY` (solo dietro un proxy che riscrive `X-Forwarded-For`, già
 `compose.prod.yml`), `RATE_LIMIT_ENABLED`, `RETENTION_ENABLED`, `PROVIDER_REFRESH_ENABLED`
 (spento; vedi `docs/deploy.md` prima di accenderlo).
 
-## Accesso con Google
+## Accesso con PocketID
 
 Facoltativo: senza queste variabili il sito funziona solo con sessioni ospite e lo dice
-nelle Impostazioni. Il flusso è OpenID Connect con codice di autorizzazione + PKCE, tutto
-lato server: nel browser non arriva nessun token, solo il cookie di sessione `HttpOnly`.
+nelle Impostazioni; dispense, liste, preferiti, storico e ricette proprie restano chiusi. L'unico modo di accedere è [PocketID](https://pocket-id.org/docs), un
+provider OpenID Connect self-hosted che fa entrare solo con le passkey: niente password,
+e gli account li crea chi gestisce l'istanza (scelta in `docs/decisions.md`, «Accesso con
+PocketID»). Il flusso è OpenID Connect con codice di autorizzazione + PKCE, tutto lato
+server: nel browser non arriva nessun token, solo il cookie di sessione `HttpOnly`. Gli
+indirizzi di PocketID li leggiamo dal suo documento di discovery
+(`<issuer>/.well-known/openid-configuration`) al primo accesso.
 
-1. Apri la [Google Cloud Console](https://console.cloud.google.com/) e crea un progetto (o
-   scegline uno), per esempio «Boh, fame.».
-2. **API e servizi → Schermata consenso OAuth** (in alcune versioni «Google Auth Platform →
-   Branding»): tipo di utente **Esterno**, nome dell'app, la tua email di assistenza e di
-   contatto. Ambiti: solo `openid` e `email` (non servono altri). Finché l'app resta «In
-   test», aggiungi tra gli **utenti di prova** gli indirizzi Google tuoi e degli amici: gli
-   altri non potranno entrare. Per uso privato non serve pubblicarla né farla verificare.
-3. **API e servizi → Credenziali → Crea credenziali → ID client OAuth**, tipo **Applicazione
-   web**. In **URI di reindirizzamento autorizzati** aggiungi:
-   - `https://<dominio>/api/v1/auth/google/callback` (produzione, il tuo dominio);
-   - `http://localhost:5173/api/v1/auth/google/callback` (sviluppo in locale con `pnpm dev`).
-
-   Le «origini JavaScript autorizzate» non servono: il browser non parla mai con Google via script.
-4. Copia **ID client** e **Client secret** e impostali nell'ambiente dell'API (mai in un file
-   committato, mai in variabili `VITE_*`):
+1. In PocketID apri **Administration → OIDC Clients → Add OIDC Client**: nome «Boh, fame.»,
+   tipo client confidenziale (non «Public Client»), e come **Callback URL**:
+   - `https://<dominio>/api/v1/auth/oidc/callback` (produzione, il tuo dominio);
+   - `http://localhost:5173/api/v1/auth/oidc/callback` (sviluppo in locale con `pnpm dev`,
+     solo se usi la stessa istanza anche per provare).
+2. **Create**, poi copia **Client ID** e **Client secret** (il segreto si vede una volta sola).
+   Nella scheda **General** puoi accendere **PKCE**: lo mandiamo sempre.
+3. Nella scheda **Access** scegli i gruppi che possono entrare (un client creato dall'interfaccia
+   parte con nessun gruppo: finché non ne scegli uno non entra nessuno). **All Users** va bene
+   solo se l'istanza è tua: su un'istanza condivisa farebbe entrare tutti i suoi utenti.
+4. Imposta nell'ambiente dell'API (mai in un file committato, mai in variabili `VITE_*`):
 
    ```sh
-   GOOGLE_CLIENT_ID=1234567890-xxxx.apps.googleusercontent.com
-   GOOGLE_CLIENT_SECRET=...            # segreto: solo nell'ambiente del server
-   AUTH_ALLOWED_EMAILS=tu@example.com,amica@example.com   # facoltativo, vedi sotto
+   OIDC_ISSUER=https://id.example.com      # l'APP_URL di PocketID, esatto, senza / finale
+   OIDC_CLIENT_ID=...
+   OIDC_CLIENT_SECRET=...                  # segreto: solo nell'ambiente del server
+   OIDC_NAME=PocketID                      # facoltativa: il nome sul pulsante «Accedi con …»
+   AUTH_ALLOWED_EMAILS=tu@example.com      # facoltativa, vedi sotto
    ```
 
-   `APP_ORIGIN` deve essere esattamente l'origine del sito (`https://<dominio>` in produzione,
-   `http://localhost:5173` in locale): l'URI di ritorno è `${APP_ORIGIN}/api/v1/auth/google/callback`
-   e deve coincidere con quello registrato al punto 3.
-5. Riavvia l'API. In Impostazioni compare «Accedi con Google».
+   Vanno impostate tutte e tre o nessuna. In produzione `OIDC_ISSUER` deve essere `https://`.
+   `APP_ORIGIN` deve essere esattamente l'origine del sito: l'URI di ritorno è
+   `${APP_ORIGIN}/api/v1/auth/oidc/callback` e deve coincidere con quello del punto 1.
+   L'API deve raggiungere `OIDC_ISSUER` anche da dentro il suo container.
+5. Riavvia l'API. In Impostazioni e nel menu «Altro» compare «Accedi con PocketID».
 
-- `AUTH_ALLOWED_EMAILS` (facoltativa): elenco separato da virgole. Se c'è, entrano solo quegli
-  indirizzi (controllato a ogni accesso: togliere un indirizzo blocca gli accessi successivi).
-  Se manca, entra qualsiasi account Google con email verificata ammesso dalla schermata di
-  consenso (in modalità «test», solo gli utenti di prova).
-- Conserviamo solo l'identificativo Google dell'account e l'email (per mostrare «Accesso come …»
-  e per l'elenco ammessi). Niente nome, foto o token.
-- Un account resta finché lo usi; la politica è cancellarlo dopo `ACCOUNT_IDLE_DAYS` giorni
-  senza accessi (default 730, due anni), ma il job di pulizia arriva con M6 (vedi
-  `docs/decisions.md`). Ogni browser resta collegato per 90 giorni dall'ultima visita. «Esci» chiude solo questo browser; «Cancella account e dati» elimina tutto.
+- **Chi entra** lo decide PocketID: hanno un account solo le persone invitate, e l'accesso al
+  client si limita per gruppi (punto 3). È questo il controllo che conta. `AUTH_ALLOWED_EMAILS`
+  è un filtro in più, facoltativo: elenco separato da virgole, controllato a ogni accesso. Se
+  c'è, serve un'email **verificata**; altrimenti l'esito è «non verificato». Se manca, entra chi
+  PocketID lascia passare, anche senza email.
+- Attenzione con l'elenco: in PocketID di solito ognuno può cambiare la propria email
+  («Allow own account edit»), e con «Emails verified by default» acceso il nuovo indirizzo è
+  subito «verificato». Chi ha un account sull'istanza potrebbe allora mettersi un indirizzo
+  dell'elenco ed entrare (con un account suo: i dati degli altri restano separati). Se usi
+  l'elenco, su PocketID spegni la modifica del proprio account oppure usa la verifica
+  dell'email via link, che tiene in sospeso il cambio finché non si conferma.
+- Conserviamo solo l'identificativo PocketID dell'utente (`sub`) e l'email, se verificata (per
+  mostrare «Accesso come …» e per l'elenco ammessi). Niente nome, foto, gruppi o token: chiediamo
+  solo gli ambiti `openid email`.
+- L'ID token deve essere firmato con un algoritmo asimmetrico: RS256 (quello di PocketID di
+  default) o uno degli altri che PocketID può scegliere per client o dopo una rotazione della
+  chiave (PS256, ES256, ES384, ML-DSA-65, ML-DSA-87); accettiamo anche il resto di quelle
+  famiglie (RS384/512, PS384/512, ES512, EdDSA, ML-DSA-44). Mai `none` né HS*.
+- Gli account si riconoscono dal `sub` di PocketID, che è unico solo dentro la stessa istanza.
+  Prima di puntare `OIDC_ISSUER` a un'altra istanza o a un altro provider vanno cancellate le
+  righe `pocketid` di `auth_identities`: un `sub` uguale nell'altra istanza aprirebbe l'account
+  di un'altra persona (vedi `docs/decisions.md`).
+- Un account resta finché lo usi; dopo `ACCOUNT_IDLE_DAYS` giorni senza accessi (default 730,
+  due anni) la pulizia giornaliera lo cancella. Ogni browser resta collegato per 90 giorni
+  dall'ultima visita. «Esci» chiude solo questo browser; «Cancella account e dati» elimina tutto.
 
 ## Importare da TikTok e lettura con l'AI (facoltativa)
 
@@ -217,7 +246,7 @@ pnpm test:e2e      # Playwright contro la build di produzione
 ```
 
 I test d'integrazione creano un database temporaneo per file e lo eliminano alla fine.
-Gli E2E avviano anche un finto provider OpenID (`tests/e2e/fake-oidc.mjs`, al posto di Google)
+Gli E2E avviano anche un finto provider OpenID (`tests/e2e/fake-oidc.mjs`, al posto di PocketID)
 e un finto TikTok oEmbed nel server di fixture: nessun test parla con servizi esterni.
 Per gli E2E: `E2E_PORT` sceglie la porta del server di prova (default 4173). Sulla box Drago
 Bianco aggiungere `PLAYWRIGHT_BROWSERS_PATH=/opt/dragobianco/playwright/browsers`; altrove

@@ -1,4 +1,4 @@
-import type { ImportBatch, ImportSelectionList, RecipeDraft, SourceRegistry } from "@boh/contracts";
+import type { ImportBatch, ImportSelectionList, Me, RecipeDraft, SourceRegistry } from "@boh/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -7,6 +7,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 
 const BATCH = "11111111-1111-4111-8111-111111111111";
+const ACCOUNT_ME: Me = {
+  principalId: "55555555-5555-4555-8555-555555555555",
+  kind: "account",
+  expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+  account: { provider: "pocketid", email: "persona@example.com" },
+  preferences: { locale: "it-IT", theme: "system", version: 0 },
+};
 const DRAFT = "22222222-2222-4222-8222-222222222222";
 const VIDEO_DRAFT = "44444444-4444-4444-8444-444444444444";
 
@@ -122,7 +129,9 @@ function renderAt(path: string) {
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined });
       const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
-      if (url.endsWith("/meta")) return json({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { google: false } });
+      if (url.endsWith("/meta")) return json({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: false, name: "PocketID" } });
+      // Imports and drafts need an account (docs/decisions.md, «Cosa serve l'account»).
+      if (url.endsWith("/me")) return json(ACCOUNT_ME);
       if (url.endsWith("/sources")) return json(sources);
       if (url.endsWith("/recipe-imports/selections")) return json(selections);
       if (url.endsWith("/recipe-imports")) return json({ items: [] });

@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "./router.tsx";
 
-function renderAt(path: string, meta = { name: "Boh, fame.", demoMode: true, engineVersion: "0", apiVersion: "v1", auth: { google: false } }) {
+function renderAt(path: string, meta = { name: "Boh, fame.", demoMode: true, engineVersion: "0", apiVersion: "v1", auth: { enabled: false, name: "PocketID" } }) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
@@ -47,7 +47,8 @@ describe("routing (AC-02)", () => {
   it("deep-links directly into a nested route", async () => {
     renderAt("/dispense");
     expect(await screen.findByRole("heading", { name: "Le tue dispense" })).toBeInTheDocument();
-    expect(await screen.findByText("Nessuna dispensa per ora")).toBeInTheDocument();
+    // Without an account the pantries are behind the sign-in panel.
+    expect(await screen.findByText("Le dispense sono per chi ha un account")).toBeInTheDocument();
   });
 
   it("labels the demo mode visibly (AC-53)", async () => {
@@ -56,7 +57,7 @@ describe("routing (AC-02)", () => {
   });
 
   it("hides the demo banner outside demo mode", async () => {
-    renderAt("/", { name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { google: false } });
+    renderAt("/", { name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: false, name: "PocketID" } });
     await screen.findByRole("heading", { level: 1, name: /Hai fame/ });
     expect(screen.queryByRole("note")).toBeNull();
   });

@@ -6,12 +6,14 @@ import { IngredientPicker } from "../../components/ingredients/IngredientPicker.
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
 import { Select } from "../../components/ui/Select.tsx";
-import { Badge, PageHeader } from "../../components/ui/Page.tsx";
+import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
 import { usePreference } from "../../lib/preferences.ts";
 import { ensureGuestSession, productsQuery, queryKeys, salesContextQuery } from "../../lib/queries.ts";
+import { GATES, SignInPanel } from "../account/AccountGate.tsx";
+import { useAccess } from "../account/account.ts";
 import f from "../forms.module.css";
 import { euro, observedLabel, parseAmount, parseEuroToCents, todayInRome, UNIT_OPTIONS } from "./format.ts";
 import { contextDetails, contextName, coverageLabel } from "./labels.ts";
@@ -249,7 +251,7 @@ function UpdatePriceForm({ contextId, product, onClose }: { contextId: string; p
   );
 }
 
-function ProductRow({ contextId, product }: { contextId: string; product: ProductWithPrice }) {
+function ProductRow({ contextId, product, canPrice }: { contextId: string; product: ProductWithPrice; canPrice: boolean }) {
   const [editing, setEditing] = useState(false);
   const o = product.observation;
   const promo = o?.promotion;
@@ -282,9 +284,11 @@ function ProductRow({ contextId, product }: { contextId: string; product: Produc
         </div>
         <div className={styles.productPrice}>
           {o ? <span className={styles.price}>{euro(o.price.amountCents)}</span> : <span className={f.hint}>Nessun prezzo</span>}
-          <Button variant="secondary" aria-expanded={editing} onClick={() => setEditing((v) => !v)} aria-label={`Aggiorna il prezzo di ${product.name}`}>
-            Aggiorna
-          </Button>
+          {canPrice ? (
+            <Button variant="secondary" aria-expanded={editing} onClick={() => setEditing((v) => !v)} aria-label={`Aggiorna il prezzo di ${product.name}`}>
+              Aggiorna
+            </Button>
+          ) : null}
         </div>
       </div>
       {editing ? <UpdatePriceForm contextId={contextId} product={product} onClose={() => setEditing(false)} /> : null}
@@ -300,15 +304,25 @@ export function StoreDetailPage() {
   const searchId = useId();
   const products = useQuery({ ...productsQuery(contextId, q), enabled: ctx.isSuccess, placeholderData: keepPreviousData });
   const [currentId, setCurrentId] = usePreference("salesContextId");
+  const access = useAccess();
 
   if (ctx.isPending) return <Loading />;
   if (ctx.isError) {
     if (ctx.error instanceof ApiError && ctx.error.status === 404) {
       return (
-        <>
+        <Reading>
           <PageHeader title="Negozio non trovato" lead="Non esiste oppure non è visibile da questo browser." />
           <ButtonLink to="/negozi">Tutti i negozi</ButtonLink>
-        </>
+        </Reading>
+      );
+    }
+    // A guest's own store from before accounts: it comes back with sign-in.
+    if (ctx.error instanceof ApiError && ctx.error.code === "ACCOUNT_REQUIRED") {
+      return (
+        <Reading>
+          <PageHeader title="Un tuo negozio" />
+          <SignInPanel title={GATES.stores.title}>{GATES.stores.text}</SignInPanel>
+        </Reading>
       );
     }
     return <ErrorState error={ctx.error} onRetry={() => void ctx.refetch()} />;
@@ -335,7 +349,14 @@ export function StoreDetailPage() {
         </div>
       </PageHeader>
 
-      <NewProductForm contextId={c.id} />
+      {/* Manual prices need an account; reading the store's prices does not. */}
+      {access === "account" ? (
+        <NewProductForm contextId={c.id} />
+      ) : access === "visitor" ? (
+        <SignInPanel title="Inserire prezzi è per chi ha un account" compact>
+          Con un account aggiungi i prezzi che leggi sullo scaffale o sullo scontrino: restano tuoi e servono alle tue stime.
+        </SignInPanel>
+      ) : null}
 
       <section aria-labelledby="products-title" className={styles.productsSection}>
         <h2 id="products-title" className={styles.sectionTitle}>
@@ -353,12 +374,18 @@ export function StoreDetailPage() {
           <ErrorState error={products.error} onRetry={() => void products.refetch()} />
         ) : products.data.items.length === 0 ? (
           <Empty title={q ? "Nessun prodotto trovato" : "Ancora nessun prezzo qui"}>
-            {q ? "Prova con un altro nome, oppure inserisci il prodotto con il suo prezzo." : "Inserisci il primo prezzo che hai visto in questo negozio."}
+            {access !== "account"
+              ? q
+                ? "Prova con un altro nome."
+                : "Nessuno ha ancora inserito prezzi qui."
+              : q
+                ? "Prova con un altro nome, oppure inserisci il prodotto con il suo prezzo."
+                : "Inserisci il primo prezzo che hai visto in questo negozio."}
           </Empty>
         ) : (
           <ul className={styles.products} aria-busy={products.isFetching}>
             {products.data.items.map((p) => (
-              <ProductRow key={p.id} contextId={c.id} product={p} />
+              <ProductRow key={p.id} contextId={c.id} product={p} canPrice={access === "account"} />
             ))}
           </ul>
         )}

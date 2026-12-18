@@ -22,6 +22,15 @@ export function PageHeader({ title, lead, children }: { title: string; lead?: Re
   );
 }
 
+/**
+ * The reading column (docs/design.md, «Impaginazione»): pages that are mostly text, a
+ * single list or a sign-in panel sit in a centred column about 70 characters wide, title
+ * included, instead of a narrow block stuck to the left of the wide container.
+ */
+export function Reading({ children }: { children: ReactNode }) {
+  return <div className={styles.reading}>{children}</div>;
+}
+
 export function Card({ children, as: Tag = "div" }: { children: ReactNode; as?: "div" | "li" | "section" | "article" }) {
   return <Tag className={styles.card}>{children}</Tag>;
 }

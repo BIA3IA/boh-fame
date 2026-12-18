@@ -384,7 +384,7 @@ usa solo con `TRUST_PROXY=true`. Superato il limite: `429` `RATE_LIMITED`, `retr
 | --- | --- | --- |
 | Ogni scrittura API (POST/PUT/PATCH/DELETE) | 120/minuto | per principal, o per indirizzo |
 | Nuove sessioni ospite | 30/ora per indirizzo | solo richieste senza sessione |
-| `/auth/google/start` e callback | 20 ogni 10 minuti | |
+| `/auth/oidc/start` e callback (erano `/auth/google/…`) | 20 ogni 10 minuti | |
 | Link da importare | **100/ora** per principal | spec: 40/ora |
 | Preventivi | 60/minuto per principal | come la spec |
 
@@ -654,3 +654,205 @@ sono in `docs/design.md`. Cosa cambia rispetto alla specifica e alla rifinitura 
   non piaceva alla proprietaria. Scelto tra quattro varianti (cucchiaio, pentola, carota, fumetto
   arancione): la pentola si legge come «cucina» anche a 16 px. Stesso disegno in
   `components/ui/Logo.tsx`, `public/favicon.svg`, `public/icon.svg` e nelle icone PNG.
+
+## Accesso con PocketID (18/12/2026)
+
+La spec (§17.1) lascia scegliere il provider al momento dell'implementazione: era Google (vedi
+«Accesso con Google e import da TikTok»). Ora l'unico provider è **PocketID**, e Google è tolto del
+tutto.
+
+- **Perché**: la proprietaria vuole un solo accesso, suo e self-hosted, con le passkey e senza
+  password, e account solo per le persone che invita lei. Con Google chiunque avesse un account
+  Google arrivava alla schermata di consenso, la lista degli ammessi andava tenuta in due posti
+  (utenti di prova e `AUTH_ALLOWED_EMAILS`) e ogni accesso passava da un servizio esterno. PocketID
+  crea gli utenti solo su invito e limita ogni client a dei gruppi. L'istanza è
+  `https://auth.tommasomorganti.com` (18/12/2026), già ospitata fuori da Drago Nero: sulla
+  macchina non gira niente di PocketID, e qui viene tutto dalla configurazione. Essendo
+  un'istanza condivisa, chi entra lo decide il gruppo scelto nella scheda Access del client,
+  mai «All Users».
+- **Configurazione**: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (tutte o nessuna;
+  nessuna = solo ospiti, come prima) e `OIDC_NAME` facoltativa (default «PocketID», il nome sul
+  pulsante). Via `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_OIDC_TEST_ISSUER`: i test
+  puntano `OIDC_ISSUER` al provider finto. `http://` è accettato solo fuori produzione.
+- **Discovery**: gli indirizzi (autorizzazione, token, JWKS) vengono da
+  `<issuer>/.well-known/openid-configuration`, letto al primo accesso con un timeout di 10 s e
+  tenuto in memoria. Un errore non resta in memoria (il successivo riprova, l'avvio non dipende da
+  PocketID). Il campo `issuer` del documento deve essere identico a `OIDC_ISSUER`, e in produzione
+  gli indirizzi devono essere `https://`. Il client resta generico: niente di specifico di PocketID.
+- **Firma dell'ID token**: solo algoritmi asimmetrici. PocketID firma con RS256 di default e può
+  usare, per client o dopo una rotazione della chiave, PS256, ES256, ES384, ML-DSA-65 e ML-DSA-87
+  (il suo documento di discovery li elenca tutti); accettiamo questi più il resto delle stesse
+  famiglie (RS384, RS512, PS384, PS512, ES512, EdDSA anche come `Ed25519`, ML-DSA-44), che jose
+  6 e Node 26 verificano. Mai `none` né HS*, che si firmerebbero con il segreto del client. Restano i controlli di prima: `iss`,
+  `aud`, scadenza, `azp`, `nonce`.
+- **Email**: PocketID mette `email` ed `email_verified` solo se l'utente ha un indirizzo, ed
+  `email_verified` è `false` finché l'amministratore non lo verifica (o non accende «Emails
+  verified by default»). Quindi l'email si conserva solo se verificata, altrimenti `null`, e serve
+  solo quando c'è `AUTH_ALLOWED_EMAILS`: con l'elenco, senza email verificata l'esito è
+  `non-verificato`; senza elenco si entra lo stesso, perché chi entra lo decide già PocketID.
+  `sub` resta obbligatorio. L'elenco non basta da solo: in PocketID ognuno può di solito
+  cambiare la propria email, e con «Emails verified by default» il nuovo indirizzo risulta
+  verificato. Il controllo vero sono i gruppi del client; l'elenco serve solo con la modifica
+  del proprio account spenta o con la verifica dell'email via link.
+- **Identità legate all'istanza**: `auth_identities` tiene `provider = 'pocketid'` e il `sub`,
+  non l'issuer, e il `sub` è unico solo dentro un'istanza (PocketID usa UUID, quindi una
+  collisione tra istanze è improbabile, ma con altri provider no). Cambiare `OIDC_ISSUER` verso
+  un'altra istanza o un altro provider richiede quindi di cancellare prima le righe `pocketid`
+  di `auth_identities`: gli account restano senza un modo di entrare finché la pulizia per
+  inattività non li toglie. Non lo facciamo in automatico perché oggi non succede.
+- **Niente `prompt=select_account`**: serviva a scegliere tra più account Google; PocketID chiede
+  la passkey da sé. Ambiti sempre e solo `openid email`.
+- **Nomi**: le rotte diventano `/auth/oidc/start` e `/auth/oidc/callback` (neutre rispetto al
+  prodotto), quindi la Callback URL da registrare è `https://<sito>/api/v1/auth/oidc/callback`.
+  In `auth_identities.provider` si scrive `pocketid` (colonna `text`, nessuna migrazione);
+  `/meta` dice `auth: { enabled, name }` invece di `auth: { google }`.
+- **Account Google esistenti**: in produzione l'accesso con Google non è mai stato attivo
+  (`/meta` diceva `google: false`), quindi non ci sono identità da migrare. Un'eventuale riga
+  `google` in un database di sviluppo resta lì ma non serve più ad accedere, e `/me` non la mostra.
+- **Interfaccia**: «Accedi con PocketID» (il nome configurato) dove c'era «Accedi con Google», in
+  Impostazioni e nel menu «Altro». Il pulsante perde i colori di Google: superficie neutra,
+  icona Lucide di una chiave (la passkey) in melanzana, raggio da controllo.
+
+## Cosa serve l'account (18/12/2026)
+
+Fino a qui tutto funzionava da ospite e l'account serviva solo a ritrovare i dati su più
+dispositivi (spec §3: in R1 si parte da ospite, l'account arriva dopo). Da oggi una parte del sito
+richiede un account. È una scelta della proprietaria e si discosta da §2 («funzioni principali
+senza account») e da §3.
+
+- **Perché**: il sito è una vetrina pubblica (ricette, proposte, costi con i negozi pubblici) e un
+  gioco di gruppo aperto a chiunque riceva il link. I dati privati (cosa c'è in casa, liste, prezzi
+  propri, ricette proprie, storico) restano solo a chi ha un account PocketID, e gli account li crea
+  solo la proprietaria. Così un ospite sconosciuto non accumula dati personali sul servizio.
+- **Aperto a tutti, anche senza sessione** (la sessione ospite nasce solo dove serve uno stato):
+  - home, catalogo, ricette pubbliche e loro versioni, ricerca ingredienti, Fonti, Privacy, `/meta`;
+  - `/scegli` e le stime sulle card (`POST /recipe-search`, `POST /recipe-estimates`) con persone,
+    tempo, budget e negozi pubblici, **senza dispensa**;
+  - negozi pubblici e loro prodotti (`GET /sales-contexts`, `/sales-contexts/:id`, `/products`);
+  - il costo nel dettaglio (`POST /quotes`, `GET /quotes/:id`) con un negozio pubblico e senza
+    dispensa: crea una sessione ospite;
+  - la modalità cucina di una ricetta pubblica e il suo avanzamento (`/cooking-progress`); alla fine
+    l'ospite vede «Buon appetito!» e non si salva niente;
+  - i gruppi: creare, entrare, vincoli, piatti, voti, ruota, lista condivisa (`/rooms/...`), tranne
+    tre azioni sotto;
+  - `GET /recipe-imports/selections` (la selezione consigliata si vede, importarla no);
+  - esportazione e cancellazione dei dati personali, per qualunque sessione.
+- **Solo con account** (`requireAccount`: `403 ACCOUNT_REQUIRED` all'ospite, `401` senza sessione,
+  con un messaggio in italiano che invita ad accedere):
+  - dispense: tutte le rotte `/pantries/...`, e `pantryId` in ricerca, stime, costo e gruppi;
+  - liste della spesa personali: tutte le rotte `/shopping-lists/...` (crea, aggiungi, spunte,
+    ricalcolo, «Aggiungi gli acquisti alla dispensa»);
+  - negozi e prezzi propri: `POST /sales-contexts/manual`, `POST /price-observations/manual`;
+  - ricette proprie: `POST /recipes`, `POST /recipes/:id/versions`, `DELETE /recipes/:id`,
+    `GET /recipes?mine=true` e tutte le importazioni `/recipe-imports/...`;
+  - preferiti (`/favorites`) e storico (`/cooking-records/...`, compreso «Sì, ho cucinato»);
+  - nei gruppi: condividere la propria dispensa (`PUT /rooms/:id/me/shared-items` con
+    `pantryId`; togliere la condivisione resta aperto), proporre una propria ricetta
+    (`POST /rooms/:id/recipes`) e copiare la lista del gruppo nelle proprie
+    (`POST /rooms/:id/list/copy`).
+  - La regola «id altrui o malformato → 404» resta per gli account.
+- **Dati già salvati da ospite**: non si cancella niente. Le dispense, liste, ricette e negozi
+  creati da ospiti prima di oggi restano nel database ma non si vedono più da ospite: una ricetta o
+  un negozio propri rispondono `ACCOUNT_REQUIRED` (non 404, così la pagina può dire di accedere),
+  la ricerca e il costo li ignorano. All'accesso con PocketID la fusione già esistente
+  (`mergePrincipalInto`) li porta nell'account. L'interfaccia lo dice: «Accedi: ritrovi anche quello
+  che avevi salvato su questo browser». Esportazione e cancellazione li includono sempre. La
+  pulizia degli ospiti inattivi (90 giorni) resta quella di prima.
+- **Interfaccia**: un solo pannello riutilizzabile (titolo, una frase, «Accedi con <nome>»; se
+  l'accesso non è configurato dice che non è ancora attivo), senza arancione: la pagina tiene la
+  sua azione principale. Pagine intere (Dispense, Liste, Preferiti, Storico, Importa, bozze, nuova
+  e modifica ricetta) mostrano titolo e pannello e non caricano niente. Dentro le pagine aperte:
+  - dettaglio ricetta: «Lista della spesa e preferiti» diventa un pannello compatto, il cuore
+    dei preferiti sparisce;
+  - costo e filtri di `/scegli`: niente scelta della dispensa, una riga dice che serve un account;
+    sparisce anche il link «Imposta la dispensa»;
+  - negozi: «Aggiungi un tuo negozio» e «Inserisci un prezzo» diventano pannelli compatti,
+    «Aggiorna» su un prezzo sparisce;
+  - catalogo: spariscono «Aggiungi una tua ricetta» e «Solo le mie ricette»;
+  - fine della cucina: «Buon appetito!», una riga e il link per accedere, al posto di «Hai
+    cucinato?»;
+  - gruppi: condividere dispensa e ricette proprie diventa una riga con l'accesso, «Copia nelle
+    mie liste» sparisce.
+  La navigazione tiene «Dispensa» e «Lista»: portano al pannello.
+- **Test**: `apps/api/test/access.test.ts` prova ogni famiglia di rotte (401 senza sessione, 403
+  da ospite, funziona da account, 404 sugli id altrui) e che le rotte aperte restino aperte. Gli
+  e2e entrano con il provider finto tramite `tests/e2e/account.ts`; il provider finto ora dà un
+  `sub` nuovo a ogni accesso (stessa email sintetica), così i test in parallelo non vedono i dati
+  l'uno dell'altro. L'helper parte da una sessione ospite, come un visitatore vero: il limite
+  sugli accessi (20 ogni 10 minuti) conta per sessione e non per indirizzo, e la suite ci sta.
+
+## Il logo è una padella e si muove (18/12/2026)
+
+- **Disegno**: nel fumetto color crema la pentola diventa una padella melanzana con tre pezzi
+  sopra (una rondella zucca, un pezzo di pasta melanzana, una foglia zucca), più il punto di
+  domanda zucca. La proprietaria l'ha scelta tra tre animazioni (pentola che bolle, padella,
+  pentola da cui saltano fuori i pezzi): «la 2 è bellissima». A 16 px (la favicon) i pezzi
+  spariscono, ma il fumetto, la padella e il «?» si leggono ancora. Stesso disegno in
+  `components/ui/Logo.tsx`, `public/favicon.svg`, `public/icon.svg` e nelle icone PNG.
+- **Movimento**: la padella fa un colpo, i pezzi saltano e girano uno dopo l'altro, il «?»
+  saltella. Dura poco più di un secondo e si ripete ogni 8 s, perché la proprietaria lo voleva
+  «a ripetizione, ogni tot». Mentre qualcosa carica si ripete ogni 1,8 s e prende il posto dei
+  tre puntini di `Loading`. Si muove solo `transform`. Con «riduci movimento» il disegno sta
+  fermo.
+- **Dove**: barra in alto, stati vuoti (al posto del piatto con il «?»), pannello di accesso e
+  pagina 404 (al posto del piatto vuoto); nel piè di pagina c'è ma sta fermo, perché con la barra
+  in alto e uno stato di caricamento sarebbero tre loghi in movimento sulla stessa schermata. È un'eccezione voluta alla regola 18 di
+  `docs/design.md` (niente loop decorativi), scritta lì.
+- **Come**: le keyframe nascono da un'unica sequenza in secondi, poi riportata in percentuali
+  per i due periodi (8 s e 1,8 s). Un'animazione CSS non può fare pause tra un giro e l'altro,
+  quindi la pausa è parte della keyframe. Niente JavaScript e niente timer. I pezzi atterrano su
+  un giro intero e restano lì fino alla fine del ciclo: tornare a `none` li farebbe girare
+  all'indietro. Durata, ritardo e ripetizioni sono scritti con le proprietà singole, perché il
+  minificatore CSS della build trasforma una scorciatoia `animation:` senza nome in
+  `animation: none`, e in produzione il logo restava fermo. Un test e2e sulla build di produzione
+  controlla che si muova, e che stia fermo con «riduci movimento».
+
+
+## Le ricette senza foto si muovono (18/12/2026)
+
+- **Cosa**: le tavole al posto della foto (schede del catalogo, carosello e ricetta del giorno
+  in home, proposte di «Boh, scegli tu», testa della pagina ricetta) non usano più un'icona di
+  libreria ma un disegno nostro per categoria, a tratto, nello stile del logo. Una cosa si muove:
+  la pentola fuma (primi), la bistecca si gira (secondi), l'insalata salta (contorni), la
+  ciotola fuma (piatti unici), la candelina tremola (dolci), il caffè fuma (colazioni), salgono
+  le bollicine (aperitivi), le olive saltellano sul tagliere (antipasti), le posate oscillano
+  (senza categoria). La proprietaria: «quando non ci sono immagini le facciamo animate»; le ha
+  viste tutte prima e le ha approvate.
+- **Ritmo**: un colpo di poco più di un secondo ogni 7 s. Il momento dipende dalla ricetta (un
+  hash dell'id fa da ritardo negativo), così in una griglia di schede non si muovono tutte
+  insieme. Si muovono solo `transform` e `opacity`; con «riduci movimento» il disegno sta fermo,
+  e il vapore e le bollicine restano visibili. Come per il logo, è un'eccezione voluta alla
+  regola 18 di `docs/design.md`.
+- **Colori**: il tratto prende il tono della tavola (melanzana o zucca, come prima); le parti che
+  si muovono prendono l'altro colore del marchio.
+
+## Impaginazione per schermi larghi (18/12/2026)
+
+La proprietaria: «dobbiamo centrare bene le cose e disporle meglio» sugli schermi larghi. Le regole
+sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
+
+- **Contenitore**: da 1120 a 1200 px (`--content-max` diventa `--page-wide`), con margini laterali
+  che crescono con lo schermo (`--page-gutter`: 16, 24, 32 px). A 1280 px i quattro preset di
+  «Boh, scegli tu» ci stanno in una riga sola, con poco margine: sono pillole che vanno a capo, non
+  una griglia, quindi con un testo più grande il quarto torna sotto.
+- **Colonna di lettura**: Privacy, Fonti, Negozio e prezzi, Impostazioni, 404 ed errori, e le
+  pagine per chi ha un account viste da un ospite stanno in una colonna centrata di 720 px, con i
+  paragrafi fermi a 68 caratteri (720 px ne terrebbero circa 100). Prima
+  il testo correva per 1100 px (Privacy, Fonti) o restava stretto a sinistra dentro una scheda larga
+  tutta la pagina (pannelli di accesso).
+- **Piè di pagina**: il filetto sporgeva di 16 px oltre il contenuto da entrambi i lati; ora è largo
+  quanto il contenuto.
+- **Pagina ricetta**: i tempi si dividono tutta la riga invece di restare a sinistra. Costo e lista
+  della spesa passano dalla colonna degli ingredienti a una riga intera sotto ingredienti e
+  procedimento: la colonna di sinistra non scende più da sola per mezza pagina e il costo ha lo
+  spazio per le tre cifre affiancate. Nella pagina costo e lista vengono dopo il procedimento, così
+  l'ordine di lettura e del tasto Tab è quello che si vede; anche su telefono quindi l'ordine
+  diventa ingredienti, procedimento, costo, lista (prima il costo stava tra ingredienti e
+  procedimento). La copia della ricetta dentro una stanza non ha la riga del costo e non ne lascia
+  lo spazio vuoto.
+- **Errori**: un errore in una pagina resta dentro la barra in alto, i margini e il piè di pagina;
+  uno che rompe tutta la struttura del sito ha i suoi margini (prima stava attaccato al bordo
+  dello schermo, sul telefono).
+- **Negozio**: i prodotti vanno in due colonne sopra i 900 px, con il prezzo sempre accanto al nome.
+- **Home**: le schede del carosello si allineano ai bordi del contenuto (prima rientravano di 9 px).
+

@@ -59,7 +59,12 @@
   --radius-l: 20px;
   --radius-pill: 999px;
   --tap: 44px;
-  --content-max: 1120px;
+  /* Page widths (docs/design.md, «Impaginazione»): one wide container for grids and
+     two-column pages, one reading column for pages that are mostly text. The header,
+     the footer and every page share the wide edges; the gutter grows with the screen. */
+  --page-wide: 1200px;
+  --page-reading: 720px;
+  --page-gutter: var(--space-4);
   --bottom-nav-h: 68px;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur-fast: 120ms;
@@ -73,6 +78,18 @@
   --shadow-s: none;
   --shadow-m: 0 8px 24px rgb(var(--shadow-color) / 0.35);
   color-scheme: dark;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --page-gutter: var(--space-5);
+  }
+}
+
+@media (min-width: 1280px) {
+  :root {
+    --page-gutter: var(--space-6);
+  }
 }
 
 @media (prefers-color-scheme: light) {

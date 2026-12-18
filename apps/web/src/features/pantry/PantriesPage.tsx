@@ -10,11 +10,12 @@ import { ensureGuestSession, pantriesQuery, queryKeys } from "../../lib/queries.
 import { usePreference } from "../../lib/preferences.ts";
 import f from "../forms.module.css";
 import styles from "./pantry.module.css";
+import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 
 export const GUEST_NOTICE =
-  "I tuoi dati sono salvati sul servizio e accessibili da questo browser. Se cancelli i cookie, potresti perdere l'accesso.";
+  "Sei ospite: cerchi ricette, vedi i costi nei negozi pubblici e giochi nei gruppi da questo browser. Dispense, liste, preferiti e ricette tue servono un account.";
 
-export function PantriesPage() {
+function PantriesPageContent() {
   const qc = useQueryClient();
   const pantries = useQuery(pantriesQuery);
   const [activeId] = usePreference("pantryId");
@@ -108,7 +109,16 @@ export function PantriesPage() {
       </form>
       {create.isError && !fieldError ? <ErrorState error={create.error} /> : null}
 
-      <p className={f.notice}>{GUEST_NOTICE}</p>
+      <p className={f.notice}>Le dispense sono legate al tuo account: le ritrovi su ogni dispositivo in cui accedi.</p>
     </>
+  );
+}
+
+/** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
+export function PantriesPage() {
+  return (
+    <AccountOnly title="Le tue dispense" gate={GATES.pantries}>
+      <PantriesPageContent />
+    </AccountOnly>
   );
 }

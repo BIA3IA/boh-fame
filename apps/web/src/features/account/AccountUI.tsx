@@ -1,26 +1,18 @@
 import type { SignInOutcome } from "@boh/contracts";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ACCOUNT_COPY, currentReturnTo, googleStartHref, SIGN_IN_MESSAGES, useAccount, useLogout } from "./account.ts";
+import { KeyRound } from "lucide-react";
+import { Icon } from "../../components/ui/Icon.tsx";
+import { ACCOUNT_COPY, currentReturnTo, SIGN_IN_MESSAGES, signInHref, useAccount, useLogout, useProviderName } from "./account.ts";
 import styles from "./Account.module.css";
 
-/** Google's four-colour "G", as its sign-in branding asks for. */
-function GoogleMark() {
+/** "Accedi con PocketID": a neutral control with a key, since PocketID signs in with a passkey. */
+export function SignInLink({ returnTo, compact = false }: { returnTo: string; compact?: boolean }) {
+  const name = useProviderName();
   return (
-    <svg className={styles.mark} viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-    </svg>
-  );
-}
-
-export function GoogleSignInLink({ returnTo, compact = false }: { returnTo: string; compact?: boolean }) {
-  return (
-    <a className={`${styles.google} ${compact ? styles.compact : ""}`} href={googleStartHref(returnTo)}>
-      <GoogleMark />
-      <span>Accedi con Google</span>
+    <a className={`${styles.signIn} ${compact ? styles.compact : ""}`} href={signInHref(returnTo)}>
+      <Icon as={KeyRound} className={styles.mark} />
+      <span>Accedi con {name}</span>
     </a>
   );
 }
@@ -50,6 +42,7 @@ function initialOf(email: string | null): string {
 }
 
 function Who({ email }: { email: string | null }) {
+  const name = useProviderName();
   return (
     <div className={styles.who}>
       <span className={styles.avatar} aria-hidden="true">
@@ -57,7 +50,7 @@ function Who({ email }: { email: string | null }) {
       </span>
       <span className={styles.whoText}>
         <span className={styles.whoLabel}>Accesso come</span>
-        <span className={styles.email}>{email ?? "account Google"}</span>
+        <span className={styles.email}>{email ?? `account ${name}`}</span>
       </span>
     </div>
   );
@@ -68,6 +61,7 @@ export function AccountPanel() {
   const account = useAccount();
   const location = useLocation();
   const logout = useLogoutWithFocus(account.status);
+  const name = useProviderName();
 
   if (account.status === "loading") return <div ref={logout.ref} className={styles.panel} aria-busy="true" />;
 
@@ -79,7 +73,7 @@ export function AccountPanel() {
         </h2>
         <Who email={account.email} />
         <p className={styles.explain}>
-          Dispense, preferiti e ricette sono legati al tuo account Google: li ritrovi su ogni dispositivo in cui accedi.
+          Dispense, preferiti e ricette sono legati al tuo account {name}: li ritrovi su ogni dispositivo in cui accedi.
         </p>
         <div className={styles.row}>
           <button type="button" className={styles.logout} disabled={logout.pending} onClick={logout.run}>
@@ -102,7 +96,7 @@ export function AccountPanel() {
         <h2 id="account-title" className={styles.panelTitle}>
           Accesso
         </h2>
-        <p className={styles.unavailable}>{ACCOUNT_COPY.unavailable}</p>
+        <p className={styles.unavailable}>{ACCOUNT_COPY.unavailable(name)}</p>
       </section>
     );
   }
@@ -113,10 +107,10 @@ export function AccountPanel() {
         Accesso
       </h2>
       <p className={styles.explain}>{ACCOUNT_COPY.explain}</p>
-      <GoogleSignInLink returnTo={currentReturnTo(location)} />
+      <SignInLink returnTo={currentReturnTo(location)} />
       <p className={styles.small}>
         {account.hasGuestData
-          ? "Le dispense e i preferiti che hai salvato come ospite passano al tuo account."
+          ? ACCOUNT_COPY.recover
           : "Teniamo solo l'indirizzo email per mostrarti con chi sei entrato. Nessuna password, nessun post."}
       </p>
     </section>
@@ -128,6 +122,7 @@ export function AccountMenuBlock() {
   const account = useAccount();
   const location = useLocation();
   const logout = useLogoutWithFocus(account.status);
+  const name = useProviderName();
 
   if (account.status === "loading") return <div ref={logout.ref} />;
   if (account.status === "signed-in") {
@@ -143,20 +138,20 @@ export function AccountMenuBlock() {
   if (account.status === "unavailable") {
     return (
       <div ref={logout.ref} className={styles.menuBlock}>
-        <p className={styles.menuHint}>Accesso con Google non attivo: sei ospite su questo browser.</p>
+        <p className={styles.menuHint}>Accesso con {name} non attivo: sei ospite su questo browser.</p>
       </div>
     );
   }
   return (
     <div ref={logout.ref} className={styles.menuBlock}>
-      <GoogleSignInLink returnTo={currentReturnTo(location)} compact />
+      <SignInLink returnTo={currentReturnTo(location)} compact />
       <p className={styles.menuHint}>Ritrovi le tue cose su ogni dispositivo.</p>
     </div>
   );
 }
 
 /**
- * Turns `?accesso=<outcome>` (set by the API after the Google round trip)
+ * Turns `?accesso=<outcome>` (set by the API after the provider round trip)
  * into a message, then removes it from the address so a reload does not repeat it.
  */
 export function SignInNotice() {
@@ -164,6 +159,7 @@ export function SignInNotice() {
   const navigate = useNavigate();
   const [outcome, setOutcome] = useState<SignInOutcome | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const name = useProviderName();
 
   useEffect(() => {
     const raw = new URLSearchParams(location.search).get("accesso");
@@ -193,7 +189,7 @@ export function SignInNotice() {
       <span className={styles.noticeIcon} aria-hidden="true">
         {message.tone === "success" ? "✓" : message.tone === "error" ? "!" : "i"}
       </span>
-      <p className={styles.noticeText}>{message.text}</p>
+      <p className={styles.noticeText}>{message.text(name)}</p>
       <button type="button" className={styles.noticeClose} onClick={() => setOutcome(null)} aria-label="Chiudi il messaggio">
         ×
       </button>

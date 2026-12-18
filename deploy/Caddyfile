@@ -7,7 +7,7 @@
 		-Server
 	}
 	# Access log without secrets (spec §23.2): Caddy already redacts Cookie and
-	# Authorization; the query keeps the OAuth code and state of the Google
+	# Authorization; the query keeps the OAuth code and state of the sign-in
 	# callback and free-text searches, so those parameters are dropped.
 	log {
 		output stdout

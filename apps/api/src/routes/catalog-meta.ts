@@ -13,7 +13,7 @@ export const metaRoutes = new Hono<AppEnv>()
       demoMode: c.get("deps").config.DEMO_MODE,
       engineVersion: ENGINE_VERSION,
       apiVersion: "v1",
-      auth: { google: oidcClientFor(c.get("deps")) !== null },
+      auth: { enabled: oidcClientFor(c.get("deps")) !== null, name: c.get("deps").config.OIDC_NAME },
     };
     return c.json(body);
   })

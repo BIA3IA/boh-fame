@@ -12,6 +12,7 @@ import { api, ApiError } from "../../lib/api.ts";
 import { type SearchContext, useSearchContext } from "../../lib/context.ts";
 import { sessionSeed } from "../../lib/operation.ts";
 import { queryKeys } from "../../lib/queries.ts";
+import { useAccess } from "../account/account.ts";
 import { euro } from "../pricing/format.ts";
 import { ContextEditor, ContextSummary } from "./ContextEditor.tsx";
 import { ProposalCard } from "./ProposalCard.tsx";
@@ -114,6 +115,7 @@ export function DecidePage() {
   const presets = readPresets(params);
   const [ctx, update] = useSearchContext();
   const places = useResolvedPlaces();
+  const access = useAccess();
   const [state, setState] = useDecideState();
   const [editing, setEditing] = useState(presets.has("budget") && !ctx.budget);
   const editorRef = useRef<HTMLDivElement>(null);
@@ -285,7 +287,7 @@ export function DecidePage() {
 
       <p className={styles.footer}>
         Preferisci sfogliare? <Link to="/ricette">Tutto il catalogo</Link>
-        {places.ready && !places.pantryId ? (
+        {places.ready && !places.pantryId && access === "account" ? (
           <>
             {" · "}
             <Link to="/dispense">Imposta la dispensa</Link>

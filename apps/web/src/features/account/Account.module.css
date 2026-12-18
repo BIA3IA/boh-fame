@@ -1,25 +1,25 @@
-/* Google sign-in button: neutral surface with the four-colour mark (Google branding). */
-.google {
+/* Sign-in link: a neutral secondary control (one main action per view), with a key for the passkey. */
+.signIn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-3);
   min-height: 48px;
   padding: 0 var(--space-5) 0 var(--space-4);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   border: 1px solid var(--border);
   background: var(--surface-raised);
   color: var(--text);
   font-weight: 650;
   text-decoration: none;
-  transition: border-color 120ms ease, background-color 120ms ease, transform 120ms ease;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform var(--dur-fast) ease;
 }
 
-.google:hover {
+.signIn:hover {
   border-color: var(--primary);
 }
 
-.google:active {
+.signIn:active {
   transform: translateY(1px);
 }
 
@@ -30,9 +30,8 @@
 }
 
 .mark {
-  width: 20px;
-  height: 20px;
   flex: none;
+  color: var(--primary);
 }
 
 .panel {
@@ -239,4 +238,38 @@
 .noticeClose:hover {
   color: var(--text);
   background: var(--surface-raised);
+}
+
+/* Sign-in panel in place of an account-only feature (AccountGate.tsx): same calm card as Settings. */
+.gate {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  margin: 0 0 var(--space-6);
+  padding: var(--space-5);
+  border-radius: var(--radius-m);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+/* Inside an open page, next to what it replaces: a ruled block, not another card. */
+.gateCompact {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  margin: var(--space-4) 0;
+  padding: var(--space-4) 0 0;
+  border-top: 1px solid var(--border);
+}
+
+.gateTitleCompact {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+  max-width: 56ch;
 }

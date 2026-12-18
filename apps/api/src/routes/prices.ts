@@ -10,6 +10,7 @@ import { jsonBody, uuidParam } from "../http/validate.ts";
 import {
   contextCoverage,
   contextVisible,
+  loadContextForSession,
   loadContexts,
   loadVisibleContext,
   matchVisible,
@@ -18,7 +19,7 @@ import {
   withPrices,
 } from "../pricing/visibility.ts";
 import { withIdempotency } from "../security/idempotency.ts";
-import { requireSession } from "../security/session.ts";
+import { accountIdOf, requireAccount } from "../security/session.ts";
 
 const SalesContextQuery = z.object({ q: z.string().trim().max(80).optional() });
 const MAX_PRIVATE_STORES = 50;
@@ -70,7 +71,8 @@ export const priceRoutes = new Hono<AppEnv>()
     const parsed = SalesContextQuery.safeParse(c.req.query());
     if (!parsed.success) throw new AppError(422, "VALIDATION_FAILED", "Parametri non validi.");
     const { q } = parsed.data;
-    const principalId = c.get("session")?.principalId ?? null;
+    // Public stores for everybody; private ones only for their owner's account.
+    const principalId = accountIdOf(c);
     const filters: SQL[] = [contextVisible(config, principalId)];
     if (q) {
       const like = escapeLike(q);
@@ -84,15 +86,15 @@ export const priceRoutes = new Hono<AppEnv>()
   .get("/sales-contexts/:id", async (c) => {
     const { db, config } = c.get("deps");
     const id = uuidParam(c, "id");
-    const principalId = c.get("session")?.principalId ?? null;
-    const row = await loadVisibleContext(db, config, id, principalId);
+    const principalId = accountIdOf(c);
+    const row = await loadContextForSession(db, config, id, c.get("session"));
     if (!row) throw notFound();
     const coverage = await contextCoverage(db, [id], principalId);
     c.header("Cache-Control", "private, no-store");
     return c.json(toSalesContext(row, coverage.get(id)));
   })
   .post("/sales-contexts/manual", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const body = await jsonBody(c, ManualContextCreate);
     const { db, config } = c.get("deps");
     const result = await withIdempotency(c, session.principalId, "sales-contexts.manual", body, async () => {
@@ -108,8 +110,8 @@ export const priceRoutes = new Hono<AppEnv>()
     if (!parsed.success) throw new AppError(422, "VALIDATION_FAILED", "Parametri non validi.");
     const { contextId, ingredientId, q } = parsed.data;
     const { db, config } = c.get("deps");
-    const principalId = c.get("session")?.principalId ?? null;
-    const ctx = await loadVisibleContext(db, config, contextId, principalId);
+    const principalId = accountIdOf(c);
+    const ctx = await loadContextForSession(db, config, contextId, c.get("session"));
     if (!ctx) throw notFound();
     const filters: SQL[] = [productVisible(principalId, ctx.ctx.dataMode === "demo")];
     if (ingredientId) {
@@ -140,7 +142,7 @@ export const priceRoutes = new Hono<AppEnv>()
    * observation in one transaction (AC-27). Never visible to anyone else.
    */
   .post("/price-observations/manual", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const body = await jsonBody(c, ManualPriceCreate);
     const { db, config } = c.get("deps");
     const now = c.get("deps").now?.() ?? new Date();

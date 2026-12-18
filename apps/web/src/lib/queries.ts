@@ -72,13 +72,19 @@ export const meQuery = queryOptions({
   staleTime: 60_000,
 });
 
+/**
+ * No session (401) or no account (ACCOUNT_REQUIRED): pages and pickers that
+ * list pantries, lists or history show nothing instead of an error.
+ */
+export const noAccount = (err: unknown) => err instanceof ApiError && (err.status === 401 || err.code === "ACCOUNT_REQUIRED");
+
 export const pantriesQuery = queryOptions({
   queryKey: queryKeys.pantries,
   queryFn: async ({ signal }) => {
     try {
       return (await api<{ items: PantrySummary[] }>("/pantries", { signal })).items;
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) return [];
+      if (noAccount(err)) return [];
       throw err;
     }
   },
@@ -193,7 +199,7 @@ export const listsQuery = queryOptions({
     try {
       return (await api<{ items: ShoppingListSummary[] }>("/shopping-lists", { signal })).items;
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) return [];
+      if (noAccount(err)) return [];
       throw err;
     }
   },
@@ -212,7 +218,7 @@ export const cookingRecordsQuery = queryOptions({
     try {
       return (await api<CookingRecordList>("/cooking-records", { signal })).items;
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) return [];
+      if (noAccount(err)) return [];
       throw err;
     }
   },

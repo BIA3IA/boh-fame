@@ -1,19 +1,26 @@
 import { Link } from "react-router";
-import { PageHeader } from "../../components/ui/Page.tsx";
+import { PageHeader, Reading } from "../../components/ui/Page.tsx";
+import styles from "./misc.module.css";
 
 export function PrivacyPage() {
   return (
-    <>
+    <Reading>
       <PageHeader title="Privacy" lead="Cosa teniamo, perché e per quanto." />
-      <section>
+      <section className={styles.prose}>
         <h2>Senza account</h2>
         <p>
-          Puoi usare Boh, fame. senza registrarti. Quando salvi qualcosa creiamo una sessione ospite: un cookie tecnico, valido in
-          questo browser, collegato ai tuoi dati sul servizio. Non ti chiediamo nome, email, indirizzo o numero di tessera.
+          Ricette, proposte, costi nei negozi pubblici e gruppi si usano senza registrarsi. Quando serve ricordare qualcosa (un
+          gruppo, il passo a cui sei arrivato in cucina) creiamo una sessione ospite: un cookie tecnico, valido in questo browser.
+          Non ti chiediamo nome, email, indirizzo o numero di tessera.
         </p>
         <p>
-          Se cancelli i cookie potresti perdere l'accesso ai tuoi dati. Dopo 90 giorni senza attività li eliminiamo
-          automaticamente. In <Link to="/impostazioni">Impostazioni</Link> puoi scaricarli o cancellarli subito.
+          Dopo 90 giorni senza attività la sessione ospite e i suoi dati vengono eliminati automaticamente. In{" "}
+          <Link to="/impostazioni">Impostazioni</Link> puoi scaricarli o cancellarli subito.
+        </p>
+        <h2>Con un account</h2>
+        <p>
+          Dispense, liste della spesa, negozi e prezzi tuoi, ricette tue, preferiti e storico servono un account, che crea solo
+          chi gestisce Boh, fame. Teniamo l'indirizzo email verificato, se c'è, per mostrarti con chi sei entrato.
         </p>
         <h2>Cosa resta solo tuo</h2>
         <p>
@@ -25,6 +32,6 @@ export function PrivacyPage() {
           lancio pubblico.
         </p>
       </section>
-    </>
+    </Reading>
   );
 }

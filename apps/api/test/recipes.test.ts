@@ -106,8 +106,8 @@ describe("own recipes (AC-04, AC-49)", () => {
   beforeAll(async () => {
     alice = a();
     bob = a();
-    await alice.guest();
-    await bob.guest();
+    await ctx.account(alice);
+    await ctx.account(bob);
   });
 
   it("requires a session to create", async () => {

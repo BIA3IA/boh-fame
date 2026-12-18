@@ -1,9 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
+import { signIn } from "./account.ts";
 
 /** M4: pantry → proposals → recipe → list → cook → "Ho cucinato" (spec §4.3, §27 M4). */
 
 async function setup(page: Page, lots: Array<[string, string | null]>) {
-  await page.goto("/dispense");
+  await signIn(page, "/dispense");
   await page.getByLabel("Nome della dispensa").fill("Casa M4");
   await page.getByRole("button", { name: "Crea dispensa" }).click();
   await page.getByRole("link", { name: "Casa M4" }).first().click();
@@ -114,6 +115,26 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
   await expect(record).toHaveCount(1);
   await expect(record.getByRole("button", { name: "Rifarei", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(record).toContainText("tolto dalla dispensa");
+});
+
+test("a guest finds proposals, cooks and finishes without saving anything", async ({ page }) => {
+  await page.goto("/scegli");
+  await proposalTitles(page);
+  // No pantry for guests: the filter says why, with the sign-in next to it.
+  await page.getByRole("button", { name: "Cambia filtri" }).click();
+  await expect(page.getByText(/serve un account/).first()).toBeVisible();
+
+  await page.goto("/ricette?q=carbonara");
+  await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
+  await expect(page.getByRole("button", { name: "Crea la lista della spesa" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Lista della spesa e preferiti" })).toBeVisible();
+  await page.getByRole("link", { name: "Cucina", exact: true }).click();
+  const steps = page.getByRole("navigation", { name: "Passaggi" }).getByRole("button");
+  await steps.last().click();
+  await page.getByRole("button", { name: "Ho finito" }).click();
+  await expect(page.getByRole("heading", { name: "Buon appetito!" })).toBeVisible();
+  await expect(page.getByText("Ricetta finita: da ospite non salviamo niente.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sì, ho cucinato" })).toHaveCount(0);
 });
 
 test("AC-29: with zero extras, strict proposals need nothing to buy or confirm", async ({ page }) => {

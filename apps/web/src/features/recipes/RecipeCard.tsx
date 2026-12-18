@@ -15,7 +15,7 @@ export function RecipeCard({ recipe, evaluation }: { recipe: RecipeSummary; eval
       {recipe.imageUrl ? (
         <img className={styles.cardImage} src={recipe.imageUrl} alt={recipe.imageAlt ?? ""} loading="lazy" referrerPolicy="no-referrer" />
       ) : (
-        <RecipeArt categories={recipe.categories} className={styles.cardPlaceholder} />
+        <RecipeArt categories={recipe.categories} className={styles.cardPlaceholder} seed={recipe.id} />
       )}
       <div className={styles.cardBody}>
         <h3 className={styles.cardTitle}>
