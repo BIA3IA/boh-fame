@@ -825,3 +825,26 @@ senza account») e da §3.
   regola 18 di `docs/design.md`.
 - **Colori**: il tratto prende il tono della tavola (melanzana o zucca, come prima); le parti che
   si muovono prendono l'altro colore del marchio.
+
+## Impaginazione per schermi larghi (18/12/2026)
+
+La proprietaria: «dobbiamo centrare bene le cose e disporle meglio» sugli schermi larghi. Le regole
+sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
+
+- **Contenitore**: da 1120 a 1200 px (`--content-max` diventa `--page-wide`), con margini laterali
+  che crescono con lo schermo (`--page-gutter`: 16, 24, 32 px). A 1280 px e oltre i quattro preset
+  di «Boh, scegli tu» stanno in una riga sola invece di lasciarne uno da solo sotto.
+- **Colonna di lettura**: Privacy, Fonti, Negozio e prezzi, Impostazioni, 404 ed errori, e le
+  pagine per chi ha un account viste da un ospite stanno in una colonna centrata di 720 px. Prima
+  il testo correva per 1100 px (Privacy, Fonti) o restava stretto a sinistra dentro una scheda larga
+  tutta la pagina (pannelli di accesso).
+- **Piè di pagina**: il filetto sporgeva di 16 px oltre il contenuto da entrambi i lati; ora è largo
+  quanto il contenuto.
+- **Pagina ricetta**: i tempi si dividono tutta la riga invece di restare a sinistra. Costo e lista
+  della spesa passano dalla colonna degli ingredienti a una riga intera sotto ingredienti e
+  procedimento: la colonna di sinistra non scende più da sola per mezza pagina e il costo ha lo
+  spazio per le tre cifre affiancate. Su telefono l'ordine non cambia (ingredienti, costo, lista,
+  procedimento).
+- **Negozio**: i prodotti vanno in due colonne sopra i 900 px, con il prezzo sempre accanto al nome.
+- **Home**: le schede del carosello si allineano ai bordi del contenuto (prima rientravano di 9 px).
+

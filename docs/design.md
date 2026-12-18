@@ -12,6 +12,19 @@ Il viola e l'arancione li ha scelti la proprietaria. Li prendiamo dal cibo, non 
 - **Titoli:** Bricolage Grotesque (OFL, incluso nel bundle con `@fontsource-variable`, nessun servizio esterno). **Testo corrente:** stack di sistema, come chiede la specifica. Niente terzo font.
 - **Icone:** solo Lucide, tramite `components/ui/Icon.tsx`, a tratto fisso. Mai emoji come icone o come elenchi puntati. Frecce e spunte Unicode (→ ✓) vanno bene nel testo.
 
+## Impaginazione
+
+Su uno schermo largo le cose stanno al centro e in ordine, non ammucchiate a sinistra. Valgono per ogni pagina:
+
+- **Due larghezze, nei token.** `--page-wide` (1200 px) per le griglie e le pagine a due colonne; `--page-reading` (720 px, circa 70 caratteri) per le pagine fatte di testo, di una sola lista o di un pannello di accesso: Privacy, Fonti, Negozio e prezzi, Impostazioni, 404, e le pagine per chi ha un account viste da un ospite. La colonna di lettura sta al centro con il suo titolo dentro (`Reading` in `components/ui/Page.tsx`): mai un blocco stretto attaccato a sinistra con mezza pagina vuota a destra.
+- **Gli stessi bordi per tutti.** Barra in alto, contenuto e piè di pagina partono e finiscono negli stessi punti: il logo, il titolo della pagina e il filetto del piè di pagina stanno sulla stessa linea. Il margine laterale (`--page-gutter`) cresce con lo schermo: 16, 24, 32 px.
+- **Le griglie riempiono la riga.** Pochi elementi si allargano (`auto-fit`, come i tempi della ricetta); tanti elementi vanno in colonne con una larghezza minima (i prodotti di un negozio in due colonne). Niente tracce vuote a destra e niente prezzo a un metro dal suo nome.
+- **Righe di testo da 60–75 caratteri.** I paragrafi lunghi hanno un `max-width` in `ch`; nelle pagine larghe il testo va in colonne, non su tutta la larghezza.
+- **Colonne che finiscono insieme.** Su desktop quello che allungherebbe una colonna molto più dell'altra va in una riga intera sotto entrambe (il costo nella pagina ricetta). Su telefono l'ordine resta quello del DOM.
+- **Ritmo verticale.** Un titolo di sezione ha più spazio sopra (32 px) che sotto (12 px), così si vede dove comincia una parte nuova.
+
+Controllo: screenshot a 1280, 1440, 1920 e 2560 px oltre a quelli della regola 21.
+
 ## Regole
 
 ### Colore
