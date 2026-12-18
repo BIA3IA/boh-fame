@@ -1127,3 +1127,58 @@ com'era, lo scostamento è annotato qui.
   pagina, lo stesso dei suoi stati vuoti (la pentola per lo storico, i barattoli per la dispensa…),
   con titolo, frase e «Accedi» centrati sotto (la proprietaria). Le tue ricette, che non hanno un
   disegno loro, mostrano il logo.
+
+## Allergie e cibi che non mangi (18/12/2026)
+
+La proprietaria: «Dobbiamo salvare allergie e cose che la persona non mangia e non proporgli
+ricette con quelle cose». È il primo pezzo di §9.7 (restrizioni alimentari) e dei
+`private_constraints` di §19.2.
+
+- **Cosa si salva**: le allergie, scelte tra i 14 allergeni del Reg. (UE) 1169/2011, allegato II, e
+  fino a 30 ingredienti del catalogo che la persona non mangia («coriandolo»). «Lattosio» vale per
+  latte e tutti i latticini, parmigiano compreso: intolleranza e allergia al latte sono trattate
+  allo stesso modo, dalla parte sicura. Le diete (vegetariano, vegano) restano nelle stanze, come
+  prima: nel profilo non le ha chieste nessuno.
+- **Solo con account** (§«Cosa serve l'account»): `GET` e `PUT /me/dietary` rispondono
+  `ACCOUNT_REQUIRED` agli ospiti. Sono dati sulla salute: un ospite sconosciuto non li lascia sul
+  servizio. In Impostazioni l'ospite vede il pannello compatto «Accedi». Il profilo è nel
+  `preferences` dell'account (allergeni) e in `avoided_ingredients`; esportazione e cancellazione
+  li includono, la cancellazione dell'account li porta via in cascata. Il `PUT` sostituisce tutto il
+  profilo, senza versione: lo modifica una persona sola, dalla sua pagina.
+- **Gli allergeni stanno sugli ingredienti** (`ingredients.allergens`, `may_contain`, migrazione
+  0009), scritti a mano in `seed-data/ingredients.json` e riallineati dal seed a ogni avvio.
+  `allergens` mancante vuol dire «non ancora controllato», cioè ignoto: una ricetta con quell'ingrediente
+  non è mai «compatibile» con un'allergia. `mayContain` è per i prodotti generici fatti spesso
+  con un allergene: l'olio di semi (arachidi, soia), il dado (sedano, glutine, soia), il cioccolato
+  fondente (latte, frutta a guscio). Aggiunti 19 ingredienti per poterli escludere o riconoscere
+  (coriandolo, cumino, curry, cetriolo, arachidi, burro di arachidi, nocciole, pistacchi, anacardi,
+  semi di sesamo, senape, salsa di soia, tofu, gamberi, cozze, vongole, calamari, merluzzo, funghi
+  porcini). I pinoli non sono frutta a guscio per il regolamento: restano senza allergene.
+- **Ingredienti non riconosciuti** (righe importate senza ingrediente del catalogo): si leggono le
+  parole della riga («pecorino», «gamberi», «farina» ma non «farina di riso», «noci» ma non «noce
+  moscata»; `packages/domain/src/dietary/allergens.ts`). Una parola che tradisce un allergene basta
+  per «Contiene». Se non c'è nessuna parola utile, la ricetta resta «da controllare», mai sicura.
+  «Senza glutine» scritto nella riga non rende sicura la ricetta: la porta a «da controllare».
+  Anche le parole della riga di un ingrediente riconosciuto contano («olio di arachidi» per l'olio
+  di semi).
+- **Tre esiti**, gli stessi delle stanze: *contiene* (un ingrediente obbligatorio), *da controllare*
+  (un facoltativo o un'alternativa, un «può contenere», un ingrediente ignoto) e *compatibile in base
+  ai dati che abbiamo*. Non è una garanzia medica e l'interfaccia non lo dice mai.
+- **Dove vale**:
+  - *Boh, scegli tu* (`/recipe-search`): le ricette che contengono qualcosa sono tolte prima di ogni
+    altro filtro (§13.3, passo 2) e non tornano mai per «riempire» lo schermo. Quelle da controllare
+    non sono mai proposte sicure: finiscono in «Forse vanno bene» con il motivo. Sopra le proposte una
+    riga dice quante ricette sono state tolte, con il link alle impostazioni.
+  - *Stanze*: i vincoli della stanza ora hanno anche gli allergeni. Chi crea o entra in una stanza
+    con un account parte dalla copia delle sue impostazioni (§14.2: «si propone una copia delle
+    preferenze personali»), che vede e può cambiare solo per quella stanza. Cambiare le impostazioni
+    non tocca le stanze già aperte. Suggerimenti e round rifiutano le ricette incompatibili, come già
+    facevano con le diete.
+  - *Ruota singola*: il riempimento non usa mai una ricetta che contiene qualcosa (vedi «Boh, sceglie
+    la ruota»).
+  - *Catalogo, preferiti, storico e pagina ricetta*: le ricette non spariscono, hanno il badge rosso
+    «Contiene: lattosio, coriandolo» o quello giallo «Da controllare»; nella ricetta un riquadro
+    sopra gli ingredienti dice cosa e perché.
+- **Correzione di passaggio**: tonno sott'olio e acciughe stavano nel reparto «dispensa» e quindi
+  risultavano vegetariani nelle stanze. Ora la dieta guarda anche gli allergeni: pesce, crostacei e
+  molluschi non sono mai vegetariani, uova e latticini mai vegani.

@@ -130,6 +130,11 @@ export const GATES = {
     text: "Con un account scrivi le tue ricette, private finché non decidi altrimenti, o ne importi una da un link e la metti nel catalogo per tutti. Le ritrovi su ogni dispositivo.",
     art: null,
   },
+  dietary: {
+    title: "Allergie e cibi da evitare sono per chi ha un account",
+    text: "Per salvarle serve un account. Poi le ricette che le contengono non te le proponiamo in «Boh, scegli tu», nei gruppi e nella ruota, e nel catalogo hanno un avviso.",
+    art: null,
+  },
   stores: {
     title: "Negozi e prezzi tuoi sono per chi ha un account",
     text: "Con un account aggiungi il negozio dove fai la spesa e i prezzi che leggi sullo scaffale. I negozi pubblici li usano tutti.",

@@ -1,4 +1,4 @@
-import type { RoomCreated, RoomMode } from "@boh/contracts";
+import { ALLERGEN_LABELS, type RoomCreated, type RoomMode } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
@@ -6,7 +6,9 @@ import { Button } from "../../components/ui/Button.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
-import { ensureGuestSession, queryKeys } from "../../lib/queries.ts";
+import { dietaryQuery, ensureGuestSession, queryKeys } from "../../lib/queries.ts";
+import { useAccess } from "../account/account.ts";
+import { draftFromProfile, toConstraints } from "./ConstraintsEditor.tsx";
 import f from "../forms.module.css";
 import { expiryLabel, MODE_LABELS, people, putRoom, rememberedName, rememberName, roomsQuery, roomTitle, saveInvite, stateLabel, tokenFrom } from "./data.ts";
 import { ModeIcon } from "./ModeIcon.tsx";
@@ -38,6 +40,10 @@ function CreateRoom() {
   const [nameError, setNameError] = useState<string | null>(null);
   const key = useRef(newIdempotencyKey());
   const ids = { name: useId(), me: useId(), meError: useId() };
+  // Signed in: one's own allergies and avoided foods are the starting copy for the room (spec §14.2).
+  const access = useAccess();
+  const profile = useQuery({ ...dietaryQuery, enabled: access === "account" });
+  const own = profile.data && (profile.data.allergens.length > 0 || profile.data.avoidedIngredients.length > 0) ? profile.data : null;
 
   const create = useMutation({
     mutationFn: async () => {
@@ -45,7 +51,7 @@ function CreateRoom() {
       return api<RoomCreated>("/rooms", {
         method: "POST",
         idempotencyKey: key.current,
-        body: { name: name.trim() || null, displayName: displayName.trim(), mode },
+        body: { name: name.trim() || null, displayName: displayName.trim(), mode, ...(own ? { constraints: toConstraints(draftFromProfile(own)) } : {}) },
       });
     },
     onSuccess: (out) => {
@@ -124,6 +130,12 @@ function CreateRoom() {
           </Button>
         </div>
         <p className={f.hint}>Riceverai un link da mandare agli altri. Nessuno deve registrarsi: basta un nome.</p>
+        {own ? (
+          <p className={f.hint}>
+            Dalle tue impostazioni porti nella stanza: {[...own.allergens.map((a) => ALLERGEN_LABELS[a]), ...own.avoidedIngredients.map((i) => i.name)].join(", ")}. Nella
+            stanza puoi cambiarli solo per lei.
+          </p>
+        ) : null}
       </form>
     </section>
   );

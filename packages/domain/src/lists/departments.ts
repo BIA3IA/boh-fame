@@ -9,11 +9,11 @@ const GROUPS: Record<Exclude<Department, "altro">, readonly string[]> = {
     "pomodoro", "pomodorino", "cipolla", "cipolla-rossa", "scalogno", "aglio", "carota", "sedano", "patata", "zucchina",
     "melanzana", "peperone", "zucca", "fagiolini", "spinaci", "funghi-champignon", "porro", "insalata-lattuga", "rucola",
     "limone", "arancia", "mela", "pera", "banana", "basilico", "prezzemolo", "rosmarino", "salvia", "alloro", "timo",
-    "peperoncino-fresco", "zenzero-fresco",
+    "peperoncino-fresco", "zenzero-fresco", "coriandolo", "cetriolo", "funghi-porcini",
   ],
   carne_pesce: [
     "petto-pollo", "cosce-pollo", "macinato-manzo", "macinato-maiale", "salsiccia", "guanciale", "pancetta",
-    "prosciutto-cotto", "prosciutto-crudo", "salmone",
+    "prosciutto-cotto", "prosciutto-crudo", "salmone", "gamberi", "cozze", "vongole", "calamari", "merluzzo",
   ],
   latticini_uova: [
     "burro", "uovo", "tuorlo", "albume", "latte-intero", "latte-parzialmente-scremato", "panna-fresca", "panna-cucina",
@@ -30,7 +30,8 @@ const GROUPS: Record<Exclude<Department, "altro">, readonly string[]> = {
     "ceci-cotti", "ceci-secchi", "borlotti-cotti", "cannellini-cotti", "lenticchie-secche", "tahina", "origano",
     "peperoncino-secco", "noce-moscata", "zafferano", "paprika-dolce", "cannella", "brodo-vegetale", "brodo-carne",
     "brodo-pollo", "dado", "vino-bianco", "vino-rosso", "tonno-olio", "acciughe", "capperi", "olive-nere", "olive-verdi",
-    "pinoli", "noci", "mandorle",
+    "pinoli", "noci", "mandorle", "cumino", "curry", "arachidi", "burro-arachidi", "nocciole", "pistacchi", "anacardi",
+    "semi-sesamo", "senape", "salsa-soia",
   ],
 };
 

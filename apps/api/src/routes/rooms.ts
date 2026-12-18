@@ -51,6 +51,7 @@ import {
   candidateInput,
   compatibilityData,
   constraintsOf,
+  excludedNames,
   createInvite,
   effectiveState,
   findInvite,
@@ -577,13 +578,14 @@ export const roomRoutes = new Hono<AppEnv>()
     const versionIds = rows.map((r) => r.versionId);
     const [compat, cards] = await Promise.all([compatibilityData(db, versionIds), recipeCards(db, versionIds)]);
     const union = aggregateConstraints(members, settings);
+    const names = await excludedNames(db, union);
     let incompatibleCount = 0;
     const out: Suggestion[] = [];
     for (const r of rows) {
       const card = cards.get(r.versionId);
       const ev = items.get(r.id);
       if (!card || !ev) continue;
-      const compatibility = recipeCompatibility(compat.get(r.versionId)!, union);
+      const compatibility = recipeCompatibility(compat.get(r.versionId)!, union, { excludedNames: names });
       if (compatibility.status === "incompatible") {
         incompatibleCount++;
         continue;
@@ -659,7 +661,8 @@ export const roomRoutes = new Hono<AppEnv>()
     // Frozen with the round: who joins later doesn't change its portions or quotes.
     const people = dinersOf(settings, members.length);
     const [compat, cards] = await Promise.all([compatibilityData(db, versionIds), recipeCards(db, versionIds)]);
-    const compatibilities = versionIds.map((v) => recipeCompatibility(compat.get(v)!, union));
+    const names = await excludedNames(db, union);
+    const compatibilities = versionIds.map((v) => recipeCompatibility(compat.get(v)!, union, { excludedNames: names }));
     const refused = versionIds.filter((_, i) => compatibilities[i]!.status === "incompatible").map((v) => cards.get(v)!.title);
     if (refused.length) {
       throw new AppError(422, "VALIDATION_FAILED", `Non va bene per tutti: ${refused.join(", ")}. Toglila dai candidati.`, { fieldErrors: { recipeIds: refused } });

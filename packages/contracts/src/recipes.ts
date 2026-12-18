@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DietaryCheck } from "./dietary.ts";
 import { DecimalString, Id, Limits, ResolutionStatus, Timestamp, Unit } from "./primitives.ts";
 
 export const Difficulty = z.enum(["very_easy", "easy", "medium", "hard", "unknown"]);
@@ -276,6 +277,11 @@ export const RecipeSummary = z.object({
   times: RecipeTimes,
   yield: RecipeYield,
   ingredientCount: z.int().nonnegative(),
+  /**
+   * Against the signed-in person's allergies and avoided foods; null for guests
+   * and without a profile. Shown as a «Contiene: …» badge, never hidden here.
+   */
+  dietary: DietaryCheck.nullable(),
 });
 export type RecipeSummary = z.infer<typeof RecipeSummary>;
 

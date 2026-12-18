@@ -85,7 +85,15 @@ export const searchRoutes = new Hono<AppEnv>()
     type Cand = RankCandidate & { row: BaseRow; why: string[] };
     const strict: Cand[] = [];
     const indicative: Cand[] = [];
+    let dietaryExcludedCount = 0;
     for (const row of rows) {
+      // Allergies and foods the person doesn't eat come before every other filter (spec §13.3
+      // step 2) and are never relaxed. What we can't verify is at most indicative, never strict.
+      const dietary = extras.dietary.get(row.versionId) ?? null;
+      if (dietary?.status === "incompatible") {
+        dietaryExcludedCount++;
+        continue;
+      }
       const ev = items.get(row.id)!;
       const cost = comparable.get(row.id)!;
       const cand: Cand = {
@@ -108,8 +116,10 @@ export const searchRoutes = new Hono<AppEnv>()
         why: [],
       };
       const verdict = classify(cand, options);
-      if (verdict.kind === "strict") strict.push(cand);
-      else if (verdict.kind === "indicative") indicative.push({ ...cand, why: verdict.why });
+      const toCheck = dietary?.status === "unverified" ? [`Da controllare per le tue allergie: ${dietary.notes.join(" ")}`] : [];
+      if (verdict.kind === "strict" && toCheck.length === 0) strict.push(cand);
+      else if (verdict.kind === "strict") indicative.push({ ...cand, why: toCheck });
+      else if (verdict.kind === "indicative") indicative.push({ ...cand, why: [...toCheck, ...verdict.why] });
     }
 
     const rankedStrict = rankCandidates(strict, options);
@@ -142,6 +152,7 @@ export const searchRoutes = new Hono<AppEnv>()
       // Nothing compatible at all is "no results", not "you have seen them all".
       poolExhausted: strict.length > 0 && poolExhausted,
       budgetUnavailable: body.budget !== null && ctx === null,
+      dietaryExcludedCount,
       mode: body.mode,
     };
     c.header("Cache-Control", "private, no-store");

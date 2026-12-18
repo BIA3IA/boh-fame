@@ -3,6 +3,7 @@ import { D, formatNumberIt, scaleFactor } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { DietaryNotice } from "../../components/dietary/Dietary.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
@@ -221,6 +222,8 @@ export function RecipeDetailPage() {
       ) : null}
 
       <Times r={r} />
+
+      <DietaryNotice check={r.dietary} />
 
       <div className={styles.layout}>
         <section aria-labelledby="ingredients-title" className={styles.ingredientsCol}>

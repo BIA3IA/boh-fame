@@ -11,6 +11,7 @@ import f from "../forms.module.css";
 import { useProviderName } from "../account/account.ts";
 import { AccountPanel } from "../account/AccountUI.tsx";
 import { GUEST_NOTICE } from "../pantry/PantriesPage.tsx";
+import { DietarySection } from "./DietarySection.tsx";
 
 const longDate = (iso: string) => new Date(iso).toLocaleDateString("it-IT", { dateStyle: "long" });
 
@@ -62,6 +63,8 @@ export function SettingsPage() {
           </label>
         ))}
       </fieldset>
+
+      <DietarySection />
 
       <h2>I tuoi dati</h2>
       {me.data ? (

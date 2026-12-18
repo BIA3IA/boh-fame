@@ -36,7 +36,7 @@ export function Card({ children, as: Tag = "div" }: { children: ReactNode; as?: 
   return <Tag className={styles.card}>{children}</Tag>;
 }
 
-export function Badge({ children, tone }: { children: ReactNode; tone?: "demo" | "muted" | "success" | "warning" }) {
+export function Badge({ children, tone }: { children: ReactNode; tone?: "demo" | "muted" | "success" | "warning" | "danger" }) {
   return (
     <span className={`${styles.badge} ${styles[tone ?? "muted"]}`}>
       {children}

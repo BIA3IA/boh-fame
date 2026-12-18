@@ -1,3 +1,5 @@
+import { ALLERGEN_LABELS, type Allergen } from "@boh/contracts";
+import { allergensInName, nameMentions } from "../dietary/allergens.ts";
 import { departmentOf } from "../lists/departments.ts";
 
 /**
@@ -12,9 +14,16 @@ export interface RoomConstraintSet {
   diet: Diet | null;
   /** Canonical ingredient ids that must not be in the dish. */
   excludedIngredientIds: string[];
+  /**
+   * Allergens that must not be in the dish. Optional only because rounds frozen
+   * before allergens existed don't have it: missing means none.
+   */
+  allergens?: Allergen[];
 }
 
-export const NO_CONSTRAINTS: RoomConstraintSet = { diet: null, excludedIngredientIds: [] };
+export const NO_CONSTRAINTS: RoomConstraintSet = { diet: null, excludedIngredientIds: [], allergens: [] };
+
+const allergensOf = (c: RoomConstraintSet): Allergen[] => c.allergens ?? [];
 
 const DIET_RANK: Record<Diet, number> = { vegetariano: 1, vegano: 2 };
 
@@ -22,23 +31,33 @@ const DIET_RANK: Record<Diet, number> = { vegetariano: 1, vegano: 2 };
 export function unionConstraints(sets: ReadonlyArray<RoomConstraintSet>): RoomConstraintSet {
   let diet: Diet | null = null;
   const excluded = new Set<string>();
+  const allergens = new Set<Allergen>();
   for (const c of sets) {
     if (c.diet && (!diet || DIET_RANK[c.diet] > DIET_RANK[diet])) diet = c.diet;
     for (const id of c.excludedIngredientIds) excluded.add(id);
+    for (const a of allergensOf(c)) allergens.add(a);
   }
-  return { diet, excludedIngredientIds: [...excluded].sort() };
+  return { diet, excludedIngredientIds: [...excluded].sort(), allergens: [...allergens].sort() };
 }
 
 export function sameConstraints(a: RoomConstraintSet, b: RoomConstraintSet): boolean {
   const x = unionConstraints([a]);
   const y = unionConstraints([b]);
-  return x.diet === y.diet && x.excludedIngredientIds.join(",") === y.excludedIngredientIds.join(",");
+  return x.diet === y.diet && x.excludedIngredientIds.join(",") === y.excludedIngredientIds.join(",") && allergensOf(x).join(",") === allergensOf(y).join(",");
 }
 
-export const isEmptyConstraints = (c: RoomConstraintSet) => c.diet === null && c.excludedIngredientIds.length === 0;
+export const isEmptyConstraints = (c: RoomConstraintSet) => c.diet === null && c.excludedIngredientIds.length === 0 && allergensOf(c).length === 0;
 
-/** Editorial: animal products that are not vegetarian / not vegan (by canonical key). */
-export function violatesDiet(ingredientKey: string | null, diet: Diet): boolean {
+const NOT_VEGETARIAN: readonly Allergen[] = ["pesce", "crostacei", "molluschi"];
+const NOT_VEGAN: readonly Allergen[] = [...NOT_VEGETARIAN, "uova", "lattosio"];
+
+/**
+ * Editorial: animal products that are not vegetarian / not vegan, by canonical
+ * key and, when known, by the ingredient's allergens (fish is never vegetarian,
+ * eggs and dairy never vegan, wherever the shop shelves them).
+ */
+export function violatesDiet(ingredientKey: string | null, diet: Diet, allergens: ReadonlyArray<Allergen> = []): boolean {
+  if (allergens.some((a) => (diet === "vegano" ? NOT_VEGAN : NOT_VEGETARIAN).includes(a))) return true;
   if (!ingredientKey) return false;
   const dept = departmentOf(ingredientKey);
   if (dept === "carne_pesce") return true;
@@ -56,6 +75,18 @@ export interface CompatibilityLine {
   optional: boolean;
   /** Lines in an alternative group can be swapped, so a hit there is only "to check". */
   alternativeGroup: string | null;
+  /**
+   * Allergens of the catalogue ingredient. `null` or missing: not reviewed, so
+   * unknown. Lines with no catalogue ingredient are read by their words.
+   */
+  allergens?: ReadonlyArray<Allergen> | null;
+  /** "May contain" (olio di semi: maybe peanut): never a proof of safety. */
+  mayContain?: ReadonlyArray<Allergen>;
+  /**
+   * The line as the recipe writes it, when it says more than the catalogue
+   * ingredient ("olio di arachidi" for olio di semi). Its words add allergens.
+   */
+  text?: string;
 }
 
 export interface CompatibilityRecipe {
@@ -69,39 +100,97 @@ export interface Compatibility {
   status: CompatibilityStatus;
   /** Plain Italian reasons, without naming who asked for the constraint. */
   notes: string[];
+  /** What was found, for a «Contiene: …» badge: allergen labels and avoided ingredients, no duplicates. */
+  contains: string[];
+}
+
+export interface CompatibilityOptions {
+  /**
+   * Names of the excluded ingredients, to recognise them in lines with no
+   * catalogue ingredient ("coriandolo fresco"). Without them such a line is
+   * only "to check".
+   */
+  excludedNames?: ReadonlyArray<{ id: string; name: string }>;
 }
 
 /**
- * Compatibility of a recipe with the room's hard constraints (spec §9.7):
- * a required ingredient that violates them makes the recipe incompatible; an
- * optional or alternative one, an unrecognised ingredient or a diet that the
- * recipe does not declare leave it "to check", never "compatible".
+ * Compatibility of a recipe with hard constraints (spec §9.7): a required
+ * ingredient that violates them makes the recipe incompatible; an optional or
+ * alternative one, a "may contain", an unrecognised ingredient or a diet that
+ * the recipe does not declare leave it "to check", never "compatible".
  */
-export function recipeCompatibility(recipe: CompatibilityRecipe, c: RoomConstraintSet): Compatibility {
+export function recipeCompatibility(recipe: CompatibilityRecipe, c: RoomConstraintSet, options: CompatibilityOptions = {}): Compatibility {
   const excluded = new Set(c.excludedIngredientIds);
+  const banned = new Set(allergensOf(c));
+  const excludedNames = (options.excludedNames ?? []).filter((n) => excluded.has(n.id));
   const notes: string[] = [];
+  const contains: string[] = [];
+  const found = (what: string) => {
+    if (!contains.includes(what)) contains.push(what);
+  };
   let incompatible = false;
   let unverified = false;
-  const hit = (line: CompatibilityLine) =>
-    (line.ingredientId !== null && excluded.has(line.ingredientId)) || (c.diet !== null && violatesDiet(line.ingredientKey, c.diet));
+  let unknownLines = 0;
+  let firstUnknown = "";
+  let unreviewed: string | null = null;
 
   for (const line of recipe.lines) {
-    if (!hit(line)) continue;
-    if (line.optional || line.alternativeGroup) {
-      unverified = true;
-      notes.push(`Senza «${line.name}»: è facoltativo o ha un'alternativa.`);
+    const resolved = line.ingredientId !== null;
+    const named = allergensInName(line.text ? `${line.name} ${line.text}` : line.name);
+    // Allergens this line surely has, and those it may have.
+    let sure: Allergen[];
+    const maybe = new Set<Allergen>();
+    if (resolved) {
+      const declared = named.declaredFree;
+      sure = [...new Set([...(line.allergens ?? []), ...named.contains])].filter((a) => !declared.includes(a));
+      for (const a of line.allergens ?? []) if (declared.includes(a)) maybe.add(a);
+      for (const a of line.mayContain ?? []) maybe.add(a);
     } else {
-      incompatible = true;
-      notes.push(`Contiene «${line.name}».`);
+      sure = named.contains;
+      for (const a of named.declaredFree) maybe.add(a);
+    }
+
+    const hits: string[] = [];
+    if (resolved && excluded.has(line.ingredientId!)) hits.push(line.name);
+    if (!resolved) for (const n of excludedNames) if (nameMentions(line.name, n.name)) hits.push(n.name);
+    for (const a of sure) if (banned.has(a)) hits.push(ALLERGEN_LABELS[a]);
+    const dietHit = c.diet !== null && violatesDiet(line.ingredientKey, c.diet, sure);
+
+    if (hits.length > 0 || dietHit) {
+      if (line.optional || line.alternativeGroup) {
+        unverified = true;
+        notes.push(`Senza «${line.name}»: è facoltativo o ha un'alternativa.`);
+      } else {
+        incompatible = true;
+        for (const h of hits) found(h);
+        const what = hits.filter((h) => h !== line.name);
+        notes.push(what.length ? `Contiene «${line.name}» (${what.join(", ")}).` : `Contiene «${line.name}».`);
+      }
+      continue;
+    }
+    const doubtful = [...maybe].filter((a) => banned.has(a));
+    if (doubtful.length > 0) {
+      unverified = true;
+      notes.push(`«${line.name}» può contenere ${doubtful.map((a) => ALLERGEN_LABELS[a]).join(", ")}: controlla l'etichetta.`);
+      continue;
+    }
+    if (!resolved) {
+      unknownLines++;
+      if (unknownLines === 1) firstUnknown = line.name;
+    } else if (banned.size > 0 && (line.allergens === null || line.allergens === undefined)) {
+      unreviewed ??= line.name;
     }
   }
+
   if (!incompatible) {
-    if (excluded.size > 0 || c.diet) {
-      const unknown = recipe.lines.filter((l) => l.ingredientId === null);
-      if (unknown.length > 0) {
-        unverified = true;
-        notes.push(unknown.length === 1 ? `Un ingrediente non è riconosciuto: «${unknown[0]!.name}».` : `${unknown.length} ingredienti non sono riconosciuti.`);
-      }
+    const active = excluded.size > 0 || banned.size > 0 || c.diet !== null;
+    if (active && unknownLines > 0) {
+      unverified = true;
+      notes.push(unknownLines === 1 ? `Un ingrediente non è riconosciuto: «${firstUnknown}».` : `${unknownLines} ingredienti non sono riconosciuti.`);
+    }
+    if (unreviewed !== null) {
+      unverified = true;
+      notes.push(`Non sappiamo ancora gli allergeni di «${unreviewed}».`);
     }
     if (c.diet === "vegano" && !recipe.attributes.includes("vegano")) {
       unverified = true;
@@ -111,5 +200,5 @@ export function recipeCompatibility(recipe: CompatibilityRecipe, c: RoomConstrai
       notes.push("La ricetta non dice di essere vegetariana.");
     }
   }
-  return { status: incompatible ? "incompatible" : unverified ? "unverified" : "compatible", notes };
+  return { status: incompatible ? "incompatible" : unverified ? "unverified" : "compatible", notes, contains };
 }

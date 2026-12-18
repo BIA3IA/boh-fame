@@ -64,6 +64,13 @@
       "when": 1797600419451,
       "tag": "0008_public-recipes",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797604786280,
+      "tag": "0009_allergies",
+      "breakpoints": true
     }
   ]
 }

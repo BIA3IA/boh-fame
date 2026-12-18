@@ -63,3 +63,7 @@
 .warning {
   color: var(--warning);
 }
+
+.danger {
+  color: var(--danger);
+}
