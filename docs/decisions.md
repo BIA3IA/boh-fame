@@ -1020,3 +1020,13 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   same-origin (`Sec-Fetch-Site`). Prima il server locale aperto da un altro indirizzo (un
   proxy di anteprima, `localhost`) rifiutava ogni POST con «Richiesta non consentita da questa
   origine». In produzione non c'è il proxy di Vite: non cambia niente.
+
+## Gruppi: una voce sola, niente storico delle stanze (18/12/2026)
+
+- Voto e ruota sono due modi della stessa pagina: nella barra in alto «Gruppi» è un link diretto
+  a `/gruppi` («Boh, decidiamo insieme»), senza tendina. La ruota si sceglie nella pagina. Dalla
+  home resta `/gruppi?modo=ruota`.
+- «Le tue stanze» mostrava anche quelle chiuse o scadute: la proprietaria non le vuole. Restano
+  solo le stanze ancora aperte, per rientrarci.
+- «Crea la stanza» sta a destra in fondo al modulo, con la spiegazione a sinistra.
+- Tolta la pastiglia «Nessuna dispensa condivisa senza il tuo ok» sotto il titolo.

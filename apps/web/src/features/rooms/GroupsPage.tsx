@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
-import { Badge, PageHeader } from "../../components/ui/Page.tsx";
+import { PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { ensureGuestSession, queryKeys } from "../../lib/queries.ts";
@@ -118,12 +118,13 @@ function CreateRoom() {
           </div>
         </div>
         {create.error ? <ErrorState error={create.error} /> : null}
-        <div>
+        {/* The hint on the left, the button on the right, where the form ends (the owner's choice). */}
+        <div className={styles.createFoot}>
+          <p className={f.hint}>Riceverai un link da mandare agli altri. Nessuno deve registrarsi: basta un nome.</p>
           <Button type="submit" size="large" disabled={create.isPending}>
             {create.isPending ? "Un attimo…" : mode === "wheel" ? "Crea la ruota" : "Crea la stanza"}
           </Button>
         </div>
-        <p className={f.hint}>Riceverai un link da mandare agli altri. Nessuno deve registrarsi: basta un nome.</p>
       </form>
     </section>
   );
@@ -177,21 +178,20 @@ function JoinByCode() {
   );
 }
 
-function MyRooms() {
+/** The rooms still open, to get back in. Closed and expired ones aren't listed: no history here. */
+function OpenRooms() {
   const rooms = useQuery(roomsQuery);
   if (rooms.error && !(rooms.error instanceof ApiError && rooms.error.status === 401)) return <ErrorState error={rooms.error} onRetry={() => void rooms.refetch()} />;
-  const items = rooms.data ?? [];
-  if (items.length === 0) return null;
-  const open = items.filter((r) => r.state !== "closed" && r.state !== "expired");
-  const past = items.filter((r) => r.state === "closed" || r.state === "expired");
+  const open = (rooms.data ?? []).filter((r) => r.state !== "closed" && r.state !== "expired");
+  if (open.length === 0) return null;
   return (
     <section aria-labelledby="mine-title" className={styles.mine}>
       <h2 id="mine-title" className={styles.panelTitle}>
-        Le tue stanze
+        {open.length === 1 ? "La tua stanza aperta" : "Le tue stanze aperte"}
       </h2>
       <ul className={styles.roomList}>
-        {[...open, ...past].map((r) => (
-          <li key={r.id} className={styles.roomItem} data-finished={r.state === "closed" || r.state === "expired" ? "true" : undefined}>
+        {open.map((r) => (
+          <li key={r.id} className={styles.roomItem}>
             <span className={styles.roomIcon} aria-hidden="true" data-mode={r.mode}>
               <ModeIcon mode={r.mode} size={22} still />
             </span>
@@ -202,7 +202,7 @@ function MyRooms() {
               <span className={styles.roomMeta}>
                 {MODE_LABELS[r.mode]} · {people(r.memberCount)}
                 {r.role === "host" ? " · la gestisci tu" : ""}
-                {r.state !== "closed" && r.state !== "expired" ? ` · ${expiryLabel(r.expiresAt)}` : ""}
+                {` · ${expiryLabel(r.expiresAt)}`}
               </span>
             </span>
             <span className={styles.stateBadge} data-state={r.state}>
@@ -218,16 +218,12 @@ function MyRooms() {
 export function GroupsPage() {
   return (
     <>
-      <PageHeader title="Boh, decidiamo insieme" lead="Una stanza, un link da mandare nel gruppo e in pochi minuti sapete cosa cucinare. Nessuno deve registrarsi.">
-        <p className={styles.heroBadges}>
-          <Badge>Nessuna dispensa condivisa senza il tuo ok</Badge>
-        </p>
-      </PageHeader>
+      <PageHeader title="Boh, decidiamo insieme" lead="Una stanza, un link da mandare nel gruppo e in pochi minuti sapete cosa cucinare. Nessuno deve registrarsi." />
       <div className={styles.groupsGrid}>
         <CreateRoom />
         <div className={styles.stack}>
           <JoinByCode />
-          <MyRooms />
+          <OpenRooms />
         </div>
       </div>
     </>
