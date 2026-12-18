@@ -1,4 +1,5 @@
-/* URL import (spec §8): paste + progress on the left, curated selection on the right. */
+/* URL import (spec §8, issue #31): one link + progress + last imports on the left; where links
+   come from and «Scrivila tu» on the right. */
 .grid {
   display: grid;
   gap: var(--space-5);
@@ -8,6 +9,7 @@
 @media (min-width: 960px) {
   .grid {
     grid-template-columns: minmax(0, 1fr) 360px;
+    gap: var(--space-6);
   }
 }
 
@@ -19,6 +21,10 @@
   min-width: 0;
 }
 
+.side {
+  gap: var(--space-6);
+}
+
 .cardTitle {
   display: block;
   font-size: 1.25rem;
@@ -27,7 +33,7 @@
   margin: 0 0 var(--space-1);
 }
 
-.paste,
+.linkForm,
 .panel,
 .ownCard {
   background: var(--surface);
@@ -40,81 +46,68 @@
 }
 
 @media (min-width: 600px) {
-  .paste,
+  .linkForm,
   .panel {
     padding: var(--space-5);
   }
 }
 
-.textarea {
-  padding: var(--space-3);
-  min-height: 8.5rem;
-  line-height: 1.5;
-  resize: vertical;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.9375rem;
+.linkForm .cardTitle {
+  margin: 0;
 }
 
-.pasteFoot {
+/* One line: the field takes the room, the button keeps its size; on a phone they stack. */
+.linkRow {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: var(--space-3);
-  flex-wrap: wrap;
+  align-items: stretch;
 }
 
-/* Curated selection: the one warm, inviting block of the page. */
-.selection {
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--radius-m);
-  padding: var(--space-5) var(--space-4);
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-  background: var(--surface);
+.linkInput {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 520px) {
+  .linkRow {
+    flex-direction: column;
+  }
+}
+
+/* «Scrivila tu»: zucca border, as the owner asked (docs/design.md, «Zucca»). */
+.ownCard {
+  border: 2px solid var(--accent-fill);
+}
+
+/* Where links come from: list rows with thin rules (design rule 5), with room between them. */
+.sourceList {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
 }
 
-.eyebrow {
-  margin: 0;
-  color: var(--accent);
-  font-weight: 650;
-  font-size: 0.8125rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.selectionText {
-  margin: 0;
-}
-
-.selectionButton {
-  width: 100%;
-  margin-top: var(--space-2);
-}
-
-.details summary {
-  cursor: pointer;
-  color: var(--primary);
-  font-weight: 650;
-  min-height: var(--tap);
+.sourceRow {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--border);
 }
 
-.selectionList {
+.sourceRow:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+.sourceRow p {
   margin: 0;
-  padding: 0 0 0 var(--space-4);
-  columns: 2;
-  column-gap: var(--space-4);
-  font-size: 0.9375rem;
-  color: var(--text-muted);
 }
 
-.selectionList li {
-  break-inside: avoid;
-  margin-bottom: 2px;
+.sourceRowName {
+  font-size: 1rem;
+  font-weight: 650;
+  margin: 0;
 }
 
 .fineprint {
@@ -287,36 +280,74 @@
   }
 }
 
-/* Recent batches */
-.sectionTitle {
-  font-size: 1.125rem;
-}
-
-.recentList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
+/* Imports with work left: rows with thin rules, each a link back to its batch. */
+.pending {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-2);
 }
 
-.recentLink {
+.pendingList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pendingList li {
+  border-top: 1px solid var(--border);
+}
+
+.pendingList li:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+.pendingLink {
   display: flex;
-  flex-direction: column;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  background: var(--surface);
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  min-height: var(--tap);
+  padding: var(--space-3) 0;
   color: var(--text);
   text-decoration: none;
 }
 
-.recentLink:hover {
-  border-color: var(--primary);
+.pendingLink:hover .pendingTitle {
+  text-decoration: underline;
 }
 
-.recentTitle {
+.pendingTitle {
+  color: var(--primary);
   font-weight: 650;
+}
+
+/* The last imported recipes: catalog cards (RecipeCard). */
+.sectionTitle {
+  font-size: 1.125rem;
+  margin: 0;
+}
+
+.recent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.recentHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.seeAll {
+  font-weight: 650;
+  min-height: var(--tap);
+  display: inline-flex;
+  align-items: center;
 }
 
 /* Draft review */

@@ -81,6 +81,7 @@ const GATED: Array<[string, string, unknown?]> = [
   ["DELETE", `/favorites/${ID}`],
   // Imports and drafts
   ["GET", "/recipe-imports"],
+  ["GET", "/recipe-imports/recipes"],
   ["POST", "/recipe-imports", { urls: ["https://www.giallozafferano.it/ricette/Prova.html"] }],
   ["GET", `/recipe-imports/${ID}`],
   ["POST", `/recipe-imports/${ID}/cancel`, {}],

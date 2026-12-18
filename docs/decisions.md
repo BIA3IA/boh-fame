@@ -1141,6 +1141,33 @@ com'era, lo scostamento è annotato qui.
 - «Crea la stanza» sta a destra in fondo al modulo, con la spiegazione a sinistra.
 - Tolta la pastiglia «Nessuna dispensa condivisa senza il tuo ok» sotto il titolo.
 
+## Importa: un link alla volta, le ultime importate a card (18/12/2026)
+
+Richiesta della proprietaria (issue #31) per `/importa`:
+
+- **Un link alla volta.** Al posto del riquadro grande per tanti link (spec §8.1: «fino a 20 link
+  per volta») c'è un campo su una riga con «Importa». Un incollato con più link separati da spazi
+  dice «Un link alla volta» e non parte. L'API non cambia: accetta ancora fino a 20 link per lotto,
+  e il percorso «Controlla e salva» del singolo link resta quello di prima.
+- **Le fonti, una per blocco.** «Da dove si importa» elenca le fonti attive (GialloZafferano,
+  TikTok, …) come righe con più spazio tra l'una e l'altra, ognuna con dove trovare il link; in
+  fondo «Altri siti» rimanda a «Scrivila tu». Prima erano una frase sola sotto il campo.
+- **Via «Non sai da dove partire».** La pagina non offre più le selezioni consigliate. Restano
+  l'API (`GET /recipe-imports/selections`, `POST /recipe-imports` con `selection`) e i dati delle
+  selezioni; un lotto già partito da una selezione si rilegge ancora dal suo link.
+- **Le ultime importate a card.** Al posto di «Importazioni recenti» (l'elenco dei lotti) ci sono
+  le card delle ultime 3 ricette importate dall'account, le stesse del catalogo (`RecipeCard`), con
+  «Vedi tutte» se sono di più. Nuova rotta `GET /recipe-imports/recipes?limit=3`
+  (`ImportedRecipeList`: le card e il totale): le ricette dell'account con un indirizzo d'origine,
+  dalla più recente. Le bozze non bastano perché la pulizia le cancella. «Vedi tutte» porta a
+  «Boh, tutte le ricette» con «Le mie» (`/ricette?mie=1`), che mostra anche quelle scritte a mano:
+  un filtro per le sole importate non c'è ancora.
+- **«Da finire».** Senza l'elenco dei lotti, una bozza non ancora salvata (o una pagina ancora da
+  leggere) non si ritroverebbe più dopo aver lasciato la pagina, e la pulizia la cancellerebbe.
+  Sopra le card restano quindi, come righe, solo i lotti con qualcosa da controllare o ancora in
+  corso, ognuno con il link al suo avanzamento. Quelli finiti non compaiono.
+- **«Scrivila tu» con il bordo zucca**, come chiesto: eccezione annotata in `docs/design.md`.
+
 ## Sorprendimi personale e senza fine (18/12/2026)
 
 La proprietaria: «Sorprendimi come funziona? Non mostra sempre uguale no? C'è un algoritmo che
