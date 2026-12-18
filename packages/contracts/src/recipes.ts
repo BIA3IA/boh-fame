@@ -191,40 +191,55 @@ const uniqueArray = <T extends z.ZodType>(item: T, max: number) =>
 
 const minutes = z.int().nonnegative().max(10_080).nullable();
 
+const recipeFields = {
+  title: z.string().trim().min(1).max(Limits.title),
+  description: nullableText(RecipeLimits.description),
+  yield: RecipeYield,
+  times: z.object({
+    prepMinutes: minutes,
+    cookMinutes: minutes,
+    restMinutes: minutes,
+    activeMinutes: minutes,
+    totalMinutes: minutes,
+    totalIsDerived: z.boolean(),
+  }),
+  difficulty: Difficulty,
+  categories: uniqueArray(Category, 8),
+  occasions: uniqueArray(Occasion, 10),
+  attributes: uniqueArray(Attribute, 10),
+  ingredients: z.array(IngredientLineInput).min(1, "Serve almeno un ingrediente").max(RecipeLimits.ingredientLines),
+  steps: z.array(StepInput).max(RecipeLimits.steps),
+};
+
+function checkRecipe(r: { yield: z.infer<typeof RecipeYield>; ingredients: { alternativeGroup?: string | null }[] }, ctx: z.RefinementCtx) {
+  if (r.yield.kind === "unknown" && r.yield.value !== null)
+    ctx.addIssue({ code: "custom", path: ["yield", "value"], message: "Una resa ignota non ha valore" });
+  if (r.yield.kind !== "unknown" && r.yield.value !== null && Number(r.yield.value) <= 0)
+    ctx.addIssue({ code: "custom", path: ["yield", "value"], message: "La resa deve essere positiva" });
+  const groups = new Map<string, number>();
+  for (const l of r.ingredients) if (l.alternativeGroup) groups.set(l.alternativeGroup, (groups.get(l.alternativeGroup) ?? 0) + 1);
+  for (const [g, n] of groups)
+    if (n < 2) ctx.addIssue({ code: "custom", path: ["ingredients"], message: `Il gruppo di alternative "${g}" ha una sola opzione` });
+}
+
 /** Body of a manual recipe or of a new revision (spec §20.3). */
-export const RecipeInput = z
-  .object({
-    title: z.string().trim().min(1).max(Limits.title),
-    description: nullableText(RecipeLimits.description),
-    yield: RecipeYield,
-    times: z.object({
-      prepMinutes: minutes,
-      cookMinutes: minutes,
-      restMinutes: minutes,
-      activeMinutes: minutes,
-      totalMinutes: minutes,
-      totalIsDerived: z.boolean(),
-    }),
-    difficulty: Difficulty,
-    categories: uniqueArray(Category, 8),
-    occasions: uniqueArray(Occasion, 10),
-    attributes: uniqueArray(Attribute, 10),
-    ingredients: z.array(IngredientLineInput).min(1, "Serve almeno un ingrediente").max(RecipeLimits.ingredientLines),
-    steps: z.array(StepInput).max(RecipeLimits.steps),
-  })
-  .superRefine((r, ctx) => {
-    if (r.yield.kind === "unknown" && r.yield.value !== null)
-      ctx.addIssue({ code: "custom", path: ["yield", "value"], message: "Una resa ignota non ha valore" });
-    if (r.yield.kind !== "unknown" && r.yield.value !== null && Number(r.yield.value) <= 0)
-      ctx.addIssue({ code: "custom", path: ["yield", "value"], message: "La resa deve essere positiva" });
-    const groups = new Map<string, number>();
-    for (const l of r.ingredients) if (l.alternativeGroup) groups.set(l.alternativeGroup, (groups.get(l.alternativeGroup) ?? 0) + 1);
-    for (const [g, n] of groups)
-      if (n < 2) ctx.addIssue({ code: "custom", path: ["ingredients"], message: `Il gruppo di alternative "${g}" ha una sola opzione` });
-  });
+export const RecipeInput = z.object(recipeFields).superRefine(checkRecipe);
 export type RecipeInput = z.input<typeof RecipeInput>;
 /** RecipeInput after validation (empty strings normalized to null). */
 export type RecipeInputParsed = z.output<typeof RecipeInput>;
+
+/**
+ * An import draft while it is being reviewed: like RecipeInput, but the title and
+ * the ingredients may still be missing (spec §8.5, «bozza incompleta»).
+ */
+export const DraftRecipeInput = z
+  .object({
+    ...recipeFields,
+    title: z.string().trim().max(Limits.title),
+    ingredients: z.array(IngredientLineInput).max(RecipeLimits.ingredientLines),
+  })
+  .superRefine(checkRecipe);
+export type DraftRecipeInput = z.input<typeof DraftRecipeInput>;
 
 /** POST /recipes: the recipe itself plus who can read it (private unless asked). */
 export const CreateRecipeRequest = z.intersection(RecipeInput, z.object({ visibility: OwnRecipeVisibility.default("private") }));

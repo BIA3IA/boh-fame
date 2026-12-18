@@ -102,6 +102,8 @@ const draft: RecipeDraft = {
   importedAt: new Date().toISOString(),
   batchId: BATCH,
   video: null,
+  transcript: null,
+  videoUpload: null,
 };
 
 const videoDraft: RecipeDraft = {

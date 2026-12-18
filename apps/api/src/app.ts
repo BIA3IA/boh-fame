@@ -9,6 +9,8 @@ import { authRoutes } from "./routes/auth.ts";
 import { metaRoutes } from "./routes/catalog-meta.ts";
 import { cookingRoutes } from "./routes/cooking.ts";
 import { importRoutes } from "./routes/imports.ts";
+import { transcriptRoutes } from "./routes/transcripts.ts";
+import { HttpTranscriberClient } from "./import/transcriber-client.ts";
 import { listRoutes } from "./routes/lists.ts";
 import { pantryRoutes } from "./routes/pantries.ts";
 import { placeRoutes } from "./routes/places.ts";
@@ -26,7 +28,8 @@ import { requireSameOrigin } from "./security/origin.ts";
 import { limitMutations, RateLimiter } from "./security/rate-limit.ts";
 import { loadSession } from "./security/session.ts";
 
-export function createApp(deps: Deps) {
+export function createApp(input: Deps) {
+  const deps: Deps = { ...input, transcriber: input.transcriber !== undefined ? input.transcriber : defaultTranscriber(input.config) };
   const log = createLogger(deps.config.LOG_LEVEL);
   const app = new Hono<AppEnv>();
   const rateLimiter = deps.rateLimiter ?? new RateLimiter();
@@ -89,6 +92,7 @@ export function createApp(deps: Deps) {
   api.route("/", pantryRoutes);
   api.route("/", recipeRoutes);
   api.route("/", importRoutes);
+  api.route("/", transcriptRoutes);
   api.route("/", metaRoutes);
   api.route("/", priceRoutes);
   api.route("/", placeRoutes(createPlaces(deps)));
@@ -108,6 +112,13 @@ export function createApp(deps: Deps) {
   });
 
   return app;
+}
+
+/** The transcriber on the internal network, when «Aggiungi il video» is on. */
+export function defaultTranscriber(config: Deps["config"]): HttpTranscriberClient | null {
+  return config.TRANSCRIBE_ENABLED && config.TRANSCRIBER_URL && config.TRANSCRIBER_TOKEN
+    ? new HttpTranscriberClient(config.TRANSCRIBER_URL, config.TRANSCRIBER_TOKEN)
+    : null;
 }
 
 /** «Negozi vicini»: one client per app, so the one-request-per-second limit of Nominatim holds. */
