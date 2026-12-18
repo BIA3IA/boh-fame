@@ -112,7 +112,7 @@ export function Shell() {
       </main>
       <footer className={styles.footer}>
         <p className={styles.footerTag}>
-          <LogoMark className={styles.footerMark} size={24} motion="still" />
+          <LogoMark size={28} motion="still" />
           <span>Il difficile non è cucinare. È decidere cosa.</span>
         </p>
         <p className={styles.footerLinks}>
