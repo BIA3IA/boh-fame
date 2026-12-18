@@ -53,8 +53,11 @@ export type RoomBudget = z.output<typeof RoomBudget>;
 
 /** Host-only settings (spec §14.2): portions, budget, store and represented diners. */
 export const RoomSettings = z.object({
-  /** Diners, independent from voters (spec §14.1). */
-  people: z.int().min(1).max(50).default(2),
+  /**
+   * Diners, independent from voters (spec §14.1). `null`: as many as the room's active members,
+   * following who joins; a number is the host's own count and stays (docs/decisions.md).
+   */
+  people: z.int().min(1).max(50).nullable().default(null),
   maxTotalMinutes: z.int().positive().max(1440).nullable().default(null),
   salesContextId: Id.nullable().default(null),
   budget: RoomBudget.nullable().default(null),
@@ -69,7 +72,7 @@ export const RoomCreate = z.object({
   name: roomName,
   displayName: memberName,
   mode: RoomMode.default("vote"),
-  settings: RoomSettings.default({ people: 2, maxTotalMinutes: null, salesContextId: null, budget: null, representedGuestConstraints: { diet: null, excludedIngredientIds: [] } }),
+  settings: RoomSettings.default({ people: null, maxTotalMinutes: null, salesContextId: null, budget: null, representedGuestConstraints: { diet: null, excludedIngredientIds: [] } }),
   constraints: RoomConstraints.default({ diet: null, excludedIngredientIds: [] }),
 });
 export type RoomCreate = z.input<typeof RoomCreate>;
@@ -313,7 +316,9 @@ export const RoomView = z.object({
   }),
   members: z.array(RoomMember),
   settings: z.object({
+    /** Diners now: the host's number, or the active members when `peopleFixed` is false. */
     people: z.int().positive(),
+    peopleFixed: z.boolean(),
     maxTotalMinutes: z.int().positive().nullable(),
     salesContextId: Id.nullable(),
     storeName: z.string().nullable(),

@@ -960,3 +960,18 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   ora è «Cosa mangiamo» seguito dal fumetto del logo: la padella e il «?» che saltano fanno da
   punto di domanda. Per i lettori di schermo il titolo è «Cosa mangiamo?». Resta la frase «Il
   difficile non è cucinare. È decidere cosa.».
+
+## Nelle stanze le persone a tavola seguono chi entra (18/12/2026)
+
+- **Prima** (spec §14.2): chi creava una stanza diceva subito «Quante persone mangiano?» (4 di
+  partenza). La proprietaria si chiedeva a cosa servisse, visto che le porzioni si cambiano poi
+  nella ricetta.
+- **A cosa serve**: durante il voto ogni piatto mostra costo e spesa per quel numero di persone, e
+  il budget della stanza si controlla su quel numero. Serve un numero unico per tutti.
+- **Ora**: il modulo non lo chiede più. Il numero segue da solo quante persone sono nella stanza
+  (`settings.people = null`). Chi ha creato la stanza può fissarlo dalle impostazioni, togliendo la
+  spunta da «Come chi è nella stanza»: da lì resta quel numero. Serve anche quando a tavola c'è chi
+  non entra nella stanza: gli «altri a tavola che non votano» portano solo vincoli, non un numero. Un round in corso tiene il numero di quando
+  è partito: chi entra durante il voto conta dal round dopo. Nella ruota non
+  c'è un round: la lista usa il numero del momento in cui si aggiunge il piatto. Le stanze create prima hanno già un
+  numero e restano fisse.

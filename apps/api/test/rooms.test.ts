@@ -70,6 +70,28 @@ const vote = (c: Client, roundId: string, candidateId: string, value: "yes" | "m
   c.req("PUT", `/rounds/${roundId}/votes/${candidateId}`, { value, expectedVoteVersion });
 
 describe("rooms: creation, invites and roles (spec §14.2–14.3, §23.2)", () => {
+  it("without a count the diners follow who joins; a round freezes them; the host's number stays", async () => {
+    const [a, b, c] = [await person(), await person(), await person()];
+    const created = await createRoom(a);
+    const id = created.room.id;
+    expect(created.room.settings).toMatchObject({ people: 1, peopleFixed: false });
+    expect((await join(b, created.inviteToken, "Bruno")).status).toBe(200);
+    expect((await get(a, id)).settings).toMatchObject({ people: 2, peopleFixed: false });
+
+    const started = await startRound(a, id, ["carbonara"]);
+    expect(started.round?.snapshot.people).toBe(2);
+    // Someone joining during the vote counts from the next round, not this one.
+    expect((await join(c, created.inviteToken, "Carla")).status).toBe(200);
+    const during = await get(a, id);
+    expect(during.settings.people).toBe(3);
+    expect(during.round?.snapshot.people).toBe(2);
+
+    // The host's own number replaces the count and no longer moves.
+    const fixed = await a.req("PATCH", `/rooms/${id}`, { expectedVersion: during.version, settings: { people: 6 } });
+    expect(fixed.status, JSON.stringify(fixed.json)).toBe(200);
+    expect((fixed.json as RoomView).settings).toMatchObject({ people: 6, peopleFixed: true });
+  });
+
   it("AC-36: the creator is host; a guest joins with the token and is never promoted", async () => {
     const a = await person();
     const created = await createRoom(a, { name: "Pizza?" });
