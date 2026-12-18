@@ -41,12 +41,15 @@ test("TikTok link → the saved video is heard → its words fill the empty fiel
   await expect(ingredients).toHaveValue(/30 g di burro/);
   await expect(page.getByLabel("Procedimento, un passaggio per riga")).toHaveValue(/Cuocete gli spaghetti in acqua salata/);
 
+  // The caption gave no title: a name of its own, so runs never share one (decide.spec.ts compares titles).
+  await page.getByLabel("Titolo").fill(`Pasta al limone E2E ${RUN}`);
+
   // Numbers heard are never confirmed by themselves.
   await page.getByRole("button", { name: "Salva nel catalogo" }).click();
   await expect(page.getByRole("alert")).toContainText("spunta «Ho controllato»");
   await page.getByRole("checkbox", { name: "Ho controllato dosi e tempi sentiti nel video" }).check();
   await page.getByRole("button", { name: "Salva nel catalogo" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: /Ricetta di @cuoca\.e2e/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: `Pasta al limone E2E ${RUN}` })).toBeVisible();
   const saved = page.getByRole("region", { name: "Ingredienti" });
   await expect(saved.getByRole("listitem").filter({ hasText: /160\s*g\s*spaghetti/ })).toBeVisible();
   await expect(saved.getByRole("textbox", { name: "Per quante persone?" })).toHaveValue("2");

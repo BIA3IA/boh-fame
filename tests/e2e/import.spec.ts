@@ -36,7 +36,8 @@ test("import → review → commit: an imported recipe is public, credits its so
   await page.getByRole("button", { name: "Salva nel catalogo" }).click();
 
   await expect(page.getByRole("heading", { level: 1, name: "Pasta al pomodoro della E2E" })).toBeVisible();
-  await expect(page.getByText(/Da GialloZafferano · Autrice E2E · ricetta originale · importata da te/)).toBeVisible();
+  // Under the title the credit is short; the link is in «Fonte e crediti» at the end.
+  await expect(page.getByText(/Da GialloZafferano · Autrice E2E · importata da te/)).toBeVisible();
   await expect(page.getByText("Pubblica", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "ricetta originale" })).toHaveAttribute("href", RECIPE);
   await expect(page.getByRole("heading", { level: 3, name: "Il sugo" })).toBeVisible();
@@ -61,6 +62,8 @@ test("import → review → commit: an imported recipe is public, credits its so
   const notice = otherPage.getByRole("alert").filter({ hasText: "C'è già" });
   await expect(notice).toBeVisible();
   await notice.getByRole("link", { name: "apri la ricetta" }).click();
-  await expect(otherPage).toHaveURL(new RegExp(`${new URL(recipeUrl).pathname}$`));
+  // The notice links /ricette/<id>; the page may add its slug.
+  const recipeId = new URL(recipeUrl).pathname.split("/")[2];
+  await expect(otherPage).toHaveURL(new RegExp(`/ricette/${recipeId}(/[\\w-]+)?$`));
   await other.close();
 });
