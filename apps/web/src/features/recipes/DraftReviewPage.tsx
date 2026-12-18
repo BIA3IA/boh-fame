@@ -6,7 +6,7 @@ import { ButtonLink } from "../../components/ui/Button.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
-import { draftQuery, queryKeys } from "../../lib/queries.ts";
+import { draftQuery, importBatchQuery, queryKeys } from "../../lib/queries.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import styles from "./import.module.css";
@@ -161,6 +161,33 @@ function ReviewForm({ d, version, control }: { d: RecipeDraft; version: MutableR
   );
 }
 
+/**
+ * «Prossima da controllare» (docs/algoritmi/import.md §4.2): the drafts of a batch are checked
+ * and saved one by one, never all together; this leads to the next one still to check.
+ */
+function NextDraft({ batchId, draftId }: { batchId: string; draftId: string }) {
+  const batch = useQuery(importBatchQuery(batchId));
+  const ready = (batch.data?.items ?? []).filter((i) => i.status === "ready" && i.draftId);
+  const here = batch.data?.items.find((i) => i.draftId === draftId)?.position ?? -1;
+  const others = ready.filter((i) => i.draftId !== draftId);
+  if (others.length === 0) return null;
+  // The next one down the list, else the first one above.
+  const next = others.find((i) => i.position > here) ?? others[0]!;
+  return (
+    <section className={styles.nextDraft} aria-labelledby="next-draft-title">
+      <div>
+        <h2 id="next-draft-title" className={styles.sectionTitle}>
+          {others.length === 1 ? "Ne resta un'altra da controllare" : `Ne restano altre ${others.length} da controllare`}
+        </h2>
+        <p className={f.hint}>Dalla stessa importazione{next.title ? `: la prossima è «${next.title}»` : ""}.</p>
+      </div>
+      <ButtonLink to={`/importazioni/${next.draftId}`} variant="secondary">
+        Prossima da controllare
+      </ButtonLink>
+    </section>
+  );
+}
+
 const LISTENING = new Set(["queued", "running"]);
 
 function DraftReviewPageContent() {
@@ -238,6 +265,7 @@ function DraftReviewPageContent() {
         ) : null}
         {/* After «Sì, è questo» the form starts again from the merged draft. */}
         <ReviewForm key={d.transcript?.status === "applied" ? "heard" : "caption"} d={d} version={versionRef} control={control} />
+        {d.batchId ? <NextDraft batchId={d.batchId} draftId={d.id} /> : null}
       </div>
     </>
   );
