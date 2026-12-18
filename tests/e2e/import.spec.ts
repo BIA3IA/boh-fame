@@ -36,9 +36,12 @@ test("import → review → commit: an imported recipe is public, credits its so
   await page.getByRole("button", { name: "Salva nel catalogo" }).click();
 
   await expect(page.getByRole("heading", { level: 1, name: "Pasta al pomodoro della E2E" })).toBeVisible();
-  await expect(page.getByText(/Da GialloZafferano · Autrice E2E · ricetta originale · importata da te/)).toBeVisible();
+  // Source and author under the title; the original link in «Fonte e crediti», at the end.
+  await expect(page.getByText("Da GialloZafferano · Autrice E2E · importata da te", { exact: true })).toBeVisible();
   await expect(page.getByText("Pubblica", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "ricetta originale" })).toHaveAttribute("href", RECIPE);
+  const credits = page.getByRole("region", { name: "Fonte e crediti" });
+  await expect(credits).toContainText("Importata da GialloZafferano, di Autrice E2E.");
+  await expect(credits.getByRole("link", { name: "Apri la ricetta originale", exact: true })).toHaveAttribute("href", RECIPE);
   await expect(page.getByRole("heading", { level: 3, name: "Il sugo" })).toBeVisible();
   const recipeUrl = page.url();
 
@@ -50,7 +53,10 @@ test("import → review → commit: an imported recipe is public, credits its so
   const otherPage = await other.newPage();
   await otherPage.goto(recipeUrl);
   await expect(otherPage.getByRole("heading", { level: 1, name: "Pasta al pomodoro della E2E" })).toBeVisible();
-  await expect(otherPage.getByRole("link", { name: "ricetta originale" })).toHaveAttribute("href", RECIPE);
+  await expect(otherPage.getByText("Da GialloZafferano · Autrice E2E", { exact: true })).toBeVisible();
+  const otherCredits = otherPage.getByRole("region", { name: "Fonte e crediti" });
+  await expect(otherCredits).toContainText("Importata da GialloZafferano, di Autrice E2E.");
+  await expect(otherCredits.getByRole("link", { name: "Apri la ricetta originale", exact: true })).toHaveAttribute("href", RECIPE);
   await expect(otherPage.getByRole("heading", { level: 3, name: "Il sugo" })).toBeVisible();
   await expect(otherPage.getByText("Pubblica", { exact: true })).toHaveCount(0);
 
