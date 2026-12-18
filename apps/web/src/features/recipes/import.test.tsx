@@ -189,7 +189,7 @@ describe("/importa", () => {
     // One block per importable source, then the others.
     const where = await screen.findByRole("region", { name: "Da dove si importa" });
     const rows = within(where).getAllByRole("listitem");
-    expect(rows.map((r) => r.querySelector("p")?.textContent)).toEqual(["GialloZafferano", "TikTok", "Altri siti"]);
+    expect(within(where).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["GialloZafferano", "TikTok", "Altri siti"]);
     expect(within(rows[1]!).getByText(/anche quello corto di «Condividi»/)).toBeInTheDocument();
     // The curated selection is no longer offered here (issue #31).
     expect(screen.queryByText(/Non sai da dove partire/)).toBeNull();
@@ -208,6 +208,11 @@ describe("/importa", () => {
     expect(screen.getByText("Un link alla volta: lascia solo il primo.")).toBeInTheDocument();
     expect(field).toHaveAttribute("aria-invalid", "true");
     expect(importButton).toBeDisabled();
+    // Line breaks dropped by the browser glue the links together: still two.
+    await userEvent.clear(field);
+    await userEvent.type(field, "https://ricette.giallozafferano.it/A.htmlhttps://vm.tiktok.com/B/");
+    expect(screen.getByText("Un link alla volta: lascia solo il primo.")).toBeInTheDocument();
+    expect(importButton).toBeDisabled();
     await userEvent.clear(field);
     await userEvent.type(field, "  https://ricette.giallozafferano.it/A.html {enter}");
     expect(await screen.findByRole("heading", { name: "La tua importazione" })).toBeInTheDocument();
@@ -225,6 +230,29 @@ describe("/importa", () => {
     expect(within(cards[1]!).getByRole("img", { name: "Importata 3" })).toHaveAttribute("src", "https://img.example.it/foto.jpg");
     expect(within(recent).getByRole("link", { name: "Vedi tutte" })).toHaveAttribute("href", "/ricette?mie=1");
     expect(screen.queryByText("Importazioni recenti")).toBeNull();
+  });
+
+  it("links back to imports with drafts to check or pages still being read, and only those", async () => {
+    const summaryOf = (id: string, status: ImportBatch["status"], ready: number, pending = 0) => ({
+      id,
+      status,
+      selection: null,
+      createdAt: new Date().toISOString(),
+      counts: { total: 2, pending, ready, imported: 2 - ready - pending, duplicate: 0, failed: 0, cancelled: 0 },
+    });
+    const TO_CHECK = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const RUNNING = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const DONE = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    renderAt("/importa", (url, method) =>
+      url.endsWith("/recipe-imports") && method === "GET"
+        ? json({ items: [summaryOf(TO_CHECK, "done", 1), summaryOf(RUNNING, "running", 0, 2), summaryOf(DONE, "done", 0)] })
+        : undefined,
+    );
+    const pending = await screen.findByRole("region", { name: "Da finire" });
+    const links = within(pending).getAllByRole("link");
+    expect(links.map((l) => l.getAttribute("href"))).toEqual([`/importa?lotto=${TO_CHECK}`, `/importa?lotto=${RUNNING}`]);
+    expect(links[0]).toHaveTextContent("1 da controllare");
+    expect(links[1]).toHaveTextContent("La sto leggendo…");
   });
 
   it("hides «Vedi tutte» when every import is on the page", async () => {

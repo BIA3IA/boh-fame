@@ -1,4 +1,4 @@
-import type { ImportBatch, ImportItem } from "@boh/contracts";
+import type { ImportBatch, ImportBatchSummary, ImportItem } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -6,7 +6,7 @@ import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
-import { ensureGuestSession, importBatchQuery, importedRecipesQuery, queryKeys, sourcesQuery } from "../../lib/queries.ts";
+import { ensureGuestSession, importBatchesQuery, importBatchQuery, importedRecipesQuery, queryKeys, sourcesQuery } from "../../lib/queries.ts";
 import f from "../forms.module.css";
 import styles from "./import.module.css";
 import recipeStyles from "./recipes.module.css";
@@ -206,8 +206,9 @@ function LinkForm({ onStarted }: { onStarted: (b: ImportBatch) => void }) {
   const intentKey = useRef(newIdempotencyKey());
   const ids = { input: useId(), help: useId(), error: useId() };
   const link = url.trim();
-  // A single-line field still takes a paste of several links glued together by spaces.
-  const several = /\s/.test(link);
+  // A single-line field still takes a paste of several links: joined by spaces, or glued
+  // together when the browser drops the line breaks.
+  const several = /\s/.test(link) || (link.match(/https?:\/\//gi)?.length ?? 0) > 1;
   const start = useMutation({
     mutationFn: async () => {
       await ensureGuestSession();
@@ -229,7 +230,7 @@ function LinkForm({ onStarted }: { onStarted: (b: ImportBatch) => void }) {
         Incolla il link
       </label>
       <p id={ids.help} className={f.hint}>
-        Una ricetta alla volta: te la prepariamo come bozza da controllare.
+        Una ricetta alla volta: la pagina della ricetta o il video.
       </p>
       <div className={styles.linkRow}>
         <input
@@ -252,7 +253,7 @@ function LinkForm({ onStarted }: { onStarted: (b: ImportBatch) => void }) {
         </Button>
       </div>
       {several ? (
-        <p id={ids.error} className={f.error}>
+        <p id={ids.error} className={f.error} aria-live="polite">
           Un link alla volta: lascia solo il primo.
         </p>
       ) : null}
@@ -279,14 +280,46 @@ function SourceList({ sources }: { sources: Array<{ key: string; name: string }>
       <ul className={styles.sourceList}>
         {sources.map((src) => (
           <li key={src.key} className={styles.sourceRow}>
-            <p className={styles.sourceRowName}>{src.name}</p>
+            <h3 className={styles.sourceRowName}>{src.name}</h3>
             <p className={f.hint}>{SOURCE_HOWTO[src.key] ?? DEFAULT_HOWTO}</p>
           </li>
         ))}
         <li className={styles.sourceRow}>
-          <p className={styles.sourceRowName}>{sources.length ? "Altri siti" : "Nessun sito, per ora"}</p>
+          <h3 className={styles.sourceRowName}>{sources.length ? "Altri siti" : "Nessun sito, per ora"}</h3>
           <p className={f.hint}>{sources.length ? "Non li leggiamo ancora: la ricetta puoi scriverla tu, qui sotto." : "Al momento nessun sito è importabile: scrivila tu, qui sotto."}</p>
         </li>
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Imports with something left to do (drafts to check, pages still being read): the only way
+ * back to them once the page has lost its ?lotto=. Finished ones are not listed (issue #31).
+ */
+function PendingBatches({ items, current }: { items: ImportBatchSummary[]; current: string | null }) {
+  const pending = items.filter((b) => b.id !== current && (b.status === "running" || b.counts.ready > 0));
+  if (pending.length === 0) return null;
+  return (
+    <section aria-labelledby="pending-title" className={styles.pending}>
+      <h2 id="pending-title" className={styles.sectionTitle}>
+        Da finire
+      </h2>
+      <ul className={styles.pendingList}>
+        {pending.map((b) => (
+          <li key={b.id}>
+            <Link to={`/importa?lotto=${b.id}`} className={styles.pendingLink}>
+              <span className={styles.pendingTitle}>
+                {b.counts.ready ? `${b.counts.ready} da controllare` : "La sto leggendo…"}
+              </span>
+              <span className={f.hint}>
+                {b.selection ? "Selezione consigliata · " : ""}
+                {dateLabel(b.createdAt)}
+                {b.status === "running" && b.counts.ready ? " · ancora in corso" : ""}
+              </span>
+            </Link>
+          </li>
+        ))}
       </ul>
     </section>
   );
@@ -324,6 +357,7 @@ function ImportPageContent() {
   const batchId = params.get("lotto");
   const validId = batchId && /^[0-9a-f-]{36}$/i.test(batchId) ? batchId : null;
   const sources = useQuery(sourcesQuery);
+  const batches = useQuery(importBatchesQuery);
   const progressRef = useRef<HTMLDivElement>(null);
 
   const supported = (sources.data?.recipeSources ?? []).filter(
@@ -354,10 +388,11 @@ function ImportPageContent() {
           <div ref={progressRef} className={styles.progressAnchor}>
             {validId ? <BatchProgress key={validId} batchId={validId} /> : null}
           </div>
+          {batches.data ? <PendingBatches items={batches.data.items} current={validId} /> : null}
           <RecentImports />
         </div>
 
-        <aside className={styles.side} aria-label="Da dove si importa e come aggiungere ricette">
+        <aside className={styles.side} aria-label="Altri modi per aggiungere ricette">
           {sources.isPending ? <Loading /> : sources.isError ? <ErrorState error={sources.error} onRetry={() => void sources.refetch()} /> : <SourceList sources={supported} />}
           <section className={styles.ownCard} aria-labelledby="own-title">
             <h2 id="own-title" className={styles.cardTitle}>

@@ -6,6 +6,7 @@ import type {
   ShoppingListSummary,
   BasicIngredients,
   ImportBatch,
+  ImportBatchList,
   ImportedRecipeList,
   IngredientSuggestResponse,
   Me,
@@ -125,6 +126,12 @@ export const recipeQuery = (id: string, versionId?: string) =>
 export const favoritesQuery = queryOptions({
   queryKey: queryKeys.favorites,
   queryFn: ({ signal }) => api<RecipeList>("/favorites", { signal }),
+});
+
+/** The account's latest import batches («Da finire» lists those with work left). */
+export const importBatchesQuery = queryOptions({
+  queryKey: queryKeys.imports,
+  queryFn: ({ signal }) => api<ImportBatchList>("/recipe-imports", { signal }),
 });
 
 /** The account's last imported recipes («Importa»): under "recipes", so saving or deleting one refreshes it. */

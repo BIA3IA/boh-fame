@@ -1162,6 +1162,10 @@ Richiesta della proprietaria (issue #31) per `/importa`:
   dalla più recente. Le bozze non bastano perché la pulizia le cancella. «Vedi tutte» porta a
   «Boh, tutte le ricette» con «Le mie» (`/ricette?mie=1`), che mostra anche quelle scritte a mano:
   un filtro per le sole importate non c'è ancora.
+- **«Da finire».** Senza l'elenco dei lotti, una bozza non ancora salvata (o una pagina ancora da
+  leggere) non si ritroverebbe più dopo aver lasciato la pagina, e la pulizia la cancellerebbe.
+  Sopra le card restano quindi, come righe, solo i lotti con qualcosa da controllare o ancora in
+  corso, ognuno con il link al suo avanzamento. Quelli finiti non compaiono.
 - **«Scrivila tu» con il bordo zucca**, come chiesto: eccezione annotata in `docs/design.md`.
 
 ## Sorprendimi personale e senza fine (18/12/2026)

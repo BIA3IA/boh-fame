@@ -105,7 +105,9 @@
 }
 
 .sourceRowName {
+  font-size: 1rem;
   font-weight: 650;
+  margin: 0;
 }
 
 .fineprint {
@@ -276,6 +278,48 @@
   .itemAction {
     grid-column: 2;
   }
+}
+
+/* Imports with work left: rows with thin rules, each a link back to its batch. */
+.pending {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.pendingList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pendingList li {
+  border-top: 1px solid var(--border);
+}
+
+.pendingList li:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+.pendingLink {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  min-height: var(--tap);
+  padding: var(--space-3) 0;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.pendingLink:hover .pendingTitle {
+  text-decoration: underline;
+}
+
+.pendingTitle {
+  color: var(--primary);
+  font-weight: 650;
 }
 
 /* The last imported recipes: catalog cards (RecipeCard). */

@@ -25,7 +25,11 @@ test("import → review → commit: an imported recipe is public, credits its so
   const review = page.getByRole("link", { name: "Controlla e salva: Pasta al pomodoro E2E" });
   await expect(review).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("progressbar", { name: "Pagine lette" })).toHaveAttribute("aria-valuenow", "1");
+  // Leaving the page loses ?lotto=: «Da finire» leads back to the draft still to check.
   const batchUrl = page.url();
+  await page.goto("/importa");
+  await page.getByRole("region", { name: "Da finire" }).getByRole("link", { name: /1 da controllare/ }).click();
+  await expect(page).toHaveURL(batchUrl);
   await review.click();
 
   await expect(page.getByRole("heading", { level: 1, name: "Controlla e salva" })).toBeVisible();
