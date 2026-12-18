@@ -1,0 +1,18 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API (sintetico)",
+  "osm3s": { "timestamp_osm_base": "2026-12-17T21:20:51Z", "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL." },
+  "elements": [
+    { "type": "node", "id": 9000000001, "lat": 45.472, "lon": 9.188, "tags": { "shop": "supermarket", "name": "Esselunga", "brand": "Esselunga", "brand:wikidata": "Q1059636", "addr:street": "Via Finta", "addr:housenumber": "1", "addr:postcode": "20121", "addr:city": "Borgo Finto", "phone": "+39 000 0000000" } },
+    { "type": "node", "id": 9000000002, "lat": 45.475, "lon": 9.19, "tags": { "shop": "convenience", "name": "Conad City", "contact:street": "Corso Inventato", "contact:housenumber": "12", "contact:postcode": "20121" } },
+    { "type": "way", "id": 9000000003, "center": { "lat": 45.48, "lon": 9.2 }, "tags": { "shop": "supermarket", "name": "Supermercato Pinco", "addr:place": "Località Prova" } },
+    { "type": "relation", "id": 9000000004, "center": { "lat": 45.49, "lon": 9.22 }, "tags": { "shop": "supermarket", "name": "Lidl", "brand": "Lidl" } },
+    { "type": "node", "id": 9000000005, "lat": 45.4705, "lon": 9.186, "tags": { "shop": "convenience", "addr:street": "Via Senza Nome", "addr:housenumber": "3" } },
+    { "type": "node", "id": 9000000006, "lat": 45.4706, "lon": 9.1861, "tags": { "shop": "convenience" } },
+    { "type": "node", "id": 9000000007, "lat": 45.4711, "lon": 9.1871, "tags": { "shop": "bakery", "name": "Forno Finto" } },
+    { "type": "node", "id": 9000000001, "lat": 45.472, "lon": 9.188, "tags": { "shop": "supermarket", "name": "Esselunga", "brand": "Esselunga" } },
+    { "type": "node", "id": 9000000008, "lat": 45.53, "lon": 9.26, "tags": { "shop": "supermarket", "name": "Iper Lontano", "brand": "Iper" } },
+    { "type": "way", "id": 9000000009, "tags": { "shop": "supermarket", "name": "Senza centro" } },
+    { "type": "node", "id": 9000000010, "lat": 95, "lon": 9.18, "tags": { "shop": "supermarket", "name": "Fuori dal mondo" } }
+  ]
+}
