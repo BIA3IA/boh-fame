@@ -1,4 +1,30 @@
-# Deploy su un VPS con Docker
+# Deploy
+
+## Produzione: Drago Nero (`bohfame.bia3ia.com`)
+
+Il sito vero gira su Drago Nero, la macchina Oracle di Bianca, definita in `BIA3IA/dragonero` (ruolo `apps`,
+`docs/technical-spec.md` §6.5 di quel repo). Qui non c'è niente da lanciare a mano:
+
+- **Ogni push su `main`** fa partire `.github/workflows/deploy.yml`, che si può anche rilanciare da Actions
+  (`workflow_dispatch`). Il workflow costruisce l'immagine `linux/arm64` (lo stage di build gira nativo sul
+  runner amd64, vedi il `Dockerfile`), la comprime e la manda via SSH all'utente `bohfame` della macchina.
+- La chiave SSH può eseguire solo `dragonero-app bohfame deploy`. Il comando carica l'immagine, accetta solo
+  `boh-fame:<commit>`, la avvia e aspetta che `app` e `db` siano sani. Se non lo diventano entro 5 minuti
+  rimette la versione precedente e il workflow fallisce.
+- Lo stack della macchina è quello di `compose.prod.yml` **senza Caddy e senza il servizio `backup`**: l'HTTPS
+  lo fa nginx, che inoltra a `127.0.0.1:3100`, e il `pg_dump` notturno (01:30) lo fa la macchina, prima del
+  backup restic fuori sede. Il compose e le impostazioni sono nel repo della macchina, non qui.
+- Le impostazioni non segrete (`DEMO_MODE`, `AUTH_ALLOWED_EMAILS`, …) sono in `group_vars/all/sites.yml` di
+  dragonero. La password del database la genera la macchina. `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` stanno
+  nei segreti sops di dragonero (`dragonero_app_secrets.bohfame`).
+- Segreti di questo repo, per il workflow: `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_HOST`,
+  `DEPLOY_USER` (`bohfame`).
+- Una migrazione che la versione precedente non sa gestire rende inutile il ritorno indietro automatico: in quel
+  caso si corregge in avanti con un nuovo commit.
+
+Il resto di questa pagina vale per un VPS qualsiasi, con `compose.prod.yml` e Caddy.
+
+## Deploy su un VPS con Docker
 
 Lo stack di produzione è in `compose.prod.yml` e ha quattro servizi:
 
@@ -7,13 +33,13 @@ Lo stack di produzione è in `compose.prod.yml` e ha quattro servizi:
 - **caddy**: HTTPS automatico (Let's Encrypt) e reverse proxy verso `app`.
 - **backup**: un `pg_dump` ogni notte nella cartella `./backups`.
 
-## Cosa serve
+### Cosa serve
 
 - Un VPS Linux con Docker Engine e il plugin Compose (`docker compose version`). Basta 1 GB di RAM; per la build dell'immagine sono meglio 2 GB, oppure costruiscila altrove (vedi sotto).
 - Un dominio o sottodominio con un record DNS A/AAAA che punta al VPS.
 - Le porte 80 e 443 aperte verso il VPS (servono a Caddy per il certificato).
 
-## Primo avvio
+### Primo avvio
 
 ```sh
 git clone git@github.com:BIA3IA/boh-fame.git && cd boh-fame
@@ -31,7 +57,7 @@ Note sul file `.env`:
 - `DEMO_MODE=true` mostra negozi e prezzi inventati, con il banner "Modalità demo". Serve per far provare il sito; lascialo `false` quando usi prezzi veri.
 - Per l'accesso con Google compila `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` (guida nel README, «Accesso con Google»). L'URI di reindirizzamento da registrare è `https://<BOHFAME_DOMAIN>/api/v1/auth/google/callback`.
 
-## Aggiornare
+### Aggiornare
 
 ```sh
 git pull
@@ -48,7 +74,7 @@ docker save boh-fame:latest | ssh vps docker load
 ssh vps 'cd boh-fame && docker compose -f compose.prod.yml up -d --no-build'
 ```
 
-## Backup e ripristino
+### Backup e ripristino
 
 - Il servizio `backup` crea ogni notte `backups/bohfame-AAAAMMGG-HHMMSS.dump`, all'ora `BACKUP_HOUR` (UTC).
 - I file più vecchi di `BACKUP_KEEP_DAYS` giorni vengono cancellati.
@@ -77,7 +103,7 @@ docker compose -f compose.prod.yml exec -T db pg_restore -U bohfame -d prova --n
 docker compose -f compose.prod.yml exec db dropdb -U bohfame prova
 ```
 
-## Operatività
+### Operatività
 
 - **Log:** `docker compose -f compose.prod.yml logs -f app` mostra JSON su una riga, senza cookie né dati personali.
 - **Stato:** `docker compose -f compose.prod.yml ps` mostra anche l'healthcheck di `app`, che interroga `/health` (il processo risponde, senza toccare database né fonti esterne). Per sapere se il database risponde: `curl -s https://<BOHFAME_DOMAIN>/health/ready` (`503` con `"database": "unavailable"` se non risponde entro 2 secondi).
