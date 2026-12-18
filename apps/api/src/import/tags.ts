@@ -132,7 +132,7 @@ const SWEET_FORM: Record<string, Category> = { uovo: "dolci", uova: "dolci" };
 /** «salata», «salati»…: never a dessert. */
 const SALTY = /(^| )salat/;
 const SAVOURY_SIGNAL =
-  /(^| )(patat|zucchin|prosciutt|formagg|spinac|verdur|pancett|speck|salsicc|salmone|tonno|pomodor|funghi|carciof|cipoll|porri|asparag|melanzan|peperon|olive|acciug|pecorino|parmigian|mozzarell|wurstel|bietol|erbette|pasqualina|rustic|pesto|gorgonzola|broccol|cavol)/;
+  /(^| )(patat|zucchin|prosciutt|formagg|spinac|verdur|pancett|speck|salsicc|salmone|tonno|pomodor|funghi|carciof|cipoll|porri|asparag|melanzan|peperon|olive|acciug|pecorino|parmigian|mozzarell|wurstel|bietol|erbette|pasqualina|rustic|pesto|gorgonzola|broccol|cavol|pollo|tacchin|carne( |$)|baccal|alic|gamber|cozze|vongol)/;
 const SWEET_SIGNAL = /(^| )(cioccolat|nutella|zuccher|cacao|marmellat|confettur|fragol|vaniglia|miele|dolc|pasqua( |$))/;
 
 /** Where `word` first starts a word of `t` (a leading space included), whole words only when short. */

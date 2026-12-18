@@ -64,6 +64,11 @@ describe("category of an import (docs/decisions.md, «Tag delle ricette importat
     expect(categoryFromTitle("Crostata salata")).toBe("piatti_unici");
     expect(categoryFromTitle("Muffin salati al prosciutto")).toBe("aperitivi_snack");
     expect(categoryFromTitle("Uovo di Pasqua al cioccolato")).toBe("dolci");
+    // Meat and fish are savoury signals too («carne» only as a whole word: not «carnevale»).
+    expect(categoryFromTitle("Frittelle di baccalà")).toBe("aperitivi_snack");
+    expect(categoryFromTitle("Frittelle di alici")).toBe("aperitivi_snack");
+    expect(categoryFromTitle("Torta di pollo")).toBe("piatti_unici");
+    expect(categoryFromTitle("Torta di carne")).toBe("piatti_unici");
     // Without a signal the dish word keeps its course.
     expect(categoryFromTitle("Torta di mele")).toBe("dolci");
     expect(categoryFromTitle("Frittelle di carnevale")).toBe("dolci");

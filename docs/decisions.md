@@ -1270,7 +1270,9 @@ dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un v
     - «salata», «salati»… escludono i dolci;
     - un piatto che può essere dolce o salato (torta, crostata, muffin, frittelle, plumcake,
       biscotti; uovo) segue gli ingredienti del titolo: «Torta di patate» e «Torta pasqualina»
-      sono piatti unici, «Frittelle di zucchine» e «Muffin salati al prosciutto» aperitivi,
+      sono piatti unici, «Frittelle di zucchine», «Frittelle di baccalà» e «Muffin salati al
+      prosciutto» aperitivi (carne e pesce contano come verdure e salumi; «carne» solo intera,
+      non «carnevale»),
       «Uovo di Pasqua al cioccolato» un dolce. Senza indizi resta quello che era («Torta di mele»
       è un dolce);
     - «Baba ganoush» è un aperitivo come l'hummus; le lasagne, anche vegetali, sono un primo;
