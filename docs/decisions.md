@@ -932,3 +932,9 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
 - **Ora**: un solo riquadro «I tuoi vincoli» con il riepilogo, «Cambia filtri» e le scorciatoie.
   Quello che manca (negozio, dispensa) è una pastiglia «+ Scegli un negozio» dentro il
   riepilogo. «Altre idee», «Sorprendimi» e «Ricomincia» stanno accanto al titolo «Le proposte».
+
+## In home i modi di partire stanno due per riga (18/12/2026)
+
+- Cinque pulsanti arancioni uno sotto l'altro erano «un po' too much». Ora «Troviamo qualcosa»
+  occupa tutta la riga e le quattro scorciatoie stanno sotto, due per riga. Sono ancora pulsanti
+  uguali (stesso colore, altezza e testo); su telefono le quattro perdono la freccia per starci.

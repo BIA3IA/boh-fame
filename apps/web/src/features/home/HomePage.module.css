@@ -44,11 +44,22 @@
   margin: var(--space-2) 0 0;
   padding: 0;
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
-  width: min(100%, 420px);
+  width: min(100%, 520px);
+}
+
+/* «Troviamo qualcosa» takes the whole row; the four shortcuts go two by two under it. */
+.starts > li:first-child {
+  grid-column: 1 / -1;
+}
+
+.starts > li {
+  display: flex;
 }
 
 .start {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -229,5 +240,18 @@
 
   .starts {
     width: 100%;
+  }
+}
+
+/* On a phone half a row is too narrow for icon, label and arrow: the shortcuts lose the arrow. */
+@media (max-width: 480px) {
+  .starts > li:not(:first-child) .start {
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    font-size: 1rem;
+  }
+
+  .starts > li:not(:first-child) .startArrow {
+    display: none;
   }
 }
