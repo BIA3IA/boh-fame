@@ -25,6 +25,8 @@ export const SalesContext = z.object({
   storeId: Id.nullable(),
   retailerName: z.string().nullable(),
   storeName: z.string().nullable(),
+  /** Street and number of a physical store, when known (stores found on OpenStreetMap). */
+  address: z.string().nullable(),
   city: z.string().nullable(),
   postalCode: z.string().nullable(),
   area: z.string().nullable(),
@@ -33,6 +35,11 @@ export const SalesContext = z.object({
   currency: z.literal("EUR"),
   scope: Scope,
   dataMode: DataSourceType,
+  /**
+   * The OpenStreetMap shop this store is (`node/123`), when it was found nearby.
+   * Its prices are still the caller's own: no chain source is active yet.
+   */
+  osmId: z.string().nullable(),
   coverage: ContextCoverage.optional(),
 });
 export type SalesContext = z.infer<typeof SalesContext>;

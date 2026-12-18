@@ -1,5 +1,5 @@
 {
-  "id": "ece11035-b595-4520-8d9b-05419881d017",
+  "id": "06a72792-95a7-4829-96ca-452700849d25",
   "prevId": "d4ddd712-ccdd-427d-bcf0-f8c4c3390539",
   "version": "7",
   "dialect": "postgresql",
@@ -2071,6 +2071,87 @@
       },
       "isRLSEnabled": false
     },
+    "public.place_cache": {
+      "name": "place_cache",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fetched_at": {
+          "name": "fetched_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "place_cache_expires_idx": {
+          "name": "place_cache_expires_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "place_cache_payload_idx": {
+          "name": "place_cache_payload_idx",
+          "columns": [
+            {
+              "expression": "payload",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "jsonb_path_ops"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"place_cache\".\"kind\" = 'overpass'",
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "place_cache_kind": {
+          "name": "place_cache_kind",
+          "value": "\"place_cache\".\"kind\" in ('overpass', 'nominatim')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.preferences": {
       "name": "preferences",
       "schema": "",
@@ -2976,12 +3057,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "external_code": {
-          "name": "external_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "ingredient_id": {
           "name": "ingredient_id",
           "type": "uuid",
@@ -3082,28 +3157,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "provider_product_mappings_code_uq": {
-          "name": "provider_product_mappings_code_uq",
-          "columns": [
-            {
-              "expression": "provider_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "external_code",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"provider_product_mappings\".\"external_code\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -3138,10 +3191,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "provider_product_mappings_code": {
-          "name": "provider_product_mappings_code",
-          "value": "\"provider_product_mappings\".\"external_code\" is null or \"provider_product_mappings\".\"external_code\" ~ '^[0-9A-Za-z_-]{1,32}$'"
-        },
         "provider_product_mappings_gtin": {
           "name": "provider_product_mappings_gtin",
           "value": "\"provider_product_mappings\".\"gtin\" ~ '^[0-9]{8,14}$'"
@@ -5675,6 +5724,28 @@
           "method": "btree",
           "with": {}
         },
+        "sales_contexts_owner_store_uq": {
+          "name": "sales_contexts_owner_store_uq",
+          "columns": [
+            {
+              "expression": "owner_principal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"sales_contexts\".\"owner_principal_id\" is not null and \"sales_contexts\".\"store_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "sales_contexts_provider_external_uq": {
           "name": "sales_contexts_provider_external_uq",
           "columns": [
@@ -6339,8 +6410,21 @@
           "primaryKey": false,
           "notNull": false
         },
+        "osm_id": {
+          "name": "osm_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
@@ -6377,6 +6461,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "stores_osm_id_uq": {
+          "name": "stores_osm_id_uq",
+          "columns": [
+            {
+              "expression": "osm_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"stores\".\"osm_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -6410,7 +6510,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "stores_osm_public": {
+          "name": "stores_osm_public",
+          "value": "\"stores\".\"osm_id\" is null or \"stores\".\"owner_principal_id\" is null"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.tags": {

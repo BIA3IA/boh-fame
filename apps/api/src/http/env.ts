@@ -1,6 +1,8 @@
 import type { Database } from "@boh/db";
 import type { OidcClient } from "../auth/oidc.ts";
 import type { Config } from "../config.ts";
+import type { Resolver, Transport } from "../import/safe-fetch.ts";
+import type { UpstreamBudget } from "../places/service.ts";
 import type { RateLimiter } from "../security/rate-limit.ts";
 
 export interface SessionPrincipal {
@@ -18,6 +20,8 @@ export interface Deps {
   oidc?: OidcClient | null;
   /** Abuse-limit counters; one per app by default (tests can share or inspect one). */
   rateLimiter?: RateLimiter;
+  /** Tests: where OpenStreetMap requests go (a fake transport), a sleep that does not wait, a smaller budget. */
+  places?: { resolver?: Resolver; transport?: Transport; sleep?: (ms: number) => Promise<void>; budget?: UpstreamBudget };
 }
 
 export type AppEnv = {
