@@ -1,6 +1,15 @@
 # Caddy obtains and renews the HTTPS certificate for {$BOHFAME_DOMAIN} automatically.
 {$BOHFAME_DOMAIN} {
 	encode zstd gzip
+	# Every body up to 10 MB, a TikTok video for the transcriber up to 100 MB (docs/deploy.md).
+	@video path_regexp ^/api/v1/recipe-drafts/[0-9a-fA-F-]{36}/video$
+	request_body @video {
+		max_size 101MB
+	}
+	@notVideo not path_regexp ^/api/v1/recipe-drafts/[0-9a-fA-F-]{36}/video$
+	request_body @notVideo {
+		max_size 10MB
+	}
 	reverse_proxy app:3000
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"

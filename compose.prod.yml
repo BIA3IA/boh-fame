@@ -42,9 +42,47 @@ services:
       # contain "/", "+" or "=", which are not valid inside a URL.
       DATABASE_URL: postgres://bohfame@db:5432/bohfame
       PGPASSWORD: ${POSTGRES_PASSWORD}
+      # «La ricetta è detta nel video?» (docs/algoritmi/import.md §7): used only with
+      # TRANSCRIBE_ENABLED=true and the `voce` profile in .env.
+      TRANSCRIBER_URL: http://transcriber:3000
+    networks:
+      - default
+      - transcriber
     depends_on:
       db:
         condition: service_healthy
+
+  # The same image started as the transcriber: ffmpeg keeps the audio of an uploaded video and
+  # deletes the video, whisper.cpp (model small, 1 thread, one job at a time) hears the audio and
+  # deletes it. No database, no internet: its only network is the internal one shared with `app`.
+  # Starts only with COMPOSE_PROFILES=voce in .env (docs/deploy.md, «La voce dei video»).
+  transcriber:
+    image: boh-fame:latest
+    # Built by `app` (`up -d --build`), never pulled from a registry.
+    pull_policy: never
+    command: ["transcriber"]
+    profiles: ["voce"]
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      TRANSCRIBER_TOKEN: ${TRANSCRIBER_TOKEN:-}
+      TRANSCRIBER_WORK_DIR: /work
+      WHISPER_THREADS: "1"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - transcriber_work:/work
+    tmpfs:
+      - /tmp:size=16m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # The «small» model needs about 1 GB while it listens; one core, and the app comes first.
+    mem_limit: 1536m
+    cpus: 1
+    cpu_shares: 256
+    pids_limit: 64
+    networks:
+      - transcriber
 
   caddy:
     image: caddy:2-alpine
@@ -93,7 +131,14 @@ services:
       db:
         condition: service_healthy
 
+networks:
+  default:
+  # app ↔ transcriber only, with no way out (internal: no route to the internet).
+  transcriber:
+    internal: true
+
 volumes:
+  transcriber_work:
   pgdata:
   caddy_data:
   caddy_config:
