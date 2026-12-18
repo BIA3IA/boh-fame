@@ -384,7 +384,7 @@ usa solo con `TRUST_PROXY=true`. Superato il limite: `429` `RATE_LIMITED`, `retr
 | --- | --- | --- |
 | Ogni scrittura API (POST/PUT/PATCH/DELETE) | 120/minuto | per principal, o per indirizzo |
 | Nuove sessioni ospite | 30/ora per indirizzo | solo richieste senza sessione |
-| `/auth/google/start` e callback | 20 ogni 10 minuti | |
+| `/auth/oidc/start` e callback (erano `/auth/google/…`) | 20 ogni 10 minuti | |
 | Link da importare | **100/ora** per principal | spec: 40/ora |
 | Preventivi | 60/minuto per principal | come la spec |
 
@@ -654,3 +654,48 @@ sono in `docs/design.md`. Cosa cambia rispetto alla specifica e alla rifinitura 
   non piaceva alla proprietaria. Scelto tra quattro varianti (cucchiaio, pentola, carota, fumetto
   arancione): la pentola si legge come «cucina» anche a 16 px. Stesso disegno in
   `components/ui/Logo.tsx`, `public/favicon.svg`, `public/icon.svg` e nelle icone PNG.
+
+## Accesso con PocketID (18/12/2026)
+
+La spec (§17.1) lascia scegliere il provider al momento dell'implementazione: era Google (vedi
+«Accesso con Google e import da TikTok»). Ora l'unico provider è **PocketID**, e Google è tolto del
+tutto.
+
+- **Perché**: la proprietaria vuole un solo accesso, suo e self-hosted, con le passkey e senza
+  password, e account solo per le persone che invita lei. Con Google chiunque avesse un account
+  Google arrivava alla schermata di consenso, la lista degli ammessi andava tenuta in due posti
+  (utenti di prova e `AUTH_ALLOWED_EMAILS`) e ogni accesso passava da un servizio esterno. PocketID
+  crea gli utenti solo su invito e limita ogni client a dei gruppi. L'istanza di PocketID girerà su
+  Drago Nero, con una modifica separata al repo della macchina; il suo indirizzo pubblico non è
+  ancora deciso, quindi qui viene tutto dalla configurazione.
+- **Configurazione**: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (tutte o nessuna;
+  nessuna = solo ospiti, come prima) e `OIDC_NAME` facoltativa (default «PocketID», il nome sul
+  pulsante). Via `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_OIDC_TEST_ISSUER`: i test
+  puntano `OIDC_ISSUER` al provider finto. `http://` è accettato solo fuori produzione.
+- **Discovery**: gli indirizzi (autorizzazione, token, JWKS) vengono da
+  `<issuer>/.well-known/openid-configuration`, letto al primo accesso con un timeout di 10 s e
+  tenuto in memoria. Un errore non resta in memoria (il successivo riprova, l'avvio non dipende da
+  PocketID). Il campo `issuer` del documento deve essere identico a `OIDC_ISSUER`, e in produzione
+  gli indirizzi devono essere `https://`. Il client resta generico: niente di specifico di PocketID.
+- **Firma dell'ID token**: solo algoritmi asimmetrici, quelli che PocketID sa usare: RS256 (il suo
+  default), RS384, RS512, ES256, ES384, ES512 ed EdDSA (anche nella forma `Ed25519`). Mai `none`
+  né HS*, che si firmerebbero con il segreto del client. Restano i controlli di prima: `iss`,
+  `aud`, scadenza, `azp`, `nonce`.
+- **Email**: PocketID mette `email` ed `email_verified` solo se l'utente ha un indirizzo, ed
+  `email_verified` è `false` finché l'amministratore non lo verifica (o non accende «Emails
+  verified by default»). Quindi l'email si conserva solo se verificata, altrimenti `null`, e serve
+  solo quando c'è `AUTH_ALLOWED_EMAILS`: con l'elenco, senza email verificata l'esito è
+  `non-verificato`; senza elenco si entra lo stesso, perché chi entra lo decide già PocketID.
+  `sub` resta obbligatorio.
+- **Niente `prompt=select_account`**: serviva a scegliere tra più account Google; PocketID chiede
+  la passkey da sé. Ambiti sempre e solo `openid email`.
+- **Nomi**: le rotte diventano `/auth/oidc/start` e `/auth/oidc/callback` (neutre rispetto al
+  prodotto), quindi la Callback URL da registrare è `https://<sito>/api/v1/auth/oidc/callback`.
+  In `auth_identities.provider` si scrive `pocketid` (colonna `text`, nessuna migrazione);
+  `/meta` dice `auth: { enabled, name }` invece di `auth: { google }`.
+- **Account Google esistenti**: in produzione l'accesso con Google non è mai stato attivo
+  (`/meta` diceva `google: false`), quindi non ci sono identità da migrare. Un'eventuale riga
+  `google` in un database di sviluppo resta lì ma non serve più ad accedere, e `/me` non la mostra.
+- **Interfaccia**: «Accedi con PocketID» (il nome configurato) dove c'era «Accedi con Google», in
+  Impostazioni e nel menu «Altro». Il pulsante perde i colori di Google: superficie neutra,
+  icona Lucide di una chiave (la passkey) in melanzana, raggio da controllo.
