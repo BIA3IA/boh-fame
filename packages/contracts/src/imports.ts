@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ErrorCode } from "./errors.ts";
 import { Id, Limits, ResolutionStatus, Timestamp } from "./primitives.ts";
-import { RecipeInput, RecipeLimits, RecipeSummary } from "./recipes.ts";
+import { DraftRecipeInput, RecipeInput, RecipeLimits, RecipeSummary } from "./recipes.ts";
 
 /** Import limits (spec §8.1, §23.3). The curated selection is server-defined and may exceed the paste limit. */
 export const ImportLimits = {
@@ -132,6 +132,64 @@ export type ReviewNote = z.infer<typeof ReviewNote>;
 export const DraftStatus = z.enum(["ready", "committed", "discarded"]);
 export type DraftStatus = z.infer<typeof DraftStatus>;
 
+/**
+ * A video added during review of a TikTok draft, to hear the recipe when the caption
+ * does not have it (docs/algoritmi/import.md §7, decisions 8–11). The server keeps the
+ * video only until its audio is extracted, the audio only until it is transcribed (at
+ * most 2 hours), and the transcript only in the draft.
+ */
+export const VideoLimits = {
+  /** Upload size, checked while it arrives. */
+  maxBytes: 100 * 1024 * 1024,
+  /** Duration, read before the audio is extracted. */
+  maxSeconds: 180,
+  /** Uploads per account in the last 24 hours, counted in the database. */
+  perDay: 10,
+} as const;
+
+/**
+ * queued → running → ready («È questo video?») → applied | rejected; or failed.
+ * The audio exists only while queued or running.
+ */
+export const TranscriptStatus = z.enum(["queued", "running", "ready", "failed", "applied", "rejected"]);
+export type TranscriptStatus = z.infer<typeof TranscriptStatus>;
+
+/** A draft field the transcript filled because the caption left it empty. */
+export const TranscriptField = z.enum(["yield", "times", "ingredients", "steps", "description"]);
+export type TranscriptField = z.infer<typeof TranscriptField>;
+
+export const DraftTranscript = z.object({
+  status: TranscriptStatus,
+  /** Length of the uploaded video, in seconds. */
+  videoSeconds: z.number().nonnegative().nullable(),
+  /** The first sentences heard, shown next to the thumbnail for «È questo video?». */
+  preview: z.string().nullable(),
+  /** The cleaned transcript, for comparison during review. Never copied into the recipe. */
+  text: z.string().nullable(),
+  /** Why it failed, in plain Italian (failed only). */
+  message: z.string().nullable(),
+  /** After «Sì»: the fields filled from the video (the caption's stay as they are). */
+  filled: z.array(TranscriptField),
+  /** Ingredients heard but missing from the caption's list: proposals, never added by themselves. */
+  missing: z.array(z.string()),
+  /** The same ingredient with two amounts: the caption's stays, the heard one is shown. */
+  conflicts: z.array(z.object({ name: z.string(), caption: z.string(), heard: z.string() })),
+  /** Numbers heard went into the recipe: saving needs «Ho controllato» (a heard number is never confirmed by itself). */
+  needsCheck: z.boolean(),
+});
+export type DraftTranscript = z.infer<typeof DraftTranscript>;
+
+/** Whether a video can be added to this draft now. null when the feature is off or the draft is not a video. */
+export const DraftVideoUpload = z.object({
+  allowed: z.boolean(),
+  /** Why not, in plain Italian. */
+  reason: z.string().nullable(),
+  maxBytes: z.int().positive(),
+  maxSeconds: z.int().positive(),
+  uploadsLeftToday: z.int().nonnegative(),
+});
+export type DraftVideoUpload = z.infer<typeof DraftVideoUpload>;
+
 /** GET /recipe-drafts/:id. Never part of the catalog; visible to its owner only. */
 export const RecipeDraft = z.object({
   id: Id,
@@ -164,14 +222,35 @@ export const RecipeDraft = z.object({
       extraction: z.enum(["caption", "ai"]),
     })
     .nullable(),
+  /** The words heard in an uploaded video (TikTok). null when the feature is off or nothing was uploaded. */
+  transcript: DraftTranscript.nullable(),
+  /** Adding a video: null when the feature is off, or for drafts that are not videos. */
+  videoUpload: DraftVideoUpload.nullable(),
 });
 export type RecipeDraft = z.infer<typeof RecipeDraft>;
 
 export const PatchDraftRequest = z.object({ expectedVersion: z.int().nonnegative(), recipe: RecipeInput }).strict();
 export type PatchDraftRequest = z.input<typeof PatchDraftRequest>;
 
-export const CommitDraftRequest = PatchDraftRequest;
-export type CommitDraftRequest = PatchDraftRequest;
+export const CommitDraftRequest = PatchDraftRequest.extend({
+  /** «Ho controllato dosi e tempi sentiti nel video»: required when the transcript put numbers in the recipe. */
+  heardChecked: z.boolean().optional(),
+}).strict();
+export type CommitDraftRequest = z.input<typeof CommitDraftRequest>;
+
+/**
+ * POST /recipe-drafts/:id/transcript: the answer to «È questo video?».
+ * confirm merges the transcript into `recipe` (the form as it is now, saved or not;
+ * default: the stored draft); reject leaves the draft as it is.
+ */
+export const TranscriptDecisionRequest = z
+  .object({
+    expectedVersion: z.int().nonnegative(),
+    decision: z.enum(["confirm", "reject"]),
+    recipe: DraftRecipeInput.optional(),
+  })
+  .strict();
+export type TranscriptDecisionRequest = z.input<typeof TranscriptDecisionRequest>;
 
 export const CommitDraftResponse = z.object({
   recipeId: Id,

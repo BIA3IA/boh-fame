@@ -39,9 +39,12 @@ export const RETENTION = {
    * them while the services are down (docs/decisions.md, «Negozi vicini»).
    */
   placeCacheAfterExpiryDays: 30,
+  /** Rows behind the limit of 10 videos a day: who and when, nothing else. */
+  videoUploadsDays: 2,
 } as const;
 
 export interface RetentionCounts {
+  videoUploads: number;
   guests: number;
   accounts: number;
   sessions: number;
@@ -149,8 +152,10 @@ export async function runRetention(db: Database, config: Cfg, now: Date, options
   const rooms = await deleteInBatches(db, "rooms", sql`expires_at < ${ago(RETENTION.roomsAfterExpiryDays)}::timestamptz`, Math.min(batch, 100));
 
   const placeCache = await deleteInBatches(db, "place_cache", sql`expires_at < ${ago(RETENTION.placeCacheAfterExpiryDays)}::timestamptz`, batch);
+  // The daily video limit only looks at the last 24 hours (docs/algoritmi/import.md §7.4).
+  const videoUploads = await deleteInBatches(db, "video_uploads", sql`created_at < ${ago(RETENTION.videoUploadsDays)}::timestamptz`, batch);
 
-  return { guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, placeCache };
+  return { guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, placeCache, videoUploads };
 }
 
 export function retentionHandler(deps: { db: Database; config: Cfg & Pick<Config, "RETENTION_ENABLED">; now?: () => Date; log?: Logger }): JobHandler {

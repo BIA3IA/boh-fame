@@ -1,10 +1,13 @@
-import type { ImportBatch, ImportedRecipeList, Me, RecipeDraft, RecipeSummary, SourceRegistry } from "@boh/contracts";
+import type { ImportBatch, ImportedRecipeList, ImportSelectionList, Me, RecipeDraft, RecipeInput, RecipeSummary, SourceRegistry } from "@boh/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
+
+const upload = vi.hoisted(() => ({ fn: vi.fn() }));
+vi.mock("../../lib/upload.ts", () => ({ uploadFile: (...args: unknown[]) => upload.fn(...args) }));
 
 const BATCH = "11111111-1111-4111-8111-111111111111";
 const ACCOUNT_ME: Me = {
@@ -60,6 +63,7 @@ const summary = (n: number, over: Partial<RecipeSummary> = {}): RecipeSummary =>
   times: { prepMinutes: 10, cookMinutes: 20, restMinutes: null, activeMinutes: null, totalMinutes: 30, totalIsDerived: false },
   yield: { raw: "4 persone", kind: "servings", value: "4" },
   ingredientCount: 3,
+  dietary: null,
   ...over,
 });
 const imported: ImportedRecipeList = { items: [summary(4), summary(3, { imageUrl: "https://img.example.it/foto.jpg", imageAlt: "Importata 3" }), summary(2)], total: 4 };
@@ -119,6 +123,8 @@ const draft: RecipeDraft = {
   importedAt: new Date().toISOString(),
   batchId: BATCH,
   video: null,
+  transcript: null,
+  videoUpload: null,
 };
 
 const videoDraft: RecipeDraft = {
@@ -342,6 +348,132 @@ describe("/importazioni/:draftId for a TikTok video", () => {
     expect(screen.getByText(/ricetta nel video!/)).toBeInTheDocument();
     expect(screen.getByText(/il video resta sulla piattaforma/)).toBeInTheDocument();
     expect(document.querySelector("video, iframe")).toBeNull();
+    // The voice feature is off on this server: nothing about it shows.
+    expect(screen.queryByText("La ricetta è detta nel video?")).toBeNull();
+  });
+});
+
+describe("/importazioni/:draftId: the voice of a TikTok video", () => {
+  const LIMITS = { maxBytes: 100 * 1024 * 1024, maxSeconds: 180 };
+  const transcript = (over: Partial<NonNullable<RecipeDraft["transcript"]>>): NonNullable<RecipeDraft["transcript"]> => ({
+    status: "queued",
+    videoSeconds: 42,
+    preview: null,
+    text: null,
+    message: null,
+    filled: [],
+    missing: [],
+    conflicts: [],
+    needsCheck: false,
+    ...over,
+  });
+  const canUpload: RecipeDraft = { ...videoDraft, videoUpload: { allowed: true, reason: null, uploadsLeftToday: 10, ...LIMITS } };
+  const listening: RecipeDraft = { ...canUpload, transcript: transcript({ status: "queued" }), videoUpload: { ...canUpload.videoUpload!, allowed: false, reason: "Stiamo già ascoltando un video." } };
+  const ready: RecipeDraft = { ...listening, transcript: transcript({ status: "ready", preview: "Ciao a tutti, oggi pasta al limone. Vi servono 320 g di spaghetti…" }) };
+  const applied: RecipeDraft = {
+    ...ready,
+    version: 1,
+    recipe: { ...(videoDraft.recipe as RecipeInput), ingredients: [{ ...(videoDraft.recipe as RecipeInput).ingredients[0]!, rawText: "320 g di spaghetti", name: "spaghetti", quantityMin: "320", quantityMax: "320" }] },
+    transcript: transcript({
+      status: "applied",
+      text: "Ciao a tutti, oggi pasta al limone. Vi servono 320 g di spaghetti e 2 limoni.",
+      filled: ["ingredients"],
+      missing: ["2 limoni"],
+      needsCheck: true,
+    }),
+  };
+
+  const at = (d: RecipeDraft) => (url: string, method: string) => (url.endsWith(`/recipe-drafts/${VIDEO_DRAFT}`) && method === "GET" ? json(d) : undefined);
+
+  afterEach(() => upload.fn.mockReset());
+
+  it("offers adding the saved video, with the limits and what is deleted when", async () => {
+    let current = canUpload;
+    upload.fn.mockImplementation(async (_path: string, _file: File, onProgress: (n: number) => void) => {
+      onProgress(0.5);
+      current = listening;
+      return listening;
+    });
+    renderAt(`/importazioni/${VIDEO_DRAFT}`, (url, method) => at(current)(url, method));
+    expect(await screen.findByRole("heading", { name: "La ricetta è detta nel video?" }, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByText(/Al massimo 3 minuti e 100 MB/)).toBeInTheDocument();
+    expect(screen.getByText(/Il video si cancella appena ne abbiamo tolto l'audio/)).toBeInTheDocument();
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await userEvent.upload(input, new File([new Uint8Array(64)], "ricetta.mp4", { type: "video/mp4" }));
+    expect(await screen.findByRole("heading", { name: "Sto ascoltando il video…" })).toBeInTheDocument();
+    expect(upload.fn).toHaveBeenCalledWith(`/recipe-drafts/${VIDEO_DRAFT}/video`, expect.any(File), expect.any(Function));
+    expect(screen.queryByRole("button", { name: "Aggiungi il video" })).toBeNull();
+  });
+
+  it("refuses a file over 100 MB before sending it", async () => {
+    renderAt(`/importazioni/${VIDEO_DRAFT}`, at(canUpload));
+    await screen.findByRole("heading", { name: "La ricetta è detta nel video?" }, { timeout: 5000 });
+    const big = new File([new Uint8Array(8)], "lungo.mp4", { type: "video/mp4" });
+    Object.defineProperty(big, "size", { value: LIMITS.maxBytes + 1 });
+    await userEvent.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, big);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/più grande di 100 MB/);
+    expect(upload.fn).not.toHaveBeenCalled();
+  });
+
+  it("says why no video can be added, without the button", async () => {
+    const used: RecipeDraft = { ...canUpload, videoUpload: { ...canUpload.videoUpload!, allowed: false, uploadsLeftToday: 0, reason: "Oggi hai già aggiunto 10 video: riprova domani." } };
+    renderAt(`/importazioni/${VIDEO_DRAFT}`, at(used));
+    expect(await screen.findByText(/Oggi hai già aggiunto 10 video/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aggiungi il video" })).toBeNull();
+  });
+
+  it("asks «È questo video?» and merges what was heard into the form as it is now", async () => {
+    let current = ready;
+    const calls = renderAt(`/importazioni/${VIDEO_DRAFT}`, (url, method) => {
+      if (url.endsWith("/transcript") && method === "POST") {
+        current = applied;
+        return json(applied);
+      }
+      if (url.endsWith("/commit") && method === "POST") return json({ recipeId: PUBLIC_ID, slug: "pasta-al-limone", status: "imported" });
+      return at(current)(url, method);
+    });
+    expect(await screen.findByRole("heading", { name: "È questo video?" }, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByText(/Vi servono 320 g di spaghetti/)).toBeInTheDocument();
+    const title = screen.getByLabelText("Titolo");
+    await userEvent.clear(title);
+    await userEvent.type(title, "Pasta al limone di prova");
+    await userEvent.click(screen.getByRole("button", { name: "Sì, usa le parole del video" }));
+
+    expect(await screen.findByRole("heading", { name: "Parole del video usate" })).toBeInTheDocument();
+    const sent = calls.find((c) => c.url.endsWith("/transcript"))!;
+    expect(sent.body).toMatchObject({ expectedVersion: 0, decision: "confirm", recipe: { title: "Pasta al limone di prova" } });
+    expect(screen.getByText(/Dal video: ingredienti/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Ingredienti, uno per riga")).toHaveValue("320 g di spaghetti");
+
+    // «Forse manca»: one tap adds the line the caption did not have.
+    await userEvent.click(screen.getByRole("button", { name: "Aggiungi 2 limoni" }));
+    expect(screen.getByLabelText("Ingredienti, uno per riga")).toHaveValue("320 g di spaghetti\n2 limoni");
+
+    // Numbers heard are confirmed by a person, never by themselves.
+    const check = screen.getByRole("checkbox", { name: "Ho controllato dosi e tempi sentiti nel video" });
+    expect(check).not.toBeChecked();
+    await userEvent.click(check);
+    await userEvent.click(screen.getByRole("button", { name: "Salva nel catalogo" }));
+    await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/commit"))).toBe(true));
+    const commit = calls.find((c) => c.url.endsWith("/commit"))!;
+    expect(commit.body).toMatchObject({ expectedVersion: 1, heardChecked: true });
+  });
+
+  it("«No, non è questo» keeps the caption and offers another video", async () => {
+    let current = ready;
+    const rejected: RecipeDraft = { ...ready, transcript: transcript({ status: "rejected" }), videoUpload: canUpload.videoUpload };
+    const calls = renderAt(`/importazioni/${VIDEO_DRAFT}`, (url, method) => {
+      if (url.endsWith("/transcript") && method === "POST") {
+        current = rejected;
+        return json(rejected);
+      }
+      return at(current)(url, method);
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "No, non è questo" }, { timeout: 5000 }));
+    expect(await screen.findByText(/Non abbiamo usato le parole di quel video/)).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith("/transcript"))!.body).toEqual({ expectedVersion: 0, decision: "reject" });
+    expect(screen.getByRole("button", { name: "Aggiungi il video" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Ho controllato/ })).toBeNull();
   });
 });
 

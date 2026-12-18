@@ -2,6 +2,8 @@ import { AuthProvider, type Me, PreferencesPatch, Preferences } from "@boh/contr
 import { schema as s } from "@boh/db";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { forgetAudioOf } from "../import/transcript.ts";
+import { transcriberFor } from "./transcripts.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { accountInfo } from "./auth.ts";
 import { loadPantryDetail } from "./pantries.ts";
@@ -177,6 +179,8 @@ export const sessionRoutes = new Hono<AppEnv>()
     await jsonBody(c, z.object({ confirm: z.literal(true) }));
     const deps = c.get("deps");
     await revokeAllSessions(deps, session.principalId);
+    // Audio still waiting at the transcriber goes first (its 2-hour sweep is the backstop).
+    await forgetAudioOf(deps.db, transcriberFor(deps), session.principalId);
     // Cascades remove sessions, preferences, private resources and, for an account,
     // its identities: the account is gone and signing in again starts from zero (spec §23.7).
     const deleted = await deps.db.delete(s.principals).where(eq(s.principals.id, session.principalId)).returning({ id: s.principals.id });
