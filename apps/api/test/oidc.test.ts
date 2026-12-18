@@ -92,7 +92,7 @@ describe("OIDC discovery", () => {
   });
 
   it("allows only asymmetric signature algorithms for ID tokens", () => {
-    expect(ID_TOKEN_ALGORITHMS).toEqual(expect.arrayContaining(["RS256", "ES256", "EdDSA"]));
+    expect(ID_TOKEN_ALGORITHMS).toEqual(expect.arrayContaining(["RS256", "PS256", "ES256", "ES384", "EdDSA", "ML-DSA-65", "ML-DSA-87"]));
     for (const alg of ID_TOKEN_ALGORITHMS) expect(alg).not.toMatch(/^(HS|none)/i);
   });
 });

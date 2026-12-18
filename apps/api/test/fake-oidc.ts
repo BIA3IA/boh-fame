@@ -19,7 +19,7 @@ const ENDPOINTS = {
   jwks: `${ISSUER}/.well-known/jwks.json`,
 };
 
-type SigningAlg = "RS256" | "ES256" | "EdDSA";
+type SigningAlg = "RS256" | "PS256" | "ES256" | "EdDSA" | "ML-DSA-65";
 type Key = Awaited<ReturnType<typeof generateKeyPair>>["privateKey"];
 
 export interface NextLogin {
@@ -39,7 +39,7 @@ export interface NextLogin {
 export async function createFakeOidc(options: { discovery?: Record<string, unknown> } = {}) {
   const trusted = {} as Record<SigningAlg, Key>;
   const publicKeys = await Promise.all(
-    (["RS256", "ES256", "EdDSA"] as const).map(async (alg) => {
+    (["RS256", "PS256", "ES256", "EdDSA", "ML-DSA-65"] as const).map(async (alg) => {
       const { publicKey, privateKey } = await generateKeyPair(alg, { extractable: true });
       trusted[alg] = privateKey;
       return { ...(await exportJWK(publicKey)), kid: `k-${alg}`, alg, use: "sig" };

@@ -16,11 +16,27 @@ import { z } from "zod";
 
 /**
  * Asymmetric signatures only: every algorithm PocketID can sign ID tokens with
- * (RS256 by default; RS384/512, ES256/384/512 and EdDSA with a custom key). Never
- * `none` and never HS*: a shared-secret signature would let anyone holding the
- * client secret mint tokens.
+ * (RS256 by default; PS256, ES256, ES384, ML-DSA-65 and ML-DSA-87 per client or
+ * after a key rotation), plus the rest of their families for other OIDC
+ * providers. Never `none` and never HS*: a shared-secret signature would let
+ * anyone holding the client secret mint tokens.
  */
-export const ID_TOKEN_ALGORITHMS = ["RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "EdDSA", "Ed25519"] as const;
+export const ID_TOKEN_ALGORITHMS = [
+  "RS256",
+  "RS384",
+  "RS512",
+  "PS256",
+  "PS384",
+  "PS512",
+  "ES256",
+  "ES384",
+  "ES512",
+  "EdDSA",
+  "Ed25519",
+  "ML-DSA-44",
+  "ML-DSA-65",
+  "ML-DSA-87",
+] as const;
 
 const DISCOVERY_TIMEOUT_MS = 10_000;
 const TOKEN_TIMEOUT_MS = 10_000;

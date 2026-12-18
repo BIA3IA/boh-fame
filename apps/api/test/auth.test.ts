@@ -185,7 +185,7 @@ describe("callback validation", () => {
     expect(c.cookie).toBeNull();
   });
 
-  it.each(["ES256", "EdDSA"] as const)("accepts an ID token signed with %s (PocketID custom keys)", async (alg) => {
+  it.each(["PS256", "ES256", "EdDSA", "ML-DSA-65"] as const)("accepts an ID token signed with %s (PocketID per-client or rotated keys)", async (alg) => {
     const c = new Client(ctx.app);
     expect(outcomeOf(await signIn(c, { sub: newSub(), email: "chiave@example.com", alg }))).toBe("ok");
     expect((await c.req("GET", "/me")).json.account).toEqual({ provider: "pocketid", email: "chiave@example.com" });

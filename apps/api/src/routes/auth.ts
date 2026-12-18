@@ -143,7 +143,14 @@ export function authRoutes() {
       logger(deps).warn("auth_state_mismatch", { requestId: c.get("requestId") });
       return finish(c, returnTo, "scaduto");
     }
-    if (c.req.query("error")) return finish(c, returnTo, "annullato");
+    const providerError = c.req.query("error");
+    if (providerError) {
+      // The OAuth error code (access_denied, invalid_client, …) is not a secret and tells a
+      // user who said no apart from a misconfigured client. Only a short [\w.-] code is logged.
+      const error = /^[\w.-]{1,64}$/.test(providerError) ? providerError : "altro";
+      logger(deps).info("auth_provider_error", { requestId: c.get("requestId"), error });
+      return finish(c, returnTo, "annullato");
+    }
     const code = c.req.query("code");
     if (!code || code.length > 2048) return finish(c, returnTo, "errore");
 
