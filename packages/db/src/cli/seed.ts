@@ -1,7 +1,16 @@
 import { createDb } from "../client.ts";
-import { seedCatalog, seedIngredients, seedTags } from "../seed/catalog.ts";
+import { removeSampleCatalog, seedCatalog, seedIngredients, seedTags } from "../seed/catalog.ts";
 import { seedDemo, seedRegistry } from "../seed/index.ts";
 import { seedProviderMappings } from "../seed/provider-mappings.ts";
+
+/**
+ * Without flags this is the production seed (deploy/entrypoint.sh runs `node dist/seed.js` at
+ * every start): registry, taxonomy, ingredients, provider mappings, and the 18 synthetic recipes
+ * of the `boh-fame` source deleted if present (docs/decisions.md, 18/12/2026).
+ * `--sample-recipes` (what `pnpm db:seed` passes) inserts or realigns them instead, for
+ * development and e2e tests. No environment variable decides it, so production needs no change.
+ */
+const sampleRecipes = process.argv.includes("--sample-recipes");
 
 const url = process.env.DATABASE_URL;
 if (!url) {
@@ -13,11 +22,16 @@ try {
   await seedRegistry(db);
   await seedTags(db);
   const ingredients = await seedIngredients(db);
-  const catalog = await seedCatalog(db);
+  let recipes: string;
+  if (sampleRecipes) {
+    const catalog = await seedCatalog(db);
+    recipes = `Ricette di prova: ${catalog.created} nuove, ${catalog.revised} aggiornate, ${catalog.unchanged} invariate.`;
+  } else {
+    const removed = await removeSampleCatalog(db);
+    recipes = `Ricette di prova eliminate: ${removed.recipes} (ruote aggiornate: ${removed.wheelPicks}).`;
+  }
   const mappings = await seedProviderMappings(db);
-  console.log(
-    `Ingredienti: ${ingredients}. Ricette: ${catalog.created} nuove, ${catalog.revised} aggiornate, ${catalog.unchanged} invariate. Associazioni prodotto–ingrediente dei provider: ${mappings}.`,
-  );
+  console.log(`Ingredienti: ${ingredients}. ${recipes} Associazioni prodotto–ingrediente dei provider: ${mappings}.`);
   if (process.env.DEMO_MODE === "true") {
     await seedDemo(db);
     console.log("Registro fonti e dati demo inseriti.");

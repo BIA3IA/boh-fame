@@ -1,11 +1,14 @@
-import type { RecipeDetail, RecipeInput, RecipeList } from "@boh/contracts";
+import type { CookingRecordList, RecipeDetail, RecipeInput, RecipeList, RecipeSearchResponse, RoomCreated, RoomView, ShoppingList, SuggestionsResponse } from "@boh/contracts";
+import { removeSampleCatalog, schema as s } from "@boh/db";
 import { parseIngredientsText, parseStepsText } from "@boh/domain";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, createTestContext } from "./harness.ts";
 
 /**
- * Owner's decision of 18/12/2026 (docs/decisions.md): own recipes can be public or private,
- * with no two public ones under the same title.
+ * Owner's decisions of 18/12/2026 (docs/decisions.md): the 18 synthetic `boh-fame` recipes
+ * leave production (deleted at start, dependents kept as snapshots), and own recipes can be
+ * public or private, with no two public ones under the same title.
  */
 
 let ctx: Awaited<ReturnType<typeof createTestContext>>;
@@ -39,6 +42,13 @@ async function catalogRecipe(c: Client, q: string): Promise<RecipeDetail> {
   const list = (await c.req("GET", `/recipes?q=${encodeURIComponent(q)}`)).json as RecipeList;
   return (await c.req("GET", `/recipes/${list.items[0]!.id}`)).json as RecipeDetail;
 }
+
+const sampleCount = async () =>
+  (
+    await ctx.db.execute<{ n: number }>(
+      sql`select count(*)::int as n from recipes r join recipe_sources src on src.id = r.source_id where src.key = 'boh-fame'`,
+    )
+  )[0]!.n;
 
 describe("own recipes: «Rendila pubblica» or «Tienila per te»", () => {
   let alice: Client;
@@ -98,5 +108,81 @@ describe("own recipes: «Rendila pubblica» or «Tienila per te»", () => {
     const dup = await alice.req("POST", "/recipes", { ...ownRecipe(carbonara.title.toUpperCase()), visibility: "public" });
     expect(dup.status).toBe(409);
     expect(dup.json.error.details.recipeId).toBe(carbonara.id);
+  });
+});
+
+describe("production start: the sample recipes are deleted (removeSampleCatalog)", () => {
+  it("deletes the 18 `boh-fame` recipes, keeps what users wrote, and leaves no broken reference", async () => {
+    const a = await ctx.account();
+    const carbonara = await catalogRecipe(a, "carbonara");
+    const aglio = await catalogRecipe(a, "aglio");
+    expect(await sampleCount()).toBe(18);
+
+    // References from everywhere: favorite, history, shopping list, vote round, wheel.
+    expect((await a.req("PUT", `/favorites/${carbonara.id}`)).status).toBe(204);
+    expect((await a.req("POST", "/cooking-records", { operationId: "sample-cleanup-0001", recipeVersionId: carbonara.shownVersion.id })).status).toBe(201);
+    const list = await a.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: carbonara.shownVersion.id }] });
+    expect(list.status).toBe(201);
+    const own = await a.req("POST", "/recipes", { ...ownRecipe("Uova strapazzate di casa"), visibility: "public" });
+    const priv = await a.req("POST", "/recipes", ownRecipe("Uova di nascosto"));
+
+    const host = await guest();
+    const vote = (await host.req("POST", "/rooms", { displayName: "Anna" })).json as RoomCreated;
+    const round = await host.req("POST", `/rooms/${vote.room.id}/rounds`, { expectedVersion: vote.room.version, recipeIds: [carbonara.id, own.json.id] });
+    expect(round.status).toBe(201);
+    const wheel = (await host.req("POST", "/rooms", { displayName: "Anna", mode: "wheel" })).json as RoomCreated;
+    expect((await host.req("PUT", `/rooms/${wheel.room.id}/wheel/pick`, { kind: "recipe", recipeId: aglio.id })).status).toBe(200);
+    const bruno = await guest();
+    expect((await bruno.req("POST", "/rooms/join", { token: wheel.inviteToken, displayName: "Bruno" })).status).toBe(200);
+    expect((await bruno.req("PUT", `/rooms/${wheel.room.id}/wheel/pick`, { kind: "text", title: "Pizza" })).status).toBe(200);
+    expect((await host.req("POST", `/rooms/${wheel.room.id}/wheel/draws`, { expectedDraws: 0 })).status).toBe(201);
+    const wheelBefore = (await host.req("GET", `/rooms/${wheel.room.id}`)).json as RoomView;
+
+    const removed = await removeSampleCatalog(ctx.db);
+    expect(removed).toEqual({ recipes: 18, wheelPicks: 1 });
+    expect(await sampleCount()).toBe(0);
+    // Running it again at the next start finds nothing.
+    expect(await removeSampleCatalog(ctx.db)).toEqual({ recipes: 0, wheelPicks: 0 });
+
+    // Other recipes untouched.
+    expect((await a.req("GET", `/recipes/${own.json.id}`)).status).toBe(200);
+    expect((await a.req("GET", `/recipes/${priv.json.id}`)).json).toMatchObject({ visibility: "private", title: "Uova di nascosto" });
+    const [versions] = await ctx.db.execute<{ n: number }>(sql`select count(*)::int as n from recipe_versions where recipe_id = ${own.json.id}`);
+    expect(versions!.n).toBe(1);
+
+    // Gone from the catalog, the proposals and the room suggestions.
+    const anon = new Client(ctx.app);
+    expect((await anon.req("GET", `/recipes/${carbonara.id}`)).status).toBe(404);
+    const catalog = ((await anon.req("GET", "/recipes?limit=48")).json as RecipeList).items;
+    expect(catalog.map((r) => r.attribution.sourceKey)).not.toContain("boh-fame");
+    expect(catalog.map((r) => r.id)).toContain(own.json.id);
+    const search = (await anon.req("POST", "/recipe-search", { limit: 48 })).json as RecipeSearchResponse;
+    const proposed = [...search.results, ...search.indicative].map((r) => r.recipe.attribution.sourceKey);
+    expect(proposed).not.toContain("boh-fame");
+    const sugg = (await host.req("POST", `/rooms/${vote.room.id}/suggestions`, {})).json as SuggestionsResponse;
+    expect(sugg.items.map((x) => x.recipeId)).not.toContain(carbonara.id);
+    expect(sugg.items.map((x) => x.title)).toContain("Uova strapazzate di casa");
+
+    // References: the saved title stays, without a link.
+    expect(((await a.req("GET", "/favorites")).json as RecipeList).items).toEqual([]);
+    const history = (await a.req("GET", "/cooking-records")).json as CookingRecordList;
+    expect(history.items[0]).toMatchObject({ title: carbonara.title, recipeId: null, recipeVersionId: null, recipe: null });
+    const savedList = await a.req("GET", `/shopping-lists/${list.json.id}`);
+    expect(savedList.status).toBe(200);
+    expect((savedList.json as ShoppingList).selections[0]).toMatchObject({ title: carbonara.title, recipeId: null });
+    const voteRoom = await host.req("GET", `/rooms/${vote.room.id}`);
+    expect(voteRoom.status).toBe(200);
+    const candidates = (voteRoom.json as RoomView).round!.candidates;
+    expect(candidates.find((c) => c.title === carbonara.title)).toMatchObject({ recipeId: null, recipeVersionId: null, isPublic: false });
+    expect(candidates.find((c) => c.title === "Uova strapazzate di casa")).toMatchObject({ recipeId: own.json.id, isPublic: true });
+    const wheelRoom = (await host.req("GET", `/rooms/${wheel.room.id}`)).json as RoomView;
+    expect(wheelRoom.version).toBeGreaterThan(wheelBefore.version);
+    expect(wheelRoom.wheel.picks.find((p) => p.title === aglio.title)).toMatchObject({ kind: "text", recipeId: null, recipeVersionId: null });
+    const drawn = wheelRoom.wheel.draws[0]!.entries.find((e) => e.title === aglio.title);
+    expect(drawn).toMatchObject({ kind: "text", recipeId: null, recipeVersionId: null, isPublic: false });
+    // The room still works: a new draw uses the plain title.
+    expect((await host.req("POST", `/rooms/${wheel.room.id}/wheel/draws`, { expectedDraws: 1 })).status).toBe(201);
+    const [pick] = await ctx.db.select().from(s.wheelPicks).where(eq(s.wheelPicks.title, aglio.title));
+    expect(pick).toMatchObject({ kind: "text", recipeId: null });
   });
 });
