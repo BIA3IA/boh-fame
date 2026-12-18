@@ -1,6 +1,7 @@
 import type { SignInOutcome } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api.ts";
+import { clearAllQueues } from "../../lib/checkQueue.ts";
 import { meQuery, metaQuery } from "../../lib/queries.ts";
 
 /** Shown until /meta answers; the server's OIDC_NAME wins (default "PocketID"). */
@@ -62,8 +63,12 @@ export function useLogout() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api<void>("/auth/logout", { method: "POST" }),
-    // Refetch rather than clear, so mounted pages re-render as a fresh visitor.
-    onSuccess: () => qc.resetQueries(),
+    // Refetch rather than clear, so mounted pages re-render as a fresh visitor. Ticks still
+    // waiting belong to the person who made them (docs/algoritmi/condivisione.md A.6).
+    onSuccess: () => {
+      clearAllQueues();
+      return qc.resetQueries();
+    },
   });
 }
 

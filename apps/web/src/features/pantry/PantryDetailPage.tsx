@@ -1,7 +1,7 @@
 import type { IngredientRef, LotQuantityState, PantryDetail, PantryLot, PantrySummary, Unit } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { IngredientPicker } from "../../components/ingredients/IngredientPicker.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
@@ -15,6 +15,8 @@ import f from "../forms.module.css";
 import { parseAmount, qtyLabel, UNIT_OPTIONS } from "../pricing/format.ts";
 import styles from "./pantry.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
+import { houseKeys, housePoll, PANTRY_POLL_MS } from "../houses/data.ts";
+import { CopyToMine, MoveToHouse } from "../houses/MoveCopy.tsx";
 
 type Mode = "known" | "present_unknown";
 
@@ -312,6 +314,7 @@ function PantrySettings({ pantry }: { pantry: PantryDetail }) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.pantry(pantry.id) });
       void qc.invalidateQueries({ queryKey: queryKeys.pantries });
+      if (pantry.owner.kind === "house") void qc.invalidateQueries({ queryKey: houseKeys.pantries(pantry.owner.houseId) });
     },
   });
   const remove = useMutation({
@@ -320,6 +323,7 @@ function PantrySettings({ pantry }: { pantry: PantryDetail }) {
       if (activePantry === pantry.id) setActivePantry(null);
       qc.removeQueries({ queryKey: queryKeys.pantry(pantry.id) });
       await qc.invalidateQueries({ queryKey: queryKeys.pantries });
+      if (pantry.owner.kind === "house") void qc.invalidateQueries({ queryKey: houseKeys.pantries(pantry.owner.houseId) });
       void navigate("/dispense");
     },
   });
@@ -354,31 +358,43 @@ function PantrySettings({ pantry }: { pantry: PantryDetail }) {
       ) : rename.isError ? (
         <ErrorState error={rename.error} />
       ) : null}
-      <Button
-        variant="danger"
-        disabled={remove.isPending}
-        onClick={() => {
-          if (window.confirm(`Eliminare la dispensa “${pantry.name}”? Non si può annullare.`)) remove.mutate();
-        }}
-      >
-        Elimina dispensa
-      </Button>
+      {pantry.canDelete ? (
+        <Button
+          variant="danger"
+          disabled={remove.isPending}
+          onClick={() => {
+            const whose = pantry.owner.kind === "house" ? ` per tutta ${pantry.owner.houseName}` : "";
+            if (window.confirm(`Eliminare la dispensa “${pantry.name}”${whose}? Non si può annullare.`)) remove.mutate();
+          }}
+        >
+          Elimina dispensa
+        </Button>
+      ) : (
+        <p className={f.hint}>Una dispensa di casa la elimina chi gestisce la casa o chi l'ha creata.</p>
+      )}
       {remove.isError ? <ErrorState error={remove.error} /> : null}
+      {pantry.owner.kind === "house" ? (
+        <CopyToMine kind="pantry" id={pantry.id} name={pantry.name} />
+      ) : (
+        <MoveToHouse kind="pantry" id={pantry.id} name={pantry.name} />
+      )}
     </details>
   );
 }
 
 function PantryDetailPageContent() {
   const { pantryId = "" } = useParams();
-  const pantry = useQuery(pantryDetailQuery(pantryId));
+  // A house pantry follows the others every 15 s while the tab is visible (§10.2).
+  const pantry = useQuery({ ...pantryDetailQuery(pantryId), refetchInterval: housePoll(PANTRY_POLL_MS), refetchIntervalInBackground: false });
   const [activePantry, setActivePantry] = usePreference("pantryId");
 
   if (pantry.isPending) return <Loading />;
-  if (pantry.isError) {
+  // A 404 wins even over data on screen: left the house while the pantry was open (§6.2).
+  if (pantry.isError && (!pantry.data || (pantry.error instanceof ApiError && pantry.error.status === 404))) {
     if (pantry.error instanceof ApiError && (pantry.error.status === 404 || pantry.error.status === 401)) {
       return (
         <>
-          <PageHeader title="Dispensa non trovata" lead="Non esiste, è stata eliminata oppure appartiene a un altro browser." />
+          <PageHeader title="Dispensa non trovata" lead="Non esiste, è stata eliminata, oppure è di un'altra persona o di una casa in cui non sei." />
           <ButtonLink to="/dispense">Le tue dispense</ButtonLink>
         </>
       );
@@ -392,7 +408,18 @@ function PantryDetailPageContent() {
 
   return (
     <>
-      <PageHeader title={p.name} lead="Segna cosa hai in casa: quando ti facciamo la lista della spesa, non te lo facciamo ricomprare.">
+      <PageHeader
+        title={p.name}
+        lead={
+          p.owner.kind === "house" ? (
+            <>
+              Dispensa di <Link to={`/casa/${p.owner.houseId}`}>{p.owner.houseName}</Link>: chi è in casa la vede e la aggiorna. Si aggiorna da sola mentre è aperta.
+            </>
+          ) : (
+            "Segna cosa hai in casa: quando ti facciamo la lista della spesa, non te lo facciamo ricomprare."
+          )
+        }
+      >
         <div className={styles.headerActions}>
           {active ? (
             <Badge tone="success">In uso per la spesa</Badge>

@@ -20,7 +20,8 @@ import { ErrorState } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
 import { usePreference } from "../../lib/preferences.ts";
-import { ensureGuestSession, meQuery, pantriesQuery, queryKeys, salesContextsQuery } from "../../lib/queries.ts";
+import { ensureGuestSession, meQuery, queryKeys, salesContextsQuery } from "../../lib/queries.ts";
+import { useAllPantries } from "../houses/data.ts";
 import { SignInHint } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
 import type { IngredientChoices } from "../recipes/IngredientList.tsx";
@@ -245,7 +246,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
   const [pantryId, setPantryId] = usePreference("pantryId");
   const [loyalty, setLoyalty] = usePreference("loyalty");
   const contexts = useQuery(salesContextsQuery(""));
-  const pantries = useQuery(pantriesQuery);
+  const pantries = useAllPantries();
   const [confirmations, setConfirmations] = useState<Record<string, SufficiencyConfirmation>>({});
   const [budgetText, setBudgetText] = useState("");
   const [budgetMode, setBudgetMode] = useState<BudgetMode>("total");
@@ -256,10 +257,10 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
   useEffect(() => {
     if (contexts.data && contextId && !contextKnown) setContextId(null);
   }, [contexts.data, contextId, contextKnown, setContextId]);
-  const pantryKnown = pantries.data?.some((p) => p.id === pantryId) ?? false;
+  const pantryKnown = pantries.items.some((p) => p.id === pantryId);
   useEffect(() => {
-    if (pantries.data && pantryId && !pantryKnown) setPantryId(null);
-  }, [pantries.data, pantryId, pantryKnown, setPantryId]);
+    if (pantries.ready && pantryId && !pantryKnown) setPantryId(null);
+  }, [pantries.ready, pantryId, pantryKnown, setPantryId]);
 
   const optionalLineIds = useMemo(() => new Set(recipe.ingredients.filter((l) => l.optional).map((l) => l.id)), [recipe.ingredients]);
   const alternativeIds = useMemo(() => {
@@ -385,7 +386,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
             label="Dispensa"
             value={pantryKnown ? pantryId! : ""}
             onChange={(v) => setPantryId(v || null)}
-            options={[{ value: "", label: "Nessuna: compro tutto" }, ...(pantries.data ?? []).map((p) => ({ value: p.id, label: p.name }))]}
+            options={[{ value: "", label: "Nessuna: compro tutto" }, ...pantries.items.map((p) => ({ value: p.id, label: p.label }))]}
           />
         ) : access === "visitor" ? (
           <SignInHint>Il costo conta tutto da comprare: per togliere quello che hai già in dispensa serve un account.</SignInHint>

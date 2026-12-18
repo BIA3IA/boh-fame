@@ -33,6 +33,9 @@ const GroupsPage = page(() => import("../features/rooms/GroupsPage.tsx"), "Group
 const RoomPage = page(() => import("../features/rooms/RoomPage.tsx"), "RoomPage");
 const RoomListPage = page(() => import("../features/rooms/RoomListPage.tsx"), "RoomListPage");
 const RoomRecipePage = page(() => import("../features/rooms/RoomRecipePage.tsx"), "RoomRecipePage");
+const HousesPage = page(() => import("../features/houses/HousesPage.tsx"), "HousesPage");
+const HousePage = page(() => import("../features/houses/HousePage.tsx"), "HousePage");
+const HouseJoinPage = page(() => import("../features/houses/HouseJoinPage.tsx"), "HouseJoinPage");
 const JoinPage = page(() => import("../features/rooms/JoinPage.tsx"), "JoinPage");
 
 const lazyPage = (element: ReactNode) => <Suspense fallback={<Loading />}>{element}</Suspense>;
@@ -72,6 +75,10 @@ export const routes = [
           // The token travels in the fragment (#…): the room id is never needed in the link.
           { path: "invito", element: lazyPage(<JoinPage />) },
           { path: "invito/:roomId", element: lazyPage(<JoinPage />) },
+          { path: "casa", element: lazyPage(<HousesPage />) },
+          // Like the rooms' invite, the token travels in the fragment (docs/algoritmi/condivisione.md §5.1).
+          { path: "casa/invito", element: lazyPage(<HouseJoinPage />) },
+          { path: "casa/:houseId", element: lazyPage(<HousePage />) },
           { path: "preferiti", element: lazyPage(<FavoritesPage />) },
           { path: "storico", element: lazyPage(<HistoryPage />) },
           { path: "cucina/:recipeId", element: lazyPage(<CookPage />) },

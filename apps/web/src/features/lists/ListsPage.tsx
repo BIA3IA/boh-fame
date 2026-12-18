@@ -7,19 +7,36 @@ import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { listsQuery } from "../../lib/queries.ts";
 import styles from "./lists.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
+import { houseListsQuery, useScope } from "../houses/data.ts";
+import { ScopePicker } from "../houses/ScopePicker.tsx";
 
 const dateLabel = (iso: string) => new Date(iso).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "Europe/Rome" });
 
 function ListsPageContent() {
-  const lists = useQuery(listsQuery);
+  const { scope, houses, setScope, ready } = useScope();
+  const house = scope.kind === "house" ? scope.house : null;
+  const mine = useQuery({ ...listsQuery, enabled: ready && !house });
+  const ofHouse = useQuery({ ...houseListsQuery(house?.id ?? ""), enabled: house !== null });
+  const lists = house ? ofHouse : mine;
   return (
     <>
       <PageHeader title="Boh, lista della spesa" lead="Quello che manca, in confezioni vere, raggruppato per reparto." />
+      <ScopePicker scope={scope} houses={houses} onChange={setScope} label="Di chi sono le liste" />
       <ConnectionBanner />
-      {lists.isPending ? (
+      {!ready || lists.isPending ? (
         <Loading />
       ) : lists.isError ? (
         <ErrorState error={lists.error} onRetry={() => void lists.refetch()} />
+      ) : lists.data.length === 0 && house ? (
+        <Empty title={`${house.name} non ha ancora liste`} art="list">
+          <p>
+            Apri una ricetta e in «Crea la lista» scegli «Per {house.name}»: chi è in casa la vede, la spunta e la cambia. Oppure apri una delle tue
+            liste e premi «Porta in casa».
+          </p>
+          <div className={styles.emptyActions}>
+            <ButtonLink to="/scegli">Trova una ricetta</ButtonLink>
+          </div>
+        </Empty>
       ) : lists.data.length === 0 ? (
         <Empty title="Nessuna lista per ora" art="list">
           <p>Apri una ricetta e premi «Crea la lista»: calcoliamo cosa manca rispetto alla tua dispensa, nel negozio che hai scelto.</p>

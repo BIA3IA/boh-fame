@@ -39,7 +39,10 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-export function usePreference(key: "salesContextId" | "pantryId" | "loyalty"): [string | null, (v: string | null) => void] {
+/** `owner.<principalId>`: «Mie» or a house in Dispensa and Liste, remembered per person (condivisione.md §3.3). */
+export type PreferenceKey = "salesContextId" | "pantryId" | "loyalty" | `owner.${string}`;
+
+export function usePreference(key: PreferenceKey): [string | null, (v: string | null) => void] {
   const value = useSyncExternalStore(subscribe, () => read(key), () => null);
   const set = useCallback((v: string | null) => writePreference(key, v), [key]);
   return [value, set];

@@ -102,7 +102,10 @@ export const ShoppingItem = z.object({
   checkedAt: Timestamp.nullable(),
   /** Counts ticks only; ticks never move `version` (docs/algoritmi/condivisione.md §10.1). */
   checkVersion: z.int().nonnegative(),
-  /** House lists only: who ticked it last. */
+  /**
+   * House lists only: who changed the tick last, ticking it (`checked`) or taking
+   * the tick away, so an offline conflict can say «Giulia ha tolto la spunta» (§10.3).
+   */
   checkedBy: ItemAuthor.nullable(),
   /** House lists only: who added this manual row. */
   addedBy: ItemAuthor.nullable(),

@@ -1,6 +1,6 @@
 import { type FocusEvent, useEffect, useId, useRef, type ReactNode } from "react";
 import { Link, useLocation, type Location } from "react-router";
-import { ChevronDown, CookingPot, Menu, ShoppingBasket, UserRound, Users, type LucideIcon } from "lucide-react";
+import { ChevronDown, CookingPot, House, Menu, ShoppingBasket, UserRound, Users, type LucideIcon } from "lucide-react";
 import { Icon } from "../components/ui/Icon.tsx";
 import { BrandText } from "../components/ui/Logo.tsx";
 import { AccountMenuBlock } from "../features/account/AccountUI.tsx";
@@ -46,6 +46,15 @@ export const SECTIONS: readonly Section[] = [
     items: [
       // One page (voting and the wheel are two modes of it), so one link and no drop-down.
       { to: "/gruppi", label: "Boh, decidiamo insieme", hint: "Votate o girate la ruota", also: ["/invito"] },
+    ],
+  },
+  {
+    id: "casa",
+    label: "Casa",
+    icon: House,
+    items: [
+      // Like Gruppi, one page: the houses, each with its people, links and settings.
+      { to: "/casa", label: "Boh, casa", hint: "Dispensa e liste con chi vive con te" },
     ],
   },
 ];

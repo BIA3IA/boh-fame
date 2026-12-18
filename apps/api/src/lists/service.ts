@@ -136,7 +136,8 @@ export function toItem(r: ItemRow, names: HouseNames | null = null): ShoppingIte
     checked: r.checked,
     checkedAt: r.checkedAt?.toISOString() ?? null,
     checkVersion: r.checkVersion,
-    checkedBy: authorOf(r.checkedByPrincipalId, names, r.checked && r.checkVersion > 0),
+    // Who changed the tick last, ticking or unticking: «Giulia ha tolto la spunta al latte» (§10.3).
+    checkedBy: authorOf(r.checkedByPrincipalId, names, r.checkVersion > 0),
     addedBy: authorOf(r.createdByPrincipalId, names, r.origin === "manual"),
     state: r.state,
     topUp: (r.topUp as Quantity | null) ?? null,

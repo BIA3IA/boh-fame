@@ -7,6 +7,7 @@ import { cap } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { euro, parseEuroToCents, qtyLabel } from "../pricing/format.ts";
 import { PriceCredit } from "../pricing/PriceCredit.tsx";
+import { authorLabel, whenLabel } from "../houses/data.ts";
 import { costText, DEPARTMENT_OPTIONS, needText, productText, UNCERTAINTY } from "./text.ts";
 import styles from "./lists.module.css";
 
@@ -69,10 +70,21 @@ export function ItemRow({
             {showRecipes && item.content && item.content.recipes.length > 0 ? (
               <span className={styles.muted}>per {item.content.recipes.map((r) => r.title).join(", ")}</span>
             ) : null}
-            {item.origin === "manual" ? <span className={styles.muted}>aggiunta a mano</span> : null}
+            {item.origin === "manual" ? (
+              <span className={styles.muted}>{item.addedBy ? `aggiunta a mano da ${authorLabel(item.addedBy)}` : "aggiunta a mano"}</span>
+            ) : null}
             {item.note ? <span className={styles.note}>«{item.note}»</span> : null}
             {item.paidCents !== null ? <span className={styles.muted}>pagato {euro(item.paidCents)}</span> : null}
-            {pending ? <span className={styles.warn}>non ancora salvato</span> : null}
+            {pending ? (
+              <span className={styles.warn}>non ancora salvata</span>
+            ) : item.checkedBy ? (
+              // House lists say who ticked, so two people in different aisles see what happened (§10.1).
+              <span className={styles.muted}>
+                {item.checked
+                  ? `spuntata da ${authorLabel(item.checkedBy)}${item.checkedAt ? ` ${whenLabel(item.checkedAt)}` : ""}`
+                  : `spunta tolta da ${authorLabel(item.checkedBy)}`}
+              </span>
+            ) : null}
           </span>
         </label>
         <div className={styles.itemSide}>
