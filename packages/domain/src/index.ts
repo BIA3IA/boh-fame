@@ -13,6 +13,7 @@ export * from "./cost/engine.ts";
 export * from "./cost/rounding.ts";
 export * from "./cost/time.ts";
 export * from "./wheel.ts";
+export * from "./wheel-fill.ts";
 export * from "./caption.ts";
 export * from "./lists/departments.ts";
 export * from "./lists/build.ts";

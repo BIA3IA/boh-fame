@@ -102,6 +102,14 @@ Cosa funziona oggi (M0–M6):
   solo se richiesto, toglie dalla dispensa le quantità indicate, una volta sola anche ripetendo.
 - **Storico** (`/storico`): piatti cucinati con «Rifarei / Così così / Non rifarei» e note
   private; incluso nell'esportazione e nella cancellazione dei dati.
+- **Allergie e cibi che non mangi** (`/impostazioni#allergie`, con account): i 14 allergeni
+  del regolamento UE e fino a 30 ingredienti. Le ricette che li contengono non vengono mai
+  proposte in «Boh, scegli tu», nelle stanze e nella ruota; nel catalogo e nella ricetta hanno
+  il badge «Contiene: …» o «Da controllare» quando i dati non bastano.
+- **Boh, sceglie la ruota** (`/ruota`, anche da ospite): una ruota tutta tua, con idee scritte a
+  mano (fino a 12, salvate nel browser) e «Riempila con qualcosa che potrebbe piacermi», che
+  pesca dal catalogo cambiando tipo di piatto; con un account parte da «Rifarei» e preferiti e
+  salta piatti appena cucinati, «Non rifarei» e allergie.
 - **Decidiamo insieme** (`/gruppi`): stanza con un link d'invito da copiare o condividere,
   ingresso con un nome e senza account, vincoli scritti per quella stanza (dieta, ingredienti da
   evitare) visti dagli altri solo in forma aggregata, condivisione esplicita di ingredienti della

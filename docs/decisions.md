@@ -1182,3 +1182,35 @@ ricette con quelle cose». È il primo pezzo di §9.7 (restrizioni alimentari) e
 - **Correzione di passaggio**: tonno sott'olio e acciughe stavano nel reparto «dispensa» e quindi
   risultavano vegetariani nelle stanze. Ora la dieta guarda anche gli allergeni: pesce, crostacei e
   molluschi non sono mai vegetariani, uova e latticini mai vegani.
+
+## Boh, sceglie la ruota (18/12/2026)
+
+La proprietaria: «Una modalità "sceglie la ruota" in cui inserisci a mano tu da solo delle cose e
+ti esce qualcosa … e nella ruota singola prevedere un pulsante "riempila con qualcosa che
+potrebbe piacermi", e si riempie da sola e poi l'utente può farla girare».
+
+- **Pagina `/ruota`**, con la stessa ruota (`FortuneWheel`) e la stessa animazione delle stanze.
+  Si scrivono fino a 12 idee qualsiasi (un piatto, «pizza da asporto», un ristorante), si tolgono
+  una alla volta o tutte, e si gira con almeno due idee. La stessa idea due volte (maiuscole e
+  spazi a parte) è rifiutata: raddoppierebbe la fetta per sbaglio.
+- **Le idee restano nel browser** (`localStorage`, chiave `boh.ruota.v1`), anche per gli ospiti: è
+  una lista usa e getta di una persona, non serve al server e non c'è niente da condividere. Su un
+  altro dispositivo la ruota riparte vuota.
+- **L'estrazione avviene nel browser** (`crypto.getRandomValues`), non sul server come nelle
+  stanze: lì il server estrae per far vedere a tutti lo stesso risultato, qui guarda solo chi gira.
+- **«Riempila con qualcosa che potrebbe piacermi»** (`POST /wheel-fill`) porta la ruota a 8 idee,
+  o a 12 se ne ha già 8 o più, con ricette del catalogo visibile a quella persona, senza quelle
+  già sulla ruota. Il server sceglie (`packages/domain/src/wheel-fill.ts`):
+  - prima le ricette con «Rifarei» e tra i preferiti, poi quelle con una sola delle due, poi le
+    altre; «Così così» e le ricette «da controllare» per le allergie vengono per ultime;
+  - dentro ogni gruppo l'ordine è a caso e le categorie si alternano (un primo, un secondo, un
+    dolce…), così la ruota non si riempie di soli primi;
+  - non entrano mai le ricette «Non rifarei», quelle cucinate negli ultimi 4 giorni e quelle che
+    contengono un'allergia o un cibo che la persona non mangia;
+  - ospiti: catalogo visibile e categorie alternate, senza storico, preferiti né allergie (che
+    richiedono un account). La pagina lo dice con il link per accedere.
+  Accanto a ogni ricetta la ruota scrive il perché: «la rifaresti», «tra i preferiti», «da
+  controllare». Se la ruota si ferma su una ricetta, «Apri la ricetta» porta alla sua pagina.
+- **Nel menu sta in «Cucina»**, subito dopo «Boh, scegli tu», come «Boh, sceglie la ruota»: è
+  l'altro modo di decidere da soli cosa cucinare, non serve un gruppo. La ruota delle stanze resta
+  in «Gruppi» («Boh, ruota della fortuna»), perché lì ognuno mette un piatto e decide la stanza.
