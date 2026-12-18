@@ -25,7 +25,7 @@ export const LIMITS = {
   mutations: { name: "mutations", limit: 120, windowMs: 60_000 },
   /** New guest sessions from one address without a session. */
   guestSessions: { name: "guest-sessions", limit: 30, windowMs: 60 * 60_000 },
-  /** Google sign-in start and callback. */
+  /** Sign-in start and callback (OIDC). */
   auth: { name: "auth", limit: 20, windowMs: 10 * 60_000 },
   /** Links submitted for import (each link counts once): 100 an hour. */
   importUrls: { name: "import-urls", limit: 100, windowMs: 60 * 60_000 },

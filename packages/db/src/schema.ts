@@ -1274,9 +1274,9 @@ export const auditEvents = pgTable(
 // ---------------------------------------------------------------------------
 
 /**
- * A verified identity from an OIDC provider (Google). The subject is the
- * provider's stable user id; the email is kept only to show "Accesso come …"
- * and to apply AUTH_ALLOWED_EMAILS (spec §23.7: minimization).
+ * An identity from the OIDC provider (PocketID, provider "pocketid"). The subject is the
+ * provider's stable user id; the email (only if verified, else null) is kept only to
+ * show "Accesso come …" and to apply AUTH_ALLOWED_EMAILS (spec §23.7: minimization).
  */
 export const authIdentities = pgTable(
   "auth_identities",

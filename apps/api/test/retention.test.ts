@@ -98,8 +98,8 @@ describe("retention cleanup (spec §23.7)", () => {
       .values({ principalId, tokenHash: "y".repeat(64), expiresAt: new Date(Date.now() + DAY), revokedAt: ago(2) })
       .returning({ id: s.sessions.id });
     await ctx.db.insert(s.authLoginAttempts).values([
-      { browserTokenHash: "old", provider: "google", state: "s", nonce: "n", codeVerifier: "v", expiresAt: ago(1) },
-      { browserTokenHash: "new", provider: "google", state: "s", nonce: "n", codeVerifier: "v", expiresAt: new Date(Date.now() + 600_000) },
+      { browserTokenHash: "old", provider: "pocketid", state: "s", nonce: "n", codeVerifier: "v", expiresAt: ago(1) },
+      { browserTokenHash: "new", provider: "pocketid", state: "s", nonce: "n", codeVerifier: "v", expiresAt: new Date(Date.now() + 600_000) },
     ]);
     await ctx.db.insert(s.idempotencyRecords).values([
       { principalId, operation: "t", key: "old", payloadHash: "h", expiresAt: ago(1) },

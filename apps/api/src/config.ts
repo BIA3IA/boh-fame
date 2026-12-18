@@ -61,16 +61,20 @@ const EnvSchema = z.object({
   /** Off unless explicitly enabled: demo data must never be a production fallback. */
   DEMO_MODE: bool.default(false),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
-  /** Sign in with Google (spec §17.1). Both or neither; absent means guests only. Never logged, never VITE_*. */
-  GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
-  GOOGLE_CLIENT_SECRET: z.string().trim().min(1).optional(),
-  /** Comma-separated verified emails allowed to sign in. Unset: any verified Google account. */
-  AUTH_ALLOWED_EMAILS: z.string().optional(),
   /**
-   * Tests only: an OIDC provider used instead of Google (authorize, token, JWKS
-   * under this base URL). Refused in production.
+   * Sign in with OpenID Connect (spec §17.1): PocketID, the owner's self-hosted
+   * passkey provider (docs/decisions.md, "Accesso con PocketID"). All three or
+   * none; absent means guests only. The issuer is exactly the provider's `iss`
+   * (endpoints come from its discovery document); https in production, http
+   * also accepted elsewhere (local provider, tests). Never logged, never VITE_*.
    */
-  GOOGLE_OIDC_TEST_ISSUER: z.url().optional(),
+  OIDC_ISSUER: z.url({ protocol: /^https?$/ }).optional(),
+  OIDC_CLIENT_ID: z.string().trim().min(1).optional(),
+  OIDC_CLIENT_SECRET: z.string().trim().min(1).optional(),
+  /** Provider name shown on the sign-in button ("Accedi con …"). */
+  OIDC_NAME: z.string().trim().min(1).max(40).default("PocketID"),
+  /** Comma-separated verified emails allowed to sign in. Unset: anyone the provider lets through. */
+  AUTH_ALLOWED_EMAILS: z.string().optional(),
   /**
    * Optional AI extraction of recipes from video captions (TikTok). Used only
    * when set AND the source allows it (sendToAIAllowed). Server-side only.
@@ -83,9 +87,9 @@ const EnvSchema = z.object({
 export type Config = z.infer<typeof EnvSchema> & {
   sessionCookieName: string;
   secureCookies: boolean;
-  /** Lowercased allowlist, or null when any verified email may sign in. */
+  /** Lowercased allowlist, or null when anyone the provider lets through may sign in. */
   authAllowedEmails: string[] | null;
-  googleAuthEnabled: boolean;
+  oidcEnabled: boolean;
 };
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
@@ -104,11 +108,14 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (cfg.NODE_ENV === "production" && cfg.IMPORT_TEST_UPSTREAM) {
     throw new Error("IMPORT_TEST_UPSTREAM è solo per i test e non può essere usata in produzione");
   }
-  if (!!cfg.GOOGLE_CLIENT_ID !== !!cfg.GOOGLE_CLIENT_SECRET) {
-    throw new Error("GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET vanno impostate insieme (oppure nessuna delle due)");
+  const oidcSet = [cfg.OIDC_ISSUER, cfg.OIDC_CLIENT_ID, cfg.OIDC_CLIENT_SECRET].filter(Boolean).length;
+  if (oidcSet !== 0 && oidcSet !== 3) {
+    throw new Error("OIDC_ISSUER, OIDC_CLIENT_ID e OIDC_CLIENT_SECRET vanno impostate insieme (oppure nessuna)");
   }
-  if (cfg.NODE_ENV === "production" && cfg.GOOGLE_OIDC_TEST_ISSUER) {
-    throw new Error("GOOGLE_OIDC_TEST_ISSUER è solo per i test e non può essere usata in produzione");
+  if (cfg.OIDC_ISSUER) {
+    const issuer = new URL(cfg.OIDC_ISSUER);
+    if (issuer.search || issuer.hash) throw new Error("OIDC_ISSUER non può avere query né frammento");
+    if (cfg.NODE_ENV === "production" && issuer.protocol !== "https:") throw new Error("In produzione OIDC_ISSUER deve essere https://");
   }
   const allowed = (cfg.AUTH_ALLOWED_EMAILS ?? "")
     .split(",")
@@ -120,7 +127,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   return {
     ...cfg,
     authAllowedEmails: allowed.length ? allowed : null,
-    googleAuthEnabled: !!cfg.GOOGLE_CLIENT_ID && !!cfg.GOOGLE_CLIENT_SECRET,
+    oidcEnabled: oidcSet === 3,
     // __Host- requires Secure + Path=/ and no Domain, which pins the cookie to this origin.
     sessionCookieName: cfg.SESSION_COOKIE_NAME ?? (secureCookies ? "__Host-bohfame" : "bohfame_session"),
     secureCookies,

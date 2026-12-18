@@ -55,14 +55,14 @@ describe("abuse limits (spec §23.6)", () => {
     expect((await new Client(ctx.app, "198.51.100.21").guest()).status).toBe(201);
   });
 
-  it("limits the Google sign-in endpoints", async () => {
+  it("limits the sign-in endpoints", async () => {
     const c = new Client(ctx.app, "198.51.100.30");
     for (let i = 0; i < LIMITS.auth.limit / 2; i++) {
-      expect((await c.req("GET", "/auth/google/start")).status).toBe(303);
-      expect((await c.req("GET", "/auth/google/callback?state=x&code=y")).status).toBe(303);
+      expect((await c.req("GET", "/auth/oidc/start")).status).toBe(303);
+      expect((await c.req("GET", "/auth/oidc/callback?state=x&code=y")).status).toBe(303);
     }
-    expectLimited(await c.req("GET", "/auth/google/start"));
-    expectLimited(await c.req("GET", "/auth/google/callback?state=x&code=y"));
+    expectLimited(await c.req("GET", "/auth/oidc/start"));
+    expectLimited(await c.req("GET", "/auth/oidc/callback?state=x&code=y"));
   });
 
   it("counts every submitted link against the hourly import budget; replays are free", async () => {
@@ -101,16 +101,16 @@ describe("abuse limits (spec §23.6)", () => {
     // Behind the proxy, the last hop is the one the proxy saw: a forged first entry does not help.
     const c = new Client(ctx.app, "203.0.113.50");
     for (let i = 0; i < LIMITS.auth.limit; i++) {
-      expect((await c.req("GET", "/auth/google/start", undefined, { "x-forwarded-for": `1.1.1.${i}, 203.0.113.50` })).status).toBe(303);
+      expect((await c.req("GET", "/auth/oidc/start", undefined, { "x-forwarded-for": `1.1.1.${i}, 203.0.113.50` })).status).toBe(303);
     }
-    expectLimited(await c.req("GET", "/auth/google/start", undefined, { "x-forwarded-for": "9.9.9.9, 203.0.113.50" }));
+    expectLimited(await c.req("GET", "/auth/oidc/start", undefined, { "x-forwarded-for": "9.9.9.9, 203.0.113.50" }));
   });
 
   it("can be switched off for local experiments", async () => {
     const off = await createTestContext({ env: { RATE_LIMIT_ENABLED: "false" } });
     try {
       const c = new Client(off.app);
-      for (let i = 0; i < LIMITS.auth.limit + 5; i++) expect((await c.req("GET", "/auth/google/start")).status).toBe(303);
+      for (let i = 0; i < LIMITS.auth.limit + 5; i++) expect((await c.req("GET", "/auth/oidc/start")).status).toBe(303);
     } finally {
       await off.dispose();
     }

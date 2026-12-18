@@ -20,7 +20,8 @@ export const PreferencesPatch = z.object({
 });
 export type PreferencesPatch = z.infer<typeof PreferencesPatch>;
 
-export const AuthProvider = z.enum(["google"]);
+/** Stored per identity. PocketID is the only provider (docs/decisions.md, "Accesso con PocketID"). */
+export const AuthProvider = z.enum(["pocketid"]);
 export type AuthProvider = z.infer<typeof AuthProvider>;
 
 /** The identity an account signs in with. Never a token (spec §23.1). */

@@ -1,3 +1,4 @@
+import type { AuthProvider } from "@boh/contracts";
 import { schema as s, type Tx } from "@boh/db";
 import { and, eq, sql } from "drizzle-orm";
 import type { Deps, SessionPrincipal } from "../http/env.ts";
@@ -27,7 +28,7 @@ export type SignInResult = {
 
 export async function completeSignIn(
   deps: Deps,
-  provider: "google",
+  provider: AuthProvider,
   identity: VerifiedIdentity,
   current: SessionPrincipal | null,
   at: Date,

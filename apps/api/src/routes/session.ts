@@ -1,4 +1,4 @@
-import { type Me, PreferencesPatch, Preferences } from "@boh/contracts";
+import { AuthProvider, type Me, PreferencesPatch, Preferences } from "@boh/contracts";
 import { schema as s } from "@boh/db";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -21,11 +21,14 @@ async function loadPreferences(deps: Deps, principalId: string): Promise<Prefere
 
 async function me(deps: Deps, session: SessionPrincipal): Promise<Me> {
   const account = session.kind === "guest" ? null : await accountInfo(deps, session.principalId);
+  // Only PocketID identities exist in production; a leftover "google" row (a development
+  // database from before PocketID) is not an identity anyone can sign in with any more.
+  const provider = AuthProvider.safeParse(account?.provider);
   return {
     principalId: session.principalId,
     kind: session.kind,
     expiresAt: session.expiresAt.toISOString(),
-    account: account ? { provider: "google", email: account.email } : null,
+    account: account && provider.success ? { provider: provider.data, email: account.email } : null,
     preferences: await loadPreferences(deps, session.principalId),
   };
 }
