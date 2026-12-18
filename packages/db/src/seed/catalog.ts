@@ -30,6 +30,8 @@ const IngredientSeed = z.array(
     key: z.string().regex(/^[a-z0-9-]+$/),
     name: z.string().min(1),
     dimension: z.enum(["mass", "volume", "count"]),
+    /** Months in season (1–12), only for seasonal fruit and vegetables (docs/decisions.md «La ricetta di oggi»). */
+    season: z.array(z.int().min(1).max(12)).min(1).max(11).optional(),
     aliases: z.array(z.string()),
     /** Reviewed allergens (Reg. UE 1169/2011); missing = not reviewed yet, so unknown. */
     allergens: z.array(Allergen).optional(),
@@ -77,15 +79,33 @@ export async function seedTags(db: Database): Promise<void> {
     .onConflictDoUpdate({ target: [s.tags.type, s.tags.slug], set: { label: sql`excluded.label` } });
 }
 
+/** Sorted and without repeats; null when the ingredient has no season. */
+const season = (months: number[] | undefined) => (months ? [...new Set(months)].sort((a, b) => a - b) : null);
+
 export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "ingredients.json")): Promise<number> {
   const items = IngredientSeed.parse(JSON.parse(readFileSync(file, "utf8")));
   for (const item of items) {
     const [row] = await db
       .insert(s.ingredients)
-      .values({ key: item.key, canonicalName: item.name, baseDimension: item.dimension, allergens: item.allergens ?? null, mayContain: item.mayContain })
+      .values({
+        key: item.key,
+        canonicalName: item.name,
+        baseDimension: item.dimension,
+        seasonMonths: season(item.season),
+        allergens: item.allergens ?? null,
+        mayContain: item.mayContain,
+      })
       .onConflictDoUpdate({
         target: s.ingredients.key,
-        set: { canonicalName: item.name, baseDimension: item.dimension, allergens: item.allergens ?? null, mayContain: item.mayContain, updatedAt: sql`now()` },
+        // A season removed from the file is removed here too: no season is neutral.
+        set: {
+          canonicalName: item.name,
+          baseDimension: item.dimension,
+          seasonMonths: season(item.season),
+          allergens: item.allergens ?? null,
+          mayContain: item.mayContain,
+          updatedAt: sql`now()`,
+        },
       })
       .returning({ id: s.ingredients.id });
     const aliases = [...new Set([item.name, ...item.aliases].map((a) => a.toLowerCase().trim()))];

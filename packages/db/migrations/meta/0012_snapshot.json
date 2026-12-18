@@ -1,5 +1,5 @@
 {
-  "id": "a4871ab5-2306-4482-b3d0-3c048a978245",
+  "id": "7b6ef352-ebe3-4458-a472-ec17d80637ac",
   "prevId": "098d9bcf-76aa-4707-a552-f0e10b0190c4",
   "version": "7",
   "dialect": "postgresql",
@@ -750,418 +750,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.house_invites": {
-      "name": "house_invites",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "house_id": {
-          "name": "house_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by_member_id": {
-          "name": "created_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "max_uses": {
-          "name": "max_uses",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "uses": {
-          "name": "uses",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "house_invites_token_hash_uq": {
-          "name": "house_invites_token_hash_uq",
-          "columns": [
-            {
-              "expression": "token_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "house_invites_house_idx": {
-          "name": "house_invites_house_idx",
-          "columns": [
-            {
-              "expression": "house_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "house_invites_house_id_houses_id_fk": {
-          "name": "house_invites_house_id_houses_id_fk",
-          "tableFrom": "house_invites",
-          "tableTo": "houses",
-          "columnsFrom": [
-            "house_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "house_invites_created_by_member_id_house_members_id_fk": {
-          "name": "house_invites_created_by_member_id_house_members_id_fk",
-          "tableFrom": "house_invites",
-          "tableTo": "house_members",
-          "columnsFrom": [
-            "created_by_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "house_invites_max_uses": {
-          "name": "house_invites_max_uses",
-          "value": "\"house_invites\".\"max_uses\" between 1 and 5"
-        },
-        "house_invites_uses": {
-          "name": "house_invites_uses",
-          "value": "\"house_invites\".\"uses\" >= 0 and \"house_invites\".\"uses\" <= \"house_invites\".\"max_uses\""
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.house_members": {
-      "name": "house_members",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "house_id": {
-          "name": "house_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "principal_id": {
-          "name": "principal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "display_name": {
-          "name": "display_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "role": {
-          "name": "role",
-          "type": "house_member_role",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'member'"
-        },
-        "state": {
-          "name": "state",
-          "type": "house_member_state",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'active'"
-        },
-        "invited_by_member_id": {
-          "name": "invited_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "joined_at": {
-          "name": "joined_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "left_at": {
-          "name": "left_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        }
-      },
-      "indexes": {
-        "house_members_house_principal_uq": {
-          "name": "house_members_house_principal_uq",
-          "columns": [
-            {
-              "expression": "house_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "principal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "house_members_principal_state_idx": {
-          "name": "house_members_principal_state_idx",
-          "columns": [
-            {
-              "expression": "principal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "state",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "house_members_house_state_idx": {
-          "name": "house_members_house_state_idx",
-          "columns": [
-            {
-              "expression": "house_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "state",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "house_members_house_id_houses_id_fk": {
-          "name": "house_members_house_id_houses_id_fk",
-          "tableFrom": "house_members",
-          "tableTo": "houses",
-          "columnsFrom": [
-            "house_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "house_members_principal_id_principals_id_fk": {
-          "name": "house_members_principal_id_principals_id_fk",
-          "tableFrom": "house_members",
-          "tableTo": "principals",
-          "columnsFrom": [
-            "principal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "house_members_invited_by_member_id_house_members_id_fk": {
-          "name": "house_members_invited_by_member_id_house_members_id_fk",
-          "tableFrom": "house_members",
-          "tableTo": "house_members",
-          "columnsFrom": [
-            "invited_by_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "house_members_name_len": {
-          "name": "house_members_name_len",
-          "value": "char_length(\"house_members\".\"display_name\") between 1 and 40"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.houses": {
-      "name": "houses",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "settings": {
-          "name": "settings",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{\"membersCanInvite\":false}'::jsonb"
-        },
-        "created_by_principal_id": {
-          "name": "created_by_principal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "houses_created_by_principal_id_principals_id_fk": {
-          "name": "houses_created_by_principal_id_principals_id_fk",
-          "tableFrom": "houses",
-          "tableTo": "principals",
-          "columnsFrom": [
-            "created_by_principal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "houses_name_len": {
-          "name": "houses_name_len",
-          "value": "char_length(\"houses\".\"name\") between 1 and 60"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.idempotency_records": {
       "name": "idempotency_records",
       "schema": "",
@@ -1760,6 +1348,12 @@
           "notNull": true,
           "default": "'{}'::allergen[]"
         },
+        "season_months": {
+          "name": "season_months",
+          "type": "integer[]",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2320,19 +1914,7 @@
           "name": "owner_principal_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
-        },
-        "house_id": {
-          "name": "house_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by_principal_id": {
-          "name": "created_by_principal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "name": {
           "name": "name",
@@ -2383,21 +1965,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "pantries_house_idx": {
-          "name": "pantries_house_idx",
-          "columns": [
-            {
-              "expression": "house_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -2413,32 +1980,6 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "pantries_house_id_houses_id_fk": {
-          "name": "pantries_house_id_houses_id_fk",
-          "tableFrom": "pantries",
-          "tableTo": "houses",
-          "columnsFrom": [
-            "house_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "pantries_created_by_principal_id_principals_id_fk": {
-          "name": "pantries_created_by_principal_id_principals_id_fk",
-          "tableFrom": "pantries",
-          "tableTo": "principals",
-          "columnsFrom": [
-            "created_by_principal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2448,10 +1989,6 @@
         "pantries_name_len": {
           "name": "pantries_name_len",
           "value": "char_length(\"pantries\".\"name\") between 1 and 80"
-        },
-        "pantries_one_owner": {
-          "name": "pantries_one_owner",
-          "value": "num_nonnulls(\"pantries\".\"owner_principal_id\", \"pantries\".\"house_id\") = 1"
         }
       },
       "isRLSEnabled": false
@@ -5233,25 +4770,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "max_uses": {
-          "name": "max_uses",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "uses": {
-          "name": "uses",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_by_member_id": {
-          "name": "created_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5317,30 +4835,12 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "room_invites_created_by_member_id_room_members_id_fk": {
-          "name": "room_invites_created_by_member_id_room_members_id_fk",
-          "tableFrom": "room_invites",
-          "tableTo": "room_members",
-          "columnsFrom": [
-            "created_by_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "room_invites_uses": {
-          "name": "room_invites_uses",
-          "value": "\"room_invites\".\"uses\" >= 0 and (\"room_invites\".\"max_uses\" is null or \"room_invites\".\"uses\" <= \"room_invites\".\"max_uses\")"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.room_members": {
@@ -6624,25 +6124,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "checked_by_principal_id": {
-          "name": "checked_by_principal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by_principal_id": {
-          "name": "created_by_principal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "check_version": {
-          "name": "check_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "state": {
           "name": "state",
           "type": "item_state",
@@ -6737,32 +6218,6 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "shopping_items_checked_by_principal_id_principals_id_fk": {
-          "name": "shopping_items_checked_by_principal_id_principals_id_fk",
-          "tableFrom": "shopping_items",
-          "tableTo": "principals",
-          "columnsFrom": [
-            "checked_by_principal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "shopping_items_created_by_principal_id_principals_id_fk": {
-          "name": "shopping_items_created_by_principal_id_principals_id_fk",
-          "tableFrom": "shopping_items",
-          "tableTo": "principals",
-          "columnsFrom": [
-            "created_by_principal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6803,19 +6258,7 @@
           "name": "owner_principal_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
-        },
-        "house_id": {
-          "name": "house_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by_principal_id": {
-          "name": "created_by_principal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "name": {
           "name": "name",
@@ -6883,12 +6326,6 @@
           "notNull": true,
           "default": "now()"
         },
-        "notice": {
-          "name": "notice",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "version": {
           "name": "version",
           "type": "integer",
@@ -6917,27 +6354,6 @@
           "columns": [
             {
               "expression": "owner_principal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "updated_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "shopping_lists_house_updated_idx": {
-          "name": "shopping_lists_house_updated_idx",
-          "columns": [
-            {
-              "expression": "house_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -6983,32 +6399,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "shopping_lists_house_id_houses_id_fk": {
-          "name": "shopping_lists_house_id_houses_id_fk",
-          "tableFrom": "shopping_lists",
-          "tableTo": "houses",
-          "columnsFrom": [
-            "house_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "shopping_lists_created_by_principal_id_principals_id_fk": {
-          "name": "shopping_lists_created_by_principal_id_principals_id_fk",
-          "tableFrom": "shopping_lists",
-          "tableTo": "principals",
-          "columnsFrom": [
-            "created_by_principal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "shopping_lists_sales_context_id_sales_contexts_id_fk": {
@@ -7071,14 +6461,6 @@
         "shopping_lists_name_len": {
           "name": "shopping_lists_name_len",
           "value": "char_length(\"shopping_lists\".\"name\") between 1 and 160"
-        },
-        "shopping_lists_one_owner": {
-          "name": "shopping_lists_one_owner",
-          "value": "num_nonnulls(\"shopping_lists\".\"owner_principal_id\", \"shopping_lists\".\"house_id\") = 1"
-        },
-        "shopping_lists_house_or_room": {
-          "name": "shopping_lists_house_or_room",
-          "value": "\"shopping_lists\".\"house_id\" is null or \"shopping_lists\".\"room_id\" is null"
         }
       },
       "isRLSEnabled": false
@@ -7986,23 +7368,6 @@
         "in_store",
         "pickup",
         "delivery"
-      ]
-    },
-    "public.house_member_role": {
-      "name": "house_member_role",
-      "schema": "public",
-      "values": [
-        "admin",
-        "member"
-      ]
-    },
-    "public.house_member_state": {
-      "name": "house_member_state",
-      "schema": "public",
-      "values": [
-        "active",
-        "left",
-        "removed"
       ]
     },
     "public.import_item_status": {

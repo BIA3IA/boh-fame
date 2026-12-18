@@ -127,6 +127,15 @@ function drawOrder<T extends SurpriseCandidate>(items: readonly T[], n: number, 
 }
 
 /**
+ * The same weighted, seeded draw with variety by category, without rounds: the first `n` of
+ * `items`, varying from the categories of `before`. Used by the home's picks of the day
+ * (docs/decisions.md «La ricetta di oggi»).
+ */
+export function seededDraw<T extends SurpriseCandidate>(items: readonly T[], n: number, seed: string, weightOf: (c: T) => number, before: readonly T[] = []): T[] {
+  return drawOrder(items, n, rng(hash(seed)), weightOf, before);
+}
+
+/**
  * Sorprendimi: `count` candidates drawn with `weightOf` (1 for everybody when omitted: the
  * guests' uniform draw), never forever out of ideas. Variety by category comes after the
  * constraints: it only reorders compatible candidates, it never brings in one that failed a

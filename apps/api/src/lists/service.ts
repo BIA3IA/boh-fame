@@ -1,6 +1,6 @@
-import type { ItemAuthor, ItemRecipeRef, ListSelection, ProposedItem, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SufficiencyConfirmation } from "@boh/contracts";
+import type { Category, ItemAuthor, ItemRecipeRef, ListRecipeRef, ListSelection, ProposedItem, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { QuoteRecipeInput } from "@boh/contracts";
-import { schema as s, type Database, type Tx } from "@boh/db";
+import { recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
 import { buildListItems, departmentOf, listTotals, type ExistingItem, type RecalculationOp } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
@@ -180,7 +180,10 @@ export async function loadList(db: Db, config: Config, principalId: string, id: 
   return loadListWhere(db, config, ownedList(principalId, id), await readerOf(db, principalId));
 }
 
-/** A room's shared list: the caller has already checked the membership. */
+/**
+ * A room's shared list: the caller has already checked the membership. Its recipe cards show
+ * public recipes only: the members are not the host, and a host's private recipe stays a title.
+ */
 export async function loadRoomList(db: Db, config: Config, roomId: string): Promise<ShoppingList | null> {
   return loadListWhere(db, config, eq(s.shoppingLists.roomId, roomId), null);
 }
@@ -196,6 +199,61 @@ export async function ownQuoteId(db: Db, principalId: string, quoteId: string | 
   if (!quoteId) return null;
   const [q] = await db.select({ id: s.quotes.id }).from(s.quotes).where(and(eq(s.quotes.id, quoteId), eq(s.quotes.ownerPrincipalId, principalId)));
   return q?.id ?? null;
+}
+
+/**
+ * Small cards for the recipes of some lists: only those `viewer` can open (public and ready, or
+ * their own), from the current version, with the photo only where the source allows it.
+ */
+export async function loadRecipeRefs(db: Db, viewer: string | null, recipeIds: string[]): Promise<Map<string, ListRecipeRef>> {
+  const refs = new Map<string, ListRecipeRef>();
+  const ids = [...new Set(recipeIds)];
+  if (ids.length === 0) return refs;
+  const rows = await db
+    .select({
+      id: s.recipes.id,
+      slug: s.recipes.slug,
+      ownerPrincipalId: s.recipes.ownerPrincipalId,
+      versionId: s.recipeVersions.id,
+      title: s.recipeVersions.title,
+      imageUrl: s.recipeVersions.imageUrl,
+      imageAlt: s.recipeVersions.imageAlt,
+      permissions: s.recipeSources.permissions,
+    })
+    .from(s.recipes)
+    .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+    .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
+    .where(and(inArray(s.recipes.id, ids), recipeVisibleTo(viewer)));
+  if (rows.length === 0) return refs;
+  const tags = await db
+    .select({ versionId: s.recipeVersionTags.recipeVersionId, slug: s.tags.slug })
+    .from(s.recipeVersionTags)
+    .innerJoin(s.tags, eq(s.tags.id, s.recipeVersionTags.tagId))
+    .where(and(inArray(s.recipeVersionTags.recipeVersionId, rows.map((r) => r.versionId)), eq(s.tags.type, "category")))
+    .orderBy(asc(s.tags.slug));
+  for (const r of rows) {
+    // Third-party photos are linked only when the source allows it, never rehosted.
+    const photo = (viewer !== null && r.ownerPrincipalId === viewer) || (r.permissions as SourcePermissions).publishImagesAllowed;
+    refs.set(r.id, {
+      id: r.id,
+      slug: r.slug,
+      title: r.title,
+      imageUrl: photo ? r.imageUrl : null,
+      imageAlt: photo ? r.imageAlt : null,
+      categories: tags.filter((t) => t.versionId === r.versionId).map((t) => t.slug as Category),
+    });
+  }
+  return refs;
+}
+
+/** The refs of one list, in the list's order, each recipe once. */
+function refsOf(recipeIds: Array<string | null>, refs: Map<string, ListRecipeRef>): ListRecipeRef[] {
+  const out: ListRecipeRef[] = [];
+  for (const id of recipeIds) {
+    const ref = id ? refs.get(id) : undefined;
+    if (ref && !out.includes(ref)) out.push(ref);
+  }
+  return out;
 }
 
 async function loadListWhere(db: Db, config: Config, where: SQL | undefined, reader: Reader | null): Promise<ShoppingList | null> {
@@ -234,8 +292,9 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
     /** Numeric original yield ("4"), so the client can show and change the portions. */
     originalYield: dec(yieldValue),
   }));
+  const refs = await loadRecipeRefs(db, reader?.principalId ?? null, sels.map((x) => x.recipeId).filter((x): x is string => x !== null));
   return {
-    ...summaryOf(list, sels.map((x) => x.title), shopping, reader),
+    ...summaryOf(list, sels.map((x) => x.title), refsOf(sels.map((x) => x.recipeId), refs), shopping, reader),
     selections: sels,
     items: shopping,
     context: {
@@ -254,7 +313,7 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
   };
 }
 
-function summaryOf(list: ListRow, titles: string[], items: Array<{ checked: boolean; state: string }>, reader: Reader | null): ShoppingListSummary {
+function summaryOf(list: ListRow, titles: string[], recipes: ListRecipeRef[], items: Array<{ checked: boolean; state: string }>, reader: Reader | null): ShoppingListSummary {
   const live = items.filter((i) => i.state === "needed");
   const house = list.houseId ? reader?.houses.get(list.houseId) : undefined;
   return {
@@ -264,6 +323,7 @@ function summaryOf(list: ListRow, titles: string[], items: Array<{ checked: bool
     canDelete: list.houseId ? !!house && (house.manages || list.createdByPrincipalId === reader?.principalId) : !!reader && list.ownerPrincipalId === reader.principalId,
     status: list.status,
     recipeTitles: titles,
+    recipes,
     itemCount: live.length,
     checkedCount: live.filter((i) => i.checked).length,
     version: list.version,
@@ -288,17 +348,22 @@ export async function listSummaries(db: Db, principalId: string, houseId: string
   if (lists.length === 0) return [];
   const ids = lists.map((l) => l.id);
   const [sels, items] = await Promise.all([
-    db.select({ listId: s.listRecipeSelections.listId, title: s.listRecipeSelections.title }).from(s.listRecipeSelections).where(inArray(s.listRecipeSelections.listId, ids)).orderBy(asc(s.listRecipeSelections.position)),
+    db
+      .select({ listId: s.listRecipeSelections.listId, title: s.listRecipeSelections.title, recipeId: s.listRecipeSelections.recipeId })
+      .from(s.listRecipeSelections).where(inArray(s.listRecipeSelections.listId, ids)).orderBy(asc(s.listRecipeSelections.position)),
     db.select({ listId: s.shoppingItems.listId, checked: s.shoppingItems.checked, state: s.shoppingItems.state }).from(s.shoppingItems).where(inArray(s.shoppingItems.listId, ids)),
   ]);
-  return lists.map((l) =>
-    summaryOf(
+  const refs = await loadRecipeRefs(db, principalId, sels.map((x) => x.recipeId).filter((x): x is string => x !== null));
+  return lists.map((l) => {
+    const own = sels.filter((x) => x.listId === l.id);
+    return summaryOf(
       l,
-      sels.filter((x) => x.listId === l.id).map((x) => x.title),
+      own.map((x) => x.title),
+      refsOf(own.map((x) => x.recipeId), refs),
       items.filter((x) => x.listId === l.id),
       reader,
-    ),
-  );
+    );
+  });
 }
 
 export async function writeSelections(tx: Tx, listId: string, proposal: Proposal) {
