@@ -1,8 +1,8 @@
-import { Dices, RefreshCw, RotateCcw } from "lucide-react";
+import { Dices, RefreshCw } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
 import type { RecipeSearchRequest, RecipeSearchResponse, SearchResult } from "@boh/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Chip, ConnectionBanner } from "../../components/ui/Controls.tsx";
@@ -13,18 +13,22 @@ import { type SearchContext, useSearchContext } from "../../lib/context.ts";
 import { sessionSeed } from "../../lib/operation.ts";
 import { queryKeys } from "../../lib/queries.ts";
 import { euro } from "../pricing/format.ts";
-import { ContextEditor, ContextSummary } from "./ContextEditor.tsx";
+import { MovingCarrot, MovingSoup, MovingSparkles, MovingTimer } from "../../components/ui/MovingIcons.tsx";
+import { ContextFilters, FILTER_IDS, type FilterId } from "./ContextEditor.tsx";
 import { ProposalCard } from "./ProposalCard.tsx";
 import { useResolvedPlaces } from "./resolved.ts";
 import { HISTORY_SIZE, useDecideState } from "./session.ts";
 import styles from "./decide.module.css";
 
-/** Presets of the same search (spec §13.1): combinable, not private, so they may live in the URL. */
+/**
+ * Presets of the same search (spec §13.1): combinable, not private, so they may live in the URL.
+ * The budget is not one of them any more: it's a filter, and with an amount the proposals come
+ * cheapest first (docs/decisions.md).
+ */
 export const DECIDE_PRESETS = {
-  "svuota-frigo": { label: "Svuota frigo", hint: "massimo 2 ingredienti da comprare" },
-  "zero-sbatti": { label: "Zero sbatti", hint: "facile, entro 30 minuti" },
-  budget: { label: "Ho un budget", hint: "prima le più economiche" },
-  veloce: { label: "Veloce", hint: "prima le più rapide" },
+  "svuota-frigo": { label: "Svuota frigo", hint: "max 2 cose da comprare", icon: MovingCarrot },
+  "zero-sbatti": { label: "Zero sbatti", hint: "facile, max 30 min", icon: MovingSoup },
+  veloce: { label: "Veloce", hint: "prima le più rapide", icon: MovingTimer },
 } as const;
 export type DecidePreset = keyof typeof DECIDE_PRESETS;
 
@@ -42,7 +46,7 @@ export function buildRequest(
   const zero = presets.has("zero-sbatti");
   const time = zero ? Math.min(ctx.maxMinutes ?? 30, 30) : ctx.maxMinutes;
   return {
-    mode: presets.has("budget") ? "budget" : presets.has("veloce") ? "quick" : "pantry",
+    mode: presets.has("veloce") ? "quick" : ctx.budget ? "budget" : "pantry",
     people: ctx.people,
     filters: {
       categories: [],
@@ -109,14 +113,30 @@ function Relaxations({ ctx, presets, update, setPresets }: {
   );
 }
 
+/** One way you want it: a card with a moving icon that you switch on and off (orange when on). */
+function PresetCard({ label, hint, icon: Glyph, pressed, onClick }: { label: string; hint: string; icon: typeof MovingCarrot; pressed: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={styles.presetCard} aria-pressed={pressed} onClick={onClick}>
+      <Glyph size={28} className={styles.presetIcon} />
+      <span className={styles.presetText}>
+        <span className={styles.presetTitle}>{label}</span>
+        <span className={styles.presetHint}>{hint}</span>
+      </span>
+    </button>
+  );
+}
+
 export function DecidePage() {
   const [params, setParams] = useSearchParams();
   const presets = readPresets(params);
   const [ctx, update] = useSearchContext();
   const places = useResolvedPlaces();
   const [state, setState] = useDecideState();
-  const [editing, setEditing] = useState(presets.has("budget") && !ctx.budget);
-  const editorRef = useRef<HTMLDivElement>(null);
+  // One filter open at a time; ?filtro=budget (the home's «Ho un budget») opens that one.
+  const [openFilter, setOpenFilter] = useState<FilterId | null>(() => {
+    const asked = params.get("filtro");
+    return FILTER_IDS.find((id) => id === asked) ?? null;
+  });
   const resultsRef = useRef<HTMLHeadingElement>(null);
 
   const setPresets = (next: Set<DecidePreset>) => {
@@ -128,12 +148,7 @@ export function DecidePage() {
   const togglePreset = (key: DecidePreset) => {
     const next = new Set(presets);
     if (next.has(key)) next.delete(key);
-    else {
-      next.add(key);
-      if (key === "budget") next.delete("veloce");
-      if (key === "veloce") next.delete("budget");
-      if (key === "budget" && !ctx.budget) setEditing(true);
-    }
+    else next.add(key);
     setPresets(next);
   };
 
@@ -148,10 +163,6 @@ export function DecidePage() {
     placeholderData: keepPreviousData,
     retry: (count, err) => !(err instanceof ApiError && err.status < 500) && count < 2,
   });
-
-  useEffect(() => {
-    if (editing) editorRef.current?.querySelector<HTMLElement>("input, button, select")?.focus();
-  }, [editing]);
 
   const shown: SearchResult[] = search.data?.results ?? [];
   const remember = (ids: string[], patch: Partial<typeof state> = {}) =>
@@ -173,42 +184,36 @@ export function DecidePage() {
       <PageHeader title="Boh, scegli tu" lead="Tre idee che rispettano i tuoi vincoli. Se non ti convincono, rimescoliamo." />
       <ConnectionBanner />
 
-      {/* Everything that filters the proposals sits in this one box: the context, its editor
-          and the shortcuts, which combine with it. */}
-      <section className={styles.contextBar} aria-label="I tuoi vincoli">
-        <div className={styles.contextTop}>
-          <ContextSummary />
-          <Button variant="secondary" aria-expanded={editing} aria-controls="decide-editor" onClick={() => setEditing((v) => !v)}>
-            {editing ? "Chiudi" : "Cambia filtri"}
-          </Button>
-        </div>
-        <div id="decide-editor" ref={editorRef} hidden={!editing} className={styles.editorWrap}>
-          {editing ? <ContextEditor /> : null}
-        </div>
-        <div className={styles.presetRow} role="group" aria-labelledby="decide-presets">
-          <span id="decide-presets" className={styles.presetLabel}>
-            Scorciatoie
-          </span>
-          {(Object.keys(DECIDE_PRESETS) as DecidePreset[]).map((k) => (
-            <Chip key={k} pressed={presets.has(k)} onClick={() => togglePreset(k)}>
-              {DECIDE_PRESETS[k].label}
-              <span className={styles.chipHint}>{DECIDE_PRESETS[k].hint}</span>
-            </Chip>
-          ))}
+      {/* What the proposals are based on: each filter shows its value and opens its control;
+          under it, the ways you want it today, which combine with the filters. */}
+      <section className={styles.contextBar} aria-label="I tuoi filtri">
+        <ContextFilters open={openFilter} onOpenChange={setOpenFilter} />
+        {/* The ways you want it today: cards you switch on and off, combinable. */}
+        <div className={styles.presets} role="group" aria-labelledby="decide-presets">
+          <h2 id="decide-presets" className={styles.presetLabel}>
+            Come la vuoi?
+          </h2>
+          <div className={styles.presetCards}>
+            {(Object.keys(DECIDE_PRESETS) as DecidePreset[]).map((k) => (
+              <PresetCard key={k} {...DECIDE_PRESETS[k]} pressed={presets.has(k)} onClick={() => togglePreset(k)} />
+            ))}
+            <PresetCard
+              label="Qualcosa di nuovo"
+              hint="non cucinata di recente"
+              icon={MovingSparkles}
+              pressed={ctx.avoidRecent}
+              onClick={() => update({ avoidRecent: !ctx.avoidRecent })}
+            />
+          </div>
         </div>
       </section>
 
       {data?.budgetUnavailable ? (
         <p className={styles.notice} role="status">
           Hai un budget ma nessun negozio: ti proponiamo ricette, ma non possiamo controllare il costo.{" "}
-          <Button variant="secondary" onClick={() => setEditing(true)}>
+          <Button variant="secondary" onClick={() => setOpenFilter("store")}>
             Scegli un negozio
           </Button>
-        </p>
-      ) : null}
-      {presets.has("budget") && !ctx.budget ? (
-        <p className={styles.notice} role="status">
-          Indica quanto vuoi spendere in «Cambia filtri»: intanto ordiniamo dalla più economica.
         </p>
       ) : null}
 
@@ -226,11 +231,6 @@ export function DecidePage() {
             <Button variant="secondary" onClick={surprise} disabled={search.isFetching}>
               <Icon as={Dices} /> Sorprendimi
             </Button>
-            {state.history.length > 0 ? (
-              <Button variant="secondary" onClick={restart}>
-                <Icon as={RotateCcw} /> Ricomincia
-              </Button>
-            ) : null}
           </div>
         ) : null}
       </div>

@@ -3,95 +3,132 @@
   flex-direction: column;
 }
 
+/* The filters and the ways you want it, no box around them: the tiles are the controls. */
 .contextBar {
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+}
+
+/* One tile per filter: what it is, its value, a chevron. Two per row on phones, three on
+   tablets, all six in a row on wide screens. The open filter's panel takes the whole row
+   under the tiles (order 1), so it pushes the page down instead of covering it. */
+.filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+@media (min-width: 641px) {
+  .filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .filters {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.filter {
+  display: contents;
+}
+
+.filterButton {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 56px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
   border-radius: var(--radius-m);
   background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-s);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) ease,
+    background-color var(--dur-fast) ease;
 }
 
-.contextTop {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+.filterButton:hover {
+  border-color: var(--primary);
 }
 
-.summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.summary li {
-  display: flex;
-  padding: 4px var(--space-3);
-  border-radius: var(--radius-pill);
+.filter[data-open] .filterButton {
+  border-color: var(--primary);
   background: var(--primary-soft);
-  font-size: 0.9375rem;
+}
+
+.filterIcon {
+  color: var(--primary);
+}
+
+.filterText {
+  display: grid;
+  min-width: 0;
+}
+
+.filterLabel {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
   font-weight: 600;
+  line-height: 1.2;
 }
 
-/* A missing pantry or store: the chip itself takes you where to set it. */
-.summary li:has(.summaryAdd) {
-  padding: 0;
-  background: transparent;
+/* The value wraps instead of being cut: a half word ("quanti ser…") says nothing. */
+.filterValue {
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
-.summaryAdd {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px var(--space-3) 3px 10px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-pill);
+/* Not set and worth setting (no store, no pantry yet): the value asks for a tap. */
+.filterValue[data-attention] {
   color: var(--accent);
-  text-decoration: none;
 }
 
-/* The pill stays as tall as the others; the tap area reaches 44 px. */
-.summaryAdd::after {
-  content: "";
-  position: absolute;
-  inset: -7px -2px;
+.filterChevron {
+  color: var(--text-muted);
+  transition: transform var(--dur-fast) ease;
 }
 
-.summaryAdd:hover {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+.filter[data-open] .filterChevron {
+  transform: rotate(180deg);
 }
 
-.editorWrap {
-  margin: 0;
+/* On a phone the tile is narrow: the value gets the chevron's room. */
+@media (max-width: 640px) {
+  .filterButton {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-inline: var(--space-3) var(--space-2);
+  }
+
+  .filterChevron {
+    display: none;
+  }
 }
 
-.editorWrap[hidden] {
+.filterPanel {
+  order: 1;
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.filterPanel[hidden] {
   display: none;
 }
 
-.editor {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-  padding: var(--space-4);
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-
-.group {
-  border: 0;
+.panelTitle {
   margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--space-2);
+  font-weight: 650;
 }
 
 .chips {
@@ -100,83 +137,106 @@
   gap: var(--space-2);
 }
 
-.places {
+.budgetRow {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
 }
 
-.places > * {
+.budgetRow > * {
   min-width: 0;
 }
 
-.places input {
+.budgetRow input {
   width: 100%;
   min-width: 0;
 }
 
-.check {
-  display: flex;
-  align-items: center;
+/* «Come la vuoi?»: four cards with a moving icon, in the purple of the brand; the ones you
+   switch on turn orange (the owner's choice). Two per row on phones, four on wide screens. */
+.presets {
+  display: grid;
   gap: var(--space-2);
-  min-height: var(--tap);
-  font-weight: 600;
-}
-
-.check input {
-  width: 20px;
-  height: 20px;
-}
-
-.presetRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border-soft);
-  overflow-x: auto;
-  padding-bottom: var(--space-2);
-  scrollbar-width: none;
-  /* A fade on the right edge says "there is more" on phones. */
-  mask-image: linear-gradient(90deg, #000 85%, transparent);
-}
-
-.presetRow > button {
-  flex: none;
-}
-
-@media (min-width: 641px) {
-  .presetRow {
-    flex-wrap: wrap;
-    overflow: visible;
-    mask-image: none;
-  }
 }
 
 .presetLabel {
-  flex: none;
-  margin-right: var(--space-1);
+  margin: var(--space-2) 0 0;
+  font-size: 1.125rem;
+}
+
+.presetCards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+@media (min-width: 1100px) {
+  .presetCards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.presetCard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 64px;
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  border-radius: var(--radius-m);
+  background: var(--primary-soft);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.presetCard:hover {
+  border-color: var(--primary);
+}
+
+.presetCard:active {
+  transform: scale(0.98);
+}
+
+.presetCard[aria-pressed="true"] {
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+  color: var(--on-accent-fill);
+}
+
+.presetIcon {
+  color: var(--primary);
+}
+
+.presetCard[aria-pressed="true"] .presetIcon {
+  color: currentColor;
+}
+
+.presetText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.presetTitle {
+  font-weight: 700;
+}
+
+.presetHint {
   color: var(--text-muted);
   font-size: 0.875rem;
-  font-weight: 650;
+  line-height: 1.3;
 }
 
-.chipHint {
+.presetCard[aria-pressed="true"] .presetHint {
   color: inherit;
-  opacity: 0.75;
-  font-weight: 500;
-  font-size: 0.875rem;
-}
-
-.chipHint::before {
-  content: "· ";
-}
-
-@media (max-width: 640px) {
-  .chipHint {
-    display: none;
-  }
+  opacity: 0.85;
 }
 
 .notice {
@@ -460,13 +520,6 @@
   transform: scale(0.98);
 }
 
-.choose span[aria-hidden] {
-  transition: transform 200ms var(--ease-out);
-}
-
-.choose:hover span[aria-hidden] {
-  transform: translateX(3px);
-}
 
 .relax {
   display: flex;

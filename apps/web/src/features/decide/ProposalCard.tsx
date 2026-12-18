@@ -79,8 +79,7 @@ export function ProposalCard({ result, index, indicative = false }: { result: Se
             {evaluation.dataMode === "demo" ? <Badge tone="demo">Prezzi demo</Badge> : null}
           </div>
           <Link to={recipeHref(result)} className={styles.choose}>
-            Questa<span className="visually-hidden">: {recipe.title}</span>
-            <span aria-hidden="true">→</span>
+            Cucina<span className="visually-hidden">: {recipe.title}</span>
           </Link>
         </div>
       </div>
