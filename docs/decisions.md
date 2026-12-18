@@ -933,6 +933,34 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   Quello che manca (negozio, dispensa) è una pastiglia «+ Scegli un negozio» dentro il
   riepilogo. «Altre idee», «Sorprendimi» e «Ricomincia» stanno accanto al titolo «Le proposte».
 
+## In home i modi di partire stanno due per riga (18/12/2026)
+
+- Cinque pulsanti arancioni uno sotto l'altro erano «un po' too much». Ora «Troviamo qualcosa»
+  occupa tutta la riga e le quattro scorciatoie stanno sotto, due per riga. Sono ancora pulsanti
+  uguali (stessa altezza e testo); su telefono le quattro perdono la freccia per starci.
+- Poi la proprietaria li ha voluti «uno arancio uno viola, un po' alternati»: zucca e melanzana
+  a scacchiera (il primo arancione, poi viola–arancione, arancione–viola).
+
+## La home: fumetto accanto al titolo, icone che si muovono, un gradiente (18/12/2026)
+
+- Accanto al titolo c'è il fumetto del logo, grande, che si muove come in barra (poi diventato
+  il punto di domanda di «Cosa mangiamo», vedi sotto).
+- Le icone dei cinque pulsanti per partire si muovono anche loro, come quelle dei gruppi.
+  La proprietaria: «tutte le icone devono essere animate». Per ora vale per la home: la barra in
+  alto, quella in basso e i moduli restano fermi, perché lì il movimento distrarrebbe da quello
+  che si sta facendo.
+- «Troviamo qualcosa» va dall'arancione al lilla: è l'unico pulsante in gradiente del sito
+  (eccezione alla regola 1 di `docs/design.md`).
+- Su desktop la ricetta di oggi è alta quanto titolo e pulsanti: finisce alla stessa riga di
+  «Zero sbatti» e «Ho voglia di…».
+
+## Il titolo della home è «Cosa mangiamo» con il fumetto (18/12/2026)
+
+- «Hai fame. Non hai idee.» (spec §4.1) è stato tolto su richiesta della proprietaria. Il titolo
+  ora è «Cosa mangiamo» seguito dal fumetto del logo: la padella e il «?» che saltano fanno da
+  punto di domanda. Per i lettori di schermo il titolo è «Cosa mangiamo?». Resta la frase «Il
+  difficile non è cucinare. È decidere cosa.».
+
 ## Nelle stanze le persone a tavola seguono chi entra (18/12/2026)
 
 - **Prima** (spec §14.2): chi creava una stanza diceva subito «Quante persone mangiano?» (4 di

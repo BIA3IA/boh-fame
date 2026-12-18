@@ -1,5 +1,5 @@
 /*
- * Home: headline and five equal orange buttons to start from; the recipe of the day
+ * Home: headline and five equal orange buttons to start from (one row, then two by two); the recipe of the day
  * beside it; more ideas for today in a carousel; the plum band for group play. Fewer things
  * to click than a list of rows, and no empty column on desktop (docs/design.md, rules 5–9).
  */
@@ -16,16 +16,25 @@
   padding-top: var(--space-2);
 }
 
+/* "Cosa mangiamo" and the logo's bubble as its question mark (the owner's idea). */
 .title {
-  font-size: clamp(2.5rem, 10vw, 4.75rem);
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  font-size: clamp(2rem, 9vw, 4.25rem);
   font-weight: 700;
   letter-spacing: -0.035em;
   line-height: 0.98;
-  margin-bottom: var(--space-4);
+  margin: 0 0 var(--space-4);
+}
+
+.heroMark {
+  flex: none;
+  width: 1.6em;
+  height: auto;
 }
 
 .title em {
-  display: block;
   font-style: normal;
   color: var(--primary);
 }
@@ -38,17 +47,28 @@
 }
 
 /* The ways in: five buttons of the same size and colour, none less important than the
-   others (the owner's choice; docs/decisions.md). One column, as wide as the slogan. */
+   others (the owner's choice; docs/decisions.md). The first takes a row, the others two by two. */
 .starts {
   list-style: none;
   margin: var(--space-2) 0 0;
   padding: 0;
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
-  width: min(100%, 420px);
+  width: min(100%, 520px);
+}
+
+/* «Troviamo qualcosa» takes the whole row; the four shortcuts go two by two under it. */
+.starts > li:first-child {
+  grid-column: 1 / -1;
+}
+
+.starts > li {
+  display: flex;
 }
 
 .start {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -60,11 +80,39 @@
   font-size: 1.0625rem;
   font-weight: var(--weight-strong);
   text-decoration: none;
-  transition: background-color var(--dur-fast) ease;
+  transition:
+    background-color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease;
 }
 
 .start:hover {
   background: color-mix(in srgb, var(--accent-fill) 86%, #fff);
+}
+
+/* «Troviamo qualcosa»: a gradient from pumpkin to lilac, the owner's choice and the one gradient
+   on the site (docs/design.md, rule 1). The text stays dark: readable on both ends. */
+.starts > li:first-child .start {
+  background: linear-gradient(90deg, var(--accent-fill), var(--lilac-fill));
+  color: var(--on-accent-fill);
+}
+
+/* A gradient can't fade to another: the hover lightens it with a white veil instead. */
+.starts > li:first-child .start:hover {
+  background: linear-gradient(90deg, var(--accent-fill), var(--lilac-fill));
+  box-shadow: inset 0 0 0 100vmax rgb(255 255 255 / 0.14);
+}
+
+/* Pumpkin and aubergine in turn, like a checkerboard: the first row orange, then
+   aubergine–orange, orange–aubergine (the owner's choice; docs/decisions.md). */
+.starts > li:nth-child(2) .start,
+.starts > li:nth-child(5) .start {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.starts > li:nth-child(2) .start:hover,
+.starts > li:nth-child(5) .start:hover {
+  background: color-mix(in srgb, var(--primary) 88%, var(--text));
 }
 
 .start:active {
@@ -73,6 +121,7 @@
 
 .startLabel {
   flex: 1;
+  min-width: 0;
 }
 
 .startArrow {
@@ -191,7 +240,22 @@
   }
 
   .hero {
-    padding-top: var(--space-6);
+    padding-top: 0;
+  }
+
+  /* Beside the recipe of the day the column is narrower: the title follows its width, one line. */
+  .title {
+    font-size: min(4.25rem, 4.6vw);
+  }
+
+  /* The recipe of the day is as tall as the headline and the buttons: it ends with them. */
+  .today {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .today > * {
+    flex: 1;
   }
 
   .wide,
@@ -229,5 +293,21 @@
 
   .starts {
     width: 100%;
+  }
+}
+
+/* On a phone half a row is too narrow for icon, label and arrow: the shortcuts lose the arrow. */
+@media (max-width: 480px) {
+  .start {
+    font-size: 1rem;
+  }
+
+  .starts > li:not(:first-child) .start {
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .starts > li:not(:first-child) .startArrow {
+    display: none;
   }
 }
