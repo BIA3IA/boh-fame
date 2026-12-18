@@ -77,6 +77,11 @@ ALTER TABLE "shopping_lists" ADD CONSTRAINT "shopping_lists_created_by_principal
 -- Who created each pantry and list: its owner.
 UPDATE "pantries" SET "created_by_principal_id" = "owner_principal_id" WHERE "created_by_principal_id" IS NULL AND "owner_principal_id" IS NOT NULL;--> statement-breakpoint
 UPDATE "shopping_lists" SET "created_by_principal_id" = "owner_principal_id" WHERE "created_by_principal_id" IS NULL AND "owner_principal_id" IS NOT NULL;--> statement-breakpoint
+-- Who added each manual row of a personal list: the list's owner. Rows of a room list stay without
+-- an author (any room member may have written them), and recipe rows never have one.
+UPDATE "shopping_items" si SET "created_by_principal_id" = sl."owner_principal_id"
+FROM "shopping_lists" sl
+WHERE si."created_by_principal_id" IS NULL AND si."origin" = 'manual' AND si."list_id" = sl."id" AND sl."room_id" IS NULL AND sl."owner_principal_id" IS NOT NULL;--> statement-breakpoint
 -- Room links get the shared invite model with values that change nothing: no use limit, made by the host.
 UPDATE "room_invites" ri SET "created_by_member_id" = rm."id"
 FROM "room_members" rm

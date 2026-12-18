@@ -78,9 +78,9 @@ describe("migration 0010: houses", () => {
     const lists = await db`select owner_principal_id, house_id, created_by_principal_id, room_id, pantry_id from shopping_lists`;
     for (const l of lists) expect(l).toMatchObject({ house_id: null, created_by_principal_id: l.owner_principal_id });
     expect(lists.filter((l) => l.pantry_id !== null)).toHaveLength(1);
-    const [item] = await db`select checked, version, check_version, checked_by_principal_id from shopping_items`;
-    // Old ticks stay ticks, without a name; the row version is untouched.
-    expect(item).toEqual({ checked: true, version: 3, check_version: 0, checked_by_principal_id: null });
+    const [item] = await db`select i.checked, i.version, i.check_version, i.checked_by_principal_id, i.created_by_principal_id = l.owner_principal_id as added_by_owner from shopping_items i join shopping_lists l on l.id = i.list_id`;
+    // Old ticks stay ticks, without a name; the row version is untouched; the owner added the manual row.
+    expect(item).toEqual({ checked: true, version: 3, check_version: 0, checked_by_principal_id: null, added_by_owner: true });
   });
 
   it("gives room links the shared invite model without changing what they do", async () => {
@@ -110,7 +110,7 @@ describe("migration 0010: houses", () => {
       .split("--> statement-breakpoint")
       .map((stmt) => stmt.replace(/^--.*$/gm, "").trim())
       .filter((stmt) => stmt.startsWith("UPDATE"));
-    expect(updates).toHaveLength(3);
+    expect(updates).toHaveLength(4);
     for (const u of updates) expect((await db.unsafe(u)).count).toBe(0);
   });
 
