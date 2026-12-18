@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { signIn } from "./account.ts";
 
 // A TikTok share link, resolved and read through the public oEmbed answer
 // served by tests/e2e/fixture-server.mjs (IMPORT_TEST_UPSTREAM). No video,
@@ -7,7 +8,7 @@ const SHORT = "https://vm.tiktok.com/ZSE2Etest/";
 const VIDEO = "https://www.tiktok.com/@cuoca.e2e/video/7300000000000000042";
 
 test("TikTok link → draft from the caption → private recipe crediting the video", async ({ page }) => {
-  await page.goto("/importa");
+  await signIn(page, "/importa");
   await expect(page.getByText(/Per TikTok incolla il link del video/)).toBeVisible();
   await page.getByLabel("Incolla i link").fill(SHORT);
   await page.getByRole("button", { name: "Importa", exact: true }).click();

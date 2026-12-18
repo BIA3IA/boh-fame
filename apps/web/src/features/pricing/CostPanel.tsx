@@ -21,6 +21,8 @@ import { api, ApiError } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
 import { usePreference } from "../../lib/preferences.ts";
 import { ensureGuestSession, meQuery, pantriesQuery, queryKeys, salesContextsQuery } from "../../lib/queries.ts";
+import { SignInHint } from "../account/AccountGate.tsx";
+import { useAccess } from "../account/account.ts";
 import type { IngredientChoices } from "../recipes/IngredientList.tsx";
 import f from "../forms.module.css";
 import { euro, observedLabel, parseEuroToCents, qtyLabel } from "./format.ts";
@@ -238,6 +240,7 @@ function Details({ quote, optionalLineIds, onUndo }: { quote: Quote; optionalLin
 
 export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; target: string; choices: IngredientChoices }) {
   const me = useQuery(meQuery);
+  const access = useAccess();
   const [contextId, setContextId] = usePreference("salesContextId");
   const [pantryId, setPantryId] = usePreference("pantryId");
   const [loyalty, setLoyalty] = usePreference("loyalty");
@@ -377,12 +380,16 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
             })),
           ]}
         />
-        <Select
-          label="Dispensa"
-          value={pantryKnown ? pantryId! : ""}
-          onChange={(v) => setPantryId(v || null)}
-          options={[{ value: "", label: "Nessuna: compro tutto" }, ...(pantries.data ?? []).map((p) => ({ value: p.id, label: p.name }))]}
-        />
+        {access === "account" ? (
+          <Select
+            label="Dispensa"
+            value={pantryKnown ? pantryId! : ""}
+            onChange={(v) => setPantryId(v || null)}
+            options={[{ value: "", label: "Nessuna: compro tutto" }, ...(pantries.data ?? []).map((p) => ({ value: p.id, label: p.name }))]}
+          />
+        ) : access === "visitor" ? (
+          <SignInHint>Il costo conta tutto da comprare: per togliere quello che hai già in dispensa serve un account.</SignInHint>
+        ) : null}
       </div>
       <div className={styles.controlsRow}>
         <label className={styles.check}>

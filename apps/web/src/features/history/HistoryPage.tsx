@@ -12,6 +12,7 @@ import { cap } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { qtyLabel } from "../pricing/format.ts";
 import styles from "./history.module.css";
+import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 
 const when = (iso: string) =>
   new Date(iso).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Rome" });
@@ -122,7 +123,7 @@ function RecordItem({ record }: { record: CookingRecord }) {
   );
 }
 
-export function HistoryPage() {
+function HistoryPageContent() {
   const records = useQuery(cookingRecordsQuery);
   return (
     <>
@@ -144,5 +145,14 @@ export function HistoryPage() {
         </ul>
       )}
     </>
+  );
+}
+
+/** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
+export function HistoryPage() {
+  return (
+    <AccountOnly title="Storico" gate={GATES.history}>
+      <HistoryPageContent />
+    </AccountOnly>
   );
 }

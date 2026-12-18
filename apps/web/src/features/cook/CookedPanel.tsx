@@ -15,6 +15,8 @@ import { Chip } from "../../components/ui/Controls.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { finishOperation, operationId } from "../../lib/operation.ts";
 import { ensureGuestSession, queryKeys } from "../../lib/queries.ts";
+import { SignInHint } from "../account/AccountGate.tsx";
+import { useAccess } from "../account/account.ts";
 import { useResolvedPlaces } from "../decide/resolved.ts";
 import { cap } from "../../lib/text.ts";
 import f from "../forms.module.css";
@@ -29,12 +31,45 @@ interface Row {
   amount: string;
 }
 
+type Props = { recipeVersionId: string; title: string; input: QuoteRecipeInput; servings: number | null };
+
+/**
+ * End of cooking. With an account: "Hai cucinato?" and the history record.
+ * Guests just finish: the history and the pantry need an account
+ * (docs/decisions.md, «Cosa serve l'account»), so nothing is saved.
+ */
+export function CookedPanel(props: Props) {
+  const access = useAccess();
+  if (access === "loading") return null;
+  if (access === "visitor") return <GuestFinish />;
+  return <AccountCookedPanel {...props} />;
+}
+
+function GuestFinish() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => headingRef.current?.focus(), []);
+  return (
+    <section className={styles.cooked} aria-labelledby="cooked-done">
+      <h2 id="cooked-done" ref={headingRef} tabIndex={-1} className={styles.cookedTitle}>
+        Buon appetito!
+      </h2>
+      <p>Ricetta finita: da ospite non salviamo niente.</p>
+      <SignInHint>Per segnarla nello storico con il tuo giudizio, e togliere gli ingredienti dalla dispensa, serve un account.</SignInHint>
+      <div className={f.actions}>
+        <Link to="/scegli" className={styles.linkButton}>
+          Cosa cucino la prossima volta?
+        </Link>
+      </div>
+    </section>
+  );
+}
+
 /**
  * "Hai cucinato?" (spec §16.1): a private record, and only if asked an explicit
  * pantry update. Finishing the steps never consumes anything (AC-46); the
  * operation id makes a retry record and subtract once (AC-34).
  */
-export function CookedPanel({ recipeVersionId, title, input, servings }: { recipeVersionId: string; title: string; input: QuoteRecipeInput; servings: number | null }) {
+function AccountCookedPanel({ recipeVersionId, title, input, servings }: Props) {
   const qc = useQueryClient();
   const places = useResolvedPlaces();
   const scope = `cook:${recipeVersionId}`;

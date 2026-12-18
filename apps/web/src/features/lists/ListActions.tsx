@@ -6,6 +6,8 @@ import { Button } from "../../components/ui/Button.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { api, newIdempotencyKey } from "../../lib/api.ts";
 import { ensureGuestSession, listsQuery, queryKeys } from "../../lib/queries.ts";
+import { SignInPanel } from "../account/AccountGate.tsx";
+import { useAccess } from "../account/account.ts";
 import { useResolvedPlaces } from "../decide/resolved.ts";
 import type { IngredientChoices } from "../recipes/IngredientList.tsx";
 import f from "../forms.module.css";
@@ -26,8 +28,25 @@ export function recipeInput(recipe: RecipeDetail, target: string, choices: Ingre
   };
 }
 
-/** "Crea la lista" / "Aggiungi a una lista" from a recipe (spec §4.3, §15.1). */
-export function ListActions({ recipe, target, choices }: { recipe: RecipeDetail; target: string; choices: IngredientChoices }) {
+/**
+ * "Crea la lista" / "Aggiungi a una lista" from a recipe (spec §4.3, §15.1).
+ * Personal lists and favorites need an account: guests get one sign-in prompt
+ * for both, in the same place.
+ */
+export function ListActions(props: { recipe: RecipeDetail; target: string; choices: IngredientChoices }) {
+  const access = useAccess();
+  if (access === "loading") return null;
+  if (access === "visitor") {
+    return (
+      <SignInPanel title="Lista della spesa e preferiti" compact>
+        Con un account fai la lista della spesa di questa ricetta, con quello che manca in dispensa, e la salvi tra i preferiti.
+      </SignInPanel>
+    );
+  }
+  return <AccountListActions {...props} />;
+}
+
+function AccountListActions({ recipe, target, choices }: { recipe: RecipeDetail; target: string; choices: IngredientChoices }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const places = useResolvedPlaces();

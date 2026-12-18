@@ -9,6 +9,8 @@ import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { ensureGuestSession, queryKeys, recipeQuery } from "../../lib/queries.ts";
+import { GATES, SignInPanel } from "../account/AccountGate.tsx";
+import { useAccess } from "../account/account.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import { ListActions } from "../lists/ListActions.tsx";
 import { CostPanel } from "../pricing/CostPanel.tsx";
@@ -128,6 +130,7 @@ export function RecipeDetailPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const recipe = useQuery(recipeQuery(recipeId, versionId));
+  const access = useAccess();
   const [choices, setChoices] = useState<IngredientChoices>({ alternatives: {}, optionals: [], rounding: {} });
 
   const favorite = useMutation({
@@ -151,6 +154,15 @@ export function RecipeDetailPage() {
   if (recipe.isPending) return <Loading />;
   if (recipe.isError) {
     if (recipe.error instanceof ApiError && recipe.error.status === 404) return <NotFoundPage />;
+    // A guest's own recipe from before accounts: it comes back with sign-in.
+    if (recipe.error instanceof ApiError && recipe.error.code === "ACCOUNT_REQUIRED") {
+      return (
+        <>
+          <PageHeader title="Una tua ricetta" />
+          <SignInPanel title={GATES.recipes.title}>{GATES.recipes.text}</SignInPanel>
+        </>
+      );
+    }
     return <ErrorState error={recipe.error} onRetry={() => void recipe.refetch()} />;
   }
   const r = recipe.data;
@@ -264,12 +276,15 @@ export function RecipeDetailPage() {
         <ButtonLink to={cookHref} variant="accent" size="large">
           Cucina
         </ButtonLink>
-        <Button variant="secondary" size="large" disabled={favorite.isPending} onClick={() => favorite.mutate(!r.isFavorite)}>
-          <span aria-hidden="true" className={styles.heart}>
-            {r.isFavorite ? "♥" : "♡"}
-          </span>
-          {r.isFavorite ? "Togli dai preferiti" : "Aggiungi ai preferiti"}
-        </Button>
+        {/* Favorites need an account: guests get the prompt next to the shopping list instead. */}
+        {access === "account" ? (
+          <Button variant="secondary" size="large" disabled={favorite.isPending} onClick={() => favorite.mutate(!r.isFavorite)}>
+            <span aria-hidden="true" className={styles.heart}>
+              {r.isFavorite ? "♥" : "♡"}
+            </span>
+            {r.isFavorite ? "Togli dai preferiti" : "Aggiungi ai preferiti"}
+          </Button>
+        ) : null}
         {r.capabilities.canEdit && !isOld ? (
           <ButtonLink to={`/ricette/${r.id}/modifica`} variant="secondary">
             Modifica

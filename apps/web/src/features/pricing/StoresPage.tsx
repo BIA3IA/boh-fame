@@ -9,6 +9,8 @@ import { api, newIdempotencyKey } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
 import { usePreference } from "../../lib/preferences.ts";
 import { ensureGuestSession, queryKeys, salesContextQuery, salesContextsQuery } from "../../lib/queries.ts";
+import { GATES, SignInPanel } from "../account/AccountGate.tsx";
+import { useAccess } from "../account/account.ts";
 import f from "../forms.module.css";
 import { contextDetails, contextName, coverageLabel } from "./labels.ts";
 import styles from "./pricing.module.css";
@@ -125,6 +127,7 @@ export function StoresPage() {
   const q = useDebounced(text.trim(), 300);
   const inputId = useId();
   const [currentId, setCurrentId] = usePreference("salesContextId");
+  const access = useAccess();
   useEffect(() => {
     setParams(q ? { q } : {}, { replace: true });
   }, [q, setParams]);
@@ -184,7 +187,14 @@ export function StoresPage() {
           })}
         </ul>
       )}
-      <AddStoreForm onCreated={(ctx) => setCurrentId(ctx.id)} />
+      {/* Private stores need an account; public ones stay open to everybody. */}
+      {access === "account" ? (
+        <AddStoreForm onCreated={(ctx) => setCurrentId(ctx.id)} />
+      ) : access === "visitor" ? (
+        <SignInPanel title={GATES.stores.title} compact>
+          {GATES.stores.text}
+        </SignInPanel>
+      ) : null}
       <p className={f.notice}>
         I prezzi demo sono inventati e servono solo a provare il sito. Nessun prezzo viene recuperato automaticamente finché una fonte non è
         verificata: <Link to="/fonti">da dove vengono i dati</Link>.

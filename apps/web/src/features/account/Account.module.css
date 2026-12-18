@@ -239,3 +239,37 @@
   color: var(--text);
   background: var(--surface-raised);
 }
+
+/* Sign-in panel in place of an account-only feature (AccountGate.tsx): same calm card as Settings. */
+.gate {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  margin: 0 0 var(--space-6);
+  padding: var(--space-5);
+  border-radius: var(--radius-m);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+/* Inside an open page, next to what it replaces: a ruled block, not another card. */
+.gateCompact {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  margin: var(--space-4) 0;
+  padding: var(--space-4) 0 0;
+  border-top: 1px solid var(--border);
+}
+
+.gateTitleCompact {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+  max-width: 56ch;
+}

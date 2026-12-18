@@ -14,6 +14,7 @@ import { usePreference } from "../../lib/preferences.ts";
 import f from "../forms.module.css";
 import { parseAmount, qtyLabel, UNIT_OPTIONS } from "../pricing/format.ts";
 import styles from "./pantry.module.css";
+import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 
 type Mode = "known" | "present_unknown";
 
@@ -360,7 +361,7 @@ function PantrySettings({ pantry }: { pantry: PantryDetail }) {
   );
 }
 
-export function PantryDetailPage() {
+function PantryDetailPageContent() {
   const { pantryId = "" } = useParams();
   const pantry = useQuery(pantryDetailQuery(pantryId));
   const [activePantry, setActivePantry] = usePreference("pantryId");
@@ -428,5 +429,14 @@ export function PantryDetailPage() {
         </section>
       </div>
     </>
+  );
+}
+
+/** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
+export function PantryDetailPage() {
+  return (
+    <AccountOnly title="Dispensa" gate={GATES.pantries}>
+      <PantryDetailPageContent />
+    </AccountOnly>
   );
 }

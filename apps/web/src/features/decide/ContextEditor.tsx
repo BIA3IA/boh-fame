@@ -8,6 +8,8 @@ import f from "../forms.module.css";
 import { euro, parseEuroToCents } from "../pricing/format.ts";
 import { contextName } from "../pricing/labels.ts";
 import { formatMinutes } from "../recipes/format.ts";
+import { SignInHint } from "../account/AccountGate.tsx";
+import { useAccess } from "../account/account.ts";
 import { useResolvedPlaces } from "./resolved.ts";
 import styles from "./decide.module.css";
 
@@ -48,6 +50,7 @@ export function ContextSummary() {
 export function ContextEditor() {
   const [ctx, update] = useSearchContext();
   const places = useResolvedPlaces();
+  const access = useAccess();
   const [budgetText, setBudgetText] = useState(ctx.budget ? (ctx.budget.cents / 100).toFixed(2).replace(".", ",").replace(",00", "") : "");
   const ids = { budget: useId(), time: useId(), extras: useId() };
   const budgetInvalid = budgetText.trim() !== "" && parseEuroToCents(budgetText) === null;
@@ -80,18 +83,26 @@ export function ContextEditor() {
       </fieldset>
 
       <div className={styles.places}>
-        <Select
-          label="Dispensa"
-          value={places.pantryId ?? ""}
-          onChange={(v) => places.setPantryId(v || null)}
-          options={[{ value: "", label: "Nessuna" }, ...places.pantries.map((p) => ({ value: p.id, label: p.name }))]}
-        >
-          {places.ready && places.pantries.length === 0 ? (
-            <p className={f.hint}>
-              <Link to="/dispense">Crea una dispensa</Link> per partire da quello che hai.
-            </p>
-          ) : null}
-        </Select>
+        {/* Pantries need an account; guests get proposals as if everything had to be bought. */}
+        {access === "account" ? (
+          <Select
+            label="Dispensa"
+            value={places.pantryId ?? ""}
+            onChange={(v) => places.setPantryId(v || null)}
+            options={[{ value: "", label: "Nessuna" }, ...places.pantries.map((p) => ({ value: p.id, label: p.name }))]}
+          >
+            {places.ready && places.pantries.length === 0 ? (
+              <p className={f.hint}>
+                <Link to="/dispense">Crea una dispensa</Link> per partire da quello che hai.
+              </p>
+            ) : null}
+          </Select>
+        ) : access === "visitor" ? (
+          <div className={f.field}>
+            <span className={f.label}>Dispensa</span>
+            <SignInHint>Per partire da quello che hai già in casa serve un account.</SignInHint>
+          </div>
+        ) : null}
         <Select
           label="Negozio"
           value={places.salesContextId ?? ""}
@@ -121,7 +132,11 @@ export function ContextEditor() {
           </Chip>
         </div>
         {ctx.maxExtras !== null && !places.pantryId ? (
-          <p className={f.hint}>Senza dispensa ogni ingrediente è da comprare: scegli una dispensa perché il limite abbia senso.</p>
+          <p className={f.hint}>
+            {access === "account"
+              ? "Senza dispensa ogni ingrediente è da comprare: scegli una dispensa perché il limite abbia senso."
+              : "Senza dispensa ogni ingrediente è da comprare: il limite conta tutti gli ingredienti della ricetta."}
+          </p>
         ) : null}
       </fieldset>
 

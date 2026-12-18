@@ -110,7 +110,7 @@ export function AccountPanel() {
       <SignInLink returnTo={currentReturnTo(location)} />
       <p className={styles.small}>
         {account.hasGuestData
-          ? "Le dispense e i preferiti che hai salvato come ospite passano al tuo account."
+          ? ACCOUNT_COPY.recover
           : "Teniamo solo l'indirizzo email per mostrarti con chi sei entrato. Nessuna password, nessun post."}
       </p>
     </section>

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { signIn } from "./account.ts";
 
 test("AC-03: presets and filters combine and survive refresh and back", async ({ page }) => {
   await page.goto("/ricette?preset=zero-sbatti");
@@ -27,7 +28,7 @@ test("AC-06: pieces yield scales in pieces with explicit rounding", async ({ pag
 });
 
 test("own recipe: create, find, open, scale; invisible to another browser (AC-04)", async ({ page, browser }) => {
-  await page.goto("/ricette/nuova");
+  await signIn(page, "/ricette/nuova");
   await page.getByLabel("Titolo").fill("Pasta e patate della E2E");
   await page.getByLabel("Dosi per").fill("2 persone");
   await page.getByLabel("Ingredienti, uno per riga").fill("160 g di pasta corta\n2 patate\nsale q.b.\nfarina q.b.");

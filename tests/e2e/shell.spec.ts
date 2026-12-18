@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { signIn } from "./account.ts";
 
 const VIEWPORTS = [
   { width: 320, height: 640 },
@@ -53,9 +54,9 @@ test.describe("AC-02 routing", () => {
   });
 });
 
-test.describe("guest session and isolation (spec §23.1, AC-49)", () => {
-  test("saving creates an HttpOnly guest session; another browser cannot open the pantry", async ({ page, browser }) => {
-    await page.goto("/dispense");
+test.describe("session and isolation (spec §23.1, AC-49)", () => {
+  test("the session is an HttpOnly cookie; a guest or another account cannot open the pantry", async ({ page, browser }) => {
+    await signIn(page, "/dispense");
     await page.getByLabel("Nome della dispensa").fill("Casa in montagna");
     await page.getByRole("button", { name: "Crea dispensa" }).click();
     const link = page.getByRole("link", { name: "Casa in montagna" });
@@ -74,6 +75,9 @@ test.describe("guest session and isolation (spec §23.1, AC-49)", () => {
     const other = await browser.newContext();
     const otherPage = await other.newPage();
     await otherPage.goto(url);
+    await expect(otherPage.getByRole("heading", { name: "Le dispense sono per chi ha un account" })).toBeVisible();
+    await expect(otherPage.getByText("Casa in montagna")).toHaveCount(0);
+    await signIn(otherPage, new URL(url).pathname);
     await expect(otherPage.getByRole("heading", { name: "Dispensa non trovata" })).toBeVisible();
     await expect(otherPage.getByText("Casa in montagna")).toHaveCount(0);
     await other.close();

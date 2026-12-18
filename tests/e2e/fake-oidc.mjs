@@ -11,7 +11,9 @@ const port = Number(process.env.E2E_OIDC_PORT ?? 4175);
 const issuer = `http://127.0.0.1:${port}`;
 const clientId = process.env.E2E_OIDC_CLIENT_ID ?? "e2e-client";
 const clientSecret = process.env.E2E_OIDC_CLIENT_SECRET ?? "e2e-secret";
-const identity = { sub: "e2e-subject-0001", email: "persona.e2e@example.com" };
+// Every sign-in is a new person (fresh `sub`, same synthetic email): tests that run in
+// parallel each get their own account and never see each other's pantries or lists.
+const EMAIL = "persona.e2e@example.com";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const kid = randomBytes(8).toString("hex");
@@ -58,7 +60,7 @@ http
         return res.writeHead(400, { "content-type": "text/plain" }).end("bad authorization request");
       }
       const code = randomBytes(16).toString("base64url");
-      codes.set(code, { nonce: q.get("nonce"), challenge: q.get("code_challenge"), redirectUri: q.get("redirect_uri") });
+      codes.set(code, { nonce: q.get("nonce"), challenge: q.get("code_challenge"), redirectUri: q.get("redirect_uri"), sub: `e2e-${randomBytes(8).toString("hex")}` });
       const back = new URL(q.get("redirect_uri"));
       back.searchParams.set("code", code);
       back.searchParams.set("state", q.get("state") ?? "");
@@ -82,7 +84,7 @@ http
         access_token: "unused",
         token_type: "Bearer",
         expires_in: 3600,
-        id_token: idToken({ iss: issuer, aud: clientId, sub: identity.sub, email: identity.email, email_verified: true, nonce: entry.nonce, iat: now, exp: now + 600 }),
+        id_token: idToken({ iss: issuer, aud: clientId, sub: entry.sub, email: EMAIL, email_verified: true, nonce: entry.nonce, iat: now, exp: now + 600 }),
       });
     }
     res.writeHead(404, { "content-type": "text/plain" }).end("not found");

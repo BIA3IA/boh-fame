@@ -47,6 +47,8 @@ function renderAt(path: string, opts: { enabled: boolean; name?: string; me: Me 
 
 afterEach(() => vi.unstubAllGlobals());
 
+const GUEST_ME: Me = { ...ACCOUNT_ME, kind: "guest", account: null };
+
 describe("sign-in helpers", () => {
   it("builds the start link with an encoded return path, dropping a stale outcome", () => {
     expect(signInHref("/impostazioni")).toBe("/api/v1/auth/oidc/start?returnTo=%2Fimpostazioni");
@@ -65,7 +67,7 @@ describe("account in Settings", () => {
     renderAt("/impostazioni", { enabled: true, me: null });
     const link = await screen.findByRole("link", { name: "Accedi con PocketID" });
     expect(link).toHaveAttribute("href", "/api/v1/auth/oidc/start?returnTo=%2Fimpostazioni");
-    expect(screen.getByText(/ritrovare dispense, preferiti e ricette su tutti i tuoi dispositivi/)).toBeInTheDocument();
+    expect(screen.getByText(/per usare dispense, liste della spesa, preferiti, storico e le tue ricette/)).toBeInTheDocument();
   });
 
   it("shows who is signed in and logs out with a POST, back to guest", async () => {
@@ -127,5 +129,39 @@ describe("sign-in outcome", () => {
   it("treats an unknown outcome as a generic error", async () => {
     renderAt("/?accesso=boh", { enabled: true, me: null });
     expect(await screen.findByRole("alert")).toHaveTextContent("Non siamo riusciti a completare l'accesso");
+  });
+});
+
+describe("account-only pages (docs/decisions.md, «Cosa serve l'account»)", () => {
+  it("shows a guest the sign-in panel instead of the pantries, and never asks for them", async () => {
+    const { calls } = renderAt("/dispense", { enabled: true, me: GUEST_ME });
+    expect(await screen.findByRole("heading", { level: 2, name: "Le dispense sono per chi ha un account" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Le tue dispense" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Accedi con PocketID" })).toHaveAttribute("href", "/api/v1/auth/oidc/start?returnTo=%2Fdispense");
+    // A guest session may hold data from before: signing in brings it back.
+    expect(screen.getByText("Accedi: ritrovi anche quello che avevi salvato su questo browser.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Nome della dispensa")).toBeNull();
+    expect(calls.some((c) => c.url.endsWith("/pantries"))).toBe(false);
+  });
+
+  it("without any session, offers sign-in without the line about saved data", async () => {
+    renderAt("/preferiti", { enabled: true, me: null });
+    expect(await screen.findByRole("heading", { level: 2, name: "I preferiti sono per chi ha un account" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Accedi con PocketID" })).toBeInTheDocument();
+    expect(screen.queryByText(/ritrovi anche quello che avevi salvato/)).toBeNull();
+  });
+
+  it("says that access is not active yet when sign-in is not configured", async () => {
+    renderAt("/liste", { enabled: false, me: null });
+    expect(await screen.findByRole("heading", { level: 2, name: "Le liste della spesa sono per chi ha un account" })).toBeInTheDocument();
+    expect(screen.getByText(/non è ancora attivo su questo servizio/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Accedi con PocketID" })).toBeNull();
+  });
+
+  it("shows the feature itself to an account", async () => {
+    renderAt("/dispense", { enabled: true, me: ACCOUNT_ME });
+    expect(await screen.findByText("Nessuna dispensa per ora")).toBeInTheDocument();
+    expect(screen.getByLabelText("Nome della dispensa")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Accedi con PocketID" })).toBeNull();
   });
 });

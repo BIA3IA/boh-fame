@@ -9,6 +9,7 @@ import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { ensureGuestSession, importBatchesQuery, importBatchQuery, importSelectionsQuery, queryKeys, sourcesQuery } from "../../lib/queries.ts";
 import f from "../forms.module.css";
 import styles from "./import.module.css";
+import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 
 const MAX_URLS = 20;
 
@@ -339,7 +340,7 @@ function RecentBatches({ items, current }: { items: ImportBatchSummary[]; curren
   );
 }
 
-export function ImportPage() {
+function ImportPageContent() {
   const [params, setParams] = useSearchParams();
   const qc = useQueryClient();
   const batchId = params.get("lotto");
@@ -404,5 +405,14 @@ export function ImportPage() {
         </aside>
       </div>
     </>
+  );
+}
+
+/** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
+export function ImportPage() {
+  return (
+    <AccountOnly title="Aggiungi ricette" gate={GATES.recipes}>
+      <ImportPageContent />
+    </AccountOnly>
   );
 }

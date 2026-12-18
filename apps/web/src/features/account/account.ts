@@ -44,6 +44,19 @@ export function useAccount(): AccountState {
   return { status: "signed-out", hasGuestData: Boolean(me.data) };
 }
 
+/**
+ * Whether this browser may use the account-only features (pantries, lists,
+ * own recipes, favorites, history): "visitor" covers guests and visitors
+ * without a session. See docs/decisions.md, «Cosa serve l'account».
+ */
+export type Access = "loading" | "account" | "visitor";
+
+export function useAccess(): Access {
+  const me = useQuery(meQuery);
+  if (me.isPending) return "loading";
+  return me.data && me.data.kind !== "guest" ? "account" : "visitor";
+}
+
 /** Logs this browser out; everything cached belonged to the old session. */
 export function useLogout() {
   const qc = useQueryClient();
@@ -79,6 +92,11 @@ export const SIGN_IN_MESSAGES: Record<SignInOutcome, { tone: "success" | "info" 
 };
 
 export const ACCOUNT_COPY = {
-  explain: "Accedi per ritrovare dispense, preferiti e ricette su tutti i tuoi dispositivi. Quello che hai già salvato resta tuo.",
-  unavailable: (name: string) => `L'accesso con ${name} non è attivo su questo servizio: per ora resti ospite, su questo browser.`,
+  explain:
+    "Accedi per usare dispense, liste della spesa, preferiti, storico e le tue ricette, e per ritrovarli su tutti i tuoi dispositivi. Ricette, proposte e gruppi restano aperti a tutti.",
+  unavailable: (name: string) =>
+    `L'accesso con ${name} non è attivo su questo servizio: puoi cercare ricette e giocare nei gruppi, ma dispense, liste e ricette tue restano chiuse.`,
+  /** Under a sign-in link, for a browser that already has a guest session. */
+  recover: "Accedi: ritrovi anche quello che avevi salvato su questo browser.",
+  notActive: (name: string) => `L'accesso con ${name} non è ancora attivo su questo servizio, quindi per ora questa parte resta chiusa.`,
 } as const;

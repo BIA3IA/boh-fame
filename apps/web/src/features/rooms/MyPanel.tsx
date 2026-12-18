@@ -6,6 +6,8 @@ import { Button } from "../../components/ui/Button.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { pantriesQuery, pantryDetailQuery } from "../../lib/queries.ts";
+import { SignInHint } from "../account/AccountGate.tsx";
+import { useAccess } from "../account/account.ts";
 import f from "../forms.module.css";
 import { qtyLabel } from "../pricing/format.ts";
 import { ConstraintsEditor, type ConstraintsDraft, draftOf, sameDraft, toConstraints } from "./ConstraintsEditor.tsx";
@@ -177,6 +179,8 @@ function ShareRecipes({ room }: { room: RoomView }) {
 }
 
 export function MyPanel({ room }: { room: RoomView }) {
+  // Rooms are open to guests; pantries and own recipes need an account.
+  const access = useAccess();
   return (
     <section className={styles.mine} aria-labelledby="mine-room-title">
       <h2 id="mine-room-title" className={styles.panelTitle}>
@@ -188,11 +192,19 @@ export function MyPanel({ room }: { room: RoomView }) {
       </details>
       <details className={styles.disclosure}>
         <summary>Cosa hai in casa</summary>
-        <SharePantry room={room} />
+        {access === "account" ? (
+          <SharePantry room={room} />
+        ) : (
+          <SignInHint>Per mettere a disposizione qualcosa dalla tua dispensa serve un account.</SignInHint>
+        )}
       </details>
       <details className={styles.disclosure}>
         <summary>Le tue ricette</summary>
-        <ShareRecipes room={room} />
+        {access === "account" ? (
+          <ShareRecipes room={room} />
+        ) : (
+          <SignInHint>Per far leggere alla stanza una ricetta tua serve un account.</SignInHint>
+        )}
       </details>
     </section>
   );

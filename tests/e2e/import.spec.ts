@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { signIn } from "./account.ts";
 
 // The API runs with IMPORT_TEST_UPSTREAM: the https address below is validated
 // against the registry, then served by tests/e2e/fixture-server.mjs (synthetic).
 const RECIPE = "https://ricette.giallozafferano.it/E2E-Pasta-al-pomodoro.html";
 
 test("import → review → commit: an imported recipe is private and credits its source", async ({ page, browser }) => {
-  await page.goto("/importa");
+  await signIn(page, "/importa");
   await expect(page.getByRole("button", { name: "Importa la selezione consigliata" })).toBeVisible();
   await page.getByLabel("Incolla i link").fill(`${RECIPE}\nhttps://www.sito-non-supportato.it/ricetta`);
   await expect(page.getByText("2 link")).toBeVisible();

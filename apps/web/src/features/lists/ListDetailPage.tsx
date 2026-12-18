@@ -18,6 +18,7 @@ import { ItemRow } from "./ItemRow.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
 import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "./text.ts";
 import styles from "./lists.module.css";
+import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 
 /**
  * Ticks are optimistic but never claimed as saved (spec §15.5): a failed one
@@ -127,7 +128,7 @@ function AddManual({ list }: { list: ShoppingList }) {
   );
 }
 
-export function ListDetailPage() {
+function ListDetailPageContent() {
   const { listId = "" } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -371,5 +372,14 @@ export function ListDetailPage() {
         </aside>
       </div>
     </article>
+  );
+}
+
+/** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
+export function ListDetailPage() {
+  return (
+    <AccountOnly title="Lista della spesa" gate={GATES.lists}>
+      <ListDetailPageContent />
+    </AccountOnly>
   );
 }

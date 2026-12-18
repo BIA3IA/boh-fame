@@ -47,7 +47,8 @@ describe("routing (AC-02)", () => {
   it("deep-links directly into a nested route", async () => {
     renderAt("/dispense");
     expect(await screen.findByRole("heading", { name: "Le tue dispense" })).toBeInTheDocument();
-    expect(await screen.findByText("Nessuna dispensa per ora")).toBeInTheDocument();
+    // Without an account the pantries are behind the sign-in panel.
+    expect(await screen.findByText("Le dispense sono per chi ha un account")).toBeInTheDocument();
   });
 
   it("labels the demo mode visibly (AC-53)", async () => {
