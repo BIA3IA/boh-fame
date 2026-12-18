@@ -1,7 +1,7 @@
 # Alimenti e unità
 
-Progetto, non codice. Risponde alla issue #38. Il codice parte solo dopo l'ok di Bianca; le
-domande aperte sono in fondo.
+Progetto, non codice. Risponde alla issue #38. Le domande aperte sono state decise il 18/12/2026
+su delega della proprietaria: sono in fondo, al §13, e si possono cambiare.
 
 La spesa, il frigo, il codice a barre, le allergie e la stagione lavorano sugli **alimenti**,
 non sul testo delle righe. Se «2 spicchi d'aglio», «aglio 10 g» e «1 testa d'aglio» non
@@ -151,17 +151,17 @@ Le fonti candidate, con le loro condizioni lette il 18/12/2026:
 | **USDA FoodData Central** | **CC0** (fdc.nal.usda.gov); chiedono di citarli come fonte | pesi delle porzioni, densità | **sì, come aiuto** per pesi e densità; la provenienza va su ogni conversione |
 | **USDA FSIS FoodKeeper** (catalog.data.gov) | opera del governo federale USA, quindi pubblico dominio negli USA (17 U.S.C. §105); il catalogo non indica altre licenze | quanto dura un alimento in frigo, dispensa e freezer | **sì, come aiuto** per le durate. Sono consigli americani: li adattiamo e li rendiamo più prudenti |
 | **Reg. (UE) 1169/2011, allegato II** (EUR-Lex) | riuso consentito (Decisione 2011/833/UE); i contenuti EUR-Lex sono **CC BY 4.0**: citare la fonte e dire cosa abbiamo cambiato | i 14 allergeni e le loro eccezioni | **sì**, è già la base della PR #46 |
-| **CREA, tabelle di composizione** (alimentinutrizione.it) | le note del sito: dati e testi «non possono essere copiati… senza una chiara indicazione della fonte originale». Quindi si possono riprendere citando la fonte; c'è anche il principio dei dati aperti per default della PA (art. 52, c. 2, D.Lgs. 82/2005). Non dicono niente sulle opere derivate | nomi italiani, pensati per la nutrizione («Bufalo, solo tessuto muscolare, crudo») | **possibile, come aiuto per i nomi**, citando CREA. Domanda 1 |
+| **CREA, tabelle di composizione** (alimentinutrizione.it) | le note del sito: dati e testi «non possono essere copiati… senza una chiara indicazione della fonte originale». Quindi si possono riprendere citando la fonte; c'è anche il principio dei dati aperti per default della PA (art. 52, c. 2, D.Lgs. 82/2005). Non dicono niente sulle opere derivate | nomi italiani, pensati per la nutrizione («Bufalo, solo tessuto muscolare, crudo») | **non per ora** (decisione 1): le condizioni non parlano di opere derivate, e Wikidata copre già i nomi |
 | **Open Food Facts, tassonomie** (`ingredients.txt`, `allergens.txt`) | il database è **ODbL**, *share-alike*: un database derivato e usato in pubblico va ripubblicato con la stessa licenza. I file delle tassonomie stanno in un repository **AGPL-3.0**, e il loro README non indica una licenza dei dati | nomi in molte lingue, allergeni | **no come base**: il nostro catalogo è un database pubblico, e diventerebbe un derivato ODbL |
 
-Proposta:
+Decisione 1:
 
 1. **La base resta la lista nostra**, scritta e rivista a mano. Va portata da 126 a circa
    **400 alimenti**, quelli che servono davvero.
 2. **Quali 400**: li sceglie la frequenza nelle ricette salvate, che sono dati veri. **I conteggi
    li lancia Bianca**, con uno script che produce solo nomi e numeri. Agli agenti arriva quella
    lista, dopo che Bianca l'ha guardata.
-3. **Wikidata, USDA, FoodKeeper ed eventualmente CREA** sono solo aiuti: uno script, lanciato a
+3. **Wikidata, USDA e FoodKeeper** sono solo aiuti: uno script, lanciato a
    mano fuori dal sito, propone sinonimi, plurali, pesi e durate in un file. Noi li rivediamo e
    li copiamo nel seed con la provenienza. Il sito non chiama mai queste fonti.
 4. **`docs/sources.md`** riceve una sezione «Alimenti e unità» con le fonti usate, la licenza,
@@ -185,13 +185,13 @@ noi (§11).
     zucchina. Eccezione: dopo un avviso sugli allergeni (6.5) non si impara niente;
   - **lascia la riga non riconosciuta**. La ricetta si salva lo stesso. Quella riga non entra nei
     costi, e per le allergie la ricetta è «da controllare»;
-  - **propone un alimento nuovo**, se Bianca lo vuole (domanda 3). Nasce in attesa e privato, e
+  - **propone un alimento nuovo** (decisione 3). Nasce in attesa e privato, e
     vale subito nelle ricette **private** di chi l'ha proposto. Diventa pubblico solo con l'ok
     dell'operatrice.
 - **Chi guarda la ricetta pubblica di un altro** e corregge un abbinamento: la correzione vale
   **solo per sé** (nei suoi costi e nelle sue liste), salvata a parte, senza toccare la ricetta.
   Diventa anche una **proposta** nella coda dell'operatrice. La mappatura pubblica non cambia mai
-  da sola (spec §9.6). Domanda 13.
+  da sola (spec §9.6). Decisione 13.
 - **La coda «Nomi non riconosciuti»**, per l'operatrice: i nomi delle righe non riconosciute,
   raggruppati e contati. Gli esempi mostrati vengono **solo dalle ricette pubbliche**. È una
   query, non una tabella nuova.
@@ -240,7 +240,8 @@ Due alimenti che sono la stessa cosa («pomodorino» e «pomodoro ciliegino»):
      scrive.
    - Il seed controlla che non esistano cerchi.
 
-Chi può unire: domanda 2.
+Chi può unire (decisione 2): i doppioni **pubblici** li unisce solo l'operatrice; ognuno può
+unire i **propri alimenti privati**, con le stesse regole.
 
 ## 4. Nomi: sinonimi e plurali
 
@@ -326,7 +327,7 @@ Per ogni unità: chiave, singolare, plurale, abbreviazioni e tipo.
 |---|---|---|
 | **misura** | mg, g, kg, ml, cl, dl, l | sempre, con un fattore esatto (dl → 100 ml) |
 | **pezzo** | pezzo, e i pezzi propri di un alimento: spicchio, testa, foglia, costa, rametto, fetta, filetto, gambo, cespo | solo con una conversione dell'alimento |
-| **cucina** | cucchiaio, cucchiaino, tazza, tazzina, bicchiere, mestolo, pizzico, noce, goccio, filo, manciata | cucchiaio e cucchiaino anche in generale (domanda 12); le altre solo per alimento |
+| **cucina** | cucchiaio, cucchiaino, tazza, tazzina, bicchiere, mestolo, pizzico, noce, goccio, filo, manciata | cucchiaio e cucchiaino anche in generale (decisione 12); le altre solo per alimento |
 | **confezione** | bustina, busta, barattolo, lattina, scatola, vasetto, panetto, dado, rotolo, confezione | solo con un peso scritto nella riga o un formato comune dell'alimento |
 | **indefinita** | q.b., a piacere, «per friggere», «un po'» | mai |
 
@@ -345,7 +346,7 @@ Una conversione dice quanto vale un'unità in un'altra. Ne esistono quattro tipi
 | **misura** | 1 kg = 1000 g | sempre, esatta |
 | **dell'alimento** | uovo medio ≈ 50 g sgusciato; spicchio d'aglio ≈ 5 g; 1 testa d'aglio ≈ 10 spicchi; cucchiaio di farina ≈ 10 g; cucchiaio d'olio ≈ 10 ml | quell'alimento, a volte con la taglia |
 | **densità dell'alimento** | olio ≈ 0,92 g per ml | quell'alimento e i suoi figli |
-| **generale** | cucchiaio ≈ 15 ml o 10 ml (domanda 12), cucchiaino ≈ 5 ml | solo verso un volume, e solo se l'alimento non ne ha una sua |
+| **generale** | cucchiaio ≈ 15 ml (decisione 12), cucchiaino ≈ 5 ml | solo verso un volume, e solo se l'alimento non ne ha una sua |
 
 Per arrivare dall'unità della riga alla dimensione di base dell'alimento si cerca un **percorso
 di al massimo due conversioni**. Se ce n'è più d'uno, si sceglie così:
@@ -403,7 +404,7 @@ Cosa resta sconosciuto, e come si vede:
 - Uovo medio: circa **50 g senza guscio**, la quantità che si usa in cucina. Il valore USDA per un
   uovo grande, 50 g, è già senza guscio.
 - Circa **60 g con il guscio**: solo da mostrare, mai per i conti.
-- **Tuorlo** circa 18–20 g, **albume** circa 30–35 g: conversioni dei loro alimenti.
+- **Tuorlo** circa 19 g, **albume** circa 32 g: conversioni dei loro alimenti (decisione 9).
 - Tuorlo e albume restano alimenti a sé, che si comprano come uova. Oggi lo dicono solo i
   prodotti dimostrativi (§2): nel catalogo nuovo diventa un legame tra alimenti, «si compra come
   uovo», con 1 uovo = 1 tuorlo + 1 albume.
@@ -536,7 +537,8 @@ Quando arrivano sinonimi o alimenti nuovi, un job rilegge le righe delle ricette
 - una riga **confermata** da una persona non si tocca mai;
 - per le **ricette pubbliche** il job usa solo i sinonimi pubblici.
 
-Cambia solo l'abbinamento, mai il testo: il testo della revisione resta immutabile. Domanda 10.
+Cambia solo l'abbinamento, mai il testo: il testo della revisione resta immutabile, e non nasce
+una revisione nuova. Decisione 10.
 
 ## 7. Attributi per gli altri algoritmi
 
@@ -572,13 +574,15 @@ allergeni della riga = allergeni dell'alimento
 - Nessuna scelta, unione, famiglia o sinonimo può togliere un allergene da una riga: è la
   garanzia del §6.5.
 
-**Una cosa da correggere nella PR #46**: la chiave `lattosio` mescola due cose diverse.
+**Una cosa da correggere nella PR #46** (decisione 5): la chiave `lattosio` mescola due cose
+diverse.
 
 - L'allergene UE è «latte e prodotti a base di latte (incluso lattosio)».
 - Chi è allergico alle proteine del latte non può prendere latte senza lattosio. Nella PR #46,
   invece, una riga con «senza lattosio» non conta come latte.
-- Proposta: chiamarlo «latte e derivati», tenere «senza lattosio» dentro l'allergene, e
-  aggiungere l'intolleranza al lattosio come preferenza a parte. Domanda 5.
+- Deciso: l'allergene si chiama **«Latte e derivati»**, e il latte senza lattosio conta come
+  latte. L'**«Intolleranza al lattosio»** diventa una voce a parte, che esclude il lattosio ma non
+  il latte delattosato.
 
 ### 7.2 Stagione
 
@@ -591,7 +595,10 @@ allergeni della riga = allergeni dell'alimento
 - La mappa di `departments.ts` passa nel seed, con un reparto su ogni alimento. Il codice lo
   legge dal database.
 - Un prodotto può avere il suo reparto, che vince su quello dell'alimento.
-- I reparti sono i sei di oggi; se ne servono altri, domanda 6.
+- I reparti (decisione 6): i sei di oggi (ortofrutta, carne e pesce, latticini e uova, dispensa,
+  surgelati, altro) più **pane e forno**, **bevande** e **spezie e condimenti**. I surgelati
+  c'erano già. Servono tre valori nuovi nell'enum `department` (passo 1 del §10).
+- Ordinare i reparti come il proprio supermercato verrà dopo, per persona.
 
 ### 7.4 Durata
 
@@ -602,13 +609,13 @@ Esempio per la panna da cucina: chiusa in dispensa 3–6 mesi, aperta in frigo 2
   persona la vede e la conferma.
 - **Non è un giudizio di sicurezza** (spec §10.2): non nasconde e non butta niente.
 - La data stampata su un prodotto vince sempre.
-- Fonte: una tabella nostra, prudente, aiutata da FoodKeeper (§3.3), che dà consigli americani.
-  Domanda 8.
+- Fonte (decisione 8): una tabella nostra, prudente, aiutata da FoodKeeper (§3.3), che dà
+  consigli americani. FoodKeeper va registrato in `docs/sources.md`.
 
 ### 7.5 Base
 
-- Sale, pepe, olio, aceto, zucchero, farina e acqua: la lista esatta la decide Bianca
-  (domanda 7).
+- Le basi (decisione 7): sale, pepe, olio extravergine, olio di semi, aceto, zucchero,
+  farina 00, acqua.
 - **Cosa fa**:
   - compare nell'aggiunta rapida della dispensa (spec §10.3);
   - nel filtro «al massimo N ingredienti in più» si conta a parte: «+2, più le basi».
@@ -680,7 +687,7 @@ Quote per tipo, perché i casi facili non nascondano quelli difficili:
 **Una parte tenuta da parte.** Chi scrive le regole scrive anche il corpus, quindi le regole
 finiscono per «imparare» il corpus. Per questo:
 
-- almeno **100 righe** si scrivono **prima** delle regole, oppure le scrive Bianca (domanda 14);
+- almeno **100 righe** si scrivono **prima** delle regole (decisioni 11 e 14);
 - si chiudono e non si guardano mentre si scrivono le regole;
 - gli obiettivi valgono su queste righe.
 
@@ -718,6 +725,7 @@ sa già ignorare un alimento privato e seguire un rimando.
 | 0 | Mettere in fila le tre `0009` (PR #37, #46, #48), rigenerando le migrazioni | — |
 | 1 | Colonne nuove sugli alimenti: plurale, genitore, accettato dal genitore, reparto, base, durata, vegetariano, vegano, stato (default approvato), proprietario, rimando, riferimenti esterni. Un vincolo impedisce il rimando a se stessi | `ingredients` |
 | 1 | `kind` e `source` sui sinonimi; i sinonimi del file del seed diventano `seed` | `ingredient_aliases` |
+| 1 | Tre reparti nuovi nell'enum: `pane_forno`, `bevande`, `spezie_condimenti` (decisione 6). Aggiungere un valore all'enum non rompe la versione precedente finché nessuno lo scrive | enum `department` |
 | 1 | La taglia sulle conversioni, dentro la chiave unica | `unit_conversions` |
 | 1 | Metodo e versione dell'abbinatore sulle righe; una tabella per le correzioni personali sulle ricette di altri (3.4) | `recipe_ingredients`, nuova |
 | 2 | Il codice **legge** stato, proprietario e rimando (rilascio N) | API, motore |
@@ -742,7 +750,7 @@ al massimo lo unisce (3.6).
     opzionali.
   - «Non mangio pesce» copre tutta la famiglia.
   - Meno righe non riconosciute vuol dire meno ricette «da controllare».
-  - Correzione proposta su `lattosio` (7.1) e su `olio di arachidi` (4.3).
+  - Correzioni su `lattosio` (7.1, decisione 5) e su `olio di arachidi` (4.3).
 - **#30, «Da ricomprare»**
   - La soglia «da tenere sempre» si scrive nella dimensione di base dell'alimento (2 teste
     d'aglio, 500 ml d'olio), così si confronta con quello che le ricette consumano in spicchi e
@@ -779,44 +787,54 @@ al massimo lo unisce (3.6).
   ricette di casa, e si possono provare.
 - Prezzi e scelta dei prodotti: sono in #40.
 
-## 13. Domande per Bianca
+## 13. Decisioni
 
-1. **La lista di base.** Va bene partire dalla nostra lista (da 126 a circa 400 alimenti, scelti
-   per frequenza)? Ci aiuterebbero Wikidata e USDA (pubblico dominio) per sinonimi, plurali e
-   pesi, e FoodKeeper per le durate. I conteggi sulle ricette salvate li lanceresti tu, e agli
-   agenti arriverebbero solo nomi e numeri. Inoltre:
-   - usiamo anche i nomi del CREA, citando la fonte come chiedono?
-   - Open Food Facts resterebbe fuori come base, per la licenza *share-alike*, e solo per i
-     prodotti. Va bene?
-2. **Unire i doppioni.** Solo tu come operatrice, o anche ogni persona per i propri alimenti
-   privati?
-3. **Alimenti nuovi dagli utenti.** Chi importa può proporre un alimento nuovo, privato e in
-   attesa del tuo ok, da usare nelle sue ricette private? Oppure sceglie solo tra quelli esistenti,
-   o lascia la riga non riconosciuta?
-4. **Ricerca approssimata.** Sempre con una conferma, anche per un refuso evidente come
-   «zuchine»? Proposta: sì, con il candidato già scelto e un tocco solo. Fanno eccezione le righe
-   con un allergene, dove non si sceglie niente in anticipo.
-5. **Latte e lattosio (PR #46).** Rinominiamo l'allergene «lattosio» in «latte e derivati»,
-   contiamo il latte senza lattosio come latte, e mettiamo l'intolleranza al lattosio come voce a
-   parte?
-6. **Reparti.** Bastano i sei di oggi (ortofrutta, carne e pesce, latticini e uova, dispensa,
-   surgelati, altro)? Oppure ne vuoi altri, come pane, bevande o spezie? E vuoi poterli ordinare
-   come nel tuo supermercato?
-7. **Basi.** Quali sono? Proposta: sale, pepe, olio extravergine, olio di semi, aceto, zucchero,
-   farina 00, acqua.
-8. **Durate.** Va bene una tabella prudente scritta da noi, aiutata da FoodKeeper, usata solo
-   per proporre una data che confermi tu?
-9. **Le uova.** Uovo medio = circa 50 g senza guscio, che è il peso usato nei conti (60 g con il
-   guscio solo da mostrare)? Tuorlo circa 18–20 g, albume circa 30–35 g?
-10. **Ricette già salvate.** Una ricetta già salvata può cambiare alimento da sola? Proposta:
-    solo da «non riconosciuto» a riconosciuto. Una riga già riconosciuta che cambierebbe alimento
-    torna da rivedere, e una riga confermata non cambia mai. Il testo della ricetta resta com'è.
-11. **Obiettivi di qualità.** Vanno bene il 99% di precisione sugli abbinamenti automatici (al
-    massimo 3 errori su circa 340) e l'85% di righe senza domande?
-12. **Il cucchiaio.** Quando un alimento non ha una conversione sua, un cucchiaio vale 10 ml
-    (il cucchiaio di casa) o 15 ml (la misura standard)? Il cucchiaino resta 5 ml.
-13. **Correzioni sulle ricette di altri.** Se correggi un abbinamento sulla ricetta pubblica di
-    un'altra persona, la correzione vale solo per te e arriva anche a te come proposta da
-    approvare per tutti. Va bene così?
-14. **Il corpus.** Te la senti di scrivere tu una parte delle righe di prova, anche solo 50–100?
-    Sono le righe che misurano davvero le regole, perché chi le scrive non è chi scrive le regole.
+Bianca ha delegato tutte le domande di questo documento il 18/12/2026 («prendi le risolvi tutte
+quante e mi apri pr»). Ognuna è **decisa su delega della proprietaria, 18/12/2026, si può
+cambiare**. Dove c'era una scelta, si è presa la più prudente.
+
+1. **La lista di base.** La nostra, da 126 a circa 400 alimenti scelti per frequenza. Wikidata e
+   USDA servono da aiuto per sinonimi, plurali e pesi. I conteggi sulle ricette salvate li lancia
+   Bianca, e agli agenti arrivano solo nomi e numeri. Open Food Facts solo per i prodotti. Il CREA
+   per ora no: le sue condizioni non parlano di opere derivate, e Wikidata basta per i nomi.
+   *Decisa su delega della proprietaria, 18/12/2026, si può cambiare.*
+2. **Unire i doppioni.** I doppioni pubblici li unisce solo l'operatrice (Bianca); ognuno può
+   unire i propri alimenti privati. *Decisa su delega della proprietaria, 18/12/2026, si può
+   cambiare.*
+3. **Alimenti nuovi dagli utenti.** Chi importa può proporre un alimento nuovo. Resta privato e
+   in attesa finché l'operatrice non lo approva, e le righe delle ricette pubbliche non lo usano
+   mai (3.4). *Decisa su delega della proprietaria, 18/12/2026, si può cambiare.*
+4. **Ricerca approssimata.** Sempre con una conferma: un tocco, con il candidato già scelto.
+   Quando scatta il controllo degli allergeni non si sceglie niente in anticipo (6.5). *Decisa su
+   delega della proprietaria, 18/12/2026, si può cambiare.*
+5. **Latte e lattosio (PR #46).** L'allergene si chiama «Latte e derivati», e il latte senza
+   lattosio conta come latte. L'«Intolleranza al lattosio» è una voce a parte. *Decisa su delega
+   della proprietaria, 18/12/2026, si può cambiare.*
+6. **Reparti.** Ai reparti di oggi si aggiungono «Pane e forno», «Bevande» e «Spezie e
+   condimenti»; «Surgelati» c'era già. Ordinarli come il proprio supermercato verrà dopo, per
+   persona. *Decisa su delega della proprietaria, 18/12/2026, si può cambiare.*
+7. **Basi.** Sale, pepe, olio extravergine, olio di semi, aceto, zucchero, farina 00, acqua.
+   *Decisa su delega della proprietaria, 18/12/2026, si può cambiare.*
+8. **Durate.** Una tabella prudente nostra, che propone soltanto una data da confermare.
+   FoodKeeper (USDA FSIS, pubblico dominio negli USA) si può usare come fonte, registrata in
+   `docs/sources.md`. *Decisa su delega della proprietaria, 18/12/2026, si può cambiare.*
+9. **Le uova.** Uovo medio: circa 50 g senza guscio nei conti; il peso con il guscio solo da
+   mostrare. Tuorlo circa 19 g, albume circa 32 g. *Decisa su delega della proprietaria,
+   18/12/2026, si può cambiare.*
+10. **Ricette già salvate.** Da sola cambia solo una riga non riconosciuta che diventa
+    riconosciuta. Una riga confermata non cambia mai, e una riga riconosciuta in automatico non
+    passa a un altro alimento senza revisione. Nessuna versione nuova della ricetta per questo.
+    *Decisa su delega della proprietaria, 18/12/2026, si può cambiare.*
+11. **Obiettivi di qualità.** 99% di precisione sugli abbinamenti automatici e 85% di righe senza
+    domande, misurati anche su una parte del corpus scritta prima delle regole. *Decisa su delega
+    della proprietaria, 18/12/2026, si può cambiare.*
+12. **Il cucchiaio generico.** Quando un alimento non ha una conversione sua, un cucchiaio vale
+    15 ml (la misura standard) e un cucchiaino 5 ml, sempre come stima. È la scelta più prudente
+    per la spesa, perché fa comprare abbastanza; le conversioni già scritte per un alimento (olio
+    10 ml) restano e vincono. *Decisa su delega della proprietaria, 18/12/2026, si può cambiare.*
+13. **Correzioni sulle ricette di altri.** Una correzione sulla ricetta pubblica di un'altra
+    persona vale solo per chi la fa, e arriva all'operatrice come proposta. La mappatura pubblica
+    non cambia da sola. *Decisa su delega della proprietaria, 18/12/2026, si può cambiare.*
+14. **Chi scrive il corpus.** Le almeno 100 righe tenute da parte le scriviamo noi, prima delle
+    regole, e non si guardano mentre si scrivono le regole. Bianca può aggiungerne quando vuole.
+    *Decisa su delega della proprietaria, 18/12/2026, si può cambiare.*

@@ -1284,3 +1284,19 @@ dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un v
   del marchio (parole in melanzana, punteggiatura in zucca, `Phrase` in
   `components/ui/Logo.tsx`). Per ora solo nella card «Com'è andata?»: il chip così così si legge
   «Kind of» e il sottotitolo è «I mean, dicci tu.». Lo storico continua a dire «Così così».
+
+## Catalogo di alimenti e unità: decisioni su delega (18/12/2026)
+
+Il progetto è in `docs/algoritmi/alimenti.md` (issue #38, PR #47). La proprietaria ha delegato
+tutte le sue domande («prendi le risolvi tutte quante e mi apri pr»): le 14 decisioni sono nel §13
+del documento, ognuna «decisa su delega della proprietaria, 18/12/2026, si può cambiare». In breve:
+
+- lista di base nostra (circa 400 alimenti), con Wikidata e USDA come aiuto; Open Food Facts solo
+  per i prodotti; CREA per ora no;
+- l'allergene «lattosio» diventa «Latte e derivati» (il latte senza lattosio conta come latte),
+  con l'«Intolleranza al lattosio» a parte: è una correzione per la PR #46;
+- tre reparti nuovi: pane e forno, bevande, spezie e condimenti;
+- una riga di una ricetta salvata cambia alimento da sola solo da «non riconosciuta» a
+  riconosciuta, senza versione nuova;
+- obiettivi: 99% di precisione sugli abbinamenti automatici e 85% di righe senza domande, anche
+  su una parte del corpus scritta prima delle regole.
