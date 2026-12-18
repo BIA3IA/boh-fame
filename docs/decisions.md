@@ -996,7 +996,7 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   - Ognuna dice cosa è e il valore che le proposte usano adesso. Toccandola si apre il suo
     controllo sotto le tessere, uno alla volta.
   - Quello che manca (negozio, dispensa) ha il valore in arancione.
-  - Sostituiscono il riepilogo e «Cambia filtri» della spec (§13.2).
+  - Sostituiscono il riepilogo e «Cambia filtri» della spec (§5.2).
 - **«Come la vuoi?»** prende il posto delle scorciatoie: quattro card con l'icona che si muove.
   - Le card sono Svuota frigo, Zero sbatti, Veloce e Qualcosa di nuovo («evita quelle cucinate
     di recente», prima una casella nel modulo).
@@ -1004,9 +1004,11 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   - «Ho un budget» non è più tra queste: il budget è un filtro. Con un importo le proposte
     vengono dalla più economica, a meno che non sia scelto «Veloce».
   - Il pulsante della home «Ho un budget» apre `/scegli?filtro=budget`, cioè il filtro Budget già
-    aperto.
-- Tolto «Ricomincia» accanto alle proposte, che lì non aveva senso. Resta quando hai visto tutte
-  le proposte compatibili.
+    aperto (anche i vecchi link `?preset=budget`). `filtro` poi sparisce dall'indirizzo.
+- Tolto «Ricomincia» accanto alle proposte, che lì non aveva senso. Al suo posto:
+  - cambiando un filtro o una card si riparte da capo, con le proposte già viste e «Sorpresa!»;
+  - «Altre idee» esce da «Sorpresa!»;
+  - «Ricomincia» resta solo quando hai visto tutte le proposte compatibili.
 - Il pulsante di ogni proposta dice «Cucina» invece di «Questa», senza freccia.
 - **Menu a tendina**: la pagina in cui sei ha il nome in arancione, senza la barretta arancione a
   sinistra.
