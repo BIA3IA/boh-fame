@@ -29,6 +29,8 @@ function RecordItem({ record }: { record: CookingRecord }) {
       api<CookingRecord>(`/cooking-records/${record.id}`, { method: "PATCH", body: { ...body, expectedVersion: record.version } }),
     onSuccess: (next) => {
       qc.setQueryData<CookingRecord[]>(queryKeys.cookingRecords, (old) => old?.map((r) => (r.id === next.id ? next : r)));
+      // A new «rifarei» or «non rifarei» changes the home's personal picks.
+      void qc.invalidateQueries({ queryKey: queryKeys.today });
       setEditingNote(false);
     },
     onError: (err) => {
@@ -37,7 +39,10 @@ function RecordItem({ record }: { record: CookingRecord }) {
   });
   const remove = useMutation({
     mutationFn: () => api(`/cooking-records/${record.id}`, { method: "DELETE" }),
-    onSuccess: () => qc.setQueryData<CookingRecord[]>(queryKeys.cookingRecords, (old) => old?.filter((r) => r.id !== record.id)),
+    onSuccess: () => {
+      qc.setQueryData<CookingRecord[]>(queryKeys.cookingRecords, (old) => old?.filter((r) => r.id !== record.id));
+      void qc.invalidateQueries({ queryKey: queryKeys.today });
+    },
   });
   const c = record.consumption;
 

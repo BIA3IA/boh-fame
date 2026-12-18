@@ -654,6 +654,7 @@
   "key": "pomodoro",
   "name": "pomodoro",
   "dimension": "count",
+  "season": [6, 7, 8, 9],
   "aliases": [
    "pomodori",
    "pomodori da insalata",
@@ -667,6 +668,7 @@
   "key": "pomodorino",
   "name": "pomodorino",
   "dimension": "mass",
+  "season": [6, 7, 8, 9],
   "aliases": [
    "pomodori ciliegino",
    "pomodori datterini",
@@ -782,6 +784,7 @@
   "key": "zucchina",
   "name": "zucchina",
   "dimension": "count",
+  "season": [5, 6, 7, 8, 9],
   "aliases": [
    "zucchine"
   ],
@@ -791,6 +794,7 @@
   "key": "melanzana",
   "name": "melanzana",
   "dimension": "count",
+  "season": [6, 7, 8, 9],
   "aliases": [
    "melanzane"
   ],
@@ -800,6 +804,7 @@
   "key": "peperone",
   "name": "peperone",
   "dimension": "count",
+  "season": [6, 7, 8, 9],
   "aliases": [
    "peperoni"
   ],
@@ -809,6 +814,7 @@
   "key": "zucca",
   "name": "zucca",
   "dimension": "mass",
+  "season": [9, 10, 11, 12, 1],
   "aliases": [
    "polpa di zucca",
    "zucca delica",
@@ -820,6 +826,7 @@
   "key": "fagiolini",
   "name": "fagiolini",
   "dimension": "mass",
+  "season": [6, 7, 8, 9],
   "aliases": [
    "cornetti"
   ],
@@ -829,6 +836,7 @@
   "key": "spinaci",
   "name": "spinaci",
   "dimension": "mass",
+  "season": [10, 11, 12, 1, 2, 3, 4],
   "aliases": [
    "spinaci freschi",
    "spinaci in foglia"
@@ -849,6 +857,7 @@
   "key": "porro",
   "name": "porro",
   "dimension": "count",
+  "season": [10, 11, 12, 1, 2, 3],
   "aliases": [
    "porri"
   ],
@@ -957,6 +966,7 @@
   "key": "arancia",
   "name": "arancia",
   "dimension": "count",
+  "season": [11, 12, 1, 2, 3, 4],
   "aliases": [
    "arance",
    "arancia non trattata"

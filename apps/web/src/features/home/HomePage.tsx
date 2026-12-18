@@ -1,8 +1,11 @@
+import type { ListRecipeRef, ShoppingListSummary } from "@boh/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ChevronRight, ShoppingBasket } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { LogoMark } from "../../components/ui/Logo.tsx";
+import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
+import { Empty, ErrorState } from "../../components/ui/Status.tsx";
 import {
   MovingCarrot,
   MovingSoup,
@@ -49,28 +52,70 @@ function RowLink({ row }: { row: Row }) {
   );
 }
 
+/** Recipe cards shown beside a half-done list; the rest are counted. */
+const RESUME_RECIPES = 2;
+
+/** A small card of a list's recipe: the photo or the drawing, the title, a link to the recipe. */
+function ResumeRecipe({ recipe }: { recipe: ListRecipeRef }) {
+  return (
+    <li className={styles.mini}>
+      {recipe.imageUrl ? (
+        <img className={styles.miniPicture} src={recipe.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
+      ) : (
+        <RecipeArt categories={recipe.categories} className={styles.miniPicture} size="small" seed={recipe.id} />
+      )}
+      <Link to={`/ricette/${recipe.id}/${recipe.slug}`} className={styles.miniTitle}>
+        {recipe.title}
+      </Link>
+    </li>
+  );
+}
+
+function ResumeList({ list }: { list: ShoppingListSummary }) {
+  const left = list.itemCount - list.checkedCount;
+  const shown = list.recipes.slice(0, RESUME_RECIPES);
+  // Titles count each recipe once (a deleted one is a title only), like the cards.
+  const more = Math.max(0, new Set(list.recipeTitles).size - shown.length);
+  return (
+    <li className={styles.resumeList}>
+      <Link to={`/liste/${list.id}`} className={styles.resumeLink}>
+        <Icon as={ShoppingBasket} size={18} />
+        <span>
+          {list.name} · {left === 1 ? "1 cosa da prendere" : `${left} cose da prendere`}
+        </span>
+      </Link>
+      {shown.length > 0 ? (
+        <ul className={styles.minis} aria-label={`Ricette di ${list.name}`}>
+          {shown.map((r) => (
+            <ResumeRecipe key={r.id} recipe={r} />
+          ))}
+          {more > 0 ? <li className={styles.miniMore}>{more === 1 ? "e un'altra" : `e altre ${more}`}</li> : null}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
+
 /**
- * "Ripresa del contesto" (spec §4.4): shopping lists left half done, as one quiet line. The
- * last proposals are not here: "Troviamo qualcosa" opens them again anyway.
+ * "Ripresa del contesto" (spec §4.4): shopping lists left half done, each with the recipes it
+ * is for (the owner: «se fai vedere questo dai anche vedere accanto la ricetta a cui si
+ * riferisce»). The last proposals are not here: "Troviamo qualcosa" opens them again anyway.
  */
 function Resume() {
   const lists = useQuery(listsQuery);
   const open = (lists.data ?? []).filter((l) => l.status === "active" && l.checkedCount < l.itemCount).slice(0, 2);
-  const items = open.map((l) => {
-    const left = l.itemCount - l.checkedCount;
-    return { to: `/liste/${l.id}`, label: `${l.name} · ${left === 1 ? "1 cosa da prendere" : `${left} cose da prendere`}` };
-  });
-  if (items.length === 0) return null;
+  if (open.length === 0) return null;
   return (
-    <nav aria-label="Spesa da finire" className={styles.resume}>
-      <span className={styles.resumeLabel}>Spesa da finire:</span>
-      {items.map((i) => (
-        <Link key={i.to} to={i.to} className={styles.resumeLink}>
-          <Icon as={ShoppingBasket} size={18} />
-          {i.label}
-        </Link>
-      ))}
-    </nav>
+    <section aria-labelledby="resume-title" className={styles.resume}>
+      <h2 id="resume-title" className={styles.resumeLabel}>
+        Spesa da finire
+      </h2>
+      <ul className={styles.resumeLists}>
+        {open.map((l) => (
+          <ResumeList key={l.id} list={l} />
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -80,7 +125,7 @@ function Resume() {
  * play. The search context lives on /scegli, so the home asks nothing (spec §4.2).
  */
 export function HomePage() {
-  const picks = useTodayPicks();
+  const { picks, error, retry } = useTodayPicks();
   return (
     <div className={styles.page}>
       <section className={styles.hero} aria-labelledby="home-title">
@@ -105,11 +150,24 @@ export function HomePage() {
         <Resume />
       </section>
 
-      <div className={styles.today}>{picks === undefined || picks.length > 0 ? <TodayRecipe recipe={picks?.[0]} /> : null}</div>
+      <div className={styles.today}>
+        {error ? (
+          <ErrorState error={error} onRetry={retry} />
+        ) : picks === undefined || picks.length > 0 ? (
+          <TodayRecipe pick={picks?.[0]} />
+        ) : (
+          <Empty title="Oggi non abbiamo ricette da proporti" art="search">
+            <p>Il catalogo è ancora vuoto. Quando ci saranno ricette, qui trovi quella di oggi.</p>
+            <p>
+              <Link to="/importa">Importa una ricetta</Link>
+            </p>
+          </Empty>
+        )}
+      </div>
 
       {picks && picks.length > 1 ? (
         <div className={styles.wide}>
-          <TodayCarousel recipes={picks.slice(1)} />
+          <TodayCarousel picks={picks.slice(1)} />
         </div>
       ) : null}
 
