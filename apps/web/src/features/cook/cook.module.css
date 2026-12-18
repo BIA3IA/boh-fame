@@ -74,21 +74,17 @@
   font-weight: 500;
 }
 
+/* A timer that ended: a steady band (no flashing), the clock in the card says it too. */
 .alarm {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   padding: var(--space-4);
   border-radius: var(--radius-m);
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 1.25rem;
+  background: var(--accent-fill);
+  color: var(--on-accent-fill);
+  font-size: 1.125rem;
   font-weight: 700;
-  animation: flash 1s ease-in-out infinite alternate;
-}
-
-@keyframes flash {
-  to {
-    filter: brightness(1.2);
-    transform: scale(1.01);
-  }
 }
 
 .timers ul {
@@ -290,26 +286,143 @@
   font-weight: 550;
 }
 
-.timerStart {
+/* The step's clock: a round face with a ring that empties, buttons beside it. */
+.clock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-5);
+  padding: var(--space-4);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+}
+
+.clockFace {
+  position: relative;
+  flex: none;
+  width: 148px;
+  height: 148px;
+}
+
+.clockFace svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.clockTrack,
+.clockRing {
+  fill: none;
+  stroke-width: 8;
+}
+
+.clockTrack {
+  stroke: var(--border);
+}
+
+.clockRing {
+  stroke: var(--accent-fill);
+  stroke-linecap: round;
+  transition-property: stroke-dashoffset;
+  transition-duration: 1s;
+  transition-timing-function: linear;
+}
+
+.clockFace[data-state="paused"] .clockRing {
+  stroke: var(--text-muted);
+}
+
+.clockFace[data-state="done"] .clockTrack {
+  stroke: var(--accent-fill);
+}
+
+.clockNumbers {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.clockTime {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.clockFace[data-state="done"] .clockTime {
+  font-size: 1.5rem;
+  color: var(--accent);
+}
+
+.clockFace[data-state="paused"] .clockTime {
+  color: var(--text-muted);
+}
+
+.clockState {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+/* Reduced motion: no ring at all, just the numbers (the owner, 18/12/2026). */
+@media (prefers-reduced-motion: reduce) {
+  .clockRing {
+    display: none;
+  }
+}
+
+.clockSide {
+  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.clockChoices {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  align-items: center;
 }
 
-.customTimer {
+.clockCustom {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+.clockCustom input {
+  width: 9ch;
+}
+
+/* Outline buttons, so «Avanti» stays the one filled button of the card; on the clock's
+   panel they get the card's surface to stand out as buttons. */
+.clockButtons > button {
+  background: var(--surface);
 }
 
 .customLabel {
   color: var(--text-muted);
   font-size: 0.9375rem;
+  font-weight: 600;
 }
 
-.customTimer input {
-  width: 6ch;
+.clockButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+@media (max-width: 640px) {
+  .clock {
+    justify-content: center;
+  }
 }
 
 .nav {
@@ -357,7 +470,50 @@
 
 .cookedTitle {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  letter-spacing: -0.02em;
+}
+
+.cookedTitle:focus-visible {
+  outline: none;
+}
+
+.cookedLead {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 1.0625rem;
+}
+
+.cookedLead > span:first-child {
+  font-size: 1.125rem;
+}
+
+/* The card in place of the steps: one column, as wide as a form reads well. */
+.finish {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: var(--page-reading);
+  /* Centred, like the reading column (docs/design.md): no empty half page on the right. */
+  margin-inline: auto;
+}
+
+.finish > section {
+  width: 100%;
+}
+
+.cookedSave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-2);
+}
+
+.cookedSave > :global(p) {
+  margin: 0;
 }
 
 .fieldset {

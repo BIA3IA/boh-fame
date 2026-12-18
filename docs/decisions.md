@@ -746,7 +746,7 @@ senza account») e da §3.
   - liste della spesa personali: tutte le rotte `/shopping-lists/...` (crea, aggiungi, spunte,
     ricalcolo, «Aggiungi gli acquisti alla dispensa»);
   - negozi e prezzi propri: `POST /sales-contexts/manual`, `POST /price-observations/manual`;
-  - ricette proprie: `POST /recipes`, `POST /recipes/:id/versions`, `DELETE /recipes/:id`,
+  - ricette proprie: `POST /recipes`, `POST /recipes/:id/versions`, `PUT /recipes/:id/visibility`, `DELETE /recipes/:id`,
     `GET /recipes?mine=true` e tutte le importazioni `/recipe-imports/...`;
   - preferiti (`/favorites`) e storico (`/cooking-records/...`, compreso «Sì, ho cucinato»);
   - nei gruppi: condividere la propria dispensa (`PUT /rooms/:id/me/shared-items` con
@@ -1217,3 +1217,70 @@ dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un v
   ricetta appena mangiata non dice «Ti era piaciuta», perché il peso la sta trattenendo. Le
   ragioni personali non compaiono in «Altre idee», che non usa i pesi.
 - Se tutte le compatibili sono «non rifarei», «Sorprendimi» lo dice e offre «Altre idee».
+
+## Pagina ricetta, tag e modalità cucina (18/12/2026)
+
+- **Pagina ricetta**: la proprietaria: «un mega mess, non si capisce nulla», «i pulsanti in fondo
+  sono un bordello». Ora l'ordine è:
+  1. titolo, chi l'ha scritta, tag e dati (tempi, difficoltà, resa);
+  2. le azioni principali subito sotto: «Cucina passo passo» (l'unico pulsante arancione) e
+     «Crea la lista della spesa» / «Aggiungi a una lista», a contorno;
+  3. ingredienti e procedimento, poi il costo su tutta la riga;
+  4. in fondo «Fonte e crediti»: da dove viene, il link all'originale, il testo originale degli
+     ingredienti e le versioni.
+- **Preferiti**: un cuore sulla riga del titolo, senza testo. È un pulsante a interruttore
+  (`aria-pressed`) che si chiama «Preferita» per i lettori di schermo; al passaggio del mouse dice
+  «Aggiungi ai preferiti» o «Togli dai preferiti». Pieno e arancione quando è tra i preferiti.
+- **«Gestisci»**: accanto al cuore, solo per chi ha scritto o importato la ricetta. È una
+  tendina come quelle della barra in alto (Esc la chiude): «Modifica la ricetta»,
+  l'interruttore «Privata» (solo le ricette proprie; gli import restano pubblici) ed «Elimina».
+  Su telefono resta l'ingranaggio senza la parola. L'interruttore usa una rotta nuova,
+  `PUT /recipes/:id/visibility`: cambia chi la legge senza creare una versione nuova, con lo
+  stesso controllo sui titoli pubblici doppi e lo stesso `expectedVersion`.
+- **Tag delle ricette**: la proprietaria: «non ho capito come dai i tag, anche perché se le cose
+  vengono importate dalle persone non vorrei che poi non avessero tag». Come funzionano ora:
+  - i tag sono categoria, difficoltà, occasioni e caratteristiche (spec §7.3) e appartengono a
+    una versione;
+  - **ricette scritte a mano**: li sceglie chi la scrive, nel riquadro «Tag» in alto nel modulo
+    (pulsanti a interruttore, non più caselle in fondo). Nessuna deduzione;
+  - **import da una pagina (JSON-LD)**: la categoria viene da `recipeCategory` quando tutte le
+    etichette indicano la stessa; se la pagina non ne ha, dalle `keywords` che corrispondono
+    tutte alla stessa; altrimenti dal titolo (la prima parola del nome del piatto che dice la
+    portata: «Spaghetti al tonno» è un primo, «Pollo con patate» un secondo). Una
+    `recipeCategory` che non sappiamo leggere, o che indica due portate, resta da scegliere;
+  - **import da TikTok**: gli hashtag fanno da parole chiave, poi il titolo;
+  - **difficoltà degli import**: nessuna fonte che leggiamo la dichiara. La stimiamo dal tempo
+    (il totale dichiarato, altrimenti la fase più lunga: le fasi non si sommano, §7.5) e dal
+    numero di passaggi: fino a 20/45/90 minuti e oltre, fino a 3/6/10 passaggi e oltre, la
+    media arrotondata per eccesso. Senza tempo né passaggi resta «Non indicata»;
+  - **tempi**: non li inventiamo. Restano quelli dichiarati e il totale non si calcola sommando
+    (§7.5);
+  - ogni valore dedotto è una proposta: nella revisione dell'import la nota dice da dove viene e
+    accanto ai tag compare «Dedotta dal titolo…» o «Stimata dal tempo…». Senza categoria la nota
+    è un avviso («Da controllare»);
+  - l'impronta che riconosce un import già fatto (`sourceContentHash`) si calcola su quello che
+    dice la fonte, prima delle deduzioni: una deduzione migliore non sembra un cambio della fonte;
+  - **pagina ricetta**: chi l'ha scritta o importata ha «Modifica i tag» accanto ai tag, con lo
+    stesso selettore. Salvare crea una nuova versione con lo stesso contenuto, come «Modifica».
+- **Scostamento dalla spec §7.3** («la difficoltà non si ricava dalla durata»): per gli import
+  senza difficoltà la stimiamo da tempo e passaggi, come ha chiesto la proprietaria, perché senza
+  difficoltà la ricetta sparisce da «Zero sbatti». Resta una stima segnata come tale nella
+  revisione, e l'arrotondamento per eccesso evita di proporre come facile una ricetta lunga.
+- **Timer della modalità cucina**: la proprietaria: «il timer è molto brutto e non si capisce,
+  compare su una cosa e ci sono min avvia lì ma non sono cliccabili». Ora ogni passaggio ha nella
+  sua card un orologio rotondo: un anello che si svuota e i numeri al centro, con «Avvia»,
+  «Pausa» / «Riprendi» e «Azzera», pulsanti con icona e bordo. Le durate scritte nel passaggio
+  sono pulsanti da scegliere; «Altri minuti» per una durata propria. Un orologio per passaggio:
+  «Azzera» lo riporta all'inizio. I timer degli altri passaggi restano in «Altri timer», con «Vai
+  al passo». Il modello non cambia: istante di fine, tempo rimasto in pausa, sincronizzati in
+  `CookingProgress` (§16.1). Con il movimento ridotto l'anello sparisce e restano i numeri. La
+  fascia «Timer finito» non lampeggia più e non ha più l'emoji della sveglia (regole 18 e 22).
+- **Fine della cottura**: la proprietaria: «far comparire sotto una cosa non è ottimo». Con «Ho
+  finito» i passaggi lasciano il posto a una sola card, «Com'è andata?» (era «Hai cucinato?»,
+  §16.1), centrata: rifarei / così così / non rifarei, nota privata, persone e dispensa come
+  prima, e sotto «Salva» (era «Sì, ho cucinato»). «Torna ai passaggi» riporta indietro. Gli ospiti
+  vedono la stessa card con «Buon appetito!», senza salvare niente.
+- **Le frasi della proprietaria**: «kind of», «I mean», «non lo so», colorate come il «Boh,»
+  del marchio (parole in melanzana, punteggiatura in zucca, `Phrase` in
+  `components/ui/Logo.tsx`). Per ora solo nella card «Com'è andata?»: il chip così così si legge
+  «Kind of» e il sottotitolo è «I mean, dicci tu.». Lo storico continua a dire «Così così».

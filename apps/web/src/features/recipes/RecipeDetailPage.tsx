@@ -1,9 +1,11 @@
 import { ATTRIBUTE_LABELS, CATEGORY_LABELS, DIFFICULTY_LABELS, isPublicVisibility, OCCASION_LABELS, type RecipeDetail } from "@boh/contracts";
 import { D, formatNumberIt, scaleFactor } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { ChevronDown, CookingPot, ExternalLink, Heart, Pencil, Settings2, Tags, Trash2 } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
@@ -15,14 +17,17 @@ import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import { ListActions } from "../lists/ListActions.tsx";
 import { CostPanel } from "../pricing/CostPanel.tsx";
 import f from "../forms.module.css";
+import { tagsOf, withTags } from "./detailInput.ts";
 import { formatMinutes, yieldLabel } from "./format.ts";
 import { type IngredientChoices, IngredientList } from "./IngredientList.tsx";
+import { type RecipeTags, TagPicker } from "./TagPicker.tsx";
 import styles from "./detail.module.css";
 
 const UNIT_WORD = { servings: ["persona", "persone"], pieces: ["pezzo", "pezzi"], weight: ["g", "g"], unknown: ["", ""] } as const;
 const STEP = { servings: 1, pieces: 1, weight: 50, unknown: 1 } as const;
 
-export function Attribution({ r }: { r: RecipeDetail }) {
+/** Who wrote it, under the title. `short`: without the link, which the page's «Fonte e crediti» carries. */
+export function Attribution({ r, short = false }: { r: RecipeDetail; short?: boolean }) {
   if (r.isOwn && r.attribution.sourceKey === "own") return <p className={styles.attribution}>La tua ricetta</p>;
   if (r.attribution.sourceKey === "own") return <p className={styles.attribution}>Scritta da una persona che usa Boh, fame.</p>;
   if (r.attribution.sourceKey === "boh-fame") return <p className={styles.attribution}>Ricetta di prova di Boh, fame.</p>;
@@ -31,7 +36,7 @@ export function Attribution({ r }: { r: RecipeDetail }) {
     <p className={styles.attribution}>
       Da {r.attribution.sourceName}
       {r.attribution.author ? ` · ${r.attribution.author}` : ""}
-      {r.attribution.url ? (
+      {r.attribution.url && !short ? (
         <>
           {" · "}
           <a href={r.attribution.url} target="_blank" rel="noopener noreferrer">
@@ -125,32 +130,297 @@ function Scaler({ r, target, setTarget }: { r: RecipeDetail; target: string; set
   );
 }
 
-export function RecipeDetailPage() {
-  const { recipeId = "", versionId } = useParams();
-  const [params, setParams] = useSearchParams();
-  const navigate = useNavigate();
+/**
+ * The favourite as a heart next to the title (the owner, 18/12/2026): a toggle button,
+ * named for screen readers and pressed when the recipe is a favourite.
+ */
+function FavoriteHeart({ r }: { r: RecipeDetail }) {
   const qc = useQueryClient();
-  const recipe = useQuery(recipeQuery(recipeId, versionId));
-  const access = useAccess();
-  const [choices, setChoices] = useState<IngredientChoices>({ alternatives: {}, optionals: [], rounding: {} });
-
   const favorite = useMutation({
     mutationFn: async (on: boolean) => {
       await ensureGuestSession();
-      await api(`/favorites/${recipeId}`, { method: on ? "PUT" : "DELETE" });
+      await api(`/favorites/${r.id}`, { method: on ? "PUT" : "DELETE" });
     },
-    onSuccess: () => {
+    onSuccess: (_, on) => {
+      // Every cached revision of this recipe says it at once, so the heart does not flicker back.
+      qc.setQueriesData<RecipeDetail>({ queryKey: ["recipes", "detail", r.id] }, (d) => (d ? { ...d, isFavorite: on } : d));
       void qc.invalidateQueries({ queryKey: queryKeys.recipes });
       void qc.invalidateQueries({ queryKey: queryKeys.me });
     },
   });
+  // Shown at once; the server's answer confirms it, an error puts it back.
+  const on = favorite.isPending ? favorite.variables : r.isFavorite;
+  return (
+    <span className={styles.heartWrap}>
+      <button
+        type="button"
+        className={styles.heart}
+        aria-pressed={on}
+        aria-label="Preferita"
+        title={on ? "Togli dai preferiti" : "Aggiungi ai preferiti"}
+        disabled={favorite.isPending}
+        onClick={() => favorite.mutate(!r.isFavorite)}
+      >
+        <Icon as={Heart} size={26} filled={on} />
+      </button>
+      {favorite.isError ? (
+        <span className={styles.heartError} role="alert">
+          Non salvato, riprova
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** Categories, occasions and attributes as quiet badges; the owner can change them here. */
+function TagsRow({ r, editable }: { r: RecipeDetail; editable: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const panelId = useId();
+  const labels = [
+    ...r.categories.map((c) => CATEGORY_LABELS[c]),
+    ...r.occasions.map((o) => OCCASION_LABELS[o]),
+    ...r.attributes.map((a) => ATTRIBUTE_LABELS[a]),
+  ];
+  return (
+    <div className={styles.tagsBlock}>
+      <ul className={styles.tags} aria-label="Tag">
+        {/* Only the owner needs to know who else reads it (docs/decisions.md, 18/12/2026). */}
+        {r.isOwn ? <li>{isPublicVisibility(r.visibility) ? <Badge tone="success">Pubblica</Badge> : <Badge>Solo per te</Badge>}</li> : null}
+        {labels.map((l) => (
+          <li key={l}>
+            <Badge>{l}</Badge>
+          </li>
+        ))}
+        {editable ? (
+          <li>
+            <button type="button" className={styles.quietButton} aria-expanded={editing} aria-controls={panelId} onClick={() => setEditing((v) => !v)}>
+              <Icon as={editing ? ChevronDown : labels.length ? Pencil : Tags} size={16} />
+              {labels.length || r.difficulty !== "unknown" ? "Modifica i tag" : "Aggiungi i tag"}
+            </button>
+          </li>
+        ) : null}
+      </ul>
+      {editable && editing ? <TagEditor id={panelId} r={r} onDone={() => setEditing(false)} /> : null}
+    </div>
+  );
+}
+
+/**
+ * Tags belong to a revision (an old one keeps its taxonomy), so saving them makes a new
+ * revision with the same content: the same thing «Modifica» does, without the long form.
+ */
+function TagEditor({ id, r, onDone }: { id: string; r: RecipeDetail; onDone: () => void }) {
+  const qc = useQueryClient();
+  const [tags, setTags] = useState<RecipeTags>(() => tagsOf(r));
+  const save = useMutation({
+    mutationFn: () => api<RecipeDetail>(`/recipes/${r.id}/versions`, { method: "POST", body: { expectedVersion: r.version, recipe: withTags(r, tags) } }),
+    onSuccess: (next) => {
+      qc.setQueryData(recipeQuery(r.id).queryKey, next);
+      void qc.invalidateQueries({ queryKey: queryKeys.recipes });
+      onDone();
+    },
+  });
+  const err = save.error instanceof ApiError ? save.error : null;
+  return (
+    <section id={id} className={styles.tagEditor} aria-label="Modifica i tag">
+      <TagPicker value={tags} onChange={setTags} />
+      <div className={f.actions}>
+        <Button onClick={() => save.mutate()} disabled={save.isPending}>
+          {save.isPending ? "Salvo…" : "Salva i tag"}
+        </Button>
+        <Button variant="secondary" onClick={onDone} disabled={save.isPending}>
+          Annulla
+        </Button>
+      </div>
+      <p className={f.hint}>Salvando crei una nuova versione della ricetta: quella di prima resta consultabile.</p>
+      {save.isError ? (
+        <p className={f.error} role="alert">
+          {err?.code === "VERSION_CONFLICT" ? "La ricetta è cambiata in un'altra scheda: ricarica la pagina e riprova." : (save.error as Error).message}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * Everything that changes the recipe rather than using it, grouped and out of the way
+ * (the owner, 18/12/2026): a disclosure next to the heart, open one at a time like the
+ * menus in the top bar (Esc closes it and gives focus back).
+ */
+function ManageMenu({ r, isOld }: { r: RecipeDetail; isOld: boolean }) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
+  const qc = useQueryClient();
   const remove = useMutation({
-    mutationFn: () => api(`/recipes/${recipeId}`, { method: "DELETE" }),
+    mutationFn: () => api(`/recipes/${r.id}`, { method: "DELETE" }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.recipes });
       void navigate("/ricette?mie=1");
     },
   });
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    const onPointer = (e: PointerEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [open]);
+
+  return (
+    <div className={styles.manage} ref={wrapRef}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className={styles.manageButton}
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Icon as={Settings2} size={20} />
+        <span className={styles.manageLabel}>Gestisci</span>
+      </button>
+      <div id={panelId} className={styles.managePanel} hidden={!open}>
+        {!isOld ? (
+          <Link to={`/ricette/${r.id}/modifica`} className={styles.manageItem}>
+            <Icon as={Pencil} size={18} />
+            Modifica la ricetta
+          </Link>
+        ) : null}
+        {r.attribution.sourceKey === "own" && !isOld ? <PrivateSwitch r={r} /> : null}
+        {r.attribution.sourceKey !== "own" ? <p className={styles.manageNote}>Importata: resta pubblica, con il link all'originale.</p> : null}
+        <button
+          type="button"
+          className={`${styles.manageItem} ${styles.manageDanger}`}
+          disabled={remove.isPending}
+          onClick={() => {
+            if (window.confirm(`Eliminare "${r.title}"? Non si può annullare.`)) remove.mutate();
+          }}
+        >
+          <Icon as={Trash2} size={18} />
+          {remove.isPending ? "Elimino…" : "Elimina"}
+        </button>
+        {remove.isError ? (
+          <p className={f.error} role="alert">
+            {(remove.error as Error).message}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** «Privata» (docs/decisions.md, 18/12/2026), the same switch as in the form, saved at once. */
+function PrivateSwitch({ r }: { r: RecipeDetail }) {
+  const qc = useQueryClient();
+  const hint = useId();
+  const set = useMutation({
+    mutationFn: (visibility: "public" | "private") =>
+      api<RecipeDetail>(`/recipes/${r.id}/visibility`, { method: "PUT", body: { expectedVersion: r.version, visibility } }),
+    onSuccess: (next) => {
+      qc.setQueryData(recipeQuery(r.id).queryKey, next);
+      void qc.invalidateQueries({ queryKey: queryKeys.recipes });
+    },
+  });
+  const isPrivate = set.isPending ? set.variables === "private" : !isPublicVisibility(r.visibility);
+  return (
+    <div className={styles.manageSwitch}>
+      <label className={styles.switch}>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={isPrivate}
+          disabled={set.isPending}
+          aria-describedby={hint}
+          onChange={() => set.mutate(isPrivate ? "public" : "private")}
+        />
+        <span className={styles.track} aria-hidden="true" />
+        <span>Privata</span>
+      </label>
+      <p id={hint} className={styles.manageNote}>
+        {isPrivate ? "La vedi solo tu. Spegnila per renderla pubblica." : "Pubblica: la leggono tutti. Solo tu puoi modificarla."}
+      </p>
+      {set.isError ? (
+        <p className={f.error} role="alert">
+          {set.error instanceof ApiError && set.error.code === "VERSION_CONFLICT" ? "La ricetta è cambiata in un'altra scheda: ricarica la pagina." : (set.error as Error).message}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Where the recipe comes from, its original text and its revisions: the last part of the page. */
+function Credits({ r }: { r: RecipeDetail }) {
+  return (
+    <section aria-labelledby="credits-title" className={styles.credits}>
+      <h2 id="credits-title">Fonte e crediti</h2>
+      <p className={styles.creditsText}>
+        {r.attribution.sourceKey === "own"
+          ? r.isOwn
+            ? "Scritta da te: la modifichi da «Gestisci», accanto al titolo."
+            : "Scritta da una persona che usa Boh, fame. e l'ha resa pubblica."
+          : r.attribution.sourceKey === "boh-fame"
+            ? "Ricetta di prova scritta per Boh, fame.: esiste solo in sviluppo e nei test."
+            : `${r.attribution.sourceKey === "tiktok" ? "Letta dalla didascalia di un video di" : "Importata da"} ${r.attribution.sourceName}${r.attribution.author ? `, di ${r.attribution.author}` : ""}. Testo e foto restano dell'originale: qui c'è il link.`}
+      </p>
+      {r.attribution.url ? (
+        <p className={styles.creditsLink}>
+          <a href={r.attribution.url} target="_blank" rel="noopener noreferrer">
+            {r.attribution.sourceKey === "tiktok" ? "Guarda il video originale" : "Apri la ricetta originale"}
+            <Icon as={ExternalLink} size={16} />
+          </a>
+        </p>
+      ) : null}
+      <details className={styles.raw}>
+        <summary>Testo originale degli ingredienti</summary>
+        <ul>
+          {r.ingredients.map((l) => (
+            <li key={l.id}>{l.rawText}</li>
+          ))}
+        </ul>
+      </details>
+      {r.versions.length > 1 ? (
+        <details className={styles.raw}>
+          <summary>Versioni ({r.versions.length})</summary>
+          <ul>
+            {r.versions.map((v) => (
+              <li key={v.id}>
+                <Link to={`/ricette/${r.id}/versioni/${v.id}`} aria-current={v.id === r.shownVersion.id ? "page" : undefined}>
+                  Versione {v.revision}
+                </Link>{" "}
+                · {new Date(v.createdAt).toLocaleDateString("it-IT", { dateStyle: "medium" })}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * Recipe page (spec §5.3), in the order the owner asked for on 18/12/2026: title and
+ * facts, the main actions, ingredients, steps, cost, then source and credits. The heart
+ * and «Gestisci» sit on the title's line; nothing is left in a row of buttons at the end.
+ */
+export function RecipeDetailPage() {
+  const { recipeId = "", versionId } = useParams();
+  const [params, setParams] = useSearchParams();
+  const recipe = useQuery(recipeQuery(recipeId, versionId));
+  const access = useAccess();
+  const [choices, setChoices] = useState<IngredientChoices>({ alternatives: {}, optionals: [], rounding: {} });
 
   if (recipe.isPending) return <Loading />;
   if (recipe.isError) {
@@ -183,35 +453,26 @@ export function RecipeDetailPage() {
   if (isOld) cookParams.set("versione", r.shownVersion.id);
   if (target !== original) cookParams.set("dosi", target);
   const cookHref = `/cucina/${r.id}${cookParams.size ? `?${cookParams}` : ""}`;
+  const hasSteps = r.steps !== null && r.steps.length > 0;
+  const titleActions =
+    access === "account" || r.capabilities.canEdit ? (
+      <>
+        {/* Favorites need an account: guests get the prompt next to the shopping list instead. */}
+        {access === "account" ? <FavoriteHeart r={r} /> : null}
+        {r.capabilities.canEdit ? <ManageMenu r={r} isOld={isOld} /> : null}
+      </>
+    ) : undefined;
 
   return (
-    <article>
+    <article className={styles.page}>
       {r.imageUrl && r.capabilities.canShowImage ? null : <RecipeArt categories={r.categories} className={styles.heroArt} size="large" seed={r.id} />}
-      <PageHeader title={r.title} lead={r.description ?? undefined}>
+      <PageHeader title={r.title} lead={r.description ?? undefined} actions={titleActions}>
         {r.imageUrl && r.capabilities.canShowImage ? (
           // Linked from the source, never copied (spec §8.3): no referrer leaks to it.
           <img className={styles.photo} src={r.imageUrl} alt={r.imageAlt ?? ""} referrerPolicy="no-referrer" loading="lazy" />
         ) : null}
-        <Attribution r={r} />
-        <div className={styles.tags}>
-          {/* Only the owner needs to know who else reads it (docs/decisions.md, 18/12/2026). */}
-          {r.isOwn ? (
-            isPublicVisibility(r.visibility) ? (
-              <Badge tone="success">Pubblica</Badge>
-            ) : (
-              <Badge>Solo per te</Badge>
-            )
-          ) : null}
-          {r.categories.map((c) => (
-            <Badge key={c}>{CATEGORY_LABELS[c]}</Badge>
-          ))}
-          {r.occasions.map((o) => (
-            <Badge key={o}>{OCCASION_LABELS[o]}</Badge>
-          ))}
-          {r.attributes.map((a) => (
-            <Badge key={a}>{ATTRIBUTE_LABELS[a]}</Badge>
-          ))}
-        </div>
+        <Attribution r={r} short />
+        <TagsRow r={r} editable={r.capabilities.canEdit && !isOld} />
       </PageHeader>
 
       {isOld ? (
@@ -221,6 +482,14 @@ export function RecipeDetailPage() {
       ) : null}
 
       <Times r={r} />
+
+      <section aria-label="Azioni" className={styles.mainActions}>
+        <ButtonLink to={cookHref} variant="accent" size="large">
+          <Icon as={CookingPot} size={22} />
+          {hasSteps ? "Cucina passo passo" : "Cucina"}
+        </ButtonLink>
+        <ListActions recipe={r} target={target} choices={choices} quiet />
+      </section>
 
       <div className={styles.layout}>
         <section aria-labelledby="ingredients-title" className={styles.ingredientsCol}>
@@ -233,25 +502,10 @@ export function RecipeDetailPage() {
             </p>
           ) : null}
           <IngredientList lines={r.ingredients} factor={factor} choices={choices} onChange={setChoices} />
-          <details className={styles.raw}>
-            <summary>Testo originale degli ingredienti</summary>
-            <ul>
-              {r.ingredients.map((l) => (
-                <li key={l.id}>{l.rawText}</li>
-              ))}
-            </ul>
-          </details>
         </section>
 
         <section aria-labelledby="steps-title" className={styles.stepsCol}>
-          <div className={styles.stepsHead}>
-            <h2 id="steps-title">Procedimento</h2>
-            {r.steps && r.steps.length > 0 ? (
-              <ButtonLink to={cookHref} variant="secondary">
-                <span aria-hidden="true">▶</span> Cucina passo passo
-              </ButtonLink>
-            ) : null}
-          </div>
+          <h2 id="steps-title">Procedimento</h2>
           {r.steps === null ? (
             <p>
               La fonte non permette di mostrare il procedimento qui.{" "}
@@ -278,63 +532,15 @@ export function RecipeDetailPage() {
           )}
         </section>
 
-        {/* Cost and shopping list: after the steps in the page (and in the reading and tab
-            order, on every screen), a full row under both columns on desktop, so neither
-            column runs on alone (docs/design.md, Impaginazione). */}
+        {/* The cost: after the steps in the page (and in the reading and tab order, on every
+            screen), a full row under both columns on desktop, so neither column runs on
+            alone (docs/design.md, Impaginazione). */}
         <div className={styles.buyCol}>
           <CostPanel recipe={r} target={target} choices={choices} />
-          <ListActions recipe={r} target={target} choices={choices} />
         </div>
       </div>
 
-      <section aria-label="Azioni" className={styles.actions}>
-        <ButtonLink to={cookHref} variant="accent" size="large">
-          Cucina
-        </ButtonLink>
-        {/* Favorites need an account: guests get the prompt next to the shopping list instead. */}
-        {access === "account" ? (
-          <Button variant="secondary" size="large" disabled={favorite.isPending} onClick={() => favorite.mutate(!r.isFavorite)}>
-            <span aria-hidden="true" className={styles.heart}>
-              {r.isFavorite ? "♥" : "♡"}
-            </span>
-            {r.isFavorite ? "Togli dai preferiti" : "Aggiungi ai preferiti"}
-          </Button>
-        ) : null}
-        {r.capabilities.canEdit && !isOld ? (
-          <ButtonLink to={`/ricette/${r.id}/modifica`} variant="secondary">
-            Modifica
-          </ButtonLink>
-        ) : null}
-        {r.capabilities.canEdit ? (
-          <Button
-            variant="danger"
-            disabled={remove.isPending}
-            onClick={() => {
-              if (window.confirm(`Eliminare "${r.title}"? Non si può annullare.`)) remove.mutate();
-            }}
-          >
-            Elimina
-          </Button>
-        ) : null}
-        {favorite.isError ? <p className={f.error} role="alert">{(favorite.error as Error).message}</p> : null}
-        {remove.isError ? <p className={f.error} role="alert">{(remove.error as Error).message}</p> : null}
-      </section>
-
-      {r.versions.length > 1 ? (
-        <details className={styles.raw}>
-          <summary>Versioni ({r.versions.length})</summary>
-          <ul>
-            {r.versions.map((v) => (
-              <li key={v.id}>
-                <Link to={`/ricette/${r.id}/versioni/${v.id}`} aria-current={v.id === r.shownVersion.id ? "page" : undefined}>
-                  Versione {v.revision}
-                </Link>{" "}
-                · {new Date(v.createdAt).toLocaleDateString("it-IT", { dateStyle: "medium" })}
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
+      <Credits r={r} />
     </article>
   );
 }

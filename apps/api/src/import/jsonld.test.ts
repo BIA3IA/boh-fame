@@ -141,6 +141,41 @@ describe("draft normalization", () => {
     expect(unknown.recipe.categories).toEqual([]);
   });
 
+  it("gives an import with no category one from its keywords or its title, marked as a guess", () => {
+    const kw = buildDraft({ ...extracted(), categories: [], keywords: ["veloce", "Secondi piatti"] });
+    expect(kw.recipe.categories).toEqual(["secondi"]);
+    expect(kw.resolutions.categories).toEqual({ original: "veloce, Secondi piatti", method: "category-map:keywords", status: "inferred" });
+    const byTitle = buildDraft({ ...extracted(), categories: [], keywords: [], title: "Lasagne alla bolognese" });
+    expect(byTitle.recipe.categories).toEqual(["primi"]);
+    expect(byTitle.resolutions.categories).toMatchObject({ method: "category-from-title", status: "inferred" });
+    expect(byTitle.notes.some((n) => n.field === "categories" && /dal titolo sembra Primi/.test(n.message))).toBe(true);
+    const none = buildDraft({ ...extracted(), categories: [], keywords: [], title: "La ricetta della nonna" });
+    expect(none.recipe.categories).toEqual([]);
+    expect(none.notes.some((n) => n.field === "categories" && n.level === "warning")).toBe(true);
+  });
+
+  it("estimates a difficulty from time and steps, marks it inferred, and leaves it unknown with neither", () => {
+    // 45 minutes of cooking (longest phase, no total) and 5 steps: easy.
+    const d = buildDraft(extracted());
+    expect(d.recipe.difficulty).toBe("easy");
+    expect(d.resolutions.difficulty).toEqual({ original: null, method: "difficulty-from-time-and-steps", status: "inferred" });
+    expect(d.notes.some((n) => n.field === "difficulty" && /Facile/.test(n.message))).toBe(true);
+    const bare = buildDraft({ ...extracted(), prepTime: null, cookTime: null, totalTime: null, steps: [] });
+    expect(bare.recipe.difficulty).toBe("unknown");
+    expect(bare.resolutions.difficulty!.status).toBe("unresolved");
+  });
+
+  it("hashes what the source says, not our guesses", () => {
+    // Keywords only steer the guess: two readings that differ in the guessed category hash the same.
+    const fromTitle = buildDraft({ ...extracted(), categories: [] });
+    const fromKeywords = buildDraft({ ...extracted(), categories: [], keywords: ["Secondi piatti"] });
+    expect(fromTitle.recipe.categories).toEqual(["dolci"]);
+    expect(fromKeywords.recipe.categories).toEqual(["secondi"]);
+    expect(fromKeywords.sourceContentHash).toBe(fromTitle.sourceContentHash);
+    // A category the source declares is content: it changes the hash.
+    expect(buildDraft(extracted()).sourceContentHash).not.toBe(fromTitle.sourceContentHash);
+  });
+
   it("keeps an unreadable yield as text with no value, and flags it", () => {
     const d = buildDraft({ ...extracted(), yieldCandidates: ["una teglia"] });
     expect(d.recipe.yield).toEqual({ raw: "una teglia", kind: "unknown", value: null });

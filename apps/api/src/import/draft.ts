@@ -3,6 +3,7 @@ import {
   type Attribute,
   type Category,
   CATEGORY_LABELS,
+  DIFFICULTY_LABELS,
   type FieldResolution,
   RecipeInput,
   RecipeLimits,
@@ -11,6 +12,7 @@ import {
 } from "@boh/contracts";
 import { parseIngredientsText, parseIsoDurationMinutes, parseYield } from "@boh/domain";
 import type { ExtractedRecipe } from "./jsonld.ts";
+import { CATEGORY_MAP, inferCategory, inferDifficulty, normalizeLabel } from "./tags.ts";
 
 /**
  * Normalization of an extracted recipe into an editable draft (spec §8.4–8.5).
@@ -27,47 +29,12 @@ export interface DraftContent {
   sourceContentHash: string;
 }
 
-const strip = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z ]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-
-/** Only unambiguous labels map to the internal taxonomy (spec §7.3). */
-const CATEGORY_MAP: Record<string, Category> = {
-  antipasto: "antipasti",
-  antipasti: "antipasti",
-  appetizer: "antipasti",
-  primo: "primi",
-  primi: "primi",
-  "primo piatto": "primi",
-  "primi piatti": "primi",
-  secondo: "secondi",
-  secondi: "secondi",
-  "secondo piatto": "secondi",
-  "secondi piatti": "secondi",
-  contorno: "contorni",
-  contorni: "contorni",
-  "piatto unico": "piatti_unici",
-  "piatti unici": "piatti_unici",
-  dolce: "dolci",
-  dolci: "dolci",
-  dessert: "dolci",
-  desserts: "dolci",
-  "dolci e dessert": "dolci",
-  "dolci e desserts": "dolci",
-  colazione: "colazioni_merende",
-  colazioni: "colazioni_merende",
-  merenda: "colazioni_merende",
-  merende: "colazioni_merende",
-  aperitivo: "aperitivi_snack",
-  aperitivi: "aperitivi_snack",
-  snack: "aperitivi_snack",
-  "finger food": "aperitivi_snack",
-};
+/** What the hash used to see: a category only when every declared label maps to the same one. */
+function declaredOnly(labels: string[]): Category[] {
+  const mapped = labels.map((c) => CATEGORY_MAP[normalizeLabel(c)]);
+  const found = [...new Set(mapped.filter((c): c is Category => !!c))];
+  return found.length === 1 && mapped.every(Boolean) ? found : [];
+}
 
 const DIET_MAP: Record<string, Attribute> = { VegetarianDiet: "vegetariano", VeganDiet: "vegano" };
 
@@ -183,18 +150,35 @@ export function buildDraft(x: ExtractedRecipe, origin: DraftOrigin = JSONLD_ORIG
   if (x.steps.length > RecipeLimits.steps)
     notes.push({ field: "steps", level: "warning", message: `Il procedimento ha più di ${RecipeLimits.steps} passaggi: abbiamo tenuto i primi.` });
 
-  // Category: only when every declared label maps to the same internal category.
-  const mapped = [...new Set(x.categories.map((c) => CATEGORY_MAP[strip(c)]).filter((c): c is Category => !!c))];
-  const categories: Category[] = mapped.length === 1 && x.categories.every((c) => CATEGORY_MAP[strip(c)]) ? mapped : [];
+  // Category: the source's own classification, then its keywords or hashtags, then the
+  // dish's name (./tags.ts). Always shown on the review screen as a guess to check.
+  const guess = inferCategory({ categories: x.categories, keywords: x.keywords, title: x.title });
+  const declared = [...new Set(x.categories.map((c) => CATEGORY_MAP[normalizeLabel(c)]).filter((c): c is Category => !!c))];
+  const categories: Category[] = guess ? [guess.category] : [];
   resolutions.categories = {
-    original: x.categories.join(", ") || null,
-    method: "category-map",
+    original: (guess?.from === "keywords" ? x.keywords : guess?.from === "title" ? [x.title ?? ""] : x.categories).join(", ") || null,
+    method: guess?.from === "keywords" ? "category-map:keywords" : guess?.from === "title" ? "category-from-title" : "category-map",
     status: categories.length ? "inferred" : "unresolved",
   };
-  if (categories.length)
-    notes.push({ field: "categories", level: "info", message: `Categoria dedotta dalla fonte: ${CATEGORY_LABELS[categories[0]!]}. Controlla che sia giusta.` });
-  else if (x.categories.length)
-    notes.push({ field: "categories", level: "info", message: `La fonte la classifica come «${clip(x.categories.join(", "), 60)}»: scegli tu la categoria.` });
+  if (guess) {
+    const label = CATEGORY_LABELS[guess.category];
+    notes.push({
+      field: "categories",
+      level: "info",
+      message:
+        guess.from === "recipeCategory"
+          ? `Categoria dedotta dalla fonte: ${label}. Controlla che sia giusta.`
+          : guess.from === "keywords"
+            ? `Categoria dedotta dalle parole chiave della fonte: ${label}. Controlla che sia giusta.`
+            : `La fonte non indica la categoria: dal titolo sembra ${label}. Controlla che sia giusta.`,
+    });
+  } else if (x.categories.length)
+    notes.push({
+      field: "categories",
+      level: "info",
+      message: `La fonte la classifica come «${clip(x.categories.join(", "), 60)}»${declared.length > 1 ? ", che per noi sono più categorie" : ""}: scegli tu la categoria.`,
+    });
+  else notes.push({ field: "categories", level: "warning", message: "Non abbiamo capito la categoria: sceglila tu, così la ricetta compare nei filtri." });
 
   // Diet attributes: only explicit schema.org diets, marked as inferred.
   const attributes = [...new Set(x.diets.map((d) => DIET_MAP[d]).filter((a): a is Attribute => !!a))];
@@ -203,14 +187,23 @@ export function buildDraft(x: ExtractedRecipe, origin: DraftOrigin = JSONLD_ORIG
     notes.push({ field: "attributes", level: "info", message: "Le indicazioni vegetariana/vegana vengono dalla fonte: controllale." });
   }
 
-  if (origin.difficultyNote) notes.push({ field: "difficulty", level: "info", message: "La fonte non indica la difficoltà in modo leggibile: sceglila tu se vuoi." });
+  // Difficulty: no source we read declares it; a rough level from time and steps (./tags.ts).
+  const difficulty = inferDifficulty({ totalMinutes: total, prepMinutes: prep, cookMinutes: cook, stepCount: steps.length });
+  resolutions.difficulty = { original: null, method: "difficulty-from-time-and-steps", status: difficulty === "unknown" ? "unresolved" : "inferred" };
+  if (difficulty !== "unknown")
+    notes.push({
+      field: "difficulty",
+      level: "info",
+      message: `La fonte non indica la difficoltà: dal tempo e dal numero di passaggi la stimiamo «${DIFFICULTY_LABELS[difficulty]}». Correggila se serve.`,
+    });
+  else if (origin.difficultyNote) notes.push({ field: "difficulty", level: "info", message: "La fonte non indica la difficoltà in modo leggibile: sceglila tu se vuoi." });
 
   const recipe: RecipeInput = {
     title,
     description: x.description ? clip(x.description, RecipeLimits.description) : null,
     yield: yieldValue,
     times: { prepMinutes: prep, cookMinutes: cook, restMinutes: null, activeMinutes: null, totalMinutes: total, totalIsDerived: false },
-    difficulty: "unknown",
+    difficulty,
     categories,
     occasions: [],
     attributes,
@@ -224,5 +217,8 @@ export function buildDraft(x: ExtractedRecipe, origin: DraftOrigin = JSONLD_ORIG
     notes.push({ field: "ingredients", level: "warning", message: "Alcune righe vanno sistemate prima di salvare: le trovi segnate qui sotto." });
   }
 
-  return { recipe, resolutions, notes, sourceContentHash: createHash("sha256").update(JSON.stringify(recipe)).digest("hex") };
+  // The hash is of what the source says, before our guesses: a better guess later must not
+  // look like a change of the source (re-imports of unchanged pages stay «already imported»).
+  const asExtracted: RecipeInput = { ...recipe, difficulty: "unknown", categories: declaredOnly(x.categories) };
+  return { recipe, resolutions, notes, sourceContentHash: createHash("sha256").update(JSON.stringify(asExtracted)).digest("hex") };
 }

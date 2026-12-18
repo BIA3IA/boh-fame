@@ -12,6 +12,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Chip } from "../../components/ui/Controls.tsx";
+import { Phrase } from "../../components/ui/Logo.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { finishOperation, operationId } from "../../lib/operation.ts";
 import { ensureGuestSession, queryKeys } from "../../lib/queries.ts";
@@ -33,8 +34,11 @@ interface Row {
 
 type Props = { recipeVersionId: string; title: string; input: QuoteRecipeInput; servings: number | null };
 
+/** The chips' words: «così così» reads «Kind of» here (the owner, 18/12/2026); the history keeps FEEDBACK_LABELS. */
+const CHIP_LABELS: Record<CookFeedback, string> = { again: FEEDBACK_LABELS.again, meh: "Kind of", never: FEEDBACK_LABELS.never };
+
 /**
- * End of cooking. With an account: "Hai cucinato?" and the history record.
+ * End of cooking: one card in place of the steps. With an account: «Com'è andata?» and the history record.
  * Guests just finish: the history and the pantry need an account
  * (docs/decisions.md, «Cosa serve l'account»), so nothing is saved.
  */
@@ -65,8 +69,8 @@ function GuestFinish() {
 }
 
 /**
- * "Hai cucinato?" (spec §16.1): a private record, and only if asked an explicit
- * pantry update. Finishing the steps never consumes anything (AC-46); the
+ * «Com'è andata?» (spec §16.1 «Hai cucinato?», renamed by the owner): a private record,
+ * and only if asked an explicit pantry update. Finishing the steps never consumes anything (AC-46); the
  * operation id makes a retry record and subtract once (AC-34).
  */
 function AccountCookedPanel({ recipeVersionId, title, input, servings }: Props) {
@@ -164,18 +168,20 @@ function AccountCookedPanel({ recipeVersionId, title, input, servings }: Props) 
   }
 
   return (
-    <section className={styles.cooked} aria-labelledby="cooked-title">
+    <section className={styles.cooked} aria-labelledby="cooked-title" aria-describedby="cooked-lead">
       <h2 id="cooked-title" ref={headingRef} tabIndex={-1} className={styles.cookedTitle}>
-        Hai cucinato?
+        Com'è andata?
       </h2>
-      <p className={f.hint}>Lo segniamo nello storico, solo per te. La dispensa cambia solo se lo chiedi qui sotto.</p>
+      <p id="cooked-lead" className={styles.cookedLead}>
+        <Phrase text="I mean, dicci tu." /> Lo segniamo nello storico, solo per te{servings ? `: ${servings} ${servings === 1 ? "persona" : "persone"}` : ""}.
+      </p>
 
       <fieldset className={styles.fieldset}>
-        <legend className={f.label}>Com'è andata?</legend>
+        <legend className="visually-hidden">La rifaresti?</legend>
         <div className={styles.chips}>
-          {(Object.keys(FEEDBACK_LABELS) as CookFeedback[]).map((k) => (
+          {(Object.keys(CHIP_LABELS) as CookFeedback[]).map((k) => (
             <Chip key={k} pressed={feedback === k} onClick={() => setFeedback(feedback === k ? null : k)}>
-              {FEEDBACK_LABELS[k]}
+              <Phrase text={CHIP_LABELS[k]} />
             </Chip>
           ))}
         </div>
@@ -248,10 +254,11 @@ function AccountCookedPanel({ recipeVersionId, title, input, servings }: Props) 
         )
       ) : null}
 
-      <div className={f.actions}>
+      <div className={styles.cookedSave}>
         <Button size="large" onClick={() => save.mutate()} disabled={save.isPending || invalid || (usePantry && preview.isPending)}>
-          {save.isPending ? "Salvo…" : "Sì, ho cucinato"}
+          {save.isPending ? "Salvo…" : "Salva"}
         </Button>
+        <p className={f.hint}>La dispensa cambia solo se l'hai chiesto qui sopra.</p>
       </div>
       {invalid ? <p className={f.error}>Scrivi una quantità valida per le righe selezionate, oppure deselezionale.</p> : null}
       {save.isError ? (

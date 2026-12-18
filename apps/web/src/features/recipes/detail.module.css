@@ -3,10 +3,365 @@
   margin: var(--space-2) 0;
 }
 
+.tagsBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 .tags {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Text buttons that change the recipe rather than use it: quiet, but clearly buttons. */
+.quietButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.quietButton:hover,
+.quietButton[aria-expanded="true"] {
+  border-style: solid;
+  border-color: var(--primary);
+  color: var(--text);
+}
+
+.tagEditor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.tagEditor > :global(p) {
+  margin: 0;
+}
+
+/* The heart: a round toggle on the title's line, filled when the recipe is a favourite. */
+.heartWrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.heart {
+  display: inline-grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) ease,
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.heart:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.heart:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.heart[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--accent-soft);
+}
+
+.heart:disabled {
+  cursor: progress;
+}
+
+.heartError {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  white-space: nowrap;
+  color: var(--danger);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+/* «Gestisci»: edit, «Privata», delete, grouped behind one quiet button. */
+.manage {
+  position: relative;
+}
+
+.manageButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) ease,
+    background-color var(--dur-fast) ease;
+}
+
+.manageButton:hover,
+.manageButton[aria-expanded="true"] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--text);
+}
+
+/* On a phone the title needs the room: the gear alone, still named for screen readers. */
+@media (max-width: 640px) {
+  .manageButton {
+    width: var(--tap);
+    padding: 0;
+    justify-content: center;
+  }
+
+  .manageLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.managePanel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-2));
+  z-index: 30;
+  width: min(280px, calc(100vw - 2 * var(--space-4)));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-m);
+  transform-origin: top right;
+  animation-name: panelIn;
+  animation-duration: var(--dur-fast);
+  animation-timing-function: var(--ease-out);
+}
+
+.managePanel[hidden] {
+  display: none;
+}
+
+@keyframes panelIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .managePanel {
+    animation-duration: 0s;
+  }
+}
+
+.manageItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.manageItem:hover:not(:disabled) {
+  background: var(--primary-soft);
+}
+
+.manageDanger {
+  color: var(--danger);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
+  margin-top: var(--space-1);
+}
+
+.manageDanger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.manageSwitch {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-1) var(--space-3) var(--space-2);
+}
+
+.manageNote {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  padding: 0 var(--space-3);
+}
+
+.manageSwitch .manageNote {
+  padding: 0;
+}
+
+/* Same switch as the form's «Privata» (form.module.css). */
+.switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  width: fit-content;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.switch input {
+  position: absolute;
+  width: auto;
+  height: auto;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.track {
+  position: relative;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  transition-property: transform;
+  transition-duration: var(--dur-fast);
+}
+
+.switch input:checked + .track {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.switch input:checked + .track::after {
+  background: var(--on-primary);
+  transform: translateX(20px);
+}
+
+.switch input:focus-visible + .track {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track::after {
+    transition-duration: 0s;
+  }
+}
+
+/* The main actions, right under the facts: cook (the one orange button) and the list. */
+.mainActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-6);
+}
+
+/* A guest's sign-in prompt for list and favourites takes its own line under the button. */
+.mainActions > section {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .mainActions > a,
+  .mainActions > div {
+    flex: 1 1 100%;
+  }
+
+  .mainActions > div > button {
+    flex: 1 1 auto;
+  }
+}
+
+.credits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-7);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+}
+
+.credits h2 {
+  margin: 0 0 var(--space-1);
+  font-size: 1.125rem;
+}
+
+.creditsText,
+.creditsLink {
+  margin: 0;
+  max-width: 68ch;
+}
+
+.creditsText {
+  color: var(--text-muted);
+}
+
+.creditsLink a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
 }
 
 .versionNotice {
@@ -23,12 +378,6 @@
   margin-bottom: var(--space-5);
   border-radius: var(--radius-m);
   border: 1px solid var(--border);
-}
-
-.heart {
-  color: var(--accent);
-  font-size: 1.125em;
-  line-height: 1;
 }
 
 .facts {
@@ -264,13 +613,6 @@
   line-height: 1.6;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: var(--space-6) 0 var(--space-4);
-}
-
 .photo {
   display: block;
   width: 100%;
@@ -282,15 +624,3 @@
   margin: var(--space-3) 0;
 }
 
-.stepsHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-  margin-bottom: var(--space-3);
-}
-
-.stepsHead h2 {
-  margin: 0;
-}

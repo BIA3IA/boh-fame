@@ -11,6 +11,7 @@ import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import styles from "./import.module.css";
 import { fromInput, RecipeForm } from "./RecipeFormPage.tsx";
+import type { TagHints } from "./TagPicker.tsx";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 
 function SourceCard({ d }: { d: RecipeDraft }) {
@@ -88,6 +89,22 @@ function VideoCard({ d, video }: { d: RecipeDraft; video: NonNullable<RecipeDraf
   );
 }
 
+/** What the import guessed about the tags (apps/api/src/import/tags.ts), said next to them. */
+export function tagHintsOf(d: Pick<RecipeDraft, "resolutions">): TagHints {
+  const hints: TagHints = {};
+  const cat = d.resolutions.categories;
+  if (cat?.status === "inferred") {
+    hints.categories =
+      cat.method === "category-from-title"
+        ? "Dedotta dal titolo: la fonte non la dice. Controlla."
+        : cat.method === "category-map:keywords"
+          ? "Dedotta dalle parole chiave della fonte. Controlla."
+          : "Dalla fonte. Controlla.";
+  } else if (cat) hints.categories = "La fonte non la dice in modo chiaro: sceglila tu.";
+  if (d.resolutions.difficulty?.status === "inferred") hints.difficulty = "Stimata dal tempo e dal numero di passaggi: la fonte non la dice. Correggila se serve.";
+  return hints;
+}
+
 function ReviewForm({ d }: { d: RecipeDraft }) {
   const qc = useQueryClient();
   // The draft's version moves forward with every "save draft"; the form keeps the user's text.
@@ -95,6 +112,7 @@ function ReviewForm({ d }: { d: RecipeDraft }) {
   return (
     <RecipeForm
       initial={fromInput(d.recipe as RecipeInput)}
+      tagHints={tagHintsOf(d)}
       submitLabel={d.existingRecipeId ? "Salva come nuova versione" : "Salva nel catalogo"}
       duplicateHint="Qualcuno l'ha importata prima di te: è già nel catalogo per tutti, non serve salvarla di nuovo."
       onSave={async (recipe) => {
