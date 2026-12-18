@@ -25,8 +25,16 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 Cosa funziona oggi (M0–M6):
 
 - Home con le scorciatoie, navigazione mobile (barra in basso) e desktop, tema scuro/chiaro.
-- Sessione ospite creata al primo salvataggio, cookie `HttpOnly`, scadenza dopo 90 giorni di
-  inattività; esportazione e cancellazione dei dati personali.
+- **Cosa serve l'account** (dettagli in `docs/decisions.md`): senza account si usano home,
+  catalogo e ricette pubbliche, Fonti e Privacy, `/scegli` (persone, tempo, budget, negozi
+  pubblici, senza dispensa), il costo con i negozi pubblici, la modalità cucina (si finisce senza
+  salvare) e tutti i gruppi. Dispense, liste della spesa personali, negozi e prezzi propri,
+  ricette proprie e importazioni, preferiti e storico servono un account: al loro posto c'è un
+  pannello «Accedi con PocketID». L'API risponde `403 ACCOUNT_REQUIRED` agli ospiti e `401` senza
+  sessione.
+- Sessione ospite creata quando serve (gruppi, costo, avanzamento in cucina), cookie `HttpOnly`,
+  scadenza dopo 90 giorni di inattività; esportazione e cancellazione dei dati personali per
+  ospiti e account.
 - **Dispense**: crea, rinomina, elimina; ingredienti con quantità oppure «ce l'ho ma non so
   quanto», scadenza, modifica e rimozione con controllo di versione, «Le basi» in un tocco.
   Eventi di inventario idempotenti (acquisto/consumo) via API.
@@ -49,7 +57,7 @@ Cosa funziona oggi (M0–M6):
   arrotondamenti espliciti per uova e simili, alternative e facoltativi, testo originale.
 - **Ricette tue**: inserimento con ingredienti scritti a mano («200 g di farina», «sale q.b.»,
   «oppure …», sezioni), anteprima di come vengono letti, versioni immutabili, eliminazione.
-- **Preferiti** per questo browser.
+- **Preferiti** dell'account.
 - **Importazione da link** (`/importa`): fino a 20 link per volta, o la selezione consigliata di
   41 classici di GialloZafferano. Le pagine si leggono in background (dati strutturati JSON-LD),
   con avanzamento, stati in italiano semplice, nuovo tentativo e stop. Ogni ricetta arriva come
@@ -57,9 +65,10 @@ Cosa funziona oggi (M0–M6):
   salvata, resta privata e mostra sempre fonte, autore e link all'originale. Le foto restano
   sul sito d'origine. Link già importati non creano doppioni; se la fonte è cambiata, nasce una
   nuova versione.
-- **Accesso con PocketID** (facoltativo, vedi sotto): da Impostazioni o dal menu «Altro». Chi
-  era ospite diventa un account e tiene tutto; se l'account esisteva già, i dati dell'ospite
-  vi confluiscono. Senza configurazione il sito lo dice e resta tutto da ospite.
+- **Accesso con PocketID** (facoltativo, vedi sotto): da Impostazioni, dal menu «Altro» o dal
+  pannello delle parti riservate. Chi era ospite diventa un account e ritrova tutto, anche
+  quello salvato prima che servisse l'account; se l'account esisteva già, i dati dell'ospite vi
+  confluiscono. Senza configurazione il sito lo dice e le parti riservate restano chiuse.
 - **Video TikTok**: in `/importa` si incolla il link di un video (anche quello corto di
   «Condividi»). Leggiamo solo la risposta pubblica oEmbed (didascalia e autore), mai il video,
   e ne facciamo una bozza dalla didascalia; la ricetta salvata mostra «Da TikTok · @autore ·
@@ -146,7 +155,7 @@ Con M6: `TRUST_PROXY` (solo dietro un proxy che riscrive `X-Forwarded-For`, già
 ## Accesso con PocketID
 
 Facoltativo: senza queste variabili il sito funziona solo con sessioni ospite e lo dice
-nelle Impostazioni. L'unico modo di accedere è [PocketID](https://pocket-id.org/docs), un
+nelle Impostazioni; dispense, liste, preferiti, storico e ricette proprie restano chiusi. L'unico modo di accedere è [PocketID](https://pocket-id.org/docs), un
 provider OpenID Connect self-hosted che fa entrare solo con le passkey: niente password,
 e gli account li crea chi gestisce l'istanza (scelta in `docs/decisions.md`, «Accesso con
 PocketID»). Il flusso è OpenID Connect con codice di autorizzazione + PKCE, tutto lato

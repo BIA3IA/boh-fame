@@ -712,3 +712,71 @@ tutto.
 - **Interfaccia**: «Accedi con PocketID» (il nome configurato) dove c'era «Accedi con Google», in
   Impostazioni e nel menu «Altro». Il pulsante perde i colori di Google: superficie neutra,
   icona Lucide di una chiave (la passkey) in melanzana, raggio da controllo.
+
+## Cosa serve l'account (18/12/2026)
+
+Fino a qui tutto funzionava da ospite e l'account serviva solo a ritrovare i dati su più
+dispositivi (spec §3: in R1 si parte da ospite, l'account arriva dopo). Da oggi una parte del sito
+richiede un account. È una scelta della proprietaria e si discosta da §2 («funzioni principali
+senza account») e da §3.
+
+- **Perché**: il sito è una vetrina pubblica (ricette, proposte, costi con i negozi pubblici) e un
+  gioco di gruppo aperto a chiunque riceva il link. I dati privati (cosa c'è in casa, liste, prezzi
+  propri, ricette proprie, storico) restano solo a chi ha un account PocketID, e gli account li crea
+  solo la proprietaria. Così un ospite sconosciuto non accumula dati personali sul servizio.
+- **Aperto a tutti, anche senza sessione** (la sessione ospite nasce solo dove serve uno stato):
+  - home, catalogo, ricette pubbliche e loro versioni, ricerca ingredienti, Fonti, Privacy, `/meta`;
+  - `/scegli` e le stime sulle card (`POST /recipe-search`, `POST /recipe-estimates`) con persone,
+    tempo, budget e negozi pubblici, **senza dispensa**;
+  - negozi pubblici e loro prodotti (`GET /sales-contexts`, `/sales-contexts/:id`, `/products`);
+  - il costo nel dettaglio (`POST /quotes`, `GET /quotes/:id`) con un negozio pubblico e senza
+    dispensa: crea una sessione ospite;
+  - la modalità cucina di una ricetta pubblica e il suo avanzamento (`/cooking-progress`); alla fine
+    l'ospite vede «Buon appetito!» e non si salva niente;
+  - i gruppi: creare, entrare, vincoli, piatti, voti, ruota, lista condivisa (`/rooms/...`), tranne
+    tre azioni sotto;
+  - `GET /recipe-imports/selections` (la selezione consigliata si vede, importarla no);
+  - esportazione e cancellazione dei dati personali, per qualunque sessione.
+- **Solo con account** (`requireAccount`: `403 ACCOUNT_REQUIRED` all'ospite, `401` senza sessione,
+  con un messaggio in italiano che invita ad accedere):
+  - dispense: tutte le rotte `/pantries/...`, e `pantryId` in ricerca, stime, costo e gruppi;
+  - liste della spesa personali: tutte le rotte `/shopping-lists/...` (crea, aggiungi, spunte,
+    ricalcolo, «Aggiungi gli acquisti alla dispensa»);
+  - negozi e prezzi propri: `POST /sales-contexts/manual`, `POST /price-observations/manual`;
+  - ricette proprie: `POST /recipes`, `POST /recipes/:id/versions`, `DELETE /recipes/:id`,
+    `GET /recipes?mine=true` e tutte le importazioni `/recipe-imports/...`;
+  - preferiti (`/favorites`) e storico (`/cooking-records/...`, compreso «Sì, ho cucinato»);
+  - nei gruppi: condividere la propria dispensa (`PUT /rooms/:id/me/shared-items` con
+    `pantryId`; togliere la condivisione resta aperto), proporre una propria ricetta
+    (`POST /rooms/:id/recipes`) e copiare la lista del gruppo nelle proprie
+    (`POST /rooms/:id/list/copy`).
+  - La regola «id altrui o malformato → 404» resta per gli account.
+- **Dati già salvati da ospite**: non si cancella niente. Le dispense, liste, ricette e negozi
+  creati da ospiti prima di oggi restano nel database ma non si vedono più da ospite: una ricetta o
+  un negozio propri rispondono `ACCOUNT_REQUIRED` (non 404, così la pagina può dire di accedere),
+  la ricerca e il costo li ignorano. All'accesso con PocketID la fusione già esistente
+  (`mergePrincipalInto`) li porta nell'account. L'interfaccia lo dice: «Accedi: ritrovi anche quello
+  che avevi salvato su questo browser». Esportazione e cancellazione li includono sempre. La
+  pulizia degli ospiti inattivi (90 giorni) resta quella di prima.
+- **Interfaccia**: un solo pannello riutilizzabile (titolo, una frase, «Accedi con <nome>»; se
+  l'accesso non è configurato dice che non è ancora attivo), senza arancione: la pagina tiene la
+  sua azione principale. Pagine intere (Dispense, Liste, Preferiti, Storico, Importa, bozze, nuova
+  e modifica ricetta) mostrano titolo e pannello e non caricano niente. Dentro le pagine aperte:
+  - dettaglio ricetta: «Lista della spesa e preferiti» diventa un pannello compatto, il cuore
+    dei preferiti sparisce;
+  - costo e filtri di `/scegli`: niente scelta della dispensa, una riga dice che serve un account;
+    sparisce anche il link «Imposta la dispensa»;
+  - negozi: «Aggiungi un tuo negozio» e «Inserisci un prezzo» diventano pannelli compatti,
+    «Aggiorna» su un prezzo sparisce;
+  - catalogo: spariscono «Aggiungi una tua ricetta» e «Solo le mie ricette»;
+  - fine della cucina: «Buon appetito!», una riga e il link per accedere, al posto di «Hai
+    cucinato?»;
+  - gruppi: condividere dispensa e ricette proprie diventa una riga con l'accesso, «Copia nelle
+    mie liste» sparisce.
+  La navigazione tiene «Dispensa» e «Lista»: portano al pannello.
+- **Test**: `apps/api/test/access.test.ts` prova ogni famiglia di rotte (401 senza sessione, 403
+  da ospite, funziona da account, 404 sugli id altrui) e che le rotte aperte restino aperte. Gli
+  e2e entrano con il provider finto tramite `tests/e2e/account.ts`; il provider finto ora dà un
+  `sub` nuovo a ogni accesso (stessa email sintetica), così i test in parallelo non vedono i dati
+  l'uno dell'altro. L'helper parte da una sessione ospite, come un visitatore vero: il limite
+  sugli accessi (20 ogni 10 minuti) conta per sessione e non per indirizzo, e la suite ci sta.
