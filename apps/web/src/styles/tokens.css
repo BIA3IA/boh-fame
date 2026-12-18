@@ -19,6 +19,8 @@
   /* Orange surfaces (the key button, number discs); text accents use --accent. */
   --accent-fill: #ff8b3d;
   --on-accent-fill: #1f0e03;
+  /* Where the home's «Troviamo qualcosa» gradient ends: a lilac that keeps --on-accent-fill readable. */
+  --lilac-fill: #dcaaea;
   /* Plum blocks: the hero band, the group feature, the winner card. */
   --brand: #3d1a4a;
   --on-brand: #f6efe6;
@@ -108,6 +110,7 @@
     --on-accent: #ffffff;
     --accent-fill: #ff8b3d;
     --on-accent-fill: #1f0e03;
+    --lilac-fill: #dcaaea;
     --brand: #4b1a5c;
     --on-brand: #fbf3ea;
     --on-brand-muted: #e2cde6;
@@ -140,6 +143,7 @@
   --on-accent: #ffffff;
   --accent-fill: #ff8b3d;
   --on-accent-fill: #1f0e03;
+  --lilac-fill: #dcaaea;
   --brand: #4b1a5c;
   --on-brand: #fbf3ea;
   --on-brand-muted: #e2cde6;

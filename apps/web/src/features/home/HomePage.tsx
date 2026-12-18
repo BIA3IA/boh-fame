@@ -1,8 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { Carrot, ChevronRight, ShoppingBasket, Soup, Sparkles, Timer, Wallet } from "lucide-react";
+import { ChevronRight, ShoppingBasket } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
-import { MovingVote, MovingWheel } from "../../components/ui/MovingIcons.tsx";
+import { LogoMark } from "../../components/ui/Logo.tsx";
+import {
+  MovingCarrot,
+  MovingSoup,
+  MovingSparkles,
+  MovingTimer,
+  MovingVote,
+  MovingWallet,
+  MovingWheel,
+} from "../../components/ui/MovingIcons.tsx";
 import { listsQuery } from "../../lib/queries.ts";
 import styles from "./HomePage.module.css";
 import { TodayCarousel, TodayRecipe, useTodayPicks } from "./TodayPicks.tsx";
@@ -12,11 +21,11 @@ import { TodayCarousel, TodayRecipe, useTodayPicks } from "./TodayPicks.tsx";
  * "Troviamo qualcosa" opens "Boh, scegli tu"; the others are presets of one search (spec §4.1).
  */
 const STARTS = [
-  { to: "/scegli", title: "Troviamo qualcosa", icon: Sparkles },
-  { to: "/scegli?preset=svuota-frigo", title: "Ho solo questo", icon: Carrot },
-  { to: "/scegli?preset=budget", title: "Ho un budget", icon: Wallet },
-  { to: "/ricette?preset=zero-sbatti", title: "Zero sbatti", icon: Timer },
-  { to: "/ricette", title: "Ho voglia di…", icon: Soup },
+  { to: "/scegli", title: "Troviamo qualcosa", icon: MovingSparkles },
+  { to: "/scegli?preset=svuota-frigo", title: "Ho solo questo", icon: MovingCarrot },
+  { to: "/scegli?preset=budget", title: "Ho un budget", icon: MovingWallet },
+  { to: "/ricette?preset=zero-sbatti", title: "Zero sbatti", icon: MovingTimer },
+  { to: "/ricette", title: "Ho voglia di…", icon: MovingSoup },
 ] as const;
 
 /** Deciding with other people: the two room modes, on the plum band, with icons that move. */
@@ -75,15 +84,18 @@ export function HomePage() {
   return (
     <div className={styles.page}>
       <section className={styles.hero} aria-labelledby="home-title">
+        {/* The bubble is the question mark: "Cosa mangiamo [pan?]". Screen readers get a real "?". */}
         <h1 id="home-title" className={styles.title}>
-          Hai fame. <em>Non hai idee.</em>
+          Cosa <em>mangiamo</em>
+          <span className="visually-hidden">?</span>
+          <LogoMark className={styles.heroMark} size={120} />
         </h1>
         <p className={styles.slogan}>Il difficile non è cucinare. È decidere cosa.</p>
         <ul className={styles.starts} aria-label="Da dove partiamo">
           {STARTS.map((s) => (
             <li key={s.title}>
               <Link to={s.to} className={styles.start}>
-                <Icon as={s.icon} size={22} />
+                <s.icon size={22} />
                 <span className={styles.startLabel}>{s.title}</span>
                 <Icon as={ChevronRight} className={styles.startArrow} />
               </Link>
