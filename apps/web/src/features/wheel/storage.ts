@@ -13,7 +13,14 @@ export type PersonalWheelEntry = {
   note?: string;
 };
 
-export const WHEEL_STORAGE_KEY = "boh.ruota.v1";
+/**
+ * One wheel per account on this browser, and one shared by guests: someone who signs in
+ * on a friend's browser neither sees nor overwrites the friend's wheel.
+ * `accountId` is the signed-in principal's id; `null` means a guest or a visitor.
+ */
+export function wheelStorageKey(accountId: string | null): string {
+  return accountId ? `boh.ruota.v1.account.${accountId}` : "boh.ruota.v1.guest";
+}
 export const WHEEL_LABEL_MAX = 80;
 
 const isText = (v: unknown, max: number): v is string => typeof v === "string" && v.trim().length > 0 && v.length <= max;
@@ -43,18 +50,18 @@ export function parseWheel(raw: string | null): PersonalWheelEntry[] {
   }
 }
 
-export function readWheel(storage: Pick<Storage, "getItem"> | null = safeStorage()): PersonalWheelEntry[] {
+export function readWheel(key: string, storage: Pick<Storage, "getItem"> | null = safeStorage()): PersonalWheelEntry[] {
   try {
-    return parseWheel(storage?.getItem(WHEEL_STORAGE_KEY) ?? null);
+    return parseWheel(storage?.getItem(key) ?? null);
   } catch {
     return [];
   }
 }
 
-export function writeWheel(entries: PersonalWheelEntry[], storage: Pick<Storage, "setItem" | "removeItem"> | null = safeStorage()): void {
+export function writeWheel(key: string, entries: PersonalWheelEntry[], storage: Pick<Storage, "setItem" | "removeItem"> | null = safeStorage()): void {
   try {
-    if (entries.length === 0) storage?.removeItem(WHEEL_STORAGE_KEY);
-    else storage?.setItem(WHEEL_STORAGE_KEY, JSON.stringify(entries.slice(0, PERSONAL_WHEEL_MAX)));
+    if (entries.length === 0) storage?.removeItem(key);
+    else storage?.setItem(key, JSON.stringify(entries.slice(0, PERSONAL_WHEEL_MAX)));
   } catch {
     /* storage blocked or full: the wheel still works for this visit */
   }

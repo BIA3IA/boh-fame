@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
-import { fillCount, parseWheel, readWheel, WHEEL_STORAGE_KEY, writeWheel } from "./storage.ts";
+import { fillCount, parseWheel, readWheel, wheelStorageKey, writeWheel } from "./storage.ts";
 
 /** The page is lazy-loaded: on a busy machine its first render takes more than a second. */
 const LAZY = { timeout: 8000 };
@@ -20,8 +20,13 @@ const FILL: WheelFillResponse = {
   ],
 };
 
+const ACCOUNT_ID = "55555555-5555-4555-8555-555555555555";
+const OTHER_ACCOUNT_ID = "66666666-6666-4666-8666-666666666666";
+const GUEST = wheelStorageKey(null);
+const ACCOUNT = wheelStorageKey(ACCOUNT_ID);
+
 const ACCOUNT_ME = {
-  principalId: "55555555-5555-4555-8555-555555555555",
+  principalId: ACCOUNT_ID,
   kind: "account",
   expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
   account: { provider: "pocketid", email: "persona@example.com" },
@@ -84,10 +89,24 @@ describe("personal wheel storage", () => {
   });
 
   it("round-trips through localStorage and forgets an empty wheel", () => {
-    writeWheel([{ id: "a", label: "Kebab" }]);
-    expect(readWheel()).toEqual([{ id: "a", label: "Kebab" }]);
-    writeWheel([]);
-    expect(window.localStorage.getItem(WHEEL_STORAGE_KEY)).toBeNull();
+    writeWheel(GUEST, [{ id: "a", label: "Kebab" }]);
+    expect(readWheel(GUEST)).toEqual([{ id: "a", label: "Kebab" }]);
+    writeWheel(GUEST, []);
+    expect(window.localStorage.getItem(GUEST)).toBeNull();
+  });
+
+  it("keeps one wheel per account on the same browser, and one for guests", () => {
+    expect(wheelStorageKey(ACCOUNT_ID)).toContain(ACCOUNT_ID);
+    expect(wheelStorageKey(ACCOUNT_ID)).not.toBe(wheelStorageKey(OTHER_ACCOUNT_ID));
+    expect(wheelStorageKey(null)).not.toBe(wheelStorageKey(ACCOUNT_ID));
+    writeWheel(wheelStorageKey(ACCOUNT_ID), [{ id: "a", label: "Kebab" }]);
+    writeWheel(wheelStorageKey(OTHER_ACCOUNT_ID), [{ id: "b", label: "Sushi" }]);
+    writeWheel(GUEST, [{ id: "c", label: "Pizza" }]);
+    expect(readWheel(wheelStorageKey(ACCOUNT_ID))).toEqual([{ id: "a", label: "Kebab" }]);
+    expect(readWheel(wheelStorageKey(OTHER_ACCOUNT_ID))).toEqual([{ id: "b", label: "Sushi" }]);
+    expect(readWheel(GUEST)).toEqual([{ id: "c", label: "Pizza" }]);
+    writeWheel(wheelStorageKey(OTHER_ACCOUNT_ID), []);
+    expect(readWheel(wheelStorageKey(ACCOUNT_ID))).toEqual([{ id: "a", label: "Kebab" }]);
   });
 
   it("fills up to eight entries, then up to twelve", () => {
@@ -109,20 +128,20 @@ describe("«Boh, sceglie la ruota»", { timeout: 20_000 }, () => {
     expect(screen.getByText("«kebab» è già sulla ruota.")).toBeInTheDocument();
     fireEvent.change(input, { target: { value: "Sushi" } });
     fireEvent.click(screen.getByRole("button", { name: "Aggiungi" }));
-    expect(readWheel().map((e) => e.label)).toEqual(["Kebab", "Sushi"]);
+    expect(readWheel(GUEST).map((e) => e.label)).toEqual(["Kebab", "Sushi"]);
     fireEvent.click(screen.getByRole("button", { name: "Togli «Kebab» dalla ruota" }));
-    expect(readWheel().map((e) => e.label)).toEqual(["Sushi"]);
+    expect(readWheel(GUEST).map((e) => e.label)).toEqual(["Sushi"]);
     expect(screen.getByRole("button", { name: "Gira la ruota" })).toBeDisabled();
     expect(screen.getByText("Servono almeno due idee per girare.")).toBeInTheDocument();
   });
 
   it("fills with recipes, skipping those already there, and a recipe winner links to it", async () => {
-    writeWheel([{ id: "x", label: "Hummus" }]);
+    writeWheel(GUEST, [{ id: "x", label: "Hummus" }]);
     const { calls } = renderWheel();
     // Guests are told what an account adds.
     expect(await screen.findByText(/Con un account la riempiamo/, {}, LAZY)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Riempila con qualcosa che potrebbe piacermi/ }));
-    await waitFor(() => expect(readWheel()).toHaveLength(2));
+    await waitFor(() => expect(readWheel(GUEST)).toHaveLength(2));
     expect(calls[0]!.body).toEqual({ count: 7, exclude: [] });
     // «Hummus» was already there by hand: only the pesto joins, with why.
     const legend = screen.getByRole("list", { name: "Piatti sulla ruota" });
@@ -144,7 +163,7 @@ describe("«Boh, sceglie la ruota»", { timeout: 20_000 }, () => {
   });
 
   it("checks a recipe that won against today's allergies", async () => {
-    writeWheel([
+    writeWheel(ACCOUNT, [
       { id: "a", label: "Pasta al pesto", recipe: { id: R1, slug: "pasta-al-pesto" } },
       { id: "b", label: "Kebab" },
     ]);
@@ -160,5 +179,22 @@ describe("«Boh, sceglie la ruota»", { timeout: 20_000 }, () => {
     // Fake timers keep running with the clock (shouldAdvanceTime), so the recipe query settles.
     const winner = screen.getByRole("region", { name: "Pasta al pesto" });
     await waitFor(() => expect(winner).toHaveTextContent("Contiene: frutta a guscio"), LAZY);
+  });
+
+  it("shows a signed-in account its own wheel, not the guest's or another account's", async () => {
+    writeWheel(GUEST, [{ id: "g", label: "Ruota dell'ospite" }]);
+    writeWheel(wheelStorageKey(OTHER_ACCOUNT_ID), [{ id: "o", label: "Ruota di un altro" }]);
+    writeWheel(ACCOUNT, [{ id: "m", label: "Kebab" }]);
+    renderWheel({ signedIn: true });
+    const legend = await screen.findByRole("list", { name: "Piatti sulla ruota" }, LAZY);
+    expect(legend).toHaveTextContent("Kebab");
+    expect(legend).not.toHaveTextContent("Ruota dell'ospite");
+    expect(legend).not.toHaveTextContent("Ruota di un altro");
+    const input = screen.getByLabelText("Un'idea");
+    fireEvent.change(input, { target: { value: "Sushi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aggiungi" }));
+    expect(readWheel(ACCOUNT).map((e) => e.label)).toEqual(["Kebab", "Sushi"]);
+    expect(readWheel(GUEST).map((e) => e.label)).toEqual(["Ruota dell'ospite"]);
+    expect(readWheel(wheelStorageKey(OTHER_ACCOUNT_ID)).map((e) => e.label)).toEqual(["Ruota di un altro"]);
   });
 });

@@ -7,15 +7,16 @@ import { DietaryBadge } from "../../components/dietary/Dietary.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
+import { Loading } from "../../components/ui/Status.tsx";
 import { FortuneWheel } from "../../components/wheel/FortuneWheel.tsx";
 import { api } from "../../lib/api.ts";
-import { recipeQuery } from "../../lib/queries.ts";
+import { meQuery, recipeQuery } from "../../lib/queries.ts";
 import { useAccount } from "../account/account.ts";
 import { SignInHint } from "../account/AccountGate.tsx";
 import f from "../forms.module.css";
 import rooms from "../rooms/rooms.module.css";
 import styles from "./PersonalWheel.module.css";
-import { cryptoRandom, fillCount, type PersonalWheelEntry, readWheel, sameLabel, WHEEL_LABEL_MAX, writeWheel } from "./storage.ts";
+import { cryptoRandom, fillCount, type PersonalWheelEntry, readWheel, sameLabel, WHEEL_LABEL_MAX, wheelStorageKey, writeWheel } from "./storage.ts";
 
 const newId = () => crypto.randomUUID();
 
@@ -40,8 +41,17 @@ type Spin = { id: number; index: number };
  * in this browser. The draw happens here, not on the server: nobody else watches.
  */
 export function PersonalWheelPage() {
+  const me = useQuery(meQuery);
+  // Until we know who is here, the wheel is not read: a guest's wheel must not flash for an
+  // account, nor be written under the wrong key. Signing in or out remounts it on its own key.
+  if (me.isPending) return <Loading />;
+  const storageKey = wheelStorageKey(me.data && me.data.kind !== "guest" ? me.data.principalId : null);
+  return <PersonalWheel key={storageKey} storageKey={storageKey} />;
+}
+
+function PersonalWheel({ storageKey }: { storageKey: string }) {
   const account = useAccount();
-  const [entries, setEntries] = useState<PersonalWheelEntry[]>(readWheel);
+  const [entries, setEntries] = useState<PersonalWheelEntry[]>(() => readWheel(storageKey));
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [spin, setSpin] = useState<Spin | null>(null);
@@ -49,7 +59,7 @@ export function PersonalWheelPage() {
   const [fillNote, setFillNote] = useState<string | null>(null);
   const inputId = useId();
 
-  useEffect(() => writeWheel(entries), [entries]);
+  useEffect(() => writeWheel(storageKey, entries), [storageKey, entries]);
 
   const full = entries.length >= PERSONAL_WHEEL_MAX;
   const turning = spin !== null && settled !== spin.id;
