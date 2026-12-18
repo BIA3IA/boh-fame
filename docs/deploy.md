@@ -61,6 +61,10 @@ Note sul file `.env`:
 
 - Non va mai messo nel repository: `.gitignore` lo esclude già.
 - `DEMO_MODE=true` mostra negozi e prezzi inventati, con il banner "Modalità demo". Serve per far provare il sito; lascialo `false` quando usi prezzi veri.
+- **Negozi vicini** non chiede niente: è acceso di default. Il container `app` deve poter uscire in https verso
+  `overpass.private.coffee`, `ovp.dresel.systems` e `nominatim.openstreetmap.org`. `OSM_PLACES_ENABLED=false` lo
+  spegne (per esempio se un servizio chiede di smettere); `OSM_OVERPASS_URLS` e `OSM_NOMINATIM_URL` cambiano i
+  servizi usati. Regole d'uso e limiti in `docs/sources.md` («openstreetmap»).
 - Per l'accesso con PocketID compila `OIDC_ISSUER`, `OIDC_CLIENT_ID` e `OIDC_CLIENT_SECRET` (vedi «Accesso con PocketID» qui sotto).
 
 ### Accesso con PocketID

@@ -27,6 +27,12 @@ export function PrivacyPage() {
           Dispense, restrizioni alimentari, prezzi inseriti da te e ricette importate sono privati. Non finiscono negli URL
           condivisibili né nei log tecnici.
         </p>
+        <h2>La tua posizione</h2>
+        <p>
+          «Usa la mia posizione», in Negozio e prezzi, la chiede al browser solo quando premi il pulsante. Serve a calcolare la
+          distanza dei negozi in quella ricerca e non la salviamo: il browser la arrotonda a circa 100 metri, e ai servizi di
+          OpenStreetMap mandiamo solo il centro della zona, larga circa un chilometro. Teniamo solo il negozio che scegli.
+        </p>
         <p>
           Questa pagina descrive il funzionamento attuale del sito. L'informativa completa va completata prima di un eventuale
           lancio pubblico.

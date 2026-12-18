@@ -344,7 +344,7 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
 
               <div className={styles.nav}>
                 <Button variant="secondary" size="large" onClick={() => go(index - 1)} disabled={index === 0}>
-                  ← Indietro
+                  Indietro
                 </Button>
                 {last ? (
                   <Button size="large" onClick={finish}>
@@ -352,7 +352,7 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
                   </Button>
                 ) : (
                   <Button size="large" onClick={() => go(index + 1)}>
-                    Avanti →
+                    Avanti
                   </Button>
                 )}
               </div>
@@ -372,7 +372,7 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
         <div className={styles.finish} hidden={!finished && steps.length > 0}>
           {steps.length > 0 && !saved ? (
             <Button variant="secondary" onClick={() => go(index)}>
-              ← Torna ai passaggi
+              Torna ai passaggi
             </Button>
           ) : null}
           {/* Timers still running when the steps are over stay in sight, with their alarm. */}

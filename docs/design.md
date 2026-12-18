@@ -10,7 +10,7 @@ Il viola e l'arancione li ha scelti la proprietaria. Li prendiamo dal cibo, non 
 - **Zucca** (`--accent-fill`) è riservato all'**unica azione principale** della schermata e ai dettagli sopra la melanzana: il segno della pagina corrente, la virgola del wordmark. Tre pulsanti arancioni pieni nella stessa vista sono un errore, con un'eccezione voluta dalla proprietaria: in home i cinque modi di partire («Troviamo qualcosa», «Ho solo questo», «Ho un budget», «Zero sbatti», «Ho voglia di…») sono un solo gruppo di pulsanti uguali: «Troviamo qualcosa» su tutta la riga, gli altri quattro due per riga sotto (su telefono senza freccia), zucca e melanzana alternate a scacchiera. Qui la melanzana piena fa da pulsante, come `Button` primario. Seconda eccezione: le card «Come la vuoi?» scelte diventano arancioni piene, come ha chiesto la proprietaria; possono essere più d'una, perché si combinano.
 - I fondi sono neutri con una punta di melanzana; il testo è crema, non grigio puro.
 - **Titoli:** Bricolage Grotesque (OFL, incluso nel bundle con `@fontsource-variable`, nessun servizio esterno). **Testo corrente:** stack di sistema, come chiede la specifica. Niente terzo font.
-- **Icone:** solo Lucide, tramite `components/ui/Icon.tsx`, a tratto fisso. Mai emoji come icone o come elenchi puntati. Frecce e spunte Unicode (→ ✓) vanno bene nel testo.
+- **Icone:** solo Lucide, tramite `components/ui/Icon.tsx`, a tratto fisso. Mai emoji come icone o come elenchi puntati. Niente frecce Unicode (← →) nei pulsanti e nei link: il font le disegna a parte e la proprietaria le trova brutte (18/12/2026); basta la parola («Avanti», «Tutte le ricette»). Vanno bene le spunte ✓ e la freccia dentro una frase che descrive un cambio («200 g → 300 g»).
 
 ## Impaginazione
 

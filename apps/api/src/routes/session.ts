@@ -6,7 +6,9 @@ import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { accountInfo } from "./auth.ts";
 import { loadPantryDetail } from "./pantries.ts";
 import { loadDetail } from "./recipes.ts";
+import { loadDietaryProfile } from "../dietary/service.ts";
 import { listSummaries, loadList } from "../lists/service.ts";
+import { loadContexts, toSalesContext } from "../pricing/visibility.ts";
 import { z } from "zod";
 import { AppError, versionConflict } from "../http/errors.ts";
 import type { AppEnv, Deps, SessionPrincipal } from "../http/env.ts";
@@ -147,6 +149,9 @@ export const sessionRoutes = new Hono<AppEnv>()
       ]);
       rooms.push({ ...m, sharedItems, votes, wheelPick: wheelPick[0] ?? null });
     }
+    // Own stores, typed in or chosen nearby: where someone shops is personal too. Their prices
+    // are not repeated here; a chosen shop's address is public OpenStreetMap data.
+    const stores = (await loadContexts(db, eq(s.salesContexts.ownerPrincipalId, session.principalId), 1_000)).map((r) => toSalesContext(r));
     c.header("Cache-Control", "private, no-store");
     c.header("Content-Disposition", 'attachment; filename="boh-fame-export.json"');
     return c.json({
@@ -155,6 +160,8 @@ export const sessionRoutes = new Hono<AppEnv>()
       // Identity data kept for an account: provider, email, dates. The provider subject id stays server-side.
       account: await accountInfo(c.get("deps"), session.principalId),
       preferences: await loadPreferences(c.get("deps"), session.principalId),
+      // Allergies and foods not eaten: an account's only (guests have none).
+      dietary: await loadDietaryProfile(db, session.principalId),
       pantries,
       recipes,
       favorites,
@@ -162,6 +169,7 @@ export const sessionRoutes = new Hono<AppEnv>()
       cookingRecords,
       cookingProgress,
       rooms,
+      stores,
     });
   })
   .delete("/me/data", async (c) => {

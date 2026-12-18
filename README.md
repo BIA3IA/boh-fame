@@ -40,6 +40,9 @@ Cosa funziona oggi (M0–M6):
   Eventi di inventario idempotenti (acquisto/consumo) via API.
 - **Negozi**: ricerca, negozio in uso ricordato nel browser, negozi tuoi privati, prezzi inseriti
   a mano (prodotto, confezione, prezzo, data, disponibilità) validi solo per quel negozio.
+  **Negozi vicini** (con un account): supermercati e alimentari da OpenStreetMap intorno alla tua
+  posizione o a un comune o CAP, entro 1, 2 o 5 km; quello scelto diventa un tuo negozio, con i
+  prezzi che inserisci tu. La posizione non si salva (`docs/decisions.md`, «Negozi vicini»).
 - **Costo delle ricette** nel dettaglio: tre metriche separate («Da spendere», «Spesa partendo
   da zero», «Valore degli ingredienti usati»), ognuna con la sua copertura («mancano N prezzi»),
   data della stima, negozio e canale, dispensa scelta, carta fedeltà, budget totale o a persona
@@ -104,6 +107,14 @@ Cosa funziona oggi (M0–M6):
   solo se richiesto, toglie dalla dispensa le quantità indicate, una volta sola anche ripetendo.
 - **Storico** (`/storico`): piatti cucinati con «Rifarei / Così così / Non rifarei» e note
   private; incluso nell'esportazione e nella cancellazione dei dati.
+- **Allergie e cibi che non mangi** (`/impostazioni#allergie`, con account): i 14 allergeni
+  del regolamento UE e fino a 30 ingredienti. Le ricette che li contengono non vengono mai
+  proposte in «Boh, scegli tu», nelle stanze e nella ruota; nel catalogo e nella ricetta hanno
+  il badge «Contiene: …» o «Da controllare» quando i dati non bastano.
+- **Boh, sceglie la ruota** (`/ruota`, anche da ospite): una ruota tutta tua, con idee scritte a
+  mano (fino a 12, salvate nel browser) e «Riempila con qualcosa che potrebbe piacermi», con lo
+  stesso modo di consigliare di Sorprendimi: tipi di piatto diversi e, con un account, più spesso
+  quello che ti è piaciuto e i preferiti, mai «Non rifarei», allergie o piatti appena cucinati.
 - **Decidiamo insieme** (`/gruppi`): stanza con un link d'invito da copiare o condividere,
   ingresso con un nome e senza account, vincoli scritti per quella stanza (dieta, ingredienti da
   evitare) visti dagli altri solo in forma aggregata, condivisione esplicita di ingredienti della

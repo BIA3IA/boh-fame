@@ -14,7 +14,7 @@ export const ORIGIN = "http://localhost:5173";
  * and parallel worktrees never share state.
  */
 export async function createTestContext(
-  options: { demoMode?: boolean; catalog?: boolean; env?: Record<string, string>; oidc?: Deps["oidc"]; now?: () => Date } = {},
+  options: { demoMode?: boolean; catalog?: boolean; env?: Record<string, string>; oidc?: Deps["oidc"]; now?: () => Date; places?: Deps["places"] } = {},
 ) {
   const adminUrl = process.env.TEST_DATABASE_URL;
   if (!adminUrl) throw new Error("TEST_DATABASE_URL non impostata: eval \"$(scripts/dev-env.sh)\"");
@@ -45,7 +45,7 @@ export async function createTestContext(
     TRUST_PROXY: "true",
     ...options.env,
   });
-  const app = createApp({ config, db, ...(options.oidc !== undefined ? { oidc: options.oidc } : {}), ...(options.now ? { now: options.now } : {}) });
+  const app = createApp({ config, db, ...(options.oidc !== undefined ? { oidc: options.oidc } : {}), ...(options.now ? { now: options.now } : {}), ...(options.places ? { places: options.places } : {}) });
 
   return {
     app,

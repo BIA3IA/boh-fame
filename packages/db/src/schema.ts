@@ -65,12 +65,32 @@ export const sessions = pgTable(
 
 export const theme = pgEnum("theme", ["system", "dark", "light"]);
 
+/** Reg. (UE) 1169/2011, allegato II; the same list as ALLERGEN_KEYS in @boh/contracts. */
+export const allergen = pgEnum("allergen", [
+  "glutine",
+  "latte",
+  "uova",
+  "frutta_a_guscio",
+  "arachidi",
+  "soia",
+  "pesce",
+  "crostacei",
+  "molluschi",
+  "sedano",
+  "senape",
+  "sesamo",
+  "solfiti",
+  "lupini",
+]);
+
 export const preferences = pgTable("preferences", {
   principalId: uuid("principal_id")
     .primaryKey()
     .references(() => principals.id, { onDelete: "cascade" }),
   locale: text("locale").notNull().default("it-IT"),
   theme: theme("theme").notNull().default("system"),
+  /** Allergies of an account (spec §9.7, §19.2 private_constraints): hard, private. */
+  allergens: allergen("allergens").array().notNull().default(sql`'{}'::allergen[]`),
   version: version(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -151,9 +171,20 @@ export const stores = pgTable(
     city: text("city"),
     postalCode: text("postal_code"),
     ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
+    /**
+     * The OpenStreetMap shop this store is (`node/123`): one public row per shop,
+     * shared by everybody who chose it nearby (docs/decisions.md, «Negozi vicini»).
+     */
+    osmId: text("osm_id"),
     createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
-  (t) => [index("stores_city_idx").on(t.city), index("stores_postal_idx").on(t.postalCode)],
+  (t) => [
+    index("stores_city_idx").on(t.city),
+    index("stores_postal_idx").on(t.postalCode),
+    uniqueIndex("stores_osm_id_uq").on(t.osmId).where(sql`${t.osmId} is not null`),
+    check("stores_osm_public", sql`${t.osmId} is null or ${t.ownerPrincipalId} is null`),
+  ],
 );
 
 export const channel = pgEnum("channel", ["physical", "online"]);
@@ -180,10 +211,35 @@ export const salesContexts = pgTable(
   },
   (t) => [
     index("sales_contexts_owner_idx").on(t.ownerPrincipalId),
+    // A person has one store per physical shop: choosing a nearby shop twice finds the first.
+    uniqueIndex("sales_contexts_owner_store_uq").on(t.ownerPrincipalId, t.storeId).where(sql`${t.ownerPrincipalId} is not null and ${t.storeId} is not null`),
     uniqueIndex("sales_contexts_provider_external_uq").on(t.providerId, t.externalId).where(sql`${t.externalId} is not null`),
     check("sales_contexts_store_or_area", sql`${t.storeId} is not null or ${t.area} is not null`),
     check("sales_contexts_private_owner", sql`${t.scope} = 'public' or ${t.ownerPrincipalId} is not null`),
     check("sales_contexts_currency", sql`${t.currency} = 'EUR'`),
+  ],
+);
+
+/**
+ * Answers of OpenStreetMap services (Overpass shops of an area cell, Nominatim places
+ * of a typed search), kept for days as their usage policies ask. Keys never hold a
+ * person's position: a cell centre, or a hash of the typed words. Not personal data:
+ * no principal, no time of a person's search (spec §23.7).
+ */
+export const placeCache = pgTable(
+  "place_cache",
+  {
+    key: text("key").primaryKey(),
+    kind: text("kind").notNull(),
+    payload: jsonb("payload").notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    index("place_cache_expires_idx").on(t.expiresAt),
+    // Choosing a shop finds it by OSM id in the cached areas (payload @> [{"osmId": …}]).
+    index("place_cache_payload_idx").using("gin", t.payload.op("jsonb_path_ops")).where(sql`${t.kind} = 'overpass'`),
+    check("place_cache_kind", sql`${t.kind} in ('overpass', 'nominatim')`),
   ],
 );
 
@@ -217,9 +273,31 @@ export const ingredients = pgTable("ingredients", {
   canonicalName: text("canonical_name").notNull(),
   baseDimension: dimension("base_dimension"),
   attributes: jsonb("attributes").notNull().default(sql`'{}'::jsonb`),
+  /**
+   * Safety metadata (spec §19.3): the allergens it contains. null = not reviewed,
+   * so unknown: a recipe with it is never "compatible" with an allergy.
+   */
+  allergens: allergen("allergens").array(),
+  /** "May contain": generic products that are often made with it (olio di semi → arachidi). */
+  mayContain: allergen("may_contain").array().notNull().default(sql`'{}'::allergen[]`),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/** Catalogue ingredients an account does not eat (spec §9.7): a hard constraint, private. */
+export const avoidedIngredients = pgTable(
+  "avoided_ingredients",
+  {
+    principalId: uuid("principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.principalId, t.ingredientId] })],
+);
 
 /**
  * Reviewed synonyms. The same alias may point to several ingredients: that is an

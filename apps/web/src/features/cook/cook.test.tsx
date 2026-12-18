@@ -109,7 +109,7 @@ describe("«Com'è andata?» at the end of cooking", () => {
     await userEvent.type(within(card).getByLabelText(/Nota privata/), "meno sale");
 
     // Back to the steps: the focus goes to the step's heading, the note waits.
-    await userEvent.click(screen.getByRole("button", { name: "← Torna ai passaggi" }));
+    await userEvent.click(screen.getByRole("button", { name: "Torna ai passaggi" }));
     await waitFor(() => expect(screen.getByRole("heading", { name: /Passo 3 di 3/ })).toHaveFocus());
     await userEvent.click(screen.getByRole("button", { name: "Ho finito" }));
     expect(within(screen.getByRole("region", { name: "Com'è andata?" })).getByLabelText(/Nota privata/)).toHaveValue("meno sale");
@@ -119,7 +119,7 @@ describe("«Com'è andata?» at the end of cooking", () => {
     expect(records).toHaveLength(1);
     expect(records[0]).toMatchObject({ note: "meno sale" });
     // Saved: the cooking is over, so no second record (and no second pantry deduction).
-    expect(screen.queryByRole("button", { name: "← Torna ai passaggi" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Torna ai passaggi" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Ho finito" })).toBeNull();
   });
 
@@ -130,7 +130,7 @@ describe("«Com'è andata?» at the end of cooking", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Salva" }));
     await waitFor(() => expect(records).toHaveLength(1));
     // Back to the steps while the save is on its way: once it lands, the cooking is over.
-    await userEvent.click(screen.getByRole("button", { name: "← Torna ai passaggi" }));
+    await userEvent.click(screen.getByRole("button", { name: "Torna ai passaggi" }));
     done();
     expect(await screen.findByRole("heading", { name: "Buon appetito!" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Ho finito" })).toBeNull();

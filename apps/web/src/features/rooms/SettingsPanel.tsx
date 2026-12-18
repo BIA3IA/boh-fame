@@ -37,7 +37,7 @@ export function SettingsPanel({ room }: { room: RoomView }) {
   const [budget, setBudget] = useState(s.budget ? centsText(s.budget.amountCents) : "");
   const [strict, setStrict] = useState(s.budget?.strict ?? false);
   const [guests, setGuests] = useState<ConstraintsDraft>(() =>
-    draftOf(s.representedGuestConstraints ?? { diet: null, excludedIngredientIds: [] }, room.ingredientNames),
+    draftOf(s.representedGuestConstraints ?? { diet: null, excludedIngredientIds: [], allergens: [] }, room.ingredientNames),
   );
   const [budgetError, setBudgetError] = useState<string | null>(null);
   const [saved, setSaved] = useState("");
@@ -57,7 +57,7 @@ export function SettingsPanel({ room }: { room: RoomView }) {
     setStore(s.salesContextId ?? "");
     setBudget(s.budget ? centsText(s.budget.amountCents) : "");
     setStrict(s.budget?.strict ?? false);
-    setGuests(draftOf(s.representedGuestConstraints ?? { diet: null, excludedIngredientIds: [] }, room.ingredientNames));
+    setGuests(draftOf(s.representedGuestConstraints ?? { diet: null, excludedIngredientIds: [], allergens: [] }, room.ingredientNames));
   };
 
   const submit = (e: FormEvent) => {
