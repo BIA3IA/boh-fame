@@ -159,11 +159,12 @@ indirizzi di PocketID li leggiamo dal suo documento di discovery
    - `https://<dominio>/api/v1/auth/oidc/callback` (produzione, il tuo dominio);
    - `http://localhost:5173/api/v1/auth/oidc/callback` (sviluppo in locale con `pnpm dev`,
      solo se usi la stessa istanza anche per provare).
-2. **Create**, poi copia **Client ID** e **Client secret** (il segreto si vede una volta sola).
+2. **Create**, poi copia il **Client ID**. Il **Client secret**: nelle versioni recenti di PocketID
+   non si crea da solo; aggiungilo nella sezione dei segreti del client (si vede una volta sola).
    Nella scheda **General** puoi accendere **PKCE**: lo mandiamo sempre.
 3. Nella scheda **Access** scegli i gruppi che possono entrare (un client creato dall'interfaccia
-   parte con nessun gruppo: finché non ne scegli uno non entra nessuno). **All Users** va bene
-   solo se l'istanza è tua: su un'istanza condivisa farebbe entrare tutti i suoi utenti.
+   parte con nessun gruppo: finché non ne scegli uno non entra nessuno), oppure **All users** per
+   far entrare tutti gli utenti dell'istanza (la scelta di boh-fame in produzione).
 4. Imposta nell'ambiente dell'API (mai in un file committato, mai in variabili `VITE_*`):
 
    ```sh

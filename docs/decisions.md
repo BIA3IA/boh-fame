@@ -667,9 +667,9 @@ tutto.
   (utenti di prova e `AUTH_ALLOWED_EMAILS`) e ogni accesso passava da un servizio esterno. PocketID
   crea gli utenti solo su invito e limita ogni client a dei gruppi. L'istanza è
   `https://auth.tommasomorganti.com` (18/12/2026), già ospitata fuori da Drago Nero: sulla
-  macchina non gira niente di PocketID, e qui viene tutto dalla configurazione. Essendo
-  un'istanza condivisa, chi entra lo decide il gruppo scelto nella scheda Access del client,
-  mai «All Users».
+  macchina non gira niente di PocketID, e qui viene tutto dalla configurazione. Il client
+  lascia entrare tutti gli utenti dell'istanza («All users»), per scelta della proprietaria:
+  «voglio che tutti possano entrare». Chi non ha un account lì resta ospite.
 - **Configurazione**: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (tutte o nessuna;
   nessuna = solo ospiti, come prima) e `OIDC_NAME` facoltativa (default «PocketID», il nome sul
   pulsante). Via `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_OIDC_TEST_ISSUER`: i test
@@ -692,7 +692,7 @@ tutto.
   `non-verificato`; senza elenco si entra lo stesso, perché chi entra lo decide già PocketID.
   `sub` resta obbligatorio. L'elenco non basta da solo: in PocketID ognuno può di solito
   cambiare la propria email, e con «Emails verified by default» il nuovo indirizzo risulta
-  verificato. Il controllo vero sono i gruppi del client; l'elenco serve solo con la modifica
+  verificato. Il controllo vero è chi il client lascia entrare; l'elenco serve solo con la modifica
   del proprio account spenta o con la verifica dell'email via link.
 - **Identità legate all'istanza**: `auth_identities` tiene `provider = 'pocketid'` e il `sub`,
   non l'issuer, e il `sub` è unico solo dentro un'istanza (PocketID usa UUID, quindi una

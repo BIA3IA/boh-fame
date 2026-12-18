@@ -14,10 +14,12 @@ Il sito vero gira su Drago Nero, la macchina Oracle di Bianca, definita in `BIA3
 - Lo stack della macchina è quello di `compose.prod.yml` **senza Caddy e senza il servizio `backup`**: l'HTTPS
   lo fa nginx, che inoltra a `127.0.0.1:3100`, e il `pg_dump` notturno (01:30) lo fa la macchina, prima del
   backup restic fuori sede. Il compose e le impostazioni sono nel repo della macchina, non qui.
-- Le impostazioni non segrete (`DEMO_MODE`, `AUTH_ALLOWED_EMAILS`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`,
-  `OIDC_NAME`, …) sono in `group_vars/all/sites.yml` di dragonero. La password del database la genera la
-  macchina. `OIDC_CLIENT_SECRET` sta nei segreti sops di dragonero (`dragonero_app_secrets.bohfame`), dove prima
-  c'erano `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`, che l'app non legge più e si possono togliere.
+- Le impostazioni non segrete (`DEMO_MODE`, `AUTH_ALLOWED_EMAILS`, `OIDC_NAME`, …) sono in
+  `group_vars/all/sites.yml` di dragonero. La password del database la genera la macchina. `OIDC_ISSUER`,
+  `OIDC_CLIENT_ID` e `OIDC_CLIENT_SECRET` stanno insieme nei segreti sops di dragonero
+  (`dragonero_app_secrets.bohfame`), anche se solo il segreto lo è davvero: l'app non parte con solo alcune delle
+  tre, e tenerle nello stesso posto evita di applicarne una parte. Lì prima c'erano `GOOGLE_CLIENT_ID` e
+  `GOOGLE_CLIENT_SECRET`, che l'app non legge più e si possono togliere.
 - **Accesso con PocketID**: l'istanza è `https://auth.tommasomorganti.com`, ospitata fuori da Drago Nero (sulla
   macchina non gira niente di PocketID). Finché `OIDC_ISSUER`,
   `OIDC_CLIENT_ID` e `OIDC_CLIENT_SECRET` non ci sono tutte e tre, il sito funziona solo con gli ospiti. Il
@@ -82,8 +84,10 @@ Tutte e tre le prime o nessuna (senza: solo ospiti). Le vecchie `GOOGLE_CLIENT_I
 In PocketID: **Administration → OIDC Clients → Add OIDC Client**, client confidenziale, con
 **Callback URL** `https://<BOHFAME_DOMAIN>/api/v1/auth/oidc/callback`. Il percorso dice `oidc`,
 non il nome del provider: era `/api/v1/auth/google/callback` e cambia con questa versione. Poi
-nella scheda **Access** scegli i gruppi ammessi: senza, non entra nessuno. Non **All Users**:
-l'istanza è condivisa e farebbe entrare tutti i suoi utenti. Lascia la firma dei token al default
+nella scheda **Access** scegli chi entra: senza una scelta non entra nessuno. Per boh-fame la
+proprietaria ha scelto **All users** (18/12/2026): entra chiunque abbia un account su quell'istanza.
+Nelle versioni recenti di PocketID il segreto non si crea da solo: nella pagina del client, sezione
+dei segreti, aggiungine uno (senza scadenza, o con una scadenza da ricordarsi). Lascia la firma dei token al default
 (RS256) o a uno degli algoritmi elencati nel README.
 PKCE si può accendere (lo usiamo sempre). Gli ambiti richiesti sono solo `openid email`.
 
