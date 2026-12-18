@@ -85,7 +85,9 @@
   font-size: 1.0625rem;
   font-weight: var(--weight-strong);
   text-decoration: none;
-  transition: background-color var(--dur-fast) ease;
+  transition:
+    background-color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease;
 }
 
 .start:hover {
@@ -99,8 +101,10 @@
   color: var(--on-accent-fill);
 }
 
+/* A gradient can't fade to another: the hover lightens it with a white veil instead. */
 .starts > li:first-child .start:hover {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--accent-fill) 86%, #fff), color-mix(in srgb, var(--lilac-fill) 86%, #fff));
+  background: linear-gradient(90deg, var(--accent-fill), var(--lilac-fill));
+  box-shadow: inset 0 0 0 100vmax rgb(255 255 255 / 0.14);
 }
 
 /* Pumpkin and aubergine in turn, like a checkerboard: the first row orange, then

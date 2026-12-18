@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import styles from "./MovingIcons.module.css";
 
 /**
- * Two icons that move, for the group modes on the home page. Same grid, stroke and
+ * Icons that move: the group modes and the five ways to start on the home. Same grid, stroke and
  * colour as the Lucide icons in `Icon` (24 px, 1.75 px stroke, currentColor), so they sit
  * next to them without looking like another family. They move without pause, as the owner
  * asked for the logo and the recipe drawings; with reduced motion they stay still.
@@ -89,7 +89,7 @@ export function MovingCarrot(props: MovingIconProps) {
 export function MovingWallet(props: MovingIconProps) {
   return (
     <Frame {...props}>
-      <circle className={styles.coin} cx="12" cy="3" r="2" />
+      <circle className={styles.coin} cx="12" cy="2" r="1.5" fill="currentColor" stroke="none" />
       <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
       <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
     </Frame>
@@ -111,7 +111,7 @@ export function MovingTimer(props: MovingIconProps) {
 export function MovingSoup(props: MovingIconProps) {
   return (
     <Frame {...props}>
-      <path className={`${styles.steam} ${styles.steam1}`} d="M6.252 3c.268.1.794.53.745 1.36-.06.83-.923 1.2-.993 2.02-.05.78.338 1.24.735 1.62" />
+      <path className={styles.steam} d="M6.252 3c.268.1.794.53.745 1.36-.06.83-.923 1.2-.993 2.02-.05.78.338 1.24.735 1.62" />
       <path className={`${styles.steam} ${styles.steam2}`} d="M11.248 3c.273.1.808.53.747 1.36-.05.83-.938 1.2-.989 2.02-.06.78.333 1.24.727 1.62" />
       <path className={`${styles.steam} ${styles.steam3}`} d="M16.252 3c.268.1.794.53.745 1.36-.06.83-.923 1.2-.993 2.02-.05.78.338 1.24.725 1.62" />
       <path className={styles.spoon} d="M19.5 12 22 6" />

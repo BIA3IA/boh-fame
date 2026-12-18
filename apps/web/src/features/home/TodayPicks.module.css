@@ -68,10 +68,13 @@ img.picture {
     grid-template-rows: minmax(0, 1fr) auto;
   }
 
+  /* contain: size, so a tall photo can't push the card (and the row) past the buttons. */
   .spotlight .picture {
     aspect-ratio: auto;
-    height: 100%;
+    align-self: stretch;
+    height: auto;
     min-height: 180px;
+    contain: size;
   }
 }
 

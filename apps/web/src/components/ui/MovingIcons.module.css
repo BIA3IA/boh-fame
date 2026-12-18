@@ -180,24 +180,24 @@
   }
 }
 
-/* The coin falls into the slot behind the flap (y 3 → 9) and is gone. */
+/* A small filled coin drops onto the wallet's top edge (y 2 → 4) and fades into it. */
 @keyframes coin {
   0% {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(-3px);
   }
   15% {
     opacity: 1;
-    transform: translateY(-4px);
+    transform: translateY(-3px);
   }
   45% {
     opacity: 1;
-    transform: translateY(3px);
+    transform: translateY(2px);
   }
   55%,
   100% {
     opacity: 0;
-    transform: translateY(5px);
+    transform: translateY(2px);
   }
 }
 
