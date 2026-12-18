@@ -121,9 +121,12 @@ describe("sign-in outcome", () => {
     await waitFor(() => expect(router.state.location.search).toBe(""));
   });
 
-  it("confirms a successful sign-in", async () => {
-    renderAt("/impostazioni?accesso=ok", { enabled: true, me: ACCOUNT_ME });
-    expect(await screen.findByRole("status", { name: "" })).toHaveTextContent("sei dentro");
+  it("says nothing after a successful sign-in, and cleans the address", async () => {
+    const { router } = renderAt("/impostazioni?accesso=ok", { enabled: true, me: ACCOUNT_ME });
+    await waitFor(() => expect(router.state.location.search).toBe(""));
+    expect(await screen.findByText("persona@example.com")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("treats an unknown outcome as a generic error", async () => {

@@ -14,6 +14,9 @@ export async function signIn(page: Page, returnTo = "/impostazioni") {
   const guest = await page.evaluate(async () => (await fetch("/api/v1/sessions/guest", { method: "POST", headers: { accept: "application/json" } })).status);
   expect(guest).toBeLessThan(300);
   await page.goto(`/api/v1/auth/oidc/start?returnTo=${encodeURIComponent(returnTo)}`);
-  await expect(page.getByRole("status").filter({ hasText: "sei dentro" })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`${returnTo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+  // A successful sign-in shows no banner: the account menu says who is in.
+  await page.getByRole("button", { name: "Account" }).click();
+  await expect(page.getByText("Accesso come")).toBeVisible();
+  await page.keyboard.press("Escape");
 }

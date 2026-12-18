@@ -890,3 +890,10 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   `/scegli` con le stesse proposte, cosa che fa già «Troviamo qualcosa». La riga resta per le
   liste della spesa a metà, con l'etichetta «Spesa da finire».
 
+## Nessun messaggio dopo un accesso riuscito (18/12/2026)
+
+- Dopo il ritorno da PocketID compariva il riquadro «Fatto, sei dentro…». La proprietaria: «lo
+  dobbiamo decisamente togliere». Ora un accesso riuscito non mostra niente: l'indirizzo viene
+  ripulito da `?accesso=ok` e chi sei lo dice il menu dell'omino. Restano i messaggi quando
+  l'accesso è annullato, scaduto o rifiutato, perché lì serve sapere cosa fare.
+

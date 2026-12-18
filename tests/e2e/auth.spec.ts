@@ -15,7 +15,8 @@ test("guest → sign-in panel → Accedi con PocketID → pantry → Esci", asyn
   await page.getByRole("link", { name: "Accedi con PocketID" }).first().click();
 
   await expect(page).toHaveURL(/\/dispense$/);
-  await expect(page.getByRole("status").filter({ hasText: "sei dentro" })).toBeVisible();
+  // No banner on success: the pantry form is the proof.
+  await expect(page.getByLabel("Nome della dispensa")).toBeVisible();
   const pantry = `Dispensa E2E ${Date.now()}`;
   await page.getByLabel("Nome della dispensa").fill(pantry);
   await page.getByRole("button", { name: "Crea dispensa" }).click();

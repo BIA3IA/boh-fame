@@ -177,8 +177,8 @@ export function SignInNotice() {
     if (outcome) ref.current?.focus({ preventScroll: true });
   }, [outcome]);
 
-  if (!outcome) return null;
-  const message = SIGN_IN_MESSAGES[outcome];
+  const message = outcome ? SIGN_IN_MESSAGES[outcome] : null;
+  if (!message) return null;
   return (
     <div
       ref={ref}
@@ -187,7 +187,7 @@ export function SignInNotice() {
       role={message.tone === "error" ? "alert" : "status"}
     >
       <span className={styles.noticeIcon} aria-hidden="true">
-        {message.tone === "success" ? "✓" : message.tone === "error" ? "!" : "i"}
+        {message.tone === "error" ? "!" : "i"}
       </span>
       <p className={styles.noticeText}>{message.text(name)}</p>
       <button type="button" className={styles.noticeClose} onClick={() => setOutcome(null)} aria-label="Chiudi il messaggio">
