@@ -138,8 +138,8 @@ describe("account-only pages (docs/decisions.md, «Cosa serve l'account»)", () 
     expect(await screen.findByRole("heading", { level: 2, name: "Le dispense sono per chi ha un account" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Le tue dispense" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Accedi con PocketID" })).toHaveAttribute("href", "/api/v1/auth/oidc/start?returnTo=%2Fdispense");
-    // A guest session may hold data from before: signing in brings it back.
-    expect(screen.getByText("Accedi: ritrovi anche quello che avevi salvato su questo browser.")).toBeInTheDocument();
+    // A guest session may hold data from before: signing in brings it back, if there is any.
+    expect(screen.getByText("Se su questo browser avevi già salvato dispense, liste o ricette, dopo l'accesso le ritrovi nel tuo account.")).toBeInTheDocument();
     expect(screen.queryByLabelText("Nome della dispensa")).toBeNull();
     expect(calls.some((c) => c.url.endsWith("/pantries"))).toBe(false);
   });
@@ -148,7 +148,7 @@ describe("account-only pages (docs/decisions.md, «Cosa serve l'account»)", () 
     renderAt("/preferiti", { enabled: true, me: null });
     expect(await screen.findByRole("heading", { level: 2, name: "I preferiti sono per chi ha un account" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Accedi con PocketID" })).toBeInTheDocument();
-    expect(screen.queryByText(/ritrovi anche quello che avevi salvato/)).toBeNull();
+    expect(screen.queryByText(/avevi già salvato/)).toBeNull();
   });
 
   it("says that access is not active yet when sign-in is not configured", async () => {

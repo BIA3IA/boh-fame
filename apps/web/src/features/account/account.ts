@@ -31,7 +31,8 @@ export function currentReturnTo(location: { pathname: string; search: string }):
 export type AccountState =
   | { status: "loading" }
   | { status: "unavailable" }
-  | { status: "signed-out"; hasGuestData: boolean }
+  /** `guestSession`: this browser already has a guest session, which may hold data saved before accounts. */
+  | { status: "signed-out"; guestSession: boolean }
   | { status: "signed-in"; email: string | null };
 
 /** What the account UI needs to know: is sign-in configured, and who is here. */
@@ -41,7 +42,7 @@ export function useAccount(): AccountState {
   if (me.data && me.data.kind !== "guest") return { status: "signed-in", email: me.data.account?.email ?? null };
   if (meta.isPending || me.isPending) return { status: "loading" };
   if (!meta.data?.auth.enabled) return { status: "unavailable" };
-  return { status: "signed-out", hasGuestData: Boolean(me.data) };
+  return { status: "signed-out", guestSession: Boolean(me.data) };
 }
 
 /**
@@ -96,7 +97,11 @@ export const ACCOUNT_COPY = {
     "Accedi per usare dispense, liste della spesa, preferiti, storico e le tue ricette, e per ritrovarli su tutti i tuoi dispositivi. Ricette, proposte e gruppi restano aperti a tutti.",
   unavailable: (name: string) =>
     `L'accesso con ${name} non è attivo su questo servizio: puoi cercare ricette e giocare nei gruppi, ma dispense, liste e ricette tue restano chiuse.`,
-  /** Under a sign-in link, for a browser that already has a guest session. */
-  recover: "Accedi: ritrovi anche quello che avevi salvato su questo browser.",
+  /**
+   * Under a sign-in link, for a browser that already has a guest session. The
+   * session alone does not say whether anything was saved, so the line holds
+   * either way.
+   */
+  recover: "Se su questo browser avevi già salvato dispense, liste o ricette, dopo l'accesso le ritrovi nel tuo account.",
   notActive: (name: string) => `L'accesso con ${name} non è ancora attivo su questo servizio, quindi per ora questa parte resta chiusa.`,
 } as const;

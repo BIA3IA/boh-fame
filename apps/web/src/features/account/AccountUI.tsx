@@ -109,7 +109,7 @@ export function AccountPanel() {
       <p className={styles.explain}>{ACCOUNT_COPY.explain}</p>
       <SignInLink returnTo={currentReturnTo(location)} />
       <p className={styles.small}>
-        {account.hasGuestData
+        {account.guestSession
           ? ACCOUNT_COPY.recover
           : "Teniamo solo l'indirizzo email per mostrarti con chi sei entrato. Nessuna password, nessun post."}
       </p>

@@ -30,7 +30,7 @@ export function SignInPanel({ title, children, compact = false }: { title: strin
       ) : account.status === "loading" ? null : (
         <>
           <SignInLink returnTo={currentReturnTo(location)} />
-          {account.status === "signed-out" && account.hasGuestData ? <p className={styles.small}>{ACCOUNT_COPY.recover}</p> : null}
+          {account.status === "signed-out" && account.guestSession ? <p className={styles.small}>{ACCOUNT_COPY.recover}</p> : null}
         </>
       )}
     </section>
