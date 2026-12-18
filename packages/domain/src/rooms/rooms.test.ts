@@ -96,7 +96,7 @@ describe("room constraints (spec §9.7, §14.2)", () => {
       { diet: "vegano", excludedIngredientIds: ["a", "b"] },
       { diet: null, excludedIngredientIds: [] },
     ]);
-    expect(u).toEqual({ diet: "vegano", excludedIngredientIds: ["a", "b"] });
+    expect(u).toEqual({ diet: "vegano", excludedIngredientIds: ["a", "b"], allergens: [] });
     expect(sameConstraints({ diet: null, excludedIngredientIds: ["b", "a"] }, { diet: null, excludedIngredientIds: ["a", "b"] })).toBe(true);
     expect(sameConstraints({ diet: null, excludedIngredientIds: [] }, { diet: "vegetariano", excludedIngredientIds: [] })).toBe(false);
   });
@@ -124,5 +124,105 @@ describe("room constraints (spec §9.7, §14.2)", () => {
     expect(violatesDiet("lievito-birra-fresco", "vegano")).toBe(false);
     const carbonara = { attributes: ["vegetariano"], lines: [line("spaghetti"), line("guanciale"), line("uovo")] };
     expect(recipeCompatibility(carbonara, { diet: "vegetariano", excludedIngredientIds: [] }).status).toBe("incompatible");
+  });
+
+  it("allergens: a required ingredient with the allergen is incompatible and named in `contains`", () => {
+    const c = { diet: null, excludedIngredientIds: [], allergens: ["latte" as const] };
+    const r = recipeCompatibility({ attributes: [], lines: [line("spaghetti", { allergens: ["glutine"] }), line("parmigiano", { allergens: ["latte"] })] }, c);
+    expect(r.status).toBe("incompatible");
+    expect(r.contains).toEqual(["latte e derivati"]);
+    expect(r.notes[0]).toBe("Contiene «parmigiano» (latte e derivati).");
+    const ok = recipeCompatibility({ attributes: [], lines: [line("spaghetti", { allergens: ["glutine"] }), line("olio", { allergens: [] })] }, c);
+    expect(ok).toEqual({ status: "compatible", notes: [], contains: [] });
+  });
+
+  it("milk: «senza lattosio» is still milk, resolved or not (Reg. UE 1169/2011, allegato II, 7)", () => {
+    const c = { diet: null, excludedIngredientIds: [], allergens: ["latte" as const] };
+    const resolved = recipeCompatibility({ attributes: [], lines: [line("latte", { allergens: ["latte"], text: "latte senza lattosio" })] }, c);
+    expect(resolved.status).toBe("incompatible");
+    expect(resolved.contains).toEqual(["latte e derivati"]);
+    for (const text of ["mozzarella senza lattosio", "yogurt greco delattosato", "latte delattosato"]) {
+      const unresolved = recipeCompatibility({ attributes: [], lines: [line(text, { ingredientId: null, ingredientKey: null })] }, c);
+      expect(unresolved.status, text).toBe("incompatible");
+    }
+  });
+
+  it("allergens: the words of a recognised line count, without their false friends", () => {
+    const c = { diet: null, excludedIngredientIds: [], allergens: ["glutine" as const] };
+    for (const [name, text] of [["zucchero", "zucchero semolato"], ["patate", "patate a pasta gialla"], ["lievito di birra fresco", "lievito di birra fresco"]] as const) {
+      expect(recipeCompatibility({ attributes: [], lines: [line(name, { allergens: [], text })] }, c).status, text).toBe("compatible");
+    }
+  });
+
+  it("allergens: the words of a line only add allergens to the catalogue ingredient, never remove one", () => {
+    const peanuts = { diet: null, excludedIngredientIds: [], allergens: ["arachidi" as const] };
+    // The catalogue maps «olio di arachidi» to the generic seed oil: the line's own words still count.
+    const oil = recipeCompatibility({ attributes: [], lines: [line("olio di semi", { ingredientKey: "olio-semi", allergens: [], mayContain: ["arachidi", "soia"], text: "olio di semi olio di arachidi per friggere" })] }, peanuts);
+    expect(oil.status).toBe("incompatible");
+    expect(oil.contains).toEqual(["arachidi"]);
+    const butter = recipeCompatibility({ attributes: [], lines: [line("burro", { allergens: ["latte"], text: "burro 2 cucchiai di burro di arachidi" })] }, peanuts);
+    expect(butter.status).toBe("incompatible");
+    const milk = { diet: null, excludedIngredientIds: [], allergens: ["latte" as const] };
+    expect(recipeCompatibility({ attributes: [], lines: [line("latte", { allergens: ["latte"], text: "latte di cocco" })] }, milk).status).toBe("incompatible");
+    const gluten = { diet: null, excludedIngredientIds: [], allergens: ["glutine" as const] };
+    expect(recipeCompatibility({ attributes: [], lines: [line("spaghetti", { allergens: ["glutine"], text: "spaghetti senza glutine" })] }, gluten).status).toBe("incompatible");
+  });
+
+  it("allergens: a recipe with no ingredients is never 'compatible' with active constraints", () => {
+    expect(recipeCompatibility({ attributes: [], lines: [] }, { diet: null, excludedIngredientIds: [], allergens: ["sesamo"] }).status).toBe("unverified");
+    expect(recipeCompatibility({ attributes: [], lines: [] }, { diet: null, excludedIngredientIds: [] }).status).toBe("compatible");
+  });
+
+  it("allergens: unknown stays unknown, never 'compatible'", () => {
+    const c = { diet: null, excludedIngredientIds: [], allergens: ["arachidi" as const] };
+    // An ingredient whose allergens were never reviewed.
+    expect(recipeCompatibility({ attributes: [], lines: [line("pasta", { allergens: null })] }, c).status).toBe("unverified");
+    // Traces («può contenere») exclude like a certain allergen; only an unknown food is to check.
+    const oil = recipeCompatibility({ attributes: [], lines: [line("olio di semi", { allergens: [], mayContain: ["arachidi"] })] }, c);
+    expect(oil.status).toBe("incompatible");
+    expect(oil.contains).toEqual(["arachidi"]);
+    expect(oil.notes[0]).toBe("«olio di semi» può contenere arachidi.");
+    // An optional line with traces can be left out: to check, as for a certain allergen.
+    expect(recipeCompatibility({ attributes: [], lines: [line("olio di semi", { allergens: [], mayContain: ["arachidi"], optional: true })] }, c).status).toBe("unverified");
+    // The words of the line say more than the catalogue ingredient.
+    expect(recipeCompatibility({ attributes: [], lines: [line("olio di semi", { allergens: [], mayContain: ["arachidi"], text: "olio di arachidi per friggere" })] }, c).status).toBe("incompatible");
+    // An unrecognised line with no telling word.
+    expect(recipeCompatibility({ attributes: [], lines: [line("salsa misteriosa", { ingredientId: null, ingredientKey: null })] }, c).status).toBe("unverified");
+  });
+
+  it("allergens: an unrecognised line is read by its words, and 'senza glutine' is at most to check", () => {
+    const c = { diet: null, excludedIngredientIds: [], allergens: ["glutine" as const] };
+    const unresolved = (name: string) => line(name, { ingredientId: null, ingredientKey: null });
+    const r = recipeCompatibility({ attributes: [], lines: [unresolved("pangrattato tostato")] }, c);
+    expect(r.status).toBe("incompatible");
+    expect(r.contains).toEqual(["glutine"]);
+    // Unrecognised and declared gluten-free: only the cook can check the label.
+    expect(recipeCompatibility({ attributes: [], lines: [unresolved("pasta senza glutine")] }, c).status).toBe("unverified");
+    // Matched to plain pasta: the words never remove what the catalogue ingredient has.
+    const gf = recipeCompatibility({ attributes: [], lines: [line("pasta senza glutine", { allergens: ["glutine"] })] }, c);
+    expect(gf.status).toBe("incompatible");
+  });
+
+  it("avoided ingredients are recognised by name in unrecognised lines", () => {
+    const c = { diet: null, excludedIngredientIds: ["id-coriandolo"] };
+    const lines = [line("riso", { allergens: [] }), line("coriandolo fresco", { ingredientId: null, ingredientKey: null })];
+    const named = recipeCompatibility({ attributes: [], lines }, c, { excludedNames: [{ id: "id-coriandolo", name: "coriandolo" }] });
+    expect(named.status).toBe("incompatible");
+    expect(named.contains).toEqual(["coriandolo"]);
+    // Without the names it is still not "compatible".
+    expect(recipeCompatibility({ attributes: [], lines }, c).status).toBe("unverified");
+  });
+
+  it("fish is never vegetarian even when shelved with the tins", () => {
+    expect(violatesDiet("tonno-olio", "vegetariano", ["pesce"])).toBe(true);
+    expect(violatesDiet("burro", "vegano", ["latte"])).toBe(true);
+    expect(violatesDiet("ceci-cotti", "vegano", [])).toBe(false);
+  });
+
+  it("union and comparison include allergens; old snapshots without them mean none", () => {
+    const u = unionConstraints([{ diet: null, excludedIngredientIds: [], allergens: ["uova", "glutine"] }, { diet: null, excludedIngredientIds: [] }]);
+    expect(u.allergens).toEqual(["glutine", "uova"]);
+    expect(sameConstraints({ diet: null, excludedIngredientIds: [] }, { diet: null, excludedIngredientIds: [], allergens: [] })).toBe(true);
+    expect(sameConstraints({ diet: null, excludedIngredientIds: [] }, { diet: null, excludedIngredientIds: [], allergens: ["sesamo"] })).toBe(false);
   });
 });

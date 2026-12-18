@@ -28,6 +28,7 @@ const ListsPage = page(() => import("../features/lists/ListsPage.tsx"), "ListsPa
 const ListDetailPage = page(() => import("../features/lists/ListDetailPage.tsx"), "ListDetailPage");
 const CookPage = page(() => import("../features/cook/CookPage.tsx"), "CookPage");
 const HistoryPage = page(() => import("../features/history/HistoryPage.tsx"), "HistoryPage");
+const PersonalWheelPage = page(() => import("../features/wheel/PersonalWheelPage.tsx"), "PersonalWheelPage");
 const GroupsPage = page(() => import("../features/rooms/GroupsPage.tsx"), "GroupsPage");
 const RoomPage = page(() => import("../features/rooms/RoomPage.tsx"), "RoomPage");
 const RoomListPage = page(() => import("../features/rooms/RoomListPage.tsx"), "RoomListPage");
@@ -55,6 +56,7 @@ export const routes = [
           { path: "ricette/:recipeId/versioni/:versionId", element: lazyPage(<RecipeDetailPage />) },
           { path: "ricette/:recipeId/:slug?", element: lazyPage(<RecipeDetailPage />) },
           { path: "scegli", element: lazyPage(<DecidePage />) },
+          { path: "ruota", element: lazyPage(<PersonalWheelPage />) },
           { path: "dispense", element: lazyPage(<PantriesPage />) },
           { path: "dispense/:pantryId", element: lazyPage(<PantryDetailPage />) },
           { path: "negozi", element: lazyPage(<StoresPage />) },

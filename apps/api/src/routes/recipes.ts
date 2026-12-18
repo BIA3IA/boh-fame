@@ -11,6 +11,7 @@ import {
   RecipeVisibilityUpdate,
   type Attribute,
   type Category,
+  type DietaryCheck,
   type IngredientLine,
   type Occasion,
   type RecipeCapabilities,
@@ -23,6 +24,7 @@ import { recipeTitleKey } from "@boh/domain";
 import { publicRecipeSql, recipeVisibleTo, resolveIngredientNames, saveRecipeVersion, schema as s, slugify, suggestIngredients, type Database, type Tx } from "@boh/db";
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { type Context, Hono } from "hono";
+import { dietaryChecks, dietaryConstraintsOf } from "../dietary/service.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
@@ -106,14 +108,21 @@ export interface PageExtras {
   tags: Map<string, Array<{ type: string; slug: string }>>;
   counts: Map<string, number>;
   favorites: Set<string>;
+  /** Against the account's allergies and avoided foods, by version id; empty without a profile. */
+  dietary: Map<string, DietaryCheck>;
 }
 
+/**
+ * Tags, counts, favourites and the dietary check of a page of recipes.
+ * `principalId` must be an account (accountIdOf): guests have no favourites and no profile.
+ */
 export async function loadExtras(db: Database, rows: BaseRow[], principalId: string | null): Promise<PageExtras> {
   const versionIds = rows.map((r) => r.versionId);
   const tags = new Map<string, Array<{ type: string; slug: string }>>();
   const counts = new Map<string, number>();
   const favorites = new Set<string>();
-  if (versionIds.length === 0) return { tags, counts, favorites };
+  let dietary = new Map<string, DietaryCheck>();
+  if (versionIds.length === 0) return { tags, counts, favorites, dietary };
   const tagRows = await db
     .select({ versionId: s.recipeVersionTags.recipeVersionId, type: s.tags.type, slug: s.tags.slug })
     .from(s.recipeVersionTags)
@@ -137,8 +146,10 @@ export async function loadExtras(db: Database, rows: BaseRow[], principalId: str
       .from(s.favorites)
       .where(and(eq(s.favorites.principalId, principalId), inArray(s.favorites.recipeId, rows.map((r) => r.id))));
     for (const f of favRows) favorites.add(f.recipeId);
+    const profile = await dietaryConstraintsOf(db, principalId);
+    if (profile) dietary = await dietaryChecks(db, versionIds, profile);
   }
-  return { tags, counts, favorites };
+  return { tags, counts, favorites, dietary };
 }
 
 export function toSummary(r: BaseRow, x: PageExtras, principalId: string | null): RecipeSummary {
@@ -170,6 +181,7 @@ export function toSummary(r: BaseRow, x: PageExtras, principalId: string | null)
     },
     yield: { raw: r.yieldRaw, kind: r.yieldKind, value: dec(r.yieldValue) },
     ingredientCount: x.counts.get(r.versionId) ?? 0,
+    dietary: x.dietary.get(r.versionId) ?? null,
   };
 }
 

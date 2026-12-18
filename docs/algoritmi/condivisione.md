@@ -1,9 +1,12 @@
 # Condividere tra persone: case e gruppi
 
-Progetto per l'issue #43, da approvare prima del codice. Serve al calendario condiviso (#29) e al
-pianificatore di più giorni (#4). Non cambia niente finché la proprietaria non lo approva; le
-scelte approvate vanno poi in `docs/decisions.md` (sono un anticipo di R2, «Collaborazione
-persistente tra account», spec §3 e §17.1).
+Progetto per l'issue #43, scritto prima del codice. Serve al calendario condiviso (#29) e al
+pianificatore di più giorni (#4). È un anticipo di R2, «Collaborazione persistente tra account»
+(spec §3 e §17.1).
+
+Le domande aperte sono state decise il 18/12/2026 su delega della proprietaria: sono nel §14, e si
+possono ancora cambiare. `docs/decisions.md` («Condivisione tra persone: case e gruppi») rimanda
+qui.
 
 Il testo è pensato per essere letto da Bianca. Query, nomi di file e ordine dei lock stanno in
 fondo, nell'appendice «Per chi scrive il codice».
@@ -92,8 +95,7 @@ Ruoli, solo due:
 
 Gli amministratori possono essere più di uno. Chi ha creato la casa **non ha poteri in più** degli
 altri amministratori: un amministratore può togliere il ruolo a un altro, o toglierlo dalla casa,
-anche se è chi l'ha creata. L'unico limite è che non si resta mai a zero amministratori. Se
-preferisci che chi ha creato la casa sia intoccabile, è la domanda 4.
+anche se è chi l'ha creata. L'unico limite è che non si resta mai a zero amministratori (decisione 4).
 
 **C'è sempre qualcuno che gestisce la casa.** Se in casa non c'è nessun amministratore attivo (per
 esempio perché l'unico ha cancellato l'account), gestisce la casa il membro attivo entrato per
@@ -118,7 +120,8 @@ Cosa le unisce:
 
 - **Lo stesso codice per gli inviti e per l'accesso** (§5 e §8): token, scadenza, usi, revoca,
   «id altrui → 404».
-- **Un ponte facoltativo.** Da una casa si può aprire una stanza («Scegliamo insieme»). Il piatto
+- **Un ponte facoltativo, dopo il calendario (#29)**, non nella prima versione (decisione 13).
+  Da una casa si potrà aprire una stanza («Scegliamo insieme»). Il piatto
   scelto va nella lista o nel calendario di casa solo se lo conferma l'host. L'appartenenza
   dell'host alla casa si controlla **al momento della conferma**: se nel frattempo è uscito, la
   conferma risponde 404 e il piatto resta solo nella lista della stanza.
@@ -128,7 +131,7 @@ Cosa le unisce:
 
 ### 3.3 Più case per persona
 
-**Proposta: sì, fino a 5 case per persona.** L'esempio della issue è reale: la casa di Milano
+**Sì, fino a 5 case per persona** (decisione 1). L'esempio della issue è reale: la casa di Milano
 durante la settimana, quella dei genitori nel fine settimana.
 
 - Nelle pagine Dispensa, Lista e Calendario, in alto, un selettore: «Mie · Casa Milano · Casa di
@@ -295,7 +298,7 @@ usa.
 
 ### 6.1 Chi cambia cosa dentro la casa
 
-Proposta: **dentro la casa tutti i membri cambiano tutto** quello che è della casa: righe della
+Deciso: **dentro la casa tutti i membri cambiano tutto** quello che è della casa: righe della
 dispensa, liste, pasti del calendario. È una casa, non una stanza con un host. Per non perdere il
 filo:
 
@@ -308,7 +311,8 @@ filo:
   rapide.
 
 L'alternativa «solo chi l'ha creato modifica» è più rigida, e in una casa di due persone diventa
-fastidiosa (lui non può spostare la cena che ho messo io). È la domanda 2.
+fastidiosa (lui non può spostare la cena che ho messo io). Per questo è stata scartata
+(decisione 2).
 
 ### 6.2 Uscire
 
@@ -352,12 +356,12 @@ non deve chiudersi perché la persona che l'ha creata trasloca.
 
 - `DELETE /me/data` cancella il personale e le proprie partecipazioni alle case, a cascata come
   oggi. **Quello che la persona ha scritto in casa resta alla casa**: i pasti che ha messo, le righe
-  e le note che ha aggiunto. Diventano «scritto da una persona che non è più in casa». È una scelta
-  da confermare (domanda 8), e la pagina Privacy deve dirlo con parole semplici.
-- `/me/export` aggiunge le case di cui si è membri. Proposta: per ogni casa, il nome, il proprio
+  e le note che ha aggiunto. Diventano «scritto da una persona che non è più in casa» (decisione 8), e la pagina Privacy
+  deve dirlo con parole semplici.
+- `/me/export` aggiunge le case di cui si è membri. Per ogni casa: il nome, il proprio
   nome in casa, il proprio ruolo e **solo le righe scritte dalla persona** (pasti, righe aggiunte,
   spunte, note), non l'intera dispensa o le liste della casa. Mai niente di personale degli altri.
-  Anche questo è nella domanda 8.
+  Anche questo è nella decisione 8.
 - La fusione ospite → account (`mergePrincipalInto`) non cambia: un ospite non può essere in una
   casa, quindi non c'è niente di casa da fondere.
 
@@ -375,10 +379,12 @@ contano tutti i membri attivi.
   qualcuno a tavola non viene mai proposta**.
 - **Cosa si vede**: solo «Esclusa per le esigenze di chi è a tavola», mai quale ingrediente né di
   chi. I vincoli degli altri non arrivano mai al browser.
-- Se qualcuno mette a mano nel calendario una ricetta che viola un vincolo di chi è a tavola,
-  compare un avviso senza dettagli: «Qualcuno a tavola non può mangiarla». Non si blocca: si può
-  togliere quella persona da «A tavola» o cambiare ricetta. Chi ha il vincolo vede il dettaglio
-  suo, come in #24 («Contiene: arachidi»).
+- Se qualcuno mette a mano nel calendario una ricetta che viola un vincolo di chi è a tavola, e a
+  tavola ci sono **almeno altre due persone oltre a chi guarda**, compare un avviso senza
+  dettagli: «Qualcuno a tavola non può mangiarla». Non si blocca: si può togliere qualcuno da «A
+  tavola» o cambiare ricetta. Con meno persone a tavola l'avviso non compare, perché indicherebbe
+  una persona precisa. Chi ha il vincolo vede sempre il dettaglio suo, come in #24 («Contiene:
+  arachidi»).
 - Ognuno, se vuole, può accendere nelle Impostazioni «In casa, gli altri possono vedere le mie
   esigenze». È spento di default.
 
@@ -390,13 +396,14 @@ contano tutti i membri attivi.
   ricette spariscono. Con abbastanza prove si ricava l'elenco preciso delle sue esigenze.
 
 Non si può impedire senza rendere il filtro inaffidabile, e un filtro inaffidabile sulle allergie è
-peggio. Le scelte possibili (domanda 6):
+peggio. Deciso (decisione 6):
 
-- **a. Accettare il rischio e dirlo chiaramente**, nell'anteprima dell'invito (§5.3) e nelle
-  Impostazioni accanto alle allergie. Proposta.
-- **b. Mostrare l'avviso «Qualcuno a tavola non può mangiarla» solo quando a tavola ci sono almeno
-  altre due persone oltre a chi guarda**. Riduce le deduzioni casuali, ma non le prove fatte apposta:
-  le ricette escluse continuano a non comparire nei consigli, ed è giusto così.
+- **lo diciamo chiaramente**, nell'anteprima dell'invito (§5.3) e nelle Impostazioni accanto alle
+  allergie, con l'interruttore personale per mostrarle agli altri;
+- **rendiamo le prove più difficili**: l'avviso «Qualcuno a tavola non può mangiarla» compare solo
+  con almeno altre due persone a tavola oltre a chi guarda. Questo riduce le deduzioni casuali, ma
+  non le prove fatte apposta: le ricette escluse continuano a non comparire nei consigli, ed è
+  giusto così.
 
 ### 7.2 Gusti e storico
 
@@ -413,7 +420,7 @@ A un pasto di casa si possono aggiungere persone senza account («stasera viene 
 con le loro esigenze scritte a mano, come i «commensali non votanti» delle stanze. Sono dati sulla
 salute di persone che non hanno accettato niente: vanno tenuti al minimo.
 
-Proposta (domanda 7):
+Deciso (decisione 7):
 
 - si scrive un nome facoltativo e le esigenze, scelte dall'elenco di #24 (niente testo libero sulla
   salute);
@@ -563,7 +570,7 @@ Tre parole tecniche, in breve:
   Per avvisare tutte le copie dell'API servirebbe un sistema di avvisi dentro Postgres
   (`LISTEN/NOTIFY`).
 
-**Proposta: polling**, come oggi per le stanze, esteso alle cose di casa.
+**Deciso: polling** (decisione 12), come oggi per le stanze, esteso alle cose di casa.
 
 - La lista di casa aperta chiede ogni 4 s. La `GET` della lista prende un ETag (oggi ce l'ha solo
   `GET /rooms/:id`), così se non è cambiato niente la risposta è di poche centinaia di byte.
@@ -584,7 +591,7 @@ pagina rifarà la stessa richiesta di oggi. Cambierebbe solo chi dà il via al r
 
 ### 10.3 Senza rete
 
-In un supermercato interrato la rete va e viene. Proposta, entro i limiti della spec (§15.5:
+In un supermercato interrato la rete va e viene. Il comportamento, entro i limiti della spec (§15.5:
 niente service worker né app installabile, §3.2):
 
 - le spunte fatte senza rete restano **in una coda** nella pagina, e in `sessionStorage`, così
@@ -691,7 +698,7 @@ Risposte attese, per ogni famiglia di rotte:
 | Condividere con la casa la ricetta privata di un altro | 404 | 404 | 404 | 403 | 401 |
 | Togliere la condivisione di una ricetta | 204 | 204 se è sua, altrimenti 403 | 404 | 403 | 401 |
 | Leggere una ricetta privata condivisa con la casa | 200 | 200 | 404 | 403 | 401 |
-| Ponte: mettere il piatto di una stanza nella casa | 200 se è host della stanza | 200 se è host della stanza, 403 se non lo è | 404 | 403 | 401 |
+| Ponte (dopo #29): mettere il piatto di una stanza nella casa | 200 se è host della stanza | 200 se è host della stanza, 403 se non lo è | 404 | 403 | 401 |
 | Liste e dispense personali di un altro membro | 404 | 404 | 404 | 403 | 401 |
 | La lista di una stanza dalle rotte delle liste personali o di casa | 404 | 404 | 404 | 403 | 401 |
 
@@ -723,7 +730,9 @@ Altri casi, da provare uno per uno:
     nascono due voci di storico personali.
 - **Privacy**: le risposte di casa, calendario e consigli non contengono mai i vincoli degli altri
   membri, né quelli degli ospiti a tavola scritti da altri. Il test cerca nel JSON gli id degli
-  ingredienti esclusi da un altro. La risposta di una stanza aperta da una casa non contiene id né
+  ingredienti esclusi da un altro. L'avviso «Qualcuno a tavola non può mangiarla» compare con
+  almeno altre due persone a tavola oltre a chi guarda, e non compare con una sola. La risposta
+  di una stanza aperta da una casa non contiene id né
   nome della casa, tranne per l'host.
 - **Ospite → account**: un ospite che accede dopo aver aperto un invito entra nella casa con il suo
   account, e nessuna riga di casa resta all'ospite.
@@ -741,68 +750,43 @@ Tutti con dati sintetici, nei test API con Postgres vero (`pnpm test`).
    nome e contatore proprio, coda offline.
 4. Il calendario di #29 sopra a tutto questo, con «Ho cucinato» per pasto e la spesa della
    settimana di #40.
+5. Dopo il calendario, il ponte dalla stanza alla casa (§3.2).
 
 Ogni passo è una PR, con la voce in `docs/decisions.md` e la tabella delle tappe del `README.md`
 aggiornata.
 
-## 14. Domande per Bianca
+## 14. Decisioni
 
-Sotto ogni domanda: cosa propongo, e cosa cambia per te se dici di no.
+Le 13 domande aperte di questo documento. La proprietaria le ha affidate all'agente («prendi le
+risolvi tutte quante»), che le ha decise così. Ognuna si può cambiare: basta dirlo, e il documento
+si aggiorna prima del codice.
 
-1. **Più case per persona?** Proposta: sì, fino a 5, con un selettore in alto in Dispensa, Lista e
-   Calendario (§3.3). Le scorte di case diverse non si sommano mai.
-   *Se no*: una casa sola per persona. Per la casa dei genitori useresti le tue dispense e liste
-   personali, senza condividerle con loro.
-2. **Il calendario di casa: tutti modificano, o solo chi ha messo il pasto?** Proposta: tutti, con
-   scritto chi ha messo cosa e «Annulla» dopo un'eliminazione (§6.1).
-   *Se no*: per spostare la cena che ha messo Giulia devi chiederlo a lei; tu puoi solo aggiungere
-   pasti tuoi.
-3. **Chi può creare inviti?** Proposta: gli amministratori, più un interruttore «Anche gli altri
-   possono invitare», spento di default. Un link con più usi si può inoltrare, quindi il default è
-   un uso solo, e si vede chi è entrato con quale link (§5.2).
-   *Se no* (tutti invitano sempre): non c'è un interruttore da gestire, ma chiunque in casa può far
-   entrare altre persone senza chiedertelo.
-4. **Gli amministratori sono tutti uguali?** Proposta: sì, un amministratore può togliere il ruolo
-   a un altro o toglierlo dalla casa, anche a chi l'ha creata; non si resta mai a zero (§3.1).
-   *Se no*: chi ha creato la casa non può essere tolto né perdere il ruolo da nessuno. Se però sparisce,
-   la casa resta comunque gestita dal membro entrato per primo.
-5. **Chi entra vede il passato della casa** (calendario dei giorni scorsi, liste archiviate)?
-   Proposta: sì, perché è della casa. Mai il personale degli altri (§5.3).
-   *Se no*: chi entra vede solo da oggi in avanti; il calendario passato resta visibile solo a chi
-   c'era.
-6. **Allergie in casa**: il filtro deve funzionare, e quindi chi vive con te può dedurre le tue
-   esigenze, anche facendo prove con «A tavola» (§7.1). Proposta: **a**, accettarlo e dirlo
-   chiaramente all'ingresso e accanto alle allergie, con l'interruttore personale per mostrarle.
-   Alternativa **b**: mostrare l'avviso «Qualcuno a tavola non può mangiarla» solo con almeno altre
-   due persone a tavola. Oppure: le vuoi sempre visibili dentro la casa?
-   *Con b*: in due non vedrai l'avviso quando metti a mano una ricetta che l'altra non può
-   mangiare; la ricetta resta comunque fuori dai consigli.
-7. **Ospiti a tavola** (§7.3): le esigenze scritte a mano per chi non ha un account le vede solo chi
-   le ha scritte, e si cancellano 7 giorni dopo il pasto. Va bene?
-   *Se no* (le vedono tutti in casa, e restano): è più comodo rivedere chi aveva cosa la volta dopo,
-   ma conserviamo dati sulla salute di persone che non hanno un account.
-8. **Chi cancella l'account** (§6.4): i pasti, le righe e le note che ha scritto in casa restano
-   alla casa senza il suo nome, e la pagina Privacy lo dice. La sua esportazione contiene solo le
-   righe di casa scritte da lui. Va bene?
-   *Se no* (si cancella anche quello che ha scritto in casa): spariscono dal calendario e dalle
-   liste anche pasti e righe che gli altri usavano.
-9. **Una dispensa o una lista personale si può portare in casa?** Proposta: sì, con «Porta in
-   casa», e indietro solo copiandola (§4).
-   *Se no*: per una dispensa di casa si riparte da vuota e si ricopiano le cose a mano.
-10. **Quante persone al massimo in una casa?** La issue dice 2–6. Proposta: 6, configurabile come i
-    12 delle stanze.
-    *Se no*: dimmi il numero.
-11. **L'ultima persona che esce** elimina subito la casa (dopo aver proposto le copie), o la casa
-    resta 30 giorni per un ripensamento? Proposta: subito, con conferma (§6.3).
-    *Con 30 giorni*: si può tornare indietro, ma i dati restano sul server un mese senza nessuno
-    che li usa.
-12. **Aggiornamenti**: va bene la lista di casa aggiornata ogni 4 s, e SSE solo se un giorno
-    servisse (§10.2)?
-    *Se no* (SSE subito): aggiornamenti istantanei, ma serve una modifica a nginx sulla macchina e
-    più lavoro prima del calendario.
-13. **Ponte gruppo → casa** (§3.2): vuoi già nella prima versione «Scegliamo insieme» dalla casa,
-    con il piatto scelto che va nel calendario di casa, o lo rimandiamo a dopo il calendario?
-    *Se lo rimandiamo*: per ora il piatto scelto in una stanza lo copi a mano nella lista di casa.
+1. **Più case per persona?** Sì, fino a 5 case per persona, con un selettore in alto in Dispensa, Lista e Calendario (§3.3). Le scorte di case diverse non si sommano mai.
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+2. **Il calendario di casa: chi lo modifica?** Tutti i membri. Ogni pasto dice chi l'ha messo, e un'eliminazione si annulla con «Annulla» (§6.1).
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+3. **Chi crea gli inviti?** Gli amministratori. L'interruttore «Anche gli altri possono invitare» è spento di default. I link valgono per un uso solo di default, perché quelli con più usi si possono inoltrare (§5.2).
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+4. **Gli amministratori sono tutti uguali?** Sì, anche chi ha creato la casa: un amministratore può togliere il ruolo o la casa a un altro. Non si resta mai a zero amministratori (§3.1).
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+5. **Chi entra vede il passato della casa?** Sì: calendario dei giorni scorsi, liste archiviate, dispensa. Mai il personale degli altri (§5.3).
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+6. **Allergie in casa:** Lo diciamo chiaramente all'ingresso e accanto alle allergie, con un interruttore personale per mostrarle agli altri. In più l'avviso «Qualcuno a tavola non può mangiarla» compare solo con almeno altre due persone a tavola oltre a chi guarda, per rendere più difficili le deduzioni (§7.1).
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+7. **Ospiti a tavola:** Le esigenze scritte a mano per chi non ha un account le vede solo chi le ha scritte, e si cancellano 7 giorni dopo il pasto (§7.3).
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+8. **Chi cancella l'account:** Quello che ha scritto in casa resta alla casa, senza il suo nome, e la pagina Privacy lo dice. La sua esportazione contiene solo le righe di casa scritte da lui (§6.4).
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+9. **Portare in casa dispense e liste:** Sì, con «Porta in casa». Indietro solo copiandole (§4).
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+10. **Quante persone al massimo in una casa?** 6, configurabile come i 12 delle stanze.
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+11. **L'ultima persona che esce:** La casa si elimina subito, dopo una conferma e la proposta di copiare liste e dispensa (§6.3).
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+12. **Aggiornamenti:** Polling ogni 4 s sulla lista di casa aperta; SSE solo se un giorno servisse (§10.2).
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+13. **Ponte gruppo → casa:** Dopo il calendario (#29), non nella prima versione. Fino ad allora il piatto scelto in una stanza si copia a mano nella lista di casa (§3.2).
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
 
 ## Appendice: per chi scrive il codice
 
@@ -828,7 +812,7 @@ Punti che oggi filtrano per padrone e devono passare al filtro (righe di `ddc2f5
 - `apps/api/src/routes/cooking.ts:177` e `:202` (dispensa in «Ho cucinato»);
 - `apps/api/src/pricing/quote-service.ts:167` (`loadPantryLots`);
 - `apps/api/src/routes/session.ts:73` (esportazione, che però resta limitata a quanto deciso nella
-  domanda 8).
+  decisione 8).
 
 Ruolo effettivo in `houseAccess`: `admin` se la riga è `admin`; altrimenti `admin` se nella casa non
 c'è nessun amministratore attivo e questa è la partecipazione attiva con `joined_at` più vecchio

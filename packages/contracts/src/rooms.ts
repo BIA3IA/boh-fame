@@ -3,6 +3,7 @@ import { BudgetStatus, Coverage } from "./pricing.ts";
 import { LotQuantityState } from "./pantry.ts";
 import { DataSourceType, Id, InviteToken, Limits, Quantity, Timestamp } from "./primitives.ts";
 import { Difficulty } from "./recipes.ts";
+import { Allergen } from "./dietary.ts";
 
 /**
  * Group rooms (spec §14, §19.5, §20.7) and the wheel game. Everything the
@@ -28,10 +29,15 @@ export type Diet = z.infer<typeof Diet>;
 
 export const DIET_LABELS: Record<Diet, string> = { vegetariano: "Vegetariano", vegano: "Vegano" };
 
-/** Hard constraints for one room (spec §9.7): rigid in R1, copied explicitly, never from elsewhere. */
+/**
+ * Hard constraints for one room (spec §9.7): rigid in R1, copied explicitly.
+ * A signed-in person's allergies and avoided foods are offered as the starting
+ * copy when they create or join a room (spec §14.2), never applied silently.
+ */
 export const RoomConstraints = z.object({
   diet: Diet.nullable().default(null),
   excludedIngredientIds: z.array(Id).max(30).default([]),
+  allergens: z.array(Allergen).max(14).default([]),
 });
 export type RoomConstraints = z.output<typeof RoomConstraints>;
 export type RoomConstraintsInput = z.input<typeof RoomConstraints>;
@@ -62,7 +68,7 @@ export const RoomSettings = z.object({
   salesContextId: Id.nullable().default(null),
   budget: RoomBudget.nullable().default(null),
   /** Non-voting diners represented by the host (spec §14.2), without names. */
-  representedGuestConstraints: RoomConstraints.default({ diet: null, excludedIngredientIds: [] }),
+  representedGuestConstraints: RoomConstraints.default({ diet: null, excludedIngredientIds: [], allergens: [] }),
 });
 export type RoomSettings = z.output<typeof RoomSettings>;
 export type RoomSettingsInput = z.input<typeof RoomSettings>;
@@ -72,8 +78,8 @@ export const RoomCreate = z.object({
   name: roomName,
   displayName: memberName,
   mode: RoomMode.default("vote"),
-  settings: RoomSettings.default({ people: null, maxTotalMinutes: null, salesContextId: null, budget: null, representedGuestConstraints: { diet: null, excludedIngredientIds: [] } }),
-  constraints: RoomConstraints.default({ diet: null, excludedIngredientIds: [] }),
+  settings: RoomSettings.default({ people: null, maxTotalMinutes: null, salesContextId: null, budget: null, representedGuestConstraints: { diet: null, excludedIngredientIds: [], allergens: [] } }),
+  constraints: RoomConstraints.default({ diet: null, excludedIngredientIds: [], allergens: [] }),
 });
 export type RoomCreate = z.input<typeof RoomCreate>;
 
@@ -96,7 +102,7 @@ export type InvitePreview = z.infer<typeof InvitePreview>;
 export const RoomJoin = z.object({
   token: InviteToken,
   displayName: memberName,
-  constraints: RoomConstraints.default({ diet: null, excludedIngredientIds: [] }),
+  constraints: RoomConstraints.default({ diet: null, excludedIngredientIds: [], allergens: [] }),
 });
 export type RoomJoin = z.input<typeof RoomJoin>;
 
@@ -182,6 +188,8 @@ export type CandidateResult = z.infer<typeof CandidateResult>;
 export const Compatibility = z.object({
   status: z.enum(["compatible", "unverified", "incompatible"]),
   notes: z.array(z.string()),
+  /** What was found (allergens, excluded ingredients); missing in rounds started before allergens. */
+  contains: z.array(z.string()).default([]),
 });
 export type Compatibility = z.infer<typeof Compatibility>;
 
@@ -325,7 +333,7 @@ export const RoomView = z.object({
   }),
   /** Aggregated hard constraints, host only, never attributed to names (spec §14.2). */
   constraintsSummary: z
-    .object({ diet: Diet.nullable(), excluded: z.array(z.object({ id: Id, name: z.string() })), membersWithConstraints: z.int().nonnegative() })
+    .object({ diet: Diet.nullable(), excluded: z.array(z.object({ id: Id, name: z.string() })), allergens: z.array(Allergen), membersWithConstraints: z.int().nonnegative() })
     .nullable(),
   /** Names of the ingredients in `me.constraints` and (host) `settings.representedGuestConstraints`. */
   ingredientNames: z.record(Id, z.string()),

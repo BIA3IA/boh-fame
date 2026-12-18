@@ -10,8 +10,8 @@ import { loadConfig } from "../src/config.ts";
 import { Client, ORIGIN } from "./harness.ts";
 
 /**
- * Migration 0010 (docs/algoritmi/condivisione.md §9) on a database stopped at
- * 0009 with synthetic pantries, lists and an open room with its link: nothing
+ * Migration 0012 (docs/algoritmi/condivisione.md §9) on a database stopped at
+ * 0011 with synthetic pantries, lists and an open room with its link: nothing
  * changes owner, every row is still there, the old room link still lets two
  * different people in, and running the backfill again changes nothing.
  */
@@ -40,7 +40,7 @@ beforeAll(async () => {
   cpSync(MIGRATIONS_FOLDER, oldFolder, { recursive: true });
   const journalPath = join(oldFolder, "meta", "_journal.json");
   const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: Array<{ idx: number }> };
-  journal.entries = journal.entries.filter((e) => e.idx <= 9);
+  journal.entries = journal.entries.filter((e) => e.idx <= 11);
   writeFileSync(journalPath, JSON.stringify(journal));
   await runMigrations(url, oldFolder);
 
@@ -70,7 +70,7 @@ afterAll(async () => {
   if (oldFolder) rmSync(oldFolder, { recursive: true, force: true });
 });
 
-describe("migration 0010: houses", () => {
+describe("migration 0012: houses", () => {
   it("keeps every row, with the same owner and no house", async () => {
     for (const t of TABLES) expect([t, Number((await db.unsafe(`select count(*)::int as n from ${t}`))[0]!.n)]).toEqual([t, before[t]]);
     const pantries = await db`select owner_principal_id, house_id, created_by_principal_id from pantries`;
@@ -105,7 +105,7 @@ describe("migration 0010: houses", () => {
   });
 
   it("the backfill can run again without changing anything", async () => {
-    const sqlText = readFileSync(join(MIGRATIONS_FOLDER, "0010_houses.sql"), "utf8");
+    const sqlText = readFileSync(join(MIGRATIONS_FOLDER, "0012_houses.sql"), "utf8");
     const updates = sqlText
       .split("--> statement-breakpoint")
       .map((stmt) => stmt.replace(/^--.*$/gm, "").trim())

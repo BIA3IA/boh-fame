@@ -1,5 +1,6 @@
 import { CATEGORY_LABELS, DIFFICULTY_LABELS, type SearchResult } from "@boh/contracts";
 import { Link } from "react-router";
+import { DietaryBadge } from "../../components/dietary/Dietary.tsx";
 import { Badge } from "../../components/ui/Page.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { totalTimeLabel } from "../recipes/format.ts";
@@ -76,6 +77,7 @@ export function ProposalCard({ result, index, indicative = false }: { result: Se
           <div className={styles.badges}>
             {extras ? <Badge tone={evaluation.extras.extraMin === 0 ? "success" : undefined}>{extras}</Badge> : null}
             {confirm ? <Badge tone="warning">{confirm}</Badge> : null}
+            <DietaryBadge check={recipe.dietary} />
             {evaluation.dataMode === "demo" ? <Badge tone="demo">Prezzi demo</Badge> : null}
           </div>
           {/* One name, "Cucina: <title>": a hidden span after the word was read as "Cucina : …". */}

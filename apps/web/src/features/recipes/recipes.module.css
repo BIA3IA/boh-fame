@@ -115,6 +115,9 @@
 @media (min-width: 900px) {
   .catalog {
     grid-template-columns: 280px 1fr;
+    /* The filters span both rows: without a fixed first row, a tall filter column stretches
+       both rows and leaves a hole between the search and a short list of results. */
+    grid-template-rows: auto 1fr;
     grid-template-areas: "filters search" "filters results";
     align-items: start;
   }

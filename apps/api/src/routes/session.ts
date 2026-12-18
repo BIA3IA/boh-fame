@@ -2,10 +2,13 @@ import { AuthProvider, type Me, PreferencesPatch, Preferences } from "@boh/contr
 import { schema as s } from "@boh/db";
 import { and, asc, eq, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { forgetAudioOf } from "../import/transcript.ts";
+import { transcriberFor } from "./transcripts.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { accountInfo } from "./auth.ts";
 import { loadPantryDetail } from "./pantries.ts";
 import { loadDetail } from "./recipes.ts";
+import { loadDietaryProfile } from "../dietary/service.ts";
 import { listSummaries, loadList } from "../lists/service.ts";
 import { loadContexts, toSalesContext } from "../pricing/visibility.ts";
 import { z } from "zod";
@@ -211,6 +214,8 @@ export const sessionRoutes = new Hono<AppEnv>()
       // Identity data kept for an account: provider, email, dates. The provider subject id stays server-side.
       account: await accountInfo(c.get("deps"), session.principalId),
       preferences: await loadPreferences(c.get("deps"), session.principalId),
+      // Allergies and foods not eaten: an account's only (guests have none).
+      dietary: await loadDietaryProfile(db, session.principalId),
       pantries,
       recipes,
       favorites,
@@ -227,6 +232,8 @@ export const sessionRoutes = new Hono<AppEnv>()
     await jsonBody(c, z.object({ confirm: z.literal(true) }));
     const deps = c.get("deps");
     await revokeAllSessions(deps, session.principalId);
+    // Audio still waiting at the transcriber goes first (its 2-hour sweep is the backstop).
+    await forgetAudioOf(deps.db, transcriberFor(deps), session.principalId);
     // Cascades remove sessions, preferences, private resources and, for an account,
     // its identities: the account is gone and signing in again starts from zero (spec §23.7).
     const deleted = await deps.db.delete(s.principals).where(eq(s.principals.id, session.principalId)).returning({ id: s.principals.id });

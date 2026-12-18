@@ -66,11 +66,13 @@ Cosa funziona oggi (M0–M6):
   Nascono private; con l'interruttore «Privata» spento vanno nel catalogo per tutti (un titolo
   già pubblico risponde «C'è già: apri la ricetta»).
 - **Preferiti** dell'account.
-- **Importazione da link** (`/importa`): fino a 20 link per volta, o la selezione consigliata di
-  41 classici di GialloZafferano. Le pagine si leggono in background (dati strutturati JSON-LD),
-  con avanzamento, stati in italiano semplice, nuovo tentativo e stop. Ogni ricetta arriva come
-  bozza da controllare (`/importazioni/:id`), con note su cosa non è stato letto con certezza;
-  salvata, va nel catalogo per tutti (anche senza account) e mostra sempre fonte, autore e link
+- **Importazione da link** (`/importa`): un link alla volta (l'API ne accetta fino a 20 per
+  lotto, e la selezione consigliata di 41 classici di GialloZafferano, che la pagina non offre
+  più). Sotto, gli import ancora da finire e le card delle ultime 3 ricette importate, con «Vedi
+  tutte». Le pagine si leggono in background (dati strutturati JSON-LD), con avanzamento, stati
+  in italiano semplice, nuovo tentativo e stop. Ogni ricetta arriva come bozza da controllare
+  (`/importazioni/:id`), con note su cosa non è stato letto con certezza; salvata, va nel catalogo
+  per tutti (anche senza account) e mostra sempre fonte, autore e link
   all'originale; solo chi l'ha importata la modifica o la elimina. Le foto restano sul sito
   d'origine, solo linkate. Una pagina già nel catalogo non si importa di nuovo: «C'è già: apri la
   ricetta» (o «Già nel catalogo» in un lotto). Chi reimporta una propria ricetta la cui fonte è
@@ -83,6 +85,10 @@ Cosa funziona oggi (M0–M6):
   «Condividi»). Leggiamo solo la risposta pubblica oEmbed (didascalia e autore), mai il video,
   e ne facciamo una bozza dalla didascalia; la ricetta salvata è pubblica e mostra «Da TikTok ·
   @autore · video originale». Se la didascalia non ha gli ingredienti la bozza lo dice e tiene il link.
+  Se la ricetta è detta a voce, nella revisione si può aggiungere il video salvato dal telefono
+  («La ricetta è detta nel video?»): lo ascolta whisper.cpp sulla macchina, e dopo «È questo
+  video?» le parole riempiono i campi che la didascalia lascia vuoti. Spento per ora
+  (`TRANSCRIBE_ENABLED`, `docs/deploy.md` «La voce dei video»).
 - **Scopri** (home e `/scegli`): persone, tempo, dispensa, negozio, budget e ingredienti da
   comprare, nessuno obbligatorio e ricordati nel browser. Tre proposte con le ragioni prese dai
   dati («Hai già 4 ingredienti su 5», «25 minuti totali», «Rientra nel budget stimato») e la spesa
@@ -108,6 +114,14 @@ Cosa funziona oggi (M0–M6):
   solo se richiesto, toglie dalla dispensa le quantità indicate, una volta sola anche ripetendo.
 - **Storico** (`/storico`): piatti cucinati con «Rifarei / Così così / Non rifarei» e note
   private; incluso nell'esportazione e nella cancellazione dei dati.
+- **Allergie e cibi che non mangi** (`/impostazioni#allergie`, con account): i 14 allergeni
+  del regolamento UE e fino a 30 ingredienti. Le ricette che li contengono non vengono mai
+  proposte in «Boh, scegli tu», nelle stanze e nella ruota; nel catalogo e nella ricetta hanno
+  il badge «Contiene: …» o «Da controllare» quando i dati non bastano.
+- **Boh, sceglie la ruota** (`/ruota`, anche da ospite): una ruota tutta tua, con idee scritte a
+  mano (fino a 12, salvate nel browser) e «Riempila con qualcosa che potrebbe piacermi», con lo
+  stesso modo di consigliare di Sorprendimi: tipi di piatto diversi e, con un account, più spesso
+  quello che ti è piaciuto e i preferiti, mai «Non rifarei», allergie o piatti appena cucinati.
 - **Decidiamo insieme** (`/gruppi`): stanza con un link d'invito da copiare o condividere,
   ingresso con un nome e senza account, vincoli scritti per quella stanza (dieta, ingredienti da
   evitare) visti dagli altri solo in forma aggregata, condivisione esplicita di ingredienti della
@@ -163,6 +177,8 @@ validate in `apps/api/src/config.ts`. In produzione `APP_ORIGIN` deve essere `ht
 Con M6: `TRUST_PROXY` (solo dietro un proxy che riscrive `X-Forwarded-For`, già impostato in
 `compose.prod.yml`), `RATE_LIMIT_ENABLED`, `RETENTION_ENABLED`, `PROVIDER_REFRESH_ENABLED`
 (spento; vedi `docs/deploy.md` prima di accenderlo).
+`TRANSCRIBE_ENABLED`, `TRANSCRIBER_URL` e `TRANSCRIBER_TOKEN` accendono la voce dei video TikTok
+(spenta; vedi `docs/deploy.md`, «La voce dei video»).
 
 ## Accesso con PocketID
 
@@ -259,7 +275,10 @@ pnpm test:e2e      # Playwright contro la build di produzione
 
 I test d'integrazione creano un database temporaneo per file e lo eliminano alla fine.
 Gli E2E avviano anche un finto provider OpenID (`tests/e2e/fake-oidc.mjs`, al posto di PocketID)
-e un finto TikTok oEmbed nel server di fixture: nessun test parla con servizi esterni.
+e un finto TikTok oEmbed nel server di fixture: nessun test parla con servizi esterni. La voce dei
+video si prova con il vero servizio `transcriber` e strumenti finti al posto di ffprobe, ffmpeg e
+whisper-cli (`apps/api/test/fake-media.ts`, `tests/e2e/fake-transcriber.mjs`), su file sintetici
+di pochi byte: nessun video vero, nessun modello.
 Per gli E2E: `E2E_PORT` sceglie la porta del server di prova (default 4173). Sulla box Drago
 Bianco aggiungere `PLAYWRIGHT_BROWSERS_PATH=/opt/dragobianco/playwright/browsers`; altrove
 `pnpm exec playwright install chromium`.
@@ -275,6 +294,8 @@ Per un VPS qualsiasi, il deploy usa Docker Compose (`compose.prod.yml`) con quat
 - PostgreSQL;
 - Caddy, che si occupa dell'HTTPS automatico;
 - i backup notturni del database.
+
+Un quinto, `transcriber` (la stessa immagine), parte solo con la voce dei video accesa.
 
 ```sh
 cp deploy/env.prod.example .env   # dominio e password del database

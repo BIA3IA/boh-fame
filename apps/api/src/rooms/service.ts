@@ -1,14 +1,14 @@
 import { QuoteRecipeInput, RoomConstraints, RoomSettings, type RoomState } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
 import { isPublicVisibility } from "@boh/contracts";
-import { planRecalculation, unionConstraints, type CompatibilityRecipe, type EngineLot, type RoomConstraintSet } from "@boh/domain";
+import { planRecalculation, unionConstraints, type EngineLot, type RoomConstraintSet } from "@boh/domain";
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
 import { AppError, notFound } from "../http/errors.ts";
 import type { Deps } from "../http/env.ts";
 import { applyPlan, computeProposal, existingOf, listContext, recipeItemValues, writeSelections } from "../lists/service.ts";
-import { loadEngineLines, type RoomEvaluation } from "../pricing/quote-service.ts";
+import type { RoomEvaluation } from "../pricing/quote-service.ts";
 import { dec } from "../pricing/visibility.ts";
 import { inviteHash, newInviteToken, validInvite } from "../sharing/invites.ts";
 
@@ -245,32 +245,12 @@ export async function recipeCards(db: Db, versionIds: string[]) {
   return out;
 }
 
-/** Lines, ingredient keys and diet attributes of some revisions, for compatibility (spec §9.7). */
-export async function compatibilityData(db: Db, versionIds: string[]): Promise<Map<string, CompatibilityRecipe>> {
-  const out = new Map<string, CompatibilityRecipe>();
-  if (versionIds.length === 0) return out;
-  const lines = await loadEngineLines(db, versionIds);
-  const ingredientIds = [...new Set([...lines.values()].flatMap((ls) => ls.map((l) => l.ingredientId)).filter((x): x is string => x !== null))];
-  const keys = ingredientIds.length ? await db.select({ id: s.ingredients.id, key: s.ingredients.key }).from(s.ingredients).where(inArray(s.ingredients.id, ingredientIds)) : [];
-  const keyOf = new Map(keys.map((k) => [k.id, k.key]));
-  const attrs = await db
-    .select({ v: s.recipeVersionTags.recipeVersionId, slug: s.tags.slug })
-    .from(s.recipeVersionTags)
-    .innerJoin(s.tags, eq(s.tags.id, s.recipeVersionTags.tagId))
-    .where(and(inArray(s.recipeVersionTags.recipeVersionId, versionIds), eq(s.tags.type, "attribute")));
-  for (const v of versionIds) {
-    out.set(v, {
-      attributes: attrs.filter((a) => a.v === v).map((a) => a.slug),
-      lines: (lines.get(v) ?? []).map((l) => ({
-        ingredientId: l.ingredientId,
-        ingredientKey: l.ingredientId ? (keyOf.get(l.ingredientId) ?? null) : null,
-        name: l.ingredientName ?? l.name,
-        optional: l.optional,
-        alternativeGroup: l.alternativeGroup,
-      })),
-    });
-  }
-  return out;
+export { compatibilityData } from "../dietary/service.ts";
+
+/** Names of excluded ingredients, to recognise them in unrecognised recipe lines too. */
+export async function excludedNames(db: Db, constraints: RoomConstraintSet): Promise<Array<{ id: string; name: string }>> {
+  if (constraints.excludedIngredientIds.length === 0) return [];
+  return db.select({ id: s.ingredients.id, name: s.ingredients.canonicalName }).from(s.ingredients).where(inArray(s.ingredients.id, constraints.excludedIngredientIds));
 }
 
 /** Portions follow the room's diners when the recipe's yield is in people (never pieces → people). */
