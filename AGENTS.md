@@ -29,9 +29,10 @@ Run them before pushing a milestone. `pnpm build` must precede `test:e2e` (it ru
 ## Conventions
 
 - Conventional commits: `feat: …`, `fix(scope): …`, `chore: …`.
-- Workflow (owner's explicit choice for this repo, 2026-12-16): work directly on `main`, commit
-  small coherent steps often and push each one. No feature branches or PRs. Never force-push or
-  rewrite pushed history; keep every pushed commit typechecking and its tests green.
+- Workflow: branches and pull requests; the owner merges. Since 2026-12-18 every push to `main`
+  deploys to production (`bohfame.bia3ia.com`, `docs/deploy.md`), so committing straight to
+  `main`, as before, would publish unreviewed code. Never force-push or rewrite pushed history;
+  keep every commit typechecking and its tests green.
 - Layout: `apps/web`, `apps/api`, `packages/{contracts,domain,db}`. `packages/domain` must not
   import React, the ORM, or HTTP clients.
 - Contracts first: request/response shapes live in `packages/contracts` (Zod) and are shared.
