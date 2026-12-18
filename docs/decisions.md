@@ -1284,3 +1284,70 @@ dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un v
   del marchio (parole in melanzana, punteggiatura in zucca, `Phrase` in
   `components/ui/Logo.tsx`). Per ora solo nella card «Com'è andata?»: il chip così così si legge
   «Kind of» e il sottotitolo è «I mean, dicci tu.». Lo storico continua a dire «Così così».
+
+## Case condivise: prima versione (18/12/2026, issue #43)
+
+Il progetto è `docs/algoritmi/condivisione.md`. La proprietaria ha delegato le domande del §14 e
+le scelte prese il 18/12/2026 sono queste:
+
+- fino a **5 case per persona**, con un selettore («Mie · Casa Milano · …»);
+- **6 persone per casa** (`HOUSE_MAX_MEMBERS`, configurabile come i 12 delle stanze);
+- dentro la casa **tutti cambiano tutto** quello che è della casa;
+- gli **inviti** li creano gli amministratori; l'interruttore «Anche gli altri possono invitare»
+  parte spento; un link vale **un uso** se non si sceglie altro (fino a 5);
+- gli **amministratori sono tutti uguali** e non si resta mai a zero: se non ce n'è nessuno
+  attivo, gestisce la casa il membro attivo entrato per primo;
+- chi entra **vede il passato** della casa, mai il personale degli altri;
+- **allergie**: dire chiaramente che chi vive con te può dedurle; un interruttore personale per
+  mostrarle; l'avviso «Qualcuno a tavola non può mangiarla» solo con almeno altre due persone a
+  tavola;
+- le esigenze degli **ospiti a tavola** le vede solo chi le scrive e si cancellano 7 giorni dopo
+  il pasto;
+- chi **cancella l'account** lascia alla casa le righe che ha scritto, senza nome; la sua
+  esportazione contiene solo le sue righe;
+- dispense e liste personali si possono **portare in casa**; tornano indietro solo **copiandole**;
+- l'**ultima persona** che esce elimina la casa dopo una conferma;
+- la lista di casa si aggiorna **ogni 4 s** (polling con ETag), niente SSE;
+- il **ponte stanza → casa** non è in questa versione.
+
+### Cosa c'è in questa versione
+
+Il passo 2 e il passo 3 del §13: case, membri, ruoli, inviti, uscire e togliere, dispense e liste
+di casa con il filtro d'accesso comune, «Porta in casa» e «Copia tra le mie», spunte con nome e
+contatore proprio, coda delle spunte senza rete, cancellazione e pulizia. Il calendario è #29.
+
+### Dove ci si scosta dal documento
+
+- **Niente `rooms.house_id` e niente `house_recipe_shares`.** Servono al ponte stanza → casa e
+  alle ricette condivise con la casa, che arrivano con il calendario. Le colonne si aggiungeranno
+  con la loro migrazione. Finché non c'è la condivisione delle ricette, una lista di casa
+  calcolata con una ricetta privata di Anna si legge da tutti (il titolo è salvato nella lista),
+  ma se la ricalcola Marco la ricetta non gli è visibile e il ricalcolo risponde 404.
+- **Allergie e ospiti a tavola rimandati.** Le esigenze alimentari (#24) non sono ancora nel
+  codice, e gli ospiti a tavola sono dei pasti del calendario. L'anteprima dell'invito dice già
+  «chi vive con te può dedurle dalle ricette escluse»; l'interruttore personale e l'avviso
+  «Qualcuno a tavola non può mangiarla» (con almeno altre due persone a tavola) arrivano con #24
+  e #29.
+- **Due colonne in più.** `house_members.invited_by_member_id` serve a scrivere «entrato con il
+  link di Giulia» anche dopo che il link è stato revocato o pulito (§5.2 lo chiede, la tabella del
+  §3.4 non lo elencava). `shopping_lists.notice` tiene la riga «Calcolata con la dispensa di una
+  casa da cui sei uscita» (§6.2).
+- **Eliminare una dispensa di casa** segue la regola delle liste: per sempre solo chi gestisce la
+  casa o chi l'ha creata; gli altri ricevono 403. Il documento lo diceva solo per le liste.
+- **Le rotte.** `GET /pantries` e `GET /shopping-lists` restano «le mie», come prima; quelle di
+  una casa sono `GET /houses/:id/pantries` e `GET /houses/:id/shopping-lists` (e `POST` per
+  crearne). Le rotte di una singola dispensa o lista (`/pantries/:id`, `/shopping-lists/:id`)
+  valgono per tutte e due grazie al filtro comune.
+- **Un id malformato nel corpo** (per esempio `houseId` in «Porta in casa») risponde 422 come nel
+  resto dell'API; nel percorso risponde 404, come chiede il §12.
+- **Due amministratori che si tolgono il ruolo a vicenda.** Il lock sulla casa li mette in fila:
+  il primo riesce, il secondo non è più amministratore e riceve 403. Quando invece ognuno toglie il
+  ruolo a sé stesso, il secondo riceve 409 «Resteresti senza nessuno che gestisce la casa». In
+  tutti e due i casi resta un amministratore.
+- **Uscire da gestore implicito** (nessun amministratore, ero il primo entrato): non serve
+  scegliere un successore, perché il prossimo membro entrato per primo gestisce da solo; se lo si
+  sceglie, diventa amministratore.
+- **Al più 20 link validi per casa**: abbastanza per qualunque casa vera, un limite contro gli
+  abusi.
+- **La migrazione si chiama `0009_houses`**: altre PR aperte aggiungono una `0009`; al momento
+  dell'unione una delle due andrà rinumerata.
