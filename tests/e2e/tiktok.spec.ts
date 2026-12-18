@@ -30,8 +30,10 @@ test("TikTok link → draft from the caption → public recipe crediting the vid
 
   await page.getByRole("button", { name: "Salva nel catalogo" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /Crema al caffè/ })).toBeVisible();
-  await expect(page.getByText(/Da TikTok · @cuoca\.e2e · importata da te/)).toBeVisible();
+  // Source and author under the title; the video's link in «Fonte e crediti», at the end.
+  await expect(page.getByText("Da TikTok · @cuoca.e2e · importata da te", { exact: true })).toBeVisible();
   await expect(page.getByText("Pubblica", { exact: true })).toBeVisible();
-  // The link to the video sits in «Fonte e crediti», not in the line under the title.
-  await expect(page.getByRole("link", { name: "Guarda il video originale" })).toHaveAttribute("href", VIDEO);
+  const credits = page.getByRole("region", { name: "Fonte e crediti" });
+  await expect(credits).toContainText("Letta dalla didascalia di un video di TikTok, di @cuoca.e2e.");
+  await expect(credits.getByRole("link", { name: "Guarda il video originale", exact: true })).toHaveAttribute("href", VIDEO);
 });

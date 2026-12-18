@@ -115,6 +115,10 @@ describe("own recipes: «Rendila pubblica» or «Tienila per te»", () => {
     const back = await bob.req("PUT", `/recipes/${mine.json.id}/visibility`, { expectedVersion: 1, visibility: "private" });
     expect(back.json).toMatchObject({ visibility: "private", version: 2 });
     expect((await alice.req("GET", `/recipes/${mine.json.id}`)).status).toBe(404);
+    // Already private: nothing changes, not even the version, and a repeated switch is no conflict.
+    const again = await bob.req("PUT", `/recipes/${mine.json.id}/visibility`, { expectedVersion: 1, visibility: "private" });
+    expect(again.status).toBe(200);
+    expect(again.json).toMatchObject({ visibility: "private", version: 2 });
 
     // Same title as a public recipe: refused when going public.
     await alice.req("POST", "/recipes", { ...ownRecipe("Torta dell'interruttore"), visibility: "public" });
@@ -122,6 +126,10 @@ describe("own recipes: «Rendila pubblica» or «Tienila per te»", () => {
     const dup = await bob.req("PUT", `/recipes/${copy.json.id}/visibility`, { expectedVersion: 0, visibility: "public" });
     expect(dup.status).toBe(409);
     expect(dup.json.error.code).toBe("DUPLICATE_RECIPE");
+    // A stale request says so before the title check: reloading is what helps.
+    const stale = await bob.req("PUT", `/recipes/${copy.json.id}/visibility`, { expectedVersion: 7, visibility: "public" });
+    expect(stale.status).toBe(409);
+    expect(stale.json.error.code).toBe("VERSION_CONFLICT");
 
     // Someone else's recipe: read-only (public) or not found (private).
     const alices = ((await alice.req("GET", "/recipes?q=interruttore&mine=true")).json as RecipeList).items[0]!;
