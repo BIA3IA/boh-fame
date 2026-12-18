@@ -1609,3 +1609,29 @@ si può cambiare**:
   (`LIMITS.barcodeLookups`). La spec (§23.6) non prevede un limite per questa azione.
 
 Non c'è ancora codice: l'ordine dei lavori è nell'appendice del documento.
+
+## Il frigo che si svuota (18/12/2026)
+
+Progetto dell'issue #41, prima del codice: [`algoritmi/frigo.md`](algoritmi/frigo.md). Serve a
+«Da ricomprare» (#30) e alla dispensa (#33); usa il catalogo degli alimenti (#38) e la casa
+condivisa (#43).
+
+- **Il modello**: la dispensa contiene solo fatti (spesa, ricetta cucinata, «Finito», correzione,
+  «Buttato», risposte). Le stime di quanto resta e di quando finisce si calcolano dagli eventi, si
+  mostrano come «stima» con la loro fiducia, e non cambiano mai la dispensa. Una quantità
+  sconosciuta resta sconosciuta.
+- **Le domande aperte** (§12 del documento) le ha decise l'agente il 18/12/2026, **su delega della
+  proprietaria**. Si possono ancora cambiare:
+  - al massimo una domanda al giorno per persona, solo dentro l'app;
+  - prima «Sta finendo» e «Da ricomprare»; le scadenze nella stessa prima versione, ma solo come
+    date proposte che si confermano;
+  - nessuna notifica fuori dall'app (spec §3.2);
+  - il ritmo impara dai cicli di cui si conosce la fine, non dai soli intervalli tra acquisti;
+  - una stima non cambia mai la dispensa, e una scorta con quantità sconosciuta non entra mai da
+    sola in «Da ricomprare»;
+  - la data proposta è la più prudente del catalogo; quella stampata vince;
+  - nella lista sono già selezionate solo le voci da un fatto o da una stima con fiducia alta.
+- «Sta finendo» per stima e le domande «in bilico» si accendono solo quando la simulazione del §9
+  raggiunge gli obiettivi; le parti fatte solo di fatti (eventi, «Da ricomprare» da finito o sotto
+  soglia, date proposte) non aspettano. Ogni passo dell'implementazione aggiunge qui la sua voce, con i valori
+  regolati e gli scostamenti dal documento.
