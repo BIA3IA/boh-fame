@@ -1,5 +1,5 @@
 /*
- * Home: headline and five equal orange buttons to start from; the recipe of the day
+ * Home: headline and five equal orange buttons to start from (one row, then two by two); the recipe of the day
  * beside it; more ideas for today in a carousel; the plum band for group play. Fewer things
  * to click than a list of rows, and no empty column on desktop (docs/design.md, rules 5–9).
  */
@@ -38,7 +38,7 @@
 }
 
 /* The ways in: five buttons of the same size and colour, none less important than the
-   others (the owner's choice; docs/decisions.md). One column, as wide as the slogan. */
+   others (the owner's choice; docs/decisions.md). The first takes a row, the others two by two. */
 .starts {
   list-style: none;
   margin: var(--space-2) 0 0;
@@ -84,6 +84,7 @@
 
 .startLabel {
   flex: 1;
+  min-width: 0;
 }
 
 .startArrow {
@@ -248,7 +249,6 @@
   .starts > li:not(:first-child) .start {
     gap: var(--space-2);
     padding: var(--space-2) var(--space-3);
-    font-size: 1rem;
   }
 
   .starts > li:not(:first-child) .startArrow {
