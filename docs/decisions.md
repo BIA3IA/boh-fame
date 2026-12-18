@@ -1643,3 +1643,47 @@ indirizzo e id OSM dei negozi scelti restano in `stores`, con l'attribuzione «�
 contributors» dove si mostrano. Non li ridistribuiamo come database; se mai lo facessimo, con
 licenza ODbL. Dettagli in `docs/sources.md`, «openstreetmap». Stessa lettura («Produced Work»
 con l'attribuzione) per le stime che usano Open Prices, che era rimasta aperta.
+
+## Importare le ricette (18/12/2026)
+
+Progetto per l'issue #44, prima del codice: [algoritmi/import.md](algoritmi/import.md). Già
+scelto dalla proprietaria: per TikTok il video lo carica l'utente insieme al link, senza `yt-dlp` e
+senza scaricare niente da TikTok; il server estrae l'audio, lo trascrive con whisper.cpp sulla
+macchina, unisce trascrizione e didascalia, poi cancella video e audio.
+
+Le altre domande le ha decise l'agente su delega della proprietaria, scegliendo l'opzione più
+prudente: sono nel §12 del documento, ognuna «decisa su delega della proprietaria, 18/12/2026, si
+può cambiare». In breve:
+
+- **siti**: JSON-LD, poi microdata, poi selettori per sito solo se servono, poi un'AI solo per le
+  fonti con `sendToAIAllowed` (mai GialloZafferano), poi solo titolo e immagine. I siti fuori dal
+  registro non si aprono;
+- **segnalibro**: privato e fuori dal catalogo finché non scrivi la ricetta. È uno scostamento
+  dalla regola «gli import salvati sono pubblici», perché un segnalibro non ha ingredienti;
+- **tanti link**: fino a 20 in un riquadro secondario sotto il campo per un link solo (PR #55),
+  con un resoconto per riga e nessun «Salva tutte»;
+- **righe**: solo il lettore a regole di `alimenti.md`; ogni numero scritto da un'AI deve stare
+  nel testo di partenza;
+- **tag**: la categoria è obbligatoria per salvare un import;
+- **whisper**: modello `small`, in un servizio a parte senza rete esterna, 1 thread con peso
+  basso, una trascrizione alla volta in un secondo lavoratore dei job. Il video (fino a 100 MB e
+  3 minuti) si aggiunge nella revisione di una bozza TikTok, dopo il link; 10 al giorno per
+  account. Spento finché la prova non è rifatta su Drago Nero. Vince la didascalia; un numero
+  sentito non è mai confermato da solo. La trascrizione resta solo nella bozza;
+- **diritti**: una ricetta fatta dalle parole dette è pubblica come le altre da TikTok, con autore
+  e link; la trascrizione intera non si pubblica mai.
+
+Scostamenti, spiegati nel §12 del documento:
+
+- **dalla spec §8.4**: l'AI che legge la pagina va oltre «niente tentativi di ricostruire a caso
+  una ricetta». È spenta finché una fonte non la permette, e ogni suo numero si controlla;
+- **dalla spec §8.5**: per salvare un import serve la categoria;
+- **da «Ricette pubbliche»**: il segnalibro è privato;
+- **da «Import da TikTok»** (17/12/2026) e dalla voce TikTok di `docs/sources.md`: da TikTok non
+  scarichiamo ancora niente, ma il server tiene per pochi secondi il video che carichi tu e per al
+  massimo 2 ore il suo audio. `sources.md` si aggiorna con il codice.
+
+La prova di whisper.cpp (v1.9.6), su un audio sintetico di 57 secondi fatto con una voce
+artificiale, su Drago Bianco: `small` impiega 32 s con 2 thread (60 s con 1), usa 0,84 GB e trova tutti i
+12 dati della ricetta; `large-v3-turbo` q5_0 scrive quasi senza errori ma è 3,5 volte più lento.
+I numeri sono nel §8 del documento.
