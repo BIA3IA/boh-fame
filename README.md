@@ -83,7 +83,9 @@ Cosa funziona oggi (M0–M6):
   comprare, nessuno obbligatorio e ricordati nel browser. Tre proposte con le ragioni prese dai
   dati («Hai già 4 ingredienti su 5», «25 minuti totali», «Rientra nel budget stimato») e la spesa
   mancante etichettata; preset combinabili «Svuota frigo», «Zero sbatti», «Ho un budget»,
-  «Veloce»; «Altre idee» e «Sorprendimi» senza ripetizioni finché ci sono alternative; risultati
+  «Veloce»; «Altre idee» e «Sorprendimi» che non finiscono mai (finito il giro ne comincia
+  un altro) e, per chi ha un account, un «Sorprendimi» che tiene conto di cosa ti è piaciuto, dei
+  preferiti e di cosa hai mangiato negli ultimi giorni; risultati
   indicativi in un blocco separato con cosa non si può verificare; nessun allargamento automatico
   dei filtri, ma proposte esplicite per farlo. Tornando da una ricetta le proposte sono le stesse.
 - **Costo sulle card del catalogo**: una richiesta per pagina (`/recipe-estimates`), mai una per
