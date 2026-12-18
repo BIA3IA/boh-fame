@@ -170,7 +170,8 @@ test("AC-31: Sorprendimi keeps the filters, does not repeat within a round and n
     const cards = await proposals(page).evaluateAll((lis) => lis.map((li) => [li.querySelector("a")?.getAttribute("href") ?? "", li.querySelector("p")?.textContent ?? ""]));
     const ids = cards.map(([href]) => href!.split("?")[0]!);
     const only = await onlyOnes.isVisible();
-    if (await restarted.isVisible()) {
+    const restartedNow = await restarted.isVisible();
+    if (restartedNow) {
       // A new round: what was left of the old one, then the start of the new one.
       rounds++;
       seen = new Set(ids);
@@ -178,8 +179,12 @@ test("AC-31: Sorprendimi keeps the filters, does not repeat within a round and n
       for (const id of ids) expect(seen.has(id), `${id} proposed twice in a round`).toBe(false);
       for (const id of ids) seen.add(id);
     }
-    // Every page differs from the one before, unless there are no others.
-    if (!only) for (const id of ids) expect(previous).not.toContain(id);
+    // Every page differs from the one before, unless there are no others. Inside a round no
+    // card comes back; a page that starts a new round may keep some when the pool is small.
+    if (!only) {
+      expect([...ids].sort().join()).not.toBe([...previous].sort().join());
+      if (!restartedNow) for (const id of ids) expect(previous).not.toContain(id);
+    }
     previous = ids;
     for (const [, meta] of cards) {
       // Zero sbatti: every card is easy and within 30 minutes.
