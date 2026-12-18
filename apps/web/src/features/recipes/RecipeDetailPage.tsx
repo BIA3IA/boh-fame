@@ -141,7 +141,9 @@ function FavoriteHeart({ r }: { r: RecipeDetail }) {
       await ensureGuestSession();
       await api(`/favorites/${r.id}`, { method: on ? "PUT" : "DELETE" });
     },
-    onSuccess: () => {
+    onSuccess: (_, on) => {
+      // Every cached revision of this recipe says it at once, so the heart does not flicker back.
+      qc.setQueriesData<RecipeDetail>({ queryKey: ["recipes", "detail", r.id] }, (d) => (d ? { ...d, isFavorite: on } : d));
       void qc.invalidateQueries({ queryKey: queryKeys.recipes });
       void qc.invalidateQueries({ queryKey: queryKeys.me });
     },
