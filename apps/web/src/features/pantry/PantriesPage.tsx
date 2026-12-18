@@ -13,11 +13,14 @@ import { usePreference } from "../../lib/preferences.ts";
 import f from "../forms.module.css";
 import styles from "./pantry.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
+import { houseKeys, housePantriesQuery, useScope } from "../houses/data.ts";
+import { ScopePicker } from "../houses/ScopePicker.tsx";
 
 export const GUEST_NOTICE =
   "Sei ospite: cerchi ricette, vedi i costi nei negozi pubblici e giochi nei gruppi da questo browser. Dispense, liste, preferiti e ricette tue servono un account.";
 
-function NewPantryForm({ first, onCreated }: { first: boolean; onCreated: (p: PantrySummary) => void }) {
+/** `houseId`: a pantry of that house, which every member sees and changes (§6.1). */
+function NewPantryForm({ first, houseId = null, onCreated }: { first: boolean; houseId?: string | null; onCreated: (p: PantrySummary) => void }) {
   const qc = useQueryClient();
   const [name, setName] = useState(first ? "Casa" : "");
   const inputId = useId();
@@ -28,12 +31,12 @@ function NewPantryForm({ first, onCreated }: { first: boolean; onCreated: (p: Pa
   const create = useMutation({
     mutationFn: async (pantryName: string) => {
       await ensureGuestSession();
-      return api<PantrySummary>("/pantries", { method: "POST", body: { name: pantryName }, idempotencyKey: intentKey.current });
+      return api<PantrySummary>(houseId ? `/houses/${houseId}/pantries` : "/pantries", { method: "POST", body: { name: pantryName }, idempotencyKey: intentKey.current });
     },
     onSuccess: (created) => {
       setName("");
       intentKey.current = newIdempotencyKey();
-      void qc.invalidateQueries({ queryKey: queryKeys.pantries });
+      void qc.invalidateQueries({ queryKey: houseId ? houseKeys.pantries(houseId) : queryKeys.pantries });
       void qc.invalidateQueries({ queryKey: queryKeys.me });
       onCreated(created);
     },
@@ -76,7 +79,11 @@ function NewPantryForm({ first, onCreated }: { first: boolean; onCreated: (p: Pa
 }
 
 function PantriesPageContent() {
-  const pantries = useQuery(pantriesQuery);
+  const { scope, houses, setScope, ready } = useScope();
+  const house = scope.kind === "house" ? scope.house : null;
+  const mine = useQuery({ ...pantriesQuery, enabled: ready && !house });
+  const ofHouse = useQuery({ ...housePantriesQuery(house?.id ?? ""), enabled: house !== null });
+  const pantries = house ? ofHouse : mine;
   const [activeId, setActiveId] = usePreference("pantryId");
   const navigate = useNavigate();
   // A new pantry opens straight away, and the first one is the one the shopping uses.
@@ -89,16 +96,24 @@ function PantriesPageContent() {
   return (
     <>
       <PageHeader title="Boh, dispensa" lead="Quello che hai già in casa: quando ti facciamo la lista della spesa, non te lo facciamo ricomprare." />
+      <ScopePicker scope={scope} houses={houses} onChange={setScope} label="Di chi sono le dispense" />
 
-      {pantries.isPending ? (
+      {!ready || pantries.isPending ? (
         <Loading />
       ) : pantries.isError ? (
         <ErrorState error={pantries.error} onRetry={() => void pantries.refetch()} />
       ) : pantries.data.length === 0 ? (
-        <Empty title="Ancora nessuna dispensa" art="pantry">
-          <p>Creane una e segna cosa hai: anche solo «ce l'ho», senza quantità.</p>
-          <NewPantryForm first onCreated={opened} />
-        </Empty>
+        house ? (
+          <Empty title={`${house.name} non ha ancora una dispensa`} art="pantry">
+            <p>Creane una qui, e chi è in casa la vede e la aggiorna. Oppure apri una delle tue e premi «Porta in casa».</p>
+            <NewPantryForm key={house.id} first houseId={house.id} onCreated={opened} />
+          </Empty>
+        ) : (
+          <Empty title="Ancora nessuna dispensa" art="pantry">
+            <p>Creane una e segna cosa hai: anche solo «ce l'ho», senza quantità.</p>
+            <NewPantryForm first onCreated={opened} />
+          </Empty>
+        )
       ) : (
         <>
           <ul className={styles.pantryList} aria-label="Dispense">
@@ -123,12 +138,16 @@ function PantriesPageContent() {
             <summary>
               <Icon as={Plus} size={18} /> Cucini anche altrove? Aggiungi un'altra dispensa
             </summary>
-            <NewPantryForm first={false} onCreated={opened} />
+            <NewPantryForm key={house?.id ?? "me"} first={false} houseId={house?.id ?? null} onCreated={opened} />
           </details>
         </>
       )}
 
-      <p className={f.notice}>Le dispense sono legate al tuo account: le ritrovi su ogni dispositivo in cui accedi.</p>
+      <p className={f.notice}>
+        {house
+          ? `Le dispense di ${house.name} le vedono e le aggiornano tutte le persone della casa. Le tue personali restano solo tue.`
+          : "Le dispense sono legate al tuo account: le ritrovi su ogni dispositivo in cui accedi."}
+      </p>
     </>
   );
 }

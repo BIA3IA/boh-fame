@@ -7,6 +7,7 @@ import { Stepper } from "../../components/ui/Controls.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
+import { usePantryOptions } from "../houses/data.ts";
 import { useResolvedPlaces } from "../decide/resolved.ts";
 import { cap } from "../../lib/text.ts";
 import f from "../forms.module.css";
@@ -128,6 +129,8 @@ function Preview({
 export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: ShoppingList; pendingAdd: PendingAdd | null; onAddConsumed: () => void }) {
   const qc = useQueryClient();
   const places = useResolvedPlaces();
+  // A house list uses only its house's pantries; a personal one any of the person's (§7.4).
+  const pantryOptions = usePantryOptions(list.owner);
   const base = fromList(list);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [preview, setPreview] = useState<Recalculation | null>(null);
@@ -246,7 +249,7 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
           label="Dispensa"
           value={current.pantryId ?? ""}
           onChange={(v) => edit((d) => ({ ...d, pantryId: v || null }))}
-          options={[{ value: "", label: "Nessuna: compro tutto" }, ...places.pantries.map((p) => ({ value: p.id, label: p.name }))]}
+          options={[{ value: "", label: "Nessuna: compro tutto" }, ...pantryOptions]}
         />
       </div>
 

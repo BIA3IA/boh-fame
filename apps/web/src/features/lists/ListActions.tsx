@@ -9,6 +9,7 @@ import { ensureGuestSession, listsQuery, queryKeys } from "../../lib/queries.ts"
 import { SignInPanel } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
 import { useResolvedPlaces } from "../decide/resolved.ts";
+import { houseKeys, housesQuery } from "../houses/data.ts";
 import type { IngredientChoices } from "../recipes/IngredientList.tsx";
 import f from "../forms.module.css";
 import type { PendingAdd } from "./RecipesEditor.tsx";
@@ -55,15 +56,23 @@ function AccountListActions({ recipe, target, choices, quiet = false }: { recipe
   const active = (lists.data ?? []).filter((l) => l.status === "active");
   const [picking, setPicking] = useState(false);
   const [listId, setListId] = useState("");
+  // «Per me» or «Per Casa Milano» (docs/algoritmi/condivisione.md §4): only with houses.
+  const houses = useQuery(housesQuery);
+  const [forHouse, setForHouse] = useState("");
+  const house = houses.data?.items.find((h) => h.id === forHouse) ?? null;
   const key = useRef(newIdempotencyKey());
   const input = recipeInput(recipe, target, choices);
+  // A house list may use only a pantry of that house (§7.4): the one in use if it is the house's,
+  // else the house's only pantry, else none.
+  const housePantries = places.pantries.filter((p) => house && p.houseId === house.id);
+  const pantryId = house ? (housePantries.find((p) => p.id === places.pantryId)?.id ?? (housePantries.length === 1 ? housePantries[0]!.id : null)) : places.pantryId;
 
   const create = useMutation({
     mutationFn: async () => {
       await ensureGuestSession();
-      return api<ShoppingList>("/shopping-lists", {
+      return api<ShoppingList>(house ? `/houses/${house.id}/shopping-lists` : "/shopping-lists", {
         method: "POST",
-        body: { recipes: [input], pantryId: places.pantryId, salesContextId: places.salesContextId, loyaltyEligibility: places.loyalty },
+        body: { recipes: [input], pantryId, salesContextId: places.salesContextId, loyaltyEligibility: places.loyalty },
         idempotencyKey: key.current,
       });
     },
@@ -71,6 +80,7 @@ function AccountListActions({ recipe, target, choices, quiet = false }: { recipe
       key.current = newIdempotencyKey();
       qc.setQueryData(queryKeys.list(list.id), list);
       void qc.invalidateQueries({ queryKey: queryKeys.lists, exact: true });
+      if (house) void qc.invalidateQueries({ queryKey: houseKeys.lists(house.id) });
       void qc.invalidateQueries({ queryKey: queryKeys.me });
       void navigate(`/liste/${list.id}`);
     },
@@ -89,6 +99,18 @@ function AccountListActions({ recipe, target, choices, quiet = false }: { recipe
 
   return (
     <div className={styles.listActions}>
+      {(houses.data?.items.length ?? 0) > 0 ? (
+        <Select
+          label="Per chi è la lista"
+          className={styles.forWhom}
+          value={forHouse}
+          onChange={(v) => {
+            setForHouse(v);
+            key.current = newIdempotencyKey();
+          }}
+          options={[{ value: "", label: "Per me" }, ...houses.data!.items.map((h) => ({ value: h.id, label: `Per ${h.name}` }))]}
+        />
+      ) : null}
       <Button variant={quiet ? "secondary" : "primary"} size={quiet ? "large" : "normal"} onClick={() => create.mutate()} disabled={create.isPending || !recipe.capabilities.canEstimateCost}>
         {create.isPending ? "Creo la lista…" : "Crea la lista della spesa"}
       </Button>

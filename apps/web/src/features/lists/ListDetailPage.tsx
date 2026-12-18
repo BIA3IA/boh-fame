@@ -1,7 +1,7 @@
 import { type Department, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { useEffect, useId, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
@@ -9,7 +9,7 @@ import { Select } from "../../components/ui/Select.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useOnline } from "../../lib/online.ts";
-import { listQuery, queryKeys } from "../../lib/queries.ts";
+import { listQuery, meQuery, queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
@@ -19,57 +19,9 @@ import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
 import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "./text.ts";
 import styles from "./lists.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
-
-/**
- * Ticks are optimistic but never claimed as saved (spec §15.5): a failed one
- * stays pending on this page and is sent again when the connection returns.
- */
-function useChecks(list: ShoppingList | undefined) {
-  const qc = useQueryClient();
-  const online = useOnline();
-  const [pending, setPending] = useState<Record<string, boolean>>({});
-  const [error, setError] = useState<string | null>(null);
-  const inFlight = useRef(new Set<string>());
-
-  const send = useCallback(
-    async (itemId: string, checked: boolean) => {
-      if (!list || inFlight.current.has(itemId)) return;
-      inFlight.current.add(itemId);
-      try {
-        const item = await api<ShoppingItem>(`/shopping-lists/${list.id}/items/${itemId}/check`, { method: "PUT", body: { checked } });
-        qc.setQueryData<ShoppingList>(queryKeys.list(list.id), (old) => (old ? { ...old, items: old.items.map((i) => (i.id === item.id ? item : i)) } : old));
-        void qc.invalidateQueries({ queryKey: queryKeys.lists, exact: true });
-        setPending((p) => {
-          if (p[itemId] !== checked) return p; // changed again meanwhile: keep the newer intent
-          const { [itemId]: _, ...rest } = p;
-          return rest;
-        });
-      } catch (err) {
-        if (!(err instanceof ApiError && err.code === "NETWORK")) {
-          setPending(({ [itemId]: _, ...rest }) => rest);
-          setError(err instanceof Error ? err.message : "Non siamo riusciti a salvare la spunta.");
-        }
-      } finally {
-        inFlight.current.delete(itemId);
-      }
-    },
-    [list, qc],
-  );
-
-  const check = (itemId: string, checked: boolean) => {
-    setError(null);
-    setPending((p) => ({ ...p, [itemId]: checked }));
-    if (online) void send(itemId, checked);
-  };
-
-  // Back online (or a retry finished): send what is still pending.
-  useEffect(() => {
-    if (!online) return;
-    for (const [id, checked] of Object.entries(pending)) if (!inFlight.current.has(id)) void send(id, checked);
-  }, [online, pending, send]);
-
-  return { pending, check, error };
-}
+import { authorLabel, housePoll, LIST_NOTICES, LIST_POLL_MS } from "../houses/data.ts";
+import { CopyToMine, MoveToHouse } from "../houses/MoveCopy.tsx";
+import { type CheckConflict, useChecks } from "./useChecks.ts";
 
 function AddManual({ list }: { list: ShoppingList }) {
   const qc = useQueryClient();
@@ -133,8 +85,15 @@ function ListDetailPageContent() {
   const location = useLocation();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const list = useQuery(listQuery(listId));
-  const { pending, check, error: checkError } = useChecks(list.data);
+  const me = useQuery(meQuery);
+  // A house list follows the others every 4 s while the tab is visible (§10.2); a personal one does not.
+  const list = useQuery({ ...listQuery(listId), refetchInterval: housePoll(LIST_POLL_MS), refetchIntervalInBackground: false, refetchOnWindowFocus: true });
+  const { queue, check, error: checkError, conflicts, reapply, dismiss, forget } = useChecks(list.data, me.data?.principalId ?? null, listId);
+  const notFound = list.error instanceof ApiError && (list.error.status === 404 || list.error.status === 401);
+  useEffect(() => {
+    // Left the house, or the list is gone: its queued ticks have nowhere to go (A.6).
+    if (notFound) forget();
+  }, [notFound, forget]);
   const [copied, setCopied] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState("");
@@ -175,17 +134,18 @@ function ListDetailPageContent() {
   });
 
   if (list.isPending) return <Loading />;
-  if (list.isError) {
-    if (list.error instanceof ApiError && (list.error.status === 404 || list.error.status === 401)) return <NotFoundPage />;
+  if (list.isError && !list.data) {
+    if (notFound) return <NotFoundPage />;
     return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   }
   const l = list.data;
-  const isChecked = (i: ShoppingItem) => (i.id in pending ? pending[i.id]! : i.checked);
+  const isChecked = (i: ShoppingItem) => queue[i.id]?.checked ?? i.checked;
   const needed = l.items.filter((i) => i.state === "needed");
   const notNeeded = l.items.filter((i) => i.state === "not_needed");
   const done = needed.filter(isChecked).length;
   const pct = needed.length ? Math.round((done / needed.length) * 100) : 0;
-  const pendingCount = Object.keys(pending).length;
+  const pendingCount = Object.keys(queue).length;
+  const house = l.owner.kind === "house" ? l.owner : null;
   const multi = l.selections.length > 1;
 
   const copy = async () => {
@@ -202,10 +162,10 @@ function ListDetailPageContent() {
       key={i.id}
       item={i}
       checked={isChecked(i)}
-      pending={i.id in pending}
+      pending={i.id in queue}
       showRecipes={multi}
       busy={patchItem.isPending || deleteItem.isPending}
-      onCheck={(v) => check(i.id, v)}
+      onCheck={(v) => check(i, v)}
       onPatch={(patch) => patchItem.mutateAsync({ item: i, patch })}
       onDelete={i.origin === "manual" || i.state === "not_needed" ? () => deleteItem.mutate(i) : null}
     />
@@ -227,7 +187,20 @@ function ListDetailPageContent() {
           {l.status === "archived" ? <Badge>Archiviata</Badge> : null}
         </div>
       </PageHeader>
+      {house ? (
+        <p className={styles.ownerLine}>
+          Lista di <Link to={`/casa/${house.houseId}`}>{house.houseName}</Link>: tutti in casa la vedono, la spuntano e la cambiano. Si aggiorna da sola mentre è aperta.
+        </p>
+      ) : null}
       <ConnectionBanner pending={pendingCount} />
+      {l.notice ? (
+        <p className={styles.listNotice} role="status">
+          {LIST_NOTICES[l.notice]}
+        </p>
+      ) : null}
+      {conflicts.map((c) => (
+        <ConflictNotice key={c.itemId} conflict={c} item={l.items.find((i) => i.id === c.itemId)} onReapply={() => reapply(c)} onDismiss={() => dismiss(c.itemId)} />
+      ))}
 
       <section className={styles.totals} aria-label="Riepilogo">
         <div>
@@ -279,16 +252,20 @@ function ListDetailPageContent() {
             <Button variant="secondary" onClick={() => patchList.mutate({ status: l.status === "active" ? "archived" : "active" })} disabled={patchList.isPending}>
               {l.status === "active" ? "Archivia" : "Riattiva"}
             </Button>
-            <Button
-              variant="danger"
-              disabled={remove.isPending}
-              onClick={() => {
-                if (window.confirm(`Eliminare la lista «${l.name}»? Non si può annullare.`)) remove.mutate();
-              }}
-            >
-              Elimina
-            </Button>
+            {l.canDelete ? (
+              <Button
+                variant="danger"
+                disabled={remove.isPending}
+                onClick={() => {
+                  if (window.confirm(`Eliminare la lista «${l.name}»${house ? ` per tutta ${house.houseName}` : ""}? Non si può annullare.`)) remove.mutate();
+                }}
+              >
+                Elimina
+              </Button>
+            ) : null}
           </div>
+          {house && !l.canDelete ? <p className={f.hint}>Una lista di casa la elimina per sempre chi gestisce la casa o chi l'ha creata: tu puoi archiviarla.</p> : null}
+          {house ? <CopyToMine kind="list" id={l.id} name={l.name} /> : <MoveToHouse kind="list" id={l.id} name={l.name} storeName={l.context.storeName} />}
         </details>
       </div>
       {copied ? (
@@ -372,6 +349,34 @@ function ListDetailPageContent() {
         </aside>
       </div>
     </article>
+  );
+}
+
+/**
+ * A queued tick the server did not apply (§10.3): somebody else changed it while
+ * this person was offline. Online the last tick wins; from offline, whoever was
+ * online wins, and the page says so instead of losing the tick in silence.
+ */
+function ConflictNotice({ conflict, item, onReapply, onDismiss }: { conflict: CheckConflict; item: ShoppingItem | undefined; onReapply: () => void; onDismiss: () => void }) {
+  const name = cap(item?.name ?? conflict.name);
+  const now = item?.checked ?? !conflict.wanted;
+  const text = item?.checkedBy
+    ? `Mentre eri senza rete ${authorLabel(item.checkedBy)} ha ${now ? `spuntato «${name}»` : `tolto la spunta a «${name}»`}: abbiamo tenuto la sua.`
+    : `Mentre eri senza rete la spunta di «${name}» è cambiata altrove: abbiamo tenuto quella.`;
+  return (
+    <div className={styles.conflict} role="alert">
+      <p>{text}</p>
+      <div className={f.actions}>
+        {now !== conflict.wanted ? (
+          <Button variant="secondary" onClick={onReapply}>
+            {conflict.wanted ? "Spunta di nuovo" : "Togli di nuovo la spunta"}
+          </Button>
+        ) : null}
+        <Button variant="secondary" onClick={onDismiss}>
+          Va bene
+        </Button>
+      </div>
+    </div>
   );
 }
 
