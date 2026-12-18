@@ -501,7 +501,7 @@ nessun CAPTCHA toccato.
   navigazione per sapere il negozio predefinito (un solo contesto pubblico, canale `online`,
   «Esselunga Spesa Online (area predefinita SULT)»), poi **una scheda per codice approvato**,
   una ogni 2 s (`rateLimitPerMinute: 30`). Cache in memoria di 6 ore per codice. Un giro dura
-  al massimo ~40 s; se restano codici il job si riprende da solo dopo un minuto.
+  al massimo ~50 s (nessuna lettura che possa finire oltre); se restano codici il job si riprende da solo dopo un minuto.
 - Teniamo: prezzo pieno in centesimi, l'istante della lettura (`observedAtPrecision: instant`),
   disponibilità come la dice il sito, l'offerta, il link alla scheda e una provenienza con
   codice, barcode, descrizione, confezione dichiarata dal sito, prezzo al chilo come testo e

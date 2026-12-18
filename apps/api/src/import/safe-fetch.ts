@@ -84,8 +84,8 @@ export interface FetchLimits {
   /** Socket inactivity limit; default 5 s. A slow API may need longer (still bounded by timeoutMs). */
   idleTimeoutMs?: number;
   /**
-   * Extra request headers an API needs (e.g. Esselunga's `X-PAGE-PATH`). They can
-   * never replace the fetcher's own User-Agent, Accept or encoding headers.
+   * Extra request headers an API needs (e.g. Esselunga's `X-PAGE-PATH`). Only `X-…`
+   * headers pass: they can never replace the User-Agent, Accept, encoding or carry credentials.
    */
   extraHeaders?: Readonly<Record<string, string>>;
 }
@@ -227,14 +227,15 @@ export const httpsTransport: Transport = ({ url, address, headers, signal, idleT
 // ---------------------------------------------------------------------------
 
 const ALLOWED_TYPES = ["text/html", "application/xhtml+xml", "application/ld+json", "application/json"];
-const RESERVED_HEADERS = new Set(["user-agent", "accept", "accept-encoding", "accept-language", "host", "cookie", "authorization"]);
-
-/** Lower-cased extra headers, without the ones the fetcher owns or that would carry credentials. */
+/**
+ * Lower-cased extra headers. Only application headers (`x-…`) pass, never
+ * forwarding ones: the fetcher owns identity, encoding, framing and credentials.
+ */
 function extraHeaders(input: Readonly<Record<string, string>> | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(input ?? {})) {
     const key = k.toLowerCase();
-    if (!RESERVED_HEADERS.has(key) && /^[a-z0-9-]+$/.test(key) && !/[\r\n]/.test(v)) out[key] = v;
+    if (/^x-[a-z0-9-]+$/.test(key) && !key.startsWith("x-forwarded-") && !/[\r\n]/.test(v)) out[key] = v;
   }
   return out;
 }

@@ -141,6 +141,17 @@ export async function syncMappings(db: Database, providerId: string): Promise<Ma
       .values({ productId, ingredientId: m.ingredientId, status: "approved", scope: "public", ownerPrincipalId: null })
       .onConflictDoNothing();
   }
+  // A product whose provider code is no longer approved (the mapping row changed its code)
+  // loses its public match too, so one ingredient never counts an outdated product.
+  const stale = await db
+    .select({ id: s.products.id, externalId: s.products.externalId })
+    .from(s.products)
+    .where(and(eq(s.products.providerId, providerId), eq(s.products.scope, "public")));
+  for (const p of stale) {
+    if (p.externalId && !out.has(p.externalId)) {
+      await db.delete(s.productMatches).where(and(eq(s.productMatches.productId, p.id), isNull(s.productMatches.ownerPrincipalId)));
+    }
+  }
   return out;
 }
 
@@ -310,8 +321,9 @@ export function createRefreshHandlers(deps: RefreshDeps): Record<string, JobHand
             currency: "EUR",
             usableQuantity: product.usableQuantity,
             usableUnit: product.usableUnit,
-            // Only the day known: age it from the start of that day in Rome (spec §11.7).
-            // fetchedAt never makes an old price look fresh.
+            // The provider's instant when it has one; otherwise only the day is known, so the
+            // price ages from the start of that day in Rome (spec §11.7). fetchedAt never makes
+            // an old price look fresh.
             observedAt: o.observedAt ? new Date(o.observedAt) : zonedStartOfDay(o.observedOn),
             observedAtPrecision: o.observedAt ? "instant" : "date",
             fetchedAt: at,

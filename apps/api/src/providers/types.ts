@@ -1,4 +1,4 @@
-import type { Promotion } from "@boh/contracts";
+import type { Availability, Promotion } from "@boh/contracts";
 
 /**
  * Adapter contracts (spec §20.8). Adapters never write public recipes and
@@ -89,8 +89,11 @@ export interface ProviderObservation {
    */
   observedAt?: string;
   /** Stock as the provider states it; absent means unknown (spec §11.3). */
-  availability?: "available" | "unavailable" | "unknown";
-  /** Observed discount; never modelled (its end is unknown), so it never lowers a total. */
+  availability?: Availability;
+  /**
+   * The provider's discount. It lowers a total only when `modeled` (known kind,
+   * dates and conditions, spec §12.6); Open Prices discounts never are.
+   */
   promotion: Promotion | null;
   sourceUrl: string;
   provenance: Record<string, string | number | boolean | null>;

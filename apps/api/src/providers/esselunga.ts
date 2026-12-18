@@ -36,7 +36,7 @@ export interface EsselungaLimits {
   maxResponseBytes: number;
   /** Pause between two requests of one call. Default 2 s. */
   minIntervalMs?: number;
-  /** A call stops starting requests after this long and asks to be continued (job lease is 60 s). Default 40 s. */
+  /** A call never starts a read that could end after this long, and asks to be continued (job lease is 60 s). Default 50 s. */
   callBudgetMs?: number;
   /** How long a product read stays reusable in this process. Default 6 h. */
   cacheTtlMs?: number;
@@ -123,7 +123,12 @@ function actionNumber(description: string | null | undefined): number | null {
   return m ? Number(m[1]) : null;
 }
 
-/** Action 15 is the Fìdaty card discount (seen 18/12/2026); the text says so too. */
+/**
+ * Discount codes seen on 18/12/2026 whose meaning is clear: 4 "Prezzo Imposto" and
+ * 3 "Prezzi Corti" (for everyone), 15 "Sconto Articolo Fìdaty" (card holders),
+ * 35/44 "Q.tà Limitata" (a few pieces per order). Any other code is shown, never applied.
+ */
+const PRICE_CUT_ACTIONS = new Set([3, 4, 35, 44]);
 const LOYALTY_ACTIONS = new Set([15]);
 
 /**
@@ -147,7 +152,8 @@ export function mapPromotion(p: EsselungaProductJson, regularCents: number): Pro
   const from = period ? isoDay(period[1]!, period[2]!, period[3]!) : null;
   const until = period ? isoDay(period[4]!, period[5]!, period[6]!) : null;
 
-  const kind: Promotion["kind"] = actions.size === 0 ? "other" : loyalty ? "loyalty_price" : "price_cut";
+  const known = actions.size > 0 && [...actions].every((a) => PRICE_CUT_ACTIONS.has(a) || LOYALTY_ACTIONS.has(a));
+  const kind: Promotion["kind"] = !known ? "other" : loyalty ? "loyalty_price" : "price_cut";
   const modeled = kind !== "other" && actions.size === 1 && !limited && from !== null && until !== null;
   const what = loyalty ? "Prezzo con carta Fìdaty" : limited ? "Sconto per pochi pezzi" : "Sconto";
   const when = from && until ? ` dal ${italian(from)} al ${italian(until)}` : "; non sappiamo fino a quando vale";
@@ -232,19 +238,22 @@ export class EsselungaCache {
     this.maxEntries = maxEntries;
   }
 
-  get(code: string, now: number, ttlMs: number): { product: EsselungaProductJson | null } | undefined {
-    const e = this.entries.get(code);
+  /** Keyed by place and code (spec §22.5: never by code alone); `at` is when the shop answered. */
+  get(place: string, code: string, now: number, ttlMs: number): { at: number; product: EsselungaProductJson | null } | undefined {
+    const key = `${place}|${code}`;
+    const e = this.entries.get(key);
     if (!e) return undefined;
     if (now - e.at > ttlMs) {
-      this.entries.delete(code);
+      this.entries.delete(key);
       return undefined;
     }
-    return { product: e.product };
+    return e;
   }
 
-  set(code: string, product: EsselungaProductJson | null, now: number): void {
-    this.entries.delete(code);
-    this.entries.set(code, { at: now, product });
+  set(place: string, code: string, product: EsselungaProductJson | null, at: number): void {
+    const key = `${place}|${code}`;
+    this.entries.delete(key);
+    this.entries.set(key, { at, product });
     while (this.entries.size > this.maxEntries) this.entries.delete(this.entries.keys().next().value!);
   }
 
@@ -277,7 +286,7 @@ export class EsselungaProvider implements PriceProvider {
       timeoutMs: l.timeoutMs,
       maxResponseBytes: l.maxResponseBytes,
       minIntervalMs: l.minIntervalMs ?? 2_000,
-      callBudgetMs: l.callBudgetMs ?? 40_000,
+      callBudgetMs: l.callBudgetMs ?? 50_000,
       cacheTtlMs: l.cacheTtlMs ?? 6 * 60 * 60 * 1000,
     };
     this.now = options.now ?? (() => new Date());
@@ -369,41 +378,51 @@ export class EsselungaProvider implements PriceProvider {
     const skipped = new Map<string, number>();
     const skip = (reason: string) => skipped.set(reason, (skipped.get(reason) ?? 0) + 1);
     let fetched = 0;
+    let missing = 0;
     let more = false;
     for (const code of [...new Set(productCodes)].sort()) {
       if (!/^[0-9]{1,12}$/.test(code)) {
         skip("bad_code");
         continue;
       }
-      let cached = this.cache.get(code, this.now().getTime(), this.limits.cacheTtlMs);
+      let cached = this.cache.get(locationExternalId, code, this.now().getTime(), this.limits.cacheTtlMs);
       if (!cached) {
-        // At least one new read per call, so a continuation always makes progress.
-        if (fetched > 0 && Date.now() - started > this.limits.callBudgetMs) {
+        // At least one new read per call, so a continuation always makes progress; never start
+        // a read that could run past the budget (pause + timeout), which stays inside the job lease.
+        if (fetched > 0 && Date.now() - started + this.limits.minIntervalMs + this.limits.timeoutMs > this.limits.callBudgetMs) {
           more = true;
           break;
         }
         if (fetched > 0) await this.sleep(this.limits.minIntervalMs);
         fetched++;
         const res = await this.getJson(`/commerce/resources/displayable/detail/code/${code}`, DetailJson);
+        const at = this.now().getTime();
         if (!res.ok && (res.status === 404 || res.status === 410)) {
           // Delisted or never existed: remembered, so it is not asked again until the cache expires.
-          this.cache.set(code, null, this.now().getTime());
-          cached = { product: null };
+          missing++;
+          this.cache.set(locationExternalId, code, null, at);
+          cached = { at, product: null };
         } else if (!res.ok) {
           // Refused, rate limited, changed or down: stop the whole call, never work around it (spec §22.3).
           return { status: "unavailable", data: null, provenance: this.provenance(null), limits: [], failure: res.failure };
         } else {
-          this.cache.set(code, res.data.displayableProduct, this.now().getTime());
-          cached = { product: res.data.displayableProduct };
+          this.cache.set(locationExternalId, code, res.data.displayableProduct, at);
+          cached = { at, product: res.data.displayableProduct };
         }
       }
       if (!cached.product) {
         skip("not_found");
         continue;
       }
-      const m = mapProduct(cached.product, { requestedCode: code, locationExternalId, now: this.now() });
+      // The observation is the moment the shop answered, also when it comes from the cache.
+      const m = mapProduct(cached.product, { requestedCode: code, locationExternalId, now: new Date(cached.at) });
       if ("skip" in m) skip(m.skip);
       else out.push(m);
+    }
+    // Every product we asked for is gone: more likely the endpoint moved than the whole list
+    // delisted. Treated as an API we no longer understand, so the provider degrades.
+    if (fetched > 1 && missing === fetched) {
+      return { status: "unavailable", data: null, provenance: this.provenance(null), limits: [], failure: { kind: "incompatible", retryAfterSeconds: null, code: "all_not_found" } };
     }
     const limits = [...skipped.entries()].sort().map(([reason, n]) => `skipped:${reason}=${n}`);
     if (more) limits.push("Altri prodotti al prossimo giro.");

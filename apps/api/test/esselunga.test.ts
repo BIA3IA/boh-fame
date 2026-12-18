@@ -17,7 +17,7 @@ import {
   productPageUrl,
   toCents,
 } from "../src/providers/esselunga.ts";
-import { refreshGate } from "../src/providers/refresh.ts";
+import { refreshGate, syncMappings } from "../src/providers/refresh.ts";
 import { getPriceProvider } from "../src/providers/registry.ts";
 import { createTestContext } from "./harness.ts";
 
@@ -80,8 +80,15 @@ describe("Esselunga mapping (unit)", () => {
     expect(mapPromotion(product("900004"), 725)).toMatchObject({ kind: "price_cut", priceCents: 655, modeled: false });
     const noDates = { ...product("900002"), values: [] };
     expect(mapPromotion(noDates, 518)).toMatchObject({ validFrom: null, validUntil: null, modeled: false });
-    const unknownKind = { ...product("900002"), promotionsDetail: [] };
-    expect(mapPromotion(unknownKind, 518)).toMatchObject({ kind: "other", modeled: false });
+    const noCode = { ...product("900002"), promotionsDetail: [] };
+    expect(mapPromotion(noCode, 518)).toMatchObject({ kind: "other", modeled: false });
+    // A code we have not seen (an app coupon, say) is shown, never applied.
+    const unknownCode = {
+      ...product("900002"),
+      promotionsDetail: [{ description: "99 - Coupon App", promoType: "DISCOUNT" }],
+      values: [{ messageType: "PROMO", actionType: 99, text: "Coupon (dal 13/12/2026 al 07/01/2027)" }],
+    };
+    expect(mapPromotion(unknownCode, 518)).toMatchObject({ kind: "other", priceCents: 199, modeled: false });
     // A "discount" that is not cheaper is no discount.
     expect(mapPromotion({ ...product("900002"), discountedPrice: 6 }, 518)).toBeNull();
   });
@@ -211,21 +218,39 @@ describe("Esselunga adapter (fake network)", () => {
       maxBytes: 2 * 1024 * 1024,
       timeoutMs: 2_000,
       accept: "application/json",
-      extraHeaders: { "User-Agent": "Mozilla/5.0", Cookie: "JSESSIONID=x", Authorization: "Bearer x", "X-Page-Path": "supermercato", "X-Bad\nHeader": "x", "X-Split": "a\r\nb" },
+      extraHeaders: { "User-Agent": "Mozilla/5.0", Cookie: "JSESSIONID=x", Authorization: "Bearer x", "X-Page-Path": "supermercato", "X-Bad\nHeader": "x", "X-Split": "a\r\nb", "X-Forwarded-For": "1.2.3.4", "Proxy-Authorization": "x", Connection: "close" },
     });
     const sent = requests[0]!.headers;
     expect(sent["user-agent"]).toBe(ESSELUNGA_USER_AGENT);
     expect(Object.keys(sent).sort()).toEqual(["accept", "accept-encoding", "accept-language", "user-agent", "x-page-path"]);
   });
 
-  it("reuses cached reads and remembers missing products", async () => {
+  it("reuses cached reads of the same place, dated when the shop answered, and remembers missing products", async () => {
     const cache = new EsselungaCache();
     const first = await adapter(cache).observations(PLACE, ["900001", "900099"], "2026-12-17");
     expect(first.limits).toEqual(["skipped:not_found=1"]);
     expect(requests).toHaveLength(2);
-    const second = await adapter(cache).observations(PLACE, ["900001", "900099"], "2026-12-17");
-    expect(second.data).toHaveLength(1);
+    const later = new Date(NOW.getTime() + 3 * 60 * 60 * 1000);
+    const again = new EsselungaProvider({
+      fetcher: new SafeFetcher({ userAgent: ESSELUNGA_USER_AGENT, resolver, transport }),
+      limits: { timeoutMs: 2_000, maxResponseBytes: 2 * 1024 * 1024 },
+      now: () => later,
+      cache,
+      sleep: async () => {},
+    });
+    const second = await again.observations(PLACE, ["900001", "900099"], "2026-12-17");
     expect(requests).toHaveLength(2);
+    // A cached price is not fresher than the moment it was read (spec §11.7).
+    expect(second.data!.map((o) => o.observedAt)).toEqual([NOW.toISOString()]);
+    // Another place never gets this place's prices.
+    await again.observations("spesaonline-ALTRO", ["900001"], "2026-12-17");
+    expect(requests).toHaveLength(3);
+  });
+
+  it("degrades when every product asked for is gone (the endpoint moved)", async () => {
+    route = () => ({ status: 404 });
+    const res = await adapter().observations(PLACE, ["900001", "900002"], "2026-12-17");
+    expect(res).toMatchObject({ status: "unavailable", failure: { kind: "incompatible", code: "all_not_found" } });
   });
 
   it("counts skipped products and refuses malformed codes without asking", async () => {
@@ -391,6 +416,25 @@ describe("Esselunga refresh (integration)", () => {
     await settle();
     expect(requests).toHaveLength(0);
     expect((await ctx.db.select().from(s.priceObservations).where(eq(s.priceObservations.providerId, providerId))).length).toBe(obs.length);
+  });
+
+  it("drops the public match of a product whose code is no longer approved", async () => {
+    // The same barcode now points to another shop code: the old product must stop counting.
+    await applyProviderMappings(ctx.db, {
+      provider: "esselunga",
+      about: "test",
+      mappings: [
+        { gtin: "2000000900011", externalCode: "900008", ingredient: "riso-carnaroli", status: "approved", name: "Riso nuovo codice", brand: null, packageLabel: "1000 g", usable: { value: "1000", unit: "g" }, variableWeight: false, note: "test" },
+      ],
+    });
+    const approved = await syncMappings(ctx.db, providerId);
+    expect([...approved.keys()]).toEqual(["900008"]);
+    const matched = await ctx.db
+      .select({ externalId: s.products.externalId })
+      .from(s.productMatches)
+      .innerJoin(s.products, eq(s.products.id, s.productMatches.productId))
+      .where(and(eq(s.products.providerId, providerId), sql`${s.productMatches.ownerPrincipalId} is null`));
+    expect(matched.map((r) => r.externalId)).toEqual(["900008"]);
   });
 
   it("degrades the provider on 403 and never retries around a refusal", async () => {
