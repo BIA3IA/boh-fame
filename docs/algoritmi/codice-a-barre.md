@@ -4,6 +4,9 @@ Progetto, non codice. Risponde alla issue #42 e serve a #33 (dispensa) e #34 (li
 Parte dal catalogo di alimenti e unità (#38, PR #47, `docs/algoritmi/alimenti.md`): le parole
 «alimento» e «prodotto» hanno il significato che hanno lì.
 
+La spec mette «barcode e foto» nel secondo rilascio (spec §3, AC-R2-06). La issue #42 lo anticipa;
+la regola di AC-R2-06 resta: **niente cambia nei tuoi dati prima che tu confermi**.
+
 Scansionare un codice a barre serve a tre cose:
 
 1. **aggiungere un prodotto alla dispensa** senza scriverne nome e peso;
@@ -17,15 +20,15 @@ Le parti tecniche stanno in fondo, in «Per chi scrive il codice».
 - **La fotocamera resta sul telefono.** Il codice si legge nel browser, e al nostro server arriva
   solo il numero, mai un'immagine.
 - **Funziona su iPhone e su Android.** Dove il browser sa leggere i codici da solo (Chrome su
-  Android) usiamo il suo lettore; altrove (iPhone, Firefox, la maggior parte dei computer)
-  carichiamo una libreria, solo quando premi «Scansiona». **Puoi sempre scrivere il numero a
-  mano.**
+  Android, e pochi altri: tabella al §2.2) usiamo il suo lettore; altrove (iPhone, Firefox, la
+  maggior parte dei computer) carichiamo una libreria, solo quando premi «Scansiona». **Puoi sempre
+  scrivere il numero a mano.**
 - **Dal numero al prodotto** si cerca in quest'ordine: i nostri prodotti, poi quelli delle catene,
   poi Open Food Facts, un database libero che dà nome, marca e quantità ma non i prezzi.
 - **Dal prodotto all'alimento** («Passata di pomodoro Marca X 700 g» → passata, 700 g): lo
   proponiamo noi, tu confermi una volta e da lì in poi lo ricordiamo.
-- **Un codice che nessuno conosce** non blocca niente: scrivi tu nome e quantità, e il prodotto
-  resta tuo.
+- **Un codice che nessuno conosce** non blocca niente: scrivi tu nome e quantità, e il codice resta
+  tuo.
 
 ## Decisioni
 
@@ -39,8 +42,11 @@ La proprietaria ha delegato queste scelte. Sono scritte anche in `docs/decisions
    regole d'uso (§3.4).
    *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
 3. **Nella prima versione non contribuiamo a Open Food Facts.** Non mandiamo prodotti nuovi né
-   correzioni: un codice sconosciuto diventa un prodotto tuo, privato, solo da noi (§5).
+   correzioni: un codice sconosciuto diventa un codice tuo, privato, solo da noi (§5).
    *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+
+Una cosa **resta aperta** e non è coperta dalla delega: la lettura della licenza ODbL, la stessa
+domanda già aperta per Open Prices (§3.4, domanda 1 al §12). Va chiusa prima di accendere la fonte.
 
 ## 1. Come si usa
 
@@ -54,13 +60,11 @@ vibra (su Android) e compare una scheda:
 > **Aggiungi alla dispensa**
 
 La prima volta che vedi questo prodotto l'alimento è una proposta da confermare; dalla seconda è
-già quello che hai scelto. Niente cambia nella dispensa finché non premi «Aggiungi» (spec §17.6:
-ogni riconoscimento è una bozza da confermare).
+già quello che hai scelto. Niente cambia nella dispensa finché non premi «Aggiungi» (spec §17.6).
 
 **In lista.** In una lista c'è «Spunta con il codice». Scansioni il prodotto che hai in mano e la
-riga giusta («passata di pomodoro, 700 g») si spunta. Se le righe possibili sono due, te le
-mostriamo e scegli. Se non ce n'è nessuna, puoi aggiungerla come riga già spuntata. Una spunta
-si può sempre togliere, come oggi.
+riga giusta («passata di pomodoro, 700 g») si spunta, con «Annulla» per qualche secondo. Se le righe
+possibili sono più d'una, scegli tu. Se non ce n'è nessuna, puoi aggiungerla come riga già spuntata.
 
 **Il prezzo.** Sulla scheda del prodotto compare il prezzo nel negozio che hai scelto, se lo
 conosciamo, con fonte e data come nel resto del sito. Se non lo conosciamo puoi scriverlo tu: resta
@@ -115,8 +119,8 @@ del browser: il resto del codice non sa quale dei due sta usando. Le alternative
 C'è **sempre**, accanto al pulsante della fotocamera, e da solo quando la fotocamera non c'è o è
 negata.
 
-- Un campo numerico (sul telefono si apre il tastierino dei numeri). Accetta 8, 12 o 13 cifre, con o
-  senza spazi.
+- Un campo numerico (sul telefono si apre il tastierino dei numeri). Accetta 8, 12, 13 o 14 cifre,
+  con o senza spazi.
 - Controlla subito l'ultima cifra, che nei codici a barre è un controllo delle altre: se non torna
   dice «L'ultima cifra non torna: ricontrolla il numero» prima di chiedere al server.
 - Serve anche quando il codice è rovinato, sotto una piega o troppo lucido.
@@ -137,31 +141,43 @@ negata.
 Prima di cercarlo, il numero si controlla e si mette in una forma sola:
 
 - **cifra di controllo**: un numero con l'ultima cifra sbagliata non si cerca;
-- **forma unica**: un UPC americano a 12 cifre è lo stesso prodotto dell'EAN a 13 cifre con uno
-  zero davanti, quindi diventa quello. Il formato corto UPC-E si espande. Un EAN-8 resta a 8 cifre;
-- **codici di negozio**: i numeri che cominciano con **2** (e con 02 e 04) li assegna il singolo
-  negozio, per esempio ai prodotti pesati al banco, e spesso contengono il peso o il prezzo. Lo
-  stesso numero in due catene è un prodotto diverso. Questi **non** li mandiamo a Open Food Facts e
-  non li confrontiamo tra catene: valgono solo per te (§5);
-- **cose che non sono cibo**: libri (978, 979), riviste (977), buoni sconto (98, 99). Diciamo che
-  non è un prodotto alimentare, e non cerchiamo.
+- **forma unica**: un codice americano a 12 cifre è lo stesso prodotto del codice europeo a 13
+  cifre con uno zero davanti, quindi diventa quello. Un codice a 8 cifre resta a 8 cifre;
+- **codici del negozio**: alcuni codici li stampa il singolo supermercato, non il produttore. Sono
+  quelli che cominciano con **2** (e qualche codice americano che comincia con 02 o 04), per esempio
+  sui prodotti pesati al banco, e spesso contengono il peso o il prezzo di **quella** confezione.
+  Lo stesso numero in due catene è un prodotto diverso, e due confezioni di formaggio dello stesso
+  banco hanno numeri diversi. Questi codici **non** li mandiamo a Open Food Facts, li cerchiamo solo
+  tra i prodotti della catena del negozio che hai scelto, e li ricordiamo solo per te e per quella
+  catena (§5);
+- **cose che non sono cibo ma hanno un codice speciale**: libri, riviste, buoni sconto. Diciamo che
+  non è un prodotto alimentare, e non cerchiamo. (I tovaglioli e il detersivo hanno codici normali:
+  li riconosci tu, §5.)
 
 ### 3.2 L'ordine della ricerca
 
 | Passo | Dove | Cosa dà | Prezzo? |
 |---|---|---|---|
-| 1 | **La nostra tabella**: i prodotti tuoi (§5), poi quelli del nostro catalogo e le associazioni riviste a mano | nome, marca, confezione già controllati, e spesso l'alimento | se ne abbiamo uno |
-| 2 | **Le catene**: i prodotti che gli adapter delle catene (Open Prices, Esselunga in PR #48, quelle che verranno da #28) hanno già portato da noi con quel codice | nome e confezione come li dice la catena | **sì**, quello della catena |
-| 3 | **Open Food Facts** | nome, marca, quantità, categorie, allergeni | no |
+| 1 | **I nostri dati**: i codici tuoi (§5), i legami pubblici rivisti, i prodotti del nostro catalogo | nome, marca, confezione già controllati, e spesso l'alimento | se ne abbiamo uno |
+| 2 | **Le fonti dei prezzi**: i prodotti che gli adapter (Open Prices, Esselunga in PR #48, le catene che verranno da #28) hanno già portato da noi con quel codice | nome e confezione come li dice la fonte | **sì** |
+| 3 | **Open Food Facts** | nome, marca, quantità, categorie, allergeni dichiarati | no |
 
 Ci si ferma al primo passo che riconosce il prodotto; i prezzi del passo 2 si cercano comunque
 (§7).
 
-**Le catene oggi non si interrogano dal vivo.** L'adapter Esselunga legge una scheda per il codice
-Esselunga a 6 cifre, non per il codice a barre, e solo per i prodotti approvati (PR #48); Open Prices
-legge una volta al giorno i codici approvati. Al passo 2 quindi guardiamo solo quello che è già nel
-nostro database. Una catena che un giorno permetta di cercare per codice a barre, con le evidenze
-in `docs/sources.md`, potrà aggiungersi come ricerca dal vivo senza cambiare il resto.
+**Oggi il passo 2 non trova niente in produzione.** Open Prices ed Esselunga sono in valutazione,
+con l'aggiornamento spento (`docs/sources.md`, PR #48), quindi nessun loro prodotto arriva nel
+database. E anche accese, nessuna delle due si interroga per codice a barre: Esselunga legge una
+scheda per il suo codice a 6 cifre, Open Prices una volta al giorno i codici approvati. Al passo 2
+guardiamo solo quello che è già nel nostro database. Una catena che un giorno permetta di cercare
+per codice a barre, con le evidenze in `docs/sources.md`, potrà aggiungersi come ricerca dal vivo
+senza cambiare il resto.
+
+**Perché l'API e non un indice locale.** Nell'esempio Esselunga di Tommi c'è un indice locale di
+Open Food Facts (`off.db`), fatto dall'esportazione completa. Per noi l'API con la cache basta:
+siamo pochi, ogni scansione è una richiesta sola, e non dobbiamo scaricare e aggiornare ogni giorno
+un file di qualche gigabyte. Se un giorno le scansioni diventassero tante, l'indice locale è la
+strada che Open Food Facts stesso consiglia, con la stessa licenza.
 
 ### 3.3 Open Food Facts, in parole semplici
 
@@ -170,9 +186,7 @@ Dà nome, marca, quantità, categorie, ingredienti e allergeni dichiarati. **Non
 sempre giusto: lo dicono loro («fornito volontariamente», senza garanzie). Per questo:
 
 - quello che arriva da lì è una **proposta**: lo vedi prima di salvarlo e puoi correggerlo;
-- gli **allergeni** che dichiara li mostriamo come informazione («Secondo Open Food Facts contiene:
-  latte, frutta a guscio»), ma non decidono niente da soli: per le ricette valgono gli allergeni
-  dell'alimento (catalogo, §7.1) e non se ne toglie mai uno;
+- gli **allergeni** che dichiara possono solo **aggiungere** avvisi, mai toglierli (regole al §4.1);
 - le **foto** dei prodotti non le mostriamo e non le copiamo.
 
 ### 3.4 Le loro regole, e come le rispettiamo
@@ -184,20 +198,23 @@ Lette il 18/12/2026 nella documentazione dell'API e nelle condizioni d'uso (indi
 | Lettura senza account, ma «usate sempre uno User-Agent vostro» nella forma `NomeApp/Versione (contatto)` | `BohFame/<versione> (<contatto>)`; il contatto lo sceglie la proprietaria (§12) |
 | Al massimo **15 letture di prodotto al minuto** per indirizzo IP; chi esagera può essere bloccato | noi ne facciamo **al massimo 10 al minuto**, per tutto il sito, e una alla volta |
 | «1 chiamata = 1 scansione vera di una persona»; niente raccolte massive con l'API | chiediamo solo quando qualcuno scansiona o scrive un codice; mai in anticipo, mai a lotti |
-| Per tanti prodotti usare gli export giornalieri, non l'API | non ci serve: siamo pochi. Se un giorno servisse, export e non API |
+| Per tanti prodotti usare gli export giornalieri, non l'API | non ci serve oggi (§3.2) |
 | Mentre si prova, usare il server di prova `world.openfoodfacts.net` | in sviluppo si usa quello; nei test non si chiama nessuno (§G dell'appendice) |
 | Licenza **ODbL** per il database, DbCL per i singoli dati, CC BY-SA per le foto | attribuzione su ogni prodotto, niente foto, dati di Open Food Facts tenuti separati (sotto) |
 | Attribuzione: citare la licenza e Open Food Facts con un link, anche alla pagina del prodotto | sulla scheda: «Dati prodotto: Open Food Facts, licenza ODbL» con il link alla pagina del prodotto; in /fonti una riga fissa |
-| «Non mescolate i dati di Open Food Facts con dati di prodotto di altre fonti» | un prodotto di Open Food Facts è una riga sua; non lo fondiamo con la riga dello stesso codice di una catena, né con i tuoi dati |
+| «Non mescolate i dati di Open Food Facts con dati di prodotto di altre fonti» | i dati di Open Food Facts stanno in una tabella loro, com'erano; non li copiamo nei nostri prodotti né in quelli delle catene. Il nostro legame codice → alimento sta a parte |
 
-**La lettura della licenza** è la stessa già scritta per Open Prices in `docs/sources.md`
-(«Licenza e come la rispettiamo»): mostrare a una persona un prodotto con l'attribuzione è un uso
-del database («Produced Work»), non la pubblicazione di un database derivato. Il nostro legame
-prodotto → alimento è scritto da noi. Se un giorno pubblicassimo un'esportazione con quei prodotti,
-la parte di Open Food Facts andrebbe rilasciata sotto ODbL.
+**La licenza: una domanda aperta.** In `docs/sources.md`, per Open Prices, è già scritta come
+**decisione aperta per la proprietaria**: noi pensiamo che mostrare a una persona un dato con
+l'attribuzione sia un «Produced Work» ODbL (basta l'attribuzione), non un database derivato da
+ripubblicare. Qui la domanda è la stessa, con un pezzo in più: teniamo una copia dei prodotti
+letti (la cache) accanto ai nostri legami con gli alimenti, e mostriamo i risultati anche agli amici
+con un account. Se la risposta fosse «è un database derivato usato in pubblico», dovremmo offrire
+sotto ODbL la parte che viene da Open Food Facts (la cache, ed eventualmente i legami), il che è
+fattibile ma va deciso. **Non si accende la fonte prima della risposta** (domanda 1 al §12).
 
-**Prima di accenderla** la fonte va in `docs/sources.md` con le evidenze. La bozza della voce è
-nell'appendice (§F); la aggiunge la PR che scrive l'adapter.
+**Prima di accenderla** la fonte va anche in `docs/sources.md` con le evidenze. La bozza della voce
+è nell'appendice (§F); la aggiunge la PR che scrive l'adapter.
 
 ### 3.5 La nostra cache
 
@@ -211,18 +228,20 @@ non li disturba e risponde subito.
 - **Errore o troppe richieste**: non si ricorda niente; ti diciamo che adesso non riusciamo a
   chiedere e ti proponiamo di scrivere tu nome e quantità.
 - Nella cache c'è solo il prodotto (codice, nome, marca, quantità, categorie, allergeni, data),
-  **mai chi l'ha cercato**.
+  anche quando la quantità manca, e **mai chi l'ha cercato**.
+- I prodotti della cache non compaiono nella ricerca dei prodotti del sito: si vedono solo
+  scansionando o scrivendo il loro codice.
 
 ## 4. Dal prodotto all'alimento
 
 Il prodotto è una confezione con una marca; la spesa, la dispensa e le ricette lavorano sugli
 alimenti (catalogo, §1). Il legame si cerca così, e ci si ferma al primo che risponde:
 
-1. **La tua scelta di prima** per questo prodotto. È la regola «conferma una volta».
-2. **Un legame pubblico** già rivisto (`product_matches` pubblico, associazioni approvate delle
-   catene).
+1. **La tua scelta di prima** per questo codice. È la regola «conferma una volta».
+2. **Un legame già rivisto** dall'operatrice (oggi Bianca) o dalle associazioni riviste delle
+   catene.
 3. **La categoria di Open Food Facts**, attraverso una tabella scritta da noi, corta e rivista:
-   `en:tomato-passatas` → passata di pomodoro, `en:whole-milks` → latte intero. Solo categorie
+   «passate di pomodoro» → passata di pomodoro, «latte intero» → latte intero. Solo categorie
    precise; una categoria larga («salse») non propone niente.
 4. **Il nome del prodotto** letto con l'abbinatore del catalogo (catalogo, §6), togliendo marca e
    quantità. Solo per sinonimo o varietà dichiarata, mai per ricerca approssimata da sola: quella
@@ -231,68 +250,97 @@ alimenti (catalogo, §1). Il legame si cerca così, e ci si ferma al primo che r
 Poi:
 
 - **Si propone e basta.** La prima volta l'alimento proposto è già scelto e basta un tocco per
-  confermarlo o cambiarlo. Senza proposta scegli tu da una ricerca negli alimenti.
-- **Una volta confermato, lo ricordiamo per te**: la prossima scansione dello stesso prodotto va
-  dritta all'alimento. Puoi cambiarlo quando vuoi; la scelta nuova sostituisce la vecchia.
+  confermarlo o cambiarlo. Senza proposta scegli tu da una ricerca negli alimenti, oppure dici
+  «Non è un alimento» (tovaglioli, detersivo).
+- **Una volta confermato, lo ricordiamo per te**: la prossima scansione dello stesso codice va
+  dritta all'alimento. Puoi cambiarlo quando vuoi; la scelta nuova sostituisce la vecchia. La tua
+  scelta **non cambia i preventivi**: quale prodotto usa il motore dei costi resta deciso come oggi.
 - **La tua scelta vale solo per te** (spec §9.6). Quando due persone diverse scelgono lo stesso
-  alimento per lo stesso prodotto, il legame compare come proposta nella coda dell'operatrice, come
-  i sinonimi (catalogo, §3.4). Non diventa mai pubblico da solo.
-- **Allergeni**: se Open Food Facts dichiara un allergene che l'alimento proposto non ha (per
-  esempio un pesto con anacardi e l'alimento «pesto» senza frutta a guscio), non proponiamo niente
-  e lo diciamo: «Questo prodotto dichiara frutta a guscio; "pesto" non la contiene». È la stessa
-  regola del catalogo (§6.5). Una scelta fatta dopo l'avviso vale per quella volta e **non si
-  ricorda**.
-- **La quantità** viene dal prodotto: la quantità netta («700 g») diventa quella del lotto. Se il
-  prodotto ha un peso sgocciolato (ceci in scatola), quello serve alle ricette (catalogo, §11). Se
-  la quantità non c'è o non si legge («1 confezione»), il lotto è «presente, quantità ignota»: mai
-  uno zero o un numero inventato.
-- **Peso variabile** (un pezzo di formaggio al banco, prefisso 2): la quantità la scrivi tu.
+  alimento per lo stesso codice, il legame compare come proposta nella coda dell'operatrice, come i
+  sinonimi (catalogo, §3.4). Non diventa mai pubblico da solo.
+- **La quantità** viene dal prodotto: la quantità netta («700 g») diventa quella del lotto. Se la
+  quantità non c'è o non si legge («1 confezione»), il lotto è «presente, quantità ignota»: mai uno
+  zero o un numero inventato. Open Food Facts non dà in modo affidabile il peso sgocciolato: per i
+  ceci in scatola il lotto ha il peso netto, e il passaggio al peso sgocciolato lo fanno le
+  conversioni del catalogo (§5.3), segnato come stima.
+- **Peso variabile** (un pezzo di formaggio al banco, codice del negozio): la quantità la scrivi tu.
+
+### 4.1 Allergeni
+
+È la stessa regola del catalogo (§6.5 e §7.1): **un allergene si può aggiungere, mai togliere**.
+
+- Gli allergeni che Open Food Facts dichiara si traducono nei 14 allergeni UE con una tabella fissa
+  nostra («en:milk» → latte e derivati, «en:nuts» → frutta a guscio…). Quelli dichiarati come
+  **tracce** contano come «può contenere».
+- **Se il prodotto dichiara un allergene che l'alimento proposto non ha** (un pesto con anacardi e
+  l'alimento «pesto» senza frutta a guscio), non proponiamo niente e lo diciamo: «Questo prodotto
+  dichiara frutta a guscio; "pesto" non la contiene». Puoi scegliere lo stesso, ma la scelta **non si
+  ricorda** (la prossima volta si richiede).
+- **Il lotto tiene gli allergeni del prodotto.** Se lo salvi come «pesto», il lotto ricorda che
+  questo pesto ha la frutta a guscio. Quando la dispensa copre una ricetta per qualcuno che evita la
+  frutta a guscio, quel lotto non conta come copertura automatica e si segna «da controllare». La
+  regola la applica il controllo delle allergie (#24) e della dispensa (#33); qui si decide che il
+  dato non si perde.
+- **Un elenco vuoto non vuol dire «senza allergeni».** Se Open Food Facts non dichiara niente, la
+  scheda dice «Open Food Facts non dichiara allergeni: controlla l'etichetta». Se l'alimento ha
+  allergeni mai rivisti, vale «da controllare», come nel catalogo.
 
 ## 5. Codici sconosciuti
 
 Se nessuno dei tre passi conosce il codice:
 
-- ti chiediamo **nome**, **marca** (se vuoi) e **quantità** della confezione, e l'alimento come al
-  §4;
-- nasce un **prodotto tuo, privato**, con quel codice. Lo vedi solo tu; la prossima volta che lo
-  scansioni lo troviamo al passo 1;
+- ti chiediamo **nome**, **marca** (se vuoi), **quantità** della confezione (se la sai) e
+  l'alimento come al §4, oppure «Non è un alimento»;
+- nasce un **codice tuo, privato**. Lo vedi solo tu; la prossima volta che lo scansioni lo troviamo
+  al passo 1. Se la quantità non la sai, resta ignota;
+- per i **codici del negozio** (§3.1) il codice tuo vale solo nella catena del negozio scelto in quel
+  momento; se non hai scelto un negozio, non si ricorda. I prodotti pesati cambiano numero a ogni
+  confezione: lì ti chiederemo l'alimento ogni volta, ed è giusto così;
 - **non lo mandiamo a Open Food Facts** (Decisione 3). Chi vuole può aggiungerlo da sé sul loro
   sito o con la loro app, con un account suo; noi non lo facciamo per te;
-- se più avanti Open Food Facts lo conosce, il tuo prodotto resta com'è: ha la precedenza perché
+- se più avanti Open Food Facts lo conosce, il tuo codice resta com'è: ha la precedenza perché
   l'hai scritto tu.
-
-Lo stesso vale per i codici di negozio (prefisso 2), che non cerchiamo fuori.
 
 ## 6. Spuntare dalla lista
 
-- Dal prodotto si arriva all'alimento (§4). Poi si cercano nella lista le **righe da comprare con
-  quell'alimento**, o con un genitore che lo accetta: «latte» si spunta con un latte intero
-  (catalogo, §3.2).
-- **Una riga sola**: si spunta. **Più righe**: scegli tu. **Nessuna**: «Non è in lista. Lo
-  aggiungo come già preso?».
-- Le righe **scritte a mano** («tovaglioli») non hanno un alimento (spec §15.1): si propongono solo
-  se il loro testo è proprio un sinonimo dell'alimento; altrimenti scegli tu.
+- Dal codice si arriva all'alimento (§4). Poi si cercano nella lista le righe da comprare:
+  1. prima quelle che propongono **proprio questo prodotto** (stesso codice);
+  2. poi quelle con **lo stesso alimento**, o con un genitore che lo accetta: «latte» si spunta con
+     un latte intero (catalogo, §3.2);
+  3. le righe di ricetta **non riconosciute** e quelle **scritte a mano** («tovaglioli») non hanno un
+     alimento (spec §15.1): si propongono solo se il loro testo è proprio un sinonimo dell'alimento o
+     il nome del tuo codice; altrimenti compaiono nell'elenco tra cui scegliere.
+- **Una riga sola**: si spunta subito, con «Annulla» per qualche secondo. Non chiediamo conferma
+  perché una spunta non cambia scorte né prezzi e si toglie con un tocco; la conferma della spec
+  §17.6 vale per i dati che contano (dispensa, preventivi), e lì c'è. **Più righe**: scegli tu.
+  **Nessuna**: «Non è in lista. Lo aggiungo come già preso?».
 - La spunta usa la stessa operazione di oggi, che dice lo stato voluto e non inverte mai (spec
-  §15.2). Con la spunta si ricorda anche **il prodotto preso davvero**: servirà a «Aggiungi gli
-  acquisti alla dispensa» (spec §10.5), che resta un passo a parte e confermato.
+  §15.2). Nelle tue liste si ricorda anche **il codice del prodotto preso davvero**: servirà a
+  «Aggiungi gli acquisti alla dispensa» (spec §10.5), che resta un passo a parte e confermato.
+  Togliere la spunta toglie anche il codice.
 - La quantità non si confronta: se la lista dice 1,4 kg di passata e scansioni una bottiglia da
   700 g, la riga si spunta lo stesso, e la quantità presa si vede accanto. Contare le confezioni
   viene dopo, con #34.
-- Nelle liste di gruppo può scansionare chi ha un account; gli altri spuntano a mano, come oggi.
+- **Liste di gruppo**: può scansionare chi ha un account; gli altri spuntano a mano, come oggi. Lì
+  si spunta e basta: il prodotto preso non si salva, perché il nome di un codice tuo non deve
+  comparire agli altri (spec §15.4).
 
 ## 7. Trovare il prezzo
 
 - Il prezzo è **di un prodotto in un negozio**, mai solo di un codice (spec §22.5). Dopo la
-  scansione cerchiamo i prezzi di tutti i prodotti con quel codice (i nostri, quelli delle catene)
-  nel negozio scelto in quel momento: quello della lista, o quello delle tue impostazioni.
+  scansione cerchiamo i prezzi dei prodotti con quel codice (i nostri, quelli delle fonti dei
+  prezzi) nel negozio scelto in quel momento: quello della lista, o quello delle tue impostazioni.
+  Un negozio che non puoi vedere non risponde; i prezzi «Inserito da te» degli altri non si vedono
+  mai.
 - Si vedono come nel resto del sito: fonte, data, «stima», offerte con le loro condizioni. Un prezzo
   vecchio resta visibile ma non prova un budget (spec §11.7).
 - **Lo stesso codice è lo stesso prodotto** in tutte le catene: lo garantisce il sistema dei codici
-  a barre, tranne per i codici di negozio (§3.1), che non si confrontano mai. Se la confezione che
-  dice la catena è diversa da quella che sappiamo (500 g contro 700 g), il prezzo si mostra con un
-  avviso e non entra nei conti finché qualcuno non controlla.
-- **Nessun prezzo**: «Non sappiamo il prezzo qui. Lo scrivi tu?». Resta tuo e privato, «Inserito da
-  te», legato a negozio e data (spec §11.6).
+  a barre, tranne per i codici del negozio (§3.1), che si cercano solo nella catena del negozio
+  scelto. Se la confezione che dice la catena è diversa da quella che sappiamo (500 g contro 700 g),
+  il prezzo si mostra con un avviso e non entra nei conti finché qualcuno non controlla.
+- **Nessun prezzo**: «Non sappiamo il prezzo qui. Lo scrivi tu?». Si usa il modulo di oggi per i
+  prezzi tuoi, già compilato con nome e confezione: resta tuo e privato, «Inserito da te», legato a
+  negozio e data (spec §11.6).
 - Open Food Facts non dà prezzi, e nessuna scansione chiede prezzi a una catena dal vivo (§3.2).
 
 ## 8. Quanto pesa sul sito
@@ -314,27 +362,30 @@ sito»).
 - **Dal nostro server, non da un CDN.** La libreria di default scarica il WebAssembly da jsDelivr;
   noi lo serviamo noi, così nessun terzo vede chi apre il lettore e le regole di sicurezza del sito
   restano strette.
+- **Compresso o no dipende dal server davanti all'app**: da verificare (appendice, §B). Senza
+  compressione la prima volta sono ~959 kB.
 - Mentre la fotocamera si accende, la libreria si scarica in parallelo: su una rete normale è pronta
   quando l'immagine compare.
 
 ## 9. Limiti
 
-- Al più **30 ricerche di codice al minuto per persona**, come le altre azioni (spec §23.6).
+- Al più **30 ricerche di codice al minuto per persona**. È un limite nuovo, scelto qui: la spec
+  (§23.6) non ne ha uno per questa azione; 30 bastano a scansionare un carrello di corsa.
 - Verso Open Food Facts **10 al minuto per tutto il sito** (§3.4). Se il limite è raggiunto, il
-  prodotto si cerca nella nostra tabella e nelle catene, e per il resto ti chiediamo di riprovare
-  tra poco o di scrivere tu i dati.
+  prodotto si cerca nei nostri dati e nelle fonti dei prezzi, e per il resto ti chiediamo di
+  riprovare tra poco o di scrivere tu i dati.
 - Se Open Food Facts risponde «troppe richieste» o è giù, per 10 minuti non lo chiamiamo più e lo
-  diciamo all'operatrice nello stato delle fonti.
+  vede Bianca, come operatrice, nello stato delle fonti.
 
 ## 10. Fuori da questo documento
 
 - Codici QR, scontrini e foto del frigo (spec §17.6: un'altra funzione).
 - Contribuire a Open Food Facts (Decisione 3).
 - Prezzi delle catene cercati dal vivo per codice a barre (§3.2).
-- Leggere peso e prezzo dentro i codici dei prodotti pesati (prefisso 2).
+- Leggere peso e prezzo dentro i codici dei prodotti pesati.
 - Contare le confezioni rispetto alla quantità in lista (#34).
-- Funzionare senza rete: senza connessione si può solo scrivere il numero, e la ricerca aspetta
-  (spec §15.5).
+- Funzionare senza rete: senza connessione non si cerca niente; si può solo scrivere il numero e
+  riprovare quando la rete torna (spec §15.5).
 
 ## 11. Fonti consultate (18/12/2026)
 
@@ -365,29 +416,35 @@ sito»).
   <https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia>; supporto
   <https://caniuse.com/stream> (Safari iOS dalla 11); WebAssembly <https://caniuse.com/wasm> (Safari
   iOS dalla 11).
-- Open Food Facts, introduzione all'API (limiti, User-Agent, server di prova):
-  <https://openfoodfacts.github.io/openfoodfacts-server/api/>; tutorial
+- Open Food Facts, introduzione all'API (limiti, User-Agent, server di prova, v3 consigliata e v2
+  deprecata): <https://openfoodfacts.github.io/openfoodfacts-server/api/>; tutorial
   <https://openfoodfacts.github.io/openfoodfacts-server/api/tutorial-off-api/>; cache locale
   <https://openfoodfacts.github.io/openfoodfacts-server/api/tutorials/creating-a-local-cache-of-open-food-facts-data/>
   («Do not mix OFF data with external product data»); dati e licenze
   <https://world.openfoodfacts.org/data> («1 API call = 1 real scan by a user»); condizioni d'uso
   <https://world.openfoodfacts.org/terms-of-use>; elenco dei campi
-  <https://static.openfoodfacts.org/data/data-fields.txt>. Una lettura di prova di un prodotto noto e
-  di un codice inesistente per vedere la forma delle risposte (§E dell'appendice).
+  <https://static.openfoodfacts.org/data/data-fields.txt>. Qualche lettura di prova a mano (un
+  prodotto noto, un codice 952 inesistente, un codice malformato) per vedere la forma delle risposte
+  (§E dell'appendice).
 - GS1, guida di stile, §2.18 «GS1 prefix 952 for examples» (prefisso riservato agli esempi, per i
   codici dei test): <https://gs1.org/standards/gs1-style-guide/current-standard>. Le pagine GS1 sui
   prefissi e sulla cifra di controllo rispondono 403 agli strumenti automatici: prefissi a uso
-  interno (2, 02, 04), 977–979 e 98–99 vengono dalle GS1 General Specifications
+  interno, 977–979 e 98–99 vengono dalle GS1 General Specifications
   (<https://ref.gs1.org/standards/genspecs/>), da ricontrollare a mano quando si scrive il codice.
 
 ## 12. Domande per Bianca
 
-Le tre decisioni sopra sono prese. Restano due cose piccole:
+Le tre decisioni sopra sono prese. Restano tre cose:
 
-1. **Il contatto nello User-Agent.** Open Food Facts chiede un contatto (un indirizzo email) nello
+1. **La licenza di Open Food Facts** (§3.4). È la stessa domanda già aperta per Open Prices: va bene
+   trattare quello che mostriamo come «Produced Work» (basta l'attribuzione)? E se un giorno servisse,
+   sei d'accordo a pubblicare sotto ODbL la nostra copia dei loro dati? Senza risposta la fonte
+   resta spenta; tutto il resto (i tuoi codici, i dati delle catene, il campo a mano) funziona lo
+   stesso.
+2. **Il contatto nello User-Agent.** Open Food Facts chiede un contatto (un indirizzo email) nello
    User-Agent. Non mettiamo il tuo senza che tu lo dica: va bene un alias, o l'indirizzo del sito
    (`https://bohfame.bia3ia.com`) finché non ne scegli uno?
-2. **Il modulo «Tell us how you'll use it».** Open Food Facts invita, senza obbligo, a dire come si
+3. **Il modulo «Tell us how you'll use it».** Open Food Facts invita, senza obbligo, a dire come si
    usa l'API. Vuoi compilarlo tu?
 
 ---
@@ -398,25 +455,27 @@ Le tre decisioni sopra sono prese. Restano due cose piccole:
 
 ```ts
 type BarcodeKind = "gtin" | "store_internal" | "not_food";
+type BarcodeFormat = "ean_13" | "ean_8" | "upc_a" | "upc_e" | "gtin_14";
 type ParsedCode =
-  | { ok: true; gtin: string; kind: BarcodeKind; format: "ean13" | "ean8" | "upca" | "upce" | "gtin14" }
+  | { ok: true; gtin: string; kind: BarcodeKind }
   | { ok: false; reason: "length" | "digits" | "check_digit" };
 
-parseBarcode(raw: string): ParsedCode
+parseBarcode(raw: string, format?: BarcodeFormat): ParsedCode
 ```
 
 - Toglie spazi e trattini; accetta solo cifre; lunghezze 8, 12, 13, 14. Otto cifre sono un EAN-8,
-  tranne quando il lettore dice `upc_e`.
+  tranne quando il lettore dice `upc_e` (a mano non si scrive un UPC-E: in Italia non si usa).
 - Cifra di controllo GS1: modulo 10, pesi 3 e 1 alternati partendo dalla cifra a sinistra di quella
   di controllo.
 - Forma unica (`gtin`): UPC-E → UPC-A; UPC-A (12) → `0` + 12 = 13 cifre; GTIN-14 che comincia con
   `0` → le 13 cifre dopo; EAN-8 resta 8, e un numero a 13 cifre che comincia con cinque zeri è un
   EAN-8 scritto lungo (si tengono le ultime 8). Un GTIN-14 che comincia con 1–8 indica un cartone
-  di più confezioni: si accetta, ma di solito nessuno lo conosce. Le tabelle esistenti accettano già 8–14 cifre
-  (`provider_product_mappings_gtin`); la PR che scrive il codice normalizza nel seed e controlla che
-  non ci siano doppioni.
+  di più confezioni: si accetta, ma di solito nessuno lo conosce. Le tabelle esistenti accettano
+  già 8–14 cifre (`provider_product_mappings_gtin`); la PR che scrive il codice normalizza nel seed e
+  controlla che non ci siano doppioni.
 - `kind`: `store_internal` per i prefissi `2`, `02`, `04` (nella forma a 13 cifre `02…` e `04…` sono
-  UPC a uso interno) e per gli EAN-8 che cominciano con `0` o `2`; `not_food` per `977`, `978`, `979`, `98`, `99`; altrimenti `gtin`.
+  UPC a uso interno) e per gli EAN-8 che cominciano con `0` o `2`; `not_food` per `977`, `978`,
+  `979`, `98`, `99`; altrimenti `gtin`.
 - Test a tabella: codici validi, cifra sbagliata, UPC-A/EAN-13 uguali, UPC-E espanso, EAN-8 non
   confuso con un EAN-13 con zeri, prefissi.
 
@@ -457,12 +516,14 @@ export async function makeDetector(): Promise<Detector> {
   `barcode-detector` (oggi 3.1.9): un test confronta `ZXING_WASM_VERSION` con la versione installata,
   così un aggiornamento di una sola delle due non carica un `.wasm` sbagliato.
 - `?url` fa sì che Vite copi il `.wasm` in `/assets/` con l'impronta nel nome: si serve dal nostro
-  dominio con `Cache-Control: immutable` (`apps/api/src/web.ts`). Versioni fissate in
-  `package.json` (regola di `docs/decisions.md`, «Versioni bloccate»).
-- **Da verificare**: che nginx su Drago Nero comprima `application/wasm` (il gzip di nginx di default
-  comprime solo `text/html`). Se no, si comprime alla build e il server manda il file già compresso,
-  oppure si chiede alla proprietaria di aggiungere il tipo. Senza compressione il file viaggia a
-  ~959 kB.
+  dominio con `Cache-Control: immutable` (`apps/api/src/web.ts`) e tipo `application/wasm`. Versioni
+  fissate in `package.json` (regola di `docs/decisions.md`, «Versioni bloccate»).
+- **Compressione, da verificare.** L'app non comprime. In produzione davanti c'è nginx su Drago Nero
+  (`docs/deploy.md`), e il gzip di nginx di default comprime solo `text/html`: se non comprime
+  `application/wasm`, o si comprime alla build e il server manda il file già compresso, o si chiede
+  alla proprietaria di aggiungere il tipo. Sulla strada VPS generica con Caddy, `encode zstd gzip`
+  lo fa già.
+- Il lettore manda al server anche il formato letto (`format`), che serve a riconoscere un UPC-E.
 
 **Fotocamera** (`camera.ts`):
 
@@ -497,7 +558,7 @@ navigator.mediaDevices.getUserMedia({
 
 - `scriptSrc: ["'self'", "'wasm-unsafe-eval'"]`. Con `script-src 'self'` il WebAssembly è bloccato;
   `'wasm-unsafe-eval'` permette solo di compilarlo, non `eval` di JavaScript. Supporto: Safari e iOS
-  16+, Chrome 97+, Firefox 102+; più vecchi di così non c'è comunque il resto.
+  16+, Chrome 97+, Firefox 102+.
 - `connectSrc` resta `'self'`: il `.wasm` viene dal nostro dominio.
 - `Permissions-Policy: camera=(self)`, così nessun iframe può chiedere la fotocamera.
 
@@ -507,34 +568,36 @@ chiaro e scuro, come per ogni modifica grafica.
 
 ### C. Schema (migrazioni solo additive)
 
-Il numero della migrazione si decide dopo la coda delle `0009` (catalogo, §10, passo 0).
+Il numero della migrazione si decide dopo la coda delle `0009` (catalogo, §10, passo 0). Il catalogo
+dice (§10) che `products` e `product_matches` non cambiano: questo progetto lo rispetta, aggiunge
+solo un indice su `products.gtin` e non usa `product_matches`.
 
 | Cambio | Perché |
 |---|---|
-| Riga `open-food-facts` nel registro delle fonti (`price_providers`, `seed/registry.ts`), `capabilities: ["products"]`, stato `evaluating` finché la voce di `docs/sources.md` non c'è | i prodotti di Open Food Facts sono righe di quella fonte, separate dalle altre, come per Open Prices. La fonte non dà mai osservazioni di prezzo |
-| `products`: indice su `gtin`; indice unico parziale (`provider_id`, `external_id`) c'è già; indice unico (`owner_principal_id`, `gtin`) dove `scope = 'private'` | ricerca per codice; un solo prodotto privato per persona e codice |
-| Nuova `barcode_lookups` (`provider_id`, `gtin`, `outcome` `found`/`not_found`, `checked_at`, `source_modified_at`), unica su (`provider_id`, `gtin`), **senza principal** | la cache del §3.5, compreso «non lo hanno» |
-| `product_matches`: nessuna colonna nuova. La scelta personale è una riga `private` `approved`; una scelta nuova porta la vecchia a `rejected` nella stessa transazione | «conferma una volta, poi si ricorda» |
+| Riga `open-food-facts` nel registro delle fonti (`price_providers`, `seed/registry.ts`), `capabilities: ["products"]`, stato `evaluating` finché la voce di `docs/sources.md` non c'è e la domanda sulla licenza (§12) non ha risposta | stato, errori e interruttore come le altre fonti. Non dà mai osservazioni di prezzo |
+| Nuova `off_products`: `gtin` (chiave), `outcome` `found`/`not_found`, `name`, `brand`, `quantity_label`, `net_quantity` e `net_unit` (nullable), `categories`, `allergens`, `traces` (array di tag), `lang`, `source_modified_at`, `checked_at`. **Senza principal**, nessun legame con le altre tabelle dei prodotti | la cache del §3.5, compresi «non lo hanno» e i prodotti senza quantità; i dati di Open Food Facts restano separati, com'erano |
+| Nuova `barcode_foods`: `scope` e `owner_principal_id` (come `products`: privata ⇔ proprietario), `gtin`, `retailer_id` (nullable: solo per i codici del negozio), `ingredient_id` (nullable), `is_food`, `name`, `brand`, `quantity`, `unit` (nullable: scritti dalla persona per un codice sconosciuto), `created_at`, `updated_at`. Unica su (`owner_principal_id`, `gtin`, `retailer_id`) nulls not distinct | «conferma una volta, poi si ricorda» (riga privata) e il legame rivisto dall'operatrice (riga pubblica); i codici sconosciuti del §5. Non tocca `product_matches`, quindi non cambia i preventivi |
 | Nuova `off_category_ingredients` (categoria → `ingredient_id`), scritta dal seed da un file rivisto | il passo 3 del §4 |
-| `shopping_items.purchased_product_id` (nullable, `on delete set null`) | il prodotto preso davvero (spec §15.2) |
+| `pantry_lots.gtin` (nullable) e `pantry_lots.declared_allergens` (jsonb nullable: `{ contains, mayContain }`) | il lotto ricorda il codice e gli allergeni del prodotto (§4.1). `product_id` si riempie solo quando il prodotto è una riga di `products` |
+| `shopping_items.purchased_gtin` (nullable) | il prodotto preso davvero (spec §15.2), solo nelle liste personali |
+| `products`: indice su `gtin` | passi 1 e 2 del §3.2 |
+| `LIMITS.barcodeLookups` = 30 al minuto (`security/rate-limit.ts`) | §9; da scrivere anche in `docs/decisions.md` quando si implementa |
 
-I prodotti di Open Food Facts nei `products`: `provider_id` = la fonte, `external_id` = `gtin` = il
-codice, `scope = 'public'`, nome e marca come arrivano, `package_label` = `quantity`,
-`net_quantity`/`net_unit` da `product_quantity`/`product_quantity_unit` solo se l'unità è g, kg, ml,
-cl, l; `attributes` con `categories_tags`, `allergens_tags`, `traces_tags`, `last_modified_t`,
-`lang`. `usable_quantity` è obbligatoria e positiva: senza una quantità leggibile **non si crea la
-riga** e il prodotto si mostra solo come proposta (il lotto nasce «presente, quantità ignota»).
+`off_products` non compare in `GET /products` (la ricerca dei prodotti): la si legge solo per codice.
+Una scelta fatta dopo un avviso sugli allergeni (§4.1) non scrive `barcode_foods`.
 
 ### D. Contratto dell'API (`packages/contracts/src/barcodes.ts`, nuovo)
 
 Tutte le rotte vogliono un account (`requireAccount`, come dispense e liste). La ricerca è un `POST`:
-il corpo non finisce nei log delle richieste, il percorso sì (`app.ts`).
+il corpo non finisce nei log delle richieste, il percorso sì (`app.ts`). Non cambia dati della
+persona; può scrivere la cache (`off_products`).
 
 ```ts
-// POST /barcode-lookups  — legge soltanto; idempotente
+// POST /barcode-lookups
 export const BarcodeLookupRequest = z.object({
-  code: z.string().trim().min(6).max(20),
-  salesContextId: Id.optional(), // per i prezzi del §7
+  code: z.string().trim().max(20),       // spazi e trattini tolti dal server; 8–14 cifre dopo
+  format: z.enum(["ean_13", "ean_8", "upc_a", "upc_e"]).optional(), // dal lettore; a mano manca
+  salesContextId: Id.optional(),          // per i prezzi del §7 e per i codici del negozio; 404 se non visibile
 });
 
 export const BarcodeLookup = z.object({
@@ -542,58 +605,83 @@ export const BarcodeLookup = z.object({
   kind: z.enum(["gtin", "store_internal", "not_food"]),
   outcome: z.enum(["found", "not_found", "invalid", "source_unavailable"]),
   product: z.object({
-    id: Id.nullable(),                    // null: proposta da OFF non ancora salvata
+    productId: Id.nullable(),             // solo se è una riga di `products` (nostra o di una fonte dei prezzi)
     name: z.string(), brand: z.string().nullable(), packageLabel: z.string().nullable(),
-    netQuantity: Quantity.nullable(), drainedQuantity: Quantity.nullable(),
-    source: z.enum(["own", "catalog", "chain", "open_food_facts"]),
+    netQuantity: Quantity.nullable(),
+    source: z.enum(["yours", "reviewed", "price_source", "open_food_facts"]),
     providerKey: z.string().nullable(),
-    attribution: PriceAttribution.nullable(), // per OFF: testo, licenza ODbL, link alla pagina del prodotto
-    declaredAllergens: z.array(z.string()), // solo informazione
+    attribution: SourceAttribution.nullable(), // per OFF: testo, licenza ODbL, link alla pagina del prodotto
+    declaredAllergens: z.object({ contains: z.array(Allergen), mayContain: z.array(Allergen) }).nullable(),
     fetchedAt: Timestamp.nullable(),
   }).nullable(),
   food: z.object({
     proposal: z.object({ ingredientId: Id, name: z.string(),
-      reason: z.enum(["your_choice", "public_match", "category", "name"]) }).nullable(),
+      reason: z.enum(["your_choice", "reviewed", "category", "name"]) }).nullable(),
+    isFood: z.boolean().nullable(),       // false: «Non è un alimento» scelto da te
     needsConfirmation: z.boolean(),
-    allergenWarning: z.object({ allergens: z.array(z.string()), ingredientName: z.string() }).nullable(),
+    allergenWarning: z.object({ allergens: z.array(Allergen), ingredientName: z.string() }).nullable(),
     candidates: z.array(z.object({ ingredientId: Id, name: z.string() })).max(3),
   }),
-  prices: z.array(PriceObservation),       // la forma già usata in pricing.ts, con fonte, data e offerta
+  prices: z.array(z.object({
+    observation: PriceObservation,        // la forma di oggi, con fonte, data e offerta
+    packageMismatch: z.boolean(),         // confezione diversa da quella che sappiamo: avviso, fuori dai conti
+  })),
 });
 
-// PUT /products/:id/my-food  { ingredientId }          → la scelta personale (§4)
-// POST /products/manual  { code, name, brand?, quantity?, ingredientId } → prodotto privato (§5)
-// POST /pantries/:id/lots  + productId facoltativo     → contratto esistente, un campo in più
-// POST /shopping-lists/:id/scan-matches { productId, ingredientId } → righe candidate, non cambia niente
-// PUT  /shopping-lists/:id/items/:itemId/check { checked: true, productId? } → spunta di oggi + prodotto preso
+// PUT  /barcode-foods/:gtin  { ingredientId | isFood: false, name?, brand?, quantity?, salesContextId? }
+//        → il tuo codice (§4, §5). Non accetta una scelta segnata con avviso allergeni.
+// POST /pantries/:id/lots  + gtin?, productId?, declaredAllergens?   → contratto esistente, campi in più
+// POST /shopping-lists/:id/scan-matches { gtin, ingredientId? }      → righe candidate, non cambia niente
+// PUT  /shopping-lists/:id/items/:itemId/check { checked, gtin? }    → spunta di oggi + codice preso
+// POST /rooms/:id/list/scan-matches { gtin, ingredientId? }          → come sopra, per la lista di gruppo
+// PUT  /rooms/:id/list/items/:itemId/check { checked }               → rotta di oggi, nessun codice salvato
 ```
 
+- `Allergen`: l'elenco dei 14 allergeni UE che porta la PR #46 (con il nome deciso dal catalogo,
+  §7.1, per «latte e derivati»).
+- `SourceAttribution`: la forma di `PriceAttribution` (testo, licenza, link) con un nome che non
+  parla di prezzi; `PriceAttribution` ne diventa un alias.
 - `outcome: "source_unavailable"` arriva quando Open Food Facts non si può chiedere (limite, errore,
   pausa); il resto della risposta è quello che sappiamo da noi.
-- Un `product.id` o un `ingredientId` altrui o malformato risponde 404 (AGENTS.md).
-- Limite: 30 al minuto per principal, con il limitatore esistente (`security/rate-limit.ts`).
+- I prezzi seguono le regole di oggi: contesto visibile alla sessione, prezzi manuali solo del
+  proprietario.
+- Un id altrui o malformato risponde 404 (AGENTS.md). Il nome di un codice tuo non compare mai nelle
+  risposte agli altri, nemmeno nelle liste di gruppo.
+- Limite: `LIMITS.barcodeLookups`, 30 al minuto per principal, oltre a `mutations`.
 
 ### E. Adapter Open Food Facts (`apps/api/src/providers/open-food-facts.ts`, nuovo)
 
-- `GET https://world.openfoodfacts.org/api/v2/product/{code}.json?fields=code,product_name,product_name_it,generic_name,brands,quantity,product_quantity,product_quantity_unit,categories_tags,allergens_tags,traces_tags,last_modified_t,lang`
-  - trovato: HTTP 200, `status: 1`, `status_verbose: "product found"`, i campi in `product`
-    (lettura di prova del 18/12/2026: `product_quantity: 400`, `product_quantity_unit: "g"`,
-    `product_name_it` presente anche se non è nell'elenco dei campi dell'export);
-  - non trovato: HTTP 200, `status: 0` (`"no code or invalid code"`, senza `product`). La forma v3
-    risponde 404: si usa la v2, che la documentazione dà come ancora supportata; il passaggio alla v3
-    è una modifica dell'adapter e dei suoi test.
-- Nome: `product_name_it`, poi `product_name`, poi `generic_name`; se mancano tutti, `found` senza
-  nome vale come `not_found` (si chiede alla persona).
-- Client: `SafeFetcher` (solo quell'host, niente redirect, risposta fino a 1 MB), **timeout 5 s** (c'è
-  una persona che aspetta), User-Agent `BohFame/<versione> (<contatto>)` da configurazione
-  (`OFF_CONTACT`, §12).
+Si usa l'API **v3**, quella che la documentazione consiglia (la v2 è deprecata, anche se ancora
+supportata). Letture di prova a mano del 18/12/2026:
+
+```text
+GET /api/v3/product/{code}?fields=product_name,product_name_it,generic_name,brands,quantity,product_quantity,product_quantity_unit,categories_tags,allergens_tags,traces_tags,last_modified_t,lang
+
+trovato       HTTP 200  {"code":"…","product":{…},"result":{"id":"product_found",…},"status":"success","errors":[],"warnings":[]}
+non trovato   HTTP 404  {"code":"9520000000010","result":{"id":"product_not_found",…},"status":"failure","errors":[{"message":{"id":"product_not_found"},…}]}
+```
+
+- **Un 404 con `result.id = "product_not_found"` è `not_found`**, non un errore: si scrive in
+  `off_products` e vale 7 giorni. Sono **guasti** solo `429`, `5xx`, timeout, risposte non JSON e un
+  404 senza quel corpo. (Con la v2 un codice valido ma sconosciuto risponde anch'esso 404, `status: 0`;
+  un codice malformato risponde 200 con `"no code or invalid code"`: a noi non arriva, perché
+  `parseBarcode` lo ferma prima.) Le fixture fissano la forma esatta, presa dal server di prova.
+- Nome: `product_name_it`, poi `product_name`, poi `generic_name`; se mancano tutti, vale come
+  `not_found` (si chiede alla persona).
+- Quantità: `product_quantity` + `product_quantity_unit` solo se l'unità è g, kg, ml, cl, l e il
+  numero è positivo; altrimenti `net_quantity` resta null e si tiene solo il testo `quantity`.
+- Client: `SafeFetcher` (solo l'host configurato, niente redirect, risposta fino a 1 MB), **timeout
+  5 s** (c'è una persona che aspetta).
+- Configurazione: `OFF_BASE_URL` (produzione `https://world.openfoodfacts.org`; sviluppo
+  `https://world.openfoodfacts.net`, con l'autenticazione di prova pubblica indicata nella loro
+  documentazione e l'host permesso preso dalla stessa variabile), `OFF_CONTACT` (§12),
+  `OFF_LOOKUP_ENABLED` (spento di default) oltre allo stato del registro.
+- User-Agent `BohFame/<versione> (<contatto>)`. Lo stesso formato, con lo stesso contatto, va usato
+  anche per Open Prices, che oggi non ha contatto.
 - Limite: un secchiello di 10 gettoni al minuto per processo, una richiesta alla volta; l'app è un
   solo processo (`docs/deploy.md`). Nessun nuovo tentativo dentro la richiesta della persona.
 - `429`, `503`, timeout ripetuti: pausa di 10 minuti (`source_unavailable`), `last_failure_at` e
   `last_error` sul registro come fanno gli altri adapter. `401`/`403`: fonte `degraded`.
-- Sviluppo: `OFF_BASE_URL=https://world.openfoodfacts.net` con le credenziali di prova pubbliche che
-  dà la documentazione; produzione `https://world.openfoodfacts.org`. Interruttore
-  `OFF_LOOKUP_ENABLED` (spento di default) oltre allo stato del registro.
 - Log: esito, durata, stato HTTP. **Mai il codice** insieme alla sessione.
 
 ### F. Bozza della voce per `docs/sources.md`
@@ -604,32 +692,37 @@ La aggiunge la PR dell'adapter, con la sezione nuova «Prodotti»:
 >
 > - Stato: **evaluating**, ricerca spenta (`OFF_LOOKUP_ENABLED=false`). Capacità: `products`. Nessun
 >   prezzo.
-> - Evidenze (18/12/2026): API pubblica `world.openfoodfacts.org/api/v2/product/{code}`, lettura senza
+> - Evidenze (18/12/2026): API pubblica `world.openfoodfacts.org/api/v3/product/{code}`, lettura senza
 >   account; limiti 15 letture di prodotto e 10 ricerche al minuto per IP; User-Agent
 >   `NomeApp/Versione (contatto)` richiesto; server di prova `world.openfoodfacts.net`; «1 API call =
 >   1 real scan by a user». Indirizzi in `docs/algoritmi/codice-a-barre.md` §11.
 > - Licenza: ODbL (database), DbCL (contenuti), CC BY-SA (foto, che non usiamo). Attribuzione su ogni
->   prodotto con link alla sua pagina e in /fonti. Dati tenuti separati dalle altre fonti.
+>   prodotto con link alla sua pagina e in /fonti. Dati tenuti in una tabella loro (`off_products`).
+>   **Decisione aperta**: «Produced Work» o database derivato (come per Open Prices).
 > - Come leggiamo: §3.4–3.5 e appendice E del documento di progetto.
-> - Per accenderla: adapter con test verdi, contatto dello User-Agent scelto, prova a mano su 20 codici
->   di prodotti veri presi dalla dispensa della proprietaria (lanciata da lei: gli agenti non vedono
->   codici veri di nessuno), con quanti trovati, quanti con quantità leggibile, quanti con alimento
->   proposto giusto.
+> - Per accenderla:
+>   1. risposta della proprietaria sulla licenza;
+>   2. contatto dello User-Agent scelto;
+>   3. adapter con test verdi;
+>   4. prova a mano su 20 codici di prodotti veri presi dalla dispensa della proprietaria (lanciata da
+>      lei: gli agenti non vedono codici veri di nessuno), con quanti trovati, quanti con quantità
+>      leggibile, quanti con alimento proposto giusto.
 
 ### G. Test, solo con codici sintetici
 
 **Codici sintetici**: prefisso **952**, che GS1 riserva agli esempi (guida di stile, §2.18), con la
 cifra di controllo giusta, per esempio `9520000000010` (generati da un helper nei test, non scritti a
-mano). Per i codici di negozio: prefisso `2`. Nessun codice di un prodotto vero nei test, nelle
-fixture o nel seed; le associazioni delle catene restano quelle già nei file rivisti.
+mano). Per i codici del negozio: prefisso `2`, come le fixture Esselunga della PR #48. Nessun codice
+di un prodotto vero nei test, nelle fixture o nel seed; le associazioni delle catene restano quelle
+già nei file rivisti.
 
 | Dove | Cosa |
 |---|---|
-| `packages/domain` | `parseBarcode`: tabella di casi (§A). Proposta dell'alimento: ordine dei passi, categoria larga che non propone, avviso allergeni che toglie la proposta e non si ricorda, quantità ignota che resta ignota |
-| `apps/api` (Postgres vero, `TEST_DATABASE_URL`) | ordine nostra tabella → catene → OFF; cache trovato/non trovato con orologio finto (30 e 7 giorni); copia vecchia usata quando OFF non risponde; secchiello a 10/min e pausa dopo 429/503; `store_internal` e `not_food` mai mandati fuori; prodotto privato visibile solo al proprietario, 404 per gli altri; scelta nuova che porta la vecchia a `rejected`; prezzi solo del contesto chiesto e avviso con confezione diversa; nessun log con il codice |
-| fixture OFF | `apps/api/test/fixtures/open-food-facts/`: risposte scritte a mano con la forma vera (trovato con e senza quantità, non trovato, 429, 503, HTML al posto del JSON), codici 952…, nomi «Prodotto di prova». Nessun test chiama la rete |
-| `apps/web` | lettore finto con la stessa interfaccia di `BarcodeDetector`: scelta nativo/ponyfill da `getSupportedFormats`; due letture uguali prima di accettare; fotocamera spenta su chiusura e su `visibilitychange`; campo a mano con cifra di controllo; messaggi per permesso negato e nessuna fotocamera |
-| e2e (Playwright, Chromium della macchina) | il percorso a mano: dispensa → «Aggiungi con il codice» → numero 952… → scheda con attribuzione → conferma alimento → lotto. Poi la seconda volta: alimento già scelto. Lista: spunta con il codice. La fotocamera vera si prova con `--use-fake-device-for-media-stream` e un video sintetico del codice 952… generato nel test; se Chromium headless non ha il lettore nativo, il test passa dal ponyfill, che è proprio il percorso di iPhone |
+| `packages/domain` | `parseBarcode`: tabella di casi (§A). Proposta dell'alimento: ordine dei passi, categoria larga che non propone, avviso allergeni che toglie la proposta e non si ricorda, tracce come «può contenere», elenco vuoto che non diventa «senza», quantità ignota che resta ignota |
+| `apps/api` (Postgres vero, `TEST_DATABASE_URL`) | ordine nostri dati → fonti dei prezzi → OFF; cache trovato/non trovato con orologio finto (30 e 7 giorni); prodotto senza quantità messo in cache; copia vecchia usata quando OFF non risponde; 404 `product_not_found` che non diventa errore; secchiello a 10/min e pausa dopo 429/503; `store_internal` e `not_food` mai mandati fuori; codice del negozio ricordato per catena e solo per te; codice tuo visibile solo al proprietario, 404 per gli altri; scelta nuova che sostituisce la vecchia; scelta con avviso allergeni rifiutata da `PUT /barcode-foods`; preventivi uguali prima e dopo una scelta; prezzi solo del contesto chiesto e `packageMismatch`; lista di gruppo senza codice salvato; nessun log con il codice |
+| fixture OFF | `apps/api/test/fixtures/open-food-facts/`: risposte scritte a mano con la forma vera (trovato con e senza quantità, con allergeni e tracce, 404 non trovato, 429, 503, HTML al posto del JSON), codici 952…, nomi «Prodotto di prova». Nessun test chiama la rete |
+| `apps/web` | lettore finto con la stessa interfaccia di `BarcodeDetector`: scelta nativo/ponyfill da `getSupportedFormats`; due letture uguali prima di accettare; fotocamera spenta su chiusura e su `visibilitychange`; campo a mano con cifra di controllo; messaggi per permesso negato e nessuna fotocamera; «Annulla» dopo la spunta |
+| e2e (Playwright, Chromium della macchina) | il percorso a mano: dispensa → «Aggiungi con il codice» → numero 952… → scheda con attribuzione → conferma alimento → lotto. Poi la seconda volta: alimento già scelto. Lista: spunta con il codice. La fotocamera vera si prova con `--use-fake-device-for-media-stream --use-file-for-fake-video-capture=<file>.y4m`, un video sintetico del codice 952… generato nel test; se Chromium headless non ha il lettore nativo, il test passa dal ponyfill, che è proprio il percorso di iPhone |
 | a mano, prima del rilascio | un iPhone e un Android veri: permesso, lettura, torcia, campo a mano; il peso scaricato nella scheda Rete |
 
 ### H. Ordine dei lavori
@@ -638,13 +731,15 @@ Ogni passo è una PR con i suoi test.
 
 1. `parseBarcode` e i suoi test (dominio puro).
 2. Schema del §C, registro con `open-food-facts` in `evaluating`, contratti del §D.
-3. `POST /barcode-lookups` con i passi 1 e 2 (solo dati nostri e delle catene), prodotto manuale,
-   scelta personale dell'alimento.
+3. `POST /barcode-lookups` con i passi 1 e 2 (solo dati nostri e delle fonti dei prezzi), codici tuoi
+   (`PUT /barcode-foods`).
 4. Adapter Open Food Facts con cache e limiti, spento; voce in `docs/sources.md`.
-5. Lettore nel browser e campo a mano in dispensa (lotto con prodotto). CSP e Permissions-Policy.
-6. Spunta con il codice in lista e prodotto preso davvero.
+5. Lettore nel browser e campo a mano in dispensa (lotto con codice e allergeni). CSP e
+   Permissions-Policy.
+6. Spunta con il codice nelle liste personali e di gruppo.
 7. Tabella delle categorie (§4, passo 3), iniziata con le categorie degli alimenti più frequenti.
-8. Prova a mano della proprietaria (§F) e accensione.
+8. Risposte della proprietaria (§12), prova a mano (§F) e accensione.
 
 Il passo 4 del §4 (nome del prodotto attraverso l'abbinatore) arriva quando c'è l'abbinatore del
-catalogo (catalogo, §10, passo 6); prima si propone solo con i passi 1–3.
+catalogo (catalogo, §10, passo 6); prima si propone solo con i passi 1–3. Il blocco dei lotti con
+allergeni dichiarati (§4.1) lo applicano #24 e #33: questo lavoro salva il dato.

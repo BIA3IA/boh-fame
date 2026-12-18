@@ -1299,6 +1299,10 @@ si può cambiare**:
   l'attribuzione ODbL su ogni prodotto e una cache nostra (30 giorni i trovati, 7 i non trovati,
   al massimo 10 richieste al minuto). Prima di accenderla va in [`sources.md`](sources.md).
 - **Nessun contributo a Open Food Facts** nella prima versione: un codice sconosciuto diventa un
-  prodotto privato di chi l'ha scansionato.
+  codice privato di chi l'ha scansionato.
 
-Non c'è ancora codice: l'ordine dei lavori è nell'appendice del documento.
+Resta aperta, e non è coperta dalla delega, la lettura della licenza ODbL (la stessa domanda già
+aperta per Open Prices in [`sources.md`](sources.md)): finché la proprietaria non risponde, Open
+Food Facts resta spento. Il documento propone anche un limite nuovo, 30 ricerche di codice al minuto
+per persona, che la spec (§23.6) non prevede. Non c'è ancora codice: l'ordine dei lavori è
+nell'appendice del documento.
