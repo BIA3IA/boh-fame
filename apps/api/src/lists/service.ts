@@ -48,7 +48,8 @@ export interface Proposal {
 export async function computeProposal(
   db: Database,
   config: Config,
-  principalId: string,
+  /** Who owns the stored quote, and whose private data may be read (null: none, a guest host's room). */
+  principal: { owner: string; viewer: string | null },
   inputs: ListInputs,
   now: Date,
   room?: RoomEvaluation,
@@ -56,7 +57,7 @@ export async function computeProposal(
   const evaluation = await evaluateRecipes(
     db,
     config,
-    principalId,
+    principal.viewer,
     {
       recipes: inputs.recipes,
       pantryId: inputs.pantryId,
@@ -71,7 +72,7 @@ export async function computeProposal(
     now,
     room,
   );
-  const quote = evaluation.ctx ? await storeQuote(db, principalId, evaluation, now) : null;
+  const quote = evaluation.ctx ? await storeQuote(db, principal.owner, evaluation, now) : null;
 
   const lineRecipe = new Map<string, ItemRecipeRef>();
   for (const r of evaluation.recipes) for (const l of r.engine.lines) lineRecipe.set(l.lineId, { recipeId: r.recipeId, title: r.title });
@@ -162,11 +163,17 @@ export async function loadRoomList(db: Db, config: Config, roomId: string): Prom
 }
 
 async function loadListWhere(db: Db, config: Config, where: SQL | undefined): Promise<ShoppingList | null> {
-  const [list] = await db.select().from(s.shoppingLists).where(where);
-  if (!list) return null;
+  const [row] = await db
+    .select({ list: s.shoppingLists, ownerKind: s.principals.kind })
+    .from(s.shoppingLists)
+    .innerJoin(s.principals, eq(s.principals.id, s.shoppingLists.ownerPrincipalId))
+    .where(where);
+  if (!row) return null;
+  const { list } = row;
   const id = list.id;
-  // Store names and pantry follow the list owner (the host for a room list), never the reader.
-  const principalId = list.ownerPrincipalId;
+  // Store names and pantry follow the list owner (the host for a room list), never the reader,
+  // and only with an account: a guest host's private store stays hidden (docs/decisions.md).
+  const principalId = row.ownerKind === "account" ? list.ownerPrincipalId : null;
   const [selections, items] = await Promise.all([
     db
       .select({ sel: s.listRecipeSelections, yieldKind: s.recipeVersions.yieldKind, yieldValue: s.recipeVersions.yieldValue })
@@ -177,7 +184,7 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined): Pr
     db.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, id)).orderBy(...itemOrder),
   ]);
   const ctx = list.salesContextId ? await loadVisibleContext(db, config, list.salesContextId, principalId) : null;
-  const [pantry] = list.pantryId
+  const [pantry] = list.pantryId && principalId
     ? await db.select({ name: s.pantries.name }).from(s.pantries).where(and(eq(s.pantries.id, list.pantryId), eq(s.pantries.ownerPrincipalId, principalId)))
     : [];
   const shopping = items.map(toItem);

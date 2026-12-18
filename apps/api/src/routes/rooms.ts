@@ -53,18 +53,20 @@ import {
   createInvite,
   effectiveState,
   findInvite,
+  hostViewer,
   invalidateActiveRound,
   invalidInvite,
   lotsOf,
   memberOrder,
   nowOf,
   recipeCards,
+  roomStore,
   roomVersionIds,
   settingsOf,
   sharedItems,
   type RoomRow,
 } from "../rooms/service.ts";
-import { loadRoomView, storeNameOf, type CandidateSummary, type RoundSnapshot, type WheelEntry } from "../rooms/view.ts";
+import { loadRoomView, type CandidateSummary, type RoundSnapshot, type WheelEntry } from "../rooms/view.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { requireAccount, requireSession } from "../security/session.ts";
 import { baseColumns, catalogConditions, loadDetail } from "./recipes.ts";
@@ -519,7 +521,7 @@ export const roomRoutes = new Hono<AppEnv>()
     const perms = row.permissions as { publishInstructionsAllowed?: boolean; publishImagesAllowed?: boolean };
     const steps = row.sourceKey === "own" || perms.publishInstructionsAllowed === true;
     const images = row.sourceKey === "own" || perms.publishImagesAllowed === true;
-    const isMine = row.owner === session.principalId;
+    const isMine = session.kind === "account" && row.owner === session.principalId;
     // Only this revision: no history, no edit, no favorites of somebody else.
     const out: RecipeDetail = {
       ...detail,
@@ -547,8 +549,9 @@ export const roomRoutes = new Hono<AppEnv>()
     const now = nowOf(c.get("deps"));
     const { room, member } = await access(db, id, session.principalId);
     assertHost(member);
-    const settings = settingsOf(room);
-    const ctx = settings.salesContextId ? await loadVisibleContext(db, config, settings.salesContextId, room.hostPrincipalId) : null;
+    // The host's own recipes, private store and prices count only with an account.
+    const viewer = await hostViewer(db, room);
+    const { settings, ctx } = await roomStore(db, config, room, viewer);
     const rows = await db
       .select(baseColumns)
       .from(s.recipes)
@@ -556,7 +559,7 @@ export const roomRoutes = new Hono<AppEnv>()
       .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
       .where(
         and(
-          ...catalogConditions(room.hostPrincipalId, {
+          ...catalogConditions(viewer, {
             q: body.query,
             categories: [],
             occasions: [],
@@ -569,7 +572,7 @@ export const roomRoutes = new Hono<AppEnv>()
       )
       .limit(200);
     const lots = lotsOf(await sharedItems(db, id));
-    const { items } = await evaluateBatch(db, config, rows, { principalId: room.hostPrincipalId, pantryId: null, lots, ctx, people: settings.people, budget: toBudget(settings.budget), now });
+    const { items } = await evaluateBatch(db, config, rows, { principalId: viewer, pantryId: null, lots, ctx, people: settings.people, budget: toBudget(settings.budget), now });
     const versionIds = rows.map((r) => r.versionId);
     const [compat, cards, members] = await Promise.all([compatibilityData(db, versionIds), recipeCards(db, versionIds), activeMembers(db, id)]);
     const union = aggregateConstraints(members, settings);
@@ -628,13 +631,15 @@ export const roomRoutes = new Hono<AppEnv>()
     assertWritable(room, now);
     assertMode(room, "vote");
     if (room.version !== body.expectedVersion) throw versionConflict(room.version);
-    const settings = settingsOf(room);
     const host = room.hostPrincipalId;
+    // The host's own recipes, private store and prices count only with an account:
+    // a guest's are hidden until sign-in.
+    const viewer = await hostViewer(db, room);
+    const { settings, storeName } = await roomStore(db, config, room, viewer);
 
     // Each recipe must be visible to the host or shared into this room by an active member.
-    // The host's own recipes count only with an account: a guest's are hidden until sign-in.
     const recipeIds = [...new Set(body.recipeIds)];
-    const ownerFilter = session.kind === "account" ? sql` or ${s.recipes.ownerPrincipalId} = ${host}` : sql``;
+    const ownerFilter = viewer ? sql` or ${s.recipes.ownerPrincipalId} = ${viewer}` : sql``;
     const shared = await db
       .select({ recipeId: s.roomRecipeShares.recipeId, versionId: s.roomRecipeShares.recipeVersionId })
       .from(s.roomRecipeShares)
@@ -661,7 +666,6 @@ export const roomRoutes = new Hono<AppEnv>()
 
     const lots = lotsOf(await sharedItems(db, id));
     const allowed = new Set([...(await roomVersionIds(db, id)), ...versionIds]);
-    const storeName = await storeNameOf(db, config, settings.salesContextId, host);
     const summaries: Array<{ summary: CandidateSummary; quoteId: string | null }> = [];
     for (const [i, versionId] of versionIds.entries()) {
       const card = cards.get(versionId)!;
@@ -669,7 +673,7 @@ export const roomRoutes = new Hono<AppEnv>()
       const ev = await evaluateRecipes(
         db,
         config,
-        host,
+        viewer,
         { recipes: [input], pantryId: null, expectedPantryVersion: null, salesContextId: settings.salesContextId, loyaltyEligibility: false, productOverrides: [], sufficiencyConfirmations: [], budget: toBudget(settings.budget), people: settings.people },
         now,
         { allowedVersionIds: allowed, lots },
@@ -814,10 +818,16 @@ export const roomRoutes = new Hono<AppEnv>()
       if (!body.quoteId || body.quoteId !== candidate.quoteId) {
         throw new AppError(422, "VALIDATION_FAILED", "Questa stima non appartiene a questa ricetta o a questo round.", { fieldErrors: { quoteId: ["Stima non valida per questa scelta"] } });
       }
+      // The host's private data counts only with an account; a store the host can
+      // no longer see (a guest's private one, from a round started before) needs a new round.
+      const viewer = await hostViewer(db, room);
+      if (!(await loadVisibleContext(db, config, snapshot.settings.salesContextId, viewer))) {
+        throw new AppError(422, "VALIDATION_FAILED", "Il negozio di questo round non si può più usare: avviate un nuovo round.");
+      }
       const ev = await evaluateRecipes(
         db,
         config,
-        room.hostPrincipalId,
+        viewer,
         {
           recipes: [summary.input],
           pantryId: null,

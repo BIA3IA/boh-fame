@@ -63,7 +63,7 @@ export const listRoutes = new Hono<AppEnv>()
     const { db, config } = c.get("deps");
     const result = await withIdempotency(c, session.principalId, "lists.create", body, async () => {
       const now = nowOf(c);
-      const { proposal } = await computeProposal(db, config, session.principalId, body, now);
+      const { proposal } = await computeProposal(db, config, { owner: session.principalId, viewer: session.principalId }, body, now);
       const listId = await db.transaction(async (tx) => {
         const [list] = await tx
           .insert(s.shoppingLists)
@@ -198,7 +198,7 @@ export const listRoutes = new Hono<AppEnv>()
     const { db, config } = c.get("deps");
     const list = await requireList(db, session.principalId, id);
     const now = nowOf(c);
-    const { proposal } = await computeProposal(db, config, session.principalId, body, now);
+    const { proposal } = await computeProposal(db, config, { owner: session.principalId, viewer: session.principalId }, body, now);
     const items = await db.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, id));
     const plan = planRecalculation(items.map(existingOf), proposal.items);
     const expiresAt = new Date(now.getTime() + RECALC_TTL_MS);

@@ -9,7 +9,7 @@ import { AppError, notFound } from "../http/errors.ts";
 import type { Deps } from "../http/env.ts";
 import { applyPlan, computeProposal, existingOf, listContext, recipeItemValues, writeSelections } from "../lists/service.ts";
 import { loadEngineLines, type RoomEvaluation } from "../pricing/quote-service.ts";
-import { dec } from "../pricing/visibility.ts";
+import { dec, loadVisibleContext, type ContextRow } from "../pricing/visibility.ts";
 import { hashToken } from "../security/session.ts";
 
 type Db = Database | Tx;
@@ -58,6 +58,41 @@ export function assertWritable(room: RoomRow, now: Date) {
 /** The role comes from the membership row, never from the invite or the browser (spec §21.6). */
 export function assertHost(member: MemberRow) {
   if (member.role !== "host") throw new AppError(403, "FORBIDDEN", "Questa azione spetta a chi ha creato la stanza.");
+}
+
+/**
+ * Whose private data a room may read (own recipes, private store, products
+ * and manual prices): the host's, only when the host has an account
+ * (docs/decisions.md, «Cosa serve l'account»). A guest host's data from
+ * before accounts were required stays hidden; once they sign in, the merge
+ * moves the room to their account and it counts again.
+ */
+export async function hostViewer(db: Db, room: Pick<RoomRow, "hostPrincipalId">): Promise<string | null> {
+  const [host] = await db.select({ kind: s.principals.kind }).from(s.principals).where(eq(s.principals.id, room.hostPrincipalId));
+  return host?.kind === "account" ? room.hostPrincipalId : null;
+}
+
+export interface RoomStore {
+  /** The room's settings, without a store the host can no longer see. */
+  settings: RoomSettings;
+  ctx: ContextRow | null;
+  storeName: string | null;
+}
+
+/**
+ * The room's settings as they apply now. A store the host cannot see (a
+ * guest host's private store, a demo store outside DEMO_MODE) counts as no
+ * store: no prices, but suggestions, rounds and the list keep working. The
+ * stored setting is untouched, so it comes back when it is visible again.
+ */
+export async function roomStore(db: Db, config: Pick<Config, "DEMO_MODE">, room: Pick<RoomRow, "settings">, viewer: string | null): Promise<RoomStore> {
+  const settings = settingsOf(room);
+  const ctx = settings.salesContextId ? await loadVisibleContext(db, config, settings.salesContextId, viewer) : null;
+  return {
+    settings: ctx ? settings : { ...settings, salesContextId: null },
+    ctx,
+    storeName: ctx ? (ctx.store?.name ?? ctx.ctx.area ?? null) : null,
+  };
 }
 
 export function assertMode(room: RoomRow, mode: RoomRow["mode"]) {
@@ -312,7 +347,8 @@ export async function addToRoomList(
   now: Date,
   options: { lots?: EngineLot[]; inTx?: (tx: Tx, room: RoomRow) => Promise<void> } = {},
 ): Promise<string> {
-  const settings = settingsOf(room);
+  const viewer = await hostViewer(db, room);
+  const { settings } = await roomStore(db, config, room, viewer);
   const [existing] = await db.select({ id: s.shoppingLists.id }).from(s.shoppingLists).where(eq(s.shoppingLists.roomId, room.id));
   const previous = existing
     ? await db.select().from(s.listRecipeSelections).where(eq(s.listRecipeSelections.listId, existing.id)).orderBy(asc(s.listRecipeSelections.position))
@@ -324,7 +360,7 @@ export async function addToRoomList(
   const { proposal } = await computeProposal(
     db,
     config,
-    room.hostPrincipalId,
+    { owner: room.hostPrincipalId, viewer },
     { recipes, pantryId: null, salesContextId: settings.salesContextId, loyaltyEligibility: false, sufficiencyConfirmations: [] },
     now,
     { allowedVersionIds: allowed, lots: evaluation.lots },

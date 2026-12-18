@@ -3,8 +3,7 @@ import { schema as s, type Database, type Tx } from "@boh/db";
 import { deriveRoundResults, isEmptyConstraints, memberProgress, type EngineLot, type RoomConstraintSet } from "@boh/domain";
 import { and, asc, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { Config } from "../config.ts";
-import { loadVisibleContext } from "../pricing/visibility.ts";
-import { access, activeMembers, aggregateConstraints, constraintsOf, effectiveState, memberOrder, recipeCards, settingsOf, sharedItems, type RecipeInput } from "./service.ts";
+import { access, activeMembers, aggregateConstraints, constraintsOf, effectiveState, hostViewer, memberOrder, recipeCards, roomStore, sharedItems, type RecipeInput } from "./service.ts";
 
 type Db = Database | Tx;
 
@@ -29,12 +28,6 @@ export interface CandidateSummary extends RoomRecipeCard {
 
 export type WheelEntry = Omit<WheelEntryView, "isPublic"> & { isPublic: boolean };
 
-export async function storeNameOf(db: Db, config: Config, salesContextId: string | null, hostPrincipalId: string): Promise<string | null> {
-  if (!salesContextId) return null;
-  const ctx = await loadVisibleContext(db, config, salesContextId, hostPrincipalId);
-  return ctx ? (ctx.store?.name ?? ctx.ctx.area ?? null) : null;
-}
-
 /**
  * Everything one member may see of a room (spec §20.7 GET /rooms/:id): its
  * own constraints in full, other people's never; aggregates for the host;
@@ -42,12 +35,13 @@ export async function storeNameOf(db: Db, config: Config, salesContextId: string
  */
 export async function loadRoomView(db: Db, config: Config, roomId: string, principalId: string, now: Date): Promise<RoomView> {
   const { room, member: me } = await access(db, roomId, principalId);
-  const settings = settingsOf(room);
+  // A store the host cannot see (a guest host's private one) shows as no store.
+  const { settings, storeName } = await roomStore(db, config, room, await hostViewer(db, room));
   const isHost = me.role === "host";
   const members = await activeMembers(db, roomId);
   const nameOf = new Map(members.map((m) => [m.id, m.displayName]));
 
-  const [items, shares, picks, draws, invites, round, listRow, storeName] = await Promise.all([
+  const [items, shares, picks, draws, invites, round, listRow] = await Promise.all([
     sharedItems(db, roomId),
     db
       .select({ memberId: s.roomRecipeShares.memberId, versionId: s.roomRecipeShares.recipeVersionId })
@@ -69,7 +63,6 @@ export async function loadRoomView(db: Db, config: Config, roomId: string, princ
       .limit(1),
     room.activeRoundId ? loadRound(db, room.activeRoundId, me.id, nameOf) : Promise.resolve(null),
     db.select({ id: s.shoppingLists.id }).from(s.shoppingLists).where(eq(s.shoppingLists.roomId, roomId)),
-    storeNameOf(db, config, settings.salesContextId, room.hostPrincipalId),
   ]);
 
   const cards = await recipeCards(db, [...new Set([...shares.map((x) => x.versionId), ...picks.map((p) => p.pick.recipeVersionId).filter((x): x is string => !!x)])]);
