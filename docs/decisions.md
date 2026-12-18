@@ -288,7 +288,8 @@ Richiesta R2 FR-24 (accesso facoltativo) e import dei video TikTok, sul ramo `fe
 - **Sorprendimi e «Altre idee»**: seed per scheda (`sessionStorage`) e cronologia degli ultimi 20
   id proposti tenuti nel browser e mandati come `shuffle.seed` / `exclude`. «Altre idee» segue
   l'ordinamento; «Sorprendimi» estrae a caso tra i compatibili variando la categoria. Quando il
-  bacino è esaurito lo diciamo e si può ricominciare.
+  bacino è esaurito lo diciamo e si può ricominciare. *Superato il 18/12/2026: vedi «Sorprendimi
+  personale e senza fine».*
 - **Contesto di «Scopri»**: persone, tempo, budget, limite di extra ed «evita recenti» stanno in
   `localStorage` (filtri generici ripristinabili, §4.2), mai nell'URL; nell'URL ci sono solo i
   preset di `/scegli` (`?preset=svuota-frigo,zero-sbatti`), che non sono dati personali.
@@ -1088,7 +1089,8 @@ com'era, lo scostamento è annotato qui.
 - Tolto «Ricomincia» accanto alle proposte, che lì non aveva senso. Al suo posto:
   - cambiando un filtro o una card si riparte da capo, con le proposte già viste e «Sorpresa!»;
   - «Altre idee» esce da «Sorpresa!»;
-  - «Ricomincia» resta solo quando hai visto tutte le proposte compatibili.
+  - «Ricomincia» resta solo quando hai visto tutte le proposte compatibili. *Tolto anche lì il 18/12/2026
+    («Sorprendimi personale e senza fine»).*
 - Il pulsante di ogni proposta dice «Cucina» invece di «Questa», senza freccia.
 - **Menu a tendina**: la pagina in cui sei ha il nome in arancione, senza la barretta arancione a
   sinistra.
@@ -1127,3 +1129,80 @@ com'era, lo scostamento è annotato qui.
   pagina, lo stesso dei suoi stati vuoti (la pentola per lo storico, i barattoli per la dispensa…),
   con titolo, frase e «Accedi» centrati sotto (la proprietaria). Le tue ricette, che non hanno un
   disegno loro, mostrano il logo.
+
+## Sorprendimi personale e senza fine (18/12/2026)
+
+La proprietaria: «Sorprendimi come funziona? Non mostra sempre uguale no? C'è un algoritmo che
+sulla base delle tue preferenze e di quello che hai mangiato i giorni prima ti consiglia cose? Poi
+non dovrebbe mai finire, ma proporre sempre ricette su ricette, anche se poi ne ripropone alcune,
+che è normale.»
+
+Prima «Sorprendimi» mescolava a caso, in modo uguale per tutti, le ricette compatibili; il giudizio
+dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un vicolo cieco con
+«Ricomincia».
+
+- **Senza fine** (scostamento dalla spec §13.5, che chiede di dichiarare il bacino esaurito e
+  permettere di ricominciare). «Altre idee» e «Sorprendimi» non finiscono mai:
+  - Le proposte vanno a **giri**. In un giro una ricetta compatibile esce una volta sola.
+  - Quando ne restano meno di tre, la pagina mostra le ultime del giro e poi comincia il giro
+    dopo da sola. Il giro nuovo dimentica la cronologia, tranne le proposte che erano sullo
+    schermo: così la pagina dopo cambia sempre. Tra un giro e l'altro le ricette tornano, ed è
+    normale.
+  - Una riga discreta lo dice: «Le hai viste tutte: ricominciamo il giro». Se quelle che possono
+    uscire non bastano per una pagina (per «Sorprendimi» senza le «non rifarei») dice, già dalla
+    prima pagina, «Sono le uniche compatibili con questi filtri»: la risposta porta `roundSize`. «Nessuna ricetta
+    compatibile», con le proposte per allargare i filtri, resta quando non ce n'è davvero
+    nessuna.
+  - Una pagina è sempre piena, se le compatibili sono almeno tre: con quattro, cinque o sei la
+    pagina che chiude il giro si completa con una di quelle appena viste. Prima restava corta, e
+    con quattro una pagina su due aveva una carta sola; peggio, le pagine si alternavano sempre
+    uguali e i pesi non contavano più (revisione della PR). Con sei o meno il giro nuovo pesca
+    tra tutte, rifiutando solo una pagina identica a quella sullo schermo: altrimenti con sei le
+    stesse due terne si alternerebbero per sempre. Ogni pagina cambia comunque almeno una carta
+    rispetto alla precedente. Anche la varietà per categoria guarda tutta la pagina,
+    giro vecchio e nuovo insieme.
+  - Tecnica: la richiesta manda `exclude` (le già viste del giro) e il nuovo `onScreen` (quelle
+    sullo schermo); la risposta dice `newRound` al posto di `poolExhausted`. La pagina, dopo una
+    risposta con `newRound`, ricomincia la cronologia da quella pagina. La cronologia tenuta nel
+    browser passa da 20 a 60 id, il massimo che l'API accetta: giri completi fino a 60 ricette.
+- **Personale**, per chi ha un account. L'estrazione resta pura, deterministica e con un seed
+  (`packages/domain/src/search/surprise.ts`, `taste.ts`), ma ogni ricetta ha un peso. I pesi si
+  moltiplicano:
+
+  | Segnale | Peso | Perché |
+  | --- | --- | --- |
+  | «Rifarei» (l'ultimo giudizio dato) | ×2,5 | Ti è piaciuta: deve tornare più spesso, ma non sempre |
+  | Tra i preferiti | ×1,8 | Un segnale più debole del giudizio dopo averla cucinata |
+  | «Così così» | ×0,6 | Non bocciata: esce, ma meno |
+  | «Non rifarei» | mai | In «Sorprendimi» non esce; in «Altre idee» sì, perché lì segui l'ordine dei filtri |
+  | Cucinata oggi, ieri o l'altro ieri | ×0,15 | Appena mangiata: quasi mai di nuovo |
+  | Stessa categoria di quello che hai cucinato oggi, ieri o l'altro ieri | ×0,5 | Varietà |
+
+  - Conta l'ultimo giudizio dato a una ricetta: un «non rifarei» seguito da un «rifarei» la
+    riporta. «Ultimo» vuol dire della cottura più recente: un giudizio cambiato dopo su una
+    cottura vecchia non ha una data sua, quindi non vince su una più recente. È raro; se servirà,
+    una colonna `feedbackAt`.
+  - I giorni sono di calendario, a Roma, non finestre di 24 ore: «ieri» è ieri anche se hai
+    cucinato a mezzanotte meno un quarto.
+  - Teniamo i pesi di partenza della richiesta. Le prove li confermano: una ricetta «rifarei» e
+    preferita (×4,5) tra sei esce per prima circa una volta su due, contro una su sei del caso
+    uniforme; una appena mangiata e piaciuta (2,5 × 0,15 × 0,5 ≈ 0,19) quasi mai. Non li
+    alziamo: dentro un giro ogni ricetta esce comunque una volta, quindi il peso decide l'ordine
+    del giro (cosa vedi prima), non quante volte una ricetta esce.
+  - L'estrazione pesata usa le chiavi di Efraimidis–Spirakis (−ln u / peso, le più piccole per
+    prime): con pesi tutti uguali è lo stesso mescolamento uniforme di prima. Dopo l'estrazione
+    resta la varietà tra le tre carte: una per categoria finché si può.
+  - L'API legge le cotture degli ultimi 60 giorni, più tutte quelle più vecchie che hanno un
+    giudizio: «non rifarei» vale per sempre, non per due mesi. Legge anche i preferiti, sempre
+    della sola persona collegata
+    (ogni query filtra per `ownerPrincipalId` / `principalId`), con la categoria principale della
+    versione cucinata (la prima per slug, come sulle card). Gli ospiti, che non hanno né storico
+    né preferiti, hanno l'estrazione uniforme.
+  - Una ricetta cancellata dopo averla cucinata conta ancora per la varietà: la sua categoria è
+    quella della versione cucinata.
+- **Perché te la proponiamo**: ogni carta di «Sorprendimi» mostra al primo posto al massimo una
+  ragione personale, dagli stessi dati del peso: «Ti era piaciuta», altrimenti «Tra i tuoi
+  preferiti», altrimenti «Qualcosa di diverso da ieri» (o «da oggi», «dall'altro ieri»). Una
+  ricetta appena mangiata non dice «Ti era piaciuta», perché il peso la sta trattenendo. Le
+  ragioni personali non compaiono in «Altre idee», che non usa i pesi.
+- Se tutte le compatibili sono «non rifarei», «Sorprendimi» lo dice e offre «Altre idee».

@@ -154,28 +154,49 @@ test("AC-29: with zero extras, strict proposals need nothing to buy or confirm",
   if (await indicative.count()) await expect(indicative.getByLabel("Cosa non possiamo verificare").first()).toBeVisible();
 });
 
-test("AC-31: Sorprendimi keeps the filters and does not repeat until the pool is exhausted", async ({ page }) => {
+test("AC-31: Sorprendimi keeps the filters, does not repeat within a round and never runs out", async ({ page }) => {
   await page.goto("/scegli?preset=zero-sbatti");
-  const seen = new Set<string>();
-  const exhausted = page.getByText("Hai visto tutte le proposte compatibili");
-  for (let i = 0; i < 6; i++) {
-    await expect(page.getByRole("link", { name: /^Cucina: / }).first().or(exhausted)).toBeVisible();
+  const restarted = page.getByText("Le hai viste tutte: ricominciamo il giro.");
+  const onlyOnes = page.getByText("Sono le uniche compatibili con questi filtri.");
+  let seen = new Set<string>();
+  let previous: string[] = [];
+  let rounds = 0;
+  for (let i = 0; i < 14; i++) {
+    // Never a dead end: there are always cards, and no «Ricomincia».
+    await expect(page.getByRole("link", { name: /^Cucina: / }).first()).toBeVisible();
     await expect(page.locator("[data-stale]")).toHaveCount(0);
-    if (await exhausted.isVisible()) break;
-    // One atomic read of the cards: title and "category · time · difficulty".
-    const cards = await proposals(page).evaluateAll((lis) => lis.map((li) => [li.querySelector("h3")?.textContent ?? "", li.querySelector("p")?.textContent ?? ""]));
-    for (const [title, meta] of cards) {
-      expect(seen.has(title!), `${title} proposed twice`).toBe(false);
-      seen.add(title!);
+    await expect(page.getByRole("button", { name: "Ricomincia" })).toHaveCount(0);
+    // One atomic read of the cards: link (the recipe id), and "category · time · difficulty".
+    const cards = await proposals(page).evaluateAll((lis) => lis.map((li) => [li.querySelector("a")?.getAttribute("href") ?? "", li.querySelector("p")?.textContent ?? ""]));
+    const ids = cards.map(([href]) => href!.split("?")[0]!);
+    const only = await onlyOnes.isVisible();
+    const restartedNow = await restarted.isVisible();
+    if (restartedNow) {
+      // A new round: what was left of the old one, then the start of the new one.
+      rounds++;
+      seen = new Set(ids);
+    } else {
+      for (const id of ids) expect(seen.has(id), `${id} proposed twice in a round`).toBe(false);
+      for (const id of ids) seen.add(id);
+    }
+    // Every page differs from the one before, unless there are no others. Inside a round no
+    // card comes back; a page that starts a new round may keep some when the pool is small.
+    if (!only) {
+      expect([...ids].sort().join()).not.toBe([...previous].sort().join());
+      if (!restartedNow) for (const id of ids) expect(previous).not.toContain(id);
+    }
+    previous = ids;
+    for (const [, meta] of cards) {
       // Zero sbatti: every card is easy and within 30 minutes.
       expect(meta).not.toMatch(/\d+ h/);
       expect(Number(/(\d+) min/.exec(meta!)?.[1] ?? "999")).toBeLessThanOrEqual(30);
       expect(meta).toMatch(/Facilissima|Facile/);
     }
+    if (only) break;
     await Promise.all([page.waitForResponse((r) => r.url().endsWith("/recipe-search")), page.getByRole("button", { name: /Sorprendimi/ }).click()]);
     await expect(page.getByRole("heading", { name: /Sorpresa!/ })).toBeVisible();
   }
-  expect(seen.size).toBeGreaterThan(0);
+  expect(rounds + Number(await onlyOnes.isVisible())).toBeGreaterThan(0);
 });
 
 test("AC-45: a timer is an end instant and survives a hidden tab and a reload", async ({ page }) => {

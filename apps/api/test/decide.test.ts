@@ -9,6 +9,7 @@ import type {
   RecipeEstimateResponse,
   RecipeList,
   RecipeSearchResponse,
+  SearchResult,
   ShoppingItem,
   ShoppingList,
 } from "@boh/contracts";
@@ -116,24 +117,116 @@ describe("POST /recipe-search (spec §13, §20.4)", () => {
     expect(noStore.budgetUnavailable).toBe(true);
   });
 
-  it("AC-31: Sorprendimi is repeatable by seed, respects filters and does not repeat until exhausted", async () => {
+  it("AC-31: Sorprendimi is repeatable by seed, respects filters and does not repeat within a round", async () => {
     const c = await signedIn();
     const body = { filters: { categories: ["primi"] }, shuffle: { seed: "test-seed" }, limit: 3 };
     const first = (await search(c, body)).json as RecipeSearchResponse;
     const again = (await search(c, body)).json as RecipeSearchResponse;
     expect(first.results.map((r) => r.recipe.id)).toEqual(again.results.map((r) => r.recipe.id));
     const seen = first.results.map((r) => r.recipe.id);
-    let exhausted = first.poolExhausted;
-    while (!exhausted) {
-      const next = (await search(c, { ...body, exclude: seen })).json as RecipeSearchResponse;
+    let onScreen = seen;
+    let newRound = first.newRound;
+    while (!newRound) {
+      const next = (await search(c, { ...body, exclude: seen, onScreen })).json as RecipeSearchResponse;
+      newRound = next.newRound;
+      const fresh = newRound ? next.results.filter((r) => !seen.includes(r.recipe.id)) : next.results;
       for (const r of next.results) {
-        expect(seen).not.toContain(r.recipe.id);
+        expect(onScreen).not.toContain(r.recipe.id);
         expect(r.recipe.categories).toContain("primi");
       }
-      seen.push(...next.results.map((r) => r.recipe.id));
-      exhausted = next.poolExhausted;
+      for (const r of fresh) expect(seen).not.toContain(r.recipe.id);
+      seen.push(...fresh.map((r) => r.recipe.id));
+      onScreen = next.results.map((r) => r.recipe.id);
     }
+    // The round saw every compatible recipe once, and the next page is never empty.
     expect(new Set(seen).size).toBe(first.strictCount);
+  });
+
+  it("«Altre idee» and Sorprendimi never run out: past the last one a new round starts", async () => {
+    const c = await signedIn();
+    const filters = { categories: ["primi"] };
+    const all = (await search(c, { filters, limit: 48 })).json as RecipeSearchResponse;
+    const ids = all.results.map((r) => r.recipe.id);
+    expect(ids.length).toBeGreaterThan(6);
+    const onScreen = ids.slice(-3);
+    for (const shuffle of [null, { seed: "endless" }]) {
+      const next = (await search(c, { filters, shuffle, exclude: ids, onScreen })).json as RecipeSearchResponse;
+      expect(next.newRound).toBe(true);
+      expect(next.results).toHaveLength(3);
+      for (const r of next.results) expect(onScreen).not.toContain(r.recipe.id);
+    }
+    // «Altre idee» starts again from the top of its order.
+    const ranked = (await search(c, { filters, exclude: ids, onScreen })).json as RecipeSearchResponse;
+    expect(ranked.results.map((r) => r.recipe.id)).toEqual(ids.slice(0, 3));
+    // Nothing compatible at all is still «no results», not a new round.
+    const none = (await search(c, { query: "zzzz-nessuna-ricetta", shuffle: { seed: "x" }, exclude: ids, onScreen })).json as RecipeSearchResponse;
+    expect([none.results.length, none.strictCount, none.newRound]).toEqual([0, 0, false]);
+  });
+
+  it("a personal Sorprendimi: «non rifarei» never comes out, liked and favourites say why; others are untouched", async () => {
+    const a = await signedIn();
+    const filters = { categories: ["primi"] };
+    const pool = ((await search(a, { filters, limit: 48 })).json as RecipeSearchResponse).results.map((r) => r.recipe);
+    const [never, liked, fav] = pool;
+    const detail = async (id: string) => ((await a.req("GET", `/recipes/${id}`)).json as RecipeDetail).shownVersion.id;
+    expect((await a.req("POST", "/cooking-records", { operationId: "taste-never-0001", recipeVersionId: await detail(never!.id), feedback: "never" })).status).toBe(201);
+    expect((await a.req("POST", "/cooking-records", { operationId: "taste-liked-0001", recipeVersionId: await detail(liked!.id), feedback: "again" })).status).toBe(201);
+    expect((await a.req("PUT", `/favorites/${fav!.id}`)).status).toBe(204);
+    // Cooked three weeks ago: liked, but no longer «just eaten».
+    await ctx.db.update(s.cookingRecords).set({ cookedAt: new Date(Date.now() - 21 * 86_400_000) }).where(eq(s.cookingRecords.operationId, "taste-liked-0001"));
+    // «Non rifarei» half a year ago still counts: the verdict has no expiry, unlike recency.
+    await ctx.db.update(s.cookingRecords).set({ cookedAt: new Date(Date.now() - 200 * 86_400_000) }).where(eq(s.cookingRecords.operationId, "taste-never-0001"));
+
+    const reasons = new Map<string, string>();
+    for (let i = 0; i < 12; i++) {
+      const res = (await search(a, { filters, shuffle: { seed: `taste-${i}` }, limit: 48 })).json as RecipeSearchResponse;
+      const got = res.results.map((r) => r.recipe.id);
+      expect(got).not.toContain(never!.id);
+      expect(got).toHaveLength(pool.length - 1);
+      for (const r of res.results) {
+        const taste = r.reasons.filter((x) => x.kind === "taste");
+        expect(taste.length).toBeLessThanOrEqual(1);
+        if (taste[0]) {
+          expect(r.reasons[0]).toEqual(taste[0]);
+          reasons.set(r.recipe.id, taste[0].text);
+        }
+      }
+    }
+    expect(reasons.get(liked!.id)).toBe("Ti era piaciuta");
+    expect(reasons.get(fav!.id)).toBe("Tra i tuoi preferiti");
+    // «Altre idee» is not Sorprendimi: «non rifarei» stays in the ranked proposals, with no taste reasons.
+    const ranked = (await search(a, { filters, limit: 48 })).json as RecipeSearchResponse;
+    expect(ranked.results.map((r) => r.recipe.id)).toContain(never!.id);
+    expect(ranked.results.flatMap((r) => r.reasons).some((x) => x.kind === "taste")).toBe(false);
+
+    // Somebody else's history never leaks in: another account and a guest get the uniform draw.
+    const b = await signedIn();
+    const guest = new Client(ctx.app);
+    await guest.guest();
+    for (const other of [b, guest]) {
+      const res = (await search(other, { filters, shuffle: { seed: "taste-0" }, limit: 48 })).json as RecipeSearchResponse;
+      expect(res.results.map((r) => r.recipe.id)).toContain(never!.id);
+      expect(res.results.flatMap((r) => r.reasons).some((x) => x.kind === "taste")).toBe(false);
+    }
+  });
+
+  it("Sorprendimi varies from what was eaten yesterday and says so", async () => {
+    const a = await signedIn();
+    const primi = ((await search(a, { filters: { categories: ["primi"] }, limit: 1 })).json as RecipeSearchResponse).results[0]!.recipe;
+    const version = ((await a.req("GET", `/recipes/${primi.id}`)).json as RecipeDetail).shownVersion.id;
+    await a.req("POST", "/cooking-records", { operationId: "taste-yesterday-01", recipeVersionId: version });
+    // Yesterday at lunch in Rome, not "24 hours ago": that is two days back on the night after
+    // the clocks change.
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());
+    const yesterdayNoon = new Date(Date.parse(`${today}T11:00:00Z`) - 86_400_000);
+    await ctx.db.update(s.cookingRecords).set({ cookedAt: yesterdayNoon }).where(eq(s.cookingRecords.operationId, "taste-yesterday-01"));
+    const res = (await search(a, { shuffle: { seed: "variety" }, limit: 48 })).json as RecipeSearchResponse;
+    const cat = (r: SearchResult) => r.recipe.categories.slice().sort()[0] ?? null;
+    const main = primi.categories.slice().sort()[0];
+    const different = res.results.filter((r) => cat(r) !== null && cat(r) !== main);
+    expect(different.length).toBeGreaterThan(0);
+    for (const r of different) expect(r.reasons.find((x) => x.kind === "taste")?.text).toBe("Qualcosa di diverso da ieri");
+    for (const r of res.results.filter((x) => cat(x) === main)) expect(r.reasons.some((x) => x.kind === "taste")).toBe(false);
   });
 
   it("private inputs need their owner: a foreign pantry or context answers 404", async () => {
