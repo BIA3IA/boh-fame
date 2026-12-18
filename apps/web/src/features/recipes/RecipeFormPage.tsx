@@ -1,14 +1,10 @@
 import {
-  ATTRIBUTE_LABELS,
-  Attribute,
-  CATEGORY_LABELS,
-  Category,
-  DIFFICULTY_LABELS,
-  Difficulty,
+  type Attribute,
+  type Category,
+  type Difficulty,
   type IngredientResolution,
   type IngredientResolveResponse,
-  OCCASION_LABELS,
-  Occasion,
+  type Occasion,
   type OwnRecipeVisibility,
   type RecipeDetail,
   type RecipeInput,
@@ -29,6 +25,7 @@ import f from "../forms.module.css";
 import styles from "./form.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { DuplicateNotice, duplicateOf } from "./DuplicateNotice.tsx";
+import { type TagHints, TagPicker } from "./TagPicker.tsx";
 
 export type Minutes = { prep: string; cook: string; rest: string; total: string };
 
@@ -133,20 +130,6 @@ function toInput(s: FormState): RecipeInput {
   };
 }
 
-function Checks<T extends string>({ legend, options, labels, value, onChange }: { legend: string; options: readonly T[]; labels: Record<T, string>; value: T[]; onChange: (v: T[]) => void }) {
-  return (
-    <fieldset className={styles.checks}>
-      <legend className={f.label}>{legend}</legend>
-      {options.map((o) => (
-        <label key={o} className={f.radio}>
-          <input type="checkbox" checked={value.includes(o)} onChange={() => onChange(value.includes(o) ? value.filter((x) => x !== o) : [...value, o])} />
-          {labels[o]}
-        </label>
-      ))}
-    </fieldset>
-  );
-}
-
 function Preview({ state, setPicks }: { state: FormState; setPicks: (p: Record<string, string>) => void }) {
   const lines = useMemo(() => parseIngredientsText(state.ingredientsText), [state.ingredientsText]);
   const names = useDebounced(useMemo(() => [...new Set(lines.map((l) => l.name))].slice(0, 80), [lines]), 500);
@@ -234,13 +217,15 @@ export interface RecipeFormProps {
   visibility?: { value: OwnRecipeVisibility; onChange: (v: OwnRecipeVisibility) => void };
   /** What to do when the same recipe is already public (409 DUPLICATE_RECIPE). */
   duplicateHint?: string;
+  /** What an import guessed about its tags, said next to them. */
+  tagHints?: TagHints;
 }
 
-export function RecipeForm({ initial, submitLabel, pendingLabel = "Salvo…", onSave, secondary, notice, conflictMessage, visibility, duplicateHint }: RecipeFormProps) {
+export function RecipeForm({ initial, submitLabel, pendingLabel = "Salvo…", onSave, secondary, notice, conflictMessage, visibility, duplicateHint, tagHints }: RecipeFormProps) {
   const [state, setState] = useState(initial);
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const ids = { title: useId(), desc: useId(), yieldId: useId(), ingredients: useId(), steps: useId(), help: useId() };
+  const ids = { title: useId(), desc: useId(), yieldId: useId(), ingredients: useId(), steps: useId(), help: useId(), tags: useId() };
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setState((s) => ({ ...s, [k]: v }));
   const parsedYield = parseYield(state.yieldText);
 
@@ -286,35 +271,35 @@ export function RecipeForm({ initial, submitLabel, pendingLabel = "Salvo…", on
         <input id={ids.desc} className={f.input} value={state.description} maxLength={500} onChange={(e) => set("description", e.target.value)} />
       </div>
 
-      <div className={styles.twoCols}>
-        <div className={f.field}>
-          <label htmlFor={ids.yieldId} className={f.label}>
-            Dosi per
-          </label>
-          <input id={ids.yieldId} className={f.input} placeholder="4 persone, 12 biscotti, 1 kg…" value={state.yieldText} maxLength={60} onChange={(e) => set("yieldText", e.target.value)} />
-          <p className={f.hint}>
-            {parsedYield.kind === "servings" && parsedYield.value
-              ? `Letto come ${parsedYield.value} persone: potrai ridimensionare le dosi.`
-              : parsedYield.kind === "pieces"
-                ? `Letto come ${parsedYield.value} pezzi: le dosi si adattano ai pezzi, non alle persone.`
-                : parsedYield.kind === "weight"
-                  ? `Letto come ${parsedYield.value} g.`
-                  : state.yieldText.trim()
-                    ? "Non riconosciuto: la ricetta si salva, ma le dosi non si potranno ridimensionare."
-                    : "Se non lo indichi, le dosi non si potranno ridimensionare."}
-          </p>
-        </div>
-        <fieldset className={styles.checks}>
-          <legend className={f.label}>Difficoltà</legend>
-          {Difficulty.options.map((d) => (
-            <label key={d} className={f.radio}>
-              <input type="radio" name="difficulty" checked={state.difficulty === d} onChange={() => set("difficulty", d)} />
-              {DIFFICULTY_LABELS[d]}
-            </label>
-          ))}
-        </fieldset>
-      </div>
+      <section className={styles.tags} aria-labelledby={ids.tags}>
+        <h2 id={ids.tags} className={styles.tagsTitle}>
+          Tag
+        </h2>
+        <p className={f.hint}>Servono ai filtri e alle proposte: senza categoria o difficoltà la ricetta si trova meno.</p>
+        <TagPicker
+          value={{ difficulty: state.difficulty, categories: state.categories, occasions: state.occasions, attributes: state.attributes }}
+          onChange={(t) => setState((s) => ({ ...s, ...t }))}
+          hints={tagHints}
+        />
+      </section>
 
+      <div className={f.field}>
+        <label htmlFor={ids.yieldId} className={f.label}>
+          Dosi per
+        </label>
+        <input id={ids.yieldId} className={f.input} placeholder="4 persone, 12 biscotti, 1 kg…" value={state.yieldText} maxLength={60} onChange={(e) => set("yieldText", e.target.value)} />
+        <p className={f.hint}>
+          {parsedYield.kind === "servings" && parsedYield.value
+            ? `Letto come ${parsedYield.value} persone: potrai ridimensionare le dosi.`
+            : parsedYield.kind === "pieces"
+              ? `Letto come ${parsedYield.value} pezzi: le dosi si adattano ai pezzi, non alle persone.`
+              : parsedYield.kind === "weight"
+                ? `Letto come ${parsedYield.value} g.`
+                : state.yieldText.trim()
+                  ? "Non riconosciuto: la ricetta si salva, ma le dosi non si potranno ridimensionare."
+                  : "Se non lo indichi, le dosi non si potranno ridimensionare."}
+        </p>
+      </div>
       <fieldset className={styles.times}>
         <legend className={f.label}>Tempi in minuti</legend>
         {(
@@ -341,10 +326,6 @@ export function RecipeForm({ initial, submitLabel, pendingLabel = "Salvo…", on
         </label>
         <p className={f.hint}>Non sommiamo i tempi da soli, perché spesso si sovrappongono. Senza totale la ricetta non passa i filtri sul tempo.</p>
       </fieldset>
-
-      <Checks legend="Categorie" options={Category.options} labels={CATEGORY_LABELS} value={state.categories} onChange={(v) => set("categories", v)} />
-      <Checks legend="Occasioni" options={Occasion.options} labels={OCCASION_LABELS} value={state.occasions} onChange={(v) => set("occasions", v)} />
-      <Checks legend="Caratteristiche" options={Attribute.options} labels={ATTRIBUTE_LABELS} value={state.attributes} onChange={(v) => set("attributes", v)} />
 
       <div className={f.field}>
         <label htmlFor={ids.ingredients} className={f.label}>

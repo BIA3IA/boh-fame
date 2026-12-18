@@ -305,7 +305,8 @@ function SelectionCard({ selection, onStarted }: { selection: ImportSelection; o
         </ul>
       </details>
       {selection.available ? (
-        <Button size="large" className={styles.selectionButton} disabled={start.isPending} onClick={() => start.mutate()}>
+        // Several selections share the button text: its description names which one.
+        <Button size="large" className={styles.selectionButton} aria-describedby={`sel-${selection.key}`} disabled={start.isPending} onClick={() => start.mutate()}>
           {start.isPending ? "Avvio…" : "Importa la selezione consigliata"}
         </Button>
       ) : (

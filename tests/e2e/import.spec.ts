@@ -9,7 +9,8 @@ const RECIPE = `https://ricette.giallozafferano.it/E2E-Pasta-al-pomodoro-${Date.
 
 test("import → review → commit: an imported recipe is public, credits its source, and is not imported twice", async ({ page, browser }) => {
   await signIn(page, "/importa");
-  await expect(page.getByRole("button", { name: "Importa la selezione consigliata" })).toBeVisible();
+  // One button per selection (three today), each described by its selection's title.
+  await expect(page.getByRole("button", { name: "Importa la selezione consigliata" }).first()).toBeVisible();
   await page.getByLabel("Incolla i link").fill(`${RECIPE}\nhttps://www.sito-non-supportato.it/ricetta`);
   await expect(page.getByText("2 link")).toBeVisible();
   await page.getByRole("button", { name: "Importa", exact: true }).click();

@@ -43,8 +43,8 @@ export const SECTIONS: readonly Section[] = [
     label: "Gruppi",
     icon: Users,
     items: [
-      { to: "/gruppi", label: "Boh, decidiamo insieme", hint: "Ognuno vota, vince chi mette d'accordo", also: ["/invito"] },
-      { to: "/gruppi?modo=ruota", label: "Boh, ruota della fortuna", hint: "Ognuno mette un piatto, la ruota decide" },
+      // One page (voting and the wheel are two modes of it), so one link and no drop-down.
+      { to: "/gruppi", label: "Boh, decidiamo insieme", hint: "Votate o girate la ruota", also: ["/invito"] },
     ],
   },
 ];
@@ -76,7 +76,8 @@ function score(item: NavItem, location: Location): number {
 
 /**
  * The page open right now, if it is in this section: the best match wins, so /ricette/nuova
- * is "Importa ricette" and not "Tutte le ricette", and /gruppi?modo=ruota is the wheel.
+ * is "Importa ricette" and not "Tutte le ricette". An item with a query (none today) beats the
+ * same path without one.
  */
 function currentItem(section: Section, location: Location): NavItem | undefined {
   let best: NavItem | undefined;
@@ -188,31 +189,49 @@ function SectionLinks({ section, labelledBy }: { section: Section; labelledBy?: 
   );
 }
 
-/** Desktop: one drop-down per section, next to the logo. */
+/** A section with a single page is a plain link: a drop-down with one entry is a detour. */
+function SectionLink({ section, item }: { section: Section; item: NavItem }) {
+  const location = useLocation();
+  const current = currentItem(section, location) !== undefined;
+  // "page" only on the page itself; inside the section (a room, an invite) it's "true".
+  const ariaCurrent = !current ? undefined : location.pathname === split(item.to).path ? "page" : "true";
+  return (
+    <Link to={item.to} className={`${styles.sectionButton} ${styles.sectionLink}`} data-current={current || undefined} aria-current={ariaCurrent}>
+      <Icon as={section.icon} className={styles.navIcon} />
+      {section.label}
+    </Link>
+  );
+}
+
+/** Desktop: one drop-down per section, next to the logo; a link for a section of one page. */
 export function SectionNav({ open, onOpenChange }: { open: string | null; onOpenChange: (id: string | null) => void }) {
   const location = useLocation();
   return (
     <nav className={styles.topNav} aria-label="Principale">
-      {SECTIONS.map((section) => (
-        <Dropdown
-          key={section.id}
-          id={section.id}
-          open={open}
-          onOpenChange={onOpenChange}
-          buttonClassName={styles.sectionButton}
-          current={currentItem(section, location) !== undefined}
-          align="start"
-          button={
-            <>
-              <Icon as={section.icon} className={styles.navIcon} />
-              {section.label}
-              <Icon as={ChevronDown} size={16} className={styles.chevron} />
-            </>
-          }
-        >
-          <SectionLinks section={section} />
-        </Dropdown>
-      ))}
+      {SECTIONS.map((section) =>
+        section.items.length === 1 && section.items[0] ? (
+          <SectionLink key={section.id} section={section} item={section.items[0]} />
+        ) : (
+          <Dropdown
+            key={section.id}
+            id={section.id}
+            open={open}
+            onOpenChange={onOpenChange}
+            buttonClassName={styles.sectionButton}
+            current={currentItem(section, location) !== undefined}
+            align="start"
+            button={
+              <>
+                <Icon as={section.icon} className={styles.navIcon} />
+                {section.label}
+                <Icon as={ChevronDown} size={16} className={styles.chevron} />
+              </>
+            }
+          >
+            <SectionLinks section={section} />
+          </Dropdown>
+        ),
+      )}
     </nav>
   );
 }

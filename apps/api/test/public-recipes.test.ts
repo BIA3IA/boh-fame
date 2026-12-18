@@ -103,6 +103,32 @@ describe("own recipes: «Rendila pubblica» or «Tienila per te»", () => {
     expect((await alice.req("GET", `/recipes/${mine.json.id}`)).status).toBe(404);
   });
 
+  it("switches «Privata» from the recipe page without a new revision, with the same title check", async () => {
+    const mine = await bob.req("POST", "/recipes", ownRecipe("Frittata dell'interruttore"));
+    expect(mine.json).toMatchObject({ visibility: "private", version: 0 });
+    const pub = await bob.req("PUT", `/recipes/${mine.json.id}/visibility`, { expectedVersion: 0, visibility: "public" });
+    expect(pub.status).toBe(200);
+    expect(pub.json).toMatchObject({ visibility: "public", version: 1, currentVersion: { revision: 1 } });
+    expect((await alice.req("GET", `/recipes/${mine.json.id}`)).status).toBe(200);
+    // A stale switch is a conflict, not a silent overwrite.
+    expect((await bob.req("PUT", `/recipes/${mine.json.id}/visibility`, { expectedVersion: 0, visibility: "private" })).status).toBe(409);
+    const back = await bob.req("PUT", `/recipes/${mine.json.id}/visibility`, { expectedVersion: 1, visibility: "private" });
+    expect(back.json).toMatchObject({ visibility: "private", version: 2 });
+    expect((await alice.req("GET", `/recipes/${mine.json.id}`)).status).toBe(404);
+
+    // Same title as a public recipe: refused when going public.
+    await alice.req("POST", "/recipes", { ...ownRecipe("Torta dell'interruttore"), visibility: "public" });
+    const copy = await bob.req("POST", "/recipes", ownRecipe("Torta dell'interruttore"));
+    const dup = await bob.req("PUT", `/recipes/${copy.json.id}/visibility`, { expectedVersion: 0, visibility: "public" });
+    expect(dup.status).toBe(409);
+    expect(dup.json.error.code).toBe("DUPLICATE_RECIPE");
+
+    // Someone else's recipe: read-only (public) or not found (private).
+    const alices = ((await alice.req("GET", "/recipes?q=interruttore&mine=true")).json as RecipeList).items[0]!;
+    expect((await bob.req("PUT", `/recipes/${alices.id}/visibility`, { expectedVersion: 0, visibility: "private" })).status).toBe(403);
+    expect((await alice.req("PUT", `/recipes/${copy.json.id}/visibility`, { expectedVersion: 0, visibility: "public" })).status).toBe(404);
+  });
+
   it("checks titles against the curated catalog too", async () => {
     const carbonara = await catalogRecipe(alice, "carbonara");
     const dup = await alice.req("POST", "/recipes", { ...ownRecipe(carbonara.title.toUpperCase()), visibility: "public" });
