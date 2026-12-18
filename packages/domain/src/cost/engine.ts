@@ -628,11 +628,12 @@ interface Selection {
 
 type SelectOutcome = { ok: true; selection: Selection } | { ok: false; reason: UnresolvedReason };
 
-function packagesFor(c: Candidate, need: D | null): { purchased: D; packages: number; exactCost: D; leftover: D } {
+/** Packages for a need; `need` null is «una confezione basta»: one package, leftover unknown (spesa.md A.8). */
+function packagesFor(c: Candidate, need: D | null): { purchased: D; packages: number; exactCost: D; leftover: D | null } {
   const price = new D(c.priced!.applied);
   const inc = c.product.increment ? convertIncrement(c) : null;
   if (need === null) {
-    return { purchased: c.usableInReq, packages: 1, exactCost: price, leftover: ZERO };
+    return { purchased: c.usableInReq, packages: 1, exactCost: price, leftover: null };
   }
   if (inc) {
     const steps = need.div(inc).ceil();
@@ -704,7 +705,7 @@ class Selector {
       .sort(
         (a, b) =>
           a.p.exactCost.comparedTo(b.p.exactCost) ||
-          a.p.leftover.comparedTo(b.p.leftover) ||
+          (a.p.leftover ?? ZERO).comparedTo(b.p.leftover ?? ZERO) ||
           Date.parse(b.c.priced!.obs.observedAt) - Date.parse(a.c.priced!.obs.observedAt) ||
           a.c.product.productId.localeCompare(b.c.product.productId),
       );
@@ -768,20 +769,23 @@ function purchaseMetric(
     const product = first.candidate.product;
     const priced = first.candidate.priced;
     const usable = toBase(product.usable);
-    // Express every need in the product's own dimension to add them up.
-    const needs = group.map((sel) => {
-      if (sel.need === null) return usable.value;
-      const ratio = usable.value.div(sel.candidate.usableInReq);
-      return sel.need.times(ratio);
-    });
-    const total = needs.reduce((s, n) => s.plus(n), ZERO);
-    const anyOnePackage = group.some((g) => g.need === null);
+    // Express every known need in the product's own dimension to add them up.
+    const needs = group.map((sel) => (sel.need === null ? null : sel.need.times(usable.value.div(sel.candidate.usableInReq))));
+    const total = needs.reduce<D>((s, n) => (n === null ? s : s.plus(n)), ZERO);
+    const onePackage = needs.filter((n) => n === null).length;
     const unit: Candidate = { product, usableInReq: usable.value, priced };
-    const pk = packagesFor(unit, anyOnePackage && group.length === 1 ? null : total);
+    // «Una confezione basta» is not a whole package of need (spesa.md A.8): the known needs
+    // decide the packages, at least one; what is left over is unknown.
+    const pk = packagesFor(unit, onePackage > 0 && total.isZero() ? null : total);
+    const leftover = onePackage > 0 ? null : pk.leftover;
     const indicative = isIndicative(product);
     const estimated = pk.exactCost.toDecimalPlaces(0, D.ROUND_HALF_UP).toNumber();
+    // Known needs pay for what they use; the unknown ones share the rest of the purchase.
+    const rest = D.max(pk.purchased.minus(total), ZERO);
+    const weights = needs.map((n) => n ?? rest.div(onePackage));
+    const weightTotal = weights.reduce((s, w) => s.plus(w), ZERO);
     const shares = distributeCents(
-      needs.map((n) => (total.isZero() ? ZERO : n.times(estimated).div(total))),
+      weights.map((w) => (weightTotal.isZero() ? ZERO : w.times(estimated).div(weightTotal))),
       estimated,
     );
     group.forEach((sel, i) => {
@@ -804,10 +808,11 @@ function purchaseMetric(
       usable: q(usable.value, usable.dimension),
       variableWeight: indicative,
       requirementIds: group.map((g) => g.req.id),
-      needed: q(total, usable.dimension),
+      // Only one-package needs: the package is what was asked for. Mixed: the known part.
+      needed: q(onePackage > 0 && total.isZero() ? pk.purchased : total, usable.dimension),
       packages: pk.packages,
       purchased: q(pk.purchased, usable.dimension),
-      leftover: q(pk.leftover.isNegative() ? ZERO : pk.leftover, usable.dimension),
+      leftover: leftover === null ? null : q(leftover.isNegative() ? ZERO : leftover, usable.dimension),
       observationId: priced.obs.observationId,
       observedAt: priced.obs.observedAt,
       observedAtPrecision: priced.obs.observedAtPrecision,

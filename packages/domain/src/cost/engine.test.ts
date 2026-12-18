@@ -520,3 +520,34 @@ describe("requirements in the food's base dimension (docs/algoritmi/spesa.md A.3
     expect(req(res, "aglio").required).toBe("10");
   });
 });
+
+describe("«una confezione basta» and leftovers (docs/algoritmi/spesa.md A.8)", () => {
+  const sale = product("sale", { value: "1", unit: "kg" }, { productId: "p-sale" });
+  const qb = line("sale", "sale", null, null, { lineId: "l-qb", position: 1, baseDimension: "mass" });
+  const onePackage = confirm("ing:sale:mass", null, "one_package");
+
+  it("the leftover of one package for an unknown need is unknown, not zero", () => {
+    const res = computeQuote(input({ products: [sale], observations: [observation(sale, 50)], recipes: [recipe([qb])], confirmations: [onePackage] }));
+    for (const l of res.purchaseLines) {
+      expect(l.packages).toBe(1);
+      expect(l.leftover).toBeNull();
+    }
+  });
+
+  it("in a group with a known need, the package is not counted as need: no extra package", () => {
+    const known = line("sale o sale grosso", "sale", "800", "g", { lineId: "l-800", position: 2, acceptedIngredientIds: ["sale", "sale-grosso"] });
+    const res = computeQuote(input({ products: [sale], observations: [observation(sale, 50)], recipes: [recipe([qb, known])], confirmations: [onePackage] }));
+    const full = res.purchaseLines.filter((l) => l.metric === "full_purchase");
+    expect(full).toHaveLength(1);
+    expect(full[0]!.requirementIds).toEqual(["ing:sale:mass", "ing:sale+sale-grosso:mass"]);
+    expect(full[0]!.packages).toBe(1);
+    expect(full[0]!.needed).toEqual({ value: "800", unit: "g" });
+    expect(full[0]!.leftover).toBeNull();
+    expect(res.costs.fullPurchase.totalCents).toBe(50);
+    // The known need pays for what it uses; the rest of the package goes to the unknown one.
+    expect(full[0]!.shares).toEqual([
+      { requirementId: "ing:sale:mass", cents: 10 },
+      { requirementId: "ing:sale+sale-grosso:mass", cents: 40 },
+    ]);
+  });
+});

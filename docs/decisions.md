@@ -2138,3 +2138,10 @@ Le correzioni 1, 2, 5, 6 e 7 di `docs/algoritmi/spesa.md` A.10. Le 3 (preferenze
   oggi funzionano). Le conversioni non hanno ancora un segno «stima» nei dati
   (`unit_conversions`): il requisito convertito non è ancora trattato come stima dal budget;
   arriva con il catalogo delle unità di `alimenti.md`.
+- **L'avanzo di «una confezione basta» è ignoto, non zero** (A.8). Nel preventivo e nella lista
+  l'avanzo di quella confezione è `null` («non si sa»): il contratto `leftover` di `PurchaseLine` e
+  della riga di lista è diventato nullable. In un prodotto condiviso fra un «una confezione basta»
+  e altri fabbisogni noti, la confezione intera non conta più come fabbisogno: le confezioni le
+  decidono i fabbisogni noti (almeno una), quindi non si compra più una confezione in più. Il
+  fabbisogno della riga è la parte nota; il costo va ai fabbisogni noti per quello che usano e il
+  resto della confezione al fabbisogno ignoto.
