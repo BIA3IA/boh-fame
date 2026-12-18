@@ -169,7 +169,8 @@ export const salesContextQuery = (id: string) =>
   queryOptions({
     queryKey: queryKeys.salesContext(id),
     queryFn: ({ signal }) => api<SalesContext>(`/sales-contexts/${encodeURIComponent(id)}`, { signal }),
-    retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 2,
+    // A guest's private store from before accounts answers ACCOUNT_REQUIRED: retrying changes nothing.
+    retry: (count, err) => !(err instanceof ApiError && err.status === 404) && !noAccount(err) && count < 2,
   });
 
 export const productsQuery = (contextId: string, q: string) =>
