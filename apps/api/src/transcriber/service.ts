@@ -20,7 +20,8 @@ import { AUDIO_ID, type ExtractResult, TRANSCRIBER_TOKEN_HEADER, type Transcribe
  *   audio**, also in a `finally`. If the app hangs up first, whisper is stopped and
  *   the audio kept, so the job can try again.
  * - At start the whole work folder is emptied; every hour the audio older than
- *   2 hours goes. At most 30 audio files wait at once.
+ *   2 hours goes. At most 10 audio files wait at once: on Drago Nero one thread hears
+ *   about 1 s of audio in 3 s, so 10 three-minute audios take about 95 minutes.
  * - Logs carry ids, sizes and durations only: never a file name or a word heard.
  */
 
@@ -38,12 +39,12 @@ export interface TranscriberLimits {
 export const DEFAULT_LIMITS: TranscriberLimits = {
   maxBytes: 100 * 1024 * 1024,
   maxSeconds: 180,
-  maxWaiting: 30,
+  maxWaiting: 10,
   maxConcurrentUploads: 2,
   audioTtlMs: 2 * 60 * 60_000,
   sweepEveryMs: 60 * 60_000,
   extractTimeoutMs: 60_000,
-  transcribeTimeoutMs: 10 * 60_000,
+  transcribeTimeoutMs: 20 * 60_000,
 };
 
 export interface TranscriberOptions {

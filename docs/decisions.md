@@ -1530,9 +1530,11 @@ Scostamenti dal documento:
 - **Spenta dopo l'uso.** Se la funzione si spegne quando una bozza ha già usato le parole del video,
   la revisione mostra ancora cosa è stato usato e la spunta «Ho controllato», che resta
   obbligatoria: i numeri sentiti sono già nel modulo.
-- **30 audio in attesa** come nel §7.2, ma a circa un minuto d'ascolto per minuto di video 30 audio
-  da 3 minuti possono superare le 2 ore, e gli ultimi verrebbero cancellati prima del loro turno.
-  Il numero si rivede con la misura su Drago Nero.
+- **10 audio in attesa e 20 minuti per ascoltarne uno**, non 30 e 10 come nel §7.2: la misura su
+  Drago Nero (sotto) dà circa 3 secondi d'ascolto per secondo di video con 1 thread. Un video di
+  3 minuti ne chiede circa 9 e mezzo a macchina scarica, troppo vicino ai 10; e 30 audio da 3
+  minuti supererebbero le 2 ore, con gli ultimi cancellati prima del loro turno. Con 10 si sta
+  sotto i 95 minuti. Deciso su delega della proprietaria, 18/12/2026, si può cambiare.
 - **Scartare una bozza.** Non c'è ancora un modo di scartarla: l'audio di una bozza lasciata lì si
   cancella con la pulizia oraria (al massimo 2 ore). Cancellando l'account, l'app chiede subito al
   transcriber di cancellare l'audio in attesa.
@@ -1542,4 +1544,19 @@ ascoltato gli 11 secondi del campione `samples/jfk.wav` di whisper.cpp (dal tarb
 messo in un WebM e in un MP4 dal Chromium di Playwright, in circa 12 secondi a 1 thread, con 780 MB
 di memoria al picco e la cartella di lavoro vuota alla fine. L'immagine arm64 si costruisce, ma qui
 non si può avviare: va provata su Drago Nero prima di accendere la funzione (decisione 9).
+
+Misura su Drago Nero, il 18/12/2026 alle 22 (arm64, macchina quasi ferma, i siti accesi): l'immagine
+arm64 di questa PR, `whisper-cli` con il modello `small`, un audio sintetico di 45 secondi (una
+ricetta inventata di 111 parole letta da espeak-ng, voce italiana, 16 kHz mono), con i limiti del
+servizio (`--cpus 1`, `cpu_shares 256`, 1536 MB):
+
+| Thread (e CPU) | Tempo | Memoria al picco |
+|---|---|---|
+| 1 | 141 s (3,1 volte l'audio) | 821 MB |
+| 2 | 84 s (1,9 volte) | 800 MB |
+
+Tutti i 9 numeri della ricetta (persone, grammi, pezzi, cucchiai, minuti) sono usciti giusti. Gli
+errori sono su parole che la voce sintetica pronuncia male: «daio» per «d'aglio», «al vento» per
+«al dente», «acruido» per «a crudo». Una voce vera dovrebbe andare meglio, la musica di sottofondo
+peggio. Resta 1 thread: il secondo processore serve ai siti.
 

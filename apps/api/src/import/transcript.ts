@@ -18,9 +18,9 @@ import { TranscriberError, type TranscriberClient } from "./transcriber-client.t
  */
 
 export const TRANSCRIBE_JOB_TYPE = "recipe_import.transcribe";
-/** Longer than the transcriber's own 10-minute limit plus the request around it (decision 9). */
-export const TRANSCRIBE_LEASE_MS = 15 * 60_000;
-export const TRANSCRIBE_TIMEOUT_MS = 10 * 60_000 + 60_000;
+/** Longer than the transcriber's own 20-minute limit plus the request around it (decision 9). */
+export const TRANSCRIBE_LEASE_MS = 25 * 60_000;
+export const TRANSCRIBE_TIMEOUT_MS = 20 * 60_000 + 60_000;
 
 const Stored = z.object({
   status: z.enum(["queued", "running", "ready", "failed", "applied", "rejected"]),

@@ -128,8 +128,8 @@ il servizio non parte e la pagina non ne mostra niente.
 - **Il servizio `transcriber`** è l'immagine dell'app avviata con il comando `transcriber`. Riceve il video
   dall'app, ne tiene solo l'audio (ffmpeg, 16 kHz mono, al massimo 3 minuti) e cancella subito il video; poi un
   job dell'app gli chiede di ascoltarlo (whisper.cpp, modello `small` dentro l'immagine, 1 thread, una
-  trascrizione alla volta, al massimo 10 minuti) e l'audio si cancella. Un audio in attesa da più di 2 ore si
-  cancella da solo; ne aspettano al massimo 30. Non ha database né internet: la sua sola rete è quella interna
+  trascrizione alla volta, al massimo 20 minuti) e l'audio si cancella. Un audio in attesa da più di 2 ore si
+  cancella da solo; ne aspettano al massimo 10. Non ha database né internet: la sua sola rete è quella interna
   con `app`, e ogni richiesta porta il segreto condiviso.
 - **Accenderla**, in `.env`: `TRANSCRIBE_ENABLED=true`, `COMPOSE_PROFILES=voce` (fa partire `transcriber`) e
   `TRANSCRIBER_TOKEN` (`openssl rand -hex 32`, un segreto: lo leggono tutti e due). Poi
