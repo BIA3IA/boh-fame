@@ -1,4 +1,4 @@
-import type { ImportBatch, ImportSelectionList, Me, RecipeDraft, RecipeInput, SourceRegistry } from "@boh/contracts";
+import type { ImportBatch, ImportedRecipeList, ImportSelectionList, Me, RecipeDraft, RecipeInput, RecipeSummary, SourceRegistry } from "@boh/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -37,18 +37,36 @@ const sources: SourceRegistry = {
   ],
   priceProviders: [],
 };
-const selections: ImportSelectionList = {
-  items: [
-    {
-      key: "giallozafferano-classici",
-      title: "I grandi classici di GialloZafferano",
-      description: "Una selezione di prova.",
-      sourceName: "GialloZafferano",
-      available: true,
-      recipes: [{ title: "Piatto di prova", url: "https://ricette.giallozafferano.it/Prova.html" }],
-    },
-  ],
+const tiktok = {
+  ...sources.recipeSources[0]!,
+  id: "77777777-7777-4777-8777-777777777777",
+  key: "tiktok",
+  name: "TikTok",
+  allowedHosts: ["www.tiktok.com", "vm.tiktok.com"],
+  parserVersion: "tiktok-1",
 };
+sources.recipeSources.push(tiktok);
+const summary = (n: number, over: Partial<RecipeSummary> = {}): RecipeSummary => ({
+  id: `8888888${n}-8888-4888-8888-888888888888`,
+  slug: `importata-${n}`,
+  title: `Importata ${n}`,
+  description: null,
+  visibility: "public",
+  status: "ready",
+  isOwn: true,
+  isFavorite: false,
+  attribution: { sourceKey: "giallozafferano", sourceName: "GialloZafferano", author: "Autrice Finta", url: `https://ricette.giallozafferano.it/Importata-${n}.html` },
+  imageUrl: null,
+  imageAlt: null,
+  categories: ["primi"],
+  difficulty: "easy",
+  times: { prepMinutes: 10, cookMinutes: 20, restMinutes: null, activeMinutes: null, totalMinutes: 30, totalIsDerived: false },
+  yield: { raw: "4 persone", kind: "servings", value: "4" },
+  ingredientCount: 3,
+  dietary: null,
+  ...over,
+});
+const imported: ImportedRecipeList = { items: [summary(4), summary(3, { imageUrl: "https://img.example.it/foto.jpg", imageAlt: "Importata 3" }), summary(2)], total: 4 };
 const item = (over: Partial<ImportBatch["items"][number]>): ImportBatch["items"][number] => ({
   id: crypto.randomUUID(),
   position: 0,
@@ -145,7 +163,7 @@ function renderAt(path: string, override?: (url: string, method: string) => Resp
       // Imports and drafts need an account (docs/decisions.md, «Cosa serve l'account»).
       if (url.endsWith("/me")) return json(ACCOUNT_ME);
       if (url.endsWith("/sources")) return json(sources);
-      if (url.endsWith("/recipe-imports/selections")) return json(selections);
+      if (url.endsWith("/recipe-imports/recipes?limit=3")) return json(imported);
       if (url.endsWith("/recipe-imports")) return json({ items: [] });
       if (url.endsWith(`/recipe-imports/${BATCH}`)) return json(batch);
       if (url.endsWith(`/recipe-drafts/${DRAFT}`)) return json(draft);
@@ -165,20 +183,97 @@ function renderAt(path: string, override?: (url: string, method: string) => Resp
 }
 
 afterEach(() => vi.unstubAllGlobals());
+// jsdom does not scroll: starting an import scrolls to its progress.
+Element.prototype.scrollIntoView = () => {};
 
 describe("/importa", () => {
-  it("offers pasting links, the curated selection and manual entry", async () => {
-    renderAt("/importa");
+  it("takes one link at a time, lists where links come from, and offers manual entry", async () => {
+    const calls = renderAt("/importa", (url, method) =>
+      url.endsWith("/sessions/guest") ? json(ACCOUNT_ME) : url.endsWith("/recipe-imports") && method === "POST" ? json(batch, 202) : undefined,
+    );
     expect(await screen.findByRole("heading", { level: 1, name: "Boh, importa ricette" })).toBeInTheDocument();
-    expect(await screen.findByText("GialloZafferano", { selector: "strong" })).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Importa la selezione consigliata" })).toBeEnabled();
+    // One block per importable source, then the others.
+    const where = await screen.findByRole("region", { name: "Da dove si importa" });
+    const rows = within(where).getAllByRole("listitem");
+    expect(within(where).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["GialloZafferano", "TikTok", "Altri siti"]);
+    expect(within(rows[1]!).getByText(/anche quello corto di «Condividi»/)).toBeInTheDocument();
+    // The curated selection is no longer offered here (issue #31).
+    expect(screen.queryByText(/Non sai da dove partire/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /selezione consigliata/ })).toBeNull();
+    expect(calls.some((c) => c.url.endsWith("/recipe-imports/selections"))).toBe(false);
     expect(screen.getByRole("link", { name: "Nuova ricetta" })).toHaveAttribute("href", "/ricette/nuova");
+    expect(screen.getByRole("heading", { name: "Scrivila tu" })).toBeInTheDocument();
+
+    // A single-line field, not a textarea.
+    const field = screen.getByLabelText("Incolla il link");
+    expect(field.tagName).toBe("INPUT");
+    expect(document.querySelector("textarea")).toBeNull();
     const importButton = screen.getByRole("button", { name: "Importa" });
     expect(importButton).toBeDisabled();
-    const area = screen.getByLabelText("Incolla i link");
-    await userEvent.type(area, "https://ricette.giallozafferano.it/A.html{enter}https://ricette.giallozafferano.it/B.html");
-    expect(screen.getByText("2 link")).toBeInTheDocument();
-    expect(importButton).toBeEnabled();
+    await userEvent.type(field, "https://ricette.giallozafferano.it/A.html https://ricette.giallozafferano.it/B.html");
+    expect(screen.getByText("Un link alla volta: lascia solo il primo.")).toBeInTheDocument();
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(importButton).toBeDisabled();
+    // Line breaks dropped by the browser glue the links together: still two.
+    await userEvent.clear(field);
+    await userEvent.type(field, "https://ricette.giallozafferano.it/A.htmlhttps://vm.tiktok.com/B/");
+    expect(screen.getByText("Un link alla volta: lascia solo il primo.")).toBeInTheDocument();
+    expect(importButton).toBeDisabled();
+    await userEvent.clear(field);
+    await userEvent.type(field, "  https://ricette.giallozafferano.it/A.html {enter}");
+    expect(await screen.findByRole("heading", { name: "La tua importazione" })).toBeInTheDocument();
+    const sent = calls.find((c) => c.url.endsWith("/recipe-imports") && c.method === "POST")!;
+    expect(sent.body).toEqual({ urls: ["https://ricette.giallozafferano.it/A.html"] });
+    expect(field).toHaveValue("");
+  });
+
+  it("shows the last 3 imported recipes as cards, with «Vedi tutte» when there are more", async () => {
+    renderAt("/importa");
+    const recent = await screen.findByRole("region", { name: "Le ultime che hai importato" });
+    const cards = within(recent).getAllByRole("listitem");
+    expect(cards).toHaveLength(3);
+    expect(within(cards[0]!).getByRole("link", { name: "Importata 4" })).toHaveAttribute("href", "/ricette/88888884-8888-4888-8888-888888888888/importata-4");
+    expect(within(cards[1]!).getByRole("img", { name: "Importata 3" })).toHaveAttribute("src", "https://img.example.it/foto.jpg");
+    expect(within(recent).getByRole("link", { name: "Vedi tutte" })).toHaveAttribute("href", "/ricette?mie=1");
+    expect(screen.queryByText("Importazioni recenti")).toBeNull();
+  });
+
+  it("links back to imports with drafts to check or pages still being read, and only those", async () => {
+    const summaryOf = (id: string, status: ImportBatch["status"], ready: number, pending = 0) => ({
+      id,
+      status,
+      selection: null,
+      createdAt: new Date().toISOString(),
+      counts: { total: 2, pending, ready, imported: 2 - ready - pending, duplicate: 0, failed: 0, cancelled: 0 },
+    });
+    const TO_CHECK = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const RUNNING = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const DONE = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    renderAt("/importa", (url, method) =>
+      url.endsWith("/recipe-imports") && method === "GET"
+        ? json({ items: [summaryOf(TO_CHECK, "done", 1), summaryOf(RUNNING, "running", 0, 2), summaryOf(DONE, "done", 0)] })
+        : undefined,
+    );
+    const pending = await screen.findByRole("region", { name: "Da finire" });
+    const links = within(pending).getAllByRole("link");
+    expect(links.map((l) => l.getAttribute("href"))).toEqual([`/importa?lotto=${TO_CHECK}`, `/importa?lotto=${RUNNING}`]);
+    expect(links[0]).toHaveTextContent("1 da controllare");
+    expect(links[1]).toHaveTextContent("La sto leggendo…");
+  });
+
+  it("hides «Vedi tutte» when every import is on the page", async () => {
+    renderAt("/importa", (url) => (url.endsWith("/recipe-imports/recipes?limit=3") ? json({ items: [summary(1)], total: 1 }) : undefined));
+    const recent = await screen.findByRole("region", { name: "Le ultime che hai importato" });
+    expect(within(recent).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(recent).queryByRole("link", { name: "Vedi tutte" })).toBeNull();
+  });
+
+  it("leaves the section out before the first import", async () => {
+    const calls = renderAt("/importa", (url) => (url.endsWith("/recipe-imports/recipes?limit=3") ? json({ items: [], total: 0 }) : undefined));
+    expect(await screen.findByLabelText("Incolla il link")).toBeInTheDocument();
+    await screen.findByRole("region", { name: "Da dove si importa" });
+    expect(calls.some((c) => c.url.endsWith("/recipe-imports/recipes?limit=3"))).toBe(true);
+    expect(screen.queryByRole("region", { name: "Le ultime che hai importato" })).toBeNull();
   });
 
   it("shows each item's state in plain words, with the right action", async () => {
@@ -208,8 +303,8 @@ describe("/importa", () => {
     renderAt("/importa", (url, method) =>
       url.endsWith("/sessions/guest") ? json(ACCOUNT_ME) : url.endsWith("/recipe-imports") && method === "POST" ? duplicate() : undefined,
     );
-    const area = await screen.findByLabelText("Incolla i link");
-    await userEvent.type(area, "https://ricette.giallozafferano.it/Torta.html");
+    const field = await screen.findByLabelText("Incolla il link");
+    await userEvent.type(field, "https://ricette.giallozafferano.it/Torta.html");
     await userEvent.click(screen.getByRole("button", { name: "Importa" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/C'è già: apri la ricetta «Torta di tutti»/);

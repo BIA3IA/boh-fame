@@ -126,6 +126,8 @@ function ReviewForm({ d, version, control }: { d: RecipeDraft; version: MutableR
         });
         void qc.invalidateQueries({ queryKey: queryKeys.imports });
         void qc.invalidateQueries({ queryKey: queryKeys.draft(d.id) });
+        // The catalog and «Le ultime che hai importato» gain the saved recipe.
+        void qc.invalidateQueries({ queryKey: queryKeys.recipes });
         return { id: r.recipeId, slug: r.slug };
       }}
       secondary={{

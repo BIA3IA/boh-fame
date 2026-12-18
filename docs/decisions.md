@@ -1141,6 +1141,33 @@ com'era, lo scostamento è annotato qui.
 - «Crea la stanza» sta a destra in fondo al modulo, con la spiegazione a sinistra.
 - Tolta la pastiglia «Nessuna dispensa condivisa senza il tuo ok» sotto il titolo.
 
+## Importa: un link alla volta, le ultime importate a card (18/12/2026)
+
+Richiesta della proprietaria (issue #31) per `/importa`:
+
+- **Un link alla volta.** Al posto del riquadro grande per tanti link (spec §8.1: «fino a 20 link
+  per volta») c'è un campo su una riga con «Importa». Un incollato con più link separati da spazi
+  dice «Un link alla volta» e non parte. L'API non cambia: accetta ancora fino a 20 link per lotto,
+  e il percorso «Controlla e salva» del singolo link resta quello di prima.
+- **Le fonti, una per blocco.** «Da dove si importa» elenca le fonti attive (GialloZafferano,
+  TikTok, …) come righe con più spazio tra l'una e l'altra, ognuna con dove trovare il link; in
+  fondo «Altri siti» rimanda a «Scrivila tu». Prima erano una frase sola sotto il campo.
+- **Via «Non sai da dove partire».** La pagina non offre più le selezioni consigliate. Restano
+  l'API (`GET /recipe-imports/selections`, `POST /recipe-imports` con `selection`) e i dati delle
+  selezioni; un lotto già partito da una selezione si rilegge ancora dal suo link.
+- **Le ultime importate a card.** Al posto di «Importazioni recenti» (l'elenco dei lotti) ci sono
+  le card delle ultime 3 ricette importate dall'account, le stesse del catalogo (`RecipeCard`), con
+  «Vedi tutte» se sono di più. Nuova rotta `GET /recipe-imports/recipes?limit=3`
+  (`ImportedRecipeList`: le card e il totale): le ricette dell'account con un indirizzo d'origine,
+  dalla più recente. Le bozze non bastano perché la pulizia le cancella. «Vedi tutte» porta a
+  «Boh, tutte le ricette» con «Le mie» (`/ricette?mie=1`), che mostra anche quelle scritte a mano:
+  un filtro per le sole importate non c'è ancora.
+- **«Da finire».** Senza l'elenco dei lotti, una bozza non ancora salvata (o una pagina ancora da
+  leggere) non si ritroverebbe più dopo aver lasciato la pagina, e la pulizia la cancellerebbe.
+  Sopra le card restano quindi, come righe, solo i lotti con qualcosa da controllare o ancora in
+  corso, ognuno con il link al suo avanzamento. Quelli finiti non compaiono.
+- **«Scrivila tu» con il bordo zucca**, come chiesto: eccezione annotata in `docs/design.md`.
+
 ## Sorprendimi personale e senza fine (18/12/2026)
 
 La proprietaria: «Sorprendimi come funziona? Non mostra sempre uguale no? C'è un algoritmo che
@@ -1480,6 +1507,213 @@ potrebbe piacermi", e si riempie da sola e poi l'utente può farla girare».
   l'altro modo di decidere da soli cosa cucinare, non serve un gruppo. La ruota delle stanze resta
   dentro «Gruppi» («Boh, decidiamo insieme», modo ruota), perché lì ognuno mette un piatto e
   decide la stanza.
+
+## Condivisione tra persone: case e gruppi (18/12/2026)
+
+Progetto dell'issue #43, prima del codice: [`algoritmi/condivisione.md`](algoritmi/condivisione.md).
+Anticipa R2, «Collaborazione persistente tra account» (spec §3, §17.1), e serve al calendario
+condiviso (#29).
+
+- **Il modello**: accanto ai gruppi (stanze), che restano come sono, nasce la **casa**: fino a 6
+  persone con account, che condividono dispense, liste e calendario. Ogni dispensa, lista o
+  calendario ha un solo padrone, una persona oppure una casa. Inviti e controlli d'accesso usano lo
+  stesso codice delle stanze.
+- **Le 13 domande aperte** (§14 del documento) le ha decise l'agente il 18/12/2026, **su delega
+  della proprietaria** («prendi le risolvi tutte quante»). Si possono ancora cambiare:
+  - fino a 5 case per persona;
+  - il calendario di casa lo cambiano tutti;
+  - gli inviti li creano gli amministratori; i link valgono per un uso solo di default;
+  - gli amministratori sono tutti uguali, e non si resta mai senza;
+  - chi entra vede il passato della casa;
+  - le allergie: lo diciamo chiaramente, con un interruttore personale, e l'avviso «Qualcuno a
+    tavola non può mangiarla» compare solo con almeno altre due persone a tavola;
+  - le esigenze degli ospiti a tavola le vede solo chi le scrive, e si cancellano dopo 7 giorni;
+  - chi cancella l'account lascia alla casa, senza nome, quello che ci ha scritto;
+  - «Porta in casa» per dispense e liste;
+  - la casa si elimina quando esce l'ultima persona;
+  - aggiornamenti con polling;
+  - il ponte dalla stanza alla casa arriva dopo il calendario.
+- Ogni passo dell'implementazione aggiunge qui la sua voce, con gli scostamenti dal documento.
+
+## Catalogo di alimenti e unità: decisioni su delega (18/12/2026)
+
+Il progetto è in `docs/algoritmi/alimenti.md` (issue #38, PR #47). La proprietaria ha delegato
+tutte le sue domande («prendi le risolvi tutte quante e mi apri pr»): le 14 decisioni sono nel §13
+del documento, ognuna «decisa su delega della proprietaria, 18/12/2026, si può cambiare». In breve:
+
+- lista di base nostra (circa 400 alimenti), con Wikidata e USDA come aiuto; Open Food Facts solo
+  per i prodotti; CREA per ora no;
+- l'allergene «lattosio» diventa «Latte e derivati» (il latte senza lattosio conta come latte),
+  con l'«Intolleranza al lattosio» a parte: è una correzione per la PR #46;
+- tre reparti nuovi: pane e forno, bevande, spezie e condimenti;
+- una riga di una ricetta salvata cambia alimento da sola solo da «non riconosciuta» a
+  riconosciuta, senza versione nuova;
+- obiettivi: 99% di precisione sugli abbinamenti automatici e 85% di righe senza domande, anche
+  su una parte del corpus scritta prima delle regole.
+
+## Il motore dei consigli (18/12/2026)
+
+Progetto per l'issue #39, prima del codice: [algoritmi/consigli.md](algoritmi/consigli.md). Un
+solo motore per Sorprendimi, la home, il riempimento della ruota, il calendario e le stanze:
+filtri rigidi, un peso fatto di fattori che si moltiplicano, un'estrazione pesata con seme, a giri, con varietà, e
+una frase sola per proposta.
+
+Le domande aperte le ha decise l'agente su delega della proprietaria, scegliendo l'opzione più
+prudente; sono nel §12 del documento e si possono cambiare. Le due principali:
+
+- **Gruppi**: «non dispiace a nessuno». Conta la persona meno contenta, con un decimo della media
+  per gli spareggi; un «non rifarei» di chiunque a tavola toglie la ricetta.
+- **Risparmio e gusti**: prima i gusti. Il costo sposta una ricetta al massimo del 10%, quindi
+  conta solo tra ricette quasi alla pari, tranne con «Risparmio» acceso.
+
+Due decisioni cambiano quello che c'è oggi, quando arriverà il codice:
+
+- **Appena cucinata**: una ricetta cucinata oggi, ieri o l'altro ieri va in coda ovunque (esce
+  solo se le altre non bastano), invece di pesare ×0,15 in Sorprendimi e nella home.
+- **Il pasto**: la home propone per il pasto principale tutto il giorno, senza guardare l'ora, così
+  gli ospiti la vedono uguale dalla mattina alla sera; Sorprendimi e ruota per il prossimo pasto
+  principale.
+
+Il codice non cambia con questo documento: i passi per arrivarci senza rompere niente sono nel
+§11.
+
+## La spesa: dai pasti al conto (18/12/2026)
+
+Progetto dell'issue #40, prima del codice: [`algoritmi/spesa.md`](algoritmi/spesa.md). Dai pasti
+scelti (una settimana del calendario, #29) a cosa comprare, dove e quanto costa. Usa il catalogo
+di alimenti e unità (#38) e la condivisione in casa (#43).
+
+- **Le scelte** (§13 del documento) le ha prese l'agente il 18/12/2026, **su delega della
+  proprietaria**. Si possono ancora cambiare:
+  - un negozio solo; due solo se si risparmiano almeno 5 € e i due negozi distano al massimo 1 km;
+  - il prodotto più economico che va bene, ma la marca scelta si ricorda (per alimento e catena);
+  - dopo Esselunga: Aldi, poi Penny e Lidl. Le fonti di sole offerte (Penny, Lidl, Eurospin)
+    valgono solo sopra un prezzo pieno di un'altra fonte, mai come unico prezzo;
+  - Esselunga: API del sito (decisione già presa dalla proprietaria), ma la fonte resta
+    `evaluating` finché la proprietaria stessa non confronta 20 prodotti con il suo negozio dopo
+    aver verificato il suo indirizzo (spec §11.8). Gli agenti non possono farlo. Se i prezzi
+    coincidono con quelli del negozio predefinito letto dall'adapter, la fonte si accende come
+    «Esselunga online»; se no, resta spenta;
+  - quantità ignote in dispensa: si chiede, e una domanda saltata lascia la riga senza prezzo;
+  - le scelte di marca sono di chi possiede la lista (persona o casa);
+  - carte fedeltà per catena, nell'account;
+  - i pasti del calendario non ancora cucinati prenotano la loro parte di dispensa;
+  - un prezzo online usato per un negozio fisico è indicativo.
+- **Scostamenti dalla spec** che il documento propone:
+  - i pasti del calendario prenotano la dispensa, mentre in R1 la spec non prenota mai (§10.4);
+  - per la spesa divisa una soglia di risparmio e una distanza massima al posto di un costo degli
+    spostamenti esplicito (§17.2);
+  - un prodotto o una marca scelti dall'utente vengono prima del costo, come nell'ordine della
+    spec §9.6; la spec §12.3 li mette solo come spareggio;
+  - Esselunga si confronta con il negozio della proprietaria, non con il negozio predefinito
+    `SULT` letto dall'adapter (§11.8 chiede lo stesso contesto): vale solo se i prezzi coincidono.
+- **Cose da correggere nel codice** trovate scrivendo il documento: appendice A.10.
+- Ogni passo dell'implementazione aggiunge qui la sua voce, con gli scostamenti dal documento.
+
+## Codice a barre: progetto (18/12/2026)
+
+Il progetto della lettura dei codici a barre (issue #42) è in
+[`algoritmi/codice-a-barre.md`](algoritmi/codice-a-barre.md). Sette scelte, delegate dalla
+proprietaria e motivate lì («Decisioni»), tutte **decise su delega della proprietaria, 18/12/2026,
+si può cambiare**:
+
+- **iPhone e Android**: si usa il lettore del browser dove c'è (Chrome su Android e pochi altri) e
+  altrimenti una libreria WebAssembly (`barcode-detector` con `zxing-wasm`), caricata solo quando si
+  preme «Scansiona». Il numero si può sempre scrivere a mano, e al server arriva solo il numero.
+- **Open Food Facts** va bene per nomi e quantità dei prodotti, non per i prezzi, con
+  l'attribuzione ODbL su ogni prodotto e una cache nostra (30 giorni i trovati, 7 i non trovati,
+  al massimo 10 richieste al minuto).
+- **Nessun contributo a Open Food Facts** nella prima versione: un codice sconosciuto diventa un
+  codice privato di chi l'ha scansionato.
+- **Licenza ODbL**: mostrare i dati di Open Food Facts con l'attribuzione è un «Produced Work», la
+  stessa lettura proposta per Open Prices in [`sources.md`](sources.md). La cache non si
+  ridistribuisce; se un giorno la pubblicassimo come database, uscirebbe sotto ODbL. La fonte si può
+  accendere quando la PR dell'adapter ha scritto le evidenze in [`sources.md`](sources.md).
+- **User-Agent**: `BohFame/<versione> (+https://github.com/BIA3IA/boh-fame)`, con l'indirizzo del
+  repository come contatto e nessuna email personale.
+- **Il modulo facoltativo di Open Food Facts** su come si usa l'API per ora non si compila.
+- **Limite nuovo**: al più **30 ricerche di codice al minuto per persona**
+  (`LIMITS.barcodeLookups`). La spec (§23.6) non prevede un limite per questa azione.
+
+Non c'è ancora codice: l'ordine dei lavori è nell'appendice del documento.
+
+## Il frigo che si svuota (18/12/2026)
+
+Progetto dell'issue #41, prima del codice: [`algoritmi/frigo.md`](algoritmi/frigo.md). Serve a
+«Da ricomprare» (#30) e alla dispensa (#33); usa il catalogo degli alimenti (#38) e la casa
+condivisa (#43).
+
+- **Il modello**: la dispensa contiene solo fatti (spesa, ricetta cucinata, «Finito», correzione,
+  «Buttato», risposte). Le stime di quanto resta e di quando finisce si calcolano dagli eventi, si
+  mostrano come «stima» con la loro fiducia, e non cambiano mai la dispensa. Una quantità
+  sconosciuta resta sconosciuta.
+- **Le domande aperte** (§12 del documento) le ha decise l'agente il 18/12/2026, **su delega della
+  proprietaria**. Si possono ancora cambiare:
+  - al massimo una domanda al giorno per persona, solo dentro l'app;
+  - prima «Sta finendo» e «Da ricomprare»; le scadenze nella stessa prima versione, ma solo come
+    date proposte che si confermano;
+  - nessuna notifica fuori dall'app (spec §3.2);
+  - il ritmo impara dai cicli di cui si conosce la fine, non dai soli intervalli tra acquisti;
+  - una stima non cambia mai la dispensa, e una scorta con quantità sconosciuta non entra mai da
+    sola in «Da ricomprare»;
+  - la data proposta è la più prudente del catalogo; quella stampata vince;
+  - nella lista sono già selezionate solo le voci da un fatto o da una stima con fiducia alta.
+- «Sta finendo» per stima e le domande «in bilico» si accendono solo quando la simulazione del §9
+  raggiunge gli obiettivi; le parti fatte solo di fatti (eventi, «Da ricomprare» da finito o sotto
+  soglia, date proposte) non aspettano. Ogni passo dell'implementazione aggiunge qui la sua voce, con i valori
+  regolati e gli scostamenti dal documento.
+
+## Dati di OpenStreetMap tenuti nei negozi (18/12/2026)
+
+Deciso su delega della proprietaria («prendi le risolvi tutte quante»), si può cambiare: nome,
+indirizzo e id OSM dei negozi scelti restano in `stores`, con l'attribuzione «© OpenStreetMap
+contributors» dove si mostrano. Non li ridistribuiamo come database; se mai lo facessimo, con
+licenza ODbL. Dettagli in `docs/sources.md`, «openstreetmap». Stessa lettura («Produced Work»
+con l'attribuzione) per le stime che usano Open Prices, che era rimasta aperta.
+
+## Importare le ricette (18/12/2026)
+
+Progetto per l'issue #44, prima del codice: [algoritmi/import.md](algoritmi/import.md). Già
+scelto dalla proprietaria: per TikTok il video lo carica l'utente insieme al link, senza `yt-dlp` e
+senza scaricare niente da TikTok; il server estrae l'audio, lo trascrive con whisper.cpp sulla
+macchina, unisce trascrizione e didascalia, poi cancella video e audio.
+
+Le altre domande le ha decise l'agente su delega della proprietaria, scegliendo l'opzione più
+prudente: sono nel §12 del documento, ognuna «decisa su delega della proprietaria, 18/12/2026, si
+può cambiare». In breve:
+
+- **siti**: JSON-LD, poi microdata, poi selettori per sito solo se servono, poi un'AI solo per le
+  fonti con `sendToAIAllowed` (mai GialloZafferano), poi solo titolo e immagine. I siti fuori dal
+  registro non si aprono;
+- **segnalibro**: privato e fuori dal catalogo finché non scrivi la ricetta. È uno scostamento
+  dalla regola «gli import salvati sono pubblici», perché un segnalibro non ha ingredienti;
+- **tanti link**: fino a 20 in un riquadro secondario sotto il campo per un link solo (PR #55),
+  con un resoconto per riga e nessun «Salva tutte»;
+- **righe**: solo il lettore a regole di `alimenti.md`; ogni numero scritto da un'AI deve stare
+  nel testo di partenza;
+- **tag**: la categoria è obbligatoria per salvare un import;
+- **whisper**: modello `small`, in un servizio a parte senza rete esterna, 1 thread con peso
+  basso, una trascrizione alla volta in un secondo lavoratore dei job. Il video (fino a 100 MB e
+  3 minuti) si aggiunge nella revisione di una bozza TikTok, dopo il link; 10 al giorno per
+  account. Spento finché la prova non è rifatta su Drago Nero. Vince la didascalia; un numero
+  sentito non è mai confermato da solo. La trascrizione resta solo nella bozza;
+- **diritti**: una ricetta fatta dalle parole dette è pubblica come le altre da TikTok, con autore
+  e link; la trascrizione intera non si pubblica mai.
+
+Scostamenti, spiegati nel §12 del documento:
+
+- **dalla spec §8.4**: l'AI che legge la pagina va oltre «niente tentativi di ricostruire a caso
+  una ricetta». È spenta finché una fonte non la permette, e ogni suo numero si controlla;
+- **dalla spec §8.5**: per salvare un import serve la categoria;
+- **da «Ricette pubbliche»**: il segnalibro è privato;
+- **da «Import da TikTok»** (17/12/2026) e dalla voce TikTok di `docs/sources.md`: da TikTok non
+  scarichiamo ancora niente, ma il server tiene per pochi secondi il video che carichi tu e per al
+  massimo 2 ore il suo audio. `sources.md` si aggiorna con il codice.
+
+La prova di whisper.cpp (v1.9.6), su un audio sintetico di 57 secondi fatto con una voce
+artificiale, su Drago Bianco: `small` impiega 32 s con 2 thread (60 s con 1), usa 0,84 GB e trova tutti i
+12 dati della ricetta; `large-v3-turbo` q5_0 scrive quasi senza errori ma è 3,5 volte più lento.
+I numeri sono nel §8 del documento.
 
 ## La voce dei video TikTok (18/12/2026)
 
