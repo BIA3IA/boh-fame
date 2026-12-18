@@ -122,6 +122,11 @@ export const RecipeSearchResponse = z.object({
   roundSize: z.int().nonnegative(),
   /** A budget was asked but there is no store: no economic evaluation (spec §4.2). */
   budgetUnavailable: z.boolean(),
+  /**
+   * Recipes left out because they contain an allergen or a food the person
+   * doesn't eat (signed-in, with a profile). Never relaxed to fill the screen (spec §13.3).
+   */
+  dietaryExcludedCount: z.int().nonnegative(),
   mode: SearchMode,
 });
 export type RecipeSearchResponse = z.infer<typeof RecipeSearchResponse>;

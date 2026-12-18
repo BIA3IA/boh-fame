@@ -33,6 +33,8 @@ export const LIMITS = {
   quotes: { name: "quotes", limit: 60, windowMs: 60_000 },
   /** «Negozi vicini»: searches per person (cache hits included), 20 every 10 minutes. */
   nearbySearch: { name: "nearby-search", limit: 20, windowMs: 10 * 60_000 },
+  /** Video uploads tried (refused ones too; the 10 a day count only accepted ones): 20 an hour. */
+  videoUploads: { name: "video-uploads", limit: 20, windowMs: 60 * 60_000 },
 } as const satisfies Record<string, LimitRule>;
 
 export class RateLimiter {
