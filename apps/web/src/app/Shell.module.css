@@ -125,9 +125,10 @@
   background: var(--primary-soft);
 }
 
-/* On settings, sources and privacy, the person icon carries the orange mark. */
+/* On settings, sources and privacy the person icon is tinted, without an orange ring. */
 .iconButton[data-current] {
-  border-color: var(--accent-fill);
+  background: var(--primary-soft);
+  color: var(--primary);
 }
 
 .phoneNav {
