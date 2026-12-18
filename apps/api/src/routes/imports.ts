@@ -22,6 +22,7 @@ import {
   type RecipeDraft,
   RetryImportRequest,
   type ReviewNote,
+  type SourceLimits,
 } from "@boh/contracts";
 import { getImportSelection, IMPORT_SELECTIONS, recipeContentHash, recipeVisibleTo, saveRecipeVersion, schema as s, slugify, type Database, type Tx } from "@boh/db";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
@@ -106,6 +107,7 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
     .select({
       item: s.importItems,
       sourceName: s.recipeSources.name,
+      sourceLimits: s.recipeSources.limits,
       draftTitle: sql<string | null>`${s.recipeDrafts.recipe}->>'title'`,
       updatesExisting: sql<boolean>`${s.recipeDrafts.existingRecipeId} is not null`,
       recipeTitle: s.recipeVersions.title,
@@ -118,7 +120,7 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
     .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
     .where(eq(s.importItems.batchId, batchId))
     .orderBy(s.importItems.position);
-  const items: ImportItem[] = rows.map(({ item, sourceName, draftTitle, updatesExisting, recipeTitle }) => ({
+  const items: ImportItem[] = rows.map(({ item, sourceName, sourceLimits, draftTitle, updatesExisting, recipeTitle }) => ({
     id: item.id,
     position: item.position,
     url: item.inputUrl,
@@ -127,6 +129,7 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
     message: item.errorMessage,
     retryable: item.status === "failed" && item.retryable,
     sourceName: sourceName ?? null,
+    sourceRatePerMinute: (sourceLimits as SourceLimits | null)?.rateLimitPerMinute ?? null,
     title: recipeTitle ?? draftTitle ?? null,
     draftId: item.draftId,
     // Only a recipe the caller can open: a link to one gone private or deleted would 404.
@@ -323,14 +326,21 @@ export const importRoutes = new Hono<AppEnv>()
 
     const result = await withIdempotency(c, session.principalId, "recipe-imports.create", body, async () => {
       const sources = await db.select().from(s.recipeSources);
-      // One result per distinct input (spec §19.3): repeated links in the same paste count once.
+      // One result per pasted line, in order (docs/algoritmi/import.md §4.1): a link already
+      // earlier in the paste is kept as a «ripetuta» item, read once. Lines that are not links
+      // stay «non è un link», even when repeated.
       const seen = new Set<string>();
-      const inputs = rawUrls
-        .map((u) => classifyInput(u, sources))
-        .filter((x) => (seen.has(x.url) ? false : (seen.add(x.url), true)));
+      const inputs = rawUrls.map((u) => {
+        const x = classifyInput(u, sources);
+        if (x.failure?.code === "VALIDATION_FAILED") return { ...x, repeated: false };
+        const repeated = seen.has(x.url);
+        seen.add(x.url);
+        return { ...x, repeated };
+      });
+      const firsts = inputs.filter((x) => !x.repeated);
       // Pages someone else already made public are not fetched again: «già nel catalogo».
       // (A link that is not the canonical address is caught by the worker after the fetch.)
-      const linkable = inputs.filter((x) => !x.failure).map((x) => x.url);
+      const linkable = firsts.filter((x) => !x.failure).map((x) => x.url);
       const published = new Map<string, string>();
       if (linkable.length) {
         const rows = await db
@@ -340,7 +350,8 @@ export const importRoutes = new Hono<AppEnv>()
         for (const r of rows) if (r.url && r.owner !== session.principalId) published.set(r.url, r.id);
       }
       // Each link counts once against the hourly budget (spec §23.6); a replayed request does not.
-      enforceLimit(c, LIMITS.importUrls, Math.max(inputs.length, 1));
+      // Repeats are never read, so they do not count.
+      enforceLimit(c, LIMITS.importUrls, Math.max(firsts.length, 1));
 
       const batchId = await db.transaction(async (tx) => {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`imports:${session.principalId}`}))`);
@@ -356,6 +367,18 @@ export const importRoutes = new Hono<AppEnv>()
           .values({ ownerPrincipalId: session.principalId, selection: selection?.key ?? null, requestedCount: rawUrls.length })
           .returning({ id: s.importBatches.id });
         const values: ItemInsert[] = inputs.map((x, position) => {
+          if (x.repeated)
+            return {
+              batchId: batch!.id,
+              ownerPrincipalId: session.principalId,
+              position,
+              inputUrl: x.url.slice(0, 2048),
+              sourceId: x.sourceId,
+              status: "duplicate",
+              errorCode: "DUPLICATE_IN_BATCH",
+              errorMessage: IMPORT_MESSAGES.repeated,
+              retryable: false,
+            };
           const inCatalogId = x.failure ? undefined : published.get(x.url);
           return {
             batchId: batch!.id,

@@ -163,11 +163,45 @@ describe("batch import with partial failures (AC-07)", () => {
     expect(b.items.filter((i) => i.status === "ready" && !i.url.endsWith("/Lenta.html")).map((i) => i.draftId)).toEqual(readyDrafts);
   });
 
-  it("counts repeated links once and refuses more than 20 pasted links", async () => {
+  it("keeps one item per pasted line, in order: repeats read once, non-links and repeats included", async () => {
+    web.set(`${GZ}/Doppia.html`, { status: 200, body: recipePage({ name: "Pasta doppia" }) });
     const c = await newUser();
-    const b = await startImport(c, [`${GZ}/Ok-1.html`, `${GZ}/Ok-1.html#commenti`, `${GZ}/Ok-1.html?utm_source=x`]);
-    expect(b.items).toHaveLength(1);
-    await c.req("POST", `/recipe-imports/${b.id}/cancel`, {});
+    const lines = [`${GZ}/Doppia.html`, "non è un link", `${GZ}/Doppia.html#commenti`, "non è un link", `${GZ}/Doppia.html?utm_source=x`, "https://altro.example.it/ricetta"];
+    const b = await startImport(c, lines);
+    expect(b.items.map((i) => [i.position, i.status, i.errorCode])).toEqual([
+      [0, "queued", null],
+      [1, "failed", "VALIDATION_FAILED"],
+      [2, "duplicate", "DUPLICATE_IN_BATCH"],
+      [3, "failed", "VALIDATION_FAILED"],
+      [4, "duplicate", "DUPLICATE_IN_BATCH"],
+      [5, "failed", "UNSUPPORTED_SOURCE"],
+    ]);
+    expect(b.items[2]).toMatchObject({ url: `${GZ}/Doppia.html`, message: "Questo link c'è già più su.", retryable: false, sourceName: "GialloZafferano" });
+    expect(b.items[0]!.sourceRatePerMinute).toBeGreaterThan(0);
+    expect(b.counts).toMatchObject({ total: 6, pending: 1, duplicate: 2, failed: 3 });
+    await settle();
+    // Read once; the repeats keep their own row, and a retry leaves them alone.
+    expect(fetched.filter((u) => u.startsWith(`${GZ}/Doppia.html`))).toEqual([`${GZ}/Doppia.html`]);
+    const retried = (await c.req("POST", `/recipe-imports/${b.id}/retry`, {})).json as ImportBatch;
+    expect(retried.items.map((i) => i.status)).toEqual(["ready", "failed", "duplicate", "failed", "duplicate", "failed"]);
+    expect(retried.counts).toMatchObject({ total: 6, ready: 1, duplicate: 2, failed: 3 });
+  });
+
+  it("marks a repeat of a page already in the catalog as repeated, the first as «già nel catalogo»", async () => {
+    web.set(`${GZ}/Gia-pubblica.html`, { status: 200, body: recipePage({ name: "Pasta già pubblica" }) });
+    const first = await newUser();
+    const b1 = await startImport(first, [`${GZ}/Gia-pubblica.html`]);
+    await settle();
+    expect((await commitDraft(first, (await batch(first, b1.id)).items[0]!.draftId!)).status).toBe(201);
+    const c = await newUser();
+    const b = await startImport(c, [`${GZ}/Gia-pubblica.html`, `${GZ}/Gia-pubblica.html`]);
+    expect(b.items.map((i) => i.errorCode)).toEqual(["DUPLICATE_RECIPE", "DUPLICATE_IN_BATCH"]);
+    expect(b.items[0]!.recipeId).not.toBeNull();
+    expect(b.items[1]!.recipeId).toBeNull();
+  });
+
+  it("refuses more than 20 pasted links", async () => {
+    const c = await newUser();
     const many = Array.from({ length: 21 }, (_, i) => `${GZ}/R${i}.html`);
     const res = await c.req("POST", "/recipe-imports", { urls: many });
     expect(res.status).toBe(422);

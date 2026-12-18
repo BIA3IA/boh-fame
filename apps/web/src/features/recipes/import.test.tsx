@@ -76,6 +76,7 @@ const item = (over: Partial<ImportBatch["items"][number]>): ImportBatch["items"]
   message: null,
   retryable: false,
   sourceName: "GialloZafferano",
+  sourceRatePerMinute: 6,
   title: null,
   draftId: null,
   recipeId: null,
