@@ -47,32 +47,38 @@ Cosa funziona oggi (M0–M6):
   ignota, dettaglio per ingrediente con prodotto, confezioni, prezzo e data del prezzo,
   «Aggiorna stima». Il costo segue dosi, alternative, facoltativi e arrotondamenti scelti.
   Motore deterministico in `packages/domain` con le fixture A–E della spec.
-- Pagina **Fonti**: stato e permessi di ogni fonte. GialloZafferano è attiva solo per
-  l'importazione privata; Open Prices è "in verifica" e non viene usata (se un giorno lo sarà,
+- Pagina **Fonti**: stato e permessi di ogni fonte. GialloZafferano e TikTok sono attive per
+  l'importazione su richiesta, con le ricette salvate pubbliche e le foto solo linkate; Open Prices è "in verifica" e non viene usata (se un giorno lo sarà,
   ogni suo prezzo mostrerà fonte, data e licenza ODbL).
-- **Ricette**: catalogo con 18 ricette originali scritte per il progetto, ricerca, filtri per
+- **Ricette**: il catalogo sono le ricette importate (pubbliche, una per pagina d'origine) e le
+  ricette proprie rese pubbliche; in sviluppo e nei test ci sono anche 18 ricette di prova scritte
+  per il progetto, che in produzione non esistono (`docs/decisions.md`, «Ricette pubbliche»). Ricerca, filtri per
   categoria, difficoltà, occasione, tempo e caratteristiche, preset «Zero sbatti» e «Oggi facciamo
   gli chef», paginazione «Carica altre». I filtri stanno nell'URL.
 - **Dettaglio**: tempi distinti, dosi ridimensionabili (persone, pezzi o peso; mai pezzi→persone),
   arrotondamenti espliciti per uova e simili, alternative e facoltativi, testo originale.
 - **Ricette tue**: inserimento con ingredienti scritti a mano («200 g di farina», «sale q.b.»,
   «oppure …», sezioni), anteprima di come vengono letti, versioni immutabili, eliminazione.
+  Nascono private; con l'interruttore «Privata» spento vanno nel catalogo per tutti (un titolo
+  già pubblico risponde «C'è già: apri la ricetta»).
 - **Preferiti** dell'account.
 - **Importazione da link** (`/importa`): fino a 20 link per volta, o la selezione consigliata di
   41 classici di GialloZafferano. Le pagine si leggono in background (dati strutturati JSON-LD),
   con avanzamento, stati in italiano semplice, nuovo tentativo e stop. Ogni ricetta arriva come
   bozza da controllare (`/importazioni/:id`), con note su cosa non è stato letto con certezza;
-  salvata, resta privata e mostra sempre fonte, autore e link all'originale. Le foto restano
-  sul sito d'origine. Link già importati non creano doppioni; se la fonte è cambiata, nasce una
-  nuova versione.
+  salvata, va nel catalogo per tutti (anche senza account) e mostra sempre fonte, autore e link
+  all'originale; solo chi l'ha importata la modifica o la elimina. Le foto restano sul sito
+  d'origine, solo linkate. Una pagina già nel catalogo non si importa di nuovo: «C'è già: apri la
+  ricetta» (o «Già nel catalogo» in un lotto). Chi reimporta una propria ricetta la cui fonte è
+  cambiata ne ottiene una nuova versione.
 - **Accesso con PocketID** (facoltativo, vedi sotto): da Impostazioni, dal menu dell'omino in alto a destra o dal
   pannello delle parti riservate. Chi era ospite diventa un account e ritrova tutto, anche
   quello salvato prima che servisse l'account; se l'account esisteva già, i dati dell'ospite vi
   confluiscono. Senza configurazione il sito lo dice e le parti riservate restano chiuse.
 - **Video TikTok**: in `/importa` si incolla il link di un video (anche quello corto di
   «Condividi»). Leggiamo solo la risposta pubblica oEmbed (didascalia e autore), mai il video,
-  e ne facciamo una bozza dalla didascalia; la ricetta salvata mostra «Da TikTok · @autore ·
-  video originale». Se la didascalia non ha gli ingredienti la bozza lo dice e tiene il link.
+  e ne facciamo una bozza dalla didascalia; la ricetta salvata è pubblica e mostra «Da TikTok ·
+  @autore · video originale». Se la didascalia non ha gli ingredienti la bozza lo dice e tiene il link.
 - **Scopri** (home e `/scegli`): persone, tempo, dispensa, negozio, budget e ingredienti da
   comprare, nessuno obbligatorio e ricordati nel browser. Tre proposte con le ragioni prese dai
   dati («Hai già 4 ingredienti su 5», «25 minuti totali», «Rientra nel budget stimato») e la spesa
@@ -133,7 +139,7 @@ pnpm install
 docker compose -f compose.dev.yml up -d --wait # PostgreSQL su una porta casuale
 eval "$(scripts/dev-env.sh)"                   # DATABASE_URL, TEST_DATABASE_URL, DEMO_MODE=true
 pnpm db:migrate
-pnpm db:seed                                   # registro fonti + dati demo (sintetici)
+pnpm db:seed                                   # registro fonti, 18 ricette di prova, dati demo (sintetici)
 pnpm dev                                       # API su :3000, sito su http://localhost:5173
 ```
 
@@ -227,7 +233,7 @@ Claude, servono **due** passi, entrambi espliciti:
 1. Imposta la chiave API di Anthropic nell'ambiente dell'API: `ANTHROPIC_API_KEY=...` (dalla
    [Console Anthropic](https://console.anthropic.com/), segreto: mai nel repository).
 2. Concedi il permesso alla fonte: in `packages/db/src/seed/registry.ts`, nella voce `tiktok`,
-   cambia `permissions` in `{ ...OFF, fetchAllowed: true, storePrivateAllowed: true, sendToAIAllowed: true }`,
+   aggiungi `sendToAIAllowed: true` a `permissions` (gli altri permessi restano come sono),
    annota la decisione con la data in `docs/sources.md#tiktok`, poi esegui `pnpm db:seed`
    (riallinea i permessi nel database).
 

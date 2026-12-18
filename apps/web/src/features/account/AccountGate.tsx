@@ -127,7 +127,7 @@ export const GATES = {
   },
   recipes: {
     title: "Le tue ricette sono per chi ha un account",
-    text: "Con un account scrivi le tue ricette o le importi da un link: restano private e le ritrovi su ogni dispositivo.",
+    text: "Con un account scrivi le tue ricette, private finché non decidi altrimenti, o ne importi una da un link e la metti nel catalogo per tutti. Le ritrovi su ogni dispositivo.",
     art: null,
   },
   stores: {

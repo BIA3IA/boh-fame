@@ -28,6 +28,13 @@ const OFF: SourcePermissions = {
   sendToAIAllowed: false,
 };
 
+/**
+ * Public imports (owner's decision, 18/12/2026, docs/decisions.md): title, ingredients and steps
+ * readable by everyone. For third-party sources `publishImagesAllowed` means the source's own
+ * image URL is shown as a link (hotlinked); the app never downloads or rehosts it.
+ */
+const PUBLISH_AS_LINKED = { publishMetadataAllowed: true, publishInstructionsAllowed: true, publishImagesAllowed: true } as const;
+
 export const RECIPE_SOURCES: RecipeSourceSeed[] = [
   {
     key: "own",
@@ -46,7 +53,8 @@ export const RECIPE_SOURCES: RecipeSourceSeed[] = [
     name: "Boh, fame.",
     allowedHosts: [],
     status: "enabled",
-    // Original recipes written for this project: public catalog, nothing fetched.
+    // Synthetic recipes written for this project: development and tests only. Production deletes
+    // them at start (removeSampleCatalog, docs/decisions.md 18/12/2026); nothing fetched.
     permissions: { ...OFF, storePrivateAllowed: true, publishMetadataAllowed: true, publishInstructionsAllowed: true, publishImagesAllowed: true },
     limits: DEFAULT_LIMITS,
     rightsReference: "Testi originali scritti per Boh, fame. (packages/db/seed-data/recipes)",
@@ -57,14 +65,16 @@ export const RECIPE_SOURCES: RecipeSourceSeed[] = [
     key: "giallozafferano",
     name: "GialloZafferano",
     allowedHosts: ["www.giallozafferano.it", "ricette.giallozafferano.it"],
-    // Owner's decision (16/12/2026, docs/sources.md#giallozafferano): private use only.
-    // Fetch on the user's request and keep a private copy; nothing is ever published,
-    // photos are only linked, and nothing is sent to AI models.
+    // Owner's decisions (docs/sources.md#giallozafferano): fetch on the user's request (16/12/2026);
+    // since 18/12/2026, taken after being told the site's terms limit reproduction and
+    // republication, a saved import is public: metadata, ingredients and steps for everyone,
+    // with source and link. The photo is only linked from the source, never downloaded or
+    // rehosted. Nothing is sent to AI models.
     status: "enabled",
-    permissions: { ...OFF, fetchAllowed: true, storePrivateAllowed: true },
+    permissions: { ...OFF, fetchAllowed: true, storePrivateAllowed: true, ...PUBLISH_AS_LINKED },
     limits: DEFAULT_LIMITS,
     rightsReference: "docs/sources.md#giallozafferano",
-    reviewedAt: new Date("2026-12-16T00:00:00Z"),
+    reviewedAt: new Date("2026-12-18T00:00:00Z"),
     parserVersion: "jsonld-1",
   },
   {
@@ -73,13 +83,14 @@ export const RECIPE_SOURCES: RecipeSourceSeed[] = [
     // Short links are resolved from their redirect; the oEmbed answer comes from www.tiktok.com.
     allowedHosts: ["www.tiktok.com", "tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"],
     // Owner's request (16/12/2026, docs/sources.md#tiktok): public oEmbed only (caption, author,
-    // thumbnail link). Private copy on the user's request; video, audio and thumbnail are never
-    // downloaded or published. sendToAIAllowed stays false until the owner turns it on here.
+    // thumbnail link). Since 18/12/2026 (owner's decision) a saved import is public, with author
+    // and link to the video. Video, audio and thumbnail are never downloaded or rehosted.
+    // sendToAIAllowed stays false until the owner turns it on here.
     status: "enabled",
-    permissions: { ...OFF, fetchAllowed: true, storePrivateAllowed: true },
+    permissions: { ...OFF, fetchAllowed: true, storePrivateAllowed: true, ...PUBLISH_AS_LINKED },
     limits: { rateLimitPerMinute: 6, timeoutMs: 10_000, maxResponseBytes: 256 * 1024 },
     rightsReference: "docs/sources.md#tiktok",
-    reviewedAt: new Date("2026-12-17T00:00:00Z"),
+    reviewedAt: new Date("2026-12-18T00:00:00Z"),
     parserVersion: "tiktok-oembed-1",
   },
 ];

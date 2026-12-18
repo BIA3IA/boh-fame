@@ -10,7 +10,7 @@ l'implementazione e ogni scostamento, con il motivo.
 | Approccio | Specifica completa, roadmap M0 → M6, una PR per milestone |
 | Utenti | Uso privato: la proprietaria e qualche amico. Privacy e permessi restano quelli della specifica |
 | Repository | GitHub privato `BIA3IA/boh-fame` |
-| Ricette | Da GialloZafferano e altri siti pubblici: ~40 classici scelti dall'agente, importati come privati (vedi [`sources.md`](sources.md)) |
+| Ricette | Da GialloZafferano e altri siti pubblici: ~40 classici scelti dall'agente, importati come privati (vedi [`sources.md`](sources.md)). Dal 18/12/2026 gli import salvati sono pubblici, uno per pagina (vedi «Ricette pubbliche», in fondo) |
 | Zone prezzi | Milano; poi San Giorgio Scarampi (AT), località Tassito, vicino a Roccaverano (montagna) |
 | Hosting | VPS della proprietaria con Docker (preparato in M6) |
 
@@ -63,7 +63,9 @@ Runtime da `mise.toml`: Node 26.13.1, pnpm 12.29.0. Tutte le dipendenze sono a v
 - **Catalogo iniziale**: 18 ricette originali scritte per il progetto (fonte `boh-fame` nel
   registro), importate dal formato JSON interno validato in `packages/db/seed-data/recipes`. Sono
   contenuti reali, non dati demo: restano anche con `DEMO_MODE=false`. Le ~40 ricette di
-  GialloZafferano arrivano con l'importazione URL (M2) e restano private.
+  GialloZafferano arrivano con l'importazione URL (M2) e restano private. *Dal 18/12/2026 le 18
+  ricette esistono solo in sviluppo e nei test, e gli import salvati sono pubblici (vedi «Ricette
+  pubbliche», in fondo).*
 - **Ingredienti canonici**: 126 voci con sinonimi rivisti (`seed-data/ingredients.json`). Un
   sinonimo può puntare a più canonici (es. «farina», «panna», «riso»): la riga resta
   `unresolved` con i candidati, mai scelta in automatico. Un solo candidato produce `inferred`;
@@ -940,6 +942,84 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
 - **Ora**: un solo riquadro «I tuoi vincoli» con il riepilogo, «Cambia filtri» e le scorciatoie.
   Quello che manca (negozio, dispensa) è una pastiglia «+ Scegli un negozio» dentro il
   riepilogo. «Altre idee», «Sorprendimi» e «Ricomincia» stanno accanto al titolo «Le proposte».
+
+## Ricette pubbliche: gli import per tutti, via le 18 di prova (18/12/2026)
+
+Decisioni della proprietaria del 18/12/2026. Cambiano la riga «Ricette» della prima tabella
+(«importati come privati») e si scostano dalla spec (§4.3 «salvataggio privato», §7.1 «Un'importazione
+di un ospite è privata per default», «visibilità privata per import utente» di M1): la spec resta
+com'era, lo scostamento è annotato qui.
+
+### Le 18 ricette di Boh, fame. non esistono in produzione
+
+- **Prima**: le 18 ricette sintetiche della fonte `boh-fame` (`packages/db/seed-data/recipes`)
+  erano il catalogo pubblico (`public_curated`) anche in produzione, riallineate a ogni avvio.
+- **Ora**: la proprietaria: «Le nostre le devi proprio eliminare dal db, non servono e non hanno
+  senso». In produzione si **cancellano** (non si archiviano). Il seed senza opzioni è quello di
+  produzione (`node dist/seed.js` all'avvio, `deploy/entrypoint.sh`): registro, tag,
+  ingredienti, abbinamenti dei prezzi e `removeSampleCatalog`, che elimina ogni ricetta della
+  fonte `boh-fame` con versioni, ingredienti, passaggi e tag e non la ricrea più. Non dipende
+  da `DEMO_MODE` e non serve nessuna variabile nuova in produzione.
+- Sviluppo e test le tengono come dati sintetici: `pnpm db:seed` passa `--sample-recipes`, e
+  `createTestContext({ catalog: true })` continua a crearle.
+- Cosa succede alle righe che le citano (chiavi esterne già esistenti, nessuna colonna da
+  cambiare): preferiti, avanzamento di cottura e condivisioni nelle stanze spariscono con la
+  ricetta; storico, righe delle liste, candidati delle votazioni, link dei preventivi, elementi
+  e bozze di import restano, con il riferimento a `null` e il titolo salvato. Le scelte della
+  ruota che puntavano a una di queste ricette diventano voci di solo testo (stesso titolo) e la
+  stanza cambia versione, così i telefoni aperti si aggiornano.
+- L'interfaccia non si rompe: nello storico «Ricetta non più disponibile», nelle liste «non più
+  disponibile» accanto al titolo, nelle stanze il titolo senza link.
+- Test: `apps/api/test/public-recipes.test.ts` («production cleanup…») controlla che spariscano
+  con quello che dipende da loro, che le altre ricette restino e che una seconda esecuzione non
+  faccia nulla.
+
+### Le ricette importate sono pubbliche, una per pagina
+
+- **Prima**: un import salvato (GialloZafferano JSON-LD, TikTok) era privato di chi l'aveva
+  importato; ognuno poteva avere la sua copia della stessa pagina.
+- **Ora**: un import salvato è **pubblico**, anche per chi non ha un account: titolo,
+  ingredienti e passaggi per tutti, con fonte, autore e link all'originale sempre visibili. La
+  foto è solo l'`imageUrl` della fonte, mostrato come link: mai scaricata né ricopiata. Chi l'ha
+  importata resta la proprietaria e solo lei può modificarla o eliminarla; non può renderla
+  privata (422).
+- Nuovo valore `public` di `recipe_visibility` (accanto a `public_curated`, che resta per le
+  ricette senza proprietario del seed di sviluppo). Un indice unico parziale
+  (`recipes_public_url_uq`) tiene **una sola ricetta pubblica per URL canonico**.
+- Doppioni: incollare il link di una pagina già nel catalogo risponde `409 DUPLICATE_RECIPE` con
+  l'id della ricetta esistente, e la pagina dice «C'è già: apri la ricetta». In un lotto con più
+  link, o nella selezione consigliata, l'elemento finisce «Già nel catalogo» con il pulsante
+  «Apri la ricetta», senza riscaricare la pagina; lo stesso se lo si scopre durante la lettura
+  (una pagina diversa con lo stesso URL canonico) o al salvataggio (due persone insieme). Chi
+  aveva già la sua copia la aggiorna come prima (nuova versione).
+- Migrazione `0008_public-recipes`: gli import privati esistenti diventano pubblici, **uno per
+  URL** (il più vecchio); le copie in più restano private di chi le ha.
+- **Scostamento tecnico**: drizzle-kit aveva generato `ALTER TYPE … ADD VALUE 'public'` seguito
+  da un indice che usa quel valore. Il migratore applica tutte le migrazioni in sospeso in una
+  sola transazione, e Postgres non permette di usare un valore di enum aggiunto nella stessa
+  transazione («unsafe use of new value»). Il file SQL è stato riscritto **prima di essere mai
+  applicato**: ricrea il tipo (`recipe_visibility_old` → nuovo tipo con quattro valori) e poi
+  aggiorna le righe e crea l'indice. Snapshot e journal sono quelli generati.
+  `apps/api/test/migration-public.test.ts` la prova su un database fermo alla 0007.
+
+### Le ricette proprie: interruttore «Privata»
+
+- Una ricetta scritta a mano (fonte `own`) nasce **privata**. Nel modulo c'è un interruttore
+  «Privata», acceso di default; spegnendolo la ricetta va nel catalogo per tutti, e si può
+  cambiare a ogni modifica (`visibility` in `POST /recipes` e `POST /recipes/:id/versions`).
+- Renderla pubblica con lo stesso titolo di una ricetta pubblica esistente (senza badare a
+  maiuscole, accenti e spazi in più, `recipeTitleKey` in `packages/domain`) risponde
+  `409 DUPLICATE_RECIPE` con il link a quella esistente. Le copie private con lo stesso titolo
+  sono ammesse.
+- Nella pagina della ricetta chi la possiede vede «Pubblica» o «Solo per te»; gli altri leggono
+  «Scritta da una persona che usa Boh, fame.», senza nome.
+
+### Permessi delle fonti
+
+- `giallozafferano` e `tiktok` (`packages/db/src/seed/registry.ts`): `publishMetadataAllowed`,
+  `publishInstructionsAllowed` e `publishImagesAllowed` passano a `true`; per una fonte esterna
+  «immagini» vuol dire solo il link all'immagine della fonte. `sendToAIAllowed` resta `false`.
+  Evidenze e motivo in [`sources.md`](sources.md).
 
 ## In home i modi di partire stanno due per riga (18/12/2026)
 

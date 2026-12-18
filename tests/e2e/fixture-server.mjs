@@ -27,14 +27,23 @@ const recipe = {
   ],
 };
 
-const pages = {
-  "/E2E-Pasta-al-pomodoro.html": `<!doctype html><html lang="it"><head><title>Pasta</title><link rel="canonical" href="https://ricette.giallozafferano.it/E2E-Pasta-al-pomodoro.html"><script type="application/ld+json">${JSON.stringify(recipe)}</script></head><body><h1>Pasta</h1></body></html>`,
-};
+// Saved imports are public and one per page (docs/decisions.md, 18/12/2026): a run that imports
+// the same page as an earlier run on the same database would find it «già nel catalogo». So
+// any /E2E-Pasta-al-pomodoro*.html answers with the same recipe and its own canonical address.
+const recipePage = (path) =>
+  `<!doctype html><html lang="it"><head><title>Pasta</title><link rel="canonical" href="https://ricette.giallozafferano.it${path}"><script type="application/ld+json">${JSON.stringify(recipe)}</script></head><body><h1>Pasta</h1></body></html>`;
+const pageFor = (path) => (/^\/E2E-Pasta-al-pomodoro[\w-]*\.html$/.test(path) ? recipePage(path) : undefined);
 
 // TikTok stand-ins: a share short link that redirects to a video, and the
 // public oEmbed answer for it (only the caption, the author and the embed).
+// /ZSE2E<digits>/ leads to a video of its own, so each run can import a new one.
 const TIKTOK_VIDEO = "https://www.tiktok.com/@cuoca.e2e/video/7300000000000000042";
-const tiktokRedirects = { "/ZSE2Etest/": TIKTOK_VIDEO };
+const tiktokRedirect = (path) => {
+  if (path === "/ZSE2Etest/") return TIKTOK_VIDEO;
+  const m = /^\/ZSE2E(\d{1,12})\/$/.exec(path);
+  return m ? `https://www.tiktok.com/@cuoca.e2e/video/7300${m[1].padStart(15, "0")}` : undefined;
+};
+const isE2EVideo = (url) => /^https:\/\/www\.tiktok\.com\/@cuoca\.e2e\/video\/7300\d{15}$/.test(url ?? "");
 const tiktokOEmbed = {
   version: "1.0",
   type: "video",
@@ -51,13 +60,13 @@ const tiktokOEmbed = {
 };
 
 function tiktok(req, res, host, path, query) {
-  if (host === "vm.tiktok.com" && tiktokRedirects[path]) {
-    res.writeHead(301, { location: tiktokRedirects[path] }).end();
+  if (host === "vm.tiktok.com" && tiktokRedirect(path)) {
+    res.writeHead(301, { location: tiktokRedirect(path) }).end();
     return true;
   }
   if (host === "www.tiktok.com" && path === "/oembed") {
     const target = new URLSearchParams(query).get("url");
-    if (target === TIKTOK_VIDEO) res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(tiktokOEmbed));
+    if (isE2EVideo(target)) res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ...tiktokOEmbed, embed_product_id: target.split("/").pop() }));
     else res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ code: 400, message: "Something went wrong" }));
     return true;
   }
@@ -72,7 +81,7 @@ http
       return;
     }
     if (tiktok(req, res, String(req.headers["x-original-host"] ?? ""), path, query)) return;
-    const body = pages[path];
+    const body = pageFor(path);
     if (!body) {
       res.writeHead(404, { "content-type": "text/html; charset=utf-8" }).end("<h1>Non trovata</h1>");
       return;

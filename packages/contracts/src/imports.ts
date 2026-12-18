@@ -11,7 +11,7 @@ export const ImportLimits = {
 } as const;
 
 /** Curated selections offered in the UI ("Importa la selezione consigliata"). */
-export const ImportSelectionKey = z.enum(["giallozafferano-classici"]);
+export const ImportSelectionKey = z.enum(["giallozafferano-casa", "giallozafferano-casa-2", "giallozafferano-classici"]);
 export type ImportSelectionKey = z.infer<typeof ImportSelectionKey>;
 
 const ImportUrl = z.string().trim().min(1).max(Limits.url);
@@ -35,7 +35,10 @@ export const ImportItem = z.object({
   position: z.int().nonnegative(),
   url: z.string(),
   status: ImportItemStatus,
-  /** Classified error (spec §8.7); ALREADY_IMPORTED for duplicates. */
+  /**
+   * Classified error (spec §8.7). Duplicates: ALREADY_IMPORTED (yours, unchanged) or
+   * DUPLICATE_RECIPE (already in the catalog, public: recipeId links to it).
+   */
   errorCode: ErrorCode.nullable(),
   /** Plain Italian, never technical (spec §5.6). */
   message: z.string().nullable(),
@@ -159,7 +162,7 @@ export type CommitDraftRequest = PatchDraftRequest;
 export const CommitDraftResponse = z.object({
   recipeId: Id,
   slug: z.string(),
-  /** created: new private recipe; revised: new revision of one you had; unchanged: same content, nothing written. */
+  /** created: new public recipe; revised: new revision of one you had; unchanged: same content, nothing written. */
   outcome: z.enum(["created", "revised", "unchanged"]),
 });
 export type CommitDraftResponse = z.infer<typeof CommitDraftResponse>;

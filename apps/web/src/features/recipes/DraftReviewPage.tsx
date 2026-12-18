@@ -28,7 +28,7 @@ function SourceCard({ d }: { d: RecipeDraft }) {
             Apri la ricetta originale
           </a>
         </p>
-        <p className={f.hint}>Importata il {new Date(d.importedAt).toLocaleDateString("it-IT", { dateStyle: "long" })} · resta privata</p>
+        <p className={f.hint}>Importata il {new Date(d.importedAt).toLocaleDateString("it-IT", { dateStyle: "long" })} · salvata, la leggono tutti</p>
       </div>
     </div>
   );
@@ -72,7 +72,7 @@ function VideoCard({ d, video }: { d: RecipeDraft; video: NonNullable<RecipeDraf
             </a>
           </p>
           <p className={f.hint}>
-            {video.extraction === "ai" ? "Ricetta estratta dall'AI dalla sola didascalia" : "Ricetta letta dalla didascalia"} · resta privata
+            {video.extraction === "ai" ? "Ricetta estratta dall'AI dalla sola didascalia" : "Ricetta letta dalla didascalia"} · salvata, la leggono tutti
           </p>
         </div>
       </div>
@@ -95,7 +95,8 @@ function ReviewForm({ d }: { d: RecipeDraft }) {
   return (
     <RecipeForm
       initial={fromInput(d.recipe as RecipeInput)}
-      submitLabel={d.existingRecipeId ? "Salva come nuova versione" : "Salva nelle mie ricette"}
+      submitLabel={d.existingRecipeId ? "Salva come nuova versione" : "Salva nel catalogo"}
+      duplicateHint="Qualcuno l'ha importata prima di te: è già nel catalogo per tutti, non serve salvarla di nuovo."
       onSave={async (recipe) => {
         const r = await api<CommitDraftResponse>(`/recipe-drafts/${d.id}/commit`, { method: "POST", body: { expectedVersion: version.current, recipe } });
         void qc.invalidateQueries({ queryKey: queryKeys.imports });
@@ -114,8 +115,8 @@ function ReviewForm({ d }: { d: RecipeDraft }) {
       conflictMessage="La bozza è stata modificata in un'altra scheda. Ricarica la pagina per vedere l'ultima versione; il testo qui sopra resta finché non ricarichi."
       notice={
         d.video
-          ? "La ricetta resta privata: la vedi solo tu. Autore e link al video restano sempre visibili; il video resta sulla piattaforma."
-          : "La ricetta resta privata: la vedi solo tu. Autore e link all'originale restano sempre visibili; la foto resta sul sito di origine."
+          ? "Salvandola la metti nel catalogo: la leggono tutti, anche chi non ha un account. Autore e link al video restano sempre visibili; il video resta sulla piattaforma. Solo tu puoi modificarla o eliminarla."
+          : "Salvandola la metti nel catalogo: la leggono tutti, anche chi non ha un account. Autore e link all'originale restano sempre visibili; la foto resta sul sito di origine, solo linkata. Solo tu puoi modificarla o eliminarla."
       }
     />
   );
@@ -141,7 +142,7 @@ function DraftReviewPageContent() {
         <Link to={back} className={styles.back}>
           ← Torna all'importazione
         </Link>
-        <PageHeader title={recipe.title || "Bozza"} lead="Questa bozza è già stata salvata tra le tue ricette." />
+        <PageHeader title={recipe.title || "Bozza"} lead="Questa bozza è già stata salvata nel catalogo." />
         {d.committedRecipeId ? <ButtonLink to={`/ricette/${d.committedRecipeId}`}>Apri la ricetta</ButtonLink> : null}
       </>
     );
@@ -155,7 +156,7 @@ function DraftReviewPageContent() {
       </Link>
       <PageHeader
         title="Controlla e salva"
-        lead={`${recipe.title || "Ricetta senza titolo"}: dai un'occhiata a quello che abbiamo letto, correggi se serve e salvala tra le tue.`}
+        lead={`${recipe.title || "Ricetta senza titolo"}: dai un'occhiata a quello che abbiamo letto, correggi se serve e salvala nel catalogo, per tutti.`}
       />
       <div className={styles.review}>
         <SourceCard d={d} />

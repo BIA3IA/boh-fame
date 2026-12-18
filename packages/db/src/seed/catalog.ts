@@ -14,7 +14,7 @@ import {
   Unit,
 } from "@boh/contracts";
 import { parseIngredientsText, parseStepsText, parseYield } from "@boh/domain";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../client.ts";
 import { saveRecipeVersion, recipeContentHash } from "../recipes/save.ts";
@@ -208,4 +208,40 @@ export async function seedCatalog(db: Database, dir = join(SEED_DATA_DIR, "recip
     }
   }
   return result;
+}
+
+export interface SampleCatalogRemoval {
+  recipes: number;
+  /** Wheel picks that pointed at a removed recipe and became plain text picks. */
+  wheelPicks: number;
+}
+
+/**
+ * Production cleanup (docs/decisions.md, «Le nostre 18 ricette escono dal sito», 18/12/2026):
+ * deletes every recipe of the `boh-fame` source, the synthetic catalog that development and
+ * tests still seed with seedCatalog. Nothing written by users is lost:
+ * - revisions, ingredients, steps, tags, favorites, cooking progress and room shares go with
+ *   the recipe (on delete cascade);
+ * - history, shopping-list selections, round candidates, quote links and import items keep
+ *   their row and their own snapshot, the reference becomes null (on delete set null);
+ * - a wheel pick would be deleted by its cascade: it becomes a text pick with the same title
+ *   first, so the wheel keeps its slice.
+ * Running it again finds nothing to do.
+ */
+export async function removeSampleCatalog(db: Database): Promise<SampleCatalogRemoval> {
+  return db.transaction(async (tx) => {
+    const [source] = await tx.select({ id: s.recipeSources.id }).from(s.recipeSources).where(eq(s.recipeSources.key, "boh-fame"));
+    if (!source) return { recipes: 0, wheelPicks: 0 };
+    const ids = tx.select({ id: s.recipes.id }).from(s.recipes).where(eq(s.recipes.sourceId, source.id));
+    const picks = await tx
+      .update(s.wheelPicks)
+      .set({ kind: "text", recipeId: null, recipeVersionId: null, updatedAt: sql`now()` })
+      .where(inArray(s.wheelPicks.recipeId, ids))
+      .returning({ id: s.wheelPicks.id, roomId: s.wheelPicks.roomId });
+    // Open rooms see the change at their next poll.
+    const rooms = [...new Set(picks.map((p) => p.roomId))];
+    if (rooms.length) await tx.update(s.rooms).set({ version: sql`${s.rooms.version} + 1`, updatedAt: sql`now()` }).where(inArray(s.rooms.id, rooms));
+    const removed = await tx.delete(s.recipes).where(eq(s.recipes.sourceId, source.id)).returning({ id: s.recipes.id });
+    return { recipes: removed.length, wheelPicks: picks.length };
+  });
 }

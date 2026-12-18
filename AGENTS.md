@@ -43,6 +43,10 @@ Run them before pushing a milestone. `pnpm build` must precede `test:e2e` (it ru
   stays `null`: never turn a missing price, time or quantity into zero.
 - Every private query filters by the session principal; a foreign or malformed id answers 404.
 - Demo data is labelled `demo` and only exists with `DEMO_MODE=true`.
+- Saved imports are public, one per canonical URL; own recipes are private unless the «Privata»
+  switch is off. The 18 `boh-fame` sample recipes exist only in dev and tests (`pnpm db:seed`
+  passes `--sample-recipes`; the production seed deletes them). Owner's decision of 18/12/2026:
+  `docs/decisions.md`, «Ricette pubbliche».
 - UI changes follow `docs/design.md` (direction and anti-"AI slop" rules); screenshot phone and
   desktop, dark and light, before committing.
 - Record deviations from the spec in `docs/decisions.md`, source decisions in `docs/sources.md`,
@@ -52,6 +56,6 @@ Run them before pushing a milestone. `pnpm build` must precede `test:e2e` (it ru
 
 - Use production data or real personal data; seeds and fixtures are synthetic.
 - Enable a recipe or price source without recording the evidence in `docs/sources.md`.
-- Rehost third-party recipe photos or publish imported instructions publicly.
+- Rehost third-party recipe photos (they are only linked from the source).
 - Mark automatic price retrieval as done with demo or fake data.
 - Put secrets in `VITE_*` variables, commits or logs.

@@ -131,6 +131,7 @@ function RecordItem({ record }: { record: CookingRecord }) {
       <div className={rs.cardBody}>
         <p className={rs.cardEyebrow}>{when(record.cookedAt)}</p>
         <h2 className={rs.cardTitle}>{record.title}</h2>
+        <p className={rs.cardMeta}>Ricetta non più disponibile</p>
       </div>
       <div className={rs.cardExtra}>{extra}</div>
     </li>
