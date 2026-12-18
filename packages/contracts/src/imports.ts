@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ErrorCode } from "./errors.ts";
 import { Id, Limits, ResolutionStatus, Timestamp } from "./primitives.ts";
-import { RecipeInput, RecipeLimits } from "./recipes.ts";
+import { RecipeInput, RecipeLimits, RecipeSummary } from "./recipes.ts";
 
 /** Import limits (spec §8.1, §23.3). The curated selection is server-defined and may exceed the paste limit. */
 export const ImportLimits = {
@@ -82,6 +82,20 @@ export type ImportBatch = z.infer<typeof ImportBatch>;
 
 export const ImportBatchList = z.object({ items: z.array(ImportBatchSummary) });
 export type ImportBatchList = z.infer<typeof ImportBatchList>;
+
+/**
+ * The account's own imported recipes, newest first (the «Importa» page shows the last 3).
+ * Imported = owned by the principal and saved from a source page (it has a canonical URL).
+ */
+export const ImportedRecipesQuery = z.object({ limit: z.coerce.number().int().min(1).max(12).default(3) });
+export type ImportedRecipesQuery = z.infer<typeof ImportedRecipesQuery>;
+
+export const ImportedRecipeList = z.object({
+  items: z.array(RecipeSummary),
+  /** How many imported recipes the account has in all: more than `items` → «Vedi tutte». */
+  total: z.number().int().nonnegative(),
+});
+export type ImportedRecipeList = z.infer<typeof ImportedRecipeList>;
 
 export const RetryImportRequest = z.object({ itemIds: z.array(Id).max(ImportLimits.curatedPerBatch).optional() }).strict();
 export type RetryImportRequest = z.infer<typeof RetryImportRequest>;

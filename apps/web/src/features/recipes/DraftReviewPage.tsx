@@ -131,6 +131,8 @@ function ReviewForm({ d }: { d: RecipeDraft }) {
         const r = await api<CommitDraftResponse>(`/recipe-drafts/${d.id}/commit`, { method: "POST", body: { expectedVersion: version.current, recipe } });
         void qc.invalidateQueries({ queryKey: queryKeys.imports });
         void qc.invalidateQueries({ queryKey: queryKeys.draft(d.id) });
+        // The catalog and «Le ultime che hai importato» gain the saved recipe.
+        void qc.invalidateQueries({ queryKey: queryKeys.recipes });
         return { id: r.recipeId, slug: r.slug };
       }}
       secondary={{

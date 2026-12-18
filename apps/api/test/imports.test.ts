@@ -1,5 +1,6 @@
 import type { ImportBatch, RecipeDetail, RecipeDraft, RecipeInput } from "@boh/contracts";
 import { saveRecipeVersion, schema as s } from "@boh/db";
+import { parseIngredientsText, parseStepsText } from "@boh/domain";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { mergePrincipalInto } from "../src/auth/accounts.ts";
@@ -362,6 +363,49 @@ describe("review and commit", () => {
     expect((await c.req("PATCH", `/recipe-drafts/${draftId}`, { expectedVersion: after.version, recipe: fixed })).status).toBe(409);
     const item = (await batch(c, b.id)).items[0]!;
     expect(item).toMatchObject({ status: "imported", recipeId: commit.json.recipeId, title: "Pasta rivista" });
+  });
+
+  it("lists the account's own imported recipes, newest first, with the total («Le ultime che hai importato»)", async () => {
+    const c = await newUser();
+    const other = await newUser();
+    const titles = ["Ultima uno", "Ultima due", "Ultima tre", "Ultima quattro"];
+    for (const [i, name] of titles.entries()) {
+      const url = `${GZ}/Ultime-${i}.html`;
+      web.set(url, { status: 200, body: recipePage({ name }) });
+      const b = await startImport(c, [url]);
+      await settle();
+      expect((await commitDraft(c, (await batch(c, b.id)).items[0]!.draftId!)).status).toBe(201);
+    }
+    // Hand-written recipes and someone else's imports are not «importate da te».
+    const manual = await c.req("POST", "/recipes", {
+      title: "Scritta a mano",
+      description: null,
+      yield: { raw: "2 persone", kind: "servings", value: "2" },
+      times: { prepMinutes: 5, cookMinutes: null, restMinutes: null, activeMinutes: null, totalMinutes: null, totalIsDerived: false },
+      difficulty: "easy",
+      categories: [],
+      occasions: [],
+      attributes: [],
+      ingredients: parseIngredientsText("1 uovo"),
+      steps: parseStepsText("Sbattete l'uovo."),
+    });
+    expect(manual.status).toBe(201);
+    web.set(`${GZ}/Altrui.html`, { status: 200, body: recipePage({ name: "Di qualcun altro" }) });
+    const ob = await startImport(other, [`${GZ}/Altrui.html`]);
+    await settle();
+    expect((await commitDraft(other, (await batch(other, ob.id)).items[0]!.draftId!)).status).toBe(201);
+
+    const res = await c.req("GET", "/recipe-imports/recipes");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.json.total).toBe(4);
+    expect(res.json.items.map((r: { title: string }) => r.title)).toEqual(["Ultima quattro", "Ultima tre", "Ultima due"]);
+    expect(res.json.items[0]).toMatchObject({ isOwn: true, imageUrl: "https://img.example.it/foto.jpg" });
+    const all = await c.req("GET", "/recipe-imports/recipes?limit=12");
+    expect(all.json.items).toHaveLength(4);
+    expect((await other.req("GET", "/recipe-imports/recipes")).json).toMatchObject({ total: 1, items: [{ title: "Di qualcun altro" }] });
+    expect((await c.req("GET", "/recipe-imports/recipes?limit=0")).status).toBe(422);
+    expect((await c.req("GET", "/recipe-imports/recipes?limit=13")).status).toBe(422);
   });
 
   it("classifies pages without a recipe, with several recipes, and blocked pages", async () => {

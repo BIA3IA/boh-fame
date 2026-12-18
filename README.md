@@ -65,11 +65,13 @@ Cosa funziona oggi (M0–M6):
   Nascono private; con l'interruttore «Privata» spento vanno nel catalogo per tutti (un titolo
   già pubblico risponde «C'è già: apri la ricetta»).
 - **Preferiti** dell'account.
-- **Importazione da link** (`/importa`): fino a 20 link per volta, o la selezione consigliata di
-  41 classici di GialloZafferano. Le pagine si leggono in background (dati strutturati JSON-LD),
-  con avanzamento, stati in italiano semplice, nuovo tentativo e stop. Ogni ricetta arriva come
-  bozza da controllare (`/importazioni/:id`), con note su cosa non è stato letto con certezza;
-  salvata, va nel catalogo per tutti (anche senza account) e mostra sempre fonte, autore e link
+- **Importazione da link** (`/importa`): un link alla volta (l'API ne accetta fino a 20 per
+  lotto, e la selezione consigliata di 41 classici di GialloZafferano, che la pagina non offre
+  più). Sotto, gli import ancora da finire e le card delle ultime 3 ricette importate, con «Vedi
+  tutte». Le pagine si leggono in background (dati strutturati JSON-LD), con avanzamento, stati
+  in italiano semplice, nuovo tentativo e stop. Ogni ricetta arriva come bozza da controllare
+  (`/importazioni/:id`), con note su cosa non è stato letto con certezza; salvata, va nel catalogo
+  per tutti (anche senza account) e mostra sempre fonte, autore e link
   all'originale; solo chi l'ha importata la modifica o la elimina. Le foto restano sul sito
   d'origine, solo linkate. Una pagina già nel catalogo non si importa di nuovo: «C'è già: apri la
   ricetta» (o «Già nel catalogo» in un lotto). Chi reimporta una propria ricetta la cui fonte è

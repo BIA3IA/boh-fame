@@ -10,6 +10,8 @@ import {
   type ImportBatchList,
   type ImportBatchSummary,
   type ImportCounts,
+  type ImportedRecipeList,
+  ImportedRecipesQuery,
   type ImportItem,
   ImportLimits,
   type ImportSelectionKey,
@@ -22,7 +24,7 @@ import {
   type ReviewNote,
 } from "@boh/contracts";
 import { getImportSelection, IMPORT_SELECTIONS, recipeContentHash, recipeVisibleTo, saveRecipeVersion, schema as s, slugify, type Database, type Tx } from "@boh/db";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { IMPORT_JOB_TYPE, sourceAllowsImport, sourceForHost } from "../import/pipeline.ts";
 import { JSONLD_ADAPTER_VERSION, normalizePageUrl } from "../import/jsonld.ts";
@@ -35,7 +37,7 @@ import { jsonBody, uuidParam } from "../http/validate.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { requireAccount } from "../security/session.ts";
-import { duplicateRecipe } from "./recipes.ts";
+import { baseColumns, type BaseRow, duplicateRecipe, loadExtras, toSummary } from "./recipes.ts";
 
 /**
  * URL import (spec §8, §20.3). Only the qualified importer fetches, and only in
@@ -272,6 +274,38 @@ export const importRoutes = new Hono<AppEnv>()
         };
       }),
     };
+    return c.json(body);
+  })
+  // The account's own imported recipes, newest first («Le ultime che hai importato»). Before
+  // /recipe-imports/:batchId, which would read "recipes" as a malformed batch id.
+  .get("/recipe-imports/recipes", async (c) => {
+    const session = requireAccount(c);
+    const parsed = ImportedRecipesQuery.safeParse(c.req.query());
+    if (!parsed.success) throw new AppError(422, "VALIDATION_FAILED", "Parametri non validi.");
+    const { db } = c.get("deps");
+    const where = and(
+      eq(s.recipes.ownerPrincipalId, session.principalId),
+      // Saved from a source page: hand-written recipes have no canonical URL.
+      isNotNull(s.recipes.canonicalUrl),
+    );
+    const [rows, [{ total } = { total: 0 }]] = await Promise.all([
+      db
+        .select(baseColumns)
+        .from(s.recipes)
+        .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+        .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
+        .where(where)
+        .orderBy(desc(s.recipes.createdAt), desc(s.recipes.id))
+        .limit(parsed.data.limit) as Promise<BaseRow[]>,
+      db
+        .select({ total: sql<number>`count(*)::int` })
+        .from(s.recipes)
+        .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+        .where(where),
+    ]);
+    const extras = await loadExtras(db, rows, session.principalId);
+    const body: ImportedRecipeList = { items: rows.map((r) => toSummary(r, extras, session.principalId)), total };
+    c.header("Cache-Control", "private, no-store");
     return c.json(body);
   })
   .post("/recipe-imports", async (c) => {
