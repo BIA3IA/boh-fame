@@ -252,14 +252,16 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
   const [requested, setRequested] = useState(false);
   const ids = { budget: useId() };
 
+  // A saved store or pantry that is gone is forgotten, but only with an account: a guest
+  // sees no pantries and no private stores, and keeps the saved choice for after sign-in.
   const contextKnown = contexts.data?.items.some((c) => c.id === contextId) ?? false;
   useEffect(() => {
-    if (contexts.data && contextId && !contextKnown) setContextId(null);
-  }, [contexts.data, contextId, contextKnown, setContextId]);
+    if (access === "account" && contexts.data && contextId && !contextKnown) setContextId(null);
+  }, [access, contexts.data, contextId, contextKnown, setContextId]);
   const pantryKnown = pantries.data?.some((p) => p.id === pantryId) ?? false;
   useEffect(() => {
-    if (pantries.data && pantryId && !pantryKnown) setPantryId(null);
-  }, [pantries.data, pantryId, pantryKnown, setPantryId]);
+    if (access === "account" && pantries.data && pantryId && !pantryKnown) setPantryId(null);
+  }, [access, pantries.data, pantryId, pantryKnown, setPantryId]);
 
   const optionalLineIds = useMemo(() => new Set(recipe.ingredients.filter((l) => l.optional).map((l) => l.id)), [recipe.ingredients]);
   const alternativeIds = useMemo(() => {
