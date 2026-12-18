@@ -157,7 +157,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("/importa", () => {
   it("offers pasting links, the curated selection and manual entry", async () => {
     renderAt("/importa");
-    expect(await screen.findByRole("heading", { level: 1, name: "Aggiungi ricette" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Boh, importa ricette" })).toBeInTheDocument();
     expect(await screen.findByText("GialloZafferano", { selector: "strong" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Importa la selezione consigliata" })).toBeEnabled();
     expect(screen.getByRole("link", { name: "Nuova ricetta" })).toHaveAttribute("href", "/ricette/nuova");
@@ -185,7 +185,7 @@ describe("/importa", () => {
 describe("/importazioni/:draftId", () => {
   it("shows the source, what to check, and the prefilled form", async () => {
     renderAt(`/importazioni/${DRAFT}`);
-    expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", draft.canonicalUrl);
     expect(screen.getByText(/Autrice Finta/)).toBeInTheDocument();
     const notes = screen.getByRole("region", { name: "Da controllare (1)" });
@@ -200,7 +200,7 @@ describe("/importazioni/:draftId", () => {
 describe("/importazioni/:draftId for a TikTok video", () => {
   it("links the video, shows the caption and credits the author, with no copied media", async () => {
     renderAt(`/importazioni/${VIDEO_DRAFT}`);
-    expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Da TikTok · @cuoca.finta" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Guarda il video originale" })).toHaveAttribute("href", videoDraft.video!.url);
     expect(screen.getByText("Didascalia del video")).toBeInTheDocument();

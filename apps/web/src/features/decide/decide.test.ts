@@ -7,7 +7,7 @@ const places = { pantryId: "11111111-1111-4111-8111-111111111111", salesContextI
 
 describe("decide presets (spec §13.1)", () => {
   it("reads only known presets, combinable", () => {
-    expect([...readPresets(new URLSearchParams("preset=zero-sbatti,budget,boh"))]).toEqual(["zero-sbatti", "budget"]);
+    expect([...readPresets(new URLSearchParams("preset=zero-sbatti,veloce,boh"))]).toEqual(["zero-sbatti", "veloce"]);
   });
 
   it("combines presets into one filter object without relaxing the context", () => {
@@ -30,8 +30,8 @@ describe("decide presets (spec §13.1)", () => {
     expect(req.exclude).toEqual(["a"]);
   });
 
-  it("budget preset orders by cost and sends the budget of the context", () => {
-    const req = buildRequest({ ...DEFAULT_CONTEXT, budget: { cents: 1200, mode: "per_person" } }, new Set(["budget"]), places, { exclude: [], seed: null });
+  it("a budget orders by cost and is sent with the search", () => {
+    const req = buildRequest({ ...DEFAULT_CONTEXT, budget: { cents: 1200, mode: "per_person" } }, new Set(), places, { exclude: [], seed: null });
     expect(req.mode).toBe("budget");
     expect(req.budget).toMatchObject({ amountCents: 1200, mode: "per_person" });
   });

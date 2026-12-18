@@ -2,6 +2,7 @@ import { type FocusEvent, useEffect, useId, useRef, type ReactNode } from "react
 import { Link, useLocation, type Location } from "react-router";
 import { ChevronDown, CookingPot, Menu, ShoppingBasket, UserRound, Users, type LucideIcon } from "lucide-react";
 import { Icon } from "../components/ui/Icon.tsx";
+import { BrandText } from "../components/ui/Logo.tsx";
 import { AccountMenuBlock } from "../features/account/AccountUI.tsx";
 import styles from "./Shell.module.css";
 
@@ -21,10 +22,10 @@ export const SECTIONS: readonly Section[] = [
     icon: CookingPot,
     items: [
       { to: "/scegli", label: "Boh, scegli tu", hint: "Tre idee con quello che hai" },
-      { to: "/ricette", label: "Tutte le ricette", hint: "Cerca e filtra il catalogo", also: ["/cucina"] },
-      { to: "/preferiti", label: "Preferiti", hint: "Le ricette che hai salvato" },
-      { to: "/storico", label: "Storico", hint: "Cosa hai cucinato" },
-      { to: "/importa", label: "Importa ricette", hint: "Da un link o scritte a mano", also: ["/importazioni", "/ricette/nuova"] },
+      { to: "/ricette", label: "Boh, tutte le ricette", hint: "Cerca e filtra il catalogo", also: ["/cucina"] },
+      { to: "/preferiti", label: "Boh, preferiti", hint: "Le ricette che hai salvato" },
+      { to: "/storico", label: "Boh, storico", hint: "Cosa hai cucinato" },
+      { to: "/importa", label: "Boh, importa ricette", hint: "Da un link o scritte a mano", also: ["/importazioni", "/ricette/nuova"] },
     ],
   },
   {
@@ -32,9 +33,9 @@ export const SECTIONS: readonly Section[] = [
     label: "Spesa",
     icon: ShoppingBasket,
     items: [
-      { to: "/dispense", label: "Dispensa", hint: "Cosa hai già in casa" },
-      { to: "/liste", label: "Lista della spesa", hint: "Cosa ti manca da comprare" },
-      { to: "/negozi", label: "Negozio e prezzi", hint: "Dove fai la spesa, quanto costa" },
+      { to: "/dispense", label: "Boh, dispensa", hint: "Cosa hai già in casa" },
+      { to: "/liste", label: "Boh, lista della spesa", hint: "Cosa ti manca da comprare" },
+      { to: "/negozi", label: "Boh, negozio e prezzi", hint: "Dove fai la spesa, quanto costa" },
     ],
   },
   {
@@ -42,16 +43,16 @@ export const SECTIONS: readonly Section[] = [
     label: "Gruppi",
     icon: Users,
     items: [
-      { to: "/gruppi", label: "Decidiamo insieme", hint: "Ognuno vota, vince chi mette d'accordo", also: ["/invito"] },
-      { to: "/gruppi?modo=ruota", label: "Ruota della fortuna", hint: "Ognuno mette un piatto, la ruota decide" },
+      { to: "/gruppi", label: "Boh, decidiamo insieme", hint: "Ognuno vota, vince chi mette d'accordo", also: ["/invito"] },
+      { to: "/gruppi?modo=ruota", label: "Boh, ruota della fortuna", hint: "Ognuno mette un piatto, la ruota decide" },
     ],
   },
 ];
 
 const ACCOUNT_LINKS: readonly { to: string; label: string }[] = [
-  { to: "/impostazioni", label: "Impostazioni" },
-  { to: "/fonti", label: "Fonti e limiti dei prezzi" },
-  { to: "/privacy", label: "Privacy" },
+  { to: "/impostazioni", label: "Boh, impostazioni" },
+  { to: "/fonti", label: "Boh, fonti e limiti dei prezzi" },
+  { to: "/privacy", label: "Boh, privacy" },
 ];
 
 function split(to: string): { path: string; query: string } {
@@ -176,7 +177,9 @@ function SectionLinks({ section, labelledBy }: { section: Section; labelledBy?: 
       {section.items.map((item) => (
         <li key={item.to}>
           <Link to={item.to} className={styles.panelLink} aria-current={item === current ? "page" : undefined}>
-            <span className={styles.panelLabel}>{item.label}</span>
+            <span className={styles.panelLabel}>
+              <BrandText text={item.label} />
+            </span>
             <span className={styles.panelHint}>{item.hint}</span>
           </Link>
         </li>

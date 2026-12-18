@@ -23,7 +23,7 @@ import { TodayCarousel, TodayRecipe, useTodayPicks } from "./TodayPicks.tsx";
 const STARTS = [
   { to: "/scegli", title: "Troviamo qualcosa", icon: MovingSparkles },
   { to: "/scegli?preset=svuota-frigo", title: "Ho solo questo", icon: MovingCarrot },
-  { to: "/scegli?preset=budget", title: "Ho un budget", icon: MovingWallet },
+  { to: "/scegli?filtro=budget", title: "Ho un budget", icon: MovingWallet },
   { to: "/ricette?preset=zero-sbatti", title: "Zero sbatti", icon: MovingTimer },
   { to: "/ricette", title: "Ho voglia di…", icon: MovingSoup },
 ] as const;

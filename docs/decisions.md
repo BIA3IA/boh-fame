@@ -894,6 +894,9 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
 
 - Nella barra in alto «boh» era dello stesso colore di «fame». La proprietaria lo vuole viola: ora
   usa `--primary` (lilla sul tema scuro, viola sul chiaro), con la virgola e il punto arancioni.
+- Poi: «boh in giro per il sito lo farei sempre viola, con la virgola arancione». Ogni titolo o
+  voce di menu che comincia con «Boh,» («Boh, scegli tu») colora così «Boh» e la virgola
+  (`BrandText` in `Logo.tsx`); il titolo della scheda del browser resta testo semplice.
 
 ## Nessun messaggio dopo un accesso riuscito (18/12/2026)
 
@@ -980,3 +983,42 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   è partito: chi entra durante il voto conta dal round dopo. Nella ruota non
   c'è un round: la lista usa il numero del momento in cui si aggiunge il piatto. Le stanze create prima hanno già un
   numero e restano fisse.
+
+## Boh, scegli tu: filtri a tessere, «Come la vuoi?» a card (18/12/2026)
+
+- **Prima**: c'erano tre cose diverse.
+  - Il riepilogo erano pastiglie che non si potevano toccare.
+  - «Cambia filtri» apriva un modulo lungo.
+  - Le «Scorciatoie» erano pillole con la spiegazione attaccata.
+
+  La proprietaria: «i filtri in alto sono molto molto strani. Scorciatoie per dire?».
+- **Ora i filtri**: sei tessere: Persone, Tempo, Dispensa, Negozio, Budget, Da comprare.
+  - Ognuna dice cosa è e il valore che le proposte usano adesso. Toccandola si apre il suo
+    controllo sotto le tessere, uno alla volta.
+  - Quello che manca (negozio, dispensa) ha il valore in arancione.
+  - Sostituiscono il riepilogo e «Cambia filtri» della spec (§5.2).
+- **«Come la vuoi?»** prende il posto delle scorciatoie: quattro card con l'icona che si muove.
+  - Le card sono Svuota frigo, Zero sbatti, Veloce e Qualcosa di nuovo («evita quelle cucinate
+    di recente», prima una casella nel modulo).
+  - Sono lilla; quelle scelte diventano arancioni, come voleva la proprietaria.
+  - «Ho un budget» non è più tra queste: il budget è un filtro. Con un importo le proposte
+    vengono dalla più economica, a meno che non sia scelto «Veloce».
+  - Il pulsante della home «Ho un budget» apre `/scegli?filtro=budget`, cioè il filtro Budget già
+    aperto (anche i vecchi link `?preset=budget`). `filtro` poi sparisce dall'indirizzo.
+- Tolto «Ricomincia» accanto alle proposte, che lì non aveva senso. Al suo posto:
+  - cambiando un filtro o una card si riparte da capo, con le proposte già viste e «Sorpresa!»;
+  - «Altre idee» esce da «Sorpresa!»;
+  - «Ricomincia» resta solo quando hai visto tutte le proposte compatibili.
+- Il pulsante di ogni proposta dice «Cucina» invece di «Questa», senza freccia.
+- **Menu a tendina**: la pagina in cui sei ha il nome in arancione, senza la barretta arancione a
+  sinistra.
+- **Home**: la frase «Il difficile non è cucinare…» sta subito sotto «Cosa mangiamo».
+- **«Boh,» ovunque**: la proprietaria lo vuole «prima di ogni voce del menu, e come titolo in
+  ogni pagina». Le voci dei menu in alto e i titoli delle pagine che ci portano diventano «Boh,
+  tutte le ricette», «Boh, dispensa», «Boh, decidiamo insieme»… Restano senza le pagine di una
+  cosa sola, come una ricetta, una dispensa o una stanza: il titolo è il suo nome. Resta senza
+  anche la barra in basso del telefono, dove non c'è spazio.
+- **Sviluppo**: il proxy di Vite passa ad `APP_ORIGIN` le richieste che il browser dichiara
+  same-origin (`Sec-Fetch-Site`). Prima il server locale aperto da un altro indirizzo (un
+  proxy di anteprima, `localhost`) rifiutava ogni POST con «Richiesta non consentita da questa
+  origine». In produzione non c'è il proxy di Vite: non cambia niente.

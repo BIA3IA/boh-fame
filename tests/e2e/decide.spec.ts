@@ -23,7 +23,7 @@ async function setup(page: Page, lots: Array<[string, string | null]>) {
   await expect(page.getByText("Il tuo negozio per le stime")).toBeVisible();
 }
 
-const proposals = (page: Page) => page.getByRole("list").filter({ has: page.getByRole("link", { name: /^Questa/ }) }).first().locator(":scope > li");
+const proposals = (page: Page) => page.getByRole("list").filter({ has: page.getByRole("link", { name: /^Cucina: / }) }).first().locator(":scope > li");
 
 async function proposalTitles(page: Page): Promise<string[]> {
   await expect(proposals(page).first()).toBeVisible();
@@ -49,7 +49,7 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
   expect(second.filter((t) => first.includes(t))).toEqual([]);
 
   // Back from a recipe, the same proposals are still there (context restored).
-  await proposals(page).first().getByRole("link", { name: /^Questa/ }).click();
+  await proposals(page).first().getByRole("link", { name: /^Cucina: / }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(second[0]!);
   await page.goBack();
   expect(await proposalTitles(page)).toEqual(second);
@@ -121,7 +121,7 @@ test("a guest finds proposals, cooks and finishes without saving anything", asyn
   await page.goto("/scegli");
   await proposalTitles(page);
   // No pantry for guests: the filter says why, with the sign-in next to it.
-  await page.getByRole("button", { name: "Cambia filtri" }).click();
+  await page.getByRole("button", { name: "Dispensa: con un account" }).click();
   await expect(page.getByText(/serve un account/).first()).toBeVisible();
 
   await page.goto("/ricette?q=carbonara");
@@ -140,13 +140,13 @@ test("a guest finds proposals, cooks and finishes without saving anything", asyn
 test("AC-29: with zero extras, strict proposals need nothing to buy or confirm", async ({ page }) => {
   await setup(page, [["spaghetti", "500"], ["guanciale", null]]);
   await page.goto("/scegli");
-  await page.getByRole("button", { name: "Cambia filtri" }).click();
+  await page.getByRole("button", { name: /^Da comprare: / }).click();
   await page.getByRole("button", { name: "Nessuno", exact: true }).click();
   await expect(page.getByRole("button", { name: "Nessuno", exact: true })).toHaveAttribute("aria-pressed", "true");
   // Either nothing passes, or what passes has nothing to buy or to confirm.
   await expect(page.getByText(/Nessuna ricetta rispetta|Hai tutto in dispensa|Forse vanno bene/).first()).toBeVisible();
   const strict = proposals(page);
-  const count = await page.getByRole("link", { name: /^Questa/ }).count();
+  const count = await page.getByRole("link", { name: /^Cucina: / }).count();
   if (count > 0 && (await page.getByRole("heading", { name: "Forse vanno bene" }).count()) === 0) {
     for (const card of await strict.all()) await expect(card).not.toContainText(/da comprare|da confermare/);
   }
@@ -159,7 +159,7 @@ test("AC-31: Sorprendimi keeps the filters and does not repeat until the pool is
   const seen = new Set<string>();
   const exhausted = page.getByText("Hai visto tutte le proposte compatibili");
   for (let i = 0; i < 6; i++) {
-    await expect(page.getByRole("link", { name: /^Questa/ }).first().or(exhausted)).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Cucina: / }).first().or(exhausted)).toBeVisible();
     await expect(page.locator("[data-stale]")).toHaveCount(0);
     if (await exhausted.isVisible()) break;
     // One atomic read of the cards: title and "category · time · difficulty".

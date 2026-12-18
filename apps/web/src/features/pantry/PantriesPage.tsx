@@ -88,7 +88,7 @@ function PantriesPageContent() {
 
   return (
     <>
-      <PageHeader title="Le tue dispense" lead="Quello che hai già in casa: quando ti facciamo la lista della spesa, non te lo facciamo ricomprare." />
+      <PageHeader title="Boh, dispensa" lead="Quello che hai già in casa: quando ti facciamo la lista della spesa, non te lo facciamo ricomprare." />
 
       {pantries.isPending ? (
         <Loading />
@@ -136,7 +136,7 @@ function PantriesPageContent() {
 /** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
 export function PantriesPage() {
   return (
-    <AccountOnly title="Le tue dispense" gate={GATES.pantries}>
+    <AccountOnly title="Boh, dispensa" gate={GATES.pantries}>
       <PantriesPageContent />
     </AccountOnly>
   );

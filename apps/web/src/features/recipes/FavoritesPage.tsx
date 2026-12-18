@@ -11,7 +11,7 @@ function FavoritesPageContent() {
   const favorites = useQuery(favoritesQuery);
   return (
     <>
-      <PageHeader title="Preferiti" lead="Le ricette che vuoi ritrovare, su ogni dispositivo in cui accedi." />
+      <PageHeader title="Boh, preferiti" lead="Le ricette che vuoi ritrovare, su ogni dispositivo in cui accedi." />
       {favorites.isPending ? (
         <Loading />
       ) : favorites.isError ? (
@@ -37,7 +37,7 @@ function FavoritesPageContent() {
 /** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
 export function FavoritesPage() {
   return (
-    <AccountOnly title="Preferiti" gate={GATES.favorites}>
+    <AccountOnly title="Boh, preferiti" gate={GATES.favorites}>
       <FavoritesPageContent />
     </AccountOnly>
   );
