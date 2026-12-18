@@ -21,6 +21,8 @@ import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import {
   applyCheck,
+  itemStillVisible,
+  ownQuoteId,
   applyPlan,
   bumpList,
   computeProposal,
@@ -36,7 +38,7 @@ import {
   writeSelections,
   type Proposal,
 } from "../lists/service.ts";
-import { houseAccess } from "../houses/access.ts";
+import { houseAccess, listVisible } from "../houses/access.ts";
 import type { SessionPrincipal } from "../http/env.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { requireAccount } from "../security/session.ts";
@@ -156,9 +158,13 @@ export const listRoutes = new Hono<AppEnv>()
       const [row] = await db
         .update(s.shoppingLists)
         .set({ ...(body.name ? { name: body.name } : {}), ...(body.status ? { status: body.status } : {}), version: sql`${s.shoppingLists.version} + 1`, updatedAt: sql`now()` })
-        .where(and(eq(s.shoppingLists.id, id), eq(s.shoppingLists.version, body.expectedVersion)))
+        // The access filter again in the write: membership may end between the check and here (§8.7).
+        .where(and(eq(s.shoppingLists.id, id), eq(s.shoppingLists.version, body.expectedVersion), listVisible(session.principalId)))
         .returning({ id: s.shoppingLists.id });
-      if (!row) throw versionConflict(list.version);
+      if (!row) {
+        const now = await requireList(db, session.principalId, id);
+        throw versionConflict(now.version);
+      }
     }
     return c.json((await loadList(db, config, session.principalId, id))!);
   })
@@ -230,7 +236,8 @@ export const listRoutes = new Hono<AppEnv>()
             // The copy is personal: it keeps a pantry it may use (one's own houses'), never another one.
             pantryId: list.pantryId,
             loyaltyEligibility: list.loyaltyEligibility,
-            sourceQuoteId: list.sourceQuoteId,
+            // A house list's quote may be another member's: the copy keeps it only if it is the copier's.
+            sourceQuoteId: await ownQuoteId(tx, session.principalId, list.sourceQuoteId),
             dataMode: list.dataMode,
             coveredByPantry: list.coveredByPantry,
             computedAt: list.computedAt,
@@ -289,9 +296,12 @@ export const listRoutes = new Hono<AppEnv>()
     const [row] = await db
       .update(s.shoppingItems)
       .set({ ...patch, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
-      .where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.version, body.expectedVersion)))
+      .where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.version, body.expectedVersion), itemStillVisible(session.principalId)))
       .returning();
-    if (!row) throw versionConflict(item.version);
+    if (!row) {
+      await requireList(db, session.principalId, id);
+      throw versionConflict((await requireItem(db, id, itemId)).version);
+    }
     return c.json(toItem(row, names));
   })
   /**
@@ -306,7 +316,7 @@ export const listRoutes = new Hono<AppEnv>()
     const { db } = c.get("deps");
     const list = await requireList(db, session.principalId, id);
     const names = await namesFor(db, list);
-    const row = await applyCheck(db, id, itemId, session.principalId, body);
+    const row = await applyCheck(db, id, itemId, session.principalId, body, itemStillVisible(session.principalId));
     return c.json(toItem(row, names));
   })
   .delete("/shopping-lists/:id/items/:itemId", async (c) => {

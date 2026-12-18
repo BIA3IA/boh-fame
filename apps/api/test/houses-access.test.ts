@@ -372,6 +372,29 @@ describe("houses: roles, leaving and removing (condivisione.md §3.1, §6)", () 
     expect((await w.c.member.req("DELETE", `/houses/${w.house.id}/members/${thirdId}`)).status).toBe(200);
   });
 
+  it("the implicit manager who names an admin becomes one too: they keep managing and their links", async () => {
+    const w = await world();
+    const third = await ctx.account();
+    const { token } = (await w.c.admin.req("POST", `/houses/${w.house.id}/invites`, {})).json as HouseInviteCreated;
+    await third.req("POST", "/houses/join", { token, displayName: "Terza" });
+    expect((await w.c.admin.req("DELETE", "/me/data", { confirm: true })).status).toBe(204);
+    const marcoLink = (await w.c.member.req("POST", `/houses/${w.house.id}/invites`, {})).json as HouseInviteCreated;
+    const thirdId = ((await w.c.member.req("GET", `/houses/${w.house.id}`)).json as HouseDetail).members.find((m) => m.displayName === "Terza")!.id;
+    const after = (await w.c.member.req("PATCH", `/houses/${w.house.id}/members/${thirdId}`, { role: "admin" })).json as HouseDetail;
+    expect(after.me).toMatchObject({ role: "admin", implicitManager: false });
+    expect(after.members.filter((m) => m.role === "admin").map((m) => m.displayName).sort()).toEqual(["Marco", "Terza"]);
+    expect((await w.c.stranger.req("POST", "/houses/invite-preview", { token: marcoLink.token })).status).toBe(200);
+  });
+
+  it("PATCH with `settings: {}` changes nothing: the switch stays as it is", async () => {
+    const w = await world();
+    const on = (await w.c.admin.req("PATCH", `/houses/${w.house.id}`, { expectedVersion: (await w.c.admin.req("GET", `/houses/${w.house.id}`)).json.version, settings: { membersCanInvite: true } })).json as HouseDetail;
+    const memberLink = (await w.c.member.req("POST", `/houses/${w.house.id}/invites`, {})).json as HouseInviteCreated;
+    const same = (await w.c.admin.req("PATCH", `/houses/${w.house.id}`, { expectedVersion: on.version, name: "Casa Nuova", settings: {} })).json as HouseDetail;
+    expect(same).toMatchObject({ name: "Casa Nuova", settings: { membersCanInvite: true } });
+    expect((await w.c.stranger.req("POST", "/houses/invite-preview", { token: memberLink.token })).status).toBe(200);
+  });
+
   it("personal pantries and lists of another member stay 404 to the house", async () => {
     const w = await world();
     const pantryId = await ownPantry(w.c.member);
@@ -512,6 +535,11 @@ describe("houses: pantries and lists of the house (condivisione.md §4, §6.1, �
     expect(list.context).toMatchObject({ storeName: "Bottega di Anna", storeUsable: true });
     const seen = (await w.c.member.req("GET", `/shopping-lists/${list.id}`)).json as ShoppingList;
     expect(seen.context).toMatchObject({ storeName: "Bottega di Anna", storeUsable: false });
+    // The quote is Anna's: Marco's view of the list does not point at it, nor does his copy.
+    expect(list.context.quoteId).not.toBeNull();
+    expect(seen.context.quoteId).toBeNull();
+    const copy = (await w.c.member.req("POST", `/shopping-lists/${list.id}/copy`)).json as ShoppingList;
+    expect(copy.context.quoteId).toBeNull();
     expect((await w.c.member.req("POST", `/shopping-lists/${list.id}/recalculate`, { recipes: [{ recipeVersionId: versionId }], salesContextId: ctxRes.json.id })).status).toBe(404);
   });
 });

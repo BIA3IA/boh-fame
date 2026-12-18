@@ -159,6 +159,12 @@ describe("houses: account deletion and retention (condivisione.md §6.4, §9.3)"
     expect(exp.houses[0].rowsAdded.map((r: { name: string }) => r.name)).toEqual(["Tovaglioli"]);
     expect(exp.houses[0].rowsTicked).toHaveLength(1);
     expect(JSON.stringify(exp)).not.toContain("Pane di Anna");
+    // Anna writes a note on Bea's row: the row is no longer Bea's text alone, so it leaves the export.
+    const row = ((await h.admin.req("GET", `/shopping-lists/${h.list.id}`)).json as ShoppingList).items.find((i) => i.id === h.manualId)!;
+    expect((await h.admin.req("PATCH", `/shopping-lists/${h.list.id}/items/${h.manualId}`, { expectedVersion: row.version, note: "quelli di Anna" })).status).toBe(200);
+    const after = (await h.bea.req("GET", "/me/export")).json;
+    expect(after.houses[0].rowsAdded).toEqual([expect.objectContaining({ name: null, changedLater: true })]);
+    expect(JSON.stringify(after)).not.toContain("quelli di Anna");
     // The house's pantries and lists are not one's own: they are not in the personal sections.
     expect(exp.pantries).toHaveLength(0);
     expect(exp.shoppingLists).toHaveLength(0);

@@ -171,7 +171,7 @@ export const sessionRoutes = new Hono<AppEnv>()
           listName: s.shoppingLists.name,
           name: s.shoppingItems.name,
           quantityText: s.shoppingItems.quantityText,
-          note: s.shoppingItems.note,
+          version: s.shoppingItems.version,
           addedByMe: sql<boolean>`${s.shoppingItems.createdByPrincipalId} = ${session.principalId}`,
           checked: s.shoppingItems.checked,
           checkedAt: s.shoppingItems.checkedAt,
@@ -189,7 +189,13 @@ export const sessionRoutes = new Hono<AppEnv>()
         .orderBy(asc(s.shoppingItems.createdAt));
       houses.push({
         ...h,
-        rowsAdded: authored.filter((r) => r.addedByMe).map(({ listName, name, quantityText, note, createdAt }) => ({ listName, name, quantityText, note, createdAt })),
+        // In a house everyone edits every row (§6.1): once a row changed after it was added, its
+        // text may be someone else's, so the export keeps only the fact that it was added (§6.4).
+        rowsAdded: authored
+          .filter((r) => r.addedByMe)
+          .map(({ listName, name, quantityText, version, createdAt }) =>
+            version === 0 ? { listName, name, quantityText, createdAt, changedLater: false } : { listName, name: null, quantityText: null, createdAt, changedLater: true },
+          ),
         rowsTicked: authored.filter((r) => r.checkedByMe && r.checked).map(({ listName, name, checkedAt }) => ({ listName, name, checkedAt })),
       });
     }

@@ -191,6 +191,13 @@ export function listPantryCondition(list: { houseId: string | null; ownerPrincip
   return and(eq(s.pantries.id, pantryId), pantryVisibleSql(list.ownerPrincipalId!));
 }
 
+/** The quote id if the person owns that quote, else null (quotes are private to who computed them). */
+export async function ownQuoteId(db: Db, principalId: string, quoteId: string | null): Promise<string | null> {
+  if (!quoteId) return null;
+  const [q] = await db.select({ id: s.quotes.id }).from(s.quotes).where(and(eq(s.quotes.id, quoteId), eq(s.quotes.ownerPrincipalId, principalId)));
+  return q?.id ?? null;
+}
+
 async function loadListWhere(db: Db, config: Config, where: SQL | undefined, reader: Reader | null): Promise<ShoppingList | null> {
   const [list] = await db.select().from(s.shoppingLists).where(where);
   if (!list) return null;
@@ -213,6 +220,8 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
       ? ((await loadContexts(db, eq(s.salesContexts.id, list.salesContextId), 1))[0] ?? null)
       : await loadVisibleContext(db, config, list.salesContextId, principalId);
   const storeUsable = !!ctx && (!list.houseId || !!(reader && (await loadVisibleContext(db, config, list.salesContextId!, reader.principalId))));
+  // A quote belongs to whoever computed it: in a house list only they can open it.
+  const quoteId = list.houseId ? (reader ? await ownQuoteId(db, reader.principalId, list.sourceQuoteId) : null) : list.sourceQuoteId;
   const [pantry] = list.pantryId ? await db.select({ name: s.pantries.name }).from(s.pantries).where(listPantryCondition(list, list.pantryId)) : [];
   const names = list.houseId ? await houseNames(db, list.houseId) : null;
   const shopping = items.map((i) => toItem(i, names));
@@ -234,7 +243,7 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
       storeName: ctx ? (ctx.store?.name ?? ctx.ctx.area) : null,
       pantryId: pantry ? list.pantryId : null,
       pantryName: pantry?.name ?? null,
-      quoteId: list.sourceQuoteId,
+      quoteId,
       computedAt: list.computedAt.toISOString(),
       dataMode: list.dataMode,
       storeUsable: !list.houseId ? ctx !== null : storeUsable,
@@ -336,6 +345,14 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
 }
 
 /**
+ * Inside a conditional UPDATE of a row: its list is still one the caller sees
+ * (§8.7). Someone removed from the house between the access check and the
+ * write gets 404, and the write does not land under their name.
+ */
+export const itemStillVisible = (principalId: string): SQL =>
+  sql`exists (select 1 from ${s.shoppingLists} where ${s.shoppingLists.id} = ${s.shoppingItems.listId} and ${listVisible(principalId)})`;
+
+/**
  * A tick (docs/algoritmi/condivisione.md §10.1, A.6). It moves `check_version`
  * and never `version`, so a tick and a price written on the same row never
  * conflict. Online the last tick wins; the same state twice changes nothing.
@@ -348,6 +365,8 @@ export async function applyCheck(
   itemId: string,
   principalId: string,
   body: { checked: boolean; expectedCheckVersion?: number | undefined },
+  /** Personal and house lists pass `itemStillVisible`; a room list checks the room itself. */
+  guard?: SQL,
 ): Promise<ItemRow> {
   const [current] = await db.select().from(s.shoppingItems).where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.listId, listId)));
   if (!current) throw notFound();
@@ -366,10 +385,15 @@ export async function applyCheck(
         eq(s.shoppingItems.listId, listId),
         sql`${s.shoppingItems.checked} <> ${body.checked}`,
         body.expectedCheckVersion !== undefined ? eq(s.shoppingItems.checkVersion, body.expectedCheckVersion) : undefined,
+        guard,
       ),
     )
     .returning();
   if (row) return row;
+  if (guard) {
+    const [still] = await db.select({ id: s.shoppingItems.id }).from(s.shoppingItems).where(and(eq(s.shoppingItems.id, itemId), guard));
+    if (!still) throw notFound();
+  }
   const [now] = await db.select().from(s.shoppingItems).where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.listId, listId)));
   if (!now) throw notFound();
   if (now.checked === body.checked || body.expectedCheckVersion === undefined) return now;

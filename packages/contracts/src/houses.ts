@@ -74,7 +74,8 @@ export type HouseCreate = z.input<typeof HouseCreate>;
 export const HousePatch = z.object({
   expectedVersion: z.int().nonnegative(),
   name: houseName.optional(),
-  settings: HouseSettings.optional(),
+  /** Only the keys sent change: no defaults here, or `settings: {}` would switch invites off. */
+  settings: z.object({ membersCanInvite: z.boolean().optional() }).optional(),
 });
 export type HousePatch = z.input<typeof HousePatch>;
 

@@ -191,7 +191,9 @@ export const houseRoutes = new Hono<AppEnv>()
     await db.transaction(async (tx) => {
       const a = await houseAccess(tx, id, session.principalId, true);
       assertManages(a);
-      const settings = body.settings ? { ...settingsOf(a.house), ...body.settings } : settingsOf(a.house);
+      // Only the keys sent change: `settings: {}` leaves the switch as it is.
+      const wanted = body.settings?.membersCanInvite;
+      const settings = { ...settingsOf(a.house), ...(wanted !== undefined ? { membersCanInvite: wanted } : {}) };
       const unchanged = (body.name === undefined || body.name === a.house.name) && JSON.stringify(settings) === JSON.stringify(settingsOf(a.house));
       if (unchanged) return;
       if (a.house.version !== body.expectedVersion) throw versionConflict(a.house.version);
@@ -290,6 +292,14 @@ export const houseRoutes = new Hono<AppEnv>()
         .update(s.houseMembers)
         .set({ role: body.role, version: sql`${s.houseMembers.version} + 1` })
         .where(eq(s.houseMembers.id, target.id));
+      // The implicit manager names admins «come gli altri» (§3.1) and keeps managing: naming the
+      // first explicit admin would otherwise demote them silently and revoke their links.
+      if (a.implicitManager && body.role === "admin" && target.id !== a.member.id) {
+        await tx
+          .update(s.houseMembers)
+          .set({ role: "admin", version: sql`${s.houseMembers.version} + 1` })
+          .where(eq(s.houseMembers.id, a.member.id));
+      }
       if (!settingsOf(a.house).membersCanInvite) await revokeNonManagerInvites(tx, id, nowOf(c));
       await bumpHouse(tx, id);
     });
