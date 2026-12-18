@@ -1284,3 +1284,30 @@ dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un v
   del marchio (parole in melanzana, punteggiatura in zucca, `Phrase` in
   `components/ui/Logo.tsx`). Per ora solo nella card «Com'è andata?»: il chip così così si legge
   «Kind of» e il sottotitolo è «I mean, dicci tu.». Lo storico continua a dire «Così così».
+
+## Condivisione tra persone: case e gruppi (18/12/2026)
+
+Progetto dell'issue #43, prima del codice: [`algoritmi/condivisione.md`](algoritmi/condivisione.md).
+Anticipa R2, «Collaborazione persistente tra account» (spec §3, §17.1), e serve al calendario
+condiviso (#29).
+
+- **Il modello**: accanto ai gruppi (stanze), che restano come sono, nasce la **casa**: fino a 6
+  persone con account, che condividono dispense, liste e calendario. Ogni dispensa, lista o
+  calendario ha un solo padrone, una persona oppure una casa. Inviti e controlli d'accesso usano lo
+  stesso codice delle stanze.
+- **Le 13 domande aperte** (§14 del documento) le ha decise l'agente il 18/12/2026, **su delega
+  della proprietaria** («prendi le risolvi tutte quante»). Si possono ancora cambiare:
+  - fino a 5 case per persona;
+  - il calendario di casa lo cambiano tutti;
+  - gli inviti li creano gli amministratori; i link valgono per un uso solo di default;
+  - gli amministratori sono tutti uguali, e non si resta mai senza;
+  - chi entra vede il passato della casa;
+  - le allergie: lo diciamo chiaramente, con un interruttore personale, e l'avviso «Qualcuno a
+    tavola non può mangiarla» compare solo con almeno altre due persone a tavola;
+  - le esigenze degli ospiti a tavola le vede solo chi le scrive, e si cancellano dopo 7 giorni;
+  - chi cancella l'account lascia alla casa, senza nome, quello che ci ha scritto;
+  - «Porta in casa» per dispense e liste;
+  - la casa si elimina quando esce l'ultima persona;
+  - aggiornamenti con polling;
+  - il ponte dalla stanza alla casa arriva dopo il calendario.
+- Ogni passo dell'implementazione aggiunge qui la sua voce, con gli scostamenti dal documento.
