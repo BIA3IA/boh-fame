@@ -62,8 +62,10 @@ Cosa funziona oggi (M0–M6):
   Nascono private; con l'interruttore «Privata» spento vanno nel catalogo per tutti (un titolo
   già pubblico risponde «C'è già: apri la ricetta»).
 - **Preferiti** dell'account.
-- **Importazione da link** (`/importa`): fino a 20 link per volta, o la selezione consigliata di
-  41 classici di GialloZafferano. Le pagine si leggono in background (dati strutturati JSON-LD),
+- **Importazione da link** (`/importa`): un link alla volta (l'API ne accetta fino a 20 per
+  lotto, e la selezione consigliata di 41 classici di GialloZafferano, che la pagina non offre
+  più). Sotto, le card delle ultime 3 ricette importate, con «Vedi tutte». Le pagine si leggono in
+  background (dati strutturati JSON-LD),
   con avanzamento, stati in italiano semplice, nuovo tentativo e stop. Ogni ricetta arriva come
   bozza da controllare (`/importazioni/:id`), con note su cosa non è stato letto con certezza;
   salvata, va nel catalogo per tutti (anche senza account) e mostra sempre fonte, autore e link

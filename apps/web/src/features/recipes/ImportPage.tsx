@@ -1,4 +1,4 @@
-import type { ImportBatch, ImportBatchSummary, ImportItem, ImportSelection } from "@boh/contracts";
+import type { ImportBatch, ImportItem } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -6,20 +6,13 @@ import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
-import { ensureGuestSession, importBatchesQuery, importBatchQuery, importSelectionsQuery, queryKeys, sourcesQuery } from "../../lib/queries.ts";
+import { ensureGuestSession, importBatchQuery, importedRecipesQuery, queryKeys, sourcesQuery } from "../../lib/queries.ts";
 import f from "../forms.module.css";
 import styles from "./import.module.css";
+import recipeStyles from "./recipes.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { DuplicateNotice, duplicateOf } from "./DuplicateNotice.tsx";
-
-const MAX_URLS = 20;
-
-function splitUrls(text: string): string[] {
-  return text
-    .split(/\s+/)
-    .map((u) => u.trim())
-    .filter(Boolean);
-}
+import { RecipeCard } from "./RecipeCard.tsx";
 
 /** Short readable form of a link: host + path, no protocol. */
 function shortUrl(url: string): string {
@@ -202,65 +195,67 @@ function BatchProgress({ batchId }: { batchId: string }) {
   );
 }
 
-function PasteForm({ onStarted, supported }: { onStarted: (b: ImportBatch) => void; supported: string[] }) {
-  const [text, setText] = useState("");
+/** How to find the link, per source: one block each (owner's request, issue #31). */
+const SOURCE_HOWTO: Record<string, string> = {
+  tiktok: "Il link del video, anche quello corto di «Condividi».",
+};
+const DEFAULT_HOWTO = "Il link della pagina della ricetta.";
+
+function LinkForm({ onStarted }: { onStarted: (b: ImportBatch) => void }) {
+  const [url, setUrl] = useState("");
   const intentKey = useRef(newIdempotencyKey());
-  const ids = { area: useId(), help: useId(), count: useId() };
-  const urls = splitUrls(text);
-  const tooMany = urls.length > MAX_URLS;
+  const ids = { input: useId(), help: useId(), error: useId() };
+  const link = url.trim();
+  // A single-line field still takes a paste of several links glued together by spaces.
+  const several = /\s/.test(link);
   const start = useMutation({
     mutationFn: async () => {
       await ensureGuestSession();
-      return api<ImportBatch>("/recipe-imports", { method: "POST", body: { urls }, idempotencyKey: intentKey.current });
+      return api<ImportBatch>("/recipe-imports", { method: "POST", body: { urls: [link] }, idempotencyKey: intentKey.current });
     },
     onSuccess: (b) => {
       intentKey.current = newIdempotencyKey();
-      setText("");
+      setUrl("");
       onStarted(b);
     },
   });
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (urls.length > 0 && !tooMany) start.mutate();
+    if (link && !several && !start.isPending) start.mutate();
   };
   return (
-    <form className={styles.paste} onSubmit={onSubmit} noValidate>
-      <label htmlFor={ids.area} className={styles.cardTitle}>
-        Incolla i link
+    <form className={styles.linkForm} onSubmit={onSubmit} noValidate>
+      <label htmlFor={ids.input} className={styles.cardTitle}>
+        Incolla il link
       </label>
       <p id={ids.help} className={f.hint}>
-        Uno per riga, fino a {MAX_URLS}.{" "}
-        {supported.length ? (
-          <>
-            Oggi si importa da: <strong>{supported.join(", ")}</strong>.
-            {supported.includes("TikTok") ? " Per TikTok incolla il link del video, anche quello corto di «Condividi»." : null}
-          </>
-        ) : (
-          "Al momento nessun sito è importabile."
-        )}
+        Una ricetta alla volta: te la prepariamo come bozza da controllare.
       </p>
-      <textarea
-        id={ids.area}
-        className={`${f.input} ${styles.textarea}`}
-        rows={5}
-        value={text}
-        spellCheck={false}
-        autoCapitalize="off"
-        autoCorrect="off"
-        placeholder={"https://ricette.giallozafferano.it/…\nhttps://vm.tiktok.com/…"}
-        aria-describedby={`${ids.help} ${ids.count}`}
-        aria-invalid={tooMany}
-        onChange={(e) => setText(e.target.value)}
-      />
-      <div className={styles.pasteFoot}>
-        <p id={ids.count} className={tooMany ? f.error : f.hint} aria-live="polite">
-          {urls.length === 0 ? "Nessun link" : urls.length === 1 ? "1 link" : `${urls.length} link`}
-          {tooMany ? ` · massimo ${MAX_URLS}: togline qualcuno` : ""}
-        </p>
-        <Button type="submit" disabled={start.isPending || urls.length === 0 || tooMany}>
+      <div className={styles.linkRow}>
+        <input
+          id={ids.input}
+          type="url"
+          inputMode="url"
+          className={`${f.input} ${styles.linkInput}`}
+          value={url}
+          autoComplete="off"
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          placeholder="https://ricette.giallozafferano.it/…"
+          aria-describedby={several ? `${ids.help} ${ids.error}` : ids.help}
+          aria-invalid={several}
+          onChange={(e) => setUrl(e.target.value)}
+        />
+        <Button type="submit" disabled={start.isPending || !link || several}>
           {start.isPending ? "Avvio…" : "Importa"}
         </Button>
       </div>
+      {several ? (
+        <p id={ids.error} className={f.error}>
+          Un link alla volta: lascia solo il primo.
+        </p>
+      ) : null}
       {start.isError ? (
         duplicateOf(start.error) ? (
           <DuplicateNotice duplicate={duplicateOf(start.error)!}>Qualcuno l'ha importata prima di te: è nel catalogo per tutti.</DuplicateNotice>
@@ -274,74 +269,49 @@ function PasteForm({ onStarted, supported }: { onStarted: (b: ImportBatch) => vo
   );
 }
 
-function SelectionCard({ selection, onStarted }: { selection: ImportSelection; onStarted: (b: ImportBatch) => void }) {
-  const intentKey = useRef(newIdempotencyKey());
-  const start = useMutation({
-    mutationFn: async () => {
-      await ensureGuestSession();
-      return api<ImportBatch>("/recipe-imports", { method: "POST", body: { selection: selection.key }, idempotencyKey: intentKey.current });
-    },
-    onSuccess: (b) => {
-      intentKey.current = newIdempotencyKey();
-      onStarted(b);
-    },
-  });
+/** Where links come from: one block per importable source, then everything else. */
+function SourceList({ sources }: { sources: Array<{ key: string; name: string }> }) {
   return (
-    <section className={styles.selection} aria-labelledby={`sel-${selection.key}`}>
-      <p className={styles.eyebrow}>Non sai da dove partire?</p>
-      <h2 id={`sel-${selection.key}`} className={styles.cardTitle}>
-        {selection.title}
+    <section aria-labelledby="sources-title">
+      <h2 id="sources-title" className={styles.sectionTitle}>
+        Da dove si importa
       </h2>
-      <p className={styles.selectionText}>{selection.description}</p>
-      <p className={f.hint}>
-        {selection.recipes.length} ricette da {selection.sourceName} · nel catalogo per tutti · con link e autore dell'originale
-      </p>
-      <details className={styles.details}>
-        <summary>Vedi l'elenco</summary>
-        <ul className={styles.selectionList}>
-          {selection.recipes.map((r) => (
-            <li key={r.url}>{r.title}</li>
-          ))}
-        </ul>
-      </details>
-      {selection.available ? (
-        // Several selections share the button text: its description names which one.
-        <Button size="large" className={styles.selectionButton} aria-describedby={`sel-${selection.key}`} disabled={start.isPending} onClick={() => start.mutate()}>
-          {start.isPending ? "Avvio…" : "Importa la selezione consigliata"}
-        </Button>
-      ) : (
-        <p className={f.hint}>Le importazioni da {selection.sourceName} sono sospese: per ora puoi inserire le ricette a mano.</p>
-      )}
-      {start.isError ? (
-        <p className={f.error} role="alert">
-          {(start.error as Error).message}
-        </p>
-      ) : null}
+      <ul className={styles.sourceList}>
+        {sources.map((src) => (
+          <li key={src.key} className={styles.sourceRow}>
+            <p className={styles.sourceRowName}>{src.name}</p>
+            <p className={f.hint}>{SOURCE_HOWTO[src.key] ?? DEFAULT_HOWTO}</p>
+          </li>
+        ))}
+        <li className={styles.sourceRow}>
+          <p className={styles.sourceRowName}>{sources.length ? "Altri siti" : "Nessun sito, per ora"}</p>
+          <p className={f.hint}>{sources.length ? "Non li leggiamo ancora: la ricetta puoi scriverla tu, qui sotto." : "Al momento nessun sito è importabile: scrivila tu, qui sotto."}</p>
+        </li>
+      </ul>
     </section>
   );
 }
 
-function RecentBatches({ items, current }: { items: ImportBatchSummary[]; current: string | null }) {
-  const others = items.filter((b) => b.id !== current);
-  if (others.length === 0) return null;
+/** The account's last imported recipes, as the same cards as the catalog. */
+function RecentImports() {
+  const imported = useQuery(importedRecipesQuery);
+  if (!imported.data || imported.data.items.length === 0) return null;
+  const { items, total } = imported.data;
   return (
     <section aria-labelledby="recent-title" className={styles.recent}>
-      <h2 id="recent-title" className={styles.sectionTitle}>
-        Importazioni recenti
-      </h2>
-      <ul className={styles.recentList}>
-        {others.map((b) => (
-          <li key={b.id}>
-            <Link to={`/importa?lotto=${b.id}`} className={styles.recentLink}>
-              <span className={styles.recentTitle}>{b.selection ? "Selezione consigliata" : `${b.counts.total} ${b.counts.total === 1 ? "link" : "link"}`}</span>
-              <span className={f.hint}>
-                {dateLabel(b.createdAt)}
-                {b.status === "running" ? " · in corso" : ""}
-                {b.counts.ready ? ` · ${b.counts.ready} da controllare` : ""}
-                {b.counts.failed ? ` · ${b.counts.failed} non riuscite` : ""}
-              </span>
-            </Link>
-          </li>
+      <div className={styles.recentHead}>
+        <h2 id="recent-title" className={styles.sectionTitle}>
+          Le ultime che hai importato
+        </h2>
+        {total > items.length ? (
+          <Link to="/ricette?mie=1" className={styles.seeAll}>
+            Vedi tutte
+          </Link>
+        ) : null}
+      </div>
+      <ul className={recipeStyles.grid}>
+        {items.map((r) => (
+          <RecipeCard key={r.id} recipe={r} />
         ))}
       </ul>
     </section>
@@ -354,13 +324,11 @@ function ImportPageContent() {
   const batchId = params.get("lotto");
   const validId = batchId && /^[0-9a-f-]{36}$/i.test(batchId) ? batchId : null;
   const sources = useQuery(sourcesQuery);
-  const selections = useQuery(importSelectionsQuery);
-  const recent = useQuery(importBatchesQuery);
   const progressRef = useRef<HTMLDivElement>(null);
 
-  const supported = (sources.data?.recipeSources ?? [])
-    .filter((src) => src.status === "enabled" && src.permissions.fetchAllowed && src.allowedHosts.length > 0)
-    .map((src) => src.name);
+  const supported = (sources.data?.recipeSources ?? []).filter(
+    (src) => src.status === "enabled" && src.permissions.fetchAllowed && src.allowedHosts.length > 0,
+  );
 
   const onStarted = (b: ImportBatch) => {
     qc.setQueryData(queryKeys.importBatch(b.id), b);
@@ -377,26 +345,20 @@ function ImportPageContent() {
     <>
       <PageHeader
         title="Boh, importa ricette"
-        lead="Incolla dei link: leggiamo la ricetta e te la prepariamo come bozza. La controlli, la sistemi e la salvi nel catalogo: la leggono tutti, con il link all'originale."
+        lead="Incolla un link: leggiamo la ricetta e te la prepariamo come bozza. La controlli, la sistemi e la salvi nel catalogo: la leggono tutti, con il link all'originale."
       />
 
       <div className={styles.grid}>
         <div className={styles.main}>
-          <PasteForm onStarted={onStarted} supported={supported} />
+          <LinkForm onStarted={onStarted} />
           <div ref={progressRef} className={styles.progressAnchor}>
             {validId ? <BatchProgress key={validId} batchId={validId} /> : null}
           </div>
-          {recent.data ? <RecentBatches items={recent.data.items} current={validId} /> : null}
+          <RecentImports />
         </div>
 
-        <aside className={styles.side} aria-label="Altri modi per aggiungere ricette">
-          {selections.isPending ? (
-            <Loading />
-          ) : selections.isError ? (
-            <ErrorState error={selections.error} onRetry={() => void selections.refetch()} />
-          ) : (
-            selections.data.items.map((sel) => <SelectionCard key={sel.key} selection={sel} onStarted={onStarted} />)
-          )}
+        <aside className={styles.side} aria-label="Da dove si importa e come aggiungere ricette">
+          {sources.isPending ? <Loading /> : sources.isError ? <ErrorState error={sources.error} onRetry={() => void sources.refetch()} /> : <SourceList sources={supported} />}
           <section className={styles.ownCard} aria-labelledby="own-title">
             <h2 id="own-title" className={styles.cardTitle}>
               Scrivila tu

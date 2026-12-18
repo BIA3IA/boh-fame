@@ -6,8 +6,7 @@ import type {
   ShoppingListSummary,
   BasicIngredients,
   ImportBatch,
-  ImportBatchList,
-  ImportSelectionList,
+  ImportedRecipeList,
   IngredientSuggestResponse,
   Me,
   PantryDetail,
@@ -40,8 +39,8 @@ export const queryKeys = {
   recipeList: (search: string) => ["recipes", "list", search] as const,
   recipe: (id: string, versionId?: string) => ["recipes", "detail", id, versionId ?? "current"] as const,
   favorites: ["recipes", "favorites"] as const,
+  importedRecipes: ["recipes", "imported"] as const,
   imports: ["imports"] as const,
-  importSelections: ["imports", "selections"] as const,
   importBatch: (id: string) => ["imports", "batch", id] as const,
   draft: (id: string) => ["drafts", id] as const,
   search: ["search"] as const,
@@ -128,15 +127,10 @@ export const favoritesQuery = queryOptions({
   queryFn: ({ signal }) => api<RecipeList>("/favorites", { signal }),
 });
 
-export const importSelectionsQuery = queryOptions({
-  queryKey: queryKeys.importSelections,
-  queryFn: ({ signal }) => api<ImportSelectionList>("/recipe-imports/selections", { signal }),
-  staleTime: 5 * 60_000,
-});
-
-export const importBatchesQuery = queryOptions({
-  queryKey: queryKeys.imports,
-  queryFn: ({ signal }) => api<ImportBatchList>("/recipe-imports", { signal }),
+/** The account's last imported recipes («Importa»): under "recipes", so saving or deleting one refreshes it. */
+export const importedRecipesQuery = queryOptions({
+  queryKey: queryKeys.importedRecipes,
+  queryFn: ({ signal }) => api<ImportedRecipeList>("/recipe-imports/recipes?limit=3", { signal }),
 });
 
 /**
