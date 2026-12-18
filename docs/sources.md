@@ -11,17 +11,19 @@ per presunzione.
 
 - Stato: **enabled**. Nessun recupero di rete.
 - Permessi: salvataggio e pubblicazione dei contenuti scritti dagli utenti stessi; la visibilità
-  resta quella della singola ricetta (privata per default).
+  resta quella della singola ricetta: privata per default, pubblica se chi la scrive spegne
+  l'interruttore «Privata» (decisione della proprietaria del 18/12/2026, `docs/decisions.md`).
 
 ### giallozafferano
 
-- Stato: **enabled** dal 16/12/2026, solo `fetchAllowed` e `storePrivateAllowed`.
-  `publishMetadataAllowed`, `publishContentAllowed`, `sendToAIAllowed` e le immagini restano
-  `false`. Parser `jsonld-1`.
+- Stato: **enabled** dal 16/12/2026 (`fetchAllowed`, `storePrivateAllowed`). Dal 18/12/2026
+  anche `publishMetadataAllowed`, `publishInstructionsAllowed` e `publishImagesAllowed` (la foto
+  solo come link alla fonte, vedi sotto). `sendToAIAllowed` resta `false`. Parser `jsonld-1`.
 - Host ammessi: `www.giallozafferano.it`, `ricette.giallozafferano.it`.
 - Evidenza: le condizioni consultate nella stesura della specifica contengono limiti alla
   riproduzione/pubblicazione e una clausola sull'estrazione per sistemi AI (spec §8.2, [S03]).
-  Per questo nulla di importato viene pubblicato o mandato a modelli AI.
+  Per questo, fino al 18/12/2026, nulla di importato veniva pubblicato; nulla viene mandato a
+  modelli AI.
 - `robots.txt` (letto il 16/12/2026): per `User-agent: *` le pagine ricetta non sono escluse (sono
   esclusi percorsi come `/ricerca/` e `/ingredienti/`); gli agenti di Anthropic (`ClaudeBot`,
   `Claude-Web`, `anthropic-ai`) sono invece esclusi del tutto. Per questo l'agente che ha
@@ -30,6 +32,14 @@ per presunzione.
 - Decisione della proprietaria (16/12/2026): uso **privato**, lei e qualche amico. Le ricette si
   importano su richiesta dell'utente, restano private, con link e autore della fonte sempre
   visibili; le foto sono solo linkate, mai ricopiate.
+- **Decisione esplicita della proprietaria del 18/12/2026**, presa dopo che le è stato detto che
+  le condizioni di GialloZafferano limitano la riproduzione e la ripubblicazione dei contenuti:
+  una ricetta importata e salvata è **pubblica**, anche per chi non ha un account. Titolo,
+  ingredienti e passaggi li leggono tutti, sempre con «Da GialloZafferano · autore · ricetta
+  originale» e il link alla pagina. La foto è solo l'indirizzo dell'immagine sul sito di origine
+  (`imageUrl`), caricata dal browser di chi guarda: **mai scaricata né ricopiata** sui nostri
+  server. Una sola ricetta pubblica per pagina (URL canonico); chi l'ha importata la può
+  modificare o eliminare, gli altri no. Dettagli in `docs/decisions.md` («Ricette pubbliche»).
 - Come scarichiamo: una pagina per richiesta dell'utente, User-Agent
   `BohFame/0.2 (ricettario privato; importa una ricetta su richiesta del suo utente)`, al massimo
   6 richieste al minuto, timeout 10 s, massimo 5 MB, massimo 3 redirect sugli host ammessi.
@@ -43,8 +53,9 @@ per presunzione.
 
 ### tiktok — Video TikTok (solo oEmbed pubblico)
 
-- Stato: **enabled** dal 17/12/2026, solo `fetchAllowed` e `storePrivateAllowed`.
-  `sendToAIAllowed`, pubblicazione e immagini restano `false`. Parser `tiktok-oembed-1`.
+- Stato: **enabled** dal 17/12/2026 (`fetchAllowed`, `storePrivateAllowed`). Dal 18/12/2026
+  anche `publishMetadataAllowed`, `publishInstructionsAllowed` e `publishImagesAllowed` (solo
+  link, vedi «Diritti»). `sendToAIAllowed` resta `false`. Parser `tiktok-oembed-1`.
 - Host ammessi: `www.tiktok.com`, `tiktok.com`, `m.tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`.
 - Cosa leggiamo: **solo** `https://www.tiktok.com/oembed?url=<link del video>`, l'endpoint
   pubblico pensato per incorporare i video in altri siti. Dalla risposta usiamo `title` (la
@@ -77,9 +88,14 @@ per presunzione.
   6 richieste al minuto, timeout 10 s, massimo 256 KB per risposta. Un 400/404 dall'oEmbed vuol
   dire video privato, rimosso o link sbagliato («Questo video non è disponibile…»); 401/403
   fermano l'elemento senza nuovi tentativi; 429 rispetta `Retry-After`.
-- Diritti: la ricetta salvata è **privata**, con «Da TikTok · @autore · video originale» e il
-  link sempre visibili; nulla viene pubblicato. La didascalia resta nella bozza (per confronto)
-  e nella provenienza della ricetta, visibile solo a chi l'ha importata.
+- Diritti: fino al 18/12/2026 la ricetta salvata era **privata**. **Decisione esplicita della
+  proprietaria del 18/12/2026** (la stessa presa per GialloZafferano, dopo che le è stato detto
+  che le condizioni di quel sito limitano riproduzione e ripubblicazione): la ricetta salvata è
+  **pubblica**, anche per chi non ha un account, con «Da TikTok · @autore · video originale» e
+  il link al video sempre visibili. Video, audio e miniatura non vengono mai scaricati né
+  ricopiati (la miniatura non viene nemmeno salvata). Una sola ricetta pubblica per video; solo
+  chi l'ha importata la modifica o la elimina. La didascalia intera resta nella bozza (per
+  confronto) e nella provenienza della ricetta, che l'API non mostra a nessuno.
 - AI: **spenta**. Si accende solo con `ANTHROPIC_API_KEY` nell'ambiente **e** `sendToAIAllowed:
   true` in questa voce del registro (procedura nel README, «Importare da TikTok e lettura con
   l'AI»). Anche allora si manda al modello solo il testo della didascalia, e solo quando la
