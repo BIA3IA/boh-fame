@@ -1,7 +1,8 @@
 /**
- * Controlled randomness (spec §13.5): a seeded draw among candidates that
- * already passed every constraint. The seed makes the same request repeatable;
- * the history keeps recent proposals out while alternatives remain.
+ * Controlled randomness (spec §13.5, adapted: docs/decisions.md «Sorprendimi personale e senza
+ * fine»). A seeded draw among candidates that already passed every constraint: the seed makes
+ * the same request repeatable, the history keeps recent proposals out while fresh ones remain,
+ * and when they run out a new round starts by itself instead of a dead end.
  */
 
 /** FNV-1a: a short stable hash of the seed text. */
@@ -14,7 +15,7 @@ function hash(text: string): number {
   return h >>> 0;
 }
 
-/** mulberry32: tiny deterministic PRNG, enough for shuffling a few hundred ids. */
+/** mulberry32: tiny deterministic PRNG, enough for drawing among a few hundred ids. */
 function rng(seed: number): () => number {
   let a = seed;
   return () => {
@@ -31,37 +32,119 @@ export interface SurpriseCandidate {
   category: string | null;
 }
 
-export interface SurpriseResult<T> {
+export interface ProposalHistory {
+  /** Ids already proposed in this round (oldest first). */
+  exclude: readonly string[];
+  /** Ids on screen now: a new round avoids them, so the next page always changes. */
+  onScreen: readonly string[];
+}
+
+export interface RoundResult<T> {
   picked: T[];
-  /** Fewer fresh candidates than requested: the pool is used up (spec §13.5). */
-  exhausted: boolean;
+  /**
+   * Fewer fresh candidates than requested were left: the page shows the last fresh ones and
+   * then starts a new round, which forgets the history except what is on screen now.
+   */
+  newRound: boolean;
+  /** How many candidates can come out at all (the pool the rounds go through). */
+  poolSize: number;
 }
 
 /**
- * Draw `count` candidates not in `exclude`. Variety by category comes after
- * the constraints: it only reorders compatible candidates, it never brings in
- * one that failed a filter or the budget.
+ * Endless proposals over any order. `order(items, n, before)` returns the first `n` of `items`
+ * in the wanted order (ranked, or a seeded draw), knowing the ones already on the page
+ * (`before`, for variety). Fresh candidates come first; when fewer than `count` are left, the
+ * page is completed from a new round that skips the ones on screen, and if that is not enough
+ * either, from the ones on screen. So a page is full whenever the pool is, and it always
+ * changes by at least one card: small pools (four to six) mix instead of alternating between
+ * the same two pages.
  */
-export function pickSurprise<T extends SurpriseCandidate>(candidates: readonly T[], seed: string, exclude: readonly string[], count: number): SurpriseResult<T> {
-  const excluded = new Set(exclude);
+export function takeEndless<T extends { id: string }>(
+  pool: readonly T[],
+  history: ProposalHistory,
+  count: number,
+  order: (items: T[], n: number, before: readonly T[]) => T[],
+): RoundResult<T> {
+  const poolSize = pool.length;
+  const seen = new Set([...history.exclude, ...history.onScreen]);
+  const fresh = pool.filter((c) => !seen.has(c.id));
+  if (fresh.length >= count) return { picked: order(fresh, count, []), newRound: false, poolSize };
+  // No candidate of the pool was excluded (a pool smaller than a page, first page): no restart.
+  if (fresh.length === pool.length) return { picked: order(fresh, count, []), newRound: false, poolSize };
+  const picked = order(fresh, fresh.length, []);
+  const onScreen = new Set(history.onScreen);
+  // A big pool starts the new round away from what is on screen. A small one (two pages or
+  // less) can't: with six, the other three would be the only choice and the same two pages
+  // would alternate forever. There the new round draws from all of them, and only an
+  // identical page is refused.
+  const small = pool.length <= 2 * count;
+  const restart = pool.filter((c) => !picked.includes(c) && (small || !onScreen.has(c.id)));
+  picked.push(...order(restart, count - picked.length, picked));
+  if (picked.length < count) {
+    const back = pool.filter((c) => onScreen.has(c.id) && !picked.includes(c));
+    picked.push(...order(back, count - picked.length, picked));
+  }
+  const offScreen = pool.filter((c) => !onScreen.has(c.id) && !picked.includes(c));
+  if (picked.length > 0 && picked.every((c) => onScreen.has(c.id)) && offScreen.length > 0) {
+    const kept = picked.slice(0, -1);
+    picked.splice(0, picked.length, ...kept, ...order(offScreen, 1, kept));
+  }
+  return { picked, newRound: true, poolSize };
+}
+
+/**
+ * The first `n` of `items` by a weighted, seeded draw, then variety by category: among the
+ * drawn order, one per category first, the rest after. Weighted sampling without replacement
+ * by Efraimidis–Spirakis keys (−ln u / w, smallest first): equal weights are a uniform shuffle.
+ * A weight of 0 or less never comes out.
+ */
+function drawOrder<T extends SurpriseCandidate>(items: readonly T[], n: number, random: () => number, weightOf: (c: T) => number, before: readonly T[] = []): T[] {
   // Sort first so the draw does not depend on the order the database returned.
-  const pool = [...candidates].filter((c) => !excluded.has(c.id)).sort((a, b) => a.id.localeCompare(b.id));
-  const random = rng(hash(`${seed}:${[...excluded].sort().join(",")}`));
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j]!, pool[i]!];
+  const sorted = [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const keyed: Array<{ c: T; key: number }> = [];
+  for (const c of sorted) {
+    const u = random();
+    const w = weightOf(c);
+    if (!(w > 0)) continue;
+    keyed.push({ c, key: -Math.log(1 - u) / w });
   }
+  keyed.sort((a, b) => a.key - b.key || (a.c.id < b.c.id ? -1 : 1));
+  const drawn = keyed.map((k) => k.c);
   const picked: T[] = [];
-  const seen = new Set<string | null>();
-  for (const c of pool) {
-    if (picked.length >= count) break;
-    if (c.category !== null && seen.has(c.category)) continue;
+  // Categories already on the page (the end of the old round) count for variety too.
+  const categories = new Set<string | null>(before.map((c) => c.category));
+  for (const c of drawn) {
+    if (picked.length >= n) break;
+    if (c.category !== null && categories.has(c.category)) continue;
     picked.push(c);
-    seen.add(c.category);
+    categories.add(c.category);
   }
-  for (const c of pool) {
-    if (picked.length >= count) break;
+  for (const c of drawn) {
+    if (picked.length >= n) break;
     if (!picked.includes(c)) picked.push(c);
   }
-  return { picked, exhausted: pool.length <= count };
+  return picked;
+}
+
+/**
+ * Sorprendimi: `count` candidates drawn with `weightOf` (1 for everybody when omitted: the
+ * guests' uniform draw), never forever out of ideas. Variety by category comes after the
+ * constraints: it only reorders compatible candidates, it never brings in one that failed a
+ * filter or the budget. Candidates with weight 0 («non rifarei») are left out entirely.
+ */
+export function pickSurprise<T extends SurpriseCandidate>(
+  candidates: readonly T[],
+  seed: string,
+  history: ProposalHistory,
+  count: number,
+  weightOf: (c: T) => number = () => 1,
+): RoundResult<T> {
+  const pool = candidates.filter((c) => weightOf(c) > 0);
+  const random = rng(hash(`${seed}:${[...history.exclude].sort().join(",")}:${[...history.onScreen].sort().join(",")}`));
+  return takeEndless(pool, history, count, (items, n, before) => drawOrder(items, n, random, weightOf, before));
+}
+
+/** «Altre idee»: the next ones in the ranked order, endless like Sorprendimi. */
+export function nextRanked<T extends { id: string }>(ranked: readonly T[], history: ProposalHistory, count: number): RoundResult<T> {
+  return takeEndless(ranked, history, count, (items, n) => items.slice(0, n));
 }
