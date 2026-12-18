@@ -36,7 +36,7 @@ export function ContextSummary() {
     places.pantryName
       ? { text: `dispensa «${places.pantryName}»` }
       : access === "account" && places.ready
-        ? { text: "Aggiungi la dispensa", to: "/dispense" }
+        ? { text: places.pantries.length > 0 ? "Scegli la dispensa" : "Aggiungi la dispensa", to: "/dispense" }
         : { text: "senza dispensa" },
     places.storeName ? { text: `prezzi di ${places.storeName}` } : places.ready ? { text: "Scegli un negozio", to: "/negozi" } : { text: "nessun negozio" },
     ...(ctx.budget ? [{ text: `${euro(ctx.budget.cents)}${ctx.budget.mode === "per_person" ? " a persona" : " in tutto"}` }] : []),

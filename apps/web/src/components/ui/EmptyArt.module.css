@@ -103,6 +103,7 @@
   .spark {
     animation-name: spark;
     animation-duration: 1.4s;
+    animation-fill-mode: backwards;
   }
 
   .lidJump {
@@ -113,6 +114,7 @@
   .steam {
     animation-name: steam;
     animation-duration: 2s;
+    animation-fill-mode: backwards;
   }
 
   .look {

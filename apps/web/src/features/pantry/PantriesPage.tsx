@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PantrySummary } from "@boh/contracts";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { Refrigerator } from "lucide-react";
+import { Plus, Refrigerator } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
@@ -81,7 +81,8 @@ function PantriesPageContent() {
   const navigate = useNavigate();
   // A new pantry opens straight away, and the first one is the one the shopping uses.
   const opened = (p: PantrySummary) => {
-    if (!activeId) setActiveId(p.id);
+    // The saved id is per browser: it can belong to a deleted pantry or to someone signed out.
+    if (!pantries.data?.some((x) => x.id === activeId)) setActiveId(p.id);
     void navigate(`/dispense/${p.id}`);
   };
 
@@ -119,7 +120,9 @@ function PantriesPageContent() {
             ))}
           </ul>
           <details className={styles.morePantries}>
-            <summary>Cucini anche altrove? Aggiungi un'altra dispensa</summary>
+            <summary>
+              <Icon as={Plus} size={18} /> Cucini anche altrove? Aggiungi un'altra dispensa
+            </summary>
             <NewPantryForm first={false} onCreated={opened} />
           </details>
         </>

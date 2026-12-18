@@ -46,6 +46,7 @@
 }
 
 .summaryAdd {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -54,6 +55,13 @@
   border-radius: var(--radius-pill);
   color: var(--accent);
   text-decoration: none;
+}
+
+/* The pill stays as tall as the others; the tap area reaches 44 px. */
+.summaryAdd::after {
+  content: "";
+  position: absolute;
+  inset: -7px -2px;
 }
 
 .summaryAdd:hover {

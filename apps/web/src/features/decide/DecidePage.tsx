@@ -261,9 +261,10 @@ export function DecidePage() {
             ) : data.indicative.length === 0 ? (
               <Relaxations ctx={ctx} presets={presets} update={update} setPresets={setPresets} />
             ) : (
-              <Empty title="Nessuna ricetta rispetta di sicuro tutti i vincoli" art="search">
-                <p>Qui sotto ce ne sono alcune che potrebbero andare: controlla cosa non sappiamo.</p>
-              </Empty>
+              <p className={styles.hint} role="status">
+                <strong>Nessuna ricetta rispetta di sicuro tutti i vincoli.</strong> Qui sotto ce ne sono alcune che potrebbero
+                andare: controlla cosa non sappiamo.
+              </p>
             )}
 
             {data.poolExhausted && shown.length > 0 ? (

@@ -65,6 +65,11 @@ function AddLotForm({ pantry }: { pantry: PantryDetail }) {
   const [unit, setUnit] = useState<Unit>("g");
   const [expiresOn, setExpiresOn] = useState("");
   const [pickerKey, setPickerKey] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
+  // After an add the button that had focus is gone: the next ingredient starts from the search.
+  useEffect(() => {
+    if (pickerKey > 0) formRef.current?.querySelector("input")?.focus();
+  }, [pickerKey]);
   const [tried, setTried] = useState(false);
   const intentKey = useRef(newIdempotencyKey());
   const radioName = useId();
@@ -102,7 +107,7 @@ function AddLotForm({ pantry }: { pantry: PantryDetail }) {
   };
 
   return (
-    <form className={styles.addForm} onSubmit={onSubmit} noValidate aria-label="Aggiungi un ingrediente">
+    <form ref={formRef} className={styles.addForm} onSubmit={onSubmit} noValidate aria-label="Aggiungi un ingrediente">
       <IngredientPicker key={pickerKey} label="Cerca un ingrediente" value={ingredient} onChange={setIngredient} required />
       {tried && !ingredient ? <p className={f.error}>Scegli un ingrediente dall'elenco.</p> : null}
       {/* How much and until when only matter once you've picked what. */}

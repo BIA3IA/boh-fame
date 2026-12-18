@@ -8,12 +8,13 @@ import styles from "./MovingIcons.module.css";
  * asked for the logo and the recipe drawings; with reduced motion they stay still.
  * Decorative: the text next to them carries the meaning.
  */
-type MovingIconProps = { size?: number; className?: string };
+/** `still`: the drawing without motion, for lists where a row each would make the page busy. */
+type MovingIconProps = { size?: number; className?: string; still?: boolean };
 
-function Frame({ size = 24, className, children }: MovingIconProps & { children: ReactNode }) {
+function Frame({ size = 24, className, still, children }: MovingIconProps & { children: ReactNode }) {
   return (
     <svg
-      className={[styles.icon, className].filter(Boolean).join(" ")}
+      className={[styles.icon, still ? styles.still : null, className].filter(Boolean).join(" ")}
       width={size}
       height={size}
       viewBox="0 0 24 24"

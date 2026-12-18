@@ -196,7 +196,7 @@ function MyRooms() {
         {[...open, ...past].map((r) => (
           <li key={r.id} className={styles.roomItem} data-finished={r.state === "closed" || r.state === "expired" ? "true" : undefined}>
             <span className={styles.roomIcon} aria-hidden="true" data-mode={r.mode}>
-              <ModeIcon mode={r.mode} size={22} />
+              <ModeIcon mode={r.mode} size={22} still />
             </span>
             <span className={styles.roomItemBody}>
               <Link to={`/gruppi/${r.id}`} className={styles.roomLink}>
