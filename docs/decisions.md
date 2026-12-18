@@ -1284,3 +1284,21 @@ dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un v
   del marchio (parole in melanzana, punteggiatura in zucca, `Phrase` in
   `components/ui/Logo.tsx`). Per ora solo nella card «Com'è andata?»: il chip così così si legge
   «Kind of» e il sottotitolo è «I mean, dicci tu.». Lo storico continua a dire «Così così».
+
+## Codice a barre: progetto (18/12/2026)
+
+Il progetto della lettura dei codici a barre (issue #42) è in
+[`algoritmi/codice-a-barre.md`](algoritmi/codice-a-barre.md). Tre scelte, delegate dalla
+proprietaria e motivate lì («Decisioni»), tutte **decise su delega della proprietaria, 18/12/2026,
+si può cambiare**:
+
+- **iPhone e Android**: si usa il lettore del browser dove c'è (Chrome su Android) e altrimenti una
+  libreria WebAssembly (`barcode-detector` con `zxing-wasm`), caricata solo quando si preme
+  «Scansiona». Il numero si può sempre scrivere a mano, e al server arriva solo il numero.
+- **Open Food Facts** va bene per nomi e quantità dei prodotti, non per i prezzi, con
+  l'attribuzione ODbL su ogni prodotto e una cache nostra (30 giorni i trovati, 7 i non trovati,
+  al massimo 10 richieste al minuto). Prima di accenderla va in [`sources.md`](sources.md).
+- **Nessun contributo a Open Food Facts** nella prima versione: un codice sconosciuto diventa un
+  prodotto privato di chi l'ha scansionato.
+
+Non c'è ancora codice: l'ordine dei lavori è nell'appendice del documento.
