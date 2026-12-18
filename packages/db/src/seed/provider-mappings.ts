@@ -19,6 +19,8 @@ export const ProviderMappingFile = z.object({
   mappings: z.array(
     z.object({
       gtin: z.string().regex(/^[0-9]{8,14}$/),
+      /** The provider's own product code, for providers that fetch by it (Esselunga). */
+      externalCode: z.string().regex(/^[0-9A-Za-z_-]{1,32}$/).optional(),
       ingredient: z.string(),
       status: z.enum(["approved", "candidate", "rejected"]),
       name: z.string().min(1).max(160),
@@ -61,6 +63,7 @@ export async function applyProviderMappings(db: Database, data: ProviderMappingF
     const row = {
       providerId: provider.id,
       gtin: m.gtin,
+      externalCode: m.externalCode ?? null,
       ingredientId,
       status: m.status,
       name: m.name,

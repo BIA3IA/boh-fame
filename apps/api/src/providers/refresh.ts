@@ -39,6 +39,7 @@ const RefreshPolicy = z.object({
     z.discriminatedUnion("kind", [
       z.object({ key: z.string(), label: z.string(), kind: z.literal("city"), city: z.string(), countryCode: z.string() }),
       z.object({ key: z.string(), label: z.string(), kind: z.literal("nearby"), lat: z.number(), lon: z.number(), radiusKm: z.number().positive().max(100) }),
+      z.object({ key: z.string(), label: z.string(), kind: z.literal("online") }),
     ]),
   ),
 });
@@ -87,7 +88,7 @@ export async function approvedMappings(db: Database, providerId: string) {
     .where(and(eq(s.providerProductMappings.providerId, providerId), eq(s.providerProductMappings.status, "approved")))
     .orderBy(s.providerProductMappings.gtin);
   const version = createHash("sha256")
-    .update(rows.map((r) => `${r.gtin}:${r.ingredientId}:${r.usableQuantity}:${r.usableUnit}`).join("|"))
+    .update(rows.map((r) => `${r.externalCode ?? r.gtin}:${r.ingredientId}:${r.usableQuantity}:${r.usableUnit}`).join("|"))
     .digest("hex")
     .slice(0, 12);
   return { rows, version };
@@ -97,17 +98,19 @@ export async function approvedMappings(db: Database, providerId: string) {
  * Applies the reviewed mappings to the public catalog: a product per approved
  * code with its approved ingredient match; a code no longer approved loses its
  * public match (its old prices stay, but no quote uses them). Idempotent.
- * Returns code → product id for approved codes.
+ * The product's provider id is the provider's own code when it has one
+ * (`externalCode`), else the barcode. Returns that id → product id for approved codes.
  */
 export async function syncMappings(db: Database, providerId: string): Promise<Map<string, string>> {
   const all = await db.select().from(s.providerProductMappings).where(eq(s.providerProductMappings.providerId, providerId));
   const out = new Map<string, string>();
   for (const m of all) {
+    const externalId = m.externalCode ?? m.gtin;
     if (m.status !== "approved") {
       const [p] = await db
         .select({ id: s.products.id })
         .from(s.products)
-        .where(and(eq(s.products.providerId, providerId), eq(s.products.externalId, m.gtin)));
+        .where(and(eq(s.products.providerId, providerId), eq(s.products.externalId, externalId)));
       if (p) await db.delete(s.productMatches).where(and(eq(s.productMatches.productId, p.id), isNull(s.productMatches.ownerPrincipalId)));
       continue;
     }
@@ -121,7 +124,7 @@ export async function syncMappings(db: Database, providerId: string): Promise<Ma
     };
     const [product] = await db
       .insert(s.products)
-      .values({ ...values, providerId, externalId: m.gtin, gtin: m.gtin, scope: "public", ownerPrincipalId: null })
+      .values({ ...values, providerId, externalId, gtin: m.gtin, scope: "public", ownerPrincipalId: null })
       .onConflictDoUpdate({
         target: [s.products.providerId, s.products.externalId],
         targetWhere: sql`${s.products.externalId} is not null`,
@@ -129,7 +132,7 @@ export async function syncMappings(db: Database, providerId: string): Promise<Ma
       })
       .returning({ id: s.products.id });
     const productId = product!.id;
-    out.set(m.gtin, productId);
+    out.set(externalId, productId);
     await db
       .delete(s.productMatches)
       .where(and(eq(s.productMatches.productId, productId), isNull(s.productMatches.ownerPrincipalId), ne(s.productMatches.ingredientId, m.ingredientId)));
@@ -137,6 +140,17 @@ export async function syncMappings(db: Database, providerId: string): Promise<Ma
       .insert(s.productMatches)
       .values({ productId, ingredientId: m.ingredientId, status: "approved", scope: "public", ownerPrincipalId: null })
       .onConflictDoNothing();
+  }
+  // A product whose provider code is no longer approved (the mapping row changed its code)
+  // loses its public match too, so one ingredient never counts an outdated product.
+  const stale = await db
+    .select({ id: s.products.id, externalId: s.products.externalId })
+    .from(s.products)
+    .where(and(eq(s.products.providerId, providerId), eq(s.products.scope, "public")));
+  for (const p of stale) {
+    if (p.externalId && !out.has(p.externalId)) {
+      await db.delete(s.productMatches).where(and(eq(s.productMatches.productId, p.id), isNull(s.productMatches.ownerPrincipalId)));
+    }
   }
   return out;
 }
@@ -167,8 +181,9 @@ export async function upsertPlace(db: Database, providerId: string, areaLabel: s
         providerId,
         storeId: st!.id,
         area: areaLabel,
-        channel: "physical",
-        fulfillment: "in_store",
+        channel: place.channel ?? "physical",
+        // An online shop delivers or lets you pick up: which one is not known here.
+        fulfillment: place.channel === "online" ? null : "in_store",
         scope: "public",
         dataMode: "provider",
         externalId: place.externalId,
@@ -179,9 +194,14 @@ export async function upsertPlace(db: Database, providerId: string, areaLabel: s
 }
 
 function areaQuery(area: ProviderRefreshPolicy["areas"][number], limit: number): AreaQuery {
-  return area.kind === "city"
-    ? { kind: "city", city: area.city, countryCode: area.countryCode, limit }
-    : { kind: "nearby", lat: area.lat, lon: area.lon, radiusKm: area.radiusKm, limit };
+  switch (area.kind) {
+    case "city":
+      return { kind: "city", city: area.city, countryCode: area.countryCode, limit };
+    case "nearby":
+      return { kind: "nearby", lat: area.lat, lon: area.lon, radiusKm: area.radiusKm, limit };
+    case "online":
+      return { kind: "online", limit };
+  }
 }
 
 export function createRefreshHandlers(deps: RefreshDeps): Record<string, JobHandler> {
@@ -301,16 +321,17 @@ export function createRefreshHandlers(deps: RefreshDeps): Record<string, JobHand
             currency: "EUR",
             usableQuantity: product.usableQuantity,
             usableUnit: product.usableUnit,
-            // Only the day is known: age it from the start of that day in Rome (spec §11.7).
-            // fetchedAt never makes an old price look fresh.
-            observedAt: zonedStartOfDay(o.observedOn),
-            observedAtPrecision: "date",
+            // The provider's instant when it has one; otherwise only the day is known, so the
+            // price ages from the start of that day in Rome (spec §11.7). fetchedAt never makes
+            // an old price look fresh.
+            observedAt: o.observedAt ? new Date(o.observedAt) : zonedStartOfDay(o.observedOn),
+            observedAtPrecision: o.observedAt ? "instant" : "date",
             fetchedAt: at,
             sourceType: "provider",
             sourceUrl: o.sourceUrl,
             providerId: row.id,
             promotion: o.promotion,
-            availability: "unknown",
+            availability: o.availability ?? "unknown",
             externalId: o.externalId,
             provenance: o.provenance,
           })
@@ -319,6 +340,12 @@ export function createRefreshHandlers(deps: RefreshDeps): Record<string, JobHand
         inserted += rows.length;
       }
       await deps.db.update(s.priceProviders).set({ lastSuccessAt: at, updatedAt: at }).where(eq(s.priceProviders.id, row.id));
+      // The adapter ran out of its time budget (job lease): run again shortly for the rest.
+      // It only says so after reading something new, so this cannot loop without progress.
+      if (result.more) {
+        log?.info("refresh_place_continues", { provider: row.key, contextId: ctx.id, jobId: job.id, inserted });
+        return { kind: "defer", until: new Date(now().getTime() + 60_000) };
+      }
       log?.info("refresh_place", {
         provider: row.key,
         contextId: ctx.id,

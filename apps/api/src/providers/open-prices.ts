@@ -255,6 +255,7 @@ export class OpenPricesProvider implements PriceProvider {
   }
 
   async listContexts(area: AreaQuery): Promise<AdapterResult<ProviderLocation[]>> {
+    if (area.kind === "online") return { status: "unsupported", data: null, provenance: this.provenance(null), limits: ["Open Prices non ha negozi online."] };
     const size = String(Math.min(Math.max(area.limit * 2, 10), 100));
     let url: URL;
     if (area.kind === "city") {

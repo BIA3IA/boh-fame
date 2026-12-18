@@ -1,4 +1,4 @@
-import type { Promotion } from "@boh/contracts";
+import type { Availability, Promotion } from "@boh/contracts";
 
 /**
  * Adapter contracts (spec §20.8). Adapters never write public recipes and
@@ -33,6 +33,11 @@ export interface AdapterResult<T> {
   provenance: Provenance;
   limits: string[];
   failure?: ProviderFailure;
+  /**
+   * The call stopped early to stay within its time budget and can be called
+   * again to continue (already-read items come from the adapter's cache).
+   */
+  more?: boolean;
 }
 
 export interface RecipeDraftExtract {
@@ -53,9 +58,14 @@ export interface RecipeProvider {
   extract(url: URL): Promise<AdapterResult<RecipeDraftExtract[]>>;
 }
 
-/** A physical place where the provider has prices: becomes a public sales context. */
+/**
+ * A place where the provider has prices: becomes a public sales context. A
+ * physical shop by default; an online shop's area has `channel: "online"`.
+ */
 export interface ProviderLocation {
   externalId: string;
+  /** Default "physical" (a shop on a map). */
+  channel?: "physical" | "online";
   name: string;
   brand: string | null;
   city: string | null;
@@ -71,16 +81,27 @@ export interface ProviderObservation {
   productCode: string;
   /** Regular price of the selling unit, integer cents, EUR. */
   priceCents: number;
-  /** Day of the observation (YYYY-MM-DD): providers here know the date, not the time. */
+  /** Day of the observation (YYYY-MM-DD) in Rome. */
   observedOn: string;
-  /** Observed discount; never modelled (its end is unknown), so it never lowers a total. */
+  /**
+   * The instant, when the provider shows the price live (an online shop read at
+   * that moment). Absent: only the day is known (spec §11.7).
+   */
+  observedAt?: string;
+  /** Stock as the provider states it; absent means unknown (spec §11.3). */
+  availability?: Availability;
+  /**
+   * The provider's discount. It lowers a total only when `modeled` (known kind,
+   * dates and conditions, spec §12.6); Open Prices discounts never are.
+   */
   promotion: Promotion | null;
   sourceUrl: string;
   provenance: Record<string, string | number | boolean | null>;
 }
 
 export interface AreaQuery {
-  kind: "city" | "nearby";
+  /** "online": the provider's online shop, whose area the provider decides. */
+  kind: "city" | "nearby" | "online";
   city?: string;
   countryCode?: string;
   lat?: number;

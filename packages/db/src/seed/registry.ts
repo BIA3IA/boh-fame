@@ -110,7 +110,9 @@ export interface PriceProviderSeed {
 /** An area a provider refresh covers: a city by name, or a circle around a point. */
 export type RefreshArea =
   | { key: string; label: string; kind: "city"; city: string; countryCode: string }
-  | { key: string; label: string; kind: "nearby"; lat: number; lon: number; radiusKm: number };
+  | { key: string; label: string; kind: "nearby"; lat: number; lon: number; radiusKm: number }
+  /** An online shop: the provider decides which store or area its prices belong to. */
+  | { key: string; label: string; kind: "online" };
 
 /**
  * Scheduled refresh of a real provider (spec §22.4). `enabled` is the registry
@@ -185,5 +187,33 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
       },
     },
     notes: "Prezzi raccolti dalla comunità Open Food Facts (licenza ODbL). Collegata ma non attiva: nelle nostre zone i dati sono ancora troppo pochi e vecchi.",
+  },
+  {
+    key: "esselunga",
+    name: "Esselunga Spesa Online",
+    adapter: "esselunga",
+    // Owner's decision of 18/12/2026 (docs/decisions.md, docs/sources.md#esselunga): the shop's
+    // internal anonymous API may be used for this private app, accepting the terms-of-use risk.
+    // NOT enabled: the spec §11.8 gate is not passed. The anonymous visit gives the prices of an
+    // unnamed default store that the site itself hides; choosing a store needs the reCAPTCHA
+    // address check, which is never automated; no 20-product comparison with the site exists.
+    status: "evaluating",
+    isDemo: false,
+    capabilities: ["contexts", "observations", "promotions"],
+    policy: {
+      freshnessMaxAgeHours: DEFAULT_FRESHNESS_HOURS,
+      refresh: {
+        enabled: false,
+        // One product page every 2 s within a job, a daily run, approved codes only.
+        rateLimitPerMinute: 30,
+        timeoutMs: 15_000,
+        // The shop's navigation answer (store and flags) is about 0.9 MB of JSON.
+        maxResponseBytes: 2 * 1024 * 1024,
+        lookbackDays: 1,
+        maxLocationsPerArea: 1,
+        areas: [{ key: "spesaonline", label: "Esselunga Spesa Online", kind: "online" }],
+      },
+    },
+    notes: "Prezzi letti dal sito Esselunga Spesa Online (area predefinita del negozio online, non un punto vendita). Collegata ma non attiva: manca il confronto a mano con il sito.",
   },
 ];

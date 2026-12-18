@@ -4,6 +4,7 @@ import { importHandlers, type ImportRuntimeOptions } from "../import/runtime.ts"
 import { SourceRateLimiter } from "../import/rate-limit.ts";
 import { SafeFetcher } from "../import/safe-fetch.ts";
 import type { Logger } from "../log.ts";
+import { ESSELUNGA_USER_AGENT } from "../providers/esselunga.ts";
 import { OPEN_PRICES_USER_AGENT } from "../providers/open-prices.ts";
 import { createRefreshHandlers, type RefreshDeps } from "../providers/refresh.ts";
 import { getPriceProvider } from "../providers/registry.ts";
@@ -23,13 +24,22 @@ export interface JobRuntimeOptions extends Omit<ImportRuntimeOptions, "config"> 
  */
 export function createJobRuntime(options: JobRuntimeOptions): JobWorker {
   const { db, config, log } = options;
-  const providerFetcher = new SafeFetcher({ userAgent: OPEN_PRICES_USER_AGENT });
+  // Each provider is told who we are with its own honest User-Agent (docs/sources.md).
+  const fetchers = {
+    "open-prices": new SafeFetcher({ userAgent: OPEN_PRICES_USER_AGENT }),
+    esselunga: new SafeFetcher({ userAgent: ESSELUNGA_USER_AGENT }),
+  };
   const providerFor: RefreshDeps["providerFor"] =
     options.providerFor ??
     ((key, policy) =>
       getPriceProvider(key, config, {
-        fetcher: providerFetcher,
-        limits: { timeoutMs: policy.timeoutMs, maxResponseBytes: policy.maxResponseBytes },
+        fetcher: key === "esselunga" ? fetchers.esselunga : fetchers["open-prices"],
+        limits: {
+          timeoutMs: policy.timeoutMs,
+          maxResponseBytes: policy.maxResponseBytes,
+          // One request per 60/rateLimitPerMinute seconds within a call.
+          minIntervalMs: Math.ceil(60_000 / policy.rateLimitPerMinute),
+        },
         now: options.now,
       }));
   return new JobWorker({

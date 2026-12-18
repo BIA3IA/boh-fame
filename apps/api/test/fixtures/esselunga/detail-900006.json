@@ -1,0 +1,30 @@
+{
+  "displayableProduct": {
+    "id": 5000006,
+    "code": "900006",
+    "companyCode": "ESS",
+    "description": "Latte prova intero 1 l",
+    "brand": "Marca Prova",
+    "price": 1.25,
+    "discountedPrice": 1.25,
+    "label": "1,25 € / l ",
+    "labelNoVat": null,
+    "imageURL": "https://images.example.invalid/900006.jpg",
+    "variableWeight": false,
+    "outOfStock": true,
+    "showPriceInFreeVisit": false,
+    "unitText": "l",
+    "unitValue": "1",
+    "quantity": 1,
+    "pezzatura": 1,
+    "intervals": [],
+    "barcode": null,
+    "sanitizeDescription": "latte-prova-intero-1-l",
+    "promotionsDetail": [],
+    "values": []
+  },
+  "informations": [],
+  "seo": {
+    "attributes": []
+  }
+}
