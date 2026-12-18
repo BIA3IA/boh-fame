@@ -96,6 +96,10 @@ export interface ProviderObservation {
    */
   promotion: Promotion | null;
   sourceUrl: string;
+  /**
+   * Stored with the price. `priceRole: "offer_only"` marks a price that is only an
+   * offer, never a base price (docs/algoritmi/spesa.md A.5); absent means a full price.
+   */
   provenance: Record<string, string | number | boolean | null>;
 }
 

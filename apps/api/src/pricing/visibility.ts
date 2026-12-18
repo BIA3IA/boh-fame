@@ -33,6 +33,19 @@ export function observationVisible(principalId: string | null): SQL {
     : isNull(s.priceObservations.ownerPrincipalId);
 }
 
+/**
+ * What a stored price is, as its adapter wrote it in `provenance.priceRole`
+ * (docs/algoritmi/spesa.md A.5): a full price, or only an offer (Penny, Eurospin,
+ * Lidl leaflets) that is never a base price. Without the key it is a full price:
+ * every source so far gives full prices.
+ */
+export type PriceRole = "full" | "offer_only";
+
+export function priceRoleIs(role: PriceRole): SQL {
+  const value = sql`${s.priceObservations.provenance} ->> 'priceRole'`;
+  return role === "full" ? sql`(${value} is null or ${value} = 'full')` : sql`${value} = 'offer_only'`;
+}
+
 /** Public products (demo ones only for demo contexts) and the caller's private ones. */
 export function productVisible(principalId: string | null, demoContext: boolean): SQL {
   const pub = demoContext
@@ -124,7 +137,7 @@ export async function contextCoverage(db: Db, contextIds: string[], principalId:
       last: sql<Date | null>`max(${s.priceObservations.observedAt})`,
     })
     .from(s.priceObservations)
-    .where(and(inArray(s.priceObservations.contextId, contextIds), observationVisible(principalId)))
+    .where(and(inArray(s.priceObservations.contextId, contextIds), observationVisible(principalId), priceRoleIs("full")))
     .groupBy(s.priceObservations.contextId);
   for (const r of rows) {
     out.set(r.contextId, { pricedProducts: r.n, lastObservedAt: r.last ? new Date(r.last).toISOString() : null });
@@ -180,14 +193,31 @@ export function toProduct(p: ProductRow, ingredientIds: string[]): Product {
   };
 }
 
-/** Latest visible observation per product in one context (DISTINCT ON). */
-export async function latestObservations(db: Db, contextId: string, productIds: string[], principalId: string | null): Promise<Map<string, ObservationRow>> {
+/**
+ * Latest visible observation per product in one context (DISTINCT ON), of one
+ * role: full prices by default, the base of every cost; offer-only prices apart,
+ * never as a base price (spesa.md A.5).
+ */
+export async function latestObservations(
+  db: Db,
+  contextId: string,
+  productIds: string[],
+  principalId: string | null,
+  role: PriceRole = "full",
+): Promise<Map<string, ObservationRow>> {
   const out = new Map<string, ObservationRow>();
   if (productIds.length === 0) return out;
   const rows = await db
     .selectDistinctOn([s.priceObservations.productId])
     .from(s.priceObservations)
-    .where(and(eq(s.priceObservations.contextId, contextId), inArray(s.priceObservations.productId, productIds), observationVisible(principalId)))
+    .where(
+      and(
+        eq(s.priceObservations.contextId, contextId),
+        inArray(s.priceObservations.productId, productIds),
+        observationVisible(principalId),
+        priceRoleIs(role),
+      ),
+    )
     .orderBy(s.priceObservations.productId, sql`${s.priceObservations.observedAt} desc`, sql`${s.priceObservations.createdAt} desc`);
   for (const r of rows) out.set(r.productId, r);
   return out;

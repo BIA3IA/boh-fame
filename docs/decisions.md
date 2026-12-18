@@ -2145,3 +2145,10 @@ Le correzioni 1, 2, 5, 6 e 7 di `docs/algoritmi/spesa.md` A.10. Le 3 (preferenze
   decidono i fabbisogni noti (almeno una), quindi non si compra più una confezione in più. Il
   fabbisogno della riga è la parte nota; il costo va ai fabbisogni noti per quello che usano e il
   resto della confezione al fabbisogno ignoto.
+- **Prezzi pieni e sole offerte si leggono separati** (A.5). Ogni prezzo salvato può dire nella
+  sua `provenance` `priceRole: "offer_only"`; senza la chiave è un prezzo pieno, come tutti quelli
+  di oggi (manuali, demo, Open Prices, Esselunga). Il prezzo di un prodotto in un negozio, la
+  copertura del negozio e l'elenco dei prodotti con un prezzo usano solo i prezzi pieni; le offerte
+  si leggono a parte (`latestObservations(…, "offer_only")`), pronte per Penny, Lidl ed Eurospin.
+  Oggi non cambia niente di visibile: nessuna fonte scrive ancora offerte sole. Unirle come
+  `promotion` al prezzo pieno e gli «offerHints» arrivano con quelle fonti.
