@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { isRouteErrorResponse, useRouteError } from "react-router";
 import { isChunkLoadError, reloadForNewVersion } from "../../lib/new-version.ts";
 import { ButtonLink } from "../../components/ui/Button.tsx";
@@ -21,7 +21,7 @@ export function NotFoundPage() {
   );
 }
 
-export function RouteError() {
+export function RouteError({ bare = false }: { bare?: boolean }) {
   const error = useRouteError();
   const newVersion = isChunkLoadError(error);
   const [reloading, setReloading] = useState(false);
@@ -34,9 +34,10 @@ export function RouteError() {
     }
     if (reloadForNewVersion(error, { storage, reload: () => window.location.reload(), now: Date.now() })) setReloading(true);
   }, [error]);
-  if (isRouteErrorResponse(error) && error.status === 404) return <NotFoundPage />;
-  if (newVersion) {
-    return (
+  let content: ReactNode;
+  if (isRouteErrorResponse(error) && error.status === 404) content = <NotFoundPage />;
+  else if (newVersion)
+    content = (
       <Reading>
         <PageHeader
           title="C'è una versione nuova"
@@ -45,11 +46,12 @@ export function RouteError() {
         <ButtonLink to="/">Torna alla home</ButtonLink>
       </Reading>
     );
-  }
-  return (
-    <Reading>
-      <PageHeader title="Qualcosa è andato storto" lead="Ricarica la pagina. Se continua, riprova tra poco." />
-      <ButtonLink to="/">Torna alla home</ButtonLink>
-    </Reading>
-  );
+  else
+    content = (
+      <Reading>
+        <PageHeader title="Qualcosa è andato storto" lead="Ricarica la pagina. Se continua, riprova tra poco." />
+        <ButtonLink to="/">Torna alla home</ButtonLink>
+      </Reading>
+    );
+  return bare ? <div className={styles.bare}>{content}</div> : content;
 }

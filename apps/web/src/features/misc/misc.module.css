@@ -16,3 +16,9 @@
 .prose h2:first-child {
   margin-top: 0;
 }
+
+/* An error that replaced the whole shell: no top bar and no page margins around it. */
+.bare {
+  padding: var(--space-6) max(var(--page-gutter), env(safe-area-inset-right)) var(--space-6)
+    max(var(--page-gutter), env(safe-area-inset-left));
+}

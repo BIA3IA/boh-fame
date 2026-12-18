@@ -166,7 +166,8 @@
 .main {
   max-width: calc(var(--page-wide) + 2 * var(--page-gutter));
   margin: 0 auto;
-  padding: var(--space-5) var(--page-gutter) calc(var(--bottom-nav-h) + var(--space-6));
+  padding: var(--space-5) max(var(--page-gutter), env(safe-area-inset-right)) calc(var(--bottom-nav-h) + var(--space-6))
+    max(var(--page-gutter), env(safe-area-inset-left));
 }
 
 /* Bottom bar on phones: opaque, the active tab marked by an orange bar on top. */
@@ -232,7 +233,10 @@
 /* The rule over the footer starts and ends where the content does: the width is the
    content's, not the content's plus the gutters. */
 .footer {
-  width: min(var(--page-wide), calc(100% - 2 * var(--page-gutter)));
+  width: min(
+    var(--page-wide),
+    calc(100% - max(var(--page-gutter), env(safe-area-inset-left)) - max(var(--page-gutter), env(safe-area-inset-right)))
+  );
   margin: var(--space-6) auto 0;
   padding: var(--space-5) 0 calc(var(--bottom-nav-h) + var(--space-5));
   border-top: 1px solid var(--border-soft);

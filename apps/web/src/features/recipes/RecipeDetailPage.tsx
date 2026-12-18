@@ -234,13 +234,6 @@ export function RecipeDetailPage() {
           </details>
         </section>
 
-        {/* Cost and shopping list: under the ingredients on phones, a full row under both
-            columns on desktop, so neither column runs on alone (docs/design.md, rule 8). */}
-        <div className={styles.buyCol}>
-          <CostPanel recipe={r} target={target} choices={choices} />
-          <ListActions recipe={r} target={target} choices={choices} />
-        </div>
-
         <section aria-labelledby="steps-title" className={styles.stepsCol}>
           <div className={styles.stepsHead}>
             <h2 id="steps-title">Procedimento</h2>
@@ -275,6 +268,14 @@ export function RecipeDetailPage() {
             </>
           )}
         </section>
+
+        {/* Cost and shopping list: after the steps in the page (and in the reading and tab
+            order, on every screen), a full row under both columns on desktop, so neither
+            column runs on alone (docs/design.md, Impaginazione). */}
+        <div className={styles.buyCol}>
+          <CostPanel recipe={r} target={target} choices={choices} />
+          <ListActions recipe={r} target={target} choices={choices} />
+        </div>
       </div>
 
       <section aria-label="Azioni" className={styles.actions}>

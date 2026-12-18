@@ -832,10 +832,12 @@ La proprietaria: «dobbiamo centrare bene le cose e disporle meglio» sugli sche
 sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
 
 - **Contenitore**: da 1120 a 1200 px (`--content-max` diventa `--page-wide`), con margini laterali
-  che crescono con lo schermo (`--page-gutter`: 16, 24, 32 px). A 1280 px e oltre i quattro preset
-  di «Boh, scegli tu» stanno in una riga sola invece di lasciarne uno da solo sotto.
+  che crescono con lo schermo (`--page-gutter`: 16, 24, 32 px). A 1280 px i quattro preset di
+  «Boh, scegli tu» ci stanno in una riga sola, con poco margine: sono pillole che vanno a capo, non
+  una griglia, quindi con un testo più grande il quarto torna sotto.
 - **Colonna di lettura**: Privacy, Fonti, Negozio e prezzi, Impostazioni, 404 ed errori, e le
-  pagine per chi ha un account viste da un ospite stanno in una colonna centrata di 720 px. Prima
+  pagine per chi ha un account viste da un ospite stanno in una colonna centrata di 720 px, con i
+  paragrafi fermi a 68 caratteri (720 px ne terrebbero circa 100). Prima
   il testo correva per 1100 px (Privacy, Fonti) o restava stretto a sinistra dentro una scheda larga
   tutta la pagina (pannelli di accesso).
 - **Piè di pagina**: il filetto sporgeva di 16 px oltre il contenuto da entrambi i lati; ora è largo
@@ -843,8 +845,14 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
 - **Pagina ricetta**: i tempi si dividono tutta la riga invece di restare a sinistra. Costo e lista
   della spesa passano dalla colonna degli ingredienti a una riga intera sotto ingredienti e
   procedimento: la colonna di sinistra non scende più da sola per mezza pagina e il costo ha lo
-  spazio per le tre cifre affiancate. Su telefono l'ordine non cambia (ingredienti, costo, lista,
-  procedimento).
+  spazio per le tre cifre affiancate. Nella pagina costo e lista vengono dopo il procedimento, così
+  l'ordine di lettura e del tasto Tab è quello che si vede; anche su telefono quindi l'ordine
+  diventa ingredienti, procedimento, costo, lista (prima il costo stava tra ingredienti e
+  procedimento). La copia della ricetta dentro una stanza non ha la riga del costo e non ne lascia
+  lo spazio vuoto.
+- **Errori**: un errore in una pagina resta dentro la barra in alto, i margini e il piè di pagina;
+  uno che rompe tutta la struttura del sito ha i suoi margini (prima stava attaccato al bordo
+  dello schermo, sul telefono).
 - **Negozio**: i prodotti vanno in due colonne sopra i 900 px, con il prezzo sempre accanto al nome.
 - **Home**: le schede del carosello si allineano ai bordi del contenuto (prima rientravano di 9 px).
 

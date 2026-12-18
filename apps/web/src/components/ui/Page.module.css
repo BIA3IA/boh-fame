@@ -20,6 +20,12 @@
   margin-inline: auto;
 }
 
+/* 720 px holds about 100 characters of body text: paragraphs stop near 68 (rule 13). */
+.reading p,
+.reading li {
+  max-width: 68ch;
+}
+
 .card {
   background: var(--surface);
   border: 1px solid var(--border);

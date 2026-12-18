@@ -62,10 +62,15 @@
 @media (min-width: 900px) {
   .layout {
     grid-template-columns: minmax(300px, 5fr) 7fr;
+    grid-template-areas: "ingredients steps";
+    align-items: start;
+  }
+
+  /* The cost row exists only on the recipe page, not on a room's copy of it. */
+  .layout:has(> .buyCol) {
     grid-template-areas:
       "ingredients steps"
       "buy buy";
-    align-items: start;
   }
 
   .ingredientsCol {
