@@ -331,7 +331,7 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
 
               <div className={styles.nav}>
                 <Button variant="secondary" size="large" onClick={() => go(index - 1)} disabled={index === 0}>
-                  ← Indietro
+                  Indietro
                 </Button>
                 {last ? (
                   <Button size="large" onClick={() => setFinished(true)}>
@@ -339,7 +339,7 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
                   </Button>
                 ) : (
                   <Button size="large" onClick={() => go(index + 1)}>
-                    Avanti →
+                    Avanti
                   </Button>
                 )}
               </div>
@@ -359,7 +359,7 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
         <div className={styles.finish}>
           {steps.length > 0 ? (
             <Button variant="secondary" onClick={() => setFinished(false)}>
-              ← Torna ai passaggi
+              Torna ai passaggi
             </Button>
           ) : null}
           <CookedPanel recipeVersionId={versionId} title={r.title} input={input} servings={servings} />

@@ -3,7 +3,7 @@ import { Icon } from "../../components/ui/Icon.tsx";
 import type { RecipeSearchRequest, RecipeSearchResponse, SearchResult } from "@boh/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Chip, ConnectionBanner } from "../../components/ui/Controls.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
@@ -283,14 +283,23 @@ export function DecidePage() {
               </p>
             )}
 
+            {data.dietaryExcludedCount > 0 ? (
+              <p className={styles.hint} role="status">
+                {data.dietaryExcludedCount === 1
+                  ? "Una ricetta non te la proponiamo: contiene qualcosa che non mangi."
+                  : `${data.dietaryExcludedCount} ricette non te le proponiamo: contengono qualcosa che non mangi.`}{" "}
+                <Link to="/impostazioni#allergie">Cambia allergie e cibi</Link>
+              </p>
+            ) : null}
+
             {data.indicative.length > 0 ? (
               <section className={styles.indicative} aria-labelledby="indicative-title">
                 <h2 id="indicative-title" className={styles.subTitle}>
                   Forse vanno bene
                 </h2>
                 <p className={styles.hint}>
-                  Rispettano i filtri, ma non possiamo dimostrare che stiano nel limite di ingredienti o nel budget. Per ciascuna ti diciamo cosa
-                  manca.
+                  Rispettano i filtri, ma non possiamo dimostrare che stiano nel limite di ingredienti, nel budget o lontane da quello che non
+                  mangi. Per ciascuna ti diciamo cosa manca.
                 </p>
                 <ul className={styles.cards}>
                   {data.indicative.map((r) => (

@@ -6,6 +6,7 @@ import {
   nextRanked,
   pickSurprise,
   rankCandidates,
+  splitByDietary,
   reasonsFor,
   surpriseWeight,
   tasteProfile,
@@ -31,9 +32,10 @@ const TASTE_DAYS = 60;
 /**
  * The principal's own cooking records of the last TASTE_DAYS days, plus every older one with a
  * feedback («non rifarei» means never, not for two months), with the main category of the
- * version cooked (first by slug, as on the cards). Only `principalId`'s rows are read.
+ * version cooked (first by slug, as on the cards). Only `principalId`'s rows are read. The
+ * taste profile of Sorprendimi and of the personal wheel's fill (routes/wheel.ts).
  */
-async function loadCooked(db: Database, principalId: string, now: Date): Promise<CookedEntry[]> {
+export async function loadCooked(db: Database, principalId: string, now: Date): Promise<CookedEntry[]> {
   const since = new Date(now.getTime() - TASTE_DAYS * 86_400_000);
   const records = await db
     .select({ recipeId: s.cookingRecords.recipeId, versionId: s.cookingRecords.recipeVersionId, feedback: s.cookingRecords.feedback, cookedAt: s.cookingRecords.cookedAt })
@@ -130,7 +132,14 @@ export const searchRoutes = new Hono<AppEnv>()
     type Cand = RankCandidate & { row: BaseRow; why: string[] };
     const strict: Cand[] = [];
     const indicative: Cand[] = [];
-    for (const row of rows) {
+    // Allergies and foods the person doesn't eat come before every other filter (spec §13.3
+    // step 2) and are never relaxed: the shared gate of search, rooms and the wheel. What we
+    // can't verify is at most indicative, never strict.
+    const gate = splitByDietary(rows, (row) => extras.dietary.get(row.versionId)?.status);
+    const dietaryExcludedCount = gate.excluded.length;
+    const toCheckRows = new Set(gate.toCheck);
+    for (const row of [...gate.propose, ...gate.toCheck]) {
+      const dietary = extras.dietary.get(row.versionId) ?? null;
       const ev = items.get(row.id)!;
       const cost = comparable.get(row.id)!;
       const cand: Cand = {
@@ -153,8 +162,10 @@ export const searchRoutes = new Hono<AppEnv>()
         why: [],
       };
       const verdict = classify(cand, options);
-      if (verdict.kind === "strict") strict.push(cand);
-      else if (verdict.kind === "indicative") indicative.push({ ...cand, why: verdict.why });
+      const toCheck = dietary && toCheckRows.has(row) ? [`Da controllare per le tue allergie: ${dietary.notes.join(" ")}`] : [];
+      if (verdict.kind === "strict" && toCheck.length === 0) strict.push(cand);
+      else if (verdict.kind === "strict") indicative.push({ ...cand, why: toCheck });
+      else if (verdict.kind === "indicative") indicative.push({ ...cand, why: [...toCheck, ...verdict.why] });
     }
 
     const rankedStrict = rankCandidates(strict, options);
@@ -187,6 +198,7 @@ export const searchRoutes = new Hono<AppEnv>()
       newRound,
       roundSize: poolSize,
       budgetUnavailable: body.budget !== null && ctx === null,
+      dietaryExcludedCount,
       mode: body.mode,
     };
     c.header("Cache-Control", "private, no-store");

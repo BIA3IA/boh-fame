@@ -28,6 +28,7 @@ function renderAt(path: string, opts: { enabled: boolean; name?: string; me: Me 
       const unauthorized = () => json({ error: { code: "SESSION_REQUIRED", message: "x", fieldErrors: {}, retryable: true, requestId: "r" } }, 401);
       if (url.endsWith("/meta")) return json({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: opts.enabled, name: opts.name ?? "PocketID" } });
       if (url.endsWith("/me")) return me ? json(me) : unauthorized();
+      if (url.endsWith("/me/dietary")) return me ? json({ allergens: [], avoidedIngredients: [] }) : unauthorized();
       if (url.endsWith("/auth/logout") && method === "POST") {
         me = null;
         return new Response(null, { status: 204 });

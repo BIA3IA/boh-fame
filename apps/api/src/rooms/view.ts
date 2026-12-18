@@ -106,6 +106,7 @@ export async function loadRoomView(db: Db, config: Config, roomId: string, princ
     constraintsSummary = {
       diet: union.diet,
       excluded: names.sort((a, b) => a.name.localeCompare(b.name, "it")),
+      allergens: union.allergens ?? [],
       membersWithConstraints: members.filter((m) => !isEmptyConstraints(constraintsOf(m))).length,
     };
   }

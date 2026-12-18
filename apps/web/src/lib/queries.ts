@@ -2,6 +2,7 @@ import type {
   AppMeta,
   CookingProgress,
   CookingRecordList,
+  DietaryProfile,
   ShoppingList,
   ShoppingListSummary,
   BasicIngredients,
@@ -50,6 +51,7 @@ export const queryKeys = {
   list: (id: string) => ["lists", id] as const,
   cookingRecords: ["cooking-records"] as const,
   progress: (versionId: string) => ["cooking-progress", versionId] as const,
+  dietary: ["me", "dietary"] as const,
 };
 
 export const metaQuery = queryOptions({
@@ -238,3 +240,16 @@ export const progressQuery = (versionId: string) =>
     },
     staleTime: Infinity,
   });
+
+/** Allergies and foods not eaten: accounts only. A visitor reads an empty profile, never an error. */
+export const dietaryQuery = queryOptions({
+  queryKey: queryKeys.dietary,
+  queryFn: async ({ signal }): Promise<DietaryProfile> => {
+    try {
+      return await api<DietaryProfile>("/me/dietary", { signal });
+    } catch (err) {
+      if (noAccount(err)) return { allergens: [], avoidedIngredients: [] };
+      throw err;
+    }
+  },
+});

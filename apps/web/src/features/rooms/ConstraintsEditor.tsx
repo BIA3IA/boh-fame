@@ -1,26 +1,29 @@
-import { DIET_LABELS, type Diet, type IngredientRef, type RoomConstraintsInput } from "@boh/contracts";
-import { useEffect, useId, useRef, useState } from "react";
-import { IngredientPicker } from "../../components/ingredients/IngredientPicker.tsx";
+import { DIET_LABELS, type Allergen, type Diet, type DietaryProfile, type IngredientRef, type RoomConstraintsInput } from "@boh/contracts";
+import { useId } from "react";
+import { AllergenChips, AvoidedIngredients } from "../../components/dietary/Dietary.tsx";
 import f from "../forms.module.css";
 import styles from "./rooms.module.css";
 
-export type ConstraintsDraft = { diet: Diet | null; excluded: IngredientRef[] };
+export type ConstraintsDraft = { diet: Diet | null; excluded: IngredientRef[]; allergens: Allergen[] };
 
-export const EMPTY_DRAFT: ConstraintsDraft = { diet: null, excluded: [] };
+export const EMPTY_DRAFT: ConstraintsDraft = { diet: null, excluded: [], allergens: [] };
 
-export const toConstraints = (d: ConstraintsDraft): RoomConstraintsInput => ({ diet: d.diet, excludedIngredientIds: d.excluded.map((i) => i.id) });
+export const toConstraints = (d: ConstraintsDraft): RoomConstraintsInput => ({ diet: d.diet, excludedIngredientIds: d.excluded.map((i) => i.id), allergens: d.allergens });
 
-export function draftOf(c: { diet: Diet | null; excludedIngredientIds: string[] }, names: Record<string, string>): ConstraintsDraft {
-  return { diet: c.diet, excluded: c.excludedIngredientIds.map((id) => ({ id, name: names[id] ?? "ingrediente" })) };
+export function draftOf(c: { diet: Diet | null; excludedIngredientIds: string[]; allergens?: Allergen[] }, names: Record<string, string>): ConstraintsDraft {
+  return { diet: c.diet, excluded: c.excludedIngredientIds.map((id) => ({ id, name: names[id] ?? "ingrediente" })), allergens: c.allergens ?? [] };
 }
 
-export const sameDraft = (a: ConstraintsDraft, b: ConstraintsDraft) =>
-  a.diet === b.diet && a.excluded.map((i) => i.id).sort().join() === b.excluded.map((i) => i.id).sort().join();
+/** A signed-in person's profile as the starting copy for a room (spec §14.2): they can still change it here. */
+export const draftFromProfile = (p: DietaryProfile): ConstraintsDraft => ({ diet: null, excluded: p.avoidedIngredients, allergens: p.allergens });
+
+const key = (d: ConstraintsDraft) => [d.diet ?? "", d.excluded.map((i) => i.id).sort().join(), [...d.allergens].sort().join()].join("|");
+export const sameDraft = (a: ConstraintsDraft, b: ConstraintsDraft) => key(a) === key(b);
 
 /**
- * Hard constraints typed in explicitly for this room (spec §14.3): nothing is
- * copied from elsewhere. In R1 they are all rigid: a dish that breaks them is
- * never proposed.
+ * Hard constraints for this room (spec §14.3): typed in here, or copied from
+ * one's own Settings when signed in. In R1 they are all rigid: a dish that
+ * breaks them is never proposed.
  */
 export function ConstraintsEditor({
   value,
@@ -28,20 +31,19 @@ export function ConstraintsEditor({
   legend,
   anyLabel = "Mangio di tutto",
   excludeLabel = "Non mangio…",
+  allergensLegend = "Allergie e intolleranze",
+  fromProfile = false,
 }: {
   value: ConstraintsDraft;
   onChange: (v: ConstraintsDraft) => void;
   legend: string;
   anyLabel?: string;
   excludeLabel?: string;
+  allergensLegend?: string;
+  /** The starting copy came from the person's Settings: say so. */
+  fromProfile?: boolean;
 }) {
   const name = useId();
-  const [pickerKey, setPickerKey] = useState(0);
-  const pickerBox = useRef<HTMLDivElement>(null);
-  // The picker is remounted empty after each choice: keep the focus in it.
-  useEffect(() => {
-    if (pickerKey > 0) pickerBox.current?.querySelector("input")?.focus();
-  }, [pickerKey]);
   const diets: Array<[Diet | null, string]> = [[null, anyLabel], ...(Object.entries(DIET_LABELS) as Array<[Diet, string]>)];
   return (
     <fieldset className={styles.constraints}>
@@ -54,31 +56,12 @@ export function ConstraintsEditor({
           </label>
         ))}
       </div>
-      <div ref={pickerBox}>
-      <IngredientPicker
-        key={pickerKey}
-        label={excludeLabel}
-        value={null}
-        onChange={(v) => {
-          if (!v) return;
-          if (!value.excluded.some((i) => i.id === v.id) && value.excluded.length < 30) onChange({ ...value, excluded: [...value.excluded, v] });
-          setPickerKey((k) => k + 1);
-        }}
-      />
-      </div>
-      {value.excluded.length > 0 ? (
-        <ul className={styles.tags} aria-label="Ingredienti esclusi">
-          {value.excluded.map((i) => (
-            <li key={i.id} className={styles.tag}>
-              {i.name}
-              <button type="button" className={styles.tagRemove} aria-label={`Togli ${i.name}`} onClick={() => onChange({ ...value, excluded: value.excluded.filter((x) => x.id !== i.id) })}>
-                ×
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <p className={f.hint}>Valgono solo in questa stanza. Gli altri non vedono chi ha messo cosa.</p>
+      <AllergenChips legend={allergensLegend} value={value.allergens} onChange={(allergens) => onChange({ ...value, allergens })} />
+      <AvoidedIngredients label={excludeLabel} value={value.excluded} onChange={(excluded) => onChange({ ...value, excluded })} />
+      <p className={f.hint}>
+        {fromProfile ? "Li abbiamo presi dalle tue impostazioni: qui valgono solo per questa stanza. " : "Valgono solo in questa stanza. "}
+        Gli altri non vedono chi ha messo cosa.
+      </p>
     </fieldset>
   );
 }

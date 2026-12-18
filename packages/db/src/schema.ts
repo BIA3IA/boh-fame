@@ -65,12 +65,32 @@ export const sessions = pgTable(
 
 export const theme = pgEnum("theme", ["system", "dark", "light"]);
 
+/** Reg. (UE) 1169/2011, allegato II; the same list as ALLERGEN_KEYS in @boh/contracts. */
+export const allergen = pgEnum("allergen", [
+  "glutine",
+  "latte",
+  "uova",
+  "frutta_a_guscio",
+  "arachidi",
+  "soia",
+  "pesce",
+  "crostacei",
+  "molluschi",
+  "sedano",
+  "senape",
+  "sesamo",
+  "solfiti",
+  "lupini",
+]);
+
 export const preferences = pgTable("preferences", {
   principalId: uuid("principal_id")
     .primaryKey()
     .references(() => principals.id, { onDelete: "cascade" }),
   locale: text("locale").notNull().default("it-IT"),
   theme: theme("theme").notNull().default("system"),
+  /** Allergies of an account (spec §9.7, §19.2 private_constraints): hard, private. */
+  allergens: allergen("allergens").array().notNull().default(sql`'{}'::allergen[]`),
   version: version(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -253,9 +273,31 @@ export const ingredients = pgTable("ingredients", {
   canonicalName: text("canonical_name").notNull(),
   baseDimension: dimension("base_dimension"),
   attributes: jsonb("attributes").notNull().default(sql`'{}'::jsonb`),
+  /**
+   * Safety metadata (spec §19.3): the allergens it contains. null = not reviewed,
+   * so unknown: a recipe with it is never "compatible" with an allergy.
+   */
+  allergens: allergen("allergens").array(),
+  /** "May contain": generic products that are often made with it (olio di semi → arachidi). */
+  mayContain: allergen("may_contain").array().notNull().default(sql`'{}'::allergen[]`),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/** Catalogue ingredients an account does not eat (spec §9.7): a hard constraint, private. */
+export const avoidedIngredients = pgTable(
+  "avoided_ingredients",
+  {
+    principalId: uuid("principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.principalId, t.ingredientId] })],
+);
 
 /**
  * Reviewed synonyms. The same alias may point to several ingredients: that is an

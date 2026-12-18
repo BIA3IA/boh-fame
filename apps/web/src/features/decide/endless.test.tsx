@@ -48,7 +48,7 @@ function result(n: number, reasons: SearchResult["reasons"] = []): SearchResult 
 }
 
 function response(results: SearchResult[], newRound: boolean, strictCount = 5): RecipeSearchResponse {
-  return { results, indicative: [], strictCount, indicativeCount: 0, candidateCount: strictCount, newRound, roundSize: strictCount, budgetUnavailable: false, mode: "pantry" };
+  return { results, indicative: [], strictCount, indicativeCount: 0, candidateCount: strictCount, newRound, roundSize: strictCount, budgetUnavailable: false, mode: "pantry", dietaryExcludedCount: 0 };
 }
 
 /** The API double: the first page, then a page that starts a new round. */
