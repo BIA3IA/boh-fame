@@ -1420,5 +1420,18 @@ contatore proprio, coda delle spunte senza rete, cancellazione e pulizia. Il cal
   sceglie, diventa amministratore.
 - **Al più 20 link validi per casa**: abbastanza per qualunque casa vera, un limite contro gli
   abusi.
+- **«Porta in casa» con una dispensa che non è della casa** (§7.4): la lista perde la dispensa e
+  anche il «già in casa» che quella dispensa copriva, e porta l'avviso `pantry_not_in_house`
+  («ricalcola»), perché le righe non comprendono ancora quello che la dispensa aveva.
+- **Il filtro d'accesso dentro la scrittura (§8.7)** c'è dove una scrittura tardiva lascerebbe un
+  nome sbagliato o sovrascriverebbe il lavoro degli altri: spunte, modifica di una riga, modifica
+  di lista e dispensa. Aggiungere o togliere una riga, i lotti, i movimenti della dispensa,
+  applicare un ricalcolo ed eliminare controllano l'accesso subito prima: una richiesta già
+  partita da chi viene tolto proprio in quell'istante può ancora arrivare, ed equivale a farla un
+  attimo prima. Accettato per ora: chiuderlo del tutto vorrebbe un lock sul membro in ogni
+  scrittura.
+- **Esportazione**: una riga aggiunta da me porta il suo testo finché nessuno l'ha cambiata (non si
+  sa chi l'ha cambiata per ultimo, quindi anche una mia modifica lo nasconde); le spunte portano il
+  nome della riga spuntata, che è della casa e che ho visto spuntandola.
 - **La migrazione è `0010_houses`**: era nata come `0009_houses`, ma `main` ha preso la `0009`
   con i negozi vicini; è stata rigenerata sopra quella, con lo stesso contenuto.
