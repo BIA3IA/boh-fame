@@ -1287,9 +1287,9 @@ dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un v
 
 ## Il motore dei consigli (18/12/2026)
 
-Progetto per l'issue #39, prima del codice: `docs/algoritmi/consigli.md`. Un solo motore per
-Sorprendimi, la home, il riempimento della ruota, il calendario e le stanze: filtri rigidi, un
-peso fatto di fattori che si moltiplicano, un'estrazione pesata con seme, a giri, con varietà, e
+Progetto per l'issue #39, prima del codice: [algoritmi/consigli.md](algoritmi/consigli.md). Un
+solo motore per Sorprendimi, la home, il riempimento della ruota, il calendario e le stanze:
+filtri rigidi, un peso fatto di fattori che si moltiplicano, un'estrazione pesata con seme, a giri, con varietà, e
 una frase sola per proposta.
 
 Le domande aperte le ha decise l'agente su delega della proprietaria, scegliendo l'opzione più
@@ -1299,6 +1299,14 @@ prudente; sono nel §12 del documento e si possono cambiare. Le due principali:
   per gli spareggi; un «non rifarei» di chiunque a tavola toglie la ricetta.
 - **Risparmio e gusti**: prima i gusti. Il costo sposta una ricetta al massimo del 10%, quindi
   conta solo tra ricette quasi alla pari, tranne con «Risparmio» acceso.
+
+Due decisioni cambiano quello che c'è oggi, quando arriverà il codice:
+
+- **Appena cucinata**: una ricetta cucinata oggi, ieri o l'altro ieri va in coda ovunque (esce
+  solo se le altre non bastano), invece di pesare ×0,15 in Sorprendimi e nella home.
+- **Il pasto**: la home propone per il pasto principale tutto il giorno, senza guardare l'ora, così
+  gli ospiti la vedono uguale dalla mattina alla sera; Sorprendimi e ruota per il prossimo pasto
+  principale.
 
 Il codice non cambia con questo documento: i passi per arrivarci senza rompere niente sono nel
 §11.
