@@ -177,6 +177,11 @@
   white-space: nowrap;
 }
 
+/* "boh" in the brand's aubergine: lilac on dark, plum on light (the owner's choice). */
+.boh {
+  color: var(--primary);
+}
+
 .comma,
 .dot {
   color: var(--accent);
