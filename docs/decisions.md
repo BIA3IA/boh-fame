@@ -780,3 +780,24 @@ senza account») e da §3.
   `sub` nuovo a ogni accesso (stessa email sintetica), così i test in parallelo non vedono i dati
   l'uno dell'altro. L'helper parte da una sessione ospite, come un visitatore vero: il limite
   sugli accessi (20 ogni 10 minuti) conta per sessione e non per indirizzo, e la suite ci sta.
+
+## Il logo è una padella e si muove (18/12/2026)
+
+- **Disegno**: nel fumetto color crema la pentola diventa una padella melanzana con tre pezzi
+  sopra (una rondella zucca, un pezzo di pasta melanzana, una foglia zucca), più il punto di
+  domanda zucca. La proprietaria l'ha scelta tra tre animazioni (pentola che bolle, padella,
+  pentola da cui saltano fuori i pezzi): «la 2 è bellissima». A 16 px (la favicon) i pezzi
+  spariscono, ma il fumetto, la padella e il «?» si leggono ancora. Stesso disegno in
+  `components/ui/Logo.tsx`, `public/favicon.svg`, `public/icon.svg` e nelle icone PNG.
+- **Movimento**: la padella fa un colpo, i pezzi saltano e girano uno dopo l'altro, il «?»
+  saltella. Dura poco più di un secondo e si ripete ogni 8 s, perché la proprietaria lo voleva
+  «a ripetizione, ogni tot». Mentre qualcosa carica si ripete ogni 1,8 s e prende il posto dei
+  tre puntini di `Loading`. Si muove solo `transform`. Con «riduci movimento» il disegno sta
+  fermo.
+- **Dove**: barra in alto, piè di pagina, stati vuoti (al posto del piatto con il «?»), pannello
+  di accesso e pagina 404 (al posto del piatto vuoto). È un'eccezione voluta alla regola 18 di
+  `docs/design.md` (niente loop decorativi), scritta lì.
+- **Come**: le keyframe nascono da un'unica sequenza in secondi, poi riportata in percentuali
+  per i due periodi (8 s e 1,8 s). Un'animazione CSS non può fare pause tra un giro e l'altro,
+  quindi la pausa è parte della keyframe. Niente JavaScript e niente timer.
+

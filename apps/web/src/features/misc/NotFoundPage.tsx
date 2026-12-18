@@ -3,13 +3,13 @@ import { isRouteErrorResponse, useRouteError } from "react-router";
 import { isChunkLoadError, reloadForNewVersion } from "../../lib/new-version.ts";
 import { ButtonLink } from "../../components/ui/Button.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
-import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
+import { LogoMark } from "../../components/ui/Logo.tsx";
 import styles from "./misc.module.css";
 
 export function NotFoundPage() {
   return (
     <>
-      <RecipeArt categories={[]} className={styles.plate} size="large" />
+      <LogoMark className={styles.mark} />
       <PageHeader title="Pagina non trovata" lead="Qui non c'è niente da mangiare. Forse il link è sbagliato o la pagina non esiste più." />
       <div className={styles.actions}>
         <ButtonLink to="/">Torna alla home</ButtonLink>

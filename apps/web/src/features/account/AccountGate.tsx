@@ -1,5 +1,6 @@
 import { type ReactNode, useId } from "react";
 import { useLocation } from "react-router";
+import { LogoMark } from "../../components/ui/Logo.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { Loading } from "../../components/ui/Status.tsx";
 import { ACCOUNT_COPY, currentReturnTo, signInHref, useAccess, useAccount, useProviderName } from "./account.ts";
@@ -21,6 +22,7 @@ export function SignInPanel({ title, children, compact = false }: { title: strin
   const Heading = compact ? "h3" : "h2";
   return (
     <section className={compact ? styles.gateCompact : styles.gate} aria-labelledby={id}>
+      {compact ? null : <LogoMark className={styles.gateMark} />}
       <Heading id={id} className={compact ? styles.gateTitleCompact : styles.panelTitle}>
         {title}
       </Heading>

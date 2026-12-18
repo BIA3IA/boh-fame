@@ -1,9 +1,7 @@
-.plate {
+.mark {
   width: 120px;
   height: 120px;
   margin-bottom: var(--space-5);
-  border-radius: 50%;
-  border: 1px solid var(--border);
 }
 
 .actions {

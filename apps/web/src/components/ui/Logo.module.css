@@ -1,8 +1,295 @@
+/* The brand mark: a speech bubble with a pan where things jump, and a "?" that hops.
+   Only transform moves (docs/design.md, Movimento). The keyframes come from one timeline of
+   about 1.3 s: "periodic" plays it every 8 s (the logo, empty states), "loop" every 1.8 s
+   (while something loads). With reduced motion the drawing stays still. */
 .mark {
   display: block;
   width: 36px;
   height: 36px;
   flex: none;
+}
+
+.mark * {
+  transform-box: view-box;
+}
+
+.pan {
+  transform-origin: 22px 33px;
+}
+
+.bit {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.q {
+  transform-origin: 41.7px 38.6px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .periodic .pan,
+  .periodic .bit,
+  .periodic .q {
+    animation: 8s ease-in-out 0.6s infinite;
+  }
+
+  .loop .pan,
+  .loop .bit,
+  .loop .q {
+    animation: 1.8s ease-in-out infinite;
+  }
+
+  .periodic .bit,
+  .loop .bit {
+    animation-timing-function: cubic-bezier(0.3, 0, 0.7, 1);
+  }
+
+  .periodic .pan {
+    animation-name: periodic-pan;
+  }
+  .periodic .bit1 {
+    animation-name: periodic-bit1;
+  }
+  .periodic .bit2 {
+    animation-name: periodic-bit2;
+  }
+  .periodic .bit3 {
+    animation-name: periodic-bit3;
+  }
+  .periodic .q {
+    animation-name: periodic-q;
+  }
+  .loop .pan {
+    animation-name: loop-pan;
+  }
+  .loop .bit1 {
+    animation-name: loop-bit1;
+  }
+  .loop .bit2 {
+    animation-name: loop-bit2;
+  }
+  .loop .bit3 {
+    animation-name: loop-bit3;
+  }
+  .loop .q {
+    animation-name: loop-q;
+  }
+}
+
+@keyframes periodic-pan {
+  0% {
+    transform: none;
+  }
+  1.8% {
+    transform: rotate(-7deg);
+  }
+  4.2% {
+    transform: rotate(3deg);
+  }
+  6.6% {
+    transform: rotate(0deg);
+  }
+  9% {
+    transform: none;
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes periodic-bit1 {
+  0% {
+    transform: none;
+  }
+  1.2% {
+    transform: translateY(0) rotate(0deg);
+  }
+  5.7% {
+    transform: translateY(-11px) rotate(200deg);
+  }
+  10.2% {
+    transform: translateY(0) rotate(360deg);
+  }
+  11.4% {
+    transform: none;
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes periodic-bit2 {
+  0%,
+  1.25% {
+    transform: none;
+  }
+  2.45% {
+    transform: translateY(0) rotate(0deg);
+  }
+  6.95% {
+    transform: translateY(-11px) rotate(200deg);
+  }
+  11.45% {
+    transform: translateY(0) rotate(360deg);
+  }
+  12.65% {
+    transform: none;
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes periodic-bit3 {
+  0%,
+  2.5% {
+    transform: none;
+  }
+  3.7% {
+    transform: translateY(0) rotate(0deg);
+  }
+  8.2% {
+    transform: translateY(-11px) rotate(200deg);
+  }
+  12.7% {
+    transform: translateY(0) rotate(360deg);
+  }
+  13.9% {
+    transform: none;
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes periodic-q {
+  0%,
+  6.88% {
+    transform: none;
+  }
+  9.28% {
+    transform: translateY(0) scale(1.06, 0.9);
+  }
+  11.68% {
+    transform: translateY(-4px) scale(0.96, 1.06);
+  }
+  14.67% {
+    transform: translateY(0) scale(1.05, 0.93);
+  }
+  16.18% {
+    transform: none;
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes loop-pan {
+  0% {
+    transform: none;
+  }
+  8% {
+    transform: rotate(-7deg);
+  }
+  18.67% {
+    transform: rotate(3deg);
+  }
+  29.33% {
+    transform: rotate(0deg);
+  }
+  40% {
+    transform: none;
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes loop-bit1 {
+  0% {
+    transform: none;
+  }
+  5.33% {
+    transform: translateY(0) rotate(0deg);
+  }
+  25.33% {
+    transform: translateY(-11px) rotate(200deg);
+  }
+  45.33% {
+    transform: translateY(0) rotate(360deg);
+  }
+  50.67% {
+    transform: none;
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes loop-bit2 {
+  0%,
+  5.56% {
+    transform: none;
+  }
+  10.89% {
+    transform: translateY(0) rotate(0deg);
+  }
+  30.89% {
+    transform: translateY(-11px) rotate(200deg);
+  }
+  50.89% {
+    transform: translateY(0) rotate(360deg);
+  }
+  56.22% {
+    transform: none;
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes loop-bit3 {
+  0%,
+  11.11% {
+    transform: none;
+  }
+  16.44% {
+    transform: translateY(0) rotate(0deg);
+  }
+  36.44% {
+    transform: translateY(-11px) rotate(200deg);
+  }
+  56.44% {
+    transform: translateY(0) rotate(360deg);
+  }
+  61.78% {
+    transform: none;
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes loop-q {
+  0%,
+  30.56% {
+    transform: none;
+  }
+  41.22% {
+    transform: translateY(0) scale(1.06, 0.9);
+  }
+  51.89% {
+    transform: translateY(-4px) scale(0.96, 1.06);
+  }
+  65.22% {
+    transform: translateY(0) scale(1.05, 0.93);
+  }
+  71.89% {
+    transform: none;
+  }
+  100% {
+    transform: none;
+  }
 }
 
 .wordmark {
