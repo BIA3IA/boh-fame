@@ -937,4 +937,6 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
 
 - Cinque pulsanti arancioni uno sotto l'altro erano «un po' too much». Ora «Troviamo qualcosa»
   occupa tutta la riga e le quattro scorciatoie stanno sotto, due per riga. Sono ancora pulsanti
-  uguali (stesso colore, altezza e testo); su telefono le quattro perdono la freccia per starci.
+  uguali (stessa altezza e testo); su telefono le quattro perdono la freccia per starci.
+- Poi la proprietaria li ha voluti «uno arancio uno viola, un po' alternati»: zucca e melanzana
+  a scacchiera (il primo arancione, poi viola–arancione, arancione–viola).

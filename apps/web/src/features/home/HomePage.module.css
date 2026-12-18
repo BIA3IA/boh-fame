@@ -78,6 +78,19 @@
   background: color-mix(in srgb, var(--accent-fill) 86%, #fff);
 }
 
+/* Pumpkin and aubergine in turn, like a checkerboard: the first row orange, then
+   aubergine–orange, orange–aubergine (the owner's choice; docs/decisions.md). */
+.starts > li:nth-child(2) .start,
+.starts > li:nth-child(5) .start {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.starts > li:nth-child(2) .start:hover,
+.starts > li:nth-child(5) .start:hover {
+  background: color-mix(in srgb, var(--primary) 88%, var(--text));
+}
+
 .start:active {
   transform: translateY(1px);
 }
