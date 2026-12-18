@@ -18,11 +18,11 @@ import {
   toSalesContext,
   withPrices,
 } from "../pricing/visibility.ts";
+import { assertRoomForPrivateStore, lockPrivateStores } from "../pricing/private-stores.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { accountIdOf, requireAccount } from "../security/session.ts";
 
 const SalesContextQuery = z.object({ q: z.string().trim().max(80).optional() });
-const MAX_PRIVATE_STORES = 50;
 
 const escapeLike = (q: string) => `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
 
@@ -34,14 +34,8 @@ async function manualProviderId(tx: Tx): Promise<string> {
 
 /** A private store and its context, created together (spec §20.5). */
 async function createManualContext(tx: Tx, principalId: string, input: z.output<typeof ManualContextCreate>): Promise<string> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`stores:${principalId}`}))`);
-  const [{ n } = { n: 0 }] = await tx
-    .select({ n: sql<number>`count(*)::int` })
-    .from(s.stores)
-    .where(eq(s.stores.ownerPrincipalId, principalId));
-  if (n >= MAX_PRIVATE_STORES) {
-    throw new AppError(409, "LIMIT_REACHED", `Hai già ${MAX_PRIVATE_STORES} negozi personali. Eliminane qualcuno per aggiungerne altri.`);
-  }
+  await lockPrivateStores(tx, principalId);
+  await assertRoomForPrivateStore(tx, principalId);
   const [store] = await tx
     .insert(s.stores)
     .values({ name: input.storeName, city: input.city, postalCode: input.postalCode, ownerPrincipalId: principalId })

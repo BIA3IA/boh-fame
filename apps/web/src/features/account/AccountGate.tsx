@@ -132,7 +132,7 @@ export const GATES = {
   },
   stores: {
     title: "Negozi e prezzi tuoi sono per chi ha un account",
-    text: "Con un account aggiungi il negozio dove fai la spesa e i prezzi che leggi sullo scaffale. I negozi pubblici li usano tutti.",
+    text: "Con un account trovi i supermercati vicini a te, o aggiungi il negozio dove fai la spesa, e inserisci i prezzi che leggi sullo scaffale. I negozi pubblici li usano tutti.",
     art: "store",
   },
 } satisfies Record<string, Gate>;

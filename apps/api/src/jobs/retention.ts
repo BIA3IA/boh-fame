@@ -34,6 +34,11 @@ export const RETENTION = {
   revokedSessionsDays: 1,
   /** Rooms stay readable to members for 7 days after they expire, then go (spec §23.7). */
   roomsAfterExpiryDays: 7,
+  /**
+   * OpenStreetMap answers stay this long after they expire: a search falls back on
+   * them while the services are down (docs/decisions.md, «Negozi vicini»).
+   */
+  placeCacheAfterExpiryDays: 30,
 } as const;
 
 export interface RetentionCounts {
@@ -47,6 +52,7 @@ export interface RetentionCounts {
   importBatches: number;
   quotes: number;
   rooms: number;
+  placeCache: number;
 }
 
 type Cfg = Pick<Config, "SESSION_IDLE_DAYS" | "ACCOUNT_IDLE_DAYS">;
@@ -142,7 +148,9 @@ export async function runRetention(db: Database, config: Cfg, now: Date, options
   // Everything under a room (members, invites, rounds, votes, wheel draws, shared list) cascades.
   const rooms = await deleteInBatches(db, "rooms", sql`expires_at < ${ago(RETENTION.roomsAfterExpiryDays)}::timestamptz`, Math.min(batch, 100));
 
-  return { guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms };
+  const placeCache = await deleteInBatches(db, "place_cache", sql`expires_at < ${ago(RETENTION.placeCacheAfterExpiryDays)}::timestamptz`, batch);
+
+  return { guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, placeCache };
 }
 
 export function retentionHandler(deps: { db: Database; config: Cfg & Pick<Config, "RETENTION_ENABLED">; now?: () => Date; log?: Logger }): JobHandler {

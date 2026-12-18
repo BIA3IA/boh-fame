@@ -1,0 +1,6 @@
+[
+  { "place_id": 1, "osm_type": "relation", "osm_id": 9100000001, "lat": "45.4712000", "lon": "9.1874000", "category": "boundary", "type": "administrative", "addresstype": "village", "name": "Borgo Finto", "display_name": "Borgo Finto, Milano, Lombardia, Italia", "address": { "village": "Borgo Finto", "county": "Milano", "state": "Lombardia", "country": "Italia", "country_code": "it" } },
+  { "place_id": 2, "osm_type": "node", "osm_id": 9100000002, "lat": "45.4713000", "lon": "9.1875000", "category": "place", "type": "village", "addresstype": "village", "name": "Borgo Finto", "display_name": "Borgo Finto, Milano, Lombardia, Italia", "address": { "village": "Borgo Finto", "county": "Milano", "country": "Italia", "country_code": "it" } },
+  { "place_id": 3, "osm_type": "relation", "osm_id": 9100000003, "lat": "44.6000000", "lon": "8.2700000", "category": "boundary", "type": "administrative", "addresstype": "village", "name": "Borgo Finto", "display_name": "Borgo Finto, Asti, Piemonte, Italia", "address": { "village": "Borgo Finto", "county": "Asti", "state": "Piemonte", "country": "Italia", "country_code": "it" } },
+  { "place_id": 4, "lat": "non è un numero", "lon": "8.1", "name": "Rotto" }
+]
