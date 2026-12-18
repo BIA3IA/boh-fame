@@ -36,9 +36,10 @@ test("import → review → commit: an imported recipe is public, credits its so
   await page.getByRole("button", { name: "Salva nel catalogo" }).click();
 
   await expect(page.getByRole("heading", { level: 1, name: "Pasta al pomodoro della E2E" })).toBeVisible();
-  await expect(page.getByText(/Da GialloZafferano · Autrice E2E · ricetta originale · importata da te/)).toBeVisible();
+  await expect(page.getByText(/Da GialloZafferano · Autrice E2E · importata da te/)).toBeVisible();
   await expect(page.getByText("Pubblica", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "ricetta originale" })).toHaveAttribute("href", RECIPE);
+  // The link to the source sits in «Fonte e crediti», not in the line under the title.
+  await expect(page.getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", RECIPE);
   await expect(page.getByRole("heading", { level: 3, name: "Il sugo" })).toBeVisible();
   const recipeUrl = page.url();
 
@@ -50,7 +51,7 @@ test("import → review → commit: an imported recipe is public, credits its so
   const otherPage = await other.newPage();
   await otherPage.goto(recipeUrl);
   await expect(otherPage.getByRole("heading", { level: 1, name: "Pasta al pomodoro della E2E" })).toBeVisible();
-  await expect(otherPage.getByRole("link", { name: "ricetta originale" })).toHaveAttribute("href", RECIPE);
+  await expect(otherPage.getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", RECIPE);
   await expect(otherPage.getByRole("heading", { level: 3, name: "Il sugo" })).toBeVisible();
   await expect(otherPage.getByText("Pubblica", { exact: true })).toHaveCount(0);
 
@@ -61,6 +62,8 @@ test("import → review → commit: an imported recipe is public, credits its so
   const notice = otherPage.getByRole("alert").filter({ hasText: "C'è già" });
   await expect(notice).toBeVisible();
   await notice.getByRole("link", { name: "apri la ricetta" }).click();
-  await expect(otherPage).toHaveURL(new RegExp(`${new URL(recipeUrl).pathname}$`));
+  // The notice links /ricette/<id>; the page may add the slug.
+  const recipePath = new URL(recipeUrl).pathname.split("/").slice(0, 3).join("/");
+  await expect(otherPage).toHaveURL(new RegExp(`${recipePath}(/[^/]*)?$`));
   await other.close();
 });
