@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_CONTEXT } from "../../lib/context.ts";
 import { buildRequest, readPresets } from "./DecidePage.tsx";
 import { estimateLabel } from "./estimate.ts";
+import { type DecideState, HISTORY_SIZE, nextPage } from "./session.ts";
 
 const places = { pantryId: "11111111-1111-4111-8111-111111111111", salesContextId: null };
 
@@ -34,6 +35,37 @@ describe("decide presets (spec §13.1)", () => {
     const req = buildRequest({ ...DEFAULT_CONTEXT, budget: { cents: 1200, mode: "per_person" } }, new Set(), places, { exclude: [], seed: null });
     expect(req.mode).toBe("budget");
     expect(req.budget).toMatchObject({ amountCents: 1200, mode: "per_person" });
+  });
+});
+
+describe("endless proposals: the state for the next page", () => {
+  const start: DecideState = { history: [], onScreen: [], surprise: false, draw: 0, filters: "f" };
+
+  it("adds the page on screen to the round's history and remembers it as on screen", () => {
+    const one = nextPage(start, ["a", "b", "c"], false);
+    expect([one.history, one.onScreen]).toEqual([["a", "b", "c"], ["a", "b", "c"]]);
+    const two = nextPage(one, ["d", "e", "f"], false, { surprise: true, draw: 1 });
+    expect([two.history, two.onScreen, two.surprise, two.draw]).toEqual([["a", "b", "c", "d", "e", "f"], ["d", "e", "f"], true, 1]);
+  });
+
+  it("after a page that started a new round, forgets the old round but that page", () => {
+    const old = { ...start, history: ["a", "b", "c", "d", "e", "f"], onScreen: ["d", "e", "f"] };
+    const next = nextPage(old, ["g", "a", "b"], true);
+    expect([next.history, next.onScreen]).toEqual([["g", "a", "b"], ["g", "a", "b"]]);
+  });
+
+  it("keeps at most the ids the API takes, newest last", () => {
+    const long = { ...start, history: Array.from({ length: HISTORY_SIZE }, (_, i) => `r${i}`) };
+    const next = nextPage(long, ["x", "y", "z"], false);
+    expect(next.history).toHaveLength(HISTORY_SIZE);
+    expect(next.history.slice(-3)).toEqual(["x", "y", "z"]);
+    expect(HISTORY_SIZE).toBeLessThanOrEqual(60);
+  });
+
+  it("sends the ones on screen with the search", () => {
+    const req = buildRequest(DEFAULT_CONTEXT, new Set(), places, { exclude: ["a", "b"], seed: "s", onScreen: ["b"] });
+    expect([req.exclude, req.onScreen]).toEqual([["a", "b"], ["b"]]);
+    expect(buildRequest(DEFAULT_CONTEXT, new Set(), places, { exclude: [], seed: null }).onScreen).toEqual([]);
   });
 });
 

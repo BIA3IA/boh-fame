@@ -43,13 +43,20 @@ export const RecipeSearchRequest = z.object({
    */
   shuffle: z.object({ seed: z.string().min(1).max(64) }).nullable().default(null),
   exclude: z.array(Id).max(60).default([]),
+  /**
+   * Ids on screen now. When the fresh candidates run out a new round starts by itself and
+   * skips these, so the next proposals always change (docs/decisions.md, «Sorprendimi
+   * personale e senza fine»).
+   */
+  onScreen: z.array(Id).max(48).default([]),
   limit: z.int().min(1).max(48).default(3),
 });
 export type RecipeSearchRequest = z.input<typeof RecipeSearchRequest>;
 
 /** Data-driven explanation, never a generic compatibility sentence (spec §5.2). */
 export const SearchReason = z.object({
-  kind: z.enum(["pantry", "extras", "to_confirm", "time", "difficulty", "budget", "cost", "recent", "yield"]),
+  /** `taste`: a personal Sorprendimi's reason (liked, favourite, different from yesterday). */
+  kind: z.enum(["taste", "pantry", "extras", "to_confirm", "time", "difficulty", "budget", "cost", "recent", "yield"]),
   text: z.string(),
   tone: z.enum(["good", "neutral", "warning"]),
 });
@@ -103,8 +110,16 @@ export const RecipeSearchResponse = z.object({
   indicativeCount: z.int().nonnegative(),
   /** Candidates after the catalog filters, before pantry and budget. */
   candidateCount: z.int().nonnegative(),
-  /** Every strict candidate has been proposed already (spec §13.5). */
-  poolExhausted: z.boolean(),
+  /**
+   * The fresh strict candidates ran out on this page: it ends the round and starts a new one,
+   * which forgets the history except the proposals that were on screen (spec §13.5, adapted).
+   */
+  newRound: z.boolean(),
+  /**
+   * How many strict candidates can come out at all: for Sorprendimi without the «non rifarei»
+   * ones. Not more than a page: these are the only ones, and pages repeat them.
+   */
+  roundSize: z.int().nonnegative(),
   /** A budget was asked but there is no store: no economic evaluation (spec §4.2). */
   budgetUnavailable: z.boolean(),
   mode: SearchMode,
