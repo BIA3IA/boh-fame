@@ -368,7 +368,7 @@ function ImportPageContent() {
   return (
     <>
       <PageHeader
-        title="Aggiungi ricette"
+        title="Boh, importa ricette"
         lead="Incolla dei link: leggiamo la ricetta e te la prepariamo come bozza. La controlli, la sistemi e la salvi tra le tue, visibile solo a te."
       />
 
@@ -411,7 +411,7 @@ function ImportPageContent() {
 /** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
 export function ImportPage() {
   return (
-    <AccountOnly title="Aggiungi ricette" gate={GATES.recipes}>
+    <AccountOnly title="Boh, importa ricette" gate={GATES.recipes}>
       <ImportPageContent />
     </AccountOnly>
   );

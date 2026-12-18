@@ -14,7 +14,7 @@ function ListsPageContent() {
   const lists = useQuery(listsQuery);
   return (
     <>
-      <PageHeader title="Liste della spesa" lead="Quello che manca, in confezioni vere, raggruppato per reparto." />
+      <PageHeader title="Boh, lista della spesa" lead="Quello che manca, in confezioni vere, raggruppato per reparto." />
       <ConnectionBanner />
       {lists.isPending ? (
         <Loading />
@@ -63,7 +63,7 @@ function ListsPageContent() {
 /** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
 export function ListsPage() {
   return (
-    <AccountOnly title="Liste della spesa" gate={GATES.lists}>
+    <AccountOnly title="Boh, lista della spesa" gate={GATES.lists}>
       <ListsPageContent />
     </AccountOnly>
   );

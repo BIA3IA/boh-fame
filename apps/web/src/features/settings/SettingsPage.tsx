@@ -51,7 +51,7 @@ export function SettingsPage() {
 
   return (
     <Reading>
-      <PageHeader title="Impostazioni" />
+      <PageHeader title="Boh, impostazioni" />
       <AccountPanel />
       <fieldset className={f.fieldset}>
         <legend className={f.label}>Tema</legend>

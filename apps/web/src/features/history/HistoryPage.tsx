@@ -127,7 +127,7 @@ function HistoryPageContent() {
   const records = useQuery(cookingRecordsQuery);
   return (
     <>
-      <PageHeader title="Storico" lead="Cosa hai cucinato e com'è andata. Solo per te." />
+      <PageHeader title="Boh, storico" lead="Cosa hai cucinato e com'è andata. Solo per te." />
       {records.isPending ? (
         <Loading />
       ) : records.isError ? (
@@ -151,7 +151,7 @@ function HistoryPageContent() {
 /** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
 export function HistoryPage() {
   return (
-    <AccountOnly title="Storico" gate={GATES.history}>
+    <AccountOnly title="Boh, storico" gate={GATES.history}>
       <HistoryPageContent />
     </AccountOnly>
   );

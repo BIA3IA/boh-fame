@@ -218,7 +218,7 @@ function MyRooms() {
 export function GroupsPage() {
   return (
     <>
-      <PageHeader title="Decidiamo insieme" lead="Una stanza, un link da mandare nel gruppo e in pochi minuti sapete cosa cucinare. Nessuno deve registrarsi.">
+      <PageHeader title="Boh, decidiamo insieme" lead="Una stanza, un link da mandare nel gruppo e in pochi minuti sapete cosa cucinare. Nessuno deve registrarsi.">
         <p className={styles.heroBadges}>
           <Badge>Nessuna dispensa condivisa senza il tuo ok</Badge>
         </p>

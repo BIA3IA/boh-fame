@@ -101,7 +101,7 @@ export function CatalogPage() {
 
   return (
     <>
-      <PageHeader title="Ricette" lead="Cerca per nome o filtra per categoria, difficoltà, occasione e tempo.">
+      <PageHeader title="Boh, tutte le ricette" lead="Cerca per nome o filtra per categoria, difficoltà, occasione e tempo.">
         {/* Own recipes need an account: guests browse the shared catalog. */}
         {access === "account" ? (
           <div className={f.actions}>
