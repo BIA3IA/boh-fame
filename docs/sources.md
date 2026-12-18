@@ -45,6 +45,11 @@ per presunzione.
   6 richieste al minuto, timeout 10 s, massimo 5 MB, massimo 3 redirect sugli host ammessi.
   Un 403/401 ferma l'elemento senza nuovi tentativi; un 429 rispetta `Retry-After`. Nessun
   aggiramento di CAPTCHA, login o blocchi.
+- Selezioni «Le ricette di casa» (`giallozafferano-casa.json`, 48 link) e «Le ricette di casa: le
+  feste» (`giallozafferano-casa-2.json`, 29 link), nella stessa cartella: link scelti e dati
+  dalla proprietaria il 18/12/2026. Titoli ricavati dagli indirizzi, categorie assegnate a mano;
+  nessuna pagina della fonte è stata aperta dall'agente. Un link che compare in entrambe le liste
+  (Brasato al Barolo) sta solo nella prima. Sono due file perché un lotto ha al massimo 60 link.
 - Selezione «I grandi classici» (`packages/db/seed-data/import-selections/giallozafferano-classici.json`):
   41 titoli con URL scritti a mano, **non verificati in rete** (vedi sopra). Il primo import
   segnala gli URL morti come «Questa pagina non esiste»: vanno corretti nel file.
