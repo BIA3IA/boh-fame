@@ -2,6 +2,7 @@ import { type FocusEvent, useEffect, useId, useRef, type ReactNode } from "react
 import { Link, useLocation, type Location } from "react-router";
 import { ChevronDown, CookingPot, Menu, ShoppingBasket, UserRound, Users, type LucideIcon } from "lucide-react";
 import { Icon } from "../components/ui/Icon.tsx";
+import { BrandText } from "../components/ui/Logo.tsx";
 import { AccountMenuBlock } from "../features/account/AccountUI.tsx";
 import styles from "./Shell.module.css";
 
@@ -176,7 +177,9 @@ function SectionLinks({ section, labelledBy }: { section: Section; labelledBy?: 
       {section.items.map((item) => (
         <li key={item.to}>
           <Link to={item.to} className={styles.panelLink} aria-current={item === current ? "page" : undefined}>
-            <span className={styles.panelLabel}>{item.label}</span>
+            <span className={styles.panelLabel}>
+              <BrandText text={item.label} />
+            </span>
             <span className={styles.panelHint}>{item.hint}</span>
           </Link>
         </li>

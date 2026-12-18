@@ -894,6 +894,9 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
 
 - Nella barra in alto «boh» era dello stesso colore di «fame». La proprietaria lo vuole viola: ora
   usa `--primary` (lilla sul tema scuro, viola sul chiaro), con la virgola e il punto arancioni.
+- Poi: «boh in giro per il sito lo farei sempre viola, con la virgola arancione». Ogni titolo o
+  voce di menu che comincia con «Boh,» («Boh, scegli tu») colora così «Boh» e la virgola
+  (`BrandText` in `Logo.tsx`); il titolo della scheda del browser resta testo semplice.
 
 ## Nessun messaggio dopo un accesso riuscito (18/12/2026)
 
