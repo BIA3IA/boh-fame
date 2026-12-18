@@ -27,8 +27,15 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
   const [conflicts, setConflicts] = useState<CheckConflict[]>([]);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(new Set<string>());
+  // The queue as of now, ahead of React's next render: every change goes through `update`, so a
+  // tick, a save and a failure arriving in the same moment never overwrite each other.
   const queueRef = useRef(queue);
-  queueRef.current = queue;
+  const update = useCallback((fn: (q: CheckQueue) => CheckQueue) => {
+    const next = fn(queueRef.current);
+    if (next === queueRef.current) return;
+    queueRef.current = next;
+    setQueue(next);
+  }, []);
 
   useEffect(() => {
     if (key) saveQueue(key, queue);
@@ -50,36 +57,36 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
       try {
         const item = await api<ShoppingItem>(`/shopping-lists/${listId}/items/${itemId}/check`, { method: "PUT", body: checkBody(entry) });
         putItem(item);
-        setQueue((q) => settleCheck(q, itemId, entry.checked, item.checkVersion));
+        update((q) => settleCheck(q, itemId, entry.checked, item.checkVersion));
       } catch (err) {
-        if (err instanceof ApiError && err.code === "NETWORK") {
-          setQueue((q) => markOffline(q, itemId));
+        if (err instanceof ApiError && (err.code === "NETWORK" || err.retryable || err.status >= 500)) {
+          // No answer, or the API restarting (every deploy): the tick waits, as if offline. If it
+          // did get saved, the retry finds the row already in that state and the server says «fatto».
+          update((q) => markOffline(q, itemId));
         } else if (err instanceof ApiError && err.code === "CHECK_CONFLICT") {
-          setQueue((q) => dropCheck(q, itemId));
+          update((q) => dropCheck(q, itemId));
           const name = queryNameOf(qc.getQueryData<ShoppingList>(queryKeys.list(listId)), itemId);
           setConflicts((c) => [...c.filter((x) => x.itemId !== itemId), { itemId, name, wanted: entry.checked }]);
           void qc.invalidateQueries({ queryKey: queryKeys.list(listId) });
         } else if (err instanceof ApiError && err.status === 404) {
           // The list or the row is gone (left the house, row deleted): nothing left to send.
-          setQueue((q) => dropCheck(q, itemId));
+          update((q) => dropCheck(q, itemId));
           void qc.invalidateQueries({ queryKey: queryKeys.list(listId) });
         } else {
-          setQueue((q) => dropCheck(q, itemId));
+          update((q) => dropCheck(q, itemId));
           setError(err instanceof Error ? err.message : "Non siamo riusciti a salvare la spunta.");
         }
       } finally {
         inFlight.current.delete(itemId);
       }
     },
-    [listId, putItem, qc],
+    [listId, putItem, qc, update],
   );
 
   const check = (item: ShoppingItem, checked: boolean) => {
     setError(null);
     setConflicts((c) => c.filter((x) => x.itemId !== item.id));
-    const next = queueCheck(queueRef.current, item.id, checked, item.checkVersion, !online);
-    queueRef.current = next;
-    setQueue(next);
+    update((q) => queueCheck(q, item.id, checked, item.checkVersion, !online));
     if (online) void send(item.id);
   };
 
@@ -92,8 +99,9 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
   const dismiss = (itemId: string) => setConflicts((c) => c.filter((x) => x.itemId !== itemId));
 
   // Back online, after a retry delay, or after a change: send what is still waiting.
+  const loaded = list !== undefined;
   useEffect(() => {
-    if (!online || !list) return;
+    if (!online || !loaded) return;
     const flush = () => {
       for (const id of Object.keys(queueRef.current)) if (!inFlight.current.has(id)) void send(id);
     };
@@ -101,7 +109,7 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
     if (Object.keys(queue).length === 0) return;
     const t = window.setInterval(flush, RETRY_MS);
     return () => window.clearInterval(t);
-  }, [online, queue, send, list]);
+  }, [online, queue, send, loaded]);
 
   // A tick not yet saved is lost with the tab: ask before closing it (§10.3).
   const waiting = Object.keys(queue).length > 0;
@@ -114,10 +122,9 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
 
   /** The list answered 404: the queue belongs to a list this person cannot reach any more. */
   const forget = useCallback(() => {
-    queueRef.current = {};
-    setQueue({});
+    update(() => ({}));
     if (key) saveQueue(key, {});
-  }, [key]);
+  }, [key, update]);
 
   return { queue, check, error, conflicts, reapply, dismiss, forget };
 }

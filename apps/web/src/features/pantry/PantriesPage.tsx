@@ -13,7 +13,7 @@ import { usePreference } from "../../lib/preferences.ts";
 import f from "../forms.module.css";
 import styles from "./pantry.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
-import { houseKeys, housePantriesQuery, useScope } from "../houses/data.ts";
+import { houseKeys, housePantriesQuery, useAllPantries, useScope } from "../houses/data.ts";
 import { ScopePicker } from "../houses/ScopePicker.tsx";
 
 export const GUEST_NOTICE =
@@ -85,11 +85,14 @@ function PantriesPageContent() {
   const ofHouse = useQuery({ ...housePantriesQuery(house?.id ?? ""), enabled: house !== null });
   const pantries = house ? ofHouse : mine;
   const [activeId, setActiveId] = usePreference("pantryId");
+  const all = useAllPantries();
   const navigate = useNavigate();
   // A new pantry opens straight away, and the first one is the one the shopping uses.
   const opened = (p: PantrySummary) => {
     // The saved id is per browser: it can belong to a deleted pantry or to someone signed out.
-    if (!pantries.data?.some((x) => x.id === activeId)) setActiveId(p.id);
+    // Checked against every pantry, one's own and the houses': a new house pantry never quietly
+    // replaces the personal one in use.
+    if (all.ready && !all.items.some((x) => x.id === activeId)) setActiveId(p.id);
     void navigate(`/dispense/${p.id}`);
   };
 

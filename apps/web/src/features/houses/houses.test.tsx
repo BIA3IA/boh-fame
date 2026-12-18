@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
@@ -172,5 +172,25 @@ describe("owner selector and house lists", () => {
     // Not the creator nor a manager: archive, not delete; and a copy is always possible.
     expect(screen.queryByRole("button", { name: "Elimina" })).toBeNull();
     expect(screen.getByRole("button", { name: "Copia tra le mie" })).toBeInTheDocument();
+  });
+
+  it("a tick the API cannot take now (a deploy, 503) waits in the queue instead of being dropped", async () => {
+    const unavailable = () => json({ error: { code: "DEPENDENCY_UNAVAILABLE", message: "Riprova.", fieldErrors: {}, retryable: true, requestId: "r" } }, 503);
+    const fetchMock = renderAt(`/liste/${LIST}`, {
+      [`GET /shopping-lists/${LIST}`]: () => json(houseList),
+      [`GET /houses/${HOUSE}/pantries`]: () => json({ items: [] }),
+      [`PUT /shopping-lists/${LIST}/items/${ROW}/check`]: unavailable,
+    });
+    const box = await screen.findByRole("checkbox", { name: /^Latte/ }, { timeout: 3000 });
+    fireEvent.click(box);
+    expect(await screen.findByText("non ancora salvata")).toBeInTheDocument();
+    await vi.waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith("/check") && init?.method === "PUT")).toBe(true));
+    // Still waiting, with the counter seen before the change, so a retry cannot undo someone else's tick.
+    await vi.waitFor(() => {
+      const saved = JSON.parse(window.sessionStorage.getItem(`bohfame.checks.${PRINCIPAL}.${LIST}`) ?? "{}");
+      expect(saved[ROW]).toEqual({ checked: false, base: 1, offline: true });
+    });
+    expect(box).not.toBeChecked();
+    expect(screen.queryByRole("alert", { name: /Non siamo riusciti/ })).toBeNull();
   });
 });

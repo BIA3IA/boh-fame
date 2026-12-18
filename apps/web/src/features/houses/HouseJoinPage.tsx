@@ -59,6 +59,25 @@ function Unavailable({ title, text }: { title: string; text: string }) {
   );
 }
 
+/** A 4xx is an answer about the link; no network (status 0) or a 5xx is not, and is retried. */
+const invalidLink = (err: unknown) => err instanceof ApiError && err.code !== "NETWORK" && err.status >= 400 && err.status < 500;
+
+/** The token is dead: forget it, or it would come back on the next visit to /casa/invito. */
+function NotValid() {
+  useEffect(() => forgetPending(), []);
+  return <Unavailable {...NOT_VALID} />;
+}
+
+function AlreadyIn({ houseId, houseName }: { houseId: string; houseName: string }) {
+  useEffect(() => forgetPending(), []);
+  return (
+    <Reading>
+      <PageHeader title="Sei già in questa casa" lead={`Sei già in «${houseName}»: non serve un altro invito.`} />
+      <ButtonLink to={`/casa/${houseId}`}>Apri la casa</ButtonLink>
+    </Reading>
+  );
+}
+
 const NOT_VALID = { title: "Questo invito non vale più", text: "È scaduto, è stato revocato o è già stato usato. Chiedi a chi ti ha invitato un link nuovo." };
 
 export function HouseJoinPage() {
@@ -74,7 +93,7 @@ export function HouseJoinPage() {
     queryKey: ["house-invite-preview", token, access],
     enabled: token !== null && access !== "loading",
     queryFn: () => api<HouseInvitePreview>("/houses/invite-preview", { method: "POST", body: { token } }),
-    retry: (count, err) => !(err instanceof ApiError && err.status < 500) && count < 2,
+    retry: (count, err) => !invalidLink(err) && count < 2,
     staleTime: 30_000,
   });
 
@@ -93,23 +112,15 @@ export function HouseJoinPage() {
   if (!token) return <Unavailable title="Invito non trovato" text="Il link sembra incompleto. Chiedi a chi ti ha invitato di mandartelo di nuovo." />;
   if (access === "loading" || preview.isPending) return <Loading label="Apriamo l'invito…" />;
   if (preview.error) {
-    if (preview.error instanceof ApiError && preview.error.status < 500) return <Unavailable {...NOT_VALID} />;
+    if (invalidLink(preview.error)) return <NotValid />;
     return <ErrorState error={preview.error} onRetry={() => void preview.refetch()} />;
   }
   const p = preview.data;
-  if (p.memberOfHouseId) {
-    forgetPending();
-    return (
-      <Reading>
-        <PageHeader title="Sei già in questa casa" lead={`Sei già in «${p.houseName}»: non serve un altro invito.`} />
-        <ButtonLink to={`/casa/${p.memberOfHouseId}`}>Apri la casa</ButtonLink>
-      </Reading>
-    );
-  }
+  if (p.memberOfHouseId) return <AlreadyIn houseId={p.memberOfHouseId} houseName={p.houseName} />;
   const full = p.memberCount >= p.maxMembers;
   const joinError = join.error instanceof ApiError ? join.error : null;
   // Expired, revoked, used up, or made before this person was removed: always the same answer (§5.3).
-  if (joinError?.status === 404) return <Unavailable {...NOT_VALID} />;
+  if (joinError?.status === 404) return <NotValid />;
   const nameError = joinError?.code === "NAME_TAKEN" ? joinError.message : joinError?.fieldErrors.displayName?.[0];
 
   const submit = (e: FormEvent) => {

@@ -157,7 +157,7 @@ export const houseInviteLink = (token: string) => `${window.location.origin}/cas
  * the rows may lack what that pantry covered.
  */
 export const LIST_NOTICES = {
-  pantry_left_house: "Calcolata con la dispensa di una casa da cui sei uscita: ricalcolala con una delle tue, o senza dispensa, per sapere cosa manca davvero.",
+  pantry_left_house: "Calcolata con la dispensa di una casa in cui non sei più: ricalcolala con una delle tue, o senza dispensa, per sapere cosa manca davvero.",
   pantry_not_in_house:
     "La dispensa con cui era calcolata non è di questa casa, quindi l'abbiamo tolta: la casa non vede le dispense personali. Ricalcola la lista con una dispensa di casa, o senza, per sapere cosa manca davvero.",
 } as const;

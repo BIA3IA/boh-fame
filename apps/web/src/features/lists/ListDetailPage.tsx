@@ -19,7 +19,7 @@ import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
 import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "./text.ts";
 import styles from "./lists.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
-import { authorLabel, housePoll, LIST_NOTICES, LIST_POLL_MS } from "../houses/data.ts";
+import { authorLabel, houseKeys, housePoll, LIST_NOTICES, LIST_POLL_MS } from "../houses/data.ts";
 import { CopyToMine, MoveToHouse } from "../houses/MoveCopy.tsx";
 import { type CheckConflict, useChecks } from "./useChecks.ts";
 
@@ -105,6 +105,7 @@ function ListDetailPageContent() {
     onSuccess: (next) => {
       qc.setQueryData(queryKeys.list(listId), next);
       void qc.invalidateQueries({ queryKey: queryKeys.lists, exact: true });
+      if (next.owner.kind === "house") void qc.invalidateQueries({ queryKey: houseKeys.lists(next.owner.houseId) });
       setRenaming(false);
     },
     onError: (err) => {
@@ -114,8 +115,10 @@ function ListDetailPageContent() {
   const remove = useMutation({
     mutationFn: () => api(`/shopping-lists/${listId}`, { method: "DELETE" }),
     onSuccess: () => {
+      const owner = list.data?.owner;
       qc.removeQueries({ queryKey: queryKeys.list(listId) });
       void qc.invalidateQueries({ queryKey: queryKeys.lists, exact: true });
+      if (owner?.kind === "house") void qc.invalidateQueries({ queryKey: houseKeys.lists(owner.houseId) });
       void navigate("/liste");
     },
   });
@@ -134,8 +137,10 @@ function ListDetailPageContent() {
   });
 
   if (list.isPending) return <Loading />;
+  // A 404 wins even over data already on screen: removed from the house or the list deleted
+  // while it was open, the poll finds out and the page says so (§6.2). Other errors keep the data.
+  if (notFound) return <NotFoundPage />;
   if (list.isError && !list.data) {
-    if (notFound) return <NotFoundPage />;
     return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   }
   const l = list.data;
@@ -380,11 +385,17 @@ function ConflictNotice({ conflict, item, onReapply, onDismiss }: { conflict: Ch
   );
 }
 
+function ListDetailPageContentKeyed() {
+  const { listId = "" } = useParams();
+  return <ListDetailPageContent key={listId} />;
+}
+
 /** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
 export function ListDetailPage() {
   return (
     <AccountOnly title="Lista della spesa" gate={GATES.lists}>
-      <ListDetailPageContent />
+      {/* Keyed by list: «Copia tra le mie» goes from one list to another, and the tick queue is per list. */}
+      <ListDetailPageContentKeyed />
     </AccountOnly>
   );
 }

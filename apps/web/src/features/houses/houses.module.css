@@ -274,7 +274,7 @@
   flex: 0 0 auto;
   width: 44px;
   height: 24px;
-  border-radius: 12px;
+  border-radius: var(--radius-pill);
   background: var(--surface-raised);
   border: 1px solid var(--border);
 }

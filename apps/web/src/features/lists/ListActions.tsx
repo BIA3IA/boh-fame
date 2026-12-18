@@ -9,7 +9,7 @@ import { ensureGuestSession, listsQuery, queryKeys } from "../../lib/queries.ts"
 import { SignInPanel } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
 import { useResolvedPlaces } from "../decide/resolved.ts";
-import { houseKeys, housesQuery } from "../houses/data.ts";
+import { houseKeys, useScope } from "../houses/data.ts";
 import type { IngredientChoices } from "../recipes/IngredientList.tsx";
 import f from "../forms.module.css";
 import type { PendingAdd } from "./RecipesEditor.tsx";
@@ -57,9 +57,11 @@ function AccountListActions({ recipe, target, choices, quiet = false }: { recipe
   const [picking, setPicking] = useState(false);
   const [listId, setListId] = useState("");
   // «Per me» or «Per Casa Milano» (docs/algoritmi/condivisione.md §4): only with houses.
-  const houses = useQuery(housesQuery);
-  const [forHouse, setForHouse] = useState("");
-  const house = houses.data?.items.find((h) => h.id === forHouse) ?? null;
+  // Starts from the owner chosen last in Liste and Dispensa (§3.3); a house since left is «Per me».
+  const { scope, houses: myHouses } = useScope();
+  const [picked, setForHouse] = useState<string | null>(null);
+  const forHouse = picked ?? (scope.kind === "house" ? scope.house.id : "");
+  const house = myHouses.find((h) => h.id === forHouse) ?? null;
   const key = useRef(newIdempotencyKey());
   const input = recipeInput(recipe, target, choices);
   // A house list may use only a pantry of that house (§7.4): the one in use if it is the house's,
@@ -99,7 +101,7 @@ function AccountListActions({ recipe, target, choices, quiet = false }: { recipe
 
   return (
     <div className={styles.listActions}>
-      {(houses.data?.items.length ?? 0) > 0 ? (
+      {myHouses.length > 0 ? (
         <Select
           label="Per chi è la lista"
           className={styles.forWhom}
@@ -108,7 +110,7 @@ function AccountListActions({ recipe, target, choices, quiet = false }: { recipe
             setForHouse(v);
             key.current = newIdempotencyKey();
           }}
-          options={[{ value: "", label: "Per me" }, ...houses.data!.items.map((h) => ({ value: h.id, label: `Per ${h.name}` }))]}
+          options={[{ value: "", label: "Per me" }, ...myHouses.map((h) => ({ value: h.id, label: `Per ${h.name}` }))]}
         />
       ) : null}
       <Button variant={quiet ? "secondary" : "primary"} size={quiet ? "large" : "normal"} onClick={() => create.mutate()} disabled={create.isPending || !recipe.capabilities.canEstimateCost}>

@@ -389,7 +389,8 @@ function PantryDetailPageContent() {
   const [activePantry, setActivePantry] = usePreference("pantryId");
 
   if (pantry.isPending) return <Loading />;
-  if (pantry.isError && !pantry.data) {
+  // A 404 wins even over data on screen: left the house while the pantry was open (§6.2).
+  if (pantry.isError && (!pantry.data || (pantry.error instanceof ApiError && pantry.error.status === 404))) {
     if (pantry.error instanceof ApiError && (pantry.error.status === 404 || pantry.error.status === 401)) {
       return (
         <>
