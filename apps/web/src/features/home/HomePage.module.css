@@ -16,12 +16,26 @@
   padding-top: var(--space-2);
 }
 
+/* The logo's bubble asks the question, the headline says it (the owner's idea). */
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.heroMark {
+  flex: none;
+  width: clamp(76px, 20vw, 140px);
+  height: auto;
+}
+
 .title {
   font-size: clamp(2.5rem, 10vw, 4.75rem);
   font-weight: 700;
   letter-spacing: -0.035em;
   line-height: 0.98;
-  margin-bottom: var(--space-4);
+  margin: 0;
 }
 
 .title em {
@@ -76,6 +90,17 @@
 
 .start:hover {
   background: color-mix(in srgb, var(--accent-fill) 86%, #fff);
+}
+
+/* «Troviamo qualcosa»: a gradient from pumpkin to lilac, the owner's choice and the one gradient
+   on the site (docs/design.md, rule 1). The text stays dark: readable on both ends. */
+.starts > li:first-child .start {
+  background: linear-gradient(90deg, var(--accent-fill), var(--lilac-fill));
+  color: var(--on-accent-fill);
+}
+
+.starts > li:first-child .start:hover {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent-fill) 86%, #fff), color-mix(in srgb, var(--lilac-fill) 86%, #fff));
 }
 
 /* Pumpkin and aubergine in turn, like a checkerboard: the first row orange, then
@@ -216,7 +241,17 @@
   }
 
   .hero {
-    padding-top: var(--space-6);
+    padding-top: 0;
+  }
+
+  /* The recipe of the day is as tall as the headline and the buttons: it ends with them. */
+  .today {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .today > * {
+    flex: 1;
   }
 
   .wide,
@@ -259,6 +294,10 @@
 
 /* On a phone half a row is too narrow for icon, label and arrow: the shortcuts lose the arrow. */
 @media (max-width: 480px) {
+  .start {
+    font-size: 1rem;
+  }
+
   .starts > li:not(:first-child) .start {
     gap: var(--space-2);
     padding: var(--space-2) var(--space-3);

@@ -940,3 +940,16 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   uguali (stessa altezza e testo); su telefono le quattro perdono la freccia per starci.
 - Poi la proprietaria li ha voluti «uno arancio uno viola, un po' alternati»: zucca e melanzana
   a scacchiera (il primo arancione, poi viola–arancione, arancione–viola).
+
+## La home: fumetto accanto al titolo, icone che si muovono, un gradiente (18/12/2026)
+
+- Accanto a «Hai fame. Non hai idee.» c'è il fumetto del logo, grande, che si muove come in
+  barra: la domanda è il logo, il titolo la dice a parole.
+- Le icone dei cinque pulsanti per partire si muovono anche loro, come quelle dei gruppi.
+  La proprietaria: «tutte le icone devono essere animate». Per ora vale per la home: la barra in
+  alto, quella in basso e i moduli restano fermi, perché lì il movimento distrarrebbe da quello
+  che si sta facendo.
+- «Troviamo qualcosa» va dall'arancione al lilla: è l'unico pulsante in gradiente del sito
+  (eccezione alla regola 1 di `docs/design.md`).
+- Su desktop la ricetta di oggi è alta quanto titolo e pulsanti: finisce alla stessa riga di
+  «Zero sbatti» e «Ho voglia di…».
