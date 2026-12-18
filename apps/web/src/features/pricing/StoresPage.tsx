@@ -137,7 +137,7 @@ export function StoresPage() {
   return (
     <Reading>
       <PageHeader
-        title="Negozio e prezzi"
+        title="Boh, negozio e prezzi"
         lead="Scegli dove fai la spesa: il costo delle ricette lo calcoliamo con i prezzi di quel negozio. Un prezzo vale solo dove l'hai visto."
       />
       {currentId ? <CurrentStore id={currentId} onClear={clear} /> : null}

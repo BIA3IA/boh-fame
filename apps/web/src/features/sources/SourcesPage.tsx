@@ -26,7 +26,7 @@ export function SourcesPage() {
   return (
     <Reading>
       <PageHeader
-        title="Fonti e limiti dei prezzi"
+        title="Boh, fonti e limiti dei prezzi"
         lead="Da dove vengono ricette e prezzi, cosa possiamo farci e cosa no. Un prezzo è sempre legato a un negozio, a un canale e a una data."
       />
       {registry.isPending ? (

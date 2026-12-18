@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import styles from "./Logo.module.css";
 
 export type LogoMotion = "loop" | "still";
@@ -31,11 +32,29 @@ export function LogoMark({ className, motion = "loop", size = 44 }: { className?
   );
 }
 
-/** Wordmark "boh, fame." in lower case (spec §6.1), with the orange comma. */
+/** Wordmark "boh, fame." in lower case (spec §6.1): "boh" in aubergine, the orange comma. */
 export function Wordmark({ className }: { className?: string }) {
   return (
     <span className={[styles.wordmark, className].filter(Boolean).join(" ")}>
-      boh<span className={styles.comma}>,</span> fame<span className={styles.dot}>.</span>
+      <span className={styles.boh}>boh</span>
+      <span className={styles.comma}>,</span> fame<span className={styles.dot}>.</span>
     </span>
+  );
+}
+
+/**
+ * A label that starts with "Boh," ("Boh, scegli tu") in the wordmark's colours, as the owner
+ * asked: "Boh" in aubergine, the comma orange, the rest as it is. Any other text passes through.
+ * Plain inline spans, so the accessible name stays the same text.
+ */
+export function BrandText({ text }: { text: string }): ReactNode {
+  const m = /^(boh)(,)([\s\S]*)$/i.exec(text);
+  if (!m) return text;
+  return (
+    <>
+      <span className={styles.boh}>{m[1]}</span>
+      <span className={styles.comma}>{m[2]}</span>
+      {m[3]}
+    </>
   );
 }

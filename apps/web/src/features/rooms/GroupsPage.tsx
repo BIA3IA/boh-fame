@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
-import { Stepper } from "../../components/ui/Controls.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
@@ -36,7 +35,6 @@ function CreateRoom() {
     );
   const [name, setName] = useState("");
   const [displayName, setDisplayName] = useState(rememberedName);
-  const [diners, setDiners] = useState(4);
   const [nameError, setNameError] = useState<string | null>(null);
   const key = useRef(newIdempotencyKey());
   const ids = { name: useId(), me: useId(), meError: useId() };
@@ -47,7 +45,7 @@ function CreateRoom() {
       return api<RoomCreated>("/rooms", {
         method: "POST",
         idempotencyKey: key.current,
-        body: { name: name.trim() || null, displayName: displayName.trim(), mode, settings: { people: diners } },
+        body: { name: name.trim() || null, displayName: displayName.trim(), mode },
       });
     },
     onSuccess: (out) => {
@@ -119,7 +117,6 @@ function CreateRoom() {
             <input id={ids.name} className={f.input} value={name} maxLength={80} placeholder="Cena di venerdì" onChange={(e) => setName(e.target.value)} />
           </div>
         </div>
-        <Stepper label="Quante persone mangiano?" value={diners} min={1} max={50} onChange={setDiners} unit={(n) => (n === 1 ? "persona" : "persone")} />
         {create.error ? <ErrorState error={create.error} /> : null}
         <div>
           <Button type="submit" size="large" disabled={create.isPending}>
@@ -221,7 +218,7 @@ function MyRooms() {
 export function GroupsPage() {
   return (
     <>
-      <PageHeader title="Decidiamo insieme" lead="Una stanza, un link da mandare nel gruppo e in pochi minuti sapete cosa cucinare. Nessuno deve registrarsi.">
+      <PageHeader title="Boh, decidiamo insieme" lead="Una stanza, un link da mandare nel gruppo e in pochi minuti sapete cosa cucinare. Nessuno deve registrarsi.">
         <p className={styles.heroBadges}>
           <Badge>Nessuna dispensa condivisa senza il tuo ok</Badge>
         </p>

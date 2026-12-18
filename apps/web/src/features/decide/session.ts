@@ -10,11 +10,13 @@ export interface DecideState {
   surprise: boolean;
   /** Changes on every Sorprendimi press: a fresh draw with the same seed rules. */
   draw: number;
+  /** The filters the history belongs to: other filters, other proposals, start again. */
+  filters: string | null;
 }
 
 const KEY = "bohfame.decide";
 const EVENT = "bohfame:decide";
-const EMPTY: DecideState = { history: [], surprise: false, draw: 0 };
+const EMPTY: DecideState = { history: [], surprise: false, draw: 0, filters: null };
 export const HISTORY_SIZE = 20;
 
 let cacheRaw: string | null | undefined;
@@ -39,6 +41,7 @@ function snapshot(): DecideState {
         history: Array.isArray(v.history) ? v.history.filter((x) => typeof x === "string").slice(-HISTORY_SIZE) : [],
         surprise: v.surprise === true,
         draw: Number.isInteger(v.draw) ? v.draw! : 0,
+        filters: typeof v.filters === "string" ? v.filters : null,
       };
     } catch {
       cacheValue = EMPTY;

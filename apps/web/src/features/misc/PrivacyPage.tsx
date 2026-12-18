@@ -5,7 +5,7 @@ import styles from "./misc.module.css";
 export function PrivacyPage() {
   return (
     <Reading>
-      <PageHeader title="Privacy" lead="Cosa teniamo, perché e per quanto." />
+      <PageHeader title="Boh, privacy" lead="Cosa teniamo, perché e per quanto." />
       <section className={styles.prose}>
         <h2>Senza account</h2>
         <p>

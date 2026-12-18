@@ -144,7 +144,7 @@ describe("account-only pages (docs/decisions.md, «Cosa serve l'account»)", () 
   it("shows a guest the sign-in panel instead of the pantries, and never asks for them", async () => {
     const { calls } = renderAt("/dispense", { enabled: true, me: GUEST_ME });
     expect(await screen.findByRole("heading", { level: 2, name: "Le dispense sono per chi ha un account" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "Le tue dispense" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Boh, dispensa" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Accedi con PocketID" })).toHaveAttribute("href", "/api/v1/auth/oidc/start?returnTo=%2Fdispense");
     // A guest session may hold data from before: signing in brings it back.
     expect(screen.getByText("Accedi: ritrovi anche quello che avevi salvato su questo browser.")).toBeInTheDocument();

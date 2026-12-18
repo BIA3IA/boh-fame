@@ -4,13 +4,14 @@ import { deriveRoundResults, isEmptyConstraints, memberProgress, type EngineLot,
 import { and, asc, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { Config } from "../config.ts";
 import { loadVisibleContext } from "../pricing/visibility.ts";
-import { access, activeMembers, aggregateConstraints, constraintsOf, effectiveState, memberOrder, recipeCards, settingsOf, sharedItems, type RecipeInput } from "./service.ts";
+import { access, activeMembers, aggregateConstraints, constraintsOf, dinersOf, effectiveState, memberOrder, recipeCards, settingsOf, sharedItems, type RecipeInput } from "./service.ts";
 
 type Db = Database | Tx;
 
 /** Frozen inputs of a round (spec §14.4). */
 export interface RoundSnapshot {
-  settings: RoomSettings;
+  /** `people` resolved when the round started: later joins don't change a frozen round. */
+  settings: RoomSettings & { people: number };
   storeName: string | null;
   constraints: RoomConstraintSet;
   lots: EngineLot[];
@@ -163,7 +164,8 @@ export async function loadRoomView(db: Db, config: Config, roomId: string, princ
       joinedAt: m.joinedAt.toISOString(),
     })),
     settings: {
-      people: settings.people,
+      people: dinersOf(settings, members.length),
+      peopleFixed: settings.people !== null,
       maxTotalMinutes: settings.maxTotalMinutes,
       salesContextId: settings.salesContextId,
       storeName,

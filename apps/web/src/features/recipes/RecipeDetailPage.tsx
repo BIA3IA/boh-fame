@@ -160,7 +160,7 @@ export function RecipeDetailPage() {
       return (
         <Reading>
           <PageHeader title="Una tua ricetta" />
-          <SignInPanel title={GATES.recipes.title}>{GATES.recipes.text}</SignInPanel>
+          <SignInPanel title={GATES.recipes.title} art={GATES.recipes.art}>{GATES.recipes.text}</SignInPanel>
         </Reading>
       );
     }

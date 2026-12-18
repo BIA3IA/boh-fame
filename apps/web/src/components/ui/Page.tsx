@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
+import { BrandText } from "./Logo.tsx";
 import styles from "./Page.module.css";
 
 /**
@@ -14,7 +15,7 @@ export function PageHeader({ title, lead, children }: { title: string; lead?: Re
   return (
     <header className={styles.header}>
       <h1 ref={ref} tabIndex={-1} className={styles.title}>
-        {title}
+        <BrandText text={title} />
       </h1>
       {lead ? <p className={styles.lead}>{lead}</p> : null}
       {children}

@@ -8,7 +8,11 @@ import {
   Occasion,
 } from "@boh/contracts";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { Icon } from "../../components/ui/Icon.tsx";
+import { MovingSoup, MovingSparkles, MovingTimer } from "../../components/ui/MovingIcons.tsx";
+import { PresetCards } from "../../components/ui/PresetCards.tsx";
 import { useSearchParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
@@ -39,6 +43,34 @@ function toggle<T>(list: readonly T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 }
 
+/**
+ * A filter you open and close (the owner's choice): closed it's one line with how many are
+ * chosen; it starts open when something in it is chosen. Native <details>, so keyboard and
+ * screen readers know it as a disclosure.
+ */
+function FilterSection({ legend, chosen, children }: { legend: string; chosen: number; children: ReactNode }) {
+  // Starts open when something is chosen; after that it stays as the user leaves it.
+  const [open, setOpen] = useState(chosen > 0);
+  return (
+    <details className={styles.filterSection} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className={styles.filterSummary}>
+        <span>{legend}</span>
+        {chosen > 0 ? (
+          <span className={styles.filterCount}>
+            {chosen}
+            <span className="visually-hidden"> {chosen === 1 ? "scelto" : "scelti"}</span>
+          </span>
+        ) : null}
+        <Icon as={ChevronDown} size={18} className={styles.filterChevron} />
+      </summary>
+      <fieldset className={styles.filterGroup}>
+        <legend className="visually-hidden">{legend}</legend>
+        {children}
+      </fieldset>
+    </details>
+  );
+}
+
 function CheckGroup<T extends string>({
   legend,
   options,
@@ -53,17 +85,18 @@ function CheckGroup<T extends string>({
   onChange: (next: T[]) => void;
 }) {
   return (
-    <fieldset className={styles.filterGroup}>
-      <legend className={styles.filterLegend}>{legend}</legend>
+    <FilterSection legend={legend} chosen={selected.length}>
       {options.map((o) => (
         <label key={o} className={f.radio}>
           <input type="checkbox" checked={selected.includes(o)} onChange={() => onChange(toggle(selected, o))} />
           {labels[o]}
         </label>
       ))}
-    </fieldset>
+    </FilterSection>
   );
 }
+
+const PRESET_ICONS: Record<PresetKey, typeof MovingSoup> = { "zero-sbatti": MovingSoup, veloce: MovingTimer, chef: MovingSparkles };
 
 export function CatalogPage() {
   const [params, setParams] = useSearchParams();
@@ -101,7 +134,7 @@ export function CatalogPage() {
 
   return (
     <>
-      <PageHeader title="Ricette" lead="Cerca per nome o filtra per categoria, difficoltà, occasione e tempo.">
+      <PageHeader title="Boh, tutte le ricette" lead="Cerca per nome o filtra per categoria, difficoltà, occasione e tempo.">
         {/* Own recipes need an account: guests browse the shared catalog. */}
         {access === "account" ? (
           <div className={f.actions}>
@@ -111,6 +144,25 @@ export function CatalogPage() {
           </div>
         ) : null}
       </PageHeader>
+
+      {/* The same cards as «Boh, scegli tu»: each writes plain filters, so the panel shows them. */}
+      <div className={styles.presetCards}>
+        <PresetCards
+          id="catalog-presets"
+          title="Come la vuoi?"
+          options={(Object.keys(PRESETS) as PresetKey[]).map((key) => {
+            const on = PRESETS[key].on(filters);
+            return {
+              key,
+              label: PRESETS[key].label,
+              hint: PRESETS[key].hint,
+              icon: PRESET_ICONS[key],
+              pressed: on,
+              onToggle: () => update(on ? PRESETS[key].off(filters) : PRESETS[key].apply(filters)),
+            };
+          })}
+        />
+      </div>
 
       <div className={styles.catalog}>
         <div className={styles.searchBar} role="search">
@@ -138,17 +190,9 @@ export function CatalogPage() {
         </div>
 
         <aside id={panelId} className={styles.filters} data-open={panelOpen} aria-label="Filtri">
-          <div className={styles.presets}>
-            {(Object.keys(PRESETS) as PresetKey[]).map((key) => (
-              <Button key={key} variant="secondary" onClick={() => update(PRESETS[key].apply(filters))}>
-                {PRESETS[key].label}
-              </Button>
-            ))}
-          </div>
           <CheckGroup legend="Categoria" options={Category.options} labels={CATEGORY_LABELS} selected={filters.category} onChange={(category) => update({ ...filters, category })} />
           <CheckGroup legend="Difficoltà" options={DIFFICULTIES} labels={DIFFICULTY_LABELS} selected={filters.difficulty} onChange={(difficulty) => update({ ...filters, difficulty })} />
-          <fieldset className={styles.filterGroup}>
-            <legend className={styles.filterLegend}>Tempo totale massimo</legend>
+          <FilterSection legend="Tempo totale massimo" chosen={filters.maxTotalMinutes === null ? 0 : 1}>
             <label className={f.radio}>
               <input type="radio" name="tempo" checked={filters.maxTotalMinutes === null} onChange={() => update({ ...filters, maxTotalMinutes: null })} />
               Qualsiasi
@@ -160,7 +204,7 @@ export function CatalogPage() {
               </label>
             ))}
             <p className={f.hint}>Le ricette senza un tempo totale affidabile non passano questo filtro.</p>
-          </fieldset>
+          </FilterSection>
           <CheckGroup legend="Occasione" options={Occasion.options} labels={OCCASION_LABELS} selected={filters.occasion} onChange={(occasion) => update({ ...filters, occasion })} />
           <CheckGroup legend="Caratteristiche (tutte)" options={Attribute.options} labels={ATTRIBUTE_LABELS} selected={filters.attribute} onChange={(attribute) => update({ ...filters, attribute })} />
           {access === "account" ? (

@@ -13,7 +13,7 @@ test.describe("AC-01 responsive home without login", () => {
     test(`usable at ${vp.width}px`, async ({ page }) => {
       await page.setViewportSize(vp);
       await page.goto("/");
-      await expect(page.getByRole("heading", { level: 1, name: /Hai fame/ })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: /Cosa mangiamo/ })).toBeVisible();
       const cta = page.getByRole("link", { name: "Troviamo qualcosa" });
       await expect(cta).toBeVisible();
 
@@ -35,9 +35,9 @@ test.describe("AC-01 responsive home without login", () => {
 test.describe("AC-02 routing", () => {
   test("direct load of a nested route, 404, and back navigation", async ({ page }) => {
     await page.goto("/dispense");
-    await expect(page.getByRole("heading", { name: "Le tue dispense" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Boh, dispensa" })).toBeVisible();
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Le tue dispense" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Boh, dispensa" })).toBeVisible();
 
     await page.goto("/non-esiste/davvero");
     await expect(page.getByRole("heading", { name: "Pagina non trovata" })).toBeVisible();
@@ -47,7 +47,7 @@ test.describe("AC-02 routing", () => {
     await expect(page).toHaveURL(/\?q=Alfa/);
     await expect(page.getByRole("list", { name: "Negozi" }).getByRole("listitem")).toHaveCount(1);
     await page.getByRole("link", { name: "Fonti", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Fonti e limiti dei prezzi" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Boh, fonti e limiti dei prezzi" })).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/\/negozi\?q=Alfa/);
     await expect(page.getByLabel("Comune, CAP o nome del negozio")).toHaveValue("Alfa");

@@ -892,6 +892,14 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   `/scegli` con le stesse proposte, cosa che fa già «Troviamo qualcosa». La riga resta per le
   liste della spesa a metà, con l'etichetta «Spesa da finire».
 
+## «boh» del wordmark in melanzana (18/12/2026)
+
+- Nella barra in alto «boh» era dello stesso colore di «fame». La proprietaria lo vuole viola: ora
+  usa `--primary` (lilla sul tema scuro, viola sul chiaro), con la virgola e il punto arancioni.
+- Poi: «boh in giro per il sito lo farei sempre viola, con la virgola arancione». Ogni titolo o
+  voce di menu che comincia con «Boh,» («Boh, scegli tu») colora così «Boh» e la virgola
+  (`BrandText` in `Logo.tsx`); il titolo della scheda del browser resta testo semplice.
+
 ## Nessun messaggio dopo un accesso riuscito (18/12/2026)
 
 - Dopo il ritorno da PocketID compariva il riquadro «Fatto, sei dentro…». La proprietaria: «lo
@@ -1012,3 +1020,110 @@ com'era, lo scostamento è annotato qui.
   `publishInstructionsAllowed` e `publishImagesAllowed` passano a `true`; per una fonte esterna
   «immagini» vuol dire solo il link all'immagine della fonte. `sendToAIAllowed` resta `false`.
   Evidenze e motivo in [`sources.md`](sources.md).
+
+## In home i modi di partire stanno due per riga (18/12/2026)
+
+- Cinque pulsanti arancioni uno sotto l'altro erano «un po' too much». Ora «Troviamo qualcosa»
+  occupa tutta la riga e le quattro scorciatoie stanno sotto, due per riga. Sono ancora pulsanti
+  uguali (stessa altezza e testo); su telefono le quattro perdono la freccia per starci.
+- Poi la proprietaria li ha voluti «uno arancio uno viola, un po' alternati»: zucca e melanzana
+  a scacchiera (il primo arancione, poi viola–arancione, arancione–viola).
+
+## La home: fumetto accanto al titolo, icone che si muovono, un gradiente (18/12/2026)
+
+- Accanto al titolo c'è il fumetto del logo, grande, che si muove come in barra (poi diventato
+  il punto di domanda di «Cosa mangiamo», vedi sotto).
+- Le icone dei cinque pulsanti per partire si muovono anche loro, come quelle dei gruppi.
+  La proprietaria: «tutte le icone devono essere animate». Per ora vale per la home: la barra in
+  alto, quella in basso e i moduli restano fermi, perché lì il movimento distrarrebbe da quello
+  che si sta facendo.
+- «Troviamo qualcosa» va dall'arancione al lilla: è l'unico pulsante in gradiente del sito
+  (eccezione alla regola 1 di `docs/design.md`).
+- Su desktop la ricetta di oggi è alta quanto titolo e pulsanti: finisce alla stessa riga di
+  «Zero sbatti» e «Ho voglia di…».
+
+## Il titolo della home è «Cosa mangiamo» con il fumetto (18/12/2026)
+
+- «Hai fame. Non hai idee.» (spec §4.1) è stato tolto su richiesta della proprietaria. Il titolo
+  ora è «Cosa mangiamo» seguito dal fumetto del logo: la padella e il «?» che saltano fanno da
+  punto di domanda. Per i lettori di schermo il titolo è «Cosa mangiamo?». Resta la frase «Il
+  difficile non è cucinare. È decidere cosa.».
+
+## Nelle stanze le persone a tavola seguono chi entra (18/12/2026)
+
+- **Prima** (spec §14.2): chi creava una stanza diceva subito «Quante persone mangiano?» (4 di
+  partenza). La proprietaria si chiedeva a cosa servisse, visto che le porzioni si cambiano poi
+  nella ricetta.
+- **A cosa serve**: durante il voto ogni piatto mostra costo e spesa per quel numero di persone, e
+  il budget della stanza si controlla su quel numero. Serve un numero unico per tutti.
+- **Ora**: il modulo non lo chiede più. Il numero segue da solo quante persone sono nella stanza
+  (`settings.people = null`). Chi ha creato la stanza può fissarlo dalle impostazioni, togliendo la
+  spunta da «Come chi è nella stanza»: da lì resta quel numero. Serve anche quando a tavola c'è chi
+  non entra nella stanza: gli «altri a tavola che non votano» portano solo vincoli, non un numero. Un round in corso tiene il numero di quando
+  è partito: chi entra durante il voto conta dal round dopo. Nella ruota non
+  c'è un round: la lista usa il numero del momento in cui si aggiunge il piatto. Le stanze create prima hanno già un
+  numero e restano fisse.
+
+## Boh, scegli tu: filtri a tessere, «Come la vuoi?» a card (18/12/2026)
+
+- **Prima**: c'erano tre cose diverse.
+  - Il riepilogo erano pastiglie che non si potevano toccare.
+  - «Cambia filtri» apriva un modulo lungo.
+  - Le «Scorciatoie» erano pillole con la spiegazione attaccata.
+
+  La proprietaria: «i filtri in alto sono molto molto strani. Scorciatoie per dire?».
+- **Ora i filtri**: sei tessere: Persone, Tempo, Dispensa, Negozio, Budget, Da comprare.
+  - Ognuna dice cosa è e il valore che le proposte usano adesso. Toccandola si apre il suo
+    controllo sotto le tessere, uno alla volta.
+  - Quello che manca (negozio, dispensa) ha il valore in arancione.
+  - Sostituiscono il riepilogo e «Cambia filtri» della spec (§5.2).
+- **«Come la vuoi?»** prende il posto delle scorciatoie: quattro card con l'icona che si muove.
+  - Le card sono Svuota frigo, Zero sbatti, Veloce e Qualcosa di nuovo («evita quelle cucinate
+    di recente», prima una casella nel modulo).
+  - Sono lilla; quelle scelte diventano arancioni, come voleva la proprietaria.
+  - «Ho un budget» non è più tra queste: il budget è un filtro. Con un importo le proposte
+    vengono dalla più economica, a meno che non sia scelto «Veloce».
+  - Il pulsante della home «Ho un budget» apre `/scegli?filtro=budget`, cioè il filtro Budget già
+    aperto (anche i vecchi link `?preset=budget`). `filtro` poi sparisce dall'indirizzo.
+- Tolto «Ricomincia» accanto alle proposte, che lì non aveva senso. Al suo posto:
+  - cambiando un filtro o una card si riparte da capo, con le proposte già viste e «Sorpresa!»;
+  - «Altre idee» esce da «Sorpresa!»;
+  - «Ricomincia» resta solo quando hai visto tutte le proposte compatibili.
+- Il pulsante di ogni proposta dice «Cucina» invece di «Questa», senza freccia.
+- **Menu a tendina**: la pagina in cui sei ha il nome in arancione, senza la barretta arancione a
+  sinistra.
+- **Home**: la frase «Il difficile non è cucinare…» sta subito sotto «Cosa mangiamo».
+- **«Boh,» ovunque**: la proprietaria lo vuole «prima di ogni voce del menu, e come titolo in
+  ogni pagina». Le voci dei menu in alto e i titoli delle pagine che ci portano diventano «Boh,
+  tutte le ricette», «Boh, dispensa», «Boh, decidiamo insieme»… Restano senza le pagine di una
+  cosa sola, come una ricetta, una dispensa o una stanza: il titolo è il suo nome. Resta senza
+  anche la barra in basso del telefono, dove non c'è spazio.
+- **Sviluppo**: il proxy di Vite passa ad `APP_ORIGIN` le richieste che il browser dichiara
+  same-origin (`Sec-Fetch-Site`). Prima il server locale aperto da un altro indirizzo (un
+  proxy di anteprima, `localhost`) rifiutava ogni POST con «Richiesta non consentita da questa
+  origine». In produzione non c'è il proxy di Vite: non cambia niente.
+
+## Ricette, preferiti e storico: le stesse card ovunque (18/12/2026)
+
+- **Tutte le ricette**:
+  - In alto ci sono le card «Come la vuoi?», le stesse di «Boh, scegli tu» (`PresetCards`):
+    Zero sbatti, Veloce (entro 15 minuti) e Oggi facciamo gli chef, che piace alla
+    proprietaria.
+  - Svuota frigo resta solo in «Boh, scegli tu», perché serve la dispensa. Ogni card scrive
+    filtri normali, visibili nel pannello; toccandola di nuovo li toglie.
+  - Zero sbatti e Veloce si sommano come in «Boh, scegli tu»: facili ed entro 15 minuti.
+  - Su telefono stanno due per riga e la terza prende tutta la riga, per non lasciare un buco
+    (la proprietaria); da 641 px stanno tutte e tre in fila.
+  - Prima erano due pulsanti «a caso» dentro il pannello.
+- **Filtri del catalogo** (categoria, difficoltà, tempo, occasione, caratteristiche): si aprono e
+  si chiudono. Da chiusi mostrano quanti ne hai scelti. Partono aperti se hanno già una scelta.
+- **Preferiti**: una barra di ricerca per nome, solo tra i tuoi preferiti. Gli accenti non contano.
+  La ricerca resta nell'indirizzo (`?q=`), così tornando da una ricetta c'è ancora.
+- **Storico**: ogni volta che hai cucinato è la stessa card delle ricette, con il giorno in alto.
+  Sotto ci sono persone e dispensa, rifarei / così così / non rifarei, la nota e le azioni. Una
+  ricetta cancellata nel frattempo tiene il titolo, con il disegno al posto della foto. Le card dello storico sono più larghe di quelle del catalogo
+  (al massimo tre per riga) e su telefono giudizio e azioni prendono tutta la larghezza della card.
+- **Pagine per chi ha un account**: chi non ha accesso vede al centro il disegno animato della
+  pagina, lo stesso dei suoi stati vuoti (la pentola per lo storico, i barattoli per la dispensa…),
+  con titolo, frase e «Accedi» centrati sotto (la proprietaria). Le tue ricette, che non hanno un
+  disegno loro, mostrano il logo.

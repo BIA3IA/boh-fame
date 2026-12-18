@@ -164,7 +164,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("/importa", () => {
   it("offers pasting links, the curated selection and manual entry", async () => {
     renderAt("/importa");
-    expect(await screen.findByRole("heading", { level: 1, name: "Aggiungi ricette" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Boh, importa ricette" })).toBeInTheDocument();
     expect(await screen.findByText("GialloZafferano", { selector: "strong" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Importa la selezione consigliata" })).toBeEnabled();
     expect(screen.getByRole("link", { name: "Nuova ricetta" })).toHaveAttribute("href", "/ricette/nuova");

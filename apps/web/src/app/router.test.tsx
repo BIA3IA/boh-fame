@@ -31,7 +31,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("routing (AC-02)", () => {
   it("renders the home with the main action and the presets", async () => {
     renderAt("/");
-    expect(await screen.findByRole("heading", { level: 1, name: /Hai fame/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: /Cosa mangiamo/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Troviamo qualcosa" })).toHaveAttribute("href", "/scegli");
     for (const preset of ["Ho solo questo", "Ho un budget", "Zero sbatti", "Ho voglia di…", "Decidiamo insieme", "Ruota della fortuna"]) {
       expect(screen.getByText(preset)).toBeInTheDocument();
@@ -46,7 +46,7 @@ describe("routing (AC-02)", () => {
 
   it("deep-links directly into a nested route", async () => {
     renderAt("/dispense");
-    expect(await screen.findByRole("heading", { name: "Le tue dispense" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Boh, dispensa" })).toBeInTheDocument();
     // Without an account the pantries are behind the sign-in panel.
     expect(await screen.findByText("Le dispense sono per chi ha un account")).toBeInTheDocument();
   });
@@ -58,14 +58,14 @@ describe("routing (AC-02)", () => {
 
   it("hides the demo banner outside demo mode", async () => {
     renderAt("/", { name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: false, name: "PocketID" } });
-    await screen.findByRole("heading", { level: 1, name: /Hai fame/ });
+    await screen.findByRole("heading", { level: 1, name: /Cosa mangiamo/ });
     expect(screen.queryByRole("note")).toBeNull();
   });
 
   it("opens the group rooms (M5), with the wheel preselected from its shortcut", async () => {
     renderAt("/gruppi?modo=ruota");
-    expect(await screen.findByRole("heading", { level: 1, name: "Decidiamo insieme" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Ruota della fortuna/ })).toBeChecked();
+    expect(await screen.findByRole("heading", { level: 1, name: "Boh, decidiamo insieme" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Ruota della fortuna/i })).toBeChecked();
     expect(screen.getByRole("button", { name: "Crea la ruota" })).toBeInTheDocument();
     expect(screen.getByLabelText("Link o codice dell'invito")).toBeInTheDocument();
   });
@@ -78,7 +78,7 @@ describe("routing (AC-02)", () => {
     await user.keyboard("{Enter}");
     expect(button).toHaveAttribute("aria-expanded", "true");
     const menu = document.getElementById(button.getAttribute("aria-controls")!)!;
-    expect(within(menu).getByRole("link", { name: "Impostazioni" })).toBeInTheDocument();
+    expect(within(menu).getByRole("link", { name: "Boh, impostazioni" })).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(button).toHaveAttribute("aria-expanded", "false");
     expect(button).toHaveFocus();
@@ -91,7 +91,7 @@ describe("routing (AC-02)", () => {
     expect(cucina).toHaveAttribute("data-current", "true");
     await user.click(cucina);
     const panel = document.getElementById(cucina.getAttribute("aria-controls")!)!;
-    expect(within(panel).getByRole("link", { name: /Tutte le ricette/ })).toHaveAttribute("aria-current", "page");
+    expect(within(panel).getByRole("link", { name: /Tutte le ricette/i })).toHaveAttribute("aria-current", "page");
     expect(within(panel).getByRole("link", { name: /Boh, scegli tu/ })).toHaveAttribute("href", "/scegli");
 
     const spesa = within(nav).getByRole("button", { name: /Spesa/ });
@@ -99,7 +99,7 @@ describe("routing (AC-02)", () => {
     expect(cucina).toHaveAttribute("aria-expanded", "false");
     expect(spesa).toHaveAttribute("aria-expanded", "true");
     const spesaPanel = document.getElementById(spesa.getAttribute("aria-controls")!)!;
-    expect(within(spesaPanel).getByRole("link", { name: /Lista della spesa/ })).toHaveAttribute("href", "/liste");
+    expect(within(spesaPanel).getByRole("link", { name: /Lista della spesa/i })).toHaveAttribute("href", "/liste");
   });
 
   it("marks the wheel, not the vote, when the room mode is the wheel", async () => {
@@ -109,8 +109,8 @@ describe("routing (AC-02)", () => {
     const gruppi = within(nav).getByRole("button", { name: /Gruppi/ });
     await user.click(gruppi);
     const panel = document.getElementById(gruppi.getAttribute("aria-controls")!)!;
-    expect(within(panel).getByRole("link", { name: /Ruota della fortuna/ })).toHaveAttribute("aria-current", "page");
-    expect(within(panel).getByRole("link", { name: /Decidiamo insieme/ })).not.toHaveAttribute("aria-current");
+    expect(within(panel).getByRole("link", { name: /Ruota della fortuna/i })).toHaveAttribute("aria-current", "page");
+    expect(within(panel).getByRole("link", { name: /Decidiamo insieme/i })).not.toHaveAttribute("aria-current");
   });
   it("switches the room mode when the header's wheel link reopens the same page", async () => {
     renderAt("/gruppi");
@@ -118,13 +118,13 @@ describe("routing (AC-02)", () => {
     expect(await screen.findByRole("radio", { name: /Votiamo/ })).toBeChecked();
     const nav = screen.getByRole("navigation", { name: "Principale" });
     await user.click(within(nav).getByRole("button", { name: /Gruppi/ }));
-    await user.click(within(nav).getByRole("link", { name: /Ruota della fortuna/ }));
-    expect(await screen.findByRole("radio", { name: /Ruota della fortuna/ })).toBeChecked();
+    await user.click(within(nav).getByRole("link", { name: /Ruota della fortuna/i }));
+    expect(await screen.findByRole("radio", { name: /Ruota della fortuna/i })).toBeChecked();
     // The panel closes on the navigation, and the radio writes the mode back to the address.
-    expect(within(nav).queryByRole("link", { name: /Ruota della fortuna/ })).toBeNull();
+    expect(within(nav).queryByRole("link", { name: /Ruota della fortuna/i })).toBeNull();
     await user.click(screen.getByRole("radio", { name: /Votiamo/ }));
     await user.click(within(nav).getByRole("button", { name: /Gruppi/ }));
-    expect(within(nav).getByRole("link", { name: /Decidiamo insieme/ })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: /Decidiamo insieme/i })).toHaveAttribute("aria-current", "page");
   });
 
   it("puts an import draft under «Importa ricette», not under the catalogue", async () => {
@@ -132,8 +132,8 @@ describe("routing (AC-02)", () => {
     const user = userEvent.setup();
     const nav = await screen.findByRole("navigation", { name: "Principale" });
     await user.click(within(nav).getByRole("button", { name: /Cucina/ }));
-    expect(within(nav).getByRole("link", { name: /Importa ricette/ })).toHaveAttribute("aria-current", "page");
-    expect(within(nav).getByRole("link", { name: /Tutte le ricette/ })).not.toHaveAttribute("aria-current");
+    expect(within(nav).getByRole("link", { name: /Importa ricette/i })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: /Tutte le ricette/i })).not.toHaveAttribute("aria-current");
   });
 
   it("shows every section in the phone menu, under its heading", async () => {
@@ -142,7 +142,7 @@ describe("routing (AC-02)", () => {
     await screen.findByRole("heading", { level: 1 });
     const phone = screen.getByRole("navigation", { name: "Sezioni" });
     await user.click(within(phone).getByRole("button", { name: "Menu" }));
-    for (const [heading, link] of [["Cucina", /Boh, scegli tu/], ["Spesa", /Dispensa/], ["Gruppi", /Ruota della fortuna/]] as const) {
+    for (const [heading, link] of [["Cucina", /Boh, scegli tu/], ["Spesa", /Dispensa/i], ["Gruppi", /Ruota della fortuna/i]] as const) {
       expect(within(phone).getByRole("list", { name: heading })).toBeInTheDocument();
       expect(within(within(phone).getByRole("list", { name: heading })).getByRole("link", { name: link })).toBeInTheDocument();
     }

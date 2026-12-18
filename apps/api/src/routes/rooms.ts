@@ -62,6 +62,7 @@ import {
   recipeCards,
   roomVersionIds,
   settingsOf,
+  dinersOf,
   sharedItems,
   type RoomRow,
 } from "../rooms/service.ts";
@@ -571,9 +572,10 @@ export const roomRoutes = new Hono<AppEnv>()
       )
       .limit(200);
     const lots = lotsOf(await sharedItems(db, id));
-    const { items } = await evaluateBatch(db, config, rows, { principalId: room.hostPrincipalId, pantryId: null, lots, ctx, people: settings.people, budget: toBudget(settings.budget), now });
+    const members = await activeMembers(db, id);
+    const { items } = await evaluateBatch(db, config, rows, { principalId: room.hostPrincipalId, pantryId: null, lots, ctx, people: dinersOf(settings, members.length), budget: toBudget(settings.budget), now });
     const versionIds = rows.map((r) => r.versionId);
-    const [compat, cards, members] = await Promise.all([compatibilityData(db, versionIds), recipeCards(db, versionIds), activeMembers(db, id)]);
+    const [compat, cards] = await Promise.all([compatibilityData(db, versionIds), recipeCards(db, versionIds)]);
     const union = aggregateConstraints(members, settings);
     let incompatibleCount = 0;
     const out: Suggestion[] = [];
@@ -654,6 +656,8 @@ export const roomRoutes = new Hono<AppEnv>()
 
     const members = await activeMembers(db, id);
     const union = aggregateConstraints(members, settings);
+    // Frozen with the round: who joins later doesn't change its portions or quotes.
+    const people = dinersOf(settings, members.length);
     const [compat, cards] = await Promise.all([compatibilityData(db, versionIds), recipeCards(db, versionIds)]);
     const compatibilities = versionIds.map((v) => recipeCompatibility(compat.get(v)!, union));
     const refused = versionIds.filter((_, i) => compatibilities[i]!.status === "incompatible").map((v) => cards.get(v)!.title);
@@ -667,12 +671,12 @@ export const roomRoutes = new Hono<AppEnv>()
     const summaries: Array<{ summary: CandidateSummary; quoteId: string | null }> = [];
     for (const [i, versionId] of versionIds.entries()) {
       const card = cards.get(versionId)!;
-      const input = candidateInput(versionId, card.yieldKind, card.yieldValue, settings.people);
+      const input = candidateInput(versionId, card.yieldKind, card.yieldValue, people);
       const ev = await evaluateRecipes(
         db,
         config,
         host,
-        { recipes: [input], pantryId: null, expectedPantryVersion: null, salesContextId: settings.salesContextId, loyaltyEligibility: false, productOverrides: [], sufficiencyConfirmations: [], budget: toBudget(settings.budget), people: settings.people },
+        { recipes: [input], pantryId: null, expectedPantryVersion: null, salesContextId: settings.salesContextId, loyaltyEligibility: false, productOverrides: [], sufficiencyConfirmations: [], budget: toBudget(settings.budget), people },
         now,
         { allowedVersionIds: allowed, lots },
       );
@@ -696,7 +700,7 @@ export const roomRoutes = new Hono<AppEnv>()
         },
       });
     }
-    const snapshot: RoundSnapshot = { settings, storeName, constraints: union, lots, allowedVersionIds: [...allowed], rulesVersion: RESULT_RULES_VERSION };
+    const snapshot: RoundSnapshot = { settings: { ...settings, people }, storeName, constraints: union, lots, allowedVersionIds: [...allowed], rulesVersion: RESULT_RULES_VERSION };
 
     await db.transaction(async (tx) => {
       const [locked] = await tx.select().from(s.rooms).where(eq(s.rooms.id, id)).for("update");
@@ -993,7 +997,8 @@ export const roomRoutes = new Hono<AppEnv>()
     if (!winner?.recipeVersionId) throw new AppError(422, "VALIDATION_FAILED", "Il piatto vincente è scritto a mano: aggiungi tu le righe alla lista.");
     const card = (await recipeCards(deps.db, [winner.recipeVersionId])).get(winner.recipeVersionId);
     if (!card) throw notFound();
-    await addToRoomList(deps.db, deps.config, room, candidateInput(winner.recipeVersionId, card.yieldKind, card.yieldValue, settingsOf(room).people), now);
+    const people = dinersOf(settingsOf(room), (await activeMembers(deps.db, id)).length);
+    await addToRoomList(deps.db, deps.config, room, candidateInput(winner.recipeVersionId, card.yieldKind, card.yieldValue, people), now);
     return view(c, id, 201);
   })
   // -------------------------------------------------------------------------
