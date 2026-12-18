@@ -4,16 +4,21 @@
 }
 
 .contextBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-m);
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-s);
+}
+
+.contextTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .summary {
@@ -26,6 +31,7 @@
 }
 
 .summary li {
+  display: flex;
   padding: 4px var(--space-3);
   border-radius: var(--radius-pill);
   background: var(--primary-soft);
@@ -33,8 +39,29 @@
   font-weight: 600;
 }
 
+/* A missing pantry or store: the chip itself takes you where to set it. */
+.summary li:has(.summaryAdd) {
+  padding: 0;
+  background: transparent;
+}
+
+.summaryAdd {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px var(--space-3) 3px 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-pill);
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.summaryAdd:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
 .editorWrap {
-  margin-top: var(--space-3);
+  margin: 0;
 }
 
 .editorWrap[hidden] {
@@ -95,8 +122,11 @@
 
 .presetRow {
   display: flex;
+  align-items: center;
   gap: var(--space-2);
-  margin: var(--space-4) 0 var(--space-2);
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-soft);
   overflow-x: auto;
   padding-bottom: var(--space-2);
   scrollbar-width: none;
@@ -114,6 +144,14 @@
     overflow: visible;
     mask-image: none;
   }
+}
+
+.presetLabel {
+  flex: none;
+  margin-right: var(--space-1);
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-weight: 650;
 }
 
 .chipHint {
@@ -141,24 +179,28 @@
   border-left: 4px solid var(--accent);
 }
 
-.linkButton {
-  background: none;
-  border: 0;
-  padding: 0;
-  color: var(--primary);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-  font-weight: 650;
-}
-
 .resultsTitle:focus-visible {
   outline: none;
 }
 
+.resultsHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-5) 0 var(--space-3);
+}
+
 .resultsTitle {
-  margin-top: var(--space-5);
+  margin: 0;
   font-size: 1.375rem;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .count {
@@ -418,13 +460,6 @@
   transform: translateX(3px);
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  margin: var(--space-5) 0 var(--space-2);
-}
-
 .relax {
   display: flex;
   flex-wrap: wrap;
@@ -447,18 +482,19 @@
   font-size: 1.25rem;
 }
 
-.footer {
-  margin-top: var(--space-6);
-  color: var(--text-muted);
-}
-
 @media (max-width: 640px) {
   .cardMedia {
     aspect-ratio: 3 / 1;
     font-size: 2rem;
   }
 
-  .actions > button {
-    flex: 1 1 100%;
+  /* On a phone the three buttons share the row under the title. */
+  .toolbar {
+    width: 100%;
+  }
+
+  .toolbar > button {
+    flex: 1 1 0;
+    padding-inline: var(--space-2);
   }
 }

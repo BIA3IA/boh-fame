@@ -1,6 +1,8 @@
 import type { BudgetMode } from "@boh/contracts";
 import { useId, useState } from "react";
 import { Link } from "react-router";
+import { Plus } from "lucide-react";
+import { Icon } from "../../components/ui/Icon.tsx";
 import { Chip, Stepper } from "../../components/ui/Controls.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { useSearchContext } from "../../lib/context.ts";
@@ -26,18 +28,33 @@ const people = (n: number) => (n === 1 ? "persona" : "persone");
 export function ContextSummary() {
   const [ctx] = useSearchContext();
   const places = useResolvedPlaces();
-  const items = [
-    `${ctx.people} ${people(ctx.people)}`,
-    ctx.maxMinutes ? `entro ${formatMinutes(ctx.maxMinutes)}` : "tempo libero",
-    places.pantryName ? `dispensa «${places.pantryName}»` : "senza dispensa",
-    places.storeName ? `prezzi di ${places.storeName}` : "nessun negozio",
-    ctx.budget ? `${euro(ctx.budget.cents)}${ctx.budget.mode === "per_person" ? " a persona" : " in tutto"}` : null,
-    ctx.maxExtras !== null ? (ctx.maxExtras === 0 ? "niente da comprare" : `max ${ctx.maxExtras} da comprare`) : null,
-  ].filter(Boolean) as string[];
+  const access = useAccess();
+  // What's missing and can be set elsewhere is a chip that goes there, not a dead label.
+  const items: { text: string; to?: string }[] = [
+    { text: `${ctx.people} ${people(ctx.people)}` },
+    { text: ctx.maxMinutes ? `entro ${formatMinutes(ctx.maxMinutes)}` : "tempo libero" },
+    places.pantryName
+      ? { text: `dispensa «${places.pantryName}»` }
+      : access === "account" && places.ready
+        ? { text: "Aggiungi la dispensa", to: "/dispense" }
+        : { text: "senza dispensa" },
+    places.storeName ? { text: `prezzi di ${places.storeName}` } : places.ready ? { text: "Scegli un negozio", to: "/negozi" } : { text: "nessun negozio" },
+    ...(ctx.budget ? [{ text: `${euro(ctx.budget.cents)}${ctx.budget.mode === "per_person" ? " a persona" : " in tutto"}` }] : []),
+    ...(ctx.maxExtras !== null ? [{ text: ctx.maxExtras === 0 ? "niente da comprare" : `max ${ctx.maxExtras} da comprare` }] : []),
+  ];
   return (
     <ul className={styles.summary} aria-label="Contesto della ricerca">
       {items.map((t) => (
-        <li key={t}>{t}</li>
+        <li key={t.text}>
+          {t.to ? (
+            <Link to={t.to} className={styles.summaryAdd}>
+              <Icon as={Plus} size={16} />
+              {t.text}
+            </Link>
+          ) : (
+            t.text
+          )}
+        </li>
       ))}
     </ul>
   );
