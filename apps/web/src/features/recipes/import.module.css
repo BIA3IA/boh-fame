@@ -146,7 +146,7 @@
 
 .progress {
   height: 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-raised);
   overflow: hidden;
 }

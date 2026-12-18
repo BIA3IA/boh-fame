@@ -93,6 +93,6 @@
 
 .alert {
   border: 1px solid var(--danger);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-m);
   padding: var(--space-3);
 }

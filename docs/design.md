@@ -28,25 +28,26 @@ Il viola e l'arancione li ha scelti la proprietaria. Li prendiamo dal cibo, non 
 9. Le spaziature vengono dalla scala dei token (4, 8, 12, 16, 24, 32, 48, 64). Nessun valore inventato.
 
 ### Forma
-10. Il raggio dipende dal ruolo: controlli `--radius-control` (10 px), schede `--radius-m` (16 px), dialoghi e fogli `--radius-l` (20 px), chip e badge di stato a pillola. Non lo stesso raggio ovunque.
+10. Il raggio dipende dal ruolo, e solo dai token: `--radius-inner` (6 px) per ciò che sta dentro un controllo (un segmento, un giorno del calendario), `--radius-control` (10 px) per pulsanti, campi, select e voci di menu, `--radius-m` (16 px) per schede, riquadri e menu a comparsa, `--radius-l` (20 px) per dialoghi e fogli, `--radius-pill` per chip e badge di stato. Nessun valore in pixel scritto a mano, a parte i cerchi (50%).
 11. Nel tema scuro la profondità viene dai gradini di superficie (`--bg` → `--surface` → `--surface-raised`) e dai filetti, non dalle ombre. Ombre solo su ciò che galleggia (menu, dialoghi).
-12. Segnaposto delle ricette senza foto: una piastrella piatta con una sola icona di categoria (spec §6.1). Mai finte foto e mai "blob" astratti.
+12. Niente controlli di sistema: select con `Select`, date con `DateField` (`components/ui/`), checkbox e radio già disegnati in `styles/base.css`. Un `<select>` o un `<input type="date">` nuovo è un errore.
+13. Segnaposto delle ricette senza foto: una piastrella piatta con una sola icona di categoria (spec §6.1). Mai finte foto e mai "blob" astratti.
 
 ### Testo
-13. Il testo dice cose concrete: "Tre idee che rispettano i tuoi vincoli", non "Scopri un mondo di sapori". Le frasi di riempimento si tagliano.
-14. Gli stati vuoti, di caricamento e di errore sono scritti come parlerebbe una persona e dicono cosa fare dopo.
-15. Maiuscolo solo per etichette brevi, con un po' di spaziatura tra le lettere. Titoli in maiuscola solo all'inizio della frase.
-16. Numeri, prezzi e tempi in cifre tabulari (`.num`, `<data>`, `<time>`).
+14. Il testo dice cose concrete: "Tre idee che rispettano i tuoi vincoli", non "Scopri un mondo di sapori". Le frasi di riempimento si tagliano.
+15. Gli stati vuoti, di caricamento e di errore sono scritti come parlerebbe una persona e dicono cosa fare dopo.
+16. Maiuscolo solo per etichette brevi, con un po' di spaziatura tra le lettere. Titoli in maiuscola solo all'inizio della frase.
+17. Numeri, prezzi e tempi in cifre tabulari (`.num`, `<data>`, `<time>`).
 
 ### Movimento
-17. Il movimento segnala un cambio di stato: la ruota che gira, un menu che si apre, il vincitore che compare. Niente animazioni in loop per decorare (la vecchia ciotola "fumante" e il puntino pulsante del banner sono stati tolti).
-18. Durate: 120 ms per le azioni di routine (`--dur-fast`), 200 ms per le transizioni (`--dur`). Si animano solo `transform` e `opacity`. Ogni movimento rispetta `prefers-reduced-motion`.
-19. Ogni controllo ha gli stati di riposo, hover, focus visibile, premuto e disabilitato. Un pulsante pieno disabilitato diventa neutro, non una versione sbiadita del suo colore.
+18. Il movimento segnala un cambio di stato: la ruota che gira, un menu che si apre, il vincitore che compare. Niente animazioni in loop per decorare (la vecchia ciotola "fumante" e il puntino pulsante del banner sono stati tolti).
+19. Durate: 120 ms per le azioni di routine (`--dur-fast`), 200 ms per le transizioni (`--dur`). Si animano solo `transform` e `opacity`. Ogni movimento rispetta `prefers-reduced-motion`.
+20. Ogni controllo ha gli stati di riposo, hover, focus visibile, premuto e disabilitato. Un pulsante pieno disabilitato diventa neutro, non una versione sbiadita del suo colore.
 
 ### Controllo prima di consegnare
-20. Screenshot di telefono (390 px) e desktop (1440 px), in tema scuro e chiaro, delle pagine toccate. Guardali davvero prima del commit.
-21. Se nella stessa schermata compaiono tre di questi segni, la schermata va rifatta: viola-blu, sfumature, aloni, emoji come icone, schede tutte uguali, tutto centrato, lo stesso raggio ovunque, animazioni in loop.
-22. Ogni scelta deve avere una ragione legata a questo prodotto ("la melanzana perché è un ortaggio"), non "perché sta bene".
+21. Screenshot di telefono (390 px) e desktop (1440 px), in tema scuro e chiaro, delle pagine toccate. Guardali davvero prima del commit.
+22. Se nella stessa schermata compaiono tre di questi segni, la schermata va rifatta: viola-blu, sfumature, aloni, emoji come icone, schede tutte uguali, tutto centrato, lo stesso raggio ovunque, animazioni in loop.
+23. Ogni scelta deve avere una ragione legata a questo prodotto ("la melanzana perché è un ortaggio"), non "perché sta bene".
 
 ## Fonti
 

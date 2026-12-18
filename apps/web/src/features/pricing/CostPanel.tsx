@@ -15,6 +15,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Badge } from "../../components/ui/Page.tsx";
+import { Select } from "../../components/ui/Select.tsx";
 import { ErrorState } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
@@ -246,7 +247,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
   const [budgetText, setBudgetText] = useState("");
   const [budgetMode, setBudgetMode] = useState<BudgetMode>("total");
   const [requested, setRequested] = useState(false);
-  const ids = { store: useId(), pantry: useId(), budget: useId(), mode: useId() };
+  const ids = { budget: useId() };
 
   const contextKnown = contexts.data?.items.some((c) => c.id === contextId) ?? false;
   useEffect(() => {
@@ -364,34 +365,24 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
       </div>
 
       <div className={styles.controls}>
-        <div className={f.field}>
-          <label htmlFor={ids.store} className={f.label}>
-            Negozio
-          </label>
-          <select id={ids.store} className={f.input} value={contextKnown ? contextId! : ""} onChange={(e) => setContextId(e.target.value || null)}>
-            <option value="">Scegli un negozio…</option>
-            {contexts.data?.items.map((c) => (
-              <option key={c.id} value={c.id}>
-                {contextName(c)}
-                {c.city ? ` · ${c.city}` : ""}
-                {c.dataMode === "demo" ? " (demo)" : ""}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className={f.field}>
-          <label htmlFor={ids.pantry} className={f.label}>
-            Dispensa
-          </label>
-          <select id={ids.pantry} className={f.input} value={pantryKnown ? pantryId! : ""} onChange={(e) => setPantryId(e.target.value || null)}>
-            <option value="">Nessuna: compro tutto</option>
-            {pantries.data?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Select
+          label="Negozio"
+          value={contextKnown ? contextId! : ""}
+          onChange={(v) => setContextId(v || null)}
+          options={[
+            { value: "", label: "Scegli un negozio…" },
+            ...(contexts.data?.items ?? []).map((c) => ({
+              value: c.id,
+              label: `${contextName(c)}${c.city ? ` · ${c.city}` : ""}${c.dataMode === "demo" ? " (demo)" : ""}`,
+            })),
+          ]}
+        />
+        <Select
+          label="Dispensa"
+          value={pantryKnown ? pantryId! : ""}
+          onChange={(v) => setPantryId(v || null)}
+          options={[{ value: "", label: "Nessuna: compro tutto" }, ...(pantries.data ?? []).map((p) => ({ value: p.id, label: p.name }))]}
+        />
       </div>
       <div className={styles.controlsRow}>
         <label className={styles.check}>
@@ -416,15 +407,15 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
               />
               {budgetInvalid ? <p className={f.error}>Scrivi una cifra in euro, ad esempio 12,50.</p> : null}
             </div>
-            <div className={f.field}>
-              <label htmlFor={ids.mode} className={f.label}>
-                Il budget è
-              </label>
-              <select id={ids.mode} className={f.input} value={budgetMode} onChange={(e) => setBudgetMode(e.target.value as BudgetMode)}>
-                <option value="total">in totale</option>
-                <option value="per_person">a persona</option>
-              </select>
-            </div>
+            <Select
+              label="Il budget è"
+              value={budgetMode}
+              onChange={(v) => setBudgetMode(v as BudgetMode)}
+              options={[
+                { value: "total", label: "in totale" },
+                { value: "per_person", label: "a persona" },
+              ]}
+            />
           </div>
         </details>
       </div>

@@ -27,7 +27,7 @@
 
 .summary li {
   padding: 4px var(--space-3);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--primary-soft);
   font-size: 0.9375rem;
   font-weight: 600;
@@ -92,7 +92,6 @@
 .check input {
   width: 20px;
   height: 20px;
-  accent-color: var(--primary);
 }
 
 .presetRow {

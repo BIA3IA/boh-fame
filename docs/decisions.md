@@ -620,3 +620,25 @@ sono in `docs/design.md`. Cosa cambia rispetto alla specifica e alla rifinitura 
   emulazione. Se in futuro l'API prende una dipendenza nativa, questo va rivisto.
 - **Ritorno indietro**: se la nuova versione non diventa sana entro 5 minuti, la macchina rimette
   la precedente. Non annulla le migrazioni già applicate.
+
+## Home più calma e controlli nostri (18/12/2026)
+
+- **Home**: tolto il blocco «Per stasera» (persone, tempo, dispensa, negozio) e il secondo
+  pulsante «Mostra le tre proposte». Il contesto si imposta in «Boh, scegli tu» (`/scegli`, «Cambia
+  filtri»), dove serve: la spec chiede di non obbligare a compilare campi prima delle idee (§4.2) e
+  la home ora non chiede niente. Restano il titolo con l'unico pulsante arancione, «Riprendi da
+  dove eri» quando c'è qualcosa, le cinque scorciatoie di §4.1 («Cosa ti va?») e la fascia melanzana
+  per il gioco di gruppo. Tutti gli elenchi della home sono la stessa riga sotto lo stesso titolo
+  di sezione.
+- **Niente controlli di sistema**: select, date, checkbox e radio del browser cambiano aspetto da
+  un sistema all'altro e non seguono i nostri token. Select e date usano `components/ui/Select.tsx`
+  e `components/ui/DateField.tsx`, costruiti su React Aria Components (Adobe, Apache-2.0), che dà
+  tastiera, ricerca per lettere, lettori di schermo e date in italiano senza scriverle a mano.
+  Checkbox e radio sono disegnati in `styles/base.css` (con `:where()`, così un modulo può ancora
+  ridimensionarli o nasconderli dietro un'etichetta). Costo: circa 100 kB gzip di JavaScript in
+  più, solo nelle pagine che hanno un modulo (le due parti sono caricate a parte, non nella home).
+- **Raggi per ruolo**: tolto `--radius-s` (12 px) e i valori sparsi (6, 8, 9, 14 px). Restano
+  `--radius-inner` (6 px, dentro un controllo), `--radius-control` (10 px), `--radius-m` (16 px),
+  `--radius-l` (20 px) e `--radius-pill`. I campi di testo erano a 12 px e i pulsanti a 10: ora sono
+  uguali. I badge di stato diventano a pillola, come già diceva `docs/design.md`. Il focus non
+  cambia più il raggio dell'elemento.

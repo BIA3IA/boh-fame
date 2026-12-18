@@ -2,6 +2,7 @@ import type { BudgetMode } from "@boh/contracts";
 import { useId, useState } from "react";
 import { Link } from "react-router";
 import { Chip, Stepper } from "../../components/ui/Controls.tsx";
+import { Select } from "../../components/ui/Select.tsx";
 import { useSearchContext } from "../../lib/context.ts";
 import f from "../forms.module.css";
 import { euro, parseEuroToCents } from "../pricing/format.ts";
@@ -12,6 +13,10 @@ import styles from "./decide.module.css";
 
 const TIMES = [15, 30, 45, 60, 90] as const;
 const EXTRAS = [0, 1, 2, 3, 5] as const;
+const BUDGET_MODES = [
+  { value: "total", label: "in tutto" },
+  { value: "per_person", label: "a persona" },
+];
 
 const people = (n: number) => (n === 1 ? "persona" : "persone");
 
@@ -40,11 +45,11 @@ export function ContextSummary() {
  * Context of "Scopri": nothing is mandatory (spec §4.2). People, time, budget
  * and extras stay in this browser; pantry and store are the usual preferences.
  */
-export function ContextEditor({ compact = false }: { compact?: boolean }) {
+export function ContextEditor() {
   const [ctx, update] = useSearchContext();
   const places = useResolvedPlaces();
   const [budgetText, setBudgetText] = useState(ctx.budget ? (ctx.budget.cents / 100).toFixed(2).replace(".", ",").replace(",00", "") : "");
-  const ids = { pantry: useId(), store: useId(), budget: useId(), mode: useId(), time: useId(), extras: useId() };
+  const ids = { budget: useId(), time: useId(), extras: useId() };
   const budgetInvalid = budgetText.trim() !== "" && parseEuroToCents(budgetText) === null;
 
   const setBudget = (text: string, mode: BudgetMode) => {
@@ -75,111 +80,90 @@ export function ContextEditor({ compact = false }: { compact?: boolean }) {
       </fieldset>
 
       <div className={styles.places}>
-        <div className={f.field}>
-          <label htmlFor={ids.pantry} className={f.label}>
-            Dispensa
-          </label>
-          <select id={ids.pantry} className={f.input} value={places.pantryId ?? ""} onChange={(e) => places.setPantryId(e.target.value || null)}>
-            <option value="">Nessuna</option>
-            {places.pantries.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+        <Select
+          label="Dispensa"
+          value={places.pantryId ?? ""}
+          onChange={(v) => places.setPantryId(v || null)}
+          options={[{ value: "", label: "Nessuna" }, ...places.pantries.map((p) => ({ value: p.id, label: p.name }))]}
+        >
           {places.ready && places.pantries.length === 0 ? (
             <p className={f.hint}>
               <Link to="/dispense">Crea una dispensa</Link> per partire da quello che hai.
             </p>
           ) : null}
-        </div>
-        <div className={f.field}>
-          <label htmlFor={ids.store} className={f.label}>
-            Negozio
-          </label>
-          <select id={ids.store} className={f.input} value={places.salesContextId ?? ""} onChange={(e) => places.setContextId(e.target.value || null)}>
-            <option value="">Nessuno: niente costi</option>
-            {places.contexts.map((c) => (
-              <option key={c.id} value={c.id}>
-                {contextName(c)}
-                {c.city ? ` · ${c.city}` : ""}
-                {c.dataMode === "demo" ? " (demo)" : ""}
-              </option>
-            ))}
-          </select>
-        </div>
+        </Select>
+        <Select
+          label="Negozio"
+          value={places.salesContextId ?? ""}
+          onChange={(v) => places.setContextId(v || null)}
+          options={[
+            { value: "", label: "Nessuno: niente costi" },
+            ...places.contexts.map((c) => ({
+              value: c.id,
+              label: `${contextName(c)}${c.city ? ` · ${c.city}` : ""}${c.dataMode === "demo" ? " (demo)" : ""}`,
+            })),
+          ]}
+        />
       </div>
 
-      {compact ? null : (
-        <>
-          <fieldset className={styles.group}>
-            <legend className={f.label} id={ids.extras}>
-              Quanti ingredienti sei disposto a comprare?
-            </legend>
-            <div className={styles.chips}>
-              {EXTRAS.map((n) => (
-                <Chip key={n} pressed={ctx.maxExtras === n} onClick={() => update({ maxExtras: ctx.maxExtras === n ? null : n })}>
-                  {n === 0 ? "Nessuno" : `Max ${n}`}
-                </Chip>
-              ))}
-              <Chip pressed={ctx.maxExtras === null} onClick={() => update({ maxExtras: null })}>
-                Quanti servono
-              </Chip>
-            </div>
-            {ctx.maxExtras !== null && !places.pantryId ? (
-              <p className={f.hint}>Senza dispensa ogni ingrediente è da comprare: scegli una dispensa perché il limite abbia senso.</p>
-            ) : null}
-          </fieldset>
+      <fieldset className={styles.group}>
+        <legend className={f.label} id={ids.extras}>
+          Quanti ingredienti sei disposto a comprare?
+        </legend>
+        <div className={styles.chips}>
+          {EXTRAS.map((n) => (
+            <Chip key={n} pressed={ctx.maxExtras === n} onClick={() => update({ maxExtras: ctx.maxExtras === n ? null : n })}>
+              {n === 0 ? "Nessuno" : `Max ${n}`}
+            </Chip>
+          ))}
+          <Chip pressed={ctx.maxExtras === null} onClick={() => update({ maxExtras: null })}>
+            Quanti servono
+          </Chip>
+        </div>
+        {ctx.maxExtras !== null && !places.pantryId ? (
+          <p className={f.hint}>Senza dispensa ogni ingrediente è da comprare: scegli una dispensa perché il limite abbia senso.</p>
+        ) : null}
+      </fieldset>
 
-          <div className={styles.places}>
-            <div className={f.field}>
-              <label htmlFor={ids.budget} className={f.label}>
-                Budget (€)
-              </label>
-              <input
-                id={ids.budget}
-                className={f.input}
-                inputMode="decimal"
-                placeholder="Nessun limite"
-                value={budgetText}
-                aria-invalid={budgetInvalid}
-                aria-describedby={budgetInvalid ? `${ids.budget}-err` : undefined}
-                onChange={(e) => setBudget(e.target.value, ctx.budget?.mode ?? "total")}
-              />
-              {budgetInvalid ? (
-                <p id={`${ids.budget}-err`} className={f.error}>
-                  Scrivi una cifra in euro, ad esempio 12,50.
-                </p>
-              ) : null}
-            </div>
-            <div className={f.field}>
-              <label htmlFor={ids.mode} className={f.label}>
-                Il budget è
-              </label>
-              <select
-                id={ids.mode}
-                className={f.input}
-                value={ctx.budget?.mode ?? "total"}
-                disabled={!ctx.budget}
-                onChange={(e) => ctx.budget && update({ budget: { ...ctx.budget, mode: e.target.value as BudgetMode } })}
-              >
-                <option value="total">in tutto</option>
-                <option value="per_person">a persona</option>
-              </select>
-            </div>
-          </div>
-          {ctx.budget && !places.salesContextId ? (
-            <p className={f.hint} role="status">
-              Per controllare il budget serve un negozio: senza, ti proponiamo ricette ma non possiamo dire quanto costano.
+      <div className={styles.places}>
+        <div className={f.field}>
+          <label htmlFor={ids.budget} className={f.label}>
+            Budget (€)
+          </label>
+          <input
+            id={ids.budget}
+            className={f.input}
+            inputMode="decimal"
+            placeholder="Nessun limite"
+            value={budgetText}
+            aria-invalid={budgetInvalid}
+            aria-describedby={budgetInvalid ? `${ids.budget}-err` : undefined}
+            onChange={(e) => setBudget(e.target.value, ctx.budget?.mode ?? "total")}
+          />
+          {budgetInvalid ? (
+            <p id={`${ids.budget}-err`} className={f.error}>
+              Scrivi una cifra in euro, ad esempio 12,50.
             </p>
           ) : null}
+        </div>
+        <Select
+          label="Il budget è"
+          value={ctx.budget?.mode ?? "total"}
+          disabled={!ctx.budget}
+          onChange={(v) => ctx.budget && update({ budget: { ...ctx.budget, mode: v as BudgetMode } })}
+          options={BUDGET_MODES}
+        />
+      </div>
+      {ctx.budget && !places.salesContextId ? (
+        <p className={f.hint} role="status">
+          Per controllare il budget serve un negozio: senza, ti proponiamo ricette ma non possiamo dire quanto costano.
+        </p>
+      ) : null}
 
-          <label className={styles.check}>
-            <input type="checkbox" checked={ctx.avoidRecent} onChange={(e) => update({ avoidRecent: e.target.checked })} />
-            <span>Evita quelle cucinate di recente</span>
-          </label>
-        </>
-      )}
+      <label className={styles.check}>
+        <input type="checkbox" checked={ctx.avoidRecent} onChange={(e) => update({ avoidRecent: e.target.checked })} />
+        <span>Evita quelle cucinate di recente</span>
+      </label>
     </div>
   );
 }

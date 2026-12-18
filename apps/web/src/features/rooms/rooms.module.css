@@ -320,7 +320,7 @@
   align-items: center;
   gap: 6px;
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 0.8125rem;
   font-weight: 700;
   background: var(--surface-raised);
@@ -447,7 +447,7 @@
   flex-wrap: wrap;
   gap: 4px;
   padding: 4px;
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-control);
   background: var(--surface-raised);
   width: fit-content;
   max-width: 100%;
@@ -459,6 +459,9 @@
 
 .segment input {
   position: absolute;
+  /* Stretch over the label: the global checkbox/radio size (base.css) doesn't apply here. */
+  width: auto;
+  height: auto;
   opacity: 0;
   inset: 0;
   margin: 0;
@@ -470,7 +473,7 @@
   align-items: center;
   min-height: 40px;
   padding: 0 var(--space-3);
-  border-radius: 9px;
+  border-radius: var(--radius-inner);
   font-weight: 650;
   color: var(--text-muted);
 }
@@ -500,7 +503,7 @@
   gap: 4px;
   min-height: 36px;
   padding: 0 4px 0 var(--space-3);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-raised);
   font-weight: 600;
   font-size: 0.9375rem;
@@ -752,7 +755,7 @@
 .progress {
   display: block;
   height: 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-raised);
   overflow: hidden;
 }
@@ -776,7 +779,7 @@
   overflow: hidden;
   width: 64px;
   height: 64px;
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-control);
   background: var(--brand);
   color: var(--on-brand);
 }
@@ -1072,6 +1075,9 @@
 
 .voteOption input {
   position: absolute;
+  /* Stretch over the label: the global checkbox/radio size (base.css) doesn't apply here. */
+  width: auto;
+  height: auto;
   inset: 0;
   opacity: 0;
   margin: 0;
@@ -1082,7 +1088,7 @@
   display: grid;
   place-items: center;
   min-height: 48px;
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-control);
   border: 2px solid var(--border);
   font-weight: 650;
   transition: background-color 120ms ease, border-color 120ms ease;
@@ -1171,7 +1177,7 @@
 .outcome {
   justify-self: start;
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 0.8125rem;
   font-weight: 700;
   border: 1px solid currentColor;
@@ -1352,7 +1358,7 @@
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-control);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);

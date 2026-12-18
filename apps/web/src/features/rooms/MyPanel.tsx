@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
+import { Select } from "../../components/ui/Select.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { pantriesQuery, pantryDetailQuery } from "../../lib/queries.ts";
 import f from "../forms.module.css";
@@ -83,19 +84,12 @@ function SharePantry({ room }: { room: RoomView }) {
         </div>
       ) : null}
       {list.length > 1 ? (
-        <div className={f.field}>
-          <label className={f.label} htmlFor="share-pantry">
-            Da quale dispensa
-          </label>
-          <select id="share-pantry" className={f.input} value={pantryId} onChange={(e) => (setPantryId(e.target.value), setPicked(new Set()))}>
-            <option value="">Scegli…</option>
-            {list.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Select
+          label="Da quale dispensa"
+          value={pantryId}
+          onChange={(v) => (setPantryId(v), setPicked(new Set()))}
+          options={[{ value: "", label: "Scegli…" }, ...list.map((p) => ({ value: p.id, label: p.name }))]}
+        />
       ) : null}
       {pantryId && pantry.data ? (
         lots.length === 0 ? (

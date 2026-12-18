@@ -40,7 +40,7 @@ test("pantry → demo store → recipe: three metrics with coverage, update on s
 
   await openCarbonara(page);
   const cost = page.getByRole("region", { name: "Costo" });
-  await expect(cost.getByLabel("Dispensa", { exact: true })).toHaveValue(/.+/);
+  await expect(cost.getByRole("button", { name: /Dispensa$/ })).not.toContainText("Nessuna");
   for (const name of ["Da spendere", "Spesa partendo da zero", "Valore degli ingredienti usati"]) {
     await expect(tile(page, name)).toBeVisible();
     await expect(tile(page, name)).toContainText("ingredienti con prezzo");
@@ -61,7 +61,8 @@ test("pantry → demo store → recipe: three metrics with coverage, update on s
 
   const stamp = cost.getByText(/Stimato il/);
   await expect(stamp).toContainText("Bottega Demo Alfa");
-  await cost.getByLabel("Negozio", { exact: true }).selectOption({ label: "Mercato Demo Beta · Borgo Demo (demo)" });
+  await cost.getByRole("button", { name: /Negozio$/ }).click();
+  await page.getByRole("option", { name: "Mercato Demo Beta · Borgo Demo (demo)" }).click();
   await expect(stamp).toContainText("Mercato Demo Beta");
 
   await cost.getByRole("button", { name: "Aggiorna stima" }).click();

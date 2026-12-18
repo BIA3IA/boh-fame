@@ -194,7 +194,6 @@
   width: 20px;
   height: 20px;
   margin: 2px 0 0;
-  accent-color: var(--primary);
   flex-shrink: 0;
 }
 
@@ -219,6 +218,9 @@
 
 .pill input {
   position: absolute;
+  /* Stretch over the label: the global checkbox/radio size (base.css) doesn't apply here. */
+  width: auto;
+  height: auto;
   inset: 0;
   opacity: 0;
   margin: 0;
@@ -230,7 +232,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-4);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--border);
   font-weight: 600;
 }

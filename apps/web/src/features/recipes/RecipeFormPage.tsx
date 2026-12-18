@@ -17,6 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useId, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
+import { Select } from "../../components/ui/Select.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
@@ -188,19 +189,16 @@ function Preview({ state, setPicks }: { state: FormState; setPicks: (p: Record<s
                   {!r ? (
                     <span className={f.hint}>…</span>
                   ) : r.candidates.length > 1 || pick !== undefined ? (
-                    <select
-                      className={f.input}
-                      aria-label={`Quale ${l.name} intendi?`}
+                    <Select
+                      label={`Quale ${l.name} intendi?`}
+                      labelHidden
                       value={pick ?? ""}
-                      onChange={(e) => setPicks({ ...state.picks, [key(l.name)]: e.target.value })}
-                    >
-                      <option value="">{r.candidates.length > 1 ? "Ambiguo: scegli…" : "Nessuno"}</option>
-                      {r.candidates.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(v) => setPicks({ ...state.picks, [key(l.name)]: v })}
+                      options={[
+                        { value: "", label: r.candidates.length > 1 ? "Ambiguo: scegli…" : "Nessuno" },
+                        ...r.candidates.map((c) => ({ value: c.id, label: c.name })),
+                      ]}
+                    />
                   ) : r.ingredient ? (
                     <Badge tone="success">{r.ingredient.name}</Badge>
                   ) : (

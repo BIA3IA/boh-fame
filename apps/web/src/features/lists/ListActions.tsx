@@ -1,8 +1,9 @@
 import type { QuoteRecipeInput, RecipeDetail, ShoppingList } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
+import { Select } from "../../components/ui/Select.tsx";
 import { api, newIdempotencyKey } from "../../lib/api.ts";
 import { ensureGuestSession, listsQuery, queryKeys } from "../../lib/queries.ts";
 import { useResolvedPlaces } from "../decide/resolved.ts";
@@ -35,7 +36,6 @@ export function ListActions({ recipe, target, choices }: { recipe: RecipeDetail;
   const [picking, setPicking] = useState(false);
   const [listId, setListId] = useState("");
   const key = useRef(newIdempotencyKey());
-  const selectId = useId();
   const input = recipeInput(recipe, target, choices);
 
   const create = useMutation({
@@ -81,17 +81,14 @@ export function ListActions({ recipe, target, choices }: { recipe: RecipeDetail;
               if (listId) addTo(listId);
             }}
           >
-            <label htmlFor={selectId} className="visually-hidden">
-              Lista a cui aggiungere la ricetta
-            </label>
-            <select id={selectId} className={f.input} value={listId} onChange={(e) => setListId(e.target.value)} autoFocus>
-              <option value="">Scegli una lista…</option>
-              {active.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
+            <Select
+              label="Lista a cui aggiungere la ricetta"
+              labelHidden
+              value={listId}
+              onChange={setListId}
+              autoFocus
+              options={[{ value: "", label: "Scegli una lista…" }, ...active.map((l) => ({ value: l.id, label: l.name }))]}
+            />
             <Button type="submit" variant="secondary" disabled={!listId}>
               Aggiungi
             </Button>

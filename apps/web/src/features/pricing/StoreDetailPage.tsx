@@ -4,6 +4,8 @@ import { type FormEvent, useId, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { IngredientPicker } from "../../components/ingredients/IngredientPicker.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { DateField } from "../../components/ui/DateField.tsx";
+import { Select } from "../../components/ui/Select.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
@@ -41,7 +43,6 @@ function PriceFields({
   tried: boolean;
 }) {
   const priceId = useId();
-  const dateId = useId();
   const name = useId();
   const cents = parseEuroToCents(price);
   const today = todayInRome();
@@ -64,13 +65,9 @@ function PriceFields({
           />
           {tried && cents === null ? <p className={f.error}>Scrivi il prezzo in euro, ad esempio 1,29.</p> : null}
         </div>
-        <div className={f.field}>
-          <label htmlFor={dateId} className={f.label}>
-            Visto il
-          </label>
-          <input id={dateId} type="date" className={f.input} value={date} max={today} aria-invalid={future} onChange={(e) => setDate(e.target.value)} />
+        <DateField label="Visto il" value={date} max={today} invalid={future} onChange={setDate}>
           {future ? <p className={f.error}>La data non può essere nel futuro.</p> : null}
-        </div>
+        </DateField>
       </div>
       <fieldset className={styles.inlineRadios}>
         <legend className={f.label}>Disponibilità</legend>
@@ -194,18 +191,7 @@ function NewProductForm({ contextId }: { contextId: string }) {
           </label>
           <input id={ids.amount} className={f.input} inputMode="decimal" value={amount} placeholder="es. 500" aria-invalid={tried && !qty} onChange={(e) => setAmount(e.target.value)} />
         </div>
-        <div className={f.field}>
-          <label htmlFor={ids.unit} className={f.label}>
-            Unità
-          </label>
-          <select id={ids.unit} className={f.input} value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
-            {UNIT_OPTIONS.map((u) => (
-              <option key={u.value} value={u.value}>
-                {u.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Select label="Unità" value={unit} onChange={(v) => setUnit(v as Unit)} options={UNIT_OPTIONS} />
       </div>
       {tried && !qty ? <p className={f.error}>Indica quanto contiene la confezione, ad esempio 500 g.</p> : null}
       <label className={styles.check}>

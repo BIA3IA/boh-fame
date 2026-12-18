@@ -6,7 +6,7 @@
   gap: var(--space-3);
   min-height: 48px;
   padding: 0 var(--space-5) 0 var(--space-4);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--border);
   background: var(--surface-raised);
   color: var(--text);
@@ -121,7 +121,7 @@
 .menuLogout {
   min-height: var(--tap);
   padding: 0 var(--space-4);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-control);
   border: 2px solid var(--border);
   background: transparent;
   font-weight: 650;
@@ -228,7 +228,7 @@
   height: var(--tap);
   margin: calc(var(--space-2) * -1) 0;
   border: 0;
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-muted);
   font-size: 1.5rem;
