@@ -890,6 +890,11 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   `/scegli` con le stesse proposte, cosa che fa già «Troviamo qualcosa». La riga resta per le
   liste della spesa a metà, con l'etichetta «Spesa da finire».
 
+## «boh» del wordmark in melanzana (18/12/2026)
+
+- Nella barra in alto «boh» era dello stesso colore di «fame». La proprietaria lo vuole viola: ora
+  usa `--primary` (lilla sul tema scuro, viola sul chiaro), con la virgola e il punto arancioni.
+
 ## Nessun messaggio dopo un accesso riuscito (18/12/2026)
 
 - Dopo il ritorno da PocketID compariva il riquadro «Fatto, sei dentro…». La proprietaria: «lo
@@ -960,8 +965,3 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   ora è «Cosa mangiamo» seguito dal fumetto del logo: la padella e il «?» che saltano fanno da
   punto di domanda. Per i lettori di schermo il titolo è «Cosa mangiamo?». Resta la frase «Il
   difficile non è cucinare. È decidere cosa.».
-
-## «boh» del wordmark in melanzana (18/12/2026)
-
-- Nella barra in alto «boh» era dello stesso colore di «fame». La proprietaria lo vuole viola: ora
-  usa `--primary` (lilla sul tema scuro, viola sul chiaro), con la virgola e il punto arancioni.
