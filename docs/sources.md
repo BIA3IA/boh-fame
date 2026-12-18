@@ -192,9 +192,10 @@ campione e motivo, poi accende i tre interruttori descritti in `docs/deploy.md`.
 - Separazione: osservazioni, contesti e prodotti Open Prices sono righe del provider
   `open-prices` (`provider_id`, `external_id`), distinte dai prezzi manuali privati e mai
   mescolate con essi nel database. Non ripubblichiamo il database.
-- **Decisione aperta per la proprietaria**: una stima che usa insieme prezzi tuoi e prezzi Open
-  Prices la trattiamo come «Produced Work» ODbL (basta l'attribuzione, che c'è), non come un
-  database derivato da rilasciare. Va confermata prima di attivare la fonte.
+- **Deciso su delega della proprietaria (18/12/2026, si può cambiare)**: una stima che usa
+  insieme prezzi tuoi e prezzi Open Prices la trattiamo come «Produced Work» ODbL (basta
+  l'attribuzione, che c'è), non come un database derivato da rilasciare. Stessa lettura per
+  OpenStreetMap e Open Food Facts.
 
 #### Come leggiamo e cosa teniamo
 
@@ -320,8 +321,10 @@ campione e motivo, poi accende i tre interruttori descritti in `docs/deploy.md`.
   la catena diventa un `retailer`. **La posizione di chi cerca non la teniamo mai** (vedi
   `docs/decisions.md`, «Negozi vicini»).
 - **Licenza dei dati tenuti**: i negozi scelti e le risposte in cache sono un estratto piccolo di
-  OpenStreetMap, ODbL, che non ridistribuiamo. **Decisione aperta per la proprietaria**, come per
-  Open Prices: se un giorno quei dati si pubblicassero come database (un'esportazione, un'API),
+  OpenStreetMap, ODbL, che non ridistribuiamo. **Deciso su delega della proprietaria
+  (18/12/2026, si può cambiare)**: li teniamo, come per Open Prices li trattiamo come «Produced
+  Work» con l'attribuzione «© OpenStreetMap contributors» e il link alla pagina dei diritti dove
+  si mostrano. Se un giorno quei dati si pubblicassero come database (un'esportazione, un'API),
   andrebbero rilasciati con licenza ODbL e la stessa attribuzione.
 - **Per la produzione**: con poche persone siamo lontanissimi dai limiti. Se l'uso crescesse, le
   istanze gratuite non vanno bene per un'app con molti utenti: servirebbe un'istanza nostra o a
