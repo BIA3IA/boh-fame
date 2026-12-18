@@ -1,4 +1,4 @@
-import type { HouseDetail, HouseInviteCreated, PantryDetail, PantrySummary, Recalculation, RecipeDetail, RecipeList, ShoppingList } from "@boh/contracts";
+import type { HouseDetail, HouseInviteCreated, PantryDetail, PantrySummary, Recalculation, RecipeDetail, RecipeList, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, createTestContext } from "./harness.ts";
 
@@ -521,6 +521,9 @@ describe("houses: pantries and lists of the house (condivisione.md §4, §6.1, �
     expect(after).toMatchObject({ checked: true, paidCents: 250, version: row.version + 1, checkVersion: 1, checkedBy: { name: "Marco", inHouse: true } });
     // A tick does not move the list version either: a recalculation in progress is not blocked.
     expect(((await w.c.admin.req("GET", `/shopping-lists/${w.list.id}`)).json as ShoppingList).version).toBe(w.list.version);
+    // Taking the tick away is said too, with who did it (§10.3: «Giulia ha tolto la spunta»).
+    const untick = (await w.c.admin.req("PUT", `/shopping-lists/${w.list.id}/items/${row.id}/check`, { checked: false })).json as ShoppingItem;
+    expect(untick).toMatchObject({ checked: false, checkedAt: null, checkVersion: 2, checkedBy: { name: "Anna", inHouse: true } });
   });
 
   it("offline ticks: applied if nobody touched the tick, else the other person's state is kept (409)", async () => {
