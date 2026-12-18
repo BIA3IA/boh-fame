@@ -226,12 +226,15 @@ export class TranscriberService {
       const container = sniffContainer(head);
       if (!container) throw new HttpFailure(415, "unsupported");
 
-      const seconds = await probeSeconds(this.options.tools, video, container);
-      if (seconds === null) throw new HttpFailure(415, "unsupported");
-      if (seconds > limits.maxSeconds + 0.5) throw new HttpFailure(422, "too_long", { seconds: Math.round(seconds) });
+      // A WebM recorded in a browser often has no duration in its header: then the audio itself
+      // is measured, extracting one second more than allowed to tell «too long» apart.
+      const declared = await probeSeconds(this.options.tools, video, container);
+      if (declared !== null && declared > limits.maxSeconds + 0.5) throw new HttpFailure(422, "too_long", { seconds: Math.round(declared) });
 
-      const ok = await extractAudio(this.options.tools, video, container, audio, limits.maxSeconds, limits.extractTimeoutMs);
-      if (!ok) throw new HttpFailure(422, "no_audio");
+      const ok = await extractAudio(this.options.tools, video, container, audio, declared === null ? limits.maxSeconds + 1 : limits.maxSeconds, limits.extractTimeoutMs);
+      if (!ok) throw new HttpFailure(declared === null ? 415 : 422, declared === null ? "unsupported" : "no_audio");
+      const seconds = declared ?? wavSeconds((await stat(audio)).size);
+      if (seconds > limits.maxSeconds + 0.5) throw new HttpFailure(422, "too_long", { seconds: Math.round(seconds) });
       this.waiting.set(id, { createdAt: this.now(), seconds });
       this.options.log?.info("transcriber_upload", { audioId: id, bytes, seconds: Math.round(seconds), ms: this.now() - started });
       return { audioId: id, seconds: Math.round(seconds * 10) / 10 };

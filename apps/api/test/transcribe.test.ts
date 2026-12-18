@@ -289,6 +289,17 @@ describe("a video added to a TikTok draft", () => {
     expect((await c.upload(`/recipe-drafts/${d.id}/video`, syntheticVideo())).json.error.message).toMatch(/già nella bozza/);
   });
 
+  it("hears a WebM with no duration in its header, measuring the audio itself", async () => {
+    const c = await ctx.account();
+    const d = await draftFrom(ctx, c, HASHTAGS_ONLY);
+    const up = await c.upload(`/recipe-drafts/${d.id}/video`, syntheticVideo({ container: "webm", seconds: null, length: 20, say: SPOKEN }), "video/webm");
+    expect(up.status).toBe(202);
+    expect((up.json as RecipeDraft).transcript).toMatchObject({ status: "queued", videoSeconds: 20 });
+    await transcribeWorker.drain();
+    expect(((await c.req("GET", `/recipe-drafts/${d.id}`)).json as RecipeDraft).transcript).toMatchObject({ status: "ready" });
+    expect(await workFiles()).toEqual([]);
+  });
+
   it("says plainly when only music was heard, and the caption stays", async () => {
     const c = await ctx.account();
     const d = await draftFrom(ctx, c, HASHTAGS_ONLY);
@@ -332,8 +343,12 @@ describe("what the upload refuses", () => {
     const text = await c.upload(`/recipe-drafts/${d.id}/video`, syntheticVideo({ container: "text" }));
     expect(text.status).toBe(415);
     expect(text.json.error.code).toBe("VIDEO_UNSUPPORTED");
-    const unreadable = await c.upload(`/recipe-drafts/${d.id}/video`, syntheticVideo({ seconds: null }));
+    const unreadable = await c.upload(`/recipe-drafts/${d.id}/video`, syntheticVideo({ container: "webm", seconds: null, noAudio: true }));
     expect(unreadable.status).toBe(415);
+    // No duration in the header (a WebM from a browser): the audio itself is measured.
+    const longNoHeader = await c.upload(`/recipe-drafts/${d.id}/video`, syntheticVideo({ container: "webm", seconds: null, length: 400 }));
+    expect(longNoHeader.status).toBe(422);
+    expect(longNoHeader.json.error).toMatchObject({ code: "VIDEO_TOO_LONG", message: expect.stringMatching(/più di 3 minuti \(3 min 1 s\)/) });
     const mute = await c.upload(`/recipe-drafts/${d.id}/video`, syntheticVideo({ container: "webm", noAudio: true }));
     expect(mute.status).toBe(415);
     expect(mute.json.error.message).toMatch(/non ha l'audio/);

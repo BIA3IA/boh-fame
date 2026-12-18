@@ -1,3 +1,5 @@
+import { constants } from "node:fs";
+import { access } from "node:fs/promises";
 import { z } from "zod";
 import { createLogger } from "../log.ts";
 import { TranscriberService } from "./service.ts";
@@ -35,6 +37,21 @@ if (!parsed.success) {
 }
 const env = parsed.data;
 const log = createLogger(env.LOG_LEVEL);
+
+// A tool or a model this user cannot use would fail every video: better not to start at all.
+const unusable: string[] = [];
+for (const [path, mode] of [
+  [env.FFMPEG_PATH, constants.X_OK],
+  [env.FFPROBE_PATH, constants.X_OK],
+  [env.WHISPER_CLI_PATH, constants.X_OK],
+  [env.WHISPER_MODEL_PATH, constants.R_OK],
+] as const) {
+  await access(path, mode).catch(() => unusable.push(path));
+}
+if (unusable.length) {
+  log.error("transcriber_tools_unusable", { paths: unusable });
+  process.exit(1);
+}
 
 const service = new TranscriberService({
   token: env.TRANSCRIBER_TOKEN,

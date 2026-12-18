@@ -8,6 +8,7 @@ import { join } from "node:path";
  * by markers the fakes read:
  *
  *   DURATION=<s>;      what ffprobe answers (missing: ffprobe fails)
+ *   LENGTH=<s>;        how long the audio really is (default 1 s; ffmpeg honours -t)
  *   NOAUDIO;           ffmpeg finds no audio track
  *   SAY=<base64>;      the words whisper "hears"
  *   SLEEP=<ms>;        whisper takes this long
@@ -20,7 +21,10 @@ import { join } from "node:path";
 
 export interface SyntheticVideo {
   container?: "mp4" | "webm" | "text";
+  /** What the container declares; null: no duration in the header (ffprobe gives none). */
   seconds?: number | null;
+  /** How long the audio track really is, in seconds (default 1). */
+  length?: number;
   say?: string;
   noAudio?: boolean;
   sleepMs?: number;
@@ -36,6 +40,7 @@ export function syntheticVideo(v: SyntheticVideo = {}): Buffer {
   const head = v.container === "webm" ? WEBM_HEAD : v.container === "text" ? Buffer.from("not a video at all") : MP4_HEAD;
   const markers = [
     v.seconds === null ? "" : `DURATION=${v.seconds ?? 42};`,
+    v.length !== undefined ? `LENGTH=${v.length};` : "",
     v.noAudio ? "NOAUDIO;" : "",
     `SAY=${Buffer.from(v.say ?? "", "utf8").toString("base64")};`,
     v.sleepMs ? `SLEEP=${v.sleepMs};` : "",
@@ -60,10 +65,13 @@ const output = args.at(-1).replace(/^file:/, "");
 const text = readFileSync(input, "latin1");
 if (text.includes("NOAUDIO;")) process.exit(1);
 const keep = (text.match(/(?:SAY|SLEEP)=[^;]*;|WHISPERFAIL;/g) ?? []).join("");
+const length = Number(/LENGTH=([0-9.]+);/.exec(text)?.[1] ?? 1);
+const limit = args.includes("-t") ? Number(args[args.indexOf("-t") + 1]) : Infinity;
+const pcm = Math.round(Math.min(length, limit) * 32000) - keep.length;
 const header = Buffer.alloc(44);
 header.write("RIFF", 0, "latin1");
 header.write("WAVE", 8, "latin1");
-writeFileSync(output, Buffer.concat([header, Buffer.from(keep, "latin1"), Buffer.alloc(32000)]));
+writeFileSync(output, Buffer.concat([header, Buffer.from(keep, "latin1"), Buffer.alloc(Math.max(0, pcm))]));
 `;
 
 const WHISPER = `
