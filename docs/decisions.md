@@ -748,7 +748,8 @@ senza account») e da §3.
   - negozi e prezzi propri: `POST /sales-contexts/manual`, `POST /price-observations/manual`;
   - ricette proprie: `POST /recipes`, `POST /recipes/:id/versions`, `PUT /recipes/:id/visibility`, `DELETE /recipes/:id`,
     `GET /recipes?mine=true` e tutte le importazioni `/recipe-imports/...`;
-  - preferiti (`/favorites`) e storico (`/cooking-records/...`, compreso «Sì, ho cucinato»);
+  - preferiti (`/favorites`) e storico (`/cooking-records/...`, compreso il «Salva» della card
+    «Com'è andata?» a fine cottura);
   - nei gruppi: condividere la propria dispensa (`PUT /rooms/:id/me/shared-items` con
     `pantryId`; togliere la condivisione resta aperto), proporre una propria ricetta
     (`POST /rooms/:id/recipes`) e copiare la lista del gruppo nelle proprie
@@ -1262,33 +1263,67 @@ dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un v
   tendina come quelle della barra in alto (Esc la chiude): «Modifica la ricetta»,
   l'interruttore «Privata» (solo le ricette proprie; gli import restano pubblici) ed «Elimina».
   Su telefono resta l'ingranaggio senza la parola. L'interruttore usa una rotta nuova,
-  `PUT /recipes/:id/visibility`: cambia chi la legge senza creare una versione nuova, con lo
-  stesso controllo sui titoli pubblici doppi e lo stesso `expectedVersion`.
+  `PUT /recipes/:id/visibility` (in aggiunta alle rotte della spec §20.3, che non si tocca):
+  cambia chi la legge senza creare una versione nuova, con lo stesso controllo sui titoli
+  pubblici doppi e lo stesso `expectedVersion`. Se la ricetta è già come chiesto risponde subito,
+  senza cambiare la versione (così un nuovo tentativo dopo una risposta persa non è un
+  conflitto); altrimenti controlla prima la versione e poi i titoli, così una richiesta vecchia
+  risponde `VERSION_CONFLICT` e non «titolo già usato». Un import risponde 422. Mentre salva,
+  l'interruttore e il cuore restano focalizzabili (`aria-disabled`, non `disabled`). La nota di
+  «Gestisci» per gli import dice com'è davvero: pubblica, oppure solo tua quando la stessa
+  pagina era già pubblica nel catalogo.
 - **Tag delle ricette**: la proprietaria: «non ho capito come dai i tag, anche perché se le cose
   vengono importate dalle persone non vorrei che poi non avessero tag». Come funzionano ora:
   - i tag sono categoria, difficoltà, occasioni e caratteristiche (spec §7.3) e appartengono a
     una versione;
   - **ricette scritte a mano**: li sceglie chi la scrive, nel riquadro «Tag» in alto nel modulo
     (pulsanti a interruttore, non più caselle in fondo). Nessuna deduzione;
+  - **il selettore**, uguale nel modulo, nella revisione dell'import e in «Modifica i tag», ha
+    una sezione per tipo (Categoria, Difficoltà, Occasione, Caratteristiche) che si apre e si
+    chiude come i filtri del catalogo (lo stesso `FilterSection`, con il numero delle scelte). La
+    proprietaria: su telefono 28 pulsanti di fila erano una lista lunghissima. Una sezione con una
+    scelta, o con una deduzione da controllare, parte aperta. Sotto la difficoltà una riga
+    ricorda che premere di nuovo quella scelta la riporta a «Non indicata»;
   - **import da una pagina (JSON-LD)**: la categoria viene da `recipeCategory` quando tutte le
     etichette indicano la stessa; se la pagina non ne ha, dalle `keywords` che corrispondono
     tutte alla stessa; altrimenti dal titolo (la prima parola del nome del piatto che dice la
     portata: «Spaghetti al tonno» è un primo, «Pollo con patate» un secondo). Una
-    `recipeCategory` che non sappiamo leggere, o che indica due portate, resta da scegliere;
+    `recipeCategory` che non sappiamo leggere, o che indica due portate, resta da scegliere.
+    Le regole del titolo, dopo la revisione:
+    - le parole brevi (fino a 4 lettere: «baba», «purè», «uovo») contano solo intere;
+    - le preparazioni di base non sono una portata: «Pasta sfoglia fatta in casa», «Pasta
+      brisée», «Pasta madre», «Pasta di zucchero» non danno niente, e contano solo le parole
+      dopo;
+    - «salata», «salati»… escludono i dolci;
+    - un piatto che può essere dolce o salato (torta, crostata, muffin, frittelle, plumcake,
+      biscotti; uovo) segue gli ingredienti del titolo: «Torta di patate» e «Torta pasqualina»
+      sono piatti unici, «Frittelle di zucchine», «Frittelle di baccalà» e «Muffin salati al
+      prosciutto» aperitivi (carne e pesce contano come verdure e salumi; «carne» solo intera,
+      non «carnevale»),
+      «Uovo di Pasqua al cioccolato» un dolce. Senza indizi resta quello che era («Torta di mele»
+      è un dolce);
+    - «Baba ganoush» è un aperitivo come l'hummus; le lasagne, anche vegetali, sono un primo;
   - **import da TikTok**: gli hashtag fanno da parole chiave, poi il titolo;
   - **difficoltà degli import**: nessuna fonte che leggiamo la dichiara. La stimiamo dal tempo
-    (il totale dichiarato, altrimenti la fase più lunga: le fasi non si sommano, §7.5) e dal
-    numero di passaggi: fino a 20/45/90 minuti e oltre, fino a 3/6/10 passaggi e oltre, la
-    media arrotondata per eccesso. Senza tempo né passaggi resta «Non indicata»;
+    di lavoro e dal numero di passaggi: fino a 20/45/90 minuti e oltre, fino a 3/6/10 passaggi
+    e oltre, la media arrotondata per eccesso. Il tempo di lavoro è il lavoro attivo se c'è,
+    altrimenti la più lunga tra preparazione e cottura (le fasi non si sommano, §7.5), e il
+    totale solo quando non c'è nessuna fase. L'attesa non rende difficile una ricetta: un totale
+    oltre 3 ore senza fasi è quasi tutto riposo (lievitazione, una notte in frigo) e non conta,
+    così gli overnight oats (480 minuti, 2 passaggi) o un pane di 12 ore con pochi passaggi non
+    diventano «Media». Senza tempo né passaggi resta «Non indicata»;
   - **tempi**: non li inventiamo. Restano quelli dichiarati e il totale non si calcola sommando
     (§7.5);
   - ogni valore dedotto è una proposta: nella revisione dell'import la nota dice da dove viene e
-    accanto ai tag compare «Dedotta dal titolo…» o «Stimata dal tempo…». Senza categoria la nota
-    è un avviso («Da controllare»);
+    accanto ai tag compare «Dedotta dal titolo…» o «Stimata dai tempi…», finché il valore è
+    ancora quello dedotto: scelto un altro, la frase sparisce. Senza categoria la nota è un
+    avviso («Da controllare»);
   - l'impronta che riconosce un import già fatto (`sourceContentHash`) si calcola su quello che
     dice la fonte, prima delle deduzioni: una deduzione migliore non sembra un cambio della fonte;
   - **pagina ricetta**: chi l'ha scritta o importata ha «Modifica i tag» accanto ai tag, con lo
     stesso selettore. Salvare crea una nuova versione con lo stesso contenuto, come «Modifica».
+    «Modifica i tag» e «Gestisci» sono pulsanti, quindi hanno il raggio dei controlli
+    (`--radius-control`, regola 10), e su telefono «Modifica i tag» è alto almeno 44 px;
 - **Scostamento dalla spec §7.3** («la difficoltà non si ricava dalla durata»): per gli import
   senza difficoltà la stimiamo da tempo e passaggi, come ha chiesto la proprietaria, perché senza
   difficoltà la ricetta sparisce da «Zero sbatti». Resta una stima segnata come tale nella
@@ -1300,13 +1335,23 @@ dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un v
   sono pulsanti da scegliere; «Altri minuti» per una durata propria. Un orologio per passaggio:
   «Azzera» lo riporta all'inizio. I timer degli altri passaggi restano in «Altri timer», con «Vai
   al passo». Il modello non cambia: istante di fine, tempo rimasto in pausa, sincronizzati in
-  `CookingProgress` (§16.1). Con il movimento ridotto l'anello sparisce e restano i numeri. La
-  fascia «Timer finito» non lampeggia più e non ha più l'emoji della sveglia (regole 18 e 22).
+  `CookingProgress` (§16.1). Con il movimento ridotto l'anello sparisce e restano i numeri
+  (l'anello è un'eccezione scritta alla regola 19 di `docs/design.md`). Con le ore («1:30:00»,
+  «10:00:00») le cifre si rimpiccioliscono per stare dentro l'anello. «Avvia» e «Azzera»
+  scambiano i pulsanti: il focus passa a quello che prende il posto del premuto. Minuti scritti
+  ma non validi (0, 700, lettere) non avviano niente: «Avvia» si spegne e sotto compare «Da 1 a
+  600 minuti», invece di partire in silenzio con la durata del passaggio. La fascia «Timer
+  finito» non lampeggia più e non ha più l'emoji della sveglia (regole 18 e 22).
 - **Fine della cottura**: la proprietaria: «far comparire sotto una cosa non è ottimo». Con «Ho
   finito» i passaggi lasciano il posto a una sola card, «Com'è andata?» (era «Hai cucinato?»,
   §16.1), centrata: rifarei / così così / non rifarei, nota privata, persone e dispensa come
-  prima, e sotto «Salva» (era «Sì, ho cucinato»). «Torna ai passaggi» riporta indietro. Gli ospiti
-  vedono la stessa card con «Buon appetito!», senza salvare niente.
+  prima, e sotto «Salva» (era «Sì, ho cucinato»). «Torna ai passaggi» riporta indietro, con il
+  focus sul titolo del passaggio; la card resta in memoria, così giudizio e nota scritti restano
+  lì al ritorno. Dopo «Salva» la cottura è finita: «Torna ai passaggi» sparisce, e non si può
+  salvare una seconda volta (né togliere due volte gli ingredienti dalla dispensa). I timer
+  ancora accesi restano sopra la card, con la fascia «Timer finito» quando suonano. Gli ospiti
+  vedono la stessa card con «Buon appetito!», senza salvare niente (confermato dalla
+  proprietaria).
 - **Le frasi della proprietaria**: «kind of», «I mean», «non lo so», colorate come il «Boh,»
   del marchio (parole in melanzana, punteggiatura in zucca, `Phrase` in
   `components/ui/Logo.tsx`). Per ora solo nella card «Com'è andata?»: il chip così così si legge
@@ -1793,6 +1838,8 @@ Tutti i 9 numeri della ricetta (persone, grammi, pezzi, cucchiai, minuti) sono u
 errori sono su parole che la voce sintetica pronuncia male: «daio» per «d'aglio», «al vento» per
 «al dente», «acruido» per «a crudo». Una voce vera dovrebbe andare meglio, la musica di sottofondo
 peggio. Resta 1 thread: il secondo processore serve ai siti.
+
+  Le frasi inglesi hanno `lang="en"`, così i lettori di schermo le pronunciano in inglese.
 
 ## Prezzi delle catene dalle API dei loro siti (18/12/2026)
 

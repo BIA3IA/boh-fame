@@ -1,7 +1,7 @@
 import type { CookingTimer } from "@boh/contracts";
 import { formatClock, type StepDuration } from "@boh/domain";
 import { Pause, Play, RotateCcw } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Chip } from "../../components/ui/Controls.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -15,6 +15,9 @@ const CIRCUMFERENCE = 2 * Math.PI * R;
 /** The round face: a ring that empties as time runs, the numbers in the middle. */
 function Face({ left, total, state }: { left: number; total: number; state: "idle" | "running" | "paused" | "done" }) {
   const fraction = total > 0 ? Math.min(1, Math.max(0, left / total)) : 0;
+  const time = state === "done" ? "Finito!" : total > 0 ? formatClock(left) : "–:––";
+  // With hours the digits get smaller, so «10:00:00» still fits inside the ring.
+  const size = state === "done" ? undefined : time.length >= 8 ? "hours-long" : time.length === 7 ? "hours" : undefined;
   return (
     <div className={styles.clockFace} data-state={state}>
       <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
@@ -31,7 +34,9 @@ function Face({ left, total, state }: { left: number; total: number; state: "idl
         )}
       </svg>
       <span className={styles.clockNumbers}>
-        <span className={styles.clockTime}>{state === "done" ? "Finito!" : total > 0 ? formatClock(left) : "–:––"}</span>
+        <span className={styles.clockTime} data-size={size}>
+          {time}
+        </span>
         <span className={styles.clockState}>
           {state === "running" ? `di ${formatClock(total)}` : state === "paused" ? "in pausa" : state === "done" ? "tempo scaduto" : total > 0 ? "pronto" : "scegli i minuti"}
         </span>
@@ -67,18 +72,46 @@ export function StepClock({
 }) {
   const [picked, setPicked] = useState(0);
   const [custom, setCustom] = useState("");
-  const ids = { custom: useId(), title: useId() };
-  const customMinutes = Number(custom.replace(",", "."));
-  const customValid = custom.trim() !== "" && Number.isFinite(customMinutes) && customMinutes > 0 && customMinutes <= 600;
+  const ids = { custom: useId(), title: useId(), customError: useId() };
+  const customMinutes = Number(custom.trim().replace(",", "."));
+  const customGiven = custom.trim() !== "";
+  const customValid = customGiven && Number.isFinite(customMinutes) && customMinutes >= 1 && customMinutes <= 600;
+  // Minutes typed but not usable: nothing starts, rather than the step's own duration in silence.
+  const customInvalid = customGiven && !customValid;
   const chosen: StepDuration | null = customValid
     ? { seconds: Math.round(customMinutes * 60), label: `${custom.trim()} min` }
-    : (suggestions[picked] ?? suggestions[0] ?? null);
+    : customInvalid
+      ? null
+      : (suggestions[picked] ?? suggestions[0] ?? null);
 
   const live = timer ? timerState(timer, now) : null;
   const state = live?.state ?? "idle";
   const total = timer?.durationSeconds ?? chosen?.seconds ?? 0;
   const left = live?.left ?? total;
-  const start = () => chosen && onStart(`Passo ${stepNumber} · ${chosen.label}`, chosen.seconds);
+
+  // «Avvia» and «Azzera» swap the idle controls for the running ones and back: focus follows
+  // to the control that takes the pressed one's place, instead of falling to the page.
+  const refocus = useRef<"running" | "idle" | null>(null);
+  const startRef = useRef<HTMLButtonElement>(null);
+  const customRef = useRef<HTMLInputElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const resetRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (refocus.current === "running" && state !== "idle") (toggleRef.current ?? resetRef.current)?.focus();
+    else if (refocus.current === "idle" && state === "idle") (startRef.current && !startRef.current.disabled ? startRef.current : customRef.current)?.focus();
+    else return;
+    refocus.current = null;
+  }, [state]);
+
+  const start = () => {
+    if (!chosen) return;
+    refocus.current = "running";
+    onStart(`Passo ${stepNumber} · ${chosen.label}`, chosen.seconds);
+  };
+  const reset = () => {
+    refocus.current = "idle";
+    onReset();
+  };
 
   return (
     <section className={styles.clock} aria-labelledby={ids.title} data-state={state}>
@@ -95,7 +128,7 @@ export function StepClock({
                 {suggestions.map((d, i) => (
                   <Chip
                     key={`${d.label}-${i}`}
-                    pressed={!customValid && i === picked}
+                    pressed={!customGiven && i === picked}
                     onClick={() => {
                       setPicked(i);
                       setCustom("");
@@ -112,8 +145,11 @@ export function StepClock({
                 <span className="visually-hidden"> per il timer del passo</span>
               </label>
               <input
+                ref={customRef}
                 id={ids.custom}
                 className={f.input}
+                aria-invalid={customInvalid || undefined}
+                aria-describedby={customInvalid ? ids.customError : undefined}
                 inputMode="decimal"
                 placeholder={suggestions.length ? String(Math.round((suggestions[picked] ?? suggestions[0]!).seconds / 60)) : "es. 10"}
                 value={custom}
@@ -126,8 +162,13 @@ export function StepClock({
                 }}
               />
             </div>
+            {customInvalid ? (
+              <p id={ids.customError} className={f.error}>
+                Da 1 a 600 minuti
+              </p>
+            ) : null}
             <div className={styles.clockButtons}>
-              <Button variant="secondary" onClick={start} disabled={!chosen}>
+              <Button ref={startRef} variant="secondary" onClick={start} disabled={!chosen}>
                 <Icon as={Play} size={18} />
                 Avvia
               </Button>
@@ -136,17 +177,17 @@ export function StepClock({
         ) : (
           <div className={styles.clockButtons}>
             {state === "running" ? (
-              <Button variant="secondary" onClick={onPause}>
+              <Button ref={toggleRef} variant="secondary" onClick={onPause}>
                 <Icon as={Pause} size={18} />
                 Pausa
               </Button>
             ) : state === "paused" ? (
-              <Button variant="secondary" onClick={onResume}>
+              <Button ref={toggleRef} variant="secondary" onClick={onResume}>
                 <Icon as={Play} size={18} />
                 Riprendi
               </Button>
             ) : null}
-            <Button variant="secondary" onClick={onReset}>
+            <Button ref={resetRef} variant="secondary" onClick={reset}>
               <Icon as={RotateCcw} size={18} />
               Azzera
             </Button>

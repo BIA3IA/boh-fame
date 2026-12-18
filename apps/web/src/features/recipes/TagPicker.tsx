@@ -1,7 +1,7 @@
 import { ATTRIBUTE_LABELS, Attribute, CATEGORY_LABELS, Category, DIFFICULTY_LABELS, Difficulty, OCCASION_LABELS, Occasion } from "@boh/contracts";
-import type { ReactNode } from "react";
 import { Chip } from "../../components/ui/Controls.tsx";
 import f from "../forms.module.css";
+import { FilterSection } from "./FilterSection.tsx";
 import styles from "./tags.module.css";
 
 export interface RecipeTags {
@@ -11,58 +11,70 @@ export interface RecipeTags {
   attributes: Attribute[];
 }
 
-/** What the import guessed, said next to the group it concerns. */
-export type TagHints = Partial<Record<"categories" | "difficulty", string>>;
+/**
+ * What the import guessed, said next to the group it concerns while the value is still the
+ * guessed one (`guess`): once the importer picks something else, the hint is about nothing.
+ */
+export type TagHints = {
+  categories?: { text: string; guess: Category[] };
+  difficulty?: { text: string; guess: Difficulty };
+};
 
 const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+const sameSet = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((x) => b.includes(x));
 const KNOWN_DIFFICULTIES = Difficulty.options.filter((d) => d !== "unknown");
-
-function Group({ legend, hint, children }: { legend: string; hint?: ReactNode; children: ReactNode }) {
-  return (
-    <fieldset className={styles.group}>
-      <legend className={f.label}>{legend}</legend>
-      {hint ? <p className={f.hint}>{hint}</p> : null}
-      <div className={styles.chips}>{children}</div>
-    </fieldset>
-  );
-}
 
 /**
  * The tags of a recipe as toggles (docs/decisions.md, «Tag delle ricette», 18/12/2026):
- * the same picker in the form, on the import review and on the recipe page. Difficulty is
- * one choice; pressing the chosen one again leaves it «non indicata».
+ * the same picker in the form, on the import review and on the recipe page. Each kind of tag
+ * is a section that opens and closes, like the catalogue's filters (the owner: 28 chips in a
+ * row were too many on a phone); a section with a choice, or with something to check, starts
+ * open. Difficulty is one choice; pressing the chosen one again leaves it «Non indicata».
  */
 export function TagPicker({ value, onChange, hints }: { value: RecipeTags; onChange: (v: RecipeTags) => void; hints?: TagHints }) {
+  const categoryHint = hints?.categories && sameSet(hints.categories.guess, value.categories) ? hints.categories.text : null;
+  const difficultyHint = hints?.difficulty && hints.difficulty.guess === value.difficulty ? hints.difficulty.text : null;
   return (
     <div className={styles.picker}>
-      <Group legend="Categoria" hint={hints?.categories}>
-        {Category.options.map((c) => (
-          <Chip key={c} pressed={value.categories.includes(c)} onClick={() => onChange({ ...value, categories: toggle(value.categories, c) })}>
-            {CATEGORY_LABELS[c]}
-          </Chip>
-        ))}
-      </Group>
-      <Group legend="Difficoltà" hint={hints?.difficulty}>
-        {KNOWN_DIFFICULTIES.map((d) => (
-          <Chip key={d} pressed={value.difficulty === d} onClick={() => onChange({ ...value, difficulty: value.difficulty === d ? "unknown" : d })}>
-            {DIFFICULTY_LABELS[d]}
-          </Chip>
-        ))}
-      </Group>
-      <Group legend="Occasioni">
-        {Occasion.options.map((o) => (
-          <Chip key={o} pressed={value.occasions.includes(o)} onClick={() => onChange({ ...value, occasions: toggle(value.occasions, o) })}>
-            {OCCASION_LABELS[o]}
-          </Chip>
-        ))}
-      </Group>
-      <Group legend="Caratteristiche">
-        {Attribute.options.map((a) => (
-          <Chip key={a} pressed={value.attributes.includes(a)} onClick={() => onChange({ ...value, attributes: toggle(value.attributes, a) })}>
-            {ATTRIBUTE_LABELS[a]}
-          </Chip>
-        ))}
-      </Group>
+      <FilterSection legend="Categoria" chosen={value.categories.length} defaultOpen={value.categories.length > 0 || !!categoryHint} groupClassName={styles.group}>
+        {categoryHint ? <p className={f.hint}>{categoryHint}</p> : null}
+        <div className={styles.chips}>
+          {Category.options.map((c) => (
+            <Chip key={c} pressed={value.categories.includes(c)} onClick={() => onChange({ ...value, categories: toggle(value.categories, c) })}>
+              {CATEGORY_LABELS[c]}
+            </Chip>
+          ))}
+        </div>
+      </FilterSection>
+      <FilterSection legend="Difficoltà" chosen={value.difficulty === "unknown" ? 0 : 1} defaultOpen={value.difficulty !== "unknown" || !!difficultyHint} groupClassName={styles.group}>
+        {difficultyHint ? <p className={f.hint}>{difficultyHint}</p> : null}
+        <div className={styles.chips}>
+          {KNOWN_DIFFICULTIES.map((d) => (
+            <Chip key={d} pressed={value.difficulty === d} onClick={() => onChange({ ...value, difficulty: value.difficulty === d ? "unknown" : d })}>
+              {DIFFICULTY_LABELS[d]}
+            </Chip>
+          ))}
+        </div>
+        <p className={f.hint}>Premi di nuovo quella scelta per tornare a «{DIFFICULTY_LABELS.unknown}».</p>
+      </FilterSection>
+      <FilterSection legend="Occasione" chosen={value.occasions.length} groupClassName={styles.group}>
+        <div className={styles.chips}>
+          {Occasion.options.map((o) => (
+            <Chip key={o} pressed={value.occasions.includes(o)} onClick={() => onChange({ ...value, occasions: toggle(value.occasions, o) })}>
+              {OCCASION_LABELS[o]}
+            </Chip>
+          ))}
+        </div>
+      </FilterSection>
+      <FilterSection legend="Caratteristiche" chosen={value.attributes.length} groupClassName={styles.group}>
+        <div className={styles.chips}>
+          {Attribute.options.map((a) => (
+            <Chip key={a} pressed={value.attributes.includes(a)} onClick={() => onChange({ ...value, attributes: toggle(value.attributes, a) })}>
+              {ATTRIBUTE_LABELS[a]}
+            </Chip>
+          ))}
+        </div>
+      </FilterSection>
     </div>
   );
 }

@@ -32,7 +32,25 @@ interface Row {
   amount: string;
 }
 
-type Props = { recipeVersionId: string; title: string; input: QuoteRecipeInput; servings: number | null };
+type Props = {
+  recipeVersionId: string;
+  title: string;
+  input: QuoteRecipeInput;
+  servings: number | null;
+  /** Shown now: the card stays mounted while the cook goes back to the steps, and takes focus when it comes back. */
+  active: boolean;
+  /** The record is saved: the cooking is over (no way back to the steps, no second record). */
+  onSaved?: () => void;
+};
+
+/** Focus on the card's heading whenever it is shown, and when its content changes (`key`). */
+function useHeadingFocus(active: boolean, key: unknown) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (active) ref.current?.focus();
+  }, [active, key]);
+  return ref;
+}
 
 /** The chips' words: «così così» reads «Kind of» here (the owner, 18/12/2026); the history keeps FEEDBACK_LABELS. */
 const CHIP_LABELS: Record<CookFeedback, string> = { again: FEEDBACK_LABELS.again, meh: "Kind of", never: FEEDBACK_LABELS.never };
@@ -45,13 +63,12 @@ const CHIP_LABELS: Record<CookFeedback, string> = { again: FEEDBACK_LABELS.again
 export function CookedPanel(props: Props) {
   const access = useAccess();
   if (access === "loading") return null;
-  if (access === "visitor") return <GuestFinish />;
+  if (access === "visitor") return <GuestFinish active={props.active} />;
   return <AccountCookedPanel {...props} />;
 }
 
-function GuestFinish() {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => headingRef.current?.focus(), []);
+function GuestFinish({ active }: { active: boolean }) {
+  const headingRef = useHeadingFocus(active, null);
   return (
     <section className={styles.cooked} aria-labelledby="cooked-done">
       <h2 id="cooked-done" ref={headingRef} tabIndex={-1} className={styles.cookedTitle}>
@@ -73,7 +90,7 @@ function GuestFinish() {
  * and only if asked an explicit pantry update. Finishing the steps never consumes anything (AC-46); the
  * operation id makes a retry record and subtract once (AC-34).
  */
-function AccountCookedPanel({ recipeVersionId, title, input, servings }: Props) {
+function AccountCookedPanel({ recipeVersionId, title, input, servings, active, onSaved }: Props) {
   const qc = useQueryClient();
   const places = useResolvedPlaces();
   const scope = `cook:${recipeVersionId}`;
@@ -81,9 +98,7 @@ function AccountCookedPanel({ recipeVersionId, title, input, servings }: Props) 
   const [note, setNote] = useState("");
   const [usePantry, setUsePantry] = useState(false);
   const [rows, setRows] = useState<Record<string, Row>>({});
-  const headingRef = useRef<HTMLHeadingElement>(null);
   const ids = { note: useId() };
-  useEffect(() => headingRef.current?.focus(), []);
 
   const preview = useQuery({
     queryKey: ["cook-preview", recipeVersionId, places.pantryId, JSON.stringify(input)],
@@ -127,12 +142,14 @@ function AccountCookedPanel({ recipeVersionId, title, input, servings }: Props) 
     },
     onSuccess: (res) => {
       finishOperation(scope);
+      onSaved?.();
       void qc.invalidateQueries({ queryKey: queryKeys.cookingRecords });
       void qc.invalidateQueries({ queryKey: queryKeys.pantries });
       if (res.pantry) qc.setQueryData(queryKeys.pantry(res.pantry.id), res.pantry);
       void qc.invalidateQueries({ queryKey: queryKeys.search });
     },
   });
+  const headingRef = useHeadingFocus(active, save.isSuccess);
 
   if (save.isSuccess) {
     const r = save.data.record;

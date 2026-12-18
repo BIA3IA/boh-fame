@@ -1,5 +1,5 @@
 import type { CookingTimer } from "@boh/contracts";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { StepClock } from "./StepClock.tsx";
@@ -55,5 +55,45 @@ describe("the step's round clock", () => {
     render(<StepClock stepNumber={2} timer={timer({ endsAt: new Date(NOW - 1000).toISOString() })} now={NOW} suggestions={[]} {...handlers()} />);
     expect(screen.getByRole("region", { name: "Timer del passo" })).toHaveTextContent("Finito!");
     expect(screen.getByRole("button", { name: "Azzera" })).toBeVisible();
+  });
+
+  it("refuses minutes it cannot use instead of starting the step's own duration", async () => {
+    const h = handlers();
+    render(<StepClock stepNumber={2} timer={undefined} now={NOW} suggestions={[{ seconds: 480, label: "8 min" }]} {...h} />);
+    const field = screen.getByLabelText(/Altri minuti/);
+    for (const bad of ["700", "0", "abc"]) {
+      await userEvent.clear(field);
+      await userEvent.type(field, `${bad}{Enter}`);
+      expect(screen.getByRole("button", { name: "Avvia" })).toBeDisabled();
+      expect(field).toHaveAttribute("aria-invalid", "true");
+      expect(field).toHaveAccessibleDescription("Da 1 a 600 minuti");
+    }
+    expect(h.onStart).not.toHaveBeenCalled();
+    // Emptied, the step's duration is back.
+    await userEvent.clear(field);
+    expect(screen.queryByText("Da 1 a 600 minuti")).toBeNull();
+    expect(screen.getByRole("button", { name: "Avvia" })).toBeEnabled();
+  });
+
+  it("moves focus to the control that takes the pressed one's place", async () => {
+    const h = handlers();
+    const props = { stepNumber: 2, now: NOW, suggestions: [{ seconds: 480, label: "8 min" }], ...h };
+    const { rerender } = render(<StepClock {...props} timer={undefined} />);
+    await userEvent.click(screen.getByRole("button", { name: "Avvia" }));
+    rerender(<StepClock {...props} timer={timer({})} />);
+    expect(screen.getByRole("button", { name: "Pausa" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Azzera" }));
+    rerender(<StepClock {...props} timer={undefined} />);
+    expect(screen.getByRole("button", { name: "Avvia" })).toHaveFocus();
+  });
+
+  it("makes hours smaller so they fit in the ring", () => {
+    const { rerender } = render(<StepClock stepNumber={1} timer={timer({ durationSeconds: 5400, endsAt: new Date(NOW + 5_400_000).toISOString() })} now={NOW} suggestions={[]} {...handlers()} />);
+    const time = () => within(screen.getByRole("region", { name: "Timer del passo" })).getByText(/^\d/);
+    expect(time()).toHaveTextContent("1:30:00");
+    expect(time()).toHaveAttribute("data-size", "hours");
+    rerender(<StepClock stepNumber={1} timer={timer({ durationSeconds: 36_000, endsAt: new Date(NOW + 36_000_000).toISOString() })} now={NOW} suggestions={[]} {...handlers()} />);
+    expect(time()).toHaveTextContent("10:00:00");
+    expect(time()).toHaveAttribute("data-size", "hours-long");
   });
 });
