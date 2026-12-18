@@ -23,7 +23,7 @@ function noteOf(item: WheelFillItem): string | undefined {
   return item.reason ? item.reason.charAt(0).toLocaleLowerCase("it") + item.reason.slice(1) : undefined;
 }
 
-export const toEntry = (item: WheelFillItem): PersonalWheelEntry => ({
+const toEntry = (item: WheelFillItem): PersonalWheelEntry => ({
   id: newId(),
   label: item.title,
   recipe: { id: item.recipeId, slug: item.slug },
@@ -69,7 +69,7 @@ export function PersonalWheelPage() {
       setError(`«${label}» è già sulla ruota.`);
       return;
     }
-    if (full) return;
+    if (full || busy) return;
     change([...entries, { id: newId(), label }]);
     setText("");
     setError(null);
@@ -92,8 +92,11 @@ export function PersonalWheelPage() {
     },
   });
 
+  // While the wheel turns or a fill is on its way, the slices stay as they are.
+  const busy = turning || fill.isPending;
+
   const doSpin = () => {
-    if (entries.length < 2 || turning) return;
+    if (entries.length < 2 || busy) return;
     setSpin({ id: (spin?.id ?? 0) + 1, index: pickWheelIndex(entries.length, cryptoRandom) });
   };
 
@@ -115,7 +118,7 @@ export function PersonalWheelPage() {
               label="La tua ruota"
             />
             <div className={rooms.spinBar}>
-              <Button size="large" variant="accent" className={styles.spinButton} onClick={doSpin} disabled={entries.length < 2 || turning}>
+              <Button size="large" variant="accent" className={styles.spinButton} onClick={doSpin} disabled={entries.length < 2 || busy}>
                 {turning ? "La ruota gira…" : winner ? "Rigira" : "Gira la ruota"}
               </Button>
               {entries.length < 2 ? <p className={f.hint}>Servono almeno due idee per girare.</p> : null}
@@ -162,7 +165,7 @@ export function PersonalWheelPage() {
                 placeholder="Kebab, avanzi di ieri…"
               />
             </div>
-            <Button type="submit" variant="secondary" disabled={!text.trim() || full}>
+            <Button type="submit" variant="secondary" disabled={!text.trim() || full || busy}>
               Aggiungi
             </Button>
           </form>
@@ -181,7 +184,7 @@ export function PersonalWheelPage() {
                     type="button"
                     className={styles.remove}
                     onClick={() => change(entries.filter((x) => x.id !== e.id))}
-                    disabled={turning}
+                    disabled={busy}
                     aria-label={`Togli «${e.label}» dalla ruota`}
                   >
                     <Icon as={X} size={18} />
@@ -192,12 +195,12 @@ export function PersonalWheelPage() {
           ) : null}
 
           <div className={styles.actions}>
-            <Button variant="secondary" onClick={() => fill.mutate()} disabled={full || fill.isPending || turning}>
+            <Button variant="secondary" onClick={() => fill.mutate()} disabled={full || busy}>
               <Icon as={Sparkles} size={18} />
               {fill.isPending ? "Cerco…" : "Riempila con qualcosa che potrebbe piacermi"}
             </Button>
             {entries.length > 0 ? (
-              <button type="button" className={rooms.linkButton} onClick={() => change([])} disabled={turning}>
+              <button type="button" className={rooms.linkButton} onClick={() => change([])} disabled={busy}>
                 Svuota la ruota
               </button>
             ) : null}
