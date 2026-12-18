@@ -943,8 +943,8 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
 
 ## La home: fumetto accanto al titolo, icone che si muovono, un gradiente (18/12/2026)
 
-- Accanto a «Hai fame. Non hai idee.» c'è il fumetto del logo, grande, che si muove come in
-  barra: la domanda è il logo, il titolo la dice a parole.
+- Accanto al titolo c'è il fumetto del logo, grande, che si muove come in barra (poi diventato
+  il punto di domanda di «Cosa mangiamo», vedi sotto).
 - Le icone dei cinque pulsanti per partire si muovono anche loro, come quelle dei gruppi.
   La proprietaria: «tutte le icone devono essere animate». Per ora vale per la home: la barra in
   alto, quella in basso e i moduli restano fermi, perché lì il movimento distrarrebbe da quello
@@ -953,3 +953,10 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   (eccezione alla regola 1 di `docs/design.md`).
 - Su desktop la ricetta di oggi è alta quanto titolo e pulsanti: finisce alla stessa riga di
   «Zero sbatti» e «Ho voglia di…».
+
+## Il titolo della home è «Cosa mangiamo» con il fumetto (18/12/2026)
+
+- «Hai fame. Non hai idee.» (spec §4.1) è stato tolto su richiesta della proprietaria. Il titolo
+  ora è «Cosa mangiamo» seguito dal fumetto del logo: la padella e il «?» che saltano fanno da
+  punto di domanda. Per i lettori di schermo il titolo è «Cosa mangiamo?». Resta la frase «Il
+  difficile non è cucinare. È decidere cosa.».

@@ -16,30 +16,25 @@
   padding-top: var(--space-2);
 }
 
-/* The logo's bubble asks the question, the headline says it (the owner's idea). */
-.heading {
+/* "Cosa mangiamo" and the logo's bubble as its question mark (the owner's idea). */
+.title {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
-  margin-bottom: var(--space-4);
+  gap: 0.25em;
+  font-size: clamp(2rem, 9vw, 4.25rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 0.98;
+  margin: 0 0 var(--space-4);
 }
 
 .heroMark {
   flex: none;
-  width: clamp(76px, 20vw, 140px);
+  width: 1.6em;
   height: auto;
 }
 
-.title {
-  font-size: clamp(2.5rem, 10vw, 4.75rem);
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 0.98;
-  margin: 0;
-}
-
 .title em {
-  display: block;
   font-style: normal;
   color: var(--primary);
 }
@@ -246,6 +241,11 @@
 
   .hero {
     padding-top: 0;
+  }
+
+  /* Beside the recipe of the day the column is narrower: the title follows its width, one line. */
+  .title {
+    font-size: min(4.25rem, 4.6vw);
   }
 
   /* The recipe of the day is as tall as the headline and the buttons: it ends with them. */

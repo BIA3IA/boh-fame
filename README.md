@@ -1,6 +1,6 @@
 # Boh, fame.
 
-> Hai fame. Non hai idee.
+> Cosa mangiamo?
 
 Sito web responsive per scegliere cosa cucinare da soli, in coppia o con amici, in base a
 persone, tempo, voglia di cucinare, ingredienti in casa e spesa nel negozio scelto. React +

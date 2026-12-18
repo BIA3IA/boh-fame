@@ -84,12 +84,12 @@ export function HomePage() {
   return (
     <div className={styles.page}>
       <section className={styles.hero} aria-labelledby="home-title">
-        <div className={styles.heading}>
-          <LogoMark className={styles.heroMark} size={140} />
-          <h1 id="home-title" className={styles.title}>
-            Hai fame. <em>Non hai idee.</em>
-          </h1>
-        </div>
+        {/* The bubble is the question mark: "Cosa mangiamo [pan?]". Screen readers get a real "?". */}
+        <h1 id="home-title" className={styles.title}>
+          Cosa <em>mangiamo</em>
+          <span className="visually-hidden">?</span>
+          <LogoMark className={styles.heroMark} size={120} />
+        </h1>
         <p className={styles.slogan}>Il difficile non è cucinare. È decidere cosa.</p>
         <ul className={styles.starts} aria-label="Da dove partiamo">
           {STARTS.map((s) => (
