@@ -42,16 +42,18 @@ export const PRESETS = {
   "zero-sbatti": {
     label: "Zero sbatti",
     hint: "facile, max 30 min",
-    apply: (f: CatalogFilters): CatalogFilters => ({ ...f, difficulty: ["very_easy", "easy"], maxTotalMinutes: 30 }),
-    on: (f: CatalogFilters) => sameSet(f.difficulty, ["very_easy", "easy"]) && f.maxTotalMinutes === 30,
-    off: (f: CatalogFilters): CatalogFilters => ({ ...f, difficulty: [], maxTotalMinutes: null }),
+    // Combines with Veloce as on «Boh, scegli tu»: 30 minutes at most, 15 if Veloce is on too.
+    apply: (f: CatalogFilters): CatalogFilters => ({ ...f, difficulty: ["very_easy", "easy"], maxTotalMinutes: Math.min(f.maxTotalMinutes ?? 30, 30) }),
+    on: (f: CatalogFilters) => sameSet(f.difficulty, ["very_easy", "easy"]) && f.maxTotalMinutes !== null && f.maxTotalMinutes <= 30,
+    off: (f: CatalogFilters): CatalogFilters => ({ ...f, difficulty: [], maxTotalMinutes: f.maxTotalMinutes === 30 ? null : f.maxTotalMinutes }),
   },
   veloce: {
     label: "Veloce",
     hint: "pronta in 15 minuti",
     apply: (f: CatalogFilters): CatalogFilters => ({ ...f, maxTotalMinutes: 15 }),
     on: (f: CatalogFilters) => f.maxTotalMinutes === 15,
-    off: (f: CatalogFilters): CatalogFilters => ({ ...f, maxTotalMinutes: null }),
+    // With Zero sbatti still on, its 30 minutes come back.
+    off: (f: CatalogFilters): CatalogFilters => ({ ...f, maxTotalMinutes: sameSet(f.difficulty, ["very_easy", "easy"]) ? 30 : null }),
   },
   chef: {
     label: "Oggi facciamo gli chef",
@@ -75,7 +77,7 @@ export function readFilters(params: URLSearchParams): CatalogFilters {
     mine: params.get("mie") === "1",
   };
   const preset = params.get("preset");
-  return preset && preset in PRESETS ? PRESETS[preset as PresetKey].apply(filters) : filters;
+  return preset && Object.hasOwn(PRESETS, preset) ? PRESETS[preset as PresetKey].apply(filters) : filters;
 }
 
 /** Italian URL for the page. */

@@ -9,9 +9,23 @@ import styles from "./recipes.module.css";
 
 /**
  * A recipe in a grid: picture, title, facts. `eyebrow` goes above the title, `children` under
- * the facts, for pages that add their own to the same card (the history).
+ * the card, for pages that add their own to the same card (the history). `level` is the
+ * title's heading level: 2 where the cards come right under the page title.
  */
-export function RecipeCard({ recipe, evaluation, eyebrow, children }: { recipe: RecipeSummary; evaluation?: RecipeEvaluation; eyebrow?: ReactNode; children?: ReactNode }) {
+export function RecipeCard({
+  recipe,
+  evaluation,
+  eyebrow,
+  level = 3,
+  children,
+}: {
+  recipe: RecipeSummary;
+  evaluation?: RecipeEvaluation;
+  eyebrow?: ReactNode;
+  level?: 2 | 3;
+  children?: ReactNode;
+}) {
+  const Title = level === 2 ? "h2" : "h3";
   const cost = evaluation ? estimateLabel(evaluation.estimate) : null;
   const extras = evaluation ? extrasLabel(evaluation) : null;
   const confirm = evaluation ? toConfirmLabel(evaluation) : null;
@@ -24,11 +38,11 @@ export function RecipeCard({ recipe, evaluation, eyebrow, children }: { recipe: 
       )}
       <div className={styles.cardBody}>
         {eyebrow ? <p className={styles.cardEyebrow}>{eyebrow}</p> : null}
-        <h3 className={styles.cardTitle}>
+        <Title className={styles.cardTitle}>
           <Link to={`/ricette/${recipe.id}/${recipe.slug}`} className={styles.cardLink}>
             {recipe.title}
           </Link>
-        </h3>
+        </Title>
         <p className={styles.cardMeta}>
           {recipe.categories.map((c) => CATEGORY_LABELS[c]).join(" · ") || "Senza categoria"}
         </p>
@@ -58,8 +72,8 @@ export function RecipeCard({ recipe, evaluation, eyebrow, children }: { recipe: 
           {recipe.isOwn ? <Badge>Tua</Badge> : null}
           {recipe.isFavorite ? <Badge tone="success">Preferita</Badge> : null}
         </div>
-        {children ? <div className={styles.cardExtra}>{children}</div> : null}
       </div>
+      {children ? <div className={styles.cardExtra}>{children}</div> : null}
     </li>
   );
 }

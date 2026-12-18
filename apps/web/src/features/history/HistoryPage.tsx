@@ -119,19 +119,20 @@ function RecordItem({ record }: { record: CookingRecord }) {
   );
 
   // The same card as the favourites, with the day, the verdict and the actions under it. A
-  // recipe deleted since keeps its title, with the drawing in place of the picture.
+  // recipe you can no longer open (deleted, or made private by its owner) keeps its title, with
+  // the drawing in place of the picture and nothing to open.
   return record.recipe ? (
-    <RecipeCard recipe={record.recipe} eyebrow={when(record.cookedAt)}>
+    <RecipeCard recipe={record.recipe} eyebrow={when(record.cookedAt)} level={2}>
       {extra}
     </RecipeCard>
   ) : (
-    <li className={rs.card}>
+    <li className={rs.card} data-static="">
       <RecipeArt categories={[]} className={rs.cardPlaceholder} seed={record.id} />
       <div className={rs.cardBody}>
         <p className={rs.cardEyebrow}>{when(record.cookedAt)}</p>
-        <h3 className={rs.cardTitle}>{record.title}</h3>
-        <div className={rs.cardExtra}>{extra}</div>
+        <h2 className={rs.cardTitle}>{record.title}</h2>
       </div>
+      <div className={rs.cardExtra}>{extra}</div>
     </li>
   );
 }
@@ -151,7 +152,7 @@ function HistoryPageContent() {
           <ButtonLink to="/scegli">Trova cosa cucinare</ButtonLink>
         </Empty>
       ) : (
-        <ul className={rs.grid}>
+        <ul className={`${rs.grid} ${styles.grid}`}>
           {records.data.map((r) => (
             <RecordItem key={r.id} record={r} />
           ))}

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId } from "react";
+import { useSearchParams } from "react-router";
 import { ButtonLink } from "../../components/ui/Button.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
@@ -8,15 +9,21 @@ import { RecipeCard } from "./RecipeCard.tsx";
 import f from "../forms.module.css";
 import styles from "./recipes.module.css";
 
+import { AccountOnly, GATES } from "../account/AccountGate.tsx";
+
 /** Lower case without accents, so «perche» finds «Perché». */
 const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 
 function FavoritesPageContent() {
   const favorites = useQuery(favoritesQuery);
-  const [text, setText] = useState("");
+  // The search stays in the address (?q=), so it is still there when you come back from a recipe.
+  const [params, setParams] = useSearchParams();
+  const text = params.get("q") ?? "";
+  const setText = (q: string) => setParams(q ? { q } : {}, { replace: true });
   const searchId = useId();
   const words = fold(text).split(/\s+/).filter(Boolean);
+  const items = favorites.data?.items ?? [];
+  const shown = items.filter((r) => words.every((w) => fold(r.title).includes(w)));
   return (
     <>
       <PageHeader title="Boh, preferiti" lead="Le ricette che vuoi ritrovare, su ogni dispositivo in cui accedi." />
@@ -48,9 +55,12 @@ function FavoritesPageContent() {
               onChange={(e) => setText(e.target.value)}
             />
           </div>
-          {(() => {
-            const shown = favorites.data.items.filter((r) => words.every((w) => fold(r.title).includes(w)));
-            return shown.length === 0 ? (
+          {words.length > 0 ? (
+            <p className="visually-hidden" role="status">
+              {shown.length === 1 ? "1 preferito" : `${shown.length} preferiti`}
+            </p>
+          ) : null}
+          {shown.length === 0 ? (
               <Empty title={`Nessun preferito con «${text.trim()}»`} art="search">
                 <p>Prova con un'altra parola, o cerca in tutte le ricette.</p>
                 <ButtonLink to={`/ricette?q=${encodeURIComponent(text.trim())}`} variant="secondary">
@@ -60,11 +70,10 @@ function FavoritesPageContent() {
             ) : (
               <ul className={styles.grid}>
                 {shown.map((r) => (
-                  <RecipeCard key={r.id} recipe={r} />
+                  <RecipeCard key={r.id} recipe={r} level={2} />
                 ))}
               </ul>
-            );
-          })()}
+          )}
         </>
       )}
     </>

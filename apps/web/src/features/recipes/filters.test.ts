@@ -21,6 +21,25 @@ describe("catalogue presets", () => {
     expect(PRESETS["zero-sbatti"].on(chef)).toBe(false);
   });
 
+  it("zero sbatti and veloce combine, as on «Boh, scegli tu»", () => {
+    const both = PRESETS.veloce.apply(PRESETS["zero-sbatti"].apply(EMPTY_FILTERS));
+    expect(both.maxTotalMinutes).toBe(15);
+    expect(PRESETS["zero-sbatti"].on(both)).toBe(true);
+    expect(PRESETS.veloce.on(both)).toBe(true);
+    // Veloce off: zero sbatti stays, with its 30 minutes.
+    const zero = PRESETS.veloce.off(both);
+    expect(zero.maxTotalMinutes).toBe(30);
+    expect(PRESETS["zero-sbatti"].on(zero)).toBe(true);
+    // Zero sbatti off: veloce stays, with its 15 minutes.
+    const fast = PRESETS["zero-sbatti"].off(both);
+    expect(fast).toMatchObject({ difficulty: [], maxTotalMinutes: 15 });
+    expect(PRESETS.veloce.on(fast)).toBe(true);
+  });
+
+  it("an unknown preset in the address is ignored, even an Object key", () => {
+    expect(readFilters(new URLSearchParams("preset=constructor"))).toEqual(EMPTY_FILTERS);
+  });
+
   it("a preset in the address becomes plain filters (home links)", () => {
     expect(PRESETS["zero-sbatti"].on(readFilters(new URLSearchParams("preset=zero-sbatti")))).toBe(true);
   });

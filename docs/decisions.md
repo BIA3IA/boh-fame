@@ -1031,10 +1031,19 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
     proprietaria.
   - Svuota frigo resta solo in «Boh, scegli tu», perché serve la dispensa. Ogni card scrive
     filtri normali, visibili nel pannello; toccandola di nuovo li toglie.
+  - Zero sbatti e Veloce si sommano come in «Boh, scegli tu»: facili ed entro 15 minuti.
+  - Su telefono stanno due per riga e la terza prende tutta la riga, per non lasciare un buco
+    (la proprietaria); da 641 px stanno tutte e tre in fila.
   - Prima erano due pulsanti «a caso» dentro il pannello.
 - **Filtri del catalogo** (categoria, difficoltà, tempo, occasione, caratteristiche): si aprono e
   si chiudono. Da chiusi mostrano quanti ne hai scelti. Partono aperti se hanno già una scelta.
 - **Preferiti**: una barra di ricerca per nome, solo tra i tuoi preferiti. Gli accenti non contano.
+  La ricerca resta nell'indirizzo (`?q=`), così tornando da una ricetta c'è ancora.
 - **Storico**: ogni volta che hai cucinato è la stessa card delle ricette, con il giorno in alto.
   Sotto ci sono persone e dispensa, rifarei / così così / non rifarei, la nota e le azioni. Una
-  ricetta cancellata nel frattempo tiene il titolo, con il disegno al posto della foto.
+  ricetta cancellata nel frattempo tiene il titolo, con il disegno al posto della foto. Le card dello storico sono più larghe di quelle del catalogo
+  (al massimo tre per riga) e su telefono giudizio e azioni prendono tutta la larghezza della card.
+- **Pagine per chi ha un account**: chi non ha accesso vede al centro il disegno animato della
+  pagina, lo stesso dei suoi stati vuoti (la pentola per lo storico, i barattoli per la dispensa…),
+  con titolo, frase e «Accedi» centrati sotto (la proprietaria). Le tue ricette, che non hanno un
+  disegno loro, mostrano il logo.

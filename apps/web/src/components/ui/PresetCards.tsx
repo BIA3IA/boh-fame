@@ -21,7 +21,7 @@ export function PresetCards({ id, title, options }: { id: string; title: string;
       <h2 id={id} className={styles.title}>
         {title}
       </h2>
-      <div className={styles.cards} style={{ "--count": options.length } as CSSProperties}>
+      <div className={styles.cards} data-count={options.length} style={{ "--count": options.length } as CSSProperties}>
         {options.map(({ key, label, hint, icon: Glyph, pressed, onToggle }) => (
           <button key={key} type="button" className={styles.card} aria-pressed={pressed} onClick={onToggle}>
             <Glyph size={28} className={styles.icon} />

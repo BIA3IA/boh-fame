@@ -55,7 +55,12 @@ function FilterSection({ legend, chosen, children }: { legend: string; chosen: n
     <details className={styles.filterSection} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className={styles.filterSummary}>
         <span>{legend}</span>
-        {chosen > 0 ? <span className={styles.filterCount}>{chosen}</span> : null}
+        {chosen > 0 ? (
+          <span className={styles.filterCount}>
+            {chosen}
+            <span className="visually-hidden"> {chosen === 1 ? "scelto" : "scelti"}</span>
+          </span>
+        ) : null}
         <Icon as={ChevronDown} size={18} className={styles.filterChevron} />
       </summary>
       <fieldset className={styles.filterGroup}>
