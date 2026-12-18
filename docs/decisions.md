@@ -1355,3 +1355,33 @@ limiti sono in `docs/sources.md` («openstreetmap»).
   account, negozio condiviso e contesti separati, prezzi a mano, servizi giù), pagina web e un
   e2e con il server di fixture (`PLACES_TEST_UPSTREAM`, vietata in produzione come
   `IMPORT_TEST_UPSTREAM`).
+
+## Importare le ricette (18/12/2026)
+
+Progetto per l'issue #44, prima del codice: [algoritmi/import.md](algoritmi/import.md). Già
+scelto dalla proprietaria: per TikTok il video lo carica l'utente insieme al link, senza `yt-dlp` e
+senza scaricare niente da TikTok; il server estrae l'audio, lo trascrive con whisper.cpp sulla
+macchina, unisce trascrizione e didascalia, poi cancella video e audio.
+
+Le altre domande le ha decise l'agente su delega della proprietaria, scegliendo l'opzione più
+prudente: sono nel §12 del documento, ognuna «decisa su delega della proprietaria, 18/12/2026, si
+può cambiare». In breve:
+
+- **siti**: JSON-LD, poi microdata, poi un'AI solo per le fonti con `sendToAIAllowed` (mai
+  GialloZafferano), poi solo titolo e immagine. I siti fuori dal registro non si aprono;
+- **segnalibro**: privato e fuori dal catalogo finché non scrivi la ricetta. È uno scostamento
+  dalla regola «gli import salvati sono pubblici», perché un segnalibro non ha ingredienti;
+- **tanti link**: fino a 20 in un riquadro secondario sotto il campo per un link solo (PR #55),
+  con un resoconto per riga e nessun «Salva tutte»;
+- **righe**: solo il lettore a regole di `alimenti.md`; ogni numero scritto da un'AI deve stare
+  nel testo di partenza;
+- **tag**: la categoria è obbligatoria per salvare un import;
+- **whisper**: modello `small`, in un servizio a parte senza rete esterna, 1 thread a priorità
+  bassa, una trascrizione alla volta, video fino a 100 MB e 3 minuti, 10 al giorno per account,
+  spento finché la prova non è rifatta su Drago Nero. Vince la didascalia; un numero sentito non
+  è mai confermato da solo. La trascrizione resta solo nella bozza.
+
+La prova di whisper.cpp (v1.9.6), su un audio sintetico di 57 secondi fatto su questa macchina con
+una voce artificiale: `small` impiega 32 s con 2 thread (60 s con 1), usa 0,84 GB e trova tutti i
+12 dati della ricetta; `large-v3-turbo` q5_0 scrive quasi senza errori ma è 3,5 volte più lento.
+I numeri sono nel §8 del documento.
