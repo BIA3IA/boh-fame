@@ -355,6 +355,14 @@
   line-height: 1.1;
 }
 
+.clockTime[data-size="hours"] {
+  font-size: 1.5rem;
+}
+
+.clockTime[data-size="hours-long"] {
+  font-size: 1.3125rem;
+}
+
 .clockFace[data-state="done"] .clockTime {
   font-size: 1.5rem;
   color: var(--accent);
@@ -498,6 +506,10 @@
   max-width: var(--page-reading);
   /* Centred, like the reading column (docs/design.md): no empty half page on the right. */
   margin-inline: auto;
+}
+
+.finish[hidden] {
+  display: none;
 }
 
 .finish > section {

@@ -92,21 +92,23 @@ function inputFor(r: RecipeDetail, target: string): QuoteRecipeInput {
  * way back to their step. The current step's timer is the clock in its card.
  */
 function OtherTimers({
+  label = "Altri timer",
   timers,
   steps,
   now,
   onChange,
   onGo,
 }: {
+  label?: string;
   timers: CookingTimer[];
   steps: Array<{ id: string }>;
   now: number;
   onChange: (fn: (t: CookingTimer[]) => CookingTimer[]) => void;
-  onGo: (index: number) => void;
+  onGo?: (index: number) => void;
 }) {
   if (timers.length === 0) return null;
   return (
-    <section className={styles.timers} aria-label="Altri timer">
+    <section className={styles.timers} aria-label={label}>
       <ul>
         {timers.map((t) => {
           const { state, left } = timerState(t, now);
@@ -116,7 +118,7 @@ function OtherTimers({
               <span className={styles.timerLabel}>{t.label}</span>
               <span className={styles.timerClock}>{state === "done" ? "Finito!" : formatClock(left)}</span>
               <span className={styles.timerActions}>
-                {stepIndex >= 0 ? (
+                {stepIndex >= 0 && onGo ? (
                   <Button variant="secondary" onClick={() => onGo(stepIndex)}>
                     Vai al passo {stepIndex + 1}
                   </Button>
@@ -163,6 +165,10 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
   const versionId = r.shownVersion.id;
   const [progress, setProgress] = useProgress(versionId, steps.length);
   const [finished, setFinished] = useState(false);
+  // Once «Com'è andata?» is saved the cooking is over: no way back to the steps, and the
+  // card stays mounted from the first «Ho finito» so what was typed, and the save, survive.
+  const [saved, setSaved] = useState(false);
+  const [cardMounted, setCardMounted] = useState(false);
   const [choices, setChoices] = useState<IngredientChoices>({ alternatives: {}, optionals: [], rounding: {} });
   const wake = useWakeLock();
   const { unlock, beep } = useBeep();
@@ -192,8 +198,12 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
     }
   }, [done, beep]);
 
+  const finish = () => {
+    setCardMounted(true);
+    setFinished(true);
+  };
   const go = (i: number) => {
-    if (!progress) return;
+    if (!progress || saved) return;
     const next = Math.max(0, Math.min(steps.length - 1, i));
     setProgress({ ...progress, stepIndex: next });
     setFinished(false);
@@ -226,6 +236,14 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
 
   const servings = r.yield.kind === "servings" ? Number(target) : null;
 
+  const alarm =
+    done.length > 0 ? (
+      <div className={styles.alarm} role="alert">
+        <Icon as={Timer} size={24} />
+        {done.length === 1 ? `Timer «${done[0]!.label}» finito!` : `${done.length} timer finiti!`}
+      </div>
+    ) : null;
+
   if (r.steps === null) {
     return (
       <div className={styles.page}>
@@ -238,7 +256,7 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
             </a>
           ) : null}
         </p>
-        <CookedPanel recipeVersionId={versionId} title={r.title} input={input} servings={servings} />
+        <CookedPanel recipeVersionId={versionId} title={r.title} input={input} servings={servings} active />
       </div>
     );
   }
@@ -276,12 +294,7 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
           {wake.error ? <p className={f.hint}>{wake.error}</p> : null}
         </div>
 
-        {done.length > 0 ? (
-          <div className={styles.alarm} role="alert">
-            <Icon as={Timer} size={24} />
-            {done.length === 1 ? `Timer «${done[0]!.label}» finito!` : `${done.length} timer finiti!`}
-          </div>
-        ) : null}
+        {alarm}
         <OtherTimers timers={otherTimers} steps={steps} now={now} onChange={setTimers} onGo={go} />
 
         {steps.length === 0 ? (
@@ -334,7 +347,7 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
                   ← Indietro
                 </Button>
                 {last ? (
-                  <Button size="large" onClick={() => setFinished(true)}>
+                  <Button size="large" onClick={finish}>
                     Ho finito
                   </Button>
                 ) : (
@@ -355,14 +368,24 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
         </>
       )}
 
-      {finished || steps.length === 0 ? (
-        <div className={styles.finish}>
-          {steps.length > 0 ? (
-            <Button variant="secondary" onClick={() => setFinished(false)}>
+      {cardMounted || steps.length === 0 ? (
+        <div className={styles.finish} hidden={!finished && steps.length > 0}>
+          {steps.length > 0 && !saved ? (
+            <Button variant="secondary" onClick={() => go(index)}>
               ← Torna ai passaggi
             </Button>
           ) : null}
-          <CookedPanel recipeVersionId={versionId} title={r.title} input={input} servings={servings} />
+          {/* Timers still running when the steps are over stay in sight, with their alarm. */}
+          {finished ? alarm : null}
+          {finished ? <OtherTimers label="Timer" timers={timers} steps={steps} now={now} onChange={setTimers} /> : null}
+          <CookedPanel
+            recipeVersionId={versionId}
+            title={r.title}
+            input={input}
+            servings={servings}
+            active={finished || steps.length === 0}
+            onSaved={() => setSaved(true)}
+          />
         </div>
       ) : null}
     </div>

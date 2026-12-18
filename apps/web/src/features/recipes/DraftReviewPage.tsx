@@ -89,19 +89,31 @@ function VideoCard({ d, video }: { d: RecipeDraft; video: NonNullable<RecipeDraf
   );
 }
 
-/** What the import guessed about the tags (apps/api/src/import/tags.ts), said next to them. */
-export function tagHintsOf(d: Pick<RecipeDraft, "resolutions">): TagHints {
+/**
+ * What the import guessed about the tags (apps/api/src/import/tags.ts), said next to them
+ * while they still hold the guess.
+ */
+export function tagHintsOf(d: Pick<RecipeDraft, "resolutions" | "recipe">): TagHints {
   const hints: TagHints = {};
+  const recipe = (d.recipe ?? {}) as Partial<RecipeInput>;
   const cat = d.resolutions.categories;
+  const categories = { guess: recipe.categories ?? [] };
   if (cat?.status === "inferred") {
-    hints.categories =
-      cat.method === "category-from-title"
-        ? "Dedotta dal titolo: la fonte non la dice. Controlla."
-        : cat.method === "category-map:keywords"
-          ? "Dedotta dalle parole chiave della fonte. Controlla."
-          : "Dalla fonte. Controlla.";
-  } else if (cat) hints.categories = "La fonte non la dice in modo chiaro: sceglila tu.";
-  if (d.resolutions.difficulty?.status === "inferred") hints.difficulty = "Stimata dal tempo e dal numero di passaggi: la fonte non la dice. Correggila se serve.";
+    hints.categories = {
+      ...categories,
+      text:
+        cat.method === "category-from-title"
+          ? "Dedotta dal titolo: la fonte non la dice. Controlla."
+          : cat.method === "category-map:keywords"
+            ? "Dedotta dalle parole chiave della fonte. Controlla."
+            : "Dalla fonte. Controlla.",
+    };
+  } else if (cat) hints.categories = { ...categories, text: "La fonte non la dice in modo chiaro: sceglila tu." };
+  if (d.resolutions.difficulty?.status === "inferred")
+    hints.difficulty = {
+      guess: recipe.difficulty ?? "unknown",
+      text: "Stimata dai tempi di lavoro e dal numero di passaggi: la fonte non la dice. Correggila se serve.",
+    };
   return hints;
 }
 
