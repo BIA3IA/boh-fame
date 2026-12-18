@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryFromTitle, inferCategory, inferDifficulty } from "./tags.ts";
+import { categoryFromTitle, inferCategory, inferDifficulty, workMinutes } from "./tags.ts";
 
 describe("category of an import (docs/decisions.md, «Tag delle ricette importate»)", () => {
   it("takes the source's recipeCategory when every label agrees", () => {
@@ -42,6 +42,44 @@ describe("category of an import (docs/decisions.md, «Tag delle ricette importat
   it("matches word starts only, never inside another word", () => {
     // «compasta» and «spollo» are not pasta or pollo.
     expect(categoryFromTitle("Compasta spollo")).toBeNull();
+    // Short words only whole: «babaganoush» is not a babà, «purea» is not a purè.
+    expect(categoryFromTitle("Babaganoush")).toBeNull();
+    expect(categoryFromTitle("Babà al rum")).toBe("dolci");
+  });
+
+  it("says nothing for a base preparation, and lets the words after it decide", () => {
+    expect(categoryFromTitle("Pasta sfoglia fatta in casa")).toBeNull();
+    expect(categoryFromTitle("Pasta brisée")).toBeNull();
+    expect(categoryFromTitle("Pasta madre")).toBeNull();
+    expect(categoryFromTitle("Pasta di zucchero")).toBeNull();
+    expect(categoryFromTitle("Pasta frolla")).toBe("dolci");
+    expect(categoryFromTitle("Pasta sfoglia dolce alle mele")).toBe("dolci");
+    expect(categoryFromTitle("Pasta e fagioli")).toBe("primi");
+  });
+
+  it("lets a savoury or sweet word win over a dish that can be either", () => {
+    expect(categoryFromTitle("Frittelle di zucchine")).toBe("aperitivi_snack");
+    expect(categoryFromTitle("Torta pasqualina")).toBe("piatti_unici");
+    expect(categoryFromTitle("Torta di patate")).toBe("piatti_unici");
+    expect(categoryFromTitle("Crostata salata")).toBe("piatti_unici");
+    expect(categoryFromTitle("Muffin salati al prosciutto")).toBe("aperitivi_snack");
+    expect(categoryFromTitle("Uovo di Pasqua al cioccolato")).toBe("dolci");
+    // Without a signal the dish word keeps its course.
+    expect(categoryFromTitle("Torta di mele")).toBe("dolci");
+    expect(categoryFromTitle("Frittelle di carnevale")).toBe("dolci");
+    expect(categoryFromTitle("Uova in purgatorio")).toBe("secondi");
+  });
+
+  it("never calls «salato» a dessert", () => {
+    expect(categoryFromTitle("Biscotti salati al parmigiano")).toBe("aperitivi_snack");
+    expect(categoryFromTitle("Cheesecake salata")).toBeNull();
+    expect(categoryFromTitle("Torta di Pasqua salata")).toBe("piatti_unici");
+  });
+
+  it("knows a dip from a dessert, and lasagne from lasagne", () => {
+    expect(categoryFromTitle("Baba ganoush")).toBe("aperitivi_snack");
+    expect(categoryFromTitle("Lasagne vegetali")).toBe("primi");
+    expect(categoryFromTitle("Lasagna vegetale")).toBe("primi");
   });
 });
 
@@ -67,9 +105,29 @@ describe("difficulty of an import", () => {
     expect(d(10, 0)).toBe("very_easy");
   });
 
-  it("without a total uses the longest phase, never their sum", () => {
+  it("uses the longest phase, never their sum", () => {
     // 20 + 20 would be 40 (easy): the longest phase is 20 (very easy).
     expect(d(null, 0, 20, 20)).toBe("very_easy");
     expect(d(null, 0, 30, 100)).toBe("hard");
+  });
+
+  it("goes by the work, not the waiting: the phases or the active time before the total", () => {
+    // Overnight oats: 480 minutes in all, 5 of them work, 2 steps.
+    expect(d(480, 2, 5, null)).toBe("very_easy");
+    expect(d(480, 2)).toBe("very_easy");
+    // A 12-hour bread with a few steps: 30 minutes of kneading, 45 in the oven.
+    expect(d(720, 5, 30, 45)).toBe("easy");
+    expect(d(720, 4)).toBe("easy");
+    // Declared active time comes first.
+    expect(inferDifficulty({ totalMinutes: 600, prepMinutes: 120, cookMinutes: null, activeMinutes: 15, stepCount: 3 })).toBe("very_easy");
+    // A long total that is work counts in full.
+    expect(d(150, 0)).toBe("hard");
+  });
+
+  it("works out the minutes of work", () => {
+    expect(workMinutes({ totalMinutes: 480, prepMinutes: 10, cookMinutes: null })).toBe(10);
+    expect(workMinutes({ totalMinutes: 60, prepMinutes: null, cookMinutes: null })).toBe(60);
+    expect(workMinutes({ totalMinutes: 720, prepMinutes: null, cookMinutes: null })).toBeNull();
+    expect(workMinutes({ totalMinutes: null, prepMinutes: null, cookMinutes: null, activeMinutes: 25 })).toBe(25);
   });
 });

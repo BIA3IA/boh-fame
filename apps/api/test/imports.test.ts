@@ -508,6 +508,11 @@ describe("source policy (AC-09, AC-10)", () => {
     expect((await other.req("DELETE", `/recipes/${recipeId}`)).status).toBe(403);
     // An import stays public: the private/public choice is for one's own recipes.
     expect((await c.req("POST", `/recipes/${recipeId}/versions`, { ...edit, visibility: "private" })).status).toBe(422);
+    for (const visibility of ["private", "public"]) {
+      const res = await c.req("PUT", `/recipes/${recipeId}/visibility`, { expectedVersion: current.version, visibility });
+      expect(res.status).toBe(422);
+      expect(res.json.error.code).toBe("VALIDATION_FAILED");
+    }
     // Batches and drafts stay private to the importer.
     expect((await other.req("GET", `/recipe-imports/${b.id}`)).status).toBe(404);
     expect((await other.req("GET", `/recipe-drafts/${draftId}`)).status).toBe(404);
