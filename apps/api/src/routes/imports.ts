@@ -33,7 +33,7 @@ import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
-import { requireSession } from "../security/session.ts";
+import { requireAccount } from "../security/session.ts";
 
 /**
  * URL import (spec §8, §20.3). Only the qualified importer fetches, and only in
@@ -210,9 +210,8 @@ export const importRoutes = new Hono<AppEnv>()
     return c.json(body);
   })
   .get("/recipe-imports", async (c) => {
-    const session = c.get("session");
+    const session = requireAccount(c);
     c.header("Cache-Control", "private, no-store");
-    if (!session) return c.json({ items: [] } satisfies ImportBatchList);
     const { db } = c.get("deps");
     const batches = await db
       .select()
@@ -239,7 +238,7 @@ export const importRoutes = new Hono<AppEnv>()
     return c.json(body);
   })
   .post("/recipe-imports", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const body = await jsonBody(c, CreateImportRequest);
     const { db, config } = c.get("deps");
     const selection = "selection" in body ? getImportSelection(body.selection) : undefined;
@@ -296,7 +295,7 @@ export const importRoutes = new Hono<AppEnv>()
     return c.json(result.body, result.status);
   })
   .get("/recipe-imports/:batchId", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "batchId");
     const batch = await loadBatch(c.get("deps").db, id, session.principalId);
     if (!batch) throw notFound();
@@ -308,7 +307,7 @@ export const importRoutes = new Hono<AppEnv>()
     return c.json(batch);
   })
   .post("/recipe-imports/:batchId/cancel", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "batchId");
     const { db } = c.get("deps");
     if (!(await loadBatch(db, id, session.principalId))) throw notFound();
@@ -331,7 +330,7 @@ export const importRoutes = new Hono<AppEnv>()
     return c.json((await loadBatch(db, id, session.principalId))!);
   })
   .post("/recipe-imports/:batchId/retry", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "batchId");
     const body = await jsonBody(c, RetryImportRequest);
     const { db } = c.get("deps");
@@ -353,13 +352,13 @@ export const importRoutes = new Hono<AppEnv>()
     return c.json((await loadBatch(db, id, session.principalId))!);
   })
   .get("/recipe-drafts/:id", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const row = await requireDraft(c.get("deps").db, uuidParam(c, "id"), session.principalId);
     c.header("Cache-Control", "private, no-store");
     return c.json(toDraft(row));
   })
   .patch("/recipe-drafts/:id", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, PatchDraftRequest);
     const { db } = c.get("deps");
@@ -374,7 +373,7 @@ export const importRoutes = new Hono<AppEnv>()
     return c.json(toDraft(await requireDraft(db, id, session.principalId)));
   })
   .post("/recipe-drafts/:id/commit", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, CommitDraftRequest);
     const { db } = c.get("deps");

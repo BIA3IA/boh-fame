@@ -34,7 +34,7 @@ async function newPantry(c: Client, name = "Casa"): Promise<PantryDetail> {
 describe("pantry lots (spec §10, §20.2)", () => {
   it("adds known and unknown lots, edits with versions, accepts a repeated desired state, deletes", async () => {
     const a = new Client(ctx.app);
-    await a.guest();
+    await ctx.account(a);
     const pantry = await newPantry(a);
     const pasta = await ingredientId(a, "spaghetti");
     const sale = await ingredientId(a, "sale fino");
@@ -68,7 +68,7 @@ describe("pantry lots (spec §10, §20.2)", () => {
 
     // AC-49: another principal learns nothing from the ids.
     const b = new Client(ctx.app);
-    await b.guest();
+    await ctx.account(b);
     expect((await b.req("GET", `/pantries/${pantry.id}`)).status).toBe(404);
     expect((await b.req("POST", `/pantries/${pantry.id}/lots`, { ingredientId: sale, quantityState: "present_unknown" })).status).toBe(404);
     const other = (await a.req("GET", `/pantries/${pantry.id}`)).json as PantryDetail;
@@ -77,7 +77,7 @@ describe("pantry lots (spec §10, §20.2)", () => {
 
   it("AC-34: the same operation id is applied once, even when retried; quantities never go negative", async () => {
     const a = new Client(ctx.app);
-    await a.guest();
+    await ctx.account(a);
     const pantry = await newPantry(a);
     const burro = await ingredientId(a, "burro");
     const op = { operationId: "op-acquisto-0001", type: "purchase", adjustments: [{ ingredientId: burro, quantity: { value: "250", unit: "g" } }] };
@@ -109,7 +109,7 @@ describe("pantry lots (spec §10, §20.2)", () => {
 describe("stores and manual prices (spec §11, FR-16)", () => {
   it("AC-27: a manual price of a new product creates private product, context and observation; B sees none of it", async () => {
     const a = new Client(ctx.app);
-    await a.guest();
+    await ctx.account(a);
     const pasta = await ingredientId(a, "pasta corta");
     const res = await a.req("POST", "/price-observations/manual", {
       newContext: { storeName: "Alimentari sotto casa", city: "Milano", postalCode: "20121" },
@@ -130,7 +130,7 @@ describe("stores and manual prices (spec §11, FR-16)", () => {
     expect(mine.some((x) => x.id === out.context.id)).toBe(true);
 
     const b = new Client(ctx.app);
-    await b.guest();
+    await ctx.account(b);
     const theirs = (await b.req("GET", "/sales-contexts")).json.items as SalesContext[];
     expect(theirs.some((x) => x.id === out.context.id)).toBe(false);
     expect((await b.req("GET", `/sales-contexts/${out.context.id}`)).status).toBe(404);
@@ -145,7 +145,7 @@ describe("stores and manual prices (spec §11, FR-16)", () => {
 
   it("refuses future dates, negative prices and empty packages", async () => {
     const a = new Client(ctx.app);
-    await a.guest();
+    await ctx.account(a);
     const pasta = await ingredientId(a, "pasta corta");
     const base = { contextId: DEMO_IDS.contextAlfa, newProduct: { ingredientId: pasta, name: "Prova", packageQuantity: { value: "500", unit: "g" } } };
     expect((await a.req("POST", "/price-observations/manual", { ...base, priceCents: 100, observedOn: "2099-01-01" })).status).toBe(422);
@@ -176,7 +176,7 @@ describe("quotes (spec §12, §20.6)", () => {
 
   it("prices the carbonara in a demo store: partial for q.b., complete once confirmed; immutable and private", async () => {
     const a = new Client(ctx.app);
-    await a.guest();
+    await ctx.account(a);
     const r = await carbonara(a);
     const body = { recipes: [{ recipeVersionId: r.shownVersion.id }], salesContextId: DEMO_IDS.contextAlfa };
     const res = await a.req("POST", "/quotes", body);
@@ -207,13 +207,13 @@ describe("quotes (spec §12, §20.6)", () => {
     const again = await a.req("GET", `/quotes/${q.quoteId}`);
     expect(again.json).toEqual(q);
     const b = new Client(ctx.app);
-    await b.guest();
+    await ctx.account(b);
     expect((await b.req("GET", `/quotes/${q.quoteId}`)).status).toBe(404);
   });
 
   it("AC-24: the same product in two contexts never shares a price; changing context recomputes", async () => {
     const a = new Client(ctx.app);
-    await a.guest();
+    await ctx.account(a);
     const r = await carbonara(a);
     const quote = async (salesContextId: string, loyaltyEligibility = false) =>
       (await a.req("POST", "/quotes", { recipes: [{ recipeVersionId: r.shownVersion.id }], salesContextId, loyaltyEligibility })).json as Quote;
@@ -233,7 +233,7 @@ describe("quotes (spec §12, §20.6)", () => {
 
   it("scales, uses the pantry and binds confirmations to the need (AC-12)", async () => {
     const a = new Client(ctx.app);
-    await a.guest();
+    await ctx.account(a);
     const r = await carbonara(a);
     const pantry = await newPantry(a, "Casa");
     const spaghetti = await ingredientId(a, "spaghetti");
@@ -268,7 +268,7 @@ describe("quotes (spec §12, §20.6)", () => {
 
   it("AC-17 / fixture C through the API: two own recipes share one package and the pantry once", async () => {
     const a = new Client(ctx.app);
-    await a.guest();
+    await ctx.account(a);
     const mk = async (title: string) =>
       (
         await a.req("POST", "/recipes", {
@@ -317,7 +317,7 @@ describe("quotes (spec §12, §20.6)", () => {
 
   it("AC-52: a store without prices still answers 200-class with an empty coverage, never 500", async () => {
     const a = new Client(ctx.app);
-    await a.guest();
+    await ctx.account(a);
     const r = await carbonara(a);
     const store = (await a.req("POST", "/sales-contexts/manual", { storeName: "Senza prezzi" })).json as SalesContext;
     const res = await a.req("POST", "/quotes", { recipes: [{ recipeVersionId: r.shownVersion.id }], salesContextId: store.id, budget: { amountCents: 1000 } });
@@ -340,8 +340,7 @@ describe("demo data never leaks into real results (AC-53)", () => {
   });
 
   it("refuses demo contexts and demo products when DEMO_MODE is false", async () => {
-    const a = new Client(prod.app);
-    await a.guest();
+    const a = await prod.account();
     const r = await recipeBySlugTitle(a, "carbonara");
     expect((await a.req("POST", "/quotes", { recipes: [{ recipeVersionId: r.shownVersion.id }], salesContextId: DEMO_IDS.contextAlfa })).status).toBe(404);
     expect((await a.req("GET", `/products?contextId=${DEMO_IDS.contextAlfa}`)).status).toBe(404);

@@ -20,7 +20,7 @@ import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { dec } from "../pricing/visibility.ts";
 import { withIdempotency } from "../security/idempotency.ts";
-import { requireSession } from "../security/session.ts";
+import { requireAccount } from "../security/session.ts";
 
 type PantryRow = typeof s.pantries.$inferSelect;
 type LotRow = typeof s.pantryLots.$inferSelect;
@@ -181,7 +181,7 @@ const nowOf = (c: { get: (k: "deps") => { now?: () => Date } }) => c.get("deps")
 
 export const pantryRoutes = new Hono<AppEnv>()
   .get("/pantries", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const rows = await c
       .get("deps")
       .db.select()
@@ -192,7 +192,7 @@ export const pantryRoutes = new Hono<AppEnv>()
     return c.json({ items: rows.map(toSummary) });
   })
   .post("/pantries", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const body = await jsonBody(c, PantryCreate);
     const result = await withIdempotency(c, session.principalId, "pantries.create", body, async () => {
       const [row] = await c
@@ -205,7 +205,7 @@ export const pantryRoutes = new Hono<AppEnv>()
     return c.json(result.body, result.status);
   })
   .get("/pantries/:id", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const detail = await loadPantryDetail(c.get("deps").db, session.principalId, id, nowOf(c));
     if (!detail) throw notFound();
@@ -213,7 +213,7 @@ export const pantryRoutes = new Hono<AppEnv>()
     return c.json(detail);
   })
   .patch("/pantries/:id", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, PantryPatch);
     const { db } = c.get("deps");
@@ -228,7 +228,7 @@ export const pantryRoutes = new Hono<AppEnv>()
     throw versionConflict(current.version);
   })
   .delete("/pantries/:id", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const deleted = await c.get("deps").db.delete(s.pantries).where(owned(session.principalId, id)).returning({ id: s.pantries.id });
     if (deleted.length === 0) throw notFound();
@@ -236,7 +236,7 @@ export const pantryRoutes = new Hono<AppEnv>()
   })
   /** A lot with a known quantity, or "ce l'ho ma non so quanto" (spec §10.1–10.2). */
   .post("/pantries/:id/lots", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, PantryLotCreate);
     const { db } = c.get("deps");
@@ -263,7 +263,7 @@ export const pantryRoutes = new Hono<AppEnv>()
     return c.json(result.body, result.status);
   })
   .patch("/pantries/:id/lots/:lotId", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const lotId = uuidParam(c, "lotId");
     const body = await jsonBody(c, PantryLotPatch);
@@ -294,7 +294,7 @@ export const pantryRoutes = new Hono<AppEnv>()
     return c.json((await loadPantryDetail(db, session.principalId, id, nowOf(c)))!);
   })
   .delete("/pantries/:id/lots/:lotId", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const lotId = uuidParam(c, "lotId");
     const expected = c.req.query("expectedVersion");
@@ -316,7 +316,7 @@ export const pantryRoutes = new Hono<AppEnv>()
    * after a timeout never applies it twice (AC-34).
    */
   .post("/pantries/:id/inventory-events", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, InventoryEventCreate);
     const { db } = c.get("deps");

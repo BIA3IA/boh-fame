@@ -2,6 +2,8 @@ import { attributionFor, type ContextCoverage, type PriceObservation, type Produ
 import { schema as s, type Database, type Tx } from "@boh/db";
 import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Config } from "../config.ts";
+import type { SessionPrincipal } from "../http/env.ts";
+import { accountRequired } from "../security/session.ts";
 
 /** Trim the decimal tail Postgres numeric(20,6) adds: "4.000000" → "4". */
 export function dec(v: string): string;
@@ -87,6 +89,25 @@ export async function loadContexts(db: Db, where: SQL, limit = 50): Promise<Cont
 export async function loadVisibleContext(db: Db, config: Pick<Config, "DEMO_MODE">, id: string, principalId: string | null): Promise<ContextRow | null> {
   const [row] = await loadContexts(db, and(eq(s.salesContexts.id, id), contextVisible(config, principalId))!, 1);
   return row ?? null;
+}
+
+/**
+ * A sales context for this session's search, quote or room: public ones for
+ * everybody, private ones only for their owner's account. A guest pointing at
+ * their own private store from before accounts were required is told to sign
+ * in; anything else not visible is null (the caller answers 404).
+ */
+export async function loadContextForSession(
+  db: Db,
+  config: Pick<Config, "DEMO_MODE">,
+  id: string,
+  session: SessionPrincipal | null,
+): Promise<ContextRow | null> {
+  const viewer = session?.kind === "account" ? session.principalId : null;
+  const row = await loadVisibleContext(db, config, id, viewer);
+  if (row || !session || viewer) return row;
+  if (await loadVisibleContext(db, config, id, session.principalId)) throw accountRequired(session);
+  return null;
 }
 
 /** How many products have a usable price for the caller in each context, and the latest date. */

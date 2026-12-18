@@ -14,8 +14,8 @@ describe("isolation between principals (AC-49)", () => {
   it("B cannot read, modify or delete A's pantry even knowing its UUID", async () => {
     const a = new Client(ctx.app);
     const b = new Client(ctx.app);
-    await a.guest();
-    await b.guest();
+    await ctx.account(a);
+    await ctx.account(b);
     const created = await a.req("POST", "/pantries", { name: "Casa di A" });
     expect(created.status).toBe(201);
     const id = created.json.id as string;
@@ -33,13 +33,13 @@ describe("isolation between principals (AC-49)", () => {
 
   it("seeded principals' pantries stay invisible to a new guest", async () => {
     const c = new Client(ctx.app);
-    await c.guest();
+    await ctx.account(c);
     expect((await c.req("GET", `/pantries/${DEMO_IDS.pantryA}`)).status).toBe(404);
   });
 
   it("answers malformed ids like missing ones", async () => {
     const c = new Client(ctx.app);
-    await c.guest();
+    await ctx.account(c);
     expect((await c.req("GET", "/pantries/not-a-uuid")).status).toBe(404);
   });
 });
@@ -65,7 +65,7 @@ describe("CSRF and input validation (AC-49)", () => {
 
   it("rejects unreadable and invalid bodies with distinct codes", async () => {
     const c = new Client(ctx.app);
-    await c.guest();
+    await ctx.account(c);
     const bad = await ctx.app.request("/api/v1/pantries", {
       method: "POST",
       headers: { cookie: c.cookie!, origin: "http://localhost:5173", "content-type": "application/json" },
@@ -108,7 +108,7 @@ describe("CSRF and input validation (AC-49)", () => {
 
   it("replays an idempotent creation instead of duplicating it", async () => {
     const c = new Client(ctx.app);
-    await c.guest();
+    await ctx.account(c);
     const h = { "idempotency-key": "k-1" };
     const one = await c.req("POST", "/pantries", { name: "Casa" }, h);
     const two = await c.req("POST", "/pantries", { name: "Casa" }, h);

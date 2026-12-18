@@ -50,17 +50,16 @@ async function pantryWith(c: Client, lots: Array<[string, string | null]>): Prom
   return (await c.req("GET", `/pantries/${created.json.id}`)).json as PantryDetail;
 }
 
-async function guest() {
-  const c = new Client(ctx.app);
-  await c.guest();
-  return c;
+/** Pantries, lists, own recipes and history need an account. */
+async function signedIn() {
+  return ctx.account();
 }
 
 const search = (c: Client, body: Record<string, unknown>) => c.req("POST", "/recipe-search", body);
 
 describe("POST /recipe-search (spec §13, §20.4)", () => {
   it("AC-03: category + difficulty + time combine; unknown time never passes a time limit", async () => {
-    const c = await guest();
+    const c = await signedIn();
     const res = await search(c, { mode: "quick", filters: { categories: ["primi"], difficulty: ["very_easy", "easy"], maxTotalMinutes: 30 }, limit: 48 });
     expect(res.status).toBe(200);
     const body = res.json as RecipeSearchResponse;
@@ -78,7 +77,7 @@ describe("POST /recipe-search (spec §13, §20.4)", () => {
   });
 
   it("AC-29: 'massimo zero extra' never proves an unknown quantity; it is only indicative", async () => {
-    const c = await guest();
+    const c = await signedIn();
     const pantry = await pantryWith(c, [
       ["spaghetti", "500"],
       ["aglio", null],
@@ -101,7 +100,7 @@ describe("POST /recipe-search (spec §13, §20.4)", () => {
   });
 
   it("budget with a demo store: over is excluded, within is strict and costs are on the cards", async () => {
-    const c = await guest();
+    const c = await signedIn();
     const generous = (await search(c, { mode: "budget", salesContextId: DEMO_IDS.contextAlfa, budget: { amountCents: 100_000 }, people: 2, limit: 48 })).json as RecipeSearchResponse;
     const tiny = (await search(c, { mode: "budget", salesContextId: DEMO_IDS.contextAlfa, budget: { amountCents: 1 }, people: 2, limit: 48 })).json as RecipeSearchResponse;
     const all = [...generous.results, ...generous.indicative];
@@ -118,7 +117,7 @@ describe("POST /recipe-search (spec §13, §20.4)", () => {
   });
 
   it("AC-31: Sorprendimi is repeatable by seed, respects filters and does not repeat until exhausted", async () => {
-    const c = await guest();
+    const c = await signedIn();
     const body = { filters: { categories: ["primi"] }, shuffle: { seed: "test-seed" }, limit: 3 };
     const first = (await search(c, body)).json as RecipeSearchResponse;
     const again = (await search(c, body)).json as RecipeSearchResponse;
@@ -138,18 +137,24 @@ describe("POST /recipe-search (spec §13, §20.4)", () => {
   });
 
   it("private inputs need their owner: a foreign pantry or context answers 404", async () => {
-    const a = await guest();
+    const a = await signedIn();
     const pantry = await pantryWith(a, [["spaghetti", "100"]]);
-    const b = await guest();
+    const b = await signedIn();
     expect((await search(b, { pantryId: pantry.id })).status).toBe(404);
-    expect((await new Client(ctx.app).req("POST", "/recipe-search", { pantryId: pantry.id })).status).toBe(404);
+    // A pantry filter needs an account: 401 without a session, 403 for a guest, same code.
+    const anon = await new Client(ctx.app).req("POST", "/recipe-search", { pantryId: pantry.id });
+    expect([anon.status, anon.json.error.code]).toEqual([401, "ACCOUNT_REQUIRED"]);
+    const guest = new Client(ctx.app);
+    await guest.guest();
+    const asGuest = await guest.req("POST", "/recipe-search", { pantryId: pantry.id });
+    expect([asGuest.status, asGuest.json.error.code]).toEqual([403, "ACCOUNT_REQUIRED"]);
     expect((await search(b, { salesContextId: "00000000-0000-4000-8000-00000000ffff" })).status).toBe(404);
     // Anonymous search without private inputs works.
     expect((await new Client(ctx.app).req("POST", "/recipe-search", {})).status).toBe(200);
   });
 
   it("POST /recipe-estimates evaluates a whole page at once, in the asked order", async () => {
-    const c = await guest();
+    const c = await signedIn();
     const page = (await c.req("GET", "/recipes?limit=6")).json as RecipeList;
     const ids = page.items.map((r) => r.id);
     const res = (await c.req("POST", "/recipe-estimates", { recipeIds: ids, salesContextId: DEMO_IDS.contextAlfa })).json as RecipeEstimateResponse;
@@ -172,7 +177,7 @@ describe("shopping lists (spec §15, §20.7)", () => {
   }
 
   it("AC-17: two recipes share the spaghetti: one row, packages bought once, both recipes credited; idempotent creation", async () => {
-    const c = await guest();
+    const c = await signedIn();
     const pantry = await pantryWith(c, [["spaghetti", "50"]]);
     const { res } = await newList(c, { pantryId: pantry.id }, "list-key-1");
     expect(res.status).toBe(201);
@@ -203,7 +208,7 @@ describe("shopping lists (spec §15, §20.7)", () => {
   });
 
   it("AC-32: check is an explicit state; a retry keeps it; two rows can be checked in parallel", async () => {
-    const c = await guest();
+    const c = await signedIn();
     const list = (await newList(c)).res.json as ShoppingList;
     const [x, y] = list.items;
     const first = (await c.req("PUT", `/shopping-lists/${list.id}/items/${x!.id}/check`, { checked: true })).json as ShoppingItem;
@@ -224,7 +229,7 @@ describe("shopping lists (spec §15, §20.7)", () => {
   });
 
   it("AC-33: recalculation keeps manual rows and purchases; apply takes only the server id, replays, refuses stale or expired", async () => {
-    const c = await guest();
+    const c = await signedIn();
     const { res, carbonara } = await newList(c);
     let list = res.json as ShoppingList;
     const added = await c.req("POST", `/shopping-lists/${list.id}/items`, { name: "Tovaglioli", quantityText: "1 pacco" }, { "idempotency-key": "manual-1" });
@@ -278,7 +283,7 @@ describe("shopping lists (spec §15, §20.7)", () => {
   });
 
   it("a pantry change after the preview requires a new preview", async () => {
-    const c = await guest();
+    const c = await signedIn();
     const pantry = await pantryWith(c, [["spaghetti", "100"]]);
     const { res, carbonara } = await newList(c, { pantryId: pantry.id });
     const list = res.json as ShoppingList;
@@ -290,11 +295,11 @@ describe("shopping lists (spec §15, §20.7)", () => {
   });
 
   it("AC-49: another principal cannot read, change, check, recalculate or apply", async () => {
-    const a = await guest();
+    const a = await signedIn();
     const { res, carbonara } = await newList(a);
     const list = res.json as ShoppingList;
     const preview = (await a.req("POST", `/shopping-lists/${list.id}/recalculate`, { recipes: [{ recipeVersionId: carbonara.shownVersion.id }] })).json as Recalculation;
-    const b = await guest();
+    const b = await signedIn();
     const own = ((await newList(b)).res.json as ShoppingList).id;
     const item = list.items[0]!.id;
     expect((await b.req("GET", `/shopping-lists/${list.id}`)).status).toBe(404);
@@ -310,7 +315,7 @@ describe("shopping lists (spec §15, §20.7)", () => {
   });
 
   it("manual rows can be edited and deleted; recipe rows change only with the recipes", async () => {
-    const c = await guest();
+    const c = await signedIn();
     let list = (await newList(c)).res.json as ShoppingList;
     list = (await c.req("POST", `/shopping-lists/${list.id}/items`, { name: "Pane", department: "altro" })).json as ShoppingList;
     const manual = list.items.find((i) => i.origin === "manual")!;
@@ -328,7 +333,7 @@ describe("shopping lists (spec §15, §20.7)", () => {
   });
 
   it("without a store the list still has quantities and says prices need a store", async () => {
-    const c = await guest();
+    const c = await signedIn();
     const carbonara = await recipe(c, "carbonara");
     const list = (await c.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: carbonara.shownVersion.id }] })).json as ShoppingList;
     expect(list.context.salesContextId).toBeNull();
@@ -339,7 +344,7 @@ describe("shopping lists (spec §15, §20.7)", () => {
 
 describe("cook mode, 'Ho cucinato', history (spec §16)", () => {
   it("AC-46 + AC-34: steps never consume; the confirmation consumes once, even when retried", async () => {
-    const c = await guest();
+    const c = await signedIn();
     const pantry = await pantryWith(c, [
       ["spaghetti", "500"],
       ["guanciale", "200"],
@@ -406,7 +411,7 @@ describe("cook mode, 'Ho cucinato', history (spec §16)", () => {
     expect((await c.req("PATCH", `/cooking-records/${rec.id}`, { expectedVersion: rec.version, feedback: "never" })).status).toBe(409);
 
     // AC-49
-    const b = await guest();
+    const b = await signedIn();
     expect(((await b.req("GET", "/cooking-records")).json as CookingRecordList).items).toEqual([]);
     expect((await b.req("PATCH", `/cooking-records/${rec.id}`, { expectedVersion: 1, feedback: "never" })).status).toBe(404);
     expect((await b.req("POST", "/cooking-records", { ...body, operationId: "cook-operation-b001" })).status).toBe(404);
@@ -416,7 +421,7 @@ describe("cook mode, 'Ho cucinato', history (spec §16)", () => {
   });
 
   it("AC-47: export contains lists, history and progress; deletion removes them", async () => {
-    const c = await guest();
+    const c = await signedIn();
     const carbonara = await recipe(c, "carbonara");
     await c.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: carbonara.shownVersion.id }] });
     await c.req("POST", "/cooking-records", { operationId: "cook-export-0001", recipeVersionId: carbonara.shownVersion.id, feedback: "again" });
@@ -439,7 +444,7 @@ describe("cook mode, 'Ho cucinato', history (spec §16)", () => {
   });
 
   it("export includes what is in each pantry, not only its name", async () => {
-    const c = await guest();
+    const c = await signedIn();
     const pantry = await pantryWith(c, [["spaghetti", "250"], ["guanciale", null]]);
     const exp = (await c.req("GET", "/me/export")).json;
     expect(exp.pantries).toHaveLength(1);
@@ -452,7 +457,7 @@ describe("cook mode, 'Ho cucinato', history (spec §16)", () => {
 
   it("DELETE /me/data leaves nothing of the principal in any table (M0–M6)", async () => {
     const marker = `segreto-${Date.now()}`;
-    const c = await guest();
+    const c = await signedIn();
     const principalId = (await c.req("GET", "/me")).json.principalId as string;
     const carbonara = await recipe(c, "carbonara");
     const pantry = (await c.req("POST", "/pantries", { name: `Dispensa ${marker}` }, { "idempotency-key": `${marker}-p` })).json;

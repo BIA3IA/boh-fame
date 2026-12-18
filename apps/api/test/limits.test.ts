@@ -67,7 +67,7 @@ describe("abuse limits (spec §23.6)", () => {
 
   it("counts every submitted link against the hourly import budget; replays are free", async () => {
     const c = new Client(ctx.app);
-    await c.guest();
+    await ctx.account(c);
     const urls = (batch: number) => Array.from({ length: 20 }, (_, i) => `https://www.giallozafferano.it/ricette/Prova-${batch}-${i}.html`);
     for (let batch = 0; batch < LIMITS.importUrls.limit / 20; batch++) {
       const res = await c.req("POST", "/recipe-imports", { urls: urls(batch) }, { "idempotency-key": `batch-${batch}` });

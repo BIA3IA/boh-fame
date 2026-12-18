@@ -24,12 +24,9 @@ afterAll(async () => {
 
 const ago = (days: number) => new Date(Date.now() - days * DAY);
 
-/** A guest with a session, a pantry and a quote, through the API. */
+/** A guest with a session and a pantry (from before pantries needed an account). */
 async function guestWithData() {
-  const c = new Client(ctx.app);
-  const me = (await c.guest()).json as { principalId: string };
-  await c.req("POST", "/pantries", { name: "Casa" });
-  return { c, principalId: me.principalId };
+  return ctx.legacyGuest((c) => c.req("POST", "/pantries", { name: "Casa" }));
 }
 
 /** Moves a principal's last activity (and expiry) into the past, as if idle for `days`. */

@@ -124,10 +124,9 @@ async function importOne(c: Client, url: string) {
   return batch.items[0]!;
 }
 
-async function guest() {
-  const c = new Client(ctx.app);
-  await c.guest();
-  return c;
+/** Pantries, lists, own recipes and history need an account. */
+async function signedIn() {
+  return ctx.account();
 }
 
 describe("TikTok URLs", () => {
@@ -141,7 +140,7 @@ describe("TikTok URLs", () => {
   });
 
   it("refuses a TikTok link that is not a video before fetching anything", async () => {
-    const c = await guest();
+    const c = await signedIn();
     const res = await c.req("POST", "/recipe-imports", { urls: ["https://www.tiktok.com/@cuoca.finta"] });
     expect(res.json.items[0]).toMatchObject({ status: "failed", errorCode: "UNSUPPORTED_SOURCE" });
     expect(res.json.items[0].message).toMatch(/non porta a un video/);
@@ -167,7 +166,7 @@ describe("TikTok URLs", () => {
 describe("TikTok import", () => {
   it("reads only the oEmbed answer and builds a reviewable draft from the caption", async () => {
     oembed(VIDEO, RECIPE_CAPTION);
-    const c = await guest();
+    const c = await signedIn();
     const item = await importOne(c, `${VIDEO}?is_from_webapp=1`);
     expect(item).toMatchObject({ status: "ready", sourceName: "TikTok", url: VIDEO, title: "Pasta al limone in 15 minuti" });
     // Never the video page, the video or the thumbnail: only the oEmbed endpoint.
@@ -196,7 +195,7 @@ describe("TikTok import", () => {
     const video = "https://www.tiktok.com/@cuoca.finta/video/7300000000000000002";
     web.set("https://vm.tiktok.com/ZMabc123/", { status: 301, headers: { location: `${video}?_r=1&_t=8abc` } });
     oembed(video, RECIPE_CAPTION.replace("Pasta al limone", "Pasta al limone bis"));
-    const c = await guest();
+    const c = await signedIn();
     const item = await importOne(c, "https://vm.tiktok.com/ZMabc123/?_r=1");
     expect(item.status).toBe("ready");
     expect(fetched).toEqual(["https://vm.tiktok.com/ZMabc123/", oembedUrl(video)]);
@@ -211,7 +210,7 @@ describe("TikTok import", () => {
     const [v] = await ctx.db.select({ provenance: s.recipeVersions.provenance }).from(s.recipeVersions).where(eq(s.recipeVersions.recipeId, commit.json.recipeId));
     expect(v!.provenance).toMatchObject({ adapter: "tiktok-oembed", adapterVersion: "tiktok-oembed-1", extraction: "caption", sourceKey: "tiktok" });
     // Not visible to anyone else.
-    expect((await (await guest()).req("GET", `/recipes/${commit.json.recipeId}`)).status).toBe(404);
+    expect((await (await signedIn()).req("GET", `/recipes/${commit.json.recipeId}`)).status).toBe(404);
 
     // Importing the same unchanged video again creates nothing.
     const again = await importOne(c, video);
@@ -220,7 +219,7 @@ describe("TikTok import", () => {
 
   it("never follows a short link off TikTok", async () => {
     web.set("https://vt.tiktok.com/ZSevil99/", { status: 302, headers: { location: "https://evil.example/@x/video/7300000000000000009" } });
-    const c = await guest();
+    const c = await signedIn();
     const item = await importOne(c, "https://vt.tiktok.com/ZSevil99/");
     expect(item).toMatchObject({ status: "failed", errorCode: "UNSUPPORTED_SOURCE" });
     expect(fetched.some((u) => u.includes("evil.example"))).toBe(false);
@@ -229,7 +228,7 @@ describe("TikTok import", () => {
   it("explains a private or removed video", async () => {
     const video = "https://www.tiktok.com/@cuoca.finta/video/7300000000000000003";
     web.set(oembedUrl(video), { status: 400, body: '{"code":400,"message":"Something went wrong"}' });
-    const item = await importOne(await guest(), video);
+    const item = await importOne(await signedIn(), video);
     expect(item).toMatchObject({ status: "failed", errorCode: "RECIPE_NOT_FOUND", retryable: false });
     expect(item.message).toMatch(/privato|rimosso/);
   });
@@ -237,7 +236,7 @@ describe("TikTok import", () => {
   it("says plainly when the recipe is only in the video, and keeps the link for the user to fill in", async () => {
     const video = "https://www.tiktok.com/@cuoca.finta/video/7300000000000000004";
     oembed(video, "Ricetta completa nel video 😍 salvala per dopo! #ricette #fyp");
-    const c = await guest();
+    const c = await signedIn();
     const item = await importOne(c, video);
     expect(item.status).toBe("ready");
     const draft = (await c.req("GET", `/recipe-drafts/${item.draftId}`)).json as RecipeDraft;
@@ -258,7 +257,7 @@ describe("TikTok import", () => {
   it("copes with an oEmbed answer without caption", async () => {
     const video = "https://www.tiktok.com/@cuoca.finta/video/7300000000000000005";
     oembed(video, null);
-    const c = await guest();
+    const c = await signedIn();
     const item = await importOne(c, video);
     const draft = (await c.req("GET", `/recipe-drafts/${item.draftId}`)).json as RecipeDraft;
     expect(draft.video?.caption).toBeNull();
@@ -287,7 +286,7 @@ describe("optional AI extraction", () => {
     const video = "https://www.tiktok.com/@cuoca.finta/video/7300000000000000010";
     oembed(video, MESSY_CAPTION);
     aiAnswer = aiResult;
-    const c = await guest();
+    const c = await signedIn();
     const item = await importOne(c, video);
     expect(aiCalls).toEqual([]);
     const draft = (await c.req("GET", `/recipe-drafts/${item.draftId}`)).json as RecipeDraft;
@@ -299,7 +298,7 @@ describe("optional AI extraction", () => {
     const video = "https://www.tiktok.com/@cuoca.finta/video/7300000000000000011";
     oembed(video, MESSY_CAPTION);
     aiAnswer = aiResult;
-    const c = await guest();
+    const c = await signedIn();
     const item = await importOne(c, video);
     expect(aiCalls).toEqual([MESSY_CAPTION]);
     const draft = (await c.req("GET", `/recipe-drafts/${item.draftId}`)).json as RecipeDraft;
@@ -321,7 +320,7 @@ describe("optional AI extraction", () => {
     const video = "https://www.tiktok.com/@cuoca.finta/video/7300000000000000012";
     oembed(video, RECIPE_CAPTION);
     aiAnswer = aiResult;
-    await importOne(await guest(), video);
+    await importOne(await signedIn(), video);
     expect(aiCalls).toEqual([]);
   });
 
@@ -330,7 +329,7 @@ describe("optional AI extraction", () => {
     const video = "https://www.tiktok.com/@cuoca.finta/video/7300000000000000013";
     oembed(video, MESSY_CAPTION);
     aiAnswer = { ...aiResult, ingredients: [{ section: null, text: "x".repeat(400) }] };
-    const c = await guest();
+    const c = await signedIn();
     const item = await importOne(c, video);
     expect(aiCalls).toHaveLength(1);
     const draft = (await c.req("GET", `/recipe-drafts/${item.draftId}`)).json as RecipeDraft;

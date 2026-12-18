@@ -4,6 +4,8 @@ export const ErrorCode = z.enum([
   "BAD_REQUEST",
   "VALIDATION_FAILED",
   "SESSION_REQUIRED",
+  /** The feature needs an account; guests and visitors without a session get it. */
+  "ACCOUNT_REQUIRED",
   "FORBIDDEN",
   "NOT_FOUND",
   "VERSION_CONFLICT",

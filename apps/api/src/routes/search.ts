@@ -2,21 +2,25 @@ import { RecipeEstimateRequest, RecipeSearchRequest, type RecipeSearchResponse, 
 import { schema as s } from "@boh/db";
 import { classify, pickSurprise, rankCandidates, reasonsFor, type RankCandidate, type RankOptions } from "@boh/domain";
 import { and, eq, gte, inArray } from "drizzle-orm";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { notFound } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody } from "../http/validate.ts";
-import { loadVisibleContext } from "../pricing/visibility.ts";
+import { loadContextForSession } from "../pricing/visibility.ts";
+import { accountIdOf, requireAccount } from "../security/session.ts";
 import { evaluateBatch } from "../search/evaluate.ts";
 import { baseColumns, catalogConditions, loadExtras, toSummary, type BaseRow } from "./recipes.ts";
 
 const RECENT_DAYS = 14;
 
-/** Private inputs (pantry, budget) need a session; a foreign id answers 404 (AC-49). */
-function principalFor(c: { get: (k: "session") => { principalId: string } | null }, pantryId: string | null): string | null {
-  const session = c.get("session");
-  if (pantryId && !session) throw notFound();
-  return session?.principalId ?? null;
+/**
+ * Search is open to everybody; a pantry filter needs an account, and only an
+ * account's own recipes and private stores take part. A foreign id answers
+ * 404 (AC-49).
+ */
+function principalFor(c: Context<AppEnv>, pantryId: string | null): string | null {
+  if (pantryId) requireAccount(c);
+  return accountIdOf(c);
 }
 
 export const searchRoutes = new Hono<AppEnv>()
@@ -30,7 +34,7 @@ export const searchRoutes = new Hono<AppEnv>()
     const principalId = principalFor(c, body.pantryId);
     const { db, config } = c.get("deps");
     const now = c.get("deps").now?.() ?? new Date();
-    const ctx = body.salesContextId ? await loadVisibleContext(db, config, body.salesContextId, principalId) : null;
+    const ctx = body.salesContextId ? await loadContextForSession(db, config, body.salesContextId, c.get("session")) : null;
     if (body.salesContextId && !ctx) throw notFound();
 
     const rows = (await db
@@ -148,7 +152,7 @@ export const searchRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, RecipeEstimateRequest);
     const principalId = principalFor(c, body.pantryId);
     const { db, config } = c.get("deps");
-    const ctx = body.salesContextId ? await loadVisibleContext(db, config, body.salesContextId, principalId) : null;
+    const ctx = body.salesContextId ? await loadContextForSession(db, config, body.salesContextId, c.get("session")) : null;
     if (body.salesContextId && !ctx) throw notFound();
     const rows = (await db
       .select(baseColumns)

@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { createDb, runMigrations, seedCatalog, seedDemo, seedIngredients, seedRegistry, seedTags } from "@boh/db";
+import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import { createApp } from "../src/app.ts";
 import { loadConfig } from "../src/config.ts";
@@ -50,6 +51,29 @@ export async function createTestContext(
     app,
     db,
     config,
+    /**
+     * A signed-in browser without the OIDC round trip (auth.test.ts covers that):
+     * a fresh guest session whose principal becomes an account. Pantries, lists,
+     * own recipes, private prices, favorites and history need one.
+     */
+    async account(c: Client = new Client(app)): Promise<Client> {
+      const me = await c.guest();
+      await db.execute(sql`update principals set kind = 'account' where id = ${me.json.principalId}`);
+      return c;
+    },
+    /**
+     * A guest holding pantries, lists or own recipes made before those needed an
+     * account (18/12/2026): `fill` runs while the principal is an account, then
+     * it goes back to being a guest. Signing in must bring that data back.
+     */
+    async legacyGuest(fill: (c: Client) => Promise<unknown>, c: Client = new Client(app)) {
+      const me = await c.guest();
+      const principalId = me.json.principalId as string;
+      await db.execute(sql`update principals set kind = 'account' where id = ${principalId}`);
+      await fill(c);
+      await db.execute(sql`update principals set kind = 'guest' where id = ${principalId}`);
+      return { c, principalId };
+    },
     async dispose() {
       await close();
       await admin.unsafe(`drop database if exists ${name} with (force)`);

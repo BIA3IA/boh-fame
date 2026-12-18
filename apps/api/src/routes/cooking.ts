@@ -18,7 +18,7 @@ import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { evaluateRecipes, recipeVisible } from "../pricing/quote-service.ts";
-import { requireSession } from "../security/session.ts";
+import { requireAccount, requireSession } from "../security/session.ts";
 import { applyInventoryEvent, loadPantryDetail } from "./pantries.ts";
 import { baseColumns, loadExtras, toSummary, type BaseRow } from "./recipes.ts";
 
@@ -111,7 +111,7 @@ export const cookingRoutes = new Hono<AppEnv>()
   })
   /** What "Ho cucinato" would take from the pantry: a proposal, never applied by itself. */
   .post("/cooking-records/preview", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const body = await jsonBody(c, ConsumptionPreviewRequest);
     const { db, config } = c.get("deps");
     const ev = await evaluateRecipes(
@@ -142,7 +142,7 @@ export const cookingRoutes = new Hono<AppEnv>()
    * transaction, keyed by the operation id, so a retry changes nothing (AC-34, AC-46).
    */
   .post("/cooking-records", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const body = await jsonBody(c, CookingRecordCreate);
     const { db } = c.get("deps");
     const payloadHash = createHash("sha256")
@@ -204,7 +204,7 @@ export const cookingRoutes = new Hono<AppEnv>()
     return c.json(out, outcome.replayed ? 200 : 201);
   })
   .get("/cooking-records", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const { db } = c.get("deps");
     const rows = await db
       .select()
@@ -216,7 +216,7 @@ export const cookingRoutes = new Hono<AppEnv>()
     return c.json({ items: await toRecords(db, session.principalId, rows) });
   })
   .patch("/cooking-records/:id", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, CookingRecordPatch);
     const { db } = c.get("deps");
@@ -239,7 +239,7 @@ export const cookingRoutes = new Hono<AppEnv>()
   })
   /** Removes the entry from the history; a consumption already applied stays applied. */
   .delete("/cooking-records/:id", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const deleted = await c
       .get("deps")

@@ -116,6 +116,38 @@ export function requireSession(c: Context<AppEnv>): SessionPrincipal {
   return session;
 }
 
+/**
+ * Pantries, personal lists, private stores and prices, own recipes, favorites
+ * and cooking history need an account (docs/decisions.md, «Cosa serve
+ * l'account»). Guests keep the open site and group rooms. Without any session
+ * the answer is 401, with a guest session 403; the code is the same, so the
+ * site can show one sign-in panel for both.
+ */
+export function accountRequired(session: SessionPrincipal | null): AppError {
+  return new AppError(
+    session ? 403 : 401,
+    "ACCOUNT_REQUIRED",
+    "Questa parte serve a chi ha un account: accedi per usarla. Se avevi già salvato qualcosa su questo browser, lo ritrovi dopo l'accesso.",
+  );
+}
+
+export function requireAccount(c: Context<AppEnv>): SessionPrincipal {
+  const session = c.get("session");
+  if (session?.kind !== "account") throw accountRequired(session);
+  return session;
+}
+
+/**
+ * The principal whose private data (own recipes, private stores and prices,
+ * favorites) a request may read: accounts only. A guest's data from before
+ * accounts were required stays in the database, hidden, until they sign in
+ * and the merge moves it to their account.
+ */
+export function accountIdOf(c: Context<AppEnv>): string | null {
+  const session = c.get("session");
+  return session?.kind === "account" ? session.principalId : null;
+}
+
 /** POST /sessions/guest: reuse the current session or create a guest principal. */
 export async function createGuestSession(c: Context<AppEnv>): Promise<{ session: SessionPrincipal; created: boolean }> {
   const existing = c.get("session");

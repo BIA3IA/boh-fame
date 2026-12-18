@@ -176,7 +176,10 @@ describe("rooms: creation, invites and roles (spec §14.2–14.3, §23.2)", () =
 
 describe("privacy: pantries and private recipes (spec §10.6, §14.6, AC-35, AC-43)", () => {
   it("only lots explicitly shared reach the room; the rest of the pantry never does", async () => {
-    const { a, b, id } = await trio();
+    const { a, b, c, id } = await trio();
+    // Pantries are an account's; the room itself stays open to guests.
+    await ctx.account(a);
+    await ctx.account(b);
     const pantry = (await a.req("POST", "/pantries", { name: "Dispensa segreta di Anna" })).json as PantryDetail;
     await a.req("POST", `/pantries/${pantry.id}/lots`, { ingredientId: await ingredientId(a, "spaghetti"), quantityState: "known", quantity: { value: "500", unit: "g" } });
     await a.req("POST", `/pantries/${pantry.id}/lots`, { ingredientId: await ingredientId(a, "basilico"), quantityState: "present_unknown" });
@@ -185,6 +188,10 @@ describe("privacy: pantries and private recipes (spec §10.6, §14.6, AC-35, AC-
 
     // Somebody else's pantry cannot be shared, and foreign lots are refused.
     expect((await b.req("PUT", `/rooms/${id}/me/shared-items`, { pantryId: pantry.id, lotIds: [spaghetti.id] })).status).toBe(404);
+    const guest = await c.req("PUT", `/rooms/${id}/me/shared-items`, { pantryId: pantry.id, lotIds: [spaghetti.id] });
+    expect([guest.status, guest.json.error.code]).toEqual([403, "ACCOUNT_REQUIRED"]);
+    // A guest can still clear what they shared.
+    expect((await c.req("PUT", `/rooms/${id}/me/shared-items`, { pantryId: null, lotIds: [] })).status).toBe(200);
     const shared = await a.req("PUT", `/rooms/${id}/me/shared-items`, { pantryId: pantry.id, lotIds: [spaghetti.id] });
     expect(shared.status).toBe(200);
 
@@ -198,6 +205,9 @@ describe("privacy: pantries and private recipes (spec §10.6, §14.6, AC-35, AC-
 
   it("a shared private recipe is readable only through the membership; removal revokes it", async () => {
     const { a, b, c, id } = await trio();
+    // Own recipes are an account's; c stays a guest.
+    await ctx.account(a);
+    await ctx.account(b);
     const own = await b.req("POST", "/recipes", {
       title: "Pasta segreta di Bruno",
       description: null,
@@ -407,6 +417,11 @@ describe("final choice and shared list (spec §14.6, §15.4)", () => {
     expect(stale.status).toBe(409);
     expect(stale.json.error.message).toMatch(/Qualcuno ha appena cambiato/);
     // The room list is not one of the host's private lists, nor reachable by its id there.
+    // Personal lists need an account: a guest is told so, and cannot copy the room's list.
+    expect((await c.req("POST", `/rooms/${id}/list/copy`)).json.error.code).toBe("ACCOUNT_REQUIRED");
+    await ctx.account(a);
+    await ctx.account(b);
+    await ctx.account(c);
     expect(((await a.req("GET", "/shopping-lists")).json.items as Array<{ id: string }>).map((l) => l.id)).not.toContain(list.id);
     expect((await a.req("GET", `/shopping-lists/${list.id}`)).status).toBe(404);
     expect((await b.req("GET", `/shopping-lists/${list.id}`)).status).toBe(404);
@@ -528,6 +543,7 @@ describe("wheel of fortune", () => {
     const created = await createRoom(a, { mode: "wheel" });
     const id = created.room.id;
     await join(b, created.inviteToken, "Bruno");
+    await ctx.account(b);
     const own = await b.req("POST", "/recipes", {
       title: "Frittata di Bruno",
       description: null,

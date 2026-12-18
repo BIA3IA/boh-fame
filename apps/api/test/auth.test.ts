@@ -299,16 +299,16 @@ describe("discovery", () => {
 
 describe("accounts", () => {
   it("upgrades a guest in place: same data, rotated session, longer retention", async () => {
-    const c = new Client(ctx.app);
-    const guest = await c.guest();
-    await c.req("POST", "/pantries", { name: "Casa" });
+    // A guest's pantry from before pantries needed an account: hidden, not lost.
+    const { c, principalId } = await ctx.legacyGuest((g) => g.req("POST", "/pantries", { name: "Casa" }));
+    expect((await c.req("GET", "/pantries")).json.error.code).toBe("ACCOUNT_REQUIRED");
     const oldCookie = c.cookie!;
     const res = await signIn(c, { sub: newSub(), email: "Tu@Example.com" }, { returnTo: "/ricette" });
     expect(res.headers.get("location")).toBe("/ricette?accesso=ok");
     expect(c.cookie).not.toBe(oldCookie);
 
     const me = await c.req("GET", "/me");
-    expect(me.json).toMatchObject({ principalId: guest.json.principalId, kind: "account", account: { provider: "pocketid", email: "tu@example.com" } });
+    expect(me.json).toMatchObject({ principalId, kind: "account", account: { provider: "pocketid", email: "tu@example.com" } });
     expect((await c.req("GET", "/pantries")).json.items).toHaveLength(1);
     // No fixation: the token from before the sign-in is dead.
     const stale = new Client(ctx.app);
@@ -316,7 +316,7 @@ describe("accounts", () => {
     expect((await stale.req("GET", "/me")).status).toBe(401);
     // Accounts outlive the 90-day guest window (ACCOUNT_IDLE_DAYS, default 730).
     const [row] = await ctx.db.execute<{ days: number }>(
-      sql`select extract(day from expires_at - now())::int as days from principals where id = ${guest.json.principalId}`,
+      sql`select extract(day from expires_at - now())::int as days from principals where id = ${principalId}`,
     );
     expect(row!.days).toBeGreaterThan(700);
   });
@@ -358,14 +358,17 @@ describe("accounts", () => {
     const accRecipe = await laptop.req("POST", "/recipes", recipe("Spaghetti della proprietaria"));
     expect(accRecipe.status).toBe(201);
 
-    const phone = new Client(ctx.app);
-    const guest = await phone.guest();
-    await phone.req("POST", "/pantries", { name: "Casa" });
-    await phone.req("PUT", `/favorites/${r2}`); // conflicting favorite
-    await phone.req("PUT", `/favorites/${r3}`);
-    const guestOnly = await phone.req("POST", "/recipes", recipe("Torta del telefono"));
-    const guestSame = await phone.req("POST", "/recipes", recipe("Spaghetti dal telefono"));
-    await phone.req("PATCH", "/me/preferences", { theme: "light", expectedVersion: 0 });
+    // What the phone saved as a guest before these features needed an account.
+    let guestOnly!: Awaited<ReturnType<Client["req"]>>;
+    let guestSame!: Awaited<ReturnType<Client["req"]>>;
+    const { c: phone, principalId: guestId } = await ctx.legacyGuest(async (g) => {
+      await g.req("POST", "/pantries", { name: "Casa" });
+      await g.req("PUT", `/favorites/${r2}`); // conflicting favorite
+      await g.req("PUT", `/favorites/${r3}`);
+      guestOnly = await g.req("POST", "/recipes", recipe("Torta del telefono"));
+      guestSame = await g.req("POST", "/recipes", recipe("Spaghetti dal telefono"));
+      await g.req("PATCH", "/me/preferences", { theme: "light", expectedVersion: 0 });
+    });
     // Simulate the same imported page saved on both sides.
     await ctx.db.execute(sql`
       update recipes set source_id = (select id from recipe_sources where key = 'giallozafferano'),
@@ -394,7 +397,7 @@ describe("accounts", () => {
     );
     expect(n).toBe(2);
 
-    const [{ left } = { left: -1 }] = await ctx.db.execute<{ left: number }>(sql`select count(*)::int as left from principals where id = ${guest.json.principalId}`);
+    const [{ left } = { left: -1 }] = await ctx.db.execute<{ left: number }>(sql`select count(*)::int as left from principals where id = ${guestId}`);
     expect(left).toBe(0);
     // The guest's old cookie is gone with the guest.
     expect((await laptop.req("GET", "/favorites")).json.items).toHaveLength(3);
@@ -416,19 +419,22 @@ describe("accounts", () => {
     expect(mine.status).toBe(201);
     const productId = mine.json.product.id as string;
 
-    const phone = new Client(ctx.app);
-    const guest = await phone.guest();
-    const theirs = await phone.req("POST", "/price-observations/manual", {
-      newContext: { storeName: "Bottega in montagna", city: "San Giorgio Scarampi", postalCode: "14059" },
-      newProduct: { ingredientId, name: "Penne", brand: null, packageQuantity: { value: "1", unit: "kg" } },
-      priceCents: 210,
-      observedOn: today,
+    let theirs!: Awaited<ReturnType<Client["req"]>>;
+    const { c: phone, principalId: guestId } = await ctx.legacyGuest(async (g) => {
+      theirs = await g.req("POST", "/price-observations/manual", {
+        newContext: { storeName: "Bottega in montagna", city: "San Giorgio Scarampi", postalCode: "14059" },
+        newProduct: { ingredientId, name: "Penne", brand: null, packageQuantity: { value: "1", unit: "kg" } },
+        priceCents: 210,
+        observedOn: today,
+      });
     });
     expect(theirs.status).toBe(201);
+    // As a guest the private store is hidden, not gone.
+    expect(((await phone.req("GET", "/sales-contexts")).json.items as Array<{ id: string }>).map((c) => c.id)).not.toContain(theirs.json.context.id);
     // The guest also matched the account's product to the same ingredient (as if shared earlier).
     await ctx.db.execute(sql`
       insert into product_matches (product_id, ingredient_id, scope, owner_principal_id)
-      values (${productId}, ${ingredientId}, 'private', ${guest.json.principalId})`);
+      values (${productId}, ${ingredientId}, 'private', ${guestId})`);
 
     expect(outcomeOf(await signIn(phone, { sub }))).toBe("ok");
     const contexts = (await phone.req("GET", "/sales-contexts")).json.items as Array<{ id: string }>;
@@ -464,22 +470,28 @@ describe("accounts", () => {
     const laptop = new Client(ctx.app);
     await signIn(laptop, { sub });
     const accRecipe = (await laptop.req("POST", "/recipes", recipe("Spaghetti del portatile"))).json;
-    const phone = new Client(ctx.app);
-    const guest = (await phone.guest()).json.principalId as string;
-    const guestRecipe = (await phone.req("POST", "/recipes", recipe("Spaghetti del telefono"))).json;
-    const guestVersion = guestRecipe.shownVersion.id as string;
+    const contextId = ((await laptop.req("GET", "/sales-contexts")).json.items as Array<{ id: string }>)[0]!.id;
+    // The guest's recipe, list, quote and history predate accounts being required.
+    let guestRecipe!: { id: string; shownVersion: { id: string } };
+    let list!: Awaited<ReturnType<Client["req"]>>;
+    let quote!: Awaited<ReturnType<Client["req"]>>;
+    let cooked!: Awaited<ReturnType<Client["req"]>>;
+    const { c: phone, principalId: guest } = await ctx.legacyGuest(async (g) => {
+      guestRecipe = (await g.req("POST", "/recipes", recipe("Spaghetti del telefono"))).json;
+      const v = guestRecipe.shownVersion.id;
+      list = await g.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: v }], salesContextId: contextId });
+      quote = await g.req("POST", "/quotes", { recipes: [{ recipeVersionId: v }], salesContextId: contextId });
+      cooked = await g.req("POST", "/cooking-records", { operationId: "merge-m4-cook-1", recipeVersionId: v, feedback: "again" });
+      await g.req("PUT", `/cooking-progress/${v}`, { stepIndex: 1, timers: [] });
+    });
+    const guestVersion = guestRecipe.shownVersion.id;
+    expect(list.status).toBe(201);
+    expect(quote.status).toBe(201);
+    expect(cooked.status).toBe(201);
     await ctx.db.execute(sql`
       update recipes set source_id = (select id from recipe_sources where key = 'giallozafferano'),
         canonical_url = 'https://ricette.giallozafferano.it/Spaghetti-M4.html', external_id = '/Spaghetti-M4.html'
       where id in (${accRecipe.id}, ${guestRecipe.id})`);
-    const contextId = ((await phone.req("GET", "/sales-contexts")).json.items as Array<{ id: string }>)[0]!.id;
-    const list = await phone.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: guestVersion }], salesContextId: contextId });
-    expect(list.status).toBe(201);
-    const quote = await phone.req("POST", "/quotes", { recipes: [{ recipeVersionId: guestVersion }], salesContextId: contextId });
-    expect(quote.status).toBe(201);
-    const cooked = await phone.req("POST", "/cooking-records", { operationId: "merge-m4-cook-1", recipeVersionId: guestVersion, feedback: "again" });
-    expect(cooked.status).toBe(201);
-    await phone.req("PUT", `/cooking-progress/${guestVersion}`, { stepIndex: 1, timers: [] });
 
     expect(outcomeOf(await signIn(phone, { sub }))).toBe("ok");
     expect((await phone.req("GET", "/me")).json.principalId).not.toBe(guest);

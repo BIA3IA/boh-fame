@@ -31,7 +31,7 @@ import {
   type Proposal,
 } from "../lists/service.ts";
 import { withIdempotency } from "../security/idempotency.ts";
-import { requireSession } from "../security/session.ts";
+import { requireAccount } from "../security/session.ts";
 
 /** Recalculation previews expire after 15 minutes (spec §15.3). */
 const RECALC_TTL_MS = 15 * 60_000;
@@ -52,13 +52,13 @@ async function requireItem(tx: Tx | AppEnv["Variables"]["deps"]["db"], listId: s
 
 export const listRoutes = new Hono<AppEnv>()
   .get("/shopping-lists", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     c.header("Cache-Control", "private, no-store");
     return c.json({ items: await listSummaries(c.get("deps").db, session.principalId) });
   })
   /** From one or more recipes (spec §15.1). Unresolved quantities become rows to complete. */
   .post("/shopping-lists", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const body = await jsonBody(c, ShoppingListCreate);
     const { db, config } = c.get("deps");
     const result = await withIdempotency(c, session.principalId, "lists.create", body, async () => {
@@ -78,7 +78,7 @@ export const listRoutes = new Hono<AppEnv>()
     return c.json(result.body, result.status);
   })
   .get("/shopping-lists/:id", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const { db, config } = c.get("deps");
     const list = await loadList(db, config, session.principalId, id);
@@ -87,7 +87,7 @@ export const listRoutes = new Hono<AppEnv>()
     return c.json(list);
   })
   .patch("/shopping-lists/:id", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, ShoppingListPatch);
     const { db, config } = c.get("deps");
@@ -104,7 +104,7 @@ export const listRoutes = new Hono<AppEnv>()
     return c.json((await loadList(db, config, session.principalId, id))!);
   })
   .delete("/shopping-lists/:id", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
     await requireList(db, session.principalId, id);
@@ -113,7 +113,7 @@ export const listRoutes = new Hono<AppEnv>()
   })
   /** A manual row is a note, never an ingredient of a recipe (spec §15.1). */
   .post("/shopping-lists/:id/items", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, ManualItemCreate);
     const { db, config } = c.get("deps");
@@ -128,7 +128,7 @@ export const listRoutes = new Hono<AppEnv>()
     return c.json(result.body, result.status);
   })
   .patch("/shopping-lists/:id/items/:itemId", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const itemId = uuidParam(c, "itemId");
     const body = await jsonBody(c, ItemPatch);
@@ -160,7 +160,7 @@ export const listRoutes = new Hono<AppEnv>()
    * state succeeds without a new version; two rows never block each other.
    */
   .put("/shopping-lists/:id/items/:itemId/check", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const itemId = uuidParam(c, "itemId");
     const body = await jsonBody(c, ItemCheck);
@@ -175,7 +175,7 @@ export const listRoutes = new Hono<AppEnv>()
     return c.json(toItem(await requireItem(db, id, itemId)));
   })
   .delete("/shopping-lists/:id/items/:itemId", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const itemId = uuidParam(c, "itemId");
     const { db } = c.get("deps");
@@ -192,7 +192,7 @@ export const listRoutes = new Hono<AppEnv>()
   })
   /** Server preview of a change of recipes, portions, pantry or store (spec §15.3). */
   .post("/shopping-lists/:id/recalculate", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, RecalculationRequest);
     const { db, config } = c.get("deps");
@@ -233,7 +233,7 @@ export const listRoutes = new Hono<AppEnv>()
    * rows or totals from the browser (spec §15.3, AC-33). A retry replays.
    */
   .post("/shopping-lists/:id/apply-recalculation", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, ApplyRecalculation);
     const { db, config } = c.get("deps");

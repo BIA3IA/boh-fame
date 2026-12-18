@@ -8,7 +8,8 @@ import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { evaluateRecipes, storeQuote } from "../pricing/quote-service.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
-import { requireSession } from "../security/session.ts";
+import { accountIdOf, requireAccount, requireSession } from "../security/session.ts";
+import { loadContextForSession } from "../pricing/visibility.ts";
 
 export const quoteRoutes = new Hono<AppEnv>()
   /**
@@ -20,8 +21,11 @@ export const quoteRoutes = new Hono<AppEnv>()
     enforceLimit(c, LIMITS.quotes);
     const body = await jsonBody(c, QuoteRequest);
     const { db, config } = c.get("deps");
+    // Open with public stores; a pantry or a private store needs an account.
+    if (body.pantryId) requireAccount(c);
+    if (!(await loadContextForSession(db, config, body.salesContextId, session))) throw notFound();
     const now = c.get("deps").now?.() ?? new Date();
-    const evaluation = await evaluateRecipes(db, config, session.principalId, body, now);
+    const evaluation = await evaluateRecipes(db, config, accountIdOf(c), body, now);
     const quote = await storeQuote(db, session.principalId, evaluation, now);
     c.header("Cache-Control", "private, no-store");
     return c.json(quote, 201);

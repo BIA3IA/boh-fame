@@ -16,12 +16,12 @@ import {
 } from "@boh/contracts";
 import { resolveIngredientNames, saveRecipeVersion, schema as s, slugify, suggestIngredients, type Database } from "@boh/db";
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { withIdempotency } from "../security/idempotency.ts";
-import { requireSession } from "../security/session.ts";
+import { accountIdOf, accountRequired, requireAccount } from "../security/session.ts";
 
 const forbiddenPublic = () =>
   new AppError(403, "FORBIDDEN", "Questa ricetta fa parte del catalogo comune: puoi consultarla ma non modificarla.");
@@ -289,6 +289,22 @@ async function requireOwnRecipe(db: Database, id: string, principalId: string) {
   throw notFound();
 }
 
+/**
+ * A recipe the caller cannot read. A guest's own recipe from before accounts
+ * were required is not "gone": it comes back with sign-in, so say that.
+ * Anything else stays a plain 404 (AC-49).
+ */
+async function missingRecipe(c: Context<AppEnv>, id: string): Promise<AppError> {
+  const session = c.get("session");
+  if (session?.kind !== "guest") return notFound();
+  const [row] = await c
+    .get("deps")
+    .db.select({ id: s.recipes.id })
+    .from(s.recipes)
+    .where(and(eq(s.recipes.id, id), eq(s.recipes.ownerPrincipalId, session.principalId)));
+  return row ? accountRequired(session) : notFound();
+}
+
 export const recipeRoutes = new Hono<AppEnv>()
   .get("/recipes", async (c) => {
     const parsed = RecipeListQuery.safeParse({
@@ -300,7 +316,9 @@ export const recipeRoutes = new Hono<AppEnv>()
     });
     if (!parsed.success) throw new AppError(422, "VALIDATION_FAILED", "Filtri non validi.");
     const q = parsed.data;
-    const principalId = c.get("session")?.principalId ?? null;
+    const principalId = accountIdOf(c);
+    // "Le mie ricette" are private data: an account's only (guests see the public catalog).
+    if (q.mine && !principalId) throw accountRequired(c.get("session"));
     const { db } = c.get("deps");
 
     const where: SQL[] = catalogConditions(principalId, {
@@ -337,21 +355,21 @@ export const recipeRoutes = new Hono<AppEnv>()
   })
   .get("/recipes/:id", async (c) => {
     const id = uuidParam(c, "id");
-    const detail = await loadDetail(c.get("deps").db, id, c.get("session")?.principalId ?? null);
-    if (!detail) throw notFound();
+    const detail = await loadDetail(c.get("deps").db, id, accountIdOf(c));
+    if (!detail) throw await missingRecipe(c, id);
     c.header("Cache-Control", "private, no-store");
     return c.json(detail);
   })
   .get("/recipes/:id/versions/:versionId", async (c) => {
     const id = uuidParam(c, "id");
     const versionId = uuidParam(c, "versionId");
-    const detail = await loadDetail(c.get("deps").db, id, c.get("session")?.principalId ?? null, versionId);
-    if (!detail) throw notFound();
+    const detail = await loadDetail(c.get("deps").db, id, accountIdOf(c), versionId);
+    if (!detail) throw await missingRecipe(c, id);
     c.header("Cache-Control", "private, no-store");
     return c.json(detail);
   })
   .post("/recipes", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const input = await jsonBody(c, RecipeInput);
     const { db } = c.get("deps");
     const result = await withIdempotency(c, session.principalId, "recipes.create", input, async () => {
@@ -389,7 +407,7 @@ export const recipeRoutes = new Hono<AppEnv>()
     return c.json(result.body, result.status);
   })
   .post("/recipes/:id/versions", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, NewRecipeVersion);
     const { db } = c.get("deps");
@@ -419,7 +437,7 @@ export const recipeRoutes = new Hono<AppEnv>()
     return c.json((await loadDetail(db, id, session.principalId))!, 201);
   })
   .delete("/recipes/:id", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
     await requireOwnRecipe(db, id, session.principalId);
@@ -428,9 +446,8 @@ export const recipeRoutes = new Hono<AppEnv>()
     return c.body(null, 204);
   })
   .get("/favorites", async (c) => {
-    const session = c.get("session");
+    const session = requireAccount(c);
     c.header("Cache-Control", "private, no-store");
-    if (!session) return c.json({ items: [], nextCursor: null });
     const { db } = c.get("deps");
     const rows = (await db
       .select(baseColumns)
@@ -444,7 +461,7 @@ export const recipeRoutes = new Hono<AppEnv>()
     return c.json({ items: rows.map((r) => toSummary(r, extras, session.principalId)), nextCursor: null });
   })
   .put("/favorites/:recipeId", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "recipeId");
     const { db } = c.get("deps");
     if (!(await loadRecipeRow(db, id, session.principalId))) throw notFound();
@@ -452,7 +469,7 @@ export const recipeRoutes = new Hono<AppEnv>()
     return c.body(null, 204);
   })
   .delete("/favorites/:recipeId", async (c) => {
-    const session = requireSession(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "recipeId");
     await c
       .get("deps")
@@ -468,6 +485,6 @@ export const recipeRoutes = new Hono<AppEnv>()
   })
   .post("/ingredients/resolve", async (c) => {
     const body = await jsonBody(c, IngredientResolveRequest);
-    const items = await resolveIngredientNames(c.get("deps").db, body.names, c.get("session")?.principalId ?? null);
+    const items = await resolveIngredientNames(c.get("deps").db, body.names, accountIdOf(c));
     return c.json({ items });
   });

@@ -101,10 +101,9 @@ beforeEach(() => {
   fetched.length = 0;
 });
 
+/** Imports and own recipes need an account. */
 async function newUser() {
-  const c = new Client(ctx.app);
-  await c.guest();
-  return c;
+  return ctx.account();
 }
 
 async function startImport(c: Client, urls: string[]) {
@@ -414,7 +413,7 @@ describe("source policy (AC-09, AC-10)", () => {
     expect((await other.req("POST", `/recipe-imports/${b.id}/retry`, {})).status).toBe(404);
     expect((await other.req("GET", "/recipe-imports/non-un-id")).status).toBe(404);
     expect((await anon.req("POST", "/recipe-imports", { urls: [url] })).status).toBe(401);
-    expect((await anon.req("GET", "/recipe-imports")).json).toEqual({ items: [] });
+    expect((await anon.req("GET", "/recipe-imports")).json.error.code).toBe("ACCOUNT_REQUIRED");
     // The owner's list shows their batch.
     expect((await c.req("GET", "/recipe-imports")).json.items.map((x: { id: string }) => x.id)).toContain(b.id);
   });
