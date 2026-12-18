@@ -20,8 +20,8 @@ const MODES: Array<{ mode: RoomMode; title: string; text: string }> = [
 function CreateRoom() {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  // The mode lives in the address (?modo=ruota), so the header's links, the home's shortcuts
-  // and the radio buttons always agree, even when a link reopens this same page.
+  // The mode lives in the address (?modo=ruota), so the home's shortcuts and the radio buttons
+  // always agree, and the header's «Gruppi» link brings back the vote.
   const [params, setParams] = useSearchParams();
   const mode: RoomMode = params.get("modo") === "ruota" ? "wheel" : "vote";
   const setMode = (next: RoomMode) =>
@@ -182,7 +182,9 @@ function JoinByCode() {
 function OpenRooms() {
   const rooms = useQuery(roomsQuery);
   if (rooms.error && !(rooms.error instanceof ApiError && rooms.error.status === 401)) return <ErrorState error={rooms.error} onRetry={() => void rooms.refetch()} />;
-  const open = (rooms.data ?? []).filter((r) => r.state !== "closed" && r.state !== "expired");
+  // A room can expire while the page is open: the clock decides too, not only the last fetch.
+  const now = Date.now();
+  const open = (rooms.data ?? []).filter((r) => r.state !== "closed" && r.state !== "expired" && Date.parse(r.expiresAt) > now);
   if (open.length === 0) return null;
   return (
     <section aria-labelledby="mine-title" className={styles.mine}>

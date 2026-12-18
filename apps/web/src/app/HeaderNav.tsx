@@ -76,7 +76,8 @@ function score(item: NavItem, location: Location): number {
 
 /**
  * The page open right now, if it is in this section: the best match wins, so /ricette/nuova
- * is "Importa ricette" and not "Tutte le ricette", and /gruppi?modo=ruota is the wheel.
+ * is "Importa ricette" and not "Tutte le ricette". An item with a query (none today) beats the
+ * same path without one.
  */
 function currentItem(section: Section, location: Location): NavItem | undefined {
   let best: NavItem | undefined;
@@ -192,8 +193,10 @@ function SectionLinks({ section, labelledBy }: { section: Section; labelledBy?: 
 function SectionLink({ section, item }: { section: Section; item: NavItem }) {
   const location = useLocation();
   const current = currentItem(section, location) !== undefined;
+  // "page" only on the page itself; inside the section (a room, an invite) it's "true".
+  const ariaCurrent = !current ? undefined : location.pathname === split(item.to).path ? "page" : "true";
   return (
-    <Link to={item.to} className={styles.sectionButton} data-current={current || undefined} aria-current={current ? "page" : undefined}>
+    <Link to={item.to} className={`${styles.sectionButton} ${styles.sectionLink}`} data-current={current || undefined} aria-current={ariaCurrent}>
       <Icon as={section.icon} className={styles.navIcon} />
       {section.label}
     </Link>
@@ -206,8 +209,8 @@ export function SectionNav({ open, onOpenChange }: { open: string | null; onOpen
   return (
     <nav className={styles.topNav} aria-label="Principale">
       {SECTIONS.map((section) =>
-        section.items.length === 1 ? (
-          <SectionLink key={section.id} section={section} item={section.items[0]!} />
+        section.items.length === 1 && section.items[0] ? (
+          <SectionLink key={section.id} section={section} item={section.items[0]} />
         ) : (
           <Dropdown
             key={section.id}
