@@ -83,7 +83,7 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
 
   // Cook mode: one step at a time, keyboard, then the explicit "Ho cucinato".
   await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
-  await page.getByRole("link", { name: "Cucina", exact: true }).click();
+  await page.getByRole("link", { name: "Cucina passo passo" }).click();
   await expect(page.getByRole("heading", { name: /^Passo 1 di \d+/ })).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("heading", { name: /^Passo 2 di/ })).toBeVisible();
@@ -128,7 +128,7 @@ test("a guest finds proposals, cooks and finishes without saving anything", asyn
   await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
   await expect(page.getByRole("button", { name: "Crea la lista della spesa" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Lista della spesa e preferiti" })).toBeVisible();
-  await page.getByRole("link", { name: "Cucina", exact: true }).click();
+  await page.getByRole("link", { name: "Cucina passo passo" }).click();
   const steps = page.getByRole("navigation", { name: "Passaggi" }).getByRole("button");
   await steps.last().click();
   await page.getByRole("button", { name: "Ho finito" }).click();
@@ -182,7 +182,7 @@ test("AC-45: a timer is an end instant and survives a hidden tab and a reload", 
   await page.clock.install();
   await page.goto("/ricette?q=carbonara");
   await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
-  await page.getByRole("link", { name: "Cucina", exact: true }).click();
+  await page.getByRole("link", { name: "Cucina passo passo" }).click();
   await page.getByLabel(/minuti per un timer tuo/).fill("1");
   await page.getByRole("button", { name: "Avvia" }).click();
   const timers = page.getByRole("region", { name: "Timer" });

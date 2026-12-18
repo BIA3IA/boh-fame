@@ -11,30 +11,6 @@
   flex: 0 0 auto;
 }
 
-.twoCols {
-  display: grid;
-  gap: var(--space-5);
-}
-
-@media (min-width: 720px) {
-  .twoCols {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-.checks {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  column-gap: var(--space-3);
-}
-
-.checks legend {
-  margin-bottom: var(--space-1);
-}
-
 .times {
   border: 0;
   margin: 0;
@@ -165,4 +141,24 @@
   .track::after {
     transition-duration: 0s;
   }
+}
+
+/* Tags sit high in the form: on an import review they are what to check first. */
+.tags {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.tagsTitle {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.tags > :global(p) {
+  margin: 0 0 var(--space-2);
 }

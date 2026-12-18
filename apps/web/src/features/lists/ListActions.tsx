@@ -33,7 +33,7 @@ export function recipeInput(recipe: RecipeDetail, target: string, choices: Ingre
  * Personal lists and favorites need an account: guests get one sign-in prompt
  * for both, in the same place.
  */
-export function ListActions(props: { recipe: RecipeDetail; target: string; choices: IngredientChoices }) {
+export function ListActions(props: { recipe: RecipeDetail; target: string; choices: IngredientChoices; quiet?: boolean }) {
   const access = useAccess();
   if (access === "loading") return null;
   if (access === "visitor") {
@@ -46,7 +46,8 @@ export function ListActions(props: { recipe: RecipeDetail; target: string; choic
   return <AccountListActions {...props} />;
 }
 
-function AccountListActions({ recipe, target, choices }: { recipe: RecipeDetail; target: string; choices: IngredientChoices }) {
+/** `quiet`: next to another main action (the recipe page's «Cucina passo passo»), the list is an outline button. */
+function AccountListActions({ recipe, target, choices, quiet = false }: { recipe: RecipeDetail; target: string; choices: IngredientChoices; quiet?: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const places = useResolvedPlaces();
@@ -88,7 +89,7 @@ function AccountListActions({ recipe, target, choices }: { recipe: RecipeDetail;
 
   return (
     <div className={styles.listActions}>
-      <Button onClick={() => create.mutate()} disabled={create.isPending || !recipe.capabilities.canEstimateCost}>
+      <Button variant={quiet ? "secondary" : "primary"} size={quiet ? "large" : "normal"} onClick={() => create.mutate()} disabled={create.isPending || !recipe.capabilities.canEstimateCost}>
         {create.isPending ? "Creo la lista…" : "Crea la lista della spesa"}
       </Button>
       {active.length > 0 ? (
@@ -113,7 +114,7 @@ function AccountListActions({ recipe, target, choices }: { recipe: RecipeDetail;
             </Button>
           </form>
         ) : (
-          <Button variant="secondary" onClick={() => setPicking(true)} disabled={!recipe.capabilities.canEstimateCost}>
+          <Button variant="secondary" size={quiet ? "large" : "normal"} onClick={() => setPicking(true)} disabled={!recipe.capabilities.canEstimateCost}>
             Aggiungi a una lista
           </Button>
         )
