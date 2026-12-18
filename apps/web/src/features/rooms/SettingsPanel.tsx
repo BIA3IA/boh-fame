@@ -29,6 +29,8 @@ export function SettingsPanel({ room }: { room: RoomView }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(room.name ?? "");
   const [mode, setMode] = useState<RoomMode>(room.mode);
+  // Unchecked: the diners follow who is in the room; checked: the host's own number.
+  const [fixed, setFixed] = useState(s.peopleFixed);
   const [diners, setDiners] = useState(s.people);
   const [minutes, setMinutes] = useState<number | null>(s.maxTotalMinutes);
   const [store, setStore] = useState<string>(s.salesContextId ?? "");
@@ -49,6 +51,7 @@ export function SettingsPanel({ room }: { room: RoomView }) {
   const reset = () => {
     setName(room.name ?? "");
     setMode(room.mode);
+    setFixed(s.peopleFixed);
     setDiners(s.people);
     setMinutes(s.maxTotalMinutes);
     setStore(s.salesContextId ?? "");
@@ -70,7 +73,7 @@ export function SettingsPanel({ room }: { room: RoomView }) {
       name: name.trim() || null,
       mode,
       settings: {
-        people: diners,
+        people: fixed ? diners : null,
         maxTotalMinutes: minutes,
         salesContextId: store || null,
         budget: cents === null ? null : { amountCents: cents, strict },
@@ -81,7 +84,7 @@ export function SettingsPanel({ room }: { room: RoomView }) {
 
   const storeItems = stores.data?.items ?? [];
   const summary = [
-    `${s.people} a tavola`,
+    `${s.people} a tavola${s.peopleFixed ? "" : " (chi è nella stanza)"}`,
     s.maxTotalMinutes ? `max ${s.maxTotalMinutes} min` : null,
     s.storeName,
     s.budget ? `budget ${euro(s.budget.amountCents)}` : null,
@@ -121,7 +124,14 @@ export function SettingsPanel({ room }: { room: RoomView }) {
             ))}
           </div>
         </fieldset>
-        <Stepper label="Persone a tavola" value={diners} min={1} max={50} onChange={setDiners} />
+        <fieldset className={styles.plainFieldset}>
+          <legend className={f.label}>Persone a tavola</legend>
+          <label className={f.radio}>
+            <input type="checkbox" checked={!fixed} onChange={(e) => setFixed(!e.target.checked)} />
+            Quante ne entrano nella stanza ({room.members.length})
+          </label>
+          {fixed ? <Stepper label="Quante persone mangiano" value={diners} min={1} max={50} onChange={setDiners} /> : null}
+        </fieldset>
         <fieldset className={styles.plainFieldset}>
           <legend className={f.label}>Tempo massimo</legend>
           <div className={styles.chips}>

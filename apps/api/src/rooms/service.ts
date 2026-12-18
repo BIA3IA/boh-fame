@@ -30,6 +30,9 @@ export function effectiveState(room: Pick<RoomRow, "state" | "expiresAt">, now: 
 }
 
 export const settingsOf = (room: Pick<RoomRow, "settings">): RoomSettings => RoomSettings.parse(room.settings);
+
+/** Diners: the host's number, or (null) as many as the room's active members, at least 1. */
+export const dinersOf = (settings: RoomSettings, activeMemberCount: number): number => settings.people ?? Math.min(50, Math.max(1, activeMemberCount));
 export const constraintsOf = (member: Pick<MemberRow, "constraints">): RoomConstraints => RoomConstraints.parse(member.constraints);
 
 /**
