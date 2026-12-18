@@ -14,10 +14,11 @@ import { sessionSeed } from "../../lib/operation.ts";
 import { queryKeys } from "../../lib/queries.ts";
 import { euro } from "../pricing/format.ts";
 import { MovingCarrot, MovingSoup, MovingSparkles, MovingTimer } from "../../components/ui/MovingIcons.tsx";
+import { PresetCards } from "../../components/ui/PresetCards.tsx";
 import { ContextFilters, FILTER_IDS, type FilterId } from "./ContextEditor.tsx";
 import { ProposalCard } from "./ProposalCard.tsx";
 import { useResolvedPlaces } from "./resolved.ts";
-import { HISTORY_SIZE, useDecideState } from "./session.ts";
+import { nextPage, useDecideState } from "./session.ts";
 import styles from "./decide.module.css";
 
 /**
@@ -41,7 +42,7 @@ export function buildRequest(
   ctx: SearchContext,
   presets: Set<DecidePreset>,
   places: { pantryId: string | null; salesContextId: string | null },
-  extra: { exclude: string[]; seed: string | null },
+  extra: { exclude: string[]; seed: string | null; onScreen?: string[] },
 ): RecipeSearchRequest {
   const zero = presets.has("zero-sbatti");
   const time = zero ? Math.min(ctx.maxMinutes ?? 30, 30) : ctx.maxMinutes;
@@ -63,6 +64,7 @@ export function buildRequest(
     avoidRecent: ctx.avoidRecent,
     shuffle: extra.seed ? { seed: extra.seed } : null,
     exclude: extra.exclude,
+    onScreen: extra.onScreen ?? [],
     limit: 3,
   };
 }
@@ -113,19 +115,6 @@ function Relaxations({ ctx, presets, update, setPresets }: {
   );
 }
 
-/** One way you want it: a card with a moving icon that you switch on and off (orange when on). */
-function PresetCard({ label, hint, icon: Glyph, pressed, onClick }: { label: string; hint: string; icon: typeof MovingCarrot; pressed: boolean; onClick: () => void }) {
-  return (
-    <button type="button" className={styles.presetCard} aria-pressed={pressed} onClick={onClick}>
-      <Glyph size={28} className={styles.presetIcon} />
-      <span className={styles.presetText}>
-        <span className={styles.presetTitle}>{label}</span>
-        <span className={styles.presetHint}>{hint}</span>
-      </span>
-    </button>
-  );
-}
-
 export function DecidePage() {
   const [params, setParams] = useSearchParams();
   const presets = readPresets(params);
@@ -164,11 +153,11 @@ export function DecidePage() {
   // proposals and Sorprendimi), so no «Ricomincia» is needed next to the proposals.
   const filtersKey = JSON.stringify(buildRequest(ctx, presets, places, { exclude: [], seed: null }));
   useEffect(() => {
-    if (places.ready && state.filters !== filtersKey) setState(() => ({ history: [], surprise: false, draw: 0, filters: filtersKey }));
+    if (places.ready && state.filters !== filtersKey) setState(() => ({ history: [], onScreen: [], surprise: false, draw: 0, filters: filtersKey }));
   }, [places.ready, state.filters, filtersKey, setState]);
 
   const seed = state.surprise ? `${sessionSeed()}:${state.draw}` : null;
-  const request = buildRequest(ctx, presets, places, { exclude: state.history, seed });
+  const request = buildRequest(ctx, presets, places, { exclude: state.history, seed, onScreen: state.onScreen });
   const key = JSON.stringify(request);
   const search = useQuery({
     queryKey: [...queryKeys.search, key],
@@ -180,18 +169,19 @@ export function DecidePage() {
   });
 
   const shown: SearchResult[] = search.data?.results ?? [];
-  const remember = (ids: string[], patch: Partial<typeof state> = {}) =>
-    setState((s) => ({ ...s, ...patch, history: [...s.history.filter((h) => !ids.includes(h)), ...ids].slice(-HISTORY_SIZE) }));
+  // Neither button ever runs out: past the last compatible recipe the API starts a new round
+  // (docs/decisions.md, «Sorprendimi personale e senza fine»).
+  const remember = (patch: Partial<typeof state>) =>
+    setState((s) => nextPage(s, shown.map((r) => r.recipe.id), search.data?.newRound ?? false, patch));
   // «Altre idee» leaves the surprise: the next three come in the usual order again.
   const moreIdeas = () => {
-    remember(shown.map((r) => r.recipe.id), { surprise: false });
+    remember({ surprise: false });
     resultsRef.current?.focus();
   };
   const surprise = () => {
-    remember(shown.map((r) => r.recipe.id), { surprise: true, draw: state.draw + 1 });
+    remember({ surprise: true, draw: state.draw + 1 });
     resultsRef.current?.focus();
   };
-  const restart = () => setState(() => ({ history: [], surprise: false, draw: 0, filters: filtersKey }));
 
   const data = search.data;
 
@@ -205,23 +195,21 @@ export function DecidePage() {
       <section className={styles.contextBar} aria-label="I tuoi filtri">
         <ContextFilters open={openFilter} onOpenChange={setOpenFilter} />
         {/* The ways you want it today: cards you switch on and off, combinable. */}
-        <div className={styles.presets} role="group" aria-labelledby="decide-presets">
-          <h2 id="decide-presets" className={styles.presetLabel}>
-            Come la vuoi?
-          </h2>
-          <div className={styles.presetCards}>
-            {(Object.keys(DECIDE_PRESETS) as DecidePreset[]).map((k) => (
-              <PresetCard key={k} {...DECIDE_PRESETS[k]} pressed={presets.has(k)} onClick={() => togglePreset(k)} />
-            ))}
-            <PresetCard
-              label="Qualcosa di nuovo"
-              hint="non cucinata di recente"
-              icon={MovingSparkles}
-              pressed={ctx.avoidRecent}
-              onClick={() => update({ avoidRecent: !ctx.avoidRecent })}
-            />
-          </div>
-        </div>
+        <PresetCards
+          id="decide-presets"
+          title="Come la vuoi?"
+          options={[
+            ...(Object.keys(DECIDE_PRESETS) as DecidePreset[]).map((k) => ({ key: k, ...DECIDE_PRESETS[k], pressed: presets.has(k), onToggle: () => togglePreset(k) })),
+            {
+              key: "nuovo",
+              label: "Qualcosa di nuovo",
+              hint: "non cucinata di recente",
+              icon: MovingSparkles,
+              pressed: ctx.avoidRecent,
+              onToggle: () => update({ avoidRecent: !ctx.avoidRecent }),
+            },
+          ]}
+        />
       </section>
 
       {data?.budgetUnavailable ? (
@@ -263,16 +251,28 @@ export function DecidePage() {
         ) : data ? (
           <>
             {search.isError ? <ErrorState error={search.error} onRetry={() => void search.refetch()} /> : null}
+            {shown.length > 0 && data.roundSize <= shown.length ? (
+              <p className={styles.hint} role="status">
+                Sono le uniche compatibili con questi filtri.
+              </p>
+            ) : data.newRound && shown.length > 0 ? (
+              <p className={styles.hint} role="status">
+                Le hai viste tutte: ricominciamo il giro.
+              </p>
+            ) : null}
             {shown.length > 0 ? (
               <ul className={styles.cards} data-stale={search.isPlaceholderData || undefined}>
                 {shown.map((r, i) => (
                   <ProposalCard key={r.recipe.id} result={r} index={i} />
                 ))}
               </ul>
-            ) : data.strictCount > 0 && (data.poolExhausted || state.history.length > 0) ? (
-              <Empty title="Hai visto tutte le proposte compatibili" art="dice">
-                <p>Non ripetiamo le stesse idee finché ce ne sono altre. Puoi ricominciare dall'inizio o cambiare i filtri.</p>
-                <Button onClick={restart}>Ricomincia</Button>
+            ) : data.strictCount > 0 ? (
+              // Only Sorprendimi can come back empty with compatible recipes: they are all «non rifarei».
+              <Empty title="Sorprendimi non ha niente da proporti" art="dice">
+                <p>Le ricette compatibili con questi filtri le hai segnate tutte «non rifarei». Con «Altre idee» le vedi lo stesso, oppure cambia i filtri.</p>
+                <Button onClick={moreIdeas}>
+                  <Icon as={RefreshCw} /> Altre idee
+                </Button>
               </Empty>
             ) : data.indicative.length === 0 ? (
               <Relaxations ctx={ctx} presets={presets} update={update} setPresets={setPresets} />
@@ -282,12 +282,6 @@ export function DecidePage() {
                 andare: controlla cosa non sappiamo.
               </p>
             )}
-
-            {data.poolExhausted && shown.length > 0 ? (
-              <p className={styles.hint} role="status">
-                Queste sono le ultime compatibili: dopo si ricomincia.
-              </p>
-            ) : null}
 
             {data.indicative.length > 0 ? (
               <section className={styles.indicative} aria-labelledby="indicative-title">

@@ -233,12 +233,14 @@
 }
 
 /* Sign-in panel in place of an account-only feature (AccountGate.tsx): same calm card as Settings. */
+/* In place of a whole page: centred under its moving drawing, like an empty state. */
 .gate {
   display: grid;
   gap: var(--space-3);
-  justify-items: start;
+  justify-items: center;
   margin: 0 0 var(--space-6);
-  padding: var(--space-5);
+  padding: var(--space-6) var(--space-5);
+  text-align: center;
   border-radius: var(--radius-m);
   border: 1px solid var(--border);
   background: var(--surface);

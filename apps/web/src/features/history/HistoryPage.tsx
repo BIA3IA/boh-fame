@@ -1,7 +1,6 @@
 import { type CookFeedback, type CookingRecord, FEEDBACK_LABELS } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import { Link } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Chip } from "../../components/ui/Controls.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
@@ -11,6 +10,9 @@ import { cookingRecordsQuery, queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { qtyLabel } from "../pricing/format.ts";
+import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
+import { RecipeCard } from "../recipes/RecipeCard.tsx";
+import rs from "../recipes/recipes.module.css";
 import styles from "./history.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 
@@ -39,20 +41,14 @@ function RecordItem({ record }: { record: CookingRecord }) {
   });
   const c = record.consumption;
 
-  return (
-    <li className={styles.record}>
-      <div className={styles.head}>
-        <p className={styles.date}>{when(record.cookedAt)}</p>
-        <h2 className={styles.title}>
-          {record.recipe ? <Link to={`/ricette/${record.recipe.id}/${record.recipe.slug}`}>{record.title}</Link> : record.title}
-        </h2>
-        <p className={styles.meta}>
+  const extra = (
+    <>
+      <p className={styles.meta}>
           {record.servings ? `${record.servings} ${record.servings === 1 ? "persona" : "persone"}` : "dosi originali"}
           {c && c.adjustments.length > 0
             ? ` · tolto dalla dispensa${c.pantryName ? ` «${c.pantryName}»` : ""}: ${c.adjustments.map((a) => `${cap(a.name)} ${qtyLabel(a.quantity)}`).join(", ")}`
             : " · dispensa non toccata"}
-        </p>
-      </div>
+      </p>
 
       <div className={styles.feedback} role="group" aria-label={`Com'è andata: ${record.title}`}>
         {(Object.keys(FEEDBACK_LABELS) as CookFeedback[]).map((k) => (
@@ -119,6 +115,25 @@ function RecordItem({ record }: { record: CookingRecord }) {
           {((patch.error ?? remove.error) as Error).message}
         </p>
       ) : null}
+    </>
+  );
+
+  // The same card as the favourites, with the day, the verdict and the actions under it. A
+  // recipe you can no longer open (deleted, or made private by its owner) keeps its title, with
+  // the drawing in place of the picture and nothing to open.
+  return record.recipe ? (
+    <RecipeCard recipe={record.recipe} eyebrow={when(record.cookedAt)} level={2}>
+      {extra}
+    </RecipeCard>
+  ) : (
+    <li className={rs.card} data-static="">
+      <RecipeArt categories={[]} className={rs.cardPlaceholder} seed={record.id} />
+      <div className={rs.cardBody}>
+        <p className={rs.cardEyebrow}>{when(record.cookedAt)}</p>
+        <h2 className={rs.cardTitle}>{record.title}</h2>
+        <p className={rs.cardMeta}>Ricetta non più disponibile</p>
+      </div>
+      <div className={rs.cardExtra}>{extra}</div>
     </li>
   );
 }
@@ -138,7 +153,7 @@ function HistoryPageContent() {
           <ButtonLink to="/scegli">Trova cosa cucinare</ButtonLink>
         </Empty>
       ) : (
-        <ul className={styles.records}>
+        <ul className={`${rs.grid} ${styles.grid}`}>
           {records.data.map((r) => (
             <RecordItem key={r.id} record={r} />
           ))}

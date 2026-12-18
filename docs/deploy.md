@@ -35,7 +35,7 @@ Il resto di questa pagina vale per un VPS qualsiasi, con `compose.prod.yml` e Ca
 Lo stack di produzione è in `compose.prod.yml` e ha quattro servizi:
 
 - **db**: PostgreSQL 18, con i dati nel volume `pgdata`.
-- **app**: l'immagine del `Dockerfile`. L'API serve anche il sito già compilato sulla stessa origine. A ogni avvio applica le migrazioni e riallinea il seed del catalogo, che è idempotente.
+- **app**: l'immagine del `Dockerfile`. L'API serve anche il sito già compilato sulla stessa origine. A ogni avvio applica le migrazioni e poi il seed di produzione (`node dist/seed.js`, saltato con `SEED_ON_START=false`), che è idempotente: riallinea registro delle fonti, tag, ingredienti e abbinamenti dei prezzi, e cancella le 18 ricette di prova della fonte `boh-fame` se ci sono (decisione del 18/12/2026, `docs/decisions.md`). Le ricette di prova esistono solo in sviluppo e nei test (`pnpm db:seed`, che passa `--sample-recipes`).
 - **caddy**: HTTPS automatico (Let's Encrypt) e reverse proxy verso `app`.
 - **backup**: un `pg_dump` ogni notte nella cartella `./backups`.
 

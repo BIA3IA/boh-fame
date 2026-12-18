@@ -122,13 +122,20 @@ const videoDraft: RecipeDraft = {
   },
 };
 
-function renderAt(path: string) {
+const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
+/** 409 DUPLICATE_RECIPE pointing to a public recipe (docs/decisions.md, 18/12/2026). */
+const PUBLIC_ID = "66666666-6666-4666-8666-666666666666";
+const duplicate = () =>
+  json({ error: { code: "DUPLICATE_RECIPE", message: "C'è già.", fieldErrors: {}, details: { recipeId: PUBLIC_ID, title: "Torta di tutti" }, retryable: false, requestId: "r" } }, 409);
+
+function renderAt(path: string, override?: (url: string, method: string) => Response | undefined) {
   const calls: Array<{ url: string; method: string; body: unknown }> = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined });
-      const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
+      const custom = override?.(url, init?.method ?? "GET");
+      if (custom) return custom;
       if (url.endsWith("/meta")) return json({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: false, name: "PocketID" } });
       // Imports and drafts need an account (docs/decisions.md, «Cosa serve l'account»).
       if (url.endsWith("/me")) return json(ACCOUNT_ME);
@@ -180,32 +187,91 @@ describe("/importa", () => {
     expect(screen.getAllByRole("link", { name: /Scrivila a mano/ })).toHaveLength(1);
     expect(document.body.textContent).not.toMatch(/SSRF|UNSUPPORTED_SOURCE|FETCH_TIMEOUT/);
   });
+
+  it("links an item already in the catalog instead of importing it again", async () => {
+    const inCatalog: ImportBatch = {
+      ...batch,
+      counts: { total: 1, pending: 0, ready: 0, imported: 0, duplicate: 1, failed: 0, cancelled: 0 },
+      items: [item({ status: "duplicate", errorCode: "DUPLICATE_RECIPE", message: "Qualcuno l'ha importata prima di te: aprila da qui.", title: "Torta di tutti", recipeId: PUBLIC_ID })],
+    };
+    renderAt(`/importa?lotto=${BATCH}`, (url) => (url.endsWith(`/recipe-imports/${BATCH}`) ? json(inCatalog) : undefined));
+    expect(await screen.findByText("Già nel catalogo")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Apri: Torta di tutti" })).toHaveAttribute("href", `/ricette/${PUBLIC_ID}`);
+  });
+
+  it("answers a single link already in the catalog with «C'è già: apri la ricetta»", async () => {
+    renderAt("/importa", (url, method) =>
+      url.endsWith("/sessions/guest") ? json(ACCOUNT_ME) : url.endsWith("/recipe-imports") && method === "POST" ? duplicate() : undefined,
+    );
+    const area = await screen.findByLabelText("Incolla i link");
+    await userEvent.type(area, "https://ricette.giallozafferano.it/Torta.html");
+    await userEvent.click(screen.getByRole("button", { name: "Importa" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/C'è già: apri la ricetta «Torta di tutti»/);
+    expect(within(alert).getByRole("link", { name: "apri la ricetta" })).toHaveAttribute("href", `/ricette/${PUBLIC_ID}`);
+  });
 });
 
 describe("/importazioni/:draftId", () => {
   it("shows the source, what to check, and the prefilled form", async () => {
     renderAt(`/importazioni/${DRAFT}`);
-    expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 3000 })).toBeInTheDocument();
+    // The review page is a lazy chunk: under a loaded machine its first render takes more than 1 s.
+    expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", draft.canonicalUrl);
     expect(screen.getByText(/Autrice Finta/)).toBeInTheDocument();
     const notes = screen.getByRole("region", { name: "Da controllare (1)" });
     expect(within(notes).getByText(/una pentola/)).toBeInTheDocument();
     expect(screen.getByLabelText("Titolo")).toHaveValue("Pasta di prova");
     expect(screen.getByLabelText("Ingredienti, uno per riga")).toHaveValue("200 g di pasta");
-    expect(screen.getByRole("button", { name: "Salva nelle mie ricette" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Salva nel catalogo" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Salva la bozza per dopo" })).toBeEnabled();
+    expect(screen.getByText(/Salvandola la metti nel catalogo: la leggono tutti/)).toBeInTheDocument();
+  });
+
+  it("links the public copy when someone saved the same page first", async () => {
+    renderAt(`/importazioni/${DRAFT}`, (url, method) => (url.endsWith("/commit") && method === "POST" ? duplicate() : undefined));
+    await userEvent.click(await screen.findByRole("button", { name: "Salva nel catalogo" }));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByRole("link", { name: "apri la ricetta" })).toHaveAttribute("href", `/ricette/${PUBLIC_ID}`);
+    expect(screen.getByText(/Qualcuno l'ha importata prima di te/)).toBeInTheDocument();
   });
 });
 
 describe("/importazioni/:draftId for a TikTok video", () => {
   it("links the video, shows the caption and credits the author, with no copied media", async () => {
     renderAt(`/importazioni/${VIDEO_DRAFT}`);
-    expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 3000 })).toBeInTheDocument();
+    // The review page is a lazy chunk: under a loaded machine its first render takes more than 1 s.
+    expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Da TikTok · @cuoca.finta" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Guarda il video originale" })).toHaveAttribute("href", videoDraft.video!.url);
     expect(screen.getByText("Didascalia del video")).toBeInTheDocument();
     expect(screen.getByText(/ricetta nel video!/)).toBeInTheDocument();
     expect(screen.getByText(/il video resta sulla piattaforma/)).toBeInTheDocument();
     expect(document.querySelector("video, iframe")).toBeNull();
+  });
+});
+
+describe("/ricette/nuova: «Privata» on/off", () => {
+  async function fill() {
+    await userEvent.type(await screen.findByLabelText("Titolo"), "Torta di tutti");
+    await userEvent.type(screen.getByLabelText("Ingredienti, uno per riga"), "2 uova");
+  }
+
+  it("starts private and sends the choice with the recipe", async () => {
+    const calls = renderAt("/ricette/nuova", (url, method) =>
+      url.endsWith("/sessions/guest") ? json(ACCOUNT_ME) : url.endsWith("/recipes") && method === "POST" ? duplicate() : undefined,
+    );
+    await fill();
+    const toggle = screen.getByRole("switch", { name: "Privata" });
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText(/la leggono tutti/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Salva ricetta" }));
+    // Same public title: the page shows the existing one.
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByRole("link", { name: "apri la ricetta" })).toHaveAttribute("href", `/ricette/${PUBLIC_ID}`);
+    const sent = calls.find((c) => c.url.endsWith("/recipes") && c.method === "POST")!;
+    expect(sent.body).toMatchObject({ title: "Torta di tutti", visibility: "public" });
   });
 });

@@ -83,14 +83,16 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
 
   // Cook mode: one step at a time, keyboard, then the explicit "Ho cucinato".
   await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
-  await page.getByRole("link", { name: "Cucina", exact: true }).click();
+  await page.getByRole("link", { name: "Cucina passo passo" }).click();
   await expect(page.getByRole("heading", { name: /^Passo 1 di \d+/ })).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("heading", { name: /^Passo 2 di/ })).toBeVisible();
   const steps = page.getByRole("navigation", { name: "Passaggi" }).getByRole("button");
   await steps.last().click();
   await page.getByRole("button", { name: "Ho finito" }).click();
-  await expect(page.getByRole("heading", { name: "Hai cucinato?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Com'è andata?" })).toBeVisible();
+  // The card takes the place of the steps.
+  await expect(page.getByRole("navigation", { name: "Passaggi" })).toHaveCount(0);
 
   // AC-46: finishing the steps did not touch the pantry.
   const pantryUrl = await page.evaluate(async () => {
@@ -104,7 +106,7 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
   await page.getByLabel(/Togli gli ingredienti usati/).check();
   const amount = page.getByLabel(/Quanto togli di spaghetti/);
   await expect(amount).toHaveValue(/\d/);
-  await page.getByRole("button", { name: "Sì, ho cucinato" }).click();
+  await page.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Buon appetito!" })).toBeVisible();
 
   const after = await page.evaluate(async (u) => (await (await fetch(u)).json()).lots, pantryUrl);
@@ -128,13 +130,13 @@ test("a guest finds proposals, cooks and finishes without saving anything", asyn
   await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
   await expect(page.getByRole("button", { name: "Crea la lista della spesa" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Lista della spesa e preferiti" })).toBeVisible();
-  await page.getByRole("link", { name: "Cucina", exact: true }).click();
+  await page.getByRole("link", { name: "Cucina passo passo" }).click();
   const steps = page.getByRole("navigation", { name: "Passaggi" }).getByRole("button");
   await steps.last().click();
   await page.getByRole("button", { name: "Ho finito" }).click();
   await expect(page.getByRole("heading", { name: "Buon appetito!" })).toBeVisible();
   await expect(page.getByText("Ricetta finita: da ospite non salviamo niente.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sì, ho cucinato" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Salva", exact: true })).toHaveCount(0);
 });
 
 test("AC-29: with zero extras, strict proposals need nothing to buy or confirm", async ({ page }) => {
@@ -154,50 +156,81 @@ test("AC-29: with zero extras, strict proposals need nothing to buy or confirm",
   if (await indicative.count()) await expect(indicative.getByLabel("Cosa non possiamo verificare").first()).toBeVisible();
 });
 
-test("AC-31: Sorprendimi keeps the filters and does not repeat until the pool is exhausted", async ({ page }) => {
+test("AC-31: Sorprendimi keeps the filters, does not repeat within a round and never runs out", async ({ page }) => {
   await page.goto("/scegli?preset=zero-sbatti");
-  const seen = new Set<string>();
-  const exhausted = page.getByText("Hai visto tutte le proposte compatibili");
-  for (let i = 0; i < 6; i++) {
-    await expect(page.getByRole("link", { name: /^Cucina: / }).first().or(exhausted)).toBeVisible();
+  const restarted = page.getByText("Le hai viste tutte: ricominciamo il giro.");
+  const onlyOnes = page.getByText("Sono le uniche compatibili con questi filtri.");
+  let seen = new Set<string>();
+  let previous: string[] = [];
+  let rounds = 0;
+  for (let i = 0; i < 14; i++) {
+    // Never a dead end: there are always cards, and no «Ricomincia».
+    await expect(page.getByRole("link", { name: /^Cucina: / }).first()).toBeVisible();
     await expect(page.locator("[data-stale]")).toHaveCount(0);
-    if (await exhausted.isVisible()) break;
-    // One atomic read of the cards: title and "category · time · difficulty".
-    const cards = await proposals(page).evaluateAll((lis) => lis.map((li) => [li.querySelector("h3")?.textContent ?? "", li.querySelector("p")?.textContent ?? ""]));
-    for (const [title, meta] of cards) {
-      expect(seen.has(title!), `${title} proposed twice`).toBe(false);
-      seen.add(title!);
+    await expect(page.getByRole("button", { name: "Ricomincia" })).toHaveCount(0);
+    // One atomic read of the cards: link (the recipe id), and "category · time · difficulty".
+    const cards = await proposals(page).evaluateAll((lis) => lis.map((li) => [li.querySelector("a")?.getAttribute("href") ?? "", li.querySelector("p")?.textContent ?? ""]));
+    const ids = cards.map(([href]) => href!.split("?")[0]!);
+    const only = await onlyOnes.isVisible();
+    const restartedNow = await restarted.isVisible();
+    if (restartedNow) {
+      // A new round: what was left of the old one, then the start of the new one.
+      rounds++;
+      seen = new Set(ids);
+    } else {
+      for (const id of ids) expect(seen.has(id), `${id} proposed twice in a round`).toBe(false);
+      for (const id of ids) seen.add(id);
+    }
+    // Every page differs from the one before, unless there are no others. Inside a round no
+    // card comes back; a page that starts a new round may keep some when the pool is small.
+    if (!only) {
+      expect([...ids].sort().join()).not.toBe([...previous].sort().join());
+      if (!restartedNow) for (const id of ids) expect(previous).not.toContain(id);
+    }
+    previous = ids;
+    for (const [, meta] of cards) {
       // Zero sbatti: every card is easy and within 30 minutes.
       expect(meta).not.toMatch(/\d+ h/);
       expect(Number(/(\d+) min/.exec(meta!)?.[1] ?? "999")).toBeLessThanOrEqual(30);
       expect(meta).toMatch(/Facilissima|Facile/);
     }
+    if (only) break;
     await Promise.all([page.waitForResponse((r) => r.url().endsWith("/recipe-search")), page.getByRole("button", { name: /Sorprendimi/ }).click()]);
     await expect(page.getByRole("heading", { name: /Sorpresa!/ })).toBeVisible();
   }
-  expect(seen.size).toBeGreaterThan(0);
+  expect(rounds + Number(await onlyOnes.isVisible())).toBeGreaterThan(0);
 });
 
 test("AC-45: a timer is an end instant and survives a hidden tab and a reload", async ({ page }) => {
   await page.clock.install();
   await page.goto("/ricette?q=carbonara");
   await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
-  await page.getByRole("link", { name: "Cucina", exact: true }).click();
-  await page.getByLabel(/minuti per un timer tuo/).fill("1");
+  await page.getByRole("link", { name: "Cucina passo passo" }).click();
+  // The step's own clock: minutes, «Avvia», then a round face with the numbers.
+  await page.getByLabel(/inuti per il timer del passo/).fill("1");
   await page.getByRole("button", { name: "Avvia" }).click();
-  const timers = page.getByRole("region", { name: "Timer" });
-  await expect(timers).toContainText(/1:00|0:5\d/);
+  const clock = page.getByRole("region", { name: "Timer del passo" });
+  await expect(clock).toContainText(/1:00|0:5\d/);
+  await expect(clock.getByRole("button", { name: "Pausa" })).toBeVisible();
 
   // The page does not tick while hidden: the remaining time is rebuilt from the clock.
   await page.clock.fastForward("00:40");
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await expect(timers).toContainText(/0:2\d/);
+  await expect(clock).toContainText(/0:2\d/);
 
   await page.reload();
-  await expect(page.getByRole("region", { name: "Timer" })).toContainText(/0:[12]\d/);
+  await expect(page.getByRole("region", { name: "Timer del passo" })).toContainText(/0:[12]\d/);
   await page.clock.fastForward("00:30");
   await expect(page.getByRole("alert").filter({ hasText: "finito" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Timer" })).toContainText("Finito!");
+  await expect(page.getByRole("region", { name: "Timer del passo" })).toContainText("Finito!");
+
+  // «Azzera» takes the clock back to the start; on another step the running timer stays listed.
+  await page.getByRole("region", { name: "Timer del passo" }).getByRole("button", { name: "Azzera" }).click();
+  await expect(page.getByRole("button", { name: "Avvia" })).toBeVisible();
+  await page.getByLabel(/inuti per il timer del passo/).fill("2");
+  await page.getByRole("button", { name: "Avvia" }).click();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("region", { name: "Altri timer" })).toContainText("Passo 1");
 });
 
 test.describe("mobile viewport", () => {

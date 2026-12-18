@@ -321,7 +321,7 @@ export function StoreDetailPage() {
       return (
         <Reading>
           <PageHeader title="Un tuo negozio" />
-          <SignInPanel title={GATES.stores.title}>{GATES.stores.text}</SignInPanel>
+          <SignInPanel title={GATES.stores.title} art={GATES.stores.art}>{GATES.stores.text}</SignInPanel>
         </Reading>
       );
     }

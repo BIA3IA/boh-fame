@@ -58,3 +58,22 @@ export function BrandText({ text }: { text: string }): ReactNode {
     </>
   );
 }
+
+/** The owner's own phrases (18/12/2026), used sparingly: only where the app asks something back. */
+const PHRASES = /^(kind of|i mean|non lo so)([,.!?…]*)([\s\S]*)$/i;
+
+/**
+ * «Kind of», «I mean», «non lo so» coloured like the «Boh,» of the brand: the words in
+ * aubergine, the punctuation in pumpkin. Inside a pressed chip they take the chip's colour.
+ */
+export function Phrase({ text }: { text: string }): ReactNode {
+  const m = PHRASES.exec(text);
+  if (!m) return text;
+  return (
+    <>
+      <span className={styles.phrase}>{m[1]}</span>
+      {m[2] ? <span className={styles.phrasePunct}>{m[2]}</span> : null}
+      {m[3]}
+    </>
+  );
+}

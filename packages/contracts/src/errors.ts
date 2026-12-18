@@ -23,6 +23,8 @@ export const ErrorCode = z.enum([
   "PARSE_ERROR",
   "NEEDS_REVIEW",
   "ALREADY_IMPORTED",
+  /** 409: the same recipe is already public (same source page, or same title); details carry its id. */
+  "DUPLICATE_RECIPE",
   // Rooms / quotes
   "QUOTE_CHANGED",
   "ROOM_FULL",

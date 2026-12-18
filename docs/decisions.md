@@ -10,7 +10,7 @@ l'implementazione e ogni scostamento, con il motivo.
 | Approccio | Specifica completa, roadmap M0 → M6, una PR per milestone |
 | Utenti | Uso privato: la proprietaria e qualche amico. Privacy e permessi restano quelli della specifica |
 | Repository | GitHub privato `BIA3IA/boh-fame` |
-| Ricette | Da GialloZafferano e altri siti pubblici: ~40 classici scelti dall'agente, importati come privati (vedi [`sources.md`](sources.md)) |
+| Ricette | Da GialloZafferano e altri siti pubblici: ~40 classici scelti dall'agente, importati come privati (vedi [`sources.md`](sources.md)). Dal 18/12/2026 gli import salvati sono pubblici, uno per pagina (vedi «Ricette pubbliche», in fondo) |
 | Zone prezzi | Milano; poi San Giorgio Scarampi (AT), località Tassito, vicino a Roccaverano (montagna) |
 | Hosting | VPS della proprietaria con Docker (preparato in M6) |
 
@@ -63,7 +63,9 @@ Runtime da `mise.toml`: Node 26.13.1, pnpm 12.29.0. Tutte le dipendenze sono a v
 - **Catalogo iniziale**: 18 ricette originali scritte per il progetto (fonte `boh-fame` nel
   registro), importate dal formato JSON interno validato in `packages/db/seed-data/recipes`. Sono
   contenuti reali, non dati demo: restano anche con `DEMO_MODE=false`. Le ~40 ricette di
-  GialloZafferano arrivano con l'importazione URL (M2) e restano private.
+  GialloZafferano arrivano con l'importazione URL (M2) e restano private. *Dal 18/12/2026 le 18
+  ricette esistono solo in sviluppo e nei test, e gli import salvati sono pubblici (vedi «Ricette
+  pubbliche», in fondo).*
 - **Ingredienti canonici**: 126 voci con sinonimi rivisti (`seed-data/ingredients.json`). Un
   sinonimo può puntare a più canonici (es. «farina», «panna», «riso»): la riga resta
   `unresolved` con i candidati, mai scelta in automatico. Un solo candidato produce `inferred`;
@@ -286,7 +288,8 @@ Richiesta R2 FR-24 (accesso facoltativo) e import dei video TikTok, sul ramo `fe
 - **Sorprendimi e «Altre idee»**: seed per scheda (`sessionStorage`) e cronologia degli ultimi 20
   id proposti tenuti nel browser e mandati come `shuffle.seed` / `exclude`. «Altre idee» segue
   l'ordinamento; «Sorprendimi» estrae a caso tra i compatibili variando la categoria. Quando il
-  bacino è esaurito lo diciamo e si può ricominciare.
+  bacino è esaurito lo diciamo e si può ricominciare. *Superato il 18/12/2026: vedi «Sorprendimi
+  personale e senza fine».*
 - **Contesto di «Scopri»**: persone, tempo, budget, limite di extra ed «evita recenti» stanno in
   `localStorage` (filtri generici ripristinabili, §4.2), mai nell'URL; nell'URL ci sono solo i
   preset di `/scegli` (`?preset=svuota-frigo,zero-sbatti`), che non sono dati personali.
@@ -743,7 +746,7 @@ senza account») e da §3.
   - liste della spesa personali: tutte le rotte `/shopping-lists/...` (crea, aggiungi, spunte,
     ricalcolo, «Aggiungi gli acquisti alla dispensa»);
   - negozi e prezzi propri: `POST /sales-contexts/manual`, `POST /price-observations/manual`;
-  - ricette proprie: `POST /recipes`, `POST /recipes/:id/versions`, `DELETE /recipes/:id`,
+  - ricette proprie: `POST /recipes`, `POST /recipes/:id/versions`, `PUT /recipes/:id/visibility`, `DELETE /recipes/:id`,
     `GET /recipes?mine=true` e tutte le importazioni `/recipe-imports/...`;
   - preferiti (`/favorites`) e storico (`/cooking-records/...`, compreso «Sì, ho cucinato»);
   - nei gruppi: condividere la propria dispensa (`PUT /rooms/:id/me/shared-items` con
@@ -941,6 +944,84 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   Quello che manca (negozio, dispensa) è una pastiglia «+ Scegli un negozio» dentro il
   riepilogo. «Altre idee», «Sorprendimi» e «Ricomincia» stanno accanto al titolo «Le proposte».
 
+## Ricette pubbliche: gli import per tutti, via le 18 di prova (18/12/2026)
+
+Decisioni della proprietaria del 18/12/2026. Cambiano la riga «Ricette» della prima tabella
+(«importati come privati») e si scostano dalla spec (§4.3 «salvataggio privato», §7.1 «Un'importazione
+di un ospite è privata per default», «visibilità privata per import utente» di M1): la spec resta
+com'era, lo scostamento è annotato qui.
+
+### Le 18 ricette di Boh, fame. non esistono in produzione
+
+- **Prima**: le 18 ricette sintetiche della fonte `boh-fame` (`packages/db/seed-data/recipes`)
+  erano il catalogo pubblico (`public_curated`) anche in produzione, riallineate a ogni avvio.
+- **Ora**: la proprietaria: «Le nostre le devi proprio eliminare dal db, non servono e non hanno
+  senso». In produzione si **cancellano** (non si archiviano). Il seed senza opzioni è quello di
+  produzione (`node dist/seed.js` all'avvio, `deploy/entrypoint.sh`): registro, tag,
+  ingredienti, abbinamenti dei prezzi e `removeSampleCatalog`, che elimina ogni ricetta della
+  fonte `boh-fame` con versioni, ingredienti, passaggi e tag e non la ricrea più. Non dipende
+  da `DEMO_MODE` e non serve nessuna variabile nuova in produzione.
+- Sviluppo e test le tengono come dati sintetici: `pnpm db:seed` passa `--sample-recipes`, e
+  `createTestContext({ catalog: true })` continua a crearle.
+- Cosa succede alle righe che le citano (chiavi esterne già esistenti, nessuna colonna da
+  cambiare): preferiti, avanzamento di cottura e condivisioni nelle stanze spariscono con la
+  ricetta; storico, righe delle liste, candidati delle votazioni, link dei preventivi, elementi
+  e bozze di import restano, con il riferimento a `null` e il titolo salvato. Le scelte della
+  ruota che puntavano a una di queste ricette diventano voci di solo testo (stesso titolo) e la
+  stanza cambia versione, così i telefoni aperti si aggiornano.
+- L'interfaccia non si rompe: nello storico «Ricetta non più disponibile», nelle liste «non più
+  disponibile» accanto al titolo, nelle stanze il titolo senza link.
+- Test: `apps/api/test/public-recipes.test.ts` («production cleanup…») controlla che spariscano
+  con quello che dipende da loro, che le altre ricette restino e che una seconda esecuzione non
+  faccia nulla.
+
+### Le ricette importate sono pubbliche, una per pagina
+
+- **Prima**: un import salvato (GialloZafferano JSON-LD, TikTok) era privato di chi l'aveva
+  importato; ognuno poteva avere la sua copia della stessa pagina.
+- **Ora**: un import salvato è **pubblico**, anche per chi non ha un account: titolo,
+  ingredienti e passaggi per tutti, con fonte, autore e link all'originale sempre visibili. La
+  foto è solo l'`imageUrl` della fonte, mostrato come link: mai scaricata né ricopiata. Chi l'ha
+  importata resta la proprietaria e solo lei può modificarla o eliminarla; non può renderla
+  privata (422).
+- Nuovo valore `public` di `recipe_visibility` (accanto a `public_curated`, che resta per le
+  ricette senza proprietario del seed di sviluppo). Un indice unico parziale
+  (`recipes_public_url_uq`) tiene **una sola ricetta pubblica per URL canonico**.
+- Doppioni: incollare il link di una pagina già nel catalogo risponde `409 DUPLICATE_RECIPE` con
+  l'id della ricetta esistente, e la pagina dice «C'è già: apri la ricetta». In un lotto con più
+  link, o nella selezione consigliata, l'elemento finisce «Già nel catalogo» con il pulsante
+  «Apri la ricetta», senza riscaricare la pagina; lo stesso se lo si scopre durante la lettura
+  (una pagina diversa con lo stesso URL canonico) o al salvataggio (due persone insieme). Chi
+  aveva già la sua copia la aggiorna come prima (nuova versione).
+- Migrazione `0008_public-recipes`: gli import privati esistenti diventano pubblici, **uno per
+  URL** (il più vecchio); le copie in più restano private di chi le ha.
+- **Scostamento tecnico**: drizzle-kit aveva generato `ALTER TYPE … ADD VALUE 'public'` seguito
+  da un indice che usa quel valore. Il migratore applica tutte le migrazioni in sospeso in una
+  sola transazione, e Postgres non permette di usare un valore di enum aggiunto nella stessa
+  transazione («unsafe use of new value»). Il file SQL è stato riscritto **prima di essere mai
+  applicato**: ricrea il tipo (`recipe_visibility_old` → nuovo tipo con quattro valori) e poi
+  aggiorna le righe e crea l'indice. Snapshot e journal sono quelli generati.
+  `apps/api/test/migration-public.test.ts` la prova su un database fermo alla 0007.
+
+### Le ricette proprie: interruttore «Privata»
+
+- Una ricetta scritta a mano (fonte `own`) nasce **privata**. Nel modulo c'è un interruttore
+  «Privata», acceso di default; spegnendolo la ricetta va nel catalogo per tutti, e si può
+  cambiare a ogni modifica (`visibility` in `POST /recipes` e `POST /recipes/:id/versions`).
+- Renderla pubblica con lo stesso titolo di una ricetta pubblica esistente (senza badare a
+  maiuscole, accenti e spazi in più, `recipeTitleKey` in `packages/domain`) risponde
+  `409 DUPLICATE_RECIPE` con il link a quella esistente. Le copie private con lo stesso titolo
+  sono ammesse.
+- Nella pagina della ricetta chi la possiede vede «Pubblica» o «Solo per te»; gli altri leggono
+  «Scritta da una persona che usa Boh, fame.», senza nome.
+
+### Permessi delle fonti
+
+- `giallozafferano` e `tiktok` (`packages/db/src/seed/registry.ts`): `publishMetadataAllowed`,
+  `publishInstructionsAllowed` e `publishImagesAllowed` passano a `true`; per una fonte esterna
+  «immagini» vuol dire solo il link all'immagine della fonte. `sendToAIAllowed` resta `false`.
+  Evidenze e motivo in [`sources.md`](sources.md).
+
 ## In home i modi di partire stanno due per riga (18/12/2026)
 
 - Cinque pulsanti arancioni uno sotto l'altro erano «un po' too much». Ora «Troviamo qualcosa»
@@ -1008,7 +1089,8 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
 - Tolto «Ricomincia» accanto alle proposte, che lì non aveva senso. Al suo posto:
   - cambiando un filtro o una card si riparte da capo, con le proposte già viste e «Sorpresa!»;
   - «Altre idee» esce da «Sorpresa!»;
-  - «Ricomincia» resta solo quando hai visto tutte le proposte compatibili.
+  - «Ricomincia» resta solo quando hai visto tutte le proposte compatibili. *Tolto anche lì il 18/12/2026
+    («Sorprendimi personale e senza fine»).*
 - Il pulsante di ogni proposta dice «Cucina» invece di «Questa», senza freccia.
 - **Menu a tendina**: la pagina in cui sei ha il nome in arancione, senza la barretta arancione a
   sinistra.
@@ -1022,3 +1104,183 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   same-origin (`Sec-Fetch-Site`). Prima il server locale aperto da un altro indirizzo (un
   proxy di anteprima, `localhost`) rifiutava ogni POST con «Richiesta non consentita da questa
   origine». In produzione non c'è il proxy di Vite: non cambia niente.
+
+## Ricette, preferiti e storico: le stesse card ovunque (18/12/2026)
+
+- **Tutte le ricette**:
+  - In alto ci sono le card «Come la vuoi?», le stesse di «Boh, scegli tu» (`PresetCards`):
+    Zero sbatti, Veloce (entro 15 minuti) e Oggi facciamo gli chef, che piace alla
+    proprietaria.
+  - Svuota frigo resta solo in «Boh, scegli tu», perché serve la dispensa. Ogni card scrive
+    filtri normali, visibili nel pannello; toccandola di nuovo li toglie.
+  - Zero sbatti e Veloce si sommano come in «Boh, scegli tu»: facili ed entro 15 minuti.
+  - Su telefono stanno due per riga e la terza prende tutta la riga, per non lasciare un buco
+    (la proprietaria); da 641 px stanno tutte e tre in fila.
+  - Prima erano due pulsanti «a caso» dentro il pannello.
+- **Filtri del catalogo** (categoria, difficoltà, tempo, occasione, caratteristiche): si aprono e
+  si chiudono. Da chiusi mostrano quanti ne hai scelti. Partono aperti se hanno già una scelta.
+- **Preferiti**: una barra di ricerca per nome, solo tra i tuoi preferiti. Gli accenti non contano.
+  La ricerca resta nell'indirizzo (`?q=`), così tornando da una ricetta c'è ancora.
+- **Storico**: ogni volta che hai cucinato è la stessa card delle ricette, con il giorno in alto.
+  Sotto ci sono persone e dispensa, rifarei / così così / non rifarei, la nota e le azioni. Una
+  ricetta cancellata nel frattempo tiene il titolo, con il disegno al posto della foto. Le card dello storico sono più larghe di quelle del catalogo
+  (al massimo tre per riga) e su telefono giudizio e azioni prendono tutta la larghezza della card.
+- **Pagine per chi ha un account**: chi non ha accesso vede al centro il disegno animato della
+  pagina, lo stesso dei suoi stati vuoti (la pentola per lo storico, i barattoli per la dispensa…),
+  con titolo, frase e «Accedi» centrati sotto (la proprietaria). Le tue ricette, che non hanno un
+  disegno loro, mostrano il logo.
+
+## Gruppi: una voce sola, niente storico delle stanze (18/12/2026)
+
+- Voto e ruota sono due modi della stessa pagina: nella barra in alto «Gruppi» è un link diretto
+  a `/gruppi` («Boh, decidiamo insieme»), senza tendina. La ruota si sceglie nella pagina. Dalla
+  home resta `/gruppi?modo=ruota`.
+- «Le tue stanze» mostrava anche quelle chiuse o scadute: la proprietaria non le vuole. Restano
+  solo le stanze ancora aperte, per rientrarci. Una stanza chiusa o scaduta, con la sua lista
+  condivisa, si rilegge ancora dal suo link, ma non c'è più un elenco da cui ritrovarla.
+- «Crea la stanza» sta a destra in fondo al modulo, con la spiegazione a sinistra.
+- Tolta la pastiglia «Nessuna dispensa condivisa senza il tuo ok» sotto il titolo.
+
+## Sorprendimi personale e senza fine (18/12/2026)
+
+La proprietaria: «Sorprendimi come funziona? Non mostra sempre uguale no? C'è un algoritmo che
+sulla base delle tue preferenze e di quello che hai mangiato i giorni prima ti consiglia cose? Poi
+non dovrebbe mai finire, ma proporre sempre ricette su ricette, anche se poi ne ripropone alcune,
+che è normale.»
+
+Prima «Sorprendimi» mescolava a caso, in modo uguale per tutti, le ricette compatibili; il giudizio
+dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un vicolo cieco con
+«Ricomincia».
+
+- **Senza fine** (scostamento dalla spec §13.5, che chiede di dichiarare il bacino esaurito e
+  permettere di ricominciare). «Altre idee» e «Sorprendimi» non finiscono mai:
+  - Le proposte vanno a **giri**. In un giro una ricetta compatibile esce una volta sola.
+  - Quando ne restano meno di tre, la pagina mostra le ultime del giro e poi comincia il giro
+    dopo da sola. Il giro nuovo dimentica la cronologia, tranne le proposte che erano sullo
+    schermo: così la pagina dopo cambia sempre. Tra un giro e l'altro le ricette tornano, ed è
+    normale.
+  - Una riga discreta lo dice: «Le hai viste tutte: ricominciamo il giro». Se quelle che possono
+    uscire non bastano per una pagina (per «Sorprendimi» senza le «non rifarei») dice, già dalla
+    prima pagina, «Sono le uniche compatibili con questi filtri»: la risposta porta `roundSize`. «Nessuna ricetta
+    compatibile», con le proposte per allargare i filtri, resta quando non ce n'è davvero
+    nessuna.
+  - Una pagina è sempre piena, se le compatibili sono almeno tre: con quattro, cinque o sei la
+    pagina che chiude il giro si completa con una di quelle appena viste. Prima restava corta, e
+    con quattro una pagina su due aveva una carta sola; peggio, le pagine si alternavano sempre
+    uguali e i pesi non contavano più (revisione della PR). Con sei o meno il giro nuovo pesca
+    tra tutte, rifiutando solo una pagina identica a quella sullo schermo: altrimenti con sei le
+    stesse due terne si alternerebbero per sempre. Ogni pagina cambia comunque almeno una carta
+    rispetto alla precedente. Anche la varietà per categoria guarda tutta la pagina,
+    giro vecchio e nuovo insieme.
+  - Tecnica: la richiesta manda `exclude` (le già viste del giro) e il nuovo `onScreen` (quelle
+    sullo schermo); la risposta dice `newRound` al posto di `poolExhausted`. La pagina, dopo una
+    risposta con `newRound`, ricomincia la cronologia da quella pagina. La cronologia tenuta nel
+    browser passa da 20 a 60 id, il massimo che l'API accetta: giri completi fino a 60 ricette.
+- **Personale**, per chi ha un account. L'estrazione resta pura, deterministica e con un seed
+  (`packages/domain/src/search/surprise.ts`, `taste.ts`), ma ogni ricetta ha un peso. I pesi si
+  moltiplicano:
+
+  | Segnale | Peso | Perché |
+  | --- | --- | --- |
+  | «Rifarei» (l'ultimo giudizio dato) | ×2,5 | Ti è piaciuta: deve tornare più spesso, ma non sempre |
+  | Tra i preferiti | ×1,8 | Un segnale più debole del giudizio dopo averla cucinata |
+  | «Così così» | ×0,6 | Non bocciata: esce, ma meno |
+  | «Non rifarei» | mai | In «Sorprendimi» non esce; in «Altre idee» sì, perché lì segui l'ordine dei filtri |
+  | Cucinata oggi, ieri o l'altro ieri | ×0,15 | Appena mangiata: quasi mai di nuovo |
+  | Stessa categoria di quello che hai cucinato oggi, ieri o l'altro ieri | ×0,5 | Varietà |
+
+  - Conta l'ultimo giudizio dato a una ricetta: un «non rifarei» seguito da un «rifarei» la
+    riporta. «Ultimo» vuol dire della cottura più recente: un giudizio cambiato dopo su una
+    cottura vecchia non ha una data sua, quindi non vince su una più recente. È raro; se servirà,
+    una colonna `feedbackAt`.
+  - I giorni sono di calendario, a Roma, non finestre di 24 ore: «ieri» è ieri anche se hai
+    cucinato a mezzanotte meno un quarto.
+  - Teniamo i pesi di partenza della richiesta. Le prove li confermano: una ricetta «rifarei» e
+    preferita (×4,5) tra sei esce per prima circa una volta su due, contro una su sei del caso
+    uniforme; una appena mangiata e piaciuta (2,5 × 0,15 × 0,5 ≈ 0,19) quasi mai. Non li
+    alziamo: dentro un giro ogni ricetta esce comunque una volta, quindi il peso decide l'ordine
+    del giro (cosa vedi prima), non quante volte una ricetta esce.
+  - L'estrazione pesata usa le chiavi di Efraimidis–Spirakis (−ln u / peso, le più piccole per
+    prime): con pesi tutti uguali è lo stesso mescolamento uniforme di prima. Dopo l'estrazione
+    resta la varietà tra le tre carte: una per categoria finché si può.
+  - L'API legge le cotture degli ultimi 60 giorni, più tutte quelle più vecchie che hanno un
+    giudizio: «non rifarei» vale per sempre, non per due mesi. Legge anche i preferiti, sempre
+    della sola persona collegata
+    (ogni query filtra per `ownerPrincipalId` / `principalId`), con la categoria principale della
+    versione cucinata (la prima per slug, come sulle card). Gli ospiti, che non hanno né storico
+    né preferiti, hanno l'estrazione uniforme.
+  - Una ricetta cancellata dopo averla cucinata conta ancora per la varietà: la sua categoria è
+    quella della versione cucinata.
+- **Perché te la proponiamo**: ogni carta di «Sorprendimi» mostra al primo posto al massimo una
+  ragione personale, dagli stessi dati del peso: «Ti era piaciuta», altrimenti «Tra i tuoi
+  preferiti», altrimenti «Qualcosa di diverso da ieri» (o «da oggi», «dall'altro ieri»). Una
+  ricetta appena mangiata non dice «Ti era piaciuta», perché il peso la sta trattenendo. Le
+  ragioni personali non compaiono in «Altre idee», che non usa i pesi.
+- Se tutte le compatibili sono «non rifarei», «Sorprendimi» lo dice e offre «Altre idee».
+
+## Pagina ricetta, tag e modalità cucina (18/12/2026)
+
+- **Pagina ricetta**: la proprietaria: «un mega mess, non si capisce nulla», «i pulsanti in fondo
+  sono un bordello». Ora l'ordine è:
+  1. titolo, chi l'ha scritta, tag e dati (tempi, difficoltà, resa);
+  2. le azioni principali subito sotto: «Cucina passo passo» (l'unico pulsante arancione) e
+     «Crea la lista della spesa» / «Aggiungi a una lista», a contorno;
+  3. ingredienti e procedimento, poi il costo su tutta la riga;
+  4. in fondo «Fonte e crediti»: da dove viene, il link all'originale, il testo originale degli
+     ingredienti e le versioni.
+- **Preferiti**: un cuore sulla riga del titolo, senza testo. È un pulsante a interruttore
+  (`aria-pressed`) che si chiama «Preferita» per i lettori di schermo; al passaggio del mouse dice
+  «Aggiungi ai preferiti» o «Togli dai preferiti». Pieno e arancione quando è tra i preferiti.
+- **«Gestisci»**: accanto al cuore, solo per chi ha scritto o importato la ricetta. È una
+  tendina come quelle della barra in alto (Esc la chiude): «Modifica la ricetta»,
+  l'interruttore «Privata» (solo le ricette proprie; gli import restano pubblici) ed «Elimina».
+  Su telefono resta l'ingranaggio senza la parola. L'interruttore usa una rotta nuova,
+  `PUT /recipes/:id/visibility`: cambia chi la legge senza creare una versione nuova, con lo
+  stesso controllo sui titoli pubblici doppi e lo stesso `expectedVersion`.
+- **Tag delle ricette**: la proprietaria: «non ho capito come dai i tag, anche perché se le cose
+  vengono importate dalle persone non vorrei che poi non avessero tag». Come funzionano ora:
+  - i tag sono categoria, difficoltà, occasioni e caratteristiche (spec §7.3) e appartengono a
+    una versione;
+  - **ricette scritte a mano**: li sceglie chi la scrive, nel riquadro «Tag» in alto nel modulo
+    (pulsanti a interruttore, non più caselle in fondo). Nessuna deduzione;
+  - **import da una pagina (JSON-LD)**: la categoria viene da `recipeCategory` quando tutte le
+    etichette indicano la stessa; se la pagina non ne ha, dalle `keywords` che corrispondono
+    tutte alla stessa; altrimenti dal titolo (la prima parola del nome del piatto che dice la
+    portata: «Spaghetti al tonno» è un primo, «Pollo con patate» un secondo). Una
+    `recipeCategory` che non sappiamo leggere, o che indica due portate, resta da scegliere;
+  - **import da TikTok**: gli hashtag fanno da parole chiave, poi il titolo;
+  - **difficoltà degli import**: nessuna fonte che leggiamo la dichiara. La stimiamo dal tempo
+    (il totale dichiarato, altrimenti la fase più lunga: le fasi non si sommano, §7.5) e dal
+    numero di passaggi: fino a 20/45/90 minuti e oltre, fino a 3/6/10 passaggi e oltre, la
+    media arrotondata per eccesso. Senza tempo né passaggi resta «Non indicata»;
+  - **tempi**: non li inventiamo. Restano quelli dichiarati e il totale non si calcola sommando
+    (§7.5);
+  - ogni valore dedotto è una proposta: nella revisione dell'import la nota dice da dove viene e
+    accanto ai tag compare «Dedotta dal titolo…» o «Stimata dal tempo…». Senza categoria la nota
+    è un avviso («Da controllare»);
+  - l'impronta che riconosce un import già fatto (`sourceContentHash`) si calcola su quello che
+    dice la fonte, prima delle deduzioni: una deduzione migliore non sembra un cambio della fonte;
+  - **pagina ricetta**: chi l'ha scritta o importata ha «Modifica i tag» accanto ai tag, con lo
+    stesso selettore. Salvare crea una nuova versione con lo stesso contenuto, come «Modifica».
+- **Scostamento dalla spec §7.3** («la difficoltà non si ricava dalla durata»): per gli import
+  senza difficoltà la stimiamo da tempo e passaggi, come ha chiesto la proprietaria, perché senza
+  difficoltà la ricetta sparisce da «Zero sbatti». Resta una stima segnata come tale nella
+  revisione, e l'arrotondamento per eccesso evita di proporre come facile una ricetta lunga.
+- **Timer della modalità cucina**: la proprietaria: «il timer è molto brutto e non si capisce,
+  compare su una cosa e ci sono min avvia lì ma non sono cliccabili». Ora ogni passaggio ha nella
+  sua card un orologio rotondo: un anello che si svuota e i numeri al centro, con «Avvia»,
+  «Pausa» / «Riprendi» e «Azzera», pulsanti con icona e bordo. Le durate scritte nel passaggio
+  sono pulsanti da scegliere; «Altri minuti» per una durata propria. Un orologio per passaggio:
+  «Azzera» lo riporta all'inizio. I timer degli altri passaggi restano in «Altri timer», con «Vai
+  al passo». Il modello non cambia: istante di fine, tempo rimasto in pausa, sincronizzati in
+  `CookingProgress` (§16.1). Con il movimento ridotto l'anello sparisce e restano i numeri. La
+  fascia «Timer finito» non lampeggia più e non ha più l'emoji della sveglia (regole 18 e 22).
+- **Fine della cottura**: la proprietaria: «far comparire sotto una cosa non è ottimo». Con «Ho
+  finito» i passaggi lasciano il posto a una sola card, «Com'è andata?» (era «Hai cucinato?»,
+  §16.1), centrata: rifarei / così così / non rifarei, nota privata, persone e dispensa come
+  prima, e sotto «Salva» (era «Sì, ho cucinato»). «Torna ai passaggi» riporta indietro. Gli ospiti
+  vedono la stessa card con «Buon appetito!», senza salvare niente.
+- **Le frasi della proprietaria**: «kind of», «I mean», «non lo so», colorate come il «Boh,»
+  del marchio (parole in melanzana, punteggiatura in zucca, `Phrase` in
+  `components/ui/Logo.tsx`). Per ora solo nella card «Com'è andata?»: il chip così così si legge
+  «Kind of» e il sottotitolo è «I mean, dicci tu.». Lo storico continua a dire «Così così».

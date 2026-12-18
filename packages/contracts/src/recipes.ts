@@ -7,8 +7,20 @@ export type Difficulty = z.infer<typeof Difficulty>;
 export const YieldKind = z.enum(["servings", "pieces", "weight", "unknown"]);
 export type YieldKind = z.infer<typeof YieldKind>;
 
-export const RecipeVisibility = z.enum(["public_curated", "private", "room_shared"]);
+/**
+ * public_curated: the project's catalog, without owner (development and test data only).
+ * public: owned by who wrote or imported it, readable by everyone (docs/decisions.md, 18/12/2026).
+ */
+export const RecipeVisibility = z.enum(["public_curated", "private", "room_shared", "public"]);
 export type RecipeVisibility = z.infer<typeof RecipeVisibility>;
+
+/** Visibilities everyone can read (when the recipe is ready). */
+export const PUBLIC_VISIBILITIES = ["public_curated", "public"] as const satisfies readonly RecipeVisibility[];
+export const isPublicVisibility = (v: RecipeVisibility): boolean => (PUBLIC_VISIBILITIES as readonly string[]).includes(v);
+
+/** What the author of an own recipe chooses: «Rendila pubblica» or «Tienila per te». Imports are always public. */
+export const OwnRecipeVisibility = z.enum(["public", "private"]);
+export type OwnRecipeVisibility = z.infer<typeof OwnRecipeVisibility>;
 
 export const RecipeStatus = z.enum(["draft", "needs_review", "ready", "archived"]);
 export type RecipeStatus = z.infer<typeof RecipeStatus>;
@@ -214,8 +226,27 @@ export type RecipeInput = z.input<typeof RecipeInput>;
 /** RecipeInput after validation (empty strings normalized to null). */
 export type RecipeInputParsed = z.output<typeof RecipeInput>;
 
-export const NewRecipeVersion = z.object({ expectedVersion: z.int().nonnegative(), recipe: RecipeInput });
+/** POST /recipes: the recipe itself plus who can read it (private unless asked). */
+export const CreateRecipeRequest = z.intersection(RecipeInput, z.object({ visibility: OwnRecipeVisibility.default("private") }));
+export type CreateRecipeRequest = z.input<typeof CreateRecipeRequest>;
+
+/** A new revision; `visibility` (own recipes only) changes who can read it, omitted keeps it. */
+export const NewRecipeVersion = z.object({ expectedVersion: z.int().nonnegative(), recipe: RecipeInput, visibility: OwnRecipeVisibility.optional() });
 export type NewRecipeVersion = z.input<typeof NewRecipeVersion>;
+
+/**
+ * PUT /recipes/:id/visibility: the «Privata» switch of the recipe page. Own recipes only;
+ * changes who reads the recipe without a new revision (the content does not change).
+ */
+export const RecipeVisibilityUpdate = z.object({ expectedVersion: z.int().nonnegative(), visibility: OwnRecipeVisibility });
+export type RecipeVisibilityUpdate = z.input<typeof RecipeVisibilityUpdate>;
+
+/**
+ * `details` of a 409 DUPLICATE_RECIPE: the public recipe that already exists, same source page
+ * (imports) or same title (own recipes made public).
+ */
+export const DuplicateRecipeDetails = z.object({ recipeId: Id, title: z.string() });
+export type DuplicateRecipeDetails = z.infer<typeof DuplicateRecipeDetails>;
 
 export const RecipeAttribution = z.object({
   sourceKey: z.string(),

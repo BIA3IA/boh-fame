@@ -35,16 +35,16 @@ describe("demo data isolation (AC-53)", () => {
     expect(getPriceProvider("demo", { DEMO_MODE: true }).isDemo).toBe(true);
   });
 
-  it("enables GialloZafferano for private import only, as decided in docs/sources.md", async () => {
+  it("enables GialloZafferano for public imports with linked photos and AI off, as decided in docs/sources.md", async () => {
     const reg = await new Client(prod.app).req("GET", "/sources");
     const gz = reg.json.recipeSources.find((s: { key: string }) => s.key === "giallozafferano");
     expect(gz.status).toBe("enabled");
     expect(gz.permissions).toEqual({
       fetchAllowed: true,
       storePrivateAllowed: true,
-      publishMetadataAllowed: false,
-      publishInstructionsAllowed: false,
-      publishImagesAllowed: false,
+      publishMetadataAllowed: true,
+      publishInstructionsAllowed: true,
+      publishImagesAllowed: true,
       sendToAIAllowed: false,
     });
     expect(gz.rightsReference).toBe("docs/sources.md#giallozafferano");

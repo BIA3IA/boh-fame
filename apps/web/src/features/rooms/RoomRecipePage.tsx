@@ -1,4 +1,4 @@
-import type { RecipeDetail } from "@boh/contracts";
+import { isPublicVisibility, type RecipeDetail } from "@boh/contracts";
 import { D } from "@boh/domain";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -41,7 +41,7 @@ export function RoomRecipePage() {
       <PageHeader title={r.title} lead={r.description ?? undefined}>
         {r.imageUrl && r.capabilities.canShowImage ? <img className={ds.photo} src={r.imageUrl} alt={r.imageAlt ?? ""} referrerPolicy="no-referrer" loading="lazy" /> : null}
         {r.isOwn || r.attribution.sourceKey !== "own" ? <Attribution r={r} /> : null}
-        {!r.isOwn && r.visibility !== "public_curated" ? <p className={ds.attribution}>Condivisa nella stanza · la leggono solo i presenti</p> : null}
+        {!r.isOwn && !isPublicVisibility(r.visibility) ? <p className={ds.attribution}>Condivisa nella stanza · la leggono solo i presenti</p> : null}
       </PageHeader>
       <Times r={r} />
       <div className={ds.layout}>

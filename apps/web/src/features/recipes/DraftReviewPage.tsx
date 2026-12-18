@@ -11,6 +11,7 @@ import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import styles from "./import.module.css";
 import { fromInput, RecipeForm } from "./RecipeFormPage.tsx";
+import type { TagHints } from "./TagPicker.tsx";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 
 function SourceCard({ d }: { d: RecipeDraft }) {
@@ -28,7 +29,7 @@ function SourceCard({ d }: { d: RecipeDraft }) {
             Apri la ricetta originale
           </a>
         </p>
-        <p className={f.hint}>Importata il {new Date(d.importedAt).toLocaleDateString("it-IT", { dateStyle: "long" })} · resta privata</p>
+        <p className={f.hint}>Importata il {new Date(d.importedAt).toLocaleDateString("it-IT", { dateStyle: "long" })} · salvata, la leggono tutti</p>
       </div>
     </div>
   );
@@ -72,7 +73,7 @@ function VideoCard({ d, video }: { d: RecipeDraft; video: NonNullable<RecipeDraf
             </a>
           </p>
           <p className={f.hint}>
-            {video.extraction === "ai" ? "Ricetta estratta dall'AI dalla sola didascalia" : "Ricetta letta dalla didascalia"} · resta privata
+            {video.extraction === "ai" ? "Ricetta estratta dall'AI dalla sola didascalia" : "Ricetta letta dalla didascalia"} · salvata, la leggono tutti
           </p>
         </div>
       </div>
@@ -88,6 +89,22 @@ function VideoCard({ d, video }: { d: RecipeDraft; video: NonNullable<RecipeDraf
   );
 }
 
+/** What the import guessed about the tags (apps/api/src/import/tags.ts), said next to them. */
+export function tagHintsOf(d: Pick<RecipeDraft, "resolutions">): TagHints {
+  const hints: TagHints = {};
+  const cat = d.resolutions.categories;
+  if (cat?.status === "inferred") {
+    hints.categories =
+      cat.method === "category-from-title"
+        ? "Dedotta dal titolo: la fonte non la dice. Controlla."
+        : cat.method === "category-map:keywords"
+          ? "Dedotta dalle parole chiave della fonte. Controlla."
+          : "Dalla fonte. Controlla.";
+  } else if (cat) hints.categories = "La fonte non la dice in modo chiaro: sceglila tu.";
+  if (d.resolutions.difficulty?.status === "inferred") hints.difficulty = "Stimata dal tempo e dal numero di passaggi: la fonte non la dice. Correggila se serve.";
+  return hints;
+}
+
 function ReviewForm({ d }: { d: RecipeDraft }) {
   const qc = useQueryClient();
   // The draft's version moves forward with every "save draft"; the form keeps the user's text.
@@ -95,7 +112,9 @@ function ReviewForm({ d }: { d: RecipeDraft }) {
   return (
     <RecipeForm
       initial={fromInput(d.recipe as RecipeInput)}
-      submitLabel={d.existingRecipeId ? "Salva come nuova versione" : "Salva nelle mie ricette"}
+      tagHints={tagHintsOf(d)}
+      submitLabel={d.existingRecipeId ? "Salva come nuova versione" : "Salva nel catalogo"}
+      duplicateHint="Qualcuno l'ha importata prima di te: è già nel catalogo per tutti, non serve salvarla di nuovo."
       onSave={async (recipe) => {
         const r = await api<CommitDraftResponse>(`/recipe-drafts/${d.id}/commit`, { method: "POST", body: { expectedVersion: version.current, recipe } });
         void qc.invalidateQueries({ queryKey: queryKeys.imports });
@@ -114,8 +133,8 @@ function ReviewForm({ d }: { d: RecipeDraft }) {
       conflictMessage="La bozza è stata modificata in un'altra scheda. Ricarica la pagina per vedere l'ultima versione; il testo qui sopra resta finché non ricarichi."
       notice={
         d.video
-          ? "La ricetta resta privata: la vedi solo tu. Autore e link al video restano sempre visibili; il video resta sulla piattaforma."
-          : "La ricetta resta privata: la vedi solo tu. Autore e link all'originale restano sempre visibili; la foto resta sul sito di origine."
+          ? "Salvandola la metti nel catalogo: la leggono tutti, anche chi non ha un account. Autore e link al video restano sempre visibili; il video resta sulla piattaforma. Solo tu puoi modificarla o eliminarla."
+          : "Salvandola la metti nel catalogo: la leggono tutti, anche chi non ha un account. Autore e link all'originale restano sempre visibili; la foto resta sul sito di origine, solo linkata. Solo tu puoi modificarla o eliminarla."
       }
     />
   );
@@ -141,7 +160,7 @@ function DraftReviewPageContent() {
         <Link to={back} className={styles.back}>
           ← Torna all'importazione
         </Link>
-        <PageHeader title={recipe.title || "Bozza"} lead="Questa bozza è già stata salvata tra le tue ricette." />
+        <PageHeader title={recipe.title || "Bozza"} lead="Questa bozza è già stata salvata nel catalogo." />
         {d.committedRecipeId ? <ButtonLink to={`/ricette/${d.committedRecipeId}`}>Apri la ricetta</ButtonLink> : null}
       </>
     );
@@ -155,7 +174,7 @@ function DraftReviewPageContent() {
       </Link>
       <PageHeader
         title="Controlla e salva"
-        lead={`${recipe.title || "Ricetta senza titolo"}: dai un'occhiata a quello che abbiamo letto, correggi se serve e salvala tra le tue.`}
+        lead={`${recipe.title || "Ricetta senza titolo"}: dai un'occhiata a quello che abbiamo letto, correggi se serve e salvala nel catalogo, per tutti.`}
       />
       <div className={styles.review}>
         <SourceCard d={d} />

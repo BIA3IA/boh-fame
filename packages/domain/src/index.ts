@@ -5,6 +5,7 @@ export * from "./ingredient-line.ts";
 export * from "./scaling.ts";
 export * from "./recipe-text.ts";
 export * from "./duration.ts";
+export * from "./recipe-title.ts";
 
 /** Bumped whenever the cost engine changes results for the same snapshot (spec §12.11). */
 export const ENGINE_VERSION = "1";
@@ -18,6 +19,7 @@ export * from "./lists/build.ts";
 export * from "./lists/diff.ts";
 export * from "./search/rank.ts";
 export * from "./search/surprise.ts";
+export * from "./search/taste.ts";
 export * from "./cooking/timers.ts";
 export * from "./rooms/results.ts";
 export * from "./rooms/constraints.ts";

@@ -196,7 +196,11 @@ const qty = (name: string) => numeric(name, { precision: 20, scale: 6 });
 
 export const dimension = pgEnum("dimension", ["mass", "volume", "count"]);
 export const unit = pgEnum("unit", ["mg", "g", "kg", "ml", "cl", "l", "piece"]);
-export const recipeVisibility = pgEnum("recipe_visibility", ["public_curated", "private", "room_shared"]);
+/**
+ * public_curated: the project's own catalog (no owner; development and test data only since 18/12/2026).
+ * public: an owned recipe everyone can read (every saved import, own recipes made public).
+ */
+export const recipeVisibility = pgEnum("recipe_visibility", ["public_curated", "private", "room_shared", "public"]);
 export const recipeStatus = pgEnum("recipe_status", ["draft", "needs_review", "ready", "archived"]);
 export const difficulty = pgEnum("difficulty", ["very_easy", "easy", "medium", "hard", "unknown"]);
 export const yieldKind = pgEnum("yield_kind", ["servings", "pieces", "weight", "unknown"]);
@@ -246,7 +250,7 @@ export const recipes = pgTable(
   "recipes",
   {
     id: id(),
-    /** null for public curated recipes; otherwise the private owner. */
+    /** null for public curated recipes; otherwise the owner (the only one who can edit it). */
     ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
     visibility: recipeVisibility("visibility").notNull(),
     sourceId: uuid("source_id")
@@ -273,6 +277,8 @@ export const recipes = pgTable(
     uniqueIndex("recipes_url_scope_uq")
       .on(t.canonicalUrl, sql`coalesce(${t.ownerPrincipalId}, ${NIL_UUID})`)
       .where(sql`${t.canonicalUrl} is not null`),
+    // One public recipe per source page (docs/decisions.md, 18/12/2026): a second import links to it.
+    uniqueIndex("recipes_public_url_uq").on(t.canonicalUrl).where(sql`${t.visibility} = 'public' and ${t.canonicalUrl} is not null`),
     check("recipes_owner_visibility", sql`(${t.visibility} = 'public_curated') = (${t.ownerPrincipalId} is null)`),
   ],
 );
