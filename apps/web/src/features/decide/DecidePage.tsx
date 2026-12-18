@@ -251,9 +251,13 @@ export function DecidePage() {
         ) : data ? (
           <>
             {search.isError ? <ErrorState error={search.error} onRetry={() => void search.refetch()} /> : null}
-            {data.newRound && shown.length > 0 ? (
+            {shown.length > 0 && data.roundSize <= shown.length ? (
               <p className={styles.hint} role="status">
-                {data.strictCount <= shown.length ? "Sono le uniche compatibili con questi filtri." : "Le hai viste tutte: ricominciamo il giro."}
+                Sono le uniche compatibili con questi filtri.
+              </p>
+            ) : data.newRound && shown.length > 0 ? (
+              <p className={styles.hint} role="status">
+                Le hai viste tutte: ricominciamo il giro.
               </p>
             ) : null}
             {shown.length > 0 ? (

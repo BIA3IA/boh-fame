@@ -155,7 +155,27 @@ describe("Sorprendimi (spec §13.5, AC-31)", () => {
     const again = pickSurprise(two, "s", { exclude: ids(first), onScreen: ids(first) }, 3);
     expect(again.picked.map((c) => c.id).sort()).toEqual(["r00", "r01"]);
     expect(again.newRound).toBe(true);
-    expect(pickSurprise([], "s", { exclude: ["r00"], onScreen: ["r00"] }, 3)).toEqual({ picked: [], newRound: false });
+    expect(pickSurprise([], "s", { exclude: ["r00"], onScreen: ["r00"] }, 3)).toEqual({ picked: [], newRound: false, poolSize: 0 });
+  });
+
+  it("small pools mix: every page is full and the pages don't alternate between the same two", () => {
+    for (const size of [4, 5, 6]) {
+      const small = pool.slice(0, size);
+      let history: string[] = [];
+      let onScreen: string[] = [];
+      const pages = new Set<string>();
+      for (let press = 0; press < 12; press++) {
+        const r = pickSurprise(small, `small:${press}`, { exclude: history, onScreen }, 3);
+        expect(r.picked).toHaveLength(3);
+        expect(r.poolSize).toBe(size);
+        const next = ids(r);
+        expect([...next].sort()).not.toEqual([...onScreen].sort());
+        history = r.newRound ? next : [...history, ...next];
+        onScreen = next;
+        pages.add([...next].sort().join(","));
+      }
+      expect(pages.size).toBeGreaterThan(2);
+    }
   });
 
   it("only draws among the given (already filtered) candidates and varies categories first", () => {
@@ -187,12 +207,15 @@ describe("Altre idee: endless in the ranked order", () => {
   const ranked = ["a", "b", "c", "d", "e"].map((id) => ({ id }));
   const page = (exclude: string[], onScreen: string[]) => nextRanked(ranked, { exclude, onScreen }, 3);
   it("takes the next ones in order, then the last ones, then a new round from the top", () => {
-    expect(page([], [])).toEqual({ picked: ranked.slice(0, 3), newRound: false });
-    // Two left: they close the round; the ones on screen are not repeated to fill the page.
-    expect(page(["a", "b", "c"], ["a", "b", "c"])).toEqual({ picked: ranked.slice(3), newRound: true });
-    // The page after a new round remembers only itself: the top comes back.
-    expect(page(["d", "e"], ["d", "e"])).toEqual({ picked: ranked.slice(0, 3), newRound: false });
-    // One left: it comes first, then the top of the new round, skipping what is on screen.
-    expect(page(["a", "b", "c", "d"], ["b", "c", "d"]).picked.map((c) => c.id)).toEqual(["e", "a"]);
+    const idsOf = (r: { picked: { id: string }[] }) => r.picked.map((c) => c.id);
+    expect(page([], [])).toEqual({ picked: ranked.slice(0, 3), newRound: false, poolSize: 5 });
+    // Two left: they close the round, and the top of what was on screen fills the page.
+    const closing = page(["a", "b", "c"], ["a", "b", "c"]);
+    expect([idsOf(closing), closing.newRound]).toEqual([["d", "e", "a"], true]);
+    // The page after a new round remembers only itself: the next ones in order come back.
+    expect(idsOf(page(["d", "e", "a"], ["d", "e", "a"]))).toEqual(["b", "c", "a"]);
+    // One left: it comes first, then the top of the new round skipping what is on screen,
+    // then the top of what was on screen.
+    expect(idsOf(page(["a", "b", "c", "d"], ["b", "c", "d"]))).toEqual(["e", "a", "b"]);
   });
 });

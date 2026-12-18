@@ -1148,13 +1148,19 @@ dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un v
     dopo da sola. Il giro nuovo dimentica la cronologia, tranne le proposte che erano sullo
     schermo: così la pagina dopo cambia sempre. Tra un giro e l'altro le ricette tornano, ed è
     normale.
-  - Una riga discreta lo dice: «Le hai viste tutte: ricominciamo il giro». Se le compatibili non
-    bastano per una pagina dice «Sono le uniche compatibili con questi filtri». «Nessuna ricetta
+  - Una riga discreta lo dice: «Le hai viste tutte: ricominciamo il giro». Se quelle che possono
+    uscire non bastano per una pagina (per «Sorprendimi» senza le «non rifarei») dice, già dalla
+    prima pagina, «Sono le uniche compatibili con questi filtri»: la risposta porta `roundSize`. «Nessuna ricetta
     compatibile», con le proposte per allargare i filtri, resta quando non ce n'è davvero
     nessuna.
-  - Con cinque compatibili la pagina dopo le prime tre ne ha due: meglio una pagina corta che
-    ripetere subito una ricetta appena vista. Le ricette sullo schermo tornano subito solo se non
-    c'è nient'altro.
+  - Una pagina è sempre piena, se le compatibili sono almeno tre: con quattro, cinque o sei la
+    pagina che chiude il giro si completa con una di quelle appena viste. Prima restava corta, e
+    con quattro una pagina su due aveva una carta sola; peggio, le pagine si alternavano sempre
+    uguali e i pesi non contavano più (revisione della PR). Con sei o meno il giro nuovo pesca
+    tra tutte, rifiutando solo una pagina identica a quella sullo schermo: altrimenti con sei le
+    stesse due terne si alternerebbero per sempre. Ogni pagina cambia comunque almeno una carta
+    rispetto alla precedente. Anche la varietà per categoria guarda tutta la pagina,
+    giro vecchio e nuovo insieme.
   - Tecnica: la richiesta manda `exclude` (le già viste del giro) e il nuovo `onScreen` (quelle
     sullo schermo); la risposta dice `newRound` al posto di `poolExhausted`. La pagina, dopo una
     risposta con `newRound`, ricomincia la cronologia da quella pagina. La cronologia tenuta nel
@@ -1173,7 +1179,9 @@ dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un v
   | Stessa categoria di quello che hai cucinato oggi, ieri o l'altro ieri | ×0,5 | Varietà |
 
   - Conta l'ultimo giudizio dato a una ricetta: un «non rifarei» seguito da un «rifarei» la
-    riporta.
+    riporta. «Ultimo» vuol dire della cottura più recente: un giudizio cambiato dopo su una
+    cottura vecchia non ha una data sua, quindi non vince su una più recente. È raro; se servirà,
+    una colonna `feedbackAt`.
   - I giorni sono di calendario, a Roma, non finestre di 24 ore: «ieri» è ieri anche se hai
     cucinato a mezzanotte meno un quarto.
   - Teniamo i pesi di partenza della richiesta. Le prove li confermano: una ricetta «rifarei» e
@@ -1184,7 +1192,9 @@ dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un v
   - L'estrazione pesata usa le chiavi di Efraimidis–Spirakis (−ln u / peso, le più piccole per
     prime): con pesi tutti uguali è lo stesso mescolamento uniforme di prima. Dopo l'estrazione
     resta la varietà tra le tre carte: una per categoria finché si può.
-  - L'API legge i giudizi degli ultimi 60 giorni e i preferiti della sola persona collegata
+  - L'API legge le cotture degli ultimi 60 giorni, più tutte quelle più vecchie che hanno un
+    giudizio: «non rifarei» vale per sempre, non per due mesi. Legge anche i preferiti, sempre
+    della sola persona collegata
     (ogni query filtra per `ownerPrincipalId` / `principalId`), con la categoria principale della
     versione cucinata (la prima per slug, come sulle card). Gli ospiti, che non hanno né storico
     né preferiti, hanno l'estrazione uniforme.

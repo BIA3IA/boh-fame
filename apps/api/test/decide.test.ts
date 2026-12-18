@@ -174,7 +174,8 @@ describe("POST /recipe-search (spec §13, §20.4)", () => {
     expect((await a.req("PUT", `/favorites/${fav!.id}`)).status).toBe(204);
     // Cooked three weeks ago: liked, but no longer «just eaten».
     await ctx.db.update(s.cookingRecords).set({ cookedAt: new Date(Date.now() - 21 * 86_400_000) }).where(eq(s.cookingRecords.operationId, "taste-liked-0001"));
-    await ctx.db.update(s.cookingRecords).set({ cookedAt: new Date(Date.now() - 21 * 86_400_000) }).where(eq(s.cookingRecords.operationId, "taste-never-0001"));
+    // «Non rifarei» half a year ago still counts: the verdict has no expiry, unlike recency.
+    await ctx.db.update(s.cookingRecords).set({ cookedAt: new Date(Date.now() - 200 * 86_400_000) }).where(eq(s.cookingRecords.operationId, "taste-never-0001"));
 
     const reasons = new Map<string, string>();
     for (let i = 0; i < 12; i++) {
@@ -214,13 +215,17 @@ describe("POST /recipe-search (spec §13, §20.4)", () => {
     const primi = ((await search(a, { filters: { categories: ["primi"] }, limit: 1 })).json as RecipeSearchResponse).results[0]!.recipe;
     const version = ((await a.req("GET", `/recipes/${primi.id}`)).json as RecipeDetail).shownVersion.id;
     await a.req("POST", "/cooking-records", { operationId: "taste-yesterday-01", recipeVersionId: version });
-    await ctx.db.update(s.cookingRecords).set({ cookedAt: new Date(Date.now() - 86_400_000) }).where(eq(s.cookingRecords.operationId, "taste-yesterday-01"));
+    // Yesterday at lunch in Rome, not "24 hours ago": that is two days back on the night after
+    // the clocks change.
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());
+    const yesterdayNoon = new Date(Date.parse(`${today}T11:00:00Z`) - 86_400_000);
+    await ctx.db.update(s.cookingRecords).set({ cookedAt: yesterdayNoon }).where(eq(s.cookingRecords.operationId, "taste-yesterday-01"));
     const res = (await search(a, { shuffle: { seed: "variety" }, limit: 48 })).json as RecipeSearchResponse;
     const cat = (r: SearchResult) => r.recipe.categories.slice().sort()[0] ?? null;
     const main = primi.categories.slice().sort()[0];
     const different = res.results.filter((r) => cat(r) !== null && cat(r) !== main);
     expect(different.length).toBeGreaterThan(0);
-    for (const r of different) expect(r.reasons.find((x) => x.kind === "taste")?.text).toMatch(/^Qualcosa di diverso da (oggi|ieri)$/);
+    for (const r of different) expect(r.reasons.find((x) => x.kind === "taste")?.text).toBe("Qualcosa di diverso da ieri");
     for (const r of res.results.filter((x) => cat(x) === main)) expect(r.reasons.some((x) => x.kind === "taste")).toBe(false);
   });
 

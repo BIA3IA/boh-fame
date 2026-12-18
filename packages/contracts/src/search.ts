@@ -115,6 +115,11 @@ export const RecipeSearchResponse = z.object({
    * which forgets the history except the proposals that were on screen (spec §13.5, adapted).
    */
   newRound: z.boolean(),
+  /**
+   * How many strict candidates can come out at all: for Sorprendimi without the «non rifarei»
+   * ones. Not more than a page: these are the only ones, and pages repeat them.
+   */
+  roundSize: z.int().nonnegative(),
   /** A budget was asked but there is no store: no economic evaluation (spec §4.2). */
   budgetUnavailable: z.boolean(),
   mode: SearchMode,

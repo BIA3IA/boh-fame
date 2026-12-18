@@ -14,7 +14,7 @@ import {
   type RankOptions,
   type TasteProfile,
 } from "@boh/domain";
-import { and, asc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, or } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { notFound } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
@@ -29,15 +29,16 @@ const RECENT_DAYS = 14;
 const TASTE_DAYS = 60;
 
 /**
- * The principal's own cooking records of the last TASTE_DAYS days, with the main category of
- * the version cooked (first by slug, as on the cards). Only `principalId`'s rows are read.
+ * The principal's own cooking records of the last TASTE_DAYS days, plus every older one with a
+ * feedback («non rifarei» means never, not for two months), with the main category of the
+ * version cooked (first by slug, as on the cards). Only `principalId`'s rows are read.
  */
 async function loadCooked(db: Database, principalId: string, now: Date): Promise<CookedEntry[]> {
   const since = new Date(now.getTime() - TASTE_DAYS * 86_400_000);
   const records = await db
     .select({ recipeId: s.cookingRecords.recipeId, versionId: s.cookingRecords.recipeVersionId, feedback: s.cookingRecords.feedback, cookedAt: s.cookingRecords.cookedAt })
     .from(s.cookingRecords)
-    .where(and(eq(s.cookingRecords.ownerPrincipalId, principalId), gte(s.cookingRecords.cookedAt, since)));
+    .where(and(eq(s.cookingRecords.ownerPrincipalId, principalId), or(gte(s.cookingRecords.cookedAt, since), isNotNull(s.cookingRecords.feedback))));
   const versionIds = [...new Set(records.map((r) => r.versionId).filter((v): v is string => v !== null))];
   const category = new Map<string, string>();
   if (versionIds.length) {
@@ -163,7 +164,7 @@ export const searchRoutes = new Hono<AppEnv>()
     // who have no history, get the uniform draw.
     let taste: TasteProfile | null = null;
     if (body.shuffle && principalId && strict.length) taste = tasteProfile(await loadCooked(db, principalId, now), extras.favorites, now);
-    const { picked, newRound } = body.shuffle
+    const { picked, newRound, poolSize } = body.shuffle
       ? pickSurprise(rankedStrict, body.shuffle.seed, history, body.limit, taste ? (cnd) => surpriseWeight(cnd, taste) : undefined)
       : nextRanked(rankedStrict, history, body.limit);
     const rankedIndicative = body.allowIndicativeResults ? rankCandidates(indicative, options).filter((cnd) => !exclude.has(cnd.id)).slice(0, body.limit) : [];
@@ -184,6 +185,7 @@ export const searchRoutes = new Hono<AppEnv>()
       indicativeCount: body.allowIndicativeResults ? indicative.length : 0,
       candidateCount: rows.length,
       newRound,
+      roundSize: poolSize,
       budgetUnavailable: body.budget !== null && ctx === null,
       mode: body.mode,
     };

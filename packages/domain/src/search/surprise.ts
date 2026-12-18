@@ -46,35 +46,50 @@ export interface RoundResult<T> {
    * then starts a new round, which forgets the history except what is on screen now.
    */
   newRound: boolean;
+  /** How many candidates can come out at all (the pool the rounds go through). */
+  poolSize: number;
 }
 
 /**
- * Endless proposals over any order. `order(items, n)` returns the first `n` of `items` in the
- * wanted order (ranked, or a seeded draw). Fresh candidates come first; when fewer than `count`
- * are left, the page is completed from a new round that skips the ones on screen. The page may
- * then be short (five candidates: three, then two); the ones on screen come back only when
- * nothing else is left (a pool no bigger than a page).
+ * Endless proposals over any order. `order(items, n, before)` returns the first `n` of `items`
+ * in the wanted order (ranked, or a seeded draw), knowing the ones already on the page
+ * (`before`, for variety). Fresh candidates come first; when fewer than `count` are left, the
+ * page is completed from a new round that skips the ones on screen, and if that is not enough
+ * either, from the ones on screen. So a page is full whenever the pool is, and it always
+ * changes by at least one card: small pools (four to six) mix instead of alternating between
+ * the same two pages.
  */
 export function takeEndless<T extends { id: string }>(
   pool: readonly T[],
   history: ProposalHistory,
   count: number,
-  order: (items: T[], n: number) => T[],
+  order: (items: T[], n: number, before: readonly T[]) => T[],
 ): RoundResult<T> {
+  const poolSize = pool.length;
   const seen = new Set([...history.exclude, ...history.onScreen]);
   const fresh = pool.filter((c) => !seen.has(c.id));
-  if (fresh.length >= count) return { picked: order(fresh, count), newRound: false };
-  // Nothing was excluded (a pool smaller than a page, on the first page): nothing to restart.
-  if (fresh.length === pool.length) return { picked: order(fresh, count), newRound: false };
-  const carried = order(fresh, fresh.length);
+  if (fresh.length >= count) return { picked: order(fresh, count, []), newRound: false, poolSize };
+  // No candidate of the pool was excluded (a pool smaller than a page, first page): no restart.
+  if (fresh.length === pool.length) return { picked: order(fresh, count, []), newRound: false, poolSize };
+  const picked = order(fresh, fresh.length, []);
   const onScreen = new Set(history.onScreen);
-  const restart = pool.filter((c) => !onScreen.has(c.id) && !carried.includes(c));
-  const picked = [...carried, ...order(restart, count - carried.length)];
-  if (picked.length === 0) {
+  // A big pool starts the new round away from what is on screen. A small one (two pages or
+  // less) can't: with six, the other three would be the only choice and the same two pages
+  // would alternate forever. There the new round draws from all of them, and only an
+  // identical page is refused.
+  const small = pool.length <= 2 * count;
+  const restart = pool.filter((c) => !picked.includes(c) && (small || !onScreen.has(c.id)));
+  picked.push(...order(restart, count - picked.length, picked));
+  if (picked.length < count) {
     const back = pool.filter((c) => onScreen.has(c.id) && !picked.includes(c));
-    picked.push(...order(back, count - picked.length));
+    picked.push(...order(back, count - picked.length, picked));
   }
-  return { picked, newRound: true };
+  const offScreen = pool.filter((c) => !onScreen.has(c.id) && !picked.includes(c));
+  if (picked.length > 0 && picked.every((c) => onScreen.has(c.id)) && offScreen.length > 0) {
+    const kept = picked.slice(0, -1);
+    picked.splice(0, picked.length, ...kept, ...order(offScreen, 1, kept));
+  }
+  return { picked, newRound: true, poolSize };
 }
 
 /**
@@ -83,7 +98,7 @@ export function takeEndless<T extends { id: string }>(
  * by Efraimidis–Spirakis keys (−ln u / w, smallest first): equal weights are a uniform shuffle.
  * A weight of 0 or less never comes out.
  */
-function drawOrder<T extends SurpriseCandidate>(items: readonly T[], n: number, random: () => number, weightOf: (c: T) => number): T[] {
+function drawOrder<T extends SurpriseCandidate>(items: readonly T[], n: number, random: () => number, weightOf: (c: T) => number, before: readonly T[] = []): T[] {
   // Sort first so the draw does not depend on the order the database returned.
   const sorted = [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const keyed: Array<{ c: T; key: number }> = [];
@@ -96,7 +111,8 @@ function drawOrder<T extends SurpriseCandidate>(items: readonly T[], n: number, 
   keyed.sort((a, b) => a.key - b.key || (a.c.id < b.c.id ? -1 : 1));
   const drawn = keyed.map((k) => k.c);
   const picked: T[] = [];
-  const categories = new Set<string | null>();
+  // Categories already on the page (the end of the old round) count for variety too.
+  const categories = new Set<string | null>(before.map((c) => c.category));
   for (const c of drawn) {
     if (picked.length >= n) break;
     if (c.category !== null && categories.has(c.category)) continue;
@@ -125,7 +141,7 @@ export function pickSurprise<T extends SurpriseCandidate>(
 ): RoundResult<T> {
   const pool = candidates.filter((c) => weightOf(c) > 0);
   const random = rng(hash(`${seed}:${[...history.exclude].sort().join(",")}:${[...history.onScreen].sort().join(",")}`));
-  return takeEndless(pool, history, count, (items, n) => drawOrder(items, n, random, weightOf));
+  return takeEndless(pool, history, count, (items, n, before) => drawOrder(items, n, random, weightOf, before));
 }
 
 /** «Altre idee»: the next ones in the ranked order, endless like Sorprendimi. */
