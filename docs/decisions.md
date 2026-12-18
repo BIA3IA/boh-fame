@@ -1355,3 +1355,10 @@ limiti sono in `docs/sources.md` («openstreetmap»).
   account, negozio condiviso e contesti separati, prezzi a mano, servizi giù), pagina web e un
   e2e con il server di fixture (`PLACES_TEST_UPSTREAM`, vietata in produzione come
   `IMPORT_TEST_UPSTREAM`).
+
+## Dati di OpenStreetMap tenuti nei negozi (18/12/2026)
+
+Deciso su delega della proprietaria («prendi le risolvi tutte quante»), si può cambiare: nome,
+indirizzo e id OSM dei negozi scelti restano in `stores`, con l'attribuzione «© OpenStreetMap
+contributors» dove si mostrano. Non li ridistribuiamo come database; se mai lo facessimo, con
+licenza ODbL. Dettagli in `docs/sources.md`, «openstreetmap».
