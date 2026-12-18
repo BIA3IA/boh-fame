@@ -232,9 +232,14 @@ export function RecipeDetailPage() {
               ))}
             </ul>
           </details>
+        </section>
+
+        {/* Cost and shopping list: under the ingredients on phones, a full row under both
+            columns on desktop, so neither column runs on alone (docs/design.md, rule 8). */}
+        <div className={styles.buyCol}>
           <CostPanel recipe={r} target={target} choices={choices} />
           <ListActions recipe={r} target={target} choices={choices} />
-        </section>
+        </div>
 
         <section aria-labelledby="steps-title" className={styles.stepsCol}>
           <div className={styles.stepsHead}>
