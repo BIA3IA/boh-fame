@@ -135,26 +135,126 @@
   transform: translateX(3px);
 }
 
-/* "Spesa da finire": one quiet line of links, only when a shopping list was left half done. */
+/*
+ * "Spesa da finire": only when a shopping list was left half done. Each list is a link, and
+ * beside it the recipes it is for, as small cards (photo or drawing, title): the owner wants to
+ * see which dish the shopping is for. The whole card is the title's link (.miniTitle::after).
+ */
 .resume {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+  width: min(100%, 520px);
   margin-top: var(--space-5);
-  font-size: 0.9375rem;
 }
 
 .resumeLabel {
+  margin: 0;
   color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.resumeLists {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.resumeList {
+  display: grid;
+  gap: var(--space-1);
 }
 
 .resumeLink {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  justify-self: start;
+  gap: var(--space-2);
   min-height: var(--tap);
   font-weight: var(--weight-strong);
+}
+
+.minis {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: var(--space-2);
+}
+
+.mini {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 64px;
+  padding: var(--space-2);
+  border-radius: var(--radius-m);
+  border: 1px solid var(--border-soft);
+  background: var(--surface);
+  transition: border-color var(--dur-fast) ease;
+}
+
+.mini:hover {
+  border-color: var(--primary);
+}
+
+.mini:has(.miniTitle:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.miniPicture {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: var(--radius-control);
+}
+
+img.miniPicture {
+  display: block;
+}
+
+.miniTitle {
+  min-width: 0;
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: var(--weight-strong);
+  line-height: 1.25;
+  text-decoration: none;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.miniTitle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.miniTitle:focus-visible {
+  outline: none;
+}
+
+.mini:hover .miniTitle {
+  color: var(--primary);
+}
+
+.miniMore {
+  align-self: center;
+  padding-inline: var(--space-2);
+  color: var(--text-muted);
+  font-size: 0.9375rem;
 }
 
 .today,

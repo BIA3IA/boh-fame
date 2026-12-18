@@ -1206,3 +1206,97 @@ dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un v
   ricetta appena mangiata non dice «Ti era piaciuta», perché il peso la sta trattenendo. Le
   ragioni personali non compaiono in «Altre idee», che non usa i pesi.
 - Se tutte le compatibili sono «non rifarei», «Sorprendimi» lo dice e offre «Altre idee».
+
+## La ricetta di oggi: stagione, feste e i tuoi gusti (18/12/2026)
+
+La proprietaria: «un algoritmo di raccomandazione … basandoci anche sul periodo dell'anno». E
+sulla riga «Spesa da finire»: «se fai vedere questo dai anche vedere accanto la ricetta a cui si
+riferisce».
+
+Prima la ricetta di oggi e le altre idee in home erano un mescolamento del catalogo pubblico con
+il giorno come seed (`apps/web/src/features/home/today.ts`), uguale per tutti e cieco a stagione,
+feste e gusti.
+
+- **Dove**: il punteggio è puro e deterministico in `packages/domain/src/search/recommend.ts`
+  (con i test); l'API è `GET /api/v1/recommendations/today` (contratto in
+  `packages/contracts/src/recommendations.ts`). La home la usa al posto del mescolamento, che è
+  stato tolto.
+- **Candidate**: le ricette pubbliche e pronte, più quelle dell'account collegato. Anche le tue
+  devono essere pronte: una ricetta «da rivedere» non è un'idea per stasera (la richiesta diceva
+  solo «più le tue»).
+- **Pesi**, moltiplicati come in «Sorprendimi»:
+
+  | Segnale | Peso | Ragione sulla card |
+  | --- | --- | --- |
+  | Festa vicina (Natale, Capodanno, Pasqua, Halloween, San Valentino) | ×3 | «Per Natale», «Per Capodanno»… |
+  | Picnic, da aprile a settembre | ×1,5 | «Per un picnic» |
+  | Frutta o verdura di stagione, nessuna fuori stagione | ×1,5 | «Di stagione» |
+  | Frutta o verdura chiaramente fuori stagione | ×0,35 | nessuna |
+  | «Rifarei», preferiti, «così così», appena mangiata, stessa categoria di ieri | i pesi di «Sorprendimi» | «Ti era piaciuta», «Tra i tuoi preferiti», «Qualcosa di diverso da ieri» |
+  | «Non rifarei» | mai | — |
+
+  - **Finestre**, con il giorno a Roma: Natale dal 1° dicembre all'Epifania; Capodanno dal 26
+    dicembre al 1° gennaio; Pasqua da due settimane prima a Pasquetta, con la data calcolata
+    (computus gregoriano, `easterSunday`); Halloween dal 20 al 31 ottobre; San Valentino dal 7 al
+    14 febbraio; picnic da aprile a settembre, con un peso più basso perché la finestra è lunga.
+  - Più feste vicine insieme contano una volta sola: dal 26 dicembre una ricetta di Natale e di
+    Capodanno vale ×3, non ×9, e dice «Per Capodanno», la finestra più stretta.
+  - **Stagione**: un mese è «di stagione», «vicino» (il mese prima o dopo la stagione) o
+    «chiaramente fuori». Contano solo gli ingredienti obbligatori: i facoltativi e le
+    alternative si possono togliere o cambiare, quindi non dicono la stagione del piatto. Basta
+    un ingrediente chiaramente fuori stagione per abbassare la ricetta (le zucchine a dicembre);
+    i mesi vicini e gli ingredienti senza dati sono neutri: **ignoto resta ignoto, mai zero**.
+  - La ragione è una sola: quella del fattore che ha spinto di più (festa ×3, «rifarei» ×2,5,
+    preferita ×1,8, stagione o picnic ×1,5; a parità vince nell'ordine festa, stagione, gusti).
+    «Qualcosa di diverso da ieri» parla solo se non c'è altro, perché trattiene le altre invece
+    di spingere questa. Se niente l'ha spinta, la card non ha la riga: niente frasi di
+    riempimento (`docs/design.md`, regola 14). Le ragioni corrispondono ai fattori usati
+    (spec §13.4).
+- **La tabella delle stagioni** (`season` in `packages/db/seed-data/ingredients.json`, colonna
+  `ingredients.season_months`, migrazione `0009_ingredient-season`): scritta a mano dall'agente,
+  dal calendario comune della frutta e verdura di pieno campo in Italia (centro-nord), senza
+  consultare fonti esterne; per questo `docs/sources.md` non cambia. È volutamente prudente:
+
+  | Ingrediente | Mesi |
+  | --- | --- |
+  | pomodoro, pomodorino, melanzana, peperone, fagiolini | giugno–settembre |
+  | zucchina, basilico | maggio–settembre |
+  | peperoncino fresco | luglio–ottobre |
+  | piselli | aprile–giugno |
+  | zucca | settembre–gennaio |
+  | spinaci | ottobre–aprile |
+  | porro | ottobre–marzo |
+  | arancia | novembre–aprile |
+
+  Restano senza stagione, quindi neutri: patate, cipolle, carote, aglio, sedano, limoni, mele,
+  pere, banane, champignon, lattuga, rucola e le altre erbe. Ci sono tutto l'anno, conservati o
+  di serra, e dire «fuori stagione» sarebbe sbagliato. Il seed di produzione riallinea la
+  tabella a ogni avvio: per cambiarla basta modificare il file. La colonna nuova accetta `null`
+  e la versione precedente la ignora, quindi il ritorno automatico al rilascio precedente
+  funziona.
+- **Estrazione**: si ordinano le candidate per peso (a parità, con uno spareggio che dipende dal
+  seed, così le neutre cambiano ogni giorno). La ricetta di oggi si estrae con i pesi tra le sei
+  migliori; le altre idee tra le migliori, il doppio delle carte da mostrare (diciotto), con la
+  varietà: una per categoria finché si può, contando anche la ricetta di oggi. L'estrazione
+  pesata usa le chiavi di Efraimidis–Spirakis, come «Sorprendimi». Così non escono sempre le
+  stesse, ma le feste vicine sì: con tre ricette di Natale su trentasei, quella di oggi è di
+  Natale circa tre giorni su quattro (contro uno su dodici col caso; estraendo subito tra
+  diciotto sarebbe stato uno su tre, per questo la prima ha un bacino suo). Quelle fuori stagione
+  restano fuori finché ce ne sono abbastanza di migliori.
+- **Nove, non tre**: la richiesta parlava di «tre proposte», ma la home ne mostra nove (la
+  ricetta di oggi e otto nel carosello) e le teniamo. La varietà per categoria vale su tutte e
+  nove, finché le categorie bastano.
+- **Stabilità**: il seed è il giorno a Roma, più l'account quando la classifica è personale. La
+  home è la stessa per tutto il giorno; cambia se cambiano i dati (cucini qualcosa, aggiungi un
+  preferito).
+- **Ospiti**: solo il periodo dell'anno, nessuna ragione personale. Per gli account lo storico e
+  i preferiti si leggono con la stessa query di «Sorprendimi», filtrata per l'account collegato
+  (spostata in `apps/api/src/search/taste.ts`).
+- **Catalogo vuoto**: al posto della ricetta di oggi c'è lo stato vuoto con «Importa una
+  ricetta»; con poche ricette se ne mostrano quante ce ne sono.
+- **Spesa da finire**: accanto a ogni lista lasciata a metà ci sono le sue ricette come piccole
+  card (foto o disegno, titolo, link alla ricetta), al massimo due e poi «e altre N».
+  `ShoppingListSummary` porta `recipes` (id, slug, titolo, foto, categorie) oltre a
+  `recipeTitles`: solo le ricette che chi possiede la lista può ancora aprire, con la foto solo
+  dove la fonte lo permette. Una ricetta cancellata resta solo nel titolo. Nelle liste delle
+  stanze le card mostrano solo ricette pubbliche: chi legge non è l'host.
