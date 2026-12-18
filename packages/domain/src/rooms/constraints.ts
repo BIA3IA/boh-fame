@@ -141,9 +141,11 @@ export function recipeCompatibility(recipe: CompatibilityRecipe, c: RoomConstrai
     let sure: Allergen[];
     const maybe = new Set<Allergen>();
     if (resolved) {
-      const declared = named.declaredFree;
-      sure = [...new Set([...(line.allergens ?? []), ...named.contains])].filter((a) => !declared.includes(a));
-      for (const a of line.allergens ?? []) if (declared.includes(a)) maybe.add(a);
+      // The words of the line only add allergens, never remove one: «olio di arachidi» matched
+      // to the generic «olio di semi» is peanut oil, «burro di arachidi» matched to «burro» has
+      // peanuts too, and «senza glutine» or «senza lattosio» never clear what the catalogue
+      // ingredient has. Their false friends («zucchero semolato») are exceptions in allergens.ts.
+      sure = [...new Set([...(line.allergens ?? []), ...named.contains])];
       for (const a of line.mayContain ?? []) maybe.add(a);
     } else {
       sure = named.contains;
@@ -184,6 +186,10 @@ export function recipeCompatibility(recipe: CompatibilityRecipe, c: RoomConstrai
 
   if (!incompatible) {
     const active = excluded.size > 0 || banned.size > 0 || c.diet !== null;
+    if (active && recipe.lines.length === 0) {
+      unverified = true;
+      notes.push("La ricetta non ha ingredienti da controllare.");
+    }
     if (active && unknownLines > 0) {
       unverified = true;
       notes.push(unknownLines === 1 ? `Un ingrediente non è riconosciuto: «${firstUnknown}».` : `${unknownLines} ingredienti non sono riconosciuti.`);

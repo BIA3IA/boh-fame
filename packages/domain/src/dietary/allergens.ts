@@ -15,13 +15,14 @@ const ALLERGENS = ALLERGEN_KEYS;
  */
 const WORDS: Record<Allergen, ReadonlyArray<string | { word: string; not: readonly string[] }>> = {
   glutine: [
-    { word: "farina", not: ["farina di mais", "farina di riso", "farina di ceci", "farina di mandorle", "farina di cocco", "farina di castagne", "farina di grano saraceno", "farina di lenticchie", "farina di piselli", "farina di tapioca", "farina di patate"] },
-    "farine", "pane", "pan grattato", "pangrattato", "grissin", "cracker", "fette biscottate", "biscott", "savoiard",
-    { word: "pasta", not: ["pasta di mandorle", "pasta di pistacchio", "pasta di nocciole", "pasta di zucchero", "pasta di acciughe", "pasta di sesamo", "pasta di miso", "pasta di riso", "pasta di mais", "pasta di legumi", "pasta di lenticchie", "pasta di ceci"] },
+    { word: "farina", not: ["farina di mais", "farina di riso", "farina di ceci", "farina di mandorle", "farina di cocco", "farina di castagne", "farina di grano saraceno", "farina di lenticchie", "farina di piselli", "farina di tapioca", "farina di patate", "farina di granoturco", "farina di miglio", "farina di quinoa", "farina di sorgo", "farina di teff", "farina di amaranto", "farina di canapa"] },
+    "farine", { word: "pane", not: ["panelle"] }, "pan grattato", "pangrattato", "grissin", "cracker", "fette biscottate", "biscott", "savoiard",
+    { word: "pasta", not: ["pasta gialla", "pasta bianca", "pasta soda", "pasta filata", "pasta di mandorle", "pasta di pistacchio", "pasta di nocciole", "pasta di zucchero", "pasta di acciughe", "pasta di sesamo", "pasta di miso", "pasta di riso", "pasta di mais", "pasta di legumi", "pasta di lenticchie", "pasta di ceci"] },
     "spaghett", "pennette", "penne",
     "fusill", "rigatoni", "paccheri", "tagliatell", "fettuccin", "pappardell", "linguine", "bucatini", "lasagn", "ravioli", "tortellin", "tortelli", "cannelloni",
-    "gnocchi", "orecchiette", "trofie", "maccheroni", "mezze maniche", "ditalini", "conchiglie", "farfalle", "vermicelli", "capellini", "semola", "semolino",
-    { word: "grano", not: ["grano saraceno"] }, "frumento", "orzo", "farro", "segale", "kamut", "couscous", "cous cous", "bulgur", "seitan", "birra", "pizza", "piadin", "sfoglia",
+    "gnocchi", "orecchiette", "trofie", "maccheroni", "mezze maniche", "ditalini", "conchiglie", "farfalle", "vermicelli", "capellini", { word: "semola", not: ["semolato", "semolata"] }, "semolino",
+    { word: "grano", not: ["grano saraceno", "granoturco"] }, "frumento", "orzo", "farro", "segale", "kamut", "couscous", "cous cous", "bulgur", "seitan",
+    { word: "birra", not: ["lievito di birra", "lievito birra"] }, "pizza", "piadin", "sfoglia",
     "pasta brisée", "crostin", "pan di spagna", "pan carré", "panko", "wafer", "amaretti", "malto",
   ],
   crostacei: ["gamber", "scamp", "astice", "aragost", "granchi", "granceol", "mazzancoll", "canocch", "crostace", "frutti di mare"],
@@ -51,9 +52,12 @@ const WORDS: Record<Allergen, ReadonlyArray<string | { word: string; not: readon
   sedano: ["sedano", "sedanino", "sedano rapa"],
   senape: ["senape", "mostarda"],
   sesamo: ["sesamo", "tahin", "gomasio"],
-  solfiti: ["vino", "aceto", "marsala", "porto", "sherry", "spumante", "prosecco", "uvetta", "uva passa", "uva sultanina", "albicocche secche", "solfit"],
+  solfiti: ["vino", { word: "aceto", not: ["acetosella"] }, "marsala", { word: "porto", not: ["portobello"] }, "sherry", "spumante", "prosecco", "uvetta", "uva passa", "uva sultanina", "albicocche secche", "solfit"],
   lupini: ["lupin"],
-  molluschi: ["cozz", "vongol", "calamar", "seppi", "polpo", "polpi", "polipo", "totan", "ostric", "capesant", "cannolicchi", "lumach", "moscardin", "frutti di mare"],
+  molluschi: [
+    "cozz", "vongol", { word: "calamar", not: ["calamarata", "calamarate"] }, "seppi", "polpo", "polpi", "polipo", "totan", "ostric", "capesant", "cannolicchi",
+    { word: "lumach", not: ["lumachine", "lumaconi"] }, "moscardin", "frutti di mare",
+  ],
 };
 
 /** "senza glutine" in the line itself: the allergen is declared absent, but only the cook can be sure. */

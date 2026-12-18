@@ -26,6 +26,12 @@ describe("allergensInName (lines with no catalogue ingredient)", () => {
     expect(has("nuova ricetta")).toEqual([]);
   });
 
+  it("does not mistake common recipe words for allergens", () => {
+    for (const line of ["zucchero semolato", "patate a pasta gialla", "lievito di birra", "calamarata", "lumachine", "farina di granoturco", "panelle", "funghi portobello", "acetosella"]) {
+      expect(has(line), line).toEqual([]);
+    }
+  });
+
   it("an exception does not hide a second, real mention", () => {
     expect(has("latte di cocco e latte intero")).toEqual(["latte"]);
   });

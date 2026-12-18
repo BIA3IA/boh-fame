@@ -1324,9 +1324,18 @@ ricette con quelle cose». È il primo pezzo di §9.7 (restrizioni alimentari) e
   parole della riga («pecorino», «gamberi», «farina» ma non «farina di riso», «noci» ma non «noce
   moscata»; `packages/domain/src/dietary/allergens.ts`). Una parola che tradisce un allergene basta
   per «Contiene». Se non c'è nessuna parola utile, la ricetta resta «da controllare», mai sicura.
-  «Senza glutine» scritto nella riga non rende sicura la ricetta: la porta a «da controllare».
-  Anche le parole della riga di un ingrediente riconosciuto contano («olio di arachidi» per l'olio
-  di semi).
+  «Senza glutine» scritto in una riga non riconosciuta non rende sicura la ricetta: la porta a
+  «da controllare».
+- **Le parole della riga aggiungono, non tolgono mai.** Anche su una riga collegata a un ingrediente
+  del catalogo si leggono le parole, e ogni allergene che nominano si somma a quelli
+  dell'ingrediente: «olio di arachidi» collegato all'olio di semi generico è olio di arachidi
+  (l'allegato II non ha esenzioni per l'olio di arachidi), «burro di arachidi» collegato al burro ha
+  le arachidi. Nessuna parola toglie un allergene dell'ingrediente: «latte di cocco» collegato per
+  errore al latte resta latte, «spaghetti senza glutine» collegati agli spaghetti restano glutine.
+  Meglio una ricetta nascosta per sbaglio che una proposta per sbaglio. I falsi amici più comuni
+  delle ricette sono eccezioni nell'elenco delle parole: «zucchero semolato», «patate a pasta
+  gialla», «lievito di birra», «calamarata», «lumachine», «farina di granoturco», «panelle»,
+  «funghi portobello», «acetosella».
 - **Tre esiti**, gli stessi delle stanze: *contiene* (un ingrediente obbligatorio), *da controllare*
   (un facoltativo o un'alternativa, un «può contenere», un ingrediente ignoto) e *compatibile in base
   ai dati che abbiamo*. Non è una garanzia medica e l'interfaccia non lo dice mai.

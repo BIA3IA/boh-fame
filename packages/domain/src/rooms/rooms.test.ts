@@ -147,6 +147,32 @@ describe("room constraints (spec §9.7, §14.2)", () => {
     }
   });
 
+  it("allergens: the words of a recognised line count, without their false friends", () => {
+    const c = { diet: null, excludedIngredientIds: [], allergens: ["glutine" as const] };
+    for (const [name, text] of [["zucchero", "zucchero semolato"], ["patate", "patate a pasta gialla"], ["lievito di birra fresco", "lievito di birra fresco"]] as const) {
+      expect(recipeCompatibility({ attributes: [], lines: [line(name, { allergens: [], text })] }, c).status, text).toBe("compatible");
+    }
+  });
+
+  it("allergens: the words of a line only add allergens to the catalogue ingredient, never remove one", () => {
+    const peanuts = { diet: null, excludedIngredientIds: [], allergens: ["arachidi" as const] };
+    // The catalogue maps «olio di arachidi» to the generic seed oil: the line's own words still count.
+    const oil = recipeCompatibility({ attributes: [], lines: [line("olio di semi", { ingredientKey: "olio-semi", allergens: [], mayContain: ["arachidi", "soia"], text: "olio di semi olio di arachidi per friggere" })] }, peanuts);
+    expect(oil.status).toBe("incompatible");
+    expect(oil.contains).toEqual(["arachidi"]);
+    const butter = recipeCompatibility({ attributes: [], lines: [line("burro", { allergens: ["latte"], text: "burro 2 cucchiai di burro di arachidi" })] }, peanuts);
+    expect(butter.status).toBe("incompatible");
+    const milk = { diet: null, excludedIngredientIds: [], allergens: ["latte" as const] };
+    expect(recipeCompatibility({ attributes: [], lines: [line("latte", { allergens: ["latte"], text: "latte di cocco" })] }, milk).status).toBe("incompatible");
+    const gluten = { diet: null, excludedIngredientIds: [], allergens: ["glutine" as const] };
+    expect(recipeCompatibility({ attributes: [], lines: [line("spaghetti", { allergens: ["glutine"], text: "spaghetti senza glutine" })] }, gluten).status).toBe("incompatible");
+  });
+
+  it("allergens: a recipe with no ingredients is never 'compatible' with active constraints", () => {
+    expect(recipeCompatibility({ attributes: [], lines: [] }, { diet: null, excludedIngredientIds: [], allergens: ["sesamo"] }).status).toBe("unverified");
+    expect(recipeCompatibility({ attributes: [], lines: [] }, { diet: null, excludedIngredientIds: [] }).status).toBe("compatible");
+  });
+
   it("allergens: unknown stays unknown, never 'compatible'", () => {
     const c = { diet: null, excludedIngredientIds: [], allergens: ["arachidi" as const] };
     // An ingredient whose allergens were never reviewed.
@@ -161,15 +187,17 @@ describe("room constraints (spec §9.7, §14.2)", () => {
     expect(recipeCompatibility({ attributes: [], lines: [line("salsa misteriosa", { ingredientId: null, ingredientKey: null })] }, c).status).toBe("unverified");
   });
 
-  it("allergens: an unrecognised line is read by its words, and 'senza glutine' is only to check", () => {
+  it("allergens: an unrecognised line is read by its words, and 'senza glutine' is at most to check", () => {
     const c = { diet: null, excludedIngredientIds: [], allergens: ["glutine" as const] };
     const unresolved = (name: string) => line(name, { ingredientId: null, ingredientKey: null });
     const r = recipeCompatibility({ attributes: [], lines: [unresolved("pangrattato tostato")] }, c);
     expect(r.status).toBe("incompatible");
     expect(r.contains).toEqual(["glutine"]);
-    // Resolved to plain pasta, but the line says gluten-free: the cook checks the label.
+    // Unrecognised and declared gluten-free: only the cook can check the label.
+    expect(recipeCompatibility({ attributes: [], lines: [unresolved("pasta senza glutine")] }, c).status).toBe("unverified");
+    // Matched to plain pasta: the words never remove what the catalogue ingredient has.
     const gf = recipeCompatibility({ attributes: [], lines: [line("pasta senza glutine", { allergens: ["glutine"] })] }, c);
-    expect(gf.status).toBe("unverified");
+    expect(gf.status).toBe("incompatible");
   });
 
   it("avoided ingredients are recognised by name in unrecognised lines", () => {
