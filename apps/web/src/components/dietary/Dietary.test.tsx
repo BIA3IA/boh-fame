@@ -37,7 +37,7 @@ describe("AllergenChips", () => {
     expect(onChange).toHaveBeenLastCalledWith(["latte"]);
     rerender(<AllergenChips legend="Allergie" value={["latte"]} onChange={onChange} />);
     expect(screen.getByRole("button", { name: /Latte e derivati/ })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("list", { name: "Cosa contano" })).toHaveTextContent("latte, burro, panna, formaggi, yogurt");
+    expect(screen.getByRole("list", { name: "Cosa comprendono" })).toHaveTextContent("latte, burro, panna, formaggi, yogurt");
     fireEvent.click(screen.getByRole("button", { name: /Latte e derivati/ }));
     expect(onChange).toHaveBeenLastCalledWith([]);
   });

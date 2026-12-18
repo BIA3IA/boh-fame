@@ -1,13 +1,15 @@
 import { PERSONAL_WHEEL_MAX, type WheelFillItem, type WheelFillResponse } from "@boh/contracts";
 import { pickWheelIndex } from "@boh/domain";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Sparkles, X } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
+import { DietaryBadge } from "../../components/dietary/Dietary.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { FortuneWheel } from "../../components/wheel/FortuneWheel.tsx";
 import { api } from "../../lib/api.ts";
+import { recipeQuery } from "../../lib/queries.ts";
 import { useAccount } from "../account/account.ts";
 import { SignInHint } from "../account/AccountGate.tsx";
 import f from "../forms.module.css";
@@ -52,6 +54,9 @@ export function PersonalWheelPage() {
   const full = entries.length >= PERSONAL_WHEEL_MAX;
   const turning = spin !== null && settled !== spin.id;
   const winner = spin && settled === spin.id ? (entries[spin.index] ?? null) : null;
+  // The notes were written at fill time: a recipe that won is checked again against today's
+  // allergies (signed in after filling, or a new allergy since), and says so if it contains one.
+  const winnerRecipe = useQuery({ ...recipeQuery(winner?.recipe?.id ?? "none"), enabled: account.status === "signed-in" && Boolean(winner?.recipe), retry: false });
 
   /** Any change to the slices makes the last result stale. */
   const change = (next: PersonalWheelEntry[]) => {
@@ -87,7 +92,9 @@ export function PersonalWheelPage() {
       setFillNote(
         fresh.length === 0
           ? "Non abbiamo altre ricette da proporti: scrivine tu qualcuna."
-          : `Aggiunte ${fresh.length === 1 ? "una ricetta" : `${fresh.length} ricette`}.`,
+          : fresh.length === 1
+            ? "Aggiunta una ricetta."
+            : `Aggiunte ${fresh.length} ricette.`,
       );
     },
   });
@@ -133,6 +140,7 @@ export function PersonalWheelPage() {
                   {winner.label}
                 </h2>
                 {winner.note ? <p className={rooms.tileMeta}>{winner.note}</p> : null}
+                {winner.recipe ? <DietaryBadge check={winnerRecipe.data?.dietary ?? null} /> : null}
                 {winner.recipe ? (
                   <div className={rooms.inline}>
                     <ButtonLink to={`/ricette/${winner.recipe.id}/${winner.recipe.slug}`}>Apri la ricetta</ButtonLink>
@@ -163,13 +171,19 @@ export function PersonalWheelPage() {
                   setError(null);
                 }}
                 placeholder="Kebab, avanzi di ieri…"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? `${inputId}-error` : undefined}
               />
             </div>
             <Button type="submit" variant="secondary" disabled={!text.trim() || full || busy}>
               Aggiungi
             </Button>
           </form>
-          {error ? <p className={f.error}>{error}</p> : null}
+          {error ? (
+            <p id={`${inputId}-error`} className={f.error} role="alert">
+              {error}
+            </p>
+          ) : null}
           {full ? <p className={f.hint}>La ruota è piena: togli qualcosa per aggiungere altro.</p> : null}
 
           {entries.length > 0 ? (

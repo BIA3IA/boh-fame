@@ -24,7 +24,7 @@ export function AllergenChips({ value, onChange, legend }: { value: readonly All
         ))}
       </div>
       {chosen.length > 0 ? (
-        <ul className={styles.covers} aria-label="Cosa contano">
+        <ul className={styles.covers} aria-label="Cosa comprendono">
           {chosen.map((a) => (
             <li key={a}>
               <strong>{capital(ALLERGEN_LABELS[a])}</strong>: {ALLERGEN_HINTS[a]}

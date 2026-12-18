@@ -51,6 +51,7 @@ function DietaryForm() {
       // Cards, proposals and estimates carry the check: read them again.
       void qc.invalidateQueries({ queryKey: queryKeys.recipes });
       void qc.invalidateQueries({ queryKey: queryKeys.search });
+      void qc.invalidateQueries({ queryKey: queryKeys.cookingRecords });
     },
   });
   // Quiet while loading: the page around it is already there.

@@ -17,6 +17,8 @@ export const WHEEL_STORAGE_KEY = "boh.ruota.v1";
 export const WHEEL_LABEL_MAX = 80;
 
 const isText = (v: unknown, max: number): v is string => typeof v === "string" && v.trim().length > 0 && v.length <= max;
+/** Recipe ids go back to the server in «Riempila…»: anything else would make it refuse the request. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Whatever the storage holds, a valid list comes out: bad entries are dropped, never fixed up. */
 export function parseWheel(raw: string | null): PersonalWheelEntry[] {
@@ -30,7 +32,7 @@ export function parseWheel(raw: string | null): PersonalWheelEntry[] {
       if (out.some((e) => e.id === v.id)) continue;
       const entry: PersonalWheelEntry = { id: v.id, label: v.label.trim() };
       const r = v.recipe as Record<string, unknown> | undefined;
-      if (r && typeof r === "object" && isText(r.id, 64) && typeof r.slug === "string" && r.slug.length <= 200) entry.recipe = { id: r.id, slug: r.slug };
+      if (r && typeof r === "object" && typeof r.id === "string" && UUID.test(r.id) && typeof r.slug === "string" && r.slug.length <= 200) entry.recipe = { id: r.id, slug: r.slug };
       if (isText(v.note, 60)) entry.note = v.note;
       out.push(entry);
       if (out.length === PERSONAL_WHEEL_MAX) break;

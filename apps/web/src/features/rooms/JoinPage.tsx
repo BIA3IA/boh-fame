@@ -68,6 +68,8 @@ export function JoinPage() {
   const profile = useQuery({ ...dietaryQuery, enabled: access === "account" });
   const own = profile.data && (profile.data.allergens.length > 0 || profile.data.avoidedIngredients.length > 0) ? profile.data : null;
   const constraints = edited ?? (own ? draftFromProfile(own) : EMPTY_DRAFT);
+  // Until the profile is known, nothing to edit or submit: a draft started now would drop it.
+  const waitingProfile = access === "loading" || (access === "account" && profile.isPending);
   const [nameError, setNameError] = useState<string | null>(null);
   const nameId = useId();
 
@@ -178,11 +180,15 @@ export function JoinPage() {
             </div>
             <details className={styles.disclosure}>
               <summary>Diete o ingredienti da evitare? (facoltativo)</summary>
-              <ConstraintsEditor legend="I tuoi vincoli in questa stanza" value={constraints} onChange={setConstraints} fromProfile={own !== null} />
+              {waitingProfile ? (
+                <p className={f.hint}>Un attimo, prendiamo le tue impostazioni…</p>
+              ) : (
+                <ConstraintsEditor legend="I tuoi vincoli in questa stanza" value={constraints} onChange={setConstraints} fromProfile={own !== null} />
+              )}
             </details>
             {join.error ? <ErrorState error={join.error} /> : null}
             <div>
-              <Button type="submit" size="large" disabled={join.isPending}>
+              <Button type="submit" size="large" disabled={join.isPending || waitingProfile}>
                 {join.isPending ? "Entriamo…" : "Entra nella stanza"}
               </Button>
             </div>

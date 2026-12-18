@@ -44,6 +44,8 @@ function CreateRoom() {
   const access = useAccess();
   const profile = useQuery({ ...dietaryQuery, enabled: access === "account" });
   const own = profile.data && (profile.data.allergens.length > 0 || profile.data.avoidedIngredients.length > 0) ? profile.data : null;
+  // Never create the room before the profile is known: it would start without the allergies.
+  const waitingProfile = access === "loading" || (access === "account" && profile.isPending);
 
   const create = useMutation({
     mutationFn: async () => {
@@ -127,7 +129,7 @@ function CreateRoom() {
         {/* The hint on the left, the button on the right, where the form ends (the owner's choice). */}
         <div className={styles.createFoot}>
           <p className={f.hint}>Riceverai un link da mandare agli altri. Nessuno deve registrarsi: basta un nome.</p>
-          <Button type="submit" size="large" disabled={create.isPending}>
+          <Button type="submit" size="large" disabled={create.isPending || waitingProfile}>
             {create.isPending ? "Un attimo…" : mode === "wheel" ? "Crea la ruota" : "Crea la stanza"}
           </Button>
         </div>
