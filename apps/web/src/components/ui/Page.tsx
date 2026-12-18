@@ -6,7 +6,7 @@ import styles from "./Page.module.css";
  * Page title + lead. The h1 receives focus after client navigation so screen
  * reader users hear where they landed (spec §6.2).
  */
-export function PageHeader({ title, lead, children }: { title: string; lead?: ReactNode; children?: ReactNode }) {
+export function PageHeader({ title, lead, children, actions }: { title: string; lead?: ReactNode; children?: ReactNode; actions?: ReactNode }) {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     document.title = `${title} · Boh, fame.`;
@@ -14,9 +14,19 @@ export function PageHeader({ title, lead, children }: { title: string; lead?: Re
   }, [title]);
   return (
     <header className={styles.header}>
-      <h1 ref={ref} tabIndex={-1} className={styles.title}>
-        <BrandText text={title} />
-      </h1>
+      {actions ? (
+        // A control that belongs to the title (the favourite heart) sits on its line, after it.
+        <div className={styles.titleRow}>
+          <h1 ref={ref} tabIndex={-1} className={styles.title}>
+            <BrandText text={title} />
+          </h1>
+          <div className={styles.titleActions}>{actions}</div>
+        </div>
+      ) : (
+        <h1 ref={ref} tabIndex={-1} className={styles.title}>
+          <BrandText text={title} />
+        </h1>
+      )}
       {lead ? <p className={styles.lead}>{lead}</p> : null}
       {children}
     </header>

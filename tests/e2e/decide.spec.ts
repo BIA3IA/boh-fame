@@ -83,14 +83,16 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
 
   // Cook mode: one step at a time, keyboard, then the explicit "Ho cucinato".
   await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
-  await page.getByRole("link", { name: "Cucina", exact: true }).click();
+  await page.getByRole("link", { name: "Cucina passo passo" }).click();
   await expect(page.getByRole("heading", { name: /^Passo 1 di \d+/ })).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("heading", { name: /^Passo 2 di/ })).toBeVisible();
   const steps = page.getByRole("navigation", { name: "Passaggi" }).getByRole("button");
   await steps.last().click();
   await page.getByRole("button", { name: "Ho finito" }).click();
-  await expect(page.getByRole("heading", { name: "Hai cucinato?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Com'è andata?" })).toBeVisible();
+  // The card takes the place of the steps.
+  await expect(page.getByRole("navigation", { name: "Passaggi" })).toHaveCount(0);
 
   // AC-46: finishing the steps did not touch the pantry.
   const pantryUrl = await page.evaluate(async () => {
@@ -104,7 +106,7 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
   await page.getByLabel(/Togli gli ingredienti usati/).check();
   const amount = page.getByLabel(/Quanto togli di spaghetti/);
   await expect(amount).toHaveValue(/\d/);
-  await page.getByRole("button", { name: "Sì, ho cucinato" }).click();
+  await page.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Buon appetito!" })).toBeVisible();
 
   const after = await page.evaluate(async (u) => (await (await fetch(u)).json()).lots, pantryUrl);
@@ -128,13 +130,13 @@ test("a guest finds proposals, cooks and finishes without saving anything", asyn
   await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
   await expect(page.getByRole("button", { name: "Crea la lista della spesa" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Lista della spesa e preferiti" })).toBeVisible();
-  await page.getByRole("link", { name: "Cucina", exact: true }).click();
+  await page.getByRole("link", { name: "Cucina passo passo" }).click();
   const steps = page.getByRole("navigation", { name: "Passaggi" }).getByRole("button");
   await steps.last().click();
   await page.getByRole("button", { name: "Ho finito" }).click();
   await expect(page.getByRole("heading", { name: "Buon appetito!" })).toBeVisible();
   await expect(page.getByText("Ricetta finita: da ospite non salviamo niente.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sì, ho cucinato" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Salva", exact: true })).toHaveCount(0);
 });
 
 test("AC-29: with zero extras, strict proposals need nothing to buy or confirm", async ({ page }) => {
@@ -203,22 +205,32 @@ test("AC-45: a timer is an end instant and survives a hidden tab and a reload", 
   await page.clock.install();
   await page.goto("/ricette?q=carbonara");
   await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
-  await page.getByRole("link", { name: "Cucina", exact: true }).click();
-  await page.getByLabel(/minuti per un timer tuo/).fill("1");
+  await page.getByRole("link", { name: "Cucina passo passo" }).click();
+  // The step's own clock: minutes, «Avvia», then a round face with the numbers.
+  await page.getByLabel(/inuti per il timer del passo/).fill("1");
   await page.getByRole("button", { name: "Avvia" }).click();
-  const timers = page.getByRole("region", { name: "Timer" });
-  await expect(timers).toContainText(/1:00|0:5\d/);
+  const clock = page.getByRole("region", { name: "Timer del passo" });
+  await expect(clock).toContainText(/1:00|0:5\d/);
+  await expect(clock.getByRole("button", { name: "Pausa" })).toBeVisible();
 
   // The page does not tick while hidden: the remaining time is rebuilt from the clock.
   await page.clock.fastForward("00:40");
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await expect(timers).toContainText(/0:2\d/);
+  await expect(clock).toContainText(/0:2\d/);
 
   await page.reload();
-  await expect(page.getByRole("region", { name: "Timer" })).toContainText(/0:[12]\d/);
+  await expect(page.getByRole("region", { name: "Timer del passo" })).toContainText(/0:[12]\d/);
   await page.clock.fastForward("00:30");
   await expect(page.getByRole("alert").filter({ hasText: "finito" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Timer" })).toContainText("Finito!");
+  await expect(page.getByRole("region", { name: "Timer del passo" })).toContainText("Finito!");
+
+  // «Azzera» takes the clock back to the start; on another step the running timer stays listed.
+  await page.getByRole("region", { name: "Timer del passo" }).getByRole("button", { name: "Azzera" }).click();
+  await expect(page.getByRole("button", { name: "Avvia" })).toBeVisible();
+  await page.getByLabel(/inuti per il timer del passo/).fill("2");
+  await page.getByRole("button", { name: "Avvia" }).click();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("region", { name: "Altri timer" })).toContainText("Passo 1");
 });
 
 test.describe("mobile viewport", () => {

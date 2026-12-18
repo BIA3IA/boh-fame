@@ -8,6 +8,7 @@ import {
   RecipeInput,
   RecipeLimits,
   RecipeListQuery,
+  RecipeVisibilityUpdate,
   type Attribute,
   type Category,
   type DietaryCheck,
@@ -338,13 +339,14 @@ async function requireOwnRecipe(db: Database, id: string, principalId: string) {
  */
 function nextVisibility(row: { sourceKey: string; visibility: RecipeSummary["visibility"] }, requested: OwnRecipeVisibility | undefined): RecipeSummary["visibility"] {
   if (requested === undefined || requested === row.visibility) return row.visibility;
-  if (row.sourceKey !== "own") {
-    throw new AppError(422, "VALIDATION_FAILED", "Le ricette importate restano come sono: pubbliche, con il link all'originale.", {
-      fieldErrors: { visibility: ["Si sceglie solo per le ricette scritte da te."] },
-    });
-  }
+  if (row.sourceKey !== "own") throw importsKeepVisibility();
   return requested;
 }
+
+const importsKeepVisibility = () =>
+  new AppError(422, "VALIDATION_FAILED", "Le ricette importate restano come sono: pubbliche, con il link all'originale.", {
+    fieldErrors: { visibility: ["Si sceglie solo per le ricette scritte da te."] },
+  });
 
 /**
  * A recipe the caller cannot read. A guest's own recipe from before accounts
@@ -506,6 +508,37 @@ export const recipeRoutes = new Hono<AppEnv>()
       });
     });
     return c.json((await loadDetail(db, id, session.principalId))!, 201);
+  })
+  .put("/recipes/:id/visibility", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, RecipeVisibilityUpdate);
+    const { db } = c.get("deps");
+    const own = await requireOwnRecipe(db, id, session.principalId);
+    if (own.sourceKey !== "own") throw importsKeepVisibility();
+    const visibility = body.visibility;
+    await db.transaction(async (tx) => {
+      if (visibility === "public" && own.visibility !== "public") {
+        await lockPublicTitles(tx);
+        const [current] = await tx
+          .select({ title: s.recipeVersions.title })
+          .from(s.recipes)
+          .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+          .where(eq(s.recipes.id, id));
+        const taken = await publicTitleTaken(tx, current?.title ?? "", id);
+        if (taken) throw duplicateTitle(taken);
+      }
+      const [bumped] = await tx
+        .update(s.recipes)
+        .set({ version: sql`${s.recipes.version} + 1`, visibility, updatedAt: sql`now()` })
+        .where(and(eq(s.recipes.id, id), eq(s.recipes.ownerPrincipalId, session.principalId), eq(s.recipes.version, body.expectedVersion)))
+        .returning({ id: s.recipes.id });
+      if (!bumped) {
+        const [cur] = await tx.select({ version: s.recipes.version }).from(s.recipes).where(eq(s.recipes.id, id));
+        throw versionConflict(cur?.version ?? 0);
+      }
+    });
+    return c.json((await loadDetail(db, id, session.principalId))!);
   })
   .delete("/recipes/:id", async (c) => {
     const session = requireAccount(c);

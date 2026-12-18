@@ -186,3 +186,23 @@
 .dot {
   color: var(--accent);
 }
+
+/* The owner's phrases (Phrase): the same colours as «Boh,», in the display face. */
+.phrase {
+  color: var(--primary);
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.phrasePunct {
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+/* On a filled control the colours would vanish: they follow the control's text. */
+[aria-pressed="true"] .phrase,
+[aria-pressed="true"] .phrasePunct {
+  color: inherit;
+}

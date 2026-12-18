@@ -1,9 +1,11 @@
 import type { CookingProgress, CookingTimer, QuoteRecipeInput, RecipeDetail } from "@boh/contracts";
 import { D, formatClock, scaleFactor, stepDurations } from "@boh/domain";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Pause, Play, RotateCcw, Timer } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
@@ -13,6 +15,7 @@ import { type IngredientChoices, IngredientList } from "../recipes/IngredientLis
 import f from "../forms.module.css";
 import { CookedPanel } from "./CookedPanel.tsx";
 import { useBeep, useWakeLock } from "./device.ts";
+import { StepClock } from "./StepClock.tsx";
 import { pauseTimer, resumeTimer, startTimer, timerState, useNow } from "./timers.ts";
 import styles from "./cook.module.css";
 
@@ -84,40 +87,54 @@ function inputFor(r: RecipeDetail, target: string): QuoteRecipeInput {
   };
 }
 
-function Timers({
+/**
+ * Timers of the other steps, still running while you read on: a short row each, with the
+ * way back to their step. The current step's timer is the clock in its card.
+ */
+function OtherTimers({
   timers,
+  steps,
   now,
   onChange,
+  onGo,
 }: {
   timers: CookingTimer[];
+  steps: Array<{ id: string }>;
   now: number;
   onChange: (fn: (t: CookingTimer[]) => CookingTimer[]) => void;
+  onGo: (index: number) => void;
 }) {
   if (timers.length === 0) return null;
   return (
-    <section className={styles.timers} aria-label="Timer">
+    <section className={styles.timers} aria-label="Altri timer">
       <ul>
         {timers.map((t) => {
           const { state, left } = timerState(t, now);
+          const stepIndex = steps.findIndex((s) => s.id === t.stepId);
           return (
             <li key={t.id} className={styles.timer} data-state={state}>
               <span className={styles.timerLabel}>{t.label}</span>
-              <span className={styles.timerClock} aria-live={state === "done" ? "assertive" : "off"}>
-                {state === "done" ? "Finito!" : formatClock(left)}
-              </span>
+              <span className={styles.timerClock}>{state === "done" ? "Finito!" : formatClock(left)}</span>
               <span className={styles.timerActions}>
+                {stepIndex >= 0 ? (
+                  <Button variant="secondary" onClick={() => onGo(stepIndex)}>
+                    Vai al passo {stepIndex + 1}
+                  </Button>
+                ) : null}
                 {state === "running" ? (
                   <Button variant="secondary" onClick={() => onChange((all) => all.map((x) => (x.id === t.id ? pauseTimer(x, Date.now()) : x)))}>
-                    Pausa
+                    <Icon as={Pause} size={18} />
+                    Pausa<span className="visually-hidden"> {t.label}</span>
                   </Button>
                 ) : state === "paused" ? (
                   <Button variant="secondary" onClick={() => onChange((all) => all.map((x) => (x.id === t.id ? resumeTimer(x, Date.now()) : x)))}>
-                    Riprendi
+                    <Icon as={Play} size={18} />
+                    Riprendi<span className="visually-hidden"> {t.label}</span>
                   </Button>
                 ) : null}
-                <Button variant={state === "done" ? "primary" : "secondary"} onClick={() => onChange((all) => all.filter((x) => x.id !== t.id))}>
-                  {state === "done" ? "OK" : "Annulla"}
-                  <span className="visually-hidden"> timer {t.label}</span>
+                <Button variant="secondary" onClick={() => onChange((all) => all.filter((x) => x.id !== t.id))}>
+                  <Icon as={RotateCcw} size={18} />
+                  Azzera<span className="visually-hidden"> {t.label}</span>
                 </Button>
               </span>
             </li>
@@ -147,12 +164,10 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
   const [progress, setProgress] = useProgress(versionId, steps.length);
   const [finished, setFinished] = useState(false);
   const [choices, setChoices] = useState<IngredientChoices>({ alternatives: {}, optionals: [], rounding: {} });
-  const [custom, setCustom] = useState("");
   const wake = useWakeLock();
   const { unlock, beep } = useBeep();
   const fired = useRef(new Set<string>());
   const stepRef = useRef<HTMLHeadingElement>(null);
-  const ids = { custom: useId() };
 
   const original = r.yield.value ?? "1";
   const target = dosi && /^\d{1,5}$/.test(dosi) ? dosi : original;
@@ -187,13 +202,17 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
   const setTimers = (fn: (t: CookingTimer[]) => CookingTimer[]) => progress && setProgress({ ...progress, timers: fn(progress.timers).slice(-10) });
   const addTimer = (label: string, seconds: number) => {
     unlock();
-    setTimers((all) => [...all, startTimer(label, seconds, step?.id ?? null, Date.now())]);
+    // One clock per step: a new start replaces whatever that step had.
+    setTimers((all) => [...all.filter((t) => !step || t.stepId !== step.id), startTimer(label, seconds, step?.id ?? null, Date.now())]);
   };
+  const updateStepTimer = (fn: (t: CookingTimer) => CookingTimer | null) =>
+    setTimers((all) => all.flatMap((t) => (step && t.stepId === step.id ? (fn(t) ?? []) : [t])));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (el.closest("input, textarea, select, [contenteditable]") || e.altKey || e.ctrlKey || e.metaKey) return;
+      // On the «Com'è andata?» card the arrows do not take you back to the steps.
+      if (finished || el.closest("input, textarea, select, [contenteditable]") || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === "ArrowRight") go(index + 1);
       if (e.key === "ArrowLeft") go(index - 1);
     };
@@ -225,9 +244,9 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
   }
   if (!progress) return <Loading />;
 
-  const suggestions = step ? (step.timerSeconds ? [{ seconds: step.timerSeconds, label: formatClock(step.timerSeconds) }] : stepDurations(step.text)) : [];
-  const customMinutes = Number(custom.replace(",", "."));
-  const customValid = custom.trim() !== "" && Number.isFinite(customMinutes) && customMinutes > 0 && customMinutes <= 600;
+  const suggestions = step ? (step.timerSeconds ? [{ seconds: step.timerSeconds, label: step.timerSeconds % 60 === 0 ? `${step.timerSeconds / 60} min` : formatClock(step.timerSeconds) }] : stepDurations(step.text)) : [];
+  const stepTimer = step ? timers.filter((t) => t.stepId === step.id).at(-1) : undefined;
+  const otherTimers = timers.filter((t) => !step || t.stepId !== step.id);
   const last = index === steps.length - 1;
 
   return (
@@ -243,104 +262,108 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
         </Link>
       </header>
 
-      <div className={styles.toolbar}>
-        <label className={styles.check} title={wake.supported ? undefined : "Il browser non lo permette"}>
-          <input type="checkbox" checked={wake.wanted} disabled={!wake.supported} onChange={(e) => wake.setWanted(e.target.checked)} />
-          <span>
-            Schermo sempre acceso
-            {wake.wanted && wake.active ? <span className={styles.on}> · attivo</span> : null}
-            {!wake.supported ? <span className={styles.muted}> · non supportato da questo browser</span> : null}
-          </span>
-        </label>
-        {wake.error ? <p className={f.hint}>{wake.error}</p> : null}
-      </div>
-
-      {done.length > 0 ? (
-        <div className={styles.alarm} role="alert">
-          <span aria-hidden="true">⏰</span> {done.length === 1 ? `Timer «${done[0]!.label}» finito!` : `${done.length} timer finiti!`}
+      {finished ? null : (
+        <>
+        <div className={styles.toolbar}>
+          <label className={styles.check} title={wake.supported ? undefined : "Il browser non lo permette"}>
+            <input type="checkbox" checked={wake.wanted} disabled={!wake.supported} onChange={(e) => wake.setWanted(e.target.checked)} />
+            <span>
+              Schermo sempre acceso
+              {wake.wanted && wake.active ? <span className={styles.on}> · attivo</span> : null}
+              {!wake.supported ? <span className={styles.muted}> · non supportato da questo browser</span> : null}
+            </span>
+          </label>
+          {wake.error ? <p className={f.hint}>{wake.error}</p> : null}
         </div>
-      ) : null}
-      <Timers timers={timers} now={now} onChange={setTimers} />
 
-      {steps.length === 0 ? (
-        <p className={f.hint}>Questa ricetta non ha passaggi inseriti.</p>
-      ) : (
-        <div className={styles.layout}>
-          <nav className={styles.index} aria-label="Passaggi">
-            <ol>
-              {steps.map((s, i) => (
-                <li key={s.id}>
-                  <button type="button" aria-current={i === index ? "step" : undefined} data-done={i < index || undefined} onClick={() => go(i)}>
-                    <span className={styles.indexNum}>{i + 1}</span>
-                    <span className={styles.indexText}>{s.text}</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </nav>
+        {done.length > 0 ? (
+          <div className={styles.alarm} role="alert">
+            <Icon as={Timer} size={24} />
+            {done.length === 1 ? `Timer «${done[0]!.label}» finito!` : `${done.length} timer finiti!`}
+          </div>
+        ) : null}
+        <OtherTimers timers={otherTimers} steps={steps} now={now} onChange={setTimers} onGo={go} />
 
-          <section className={styles.stepCard} aria-labelledby="step-title">
-            <div className={styles.stepBar} aria-hidden="true">
-              <span style={{ width: `${((index + 1) / steps.length) * 100}%` }} />
-            </div>
-            <h2 id="step-title" ref={stepRef} tabIndex={-1} className={styles.stepCount}>
-              Passo {index + 1} di {steps.length}
-              {step?.section ? <span className={styles.section}> · {step.section}</span> : null}
-            </h2>
-            <p className={styles.stepText}>{step?.text}</p>
-            {factor.eq(1) ? null : <p className={f.hint}>Le quantità scritte nei passaggi restano quelle originali.</p>}
+        {steps.length === 0 ? (
+          <p className={f.hint}>Questa ricetta non ha passaggi inseriti.</p>
+        ) : (
+          <div className={styles.layout}>
+            <nav className={styles.index} aria-label="Passaggi">
+              <ol>
+                {steps.map((s, i) => (
+                  <li key={s.id}>
+                    <button type="button" aria-current={i === index ? "step" : undefined} data-done={i < index || undefined} onClick={() => go(i)}>
+                      <span className={styles.indexNum}>{i + 1}</span>
+                      <span className={styles.indexText}>{s.text}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </nav>
 
-            <div className={styles.timerStart}>
-              {suggestions.map((d) => (
-                <Button key={d.label} variant="secondary" onClick={() => addTimer(`Passo ${index + 1} · ${d.label}`, d.seconds)}>
-                  <span aria-hidden="true">⏱</span> Timer {d.label}
+            <section className={styles.stepCard} aria-labelledby="step-title">
+              <div className={styles.stepBar} aria-hidden="true">
+                <span style={{ width: `${((index + 1) / steps.length) * 100}%` }} />
+              </div>
+              <h2 id="step-title" ref={stepRef} tabIndex={-1} className={styles.stepCount}>
+                Passo {index + 1} di {steps.length}
+                {step?.section ? <span className={styles.section}> · {step.section}</span> : null}
+              </h2>
+              <p className={styles.stepText}>{step?.text}</p>
+              {factor.eq(1) ? null : <p className={f.hint}>Le quantità scritte nei passaggi restano quelle originali.</p>}
+
+              {step ? (
+                <StepClock
+                  key={step.id}
+                  stepNumber={index + 1}
+                  timer={stepTimer}
+                  now={now}
+                  suggestions={suggestions}
+                  onStart={addTimer}
+                  onPause={() => updateStepTimer((t) => pauseTimer(t, Date.now()))}
+                  onResume={() => {
+                    unlock();
+                    updateStepTimer((t) => resumeTimer(t, Date.now()));
+                  }}
+                  onReset={() => updateStepTimer(() => null)}
+                />
+              ) : null}
+
+              <div className={styles.nav}>
+                <Button variant="secondary" size="large" onClick={() => go(index - 1)} disabled={index === 0}>
+                  ← Indietro
                 </Button>
-              ))}
-              <form
-                className={styles.customTimer}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!customValid) return;
-                  addTimer(`Passo ${index + 1} · ${custom.trim()} min`, Math.round(customMinutes * 60));
-                  setCustom("");
-                }}
-              >
-                <label htmlFor={ids.custom} className={styles.customLabel}>
-                  {suggestions.length ? "Oppure" : "Timer"}<span className="visually-hidden">: minuti per un timer tuo</span>
-                </label>
-                <input id={ids.custom} className={f.input} inputMode="decimal" placeholder="min" value={custom} onChange={(e) => setCustom(e.target.value)} />
-                <Button type="submit" variant="secondary" disabled={!customValid}>
-                  Avvia
-                </Button>
-              </form>
-            </div>
+                {last ? (
+                  <Button size="large" onClick={() => setFinished(true)}>
+                    Ho finito
+                  </Button>
+                ) : (
+                  <Button size="large" onClick={() => go(index + 1)}>
+                    Avanti →
+                  </Button>
+                )}
+              </div>
+              <p className={styles.keys}>Puoi usare anche le frecce ← → della tastiera.</p>
+            </section>
 
-            <div className={styles.nav}>
-              <Button variant="secondary" size="large" onClick={() => go(index - 1)} disabled={index === 0}>
-                ← Indietro
-              </Button>
-              {last ? (
-                <Button size="large" onClick={() => setFinished(true)}>
-                  Ho finito
-                </Button>
-              ) : (
-                <Button size="large" onClick={() => go(index + 1)}>
-                  Avanti →
-                </Button>
-              )}
-            </div>
-            <p className={styles.keys}>Puoi usare anche le frecce ← → della tastiera.</p>
-          </section>
-
-          <details className={styles.ingredients}>
-            <summary>Ingredienti</summary>
-            <IngredientList lines={r.ingredients} factor={factor} choices={choices} onChange={setChoices} />
-          </details>
-        </div>
+            <details className={styles.ingredients}>
+              <summary>Ingredienti</summary>
+              <IngredientList lines={r.ingredients} factor={factor} choices={choices} onChange={setChoices} />
+            </details>
+          </div>
+        )}
+        </>
       )}
 
       {finished || steps.length === 0 ? (
-        <CookedPanel recipeVersionId={versionId} title={r.title} input={input} servings={servings} />
+        <div className={styles.finish}>
+          {steps.length > 0 ? (
+            <Button variant="secondary" onClick={() => setFinished(false)}>
+              ← Torna ai passaggi
+            </Button>
+          ) : null}
+          <CookedPanel recipeVersionId={versionId} title={r.title} input={input} servings={servings} />
+        </div>
       ) : null}
     </div>
   );
