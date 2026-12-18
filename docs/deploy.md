@@ -18,8 +18,8 @@ Il sito vero gira su Drago Nero, la macchina Oracle di Bianca, definita in `BIA3
   `OIDC_NAME`, …) sono in `group_vars/all/sites.yml` di dragonero. La password del database la genera la
   macchina. `OIDC_CLIENT_SECRET` sta nei segreti sops di dragonero (`dragonero_app_secrets.bohfame`), dove prima
   c'erano `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`, che l'app non legge più e si possono togliere.
-- **Accesso con PocketID**: anche l'istanza di PocketID girerà su Drago Nero (indirizzo pubblico da decidere,
-  per esempio `https://id.bia3ia.com`), con una modifica separata al repo della macchina. Finché `OIDC_ISSUER`,
+- **Accesso con PocketID**: l'istanza è `https://auth.tommasomorganti.com`, ospitata fuori da Drago Nero (sulla
+  macchina non gira niente di PocketID). Finché `OIDC_ISSUER`,
   `OIDC_CLIENT_ID` e `OIDC_CLIENT_SECRET` non ci sono tutte e tre, il sito funziona solo con gli ospiti. Il
   container `app` deve poter raggiungere l'indirizzo dell'issuer (discovery, token e chiavi passano dal server,
   non dal browser). Come creare il client in PocketID: sotto, «Accesso con PocketID».
@@ -70,11 +70,11 @@ L'unico modo di accedere è PocketID, un provider OpenID Connect self-hosted con
 
 | Variabile | Valore |
 | --- | --- |
-| `OIDC_ISSUER` | L'`APP_URL` di PocketID, esatto e senza `/` finale (es. `https://id.bia3ia.com`). Deve essere `https://` in produzione e coincidere con il campo `issuer` di `<issuer>/.well-known/openid-configuration`, altrimenti ogni accesso finisce in «errore» e il log dice `issuer mismatch`. |
+| `OIDC_ISSUER` | L'`APP_URL` di PocketID, esatto e senza `/` finale: `https://auth.tommasomorganti.com`. Deve essere `https://` in produzione e coincidere con il campo `issuer` di `<issuer>/.well-known/openid-configuration`, altrimenti ogni accesso finisce in «errore» e il log dice `issuer mismatch`. |
 | `OIDC_CLIENT_ID` | Il **Client ID** del client in PocketID. |
 | `OIDC_CLIENT_SECRET` | Il **Client secret** (si vede una volta sola). Segreto: mai nel repo, mai in `VITE_*`. |
 | `OIDC_NAME` | Facoltativa: il nome sul pulsante «Accedi con …». Default `PocketID`. |
-| `AUTH_ALLOWED_EMAILS` | Facoltativa: solo questi indirizzi, verificati in PocketID, possono entrare. |
+| `AUTH_ALLOWED_EMAILS` | Facoltativa: solo questi indirizzi, verificati in PocketID, possono entrare. Non basta da sola (README, «Chi entra»): il controllo vero sono i gruppi del client. |
 
 Tutte e tre le prime o nessuna (senza: solo ospiti). Le vecchie `GOOGLE_CLIENT_ID`,
 `GOOGLE_CLIENT_SECRET` e `GOOGLE_OIDC_TEST_ISSUER` non servono più e vengono ignorate.
@@ -82,7 +82,9 @@ Tutte e tre le prime o nessuna (senza: solo ospiti). Le vecchie `GOOGLE_CLIENT_I
 In PocketID: **Administration → OIDC Clients → Add OIDC Client**, client confidenziale, con
 **Callback URL** `https://<BOHFAME_DOMAIN>/api/v1/auth/oidc/callback`. Il percorso dice `oidc`,
 non il nome del provider: era `/api/v1/auth/google/callback` e cambia con questa versione. Poi
-nella scheda **Access** scegli i gruppi ammessi (o **All Users**): senza, non entra nessuno.
+nella scheda **Access** scegli i gruppi ammessi: senza, non entra nessuno. Non **All Users**:
+l'istanza è condivisa e farebbe entrare tutti i suoi utenti. Lascia la firma dei token al default
+(RS256) o a uno degli algoritmi elencati nel README.
 PKCE si può accendere (lo usiamo sempre). Gli ambiti richiesti sono solo `openid email`.
 
 Il primo accesso dopo l'avvio legge il documento di discovery (timeout 10 s) e lo tiene in memoria

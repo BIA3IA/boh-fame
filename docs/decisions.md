@@ -665,9 +665,11 @@ tutto.
   password, e account solo per le persone che invita lei. Con Google chiunque avesse un account
   Google arrivava alla schermata di consenso, la lista degli ammessi andava tenuta in due posti
   (utenti di prova e `AUTH_ALLOWED_EMAILS`) e ogni accesso passava da un servizio esterno. PocketID
-  crea gli utenti solo su invito e limita ogni client a dei gruppi. L'istanza di PocketID girerà su
-  Drago Nero, con una modifica separata al repo della macchina; il suo indirizzo pubblico non è
-  ancora deciso, quindi qui viene tutto dalla configurazione.
+  crea gli utenti solo su invito e limita ogni client a dei gruppi. L'istanza è
+  `https://auth.tommasomorganti.com` (18/12/2026), già ospitata fuori da Drago Nero: sulla
+  macchina non gira niente di PocketID, e qui viene tutto dalla configurazione. Essendo
+  un'istanza condivisa, chi entra lo decide il gruppo scelto nella scheda Access del client,
+  mai «All Users».
 - **Configurazione**: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (tutte o nessuna;
   nessuna = solo ospiti, come prima) e `OIDC_NAME` facoltativa (default «PocketID», il nome sul
   pulsante). Via `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_OIDC_TEST_ISSUER`: i test
@@ -677,16 +679,27 @@ tutto.
   tenuto in memoria. Un errore non resta in memoria (il successivo riprova, l'avvio non dipende da
   PocketID). Il campo `issuer` del documento deve essere identico a `OIDC_ISSUER`, e in produzione
   gli indirizzi devono essere `https://`. Il client resta generico: niente di specifico di PocketID.
-- **Firma dell'ID token**: solo algoritmi asimmetrici, quelli che PocketID sa usare: RS256 (il suo
-  default), RS384, RS512, ES256, ES384, ES512 ed EdDSA (anche nella forma `Ed25519`). Mai `none`
-  né HS*, che si firmerebbero con il segreto del client. Restano i controlli di prima: `iss`,
+- **Firma dell'ID token**: solo algoritmi asimmetrici. PocketID firma con RS256 di default e può
+  usare, per client o dopo una rotazione della chiave, PS256, ES256, ES384, ML-DSA-65 e ML-DSA-87
+  (il suo documento di discovery li elenca tutti); accettiamo questi più il resto delle stesse
+  famiglie (RS384, RS512, PS384, PS512, ES512, EdDSA anche come `Ed25519`, ML-DSA-44), che jose
+  6 e Node 26 verificano. Mai `none` né HS*, che si firmerebbero con il segreto del client. Restano i controlli di prima: `iss`,
   `aud`, scadenza, `azp`, `nonce`.
 - **Email**: PocketID mette `email` ed `email_verified` solo se l'utente ha un indirizzo, ed
   `email_verified` è `false` finché l'amministratore non lo verifica (o non accende «Emails
   verified by default»). Quindi l'email si conserva solo se verificata, altrimenti `null`, e serve
   solo quando c'è `AUTH_ALLOWED_EMAILS`: con l'elenco, senza email verificata l'esito è
   `non-verificato`; senza elenco si entra lo stesso, perché chi entra lo decide già PocketID.
-  `sub` resta obbligatorio.
+  `sub` resta obbligatorio. L'elenco non basta da solo: in PocketID ognuno può di solito
+  cambiare la propria email, e con «Emails verified by default» il nuovo indirizzo risulta
+  verificato. Il controllo vero sono i gruppi del client; l'elenco serve solo con la modifica
+  del proprio account spenta o con la verifica dell'email via link.
+- **Identità legate all'istanza**: `auth_identities` tiene `provider = 'pocketid'` e il `sub`,
+  non l'issuer, e il `sub` è unico solo dentro un'istanza (PocketID usa UUID, quindi una
+  collisione tra istanze è improbabile, ma con altri provider no). Cambiare `OIDC_ISSUER` verso
+  un'altra istanza o un altro provider richiede quindi di cancellare prima le righe `pocketid`
+  di `auth_identities`: gli account restano senza un modo di entrare finché la pulizia per
+  inattività non li toglie. Non lo facciamo in automatico perché oggi non succede.
 - **Niente `prompt=select_account`**: serviva a scegliere tra più account Google; PocketID chiede
   la passkey da sé. Ambiti sempre e solo `openid email`.
 - **Nomi**: le rotte diventano `/auth/oidc/start` e `/auth/oidc/callback` (neutre rispetto al

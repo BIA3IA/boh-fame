@@ -162,7 +162,8 @@ indirizzi di PocketID li leggiamo dal suo documento di discovery
 2. **Create**, poi copia **Client ID** e **Client secret** (il segreto si vede una volta sola).
    Nella scheda **General** puoi accendere **PKCE**: lo mandiamo sempre.
 3. Nella scheda **Access** scegli i gruppi che possono entrare (un client creato dall'interfaccia
-   parte con nessun gruppo: finché non ne scegli uno non entra nessuno), oppure **All Users**.
+   parte con nessun gruppo: finché non ne scegli uno non entra nessuno). **All Users** va bene
+   solo se l'istanza è tua: su un'istanza condivisa farebbe entrare tutti i suoi utenti.
 4. Imposta nell'ambiente dell'API (mai in un file committato, mai in variabili `VITE_*`):
 
    ```sh
@@ -180,17 +181,27 @@ indirizzi di PocketID li leggiamo dal suo documento di discovery
 5. Riavvia l'API. In Impostazioni e nel menu «Altro» compare «Accedi con PocketID».
 
 - **Chi entra** lo decide PocketID: hanno un account solo le persone invitate, e l'accesso al
-  client si limita per gruppi (punto 3). `AUTH_ALLOWED_EMAILS` è un filtro in più, facoltativo:
-  elenco separato da virgole, controllato a ogni accesso. Se c'è, serve un'email **verificata**,
-  e PocketID manda `email_verified: true` solo se l'amministratore ha verificato l'indirizzo
-  dell'utente (o se ha acceso «Emails verified by default» in **Application Configuration →
-  Email**); altrimenti l'esito è «non verificato». Se manca, entra chi PocketID lascia passare,
-  anche senza email.
+  client si limita per gruppi (punto 3). È questo il controllo che conta. `AUTH_ALLOWED_EMAILS`
+  è un filtro in più, facoltativo: elenco separato da virgole, controllato a ogni accesso. Se
+  c'è, serve un'email **verificata**; altrimenti l'esito è «non verificato». Se manca, entra chi
+  PocketID lascia passare, anche senza email.
+- Attenzione con l'elenco: in PocketID di solito ognuno può cambiare la propria email
+  («Allow own account edit»), e con «Emails verified by default» acceso il nuovo indirizzo è
+  subito «verificato». Chi ha un account sull'istanza potrebbe allora mettersi un indirizzo
+  dell'elenco ed entrare (con un account suo: i dati degli altri restano separati). Se usi
+  l'elenco, su PocketID spegni la modifica del proprio account oppure usa la verifica
+  dell'email via link, che tiene in sospeso il cambio finché non si conferma.
 - Conserviamo solo l'identificativo PocketID dell'utente (`sub`) e l'email, se verificata (per
   mostrare «Accesso come …» e per l'elenco ammessi). Niente nome, foto, gruppi o token: chiediamo
   solo gli ambiti `openid email`.
 - L'ID token deve essere firmato con un algoritmo asimmetrico: RS256 (quello di PocketID di
-  default), RS384/512, ES256/384/512 o EdDSA, se in PocketID cambi la chiave di firma.
+  default) o uno degli altri che PocketID può scegliere per client o dopo una rotazione della
+  chiave (PS256, ES256, ES384, ML-DSA-65, ML-DSA-87); accettiamo anche il resto di quelle
+  famiglie (RS384/512, PS384/512, ES512, EdDSA, ML-DSA-44). Mai `none` né HS*.
+- Gli account si riconoscono dal `sub` di PocketID, che è unico solo dentro la stessa istanza.
+  Prima di puntare `OIDC_ISSUER` a un'altra istanza o a un altro provider vanno cancellate le
+  righe `pocketid` di `auth_identities`: un `sub` uguale nell'altra istanza aprirebbe l'account
+  di un'altra persona (vedi `docs/decisions.md`).
 - Un account resta finché lo usi; dopo `ACCOUNT_IDLE_DAYS` giorni senza accessi (default 730,
   due anni) la pulizia giornaliera lo cancella. Ogni browser resta collegato per 90 giorni
   dall'ultima visita. «Esci» chiude solo questo browser; «Cancella account e dati» elimina tutto.
