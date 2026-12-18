@@ -2115,3 +2115,45 @@ La seconda parte di #43 (la prima è il modello con le API, sopra). Scelte prese
   la pagina non poteva scrivere «Mentre eri senza rete Giulia ha tolto la spunta al latte», come
   chiede il §10.3. Nessuna migrazione: la colonna `checked_by_principal_id` c'era già.
 
+
+## Catalogo, passo 1: le colonne (19/12/2026, issue #38)
+
+Il passo 1 del §10 di `docs/algoritmi/alimenti.md`, migrazione `0015_catalog-columns`. Solo
+aggiunte: colonne vuote o con un default, un enum con tre valori in più, una tabella nuova vuota.
+Niente scrive ancora gli stati nuovi (passo 9) e niente li legge (passo 2). Scelte prese nel farlo:
+
+- **La chiave unica vecchia di `unit_conversions` resta**, accanto a quella nuova con la taglia.
+  Il seed della versione precedente fa `ON CONFLICT (ingredient_id, from_unit, from_unit_text,
+  to_unit)`, e Postgres vuole un indice con esattamente quelle colonne: togliendola, il ritorno
+  automatico alla versione precedente fallirebbe al seed. Finché c'è, due conversioni non possono
+  differire solo per la taglia. Si toglie al passo 7 (uova per taglia), quando la versione
+  precedente usa già la chiave nuova. È uno scostamento dal §10, che la voleva dentro la chiave
+  unica già al passo 1.
+- **I reparti nuovi stanno nell'enum del database ma non nei contratti** della spesa: l'API non
+  li accetta e non li scrive ancora, così la versione precedente non ne legge mai uno. Se una riga
+  della spesa ne avesse uno, l'API lo mostra come «altro». Entrano nei contratti col passo 3.
+- **Provenienza dei sinonimi**: la migrazione segna `seed` tutti i sinonimi pubblici di oggi, non
+  solo quelli ancora nel file (una migrazione non legge il file). Va bene così: finora solo il
+  seed scrive sinonimi pubblici, quindi vengono tutti da lì, anche quelli tolti dal file in
+  passato, che il seed del passo 7 cancellerà. I privati diventano `utente`. La colonna resta
+  nullable: un sinonimo scritto da una versione precedente non ha provenienza, il seed lo segna
+  `seed` se è nel file e non tocca mai quelli dell'operatrice.
+- **Tipo del sinonimo** (`kind`): vuoto per tutti, «non classificato». Lo scrive il seed del passo 7.
+- **Valori degli enum**: provenienza e tipo dei sinonimi con le parole del §4.3 (`seed`,
+  `operatore`, `utente`, `wikidata`; `sinonimo`, `plurale`, …); stato dell'alimento (`approved`,
+  `pending`, `merged`), taglia (`small`, `medium`, `large`) e metodo dell'abbinatore (`alias`,
+  `variety`, `fuzzy`, `person`) in inglese come gli altri enum.
+- **Vincoli in più**, oltre al rimando a se stessi: niente genitore di se stessi; «unito» se e
+  solo se c'è il rimando; «accettato dal genitore» solo con un genitore; durata e riferimenti
+  esterni sono oggetti JSON. Le catene e i cerchi si controllano nel codice (§3.6), non con un
+  vincolo.
+- **Un alimento privato sparisce con l'account** di chi lo possiede (`on delete cascade`, come i
+  sinonimi privati). Il passo 9, quando nasceranno davvero, dovrà controllare che nessuna riga di
+  altri lo usi.
+- **Correzioni personali** (`recipe_ingredient_corrections`, §3.4): una per persona e riga, con
+  l'alimento scelto e lo stato della proposta per la coda dell'operatrice (`pending` di default).
+  Puntano alla riga di una revisione: portarle su una revisione nuova sarà compito del codice.
+- **Metodo e versione dell'abbinatore** sulle righe: vuoti per le righe di oggi, nessun riempimento
+  a posteriori. Li scrive l'abbinatore del passo 6.
+- **Non ancora**: le varietà dichiarate (§6.3) e il legame «si compra come uovo» (§5.4), che il §10
+  non mette al passo 1; arriveranno con i passi che li usano.

@@ -733,7 +733,7 @@ sa già ignorare un alimento privato e seguire un rimando.
 | 4 | Catalogo delle unità in `packages/domain/src/units.ts`; il lettore lo usa | codice |
 | 5 | Il corpus, con la parte tenuta da parte, prima dell'abbinatore; i numeri di oggi come punto di partenza | test |
 | 6 | L'abbinatore puro in `packages/domain`; `resolve.ts` lo chiama | codice |
-| 7 | Nello stesso rilascio: catalogo da 126 a circa 400 alimenti, famiglie, plurali, conversioni (uova comprese), sinonimi corretti (4.3), e il seed che cancella i sinonimi `seed` tolti dal file (3.5) | seed |
+| 7 | Nello stesso rilascio: catalogo da 126 a circa 400 alimenti, famiglie, plurali, conversioni (uova comprese), sinonimi corretti (4.3), e il seed che cancella i sinonimi `seed` tolti dal file (3.5). Si toglie la chiave unica vecchia di `unit_conversions`, senza taglia, rimasta al passo 1 per il ritorno indietro (`docs/decisions.md`, «Catalogo, passo 1») | seed |
 | 8 | Il job che rilegge le righe (6.8). Prima un giro di prova che conta soltanto | job |
 | 9 | Coda dell'operatrice: nomi non riconosciuti, sinonimi proposti, doppioni, unione. Da qui in poi si **scrivono** alimenti uniti, privati o in attesa (rilascio N+1 o dopo) | API, web |
 
