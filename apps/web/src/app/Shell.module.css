@@ -76,8 +76,14 @@
   color: var(--text-muted);
   font: inherit;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
   transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+
+/* A section of one page: a link without the chevron, so the same padding on both sides. */
+.sectionLink {
+  padding-inline: 12px;
 }
 
 .sectionButton:hover,
