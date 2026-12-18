@@ -5,9 +5,11 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
+import { PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { progressQuery, recipeQuery } from "../../lib/queries.ts";
+import { GATES, SignInPanel } from "../account/AccountGate.tsx";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import { type IngredientChoices, IngredientList } from "../recipes/IngredientList.tsx";
 import f from "../forms.module.css";
@@ -136,6 +138,15 @@ export function CookPage() {
   if (recipe.isPending) return <Loading />;
   if (recipe.isError) {
     if (recipe.error instanceof ApiError && recipe.error.status === 404) return <NotFoundPage />;
+    // A guest's own recipe from before accounts: it comes back with sign-in.
+    if (recipe.error instanceof ApiError && recipe.error.code === "ACCOUNT_REQUIRED") {
+      return (
+        <>
+          <PageHeader title="Una tua ricetta" />
+          <SignInPanel title={GATES.recipes.title}>{GATES.recipes.text}</SignInPanel>
+        </>
+      );
+    }
     return <ErrorState error={recipe.error} onRetry={() => void recipe.refetch()} />;
   }
   return <Cook key={recipe.data.shownVersion.id} r={recipe.data} dosi={params.get("dosi")} />;

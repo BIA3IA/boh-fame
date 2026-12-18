@@ -15,7 +15,7 @@ const ACCOUNT_ME: Me = {
   preferences: { locale: "it-IT", theme: "system", version: 0 },
 };
 
-function renderAt(path: string, opts: { enabled: boolean; name?: string; me: Me | null }) {
+function renderAt(path: string, opts: { enabled: boolean; name?: string; me: Me | null; routes?: Record<string, () => Response> }) {
   let me = opts.me;
   const calls: Array<{ url: string; method: string }> = [];
   vi.stubGlobal(
@@ -32,6 +32,8 @@ function renderAt(path: string, opts: { enabled: boolean; name?: string; me: Me 
         return new Response(null, { status: 204 });
       }
       if (url.endsWith("/pantries")) return me ? json({ items: [] }) : unauthorized();
+      const extra = Object.entries(opts.routes ?? {}).find(([suffix]) => url.endsWith(suffix));
+      if (extra) return extra[1]();
       return json({}, 404);
     }),
   );
@@ -156,6 +158,16 @@ describe("account-only pages (docs/decisions.md, «Cosa serve l'account»)", () 
     expect(await screen.findByRole("heading", { level: 2, name: "Le liste della spesa sono per chi ha un account" })).toBeInTheDocument();
     expect(screen.getByText(/non è ancora attivo su questo servizio/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Accedi con PocketID" })).toBeNull();
+  });
+
+  it("cooking mode of a guest's own recipe from before accounts offers sign-in, not «Riprova»", async () => {
+    const id = "66666666-6666-4666-8666-666666666666";
+    const accountRequired = () =>
+      new Response(JSON.stringify({ error: { code: "ACCOUNT_REQUIRED", message: "Accedi.", fieldErrors: {}, retryable: false, requestId: "r" } }), { status: 403 });
+    renderAt(`/cucina/${id}`, { enabled: true, me: GUEST_ME, routes: { [`/recipes/${id}`]: accountRequired } });
+    expect(await screen.findByRole("heading", { level: 2, name: "Le tue ricette sono per chi ha un account" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Accedi con PocketID" })).toHaveAttribute("href", `/api/v1/auth/oidc/start?returnTo=${encodeURIComponent(`/cucina/${id}`)}`);
+    expect(screen.queryByRole("button", { name: "Riprova" })).toBeNull();
   });
 
   it("shows the feature itself to an account", async () => {
