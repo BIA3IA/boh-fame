@@ -12,7 +12,7 @@ const R2 = "22222222-2222-4222-8222-222222222222";
 const FILL: WheelFillResponse = {
   personal: false,
   items: [
-    { recipeId: R1, slug: "pasta-al-pesto", title: "Pasta al pesto", category: "primi", reason: "again", dietary: null },
+    { recipeId: R1, slug: "pasta-al-pesto", title: "Pasta al pesto", category: "primi", reason: "Ti era piaciuta", dietary: null },
     { recipeId: R2, slug: "hummus", title: "Hummus", category: "antipasti", reason: null, dietary: { status: "unverified", contains: [], notes: [] } },
   ],
 };
@@ -55,7 +55,7 @@ describe("personal wheel storage", () => {
     expect(parseWheel("{not json")).toEqual([]);
     expect(parseWheel(JSON.stringify({ id: "a" }))).toEqual([]);
     const raw = JSON.stringify([
-      { id: "a", label: " Kebab ", note: "la rifaresti", recipe: { id: R1, slug: "kebab" } },
+      { id: "a", label: " Kebab ", note: "ti era piaciuta", recipe: { id: R1, slug: "kebab" } },
       { id: "a", label: "Doppione" },
       { id: "b", label: "" },
       { id: "c", label: "x".repeat(81) },
@@ -64,7 +64,7 @@ describe("personal wheel storage", () => {
     ]);
     const parsed = parseWheel(raw);
     expect(parsed).toHaveLength(12);
-    expect(parsed[0]).toEqual({ id: "a", label: "Kebab", note: "la rifaresti", recipe: { id: R1, slug: "kebab" } });
+    expect(parsed[0]).toEqual({ id: "a", label: "Kebab", note: "ti era piaciuta", recipe: { id: R1, slug: "kebab" } });
     expect(parsed[1]).toEqual({ id: "d", label: "Sushi" });
   });
 
@@ -112,7 +112,7 @@ describe("«Boh, sceglie la ruota»", () => {
     // «Hummus» was already there by hand: only the pesto joins, with why.
     const legend = screen.getByRole("list", { name: "Piatti sulla ruota" });
     expect(legend).toHaveTextContent("Pasta al pesto");
-    expect(legend).toHaveTextContent("la rifaresti");
+    expect(legend).toHaveTextContent("ti era piaciuta");
     expect(screen.getByText("Aggiunte una ricetta.")).toBeInTheDocument();
 
     vi.useFakeTimers();

@@ -34,7 +34,7 @@ describe("POST /wheel-fill", () => {
     expect(skipped.items.some((i) => body.items.some((b) => b.recipeId === i.recipeId))).toBe(false);
   });
 
-  it("signed in: favourites and «rifarei» first; never «non rifarei», recent dishes or allergens", async () => {
+  it("signed in: Sorprendimi's taste profile; never «non rifarei», allergens or recent dishes", async () => {
     const a = await ctx.account();
     await a.req("PUT", "/me/dietary", { allergens: ["lattosio"] });
     const hummus = await recipe(a, "hummus");
@@ -50,16 +50,22 @@ describe("POST /wheel-fill", () => {
     expect((await a.req("POST", "/cooking-records", { operationId: "wheel-fill-recent-1", recipeVersionId: aglio.shownVersion.id, feedback: "again" })).status).toBe(201);
     now = new Date("2026-12-18T12:00:00Z");
 
-    const body = (await a.req("POST", "/wheel-fill", { count: 12, seed: "mine" })).json as WheelFillResponse;
+    const body = (await a.req("POST", "/wheel-fill", { count: 8, seed: "mine" })).json as WheelFillResponse;
     expect(body.personal).toBe(true);
     const ids = body.items.map((i) => i.recipeId);
-    expect(ids.slice(0, 2).sort()).toEqual([hummus.id, patate.id].sort());
-    expect(body.items.find((i) => i.recipeId === hummus.id)!.reason).toBe("favorite");
-    expect(body.items.find((i) => i.recipeId === patate.id)!.reason).toBe("again");
+    // Sorprendimi's weighted draw: the liked and the saved are likelier, with its own words.
+    expect(ids).toContain(hummus.id);
+    expect(ids).toContain(patate.id);
+    expect(body.items.find((i) => i.recipeId === hummus.id)!.reason).toBe("Tra i tuoi preferiti");
+    expect(body.items.find((i) => i.recipeId === patate.id)!.reason).toBe("Ti era piaciuta");
+    // Never «non rifarei», an allergen, or what was cooked yesterday.
     expect(ids).not.toContain(bruschette.id);
     expect(ids).not.toContain(aglio.id);
     const carbonara = await recipe(a, "carbonara");
     expect(ids).not.toContain(carbonara.id);
     expect(body.items.every((i) => i.dietary?.status !== "incompatible")).toBe(true);
+    // To check against the allergies only after every safe one.
+    const firstToCheck = body.items.findIndex((i) => i.dietary?.status === "unverified");
+    if (firstToCheck >= 0) expect(body.items.slice(firstToCheck).every((i) => i.dietary?.status === "unverified")).toBe(true);
   });
 });

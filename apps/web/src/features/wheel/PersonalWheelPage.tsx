@@ -17,11 +17,10 @@ import { cryptoRandom, fillCount, type PersonalWheelEntry, readWheel, sameLabel,
 
 const newId = () => crypto.randomUUID();
 
+/** Sorprendimi's reason, lower-cased as a note; «da controllare» for the allergies comes first. */
 function noteOf(item: WheelFillItem): string | undefined {
   if (item.dietary?.status === "unverified") return "da controllare";
-  if (item.reason === "again") return "la rifaresti";
-  if (item.reason === "favorite") return "tra i preferiti";
-  return undefined;
+  return item.reason ? item.reason.charAt(0).toLocaleLowerCase("it") + item.reason.slice(1) : undefined;
 }
 
 export const toEntry = (item: WheelFillItem): PersonalWheelEntry => ({
@@ -207,9 +206,9 @@ export function PersonalWheelPage() {
             {fill.error ? <span className={f.error}>{(fill.error as Error).message}</span> : fillNote}
           </p>
           {account.status === "signed-in" ? (
-            <p className={f.hint}>Partiamo da quello che rifaresti e dai preferiti, cambiando tipo di piatto; saltiamo quello che hai cucinato negli ultimi giorni, che non rifaresti o che non mangi.</p>
+            <p className={f.hint}>Come «Sorprendimi»: più spesso quello che ti è piaciuto e i preferiti, tipi di piatto diversi; mai quello che non rifaresti, che non mangi o che hai cucinato oggi, ieri o l'altro ieri.</p>
           ) : (
-            <SignInHint>Con un account la riempiamo partendo da quello che rifaresti e dai preferiti, e saltiamo le tue allergie e i piatti appena cucinati. La ruota resta comunque in questo browser.</SignInHint>
+            <SignInHint>Con un account la riempiamo come «Sorprendimi», dai tuoi gusti, e saltiamo le tue allergie e i piatti appena cucinati. La ruota resta comunque in questo browser.</SignInHint>
           )}
         </section>
       </div>

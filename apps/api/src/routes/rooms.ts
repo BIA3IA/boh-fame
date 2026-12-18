@@ -30,7 +30,7 @@ import {
   type SuggestionsResponse,
 } from "@boh/contracts";
 import { publicRecipeSql, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
-import { pickWheelIndex, recipeCompatibility, RESULT_RULES_VERSION, sameConstraints, WHEEL_MAX_ENTRIES, deriveRoundResults, type EngineResult } from "@boh/domain";
+import { pickWheelIndex, recipeCompatibility, RESULT_RULES_VERSION, sameConstraints, splitByDietary, WHEEL_MAX_ENTRIES, deriveRoundResults, type EngineResult } from "@boh/domain";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
@@ -579,17 +579,15 @@ export const roomRoutes = new Hono<AppEnv>()
     const [compat, cards] = await Promise.all([compatibilityData(db, versionIds), recipeCards(db, versionIds)]);
     const union = aggregateConstraints(members, settings);
     const names = await excludedNames(db, union);
-    let incompatibleCount = 0;
+    const checked = rows.map((r) => ({ r, compatibility: recipeCompatibility(compat.get(r.versionId)!, union, { excludedNames: names }) }));
+    // The shared gate of search, rooms and the wheel: what someone can't eat never comes out.
+    const gate = splitByDietary(checked, (x) => x.compatibility.status);
+    const incompatibleCount = gate.excluded.length;
     const out: Suggestion[] = [];
-    for (const r of rows) {
+    for (const { r, compatibility } of [...gate.propose, ...gate.toCheck]) {
       const card = cards.get(r.versionId);
       const ev = items.get(r.id);
       if (!card || !ev) continue;
-      const compatibility = recipeCompatibility(compat.get(r.versionId)!, union, { excludedNames: names });
-      if (compatibility.status === "incompatible") {
-        incompatibleCount++;
-        continue;
-      }
       out.push({
         recipeId: card.recipeId,
         recipeVersionId: card.recipeVersionId,
@@ -663,7 +661,7 @@ export const roomRoutes = new Hono<AppEnv>()
     const [compat, cards] = await Promise.all([compatibilityData(db, versionIds), recipeCards(db, versionIds)]);
     const names = await excludedNames(db, union);
     const compatibilities = versionIds.map((v) => recipeCompatibility(compat.get(v)!, union, { excludedNames: names }));
-    const refused = versionIds.filter((_, i) => compatibilities[i]!.status === "incompatible").map((v) => cards.get(v)!.title);
+    const refused = splitByDietary(versionIds.keys(), (i) => compatibilities[i]!.status).excluded.map((i) => cards.get(versionIds[i]!)!.title);
     if (refused.length) {
       throw new AppError(422, "VALIDATION_FAILED", `Non va bene per tutti: ${refused.join(", ")}. Toglila dai candidati.`, { fieldErrors: { recipeIds: refused } });
     }

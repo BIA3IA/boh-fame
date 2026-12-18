@@ -1254,7 +1254,9 @@ ricette con quelle cose». È il primo pezzo di §9.7 (restrizioni alimentari) e
 - **Tre esiti**, gli stessi delle stanze: *contiene* (un ingrediente obbligatorio), *da controllare*
   (un facoltativo o un'alternativa, un «può contenere», un ingrediente ignoto) e *compatibile in base
   ai dati che abbiamo*. Non è una garanzia medica e l'interfaccia non lo dice mai.
-- **Dove vale**:
+- **Dove vale**: un solo filtro (`splitByDietary`, `packages/domain/src/dietary/gate.ts`) divide
+  le ricette in proponibili, da controllare ed escluse prima di ogni classifica o estrazione; ogni
+  pagina decide solo cosa fare di quelle da controllare.
   - *Boh, scegli tu* (`/recipe-search`): le ricette che contengono qualcosa sono tolte prima di ogni
     altro filtro (§13.3, passo 2) e non tornano mai per «riempire» lo schermo. Quelle da controllare
     non sono mai proposte sicure: finiscono in «Forse vanno bene» con il motivo. Sopra le proposte una
@@ -1290,17 +1292,28 @@ potrebbe piacermi", e si riempie da sola e poi l'utente può farla girare».
   stanze: lì il server estrae per far vedere a tutti lo stesso risultato, qui guarda solo chi gira.
 - **«Riempila con qualcosa che potrebbe piacermi»** (`POST /wheel-fill`) porta la ruota a 8 idee,
   o a 12 se ne ha già 8 o più, con ricette del catalogo visibile a quella persona, senza quelle
-  già sulla ruota. Il server sceglie (`packages/domain/src/wheel-fill.ts`):
-  - prima le ricette con «Rifarei» e tra i preferiti, poi quelle con una sola delle due, poi le
-    altre; «Così così» e le ricette «da controllare» per le allergie vengono per ultime;
-  - dentro ogni gruppo l'ordine è a caso e le categorie si alternano (un primo, un secondo, un
-    dolce…), così la ruota non si riempie di soli primi;
-  - non entrano mai le ricette «Non rifarei», quelle cucinate negli ultimi 4 giorni e quelle che
-    contengono un'allergia o un cibo che la persona non mangia;
-  - ospiti: catalogo visibile e categorie alternate, senza storico, preferiti né allergie (che
-    richiedono un account). La pagina lo dice con il link per accedere.
-  Accanto a ogni ricetta la ruota scrive il perché: «la rifaresti», «tra i preferiti», «da
-  controllare». Se la ruota si ferma su una ricetta, «Apri la ricetta» porta alla sua pagina.
+  già sulla ruota. **Non ha un punteggio suo**: la proprietaria vuole un solo modo di consigliare
+  in tutta l'app, quindi usa quello di Sorprendimi («Sorprendimi personale e senza fine»), cioè
+  lo stesso profilo dei gusti (`tasteProfile`), gli stessi pesi (`surpriseWeight`) e la stessa
+  estrazione pesata con le categorie alternate (`pickSurprise`). In
+  `packages/domain/src/wheel-fill.ts` si aggiungono solo le regole di una ruota, che a
+  differenza di Sorprendimi ha un numero fisso di posti:
+  - prima il filtro unico per allergie e cibi che non mangi (`splitByDietary`, lo stesso di «Boh,
+    scegli tu» e delle stanze): le ricette che li contengono non entrano mai, quelle «da
+    controllare» entrano solo dopo tutte le sicure, con la nota;
+  - le ricette cucinate oggi, ieri o l'altro ieri (lo stesso «di recente» del profilo) restano
+    fuori: Sorprendimi le rende solo rare perché non finisce mai, la ruota ha al massimo 12
+    posti e la proprietaria ha chiesto di saltarle;
+  - «Non rifarei» non esce mai (peso 0), «Rifarei» e i preferiti escono più spesso, «Così così»
+    meno;
+  - ospiti: estrazione uniforme sul catalogo visibile, con le categorie alternate, senza storico,
+    preferiti né allergie (servono un account). La pagina lo dice, con il link per accedere.
+  Accanto a ogni ricetta la ruota scrive il perché con le parole di Sorprendimi («ti era
+  piaciuta», «tra i tuoi preferiti», «qualcosa di diverso da ieri») o «da controllare». Se la
+  ruota si ferma su una ricetta, «Apri la ricetta» porta alla sua pagina.
+  Una prima versione aveva un ordinamento a fasce tutto suo (prima «rifarei» e preferiti, poi il
+  resto): è stata sostituita prima della revisione, per non avere due modi di consigliare.
 - **Nel menu sta in «Cucina»**, subito dopo «Boh, scegli tu», come «Boh, sceglie la ruota»: è
   l'altro modo di decidere da soli cosa cucinare, non serve un gruppo. La ruota delle stanze resta
-  in «Gruppi» («Boh, ruota della fortuna»), perché lì ognuno mette un piatto e decide la stanza.
+  dentro «Gruppi» («Boh, decidiamo insieme», modo ruota), perché lì ognuno mette un piatto e
+  decide la stanza.

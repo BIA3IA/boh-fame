@@ -6,6 +6,7 @@ import {
   nextRanked,
   pickSurprise,
   rankCandidates,
+  splitByDietary,
   reasonsFor,
   surpriseWeight,
   tasteProfile,
@@ -33,7 +34,8 @@ const TASTE_DAYS = 60;
  * feedback («non rifarei» means never, not for two months), with the main category of the
  * version cooked (first by slug, as on the cards). Only `principalId`'s rows are read.
  */
-async function loadCooked(db: Database, principalId: string, now: Date): Promise<CookedEntry[]> {
+/** The principal's own cooking records for the taste profile (Sorprendimi and the personal wheel). */
+export async function loadCooked(db: Database, principalId: string, now: Date): Promise<CookedEntry[]> {
   const since = new Date(now.getTime() - TASTE_DAYS * 86_400_000);
   const records = await db
     .select({ recipeId: s.cookingRecords.recipeId, versionId: s.cookingRecords.recipeVersionId, feedback: s.cookingRecords.feedback, cookedAt: s.cookingRecords.cookedAt })
@@ -130,15 +132,14 @@ export const searchRoutes = new Hono<AppEnv>()
     type Cand = RankCandidate & { row: BaseRow; why: string[] };
     const strict: Cand[] = [];
     const indicative: Cand[] = [];
-    let dietaryExcludedCount = 0;
-    for (const row of rows) {
-      // Allergies and foods the person doesn't eat come before every other filter (spec §13.3
-      // step 2) and are never relaxed. What we can't verify is at most indicative, never strict.
+    // Allergies and foods the person doesn't eat come before every other filter (spec §13.3
+    // step 2) and are never relaxed: the shared gate of search, rooms and the wheel. What we
+    // can't verify is at most indicative, never strict.
+    const gate = splitByDietary(rows, (row) => extras.dietary.get(row.versionId)?.status);
+    const dietaryExcludedCount = gate.excluded.length;
+    const toCheckRows = new Set(gate.toCheck);
+    for (const row of [...gate.propose, ...gate.toCheck]) {
       const dietary = extras.dietary.get(row.versionId) ?? null;
-      if (dietary?.status === "incompatible") {
-        dietaryExcludedCount++;
-        continue;
-      }
       const ev = items.get(row.id)!;
       const cost = comparable.get(row.id)!;
       const cand: Cand = {
@@ -161,7 +162,7 @@ export const searchRoutes = new Hono<AppEnv>()
         why: [],
       };
       const verdict = classify(cand, options);
-      const toCheck = dietary?.status === "unverified" ? [`Da controllare per le tue allergie: ${dietary.notes.join(" ")}`] : [];
+      const toCheck = dietary && toCheckRows.has(row) ? [`Da controllare per le tue allergie: ${dietary.notes.join(" ")}`] : [];
       if (verdict.kind === "strict" && toCheck.length === 0) strict.push(cand);
       else if (verdict.kind === "strict") indicative.push({ ...cand, why: toCheck });
       else if (verdict.kind === "indicative") indicative.push({ ...cand, why: [...toCheck, ...verdict.why] });

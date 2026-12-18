@@ -26,9 +26,6 @@ function rng(seed: number): () => number {
   };
 }
 
-/** A repeatable random source in [0, 1) from any seed text. */
-export const seededRandom = (seed: string): (() => number) => rng(hash(seed));
-
 export interface SurpriseCandidate {
   id: string;
   /** Main category, for variety among the picks. */

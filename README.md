@@ -109,9 +109,9 @@ Cosa funziona oggi (M0–M6):
   proposte in «Boh, scegli tu», nelle stanze e nella ruota; nel catalogo e nella ricetta hanno
   il badge «Contiene: …» o «Da controllare» quando i dati non bastano.
 - **Boh, sceglie la ruota** (`/ruota`, anche da ospite): una ruota tutta tua, con idee scritte a
-  mano (fino a 12, salvate nel browser) e «Riempila con qualcosa che potrebbe piacermi», che
-  pesca dal catalogo cambiando tipo di piatto; con un account parte da «Rifarei» e preferiti e
-  salta piatti appena cucinati, «Non rifarei» e allergie.
+  mano (fino a 12, salvate nel browser) e «Riempila con qualcosa che potrebbe piacermi», con lo
+  stesso modo di consigliare di Sorprendimi: tipi di piatto diversi e, con un account, più spesso
+  quello che ti è piaciuto e i preferiti, mai «Non rifarei», allergie o piatti appena cucinati.
 - **Decidiamo insieme** (`/gruppi`): stanza con un link d'invito da copiare o condividere,
   ingresso con un nome e senza account, vincoli scritti per quella stanza (dieta, ingredienti da
   evitare) visti dagli altri solo in forma aggregata, condivisione esplicita di ingredienti della

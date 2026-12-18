@@ -25,3 +25,4 @@ export * from "./cooking/timers.ts";
 export * from "./rooms/results.ts";
 export * from "./rooms/constraints.ts";
 export * from "./dietary/allergens.ts";
+export * from "./dietary/gate.ts";

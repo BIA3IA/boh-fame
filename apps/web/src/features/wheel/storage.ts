@@ -9,7 +9,7 @@ export type PersonalWheelEntry = {
   label: string;
   /** Set when the entry came from «Riempila…»: the winner then links to the recipe. */
   recipe?: { id: string; slug: string };
-  /** Why it is there, or a warning: «la rifaresti», «da controllare». */
+  /** Why it is there, or a warning: «ti era piaciuta», «da controllare». */
   note?: string;
 };
 
