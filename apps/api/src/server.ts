@@ -1,6 +1,8 @@
 import { serve } from "@hono/node-server";
 import { createDb } from "@boh/db";
-import { createApp } from "./app.ts";
+import { createApp, defaultTranscriber } from "./app.ts";
+import { TRANSCRIBE_JOB_TYPE, TRANSCRIBE_LEASE_MS, transcribeJobHandler } from "./import/transcript.ts";
+import { JobWorker } from "./jobs/worker.ts";
 import { loadConfig } from "./config.ts";
 import { createJobRuntime } from "./jobs/runtime.ts";
 import { scheduleDailyJobs } from "./jobs/scheduler.ts";
@@ -28,6 +30,23 @@ if (config.IMPORT_TEST_UPSTREAM) {
   log.warn("import fetches go to the test upstream", { upstream: config.IMPORT_TEST_UPSTREAM });
 }
 worker?.start();
+// Transcriptions (TRANSCRIBE_ENABLED) take minutes: a second worker that only takes
+// them, one at a time, with a lease longer than their 10-minute limit, so imports,
+// prices and retention never wait behind a video (docs/algoritmi/import.md §7.4).
+const transcriber = defaultTranscriber(config);
+const stopping = new AbortController();
+const transcribeWorker =
+  worker && transcriber
+    ? new JobWorker({
+        db,
+        handlers: { [TRANSCRIBE_JOB_TYPE]: transcribeJobHandler({ db, client: transcriber, log, signal: stopping.signal }) },
+        leaseMs: TRANSCRIBE_LEASE_MS,
+        pollMs: 2_000,
+        onError: (err, job) => log.error("job_error", { jobId: job?.id ?? null, type: job?.type ?? null, ...errorFields(err) }),
+        log,
+      })
+    : null;
+transcribeWorker?.start();
 const schedule = () =>
   void scheduleDailyJobs(db, config, new Date(), log).catch((err) => log.error("schedule_error", errorFields(err)));
 let scheduler: NodeJS.Timeout | null = null;
@@ -36,15 +55,20 @@ if (worker) {
   scheduler = setInterval(schedule, 10 * 60_000);
   scheduler.unref();
 }
-log.info("jobs", { worker: !!worker, retention: config.RETENTION_ENABLED, providerRefresh: config.PROVIDER_REFRESH_ENABLED });
+log.info("jobs", { worker: !!worker, retention: config.RETENTION_ENABLED, providerRefresh: config.PROVIDER_REFRESH_ENABLED, transcribe: !!transcribeWorker });
 
-const server = serve({ fetch: app.fetch, port: config.PORT, hostname: "0.0.0.0" }, (info) => {
+// A video upload arrives at the phone's pace (up to 100 MB): with the feature on, a
+// request may take up to 15 minutes instead of Node's default 5.
+const serverOptions = config.TRANSCRIBE_ENABLED ? { requestTimeout: 15 * 60_000 } : {};
+const server = serve({ fetch: app.fetch, port: config.PORT, hostname: "0.0.0.0", serverOptions }, (info) => {
   log.info("listening", { port: info.port, demoMode: config.DEMO_MODE, trustProxy: config.TRUST_PROXY });
 });
 
 const shutdown = () => {
   if (scheduler) clearInterval(scheduler);
-  void (worker?.stop() ?? Promise.resolve()).finally(() => server.close(() => void close().finally(() => process.exit(0))));
+  // A transcription in progress goes back to the queue now, not after its 15-minute lease.
+  stopping.abort();
+  void Promise.all([worker?.stop(), transcribeWorker?.stop()]).finally(() => server.close(() => void close().finally(() => process.exit(0))));
 };
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

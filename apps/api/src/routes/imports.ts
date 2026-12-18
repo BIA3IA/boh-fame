@@ -32,7 +32,8 @@ import { IMPORT_MESSAGES } from "../import/messages.ts";
 import { parseTargetUrl, SafeFetchError, validateTarget } from "../import/safe-fetch.ts";
 import { normalizeTikTokInput, TIKTOK_SOURCE_KEY } from "../import/tiktok.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
-import type { AppEnv } from "../http/env.ts";
+import type { AppEnv, Deps } from "../http/env.ts";
+import { type DraftRow, readTranscription, requireDraft, TRANSCRIPT_MESSAGES, videoState } from "../import/transcript.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
@@ -160,19 +161,10 @@ function etagOf(body: unknown): string {
   return `"${createHash("sha256").update(JSON.stringify(body)).digest("base64url").slice(0, 27)}"`;
 }
 
-async function requireDraft(db: Database, id: string, principalId: string) {
-  const [row] = await db
-    .select({ draft: s.recipeDrafts, source: s.recipeSources, batchId: s.importItems.batchId })
-    .from(s.recipeDrafts)
-    .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipeDrafts.sourceId))
-    .leftJoin(s.importItems, eq(s.importItems.id, s.recipeDrafts.importItemId))
-    .where(and(eq(s.recipeDrafts.id, id), eq(s.recipeDrafts.ownerPrincipalId, principalId)));
-  if (!row) throw notFound();
-  return row;
-}
-
-function toDraft(row: Awaited<ReturnType<typeof requireDraft>>): RecipeDraft {
+/** The review page's view of a draft; video upload and transcript only when the feature is on. */
+export async function draftView(deps: Deps, row: DraftRow, principalId: string): Promise<RecipeDraft> {
   const d = row.draft;
+  const video = await videoState(deps.db, deps.config, row, principalId, deps.now?.() ?? new Date());
   return {
     id: d.id,
     version: d.version,
@@ -190,11 +182,12 @@ function toDraft(row: Awaited<ReturnType<typeof requireDraft>>): RecipeDraft {
     importedAt: d.createdAt.toISOString(),
     batchId: row.batchId ?? null,
     video: (d.extracted as { video?: RecipeDraft["video"] }).video ?? null,
+    ...video,
   };
 }
 
 /** The public recipe for a source page, if someone already saved it (recipes_public_url_uq). */
-async function publicRecipeForUrl(db: Database | Tx, canonicalUrl: string): Promise<DuplicateRecipeDetails | null> {
+export async function publicRecipeForUrl(db: Database | Tx, canonicalUrl: string): Promise<DuplicateRecipeDetails | null> {
   const [row] = await db
     .select({ recipeId: s.recipes.id, title: s.recipeVersions.title })
     .from(s.recipes)
@@ -203,7 +196,7 @@ async function publicRecipeForUrl(db: Database | Tx, canonicalUrl: string): Prom
   return row ?? null;
 }
 
-const inCatalog = (d: DuplicateRecipeDetails) => duplicateRecipe(d, `C'è già: «${d.title}» è nel catalogo, importata da qualcun altro.`);
+export const inCatalog = (d: DuplicateRecipeDetails) => duplicateRecipe(d, `C'è già: «${d.title}» è nel catalogo, importata da qualcun altro.`);
 
 /** A concurrent import of the same page won the unique index: same answer as finding it first. */
 function isPublicUrlConflict(err: unknown): boolean {
@@ -214,7 +207,7 @@ function isPublicUrlConflict(err: unknown): boolean {
   return false;
 }
 
-async function ownsRecipe(db: Database, recipeId: string, principalId: string): Promise<boolean> {
+export async function ownsRecipe(db: Database, recipeId: string, principalId: string): Promise<boolean> {
   const [row] = await db.select({ id: s.recipes.id }).from(s.recipes).where(and(eq(s.recipes.id, recipeId), eq(s.recipes.ownerPrincipalId, principalId)));
   return !!row;
 }
@@ -226,7 +219,7 @@ function markInCatalog(db: Database | Tx, itemId: string, recipeId: string) {
     .where(eq(s.importItems.id, itemId));
 }
 
-const committedAlready = () => new AppError(409, "VERSION_CONFLICT", "Questa bozza è già stata salvata tra le tue ricette.");
+export const committedAlready = () => new AppError(409, "VERSION_CONFLICT", "Questa bozza è già stata salvata tra le tue ricette.");
 
 export const importRoutes = new Hono<AppEnv>()
   .get("/recipe-imports/selections", async (c) => {
@@ -449,7 +442,7 @@ export const importRoutes = new Hono<AppEnv>()
     const session = requireAccount(c);
     const row = await requireDraft(c.get("deps").db, uuidParam(c, "id"), session.principalId);
     c.header("Cache-Control", "private, no-store");
-    return c.json(toDraft(row));
+    return c.json(await draftView(c.get("deps"), row, session.principalId));
   })
   .patch("/recipe-drafts/:id", async (c) => {
     const session = requireAccount(c);
@@ -464,7 +457,7 @@ export const importRoutes = new Hono<AppEnv>()
       .where(and(eq(s.recipeDrafts.id, id), eq(s.recipeDrafts.version, body.expectedVersion), eq(s.recipeDrafts.status, "ready")))
       .returning({ id: s.recipeDrafts.id });
     if (!updated) throw versionConflict(row.draft.version);
-    return c.json(toDraft(await requireDraft(db, id, session.principalId)));
+    return c.json(await draftView(c.get("deps"), await requireDraft(db, id, session.principalId), session.principalId));
   })
   .post("/recipe-drafts/:id/commit", async (c) => {
     const session = requireAccount(c);
@@ -495,6 +488,12 @@ export const importRoutes = new Hono<AppEnv>()
         }
         if (draft.status !== "ready") throw committedAlready();
         if (draft.version !== body.expectedVersion) throw versionConflict(draft.version);
+        // A number heard in the video is never confirmed by itself (decision 11): the owner ticks «Ho controllato».
+        const heard = readTranscription(draft.transcription);
+        const usedHeard = heard?.status === "applied";
+        if (usedHeard && heard.needsCheck && !body.heardChecked) {
+          throw new AppError(422, "VALIDATION_FAILED", TRANSCRIPT_MESSAGES.checkFirst, { fieldErrors: { heardChecked: [TRANSCRIPT_MESSAGES.checkFirst] } });
+        }
 
         const input = RecipeInput.parse(body.recipe);
         const extractedProv = (draft.extracted as { provenance?: { fetchedAt?: string; adapter?: string; adapterVersion?: string; extraction?: string } }).provenance ?? {};
@@ -511,6 +510,10 @@ export const importRoutes = new Hono<AppEnv>()
           importedAt: new Date().toISOString(),
           sourceContentHash: draft.sourceContentHash,
           draftId: draft.id,
+          // Words heard in the video: engine and length only, never the transcript (decision 10).
+          ...(usedHeard && heard.engine
+            ? { transcript: { engine: heard.engine.name, version: heard.engine.version, model: heard.engine.model, seconds: heard.engine.audioSeconds } }
+            : {}),
         };
 
         // Dedupe by canonical URL in the owner's scope (AC-08): an existing recipe gets a new revision.

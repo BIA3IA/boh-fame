@@ -11,7 +11,7 @@ import {
 } from "@boh/contracts";
 import { deriveTotalMinutes, formatQuantityIt, ingredientsToText, parseIngredientsText, parseStepsText, parseYield, stepsToText } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useId, useMemo, useRef, useState } from "react";
+import { type FormEvent, type MutableRefObject, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Select } from "../../components/ui/Select.tsx";
@@ -203,6 +203,12 @@ function Preview({ state, setPicks }: { state: FormState; setPicks: (p: Record<s
   );
 }
 
+/** What a page around the form may do with it: read it as it is now, add ingredient lines. */
+export interface RecipeFormControl {
+  current(): RecipeInput;
+  appendIngredients(lines: string[]): void;
+}
+
 export interface RecipeFormProps {
   initial: FormState;
   submitLabel: string;
@@ -219,10 +225,35 @@ export interface RecipeFormProps {
   duplicateHint?: string;
   /** What an import guessed about its tags, said next to them. */
   tagHints?: TagHints;
+  /** Filled by the form on every render (import review: the words heard in a video). */
+  control?: MutableRefObject<RecipeFormControl | null>;
+  /** Shown just above the buttons (e.g. «Ho controllato…»). */
+  beforeActions?: ReactNode;
 }
 
-export function RecipeForm({ initial, submitLabel, pendingLabel = "Salvo…", onSave, secondary, notice, conflictMessage, visibility, duplicateHint, tagHints }: RecipeFormProps) {
+export function RecipeForm({
+  initial,
+  submitLabel,
+  pendingLabel = "Salvo…",
+  onSave,
+  secondary,
+  notice,
+  conflictMessage,
+  visibility,
+  duplicateHint,
+  tagHints,
+  control,
+  beforeActions,
+}: RecipeFormProps) {
   const [state, setState] = useState(initial);
+  useEffect(() => {
+    if (!control) return;
+    control.current = {
+      current: () => toInput(state),
+      appendIngredients: (lines) =>
+        setState((s) => ({ ...s, ingredientsText: [s.ingredientsText.trimEnd(), ...lines].filter(Boolean).join("\n") })),
+    };
+  });
   const navigate = useNavigate();
   const qc = useQueryClient();
   const ids = { title: useId(), desc: useId(), yieldId: useId(), ingredients: useId(), steps: useId(), help: useId(), tags: useId() };
@@ -375,6 +406,7 @@ export function RecipeForm({ initial, submitLabel, pendingLabel = "Salvo…", on
           <p className={f.error}>Qualcosa è andato storto. Riprova: il testo che hai scritto resta qui.</p>
         </div>
       ) : null}
+      {beforeActions}
       <div className={f.actions}>
         <Button type="submit" disabled={busy}>
           {save.isPending ? pendingLabel : submitLabel}

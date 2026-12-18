@@ -101,6 +101,16 @@ const EnvSchema = z.object({
    * when set AND the source allows it (sendToAIAllowed). Server-side only.
    */
   ANTHROPIC_API_KEY: z.string().trim().min(1).optional(),
+  /**
+   * «Aggiungi il video» on TikTok drafts (docs/algoritmi/import.md §7): the video goes to
+   * the `transcriber` service, whisper.cpp hears the recipe. Off by default; on only after
+   * the measurement on Drago Nero. Off, the review page shows nothing of it.
+   */
+  TRANSCRIBE_ENABLED: bool.default(false),
+  /** The transcriber on the internal network, e.g. http://transcriber:3000. Required when enabled. */
+  TRANSCRIBER_URL: z.url({ protocol: /^https?$/ }).optional(),
+  /** Shared secret with the transcriber (same value there). Required when enabled. Never logged. */
+  TRANSCRIBER_TOKEN: z.string().min(32, "TRANSCRIBER_TOKEN: almeno 32 caratteri").optional(),
   /** Built web app to serve from the same origin (production). */
   WEB_DIST_DIR: z.string().optional(),
 });
@@ -131,6 +141,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   }
   if (cfg.NODE_ENV === "production" && cfg.PLACES_TEST_UPSTREAM) {
     throw new Error("PLACES_TEST_UPSTREAM è solo per i test e non può essere usata in produzione");
+  }
+  if (cfg.TRANSCRIBE_ENABLED && (!cfg.TRANSCRIBER_URL || !cfg.TRANSCRIBER_TOKEN)) {
+    throw new Error("Con TRANSCRIBE_ENABLED=true servono TRANSCRIBER_URL e TRANSCRIBER_TOKEN");
   }
   const oidcSet = [cfg.OIDC_ISSUER, cfg.OIDC_CLIENT_ID, cfg.OIDC_CLIENT_SECRET].filter(Boolean).length;
   if (oidcSet !== 0 && oidcSet !== 3) {

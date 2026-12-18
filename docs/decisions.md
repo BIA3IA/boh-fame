@@ -1760,4 +1760,83 @@ artificiale, su Drago Bianco: `small` impiega 32 s con 2 thread (60 s con 1), us
 12 dati della ricetta; `large-v3-turbo` q5_0 scrive quasi senza errori ma è 3,5 volte più lento.
 I numeri sono nel §8 del documento.
 
+## La voce dei video TikTok (18/12/2026)
+
+Prima parte del progetto dell'import (PR #60, `docs/algoritmi/import.md` §7 e §12, decisioni 8–11 e
+15): la ricetta detta a voce in un video TikTok. L'import di tanti link, il segnalibro e l'AI che
+legge le pagine arrivano dopo. Come funziona: «Aggiungi il video» nella revisione di una bozza
+TikTok, il video salvato dal telefono va al servizio `transcriber`, che tiene solo l'audio e cancella
+il video, whisper.cpp (`small`, 1 thread) ascolta in un job, e dopo «È questo video?» le parole
+riempiono i campi vuoti. **Spenta** (`TRANSCRIBE_ENABLED=false`) finché la prova non è rifatta su
+Drago Nero (decisione 9): spenta, la pagina e l'API sono quelle di prima.
+
+Scostamenti dal documento:
+
+- **Un'immagine sola.** Il §7.4 prevedeva un'immagine a parte per `transcriber`. È invece la stessa
+  `boh-fame`, avviata con il comando `transcriber` (`deploy/entrypoint.sh`): il comando di deploy
+  di Drago Nero accetta un solo archivio e solo l'immagine `boh-fame`, e così resta com'è (§7.8: alla
+  macchina serve solo il servizio nel compose e il limite di nginx sulla rotta del video).
+  whisper.cpp e ffmpeg si compilano incrociati in uno stage che gira sulla piattaforma del builder,
+  come lo stage di build: l'immagine arm64 si fa ancora senza emulazione. Il prezzo è il peso:
+  l'immagine cresce di circa 500 MB (il modello è 488 MB), anche per `app`, che non li usa, e
+  l'archivio di ogni deploy passa a circa 540 MB compressi.
+- **ffmpeg compilato da noi, non quello di Debian.** Quello di Debian porta con sé un centinaio di
+  librerie (codec video, rete, dispositivi). Il nostro (9.1, sha256 fissato) legge solo MP4/MOV e
+  WebM/MKV, decodifica solo l'audio (AAC, MP3, Opus, Vorbis, FLAC, ALAC, PCM), scrive solo WAV e
+  conosce solo il protocollo `file`: meno codice davanti a file che arrivano da fuori.
+- **La trascrizione ha una colonna sua**, `recipe_drafts.transcription`, invece di
+  `extracted.transcript`: ha uno stato (in coda, in ascolto, pronta, usata, scartata, non riuscita)
+  che cambia mentre la bozza è aperta, mentre `extracted` è quello che ha dato la fonte. Se ne va
+  con la bozza, come previsto.
+- **I 10 video al giorno** si contano in una tabella `video_uploads` (account, bozza, ora): i video
+  rifiutati non contano, una bozza cancellata non azzera il conto. Le righe si cancellano dopo 2
+  giorni con la pulizia giornaliera.
+- **I campi già scritti.** Le parole si uniscono al modulo com'è in quel momento, anche con le
+  modifiche non ancora salvate, e riempiono solo i campi vuoti. Per un campo già scritto non
+  compare una proposta accanto: il testo sentito si legge in «Cosa abbiamo sentito». Per gli
+  ingredienti valgono «Forse manca» e le dosi diverse del §7.3.
+- **I consigli** vanno nella descrizione breve, se è vuota: la ricetta non ha un campo note.
+- **«Ho controllato dosi e tempi sentiti nel video».** Un numero sentito non diventa mai
+  `confirmed` da solo (decisione 11): oltre allo stato `inferred` e alla nota «Sentito nel video»,
+  per salvare una bozza con numeri sentiti serve questa spunta. Senza, l'API risponde 422.
+- **Un WebM senza durata.** I WebM registrati da un browser non scrivono la durata
+  nell'intestazione: allora si misura l'audio estratto, estraendo un secondo in più del limite per
+  riconoscere un video troppo lungo.
+- **Richieste lunghe.** Con la funzione accesa il server accetta richieste fino a 15 minuti, per i
+  caricamenti lenti da telefono; spenta, i tempi sono quelli di prima.
+- **Tentativi di caricamento.** I video rifiutati non contano nei 10 al giorno, ma ognuno costa un
+  trasferimento e un `ffprobe`: i tentativi sono al massimo 20 l'ora per persona (`429`).
+- **Spenta dopo l'uso.** Se la funzione si spegne quando una bozza ha già usato le parole del video,
+  la revisione mostra ancora cosa è stato usato e la spunta «Ho controllato», che resta
+  obbligatoria: i numeri sentiti sono già nel modulo.
+- **10 audio in attesa e 20 minuti per ascoltarne uno**, non 30 e 10 come nel §7.2: la misura su
+  Drago Nero (sotto) dà circa 3 secondi d'ascolto per secondo di video con 1 thread. Un video di
+  3 minuti ne chiede circa 9 e mezzo a macchina scarica, troppo vicino ai 10; e 30 audio da 3
+  minuti supererebbero le 2 ore, con gli ultimi cancellati prima del loro turno. Con 10 si sta
+  sotto i 95 minuti. Deciso su delega della proprietaria, 18/12/2026, si può cambiare.
+- **Scartare una bozza.** Non c'è ancora un modo di scartarla: l'audio di una bozza lasciata lì si
+  cancella con la pulizia oraria (al massimo 2 ore). Cancellando l'account, l'app chiede subito al
+  transcriber di cancellare l'audio in attesa.
+
+Prova dell'immagine, il 18/12/2026 su Drago Bianco: l'immagine amd64 con gli strumenti veri ha
+ascoltato gli 11 secondi del campione `samples/jfk.wav` di whisper.cpp (dal tarball fissato),
+messo in un WebM e in un MP4 dal Chromium di Playwright, in circa 12 secondi a 1 thread, con 780 MB
+di memoria al picco e la cartella di lavoro vuota alla fine. L'immagine arm64 si costruisce, ma qui
+non si può avviare: va provata su Drago Nero prima di accendere la funzione (decisione 9).
+
+Misura su Drago Nero, il 18/12/2026 alle 22 (arm64, macchina quasi ferma, i siti accesi): l'immagine
+arm64 di questa PR, `whisper-cli` con il modello `small`, un audio sintetico di 45 secondi (una
+ricetta inventata di 111 parole letta da espeak-ng, voce italiana, 16 kHz mono), con i limiti del
+servizio (`--cpus 1`, `cpu_shares 256`, 1536 MB):
+
+| Thread (e CPU) | Tempo | Memoria al picco |
+|---|---|---|
+| 1 | 141 s (3,1 volte l'audio) | 821 MB |
+| 2 | 84 s (1,9 volte) | 800 MB |
+
+Tutti i 9 numeri della ricetta (persone, grammi, pezzi, cucchiai, minuti) sono usciti giusti. Gli
+errori sono su parole che la voce sintetica pronuncia male: «daio» per «d'aglio», «al vento» per
+«al dente», «acruido» per «a crudo». Una voce vera dovrebbe andare meglio, la musica di sottofondo
+peggio. Resta 1 thread: il secondo processore serve ai siti.
+
   Le frasi inglesi hanno `lang="en"`, così i lettori di schermo le pronunciano in inglese.
