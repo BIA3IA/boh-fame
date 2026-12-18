@@ -932,3 +932,8 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
 - **Ora**: un solo riquadro «I tuoi vincoli» con il riepilogo, «Cambia filtri» e le scorciatoie.
   Quello che manca (negozio, dispensa) è una pastiglia «+ Scegli un negozio» dentro il
   riepilogo. «Altre idee», «Sorprendimi» e «Ricomincia» stanno accanto al titolo «Le proposte».
+
+## «boh» del wordmark in melanzana (18/12/2026)
+
+- Nella barra in alto «boh» era dello stesso colore di «fame». La proprietaria lo vuole viola: ora
+  usa `--primary` (lilla sul tema scuro, viola sul chiaro), con la virgola e il punto arancioni.

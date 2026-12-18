@@ -31,11 +31,12 @@ export function LogoMark({ className, motion = "loop", size = 44 }: { className?
   );
 }
 
-/** Wordmark "boh, fame." in lower case (spec §6.1), with the orange comma. */
+/** Wordmark "boh, fame." in lower case (spec §6.1): "boh" in aubergine, the orange comma. */
 export function Wordmark({ className }: { className?: string }) {
   return (
     <span className={[styles.wordmark, className].filter(Boolean).join(" ")}>
-      boh<span className={styles.comma}>,</span> fame<span className={styles.dot}>.</span>
+      <span className={styles.boh}>boh</span>
+      <span className={styles.comma}>,</span> fame<span className={styles.dot}>.</span>
     </span>
   );
 }
