@@ -46,6 +46,7 @@ export function readTranscription(raw: unknown): StoredTranscription | null {
 }
 
 export const TRANSCRIPT_MESSAGES = {
+  interrupted: "Il caricamento si è interrotto prima della fine. Riprova.",
   tooLarge: "Il video è più grande di 100 MB: salvalo in una qualità più bassa, o accorcialo, e riprova.",
   unsupported: "Non riusciamo a leggere questo file: carica il video così come l'hai salvato (MP4, MOV o WebM).",
   noAudio: "Questo video non ha l'audio: non c'è niente da ascoltare.",
@@ -119,7 +120,7 @@ export function transcriptView(t: StoredTranscription | null): DraftTranscript |
 
 /**
  * Transcript and upload state for the review page. Both are null when the feature
- * is off: the page then shows nothing of it (prod stays as it was).
+ * is off (prod stays as it was), except words already used in a draft.
  */
 export async function videoState(
   db: Database,
@@ -128,8 +129,12 @@ export async function videoState(
   principalId: string,
   now: Date,
 ): Promise<Pick<RecipeDraft, "transcript" | "videoUpload">> {
-  if (!config.TRANSCRIBE_ENABLED || row.source.key !== TIKTOK_SOURCE_KEY) return { transcript: null, videoUpload: null };
+  if (row.source.key !== TIKTOK_SOURCE_KEY) return { transcript: null, videoUpload: null };
   const t = readTranscription(row.draft.transcription);
+  if (!config.TRANSCRIBE_ENABLED) {
+    // Switched off after words were used: they are in the form, so «Ho controllato» must still show.
+    return { transcript: t?.status === "applied" ? transcriptView(t) : null, videoUpload: null };
+  }
   const transcript = transcriptView(t);
   if (row.draft.status !== "ready") return { transcript, videoUpload: null };
   const left = Math.max(0, VideoLimits.perDay - (await uploadsToday(db, principalId, now)));
@@ -192,6 +197,8 @@ export interface TranscribeJobDeps {
   log?: Logger;
   now?: () => Date;
   timeoutMs?: number;
+  /** Fires when the app shuts down: the job goes back to the queue at once instead of waiting out its lease. */
+  signal?: AbortSignal;
 }
 
 const fenced = (draftId: string, audioId: string) =>
@@ -209,19 +216,27 @@ export function transcribeJobHandler(deps: TranscribeJobDeps): JobHandler {
   return {
     async run(job: JobRow, attempt: number): Promise<JobOutcome> {
       const { draftId, audioId } = job.payload as { draftId: string; audioId: string };
-      const [draft] = await deps.db.select({ transcription: s.recipeDrafts.transcription }).from(s.recipeDrafts).where(eq(s.recipeDrafts.id, draftId));
+      const [draft] = await deps.db
+        .select({ transcription: s.recipeDrafts.transcription, status: s.recipeDrafts.status })
+        .from(s.recipeDrafts)
+        .where(eq(s.recipeDrafts.id, draftId));
       const t = readTranscription(draft?.transcription);
-      if (!t || t.audioId !== audioId || (t.status !== "queued" && t.status !== "running")) {
-        // Draft gone, video replaced or already done: nothing to hear, nothing to keep.
+      if (!draft || draft.status !== "ready" || !t || t.audioId !== audioId || (t.status !== "queued" && t.status !== "running")) {
+        // Draft gone or already saved, video replaced or already done: nothing to hear, nothing to keep.
         await deps.client.remove(audioId);
         return { kind: "done" };
       }
       await setTranscription(deps.db, draftId, audioId, { ...t, status: "running" });
       let result;
       try {
-        result = await deps.client.transcribe(audioId, deps.timeoutMs ?? TRANSCRIBE_TIMEOUT_MS);
+        result = await deps.client.transcribe(audioId, deps.timeoutMs ?? TRANSCRIBE_TIMEOUT_MS, deps.signal);
       } catch (err) {
         if (!(err instanceof TranscriberError)) throw err;
+        if (err.code === "aborted") {
+          // The app is stopping: the transcriber keeps the audio, the next process hears it.
+          await setTranscription(deps.db, draftId, audioId, { ...t, status: "queued" });
+          return { kind: "defer", until: deps.now?.() ?? new Date() };
+        }
         if ((err.code === "unreachable" || err.code === "busy") && attempt < job.maxAttempts) {
           await setTranscription(deps.db, draftId, audioId, { ...t, status: "queued" });
           return { kind: "retry", error: `transcriber_${err.code}`, delayMs: 30_000 };
@@ -229,6 +244,8 @@ export function transcribeJobHandler(deps: TranscribeJobDeps): JobHandler {
         const message =
           err.code === "not_found" ? TRANSCRIPT_MESSAGES.gone : err.code === "timeout" ? TRANSCRIPT_MESSAGES.timeout : TRANSCRIPT_MESSAGES.failed;
         await fail(draftId, audioId, t, message);
+        // A timeout on our side leaves the audio there: it is of no use any more.
+        await deps.client.remove(audioId);
         return { kind: "fail", error: `transcriber_${err.code}` };
       }
       const text = cleanTranscript(result.text);

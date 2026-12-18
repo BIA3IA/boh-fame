@@ -255,14 +255,16 @@ export class TranscriberService {
 
   private async transcribeOne(id: string, res: http.ServerResponse): Promise<TranscriptResult> {
     if (this.transcribing) throw new HttpFailure(409, "busy");
+    // Taken before any await: two requests must never run two whispers (1.5 GB for one).
+    this.transcribing = id;
     const entry = this.waiting.get(id);
     const file = this.audioPath(id);
     const info = entry ? await stat(file).catch(() => null) : null;
     if (!entry || !info) {
+      this.transcribing = null;
       this.waiting.delete(id);
       throw new HttpFailure(404, "not_found");
     }
-    this.transcribing = id;
     const hangUp = new AbortController();
     const onClose = () => {
       if (!res.writableEnded) hangUp.abort();

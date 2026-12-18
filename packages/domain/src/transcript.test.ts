@@ -182,6 +182,16 @@ describe("mergeTranscript", () => {
     expect(m.recipe.ingredients.map((l) => l.name)).toEqual(heard.ingredientLines.map((l) => parseIngredientsText([l])[0]!.name));
   });
 
+  it("asks for a check when a heard number is only one tap away («Forse manca») or went into the tips", () => {
+    const caption: DraftRecipeInput = { ...EMPTY, title: "Torta", ingredients: lines("2 uova", "100 g di zucchero"), steps: [{ section: null, text: "Mescola.", timerSeconds: null }] };
+    const m = mergeTranscript(caption, parseTranscript("Vi servono 2 uova, 200 g di farina e 100 g di zucchero. Mescolate bene."));
+    expect(m.missing).toEqual(["200 g di farina"]);
+    expect(m.numbersUsed).toBe(true);
+    const tip = mergeTranscript({ ...caption, ingredients: lines("2 uova", "200 g di farina", "100 g di zucchero") }, parseTranscript("Un consiglio: infornate a 180 gradi."));
+    expect(tip.filled).toEqual(["description"]);
+    expect(tip.numbersUsed).toBe(true);
+  });
+
   it("changes nothing when nothing was understood", () => {
     const m = mergeTranscript(EMPTY, parseTranscript("Musica e basta."));
     expect(m.filled).toEqual([]);

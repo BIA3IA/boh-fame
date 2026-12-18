@@ -5,6 +5,7 @@ import { mergeTranscript, parseTranscript } from "@boh/domain";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
+import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import type { AppEnv, Deps } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { TIKTOK_SOURCE_KEY } from "../import/tiktok.ts";
@@ -44,6 +45,8 @@ function transcriberError(err: TranscriberError): AppError {
       return new AppError(422, "VIDEO_TOO_LONG", TRANSCRIPT_MESSAGES.tooLong(err.seconds));
     case "empty":
       return new AppError(400, "BAD_REQUEST", TRANSCRIPT_MESSAGES.empty);
+    case "aborted":
+      return new AppError(400, "BAD_REQUEST", TRANSCRIPT_MESSAGES.interrupted);
     case "queue_full":
     case "busy":
       return new AppError(429, "RATE_LIMITED", TRANSCRIPT_MESSAGES.queueFull, { retryable: true });
@@ -80,6 +83,8 @@ export const transcriptRoutes = new Hono<AppEnv>()
     const body = c.req.raw.body;
     if (!body || declared === 0) throw new AppError(400, "BAD_REQUEST", TRANSCRIPT_MESSAGES.empty);
 
+    // Refused videos do not count against the day, but each one costs a transfer and an ffprobe.
+    enforceLimit(c, LIMITS.videoUploads);
     if (uploading.has(session.principalId)) throw new AppError(429, "RATE_LIMITED", TRANSCRIPT_MESSAGES.uploading, { retryable: true });
     uploading.add(session.principalId);
     let audioId: string | null = null;

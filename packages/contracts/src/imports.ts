@@ -133,9 +133,6 @@ export const VideoLimits = {
   perDay: 10,
 } as const;
 
-/** Content types the upload accepts; the transcriber still checks the first bytes. */
-export const VIDEO_CONTENT_TYPES = ["video/mp4", "video/quicktime", "video/webm", "application/octet-stream"] as const;
-
 /**
  * queued → running → ready («È questo video?») → applied | rejected; or failed.
  * The audio exists only while queued or running.

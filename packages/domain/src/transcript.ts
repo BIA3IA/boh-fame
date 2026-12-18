@@ -326,7 +326,10 @@ export function mergeTranscript(recipe: DraftRecipeInput, heard: ParsedTranscrip
     const tips = heard.tips.join(" ");
     next.description = tips.length <= 500 ? tips : `${tips.slice(0, 499).trimEnd()}…`;
     filled.push("description");
+    if (/\d/.test(tips)) numbersUsed = true;
   }
+  // A «Forse manca» line is one tap from the form: its numbers were heard too.
+  if (missing.some((l) => /\d/.test(l))) numbersUsed = true;
 
   return { recipe: next, filled, missing: [...new Set(missing)].slice(0, 20), conflicts: conflicts.slice(0, 20), numbersUsed };
 }

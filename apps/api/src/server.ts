@@ -34,11 +34,12 @@ worker?.start();
 // them, one at a time, with a lease longer than their 10-minute limit, so imports,
 // prices and retention never wait behind a video (docs/algoritmi/import.md §7.4).
 const transcriber = defaultTranscriber(config);
+const stopping = new AbortController();
 const transcribeWorker =
   worker && transcriber
     ? new JobWorker({
         db,
-        handlers: { [TRANSCRIBE_JOB_TYPE]: transcribeJobHandler({ db, client: transcriber, log }) },
+        handlers: { [TRANSCRIBE_JOB_TYPE]: transcribeJobHandler({ db, client: transcriber, log, signal: stopping.signal }) },
         leaseMs: TRANSCRIBE_LEASE_MS,
         pollMs: 2_000,
         onError: (err, job) => log.error("job_error", { jobId: job?.id ?? null, type: job?.type ?? null, ...errorFields(err) }),
@@ -65,6 +66,8 @@ const server = serve({ fetch: app.fetch, port: config.PORT, hostname: "0.0.0.0",
 
 const shutdown = () => {
   if (scheduler) clearInterval(scheduler);
+  // A transcription in progress goes back to the queue now, not after its 15-minute lease.
+  stopping.abort();
   void Promise.all([worker?.stop(), transcribeWorker?.stop()]).finally(() => server.close(() => void close().finally(() => process.exit(0))));
 };
 process.on("SIGTERM", shutdown);

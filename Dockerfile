@@ -5,6 +5,8 @@
 #         command `transcriber`, the service that hears TikTok videos (deploy/entrypoint.sh).
 
 ARG NODE_VERSION=26.13.1
+# whisper.cpp: built in the native stage and recorded in every heard recipe's provenance.
+ARG WHISPER_VERSION=v1.9.6
 
 # The build stage runs on the builder's own platform: its output is JavaScript plus the API's production
 # dependencies, which have no native code, so an amd64 runner can build the arm64 image for Drago Nero
@@ -37,7 +39,7 @@ FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS native
 ARG TARGETARCH
 ARG BUILDARCH
 ARG FFMPEG_VERSION=9.1
-ARG WHISPER_VERSION=v1.9.6
+ARG WHISPER_VERSION
 RUN set -eu; \
     case "$TARGETARCH" in \
       amd64) triple=x86_64-linux-gnu; pkg=x86-64-linux-gnu ;; \
@@ -103,12 +105,13 @@ ADD --checksum=sha256:1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fff
 RUN chmod 755 /opt/transcriber/models && chmod 644 /opt/transcriber/models/ggml-small.bin
 
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
+ARG WHISPER_VERSION
 ENV NODE_ENV=production \
     PORT=3000 \
     WEB_DIST_DIR=/app/web \
     BOHFAME_MIGRATIONS_DIR=/app/migrations \
     BOHFAME_SEED_DATA_DIR=/app/seed-data \
-    WHISPER_VERSION=v1.9.6
+    WHISPER_VERSION=${WHISPER_VERSION}
 WORKDIR /app
 # Used only when the image runs as the transcriber (command `transcriber`, compose.prod.yml).
 COPY --from=native /opt/transcriber/bin/ffmpeg /opt/transcriber/bin/ffprobe /opt/transcriber/bin/whisper-cli /opt/transcriber/bin/

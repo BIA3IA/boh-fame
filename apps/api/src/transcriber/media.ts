@@ -129,6 +129,10 @@ export async function extractAudio(tools: MediaTools, input: string, container: 
         "-vn",
         "-sn",
         "-dn",
+        // No title, comment or encoder tag from the video in the WAV: just a 44-byte header and the sound.
+        "-map_metadata",
+        "-1",
+        "-bitexact",
         "-t",
         String(maxSeconds),
         "-ac",

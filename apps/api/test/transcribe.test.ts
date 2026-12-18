@@ -15,6 +15,7 @@ import { JobWorker } from "../src/jobs/worker.ts";
 import { TRANSCRIBER_TOKEN_HEADER } from "../src/transcriber/protocol.ts";
 import { TranscriberService } from "../src/transcriber/service.ts";
 import { type FakeTools, installFakeMediaTools, syntheticVideo } from "./fake-media.ts";
+import { createApp } from "../src/app.ts";
 import { Client, createTestContext } from "./harness.ts";
 
 /**
@@ -227,6 +228,22 @@ describe("a video added to a TikTok draft", () => {
     expect(detail.ingredients.map((l) => l.rawText)).toContain("180 grammi di spaghetti");
   });
 
+  it("still asks «Ho controllato» for words already used after the feature is switched off", async () => {
+    const c = await ctx.account();
+    const d = await draftFrom(ctx, c, HASHTAGS_ONLY);
+    const ready = await heard(c, d);
+    expect((await c.req("POST", `/recipe-drafts/${d.id}/transcript`, { expectedVersion: ready.version, decision: "confirm" })).status).toBe(200);
+    const offApp = createApp({ config: { ...ctx.config, TRANSCRIBE_ENABLED: false }, db: ctx.db, transcriber: null });
+    const later = new Client(offApp, c.ip);
+    for (const [k, v] of c.jar) later.jar.set(k, v);
+    const seen = (await later.req("GET", `/recipe-drafts/${d.id}`)).json as RecipeDraft;
+    expect(seen.transcript).toMatchObject({ status: "applied", needsCheck: true });
+    expect(seen.videoUpload).toBeNull();
+    const body = { expectedVersion: seen.version, recipe: { ...(seen.recipe as object), title: "Pasta zucchine e limone" } };
+    expect((await later.req("POST", `/recipe-drafts/${d.id}/commit`, body)).status).toBe(422);
+    expect((await later.req("POST", `/recipe-drafts/${d.id}/commit`, { ...body, heardChecked: true })).status).toBeLessThan(300);
+  });
+
   it("keeps the caption when it has the recipe: heard extras and other amounts are only shown", async () => {
     const c = await ctx.account();
     const d = await draftFrom(ctx, c, FULL_CAPTION);
@@ -307,6 +324,37 @@ describe("a video added to a TikTok draft", () => {
     expect(after.transcript).toMatchObject({ status: "failed", message: expect.stringMatching(/non abbiamo sentito parole/) });
     expect(after.recipe).toEqual(d.recipe);
     expect(after.videoUpload).toMatchObject({ allowed: true });
+    expect(await workFiles()).toEqual([]);
+  });
+
+  it("does not hear a video whose draft was saved meanwhile, and drops its audio", async () => {
+    const c = await ctx.account();
+    const d = await draftFrom(ctx, c, HASHTAGS_ONLY);
+    expect((await c.upload(`/recipe-drafts/${d.id}/video`, syntheticVideo({ say: SPOKEN }))).status).toBe(202);
+    const runs = (await readFile(tools.whisperArgsLog, "utf8").catch(() => "")).split("\n").length;
+    await ctx.db.update(s.recipeDrafts).set({ status: "committed" }).where(eq(s.recipeDrafts.id, d.id));
+    await transcribeWorker.drain();
+    expect((await readFile(tools.whisperArgsLog, "utf8").catch(() => "")).split("\n").length).toBe(runs);
+    expect(await workFiles()).toEqual([]);
+  });
+
+  it("puts a transcription back in the queue when the app shuts down, keeping the audio", async () => {
+    const c = await ctx.account();
+    const d = await draftFrom(ctx, c, HASHTAGS_ONLY);
+    expect((await c.upload(`/recipe-drafts/${d.id}/video`, syntheticVideo({ say: SPOKEN, sleepMs: 2_000 }))).status).toBe(202);
+    const stopping = new AbortController();
+    const client = new HttpTranscriberClient(baseUrl, TOKEN);
+    const dying = new JobWorker({ db: ctx.db, handlers: { [TRANSCRIBE_JOB_TYPE]: transcribeJobHandler({ db: ctx.db, client, signal: stopping.signal }) } });
+    const run = dying.drain();
+    await new Promise((r) => setTimeout(r, 400));
+    stopping.abort();
+    await run;
+    expect(((await c.req("GET", `/recipe-drafts/${d.id}`)).json as RecipeDraft).transcript).toMatchObject({ status: "queued" });
+    expect(await workFiles()).toHaveLength(1);
+    // The next process hears it, without having spent an attempt.
+    await new Promise((r) => setTimeout(r, 300));
+    await transcribeWorker.drain();
+    expect(((await c.req("GET", `/recipe-drafts/${d.id}`)).json as RecipeDraft).transcript).toMatchObject({ status: "ready" });
     expect(await workFiles()).toEqual([]);
   });
 
@@ -467,6 +515,16 @@ describe("the transcriber service", () => {
     expect(await done.json()).toMatchObject({ text: "Vi servono 2 uova.\n", engine: "whisper.cpp", engineVersion: "v1.9.6", model: "small" });
     expect((await call("POST", `/v1/audio/${one.audioId}/transcript`)).status).toBe(404);
     await call("DELETE", `/v1/audio/${three.audioId}`);
+    expect(await workFiles()).toEqual([]);
+  });
+
+  it("never runs two transcriptions when two requests arrive together", async () => {
+    const a = (await (await call("POST", "/v1/videos", { body: syntheticVideo({ say: "uno", sleepMs: 200 }) })).json()) as { audioId: string };
+    const b = (await (await call("POST", "/v1/videos", { body: syntheticVideo({ say: "due", sleepMs: 200 }) })).json()) as { audioId: string };
+    const statuses = (await Promise.all([call("POST", `/v1/audio/${a.audioId}/transcript`), call("POST", `/v1/audio/${b.audioId}/transcript`)])).map((r) => r.status);
+    expect(statuses.sort()).toEqual([200, 409]);
+    await call("DELETE", `/v1/audio/${a.audioId}`);
+    await call("DELETE", `/v1/audio/${b.audioId}`);
     expect(await workFiles()).toEqual([]);
   });
 

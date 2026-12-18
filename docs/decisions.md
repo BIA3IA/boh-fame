@@ -1400,6 +1400,14 @@ Scostamenti dal documento:
   riconoscere un video troppo lungo.
 - **Richieste lunghe.** Con la funzione accesa il server accetta richieste fino a 15 minuti, per i
   caricamenti lenti da telefono; spenta, i tempi sono quelli di prima.
+- **Tentativi di caricamento.** I video rifiutati non contano nei 10 al giorno, ma ognuno costa un
+  trasferimento e un `ffprobe`: i tentativi sono al massimo 20 l'ora per persona (`429`).
+- **Spenta dopo l'uso.** Se la funzione si spegne quando una bozza ha già usato le parole del video,
+  la revisione mostra ancora cosa è stato usato e la spunta «Ho controllato», che resta
+  obbligatoria: i numeri sentiti sono già nel modulo.
+- **30 audio in attesa** come nel §7.2, ma a circa un minuto d'ascolto per minuto di video 30 audio
+  da 3 minuti possono superare le 2 ore, e gli ultimi verrebbero cancellati prima del loro turno.
+  Il numero si rivede con la misura su Drago Nero.
 - **Scartare una bozza.** Non c'è ancora un modo di scartarla: l'audio di una bozza lasciata lì si
   cancella con la pulizia oraria (al massimo 2 ore). Cancellando l'account, l'app chiede subito al
   transcriber di cancellare l'audio in attesa.

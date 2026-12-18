@@ -10,7 +10,8 @@ import { type ExtractResult, TRANSCRIBER_TOKEN_HEADER, type TranscriberErrorCode
 
 export class TranscriberError extends Error {
   /** "unreachable": the service did not answer (down, restarting, network). */
-  readonly code: TranscriberErrorCode | "unreachable";
+  /** unreachable: no answer; aborted: our side stopped waiting (browser gone, app shutting down). */
+  readonly code: TranscriberErrorCode | "unreachable" | "aborted";
   readonly status: number;
   readonly seconds: number | null;
   constructor(code: TranscriberError["code"], status = 0, seconds: number | null = null) {
@@ -25,7 +26,7 @@ export class TranscriberError extends Error {
 export interface TranscriberClient {
   /** Streams a video to the service; resolves once its audio is extracted and the video deleted. */
   upload(body: Readable, contentLength: number | null, signal?: AbortSignal): Promise<ExtractResult>;
-  transcribe(audioId: string, timeoutMs: number): Promise<TranscriptResult>;
+  transcribe(audioId: string, timeoutMs: number, signal?: AbortSignal): Promise<TranscriptResult>;
   /** Best effort: the service's 2-hour sweep is the backstop. */
   remove(audioId: string): Promise<void>;
 }
@@ -81,7 +82,7 @@ export class HttpTranscriberClient implements TranscriberClient {
         clearTimeout(timer);
         // The service may refuse an upload and close while we are still sending: its answer counts.
         if (answered) return;
-        if (options.signal?.aborted) reject(err);
+        if (options.signal?.aborted) reject(new TranscriberError("aborted"));
         else reject(new TranscriberError(err.message === "timeout" ? "timeout" : "unreachable"));
       });
       if (options.body) {
@@ -105,18 +106,19 @@ export class HttpTranscriberClient implements TranscriberClient {
     return { audioId: r.audioId, seconds: r.seconds };
   }
 
-  async transcribe(audioId: string, timeoutMs: number): Promise<TranscriptResult> {
-    const a = await this.request("POST", `/v1/audio/${encodeURIComponent(audioId)}/transcript`, { timeoutMs });
+  async transcribe(audioId: string, timeoutMs: number, signal?: AbortSignal): Promise<TranscriptResult> {
+    const a = await this.request("POST", `/v1/audio/${encodeURIComponent(audioId)}/transcript`, { timeoutMs, signal });
     if (a.status !== 200) this.fail(a);
     const r = a.body as Partial<TranscriptResult> | null;
-    if (!r || typeof r.text !== "string") throw new TranscriberError("failed", a.status);
+    // An answer without its length is not one we understand: unknown never becomes 0.
+    if (!r || typeof r.text !== "string" || typeof r.audioSeconds !== "number" || typeof r.ms !== "number") throw new TranscriberError("failed", a.status);
     return {
       text: r.text,
-      audioSeconds: typeof r.audioSeconds === "number" ? r.audioSeconds : 0,
+      audioSeconds: r.audioSeconds,
       engine: "whisper.cpp",
       engineVersion: typeof r.engineVersion === "string" ? r.engineVersion.slice(0, 40) : "unknown",
       model: typeof r.model === "string" ? r.model.slice(0, 40) : "unknown",
-      ms: typeof r.ms === "number" ? r.ms : 0,
+      ms: r.ms,
     };
   }
 
