@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { Id, Limits, Timestamp } from "./primitives.ts";
-import { InviteToken } from "./rooms.ts";
+import { Id, InviteToken, Limits, Timestamp } from "./primitives.ts";
 
 /**
  * Houses (docs/algoritmi/condivisione.md): a few people with an account who

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { BudgetStatus, Coverage } from "./pricing.ts";
 import { LotQuantityState } from "./pantry.ts";
-import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
+import { DataSourceType, Id, InviteToken, Limits, Quantity, Timestamp } from "./primitives.ts";
 import { Difficulty } from "./recipes.ts";
 
 /**
@@ -76,9 +76,6 @@ export const RoomCreate = z.object({
   constraints: RoomConstraints.default({ diet: null, excludedIngredientIds: [] }),
 });
 export type RoomCreate = z.input<typeof RoomCreate>;
-
-/** At least 128 bits, base64url (spec §23.2). Only its hash is stored. */
-export const InviteToken = z.string().regex(/^[A-Za-z0-9_-]{22,128}$/, "Invito non valido");
 
 export const InvitePreviewRequest = z.object({ token: InviteToken });
 
