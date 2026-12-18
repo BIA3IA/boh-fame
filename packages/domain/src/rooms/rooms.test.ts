@@ -127,13 +127,24 @@ describe("room constraints (spec §9.7, §14.2)", () => {
   });
 
   it("allergens: a required ingredient with the allergen is incompatible and named in `contains`", () => {
-    const c = { diet: null, excludedIngredientIds: [], allergens: ["lattosio" as const] };
-    const r = recipeCompatibility({ attributes: [], lines: [line("spaghetti", { allergens: ["glutine"] }), line("parmigiano", { allergens: ["lattosio"] })] }, c);
+    const c = { diet: null, excludedIngredientIds: [], allergens: ["latte" as const] };
+    const r = recipeCompatibility({ attributes: [], lines: [line("spaghetti", { allergens: ["glutine"] }), line("parmigiano", { allergens: ["latte"] })] }, c);
     expect(r.status).toBe("incompatible");
-    expect(r.contains).toEqual(["lattosio"]);
-    expect(r.notes[0]).toBe("Contiene «parmigiano» (lattosio).");
+    expect(r.contains).toEqual(["latte e derivati"]);
+    expect(r.notes[0]).toBe("Contiene «parmigiano» (latte e derivati).");
     const ok = recipeCompatibility({ attributes: [], lines: [line("spaghetti", { allergens: ["glutine"] }), line("olio", { allergens: [] })] }, c);
     expect(ok).toEqual({ status: "compatible", notes: [], contains: [] });
+  });
+
+  it("milk: «senza lattosio» is still milk, resolved or not (Reg. UE 1169/2011, allegato II, 7)", () => {
+    const c = { diet: null, excludedIngredientIds: [], allergens: ["latte" as const] };
+    const resolved = recipeCompatibility({ attributes: [], lines: [line("latte", { allergens: ["latte"], text: "latte senza lattosio" })] }, c);
+    expect(resolved.status).toBe("incompatible");
+    expect(resolved.contains).toEqual(["latte e derivati"]);
+    for (const text of ["mozzarella senza lattosio", "yogurt greco delattosato", "latte delattosato"]) {
+      const unresolved = recipeCompatibility({ attributes: [], lines: [line(text, { ingredientId: null, ingredientKey: null })] }, c);
+      expect(unresolved.status, text).toBe("incompatible");
+    }
   });
 
   it("allergens: unknown stays unknown, never 'compatible'", () => {
@@ -173,7 +184,7 @@ describe("room constraints (spec §9.7, §14.2)", () => {
 
   it("fish is never vegetarian even when shelved with the tins", () => {
     expect(violatesDiet("tonno-olio", "vegetariano", ["pesce"])).toBe(true);
-    expect(violatesDiet("burro", "vegano", ["lattosio"])).toBe(true);
+    expect(violatesDiet("burro", "vegano", ["latte"])).toBe(true);
     expect(violatesDiet("ceci-cotti", "vegano", [])).toBe(false);
   });
 

@@ -1225,10 +1225,19 @@ ricette con quelle cose». È il primo pezzo di §9.7 (restrizioni alimentari) e
 `private_constraints` di §19.2.
 
 - **Cosa si salva**: le allergie, scelte tra i 14 allergeni del Reg. (UE) 1169/2011, allegato II, e
-  fino a 30 ingredienti del catalogo che la persona non mangia («coriandolo»). «Lattosio» vale per
-  latte e tutti i latticini, parmigiano compreso: intolleranza e allergia al latte sono trattate
-  allo stesso modo, dalla parte sicura. Le diete (vegetariano, vegano) restano nelle stanze, come
-  prima: nel profilo non le ha chieste nessuno.
+  fino a 30 ingredienti del catalogo che la persona non mangia («coriandolo»). Il latte si chiama
+  «Latte e derivati» (chiave `latte`), come la voce 7 dell'allegato: «latte e prodotti a base di
+  latte (incluso lattosio)». Vale per latte e tutti i latticini, parmigiano compreso, **anche senza
+  lattosio**: «latte senza lattosio», «mozzarella senza lattosio», «yogurt delattosato» contengono
+  ancora le proteine del latte, quindi «senza lattosio» non toglie mai l'allergene (al contrario di
+  «senza latte», che porta al massimo a «da controllare»). Le diete (vegetariano, vegano) restano
+  nelle stanze, come prima: nel profilo non le ha chieste nessuno.
+- **Domanda aperta per la proprietaria: l'intolleranza al lattosio.** Chi è solo intollerante
+  potrebbe mangiare i prodotti senza lattosio e i formaggi stagionati, che «Latte e derivati»
+  esclude. Si potrebbe aggiungere una voce separata e facoltativa, «Intolleranza al lattosio», che
+  escluda i latticini con lattosio e lasci passare quelli senza. Per ora non c'è: servirebbe sapere,
+  ingrediente per ingrediente, quali sono naturalmente senza lattosio, e scegliere dalla parte
+  sicura è «Latte e derivati».
 - **Solo con account** (§«Cosa serve l'account»): `GET` e `PUT /me/dietary` rispondono
   `ACCOUNT_REQUIRED` agli ospiti. Sono dati sulla salute: un ospite sconosciuto non li lascia sul
   servizio. In Impostazioni l'ospite vede il pannello compatto «Accedi». Il profilo è nel
@@ -1269,7 +1278,7 @@ ricette con quelle cose». È il primo pezzo di §9.7 (restrizioni alimentari) e
   - *Ruota singola*: il riempimento non usa mai una ricetta che contiene qualcosa (vedi «Boh, sceglie
     la ruota»).
   - *Catalogo, preferiti, storico e pagina ricetta*: le ricette non spariscono, hanno il badge rosso
-    «Contiene: lattosio, coriandolo» o quello giallo «Da controllare»; nella ricetta un riquadro
+    «Contiene: latte e derivati, coriandolo» o quello giallo «Da controllare»; nella ricetta un riquadro
     sopra gli ingredienti dice cosa e perché.
 - **Correzione di passaggio**: tonno sott'olio e acciughe stavano nel reparto «dispensa» e quindi
   risultavano vegetariani nelle stanze. Ora la dieta guarda anche gli allergeni: pesce, crostacei e

@@ -36,7 +36,7 @@ describe("POST /wheel-fill", () => {
 
   it("signed in: Sorprendimi's taste profile; never «non rifarei», allergens or recent dishes", async () => {
     const a = await ctx.account();
-    await a.req("PUT", "/me/dietary", { allergens: ["lattosio"] });
+    await a.req("PUT", "/me/dietary", { allergens: ["latte"] });
     const hummus = await recipe(a, "hummus");
     const patate = await recipe(a, "patate al forno");
     const bruschette = await recipe(a, "bruschette");

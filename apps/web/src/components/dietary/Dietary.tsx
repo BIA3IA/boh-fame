@@ -84,7 +84,7 @@ export function AvoidedIngredients({
   );
 }
 
-/** «Contiene: lattosio, coriandolo» on a card, or «Da controllare» when we can't tell. */
+/** «Contiene: latte e derivati, coriandolo» on a card, or «Da controllare» when we can't tell. */
 export function DietaryBadge({ check }: { check: DietaryCheck | null | undefined }) {
   if (!check || check.status === "compatible") return null;
   if (check.status === "incompatible") return <Badge tone="danger">Contiene: {check.contains.join(", ")}</Badge>;

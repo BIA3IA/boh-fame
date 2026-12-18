@@ -6,7 +6,7 @@ const has = (name: string) => allergensInName(name).contains;
 describe("allergensInName (lines with no catalogue ingredient)", () => {
   it("reads common Italian ingredient words", () => {
     expect(has("200 g di spaghetti")).toContain("glutine");
-    expect(has("pecorino romano grattugiato")).toEqual(["lattosio"]);
+    expect(has("pecorino romano grattugiato")).toEqual(["latte"]);
     expect(has("2 uova medie")).toEqual(["uova"]);
     expect(has("gamberi sgusciati")).toEqual(["crostacei"]);
     expect(has("cozze")).toEqual(["molluschi"]);
@@ -19,7 +19,7 @@ describe("allergensInName (lines with no catalogue ingredient)", () => {
   it("knows the exceptions: not milk, not a nut, not wheat", () => {
     expect(has("latte di cocco")).toEqual([]);
     expect(has("noce moscata")).toEqual([]);
-    expect(has("una noce di burro")).toEqual(["lattosio"]);
+    expect(has("una noce di burro")).toEqual(["latte"]);
     expect(has("farina di riso")).toEqual([]);
     expect(has("polpa di pomodoro")).toEqual([]);
     expect(has("pasta di mandorle")).toEqual(["frutta_a_guscio"]);
@@ -27,7 +27,17 @@ describe("allergensInName (lines with no catalogue ingredient)", () => {
   });
 
   it("an exception does not hide a second, real mention", () => {
-    expect(has("latte di cocco e latte intero")).toEqual(["lattosio"]);
+    expect(has("latte di cocco e latte intero")).toEqual(["latte"]);
+  });
+
+  it("«senza lattosio» and «delattosato» are still milk: lactose-free dairy keeps the proteins", () => {
+    for (const line of ["latte senza lattosio", "mozzarella senza lattosio", "yogurt delattosato", "panna senza lattosio", "lattosio"]) {
+      const r = allergensInName(line);
+      expect(r.contains, line).toEqual(["latte"]);
+      expect(r.declaredFree, line).toEqual([]);
+    }
+    // A milk-free product is declared, never trusted: at most «da controllare».
+    expect(allergensInName("cioccolato fondente senza latte").declaredFree).toEqual(["latte"]);
   });
 
   it("'senza glutine' is declared, never trusted as a contains", () => {

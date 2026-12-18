@@ -103,7 +103,7 @@
    "burro morbido"
   ],
   "allergens": [
-   "lattosio"
+   "latte"
   ]
  },
  {
@@ -157,7 +157,7 @@
    "latte fresco intero"
   ],
   "allergens": [
-   "lattosio"
+   "latte"
   ]
  },
  {
@@ -166,7 +166,7 @@
   "dimension": "volume",
   "aliases": [],
   "allergens": [
-   "lattosio"
+   "latte"
   ]
  },
  {
@@ -191,7 +191,7 @@
    "panna liquida"
   ],
   "allergens": [
-   "lattosio"
+   "latte"
   ]
  },
  {
@@ -203,7 +203,7 @@
    "panna da cucina uht"
   ],
   "allergens": [
-   "lattosio"
+   "latte"
   ]
  },
  {
@@ -212,7 +212,7 @@
   "dimension": "mass",
   "aliases": [],
   "allergens": [
-   "lattosio"
+   "latte"
   ]
  },
  {
@@ -224,7 +224,7 @@
    "ricotta vaccina"
   ],
   "allergens": [
-   "lattosio"
+   "latte"
   ]
  },
  {
@@ -236,7 +236,7 @@
    "mozzarella fiordilatte"
   ],
   "allergens": [
-   "lattosio"
+   "latte"
   ]
  },
  {
@@ -251,7 +251,7 @@
    "parmigiano reggiano grattugiato"
   ],
   "allergens": [
-   "lattosio"
+   "latte"
   ]
  },
  {
@@ -263,7 +263,7 @@
    "croste di parmigiano"
   ],
   "allergens": [
-   "lattosio"
+   "latte"
   ]
  },
  {
@@ -276,7 +276,7 @@
    "grana padano grattugiato"
   ],
   "allergens": [
-   "lattosio",
+   "latte",
    "uova"
   ]
  },
@@ -290,7 +290,7 @@
    "pecorino romano grattugiato"
   ],
   "allergens": [
-   "lattosio"
+   "latte"
   ]
  },
  {
@@ -302,7 +302,7 @@
    "fontina valdostana"
   ],
   "allergens": [
-   "lattosio"
+   "latte"
   ]
  },
  {
@@ -313,7 +313,7 @@
    "gorgonzola dolce"
   ],
   "allergens": [
-   "lattosio"
+   "latte"
   ]
  },
  {
@@ -326,7 +326,7 @@
    "yogurt intero"
   ],
   "allergens": [
-   "lattosio"
+   "latte"
   ]
  },
  {
@@ -491,7 +491,7 @@
   "allergens": [],
   "mayContain": [
    "frutta_a_guscio",
-   "lattosio"
+   "latte"
   ]
  },
  {
@@ -504,7 +504,7 @@
   "allergens": [],
   "mayContain": [
    "frutta_a_guscio",
-   "lattosio",
+   "latte",
    "soia"
   ]
  },
@@ -527,7 +527,7 @@
   ],
   "allergens": [
    "glutine",
-   "lattosio",
+   "latte",
    "uova"
   ],
   "mayContain": [
@@ -1255,7 +1255,7 @@
   ],
   "allergens": [],
   "mayContain": [
-   "lattosio"
+   "latte"
   ]
  },
  {
@@ -1283,7 +1283,7 @@
   "aliases": [],
   "allergens": [],
   "mayContain": [
-   "lattosio"
+   "latte"
   ]
  },
  {

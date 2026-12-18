@@ -1,4 +1,4 @@
-CREATE TYPE "public"."allergen" AS ENUM('glutine', 'lattosio', 'uova', 'frutta_a_guscio', 'arachidi', 'soia', 'pesce', 'crostacei', 'molluschi', 'sedano', 'senape', 'sesamo', 'solfiti', 'lupini');--> statement-breakpoint
+CREATE TYPE "public"."allergen" AS ENUM('glutine', 'latte', 'uova', 'frutta_a_guscio', 'arachidi', 'soia', 'pesce', 'crostacei', 'molluschi', 'sedano', 'senape', 'sesamo', 'solfiti', 'lupini');--> statement-breakpoint
 CREATE TABLE "avoided_ingredients" (
 	"principal_id" uuid NOT NULL,
 	"ingredient_id" uuid NOT NULL,

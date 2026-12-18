@@ -5,8 +5,8 @@ import { AllergenChips, DietaryBadge, DietaryNotice } from "./Dietary.tsx";
 
 describe("DietaryBadge", () => {
   it("names what the recipe contains, says «da controllare» when unknown, nothing otherwise", () => {
-    const { rerender, container } = render(<DietaryBadge check={{ status: "incompatible", contains: ["lattosio", "coriandolo"], notes: [] }} />);
-    expect(container).toHaveTextContent("Contiene: lattosio, coriandolo");
+    const { rerender, container } = render(<DietaryBadge check={{ status: "incompatible", contains: ["latte e derivati", "coriandolo"], notes: [] }} />);
+    expect(container).toHaveTextContent("Contiene: latte e derivati, coriandolo");
     rerender(<DietaryBadge check={{ status: "unverified", contains: [], notes: ["Un ingrediente non è riconosciuto: «boh»."] }} />);
     expect(container).toHaveTextContent("Da controllare");
     rerender(<DietaryBadge check={{ status: "compatible", contains: [], notes: [] }} />);
@@ -33,12 +33,12 @@ describe("AllergenChips", () => {
   it("toggles allergens and shows what a chosen one covers", () => {
     const onChange = vi.fn();
     const { rerender } = render(<AllergenChips legend="Allergie" value={[]} onChange={onChange} />);
-    fireEvent.click(screen.getByRole("button", { name: "Lattosio" }));
-    expect(onChange).toHaveBeenLastCalledWith(["lattosio"]);
-    rerender(<AllergenChips legend="Allergie" value={["lattosio"]} onChange={onChange} />);
-    expect(screen.getByRole("button", { name: /Lattosio/ })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Latte e derivati" }));
+    expect(onChange).toHaveBeenLastCalledWith(["latte"]);
+    rerender(<AllergenChips legend="Allergie" value={["latte"]} onChange={onChange} />);
+    expect(screen.getByRole("button", { name: /Latte e derivati/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("list", { name: "Cosa contano" })).toHaveTextContent("latte, burro, panna, formaggi, yogurt");
-    fireEvent.click(screen.getByRole("button", { name: /Lattosio/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Latte e derivati/ }));
     expect(onChange).toHaveBeenLastCalledWith([]);
   });
 });

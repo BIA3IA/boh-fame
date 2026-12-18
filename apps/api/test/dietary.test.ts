@@ -42,9 +42,9 @@ describe("the profile: /me/dietary", () => {
     const b = await ctx.account();
     expect((await a.req("GET", "/me/dietary")).json).toEqual({ allergens: [], avoidedIngredients: [] });
     const coriandolo = await ingredientId(a, "coriandolo");
-    const saved = await a.req("PUT", "/me/dietary", { allergens: ["lattosio", "frutta_a_guscio", "lattosio"], avoidedIngredientIds: [coriandolo] });
+    const saved = await a.req("PUT", "/me/dietary", { allergens: ["latte", "frutta_a_guscio", "latte"], avoidedIngredientIds: [coriandolo] });
     expect(saved.status).toBe(200);
-    expect(saved.json as DietaryProfile).toEqual({ allergens: ["lattosio", "frutta_a_guscio"], avoidedIngredients: [{ id: coriandolo, name: "coriandolo" }] });
+    expect(saved.json as DietaryProfile).toEqual({ allergens: ["latte", "frutta_a_guscio"], avoidedIngredients: [{ id: coriandolo, name: "coriandolo" }] });
     // Someone else's profile is untouched and unseen.
     expect((await b.req("GET", "/me/dietary")).json).toEqual({ allergens: [], avoidedIngredients: [] });
     // Replaced, not merged.
@@ -63,7 +63,7 @@ describe("recipes that contain them are never proposed", () => {
     expect(before.dietaryExcludedCount).toBe(0);
     expect(allTitles(before)).toContain("Spaghetti alla carbonara");
 
-    await a.req("PUT", "/me/dietary", { allergens: ["lattosio"] });
+    await a.req("PUT", "/me/dietary", { allergens: ["latte"] });
     const after = (await a.req("POST", "/recipe-search", { mode: "catalog", limit: 48 })).json as RecipeSearchResponse;
     const titles = allTitles(after);
     for (const t of ["Spaghetti alla carbonara", "Tiramisù", "Lasagne alla bolognese", "Polenta concia", "Risotto alla milanese", "Torta di mele soffice"]) expect(titles).not.toContain(t);
@@ -76,7 +76,7 @@ describe("recipes that contain them are never proposed", () => {
     expect(after.dietaryExcludedCount).toBeGreaterThanOrEqual(6);
 
     const carbonara = await recipe(a, "carbonara");
-    expect(carbonara.dietary).toMatchObject({ status: "incompatible", contains: ["lattosio"] });
+    expect(carbonara.dietary).toMatchObject({ status: "incompatible", contains: ["latte e derivati"] });
     expect(carbonara.dietary!.notes.join(" ")).toContain("pecorino romano");
     const list = (await a.req("GET", "/recipes?q=carbonara")).json as RecipeList;
     expect(list.items[0]!.dietary?.status).toBe("incompatible");

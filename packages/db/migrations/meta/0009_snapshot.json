@@ -1,5 +1,5 @@
 {
-  "id": "8df2b462-5406-4256-b55b-de75194643c8",
+  "id": "923d06da-a2bd-4fdd-8325-50e0dd1582a9",
   "prevId": "d4ddd712-ccdd-427d-bcf0-f8c4c3390539",
   "version": "7",
   "dialect": "postgresql",
@@ -7041,7 +7041,7 @@
       "schema": "public",
       "values": [
         "glutine",
-        "lattosio",
+        "latte",
         "uova",
         "frutta_a_guscio",
         "arachidi",

@@ -2,8 +2,8 @@ import { ALLERGEN_KEYS, type Allergen } from "@boh/contracts";
 
 /**
  * Allergen words (spec §9.7) for ingredient lines with no catalogue ingredient.
- * The allergens themselves are in @boh/contracts (Reg. UE 1169/2011): «lattosio»
- * stands for milk and every dairy product, on the safe side.
+ * The allergens themselves are in @boh/contracts (Reg. UE 1169/2011): «latte» is
+ * milk and every dairy product, lactose-free ones included (the proteins stay).
  */
 const ALLERGENS = ALLERGEN_KEYS;
 
@@ -32,8 +32,10 @@ const WORDS: Record<Allergen, ReadonlyArray<string | { word: string; not: readon
   ],
   arachidi: ["arachid", "nocciolin", "burro di arachidi"],
   soia: ["soia", "tofu", "edamame", "tempeh", "miso", "lecitina di soia"],
-  lattosio: [
-    { word: "latte", not: ["latte di cocco", "latte di soia", "latte di mandorla", "latte di mandorle", "latte di riso", "latte di avena", "latte vegetale", "latte senza lattosio"] },
+  latte: [
+    // «Senza lattosio» and «delattosato» are still milk: only lactose is gone, not the proteins.
+    { word: "latte", not: ["latte di cocco", "latte di soia", "latte di mandorla", "latte di mandorle", "latte di riso", "latte di avena", "latte vegetale"] },
+    "lattosio", "delattosat",
     { word: "burro", not: ["burro di arachidi", "burro di cacao", "burro di cocco", "burro vegetale"] },
     "panna", "formagg", "parmigian", "grana", "pecorin", "mozzarell", "ricott", "mascarpone", "gorgonzola", "fontina", "provola", "scamorza", "stracchino",
     "crescenza", "taleggio", "asiago", "emmental", "groviera", "gruyère", "caciocavallo", "burrata", "stracciatella", "feta", "philadelphia", "yogurt",
@@ -57,7 +59,8 @@ const WORDS: Record<Allergen, ReadonlyArray<string | { word: string; not: readon
 /** "senza glutine" in the line itself: the allergen is declared absent, but only the cook can be sure. */
 const FREE: Record<Allergen, readonly string[]> = {
   glutine: ["senza glutine", "gluten free", "gluten-free"],
-  lattosio: ["senza lattosio", "delattosat", "lactose free"],
+  // Never «senza lattosio»: lactose-free dairy still contains milk.
+  latte: ["senza latte", "senza latticini", "dairy free"],
   uova: ["senza uova"],
   crostacei: [],
   pesce: [],

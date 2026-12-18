@@ -49,7 +49,7 @@ export function sameConstraints(a: RoomConstraintSet, b: RoomConstraintSet): boo
 export const isEmptyConstraints = (c: RoomConstraintSet) => c.diet === null && c.excludedIngredientIds.length === 0 && allergensOf(c).length === 0;
 
 const NOT_VEGETARIAN: readonly Allergen[] = ["pesce", "crostacei", "molluschi"];
-const NOT_VEGAN: readonly Allergen[] = [...NOT_VEGETARIAN, "uova", "lattosio"];
+const NOT_VEGAN: readonly Allergen[] = [...NOT_VEGETARIAN, "uova", "latte"];
 
 /**
  * Editorial: animal products that are not vegetarian / not vegan, by canonical

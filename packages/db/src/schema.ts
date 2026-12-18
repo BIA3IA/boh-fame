@@ -68,7 +68,7 @@ export const theme = pgEnum("theme", ["system", "dark", "light"]);
 /** Reg. (UE) 1169/2011, allegato II; the same list as ALLERGEN_KEYS in @boh/contracts. */
 export const allergen = pgEnum("allergen", [
   "glutine",
-  "lattosio",
+  "latte",
   "uova",
   "frutta_a_guscio",
   "arachidi",

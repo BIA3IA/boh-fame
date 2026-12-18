@@ -8,10 +8,13 @@ import { Id } from "./primitives.ts";
  * available data", never a medical guarantee.
  */
 
-/** The fourteen allergens of Reg. (UE) 1169/2011, allegato II. «lattosio» covers milk and dairy. */
+/**
+ * The fourteen allergens of Reg. (UE) 1169/2011, allegato II. `latte` is item 7, «latte e prodotti
+ * a base di latte (incluso lattosio)»: the milk proteins, so lactose-free dairy still counts.
+ */
 export const ALLERGEN_KEYS = [
   "glutine",
-  "lattosio",
+  "latte",
   "uova",
   "frutta_a_guscio",
   "arachidi",
@@ -30,7 +33,7 @@ export type Allergen = z.infer<typeof Allergen>;
 
 export const ALLERGEN_LABELS: Record<Allergen, string> = {
   glutine: "glutine",
-  lattosio: "lattosio",
+  latte: "latte e derivati",
   uova: "uova",
   frutta_a_guscio: "frutta a guscio",
   arachidi: "arachidi",
@@ -48,7 +51,7 @@ export const ALLERGEN_LABELS: Record<Allergen, string> = {
 /** One line under each allergen in Settings: what it covers, in plain words. */
 export const ALLERGEN_HINTS: Record<Allergen, string> = {
   glutine: "farina, pane, pasta, orzo, farro, birra",
-  lattosio: "latte, burro, panna, formaggi, yogurt",
+  latte: "latte, burro, panna, formaggi, yogurt, anche senza lattosio",
   uova: "anche tuorli, albumi, maionese",
   frutta_a_guscio: "noci, nocciole, mandorle, pistacchi, anacardi",
   arachidi: "anche olio e burro di arachidi",
