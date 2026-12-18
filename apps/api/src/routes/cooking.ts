@@ -18,7 +18,7 @@ import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { evaluateRecipes, recipeVisible } from "../pricing/quote-service.ts";
-import { requireAccount, requireSession } from "../security/session.ts";
+import { accountIdOf, requireAccount, requireSession } from "../security/session.ts";
 import { applyInventoryEvent, loadPantryDetail } from "./pantries.ts";
 import { baseColumns, loadExtras, toSummary, type BaseRow } from "./recipes.ts";
 
@@ -34,7 +34,7 @@ interface StoredConsumption {
 const nowOf = (c: { get: (k: "deps") => { now?: () => Date } }) => c.get("deps").now?.() ?? new Date();
 
 /** A revision the caller may see; 404 otherwise, without saying why (AC-49). */
-async function visibleVersion(db: Db, principalId: string, versionId: string) {
+async function visibleVersion(db: Db, principalId: string | null, versionId: string) {
   const [row] = await db
     .select({ recipeId: s.recipes.id, title: s.recipeVersions.title })
     .from(s.recipeVersions)
@@ -80,7 +80,7 @@ export const cookingRoutes = new Hono<AppEnv>()
     const session = requireSession(c);
     const versionId = uuidParam(c, "recipeVersionId");
     const { db } = c.get("deps");
-    await visibleVersion(db, session.principalId, versionId);
+    await visibleVersion(db, accountIdOf(c), versionId);
     const [row] = await db
       .select()
       .from(s.cookingProgress)
@@ -97,7 +97,7 @@ export const cookingRoutes = new Hono<AppEnv>()
     const versionId = uuidParam(c, "recipeVersionId");
     const body = await jsonBody(c, CookingProgressPut);
     const { db } = c.get("deps");
-    await visibleVersion(db, session.principalId, versionId);
+    await visibleVersion(db, accountIdOf(c), versionId);
     const [row] = await db
       .insert(s.cookingProgress)
       .values({ principalId: session.principalId, recipeVersionId: versionId, stepIndex: body.stepIndex, timers: body.timers })

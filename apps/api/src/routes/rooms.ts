@@ -632,7 +632,9 @@ export const roomRoutes = new Hono<AppEnv>()
     const host = room.hostPrincipalId;
 
     // Each recipe must be visible to the host or shared into this room by an active member.
+    // The host's own recipes count only with an account: a guest's are hidden until sign-in.
     const recipeIds = [...new Set(body.recipeIds)];
+    const ownerFilter = session.kind === "account" ? sql` or ${s.recipes.ownerPrincipalId} = ${host}` : sql``;
     const shared = await db
       .select({ recipeId: s.roomRecipeShares.recipeId, versionId: s.roomRecipeShares.recipeVersionId })
       .from(s.roomRecipeShares)
@@ -641,7 +643,7 @@ export const roomRoutes = new Hono<AppEnv>()
     const visible = await db
       .select({ id: s.recipes.id, versionId: s.recipes.currentVersionId })
       .from(s.recipes)
-      .where(and(inArray(s.recipes.id, recipeIds), sql`((${s.recipes.visibility} = 'public_curated' and ${s.recipes.status} = 'ready') or ${s.recipes.ownerPrincipalId} = ${host})`));
+      .where(and(inArray(s.recipes.id, recipeIds), sql`((${s.recipes.visibility} = 'public_curated' and ${s.recipes.status} = 'ready')${ownerFilter})`));
     const versionOf = new Map<string, string>();
     for (const v of visible) if (v.versionId) versionOf.set(v.id, v.versionId);
     for (const sh of shared) if (!versionOf.has(sh.recipeId)) versionOf.set(sh.recipeId, sh.versionId);
@@ -890,7 +892,7 @@ export const roomRoutes = new Hono<AppEnv>()
         .from(s.recipes)
         .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
         .where(eq(s.recipes.id, body.recipeId));
-      const own = r?.owner === session.principalId;
+      const own = session.kind === "account" && r?.owner === session.principalId;
       const pub = r?.visibility === "public_curated" && r.status === "ready";
       let versionId = r?.versionId ?? null;
       if (r && !own && !pub) {

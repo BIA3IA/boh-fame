@@ -183,10 +183,13 @@ describe("open to everybody", () => {
 describe("a guest's data from before accounts were required", () => {
   it("stays in the database, hidden until sign-in; export still includes it", async () => {
     let recipeId = "";
+    let versionId = "";
     let contextId = "";
     const { c } = await ctx.legacyGuest(async (g) => {
       await g.req("POST", "/pantries", { name: "Casa di prima" });
-      recipeId = (await g.req("POST", "/recipes", ownRecipe)).json.id;
+      const created = (await g.req("POST", "/recipes", ownRecipe)).json;
+      recipeId = created.id;
+      versionId = created.shownVersion.id;
       const priced = await g.req("POST", "/price-observations/manual", {
         newContext: { storeName: "Alimentari di prima", city: "Milano", postalCode: "20121" },
         newProduct: { ingredientId: (await g.req("GET", "/ingredients/suggest?q=spaghetti")).json.items[0].id, name: "Spaghetti", brand: null, packageQuantity: { value: "500", unit: "g" } },
@@ -204,6 +207,9 @@ describe("a guest's data from before accounts were required", () => {
     expect((await c.req("POST", "/recipe-search", { salesContextId: contextId })).json.error.code).toBe("ACCOUNT_REQUIRED");
     const v = (await publicRecipe(c)).shownVersion.id;
     expect((await c.req("POST", "/quotes", { recipes: [{ recipeVersionId: v }], salesContextId: contextId })).json.error.code).toBe("ACCOUNT_REQUIRED");
+    // Cooking mode does not open it either.
+    expect((await c.req("GET", `/cooking-progress/${versionId}`)).status).toBe(404);
+    expect((await c.req("PUT", `/cooking-progress/${versionId}`, { stepIndex: 1, timers: [] })).status).toBe(404);
     // Somebody else still gets a plain 404.
     expect((await (await guest()).req("GET", `/recipes/${recipeId}`)).status).toBe(404);
     expect((await (await guest()).req("GET", `/sales-contexts/${contextId}`)).status).toBe(404);
