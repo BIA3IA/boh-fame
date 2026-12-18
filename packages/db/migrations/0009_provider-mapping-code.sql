@@ -1,0 +1,3 @@
+ALTER TABLE "provider_product_mappings" ADD COLUMN "external_code" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "provider_product_mappings_code_uq" ON "provider_product_mappings" USING btree ("provider_id","external_code") WHERE "provider_product_mappings"."external_code" is not null;--> statement-breakpoint
+ALTER TABLE "provider_product_mappings" ADD CONSTRAINT "provider_product_mappings_code" CHECK ("provider_product_mappings"."external_code" is null or "provider_product_mappings"."external_code" ~ '^[0-9A-Za-z_-]{1,32}$');

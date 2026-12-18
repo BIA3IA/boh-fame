@@ -1,0 +1,30 @@
+{
+  "displayableProduct": {
+    "id": 5000005,
+    "code": "900005",
+    "companyCode": "ESS",
+    "description": "Zucchine prova ",
+    "brand": "Marca Prova",
+    "price": 2.48,
+    "discountedPrice": 2.48,
+    "label": "2,48 € / kg ",
+    "labelNoVat": null,
+    "imageURL": "https://images.example.invalid/900005.jpg",
+    "variableWeight": true,
+    "outOfStock": false,
+    "showPriceInFreeVisit": false,
+    "unitText": "kg",
+    "unitValue": "1",
+    "quantity": 1,
+    "pezzatura": 1,
+    "intervals": [],
+    "barcode": "2000000900059",
+    "sanitizeDescription": "zucchine-prova-",
+    "promotionsDetail": [],
+    "values": []
+  },
+  "informations": [],
+  "seo": {
+    "attributes": []
+  }
+}

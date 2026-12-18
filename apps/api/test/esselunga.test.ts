@@ -1,0 +1,406 @@
+import { readFileSync } from "node:fs";
+import { applyProviderMappings, schema as s } from "@boh/db";
+import { zonedDate, zonedStartOfDay } from "@boh/domain";
+import { and, eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { type Resolver, SafeFetcher, type Transport } from "../src/import/safe-fetch.ts";
+import { createJobRuntime } from "../src/jobs/runtime.ts";
+import { scheduleDailyJobs } from "../src/jobs/scheduler.ts";
+import type { JobWorker } from "../src/jobs/worker.ts";
+import {
+  ESSELUNGA_USER_AGENT,
+  EsselungaCache,
+  EsselungaProvider,
+  type EsselungaProductJson,
+  mapProduct,
+  mapPromotion,
+  productPageUrl,
+  toCents,
+} from "../src/providers/esselunga.ts";
+import { refreshGate } from "../src/providers/refresh.ts";
+import { getPriceProvider } from "../src/providers/registry.ts";
+import { createTestContext } from "./harness.ts";
+
+/**
+ * Esselunga Spesa Online adapter (docs/sources.md#esselunga) with synthetic
+ * fixtures shaped like the real answers: no request ever leaves the process.
+ */
+
+const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/esselunga/${name}`, import.meta.url), "utf8"));
+const product = (code: string) => fixture(`detail-${code}.json`).displayableProduct as EsselungaProductJson;
+const NOW = new Date("2026-12-18T10:30:00Z");
+const PLACE = "spesaonline-PRVA";
+
+// ---------------------------------------------------------------------------
+// Pure mapping
+// ---------------------------------------------------------------------------
+
+describe("Esselunga mapping (unit)", () => {
+  const ctx = (code: string) => ({ requestedCode: code, locationExternalId: PLACE, now: NOW });
+
+  it("maps a plain price read now, with the shop's package in provenance", () => {
+    const m = mapProduct(product("900001"), ctx("900001"));
+    if ("skip" in m) throw new Error("skipped");
+    expect(m).toMatchObject({
+      productCode: "900001",
+      priceCents: 499,
+      observedOn: "2026-12-18",
+      observedAt: NOW.toISOString(),
+      availability: "available",
+      // Fragola points are not a price: no promotion.
+      promotion: null,
+      externalId: `${PLACE}:900001:2026-12-18:499:-`,
+      sourceUrl: "https://spesaonline.esselunga.it/commerce/nav/supermercato/store/prodotto/900001/riso-prova-carnaroli-1-kg",
+    });
+    expect(m.provenance).toMatchObject({ adapter: "esselunga", store: PLACE, barcode: "2000000900011", packageUnit: "kg", packageValue: "1", unitPriceLabel: "4,99 € / kg" });
+  });
+
+  it("keeps the regular price and models a plain cut with its dates (spec §12.6)", () => {
+    const m = mapProduct(product("900002"), ctx("900002"));
+    if ("skip" in m) throw new Error("skipped");
+    expect(m.priceCents).toBe(518);
+    expect(m.promotion).toEqual({
+      kind: "price_cut",
+      priceCents: 199,
+      requiresLoyaltyCard: false,
+      validFrom: zonedStartOfDay("2026-12-13").toISOString(),
+      validUntil: new Date(zonedStartOfDay("2027-01-08").getTime() - 1).toISOString(),
+      description: "Sconto dal 13/12/2026 al 07/01/2027 su Esselunga Spesa Online.",
+      modeled: true,
+    });
+  });
+
+  it("marks the Fìdaty discount as a loyalty price", () => {
+    const p = mapPromotion(product("900003"), 399);
+    expect(p).toMatchObject({ kind: "loyalty_price", priceCents: 319, requiresLoyaltyCard: true, modeled: true });
+    expect(p!.description).toContain("carta Fìdaty");
+  });
+
+  it("never models a discount limited to a few pieces, or one without dates", () => {
+    expect(mapPromotion(product("900004"), 725)).toMatchObject({ kind: "price_cut", priceCents: 655, modeled: false });
+    const noDates = { ...product("900002"), values: [] };
+    expect(mapPromotion(noDates, 518)).toMatchObject({ validFrom: null, validUntil: null, modeled: false });
+    const unknownKind = { ...product("900002"), promotionsDetail: [] };
+    expect(mapPromotion(unknownKind, 518)).toMatchObject({ kind: "other", modeled: false });
+    // A "discount" that is not cheaper is no discount.
+    expect(mapPromotion({ ...product("900002"), discountedPrice: 6 }, 518)).toBeNull();
+  });
+
+  it("skips what it cannot price for certain instead of guessing", () => {
+    expect(mapProduct(product("900005"), ctx("900005"))).toEqual({ skip: "variable_weight" });
+    expect(mapProduct(product("900007"), ctx("900007"))).toEqual({ skip: "no_price" });
+    expect(mapProduct({ ...product("900001"), price: 0 }, ctx("900001"))).toEqual({ skip: "no_price" });
+    expect(mapProduct({ ...product("900001"), price: 1.2345 }, ctx("900001"))).toEqual({ skip: "sub_cent" });
+    expect(mapProduct(product("900001"), ctx("900002"))).toEqual({ skip: "other_product" });
+  });
+
+  it("states stock only as the shop does", () => {
+    const out = mapProduct(product("900006"), ctx("900006"));
+    if ("skip" in out) throw new Error("skipped");
+    expect(out.availability).toBe("unavailable");
+    const unknown = mapProduct({ ...product("900001"), outOfStock: null }, ctx("900001"));
+    if ("skip" in unknown) throw new Error("skipped");
+    expect(unknown.availability).toBe("unknown");
+  });
+
+  it("converts amounts to cents exactly", () => {
+    expect(toCents(4.99)).toBe(499);
+    expect(toCents(1.1)).toBe(110);
+    expect(toCents(0.07)).toBe(7);
+    expect(toCents(1.005)).toBeNull();
+    expect(toCents(-1)).toBeNull();
+    expect(toCents(Number.NaN)).toBeNull();
+  });
+
+  it("builds product links only from a clean slug", () => {
+    expect(productPageUrl("900001", "riso-prova")).toBe("https://spesaonline.esselunga.it/commerce/nav/supermercato/store/prodotto/900001/riso-prova");
+    expect(productPageUrl("900001", "../../x?y")).toBe("https://spesaonline.esselunga.it/commerce/nav/supermercato/store/prodotto/900001");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Adapter against a fake transport
+// ---------------------------------------------------------------------------
+
+type Route = { status: number; body?: unknown; headers?: Record<string, string> };
+const requests: { url: URL; headers: Record<string, string> }[] = [];
+let route: (url: URL) => Route = () => ({ status: 404 });
+const resolver: Resolver = async () => [{ address: "93.184.215.14", family: 4 }];
+const transport: Transport = async ({ url, headers }) => {
+  requests.push({ url, headers });
+  const r = route(url);
+  const body = Buffer.from(r.body === undefined ? "" : JSON.stringify(r.body));
+  return {
+    status: r.status,
+    headers: { "content-type": "application/json;charset=UTF-8", ...r.headers },
+    body: (async function* () {
+      yield body;
+    })(),
+    dispose: () => {},
+  };
+};
+
+function defaultRoutes(url: URL): Route {
+  if (url.pathname === "/commerce/resources/route/v1/supermercato") return { status: 200, body: fixture("route.json") };
+  const m = /^\/commerce\/resources\/displayable\/detail\/code\/(\d+)$/.exec(url.pathname);
+  if (m) {
+    try {
+      return { status: 200, body: fixture(`detail-${m[1]}.json`) };
+    } catch {
+      return { status: 404 };
+    }
+  }
+  return { status: 404 };
+}
+
+const pauses: number[] = [];
+function adapter(cache = new EsselungaCache(), limits: Partial<{ callBudgetMs: number }> = {}) {
+  return new EsselungaProvider({
+    fetcher: new SafeFetcher({ userAgent: ESSELUNGA_USER_AGENT, resolver, transport }),
+    limits: { timeoutMs: 2_000, maxResponseBytes: 2 * 1024 * 1024, minIntervalMs: 2_000, ...limits },
+    now: () => NOW,
+    cache,
+    sleep: async (ms) => {
+      pauses.push(ms);
+    },
+  });
+}
+
+describe("Esselunga adapter (fake network)", () => {
+  beforeEach(() => {
+    requests.length = 0;
+    pauses.length = 0;
+    route = defaultRoutes;
+  });
+
+  it("names the online shop's default area as one online context", async () => {
+    const res = await adapter().listContexts({ kind: "online", limit: 1 });
+    expect(res.status).toBe("ok");
+    expect(res.data).toEqual([
+      { externalId: PLACE, channel: "online", name: "Esselunga Spesa Online (area predefinita PRVA)", brand: "Esselunga", city: null, postalCode: null, countryCode: "IT", priceCount: 0 },
+    ]);
+    expect(res.limits.join(" ")).toContain("non mostra questi prezzi");
+    expect((await adapter().listContexts({ kind: "city", city: "Milano", limit: 5 })).status).toBe("unsupported");
+    expect(requests).toHaveLength(1);
+  });
+
+  it("asks politely: our User-Agent, JSON, the shop's page header, no cookies, one product at a time", async () => {
+    const res = await adapter().observations(PLACE, ["900003", "900001", "900002"], "2026-12-17");
+    expect(res.status).toBe("ok");
+    expect(res.data!.map((o) => o.productCode)).toEqual(["900001", "900002", "900003"]);
+    expect(requests.map((r) => r.url.pathname)).toEqual([
+      "/commerce/resources/displayable/detail/code/900001",
+      "/commerce/resources/displayable/detail/code/900002",
+      "/commerce/resources/displayable/detail/code/900003",
+    ]);
+    for (const r of requests) {
+      expect(r.url.hostname).toBe("spesaonline.esselunga.it");
+      expect(r.headers["user-agent"]).toBe(ESSELUNGA_USER_AGENT);
+      expect(r.headers["user-agent"]).not.toMatch(/Mozilla|@|mailto/);
+      expect(r.headers.accept).toBe("application/json");
+      expect(r.headers["x-page-path"]).toBe("supermercato");
+      expect(r.headers.cookie).toBeUndefined();
+    }
+    expect(pauses).toEqual([2_000, 2_000]);
+  });
+
+  it("never lets extra headers replace our User-Agent or carry credentials", async () => {
+    const fetcher = new SafeFetcher({ userAgent: ESSELUNGA_USER_AGENT, resolver, transport });
+    await fetcher.fetch("https://spesaonline.esselunga.it/commerce/resources/route/v1/supermercato", {
+      allowedHosts: ["spesaonline.esselunga.it"],
+      maxBytes: 2 * 1024 * 1024,
+      timeoutMs: 2_000,
+      accept: "application/json",
+      extraHeaders: { "User-Agent": "Mozilla/5.0", Cookie: "JSESSIONID=x", Authorization: "Bearer x", "X-Page-Path": "supermercato", "X-Bad\nHeader": "x", "X-Split": "a\r\nb" },
+    });
+    const sent = requests[0]!.headers;
+    expect(sent["user-agent"]).toBe(ESSELUNGA_USER_AGENT);
+    expect(Object.keys(sent).sort()).toEqual(["accept", "accept-encoding", "accept-language", "user-agent", "x-page-path"]);
+  });
+
+  it("reuses cached reads and remembers missing products", async () => {
+    const cache = new EsselungaCache();
+    const first = await adapter(cache).observations(PLACE, ["900001", "900099"], "2026-12-17");
+    expect(first.limits).toEqual(["skipped:not_found=1"]);
+    expect(requests).toHaveLength(2);
+    const second = await adapter(cache).observations(PLACE, ["900001", "900099"], "2026-12-17");
+    expect(second.data).toHaveLength(1);
+    expect(requests).toHaveLength(2);
+  });
+
+  it("counts skipped products and refuses malformed codes without asking", async () => {
+    const res = await adapter().observations(PLACE, ["900005", "900007", "../x", "900006"], "2026-12-17");
+    expect(res.limits).toEqual(["skipped:bad_code=1", "skipped:no_price=1", "skipped:variable_weight=1"]);
+    expect(res.data!.map((o) => [o.productCode, o.availability])).toEqual([["900006", "unavailable"]]);
+    expect(requests).toHaveLength(3);
+  });
+
+  it("stops the whole call on a refusal, a rate limit or a login redirect (spec §22.3)", async () => {
+    route = (url) => (url.pathname.endsWith("900002") ? { status: 403 } : defaultRoutes(url));
+    const blocked = await adapter().observations(PLACE, ["900001", "900002", "900003"], "2026-12-17");
+    expect(blocked).toMatchObject({ status: "unavailable", data: null, failure: { kind: "blocked", code: "http_403" } });
+    expect(requests).toHaveLength(2);
+
+    route = () => ({ status: 429, headers: { "retry-after": "120" } });
+    expect((await adapter().observations(PLACE, ["900001"], "2026-12-17")).failure).toEqual({ kind: "rate_limited", retryAfterSeconds: 120, code: "http_429" });
+
+    route = () => ({ status: 302, headers: { location: "https://spesaonline.esselunga.it/commerce/login" } });
+    expect((await adapter().observations(PLACE, ["900001"], "2026-12-17")).failure).toMatchObject({ kind: "blocked", code: "http_302" });
+
+    route = () => ({ status: 200, body: { unexpected: true } });
+    expect((await adapter().listContexts({ kind: "online", limit: 1 })).failure).toMatchObject({ kind: "incompatible", code: "no_default_store" });
+    route = () => ({ status: 200, body: { store: "PRVA" } });
+    expect((await adapter().listContexts({ kind: "online", limit: 1 })).failure).toMatchObject({ kind: "incompatible", code: "unexpected_shape" });
+  });
+
+  it("stops within its time budget and asks to be called again", async () => {
+    const res = await adapter(new EsselungaCache(), { callBudgetMs: -1 }).observations(PLACE, ["900001", "900002"], "2026-12-17");
+    expect(res).toMatchObject({ status: "partial", more: true });
+    expect(res.data).toHaveLength(1);
+    expect(requests).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Refresh through the worker, against a real database
+// ---------------------------------------------------------------------------
+
+const DAY = 24 * 60 * 60 * 1000;
+let ctx: Awaited<ReturnType<typeof createTestContext>>;
+let worker: JobWorker;
+let clock = new Date();
+let providerId: string;
+const sharedCache = new EsselungaCache();
+
+const TEST_POLICY = {
+  freshnessMaxAgeHours: 24,
+  refresh: {
+    enabled: true,
+    rateLimitPerMinute: 30,
+    timeoutMs: 2_000,
+    maxResponseBytes: 2 * 1024 * 1024,
+    lookbackDays: 1,
+    maxLocationsPerArea: 1,
+    areas: [{ key: "spesaonline", label: "Esselunga Spesa Online", kind: "online" }],
+  },
+};
+
+async function settle(rounds = 10) {
+  for (let i = 0; i < rounds; i++) {
+    await worker.drain();
+    const [{ n } = { n: 0 }] = await ctx.db.select({ n: sql<number>`count(*)::int` }).from(s.jobs).where(sql`${s.jobs.status} in ('queued', 'running') and ${s.jobs.type} like 'price_refresh.%'`);
+    if (n === 0) return;
+    clock = new Date(clock.getTime() + 2 * 60_000);
+  }
+  throw new Error("jobs did not settle");
+}
+
+describe("Esselunga refresh (integration)", () => {
+  beforeAll(async () => {
+    ctx = await createTestContext({ catalog: false, demoMode: false, env: { PROVIDER_REFRESH_ENABLED: "true" } });
+    clock = new Date(zonedStartOfDay(zonedDate(new Date(Date.now() + DAY))).getTime() + 13 * 60 * 60 * 1000);
+    const [p] = await ctx.db.select().from(s.priceProviders).where(eq(s.priceProviders.key, "esselunga"));
+    providerId = p!.id;
+    const m = (externalCode: string, gtin: string, ingredient: string, status: "approved" | "candidate", value: string, unit: "g" | "ml" | "piece") => ({
+      gtin,
+      externalCode,
+      ingredient,
+      status,
+      name: `Prodotto prova ${externalCode}`,
+      brand: null,
+      packageLabel: `${value} ${unit}`,
+      usable: { value, unit },
+      variableWeight: false,
+      note: "test",
+    });
+    await applyProviderMappings(ctx.db, {
+      provider: "esselunga",
+      about: "test",
+      mappings: [
+        m("900001", "2000000900011", "riso-carnaroli", "approved", "1000", "g"),
+        m("900002", "2000000900028", "riso-arborio", "approved", "1000", "g"),
+        m("900003", "2000000900035", "uovo", "approved", "12", "piece"),
+        m("900006", "2000000900066", "latte-intero", "approved", "1000", "ml"),
+        m("900004", "2000000900042", "zucchero", "candidate", "500", "g"),
+      ],
+    });
+    worker = createJobRuntime({
+      db: ctx.db,
+      config: ctx.config,
+      now: () => clock,
+      providerFor: (key, policy) =>
+        key === "esselunga"
+          ? new EsselungaProvider({
+              fetcher: new SafeFetcher({ userAgent: ESSELUNGA_USER_AGENT, resolver, transport }),
+              limits: { timeoutMs: policy.timeoutMs, maxResponseBytes: policy.maxResponseBytes, minIntervalMs: 0 },
+              now: () => clock,
+              cache: sharedCache,
+            })
+          : getPriceProvider(key, ctx.config),
+    });
+  });
+  afterAll(async () => {
+    await ctx.dispose();
+  });
+  beforeEach(() => {
+    requests.length = 0;
+    route = defaultRoutes;
+  });
+
+  it("is off: the seeded registry keeps it evaluating, with refresh disabled", async () => {
+    const [row] = await ctx.db.select().from(s.priceProviders).where(eq(s.priceProviders.id, providerId));
+    expect(row!.status).toBe("evaluating");
+    expect(refreshGate(ctx.config, row!)).toEqual({ open: false, reason: "registry_off" });
+    const scheduled = await scheduleDailyJobs(ctx.db, ctx.config, clock);
+    expect(scheduled.some((k) => k.includes("esselunga"))).toBe(false);
+    await settle();
+    expect(requests).toHaveLength(0);
+  });
+
+  it("stores live prices of approved codes in one public online context, once", async () => {
+    await ctx.db.update(s.priceProviders).set({ status: "enabled", policy: TEST_POLICY }).where(eq(s.priceProviders.id, providerId));
+    const scheduled = await scheduleDailyJobs(ctx.db, ctx.config, clock);
+    expect(scheduled).toContain(`price-refresh-area:esselunga:spesaonline:${zonedDate(clock)}`);
+    await settle();
+
+    // Navigation once, then only the approved codes (never the candidate 900004).
+    expect(requests.map((r) => r.url.pathname.split("/").pop())).toEqual(["supermercato", "900001", "900002", "900003", "900006"]);
+
+    const contexts = await ctx.db.select().from(s.salesContexts).where(eq(s.salesContexts.providerId, providerId));
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0]).toMatchObject({ externalId: PLACE, channel: "online", fulfillment: null, scope: "public", dataMode: "provider", area: "Esselunga Spesa Online" });
+
+    const obs = await ctx.db.select().from(s.priceObservations).where(eq(s.priceObservations.providerId, providerId));
+    const byCode = new Map(obs.map((o) => [(o.provenance as { productCode: string }).productCode, o]));
+    expect([...byCode.keys()].sort()).toEqual(["900001", "900002", "900003", "900006"]);
+    expect(byCode.get("900002")).toMatchObject({ priceCents: 518, observedAtPrecision: "instant", sourceType: "provider", availability: "available" });
+    expect(byCode.get("900002")!.promotion).toMatchObject({ kind: "price_cut", priceCents: 199, modeled: true });
+    expect(byCode.get("900003")!.promotion).toMatchObject({ kind: "loyalty_price", requiresLoyaltyCard: true });
+    expect(byCode.get("900006")!.availability).toBe("unavailable");
+    expect(byCode.get("900001")!.observedAt.getTime()).toBe(byCode.get("900001")!.fetchedAt.getTime());
+
+    // Products are keyed by the shop's code; the barcode stays the GTIN.
+    const [riso] = await ctx.db.select().from(s.products).where(and(eq(s.products.providerId, providerId), eq(s.products.externalId, "900001")));
+    expect(riso).toMatchObject({ gtin: "2000000900011", scope: "public" });
+
+    // Same day again: nothing new is queued, and a rerun from the cache stores nothing twice.
+    expect(await scheduleDailyJobs(ctx.db, ctx.config, clock)).toEqual([]);
+    const [place] = await ctx.db.select({ id: s.salesContexts.id }).from(s.salesContexts).where(eq(s.salesContexts.providerId, providerId));
+    await ctx.db.insert(s.jobs).values({ type: "price_refresh.place", payload: { provider: "esselunga", contextId: place!.id }, dedupeKey: "esselunga-rerun" });
+    requests.length = 0;
+    await settle();
+    expect(requests).toHaveLength(0);
+    expect((await ctx.db.select().from(s.priceObservations).where(eq(s.priceObservations.providerId, providerId))).length).toBe(obs.length);
+  });
+
+  it("degrades the provider on 403 and never retries around a refusal", async () => {
+    sharedCache.clear();
+    route = () => ({ status: 403 });
+    const [place] = await ctx.db.select({ id: s.salesContexts.id }).from(s.salesContexts).where(eq(s.salesContexts.providerId, providerId));
+    await ctx.db.insert(s.jobs).values({ type: "price_refresh.place", payload: { provider: "esselunga", contextId: place!.id }, dedupeKey: "esselunga-403" });
+    await settle();
+    expect(requests).toHaveLength(1);
+    const [row] = await ctx.db.select().from(s.priceProviders).where(eq(s.priceProviders.id, providerId));
+    expect(row).toMatchObject({ status: "degraded", lastError: "http_403" });
+  });
+});

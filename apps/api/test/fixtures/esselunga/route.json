@@ -1,0 +1,30 @@
+{
+  "title": "Spesa online prova",
+  "companyCode": "ESS",
+  "freeVisit": true,
+  "hideProductPrice": true,
+  "powerGuest": false,
+  "store": {
+    "name": null,
+    "city": null,
+    "address": null,
+    "storeAbbreviation": "PRVW",
+    "code": "PRVA",
+    "storeRef": 901,
+    "supported": true
+  },
+  "leftMenuItems": [
+    {
+      "id": 600000009000001,
+      "label": "Riso prova",
+      "menuItemProductSets": [
+        {
+          "pk": {
+            "menuItemId": 600000009000001,
+            "productSetId": 90001
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import type { Config } from "../config.ts";
 import type { SafeFetcher } from "../import/safe-fetch.ts";
 import { DemoPriceProvider } from "./demo-prices.ts";
+import { EsselungaProvider } from "./esselunga.ts";
 import { OpenPricesProvider, type OpenPricesLimits } from "./open-prices.ts";
 import type { PriceProvider } from "./types.ts";
 
@@ -14,7 +15,7 @@ export class ProviderUnavailableError extends Error {}
 export function getPriceProvider(
   key: string,
   config: Pick<Config, "DEMO_MODE">,
-  network?: { fetcher: SafeFetcher; limits: OpenPricesLimits; now?: () => Date },
+  network?: { fetcher: SafeFetcher; limits: OpenPricesLimits & { minIntervalMs?: number }; now?: () => Date },
 ): PriceProvider {
   switch (key) {
     case "demo":
@@ -23,6 +24,9 @@ export function getPriceProvider(
     case "open-prices":
       if (!network) throw new ProviderUnavailableError("Open Prices richiede il client di rete condiviso.");
       return new OpenPricesProvider(network);
+    case "esselunga":
+      if (!network) throw new ProviderUnavailableError("Esselunga richiede il client di rete condiviso.");
+      return new EsselungaProvider(network);
     default:
       throw new ProviderUnavailableError(`Provider prezzi non disponibile: ${key}`);
   }

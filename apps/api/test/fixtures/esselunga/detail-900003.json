@@ -1,0 +1,45 @@
+{
+  "displayableProduct": {
+    "id": 5000003,
+    "code": "900003",
+    "companyCode": "ESS",
+    "description": "Prova 12 Uova grandi",
+    "brand": "Marca Prova",
+    "price": 3.99,
+    "discountedPrice": 3.19,
+    "label": "0,27 € / pz ",
+    "labelNoVat": null,
+    "imageURL": "https://images.example.invalid/900003.jpg",
+    "variableWeight": false,
+    "outOfStock": false,
+    "showPriceInFreeVisit": false,
+    "unitText": "pz",
+    "unitValue": "12",
+    "quantity": 1,
+    "pezzatura": 1,
+    "intervals": [],
+    "barcode": "2000000900035",
+    "sanitizeDescription": "prova-12-uova-grandi",
+    "promotionsDetail": [
+      {
+        "description": "15 - Sconto Articolo Fìdaty",
+        "value": null,
+        "fidaVepr": "2026999",
+        "promoType": "DISCOUNT"
+      }
+    ],
+    "values": [
+      {
+        "text": "Il prodotto e' scontato del 20 % (dal 14/12/2026 al 31/12/2026)",
+        "messageType": "PROMO",
+        "actionType": 15,
+        "percentage": 20,
+        "layoutType": "ALL"
+      }
+    ]
+  },
+  "informations": [],
+  "seo": {
+    "attributes": []
+  }
+}

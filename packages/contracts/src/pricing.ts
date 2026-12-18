@@ -102,6 +102,12 @@ export const PRICE_ATTRIBUTIONS: Record<string, PriceAttribution> = {
     licence: "ODbL",
     url: "https://prices.openfoodfacts.org",
   },
+  esselunga: {
+    providerKey: "esselunga",
+    label: "Esselunga Spesa Online",
+    licence: null,
+    url: "https://spesaonline.esselunga.it",
+  },
 };
 
 export const attributionFor = (providerKey: string | null | undefined): PriceAttribution | null =>

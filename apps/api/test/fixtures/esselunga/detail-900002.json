@@ -1,0 +1,45 @@
+{
+  "displayableProduct": {
+    "id": 5000002,
+    "code": "900002",
+    "companyCode": "ESS",
+    "description": "Riso prova Arborio 1 kg",
+    "brand": "Marca Prova",
+    "price": 5.18,
+    "discountedPrice": 1.99,
+    "label": "1,99 € / kg ",
+    "labelNoVat": null,
+    "imageURL": "https://images.example.invalid/900002.jpg",
+    "variableWeight": false,
+    "outOfStock": false,
+    "showPriceInFreeVisit": false,
+    "unitText": "kg",
+    "unitValue": "1",
+    "quantity": 1,
+    "pezzatura": 1,
+    "intervals": [],
+    "barcode": "2000000900028",
+    "sanitizeDescription": "riso-prova-arborio-1-kg",
+    "promotionsDetail": [
+      {
+        "description": "4 - Prezzo Imposto Vepr N",
+        "value": null,
+        "fidaVepr": "2026999",
+        "promoType": "DISCOUNT"
+      }
+    ],
+    "values": [
+      {
+        "text": "Il prezzo finale e' gia' scontato (dal 13/12/2026 al 07/01/2027)",
+        "messageType": "PROMO",
+        "actionType": 4,
+        "percentage": null,
+        "layoutType": "ALL"
+      }
+    ]
+  },
+  "informations": [],
+  "seo": {
+    "attributes": []
+  }
+}
