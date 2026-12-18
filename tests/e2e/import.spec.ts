@@ -3,9 +3,11 @@ import { signIn } from "./account.ts";
 
 // The API runs with IMPORT_TEST_UPSTREAM: the https address below is validated
 // against the registry, then served by tests/e2e/fixture-server.mjs (synthetic).
-const RECIPE = "https://ricette.giallozafferano.it/E2E-Pasta-al-pomodoro.html";
+// Saved imports are public, one per page: each run imports a page of its own (the fixture
+// server answers any /E2E-Pasta-al-pomodoro*.html with the same synthetic recipe).
+const RECIPE = `https://ricette.giallozafferano.it/E2E-Pasta-al-pomodoro-${Date.now()}.html`;
 
-test("import → review → commit: an imported recipe is private and credits its source", async ({ page, browser }) => {
+test("import → review → commit: an imported recipe is public, credits its source, and is not imported twice", async ({ page, browser }) => {
   await signIn(page, "/importa");
   await expect(page.getByRole("button", { name: "Importa la selezione consigliata" })).toBeVisible();
   await page.getByLabel("Incolla i link").fill(`${RECIPE}\nhttps://www.sito-non-supportato.it/ricetta`);
@@ -29,10 +31,12 @@ test("import → review → commit: an imported recipe is private and credits it
   await page.getByLabel("Titolo").fill("Pasta al pomodoro della E2E");
   await page.getByRole("button", { name: "Salva la bozza per dopo" }).click();
   await expect(page.getByText("Bozza salvata.", { exact: false })).toBeVisible();
-  await page.getByRole("button", { name: "Salva nelle mie ricette" }).click();
+  await expect(page.getByText(/Salvandola la metti nel catalogo: la leggono tutti/)).toBeVisible();
+  await page.getByRole("button", { name: "Salva nel catalogo" }).click();
 
   await expect(page.getByRole("heading", { level: 1, name: "Pasta al pomodoro della E2E" })).toBeVisible();
-  await expect(page.getByText(/Da GialloZafferano · Autrice E2E · ricetta originale · importata, visibile solo a te/)).toBeVisible();
+  await expect(page.getByText(/Da GialloZafferano · Autrice E2E · ricetta originale · importata da te/)).toBeVisible();
+  await expect(page.getByText("Pubblica", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "ricetta originale" })).toHaveAttribute("href", RECIPE);
   await expect(page.getByRole("heading", { level: 3, name: "Il sugo" })).toBeVisible();
   const recipeUrl = page.url();
@@ -40,9 +44,22 @@ test("import → review → commit: an imported recipe is private and credits it
   await page.goto(batchUrl);
   await expect(page.getByRole("link", { name: "Apri: Pasta al pomodoro della E2E" })).toBeVisible();
 
+  // Everyone reads it, without an account: source and link always visible, no edit.
   const other = await browser.newContext();
   const otherPage = await other.newPage();
   await otherPage.goto(recipeUrl);
-  await expect(otherPage.getByRole("heading", { name: "Pagina non trovata" })).toBeVisible();
+  await expect(otherPage.getByRole("heading", { level: 1, name: "Pasta al pomodoro della E2E" })).toBeVisible();
+  await expect(otherPage.getByRole("link", { name: "ricetta originale" })).toHaveAttribute("href", RECIPE);
+  await expect(otherPage.getByRole("heading", { level: 3, name: "Il sugo" })).toBeVisible();
+  await expect(otherPage.getByText("Pubblica", { exact: true })).toHaveCount(0);
+
+  // Someone else pasting the same page is sent to it.
+  await signIn(otherPage, "/importa");
+  await otherPage.getByLabel("Incolla i link").fill(RECIPE);
+  await otherPage.getByRole("button", { name: "Importa", exact: true }).click();
+  const notice = otherPage.getByRole("alert").filter({ hasText: "C'è già" });
+  await expect(notice).toBeVisible();
+  await notice.getByRole("link", { name: "apri la ricetta" }).click();
+  await expect(otherPage).toHaveURL(new RegExp(`${new URL(recipeUrl).pathname}$`));
   await other.close();
 });
