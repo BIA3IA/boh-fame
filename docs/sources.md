@@ -254,7 +254,7 @@ campione e motivo, poi accende i tre interruttori descritti in `docs/deploy.md`.
   richiesta di chi lo usa)`: il nome dell'app e il suo indirizzo pubblico, così chi gestisce i
   servizi sa chi siamo. Nessun dato personale. Client sicuro (`SafeFetcher`): solo https, solo
   l'host configurato, timeout 25 s per Overpass e 10 s per Nominatim, risposte fino a 4 MB e
-  512 KB.
+  512 KB. Una ricerca di negozi finisce entro 30 s in tutto, seconda istanza compresa.
 
 #### Evidenze (lette il 18/12/2026)
 
@@ -293,14 +293,19 @@ campione e motivo, poi accende i tre interruttori descritti in `docs/deploy.md`.
 #### Come rispettiamo le regole
 
 - **Cache** in PostgreSQL (`place_cache`): le botteghe di una cella per **7 giorni**, un luogo
-  scritto per **30 giorni** (un luogo non trovato per 1 giorno). Stessa area e qualunque raggio
+  scritto per **30 giorni** (un luogo non trovato per 1 giorno). Una via o un numero civico non
+  entrano nel database: restano un giorno nella memoria del processo (vedi la decisione «Negozi
+  vicini»). La chiave delle botteghe contiene tipi di negozio e raggio: se cambiano, le vecchie
+  risposte non valgono più. Stessa area e qualunque raggio
   (1, 2 o 5 km) vogliono dire **nessuna nuova richiesta**: chiediamo sempre il raggio più grande e
   filtriamo noi. Due persone che cercano la stessa area insieme aspettano la stessa risposta. Se
   il servizio non risponde, una risposta scaduta resta buona (con la sua data) per altri 30
   giorni, poi la pulizia giornaliera la toglie. Una risposta parziale di Overpass (`remark` con
   un errore) non entra mai in cache.
 - **Frequenza**: Nominatim al massimo una richiesta ogni 1,1 s per tutta l'app (una coda nel
-  processo; in R1 c'è un solo processo API). In tutto, al massimo 60 richieste a Overpass e 120 a
+  processo; in R1 c'è un solo processo API); se l'attesa supererebbe 5 s la ricerca risponde
+  «riprova» invece di restare appesa. Overpass al massimo due richieste insieme (le istanze ne
+  accettano poche per indirizzo), con al più sei in coda. In tutto, al massimo 60 richieste a Overpass e 120 a
   Nominatim l'ora; oltre, la ricerca risponde «riprova più tardi». Ogni persona può cercare 20
   volte ogni 10 minuti. Solo chi ha un account può cercare: un visitatore non consuma la nostra
   parte dei servizi.

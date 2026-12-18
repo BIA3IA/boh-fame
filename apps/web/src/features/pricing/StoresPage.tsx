@@ -54,7 +54,7 @@ function CurrentStore({ id, onClear }: { id: string; onClear: () => void }) {
   );
 }
 
-function AddStoreForm({ onCreated }: { onCreated: (ctx: SalesContext) => void }) {
+function AddStoreForm({ onCreated, onToggle }: { onCreated: (ctx: SalesContext) => void; onToggle: (open: boolean) => void }) {
   const qc = useQueryClient();
   const nameId = useId();
   const cityId = useId();
@@ -88,7 +88,7 @@ function AddStoreForm({ onCreated }: { onCreated: (ctx: SalesContext) => void })
     create.mutate({ storeName: name.trim(), city: city.trim() || null, postalCode: cap.trim() || null, channel: "physical", fulfillment: "in_store" });
   };
   return (
-    <details className={styles.addStore}>
+    <details className={styles.addStore} onToggle={(e) => onToggle(e.currentTarget.open)}>
       <summary>Aggiungi un tuo negozio</summary>
       <form className={styles.stack} onSubmit={submit} noValidate>
         <p className={f.hint}>Lo vedi solo tu. Poi potrai inserire i prezzi che leggi sullo scaffale o sullo scontrino.</p>
@@ -135,6 +135,8 @@ export function StoresPage() {
   }, [q, setParams]);
   const contexts = useQuery({ ...salesContextsQuery(q), placeholderData: keepPreviousData });
   const clear = () => setCurrentId(null);
+  // One primary action per view (docs/design.md): the open form's «Aggiungi negozio» wins.
+  const [adding, setAdding] = useState(false);
 
   return (
     <Reading>
@@ -146,7 +148,7 @@ export function StoresPage() {
 
       {/* Nearby stores and private stores need an account; public ones stay open to everybody. */}
       {access === "account" ? (
-        <NearbyStores currentId={currentId} onChosen={(ctx) => setCurrentId(ctx.id)} primary={!currentId} />
+        <NearbyStores currentId={currentId} onChosen={(ctx) => setCurrentId(ctx.id)} primary={!currentId && !adding} />
       ) : access === "visitor" ? (
         <div className={styles.nearby}>
           <SignInPanel title={GATES.stores.title} compact>
@@ -206,7 +208,7 @@ export function StoresPage() {
             })}
           </ul>
         )}
-        {access === "account" ? <AddStoreForm onCreated={(ctx) => setCurrentId(ctx.id)} /> : null}
+        {access === "account" ? <AddStoreForm onCreated={(ctx) => setCurrentId(ctx.id)} onToggle={setAdding} /> : null}
       </section>
       <p className={f.notice}>
         I prezzi demo sono inventati e servono solo a provare il sito. Nessun prezzo viene recuperato automaticamente finché una fonte non è

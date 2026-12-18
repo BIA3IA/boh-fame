@@ -1,5 +1,5 @@
 {
-  "id": "f4a310be-46a9-4a35-838a-8b12134342b6",
+  "id": "06a72792-95a7-4829-96ca-452700849d25",
   "prevId": "d4ddd712-ccdd-427d-bcf0-f8c4c3390539",
   "version": "7",
   "dialect": "postgresql",
@@ -2120,6 +2120,23 @@
           "isUnique": false,
           "concurrently": false,
           "method": "btree",
+          "with": {}
+        },
+        "place_cache_payload_idx": {
+          "name": "place_cache_payload_idx",
+          "columns": [
+            {
+              "expression": "payload",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "jsonb_path_ops"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"place_cache\".\"kind\" = 'overpass'",
+          "concurrently": false,
+          "method": "gin",
           "with": {}
         }
       },

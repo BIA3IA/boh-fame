@@ -1,5 +1,5 @@
-import type { Coordinates, PlaceCandidate, ShopKind } from "@boh/contracts";
-import { type AreaCell, recognizeChain } from "@boh/domain";
+import { type Coordinates, NEARBY_RADII_KM, type PlaceCandidate, type ShopKind } from "@boh/contracts";
+import { AREA_CELL_HALF_DIAGONAL_M, type AreaCell, recognizeChain } from "@boh/domain";
 import { z } from "zod";
 import { type SafeFetcher, SafeFetchError } from "../import/safe-fetch.ts";
 
@@ -12,8 +12,14 @@ import { type SafeFetcher, SafeFetchError } from "../import/safe-fetch.ts";
 /** The shop kinds we ask for: supermarkets, and village «alimentari» (often the only shop). */
 export const SHOP_KINDS: readonly ShopKind[] = ["supermarket", "convenience"];
 
-/** Shops of one area cell, the farthest search radius plus the cell's half diagonal. */
-export const OVERPASS_RADIUS_M = 5_000 + 800;
+/** Shops of one area cell: the farthest search radius plus the cell's half diagonal. */
+export const OVERPASS_RADIUS_M = Math.max(...NEARBY_RADII_KM) * 1000 + AREA_CELL_HALF_DIAGONAL_M;
+
+/**
+ * What an Overpass answer holds; part of its cache key, so asking for other kinds or a
+ * wider circle never serves an old, narrower answer.
+ */
+export const OVERPASS_QUERY_VERSION = `v1-${SHOP_KINDS.join(".")}-${OVERPASS_RADIUS_M}`;
 
 /** A shop as we keep it in the cache: tags already read, nothing personal. */
 export interface OsmShop {
@@ -151,13 +157,23 @@ const NominatimPlace = z.object({
   lon: z.coerce.number().min(-180).max(180),
   name: z.string().nullish(),
   display_name: z.string().nullish(),
+  place_rank: z.number().nullish(),
+  addresstype: z.string().nullish(),
   address: z.record(z.string(), z.string()).nullish(),
 });
+type NominatimPlace = z.infer<typeof NominatimPlace>;
 
-/** «Roccaverano, Asti», «20121, Milano»: the place, its town, its province. */
-export function placeLabel(p: z.infer<typeof NominatimPlace>): string | null {
+/** A street or a house: somebody may have typed where they live. */
+const ADDRESS_TYPES = new Set(["road", "house", "building", "house_number"]);
+export const isPreciseAddress = (p: NominatimPlace): boolean =>
+  Boolean(p.address?.house_number) || (p.place_rank ?? 0) >= 26 || ADDRESS_TYPES.has(p.addresstype ?? "");
+
+/** «Roccaverano, Asti», «20121, Milano», «Via Roma 12, Roccaverano, Asti»: the place, its town, its province. */
+export function placeLabel(p: NominatimPlace): string | null {
   const a = p.address ?? {};
-  const primary = (p.name?.trim() || p.display_name?.split(",")[0]?.trim()) ?? "";
+  // A house has no name: its street and number say which one it is.
+  const street = a.road?.trim() ? [a.road.trim(), a.house_number?.trim()].filter(Boolean).join(" ") : "";
+  const primary = (p.name?.trim() || street || p.display_name?.split(",")[0]?.trim()) ?? "";
   if (!primary) return null;
   const parts = [primary];
   const town = a.city ?? a.town ?? a.village ?? a.municipality ?? a.hamlet;
@@ -168,19 +184,27 @@ export function placeLabel(p: z.infer<typeof NominatimPlace>): string | null {
   return parts.join(", ").slice(0, 160);
 }
 
+export interface Geocoded {
+  places: PlaceCandidate[];
+  /** Some place is a street or a house: the answer is kept in memory only, never in the database. */
+  precise: boolean;
+}
+
 /** Places of a Nominatim answer, best first, without two with the same label. */
-export function parseNominatim(json: unknown): PlaceCandidate[] {
+export function parseNominatim(json: unknown): Geocoded {
   if (!Array.isArray(json)) throw new PlacesUnavailableError("nominatim_shape");
-  const out: PlaceCandidate[] = [];
+  const places: PlaceCandidate[] = [];
+  let precise = false;
   for (const raw of json) {
     const parsed = NominatimPlace.safeParse(raw);
     if (!parsed.success) continue;
     const label = placeLabel(parsed.data);
-    if (!label || out.some((c) => c.label === label)) continue;
-    out.push({ label, position: { lat: Math.round(parsed.data.lat * 1e6) / 1e6, lon: Math.round(parsed.data.lon * 1e6) / 1e6 } });
-    if (out.length === MAX_PLACES) break;
+    if (!label || places.some((c) => c.label === label)) continue;
+    precise ||= isPreciseAddress(parsed.data);
+    places.push({ label, position: { lat: Math.round(parsed.data.lat * 1e6) / 1e6, lon: Math.round(parsed.data.lon * 1e6) / 1e6 } });
+    if (places.length === MAX_PLACES) break;
   }
-  return out;
+  return { places, precise };
 }
 
 // ---------------------------------------------------------------------------
@@ -195,6 +219,14 @@ export const placesUserAgent = (appOrigin: string) => `BohFame/0.4 (+${appOrigin
 
 /** Nominatim: an absolute maximum of one request per second for the whole app. */
 export const NOMINATIM_MIN_INTERVAL_MS = 1_100;
+/** Longer than this in the Nominatim queue and the search gives up (stale cache or 503) instead of hanging. */
+export const NOMINATIM_MAX_WAIT_MS = 5_000;
+
+/** Overpass instances allow a couple of parallel queries per address: never more from us. */
+export const OVERPASS_MAX_PARALLEL = 2;
+export const OVERPASS_MAX_WAITING = 6;
+/** One area's shops, every endpoint and the queue included, within this or not at all. */
+export const OVERPASS_DEADLINE_MS = 30_000;
 
 export interface OsmClientOptions {
   fetcher: SafeFetcher;
@@ -212,6 +244,8 @@ export class OsmClient {
   private readonly nowMs: () => number;
   private readonly sleep: (ms: number) => Promise<void>;
   private nextNominatimAt = 0;
+  private overpassActive = 0;
+  private readonly overpassQueue: (() => void)[] = [];
 
   constructor(options: OsmClientOptions) {
     this.fetcher = options.fetcher;
@@ -223,17 +257,32 @@ export class OsmClient {
 
   /** Shops of an area cell; each endpoint in turn until one answers well. */
   async shopsAround(cell: AreaCell): Promise<OsmShop[]> {
+    const startedAt = this.nowMs();
+    await this.overpassTurn();
+    try {
+      return await this.askOverpass(cell, startedAt);
+    } finally {
+      this.overpassDone();
+    }
+  }
+
+  private async askOverpass(cell: AreaCell, startedAt: number): Promise<OsmShop[]> {
     const query = overpassQuery(cell.center);
     let last = "overpass_none";
     for (const endpoint of this.overpassUrls) {
+      const left = OVERPASS_DEADLINE_MS - (this.nowMs() - startedAt);
+      if (left < 2_000) {
+        last = "overpass_deadline";
+        break;
+      }
       const url = new URL(endpoint);
       url.searchParams.set("data", query);
       try {
         const res = await this.fetcher.fetch(url, {
           allowedHosts: [url.hostname],
           maxBytes: 4 * 1024 * 1024,
-          timeoutMs: 25_000,
-          idleTimeoutMs: 20_000,
+          timeoutMs: Math.min(25_000, left),
+          idleTimeoutMs: Math.min(20_000, left),
           maxRedirects: 1,
           accept: "application/json",
         });
@@ -253,7 +302,7 @@ export class OsmClient {
   }
 
   /** Places a typed text may mean, best first (Italy only). */
-  async geocode(text: string): Promise<PlaceCandidate[]> {
+  async geocode(text: string): Promise<Geocoded> {
     await this.nominatimSlot();
     const url = nominatimUrl(this.nominatimBase, text);
     try {
@@ -278,7 +327,25 @@ export class OsmClient {
   private async nominatimSlot() {
     const now = this.nowMs();
     const at = Math.max(now, this.nextNominatimAt);
+    if (at - now > NOMINATIM_MAX_WAIT_MS) throw new PlacesUnavailableError("nominatim_busy");
     this.nextNominatimAt = at + NOMINATIM_MIN_INTERVAL_MS;
     if (at > now) await this.sleep(at - now);
+  }
+
+  /** A place among the Overpass queries in flight; a full queue answers «busy» at once. */
+  private async overpassTurn(): Promise<void> {
+    if (this.overpassActive < OVERPASS_MAX_PARALLEL) {
+      this.overpassActive++;
+      return;
+    }
+    if (this.overpassQueue.length >= OVERPASS_MAX_WAITING) throw new PlacesUnavailableError("overpass_busy");
+    // The finishing query hands its place over: overpassActive stays the same.
+    await new Promise<void>((resolve) => this.overpassQueue.push(resolve));
+  }
+
+  private overpassDone() {
+    const next = this.overpassQueue.shift();
+    if (next) next();
+    else this.overpassActive--;
   }
 }

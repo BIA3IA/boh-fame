@@ -215,7 +215,12 @@ export const placeCache = pgTable(
     fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   },
-  (t) => [index("place_cache_expires_idx").on(t.expiresAt), check("place_cache_kind", sql`${t.kind} in ('overpass', 'nominatim')`)],
+  (t) => [
+    index("place_cache_expires_idx").on(t.expiresAt),
+    // Choosing a shop finds it by OSM id in the cached areas (payload @> [{"osmId": …}]).
+    index("place_cache_payload_idx").using("gin", t.payload.op("jsonb_path_ops")).where(sql`${t.kind} = 'overpass'`),
+    check("place_cache_kind", sql`${t.kind} in ('overpass', 'nominatim')`),
+  ],
 );
 
 // ---------------------------------------------------------------------------

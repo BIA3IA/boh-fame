@@ -5,8 +5,9 @@ import { areaCell, distanceMeters, type LatLon } from "@boh/domain";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { AppError } from "../http/errors.ts";
+import { assertRoomForPrivateStore, lockPrivateStores } from "../pricing/private-stores.ts";
 import { RateLimiter } from "../security/rate-limit.ts";
-import { type OsmClient, type OsmShop, PlacesUnavailableError } from "./osm.ts";
+import { type Geocoded, OVERPASS_QUERY_VERSION, type OsmClient, type OsmShop, PlacesUnavailableError } from "./osm.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -18,11 +19,11 @@ export const PLACE_CACHE_TTL = {
   nominatimEmptyDays: 1,
 } as const;
 
+/** A typed street or house: kept in this process's memory only, for a day, and at most this many. */
+export const PRECISE_MEMORY = { days: 1, max: 500 } as const;
+
 /** Nearest first; the rest is counted as «truncated». */
 export const MAX_NEARBY_STORES = 40;
-
-/** Private stores of one person, manual or found nearby (the same cap as manual stores). */
-export const MAX_PRIVATE_STORES = 50;
 
 /**
  * Requests that leave for OpenStreetMap, for the whole app (the services' fair-use
@@ -31,7 +32,9 @@ export const MAX_PRIVATE_STORES = 50;
 export const UPSTREAM_BUDGET = {
   overpass: { name: "osm-overpass", limit: 60, windowMs: 60 * 60_000 },
   nominatim: { name: "osm-nominatim", limit: 120, windowMs: 60 * 60_000 },
-} as const;
+};
+export type UpstreamBudget = typeof UPSTREAM_BUDGET;
+type Budget = UpstreamBudget[keyof UpstreamBudget];
 
 type SearchInput = z.output<typeof NearbySearch>;
 
@@ -40,13 +43,13 @@ const unavailable = () =>
     retryable: true,
   });
 
-/** Words typed for a place, as one cache key: case, accents of spacing and punctuation do not matter. */
+/** Words typed for a place, as one cache key: case, spacing and commas or full stops do not matter. */
 export function placeKey(text: string): string {
   const normal = text.normalize("NFC").toLowerCase().replace(/[\s,;.]+/g, " ").trim();
-  return `nominatim:v1:${createHash("sha256").update(normal).digest("hex")}`;
+  return `nominatim:v2:${createHash("sha256").update(normal).digest("hex")}`;
 }
 
-export const shopsKey = (cellKey: string) => `overpass:v1:${cellKey}`;
+export const shopsKey = (cellKey: string) => `overpass:${OVERPASS_QUERY_VERSION}:${cellKey}`;
 
 interface CacheRow<T> {
   payload: T;
@@ -54,18 +57,34 @@ interface CacheRow<T> {
   fresh: boolean;
 }
 
+interface CachePolicy<T> {
+  days: (payload: T) => number;
+  /** False: the answer may say where somebody lives, so it stays in memory only. */
+  persist: (payload: T) => boolean;
+}
+
+/**
+ * When an answer was read, to the day: the cache says what an area holds, not when
+ * somebody looked at it (docs/decisions.md, «Negozi vicini»).
+ */
+const dayOf = (d: Date) => new Date(Math.floor(d.getTime() / DAY_MS) * DAY_MS);
+
 export class PlacesService {
   private readonly db: Database;
   private readonly client: OsmClient;
   private readonly now: () => Date;
   private readonly budget = new RateLimiter(16);
-  /** One request per key at a time: two people searching the same area wait for the same answer. */
+  private readonly budgets: UpstreamBudget;
+  /** One lookup per key at a time: two people searching the same area wait for the same answer. */
   private readonly inFlight = new Map<string, Promise<unknown>>();
+  /** Typed streets and houses (PRECISE_MEMORY), oldest first. */
+  private readonly memory = new Map<string, { payload: unknown; fetchedAt: Date; expiresAt: Date }>();
 
-  constructor(options: { db: Database; client: OsmClient; now?: () => Date }) {
+  constructor(options: { db: Database; client: OsmClient; now?: () => Date; budget?: UpstreamBudget }) {
     this.db = options.db;
     this.client = options.client;
     this.now = options.now ?? (() => new Date());
+    this.budgets = options.budget ?? UPSTREAM_BUDGET;
   }
 
   async search(input: SearchInput, principalId: string): Promise<NearbyResult> {
@@ -142,21 +161,14 @@ export class PlacesService {
         storeId = row.id;
       }
 
-      // The same lock as manual stores: the cap is checked once per person at a time.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`stores:${principalId}`}))`);
+      // The same lock and cap as manual stores; under the lock, choosing twice at once makes one context.
+      await lockPrivateStores(tx, principalId);
       const [existing] = await tx
         .select({ id: s.salesContexts.id })
         .from(s.salesContexts)
         .where(and(eq(s.salesContexts.ownerPrincipalId, principalId), eq(s.salesContexts.storeId, storeId)));
       if (existing) return { contextId: existing.id, created: false };
-
-      const [{ n } = { n: 0 }] = await tx
-        .select({ n: sql<number>`count(*)::int` })
-        .from(s.salesContexts)
-        .where(and(eq(s.salesContexts.ownerPrincipalId, principalId), eq(s.salesContexts.scope, "private")));
-      if (n >= MAX_PRIVATE_STORES) {
-        throw new AppError(409, "LIMIT_REACHED", `Hai già ${MAX_PRIVATE_STORES} negozi tuoi: non possiamo aggiungerne altri.`);
-      }
+      await assertRoomForPrivateStore(tx, principalId);
       const [manual] = await tx.select({ id: s.priceProviders.id }).from(s.priceProviders).where(eq(s.priceProviders.key, "manual"));
       if (!manual) throw new Error("Registro fonti mancante: esegui il seed");
       const [ctx] = await tx
@@ -221,58 +233,72 @@ export class PlacesService {
   }
 
   private places(text: string): Promise<PlaceCandidate[]> {
-    return this.cached(
+    return this.cached<Geocoded>(
       placeKey(text),
       "nominatim",
-      (found) => (found.length ? PLACE_CACHE_TTL.nominatimDays : PLACE_CACHE_TTL.nominatimEmptyDays),
-      UPSTREAM_BUDGET.nominatim,
+      {
+        days: (found) => (found.places.length ? PLACE_CACHE_TTL.nominatimDays : PLACE_CACHE_TTL.nominatimEmptyDays),
+        persist: (found) => !found.precise,
+      },
+      this.budgets.nominatim,
       () => this.client.geocode(text),
-    ).then((r) => r.payload);
+    ).then((r) => r.payload.places);
   }
 
   private shops(cell: ReturnType<typeof areaCell>): Promise<CacheRow<OsmShop[]>> {
-    return this.cached(shopsKey(cell.key), "overpass", () => PLACE_CACHE_TTL.overpassDays, UPSTREAM_BUDGET.overpass, () => this.client.shopsAround(cell));
+    return this.cached(
+      shopsKey(cell.key),
+      "overpass",
+      { days: () => PLACE_CACHE_TTL.overpassDays, persist: () => true },
+      this.budgets.overpass,
+      () => this.client.shopsAround(cell),
+    );
   }
 
   /**
-   * Cache first. A fresh row is used as is; otherwise one request goes out, and if it
-   * fails an expired row is still better than nothing (it says when it was read).
+   * Cache first. A fresh copy is used as is; otherwise one request goes out, and if it
+   * fails an expired copy is still better than nothing (it says when it was read). One
+   * lookup per key at a time, the cache read included, so a burst costs one request.
    */
-  private async cached<T>(
-    key: string,
-    kind: "overpass" | "nominatim",
-    ttlDays: (payload: T) => number,
-    budget: (typeof UPSTREAM_BUDGET)[keyof typeof UPSTREAM_BUDGET],
-    fetch: () => Promise<T>,
-  ): Promise<CacheRow<T>> {
+  private cached<T>(key: string, kind: "overpass" | "nominatim", policy: CachePolicy<T>, budget: Budget, fetch: () => Promise<T>): Promise<CacheRow<T>> {
+    const pending = this.inFlight.get(key) as Promise<CacheRow<T>> | undefined;
+    if (pending) return pending;
+    const work = this.lookup(key, kind, policy, budget, fetch).finally(() => this.inFlight.delete(key));
+    this.inFlight.set(key, work);
+    return work;
+  }
+
+  private async lookup<T>(key: string, kind: "overpass" | "nominatim", policy: CachePolicy<T>, budget: Budget, fetch: () => Promise<T>): Promise<CacheRow<T>> {
     const now = this.now();
+    const remembered = this.memory.get(key);
+    if (remembered && remembered.expiresAt > now) return { payload: remembered.payload as T, fetchedAt: remembered.fetchedAt, fresh: true };
     const [row] = await this.db.select().from(s.placeCache).where(eq(s.placeCache.key, key));
     if (row && row.expiresAt > now) return { payload: row.payload as T, fetchedAt: row.fetchedAt, fresh: true };
 
-    const pending = this.inFlight.get(key) as Promise<CacheRow<T>> | undefined;
-    if (pending) return pending;
-    const work = (async (): Promise<CacheRow<T>> => {
-      try {
-        if (!this.budget.hit(budget, "global", now.getTime()).ok) throw new PlacesUnavailableError("budget");
-        const payload = await fetch();
-        const fetchedAt = this.now();
-        const expiresAt = new Date(fetchedAt.getTime() + ttlDays(payload) * DAY_MS);
+    try {
+      if (!this.budget.hit(budget, "global", now.getTime()).ok) throw new PlacesUnavailableError("budget");
+      const payload = await fetch();
+      const fetchedAt = dayOf(this.now());
+      if (policy.persist(payload)) {
+        const expiresAt = new Date(fetchedAt.getTime() + policy.days(payload) * DAY_MS);
         await this.db
           .insert(s.placeCache)
           .values({ key, kind, payload, fetchedAt, expiresAt })
           .onConflictDoUpdate({ target: s.placeCache.key, set: { payload, fetchedAt, expiresAt } });
-        return { payload, fetchedAt, fresh: true };
-      } catch (err) {
-        if (!(err instanceof PlacesUnavailableError)) throw err;
-        if (row) return { payload: row.payload as T, fetchedAt: row.fetchedAt, fresh: false };
-        throw unavailable();
+      } else {
+        this.remember(key, payload, fetchedAt, new Date(this.now().getTime() + PRECISE_MEMORY.days * DAY_MS));
       }
-    })();
-    this.inFlight.set(key, work);
-    try {
-      return await work;
-    } finally {
-      this.inFlight.delete(key);
+      return { payload, fetchedAt, fresh: true };
+    } catch (err) {
+      if (!(err instanceof PlacesUnavailableError)) throw err;
+      if (row) return { payload: row.payload as T, fetchedAt: row.fetchedAt, fresh: false };
+      throw unavailable();
     }
+  }
+
+  private remember(key: string, payload: unknown, fetchedAt: Date, expiresAt: Date) {
+    this.memory.delete(key);
+    this.memory.set(key, { payload, fetchedAt, expiresAt });
+    while (this.memory.size > PRECISE_MEMORY.max) this.memory.delete(this.memory.keys().next().value!);
   }
 }

@@ -1304,8 +1304,12 @@ limiti sono in `docs/sources.md` («openstreetmap»).
     (che hanno solo il percorso) o nelle preferenze, e la richiesta è un POST, quindi non finisce
     in un indirizzo;
   - a OpenStreetMap va solo il **centro della cella** di 0,01° (circa 1 km) in cui cade, mai la
-    posizione; la cache è indicizzata per cella e per l'hash delle parole cercate, senza persona
-    né ora della ricerca;
+    posizione; la cache è indicizzata per cella e per l'hash delle parole cercate, senza persona,
+    e la data di lettura è arrotondata al giorno, così non dice a che ora qualcuno ha cercato;
+  - un **indirizzo scritto** (una via o un numero civico: può essere dove abiti) non entra nel
+    database: la risposta di Nominatim resta solo nella memoria del processo per un giorno (al
+    massimo 500 risposte), quanto basta a non chiedere due volte la stessa cosa. Comuni, frazioni
+    e CAP vanno nella cache per 30 giorni;
   - nel browser restano solo i risultati a schermo; nessun `localStorage`.
   Si tiene **solo il negozio scelto**.
 - **Negozio pubblico, contesto privato**. Il negozio fisico è un dato pubblico di OpenStreetMap:
@@ -1314,7 +1318,9 @@ limiti sono in `docs/sources.md` («openstreetmap»).
   persona, provider `manual`, `data_mode = manual`): i prezzi su quel negozio sono quelli che inserisci tu
   (spec §11.6), e nessun altro vede dove fai la spesa (§23.7). Scegliere di nuovo lo stesso
   negozio ritrova lo stesso contesto (indice unico su proprietario e negozio). Il limite è quello
-  dei negozi tuoi: 50 in tutto, scritti a mano o trovati vicini.
+  dei negozi tuoi: 50 in tutto, scritti a mano o trovati vicini. Ora entrambe le strade contano i
+  contesti privati, sotto lo stesso lock: prima quella a mano contava i negozi con proprietario, e
+  un negozio scelto vicino (che non ha proprietario) le sarebbe sfuggito.
 - **Serve un account** per cercare e per scegliere, come per i negozi scritti a mano (decisione
   «Cosa serve l'account»): il contesto è privato, e un visitatore non deve consumare la parte di
   servizi OpenStreetMap che spetta all'app. Il visitatore vede il pannello per accedere.
@@ -1340,11 +1346,12 @@ limiti sono in `docs/sources.md` («openstreetmap»).
   ricetta e nelle liste. In `/scegli` e nel costo c'è anche il link «Trova un negozio vicino».
 - **Esportazione**: `/me/export` ora ha `stores`, i tuoi negozi (scritti a mano o scelti vicini).
   Prima mancavano anche quelli scritti a mano.
-- **Migrazione** `0009_nearby-stores`: solo aggiunte (tabella `place_cache`, colonne
+- **Migrazione** `0009_nearby-stores`: solo aggiunte (tabella `place_cache` con un indice GIN
+  sulle risposte di Overpass, per ritrovare un negozio dal suo id quando lo scegli; colonne
   `stores.osm_id` e `stores.updated_at`, due indici unici, un vincolo). La versione precedente
   gira sullo stesso schema, quindi il ritorno automatico alla release precedente funziona.
 - **Test**: parser di Overpass e Nominatim con fixture sintetiche, client (seconda istanza,
-  una richiesta al secondo), API con OpenStreetMap finto (cache, nessuna posizione salvata,
+  una richiesta al secondo, code piene, al massimo due Overpass insieme), API con OpenStreetMap finto (cache, nessuna posizione salvata,
   account, negozio condiviso e contesti separati, prezzi a mano, servizi giù), pagina web e un
   e2e con il server di fixture (`PLACES_TEST_UPSTREAM`, vietata in produzione come
   `IMPORT_TEST_UPSTREAM`).

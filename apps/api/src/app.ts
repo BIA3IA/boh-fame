@@ -121,7 +121,7 @@ function createPlaces(deps: Deps): PlacesService | null {
     transport: deps.places?.transport ?? injected?.transport,
   });
   const client = new OsmClient({ fetcher, overpassUrls: config.OSM_OVERPASS_URLS, nominatimUrl: config.OSM_NOMINATIM_URL, sleep: deps.places?.sleep });
-  return new PlacesService({ db: deps.db, client, now: deps.now });
+  return new PlacesService({ db: deps.db, client, now: deps.now, budget: deps.places?.budget });
 }
 
 export type App = ReturnType<typeof createApp>;

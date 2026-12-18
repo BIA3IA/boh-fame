@@ -1,0 +1,4 @@
+[
+  { "place_id": 11, "osm_type": "node", "osm_id": 9100000011, "lat": "45.4709100", "lon": "9.1869900", "category": "place", "type": "house", "place_rank": 30, "addresstype": "place", "name": "", "display_name": "12, Via Finta, Borgo Finto, Milano, Lombardia, 20121, Italia", "address": { "house_number": "12", "road": "Via Finta", "village": "Borgo Finto", "county": "Milano", "postcode": "20121", "country": "Italia", "country_code": "it" } },
+  { "place_id": 12, "osm_type": "way", "osm_id": 9100000012, "lat": "45.4711000", "lon": "9.1871000", "category": "highway", "type": "residential", "place_rank": 26, "addresstype": "road", "name": "Via Finta", "display_name": "Via Finta, Borgo Finto, Milano, Lombardia, 20121, Italia", "address": { "road": "Via Finta", "village": "Borgo Finto", "county": "Milano", "postcode": "20121", "country": "Italia", "country_code": "it" } }
+]

@@ -8,16 +8,21 @@ import { type Resolver, SafeFetcher, type Transport } from "../src/import/safe-f
 import { runRetention } from "../src/jobs/retention.ts";
 import {
   mapOverpassElement,
+  NOMINATIM_MAX_WAIT_MS,
   NOMINATIM_MIN_INTERVAL_MS,
   nominatimUrl,
   OsmClient,
+  OVERPASS_MAX_PARALLEL,
+  OVERPASS_MAX_WAITING,
+  OVERPASS_RADIUS_M,
   overpassQuery,
   parseNominatim,
   parseOverpass,
   PlacesUnavailableError,
   placesUserAgent,
 } from "../src/places/osm.ts";
-import { placeKey, PLACE_CACHE_TTL, shopsKey } from "../src/places/service.ts";
+import { MAX_PRIVATE_STORES } from "../src/pricing/private-stores.ts";
+import { placeKey, PLACE_CACHE_TTL, shopsKey, UPSTREAM_BUDGET } from "../src/places/service.ts";
 import { Client, createTestContext, ORIGIN } from "./harness.ts";
 
 /**
@@ -94,13 +99,29 @@ describe("Overpass answers (unit)", () => {
 
 describe("Nominatim answers (unit)", () => {
   it("labels places with their town and province, without twins or broken rows", () => {
-    expect(parseNominatim(fixture("nominatim-borgo.json"))).toEqual([
-      { label: "Borgo Finto, Milano", position: { lat: 45.4712, lon: 9.1874 } },
-      { label: "Borgo Finto, Asti", position: { lat: 44.6, lon: 8.27 } },
-    ]);
-    expect(parseNominatim(fixture("nominatim-cap.json"))).toEqual([{ label: "20121, Borgo Finto, Milano", position: { lat: 45.4716, lon: 9.1889 } }]);
-    expect(parseNominatim([])).toEqual([]);
+    expect(parseNominatim(fixture("nominatim-borgo.json"))).toEqual({
+      places: [
+        { label: "Borgo Finto, Milano", position: { lat: 45.4712, lon: 9.1874 } },
+        { label: "Borgo Finto, Asti", position: { lat: 44.6, lon: 8.27 } },
+      ],
+      precise: false,
+    });
+    expect(parseNominatim(fixture("nominatim-cap.json"))).toEqual({
+      places: [{ label: "20121, Borgo Finto, Milano", position: { lat: 45.4716, lon: 9.1889 } }],
+      precise: false,
+    });
+    expect(parseNominatim([])).toEqual({ places: [], precise: false });
     expect(() => parseNominatim({ error: "x" })).toThrow(PlacesUnavailableError);
+  });
+
+  it("names a house by its street and number, and marks streets and houses as precise", () => {
+    expect(parseNominatim(fixture("nominatim-address.json"))).toEqual({
+      places: [
+        { label: "Via Finta 12, Borgo Finto, Milano", position: { lat: 45.47091, lon: 9.18699 } },
+        { label: "Via Finta, Borgo Finto, Milano", position: { lat: 45.4711, lon: 9.1871 } },
+      ],
+      precise: true,
+    });
   });
 
   it("sends a CAP as a structured search and words as free text, in Italy", () => {
@@ -149,12 +170,18 @@ const fixtureRoute = (url: URL): Route => {
   if (url.pathname === "/search") {
     if (url.searchParams.get("postalcode") === "20121") return { status: 200, text: fixtureText("nominatim-cap.json") };
     if (url.searchParams.get("q")?.toLowerCase() === "borgo finto") return { status: 200, text: fixtureText("nominatim-borgo.json") };
+    if (url.searchParams.get("q")?.toLowerCase() === "via finta 12, borgo finto") return { status: 200, text: fixtureText("nominatim-address.json") };
     return { status: 200, text: "[]" };
   }
   return { status: 404 };
 };
 
 describe("OsmClient (unit)", () => {
+  it("asks for the widest radius plus the cell's half diagonal, and keys the cache by what it asked", () => {
+    expect(OVERPASS_RADIUS_M).toBe(5_800);
+    expect(shopsKey("45.47,9.19")).toBe("overpass:v1-supermarket.convenience-5800:45.47,9.19");
+  });
+
   it("tries the next Overpass endpoint when one answers with an error page", async () => {
     const net = fakeNetwork((url) =>
       url.hostname === "uno.example" ? { status: 200, text: "<html>runtime error</html>", contentType: "text/html" } : fixtureRoute(url),
@@ -202,6 +229,57 @@ describe("OsmClient (unit)", () => {
     await Promise.all([client.geocode("Borgo Finto"), client.geocode("20121"), client.geocode("Altro")]);
     expect(waits).toEqual([NOMINATIM_MIN_INTERVAL_MS, NOMINATIM_MIN_INTERVAL_MS]);
     expect(net.requests).toHaveLength(3);
+  });
+
+  it("answers «busy» instead of queueing a Nominatim request for more than a few seconds", async () => {
+    const clock = 1_000_000;
+    const net = fakeNetwork(fixtureRoute);
+    const client = new OsmClient({
+      fetcher: new SafeFetcher({ userAgent: "t", resolver, transport: net.transport }),
+      overpassUrls: ["https://uno.example/api/interpreter"],
+      nominatimUrl: "https://nominatim.example/search",
+      nowMs: () => clock,
+      sleep: () => new Promise(() => {}),
+    });
+    const fits = Math.floor(NOMINATIM_MAX_WAIT_MS / NOMINATIM_MIN_INTERVAL_MS) + 1;
+    for (let i = 0; i < fits; i++) void client.geocode(`Posto ${i}`);
+    await expect(client.geocode("Uno di troppo")).rejects.toMatchObject({ reason: "nominatim_busy" });
+  });
+
+  it("sends at most two Overpass queries at once, and refuses a long queue", async () => {
+    let inFlight = 0;
+    let most = 0;
+    const gates: (() => void)[] = [];
+    const transport: Transport = async ({ url }) => {
+      inFlight++;
+      most = Math.max(most, inFlight);
+      await new Promise<void>((r) => gates.push(r));
+      inFlight--;
+      const body = Buffer.from(fixtureRoute(url).text ?? "");
+      return {
+        status: 200,
+        headers: { "content-type": "application/json" },
+        body: (async function* () {
+          yield body;
+        })(),
+        dispose: () => {},
+      };
+    };
+    const client = new OsmClient({
+      fetcher: new SafeFetcher({ userAgent: "t", resolver, transport }),
+      overpassUrls: ["https://uno.example/api/interpreter"],
+      nominatimUrl: "https://nominatim.example/search",
+    });
+    const cells = Array.from({ length: OVERPASS_MAX_PARALLEL + OVERPASS_MAX_WAITING }, (_, i) => areaCell({ lat: 45 + i / 10, lon: 9 }));
+    const all = cells.map((cell) => client.shopsAround(cell));
+    await expect(client.shopsAround(areaCell({ lat: 44, lon: 9 }))).rejects.toMatchObject({ reason: "overpass_busy" });
+    // Let them through one by one: never more than two on the wire.
+    while (gates.length || inFlight) {
+      await new Promise((r) => setTimeout(r, 1));
+      gates.shift()?.();
+    }
+    expect((await Promise.all(all)).every((shops) => shops.length === 6)).toBe(true);
+    expect(most).toBe(OVERPASS_MAX_PARALLEL);
   });
 });
 
@@ -314,6 +392,41 @@ describe("nearby stores API", () => {
     expect(cap.origin.label).toBe("20121, Borgo Finto, Milano");
   });
 
+  it("keeps a typed street or house out of the database, in memory for a day", async () => {
+    const me = await ctx.account();
+    const res = await search(me, { place: "Via Finta 12, Borgo Finto" });
+    expect(res.status).toBe(200);
+    expect((res.json as NearbyResult).origin.label).toBe("Via Finta 12, Borgo Finto, Milano");
+    await search(me, { place: "via finta 12 borgo finto" });
+    expect(nominatimCalls()).toBe(1);
+    const rows = await ctx.db.select().from(s.placeCache);
+    // Only the shops of the area's cell; nothing about the address.
+    expect(rows.map((r) => r.kind)).toEqual(["overpass"]);
+    expect(JSON.stringify(rows)).not.toContain("45.47091");
+  });
+
+  it("keeps when an area was read to the day, not the hour of the search", async () => {
+    const me = await ctx.account();
+    clock = new Date("2026-12-18T17:42:13Z");
+    const body = (await search(me, { position: HERE })).json as NearbyResult;
+    expect(body.dataFetchedAt).toBe("2026-12-18T00:00:00.000Z");
+    const [row] = await ctx.db.select().from(s.placeCache);
+    expect(row!.fetchedAt.toISOString()).toBe("2026-12-18T00:00:00.000Z");
+  });
+
+  it("asks once when several people search the same area at the same moment", async () => {
+    const people = await Promise.all([ctx.account(), ctx.account(), ctx.account()]);
+    const answers = await Promise.all(people.map((p) => search(p, { position: HERE })));
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 200]);
+    expect(overpassCalls()).toBe(1);
+  });
+
+  it("limits how often one person searches", async () => {
+    const me = await ctx.account();
+    for (let i = 0; i < 20; i++) expect((await search(me, { position: HERE })).status).toBe(200);
+    expect((await search(me, { position: HERE })).status).toBe(429);
+  });
+
   it("says when a place does not exist, and remembers that for a day only", async () => {
     const me = await ctx.account();
     const res = await search(me, { place: "Nessunposto" });
@@ -414,6 +527,42 @@ describe("nearby stores API", () => {
     expect(price.json.product.observation.sourceType).toBe("manual");
   });
 
+  it("makes one store when the same person chooses twice at once", async () => {
+    const me = await ctx.account();
+    await search(me, { position: HERE });
+    const both = await Promise.all([choose(me, "node/9000000001"), choose(me, "node/9000000001")]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 201]);
+    expect(both[0]!.json.id).toBe(both[1]!.json.id);
+  });
+
+  it("counts chosen and hand-written stores together against the cap", async () => {
+    const me = await ctx.account();
+    const { principalId } = (await me.req("GET", "/me")).json as { principalId: string };
+    await search(me, { position: HERE });
+    expect((await choose(me, "node/9000000001")).status).toBe(201);
+    // Fill up to the cap with stores written by hand (inserted directly: the route is tested elsewhere).
+    const [manual] = await ctx.db.select({ id: s.priceProviders.id }).from(s.priceProviders).where(eq(s.priceProviders.key, "manual"));
+    for (let i = 1; i < MAX_PRIVATE_STORES; i++) {
+      const [store] = await ctx.db.insert(s.stores).values({ name: `Negozio ${i}`, ownerPrincipalId: principalId }).returning({ id: s.stores.id });
+      await ctx.db.insert(s.salesContexts).values({
+        providerId: manual!.id,
+        storeId: store!.id,
+        channel: "physical",
+        fulfillment: "in_store",
+        scope: "private",
+        ownerPrincipalId: principalId,
+        dataMode: "manual",
+      });
+    }
+    const byHand = await me.req("POST", "/sales-contexts/manual", { storeName: "Uno di troppo", city: null, postalCode: null, channel: "physical", fulfillment: "in_store" });
+    expect(byHand.status).toBe(409);
+    expect(byHand.json.error.code).toBe("LIMIT_REACHED");
+    const nearby = await choose(me, "node/9000000002");
+    expect(nearby.status).toBe(409);
+    // One already chosen is still yours.
+    expect((await choose(me, "node/9000000001")).status).toBe(200);
+  });
+
   it("refuses a shop it never listed", async () => {
     const me = await ctx.account();
     const res = await choose(me, "node/123");
@@ -438,6 +587,39 @@ describe("nearby stores API", () => {
     expect(exported.json.stores.map((x: SalesContext) => x.id)).toEqual([store.id]);
   });
 });
+
+describe("nearby stores over the app's hourly budget", () => {
+  it("answers 503 without asking, or the expired answer it has", async () => {
+    const net = fakeNetwork(fixtureRoute);
+    let clock = new Date();
+    const budget = { ...UPSTREAM_BUDGET, overpass: { ...UPSTREAM_BUDGET.overpass, limit: 1 } };
+    const ctx = await createTestContext({
+      now: () => clock,
+      places: { resolver, transport: net.transport, sleep: async () => {}, budget },
+      env: { OSM_OVERPASS_URLS: "https://overpass.example/api/interpreter", OSM_NOMINATIM_URL: "https://nominatim.example/search" },
+    });
+    try {
+      await ctx.db.delete(s.placeCache);
+      const me = await ctx.account();
+      expect((await search0(me, HERE)).status).toBe(200);
+      // Eight days later: this hour's one request goes to a new area…
+      clock = new Date(clock.getTime() + 8 * DAY);
+      expect((await search0(me, { lat: 44.6, lon: 8.27 })).status).toBe(200);
+      expect(net.requests).toHaveLength(2);
+      // …so a third area answers 503 without asking anybody,
+      expect((await search0(me, { lat: 44.1, lon: 8.1 })).status).toBe(503);
+      // and the first, expired, still shows its old answer.
+      const stale = await search0(me, HERE);
+      expect(stale.status).toBe(200);
+      expect((stale.json as NearbyResult).items.length).toBeGreaterThan(0);
+      expect(net.requests).toHaveLength(2);
+    } finally {
+      await ctx.dispose();
+    }
+  });
+});
+
+const search0 = (c: Client, position: { lat: number; lon: number }) => c.req("POST", "/nearby-stores/search", { position, radiusKm: 1 });
 
 describe("nearby stores switched off", () => {
   it("answers 503 without asking anybody", async () => {
