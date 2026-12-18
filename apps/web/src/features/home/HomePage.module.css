@@ -84,7 +84,7 @@
   background: var(--primary-soft);
 }
 
-/* "Riprendi": one quiet line of links, only when something was left open. */
+/* "Spesa da finire": one quiet line of links, only when a shopping list was left half done. */
 .resume {
   display: flex;
   flex-wrap: wrap;

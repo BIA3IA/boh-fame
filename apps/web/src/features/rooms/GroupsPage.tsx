@@ -21,8 +21,19 @@ const MODES: Array<{ mode: RoomMode; title: string; text: string }> = [
 function CreateRoom() {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const [mode, setMode] = useState<RoomMode>(params.get("modo") === "ruota" ? "wheel" : "vote");
+  // The mode lives in the address (?modo=ruota), so the header's links, the home's shortcuts
+  // and the radio buttons always agree, even when a link reopens this same page.
+  const [params, setParams] = useSearchParams();
+  const mode: RoomMode = params.get("modo") === "ruota" ? "wheel" : "vote";
+  const setMode = (next: RoomMode) =>
+    setParams(
+      (p) => {
+        if (next === "wheel") p.set("modo", "ruota");
+        else p.delete("modo");
+        return p;
+      },
+      { replace: true, preventScrollReset: true },
+    );
   const [name, setName] = useState("");
   const [displayName, setDisplayName] = useState(rememberedName);
   const [diners, setDiners] = useState(4);

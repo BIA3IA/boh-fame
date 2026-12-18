@@ -26,7 +26,8 @@ export function Shell() {
   // One header panel open at a time: a section, the phone menu or the account.
   const [open, setOpen] = useState<string | null>(null);
   const location = useLocation();
-  useEffect(() => setOpen(null), [location.pathname, location.search]);
+  // Any navigation closes it, even a link to the page already open (same path, new key).
+  useEffect(() => setOpen(null), [location.key]);
 
   return (
     <>

@@ -17,7 +17,8 @@
 .header {
   position: sticky;
   top: 0;
-  z-index: 20;
+  /* Above the phone's bottom bar (20), so an open header panel is never covered by it. */
+  z-index: 30;
   background: var(--bg);
   border-bottom: 1px solid var(--border-soft);
 }
@@ -124,6 +125,11 @@
   background: var(--primary-soft);
 }
 
+/* On settings, sources and privacy, the person icon carries the orange mark. */
+.iconButton[data-current] {
+  border-color: var(--accent-fill);
+}
+
 .phoneNav {
   display: flex;
 }
@@ -134,8 +140,10 @@
   top: calc(100% + var(--space-2));
   z-index: 30;
   width: min(300px, calc(100vw - 2 * var(--space-4)));
-  max-height: calc(100dvh - 80px);
+  /* Fits under the header and the demo banner, with room to spare above the bottom bar. */
+  max-height: calc(100dvh - 140px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-2);
   background: var(--surface-raised);
   border: 1px solid var(--border);

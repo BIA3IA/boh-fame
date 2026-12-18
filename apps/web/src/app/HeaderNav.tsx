@@ -1,11 +1,12 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { type FocusEvent, useEffect, useId, useRef, type ReactNode } from "react";
 import { Link, useLocation, type Location } from "react-router";
 import { ChevronDown, CookingPot, Menu, ShoppingBasket, UserRound, Users, type LucideIcon } from "lucide-react";
 import { Icon } from "../components/ui/Icon.tsx";
 import { AccountMenuBlock } from "../features/account/AccountUI.tsx";
 import styles from "./Shell.module.css";
 
-type NavItem = { to: string; label: string; hint: string };
+/** `also`: other paths that belong to this page (a recipe being cooked, an import draft). */
+type NavItem = { to: string; label: string; hint: string; also?: readonly string[] };
 type Section = { id: string; label: string; icon: LucideIcon; items: readonly NavItem[] };
 
 /**
@@ -20,10 +21,10 @@ export const SECTIONS: readonly Section[] = [
     icon: CookingPot,
     items: [
       { to: "/scegli", label: "Boh, scegli tu", hint: "Tre idee con quello che hai" },
-      { to: "/ricette", label: "Tutte le ricette", hint: "Cerca e filtra il catalogo" },
+      { to: "/ricette", label: "Tutte le ricette", hint: "Cerca e filtra il catalogo", also: ["/cucina"] },
       { to: "/preferiti", label: "Preferiti", hint: "Le ricette che hai salvato" },
       { to: "/storico", label: "Storico", hint: "Cosa hai cucinato" },
-      { to: "/importa", label: "Importa ricette", hint: "Da un link o scritte a mano" },
+      { to: "/importa", label: "Importa ricette", hint: "Da un link o scritte a mano", also: ["/importazioni", "/ricette/nuova"] },
     ],
   },
   {
@@ -41,7 +42,7 @@ export const SECTIONS: readonly Section[] = [
     label: "Gruppi",
     icon: Users,
     items: [
-      { to: "/gruppi", label: "Decidiamo insieme", hint: "Ognuno vota, vince chi mette d'accordo" },
+      { to: "/gruppi", label: "Decidiamo insieme", hint: "Ognuno vota, vince chi mette d'accordo", also: ["/invito"] },
       { to: "/gruppi?modo=ruota", label: "Ruota della fortuna", hint: "Ognuno mette un piatto, la ruota decide" },
     ],
   },
@@ -59,20 +60,31 @@ function split(to: string): { path: string; query: string } {
 }
 
 /**
- * The page an item opens is the current one. Two items can share a path (the room modes):
- * the one with a query wins when the address has it, the plain one otherwise.
+ * How well an item matches the address: the length of its longest path that is the current
+ * path or a parent of it, plus a half when its query matches too. 0 means no match; an item
+ * with a query that the address lacks never matches.
  */
-function isCurrent(item: NavItem, siblings: readonly NavItem[], location: Location): boolean {
+function score(item: NavItem, location: Location): number {
   const { path, query } = split(item.to);
-  const onPath = location.pathname === path || location.pathname.startsWith(`${path}/`);
-  if (!onPath) return false;
   const params = new URLSearchParams(location.search);
-  if (query) return [...new URLSearchParams(query)].every(([k, v]) => params.get(k) === v);
-  return !siblings.some((s) => s !== item && split(s.to).path === path && split(s.to).query && isCurrent(s, siblings, location));
+  if (query && ![...new URLSearchParams(query)].every(([k, v]) => params.get(k) === v)) return 0;
+  const paths = [path, ...(item.also ?? [])].filter((p) => location.pathname === p || location.pathname.startsWith(`${p}/`));
+  if (paths.length === 0) return 0;
+  return Math.max(...paths.map((p) => p.length)) + (query ? 0.5 : 0);
 }
 
-function sectionIsCurrent(section: Section, location: Location): boolean {
-  return section.items.some((item) => isCurrent(item, section.items, location));
+/**
+ * The page open right now, if it is in this section: the best match wins, so /ricette/nuova
+ * is "Importa ricette" and not "Tutte le ricette", and /gruppi?modo=ruota is the wheel.
+ */
+function currentItem(section: Section, location: Location): NavItem | undefined {
+  let best: NavItem | undefined;
+  let bestScore = 0;
+  for (const item of section.items) {
+    const s = score(item, location);
+    if (s > bestScore) [best, bestScore] = [item, s];
+  }
+  return best;
 }
 
 /**
@@ -110,25 +122,32 @@ function Dropdown({
 
   useEffect(() => {
     if (!isOpen) return;
+    // Escape belongs to the panel only when focus is in it or nowhere (Safari doesn't focus a
+    // clicked button): a field in the page keeps its own Escape.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onOpenChange(null);
-        buttonRef.current?.focus();
-      }
+      if (e.key !== "Escape") return;
+      if (e.target !== document.body && !wrapRef.current?.contains(e.target as Node)) return;
+      onOpenChange(null);
+      buttonRef.current?.focus();
     };
-    const onPointer = (e: MouseEvent) => {
+    const onPointer = (e: PointerEvent) => {
       if (!wrapRef.current?.contains(e.target as Node)) onOpenChange(null);
     };
     document.addEventListener("keydown", onKey);
-    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("pointerdown", onPointer);
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("pointerdown", onPointer);
     };
   }, [isOpen, onOpenChange]);
 
+  // Tabbing out of the button and its panel closes the panel instead of leaving it over the page.
+  const onBlur = (e: FocusEvent<HTMLDivElement>) => {
+    if (isOpen && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) onOpenChange(null);
+  };
+
   return (
-    <div className={styles.dropWrap} ref={wrapRef}>
+    <div className={styles.dropWrap} ref={wrapRef} onBlur={onBlur}>
       <button
         ref={buttonRef}
         type="button"
@@ -151,12 +170,12 @@ function Dropdown({
 }
 
 function SectionLinks({ section, labelledBy }: { section: Section; labelledBy?: string }) {
-  const location = useLocation();
+  const current = currentItem(section, useLocation());
   return (
     <ul className={styles.panelList} aria-labelledby={labelledBy}>
       {section.items.map((item) => (
         <li key={item.to}>
-          <Link to={item.to} className={styles.panelLink} aria-current={isCurrent(item, section.items, location) ? "page" : undefined}>
+          <Link to={item.to} className={styles.panelLink} aria-current={item === current ? "page" : undefined}>
             <span className={styles.panelLabel}>{item.label}</span>
             <span className={styles.panelHint}>{item.hint}</span>
           </Link>
@@ -178,7 +197,7 @@ export function SectionNav({ open, onOpenChange }: { open: string | null; onOpen
           open={open}
           onOpenChange={onOpenChange}
           buttonClassName={styles.sectionButton}
-          current={sectionIsCurrent(section, location)}
+          current={currentItem(section, location) !== undefined}
           align="start"
           button={
             <>
@@ -233,6 +252,7 @@ export function AccountButton({ open, onOpenChange }: { open: string | null; onO
       open={open}
       onOpenChange={onOpenChange}
       buttonClassName={styles.iconButton}
+      current={ACCOUNT_LINKS.some((item) => item.to === location.pathname)}
       buttonLabel="Account"
       align="end"
       button={<Icon as={UserRound} size={22} />}
