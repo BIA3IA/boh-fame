@@ -1,5 +1,6 @@
 import { ImportSelectionKey } from "@boh/contracts";
 import { z } from "zod";
+import gzCasa from "../../seed-data/import-selections/giallozafferano-casa.json" with { type: "json" };
 import gzClassici from "../../seed-data/import-selections/giallozafferano-classici.json" with { type: "json" };
 
 /**
@@ -21,7 +22,7 @@ export const ImportSelectionFile = z.object({
 });
 export type ImportSelectionFile = z.infer<typeof ImportSelectionFile>;
 
-export const IMPORT_SELECTIONS: readonly ImportSelectionFile[] = [ImportSelectionFile.parse(gzClassici)];
+export const IMPORT_SELECTIONS: readonly ImportSelectionFile[] = [ImportSelectionFile.parse(gzCasa), ImportSelectionFile.parse(gzClassici)];
 
 export function getImportSelection(key: string): ImportSelectionFile | undefined {
   return IMPORT_SELECTIONS.find((s) => s.key === key);

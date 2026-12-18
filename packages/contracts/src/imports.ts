@@ -11,7 +11,7 @@ export const ImportLimits = {
 } as const;
 
 /** Curated selections offered in the UI ("Importa la selezione consigliata"). */
-export const ImportSelectionKey = z.enum(["giallozafferano-classici"]);
+export const ImportSelectionKey = z.enum(["giallozafferano-casa", "giallozafferano-classici"]);
 export type ImportSelectionKey = z.infer<typeof ImportSelectionKey>;
 
 const ImportUrl = z.string().trim().min(1).max(Limits.url);
