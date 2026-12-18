@@ -1,5 +1,5 @@
 import type { Category, ItemAuthor, ItemRecipeRef, ListRecipeRef, ListSelection, ProposedItem, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
-import { QuoteRecipeInput } from "@boh/contracts";
+import { Department, QuoteRecipeInput } from "@boh/contracts";
 import { recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
 import { buildListItems, departmentOf, listTotals, type ExistingItem, type RecalculationOp } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
@@ -124,6 +124,12 @@ function authorOf(principalId: string | null, names: HouseNames | null, happened
   return who ? { name: who.name, inHouse: who.inHouse } : { name: null, inHouse: false };
 }
 
+/**
+ * The database enum has three departments the shopping contracts do not know yet (alimenti.md §7.3,
+ * step 3 of §10): nothing writes them today, and one that shows up reads as «altro».
+ */
+const listDepartment = (d: ItemRow["department"]): Department => Department.safeParse(d).data ?? "altro";
+
 export function toItem(r: ItemRow, names: HouseNames | null = null): ShoppingItem {
   return {
     id: r.id,
@@ -131,7 +137,7 @@ export function toItem(r: ItemRow, names: HouseNames | null = null): ShoppingIte
     content: (r.content as ProposedItem | null) ?? null,
     name: r.name,
     quantityText: r.quantityText,
-    department: r.department,
+    department: listDepartment(r.department),
     note: r.note,
     checked: r.checked,
     checkedAt: r.checkedAt?.toISOString() ?? null,
