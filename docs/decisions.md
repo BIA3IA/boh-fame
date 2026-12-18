@@ -606,3 +606,17 @@ sono in `docs/design.md`. Cosa cambia rispetto alla specifica e alla rifinitura 
 - **Proposte**: i tre «Questa» sono pulsanti a contorno arancione, perché tre pulsanti arancioni
   pieni nella stessa vista si contendono l'attenzione. Senza foto, la fascia del segnaposto è più
   bassa (4:1).
+
+## Produzione su Drago Nero (18/12/2026)
+
+- **Dove**: il sito gira su Drago Nero, la macchina Oracle (arm64) di Bianca, su `bohfame.bia3ia.com`,
+  invece che su un VPS a parte. Lo stack è quello di `compose.prod.yml` senza Caddy (l'HTTPS lo fa
+  nginx della macchina) e senza il servizio `backup` (il `pg_dump` notturno lo fa la macchina, che
+  poi lo copia fuori sede con restic). `compose.prod.yml` resta per chi vuole un VPS.
+- **Deploy**: GitHub Actions costruisce l'immagine e la manda via SSH; la macchina non costruisce
+  niente, perché ha poca memoria ed è condivisa con gli agenti. Lo stage di build del `Dockerfile`
+  gira sulla piattaforma del runner (`--platform=$BUILDPLATFORM`): produce solo JavaScript e
+  dipendenze senza codice nativo, quindi l'immagine arm64 si fa su un runner amd64 senza
+  emulazione. Se in futuro l'API prende una dipendenza nativa, questo va rivisto.
+- **Ritorno indietro**: se la nuova versione non diventa sana entro 5 minuti, la macchina rimette
+  la precedente. Non annulla le migrazioni già applicate.

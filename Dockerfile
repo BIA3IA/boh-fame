@@ -5,7 +5,10 @@
 
 ARG NODE_VERSION=26.13.1
 
-FROM node:${NODE_VERSION}-bookworm-slim AS build
+# The build stage runs on the builder's own platform: its output is JavaScript plus the API's production
+# dependencies, which have no native code, so an amd64 runner can build the arm64 image for Drago Nero
+# without emulation (docs/deploy.md). The runtime stage only copies files.
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-bookworm-slim AS build
 RUN npm install -g pnpm@12.29.0
 WORKDIR /src
 # Manifests first so the dependency layer is cached across source changes.

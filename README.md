@@ -225,7 +225,10 @@ Bianco aggiungere `PLAYWRIGHT_BROWSERS_PATH=/opt/dragobianco/playwright/browsers
 
 ## Produzione
 
-Il deploy su un VPS usa Docker Compose (`compose.prod.yml`) con quattro servizi:
+Il sito gira su Drago Nero (`https://bohfame.bia3ia.com`): ogni push su `main` lo pubblica con
+`.github/workflows/deploy.yml`. Come funziona: [`docs/deploy.md`](docs/deploy.md).
+
+Per un VPS qualsiasi, il deploy usa Docker Compose (`compose.prod.yml`) con quattro servizi:
 
 - l'immagine dell'app (`Dockerfile`);
 - PostgreSQL;
