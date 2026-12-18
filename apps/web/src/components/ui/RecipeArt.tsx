@@ -116,9 +116,9 @@ const CUTLERY: { tone: Tone; draw: Drawing } = {
 };
 
 const ART_PX = { small: 40, normal: 72, large: 112 } as const;
-const PERIOD_MS = 7000;
+const PERIOD_MS = 2000;
 
-/** FNV-1a: a stable moment in the 7 s cycle for each recipe. */
+/** FNV-1a: a stable moment in the 2 s cycle for each recipe. */
 function phaseOf(seed: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 0x01000193);

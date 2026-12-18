@@ -798,16 +798,17 @@ senza account») e da §3.
   `public/brand/logo-chiaro` e `logo-scuro` (SVG e PNG) sono lo stesso fumetto senza sfondo,
   per le pagine di accesso di PocketID.
 - **Movimento**: la padella fa un colpo, i pezzi saltano e girano uno dopo l'altro, il «?»
-  saltella. Dura poco più di un secondo e si ripete ogni 8 s, perché la proprietaria lo voleva
-  «a ripetizione, ogni tot». Mentre qualcosa carica si ripete ogni 1,8 s e prende il posto dei
-  tre puntini di `Loading`. Si muove solo `transform`. Con «riduci movimento» il disegno sta
+  saltella. Dura poco più di un secondo. All'inizio si ripeteva ogni 8 s («a ripetizione, ogni
+  tot») e ogni 1,8 s solo mentre qualcosa caricava; poi la proprietaria l'ha voluto «di
+  continuo», quindi ora salta sempre ogni 1,8 s (`motion="loop"`, il predefinito). In `Loading`
+  prende il posto dei tre puntini. Si muove solo `transform`. Con «riduci movimento» il disegno sta
   fermo.
 - **Dove**: barra in alto, stati vuoti (al posto del piatto con il «?»), pannello di accesso e
   pagina 404 (al posto del piatto vuoto); nel piè di pagina c'è ma sta fermo, perché con la barra
   in alto e uno stato di caricamento sarebbero tre loghi in movimento sulla stessa schermata. È un'eccezione voluta alla regola 18 di
   `docs/design.md` (niente loop decorativi), scritta lì.
 - **Come**: le keyframe nascono da un'unica sequenza in secondi, poi riportata in percentuali
-  per i due periodi (8 s e 1,8 s). Un'animazione CSS non può fare pause tra un giro e l'altro,
+  per il periodo di 1,8 s. Un'animazione CSS non può fare pause tra un giro e l'altro,
   quindi la pausa è parte della keyframe. Niente JavaScript e niente timer. I pezzi atterrano su
   un giro intero e restano lì fino alla fine del ciclo: tornare a `none` li farebbe girare
   all'indietro. Durata, ritardo e ripetizioni sono scritti con le proprietà singole, perché il
@@ -826,7 +827,8 @@ senza account») e da §3.
   le bollicine (aperitivi), le olive saltellano sul tagliere (antipasti), le posate oscillano
   (senza categoria). La proprietaria: «quando non ci sono immagini le facciamo animate»; le ha
   viste tutte prima e le ha approvate.
-- **Ritmo**: un colpo di poco più di un secondo ogni 7 s. Il momento dipende dalla ricetta (un
+- **Ritmo**: un colpo di poco più di un secondo, di continuo, ogni 2 s (all'inizio era ogni
+  7 s; la proprietaria: «le farei andare di continuo, non ogni 7 s»). Il momento dipende dalla ricetta (un
   hash dell'id fa da ritardo negativo), così in una griglia di schede non si muovono tutte
   insieme. Si muovono solo `transform` e `opacity`; con «riduci movimento» il disegno sta fermo,
   e il vapore e le bollicine restano visibili. Come per il logo, è un'eccezione voluta alla

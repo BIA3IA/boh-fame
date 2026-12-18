@@ -1,18 +1,17 @@
 import styles from "./Logo.module.css";
 
-export type LogoMotion = "periodic" | "loop" | "still";
+export type LogoMotion = "loop" | "still";
 
 /**
  * The brand mark: a speech bubble that says "pan?", the question the app answers ("boh,
  * fame."): things jump in the pan and the question mark hops. No tile behind it: the bubble
  * follows the theme (cream on dark, plum on light, tokens --logo-bubble and --logo-ink).
  * Same drawing as public/brand/logo-*.svg; favicon.svg and the app icons add the plum tile.
- * `size` in CSS pixels (44 in the header). `motion`: "periodic" plays the jump every 8 s
- * (the default: header, empty states), "loop" keeps it going while something loads,
- * "still" never moves. Reduced motion always keeps it still. Decorative: the wordmark or
+ * `size` in CSS pixels (44 in the header). `motion`: "loop" (the default) jumps without end, a
+ * jump every 1.8 s, as the owner asked; "still" never moves (the footer). Reduced motion always keeps it still. Decorative: the wordmark or
  * the text next to it carries the meaning.
  */
-export function LogoMark({ className, motion = "periodic", size = 44 }: { className?: string; motion?: LogoMotion; size?: number }) {
+export function LogoMark({ className, motion = "loop", size = 44 }: { className?: string; motion?: LogoMotion; size?: number }) {
   const classes = [styles.mark, motion === "still" ? null : styles[motion], className].filter(Boolean).join(" ");
   return (
     <svg className={classes} width={size} height={size} viewBox="3 3.5 58 58" aria-hidden="true" focusable="false">
