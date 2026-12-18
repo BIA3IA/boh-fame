@@ -201,15 +201,13 @@
   background: var(--primary-soft);
 }
 
-.panelLink[aria-current="page"] {
-  box-shadow: inset 3px 0 0 var(--accent-fill);
-}
-
 .panelLabel {
   font-weight: 600;
 }
 
+/* The page you're on: its name in orange, no bar at the side (the owner's choice). */
 .panelLink[aria-current="page"] .panelLabel {
+  color: var(--accent);
   font-weight: 700;
 }
 
