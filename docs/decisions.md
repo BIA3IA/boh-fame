@@ -1892,3 +1892,11 @@ feste e gusti.
   `recipeTitles`: solo le ricette che chi possiede la lista può ancora aprire, con la foto solo
   dove la fonte lo permette. Una ricetta cancellata resta solo nel titolo. Nelle liste delle
   stanze le card mostrano solo ricette pubbliche: chi legge non è l'host.
+
+**Le allergie** (aggiunta del 18/12/2026, quando la ricetta di oggi e le allergie si sono
+incontrate). La ricetta di oggi passa dallo stesso filtro di «Boh, scegli tu» e della ruota
+(`splitByDietary`): un piatto che contiene un allergene dell'account, o un cibo che non mangia, non
+esce mai. A differenza di quelle due, la home lascia fuori anche i piatti «da controllare», cioè
+quelli con un ingrediente di cui non si sa ancora se contiene l'allergene: lì la persona ha chiesto
+una lista e li vede in fondo con l'avviso, qui nessuno ha chiesto niente e un consiglio dubbio non
+serve. Deciso su delega della proprietaria, 18/12/2026, si può cambiare.

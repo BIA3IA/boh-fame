@@ -1,6 +1,6 @@
 import { TodayRecommendationsQuery, type Occasion, type TodayRecommendations } from "@boh/contracts";
 import { schema as s } from "@boh/db";
-import { picksForToday, tasteProfile, zonedDate, type RecommendCandidate } from "@boh/domain";
+import { picksForToday, splitByDietary, tasteProfile, zonedDate, type RecommendCandidate } from "@boh/domain";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { AppError } from "../http/errors.ts";
@@ -32,6 +32,10 @@ export const recommendationRoutes = new Hono<AppEnv>()
       .where(and(visibleTo(principalId), eq(s.recipes.status, "ready")))) as BaseRow[];
 
     const extras = await loadExtras(db, rows, principalId);
+    // Allergies and foods the account doesn't eat (docs/decisions.md «La ricetta di oggi e le
+    // allergie»): the home only proposes what is known to be fine. «Da controllare» stays out too,
+    // unlike Boh, scegli tu and the wheel, which show it last: here nobody asked for a list.
+    const safe = splitByDietary(rows, (row) => extras.dietary.get(row.versionId)?.status).propose;
     // Seasonal produce among the required lines: optional ones and alternatives can be left out
     // or swapped, so they say nothing about the season of the dish.
     const produce = new Map<string, Array<{ months: number[] }>>();
@@ -57,7 +61,7 @@ export const recommendationRoutes = new Hono<AppEnv>()
     }
 
     type Cand = RecommendCandidate & { row: BaseRow };
-    const candidates: Cand[] = rows.map((row) => {
+    const candidates: Cand[] = safe.map((row) => {
       const tags = extras.tags.get(row.versionId) ?? [];
       return {
         id: row.id,

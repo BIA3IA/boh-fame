@@ -41,6 +41,17 @@ async function slugsOf(ids: string[]): Promise<Map<string, string>> {
 }
 
 describe("GET /recommendations/today", () => {
+  it("an account's allergies: never a dish that contains them, nor one that can't be checked", async () => {
+    const a = await ctx.account();
+    await a.req("PUT", "/me/dietary", { allergens: ["latte", "glutine"] });
+    // The catalogue has dishes with milk or gluten, so the filter has something to do.
+    const all = (await a.req("GET", "/recipes?limit=48")).json as RecipeList;
+    expect(all.items.some((r) => r.dietary?.status === "incompatible")).toBe(true);
+    const picks = (await today(a)).picks;
+    expect(picks.length).toBeGreaterThan(0);
+    for (const p of picks) expect(p.recipe.dietary?.status).toBe("compatible");
+  });
+
   it("guests get the time of year: the same all day, Natale and the season say why, never personal", async () => {
     const guest = new Client(ctx.app);
     const a = await today(guest);
