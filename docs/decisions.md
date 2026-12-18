@@ -1446,9 +1446,11 @@ potrebbe piacermi", e si riempie da sola e poi l'utente può farla girare».
   Si scrivono fino a 12 idee qualsiasi (un piatto, «pizza da asporto», un ristorante), si tolgono
   una alla volta o tutte, e si gira con almeno due idee. La stessa idea due volte (maiuscole e
   spazi a parte) è rifiutata: raddoppierebbe la fetta per sbaglio.
-- **Le idee restano nel browser** (`localStorage`, chiave `boh.ruota.v1`), anche per gli ospiti: è
-  una lista usa e getta di una persona, non serve al server e non c'è niente da condividere. Su un
-  altro dispositivo la ruota riparte vuota.
+- **Le idee restano nel browser** (`localStorage`), anche per gli ospiti: è una lista usa e getta
+  di una persona, non serve al server e non c'è niente da condividere. Su un altro dispositivo la
+  ruota riparte vuota. La chiave è **per account** (`boh.ruota.v1.account.<id>`), mentre gli
+  ospiti ne condividono una (`boh.ruota.v1.guest`): chi entra col proprio account sul browser di
+  un'amica non vede né sovrascrive la sua ruota, e uscendo si torna a quella dell'ospite.
 - **L'estrazione avviene nel browser** (`crypto.getRandomValues`), non sul server come nelle
   stanze: lì il server estrae per far vedere a tutti lo stesso risultato, qui guarda solo chi gira.
 - **«Riempila con qualcosa che potrebbe piacermi»** (`POST /wheel-fill`) porta la ruota a 8 idee,
