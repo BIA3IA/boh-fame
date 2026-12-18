@@ -1127,3 +1127,13 @@ com'era, lo scostamento è annotato qui.
   pagina, lo stesso dei suoi stati vuoti (la pentola per lo storico, i barattoli per la dispensa…),
   con titolo, frase e «Accedi» centrati sotto (la proprietaria). Le tue ricette, che non hanno un
   disegno loro, mostrano il logo.
+## Gruppi: una voce sola, niente storico delle stanze (18/12/2026)
+
+- Voto e ruota sono due modi della stessa pagina: nella barra in alto «Gruppi» è un link diretto
+  a `/gruppi` («Boh, decidiamo insieme»), senza tendina. La ruota si sceglie nella pagina. Dalla
+  home resta `/gruppi?modo=ruota`.
+- «Le tue stanze» mostrava anche quelle chiuse o scadute: la proprietaria non le vuole. Restano
+  solo le stanze ancora aperte, per rientrarci. Una stanza chiusa o scaduta, con la sua lista
+  condivisa, si rilegge ancora dal suo link, ma non c'è più un elenco da cui ritrovarla.
+- «Crea la stanza» sta a destra in fondo al modulo, con la spiegazione a sinistra.
+- Tolta la pastiglia «Nessuna dispensa condivisa senza il tuo ok» sotto il titolo.
