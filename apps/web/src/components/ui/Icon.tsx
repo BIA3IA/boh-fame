@@ -5,6 +5,7 @@ import type { LucideIcon } from "lucide-react";
  * never mix with emoji or ad-hoc drawings (docs/design.md). Always decorative: the
  * text next to an icon carries the meaning.
  */
-export function Icon({ as: Glyph, size = 20, className }: { as: LucideIcon; size?: number; className?: string }) {
-  return <Glyph size={size} strokeWidth={1.75} absoluteStrokeWidth className={className} aria-hidden="true" focusable="false" />;
+export function Icon({ as: Glyph, size = 20, className, filled = false }: { as: LucideIcon; size?: number; className?: string; filled?: boolean }) {
+  // `filled`: a shape that shows a state by filling in (the favourite heart), same outline.
+  return <Glyph size={size} strokeWidth={1.75} absoluteStrokeWidth className={className} fill={filled ? "currentColor" : "none"} aria-hidden="true" focusable="false" />;
 }

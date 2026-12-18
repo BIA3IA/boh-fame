@@ -74,6 +74,7 @@ const GATED: Array<[string, string, unknown?]> = [
   ["GET", "/recipes?mine=true"],
   ["POST", "/recipes", ownRecipe],
   ["POST", `/recipes/${ID}/versions`, {}],
+  ["PUT", `/recipes/${ID}/visibility`, { expectedVersion: 0, visibility: "public" }],
   ["DELETE", `/recipes/${ID}`],
   ["GET", "/favorites"],
   ["PUT", `/favorites/${ID}`],
