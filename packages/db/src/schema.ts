@@ -217,6 +217,12 @@ export const ingredients = pgTable("ingredients", {
   canonicalName: text("canonical_name").notNull(),
   baseDimension: dimension("base_dimension"),
   attributes: jsonb("attributes").notNull().default(sql`'{}'::jsonb`),
+  /**
+   * Months (1–12) when this fruit or vegetable is in season in Italy, curated by hand in the seed.
+   * Null when it has no season (pantry staples) or nobody wrote one: unknown stays neutral in
+   * the picks of the day (docs/decisions.md «La ricetta di oggi»).
+   */
+  seasonMonths: integer("season_months").array(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

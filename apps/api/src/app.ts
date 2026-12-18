@@ -14,6 +14,7 @@ import { pantryRoutes } from "./routes/pantries.ts";
 import { priceRoutes } from "./routes/prices.ts";
 import { quoteRoutes } from "./routes/quotes.ts";
 import { recipeRoutes } from "./routes/recipes.ts";
+import { recommendationRoutes } from "./routes/recommendations.ts";
 import { roomRoutes } from "./routes/rooms.ts";
 import { searchRoutes } from "./routes/search.ts";
 import { sessionRoutes } from "./routes/session.ts";
@@ -88,6 +89,7 @@ export function createApp(deps: Deps) {
   api.route("/", priceRoutes);
   api.route("/", quoteRoutes);
   api.route("/", searchRoutes);
+  api.route("/", recommendationRoutes);
   api.route("/", listRoutes);
   api.route("/", cookingRoutes);
   api.route("/", roomRoutes);
