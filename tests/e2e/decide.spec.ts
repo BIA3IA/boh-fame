@@ -6,18 +6,18 @@ import { signIn } from "./account.ts";
 async function setup(page: Page, lots: Array<[string, string | null]>) {
   await signIn(page, "/dispense");
   await page.getByLabel("Nome della dispensa").fill("Casa M4");
-  await page.getByRole("button", { name: "Crea dispensa" }).click();
-  await page.getByRole("link", { name: "Casa M4" }).first().click();
+  await page.getByRole("button", { name: "Crea la dispensa" }).click();
+  // The first pantry opens straight away and is the one the shopping uses.
+  await expect(page.getByRole("heading", { level: 1, name: "Casa M4" })).toBeVisible();
+  await expect(page.getByText("In uso per la spesa")).toBeVisible();
   for (const [ingredient, amount] of lots) {
-    await page.getByRole("combobox", { name: "Ingrediente" }).fill(ingredient);
+    await page.getByRole("combobox", { name: "Cerca un ingrediente" }).fill(ingredient);
     await page.getByRole("option", { name: new RegExp(`^${ingredient}`, "i") }).first().click();
     if (amount === null) await page.getByRole("radio", { name: "Ce l'ho ma non so quanto" }).check();
     else await page.getByLabel("Quantità").fill(amount);
-    await page.getByRole("button", { name: "Aggiungi alla dispensa" }).click();
+    await page.getByRole("form", { name: "Aggiungi un ingrediente" }).getByRole("button", { name: /^Aggiungi / }).click();
     await expect(page.getByRole("listitem").filter({ hasText: new RegExp(ingredient, "i") }).first()).toBeVisible();
   }
-  await page.getByRole("button", { name: "Usa per le stime" }).click();
-  await expect(page.getByText("Dispensa in uso per le stime")).toBeVisible();
   await page.goto("/negozi");
   await page.getByRole("button", { name: "Usa Bottega Demo Alfa per le stime" }).click();
   await expect(page.getByText("Il tuo negozio per le stime")).toBeVisible();

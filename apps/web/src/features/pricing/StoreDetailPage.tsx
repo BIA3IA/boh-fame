@@ -373,7 +373,7 @@ export function StoreDetailPage() {
         ) : products.isError ? (
           <ErrorState error={products.error} onRetry={() => void products.refetch()} />
         ) : products.data.items.length === 0 ? (
-          <Empty title={q ? "Nessun prodotto trovato" : "Ancora nessun prezzo qui"}>
+          <Empty title={q ? "Nessun prodotto trovato" : "Ancora nessun prezzo qui"} art={q ? "search" : "store"}>
             {access !== "account"
               ? q
                 ? "Prova con un altro nome."

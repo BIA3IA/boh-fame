@@ -58,9 +58,8 @@ test.describe("session and isolation (spec §23.1, AC-49)", () => {
   test("the session is an HttpOnly cookie; a guest or another account cannot open the pantry", async ({ page, browser }) => {
     await signIn(page, "/dispense");
     await page.getByLabel("Nome della dispensa").fill("Casa in montagna");
-    await page.getByRole("button", { name: "Crea dispensa" }).click();
-    const link = page.getByRole("link", { name: "Casa in montagna" });
-    await expect(link).toBeVisible();
+    await page.getByRole("button", { name: "Crea la dispensa" }).click();
+    await expect(page.getByRole("heading", { name: "Casa in montagna" })).toBeVisible();
 
     const cookies = await page.context().cookies();
     const session = cookies.find((c) => c.name === "bohfame_session");
@@ -68,9 +67,8 @@ test.describe("session and isolation (spec §23.1, AC-49)", () => {
     expect(session?.sameSite).toBe("Lax");
     expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(session!.value);
 
-    await link.click();
     const url = page.url();
-    await expect(page.getByRole("heading", { name: "Casa in montagna" })).toBeVisible();
+    expect(url).toMatch(/\/dispense\/[0-9a-f-]+$/);
 
     const other = await browser.newContext();
     const otherPage = await other.newPage();

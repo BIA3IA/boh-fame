@@ -102,32 +102,34 @@ function AddLotForm({ pantry }: { pantry: PantryDetail }) {
   };
 
   return (
-    <form className={styles.addCard} onSubmit={onSubmit} noValidate aria-labelledby="add-lot-title">
-      <h2 id="add-lot-title" className={styles.cardTitle}>
-        Aggiungi un ingrediente
-      </h2>
-      <IngredientPicker key={pickerKey} label="Ingrediente" value={ingredient} onChange={setIngredient} required />
+    <form className={styles.addForm} onSubmit={onSubmit} noValidate aria-label="Aggiungi un ingrediente">
+      <IngredientPicker key={pickerKey} label="Cerca un ingrediente" value={ingredient} onChange={setIngredient} required />
       {tried && !ingredient ? <p className={f.error}>Scegli un ingrediente dall'elenco.</p> : null}
-      <ModeToggle mode={mode} setMode={setMode} name={radioName} />
-      {mode === "known" ? (
-        <QuantityFields amount={amount} setAmount={setAmount} unit={unit} setUnit={setUnit} invalid={tried && !value} />
-      ) : (
-        <p className={f.hint}>Lo segniamo come presente: nelle stime ti chiederemo se basta, senza inventare quantità.</p>
-      )}
-      {tried && mode === "known" && !value ? <p className={f.error}>Indica una quantità maggiore di zero, ad esempio 250.</p> : null}
-      <DateField
-        label={
-          <>
-            Scadenza <span className={styles.optional}>(facoltativa)</span>
-          </>
-        }
-        value={expiresOn}
-        onChange={setExpiresOn}
-        clearable
-      />
-      <Button type="submit" disabled={add.isPending}>
-        {add.isPending ? "Aggiungo…" : "Aggiungi alla dispensa"}
-      </Button>
+      {/* How much and until when only matter once you've picked what. */}
+      {ingredient ? (
+        <>
+          <ModeToggle mode={mode} setMode={setMode} name={radioName} />
+          {mode === "known" ? (
+            <QuantityFields amount={amount} setAmount={setAmount} unit={unit} setUnit={setUnit} invalid={tried && !value} />
+          ) : (
+            <p className={f.hint}>Lo segniamo come presente: nelle stime ti chiederemo se basta, senza inventare quantità.</p>
+          )}
+          {tried && mode === "known" && !value ? <p className={f.error}>Indica una quantità maggiore di zero, ad esempio 250.</p> : null}
+          <DateField
+            label={
+              <>
+                Scadenza <span className={styles.optional}>(facoltativa)</span>
+              </>
+            }
+            value={expiresOn}
+            onChange={setExpiresOn}
+            clearable
+          />
+          <Button type="submit" disabled={add.isPending}>
+            {add.isPending ? "Aggiungo…" : `Aggiungi ${ingredient.name}`}
+          </Button>
+        </>
+      ) : null}
       {add.isError ? <ErrorState error={add.error} /> : null}
     </form>
   );
@@ -148,10 +150,10 @@ function Basics({ pantry }: { pantry: PantryDetail }) {
   if (!basics.data) return null;
   return (
     <section aria-labelledby="basics-title" className={styles.basics}>
-      <h2 id="basics-title" className={styles.cardTitle}>
-        Le basi
-      </h2>
-      <p className={f.hint}>Tocca quello che hai in casa. Non diamo per scontato niente: sale e olio non sono gratis.</p>
+      <h3 id="basics-title" className={styles.basicsTitle}>
+        Oppure tocca le basi che hai
+      </h3>
+      <p className={f.hint}>Non diamo per scontato niente: sale e olio non sono gratis.</p>
       <ul className={styles.chips}>
         {basics.data.items.map((b) => {
           const on = have.has(b.id);
@@ -385,29 +387,38 @@ function PantryDetailPageContent() {
 
   return (
     <>
-      <PageHeader title={p.name} lead="Quello che hai qui. Le stime dei costi tolgono dalla spesa solo quello che sappiamo che basta.">
+      <PageHeader title={p.name} lead="Segna cosa hai in casa: quando ti facciamo la lista della spesa, non te lo facciamo ricomprare.">
         <div className={styles.headerActions}>
           {active ? (
-            <Badge tone="success">Dispensa in uso per le stime</Badge>
+            <Badge tone="success">In uso per la spesa</Badge>
           ) : (
             <Button variant="secondary" onClick={() => setActivePantry(p.id)}>
-              Usa per le stime
+              Usala per la spesa
             </Button>
           )}
         </div>
       </PageHeader>
 
-      <div className={styles.layout}>
-        <div className={styles.sideCol}>
+      {/* Top to bottom, the order you use it in: add (search, or tap a basic), then what's there. */}
+      <section className={styles.addCard} aria-labelledby="add-title">
+        <h2 id="add-title" className={styles.cardTitle}>
+          Cosa hai in casa?
+        </h2>
+        <div className={styles.addGrid}>
           <AddLotForm pantry={p} />
           <Basics pantry={p} />
         </div>
+      </section>
+
+      <div className={styles.layout}>
         <section aria-labelledby="lots-title" className={styles.mainCol}>
           <h2 id="lots-title" className={styles.cardTitle}>
             In dispensa <span className={styles.count}>{lots.length}</span>
           </h2>
           {lots.length === 0 ? (
-            <Empty title="La dispensa è vuota">Aggiungi quello che hai: anche solo «ce l'ho», senza quantità.</Empty>
+            <Empty title="Qui è ancora vuoto" art="pantry">
+              Cerca un ingrediente qui sopra o tocca una delle basi: anche solo «ce l'ho», senza quantità.
+            </Empty>
           ) : (
             <ul className={styles.lots}>
               {lots.map((l) => (

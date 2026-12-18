@@ -907,3 +907,28 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   sua icona e la freccia. È un'eccezione voluta alla regola «un solo pulsante arancione per vista»
   di `docs/design.md`: la scelta di come partire conta come un'azione sola.
 
+
+## La dispensa: prima cosa hai, poi la lista; disegni negli stati vuoti (18/12/2026)
+
+- **Prima**: in `/dispense` c'era un modulo in un riquadro tratteggiato; nella pagina di una
+  dispensa il riquadro «Aggiungi» stava in una colonna stretta, «Le basi» in un'altra scheda
+  sotto, e la lista di quello che c'è a destra. Per diventare la dispensa delle stime serviva
+  ancora «Usa per le stime». La proprietaria: «confusissima… non è che sono invertiti?».
+- **Ora**: una dispensa nuova si apre subito e, se è la prima, è già quella della spesa
+  («In uso per la spesa»). In alto c'è un solo riquadro «Cosa hai in casa?»: la ricerca a
+  sinistra (quantità, unità e scadenza compaiono solo dopo aver scelto un ingrediente) e le basi
+  da toccare a destra; su telefono una sotto l'altra. Sotto c'è la lista «In dispensa». Una
+  seconda dispensa si crea da «Cucini anche altrove?», non da un modulo sempre aperto.
+- **Stati vuoti**: invece del logo, un piccolo disegno animato per ogni pagina (`EmptyArt`) e
+  niente cornice tratteggiata. La proprietaria li aveva chiesti come «png animati»: sono SVG
+  animati con il CSS, perché restano nitidi a ogni misura, pesano pochi byte e seguono il tema
+  chiaro o scuro.
+
+## Boh, scegli tu: un riquadro per i vincoli, le azioni accanto alle proposte (18/12/2026)
+
+- **Prima**: riepilogo dei vincoli, scorciatoie e modifica stavano in tre blocchi diversi;
+  «Altre idee», «Sorprendimi» e «Ricomincia» erano in fondo alla pagina, e i link sottolineati
+  («Scegli un negozio» enorme accanto a testo minuscolo) sembravano messi a caso.
+- **Ora**: un solo riquadro «I tuoi vincoli» con il riepilogo, «Cambia filtri» e le scorciatoie.
+  Quello che manca (negozio, dispensa) è una pastiglia «+ Scegli un negozio» dentro il
+  riepilogo. «Altre idee», «Sorprendimi» e «Ricomincia» stanno accanto al titolo «Le proposte».

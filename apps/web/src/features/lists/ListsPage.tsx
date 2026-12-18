@@ -21,7 +21,7 @@ function ListsPageContent() {
       ) : lists.isError ? (
         <ErrorState error={lists.error} onRetry={() => void lists.refetch()} />
       ) : lists.data.length === 0 ? (
-        <Empty title="Nessuna lista per ora">
+        <Empty title="Nessuna lista per ora" art="list">
           <p>Apri una ricetta e premi «Crea la lista»: calcoliamo cosa manca rispetto alla tua dispensa, nel negozio che hai scelto.</p>
           <div className={styles.emptyActions}>
             <ButtonLink to="/scegli">Trova una ricetta</ButtonLink>

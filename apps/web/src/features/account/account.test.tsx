@@ -163,7 +163,7 @@ describe("account-only pages (docs/decisions.md, «Cosa serve l'account»)", () 
 
   it("shows the feature itself to an account", async () => {
     renderAt("/dispense", { enabled: true, me: ACCOUNT_ME });
-    expect(await screen.findByText("Nessuna dispensa per ora")).toBeInTheDocument();
+    expect(await screen.findByText("Ancora nessuna dispensa")).toBeInTheDocument();
     expect(screen.getByLabelText("Nome della dispensa")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Accedi con PocketID" })).toBeNull();
   });

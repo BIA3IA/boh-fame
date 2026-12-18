@@ -1,16 +1,9 @@
 .layout {
   display: grid;
   gap: var(--space-5);
+  margin-top: var(--space-5);
 }
 
-@media (min-width: 900px) {
-  .layout {
-    grid-template-columns: minmax(320px, 2fr) 3fr;
-    align-items: start;
-  }
-}
-
-.sideCol,
 .mainCol {
   display: flex;
   flex-direction: column;
@@ -25,19 +18,55 @@
   align-items: center;
 }
 
-.addCard,
+/* "Cosa hai in casa?": search on the left, the basics on the right (stacked on a phone). */
+.addCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  border-radius: var(--radius-m);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-s);
+}
+
+.addGrid {
+  display: grid;
+  gap: var(--space-5);
+}
+
+@media (min-width: 900px) {
+  .addGrid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+
+  .addGrid > .basics {
+    border-top: 0;
+    padding-top: 0;
+    border-left: 1px solid var(--border);
+    padding-left: var(--space-6);
+  }
+}
+
+.addForm,
 .basics {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4);
-  border-radius: var(--radius-m);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  min-width: 0;
 }
 
-.addCard {
-  background: var(--surface);
+.basics {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-4);
+}
+
+.basicsTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--text-muted);
 }
 
 .cardTitle {
@@ -254,7 +283,7 @@
   height: 44px;
   border-radius: var(--radius-control);
   background: var(--primary-soft);
-  font-size: 1.375rem;
+  color: var(--primary);
 }
 
 .pantryText {
@@ -286,17 +315,35 @@
   line-height: 1;
 }
 
+/* Name and button on one row; inside the empty state it sits centred under the text. */
 .newPantry {
-  padding: var(--space-4);
-  border-radius: var(--radius-m);
-  border: 1px dashed var(--border);
-  background: var(--surface);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  width: min(100%, 440px);
+  text-align: left;
 }
 
-.newPantryTitle {
-  flex: 1 1 100%;
-  margin: 0;
-  font-size: 1.125rem;
+.newPantry > :first-child {
+  flex: 1 1 220px;
+}
+
+.morePantries {
+  margin-top: var(--space-4);
+}
+
+.morePantries summary {
+  cursor: pointer;
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.morePantries[open] summary {
+  margin-bottom: var(--space-3);
 }
 
 .lotEdit {
@@ -330,7 +377,7 @@
 }
 
 /* forms.module.css fields grow along a row; in these columns they must not. */
-.addCard > *,
+.addForm > *,
 .basics > *,
 .lotEdit > *,
 .settings > * {

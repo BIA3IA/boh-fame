@@ -90,7 +90,7 @@ function Relaxations({ ctx, presets, update, setPresets }: {
     options.push({ label: "Togli il budget", run: () => update({ budget: null }) });
   }
   return (
-    <Empty title="Nessuna ricetta rispetta tutti i vincoli">
+    <Empty title="Nessuna ricetta rispetta tutti i vincoli" art="search">
       <p>Non allarghiamo i filtri da soli. Se vuoi, scegli tu cosa cambiare:</p>
       {options.length > 0 ? (
         <div className={styles.relax}>
@@ -254,14 +254,14 @@ export function DecidePage() {
                 ))}
               </ul>
             ) : data.strictCount > 0 && (data.poolExhausted || state.history.length > 0) ? (
-              <Empty title="Hai visto tutte le proposte compatibili">
+              <Empty title="Hai visto tutte le proposte compatibili" art="dice">
                 <p>Non ripetiamo le stesse idee finché ce ne sono altre. Puoi ricominciare dall'inizio o cambiare i filtri.</p>
                 <Button onClick={restart}>Ricomincia</Button>
               </Empty>
             ) : data.indicative.length === 0 ? (
               <Relaxations ctx={ctx} presets={presets} update={update} setPresets={setPresets} />
             ) : (
-              <Empty title="Nessuna ricetta rispetta di sicuro tutti i vincoli">
+              <Empty title="Nessuna ricetta rispetta di sicuro tutti i vincoli" art="search">
                 <p>Qui sotto ce ne sono alcune che potrebbero andare: controlla cosa non sappiamo.</p>
               </Empty>
             )}
