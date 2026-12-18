@@ -1,4 +1,5 @@
 import { CATEGORY_LABELS, DIFFICULTY_LABELS, type RecipeEvaluation, type RecipeSummary } from "@boh/contracts";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Badge } from "../../components/ui/Page.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
@@ -6,7 +7,11 @@ import { estimateLabel, extrasLabel, toConfirmLabel } from "../decide/estimate.t
 import { totalTimeLabel, yieldLabel } from "./format.ts";
 import styles from "./recipes.module.css";
 
-export function RecipeCard({ recipe, evaluation }: { recipe: RecipeSummary; evaluation?: RecipeEvaluation }) {
+/**
+ * A recipe in a grid: picture, title, facts. `eyebrow` goes above the title, `children` under
+ * the facts, for pages that add their own to the same card (the history).
+ */
+export function RecipeCard({ recipe, evaluation, eyebrow, children }: { recipe: RecipeSummary; evaluation?: RecipeEvaluation; eyebrow?: ReactNode; children?: ReactNode }) {
   const cost = evaluation ? estimateLabel(evaluation.estimate) : null;
   const extras = evaluation ? extrasLabel(evaluation) : null;
   const confirm = evaluation ? toConfirmLabel(evaluation) : null;
@@ -18,6 +23,7 @@ export function RecipeCard({ recipe, evaluation }: { recipe: RecipeSummary; eval
         <RecipeArt categories={recipe.categories} className={styles.cardPlaceholder} seed={recipe.id} />
       )}
       <div className={styles.cardBody}>
+        {eyebrow ? <p className={styles.cardEyebrow}>{eyebrow}</p> : null}
         <h3 className={styles.cardTitle}>
           <Link to={`/ricette/${recipe.id}/${recipe.slug}`} className={styles.cardLink}>
             {recipe.title}
@@ -52,6 +58,7 @@ export function RecipeCard({ recipe, evaluation }: { recipe: RecipeSummary; eval
           {recipe.isOwn ? <Badge>Tua</Badge> : null}
           {recipe.isFavorite ? <Badge tone="success">Preferita</Badge> : null}
         </div>
+        {children ? <div className={styles.cardExtra}>{children}</div> : null}
       </div>
     </li>
   );

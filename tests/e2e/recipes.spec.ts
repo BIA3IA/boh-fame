@@ -5,6 +5,9 @@ test("AC-03: presets and filters combine and survive refresh and back", async ({
   await page.goto("/ricette?preset=zero-sbatti");
   await expect(page).toHaveURL(/difficolta=very_easy%2Ceasy|difficolta=very_easy,easy/);
   await expect(page).toHaveURL(/tempo=30/);
+  await expect(page.getByRole("button", { name: /^Zero sbatti/ })).toHaveAttribute("aria-pressed", "true");
+  // The filters open and close; one with something chosen starts open.
+  await page.locator("summary", { hasText: "Categoria" }).click();
   await page.getByRole("checkbox", { name: "Primi" }).click();
   await expect(page.getByRole("checkbox", { name: "Primi" })).toBeChecked();
   await expect(page.getByRole("link", { name: "Spaghetti aglio, olio e peperoncino" })).toBeVisible();

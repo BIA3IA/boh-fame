@@ -1020,3 +1020,19 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
   same-origin (`Sec-Fetch-Site`). Prima il server locale aperto da un altro indirizzo (un
   proxy di anteprima, `localhost`) rifiutava ogni POST con «Richiesta non consentita da questa
   origine». In produzione non c'è il proxy di Vite: non cambia niente.
+
+## Ricette, preferiti e storico: le stesse card ovunque (18/12/2026)
+
+- **Tutte le ricette**:
+  - In alto ci sono le card «Come la vuoi?», le stesse di «Boh, scegli tu» (`PresetCards`):
+    Zero sbatti, Veloce (entro 15 minuti) e Oggi facciamo gli chef, che piace alla
+    proprietaria.
+  - Svuota frigo resta solo in «Boh, scegli tu», perché serve la dispensa. Ogni card scrive
+    filtri normali, visibili nel pannello; toccandola di nuovo li toglie.
+  - Prima erano due pulsanti «a caso» dentro il pannello.
+- **Filtri del catalogo** (categoria, difficoltà, tempo, occasione, caratteristiche): si aprono e
+  si chiudono. Da chiusi mostrano quanti ne hai scelti. Partono aperti se hanno già una scelta.
+- **Preferiti**: una barra di ricerca per nome, solo tra i tuoi preferiti. Gli accenti non contano.
+- **Storico**: ogni volta che hai cucinato è la stessa card delle ricette, con il giorno in alto.
+  Sotto ci sono persone e dispensa, rifarei / così così / non rifarei, la nota e le azioni. Una
+  ricetta cancellata nel frattempo tiene il titolo, con il disegno al posto della foto.
