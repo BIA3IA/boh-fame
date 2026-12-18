@@ -15,6 +15,8 @@ export const canInvite = (a: HouseAccess) => a.role === "admin" || settingsOf(a.
 
 /** Every list a person's own lists computed with a pantry of this house loses it (§6.2). */
 export const PANTRY_LEFT_HOUSE = "pantry_left_house";
+/** A list brought into a house lost a pantry that is not of that house (§7.4). */
+export const PANTRY_NOT_IN_HOUSE = "pantry_not_in_house";
 
 export async function activeMembers(db: Db, houseId: string): Promise<HouseMemberRow[]> {
   return db

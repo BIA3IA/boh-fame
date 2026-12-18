@@ -39,6 +39,7 @@ import {
   type Proposal,
 } from "../lists/service.ts";
 import { houseAccess, listVisible } from "../houses/access.ts";
+import { PANTRY_NOT_IN_HOUSE } from "../houses/service.ts";
 import type { SessionPrincipal } from "../http/env.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { requireAccount } from "../security/session.ts";
@@ -143,7 +144,8 @@ export const listRoutes = new Hono<AppEnv>()
     const body = JSON.stringify(list);
     const etag = `"${createHash("sha256").update(body).digest("base64url").slice(0, 27)}"`;
     c.header("ETag", etag);
-    c.header("Cache-Control", "private, no-cache");
+    // A personal list stays out of every cache, as before; a house list may be revalidated like a room.
+    c.header("Cache-Control", list.owner.kind === "house" ? "private, no-cache" : "private, no-store");
     if (c.req.header("if-none-match") === etag) return c.body(null, 304);
     return c.body(body, 200, { "content-type": "application/json; charset=utf-8" });
   })
@@ -190,7 +192,9 @@ export const listRoutes = new Hono<AppEnv>()
   })
   /**
    * «Porta in casa» (§4): one's own list becomes the house's. A pantry that is
-   * not of that house is dropped from it, so the house never reads a personal pantry (§7.4).
+   * not of that house is dropped from it, so the house never reads a personal pantry (§7.4):
+   * with it go the «già in casa» names it covered, and a notice asks for a recalculation,
+   * because the rows still lack what that pantry had.
    */
   .post("/shopping-lists/:id/move-to-house", async (c) => {
     const session = requireAccount(c);
@@ -205,14 +209,15 @@ export const listRoutes = new Hono<AppEnv>()
         .where(and(eq(s.shoppingLists.id, id), eq(s.shoppingLists.ownerPrincipalId, session.principalId), isNull(s.shoppingLists.roomId)))
         .for("update");
       if (!list) throw notFound();
-      let pantryId = list.pantryId;
-      if (pantryId) {
-        const [p] = await tx.select({ id: s.pantries.id }).from(s.pantries).where(listPantryCondition({ houseId: body.houseId, ownerPrincipalId: null }, pantryId));
-        if (!p) pantryId = null;
+      let dropped = false;
+      if (list.pantryId) {
+        const [p] = await tx.select({ id: s.pantries.id }).from(s.pantries).where(listPantryCondition({ houseId: body.houseId, ownerPrincipalId: null }, list.pantryId));
+        dropped = !p;
       }
+      const pantry = dropped ? { pantryId: null, coveredByPantry: [], notice: PANTRY_NOT_IN_HOUSE } : { notice: null };
       await tx
         .update(s.shoppingLists)
-        .set({ ownerPrincipalId: null, houseId: body.houseId, pantryId, notice: null, version: sql`${s.shoppingLists.version} + 1`, updatedAt: sql`now()` })
+        .set({ ownerPrincipalId: null, houseId: body.houseId, ...pantry, version: sql`${s.shoppingLists.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.shoppingLists.id, id));
     });
     return c.json((await loadList(db, config, session.principalId, id))!);
@@ -392,7 +397,10 @@ export const listRoutes = new Hono<AppEnv>()
         .where(and(eq(s.listRecalculations.id, body.recalculationId), eq(s.listRecalculations.listId, id)))
         .for("update");
       if (!recalc) throw notFound();
-      if (recalc.appliedAt) return { replay: recalc.appliedResult as ShoppingList };
+      // A replay answers with the list as the caller sees it now: the stored result holds what
+      // depends on who reads (canDelete, the quote, storeUsable), and in a house the replay may
+      // come from another member.
+      if (recalc.appliedAt) return { replay: true as const };
       if (recalc.expiresAt.getTime() <= now.getTime()) throw new AppError(410, "GONE", "Questa proposta di aggiornamento è scaduta. Ricalcola la lista.");
       if (list.version !== body.expectedVersion || list.version !== recalc.baseListVersion) throw versionConflict(list.version);
       const proposal = recalc.proposal as Proposal;
@@ -414,6 +422,9 @@ export const listRoutes = new Hono<AppEnv>()
       await tx.update(s.listRecalculations).set({ appliedAt: now, appliedResult: applied }).where(eq(s.listRecalculations.id, recalc.id));
       return { applied };
     });
-    return c.json("replay" in outcome ? outcome.replay : outcome.applied, 200);
+    if (!("replay" in outcome)) return c.json(outcome.applied, 200);
+    const current = await loadList(db, config, session.principalId, id);
+    if (!current) throw notFound();
+    return c.json(current, 200);
   });
 

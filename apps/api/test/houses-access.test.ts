@@ -1,4 +1,4 @@
-import type { HouseDetail, HouseInviteCreated, PantryDetail, PantrySummary, RecipeDetail, RecipeList, ShoppingList } from "@boh/contracts";
+import type { HouseDetail, HouseInviteCreated, PantryDetail, PantrySummary, Recalculation, RecipeDetail, RecipeList, ShoppingList } from "@boh/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, createTestContext } from "./harness.ts";
 
@@ -473,6 +473,29 @@ describe("houses: pantries and lists of the house (condivisione.md §4, §6.1, �
     expect(JSON.stringify((await w.c.admin.req("GET", `/shopping-lists/${list.id}`)).json)).not.toContain(pantryId);
   });
 
+  it("what a personal pantry covered leaves with it: the house never reads «già in casa: spaghetti» from it", async () => {
+    const w = await world();
+    const pantryId = await ownPantry(w.c.member);
+    expect((await w.c.member.req("POST", `/pantries/${pantryId}/lots`, { ingredientId: spaghettiId, quantityState: "known", quantity: { value: "5", unit: "kg" } })).status).toBe(201);
+    const list = (await w.c.member.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: versionId }], pantryId })).json as ShoppingList;
+    expect(list.coveredByPantry).toContain("spaghetti");
+    const moved = (await w.c.member.req("POST", `/shopping-lists/${list.id}/move-to-house`, { houseId: w.house.id })).json as ShoppingList;
+    expect(moved).toMatchObject({ coveredByPantry: [], notice: "pantry_not_in_house" });
+    const seen = (await w.c.admin.req("GET", `/shopping-lists/${list.id}`)).json as ShoppingList;
+    expect(seen).toMatchObject({ coveredByPantry: [], notice: "pantry_not_in_house" });
+    // A list computed with the house's own pantry keeps it, and its «già in casa», when it moves in.
+    const withHouse = (await w.c.admin.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: versionId }], pantryId: w.pantry.id })).json as ShoppingList;
+    const kept = (await w.c.admin.req("POST", `/shopping-lists/${withHouse.id}/move-to-house`, { houseId: w.house.id })).json as ShoppingList;
+    expect(kept).toMatchObject({ context: { pantryId: w.pantry.id }, coveredByPantry: withHouse.coveredByPantry, notice: null });
+  });
+
+  it("a personal list stays out of every cache; a house list can be revalidated with its ETag", async () => {
+    const w = await world();
+    const mine = await ownList(w.c.member);
+    expect((await w.c.member.req("GET", `/shopping-lists/${mine}`)).headers.get("cache-control")).toBe("private, no-store");
+    expect((await w.c.member.req("GET", `/shopping-lists/${w.list.id}`)).headers.get("cache-control")).toBe("private, no-cache");
+  });
+
   it("members archive a house list; only who manages the house or created it deletes it for good", async () => {
     const w = await world();
     const byMember = (await w.c.member.req("POST", `/houses/${w.house.id}/shopping-lists`, { recipes: [{ recipeVersionId: versionId }] })).json as ShoppingList;
@@ -541,5 +564,18 @@ describe("houses: pantries and lists of the house (condivisione.md §4, §6.1, �
     const copy = (await w.c.member.req("POST", `/shopping-lists/${list.id}/copy`)).json as ShoppingList;
     expect(copy.context.quoteId).toBeNull();
     expect((await w.c.member.req("POST", `/shopping-lists/${list.id}/recalculate`, { recipes: [{ recipeVersionId: versionId }], salesContextId: ctxRes.json.id })).status).toBe(404);
+  });
+
+  it("replaying an applied recalculation answers with the list as the caller sees it, not as who applied it", async () => {
+    const w = await world();
+    const ctxRes = await w.c.admin.req("POST", "/sales-contexts/manual", { storeName: "Bottega di Anna", city: "Milano" });
+    const list = (await w.c.member.req("POST", `/houses/${w.house.id}/shopping-lists`, { recipes: [{ recipeVersionId: versionId }] })).json as ShoppingList;
+    const preview = (await w.c.admin.req("POST", `/shopping-lists/${list.id}/recalculate`, { recipes: [{ recipeVersionId: versionId }], salesContextId: ctxRes.json.id })).json as Recalculation;
+    const applied = (await w.c.admin.req("POST", `/shopping-lists/${list.id}/apply-recalculation`, { recalculationId: preview.recalculationId, expectedVersion: list.version })).json as ShoppingList;
+    expect(applied.context).toMatchObject({ storeUsable: true, quoteId: expect.any(String) });
+    const replay = await w.c.member.req("POST", `/shopping-lists/${list.id}/apply-recalculation`, { recalculationId: preview.recalculationId, expectedVersion: list.version });
+    expect(replay.status).toBe(200);
+    expect((replay.json as ShoppingList).context).toMatchObject({ storeUsable: false, quoteId: null });
+    expect((replay.json as ShoppingList).version).toBe(applied.version);
   });
 });

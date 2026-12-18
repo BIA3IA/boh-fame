@@ -248,7 +248,7 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
       dataMode: list.dataMode,
       storeUsable: !list.houseId ? ctx !== null : storeUsable,
     },
-    notice: list.notice === "pantry_left_house" ? "pantry_left_house" : null,
+    notice: list.notice === "pantry_left_house" || list.notice === "pantry_not_in_house" ? list.notice : null,
     coveredByPantry: list.coveredByPantry as string[],
     totals: listTotals(shopping, ctx !== null),
   };

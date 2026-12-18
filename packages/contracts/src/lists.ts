@@ -176,8 +176,12 @@ export const ShoppingList = ShoppingListSummary.extend({
      */
     storeUsable: z.boolean(),
   }),
-  /** Why the context changed without a recalculation: the pantry was of a house one left (§6.2). */
-  notice: z.enum(["pantry_left_house"]).nullable(),
+  /**
+   * Why the context changed without a recalculation: the pantry was of a house one left (§6.2),
+   * or the list was brought into a house whose pantries do not include the one it was
+   * computed with (§7.4). Either way the rows may lack what that pantry covered: recalculate.
+   */
+  notice: z.enum(["pantry_left_house", "pantry_not_in_house"]).nullable(),
   /** Requirements fully covered by the pantry, for the "già in casa" note. */
   coveredByPantry: z.array(z.string()),
   totals: ListTotals,
