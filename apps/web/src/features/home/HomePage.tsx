@@ -1,74 +1,77 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { ArrowRight, Carrot, ChevronRight, Dices, FerrisWheel, ShoppingBasket, Shuffle, Soup, Timer, Vote, Wallet } from "lucide-react";
+import { ArrowRight, Carrot, ChevronRight, FerrisWheel, ShoppingBasket, Shuffle, Soup, Timer, Vote, Wallet } from "lucide-react";
 import { ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { listsQuery } from "../../lib/queries.ts";
-import { ContextEditor } from "../decide/ContextEditor.tsx";
 import { hasDecideHistory } from "../decide/session.ts";
 import styles from "./HomePage.module.css";
+import { TodayCarousel, TodayRecipe, useTodayPicks } from "./TodayPicks.tsx";
 
-/** Shortcuts are presets of one search, not separate engines (spec §4.1). */
+/**
+ * Shortcuts are presets of one search (spec §4.1). "Boh, scegli tu" is the main action
+ * itself (it opens the page of that name), so it isn't repeated as a chip.
+ */
 const PRESETS = [
-  { to: "/scegli", title: "Boh, scegli tu", hint: "Tre idee per te. Non ti convincono? Rimescoliamo.", icon: Dices },
-  { to: "/scegli?preset=svuota-frigo", title: "Ho solo questo", hint: "Parti da quello che hai in casa.", icon: Carrot },
-  { to: "/scegli?preset=budget", title: "Ho un budget", hint: "Una cifra massima, in tutto o a testa.", icon: Wallet },
-  { to: "/ricette?preset=zero-sbatti", title: "Zero sbatti", hint: "Facile e veloce.", icon: Timer },
-  { to: "/ricette", title: "Ho voglia di…", hint: "Primi, dolci, Natale, cena in coppia…", icon: Soup },
+  { to: "/scegli?preset=svuota-frigo", title: "Ho solo questo", icon: Carrot },
+  { to: "/scegli?preset=budget", title: "Ho un budget", icon: Wallet },
+  { to: "/ricette?preset=zero-sbatti", title: "Zero sbatti", icon: Timer },
+  { to: "/ricette", title: "Ho voglia di…", icon: Soup },
 ] as const;
 
-/** Deciding with other people: the two room modes, on the plum block. */
+/** Deciding with other people: the two room modes, on the plum band. */
 const TOGETHER = [
-  { to: "/gruppi", title: "Decidiamo insieme", hint: "Un link per tutti: ognuno vota, vince chi mette d'accordo.", icon: Vote },
+  { to: "/gruppi", title: "Decidiamo insieme", hint: "Ognuno vota, vince chi mette d'accordo.", icon: Vote },
   { to: "/gruppi?modo=ruota", title: "Ruota della fortuna", hint: "Ognuno mette un piatto, la ruota decide.", icon: FerrisWheel },
 ] as const;
 
-/** "Ripresa del contesto" (spec §4.4): what was left open in this browser. */
-function Resume() {
-  const lists = useQuery(listsQuery);
-  const open = (lists.data ?? []).filter((l) => l.status === "active" && l.checkedCount < l.itemCount).slice(0, 2);
-  const proposals = hasDecideHistory();
-  if (open.length === 0 && !proposals) return null;
+type Row = { to: string; title: string; hint: string; icon: typeof Vote };
+
+function RowLink({ row }: { row: Row }) {
   return (
-    <section aria-labelledby="resume-title" className={styles.resume}>
-      <h2 id="resume-title" className={styles.resumeTitle}>
-        Riprendi da dove eri
-      </h2>
-      <ul className={styles.resumeList}>
-        {proposals ? (
-          <li>
-            <Link to="/scegli" className={styles.resumeItem}>
-              <span className={styles.resumeIcon}>
-                <Icon as={Shuffle} />
-              </span>
-              <span>
-                <strong>Le tue proposte</strong>
-                <span className={styles.resumeHint}>Torna alle idee che stavi guardando</span>
-              </span>
-            </Link>
-          </li>
-        ) : null}
-        {open.map((l) => (
-          <li key={l.id}>
-            <Link to={`/liste/${l.id}`} className={styles.resumeItem}>
-              <span className={styles.resumeIcon}>
-                <Icon as={ShoppingBasket} />
-              </span>
-              <span>
-                <strong>{l.name}</strong>
-                <span className={styles.resumeHint}>
-                  {l.itemCount - l.checkedCount === 1 ? "1 cosa da prendere" : `${l.itemCount - l.checkedCount} cose da prendere`}
-                </span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <Link to={row.to} className={styles.row}>
+      <Icon as={row.icon} size={24} className={styles.rowIcon} />
+      <span className={styles.rowText}>
+        <span className={styles.rowTitle}>{row.title}</span>
+        <span className={styles.rowHint}>{row.hint}</span>
+      </span>
+      <Icon as={ChevronRight} className={styles.chevron} />
+    </Link>
   );
 }
 
+/** "Ripresa del contesto" (spec §4.4): what was left open in this browser, as one quiet line. */
+function Resume() {
+  const lists = useQuery(listsQuery);
+  const open = (lists.data ?? []).filter((l) => l.status === "active" && l.checkedCount < l.itemCount).slice(0, 2);
+  const items = [
+    ...(hasDecideHistory() ? [{ to: "/scegli", label: "Le tue proposte", icon: Shuffle }] : []),
+    ...open.map((l) => {
+      const left = l.itemCount - l.checkedCount;
+      return { to: `/liste/${l.id}`, label: `${l.name} · ${left === 1 ? "1 cosa da prendere" : `${left} cose da prendere`}`, icon: ShoppingBasket };
+    }),
+  ];
+  if (items.length === 0) return null;
+  return (
+    <nav aria-label="Riprendi da dove eri" className={styles.resume}>
+      <span className={styles.resumeLabel}>Riprendi:</span>
+      {items.map((i) => (
+        <Link key={i.to} to={i.to} className={styles.resumeLink}>
+          <Icon as={i.icon} size={18} />
+          {i.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/**
+ * Home: the headline with the one orange action and the shortcuts as chips; beside it the
+ * recipe of the day; below, more ideas for today in a carousel and the plum band for group
+ * play. The search context lives on /scegli, so the home asks nothing (spec §4.2).
+ */
 export function HomePage() {
+  const picks = useTodayPicks();
   return (
     <div className={styles.page}>
       <section className={styles.hero} aria-labelledby="home-title">
@@ -80,60 +83,35 @@ export function HomePage() {
           Troviamo qualcosa
           <Icon as={ArrowRight} className={styles.ctaArrow} />
         </ButtonLink>
-      </section>
-
-      <section className={styles.scopri} aria-labelledby="scopri-title">
-        <div className={styles.scopriHead}>
-          <h2 id="scopri-title" className={styles.scopriTitle}>
-            Per stasera
-          </h2>
-          <p className={styles.scopriHint}>Niente è obbligatorio: più ci dici, più le proposte ti somigliano.</p>
-        </div>
-        <ContextEditor compact />
-        <ButtonLink to="/scegli" variant="secondary" className={styles.cta}>
-          Mostra le tre proposte
-          <Icon as={ArrowRight} />
-        </ButtonLink>
-      </section>
-
-      <aside className={styles.side}>
-        <Resume />
-        <section className={`${styles.together} brand-surface`} aria-labelledby="together-title">
-          <h2 id="together-title" className={styles.togetherTitle}>
-            Siete in tanti?
-          </h2>
-          <ul className={styles.togetherList}>
-            {TOGETHER.map((t) => (
-              <li key={t.title}>
-                <Link to={t.to} className={styles.togetherItem}>
-                  <Icon as={t.icon} size={24} className={styles.togetherIcon} />
-                  <span>
-                    <span className={styles.rowTitle}>{t.title}</span>
-                    <span className={styles.togetherHint}>{t.hint}</span>
-                  </span>
-                  <Icon as={ChevronRight} className={styles.chevron} />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </aside>
-
-      <section className={styles.shortcuts} aria-labelledby="presets-title">
-        <h2 id="presets-title" className={styles.sectionTitle}>
-          Scorciatoie
-        </h2>
-        <ul className={styles.presets}>
+        <ul className={styles.chips} aria-label="Scorciatoie">
           {PRESETS.map((p) => (
             <li key={p.title}>
-              <Link to={p.to} className={styles.preset}>
-                <Icon as={p.icon} size={22} className={styles.presetIcon} />
-                <span>
-                  <span className={styles.rowTitle}>{p.title}</span>
-                  <span className={styles.presetHint}>{p.hint}</span>
-                </span>
-                <Icon as={ChevronRight} className={styles.chevron} />
+              <Link to={p.to} className={styles.chip}>
+                <Icon as={p.icon} size={18} />
+                {p.title}
               </Link>
+            </li>
+          ))}
+        </ul>
+        <Resume />
+      </section>
+
+      <div className={styles.today}>{picks === undefined || picks.length > 0 ? <TodayRecipe recipe={picks?.[0]} /> : null}</div>
+
+      {picks && picks.length > 1 ? (
+        <div className={styles.wide}>
+          <TodayCarousel recipes={picks.slice(1)} />
+        </div>
+      ) : null}
+
+      <section className={`${styles.together} brand-surface`} aria-labelledby="together-title">
+        <h2 id="together-title" className={styles.sectionTitle}>
+          Siete in tanti?
+        </h2>
+        <ul className={styles.togetherList}>
+          {TOGETHER.map((t) => (
+            <li key={t.title}>
+              <RowLink row={t} />
             </li>
           ))}
         </ul>

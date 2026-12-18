@@ -1,17 +1,18 @@
-import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type Department, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
+import { type Department, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
+import { Select } from "../../components/ui/Select.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useOnline } from "../../lib/online.ts";
 import { queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
 import { ItemRow } from "../lists/ItemRow.tsx";
-import { groupByDepartment, listAsText } from "../lists/text.ts";
+import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "../lists/text.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import { euro } from "../pricing/format.ts";
 import f from "../forms.module.css";
@@ -72,7 +73,7 @@ function AddRow({ roomId }: { roomId: string }) {
   const [qty, setQty] = useState("");
   const [department, setDepartment] = useState<Department>("altro");
   const key = useRef(newIdempotencyKey());
-  const ids = { name: useId(), qty: useId(), dep: useId() };
+  const ids = { name: useId(), qty: useId() };
   const add = useMutation({
     mutationFn: () =>
       api<ShoppingList>(`/rooms/${roomId}/list/items`, { method: "POST", body: { name: name.trim(), quantityText: qty.trim() || null, department }, idempotencyKey: key.current }),
@@ -104,18 +105,7 @@ function AddRow({ roomId }: { roomId: string }) {
         </label>
         <input id={ids.qty} className={f.input} value={qty} maxLength={40} placeholder="es. 2 bottiglie" onChange={(e) => setQty(e.target.value)} />
       </div>
-      <div className={`${f.field} ${ls.narrow}`}>
-        <label htmlFor={ids.dep} className={f.label}>
-          Reparto
-        </label>
-        <select id={ids.dep} className={f.input} value={department} onChange={(e) => setDepartment(e.target.value as Department)}>
-          {DEPARTMENT_ORDER.map((d) => (
-            <option key={d} value={d}>
-              {DEPARTMENT_LABELS[d]}
-            </option>
-          ))}
-        </select>
-      </div>
+      <Select label="Reparto" value={department} onChange={(v) => setDepartment(v as Department)} options={DEPARTMENT_OPTIONS} className={ls.narrow} />
       <Button type="submit" disabled={!name.trim() || add.isPending || !online}>
         Aggiungi
       </Button>

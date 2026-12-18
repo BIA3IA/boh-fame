@@ -1,9 +1,10 @@
 import type { QuoteRecipeInput, Recalculation, RecalculationChange, ShoppingList } from "@boh/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Stepper } from "../../components/ui/Controls.tsx";
+import { Select } from "../../components/ui/Select.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
 import { useResolvedPlaces } from "../decide/resolved.ts";
@@ -130,7 +131,6 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
   const base = fromList(list);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [preview, setPreview] = useState<Recalculation | null>(null);
-  const ids = { store: useId(), pantry: useId() };
   const current = draft ?? base;
   const dirty = draft !== null && !sameDraft(draft, base);
 
@@ -231,33 +231,21 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
       </ul>
 
       <div className={styles.places}>
-        <div className={f.field}>
-          <label htmlFor={ids.store} className={f.label}>
-            Negozio
-          </label>
-          <select id={ids.store} className={f.input} value={current.salesContextId ?? ""} onChange={(e) => edit((d) => ({ ...d, salesContextId: e.target.value || null }))}>
-            <option value="">Nessuno: niente prezzi</option>
-            {places.contexts.map((c) => (
-              <option key={c.id} value={c.id}>
-                {contextName(c)}
-                {c.dataMode === "demo" ? " (demo)" : ""}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className={f.field}>
-          <label htmlFor={ids.pantry} className={f.label}>
-            Dispensa
-          </label>
-          <select id={ids.pantry} className={f.input} value={current.pantryId ?? ""} onChange={(e) => edit((d) => ({ ...d, pantryId: e.target.value || null }))}>
-            <option value="">Nessuna: compro tutto</option>
-            {places.pantries.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Select
+          label="Negozio"
+          value={current.salesContextId ?? ""}
+          onChange={(v) => edit((d) => ({ ...d, salesContextId: v || null }))}
+          options={[
+            { value: "", label: "Nessuno: niente prezzi" },
+            ...places.contexts.map((c) => ({ value: c.id, label: `${contextName(c)}${c.dataMode === "demo" ? " (demo)" : ""}` })),
+          ]}
+        />
+        <Select
+          label="Dispensa"
+          value={current.pantryId ?? ""}
+          onChange={(v) => edit((d) => ({ ...d, pantryId: v || null }))}
+          options={[{ value: "", label: "Nessuna: compro tutto" }, ...places.pantries.map((p) => ({ value: p.id, label: p.name }))]}
+        />
       </div>
 
       {dirty && !preview ? (

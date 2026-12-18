@@ -28,7 +28,7 @@
   align-items: center;
   gap: var(--space-1);
   padding: 1px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-pill);
   border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
   background: transparent;
   font-size: var(--text-xs);

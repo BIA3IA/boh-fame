@@ -62,7 +62,6 @@
   width: 20px;
   height: 20px;
   margin: 0;
-  accent-color: var(--primary);
 }
 
 .budget > summary {
@@ -165,7 +164,7 @@
   margin: 0;
   font-weight: 700;
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-control);
   border: 1px solid currentColor;
 }
 

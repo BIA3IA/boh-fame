@@ -4,6 +4,8 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { IngredientPicker } from "../../components/ingredients/IngredientPicker.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { DateField } from "../../components/ui/DateField.tsx";
+import { Select } from "../../components/ui/Select.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
@@ -33,7 +35,6 @@ function ModeToggle({ mode, setMode, name }: { mode: Mode; setMode: (m: Mode) =>
 
 function QuantityFields({ amount, setAmount, unit, setUnit, invalid }: { amount: string; setAmount: (v: string) => void; unit: Unit; setUnit: (u: Unit) => void; invalid: boolean }) {
   const amountId = useId();
-  const unitId = useId();
   return (
     <div className={styles.qtyRow}>
       <div className={f.field}>
@@ -50,18 +51,7 @@ function QuantityFields({ amount, setAmount, unit, setUnit, invalid }: { amount:
           placeholder="es. 500"
         />
       </div>
-      <div className={`${f.field} ${styles.unitField}`}>
-        <label htmlFor={unitId} className={f.label}>
-          Unità
-        </label>
-        <select id={unitId} className={f.input} value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
-          {UNIT_OPTIONS.map((u) => (
-            <option key={u.value} value={u.value}>
-              {u.label}
-            </option>
-          ))}
-        </select>
-      </div>
+      <Select label="Unità" value={unit} onChange={(v) => setUnit(v as Unit)} options={UNIT_OPTIONS} className={styles.unitField} />
     </div>
   );
 }
@@ -76,7 +66,6 @@ function AddLotForm({ pantry }: { pantry: PantryDetail }) {
   const [pickerKey, setPickerKey] = useState(0);
   const [tried, setTried] = useState(false);
   const intentKey = useRef(newIdempotencyKey());
-  const expiryId = useId();
   const radioName = useId();
   const value = parseAmount(amount);
 
@@ -125,12 +114,16 @@ function AddLotForm({ pantry }: { pantry: PantryDetail }) {
         <p className={f.hint}>Lo segniamo come presente: nelle stime ti chiederemo se basta, senza inventare quantità.</p>
       )}
       {tried && mode === "known" && !value ? <p className={f.error}>Indica una quantità maggiore di zero, ad esempio 250.</p> : null}
-      <div className={f.field}>
-        <label htmlFor={expiryId} className={f.label}>
-          Scadenza <span className={styles.optional}>(facoltativa)</span>
-        </label>
-        <input id={expiryId} type="date" className={f.input} value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
-      </div>
+      <DateField
+        label={
+          <>
+            Scadenza <span className={styles.optional}>(facoltativa)</span>
+          </>
+        }
+        value={expiresOn}
+        onChange={setExpiresOn}
+        clearable
+      />
       <Button type="submit" disabled={add.isPending}>
         {add.isPending ? "Aggiungo…" : "Aggiungi alla dispensa"}
       </Button>
@@ -196,7 +189,6 @@ function LotRow({ pantryId, lot }: { pantryId: string; lot: PantryLot }) {
   const [unit, setUnit] = useState<Unit>(lot.quantity?.unit ?? "g");
   const [expiresOn, setExpiresOn] = useState(lot.expiresOn ?? "");
   const radioName = useId();
-  const expiryId = useId();
   const value = parseAmount(amount);
   const done = (data: PantryDetail) => {
     qc.setQueryData(queryKeys.pantry(pantryId), data);
@@ -278,12 +270,7 @@ function LotRow({ pantryId, lot }: { pantryId: string; lot: PantryLot }) {
         >
           <ModeToggle mode={mode} setMode={setMode} name={radioName} />
           {mode === "known" ? <QuantityFields amount={amount} setAmount={setAmount} unit={unit} setUnit={setUnit} invalid={!value} /> : null}
-          <div className={f.field}>
-            <label htmlFor={expiryId} className={f.label}>
-              Scadenza
-            </label>
-            <input id={expiryId} type="date" className={f.input} value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
-          </div>
+          <DateField label="Scadenza" value={expiresOn} onChange={setExpiresOn} clearable />
           <div className={f.actions}>
             <Button type="submit" disabled={save.isPending || (mode === "known" && !value)}>
               Salva

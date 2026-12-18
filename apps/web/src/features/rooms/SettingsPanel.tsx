@@ -2,6 +2,7 @@ import type { RoomMode, RoomView } from "@boh/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useId, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
+import { Select } from "../../components/ui/Select.tsx";
 import { Chip, Stepper } from "../../components/ui/Controls.tsx";
 import { api } from "../../lib/api.ts";
 import { salesContextsQuery } from "../../lib/queries.ts";
@@ -23,7 +24,7 @@ const centsText = (c: number) => (c / 100).toFixed(2).replace(".", ",").replace(
  */
 export function SettingsPanel({ room }: { room: RoomView }) {
   const s = room.settings;
-  const ids = { name: useId(), store: useId(), budget: useId() };
+  const ids = { name: useId(), budget: useId() };
   const stores = useQuery(salesContextsQuery(""));
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(room.name ?? "");
@@ -131,19 +132,15 @@ export function SettingsPanel({ room }: { room: RoomView }) {
             ))}
           </div>
         </fieldset>
-        <div className={f.field}>
-          <label className={f.label} htmlFor={ids.store}>
-            Dove fate la spesa
-          </label>
-          <select id={ids.store} className={f.input} value={store} onChange={(e) => setStore(e.target.value)}>
-            <option value="">Nessun negozio: niente prezzi</option>
-            {storeItems.map((c) => (
-              <option key={c.id} value={c.id}>
-                {[c.retailerName, c.storeName, c.city].filter(Boolean).join(" · ")}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Select
+          label="Dove fate la spesa"
+          value={store}
+          onChange={setStore}
+          options={[
+            { value: "", label: "Nessun negozio: niente prezzi" },
+            ...storeItems.map((c) => ({ value: c.id, label: [c.retailerName, c.storeName, c.city].filter(Boolean).join(" · ") })),
+          ]}
+        />
         <div className={f.field}>
           <label className={f.label} htmlFor={ids.budget}>
             Budget per tutti, in euro <span className={styles.optional}>(facoltativo)</span>

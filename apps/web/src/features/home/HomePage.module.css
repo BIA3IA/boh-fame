@@ -1,15 +1,18 @@
 /*
- * Home: one orange action (hero), the context form, then two kinds of entry points.
- * Shortcuts are rows of a list, not a wall of equal cards; group play gets the plum
- * block because it is a different way of using the app (docs/design.md).
+ * Home: headline, the one orange action and the shortcuts as chips; the recipe of the day
+ * beside it; more ideas for today in a carousel; the plum band for group play. Fewer things
+ * to click than a list of rows, and no empty column on desktop (docs/design.md, rules 5–9).
  */
 .page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-6);
+  gap: var(--space-7);
 }
 
 .hero {
+  display: grid;
+  align-content: start;
+  justify-items: start;
   padding-top: var(--space-2);
 }
 
@@ -47,129 +50,76 @@
   transform: translateX(3px);
 }
 
-/* The context form: a plain panel, the only bordered box above the fold. */
-.scopri {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-  padding: var(--space-5);
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  border: 1px solid var(--border-soft);
-  box-shadow: var(--shadow-s);
-}
-
-.scopri > div {
-  padding: 0;
-  border: 0;
-  background: none;
-}
-
-.scopriHead {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.scopriTitle {
-  margin: 0;
-  font-size: 1.5rem;
-}
-
-.scopriHint {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 0.9375rem;
-}
-
-.cta {
-  justify-self: start;
-}
-
-.side {
-  display: grid;
-  gap: var(--space-5);
-  align-content: start;
-}
-
-.sectionTitle,
-.resumeTitle {
-  font-size: 1.25rem;
-  margin-bottom: var(--space-3);
-}
-
-.rowTitle {
-  display: block;
-  font-weight: 650;
-  font-size: 1.0625rem;
-  line-height: 1.3;
-}
-
-.chevron {
-  flex: none;
-  margin-left: auto;
-  color: var(--text-muted);
-  transition: transform var(--dur-fast) var(--ease-out);
-}
-
-/* "Riprendi": what was left open in this browser. */
-.resume {
-  margin: 0;
-}
-
-.resumeList {
+/* Shortcuts: chips under the main action. */
+.chips {
   list-style: none;
-  margin: 0;
+  margin: var(--space-5) 0 0;
   padding: 0;
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-.resumeItem {
-  display: flex;
+.chip {
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-3);
-  min-height: 60px;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-s);
-  border: 1px solid var(--border-soft);
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-4) 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
   color: var(--text);
+  font-weight: var(--weight-strong);
+  font-size: 0.9375rem;
   text-decoration: none;
-  transition: border-color var(--dur-fast) ease;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
 }
 
-.resumeItem:hover {
-  border-color: var(--accent);
+.chip svg {
+  color: var(--primary);
 }
 
-.resumeItem > span:last-child {
-  display: grid;
+.chip:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
 }
 
-.resumeIcon {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-control);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.resumeHint {
-  color: var(--text-muted);
+/* "Riprendi": one quiet line of links, only when something was left open. */
+.resume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-5);
   font-size: 0.9375rem;
 }
 
-/* Group play: the plum block. */
-.together {
-  padding: var(--space-5) var(--space-5) var(--space-3);
-  border-radius: var(--radius-m);
+.resumeLabel {
+  color: var(--text-muted);
 }
 
-.togetherTitle {
-  font-size: 1.5rem;
-  margin-bottom: var(--space-2);
+.resumeLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  font-weight: var(--weight-strong);
+}
+
+.today,
+.wide {
+  min-width: 0;
+}
+
+.sectionTitle {
+  font-size: 1.25rem;
+  margin: 0 0 var(--space-2);
+}
+
+/* Group play: the plum band. */
+.together {
+  padding: var(--space-4) var(--space-4) var(--space-1);
+  border-radius: var(--radius-m);
 }
 
 .togetherList {
@@ -179,141 +129,106 @@
 }
 
 .togetherList li + li {
-  border-top: 1px solid color-mix(in srgb, var(--on-brand) 18%, transparent);
+  border-top: 1px solid var(--border-soft);
 }
 
-.togetherItem {
+.row {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-4);
   min-height: 72px;
   padding: var(--space-3) 0;
-  color: var(--on-brand);
+  color: var(--text);
   text-decoration: none;
 }
 
-.togetherIcon {
+.rowIcon {
   flex: none;
   color: var(--accent-fill);
 }
 
-.togetherHint {
-  display: block;
-  color: var(--on-brand-muted);
+.rowText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rowTitle {
+  font-weight: var(--weight-strong);
+  font-size: 1.0625rem;
+  line-height: 1.3;
+}
+
+.rowHint {
+  color: var(--text-muted);
   font-size: 0.9375rem;
   line-height: 1.4;
 }
 
-.togetherItem .chevron {
-  color: var(--on-brand-muted);
+.chevron {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-muted);
+  transition: transform var(--dur-fast) var(--ease-out);
 }
 
-.togetherItem:hover .rowTitle {
+.row:hover .rowTitle {
   text-decoration: underline;
   text-decoration-color: var(--accent-fill);
   text-decoration-thickness: 2px;
   text-underline-offset: 4px;
 }
 
-.togetherItem:hover .chevron,
-.preset:hover .chevron {
+.row:hover .chevron {
   transform: translateX(3px);
 }
 
-/* Shortcuts: a list with hairlines, two columns on wide screens. */
-.presets {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  column-gap: var(--space-6);
-}
-
-.presets li {
-  border-top: 1px solid var(--border-soft);
-}
-
-.preset {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  min-height: 72px;
-  padding: var(--space-3) var(--space-1);
-  color: var(--text);
-  text-decoration: none;
-}
-
-.presetIcon {
-  flex: none;
-  color: var(--primary);
-}
-
-.presetHint {
-  display: block;
-  color: var(--text-muted);
-  font-size: 0.9375rem;
-  line-height: 1.4;
-}
-
-.preset:hover .rowTitle {
-  color: var(--primary);
-}
-
-@media (min-width: 720px) {
-  .presets {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* Desktop: headline and form on the left (7), the plum block and "Riprendi" on the right (5). */
+/* Desktop: headline (7) beside the recipe of the day (5); carousel and plum band full width. */
 @media (min-width: 960px) {
   .page {
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-    column-gap: var(--space-7);
-    row-gap: var(--space-6);
+    column-gap: var(--space-8);
+    row-gap: var(--space-7);
   }
 
-  .hero,
-  .scopri {
-    grid-column: 1;
+  .hero {
+    padding-top: var(--space-6);
   }
 
-  .side {
-    grid-column: 2;
-    grid-row: 1;
-    padding-top: var(--space-4);
+  .wide,
+  .together {
+    grid-column: 1 / -1;
   }
 
-  /* Shortcuts sit under the plum block, beside the form: no empty half page. */
-  .shortcuts {
-    grid-column: 2;
-    grid-row: 2;
+  .together {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-8);
+    padding: var(--space-3) var(--space-6);
   }
 
-  .presets {
-    grid-template-columns: minmax(0, 1fr);
+  .together .sectionTitle {
+    margin: 0;
   }
 
-  .preset {
-    min-height: 64px;
+  .togetherList {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-6);
+  }
+
+  .togetherList li + li {
+    border-top: 0;
   }
 }
 
 @media (max-width: 640px) {
   .page {
-    gap: var(--space-5);
+    gap: var(--space-6);
   }
 
   .heroCta {
     width: 100%;
-  }
-
-  .scopri {
-    padding: var(--space-4);
-  }
-
-  .cta {
-    justify-self: stretch;
   }
 }

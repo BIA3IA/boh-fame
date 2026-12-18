@@ -620,3 +620,37 @@ sono in `docs/design.md`. Cosa cambia rispetto alla specifica e alla rifinitura 
   emulazione. Se in futuro l'API prende una dipendenza nativa, questo va rivisto.
 - **Ritorno indietro**: se la nuova versione non diventa sana entro 5 minuti, la macchina rimette
   la precedente. Non annulla le migrazioni già applicate.
+
+## Home più calma e controlli nostri (18/12/2026)
+
+- **Home**: tolti il blocco «Per stasera» e il secondo pulsante «Mostra le tre proposte». Il
+  contesto si imposta in «Boh, scegli tu» (`/scegli`, «Cambia filtri»), dove serve: la spec chiede
+  di non obbligare a compilare campi prima delle idee (§4.2) e la home ora non chiede niente.
+  Restano il titolo con l'unico pulsante arancione, le scorciatoie come chip sotto il pulsante,
+  «Riprendi» in una riga quando c'è qualcosa e la fascia melanzana per il gioco di gruppo.
+  «Boh, scegli tu» non compare come chip: è il pulsante principale stesso, che apre la pagina con
+  quel nome.
+- **Le ricette di oggi**: accanto al titolo la ricetta del giorno, sotto un carousel con altre otto.
+  Le sceglie il browser dal catalogo pubblico (solo ricette pubbliche e pronte) con un mescolamento
+  che dipende dalla data di Roma: cambiano ogni giorno e sono le stesse per tutti, senza dati
+  personali e senza lavoro sul server. Oggi nessuna ricetta del catalogo ha una foto, quindi si
+  vedono le piastrelle per categoria; quando arriveranno foto con i diritti giusti (§6.1) le schede
+  le mostrano senza altre modifiche.
+- **Niente controlli di sistema**: select, date, checkbox e radio del browser cambiano aspetto da
+  un sistema all'altro e non seguono i nostri token. Select e date usano `components/ui/Select.tsx`
+  e `components/ui/DateField.tsx`, costruiti su React Aria Components (Adobe, Apache-2.0), che dà
+  tastiera, ricerca per lettere, lettori di schermo e date in italiano senza scriverle a mano.
+  Checkbox e radio sono disegnati in `styles/base.css` (con `:where()`, così un modulo può ancora
+  ridimensionarli o nasconderli dietro un'etichetta). Costo: circa 100 kB gzip di JavaScript in
+  più, in pezzi separati che la home non carica; li caricano le pagine con un modulo, compresi
+  «Boh, scegli tu» (il modulo dei filtri) e il dettaglio di ogni ricetta (il pannello dei costi).
+- **Raggi per ruolo**: tolto `--radius-s` (12 px) e i valori sparsi (6, 8, 9, 14 px). Restano
+  `--radius-inner` (6 px, dentro un controllo), `--radius-control` (10 px), `--radius-m` (16 px),
+  `--radius-l` (20 px) e `--radius-pill`. I campi di testo erano a 12 px e i pulsanti a 10: ora sono
+  uguali. I badge di stato diventano a pillola, come già diceva `docs/design.md`. Il focus non
+  cambia più il raggio dell'elemento.
+- **Logo**: un fumetto color crema con dentro una pentola melanzana e un punto di domanda zucca,
+  la domanda a cui risponde il sito. Sostituisce la ciotola con il vapore a punto di domanda, che
+  non piaceva alla proprietaria. Scelto tra quattro varianti (cucchiaio, pentola, carota, fumetto
+  arancione): la pentola si legge come «cucina» anche a 16 px. Stesso disegno in
+  `components/ui/Logo.tsx`, `public/favicon.svg`, `public/icon.svg` e nelle icone PNG.

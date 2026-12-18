@@ -11,7 +11,7 @@
 
 .versionNotice {
   background: var(--surface-raised);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-m);
   padding: var(--space-3);
 }
 
@@ -168,7 +168,7 @@
 .roundBtn {
   min-height: 32px;
   padding: 0 var(--space-2);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--border);
   background: transparent;
   color: var(--text);

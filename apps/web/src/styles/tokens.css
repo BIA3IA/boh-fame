@@ -49,11 +49,15 @@
   --space-6: 32px;
   --space-7: 48px;
   --space-8: 64px;
-  /* Radius by role: controls are tighter than cards, sheets are the softest. */
+  /* Radius by role (docs/design.md, rule 10), and nothing in between:
+     inner = something nested inside a control (a segment, a badge-sized mark, a calendar day);
+     control = buttons, fields, selects, menu items; m = cards, boxes and floating menus;
+     l = dialogs and sheets; pill = chips and status badges. */
+  --radius-inner: 6px;
   --radius-control: 10px;
-  --radius-s: 12px;
   --radius-m: 16px;
   --radius-l: 20px;
+  --radius-pill: 999px;
   --tap: 44px;
   --content-max: 1120px;
   --bottom-nav-h: 68px;

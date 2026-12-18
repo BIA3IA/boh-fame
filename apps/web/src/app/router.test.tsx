@@ -33,7 +33,7 @@ describe("routing (AC-02)", () => {
     renderAt("/");
     expect(await screen.findByRole("heading", { level: 1, name: /Hai fame/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Troviamo qualcosa" })).toHaveAttribute("href", "/scegli");
-    for (const preset of ["Boh, scegli tu", "Ho solo questo", "Ho un budget", "Zero sbatti", "Ho voglia di…", "Decidiamo insieme", "Ruota della fortuna"]) {
+    for (const preset of ["Ho solo questo", "Ho un budget", "Zero sbatti", "Ho voglia di…", "Decidiamo insieme", "Ruota della fortuna"]) {
       expect(screen.getByText(preset)).toBeInTheDocument();
     }
   });

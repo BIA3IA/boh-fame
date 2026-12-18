@@ -64,3 +64,6 @@ export function listAsText(list: ShoppingList): string {
   for (const a of credits.values()) lines.push(`Prezzi: ${a.label}${a.licence ? `, licenza ${a.licence}` : ""}${a.url ? ` (${a.url})` : ""}`);
   return lines.join("\n");
 }
+
+/** Departments as select options, in shop order. */
+export const DEPARTMENT_OPTIONS = DEPARTMENT_ORDER.map((d) => ({ value: d, label: DEPARTMENT_LABELS[d] }));

@@ -1,12 +1,13 @@
-import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type Department, type ItemPatch, type ShoppingItem } from "@boh/contracts";
+import type { Department, ItemPatch, ShoppingItem } from "@boh/contracts";
 import { useId, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Badge } from "../../components/ui/Page.tsx";
+import { Select } from "../../components/ui/Select.tsx";
 import { cap } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { euro, parseEuroToCents, qtyLabel } from "../pricing/format.ts";
 import { PriceCredit } from "../pricing/PriceCredit.tsx";
-import { costText, needText, productText, UNCERTAINTY } from "./text.ts";
+import { costText, DEPARTMENT_OPTIONS, needText, productText, UNCERTAINTY } from "./text.ts";
 import styles from "./lists.module.css";
 
 export function ItemRow({
@@ -105,18 +106,9 @@ export function ItemRow({
             </label>
             <input id={`${id}-note`} className={f.input} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="es. quella integrale" />
           </div>
-          {canEditDepartment ? <div className={f.field}>
-            <label className={f.label} htmlFor={`${id}-dep`}>
-              Reparto
-            </label>
-            <select id={`${id}-dep`} className={f.input} value={department} onChange={(e) => setDepartment(e.target.value as Department)}>
-              {DEPARTMENT_ORDER.map((d) => (
-                <option key={d} value={d}>
-                  {DEPARTMENT_LABELS[d]}
-                </option>
-              ))}
-            </select>
-          </div> : null}
+          {canEditDepartment ? (
+            <Select label="Reparto" value={department} onChange={(v) => setDepartment(v as Department)} options={DEPARTMENT_OPTIONS} />
+          ) : null}
           <div className={f.field}>
             <label className={f.label} htmlFor={`${id}-paid`}>
               Prezzo pagato (facoltativo, €)
