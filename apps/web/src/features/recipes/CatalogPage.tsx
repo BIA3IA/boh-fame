@@ -85,15 +85,15 @@ export function CatalogPage() {
   const searchId = useId();
   const resultsRef = useRef<HTMLHeadingElement>(null);
 
-  const update = (next: CatalogFilters) => setParams(writeFilters(next), { replace: true });
+  const update = (next: CatalogFilters) => setParams(writeFilters(next), { replace: true, preventScrollReset: true });
 
   // A preset in the URL is translated once into explicit filters (spec §13.1).
   useEffect(() => {
-    if (params.has("preset")) setParams(writeFilters(filters), { replace: true });
+    if (params.has("preset")) setParams(writeFilters(filters), { replace: true, preventScrollReset: true });
   }, [params, filters, setParams]);
 
   useEffect(() => {
-    if (q !== filters.q) setParams(writeFilters({ ...filters, q }), { replace: true });
+    if (q !== filters.q) setParams(writeFilters({ ...filters, q }), { replace: true, preventScrollReset: true });
   }, [q, filters, setParams]);
 
   // "Le mie ricette" is an account's: a guest's ?mie=1 shows the public catalog.
