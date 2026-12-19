@@ -33,7 +33,9 @@ const proposals = (page: Page) => page.getByRole("list").filter({ has: page.getB
 async function proposalIds(page: Page): Promise<string[]> {
   await expect(proposals(page).first()).toBeVisible();
   await expect(page.locator("[data-stale]")).toHaveCount(0);
-  return proposals(page).evaluateAll((lis) => lis.map((li) => li.querySelector("a")?.getAttribute("href")?.split("?")[0] ?? ""));
+  return proposals(page)
+    .getByRole("link", { name: /^Cucina: / })
+    .evaluateAll((links) => links.map((a) => a.getAttribute("href")!.split("?")[0]!));
 }
 
 test("full journey: proposals, list with recalculation, cook mode and 'Ho cucinato' once", async ({ page }) => {

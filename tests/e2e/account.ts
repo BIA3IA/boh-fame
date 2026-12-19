@@ -8,6 +8,10 @@ import { expect, type Page, type Response } from "@playwright/test";
  *
  * Like most real visitors it starts as a guest: the sign-in rate limit then
  * counts per session, not per address, so the whole suite fits in it.
+ *
+ * The app may still be applying the cleaned address when this returns, and that closes any
+ * open header panel (Shell.tsx): check who is in on the page or in auth.spec.ts, not by
+ * opening a header menu straight after.
  */
 export async function signIn(page: Page, returnTo = "/impostazioni") {
   await page.goto("/fonti");
@@ -17,6 +21,8 @@ export async function signIn(page: Page, returnTo = "/impostazioni") {
   // menu. Opening the menu right after landing raced the app removing `?accesso=ok` from
   // the address: that navigation commits late on a busy machine and closes any open menu.
   const signedIn = page.waitForResponse(isAccountMe);
+  // Awaited below; if a step before it fails, its "page closed" rejection is not a second error.
+  signedIn.catch(() => {});
   const landing = await page.goto(`/api/v1/auth/oidc/start?returnTo=${encodeURIComponent(returnTo)}`);
   expect(new URL(landing!.url()).searchParams.get("accesso"), "outcome of the provider round trip").toBe("ok");
   await signedIn;
