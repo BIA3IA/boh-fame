@@ -1,9 +1,10 @@
-import type { Occasion } from "@boh/contracts";
+import type { Category, Occasion } from "@boh/contracts";
+import { DEFAULT_TIME_ZONE, zonedDate } from "../cost/time.ts";
 
 /**
- * Factors of the time of year (docs/algoritmi/consigli.md §5.2, §5.3; docs/decisions.md «La
- * ricetta di oggi»): feasts and occasions near, produce in or out of season. Pure: the caller
- * passes the day in Rome.
+ * Factors of the time of year and of the day (docs/algoritmi/consigli.md §5.2–§5.4; docs/
+ * decisions.md «La ricetta di oggi», «Pasto e ora»): feasts and occasions near, produce in or out
+ * of season, the meal. Pure: the caller passes the day in Rome, or the clock.
  */
 
 /** Starting weights, multiplied with the taste weights (docs/decisions.md). */
@@ -86,4 +87,130 @@ export function recipeSeason(produce: ReadonlyArray<{ months: readonly number[] 
   const verdicts = produce.filter((p) => p.months.length > 0).map((p) => seasonOf(p.months, month));
   if (verdicts.includes("out")) return "out";
   return verdicts.includes("in") ? "in" : "unknown";
+}
+
+/**
+ * Meal and time of day (docs/algoritmi/consigli.md §5.4, decision 5). Recipes have no meal, they
+ * have categories: the factor says how well a category suits the meal asked for, and with more
+ * than one category the best suited counts. Pure: the caller passes the meal, or `now` to
+ * `nextMainMeal`.
+ */
+
+/** A meal of the day. Breakfast and snack only when chosen (the calendar, #29), never from the clock. */
+export type Meal = "colazione" | "pranzo" | "cena" | "merenda";
+
+/**
+ * What a page proposes for (§5.4): the home always «principale» (lunch or dinner, without the
+ * clock and without the time factor, so a guest's home is the same all day); Sorprendimi and the
+ * wheel the next main meal from the clock (`nextMainMeal`). `day` (YYYY-MM-DD in Rome) says
+ * whether a lunch is on a working day.
+ */
+export interface MealContext {
+  meal: Meal | "principale";
+  day: string;
+}
+
+/** Lunch and dinner share a column: «principale». */
+type MealColumn = "principale" | "colazione" | "merenda";
+
+/** How well each category suits a meal (§5.4); a category not in the table says nothing. */
+export const MEAL_WEIGHTS: Readonly<Record<Category, Readonly<Record<MealColumn, number>>>> = {
+  primi: { principale: 1, colazione: 0.2, merenda: 0.3 },
+  secondi: { principale: 1, colazione: 0.2, merenda: 0.3 },
+  piatti_unici: { principale: 1, colazione: 0.2, merenda: 0.3 },
+  antipasti: { principale: 0.6, colazione: 0.2, merenda: 0.5 },
+  contorni: { principale: 0.6, colazione: 0.2, merenda: 0.5 },
+  aperitivi_snack: { principale: 0.6, colazione: 0.3, merenda: 1.2 },
+  dolci: { principale: 0.5, colazione: 1.5, merenda: 1.5 },
+  colazioni_merende: { principale: 0.2, colazione: 2, merenda: 2 },
+};
+
+/** The time, only for a lunch on a working day (§5.4). An unknown time is neutral. */
+export const MEAL_TIME_WEIGHTS = {
+  /** More than this many minutes in all… */
+  slowOverMinutes: 60,
+  slow: 0.6,
+  /** …up to this many. */
+  quickUpToMinutes: 30,
+  quick: 1.2,
+} as const;
+
+/** Lunch until 15:00 in Rome, then dinner (decision 5): the next main meal. */
+export const LUNCH_UNTIL_HOUR = 15;
+
+export interface MealCandidate {
+  /** Every category of the recipe: the best suited one counts. */
+  categories: readonly string[];
+  /** Total minutes; null when unknown (neutral). */
+  totalMinutes: number | null;
+}
+
+/**
+ * Italian national holidays that can fall on a weekday, as MM-DD (Easter Monday is computed). A
+ * lunch on one of these is not «in settimana». Patron saints' days are local and left out.
+ */
+const NATIONAL_HOLIDAYS = new Set(["01-01", "01-06", "04-25", "05-01", "06-02", "08-15", "10-04", "11-01", "12-08", "12-25", "12-26"]);
+
+/**
+ * A working day (`giorno feriale` in §5.4, «in settimana» in §8): Monday to Friday, except the
+ * national holidays and Easter Monday. San Francesco (4 October) counts from 2026, when it became
+ * a national holiday again.
+ */
+export function isWorkday(day: string): boolean {
+  const { year, month, date, ms } = parseDay(day);
+  const weekday = new Date(ms).getUTCDay();
+  if (weekday === 0 || weekday === 6) return false;
+  const mmdd = `${String(month).padStart(2, "0")}-${String(date).padStart(2, "0")}`;
+  if (NATIONAL_HOLIDAYS.has(mmdd) && (mmdd !== "10-04" || year >= 2026)) return false;
+  const easter = easterSunday(year);
+  return ms !== Date.UTC(year, easter.month - 1, easter.day) + 86_400_000;
+}
+
+/** The hour (0–23) of an instant in a time zone. */
+function zonedHour(instant: Date, timeZone: string): number {
+  const hour = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(instant);
+  return Number(hour);
+}
+
+/**
+ * Sorprendimi's and the wheel's meal (decision 5): the next main meal from the clock in Rome,
+ * lunch until 15:00 (14:59 is still lunch), then dinner. Breakfast and snack never come from the
+ * clock: whoever decides dinner at nine in the morning is not offered croissants.
+ */
+export function nextMainMeal(now: Date, timeZone = DEFAULT_TIME_ZONE): MealContext {
+  return { meal: zonedHour(now, timeZone) < LUNCH_UNTIL_HOUR ? "pranzo" : "cena", day: zonedDate(now, timeZone) };
+}
+
+/** The home's meal: «principale» all day (decision 5). */
+export function mainMealAllDay(day: string): MealContext {
+  return { meal: "principale", day };
+}
+
+/** The sentence when the meal pushed the recipe above 1 (§8). Lunch and dinner only speak through the time. */
+const MEAL_REASONS: Record<Meal | "principale", string | null> = {
+  colazione: "Per colazione",
+  merenda: "Per merenda",
+  pranzo: "Veloce per un pranzo in settimana",
+  cena: null,
+  principale: null,
+};
+
+/**
+ * The meal factor of a candidate (§5.4, appendix A.2): the best of its categories for the meal
+ * (1 without a category in the table), times the time on a working-day lunch (more than 60
+ * minutes ×0.6, up to 30 ×1.2, unknown ×1). `reason` only when the factor is above 1.
+ */
+export function mealFactor(c: MealCandidate, ctx: MealContext): { value: number; reason: string | null } {
+  const column: MealColumn = ctx.meal === "pranzo" || ctx.meal === "cena" ? "principale" : ctx.meal;
+  let category: number | null = null;
+  for (const slug of c.categories) {
+    const row = (MEAL_WEIGHTS as Readonly<Record<string, Readonly<Record<MealColumn, number>>>>)[slug];
+    if (row && (category === null || row[column] > category)) category = row[column];
+  }
+  let value = category ?? 1;
+  if (ctx.meal === "pranzo" && c.totalMinutes !== null && isWorkday(ctx.day)) {
+    if (c.totalMinutes > MEAL_TIME_WEIGHTS.slowOverMinutes) value *= MEAL_TIME_WEIGHTS.slow;
+    else if (c.totalMinutes <= MEAL_TIME_WEIGHTS.quickUpToMinutes) value *= MEAL_TIME_WEIGHTS.quick;
+  }
+  return { value, reason: value > 1 ? MEAL_REASONS[ctx.meal] : null };
 }

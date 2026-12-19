@@ -107,7 +107,7 @@ describe("Sorprendimi: the just cooked are out of the rounds", () => {
 });
 
 describe("the home: the just cooked are never the recipe of the day while another can be", () => {
-  const cand = (id: string, category: string): RecommendCandidate => ({ id, category, occasions: [], produce: [], status: "ready" });
+  const cand = (id: string, category: string): RecommendCandidate => ({ id, category, categories: [], totalMinutes: null, occasions: [], produce: [], status: "ready" });
   const CATS = ["primi", "secondi", "dolci", "contorni"];
   const catalog = Array.from({ length: 12 }, (_, i) => cand(`r${String(i).padStart(2, "0")}`, CATS[i % CATS.length]!));
   // r00 just cooked and liked, r01 cooked yesterday, r02 three days ago (no longer recent).

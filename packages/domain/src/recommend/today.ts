@@ -1,18 +1,18 @@
 import type { Occasion, RecommendationReason } from "@boh/contracts";
 import { seededDraw } from "./draw.ts";
-import { tasteReason } from "./explain.ts";
+import { tasteReason, tasteStrength } from "./explain.ts";
 import { readyOnly, type Readiness } from "./gate.ts";
-import { occasionsOn, parseDay, recipeSeason, TODAY_WEIGHTS } from "./factors.ts";
-import { justCooked, SURPRISE_WEIGHTS, surpriseWeight, type TasteProfile } from "./taste.ts";
+import { mainMealAllDay, mealFactor, occasionsOn, parseDay, recipeSeason, TODAY_WEIGHTS, type MealCandidate } from "./factors.ts";
+import { justCooked, surpriseWeight, type TasteProfile } from "./taste.ts";
 
 /**
  * The home's picks of the day (docs/decisions.md «La ricetta di oggi»): a score from the time of
- * year (occasions near, produce in or out of season) and, for an account, the same taste weights
- * as Sorprendimi; then a seeded weighted draw among the best, with variety by category. Pure and
+ * year (occasions near, produce in or out of season), the main meal all day (docs/algoritmi/
+ * consigli.md §5.4, decision 5) and, for an account, the same taste weights as Sorprendimi; then a seeded weighted draw among the best, with variety by category. Pure and
  * deterministic: the caller passes the day in Rome and the seed.
  */
 
-export interface RecommendCandidate extends Readiness {
+export interface RecommendCandidate extends Readiness, MealCandidate {
   id: string;
   /** Main category, for variety among the picks. */
   category: string | null;
@@ -65,14 +65,16 @@ export function scoreForToday<T extends RecommendCandidate>(c: T, day: string, t
     reasons.push({ strength: TODAY_WEIGHTS.inSeason, reason: { kind: "season", text: "Di stagione" } });
   } else if (season === "out") weight *= TODAY_WEIGHTS.outOfSeason;
 
+  // The main meal, all day, without the clock and without the time (decision 5): it never goes
+  // above 1 (lunch or dinner at most ×1), so it only holds back and never speaks.
+  weight *= mealFactor(c, mainMealAllDay(day)).value;
+
   if (taste) {
     const personal = tasteReason(c, taste);
     if (personal) {
-      const fb = taste.feedback.get(c.id);
       // Variety ("diverso da ieri") holds the others back rather than pushing this one: it
-      // only speaks when nothing else does.
-      const strength = justCooked(taste, c.id) ? 1 : fb === "again" ? SURPRISE_WEIGHTS.again : taste.favorites.has(c.id) ? SURPRISE_WEIGHTS.favorite : 1;
-      reasons.push({ strength, reason: { kind: "taste", text: personal.text } });
+      // only speaks when nothing else does (`tasteStrength`).
+      reasons.push({ strength: tasteStrength(c, taste), reason: { kind: "taste", text: personal.text } });
     }
   }
 

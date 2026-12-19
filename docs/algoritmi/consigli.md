@@ -69,6 +69,10 @@ Dal 19/12/2026 solo le ricette pronte escono anche in Sorprendimi, in «Altre id
 nelle stanze (§4, filtro 2; §11, passo 4; `docs/decisions.md`, «Solo ricette pronte, ovunque»):
 l'ultimo dei quattro punti qui sotto descrive il prima.
 
+Dal 19/12/2026 Sorprendimi, la home e la ruota usano anche il pasto e l'ora (§5.4, decisione 5;
+`docs/decisions.md`, «Pasto e ora»): l'estrazione uniforme degli ospiti nella tabella descrive il
+prima.
+
 Quattro cose da sapere prima di unificare:
 
 - **La home della PR #37 non passa ancora dal filtro delle allergie** della PR #46: sono due PR
@@ -258,6 +262,9 @@ sotto): più di 60 minuti ×0,6, fino a 30 minuti ×1,2. Un tempo sconosciuto va
   mattina non proponiamo cornetti.
 - **Home**: «pasto principale», senza ora e senza il fattore del tempo, tutto il giorno. Così la
   home di un ospite resta la stessa dalla mattina alla sera.
+
+Nel codice dal 19/12/2026. Cosa vuol dire «giorno feriale», dove cade il confine delle 15 e i
+limiti esatti del tempo sono in `docs/decisions.md`, «Pasto e ora».
 
 ### 5.5 Dispensa e cose che scadono
 
@@ -568,7 +575,7 @@ Un passo alla volta, ognuno con la sua PR:
 4. **Cambi di comportamento**, uno per PR, ognuno con la sua voce in `docs/decisions.md`:
    - appena cucinata in coda (decisione 3), fatto il 19/12/2026;
    - solo ricette pronte anche in Sorprendimi, ruota e stanze (§4, filtro 2), fatto il 19/12/2026;
-   - pasto e ora (decisione 5);
+   - pasto e ora (decisione 5), fatto il 19/12/2026;
    - quota di mai provate (decisione 8);
    - le stanze passano dal motore, senza il limite di 200 ricette.
 5. **Dispensa e costo** entrano dopo il codice del frigo (#41, #30) e della spesa (#40, #28).
@@ -707,8 +714,9 @@ gruppo(c) = 1                              se D è vuoto
 tavola(c, x) = stagione × festa × pasto × dispensa × costo × nuova_nel_catalogo
   stagione   = 1,5 | 0,35 | 1          (recipeSeason della PR #37)
   festa      = max dei pesi delle finestre attive con un'occasione della ricetta, altrimenti 1
-  pasto      = max sulle categorie di MEAL[categoria][pasto]; 1 senza categorie; 1 nella home
-               × tempo (solo pranzo feriale: >60 min 0,6; ≤30 min 1,2; ignoto 1)
+  pasto      = max sulle categorie di MEAL[categoria][pasto]; 1 senza categorie
+               (nella home la colonna «pranzo o cena», §5.4)
+               × tempo (solo pranzo feriale, mai nella home: >60 min 0,6; ≤30 min 1,2; ignoto 1)
   dispensa   = (1 + 0,8 × useSoon) × (requiredGroups > 0 ? 1 + 0,5 × availableGroups / requiredGroups : 1)
                useSoon ∈ [0, 1] da frigo.md §8.1 (solo date confermate; 0 per lotti scaduti)
   costo      = 1 se meno di due candidate hanno un costo comparabile, o nella home degli ospiti
