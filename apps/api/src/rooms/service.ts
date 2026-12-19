@@ -1,5 +1,5 @@
 import { QuoteRecipeInput, RoomConstraints, RoomSettings, type RoomState } from "@boh/contracts";
-import { schema as s, type Database, type Tx } from "@boh/db";
+import { effectiveIngredients, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
 import { isPublicVisibility } from "@boh/contracts";
 import { planRecalculation, unionConstraints, type EngineLot, type RoomConstraintSet } from "@boh/domain";
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
@@ -129,14 +129,20 @@ export type SharedItemRow = {
   createdAt: Date;
 };
 
-/** What active members explicitly copied in: never anything else from their pantries. */
-export async function sharedItems(db: Db, roomId: string): Promise<SharedItemRow[]> {
+/**
+ * What active members explicitly copied in: never anything else from their pantries. Each item
+ * is the ingredient it reads as for `principalId` (the viewer, or the host who evaluates): a
+ * merged one as its target; one of another member's private ingredients is left out
+ * (alimenti.md §3.4, §3.6).
+ */
+export async function sharedItems(db: Db, roomId: string, principalId: string | null): Promise<SharedItemRow[]> {
+  const eff = effectiveIngredients(principalId);
   const rows = await db
     .select({
       id: s.roomSharedItems.id,
       memberId: s.roomSharedItems.memberId,
-      ingredientId: s.roomSharedItems.ingredientId,
-      name: s.ingredients.canonicalName,
+      ingredientId: eff.id,
+      name: eff.canonicalName,
       quantityState: s.roomSharedItems.quantityState,
       quantity: s.roomSharedItems.quantity,
       unit: s.roomSharedItems.unit,
@@ -144,10 +150,16 @@ export async function sharedItems(db: Db, roomId: string): Promise<SharedItemRow
     })
     .from(s.roomSharedItems)
     .innerJoin(s.roomMembers, eq(s.roomMembers.id, s.roomSharedItems.memberId))
-    .innerJoin(s.ingredients, eq(s.ingredients.id, s.roomSharedItems.ingredientId))
+    .innerJoin(eff, eq(eff.sourceId, s.roomSharedItems.ingredientId))
     .where(and(eq(s.roomSharedItems.roomId, roomId), eq(s.roomMembers.state, "active")))
-    .orderBy(asc(s.ingredients.canonicalName), asc(s.roomSharedItems.id));
+    .orderBy(asc(eff.canonicalName), asc(s.roomSharedItems.id));
   return rows.map((r) => ({ ...r, quantity: dec(r.quantity) }));
+}
+
+/** Lots kept from before (a round's snapshot) as `principalId` reads them now; unknown ones are dropped. */
+export async function readLots(db: Db, lots: EngineLot[], principalId: string): Promise<EngineLot[]> {
+  const eff = await loadEffectiveIngredients(db, lots.map((l) => l.ingredientId), principalId);
+  return lots.filter((l) => eff.has(l.ingredientId)).map((l) => ({ ...l, ingredientId: eff.get(l.ingredientId)!.id }));
 }
 
 export const lotsOf = (items: ReadonlyArray<SharedItemRow>): EngineLot[] =>
@@ -194,8 +206,9 @@ export async function roomVersionIds(db: Db, roomId: string): Promise<Set<string
   return out;
 }
 
-export async function roomEvaluation(db: Db, roomId: string, lots?: EngineLot[]): Promise<RoomEvaluation> {
-  return { allowedVersionIds: await roomVersionIds(db, roomId), lots: lots ?? lotsOf(await sharedItems(db, roomId)) };
+/** A room evaluates as its host (spec §14.3): the shared items as the host reads them. */
+export async function roomEvaluation(db: Db, roomId: string, hostPrincipalId: string, lots?: EngineLot[]): Promise<RoomEvaluation> {
+  return { allowedVersionIds: await roomVersionIds(db, roomId), lots: lots ?? lotsOf(await sharedItems(db, roomId, hostPrincipalId)) };
 }
 
 /** Cards of some revisions: title, time, image only when the source allows it (never rehosted). */
@@ -247,10 +260,19 @@ export async function recipeCards(db: Db, versionIds: string[]) {
 
 export { compatibilityData } from "../dietary/service.ts";
 
-/** Names of excluded ingredients, to recognise them in unrecognised recipe lines too. */
-export async function excludedNames(db: Db, constraints: RoomConstraintSet): Promise<Array<{ id: string; name: string }>> {
-  if (constraints.excludedIngredientIds.length === 0) return [];
-  return db.select({ id: s.ingredients.id, name: s.ingredients.canonicalName }).from(s.ingredients).where(inArray(s.ingredients.id, constraints.excludedIngredientIds));
+/**
+ * The constraints as `principalId` (who evaluates) reads them, and the names of the excluded
+ * ingredients, to recognise them in unrecognised recipe lines too. A merged ingredient is
+ * excluded as its target, which is what recipe lines read as (alimenti.md §3.6). Another
+ * member's private ingredient keeps its id and has no name here: lines using it read as
+ * unrecognised for `principalId`, so the recipe is «da controllare», never «compatible».
+ */
+export async function readConstraints(db: Db, constraints: RoomConstraintSet, principalId: string | null): Promise<{ constraints: RoomConstraintSet; names: Array<{ id: string; name: string }> }> {
+  const eff = await loadEffectiveIngredients(db, constraints.excludedIngredientIds, principalId);
+  const excludedIngredientIds = [...new Set(constraints.excludedIngredientIds.map((id) => eff.get(id)?.id ?? id))].sort();
+  const names: Array<{ id: string; name: string }> = [];
+  for (const i of eff.values()) if (!names.some((n) => n.id === i.id)) names.push({ id: i.id, name: i.canonicalName });
+  return { constraints: { ...constraints, excludedIngredientIds }, names };
 }
 
 /** Portions follow the room's diners when the recipe's yield is in people (never pieces → people). */
@@ -308,7 +330,7 @@ export async function addToRoomList(
     : [];
   const already = previous.some((p) => p.recipeVersionId === input.recipeVersionId);
   const recipes = already ? previous.map((p) => QuoteRecipeInput.parse(p.input)) : [...previous.map((p) => QuoteRecipeInput.parse(p.input)), input];
-  const evaluation = await roomEvaluation(db, room.id, options.lots);
+  const evaluation = await roomEvaluation(db, room.id, room.hostPrincipalId, options.lots);
   const allowed = new Set([...evaluation.allowedVersionIds, input.recipeVersionId, ...previous.map((p) => p.recipeVersionId).filter((x): x is string => !!x)]);
   const { proposal } = await computeProposal(
     db,

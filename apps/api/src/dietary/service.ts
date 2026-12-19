@@ -1,5 +1,5 @@
 import type { DietaryCheck, DietaryProfile } from "@boh/contracts";
-import { schema as s, type Database, type Tx } from "@boh/db";
+import { effectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
 import { isEmptyConstraints, recipeCompatibility, type CompatibilityRecipe, type RoomConstraintSet } from "@boh/domain";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
@@ -18,12 +18,15 @@ export interface DietaryProfileData {
 
 export async function loadDietaryProfile(db: Db, principalId: string): Promise<DietaryProfile> {
   const [pref] = await db.select({ allergens: s.preferences.allergens }).from(s.preferences).where(eq(s.preferences.principalId, principalId));
-  const avoided = await db
-    .select({ id: s.ingredients.id, name: s.ingredients.canonicalName })
+  // An avoided ingredient that was merged is avoided as its target, once (alimenti.md §3.6).
+  const eff = effectiveIngredients(principalId);
+  const rows = await db
+    .select({ id: eff.id, name: eff.canonicalName })
     .from(s.avoidedIngredients)
-    .innerJoin(s.ingredients, eq(s.ingredients.id, s.avoidedIngredients.ingredientId))
+    .innerJoin(eff, eq(eff.sourceId, s.avoidedIngredients.ingredientId))
     .where(eq(s.avoidedIngredients.principalId, principalId))
-    .orderBy(asc(s.ingredients.canonicalName));
+    .orderBy(asc(eff.canonicalName), asc(eff.id));
+  const avoided = rows.filter((r, i) => rows.findIndex((x) => x.id === r.id) === i);
   return { allergens: pref?.allergens ?? [], avoidedIngredients: avoided };
 }
 
@@ -42,27 +45,31 @@ export async function dietaryConstraintsOf(db: Db, accountId: string | null): Pr
 
 /**
  * Lines, ingredient keys, allergens and diet attributes of some revisions, for
- * compatibility (spec §9.7). One query for the lines, one for the tags.
+ * compatibility (spec §9.7). One query for the lines, one for the tags. Each line
+ * reads its ingredient as `principalId` sees it (alimenti.md §3.4, §3.6): a merged
+ * one is its target; someone else's private one is no ingredient, so the line is
+ * unrecognised and the recipe is «da controllare», never «compatible».
  */
-export async function compatibilityData(db: Db, versionIds: string[]): Promise<Map<string, CompatibilityRecipe>> {
+export async function compatibilityData(db: Db, versionIds: string[], principalId: string | null): Promise<Map<string, CompatibilityRecipe>> {
   const out = new Map<string, CompatibilityRecipe>();
   if (versionIds.length === 0) return out;
   const unique = [...new Set(versionIds)];
+  const eff = effectiveIngredients(principalId);
   const rows = await db
     .select({
       versionId: s.recipeIngredients.recipeVersionId,
       rawText: s.recipeIngredients.rawText,
       name: s.recipeIngredients.name,
-      ingredientId: s.recipeIngredients.ingredientId,
+      ingredientId: eff.id,
       optional: s.recipeIngredients.optional,
       alternativeGroup: s.recipeIngredients.alternativeGroup,
-      key: s.ingredients.key,
-      canonicalName: s.ingredients.canonicalName,
-      allergens: s.ingredients.allergens,
-      mayContain: s.ingredients.mayContain,
+      key: eff.key,
+      canonicalName: eff.canonicalName,
+      allergens: eff.allergens,
+      mayContain: eff.mayContain,
     })
     .from(s.recipeIngredients)
-    .leftJoin(s.ingredients, eq(s.ingredients.id, s.recipeIngredients.ingredientId))
+    .leftJoin(eff, eq(eff.sourceId, s.recipeIngredients.ingredientId))
     .where(inArray(s.recipeIngredients.recipeVersionId, unique))
     .orderBy(asc(s.recipeIngredients.recipeVersionId), asc(s.recipeIngredients.position));
   const attrs = await db
@@ -89,9 +96,9 @@ export async function compatibilityData(db: Db, versionIds: string[]): Promise<M
   return out;
 }
 
-/** The profile against some revisions: one check per version id. */
-export async function dietaryChecks(db: Db, versionIds: string[], profile: DietaryProfileData): Promise<Map<string, DietaryCheck>> {
-  const data = await compatibilityData(db, versionIds);
+/** The profile against some revisions, as `principalId` reads them: one check per version id. */
+export async function dietaryChecks(db: Db, versionIds: string[], profile: DietaryProfileData, principalId: string | null): Promise<Map<string, DietaryCheck>> {
+  const data = await compatibilityData(db, versionIds, principalId);
   const out = new Map<string, DietaryCheck>();
   for (const [v, recipe] of data) out.set(v, recipeCompatibility(recipe, profile.constraints, { excludedNames: profile.names }));
   return out;
