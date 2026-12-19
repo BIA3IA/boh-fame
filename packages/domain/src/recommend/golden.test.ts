@@ -1,12 +1,14 @@
 import type { Category, CookFeedback, Occasion } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
 import {
+  justCooked,
   nextRanked,
   pickSurprise,
   picksForToday,
   planWheelFill,
   seededDraw,
   splitByDietary,
+  splitQueued,
   surpriseWeight,
   tasteProfile,
   tasteReason,
@@ -100,11 +102,13 @@ describe("fotografia: Sorprendimi (pickSurprise)", () => {
       for (const who of ["guest", "account"] as const) {
         const taste = who === "account" ? tasteOf(cat) : null;
         const weightOf = taste ? (c: Synthetic) => surpriseWeight(c, taste) : undefined;
+        // Like routes/search.ts: what was just cooked is queued, out of the rounds (decision 3).
+        const { fresh, queued } = splitQueued(cat, (c) => taste !== null && justCooked(taste, c.id));
         // Like the browser: the history grows within a round and restarts from the page on screen.
         let exclude: string[] = [];
         let onScreen: string[] = [];
         for (let draw = 1; draw <= 14; draw++) {
-          const res = pickSurprise(cat, `sess-${size}:${draw}`, { exclude, onScreen }, 3, weightOf);
+          const res = pickSurprise(fresh, `sess-${size}:${draw}`, { exclude, onScreen }, 3, weightOf, queued);
           const ids = res.picked.map((c) => c.id);
           const reasons = taste ? res.picked.map((c) => tasteReason(c, taste)?.text ?? "-") : [];
           out.push(`${who} #${draw}: ${ids.join(" ")} | new=${res.newRound} pool=${res.poolSize}${reasons.length ? ` | ${reasons.join(" / ")}` : ""}`);

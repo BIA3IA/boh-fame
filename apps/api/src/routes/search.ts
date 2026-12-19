@@ -2,10 +2,12 @@ import { RecipeEstimateRequest, RecipeSearchRequest, type RecipeSearchResponse, 
 import { schema as s } from "@boh/db";
 import {
   classify,
+  justCooked,
   nextRanked,
   pickSurprise,
   rankCandidates,
   splitByDietary,
+  splitQueued,
   reasonsFor,
   surpriseWeight,
   tasteProfile,
@@ -142,8 +144,12 @@ export const searchRoutes = new Hono<AppEnv>()
     // who have no history, get the uniform draw.
     let taste: TasteProfile | null = null;
     if (body.shuffle && principalId && strict.length) taste = tasteProfile(await loadCooked(db, principalId, now), extras.favorites, now);
+    // What the account just cooked is queued: out of Sorprendimi's rounds, it only completes a
+    // page the others can't fill (docs/algoritmi/consigli.md §5.1, decision 3). «Altre idee»
+    // keeps its own rule, the recent ones last with «evita le recenti».
+    const queue = splitQueued(rankedStrict, (cnd) => taste !== null && justCooked(taste, cnd.id));
     const { picked, newRound, poolSize } = body.shuffle
-      ? pickSurprise(rankedStrict, body.shuffle.seed, history, body.limit, taste ? (cnd) => surpriseWeight(cnd, taste) : undefined)
+      ? pickSurprise(queue.fresh, body.shuffle.seed, history, body.limit, taste ? (cnd) => surpriseWeight(cnd, taste) : undefined, queue.queued)
       : nextRanked(rankedStrict, history, body.limit);
     const rankedIndicative = body.allowIndicativeResults ? rankCandidates(indicative, options).filter((cnd) => !exclude.has(cnd.id)).slice(0, body.limit) : [];
 

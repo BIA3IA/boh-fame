@@ -49,7 +49,10 @@ export interface RoundResult<T> {
    * then starts a new round, which forgets the history except what is on screen now.
    */
   newRound: boolean;
-  /** How many candidates can come out at all (the pool the rounds go through). */
+  /**
+   * How many candidates can come out at all: the pool the rounds go through, plus the queued
+   * ones when they complete the page (`pickSurprise`).
+   */
   poolSize: number;
 }
 
@@ -100,8 +103,21 @@ export function takeEndless<T extends { id: string }>(
  * drawn order, one per category first, the rest after. Weighted sampling without replacement
  * by Efraimidis–Spirakis keys (−ln u / w, smallest first): equal weights are a uniform shuffle.
  * A weight of 0 or less never comes out.
+ *
+ * With `groupOf`, the groups of the engine (0 first: docs/algoritmi/consigli.md, appendix A.3
+ * step 2) fill the page in order: a later group only takes the places the earlier ones leave
+ * empty, and variety works inside each group, never pulling a later one forward. The keys are
+ * still drawn once over every item, so moving an item to a later group (cooking it) does not
+ * reshuffle the others.
  */
-export function drawOrder<T extends SurpriseCandidate>(items: readonly T[], n: number, random: () => number, weightOf: (c: T) => number, before: readonly T[] = []): T[] {
+export function drawOrder<T extends SurpriseCandidate>(
+  items: readonly T[],
+  n: number,
+  random: () => number,
+  weightOf: (c: T) => number,
+  before: readonly T[] = [],
+  groupOf: (c: T) => number = () => 0,
+): T[] {
   // Sort first so the draw does not depend on the order the database returned.
   const sorted = [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const keyed: Array<{ c: T; key: number }> = [];
@@ -113,29 +129,54 @@ export function drawOrder<T extends SurpriseCandidate>(items: readonly T[], n: n
   }
   keyed.sort((a, b) => a.key - b.key || (a.c.id < b.c.id ? -1 : 1));
   const drawn = keyed.map((k) => k.c);
+  const ranks = [...new Set(drawn.map(groupOf))].sort((a, b) => a - b);
   const picked: T[] = [];
   // Categories already on the page (the end of the old round) count for variety too.
   const categories = new Set<string | null>(before.map((c) => c.category));
-  for (const c of drawn) {
-    if (picked.length >= n) break;
-    if (c.category !== null && categories.has(c.category)) continue;
-    picked.push(c);
-    categories.add(c.category);
-  }
-  for (const c of drawn) {
-    if (picked.length >= n) break;
-    if (!picked.includes(c)) picked.push(c);
+  for (const rank of ranks) {
+    const group = drawn.filter((c) => groupOf(c) === rank);
+    for (const c of group) {
+      if (picked.length >= n) break;
+      if (c.category !== null && categories.has(c.category)) continue;
+      picked.push(c);
+      categories.add(c.category);
+    }
+    for (const c of group) {
+      if (picked.length >= n) break;
+      if (!picked.includes(c)) picked.push(c);
+    }
   }
   return picked;
 }
 
 /**
  * The same weighted, seeded draw with variety by category, without rounds: the first `n` of
- * `items`, varying from the categories of `before`. Used by the home's picks of the day
- * (docs/decisions.md «La ricetta di oggi»).
+ * `items`, varying from the categories of `before`, groups in order (`groupOf`, see
+ * `drawOrder`). Used by the home's picks of the day (docs/decisions.md «La ricetta di oggi»).
  */
-export function seededDraw<T extends SurpriseCandidate>(items: readonly T[], n: number, seed: string, weightOf: (c: T) => number, before: readonly T[] = []): T[] {
-  return drawOrder(items, n, rng(hash(seed)), weightOf, before);
+export function seededDraw<T extends SurpriseCandidate>(
+  items: readonly T[],
+  n: number,
+  seed: string,
+  weightOf: (c: T) => number,
+  before: readonly T[] = [],
+  groupOf?: (c: T) => number,
+): T[] {
+  return drawOrder(items, n, rng(hash(seed)), weightOf, before, groupOf);
+}
+
+/**
+ * Completes `picked` up to `count` from `groups`, in order: a later group only takes the places
+ * the earlier ones leave empty (docs/algoritmi/consigli.md, appendix A.3 step 2). `order` is the
+ * draw inside a group, knowing the ones already on the page (`before`, for variety).
+ */
+export function fillInGroups<T>(picked: readonly T[], groups: ReadonlyArray<readonly T[]>, count: number, order: (items: T[], n: number, before: readonly T[]) => T[]): T[] {
+  const out = [...picked];
+  for (const group of groups) {
+    if (out.length >= count) break;
+    if (group.length > 0) out.push(...order([...group], count - out.length, out));
+  }
+  return out;
 }
 
 /** «Altre idee»: the next ones in the ranked order, endless like Sorprendimi. */
