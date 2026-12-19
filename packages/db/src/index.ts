@@ -6,8 +6,16 @@ export { cleanStepPhotoMarkers } from "./seed/step-markers.ts";
 export { seedProviderMappings, applyProviderMappings, ProviderMappingFile } from "./seed/provider-mappings.ts";
 export type { ProviderRefreshPolicy, RefreshArea } from "./seed/registry.ts";
 export { DEMO_IDS } from "./seed/demo.ts";
-export { seedTags, seedIngredients, seedCatalog, removeSampleCatalog, catalogEntryToInput, CatalogRecipeFile, SEED_DATA_DIR } from "./seed/catalog.ts";
+export { seedTags, seedIngredients, seedConversions, seedCatalog, removeSampleCatalog, catalogEntryToInput, CatalogRecipeFile, SEED_DATA_DIR } from "./seed/catalog.ts";
 export { resolveIngredientNames, suggestIngredients } from "./recipes/resolve.ts";
+export {
+  effectiveIngredients,
+  ingredientOrMergedInto,
+  ingredientUsableBy,
+  loadEffectiveIngredients,
+  loadPublicIngredientsByKey,
+  type EffectiveIngredient,
+} from "./ingredients.ts";
 export { saveRecipeVersion, recipeContentHash, slugify } from "./recipes/save.ts";
 export { publicRecipeSql, recipeVisibleTo } from "./recipes/visibility.ts";
 export { IMPORT_SELECTIONS, getImportSelection, type ImportSelectionFile } from "./seed/selections.ts";
