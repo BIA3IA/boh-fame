@@ -226,10 +226,11 @@ function foodAllergens(catalog: ReadonlyMap<string, CatalogFood>, key: string | 
 
 /**
  * The line's allergens (§7.1): those of the foods read, their «may contain»,
- * and the allergen words of the original text. Words only add.
+ * and the allergen words of the original text, certain or traces. Words only add.
  */
 export function lineAllergens(catalog: ReadonlyMap<string, CatalogFood>, text: string, read: ReadResult): Set<Allergen> {
-  const out = new Set<Allergen>(allergensInName(text).contains);
+  const words = allergensInName(text);
+  const out = new Set<Allergen>([...words.contains, ...words.mayContain]);
   if (read.ask) return out; // proposed, not matched
   for (const it of read.items) for (const a of foodAllergens(catalog, it.food)) out.add(a);
   return out;
