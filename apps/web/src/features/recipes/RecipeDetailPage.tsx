@@ -1,4 +1,4 @@
-import { ATTRIBUTE_LABELS, CATEGORY_LABELS, DIFFICULTY_LABELS, isPublicVisibility, OCCASION_LABELS, type RecipeDetail } from "@boh/contracts";
+import { ATTRIBUTE_LABELS, CATEGORY_LABELS, CATEGORY_REQUIRED_MESSAGE, DIFFICULTY_LABELS, isPublicVisibility, OCCASION_LABELS, type RecipeDetail } from "@boh/contracts";
 import { D, formatNumberIt, scaleFactor } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, CookingPot, ExternalLink, Heart, Pencil, Settings2, Tags, Trash2 } from "lucide-react";
@@ -213,9 +213,13 @@ function TagsRow({ r, editable }: { r: RecipeDetail; editable: boolean }) {
  * Tags belong to a revision (an old one keeps its taxonomy), so saving them makes a new
  * revision with the same content: the same thing «Modifica» does, without the long form.
  */
-function TagEditor({ id, r, onDone }: { id: string; r: RecipeDetail; onDone: () => void }) {
+export function TagEditor({ id, r, onDone }: { id: string; r: RecipeDetail; onDone: () => void }) {
   const qc = useQueryClient();
   const [tags, setTags] = useState<RecipeTags>(() => tagsOf(r));
+  // An import keeps its category (docs/algoritmi/import.md §6.2): asked here before sending.
+  const imported = r.attribution.sourceKey !== "own";
+  const [askedCategory, setAskedCategory] = useState(0);
+  const missingCategory = imported && tags.categories.length === 0;
   const save = useMutation({
     mutationFn: () => api<RecipeDetail>(`/recipes/${r.id}/versions`, { method: "POST", body: { expectedVersion: r.version, recipe: withTags(r, tags) } }),
     onSuccess: (next) => {
@@ -227,9 +231,20 @@ function TagEditor({ id, r, onDone }: { id: string; r: RecipeDetail; onDone: () 
   const err = save.error instanceof ApiError ? save.error : null;
   return (
     <section id={id} className={styles.tagEditor} aria-label="Modifica i tag">
-      <TagPicker value={tags} onChange={setTags} />
+      <TagPicker
+        value={tags}
+        onChange={setTags}
+        category={imported ? { required: true, error: missingCategory && askedCategory > 0 ? CATEGORY_REQUIRED_MESSAGE : null, attention: askedCategory } : undefined}
+      />
       <div className={f.actions}>
-        <Button onClick={() => save.mutate()} disabled={save.isPending}>
+        <Button
+          onClick={() => {
+            if (!missingCategory) return save.mutate();
+            save.reset();
+            setAskedCategory((n) => n + 1);
+          }}
+          disabled={save.isPending}
+        >
           {save.isPending ? "Salvo…" : "Salva i tag"}
         </Button>
         <Button variant="secondary" onClick={onDone} disabled={save.isPending}>

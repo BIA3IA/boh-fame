@@ -1,5 +1,6 @@
 import {
   type Attribute,
+  CATEGORY_REQUIRED_MESSAGE,
   type Category,
   type Difficulty,
   type IngredientResolution,
@@ -233,6 +234,9 @@ export interface RecipeFormProps {
   beforeActions?: ReactNode;
   /** Where to go once saved, instead of the recipe (import review: the next draft to check). */
   afterSave?: (saved: { id: string; slug: string }) => { to: string; state?: unknown } | null;
+
+  /** Saving needs a category (import review, docs/algoritmi/import.md §6.2). */
+  requireCategory?: boolean;
 }
 
 export function RecipeForm({
@@ -249,6 +253,8 @@ export function RecipeForm({
   control,
   beforeActions,
   afterSave,
+
+  requireCategory = false,
 }: RecipeFormProps) {
   const [state, setState] = useState(initial);
   useEffect(() => {
@@ -277,8 +283,24 @@ export function RecipeForm({
   });
   const saveSecondary = useMutation({ mutationFn: () => secondary!.onSave(toInput(state)) });
 
+  // Saving without a required category: say it next to «Categoria», open it and go there.
+  const [askedCategory, setAskedCategory] = useState(0);
+  const tagsRef = useRef<HTMLElement>(null);
+  const missingCategory = requireCategory && state.categories.length === 0;
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (missingCategory) {
+      // One reason at a time: an older error from the server would contradict this one.
+      save.reset();
+      saveSecondary.reset();
+      setAskedCategory((n) => n + 1);
+      requestAnimationFrame(() => {
+        // No `behavior`: the CSS decides, and stays still for reduced motion (docs/design.md 19).
+        tagsRef.current?.scrollIntoView({ block: "start" });
+        tagsRef.current?.querySelector<HTMLElement>('[data-section="categoria"] button')?.focus({ preventScroll: true });
+      });
+      return;
+    }
     save.mutate();
   };
   const lastError = save.error ?? saveSecondary.error;
@@ -291,6 +313,7 @@ export function RecipeForm({
       .filter(([k]) => k === prefix || k.startsWith(`${prefix}.`))
       .flatMap(([, v]) => v)[0];
   const busy = save.isPending || saveSecondary.isPending;
+  const categoryError = missingCategory && (askedCategory > 0 || fieldError("categories")) ? (fieldError("categories") ?? CATEGORY_REQUIRED_MESSAGE) : null;
   const duplicate = duplicateOf(lastError);
 
   return (
@@ -309,7 +332,7 @@ export function RecipeForm({
         <input id={ids.desc} className={f.input} value={state.description} maxLength={500} onChange={(e) => set("description", e.target.value)} />
       </div>
 
-      <section className={styles.tags} aria-labelledby={ids.tags}>
+      <section ref={tagsRef} className={styles.tags} aria-labelledby={ids.tags}>
         <h2 id={ids.tags} className={styles.tagsTitle}>
           Tag
         </h2>
@@ -318,6 +341,7 @@ export function RecipeForm({
           value={{ difficulty: state.difficulty, categories: state.categories, occasions: state.occasions, attributes: state.attributes }}
           onChange={(t) => setState((s) => ({ ...s, ...t }))}
           hints={tagHints}
+          category={requireCategory ? { required: true, error: categoryError, attention: askedCategory } : undefined}
         />
       </section>
 
@@ -467,6 +491,8 @@ function OwnRecipeForm({ initial, existing }: { initial: FormState; existing?: R
       initial={initial}
       submitLabel={existing ? "Salva nuova versione" : "Salva ricetta"}
       visibility={choosable ? { value: visibility, onChange: setVisibility } : undefined}
+      // An import keeps its category in every revision (docs/algoritmi/import.md §6.2).
+      requireCategory={!choosable}
       duplicateHint="Cambia il titolo, oppure lasciala privata: in privato i doppioni vanno bene."
       onSave={async (input) => {
         await ensureGuestSession();

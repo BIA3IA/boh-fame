@@ -144,6 +144,8 @@ function ReviewForm({
           ? { to: `/importazioni/${next.draftId}`, state: { saved: { ...saved, title: control.current?.current().title ?? "" } } satisfies SavedState }
           : null
       }
+
+      requireCategory
       submitLabel={d.existingRecipeId ? "Salva come nuova versione" : "Salva nel catalogo"}
       duplicateHint="Qualcuno l'ha importata prima di te: è già nel catalogo per tutti, non serve salvarla di nuovo."
       onSave={async (recipe) => {

@@ -426,6 +426,52 @@ describe("/importazioni/:draftId", () => {
     expect(screen.getByText(/Salvandola la metti nel catalogo: la leggono tutti/)).toBeInTheDocument();
   });
 
+  it("needs a category to save: proposed when inferred, asked with a tap when not (docs/algoritmi/import.md §6.2)", async () => {
+    const noCategory: RecipeDraft = {
+      ...draft,
+      recipe: { ...(draft.recipe as RecipeInput), categories: [] },
+      resolutions: { categories: { original: "Ricette della nonna", method: "category-map", status: "unresolved" } },
+    };
+    const calls = renderAt(`/importazioni/${DRAFT}`, (url, method) =>
+      url.endsWith(`/recipe-drafts/${DRAFT}`) && method === "GET"
+        ? json(noCategory)
+        : url.endsWith(`/recipe-drafts/${DRAFT}/commit`)
+          ? json({ recipeId: PUBLIC_ID, slug: "pasta-di-prova", outcome: "created" })
+          : url.endsWith(`/recipe-drafts/${DRAFT}`) && method === "PATCH"
+            ? json(noCategory)
+            : undefined,
+    );
+    await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 });
+    const categoria = screen.getByText("Categoria", { selector: "summary span" }).closest("details")!;
+    expect(categoria).toHaveAttribute("open");
+    expect(within(categoria).getByText("obbligatoria")).toBeInTheDocument();
+    expect(within(categoria).getByText("La fonte non la dice in modo chiaro: sceglila tu.")).toBeInTheDocument();
+
+    // «Salva la bozza per dopo» still works without it.
+    await userEvent.click(screen.getByRole("button", { name: "Salva la bozza per dopo" }));
+    expect(await screen.findByText(/Bozza salvata/)).toBeInTheDocument();
+    // Saving without a category stays on the page, says why next to it, and goes there.
+    await userEvent.click(screen.getByRole("button", { name: "Salva nel catalogo" }));
+    expect(await within(categoria).findByRole("alert")).toHaveTextContent("Scegli una categoria: per salvare una ricetta importata serve");
+    expect(calls.some((c) => c.url.endsWith("/commit"))).toBe(false);
+    await vi.waitFor(() => expect(document.activeElement).toBe(within(categoria).getByRole("button", { name: "Antipasti" })));
+    // One tap, and it saves with it.
+    await userEvent.click(within(categoria).getByRole("button", { name: "Secondi" }));
+    expect(within(categoria).queryByRole("alert")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Salva nel catalogo" }));
+    await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/commit"))).toBe(true));
+    const sent = calls.find((c) => c.url.endsWith("/commit"))!.body as { recipe: RecipeInput };
+    expect(sent.recipe.categories).toEqual(["secondi"]);
+  });
+
+  it("proposes the inferred category and saves it as it is", async () => {
+    renderAt(`/importazioni/${DRAFT}`);
+    await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 });
+    const categoria = screen.getByText("Categoria", { selector: "summary span" }).closest("details")!;
+    expect(within(categoria).getByRole("button", { name: /Primi/ })).toHaveAttribute("aria-pressed", "true");
+    expect(within(categoria).queryByText("Serve per salvarla: scegline una.")).toBeNull();
+  });
+
   it("leads to the next draft of the same import, «Prossima da controllare»", async () => {
     const OTHER = "99999999-9999-4999-8999-999999999999";
     const two: ImportBatch = {

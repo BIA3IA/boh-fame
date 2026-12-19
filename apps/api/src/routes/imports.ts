@@ -485,9 +485,10 @@ export const importRoutes = new Hono<AppEnv>()
   .post("/recipe-drafts/:id/commit", async (c) => {
     const session = requireAccount(c);
     const id = uuidParam(c, "id");
-    const body = await jsonBody(c, CommitDraftRequest);
     const { db } = c.get("deps");
+    // A foreign or unknown draft answers 404 before its body is judged (AGENTS.md).
     const pre = await requireDraft(db, id, session.principalId);
+    const body = await jsonBody(c, CommitDraftRequest);
     const source = pre.source;
     if (!(source.permissions as { storePrivateAllowed: boolean }).storePrivateAllowed) {
       throw new AppError(403, "SOURCE_DISABLED", IMPORT_MESSAGES.disabled(source.name));

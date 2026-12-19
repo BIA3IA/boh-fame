@@ -259,9 +259,12 @@ describe("TikTok import", () => {
     expect(text).toMatch(/provvisorio/);
     expect(draft.video?.url).toBe(video);
 
-    // The user writes the ingredients while watching, then saves.
+    // The user writes the ingredients while watching, then saves: with a category, which the
+    // caption did not give (docs/algoritmi/import.md §6.2).
     const filled = { ...recipe, title: "Torta salata della cuoca", ingredients: parseIngredientsText("1 rotolo di pasta sfoglia\n200 g di ricotta") };
-    const commit = await c.req("POST", `/recipe-drafts/${draft.id}/commit`, { expectedVersion: draft.version, recipe: filled });
+    const noCategory = await c.req("POST", `/recipe-drafts/${draft.id}/commit`, { expectedVersion: draft.version, recipe: { ...filled, categories: [] } });
+    expect(noCategory.status).toBe(422);
+    const commit = await c.req("POST", `/recipe-drafts/${draft.id}/commit`, { expectedVersion: draft.version, recipe: { ...filled, categories: ["piatti_unici"] } });
     expect(commit.status).toBe(201);
   });
 
