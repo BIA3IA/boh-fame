@@ -1,7 +1,6 @@
 import type { IngredientLine } from "@boh/contracts";
 import { type D, formatNumberIt, formatQuantityIt, scaleLine } from "@boh/domain";
-import { useId } from "react";
-import f from "../forms.module.css";
+import { type ReactNode, useId } from "react";
 import styles from "./detail.module.css";
 
 export interface IngredientChoices {
@@ -13,33 +12,32 @@ export interface IngredientChoices {
   rounding: Record<string, string>;
 }
 
-function QuantityText({ line, factor, choices, onRound }: { line: IngredientLine; factor: D; choices: IngredientChoices; onRound: (value: string) => void }) {
+/**
+ * A line's quantity in two parts: the number for the quantity column, and what goes with
+ * it («fissa», «da confermare…», the rounding choices) for the line under the name. Kept
+ * apart so the names start on the same edge in every row (docs/decisions.md, 19/12/2026).
+ */
+function quantityParts(line: IngredientLine, factor: D, choices: IngredientChoices, onRound: (value: string) => void): { main: ReactNode; extra: ReactNode } {
   const q = scaleLine(line, factor);
   switch (q.kind) {
     case "to_taste":
-      return <span className={styles.qty}>q.b.</span>;
+      return { main: "q.b.", extra: null };
     case "unspecified":
-      return <span className={styles.qtyMuted}>quantità non indicata</span>;
+      return { main: <span className={styles.qtyMuted} aria-hidden="true">–</span>, extra: "quantità non indicata" };
     case "fixed":
-      return (
-        <span className={styles.qty}>
-          {formatQuantityIt(q.min, q.max, q.unit, q.unitText)} <span className={styles.qtyNote}>(fissa)</span>
-        </span>
-      );
+      return { main: formatQuantityIt(q.min, q.max, q.unit, q.unitText), extra: "dose fissa" };
     case "manual":
-      return (
-        <span className={styles.qty}>
-          {formatQuantityIt(q.min, q.max, q.unit, q.unitText)}{" "}
-          <span className={styles.qtyNote}>da confermare: in proporzione sarebbero {formatQuantityIt(q.theoreticalMin, q.theoreticalMax, q.unit, q.unitText)}</span>
-        </span>
-      );
+      return {
+        main: formatQuantityIt(q.min, q.max, q.unit, q.unitText),
+        extra: `da confermare: in proporzione sarebbero ${formatQuantityIt(q.theoreticalMin, q.theoreticalMax, q.unit, q.unitText)}`,
+      };
     case "scaled": {
-      if (!q.rounding) return <span className={styles.qty}>{formatQuantityIt(q.min, q.max, q.unit, q.unitText)}</span>;
+      if (!q.rounding) return { main: formatQuantityIt(q.min, q.max, q.unit, q.unitText), extra: null };
       const chosen = choices.rounding[line.id];
       const theoretical = formatNumberIt(q.rounding.theoretical, q.unit).text;
-      return (
-        <span className={styles.qty}>
-          {chosen ? formatQuantityIt(chosen, chosen, q.unit, q.unitText) : `${theoretical}${q.unitText ? ` ${q.unitText}` : ""}`}
+      return {
+        main: chosen ? formatQuantityIt(chosen, chosen, q.unit, q.unitText) : `${theoretical}${q.unitText ? ` ${q.unitText}` : ""}`,
+        extra: (
           <span className={styles.rounding} role="group" aria-label={`Arrotonda ${line.name}: in proporzione sarebbero ${theoretical}`}>
             {q.rounding.options.map((o) => (
               <button key={o} type="button" className={styles.roundBtn} aria-pressed={chosen === o} onClick={() => onRound(chosen === o ? "" : o)}>
@@ -47,20 +45,49 @@ function QuantityText({ line, factor, choices, onRound }: { line: IngredientLine
               </button>
             ))}
           </span>
-        </span>
-      );
+        ),
+      };
     }
   }
 }
 
-function LineBody({ line, factor, choices, onRound, muted }: { line: IngredientLine; factor: D; choices: IngredientChoices; onRound: (v: string) => void; muted?: boolean }) {
+function LineBody({
+  line,
+  factor,
+  choices,
+  onRound,
+  muted,
+  tag,
+  control,
+}: {
+  line: IngredientLine;
+  factor: D;
+  choices: IngredientChoices;
+  onRound: (v: string) => void;
+  muted?: boolean;
+  /** A word for the line under the name: «facoltativo». */
+  tag?: string;
+  /** The checkbox or radio of a line to choose, in the quantity column so the names stay aligned. */
+  control?: ReactNode;
+}) {
+  const { main, extra } = quantityParts(line, factor, choices, onRound);
+  const notes = [tag, line.resolutionStatus === "unresolved" ? "ingrediente non riconosciuto" : null].filter(Boolean).join(" · ");
   return (
-    <span className={muted ? styles.lineMuted : styles.lineBody}>
-      <QuantityText line={line} factor={factor} choices={choices} onRound={onRound} />
+    <span className={styles.lineBody} data-muted={muted || undefined}>
+      <span className={styles.qty}>
+        {control}
+        {main}
+      </span>
       <span className={styles.name}>
         {line.name}
         {line.preparationNote ? <span className={styles.note}>, {line.preparationNote}</span> : null}
-        {line.resolutionStatus === "unresolved" ? <span className={styles.note}> · ingrediente non riconosciuto</span> : null}
+        {extra || notes ? (
+          <span className={styles.lineExtra}>
+            {extra}
+            {extra && notes ? " · " : null}
+            {notes}
+          </span>
+        ) : null}
       </span>
     </span>
   );
@@ -110,14 +137,22 @@ export function IngredientList({
                       <fieldset className={styles.altGroup}>
                         <legend className={styles.altLegend}>Scegli una delle alternative</legend>
                         {group.map((g) => (
-                          <label key={g.id} className={f.radio}>
-                            <input
-                              type="radio"
-                              name={`${baseId}-${l.alternativeGroup}`}
-                              checked={selected === g.id}
-                              onChange={() => onChange({ ...choices, alternatives: { ...choices.alternatives, [l.alternativeGroup!]: g.id } })}
+                          <label key={g.id} className={styles.lineLabel}>
+                            <LineBody
+                              line={g}
+                              factor={factor}
+                              choices={choices}
+                              onRound={setRound(g.id)}
+                              muted={selected !== g.id}
+                              control={
+                                <input
+                                  type="radio"
+                                  name={`${baseId}-${l.alternativeGroup}`}
+                                  checked={selected === g.id}
+                                  onChange={() => onChange({ ...choices, alternatives: { ...choices.alternatives, [l.alternativeGroup!]: g.id } })}
+                                />
+                              }
                             />
-                            <LineBody line={g} factor={factor} choices={choices} onRound={setRound(g.id)} muted={selected !== g.id} />
                           </label>
                         ))}
                       </fieldset>
@@ -128,16 +163,24 @@ export function IngredientList({
                   const on = choices.optionals.includes(l.id);
                   return (
                     <li key={l.id} className={styles.line}>
-                      <label className={f.radio}>
-                        <input
-                          type="checkbox"
-                          checked={on}
-                          onChange={() =>
-                            onChange({ ...choices, optionals: on ? choices.optionals.filter((x) => x !== l.id) : [...choices.optionals, l.id] })
+                      <label className={styles.lineLabel}>
+                        <LineBody
+                          line={l}
+                          factor={factor}
+                          choices={choices}
+                          onRound={setRound(l.id)}
+                          muted={!on}
+                          tag="facoltativo"
+                          control={
+                            <input
+                              type="checkbox"
+                              checked={on}
+                              onChange={() =>
+                                onChange({ ...choices, optionals: on ? choices.optionals.filter((x) => x !== l.id) : [...choices.optionals, l.id] })
+                              }
+                            />
                           }
                         />
-                        <LineBody line={l} factor={factor} choices={choices} onRound={setRound(l.id)} muted={!on} />
-                        <span className={styles.note}>facoltativo</span>
                       </label>
                     </li>
                   );
