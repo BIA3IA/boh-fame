@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_FILTERS, PRESETS, readFilters } from "./filters.ts";
+import { EMPTY_FILTERS, emptyCatalogText, PRESETS, readFilters } from "./filters.ts";
 
 describe("catalogue presets", () => {
   it("each preset is on after apply and off after off, leaving the other filters alone", () => {
@@ -42,5 +42,23 @@ describe("catalogue presets", () => {
 
   it("a preset in the address becomes plain filters (home links)", () => {
     expect(PRESETS["zero-sbatti"].on(readFilters(new URLSearchParams("preset=zero-sbatti")))).toBe(true);
+  });
+});
+
+describe("empty catalogue", () => {
+  it("only gives advice that fits the filters set", () => {
+    expect(emptyCatalogText({ ...EMPTY_FILTERS, mine: true })).toEqual({
+      title: "Non hai ancora ricette tue.",
+      hint: "Scrivine una o importala da un link: le ritrovi qui.",
+      firstRecipe: true,
+    });
+    expect(emptyCatalogText({ ...EMPTY_FILTERS, category: ["primi"] }).hint).toBe("Puoi togliere qualche filtro.");
+    expect(emptyCatalogText({ ...EMPTY_FILTERS, q: "zucca", maxTotalMinutes: 15 }).hint).toBe("Puoi aumentare il tempo o cercare un'altra parola.");
+    expect(emptyCatalogText({ ...EMPTY_FILTERS, mine: true, q: "zucca", difficulty: ["easy"] })).toEqual({
+      title: "Con questi filtri non abbiamo trovato ricette.",
+      hint: "Puoi togliere qualche filtro, cercare un'altra parola o guardare anche fuori dalle tue ricette.",
+      firstRecipe: false,
+    });
+    expect(emptyCatalogText(EMPTY_FILTERS).firstRecipe).toBe(true);
   });
 });

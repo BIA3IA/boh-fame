@@ -7,20 +7,21 @@ import {
   type IngredientResolveResponse,
   type Occasion,
   type OwnRecipeVisibility,
+  type RecipeBookmark,
   type RecipeDetail,
   type RecipeInput,
 } from "@boh/contracts";
 import { deriveTotalMinutes, formatQuantityIt, ingredientsToText, parseIngredientsText, parseStepsText, parseYield, stepsToText } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type MutableRefObject, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
-import { ensureGuestSession, queryKeys, recipeQuery } from "../../lib/queries.ts";
+import { bookmarkQuery, ensureGuestSession, queryKeys, recipeQuery } from "../../lib/queries.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import styles from "./form.module.css";
@@ -221,6 +222,8 @@ export interface RecipeFormProps {
   /** Optional second action that keeps the user on the page (e.g. "save draft"). */
   secondary?: { label: string; pendingLabel: string; doneLabel: string; onSave: (input: RecipeInput) => Promise<void> };
   notice?: ReactNode;
+  /** Shown above the title (e.g. «Dal segnalibro: …»): what the form starts from. */
+  lead?: ReactNode;
   conflictMessage?: string;
   /** Own recipes only: «Rendila pubblica» or «Tienila per te». */
   visibility?: { value: OwnRecipeVisibility; onChange: (v: OwnRecipeVisibility) => void };
@@ -246,6 +249,7 @@ export function RecipeForm({
   onSave,
   secondary,
   notice,
+  lead,
   conflictMessage,
   visibility,
   duplicateHint,
@@ -318,6 +322,7 @@ export function RecipeForm({
 
   return (
     <form onSubmit={onSubmit} noValidate className={styles.form}>
+      {lead ? <p className={styles.lead}>{lead}</p> : null}
       <div className={f.field}>
         <label htmlFor={ids.title} className={f.label}>
           Titolo
@@ -481,7 +486,7 @@ function VisibilityChoice({ value, onChange }: { value: OwnRecipeVisibility; onC
   );
 }
 
-function OwnRecipeForm({ initial, existing }: { initial: FormState; existing?: RecipeDetail }) {
+function OwnRecipeForm({ initial, existing, bookmark }: { initial: FormState; existing?: RecipeDetail; bookmark?: RecipeBookmark }) {
   const intentKey = useRef(newIdempotencyKey());
   // Imports are always public (they keep their visibility): the choice is for one's own recipes.
   const choosable = !existing || existing.attribution.sourceKey === "own";
@@ -501,10 +506,26 @@ function OwnRecipeForm({ initial, existing }: { initial: FormState; existing?: R
               method: "POST",
               body: { expectedVersion: existing.version, recipe: input, ...(choosable ? { visibility } : {}) },
             })
-          : await api<RecipeDetail>("/recipes", { method: "POST", body: { ...input, visibility }, idempotencyKey: intentKey.current });
+          : await api<RecipeDetail>("/recipes", {
+              method: "POST",
+              // From a bookmark: the recipe cites its link, and the bookmark leaves «Da completare».
+              body: { ...input, visibility, ...(bookmark ? { bookmarkId: bookmark.id } : {}) },
+              idempotencyKey: intentKey.current,
+            });
         intentKey.current = newIdempotencyKey();
         return r;
       }}
+      lead={
+        bookmark ? (
+          <>
+            Dal segnalibro:{" "}
+            <a href={bookmark.url} target="_blank" rel="noopener noreferrer">
+              {bookmark.siteName}
+            </a>
+            . Salvata, la ricetta cita questo link e il segnalibro esce da «Da completare».
+          </>
+        ) : null
+      }
       notice={
         existing
           ? choosable
@@ -516,11 +537,35 @@ function OwnRecipeForm({ initial, existing }: { initial: FormState; existing?: R
   );
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** «Scrivila tu» from a bookmark (?segnalibro=): title and link already there (docs/algoritmi/import.md §3.3). */
+function FromBookmark({ id }: { id: string }) {
+  const bookmark = useQuery(bookmarkQuery(id));
+  if (bookmark.isPending) return <Loading />;
+  if (bookmark.isError) {
+    if (bookmark.error instanceof ApiError && bookmark.error.status === 404) {
+      return (
+        <>
+          <p className={f.hint}>Questo segnalibro non c'è più: forse ne hai già scritto la ricetta.</p>
+          <OwnRecipeForm initial={EMPTY} />
+        </>
+      );
+    }
+    return <ErrorState error={bookmark.error} onRetry={() => void bookmark.refetch()} />;
+  }
+  return <OwnRecipeForm key={bookmark.data.id} initial={{ ...EMPTY, title: bookmark.data.title }} bookmark={bookmark.data} />;
+}
+
 function NewRecipePageContent() {
+  const [params] = useSearchParams();
+  const bookmarkId = params.get("segnalibro");
+  // «Scrivila tu» from a report row: the title found on the page, if any.
+  const title = (params.get("titolo") ?? "").trim().slice(0, 160);
   return (
     <div className={styles.formPage}>
       <PageHeader title="Nuova ricetta" lead="Inserisci una tua ricetta. È privata finché non decidi di renderla pubblica." />
-      <OwnRecipeForm initial={EMPTY} />
+      {bookmarkId && UUID.test(bookmarkId) ? <FromBookmark id={bookmarkId} /> : <OwnRecipeForm initial={{ ...EMPTY, title }} />}
     </div>
   );
 }

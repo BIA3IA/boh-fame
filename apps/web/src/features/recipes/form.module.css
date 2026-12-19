@@ -183,3 +183,11 @@
 .tags > :global(p) {
   margin: 0 0 var(--space-2);
 }
+
+/* What the form starts from (a bookmark's link): one line above the title, where it is read. */
+.lead {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}

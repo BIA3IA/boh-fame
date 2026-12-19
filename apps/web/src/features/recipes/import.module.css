@@ -299,6 +299,13 @@
   background: var(--danger);
 }
 
+/* Nothing went wrong: the page simply has no recipe, or the site is one we do not read.
+   Saved as a bookmark it stays neutral: the link is kept, but nothing was imported. */
+.item[data-outcome="titleOnly"] .dot,
+.item[data-outcome="notImportable"] .dot {
+  background: var(--text-muted);
+}
+
 .item[data-outcome="repeated"] .dot,
 .item[data-outcome="notLink"] .dot,
 .item[data-status="cancelled"] .dot,
@@ -349,6 +356,12 @@
   font-weight: 650;
 }
 
+/* After the failed rule: a page without a recipe, or a site we do not read, is not an error. */
+.item[data-outcome="titleOnly"] .statusText,
+.item[data-outcome="notImportable"] .statusText {
+  color: var(--text);
+}
+
 .itemUrl {
   margin: 0;
   font-size: 0.8125rem;
@@ -361,6 +374,16 @@
 
 .itemAction {
   display: flex;
+}
+
+/* The bookmark's title field opens on its own line under the row's text, as wide as the text:
+   squeezed next to it, a long title scrolled inside a 12rem box. */
+.itemAction:has(> form) {
+  grid-column: 2 / -1;
+}
+
+.itemAction > form {
+  flex: 1;
 }
 
 @media (max-width: 520px) {

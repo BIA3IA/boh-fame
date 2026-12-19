@@ -9,6 +9,7 @@ export * from "./places.ts";
 export * from "./recipes.ts";
 export * from "./pantry.ts";
 export * from "./imports.ts";
+export * from "./bookmarks.ts";
 export * from "./search.ts";
 export * from "./lists.ts";
 export * from "./cooking.ts";
