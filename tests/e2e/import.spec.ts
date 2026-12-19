@@ -169,6 +169,10 @@ test("a site we do not read: bookmarked with a title written by hand, never open
   await row.getByLabel("Titolo del segnalibro").fill("Torta della vicina E2E");
   await row.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(row.getByText("Tra i segnalibri")).toBeVisible();
+  // The row takes the title written, and no longer offers what is done.
+  await expect(row).toContainText("Torta della vicina E2E");
+  await expect(row).not.toContainText("Puoi salvare il link");
+  await expect(row.getByRole("button", { name: /Salva come segnalibro/ })).toHaveCount(0);
   await page.goto("/ricette?mie=1");
   await expect(page.getByRole("region", { name: "Da completare" }).getByText("Torta della vicina E2E")).toBeVisible();
 });

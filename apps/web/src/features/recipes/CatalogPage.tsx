@@ -24,6 +24,7 @@ import {
   activeFilterCount,
   apiSearch,
   EMPTY_FILTERS,
+  emptyCatalogText,
   PRESETS,
   type CatalogFilters,
   type PresetKey,
@@ -74,6 +75,23 @@ function CheckGroup<T extends string>({
 }
 
 const PRESET_ICONS: Record<PresetKey, typeof MovingSoup> = { "zero-sbatti": MovingSoup, veloce: MovingTimer, chef: MovingSparkles };
+
+function EmptyCatalog({ filters }: { filters: CatalogFilters }) {
+  const text = emptyCatalogText(filters);
+  return (
+    <Empty title={text.title} art={text.firstRecipe ? "list" : "search"}>
+      <p>{text.hint}</p>
+      {text.firstRecipe ? (
+        <div className={f.actions}>
+          <ButtonLink to="/ricette/nuova">Scrivi una ricetta</ButtonLink>
+          <ButtonLink to="/importa" variant="secondary">
+            Importa da un link
+          </ButtonLink>
+        </div>
+      ) : null}
+    </Empty>
+  );
+}
 
 export function CatalogPage() {
   const [params, setParams] = useSearchParams();
@@ -213,9 +231,7 @@ export function CatalogPage() {
           ) : recipes.isError ? (
             <ErrorState error={recipes.error} onRetry={() => void recipes.refetch()} />
           ) : items.length === 0 ? (
-            <Empty title="Con questi filtri non abbiamo trovato ricette." art="search">
-              Puoi aumentare il tempo, togliere qualche filtro o cercare un'altra parola.
-            </Empty>
+            <EmptyCatalog filters={filters} />
           ) : (
             <>
               <ul className={styles.grid}>

@@ -112,7 +112,7 @@ describe("microdata (import.md §3.1, step 2)", () => {
     web.set(url, { status: 200, body: microdataPage("Frittata al parmigiano") });
     const c = await ctx.account();
     const item = await importOne(c, url);
-    expect(item).toMatchObject({ status: "ready", title: "Frittata al parmigiano", bookmarkId: null });
+    expect(item).toMatchObject({ status: "ready", title: "Frittata al parmigiano", bookmarkId: null, bookmarkTitle: null });
     const draft = (await c.req("GET", `/recipe-drafts/${item.draftId}`)).json as RecipeDraft;
     expect(draft).toMatchObject({ author: "Autrice Microdata", imageUrl: "https://img.example.it/microdata.jpg", canonicalUrl: url });
     const recipe = draft.recipe as RecipeInput;
@@ -146,6 +146,7 @@ describe("title and image only, and the bookmark (import.md §3.1 step 5, §3.3)
       title: "Gnocchi di zucca & salvia",
       message: "Abbiamo trovato solo titolo e foto: puoi salvarla come segnalibro o scriverla tu.",
       bookmarkId: null,
+      bookmarkTitle: null,
     });
     expect(fetched).toEqual([`${GZ}/Articolo-gnocchi.html`]);
     // Not an import to save: someone else's title and nothing of theirs to credit.
@@ -176,6 +177,7 @@ describe("title and image only, and the bookmark (import.md §3.1 step 5, §3.3)
     // The row says it is saved; saving again gives the same bookmark.
     const b = (await c.req("GET", `/recipe-imports/${(await ctx.db.select().from(s.importItems).where(eq(s.importItems.id, item.id)))[0]!.batchId}`)).json as ImportBatch;
     expect(b.items[0]!.bookmarkId).toBe(bookmark.id);
+    expect(b.items[0]!.bookmarkTitle).toBe(bookmark.title);
     const again = await c.req("POST", "/recipe-bookmarks", { importItemId: item.id, title: "Altro titolo" });
     expect(again.status).toBe(200);
     expect(again.json).toMatchObject({ id: bookmark.id, title: "Gnocchi di zucca" });

@@ -300,14 +300,11 @@
   background: var(--danger);
 }
 
-/* Nothing went wrong: the page simply has no recipe, or the site is one we do not read. */
+/* Nothing went wrong: the page simply has no recipe, or the site is one we do not read.
+   Saved as a bookmark it stays neutral: the link is kept, but nothing was imported. */
 .item[data-outcome="titleOnly"] .dot,
 .item[data-outcome="notImportable"] .dot {
   background: var(--text-muted);
-}
-
-.item[data-bookmarked] .dot {
-  background: var(--success);
 }
 
 .item[data-outcome="repeated"] .dot,

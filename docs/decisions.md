@@ -2528,14 +2528,22 @@ documento lasciava aperto è **deciso su delega della proprietaria, 19/12/2026, 
   «solo titolo» l'indirizzo canonico e l'immagine letti, per gli altri il link incollato (già
   senza i parametri di tracciamento) e nessuna immagine. Niente viene scaricato o riaperto. Un
   link è un segnalibro solo una volta per persona: salvarlo di nuovo dà quello che c'è. Salvato,
-  la bozza di «solo titolo» si chiude (`discarded`) e la riga dice «Tra i segnalibri».
+  la bozza di «solo titolo» si chiude (`discarded`); la riga prende il titolo salvato e dice «Tra i
+  segnalibri · la trovi in «Da completare»» al posto del suggerimento, con il pallino neutro (il
+  link è tenuto, ma non è un'importazione riuscita) e il solo «Scrivila tu». Sul telefono i due
+  pulsanti della riga stanno affiancati a metà; aperto il campo del titolo, il campo occupa la
+  riga e «Salva» e «Annulla» stanno sotto, affiancati.
 - **Al massimo 200 segnalibri a testa**, come per le ricette personali c'è un limite (100).
 - **«Da completare»** è una sezione di «Boh, tutte le ricette» quando è attivo «Solo le mie
   ricette», sopra la griglia, a righe con filetti (non schede): miniatura (l'immagine della fonte,
-  linkata; senza, una piastrella piatta), titolo, il nome della fonte o il sito come link alla
-  pagina, «Scrivila tu» e «Togli». Non c'è quando è vuota.
+  linkata; senza, o se la fonte smette di darla, la piastrella con le posate delle ricette senza
+  foto, mai un'immagine rotta), titolo, il nome della fonte o il sito come link alla
+  pagina, «Scrivila tu» e «Togli». Non c'è quando è vuota. Senza ricette tue e con il solo «Solo
+  le mie ricette» attivo, sotto non c'è «Con questi filtri…» ma «Non hai ancora ricette tue.», con
+  «Scrivi una ricetta» e «Importa da un link»; con altri filtri il messaggio suggerisce solo quello
+  che si può togliere (il tempo solo se è impostato).
 - **«Scrivila tu»** dal segnalibro apre il modulo con il titolo e, sopra, «Dal segnalibro: sito».
-  Salvata, la ricetta è tua (privata finché non spegni «Privata», come le altre) e **cita il
+  La nota sta sopra il titolo, dove si legge prima di scrivere. Salvata, la ricetta è tua (privata finché non spegni «Privata», come le altre) e **cita il
   link**: non è un import, quindi non ha un indirizzo canonico (non entra nei doppioni degli import
   né in «Le ultime che hai importato»); il link sta nella provenienza della versione
   (`citedUrl`), passa a ogni versione nuova e la pagina lo mostra in «Fonte e crediti» («Apri la

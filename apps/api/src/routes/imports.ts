@@ -114,6 +114,8 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
       // Saved from this row, or the same link saved before (docs/algoritmi/import.md §3.3).
       bookmarkId: sql<string | null>`(select b.id from ${s.recipeBookmarks} b where b.owner_principal_id = ${principalId}
         and (b.import_item_id = ${s.importItems.id} or b.url = ${s.importItems.inputUrl}) order by b.created_at limit 1)`,
+      bookmarkTitle: sql<string | null>`(select b.title from ${s.recipeBookmarks} b where b.owner_principal_id = ${principalId}
+        and (b.import_item_id = ${s.importItems.id} or b.url = ${s.importItems.inputUrl}) order by b.created_at limit 1)`,
     })
     .from(s.importItems)
     .leftJoin(s.recipeSources, eq(s.recipeSources.id, s.importItems.sourceId))
@@ -123,7 +125,7 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
     .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
     .where(eq(s.importItems.batchId, batchId))
     .orderBy(s.importItems.position);
-  const items: ImportItem[] = rows.map(({ item, sourceName, sourceLimits, draftTitle, updatesExisting, recipeTitle, bookmarkId }) => ({
+  const items: ImportItem[] = rows.map(({ item, sourceName, sourceLimits, draftTitle, updatesExisting, recipeTitle, bookmarkId, bookmarkTitle }) => ({
     id: item.id,
     position: item.position,
     url: item.inputUrl,
@@ -139,6 +141,7 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
     recipeId: recipeTitle !== null ? item.recipeId : null,
     updatesExisting: item.status === "ready" && !!updatesExisting,
     bookmarkId: bookmarkId ?? null,
+    bookmarkTitle: bookmarkId ? (bookmarkTitle ?? null) : null,
     updatedAt: item.updatedAt.toISOString(),
   }));
   const counts = countItems(items.map((i) => i.status));

@@ -222,6 +222,8 @@ export interface RecipeFormProps {
   /** Optional second action that keeps the user on the page (e.g. "save draft"). */
   secondary?: { label: string; pendingLabel: string; doneLabel: string; onSave: (input: RecipeInput) => Promise<void> };
   notice?: ReactNode;
+  /** Shown above the title (e.g. «Dal segnalibro: …»): what the form starts from. */
+  lead?: ReactNode;
   conflictMessage?: string;
   /** Own recipes only: «Rendila pubblica» or «Tienila per te». */
   visibility?: { value: OwnRecipeVisibility; onChange: (v: OwnRecipeVisibility) => void };
@@ -247,6 +249,7 @@ export function RecipeForm({
   onSave,
   secondary,
   notice,
+  lead,
   conflictMessage,
   visibility,
   duplicateHint,
@@ -319,6 +322,7 @@ export function RecipeForm({
 
   return (
     <form onSubmit={onSubmit} noValidate className={styles.form}>
+      {lead ? <p className={styles.lead}>{lead}</p> : null}
       <div className={f.field}>
         <label htmlFor={ids.title} className={f.label}>
           Titolo
@@ -511,7 +515,7 @@ function OwnRecipeForm({ initial, existing, bookmark }: { initial: FormState; ex
         intentKey.current = newIdempotencyKey();
         return r;
       }}
-      notice={
+      lead={
         bookmark ? (
           <>
             Dal segnalibro:{" "}
@@ -520,7 +524,10 @@ function OwnRecipeForm({ initial, existing, bookmark }: { initial: FormState; ex
             </a>
             . Salvata, la ricetta cita questo link e il segnalibro esce da «Da completare».
           </>
-        ) : existing
+        ) : null
+      }
+      notice={
+        existing
           ? choosable
             ? "Le versioni precedenti restano consultabili."
             : "Le versioni precedenti restano consultabili. Le ricette importate sono di tutti, con il link all'originale."

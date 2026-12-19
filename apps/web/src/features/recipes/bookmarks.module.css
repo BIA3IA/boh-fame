@@ -30,12 +30,16 @@
   border-bottom: 1px solid var(--border);
 }
 
-/* The source's photo, linked; without one a flat tile, never a fake photo (docs/design.md 13). */
+/* The source's photo, linked; without one the recipes' flat tile, never a fake photo (docs/design.md 13). */
 .thumb {
+  display: block;
   width: 56px;
   height: 56px;
   border-radius: var(--radius-inner);
   object-fit: cover;
+}
+
+img.thumb {
   background: var(--surface-raised);
 }
 
@@ -66,11 +70,6 @@
   gap: var(--space-2);
 }
 
-.saved {
-  color: var(--text-muted);
-  font-size: 0.9375rem;
-}
-
 .titleForm {
   display: flex;
   flex-direction: column;
@@ -78,14 +77,15 @@
   min-width: 0;
 }
 
+/* Field and its two buttons on one line; on a phone the field alone, the buttons under it in halves. */
 .titleRow {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) auto auto;
   gap: var(--space-2);
+  align-items: center;
 }
 
 .titleRow input {
-  flex: 1 1 200px;
   min-width: 0;
 }
 
@@ -95,5 +95,21 @@
   }
   .row .rowActions {
     grid-column: 2;
+  }
+  /* Buttons together, same width, edge to edge with the text above them. */
+  .rowActions,
+  .titleForm {
+    width: 100%;
+  }
+  .rowActions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .titleRow {
+    grid-template-columns: 1fr 1fr;
+  }
+  .titleRow input {
+    grid-column: 1 / -1;
   }
 }

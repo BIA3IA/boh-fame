@@ -33,6 +33,10 @@ const dateLabel = (iso: string) => new Date(iso).toLocaleString("it-IT", { day: 
 
 /** What the row says: a short state, then (if any) what happened in a sentence. */
 function rowText(item: ImportItem, outcome: Outcome): { label: string; detail: string | null } {
+  // Saved as a bookmark: the server's message («puoi salvarla come segnalibro») is done with.
+  if (item.bookmarkId && (outcome === "titleOnly" || outcome === "notImportable")) {
+    return { label: "Tra i segnalibri", detail: "la trovi in «Da completare», tra le tue ricette" };
+  }
   switch (outcome) {
     case "queued":
       // «Il sito non ha risposto: riproviamo tra poco» when the worker put it back in the queue.
@@ -66,13 +70,15 @@ function rowText(item: ImportItem, outcome: Outcome): { label: string; detail: s
 }
 
 function ItemRow({ item, onRetry, retrying, onBookmarked }: { item: ImportItem; onRetry: (id: string) => void; retrying: boolean; onBookmarked: () => void }) {
-  const title = item.title ?? shortUrl(item.url);
+  // The title saved with the bookmark wins: for a site we do not read it is the only one.
+  const named = item.bookmarkTitle ?? item.title;
+  const title = named ?? shortUrl(item.url);
   const outcome = outcomeOf(item);
   const { label, detail } = rowText(item, outcome);
   // A site we do not read, or a page with only title and image: save the link, or write it.
   const offersBookmark = outcome === "titleOnly" || outcome === "notImportable";
   return (
-    <li className={styles.item} data-status={item.status} data-outcome={outcome} data-bookmarked={item.bookmarkId ? "" : undefined}>
+    <li className={styles.item} data-status={item.status} data-outcome={outcome}>
       <span className={styles.dot} aria-hidden="true" />
       <div className={styles.itemBody}>
         <p className={styles.itemTitle}>{title}</p>
@@ -80,7 +86,7 @@ function ItemRow({ item, onRetry, retrying, onBookmarked }: { item: ImportItem; 
           <span className={styles.statusText}>{label}</span>
           {detail ? <> · {detail}</> : null}
         </p>
-        {item.title ? (
+        {named ? (
           <p className={styles.itemUrl}>
             <a href={item.url} target="_blank" rel="noopener noreferrer">
               {shortUrl(item.url)}

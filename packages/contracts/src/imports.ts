@@ -60,6 +60,8 @@ export const ImportItem = z.object({
   updatesExisting: z.boolean(),
   /** The bookmark saved from this row, or for the same link (docs/algoritmi/import.md §3.3). */
   bookmarkId: Id.nullable(),
+  /** That bookmark's title, as saved (a site we do not read has no title of its own). */
+  bookmarkTitle: z.string().nullable(),
   updatedAt: Timestamp,
 });
 export type ImportItem = z.infer<typeof ImportItem>;

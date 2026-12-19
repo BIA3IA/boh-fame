@@ -2,6 +2,7 @@ import type { ImportItem, RecipeBookmark } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useState } from "react";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { ErrorState } from "../../components/ui/Status.tsx";
 import { api } from "../../lib/api.ts";
 import { bookmarksQuery, queryKeys } from "../../lib/queries.ts";
@@ -23,7 +24,8 @@ export const writeFromTitle = (title: string | null) => (title ? `/ricette/nuova
 /**
  * The actions of a report row that offers a bookmark: «Salva come segnalibro» opens a title field
  * (the title found on the page, or empty for a site we do not read), «Scrivila tu» the form.
- * Once saved, the row says so and «Scrivila tu» brings the link along.
+ * Once saved, the row's status says «Tra i segnalibri» and «Scrivila tu» brings the link along.
+ * On a phone the buttons share one row in equal halves, under the field when it is open.
  */
 export function BookmarkActions({ item, title, onSaved }: { item: ImportItem; title: string; onSaved: () => void }) {
   const qc = useQueryClient();
@@ -41,7 +43,6 @@ export function BookmarkActions({ item, title, onSaved }: { item: ImportItem; ti
   if (item.bookmarkId) {
     return (
       <div className={styles.rowActions}>
-        <span className={styles.saved}>Tra i segnalibri</span>
         <ButtonLink to={writeFromBookmark(item.bookmarkId)} variant="secondary" aria-label={`Scrivila tu: ${title}`}>
           Scrivila tu
         </ButtonLink>
@@ -98,6 +99,17 @@ export function BookmarkActions({ item, title, onSaved }: { item: ImportItem; ti
   );
 }
 
+/**
+ * The source's own image, linked and never copied (AGENTS.md); decorative next to the title.
+ * Without one, or when the source stops serving it, the flat tile of recipes without a photo
+ * (docs/design.md 13), never a broken image.
+ */
+export function BookmarkThumb({ bookmark }: { bookmark: RecipeBookmark }) {
+  const [failed, setFailed] = useState(false);
+  if (!bookmark.imageUrl || failed) return <RecipeArt categories={[]} size="small" className={styles.thumb} seed={bookmark.id} />;
+  return <img className={styles.thumb} src={bookmark.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
+}
+
 function BookmarkRow({ bookmark }: { bookmark: RecipeBookmark }) {
   const qc = useQueryClient();
   const remove = useMutation({
@@ -106,12 +118,7 @@ function BookmarkRow({ bookmark }: { bookmark: RecipeBookmark }) {
   });
   return (
     <li className={styles.row}>
-      {bookmark.imageUrl ? (
-        // The source's own image, linked and never copied (AGENTS.md); decorative next to the title.
-        <img className={styles.thumb} src={bookmark.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
-      ) : (
-        <span className={styles.thumb} aria-hidden="true" />
-      )}
+      <BookmarkThumb bookmark={bookmark} />
       <div className={styles.body}>
         <p className={styles.title}>{bookmark.title}</p>
         <p className={styles.meta}>
