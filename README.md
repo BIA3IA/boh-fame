@@ -126,7 +126,8 @@ Cosa funziona oggi (M0–M6):
 - **Boh, sceglie la ruota** (`/ruota`, anche da ospite): una ruota tutta tua, con idee scritte a
   mano (fino a 12, salvate nel browser) e «Riempila con qualcosa che potrebbe piacermi», con lo
   stesso modo di consigliare di Sorprendimi: tipi di piatto diversi e, con un account, più spesso
-  quello che ti è piaciuto e i preferiti, mai «Non rifarei», allergie o piatti appena cucinati.
+  quello che ti è piaciuto e i preferiti, mai «Non rifarei» o allergie; i piatti appena cucinati
+  solo se le altre idee non bastano.
 - **Decidiamo insieme** (`/gruppi`): stanza con un link d'invito da copiare o condividere,
   ingresso con un nome e senza account, vincoli scritti per quella stanza (dieta, ingredienti da
   evitare) visti dagli altri solo in forma aggregata, condivisione esplicita di ingredienti della

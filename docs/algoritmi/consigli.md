@@ -61,6 +61,10 @@ Dal 19/12/2026 (§11, passi 1 e 2) il codice di Sorprendimi, della home e della 
 rimandano lì con gli stessi nomi, e `loadCooked` è in `apps/api/src/recommend/load.ts`. Le
 fotografie sono `recommend/golden.test.ts` e `apps/api/test/recommend-photo.test.ts`.
 
+Dal 19/12/2026 «appena cucinata» va in coda ovunque (§11, passo 4, decisione 3;
+`docs/decisions.md`, «Appena cucinata in coda»): quello che la tabella dice del ×0,15 e
+dell'esclusione dalla ruota descrive il prima.
+
 Quattro cose da sapere prima di unificare:
 
 - **La home della PR #37 non passa ancora dal filtro delle allergie** della PR #46: sono due PR
@@ -190,9 +194,9 @@ Solo con un account. Sono i pesi di oggi, invariati:
 **Appena cucinata** (oggi, ieri o l'altro ieri, giorni di calendario a Roma): **va in coda**.
 Esce solo se le altre sicure non bastano a riempire la pagina. In Sorprendimi esce anche dal giro:
 non torna alla fine di ogni giro come «ultima rimasta», ma solo quando il giro senza di lei non
-basta per una pagina. Oggi in Sorprendimi e nella home vale ×0,15: rara, ma possibile anche quando
-ci sono decine di alternative. La issue chiede «mai la stessa del giorno prima se ce ne sono
-altre», e la coda lo garantisce (decisione 3).
+basta per una pagina. Fino al 18/12/2026 in Sorprendimi e nella home valeva ×0,15: rara, ma
+possibile anche quando c'erano decine di alternative. La issue chiede «mai la stessa del giorno
+prima se ce ne sono altre», e la coda lo garantisce (decisione 3).
 
 Quando ci sarà il calendario (#29), conta come «appena cucinata» anche quello che è già nel
 calendario per domani o dopodomani: non ti proponiamo stasera la pasta al forno che hai messo per
@@ -558,7 +562,7 @@ Un passo alla volta, ognuno con la sua PR:
    I nomi di oggi restano come rimandi. Le fotografie devono restare identiche.
 3. **Allergie nella home.** Quando le PR #37 e #46 sono entrate, la home passa dal filtro unico.
 4. **Cambi di comportamento**, uno per PR, ognuno con la sua voce in `docs/decisions.md`:
-   - appena cucinata in coda (decisione 3);
+   - appena cucinata in coda (decisione 3), fatto il 19/12/2026;
    - solo ricette pronte anche in Sorprendimi, ruota e stanze (§4, filtro 2);
    - pasto e ora (decisione 5);
    - quota di mai provate (decisione 8);

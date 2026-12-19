@@ -1,6 +1,7 @@
 import type { RecipeYield, Unit, YieldKind } from "@boh/contracts";
 import { D, parseDecimalString, parseItalianNumber, toDecimalString } from "./decimal.ts";
-import { CULINARY_UNITS, type QuantityKind } from "./ingredient-line.ts";
+import type { QuantityKind } from "./ingredient-line.ts";
+import { unitLabel } from "./units.ts";
 
 export type ScalingStrategy = "linear" | "fixed" | "to_taste" | "manual";
 
@@ -131,8 +132,7 @@ export function formatQuantityIt(min: string, max: string, unit: Unit | null, un
   const number = min === max ? a.text : `${a.text}–${b.text}`;
   let label = unit ? UNIT_LABEL[unit] : "";
   if (!unit && unitText) {
-    const plural = CULINARY_UNITS[unitText];
-    label = parseDecimalString(max).gt(1) && plural ? plural : unitText;
+    label = unitLabel(unitText, parseDecimalString(max).gt(1));
   }
   return `${approx}${number}${label ? ` ${label}` : ""}`;
 }

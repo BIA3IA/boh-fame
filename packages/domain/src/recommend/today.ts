@@ -2,7 +2,7 @@ import type { Occasion, RecommendationReason } from "@boh/contracts";
 import { seededDraw } from "./draw.ts";
 import { tasteReason } from "./explain.ts";
 import { occasionsOn, parseDay, recipeSeason, TODAY_WEIGHTS } from "./factors.ts";
-import { SURPRISE_RECENT_DAYS, SURPRISE_WEIGHTS, surpriseWeight, type TasteProfile } from "./taste.ts";
+import { justCooked, SURPRISE_WEIGHTS, surpriseWeight, type TasteProfile } from "./taste.ts";
 
 /**
  * The home's picks of the day (docs/decisions.md «La ricetta di oggi»): a score from the time of
@@ -67,12 +67,10 @@ export function scoreForToday<T extends RecommendCandidate>(c: T, day: string, t
   if (taste) {
     const personal = tasteReason(c, taste);
     if (personal) {
-      const days = taste.lastCooked.get(c.id);
-      const justCooked = days !== undefined && days <= SURPRISE_RECENT_DAYS;
       const fb = taste.feedback.get(c.id);
       // Variety ("diverso da ieri") holds the others back rather than pushing this one: it
       // only speaks when nothing else does.
-      const strength = justCooked ? 1 : fb === "again" ? SURPRISE_WEIGHTS.again : taste.favorites.has(c.id) ? SURPRISE_WEIGHTS.favorite : 1;
+      const strength = justCooked(taste, c.id) ? 1 : fb === "again" ? SURPRISE_WEIGHTS.again : taste.favorites.has(c.id) ? SURPRISE_WEIGHTS.favorite : 1;
       reasons.push({ strength, reason: { kind: "taste", text: personal.text } });
     }
   }
@@ -89,6 +87,11 @@ export function scoreForToday<T extends RecommendCandidate>(c: T, day: string, t
  * others the plain weights, with one per category first (the first pick's included). The seed
  * is the day, plus the account for a personal ranking: the same page all day, until the data
  * changes.
+ *
+ * What the account just cooked is queued (docs/algoritmi/consigli.md §5.1, decision 3): it is
+ * never the recipe of the day while another one can be, and it only takes the places the others
+ * leave empty, after them. The draw keys every candidate as before: the queue only moves the
+ * just cooked to the end, it does not change the others' keys.
  */
 export function picksForToday<T extends RecommendCandidate>(candidates: readonly T[], day: string, seed: string, count: number, taste: TasteProfile | null): Array<Scored<T>> {
   if (count <= 0) return [];
@@ -96,14 +99,16 @@ export function picksForToday<T extends RecommendCandidate>(candidates: readonly
   if (scored.length === 0) return [];
   const byId = new Map(scored.map((s) => [s.candidate.id, s]));
   const weightOf = (c: T) => byId.get(c.id)!.weight;
+  const queued = (c: T) => (taste !== null && justCooked(taste, c.id) ? 1 : 0);
   const all = scored.map((s) => s.candidate);
-  const [first] = seededDraw(all, 1, `${seed}:first`, (c) => weightOf(c) ** TODAY_FIRST_POWER);
+  const [first] = seededDraw(all, 1, `${seed}:first`, (c) => weightOf(c) ** TODAY_FIRST_POWER, [], queued);
   const rest = seededDraw(
     all.filter((c) => c !== first),
     count - 1,
     seed,
     weightOf,
     [first!],
+    queued,
   );
   return [first!, ...rest].map((c) => byId.get(c.id)!);
 }
