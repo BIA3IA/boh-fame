@@ -860,6 +860,10 @@ Trovate leggendo il codice per questo documento:
    vede; ma la regola «una fonte in valutazione non compare mai» (§10) va controllata anche in
    lettura, con un test.
 
+Stato (19/12/2026): corretti 1, 2, 5, 6 e 7, con un test ciascuno; scelte e scostamenti in
+`docs/decisions.md`, «La spesa: correzioni del motore». Il 3 e il 4 arrivano con le preferenze
+(A.4) e le carte (A.5).
+
 ### A.11 Migrazioni
 
 Tutte additive, con colonne nullable (o con un default) e tabelle nuove:
