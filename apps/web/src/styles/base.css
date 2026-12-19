@@ -200,3 +200,31 @@ progress {
   background: var(--brand);
   color: var(--on-brand);
 }
+
+/* A <details> whose summary is a flex row loses the browser's triangle: this chevron says it
+   opens, and turns when it is open. */
+.disclosure-chevron {
+  flex: none;
+  transition-property: transform;
+  transition-duration: var(--dur);
+  transition-timing-function: var(--ease-out);
+}
+
+/* Safari draws its own marker whatever the summary's display: one arrow is enough. */
+summary:has(> .disclosure-chevron) {
+  list-style: none;
+}
+
+summary:has(> .disclosure-chevron)::-webkit-details-marker {
+  display: none;
+}
+
+details[open] > summary > .disclosure-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .disclosure-chevron {
+    transition-duration: 0s;
+  }
+}
