@@ -184,7 +184,8 @@ function names(v: Json | undefined): string[] {
 function absoluteHttps(value: string | null, base: URL): string | null {
   if (!value) return null;
   try {
-    const u = new URL(value, base);
+    // Microdata attributes come as written in the page (`?w=1&amp;h=2`).
+    const u = new URL(decodeEntities(value).trim(), base);
     return u.protocol === "https:" && u.href.length <= 2048 ? u.href : null;
   } catch {
     return null;
@@ -278,7 +279,7 @@ export function readRecipe(node: Obj, base: URL): ExtractedRecipe {
   const mainEntity = node.mainEntityOfPage;
   const pageId = isObj(mainEntity) ? str(mainEntity["@id"]) : str(mainEntity);
   return {
-    id: typeof node["@id"] === "string" ? node["@id"] : null,
+    id: typeof node["@id"] === "string" ? decodeEntities(node["@id"]) : null,
     title: str(node.name) ?? str(node.headline),
     description: str(node.description),
     author: names(node.author).join(", ") || null,

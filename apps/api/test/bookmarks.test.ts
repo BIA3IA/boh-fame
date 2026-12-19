@@ -219,6 +219,31 @@ describe("title and image only, and the bookmark (import.md §3.1 step 5, §3.3)
     expect(fetched).toEqual([]);
   });
 
+  it("saves a page of a suspended source, and a title-only row whose draft is gone, from the link pasted", async () => {
+    const c = await ctx.account();
+    await ctx.db.update(s.recipeSources).set({ status: "degraded" }).where(eq(s.recipeSources.key, "giallozafferano"));
+    try {
+      const suspended = await importOne(c, `${GZ}/Sospesa.html`);
+      expect(suspended).toMatchObject({ status: "failed", errorCode: "SOURCE_DISABLED" });
+      const saved = await c.req("POST", "/recipe-bookmarks", { importItemId: suspended.id, title: "Da riprovare" });
+      expect(saved.status).toBe(201);
+      expect(saved.json).toMatchObject({ url: `${GZ}/Sospesa.html`, title: "Da riprovare", imageUrl: null });
+      expect(fetched).toEqual([]);
+    } finally {
+      await ctx.db.update(s.recipeSources).set({ status: "enabled" }).where(eq(s.recipeSources.key, "giallozafferano"));
+    }
+
+    const url = `${GZ}/Solo-titolo-senza-bozza.html`;
+    web.set(url, { status: 200, body: titleOnlyPage("Senza bozza", "/Canonica-senza-bozza.html") });
+    const item = await importOne(c, url);
+    expect(item).toMatchObject({ status: "failed", errorCode: "TITLE_ONLY" });
+    // The draft was purged (or never kept): the bookmark falls back on the link pasted, without image.
+    await ctx.db.execute(sql`delete from recipe_drafts where id = (select draft_id from import_items where id = ${item.id})`);
+    const saved = await c.req("POST", "/recipe-bookmarks", { importItemId: item.id, title: "Senza bozza" });
+    expect(saved.status).toBe(201);
+    expect(saved.json).toMatchObject({ url, imageUrl: null });
+  });
+
   it("refuses rows that do not offer a bookmark, and anything not one's own (404)", async () => {
     const url = `${GZ}/Pronta-da-controllare.html`;
     web.set(url, { status: 200, body: microdataPage("Pronta da controllare") });

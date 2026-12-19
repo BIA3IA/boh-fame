@@ -114,6 +114,35 @@ describe("microdata (import.md §3.1, step 2)", () => {
     const nested = `<div itemscope itemtype="https://schema.org/Recipe">${'<div itemprop="author" itemscope itemtype="https://schema.org/Person">'.repeat(40)}`;
     expect(() => extractMicrodataRecipes(nested)).not.toThrow();
   });
+
+  it("reads attributes as browsers do: entities in addresses, apostrophes in unquoted values, a stray <", () => {
+    const html = `<div itemscope itemtype="https://schema.org/Recipe" itemid="/Zuppa-di-prova.html?a=1&amp;b=2">
+      <p data-nota=l'olio class=x>Nota</p>
+      <span itemprop="name">Zuppa</span>
+      <img itemprop="image" src="/img/zuppa.jpg?w=800&amp;h=600">
+      <span itemprop="recipeIngredient">1 cucchiaio d'olio</span>
+      <span itemprop="recipeInstructions">Cuocete in forno a < 180 gradi & servite.</span></div>`;
+    const x = extractRecipeFromPage(html, "text/html", BASE);
+    expect(x.kind).toBe("ok");
+    if (x.kind !== "ok") return;
+    expect(x.recipe).toMatchObject({
+      id: "/Zuppa-di-prova.html?a=1&b=2",
+      title: "Zuppa",
+      imageUrl: "https://ricette.example.it/img/zuppa.jpg?w=800&h=600",
+      ingredients: ["1 cucchiaio d'olio"],
+      steps: [{ section: null, text: "Cuocete in forno a < 180 gradi & servite." }],
+    });
+  });
+
+  it("stays linear with many properties and many stray quotes", () => {
+    const many = `<div itemscope itemtype="https://schema.org/Recipe"><span itemprop="name">Tante</span>${'<span itemprop="recipeIngredient">1 uovo</span>'.repeat(20_000)}</div>`;
+    const t0 = performance.now();
+    const [node] = extractMicrodataRecipes(many);
+    expect((node!.recipeIngredient as unknown[]).length).toBe(20_000);
+    const quotes = `<div itemscope itemtype="https://schema.org/Recipe"><span itemprop="name">Virgolette</span>${"<b title=l'a>x</b> '".repeat(20_000)}</div>`;
+    expect(extractMicrodataRecipes(quotes)).toHaveLength(1);
+    expect(performance.now() - t0).toBeLessThan(5_000);
+  });
 });
 
 describe("title and image only (import.md §3.1, step 5)", () => {
@@ -136,5 +165,20 @@ describe("title and image only (import.md §3.1, step 5)", () => {
     expect(readPageMeta("<html><body>Solo testo</body></html>", BASE)).toBeNull();
     expect(readPageMeta("<html><head><title>   </title></head></html>", BASE)).toBeNull();
     expect(readPageMeta(`<title>${"a".repeat(400)}</title>`, BASE)!.title).toHaveLength(160);
+  });
+
+  it("reads tags as a browser does: > inside quotes, nothing from comments, scripts or svg", () => {
+    const html = `<html><head>
+      <!-- <meta property="og:title" content="Dal commento"> -->
+      <script>const s = '<meta property="og:title" content="Dallo script"><body>';</script>
+      <meta property="og:title" content="Pasta e ceci > tutto">
+      <meta property="og:image" content="https://img.example.it/p.jpg?w=1&amp;h=2">
+      </head><body><svg><title>Icona</title></svg></body></html>`;
+    expect(readPageMeta(html, BASE)).toEqual({
+      title: "Pasta e ceci > tutto",
+      imageUrl: "https://img.example.it/p.jpg?w=1&h=2",
+      canonicalCandidates: [],
+    });
+    expect(readPageMeta(`<html><head><script>document.title = "<title>Dallo script</title>"</script></head><body><svg><title>Icona</title></svg></body></html>`, BASE)).toBeNull();
   });
 });

@@ -37,7 +37,8 @@ export function Attribution({ r, short = false }: { r: RecipeDetail; short?: boo
         {r.attribution.url && !short ? (
           <>
             {" · "}
-            <a href={r.attribution.url} target="_blank" rel="noopener noreferrer">
+            {/* A link the author chose, not a source we checked: no endorsement. */}
+            <a href={r.attribution.url} target="_blank" rel="noopener noreferrer nofollow ugc">
               pagina di partenza
             </a>
           </>
@@ -412,14 +413,16 @@ function Credits({ r }: { r: RecipeDetail }) {
         {r.attribution.sourceKey === "own"
           ? r.isOwn
             ? `Scritta da te${r.attribution.url ? ", partendo da un link che avevi salvato" : ""}: la modifichi da «Gestisci», accanto al titolo.`
-            : `Scritta da una persona che usa Boh, fame.${r.attribution.url ? ", partendo da una pagina che cita qui sotto," : ""} e l'ha resa pubblica.`
+            : r.attribution.url
+              ? "Scritta da una persona che usa Boh, fame. e resa pubblica; il link da cui è partita è qui sotto."
+              : "Scritta da una persona che usa Boh, fame. e l'ha resa pubblica."
           : r.attribution.sourceKey === "boh-fame"
             ? "Ricetta di prova scritta per Boh, fame.: esiste solo in sviluppo e nei test."
             : `${r.attribution.sourceKey === "tiktok" ? "Letta dalla didascalia di un video di" : "Importata da"} ${r.attribution.sourceName}${r.attribution.author ? `, di ${r.attribution.author}` : ""}. Testo e foto restano dell'originale: qui c'è il link.`}
       </p>
       {r.attribution.url ? (
         <p className={styles.creditsLink}>
-          <a href={r.attribution.url} target="_blank" rel="noopener noreferrer">
+          <a href={r.attribution.url} target="_blank" rel={r.attribution.sourceKey === "own" ? "noopener noreferrer nofollow ugc" : "noopener noreferrer"}>
             {r.attribution.sourceKey === "tiktok" ? "Guarda il video originale" : r.attribution.sourceKey === "own" ? "Apri la pagina di partenza" : "Apri la ricetta originale"}
             <Icon as={ExternalLink} size={16} />
           </a>

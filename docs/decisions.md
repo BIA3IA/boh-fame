@@ -2411,10 +2411,13 @@ documento lasciava aperto è **deciso su delega della proprietaria, 19/12/2026, 
   `HowToSection`), `meta content`, `time datetime`, `img src`, `link href`. Non si legge `itemref`
   (raro). La provenienza della ricetta salvata dice `adapter: microdata`, `microdata-1`; la regola
   delle pagine con più ricette resta quella del JSON-LD (vale quella che dichiara come indirizzo la
-  pagina, altrimenti `MULTIPLE_RECIPES`). Il lettore ignora script, stili e commenti, e oltre 256
-  livelli di annidamento non scende più: una pagina ostile non lo manda in errore.
+  pagina, altrimenti `MULTIPLE_RECIPES`). Il lettore ignora script, stili e commenti, legge gli
+  attributi come un browser (una virgoletta apre un valore solo dopo `=`, le entità negli indirizzi
+  si decodificano) e oltre 256 livelli di annidamento non scende più: una pagina ostile non lo
+  manda in errore e non lo rallenta oltre il tempo lineare.
 - **Solo titolo e foto.** Se né JSON-LD né microdata hanno una ricetta, si leggono dai metadati
-  della stessa pagina: titolo da `og:title`, poi `twitter:title`, poi `<title>`; immagine da
+  della stessa pagina, con lo stesso lettore HTML (niente da commenti, script o `<svg>`): titolo da
+  `og:title`, poi `twitter:title`, poi `<title>`; immagine da
   `og:image` (anche `secure_url`) o `twitter:image`, solo `https://`; indirizzo canonico come per le
   ricette. Una pagina senza nemmeno il titolo resta «In questa pagina non abbiamo trovato una
   ricetta leggibile». Il titolo si prende com'è, con il nome del sito se c'è: si corregge salvando
@@ -2423,7 +2426,11 @@ documento lasciava aperto è **deciso su delega della proprietaria, 19/12/2026, 
   ritentabile («Abbiamo trovato solo titolo e foto: …», o «solo il titolo» senza immagine). Nel
   resoconto conta come «solo titolo», con il pallino neutro: non è un errore. Titolo e immagine
   restano in una bozza (la bozza «propone un segnalibro», §3.1) che non si apre dalla pagina e non
-  si salva come import: `commit` risponde 422. Una pagina che è già tua o già nel catalogo (stesso
+  si salva come import: `commit` risponde 422. La bozza resta `ready`, non `discarded`, perché
+  così vive 30 giorni come le altre bozze aperte e il segnalibro si può salvare anche tornando al
+  resoconto più tardi; salvato il segnalibro, si chiude. Un'importazione che ha solo elementi
+  «solo titolo» o non importabili non compare in «Da finire», che elenca solo quelle con ricette
+  da rivedere o ancora in corso: il resoconto resta raggiungibile dal suo link. Una pagina che è già tua o già nel catalogo (stesso
   indirizzo canonico) dà «già tua» o «già nel catalogo», come ogni import.
 - **Il segnalibro si salva dalla riga del resoconto** («Salva come segnalibro»), con un campo per il
   titolo: quello trovato, oppure vuoto per un sito che non leggiamo (§3.4) o per una fonte
@@ -2442,7 +2449,8 @@ documento lasciava aperto è **deciso su delega della proprietaria, 19/12/2026, 
   link**: non è un import, quindi non ha un indirizzo canonico (non entra nei doppioni degli import
   né in «Le ultime che hai importato»); il link sta nella provenienza della versione
   (`citedUrl`), passa a ogni versione nuova e la pagina lo mostra in «Fonte e crediti» («Apri la
-  pagina di partenza»). Nello stesso momento il segnalibro si cancella: è completato. «Scrivila
+  pagina di partenza», con `rel="nofollow ugc"`: è un link scelto da chi scrive, non una fonte
+  verificata da noi). Nello stesso momento il segnalibro si cancella: è completato. «Scrivila
   tu» dalla riga del resoconto, senza segnalibro, porta solo il titolo trovato: per avere anche il
   link si salva prima il segnalibro.
 - **Conservazione.** Un segnalibro resta finché lo togli, lo completi o se ne va l'account

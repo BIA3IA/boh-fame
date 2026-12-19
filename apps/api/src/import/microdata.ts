@@ -11,7 +11,7 @@ import type { Json, Obj } from "./jsonld.ts";
 
 export const MICRODATA_ADAPTER_VERSION = "microdata-1";
 
-interface El {
+export interface El {
   tag: string;
   attrs: Map<string, string>;
   children: Array<El | string>;
@@ -53,15 +53,23 @@ function parseAttrs(raw: string): Map<string, string> {
   return attrs;
 }
 
-/** End of a start tag: the first `>` outside quotes. */
+/**
+ * End of a start tag: the first `>` outside a quoted value. As in browsers, a quote opens a value
+ * only right after `=`: an apostrophe in an unquoted value (`data-a=l'olio`) is just a character.
+ */
 function tagEnd(html: string, from: number): number {
   let quote: string | null = null;
+  let afterEquals = false;
   for (let i = from; i < html.length; i++) {
     const ch = html[i]!;
     if (quote) {
       if (ch === quote) quote = null;
-    } else if (ch === '"' || ch === "'") quote = ch;
-    else if (ch === ">") return i;
+      continue;
+    }
+    if (ch === ">") return i;
+    if ((ch === '"' || ch === "'") && afterEquals) quote = ch;
+    if (ch === "=") afterEquals = true;
+    else if (!/\s/.test(ch)) afterEquals = false;
   }
   return -1;
 }
@@ -114,6 +122,9 @@ export function parseHtml(html: string): El {
       continue;
     }
     const close = tagEnd(html, lt + start[0].length);
+    // A tag (or a quoted value) still open at the end of the file is dropped, as browsers do.
+    // Since a quote only opens after `=`, an apostrophe in text or in an unquoted value no
+    // longer gets here; reading on from every `<` instead would be quadratic.
     if (close === -1) break;
     const tag = start[1]!.toLowerCase();
     const rawAttrs = html.slice(lt + start[0].length, close);
@@ -140,12 +151,16 @@ export function parseHtml(html: string): El {
   return root;
 }
 
-/** Text of an element: spaces collapsed as a browser shows them, a line break after each block. */
-function textOf(el: El): string {
+/**
+ * Text of an element: spaces collapsed as a browser shows them, a line break after each block.
+ * Entities stay as written (the reader decodes them once); a stray `<` or `>` in the text is
+ * escaped, so it is not taken for a tag later («Forno a < 180 gradi»).
+ */
+export function textOf(el: El): string {
   const out: string[] = [];
   const walk = (node: El | string) => {
     if (typeof node === "string") {
-      out.push(node.replace(/\s+/g, " "));
+      out.push(node.replace(/\s+/g, " ").replace(/</g, "&lt;").replace(/>/g, "&gt;"));
       return;
     }
     if (node.tag === "br") {
@@ -195,7 +210,11 @@ function readItem(item: El, depth: number): Obj {
       const names = words(child.attrs.get("itemprop"));
       if (names.length) {
         const value = valueOf(child, depth);
-        for (const name of names) props.set(name, [...(props.get(name) ?? []), value]);
+        for (const name of names) {
+          const values = props.get(name);
+          if (values) values.push(value);
+          else props.set(name, [value]);
+        }
       }
       // A nested item's properties are its own.
       if (!isItem(child)) visit(child);
