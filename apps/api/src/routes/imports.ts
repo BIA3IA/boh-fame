@@ -350,8 +350,8 @@ export const importRoutes = new Hono<AppEnv>()
         for (const r of rows) if (r.url && r.owner !== session.principalId) published.set(r.url, r.id);
       }
       // Each link counts once against the hourly budget (spec §23.6); a replayed request does not.
-      // Repeats are never read, so they do not count.
-      enforceLimit(c, LIMITS.importUrls, Math.max(firsts.length, 1));
+      // Only pages that will be read count: not repeats, lines refused here, or pages already public.
+      enforceLimit(c, LIMITS.importUrls, Math.max(linkable.filter((u) => !published.has(u)).length, 1));
 
       const batchId = await db.transaction(async (tx) => {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`imports:${session.principalId}`}))`);
