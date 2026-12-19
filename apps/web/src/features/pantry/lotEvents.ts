@@ -1,4 +1,5 @@
 import type { DiscardReason, LotLastEvent } from "@boh/contracts";
+import { authorLabel } from "../houses/data.ts";
 import { qtyLabel } from "../pricing/format.ts";
 
 export const REASON_LABEL: Record<DiscardReason, string> = {
@@ -23,8 +24,9 @@ export function dayLabel(at: string, now = new Date()): string {
  */
 export function lastEventLabel(e: LotLastEvent, now = new Date()): string {
   const when = dayLabel(e.at, now);
-  const what = e.type === "finished" ? `Finito ${when}` : e.quantity ? `Buttati ${qtyLabel(e.quantity)} ${when}` : `Buttato ${when}`;
+  const one = e.quantity !== null && Number(e.quantity.value) === 1;
+  const what = e.type === "finished" ? `Finito ${when}` : e.quantity ? `${one ? "Buttato" : "Buttati"} ${qtyLabel(e.quantity)} ${when}` : `Buttato ${when}`;
   const why = e.reason ? REASON_LABEL[e.reason].toLowerCase() : null;
-  const who = e.byName;
+  const who = e.by ? authorLabel(e.by) : null;
   return [what, why, who].filter(Boolean).join(" · ");
 }

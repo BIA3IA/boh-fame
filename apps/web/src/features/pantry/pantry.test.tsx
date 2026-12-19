@@ -41,7 +41,7 @@ function pantry(lots: PantryLot[]): PantryDetail {
 }
 
 /** The API double: what the pantry page asks, and the events it sends. */
-function renderPantry(initial: PantryDetail, apply: (body: Record<string, unknown>, current: PantryDetail) => PantryDetail) {
+function renderPantry(initial: PantryDetail, apply: (body: Record<string, unknown>, current: PantryDetail) => PantryDetail | null) {
   let current = initial;
   const sent: Array<Record<string, unknown>> = [];
   vi.stubGlobal(
@@ -56,7 +56,10 @@ function renderPantry(initial: PantryDetail, apply: (body: Record<string, unknow
       if (url.endsWith(`/pantries/${PANTRY}/inventory-events`) && method === "POST") {
         const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
         sent.push(body);
-        current = apply(body, current);
+        const next = apply(body, current);
+        // null: the lot is gone meanwhile (another phone, another member).
+        if (!next) return json({ error: { code: "NOT_FOUND", message: "Non trovato." } }, 404);
+        current = next;
         return json({ eventId: id(900), operationId: body.operationId, replayed: false, pantry: current, notSubtracted: [] }, 201);
       }
       return json({ items: [] });
@@ -80,7 +83,7 @@ describe("«Finito» and «Buttato» on a lot (frigo.md §4.3)", () => {
     const burro = lot(1, "burro");
     const sent = renderPantry(pantry([burro, lot(2, "spaghetti", { quantity: { value: "500", unit: "g" } })]), (_b, p) => ({
       ...p,
-      lots: p.lots.map((l) => (l.id === burro.id ? { ...l, quantityState: "absent", quantity: null, version: 1, lastEvent: { type: "finished", at: new Date().toISOString(), byMe: true, byName: null, reason: null, quantity: null } } : l)),
+      lots: p.lots.map((l) => (l.id === burro.id ? { ...l, quantityState: "absent", quantity: null, version: 1, lastEvent: { type: "finished", at: new Date().toISOString(), byMe: true, by: null, reason: null, quantity: null } } : l)),
     }));
     await userEvent.click(await screen.findByRole("button", { name: "Finito: burro" }, SLOW));
 
@@ -136,6 +139,15 @@ describe("«Finito» and «Buttato» on a lot (frigo.md §4.3)", () => {
     expect(sent[0]).toMatchObject({ type: "discarded", adjustments: [{ lotId: basilico.id, quantity: null, reason: null }] });
   });
 
+  it("a «Finito» the server refuses is said, not swallowed, and the focus lands on what was said", async () => {
+    const burro = lot(1, "burro");
+    renderPantry(pantry([burro]), () => null);
+    await userEvent.click(await screen.findByRole("button", { name: "Finito: burro" }, SLOW));
+    const status = await screen.findByRole("status");
+    await vi.waitFor(() => expect(status).toHaveTextContent("Non abbiamo segnato finito burro."));
+    expect(status).toHaveFocus();
+  });
+
   it("removing a lot is in the correction, not next to «Buttato»", async () => {
     renderPantry(pantry([lot(1, "burro")]), (_b, p) => p);
     await screen.findByRole("button", { name: "Finito: burro" }, SLOW);
@@ -146,13 +158,17 @@ describe("«Finito» and «Buttato» on a lot (frigo.md §4.3)", () => {
 });
 
 describe("the latest event in words", () => {
-  const at = (iso: string) => ({ at: iso, byMe: false, byName: null, reason: null, quantity: null });
+  const at = (iso: string) => ({ at: iso, byMe: false, by: null, reason: null, quantity: null });
   const now = new Date("2026-12-19T18:00:00");
   it("says what, when, why and, in a house, who", () => {
     expect(lastEventLabel({ type: "finished", ...at(new Date("2026-12-19T08:00:00").toISOString()) }, now)).toBe("Finito oggi");
     expect(lastEventLabel({ type: "discarded", ...at(new Date("2026-12-18T21:00:00").toISOString()), reason: "spoiled", quantity: { value: "200", unit: "g" } }, now)).toBe(
       "Buttati 200 g ieri · andato a male",
     );
-    expect(lastEventLabel({ type: "finished", ...at(new Date("2026-12-17T12:00:00").toISOString()), byName: "Marco" }, now)).toBe("Finito il 17 dic · Marco");
+    expect(lastEventLabel({ type: "finished", ...at(new Date("2026-12-17T12:00:00").toISOString()), by: { name: "Marco", inHouse: true } }, now)).toBe("Finito il 17 dic · Marco");
+    expect(lastEventLabel({ type: "finished", ...at(new Date("2026-12-17T12:00:00").toISOString()), by: { name: "Marco", inHouse: false } }, now)).toBe(
+      "Finito il 17 dic · Marco (non è più in casa)",
+    );
+    expect(lastEventLabel({ type: "discarded", ...at(new Date("2026-12-19T08:00:00").toISOString()), quantity: { value: "1", unit: "piece" } }, now)).toMatch(/^Buttato 1 /);
   });
 });

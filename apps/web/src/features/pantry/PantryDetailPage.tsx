@@ -1,7 +1,7 @@
 import type { IngredientRef, LotQuantityState, PantryDetail, PantryLot, PantrySummary, Unit } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { IngredientPicker } from "../../components/ingredients/IngredientPicker.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
@@ -407,7 +407,14 @@ function PantrySettings({ pantry }: { pantry: PantryDetail }) {
 function PantryDetailPageContent() {
   const { pantryId = "" } = useParams();
   // The last «Finito» or «Buttato», said once in words; the list itself moves the row.
-  const [said, setSaid] = useState("");
+  // The tapped button goes away with its row, so the focus comes here (not to the page top),
+  // and a counter makes the same words twice a new announcement.
+  const [said, setSaid] = useState({ text: "", n: 0 });
+  const saidRef = useRef<HTMLParagraphElement>(null);
+  const say = useCallback((text: string) => setSaid((cur) => ({ text, n: cur.n + 1 })), []);
+  useEffect(() => {
+    if (said.n > 0) saidRef.current?.focus();
+  }, [said.n]);
   // A house pantry follows the others every 15 s while the tab is visible (§10.2).
   const pantry = useQuery({ ...pantryDetailQuery(pantryId), refetchInterval: housePoll(PANTRY_POLL_MS), refetchIntervalInBackground: false });
   const [activePantry, setActivePantry] = usePreference("pantryId");
@@ -472,8 +479,8 @@ function PantryDetailPageContent() {
             <h2 id="lots-title" className={styles.cardTitle}>
               In dispensa <span className={styles.count}>{lots.length}</span>
             </h2>
-            <p role="status" className={styles.said}>
-              {said}
+            <p role="status" ref={saidRef} tabIndex={-1} className={styles.said}>
+              <span key={said.n}>{said.text}</span>
             </p>
           </div>
           {lots.length === 0 && finished.length > 0 ? (
@@ -487,7 +494,7 @@ function PantryDetailPageContent() {
           ) : (
             <ul className={styles.lots}>
               {lots.map((l) => (
-                <LotRow key={`${l.id}-${l.version}`} pantryId={p.id} lot={l} onEvent={setSaid} />
+                <LotRow key={`${l.id}-${l.version}`} pantryId={p.id} lot={l} onEvent={say} />
               ))}
             </ul>
           )}
@@ -496,7 +503,7 @@ function PantryDetailPageContent() {
               <summary>Finiti ({finished.length})</summary>
               <ul className={styles.lots}>
                 {finished.map((l) => (
-                  <LotRow key={`${l.id}-${l.version}`} pantryId={p.id} lot={l} onEvent={setSaid} />
+                  <LotRow key={`${l.id}-${l.version}`} pantryId={p.id} lot={l} onEvent={say} />
                 ))}
               </ul>
             </details>

@@ -41,8 +41,11 @@ export const LotLastEvent = z.object({
   at: Timestamp,
   /** The caller did it. */
   byMe: z.boolean(),
-  /** For a house pantry, the name the other member uses in the house; null otherwise. */
-  byName: z.string().nullable(),
+  /**
+   * In a house pantry, someone else: the name they use in the house (null once
+   * the account is gone), and whether they are still in it. Null otherwise.
+   */
+  by: z.object({ name: z.string().nullable(), inHouse: z.boolean() }).nullable(),
   reason: DiscardReason.nullable(),
   /** Part of the lot thrown away; null when the whole lot went. */
   quantity: Quantity.nullable(),

@@ -2520,11 +2520,14 @@ correzione registrata, e i tocchi sulla dispensa. Dove il codice si scosta dal d
   «Togli dalla dispensa».
 - **L'ultimo evento si vede sul lotto** finché il lotto è come l'evento l'ha lasciato (stessa
   versione): «Finito oggi», «Buttati 200 g ieri · andato a male», e in una casa il nome che l'altra
-  persona usa in quella casa («Finito il 17 dic · Marco», §8.3). Le correzioni non si mostrano:
-  quello che vedi è già la correzione.
+  persona usa in quella casa («Finito il 17 dic · Marco», §8.3), con «(non è più in casa)» se è
+  uscita (`condivisione.md` §6.2). Le correzioni non si mostrano: quello che vedi è già la
+  correzione. Si leggono solo gli ultimi 200 Finito e Buttato della dispensa: un lotto finito da
+  più tempo resta tra i «Finiti» con la sola parola «Finito».
 - **I lotti finiti non contano nel limite di 300** per dispensa (A.1), già da ora: con «Finito» i
-  lotti assenti diventano la norma. Se il deploy torna alla release precedente, quella li conta
-  ancora.
+  lotti assenti diventano la norma. Finché il passo 2 non riusa i lotti assenti, un tetto di 2000
+  righe per dispensa, finiti compresi, evita che crescano senza fine: oltre, si tolgono dai
+  «Finiti». Se il deploy torna alla release precedente, quella conta di nuovo tutti i lotti nei 300.
 - **Il ritmo non c'è ancora**: gli eventi `discarded` hanno già il loro motivo e la quantità
   buttata nel risultato, così il passo 5 non li confonderà con un consumo.
 

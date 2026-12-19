@@ -58,7 +58,7 @@ describe("«Finito» (frigo.md §4.3)", () => {
     const done = after.lots.find((l) => l.id === lot.id)!;
     expect(done.quantityState).toBe("absent");
     expect(done.quantity).toBeNull();
-    expect(done.lastEvent).toMatchObject({ type: "finished", byMe: true, byName: null, reason: null, quantity: null });
+    expect(done.lastEvent).toMatchObject({ type: "finished", byMe: true, by: null, reason: null, quantity: null });
     // Only that lot: the other one of the same ingredient is still there.
     expect(lotOf(after, latte, "present_unknown").lastEvent).toBeNull();
 
@@ -102,14 +102,22 @@ describe("«Finito» (frigo.md §4.3)", () => {
       sql`insert into pantry_lots (pantry_id, ingredient_id, quantity_state) select ${p.id}, ${burro}, 'present_unknown' from generate_series(1, 297)`,
     );
     expect((await a.req("POST", `/pantries/${p.id}/lots`, { ingredientId: burro, quantityState: "present_unknown" })).status).toBe(409);
+    // Finished lots stay as history, but under a hard cap of 2000 rows.
+    await ctx.db.execute(sql`update pantry_lots set quantity_state = 'absent' where pantry_id = ${p.id}`);
+    await ctx.db.execute(
+      sql`insert into pantry_lots (pantry_id, ingredient_id, quantity_state) select ${p.id}, ${burro}, 'absent' from generate_series(1, 1401)`,
+    );
+    const full = await a.req("POST", `/pantries/${p.id}/lots`, { ingredientId: burro, quantityState: "present_unknown" });
+    expect(full.status).toBe(409);
+    expect(full.json.error.message).toMatch(/Finiti/);
   });
 });
 
 describe("«Buttato» (frigo.md §4.3)", () => {
   it("a part, then the rest: never below zero, with the reason; the part shows as the latest event", async () => {
     const a = await ctx.account();
-    const panna = await ingredientId(a, "latte intero");
-    const p = await pantryWith(a, [{ ingredientId: panna, quantityState: "known", quantity: { value: "0.5", unit: "l" } }]);
+    const latte = await ingredientId(a, "latte intero");
+    const p = await pantryWith(a, [{ ingredientId: latte, quantityState: "known", quantity: { value: "0.5", unit: "l" } }]);
     const lot = p.lots[0]!;
 
     const part = await a.req("POST", `/pantries/${p.id}/inventory-events`, {
@@ -125,7 +133,7 @@ describe("«Buttato» (frigo.md §4.3)", () => {
     const body = { operationId: op(), type: "discarded", adjustments: [{ lotId: lot.id, quantity: { value: "0.4", unit: "l" } }] };
     const all = await Promise.all([1, 2].map(() => a.req("POST", `/pantries/${p.id}/inventory-events`, body)));
     expect(all.map((r) => r.status).sort()).toEqual([200, 201]);
-    for (const r of all) expect((r.json as InventoryEventResult).notSubtracted).toEqual([{ ingredientId: panna, quantity: { value: "100", unit: "ml" } }]);
+    for (const r of all) expect((r.json as InventoryEventResult).notSubtracted).toEqual([{ ingredientId: latte, quantity: { value: "100", unit: "ml" } }]);
     const gone = (all[0]!.json as InventoryEventResult).pantry.lots[0]!;
     expect(gone.quantityState).toBe("absent");
     expect(gone.lastEvent).toMatchObject({ type: "discarded", reason: null, quantity: null });
@@ -219,6 +227,9 @@ describe("the correction is a recorded fact (frigo.md §4.3, A.2)", () => {
     expect((await a.req("PATCH", `/pantries/${p.id}/lots/${lot.id}`, patch)).status).toBe(200); // the same desired state again
     const dateOnly = await a.req("PATCH", `/pantries/${p.id}/lots/${lot.id}`, { ...patch, expectedVersion: lot.version + 1, expiresOn: "2030-01-31" });
     expect(dateOnly.status).toBe(200);
+    // The same amount in another unit is not a correction either.
+    const unitOnly = await a.req("PATCH", `/pantries/${p.id}/lots/${lot.id}`, { ...patch, expectedVersion: lot.version + 2, expiresOn: "2030-01-31", quantity: { value: "0.1", unit: "kg" } });
+    expect(unitOnly.status).toBe(200);
     events = await eventsOf(p.id);
     expect(events.filter((e) => e.type === "correction")).toHaveLength(2);
     expect(events.at(-1)!.adjustments).toEqual([
@@ -236,7 +247,7 @@ describe("the correction is a recorded fact (frigo.md §4.3, A.2)", () => {
     expect((await a.req("DELETE", `/pantries/${p.id}/lots/${lot.id}`)).status).toBe(404);
     const last = (await eventsOf(p.id)).at(-1)!;
     expect(last.type).toBe("correction");
-    expect(last.adjustments).toEqual([{ lotId: lot.id, ingredientId: burro, before: { quantityState: "known", quantity: { value: "100", unit: "g" } }, after: null }]);
+    expect(last.adjustments).toEqual([{ lotId: lot.id, ingredientId: burro, before: { quantityState: "known", quantity: { value: "0.1", unit: "kg" } }, after: null }]);
   });
 });
 
@@ -271,10 +282,15 @@ describe("a house pantry (condivisione.md §6.1, frigo.md §8.3)", () => {
     });
     expect(thrown.status).toBe(201);
     // Marco sees it as his; Anna sees Marco's name from the house, nothing from his account.
-    expect(lotOf((thrown.json as InventoryEventResult).pantry, latte).lastEvent).toMatchObject({ byMe: true, byName: null });
+    expect(lotOf((thrown.json as InventoryEventResult).pantry, latte).lastEvent).toMatchObject({ byMe: true, by: null });
     const seen = (await admin.req("GET", `/pantries/${p.id}`)).json as PantryDetail;
-    expect(lotOf(seen, latte).lastEvent).toMatchObject({ type: "finished", byMe: false, byName: "Marco" });
-    expect(lotOf(seen, burro).lastEvent).toMatchObject({ type: "discarded", byMe: false, byName: "Marco", reason: "expired", quantity: { value: "50", unit: "g" } });
+    expect(lotOf(seen, latte).lastEvent).toMatchObject({ type: "finished", byMe: false, by: { name: "Marco", inHouse: true } });
+    expect(lotOf(seen, burro).lastEvent).toMatchObject({ type: "discarded", byMe: false, by: { name: "Marco", inHouse: true }, reason: "expired", quantity: { value: "50", unit: "g" } });
     expect(lotOf(seen, burro).quantity).toEqual({ value: "200", unit: "g" });
+
+    // Marco leaves: his events keep his name, marked as no longer in the house (condivisione.md §6.2).
+    expect((await member.req("POST", `/houses/${house.id}/leave`, {})).status).toBe(200);
+    const later = (await admin.req("GET", `/pantries/${p.id}`)).json as PantryDetail;
+    expect(lotOf(later, latte).lastEvent?.by).toEqual({ name: "Marco", inHouse: false });
   });
 });

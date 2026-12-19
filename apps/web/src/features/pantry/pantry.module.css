@@ -305,17 +305,27 @@
   font-weight: 600;
   cursor: pointer;
   transition:
+    transform var(--dur-fast) var(--ease-out),
     background-color var(--dur-fast) ease,
     border-color var(--dur-fast) ease;
 }
 
-.choice:hover {
+.choice:hover:not(:disabled) {
   border-color: var(--primary);
 }
 
 .choice:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
+}
+
+.choice:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.choice:disabled {
+  cursor: not-allowed;
+  color: var(--text-muted);
 }
 
 .choice[aria-pressed="true"] {

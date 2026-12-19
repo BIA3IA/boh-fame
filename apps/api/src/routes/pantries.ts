@@ -27,6 +27,7 @@ import { withIdempotency } from "../security/idempotency.ts";
 import { requireAccount } from "../security/session.ts";
 import { houseAccess, pantryVisible } from "../houses/access.ts";
 import { readerOf, type Reader } from "../houses/service.ts";
+import { houseNames } from "../lists/service.ts";
 
 type PantryRow = typeof s.pantries.$inferSelect;
 type LotRow = typeof s.pantryLots.$inferSelect;
@@ -110,6 +111,7 @@ const RECENT_EVENTS = 200;
  * The last «Finito» or «Buttato» of each lot, shown while the lot is still as
  * the event left it (same version). Names come from the house, never from the
  * account: only for a house pantry, and only the name used in that house.
+ * Only the newest RECENT_EVENTS are read: an older finished lot shows a plain «Finito».
  */
 async function lastLotEvents(db: Database | Tx, pantry: PantryRow, principalId: string, lots: LotRow[]): Promise<Map<string, LotLastEvent>> {
   const out = new Map<string, LotLastEvent>();
@@ -121,17 +123,8 @@ async function lastLotEvents(db: Database | Tx, pantry: PantryRow, principalId: 
     .where(and(eq(s.inventoryEvents.pantryId, pantry.id), inArray(s.inventoryEvents.type, ["finished", "discarded"])))
     .orderBy(desc(s.inventoryEvents.createdAt), desc(s.inventoryEvents.id))
     .limit(RECENT_EVENTS);
-  const who = new Map<string, string>();
-  if (pantry.houseId) {
-    const ids = [...new Set(events.map((e) => e.by).filter((x): x is string => !!x && x !== principalId))];
-    if (ids.length) {
-      const rows = await db
-        .select({ principalId: s.houseMembers.principalId, name: s.houseMembers.displayName })
-        .from(s.houseMembers)
-        .where(and(eq(s.houseMembers.houseId, pantry.houseId), inArray(s.houseMembers.principalId, ids)));
-      for (const r of rows) who.set(r.principalId, r.name);
-    }
-  }
+  // Names come from the house, in any state: who left is still named (condivisione.md §6.2).
+  const names = pantry.houseId && events.some((e) => e.by !== principalId) ? await houseNames(db, pantry.houseId) : null;
   for (const e of events) {
     for (const t of (e.result as StoredResult).lots ?? []) {
       if (out.has(t.lotId) || version.get(t.lotId) !== t.version) continue;
@@ -139,7 +132,7 @@ async function lastLotEvents(db: Database | Tx, pantry: PantryRow, principalId: 
         type: e.type as LotLastEvent["type"],
         at: e.at.toISOString(),
         byMe: e.by === principalId,
-        byName: e.by && e.by !== principalId ? (who.get(e.by) ?? null) : null,
+        by: names && e.by !== principalId ? (names.get(e.by ?? "") ?? { name: null, inHouse: false }) : null,
         reason: (t.reason as LotLastEvent["reason"]) ?? null,
         quantity: t.partial && t.discarded ? t.discarded : null,
       });
@@ -174,9 +167,14 @@ const snapshot = (l: Pick<LotRow, "quantityState" | "quantity" | "unit">): LotSt
   quantity: l.quantity !== null && l.unit ? { value: dec(l.quantity), unit: l.unit } : null,
 });
 
-const sameSnapshot = (a: LotStateSnapshot, b: LotStateSnapshot) =>
-  a.quantityState === b.quantityState &&
-  (a.quantity === null ? b.quantity === null : b.quantity !== null && a.quantity.unit === b.quantity.unit && new D(a.quantity.value).eq(b.quantity.value));
+/** Same state and the same amount: 250 g and 0,25 kg are not a correction. */
+function sameSnapshot(a: LotStateSnapshot, b: LotStateSnapshot): boolean {
+  if (a.quantityState !== b.quantityState) return false;
+  if (a.quantity === null || b.quantity === null) return a.quantity === b.quantity;
+  const x = toBase(a.quantity);
+  const y = toBase(b.quantity);
+  return x.dimension === y.dimension && x.value.eq(y.value);
+}
 
 const hashOf = (type: string, adjustments: unknown) => createHash("sha256").update(JSON.stringify({ type, adjustments })).digest("hex");
 
@@ -190,12 +188,13 @@ async function insertEvent(
   principalId: string,
   e: { type: (typeof s.inventoryEventType.enumValues)[number]; operationId: string; adjustments: unknown; result: StoredResult | Record<string, unknown> },
 ): Promise<string> {
+  // No ON CONFLICT: a duplicate id is a unique violation and rolls the whole change back,
+  // so an effect is never committed without its event.
   const [row] = await tx
     .insert(s.inventoryEvents)
     .values({ pantryId, type: e.type, operationId: e.operationId, payloadHash: hashOf(e.type, e.adjustments), adjustments: e.adjustments, result: e.result, createdByPrincipalId: principalId })
-    .onConflictDoNothing({ target: [s.inventoryEvents.pantryId, s.inventoryEvents.operationId] })
     .returning({ id: s.inventoryEvents.id });
-  return row?.id ?? "";
+  return row!.id;
 }
 
 /** Lots of the pantry, by id; any other id (another pantry's, a deleted one) answers 404. */
@@ -522,6 +521,9 @@ export const pantryRoutes = new Hono<AppEnv>()
           .from(s.pantryLots)
           .where(and(eq(s.pantryLots.pantryId, id), ne(s.pantryLots.quantityState, "absent")));
         if (n >= 300) throw new AppError(409, "LIMIT_REACHED", "Questa dispensa ha già 300 elementi.");
+        // Finished lots are history, but not without end: a hard cap on every row.
+        const [{ all } = { all: 0 }] = await tx.select({ all: sql<number>`count(*)::int` }).from(s.pantryLots).where(eq(s.pantryLots.pantryId, id));
+        if (all >= 2000) throw new AppError(409, "LIMIT_REACHED", "Questa dispensa ha troppi elementi finiti: togline qualcuno dai Finiti.");
         const [lot] = await tx
           .insert(s.pantryLots)
           .values({

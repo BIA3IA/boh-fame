@@ -1,11 +1,11 @@
 import type { DiscardReason, InventoryEventCreate, InventoryEventResult, PantryLot, Unit } from "@boh/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Trash2 } from "lucide-react";
+import { Check } from "lucide-react";
 import { useId, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Select } from "../../components/ui/Select.tsx";
-import { api } from "../../lib/api.ts";
+import { api, ApiError } from "../../lib/api.ts";
 import { finishOperation, operationId } from "../../lib/operation.ts";
 import { queryKeys } from "../../lib/queries.ts";
 import f from "../forms.module.css";
@@ -23,7 +23,7 @@ const UNIT_DIMENSION: Record<Unit, string> = { mg: "mass", g: "mass", kg: "mass"
  * tab for the same intent on the same version of the lot, and is dropped when
  * the server has it.
  */
-function useLotEvent(pantryId: string, scope: string, onDone: (r: InventoryEventResult) => void) {
+function useLotEvent(pantryId: string, scope: string, onDone: (r: InventoryEventResult) => void, onFail: (message: string) => void) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: EventBody) =>
@@ -34,13 +34,32 @@ function useLotEvent(pantryId: string, scope: string, onDone: (r: InventoryEvent
       void qc.invalidateQueries({ queryKey: queryKeys.quotes });
       onDone(r);
     },
+    onError: (err) => {
+      const code = err instanceof ApiError ? err.code : null;
+      // Already recorded (an answer lost on the way, then something else chosen), or the
+      // lot changed elsewhere: the next intent starts fresh, and the list shows what is true.
+      if (code === "IDEMPOTENCY_CONFLICT" || (err instanceof ApiError && err.status === 404)) {
+        finishOperation(scope);
+        void qc.invalidateQueries({ queryKey: queryKeys.pantry(pantryId) });
+      }
+      onFail(
+        code === "IDEMPOTENCY_CONFLICT"
+          ? "Era già registrato: abbiamo ricaricato la dispensa."
+          : err instanceof ApiError && err.status === 404
+            ? "Questo ingrediente è cambiato o non c'è più: abbiamo ricaricato la dispensa."
+            : (err as Error).message,
+      );
+    },
   });
 }
 
 /** «Finito» on one lot: a single tap, no confirmation; a mistake is corrected from «Finiti». */
 export function FinishedButton({ pantryId, lot, onDone }: { pantryId: string; lot: PantryLot; onDone: (message: string) => void }) {
-  const finish = useLotEvent(pantryId, `pantry-finished:${lot.id}:v${lot.version}`, () =>
-    onDone(`Hai segnato finito: ${lot.ingredient.name}. Lo trovi tra i Finiti, dove puoi correggerlo.`),
+  const finish = useLotEvent(
+    pantryId,
+    `pantry-finished:${lot.id}:v${lot.version}`,
+    () => onDone(`Hai segnato finito: ${lot.ingredient.name}. Lo trovi tra i Finiti, dove puoi correggerlo.`),
+    (message) => onDone(`Non abbiamo segnato finito ${lot.ingredient.name}. ${message}`),
   );
   return (
     <Button
@@ -67,14 +86,20 @@ export function DiscardPanel({ pantryId, lot, onClose, onDone }: { pantryId: str
   const [amount, setAmount] = useState("");
   const [unit, setUnit] = useState<Unit>(lot.quantity?.unit ?? "g");
   const [tried, setTried] = useState(false);
-  const ids = { reason: useId(), how: useId(), amount: useId() };
+  const ids = { reason: useId(), how: useId(), amount: useId(), amountError: useId() };
   const value = parseAmount(amount);
-  const discard = useLotEvent(pantryId, `pantry-discarded:${lot.id}:v${lot.version}`, (r) => {
-    const thrown = part && value ? ` (${qtyLabel({ value, unit })})` : "";
-    const missing = r.notSubtracted.length ? ": era meno di così, ora è finito" : "";
-    onDone(`Buttato: ${lot.ingredient.name}${thrown}${missing}.`);
-    onClose();
-  });
+  const [failed, setFailed] = useState<string | null>(null);
+  const discard = useLotEvent(
+    pantryId,
+    `pantry-discarded:${lot.id}:v${lot.version}`,
+    (r) => {
+      const thrown = part && value ? ` (${qtyLabel({ value, unit })})` : "";
+      const missing = r.notSubtracted.length ? " Ce n'era meno di così: ora è finito." : "";
+      onDone(`Buttato: ${lot.ingredient.name}${thrown}.${missing}`);
+      onClose();
+    },
+    setFailed,
+  );
   const units = lot.quantity ? UNIT_OPTIONS.filter((o) => UNIT_DIMENSION[o.value] === UNIT_DIMENSION[lot.quantity!.unit]) : UNIT_OPTIONS;
 
   return (
@@ -95,7 +120,7 @@ export function DiscardPanel({ pantryId, lot, onClose, onDone }: { pantryId: str
         </legend>
         <div className={styles.choices}>
           {(Object.keys(REASON_LABEL) as DiscardReason[]).map((r) => (
-            <button key={r} type="button" className={styles.choice} aria-pressed={reason === r} onClick={() => setReason((cur) => (cur === r ? null : r))}>
+            <button key={r} type="button" className={styles.choice} aria-pressed={reason === r} disabled={discard.isPending} onClick={() => setReason((cur) => (cur === r ? null : r))}>
               {REASON_LABEL[r]}
             </button>
           ))}
@@ -122,12 +147,23 @@ export function DiscardPanel({ pantryId, lot, onClose, onDone }: { pantryId: str
             <label htmlFor={ids.amount} className={f.label}>
               Quanto ne hai buttato
             </label>
-            <input id={ids.amount} className={f.input} inputMode="decimal" value={amount} aria-invalid={tried && !value} onChange={(e) => setAmount(e.target.value)} placeholder="es. 200" />
+            <input
+              id={ids.amount}
+              className={f.input}
+              inputMode="decimal"
+              value={amount}
+              aria-invalid={tried && !value}
+              aria-describedby={tried && !value ? ids.amountError : undefined}
+              onChange={(e) => setAmount(e.target.value)} placeholder="es. 200" />
           </div>
           <Select label="Unità" value={unit} onChange={(v) => setUnit(v as Unit)} options={units} className={styles.unitField} />
         </div>
       ) : null}
-      {tried && part && !value ? <p className={f.error}>Indica quanto ne hai buttato, ad esempio 200.</p> : null}
+      {tried && part && !value ? (
+        <p id={ids.amountError} className={f.error}>
+          Indica quanto ne hai buttato, ad esempio 200.
+        </p>
+      ) : null}
       <div className={f.actions}>
         <Button type="submit" disabled={discard.isPending}>
           {discard.isPending ? "Butto…" : "Butta via"}
@@ -136,9 +172,9 @@ export function DiscardPanel({ pantryId, lot, onClose, onDone }: { pantryId: str
           Annulla
         </Button>
       </div>
-      {discard.isError ? (
+      {discard.isError && failed ? (
         <p className={f.error} role="alert">
-          {(discard.error as Error).message}
+          {failed}
         </p>
       ) : null}
     </form>
