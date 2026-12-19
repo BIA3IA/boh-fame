@@ -2,6 +2,7 @@ export * as schema from "./schema.ts";
 export { createDb, type Database, type Tx } from "./client.ts";
 export { runMigrations, MIGRATIONS_FOLDER } from "./migrate.ts";
 export { seedRegistry, seedDemo } from "./seed/index.ts";
+export { cleanStepPhotoMarkers } from "./seed/step-markers.ts";
 export { seedProviderMappings, applyProviderMappings, ProviderMappingFile } from "./seed/provider-mappings.ts";
 export type { ProviderRefreshPolicy, RefreshArea } from "./seed/registry.ts";
 export { DEMO_IDS } from "./seed/demo.ts";

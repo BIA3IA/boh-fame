@@ -99,6 +99,7 @@
   "aliases": [
    "burro a temperatura ambiente",
    "burro freddo",
+   "burro freddo di frigo",
    "burro fuso",
    "burro morbido"
   ],
@@ -273,6 +274,8 @@
   "aliases": [
    "grana",
    "grana grattugiato",
+   "grana padano dop",
+   "grana padano dop freddo di frigo",
    "grana padano grattugiato"
   ],
   "allergens": [
@@ -499,6 +502,7 @@
   "name": "cioccolato fondente",
   "dimension": "mass",
   "aliases": [
+   "cioccolato fondente al 60-69%",
    "cioccolato fondente al 70%"
   ],
   "allergens": [],
@@ -1107,6 +1111,12 @@
    "zafferano"
   ],
   "allergens": []
+ },
+ {
+  "key": "zafferano-pistilli",
+  "name": "zafferano in pistilli",
+  "dimension": "mass",
+  "aliases": []
  },
  {
   "key": "zenzero-fresco",

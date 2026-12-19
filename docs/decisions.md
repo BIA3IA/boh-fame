@@ -2456,6 +2456,35 @@ condizione sua nella query.
     cambiano anche le righe che non ne contenevano: togliere una candidata cambia i numeri
     casuali di quelle che la seguono per id.
 
+## I numeri delle foto nei passaggi (19/12/2026)
+
+Alcuni siti numerano le foto del procedimento e lasciano il numero nel testo del passaggio,
+dopo la parola che la foto mostra: «tritate finemente la cipolla 1 . Trasferitela…», «un filo
+d'olio 2 e lasciatela appassire». Importati così, sembravano quantità (segnalato dalla
+proprietaria con una schermata del risotto al pomodoro).
+
+- **Cosa conta come numero di foto** (`packages/domain/src/step-markers.ts`). L'impronta del
+  sito è lo spazio prima della punteggiatura («cipolla 1 .», «mantecato 13 ,»), che nessuno
+  scrive a mano. Un numero seguito da «e»/«o» conta solo se la parola prima non conta o misura
+  («impasto 1 e», «per 1 o 2 minuti» restano). In tutto il procedimento questi numeri devono
+  contare 1, 2, 3…, almeno tre, almeno metà con l'impronta, e ogni numero con l'impronta deve
+  stare nella serie. Se no il procedimento resta com'è: un numero vero perso («vel 1», «Fase 2:»)
+  è peggio di un numero di foto rimasto.
+- **Importazioni nuove:** solo le pagine web (JSON-LD), dall'adapter `jsonld-2`. Le didascalie
+  di TikTok e i passaggi scritti dall'AI non li hanno e non si toccano. L'impronta del contenuto
+  (`sourceContentHash`) resta calcolata sui passaggi come li ha la pagina, numeri compresi: una
+  pagina già importata e non cambiata resta «già importata».
+- **Ricette importate prima, con `jsonld-1`, e le loro bozze ancora da controllare:** le ripulisce
+  il seed di produzione a ogni avvio, e solo quelle (le ricette proprie, le didascalie e le
+  importazioni nuove non vengono lette). Una seconda volta non cambia niente, perché nel testo
+  ripulito non resta nessuna impronta. Il log dice quali versioni e bozze ha cambiato. Le bozze
+  ripulite cambiano versione: una revisione lasciata aperta durante il rilascio riceve un
+  conflitto invece di salvare il testo vecchio.
+- **Eccezione al §19.1 della specifica** («una versione non cambia mai»): il seed riscrive il
+  testo dei passaggi di quelle versioni senza crearne una nuova. È una correzione della nostra
+  importazione, non una modifica di qualcuno; il testo originale resta nell'`extracted` della
+  bozza finché la bozza esiste. L'impronta della versione (`content_hash`) non si ricalcola.
+
 ## Catalogo, passo 2: chi legge stato, proprietario e rimando (19/12/2026, issue #38)
 
 Il passo 2 del §10 di `docs/algoritmi/alimenti.md`: il codice **legge** stato, proprietario e

@@ -2,6 +2,7 @@ import { createDb } from "../client.ts";
 import { removeSampleCatalog, seedCatalog, seedIngredients, seedTags } from "../seed/catalog.ts";
 import { seedDemo, seedRegistry } from "../seed/index.ts";
 import { seedProviderMappings } from "../seed/provider-mappings.ts";
+import { cleanStepPhotoMarkers } from "../seed/step-markers.ts";
 
 /**
  * Without flags this is the production seed (deploy/entrypoint.sh runs `node dist/seed.js` at
@@ -31,7 +32,9 @@ try {
     recipes = `Ricette di prova eliminate: ${removed.recipes} (ruote aggiornate: ${removed.wheelPicks}).`;
   }
   const mappings = await seedProviderMappings(db);
-  console.log(`Ingredienti: ${ingredients}. ${recipes} Associazioni prodotto–ingrediente dei provider: ${mappings}.`);
+  const markers = await cleanStepPhotoMarkers(db);
+  console.log(`Ingredienti: ${ingredients}. ${recipes} Associazioni prodotto–ingrediente dei provider: ${mappings}. Numeri delle foto tolti dai passaggi: ${markers.versionIds.length} versioni, ${markers.draftIds.length} bozze.`);
+  if (markers.versionIds.length || markers.draftIds.length) console.log(`Versioni ripulite: ${markers.versionIds.join(", ") || "nessuna"}. Bozze ripulite: ${markers.draftIds.join(", ") || "nessuna"}.`);
   if (process.env.DEMO_MODE === "true") {
     await seedDemo(db);
     console.log("Registro fonti e dati demo inseriti.");

@@ -10,7 +10,7 @@ import {
   type ReviewNote,
   type StepInput,
 } from "@boh/contracts";
-import { parseIngredientsText, parseIsoDurationMinutes, parseYield } from "@boh/domain";
+import { parseIngredientsText, parseIsoDurationMinutes, parseYield, stripStepPhotoMarkers } from "@boh/domain";
 import type { ExtractedRecipe } from "./jsonld.ts";
 import { CATEGORY_MAP, inferCategory, inferDifficulty, normalizeLabel } from "./tags.ts";
 
@@ -138,10 +138,13 @@ export function buildDraft(x: ExtractedRecipe, origin: DraftOrigin = JSONLD_ORIG
   if (x.ingredients.length > RecipeLimits.ingredientLines)
     notes.push({ field: "ingredients", level: "warning", message: `La pagina ha più di ${RecipeLimits.ingredientLines} ingredienti: abbiamo tenuto i primi.` });
 
-  // Steps: order and sections kept (AC-05).
-  const steps: StepInput[] = x.steps.slice(0, RecipeLimits.steps).map((s) => ({
+  // Steps: order and sections kept (AC-05). Recipe sites leave photo numbers in the text
+  // (step-markers.ts); captions and the AI never do, so only web pages are cleaned.
+  const kept = x.steps.slice(0, RecipeLimits.steps);
+  const texts = origin === JSONLD_ORIGIN ? stripStepPhotoMarkers(kept.map((s) => s.text)) : kept.map((s) => s.text);
+  const steps: StepInput[] = kept.map((s, i) => ({
     section: s.section ? clip(s.section, RecipeLimits.section) : null,
-    text: clip(s.text, RecipeLimits.stepText),
+    text: clip(texts[i]!, RecipeLimits.stepText),
     timerSeconds: null,
   }));
   resolutions.steps = { original: `${x.steps.length} passaggi`, method: origin.methods.steps, status: steps.length ? "confirmed" : "unresolved" };
@@ -220,6 +223,8 @@ export function buildDraft(x: ExtractedRecipe, origin: DraftOrigin = JSONLD_ORIG
 
   // The hash is of what the source says, before our guesses: a better guess later must not
   // look like a change of the source (re-imports of unchanged pages stay «already imported»).
-  const asExtracted: RecipeInput = { ...recipe, difficulty: "unknown", categories: declaredOnly(x.categories) };
+  // Steps as the page has them, photo numbers included: cleaning them is our doing too.
+  const rawSteps = steps.map((st, i) => ({ ...st, text: clip(kept[i]!.text, RecipeLimits.stepText) }));
+  const asExtracted: RecipeInput = { ...recipe, steps: rawSteps, difficulty: "unknown", categories: declaredOnly(x.categories) };
   return { recipe, resolutions, notes, sourceContentHash: createHash("sha256").update(JSON.stringify(asExtracted)).digest("hex") };
 }
