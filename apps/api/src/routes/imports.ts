@@ -580,6 +580,8 @@ export const importRoutes = new Hono<AppEnv>()
               revision: max + 1,
               input,
               principalId: session.principalId,
+              // Saved imports are public: public approved ingredients only (alimenti.md §3.4).
+              publicRecipe: true,
               author: draft.author,
               imageUrl: draft.imageUrl,
               imageAlt: input.title,
@@ -627,6 +629,8 @@ export const importRoutes = new Hono<AppEnv>()
             revision: 1,
             input,
             principalId: session.principalId,
+            // Saved imports are public: public approved ingredients only (alimenti.md §3.4).
+            publicRecipe: true,
             author: draft.author,
             imageUrl: draft.imageUrl,
             imageAlt: input.title,

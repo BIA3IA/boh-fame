@@ -104,15 +104,22 @@ export function CatalogPage() {
   const searchId = useId();
   const resultsRef = useRef<HTMLHeadingElement>(null);
 
-  const update = (next: CatalogFilters) => setParams(writeFilters(next), { replace: true });
+  // The page stays where it is (on a phone the filters sit above the results), but on a wide
+  // screen the sidebar is sticky: a filter ticked far down the list brings the results back
+  // to their first card instead of leaving you among the last ones.
+  const update = (next: CatalogFilters) => {
+    setParams(writeFilters(next), { replace: true, preventScrollReset: true });
+    const results = resultsRef.current?.parentElement;
+    if (results && results.getBoundingClientRect().top < 0) results.scrollIntoView({ block: "start" });
+  };
 
   // A preset in the URL is translated once into explicit filters (spec §13.1).
   useEffect(() => {
-    if (params.has("preset")) setParams(writeFilters(filters), { replace: true });
+    if (params.has("preset")) setParams(writeFilters(filters), { replace: true, preventScrollReset: true });
   }, [params, filters, setParams]);
 
   useEffect(() => {
-    if (q !== filters.q) setParams(writeFilters({ ...filters, q }), { replace: true });
+    if (q !== filters.q) setParams(writeFilters({ ...filters, q }), { replace: true, preventScrollReset: true });
   }, [q, filters, setParams]);
 
   // "Le mie ricette" is an account's: a guest's ?mie=1 shows the public catalog.

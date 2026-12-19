@@ -1,5 +1,5 @@
 import { ManualContextCreate, ManualPriceCreate, ProductQuery, type ManualPriceResult, type SalesContext } from "@boh/contracts";
-import { schema as s, type Tx } from "@boh/db";
+import { ingredientOrMergedInto, loadEffectiveIngredients, loadPublicIngredientsByKey, schema as s, type Tx } from "@boh/db";
 import { zonedDate, zonedStartOfDay } from "@boh/domain";
 import { and, asc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
@@ -112,9 +112,12 @@ export const priceRoutes = new Hono<AppEnv>()
     if (!ctx) throw notFound();
     const filters: SQL[] = [productVisible(principalId, ctx.ctx.dataMode === "demo")];
     if (ingredientId) {
+      // The ingredient as the caller sees it: a merged one is its target, with the matches left
+      // on what was merged into it; someone else's private one finds nothing (alimenti.md §3.4, §3.6).
+      const target = (await loadEffectiveIngredients(db, [ingredientId], principalId)).get(ingredientId);
       filters.push(sql`exists (select 1 from ${s.productMatches} where ${and(
         eq(s.productMatches.productId, s.products.id),
-        eq(s.productMatches.ingredientId, ingredientId),
+        target ? ingredientOrMergedInto(s.productMatches.ingredientId, [target.id]) : sql`false`,
         eq(s.productMatches.status, "approved"),
         matchVisible(principalId),
       )})`);
@@ -173,7 +176,8 @@ export const priceRoutes = new Hono<AppEnv>()
           product = p;
         } else {
           const np = body.newProduct!;
-          const [ing] = await tx.select({ id: s.ingredients.id }).from(s.ingredients).where(eq(s.ingredients.id, np.ingredientId));
+          // Matched to what the ingredient reads as for the caller (alimenti.md §3.4, §3.6).
+          const ing = (await loadEffectiveIngredients(tx, [np.ingredientId], session.principalId)).get(np.ingredientId);
           if (!ing) throw new AppError(422, "VALIDATION_FAILED", "Ingrediente sconosciuto.", { fieldErrors: { "newProduct.ingredientId": ["Sconosciuto"] } });
           const usable = np.usableQuantity ?? np.packageQuantity;
           const [p] = await tx
@@ -198,7 +202,7 @@ export const priceRoutes = new Hono<AppEnv>()
           product = p!;
           await tx.insert(s.productMatches).values({
             productId: product.id,
-            ingredientId: np.ingredientId,
+            ingredientId: ing.id,
             status: "approved",
             scope: "private",
             ownerPrincipalId: session.principalId,
@@ -234,12 +238,13 @@ export const priceRoutes = new Hono<AppEnv>()
   /** Common basics for the pantry quick-add (spec §10.3). Selections start off in the UI. */
   .get("/ingredients/basics", async (c) => {
     const keys = ["sale-fino", "pepe-nero", "olio-evo", "aceto-vino", "farina-00", "zucchero", "burro", "uovo", "latte-intero", "aglio", "cipolla", "parmigiano"];
-    const rows = await c
-      .get("deps")
-      .db.select({ id: s.ingredients.id, name: s.ingredients.canonicalName, key: s.ingredients.key })
-      .from(s.ingredients)
-      .where(inArray(s.ingredients.key, keys));
-    rows.sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key));
+    // Public approved ones only, a merged key as the one it went into (alimenti.md §3.6).
+    const byKey = await loadPublicIngredientsByKey(c.get("deps").db, keys);
+    const items: Array<{ id: string; name: string }> = [];
+    for (const key of keys) {
+      const i = byKey.get(key);
+      if (i && !items.some((x) => x.id === i.id)) items.push({ id: i.id, name: i.canonicalName });
+    }
     c.header("Cache-Control", "public, max-age=300");
-    return c.json({ items: rows.map(({ id, name }) => ({ id, name })) });
+    return c.json({ items });
   });

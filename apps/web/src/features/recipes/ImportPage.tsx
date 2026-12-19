@@ -519,7 +519,8 @@ function ImportPageContent() {
     qc.setQueryData(queryKeys.importBatch(b.id), b);
     void qc.invalidateQueries({ queryKey: queryKeys.imports, exact: true });
     void qc.invalidateQueries({ queryKey: queryKeys.me });
-    setParams({ lotto: b.id });
+    // The progress is scrolled into view below: the router must not reset to the top.
+    setParams({ lotto: b.id }, { preventScrollReset: true });
     requestAnimationFrame(() => {
       progressRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       progressRef.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });

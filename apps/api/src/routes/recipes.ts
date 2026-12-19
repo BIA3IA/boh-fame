@@ -22,7 +22,7 @@ import {
   type Step,
 } from "@boh/contracts";
 import { recipeTitleKey } from "@boh/domain";
-import { publicRecipeSql, recipeVisibleTo, resolveIngredientNames, saveRecipeVersion, schema as s, slugify, suggestIngredients, type Database, type Tx } from "@boh/db";
+import { effectiveIngredients, publicRecipeSql, recipeVisibleTo, resolveIngredientNames, saveRecipeVersion, schema as s, slugify, suggestIngredients, type Database, type Tx } from "@boh/db";
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { dietaryChecks, dietaryConstraintsOf } from "../dietary/service.ts";
@@ -149,7 +149,7 @@ export async function loadExtras(db: Database, rows: BaseRow[], principalId: str
       .where(and(eq(s.favorites.principalId, principalId), inArray(s.favorites.recipeId, rows.map((r) => r.id))));
     for (const f of favRows) favorites.add(f.recipeId);
     const profile = await dietaryConstraintsOf(db, principalId);
-    if (profile) dietary = await dietaryChecks(db, versionIds, profile);
+    if (profile) dietary = await dietaryChecks(db, versionIds, profile, principalId);
   }
   return { tags, counts, favorites, dietary };
 }
@@ -255,6 +255,7 @@ export async function loadDetail(db: Database, id: string, principalId: string |
   const summary = toSummary(row, extras, principalId);
   const perms = row.permissions as SourcePermissions;
 
+  const eff = effectiveIngredients(principalId);
   const [versions, current, lines, steps] = await Promise.all([
     db
       .select({ id: s.recipeVersions.id, revision: s.recipeVersions.revision, createdAt: s.recipeVersions.createdAt })
@@ -266,23 +267,26 @@ export async function loadDetail(db: Database, id: string, principalId: string |
       .from(s.recipeVersions)
       .innerJoin(s.recipes, eq(s.recipes.currentVersionId, s.recipeVersions.id))
       .where(eq(s.recipes.id, id)),
+    // Each line's ingredient as the reader sees it: a merged one as its target, someone else's
+    // private one, or a broken redirect, as no ingredient (alimenti.md §3.4, §3.6).
     db
-      .select({ line: s.recipeIngredients, ingredientName: s.ingredients.canonicalName })
+      .select({ line: s.recipeIngredients, ingredientId: eff.id, ingredientName: eff.canonicalName })
       .from(s.recipeIngredients)
-      .leftJoin(s.ingredients, eq(s.ingredients.id, s.recipeIngredients.ingredientId))
+      .leftJoin(eff, eq(eff.sourceId, s.recipeIngredients.ingredientId))
       .where(eq(s.recipeIngredients.recipeVersionId, row.versionId))
       .orderBy(asc(s.recipeIngredients.position)),
     db.select().from(s.recipeSteps).where(eq(s.recipeSteps.recipeVersionId, row.versionId)).orderBy(asc(s.recipeSteps.position)),
   ]);
 
-  const ingredients: IngredientLine[] = lines.map(({ line: l, ingredientName }) => ({
+  const ingredients: IngredientLine[] = lines.map(({ line: l, ingredientId, ingredientName }) => ({
     id: l.id,
     position: l.position,
     rawText: l.rawText,
     section: l.section,
     name: l.name,
-    ingredient: l.ingredientId && ingredientName ? { id: l.ingredientId, name: ingredientName } : null,
-    resolutionStatus: l.resolutionStatus,
+    ingredient: ingredientId && ingredientName ? { id: ingredientId, name: ingredientName } : null,
+    // A match the reader can't see is no match for them: the line is unrecognised.
+    resolutionStatus: l.ingredientId && !ingredientId ? "unresolved" : l.resolutionStatus,
     quantityKind: l.quantityKind,
     quantityMin: dec(l.quantityMin),
     quantityMax: dec(l.quantityMax),
@@ -475,6 +479,7 @@ export const recipeRoutes = new Hono<AppEnv>()
           revision: 1,
           input,
           principalId: session.principalId,
+          publicRecipe: isPublicVisibility(visibility),
           provenance: bookmark ? { kind: "manual", citedUrl: bookmark.url } : { kind: "manual" },
         });
         if (bookmark) await tx.delete(s.recipeBookmarks).where(eq(s.recipeBookmarks.id, bookmark.id));
@@ -527,6 +532,7 @@ export const recipeRoutes = new Hono<AppEnv>()
         revision: max + 1,
         input,
         principalId: session.principalId,
+        publicRecipe: isPublicVisibility(visibility),
         provenance: cited?.url ? { kind: "manual", citedUrl: cited.url } : { kind: "manual" },
       });
     });
@@ -611,8 +617,10 @@ export const recipeRoutes = new Hono<AppEnv>()
   })
   .get("/ingredients/suggest", async (c) => {
     const q = (c.req.query("q") ?? "").slice(0, 80);
-    const items = await suggestIngredients(c.get("deps").db, q);
+    const items = await suggestIngredients(c.get("deps").db, q, accountIdOf(c));
+    // The answer depends on the account (its private ingredients): never reused across sessions.
     c.header("Cache-Control", "private, max-age=60");
+    c.header("Vary", "Cookie");
     return c.json({ items });
   })
   .post("/ingredients/resolve", async (c) => {
