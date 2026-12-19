@@ -2612,17 +2612,25 @@ proprietaria, 19/12/2026, si può cambiare**:
   candidati e nessuno scelto. Ricerca approssimata: *media*, si chiede con il primo candidato
   proposto. Nulla: riga non riconosciuta, senza domanda. *Certa* è solo la scelta di una persona.
 - **La ricerca approssimata** prende il punteggio migliore fra lettere (distanza con gli scambi)
-  e parole in comune (un refuso ogni cinque lettere, nessuno sotto le cinque), soglia 0,8, al
-  massimo tre candidati. La soglia è fissata sul corpus di sviluppo: passano «zuchine»,
+  e parole in comune (un refuso ogni cinque lettere), soglia 0,8, al massimo tre candidati. Le
+  parole di cinque lettere o meno non hanno refusi: «penna» non è «panna», «pesci» non è «pesca». La soglia è fissata sul corpus di sviluppo: passano «zuchine»,
   «parmiggiano», «pattate»; non passano «pesche» (pesce), «tonno fresco» (tonno sott'olio),
   «farina di riso» (di mais).
+- **Gli scopi** (§6.1): uno scopo in fondo al nome va nella nota. Solo quelli di un elenco chiuso
+  (cuocere, friggere, ungere, la teglia, lo stampo, la spianatoia, una parte della ricetta come
+  l'impasto, il ripieno, il sugo) lasciano l'abbinamento sicuro. Gli altri («per decorare», «per la
+  glassa», «per tramezzini») possono voler dire un altro prodotto (zucchero a velo, pane in
+  cassetta): l'alimento è proposto e si chiede. Uno scopo davanti («Per servire parmigiano») va
+  nella nota allo stesso modo.
 - **Parole neutre** (§4.1), oltre a quelle del documento: sgocciolato, sbriciolato, caldo, fuso,
   morbido, ammorbidito, lavato, mondato, pulito, a dadini, a rondelle, a pezzetti. Restano fuori
   tritato, grattugiato, secco, fresco, intero: cambiano cosa si compra. Le parole tolte vanno nella
   nota della riga.
-- **Righe che non sono alimenti**: titoli senza due punti («Ingredienti per 4 persone»), «per
-  servire», «per decorare» senza quantità, attrezzi («1 teglia da 24 cm», «carta forno»). Non si
-  abbinano e non chiedono.
+- **Righe che non sono alimenti**: titoli senza due punti («Ingredienti per 4 persone», «Per la
+  crema»), «per servire», «per decorare» senza altro, righe che cominciano con un attrezzo («1
+  teglia da 24 cm», «carta forno»). Non si abbinano e non chiedono. Un attrezzo o una misura dentro
+  una riga di cibo non la toglie: «burro per la teglia» è burro, «2 cm di zenzero» è zenzero (con
+  «cm» come unità, come «filetti»).
 - **Righe doppie** (§6.1): «olio, sale e pepe q.b.» e «sale + pepe» si dividono solo se ogni parte
   è un alimento del catalogo e la riga non ha una quantità; con una quantità («200 g di pasta e
   fagioli» con le parti note) si chiede, con le parti come candidati. **L'API non salva ancora le
@@ -2638,8 +2646,14 @@ proprietaria, 19/12/2026, si può cambiare**:
   nominano un allergene che il candidato non ha, né certo né come traccia, si chiede sempre, anche
   per una riga facoltativa, e non si propone nessun candidato; l'API restituisce il candidato
   scartato fra quelli da scegliere, mai già scelto. Una riga che si dice «senza glutine», «senza
-  lattosio» e simili chiede sempre: solo chi cucina può scegliere l'alimento giusto, e oggi il
-  catalogo non ce l'ha.
+  latte», «senza uova» o «senza solfiti» chiede sempre, anche se facoltativa: solo chi cucina può
+  scegliere l'alimento giusto, e oggi il catalogo non ce l'ha. «Senza lattosio» invece non è una
+  dichiarazione d'assenza: il latte senza lattosio è latte (decisione 5), e la riga non chiede per
+  questo.
+- **Solo le parole che nominano un allergene fanno chiedere.** Le parole delle tracce («olio di
+  semi», «dado», «l'acqua di cottura della pasta») restano negli allergeni della riga (§7.1), come
+  «può contenere», ma non fanno scattare l'avviso: sono abitudini di produzione, non un altro
+  alimento. Così «sale per l'acqua della pasta» resta sale, con la traccia di glutine.
 - **`allergensInName` corretta** (§7.1):
   - **«senza X» non toglie più niente.** «Pasta senza glutine» non riconosciuta porta il glutine.
     Questo cambia una riga della decisione «Allergie e cibi che non mangi»: una riga non
@@ -2649,7 +2663,7 @@ proprietaria, 19/12/2026, si può cambiare**:
   - **Falsi allarmi tolti**: «panetto» (il pane è una parola intera: pane, pani, panini,
     panettone, pangrattato e simili), «noci di burro», «pesche noci», «farina di nocciole» (e di
     noci, mandorle, pistacchi, legumi e semi: portano il loro allergene, non il glutine), «l'acqua
-    della pasta» e «l'acqua di cottura della pasta».
+    della pasta» e «l'acqua di cottura della pasta» (che però portano il glutine come traccia).
   - **Parole composte**: pasta sfoglia, brisée e frolla (latte; la frolla anche uova), pesto
     (latte, frutta a guscio), focaccia, taralli, friselle, avena (glutine), besciamella (glutine e latte).
   - **Tracce dalle parole**, con le stesse abitudini del seed: zucchero a velo, lievito per dolci e
@@ -2658,7 +2672,12 @@ proprietaria, 19/12/2026, si può cambiare**:
     glutine e soia); maionese senape; paprika e curry sedano e senape; capperi e olive solfiti.
     Nelle stanze contano come tracce, non come «contiene».
   - **Refusi**: una parola di almeno nove lettere a un errore da una parola di allergene, con le
-    stesse prime due lettere («parmiggiano», «prosciuto cotto»; non «panetto»).
+    stesse prime due lettere («parmiggiano», «prosciuto cotto»; non «panetto»). I cibi veri a una
+    lettera da una parola di allergene sono esclusi («cannellini» non sono «cannelloni»), e un test
+    controlla che nessun nome o sinonimo del catalogo nomini un allergene che il suo alimento non
+    ha.
+  - «a dadi» è un taglio, non un dado; «noccioline» sono arachidi, non nocciole; la pasta sfoglia,
+    la pasta per pizza e la pasta madre non hanno la traccia d'uovo della pasta secca.
 - **Il lettore** (§6.1, senza catalogo): «2/3 uova» e «6/8 foglie di salvia» sono intervalli (il
   primo numero almeno 2, il secondo più grande, nessuna unità di misura o un'unità al plurale;
   «2/3 di tazza» e «2/3 kg» restano frazioni); «un uovo e mezzo» è 1,5; «1 confezione di
@@ -2676,7 +2695,18 @@ proprietaria, 19/12/2026, si può cambiare**:
   - le varietà: l'abbinatore le legge, ma la colonna e i dati arrivano col catalogo del passo 7;
   - il modulo delle ricette mostra un menu solo con più di un candidato: la proposta già scelta
     del §6.7 per una riga con un solo candidato è un cambio dell'interfaccia, da fare a parte;
-  - il reparto viaggia con l'alimento ma l'abbinatore non lo usa.
+  - il reparto viaggia con l'alimento ma l'abbinatore non lo usa;
+  - l'anteprima del modulo (`/ingredients/resolve`) manda solo i nomi: le parole della nota, i
+    barattoli e le unità che sono alimenti contano solo al salvataggio, e un'anteprima può dire
+    «riconosciuto» per una riga che poi chiede. Allinearle vuol dire mandare le righe intere, un
+    cambio dei contratti. Il catalogo si carica e si indicizza a ogni chiamata: va bene con 146
+    alimenti, col passo 7 conviene tenerlo in memoria;
+  - «3/4 mela» diventa un intervallo da 3 a 4 mele: il lettore non sa ancora se il nome è al
+    plurale;
+  - (già prima di questo passo) l'alimento scelto da una persona si controlla solo che esista, non
+    proprietario e stato; e l'abbinamento di un import pubblico usa anche gli alimenti privati di
+    chi salva, che il §3.4 esclude. Non succede finché il passo 9 non scrive alimenti privati: va
+    sistemato lì.
 - **Gli obiettivi del §9.2 nel test.** Bloccano da subito: domande ≤ 15%, quantità ≥ 97%, zero
   quantità diventate zero, zero domande mancate, zero errori allergene sulla parte di sviluppo.
   Precisione ≥ 99% e righe senza chiedere ≥ 85% aspettano il catalogo del passo 7: i 5 errori di
@@ -2691,6 +2721,6 @@ Prima e dopo (prima: l'abbinamento di oggi, «Catalogo, passo 5»):
 | Parte | Righe | Precisione (obiettivo ≥ 99%) | Senza chiedere (≥ 85%) | Domande (≤ 15%) | Domande mancate | Quantità giuste (≥ 97%) | Errori allergene (0) | Zeri (0) |
 |---|---|---|---|---|---|---|---|---|
 | Sviluppo, prima | 294 | 96,1% (171 su 178) | 66,3% | 1,0% | 0 | 91,8% | 14 | 0 |
-| Sviluppo, dopo | 294 | 97,6% (204 su 209) | 79,1% | 6,1% | 0 | 99,7% | 0 | 0 |
+| Sviluppo, dopo | 294 | 97,6% (203 su 208) | 78,7% | 6,5% | 0 | 99,7% | 0 | 0 |
 | Tenute da parte, prima | 110 | 100% (59 su 59) | 60,2% | 0% | 0 | 90,9% | 8 | 0 |
-| Tenute da parte, dopo | 110 | 100% (72 su 72) | 73,5% | 7,3% | 0 | 98,2% | 1 | 0 |
+| Tenute da parte, dopo | 110 | 100% (73 su 73) | 74,5% | 6,4% | 0 | 99,1% | 1 | 0 |
