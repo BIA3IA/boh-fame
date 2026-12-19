@@ -468,3 +468,130 @@ describe("determinism", () => {
     expect(computeQuote(JSON.parse(JSON.stringify(i)))).toEqual(computeQuote(JSON.parse(JSON.stringify(i))));
   });
 });
+
+describe("the same revision in several meals (docs/algoritmi/spesa.md A.2)", () => {
+  it("counts the scale once per meal, so a confirmation for one meal stops applying to two", () => {
+    const qb = [line("sale", "sale", null, null, { lineId: "l-sale", baseDimension: "mass" })];
+    const meal = () => recipe(qb, "1", { recipeVersionId: "rv-same" });
+    const ok = confirm("ing:sale:mass", null, "sufficient", "1");
+    const one = computeQuote(input({ recipes: [meal()], confirmations: [ok] }));
+    expect(req(one, "sale").scale).toBe("1");
+    expect(req(one, "sale").confirmation).toEqual({ kind: "sufficient", valid: true });
+
+    const two = computeQuote(input({ recipes: [meal(), meal()], confirmations: [ok] }));
+    expect(req(two, "sale").scale).toBe("2");
+    expect(req(two, "sale").lineIds).toEqual(["l-sale", "l-sale"]);
+    expect(req(two, "sale").confirmation).toEqual({ kind: "sufficient", valid: false });
+    expect(req(two, "sale").status).toBe("to_confirm");
+  });
+});
+
+describe("requirements in the food's base dimension (docs/algoritmi/spesa.md A.3)", () => {
+  // Aglio is counted in heads; a clove is 5 g and a tenth of a head (synthetic estimates).
+  const conversions = [
+    { ingredientId: "aglio", fromUnit: null, fromUnitText: "spicchio", toUnit: "g" as const, factor: "5", provenance: "stima: spicchio ≈ 5 g" },
+    { ingredientId: "aglio", fromUnit: null, fromUnitText: "spicchio", toUnit: "piece" as const, factor: "0.1", provenance: "stima: testa ≈ 10 spicchi" },
+  ];
+  const grams = line("aglio", "aglio", "10", "g", { lineId: "l-g", position: 1, baseDimension: "count" });
+  const cloves = line("aglio", "aglio", "2", null, { lineId: "l-spicchi", position: 2, baseDimension: "count", unitText: "spicchio" });
+
+  it("«aglio 10 g» and «2 spicchi» make one requirement in heads, priced with one store", () => {
+    const head = product("aglio", { value: "1", unit: "piece" }, { productId: "p-testa" });
+    const res = computeQuote(input({ products: [head], observations: [observation(head, 60)], recipes: [recipe([grams, cloves])], conversions }));
+    expect(res.requirements.map((r) => r.requirementId)).toEqual(["ing:aglio:count"]);
+    expect(req(res, "aglio").required).toBe("0.4");
+    expect(req(res, "aglio").lineIds).toEqual(["l-g", "l-spicchi"]);
+    expect(res.costs.fullPurchase.coverage).toBe("complete");
+    expect(res.costs.fullPurchase.totalCents).toBe(60);
+    expect(res.purchaseLines.find((l) => l.metric === "full_purchase")!.packages).toBe(1);
+  });
+
+  it("a product sold by weight covers a need in heads through the clove", () => {
+    const net = product("aglio", { value: "250", unit: "g" }, { productId: "p-rete" });
+    const res = computeQuote(input({ products: [net], observations: [observation(net, 150)], recipes: [recipe([grams, cloves])], conversions }));
+    expect(res.costs.fullPurchase.totalCents).toBe(150);
+    expect(convertBase(new D("0.4"), "count", "mass", ["aglio"], conversions)!.toString()).toBe("20");
+    expect(convertBase(new D("20"), "mass", "count", ["aglio"], conversions)!.toString()).toBe("0.4");
+  });
+
+  it("without a path to the food's dimension the line keeps its own, as before", () => {
+    const res = computeQuote(input({ recipes: [recipe([grams])], conversions: [conversions[1]!] }));
+    expect(res.requirements.map((r) => r.requirementId)).toEqual(["ing:aglio:mass"]);
+    expect(req(res, "aglio").required).toBe("10");
+  });
+});
+
+describe("«una confezione basta» and leftovers (docs/algoritmi/spesa.md A.8)", () => {
+  const sale = product("sale", { value: "1", unit: "kg" }, { productId: "p-sale" });
+  const qb = line("sale", "sale", null, null, { lineId: "l-qb", position: 1, baseDimension: "mass" });
+  const onePackage = confirm("ing:sale:mass", null, "one_package");
+
+  it("the leftover of one package for an unknown need is unknown, not zero", () => {
+    const res = computeQuote(input({ products: [sale], observations: [observation(sale, 50)], recipes: [recipe([qb])], confirmations: [onePackage] }));
+    for (const l of res.purchaseLines) {
+      expect(l.packages).toBe(1);
+      expect(l.leftover).toBeNull();
+    }
+  });
+
+  it("in a group with a known need, the package is not counted as need: no extra package", () => {
+    const known = line("sale o sale grosso", "sale", "800", "g", { lineId: "l-800", position: 2, acceptedIngredientIds: ["sale", "sale-grosso"] });
+    const res = computeQuote(input({ products: [sale], observations: [observation(sale, 50)], recipes: [recipe([qb, known])], confirmations: [onePackage] }));
+    const full = res.purchaseLines.filter((l) => l.metric === "full_purchase");
+    expect(full).toHaveLength(1);
+    expect(full[0]!.requirementIds).toEqual(["ing:sale:mass", "ing:sale+sale-grosso:mass"]);
+    expect(full[0]!.packages).toBe(1);
+    expect(full[0]!.needed).toEqual({ value: "800", unit: "g" });
+    expect(full[0]!.leftover).toBeNull();
+    expect(res.costs.fullPurchase.totalCents).toBe(50);
+    // The known need pays for what it uses; the rest of the package goes to the unknown one.
+    expect(full[0]!.shares).toEqual([
+      { requirementId: "ing:sale:mass", cents: 10 },
+      { requirementId: "ing:sale+sale-grosso:mass", cents: 40 },
+    ]);
+  });
+});
+
+describe("review of the A.10 fixes", () => {
+  it("«una confezione basta» keeps something: one more package when the known needs fill them exactly", () => {
+    const sale = product("sale", { value: "1", unit: "kg" }, { productId: "p-sale" });
+    const qb = line("sale", "sale", null, null, { lineId: "l-qb", position: 1, baseDimension: "mass" });
+    const kilo = line("sale o sale grosso", "sale", "1000", "g", { lineId: "l-kg", position: 2, acceptedIngredientIds: ["sale", "sale-grosso"] });
+    const res = computeQuote(
+      input({ products: [sale], observations: [observation(sale, 50)], recipes: [recipe([qb, kilo])], confirmations: [confirm("ing:sale:mass", null, "one_package")] }),
+    );
+    const full = res.purchaseLines.find((l) => l.metric === "full_purchase")!;
+    expect(full.packages).toBe(2);
+    expect(full.leftover).toBeNull();
+    expect(full.shares).toEqual([
+      { requirementId: "ing:sale:mass", cents: 50 },
+      { requirementId: "ing:sale+sale-grosso:mass", cents: 50 },
+    ]);
+  });
+
+  it("a loose product gives the unknown need one selling unit, as on its own", () => {
+    const loose = product("sale", { value: "1", unit: "kg" }, { productId: "p-sfuso", increment: { value: "1", unit: "g" } });
+    const qb = line("sale", "sale", null, null, { lineId: "l-qb", position: 1, baseDimension: "mass" });
+    const known = line("sale o sale grosso", "sale", "300", "g", { lineId: "l-300", position: 2, acceptedIngredientIds: ["sale", "sale-grosso"] });
+    const res = computeQuote(
+      input({ products: [loose], observations: [observation(loose, 100)], recipes: [recipe([qb, known])], confirmations: [confirm("ing:sale:mass", null, "one_package")] }),
+    );
+    const full = res.purchaseLines.find((l) => l.metric === "full_purchase")!;
+    expect(full.purchased).toEqual({ value: "1300", unit: "g" });
+    expect(full.shares).toEqual([
+      { requirementId: "ing:sale:mass", cents: 100 },
+      { requirementId: "ing:sale+sale-grosso:mass", cents: 30 },
+    ]);
+  });
+
+  it("there and back through two words give the same quantity", () => {
+    const conversions = [
+      { ingredientId: "aglio", fromUnit: null, fromUnitText: "spicchio", toUnit: "g" as const, factor: "5", provenance: "t" },
+      { ingredientId: "aglio", fromUnit: null, fromUnitText: "foglia", toUnit: "g" as const, factor: "1", provenance: "t" },
+      { ingredientId: "aglio", fromUnit: null, fromUnitText: "foglia", toUnit: "piece" as const, factor: "0.5", provenance: "t" },
+      { ingredientId: "aglio", fromUnit: null, fromUnitText: "spicchio", toUnit: "piece" as const, factor: "0.1", provenance: "t" },
+    ];
+    const heads = convertBase(new D(100), "mass", "count", ["aglio"], conversions)!;
+    expect(convertBase(heads, "count", "mass", ["aglio"], conversions)!.toString()).toBe("100");
+  });
+});

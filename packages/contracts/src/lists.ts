@@ -40,7 +40,8 @@ export const ItemProduct = z.object({
   packageLabel: z.string(),
   packages: z.int().positive(),
   purchased: Quantity,
-  leftover: Quantity,
+  /** null: not known (a «una confezione basta» need). */
+  leftover: Quantity.nullable(),
   /** null when indicative (variable weight). */
   costCents: z.int().nonnegative().nullable(),
   estimatedCostCents: z.int().nonnegative(),
