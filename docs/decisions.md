@@ -2413,3 +2413,6 @@ proprietaria con una schermata del risotto al pomodoro).
   avvio. Riscrive il testo dei passaggi di quella versione, senza crearne una nuova: è una
   correzione dell'importazione, non una modifica di qualcuno. Una seconda volta non cambia
   niente. Le bozze già salvate o scartate restano com'erano.
+- **L'impronta della versione** (`content_hash`) non si ricalcola: una ricetta ripulita, se la
+  stessa pagina viene importata di nuovo, riceve una revisione in più con lo stesso contenuto.
+  Succede una volta per ricetta e non perde niente.
