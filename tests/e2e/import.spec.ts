@@ -119,8 +119,14 @@ test("microdata: a page with the recipe only in itemprop reads like a JSON-LD on
   await expect(page.getByLabel("Ingredienti, uno per riga")).toHaveValue(/40 g di parmigiano grattugiato/);
 });
 
+// The fixture's og:image host is a real domain (example.it is not reserved): the browser must
+// never reach it. A 1×1 PNG stands in for the source's photo.
+const IMAGE_HOST = "https://img.example.it/**";
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
+
 test("only title and image: saved as a bookmark, completed with «Scrivila tu», citing the link", async ({ page }) => {
   const url = `https://ricette.giallozafferano.it/E2E-Solo-titolo-${Date.now()}.html`;
+  await page.route(IMAGE_HOST, (r) => r.fulfill({ contentType: "image/png", body: PIXEL }));
   await signIn(page, "/importa");
   await page.getByLabel("Incolla il link").fill(url);
   await page.getByRole("button", { name: "Importa", exact: true }).click();
@@ -139,6 +145,12 @@ test("only title and image: saved as a bookmark, completed with «Scrivila tu»,
   const saved = todo.getByRole("listitem").filter({ hasText: "Gnocchi di zucca E2E" });
   await expect(saved.locator("img")).toHaveAttribute("src", "https://img.example.it/gnocchi-e2e.jpg");
   await expect(saved.getByRole("link", { name: "GialloZafferano" })).toHaveAttribute("href", url);
+  // When the source stops serving it: the flat tile, never a broken image.
+  await page.unroute(IMAGE_HOST);
+  await page.route(IMAGE_HOST, (r) => r.abort());
+  await page.reload();
+  await expect(saved.getByRole("link", { name: "GialloZafferano" })).toBeVisible();
+  await expect(saved.locator("img")).toHaveCount(0);
   await saved.getByRole("link", { name: "Scrivila tu: Gnocchi di zucca E2E" }).click();
 
   await expect(page.getByLabel("Titolo")).toHaveValue("Gnocchi di zucca E2E");

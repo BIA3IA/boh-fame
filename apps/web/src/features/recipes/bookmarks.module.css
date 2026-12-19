@@ -32,14 +32,15 @@
 
 /* The source's photo, linked; without one the recipes' flat tile, never a fake photo (docs/design.md 13). */
 .thumb {
-  display: block;
   width: 56px;
   height: 56px;
   border-radius: var(--radius-inner);
   object-fit: cover;
 }
 
+/* Only the photo: the tile keeps its own grid, which centres the drawing. */
 img.thumb {
+  display: block;
   background: var(--surface-raised);
 }
 
