@@ -1,13 +1,19 @@
 /**
- * Durations written explicitly in a step ("per 25 minuti", "25-30 minuti",
- * "2 ore e mezza", "un'ora"). Cook mode offers a timer only for these or for a
- * duration the user types (spec §16.1): nothing is guessed from the verb.
+ * Durations written explicitly in a step ("per 25 minuti", "25-30 minuti", "10 min",
+ * "2 ore e mezza", "un'ora"). Cook mode offers a timer only for those that are a wait
+ * (`stepTimers`) or for a duration the user types (spec §16.1).
  */
 export interface StepDuration {
   /** Seconds of the shortest bound: check early, extend if needed. */
   seconds: number;
   /** As written, normalized: "25–30 min", "2 h 30 min". */
   label: string;
+}
+
+interface Found extends StepDuration {
+  /** Where the duration sits in the lower-cased text. */
+  start: number;
+  end: number;
 }
 
 const NUM = String.raw`(\d{1,3})`;
@@ -22,15 +28,21 @@ function label(minutesMin: number, minutesMax: number | null): string {
 }
 
 export function stepDurations(text: string): StepDuration[] {
-  const out: StepDuration[] = [];
+  return findDurations(text).map(({ seconds, label }) => ({ seconds, label }));
+}
+
+function findDurations(text: string): Found[] {
+  const out: Found[] = [];
   const t = text.toLowerCase().replace(/’/g, "'");
   const re = new RegExp(
-    String.raw`(?:${NUM}(?:\s*[-–]\s*${NUM})?|(un'|un |una |mezz'|due |tre |quattro |cinque |dieci |venti |trenta ))\s*(minut[oi]|or[ae])(\s+e\s+mezz[ao])?`,
-    "g",
+    // «min», «h» and «10'» only after digits, and never in the middle of a word.
+    String.raw`(?:${NUM}(?:\s*[-–]\s*${NUM})?|(un'|un |una |mezz'|due |tre |quattro |cinque |dieci |venti |trenta ))\s*(minut[oi]|min(?!\p{L})|or[ae]|h(?!\p{L})|'(?!\p{L}))(\s+e\s+mezz[ao])?`,
+    "gu",
   );
   for (const m of t.matchAll(re)) {
     const [, a, b, word, unit, half] = m;
-    const perUnit = unit!.startsWith("or") ? 60 : 1;
+    if (!a && (unit === "min" || unit === "h" || unit === "'")) continue;
+    const perUnit = unit!.startsWith("or") || unit === "h" ? 60 : 1;
     let min: number;
     let max: number | null = null;
     if (a) {
@@ -47,8 +59,66 @@ export function stepDurations(text: string): StepDuration[] {
     const minutesMin = Math.round((min + extra) * perUnit);
     const minutesMax = max !== null ? Math.round((max + extra) * perUnit) : null;
     if (minutesMin <= 0 || minutesMin > 24 * 60) continue;
-    out.push({ seconds: minutesMin * 60, label: label(minutesMin, minutesMax) });
+    out.push({ seconds: minutesMin * 60, label: label(minutesMin, minutesMax), start: m.index, end: m.index + m[0].length });
   }
+  return out;
+}
+
+/*
+ * Which durations are a wait (docs/decisions.md, «Il timer solo quando serve», 19/12/2026).
+ * A word that says the food is on the heat, resting or waiting makes the duration a wait;
+ * a hands-on action (tritate, impastate, montate…) does not, since you are not waiting for
+ * anything. The verb nearest before the duration, in the same sentence, decides; if there is
+ * none before, the nearest after. Gerunds («mescolando») only go along with the main verb.
+ */
+const WAIT = new RegExp(
+  String.raw`^(?:(?:cuoc|cott|boll|sobboll|sbollent|less|rosol|soffrigg|tost|frigg|stuf|bras|scott|grigli|arrost|inforn|ripos|lievit|raffredd|intiepid|rassod|rapprend|marin|macer|ammoll|frigo|congelator|appass|imbiond|insapor|rinven|dorar|dorat|sfum|evapor|addens|restring|ridurr|riducet|scald|sciogl|caramell|gratin|lasci|attend|aspett|prosegu|vorr|occorr)\p{L}*|saltat\p{L}*|saltare|forno|grill|microonde|bagno|freezer|fiamma|fuoco|vapore|bagnomaria|dopo)$`,
+  "u",
+);
+/** Hands-on actions, as an order or an infinitive; not gerunds, which go along with a wait. */
+const ACTION =
+  /^(?:trit|frull|impast|lavor|mescol|mont|sbatt|mix|tagli|batt|pel|grattugi|amalgam|incorpor|spennell|stend|spalm|sbucci|massaggi|schiacci|setacci|frust|sminuzz|affett|spremet|spremer)\p{L}*?(?:ate|ete|ite|are|ere|ire)(?:l[aeio]|ne)?$/u;
+/** «negli ultimi 5 minuti», «ogni 10 minuti», «a 5 minuti dalla fine»: part of another wait, not one. */
+const NOT_A_WAIT_BEFORE = /(?:ultim[ie]|ogni)\s+(?:circa\s+)?$/;
+const NOT_A_WAIT_AFTER = /^\s*(?:dalla fine|prima della fine|prima del termine)/;
+
+type Cue = "wait" | "action" | null;
+const cueOf = (word: string): Cue => (ACTION.test(word) ? "action" : WAIT.test(word) ? "wait" : null);
+
+function words(segment: string): string[] {
+  return segment.match(/[\p{L}']+/gu)?.map((w) => w.replace(/^.*'/, "")) ?? [];
+}
+
+/**
+ * The durations of a step worth a timer: waits only («cuocete per 10 minuti», «lasciate
+ * riposare 1 ora», «ci vorranno circa 15 minuti» after «cuocete»), never the length of an
+ * action («tritate in 2 minuti», «impastate per 10 minuti») or a time that is not a wait
+ * («pronto in 20 minuti», «negli ultimi 5 minuti»). A timer the user wants anyway is still
+ * one tap away in cook mode (spec §16.1: explicit durations or typed by the user).
+ */
+export function stepTimers(text: string): StepDuration[] {
+  const t = text.toLowerCase().replace(/’/g, "'");
+  // Sentence ends: «.», «!» or «?» before a capital letter or at the end, so «ca. 10 minuti»
+  // stays one sentence.
+  const stops = [...text.matchAll(/[.!?](?=\s+\p{Lu}|\s*$)/gu)].map((m) => m.index);
+  const found = findDurations(text);
+  const out: StepDuration[] = [];
+  let sentenceCue: { end: number; cue: Cue } | null = null;
+  found.forEach((d, i) => {
+    const sentenceStart = Math.max(-1, ...stops.filter((s) => s < d.start)) + 1;
+    const sentenceEnd = stops.find((s) => s >= d.end) ?? t.length;
+    const prev = found[i - 1];
+    const next = found[i + 1];
+    const before = t.slice(Math.max(sentenceStart, prev?.end ?? 0), d.start);
+    const after = t.slice(d.end, Math.min(sentenceEnd, next && next.start > d.end ? next.start : sentenceEnd));
+    if (NOT_A_WAIT_BEFORE.test(before) || NOT_A_WAIT_AFTER.test(after)) return;
+    let cue = words(before).reverse().map(cueOf).find(Boolean) ?? words(after).map(cueOf).find(Boolean) ?? null;
+    // «Infornate per 20 minuti e poi altri 10 minuti»: a duration with no verb of its own
+    // goes with the one before it in the same sentence.
+    if (cue === null && sentenceCue && sentenceCue.end > sentenceStart) cue = sentenceCue.cue;
+    sentenceCue = { end: d.end, cue };
+    if (cue === "wait") out.push({ seconds: d.seconds, label: d.label });
+  });
   return out;
 }
 
