@@ -1,12 +1,12 @@
-import type { CommitDraftResponse, RecipeDraft, RecipeInput } from "@boh/contracts";
+import type { CommitDraftResponse, ImportItem, RecipeDraft, RecipeInput } from "@boh/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type MutableRefObject, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { ButtonLink } from "../../components/ui/Button.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
-import { draftQuery, queryKeys } from "../../lib/queries.ts";
+import { draftQuery, importBatchQuery, queryKeys } from "../../lib/queries.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import styles from "./import.module.css";
@@ -118,7 +118,17 @@ export function tagHintsOf(d: Pick<RecipeDraft, "resolutions" | "recipe">): TagH
   return hints;
 }
 
-function ReviewForm({ d, version, control }: { d: RecipeDraft; version: MutableRefObject<number>; control: MutableRefObject<RecipeFormControl | null> }) {
+function ReviewForm({
+  d,
+  version,
+  control,
+  next,
+}: {
+  d: RecipeDraft;
+  version: MutableRefObject<number>;
+  control: MutableRefObject<RecipeFormControl | null>;
+  next: ImportItem | null;
+}) {
   const qc = useQueryClient();
   // Numbers heard in the video are never confirmed by themselves (docs/algoritmi/import.md §7.3).
   const [heardChecked, setHeardChecked] = useState(false);
@@ -129,6 +139,11 @@ function ReviewForm({ d, version, control }: { d: RecipeDraft; version: MutableR
       tagHints={tagHintsOf(d)}
       control={control}
       beforeActions={needsCheck ? <HeardCheck checked={heardChecked} onChange={setHeardChecked} /> : null}
+      afterSave={(saved) =>
+        next?.draftId
+          ? { to: `/importazioni/${next.draftId}`, state: { saved: { ...saved, title: control.current?.current().title ?? "" } } satisfies SavedState }
+          : null
+      }
       submitLabel={d.existingRecipeId ? "Salva come nuova versione" : "Salva nel catalogo"}
       duplicateHint="Qualcuno l'ha importata prima di te: è già nel catalogo per tutti, non serve salvarla di nuovo."
       onSave={async (recipe) => {
@@ -161,6 +176,47 @@ function ReviewForm({ d, version, control }: { d: RecipeDraft; version: MutableR
   );
 }
 
+/** The next draft of the same import still to check: further down the list, else the first above. */
+function useNextDraft(batchId: string | null, draftId: string): { next: ImportItem | null; left: number } {
+  const batch = useQuery({ ...importBatchQuery(batchId ?? ""), enabled: !!batchId });
+  const items = batch.data?.items ?? [];
+  const here = items.find((i) => i.draftId === draftId)?.position ?? -1;
+  const others = items.filter((i) => i.status === "ready" && i.draftId && i.draftId !== draftId);
+  return { next: others.find((i) => i.position > here) ?? others[0] ?? null, left: others.length };
+}
+
+/** After «Salva nel catalogo» with more drafts to check, the next one opens with this. */
+interface SavedState {
+  saved?: { id: string; slug: string; title: string };
+}
+
+/**
+ * «Prossima da controllare» (docs/algoritmi/import.md §4.2): the drafts of a batch are checked
+ * and saved one by one, never all together. Saving this one opens the next; this row says
+ * which, and lets you skip to it (asking first if the form has changes not saved).
+ */
+function NextDraft({ next, left, isDirty }: { next: ImportItem; left: number; isDirty: () => boolean }) {
+  return (
+    <section className={styles.nextDraft} aria-labelledby="next-draft-title">
+      <div>
+        <h2 id="next-draft-title" className={styles.sectionTitle}>
+          {left === 1 ? "Ne resta un'altra da controllare" : `Ne restano altre ${left} da controllare`}
+        </h2>
+        <p className={f.hint}>Salvando questa passi alla prossima{next.title ? `, «${next.title}»` : ""}.</p>
+      </div>
+      <ButtonLink
+        to={`/importazioni/${next.draftId}`}
+        variant="secondary"
+        onClick={(e) => {
+          if (isDirty() && !window.confirm("Le modifiche a questa bozza non sono salvate e si perdono. Passare alla prossima?")) e.preventDefault();
+        }}
+      >
+        Salta, passa alla prossima
+      </ButtonLink>
+    </section>
+  );
+}
+
 const LISTENING = new Set(["queued", "running"]);
 
 function DraftReviewPageContent() {
@@ -175,6 +231,8 @@ function DraftReviewPageContent() {
   // The draft's version moves forward with every "save draft" and every merge; the form keeps the user's text.
   const version = useRef<number | null>(null);
   const control = useRef<RecipeFormControl | null>(null);
+  const { next, left } = useNextDraft(draft.data?.batchId ?? null, draftId);
+  const saved = (useLocation().state as SavedState | null)?.saved;
 
   if (!/^[0-9a-f-]{36}$/i.test(draftId)) return <NotFoundPage />;
   if (draft.isPending) return <Loading label="Carico la bozza…" />;
@@ -206,6 +264,11 @@ function DraftReviewPageContent() {
       <Link to={back} className={styles.back}>
         Torna all'importazione
       </Link>
+      {saved ? (
+        <p className={f.notice} role="status">
+          «{saved.title || "La ricetta"}» è salvata nel catalogo. <Link to={`/ricette/${saved.id}/${saved.slug}`}>Apri la ricetta salvata</Link>
+        </p>
+      ) : null}
       <PageHeader
         title="Controlla e salva"
         lead={`${recipe.title || "Ricetta senza titolo"}: dai un'occhiata a quello che abbiamo letto, correggi se serve e salvala nel catalogo, per tutti.`}
@@ -237,7 +300,14 @@ function DraftReviewPageContent() {
           </section>
         ) : null}
         {/* After «Sì, è questo» the form starts again from the merged draft. */}
-        <ReviewForm key={d.transcript?.status === "applied" ? "heard" : "caption"} d={d} version={versionRef} control={control} />
+        <ReviewForm key={d.transcript?.status === "applied" ? "heard" : "caption"} d={d} version={versionRef} control={control} next={next} />
+        {next ? (
+          <NextDraft
+            next={next}
+            left={left}
+            isDirty={() => control.current?.isDirty() ?? false}
+          />
+        ) : null}
       </div>
     </>
   );
@@ -245,9 +315,11 @@ function DraftReviewPageContent() {
 
 /** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
 export function DraftReviewPage() {
+  // A new draft is a new page: «Prossima da controllare» must not carry this one's version or form.
+  const { draftId = "" } = useParams();
   return (
     <AccountOnly title="Controlla e salva" gate={GATES.recipes}>
-      <DraftReviewPageContent />
+      <DraftReviewPageContent key={draftId} />
     </AccountOnly>
   );
 }

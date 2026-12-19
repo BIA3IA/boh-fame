@@ -1,6 +1,7 @@
 import type { Occasion } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { easterSunday, occasionsOn, picksForToday, recipeSeason, scoreForToday, seasonOf, TODAY_WEIGHTS, type RecommendCandidate } from "./recommend.ts";
+import { easterSunday, occasionsOn, recipeSeason, seasonOf, TODAY_WEIGHTS } from "./factors.ts";
+import { picksForToday, scoreForToday, type RecommendCandidate } from "./today.ts";
 import { SURPRISE_WEIGHTS, tasteProfile, type CookedEntry } from "./taste.ts";
 
 const SUMMER = [6, 7, 8, 9];

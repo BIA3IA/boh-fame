@@ -465,6 +465,25 @@ describe("accounts", () => {
     expect(progress.json.stepIndex).toBe(3);
   });
 
+  it("merges personal corrections of the same recipe line (alimenti.md §3.4): the account's wins, no unique conflict", async () => {
+    const sub = newSub();
+    const laptop = new Client(ctx.app);
+    await signIn(laptop, { sub });
+    const accountId = (await laptop.req("GET", "/me")).json.principalId as string;
+    const { c: phone, principalId: guestId } = await ctx.legacyGuest(async () => {});
+    const [line] = await ctx.db.execute<{ id: string }>(sql`select id from recipe_ingredients order by id limit 1`);
+    const [a, b] = await ctx.db.execute<{ id: string }>(sql`select id from ingredients order by key limit 2`);
+    await ctx.db.execute(sql`
+      insert into recipe_ingredient_corrections (principal_id, recipe_ingredient_id, ingredient_id)
+      values (${accountId}, ${line!.id}, ${a!.id}), (${guestId}, ${line!.id}, ${b!.id})`);
+
+    expect(outcomeOf(await signIn(phone, { sub }))).toBe("ok");
+    const rows = await ctx.db.execute<{ principal_id: string; ingredient_id: string }>(
+      sql`select principal_id, ingredient_id from recipe_ingredient_corrections where recipe_ingredient_id = ${line!.id}`,
+    );
+    expect(rows).toEqual([{ principal_id: accountId, ingredient_id: a!.id }]);
+  });
+
   it("re-points lists, quotes and cooking records of a folded guest recipe to the account's copy (M4)", async () => {
     const sub = newSub();
     const laptop = new Client(ctx.app);

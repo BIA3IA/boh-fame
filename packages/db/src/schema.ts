@@ -272,6 +272,33 @@ export const resolutionStatus = pgEnum("resolution_status", ["confirmed", "infer
 export const tagType = pgEnum("tag_type", ["category", "occasion", "attribute"]);
 export const aliasStatus = pgEnum("alias_status", ["approved", "pending", "rejected"]);
 
+/**
+ * Where an ingredient is bought, and the department of a shopping row. The last three values arrived
+ * with the catalogue (docs/algoritmi/alimenti.md §7.3, decision 6) and nothing writes them yet: the
+ * shopping contracts still accept only the first six, so the previous release never reads one.
+ */
+export const department = pgEnum("department", [
+  "ortofrutta",
+  "carne_pesce",
+  "latticini_uova",
+  "dispensa",
+  "surgelati",
+  "altro",
+  "pane_forno",
+  "bevande",
+  "spezie_condimenti",
+]);
+/** approved: in the catalogue. pending: proposed by someone, private until approved. merged: redirects to another (alimenti.md §3.4, §3.6). */
+export const ingredientStatus = pgEnum("ingredient_status", ["approved", "pending", "merged"]);
+/** What an alias is (alimenti.md §4.3): for quality and the seed, it never changes the match. */
+export const aliasKind = pgEnum("alias_kind", ["sinonimo", "plurale", "abbreviazione", "regionale", "refuso"]);
+/** Who wrote an alias (alimenti.md §3.5): the seed deletes only its own public ones. */
+export const aliasSource = pgEnum("alias_source", ["seed", "operatore", "utente", "wikidata"]);
+/** Size a conversion is for (alimenti.md §5.2): «uovo medio ≈ 50 g». */
+export const conversionSize = pgEnum("conversion_size", ["small", "medium", "large"]);
+/** How a recipe line reached its ingredient (alimenti.md §6.6): alias, declared variety, fuzzy search, a person. */
+export const matchMethod = pgEnum("match_method", ["alias", "variety", "fuzzy", "person"]);
+
 /** Canonical ingredient (spec §9.1): not a product, not a barcode. */
 export const ingredients = pgTable("ingredients", {
   id: id(),
@@ -292,9 +319,46 @@ export const ingredients = pgTable("ingredients", {
    * the picks of the day (docs/decisions.md «La ricetta di oggi»).
    */
   seasonMonths: integer("season_months").array(),
+  // Catalogue columns (docs/algoritmi/alimenti.md §3.1, §10 step 1). Empty or defaulted: nothing
+  // writes the new states yet (step 9), and the code that reads them comes one release earlier.
+  /** «uova» for «uovo», to write «2 uova» when scaling (§4.2). null = same as the name, or not written yet. */
+  pluralName: text("plural_name"),
+  /** Family (§3.2): «latte intero» → «latte». A tree, never a cycle: the seed will check it (§10 step 7). */
+  parentId: uuid("parent_id").references((): AnyPgColumn => ingredients.id),
+  /** A line on the parent accepts this child: only without extra allergens, the seed will set it (§3.2, §10 step 7). */
+  acceptedByParent: boolean("accepted_by_parent").notNull().default(false),
+  /** Where it is bought (§7.3). null = not written yet: the shopping list still uses the map in the code. */
+  department: department("department"),
+  /** Staple (§7.5): quick add in the pantry, counted apart. Never presumed owned, never free. */
+  isBase: boolean("is_base").notNull().default(false),
+  /**
+   * Suggested shelf life (§7.4), only to propose a date the person confirms: per place (fridge,
+   * pantry, freezer) and state (closed, open), minimum and maximum days. null = no suggestion.
+   */
+  shelfLife: jsonb("shelf_life"),
+  /** Reviewed by hand (§7.6), never derived from the family. null = not reviewed: «da controllare». */
+  vegetarian: boolean("vegetarian"),
+  vegan: boolean("vegan"),
+  status: ingredientStatus("status").notNull().default("approved"),
+  /** null = public catalogue. A private ingredient is visible only to its owner (§3.4). */
+  ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
+  /** Set when merged (§3.6): readers follow it. Never itself (a check); never a chain, which the merge code will ensure (§10 step 9). */
+  mergedIntoId: uuid("merged_into_id").references((): AnyPgColumn => ingredients.id),
+  /** Where its aliases came from, e.g. {"wikidata": "Q…"} (§3.1). */
+  externalRefs: jsonb("external_refs").notNull().default(sql`'{}'::jsonb`),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-});
+}, (t) => [
+  index("ingredients_parent_idx").on(t.parentId),
+  index("ingredients_owner_idx").on(t.ownerPrincipalId),
+  index("ingredients_merged_into_idx").on(t.mergedIntoId),
+  check("ingredients_no_self_redirect", sql`${t.mergedIntoId} <> ${t.id}`),
+  check("ingredients_no_self_parent", sql`${t.parentId} <> ${t.id}`),
+  check("ingredients_merged_redirect", sql`(${t.status} = 'merged') = (${t.mergedIntoId} is not null)`),
+  check("ingredients_accepted_needs_parent", sql`${t.parentId} is not null or not ${t.acceptedByParent}`),
+  check("ingredients_shelf_life_object", sql`${t.shelfLife} is null or jsonb_typeof(${t.shelfLife}) = 'object'`),
+  check("ingredients_external_refs_object", sql`jsonb_typeof(${t.externalRefs}) = 'object'`),
+]);
 
 /** Catalogue ingredients an account does not eat (spec §9.7): a hard constraint, private. */
 export const avoidedIngredients = pgTable(
@@ -327,6 +391,10 @@ export const ingredientAliases = pgTable(
     scope: scope("scope").notNull().default("public"),
     ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
     status: aliasStatus("status").notNull().default("approved"),
+    /** null = not classified yet (alimenti.md §4.3). */
+    kind: aliasKind("kind"),
+    /** null = unknown, written by a release before this column: the seed never deletes those. */
+    source: aliasSource("source"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -434,6 +502,10 @@ export const recipeIngredients = pgTable(
     optional: boolean("optional").notNull().default(false),
     alternativeGroup: text("alternative_group"),
     scaling: scalingStrategy("scaling").notNull().default("linear"),
+    /** How the line reached its ingredient (alimenti.md §6.6). null = matched before this was recorded. */
+    matchMethod: matchMethod("match_method"),
+    /** Version of the matcher that matched it, to redo the sums and measure. null = before this was recorded. */
+    matcherVersion: integer("matcher_version"),
   },
   (t) => [
     uniqueIndex("recipe_ingredients_position_uq").on(t.recipeVersionId, t.position),
@@ -444,6 +516,35 @@ export const recipeIngredients = pgTable(
       "recipe_ingredients_qty_kind",
       sql`(${t.quantityKind} in ('exact', 'range')) = (${t.quantityMin} is not null and ${t.quantityMax} is not null)`,
     ),
+  ],
+);
+
+/**
+ * A person's own correction of a line in someone else's public recipe (alimenti.md §3.4, decision 13):
+ * it counts only in their costs and lists, never changes the recipe or the public mapping, and is
+ * also a proposal for the operator's queue (review_status).
+ */
+export const recipeIngredientCorrections = pgTable(
+  "recipe_ingredient_corrections",
+  {
+    id: id(),
+    principalId: uuid("principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    recipeIngredientId: uuid("recipe_ingredient_id")
+      .notNull()
+      .references(() => recipeIngredients.id, { onDelete: "cascade" }),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id),
+    reviewStatus: aliasStatus("review_status").notNull().default("pending"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("recipe_ingredient_corrections_uq").on(t.principalId, t.recipeIngredientId),
+    index("recipe_ingredient_corrections_line_idx").on(t.recipeIngredientId),
+    index("recipe_ingredient_corrections_ingredient_idx").on(t.ingredientId),
   ],
 );
 
@@ -701,9 +802,17 @@ export const unitConversions = pgTable(
     factor: qty("factor").notNull(),
     provenance: text("provenance").notNull(),
     status: aliasStatus("status").notNull().default("approved"),
+    /** null = any size (alimenti.md §5.2). */
+    size: conversionSize("size"),
     createdAt: createdAt(),
   },
   (t) => [
+    unique("unit_conversions_size_uq").on(t.ingredientId, t.fromUnit, t.fromUnitText, t.toUnit, t.size).nullsNotDistinct(),
+    /**
+     * The key without the size stays for one release: the previous release's seed names it in its
+     * ON CONFLICT, and a rollback runs that seed. Drop it once that release is gone (alimenti.md §10
+     * step 7, docs/decisions.md «Catalogo, passo 1»). Until then a conversion cannot differ by size only.
+     */
     unique("unit_conversions_uq").on(t.ingredientId, t.fromUnit, t.fromUnitText, t.toUnit).nullsNotDistinct(),
     check("unit_conversions_factor_pos", sql`${t.factor} > 0`),
     check("unit_conversions_from", sql`(${t.fromUnit} is null) <> (${t.fromUnitText} is null)`),
@@ -868,7 +977,6 @@ export const quoteLinks = pgTable(
 export const listStatus = pgEnum("list_status", ["active", "archived"]);
 export const itemOrigin = pgEnum("item_origin", ["recipe", "manual"]);
 export const itemState = pgEnum("item_state", ["needed", "not_needed"]);
-export const department = pgEnum("department", ["ortofrutta", "carne_pesce", "latticini_uova", "dispensa", "surgelati", "altro"]);
 export const cookFeedback = pgEnum("cook_feedback", ["again", "meh", "never"]);
 
 /**

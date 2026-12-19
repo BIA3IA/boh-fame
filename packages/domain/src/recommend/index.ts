@@ -1,0 +1,23 @@
+/**
+ * The recommendation engine, in one place (docs/algoritmi/consigli.md, issue #39). Today it holds
+ * the code that Sorprendimi, the home's picks of the day and the personal wheel's fill already
+ * shared, moved here without changing what it proposes (§11 step 2; the snapshots in
+ * golden.test.ts pin it). The names are the ones the API used before; the old modules
+ * (search/surprise.ts, search/taste.ts, search/recommend.ts, dietary/gate.ts, wheel-fill.ts)
+ * re-export them.
+ *
+ * - gate.ts: the hard filter for allergies and foods not eaten.
+ * - taste.ts: a person's taste profile and its weights.
+ * - factors.ts: the time of year (feasts, season).
+ * - explain.ts: the sentence that says why.
+ * - draw.ts: the seeded weighted draw, variety by category, endless rounds.
+ * - surprise.ts, today.ts, wheel-fill.ts: what each page asks of the engine.
+ */
+export { splitByDietary, type DietarySplit } from "./gate.ts";
+export { SURPRISE_RECENT_DAYS, SURPRISE_WEIGHTS, surpriseWeight, tasteProfile, type CookedEntry, type TasteProfile } from "./taste.ts";
+export { easterSunday, occasionsOn, recipeSeason, seasonOf, TODAY_WEIGHTS, type ActiveOccasion, type SeasonVerdict } from "./factors.ts";
+export { tasteReason } from "./explain.ts";
+export { nextRanked, seededDraw, takeEndless, type ProposalHistory, type RoundResult, type SurpriseCandidate } from "./draw.ts";
+export { pickSurprise } from "./surprise.ts";
+export { picksForToday, scoreForToday, TODAY_FIRST_POWER, type RecommendCandidate, type Scored } from "./today.ts";
+export { planWheelFill, type WheelFillCandidate, type WheelFillPick } from "./wheel-fill.ts";

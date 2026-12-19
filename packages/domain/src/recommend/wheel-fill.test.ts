@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { splitByDietary } from "./dietary/gate.ts";
-import { tasteProfile } from "./search/taste.ts";
+import { splitByDietary } from "./gate.ts";
+import { tasteProfile } from "./taste.ts";
 import { planWheelFill, type WheelFillCandidate } from "./wheel-fill.ts";
 
 const cand = (id: string, over: Partial<WheelFillCandidate> = {}): WheelFillCandidate => ({ id, category: null, dietary: null, ...over });

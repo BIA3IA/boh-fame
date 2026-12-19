@@ -10,6 +10,8 @@ const TASTE_DAYS = 60;
  * feedback («non rifarei» means never, not for two months), with the main category of the
  * version cooked (first by slug, as on the cards). Only `principalId`'s rows are read. The
  * taste profile of Sorprendimi, of the picks of the day and of the personal wheel's fill (routes/wheel.ts).
+ * What the engine in packages/domain/src/recommend reads about a person is loaded here
+ * (docs/algoritmi/consigli.md, appendix A.5).
  */
 export async function loadCooked(db: Database, principalId: string, now: Date): Promise<CookedEntry[]> {
   const since = new Date(now.getTime() - TASTE_DAYS * 86_400_000);
