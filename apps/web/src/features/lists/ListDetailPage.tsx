@@ -353,7 +353,7 @@ function ListDetailPageContent() {
           <RecipesEditor
             list={l}
             pendingAdd={pendingAdd}
-            onAddConsumed={() => void navigate(location.pathname, { replace: true, state: null })}
+            onAddConsumed={() => void navigate(location.pathname, { replace: true, state: null, preventScrollReset: true })}
           />
         </aside>
       </div>

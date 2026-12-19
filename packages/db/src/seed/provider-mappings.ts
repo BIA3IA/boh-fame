@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../client.ts";
+import { loadPublicIngredientsByKey } from "../ingredients.ts";
 import * as s from "../schema.ts";
 import { SEED_DATA_DIR } from "./catalog.ts";
 
@@ -53,10 +54,8 @@ export async function applyProviderMappings(db: Database, data: ProviderMappingF
   const [provider] = await db.select({ id: s.priceProviders.id }).from(s.priceProviders).where(eq(s.priceProviders.key, data.provider));
   if (!provider) throw new Error(`Provider sconosciuto nel file di associazioni: ${data.provider}`);
   const keys = [...new Set(data.mappings.map((m) => m.ingredient))];
-  const ingredients = keys.length
-    ? await db.select({ id: s.ingredients.id, key: s.ingredients.key }).from(s.ingredients).where(inArray(s.ingredients.key, keys))
-    : [];
-  const byKey = new Map(ingredients.map((i) => [i.key, i.id]));
+  // Public approved ingredients, a merged key read as the one it went into (alimenti.md §3.6).
+  const byKey = new Map([...(await loadPublicIngredientsByKey(db, keys))].map(([key, i]) => [key, i.id]));
   for (const m of data.mappings) {
     const ingredientId = byKey.get(m.ingredient);
     if (!ingredientId) throw new Error(`Ingrediente sconosciuto nel file di associazioni: ${m.ingredient}`);

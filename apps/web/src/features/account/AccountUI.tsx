@@ -170,7 +170,7 @@ export function SignInNotice() {
     const rest = new URLSearchParams(location.search);
     rest.delete("accesso");
     const search = rest.toString();
-    void navigate({ pathname: location.pathname, search: search ? `?${search}` : "", hash: location.hash }, { replace: true });
+    void navigate({ pathname: location.pathname, search: search ? `?${search}` : "", hash: location.hash }, { replace: true, preventScrollReset: true });
   }, [location, navigate]);
 
   useEffect(() => {
