@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from "react-rou
 import { CookingPot, Refrigerator, ShoppingBasket, Users } from "lucide-react";
 import { DemoBanner } from "../components/ui/DemoBanner.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
-import { LogoMark, Wordmark } from "../components/ui/Logo.tsx";
+import { BrandText, LogoMark, Wordmark } from "../components/ui/Logo.tsx";
 import { SignInNotice } from "../features/account/AccountUI.tsx";
 import { AccountButton, PhoneMenu, SectionNav } from "./HeaderNav.tsx";
 import styles from "./Shell.module.css";
@@ -14,12 +14,15 @@ function NavIcon({ name, className }: { name: keyof typeof ICONS; className?: st
   return <Icon as={ICONS[name]} size={22} className={className} />;
 }
 
-/** The phone's bottom bar (spec §4.4). The header has the sections instead (HeaderNav.tsx). */
+/**
+ * The phone's bottom bar (spec §4.4). The header has the sections instead (HeaderNav.tsx).
+ * Each label starts with «Boh,» like the menu and the page titles (issue #35).
+ */
 const PRIMARY = [
-  { to: "/", label: "Scopri", icon: "scopri", end: true },
-  { to: "/dispense", label: "Dispensa", icon: "dispensa", end: false },
-  { to: "/liste", label: "Lista", icon: "lista", end: false },
-  { to: "/gruppi", label: "Gruppi", icon: "gruppi", end: false },
+  { to: "/", label: "Boh, scopri", icon: "scopri", end: true },
+  { to: "/dispense", label: "Boh, dispensa", icon: "dispensa", end: false },
+  { to: "/liste", label: "Boh, lista", icon: "lista", end: false },
+  { to: "/gruppi", label: "Boh, gruppi", icon: "gruppi", end: false },
 ] as const;
 
 export function Shell() {
@@ -68,7 +71,9 @@ export function Shell() {
             <span className={styles.iconPill}>
               <NavIcon name={item.icon} />
             </span>
-            {item.label}
+            <span className={styles.bottomLabel}>
+              <BrandText text={item.label} />
+            </span>
           </NavLink>
         ))}
       </nav>

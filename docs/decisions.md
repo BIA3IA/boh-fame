@@ -2716,3 +2716,57 @@ proprietaria, 19/12/2026, si può cambiare.
   chi lo apre, non il contenuto del campo.
 - **«Costo»** è un titolo di secondo livello come «Ingredienti» e «Procedimento», con lo
   stesso aspetto di prima.
+
+## Le frasi della proprietaria e «Boh,» nella barra in basso (19/12/2026, issue #35)
+
+Deciso su delega della proprietaria, 19/12/2026, si può cambiare. Lei aveva chiesto le sue
+frasi «kind of», «I mean», «non lo so», colorate come il «Boh,», «su qualche pulsante o titolo, e
+anche nel menu se ci stanno bene», senza metterle ovunque; e «Boh,» anche nella barra in basso
+del telefono. Prima c'erano solo nella card «Com'è andata?» (sopra, «Le frasi della
+proprietaria»). La regola su dove vanno e dove no è in `docs/design.md`.
+
+- **La regola: la scelta che passa di mano.** Le frasi stanno dove l'app e la persona si passano
+  la decisione, perché lì «non lo so» e «I mean» sono quello che una persona direbbe davvero.
+  Altrove sarebbero decorazione, e a forza di vederle smetterebbero di far sorridere.
+- **«Non lo so, sorprendimi»** (era «Sorprendimi»), in «Boh, scegli tu» accanto ad «Altre idee».
+  È il pulsante di chi non sa decidere: lo dice con le parole della proprietaria. Resta un
+  pulsante a contorno, con l'icona del dado.
+- **«Non lo so, riempila tu»** (era «Riempila con qualcosa che potrebbe piacermi»), sulla ruota.
+  Stesso gesto, stessa frase: «Non lo so,» segna sempre l'azione che fa scegliere all'app. Che
+  le idee vengano dai tuoi gusti lo dice già la nota sotto il pulsante («Come «Non lo so,
+  sorprendimi»: più spesso quello che ti è piaciuto…»), e l'etichetta più corta sta su una riga
+  anche sul telefono.
+- **«I filtri non li allarghiamo da soli. I mean, scegli tu cosa cambiare:»** (era «Non
+  allarghiamo i filtri da soli. Se vuoi, scegli tu cosa cambiare:») nello stato vuoto «Nessuna
+  ricetta rispetta tutti i vincoli», seguito dai pulsanti per togliere un limite. È il contrario
+  del «Non lo so»: l'app non può decidere e ridà la scelta a te, come «I mean, dicci tu.» in
+  «Com'è andata?». Quando non c'è un limite da togliere (resta solo «Sfoglia tutto il
+  catalogo») la frase non c'è: non c'è niente da scegliere.
+- **Una per schermata.** «Non lo so, sorprendimi» compare solo quando ci sono proposte, «I
+  mean, scegli tu…» solo quando non ce ne sono: in «Boh, scegli tu» non si vedono mai insieme.
+- **Dove no.** Nel menu no: ogni riga comincia già con «Boh,», e una seconda parola colorata
+  accanto si rincorrerebbe con la prima. Nei titoli delle pagine no, per lo stesso motivo. Nei
+  voti dei gruppi neanche: «Forse» al posto di «Non lo so» o «Kind of» cambierebbe il senso del
+  voto (un «forse» è un mezzo sì, e conta per il compromesso), quindi resta com'è. Niente frasi
+  su pulsanti pieni, avvisi, errori, allergie e prezzi.
+- **«Boh,» nella barra in basso**: «Boh, scopri», «Boh, dispensa», «Boh, lista», «Boh, gruppi»,
+  con «Boh» in melanzana e la virgola in zucca come nel menu. Nel font di sistema a 13 px «Boh,
+  dispensa» è largo 89 px, e un quarto di un telefono da 360 px ne ha 86: toccava i vicini.
+  L'etichetta della barra passa al font dei titoli (Bricolage Grotesque, quello di «Boh,» nei
+  titoli) a 12 px: «Boh, dispensa» è 77 px, e ci stanno tutte su una riga da 360 px in su. Le
+  quattro colonne restano uguali (`minmax(0, 1fr)`) e le aree da toccare restano 56 px di altezza
+  e almeno 76 di larghezza. Sotto i 350 px (i telefoni da 320) «Boh,» va a capo sopra la parola
+  invece di far scorrere la pagina di lato; lì ogni etichetta tiene lo spazio di due righe, così
+  le quattro icone restano allineate. Provata e scartata: «Boh,» piccolo su una riga sua
+  sopra l'etichetta, che faceva tre piani per voce (icona, «Boh,», parola) e staccava la
+  virgola.
+- **Accessibilità.** Le frasi sono testo normale dentro il pulsante, quindi il nome letto è la
+  frase intera («Non lo so, sorprendimi»); «I mean» e «Kind of» hanno `lang="en"`, così il
+  lettore di schermo le pronuncia in inglese. `Phrase` ora le racchiude in un solo `<span>`: in un
+  pulsante `inline-flex` con lo spazio tra i figli, «so» e la virgola si sarebbero staccati. Il
+  melanzana sul fondo dei pulsanti al passaggio del mouse (`--primary-soft`) è nei test di
+  contrasto (`styles/contrast.test.ts`); la virgola zucca lì scende a 4,1:1 nel tema chiaro, e
+  allora, solo al passaggio del mouse (non dopo un tocco sul telefono), prende il colore del
+  testo del pulsante. Le note della ruota che rimandano a «Sorprendimi» ora lo chiamano «Non lo so,
+  sorprendimi»; il titolo «Sorprendimi non ha niente da proporti» resta, perché lì è il nome
+  della funzione.
