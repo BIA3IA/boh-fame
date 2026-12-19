@@ -1,0 +1,116 @@
+/* «Da completare» (docs/algoritmi/import.md §3.3): rows of a list with thin rules, not cards. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-6);
+}
+
+.heading {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+
+.row:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+/* The source's photo, linked; without one the recipes' flat tile, never a fake photo (docs/design.md 13). */
+.thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-inner);
+  object-fit: cover;
+}
+
+/* Only the photo: the tile keeps its own grid, which centres the drawing. */
+img.thumb {
+  display: block;
+  background: var(--surface-raised);
+}
+
+.body {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.meta a {
+  color: var(--text-muted);
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.titleForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* Field and its two buttons on one line; on a phone the field alone, the buttons under it in halves. */
+.titleRow {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) auto auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.titleRow input {
+  min-width: 0;
+}
+
+@media (max-width: 520px) {
+  .row {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+  .row .rowActions {
+    grid-column: 2;
+  }
+  /* Buttons together, same width, edge to edge with the text above them. */
+  .rowActions,
+  .titleForm {
+    width: 100%;
+  }
+  .rowActions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .titleRow {
+    grid-template-columns: 1fr 1fr;
+  }
+  .titleRow input {
+    grid-column: 1 / -1;
+  }
+}

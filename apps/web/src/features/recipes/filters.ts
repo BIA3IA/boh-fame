@@ -109,3 +109,24 @@ export function apiSearch(f: CatalogFilters): string {
 export function activeFilterCount(f: CatalogFilters): number {
   return f.category.length + f.difficulty.length + f.occasion.length + f.attribute.length + (f.maxTotalMinutes !== null ? 1 : 0) + (f.mine ? 1 : 0);
 }
+
+/**
+ * What an empty catalogue says: only advice that fits what is set (no «aumenta il tempo» without
+ * a time), and, with only «Solo le mie ricette», how to get one's first recipe.
+ */
+export function emptyCatalogText(f: CatalogFilters): { title: string; hint: string; firstRecipe: boolean } {
+  const narrowing = activeFilterCount({ ...f, mine: false, maxTotalMinutes: null });
+  const q = f.q.trim();
+  if (f.mine && narrowing === 0 && f.maxTotalMinutes === null && !q) {
+    return { title: "Non hai ancora ricette tue.", hint: "Scrivine una o importala da un link: le ritrovi qui.", firstRecipe: true };
+  }
+  const tips = [
+    f.maxTotalMinutes !== null ? "aumentare il tempo" : null,
+    narrowing > 0 ? "togliere qualche filtro" : null,
+    q ? "cercare un'altra parola" : null,
+    f.mine ? "guardare anche fuori dalle tue ricette" : null,
+  ].filter((t): t is string => t !== null);
+  if (tips.length === 0) return { title: "Qui non ci sono ancora ricette.", hint: "Importale da un link o scrivine una.", firstRecipe: true };
+  const list = tips.length === 1 ? tips[0]! : `${tips.slice(0, -1).join(", ")} o ${tips.at(-1)}`;
+  return { title: "Con questi filtri non abbiamo trovato ricette.", hint: `Puoi ${list}.`, firstRecipe: false };
+}

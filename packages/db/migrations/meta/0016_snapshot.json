@@ -1,5 +1,5 @@
 {
-  "id": "6f783c71-5bd7-4a7e-8b3f-ff468596309e",
+  "id": "3b519d77-ae22-430e-95cb-634f4cae0ee2",
   "prevId": "62b18e63-9ce1-4978-bbc8-70892c25f5c4",
   "version": "7",
   "dialect": "postgresql",
@@ -4232,6 +4232,153 @@
           "tableTo": "pantries",
           "columnsFrom": [
             "pantry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.recipe_bookmarks": {
+      "name": "recipe_bookmarks",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_principal_id": {
+          "name": "owner_principal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_id": {
+          "name": "source_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "import_item_id": {
+          "name": "import_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "image_url": {
+          "name": "image_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "recipe_bookmarks_owner_url_uq": {
+          "name": "recipe_bookmarks_owner_url_uq",
+          "columns": [
+            {
+              "expression": "owner_principal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "url",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "recipe_bookmarks_item_idx": {
+          "name": "recipe_bookmarks_item_idx",
+          "columns": [
+            {
+              "expression": "import_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "recipe_bookmarks_owner_principal_id_principals_id_fk": {
+          "name": "recipe_bookmarks_owner_principal_id_principals_id_fk",
+          "tableFrom": "recipe_bookmarks",
+          "tableTo": "principals",
+          "columnsFrom": [
+            "owner_principal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "recipe_bookmarks_source_id_recipe_sources_id_fk": {
+          "name": "recipe_bookmarks_source_id_recipe_sources_id_fk",
+          "tableFrom": "recipe_bookmarks",
+          "tableTo": "recipe_sources",
+          "columnsFrom": [
+            "source_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "recipe_bookmarks_import_item_id_import_items_id_fk": {
+          "name": "recipe_bookmarks_import_item_id_import_items_id_fk",
+          "tableFrom": "recipe_bookmarks",
+          "tableTo": "import_items",
+          "columnsFrom": [
+            "import_item_id"
           ],
           "columnsTo": [
             "id"
@@ -8489,10 +8636,7 @@
       "schema": "public",
       "values": [
         "purchase",
-        "consumption",
-        "finished",
-        "correction",
-        "discarded"
+        "consumption"
       ]
     },
     "public.item_origin": {

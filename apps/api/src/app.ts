@@ -6,6 +6,7 @@ import { AppError, errorBody } from "./http/errors.ts";
 import type { AppEnv, Deps } from "./http/env.ts";
 import { createLogger, errorFields } from "./log.ts";
 import { authRoutes } from "./routes/auth.ts";
+import { bookmarkRoutes } from "./routes/bookmarks.ts";
 import { metaRoutes } from "./routes/catalog-meta.ts";
 import { cookingRoutes } from "./routes/cooking.ts";
 import { dietaryRoutes } from "./routes/dietary.ts";
@@ -101,6 +102,7 @@ export function createApp(input: Deps) {
   api.route("/", pantryRoutes);
   api.route("/", recipeRoutes);
   api.route("/", importRoutes);
+  api.route("/", bookmarkRoutes);
   api.route("/", transcriptRoutes);
   api.route("/", metaRoutes);
   api.route("/", priceRoutes);

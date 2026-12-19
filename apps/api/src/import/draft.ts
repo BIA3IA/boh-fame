@@ -42,7 +42,7 @@ const clip = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, ma
 
 /** Where the extracted fields come from: method names and the wording of "not found" notes. */
 export interface DraftOrigin {
-  methods: { title: string; steps: string; ingredients: string; times: string };
+  methods: { title: string; steps: string; ingredients: string; times: string; diets?: string };
   missingIngredients: string;
   missingSteps: string;
   missingTimes: string;
@@ -57,6 +57,37 @@ export const JSONLD_ORIGIN: DraftOrigin = {
   missingTimes: "La fonte non indica i tempi: senza totale la ricetta non passa i filtri sul tempo.",
   difficultyNote: true,
 };
+
+/** Microdata (import.md §3.1, step 2): the same fields as JSON-LD, read from `itemprop`. */
+export const MICRODATA_ORIGIN: DraftOrigin = {
+  ...JSONLD_ORIGIN,
+  methods: { title: "microdata:name", steps: "microdata:recipeInstructions", ingredients: "parseIngredientLine", times: "iso8601", diets: "microdata:suitableForDiet" },
+};
+
+/**
+ * A page with only a title (and maybe an image): not a recipe to review, a bookmark to propose
+ * (import.md §3.1, step 5; §3.3). The draft keeps what was found for «Salva come segnalibro».
+ */
+export function titleOnlyDraft(title: string, imageUrl: string | null): DraftContent {
+  const recipe: RecipeInput = {
+    title,
+    description: null,
+    yield: { raw: null, kind: "unknown", value: null },
+    times: { prepMinutes: null, cookMinutes: null, restMinutes: null, activeMinutes: null, totalMinutes: null, totalIsDerived: false },
+    difficulty: "unknown",
+    categories: [],
+    occasions: [],
+    attributes: [],
+    ingredients: [],
+    steps: [],
+  };
+  return {
+    recipe,
+    resolutions: { title: { original: title, method: "page-meta:title", status: "confirmed" } },
+    notes: [],
+    sourceContentHash: createHash("sha256").update(JSON.stringify({ titleOnly: true, title, imageUrl })).digest("hex"),
+  };
+}
 
 export function buildDraft(x: ExtractedRecipe, origin: DraftOrigin = JSONLD_ORIGIN): DraftContent {
   const notes: ReviewNote[] = [];
@@ -139,9 +170,9 @@ export function buildDraft(x: ExtractedRecipe, origin: DraftOrigin = JSONLD_ORIG
     notes.push({ field: "ingredients", level: "warning", message: `La pagina ha più di ${RecipeLimits.ingredientLines} ingredienti: abbiamo tenuto i primi.` });
 
   // Steps: order and sections kept (AC-05). Recipe sites leave photo numbers in the text
-  // (step-markers.ts); captions and the AI never do, so only web pages are cleaned.
+  // (step-markers.ts); captions and the AI never do, so only web pages (JSON-LD or microdata) are cleaned.
   const kept = x.steps.slice(0, RecipeLimits.steps);
-  const texts = origin === JSONLD_ORIGIN ? stripStepPhotoMarkers(kept.map((s) => s.text)) : kept.map((s) => s.text);
+  const texts = origin === JSONLD_ORIGIN || origin === MICRODATA_ORIGIN ? stripStepPhotoMarkers(kept.map((s) => s.text)) : kept.map((s) => s.text);
   const steps: StepInput[] = kept.map((s, i) => ({
     section: s.section ? clip(s.section, RecipeLimits.section) : null,
     text: clip(texts[i]!, RecipeLimits.stepText),
@@ -187,7 +218,7 @@ export function buildDraft(x: ExtractedRecipe, origin: DraftOrigin = JSONLD_ORIG
   // Diet attributes: only explicit schema.org diets, marked as inferred.
   const attributes = [...new Set(x.diets.map((d) => DIET_MAP[d]).filter((a): a is Attribute => !!a))];
   if (attributes.length) {
-    resolutions.attributes = { original: x.diets.join(", "), method: "jsonld:suitableForDiet", status: "inferred" };
+    resolutions.attributes = { original: x.diets.join(", "), method: origin.methods.diets ?? "jsonld:suitableForDiet", status: "inferred" };
     notes.push({ field: "attributes", level: "info", message: "Le indicazioni vegetariana/vegana vengono dalla fonte: controllale." });
   }
 
