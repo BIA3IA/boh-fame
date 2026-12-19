@@ -377,6 +377,16 @@
   display: flex;
 }
 
+/* The bookmark's title field opens on its own line under the row's text, as wide as the text:
+   squeezed next to it, a long title scrolled inside a 12rem box. */
+.itemAction:has(> form) {
+  grid-column: 2 / -1;
+}
+
+.itemAction > form {
+  flex: 1;
+}
+
 @media (max-width: 520px) {
   .item {
     grid-template-columns: 14px minmax(0, 1fr);
