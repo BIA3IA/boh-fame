@@ -88,3 +88,21 @@ test("import → review → commit: an imported recipe is public, credits its so
   await expect(otherPage.getByRole("heading", { level: 1, name: "Pasta al pomodoro della E2E" })).toBeVisible();
   await other.close();
 });
+
+test("«Hai tanti link?»: one report row per pasted line, repeats and non-links included", async ({ page }) => {
+  const page1 = `https://ricette.giallozafferano.it/E2E-Pasta-al-pomodoro-lotto-${Date.now()}.html`;
+  await signIn(page, "/importa");
+  await page.getByRole("button", { name: "Hai tanti link?" }).click();
+  await page.getByLabel("Incolla i link, uno per riga").fill([page1, "", "non è un link", page1, "https://www.sito-non-supportato.it/ricetta"].join("\n"));
+  await expect(page.getByText("4 righe")).toBeVisible();
+  await page.getByRole("button", { name: "Importa tutti (4)" }).click();
+  await expect(page).toHaveURL(/lotto=/);
+  const report = page.getByRole("region", { name: "La tua importazione" });
+  const rows = report.getByRole("listitem");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0).getByRole("link", { name: "Controlla e salva: Pasta al pomodoro E2E" })).toBeVisible({ timeout: 15_000 });
+  await expect(rows.nth(1)).toContainText("Questa riga non è un link");
+  await expect(rows.nth(2)).toContainText("Questo link c'è già più su");
+  await expect(rows.nth(3)).toContainText("Non importabile");
+  await expect(report).toContainText("4 link: 1 pronta, 1 ripetuta, 1 non è un link, 1 non importabile");
+});

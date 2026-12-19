@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { AppError } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { accountIdOf } from "../security/session.ts";
-import { loadCooked } from "../search/taste.ts";
+import { loadCooked } from "../recommend/load.ts";
 import { baseColumns, loadExtras, toSummary, visibleTo, type BaseRow } from "./recipes.ts";
 
 export const recommendationRoutes = new Hono<AppEnv>()

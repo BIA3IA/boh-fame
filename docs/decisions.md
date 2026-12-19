@@ -2115,7 +2115,6 @@ La seconda parte di #43 (la prima è il modello con le API, sopra). Scelte prese
   la pagina non poteva scrivere «Mentre eri senza rete Giulia ha tolto la spunta al latte», come
   chiede il §10.3. Nessuna migrazione: la colonna `checked_by_principal_id` c'era già.
 
-
 ## La spesa: correzioni del motore (19/12/2026, issue #40)
 
 Le correzioni 1, 2, 5, 6 e 7 di `docs/algoritmi/spesa.md` A.10. Le 3 (preferenze di marca) e 4
@@ -2165,6 +2164,81 @@ Le correzioni 1, 2, 5, 6 e 7 di `docs/algoritmi/spesa.md` A.10. Le 3 (preferenze
   passato il controllo) invecchiano con la loro freschezza. Spegnere una fonte
   (`pnpm ops provider-status <chiave> disabled`) ora la toglie subito anche dal sito. Una riga
   senza fonte (`provider_id` nullo, oggi nessuna) non ha uno stato da controllare e resta visibile.
+
+## Catalogo, passo 1: le colonne (19/12/2026, issue #38)
+
+Il passo 1 del §10 di `docs/algoritmi/alimenti.md`, migrazione `0015_catalog-columns`. Solo
+aggiunte: colonne vuote o con un default, un enum con tre valori in più, una tabella nuova vuota.
+Niente scrive ancora gli stati nuovi (passo 9) e niente li legge (passo 2). Scelte prese nel farlo:
+
+- **La chiave unica vecchia di `unit_conversions` resta**, accanto a quella nuova con la taglia.
+  Il seed della versione precedente fa `ON CONFLICT (ingredient_id, from_unit, from_unit_text,
+  to_unit)`, e Postgres vuole un indice con esattamente quelle colonne: togliendola, il ritorno
+  automatico alla versione precedente fallirebbe al seed. Finché c'è, due conversioni non possono
+  differire solo per la taglia. Si toglie al passo 7 (uova per taglia), quando la versione
+  precedente usa già la chiave nuova. È uno scostamento dal §10, che la voleva dentro la chiave
+  unica già al passo 1.
+- **I reparti nuovi stanno nell'enum del database ma non nei contratti** della spesa: l'API non
+  li accetta e non li scrive ancora, così la versione precedente non ne legge mai uno. Se una riga
+  della spesa ne avesse uno, l'API lo mostra come «altro». Entrano nei contratti col passo 3.
+- **Provenienza dei sinonimi**: la migrazione segna `seed` tutti i sinonimi pubblici di oggi, non
+  solo quelli ancora nel file (una migrazione non legge il file). Va bene così: finora solo il
+  seed scrive sinonimi pubblici, quindi vengono tutti da lì, anche quelli tolti dal file in
+  passato, che il seed del passo 7 cancellerà. I privati diventano `utente`. La colonna resta
+  nullable: un sinonimo scritto da una versione precedente non ha provenienza, il seed lo segna
+  `seed` se è nel file e non tocca mai quelli dell'operatrice.
+- **Tipo del sinonimo** (`kind`): vuoto per tutti, «non classificato». Lo scrive il seed del passo 7.
+- **Valori degli enum**: provenienza e tipo dei sinonimi con le parole del §4.3 (`seed`,
+  `operatore`, `utente`, `wikidata`; `sinonimo`, `plurale`, …); stato dell'alimento (`approved`,
+  `pending`, `merged`), taglia (`small`, `medium`, `large`) e metodo dell'abbinatore (`alias`,
+  `variety`, `fuzzy`, `person`) in inglese come gli altri enum.
+- **Vincoli in più**, oltre al rimando a se stessi: niente genitore di se stessi; «unito» se e
+  solo se c'è il rimando; «accettato dal genitore» solo con un genitore; durata e riferimenti
+  esterni sono oggetti JSON. Le catene e i cerchi si controllano nel codice (§3.6), non con un
+  vincolo.
+- **Un alimento privato sparisce con l'account** di chi lo possiede (`on delete cascade`, come i
+  sinonimi privati). Il passo 9, quando nasceranno davvero, dovrà controllare che nessuna riga di
+  altri lo usi.
+- **Correzioni personali** (`recipe_ingredient_corrections`, §3.4): una per persona e riga, con
+  l'alimento scelto e lo stato della proposta per la coda dell'operatrice (`pending` di default).
+  Puntano alla riga di una revisione: portarle su una revisione nuova sarà compito del codice.
+- **Metodo e versione dell'abbinatore** sulle righe: vuoti per le righe di oggi, nessun riempimento
+  a posteriori. Li scrive l'abbinatore del passo 6.
+- **Non ancora**: le varietà dichiarate (§6.3) e il legame «si compra come uovo» (§5.4), che il §10
+  non mette al passo 1; arriveranno con i passi che li usano.
+
+## Tanti link insieme: il resoconto (19/12/2026, issue #44)
+
+Passo 1 del §10 di [algoritmi/import.md](algoritmi/import.md), come deciso nel §4 e nella
+decisione 5 di quel documento. Nessuna migrazione.
+
+- **«Hai tanti link?»** è una riga chiusa sotto il campo per un link solo. Aperta, è un riquadro
+  dove incollarne fino a 20, uno per riga; le righe vuote non contano. Il pulsante è a contorno:
+  l'azione principale della pagina resta «Importa» del link singolo. Se nel campo singolo si
+  incollano più link, la pagina offre «Spostali in «Hai tanti link?»». Avviata l'importazione,
+  il riquadro si richiude vuoto.
+- **Una riga del resoconto per ogni riga incollata**, nello stesso ordine. Il cambio all'API: un
+  link già più su nello stesso incollato non si toglie più, ma diventa un elemento `duplicate`
+  con il codice nuovo `DUPLICATE_IN_BATCH`, che non si legge e non si riprova. Nel limite orario
+  contano solo le pagine che si leggono davvero: non le ripetute, non le righe rifiutate subito,
+  non le pagine già nel catalogo. Una riga che non è un link resta «Questa riga non è un link»
+  anche se si ripete. Nel riquadro, una riga con più link (incollati da una chat) vale per più
+  righe.
+- **«Non importabile»** è solo un sito che non leggiamo o che è sospeso. Una pagina rifiutata da
+  un sito che leggiamo, un link `http://` o un link TikTok che non porta a un video sono «non
+  riuscita», con il loro messaggio.
+- **In cima, i conti** («9 link: 2 in coda, 1 pronta, 1 già nel catalogo, …»), calcolati nella
+  pagina dagli elementi; `counts` dell'API non cambia.
+- **«In coda»** dice quante pagine al minuto legge la fonte: `ImportItem` ha il campo nuovo
+  `sourceRatePerMinute`, preso dai limiti della fonte nel registro.
+- **«Prossima da controllare»**: quando nella stessa importazione c'è un'altra bozza pronta,
+  «Salva nel catalogo» apre quella, con in cima ««…» è salvata nel catalogo» e il link alla
+  ricetta salvata. In fondo alla revisione una riga lo dice e offre «Salta, passa alla prossima»,
+  che chiede conferma se il modulo ha modifiche non salvate. Senza altre bozze, salvando si apre
+  la ricetta, come prima. Nessun «Salva tutte».
+- **Arrivano dopo**: «3 righe da confermare» nella riga di una bozza, quando l'import passerà
+  dall'abbinamento agli alimenti (§6.1); «Salva come segnalibro» e «Abbiamo trovato solo titolo e
+  foto», con il passo 2 (il segnalibro, una migrazione).
 
 ## Un import si salva solo con la categoria (19/12/2026, issue #44)
 

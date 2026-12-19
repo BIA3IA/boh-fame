@@ -21,6 +21,7 @@ export const IMPORT_MESSAGES = {
   parse: "Abbiamo trovato la ricetta ma non riusciamo a leggerla. Puoi inserirla a mano.",
   already: "È già tra le tue ricette, uguale.",
   inCatalog: "Qualcuno l'ha importata prima di te: aprila da qui.",
+  repeated: "Questo link c'è già più su.",
   retrying: "Il sito non ha risposto: riproviamo tra poco.",
   internal: "Qualcosa è andato storto da parte nostra. Riprova.",
   tiktokNotVideo: "Questo link TikTok non porta a un video: apri il video e copia il link da «Condividi».",

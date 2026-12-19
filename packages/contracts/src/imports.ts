@@ -16,7 +16,10 @@ export type ImportSelectionKey = z.infer<typeof ImportSelectionKey>;
 
 const ImportUrl = z.string().trim().min(1).max(Limits.url);
 
-/** POST /recipe-imports: pasted URLs (one result each) or a curated selection. */
+/**
+ * POST /recipe-imports: pasted lines (one result each, in order, repeats and non-links
+ * included) or a curated selection.
+ */
 export const CreateImportRequest = z.union([
   z.object({ urls: z.array(ImportUrl).min(1, "Incolla almeno un link").max(ImportLimits.urlsPerBatch, `Al massimo ${ImportLimits.urlsPerBatch} link per volta`) }).strict(),
   z.object({ selection: ImportSelectionKey }).strict(),
@@ -36,8 +39,10 @@ export const ImportItem = z.object({
   url: z.string(),
   status: ImportItemStatus,
   /**
-   * Classified error (spec §8.7). Duplicates: ALREADY_IMPORTED (yours, unchanged) or
-   * DUPLICATE_RECIPE (already in the catalog, public: recipeId links to it).
+   * Classified error (spec §8.7). Duplicates: ALREADY_IMPORTED (yours, unchanged),
+   * DUPLICATE_RECIPE (already in the catalog, public: recipeId links to it) or
+   * DUPLICATE_IN_BATCH (the same link earlier in the paste: one item per pasted line,
+   * docs/algoritmi/import.md §4.1). Failed lines that are not links: VALIDATION_FAILED.
    */
   errorCode: ErrorCode.nullable(),
   /** Plain Italian, never technical (spec §5.6). */
@@ -45,6 +50,8 @@ export const ImportItem = z.object({
   /** Whether "Riprova" makes sense for this failure. */
   retryable: z.boolean(),
   sourceName: z.string().nullable(),
+  /** How many pages a minute the source lets us read («In coda: … ne legge 6 al minuto»). */
+  sourceRatePerMinute: z.int().positive().nullable(),
   title: z.string().nullable(),
   draftId: Id.nullable(),
   recipeId: Id.nullable(),

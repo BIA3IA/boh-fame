@@ -109,10 +109,16 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
       })
       .returning({ id: s.ingredients.id });
     const aliases = [...new Set([item.name, ...item.aliases].map((a) => a.toLowerCase().trim()))];
+    // Public aliases of the file are the seed's own (alimenti.md §3.5). One a previous release
+    // inserted without a source becomes `seed`; one the operator wrote keeps its source.
     await db
       .insert(s.ingredientAliases)
-      .values(aliases.map((aliasNormalized) => ({ aliasNormalized, ingredientId: row!.id })))
-      .onConflictDoNothing();
+      .values(aliases.map((aliasNormalized) => ({ aliasNormalized, ingredientId: row!.id, source: "seed" as const })))
+      .onConflictDoUpdate({
+        target: [s.ingredientAliases.aliasNormalized, s.ingredientAliases.ingredientId, s.ingredientAliases.ownerPrincipalId],
+        set: { source: "seed" },
+        setWhere: isNull(s.ingredientAliases.source),
+      });
   }
   await seedConversions(db);
   return items.length;
@@ -151,7 +157,8 @@ export async function seedConversions(db: Database, file = join(SEED_DATA_DIR, "
         provenance: c.provenance,
       })
       .onConflictDoUpdate({
-        target: [s.unitConversions.ingredientId, s.unitConversions.fromUnit, s.unitConversions.fromUnitText, s.unitConversions.toUnit],
+        // Seed conversions are for any size; the key includes the size (alimenti.md §5.2).
+        target: [s.unitConversions.ingredientId, s.unitConversions.fromUnit, s.unitConversions.fromUnitText, s.unitConversions.toUnit, s.unitConversions.size],
         set: { factor: c.factor, provenance: c.provenance },
       });
   }
