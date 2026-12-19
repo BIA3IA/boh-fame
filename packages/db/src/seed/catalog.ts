@@ -15,10 +15,11 @@ import {
   Unit,
 } from "@boh/contracts";
 import { parseIngredientsText, parseStepsText, parseYield } from "@boh/domain";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../client.ts";
 import { saveRecipeVersion, recipeContentHash } from "../recipes/save.ts";
+import { loadPublicIngredientsByKey } from "../ingredients.ts";
 import * as s from "../schema.ts";
 
 /** Override with BOHFAME_SEED_DATA_DIR when the seed CLI is bundled (production image). */
@@ -82,6 +83,9 @@ export async function seedTags(db: Database): Promise<void> {
 /** Sorted and without repeats; null when the ingredient has no season. */
 const season = (months: number[] | undefined) => (months ? [...new Set(months)].sort((a, b) => a - b) : null);
 
+/** A Postgres array literal: drizzle spreads a JS array into a list of parameters. */
+const pgArray = (values: readonly string[]) => `{${values.join(",")}}`;
+
 export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "ingredients.json")): Promise<number> {
   const items = IngredientSeed.parse(JSON.parse(readFileSync(file, "utf8")));
   for (const item of items) {
@@ -106,14 +110,39 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
           mayContain: item.mayContain,
           updatedAt: sql`now()`,
         },
+        // The seed writes the public catalogue only: a private ingredient is never touched, and
+        // its key colliding with one of the file is an error (alimenti.md §3.4; step 9 must
+        // give private ingredients keys outside the seed's). A merged one is read as its target,
+        // so its own fields would change nothing: see below.
+        setWhere: and(isNull(s.ingredients.ownerPrincipalId), ne(s.ingredients.status, "merged")),
       })
       .returning({ id: s.ingredients.id });
+    if (!row) {
+      const [held] = await db
+        .select({ id: s.ingredients.id, owner: s.ingredients.ownerPrincipalId, into: s.ingredients.mergedIntoId })
+        .from(s.ingredients)
+        .where(eq(s.ingredients.key, item.key));
+      if (!held || held.owner !== null || held.into === null) throw new Error(`La chiave ${item.key} del seed è di un alimento privato`);
+      // A merged key: its allergens join the target's, never removing one (§3.6, «nel dubbio, se ne
+      // tengono di più»). A target never reviewed (null) stays «not reviewed».
+      await db
+        .update(s.ingredients)
+        .set({
+          allergens: sql`case when ${s.ingredients.allergens} is null then null
+            else array(select distinct unnest(${s.ingredients.allergens} || ${pgArray(item.allergens ?? [])}::allergen[]) order by 1) end`,
+          mayContain: sql`array(select distinct unnest(${s.ingredients.mayContain} || ${pgArray(item.mayContain)}::allergen[]) order by 1)`,
+          updatedAt: sql`now()`,
+        })
+        .where(eq(s.ingredients.id, held.into));
+    }
+    const ingredientId = row?.id ?? (await loadPublicIngredientsByKey(db, [item.key])).get(item.key)?.id;
+    if (!ingredientId) throw new Error(`La chiave ${item.key} del seed è unita in un alimento che non si legge`);
     const aliases = [...new Set([item.name, ...item.aliases].map((a) => a.toLowerCase().trim()))];
     // Public aliases of the file are the seed's own (alimenti.md §3.5). One a previous release
     // inserted without a source becomes `seed`; one the operator wrote keeps its source.
     await db
       .insert(s.ingredientAliases)
-      .values(aliases.map((aliasNormalized) => ({ aliasNormalized, ingredientId: row!.id, source: "seed" as const })))
+      .values(aliases.map((aliasNormalized) => ({ aliasNormalized, ingredientId, source: "seed" as const })))
       .onConflictDoUpdate({
         target: [s.ingredientAliases.aliasNormalized, s.ingredientAliases.ingredientId, s.ingredientAliases.ownerPrincipalId],
         set: { source: "seed" },
@@ -140,10 +169,11 @@ const ConversionSeed = z.array(
  */
 export async function seedConversions(db: Database, file = join(SEED_DATA_DIR, "unit-conversions.json")): Promise<number> {
   const items = ConversionSeed.parse(JSON.parse(readFileSync(file, "utf8")));
-  const rows = await db.select({ id: s.ingredients.id, key: s.ingredients.key }).from(s.ingredients);
-  const byKey = new Map(rows.map((r) => [r.key, r.id]));
+  // A merged key writes onto the ingredient it went into (alimenti.md §3.6): conversions left on
+  // a merged ingredient are not read.
+  const byKey = await loadPublicIngredientsByKey(db, items.map((c) => c.ingredient));
   for (const c of items) {
-    const ingredientId = byKey.get(c.ingredient);
+    const ingredientId = byKey.get(c.ingredient)?.id;
     if (!ingredientId) throw new Error(`Conversione per un ingrediente sconosciuto: ${c.ingredient}`);
     const isUnit = Unit.safeParse(c.from).success;
     await db

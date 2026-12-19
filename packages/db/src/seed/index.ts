@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { inArray, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
+import { loadPublicIngredientsByKey } from "../ingredients.ts";
 import * as s from "../schema.ts";
 import { DEMO_IDS, DEMO_PRODUCTS, DEMO_STORES, demoUuid } from "./demo.ts";
 import { PRICE_PROVIDERS, RECIPE_SOURCES } from "./registry.ts";
@@ -87,9 +88,10 @@ const uuidFor = (key: string) => demoUuid(key, sha1);
  */
 async function seedDemoPrices(db: Database, providerId: string): Promise<void> {
   const keys = [...new Set(DEMO_PRODUCTS.flatMap((p) => p.ingredients))];
-  const ingredientRows = await db.select({ id: s.ingredients.id, key: s.ingredients.key }).from(s.ingredients).where(inArray(s.ingredients.key, keys));
-  if (ingredientRows.length === 0) throw new Error("Esegui prima seedIngredients: i prodotti demo si collegano agli ingredienti canonici");
-  const ingredientId = new Map(ingredientRows.map((r) => [r.key, r.id]));
+  // Public approved ingredients, a merged key read as the one it went into (alimenti.md §3.6).
+  const byKey = await loadPublicIngredientsByKey(db, keys);
+  if (byKey.size === 0) throw new Error("Esegui prima seedIngredients: i prodotti demo si collegano agli ingredienti canonici");
+  const ingredientId = new Map([...byKey].map(([key, i]) => [key, i.id]));
 
   const now = Date.now();
   const hoursAgo = (h: number) => new Date(now - h * 3_600_000);

@@ -8,7 +8,7 @@ import {
   type IngestStoresResult,
   type IngestStoreView,
 } from "@boh/contracts";
-import { schema as s, type Database, type Tx } from "@boh/db";
+import { ingredientUsableBy, loadPublicIngredientsByKey, schema as s, type Database, type Tx } from "@boh/db";
 import { zonedDate, zonedStartOfDay } from "@boh/domain";
 import { and, asc, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
@@ -147,12 +147,16 @@ export function ingestRoutes(log: Logger) {
         log.info("ingest_stores", { requestId: c.get("requestId"), created: out.created, updated });
         return c.json(out);
       })
-      /** Catalogue ingredients, for the `ingredientKey` of each product. */
+      /**
+       * Catalogue ingredients, for the `ingredientKey` of each product: the public approved ones,
+       * never a private, pending or merged one (alimenti.md §3.4, §3.6).
+       */
       .get("/ingredients", async (c) => {
         const rows = await c
           .get("deps")
           .db.select({ key: s.ingredients.key, name: s.ingredients.canonicalName, dimension: s.ingredients.baseDimension })
           .from(s.ingredients)
+          .where(ingredientUsableBy(null))
           .orderBy(asc(s.ingredients.key));
         const out: IngestIngredientList = { items: rows };
         return c.json(out);
@@ -177,8 +181,9 @@ export function ingestRoutes(log: Logger) {
             .where(and(eq(s.salesContexts.providerId, provider.id), inArray(s.salesContexts.externalId, storeIds)));
           const contextOf = new Map(contexts.map((r) => [r.externalId!, r.id]));
           const keys = [...new Set(body.products.flatMap((p) => (p.ingredientKey ? [p.ingredientKey] : [])))];
-          const ingredients = keys.length ? await tx.select({ id: s.ingredients.id, key: s.ingredients.key }).from(s.ingredients).where(inArray(s.ingredients.key, keys)) : [];
-          const ingredientOf = new Map(ingredients.map((r) => [r.key, r.id]));
+          // A merged key is matched to the ingredient it went into; a private or pending one is
+          // unknown here (alimenti.md §3.4, §3.6).
+          const ingredientOf = new Map([...(await loadPublicIngredientsByKey(tx, keys))].map(([key, i]) => [key, i.id]));
 
           const result: IngestProductsResult = {
             received: body.products.length,
