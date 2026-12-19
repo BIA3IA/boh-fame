@@ -165,6 +165,20 @@ describe("draft normalization", () => {
     expect(bare.resolutions.difficulty!.status).toBe("unresolved");
   });
 
+  it("takes the photo numbers out of the steps and keeps the quantities", () => {
+    const d = buildDraft({
+      ...extracted(),
+      steps: [
+        { section: null, text: "Tritate la cipolla 1 . Unite un filo d'olio 2 e cuocete per 5 minuti." },
+        { section: null, text: "Versate il riso 3 e tostatelo per 3 minuti 4 ." },
+      ],
+    });
+    expect(d.recipe.steps.map((st) => st.text)).toEqual([
+      "Tritate la cipolla. Unite un filo d'olio e cuocete per 5 minuti.",
+      "Versate il riso e tostatelo per 3 minuti.",
+    ]);
+  });
+
   it("hashes what the source says, not our guesses", () => {
     // Keywords only steer the guess: two readings that differ in the guessed category hash the same.
     const fromTitle = buildDraft({ ...extracted(), categories: [] });
