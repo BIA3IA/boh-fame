@@ -2396,3 +2396,193 @@ righe, tutte in meglio (tabella nella PR). Scelte che il documento lasciava aper
 - **Cosa resta del §6.1** (quantità dopo il nome, «e mezzo» dopo il nome, «2/3 uova», parti,
   scopi, righe doppie, taglie) non è di questo passo: arriva con il corpus e l'abbinatore
   (passi 5 e 6).
+
+## Solo ricette pronte, ovunque (19/12/2026, issue #39)
+
+Secondo cambio di comportamento del passo 4 di [algoritmi/consigli.md](algoritmi/consigli.md)
+§11: il filtro 2 del §4. Una ricetta **non pronta** non è mai proposta: né in Sorprendimi, né
+nella home, né nella ruota, né nei suggerimenti delle stanze. Gli stati diversi da `ready` sono
+tre (`recipe_status`): bozza (`draft`), da rivedere (`needs_review`), archiviata (`archived`).
+Il documento li tratta allo stesso modo, e così il codice. Prima lo faceva solo la home, con una
+condizione sua nella query.
+
+- **Dove**: `readyOnly` in `packages/domain/src/recommend/gate.ts`, il primo dei filtri rigidi,
+  prima delle allergie. Lo applicano `gate` (la ruota, con `planWheelFill`) e `picksForToday`
+  (la home, la cui query non guarda più lo stato); `routes/search.ts` e `routes/rooms.ts` lo
+  applicano alle righe lette, prima di tutto il resto. Nella home il filtro delle allergie della
+  route viene prima, ma la home non conta le escluse, quindi l'ordine non si vede. Le candidate
+  della home e della ruota ora portano lo stato, obbligatorio: lì una pagina che lo dimentica non
+  compila. Sorprendimi e stanze invece chiamano `readyOnly` a mano, finché non passano dal motore
+  (`recommend()`, appendice A.1).
+- **I percorsi che leggono ricette per proporle**:
+  - `POST /recipe-search` (Sorprendimi, «Altre idee», «Forse vanno bene»): cambia;
+  - `POST /wheel-fill` (la ruota personale): cambia;
+  - `POST /rooms/:id/suggestions` (i suggerimenti all'host): cambia;
+  - `GET /recommendations/today` (la home): stesso risultato, ma il filtro ora è quello del motore.
+  - Non cambiano: il catalogo e «Le mie ricette» (`GET /recipes`), che sono ricerca e devono
+    mostrare al proprietario le sue bozze; `POST /recipe-estimates` (stime delle carte già in
+    pagina); `POST /rooms/:id/rounds`, dove l'host sceglie le candidate a mano: una scelta non è
+    una proposta.
+- **Le ricette pubbliche non pronte** erano già invisibili a tutti (filtro 1, `publicRecipeSql`):
+  il cambio riguarda le **proprie**. Oggi l'app crea le ricette già pronte e niente ne cambia lo
+  stato, quindi in produzione nessuna pagina cambia: il filtro chiude la strada prima che bozze e
+  revisioni arrivino.
+- *Deciso su delega della proprietaria, 19/12/2026, si può cambiare* (il documento non lo dice):
+  - anche **«Altre idee» e «Forse vanno bene»** tolgono le non pronte. «Altre idee» è ricerca
+    (decisione 10), ma usa i filtri rigidi del motore (§11); tutte e due stanno nella stessa
+    risposta di Sorprendimi, con gli stessi conteggi. Il catalogo invece no: lì il proprietario
+    deve ritrovarle;
+  - una ricetta non pronta **non è una candidata** (§1): non conta in nessun numero, come una
+    ricetta che non puoi aprire. Né tra le escluse per le allergie («N ricette non te le
+    proponiamo: contengono qualcosa che non mangi», `dietaryExcludedCount`), né in
+    `candidateCount` e `roundSize`, né nelle incompatibili delle stanze;
+  - **stanze**: il limite delle 200 righe lette resta fino al passo «le stanze passano dal
+    motore», e il filtro viene dopo la lettura, quindi una bozza dell'host potrebbe occupare uno
+    dei 200 posti. Oggi non succede (non ci sono bozze), e il limite sparisce con quel passo.
+- **Fotografie** (`recommend/golden.test.ts`): i cataloghi sintetici da 36 e 80 ricette hanno ora
+  5 e 13 ricette non pronte, scelte per posizione senza toccare il generatore, così il resto del
+  catalogo è identico. Quello da 10 resta tutto pronto: le sue righe non cambiano, ed è il
+  controllo. In nessuna riga nuova compare una ricetta non pronta. Righe cambiate:
+  - **Sorprendimi** (36 e 80): il giro perde le non pronte (`pool=` degli ospiti da 36 a 31 e da
+    80 a 67, degli account da 31 a 27 e da 70 a 58: `r036-31` era già fuori dal giro, «non
+    rifarei» e appena cucinata). L'estrazione dà i numeri casuali in ordine di id alle ricette
+    del giro, quindi cambiano tutte le pagine, anche quelle che non mostravano ricette non pronte;
+  - **«Altre idee»** (36): le prime tre pagine sono identiche; dalla quarta l'ordine è lo stesso
+    senza le cinque non pronte, quindi le pagine scorrono prima e il giro ricomincia a pagina 11
+    invece che a 13. La riga `seeded:` non cambia, e contiene ancora ricette non pronte: è il
+    sorteggio di base (`seededDraw`), non una pagina, e il filtro viene prima di lui;
+  - **home** e **ruota** (36 e 80): ogni riga perde le non pronte che conteneva (fino a 4 nella
+    home, fino a 8 nella ruota da 40) e ne entrano altre. Per la stessa ragione di Sorprendimi
+    cambiano anche le righe che non ne contenevano: togliere una candidata cambia i numeri
+    casuali di quelle che la seguono per id.
+
+## I numeri delle foto nei passaggi (19/12/2026)
+
+Alcuni siti numerano le foto del procedimento e lasciano il numero nel testo del passaggio,
+dopo la parola che la foto mostra: «tritate finemente la cipolla 1 . Trasferitela…», «un filo
+d'olio 2 e lasciatela appassire». Importati così, sembravano quantità (segnalato dalla
+proprietaria con una schermata del risotto al pomodoro).
+
+- **Cosa conta come numero di foto** (`packages/domain/src/step-markers.ts`). L'impronta del
+  sito è lo spazio prima della punteggiatura («cipolla 1 .», «mantecato 13 ,»), che nessuno
+  scrive a mano. Un numero seguito da «e»/«o» conta solo se la parola prima non conta o misura
+  («impasto 1 e», «per 1 o 2 minuti» restano). In tutto il procedimento questi numeri devono
+  contare 1, 2, 3…, almeno tre, almeno metà con l'impronta, e ogni numero con l'impronta deve
+  stare nella serie. Se no il procedimento resta com'è: un numero vero perso («vel 1», «Fase 2:»)
+  è peggio di un numero di foto rimasto.
+- **Importazioni nuove:** solo le pagine web (JSON-LD), dall'adapter `jsonld-2`. Le didascalie
+  di TikTok e i passaggi scritti dall'AI non li hanno e non si toccano. L'impronta del contenuto
+  (`sourceContentHash`) resta calcolata sui passaggi come li ha la pagina, numeri compresi: una
+  pagina già importata e non cambiata resta «già importata».
+- **Ricette importate prima, con `jsonld-1`, e le loro bozze ancora da controllare:** le ripulisce
+  il seed di produzione a ogni avvio, e solo quelle (le ricette proprie, le didascalie e le
+  importazioni nuove non vengono lette). Una seconda volta non cambia niente, perché nel testo
+  ripulito non resta nessuna impronta. Il log dice quali versioni e bozze ha cambiato. Le bozze
+  ripulite cambiano versione: una revisione lasciata aperta durante il rilascio riceve un
+  conflitto invece di salvare il testo vecchio.
+- **Eccezione al §19.1 della specifica** («una versione non cambia mai»): il seed riscrive il
+  testo dei passaggi di quelle versioni senza crearne una nuova. È una correzione della nostra
+  importazione, non una modifica di qualcuno; il testo originale resta nell'`extracted` della
+  bozza finché la bozza esiste. L'impronta della versione (`content_hash`) non si ricalcola.
+
+## Pasto e ora (19/12/2026, issue #39)
+
+Terzo cambio di comportamento del passo 4 di [algoritmi/consigli.md](algoritmi/consigli.md) §11:
+la decisione 5 del §12 e il §5.4. Le ricette non hanno un pasto, hanno categorie: un nuovo fattore
+del peso dice quanto la categoria più adatta della ricetta va bene per il pasto chiesto
+(primi, secondi e piatti unici ×1 a pranzo o a cena, antipasti, contorni, aperitivi ×0,6, dolci
+×0,5, colazioni e merende ×0,2; le colonne di colazione e merenda come nella tabella del §5.4), e
+a un **pranzo in un giorno feriale** anche il tempo: più di 60 minuti ×0,6, fino a 30 ×1,2.
+
+- **Dove**: `packages/domain/src/recommend/factors.ts`, accanto a feste e stagione:
+  `MEAL_WEIGHTS`, `MEAL_TIME_WEIGHTS`, `mealFactor`, `nextMainMeal` (il pasto dall'orologio),
+  `mainMealAllDay` (quello della home), `isWorkday`. Sorprendimi e ruota pesano con
+  `surpriseWeightAt` (`surprise.ts`: gusti × pasto) e scelgono la frase con `surpriseReason`
+  (`explain.ts`); la home moltiplica il fattore in `scoreForToday`. Niente `Math.random` né
+  `Date.now()`: le route passano l'orologio `now` che già usavano, e i test lo fissano.
+- **Le pagine**:
+  - **Sorprendimi** (`POST /recipe-search` con `shuffle`) e **ruota** (`POST /wheel-fill`): il
+    prossimo pasto principale dall'ora di Roma, pranzo fino alle 15 e poi cena. Vale **anche per
+    gli ospiti**, che prima avevano l'estrazione uniforme (§5.8: «Pasto e ora», ospiti sì). Il
+    seme non cambia: cambiano i pesi. «Altre idee» e «Forse vanno bene» non cambiano: sono
+    ricerca (decisione 10).
+  - **Home** (`GET /recommendations/today`): pranzo o cena tutto il giorno, senza ora e senza il
+    tempo. Lì il fattore non supera mai 1: trattiene dolci, colazioni, antipasti e contorni, e non
+    parla mai. La home di un ospite è la stessa a ogni ora del giorno (test sulle route).
+  - **Stanze**: non ancora; entrano con il passo «le stanze passano dal motore». **Calendario**:
+    userà il pasto del posto quando ci sarà (#29).
+- **La frase** (§8): «Veloce per un pranzo in settimana» quando il fattore supera 1, cioè una
+  ricetta da pasto principale (o senza categoria) di al massimo 30 minuti a un pranzo feriale.
+  Parla prima di «Qualcosa di diverso da ieri», dopo «Tra i tuoi preferiti» (×1,8) e «Ti era
+  piaciuta» (×2,5); mai su una ricetta appena cucinata, che la coda trattiene. Nella risposta di
+  Sorprendimi ha un `kind` nuovo, `meal` (`SearchReason` in `packages/contracts`); nella ruota è
+  il solito testo. «Per colazione» e «Per merenda» sono già nel codice, ma oggi nessuna pagina
+  chiede colazione o merenda.
+- **Dati**: nessuna migrazione. Il fattore legge tutte le categorie della ricetta (prima le
+  route passavano solo la prima, che resta quella della varietà) e il tempo totale della versione
+  corrente (`total_minutes`, lo stesso della card).
+- **Limiti del peso** (§5, decisione 9): continuano a non scattare. Il peso più basso possibile
+  è circa 0,021 nella home (così così, stessa categoria di ieri, fuori stagione, colazione) e
+  0,036 in Sorprendimi (così così, stessa categoria, colazione a un pranzo feriale, lunga); il
+  più alto resta 20,25 nella home (il pasto lì non spinge mai) e 5,4 in Sorprendimi.
+- *Deciso su delega della proprietaria, 19/12/2026, si può cambiare* (il documento non lo dice,
+  o si contraddice):
+  - **la home usa la colonna «pranzo o cena»**. Il §5.4 e la decisione 5 dicono che la home
+    propone «per il pasto principale»; l'appendice A.2 diceva invece «pasto … 1 nella home». Vale
+    il testo e la decisione: nella home un dolce pesa ×0,5 e una colazione ×0,2, senza il tempo
+    e senza l'ora. L'appendice ora lo dice;
+  - **alle 15:00 è già cena**: «pranzo fino alle 15» vuol dire fino alle 14:59. Dalle 15:00 a
+    mezzanotte cena, da mezzanotte pranzo di quel giorno. L'ora è quella di Roma, ora legale
+    compresa, qualunque sia il fuso del server;
+  - **giorno feriale** («in settimana» nella frase): da lunedì a venerdì, tranne le feste
+    nazionali che cadono in settimana: Capodanno, Epifania, Pasquetta, 25 aprile, 1° maggio,
+    2 giugno, Ferragosto, 4 ottobre (San Francesco, di nuovo festa nazionale dal 2026),
+    Ognissanti, Immacolata, Natale, Santo Stefano. Il sabato no, anche se in italiano è feriale:
+    la frase dice «in settimana». I santi patroni (Sant'Ambrogio a Milano) no: sono locali;
+  - **i confini del tempo**: 30 minuti esatti sono veloci (×1,2), 60 esatti neutri, da 61 ×0,6. Un
+    tempo sconosciuto vale ×1, come ogni dato che manca;
+  - **una categoria che non è nella tabella** non conta, come nessuna categoria: con solo quella
+    il fattore vale 1, con un'altra della tabella vale l'altra;
+  - **colazione e merenda «solo se la persona le sceglie»**: oggi nessuna pagina permette di
+    sceglierle, e questa PR non aggiunge il controllo (servirebbe un selettore nuovo in
+    Sorprendimi e nella ruota). Il motore le sa già trattare: arriveranno con il calendario o con
+    una PR a parte;
+  - **la frase della home quando il pasto trattiene**: un dolce di stagione (1,5 × 0,5 = 0,75)
+    dice ancora «Di stagione», come oggi una preferita «così così» dice «Tra i tuoi preferiti». La
+    frase dice quale fattore ha spinto di più (§8), non che il peso finale superi 1. È la lettura
+    letterale della proprietà 10 del §10.2 («il suo fattore ha spinto la ricetta sopra 1»); l'altra
+    lettura (frase solo con peso finale almeno 1) toglierebbe la frase anche a una colazione di
+    stagione nella home, e cambierebbe le frasi di oggi: se la proprietaria la preferisce, è una PR
+    a parte;
+  - **Sorprendimi tornando da una ricetta**: la stessa pescata dà la stessa pagina allo stesso
+    pasto. Se si torna dopo le 15 (o a mezzanotte) e il browser non ha più la pagina in memoria
+    (5 minuti), le carte possono cambiare: è il pasto che cambia.
+- **Fotografie** (`recommend/golden.test.ts`). Il catalogo sintetico ha ora tutte le categorie
+  (una ricetta su otto ha anche «piatti unici») e un tempo totale (10, 25, 30, 45, 60, 75, 120
+  minuti o ignoto), scelti per posizione senza toccare il generatore: il resto è identico.
+  L'orologio delle fotografie è venerdì 18/12/2026 alle 20:00, quindi Sorprendimi e la ruota
+  propongono per la cena (niente tempo, niente frase del pasto). Righe cambiate:
+  - **«Altre idee»** e **`seeded:`**: nessuna, non usano i pesi;
+  - **home** (21 righe per catalogo, tutte cambiate): ogni peso è moltiplicato per il fattore
+    della sua categoria (controllato riga per riga: per ogni ricetta presente prima e dopo, il
+    peso nuovo diviso il vecchio è il suo fattore, e la frase è la stessa). I pesi nuovi cambiano
+    l'estrazione e quindi l'ordine. La ricetta di oggi è di una categoria trattenuta (antipasti,
+    contorni, aperitivi, dolci, colazioni) in 10 righe su 21 invece di 15 con 10 ricette, 7 invece
+    di 10 con 36, 3 invece di 7 con 80; colazioni e merende in pagina passano da 17 a 11 (36) e
+    da 21 a 18 (80). Pesi come `0.8999999999999999` sono il prodotto in virgola mobile, come già
+    `1.0499999999999998`;
+  - **Sorprendimi** (cambiate 26 righe su 28 con 10 ricette, 27 su 28 con 36, 28 su 28 con 80;
+    restano uguali «guest #1» e «account #14» da 10, «account #1» da 36): gli ospiti non sono più
+    uniformi e gli account pesano gusti × pasto, quindi cambiano le pagine. `pool=` e `new=` non
+    cambiano in nessuna riga (il pasto non toglie ricette), e la frase di una stessa ricetta non
+    cambia mai. Le proposte di categorie trattenute scendono da 35 a 34 su 84 (10 ricette), da 45
+    a 39 (36 e 80); le colazioni da 7 a 6 (36) e da 10 a 7 (80);
+  - **ruota** (cambiate 7 righe su 12 con 10 ricette, tutte con 36 e 80; restano uguali quattro
+    righe con un account e «guest 12 half», dove i pesi nuovi danno lo stesso ordine): le categorie trattenute
+    scendono da 93 a 85 su 188 proposte (36) e da 117 a 106 su 240 (80), le colazioni da 14 a 11 e
+    da 33 a 24. Con 10 ricette la ruota le prende quasi tutte: cambia solo l'ordine (42 su 78
+    prima e dopo);
+  - **nuove**: «at lunch», 36 ricette, giovedì 17 e sabato 19 dicembre alle 12:30, cinque pagine
+    di Sorprendimi per ospite e account e una ruota da 12. Il giovedì 15 frasi «Veloce per un
+    pranzo in settimana», il sabato nessuna; ricette fino a 30 minuti in pagina 29 contro 26,
+    oltre 60 minuti 5 contro 8.

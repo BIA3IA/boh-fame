@@ -65,6 +65,15 @@ Dal 19/12/2026 «appena cucinata» va in coda ovunque (§11, passo 4, decisione 
 `docs/decisions.md`, «Appena cucinata in coda»): quello che la tabella dice del ×0,15 e
 dell'esclusione dalla ruota descrive il prima.
 
+Dal 19/12/2026 solo le ricette pronte escono anche in Sorprendimi, in «Altre idee», nella ruota e
+nelle stanze (§4, filtro 2; §11, passo 4; `docs/decisions.md`, «Solo ricette pronte, ovunque»):
+l'ultimo dei quattro punti qui sotto descrive il prima.
+
+Dal 19/12/2026 Sorprendimi, la home e la ruota usano anche il pasto (e, in Sorprendimi e nella
+ruota, l'ora: §5.4, decisione 5;
+`docs/decisions.md`, «Pasto e ora»): l'estrazione uniforme degli ospiti nella tabella descrive il
+prima.
+
 Quattro cose da sapere prima di unificare:
 
 - **La home della PR #37 non passa ancora dal filtro delle allergie** della PR #46: sono due PR
@@ -132,7 +141,7 @@ Nell'ordine:
 | # | Filtro | Cosa toglie | Note |
 | --- | --- | --- | --- |
 | 1 | **Visibilità** | Le ricette che chi guarda non può aprire | Pubbliche e proprie; in una stanza quelle visibili all'host e quelle condivise; in casa quelle dei membri condivise con la casa (`condivisione.md` §4). Un id estraneo risponde 404. |
-| 2 | **Pronta** | Le ricette non pronte (bozze, da rivedere, archiviate) | Una ricetta da rivedere non è un'idea per stasera. Oggi lo fa solo la home della PR #37: diventa uguale ovunque (§11). |
+| 2 | **Pronta** | Le ricette non pronte (bozze, da rivedere, archiviate) | Una ricetta da rivedere non è un'idea per stasera. Uguale ovunque dal 19/12/2026, anche per le proprie: `readyOnly` in `gate.ts` (§11). Prima lo faceva solo la home. |
 | 3 | **Allergie, cibi che non mangi, dieta** (#24) | Ogni ricetta che *contiene* qualcosa che qualcuno a tavola non può mangiare | Unione dei vincoli di chi è a tavola, ospiti a tavola compresi (`condivisione.md` §7.1, §7.3); la dieta (vegetariano, vegano) nelle stanze come oggi, e nelle case. Un solo controllo, quello della PR #46 (`splitByDietary` sopra la compatibilità delle stanze). Le parole della riga possono aggiungere un allergene, mai toglierlo (`alimenti.md` §7.1). |
 | 4 | **«Non rifarei»** | Una ricetta che qualcuno a tavola ha segnato «non rifarei» (l'ultimo giudizio) | È il veto. Nelle stanze vale solo per chi ha acceso «Usa i miei gusti» (§6). In «Altre idee» resta, perché lì si segue l'ordinamento dei filtri (decisione «Sorprendimi personale e senza fine»). |
 | 5 | **Tempo** | Le ricette più lunghe del tempo scelto | Un tempo sconosciuto non passa un limite rigido (spec §7.5): la ricetta resta fuori, come oggi. |
@@ -174,7 +183,8 @@ peso = gusti × stagione × feste × pasto × dispensa × costo × novità
 
 Il peso finale sta **tra 0,01 e 25**. Il minimo tiene ogni ricetta estraibile, il massimo impedisce
 a tanti segnali forti insieme di prendersi tutta la pagina. Con i fattori di oggi nessuna
-combinazione esce da questi limiti (al massimo 20,25, al minimo circa 0,016), quindi il passo di
+combinazione esce da questi limiti (al massimo 20,25, al minimo circa 0,021 da quando c'è il pasto;
+prima 0,016, con il vecchio ×0,15 di «appena cucinata»), quindi il passo di
 spostamento del §11 non cambia niente. Con i fattori nuovi il limite entrerà in gioco: per esempio
 una ricetta «rifarei», preferita, di Natale e di stagione che usa una cosa che scade domani
 arriverebbe a 36 e vale 25.
@@ -254,6 +264,9 @@ sotto): più di 60 minuti ×0,6, fino a 30 minuti ×1,2. Un tempo sconosciuto va
   mattina non proponiamo cornetti.
 - **Home**: «pasto principale», senza ora e senza il fattore del tempo, tutto il giorno. Così la
   home di un ospite resta la stessa dalla mattina alla sera.
+
+Nel codice dal 19/12/2026. Cosa vuol dire «giorno feriale», dove cade il confine delle 15 e i
+limiti esatti del tempo sono in `docs/decisions.md`, «Pasto e ora».
 
 ### 5.5 Dispensa e cose che scadono
 
@@ -476,7 +489,7 @@ prima del sorteggio).
 | --- | --- | --- |
 | Home, ospite | il giorno a Roma | **La stessa per tutti gli ospiti, tutto il giorno.** Senza ora, senza costo, con «nuova nel catalogo» contata a giorni. Cambia solo se cambia il catalogo pubblico. |
 | Home, account | il giorno a Roma + l'account | Personale, stabile tutto il giorno; cambia se cucini, giudichi, aggiungi un preferito o cambiano i prezzi del tuo negozio. |
-| Sorprendimi | la sessione + il numero di pescate (dal browser, come oggi) | Ogni «Sorprendimi» dà una pagina nuova; ricaricare la stessa pescata dà la stessa pagina. |
+| Sorprendimi | la sessione + il numero di pescate (dal browser, come oggi) | Ogni «Sorprendimi» dà una pagina nuova; ricaricare la stessa pescata allo stesso pasto dà la stessa pagina (alle 15 il pasto passa a cena, e un pranzo feriale pesa anche il tempo: §5.4). |
 | Ruota | uno a caso sul server, come nella PR #46 (il browser oggi non ne manda) | Ogni «Riempila» dà idee nuove. |
 | Calendario | la casa o l'account + la settimana; per «Rigenera» anche il pasto e quante volte l'hai premuto | Riaprire il calendario non rimescola niente. |
 | Stanza | la stanza + le sue impostazioni | I suggerimenti li vede solo l'host: riaprendoli trova gli stessi, e cambiano quando cambiano le impostazioni. I membri vedono le candidate del round, che l'host ha scelto. |
@@ -563,8 +576,8 @@ Un passo alla volta, ognuno con la sua PR:
 3. **Allergie nella home.** Quando le PR #37 e #46 sono entrate, la home passa dal filtro unico.
 4. **Cambi di comportamento**, uno per PR, ognuno con la sua voce in `docs/decisions.md`:
    - appena cucinata in coda (decisione 3), fatto il 19/12/2026;
-   - solo ricette pronte anche in Sorprendimi, ruota e stanze (§4, filtro 2);
-   - pasto e ora (decisione 5);
+   - solo ricette pronte anche in Sorprendimi, ruota e stanze (§4, filtro 2), fatto il 19/12/2026;
+   - pasto e ora (decisione 5), fatto il 19/12/2026;
    - quota di mai provate (decisione 8);
    - le stanze passano dal motore, senza il limite di 200 ricette.
 5. **Dispensa e costo** entrano dopo il codice del frigo (#41, #30) e della spesa (#40, #28).
@@ -645,7 +658,7 @@ Tutto in `packages/domain/src/recommend/`, puro: niente React, ORM o client HTTP
 | File | Contenuto | Da dove viene |
 | --- | --- | --- |
 | `context.ts` | `RecommendContext`: `day` (YYYY-MM-DD, Roma), `meal`, `weekday`, `table` (le persone a tavola con i loro profili), `servings` (le porzioni), `saving` (Risparmio), `count`, `seed`, `history` | nuovo |
-| `gate.ts` | filtri rigidi: `splitByDietary`, veto, regole del pasto, già presenti; restituisce `{ propose, queued, toCheck, excluded }` | `dietary/gate.ts` (PR #46), il filtro della ruota |
+| `gate.ts` | filtri rigidi: `readyOnly` (solo pronte), `splitByDietary`, veto, regole del pasto, già presenti; restituisce `{ propose, queued, toCheck, excluded }` | `dietary/gate.ts` (PR #46), il filtro della ruota |
 | `taste.ts` | `tasteProfile`, `CookedEntry`, i pesi dei gusti | `search/taste.ts` |
 | `factors.ts` | un fattore per segnale, ognuno `(candidata, contesto) → { value, reason? }` | `recommend.ts` della PR #37 (`occasionsOn`, `easterSunday`, `recipeSeason`) |
 | `group.ts` | `combinePersonal(values: number[])` | nuovo |
@@ -656,6 +669,8 @@ Tutto in `packages/domain/src/recommend/`, puro: niente React, ORM o client HTTP
 ```ts
 export interface RecommendCandidate {
   id: string;
+  /** Solo "ready" entra (filtro 2, `readyOnly`). */
+  status: RecipeStatus;
   /** Tutte le categorie: il fattore del pasto prende la più adatta, la varietà la principale. */
   categories: readonly Category[];
   occasions: readonly Occasion[];
@@ -701,8 +716,9 @@ gruppo(c) = 1                              se D è vuoto
 tavola(c, x) = stagione × festa × pasto × dispensa × costo × nuova_nel_catalogo
   stagione   = 1,5 | 0,35 | 1          (recipeSeason della PR #37)
   festa      = max dei pesi delle finestre attive con un'occasione della ricetta, altrimenti 1
-  pasto      = max sulle categorie di MEAL[categoria][pasto]; 1 senza categorie; 1 nella home
-               × tempo (solo pranzo feriale: >60 min 0,6; ≤30 min 1,2; ignoto 1)
+  pasto      = max sulle categorie di MEAL[categoria][pasto]; 1 senza categorie
+               (nella home la colonna «pranzo o cena», §5.4)
+               × tempo (solo pranzo feriale, mai nella home: >60 min 0,6; ≤30 min 1,2; ignoto 1)
   dispensa   = (1 + 0,8 × useSoon) × (requiredGroups > 0 ? 1 + 0,5 × availableGroups / requiredGroups : 1)
                useSoon ∈ [0, 1] da frigo.md §8.1 (solo date confermate; 0 per lotti scaduti)
   costo      = 1 se meno di due candidate hanno un costo comparabile, o nella home degli ospiti

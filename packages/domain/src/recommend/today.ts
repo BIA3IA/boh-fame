@@ -1,17 +1,18 @@
 import type { Occasion, RecommendationReason } from "@boh/contracts";
 import { seededDraw } from "./draw.ts";
-import { tasteReason } from "./explain.ts";
-import { occasionsOn, parseDay, recipeSeason, TODAY_WEIGHTS } from "./factors.ts";
-import { justCooked, SURPRISE_WEIGHTS, surpriseWeight, type TasteProfile } from "./taste.ts";
+import { tasteReason, tasteStrength } from "./explain.ts";
+import { readyOnly, type Readiness } from "./gate.ts";
+import { mainMealAllDay, mealFactor, occasionsOn, parseDay, recipeSeason, TODAY_WEIGHTS, type MealCandidate } from "./factors.ts";
+import { justCooked, surpriseWeight, type TasteProfile } from "./taste.ts";
 
 /**
  * The home's picks of the day (docs/decisions.md «La ricetta di oggi»): a score from the time of
- * year (occasions near, produce in or out of season) and, for an account, the same taste weights
- * as Sorprendimi; then a seeded weighted draw among the best, with variety by category. Pure and
+ * year (occasions near, produce in or out of season), the main meal all day (docs/algoritmi/
+ * consigli.md §5.4, decision 5) and, for an account, the same taste weights as Sorprendimi; then a seeded weighted draw among the best, with variety by category. Pure and
  * deterministic: the caller passes the day in Rome and the seed.
  */
 
-export interface RecommendCandidate {
+export interface RecommendCandidate extends Readiness, MealCandidate {
   id: string;
   /** Main category, for variety among the picks. */
   category: string | null;
@@ -64,14 +65,16 @@ export function scoreForToday<T extends RecommendCandidate>(c: T, day: string, t
     reasons.push({ strength: TODAY_WEIGHTS.inSeason, reason: { kind: "season", text: "Di stagione" } });
   } else if (season === "out") weight *= TODAY_WEIGHTS.outOfSeason;
 
+  // The main meal, all day, without the clock and without the time (decision 5): it never goes
+  // above 1 (lunch or dinner at most ×1), so it only holds back and never speaks.
+  weight *= mealFactor(c, mainMealAllDay(day)).value;
+
   if (taste) {
     const personal = tasteReason(c, taste);
     if (personal) {
-      const fb = taste.feedback.get(c.id);
       // Variety ("diverso da ieri") holds the others back rather than pushing this one: it
-      // only speaks when nothing else does.
-      const strength = justCooked(taste, c.id) ? 1 : fb === "again" ? SURPRISE_WEIGHTS.again : taste.favorites.has(c.id) ? SURPRISE_WEIGHTS.favorite : 1;
-      reasons.push({ strength, reason: { kind: "taste", text: personal.text } });
+      // only speaks when nothing else does (`tasteStrength`).
+      reasons.push({ strength: tasteStrength(c, taste), reason: { kind: "taste", text: personal.text } });
     }
   }
 
@@ -82,7 +85,8 @@ export function scoreForToday<T extends RecommendCandidate>(c: T, day: string, t
 }
 
 /**
- * `count` picks for `day`: every candidate scored, then seeded weighted draws over all of them.
+ * `count` picks for `day`: only the ready candidates (docs/algoritmi/consigli.md §4, filter 2), every
+ * one scored, then seeded weighted draws over all of them.
  * The first pick, the recipe of the day, uses the weights to the power TODAY_FIRST_POWER; the
  * others the plain weights, with one per category first (the first pick's included). The seed
  * is the day, plus the account for a personal ranking: the same page all day, until the data
@@ -95,7 +99,9 @@ export function scoreForToday<T extends RecommendCandidate>(c: T, day: string, t
  */
 export function picksForToday<T extends RecommendCandidate>(candidates: readonly T[], day: string, seed: string, count: number, taste: TasteProfile | null): Array<Scored<T>> {
   if (count <= 0) return [];
-  const scored = candidates.map((c) => scoreForToday(c, day, taste)).filter((s) => s.weight > 0);
+  const scored = readyOnly(candidates)
+    .map((c) => scoreForToday(c, day, taste))
+    .filter((s) => s.weight > 0);
   if (scored.length === 0) return [];
   const byId = new Map(scored.map((s) => [s.candidate.id, s]));
   const weightOf = (c: T) => byId.get(c.id)!.weight;
