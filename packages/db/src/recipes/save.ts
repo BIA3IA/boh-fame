@@ -3,7 +3,7 @@ import type { RecipeInputParsed } from "@boh/contracts";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import type { Tx } from "../client.ts";
 import * as s from "../schema.ts";
-import { resolveIngredientNames } from "./resolve.ts";
+import { resolveIngredientLines } from "./resolve.ts";
 
 /** Stable hash of a revision's content: detects re-imports without changes. */
 export function recipeContentHash(input: RecipeInputParsed): string {
@@ -35,16 +35,13 @@ export interface SaveVersionArgs {
 
 /**
  * Insert one immutable revision with its lines, steps and tags, and point the
- * recipe at it. Lines without a chosen ingredient are matched through
- * approved aliases; an explicit choice counts as confirmed.
+ * recipe at it. Lines without a chosen ingredient go through the matcher
+ * (alimenti.md §6), which never approves a guess; an explicit choice counts as
+ * confirmed.
  */
 export async function saveRecipeVersion(tx: Tx, args: SaveVersionArgs): Promise<string> {
   const { input } = args;
-  const resolutions = await resolveIngredientNames(
-    tx,
-    input.ingredients.map((l) => l.name),
-    args.principalId,
-  );
+  const resolutions = await resolveIngredientLines(tx, input.ingredients, args.principalId);
   const chosenIds = [...new Set(input.ingredients.map((l) => l.ingredientId).filter((v): v is string => v !== null))];
   const known = chosenIds.length
     ? new Set((await tx.select({ id: s.ingredients.id }).from(s.ingredients).where(inArray(s.ingredients.id, chosenIds))).map((r) => r.id))
@@ -89,6 +86,9 @@ export async function saveRecipeVersion(tx: Tx, args: SaveVersionArgs): Promise<
         name: l.name,
         ingredientId: chosen ?? r.ingredient?.id ?? null,
         resolutionStatus: chosen ? ("confirmed" as const) : r.status,
+        // How the row reached its ingredient and which matcher read it (alimenti.md §6.6).
+        matchMethod: chosen ? ("person" as const) : r.method,
+        matcherVersion: r.matcherVersion,
         quantityKind: l.quantityKind,
         quantityMin: l.quantityMin,
         quantityMax: l.quantityMax,
