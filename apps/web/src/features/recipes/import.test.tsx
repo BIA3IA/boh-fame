@@ -1,6 +1,6 @@
 import type { ImportBatch, ImportedRecipeList, ImportSelectionList, Me, RecipeDraft, RecipeInput, RecipeSummary, SourceRegistry } from "@boh/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -81,6 +81,8 @@ const item = (over: Partial<ImportBatch["items"][number]>): ImportBatch["items"]
   draftId: null,
   recipeId: null,
   updatesExisting: false,
+  bookmarkId: null,
+  bookmarkTitle: null,
   updatedAt: new Date().toISOString(),
   ...over,
 });
@@ -315,7 +317,9 @@ describe("/importa", () => {
     expect(rows[6]).toHaveTextContent("non è un link");
     expect(rows[6]).toHaveTextContent("Questa riga non è un link");
     expect(rows[7]).toHaveTextContent("Non importabile · Questo sito non è ancora importabile.");
-    expect(within(rows[7]!).getByRole("link", { name: /Scrivila a mano/ })).toBeInTheDocument();
+    // A site we do not read: save the link as a bookmark, or write the recipe (import.md §3.4).
+    expect(within(rows[7]!).getByRole("button", { name: "Salva come segnalibro: altro-sito.it · x" })).toBeInTheDocument();
+    expect(within(rows[7]!).getByRole("link", { name: "Scrivila tu: altro-sito.it · x" })).toHaveAttribute("href", "/ricette/nuova");
     expect(rows[8]).toHaveTextContent("Non riuscita · Abbiamo trovato la ricetta");
     // Nothing to do on a repeat or a line that is not a link; no link out for the pasted text.
     for (const r of [rows[5]!, rows[6]!]) {
@@ -323,6 +327,61 @@ describe("/importa", () => {
       expect(within(r).queryByRole("button")).toBeNull();
     }
     expect(within(panel).getByRole("button", { name: "Ferma quelle in coda" })).toBeInTheDocument();
+  });
+
+  it("offers a bookmark for a page with only title and image, then says it is saved", async () => {
+    const ITEM = "99999999-9999-4999-8999-999999999999";
+    const BOOKMARK = "abababab-abab-4bab-8bab-abababababab";
+    const titleOnly = (bookmarkId: string | null, bookmarkTitle: string | null = null): ImportBatch => ({
+      ...batch,
+      counts: { total: 1, pending: 0, ready: 0, imported: 0, duplicate: 0, failed: 1, cancelled: 0 },
+      items: [
+        item({
+          id: ITEM,
+          url: "https://ricette.giallozafferano.it/Articolo.html",
+          status: "failed",
+          errorCode: "TITLE_ONLY",
+          title: "Gnocchi di zucca",
+          message: "Abbiamo trovato solo titolo e foto: puoi salvarla come segnalibro o scriverla tu.",
+          draftId: DRAFT,
+          bookmarkId,
+          bookmarkTitle,
+        }),
+      ],
+    });
+    let saved = false;
+    const calls = renderAt(`/importa?lotto=${BATCH}`, (url, method) => {
+      if (url.endsWith(`/recipe-imports/${BATCH}`)) return json(saved ? titleOnly(BOOKMARK, "Gnocchi di zucca e salvia") : titleOnly(null));
+      if (url.endsWith("/recipe-bookmarks") && method === "POST") {
+        saved = true;
+        return json({ id: BOOKMARK, url: "https://ricette.giallozafferano.it/Articolo.html", title: "Gnocchi di zucca e salvia", imageUrl: null, siteName: "GialloZafferano", createdAt: new Date().toISOString() }, 201);
+      }
+      return undefined;
+    });
+    const panel = await screen.findByRole("region", { name: "La tua importazione" });
+    expect(within(panel).getByText("1 link").parentElement).toHaveTextContent("1 link: 1 solo titolo");
+    const row = within(panel).getByRole("listitem");
+    expect(row).toHaveTextContent("Solo titolo · Abbiamo trovato solo titolo e foto");
+    // Not a recipe to check: no «Controlla», no «Riprova».
+    expect(within(row).queryByRole("link", { name: /Controlla/ })).toBeNull();
+    expect(within(row).queryByRole("button", { name: /Riprova/ })).toBeNull();
+    expect(within(row).getByRole("link", { name: "Scrivila tu: Gnocchi di zucca" })).toHaveAttribute("href", "/ricette/nuova?titolo=Gnocchi%20di%20zucca");
+
+    const user = userEvent.setup();
+    await user.click(within(row).getByRole("button", { name: "Salva come segnalibro: Gnocchi di zucca" }));
+    const field = within(row).getByLabelText("Titolo del segnalibro");
+    expect(field).toHaveValue("Gnocchi di zucca");
+    expect(field).toHaveFocus();
+    await user.type(field, " e salvia");
+    await user.click(within(row).getByRole("button", { name: "Salva" }));
+    expect(await within(row).findByText("Tra i segnalibri")).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith("/recipe-bookmarks") && c.method === "POST")?.body).toEqual({ importItemId: ITEM, title: "Gnocchi di zucca e salvia" });
+    // The row now says what happened, with the title as saved; the server's hint is done with.
+    expect(row).toHaveTextContent("Gnocchi di zucca e salvia");
+    expect(row).toHaveTextContent("Tra i segnalibri · la trovi in «Da completare», tra le tue ricette");
+    expect(row).not.toHaveTextContent("puoi salvarla come segnalibro");
+    expect(within(row).queryByRole("button", { name: /Salva come segnalibro/ })).toBeNull();
+    expect(within(row).getByRole("link", { name: "Scrivila tu: Gnocchi di zucca e salvia" })).toHaveAttribute("href", `/ricette/nuova?segnalibro=${BOOKMARK}`);
   });
 
   it("shows the last 3 imported recipes as cards, with «Vedi tutte» when there are more", async () => {
@@ -689,5 +748,87 @@ describe("/ricette/nuova: «Privata» on/off", () => {
     expect(within(alert).getByRole("link", { name: "apri la ricetta" })).toHaveAttribute("href", `/ricette/${PUBLIC_ID}`);
     const sent = calls.find((c) => c.url.endsWith("/recipes") && c.method === "POST")!;
     expect(sent.body).toMatchObject({ title: "Torta di tutti", visibility: "public" });
+  });
+});
+
+describe("bookmarks (docs/algoritmi/import.md §3.3)", () => {
+  const BOOKMARK = "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd";
+  const bookmark = {
+    id: BOOKMARK,
+    url: "https://www.altro-sito.it/torta-salata",
+    title: "Torta salata della zia",
+    imageUrl: "https://img.altro-sito.it/torta.jpg",
+    siteName: "altro-sito.it",
+    createdAt: new Date().toISOString(),
+  };
+
+  it("lists them in «Da completare» among one's recipes, with «Scrivila tu» and «Togli»", async () => {
+    let gone = false;
+    const calls = renderAt("/ricette?mie=1", (url, method) => {
+      if (url.includes("/recipes?")) return json({ items: [], nextCursor: null });
+      if (url.endsWith("/recipe-bookmarks") && method === "GET") return json({ items: gone ? [] : [bookmark], limit: 200 });
+      if (url.endsWith(`/recipe-bookmarks/${BOOKMARK}`) && method === "DELETE") {
+        gone = true;
+        return new Response(null, { status: 204 });
+      }
+      return undefined;
+    });
+    const section = await screen.findByRole("region", { name: "Da completare" });
+    const row = within(section).getByRole("listitem");
+    expect(row).toHaveTextContent("Torta salata della zia");
+    expect(within(row).getByRole("link", { name: "altro-sito.it" })).toHaveAttribute("href", bookmark.url);
+    // The source's image, only linked.
+    const img = row.querySelector("img");
+    expect(img).toHaveAttribute("src", bookmark.imageUrl);
+    // The source stops serving it: the flat tile, never a broken image.
+    fireEvent.error(img!);
+    expect(row.querySelector("img")).toBeNull();
+    expect(row.querySelector("svg")).not.toBeNull();
+    expect(within(row).getByRole("link", { name: "Scrivila tu: Torta salata della zia" })).toHaveAttribute("href", `/ricette/nuova?segnalibro=${BOOKMARK}`);
+    await userEvent.setup().click(within(row).getByRole("button", { name: "Togli il segnalibro: Torta salata della zia" }));
+    expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith(`/recipe-bookmarks/${BOOKMARK}`))).toBe(true);
+    await vi.waitFor(() => expect(screen.queryByRole("region", { name: "Da completare" })).toBeNull());
+  });
+
+  it("is not shown in the whole catalog, only among one's recipes", async () => {
+    const calls = renderAt("/ricette", (url) => (url.includes("/recipes?") ? json({ items: [], nextCursor: null }) : undefined));
+    expect(await screen.findByRole("heading", { level: 1, name: "Boh, tutte le ricette" })).toBeInTheDocument();
+    expect(calls.some((c) => c.url.endsWith("/recipe-bookmarks"))).toBe(false);
+  });
+
+  it("opens the recipe form with title and link, and sends the bookmark with the recipe", async () => {
+    renderAt(`/ricette/nuova?segnalibro=${BOOKMARK}`, (url) => (url.endsWith(`/recipe-bookmarks/${BOOKMARK}`) ? json(bookmark) : undefined));
+    expect(await screen.findByLabelText("Titolo")).toHaveValue("Torta salata della zia");
+    expect(screen.getByText(/Dal segnalibro/)).toHaveTextContent("Dal segnalibro: altro-sito.it. Salvata, la ricetta cita questo link");
+    expect(screen.getByRole("link", { name: "altro-sito.it" })).toHaveAttribute("href", bookmark.url);
+    // Read before the form, not under «Salva ricetta».
+    const lead = screen.getByText(/Dal segnalibro/);
+    expect(lead.compareDocumentPosition(screen.getByLabelText("Titolo")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("says how to get a first recipe when only «Solo le mie ricette» is on and there is none", async () => {
+    renderAt("/ricette?mie=1", (url, method) => {
+      if (url.includes("/recipes?")) return json({ items: [], nextCursor: null });
+      if (url.endsWith("/recipe-bookmarks") && method === "GET") return json({ items: [bookmark], limit: 200 });
+      return undefined;
+    });
+    expect(await screen.findByText("Non hai ancora ricette tue.")).toBeInTheDocument();
+    expect(screen.queryByText(/aumentare il tempo/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Scrivi una ricetta" })).toHaveAttribute("href", "/ricette/nuova");
+    expect(screen.getByRole("link", { name: "Importa da un link" })).toHaveAttribute("href", "/importa");
+  });
+
+  it("takes the title from a report row, and survives a bookmark that is gone", async () => {
+    renderAt("/ricette/nuova?titolo=Gnocchi%20di%20zucca");
+    expect(await screen.findByLabelText("Titolo")).toHaveValue("Gnocchi di zucca");
+    vi.unstubAllGlobals();
+    document.body.innerHTML = "";
+    renderAt(`/ricette/nuova?segnalibro=${BOOKMARK}`, (url) =>
+      url.endsWith(`/recipe-bookmarks/${BOOKMARK}`)
+        ? json({ error: { code: "NOT_FOUND", message: "Non c'è.", fieldErrors: {}, retryable: false, requestId: "r" } }, 404)
+        : undefined,
+    );
+    expect(await screen.findByText("Questo segnalibro non c'è più: forse ne hai già scritto la ricetta.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Titolo")).toHaveValue("");
   });
 });

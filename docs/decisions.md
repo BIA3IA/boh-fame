@@ -2770,3 +2770,83 @@ proprietaria»). La regola su dove vanno e dove no è in `docs/design.md`.
   testo del pulsante. Le note della ruota che rimandano a «Sorprendimi» ora lo chiamano «Non lo so,
   sorprendimi»; il titolo «Sorprendimi non ha niente da proporti» resta, perché lì è il nome
   della funzione.
+
+
+
+## Microdata, solo titolo e foto, il segnalibro (19/12/2026, issue #44)
+
+Passo 2 del §10 di [algoritmi/import.md](algoritmi/import.md), come deciso nel §3.1, nel §3.3 e
+nelle decisioni 1, 2 e 4 di quel documento. Migrazione `0016_recipe-bookmarks`: solo una tabella
+nuova, `recipe_bookmarks`, quindi il ritorno alla versione precedente funziona. Quello che il
+documento lasciava aperto è **deciso su delega della proprietaria, 19/12/2026, si può cambiare**:
+
+- **Microdata.** Si leggono solo se la pagina non ha una ricetta in JSON-LD (si scarica una volta,
+  vince il primo che trova). Un piccolo lettore HTML, senza librerie nuove, costruisce l'albero
+  della pagina e trasforma ogni elemento `itemtype` Recipe nello stesso oggetto che dà il JSON-LD,
+  così i campi si leggono con lo stesso codice: elementi annidati (`author` Person, `HowToStep`,
+  `HowToSection`), `meta content`, `time datetime`, `img src`, `link href`. Non si legge `itemref`
+  (raro). La provenienza della ricetta salvata dice `adapter: microdata`, `microdata-1`; la regola
+  delle pagine con più ricette resta quella del JSON-LD (vale quella che dichiara come indirizzo la
+  pagina, altrimenti `MULTIPLE_RECIPES`). Il lettore ignora script, stili e commenti, legge gli
+  attributi come un browser (una virgoletta apre un valore solo dopo `=`, le entità negli indirizzi
+  si decodificano) e oltre 256 livelli di annidamento non scende più: una pagina ostile non lo
+  manda in errore e non lo rallenta oltre il tempo lineare. Come per il JSON-LD (`jsonld-2`), dai
+  passaggi letti in microdata si tolgono i numeri delle foto (sezione «I numeri delle foto nei
+  passaggi»): `microdata-1` nasce già così, quindi il seed non ha nulla da ripulire.
+- **Solo titolo e foto.** Se né JSON-LD né microdata hanno una ricetta, si leggono dai metadati
+  della stessa pagina, con lo stesso lettore HTML (niente da commenti, script o `<svg>`): titolo da
+  `og:title`, poi `twitter:title`, poi `<title>`; immagine da
+  `og:image` (anche `secure_url`) o `twitter:image`, solo `https://`; indirizzo canonico come per le
+  ricette. Una pagina senza nemmeno il titolo resta «In questa pagina non abbiamo trovato una
+  ricetta leggibile». Il titolo si prende com'è, con il nome del sito se c'è: si corregge salvando
+  il segnalibro. I passi 3 e 4 del §3.1 (selettori per sito, AI) oggi non ci sono.
+- **L'esito «solo titolo»** è un elemento `failed` con il codice nuovo `TITLE_ONLY`, non
+  ritentabile («Abbiamo trovato solo titolo e foto: …», o «solo il titolo» senza immagine). Nel
+  resoconto conta come «solo titolo», con il pallino neutro: non è un errore. Titolo e immagine
+  restano in una bozza (la bozza «propone un segnalibro», §3.1) che non si apre dalla pagina e non
+  si salva come import: `commit` risponde 422. La bozza resta `ready`, non `discarded`, perché
+  così vive 30 giorni come le altre bozze aperte e il segnalibro si può salvare anche tornando al
+  resoconto più tardi; salvato il segnalibro, si chiude. Un'importazione che ha solo elementi
+  «solo titolo» o non importabili non compare in «Da finire», che elenca solo quelle con ricette
+  da rivedere o ancora in corso: il resoconto resta raggiungibile dal suo link. Una pagina che è già tua o già nel catalogo (stesso
+  indirizzo canonico) dà «già tua» o «già nel catalogo», come ogni import.
+- **Il segnalibro si salva dalla riga del resoconto** («Salva come segnalibro»), con un campo per il
+  titolo: quello trovato, oppure vuoto per un sito che non leggiamo (§3.4) o per una fonte
+  sospesa. Link, immagine e fonte li prende il server dall'elemento, mai dalla richiesta: per
+  «solo titolo» l'indirizzo canonico e l'immagine letti, per gli altri il link incollato (già
+  senza i parametri di tracciamento) e nessuna immagine. Niente viene scaricato o riaperto. Un
+  link è un segnalibro solo una volta per persona: salvarlo di nuovo dà quello che c'è. Salvato,
+  la bozza di «solo titolo» si chiude (`discarded`); la riga prende il titolo salvato e dice «Tra i
+  segnalibri · la trovi in «Da completare»» al posto del suggerimento, con il pallino neutro (il
+  link è tenuto, ma non è un'importazione riuscita) e il solo «Scrivila tu». Sul telefono i due
+  pulsanti della riga stanno affiancati a metà; aperto il campo del titolo, il campo occupa la
+  riga e «Salva» e «Annulla» stanno sotto, affiancati.
+- **Al massimo 200 segnalibri a testa**, come per le ricette personali c'è un limite (100).
+- **«Da completare»** è una sezione di «Boh, tutte le ricette» quando è attivo «Solo le mie
+  ricette», sopra la griglia, a righe con filetti (non schede): miniatura (l'immagine della fonte,
+  linkata; senza, o se la fonte smette di darla, la piastrella con le posate delle ricette senza
+  foto, mai un'immagine rotta), titolo, il nome della fonte o il sito come link alla
+  pagina, «Scrivila tu» e «Togli». Non c'è quando è vuota. Senza ricette tue e con il solo «Solo
+  le mie ricette» attivo, sotto non c'è «Con questi filtri…» ma «Non hai ancora ricette tue.», con
+  «Scrivi una ricetta» e «Importa da un link»; con altri filtri il messaggio suggerisce solo quello
+  che si può togliere (il tempo solo se è impostato).
+- **«Scrivila tu»** dal segnalibro apre il modulo con il titolo e, sopra, «Dal segnalibro: sito».
+  La nota sta sopra il titolo, dove si legge prima di scrivere. Salvata, la ricetta è tua (privata finché non spegni «Privata», come le altre) e **cita il
+  link**: non è un import, quindi non ha un indirizzo canonico (non entra nei doppioni degli import
+  né in «Le ultime che hai importato»); il link sta nella provenienza della versione
+  (`citedUrl`), passa a ogni versione nuova e la pagina lo mostra in «Fonte e crediti» («Apri la
+  pagina di partenza», con `rel="nofollow ugc"`: è un link scelto da chi scrive, non una fonte
+  verificata da noi). Nello stesso momento il segnalibro si cancella: è completato. «Scrivila
+  tu» dalla riga del resoconto, senza segnalibro, porta solo il titolo trovato: per avere anche il
+  link si salva prima il segnalibro.
+- **Conservazione.** Un segnalibro resta finché lo togli, lo completi o se ne va l'account
+  (cancellazione dei dati o account inattivo: `on delete cascade`). L'importazione da cui è nato
+  si cancella dopo 30 giorni come le altre; il segnalibro resta, senza il legame. È nei dati
+  esportati (`bookmarks`: link, titolo, indirizzo dell'immagine, data). Quando un ospite entra in
+  un account che ha già lo stesso link tra i segnalibri, resta quello dell'account; gli altri
+  passano all'account.
+- **Da provare su Drago Bianco**: build, e2e (`tests/e2e/import.spec.ts`, tre prove nuove con pagine
+  sintetiche del server di prova) e gli screenshot telefono e desktop, scuro e chiaro, di
+  `/importa` con una riga «solo titolo», di «Da completare» e del modulo da un segnalibro.
+||||||| 6a20922
+||||||| 2928d6e

@@ -3,8 +3,10 @@ import { schema as s, type Database } from "@boh/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { JobHandler, JobOutcome, JobRow } from "../jobs/worker.ts";
 import type { CaptionAI } from "./caption-ai.ts";
-import { buildDraft, type DraftContent } from "./draft.ts";
-import { extractRecipeFromPage, JSONLD_ADAPTER_VERSION, normalizePageUrl } from "./jsonld.ts";
+import { buildDraft, type DraftContent, MICRODATA_ORIGIN, titleOnlyDraft } from "./draft.ts";
+import { extractRecipeFromPage, isHtml, JSONLD_ADAPTER_VERSION, normalizePageUrl } from "./jsonld.ts";
+import { MICRODATA_ADAPTER_VERSION } from "./microdata.ts";
+import { PAGE_META_ADAPTER_VERSION, readPageMeta } from "./page-meta.ts";
 import { IMPORT_MESSAGES, type ItemFailure } from "./messages.ts";
 import type { SourceRateLimiter } from "./rate-limit.ts";
 import { normalizeHost, type SafeFetcher, SafeFetchError } from "./safe-fetch.ts";
@@ -38,6 +40,11 @@ interface PreparedDraft {
   imageUrl: string | null;
   /** Stored as the draft's `extracted` (original fields + provenance). */
   extracted: Record<string, unknown>;
+  /**
+   * The page had no recipe, only a title (import.md §3.1, step 5): the draft only keeps title
+   * and image for «Salva come segnalibro», and the item ends TITLE_ONLY instead of ready.
+   */
+  titleOnly?: boolean;
 }
 
 type SourceRow = typeof s.recipeSources.$inferSelect;
@@ -141,6 +148,10 @@ export async function processImportItem(deps: ImportPipelineDeps, itemId: string
       .for("update");
     if (!locked || (locked.status !== "queued" && locked.status !== "running")) return;
     const owner = locked.ownerPrincipalId;
+    if (prepared.titleOnly) {
+      await finishTitleOnly(tx, itemId, owner, source.id, prepared);
+      return;
+    }
     const [existing] = await tx
       .select({ id: s.recipes.id })
       .from(s.recipes)
@@ -203,10 +214,100 @@ export async function processImportItem(deps: ImportPipelineDeps, itemId: string
   return { kind: "done" };
 }
 
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+/**
+ * A page with only title and image (import.md §3.1, step 5). A recipe of yours, or a public one,
+ * for the same page is still found as with any import; otherwise the draft keeps title and image
+ * and the item says «Abbiamo trovato solo titolo e foto», offering a bookmark (§3.3, §4.2).
+ */
+async function finishTitleOnly(tx: Tx, itemId: string, owner: string, sourceId: string, prepared: PreparedDraft) {
+  const [known] = await tx
+    .select({ id: s.recipes.id, owner: s.recipes.ownerPrincipalId })
+    .from(s.recipes)
+    .where(
+      and(
+        eq(s.recipes.canonicalUrl, prepared.canonicalUrl),
+        sql`(${s.recipes.ownerPrincipalId} = ${owner} or ${s.recipes.visibility} = 'public')`,
+      ),
+    )
+    .orderBy(sql`${s.recipes.ownerPrincipalId} = ${owner} desc`)
+    .limit(1);
+  if (known) {
+    const mine = known.owner === owner;
+    await tx
+      .update(s.importItems)
+      .set({
+        status: "duplicate",
+        errorCode: mine ? "ALREADY_IMPORTED" : "DUPLICATE_RECIPE",
+        errorMessage: mine ? IMPORT_MESSAGES.alreadyYours : IMPORT_MESSAGES.inCatalog,
+        retryable: false,
+        recipeId: known.id,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(s.importItems.id, itemId));
+    return;
+  }
+  const inserted = await tx
+    .insert(s.recipeDrafts)
+    .values({
+      ownerPrincipalId: owner,
+      importItemId: itemId,
+      sourceId,
+      canonicalUrl: prepared.canonicalUrl,
+      externalId: prepared.externalId,
+      author: null,
+      imageUrl: prepared.imageUrl,
+      extracted: prepared.extracted,
+      resolutions: prepared.draft.resolutions,
+      recipe: prepared.draft.recipe,
+      notes: prepared.draft.notes,
+      sourceContentHash: prepared.draft.sourceContentHash,
+    })
+    .onConflictDoNothing({ target: s.recipeDrafts.importItemId })
+    .returning({ id: s.recipeDrafts.id });
+  const draftId = inserted[0]?.id ?? (await tx.select({ id: s.recipeDrafts.id }).from(s.recipeDrafts).where(eq(s.recipeDrafts.importItemId, itemId)))[0]?.id;
+  await tx
+    .update(s.importItems)
+    .set({
+      status: "failed",
+      errorCode: "TITLE_ONLY",
+      errorMessage: prepared.imageUrl ? IMPORT_MESSAGES.titleAndImage : IMPORT_MESSAGES.titleOnly,
+      retryable: false,
+      draftId: draftId ?? null,
+      updatedAt: sql`now()`,
+    })
+    .where(eq(s.importItems.id, itemId));
+}
+
+/** The first candidate that stays on this source over https (spec §8.6), else the page fetched. */
+function canonicalOnSource(source: SourceRow, candidates: string[], fetched: URL): string {
+  return (
+    candidates
+      .map((c) => {
+        try {
+          const u = new URL(c);
+          return u.protocol === "https:" && sourceForHost([source], u.hostname) ? normalizePageUrl(u) : null;
+        } catch {
+          return null;
+        }
+      })
+      .find((c): c is string => c !== null) ?? normalizePageUrl(fetched)
+  );
+}
+
+const externalIdOf = (canonicalUrl: string) => {
+  const canonical = new URL(canonicalUrl);
+  return `${canonical.pathname}${canonical.search}`.slice(0, 500);
+};
+
 type Finish = (f: ItemFailure, delayMs?: number) => Promise<JobOutcome>;
 type FetchSettings = { allowedHosts: string[]; maxBytes: number; timeoutMs: number };
 
-/** schema.org Recipe pages (spec §8.4): fetch, JSON-LD extraction, canonical URL. */
+/**
+ * schema.org Recipe pages (spec §8.4, import.md §3.1): one fetch, then JSON-LD, then microdata,
+ * then only title and image from the page's metadata. The first that finds something wins.
+ */
 async function prepareJsonLd(
   deps: ImportPipelineDeps,
   source: SourceRow,
@@ -236,43 +337,58 @@ async function prepareJsonLd(
   if (page.status >= 500) return temporary({ code: "DEPENDENCY_UNAVAILABLE", message: IMPORT_MESSAGES.busy, retryable: true });
   if (page.status < 200 || page.status >= 300) return permanent({ code: "FETCH_BLOCKED", message: IMPORT_MESSAGES.blocked, retryable: false });
 
-  // 2. Extraction and normalization.
+  // 2. Extraction and normalization: JSON-LD, then microdata (import.md §3.1).
   const extraction = extractRecipeFromPage(page.body, page.contentType, page.url);
-  if (extraction.kind === "none") return permanent({ code: "RECIPE_NOT_FOUND", message: IMPORT_MESSAGES.notRecipe, retryable: false });
+  if (extraction.kind === "none") {
+    // 5. Only title and image: a bookmark to propose. No AI and no site selectors yet (§3.1, 3–4).
+    const meta = isHtml(page.contentType) ? readPageMeta(page.body, page.url) : null;
+    if (!meta) return permanent({ code: "RECIPE_NOT_FOUND", message: IMPORT_MESSAGES.notRecipe, retryable: false });
+    const canonicalUrl = canonicalOnSource(source, meta.canonicalCandidates, page.url);
+    return {
+      canonicalUrl,
+      externalId: externalIdOf(canonicalUrl),
+      draft: titleOnlyDraft(meta.title, meta.imageUrl),
+      author: null,
+      imageUrl: meta.imageUrl,
+      titleOnly: true,
+      extracted: {
+        titleOnly: true,
+        title: meta.title,
+        imageUrl: meta.imageUrl,
+        provenance: {
+          adapter: "page-meta",
+          adapterVersion: PAGE_META_ADAPTER_VERSION,
+          parserVersion: source.parserVersion,
+          sourceKey: source.key,
+          fetchedUrl: page.url.href,
+          fetchedAt: now.toISOString(),
+        },
+      },
+    };
+  }
   if (extraction.kind === "multiple") return permanent({ code: "MULTIPLE_RECIPES", message: IMPORT_MESSAGES.multiple, retryable: false });
+  const microdata = extraction.format === "microdata";
   let draft;
   try {
-    draft = buildDraft(extraction.recipe);
+    draft = buildDraft(extraction.recipe, microdata ? MICRODATA_ORIGIN : undefined);
   } catch {
     return permanent({ code: "PARSE_ERROR", message: IMPORT_MESSAGES.parse, retryable: false });
   }
 
   // 3. Canonical URL: the first candidate that stays on this source over https (spec §8.6).
-  const canonicalUrl =
-    extraction.canonicalCandidates
-      .map((c) => {
-        try {
-          const u = new URL(c);
-          return u.protocol === "https:" && sourceForHost([source], u.hostname) ? normalizePageUrl(u) : null;
-        } catch {
-          return null;
-        }
-      })
-      .find((c): c is string => c !== null) ?? normalizePageUrl(page.url);
-  const canonical = new URL(canonicalUrl);
-  const externalId = `${canonical.pathname}${canonical.search}`.slice(0, 500);
+  const canonicalUrl = canonicalOnSource(source, extraction.canonicalCandidates, page.url);
 
   return {
     canonicalUrl,
-    externalId,
+    externalId: externalIdOf(canonicalUrl),
     draft,
     author: extraction.recipe.author?.slice(0, 160) ?? null,
     imageUrl: extraction.recipe.imageUrl,
     extracted: {
       ...extraction.recipe,
       provenance: {
-        adapter: "jsonld",
-        adapterVersion: JSONLD_ADAPTER_VERSION,
+        adapter: microdata ? "microdata" : "jsonld",
+        adapterVersion: microdata ? MICRODATA_ADAPTER_VERSION : JSONLD_ADAPTER_VERSION,
         parserVersion: source.parserVersion,
         sourceKey: source.key,
         fetchedUrl: page.url.href,

@@ -17,12 +17,14 @@ import { PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { useDebounced } from "../../lib/hooks.ts";
 import { recipeListQuery } from "../../lib/queries.ts";
+import { BookmarkSection } from "./Bookmarks.tsx";
 import { useAccess } from "../account/account.ts";
 import f from "../forms.module.css";
 import {
   activeFilterCount,
   apiSearch,
   EMPTY_FILTERS,
+  emptyCatalogText,
   PRESETS,
   type CatalogFilters,
   type PresetKey,
@@ -73,6 +75,23 @@ function CheckGroup<T extends string>({
 }
 
 const PRESET_ICONS: Record<PresetKey, typeof MovingSoup> = { "zero-sbatti": MovingSoup, veloce: MovingTimer, chef: MovingSparkles };
+
+function EmptyCatalog({ filters }: { filters: CatalogFilters }) {
+  const text = emptyCatalogText(filters);
+  return (
+    <Empty title={text.title} art={text.firstRecipe ? "list" : "search"}>
+      <p>{text.hint}</p>
+      {text.firstRecipe ? (
+        <div className={f.actions}>
+          <ButtonLink to="/ricette/nuova">Scrivi una ricetta</ButtonLink>
+          <ButtonLink to="/importa" variant="secondary">
+            Importa da un link
+          </ButtonLink>
+        </div>
+      ) : null}
+    </Empty>
+  );
+}
 
 export function CatalogPage() {
   const [params, setParams] = useSearchParams();
@@ -209,6 +228,8 @@ export function CatalogPage() {
         </aside>
 
         <section className={styles.results} aria-labelledby="results-title" aria-busy={recipes.isFetching}>
+          {/* Own bookmarks wait here, «Da completare» (docs/algoritmi/import.md §3.3). */}
+          {access === "account" && filters.mine ? <BookmarkSection /> : null}
           <h2 id="results-title" ref={resultsRef} tabIndex={-1} className="visually-hidden">
             Risultati
           </h2>
@@ -217,9 +238,7 @@ export function CatalogPage() {
           ) : recipes.isError ? (
             <ErrorState error={recipes.error} onRetry={() => void recipes.refetch()} />
           ) : items.length === 0 ? (
-            <Empty title="Con questi filtri non abbiamo trovato ricette." art="search">
-              Puoi aumentare il tempo, togliere qualche filtro o cercare un'altra parola.
-            </Empty>
+            <EmptyCatalog filters={filters} />
           ) : (
             <>
               <ul className={styles.grid}>

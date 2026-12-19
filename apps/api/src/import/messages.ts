@@ -20,6 +20,11 @@ export const IMPORT_MESSAGES = {
   multiple: "Questa pagina contiene più ricette: apri quella che ti interessa e incolla il suo link.",
   parse: "Abbiamo trovato la ricetta ma non riusciamo a leggerla. Puoi inserirla a mano.",
   already: "È già tra le tue ricette, uguale.",
+  /** A page with only title and image that you had imported when it still had the recipe. */
+  alreadyYours: "È già tra le tue ricette.",
+  titleAndImage: "Abbiamo trovato solo titolo e foto: puoi salvarla come segnalibro o scriverla tu.",
+  titleOnly: "Abbiamo trovato solo il titolo: puoi salvarla come segnalibro o scriverla tu.",
+  titleOnlyCommit: "Di questa pagina abbiamo solo il titolo: salvala come segnalibro, oppure scrivi tu la ricetta.",
   inCatalog: "Qualcuno l'ha importata prima di te: aprila da qui.",
   repeated: "Questo link c'è già più su.",
   retrying: "Il sito non ha risposto: riproviamo tra poco.",

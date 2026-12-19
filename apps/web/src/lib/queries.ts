@@ -14,6 +14,8 @@ import type {
   PantryDetail,
   PantrySummary,
   ProductWithPrice,
+  RecipeBookmark,
+  RecipeBookmarkList,
   RecipeDetail,
   RecipeDraft,
   RecipeList,
@@ -44,6 +46,9 @@ export const queryKeys = {
   /** Under "recipes": editing, deleting or saving a recipe refreshes the home's picks too. */
   today: ["recipes", "today"] as const,
   importedRecipes: ["recipes", "imported"] as const,
+  /** Under "recipes": writing a recipe from a bookmark takes it out of «Da completare». */
+  bookmarks: ["recipes", "bookmarks"] as const,
+  bookmark: (id: string) => ["recipes", "bookmarks", id] as const,
   imports: ["imports"] as const,
   importBatch: (id: string) => ["imports", "batch", id] as const,
   draft: (id: string) => ["drafts", id] as const,
@@ -143,6 +148,18 @@ export const importedRecipesQuery = queryOptions({
   queryKey: queryKeys.importedRecipes,
   queryFn: ({ signal }) => api<ImportedRecipeList>("/recipe-imports/recipes?limit=3", { signal }),
 });
+
+/** «Da completare» (docs/algoritmi/import.md §3.3): the account's bookmarks, newest first. */
+export const bookmarksQuery = queryOptions({
+  queryKey: queryKeys.bookmarks,
+  queryFn: ({ signal }) => api<RecipeBookmarkList>("/recipe-bookmarks", { signal }),
+});
+
+export const bookmarkQuery = (id: string) =>
+  queryOptions({
+    queryKey: queryKeys.bookmark(id),
+    queryFn: ({ signal }) => api<RecipeBookmark>(`/recipe-bookmarks/${id}`, { signal }),
+  });
 
 /**
  * Polls while something is still pending. TanStack Query pauses interval
