@@ -299,10 +299,14 @@ export const pantryRoutes = new Hono<AppEnv>()
           .insert(s.pantries)
           .values({ ownerPrincipalId: session.principalId, createdByPrincipalId: session.principalId, name: pantry.name })
           .returning({ id: s.pantries.id });
-        const lots = await tx.select().from(s.pantryLots).where(eq(s.pantryLots.pantryId, id));
+        // Only what the copier sees, as they see it: a merged ingredient as its target; a lot on
+        // another member's private ingredient stays behind (alimenti.md §3.4, §3.6).
+        const all = await tx.select().from(s.pantryLots).where(eq(s.pantryLots.pantryId, id));
+        const eff = await loadEffectiveIngredients(tx, all.map((l) => l.ingredientId), session.principalId);
+        const lots = all.filter((l) => eff.has(l.ingredientId));
         if (lots.length)
           await tx.insert(s.pantryLots).values(
-            lots.map((l) => ({ pantryId: copy!.id, ingredientId: l.ingredientId, productId: l.productId, quantityState: l.quantityState, quantity: l.quantity, unit: l.unit, expiresOn: l.expiresOn, note: l.note })),
+            lots.map((l) => ({ pantryId: copy!.id, ingredientId: eff.get(l.ingredientId)!.id, productId: l.productId, quantityState: l.quantityState, quantity: l.quantity, unit: l.unit, expiresOn: l.expiresOn, note: l.note })),
           );
         return copy!.id;
       });

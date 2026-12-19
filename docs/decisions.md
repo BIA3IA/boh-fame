@@ -2318,8 +2318,13 @@ lascia aperte sono **decise su delega della proprietaria, 19/12/2026, si può ca
 - **Le ricette pubbliche usano solo alimenti pubblici e approvati** (§3.4) già al salvataggio: un
   import, o una ricetta propria con «Privata» spenta, non si abbina a un alimento privato o in
   attesa dell'autore, neanche attraverso un suo sinonimo privato. Se una riga pubblica punta lo
-  stesso a un alimento privato (dati scritti da un'altra versione), gli altri la leggono come non
-  riconosciuta; il proprietario la vede abbinata.
+  stesso a un alimento privato, gli altri la leggono come non riconosciuta e il proprietario la
+  vede abbinata. Succede con dati scritti da un'altra versione, e con l'interruttore «Privata»
+  spento su una ricetta che usava già un alimento suo: l'interruttore non riabbina le righe.
+  **Lasciato al passo 9**, che crea davvero alimenti privati e in attesa: l'interruttore dovrà
+  riabbinarle o chiedere, e l'anteprima della revisione (`POST /ingredients/resolve`, la ricerca
+  `GET /ingredients/suggest`) dovrà sapere se la ricetta sarà pubblica. Oggi propone anche gli
+  alimenti propri, che il salvataggio di una ricetta pubblica poi non tiene.
 - **Chi scrive un riferimento scrive il bersaglio.** Un alimento unito scelto in una riga, in un
   lotto della dispensa, tra i cibi evitati, in un prodotto inserito a mano o con una chiave del
   seed si salva come l'alimento in cui è stato unito. Un alimento privato di un altro, o un rimando
@@ -2337,8 +2342,23 @@ lascia aperte sono **decise su delega della proprietaria, 19/12/2026, si può ca
   e nei round non si riscrivono: chi li legge segue il rimando.
 - **Il seed** non tocca mai un alimento privato: se una chiave del file è di un alimento privato,
   si ferma con un errore. Il passo 9 dovrà dare agli alimenti privati chiavi fuori da quelle del
-  seed. Una chiave unita porta le conversioni, i prodotti dimostrativi e le associazioni dei
-  fornitori sull'alimento in cui è stata unita.
+  seed. Una chiave unita porta sinonimi, conversioni, prodotti dimostrativi e associazioni dei
+  fornitori sull'alimento in cui è stata unita; i suoi allergeni e i «può contenere» si
+  **aggiungono** a quelli del bersaglio (mai uno in meno; un bersaglio mai rivisto resta «non
+  rivisto»), mentre nome, dimensione e stagione del bersaglio restano i suoi.
+- **Un nome privato unito in un alimento pubblico** si cerca solo dal suo proprietario: per gli
+  altri, trovare il bersaglio scrivendolo direbbe che quel nome esiste. La ricerca dipende
+  dall'account, quindi la sua risposta ha `Vary: Cookie`.
+- **Copiare una dispensa** copia solo i lotti che chi copia vede, come gli alimenti che legge. I
+  lotti nascosti contano ancora nel limite di 300 della dispensa di una casa.
+- **Restano com'erano, e chi legge segue il rimando**: i vincoli delle stanze si salvano con l'id
+  ricevuto (`PUT /me/dietary` invece salva il bersaglio); i lotti congelati in un round si
+  rileggono quando si sceglie. Un cibo evitato il cui rimando è rotto (una catena, che il §3.6
+  vieta) sparisce dal profilo e il salvataggio successivo lo toglie: le righe su quell'id restano
+  comunque «da controllare».
+- **Una lista della casa** riceve le righe della ricetta di chi la aggiunge, come le legge lui:
+  con un alimento suo privato, il nome arriva nella lista che vede tutta la casa. È un gesto del
+  proprietario; il passo 9 decide se va bene.
 - **Il catalogo per il caricamento** (`GET /api/v1/ingest/ingredients`) elenca solo gli alimenti
   pubblici e approvati; una chiave unita mandata con un prodotto si abbina al bersaglio, una privata
   o in attesa resta tra i non abbinati.

@@ -600,7 +600,9 @@ export const recipeRoutes = new Hono<AppEnv>()
   .get("/ingredients/suggest", async (c) => {
     const q = (c.req.query("q") ?? "").slice(0, 80);
     const items = await suggestIngredients(c.get("deps").db, q, accountIdOf(c));
+    // The answer depends on the account (its private ingredients): never reused across sessions.
     c.header("Cache-Control", "private, max-age=60");
+    c.header("Vary", "Cookie");
     return c.json({ items });
   })
   .post("/ingredients/resolve", async (c) => {

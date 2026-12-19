@@ -52,6 +52,7 @@ import {
   compatibilityData,
   constraintsOf,
   readConstraints,
+  readLots,
   createInvite,
   effectiveState,
   findInvite,
@@ -809,6 +810,9 @@ export const roomRoutes = new Hono<AppEnv>()
     if (!round || !candidate) throw notFound();
     const snapshot = round.settingsSnapshot as RoundSnapshot;
     const summary = candidate.summary as CandidateSummary;
+    // Frozen lots, read now as the host reads the recipe lines: an ingredient merged since the round
+    // started is its target (alimenti.md §3.6).
+    const frozenLots = await readLots(db, snapshot.lots, room.hostPrincipalId);
 
     const [memberIds, candidates, votes] = await Promise.all([
       db.select({ id: s.roundMembers.memberId }).from(s.roundMembers).where(eq(s.roundMembers.roundId, round.id)),
@@ -845,7 +849,7 @@ export const roomRoutes = new Hono<AppEnv>()
           people: snapshot.settings.people,
         },
         now,
-        { allowedVersionIds: new Set([...snapshot.allowedVersionIds, summary.recipeVersionId ?? ""]), lots: snapshot.lots },
+        { allowedVersionIds: new Set([...snapshot.allowedVersionIds, summary.recipeVersionId ?? ""]), lots: frozenLots },
       );
       const [prev] = await db.select({ out: s.quotes.outputSnapshot }).from(s.quotes).where(eq(s.quotes.id, candidate.quoteId));
       const previous = prev?.out as Quote | undefined;
@@ -873,7 +877,7 @@ export const roomRoutes = new Hono<AppEnv>()
     }
 
     await addToRoomList(db, config, room, summary.input, now, {
-      lots: snapshot.lots,
+      lots: frozenLots,
       inTx: async (tx: Tx, locked: RoomRow) => {
         if (locked.state !== "voting" || locked.activeRoundId !== body.roundId || locked.version !== body.expectedVersion) throw versionConflict(locked.version);
         assertWritable(locked, now);

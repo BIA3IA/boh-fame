@@ -49,6 +49,8 @@ export function effectiveIngredients(principalId: string | null, name = "eff") {
       sourceId: sql<string>`${source.id}`.as("source_id"),
       /** The name the stored id had, so a search for a merged name still finds where it went. */
       sourceName: sql<string>`${source.canonicalName}`.as("source_name"),
+      /** Who owns the stored id: a private name merged into a public ingredient stays its owner's. */
+      sourceOwnerId: sql<string | null>`${source.ownerPrincipalId}`.as("source_owner_id"),
       id: target.id,
       key: target.key,
       canonicalName: target.canonicalName,
@@ -80,7 +82,7 @@ export async function loadEffectiveIngredients(db: Db, ids: Iterable<string>, pr
   if (unique.length === 0) return out;
   const eff = effectiveIngredients(principalId);
   const rows = await db.select().from(eff).where(inArray(eff.sourceId, unique));
-  for (const { sourceId, sourceName: _, ...ingredient } of rows) out.set(sourceId, ingredient);
+  for (const { sourceId, sourceName: _name, sourceOwnerId: _owner, ...ingredient } of rows) out.set(sourceId, ingredient);
   return out;
 }
 

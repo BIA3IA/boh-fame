@@ -71,11 +71,14 @@ export async function suggestIngredients(db: Database, q: string, principalId: s
     .select({ id: eff.id, name: eff.canonicalName })
     .from(eff)
     .where(
-      sql`lower(${eff.sourceName}) like ${prefix}
+      // A private name merged into a public ingredient is searched only by its owner: anyone else
+      // finding the target through it would learn that name exists.
+      sql`(${eff.sourceOwnerId} is null or ${eff.sourceOwnerId} = ${principalId})
+       and (lower(${eff.sourceName}) like ${prefix}
        or exists (
          select 1 from ${s.ingredientAliases} a
          where a.ingredient_id = ${eff.sourceId} and a.status = 'approved' and a.owner_principal_id is null
-           and (a.alias_normalized like ${prefix} or a.alias_normalized like ${word}))`,
+           and (a.alias_normalized like ${prefix} or a.alias_normalized like ${word})))`,
     )
     .groupBy(eff.id, eff.canonicalName)
     .orderBy(sql`(lower(${eff.canonicalName}) like ${prefix}) desc`, eff.canonicalName)

@@ -156,6 +156,12 @@ export async function sharedItems(db: Db, roomId: string, principalId: string | 
   return rows.map((r) => ({ ...r, quantity: dec(r.quantity) }));
 }
 
+/** Lots kept from before (a round's snapshot) as `principalId` reads them now; unknown ones are dropped. */
+export async function readLots(db: Db, lots: EngineLot[], principalId: string): Promise<EngineLot[]> {
+  const eff = await loadEffectiveIngredients(db, lots.map((l) => l.ingredientId), principalId);
+  return lots.filter((l) => eff.has(l.ingredientId)).map((l) => ({ ...l, ingredientId: eff.get(l.ingredientId)!.id }));
+}
+
 export const lotsOf = (items: ReadonlyArray<SharedItemRow>): EngineLot[] =>
   items.map((i) => ({
     lotId: i.id,

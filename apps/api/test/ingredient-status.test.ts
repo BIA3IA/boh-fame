@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { compatibilityData, loadDietaryProfile } from "../src/dietary/service.ts";
 import { loadEngineLines, loadExclusions, loadPantryLots } from "../src/pricing/quote-service.ts";
 import { productIngredients } from "../src/pricing/visibility.ts";
-import { readConstraints, sharedItems } from "../src/rooms/service.ts";
+import { readConstraints, readLots, sharedItems } from "../src/rooms/service.ts";
 import { seasonalProduce } from "../src/routes/recommendations.ts";
 import { Client, createTestContext } from "./harness.ts";
 
@@ -283,6 +283,15 @@ describe("pantry", () => {
     });
     expect(foreign.status).toBe(422);
   });
+
+  it("a copy takes only the lots the copier sees, as the ingredients they read as", async () => {
+    const copy = await owner.req("POST", `/pantries/${pantryId}/copy`);
+    expect(copy.status).toBe(201);
+    const [{ n } = { n: -1 }] = await ctx.db.execute<{ n: number }>(sql`
+      select count(*)::int as n from pantry_lots where pantry_id = ${copy.json.id} and ingredient_id in (${id["zz-unito"]}, ${id["zz-altrui"]})`);
+    expect(n).toBe(0);
+    expect((copy.json as PantryDetail).lots.map((l) => l.ingredient.name).sort()).toEqual(["zzattesa", "zzbersaglio", "zzbersaglio"]);
+  });
 });
 
 describe("products and prices", () => {
@@ -352,6 +361,22 @@ describe("rooms", () => {
     expect(set.status).toBe(200);
     expect(set.json.ingredientNames).toEqual({ [id["zz-unito"]!]: "zzbersaglio" });
   });
+
+  it("a round's frozen lots are read again as the host reads the lines", async () => {
+    const lot = (ingredientId: string) => ({ lotId: ingredientId, ingredientId, state: "known" as const, quantity: { value: "1", unit: "g" as const }, expiresOn: null, createdAt: "2026-12-19T00:00:00.000Z" });
+    const read = await readLots(ctx.db, [lot(id["zz-unito"]!), lot(id["zz-altrui"]!), lot(id["zz-privato"]!)], ownerId);
+    expect(read.map((l) => l.ingredientId)).toEqual([id["zz-bersaglio"], id["zz-privato"]]);
+  });
+});
+
+describe("a private name merged into a public ingredient", () => {
+  it("is searched only by its owner", async () => {
+    await ingredient("zz-proposta", { owner: otherId, status: "merged", into: id["zz-bersaglio"] });
+    const suggest = async (c: Client) => ((await c.req("GET", "/ingredients/suggest?q=zzprop")).json.items as Array<{ name: string }>).map((i) => i.name);
+    expect(await suggest(other)).toEqual(["zzbersaglio"]);
+    expect(await suggest(owner)).toEqual([]);
+    expect(await suggest(new Client(ctx.app))).toEqual([]);
+  });
 });
 
 describe("seed", () => {
@@ -369,6 +394,17 @@ describe("seed", () => {
       await expect(seedIngredients(ctx.db, ing)).rejects.toThrow(/privato/);
       const [p] = await ctx.db.execute<{ name: string }>(sql`select canonical_name as name from ingredients where id = ${id["zz-privato"]}`);
       expect(p!.name).toBe("zzprivato");
+
+      // A merged key: its allergens join the target's (never one less), its aliases go to the target.
+      writeFileSync(ing, JSON.stringify([{ key: "zz-unito", name: "nome dal seed", dimension: "mass", aliases: ["zznuovo"], allergens: ["latte"], mayContain: ["soia"] }]));
+      await seedIngredients(ctx.db, ing);
+      const [target] = await ctx.db.execute<{ allergens: string; may: string; name: string }>(sql`
+        select allergens::text as allergens, may_contain::text as may, canonical_name as name from ingredients where id = ${id["zz-bersaglio"]}`);
+      expect(target).toEqual({ allergens: "{glutine,latte}", may: "{soia}", name: "zzbersaglio" });
+      const [merged] = await ctx.db.execute<{ name: string }>(sql`select canonical_name as name from ingredients where id = ${id["zz-unito"]}`);
+      expect(merged!.name).toBe("zzunito");
+      const [alias] = await ctx.db.execute<{ ingredient: string }>(sql`select ingredient_id as ingredient from ingredient_aliases where alias_normalized = 'zznuovo'`);
+      expect(alias!.ingredient).toBe(id["zz-bersaglio"]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
