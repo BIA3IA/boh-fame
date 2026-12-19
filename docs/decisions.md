@@ -2859,7 +2859,7 @@ documento lasciava aperto è **deciso su delega della proprietaria, 19/12/2026, 
 Il primo passo del §10 di `docs/algoritmi/frigo.md`: gli eventi «Finito», «Buttato» e la
 correzione registrata, e i tocchi sulla dispensa. Dove il codice si scosta dal documento:
 
-- **La migrazione si divide per passi.** `0016_pantry-events` aggiunge solo `finished`,
+- **La migrazione si divide per passi.** `0017_pantry-events` aggiunge solo `finished`,
   `correction` e `discarded` all'enum `inventory_event_type`. `answer`, le colonne nuove dei lotti
   (luogo, «aperto il», origine della data, confezione), `pantry_staples`, `pantry_questions` e le
   colonne di `shopping_items` dell'appendice A.1 arrivano con i passi che le usano. Resta tutto
