@@ -169,20 +169,91 @@ function sortedConversions(conversions: EngineConversion[], ingredientIds: strin
     .sort((a, b) => Number(a.ingredientId === null) - Number(b.ingredientId === null));
 }
 
-/** Convert a base quantity between dimensions only through a registered conversion (spec §9.3, AC-13). */
+/**
+ * A unit a quantity can be in: a dimension (in its base unit) or a culinary or
+ * piece word of one food ("spicchio"), which only that food's conversions know.
+ */
+type UnitNode = `dim:${Dimension}` | `text:${string}`;
+
+interface ConversionEdge {
+  from: UnitNode;
+  to: UnitNode;
+  /** 1 `from` (base unit, or one text unit) = rate `to`. */
+  rate: D;
+  conversion: EngineConversion;
+  order: number;
+}
+
+/** Every registered conversion usable for these ingredients, both ways (alimenti.md §5.2). */
+function conversionEdges(ingredientIds: string[], conversions: EngineConversion[]): ConversionEdge[] {
+  const edges: ConversionEdge[] = [];
+  sortedConversions(conversions, ingredientIds).forEach((c, order) => {
+    const to: UnitNode = `dim:${dimensionOf(c.toUnit)}`;
+    let from: UnitNode;
+    let rate: D;
+    if (c.fromUnit) {
+      from = `dim:${dimensionOf(c.fromUnit)}`;
+      // 1 base(from) = factor × toBase(to) / toBase(from) base(to)
+      rate = parseDecimalString(c.factor).times(unitToBaseFactor(c.toUnit)).div(unitToBaseFactor(c.fromUnit));
+    } else if (c.fromUnitText && c.ingredientId !== null) {
+      // A word like "spicchio" means something only for its own food.
+      from = `text:${c.fromUnitText}`;
+      rate = parseDecimalString(c.factor).times(unitToBaseFactor(c.toUnit));
+    } else return;
+    if (from === to || rate.lte(0)) return;
+    edges.push({ from, to, rate, conversion: c, order });
+    edges.push({ from: to, to: from, rate: new D(1).div(rate), conversion: c, order });
+  });
+  return edges;
+}
+
+interface ConversionPath {
+  rate: D;
+  conversions: EngineConversion[];
+}
+
+/**
+ * The rate from one unit to another through at most two registered conversions
+ * (alimenti.md §5.2: «aglio 10 g» → 2 spicchi → 0,2 teste). Fewer steps first,
+ * then fewer general conversions, then the order of the catalogue (stable).
+ * Two steps through a food's own word must both be conversions of that food.
+ */
+function findConversionPath(from: UnitNode, to: UnitNode, ingredientIds: string[], conversions: EngineConversion[]): ConversionPath | null {
+  if (from === to) return { rate: new D(1), conversions: [] };
+  // One path per pair of units, whatever the direction: there and back give the same
+  // quantity, so a pantry lot is never counted twice through two different words.
+  if (from > to) {
+    const back = findConversionPath(to, from, ingredientIds, conversions);
+    return back ? { rate: new D(1).div(back.rate), conversions: [...back.conversions].reverse() } : null;
+  }
+  const edges = conversionEdges(ingredientIds, conversions);
+  const direct = edges.find((e) => e.from === from && e.to === to);
+  if (direct) return { rate: direct.rate, conversions: [direct.conversion] };
+  let best: { path: ConversionPath; key: [number, number, number] } | null = null;
+  for (const first of edges) {
+    if (first.from !== from || first.to === to) continue;
+    for (const second of edges) {
+      if (second.from !== first.to || second.to !== to || second.conversion === first.conversion) continue;
+      if (first.to.startsWith("text:") && first.conversion.ingredientId !== second.conversion.ingredientId) continue;
+      const general = Number(first.conversion.ingredientId === null) + Number(second.conversion.ingredientId === null);
+      const key: [number, number, number] = [general, first.order, second.order];
+      if (!best || compareKeys(key, best.key) < 0) {
+        best = { path: { rate: first.rate.times(second.rate), conversions: [first.conversion, second.conversion] }, key };
+      }
+    }
+  }
+  return best?.path ?? null;
+}
+
+function compareKeys(a: [number, number, number], b: [number, number, number]): number {
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+}
+
+/** Convert a base quantity between dimensions only through registered conversions (spec §9.3, AC-13). */
 export function convertBase(value: D, from: Dimension, to: Dimension, ingredientIds: string[], conversions: EngineConversion[]): D | null {
   if (from === to) return value;
-  for (const c of sortedConversions(conversions, ingredientIds)) {
-    if (!c.fromUnit) continue;
-    const fd = dimensionOf(c.fromUnit);
-    const td = dimensionOf(c.toUnit);
-    // 1 base(from) = factor × toBase(to) / toBase(from) base(to)
-    const rate = parseDecimalString(c.factor).times(unitToBaseFactor(c.toUnit)).div(unitToBaseFactor(c.fromUnit));
-    if (rate.isZero()) continue;
-    if (fd === from && td === to) return value.times(rate);
-    if (fd === to && td === from) return value.div(rate);
-  }
-  return null;
+  const path = findConversionPath(`dim:${from}`, `dim:${to}`, ingredientIds, conversions);
+  return path ? value.times(path.rate) : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -202,8 +273,9 @@ interface Req {
   known: D;
   hasKnown: boolean;
   unknownReasons: Set<UnknownReason>;
+  /** Sum of the scales of the meals using it: one per meal, even for the same revision (spesa.md A.2). */
   scale: D;
-  recipesSeen: Set<string>;
+  mealsSeen: Set<number>;
   order: [number, number];
   assumptions: string[];
   unresolvedIngredient: boolean;
@@ -258,12 +330,23 @@ function resolveLine(line: EngineLine, recipe: EngineRecipe, conversions: Engine
     if (line.quantityKind === "range") assumptions.push(`${line.name}: intervallo, per la spesa usiamo il massimo.`);
   }
 
+  const ids = line.ingredientId ? [line.ingredientId] : [];
+  // Into the food's own dimension before grouping (spesa.md A.3): «aglio 10 g» and
+  // «2 spicchi» are one need in heads. Without a path the line keeps its dimension.
+  const toFood = (from: UnitNode, amount: D, label: string): ResolvedLine | null => {
+    if (!line.baseDimension) return null;
+    const path = findConversionPath(from, `dim:${line.baseDimension}`, ids, conversions);
+    if (!path) return null;
+    if (path.conversions.length) assumptions.push(`${line.name}: ${label} convertito con ${path.conversions.map((c) => c.provenance).join(" e ")}.`);
+    return { known: amount.times(path.rate), dimension: line.baseDimension, unknown: null, assumptions };
+  };
   if (line.unit) {
     const base = toBase({ value: toDecimalString(value), unit: line.unit });
-    return { known: base.value, dimension: base.dimension, unknown: null, assumptions };
+    return toFood(`dim:${base.dimension}`, base.value, line.unit) ?? { known: base.value, dimension: base.dimension, unknown: null, assumptions };
   }
   if (line.unitText) {
-    const ids = line.ingredientId ? [line.ingredientId] : [];
+    const inFood = toFood(`text:${line.unitText}`, value, line.unitText);
+    if (inFood) return inFood;
     const conv = sortedConversions(conversions, ids).find((c) => c.fromUnitText === line.unitText && c.ingredientId !== null);
     if (conv) {
       const toBaseValue = value.times(conv.factor).times(unitToBaseFactor(conv.toUnit));
@@ -330,7 +413,7 @@ function buildRequirements(input: EngineInput): { reqs: Req[]; excluded: Exclude
           hasKnown: false,
           unknownReasons: new Set(),
           scale: ZERO,
-          recipesSeen: new Set(),
+          mealsSeen: new Set(),
           order: [recipeIndex, line.position],
           assumptions: [],
           unresolvedIngredient: accepted.length === 0,
@@ -338,8 +421,9 @@ function buildRequirements(input: EngineInput): { reqs: Req[]; excluded: Exclude
         groups.set(id, req);
       }
       req.lineIds.push(line.lineId);
-      if (!req.recipesSeen.has(recipe.recipeVersionId)) {
-        req.recipesSeen.add(recipe.recipeVersionId);
+      // Per meal (index), not per revision: the same recipe cooked twice needs twice the q.b.
+      if (!req.mealsSeen.has(recipeIndex)) {
+        req.mealsSeen.add(recipeIndex);
         req.scale = req.scale.plus(parseDecimalString(recipe.scale));
       }
       if (resolved.known !== null) {
@@ -550,11 +634,12 @@ interface Selection {
 
 type SelectOutcome = { ok: true; selection: Selection } | { ok: false; reason: UnresolvedReason };
 
-function packagesFor(c: Candidate, need: D | null): { purchased: D; packages: number; exactCost: D; leftover: D } {
+/** Packages for a need; `need` null is «una confezione basta»: one package, leftover unknown (spesa.md A.8). */
+function packagesFor(c: Candidate, need: D | null): { purchased: D; packages: number; exactCost: D; leftover: D | null } {
   const price = new D(c.priced!.applied);
   const inc = c.product.increment ? convertIncrement(c) : null;
   if (need === null) {
-    return { purchased: c.usableInReq, packages: 1, exactCost: price, leftover: ZERO };
+    return { purchased: c.usableInReq, packages: 1, exactCost: price, leftover: null };
   }
   if (inc) {
     const steps = need.div(inc).ceil();
@@ -626,7 +711,7 @@ class Selector {
       .sort(
         (a, b) =>
           a.p.exactCost.comparedTo(b.p.exactCost) ||
-          a.p.leftover.comparedTo(b.p.leftover) ||
+          (a.p.leftover ?? ZERO).comparedTo(b.p.leftover ?? ZERO) ||
           Date.parse(b.c.priced!.obs.observedAt) - Date.parse(a.c.priced!.obs.observedAt) ||
           a.c.product.productId.localeCompare(b.c.product.productId),
       );
@@ -690,20 +775,30 @@ function purchaseMetric(
     const product = first.candidate.product;
     const priced = first.candidate.priced;
     const usable = toBase(product.usable);
-    // Express every need in the product's own dimension to add them up.
-    const needs = group.map((sel) => {
-      if (sel.need === null) return usable.value;
-      const ratio = usable.value.div(sel.candidate.usableInReq);
-      return sel.need.times(ratio);
-    });
-    const total = needs.reduce((s, n) => s.plus(n), ZERO);
-    const anyOnePackage = group.some((g) => g.need === null);
+    // Express every known need in the product's own dimension to add them up.
+    const needs = group.map((sel) => (sel.need === null ? null : sel.need.times(usable.value.div(sel.candidate.usableInReq))));
+    const total = needs.reduce<D>((s, n) => (n === null ? s : s.plus(n)), ZERO);
+    const onePackage = needs.filter((n) => n === null).length;
     const unit: Candidate = { product, usableInReq: usable.value, priced };
-    const pk = packagesFor(unit, anyOnePackage && group.length === 1 ? null : total);
+    // «Una confezione basta» is not a whole package of need (spesa.md A.8): the known needs
+    // decide the packages, at least one; what is left over is unknown. Something must be
+    // left for the unknown need, though: when the known needs fill the packages exactly
+    // one more is bought, and a loose product adds one selling unit, as on its own.
+    let purchaseNeed: D | null = total;
+    if (onePackage > 0) {
+      if (total.isZero()) purchaseNeed = null;
+      else if (product.increment || total.mod(usable.value).isZero()) purchaseNeed = total.plus(usable.value);
+    }
+    const pk = packagesFor(unit, purchaseNeed);
+    const leftover = onePackage > 0 ? null : pk.leftover;
     const indicative = isIndicative(product);
     const estimated = pk.exactCost.toDecimalPlaces(0, D.ROUND_HALF_UP).toNumber();
+    // Known needs pay for what they use; the unknown ones share the rest of the purchase.
+    const rest = D.max(pk.purchased.minus(total), ZERO);
+    const weights = needs.map((n) => n ?? rest.div(onePackage));
+    const weightTotal = weights.reduce((s, w) => s.plus(w), ZERO);
     const shares = distributeCents(
-      needs.map((n) => (total.isZero() ? ZERO : n.times(estimated).div(total))),
+      weights.map((w) => (weightTotal.isZero() ? ZERO : w.times(estimated).div(weightTotal))),
       estimated,
     );
     group.forEach((sel, i) => {
@@ -726,10 +821,11 @@ function purchaseMetric(
       usable: q(usable.value, usable.dimension),
       variableWeight: indicative,
       requirementIds: group.map((g) => g.req.id),
-      needed: q(total, usable.dimension),
+      // Only one-package needs: the package is what was asked for. Mixed: the known part.
+      needed: q(onePackage > 0 && total.isZero() ? pk.purchased : total, usable.dimension),
       packages: pk.packages,
       purchased: q(pk.purchased, usable.dimension),
-      leftover: q(pk.leftover.isNegative() ? ZERO : pk.leftover, usable.dimension),
+      leftover: leftover === null ? null : q(leftover.isNegative() ? ZERO : leftover, usable.dimension),
       observationId: priced.obs.observationId,
       observedAt: priced.obs.observedAt,
       observedAtPrecision: priced.obs.observedAtPrecision,

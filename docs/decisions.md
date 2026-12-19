@@ -2115,3 +2115,53 @@ La seconda parte di #43 (la prima è il modello con le API, sopra). Scelte prese
   la pagina non poteva scrivere «Mentre eri senza rete Giulia ha tolto la spunta al latte», come
   chiede il §10.3. Nessuna migrazione: la colonna `checked_by_principal_id` c'era già.
 
+
+## La spesa: correzioni del motore (19/12/2026, issue #40)
+
+Le correzioni 1, 2, 5, 6 e 7 di `docs/algoritmi/spesa.md` A.10. Le 3 (preferenze di marca) e 4
+(una carta per catena) sono funzioni nuove e arrivano con i passi successivi. Cosa si nota:
+
+- **La stessa ricetta in due pasti conta due volte** anche per le conferme (A.2). Una conferma
+  «ne ho abbastanza» o «una confezione basta» data per il sale q.b. di un pasto non vale più quando
+  la stessa ricetta si aggiunge un'altra volta: la lista lo richiede. Prima restava valida, perché
+  la scala del requisito si contava una volta per revisione.
+- **Una riga si somma nella dimensione dell'alimento** (A.3). «Aglio 10 g» e «2 spicchi» sono un
+  fabbisogno solo, in teste, e trovano il prodotto del negozio; «2 patate» diventa 400 g di patate
+  con il peso medio registrato, e l'assunzione lo dice («convertito con …»). Il percorso usa al
+  massimo due conversioni registrate, anche attraverso una parola dell'alimento («spicchio»), e
+  vale anche per i lotti della dispensa e per i formati dei prodotti (l'aglio in rete da 250 g
+  copre un fabbisogno in teste). Cambia l'id di questi requisiti (`ing:patata:mass` invece di
+  `ing:patata:count`): una conferma data prima per uno di loro si richiede una volta, e una lista
+  già fatta con quella riga, al primo ricalcolo, la propone come riga nuova e mette la vecchia fra
+  le «non più necessarie» (con la sua spunta, se c'era).
+  **Scostamento da A.3**: quando non c'è un percorso verso la dimensione dell'alimento, la riga
+  non diventa «unità non convertibile» ma resta un requisito a sé nella sua dimensione, come
+  prima, così un prodotto venduto in quella dimensione la copre ancora (si perderebbero prezzi che
+  oggi funzionano). Fra due unità il percorso è uno solo, nei due sensi, così andata e ritorno
+  danno la stessa quantità. Le conversioni non hanno ancora un segno «stima» nei dati
+  (`unit_conversions`): il requisito convertito non è ancora trattato come stima dal budget;
+  arriva con il catalogo delle unità di `alimenti.md`.
+- **L'avanzo di «una confezione basta» è ignoto, non zero** (A.8). Nel preventivo e nella lista
+  l'avanzo di quella confezione è `null` («non si sa»): il contratto `leftover` di `PurchaseLine` e
+  della riga di lista è diventato nullable. In un prodotto condiviso fra un «una confezione basta»
+  e altri fabbisogni noti, la confezione intera non conta più come fabbisogno: le confezioni le
+  decidono i fabbisogni noti (almeno una), quindi non si compra più una confezione in più. Il
+  fabbisogno della riga è la parte nota; il costo va ai fabbisogni noti per quello che usano e il
+  resto della confezione al fabbisogno ignoto. Al fabbisogno ignoto resta sempre qualcosa: se
+  i fabbisogni noti riempiono le confezioni esattamente se ne compra una in più, e con un prodotto
+  sfuso si aggiunge un'unità di vendita, come quando è da solo.
+- **Prezzi pieni e sole offerte si leggono separati** (A.5). Ogni prezzo salvato può dire nella
+  sua `provenance` `priceRole: "offer_only"`; senza la chiave è un prezzo pieno, come tutti quelli
+  di oggi (manuali, demo, Open Prices, Esselunga). Il prezzo di un prodotto in un negozio, la
+  copertura del negozio e l'elenco dei prodotti con un prezzo usano solo i prezzi pieni; le offerte
+  si leggono a parte (`latestObservations(…, "offer_only")`), pronte per Penny, Lidl ed Eurospin.
+  Oggi non cambia niente di visibile: nessuna fonte scrive ancora offerte sole. Unirle come
+  `promotion` al prezzo pieno e gli «offerHints» arrivano con quelle fonti.
+- **Una fonte non attiva non si legge mai** (§10, A.10 punto 7). Lo stato della fonte
+  (`price_providers.status`) ora conta anche in lettura, non solo nell'aggiornamento: i negozi di
+  una fonte `evaluating` o `disabled` non compaiono (elenco, dettaglio, preventivo: 404), e i suoi
+  prezzi non entrano in nessun conto, nemmeno dentro un negozio visibile. Una fonte `degraded`
+  resta leggibile: lo stato ferma solo l'aggiornamento, e i prezzi che aveva scritto (dopo aver
+  passato il controllo) invecchiano con la loro freschezza. Spegnere una fonte
+  (`pnpm ops provider-status <chiave> disabled`) ora la toglie subito anche dal sito. Una riga
+  senza fonte (`provider_id` nullo, oggi nessuna) non ha uno stato da controllare e resta visibile.
