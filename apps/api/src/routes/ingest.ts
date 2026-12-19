@@ -241,10 +241,15 @@ export function ingestRoutes(log: Logger) {
               await tx
                 .delete(s.productMatches)
                 .where(and(eq(s.productMatches.productId, productId), isNull(s.productMatches.ownerPrincipalId), ne(s.productMatches.ingredientId, ingredientId)));
-              await tx.insert(s.productMatches).values({ productId, ingredientId, status: "approved", scope: "public", ownerPrincipalId: null }).onConflictDoNothing();
+              await tx
+                .insert(s.productMatches)
+                .values({ productId, ingredientId, status: "approved", scope: "public", ownerPrincipalId: null })
+                .onConflictDoUpdate({ target: [s.productMatches.productId, s.productMatches.ingredientId, s.productMatches.ownerPrincipalId], set: { status: "approved" } });
             }
 
-            const priceKey = p.priceId ?? createHash("sha256").update(`${p.storeExternalId}|${p.externalId}|${observedAt.toISOString()}|${p.priceCents}`).digest("hex").slice(0, 40);
+            // A price is one store's: the caller's price id counts within that store only.
+            const identity = p.priceId ? `id|${p.storeExternalId}|${p.priceId}` : `${p.storeExternalId}|${p.externalId}|${observedAt.toISOString()}|${p.priceCents}`;
+            const priceKey = createHash("sha256").update(identity).digest("hex").slice(0, 40);
             const inserted = await tx
               .insert(s.priceObservations)
               .values({
@@ -291,7 +296,10 @@ export function ingestRoutes(log: Logger) {
             : [];
           const unmatchedIds = new Set(unmatched.map((r) => r.id));
           for (const r of productIndex) {
-            if (unmatchedIds.has(r.productId)) result.unmatched.push({ index: r.index, externalId: r.externalId, ingredientKey: r.ingredientKey });
+            // A key we do not know is reported even when an earlier push matched the product:
+            // the caller must learn that this key was not taken.
+            const unknownKey = r.ingredientKey !== null && !ingredientOf.has(r.ingredientKey);
+            if (unknownKey || unmatchedIds.has(r.productId)) result.unmatched.push({ index: r.index, externalId: r.externalId, ingredientKey: r.ingredientKey });
           }
 
           await tx.update(s.priceProviders).set({ lastSuccessAt: now, updatedAt: now }).where(eq(s.priceProviders.id, provider.id));

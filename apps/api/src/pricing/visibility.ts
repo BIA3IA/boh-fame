@@ -69,12 +69,17 @@ export function priceRoleIs(role: PriceRole): SQL {
   return role === "full" ? sql`(${value} is null or ${value} = 'full')` : sql`${value} = 'offer_only'`;
 }
 
-/** Public products (demo ones only for demo contexts) and the caller's private ones. */
+/**
+ * Public products from an active source (demo ones only for demo contexts) and the caller's
+ * private ones. Like stores and prices (spesa.md §10), a public product of a source that is
+ * evaluating or disabled never shows: not in a search, not as a quote candidate.
+ */
 export function productVisible(principalId: string | null, demoContext: boolean): SQL {
   const pub = demoContext
-    ? eq(s.products.scope, "public")
+    ? and(eq(s.products.scope, "public"), providerActive(s.products.providerId))!
     : and(
         eq(s.products.scope, "public"),
+        providerActive(s.products.providerId),
         sql`not exists (select 1 from ${s.priceProviders} pp where pp.id = ${s.products.providerId} and pp.is_demo)`,
       )!;
   return principalId ? or(pub, eq(s.products.ownerPrincipalId, principalId))! : pub;

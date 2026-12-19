@@ -1,6 +1,7 @@
 import { schema as s } from "@boh/db";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { productVisible } from "../src/pricing/visibility.ts";
 import { ingestTokenMatches } from "../src/routes/ingest.ts";
 import { Client, createTestContext } from "./harness.ts";
 
@@ -29,11 +30,11 @@ async function call(method: string, path: string, body?: unknown, token: string 
   return { status: res.status, json: text ? JSON.parse(text) : null };
 }
 
-const store = { externalId: "rick-store-1", name: "Supermercato Prova Centro", brand: "Catena Prova", city: "Milano", postalCode: "20121" };
+const store = { externalId: "cat-store-1", name: "Supermercato Prova Centro", brand: "Catena Prova", city: "Milano", postalCode: "20121" };
 
 const product = (over: Record<string, unknown> = {}) => ({
-  storeExternalId: "rick-store-1",
-  externalId: "rick-prod-farina",
+  storeExternalId: "cat-store-1",
+  externalId: "cat-prod-farina",
   gtin: "8000000000017",
   name: "Farina 00 di prova",
   brand: "Marca Prova",
@@ -80,17 +81,17 @@ describe("stores", () => {
     expect(empty.status).toBe(200);
     expect(empty.json).toEqual({ sourceStatus: "evaluating", items: [] });
 
-    const created = await call("POST", "/stores", { stores: [store, { externalId: "rick-online", name: "Spesa online di prova", channel: "online" }] });
+    const created = await call("POST", "/stores", { stores: [store, { externalId: "cat-online", name: "Spesa online di prova", channel: "online" }] });
     expect(created.status).toBe(200);
     expect(created.json.created).toBe(2);
     expect(created.json.updated).toBe(0);
 
     const again = await call("POST", "/stores", { stores: [{ ...store, name: "Supermercato Prova Duomo" }] });
-    expect(again.json).toMatchObject({ created: 0, updated: 1, items: [{ externalId: "rick-store-1", name: "Supermercato Prova Duomo", brand: "Catena Prova", city: "Milano" }] });
+    expect(again.json).toMatchObject({ created: 0, updated: 1, items: [{ externalId: "cat-store-1", name: "Supermercato Prova Duomo", brand: "Catena Prova", city: "Milano" }] });
 
     const list = await call("GET", "/stores");
-    expect(list.json.items.map((i: { externalId: string }) => i.externalId).sort()).toEqual(["rick-online", "rick-store-1"]);
-    expect(list.json.items.find((i: { externalId: string }) => i.externalId === "rick-online").channel).toBe("online");
+    expect(list.json.items.map((i: { externalId: string }) => i.externalId).sort()).toEqual(["cat-online", "cat-store-1"]);
+    expect(list.json.items.find((i: { externalId: string }) => i.externalId === "cat-online").channel).toBe("online");
   });
 
   it("refuses an invalid batch as a whole", async () => {
@@ -106,11 +107,11 @@ describe("products and prices", () => {
     const body = {
       products: [
         product(),
-        product({ storeExternalId: "rick-online", priceCents: 139, observedAt: "2026-12-19T08:30:00+01:00" }),
-        product({ externalId: "rick-prod-misterioso", name: "Prodotto senza ingrediente", ingredientKey: null, gtin: null }),
-        product({ externalId: "rick-prod-chiave", name: "Ingrediente che non esiste", ingredientKey: "non-esiste" }),
-        product({ externalId: "rick-prod-x", storeExternalId: "negozio-sconosciuto" }),
-        product({ externalId: "rick-prod-y", observedAt: "2026-12-25" }),
+        product({ storeExternalId: "cat-online", priceCents: 139, observedAt: "2026-12-19T08:30:00+01:00" }),
+        product({ externalId: "cat-prod-misterioso", name: "Prodotto senza ingrediente", ingredientKey: null, gtin: null }),
+        product({ externalId: "cat-prod-chiave", name: "Ingrediente che non esiste", ingredientKey: "non-esiste" }),
+        product({ externalId: "cat-prod-x", storeExternalId: "negozio-sconosciuto" }),
+        product({ externalId: "cat-prod-y", observedAt: "2026-12-25" }),
       ],
     };
     const first = await call("POST", "/products", body);
@@ -120,12 +121,12 @@ describe("products and prices", () => {
       products: { created: 3, updated: 0 },
       prices: { inserted: 4, alreadyKnown: 0 },
       skipped: [
-        { index: 4, externalId: "rick-prod-x", reason: "unknown_store" },
-        { index: 5, externalId: "rick-prod-y", reason: "future_date" },
+        { index: 4, externalId: "cat-prod-x", reason: "unknown_store" },
+        { index: 5, externalId: "cat-prod-y", reason: "future_date" },
       ],
       unmatched: [
-        { index: 2, externalId: "rick-prod-misterioso", ingredientKey: null },
-        { index: 3, externalId: "rick-prod-chiave", ingredientKey: "non-esiste" },
+        { index: 2, externalId: "cat-prod-misterioso", ingredientKey: null },
+        { index: 3, externalId: "cat-prod-chiave", ingredientKey: "non-esiste" },
       ],
     });
 
@@ -134,7 +135,7 @@ describe("products and prices", () => {
     expect(second.json.products).toEqual({ created: 0, updated: 3 });
     expect(second.json.prices).toEqual({ inserted: 0, alreadyKnown: 4 });
 
-    const [farina] = await ctx.db.select().from(s.products).where(eq(s.products.externalId, "rick-prod-farina"));
+    const [farina] = await ctx.db.select().from(s.products).where(eq(s.products.externalId, "cat-prod-farina"));
     expect(farina).toMatchObject({ scope: "public", packageLabel: "1 kg", usableQuantity: "1.000000", usableUnit: "kg", gtin: "8000000000017" });
     const obs = await ctx.db.select().from(s.priceObservations).where(eq(s.priceObservations.productId, farina!.id));
     expect(obs.map((o) => [o.priceCents, o.observedAtPrecision, o.sourceType]).sort()).toEqual([
@@ -143,14 +144,31 @@ describe("products and prices", () => {
     ]);
 
     const list = await call("GET", "/stores");
-    expect(list.json.items.find((i: { externalId: string }) => i.externalId === "rick-store-1")).toMatchObject({ pricedProducts: 3, prices: 3 });
+    expect(list.json.items.find((i: { externalId: string }) => i.externalId === "cat-store-1")).toMatchObject({ pricedProducts: 3, prices: 3 });
   });
 
   it("a new price of a known product is appended; the product follows its latest data", async () => {
     const res = await call("POST", "/products", { products: [product({ priceCents: 135, observedAt: "2026-12-19", name: "Farina 00 di prova (nuova)" })] });
     expect(res.json.prices.inserted).toBe(1);
-    const [farina] = await ctx.db.select().from(s.products).where(eq(s.products.externalId, "rick-prod-farina"));
+    const [farina] = await ctx.db.select().from(s.products).where(eq(s.products.externalId, "cat-prod-farina"));
     expect(farina!.name).toBe("Farina 00 di prova (nuova)");
+  });
+
+  it("an unknown key is reported even for a product matched before, and the old match stays", async () => {
+    const res = await call("POST", "/products", { products: [product({ ingredientKey: "chiave-inventata", observedAt: "2026-12-17" })] });
+    expect(res.json.unmatched).toEqual([{ index: 0, externalId: "cat-prod-farina", ingredientKey: "chiave-inventata" }]);
+    const none = await call("POST", "/products", { products: [product({ ingredientKey: null, observedAt: "2026-12-16" })] });
+    expect(none.json.unmatched).toEqual([]);
+  });
+
+  it("a price id counts within its store only", async () => {
+    const res = await call("POST", "/products", {
+      products: [
+        product({ externalId: "cat-prod-sale", ingredientKey: null, priceId: "riga-1", priceCents: 50 }),
+        product({ externalId: "cat-prod-sale", ingredientKey: null, priceId: "riga-1", priceCents: 55, storeExternalId: "cat-online" }),
+      ],
+    });
+    expect(res.json.prices).toEqual({ inserted: 2, alreadyKnown: 0 });
   });
 
   it("refuses per-item nonsense with 422", async () => {
@@ -170,10 +188,14 @@ describe("products and prices", () => {
 describe("what the site shows", () => {
   it("nothing while the source is evaluating; the stores and prices once the owner enables it", async () => {
     const visitor = new Client(ctx.app);
+    // Not even the product shows, in a search or as a quote candidate of another store.
+    const visibleFarina = () => ctx.db.select({ id: s.products.id }).from(s.products).where(and(eq(s.products.externalId, "cat-prod-farina"), productVisible(null, false)));
+    expect(await visibleFarina()).toHaveLength(0);
     const hidden = await visitor.req("GET", "/sales-contexts");
     expect(hidden.json.items.some((i: { storeName: string }) => i.storeName === "Supermercato Prova Duomo")).toBe(false);
 
     await ctx.db.update(s.priceProviders).set({ status: "enabled" }).where(eq(s.priceProviders.key, "ingest"));
+    expect(await visibleFarina()).toHaveLength(1);
     const shown = await visitor.req("GET", "/sales-contexts");
     const ctxRow = shown.json.items.find((i: { storeName: string }) => i.storeName === "Supermercato Prova Duomo");
     expect(ctxRow).toBeTruthy();

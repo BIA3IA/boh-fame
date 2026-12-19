@@ -6,7 +6,7 @@ sul server, o con un token sbagliato, ogni indirizzo qui sotto risponde `404` co
 Perché e con quali limiti: `docs/decisions.md`, «Caricamento di negozi e prezzi».
 
 Tutto finisce sotto la fonte `ingest`, che parte **in valutazione**: i dati si salvano ma il sito non
-li mostra. Si accende con `node dist/ops.js provider-status ingest enabled`, dopo aver scritto da dove
+ne mostra niente, né negozi né prodotti né prezzi. Si accende con `node dist/ops.js provider-status ingest enabled`, dopo aver scritto da dove
 vengono in `docs/sources.md#ingest`. Si spegne allo stesso modo (`evaluating` o `disabled`), senza
 cancellare niente.
 
@@ -61,14 +61,17 @@ curl -sS https://bohfame.bia3ia.com/api/v1/ingest/stores \
 - `usableQuantity`: solo se diversa (peso sgocciolato). `multipackCount`: confezioni multiple (2-48).
   `variableWeight: true` per i prodotti a peso variabile.
 - `ingredientKey`: l'ingrediente del catalogo (`GET /ingredients`). **Senza, il prezzo si salva ma
-  nessun costo di ricetta lo usa**: queste voci tornano in `unmatched`, e anche una chiave che non
-  esiste. Rimandando il prodotto con la chiave giusta, si collega.
+  nessun costo di ricetta lo usa**: queste voci tornano in `unmatched`. Anche una chiave che non
+  esiste torna lì, e un abbinamento fatto prima resta com'era. Rimandando il prodotto con la chiave
+  giusta, si collega.
 - `priceCents`: il prezzo pieno della confezione, in centesimi interi. Mai il prezzo al kg, mai un'offerta.
 - `observedAt`: quando il prezzo era quello, come data (`2026-12-18`) o istante con fuso
   (`2026-12-18T09:30:00+01:00`). Nel futuro: `skipped` (`future_date`). Un prezzo vale come «fresco»
   per 7 giorni, poi resta visibile ma non prova un budget.
 - Facoltativi: `availability` (`available`, `unavailable`, `unknown`), `sourceUrl` (https), `priceId`
-  (il vostro id del prezzo; senza, lo identificano negozio, prodotto, data e prezzo).
+  (il vostro id di quel prezzo in quel negozio; senza, lo identificano negozio, prodotto, data e
+  prezzo). Un `priceId` già visto in quel negozio non si salva di nuovo: un prezzo nuovo vuole un id
+  nuovo, non l'id della riga del prodotto. Nel dubbio non mandatelo.
 
 La risposta dice cosa è successo:
 

@@ -135,7 +135,10 @@ export const IngestProduct = z
       .max(2048)
       .nullish()
       .transform((v) => v ?? null),
-    /** The caller's id of this price, if it has one; otherwise store, product, time and price identify it. */
+    /**
+     * The caller's id of this price at this store, if it has one: a new price needs a new id.
+     * Without it, store, product, time and price identify it.
+     */
     priceId: IngestExternalId.nullish().transform((v) => v ?? null),
   })
   .superRefine((v, ctx) => {
@@ -158,11 +161,13 @@ export const IngestProductsResult = z.object({
   prices: z.object({ inserted: z.int().nonnegative(), alreadyKnown: z.int().nonnegative() }),
   /** Items not stored, by position in the request. */
   skipped: z.array(z.object({ index: z.int().nonnegative(), externalId: z.string(), reason: IngestSkipReason })),
-  /** Stored, but no recipe cost will use them: no ingredient, or an ingredient key we do not know. */
+  /**
+   * Stored, but this item's ingredient was not taken: no key and no earlier match, or a key we do not
+   * know (an earlier match, if any, stays).
+   */
   unmatched: z.array(z.object({ index: z.int().nonnegative(), externalId: z.string(), ingredientKey: z.string().nullable() })),
 });
 export type IngestProductsResult = z.infer<typeof IngestProductsResult>;
-
 
 /** Catalogue ingredients a product can be matched to. */
 export const IngestIngredientList = z.object({
