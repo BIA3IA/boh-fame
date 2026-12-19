@@ -1,4 +1,5 @@
 import { type Browser, devices, expect, type Page, test } from "@playwright/test";
+import { watchPageWidth } from "./layout.ts";
 
 /**
  * M5: group rooms (spec §14, §27 M5). Three separate browsers (three guest
@@ -111,6 +112,7 @@ test("three people play the wheel and all land on the same dish", async ({ brows
 
   // Only the host spins.
   await expect(dario.getByRole("button", { name: "Gira la ruota" })).toHaveCount(0);
+  const hostWidth = await watchPageWidth(host);
   await host.getByRole("button", { name: "Gira la ruota" }).click();
 
   const winners: string[] = [];
@@ -119,6 +121,9 @@ test("three people play the wheel and all land on the same dish", async ({ brows
     winners.push((await p.locator("#winner-title").textContent())!.trim());
   }
   expect(new Set(winners).size).toBe(1);
+  // The host is on a phone: had the disc widened the page, it would zoom out and the taps below would miss.
+  const { scrollWidth, screenWidth } = await hostWidth.widest();
+  expect(scrollWidth, "the wheel widened the host's page").toBeLessThanOrEqual(screenWidth);
   expect(["Spaghetti alla carbonara", "Sushi da asporto", "Pizza margherita"]).toContain(winners[0]);
 
   // A late arrival sees the result without the show, and the re-spin is the host's alone.
