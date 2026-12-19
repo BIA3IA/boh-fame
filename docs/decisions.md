@@ -2239,3 +2239,35 @@ decisione 5 di quel documento. Nessuna migrazione.
 - **Arrivano dopo**: «3 righe da confermare» nella riga di una bozza, quando l'import passerà
   dall'abbinamento agli alimenti (§6.1); «Salva come segnalibro» e «Abbiamo trovato solo titolo e
   foto», con il passo 2 (il segnalibro, una migrazione).
+
+## Caricamento di negozi e prezzi (19/12/2026)
+
+Richiesta della proprietaria: due endpoint nascosti e autenticati, uno per vedere e aggiungere
+negozi e uno per mandare prodotti con il prezzo, così un amico carica il suo catalogo alimentare e
+il sito ha qualche prezzo vero. Come è fatto (`docs/ingest.md`):
+
+- **Nascosti**: `/api/v1/ingest/*` esiste solo con `INGEST_TOKEN` (almeno 32 caratteri) sul server.
+  Un token sbagliato o assente riceve `404`. Non è invisibile del tutto: una `POST` senza origine
+  altrove nell'API riceve `403`, qui `404`, quindi chi prova può capire che il prefisso è speciale.
+  Senza il token non ottiene comunque niente. Il token si confronta
+  a tempo costante. Non passa dalla sessione, dal controllo dell'origine né dai limiti per persona:
+  lo chiama uno script, non un browser. Più un terzo endpoint di sola lettura, gli ingredienti del
+  catalogo, perché lo script sappia con quali chiavi abbinare i prodotti.
+- **Una fonte a sé, spenta finché non è documentata**: tutto va sotto la fonte `ingest`, con lo
+  stesso modello delle fonti automatiche (negozio pubblico + contesto di vendita, prodotto pubblico
+  sull'id del chiamante, prezzo «provider» aggiunto una volta sola). Parte `evaluating`, quindi
+  salva senza mostrare. Per questo un prodotto pubblico di una fonte non attiva ora non si vede più
+  da nessuna parte (ricerca, prezzo a mano, candidati di un preventivo), come già i suoi negozi e
+  prezzi: vale anche per Open Prices ed Esselunga, che sono in valutazione. Poi si guarda cosa è
+  arrivato con `GET /stores` e `ops coverage ingest`, si scrive la provenienza in
+  `docs/sources.md#ingest` e solo allora si accende. È la regola di `AGENTS.md`: nessuna fonte di
+  prezzi attiva senza evidenze.
+- **Solo prezzi pieni**: niente offerte né prezzi al kg in questa prima versione. Le offerte hanno
+  bisogno di date e condizioni certe per ridurre un totale (spec §12.6); si aggiungono quando
+  sappiamo cosa contiene il catalogo.
+- **Freschezza di 7 giorni**, come i prezzi inseriti a mano, non le 24 ore delle fonti che si
+  aggiornano ogni giorno: un carico una tantum, dopo una settimana, resta visibile ma non prova un budget.
+- **L'abbinamento all'ingrediente lo dà chi carica** (`ingredientKey`) e diventa pubblico. È uno
+  scostamento dalle fonti automatiche, dove ogni codice è rivisto a mano in
+  `provider_product_mappings`: lì i prodotti sono pochi e scelti da noi, qui sono un catalogo
+  intero. La fonte spenta finché non è controllata è la rete di sicurezza.

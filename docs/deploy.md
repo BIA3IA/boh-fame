@@ -33,6 +33,10 @@ Il sito vero gira su Drago Nero, la macchina Oracle di Bianca, definita in `BIA3
   `POST /api/v1/recipe-drafts/<id>/video` (il resto del sito resta a 10 MB). Il comando di deploy non cambia:
   l'immagine è una sola. Prima si rifà la prova di whisper.cpp sulla macchina, mentre i siti lavorano
   (`docs/algoritmi/import.md` §8.3).
+- **Il caricamento di negozi e prezzi** (`docs/ingest.md`) esiste solo con il segreto `INGEST_TOKEN`
+  (`openssl rand -hex 32`) nei segreti sops di dragonero, accanto a `OIDC_CLIENT_SECRET`. Senza, gli
+  indirizzi `/api/v1/ingest/*` rispondono `404`. I dati caricati restano nascosti finché la fonte non si
+  accende: `docker compose exec app node dist/ops.js provider-status ingest enabled`.
 
 Il resto di questa pagina vale per un VPS qualsiasi, con `compose.prod.yml` e Caddy.
 

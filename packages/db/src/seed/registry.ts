@@ -216,4 +216,19 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
     },
     notes: "Prezzi letti dal sito Esselunga Spesa Online (area predefinita del negozio online, non un punto vendita). Collegata ma non attiva: manca il confronto a mano con il sito.",
   },
+  {
+    key: "ingest",
+    name: "Catalogo caricato",
+    adapter: "ingest",
+    // Stores and prices pushed by a script to the hidden /api/v1/ingest endpoints
+    // (docs/decisions.md, «Caricamento di negozi e prezzi»; docs/sources.md#ingest).
+    // Evaluating: everything is stored, nothing shows, until the owner records where the
+    // data comes from and runs `ops provider-status ingest enabled`.
+    status: "evaluating",
+    isDemo: false,
+    capabilities: ["contexts", "products", "observations"],
+    // A one-off load is not refreshed every day: like a price checked by hand, it proves a budget for a week.
+    policy: { freshnessMaxAgeHours: 24 * 7 },
+    notes: "Negozi e prezzi caricati in blocco da un catalogo esterno. Collegata ma non attiva finché non è documentata la provenienza dei dati.",
+  },
 ];
