@@ -1,7 +1,7 @@
 import type { CookingProgress, CookingTimer, QuoteRecipeInput, RecipeDetail } from "@boh/contracts";
-import { D, formatClock, scaleFactor, stepDurations } from "@boh/domain";
+import { D, formatClock, scaleFactor, stepTimers } from "@boh/domain";
 import { useQuery } from "@tanstack/react-query";
-import { Pause, Play, RotateCcw, Timer } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, Pause, Play, RotateCcw, Timer } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
@@ -170,6 +170,8 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
   const [saved, setSaved] = useState(false);
   const [cardMounted, setCardMounted] = useState(false);
   const [choices, setChoices] = useState<IngredientChoices>({ alternatives: {}, optionals: [], rounding: {} });
+  // The step whose clock was asked for with «Aggiungi un timer» (a step with no wait in it).
+  const [clockAsked, setClockAsked] = useState<string | null>(null);
   const wake = useWakeLock();
   const { unlock, beep } = useBeep();
   const fired = useRef(new Set<string>());
@@ -262,8 +264,11 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
   }
   if (!progress) return <Loading />;
 
-  const suggestions = step ? (step.timerSeconds ? [{ seconds: step.timerSeconds, label: step.timerSeconds % 60 === 0 ? `${step.timerSeconds / 60} min` : formatClock(step.timerSeconds) }] : stepDurations(step.text)) : [];
+  // A timer only where there is something to wait for (docs/decisions.md, 19/12/2026): the
+  // author's own duration, or a wait written in the step. Anything else is one tap away.
+  const suggestions = step ? (step.timerSeconds ? [{ seconds: step.timerSeconds, label: step.timerSeconds % 60 === 0 ? `${step.timerSeconds / 60} min` : formatClock(step.timerSeconds) }] : stepTimers(step.text)) : [];
   const stepTimer = step ? timers.filter((t) => t.stepId === step.id).at(-1) : undefined;
+  const showClock = !!step && (suggestions.length > 0 || stepTimer !== undefined || clockAsked === step.id);
   const otherTimers = timers.filter((t) => !step || t.stepId !== step.id);
   const last = index === steps.length - 1;
 
@@ -280,7 +285,7 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
         </Link>
       </header>
 
-      {finished ? null : (
+      {finished || steps.length === 0 ? null : (
         <>
         <div className={styles.toolbar}>
           <label className={styles.check} title={wake.supported ? undefined : "Il browser non lo permette"}>
@@ -297,9 +302,6 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
         {alarm}
         <OtherTimers timers={otherTimers} steps={steps} now={now} onChange={setTimers} onGo={go} />
 
-        {steps.length === 0 ? (
-          <p className={f.hint}>Questa ricetta non ha passaggi inseriti.</p>
-        ) : (
           <div className={styles.layout}>
             <nav className={styles.index} aria-label="Passaggi">
               <ol>
@@ -325,9 +327,10 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
               <p className={styles.stepText}>{step?.text}</p>
               {factor.eq(1) ? null : <p className={f.hint}>Le quantità scritte nei passaggi restano quelle originali.</p>}
 
-              {step ? (
+              {step && showClock ? (
                 <StepClock
                   key={step.id}
+                  focusMinutes={clockAsked === step.id && suggestions.length === 0 && stepTimer === undefined}
                   stepNumber={index + 1}
                   timer={stepTimer}
                   now={now}
@@ -338,8 +341,17 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
                     unlock();
                     updateStepTimer((t) => resumeTimer(t, Date.now()));
                   }}
-                  onReset={() => updateStepTimer(() => null)}
+                  onReset={() => {
+                    // Back to the start, the clock stays (even after a reload, on a step with no wait).
+                    setClockAsked(step.id);
+                    updateStepTimer(() => null);
+                  }}
                 />
+              ) : step ? (
+                <button type="button" className={styles.addTimer} onClick={() => setClockAsked(step.id)}>
+                  <Icon as={Timer} size={18} />
+                  Aggiungi un timer
+                </button>
               ) : null}
 
               <div className={styles.nav}>
@@ -356,20 +368,33 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
                   </Button>
                 )}
               </div>
-              <p className={styles.keys}>Puoi usare anche le frecce ← → della tastiera.</p>
+              <p className={styles.keys}>
+                Puoi usare anche le frecce della tastiera
+                <kbd>
+                  <Icon as={ArrowLeft} size={14} />
+                  <span className="visually-hidden">sinistra</span>
+                </kbd>
+                <kbd>
+                  <Icon as={ArrowRight} size={14} />
+                  <span className="visually-hidden">destra</span>
+                </kbd>
+              </p>
             </section>
 
             <details className={styles.ingredients}>
-              <summary>Ingredienti</summary>
+              <summary>
+                Ingredienti
+                <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
+              </summary>
               <IngredientList lines={r.ingredients} factor={factor} choices={choices} onChange={setChoices} />
             </details>
           </div>
-        )}
         </>
       )}
 
       {cardMounted || steps.length === 0 ? (
         <div className={styles.finish} hidden={!finished && steps.length > 0}>
+          {steps.length === 0 ? <p className={styles.noSteps}>Questa ricetta non ha passaggi da seguire: quando l'hai preparata, dicci com'è andata.</p> : null}
           {steps.length > 0 && !saved ? (
             <Button variant="secondary" onClick={() => go(index)}>
               Torna ai passaggi

@@ -215,6 +215,10 @@ test("AC-45: a timer is an end instant and survives a hidden tab and a reload", 
   await page.goto("/ricette?q=carbonara");
   await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
   await page.getByRole("link", { name: "Cucina passo passo" }).click();
+  // The first step has nothing to wait for: no clock until it is asked for.
+  await expect(page.getByRole("heading", { name: /Passo 1 di/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Timer del passo" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Aggiungi un timer" }).click();
   // The step's own clock: minutes, «Avvia», then a round face with the numbers.
   await page.getByLabel(/inuti per il timer del passo/).fill("1");
   await page.getByRole("button", { name: "Avvia" }).click();
