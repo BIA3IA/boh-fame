@@ -8,7 +8,7 @@ const SUMMER = [6, 7, 8, 9];
 const ZUCCA = [9, 10, 11, 12, 1];
 
 function cand(id: string, o: { category?: string | null; occasions?: Occasion[]; produce?: number[][]; status?: RecipeStatus } = {}): RecommendCandidate {
-  return { id, category: o.category === undefined ? "primi" : o.category, occasions: o.occasions ?? [], produce: (o.produce ?? []).map((months) => ({ months })), status: o.status ?? "ready" };
+  return { id, category: o.category === undefined ? "primi" : o.category, categories: [], totalMinutes: null, occasions: o.occasions ?? [], produce: (o.produce ?? []).map((months) => ({ months })), status: o.status ?? "ready" };
 }
 
 const names = (picks: Array<{ candidate: { id: string } }>) => picks.map((p) => p.candidate.id);
