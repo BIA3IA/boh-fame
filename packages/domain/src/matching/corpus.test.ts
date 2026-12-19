@@ -10,6 +10,7 @@ import {
   type CatalogFood,
   type CorpusFile,
   formatScore,
+  formatTotals,
   MIN_HELD_OUT,
   MIN_ROWS,
   type Reader,
@@ -129,14 +130,14 @@ describe("matching corpus", () => {
       "tenute-da-parte": scoreCorpus(heldOut.rows, todayReader, catalog),
     };
     const report: string[] = [];
-    for (const [part, s] of Object.entries(scores)) {
-      const block = [formatScore(`Corpus, ${part} (${s.total.rows} righe)`, s)];
-      for (const r of s.results) {
-        if (r.missingAllergens.length) block.push(`  allergeni mancanti ${r.row.id} «${r.row.text}»: ${r.missingAllergens.join(", ")}`);
-        if (r.zero) block.push(`  quantità zero ${r.row.id} «${r.row.text}»`);
-      }
-      report.push(block.join("\n"));
+    // The held-out part shows only its totals: its rows, one by one or by type, must never guide a rule (§9.1).
+    const dev = scores.sviluppo;
+    report.push(formatScore(`Corpus, sviluppo (${dev.total.rows} righe)`, dev));
+    for (const r of dev.results) {
+      if (r.missingAllergens.length) report.push(`  allergeni mancanti ${r.row.id} «${r.row.text}»: ${r.missingAllergens.join(", ")}`);
+      if (r.zero) report.push(`  quantità zero ${r.row.id} «${r.row.text}»`);
     }
+    report.push(formatTotals(`Corpus, tenute da parte (${scores["tenute-da-parte"].total.rows} righe, solo i totali)`, scores["tenute-da-parte"].total));
     const missingFoods = new Set(all.flatMap((r) => (r.split ?? [r]).map((i) => i.food)).filter((f): f is string => !!f && !catalog.has(f)));
     report.push(`Alimenti attesi non ancora nel catalogo (passo 7): ${missingFoods.size}`);
     // Vitest hides console output of passing tests; the numbers are meant to be seen (§9.2).
