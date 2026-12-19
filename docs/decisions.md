@@ -2152,3 +2152,11 @@ Le correzioni 1, 2, 5, 6 e 7 di `docs/algoritmi/spesa.md` A.10. Le 3 (preferenze
   si leggono a parte (`latestObservations(…, "offer_only")`), pronte per Penny, Lidl ed Eurospin.
   Oggi non cambia niente di visibile: nessuna fonte scrive ancora offerte sole. Unirle come
   `promotion` al prezzo pieno e gli «offerHints» arrivano con quelle fonti.
+- **Una fonte non attiva non si legge mai** (§10, A.10 punto 7). Lo stato della fonte
+  (`price_providers.status`) ora conta anche in lettura, non solo nell'aggiornamento: i negozi di
+  una fonte `evaluating` o `disabled` non compaiono (elenco, dettaglio, preventivo: 404), e i suoi
+  prezzi non entrano in nessun conto, nemmeno dentro un negozio visibile. Una fonte `degraded`
+  resta leggibile: lo stato ferma solo l'aggiornamento, e i prezzi che aveva scritto (dopo aver
+  passato il controllo) invecchiano con la loro freschezza. Spegnere una fonte
+  (`pnpm ops provider-status <chiave> disabled`) ora la toglie subito anche dal sito. Una riga
+  senza fonte (`provider_id` nullo, oggi nessuna) non ha uno stato da controllare e resta visibile.

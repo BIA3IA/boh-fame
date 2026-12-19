@@ -1,6 +1,6 @@
 import { attributionFor, type ContextCoverage, type PriceObservation, type Product, type ProductWithPrice, type Promotion, type SalesContext } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
-import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql, type Column, type SQL } from "drizzle-orm";
 import type { Config } from "../config.ts";
 import type { SessionPrincipal } from "../http/env.ts";
 import { accountRequired } from "../security/session.ts";
@@ -16,21 +16,44 @@ export function dec(v: string | null): string | null {
 type Db = Database | Tx;
 
 /**
- * A context is visible when it is public (and not demo outside DEMO_MODE) or
- * private and owned by the caller (spec §11.6, AC-27, AC-53).
+ * Source states whose stores and prices may be read (docs/algoritmi/spesa.md §10).
+ * `degraded` only stops the refresh: what the source already wrote passed its
+ * gate and ages out with its freshness. `evaluating` and `disabled` never show.
+ */
+export const READABLE_PROVIDER_STATUSES = ["enabled", "degraded"] as const;
+
+export function providerReadable(status: string): boolean {
+  return (READABLE_PROVIDER_STATUSES as readonly string[]).includes(status);
+}
+
+/** The row's source may be read; a row without a source has none to check. */
+export function providerActive(providerId: Column): SQL {
+  const statuses = sql.raw(READABLE_PROVIDER_STATUSES.map((x) => `'${x}'`).join(", "));
+  return sql`(${providerId} is null or exists (select 1 from ${s.priceProviders} pp where pp.id = ${providerId} and pp.status in (${statuses})))`;
+}
+
+/**
+ * A context is visible when its source is active (spesa.md §10) and it is public
+ * (and not demo outside DEMO_MODE) or private and owned by the caller (spec §11.6,
+ * AC-27, AC-53).
  */
 export function contextVisible(config: Pick<Config, "DEMO_MODE">, principalId: string | null): SQL {
   const scope = principalId
     ? or(eq(s.salesContexts.scope, "public"), eq(s.salesContexts.ownerPrincipalId, principalId))!
     : eq(s.salesContexts.scope, "public");
-  return config.DEMO_MODE ? scope : and(scope, sql`${s.salesContexts.dataMode} <> 'demo'`)!;
+  const visible = and(scope, providerActive(s.salesContexts.providerId))!;
+  return config.DEMO_MODE ? visible : and(visible, sql`${s.salesContexts.dataMode} <> 'demo'`)!;
 }
 
-/** Observations the caller may use: public ones and their own manual prices. */
+/**
+ * Observations the caller may use: public ones and their own manual prices, from
+ * an active source (spesa.md §10: a source under evaluation never shows).
+ */
 export function observationVisible(principalId: string | null): SQL {
-  return principalId
+  const owner = principalId
     ? or(isNull(s.priceObservations.ownerPrincipalId), eq(s.priceObservations.ownerPrincipalId, principalId))!
     : isNull(s.priceObservations.ownerPrincipalId);
+  return and(owner, providerActive(s.priceObservations.providerId))!;
 }
 
 /**
