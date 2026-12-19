@@ -117,7 +117,9 @@ export const RecipeSearchResponse = z.object({
   newRound: z.boolean(),
   /**
    * How many strict candidates can come out at all: for Sorprendimi without the «non rifarei»
-   * ones. Not more than a page: these are the only ones, and pages repeat them.
+   * ones, and without the just cooked unless they complete the page (they are queued,
+   * docs/algoritmi/consigli.md decision 3). Not more than a page: these are the only ones, and
+   * pages repeat them.
    */
   roundSize: z.int().nonnegative(),
   /** A budget was asked but there is no store: no economic evaluation (spec §4.2). */

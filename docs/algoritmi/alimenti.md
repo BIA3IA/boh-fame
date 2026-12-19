@@ -20,7 +20,7 @@ famiglie, unioni, conferme) può far sparire un allergene da una riga. Le regole
 |---|---|---|
 | **Riga** | Il testo di una ricetta: «250 g di pomodorini datterini, lavati» | `recipe_ingredients` |
 | **Alimento** | Una cosa da mangiare, senza marca: «pomodoro datterino» | `ingredients` |
-| **Unità** | Come si misura: g, ml, pezzo, spicchio, cucchiaio, q.b. | enum `unit` + `CULINARY_UNITS` nel lettore |
+| **Unità** | Come si misura: g, ml, pezzo, spicchio, cucchiaio, q.b. | enum `unit` + il catalogo `packages/domain/src/units.ts` (passo 4) |
 | **Conversione** | Il passaggio da un'unità all'altra, con la sua provenienza | `unit_conversions` |
 | **Prodotto** | Una confezione vera in un negozio, con il suo codice a barre | `products`, `product_matches` |
 

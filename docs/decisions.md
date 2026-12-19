@@ -2295,3 +2295,104 @@ incompleta»), solo per la categoria. Nessuna migrazione.
 - **Una bozza di un altro** risponde 404 prima di guardare il corpo della richiesta: prima un
   corpo sbagliato dava 422 anche su una bozza non tua.
 - Il pulsante resta attivo: uno spento non dice cosa manca.
+
+## Appena cucinata in coda (19/12/2026, issue #39)
+
+Primo cambio di comportamento del passo 4 di [algoritmi/consigli.md](algoritmi/consigli.md) §11,
+la decisione 3 del §12. Una ricetta cucinata oggi, ieri o l'altro ieri (giorni di calendario a
+Roma) non pesa più ×0,15 in Sorprendimi e nella home e non è più esclusa dalla ruota: **va in
+coda**, ovunque. Esce solo se le altre ricette sicure non bastano a riempire la pagina, e sempre
+dopo di loro. Sostituisce la riga «Cucinata oggi, ieri o l'altro ieri ×0,15» di «Sorprendimi
+personale e senza fine» e il punto 3 di «Boh, sceglie la ruota».
+
+- **Dove**: `packages/domain/src/recommend/gate.ts` divide le candidate in `propose`, `queued`,
+  `toCheck`, `excluded` (appendice A.3); `draw.ts` riempie la pagina un gruppo dopo l'altro. Il
+  peso `SURPRISE_WEIGHTS.cookedRecently` non c'è più: dentro la coda contano gli altri pesi dei
+  gusti (una «rifarei» appena mangiata esce prima di una neutra appena mangiata), ma la frase non
+  la loda mai («Ti era piaciuta», «Tra i tuoi preferiti»), come prima.
+- **Sorprendimi**: le ricette in coda sono fuori dal giro. Non tornano alla fine di ogni giro come
+  «ultime rimaste»; completano una pagina solo quando il giro, tra fresche e già viste, ha meno
+  ricette di quante ne servono per una pagina. Quando le completano, girano tra loro con la
+  stessa cronologia, così due pagine di fila non sono mai identiche se in coda c'è un'altra
+  ricetta. `roundSize` le conta solo quando completano la pagina: se le altre sono esattamente
+  quante ne servono per una pagina, la pagina mostra sempre quelle e dice «Sono le uniche
+  compatibili con questi filtri», anche se c'è una ricetta appena cucinata che resta in coda. È
+  la regola della coda; la frase non cambia in questa PR. «Altre idee» non cambia: le recenti dei
+  14 giorni in fondo con «evita le recenti» (decisione 10).
+- **Home**: la ricetta di oggi non è mai una appena cucinata, se ce n'è un'altra; le appena
+  cucinate prendono solo gli ultimi posti rimasti. Se a un account restano solo ricette appena
+  cucinate, la home le propone lo stesso invece di restare vuota.
+- **Ruota**: le appena cucinate vengono dopo tutte le altre sicure e prima di quelle da
+  controllare per le allergie. Il testo sotto «Riempila» ora lo dice.
+- *Deciso su delega della proprietaria, 19/12/2026, si può cambiare* (il documento non lo dice):
+  - una ricetta **da controllare** e appena cucinata resta da controllare, e nella ruota viene
+    dopo le altre da controllare: la più prudente delle due posizioni;
+  - nella home l'estrazione dà la chiave casuale a tutte le candidate come prima e poi mette in
+    fondo la coda, invece di estrarre ogni gruppo con un seme a sé. Le probabilità dentro ogni
+    gruppo sono le stesse, e le fotografie cambiano il meno possibile: esce la ricetta appena
+    cucinata ed entra quella che la seguiva. Nella vita vera la home cambia di più, perché
+    cucinare abbassa anche le ricette della stessa categoria (×0,5) e perché, se hai cucinato
+    proprio la ricetta di oggi, cambia la prima estratta e con lei le altre.
+- **Fotografie** (`recommend/golden.test.ts`): cambiano solo le righe con un account. Home e
+  ruota: esce solo la ricetta appena cucinata ed entra quella che la seguiva, nello stesso ordine;
+  nella ruota da 40 le appena cucinate compaiono dopo le sicure, prima delle «da controllare».
+  Sorprendimi (36 e 80 ricette): il giro perde le ricette in coda (`pool=` da 33 a 31 e da 75 a
+  70), quindi l'estrazione, che dà i numeri casuali in ordine di id sulle ricette del giro,
+  cambia tutte le pagine; nessuna ricetta appena cucinata compare. Gli ospiti e il catalogo da
+  10 ricette (nessuna appena cucinata) restano identici.
+
+## Catalogo, passo 4: il catalogo delle unità (19/12/2026, issue #38)
+
+Il passo 4 del §10 di `docs/algoritmi/alimenti.md`: il catalogo del §5.1 sta in
+`packages/domain/src/units.ts`, e il lettore delle righe lo usa al posto delle sue due liste.
+Nessuna migrazione e nessun cambio al seed. Prima di cambiare il lettore, un test
+(`ingredient-line.lines.test.ts`, 107 righe sintetiche) ha fissato cosa leggeva; cambiano 19
+righe, tutte in meglio (tabella nella PR). Scelte che il documento lasciava aperte, ognuna
+**decisa su delega della proprietaria, 19/12/2026, si può cambiare**:
+
+- **Le unità di oggi fuori dal §5.1 restano**, con un tipo: `fettina`, `mazzetto`, `foglio` sono
+  pezzi; `ciuffo` e `bicchierino` sono di cucina; `cubetto` è una confezione (il cubetto di
+  lievito di birra). Toglierle farebbe leggere peggio righe che oggi vanno.
+- **«Etto»** (e «hg») entra fra le misure: vale esattamente 100 g, come il decilitro vale 100 ml.
+  «2 etti di prosciutto cotto» oggi era «2 pezzi di etti di prosciutto cotto».
+- **Abbreviazioni**: `gr`, `lt`, `chilo` come prima, più `cucch` (cucchiaio), `pz` (pezzo),
+  `conf` (confezione). Niente `c` o `cc`: troppo facili da confondere.
+- **«Pezzo» scritto resta testo** (`unit_text = pezzo`), non diventa l'enum `piece`: «un pezzo di
+  zenzero» è un pezzetto, non uno zenzero intero, e con l'enum prenderebbe il peso di un alimento
+  intero.
+- **«Filetto» è nel catalogo, ma il lettore non lo legge ancora.** Oggi «filetti di acciuga» e
+  «filetti di merluzzo» sono sinonimi, e leggendo «filetti» come unità non si abbinerebbero più.
+  Entra con il sinonimo «acciuga» del passo 7, come dice il §6.1.
+- **«Noce» e «dado»** sono segnate come anche alimento. Il lettore non conosce i sinonimi, quindi
+  «1 noce di cocco» si legge ancora come una noce di «cocco», finché l'abbinatore del passo 6 non
+  prova la frase intera. Una cosa però si fa già: per queste due parole «da» fa un'unità solo
+  prima di un peso, così «1 dado da brodo» torna l'alimento «dado da brodo», che è un sinonimo
+  (prima era 1 dado di «da brodo»). Per le altre unità «da» resta com'era («1 confezione da 6
+  uova» è una confezione).
+- **Un peso tra parentesi dopo un'unità** diventa la quantità solo quando non è ambiguo: per le
+  confezioni («2 scatole di pelati (400 g)» = 800 g, come prima), dopo «da», o con un'unità sola
+  («1 bicchiere (200 ml)»). Con più pezzi o cucchiai, «2 spicchi d'aglio (10 g)», non si sa se è
+  per ognuno o in tutto: prima diventava 20 g, ora restano 2 spicchi e «10 g» va nella nota (§6.1,
+  la seconda quantità va nella nota). Lo stesso per «2 bicchieri (200 ml)», che prima dava 400 ml:
+  probabilmente giusto, ma era un'ipotesi, e una quantità inventata è peggio di un'unità non
+  convertita. Il prezzo: finché l'alimento non ha una conversione sua per quell'unità (passo 7),
+  queste righe restano «unità non convertibile» nel preventivo. Per le confezioni la regola di
+  prima resta anche sotto l'unità: «mezza bustina di lievito (8 g)» dà 4 g, come prima, perché
+  «1/2 bustina di lievito (16 g)» (8 g) è il caso più comune; si rivede con il corpus.
+- **Dopo l'unità** il lettore legge anche «e mezzo» («1 cucchiaio e mezzo», «1 litro e mezzo»),
+  e mette nella nota quanto è pieno il cucchiaio («raso», «colmo», «abbondante», «scarso») e quale
+  cucchiaio («da caffè», «da tavola»). Sono righe del §2 dove prima l'unità si perdeva. Con un
+  intervallo («2-3 cucchiai e mezzo») il mezzo non si somma: l'unità resta, e «e mezzo» va nella
+  nota.
+- **«Un po' di»** è q.b. (tipo indefinito del §5.1): prima era «1 pezzo di po' di prezzemolo».
+  Solo quando è tutta la quantità, all'inizio o alla fine della riga: in mezzo è un avverbio
+  («500 g di farina (più un po' per spolverare)», «pomodori un po' maturi») e la riga tiene il
+  suo numero.
+  «Per friggere» invece resta com'è: la riga non ha già un numero, e «olio per friggere» è un
+  sinonimo. Lo scopo nella nota arriva con il resto del §6.1.
+- **Le conversioni generali** del cucchiaio (15 ml) e del cucchiaino (5 ml), decisione 12, sono
+  scritte nel catalogo, ma il motore dei costi non le usa ancora: cambierebbe i preventivi, e le
+  conversioni sono del passo 7.
+- **Cosa resta del §6.1** (quantità dopo il nome, «e mezzo» dopo il nome, «2/3 uova», parti,
+  scopi, righe doppie, taglie) non è di questo passo: arriva con il corpus e l'abbinatore
+  (passi 5 e 6).

@@ -81,6 +81,9 @@ describe("formatQuantityIt", () => {
     ["2", "2", "piece", null, "2"],
     ["1", "1", null, "cucchiaio", "1 cucchiaio"],
     ["3", "3", null, "cucchiaio", "3 cucchiai"],
+    ["2", "2", null, "testa", "2 teste"],
+    ["1.5", "1.5", null, "cucchiaio", "1,5 cucchiai"],
+    ["2", "2", null, "manciatina", "2 manciatina"],
     ["200", "250", "g", null, "200–250 g"],
   ])("%s %s %s %s → %s", (min, max, unit, unitText, expected) => {
     expect(formatQuantityIt(min, max, unit as never, unitText)).toBe(expected);
