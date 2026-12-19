@@ -60,7 +60,10 @@ export function StepClock({
   onPause,
   onResume,
   onReset,
+  focusMinutes = false,
 }: {
+  /** Opened by «Aggiungi un timer»: the minutes field takes the focus. */
+  focusMinutes?: boolean;
   stepNumber: number;
   timer: CookingTimer | undefined;
   now: number;
@@ -102,6 +105,10 @@ export function StepClock({
     else return;
     refocus.current = null;
   }, [state]);
+
+  useEffect(() => {
+    if (focusMinutes) customRef.current?.focus();
+  }, [focusMinutes]);
 
   const start = () => {
     if (!chosen) return;

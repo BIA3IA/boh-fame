@@ -2654,6 +2654,69 @@ lascia aperte sono **decise su delega della proprietaria, 19/12/2026, si può ca
   pubblici e approvati; una chiave unita mandata con un prodotto si abbina al bersaglio, una privata
   o in attesa resta tra i non abbinati.
 
+## Pagina ricetta e modalità cucina: il timer solo quando serve (19/12/2026)
+
+La proprietaria: «migliora l'interfaccia dove è ancora debole, a partire dalla pagina ricetta e
+dalla modalità cucina passo passo. Il timer deve comparire solo quando ha senso, non sempre.
+Campi e blocchi in ordine, non stirati né attaccati a un lato». Deciso su delega della
+proprietaria, 19/12/2026, si può cambiare.
+
+- **Il timer solo per un'attesa.** Fino a ieri ogni passaggio aveva il suo orologio (sezione
+  «Pagina ricetta, tag e modalità cucina»), anche «Tritate la cipolla», con «scegli i minuti».
+  Ora l'orologio compare da solo quando il passaggio ha qualcosa da aspettare:
+  - la durata scritta da chi ha fatto la ricetta (`timerSeconds`), sempre;
+  - una durata letta nel testo (`stepTimers` in `packages/domain/src/cooking/timers.ts`) quando
+    è un'attesa: la parola più vicina prima della durata, nella stessa frase, dice se il cibo è
+    sul fuoco, in forno, a riposare, a lievitare, in frigo o se si aspetta («cuocete per 10
+    minuti», «lasciate riposare 1 ora», «tostate il riso per circa 3 minuti mescolando», «dopo
+    15 minuti»; anche «cuocete…; ci vorranno circa 15 minuti», dove la durata sta in una frase
+    a parte dopo il punto e virgola). Se prima non c'è niente, conta la parola dopo; una durata
+    senza verbo suo segue quella prima nella stessa frase («infornate per 20 minuti e poi altri
+    10 minuti»). Si leggono anche le forme brevi dopo un numero: «10 min», «1 h», «10'»;
+  - **non** la durata di un lavoro con le mani: «tritate in 2 minuti», «impastate per 10
+    minuti», «montate per 5 minuti», «mescolate per 2 minuti». Il caso al limite del compito,
+    «tritate in 2 minuti», è deciso così: chi trita non aspetta niente e guarda il mixer, non
+    l'orologio; un timer da 2 minuti in più sarebbe rumore. I gerundi («mescolando») non
+    contano: accompagnano il verbo principale;
+  - **non** i tempi che non sono un'attesa a sé: «negli ultimi 5 minuti», «ogni 10 minuti», «a 5
+    minuti dalla fine», «pronto in 20 minuti».
+  Nei passaggi senza attesa resta un pulsante tranquillo, «Aggiungi un timer», che apre lo
+  stesso orologio con il campo dei minuti già selezionato (spec §16.1: durate esplicite o
+  inserite dall'utente). Un timer già partito su un passaggio resta visibile anche lì. Il
+  modello dei timer non cambia.
+- **Modalità cucina, il resto:** su telefono l'orologio è più piccolo (112 px) con i pulsanti
+  accanto, così «Avanti» resta sullo schermo; i tasti freccia sono disegnati come due tasti
+  con le frecce di Lucide (prima «← →» del font, regola delle frecce di `docs/design.md`);
+  «Ingredienti» ha la sua freccia che si gira (un `<details>` con il sommario a riga perde il
+  triangolo del browser: stessa cosa per «Testo originale degli ingredienti», «Versioni»,
+  «Budget» e «Dettaglio per ingrediente»); una ricetta senza passaggi non mostra «Schermo
+  sempre acceso» e il suo messaggio sta nella stessa colonna centrata della card «Com'è
+  andata?», non attaccato a sinistra.
+- **Ingredienti in due colonne.** Quantità a sinistra, nome a destra: ogni nome parte dallo
+  stesso bordo, anche quando va a capo. Quello che accompagna la quantità sta sotto il nome, in
+  piccolo: «dose fissa» (era «(fissa)»), «da confermare: in proporzione sarebbero…», i pulsanti
+  «usa 2», «quantità non indicata» (nella colonna c'è un trattino), «facoltativo» e
+  «ingrediente non riconosciuto». La casella di un facoltativo e il pallino di un'alternativa
+  stanno nella colonna della quantità, così il nome resta allineato agli altri.
+- **Ritmo:** tra le sezioni degli ingredienti e dei passaggi più spazio sopra il titolo che
+  sotto (regola «Ritmo verticale»); i numeri dei passaggi centrati sulla prima riga con un
+  calcolo invece di `-2px`; tolta l'ombra dal riquadro dei tempi (regola 11: ombre solo su ciò
+  che galleggia); il riquadro «Scegli il negozio» del costo non ha più la cornice tratteggiata
+  (regola 15).
+- **Le azioni:** «Per chi è la lista» (per chi ha una casa) sta su una riga sua sopra i
+  pulsanti; sotto, una riga sola con «Cucina passo passo», «Crea la lista della spesa» e
+  «Aggiungi a una lista», tutti alti 56 px, e il selettore della lista da 56 px quando si
+  apre. Prima il selettore stava dentro la riga e «Cucina passo passo» restava a metà altezza
+  accanto a lui.
+- **Il campo delle dosi** si scrive come un campo normale: mentre scrivi può restare vuoto o
+  sotto il minimo, e il numero vale quando premi Invio o esci dal campo (prima ogni tasto
+  veniva corretto subito: con i grammi, «3» diventava 50 e sul telefono non si poteva
+  cancellare). «−» e «+» valgono subito come prima.
+- **«Budget»** resta aperto mentre si cancella la cifra per riscriverla: l'apertura la decide
+  chi lo apre, non il contenuto del campo.
+- **«Costo»** è un titolo di secondo livello come «Ingredienti» e «Procedimento», con lo
+  stesso aspetto di prima.
+
 ## Catalogo, passo 3: i reparti nel seed (19/12/2026, issue #38)
 
 Il passo 3 del §10 di `docs/algoritmi/alimenti.md`: ogni alimento di
