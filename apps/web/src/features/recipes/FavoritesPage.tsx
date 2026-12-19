@@ -19,7 +19,7 @@ function FavoritesPageContent() {
   // The search stays in the address (?q=), so it is still there when you come back from a recipe.
   const [params, setParams] = useSearchParams();
   const text = params.get("q") ?? "";
-  const setText = (q: string) => setParams(q ? { q } : {}, { replace: true });
+  const setText = (q: string) => setParams(q ? { q } : {}, { replace: true, preventScrollReset: true });
   const searchId = useId();
   const words = fold(text).split(/\s+/).filter(Boolean);
   const items = favorites.data?.items ?? [];

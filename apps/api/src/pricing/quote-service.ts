@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { attributionFor, type Budget, type PriceAttribution, type Quote, type SufficiencyConfirmation } from "@boh/contracts";
-import { recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
+import { effectiveIngredients, ingredientOrMergedInto, loadEffectiveIngredients, loadPublicIngredientsByKey, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
 import {
   computeQuote,
   ENGINE_VERSION,
@@ -45,23 +45,28 @@ export const unprocessable = (message: string, field: string) => new AppError(42
 /** Visible = public and ready, or owned by the caller (spec §13.3 step 1). */
 export const recipeVisible = recipeVisibleTo;
 
-/** All ingredient lines of several revisions in one query (spec §13.6: no query per row). */
-export async function loadEngineLines(db: Db, versionIds: string[]): Promise<Map<string, EngineLine[]>> {
+/**
+ * All ingredient lines of several revisions in one query (spec §13.6: no query per row). A line
+ * reads its ingredient as `principalId` sees it: a merged one as its target, someone else's
+ * private one as no ingredient (alimenti.md §3.4, §3.6), so it stays out of costs and lists.
+ */
+export async function loadEngineLines(db: Db, versionIds: string[], principalId: string | null): Promise<Map<string, EngineLine[]>> {
   const out = new Map<string, EngineLine[]>();
   for (const id of versionIds) out.set(id, []);
   if (versionIds.length === 0) return out;
+  const eff = effectiveIngredients(principalId);
   const rows = await db
-    .select({ line: s.recipeIngredients, name: s.ingredients.canonicalName, dimension: s.ingredients.baseDimension })
+    .select({ line: s.recipeIngredients, ingredientId: eff.id, name: eff.canonicalName, dimension: eff.baseDimension })
     .from(s.recipeIngredients)
-    .leftJoin(s.ingredients, eq(s.ingredients.id, s.recipeIngredients.ingredientId))
+    .leftJoin(eff, eq(eff.sourceId, s.recipeIngredients.ingredientId))
     .where(inArray(s.recipeIngredients.recipeVersionId, versionIds))
     .orderBy(asc(s.recipeIngredients.recipeVersionId), asc(s.recipeIngredients.position));
-  for (const { line: l, name, dimension } of rows) {
+  for (const { line: l, ingredientId, name, dimension } of rows) {
     out.get(l.recipeVersionId)!.push({
       lineId: l.id,
       position: l.position,
       name: l.name,
-      ingredientId: l.ingredientId,
+      ingredientId,
       ingredientName: name,
       baseDimension: dimension,
       quantityKind: l.quantityKind,
@@ -119,7 +124,7 @@ export async function loadQuoteRecipe(
     scale = toDecimalString(k);
   }
 
-  const lines = (await loadEngineLines(db, [input.recipeVersionId])).get(input.recipeVersionId)!;
+  const lines = (await loadEngineLines(db, [input.recipeVersionId], principalId)).get(input.recipeVersionId)!;
   const lineIds = new Set(lines.map((l) => l.lineId));
   for (const [field, ids] of [
     ["selectedAlternativeIds", input.selectedAlternativeIds],
@@ -172,11 +177,14 @@ export async function loadPantryLots(
   if (!p) throw notFound();
   if (expectedVersion !== null && expectedVersion !== p.version) throw versionConflict(p.version);
   const rows = await db.select().from(s.pantryLots).where(eq(s.pantryLots.pantryId, p.id)).orderBy(asc(s.pantryLots.id));
+  // Lots count as the ingredient they read as; one of another member's private ingredients is
+  // ignored (alimenti.md §3.4, §3.6).
+  const eff = await loadEffectiveIngredients(db, rows.map((l) => l.ingredientId), principalId);
   return {
     pantry: { id: p.id, name: p.name, version: p.version },
-    lots: rows.map((l) => ({
+    lots: rows.filter((l) => eff.has(l.ingredientId)).map((l) => ({
       lotId: l.id,
-      ingredientId: l.ingredientId,
+      ingredientId: eff.get(l.ingredientId)!.id,
       state: l.quantityState,
       quantity: l.quantity !== null && l.unit ? { value: dec(l.quantity), unit: l.unit } : null,
       expiresOn: l.expiresOn,
@@ -185,7 +193,11 @@ export async function loadPantryLots(
   };
 }
 
-/** Products and latest visible prices for some ingredients in one context. */
+/**
+ * Products and latest visible prices for some ingredients in one context. `ingredientIds` are
+ * the ingredients lines read as: a match left on an ingredient merged into one of them counts
+ * for it (alimenti.md §3.6).
+ */
 export async function loadMarket(db: Db, config: Config, ctx: ContextRow, principalId: string | null, ingredientIds: string[]) {
   if (ingredientIds.length === 0) return { products: [] as EngineProduct[], observations: [] as EngineObservation[], attributions: new Map<string, PriceAttribution>() };
   const demoContext = ctx.ctx.dataMode === "demo";
@@ -195,15 +207,19 @@ export async function loadMarket(db: Db, config: Config, ctx: ContextRow, princi
     .innerJoin(s.products, eq(s.products.id, s.productMatches.productId))
     .where(
       and(
-        inArray(s.productMatches.ingredientId, ingredientIds),
+        ingredientOrMergedInto(s.productMatches.ingredientId, ingredientIds),
         eq(s.productMatches.status, "approved"),
         matchVisible(principalId),
         productVisible(principalId, demoContext),
       ),
     )
     .orderBy(asc(s.products.id));
+  const wanted = new Set(ingredientIds);
+  const effective = await loadEffectiveIngredients(db, rows.map((r) => r.ingredientId), principalId);
   const byId = new Map<string, EngineProduct>();
-  for (const { product: p, ingredientId } of rows) {
+  for (const { product: p, ingredientId: stored } of rows) {
+    const ingredientId = effective.get(stored)?.id;
+    if (!ingredientId || !wanted.has(ingredientId)) continue;
     const existing = byId.get(p.id);
     if (existing) {
       if (!existing.ingredientIds.includes(ingredientId)) existing.ingredientIds.push(ingredientId);
@@ -259,6 +275,11 @@ export async function loadMarket(db: Db, config: Config, ctx: ContextRow, princi
   return { products, observations, attributions };
 }
 
+/**
+ * Conversions of the ingredients lines read as. Those left on a merged ingredient are not read:
+ * a merge moves them, and one that stays behind duplicates the target's own and waits for review
+ * (alimenti.md §3.6).
+ */
 export async function loadConversions(db: Db, ingredientIds: string[]): Promise<EngineConversion[]> {
   if (ingredientIds.length === 0) return [];
   const rows = await db
@@ -278,7 +299,7 @@ export async function loadConversions(db: Db, ingredientIds: string[]): Promise<
 
 /** Tap water is excluded from food cost, with the assumption written (spec §12.9). */
 export async function loadExclusions(db: Db): Promise<EngineInput["excludedIngredients"]> {
-  const [water] = await db.select({ id: s.ingredients.id }).from(s.ingredients).where(eq(s.ingredients.key, "acqua"));
+  const water = (await loadPublicIngredientsByKey(db, ["acqua"])).get("acqua");
   return water ? [{ ingredientId: water.id, reason: "tap_water" }] : [];
 }
 
