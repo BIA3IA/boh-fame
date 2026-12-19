@@ -24,7 +24,9 @@ test("AC-06: pieces yield scales in pieces with explicit rounding", async ({ pag
   await page.goto("/ricette?q=biscotti");
   await page.getByRole("link", { name: "Biscotti di frolla al limone" }).click();
   await expect(page.getByLabel(/Quanti biscotti/)).toHaveValue("30");
+  // The number applies on Enter or when leaving the field, not at every keystroke.
   await page.getByLabel(/Quanti biscotti/).fill("45");
+  await page.getByLabel(/Quanti biscotti/).press("Enter");
   await expect(page.getByText("La resa è in pezzi: non la convertiamo in persone.")).toBeVisible();
   // 1 uovo × 1,5 = 1,5: the user chooses, nothing is rounded silently.
   await expect(page.getByRole("button", { name: "usa 2" }).first()).toBeVisible();

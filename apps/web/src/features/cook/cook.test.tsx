@@ -58,7 +58,8 @@ const timer = (over: Partial<CookingTimer>): CookingTimer => ({
 });
 
 /** The API double: an account on the last step, with the timers given. */
-function renderCook(timers: CookingTimer[], saving?: Promise<void>) {
+function renderCook(timers: CookingTimer[], saving?: Promise<void>, lastStep?: string) {
+  const shown = lastStep ? { ...recipe, steps: recipe.steps!.map((st, i) => (i === 2 ? { ...st, text: lastStep } : st)) } : recipe;
   const records: unknown[] = [];
   const progress: CookingProgress = { recipeVersionId: VERSION, stepIndex: 2, timers, version: 0, updatedAt: "2026-12-18T10:00:00.000Z" };
   vi.stubGlobal(
@@ -68,7 +69,7 @@ function renderCook(timers: CookingTimer[], saving?: Promise<void>) {
       const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
       if (url.endsWith("/meta")) return json({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: true, name: "PocketID" } });
       if (url.endsWith("/me") || url.endsWith("/sessions/guest")) return json(ACCOUNT_ME);
-      if (url.endsWith(`/recipes/${RECIPE}`)) return json(recipe);
+      if (url.endsWith(`/recipes/${RECIPE}`)) return json(shown);
       if (url.includes("/cooking-progress/")) return json(progress);
       if (url.endsWith("/pantries")) return json([]);
       if (url.includes("/sales-contexts")) return json({ items: [] });
@@ -147,5 +148,31 @@ describe("«Com'è andata?» at the end of cooking", () => {
     expect(within(list).getByRole("button", { name: /Pausa/ })).toBeInTheDocument();
     // The steps are not here, so neither is the way to them from a timer.
     expect(within(list).queryByRole("button", { name: /Vai al passo/ })).toBeNull();
+  });
+});
+
+describe("the step's timer, only when there is something to wait for", () => {
+  it("shows the clock for a wait written in the step", async () => {
+    renderCook([], undefined, "Infornate e cuocete per 20 minuti.");
+    const clock = await screen.findByRole("region", { name: "Timer del passo" });
+    expect(clock).toHaveTextContent("20:00");
+    expect(screen.queryByRole("button", { name: "Aggiungi un timer" })).toBeNull();
+  });
+
+  it("has no clock for an action, but one tap gives it with the minutes field focused", async () => {
+    renderCook([], undefined, "Tritate i pistacchi in 2 minuti con il mixer.");
+    await userEvent.click(await screen.findByRole("button", { name: "Aggiungi un timer" }));
+    const clock = screen.getByRole("region", { name: "Timer del passo" });
+    expect(within(clock).getByLabelText(/Minuti/)).toHaveFocus();
+    expect(within(clock).getByRole("button", { name: "Avvia" })).toBeDisabled();
+  });
+
+  it("keeps the clock of a running timer on a step without a wait, and after «Azzera»", async () => {
+    renderCook([timer({ stepId: STEPS[2]! })]);
+    const clock = await screen.findByRole("region", { name: "Timer del passo" });
+    expect(within(clock).getByRole("button", { name: /Pausa/ })).toBeInTheDocument();
+    await userEvent.click(within(clock).getByRole("button", { name: "Azzera" }));
+    const again = screen.getByRole("region", { name: "Timer del passo" });
+    expect(within(again).getByLabelText(/Minuti/)).toHaveFocus();
   });
 });
