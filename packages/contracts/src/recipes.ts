@@ -239,11 +239,7 @@ export const CATEGORY_REQUIRED_MESSAGE = "Scegli una categoria: per salvare una 
 export const ImportedRecipeInput = z
   .object({
     ...recipeFields,
-    categories: z
-      .array(Category)
-      .min(1, CATEGORY_REQUIRED_MESSAGE)
-      .max(8)
-      .refine((a) => new Set(a).size === a.length, "Valori duplicati"),
+    categories: uniqueArray(Category, 8).min(1, CATEGORY_REQUIRED_MESSAGE),
   })
   .superRefine(checkRecipe);
 export type ImportedRecipeInput = z.input<typeof ImportedRecipeInput>;

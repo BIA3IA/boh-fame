@@ -340,8 +340,38 @@ describe("a category to save an import (docs/algoritmi/import.md §6.2)", () => 
 
     const saved = await c.req("POST", `/recipe-drafts/${draftId}/commit`, { expectedVersion: version, recipe: { ...recipe, categories: ["secondi"] } });
     expect(saved.status).toBe(201);
-    const detail = (await c.req("GET", `/recipes/${(saved.json as { recipeId: string }).recipeId}`)).json as RecipeDetail;
+    const recipeId = (saved.json as { recipeId: string }).recipeId;
+    const detail = (await c.req("GET", `/recipes/${recipeId}`)).json as RecipeDetail;
     expect(detail.categories).toEqual(["secondi"]);
+
+    // It keeps one in every later revision («Modifica», «Modifica i tag»).
+    const edit = { ...recipe, categories: [] };
+    const noCategory = await c.req("POST", `/recipes/${recipeId}/versions`, { expectedVersion: detail.version, recipe: edit });
+    expect(noCategory.status).toBe(422);
+    expect((noCategory.json as { error: { fieldErrors: Record<string, string[]> } }).error.fieldErrors["recipe.categories"]).toEqual([CATEGORY_REQUIRED_MESSAGE]);
+    const other = await c.req("POST", `/recipes/${recipeId}/versions`, { expectedVersion: detail.version, recipe: { ...edit, categories: ["piatti_unici"] } });
+    expect(other.status).toBeLessThan(300);
+    expect((other.json as RecipeDetail).categories).toEqual(["piatti_unici"]);
+  });
+
+  it("leaves hand-written recipes free to have no category, in every revision", async () => {
+    const c = await newUser();
+    const own = {
+      title: "Scritta a mano senza categoria",
+      description: null,
+      yield: { raw: "2 persone", kind: "servings", value: "2" },
+      times: { prepMinutes: null, cookMinutes: null, restMinutes: null, activeMinutes: null, totalMinutes: null, totalIsDerived: false },
+      difficulty: "unknown",
+      categories: [],
+      occasions: [],
+      attributes: [],
+      ingredients: parseIngredientsText("1 uovo"),
+      steps: parseStepsText("Sbattete l'uovo."),
+    };
+    const created = await c.req("POST", "/recipes", own);
+    expect(created.status).toBe(201);
+    const r = created.json as RecipeDetail;
+    expect((await c.req("POST", `/recipes/${r.id}/versions`, { expectedVersion: r.version, recipe: { ...own, title: "Scritta a mano, seconda" } })).status).toBeLessThan(300);
   });
 });
 
@@ -592,7 +622,8 @@ describe("source policy (AC-09, AC-10)", () => {
     // Batches and drafts stay private to the importer.
     expect((await other.req("GET", `/recipe-imports/${b.id}`)).status).toBe(404);
     expect((await other.req("GET", `/recipe-drafts/${draftId}`)).status).toBe(404);
-    expect((await other.req("POST", `/recipe-drafts/${draftId}/commit`, { expectedVersion: 0, recipe: {} })).status).toBe(422);
+    // Someone else's draft is not found, whatever the body (AGENTS.md: a foreign id answers 404).
+    expect((await other.req("POST", `/recipe-drafts/${draftId}/commit`, { expectedVersion: 0, recipe: {} })).status).toBe(404);
     expect((await other.req("POST", `/recipe-imports/${b.id}/cancel`, {})).status).toBe(404);
     expect((await other.req("POST", `/recipe-imports/${b.id}/retry`, {})).status).toBe(404);
     expect((await other.req("GET", "/recipe-imports/non-un-id")).status).toBe(404);
