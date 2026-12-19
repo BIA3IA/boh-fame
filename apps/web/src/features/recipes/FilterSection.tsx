@@ -16,6 +16,8 @@ export function FilterSection({
   groupClassName,
   note,
   attention = 0,
+  describedBy,
+  name,
   children,
 }: {
   legend: string;
@@ -27,6 +29,10 @@ export function FilterSection({
   note?: string;
   /** Opens the section again each time it grows (e.g. saving without a required choice). */
   attention?: number;
+  /** Id of a message about the whole group (an error), read with it. */
+  describedBy?: string;
+  /** Marks the group, for a page that needs to reach it (e.g. to focus its first choice). */
+  name?: string;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen ?? chosen > 0);
@@ -46,8 +52,11 @@ export function FilterSection({
         ) : null}
         <Icon as={ChevronDown} size={18} className={styles.chevron} />
       </summary>
-      <fieldset className={`${styles.group} ${groupClassName ?? ""}`}>
-        <legend className="visually-hidden">{legend}</legend>
+      <fieldset className={`${styles.group} ${groupClassName ?? ""}`} aria-describedby={describedBy} data-section={name}>
+        <legend className="visually-hidden">
+          {legend}
+          {note ? `, ${note}` : ""}
+        </legend>
         {children}
       </fieldset>
     </details>

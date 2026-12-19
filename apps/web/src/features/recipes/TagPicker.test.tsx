@@ -34,6 +34,8 @@ describe("the tag picker", () => {
     expect(section("Categoria")).toHaveAttribute("open");
     expect(section("Categoria").querySelector("summary")).toHaveTextContent("Categoriaobbligatoria");
     expect(screen.getByText("Serve per salvarla: scegline una.")).toBeInTheDocument();
+    // Read with the chips too, not only in the summary.
+    expect(screen.getByRole("group", { name: "Categoria, obbligatoria" })).toBeInTheDocument();
   });
 
   it("says plainly what is missing, and opens the section again when asked", async () => {
@@ -43,6 +45,7 @@ describe("the tag picker", () => {
     rerender(<TagPicker value={none} onChange={() => {}} category={{ required: true, error: "Scegli una categoria.", attention: 1 }} />);
     expect(section("Categoria")).toHaveAttribute("open");
     expect(screen.getByRole("alert")).toHaveTextContent("Scegli una categoria.");
+    expect(screen.getByRole("group", { name: "Categoria, obbligatoria" })).toHaveAccessibleDescription("Scegli una categoria.");
   });
 
   it("says that pressing the chosen difficulty again leaves it «Non indicata»", async () => {

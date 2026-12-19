@@ -281,10 +281,14 @@ export function RecipeForm({
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (missingCategory) {
+      // One reason at a time: an older error from the server would contradict this one.
+      save.reset();
+      saveSecondary.reset();
       setAskedCategory((n) => n + 1);
       requestAnimationFrame(() => {
-        tagsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-        tagsRef.current?.querySelector<HTMLElement>("fieldset button")?.focus({ preventScroll: true });
+        // No `behavior`: the CSS decides, and stays still for reduced motion (docs/design.md 19).
+        tagsRef.current?.scrollIntoView({ block: "start" });
+        tagsRef.current?.querySelector<HTMLElement>('[data-section="categoria"] button')?.focus({ preventScroll: true });
       });
       return;
     }
@@ -478,6 +482,8 @@ function OwnRecipeForm({ initial, existing }: { initial: FormState; existing?: R
       initial={initial}
       submitLabel={existing ? "Salva nuova versione" : "Salva ricetta"}
       visibility={choosable ? { value: visibility, onChange: setVisibility } : undefined}
+      // An import keeps its category in every revision (docs/algoritmi/import.md §6.2).
+      requireCategory={!choosable}
       duplicateHint="Cambia il titolo, oppure lasciala privata: in privato i doppioni vanno bene."
       onSave={async (input) => {
         await ensureGuestSession();

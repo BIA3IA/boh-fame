@@ -1,4 +1,5 @@
 import { ATTRIBUTE_LABELS, Attribute, CATEGORY_LABELS, Category, DIFFICULTY_LABELS, Difficulty, OCCASION_LABELS, Occasion } from "@boh/contracts";
+import { useId } from "react";
 import { Chip } from "../../components/ui/Controls.tsx";
 import f from "../forms.module.css";
 import { FilterSection } from "./FilterSection.tsx";
@@ -50,6 +51,7 @@ export function TagPicker({
   const categoryHint = hints?.categories && sameSet(hints.categories.guess, value.categories) ? hints.categories.text : null;
   const required = !!category?.required;
   const none = value.categories.length === 0;
+  const errorId = useId();
   const difficultyHint = hints?.difficulty && hints.difficulty.guess === value.difficulty ? hints.difficulty.text : null;
   return (
     <div className={styles.picker}>
@@ -59,11 +61,14 @@ export function TagPicker({
         chosen={value.categories.length}
         defaultOpen={value.categories.length > 0 || !!categoryHint || required}
         attention={category?.attention}
+        describedBy={category?.error ? errorId : undefined}
+        name="categoria"
         groupClassName={styles.group}
       >
         {categoryHint ? <p className={f.hint}>{categoryHint}</p> : null}
         {category?.error ? (
-          <p className={f.error} role="alert">
+          // A new element at each save without a category, so it is announced again.
+          <p key={category.attention} id={errorId} className={f.error} role="alert">
             {category.error}
           </p>
         ) : required && none && !categoryHint ? (

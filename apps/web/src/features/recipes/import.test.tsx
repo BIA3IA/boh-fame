@@ -347,7 +347,7 @@ describe("/importazioni/:draftId", () => {
     const categoria = screen.getByText("Categoria", { selector: "summary span" }).closest("details")!;
     expect(categoria).toHaveAttribute("open");
     expect(within(categoria).getByText("obbligatoria")).toBeInTheDocument();
-    expect(within(categoria).getByText(/La fonte non la dice in modo chiaro: sceglila tu, serve per salvarla/)).toBeInTheDocument();
+    expect(within(categoria).getByText("La fonte non la dice in modo chiaro: sceglila tu.")).toBeInTheDocument();
 
     // «Salva la bozza per dopo» still works without it.
     await userEvent.click(screen.getByRole("button", { name: "Salva la bozza per dopo" }));

@@ -109,7 +109,7 @@ export function tagHintsOf(d: Pick<RecipeDraft, "resolutions" | "recipe">): TagH
             ? "Dedotta dalle parole chiave della fonte. Controlla."
             : "Dalla fonte. Controlla.",
     };
-  } else if (cat) hints.categories = { ...categories, text: "La fonte non la dice in modo chiaro: sceglila tu, serve per salvarla." };
+  } else if (cat) hints.categories = { ...categories, text: "La fonte non la dice in modo chiaro: sceglila tu." };
   if (d.resolutions.difficulty?.status === "inferred")
     hints.difficulty = {
       guess: recipe.difficulty ?? "unknown",
