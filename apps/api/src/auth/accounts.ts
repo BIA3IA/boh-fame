@@ -154,6 +154,11 @@ export async function mergePrincipalInto(tx: Tx, guestId: string, accountId: str
     delete from ingredient_aliases g where g.owner_principal_id = ${guestId}
       and exists (select 1 from ingredient_aliases x where x.owner_principal_id = ${accountId}
         and x.alias_normalized = g.alias_normalized and x.ingredient_id = g.ingredient_id)`);
+  // Same line corrected on both sides (alimenti.md §3.4): the account's correction wins.
+  await tx.execute(sql`
+    delete from recipe_ingredient_corrections g where g.principal_id = ${guestId}
+      and exists (select 1 from recipe_ingredient_corrections x where x.principal_id = ${accountId}
+        and x.recipe_ingredient_id = g.recipe_ingredient_id)`);
   // Same product matched to the same ingredient on both sides: the account's match wins.
   await tx.execute(sql`
     delete from product_matches g where g.owner_principal_id = ${guestId}

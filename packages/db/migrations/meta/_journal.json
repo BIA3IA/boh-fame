@@ -106,6 +106,13 @@
       "when": 1797632934705,
       "tag": "0014_houses",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797637376193,
+      "tag": "0015_catalog-columns",
+      "breakpoints": true
     }
   ]
 }
