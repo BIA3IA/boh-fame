@@ -2174,12 +2174,18 @@ incompleta»), solo per la categoria. Nessuna migrazione.
 
 - **Contratti**: `CommitDraftRequest` usa `ImportedRecipeInput`, cioè `RecipeInput` con almeno una
   categoria. Senza, `POST /recipe-drafts/:id/commit` risponde 422 con
-  `fieldErrors["recipe.categories"]` = `CATEGORY_REQUIRED_MESSAGE`. «Salva la bozza per dopo»
-  (`PATCH`) e le ricette scritte a mano non cambiano.
+  `fieldErrors["recipe.categories"]` = `CATEGORY_REQUIRED_MESSAGE`. Lo stesso vale per ogni
+  versione successiva di un import salvato («Modifica», «Modifica i tag»: `POST
+  /recipes/:id/versions`), altrimenti la categoria si potrebbe togliere dopo. «Salva la bozza per
+  dopo» (`PATCH`) e le ricette scritte a mano non cambiano.
 - **La categoria dedotta è proposta**: la bozza arriva già con quella scelta, con la nota «Dalla
   fonte. Controlla.» (o dal titolo, o dalle parole chiave), come prima. Si salva con un tocco.
 - **Quando non si deduce**, la nota della bozza diventa un avviso («…: scegli tu la categoria, serve
-  per salvarla»), la sezione «Categoria» dei tag è aperta e segnata «obbligatoria». Se si preme
-  «Salva nel catalogo» senza sceglierla, la pagina non manda niente: dice perché accanto alla
-  sezione, la riapre se era chiusa e porta lì il fuoco. Un tocco su una categoria toglie l'avviso.
+  per salvarla»), e la sezione «Categoria» dei tag si apre già aperta, segnata «obbligatoria»
+  (anche per chi usa un lettore di schermo: è nella legenda del gruppo). Se si preme «Salva nel
+  catalogo» senza sceglierla, la pagina non manda niente: dice perché accanto alla sezione (un
+  avviso legato al gruppo), la riapre se era chiusa e porta il fuoco sulla prima categoria. Un
+  tocco su una categoria toglie l'avviso.
+- **Una bozza di un altro** risponde 404 prima di guardare il corpo della richiesta: prima un
+  corpo sbagliato dava 422 anche su una bozza non tua.
 - Il pulsante resta attivo: uno spento non dice cosa manca.
