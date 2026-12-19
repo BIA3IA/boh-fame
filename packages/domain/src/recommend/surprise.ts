@@ -1,8 +1,20 @@
 import { drawOrder, hash, rng, takeEndless, type ProposalHistory, type RoundResult, type SurpriseCandidate } from "./draw.ts";
+import { mealFactor, type MealCandidate, type MealContext } from "./factors.ts";
+import { surpriseWeight, type TasteProfile } from "./taste.ts";
 
 /**
- * Sorprendimi: `count` candidates drawn with `weightOf` (1 for everybody when omitted: the
- * guests' uniform draw), never forever out of ideas. Variety by category comes after the
+ * Sorprendimi's and the wheel's weight (docs/algoritmi/consigli.md §5): an account's taste
+ * (`surpriseWeight`; 1 for a guest) times the meal (§5.4: the next main meal, and the time on a
+ * working-day lunch), for guests too. 0 («non rifarei») stays 0.
+ */
+export function surpriseWeightAt(c: SurpriseCandidate & MealCandidate, taste: TasteProfile | null, meal: MealContext): number {
+  const personal = taste ? surpriseWeight(c, taste) : 1;
+  return personal === 0 ? 0 : personal * mealFactor(c, meal).value;
+}
+
+/**
+ * Sorprendimi: `count` candidates drawn with `weightOf` (1 for everybody when omitted: a
+ * uniform draw; the routes pass `surpriseWeightAt`), never forever out of ideas. Variety by category comes after the
  * constraints: it only reorders compatible candidates, it never brings in one that failed a
  * filter or the budget. Candidates with weight 0 («non rifarei») are left out entirely.
  *
