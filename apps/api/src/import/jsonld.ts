@@ -3,12 +3,16 @@
  * as data with JSON.parse and never executed. Handles single objects, arrays,
  * `@graph`, multiple `@type` values, HowToSection / HowToStep / ItemList / plain
  * strings, and HTML inside text fields (tags stripped, entities decoded).
+ * A page without a JSON-LD recipe is read again for microdata (./microdata.ts),
+ * which gives the same object shape (docs/algoritmi/import.md §3.1).
  */
+
+import { extractMicrodataRecipes } from "./microdata.ts";
 
 export const JSONLD_ADAPTER_VERSION = "jsonld-1";
 
-type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
-type Obj = { [k: string]: Json };
+export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
+export type Obj = { [k: string]: Json };
 
 export interface ExtractedStep {
   section: string | null;
@@ -302,8 +306,11 @@ export function readRecipe(node: Obj, base: URL): ExtractedRecipe {
 // Page → one recipe, or a classified reason why not
 // ---------------------------------------------------------------------------
 
+/** Where the recipe was read: JSON-LD first, microdata only when JSON-LD has none (import.md §3.1). */
+export type StructuredFormat = "jsonld" | "microdata";
+
 export type PageExtraction =
-  | { kind: "ok"; recipe: ExtractedRecipe; canonicalCandidates: string[] }
+  | { kind: "ok"; recipe: ExtractedRecipe; canonicalCandidates: string[]; format: StructuredFormat }
   | { kind: "none" }
   | { kind: "multiple"; count: number };
 
@@ -334,7 +341,13 @@ const sameRecipePage = (candidate: string | null, page: string) => {
  * otherwise the caller reports MULTIPLE_RECIPES instead of taking the first.
  */
 export function extractRecipeFromPage(body: string, contentType: string | null, finalUrl: URL): PageExtraction {
-  const nodes = findRecipeNodes(extractJsonLdBlocks(body, contentType));
+  let format: StructuredFormat = "jsonld";
+  let nodes = findRecipeNodes(extractJsonLdBlocks(body, contentType));
+  // The first that finds a recipe wins: microdata is read only when JSON-LD has none.
+  if (nodes.length === 0 && isHtml(contentType)) {
+    nodes = extractMicrodataRecipes(body);
+    format = "microdata";
+  }
   if (nodes.length === 0) return { kind: "none" };
   const recipes = nodes.map((n) => readRecipe(n, finalUrl));
   const link = canonicalLinkHref(body);
@@ -359,5 +372,11 @@ export function extractRecipeFromPage(body: string, contentType: string | null, 
     linkUrl = null;
   }
   const canonicalCandidates = [linkUrl, chosen!.url, finalUrl.href].filter((x): x is string => !!x);
-  return { kind: "ok", recipe: chosen!, canonicalCandidates };
+  return { kind: "ok", recipe: chosen!, canonicalCandidates, format };
+}
+
+/** An HTML page (not a JSON document): the only kind with microdata or a <title>. */
+export function isHtml(contentType: string | null): boolean {
+  const mime = (contentType ?? "").split(";")[0]!.trim().toLowerCase();
+  return mime !== "application/ld+json" && mime !== "application/json";
 }

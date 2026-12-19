@@ -27,6 +27,11 @@ export const ErrorCode = z.enum([
   "DUPLICATE_RECIPE",
   /** Batch item only: the same link appears earlier in the same paste (docs/algoritmi/import.md §4.1). */
   "DUPLICATE_IN_BATCH",
+  /**
+   * Batch item only: the page has no recipe we can read, only a title (and maybe an image) in
+   * its metadata (docs/algoritmi/import.md §3.1, step 5). The item offers «Salva come segnalibro».
+   */
+  "TITLE_ONLY",
   // Video added to a TikTok draft (docs/algoritmi/import.md §7)
   /** 413: over VideoLimits.maxBytes. */
   "VIDEO_TOO_LARGE",

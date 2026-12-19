@@ -17,6 +17,7 @@ import { PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { useDebounced } from "../../lib/hooks.ts";
 import { recipeListQuery } from "../../lib/queries.ts";
+import { BookmarkSection } from "./Bookmarks.tsx";
 import { useAccess } from "../account/account.ts";
 import f from "../forms.module.css";
 import {
@@ -202,6 +203,8 @@ export function CatalogPage() {
         </aside>
 
         <section className={styles.results} aria-labelledby="results-title" aria-busy={recipes.isFetching}>
+          {/* Own bookmarks wait here, «Da completare» (docs/algoritmi/import.md §3.3). */}
+          {access === "account" && filters.mine ? <BookmarkSection /> : null}
           <h2 id="results-title" ref={resultsRef} tabIndex={-1} className="visually-hidden">
             Risultati
           </h2>

@@ -257,8 +257,15 @@ export const DraftRecipeInput = z
   .superRefine(checkRecipe);
 export type DraftRecipeInput = z.input<typeof DraftRecipeInput>;
 
-/** POST /recipes: the recipe itself plus who can read it (private unless asked). */
-export const CreateRecipeRequest = z.intersection(RecipeInput, z.object({ visibility: OwnRecipeVisibility.default("private") }));
+/**
+ * POST /recipes: the recipe itself plus who can read it (private unless asked). From a bookmark
+ * («Scrivila tu», docs/algoritmi/import.md §3.3) the recipe cites the bookmark's link, and the
+ * bookmark is done: it leaves «Da completare».
+ */
+export const CreateRecipeRequest = z.intersection(
+  RecipeInput,
+  z.object({ visibility: OwnRecipeVisibility.default("private"), bookmarkId: Id.optional() }),
+);
 export type CreateRecipeRequest = z.input<typeof CreateRecipeRequest>;
 
 /** A new revision; `visibility` (own recipes only) changes who can read it, omitted keeps it. */

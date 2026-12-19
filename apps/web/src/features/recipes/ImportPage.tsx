@@ -15,6 +15,7 @@ import recipeStyles from "./recipes.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { DuplicateNotice, duplicateOf } from "./DuplicateNotice.tsx";
 import { type Outcome, outcomeOf, pastedLines, reportCounts, splitLinks } from "./importReport.ts";
+import { BookmarkActions } from "./Bookmarks.tsx";
 import { RecipeCard } from "./RecipeCard.tsx";
 
 /** Short readable form of a link: host + path, no protocol. */
@@ -55,6 +56,8 @@ function rowText(item: ImportItem, outcome: Outcome): { label: string; detail: s
       return { label: "Questa riga non è un link", detail: null };
     case "notImportable":
       return { label: "Non importabile", detail: item.message };
+    case "titleOnly":
+      return { label: "Solo titolo", detail: item.message };
     case "failed":
       return { label: "Non riuscita", detail: item.message };
     case "cancelled":
@@ -62,12 +65,14 @@ function rowText(item: ImportItem, outcome: Outcome): { label: string; detail: s
   }
 }
 
-function ItemRow({ item, onRetry, retrying }: { item: ImportItem; onRetry: (id: string) => void; retrying: boolean }) {
+function ItemRow({ item, onRetry, retrying, onBookmarked }: { item: ImportItem; onRetry: (id: string) => void; retrying: boolean; onBookmarked: () => void }) {
   const title = item.title ?? shortUrl(item.url);
   const outcome = outcomeOf(item);
   const { label, detail } = rowText(item, outcome);
+  // A site we do not read, or a page with only title and image: save the link, or write it.
+  const offersBookmark = outcome === "titleOnly" || outcome === "notImportable";
   return (
-    <li className={styles.item} data-status={item.status} data-outcome={outcome}>
+    <li className={styles.item} data-status={item.status} data-outcome={outcome} data-bookmarked={item.bookmarkId ? "" : undefined}>
       <span className={styles.dot} aria-hidden="true" />
       <div className={styles.itemBody}>
         <p className={styles.itemTitle}>{title}</p>
@@ -96,7 +101,9 @@ function ItemRow({ item, onRetry, retrying }: { item: ImportItem; onRetry: (id: 
           <Button variant="secondary" disabled={retrying} onClick={() => onRetry(item.id)} aria-label={`Riprova: ${title}`}>
             Riprova
           </Button>
-        ) : outcome === "failed" || outcome === "notImportable" ? (
+        ) : offersBookmark ? (
+          <BookmarkActions item={item} title={title} onSaved={onBookmarked} />
+        ) : outcome === "failed" ? (
           <ButtonLink to="/ricette/nuova" variant="secondary" aria-label={`Scrivila a mano: ${title}`}>
             Scrivila tu
           </ButtonLink>
@@ -212,7 +219,13 @@ function BatchProgress({ batchId }: { batchId: string }) {
 
       <ul className={styles.items}>
         {b.items.map((item) => (
-          <ItemRow key={item.id} item={item} retrying={retry.isPending} onRetry={(id) => retry.mutate([id])} />
+          <ItemRow
+            key={item.id}
+            item={item}
+            retrying={retry.isPending}
+            onRetry={(id) => retry.mutate([id])}
+            onBookmarked={() => void qc.invalidateQueries({ queryKey: queryKeys.importBatch(batchId) })}
+          />
         ))}
       </ul>
     </section>

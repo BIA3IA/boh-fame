@@ -29,8 +29,22 @@ const STEP = { servings: 1, pieces: 1, weight: 50, unknown: 1 } as const;
 
 /** Who wrote it, under the title. `short`: without the link, which the page's «Fonte e crediti» carries. */
 export function Attribution({ r, short = false }: { r: RecipeDetail; short?: boolean }) {
-  if (r.isOwn && r.attribution.sourceKey === "own") return <p className={styles.attribution}>La tua ricetta</p>;
-  if (r.attribution.sourceKey === "own") return <p className={styles.attribution}>Scritta da una persona che usa Boh, fame.</p>;
+  if (r.attribution.sourceKey === "own") {
+    // Written from a bookmark: it cites the page it started from (docs/algoritmi/import.md §3.3).
+    return (
+      <p className={styles.attribution}>
+        {r.isOwn ? "La tua ricetta" : "Scritta da una persona che usa Boh, fame."}
+        {r.attribution.url && !short ? (
+          <>
+            {" · "}
+            <a href={r.attribution.url} target="_blank" rel="noopener noreferrer">
+              pagina di partenza
+            </a>
+          </>
+        ) : null}
+      </p>
+    );
+  }
   if (r.attribution.sourceKey === "boh-fame") return <p className={styles.attribution}>Ricetta di prova di Boh, fame.</p>;
   // Imported recipes always credit the source, the author and the original link (spec §8.5).
   return (
@@ -397,8 +411,8 @@ function Credits({ r }: { r: RecipeDetail }) {
       <p className={styles.creditsText}>
         {r.attribution.sourceKey === "own"
           ? r.isOwn
-            ? "Scritta da te: la modifichi da «Gestisci», accanto al titolo."
-            : "Scritta da una persona che usa Boh, fame. e l'ha resa pubblica."
+            ? `Scritta da te${r.attribution.url ? ", partendo da un link che avevi salvato" : ""}: la modifichi da «Gestisci», accanto al titolo.`
+            : `Scritta da una persona che usa Boh, fame.${r.attribution.url ? ", partendo da una pagina che cita qui sotto," : ""} e l'ha resa pubblica.`
           : r.attribution.sourceKey === "boh-fame"
             ? "Ricetta di prova scritta per Boh, fame.: esiste solo in sviluppo e nei test."
             : `${r.attribution.sourceKey === "tiktok" ? "Letta dalla didascalia di un video di" : "Importata da"} ${r.attribution.sourceName}${r.attribution.author ? `, di ${r.attribution.author}` : ""}. Testo e foto restano dell'originale: qui c'è il link.`}
@@ -406,7 +420,7 @@ function Credits({ r }: { r: RecipeDetail }) {
       {r.attribution.url ? (
         <p className={styles.creditsLink}>
           <a href={r.attribution.url} target="_blank" rel="noopener noreferrer">
-            {r.attribution.sourceKey === "tiktok" ? "Guarda il video originale" : "Apri la ricetta originale"}
+            {r.attribution.sourceKey === "tiktok" ? "Guarda il video originale" : r.attribution.sourceKey === "own" ? "Apri la pagina di partenza" : "Apri la ricetta originale"}
             <Icon as={ExternalLink} size={16} />
           </a>
         </p>
