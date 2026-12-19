@@ -12,6 +12,7 @@ import { dietaryRoutes } from "./routes/dietary.ts";
 import { wheelRoutes } from "./routes/wheel.ts";
 import { houseRoutes } from "./routes/houses.ts";
 import { importRoutes } from "./routes/imports.ts";
+import { ingestRoutes } from "./routes/ingest.ts";
 import { transcriptRoutes } from "./routes/transcripts.ts";
 import { HttpTranscriberClient } from "./import/transcriber-client.ts";
 import { listRoutes } from "./routes/lists.ts";
@@ -87,6 +88,10 @@ export function createApp(input: Deps) {
   };
   app.get("/health/ready", ready);
   app.get("/ready", ready);
+
+  // Hidden bulk load (routes/ingest.ts): a script with a bearer token, not a browser, so it
+  // stands outside the session, same-origin and per-principal limits of the API below.
+  app.route("/api/v1/ingest", ingestRoutes(log));
 
   const api = new Hono<AppEnv>();
   // Abuse limits run after the session is known, so they are keyed by principal (spec §23.6).

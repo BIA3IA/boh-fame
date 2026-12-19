@@ -4,6 +4,7 @@ export * from "./session.ts";
 export * from "./meta.ts";
 export * from "./sources.ts";
 export * from "./pricing.ts";
+export * from "./ingest.ts";
 export * from "./places.ts";
 export * from "./recipes.ts";
 export * from "./pantry.ts";
