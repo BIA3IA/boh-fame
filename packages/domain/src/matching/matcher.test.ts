@@ -86,6 +86,8 @@ describe("matchName: the steps of §6", () => {
     expect(matchName(index, "uovo grande")).toMatchObject({ ingredientId: "uovo", notes: ["grande"] });
     expect(matchName(index, "zucchine piccole bio")).toMatchObject({ ingredientId: "zucchina", notes: ["piccole", "bio"] });
     expect(matchName(index, "pomodori maturi")).toMatchObject({ ingredientId: "pomodoro", notes: ["maturi"] });
+    // «A dadi» is a cut, like «a dadini»: not a stock cube.
+    expect(matchName(index, "zucchina a dadi")).toMatchObject({ ingredientId: "zucchina", notes: ["a dadi"] });
     // «Secco», «fresco», «tritato» change what you buy: no match, and nothing to propose here.
     expect(matchName(index, "zucchine secche").ingredientId).toBeNull();
   });

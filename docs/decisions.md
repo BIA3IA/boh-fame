@@ -2623,7 +2623,7 @@ proprietaria, 19/12/2026, si può cambiare**:
   cassetta): l'alimento è proposto e si chiede. Uno scopo davanti («Per servire parmigiano») va
   nella nota allo stesso modo.
 - **Parole neutre** (§4.1), oltre a quelle del documento: sgocciolato, sbriciolato, caldo, fuso,
-  morbido, ammorbidito, lavato, mondato, pulito, a dadini, a rondelle, a pezzetti. Restano fuori
+  morbido, ammorbidito, lavato, mondato, pulito, a dadi, a dadini, a rondelle, a pezzetti. Restano fuori
   tritato, grattugiato, secco, fresco, intero: cambiano cosa si compra. Le parole tolte vanno nella
   nota della riga.
 - **Righe che non sono alimenti**: titoli senza due punti («Ingredienti per 4 persone», «Per la

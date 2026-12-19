@@ -216,7 +216,7 @@ const NEUTRAL_RE = new RegExp(
       String.raw`fus[oaie]`, String.raw`morbid[oaie]`, String.raw`ammorbidit[oaie]`, String.raw`sgocciolat[oaie]`, String.raw`sbriciolat[oaie]`,
       String.raw`lavat[oaie]`, String.raw`mondat[oaie]`, String.raw`pulit[oaie]`,
       // cut
-      String.raw`a\s+cubetti`, String.raw`a\s+dadini`, String.raw`a\s+fettine`, String.raw`a\s+rondelle`, String.raw`a\s+pezzetti`, String.raw`sbucciat[oaie]`,
+      String.raw`a\s+cubetti`, String.raw`a\s+dadi`, String.raw`a\s+dadini`, String.raw`a\s+fettine`, String.raw`a\s+rondelle`, String.raw`a\s+pezzetti`, String.raw`sbucciat[oaie]`,
       // size
       String.raw`piccol[oaie]`, String.raw`medi[oaie]?`, String.raw`grand[ei]`,
       // quality marks
