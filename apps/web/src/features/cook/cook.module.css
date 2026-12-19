@@ -154,7 +154,7 @@
   .index {
     grid-area: index;
     position: sticky;
-    top: var(--space-5);
+    top: calc(var(--header-h) + var(--space-4));
   }
 
   .stepCard {
@@ -262,7 +262,17 @@
   display: block;
   height: 100%;
   background: var(--accent-fill);
-  transition: width 240ms ease;
+  /* transform, not width (docs/design.md, rule 19). */
+  transform-origin: left;
+  transition-property: transform;
+  transition-duration: var(--dur);
+  transition-timing-function: var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepBar > span {
+    transition-duration: 0s;
+  }
 }
 
 .stepCount:focus-visible {

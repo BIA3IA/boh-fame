@@ -154,7 +154,10 @@ function NewProductForm({ contextId }: { contextId: string }) {
           <p className={styles.ctaTitle}>Hai visto un prezzo?</p>
           <p className={f.hint}>Inseriscilo: vale solo per questo negozio e lo vedi solo tu.</p>
         </div>
-        <Button onClick={() => setOpen(true)}>Inserisci un prezzo</Button>
+        {/* Secondary: «Usa questo negozio» is the page's one filled button (docs/design.md, rule 7). */}
+        <Button variant="secondary" onClick={() => setOpen(true)}>
+          Inserisci un prezzo
+        </Button>
         {saved ? (
           <p role="status" className={styles.saved}>
             Prezzo di «{saved}» salvato.
@@ -371,7 +374,7 @@ export function StoreDetailPage() {
         <h2 id="products-title" className={styles.sectionTitle}>
           Prodotti e prezzi
         </h2>
-        <div className={f.field}>
+        <div className={`${f.field} ${styles.productSearch}`}>
           <label htmlFor={searchId} className={f.label}>
             Cerca un prodotto
           </label>

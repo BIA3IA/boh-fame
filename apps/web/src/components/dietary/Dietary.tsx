@@ -1,5 +1,5 @@
 import { ALLERGEN_HINTS, ALLERGEN_KEYS, ALLERGEN_LABELS, type Allergen, type DietaryCheck, type IngredientRef } from "@boh/contracts";
-import { CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
+import { CircleAlert, CircleCheck, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { IngredientPicker } from "../ingredients/IngredientPicker.tsx";
 import { Chip } from "../ui/Controls.tsx";
@@ -74,7 +74,7 @@ export function AvoidedIngredients({
             <li key={i.id} className={styles.tag}>
               {i.name}
               <button type="button" className={styles.tagRemove} aria-label={`Togli ${i.name}`} onClick={() => onChange(value.filter((x) => x.id !== i.id))}>
-                ×
+                <Icon as={X} size={18} />
               </button>
             </li>
           ))}

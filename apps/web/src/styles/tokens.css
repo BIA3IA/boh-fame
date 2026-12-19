@@ -71,6 +71,9 @@
   --page-reading: 720px;
   --page-gutter: var(--space-4);
   --bottom-nav-h: 68px;
+  /* The sticky top bar: 64 px of bar plus its 1 px rule. Sticky columns and scroll
+     targets start below it (docs/design.md, «Impaginazione»). */
+  --header-h: 65px;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur-fast: 120ms;
   --dur: 200ms;

@@ -174,7 +174,7 @@ function BatchProgress({ batchId }: { batchId: string }) {
         aria-valuenow={done}
         aria-valuetext={`${done} di ${c.total}`}
       >
-        <span className={styles.progressBar} style={{ width: `${pct}%` }} />
+        <span className={styles.progressBar} style={{ transform: `scaleX(${pct / 100})` }} />
       </div>
       <p className={styles.summary} aria-live="polite">
         <strong>{report.total}</strong>

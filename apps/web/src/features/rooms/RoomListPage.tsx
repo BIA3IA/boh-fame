@@ -88,7 +88,7 @@ function AddRow({ roomId }: { roomId: string }) {
   });
   return (
     <form
-      className={ls.addForm}
+      className={`${ls.addForm} ${ls.manualForm}`}
       onSubmit={(e) => {
         e.preventDefault();
         if (name.trim()) add.mutate();
@@ -201,7 +201,7 @@ export function RoomListPage() {
   return (
     <article className={ls.detail}>
       <p className={styles.back}>
-        <Link to={`/gruppi/${roomId}`}>← {room.data ? roomTitle(room.data) : "La stanza"}</Link>
+        <Link to={`/gruppi/${roomId}`}>{room.data ? roomTitle(room.data) : "La stanza"}</Link>
       </p>
       <PageHeader
         title="La spesa di tutti"

@@ -64,12 +64,22 @@
   overflow: hidden;
 }
 
+/* The fill grows with transform, not width (docs/design.md, rule 19); the track's
+   overflow and radius clip its end. */
 .progress > span {
   display: block;
   height: 100%;
-  border-radius: inherit;
   background: var(--accent-fill);
-  transition: width 240ms ease;
+  transform-origin: left;
+  transition-property: transform;
+  transition-duration: var(--dur);
+  transition-timing-function: var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress > span {
+    transition-duration: 0s;
+  }
 }
 
 .progressText {
@@ -81,6 +91,12 @@
 .detail {
   display: flex;
   flex-direction: column;
+  container-type: inline-size;
+}
+
+.itemsCol {
+  min-width: 0;
+  container-type: inline-size;
 }
 
 .headBadges {
@@ -166,13 +182,19 @@
   display: none;
 }
 
-.manage > summary::after {
-  content: "▾";
-  transition: transform 160ms ease;
+.manageChevron {
+  transition-property: transform;
+  transition-duration: var(--dur);
 }
 
-.manage[open] > summary::after {
+.manage[open] > summary .manageChevron {
   transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .manageChevron {
+    transition-duration: 0s;
+  }
 }
 
 .manage > summary:hover {
@@ -204,7 +226,7 @@
 
   .sideCol {
     position: sticky;
-    top: var(--space-5);
+    top: calc(var(--header-h) + var(--space-4));
   }
 }
 
@@ -350,14 +372,14 @@
 }
 
 .more {
+  display: inline-grid;
+  place-items: center;
   width: var(--tap);
   height: var(--tap);
   margin: -6px -6px 0 0;
   border-radius: 50%;
   border: 1px solid transparent;
   background: none;
-  font-size: 1.25rem;
-  line-height: 1;
   cursor: pointer;
   color: var(--text-muted);
 }
@@ -369,11 +391,17 @@
 }
 
 .itemEdit {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  /* Nota, Reparto and Prezzo pagato in columns with their tops aligned (the price's hint
+     sits under its own field instead of lifting it); the buttons on a row of their own. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: var(--space-3);
-  align-items: flex-end;
+  align-items: start;
   padding: 0 0 var(--space-4) 40px;
+}
+
+.itemEdit > :last-child {
+  grid-column: 1 / -1;
 }
 
 .allSet {
@@ -405,6 +433,32 @@
 
 .narrow {
   flex: 0 1 160px;
+}
+
+/* «Aggiungi a mano» (list and room list): name on its own row, Quanto | Reparto, then
+   the button across on a phone; one row, bottoms aligned, once the column has room.
+   The column is the container, so the side column of a list at 960 px counts. */
+.manualForm {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+}
+
+.manualForm > :first-child,
+.manualForm > button,
+.manualForm > p {
+  grid-column: 1 / -1;
+}
+
+@container (min-width: 40rem) {
+  .manualForm {
+    grid-template-columns: minmax(0, 2fr) 9rem 10rem auto;
+  }
+
+  .manualForm > :first-child,
+  .manualForm > button {
+    grid-column: auto;
+  }
 }
 
 .recipes {

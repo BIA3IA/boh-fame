@@ -1,8 +1,10 @@
 import type { CommitDraftResponse, ImportItem, RecipeDraft, RecipeInput } from "@boh/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Play } from "lucide-react";
 import { type MutableRefObject, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { ButtonLink } from "../../components/ui/Button.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
@@ -10,6 +12,7 @@ import { draftQuery, importBatchQuery, queryKeys } from "../../lib/queries.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import styles from "./import.module.css";
+import fm from "./form.module.css";
 import { fromInput, RecipeForm, type RecipeFormControl } from "./RecipeFormPage.tsx";
 import { HeardCheck, VideoVoice } from "./VideoVoice.tsx";
 import type { TagHints } from "./TagPicker.tsx";
@@ -56,11 +59,13 @@ function VideoCard({ d, video }: { d: RecipeDraft; video: NonNullable<RecipeDraf
               loading="lazy"
               onError={() => setThumbOk(false)}
             />
-            <span className={styles.play}>▶</span>
+            <span className={styles.play}>
+              <Icon as={Play} size={14} filled />
+            </span>
           </a>
         ) : (
           <span className={styles.videoPlaceholder} aria-hidden="true">
-            ▶
+            <Icon as={Play} size={28} />
           </span>
         )}
         <div className={styles.sourceText}>
@@ -262,7 +267,7 @@ function DraftReviewPageContent() {
 
   const warnings = d.notes.filter((n) => n.level === "warning").length;
   return (
-    <>
+    <div className={fm.formPage}>
       <Link to={back} className={styles.back}>
         Torna all'importazione
       </Link>
@@ -311,7 +316,7 @@ function DraftReviewPageContent() {
           />
         ) : null}
       </div>
-    </>
+    </div>
   );
 }
 
