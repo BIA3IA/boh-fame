@@ -201,7 +201,7 @@ export function RoomListPage() {
   return (
     <article className={ls.detail}>
       <p className={styles.back}>
-        <Link to={`/gruppi/${roomId}`}>{room.data ? roomTitle(room.data) : "La stanza"}</Link>
+        <Link to={`/gruppi/${roomId}`}>{room.data ? `Torna a «${roomTitle(room.data)}»` : "Torna alla stanza"}</Link>
       </p>
       <PageHeader
         title="La spesa di tutti"
@@ -239,7 +239,7 @@ export function RoomListPage() {
             <span className={ls.totalPlus}>/{needed.length}</span>
           </p>
           <span className={ls.progress} role="progressbar" aria-valuemin={0} aria-valuemax={needed.length} aria-valuenow={done} aria-label="Righe prese">
-            <span style={{ width: `${pct}%` }} />
+            <span style={{ transform: `scaleX(${pct / 100})` }} />
           </span>
         </div>
       </section>

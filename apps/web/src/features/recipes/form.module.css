@@ -1,7 +1,7 @@
 /* Recipe form pages (new, edit, imported draft): one centred column, title and source
-   included, instead of a 900 px block stuck to the left of the wide page. */
+   included (--page-form), instead of a block stuck to the left of the wide page. */
 .formPage {
-  max-width: 900px;
+  max-width: var(--page-form);
   margin-inline: auto;
 }
 

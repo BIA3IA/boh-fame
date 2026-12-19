@@ -103,7 +103,7 @@ function usePriceMutation(contextId: string, onDone: () => void) {
   });
 }
 
-function NewProductForm({ contextId }: { contextId: string }) {
+function NewProductForm({ contextId, inUse }: { contextId: string; inUse: boolean }) {
   const [open, setOpen] = useState(false);
   const [ingredient, setIngredient] = useState<IngredientRef | null>(null);
   const [name, setName] = useState("");
@@ -154,8 +154,9 @@ function NewProductForm({ contextId }: { contextId: string }) {
           <p className={styles.ctaTitle}>Hai visto un prezzo?</p>
           <p className={f.hint}>Inseriscilo: vale solo per questo negozio e lo vedi solo tu.</p>
         </div>
-        {/* Secondary: «Usa questo negozio» is the page's one filled button (docs/design.md, rule 7). */}
-        <Button variant="secondary" onClick={() => setOpen(true)}>
+        {/* One filled button per view (docs/design.md, rule 7): while «Usa questo negozio» is
+            offered, that one; once the store is in use, this one. */}
+        <Button variant={inUse ? "primary" : "secondary"} onClick={() => setOpen(true)}>
           Inserisci un prezzo
         </Button>
         {saved ? (
@@ -363,7 +364,7 @@ export function StoreDetailPage() {
 
       {/* Manual prices need an account; reading the store's prices does not. */}
       {access === "account" ? (
-        <NewProductForm contextId={c.id} />
+        <NewProductForm contextId={c.id} inUse={currentId === c.id} />
       ) : access === "visitor" ? (
         <SignInPanel title="Inserire prezzi è per chi ha un account" compact>
           Con un account aggiungi i prezzi che leggi sullo scaffale o sullo scontrino: restano tuoi e servono alle tue stime.

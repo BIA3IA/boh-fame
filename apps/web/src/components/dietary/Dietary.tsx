@@ -36,7 +36,7 @@ export function AllergenChips({ value, onChange, legend }: { value: readonly All
   );
 }
 
-/** Catalogue ingredients someone doesn't eat: pick one at a time, remove with ×. */
+/** Catalogue ingredients someone doesn't eat: pick one at a time, remove with the X. */
 export function AvoidedIngredients({
   value,
   onChange,

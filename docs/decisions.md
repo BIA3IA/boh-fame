@@ -2502,9 +2502,11 @@ l'impaginazione migliorata dove è ancora debole».
   azioni della dispensa); «Dosi per» a 20rem; contenuto e unità di una confezione a 14rem + 8rem.
   Il modulo dei prezzi, il suo invito e la ricerca dei prodotti nella pagina di un negozio
   stanno nella larghezza di lettura (720 px); i prodotti sotto restano in due colonne.
-- **Le pagine del modulo ricetta** (nuova, modifica, controllo di un'importazione) sono una
-  colonna da 900 px al centro, titolo, fonte e note comprese, invece di un blocco a sinistra con
-  300 px vuoti a destra. I tempi stanno due per riga sul telefono e quattro da 560 px.
+- **Le pagine del modulo ricetta** (nuova, modifica, controllo di un'importazione, anche quando
+  la bozza è già salvata) sono una colonna da 900 px al centro (`--page-form`, una terza
+  larghezza accanto alle due di `docs/design.md`), titolo, fonte e note comprese, invece di un
+  blocco a sinistra con 300 px vuoti a destra. Il titolo quindi non sta più sulla linea del logo,
+  come nelle pagine di lettura. I tempi stanno due per riga sul telefono e quattro da 560 px.
 - **Le righe di un modulo allineano i campi in alto**: nella modifica di una riga della lista
   Nota, Reparto e Prezzo pagato stanno in colonne e il suggerimento del prezzo va sotto il suo
   campo; i pulsanti hanno una riga loro. «Aggiungi a mano» (lista e lista della stanza) mette il
@@ -2513,15 +2515,20 @@ l'impaginazione migliorata dove è ancora debole».
   destra della lista a 960 px).
 - **I lotti della dispensa vanno in colonne** (minimo 22rem, tre a 1440 px) invece che in righe
   da 1200 px con le matite a un metro dal nome. Il modulo di un lotto si apre dentro la sua
-  scheda. Il pulsante «Elimina dispensa» e «Porta in casa» erano già larghi quanto il testo:
-  non li ho toccati.
-- **Un solo pulsante pieno nella pagina di un negozio**: «Usa questo negozio» resta pieno,
-  «Inserisci un prezzo» passa a contorno (regola 7). Le pillole della disponibilità arrivano a
+  scheda. Con uno o due lotti su desktop restano tracce vuote a destra (`auto-fill`): è voluto,
+  perché `auto-fit` tirerebbe un lotto solo a 1200 px, che è il problema di partenza. Il
+  pulsante «Elimina dispensa» e «Porta in casa» erano già larghi quanto il testo: non li ho
+  toccati.
+- **Un solo pulsante pieno nella pagina di un negozio** (regola 7): finché la pagina offre «Usa
+  questo negozio» è lui quello pieno e «Inserisci un prezzo» è a contorno; quando il negozio è
+  già in uso «Inserisci un prezzo» torna pieno. Aperto il modulo, «Salva prezzo» resta pieno: è
+  l'invio di un modulo che si è scelto di aprire. Le pillole della disponibilità arrivano a
   44 px.
 - **Le barre di avanzamento** (liste, stanza, importazione, voce del video, modalità cucina)
   crescono con `transform: scaleX()` invece di `width` (regola 19), in 200 ms, ferme con il
   movimento ridotto. L'estremità destra della parte piena ora è dritta: la taglia il binario.
-- **Niente glifi al posto delle icone**: via le frecce «←» nei link per tornare alla stanza; ▾,
+- **Niente glifi al posto delle icone**: via le frecce «←» nei link per tornare alla stanza
+  (quello della lista della stanza ora dice «Torna a «nome della stanza»»); ▾,
   ↻, ›, ⋯, × e ▶ diventano le icone Lucide corrispondenti (ChevronDown, RotateCw, ChevronRight,
   Ellipsis, X, Play), con gli stessi nomi accessibili.
 - **Legende senza il margine del browser** (tempi della ricetta, allergie, impostazioni delle

@@ -69,6 +69,9 @@
      the footer and every page share the wide edges; the gutter grows with the screen. */
   --page-wide: 1200px;
   --page-reading: 720px;
+  /* Recipe form pages (new, edit, imported draft): a centred column wider than the reading
+     one, for the tag picker and the ingredient textarea. */
+  --page-form: 900px;
   --page-gutter: var(--space-4);
   --bottom-nav-h: 68px;
   /* The sticky top bar: 64 px of bar plus its 1 px rule. Sticky columns and scroll

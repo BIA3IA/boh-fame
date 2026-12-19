@@ -269,12 +269,6 @@
   transition-timing-function: var(--ease-out);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .stepBar > span {
-    transition-duration: 0s;
-  }
-}
-
 .stepCount:focus-visible {
   outline: none;
 }

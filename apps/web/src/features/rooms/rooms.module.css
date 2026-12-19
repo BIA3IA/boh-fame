@@ -691,17 +691,11 @@
 .summaryChevron {
   color: var(--text-muted);
   transition-property: transform;
-  transition-duration: var(--dur);
+  transition-duration: var(--dur-fast);
 }
 
 .settings[open] > summary .summaryChevron {
   transform: rotate(180deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .summaryChevron {
-    transition-duration: 0s;
-  }
 }
 
 /* The ↻ in front of a room notice (RoomPage), on the first line of the text. */
@@ -792,12 +786,6 @@
   transition-property: transform;
   transition-duration: var(--dur);
   transition-timing-function: var(--ease-out);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .progress > span {
-    transition-duration: 0s;
-  }
 }
 
 /* ------------------------------------------------------------------ */

@@ -255,13 +255,13 @@ function DraftReviewPageContent() {
 
   if (d.status !== "ready") {
     return (
-      <>
+      <div className={fm.formPage}>
         <Link to={back} className={styles.back}>
           Torna all'importazione
         </Link>
         <PageHeader title={recipe.title || "Bozza"} lead="Questa bozza è già stata salvata nel catalogo." />
         {d.committedRecipeId ? <ButtonLink to={`/ricette/${d.committedRecipeId}`}>Apri la ricetta</ButtonLink> : null}
-      </>
+      </div>
     );
   }
 

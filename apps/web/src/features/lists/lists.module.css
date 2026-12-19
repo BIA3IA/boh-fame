@@ -76,12 +76,6 @@
   transition-timing-function: var(--ease-out);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .progress > span {
-    transition-duration: 0s;
-  }
-}
-
 .progressText {
   font-size: 0.875rem;
   font-weight: 650;
@@ -91,6 +85,7 @@
 .detail {
   display: flex;
   flex-direction: column;
+  /* The room list's «Aggiungi a mano» sizes itself on this column (.manualForm). */
   container-type: inline-size;
 }
 
@@ -184,17 +179,11 @@
 
 .manageChevron {
   transition-property: transform;
-  transition-duration: var(--dur);
+  transition-duration: var(--dur-fast);
 }
 
 .manage[open] > summary .manageChevron {
   transform: rotate(180deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .manageChevron {
-    transition-duration: 0s;
-  }
 }
 
 .manage > summary:hover {
