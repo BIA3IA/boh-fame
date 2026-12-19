@@ -1,6 +1,6 @@
 import { WheelFillRequest, type Category, type WheelFillResponse } from "@boh/contracts";
 import { schema as s } from "@boh/db";
-import { planWheelFill, tasteProfile } from "@boh/domain";
+import { nextMainMeal, planWheelFill, tasteProfile } from "@boh/domain";
 import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -14,8 +14,9 @@ import { loadCooked } from "../recommend/load.ts";
 export const wheelRoutes = new Hono<AppEnv>()
   /**
    * «Riempila con qualcosa che potrebbe piacermi»: Sorprendimi's recommender on the visible
-   * catalogue (`planWheelFill`), which keeps only the ready recipes (filter 2). Open to guests,
-   * who get the uniform draw varied by category; a signed-in person's taste profile and
+   * catalogue (`planWheelFill`), which keeps only the ready recipes (filter 2). Open to guests;
+   * for everybody the draw follows the next main meal from the clock (lunch until 15:00, then
+   * dinner: docs/algoritmi/consigli.md §5.4, decision 5); a signed-in person's taste profile and
    * allergies are applied as in «Boh, scegli tu».
    */
   .post("/wheel-fill", async (c) => {
@@ -32,14 +33,19 @@ export const wheelRoutes = new Hono<AppEnv>()
     const extras = await loadExtras(db, rows, accountId);
     const taste = accountId && rows.length ? tasteProfile(await loadCooked(db, accountId, now), extras.favorites, now) : null;
 
-    const candidates = rows.map((row) => ({
-      id: row.id,
-      category: (extras.tags.get(row.versionId)?.find((t) => t.type === "category")?.slug ?? null) as Category | null,
-      dietary: extras.dietary.get(row.versionId)?.status ?? null,
-      status: row.status,
-      row,
-    }));
-    const picks = planWheelFill(candidates, body.count, body.seed ?? randomBytes(8).toString("hex"), { onWheel: body.exclude, taste });
+    const candidates = rows.map((row) => {
+      const categories = (extras.tags.get(row.versionId) ?? []).filter((t) => t.type === "category").map((t) => t.slug);
+      return {
+        id: row.id,
+        category: (categories[0] ?? null) as Category | null,
+        categories,
+        totalMinutes: row.totalMinutes,
+        dietary: extras.dietary.get(row.versionId)?.status ?? null,
+        status: row.status,
+        row,
+      };
+    });
+    const picks = planWheelFill(candidates, body.count, body.seed ?? randomBytes(8).toString("hex"), { onWheel: body.exclude, taste, meal: nextMainMeal(now) });
     const response: WheelFillResponse = {
       personal: accountId !== null,
       items: picks.map(({ candidate, reason }) => ({
