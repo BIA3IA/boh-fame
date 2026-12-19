@@ -1,6 +1,6 @@
 import type { Category, CookFeedback, Occasion, RecipeDetail, RecipeList, RecipeSearchResponse, TodayRecommendations, WheelFillResponse } from "@boh/contracts";
 import { schema as s } from "@boh/db";
-import { pickSurprise, picksForToday, planWheelFill, splitByDietary, surpriseWeight, tasteProfile, tasteReason, zonedDate, type CompatibilityStatus, type CookedEntry, type TasteProfile } from "@boh/domain";
+import { justCooked, pickSurprise, picksForToday, planWheelFill, splitByDietary, splitQueued, surpriseWeight, tasteProfile, tasteReason, zonedDate, type CompatibilityStatus, type CookedEntry, type TasteProfile } from "@boh/domain";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, createTestContext } from "./harness.ts";
@@ -72,7 +72,7 @@ async function surprise(c: Client, seed: string, limit: number, history: { exclu
   return res.json as RecipeSearchResponse;
 }
 
-/** Sorprendimi's pool: every strict candidate, from one page as big as the pool. */
+/** Sorprendimi's pool: every strict candidate, from one page as big as the pool (the queued ones complete it). */
 async function surprisePool(c: Client, cat: readonly Cand[]): Promise<Cand[]> {
   const all = await surprise(c, "pool", 48);
   expect(all.results.length).toBe(all.roundSize);
@@ -95,12 +95,14 @@ async function at(when: Date, body: () => Promise<void>) {
 
 /** Five pages in a row, like the browser: the API's against the domain's. */
 async function checkSurprise(c: Client, pool: readonly Cand[], taste: TasteProfile | null) {
+  // What was just cooked is queued, out of the rounds (docs/algoritmi/consigli.md, decision 3).
+  const { fresh, queued } = splitQueued(pool, (x) => taste !== null && justCooked(taste, x.id));
   let exclude: string[] = [];
   let onScreen: string[] = [];
   for (let draw = 1; draw <= 5; draw++) {
     const seed = `photo:${draw}`;
     const got = await surprise(c, seed, 3, { exclude, onScreen });
-    const want = pickSurprise(pool, seed, { exclude, onScreen }, 3, taste ? (x) => surpriseWeight(x, taste) : undefined);
+    const want = pickSurprise(fresh, seed, { exclude, onScreen }, 3, taste ? (x) => surpriseWeight(x, taste) : undefined, queued);
     expect(got.results.map((r) => r.recipe.id)).toEqual(want.picked.map((x) => x.id));
     expect(got.newRound).toBe(want.newRound);
     expect(got.roundSize).toBe(want.poolSize);

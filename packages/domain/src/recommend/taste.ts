@@ -27,14 +27,14 @@ export interface TasteProfile {
 
 /**
  * Starting weights, multiplied together. Explained in docs/decisions.md: the liked and the
- * favourites come out more often, what was just eaten and «così così» less, «non rifarei» never.
+ * favourites come out more often, «così così» less, «non rifarei» never. What was just cooked
+ * has no weight of its own: it is queued (`justCooked`, gate.ts; docs/algoritmi/consigli.md
+ * §5.1, decision 3).
  */
 export const SURPRISE_WEIGHTS = {
   again: 2.5,
   favorite: 1.8,
   meh: 0.6,
-  /** Cooked today, yesterday or the day before. */
-  cookedRecently: 0.15,
   /** Same category as something cooked today, yesterday or the day before. */
   sameCategoryAsRecent: 0.5,
 } as const;
@@ -66,7 +66,20 @@ export function tasteProfile(cooked: readonly CookedEntry[], favorites: Iterable
   return { feedback, lastCooked, recentCategories, favorites: new Set(favorites) };
 }
 
-/** How likely Sorprendimi is to propose a candidate; 0 means never («non rifarei»). */
+/**
+ * Cooked today, yesterday or the day before (calendar days in Rome): the recipe is queued, it
+ * comes out only when the other safe ones can't fill the page (docs/algoritmi/consigli.md §5.1,
+ * decision 3).
+ */
+export function justCooked(p: TasteProfile, id: string): boolean {
+  const days = p.lastCooked.get(id);
+  return days !== undefined && days <= SURPRISE_RECENT_DAYS;
+}
+
+/**
+ * How likely a candidate is to come out within its group; 0 means never («non rifarei»). Being
+ * just cooked does not change it: that decides the group (queued), not the weight.
+ */
 export function surpriseWeight(c: { id: string; category: string | null }, p: TasteProfile): number {
   const fb = p.feedback.get(c.id);
   if (fb === "never") return 0;
@@ -74,8 +87,6 @@ export function surpriseWeight(c: { id: string; category: string | null }, p: Ta
   if (fb === "again") w *= SURPRISE_WEIGHTS.again;
   if (fb === "meh") w *= SURPRISE_WEIGHTS.meh;
   if (p.favorites.has(c.id)) w *= SURPRISE_WEIGHTS.favorite;
-  const days = p.lastCooked.get(c.id);
-  if (days !== undefined && days <= SURPRISE_RECENT_DAYS) w *= SURPRISE_WEIGHTS.cookedRecently;
   if (c.category !== null && p.recentCategories.has(c.category)) w *= SURPRISE_WEIGHTS.sameCategoryAsRecent;
   return w;
 }

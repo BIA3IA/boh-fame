@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { pickSurprise } from "./surprise.ts";
 import { tasteReason } from "./explain.ts";
-import { SURPRISE_WEIGHTS, surpriseWeight, tasteProfile, type CookedEntry } from "./taste.ts";
+import { justCooked, SURPRISE_WEIGHTS, surpriseWeight, tasteProfile, type CookedEntry } from "./taste.ts";
 
 // 18/12/2026 at 20:00 in Rome.
 const NOW = new Date("2026-12-18T19:00:00Z");
@@ -36,13 +36,15 @@ describe("personal Sorprendimi weights", () => {
     expect(surpriseWeight({ id: "b", category: null }, p)).toBeCloseTo(SURPRISE_WEIGHTS.again);
   });
 
-  it("holds back what was eaten in the last three calendar days, and its category", () => {
-    const p = tasteProfile([cooked("today", "primi", 0, "again"), cooked("old", "secondi", 3)], [], NOW);
-    // Cooked today, liked, same category as today: 2.5 × 0.15 × 0.5.
-    expect(surpriseWeight({ id: "today", category: "primi" }, p)).toBeCloseTo(SURPRISE_WEIGHTS.again * SURPRISE_WEIGHTS.cookedRecently * SURPRISE_WEIGHTS.sameCategoryAsRecent);
+  it("queues what was eaten in the last three calendar days, and holds back its category", () => {
+    const p = tasteProfile([cooked("today", "primi", 0, "again"), cooked("yday", "dolci", 1), cooked("two", "dolci", 2), cooked("old", "secondi", 3)], [], NOW);
+    expect(["today", "yday", "two", "old", "never-cooked"].map((id) => justCooked(p, id))).toEqual([true, true, true, false, false]);
+    // Being just cooked is the queue, not a weight: liked, same category as today, 2.5 × 0.5.
+    expect(surpriseWeight({ id: "today", category: "primi" }, p)).toBeCloseTo(SURPRISE_WEIGHTS.again * SURPRISE_WEIGHTS.sameCategoryAsRecent);
     expect(surpriseWeight({ id: "another", category: "primi" }, p)).toBeCloseTo(SURPRISE_WEIGHTS.sameCategoryAsRecent);
     // Four days ago (three calendar days before today) no longer counts.
     expect(surpriseWeight({ id: "old", category: "secondi" }, p)).toBe(1);
+    expect(Object.keys(SURPRISE_WEIGHTS)).not.toContain("cookedRecently");
   });
 
   it("counts calendar days in Rome, not 24-hour windows", () => {

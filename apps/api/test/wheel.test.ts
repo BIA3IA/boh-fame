@@ -34,7 +34,7 @@ describe("POST /wheel-fill", () => {
     expect(skipped.items.some((i) => body.items.some((b) => b.recipeId === i.recipeId))).toBe(false);
   });
 
-  it("signed in: Sorprendimi's taste profile; never «non rifarei», allergens or recent dishes", async () => {
+  it("signed in: Sorprendimi's taste profile; never «non rifarei» or allergens, recent dishes only in the places left", async () => {
     const a = await ctx.account();
     await a.req("PUT", "/me/dietary", { allergens: ["latte"] });
     const hummus = await recipe(a, "hummus");
@@ -58,9 +58,16 @@ describe("POST /wheel-fill", () => {
     expect(ids).toContain(patate.id);
     expect(body.items.find((i) => i.recipeId === hummus.id)!.reason).toBe("Tra i tuoi preferiti");
     expect(body.items.find((i) => i.recipeId === patate.id)!.reason).toBe("Ti era piaciuta");
-    // Never «non rifarei», an allergen, or what was cooked yesterday.
+    // Never «non rifarei» or an allergen.
     expect(ids).not.toContain(bruschette.id);
-    expect(ids).not.toContain(aglio.id);
+    // Cooked yesterday: queued (docs/algoritmi/consigli.md, decision 3). With milk left out, the
+    // other safe ones don't fill eight places: it takes one after all of them, before the ones to
+    // check, and its «rifarei» says nothing while it is held back.
+    const recent = ids.indexOf(aglio.id);
+    expect(recent).toBeGreaterThanOrEqual(0);
+    expect(body.items.slice(0, recent).every((i) => i.dietary?.status !== "unverified")).toBe(true);
+    expect(body.items.slice(recent + 1).every((i) => i.dietary?.status === "unverified")).toBe(true);
+    expect(body.items[recent]!.reason).toBeNull();
     const carbonara = await recipe(a, "carbonara");
     expect(ids).not.toContain(carbonara.id);
     expect(body.items.every((i) => i.dietary?.status !== "incompatible")).toBe(true);
