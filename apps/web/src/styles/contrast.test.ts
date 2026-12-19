@@ -59,3 +59,26 @@ describe.each(Object.entries(themes))("%s theme contrast (spec §6.1)", (_name, 
     expect(ratio(t[fg]!, t[bg]!)).toBeGreaterThanOrEqual(min);
   });
 });
+
+/** `fg` at `pct` % over `bg`, as `color-mix(in srgb, fg pct%, transparent)` looks once painted. */
+const over = (fg: string, pct: number, bg: string) =>
+  "#" +
+  [1, 3, 5]
+    .map((i) => Math.round((parseInt(fg.slice(i, i + 2), 16) * pct + parseInt(bg.slice(i, i + 2), 16) * (100 - pct)) / 100))
+    .map((c) => c.toString(16).padStart(2, "0"))
+    .join("");
+
+// The owner's phrases («Non lo so, sorprendimi») sit on secondary buttons: their words in
+// --primary must stay readable on the hover fill, --primary-soft (14 % of --primary) over the
+// page and over a panel. The pumpkin comma would not (4.1:1 in the light theme), so on hover it
+// takes the button's text colour (Logo.module.css).
+describe.each(Object.entries(themes))("%s theme: phrases on a hovered secondary button", (_name, t) => {
+  it.each([
+    ["primary", "bg"],
+    ["primary", "surface"],
+    ["text", "bg"],
+    ["text", "surface"],
+  ])("%s on primary-soft over %s", (fg, bg) => {
+    expect(ratio(t[fg]!, over(t.primary!, 14, t[bg]!))).toBeGreaterThanOrEqual(4.5);
+  });
+});

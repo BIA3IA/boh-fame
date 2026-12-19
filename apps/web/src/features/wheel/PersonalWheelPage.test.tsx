@@ -140,7 +140,7 @@ describe("«Boh, sceglie la ruota»", { timeout: 20_000 }, () => {
     const { calls } = renderWheel();
     // Guests are told what an account adds.
     expect(await screen.findByText(/Con un account la riempiamo/, {}, LAZY)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Riempila con qualcosa che potrebbe piacermi/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Non lo so, riempila tu" }));
     await waitFor(() => expect(readWheel(GUEST)).toHaveLength(2));
     expect(calls[0]!.body).toEqual({ count: 7, exclude: [] });
     // «Hummus» was already there by hand: only the pesto joins, with why.

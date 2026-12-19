@@ -6,6 +6,7 @@ import { type FormEvent, useEffect, useId, useState } from "react";
 import { DietaryBadge } from "../../components/dietary/Dietary.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
+import { Phrase } from "../../components/ui/Logo.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { Loading } from "../../components/ui/Status.tsx";
 import { FortuneWheel } from "../../components/wheel/FortuneWheel.tsx";
@@ -221,7 +222,7 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
           <div className={styles.actions}>
             <Button variant="secondary" onClick={() => fill.mutate()} disabled={full || busy}>
               <Icon as={Sparkles} size={18} />
-              {fill.isPending ? "Cerco…" : "Riempila con qualcosa che potrebbe piacermi"}
+              {fill.isPending ? "Cerco…" : <Phrase text="Non lo so, riempila tu" />}
             </Button>
             {entries.length > 0 ? (
               <button type="button" className={rooms.linkButton} onClick={() => change([])} disabled={busy}>

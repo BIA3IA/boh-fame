@@ -1,5 +1,6 @@
 import { Dices, RefreshCw } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
+import { Phrase } from "../../components/ui/Logo.tsx";
 import type { RecipeSearchRequest, RecipeSearchResponse, SearchResult } from "@boh/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -97,7 +98,10 @@ function Relaxations({ ctx, presets, update, setPresets }: {
   }
   return (
     <Empty title="Nessuna ricetta rispetta tutti i vincoli" art="search">
-      <p>Non allarghiamo i filtri da soli. Se vuoi, scegli tu cosa cambiare:</p>
+      {/* «I mean,» as on «Com'è andata?»: the app hands the choice back (issue #35). */}
+      <p>
+        <Phrase text="I mean, scegli tu cosa cambiare:" /> i filtri non li allarghiamo da soli.
+      </p>
       {options.length > 0 ? (
         <div className={styles.relax}>
           {options.map((o) => (
@@ -233,7 +237,8 @@ export function DecidePage() {
               <Icon as={RefreshCw} /> Altre idee
             </Button>
             <Button variant="secondary" onClick={surprise} disabled={search.isFetching}>
-              <Icon as={Dices} /> Sorprendimi
+              {/* «Non lo so,» marks the action that lets the app choose for you (issue #35). */}
+              <Icon as={Dices} /> <Phrase text="Non lo so, sorprendimi" />
             </Button>
           </div>
         ) : null}
