@@ -2587,6 +2587,74 @@ a un **pranzo in un giorno feriale** anche il tempo: più di 60 minuti ×0,6, fi
     pranzo in settimana», il sabato nessuna; ricette fino a 30 minuti in pagina 29 contro 26,
     oltre 60 minuti 5 contro 8.
 
+## Catalogo, passo 2: chi legge stato, proprietario e rimando (19/12/2026, issue #38)
+
+Il passo 2 del §10 di `docs/algoritmi/alimenti.md`: il codice **legge** stato, proprietario e
+rimando degli alimenti (rilascio N). Niente li scrive ancora (passo 9), ma se il rilascio che li
+scrive tornerà indietro, questa versione li tratta già nel modo giusto. Nessuna migrazione. Tutti
+i lettori passano da un solo punto, `packages/db/src/ingredients.ts`. Le scelte che il documento
+lascia aperte sono **decise su delega della proprietaria, 19/12/2026, si può cambiare**:
+
+- **Un solo salto.** Un alimento unito si legge come quello in cui è stato unito. Il §3.6 vieta le
+  catene; se una c'è lo stesso (un rimando verso un alimento a sua volta unito, o un cerchio), il
+  riferimento non porta a **nessun** alimento: la riga diventa non riconosciuta. Meglio «non so»
+  che un alimento indovinato.
+- **Privato = come una riga non riconosciuta, per chi non lo possiede.** Niente nome, stato della
+  riga mostrato «non riconosciuto» (il valore salvato non cambia), fuori da costi e lista, e per le
+  allergie la ricetta è «da controllare», mai «compatibile». Il nome mostrato resta quello scritto
+  nella riga, non quello dell'alimento nascosto.
+- **In attesa con proprietario**: per lui vale come approvato (§3.4, «vale subito nelle ricette
+  private di chi l'ha proposto»); per gli altri è privato. **In attesa senza proprietario** non
+  dovrebbe esistere: non lo vede nessuno.
+- **Le ricette pubbliche usano solo alimenti pubblici e approvati** (§3.4) già al salvataggio: un
+  import, o una ricetta propria con «Privata» spenta, non si abbina a un alimento privato o in
+  attesa dell'autore, neanche attraverso un suo sinonimo privato. Se una riga pubblica punta lo
+  stesso a un alimento privato, gli altri la leggono come non riconosciuta e il proprietario la
+  vede abbinata. Succede con dati scritti da un'altra versione, e con l'interruttore «Privata»
+  spento su una ricetta che usava già un alimento suo: l'interruttore non riabbina le righe.
+  **Lasciato al passo 9**, che crea davvero alimenti privati e in attesa: l'interruttore dovrà
+  riabbinarle o chiedere, e l'anteprima della revisione (`POST /ingredients/resolve`, la ricerca
+  `GET /ingredients/suggest`) dovrà sapere se la ricetta sarà pubblica. Oggi propone anche gli
+  alimenti propri, che il salvataggio di una ricetta pubblica poi non tiene.
+- **Chi scrive un riferimento scrive il bersaglio.** Un alimento unito scelto in una riga, in un
+  lotto della dispensa, tra i cibi evitati, in un prodotto inserito a mano o con una chiave del
+  seed si salva come l'alimento in cui è stato unito. Un alimento privato di un altro, o un rimando
+  rotto, vale come uno che non esiste: 422 con lo stesso messaggio (sono campi del corpo, non
+  dell'indirizzo), mai un 404 che ne riveli l'esistenza.
+- **Le righe rimaste su un alimento unito** (§3.6, «resta sull'alimento unito e finisce in una
+  lista da rivedere»): i lotti della dispensa, gli abbinamenti ai prodotti e i cibi evitati si
+  leggono come il bersaglio (sono doppioni che portano allo stesso posto); le **conversioni no**,
+  perché due conversioni dello stesso cucchiaio con fattori diversi darebbero due risultati.
+- **Dove si condivide, si legge come chi guarda.** Nella dispensa di una casa, un lotto su un
+  alimento privato di un altro membro non si vede e non conta. Una stanza si valuta come chi la
+  ospita (spec §14.3): un alimento privato di un altro membro è sconosciuto anche lì. Un vincolo
+  («non mangio…») su un alimento privato tiene il suo id ma non mostra il nome; le righe che lo
+  usano sono non riconosciute, quindi la ricetta è «da controllare». I vincoli salvati nelle stanze
+  e nei round non si riscrivono: chi li legge segue il rimando.
+- **Il seed** non tocca mai un alimento privato: se una chiave del file è di un alimento privato,
+  si ferma con un errore. Il passo 9 dovrà dare agli alimenti privati chiavi fuori da quelle del
+  seed. Una chiave unita porta sinonimi, conversioni, prodotti dimostrativi e associazioni dei
+  fornitori sull'alimento in cui è stata unita; i suoi allergeni e i «può contenere» si
+  **aggiungono** a quelli del bersaglio (mai uno in meno; un bersaglio mai rivisto resta «non
+  rivisto»), mentre nome, dimensione e stagione del bersaglio restano i suoi.
+- **Un nome privato unito in un alimento pubblico** si cerca solo dal suo proprietario: per gli
+  altri, trovare il bersaglio scrivendolo direbbe che quel nome esiste. La ricerca dipende
+  dall'account, quindi la sua risposta ha `Vary: Cookie`.
+- **Copiare una dispensa** copia solo i lotti che chi copia vede, come gli alimenti che legge. I
+  lotti nascosti contano ancora nel limite di 300 della dispensa di una casa.
+- **Restano com'erano, e chi legge segue il rimando**: i vincoli delle stanze si salvano con l'id
+  ricevuto (`PUT /me/dietary` invece salva il bersaglio); i lotti congelati in un round si
+  rileggono quando si sceglie. Un cibo evitato il cui rimando è rotto (una catena, che il §3.6
+  vieta) sparisce dal profilo e il salvataggio successivo lo toglie: le righe su quell'id restano
+  comunque «da controllare».
+- **Una lista della casa** riceve le righe della ricetta di chi la aggiunge, come le legge lui:
+  con un alimento suo privato, il nome arriva nella lista che vede tutta la casa. È un gesto del
+  proprietario; il passo 9 decide se va bene.
+- **Il catalogo per il caricamento** (`GET /api/v1/ingest/ingredients`) elenca solo gli alimenti
+  pubblici e approvati; una chiave unita mandata con un prodotto si abbina al bersaglio, una privata
+  o in attesa resta tra i non abbinati.
+
+
 ## Frigo, passo 1 (19/12/2026, issue #41 e #33)
 
 Il primo passo del §10 di `docs/algoritmi/frigo.md`: gli eventi «Finito», «Buttato» e la
@@ -2634,3 +2702,4 @@ correzione registrata, e i tocchi sulla dispensa. Dove il codice si scosta dal d
   buttata nel risultato, così il passo 5 non li confonderà con un consumo.
 
 *Deciso su delega della proprietaria, 19/12/2026, si può cambiare.*
+||||||| 6a20922

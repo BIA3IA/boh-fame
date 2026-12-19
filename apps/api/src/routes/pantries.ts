@@ -15,7 +15,7 @@ import {
   type PantrySummary,
   type Quantity,
 } from "@boh/contracts";
-import { schema as s, type Database, type Tx } from "@boh/db";
+import { effectiveIngredients, ingredientOrMergedInto, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
 import { D, fromBase, toBase, toDecimalString, zonedDate } from "@boh/domain";
 import { and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
@@ -76,15 +76,18 @@ function toLot(l: LotRow, ingredientName: string, today: string, lastEvent: LotL
 export async function loadPantryDetail(db: Database | Tx, principalId: string, id: string, now: Date): Promise<PantryDetail | null> {
   const [pantry] = await db.select().from(s.pantries).where(owned(principalId, id));
   if (!pantry) return null;
+  // A lot shows the ingredient it reads as: a merged one as its target; one of another house
+  // member's private ingredients is not shown (alimenti.md §3.4, §3.6).
+  const eff = effectiveIngredients(principalId);
   const rows = await db
-    .select({ lot: s.pantryLots, name: s.ingredients.canonicalName })
+    .select({ lot: s.pantryLots, ingredientId: eff.id, name: eff.canonicalName })
     .from(s.pantryLots)
-    .innerJoin(s.ingredients, eq(s.ingredients.id, s.pantryLots.ingredientId))
+    .innerJoin(eff, eq(eff.sourceId, s.pantryLots.ingredientId))
     .where(eq(s.pantryLots.pantryId, id))
-    .orderBy(asc(s.ingredients.canonicalName), asc(s.pantryLots.createdAt), asc(s.pantryLots.id));
+    .orderBy(asc(eff.canonicalName), asc(s.pantryLots.createdAt), asc(s.pantryLots.id));
   const today = zonedDate(now);
   const last = await lastLotEvents(db, pantry, principalId, rows.map((r) => r.lot));
-  return { ...toSummary(pantry, await readerOf(db, principalId)), lots: rows.map((r) => toLot(r.lot, r.name, today, last.get(r.lot.id) ?? null)) };
+  return { ...toSummary(pantry, await readerOf(db, principalId)), lots: rows.map((r) => toLot({ ...r.lot, ingredientId: r.ingredientId }, r.name, today, last.get(r.lot.id) ?? null)) };
 }
 
 /** What a «Finito» or «Buttato» did to one lot, kept in the event's result (frigo.md §4.3). */
@@ -216,16 +219,27 @@ async function setLot(tx: Tx, lotId: string, values: { quantityState: LotRow["qu
 }
 
 /** «Finito» (frigo.md §4.3): the lot, or every lot of the ingredient, becomes absent. */
-async function applyFinished(tx: Tx, id: string, adjustments: Array<{ ingredientId: string; lotId?: string | undefined }>): Promise<TouchedLot[]> {
+async function applyFinished(
+  tx: Tx,
+  id: string,
+  principalId: string,
+  adjustments: Array<{ ingredientId: string; lotId?: string | undefined }>,
+): Promise<TouchedLot[]> {
   const touched: TouchedLot[] = [];
+  // The ingredient id is the one the pantry shows: a merged one reads as its target, and its lots
+  // include those still stored on what was merged into it (alimenti.md §3.6).
+  const lotsById = await lotsOf(tx, id, adjustments.flatMap((a) => (a.lotId ? [a.lotId] : [])));
+  const effective = await loadEffectiveIngredients(tx, [...adjustments.map((a) => a.ingredientId), ...[...lotsById.values()].map((l) => l.ingredientId)], principalId);
   for (const adj of adjustments) {
+    const ingredientId = effective.get(adj.ingredientId)?.id;
+    if (!ingredientId) throw notFound();
     let lots: LotRow[];
     if (adj.lotId) {
-      const lot = (await lotsOf(tx, id, [adj.lotId])).get(adj.lotId)!;
-      if (lot.ingredientId !== adj.ingredientId) throw notFound();
+      const lot = lotsById.get(adj.lotId)!;
+      if (effective.get(lot.ingredientId)?.id !== ingredientId) throw notFound();
       lots = [lot];
     } else {
-      lots = await tx.select().from(s.pantryLots).where(and(eq(s.pantryLots.pantryId, id), eq(s.pantryLots.ingredientId, adj.ingredientId)));
+      lots = await tx.select().from(s.pantryLots).where(and(eq(s.pantryLots.pantryId, id), ingredientOrMergedInto(s.pantryLots.ingredientId, [ingredientId])));
       if (lots.length === 0) throw notFound();
     }
     for (const l of lots) {
@@ -305,12 +319,12 @@ export async function applyInventoryEvent(
 
   let result: StoredResult;
   if (body.type === "finished") {
-    result = { notSubtracted: [], lots: await applyFinished(tx, id, body.adjustments) };
+    result = { notSubtracted: [], lots: await applyFinished(tx, id, principalId, body.adjustments) };
   } else if (body.type === "discarded") {
     const { touched, notSubtracted } = await applyDiscarded(tx, id, body.adjustments);
     result = { notSubtracted, lots: touched };
   } else {
-    result = { notSubtracted: await applyQuantities(tx, id, body.type, body.adjustments) };
+    result = { notSubtracted: await applyQuantities(tx, id, principalId, body.type, body.adjustments) };
   }
   const eventId = await insertEvent(tx, id, principalId, { type: body.type, operationId: body.operationId, adjustments: body.adjustments, result });
   await bumpPantry(tx, id);
@@ -321,16 +335,25 @@ export async function applyInventoryEvent(
 async function applyQuantities(
   tx: Tx,
   id: string,
+  principalId: string,
   type: "purchase" | "consumption",
   adjustments: Array<{ ingredientId: string; quantity: Quantity }>,
 ): Promise<InventoryEventResult["notSubtracted"]> {
+  // Each adjustment is for the ingredient it reads as for the caller: a merged one is its target,
+  // and its lots include those left on what was merged into it (alimenti.md §3.6). Someone
+  // else's private ingredient is unknown here, as a missing one.
+  const effective = await loadEffectiveIngredients(tx, adjustments.map((a) => a.ingredientId), principalId);
+  if (adjustments.some((a) => !effective.has(a.ingredientId))) {
+    throw new AppError(422, "VALIDATION_FAILED", "Ingrediente sconosciuto.", { fieldErrors: { adjustments: ["Ingrediente sconosciuto"] } });
+  }
   const notSubtracted: InventoryEventResult["notSubtracted"] = [];
   for (const adj of adjustments) {
     const want = toBase(adj.quantity);
+    const ingredientId = effective.get(adj.ingredientId)!.id;
     const lots = await tx
       .select()
       .from(s.pantryLots)
-      .where(and(eq(s.pantryLots.pantryId, id), eq(s.pantryLots.ingredientId, adj.ingredientId), eq(s.pantryLots.quantityState, "known")))
+      .where(and(eq(s.pantryLots.pantryId, id), ingredientOrMergedInto(s.pantryLots.ingredientId, [ingredientId]), eq(s.pantryLots.quantityState, "known")))
       .orderBy(sql`${s.pantryLots.expiresOn} asc nulls last`, asc(s.pantryLots.createdAt), asc(s.pantryLots.id));
     const sameDim = lots.filter((l) => l.unit && toBase({ value: dec(l.quantity!), unit: l.unit }).dimension === want.dimension);
     if (type === "purchase") {
@@ -345,7 +368,7 @@ async function applyQuantities(
       } else {
         await tx.insert(s.pantryLots).values({
           pantryId: id,
-          ingredientId: adj.ingredientId,
+          ingredientId,
           quantityState: "known",
           quantity: adj.quantity.value,
           unit: adj.quantity.unit,
@@ -470,10 +493,14 @@ export const pantryRoutes = new Hono<AppEnv>()
           .insert(s.pantries)
           .values({ ownerPrincipalId: session.principalId, createdByPrincipalId: session.principalId, name: pantry.name })
           .returning({ id: s.pantries.id });
-        const lots = await tx.select().from(s.pantryLots).where(eq(s.pantryLots.pantryId, id));
+        // Only what the copier sees, as they see it: a merged ingredient as its target; a lot on
+        // another member's private ingredient stays behind (alimenti.md §3.4, §3.6).
+        const all = await tx.select().from(s.pantryLots).where(eq(s.pantryLots.pantryId, id));
+        const eff = await loadEffectiveIngredients(tx, all.map((l) => l.ingredientId), session.principalId);
+        const lots = all.filter((l) => eff.has(l.ingredientId));
         if (lots.length)
           await tx.insert(s.pantryLots).values(
-            lots.map((l) => ({ pantryId: copy!.id, ingredientId: l.ingredientId, productId: l.productId, quantityState: l.quantityState, quantity: l.quantity, unit: l.unit, expiresOn: l.expiresOn, note: l.note })),
+            lots.map((l) => ({ pantryId: copy!.id, ingredientId: eff.get(l.ingredientId)!.id, productId: l.productId, quantityState: l.quantityState, quantity: l.quantity, unit: l.unit, expiresOn: l.expiresOn, note: l.note })),
           );
         return copy!.id;
       });
@@ -513,7 +540,9 @@ export const pantryRoutes = new Hono<AppEnv>()
     const result = await withIdempotency(c, session.principalId, `pantries.lots.create:${id}`, body, async () => {
       await db.transaction(async (tx) => {
         await requireOwnedPantry(tx, session.principalId, id, true);
-        const [ing] = await tx.select({ id: s.ingredients.id }).from(s.ingredients).where(eq(s.ingredients.id, body.ingredientId));
+        // Someone else's private ingredient is as unknown as a missing one; a merged one is stored
+        // as its target (alimenti.md §3.4, §3.6).
+        const ing = (await loadEffectiveIngredients(tx, [body.ingredientId], session.principalId)).get(body.ingredientId);
         if (!ing) throw new AppError(422, "VALIDATION_FAILED", "Ingrediente sconosciuto.", { fieldErrors: { ingredientId: ["Sconosciuto"] } });
         // Finished lots stay as history and do not count (frigo.md A.1).
         const [{ n } = { n: 0 }] = await tx
@@ -528,7 +557,7 @@ export const pantryRoutes = new Hono<AppEnv>()
           .insert(s.pantryLots)
           .values({
             pantryId: id,
-            ingredientId: body.ingredientId,
+            ingredientId: ing.id,
             quantityState: body.quantityState,
             quantity: body.quantity?.value ?? null,
             unit: body.quantity?.unit ?? null,
