@@ -206,3 +206,12 @@
 [aria-pressed="true"] .phrasePunct {
   color: inherit;
 }
+
+/* On a hovered button (--primary-soft fill) the pumpkin comma drops under 4.5:1 in the light
+   theme (styles/contrast.test.ts): it takes the button's text colour until the pointer leaves.
+   Only with a real pointer, so a tap on a phone does not leave it changed. */
+@media (hover: hover) {
+  :is(button, a):hover:not(:disabled) .phrasePunct {
+    color: inherit;
+  }
+}

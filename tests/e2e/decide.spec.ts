@@ -204,7 +204,7 @@ test("AC-31: Sorprendimi keeps the filters, does not repeat within a round and n
       expect(meta).toMatch(/Facilissima|Facile/);
     }
     if (only) break;
-    await Promise.all([page.waitForResponse((r) => r.url().endsWith("/recipe-search")), page.getByRole("button", { name: /Sorprendimi/ }).click()]);
+    await Promise.all([page.waitForResponse((r) => r.url().endsWith("/recipe-search")), page.getByRole("button", { name: "Non lo so, sorprendimi" }).click()]);
     await expect(page.getByRole("heading", { name: /Sorpresa!/ })).toBeVisible();
   }
   expect(rounds + Number(await onlyOnes.isVisible())).toBeGreaterThan(0);

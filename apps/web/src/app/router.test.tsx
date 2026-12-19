@@ -51,6 +51,14 @@ describe("routing (AC-02)", () => {
     expect(await screen.findByText("Le dispense sono per chi ha un account")).toBeInTheDocument();
   });
 
+  it("starts the phone's bottom bar labels with «Boh,», read as plain words (issue #35)", async () => {
+    renderAt("/dispense");
+    const bar = await screen.findByRole("navigation", { name: "Principale (mobile)" });
+    const links = within(bar).getAllByRole("link");
+    expect(links.map((l) => l.textContent)).toEqual(["Boh, scopri", "Boh, dispensa", "Boh, lista", "Boh, gruppi"]);
+    expect(within(bar).getByRole("link", { name: "Boh, dispensa" })).toHaveAttribute("aria-current", "page");
+  });
+
   it("labels the demo mode visibly (AC-53)", async () => {
     renderAt("/");
     expect(await screen.findByRole("note")).toHaveTextContent("Modalità demo");
