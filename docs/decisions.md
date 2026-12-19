@@ -2589,3 +2589,108 @@ Il punto di partenza, il lettore e l'abbinamento di oggi:
   frazioni), «un uovo e mezzo», i filetti (unità non ancora letta), «1 noce di cocco» e «2 dadi di
   carne» (l'unità al posto dell'alimento), i pesi dopo il nome («1 confezione di mozzarella da
   125 g») e gli attrezzi con un numero («1 teglia da 24 cm», che non è un ingrediente).
+
+## Catalogo, passo 6: l'abbinatore (19/12/2026, issue #38)
+
+Il passo 6 del §10 di `docs/algoritmi/alimenti.md`: l'abbinatore puro
+(`packages/domain/src/matching/matcher.ts`, versione 1) e `packages/db/src/recipes/resolve.ts` che
+lo chiama. Il catalogo resta quello di oggi: niente alimenti, sinonimi, plurali o varietà nuovi
+(sono il passo 7). Scelte che il documento lasciava aperte, ognuna **decisa su delega della
+proprietaria, 19/12/2026, si può cambiare**:
+
+- **Com'è fatto.** `buildMatcherIndex` riceve il catalogo come dati semplici (alimenti con nome,
+  plurale, genitore, allergeni, «può contenere», varietà; sinonimi con tipo e fonte), `matchLine`
+  legge una riga già letta da `parseIngredientsText`. I passi del §6, in ordine: il nome intero
+  fra i sinonimi (anche senza spazi e apostrofi, e con «di» davanti a vocale scritto «d'», così
+  «olio di oliva» e «olio d'oliva» sono la stessa chiave); il nome senza uno scopo finale («per friggere», «per la
+  spianatoia», solo se la frase intera non è un sinonimo) e senza parole neutre; una varietà
+  dichiarata (§6.3); la ricerca approssimata, che propone soltanto. Poi il controllo degli
+  allergeni (§6.5), che vince su tutto. `resolve.ts` carica alimenti approvati e sinonimi visibili
+  (pubblici più i privati della persona) a ogni chiamata e li passa all'abbinatore.
+- **Livelli.** Un solo alimento da sinonimo o varietà: *alta*, abbinato senza chiedere. Un
+  sinonimo che porta a più alimenti («farina» oggi: 0 e 00): *nessuna*, si chiede con i
+  candidati e nessuno scelto. Ricerca approssimata: *media*, si chiede con il primo candidato
+  proposto. Nulla: riga non riconosciuta, senza domanda. *Certa* è solo la scelta di una persona.
+- **La ricerca approssimata** prende il punteggio migliore fra lettere (distanza con gli scambi)
+  e parole in comune (un refuso ogni cinque lettere, nessuno sotto le cinque), soglia 0,8, al
+  massimo tre candidati. La soglia è fissata sul corpus di sviluppo: passano «zuchine»,
+  «parmiggiano», «pattate»; non passano «pesche» (pesce), «tonno fresco» (tonno sott'olio),
+  «farina di riso» (di mais).
+- **Parole neutre** (§4.1), oltre a quelle del documento: sgocciolato, sbriciolato, caldo, fuso,
+  morbido, ammorbidito, lavato, mondato, pulito, a dadini, a rondelle, a pezzetti. Restano fuori
+  tritato, grattugiato, secco, fresco, intero: cambiano cosa si compra. Le parole tolte vanno nella
+  nota della riga.
+- **Righe che non sono alimenti**: titoli senza due punti («Ingredienti per 4 persone»), «per
+  servire», «per decorare» senza quantità, attrezzi («1 teglia da 24 cm», «carta forno»). Non si
+  abbinano e non chiedono.
+- **Righe doppie** (§6.1): «olio, sale e pepe q.b.» e «sale + pepe» si dividono solo se ogni parte
+  è un alimento del catalogo e la riga non ha una quantità; con una quantità («200 g di pasta e
+  fagioli» con le parti note) si chiede, con le parti come candidati. **L'API non salva ancora le
+  parti**: una riga doppia resta una riga sola, non riconosciuta e senza candidati, come oggi. Il
+  contratto delle ricette non cambia; dividere le righe salvate tocca contratti, modulo e revisione
+  ed è un passo a sé.
+- **Unità che sono alimenti e barattoli.** «1 noce di cocco» e «2 dadi da brodo» sono alimenti
+  (la frase intera è un sinonimo), non un'unità; «2 filetti di acciuga» ha l'unità «filetto» anche
+  se il catalogo delle unità non la conosce; «1 barattolo di ceci» cerca prima «ceci in
+  scatola», «cotti», «lessati» (§5.3). Le quantità rilette così valgono per il corpus; l'API salva
+  la quantità del lettore, come oggi.
+- **Controllo degli allergeni** (§6.5): se le parole della riga (§7.1, certe e «può contenere»)
+  nominano un allergene che il candidato non ha, né certo né come traccia, si chiede sempre, anche
+  per una riga facoltativa, e non si propone nessun candidato; l'API restituisce il candidato
+  scartato fra quelli da scegliere, mai già scelto. Una riga che si dice «senza glutine», «senza
+  lattosio» e simili chiede sempre: solo chi cucina può scegliere l'alimento giusto, e oggi il
+  catalogo non ce l'ha.
+- **`allergensInName` corretta** (§7.1):
+  - **«senza X» non toglie più niente.** «Pasta senza glutine» non riconosciuta porta il glutine.
+    Questo cambia una riga della decisione «Allergie e cibi che non mangi»: una riga non
+    riconosciuta che si dice «senza glutine» non porta più la ricetta a «da controllare» ma a
+    «contiene», come ogni altra parola di allergene. La riga si collega a mano all'alimento senza
+    glutine quando il catalogo lo avrà.
+  - **Falsi allarmi tolti**: «panetto» (il pane è una parola intera: pane, pani, panini,
+    panettone, pangrattato e simili), «noci di burro», «pesche noci», «farina di nocciole» (e di
+    noci, mandorle, pistacchi, legumi e semi: portano il loro allergene, non il glutine), «l'acqua
+    della pasta» e «l'acqua di cottura della pasta».
+  - **Parole composte**: pasta sfoglia, brisée e frolla (latte; la frolla anche uova), pesto
+    (latte, frutta a guscio), focaccia, taralli, friselle, avena (glutine), besciamella (glutine e latte).
+  - **Tracce dalle parole**, con le stesse abitudini del seed: zucchero a velo, lievito per dolci e
+    farina di mais «possono contenere» glutine; pasta e gnocchi uova; cioccolato e cacao latte,
+    frutta a guscio e soia; olio di semi arachidi e soia; dado e brodo sedano (il dado anche
+    glutine e soia); maionese senape; paprika e curry sedano e senape; capperi e olive solfiti.
+    Nelle stanze contano come tracce, non come «contiene».
+  - **Refusi**: una parola di almeno nove lettere a un errore da una parola di allergene, con le
+    stesse prime due lettere («parmiggiano», «prosciuto cotto»; non «panetto»).
+- **Il lettore** (§6.1, senza catalogo): «2/3 uova» e «6/8 foglie di salvia» sono intervalli (il
+  primo numero almeno 2, il secondo più grande, nessuna unità di misura o un'unità al plurale;
+  «2/3 di tazza» e «2/3 kg» restano frazioni); «un uovo e mezzo» è 1,5; «1 confezione di
+  mozzarella da 125 g» è 125 g; «il succo di mezzo limone», «la scorza grattugiata di un'arancia»
+  sono l'agrume con la parte nella nota (`succo`, `scorza grattugiata`), «appena spremuto» nella
+  nota.
+- **Metodo e versione sulle righe** (§6.6): `match_method` è `alias`, `variety` o `fuzzy` per
+  l'abbinatore, `person` per una scelta della persona, vuoto per una riga senza alimento;
+  `matcher_version` è su ogni riga salvata. Una proposta della ricerca approssimata non è un
+  abbinamento: la riga resta non riconosciuta e il metodo vuoto finché la persona non sceglie.
+- **Ancora da fare** (non in questo passo):
+  - i sinonimi sbagliati del §4.3 («latte» → latte intero, «olio di arachidi» → olio di semi)
+    restano: toglierli vuol dire cambiare il seed, che li cancella solo dal passo 7 (§3.5), insieme
+    ai genitori che li sostituiscono;
+  - le varietà: l'abbinatore le legge, ma la colonna e i dati arrivano col catalogo del passo 7;
+  - il modulo delle ricette mostra un menu solo con più di un candidato: la proposta già scelta
+    del §6.7 per una riga con un solo candidato è un cambio dell'interfaccia, da fare a parte;
+  - il reparto viaggia con l'alimento ma l'abbinatore non lo usa.
+- **Gli obiettivi del §9.2 nel test.** Bloccano da subito: domande ≤ 15%, quantità ≥ 97%, zero
+  quantità diventate zero, zero domande mancate, zero errori allergene sulla parte di sviluppo.
+  Precisione ≥ 99% e righe senza chiedere ≥ 85% aspettano il catalogo del passo 7: i 5 errori di
+  precisione rimasti sono tutti i sinonimi del §4.3, e quasi tutte le righe che ancora chiedono o
+  restano non riconosciute aspettano un alimento (38 chiavi in tutto il corpus) o una varietà.
+- **La parte tenuta da parte** si stampa solo come totali, mai riga per riga né per tipo. Ha un
+  errore allergene: non lo si è cercato, per non scrivere una regola su quelle righe; il test
+  impedisce che cresca, e il passo 7 lo misurerà di nuovo.
+
+Prima e dopo (prima: l'abbinamento di oggi, «Catalogo, passo 5»):
+
+| Parte | Righe | Precisione (obiettivo ≥ 99%) | Senza chiedere (≥ 85%) | Domande (≤ 15%) | Domande mancate | Quantità giuste (≥ 97%) | Errori allergene (0) | Zeri (0) |
+|---|---|---|---|---|---|---|---|---|
+| Sviluppo, prima | 294 | 96,1% (171 su 178) | 66,3% | 1,0% | 0 | 91,8% | 14 | 0 |
+| Sviluppo, dopo | 294 | 97,6% (204 su 209) | 79,1% | 6,1% | 0 | 99,7% | 0 | 0 |
+| Tenute da parte, prima | 110 | 100% (59 su 59) | 60,2% | 0% | 0 | 90,9% | 8 | 0 |
+| Tenute da parte, dopo | 110 | 100% (72 su 72) | 73,5% | 7,3% | 0 | 98,2% | 1 | 0 |
