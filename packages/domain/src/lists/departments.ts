@@ -1,10 +1,13 @@
 import type { Department } from "@boh/contracts";
 
 /**
- * Indicative department of each canonical ingredient (spec §15.2). Editorial
- * and editable per row: it is not a map of any real store.
+ * The department map as it was in the code before the seed wrote one on every ingredient
+ * (docs/algoritmi/alimenti.md §10 step 3). Frozen: departments now change in
+ * `packages/db/seed-data/ingredients.json`, never here. It stays one release as the fallback for an
+ * ingredient whose column is still empty, then the fallback goes. The diet check reads it too
+ * (`violatesDiet`): it goes when the reviewed vegetarian and vegan fields replace it (§7.6).
  */
-const GROUPS: Record<Exclude<Department, "altro">, readonly string[]> = {
+const GROUPS: Record<"ortofrutta" | "carne_pesce" | "latticini_uova" | "surgelati" | "dispensa", readonly string[]> = {
   ortofrutta: [
     "pomodoro", "pomodorino", "cipolla", "cipolla-rossa", "scalogno", "aglio", "carota", "sedano", "patata", "zucchina",
     "melanzana", "peperone", "zucca", "fagiolini", "spinaci", "funghi-champignon", "porro", "insalata-lattuga", "rucola",
@@ -38,6 +41,23 @@ const GROUPS: Record<Exclude<Department, "altro">, readonly string[]> = {
 const BY_KEY = new Map<string, Department>();
 for (const [dep, keys] of Object.entries(GROUPS) as Array<[Department, readonly string[]]>) for (const k of keys) BY_KEY.set(k, dep);
 
-export function departmentOf(ingredientKey: string | null | undefined): Department {
+/** Department of an ingredient key in the frozen map above; «altro» when it is not there. */
+export function mapDepartmentOf(ingredientKey: string | null | undefined): Department {
   return (ingredientKey && BY_KEY.get(ingredientKey)) || "altro";
+}
+
+/** What `departmentOf` needs of a catalogue ingredient: its key and its `department` column. */
+export interface DepartmentSource {
+  key: string;
+  /** null = the seed has not written one yet. */
+  department: Department | null;
+}
+
+/**
+ * Where a shopping row is grouped (spec §15.2, alimenti.md §7.3): the ingredient's department
+ * from the database; without one, the frozen map; without an ingredient, «altro».
+ */
+export function departmentOf(ingredient: DepartmentSource | null | undefined): Department {
+  if (!ingredient) return "altro";
+  return ingredient.department ?? mapDepartmentOf(ingredient.key);
 }

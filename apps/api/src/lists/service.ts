@@ -1,5 +1,5 @@
 import type { Category, ItemAuthor, ItemRecipeRef, ListRecipeRef, ListSelection, ProposedItem, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
-import { Department, QuoteRecipeInput } from "@boh/contracts";
+import { QuoteRecipeInput } from "@boh/contracts";
 import { recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
 import { buildListItems, departmentOf, listTotals, type ExistingItem, type RecalculationOp } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
@@ -78,13 +78,17 @@ export async function computeProposal(
   const lineRecipe = new Map<string, ItemRecipeRef>();
   for (const r of evaluation.recipes) for (const l of r.engine.lines) lineRecipe.set(l.lineId, { recipeId: r.recipeId, title: r.title });
   const ingredientIds = [...new Set(evaluation.result.requirements.map((r) => r.ingredient?.id).filter((x): x is string => !!x))];
-  const keys = ingredientIds.length
-    ? await db.select({ id: s.ingredients.id, key: s.ingredients.key }).from(s.ingredients).where(inArray(s.ingredients.id, ingredientIds))
+  // The department written by the seed; the frozen map while the column is empty (alimenti.md §10 step 3).
+  const rows = ingredientIds.length
+    ? await db
+        .select({ id: s.ingredients.id, key: s.ingredients.key, department: s.ingredients.department })
+        .from(s.ingredients)
+        .where(inArray(s.ingredients.id, ingredientIds))
     : [];
-  const keyOf = new Map(keys.map((k) => [k.id, k.key]));
+  const ingredientOf = new Map(rows.map((r) => [r.id, r]));
   const built = buildListItems(
     { requirements: evaluation.result.requirements, purchaseLines: attributedPurchaseLines(evaluation), missingUnresolved: evaluation.result.costs.missingPurchase.unresolved },
-    { lineRecipe, departmentOfIngredient: (id) => departmentOf(id ? keyOf.get(id) : null), hasStore: evaluation.ctx !== null },
+    { lineRecipe, departmentOfIngredient: (id) => departmentOf(id ? ingredientOf.get(id) : null), hasStore: evaluation.ctx !== null },
   );
   return {
     evaluation,
@@ -124,12 +128,6 @@ function authorOf(principalId: string | null, names: HouseNames | null, happened
   return who ? { name: who.name, inHouse: who.inHouse } : { name: null, inHouse: false };
 }
 
-/**
- * The database enum has three departments the shopping contracts do not know yet (alimenti.md §7.3,
- * step 3 of §10): nothing writes them today, and one that shows up reads as «altro».
- */
-const listDepartment = (d: ItemRow["department"]): Department => Department.safeParse(d).data ?? "altro";
-
 export function toItem(r: ItemRow, names: HouseNames | null = null): ShoppingItem {
   return {
     id: r.id,
@@ -137,7 +135,7 @@ export function toItem(r: ItemRow, names: HouseNames | null = null): ShoppingIte
     content: (r.content as ProposedItem | null) ?? null,
     name: r.name,
     quantityText: r.quantityText,
-    department: listDepartment(r.department),
+    department: r.department,
     note: r.note,
     checked: r.checked,
     checkedAt: r.checkedAt?.toISOString() ?? null,

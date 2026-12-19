@@ -4,15 +4,33 @@ import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts
 import { Category } from "./recipes.ts";
 import { PriceAttribution, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
 
-/** Indicative departments (spec §15.2): editable, not a map of the store. */
-export const Department = z.enum(["ortofrutta", "carne_pesce", "latticini_uova", "dispensa", "surgelati", "altro"]);
+/**
+ * Indicative departments (spec §15.2): editable, not a map of the store. Listed in shop order,
+ * which is also the order of a list's groups. Bread, drinks and spices arrived with the catalogue
+ * (docs/algoritmi/alimenti.md §7.3, decision 6): their place in the order is editorial, and
+ * ordering them like one's own supermarket will come later, per person.
+ */
+export const Department = z.enum([
+  "ortofrutta",
+  "pane_forno",
+  "carne_pesce",
+  "latticini_uova",
+  "dispensa",
+  "spezie_condimenti",
+  "bevande",
+  "surgelati",
+  "altro",
+]);
 export type Department = z.infer<typeof Department>;
 
 export const DEPARTMENT_LABELS: Record<Department, string> = {
   ortofrutta: "Ortofrutta",
+  pane_forno: "Pane e forno",
   carne_pesce: "Carne e pesce",
   latticini_uova: "Latticini e uova",
   dispensa: "Dispensa",
+  spezie_condimenti: "Spezie e condimenti",
+  bevande: "Bevande",
   surgelati: "Surgelati",
   altro: "Altro",
 };

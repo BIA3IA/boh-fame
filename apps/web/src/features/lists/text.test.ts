@@ -67,6 +67,16 @@ describe("list text", () => {
     expect(groups.map((g) => g.label)).toEqual(["Ortofrutta", "Dispensa", "Altro"]);
   });
 
+  it("names the three new departments in Italian, in shop order", () => {
+    const groups = groupByDepartment([
+      item({ name: "Vino bianco", department: "bevande" }),
+      item({ name: "Pepe nero", department: "spezie_condimenti" }),
+      spaghetti,
+      item({ name: "Pane casereccio", department: "pane_forno" }),
+    ]);
+    expect(groups.map((g) => g.label)).toEqual(["Pane e forno", "Dispensa", "Spezie e condimenti", "Bevande"]);
+  });
+
   it("copies only what is needed, with ticks and totals", () => {
     const list = {
       name: "Spesa",
