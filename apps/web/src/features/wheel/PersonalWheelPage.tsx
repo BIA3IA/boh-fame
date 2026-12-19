@@ -6,6 +6,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { DietaryBadge } from "../../components/dietary/Dietary.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
+import { Phrase } from "../../components/ui/Logo.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { Loading } from "../../components/ui/Status.tsx";
 import { FortuneWheel } from "../../components/wheel/FortuneWheel.tsx";
@@ -237,7 +238,7 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
           <div className={styles.actions}>
             <Button variant="secondary" onClick={() => fill.mutate()} disabled={full || busy}>
               <Icon as={Sparkles} size={18} />
-              {fill.isPending ? "Cerco…" : "Riempila con qualcosa che potrebbe piacermi"}
+              {fill.isPending ? "Cerco…" : <Phrase text="Non lo so, riempila tu" />}
             </Button>
             {entries.length > 0 ? (
               <button
@@ -258,9 +259,9 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
             {fill.error ? <span className={f.error}>{(fill.error as Error).message}</span> : fillNote}
           </p>
           {account.status === "signed-in" ? (
-            <p className={f.hint}>Come «Sorprendimi»: più spesso quello che ti è piaciuto e i preferiti, tipi di piatto diversi; mai quello che non rifaresti o che non mangi. Quello che hai cucinato oggi, ieri o l'altro ieri arriva solo se le altre idee non bastano.</p>
+            <p className={f.hint}>Come «Non lo so, sorprendimi»: più spesso quello che ti è piaciuto e i preferiti, tipi di piatto diversi; mai quello che non rifaresti o che non mangi. Quello che hai cucinato oggi, ieri o l'altro ieri arriva solo se le altre idee non bastano.</p>
           ) : (
-            <SignInHint>Con un account la riempiamo come «Sorprendimi», dai tuoi gusti: saltiamo le tue allergie e lasciamo per ultimi i piatti appena cucinati. La ruota resta comunque in questo browser.</SignInHint>
+            <SignInHint>Con un account la riempiamo come «Non lo so, sorprendimi», dai tuoi gusti: saltiamo le tue allergie e lasciamo per ultimi i piatti appena cucinati. La ruota resta comunque in questo browser.</SignInHint>
           )}
         </section>
       </div>

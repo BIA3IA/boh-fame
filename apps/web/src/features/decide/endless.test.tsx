@@ -98,10 +98,10 @@ describe("/scegli never runs out", () => {
     const card = screen.getByRole("listitem", { name: "Ricetta 5" });
     expect(within(card).getByRole("list", { name: "Perché te la proponiamo" })).toHaveTextContent("Ti era piaciuta");
     expect(screen.queryByRole("button", { name: "Ricomincia" })).toBeNull();
-    expect(screen.getByRole("button", { name: /Sorprendimi/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Non lo so, sorprendimi" })).toBeEnabled();
 
     // The page after a new round forgets the old round: only the new page is excluded.
-    await user.click(screen.getByRole("button", { name: /Sorprendimi/ }));
+    await user.click(screen.getByRole("button", { name: "Non lo so, sorprendimi" }));
     await vi.waitFor(() => expect(bodies.length).toBe(3));
     expect(bodies[2]).toMatchObject({ exclude: [id(4), id(5), id(1)], onScreen: [id(4), id(5), id(1)] });
     expect(bodies[2]!.shuffle).toMatchObject({ seed: expect.any(String) });
