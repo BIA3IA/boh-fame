@@ -1,0 +1,32 @@
+{
+  "recorded": "2026-12-19",
+  "reader": "parseIngredientsText + sinonimi esatti di packages/db/seed-data/ingredients.json",
+  "parts": {
+    "sviluppo": {
+      "rows": 290,
+      "foodRows": 256,
+      "auto": 177,
+      "autoCorrect": 170,
+      "asks": 2,
+      "foodCorrect": 204,
+      "quantityCorrect": 266,
+      "allergenErrors": 11,
+      "zeroErrors": 0,
+      "notesCorrect": 257,
+      "optionalCorrect": 290
+    },
+    "tenute-da-parte": {
+      "rows": 110,
+      "foodRows": 98,
+      "auto": 59,
+      "autoCorrect": 59,
+      "asks": 0,
+      "foodCorrect": 71,
+      "quantityCorrect": 100,
+      "allergenErrors": 7,
+      "zeroErrors": 0,
+      "notesCorrect": 95,
+      "optionalCorrect": 110
+    }
+  }
+}
