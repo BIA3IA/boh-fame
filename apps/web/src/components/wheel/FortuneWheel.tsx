@@ -110,47 +110,49 @@ export function FortuneWheel({
         <svg className={styles.pointer} viewBox="0 0 40 44" aria-hidden="true">
           <path d="M20 42 L4 6 Q20 -2 36 6 Z" />
         </svg>
-        <svg
-          className={styles.disc}
-          viewBox={`0 0 ${SIZE} ${SIZE}`}
-          aria-hidden="true"
-          style={{
-            transform: `rotate(${rotation}deg)`,
-            transitionDuration: `${spinMs}ms`,
-          }}
-        >
-          <circle cx={R} cy={R} r={R - 1} className={styles.rim} />
-          {count === 0 && <circle cx={R} cy={R} r={R - 8} className={styles.empty} />}
-          {count === 1 && <circle cx={R} cy={R} r={R - 8} className={styles[`fill0`]} />}
-          {count > 1 &&
-            entries.map((entry, i) => (
-              <path
-                key={entry.id}
-                d={slicePath(i * slice, (i + 1) * slice, R - 8)}
-                className={`${styles[`fill${fillIndex(i, count)}`]} ${settledIndex === i ? styles.winnerSlice : ""}`}
-              />
-            ))}
-          {entries.map((entry, i) => {
-            const mid = count === 1 ? 0 : (i + 0.5) * slice;
-            // Labels on the left half are turned the other way round, so no slice reads upside down.
-            const flip = mid > 180;
-            return (
-              <text
-                key={entry.id}
-                className={`${styles.label} ${styles[`text${fillIndex(i, count)}`]}`}
-                transform={`rotate(${flip ? mid + 90 : mid - 90} ${R} ${R})`}
-                x={flip ? R - LABEL_OUTER : R + LABEL_OUTER}
-                y={R}
-                fontSize={fontSize}
-                textAnchor={flip ? "start" : "end"}
-                dominantBaseline="middle"
-              >
-                {shorten(entry.label, maxChars)}
-              </text>
-            );
-          })}
-          <circle cx={R} cy={R} r={30} className={styles.hub} />
-          <circle cx={R} cy={R} r={10} className={styles.hubDot} />
+        {/* The group turns, not the <svg>: a turned box pokes out at its corners (√2 wider at
+            45°) and widens a phone's page, while the svg clips what turns inside it. */}
+        <svg className={styles.disc} viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true">
+          <g
+            className={styles.rotor}
+            style={{
+              transform: `rotate(${rotation}deg)`,
+              transitionDuration: `${spinMs}ms`,
+            }}
+          >
+            <circle cx={R} cy={R} r={R - 1} className={styles.rim} />
+            {count === 0 && <circle cx={R} cy={R} r={R - 8} className={styles.empty} />}
+            {count === 1 && <circle cx={R} cy={R} r={R - 8} className={styles[`fill0`]} />}
+            {count > 1 &&
+              entries.map((entry, i) => (
+                <path
+                  key={entry.id}
+                  d={slicePath(i * slice, (i + 1) * slice, R - 8)}
+                  className={`${styles[`fill${fillIndex(i, count)}`]} ${settledIndex === i ? styles.winnerSlice : ""}`}
+                />
+              ))}
+            {entries.map((entry, i) => {
+              const mid = count === 1 ? 0 : (i + 0.5) * slice;
+              // Labels on the left half are turned the other way round, so no slice reads upside down.
+              const flip = mid > 180;
+              return (
+                <text
+                  key={entry.id}
+                  className={`${styles.label} ${styles[`text${fillIndex(i, count)}`]}`}
+                  transform={`rotate(${flip ? mid + 90 : mid - 90} ${R} ${R})`}
+                  x={flip ? R - LABEL_OUTER : R + LABEL_OUTER}
+                  y={R}
+                  fontSize={fontSize}
+                  textAnchor={flip ? "start" : "end"}
+                  dominantBaseline="middle"
+                >
+                  {shorten(entry.label, maxChars)}
+                </text>
+              );
+            })}
+            <circle cx={R} cy={R} r={30} className={styles.hub} />
+            <circle cx={R} cy={R} r={10} className={styles.hubDot} />
+          </g>
         </svg>
       </div>
 

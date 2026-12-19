@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { RecipeInputParsed } from "@boh/contracts";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import type { Tx } from "../client.ts";
+import { loadEffectiveIngredients } from "../ingredients.ts";
 import * as s from "../schema.ts";
 import { resolveIngredientLines } from "./resolve.ts";
 
@@ -27,6 +28,11 @@ export interface SaveVersionArgs {
   input: RecipeInputParsed;
   /** Owner scope for private aliases; null for the public catalog. */
   principalId: string | null;
+  /**
+   * The revision is readable by everyone (imports, own recipes with «Privata» off): its lines use
+   * public approved ingredients only, never the author's private or pending ones (alimenti.md §3.4).
+   */
+  publicRecipe?: boolean;
   author?: string | null;
   imageUrl?: string | null;
   imageAlt?: string | null;
@@ -41,11 +47,15 @@ export interface SaveVersionArgs {
  */
 export async function saveRecipeVersion(tx: Tx, args: SaveVersionArgs): Promise<string> {
   const { input } = args;
-  const resolutions = await resolveIngredientLines(tx, input.ingredients, args.principalId);
-  const chosenIds = [...new Set(input.ingredients.map((l) => l.ingredientId).filter((v): v is string => v !== null))];
-  const known = chosenIds.length
-    ? new Set((await tx.select({ id: s.ingredients.id }).from(s.ingredients).where(inArray(s.ingredients.id, chosenIds))).map((r) => r.id))
-    : new Set<string>();
+  const ingredientsOf = args.publicRecipe ? null : args.principalId;
+  const resolutions = await resolveIngredientLines(tx, input.ingredients, args.principalId, { publicRecipe: args.publicRecipe ?? false });
+  // A chosen ingredient is stored as what it reads as: a merged one as its target. Someone
+  // else's private one, or a broken redirect, counts as not chosen (alimenti.md §3.4, §3.6).
+  const chosen = await loadEffectiveIngredients(
+    tx,
+    input.ingredients.map((l) => l.ingredientId).filter((v): v is string => v !== null),
+    ingredientsOf,
+  );
 
   const [version] = await tx
     .insert(s.recipeVersions)
@@ -77,17 +87,17 @@ export async function saveRecipeVersion(tx: Tx, args: SaveVersionArgs): Promise<
   await tx.insert(s.recipeIngredients).values(
     input.ingredients.map((l, position) => {
       const r = resolutions[position]!;
-      const chosen = l.ingredientId !== null && known.has(l.ingredientId) ? l.ingredientId : null;
+      const choice = l.ingredientId !== null ? (chosen.get(l.ingredientId)?.id ?? null) : null;
       return {
         recipeVersionId: versionId,
         position,
         section: l.section,
         rawText: l.rawText,
         name: l.name,
-        ingredientId: chosen ?? r.ingredient?.id ?? null,
-        resolutionStatus: chosen ? ("confirmed" as const) : r.status,
+        ingredientId: choice ?? r.ingredient?.id ?? null,
+        resolutionStatus: choice ? ("confirmed" as const) : r.status,
         // How the row reached its ingredient and which matcher read it (alimenti.md §6.6).
-        matchMethod: chosen ? ("person" as const) : r.method,
+        matchMethod: choice ? ("person" as const) : r.method,
         matcherVersion: r.matcherVersion,
         quantityKind: l.quantityKind,
         quantityMin: l.quantityMin,

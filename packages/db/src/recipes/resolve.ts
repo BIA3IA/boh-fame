@@ -12,17 +12,26 @@ import {
 import type { IngredientResolution } from "@boh/contracts";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import type { Database, Tx } from "../client.ts";
+import { effectiveIngredients, ingredientUsableBy } from "../ingredients.ts";
 import * as s from "../schema.ts";
+
+export interface ResolveOptions {
+  /**
+   * A public recipe uses only public approved ingredients (alimenti.md §3.4), even when its
+   * author's private aliases find the line: those still point at public ones only.
+   */
+  publicRecipe?: boolean;
+}
 
 /**
  * The catalogue snapshot the matcher reads (docs/algoritmi/alimenti.md §6): the
- * approved ingredients, public or the person's own, never merged ones (their
- * aliases move to the one that stays, §3.6); the approved public aliases, plus
- * the private ones of the person the lines are read for, never anyone else's.
+ * ingredients the lines may use, as alimenti.md §3.4 says (public approved ones,
+ * plus the person's own approved or pending ones, never merged ones; for a public
+ * recipe public approved ones only), and the approved aliases, public or the
+ * person's own. An alias of a merged ingredient finds the one it was merged into (§3.6).
  */
-export async function loadMatcherCatalog(db: Database | Tx, principalId: string | null): Promise<MatcherCatalog> {
-  const visible = (owner: typeof s.ingredients.ownerPrincipalId | typeof s.ingredientAliases.ownerPrincipalId) =>
-    principalId ? or(isNull(owner), eq(owner, principalId)) : isNull(owner);
+export async function loadMatcherCatalog(db: Database | Tx, principalId: string | null, options: ResolveOptions = {}): Promise<MatcherCatalog> {
+  const ingredientsOf = options.publicRecipe ? null : principalId;
   const ingredients = await db
     .select({
       id: s.ingredients.id,
@@ -34,11 +43,18 @@ export async function loadMatcherCatalog(db: Database | Tx, principalId: string 
       department: s.ingredients.department,
     })
     .from(s.ingredients)
-    .where(and(eq(s.ingredients.status, "approved"), isNull(s.ingredients.mergedIntoId), visible(s.ingredients.ownerPrincipalId)));
+    .where(ingredientUsableBy(ingredientsOf));
+  const eff = effectiveIngredients(ingredientsOf);
   const aliases = await db
-    .select({ alias: s.ingredientAliases.aliasNormalized, ingredientId: s.ingredientAliases.ingredientId, kind: s.ingredientAliases.kind, source: s.ingredientAliases.source })
+    .select({ alias: s.ingredientAliases.aliasNormalized, ingredientId: eff.id, kind: s.ingredientAliases.kind, source: s.ingredientAliases.source })
     .from(s.ingredientAliases)
-    .where(and(eq(s.ingredientAliases.status, "approved"), visible(s.ingredientAliases.ownerPrincipalId)));
+    .innerJoin(eff, eq(eff.sourceId, s.ingredientAliases.ingredientId))
+    .where(
+      and(
+        eq(s.ingredientAliases.status, "approved"),
+        principalId ? or(isNull(s.ingredientAliases.ownerPrincipalId), eq(s.ingredientAliases.ownerPrincipalId, principalId)) : isNull(s.ingredientAliases.ownerPrincipalId),
+      ),
+    );
   // Aliases of ingredients outside the snapshot are dropped by the index.
   return { ingredients, aliases };
 }
@@ -70,9 +86,14 @@ function toResolution(index: MatcherIndex, name: string, m: LineMatch): LineReso
 }
 
 /** Lines with their text: the words of the whole line count for allergens (§7.1), the quantity for splits. */
-export async function resolveIngredientLines(db: Database | Tx, lines: readonly LineInput[], principalId: string | null): Promise<LineResolution[]> {
+export async function resolveIngredientLines(
+  db: Database | Tx,
+  lines: readonly LineInput[],
+  principalId: string | null,
+  options: ResolveOptions = {},
+): Promise<LineResolution[]> {
   if (lines.length === 0) return [];
-  const index = buildMatcherIndex(await loadMatcherCatalog(db, principalId));
+  const index = buildMatcherIndex(await loadMatcherCatalog(db, principalId, options));
   return lines.map((l) => toResolution(index, l.name, matchLine(index, l)));
 }
 
@@ -82,30 +103,45 @@ export async function resolveIngredientLines(db: Database | Tx, lines: readonly 
  * confirmed by a person); several stay "unresolved" with their candidates; an
  * approximate match is only proposed, never approved here.
  */
-export async function resolveIngredientNames(db: Database | Tx, names: string[], principalId: string | null): Promise<IngredientResolution[]> {
+export async function resolveIngredientNames(
+  db: Database | Tx,
+  names: string[],
+  principalId: string | null,
+  options: ResolveOptions = {},
+): Promise<IngredientResolution[]> {
   const lines = names.map(
     (name): LineInput => ({
       rawText: name, name, quantityKind: "unspecified", quantityMin: null, quantityMax: null, unit: null, unitText: null, preparationNote: null, optional: false,
     }),
   );
-  return (await resolveIngredientLines(db, lines, principalId)).map(({ name, status, ingredient, candidates }) => ({ name, status, ingredient, candidates }));
+  return (await resolveIngredientLines(db, lines, principalId, options)).map(({ name, status, ingredient, candidates }) => ({ name, status, ingredient, candidates }));
 }
 
-/** Prefix search for the ingredient picker, over canonical names and public aliases. */
-export async function suggestIngredients(db: Database, q: string, limit = 10): Promise<Array<{ id: string; name: string }>> {
+/**
+ * Prefix search for the ingredient picker, over canonical names and public aliases.
+ * A merged name finds the ingredient it went into; private and pending ones only
+ * their owner's (alimenti.md §3.4, §3.6).
+ */
+export async function suggestIngredients(db: Database, q: string, principalId: string | null = null, limit = 10): Promise<Array<{ id: string; name: string }>> {
   const key = normalizeIngredientName(q);
   if (key.length < 2) return [];
   const prefix = `${key.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const word = `% ${prefix}`;
-  const rows = await db.execute<{ id: string; name: string }>(sql`
-    select i.id, i.canonical_name as name
-    from ingredients i
-    where lower(i.canonical_name) like ${prefix}
+  const eff = effectiveIngredients(principalId);
+  return db
+    .select({ id: eff.id, name: eff.canonicalName })
+    .from(eff)
+    .where(
+      // A private name merged into a public ingredient is searched only by its owner: anyone else
+      // finding the target through it would learn that name exists.
+      sql`(${eff.sourceOwnerId} is null or ${eff.sourceOwnerId} = ${principalId})
+       and (lower(${eff.sourceName}) like ${prefix}
        or exists (
-         select 1 from ingredient_aliases a
-         where a.ingredient_id = i.id and a.status = 'approved' and a.owner_principal_id is null
-           and (a.alias_normalized like ${prefix} or a.alias_normalized like ${word}))
-    order by (lower(i.canonical_name) like ${prefix}) desc, i.canonical_name
-    limit ${limit}`);
-  return [...rows];
+         select 1 from ${s.ingredientAliases} a
+         where a.ingredient_id = ${eff.sourceId} and a.status = 'approved' and a.owner_principal_id is null
+           and (a.alias_normalized like ${prefix} or a.alias_normalized like ${word})))`,
+    )
+    .groupBy(eff.id, eff.canonicalName)
+    .orderBy(sql`(lower(${eff.canonicalName}) like ${prefix}) desc`, eff.canonicalName)
+    .limit(limit);
 }

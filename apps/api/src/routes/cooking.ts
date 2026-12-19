@@ -11,7 +11,7 @@ import {
   type CookingTimer,
   type Quantity,
 } from "@boh/contracts";
-import { schema as s, type Database, type Tx } from "@boh/db";
+import { loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
@@ -164,11 +164,11 @@ export const cookingRoutes = new Hono<AppEnv>()
       let eventId: string | null = null;
       if (body.consumption) {
         const { pantryId, adjustments } = body.consumption;
-        const names = adjustments.length
-          ? await tx.select({ id: s.ingredients.id, name: s.ingredients.canonicalName }).from(s.ingredients).where(inArray(s.ingredients.id, adjustments.map((a) => a.ingredientId)))
-          : [];
-        if (names.length !== new Set(adjustments.map((a) => a.ingredientId)).size) throw new AppError(422, "VALIDATION_FAILED", "Un ingrediente non esiste.");
-        const nameOf = new Map(names.map((n) => [n.id, n.name]));
+        // Names as the cook sees them: a merged ingredient by its target's name, someone else's
+        // private one as missing (alimenti.md §3.4, §3.6).
+        const names = await loadEffectiveIngredients(tx, adjustments.map((a) => a.ingredientId), session.principalId);
+        if (adjustments.some((a) => !names.has(a.ingredientId))) throw new AppError(422, "VALIDATION_FAILED", "Un ingrediente non esiste.");
+        const nameOf = new Map([...names].map(([id, i]) => [id, i.canonicalName]));
         let notSubtracted: StoredConsumption["notSubtracted"] = [];
         if (adjustments.length) {
           const applied = await applyInventoryEvent(tx, session.principalId, pantryId, { operationId: `cook:${body.operationId}`, type: "consumption", adjustments });

@@ -25,7 +25,10 @@ export const WheelFillItem = z.object({
   slug: z.string(),
   title: z.string(),
   category: Category.nullable(),
-  /** Sorprendimi's reason for it («Ti era piaciuta», «Tra i tuoi preferiti»…), null when none. */
+  /**
+   * Sorprendimi's reason for it («Ti era piaciuta», «Tra i tuoi preferiti», and for guests too
+   * «Veloce per un pranzo in settimana»…), null when none.
+   */
   reason: z.string().nullable(),
   /** "unverified" means «da controllare» against the person's allergies; never "incompatible". */
   dietary: DietaryCheck.nullable(),

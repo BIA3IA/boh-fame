@@ -57,3 +57,25 @@ test("own recipe: private by default; create, find, open, scale; invisible to an
   await expect(otherPage.getByRole("heading", { name: "Pagina non trovata" })).toBeVisible();
   await other.close();
 });
+
+test("changing the servings keeps the page where it is", async ({ page }) => {
+  // A phone, so the stepper sits below the fold and the page has room to jump.
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto("/ricette?q=spaghetti");
+  await page.getByRole("link", { name: "Spaghetti aglio, olio e peperoncino" }).click();
+  const more = page.getByLabel("Più persone");
+  await more.scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollBy(0, 120));
+  const before = await page.evaluate(() => window.scrollY);
+  expect(before).toBeGreaterThan(200);
+  await more.click();
+  await expect(page).toHaveURL(/dosi=/);
+  await expect(page.getByText(/^Dosi adattate da/)).toBeVisible();
+  // React Router scrolls to the top on every URL change unless told not to.
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThan(40);
+  await page.getByLabel("Meno persone").click();
+  await expect(page).not.toHaveURL(/dosi=/);
+  // The URL changes before React commits: wait for what the page renders.
+  await expect(page.getByText(/^Dosi adattate da/)).toBeHidden();
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThan(40);
+});
