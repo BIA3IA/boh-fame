@@ -1,5 +1,6 @@
 import { Dices, RefreshCw } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
+import { Phrase } from "../../components/ui/Logo.tsx";
 import type { RecipeSearchRequest, RecipeSearchResponse, SearchResult } from "@boh/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -83,7 +84,7 @@ function Relaxations({ ctx, presets, update, setPresets }: {
   };
   const extras = ctx.maxExtras ?? (presets.has("svuota-frigo") ? 2 : null);
   const options: Array<{ label: string; run: () => void }> = [];
-  if (ctx.maxMinutes) options.push({ label: `Togli il limite di ${ctx.maxMinutes} minuti`, run: () => update({ maxMinutes: null }) });
+  if (ctx.maxMinutes) options.push({ label: `Togli il limite di ${ctx.maxMinutes} ${ctx.maxMinutes === 1 ? "minuto" : "minuti"}`, run: () => update({ maxMinutes: null }) });
   if (presets.has("zero-sbatti")) options.push({ label: "Togli «Zero sbatti»", run: () => without("zero-sbatti") });
   if (extras !== null && extras < 10)
     options.push({
@@ -97,7 +98,15 @@ function Relaxations({ ctx, presets, update, setPresets }: {
   }
   return (
     <Empty title="Nessuna ricetta rispetta tutti i vincoli" art="search">
-      <p>Non allarghiamo i filtri da soli. Se vuoi, scegli tu cosa cambiare:</p>
+      {/* «I mean,» as on «Com'è andata?»: the app hands the choice back (issue #35), only when
+          there is something to choose; the colon leads into the buttons. */}
+      {options.length > 0 ? (
+        <p>
+          I filtri non li allarghiamo da soli. <Phrase text="I mean, scegli tu cosa cambiare:" />
+        </p>
+      ) : (
+        <p>I filtri non li allarghiamo da soli, e qui non c'è un limite da togliere.</p>
+      )}
       {options.length > 0 ? (
         <div className={styles.relax}>
           {options.map((o) => (
@@ -233,7 +242,8 @@ export function DecidePage() {
               <Icon as={RefreshCw} /> Altre idee
             </Button>
             <Button variant="secondary" onClick={surprise} disabled={search.isFetching}>
-              <Icon as={Dices} /> Sorprendimi
+              {/* «Non lo so,» marks the action that lets the app choose for you (issue #35). */}
+              <Icon as={Dices} /> <Phrase text="Non lo so, sorprendimi" />
             </Button>
           </div>
         ) : null}
