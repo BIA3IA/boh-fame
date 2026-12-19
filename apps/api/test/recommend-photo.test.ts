@@ -1,6 +1,6 @@
-import type { Category, CookFeedback, Occasion, RecipeDetail, RecipeList, RecipeSearchResponse, TodayRecommendations, WheelFillResponse } from "@boh/contracts";
+import type { Category, CookFeedback, Occasion, RecipeDetail, RecipeList, RecipeSearchResponse, RecipeStatus, TodayRecommendations, WheelFillResponse } from "@boh/contracts";
 import { schema as s } from "@boh/db";
-import { justCooked, pickSurprise, picksForToday, planWheelFill, splitByDietary, splitQueued, surpriseWeight, tasteProfile, tasteReason, zonedDate, type CompatibilityStatus, type CookedEntry, type TasteProfile } from "@boh/domain";
+import { justCooked, parseIngredientsText, parseStepsText, pickSurprise, picksForToday, planWheelFill, splitByDietary, splitQueued, surpriseWeight, tasteProfile, tasteReason, zonedDate, type CompatibilityStatus, type CookedEntry, type TasteProfile } from "@boh/domain";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, createTestContext } from "./harness.ts";
@@ -29,7 +29,7 @@ interface Cand {
   occasions: Occasion[];
   produce: Array<{ months: number[] }>;
   dietary: CompatibilityStatus | null;
-  ready: boolean;
+  status: RecipeStatus;
 }
 
 /** The catalogue as `c` sees it, with what the engine reads of each recipe. */
@@ -39,7 +39,7 @@ async function catalogue(c: Client): Promise<Cand[]> {
   const out: Cand[] = [];
   for (const r of list.items) {
     const detail = (await c.req("GET", `/recipes/${r.id}`)).json as RecipeDetail;
-    out.push({ id: r.id, versionId: detail.currentVersion.id, category: r.categories[0] ?? null, occasions: detail.occasions, produce: [], dietary: r.dietary?.status ?? null, ready: r.status === "ready" });
+    out.push({ id: r.id, versionId: detail.currentVersion.id, category: r.categories[0] ?? null, occasions: detail.occasions, produce: [], dietary: r.dietary?.status ?? null, status: r.status });
   }
   // Seasonal produce of the required lines, read like the home does.
   const lines = await ctx.db
@@ -78,9 +78,6 @@ async function surprisePool(c: Client, cat: readonly Cand[]): Promise<Cand[]> {
   expect(all.results.length).toBe(all.roundSize);
   return all.results.map((r) => cat.find((x) => x.id === r.recipe.id)!);
 }
-
-/** The home proposes only ready recipes (its own query): the others never reach the engine. */
-const ready = (cat: readonly Cand[]) => cat.filter((x) => x.ready);
 
 /** Runs `body` at the instant `at`, then puts the clock back even if an assertion fails. */
 async function at(when: Date, body: () => Promise<void>) {
@@ -129,7 +126,7 @@ describe("fotografia API: the routes give what the domain gives", () => {
     for (const day of [new Date("2026-12-18T19:00:00Z"), new Date("2026-12-28T08:00:00Z"), new Date("2027-07-10T12:00:00Z")]) {
       await at(day, async () => {
         const got = (await guest.req("GET", "/recommendations/today?limit=9")).json as TodayRecommendations;
-        const want = picksForToday(ready(cat), zonedDate(day), `today:${zonedDate(day)}`, 9, null);
+        const want = picksForToday(cat, zonedDate(day), `today:${zonedDate(day)}`, 9, null);
         expect(got.picks.map((p) => [p.recipe.id, p.reason])).toEqual(want.map((p) => [p.candidate.id, p.reason]));
       });
     }
@@ -148,10 +145,26 @@ describe("fotografia API: the routes give what the domain gives", () => {
   it("an account with allergies and a history: the same, with its taste, its seed and its filter", async () => {
     const { c, principalId } = await account();
     expect((await c.req("PUT", "/me/dietary", { allergens: ["latte"] })).status).toBe(200);
+    // An own draft for Christmas: in the catalogue, with its status, but never proposed (filter 2).
+    const draft = await c.req("POST", "/recipes", {
+      title: "Bozza della vigilia",
+      description: null,
+      yield: { raw: "2 persone", kind: "servings", value: "2" },
+      times: { prepMinutes: 5, cookMinutes: 10, restMinutes: null, activeMinutes: null, totalMinutes: 15, totalIsDerived: false },
+      difficulty: "easy",
+      categories: ["primi"],
+      occasions: ["natale"],
+      attributes: [],
+      ingredients: parseIngredientsText("200 g di spaghetti\nsale q.b."),
+      steps: parseStepsText("Cuocete la pasta."),
+    });
+    expect(draft.status).toBe(201);
+    await ctx.db.update(s.recipes).set({ status: "draft" }).where(eq(s.recipes.id, (draft.json as RecipeDetail).id));
     const cat = await catalogue(c);
+    expect(cat.find((x) => x.id === (draft.json as RecipeDetail).id)?.status).toBe("draft");
     // The filter has something to do: dishes with milk, and some that can't be checked.
     expect(cat.some((x) => x.dietary === "incompatible")).toBe(true);
-    const safe = cat.filter((x) => x.dietary !== "incompatible" && x.dietary !== "unverified");
+    const safe = cat.filter((x) => x.status === "ready" && x.dietary !== "incompatible" && x.dietary !== "unverified");
     const [liked, meh, never, fav, recent] = safe;
 
     const cooked = [
@@ -169,7 +182,7 @@ describe("fotografia API: the routes give what the domain gives", () => {
       await at(day, async () => {
         const got = (await c.req("GET", "/recommendations/today?limit=9")).json as TodayRecommendations;
         expect(got.personal).toBe(true);
-        const want = picksForToday(splitByDietary(ready(cat), (x) => x.dietary).propose, zonedDate(day), `today:${zonedDate(day)}:${principalId}`, 9, tasteProfile(cooked, [fav!.id], day));
+        const want = picksForToday(splitByDietary(cat, (x) => x.dietary).propose, zonedDate(day), `today:${zonedDate(day)}:${principalId}`, 9, tasteProfile(cooked, [fav!.id], day));
         expect(got.picks.map((p) => [p.recipe.id, p.reason])).toEqual(want.map((p) => [p.candidate.id, p.reason]));
       });
     }

@@ -65,6 +65,10 @@ Dal 19/12/2026 «appena cucinata» va in coda ovunque (§11, passo 4, decisione 
 `docs/decisions.md`, «Appena cucinata in coda»): quello che la tabella dice del ×0,15 e
 dell'esclusione dalla ruota descrive il prima.
 
+Dal 19/12/2026 solo le ricette pronte escono anche in Sorprendimi, in «Altre idee», nella ruota e
+nelle stanze (§4, filtro 2; §11, passo 4; `docs/decisions.md`, «Solo ricette pronte, ovunque»):
+l'ultimo dei quattro punti qui sotto descrive il prima.
+
 Quattro cose da sapere prima di unificare:
 
 - **La home della PR #37 non passa ancora dal filtro delle allergie** della PR #46: sono due PR
@@ -132,7 +136,7 @@ Nell'ordine:
 | # | Filtro | Cosa toglie | Note |
 | --- | --- | --- | --- |
 | 1 | **Visibilità** | Le ricette che chi guarda non può aprire | Pubbliche e proprie; in una stanza quelle visibili all'host e quelle condivise; in casa quelle dei membri condivise con la casa (`condivisione.md` §4). Un id estraneo risponde 404. |
-| 2 | **Pronta** | Le ricette non pronte (bozze, da rivedere, archiviate) | Una ricetta da rivedere non è un'idea per stasera. Oggi lo fa solo la home della PR #37: diventa uguale ovunque (§11). |
+| 2 | **Pronta** | Le ricette non pronte (bozze, da rivedere, archiviate) | Una ricetta da rivedere non è un'idea per stasera. Uguale ovunque dal 19/12/2026, anche per le proprie: `readyOnly` in `gate.ts` (§11). Prima lo faceva solo la home. |
 | 3 | **Allergie, cibi che non mangi, dieta** (#24) | Ogni ricetta che *contiene* qualcosa che qualcuno a tavola non può mangiare | Unione dei vincoli di chi è a tavola, ospiti a tavola compresi (`condivisione.md` §7.1, §7.3); la dieta (vegetariano, vegano) nelle stanze come oggi, e nelle case. Un solo controllo, quello della PR #46 (`splitByDietary` sopra la compatibilità delle stanze). Le parole della riga possono aggiungere un allergene, mai toglierlo (`alimenti.md` §7.1). |
 | 4 | **«Non rifarei»** | Una ricetta che qualcuno a tavola ha segnato «non rifarei» (l'ultimo giudizio) | È il veto. Nelle stanze vale solo per chi ha acceso «Usa i miei gusti» (§6). In «Altre idee» resta, perché lì si segue l'ordinamento dei filtri (decisione «Sorprendimi personale e senza fine»). |
 | 5 | **Tempo** | Le ricette più lunghe del tempo scelto | Un tempo sconosciuto non passa un limite rigido (spec §7.5): la ricetta resta fuori, come oggi. |
@@ -563,7 +567,7 @@ Un passo alla volta, ognuno con la sua PR:
 3. **Allergie nella home.** Quando le PR #37 e #46 sono entrate, la home passa dal filtro unico.
 4. **Cambi di comportamento**, uno per PR, ognuno con la sua voce in `docs/decisions.md`:
    - appena cucinata in coda (decisione 3), fatto il 19/12/2026;
-   - solo ricette pronte anche in Sorprendimi, ruota e stanze (§4, filtro 2);
+   - solo ricette pronte anche in Sorprendimi, ruota e stanze (§4, filtro 2), fatto il 19/12/2026;
    - pasto e ora (decisione 5);
    - quota di mai provate (decisione 8);
    - le stanze passano dal motore, senza il limite di 200 ricette.
@@ -645,7 +649,7 @@ Tutto in `packages/domain/src/recommend/`, puro: niente React, ORM o client HTTP
 | File | Contenuto | Da dove viene |
 | --- | --- | --- |
 | `context.ts` | `RecommendContext`: `day` (YYYY-MM-DD, Roma), `meal`, `weekday`, `table` (le persone a tavola con i loro profili), `servings` (le porzioni), `saving` (Risparmio), `count`, `seed`, `history` | nuovo |
-| `gate.ts` | filtri rigidi: `splitByDietary`, veto, regole del pasto, già presenti; restituisce `{ propose, queued, toCheck, excluded }` | `dietary/gate.ts` (PR #46), il filtro della ruota |
+| `gate.ts` | filtri rigidi: `readyOnly` (solo pronte), `splitByDietary`, veto, regole del pasto, già presenti; restituisce `{ propose, queued, toCheck, excluded }` | `dietary/gate.ts` (PR #46), il filtro della ruota |
 | `taste.ts` | `tasteProfile`, `CookedEntry`, i pesi dei gusti | `search/taste.ts` |
 | `factors.ts` | un fattore per segnale, ognuno `(candidata, contesto) → { value, reason? }` | `recommend.ts` della PR #37 (`occasionsOn`, `easterSunday`, `recipeSeason`) |
 | `group.ts` | `combinePersonal(values: number[])` | nuovo |
@@ -656,6 +660,8 @@ Tutto in `packages/domain/src/recommend/`, puro: niente React, ORM o client HTTP
 ```ts
 export interface RecommendCandidate {
   id: string;
+  /** Solo "ready" entra (filtro 2, `readyOnly`). */
+  status: RecipeStatus;
   /** Tutte le categorie: il fattore del pasto prende la più adatta, la varietà la principale. */
   categories: readonly Category[];
   occasions: readonly Occasion[];
