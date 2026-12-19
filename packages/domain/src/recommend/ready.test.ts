@@ -61,6 +61,8 @@ describe("the home (picksForToday)", () => {
   const cand = (id: string, status: RecipeStatus, over: Partial<RecommendCandidate> = {}): RecommendCandidate => ({
     id,
     category: "primi",
+    categories: [],
+    totalMinutes: null,
     occasions: [],
     produce: [],
     status,
@@ -97,7 +99,7 @@ describe("the home (picksForToday)", () => {
 });
 
 describe("the wheel (planWheelFill)", () => {
-  const cand = (id: string, status: RecipeStatus, dietary: WheelFillCandidate["dietary"] = null): WheelFillCandidate => ({ id, category: null, dietary, status });
+  const cand = (id: string, status: RecipeStatus, dietary: WheelFillCandidate["dietary"] = null): WheelFillCandidate => ({ id, category: null, categories: [], totalMinutes: null, dietary, status });
 
   it("never brings one, safe or to check, even when the wheel has empty places", () => {
     const candidates = [cand("a", "ready"), cand("b", "ready", "unverified"), ...NOT_READY.flatMap((s) => [cand(`safe-${s}`, s), cand(`check-${s}`, s, "unverified")])];
@@ -107,7 +109,7 @@ describe("the wheel (planWheelFill)", () => {
       NOW,
     );
     for (const t of [null, taste]) {
-      const picks = planWheelFill(candidates, 12, "wheel", { taste: t });
+      const picks = planWheelFill(candidates, 12, "wheel", { taste: t, meal: { meal: "cena", day: DAY } });
       expect(picks.map((p) => [p.candidate.id, p.toCheck])).toEqual([
         ["a", false],
         ["b", true],

@@ -2484,3 +2484,105 @@ proprietaria con una schermata del risotto al pomodoro).
   testo dei passaggi di quelle versioni senza crearne una nuova. È una correzione della nostra
   importazione, non una modifica di qualcuno; il testo originale resta nell'`extracted` della
   bozza finché la bozza esiste. L'impronta della versione (`content_hash`) non si ricalcola.
+
+## Pasto e ora (19/12/2026, issue #39)
+
+Terzo cambio di comportamento del passo 4 di [algoritmi/consigli.md](algoritmi/consigli.md) §11:
+la decisione 5 del §12 e il §5.4. Le ricette non hanno un pasto, hanno categorie: un nuovo fattore
+del peso dice quanto la categoria più adatta della ricetta va bene per il pasto chiesto
+(primi, secondi e piatti unici ×1 a pranzo o a cena, antipasti, contorni, aperitivi ×0,6, dolci
+×0,5, colazioni e merende ×0,2; le colonne di colazione e merenda come nella tabella del §5.4), e
+a un **pranzo in un giorno feriale** anche il tempo: più di 60 minuti ×0,6, fino a 30 ×1,2.
+
+- **Dove**: `packages/domain/src/recommend/factors.ts`, accanto a feste e stagione:
+  `MEAL_WEIGHTS`, `MEAL_TIME_WEIGHTS`, `mealFactor`, `nextMainMeal` (il pasto dall'orologio),
+  `mainMealAllDay` (quello della home), `isWorkday`. Sorprendimi e ruota pesano con
+  `surpriseWeightAt` (`surprise.ts`: gusti × pasto) e scelgono la frase con `surpriseReason`
+  (`explain.ts`); la home moltiplica il fattore in `scoreForToday`. Niente `Math.random` né
+  `Date.now()`: le route passano l'orologio `now` che già usavano, e i test lo fissano.
+- **Le pagine**:
+  - **Sorprendimi** (`POST /recipe-search` con `shuffle`) e **ruota** (`POST /wheel-fill`): il
+    prossimo pasto principale dall'ora di Roma, pranzo fino alle 15 e poi cena. Vale **anche per
+    gli ospiti**, che prima avevano l'estrazione uniforme (§5.8: «Pasto e ora», ospiti sì). Il
+    seme non cambia: cambiano i pesi. «Altre idee» e «Forse vanno bene» non cambiano: sono
+    ricerca (decisione 10).
+  - **Home** (`GET /recommendations/today`): pranzo o cena tutto il giorno, senza ora e senza il
+    tempo. Lì il fattore non supera mai 1: trattiene dolci, colazioni, antipasti e contorni, e non
+    parla mai. La home di un ospite è la stessa a ogni ora del giorno (test sulle route).
+  - **Stanze**: non ancora; entrano con il passo «le stanze passano dal motore». **Calendario**:
+    userà il pasto del posto quando ci sarà (#29).
+- **La frase** (§8): «Veloce per un pranzo in settimana» quando il fattore supera 1, cioè una
+  ricetta da pasto principale (o senza categoria) di al massimo 30 minuti a un pranzo feriale.
+  Parla prima di «Qualcosa di diverso da ieri», dopo «Tra i tuoi preferiti» (×1,8) e «Ti era
+  piaciuta» (×2,5); mai su una ricetta appena cucinata, che la coda trattiene. Nella risposta di
+  Sorprendimi ha un `kind` nuovo, `meal` (`SearchReason` in `packages/contracts`); nella ruota è
+  il solito testo. «Per colazione» e «Per merenda» sono già nel codice, ma oggi nessuna pagina
+  chiede colazione o merenda.
+- **Dati**: nessuna migrazione. Il fattore legge tutte le categorie della ricetta (prima le
+  route passavano solo la prima, che resta quella della varietà) e il tempo totale della versione
+  corrente (`total_minutes`, lo stesso della card).
+- **Limiti del peso** (§5, decisione 9): continuano a non scattare. Il peso più basso possibile
+  è circa 0,021 nella home (così così, stessa categoria di ieri, fuori stagione, colazione) e
+  0,036 in Sorprendimi (così così, stessa categoria, colazione a un pranzo feriale, lunga); il
+  più alto resta 20,25 nella home (il pasto lì non spinge mai) e 5,4 in Sorprendimi.
+- *Deciso su delega della proprietaria, 19/12/2026, si può cambiare* (il documento non lo dice,
+  o si contraddice):
+  - **la home usa la colonna «pranzo o cena»**. Il §5.4 e la decisione 5 dicono che la home
+    propone «per il pasto principale»; l'appendice A.2 diceva invece «pasto … 1 nella home». Vale
+    il testo e la decisione: nella home un dolce pesa ×0,5 e una colazione ×0,2, senza il tempo
+    e senza l'ora. L'appendice ora lo dice;
+  - **alle 15:00 è già cena**: «pranzo fino alle 15» vuol dire fino alle 14:59. Dalle 15:00 a
+    mezzanotte cena, da mezzanotte pranzo di quel giorno. L'ora è quella di Roma, ora legale
+    compresa, qualunque sia il fuso del server;
+  - **giorno feriale** («in settimana» nella frase): da lunedì a venerdì, tranne le feste
+    nazionali che cadono in settimana: Capodanno, Epifania, Pasquetta, 25 aprile, 1° maggio,
+    2 giugno, Ferragosto, 4 ottobre (San Francesco, di nuovo festa nazionale dal 2026),
+    Ognissanti, Immacolata, Natale, Santo Stefano. Il sabato no, anche se in italiano è feriale:
+    la frase dice «in settimana». I santi patroni (Sant'Ambrogio a Milano) no: sono locali;
+  - **i confini del tempo**: 30 minuti esatti sono veloci (×1,2), 60 esatti neutri, da 61 ×0,6. Un
+    tempo sconosciuto vale ×1, come ogni dato che manca;
+  - **una categoria che non è nella tabella** non conta, come nessuna categoria: con solo quella
+    il fattore vale 1, con un'altra della tabella vale l'altra;
+  - **colazione e merenda «solo se la persona le sceglie»**: oggi nessuna pagina permette di
+    sceglierle, e questa PR non aggiunge il controllo (servirebbe un selettore nuovo in
+    Sorprendimi e nella ruota). Il motore le sa già trattare: arriveranno con il calendario o con
+    una PR a parte;
+  - **la frase della home quando il pasto trattiene**: un dolce di stagione (1,5 × 0,5 = 0,75)
+    dice ancora «Di stagione», come oggi una preferita «così così» dice «Tra i tuoi preferiti». La
+    frase dice quale fattore ha spinto di più (§8), non che il peso finale superi 1. È la lettura
+    letterale della proprietà 10 del §10.2 («il suo fattore ha spinto la ricetta sopra 1»); l'altra
+    lettura (frase solo con peso finale almeno 1) toglierebbe la frase anche a una colazione di
+    stagione nella home, e cambierebbe le frasi di oggi: se la proprietaria la preferisce, è una PR
+    a parte;
+  - **Sorprendimi tornando da una ricetta**: la stessa pescata dà la stessa pagina allo stesso
+    pasto. Se si torna dopo le 15 (o a mezzanotte) e il browser non ha più la pagina in memoria
+    (5 minuti), le carte possono cambiare: è il pasto che cambia.
+- **Fotografie** (`recommend/golden.test.ts`). Il catalogo sintetico ha ora tutte le categorie
+  (una ricetta su otto ha anche «piatti unici») e un tempo totale (10, 25, 30, 45, 60, 75, 120
+  minuti o ignoto), scelti per posizione senza toccare il generatore: il resto è identico.
+  L'orologio delle fotografie è venerdì 18/12/2026 alle 20:00, quindi Sorprendimi e la ruota
+  propongono per la cena (niente tempo, niente frase del pasto). Righe cambiate:
+  - **«Altre idee»** e **`seeded:`**: nessuna, non usano i pesi;
+  - **home** (21 righe per catalogo, tutte cambiate): ogni peso è moltiplicato per il fattore
+    della sua categoria (controllato riga per riga: per ogni ricetta presente prima e dopo, il
+    peso nuovo diviso il vecchio è il suo fattore, e la frase è la stessa). I pesi nuovi cambiano
+    l'estrazione e quindi l'ordine. La ricetta di oggi è di una categoria trattenuta (antipasti,
+    contorni, aperitivi, dolci, colazioni) in 10 righe su 21 invece di 15 con 10 ricette, 7 invece
+    di 10 con 36, 3 invece di 7 con 80; colazioni e merende in pagina passano da 17 a 11 (36) e
+    da 21 a 18 (80). Pesi come `0.8999999999999999` sono il prodotto in virgola mobile, come già
+    `1.0499999999999998`;
+  - **Sorprendimi** (cambiate 26 righe su 28 con 10 ricette, 27 su 28 con 36, 28 su 28 con 80;
+    restano uguali «guest #1» e «account #14» da 10, «account #1» da 36): gli ospiti non sono più
+    uniformi e gli account pesano gusti × pasto, quindi cambiano le pagine. `pool=` e `new=` non
+    cambiano in nessuna riga (il pasto non toglie ricette), e la frase di una stessa ricetta non
+    cambia mai. Le proposte di categorie trattenute scendono da 35 a 34 su 84 (10 ricette), da 45
+    a 39 (36 e 80); le colazioni da 7 a 6 (36) e da 10 a 7 (80);
+  - **ruota** (cambiate 7 righe su 12 con 10 ricette, tutte con 36 e 80; restano uguali quattro
+    righe con un account e «guest 12 half», dove i pesi nuovi danno lo stesso ordine): le categorie trattenute
+    scendono da 93 a 85 su 188 proposte (36) e da 117 a 106 su 240 (80), le colazioni da 14 a 11 e
+    da 33 a 24. Con 10 ricette la ruota le prende quasi tutte: cambia solo l'ordine (42 su 78
+    prima e dopo);
+  - **nuove**: «at lunch», 36 ricette, giovedì 17 e sabato 19 dicembre alle 12:30, cinque pagine
+    di Sorprendimi per ospite e account e una ruota da 12. Il giovedì 15 frasi «Veloce per un
+    pranzo in settimana», il sabato nessuna; ricette fino a 30 minuti in pagina 29 contro 26,
+    oltre 60 minuti 5 contro 8.
