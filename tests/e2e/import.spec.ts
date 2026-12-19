@@ -106,3 +106,85 @@ test("«Hai tanti link?»: one report row per pasted line, repeats and non-links
   await expect(rows.nth(3)).toContainText("Non importabile");
   await expect(report).toContainText("4 link: 1 pronta, 1 ripetuta, 1 non è un link, 1 non importabile");
 });
+
+test("microdata: a page with the recipe only in itemprop reads like a JSON-LD one", async ({ page }) => {
+  const url = `https://ricette.giallozafferano.it/E2E-Frittata-microdata-${Date.now()}.html`;
+  await signIn(page, "/importa");
+  await page.getByLabel("Incolla il link").fill(url);
+  await page.getByRole("button", { name: "Importa", exact: true }).click();
+  await page.getByRole("link", { name: "Controlla e salva: Frittata E2E" }).click({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Controlla e salva" })).toBeVisible();
+  await expect(page.getByText("Autore Microdata E2E")).toBeVisible();
+  await expect(page.getByLabel("Titolo")).toHaveValue("Frittata E2E");
+  await expect(page.getByLabel("Ingredienti, uno per riga")).toHaveValue(/40 g di parmigiano grattugiato/);
+});
+
+// The fixture's og:image host is a real domain (example.it is not reserved): the browser must
+// never reach it. A 1×1 PNG stands in for the source's photo.
+const IMAGE_HOST = "https://img.example.it/**";
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
+
+test("only title and image: saved as a bookmark, completed with «Scrivila tu», citing the link", async ({ page }) => {
+  const url = `https://ricette.giallozafferano.it/E2E-Solo-titolo-${Date.now()}.html`;
+  await page.route(IMAGE_HOST, (r) => r.fulfill({ contentType: "image/png", body: PIXEL }));
+  await signIn(page, "/importa");
+  await page.getByLabel("Incolla il link").fill(url);
+  await page.getByRole("button", { name: "Importa", exact: true }).click();
+  const report = page.getByRole("region", { name: "La tua importazione" });
+  const row = report.getByRole("listitem").first();
+  await expect(row).toContainText("Solo titolo · Abbiamo trovato solo titolo e foto", { timeout: 15_000 });
+  await expect(report).toContainText("1 link: 1 solo titolo");
+  await row.getByRole("button", { name: "Salva come segnalibro: Gnocchi di zucca E2E" }).click();
+  await expect(row.getByLabel("Titolo del segnalibro")).toHaveValue("Gnocchi di zucca E2E");
+  await row.getByRole("button", { name: "Salva", exact: true }).click();
+  await expect(row.getByText("Tra i segnalibri")).toBeVisible();
+
+  // Among one's recipes, «Da completare»: the source's image linked, never copied.
+  await page.goto("/ricette?mie=1");
+  const todo = page.getByRole("region", { name: "Da completare" });
+  const saved = todo.getByRole("listitem").filter({ hasText: "Gnocchi di zucca E2E" });
+  await expect(saved.locator("img")).toHaveAttribute("src", "https://img.example.it/gnocchi-e2e.jpg");
+  await expect(saved.getByRole("link", { name: "GialloZafferano" })).toHaveAttribute("href", url);
+  // When the source stops serving it: the flat tile, never a broken image.
+  await page.unroute(IMAGE_HOST);
+  await page.route(IMAGE_HOST, (r) => r.abort());
+  await page.reload();
+  await expect(saved.getByRole("link", { name: "GialloZafferano" })).toBeVisible();
+  await expect(saved.locator("img")).toHaveCount(0);
+  await saved.getByRole("link", { name: "Scrivila tu: Gnocchi di zucca E2E" }).click();
+
+  await expect(page.getByLabel("Titolo")).toHaveValue("Gnocchi di zucca E2E");
+  await expect(page.getByText(/Dal segnalibro/)).toBeVisible();
+  await page.getByLabel("Ingredienti, uno per riga").fill("500 g di zucca\n200 g di farina\nsalvia q.b.");
+  await page.getByLabel("Procedimento, un passaggio per riga").fill("Cuocete la zucca.\nImpastate e formate gli gnocchi.");
+  await page.getByRole("button", { name: "Salva ricetta" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Gnocchi di zucca E2E" })).toBeVisible();
+  // Under the title only who wrote it; the link in «Fonte e crediti», as for imports.
+  await expect(page.getByText("La tua ricetta", { exact: true })).toBeVisible();
+  const credits = page.getByRole("region", { name: "Fonte e crediti" });
+  await expect(credits).toContainText("Scritta da te, partendo da un link che avevi salvato");
+  await expect(credits.getByRole("link", { name: "Apri la pagina di partenza" })).toHaveAttribute("href", url);
+
+  // Completed: it leaves «Da completare».
+  await page.goto("/ricette?mie=1");
+  await expect(page.getByRole("heading", { level: 1, name: "Boh, tutte le ricette" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Da completare" }).getByText("Gnocchi di zucca E2E")).toHaveCount(0);
+});
+
+test("a site we do not read: bookmarked with a title written by hand, never opened", async ({ page }) => {
+  await signIn(page, "/importa");
+  await page.getByLabel("Incolla il link").fill(`https://www.sito-non-supportato.it/ricetta-${Date.now()}`);
+  await page.getByRole("button", { name: "Importa", exact: true }).click();
+  const row = page.getByRole("region", { name: "La tua importazione" }).getByRole("listitem").first();
+  await expect(row).toContainText("Non importabile");
+  await row.getByRole("button", { name: /Salva come segnalibro/ }).click();
+  await row.getByLabel("Titolo del segnalibro").fill("Torta della vicina E2E");
+  await row.getByRole("button", { name: "Salva", exact: true }).click();
+  await expect(row.getByText("Tra i segnalibri")).toBeVisible();
+  // The row takes the title written, and no longer offers what is done.
+  await expect(row).toContainText("Torta della vicina E2E");
+  await expect(row).not.toContainText("Puoi salvare il link");
+  await expect(row.getByRole("button", { name: /Salva come segnalibro/ })).toHaveCount(0);
+  await page.goto("/ricette?mie=1");
+  await expect(page.getByRole("region", { name: "Da completare" }).getByText("Torta della vicina E2E")).toBeVisible();
+});

@@ -111,6 +111,11 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
       draftTitle: sql<string | null>`${s.recipeDrafts.recipe}->>'title'`,
       updatesExisting: sql<boolean>`${s.recipeDrafts.existingRecipeId} is not null`,
       recipeTitle: s.recipeVersions.title,
+      // Saved from this row, or the same link saved before (docs/algoritmi/import.md §3.3).
+      bookmarkId: sql<string | null>`(select b.id from ${s.recipeBookmarks} b where b.owner_principal_id = ${principalId}
+        and (b.import_item_id = ${s.importItems.id} or b.url = ${s.importItems.inputUrl}) order by b.created_at limit 1)`,
+      bookmarkTitle: sql<string | null>`(select b.title from ${s.recipeBookmarks} b where b.owner_principal_id = ${principalId}
+        and (b.import_item_id = ${s.importItems.id} or b.url = ${s.importItems.inputUrl}) order by b.created_at limit 1)`,
     })
     .from(s.importItems)
     .leftJoin(s.recipeSources, eq(s.recipeSources.id, s.importItems.sourceId))
@@ -120,7 +125,7 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
     .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
     .where(eq(s.importItems.batchId, batchId))
     .orderBy(s.importItems.position);
-  const items: ImportItem[] = rows.map(({ item, sourceName, sourceLimits, draftTitle, updatesExisting, recipeTitle }) => ({
+  const items: ImportItem[] = rows.map(({ item, sourceName, sourceLimits, draftTitle, updatesExisting, recipeTitle, bookmarkId, bookmarkTitle }) => ({
     id: item.id,
     position: item.position,
     url: item.inputUrl,
@@ -135,6 +140,8 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
     // Only a recipe the caller can open: a link to one gone private or deleted would 404.
     recipeId: recipeTitle !== null ? item.recipeId : null,
     updatesExisting: item.status === "ready" && !!updatesExisting,
+    bookmarkId: bookmarkId ?? null,
+    bookmarkTitle: bookmarkId ? (bookmarkTitle ?? null) : null,
     updatedAt: item.updatedAt.toISOString(),
   }));
   const counts = countItems(items.map((i) => i.status));
@@ -488,6 +495,9 @@ export const importRoutes = new Hono<AppEnv>()
     const { db } = c.get("deps");
     // A foreign or unknown draft answers 404 before its body is judged (AGENTS.md).
     const pre = await requireDraft(db, id, session.principalId);
+    // Only title and image (docs/algoritmi/import.md §3.3): a bookmark, or a recipe you write,
+    // never an import with someone else's title and nothing of theirs to credit.
+    if ((pre.draft.extracted as { titleOnly?: boolean }).titleOnly) throw new AppError(422, "VALIDATION_FAILED", IMPORT_MESSAGES.titleOnlyCommit);
     const body = await jsonBody(c, CommitDraftRequest);
     const source = pre.source;
     if (!(source.permissions as { storePrivateAllowed: boolean }).storePrivateAllowed) {
