@@ -729,6 +729,36 @@ export const videoUploads = pgTable(
   (t) => [index("video_uploads_owner_idx").on(t.ownerPrincipalId, t.createdAt)],
 );
 
+/**
+ * A link kept with its title and image only (docs/algoritmi/import.md §3.3): the last resort of
+ * an import, and the answer for sites we do not read. Private to its owner and never a recipe
+ * (no ingredients, no steps), so the rest of the site keeps counting on recipes with at least
+ * one ingredient. The image is the source's own address, never downloaded. «Scrivila tu» turns
+ * it into an own recipe that cites the link, and deletes it. One per link and owner.
+ */
+export const recipeBookmarks = pgTable(
+  "recipe_bookmarks",
+  {
+    id: id(),
+    ownerPrincipalId: uuid("owner_principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    /** The registered source; null for a site that is not in the registry. */
+    sourceId: uuid("source_id").references(() => recipeSources.id),
+    /** The report row it was saved from; the row goes with its batch (30 days), the bookmark stays. */
+    importItemId: uuid("import_item_id").references(() => importItems.id, { onDelete: "set null" }),
+    url: text("url").notNull(),
+    title: text("title").notNull(),
+    imageUrl: text("image_url"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("recipe_bookmarks_owner_url_uq").on(t.ownerPrincipalId, t.url),
+    index("recipe_bookmarks_item_idx").on(t.importItemId),
+  ],
+);
+
 // ---------------------------------------------------------------------------
 // Pantry & pricing (M3): spec §10, §11, §12, §19.2, §19.4
 // ---------------------------------------------------------------------------

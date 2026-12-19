@@ -15,6 +15,11 @@ describe("outcomeOf", () => {
     expect(outcomeOf(it_("failed", "VALIDATION_FAILED", null))).toBe("notLink");
   });
 
+  it("calls «solo titolo» a page with only title and image (import.md §3.1)", () => {
+    expect(outcomeOf(it_("failed", "TITLE_ONLY"))).toBe("titleOnly");
+    expect(reportCounts([it_("failed", "TITLE_ONLY"), it_("failed", "TITLE_ONLY"), it_("failed", "PARSE_ERROR")]).parts.map((p) => p.text)).toEqual(["2 solo titolo", "1 non riuscita"]);
+  });
+
   it("tells the three kinds of duplicate apart", () => {
     expect(outcomeOf(it_("duplicate", "DUPLICATE_IN_BATCH"))).toBe("repeated");
     expect(outcomeOf(it_("duplicate", "DUPLICATE_RECIPE"))).toBe("inCatalog");

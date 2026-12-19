@@ -94,6 +94,12 @@ export const sessionRoutes = new Hono<AppEnv>()
       .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
       .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
       .where(eq(s.favorites.principalId, session.principalId));
+    // Bookmarks (docs/algoritmi/import.md §3.3): the link, the title and the image's address.
+    const bookmarks = await db
+      .select({ url: s.recipeBookmarks.url, title: s.recipeBookmarks.title, imageUrl: s.recipeBookmarks.imageUrl, createdAt: s.recipeBookmarks.createdAt })
+      .from(s.recipeBookmarks)
+      .where(eq(s.recipeBookmarks.ownerPrincipalId, session.principalId))
+      .orderBy(asc(s.recipeBookmarks.createdAt));
     const shoppingLists = [];
     for (const l of await listSummaries(db, session.principalId)) shoppingLists.push(await loadList(db, c.get("deps").config, session.principalId, l.id));
     // History references recipes by id and title snapshot only (spec §16.2).
@@ -218,6 +224,7 @@ export const sessionRoutes = new Hono<AppEnv>()
       dietary: await loadDietaryProfile(db, session.principalId),
       pantries,
       recipes,
+      bookmarks,
       favorites,
       shoppingLists,
       cookingRecords,
