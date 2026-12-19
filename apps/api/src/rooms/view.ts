@@ -1,5 +1,5 @@
 import type { CandidateEstimate, Compatibility, RoomRecipeCard, RoomSettings, RoomView, RoundView, WheelEntryView } from "@boh/contracts";
-import { schema as s, type Database, type Tx } from "@boh/db";
+import { loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
 import { deriveRoundResults, isEmptyConstraints, memberProgress, type EngineLot, type RoomConstraintSet } from "@boh/domain";
 import { and, asc, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { Config } from "../config.ts";
@@ -49,7 +49,7 @@ export async function loadRoomView(db: Db, config: Config, roomId: string, princ
   const nameOf = new Map(members.map((m) => [m.id, m.displayName]));
 
   const [items, shares, picks, draws, invites, round, listRow, storeName] = await Promise.all([
-    sharedItems(db, roomId),
+    sharedItems(db, roomId, principalId),
     db
       .select({ memberId: s.roomRecipeShares.memberId, versionId: s.roomRecipeShares.recipeVersionId })
       .from(s.roomRecipeShares)
@@ -100,9 +100,12 @@ export async function loadRoomView(db: Db, config: Config, roomId: string, princ
   let constraintsSummary: RoomView["constraintsSummary"] = null;
   if (isHost) {
     const union = aggregateConstraints(members, settings);
-    const names = union.excludedIngredientIds.length
-      ? await db.select({ id: s.ingredients.id, name: s.ingredients.canonicalName }).from(s.ingredients).where(inArray(s.ingredients.id, union.excludedIngredientIds))
-      : [];
+    // As the host reads them: a merged ingredient by its target, once; another member's private
+    // one is not named (alimenti.md §3.4, §3.6).
+    const names: Array<{ id: string; name: string }> = [];
+    for (const i of (await loadEffectiveIngredients(db, union.excludedIngredientIds, principalId)).values()) {
+      if (!names.some((n) => n.id === i.id)) names.push({ id: i.id, name: i.canonicalName });
+    }
     constraintsSummary = {
       diet: union.diet,
       excluded: names.sort((a, b) => a.name.localeCompare(b.name, "it")),
@@ -115,11 +118,8 @@ export async function loadRoomView(db: Db, config: Config, roomId: string, princ
   // exclusions and, for the host, the represented diners'. Nothing else.
   const knownIds = [...new Set([...constraintsOf(me).excludedIngredientIds, ...(isHost ? settings.representedGuestConstraints.excludedIngredientIds : [])])];
   const ingredientNames: Record<string, string> = {};
-  if (knownIds.length) {
-    for (const row of await db.select({ id: s.ingredients.id, name: s.ingredients.canonicalName }).from(s.ingredients).where(inArray(s.ingredients.id, knownIds))) {
-      ingredientNames[row.id] = row.name;
-    }
-  }
+  // Keyed by the id the constraint holds; a merged one is named as its target (alimenti.md §3.6).
+  for (const [id, i] of await loadEffectiveIngredients(db, knownIds, principalId)) ingredientNames[id] = i.canonicalName;
 
   let chosen: RoomView["chosen"] = null;
   if (room.chosenCandidateId) {

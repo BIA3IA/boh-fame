@@ -1,0 +1,109 @@
+import { eq, inArray, sql, type SQL } from "drizzle-orm";
+import { alias, QueryBuilder, type AnyPgColumn } from "drizzle-orm/pg-core";
+import type { Database, Tx } from "./client.ts";
+import * as s from "./schema.ts";
+
+/**
+ * How every reader sees a catalogue ingredient (docs/algoritmi/alimenti.md §3.4, §3.6, §10 step 2).
+ * Nothing writes merged, private or pending ingredients yet (step 9): these readers ship one
+ * release earlier, so a rollback from that release still hides private ingredients and follows
+ * redirects (docs/decisions.md, «Catalogo, passo 2»).
+ *
+ * - **Redirect**: a merged ingredient reads as the one it was merged into. One hop, as §3.6 forbids
+ *   chains; a target that is itself merged (a chain, or a cycle) reads as no ingredient at all.
+ * - **Private**: visible only to its owner. For anyone else the reference is unknown, exactly
+ *   like a line nobody matched: never a name, never an allergen-free «compatible».
+ * - **Pending**: a proposal, private to who proposed it (§3.4, decision 3). Its owner uses it like
+ *   an approved one; a pending ingredient without an owner is nobody's, so nobody's.
+ */
+
+type Db = Database | Tx;
+/** The ingredients table or an alias of it. */
+type IngredientTable = { id: AnyPgColumn; status: AnyPgColumn; ownerPrincipalId: AnyPgColumn; mergedIntoId: AnyPgColumn };
+
+/**
+ * The ingredient row `t` can be used by `principalId`: public and approved, or theirs (approved
+ * or pending), never merged. A null principal (guests, the public catalogue, public recipes)
+ * gets the public approved catalogue only.
+ */
+export function ingredientUsableBy(principalId: string | null, t: IngredientTable = s.ingredients): SQL {
+  const publicApproved = sql`(${t.ownerPrincipalId} is null and ${t.status} = 'approved')`;
+  if (!principalId) return publicApproved;
+  return sql`(${publicApproved} or (${t.ownerPrincipalId} = ${principalId} and ${t.status} <> 'merged'))`;
+}
+
+const source = alias(s.ingredients, "ing_source");
+const target = alias(s.ingredients, "ing_target");
+/** The id a reference ends up at: the redirect if merged, itself otherwise. */
+const followed = (t: IngredientTable) => sql`coalesce(${t.mergedIntoId}, ${t.id})`;
+
+/**
+ * Every ingredient id that resolves for `principalId`, with the fields of the ingredient it
+ * resolves to: join on `sourceId` (the id a row stores), read `id` and the rest (the ingredient
+ * to show and to compute with). A source that resolves to nothing has no row: left joins give
+ * nulls, inner joins drop it.
+ */
+export function effectiveIngredients(principalId: string | null, name = "eff") {
+  return new QueryBuilder()
+    .select({
+      sourceId: sql<string>`${source.id}`.as("source_id"),
+      /** The name the stored id had, so a search for a merged name still finds where it went. */
+      sourceName: sql<string>`${source.canonicalName}`.as("source_name"),
+      id: target.id,
+      key: target.key,
+      canonicalName: target.canonicalName,
+      baseDimension: target.baseDimension,
+      allergens: target.allergens,
+      mayContain: target.mayContain,
+      seasonMonths: target.seasonMonths,
+    })
+    .from(source)
+    .innerJoin(target, eq(target.id, followed(source)))
+    .where(ingredientUsableBy(principalId, target))
+    .as(name);
+}
+
+export interface EffectiveIngredient {
+  id: string;
+  key: string;
+  canonicalName: string;
+  baseDimension: (typeof s.ingredients.$inferSelect)["baseDimension"];
+  allergens: (typeof s.ingredients.$inferSelect)["allergens"];
+  mayContain: (typeof s.ingredients.$inferSelect)["mayContain"];
+  seasonMonths: number[] | null;
+}
+
+/** Stored id → the ingredient it reads as for `principalId`. A missing key means «unknown». */
+export async function loadEffectiveIngredients(db: Db, ids: Iterable<string>, principalId: string | null): Promise<Map<string, EffectiveIngredient>> {
+  const unique = [...new Set(ids)];
+  const out = new Map<string, EffectiveIngredient>();
+  if (unique.length === 0) return out;
+  const eff = effectiveIngredients(principalId);
+  const rows = await db.select().from(eff).where(inArray(eff.sourceId, unique));
+  for (const { sourceId, sourceName: _, ...ingredient } of rows) out.set(sourceId, ingredient);
+  return out;
+}
+
+/** Catalogue keys → the public approved ingredient each reads as (seed, basics, ingestion). */
+export async function loadPublicIngredientsByKey(db: Db, keys: Iterable<string>): Promise<Map<string, EffectiveIngredient>> {
+  const unique = [...new Set(keys)];
+  const out = new Map<string, EffectiveIngredient>();
+  if (unique.length === 0) return out;
+  const rows = await db.select({ id: s.ingredients.id, key: s.ingredients.key }).from(s.ingredients).where(inArray(s.ingredients.key, unique));
+  const eff = await loadEffectiveIngredients(db, rows.map((r) => r.id), null);
+  for (const r of rows) {
+    const e = eff.get(r.id);
+    if (e) out.set(r.key, e);
+  }
+  return out;
+}
+
+/**
+ * `column` holds one of `ids` or an ingredient merged into one of them: for rows that move with
+ * a merge (pantry lots, product matches) and are read by the ingredient they resolve to. The
+ * caller maps each row back with loadEffectiveIngredients. `ids` must not be empty.
+ */
+export function ingredientOrMergedInto(column: AnyPgColumn, ids: readonly string[]): SQL {
+  const m = alias(s.ingredients, "ing_merged");
+  return sql`${column} in (select ${m.id} from ${s.ingredients} ${sql.identifier("ing_merged")} where ${inArray(followed(m), [...ids])})`;
+}

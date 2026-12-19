@@ -29,7 +29,7 @@ import {
   type Suggestion,
   type SuggestionsResponse,
 } from "@boh/contracts";
-import { publicRecipeSql, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
+import { loadEffectiveIngredients, publicRecipeSql, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
 import { pickWheelIndex, recipeCompatibility, RESULT_RULES_VERSION, sameConstraints, splitByDietary, WHEEL_MAX_ENTRIES, deriveRoundResults, type EngineResult } from "@boh/domain";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
@@ -51,7 +51,7 @@ import {
   candidateInput,
   compatibilityData,
   constraintsOf,
-  excludedNames,
+  readConstraints,
   createInvite,
   effectiveState,
   findInvite,
@@ -89,19 +89,22 @@ async function view(c: C, roomId: string, status: 200 | 201 = 200) {
   return c.json(await loadRoomView(db, config, roomId, session.principalId, nowOf(c.get("deps"))), status);
 }
 
-/** Excluded ingredients must exist; the store must be visible to whoever sets it. */
-async function validateConstraints(db: Database, constraints: RoomConstraints, field: string) {
+/**
+ * Excluded ingredients must exist for whoever sets them: someone else's private ingredient is as
+ * unknown as a missing one (alimenti.md §3.4). The store must be visible to whoever sets it.
+ */
+async function validateConstraints(db: Database, constraints: RoomConstraints, field: string, principalId: string) {
   const ids = [...new Set(constraints.excludedIngredientIds)];
   if (ids.length === 0) return;
-  const found = await db.select({ id: s.ingredients.id }).from(s.ingredients).where(inArray(s.ingredients.id, ids));
-  if (found.length !== ids.length) throw new AppError(422, "VALIDATION_FAILED", "Un ingrediente da escludere non esiste.", { fieldErrors: { [field]: ["Ingrediente sconosciuto"] } });
+  const found = await loadEffectiveIngredients(db, ids, principalId);
+  if (found.size !== ids.length) throw new AppError(422, "VALIDATION_FAILED", "Un ingrediente da escludere non esiste.", { fieldErrors: { [field]: ["Ingrediente sconosciuto"] } });
 }
 
 async function validateSettings(c: C, settings: RoomSettings) {
   const { db, config } = c.get("deps");
   // Rooms are open to guests, with public stores; a private store needs its owner's account.
   if (settings.salesContextId && !(await loadContextForSession(db, config, settings.salesContextId, c.get("session")))) throw notFound();
-  await validateConstraints(db, settings.representedGuestConstraints, "settings.representedGuestConstraints");
+  await validateConstraints(db, settings.representedGuestConstraints, "settings.representedGuestConstraints", requireSession(c).principalId);
 }
 
 const estimateOf = (ev: Evaluation): CandidateEstimate | null => {
@@ -171,7 +174,7 @@ export const roomRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, RoomCreate);
     const deps = c.get("deps");
     await validateSettings(c, body.settings);
-    await validateConstraints(deps.db, body.constraints, "constraints");
+    await validateConstraints(deps.db, body.constraints, "constraints", session.principalId);
     let token: string | null = null;
     const result = await withIdempotency(c, session.principalId, "rooms.create", body, async () => {
       const now = nowOf(deps);
@@ -243,7 +246,7 @@ export const roomRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, RoomJoin);
     const deps = c.get("deps");
     const now = nowOf(deps);
-    await validateConstraints(deps.db, body.constraints, "constraints");
+    await validateConstraints(deps.db, body.constraints, "constraints", session.principalId);
     const found = await findInvite(deps.db, body.token, now);
     if (!found) throw invalidInvite();
     const roomId = found.room.id;
@@ -411,7 +414,7 @@ export const roomRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, ConstraintsPut);
     const deps = c.get("deps");
-    await validateConstraints(deps.db, body.constraints, "constraints");
+    await validateConstraints(deps.db, body.constraints, "constraints", session.principalId);
     await deps.db.transaction(async (tx) => {
       const { room, member } = await access(tx, id, session.principalId, true);
       assertWritable(room, nowOf(deps));
@@ -576,13 +579,13 @@ export const roomRoutes = new Hono<AppEnv>()
         ),
       )
       .limit(200);
-    const lots = lotsOf(await sharedItems(db, id));
+    const lots = lotsOf(await sharedItems(db, id, room.hostPrincipalId));
     const members = await activeMembers(db, id);
     const { items } = await evaluateBatch(db, config, rows, { principalId: room.hostPrincipalId, pantryId: null, lots, ctx, people: dinersOf(settings, members.length), budget: toBudget(settings.budget), now });
     const versionIds = rows.map((r) => r.versionId);
-    const [compat, cards] = await Promise.all([compatibilityData(db, versionIds), recipeCards(db, versionIds)]);
-    const union = aggregateConstraints(members, settings);
-    const names = await excludedNames(db, union);
+    // Lines and constraints as the host reads them, who evaluates (alimenti.md §3.4, §3.6).
+    const [compat, cards] = await Promise.all([compatibilityData(db, versionIds, room.hostPrincipalId), recipeCards(db, versionIds)]);
+    const { constraints: union, names } = await readConstraints(db, aggregateConstraints(members, settings), room.hostPrincipalId);
     const checked = rows.map((r) => ({ r, compatibility: recipeCompatibility(compat.get(r.versionId)!, union, { excludedNames: names }) }));
     // The shared gate of search, rooms and the wheel: what someone can't eat never comes out.
     const gate = splitByDietary(checked, (x) => x.compatibility.status);
@@ -662,15 +665,16 @@ export const roomRoutes = new Hono<AppEnv>()
     const union = aggregateConstraints(members, settings);
     // Frozen with the round: who joins later doesn't change its portions or quotes.
     const people = dinersOf(settings, members.length);
-    const [compat, cards] = await Promise.all([compatibilityData(db, versionIds), recipeCards(db, versionIds)]);
-    const names = await excludedNames(db, union);
-    const compatibilities = versionIds.map((v) => recipeCompatibility(compat.get(v)!, union, { excludedNames: names }));
+    // Lines and constraints as the host reads them, who evaluates (alimenti.md §3.4, §3.6).
+    const [compat, cards] = await Promise.all([compatibilityData(db, versionIds, host), recipeCards(db, versionIds)]);
+    const { constraints: readUnion, names } = await readConstraints(db, union, host);
+    const compatibilities = versionIds.map((v) => recipeCompatibility(compat.get(v)!, readUnion, { excludedNames: names }));
     const refused = splitByDietary(versionIds.keys(), (i) => compatibilities[i]!.status).excluded.map((i) => cards.get(versionIds[i]!)!.title);
     if (refused.length) {
       throw new AppError(422, "VALIDATION_FAILED", `Non va bene per tutti: ${refused.join(", ")}. Toglila dai candidati.`, { fieldErrors: { recipeIds: refused } });
     }
 
-    const lots = lotsOf(await sharedItems(db, id));
+    const lots = lotsOf(await sharedItems(db, id, host));
     const allowed = new Set([...(await roomVersionIds(db, id)), ...versionIds]);
     const storeName = await storeNameOf(db, config, settings.salesContextId, host);
     const summaries: Array<{ summary: CandidateSummary; quoteId: string | null }> = [];

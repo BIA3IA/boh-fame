@@ -2295,3 +2295,50 @@ incompleta»), solo per la categoria. Nessuna migrazione.
 - **Una bozza di un altro** risponde 404 prima di guardare il corpo della richiesta: prima un
   corpo sbagliato dava 422 anche su una bozza non tua.
 - Il pulsante resta attivo: uno spento non dice cosa manca.
+
+## Catalogo, passo 2: chi legge stato, proprietario e rimando (19/12/2026, issue #38)
+
+Il passo 2 del §10 di `docs/algoritmi/alimenti.md`: il codice **legge** stato, proprietario e
+rimando degli alimenti (rilascio N). Niente li scrive ancora (passo 9), ma se il rilascio che li
+scrive tornerà indietro, questa versione li tratta già nel modo giusto. Nessuna migrazione. Tutti
+i lettori passano da un solo punto, `packages/db/src/ingredients.ts`. Le scelte che il documento
+lascia aperte sono **decise su delega della proprietaria, 19/12/2026, si può cambiare**:
+
+- **Un solo salto.** Un alimento unito si legge come quello in cui è stato unito. Il §3.6 vieta le
+  catene; se una c'è lo stesso (un rimando verso un alimento a sua volta unito, o un cerchio), il
+  riferimento non porta a **nessun** alimento: la riga diventa non riconosciuta. Meglio «non so»
+  che un alimento indovinato.
+- **Privato = come una riga non riconosciuta, per chi non lo possiede.** Niente nome, stato della
+  riga mostrato «non riconosciuto» (il valore salvato non cambia), fuori da costi e lista, e per le
+  allergie la ricetta è «da controllare», mai «compatibile». Il nome mostrato resta quello scritto
+  nella riga, non quello dell'alimento nascosto.
+- **In attesa con proprietario**: per lui vale come approvato (§3.4, «vale subito nelle ricette
+  private di chi l'ha proposto»); per gli altri è privato. **In attesa senza proprietario** non
+  dovrebbe esistere: non lo vede nessuno.
+- **Le ricette pubbliche usano solo alimenti pubblici e approvati** (§3.4) già al salvataggio: un
+  import, o una ricetta propria con «Privata» spenta, non si abbina a un alimento privato o in
+  attesa dell'autore, neanche attraverso un suo sinonimo privato. Se una riga pubblica punta lo
+  stesso a un alimento privato (dati scritti da un'altra versione), gli altri la leggono come non
+  riconosciuta; il proprietario la vede abbinata.
+- **Chi scrive un riferimento scrive il bersaglio.** Un alimento unito scelto in una riga, in un
+  lotto della dispensa, tra i cibi evitati, in un prodotto inserito a mano o con una chiave del
+  seed si salva come l'alimento in cui è stato unito. Un alimento privato di un altro, o un rimando
+  rotto, vale come uno che non esiste: 422 con lo stesso messaggio (sono campi del corpo, non
+  dell'indirizzo), mai un 404 che ne riveli l'esistenza.
+- **Le righe rimaste su un alimento unito** (§3.6, «resta sull'alimento unito e finisce in una
+  lista da rivedere»): i lotti della dispensa, gli abbinamenti ai prodotti e i cibi evitati si
+  leggono come il bersaglio (sono doppioni che portano allo stesso posto); le **conversioni no**,
+  perché due conversioni dello stesso cucchiaio con fattori diversi darebbero due risultati.
+- **Dove si condivide, si legge come chi guarda.** Nella dispensa di una casa, un lotto su un
+  alimento privato di un altro membro non si vede e non conta. Una stanza si valuta come chi la
+  ospita (spec §14.3): un alimento privato di un altro membro è sconosciuto anche lì. Un vincolo
+  («non mangio…») su un alimento privato tiene il suo id ma non mostra il nome; le righe che lo
+  usano sono non riconosciute, quindi la ricetta è «da controllare». I vincoli salvati nelle stanze
+  e nei round non si riscrivono: chi li legge segue il rimando.
+- **Il seed** non tocca mai un alimento privato: se una chiave del file è di un alimento privato,
+  si ferma con un errore. Il passo 9 dovrà dare agli alimenti privati chiavi fuori da quelle del
+  seed. Una chiave unita porta le conversioni, i prodotti dimostrativi e le associazioni dei
+  fornitori sull'alimento in cui è stata unita.
+- **Il catalogo per il caricamento** (`GET /api/v1/ingest/ingredients`) elenca solo gli alimenti
+  pubblici e approvati; una chiave unita mandata con un prodotto si abbina al bersaglio, una privata
+  o in attesa resta tra i non abbinati.

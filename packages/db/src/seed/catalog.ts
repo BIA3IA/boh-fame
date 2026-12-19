@@ -19,6 +19,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../client.ts";
 import { saveRecipeVersion, recipeContentHash } from "../recipes/save.ts";
+import { loadPublicIngredientsByKey } from "../ingredients.ts";
 import * as s from "../schema.ts";
 
 /** Override with BOHFAME_SEED_DATA_DIR when the seed CLI is bundled (production image). */
@@ -106,8 +107,13 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
           mayContain: item.mayContain,
           updatedAt: sql`now()`,
         },
+        // The seed writes the public catalogue only: a private ingredient is never touched, and
+        // its key colliding with one of the file is an error (alimenti.md §3.4; step 9 must
+        // give private ingredients keys outside the seed's).
+        setWhere: isNull(s.ingredients.ownerPrincipalId),
       })
       .returning({ id: s.ingredients.id });
+    if (!row) throw new Error(`La chiave ${item.key} del seed è di un alimento privato`);
     const aliases = [...new Set([item.name, ...item.aliases].map((a) => a.toLowerCase().trim()))];
     // Public aliases of the file are the seed's own (alimenti.md §3.5). One a previous release
     // inserted without a source becomes `seed`; one the operator wrote keeps its source.
@@ -140,10 +146,11 @@ const ConversionSeed = z.array(
  */
 export async function seedConversions(db: Database, file = join(SEED_DATA_DIR, "unit-conversions.json")): Promise<number> {
   const items = ConversionSeed.parse(JSON.parse(readFileSync(file, "utf8")));
-  const rows = await db.select({ id: s.ingredients.id, key: s.ingredients.key }).from(s.ingredients);
-  const byKey = new Map(rows.map((r) => [r.key, r.id]));
+  // A merged key writes onto the ingredient it went into (alimenti.md §3.6): conversions left on
+  // a merged ingredient are not read.
+  const byKey = await loadPublicIngredientsByKey(db, items.map((c) => c.ingredient));
   for (const c of items) {
-    const ingredientId = byKey.get(c.ingredient);
+    const ingredientId = byKey.get(c.ingredient)?.id;
     if (!ingredientId) throw new Error(`Conversione per un ingrediente sconosciuto: ${c.ingredient}`);
     const isUnit = Unit.safeParse(c.from).success;
     await db
