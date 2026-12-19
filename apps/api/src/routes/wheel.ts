@@ -14,7 +14,7 @@ import { loadCooked } from "../recommend/load.ts";
 export const wheelRoutes = new Hono<AppEnv>()
   /**
    * «Riempila con qualcosa che potrebbe piacermi»: Sorprendimi's recommender on the visible
-   * catalogue (`planWheelFill`). Open to guests, who get the uniform draw varied by category;
+   * catalogue (`planWheelFill`), which keeps only the ready recipes (filter 2). Open to guests, who get the uniform draw varied by category;
    * a signed-in person's taste profile and allergies are applied as in «Boh, scegli tu».
    */
   .post("/wheel-fill", async (c) => {
@@ -35,6 +35,7 @@ export const wheelRoutes = new Hono<AppEnv>()
       id: row.id,
       category: (extras.tags.get(row.versionId)?.find((t) => t.type === "category")?.slug ?? null) as Category | null,
       dietary: extras.dietary.get(row.versionId)?.status ?? null,
+      status: row.status,
       row,
     }));
     const picks = planWheelFill(candidates, body.count, body.seed ?? randomBytes(8).toString("hex"), { onWheel: body.exclude, taste });

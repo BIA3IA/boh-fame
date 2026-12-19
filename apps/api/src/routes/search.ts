@@ -6,6 +6,7 @@ import {
   nextRanked,
   pickSurprise,
   rankCandidates,
+  readyOnly,
   splitByDietary,
   splitQueued,
   reasonsFor,
@@ -53,24 +54,29 @@ export const searchRoutes = new Hono<AppEnv>()
     const ctx = body.salesContextId ? await loadContextForSession(db, config, body.salesContextId, c.get("session")) : null;
     if (body.salesContextId && !ctx) throw notFound();
 
-    const rows = (await db
-      .select(baseColumns)
-      .from(s.recipes)
-      .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
-      .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
-      .where(
-        and(
-          ...catalogConditions(principalId, {
-            q: body.query,
-            categories: body.filters.categories,
-            occasions: body.filters.occasionTags,
-            attributes: body.filters.attributes,
-            difficulty: body.filters.difficulty,
-            maxTotalMinutes: body.filters.maxTotalMinutes,
-            mine: false,
-          }),
-        ),
-      )) as BaseRow[];
+    // Only ready recipes are proposed, the account's own drafts included (docs/algoritmi/
+    // consigli.md §4, filter 2): Sorprendimi, «Altre idee» and «Forse vanno bene» alike. They
+    // are not candidates, so no count below includes them; the catalogue still lists them.
+    const rows = readyOnly(
+      (await db
+        .select(baseColumns)
+        .from(s.recipes)
+        .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+        .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
+        .where(
+          and(
+            ...catalogConditions(principalId, {
+              q: body.query,
+              categories: body.filters.categories,
+              occasions: body.filters.occasionTags,
+              attributes: body.filters.attributes,
+              difficulty: body.filters.difficulty,
+              maxTotalMinutes: body.filters.maxTotalMinutes,
+              mine: false,
+            }),
+          ),
+        )) as BaseRow[],
+    );
 
     const { items, comparable, pantry } = await evaluateBatch(db, config, rows, {
       principalId,

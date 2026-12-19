@@ -2396,3 +2396,57 @@ righe, tutte in meglio (tabella nella PR). Scelte che il documento lasciava aper
 - **Cosa resta del §6.1** (quantità dopo il nome, «e mezzo» dopo il nome, «2/3 uova», parti,
   scopi, righe doppie, taglie) non è di questo passo: arriva con il corpus e l'abbinatore
   (passi 5 e 6).
+
+## Solo ricette pronte, ovunque (19/12/2026, issue #39)
+
+Secondo cambio di comportamento del passo 4 di [algoritmi/consigli.md](algoritmi/consigli.md)
+§11: il filtro 2 del §4. Una ricetta **non pronta** non è mai proposta: né in Sorprendimi, né
+nella home, né nella ruota, né nei suggerimenti delle stanze. Gli stati diversi da `ready` sono
+tre (`recipe_status`): bozza (`draft`), da rivedere (`needs_review`), archiviata (`archived`).
+Il documento li tratta allo stesso modo, e così il codice. Prima lo faceva solo la home, con una
+condizione sua nella query.
+
+- **Dove**: `readyOnly` in `packages/domain/src/recommend/gate.ts`, il primo dei filtri rigidi,
+  prima delle allergie. Lo applicano `gate` (la ruota, con `planWheelFill`) e `picksForToday`
+  (la home, la cui query non guarda più lo stato); `routes/search.ts` e `routes/rooms.ts` lo
+  applicano alle righe lette, prima di tutto il resto. Le candidate della home e della ruota ora
+  portano lo stato, obbligatorio: una pagina che lo dimentica non compila.
+- **I percorsi che leggono ricette per proporle**:
+  - `POST /recipe-search` (Sorprendimi, «Altre idee», «Forse vanno bene»): cambia;
+  - `POST /wheel-fill` (la ruota personale): cambia;
+  - `POST /rooms/:id/suggestions` (i suggerimenti all'host): cambia;
+  - `GET /recommendations/today` (la home): stesso risultato, ma il filtro ora è quello del motore.
+  - Non cambiano: il catalogo e «Le mie ricette» (`GET /recipes`), che sono ricerca e devono
+    mostrare al proprietario le sue bozze; `POST /recipe-estimates` (stime delle carte già in
+    pagina); `POST /rooms/:id/rounds`, dove l'host sceglie le candidate a mano: una scelta non è
+    una proposta, come nel calendario (§4).
+- **Le ricette pubbliche non pronte** erano già invisibili a tutti (filtro 1, `publicRecipeSql`):
+  il cambio riguarda le **proprie**. Oggi l'app crea le ricette già pronte e niente ne cambia lo
+  stato, quindi in produzione nessuna pagina cambia: il filtro chiude la strada prima che bozze e
+  revisioni arrivino.
+- *Deciso su delega della proprietaria, 19/12/2026, si può cambiare* (il documento non lo dice):
+  - anche **«Altre idee» e «Forse vanno bene»** tolgono le non pronte. Sono ricerca (decisione
+    10), ma usano i filtri rigidi del motore (§11), e stanno nella stessa risposta di Sorprendimi,
+    con gli stessi conteggi. Il catalogo invece no: lì il proprietario deve ritrovarle;
+  - una ricetta non pronta **non è una candidata** (§1): non conta in nessun numero, come una
+    ricetta che non puoi aprire. Né tra le escluse per le allergie («N ricette non te le proponiamo:
+    contengono qualcosa che non mangi», `dietaryExcludedCount`), né in `candidateCount` e `roundSize`, né nelle
+    incompatibili delle stanze;
+  - **stanze**: il limite delle 200 righe lette resta fino al passo «le stanze passano dal
+    motore», e il filtro viene dopo la lettura, quindi una bozza dell'host potrebbe occupare uno
+    dei 200 posti. Oggi non succede (non ci sono bozze), e il limite sparisce con quel passo.
+- **Fotografie** (`recommend/golden.test.ts`): i cataloghi sintetici da 36 e 80 ricette hanno ora
+  5 e 13 ricette non pronte, scelte per posizione senza toccare il generatore, così il resto del
+  catalogo è identico. Quello da 10 resta tutto pronto: le sue righe non cambiano, ed è il
+  controllo. In nessuna riga nuova compare una ricetta non pronta. Righe cambiate:
+  - **Sorprendimi** (36 e 80): il giro perde le non pronte (`pool=` degli ospiti da 36 a 31 e da
+    80 a 67, degli account da 31 a 27 e da 70 a 58: `r036-31` era già fuori dal giro, «non
+    rifarei» e appena cucinata). L'estrazione dà i numeri casuali in ordine di id alle ricette
+    del giro, quindi cambiano tutte le pagine, anche quelle che non mostravano ricette non pronte;
+  - **«Altre idee»** (36): le prime tre pagine sono identiche; dalla quarta l'ordine è lo stesso
+    senza le cinque non pronte, quindi le pagine scorrono prima e il giro ricomincia a pagina 11
+    invece che a 13. La riga `seeded:` non cambia: è il sorteggio di base, non una pagina;
+  - **home** e **ruota** (36 e 80): ogni riga perde le non pronte che conteneva (fino a 4 nella
+    home, fino a 8 nella ruota da 40) e ne entrano altre. Per la stessa ragione di Sorprendimi
+    cambiano anche le righe che non ne contenevano: togliere una candidata cambia i numeri
+    casuali di quelle che la seguono per id.
