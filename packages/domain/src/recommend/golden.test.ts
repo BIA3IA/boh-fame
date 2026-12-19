@@ -54,7 +54,8 @@ function catalogue(size: number): Synthetic[] {
     const produce = Array.from({ length: Math.floor(r() * 3) }, () => ({ months: [...pick(SEASONS)] }));
     const d = r();
     out.push({
-      // Shuffled-looking ids: the draw sorts by id, so the order here must not matter.
+      // Shuffled-looking ids: the weighted draw sorts by id first, so its picks don't follow this
+      // order («Altre idee», which follows its input, does).
       id: `r${String((i * 37) % 101).padStart(3, "0")}-${i}`,
       category: pick(CATEGORIES),
       occasions,

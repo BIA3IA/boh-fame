@@ -29,6 +29,7 @@ interface Cand {
   occasions: Occasion[];
   produce: Array<{ months: number[] }>;
   dietary: CompatibilityStatus | null;
+  ready: boolean;
 }
 
 /** The catalogue as `c` sees it, with what the engine reads of each recipe. */
@@ -38,7 +39,7 @@ async function catalogue(c: Client): Promise<Cand[]> {
   const out: Cand[] = [];
   for (const r of list.items) {
     const detail = (await c.req("GET", `/recipes/${r.id}`)).json as RecipeDetail;
-    out.push({ id: r.id, versionId: detail.currentVersion.id, category: r.categories[0] ?? null, occasions: detail.occasions, produce: [], dietary: r.dietary?.status ?? null });
+    out.push({ id: r.id, versionId: detail.currentVersion.id, category: r.categories[0] ?? null, occasions: detail.occasions, produce: [], dietary: r.dietary?.status ?? null, ready: r.status === "ready" });
   }
   // Seasonal produce of the required lines, read like the home does.
   const lines = await ctx.db
@@ -78,6 +79,20 @@ async function surprisePool(c: Client, cat: readonly Cand[]): Promise<Cand[]> {
   return all.results.map((r) => cat.find((x) => x.id === r.recipe.id)!);
 }
 
+/** The home proposes only ready recipes (its own query): the others never reach the engine. */
+const ready = (cat: readonly Cand[]) => cat.filter((x) => x.ready);
+
+/** Runs `body` at the instant `at`, then puts the clock back even if an assertion fails. */
+async function at(when: Date, body: () => Promise<void>) {
+  const before = now;
+  now = when;
+  try {
+    await body();
+  } finally {
+    now = before;
+  }
+}
+
 /** Five pages in a row, like the browser: the API's against the domain's. */
 async function checkSurprise(c: Client, pool: readonly Cand[], taste: TasteProfile | null) {
   let exclude: string[] = [];
@@ -110,12 +125,12 @@ describe("fotografia API: the routes give what the domain gives", () => {
     await checkSurprise(guest, await surprisePool(guest, cat), null);
 
     for (const day of [new Date("2026-12-18T19:00:00Z"), new Date("2026-12-28T08:00:00Z"), new Date("2027-07-10T12:00:00Z")]) {
-      now = day;
-      const got = (await guest.req("GET", "/recommendations/today?limit=9")).json as TodayRecommendations;
-      const want = picksForToday(cat, zonedDate(day), `today:${zonedDate(day)}`, 9, null);
-      expect(got.picks.map((p) => [p.recipe.id, p.reason])).toEqual(want.map((p) => [p.candidate.id, p.reason]));
+      await at(day, async () => {
+        const got = (await guest.req("GET", "/recommendations/today?limit=9")).json as TodayRecommendations;
+        const want = picksForToday(ready(cat), zonedDate(day), `today:${zonedDate(day)}`, 9, null);
+        expect(got.picks.map((p) => [p.recipe.id, p.reason])).toEqual(want.map((p) => [p.candidate.id, p.reason]));
+      });
     }
-    now = new Date("2026-12-18T19:00:00Z");
 
     const onWheel = cat.slice(0, 4).map((x) => x.id);
     for (const [count, exclude] of [
@@ -149,13 +164,13 @@ describe("fotografia API: the routes give what the domain gives", () => {
     await checkSurprise(c, await surprisePool(c, cat), taste);
 
     for (const day of [new Date("2026-12-18T19:00:00Z"), new Date("2026-12-19T09:00:00Z")]) {
-      now = day;
-      const got = (await c.req("GET", "/recommendations/today?limit=9")).json as TodayRecommendations;
-      expect(got.personal).toBe(true);
-      const want = picksForToday(splitByDietary(cat, (x) => x.dietary).propose, zonedDate(day), `today:${zonedDate(day)}:${principalId}`, 9, tasteProfile(cooked, [fav!.id], day));
-      expect(got.picks.map((p) => [p.recipe.id, p.reason])).toEqual(want.map((p) => [p.candidate.id, p.reason]));
+      await at(day, async () => {
+        const got = (await c.req("GET", "/recommendations/today?limit=9")).json as TodayRecommendations;
+        expect(got.personal).toBe(true);
+        const want = picksForToday(splitByDietary(ready(cat), (x) => x.dietary).propose, zonedDate(day), `today:${zonedDate(day)}:${principalId}`, 9, tasteProfile(cooked, [fav!.id], day));
+        expect(got.picks.map((p) => [p.recipe.id, p.reason])).toEqual(want.map((p) => [p.candidate.id, p.reason]));
+      });
     }
-    now = new Date("2026-12-18T19:00:00Z");
 
     for (const count of [8, 12]) {
       const got = (await c.req("POST", "/wheel-fill", { count, seed: "photo-mine" })).json as WheelFillResponse;
