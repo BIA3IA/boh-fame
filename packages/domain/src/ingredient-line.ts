@@ -1,6 +1,6 @@
 import type { Unit } from "@boh/contracts";
 import { D, parseItalianNumber, toDecimalString } from "./decimal.ts";
-import { findUnit, INDEFINITE_RE, type UnitDef, UNITS_NOT_YET_READ } from "./units.ts";
+import { findUnit, INDEFINITE_RE, SOME_LEADING_RE, SOME_TRAILING_RE, type UnitDef, UNITS_NOT_YET_READ } from "./units.ts";
 
 /**
  * Ingredient line parser (spec §9.2): Italian decimal comma, fractions, Unicode
@@ -147,17 +147,22 @@ const HALF_RE = /^e\s+mezz[oa]\b\s*/i;
 /** How full the spoon is: kept as a note, never as a quantity (§2, «un cucchiaio raso»). */
 const LEVEL_RE = /^(ras[oaie]|colm[oaie]|abbondant[ei]|scars[oaie])\b\s*/i;
 /** «1 cucchiaino da caffè di sale»: which spoon, kept as a note. */
-const SPOON_SIZE_RE = /^(da\s+(?:tavola|minestra|t[eèé]|caff[eèé]|dessert|frutta))\s+(?=di\b|d')/i;
+const SPOON_SIZE_RE = /^(da\s+(?:tavola|minestra|t(?:h)?[eèé]|caff[eèé]|dessert|frutta|colazione))(?=\s|$)\s*/i;
 
-/** What may follow a unit word: «e mezzo», «raso», «da caffè». */
+/**
+ * What may follow a unit word: «e mezzo», «raso», «da caffè». With a range
+ * («2-3 cucchiai e mezzo») the half is not added to either end: it stays in
+ * the note, and the unit is kept.
+ */
 function readUnitTail(after: string, exact: boolean): { half: boolean; notes: string[]; rest: string } {
   let rest = after;
   let half = false;
   const notes: string[] = [];
   for (let i = 0; i < 3; i++) {
-    const h = exact && !half ? HALF_RE.exec(rest) : null;
+    const h = !half ? HALF_RE.exec(rest) : null;
     if (h) {
       half = true;
+      if (!exact) notes.push("e mezzo");
       rest = rest.slice(h[0].length);
       continue;
     }
@@ -169,7 +174,7 @@ function readUnitTail(after: string, exact: boolean): { half: boolean; notes: st
     }
     break;
   }
-  return { half, notes, rest: rest.trim() };
+  return { half: half && exact, notes, rest: rest.trim() };
 }
 
 export function parseIngredientLine(input: string): ParsedIngredientLine {
@@ -186,6 +191,9 @@ export function parseIngredientLine(input: string): ParsedIngredientLine {
   if (INDEFINITE_RE.test(text)) {
     toTaste = true;
     text = stripOf(normalizeSpaces(text.replace(INDEFINITE_RE, " ").replace(/\s+([,.;])/g, "$1")));
+  } else if (SOME_LEADING_RE.test(text) || (SOME_TRAILING_RE.test(text) && !readLeadingQuantity(text))) {
+    toTaste = true;
+    text = normalizeSpaces(text.replace(SOME_LEADING_RE, "").replace(SOME_TRAILING_RE, ""));
   }
 
   let quantityKind: QuantityKind = toTaste ? "to_taste" : "unspecified";
@@ -214,8 +222,9 @@ export function parseIngredientLine(input: string): ParsedIngredientLine {
       rest = stripOf(tail!.rest);
     } else if (def && tail && /^(?:di\b|d'|da\b|\()/i.test(tail.rest)) {
       const pkg = readPackageSize(tail.rest);
-      // "da" names a unit only before a weight: «1 dado da brodo» is the food.
-      const isUnit = pkg !== null || !/^da\b/i.test(tail.rest);
+      // For a word that is also a food, "da" names a unit only before a weight:
+      // «1 dado da brodo» is the food, «1 dado da 10 g» is not.
+      const isUnit = pkg !== null || !def.alsoFood || !/^da\b/i.test(tail.rest);
       if (!isUnit) {
         min = lead.min;
         max = lead.max;

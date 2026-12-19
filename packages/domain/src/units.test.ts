@@ -64,8 +64,10 @@ describe("unit catalogue", () => {
   });
 
   it("reads every indefinite form, and never as a number", () => {
-    for (const line of ["Sale q.b.", "sale q. b.", "pepe qb", "olio quanto basta", "grana a piacere", "un po' di prezzemolo", "un pò di sale"]) {
+    for (const line of ["Sale q.b.", "sale q. b.", "pepe qb", "olio quanto basta", "grana a piacere"]) {
       expect(INDEFINITE_RE.test(line), line).toBe(true);
+    }
+    for (const line of ["Sale q.b.", "grana a piacere", "un po' di prezzemolo", "un pò di sale", "un po di pepe", "Prezzemolo, un po'"]) {
       const p = parseIngredientLine(line);
       expect([p.quantityKind, p.quantityMin, p.quantityMax], line).toEqual(["to_taste", null, null]);
     }
@@ -104,8 +106,22 @@ describe("parseIngredientLine with the catalogue", () => {
     expect([p.quantityMin, p.unit, p.unitText, p.name, p.preparationNote]).toEqual([qty, unit, unitText, name, note]);
   });
 
-  it("keeps a range with «e mezzo» as written rather than guessing", () => {
+  it("keeps a range with «e mezzo» as written, with its unit, rather than guessing", () => {
     const p = parseIngredientLine("2-3 cucchiai e mezzo di olio");
-    expect([p.quantityMin, p.quantityMax]).toEqual(["2", "3"]);
+    expect([p.quantityMin, p.quantityMax, p.unitText, p.name, p.preparationNote]).toEqual(["2", "3", "cucchiaio", "olio", "e mezzo"]);
+  });
+
+  it.each([
+    ["500 g di farina (più un po' per spolverare)", "exact", "500", "g", null, "farina", "più un po' per spolverare"],
+    ["2 fette di pane un po' raffermo", "exact", "2", null, "fetta", "pane un po' raffermo", null],
+    ["3 pomodori un po' maturi", "exact", "3", "piece", null, "pomodori un po' maturi", null],
+    ["un pomodoro", "exact", "1", "piece", null, "pomodoro", null],
+    ["1 confezione da 6 uova", "exact", "1", null, "confezione", "da 6 uova", null],
+    ["1 tazza da colazione di latte", "exact", "1", null, "tazza", "latte", "da colazione"],
+    ["1 cucchiaio da tavola raso di farina", "exact", "1", null, "cucchiaio", "farina", "da tavola, raso"],
+    ["1 cucchiaino da the di sale", "exact", "1", null, "cucchiaino", "sale", "da the"],
+  ])("keeps the quantity and the unit: %s", (raw, kind, qty, unit, unitText, name, note) => {
+    const p = parseIngredientLine(raw);
+    expect([p.quantityKind, p.quantityMin, p.unit, p.unitText, p.name, p.preparationNote]).toEqual([kind, qty, unit, unitText, name, note]);
   });
 });

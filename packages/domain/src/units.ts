@@ -103,11 +103,20 @@ export const UNITS: readonly UnitDef[] = [
 
 /**
  * The indefinite unit as the reader finds it anywhere in a line: «Sale q.b.»,
- * «q.b. di pepe», «Parmigiano a piacere», «un po' di prezzemolo», «un pò di sale». It never
- * becomes a number (spec §9.4). «Per friggere» is a purpose, not a quantity:
- * the line already has no quantity, and «olio per friggere» is an alias.
+ * «q.b. di pepe», «Parmigiano a piacere». It never becomes a number (spec
+ * §9.4). «Per friggere» is a purpose, not a quantity: the line already has no
+ * quantity, and «olio per friggere» is an alias.
  */
-export const INDEFINITE_RE = /\b(?:q\.\s?b\.?|qb|quanto\s+basta|a\s+piacere|un\s+p(?:o'|ò))(?=\s|$|[,.;)])/i;
+export const INDEFINITE_RE = /\b(?:q\.\s?b\.?|qb|quanto\s+basta|a\s+piacere)(?=\s|$|[,.;)])/i;
+
+/**
+ * «Un po'» is indefinite only as the whole quantity: at the start («un po' di
+ * prezzemolo», «un pò di sale», «un po di pepe») or at the end («prezzemolo,
+ * un po'»). In the middle it is an adverb («500 g di farina (più un po' per
+ * spolverare)», «pomodori un po' maturi») and the line keeps its quantity.
+ */
+export const SOME_LEADING_RE = /^un\s+p(?:o'?|ò)(?=\s|$)(?:\s+(?:di\b|d'))?\s*/i;
+export const SOME_TRAILING_RE = /[\s,]*\bun\s+p(?:o'?|ò)[.]?$/i;
 
 /**
  * Units the line reader does not recognise yet. «Filetto» comes with the alias

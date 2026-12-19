@@ -2320,21 +2320,29 @@ righe, tutte in meglio (tabella nella PR). Scelte che il documento lasciava aper
   Entra con il sinonimo «acciuga» del passo 7, come dice il §6.1.
 - **«Noce» e «dado»** sono segnate come anche alimento. Il lettore non conosce i sinonimi, quindi
   «1 noce di cocco» si legge ancora come una noce di «cocco», finché l'abbinatore del passo 6 non
-  prova la frase intera. Una cosa però si fa già: «da» dopo un'unità vale solo prima di un
-  peso («1 barattolo da 400 g»), così «1 dado da brodo» torna l'alimento «dado da brodo», che è un
-  sinonimo (prima era 1 dado di «da brodo»).
+  prova la frase intera. Una cosa però si fa già: per queste due parole «da» fa un'unità solo
+  prima di un peso, così «1 dado da brodo» torna l'alimento «dado da brodo», che è un sinonimo
+  (prima era 1 dado di «da brodo»). Per le altre unità «da» resta com'era («1 confezione da 6
+  uova» è una confezione).
 - **Un peso tra parentesi dopo un'unità** diventa la quantità solo quando non è ambiguo: per le
   confezioni («2 scatole di pelati (400 g)» = 800 g, come prima), dopo «da», o con un'unità sola
   («1 bicchiere (200 ml)»). Con più pezzi o cucchiai, «2 spicchi d'aglio (10 g)», non si sa se è
   per ognuno o in tutto: prima diventava 20 g, ora restano 2 spicchi e «10 g» va nella nota (§6.1,
   la seconda quantità va nella nota). Lo stesso per «2 bicchieri (200 ml)», che prima dava 400 ml:
   probabilmente giusto, ma era un'ipotesi, e una quantità inventata è peggio di un'unità non
-  convertita.
+  convertita. Il prezzo: finché l'alimento non ha una conversione sua per quell'unità (passo 7),
+  queste righe restano «unità non convertibile» nel preventivo. Per le confezioni la regola di
+  prima resta anche sotto l'unità: «mezza bustina di lievito (8 g)» dà 4 g, come prima, perché
+  «1/2 bustina di lievito (16 g)» (8 g) è il caso più comune; si rivede con il corpus.
 - **Dopo l'unità** il lettore legge anche «e mezzo» («1 cucchiaio e mezzo», «1 litro e mezzo»),
   e mette nella nota quanto è pieno il cucchiaio («raso», «colmo», «abbondante», «scarso») e quale
   cucchiaio («da caffè», «da tavola»). Sono righe del §2 dove prima l'unità si perdeva. Con un
-  intervallo («2-3 cucchiai e mezzo») «e mezzo» non si legge: non si indovina.
+  intervallo («2-3 cucchiai e mezzo») il mezzo non si somma: l'unità resta, e «e mezzo» va nella
+  nota.
 - **«Un po' di»** è q.b. (tipo indefinito del §5.1): prima era «1 pezzo di po' di prezzemolo».
+  Solo quando è tutta la quantità, all'inizio o alla fine della riga: in mezzo è un avverbio
+  («500 g di farina (più un po' per spolverare)», «pomodori un po' maturi») e la riga tiene il
+  suo numero.
   «Per friggere» invece resta com'è: la riga non ha già un numero, e «olio per friggere» è un
   sinonimo. Lo scopo nella nota arriva con il resto del §6.1.
 - **Le conversioni generali** del cucchiaio (15 ml) e del cucchiaino (5 ml), decisione 12, sono
