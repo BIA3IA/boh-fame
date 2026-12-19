@@ -25,6 +25,9 @@ const ingredients: CatalogIngredient[] = [
   { id: "vongole", name: "vongole", allergens: ["molluschi"] },
   { id: "acqua", name: "acqua", allergens: [] },
   { id: "riso", name: "riso carnaroli", allergens: null },
+  { id: "zucchero", name: "zucchero semolato", allergens: [] },
+  { id: "zenzero", name: "zenzero fresco", allergens: [] },
+  { id: "parmigiano", name: "parmigiano", allergens: ["latte"] },
 ];
 const catalog: MatcherCatalog = {
   ingredients,
@@ -44,6 +47,8 @@ const catalog: MatcherCatalog = {
     { alias: "filetti di acciuga", ingredientId: "acciughe" },
     { alias: "fior di latte", ingredientId: "burro" },
     { alias: "riso", ingredientId: "riso" },
+    { alias: "zucchero", ingredientId: "zucchero" },
+    { alias: "zenzero", ingredientId: "zenzero" },
     // An alias of an ingredient the person cannot see is ignored.
     { alias: "fantasma", ingredientId: "nessuno" },
   ],
@@ -88,6 +93,14 @@ describe("matchName: the steps of §6", () => {
   it("moves a purpose to the note, unless the whole phrase is an alias", () => {
     expect(matchName(index, "olio per friggere")).toMatchObject({ ingredientId: "olio-semi", notes: [] });
     expect(matchName(index, "sale per l'acqua della pasta")).toMatchObject({ ingredientId: "sale", notes: ["per l'acqua della pasta"] });
+    expect(matchName(index, "burro per la teglia")).toMatchObject({ ingredientId: "burro", ask: false, notes: ["per la teglia"] });
+    expect(matchName(index, "Per servire parmigiano")).toMatchObject({ ingredientId: "parmigiano", ask: false, notes: ["per servire"] });
+  });
+
+  it("a purpose that may change the product only proposes: «zucchero per decorare» may be icing sugar", () => {
+    expect(matchName(index, "zucchero per decorare")).toMatchObject({
+      ingredientId: null, status: "unresolved", confidence: "media", method: "alias", ask: true, proposed: "zucchero", notes: ["per decorare"],
+    });
   });
 
   it("a declared variety or provenance, the parent's included; never a generic «di X»", () => {
@@ -109,11 +122,14 @@ describe("matchName: the steps of §6", () => {
     expect(matchName(index, "zuchine")).toMatchObject({ ingredientId: null, status: "unresolved", confidence: "media", method: "fuzzy", ask: true, proposed: "zucchina" });
     // «pesche» is not «pepe»; nothing close enough is nothing.
     expect(matchName(index, "pesche")).toMatchObject({ ingredientId: null, ask: false, candidates: [], confidence: "nessuna" });
+    // Words of five letters or fewer get no typo: «penna» is not «panna».
+    expect(matchName(index, "penna").candidates).toEqual([]);
   });
 
   it("asks for an optional line only when the words warn about an allergen (§6.5)", () => {
     expect(matchName(index, "panna", { optional: true })).toMatchObject({ ask: false, status: "unresolved" });
     expect(matchName(index, "burro", { text: "burro di arachidi (facoltativo)", optional: true })).toMatchObject({ ask: true, ingredientId: null });
+    expect(matchName(index, "pasta senza glutine", { optional: true })).toMatchObject({ ask: true, ingredientId: null });
   });
 });
 
@@ -127,6 +143,12 @@ describe("the allergen check (§6.5)", () => {
 
   it("«può contenere» of the candidate is enough: olio di semi may contain peanuts", () => {
     expect(matchName(index, "olio per friggere", { text: "olio di arachidi per friggere" }).warning).toBeNull();
+  });
+
+  it("trace words stay on the line but do not warn: the cooking water of pasta", () => {
+    const m = matchName(index, "sale per l'acqua della pasta");
+    expect(m).toMatchObject({ ingredientId: "sale", ask: false, warning: null });
+    expect(m.wordAllergens).toEqual(["glutine"]);
   });
 
   it("a candidate whose allergens were never reviewed vouches for none", () => {
@@ -185,5 +207,10 @@ describe("matchLine: reading with the catalogue (§6.1)", () => {
       expect(line(text), text).toEqual({ kind: "not-food", items: [] });
     }
     expect(line("Olio per friggere").kind).toBe("food");
+    // A tool or a measure inside a food line does not make it a tool.
+    expect(one("burro per la teglia")).toMatchObject({ ingredientId: "burro" });
+    expect(one("2 cm di zenzero")).toMatchObject({ ingredientId: "zenzero", name: "zenzero", unit: null, unitText: "cm" });
+    expect(one("1 pezzo di zenzero (3 cm)")).toMatchObject({ ingredientId: "zenzero" });
+    expect(one("Per servire parmigiano")).toMatchObject({ ingredientId: "parmigiano" });
   });
 });

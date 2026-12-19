@@ -7,17 +7,18 @@ import { ALLERGEN_KEYS, type Allergen } from "@boh/contracts";
  */
 const ALLERGENS = ALLERGEN_KEYS;
 
-/**
- * Words that betray an allergen in an ingredient line nobody recognised yet
- * (an unresolved import). Lower case, accents kept; matched on word starts.
- * Exceptions follow the word in `not` (latte di cocco is not milk, noce moscata
- * is not a nut).
- */
 /** «Pasta» that is not pasta: a potato, a dough, a paste, the cooking water. */
 const NOT_PASTA = [
   "pasta gialla", "pasta bianca", "pasta soda", "pasta filata", "pasta di mandorle", "pasta di pistacchio", "pasta di nocciole", "pasta di zucchero",
   "pasta di acciughe", "pasta di sesamo", "pasta di miso", "pasta di riso", "pasta di mais", "pasta di legumi", "pasta di lenticchie", "pasta di ceci",
+  // The cooking water carries some gluten, but it is not pasta: a trace (MAY_WORDS).
   "acqua della pasta", "acqua di cottura della pasta",
+];
+
+/** Doughs called «pasta» that are not made on the lines of dry pasta: no egg trace from the word. */
+const NOT_DRY_PASTA = [
+  ...NOT_PASTA, "pasta sfoglia", "pasta brisée", "pasta brisee", "pasta fillo", "pasta filo", "pasta kataifi", "pasta madre", "pasta per pizza",
+  "pasta da pizza", "pasta della pizza", "pasta di pane", "pasta lievitata", "pasta frolla",
 ];
 
 /** Dry pasta shapes: the catalogue says they may contain eggs (made on the same lines as egg pasta). */
@@ -30,6 +31,12 @@ const PASTA_SHAPES = [
 /** A word start, or a word start with exceptions that follow it («latte» but not «latte di cocco»). */
 type Word = string | { word: string; not: readonly string[] };
 
+/**
+ * Words that betray an allergen in an ingredient line nobody recognised yet
+ * (an unresolved import). Lower case, accents kept; matched on word starts.
+ * Exceptions follow the word in `not` (latte di cocco is not milk, noce moscata
+ * is not a nut).
+ */
 const WORDS: Record<Allergen, readonly Word[]> = {
   glutine: [
     { word: "farina", not: ["farina di mais", "farina di riso", "farina di ceci", "farina di mandorle", "farina di cocco", "farina di castagne", "farina di grano saraceno", "farina di lenticchie", "farina di piselli", "farina di tapioca", "farina di patate", "farina di granoturco", "farina di miglio", "farina di quinoa", "farina di sorgo", "farina di teff", "farina di amaranto", "farina di canapa", "farina di nocciole", "farina di noci", "farina di pistacchi", "farina di anacardi", "farina di arachidi", "farina di soia", "farina di lupini", "farina di sesamo", "farina di carrube", "farina di semi di lino"] },
@@ -69,7 +76,7 @@ const WORDS: Record<Allergen, readonly Word[]> = {
     // «Noci di burro» are knobs of butter, «pesche noci» are nectarines.
     { word: "noci", not: ["noci di cocco", "noci di burro", "pesche noci", "pesca noci"] },
     { word: "noce", not: ["noce moscata", "noce di burro", "noce di cocco", "pesca noce", "pesche noce"] },
-    "nocciol", "mandorl", "pistacch", "anacard", "pecan", "macadamia", "noce del brasile", "noci del brasile", "gianduia", "nutella", "marzapane",
+    { word: "nocciol", not: ["noccioline", "nocciolina"] }, "mandorl", "pistacch", "anacard", "pecan", "macadamia", "noce del brasile", "noci del brasile", "gianduia", "nutella", "marzapane",
     "pralin", "amaretti", "pasta di mandorle", "crema di nocciole",
     // Pesto: pine nuts, and often other nuts.
     "pesto",
@@ -92,21 +99,24 @@ const WORDS: Record<Allergen, readonly Word[]> = {
  * the word carries it too, as a trace: for an allergy it excludes like a
  * certain allergen, but the warning says «può contenere» (§7.1).
  */
+/** A stock cube, not the cut «a dadi» («2 carote a dadi»). */
+const STOCK_CUBE: readonly Word[] = [{ word: "dado ", not: ["a dado "] }, { word: "dadi ", not: ["a dadi ", "in dadi "] }];
+
 const MAY_WORDS: Record<Allergen, readonly Word[]> = {
   glutine: [
     "zucchero a velo", "lievito per dolci", "lievito chimico", "lievito istantaneo", "lievito vanigliato", "lievito in polvere", "farina di mais",
-    "farina per polenta", "dado ", "dadi ",
+    "farina per polenta", "acqua della pasta", "acqua di cottura della pasta", ...STOCK_CUBE,
   ],
   // Dry pasta is made on the same lines as egg pasta.
-  uova: [{ word: "pasta", not: NOT_PASTA }, ...PASTA_SHAPES, "gnocchi"],
+  uova: [{ word: "pasta", not: NOT_DRY_PASTA }, ...PASTA_SHAPES, "gnocchi"],
   latte: ["cioccolat", "prosciutto cotto", "salsicc", "cacao"],
   frutta_a_guscio: ["cioccolat", "cacao", "pinol", "savoiard"],
   arachidi: ["olio di semi"],
-  soia: ["cioccolat", "olio di semi", "dado ", "dadi "],
+  soia: ["cioccolat", "olio di semi", ...STOCK_CUBE],
   pesce: [],
   crostacei: [],
   molluschi: [],
-  sedano: ["brodo", "dado ", "dadi ", "paprika", "curry"],
+  sedano: ["brodo", ...STOCK_CUBE, "paprika", "curry"],
   senape: ["maionese", "paprika", "curry"],
   sesamo: [],
   solfiti: ["capper", "olive "],
@@ -165,6 +175,13 @@ function withinOneEdit(a: string, b: string): boolean {
 const TYPO_MIN_LENGTH = 9;
 
 /**
+ * Foods one letter away from an allergen word: never read as a typo of it
+ * («cannellini» are beans, not «cannelloni»). The seed test checks that no
+ * catalogue name gets an allergen its ingredient does not have.
+ */
+const NOT_TYPOS = ["cannellini"];
+
+/**
  * «parmiggiano», «mozzarela»: a long allergen word with one typo still counts.
  * A safety net for lines nobody recognised (§7.1): missing an allergen is the
  * blocking error, an extra one only makes the line ask.
@@ -177,7 +194,7 @@ function hasTypoWordStart(text: string, phrase: string): boolean {
   for (let i = text.indexOf(head); i >= 0; i = text.indexOf(head, i + 1)) {
     for (const len of [phrase.length - 1, phrase.length, phrase.length + 1]) {
       const piece = text.slice(i + 1, i + 1 + len);
-      if (piece.length === len && withinOneEdit(piece, phrase)) return true;
+      if (piece.length === len && withinOneEdit(piece, phrase) && !NOT_TYPOS.some((w) => piece.startsWith(w))) return true;
     }
   }
   return false;

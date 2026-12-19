@@ -229,11 +229,38 @@ const NEUTRAL_RE = new RegExp(
 /** A purpose at the end of the name (§6.1): «per friggere», «per la spianatoia». */
 const PURPOSE_RE = /\s+(per\s+\S.*)$/i;
 
+/** A serving purpose before the food: «Per servire parmigiano grattugiato». */
+const LEADING_PURPOSE_RE = /^(per\s+(?:servire|decorare|guarnire|finire|completare|spolverizzare|spolverare))\s+(\S.*)$/i;
+
+/**
+ * Purposes that never change what you buy (§4.1): cooking, greasing, a part
+ * of the recipe. A closed list: any other purpose («per decorare», «per la
+ * glassa», «per tramezzini») may point to another product (icing sugar, sandwich
+ * bread), so the food is proposed and the person confirms.
+ */
+const HARMLESS_PURPOSE_RE = new RegExp(
+  String.raw`^per\s+(?:(?:il|la|lo|l'|i|gli|le)\s*)?(?:` +
+    [
+      // cooking and greasing
+      "friggere", "frittura", "ungere", "imburrare", "oliare", "spennellare", "cuocere", "cottura", "lessare", "bollire", "rosolare", "soffriggere",
+      "soffritto", "condire", "condimento", "insaporire", "salare", "marinare", "marinatura", "impanare", "panatura", "infarinare", "mantecare", "sfumare",
+      // the work surface and the tins
+      "spianatoia", String.raw`piano(?:\s+di\s+lavoro)?`, "stampo", "stampi", "teglia", "teglie", "tortiera", "placca", "pentola", "padella", String.raw`acqua(?:\s+della\s+pasta)?`,
+      // parts of the recipe
+      "impasto", "ripieno", "farcia", "farcitura", "base", "sugo", "salsa", "crema", "brodo", "pasta", "frolla", "pastella", "besciamella", "fondo",
+      "sciroppo", "bagna", "condimento", "emulsione", "marinata", "dressing",
+    ].join("|") +
+    String.raw`)\b`,
+  "i",
+);
+
 interface Found {
   ids: readonly string[];
   method: MatchMethod;
   name: string;
   notes: string[];
+  /** Found by dropping a purpose that may change the product: proposed, not matched (§6.5, «media»). */
+  weak?: boolean;
 }
 
 function withoutNeutral(key: string): { key: string; removed: string[] } {
@@ -251,17 +278,23 @@ function findByAlias(index: MatcherIndex, name: string): Found | null {
   const exact = lookup(index, key);
   if (exact.length) return { ids: exact, method: "alias", name, notes: [] };
   // Only when the whole phrase is not an alias: «olio per friggere» is one.
+  const leading = LEADING_PURPOSE_RE.exec(key);
+  if (leading) {
+    const found = findByAlias(index, leading[2]!);
+    return found && { ...found, notes: [leading[1]!, ...found.notes] };
+  }
   const purpose = PURPOSE_RE.exec(key);
   const head = purpose ? key.slice(0, purpose.index).trim() : key;
   const notes = purpose ? [purpose[1]!.trim()] : [];
+  const weak = !!purpose && !HARMLESS_PURPOSE_RE.test(purpose[1]!.trim());
   if (purpose) {
     const ids = lookup(index, head);
-    if (ids.length) return { ids, method: "alias", name: head, notes };
+    if (ids.length) return { ids, method: "alias", name: head, notes, weak };
   }
   const neutral = withoutNeutral(head);
   if (neutral.removed.length && neutral.key) {
     const ids = lookup(index, neutral.key);
-    if (ids.length) return { ids, method: "alias", name: neutral.key, notes: [...neutral.removed, ...notes] };
+    if (ids.length) return { ids, method: "alias", name: neutral.key, notes: [...neutral.removed, ...notes], weak };
   }
   return null;
 }
@@ -314,8 +347,12 @@ function editDistance(a: string, b: string): number {
   return d[a.length]![b.length]!;
 }
 
-/** One typo per five letters at most, and none in words of up to four letters. */
-const tokenClose = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 5 && editDistance(a, b) <= Math.floor(Math.max(a.length, b.length) / 5));
+/**
+ * One typo per five letters at most, and none in words of up to five letters:
+ * «penna» is not «panna», «pesci» is not «pesca».
+ */
+const SHORT_WORD = 5;
+const tokenClose = (a: string, b: string) => a === b || (Math.min(a.length, b.length) > SHORT_WORD && editDistance(a, b) <= Math.floor(Math.max(a.length, b.length) / 5));
 
 /**
  * The minimum score of a proposal. Set on the development corpus (§6.5: the
@@ -332,7 +369,8 @@ function fuzzyCandidates(index: MatcherIndex, name: string): Candidate[] {
   const tokens = tokensOf(plain);
   const best = new Map<string, number>();
   for (const e of index.fuzzy) {
-    const letters = 1 - editDistance(plain, e.plain) / Math.max(plain.length, e.plain.length);
+    const longest = Math.max(plain.length, e.plain.length);
+    const letters = longest > SHORT_WORD ? 1 - editDistance(plain, e.plain) / longest : 0;
     // Word pieces in common: every word of both sides must meet one on the other.
     const matched = e.tokens.filter((t) => tokens.some((q) => tokenClose(q, t))).length;
     const words = tokens.length && e.tokens.length ? matched / Math.max(tokens.length, e.tokens.length) : 0;
@@ -369,7 +407,13 @@ function decide(index: MatcherIndex, found: Found | null, name: string, options:
   const words = allergensInName(options.text ?? name);
   const wordAllergens = [...words.contains, ...words.mayContain];
   let result: NameMatch;
-  if (found && found.ids.length === 1) {
+  if (found && found.ids.length === 1 && found.weak) {
+    // «zucchero per decorare»: probably sugar, maybe icing sugar. Proposed, the person confirms.
+    result = {
+      ingredientId: null, status: "unresolved", confidence: "media", method: found.method,
+      candidates: [{ id: found.ids[0]!, score: 1 }], proposed: found.ids[0]!, ask: true, notes: found.notes, warning: null, wordAllergens,
+    };
+  } else if (found && found.ids.length === 1) {
     result = {
       ingredientId: found.ids[0]!, status: "inferred", confidence: "alta", method: found.method,
       candidates: [{ id: found.ids[0]!, score: 1 }], proposed: null, ask: false, notes: found.notes, warning: null, wordAllergens,
@@ -394,20 +438,25 @@ function decide(index: MatcherIndex, found: Found | null, name: string, options:
   }
   // «Pasta senza glutine»: only the cook can pick the gluten-free ingredient, so the line asks
   // even with nothing to propose (§7.1; docs/decisions.md, «Catalogo, passo 5»).
-  if (words.declaredFree.length && !result.ask) result = { ...result, ingredientId: null, status: "unresolved", confidence: "nessuna", ask: true };
-  return checkAllergens(index, result, options.optional ?? false);
+  const declaredFree = words.declaredFree.length > 0;
+  if (declaredFree && !result.ask) result = { ...result, ingredientId: null, status: "unresolved", confidence: "nessuna", ask: true };
+  return checkAllergens(index, result, words.contains, (options.optional ?? false) && !declaredFree);
 }
 
 /**
  * §6.5: when the words name an allergen the candidate has neither certain nor
  * «may contain», the line always asks, even if optional or certain by alias,
  * and nothing is selected in advance. Otherwise an optional line does not ask.
+ *
+ * Only the words that name an allergen warn («burro di arachidi»). Trace words
+ * («olio di semi», «acqua della pasta») stay on the line's allergens (§7.1)
+ * but do not make it ask: they are habits of production, not a different food.
  */
-function checkAllergens(index: MatcherIndex, r: NameMatch, optional: boolean): NameMatch {
+function checkAllergens(index: MatcherIndex, r: NameMatch, named: readonly Allergen[], optional: boolean): NameMatch {
   const candidate = r.ingredientId ?? r.proposed;
   if (candidate) {
     const has = allergensOf(index.byId.get(candidate));
-    const missing = r.wordAllergens.filter((a) => !has.has(a));
+    const missing = named.filter((a) => !has.has(a));
     if (missing.length) {
       return { ...r, ingredientId: null, status: "unresolved", proposed: null, ask: true, warning: { ingredientId: candidate, allergens: missing } };
     }
@@ -424,13 +473,15 @@ function checkAllergens(index: MatcherIndex, r: NameMatch, optional: boolean): N
  * notes, tools. The reader already skips «Per la crema:» and blank lines.
  */
 const HEADING_RE = /^(?:ingredienti\b|dosi\b|preparazione\b|procedimento\b|note?\s*:|attrezzatura\b|attrezzi\b|strumenti\b|utensili\b|occorrente\b|per\s+\d+\s+(?:persone|porzioni)\b)/i;
-const PURPOSE_HEADING_RE = /^per\s+(?:il|la|lo|l'|i|gli|le|servire|decorare|guarnire|friggere|finire|completare)\b/i;
-const TOOL_RE = /\b(?:teglia|teglie|stampo|stampi|tortiera|pirofila|carta\s+(?:da\s+)?forno|carta\s+stagnola|pellicola|frusta|mattarello|sac\s+[àa]\s+poche|spago|stuzzicadenti|coppapasta|pentola|padella|ciotola|cm)\b/i;
+/** A heading without a colon: «Per la crema», «Per servire». Short, no food after it. */
+const PURPOSE_HEADING_RE = /^per\s+(?:(?:servire|decorare|guarnire|friggere|finire|completare)|(?:il|la|lo|l'|i|gli|le)\s*[\p{L}']+(?:\s+[\p{L}']+)?)\s*:?$/iu;
+/** A tool as the thing the line is about: «1 teglia da 24 cm», «carta forno». Not «burro per la teglia». */
+const TOOL_RE = /^(?:teglia|teglie|stampo|stampi|tortiera|pirofila|carta\s+(?:da\s+)?forno|carta\s+stagnola|pellicola|frusta|mattarello|sac\s+[àa]\s+poche|spago|stuzzicadenti|coppapasta|pentola|padella|ciotola)\b/i;
 
 function isNotFood(line: LineInput): boolean {
   const text = line.rawText.trim();
   if (!/\p{L}/u.test(text)) return true;
-  if (HEADING_RE.test(text) || TOOL_RE.test(text)) return true;
+  if (HEADING_RE.test(text) || TOOL_RE.test(line.name.trim()) || TOOL_RE.test(text.replace(/^[-•*·]\s*/, ""))) return true;
   return PURPOSE_HEADING_RE.test(text) && line.quantityKind === "unspecified";
 }
 
@@ -544,14 +595,15 @@ function unitWordAsFood(index: MatcherIndex, line: LineInput): { name: string; f
 }
 
 /**
- * «2 filetti di acciuga»: a piece unit the reader does not read yet
- * (`UNITS_NOT_YET_READ`) stays in the name, where the alias finds it; the
- * line still counts that unit, not whole fish.
+ * «2 filetti di acciuga», «2 cm di zenzero»: a unit the reader does not read
+ * yet (`UNITS_NOT_YET_READ`) stays in the name. The alias may hold it («filetti
+ * di acciuga»), else the food is the rest; the line still counts that unit,
+ * not whole fish or whole roots.
  */
 function unreadUnit(line: LineInput): { unitText: string; rest: string } | null {
   if (line.unit !== "piece") return null;
-  const m = /^(filett[oi])\s+(?:di\s+|d')(.+)$/i.exec(line.name);
-  return m ? { unitText: "filetto", rest: m[2]! } : null;
+  const m = /^(filett[oi]|cm)\s+(?:di\s+|d')(.+)$/i.exec(line.name);
+  return m ? { unitText: m[1]!.toLowerCase() === "cm" ? "cm" : "filetto", rest: m[2]! } : null;
 }
 
 const fromFound = (index: MatcherIndex, line: LineInput, found: Found) => decide(index, found, found.name, { text: line.rawText, optional: line.optional });
@@ -570,10 +622,15 @@ export function matchLine(index: MatcherIndex, line: LineInput): LineMatch {
     const m = fromFound(index, line, asFood.found);
     return { kind: "food", items: [item(line, asFood.name, m, { unit: "piece", unitText: null })] };
   }
-  const m = matchName(index, line.name, options);
   const unread = unreadUnit(line);
+  let m = matchName(index, line.name, options);
+  let name = line.name;
+  if (unread && m.status !== "inferred" && !m.warning) {
+    const rest = matchName(index, unread.rest, options);
+    if (rest.status === "inferred" || rest.warning) [m, name] = [rest, unread.rest];
+  }
   const counted = unread && m.status === "inferred" ? { unit: null, unitText: unread.unitText } : {};
-  if (m.status === "inferred" || m.warning) return { kind: "food", items: [item(line, line.name, m, counted)] };
+  if (m.status === "inferred" || m.warning) return { kind: "food", items: [item(line, name, m, counted)] };
   const can = inCan(index, line);
   if (can) return { kind: "food", items: [item(line, line.name, fromFound(index, line, can))] };
   const joined = joinedFoods(index, line, m);
