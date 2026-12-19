@@ -60,7 +60,11 @@ function Members({ room }: { room: RoomView }) {
           </li>
         ))}
       </ul>
-      {remove.error ? <p className={f.error}>{(remove.error as Error).message}</p> : null}
+      {remove.error ? (
+        <p className={f.error} role="alert">
+          {(remove.error as Error).message}
+        </p>
+      ) : null}
       <p className={styles.membersMeta}>
         {people(room.members.length)} su {room.maxMembers} · a tavola in {room.settings.people}
       </p>
@@ -170,7 +174,11 @@ function InvitePanel({ room }: { room: RoomView }) {
           </div>
         </>
       )}
-      {rotate.error ? <p className={f.error}>{(rotate.error as Error).message}</p> : null}
+      {rotate.error ? (
+        <p className={f.error} role="alert">
+          {(rotate.error as Error).message}
+        </p>
+      ) : null}
       <p role="status" className={styles.statusLine}>
         {status}
       </p>
@@ -244,7 +252,11 @@ function Leave({ room }: { room: RoomView }) {
           {isHost ? "Chiudi la stanza" : "Esci dalla stanza"}
         </button>
       )}
-      {leave.error ? <p className={f.error}>{(leave.error as Error).message}</p> : null}
+      {leave.error ? (
+        <p className={f.error} role="alert">
+          {(leave.error as Error).message}
+        </p>
+      ) : null}
     </section>
   );
 }

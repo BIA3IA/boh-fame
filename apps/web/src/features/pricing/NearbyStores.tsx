@@ -156,7 +156,11 @@ export function NearbyStores({ currentId, onChosen, primary }: { currentId: stri
         </div>
       </div>
 
-      <div aria-live="polite" className={styles.nearbyResults}>
+      {/* One short line for screen readers when the results change, not the whole list. */}
+      <p className="visually-hidden" role="status">
+        {result && !search.isPending && !search.isError ? (result.items.length === 1 ? "1 negozio trovato" : `${result.items.length} negozi trovati`) : ""}
+      </p>
+      <div className={styles.nearbyResults}>
         {geoError ? (
           <p className={f.error} role="alert">
             {geoError}

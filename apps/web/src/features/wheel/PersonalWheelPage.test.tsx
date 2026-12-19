@@ -135,6 +135,24 @@ describe("«Boh, sceglie la ruota»", { timeout: 20_000 }, () => {
     expect(screen.getByText("Servono almeno due idee per girare.")).toBeInTheDocument();
   });
 
+  it("after ✕ focus goes to the next idea, then to the list's heading", async () => {
+    writeWheel(GUEST, [
+      { id: "a", label: "Kebab" },
+      { id: "b", label: "Sushi" },
+      { id: "c", label: "Pizza" },
+    ]);
+    renderWheel();
+    const kebab = await screen.findByRole("button", { name: "Togli «Kebab» dalla ruota" }, LAZY);
+    kebab.focus();
+    fireEvent.click(kebab);
+    expect(screen.getByRole("button", { name: "Togli «Sushi» dalla ruota" })).toHaveFocus();
+    // The last row: focus to the one before it.
+    fireEvent.click(screen.getByRole("button", { name: "Togli «Pizza» dalla ruota" }));
+    expect(screen.getByRole("button", { name: "Togli «Sushi» dalla ruota" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Togli «Sushi» dalla ruota" }));
+    expect(screen.getByRole("heading", { name: /Sulla ruota/ })).toHaveFocus();
+  });
+
   it("fills with recipes, skipping those already there, and a recipe winner links to it", async () => {
     writeWheel(GUEST, [{ id: "x", label: "Hummus" }]);
     const { calls } = renderWheel();

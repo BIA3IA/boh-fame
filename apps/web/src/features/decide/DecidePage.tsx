@@ -239,7 +239,13 @@ export function DecidePage() {
         ) : null}
       </div>
 
-      <div aria-live="polite" aria-busy={search.isFetching}>
+      {/* One short line for screen readers when the proposals change, not the whole list. */}
+      <p className="visually-hidden" role="status">
+        {!data || search.isPlaceholderData
+          ? ""
+          : `${shown.length === 1 ? "1 proposta" : `${shown.length} proposte`}${data.indicative.length > 0 ? `, ${data.indicative.length} forse vanno bene` : ""}`}
+      </p>
+      <div aria-busy={search.isFetching}>
         {search.isPending ? (
           <ul className={styles.cards} aria-hidden="true">
             {[0, 1, 2].map((i) => (

@@ -169,7 +169,7 @@ function ListDetailPageContent() {
       checked={isChecked(i)}
       pending={i.id in queue}
       showRecipes={multi}
-      busy={patchItem.isPending || deleteItem.isPending}
+      busy={(deleteItem.isPending && deleteItem.variables?.id === i.id)}
       onCheck={(v) => check(i, v)}
       onPatch={(patch) => patchItem.mutateAsync({ item: i, patch })}
       onDelete={i.origin === "manual" || i.state === "not_needed" ? () => deleteItem.mutate(i) : null}
@@ -302,9 +302,9 @@ function ListDetailPageContent() {
           {(patchList.error as Error).message}
         </p>
       ) : null}
-      {checkError || patchItem.isError || deleteItem.isError ? (
+      {checkError || deleteItem.isError ? (
         <p className={f.error} role="alert">
-          {checkError ?? ((patchItem.error ?? deleteItem.error) as Error).message}
+          {checkError ?? (deleteItem.error as Error).message}
         </p>
       ) : null}
 

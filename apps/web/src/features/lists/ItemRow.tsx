@@ -29,6 +29,7 @@ export function ItemRow({
   onCheck: (checked: boolean) => void;
   onPatch: (patch: Omit<ItemPatch, "expectedVersion">) => Promise<unknown>;
   onDelete: (() => void) | null;
+  /** This row can't be changed right now (being removed, or the list is closed). */
   busy: boolean;
   /** Shared room lists: only the host changes the structure (spec §15.4). */
   canEditDepartment?: boolean;
@@ -38,6 +39,9 @@ export function ItemRow({
   const [note, setNote] = useState(item.note ?? "");
   const [department, setDepartment] = useState<Department>(item.department);
   const [paid, setPaid] = useState(item.paidCents !== null ? (item.paidCents / 100).toFixed(2).replace(".", ",") : "");
+  // Saving and its error belong to this row: on a phone the top of the page is far away.
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const paidInvalid = paid.trim() !== "" && parseEuroToCents(paid) === null;
   const product = productText(item);
   const need = needText(item);
@@ -108,8 +112,13 @@ export function ItemRow({
           className={styles.itemEdit}
           onSubmit={(e) => {
             e.preventDefault();
-            if (paidInvalid) return;
-            void onPatch({ note: note.trim() || null, ...(canEditDepartment ? { department } : {}), paidCents: paid.trim() ? parseEuroToCents(paid) : null }).then(() => setEditing(false));
+            if (paidInvalid || saving) return;
+            setSaving(true);
+            setSaveError(null);
+            onPatch({ note: note.trim() || null, ...(canEditDepartment ? { department } : {}), paidCents: paid.trim() ? parseEuroToCents(paid) : null })
+              .then(() => setEditing(false))
+              .catch((err: unknown) => setSaveError(err instanceof Error ? err.message : "Non siamo riusciti a salvare: riprova."))
+              .finally(() => setSaving(false));
           }}
         >
           <div className={f.field}>
@@ -129,8 +138,9 @@ export function ItemRow({
             <p className={f.hint}>Resta nella lista: non cambia i prezzi del negozio.</p>
           </div>
           <div className={f.actions}>
-            <Button type="submit" disabled={busy || paidInvalid}>
-              Salva
+            {/* aria-disabled while saving: the button keeps focus. */}
+            <Button type="submit" disabled={busy || paidInvalid} aria-disabled={saving || undefined}>
+              {saving ? "Salvo…" : "Salva"}
             </Button>
             <Button variant="secondary" onClick={() => setEditing(false)}>
               Annulla
@@ -141,6 +151,11 @@ export function ItemRow({
               </Button>
             ) : null}
           </div>
+          {saveError ? (
+            <p className={f.error} role="alert">
+              {saveError}
+            </p>
+          ) : null}
         </form>
       ) : null}
     </li>

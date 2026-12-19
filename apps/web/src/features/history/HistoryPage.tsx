@@ -57,7 +57,7 @@ function RecordItem({ record }: { record: CookingRecord }) {
 
       <div className={styles.feedback} role="group" aria-label={`Com'è andata: ${record.title}`}>
         {(Object.keys(FEEDBACK_LABELS) as CookFeedback[]).map((k) => (
-          <Chip key={k} pressed={record.feedback === k} disabled={patch.isPending} onClick={() => patch.mutate({ feedback: record.feedback === k ? null : k })}>
+          <Chip key={k} pressed={record.feedback === k} pending={patch.isPending} onClick={() => patch.mutate({ feedback: record.feedback === k ? null : k })}>
             {FEEDBACK_LABELS[k]}
           </Chip>
         ))}

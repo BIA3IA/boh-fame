@@ -202,14 +202,18 @@ function InvitesPanel({ house, canManage }: { house: HouseDetail; canManage: boo
 function SettingsPanel({ house }: { house: HouseDetail }) {
   const put = usePutHouse();
   const qc = useQueryClient();
-  const [name, setName] = useState(house.name);
+  // What you're typing; null shows the house's name. No remount on a new version (that would
+  // drop the focus of the switch just pressed), and a refresh never overwrites your typing.
+  const [draft, setDraft] = useState<string | null>(null);
+  const name = draft ?? house.name;
   const nameId = useId();
   const hintId = useId();
   const patch = useMutation({
     mutationFn: (body: { name?: string; settings?: { membersCanInvite: boolean } }) =>
       api<HouseDetail>(`/houses/${house.id}`, { method: "PATCH", body: { ...body, expectedVersion: house.version } }),
-    onSuccess: (h) => {
+    onSuccess: (h, body) => {
       put(h);
+      if (body.name !== undefined) setDraft(null);
       void qc.invalidateQueries({ queryKey: houseKeys.invites(house.id) });
     },
     onError: (err) => {
@@ -230,7 +234,7 @@ function SettingsPanel({ house }: { house: HouseDetail }) {
           <label htmlFor={nameId} className={f.label}>
             Nome della casa
           </label>
-          <input id={nameId} className={f.input} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+          <input id={nameId} className={f.input} value={name} maxLength={60} onChange={(e) => setDraft(e.target.value)} />
         </div>
         <Button type="submit" variant="secondary" disabled={!name.trim() || name.trim() === house.name || patch.isPending}>
           Rinomina
@@ -242,9 +246,12 @@ function SettingsPanel({ house }: { house: HouseDetail }) {
             type="checkbox"
             role="switch"
             checked={house.settings.membersCanInvite}
-            disabled={patch.isPending}
+            // aria-disabled, not disabled: the switch keeps focus while the change is saved.
+            aria-disabled={patch.isPending || undefined}
             aria-describedby={hintId}
-            onChange={() => patch.mutate({ settings: { membersCanInvite: !house.settings.membersCanInvite } })}
+            onChange={() => {
+              if (!patch.isPending) patch.mutate({ settings: { membersCanInvite: !house.settings.membersCanInvite } });
+            }}
           />
           <span className={styles.track} aria-hidden="true" />
           Anche gli altri possono invitare
@@ -476,7 +483,7 @@ function HousePageContent() {
           {h.me.canInvite ? <InvitesPanel house={h} canManage={canManage} /> : null}
         </div>
         <div className={styles.stack}>
-          {canManage ? <SettingsPanel key={h.version} house={h} /> : null}
+          {canManage ? <SettingsPanel house={h} /> : null}
           <LeavePanel house={h} />
           {canManage ? <DeletePanel house={h} /> : null}
         </div>

@@ -170,8 +170,11 @@ function Basics({ pantry }: { pantry: PantryDetail }) {
                 type="button"
                 className={styles.chip}
                 aria-pressed={on}
-                disabled={on || add.isPending}
-                onClick={() => add.mutate(b.id)}
+                // aria-disabled, not disabled: the chip keeps focus while saving and once added.
+                aria-disabled={on || add.isPending || undefined}
+                onClick={() => {
+                  if (!on && !add.isPending) add.mutate(b.id);
+                }}
               >
                 <span aria-hidden="true">{on ? "✓" : "+"}</span> {b.name}
               </button>
@@ -191,13 +194,27 @@ const STATE_LABEL: Record<LotQuantityState, string> = {
   check_expiry: "Da verificare",
 };
 
-function LotRow({ pantryId, lot }: { pantryId: string; lot: PantryLot }) {
+/**
+ * One row. The edit form starts from the lot as it is when opened and keeps what you type while
+ * the house pantry refreshes every 15 s; it saves against the version it opened with, so a
+ * change made meanwhile by someone else is a conflict, not overwritten.
+ */
+function LotRow({ pantryId, lot, onRemoved }: { pantryId: string; lot: PantryLot; onRemoved: () => void }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
-  const [mode, setMode] = useState<Mode>(lot.quantityState === "known" ? "known" : "present_unknown");
-  const [amount, setAmount] = useState(lot.quantity ? lot.quantity.value.replace(".", ",") : "");
-  const [unit, setUnit] = useState<Unit>(lot.quantity?.unit ?? "g");
-  const [expiresOn, setExpiresOn] = useState(lot.expiresOn ?? "");
+  const [mode, setMode] = useState<Mode>("known");
+  const [amount, setAmount] = useState("");
+  const [unit, setUnit] = useState<Unit>("g");
+  const [expiresOn, setExpiresOn] = useState("");
+  const [baseVersion, setBaseVersion] = useState(lot.version);
+  const startEditing = () => {
+    setMode(lot.quantityState === "known" ? "known" : "present_unknown");
+    setAmount(lot.quantity ? lot.quantity.value.replace(".", ",") : "");
+    setUnit(lot.quantity?.unit ?? "g");
+    setExpiresOn(lot.expiresOn ?? "");
+    setBaseVersion(lot.version);
+    setEditing(true);
+  };
   const radioName = useId();
   const value = parseAmount(amount);
   const done = (data: PantryDetail) => {
@@ -209,7 +226,7 @@ function LotRow({ pantryId, lot }: { pantryId: string; lot: PantryLot }) {
     mutationFn: () =>
       api<PantryDetail>(`/pantries/${pantryId}/lots/${lot.id}`, {
         method: "PATCH",
-        body: { expectedVersion: lot.version, quantityState: mode, quantity: mode === "known" ? { value: value!, unit } : null, expiresOn: expiresOn || null, note: lot.note },
+        body: { expectedVersion: baseVersion, quantityState: mode, quantity: mode === "known" ? { value: value!, unit } : null, expiresOn: expiresOn || null, note: lot.note },
       }),
     onSuccess: (data) => {
       done(data);
@@ -222,13 +239,14 @@ function LotRow({ pantryId, lot }: { pantryId: string; lot: PantryLot }) {
   const remove = useMutation({
     mutationFn: () => api<void>(`/pantries/${pantryId}/lots/${lot.id}?expectedVersion=${lot.version}`, { method: "DELETE" }),
     onSuccess: () => {
+      onRemoved();
       void qc.invalidateQueries({ queryKey: queryKeys.pantry(pantryId) });
       void qc.invalidateQueries({ queryKey: queryKeys.quotes });
     },
   });
 
   return (
-    <li className={styles.lot}>
+    <li className={styles.lot} data-lot={lot.id}>
       <div className={styles.lotMain}>
         <span className={styles.lotName}>{lot.ingredient.name}</span>
         <span className={styles.lotQty}>
@@ -246,7 +264,7 @@ function LotRow({ pantryId, lot }: { pantryId: string; lot: PantryLot }) {
             variant="secondary"
             className={styles.iconButton}
             aria-expanded={editing}
-            onClick={() => setEditing((v) => !v)}
+            onClick={() => (editing ? setEditing(false) : startEditing())}
             aria-label={`Modifica ${lot.ingredient.name}`}
             title="Modifica"
           >
@@ -258,8 +276,11 @@ function LotRow({ pantryId, lot }: { pantryId: string; lot: PantryLot }) {
           <Button
             variant="danger"
             className={styles.iconButton}
-            disabled={remove.isPending}
-            onClick={() => remove.mutate()}
+            // aria-disabled, not disabled: the button keeps focus while the removal is saved.
+            aria-disabled={remove.isPending || undefined}
+            onClick={() => {
+              if (!remove.isPending) remove.mutate();
+            }}
             aria-label={`Rimuovi ${lot.ingredient.name}`}
             title="Rimuovi"
           >
@@ -269,6 +290,11 @@ function LotRow({ pantryId, lot }: { pantryId: string; lot: PantryLot }) {
           </Button>
         </span>
       </div>
+      {remove.isError ? (
+        <p className={f.error} role="alert">
+          {(remove.error as Error).message}
+        </p>
+      ) : null}
       {editing ? (
         <form
           className={styles.lotEdit}
@@ -306,12 +332,14 @@ function PantrySettings({ pantry }: { pantry: PantryDetail }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const nameId = useId();
-  const [name, setName] = useState(pantry.name);
+  // What you're typing; null shows the pantry's name, so a refresh never overwrites your typing.
+  const [draft, setDraft] = useState<string | null>(null);
+  const name = draft ?? pantry.name;
   const [activePantry, setActivePantry] = usePreference("pantryId");
-  useEffect(() => setName(pantry.name), [pantry.name]);
   const rename = useMutation({
     mutationFn: (vars: { name: string; expectedVersion: number }) => api<PantrySummary>(`/pantries/${pantry.id}`, { method: "PATCH", body: vars }),
     onSuccess: () => {
+      setDraft(null);
       void qc.invalidateQueries({ queryKey: queryKeys.pantry(pantry.id) });
       void qc.invalidateQueries({ queryKey: queryKeys.pantries });
       if (pantry.owner.kind === "house") void qc.invalidateQueries({ queryKey: houseKeys.pantries(pantry.owner.houseId) });
@@ -342,7 +370,7 @@ function PantrySettings({ pantry }: { pantry: PantryDetail }) {
           <label htmlFor={nameId} className={f.label}>
             Nome
           </label>
-          <input id={nameId} className={f.input} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+          <input id={nameId} className={f.input} value={name} maxLength={80} onChange={(e) => setDraft(e.target.value)} />
         </div>
         <Button type="submit" variant="secondary" disabled={rename.isPending}>
           Rinomina
@@ -387,6 +415,17 @@ function PantryDetailPageContent() {
   // A house pantry follows the others every 15 s while the tab is visible (§10.2).
   const pantry = useQuery({ ...pantryDetailQuery(pantryId), refetchInterval: housePoll(PANTRY_POLL_MS), refetchIntervalInBackground: false });
   const [activePantry, setActivePantry] = usePreference("pantryId");
+  // After «Rimuovi» the row (and its focused button) goes away: focus moves to the next row,
+  // or to the list's heading when it was the last one.
+  const [afterRemove, setAfterRemove] = useState<{ removed: string; next: string | null } | null>(null);
+  const lotIds = pantry.data?.lots.map((l) => l.id).join(",");
+  useEffect(() => {
+    if (!afterRemove || lotIds === undefined || lotIds.split(",").includes(afterRemove.removed)) return;
+    const next = afterRemove.next ? document.querySelector<HTMLElement>(`[data-lot="${afterRemove.next}"] button`) : null;
+    (next ?? document.getElementById("lots-title"))?.focus();
+    setAfterRemove(null);
+  }, [afterRemove, lotIds]);
+  const removedFrom = (list: PantryLot[], i: number) => () => setAfterRemove({ removed: list[i]!.id, next: (list[i + 1] ?? list[i - 1])?.id ?? null });
 
   if (pantry.isPending) return <Loading />;
   // A 404 wins even over data on screen: left the house while the pantry was open (§6.2).
@@ -444,7 +483,7 @@ function PantryDetailPageContent() {
 
       <div className={styles.layout}>
         <section aria-labelledby="lots-title" className={styles.mainCol}>
-          <h2 id="lots-title" className={styles.cardTitle}>
+          <h2 id="lots-title" className={styles.cardTitle} tabIndex={-1}>
             In dispensa <span className={styles.count}>{lots.length}</span>
           </h2>
           {lots.length === 0 ? (
@@ -453,8 +492,8 @@ function PantryDetailPageContent() {
             </Empty>
           ) : (
             <ul className={styles.lots}>
-              {lots.map((l) => (
-                <LotRow key={`${l.id}-${l.version}`} pantryId={p.id} lot={l} />
+              {lots.map((l, i) => (
+                <LotRow key={l.id} pantryId={p.id} lot={l} onRemoved={removedFrom(lots, i)} />
               ))}
             </ul>
           )}
@@ -462,8 +501,8 @@ function PantryDetailPageContent() {
             <details className={styles.settings}>
               <summary>Finiti ({finished.length})</summary>
               <ul className={styles.lots}>
-                {finished.map((l) => (
-                  <LotRow key={`${l.id}-${l.version}`} pantryId={p.id} lot={l} />
+                {finished.map((l, i) => (
+                  <LotRow key={l.id} pantryId={p.id} lot={l} onRemoved={removedFrom(finished, i)} />
                 ))}
               </ul>
             </details>

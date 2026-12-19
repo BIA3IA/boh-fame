@@ -2,7 +2,7 @@ import { PERSONAL_WHEEL_MAX, type WheelFillItem, type WheelFillResponse } from "
 import { pickWheelIndex } from "@boh/domain";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Sparkles, X } from "lucide-react";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { DietaryBadge } from "../../components/dietary/Dietary.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -60,6 +60,17 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
   const inputId = useId();
 
   useEffect(() => writeWheel(storageKey, entries), [storageKey, entries]);
+
+  // After ✕ the row and its button are gone: focus goes to the next row's ✕ (the previous one
+  // for the last row), or to the list's heading when the wheel is empty.
+  const focusAfterRemove = useRef<{ next: string | null } | null>(null);
+  useEffect(() => {
+    const target = focusAfterRemove.current;
+    if (!target) return;
+    focusAfterRemove.current = null;
+    const next = target.next ? document.querySelector<HTMLElement>(`[data-entry="${target.next}"] button`) : null;
+    (next ?? document.getElementById("personal-entries-title"))?.focus();
+  }, [entries]);
 
   const full = entries.length >= PERSONAL_WHEEL_MAX;
   const turning = spin !== null && settled !== spin.id;
@@ -162,7 +173,7 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
         </div>
 
         <section className={rooms.panel} aria-labelledby="personal-entries-title">
-          <h2 id="personal-entries-title" className={rooms.panelTitle}>
+          <h2 id="personal-entries-title" className={rooms.panelTitle} tabIndex={-1}>
             Sulla ruota <span className={rooms.muted}>{entries.length} di {PERSONAL_WHEEL_MAX}</span>
           </h2>
           <form onSubmit={add} className={styles.addForm} noValidate>
@@ -198,8 +209,8 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
 
           {entries.length > 0 ? (
             <ul className={styles.entries}>
-              {entries.map((e) => (
-                <li key={e.id} className={styles.entry}>
+              {entries.map((e, i) => (
+                <li key={e.id} className={styles.entry} data-entry={e.id}>
                   <span className={styles.entryBody}>
                     <span className={styles.entryLabel}>{e.label}</span>
                     {e.note ? <span className={styles.entryNote}>{e.note}</span> : null}
@@ -207,8 +218,13 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
                   <button
                     type="button"
                     className={styles.remove}
-                    onClick={() => change(entries.filter((x) => x.id !== e.id))}
-                    disabled={busy}
+                    onClick={() => {
+                      if (busy) return;
+                      focusAfterRemove.current = { next: (entries[i + 1] ?? entries[i - 1])?.id ?? null };
+                      change(entries.filter((x) => x.id !== e.id));
+                    }}
+                    // aria-disabled, not disabled: a focused ✕ keeps focus while the wheel turns.
+                    aria-disabled={busy || undefined}
                     aria-label={`Togli «${e.label}» dalla ruota`}
                   >
                     <Icon as={X} size={18} />
@@ -224,7 +240,16 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
               {fill.isPending ? "Cerco…" : "Riempila con qualcosa che potrebbe piacermi"}
             </Button>
             {entries.length > 0 ? (
-              <button type="button" className={rooms.linkButton} onClick={() => change([])} disabled={busy}>
+              <button
+                type="button"
+                className={rooms.linkButton}
+                onClick={() => {
+                  // The button goes away with the slices: focus to the list's heading.
+                  focusAfterRemove.current = { next: null };
+                  change([]);
+                }}
+                disabled={busy}
+              >
                 Svuota la ruota
               </button>
             ) : null}

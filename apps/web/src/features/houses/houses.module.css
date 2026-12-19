@@ -302,6 +302,10 @@
   transform: translateX(20px);
 }
 
+.switch input[aria-disabled="true"] {
+  cursor: progress;
+}
+
 .switch input:focus-visible + .track {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
