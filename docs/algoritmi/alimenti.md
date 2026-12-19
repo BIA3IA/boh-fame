@@ -658,7 +658,9 @@ spesa si compra il formato che copre 1,4 teste. È il caso della issue.
 
 ### 9.1 Il corpus
 
-Un file accanto al codice, `packages/domain/src/matching/corpus.it.json`, con il suo test.
+Un file accanto al codice, `packages/domain/src/matching/corpus.it.json`, con il suo test, e le
+righe tenute da parte in un secondo file, `corpus.held-out.it.json` (`docs/decisions.md`,
+«Catalogo, passo 5»).
 Contiene **almeno 400 righe italiane sintetiche**, scritte da noi nello stile delle ricette vere,
 non copiate da nessun sito.
 
@@ -703,7 +705,8 @@ finiscono per «imparare» il corpus. Per questo:
 | **q.b. o quantità mancante diventata zero** | **0**: blocca | |
 
 - Il test del corpus gira con `pnpm test`. Stampa i numeri per tipo, separando la parte tenuta da
-  parte, e fallisce sotto gli obiettivi.
+  parte, e fallisce sotto gli obiettivi dal passo 6 (l'abbinatore). Fino ad allora fallisce solo
+  se un numero peggiora rispetto al punto di partenza (`docs/decisions.md`, «Catalogo, passo 5»).
 - Ogni errore trovato in uso diventa una riga nuova del corpus, scritta da noi.
 - Sulle ricette salvate (dati veri) si misura solo la **copertura**, cioè quante righe sono
   abbinate e con quale metodo, come numeri aggregati che lancia Bianca (3.3). Non c'è una
@@ -731,7 +734,7 @@ sa già ignorare un alimento privato e seguire un rimando.
 | 2 | Il codice **legge** stato, proprietario e rimando (rilascio N) | API, motore |
 | 3 | Reparti dal codice al seed; `departmentOf` legge il database, con la mappa come riserva per un rilascio, poi la mappa sparisce | seed, `lists/departments.ts` |
 | 4 | Catalogo delle unità in `packages/domain/src/units.ts`; il lettore lo usa | codice |
-| 5 | Il corpus, con la parte tenuta da parte, prima dell'abbinatore; i numeri di oggi come punto di partenza | test |
+| 5 | Il corpus, con la parte tenuta da parte, prima dell'abbinatore; i numeri di oggi come punto di partenza (`docs/decisions.md`, «Catalogo, passo 5») | test |
 | 6 | L'abbinatore puro in `packages/domain`; `resolve.ts` lo chiama | codice |
 | 7 | Nello stesso rilascio: catalogo da 126 a circa 400 alimenti, famiglie, plurali, conversioni (uova comprese), sinonimi corretti (4.3), e il seed che cancella i sinonimi `seed` tolti dal file (3.5). Si toglie la chiave unica vecchia di `unit_conversions`, senza taglia, rimasta al passo 1 per il ritorno indietro (`docs/decisions.md`, «Catalogo, passo 1») | seed |
 | 8 | Il job che rilegge le righe (6.8). Prima un giro di prova che conta soltanto | job |
