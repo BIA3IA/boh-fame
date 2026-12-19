@@ -18,8 +18,8 @@ test("the spinning wheel never widens the page on a phone", async ({ page }) => 
     await page.getByRole("button", { name: "Aggiungi" }).click();
   }
 
-  const before = await watchPageWidth(page);
-  expect((await before.widest()).scrollWidth, "the page is wider than the screen before any spin").toBeLessThanOrEqual(page.viewportSize()!.width);
+  const atRest = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(atRest, "the page is wider than the screen before any spin").toBeLessThanOrEqual(page.viewportSize()!.width);
 
   // Three spins land in three different places; each one turns through every angle.
   for (let i = 0; i < 3; i++) {
