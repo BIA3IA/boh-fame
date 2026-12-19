@@ -245,6 +245,8 @@ describe("/importa", () => {
     expect(screen.getByText("3 righe")).toBeInTheDocument();
     // Secondary: the single link keeps the one main action of the page; no «Salva tutte».
     const submit = screen.getByRole("button", { name: "Importa tutti (3)" });
+    // Never a second «Importa»: the single link keeps that name.
+    expect(screen.getAllByRole("button", { name: "Importa" })).toHaveLength(1);
     expect(screen.queryByRole("button", { name: /Salva tutte/ })).toBeNull();
     await userEvent.click(submit);
     expect(await screen.findByRole("heading", { name: "La tua importazione" })).toBeInTheDocument();
@@ -287,7 +289,7 @@ describe("/importa", () => {
       items: [
         item({ position: 0, status: "ready", title: "Pasta di prova", draftId: DRAFT }),
         item({ position: 1, url: "https://ricette.giallozafferano.it/Coda.html", status: "queued" }),
-        item({ position: 2, url: "https://ricette.giallozafferano.it/Lettura.html", status: "running" }),
+        item({ position: 2, url: "https://ricette.giallozafferano.it/Lettura.html", status: "queued", message: "Il sito non ha risposto: riproviamo tra poco." }),
         item({ position: 3, status: "duplicate", errorCode: "DUPLICATE_RECIPE", title: "Torta di tutti", recipeId: PUBLIC_ID }),
         item({ position: 4, status: "duplicate", errorCode: "ALREADY_IMPORTED", title: "La mia pasta", recipeId: PUBLIC_ID }),
         item({ position: 5, url: "https://ricette.giallozafferano.it/Prova.html", status: "duplicate", errorCode: "DUPLICATE_IN_BATCH", message: "Questo link c'è già più su." }),
@@ -305,7 +307,7 @@ describe("/importa", () => {
     expect(rows).toHaveLength(9);
     expect(rows[0]).toHaveTextContent("Pronta da controllare");
     expect(rows[1]).toHaveTextContent("In coda · GialloZafferano ne legge 6 al minuto");
-    expect(rows[2]).toHaveTextContent("Sto leggendo la pagina");
+    expect(rows[2]).toHaveTextContent("In coda · Il sito non ha risposto: riproviamo tra poco.");
     expect(rows[3]).toHaveTextContent("Già nel catalogo · Qualcuno l'ha importata prima di te");
     expect(within(rows[3]!).getByRole("link", { name: "Apri: Torta di tutti" })).toBeInTheDocument();
     expect(rows[4]).toHaveTextContent("È già tra le tue ricette, uguale");
@@ -435,10 +437,39 @@ describe("/importazioni/:draftId", () => {
         item({ position: 3, status: "ready", title: "Pasta dopo", draftId: OTHER }),
       ],
     };
-    renderAt(`/importazioni/${DRAFT}`, (url) => (url.endsWith(`/recipe-imports/${BATCH}`) ? json(two) : undefined));
+    const calls = renderAt(`/importazioni/${DRAFT}`, (url, method) =>
+      url.endsWith(`/recipe-imports/${BATCH}`)
+        ? json(two)
+        : url.endsWith(`/recipe-drafts/${DRAFT}/commit`) && method === "POST"
+          ? json({ recipeId: PUBLIC_ID, slug: "pasta-di-prova", outcome: "created" })
+          : url.endsWith(`/recipe-drafts/${OTHER}`)
+            ? json({ ...draft, id: OTHER, recipe: { ...(draft.recipe as RecipeInput), title: "Pasta dopo" } })
+            : undefined,
+    );
     const next = await screen.findByRole("region", { name: "Ne restano altre 2 da controllare" }, { timeout: 5000 });
-    expect(next).toHaveTextContent("la prossima è «Pasta dopo»");
-    expect(within(next).getByRole("link", { name: "Prossima da controllare" })).toHaveAttribute("href", `/importazioni/${OTHER}`);
+    expect(next).toHaveTextContent("Salvando questa passi alla prossima, «Pasta dopo».");
+    expect(within(next).getByRole("link", { name: "Salta, passa alla prossima" })).toHaveAttribute("href", `/importazioni/${OTHER}`);
+    // Skipping with changes not saved asks first.
+    await userEvent.type(screen.getByRole("textbox", { name: "Titolo" }), " bis");
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    await userEvent.click(within(next).getByRole("link", { name: "Salta, passa alla prossima" }));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(screen.getByRole("textbox", { name: "Titolo" })).toHaveValue("Pasta di prova bis");
+    // Saving opens the next draft, saying the saved one is in the catalog.
+    await userEvent.click(screen.getByRole("button", { name: "Salva nel catalogo" }));
+    const status = await screen.findByText(/«Pasta di prova bis» è salvata nel catalogo/);
+    expect(within(status).getByRole("link", { name: "Apri la ricetta salvata" })).toHaveAttribute("href", `/ricette/${PUBLIC_ID}/pasta-di-prova`);
+    expect(await screen.findByRole("textbox", { name: "Titolo" })).toHaveValue("Pasta dopo");
+    expect(calls.some((c) => c.url.endsWith(`/recipe-drafts/${OTHER}`))).toBe(true);
+  });
+
+  it("opens the saved recipe when no other draft is left to check", async () => {
+    renderAt(`/importazioni/${DRAFT}`, (url, method) =>
+      url.endsWith(`/recipe-drafts/${DRAFT}/commit`) && method === "POST" ? json({ recipeId: PUBLIC_ID, slug: "pasta-di-prova", outcome: "created" }) : undefined,
+    );
+    await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 });
+    expect(screen.queryByRole("link", { name: "Salta, passa alla prossima" })).toBeNull();
   });
 
   it("links the public copy when someone saved the same page first", async () => {

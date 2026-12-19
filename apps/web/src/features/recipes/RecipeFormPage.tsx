@@ -207,6 +207,8 @@ function Preview({ state, setPicks }: { state: FormState; setPicks: (p: Record<s
 export interface RecipeFormControl {
   current(): RecipeInput;
   appendIngredients(lines: string[]): void;
+  /** Whether the form differs from what it opened with. */
+  isDirty(): boolean;
 }
 
 export interface RecipeFormProps {
@@ -229,6 +231,8 @@ export interface RecipeFormProps {
   control?: MutableRefObject<RecipeFormControl | null>;
   /** Shown just above the buttons (e.g. «Ho controllato…»). */
   beforeActions?: ReactNode;
+  /** Where to go once saved, instead of the recipe (import review: the next draft to check). */
+  afterSave?: (saved: { id: string; slug: string }) => { to: string; state?: unknown } | null;
 }
 
 export function RecipeForm({
@@ -244,6 +248,7 @@ export function RecipeForm({
   tagHints,
   control,
   beforeActions,
+  afterSave,
 }: RecipeFormProps) {
   const [state, setState] = useState(initial);
   useEffect(() => {
@@ -252,6 +257,7 @@ export function RecipeForm({
       current: () => toInput(state),
       appendIngredients: (lines) =>
         setState((s) => ({ ...s, ingredientsText: [s.ingredientsText.trimEnd(), ...lines].filter(Boolean).join("\n") })),
+      isDirty: () => JSON.stringify(state) !== JSON.stringify(initial),
     };
   });
   const navigate = useNavigate();
@@ -265,7 +271,8 @@ export function RecipeForm({
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: queryKeys.recipes });
       void qc.invalidateQueries({ queryKey: queryKeys.me });
-      void navigate(`/ricette/${r.id}/${r.slug}`);
+      const next = afterSave?.(r);
+      void (next ? navigate(next.to, { state: next.state }) : navigate(`/ricette/${r.id}/${r.slug}`));
     },
   });
   const saveSecondary = useMutation({ mutationFn: () => secondary!.onSave(toInput(state)) });
