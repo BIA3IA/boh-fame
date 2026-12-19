@@ -77,6 +77,8 @@ export function Shell() {
           </NavLink>
         ))}
       </nav>
+      {/* Every new location starts at the top, a `replace` too: a page that keeps its own state
+          in the URL (?dosi=, filters, search) passes `preventScrollReset: true`. */}
       <ScrollRestoration />
     </>
   );

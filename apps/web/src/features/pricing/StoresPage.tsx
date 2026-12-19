@@ -131,7 +131,7 @@ export function StoresPage() {
   const [currentId, setCurrentId] = usePreference("salesContextId");
   const access = useAccess();
   useEffect(() => {
-    setParams(q ? { q } : {}, { replace: true });
+    setParams(q ? { q } : {}, { replace: true, preventScrollReset: true });
   }, [q, setParams]);
   const contexts = useQuery({ ...salesContextsQuery(q), placeholderData: keepPreviousData });
   const clear = () => setCurrentId(null);

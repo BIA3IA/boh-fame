@@ -141,7 +141,7 @@ export function DecidePage() {
     if (!params.has("filtro")) return;
     const p = new URLSearchParams(params);
     p.delete("filtro");
-    setParams(p, { replace: true });
+    setParams(p, { replace: true, preventScrollReset: true });
   }, [params, setParams]);
   const resultsRef = useRef<HTMLHeadingElement>(null);
 
@@ -149,7 +149,7 @@ export function DecidePage() {
     const p = new URLSearchParams(params);
     p.delete("preset");
     if (next.size) p.set("preset", [...next].join(","));
-    setParams(p, { replace: true });
+    setParams(p, { replace: true, preventScrollReset: true });
   };
   const togglePreset = (key: DecidePreset) => {
     const next = new Set(presets);

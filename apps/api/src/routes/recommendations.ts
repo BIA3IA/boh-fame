@@ -1,5 +1,5 @@
 import { TodayRecommendationsQuery, type Occasion, type TodayRecommendations } from "@boh/contracts";
-import { schema as s } from "@boh/db";
+import { effectiveIngredients, schema as s, type Database } from "@boh/db";
 import { picksForToday, splitByDietary, tasteProfile, zonedDate, type RecommendCandidate } from "@boh/domain";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { Hono } from "hono";
@@ -8,6 +8,37 @@ import type { AppEnv } from "../http/env.ts";
 import { accountIdOf } from "../security/session.ts";
 import { loadCooked } from "../recommend/load.ts";
 import { baseColumns, loadExtras, toSummary, visibleTo, type BaseRow } from "./recipes.ts";
+
+/**
+ * Seasonal produce among the required lines of some revisions: optional ones and alternatives
+ * can be left out or swapped, so they say nothing about the season of the dish. Each line's
+ * season is that of what it reads as for `principalId`: a merged ingredient's target; someone
+ * else's private one says nothing (alimenti.md §3.4, §3.6).
+ */
+export async function seasonalProduce(db: Database, versionIds: string[], principalId: string | null): Promise<Map<string, Array<{ months: number[] }>>> {
+  const produce = new Map<string, Array<{ months: number[] }>>();
+  if (versionIds.length === 0) return produce;
+  const eff = effectiveIngredients(principalId);
+  const lines = await db
+    .select({ versionId: s.recipeIngredients.recipeVersionId, months: eff.seasonMonths })
+    .from(s.recipeIngredients)
+    .innerJoin(eff, eq(eff.sourceId, s.recipeIngredients.ingredientId))
+    .where(
+      and(
+        inArray(s.recipeIngredients.recipeVersionId, versionIds),
+        eq(s.recipeIngredients.optional, false),
+        isNull(s.recipeIngredients.alternativeGroup),
+        isNotNull(eff.seasonMonths),
+      ),
+    );
+  for (const l of lines) {
+    if (!l.months?.length) continue;
+    const list = produce.get(l.versionId) ?? [];
+    list.push({ months: l.months });
+    produce.set(l.versionId, list);
+  }
+  return produce;
+}
 
 export const recommendationRoutes = new Hono<AppEnv>()
   /**
@@ -39,29 +70,7 @@ export const recommendationRoutes = new Hono<AppEnv>()
     // allergie»): the home only proposes what is known to be fine. «Da controllare» stays out too,
     // unlike Boh, scegli tu and the wheel, which show it last: here nobody asked for a list.
     const safe = splitByDietary(rows, (row) => extras.dietary.get(row.versionId)?.status).propose;
-    // Seasonal produce among the required lines: optional ones and alternatives can be left out
-    // or swapped, so they say nothing about the season of the dish.
-    const produce = new Map<string, Array<{ months: number[] }>>();
-    if (rows.length) {
-      const lines = await db
-        .select({ versionId: s.recipeIngredients.recipeVersionId, months: s.ingredients.seasonMonths })
-        .from(s.recipeIngredients)
-        .innerJoin(s.ingredients, eq(s.ingredients.id, s.recipeIngredients.ingredientId))
-        .where(
-          and(
-            inArray(s.recipeIngredients.recipeVersionId, rows.map((r) => r.versionId)),
-            eq(s.recipeIngredients.optional, false),
-            isNull(s.recipeIngredients.alternativeGroup),
-            isNotNull(s.ingredients.seasonMonths),
-          ),
-        );
-      for (const l of lines) {
-        if (!l.months?.length) continue;
-        const list = produce.get(l.versionId) ?? [];
-        list.push({ months: l.months });
-        produce.set(l.versionId, list);
-      }
-    }
+    const produce = await seasonalProduce(db, rows.map((r) => r.versionId), principalId);
 
     type Cand = RecommendCandidate & { row: BaseRow };
     const candidates: Cand[] = safe.map((row) => {
