@@ -1,0 +1,176 @@
+import { z } from "zod";
+import { Channel } from "./pricing.ts";
+import { Id, Quantity, Timestamp } from "./primitives.ts";
+
+/**
+ * Bulk load of stores and prices from an outside catalogue (docs/decisions.md,
+ * «Caricamento di negozi e prezzi»). Not part of the site: a script calls it with
+ * the INGEST_TOKEN. Everything lands under the `ingest` price source, which shows
+ * nothing until the owner enables it (docs/sources.md#ingest).
+ */
+
+/** The caller's own id of a store or product: stable across pushes, so a push twice updates. */
+export const IngestExternalId = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9._:\/-]{1,80}$/, "Usa 1-80 caratteri tra lettere, cifre e . _ : / -");
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((v) => (v ? v : null));
+
+/** Batches stay small: one request is one transaction and under the 256 KB body limit. */
+export const INGEST_MAX_BATCH = 500;
+
+export const IngestStore = z.object({
+  externalId: IngestExternalId,
+  name: text(120),
+  /** Chain or brand (Esselunga, Coop…): becomes the retailer. */
+  brand: optionalText(80),
+  city: optionalText(80),
+  postalCode: z
+    .string()
+    .trim()
+    .regex(/^\d{5}$/, "CAP di 5 cifre")
+    .nullish()
+    .transform((v) => v ?? null),
+  channel: Channel.default("physical"),
+});
+export type IngestStore = z.input<typeof IngestStore>;
+
+const uniqueBy =
+  <T>(key: (item: T) => string, label: string) =>
+  (items: T[], ctx: z.RefinementCtx) => {
+    const seen = new Set<string>();
+    items.forEach((item, i) => {
+      const k = key(item);
+      if (seen.has(k)) ctx.addIssue({ code: "custom", path: [i, "externalId"], message: `${label} ripetuto nella stessa richiesta` });
+      seen.add(k);
+    });
+  };
+
+export const IngestStoresBody = z.object({
+  stores: z.array(IngestStore).min(1).max(INGEST_MAX_BATCH).superRefine(uniqueBy((s) => s.externalId, "Negozio")),
+});
+export type IngestStoresBody = z.input<typeof IngestStoresBody>;
+
+export const IngestStoreView = z.object({
+  externalId: z.string(),
+  contextId: Id,
+  name: z.string(),
+  brand: z.string().nullable(),
+  city: z.string().nullable(),
+  postalCode: z.string().nullable(),
+  channel: Channel,
+  /** Products with at least one price here, and how many prices. */
+  pricedProducts: z.int().nonnegative(),
+  prices: z.int().nonnegative(),
+  lastObservedAt: Timestamp.nullable(),
+});
+export type IngestStoreView = z.infer<typeof IngestStoreView>;
+
+export const IngestStoreList = z.object({
+  /** Status of the `ingest` source: until it is "enabled" the site shows none of this. */
+  sourceStatus: z.string(),
+  items: z.array(IngestStoreView),
+});
+export type IngestStoreList = z.infer<typeof IngestStoreList>;
+
+export const IngestStoresResult = z.object({
+  created: z.int().nonnegative(),
+  updated: z.int().nonnegative(),
+  items: z.array(IngestStoreView),
+});
+export type IngestStoresResult = z.infer<typeof IngestStoresResult>;
+
+const positive = (q: { value: string } | null | undefined) => !q || Number(q.value) > 0;
+
+/**
+ * One product with its price at one store. The product is shared by every store
+ * that sells it (same `externalId`); the price belongs to the store.
+ */
+export const IngestProduct = z
+  .object({
+    storeExternalId: IngestExternalId,
+    externalId: IngestExternalId,
+    /** EAN/GTIN barcode, when known. */
+    gtin: z
+      .string()
+      .trim()
+      .regex(/^\d{8,14}$/, "EAN di 8-14 cifre")
+      .nullish()
+      .transform((v) => v ?? null),
+    name: text(160),
+    brand: optionalText(80),
+    /** Net quantity of the package as sold (500 g, 1 l, 6 piece). */
+    packageQuantity: Quantity,
+    /** What can be used when it differs (drained weight of a jar). */
+    usableQuantity: Quantity.nullish().transform((v) => v ?? null),
+    multipackCount: z.int().min(2).max(48).nullish().transform((v) => v ?? null),
+    /** Sold by weight (fruit, cheese at the counter): the quantity is an estimate. */
+    variableWeight: z.boolean().default(false),
+    /**
+     * Catalogue ingredient this product is (a key from `GET /api/v1/ingest/ingredients`, e.g. "farina-00").
+     * Without it the price is stored but no recipe cost uses it.
+     */
+    ingredientKey: z
+      .string()
+      .trim()
+      .regex(/^[a-z0-9-]{1,80}$/)
+      .nullish()
+      .transform((v) => v ?? null),
+    /** Regular shelf price of one package, integer euro cents. Never a per-kg price. */
+    priceCents: z.int().positive().max(1_000_000),
+    /** When the price was seen: a date (YYYY-MM-DD) or an instant with offset. Never in the future. */
+    observedAt: z.union([z.iso.date(), Timestamp]),
+    availability: z.enum(["available", "unavailable", "unknown"]).default("unknown"),
+    /** Public page of the product at the source, if any. */
+    sourceUrl: z
+      .url({ protocol: /^https$/ })
+      .max(2048)
+      .nullish()
+      .transform((v) => v ?? null),
+    /**
+     * The caller's id of this price at this store, if it has one: a new price needs a new id.
+     * Without it, store, product, time and price identify it.
+     */
+    priceId: IngestExternalId.nullish().transform((v) => v ?? null),
+  })
+  .superRefine((v, ctx) => {
+    if (!positive(v.packageQuantity)) ctx.addIssue({ code: "custom", path: ["packageQuantity"], message: "La confezione non può essere vuota" });
+    if (!positive(v.usableQuantity)) ctx.addIssue({ code: "custom", path: ["usableQuantity"], message: "La confezione non può essere vuota" });
+  });
+export type IngestProduct = z.input<typeof IngestProduct>;
+
+export const IngestProductsBody = z.object({
+  products: z.array(IngestProduct).min(1).max(INGEST_MAX_BATCH),
+});
+export type IngestProductsBody = z.input<typeof IngestProductsBody>;
+
+export const IngestSkipReason = z.enum(["unknown_store", "future_date"]);
+export type IngestSkipReason = z.infer<typeof IngestSkipReason>;
+
+export const IngestProductsResult = z.object({
+  received: z.int().nonnegative(),
+  products: z.object({ created: z.int().nonnegative(), updated: z.int().nonnegative() }),
+  prices: z.object({ inserted: z.int().nonnegative(), alreadyKnown: z.int().nonnegative() }),
+  /** Items not stored, by position in the request. */
+  skipped: z.array(z.object({ index: z.int().nonnegative(), externalId: z.string(), reason: IngestSkipReason })),
+  /**
+   * Stored, but this item's ingredient was not taken: no key and no earlier match, or a key we do not
+   * know (an earlier match, if any, stays).
+   */
+  unmatched: z.array(z.object({ index: z.int().nonnegative(), externalId: z.string(), ingredientKey: z.string().nullable() })),
+});
+export type IngestProductsResult = z.infer<typeof IngestProductsResult>;
+
+/** Catalogue ingredients a product can be matched to. */
+export const IngestIngredientList = z.object({
+  items: z.array(z.object({ key: z.string(), name: z.string(), dimension: z.string().nullable() })),
+});
+export type IngestIngredientList = z.infer<typeof IngestIngredientList>;

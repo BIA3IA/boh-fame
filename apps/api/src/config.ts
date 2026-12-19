@@ -115,6 +115,11 @@ const EnvSchema = z.object({
   TRANSCRIBER_URL: z.url({ protocol: /^https?$/ }).optional(),
   /** Shared secret with the transcriber (same value there). Required when enabled. Never logged. */
   TRANSCRIBER_TOKEN: z.string().min(32, "TRANSCRIBER_TOKEN: almeno 32 caratteri").optional(),
+  /**
+   * Bearer token of the hidden bulk-load endpoints `/api/v1/ingest/*` (docs/decisions.md,
+   * «Caricamento di negozi e prezzi»). Unset: they do not exist (404). Never logged, never VITE_*.
+   */
+  INGEST_TOKEN: z.string().min(32, "INGEST_TOKEN: almeno 32 caratteri").optional(),
   /** Built web app to serve from the same origin (production). */
   WEB_DIST_DIR: z.string().optional(),
 });

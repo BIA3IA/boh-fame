@@ -563,6 +563,22 @@ prezzo è probabilmente nazionale per l'online); (b) confrontarli con lo scontri
 negozio fisico; (c) lasciarla spenta. In ogni caso il campione lo fa una persona, sul sito,
 con data e prodotti annotati qui.
 
+### ingest — Catalogo caricato
+
+- Stato: **evaluating**. Negozi e prezzi mandati in blocco da uno script alle API nascoste
+  `/api/v1/ingest/*` (`docs/ingest.md`; decisione in `docs/decisions.md`, «Caricamento di negozi e
+  prezzi»). In valutazione si salvano ma il sito non li mostra (`docs/algoritmi/spesa.md` §10).
+- **Evidenze: mancano.** Il primo carico previsto (19/12/2026) è il catalogo alimentare che ha un
+  amico della proprietaria. Prima di `ops provider-status ingest enabled` qui va scritto da dove
+  vengono quei prezzi (quale sito o sistema, come sono stati raccolti, di quando sono, a quali
+  negozi si riferiscono) e il confronto a mano di una ventina di prezzi con lo scaffale o il sito
+  del negozio, come per le altre fonti (spec §11.8). Dati finti o di prova non si caricano qui.
+- Freschezza: 7 giorni (`policy.freshnessMaxAgeHours = 168`), come i prezzi inseriti a mano: un
+  carico una tantum non si aggiorna ogni giorno.
+- Abbinamenti: un prodotto conta per un ingrediente solo se il carico dà `ingredientKey`; lo
+  script se ne assume la responsabilità, e l'abbinamento è pubblico. Senza chiave il prezzo resta
+  inutilizzato e la risposta lo segnala (`unmatched`).
+
 ## Luoghi
 
 ### openstreetmap — Negozi vicini (Overpass e Nominatim)

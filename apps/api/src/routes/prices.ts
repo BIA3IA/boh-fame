@@ -20,6 +20,7 @@ import {
   toSalesContext,
   withPrices,
 } from "../pricing/visibility.ts";
+import { packageLabel } from "../pricing/package-label.ts";
 import { assertRoomForPrivateStore, lockPrivateStores } from "../pricing/private-stores.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { accountIdOf, requireAccount } from "../security/session.ts";
@@ -175,16 +176,13 @@ export const priceRoutes = new Hono<AppEnv>()
           const [ing] = await tx.select({ id: s.ingredients.id }).from(s.ingredients).where(eq(s.ingredients.id, np.ingredientId));
           if (!ing) throw new AppError(422, "VALIDATION_FAILED", "Ingrediente sconosciuto.", { fieldErrors: { "newProduct.ingredientId": ["Sconosciuto"] } });
           const usable = np.usableQuantity ?? np.packageQuantity;
-          const label = np.usableQuantity
-            ? `${np.packageQuantity.value} ${np.packageQuantity.unit === "piece" ? "pz" : np.packageQuantity.unit} (${usable.value} ${usable.unit === "piece" ? "pz" : usable.unit} utilizzabili)`
-            : `${np.multipackCount ? `${np.multipackCount} × ` : ""}${np.packageQuantity.value} ${np.packageQuantity.unit === "piece" ? "pz" : np.packageQuantity.unit}`;
           const [p] = await tx
             .insert(s.products)
             .values({
               providerId,
               name: np.name,
               brand: np.brand,
-              packageLabel: np.variableWeight ? `circa ${label}` : label,
+              packageLabel: packageLabel(np),
               netQuantity: np.packageQuantity.value,
               netUnit: np.packageQuantity.unit,
               drainedQuantity: np.usableQuantity?.value ?? null,
