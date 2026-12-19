@@ -2,10 +2,14 @@ import type { Department } from "@boh/contracts";
 
 /**
  * The department map as it was in the code before the seed wrote one on every ingredient
- * (docs/algoritmi/alimenti.md §10 step 3). Frozen: departments now change in
- * `packages/db/seed-data/ingredients.json`, never here. It stays one release as the fallback for an
- * ingredient whose column is still empty, then the fallback goes. The diet check reads it too
- * (`violatesDiet`): it goes when the reviewed vegetarian and vegan fields replace it (§7.6).
+ * (docs/algoritmi/alimenti.md §10 step 3). Departments now change in
+ * `packages/db/seed-data/ingredients.json`, never here: for the shopping list this map is only
+ * the fallback for an ingredient whose column is still empty, for one release.
+ *
+ * The diet check of the rooms reads it too (`violatesDiet`), and meat has no allergen to catch it
+ * otherwise: until the reviewed vegetarian and vegan fields replace it (§7.6), a new meat or fish
+ * ingredient of the seed must also be added to `carne_pesce` here, or a vegetarian room lets it
+ * through. The map goes only after that (docs/decisions.md, «Catalogo, passo 3»).
  */
 const GROUPS: Record<"ortofrutta" | "carne_pesce" | "latticini_uova" | "surgelati" | "dispensa", readonly string[]> = {
   ortofrutta: [

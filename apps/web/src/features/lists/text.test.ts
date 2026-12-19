@@ -77,6 +77,12 @@ describe("list text", () => {
     expect(groups.map((g) => g.label)).toEqual(["Pane e forno", "Dispensa", "Spezie e condimenti", "Bevande"]);
   });
 
+  it("puts a department it does not know under «Altro» instead of losing the row", () => {
+    const future = item({ name: "Detersivo", department: "casa" as ShoppingItem["department"] });
+    const groups = groupByDepartment([future, item({ name: "Tovaglioli" })]);
+    expect(groups.map((g) => [g.label, g.items.map((i) => i.name)])).toEqual([["Altro", ["Detersivo", "Tovaglioli"]]]);
+  });
+
   it("copies only what is needed, with ticks and totals", () => {
     const list = {
       name: "Spesa",

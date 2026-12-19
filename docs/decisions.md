@@ -2496,7 +2496,7 @@ li scrivono solo il seed e l'API, mai una migrazione. Le scelte che il documento
 sono **decise su delega della proprietaria, 19/12/2026, si può cambiare**:
 
 - **Chi cambia reparto.** Il §7.3 dice solo che i reparti nuovi esistono. Cambiano 22 alimenti,
-  tutti gli altri restano nel gruppo di prima (un test lo controlla):
+  tutti gli altri restano nel gruppo di prima (un test lo controlla, sui 146 alimenti di oggi):
   - **Pane e forno**: pane casereccio, pangrattato (prima «Dispensa»);
   - **Bevande**: vino bianco, vino rosso (prima «Dispensa»);
   - **Spezie e condimenti**: sale fino e grosso, pepe nero, origano, peperoncino secco, noce
@@ -2506,9 +2506,10 @@ sono **decise su delega della proprietaria, 19/12/2026, si può cambiare**:
 - **Chi resta dov'era**, anche se si poteva discutere: vaniglia, lievito e savoiardi con i dolci
   in «Dispensa»; capperi, olive, dado e brodo in «Dispensa»; caffè e bevanda di soia in
   «Dispensa», dove stanno con la colazione e il latte a lunga conservazione; acqua e tofu in
-  «Altro» (l'acqua delle ricette è quella del rubinetto, che non si compra; il tofu in
-  «Latticini e uova» lo farebbe sembrare non vegano a chi un giorno leggesse il reparto per la
-  dieta).
+  «Altro». L'acqua delle ricette è quella del rubinetto, che non si compra; chi scrive «acqua
+  frizzante» la trova in «Altro» e la sposta a mano. Il tofu sta di solito nel frigo dei prodotti
+  vegetali, che non è un reparto nostro; «Latticini e uova» sarebbe un posto sbagliato per un
+  prodotto vegano.
 - **L'ordine dei reparti** nella lista: ortofrutta, pane e forno, carne e pesce, latticini e uova,
   dispensa, spezie e condimenti, bevande, surgelati, altro. I sei di prima restano nello stesso
   ordine fra loro.
@@ -2523,9 +2524,18 @@ sono **decise su delega della proprietaria, 19/12/2026, si può cambiare**:
   mette una cosa non deve decidere una dieta (§7.6), e spostare un alimento di reparto nel seed
   non deve cambiare chi può mangiarlo. Per questo la mappa **non può sparire** finché i campi
   vegetariano e vegano (§7.6) non sono scritti e letti al suo posto; oggi i due usi danno lo
-  stesso risultato, perché nessuno è entrato o uscito da quei due reparti.
+  stesso risultato, perché nessuno è entrato o uscito da quei due reparti. La carne non ha un
+  allergene che la riconosca: fino ad allora **ogni carne o pesce nuovo del seed va aggiunto anche
+  alla mappa** (`carne_pesce`), altrimenti una stanza vegetariana lo lascia passare. Vale per il
+  passo 7 (circa 250 alimenti nuovi); il §10 lo dice ai passi 3 e 7.
 - **Ritorno indietro**: la versione precedente non scrive la colonna e la ignora; una riga della
-  spesa con un reparto nuovo la mostra come «altro» (passo 1).
+  spesa con un reparto nuovo la mostra come «altro» (passo 1). Se in quella versione qualcuno
+  salva la nota di una riga del genere, il modulo manda anche il reparto che mostra, e la riga
+  resta «altro»: si risistema a mano, poco male.
+- **Pagine aperte prima del rilascio**: una scheda rimasta aperta col codice vecchio conosce sei
+  reparti, e le righe di olio, sale, pepe, vino e pane non le mostra finché non si ricarica la
+  pagina (il sito non si ricarica da solo a ogni versione). Per la prossima volta,
+  `groupByDepartment` mette sotto «Altro» un reparto che non conosce, invece di perderlo.
 - **Le righe già nelle liste** tengono il loro reparto, anche quello scelto a mano: il ricalcolo
   non confronta il reparto, quindi lo cambia solo su una riga che aggiorna per altri motivi
   (quantità, prodotto, prezzo). Le liste nuove usano subito i reparti del seed.

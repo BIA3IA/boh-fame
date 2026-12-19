@@ -88,8 +88,17 @@ describe("departments in the seed (alimenti.md §7.3, §10 step 3)", () => {
   });
 
   it("grouping changes only for the listed ingredients: every other one keeps its group of the code map", async () => {
+    // The ingredients of step 3: those in the frozen map and the three that fell to «altro».
+    // Ones added later (step 7) have no place in the map and are not part of this comparison.
+    const outsideMap = new Set(["acqua", "tofu", "zafferano-pistilli"]);
     const changed = new Map<string, string>();
-    for (const [key, department] of await departments()) if (department !== mapDepartmentOf(key)) changed.set(key, department!);
+    let compared = 0;
+    for (const [key, department] of await departments()) {
+      if (mapDepartmentOf(key) === "altro" && !outsideMap.has(key)) continue;
+      compared++;
+      if (department !== mapDepartmentOf(key)) changed.set(key, department!);
+    }
+    expect(compared).toBe(146);
     expect(Object.fromEntries(changed)).toEqual(MOVED);
   });
 
