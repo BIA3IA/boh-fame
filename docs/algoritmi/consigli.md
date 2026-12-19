@@ -69,7 +69,8 @@ Dal 19/12/2026 solo le ricette pronte escono anche in Sorprendimi, in «Altre id
 nelle stanze (§4, filtro 2; §11, passo 4; `docs/decisions.md`, «Solo ricette pronte, ovunque»):
 l'ultimo dei quattro punti qui sotto descrive il prima.
 
-Dal 19/12/2026 Sorprendimi, la home e la ruota usano anche il pasto e l'ora (§5.4, decisione 5;
+Dal 19/12/2026 Sorprendimi, la home e la ruota usano anche il pasto (e, in Sorprendimi e nella
+ruota, l'ora: §5.4, decisione 5;
 `docs/decisions.md`, «Pasto e ora»): l'estrazione uniforme degli ospiti nella tabella descrive il
 prima.
 
@@ -182,7 +183,8 @@ peso = gusti × stagione × feste × pasto × dispensa × costo × novità
 
 Il peso finale sta **tra 0,01 e 25**. Il minimo tiene ogni ricetta estraibile, il massimo impedisce
 a tanti segnali forti insieme di prendersi tutta la pagina. Con i fattori di oggi nessuna
-combinazione esce da questi limiti (al massimo 20,25, al minimo circa 0,016), quindi il passo di
+combinazione esce da questi limiti (al massimo 20,25, al minimo circa 0,021 da quando c'è il pasto;
+prima 0,016, con il vecchio ×0,15 di «appena cucinata»), quindi il passo di
 spostamento del §11 non cambia niente. Con i fattori nuovi il limite entrerà in gioco: per esempio
 una ricetta «rifarei», preferita, di Natale e di stagione che usa una cosa che scade domani
 arriverebbe a 36 e vale 25.
@@ -487,7 +489,7 @@ prima del sorteggio).
 | --- | --- | --- |
 | Home, ospite | il giorno a Roma | **La stessa per tutti gli ospiti, tutto il giorno.** Senza ora, senza costo, con «nuova nel catalogo» contata a giorni. Cambia solo se cambia il catalogo pubblico. |
 | Home, account | il giorno a Roma + l'account | Personale, stabile tutto il giorno; cambia se cucini, giudichi, aggiungi un preferito o cambiano i prezzi del tuo negozio. |
-| Sorprendimi | la sessione + il numero di pescate (dal browser, come oggi) | Ogni «Sorprendimi» dà una pagina nuova; ricaricare la stessa pescata dà la stessa pagina. |
+| Sorprendimi | la sessione + il numero di pescate (dal browser, come oggi) | Ogni «Sorprendimi» dà una pagina nuova; ricaricare la stessa pescata allo stesso pasto dà la stessa pagina (alle 15 il pasto passa a cena, e un pranzo feriale pesa anche il tempo: §5.4). |
 | Ruota | uno a caso sul server, come nella PR #46 (il browser oggi non ne manda) | Ogni «Riempila» dà idee nuove. |
 | Calendario | la casa o l'account + la settimana; per «Rigenera» anche il pasto e quante volte l'hai premuto | Riaprire il calendario non rimescola niente. |
 | Stanza | la stanza + le sue impostazioni | I suggerimenti li vede solo l'host: riaprendoli trova gli stessi, e cambiano quando cambiano le impostazioni. I membri vedono le candidate del round, che l'host ha scelto. |

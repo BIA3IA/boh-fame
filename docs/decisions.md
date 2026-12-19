@@ -2549,7 +2549,14 @@ a un **pranzo in un giorno feriale** anche il tempo: più di 60 minuti ×0,6, fi
     una PR a parte;
   - **la frase della home quando il pasto trattiene**: un dolce di stagione (1,5 × 0,5 = 0,75)
     dice ancora «Di stagione», come oggi una preferita «così così» dice «Tra i tuoi preferiti». La
-    frase dice quale fattore ha spinto di più (§8), non che il peso finale superi 1.
+    frase dice quale fattore ha spinto di più (§8), non che il peso finale superi 1. È la lettura
+    letterale della proprietà 10 del §10.2 («il suo fattore ha spinto la ricetta sopra 1»); l'altra
+    lettura (frase solo con peso finale almeno 1) toglierebbe la frase anche a una colazione di
+    stagione nella home, e cambierebbe le frasi di oggi: se la proprietaria la preferisce, è una PR
+    a parte;
+  - **Sorprendimi tornando da una ricetta**: la stessa pescata dà la stessa pagina allo stesso
+    pasto. Se si torna dopo le 15 (o a mezzanotte) e il browser non ha più la pagina in memoria
+    (5 minuti), le carte possono cambiare: è il pasto che cambia.
 - **Fotografie** (`recommend/golden.test.ts`). Il catalogo sintetico ha ora tutte le categorie
   (una ricetta su otto ha anche «piatti unici») e un tempo totale (10, 25, 30, 45, 60, 75, 120
   minuti o ignoto), scelti per posizione senza toccare il generatore: il resto è identico.
@@ -2570,8 +2577,8 @@ a un **pranzo in un giorno feriale** anche il tempo: più di 60 minuti ×0,6, fi
     cambiano in nessuna riga (il pasto non toglie ricette), e la frase di una stessa ricetta non
     cambia mai. Le proposte di categorie trattenute scendono da 35 a 34 su 84 (10 ricette), da 45
     a 39 (36 e 80); le colazioni da 7 a 6 (36) e da 10 a 7 (80);
-  - **ruota** (cambiate 7 righe su 12 con 10 ricette, tutte con 36 e 80; le cinque uguali sono
-    righe con un account, dove i pesi nuovi danno lo stesso ordine): le categorie trattenute
+  - **ruota** (cambiate 7 righe su 12 con 10 ricette, tutte con 36 e 80; restano uguali quattro
+    righe con un account e «guest 12 half», dove i pesi nuovi danno lo stesso ordine): le categorie trattenute
     scendono da 93 a 85 su 188 proposte (36) e da 117 a 106 su 240 (80), le colazioni da 14 a 11 e
     da 33 a 24. Con 10 ricette la ruota le prende quasi tutte: cambia solo l'ordine (42 su 78
     prima e dopo);

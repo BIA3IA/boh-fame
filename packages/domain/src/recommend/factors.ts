@@ -186,7 +186,11 @@ export function mainMealAllDay(day: string): MealContext {
   return { meal: "principale", day };
 }
 
-/** The sentence when the meal pushed the recipe above 1 (§8). Lunch and dinner only speak through the time. */
+/**
+ * The sentence when the meal pushed the recipe above 1 (§8). Lunch and dinner only speak through
+ * the time: their column («principale») never goes above 1, so above 1 at lunch means the ×1.2 of a
+ * quick working-day lunch, and at dinner it never happens.
+ */
 const MEAL_REASONS: Record<Meal | "principale", string | null> = {
   colazione: "Per colazione",
   merenda: "Per merenda",
@@ -204,8 +208,9 @@ export function mealFactor(c: MealCandidate, ctx: MealContext): { value: number;
   const column: MealColumn = ctx.meal === "pranzo" || ctx.meal === "cena" ? "principale" : ctx.meal;
   let category: number | null = null;
   for (const slug of c.categories) {
-    const row = (MEAL_WEIGHTS as Readonly<Record<string, Readonly<Record<MealColumn, number>>>>)[slug];
-    if (row && (category === null || row[column] > category)) category = row[column];
+    if (!Object.hasOwn(MEAL_WEIGHTS, slug)) continue;
+    const row = MEAL_WEIGHTS[slug as Category];
+    if (category === null || row[column] > category) category = row[column];
   }
   let value = category ?? 1;
   if (ctx.meal === "pranzo" && c.totalMinutes !== null && isWorkday(ctx.day)) {

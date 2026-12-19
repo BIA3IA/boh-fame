@@ -175,7 +175,7 @@ describe("the home: the main meal all day, never the clock", () => {
   it("breakfast is the recipe of the day far less often than a main course", async () => {
     const c = await guest();
     const first: Record<string, number> = Object.fromEntries(RECIPES.map((r) => [r.key, 0]));
-    // Sixty days from 1 February 2027: no feast window and no season data on these recipes.
+    // Sixty days from 1 February 2027: San Valentino and Easter fall in it, but these recipes have no occasions and no season data.
     for (let d = 0; d < 60; d++) {
       clock = new Date(Date.UTC(2027, 1, 1 + d, 11));
       const res = (await c.req("GET", "/recommendations/today?limit=1")).json as TodayRecommendations;

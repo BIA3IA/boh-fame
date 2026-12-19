@@ -27,7 +27,8 @@ Cosa funziona oggi (M0–M6):
 
 - Home con le scorciatoie, navigazione mobile (barra in basso) e desktop, tema scuro/chiaro.
   La ricetta di oggi e le altre idee seguono feste e stagione (e i tuoi gusti, con un account),
-  sono pensate per un pasto principale tutto il giorno, ognuna con il suo perché; le liste della spesa lasciate a metà mostrano le loro ricette.
+  sono pensate per un pasto principale tutto il giorno, ognuna con il suo perché; le liste della
+  spesa lasciate a metà mostrano le loro ricette.
 - **Cosa serve l'account** (dettagli in `docs/decisions.md`): senza account si usano home,
   catalogo e ricette pubbliche, Fonti e Privacy, `/scegli` (persone, tempo, budget, negozi
   pubblici, senza dispensa), il costo con i negozi pubblici, la modalità cucina (si finisce senza

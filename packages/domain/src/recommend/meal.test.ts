@@ -58,6 +58,8 @@ describe("mealFactor", () => {
     expect(mealFactor(recipe([]), dinner(THURSDAY))).toEqual({ value: 1, reason: null });
     expect(mealFactor(recipe(["bevande"]), { meal: "colazione", day: THURSDAY })).toEqual({ value: 1, reason: null });
     expect(mealFactor(recipe(["bevande", "dolci"]), dinner(THURSDAY)).value).toBe(0.5);
+    // Only the table's own keys: nothing inherited from Object.prototype.
+    expect(mealFactor(recipe(["constructor", "toString"]), dinner(THURSDAY))).toEqual({ value: 1, reason: null });
     expect(mealFactor(recipe(["primi"], null), lunch(THURSDAY))).toEqual({ value: 1, reason: null });
   });
 
@@ -94,6 +96,8 @@ describe("isWorkday («in settimana»)", () => {
   it("not on a national holiday, Easter Monday included", () => {
     // Christmas 2026 is a Friday, Santo Stefano a Saturday; 1 January and Epiphany 2027 are a Friday and a Wednesday.
     expect(["2026-12-25", "2027-01-01", "2027-01-06", "2026-12-08", "2027-06-02", "2027-11-01"].map(isWorkday)).toEqual([false, false, false, false, false, false]);
+    // 25 April, 1 May, 15 August 2028 on a Tuesday, a Monday, a Tuesday; Santo Stefano 2025 on a Friday.
+    expect(["2028-04-25", "2028-05-01", "2028-08-15", "2025-12-26"].map(isWorkday)).toEqual([false, false, false, false]);
     expect(isWorkday("2027-03-29")).toBe(false); // Pasquetta 2027
     expect(isWorkday("2027-03-30")).toBe(true);
     expect(isWorkday("2027-10-04")).toBe(false); // San Francesco, a Monday, national holiday from 2026
