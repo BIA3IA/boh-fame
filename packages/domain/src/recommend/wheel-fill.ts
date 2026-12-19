@@ -1,7 +1,7 @@
 import type { CompatibilityStatus } from "../rooms/constraints.ts";
 import type { SurpriseCandidate } from "./draw.ts";
 import { tasteReason } from "./explain.ts";
-import { gate, splitQueued } from "./gate.ts";
+import { gate, splitQueued, type Readiness } from "./gate.ts";
 import { pickSurprise } from "./surprise.ts";
 import { justCooked, surpriseWeight, type TasteProfile } from "./taste.ts";
 
@@ -9,7 +9,8 @@ import { justCooked, surpriseWeight, type TasteProfile } from "./taste.ts";
  * «Riempila con qualcosa che potrebbe piacermi» for the personal wheel. Not a scoring of its
  * own: it is Sorprendimi's recommender (docs/decisions.md «Sorprendimi personale e senza fine»,
  * «Boh, sceglie la ruota») on the person's whole visible catalogue:
- * 1. the shared hard filter for allergies and foods not eaten, and the queue (`gate`);
+ * 1. the shared hard filters, only ready recipes and then allergies and foods not eaten, and the
+ *    queue (`gate`);
  * 2. the taste profile's weighted, seeded draw with variety by category (`pickSurprise` with
  *    `surpriseWeight`: «non rifarei» never, liked and favourites more often);
  * 3. what was just cooked (the profile's «recently»: today and the two days before) is queued:
@@ -18,7 +19,7 @@ import { justCooked, surpriseWeight, type TasteProfile } from "./taste.ts";
  * 4. recipes to check against the allergies come only after every safe one, queued included,
  *    marked; among them too, the just cooked come last.
  */
-export interface WheelFillCandidate extends SurpriseCandidate {
+export interface WheelFillCandidate extends SurpriseCandidate, Readiness {
   /** Against the person's allergies and foods not eaten; null without a profile. */
   dietary: CompatibilityStatus | null;
 }

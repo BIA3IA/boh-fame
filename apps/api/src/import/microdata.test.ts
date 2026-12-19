@@ -134,6 +134,22 @@ describe("microdata (import.md §3.1, step 2)", () => {
     });
   });
 
+  it("takes photo numbers out of the steps, as for JSON-LD pages", () => {
+    const html = `<div itemscope itemtype="https://schema.org/Recipe"><span itemprop="name">Risotto</span>
+      <span itemprop="recipeIngredient">320 g di riso</span>
+      <p itemprop="recipeInstructions">Tritate la cipolla 1 . Fatela appassire.</p>
+      <p itemprop="recipeInstructions">Tostate il riso 2 , poi sfumate.</p>
+      <p itemprop="recipeInstructions">Mantecate 3 . Servite.</p></div>`;
+    const x = extractRecipeFromPage(html, "text/html", BASE);
+    expect(x.kind).toBe("ok");
+    if (x.kind !== "ok") return;
+    expect(buildDraft(x.recipe, MICRODATA_ORIGIN).recipe.steps.map((s) => s.text)).toEqual([
+      "Tritate la cipolla. Fatela appassire.",
+      "Tostate il riso, poi sfumate.",
+      "Mantecate. Servite.",
+    ]);
+  });
+
   it("stays linear with many properties and many stray quotes", () => {
     const many = `<div itemscope itemtype="https://schema.org/Recipe"><span itemprop="name">Tante</span>${'<span itemprop="recipeIngredient">1 uovo</span>'.repeat(20_000)}</div>`;
     const t0 = performance.now();

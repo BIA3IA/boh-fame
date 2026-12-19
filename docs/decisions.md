@@ -2397,6 +2397,94 @@ righe, tutte in meglio (tabella nella PR). Scelte che il documento lasciava aper
   scopi, righe doppie, taglie) non è di questo passo: arriva con il corpus e l'abbinatore
   (passi 5 e 6).
 
+## Solo ricette pronte, ovunque (19/12/2026, issue #39)
+
+Secondo cambio di comportamento del passo 4 di [algoritmi/consigli.md](algoritmi/consigli.md)
+§11: il filtro 2 del §4. Una ricetta **non pronta** non è mai proposta: né in Sorprendimi, né
+nella home, né nella ruota, né nei suggerimenti delle stanze. Gli stati diversi da `ready` sono
+tre (`recipe_status`): bozza (`draft`), da rivedere (`needs_review`), archiviata (`archived`).
+Il documento li tratta allo stesso modo, e così il codice. Prima lo faceva solo la home, con una
+condizione sua nella query.
+
+- **Dove**: `readyOnly` in `packages/domain/src/recommend/gate.ts`, il primo dei filtri rigidi,
+  prima delle allergie. Lo applicano `gate` (la ruota, con `planWheelFill`) e `picksForToday`
+  (la home, la cui query non guarda più lo stato); `routes/search.ts` e `routes/rooms.ts` lo
+  applicano alle righe lette, prima di tutto il resto. Nella home il filtro delle allergie della
+  route viene prima, ma la home non conta le escluse, quindi l'ordine non si vede. Le candidate
+  della home e della ruota ora portano lo stato, obbligatorio: lì una pagina che lo dimentica non
+  compila. Sorprendimi e stanze invece chiamano `readyOnly` a mano, finché non passano dal motore
+  (`recommend()`, appendice A.1).
+- **I percorsi che leggono ricette per proporle**:
+  - `POST /recipe-search` (Sorprendimi, «Altre idee», «Forse vanno bene»): cambia;
+  - `POST /wheel-fill` (la ruota personale): cambia;
+  - `POST /rooms/:id/suggestions` (i suggerimenti all'host): cambia;
+  - `GET /recommendations/today` (la home): stesso risultato, ma il filtro ora è quello del motore.
+  - Non cambiano: il catalogo e «Le mie ricette» (`GET /recipes`), che sono ricerca e devono
+    mostrare al proprietario le sue bozze; `POST /recipe-estimates` (stime delle carte già in
+    pagina); `POST /rooms/:id/rounds`, dove l'host sceglie le candidate a mano: una scelta non è
+    una proposta.
+- **Le ricette pubbliche non pronte** erano già invisibili a tutti (filtro 1, `publicRecipeSql`):
+  il cambio riguarda le **proprie**. Oggi l'app crea le ricette già pronte e niente ne cambia lo
+  stato, quindi in produzione nessuna pagina cambia: il filtro chiude la strada prima che bozze e
+  revisioni arrivino.
+- *Deciso su delega della proprietaria, 19/12/2026, si può cambiare* (il documento non lo dice):
+  - anche **«Altre idee» e «Forse vanno bene»** tolgono le non pronte. «Altre idee» è ricerca
+    (decisione 10), ma usa i filtri rigidi del motore (§11); tutte e due stanno nella stessa
+    risposta di Sorprendimi, con gli stessi conteggi. Il catalogo invece no: lì il proprietario
+    deve ritrovarle;
+  - una ricetta non pronta **non è una candidata** (§1): non conta in nessun numero, come una
+    ricetta che non puoi aprire. Né tra le escluse per le allergie («N ricette non te le
+    proponiamo: contengono qualcosa che non mangi», `dietaryExcludedCount`), né in
+    `candidateCount` e `roundSize`, né nelle incompatibili delle stanze;
+  - **stanze**: il limite delle 200 righe lette resta fino al passo «le stanze passano dal
+    motore», e il filtro viene dopo la lettura, quindi una bozza dell'host potrebbe occupare uno
+    dei 200 posti. Oggi non succede (non ci sono bozze), e il limite sparisce con quel passo.
+- **Fotografie** (`recommend/golden.test.ts`): i cataloghi sintetici da 36 e 80 ricette hanno ora
+  5 e 13 ricette non pronte, scelte per posizione senza toccare il generatore, così il resto del
+  catalogo è identico. Quello da 10 resta tutto pronto: le sue righe non cambiano, ed è il
+  controllo. In nessuna riga nuova compare una ricetta non pronta. Righe cambiate:
+  - **Sorprendimi** (36 e 80): il giro perde le non pronte (`pool=` degli ospiti da 36 a 31 e da
+    80 a 67, degli account da 31 a 27 e da 70 a 58: `r036-31` era già fuori dal giro, «non
+    rifarei» e appena cucinata). L'estrazione dà i numeri casuali in ordine di id alle ricette
+    del giro, quindi cambiano tutte le pagine, anche quelle che non mostravano ricette non pronte;
+  - **«Altre idee»** (36): le prime tre pagine sono identiche; dalla quarta l'ordine è lo stesso
+    senza le cinque non pronte, quindi le pagine scorrono prima e il giro ricomincia a pagina 11
+    invece che a 13. La riga `seeded:` non cambia, e contiene ancora ricette non pronte: è il
+    sorteggio di base (`seededDraw`), non una pagina, e il filtro viene prima di lui;
+  - **home** e **ruota** (36 e 80): ogni riga perde le non pronte che conteneva (fino a 4 nella
+    home, fino a 8 nella ruota da 40) e ne entrano altre. Per la stessa ragione di Sorprendimi
+    cambiano anche le righe che non ne contenevano: togliere una candidata cambia i numeri
+    casuali di quelle che la seguono per id.
+
+## I numeri delle foto nei passaggi (19/12/2026)
+
+Alcuni siti numerano le foto del procedimento e lasciano il numero nel testo del passaggio,
+dopo la parola che la foto mostra: «tritate finemente la cipolla 1 . Trasferitela…», «un filo
+d'olio 2 e lasciatela appassire». Importati così, sembravano quantità (segnalato dalla
+proprietaria con una schermata del risotto al pomodoro).
+
+- **Cosa conta come numero di foto** (`packages/domain/src/step-markers.ts`). L'impronta del
+  sito è lo spazio prima della punteggiatura («cipolla 1 .», «mantecato 13 ,»), che nessuno
+  scrive a mano. Un numero seguito da «e»/«o» conta solo se la parola prima non conta o misura
+  («impasto 1 e», «per 1 o 2 minuti» restano). In tutto il procedimento questi numeri devono
+  contare 1, 2, 3…, almeno tre, almeno metà con l'impronta, e ogni numero con l'impronta deve
+  stare nella serie. Se no il procedimento resta com'è: un numero vero perso («vel 1», «Fase 2:»)
+  è peggio di un numero di foto rimasto.
+- **Importazioni nuove:** solo le pagine web (JSON-LD), dall'adapter `jsonld-2`. Le didascalie
+  di TikTok e i passaggi scritti dall'AI non li hanno e non si toccano. L'impronta del contenuto
+  (`sourceContentHash`) resta calcolata sui passaggi come li ha la pagina, numeri compresi: una
+  pagina già importata e non cambiata resta «già importata».
+- **Ricette importate prima, con `jsonld-1`, e le loro bozze ancora da controllare:** le ripulisce
+  il seed di produzione a ogni avvio, e solo quelle (le ricette proprie, le didascalie e le
+  importazioni nuove non vengono lette). Una seconda volta non cambia niente, perché nel testo
+  ripulito non resta nessuna impronta. Il log dice quali versioni e bozze ha cambiato. Le bozze
+  ripulite cambiano versione: una revisione lasciata aperta durante il rilascio riceve un
+  conflitto invece di salvare il testo vecchio.
+- **Eccezione al §19.1 della specifica** («una versione non cambia mai»): il seed riscrive il
+  testo dei passaggi di quelle versioni senza crearne una nuova. È una correzione della nostra
+  importazione, non una modifica di qualcuno; il testo originale resta nell'`extracted` della
+  bozza finché la bozza esiste. L'impronta della versione (`content_hash`) non si ricalcola.
+
 ## Microdata, solo titolo e foto, il segnalibro (19/12/2026, issue #44)
 
 Passo 2 del §10 di [algoritmi/import.md](algoritmi/import.md), come deciso nel §3.1, nel §3.3 e
@@ -2414,7 +2502,9 @@ documento lasciava aperto è **deciso su delega della proprietaria, 19/12/2026, 
   pagina, altrimenti `MULTIPLE_RECIPES`). Il lettore ignora script, stili e commenti, legge gli
   attributi come un browser (una virgoletta apre un valore solo dopo `=`, le entità negli indirizzi
   si decodificano) e oltre 256 livelli di annidamento non scende più: una pagina ostile non lo
-  manda in errore e non lo rallenta oltre il tempo lineare.
+  manda in errore e non lo rallenta oltre il tempo lineare. Come per il JSON-LD (`jsonld-2`), dai
+  passaggi letti in microdata si tolgono i numeri delle foto (sezione «I numeri delle foto nei
+  passaggi»): `microdata-1` nasce già così, quindi il seed non ha nulla da ripulire.
 - **Solo titolo e foto.** Se né JSON-LD né microdata hanno una ricetta, si leggono dai metadati
   della stessa pagina, con lo stesso lettore HTML (niente da commenti, script o `<svg>`): titolo da
   `og:title`, poi `twitter:title`, poi `<title>`; immagine da

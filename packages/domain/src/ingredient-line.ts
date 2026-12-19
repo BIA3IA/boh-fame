@@ -62,7 +62,15 @@ const NUMBER_WORDS: Record<string, string> = {
 
 const NUM = String.raw`(?:\d+\s*\/\s*\d+|\d+(?:[.,]\d+)*(?:\s*[½¼¾⅓⅔])?|[½¼¾⅓⅔])`;
 const NUM_RE = new RegExp(`^(${NUM})`);
-const RANGE_RE = new RegExp(`^(?:da\\s+)?(${NUM})\\s*(?:-|–|—|a|o)\\s*(${NUM})(?=\\s|$|[a-zA-Z])`, "i");
+const RANGE_SEPARATOR = String.raw`\s*(?:-|–|—|a|o)\s*`;
+const RANGE_RE = new RegExp(`^(?:da\\s+)?(${NUM})${RANGE_SEPARATOR}(${NUM})(?=\\s|$|[a-zA-Z])`, "i");
+const TRAILING_NAME = String.raw`((?:[^(),]|\([^()]*\))+?)\s+`;
+const TRAILING_NOTE = String.raw`(\s*(?:\([^()]*\)\s*)*(?:,.*)?)$`;
+const TRAILING_MEASURE_RE = new RegExp(
+  String.raw`^${TRAILING_NAME}((?:da\s+)?${NUM}(?:${RANGE_SEPARATOR}${NUM})?\s*[a-z]+\.?)${TRAILING_NOTE}`,
+  "i",
+);
+const TRAILING_FRACTION_RE = new RegExp(String.raw`^${TRAILING_NAME}([½¼¾⅓⅔])${TRAILING_NOTE}`, "i");
 
 const OPTIONAL_RE = /\(?\b(?:facoltativ[oaie]|opzional[ei])\b\)?/i;
 
@@ -80,6 +88,7 @@ interface Leading {
   min: D;
   max: D;
   rest: string;
+  unitless?: boolean;
 }
 
 function readLeadingQuantity(text: string): Leading | null {
@@ -112,6 +121,21 @@ function readLeadingQuantity(text: string): Leading | null {
     }
   }
   return null;
+}
+
+/** A measured amount or an explicit fraction can follow the name. Bare numbers can be part of a name. */
+function readTrailingQuantity(text: string): Leading | null {
+  const measured = TRAILING_MEASURE_RE.exec(text);
+  if (measured) {
+    const [, name, measure, note] = measured;
+    const amount = readLeadingQuantity(measure!);
+    const def = amount && readableUnit(amount.rest.replace(/\.$/, ""));
+    if (amount && def && !def.alsoFood) return { ...amount, rest: `${amount.rest} di ${name}${note}` };
+  }
+  const fraction = TRAILING_FRACTION_RE.exec(text);
+  if (!fraction) return null;
+  const amount = parseItalianNumber(fraction[2]!);
+  return amount ? { min: amount, max: amount, rest: `${fraction[1]}${fraction[3]}`, unitless: true } : null;
 }
 
 function stripOf(rest: string): string {
@@ -203,14 +227,14 @@ export function parseIngredientLine(input: string): ParsedIngredientLine {
   let unitText: string | null = null;
 
   const unitNotes: string[] = [];
-  const lead = toTaste ? null : readLeadingQuantity(text);
+  const lead = toTaste ? null : readLeadingQuantity(text) ?? readTrailingQuantity(text);
   if (lead) {
     let rest = lead.rest;
     // "3/4 di litro di latte", "mezzo bicchiere di vino": skip the "di" before a unit.
     const ofUnit = /^di\s+([a-zA-Zà']+)/i.exec(rest);
     if (ofUnit && readableUnit(ofUnit[1]!)) rest = rest.slice(3).trim();
     const unitMatch = /^([a-zA-Zà']+)\.?(?=\s|$|[(,])/.exec(rest);
-    const def = unitMatch ? readableUnit(unitMatch[1]!) : null;
+    const def = unitMatch && !lead.unitless ? readableUnit(unitMatch[1]!) : null;
     const tail = def ? readUnitTail(rest.slice(unitMatch![0].length).trim(), lead.min.eq(lead.max)) : null;
     const count = tail?.half ? { min: lead.min.plus("0.5"), max: lead.max.plus("0.5") } : lead;
 

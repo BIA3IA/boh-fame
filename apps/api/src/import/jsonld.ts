@@ -9,7 +9,8 @@
 
 import { extractMicrodataRecipes } from "./microdata.ts";
 
-export const JSONLD_ADAPTER_VERSION = "jsonld-1";
+/** jsonld-2 (19/12/2026): photo numbers taken out of the steps (packages/domain/src/step-markers.ts). */
+export const JSONLD_ADAPTER_VERSION = "jsonld-2";
 
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 export type Obj = { [k: string]: Json };
