@@ -84,7 +84,7 @@ function Relaxations({ ctx, presets, update, setPresets }: {
   };
   const extras = ctx.maxExtras ?? (presets.has("svuota-frigo") ? 2 : null);
   const options: Array<{ label: string; run: () => void }> = [];
-  if (ctx.maxMinutes) options.push({ label: `Togli il limite di ${ctx.maxMinutes} minuti`, run: () => update({ maxMinutes: null }) });
+  if (ctx.maxMinutes) options.push({ label: `Togli il limite di ${ctx.maxMinutes} ${ctx.maxMinutes === 1 ? "minuto" : "minuti"}`, run: () => update({ maxMinutes: null }) });
   if (presets.has("zero-sbatti")) options.push({ label: "Togli «Zero sbatti»", run: () => without("zero-sbatti") });
   if (extras !== null && extras < 10)
     options.push({
