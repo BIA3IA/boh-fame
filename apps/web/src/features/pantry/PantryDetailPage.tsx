@@ -1,11 +1,13 @@
 import type { IngredientRef, LotQuantityState, PantryDetail, PantryLot, PantrySummary, Unit } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { IngredientPicker } from "../../components/ingredients/IngredientPicker.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
 import { Select } from "../../components/ui/Select.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
@@ -17,6 +19,8 @@ import styles from "./pantry.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { houseKeys, housePoll, PANTRY_POLL_MS } from "../houses/data.ts";
 import { CopyToMine, MoveToHouse } from "../houses/MoveCopy.tsx";
+import { DiscardPanel, FinishedButton } from "./LotActions.tsx";
+import { lastEventLabel } from "./lotEvents.ts";
 
 type Mode = "known" | "present_unknown";
 
@@ -191,20 +195,23 @@ const STATE_LABEL: Record<LotQuantityState, string> = {
   check_expiry: "Da verificare",
 };
 
-function LotRow({ pantryId, lot }: { pantryId: string; lot: PantryLot }) {
+function LotRow({ pantryId, lot, onEvent }: { pantryId: string; lot: PantryLot; onEvent: (message: string) => void }) {
   const qc = useQueryClient();
-  const [editing, setEditing] = useState(false);
-  const [mode, setMode] = useState<Mode>(lot.quantityState === "known" ? "known" : "present_unknown");
+  const [open, setOpen] = useState<"edit" | "discard" | null>(null);
+  // A finished lot brought back usually comes back with a number.
+  const [mode, setMode] = useState<Mode>(lot.quantityState === "known" || lot.quantityState === "absent" ? "known" : "present_unknown");
   const [amount, setAmount] = useState(lot.quantity ? lot.quantity.value.replace(".", ",") : "");
   const [unit, setUnit] = useState<Unit>(lot.quantity?.unit ?? "g");
   const [expiresOn, setExpiresOn] = useState(lot.expiresOn ?? "");
   const radioName = useId();
   const value = parseAmount(amount);
+  const gone = lot.quantityState === "absent";
   const done = (data: PantryDetail) => {
     qc.setQueryData(queryKeys.pantry(pantryId), data);
     void qc.invalidateQueries({ queryKey: queryKeys.quotes });
   };
 
+  // A new quantity or state is recorded as a correction (frigo.md §4.3).
   const save = useMutation({
     mutationFn: () =>
       api<PantryDetail>(`/pantries/${pantryId}/lots/${lot.id}`, {
@@ -213,7 +220,7 @@ function LotRow({ pantryId, lot }: { pantryId: string; lot: PantryLot }) {
       }),
     onSuccess: (data) => {
       done(data);
-      setEditing(false);
+      setOpen(null);
     },
     onError: (err) => {
       if (err instanceof ApiError && err.code === "VERSION_CONFLICT") void qc.invalidateQueries({ queryKey: queryKeys.pantry(pantryId) });
@@ -226,58 +233,64 @@ function LotRow({ pantryId, lot }: { pantryId: string; lot: PantryLot }) {
       void qc.invalidateQueries({ queryKey: queryKeys.quotes });
     },
   });
+  const toggle = (what: "edit" | "discard") => setOpen((cur) => (cur === what ? null : what));
 
   return (
     <li className={styles.lot}>
       <div className={styles.lotMain}>
-        <span className={styles.lotName}>{lot.ingredient.name}</span>
-        <span className={styles.lotQty}>
-          {lot.quantity ? qtyLabel(lot.quantity) : <Badge tone={lot.quantityState === "present_unknown" ? "warning" : "muted"}>{STATE_LABEL[lot.quantityState]}</Badge>}
+        <span className={styles.lotText}>
+          <span className={styles.lotName}>{lot.ingredient.name}</span>
+          {gone ? null : (
+            <span className={styles.lotQty}>
+              {lot.quantity ? qtyLabel(lot.quantity) : <Badge tone={lot.quantityState === "present_unknown" ? "warning" : "muted"}>{STATE_LABEL[lot.quantityState]}</Badge>}
+            </span>
+          )}
+          {lot.expiresOn && !gone ? (
+            lot.expired ? (
+              <Badge tone="warning">Scadenza passata: controlla</Badge>
+            ) : (
+              <span className={styles.lotMeta}>scade il {new Date(lot.expiresOn).toLocaleDateString("it-IT", { day: "numeric", month: "short" })}</span>
+            )
+          ) : null}
+          {lot.lastEvent ? <span className={styles.lotMeta}>{lastEventLabel(lot.lastEvent)}</span> : gone ? <span className={styles.lotMeta}>Finito</span> : null}
         </span>
-        {lot.expiresOn ? (
-          lot.expired ? (
-            <Badge tone="warning">Scadenza passata: controlla</Badge>
-          ) : (
-            <span className={styles.lotMeta}>scade il {new Date(lot.expiresOn).toLocaleDateString("it-IT", { day: "numeric", month: "short" })}</span>
-          )
-        ) : null}
         <span className={styles.lotActions}>
+          {gone ? null : (
+            <>
+              <FinishedButton pantryId={pantryId} lot={lot} onDone={onEvent} />
+              <Button variant="secondary" className={styles.lotButton} aria-expanded={open === "discard"} aria-label={`Buttato: ${lot.ingredient.name}`} onClick={() => toggle("discard")}>
+                <Icon as={Trash2} />
+                Buttato
+              </Button>
+            </>
+          )}
           <Button
             variant="secondary"
             className={styles.iconButton}
-            aria-expanded={editing}
-            onClick={() => setEditing((v) => !v)}
-            aria-label={`Modifica ${lot.ingredient.name}`}
-            title="Modifica"
+            aria-expanded={open === "edit"}
+            onClick={() => toggle("edit")}
+            aria-label={`Correggi ${lot.ingredient.name}`}
+            title="Correggi"
           >
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-4-4L4 16z" />
               <path d="M13.5 6.5l4 4" />
             </svg>
           </Button>
-          <Button
-            variant="danger"
-            className={styles.iconButton}
-            disabled={remove.isPending}
-            onClick={() => remove.mutate()}
-            aria-label={`Rimuovi ${lot.ingredient.name}`}
-            title="Rimuovi"
-          >
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5" />
-            </svg>
-          </Button>
         </span>
       </div>
-      {editing ? (
+      {open === "discard" ? <DiscardPanel pantryId={pantryId} lot={lot} onClose={() => setOpen(null)} onDone={onEvent} /> : null}
+      {open === "edit" ? (
         <form
           className={styles.lotEdit}
+          aria-label={`Correggi ${lot.ingredient.name}`}
           onSubmit={(e) => {
             e.preventDefault();
             if (mode === "known" && !value) return;
             save.mutate();
           }}
         >
+          {gone ? <p className={f.hint}>Ce n'è ancora? Scrivi quanto ne hai e salva: torna in dispensa.</p> : null}
           <ModeToggle mode={mode} setMode={setMode} name={radioName} />
           {mode === "known" ? <QuantityFields amount={amount} setAmount={setAmount} unit={unit} setUnit={setUnit} invalid={!value} /> : null}
           <DateField label="Scadenza" value={expiresOn} onChange={setExpiresOn} clearable />
@@ -285,8 +298,12 @@ function LotRow({ pantryId, lot }: { pantryId: string; lot: PantryLot }) {
             <Button type="submit" disabled={save.isPending || (mode === "known" && !value)}>
               Salva
             </Button>
-            <Button variant="secondary" onClick={() => setEditing(false)}>
+            <Button variant="secondary" onClick={() => setOpen(null)}>
               Annulla
+            </Button>
+            {/* Not «Buttato»: for something that was never there, or written twice. */}
+            <Button variant="danger" className={styles.pushEnd} disabled={remove.isPending} onClick={() => remove.mutate()}>
+              Togli dalla dispensa
             </Button>
           </div>
           {save.isError ? (
@@ -294,6 +311,11 @@ function LotRow({ pantryId, lot }: { pantryId: string; lot: PantryLot }) {
               {save.error instanceof ApiError && save.error.code === "VERSION_CONFLICT"
                 ? "Questo ingrediente è stato modificato in un'altra scheda: abbiamo ricaricato i dati, riprova."
                 : (save.error as Error).message}
+            </p>
+          ) : null}
+          {remove.isError ? (
+            <p className={f.error} role="alert">
+              {(remove.error as Error).message}
             </p>
           ) : null}
         </form>
@@ -384,6 +406,8 @@ function PantrySettings({ pantry }: { pantry: PantryDetail }) {
 
 function PantryDetailPageContent() {
   const { pantryId = "" } = useParams();
+  // The last «Finito» or «Buttato», said once in words; the list itself moves the row.
+  const [said, setSaid] = useState("");
   // A house pantry follows the others every 15 s while the tab is visible (§10.2).
   const pantry = useQuery({ ...pantryDetailQuery(pantryId), refetchInterval: housePoll(PANTRY_POLL_MS), refetchIntervalInBackground: false });
   const [activePantry, setActivePantry] = usePreference("pantryId");
@@ -444,17 +468,26 @@ function PantryDetailPageContent() {
 
       <div className={styles.layout}>
         <section aria-labelledby="lots-title" className={styles.mainCol}>
-          <h2 id="lots-title" className={styles.cardTitle}>
-            In dispensa <span className={styles.count}>{lots.length}</span>
-          </h2>
-          {lots.length === 0 ? (
+          <div className={styles.listHead}>
+            <h2 id="lots-title" className={styles.cardTitle}>
+              In dispensa <span className={styles.count}>{lots.length}</span>
+            </h2>
+            <p role="status" className={styles.said}>
+              {said}
+            </p>
+          </div>
+          {lots.length === 0 && finished.length > 0 ? (
+            <Empty title="È tutto finito" art="pantry">
+              Quello che hai segnato finito o buttato è qui sotto, tra i Finiti: se è un errore, lo correggi da lì.
+            </Empty>
+          ) : lots.length === 0 ? (
             <Empty title="Qui è ancora vuoto" art="pantry">
               Cerca un ingrediente qui sopra o tocca una delle basi: anche solo «ce l'ho», senza quantità.
             </Empty>
           ) : (
             <ul className={styles.lots}>
               {lots.map((l) => (
-                <LotRow key={`${l.id}-${l.version}`} pantryId={p.id} lot={l} />
+                <LotRow key={`${l.id}-${l.version}`} pantryId={p.id} lot={l} onEvent={setSaid} />
               ))}
             </ul>
           )}
@@ -463,7 +496,7 @@ function PantryDetailPageContent() {
               <summary>Finiti ({finished.length})</summary>
               <ul className={styles.lots}>
                 {finished.map((l) => (
-                  <LotRow key={`${l.id}-${l.version}`} pantryId={p.id} lot={l} />
+                  <LotRow key={`${l.id}-${l.version}`} pantryId={p.id} lot={l} onEvent={setSaid} />
                 ))}
               </ul>
             </details>
