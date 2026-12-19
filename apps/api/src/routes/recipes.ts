@@ -1,4 +1,5 @@
 import {
+  CATEGORY_REQUIRED_MESSAGE,
   CreateRecipeRequest,
   type DuplicateRecipeDetails,
   IngredientResolveRequest,
@@ -479,6 +480,10 @@ export const recipeRoutes = new Hono<AppEnv>()
     const own = await requireOwnRecipe(db, id, session.principalId);
     const visibility = nextVisibility(own, body.visibility);
     const input = RecipeInput.parse(body.recipe);
+    // An import keeps its category in every revision (docs/algoritmi/import.md §6.2).
+    if (own.sourceKey !== "own" && input.categories.length === 0) {
+      throw new AppError(422, "VALIDATION_FAILED", CATEGORY_REQUIRED_MESSAGE, { fieldErrors: { "recipe.categories": [CATEGORY_REQUIRED_MESSAGE] } });
+    }
     await db.transaction(async (tx) => {
       // Own recipes that are (or become) public keep a title no other public recipe has.
       if (own.sourceKey === "own" && visibility === "public") {

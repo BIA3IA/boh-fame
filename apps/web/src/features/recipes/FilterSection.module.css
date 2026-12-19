@@ -33,6 +33,12 @@
   font-size: 0.8125rem;
 }
 
+.note {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
 .chevron {
   margin-left: auto;
   color: var(--text-muted);

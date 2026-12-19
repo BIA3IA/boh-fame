@@ -1,4 +1,4 @@
-import type { ImportBatch, RecipeDetail, RecipeDraft, RecipeInput } from "@boh/contracts";
+import { CATEGORY_REQUIRED_MESSAGE, type ImportBatch, type RecipeDetail, type RecipeDraft, type RecipeInput } from "@boh/contracts";
 import { saveRecipeVersion, schema as s } from "@boh/db";
 import { parseIngredientsText, parseStepsText } from "@boh/domain";
 import { and, eq, sql } from "drizzle-orm";
@@ -25,6 +25,8 @@ interface FixtureRecipe {
   steps?: string[];
   yield?: string;
   url?: string;
+  /** recipeCategory; null leaves it out. */
+  category?: string | null;
 }
 const recipePage = (r: FixtureRecipe | FixtureRecipe[]) =>
   `<!doctype html><html><head><script type="application/ld+json">${JSON.stringify(
@@ -39,7 +41,7 @@ const recipePage = (r: FixtureRecipe | FixtureRecipe[]) =>
       prepTime: "PT10M",
       cookTime: "PT20M",
       totalTime: "PT30M",
-      recipeCategory: "Primi piatti",
+      recipeCategory: x.category === undefined ? "Primi piatti" : (x.category ?? undefined),
       recipeIngredient: x.ingredients ?? ["320 g di spaghetti", "2 spicchi d'aglio", "olio extravergine d'oliva q.b."],
       recipeInstructions: (x.steps ?? ["Cuocete la pasta.", "Condite."]).map((text) => ({ "@type": "HowToStep", text })),
     })),
@@ -347,6 +349,66 @@ describe("already in the catalog (docs/decisions.md, 18/12/2026)", () => {
   });
 });
 
+describe("a category to save an import (docs/algoritmi/import.md §6.2)", () => {
+  it("proposes the inferred one, asks when there is none, and refuses to save without", async () => {
+    const url = `${GZ}/Senza-categoria.html`;
+    web.set(url, { status: 200, body: recipePage({ name: "Ricetta misteriosa", category: "Ricette della nonna" }) });
+    const c = await newUser();
+    const b = await startImport(c, [url]);
+    await settle();
+    const draftId = (await batch(c, b.id)).items[0]!.draftId!;
+    const draft = (await c.req("GET", `/recipe-drafts/${draftId}`)).json as RecipeDraft;
+    const recipe = draft.recipe as RecipeInput;
+    expect(recipe.categories).toEqual([]);
+    expect(draft.resolutions.categories).toMatchObject({ status: "unresolved" });
+    expect(draft.notes.find((n) => n.field === "categories")).toMatchObject({ level: "warning", message: expect.stringMatching(/«Ricette della nonna».*serve per salvarla/) });
+
+    // «Salva la bozza per dopo» does not need it; saving does.
+    const later = await c.req("PATCH", `/recipe-drafts/${draftId}`, { expectedVersion: draft.version, recipe });
+    expect(later.status).toBe(200);
+    const version = (later.json as RecipeDraft).version;
+    const refused = await c.req("POST", `/recipe-drafts/${draftId}/commit`, { expectedVersion: version, recipe });
+    expect(refused.status).toBe(422);
+    expect((refused.json as { error: { fieldErrors: Record<string, string[]> } }).error.fieldErrors["recipe.categories"]).toEqual([CATEGORY_REQUIRED_MESSAGE]);
+    expect((await c.req("GET", `/recipe-drafts/${draftId}`)).json).toMatchObject({ status: "ready" });
+
+    const saved = await c.req("POST", `/recipe-drafts/${draftId}/commit`, { expectedVersion: version, recipe: { ...recipe, categories: ["secondi"] } });
+    expect(saved.status).toBe(201);
+    const recipeId = (saved.json as { recipeId: string }).recipeId;
+    const detail = (await c.req("GET", `/recipes/${recipeId}`)).json as RecipeDetail;
+    expect(detail.categories).toEqual(["secondi"]);
+
+    // It keeps one in every later revision («Modifica», «Modifica i tag»).
+    const edit = { ...recipe, categories: [] };
+    const noCategory = await c.req("POST", `/recipes/${recipeId}/versions`, { expectedVersion: detail.version, recipe: edit });
+    expect(noCategory.status).toBe(422);
+    expect((noCategory.json as { error: { fieldErrors: Record<string, string[]> } }).error.fieldErrors["recipe.categories"]).toEqual([CATEGORY_REQUIRED_MESSAGE]);
+    const other = await c.req("POST", `/recipes/${recipeId}/versions`, { expectedVersion: detail.version, recipe: { ...edit, categories: ["piatti_unici"] } });
+    expect(other.status).toBeLessThan(300);
+    expect((other.json as RecipeDetail).categories).toEqual(["piatti_unici"]);
+  });
+
+  it("leaves hand-written recipes free to have no category, in every revision", async () => {
+    const c = await newUser();
+    const own = {
+      title: "Scritta a mano senza categoria",
+      description: null,
+      yield: { raw: "2 persone", kind: "servings", value: "2" },
+      times: { prepMinutes: null, cookMinutes: null, restMinutes: null, activeMinutes: null, totalMinutes: null, totalIsDerived: false },
+      difficulty: "unknown",
+      categories: [],
+      occasions: [],
+      attributes: [],
+      ingredients: parseIngredientsText("1 uovo"),
+      steps: parseStepsText("Sbattete l'uovo."),
+    };
+    const created = await c.req("POST", "/recipes", own);
+    expect(created.status).toBe(201);
+    const r = created.json as RecipeDetail;
+    expect((await c.req("POST", `/recipes/${r.id}/versions`, { expectedVersion: r.version, recipe: { ...own, title: "Scritta a mano, seconda" } })).status).toBeLessThan(300);
+  });
+});
+
 describe("review and commit", () => {
   it("lets the owner fix the draft with version control, then saves a public recipe with provenance", async () => {
     const url = `${GZ}/Revisione.html`;
@@ -594,7 +656,8 @@ describe("source policy (AC-09, AC-10)", () => {
     // Batches and drafts stay private to the importer.
     expect((await other.req("GET", `/recipe-imports/${b.id}`)).status).toBe(404);
     expect((await other.req("GET", `/recipe-drafts/${draftId}`)).status).toBe(404);
-    expect((await other.req("POST", `/recipe-drafts/${draftId}/commit`, { expectedVersion: 0, recipe: {} })).status).toBe(422);
+    // Someone else's draft is not found, whatever the body (AGENTS.md: a foreign id answers 404).
+    expect((await other.req("POST", `/recipe-drafts/${draftId}/commit`, { expectedVersion: 0, recipe: {} })).status).toBe(404);
     expect((await other.req("POST", `/recipe-imports/${b.id}/cancel`, {})).status).toBe(404);
     expect((await other.req("POST", `/recipe-imports/${b.id}/retry`, {})).status).toBe(404);
     expect((await other.req("GET", "/recipe-imports/non-un-id")).status).toBe(404);

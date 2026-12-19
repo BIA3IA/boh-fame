@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ErrorCode } from "./errors.ts";
 import { Id, Limits, ResolutionStatus, Timestamp } from "./primitives.ts";
-import { DraftRecipeInput, RecipeInput, RecipeLimits, RecipeSummary } from "./recipes.ts";
+import { DraftRecipeInput, ImportedRecipeInput, RecipeInput, RecipeLimits, RecipeSummary } from "./recipes.ts";
 
 /** Import limits (spec §8.1, §23.3). The curated selection is server-defined and may exceed the paste limit. */
 export const ImportLimits = {
@@ -239,7 +239,9 @@ export type RecipeDraft = z.infer<typeof RecipeDraft>;
 export const PatchDraftRequest = z.object({ expectedVersion: z.int().nonnegative(), recipe: RecipeInput }).strict();
 export type PatchDraftRequest = z.input<typeof PatchDraftRequest>;
 
+/** Saving needs a category (docs/algoritmi/import.md §6.2); «Salva la bozza per dopo» does not. */
 export const CommitDraftRequest = PatchDraftRequest.extend({
+  recipe: ImportedRecipeInput,
   /** «Ho controllato dosi e tempi sentiti nel video»: required when the transcript put numbers in the recipe. */
   heardChecked: z.boolean().optional(),
 }).strict();

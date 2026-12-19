@@ -229,6 +229,21 @@ export type RecipeInput = z.input<typeof RecipeInput>;
 /** RecipeInput after validation (empty strings normalized to null). */
 export type RecipeInputParsed = z.output<typeof RecipeInput>;
 
+/** Why an import cannot be saved yet (docs/algoritmi/import.md §6.2, decision 7). */
+export const CATEGORY_REQUIRED_MESSAGE = "Scegli una categoria: per salvare una ricetta importata serve, così compare nei filtri.";
+
+/**
+ * A reviewed import being saved (POST /recipe-drafts/:id/commit): like RecipeInput, with at
+ * least one category (docs/algoritmi/import.md §6.2). Hand-written recipes do not need one.
+ */
+export const ImportedRecipeInput = z
+  .object({
+    ...recipeFields,
+    categories: uniqueArray(Category, 8).min(1, CATEGORY_REQUIRED_MESSAGE),
+  })
+  .superRefine(checkRecipe);
+export type ImportedRecipeInput = z.input<typeof ImportedRecipeInput>;
+
 /**
  * An import draft while it is being reviewed: like RecipeInput, but the title and
  * the ingredients may still be missing (spec §8.5, «bozza incompleta»).

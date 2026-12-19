@@ -25,6 +25,29 @@ describe("the tag picker", () => {
     expect(section("Occasione")).toHaveAttribute("open");
   });
 
+  it("marks the category «obbligatoria» and keeps it open only where it is required (imports)", () => {
+    const { unmount } = render(<Harness initial={none} />);
+    expect(section("Categoria")).not.toHaveAttribute("open");
+    expect(screen.queryByText("obbligatoria")).toBeNull();
+    unmount();
+    render(<TagPicker value={none} onChange={() => {}} category={{ required: true, error: null, attention: 0 }} />);
+    expect(section("Categoria")).toHaveAttribute("open");
+    expect(section("Categoria").querySelector("summary")).toHaveTextContent("Categoriaobbligatoria");
+    expect(screen.getByText("Serve per salvarla: scegline una.")).toBeInTheDocument();
+    // Read with the chips too, not only in the summary.
+    expect(screen.getByRole("group", { name: "Categoria, obbligatoria" })).toBeInTheDocument();
+  });
+
+  it("says plainly what is missing, and opens the section again when asked", async () => {
+    const { rerender } = render(<TagPicker value={none} onChange={() => {}} category={{ required: true, error: null, attention: 0 }} />);
+    await userEvent.click(screen.getByText("Categoria", { selector: "summary span" }));
+    expect(section("Categoria")).not.toHaveAttribute("open");
+    rerender(<TagPicker value={none} onChange={() => {}} category={{ required: true, error: "Scegli una categoria.", attention: 1 }} />);
+    expect(section("Categoria")).toHaveAttribute("open");
+    expect(screen.getByRole("alert")).toHaveTextContent("Scegli una categoria.");
+    expect(screen.getByRole("group", { name: "Categoria, obbligatoria" })).toHaveAccessibleDescription("Scegli una categoria.");
+  });
+
   it("says that pressing the chosen difficulty again leaves it «Non indicata»", async () => {
     render(<Harness initial={{ ...none, difficulty: "easy" }} />);
     expect(screen.getByText("Premi di nuovo quella scelta per tornare a «Non indicata».")).toBeInTheDocument();

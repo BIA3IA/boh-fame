@@ -2272,6 +2272,30 @@ il sito ha qualche prezzo vero. Come è fatto (`docs/ingest.md`):
   `provider_product_mappings`: lì i prodotti sono pochi e scelti da noi, qui sono un catalogo
   intero. La fonte spenta finché non è controllata è la rete di sicurezza.
 
+## Un import si salva solo con la categoria (19/12/2026, issue #44)
+
+Passo 3 del §10 di [algoritmi/import.md](algoritmi/import.md), come deciso nel §6.2 e nella
+decisione 7 di quel documento: è lo scostamento dalla spec §8.5 («l'utente può salvare una bozza
+incompleta»), solo per la categoria. Nessuna migrazione.
+
+- **Contratti**: `CommitDraftRequest` usa `ImportedRecipeInput`, cioè `RecipeInput` con almeno una
+  categoria. Senza, `POST /recipe-drafts/:id/commit` risponde 422 con
+  `fieldErrors["recipe.categories"]` = `CATEGORY_REQUIRED_MESSAGE`. Lo stesso vale per ogni
+  versione successiva di un import salvato («Modifica», «Modifica i tag»: `POST
+  /recipes/:id/versions`), altrimenti la categoria si potrebbe togliere dopo. «Salva la bozza per
+  dopo» (`PATCH`) e le ricette scritte a mano non cambiano.
+- **La categoria dedotta è proposta**: la bozza arriva già con quella scelta, con la nota «Dalla
+  fonte. Controlla.» (o dal titolo, o dalle parole chiave), come prima. Si salva con un tocco.
+- **Quando non si deduce**, la nota della bozza diventa un avviso («…: scegli tu la categoria, serve
+  per salvarla»), e la sezione «Categoria» dei tag si apre già aperta, segnata «obbligatoria»
+  (anche per chi usa un lettore di schermo: è nella legenda del gruppo). Se si preme «Salva nel
+  catalogo» senza sceglierla, la pagina non manda niente: dice perché accanto alla sezione (un
+  avviso legato al gruppo), la riapre se era chiusa e porta il fuoco sulla prima categoria. Un
+  tocco su una categoria toglie l'avviso.
+- **Una bozza di un altro** risponde 404 prima di guardare il corpo della richiesta: prima un
+  corpo sbagliato dava 422 anche su una bozza non tua.
+- Il pulsante resta attivo: uno spento non dice cosa manca.
+
 ## Appena cucinata in coda (19/12/2026, issue #39)
 
 Primo cambio di comportamento del passo 4 di [algoritmi/consigli.md](algoritmi/consigli.md) §11,
