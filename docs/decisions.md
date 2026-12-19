@@ -2115,7 +2115,6 @@ La seconda parte di #43 (la prima è il modello con le API, sopra). Scelte prese
   la pagina non poteva scrivere «Mentre eri senza rete Giulia ha tolto la spunta al latte», come
   chiede il §10.3. Nessuna migrazione: la colonna `checked_by_principal_id` c'era già.
 
-
 ## Tanti link insieme: il resoconto (19/12/2026, issue #44)
 
 Passo 1 del §10 di [algoritmi/import.md](algoritmi/import.md), come deciso nel §4 e nella
@@ -2128,15 +2127,23 @@ decisione 5 di quel documento. Nessuna migrazione.
   il riquadro si richiude vuoto.
 - **Una riga del resoconto per ogni riga incollata**, nello stesso ordine. Il cambio all'API: un
   link già più su nello stesso incollato non si toglie più, ma diventa un elemento `duplicate`
-  con il codice nuovo `DUPLICATE_IN_BATCH`, che non si legge e non si riprova. Si leggono solo i
-  link diversi, e solo quelli contano nel limite orario. Una riga che non è un link resta «Questa
-  riga non è un link» anche se si ripete.
+  con il codice nuovo `DUPLICATE_IN_BATCH`, che non si legge e non si riprova. Nel limite orario
+  contano solo le pagine che si leggono davvero: non le ripetute, non le righe rifiutate subito,
+  non le pagine già nel catalogo. Una riga che non è un link resta «Questa riga non è un link»
+  anche se si ripete. Nel riquadro, una riga con più link (incollati da una chat) vale per più
+  righe.
+- **«Non importabile»** è solo un sito che non leggiamo o che è sospeso. Una pagina rifiutata da
+  un sito che leggiamo, un link `http://` o un link TikTok che non porta a un video sono «non
+  riuscita», con il loro messaggio.
 - **In cima, i conti** («9 link: 2 in coda, 1 pronta, 1 già nel catalogo, …»), calcolati nella
   pagina dagli elementi; `counts` dell'API non cambia.
 - **«In coda»** dice quante pagine al minuto legge la fonte: `ImportItem` ha il campo nuovo
   `sourceRatePerMinute`, preso dai limiti della fonte nel registro.
-- **«Prossima da controllare»** in fondo alla revisione di una bozza, quando nella stessa
-  importazione ce n'è un'altra pronta. Nessun «Salva tutte».
+- **«Prossima da controllare»**: quando nella stessa importazione c'è un'altra bozza pronta,
+  «Salva nel catalogo» apre quella, con in cima ««…» è salvata nel catalogo» e il link alla
+  ricetta salvata. In fondo alla revisione una riga lo dice e offre «Salta, passa alla prossima»,
+  che chiede conferma se il modulo ha modifiche non salvate. Senza altre bozze, salvando si apre
+  la ricetta, come prima. Nessun «Salva tutte».
 - **Arrivano dopo**: «3 righe da confermare» nella riga di una bozza, quando l'import passerà
   dall'abbinamento agli alimenti (§6.1); «Salva come segnalibro» e «Abbiamo trovato solo titolo e
   foto», con il passo 2 (il segnalibro, una migrazione).
