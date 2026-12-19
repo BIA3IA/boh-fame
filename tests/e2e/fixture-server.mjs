@@ -33,7 +33,26 @@ const recipe = {
 // any /E2E-Pasta-al-pomodoro*.html answers with the same recipe and its own canonical address.
 const recipePage = (path) =>
   `<!doctype html><html lang="it"><head><title>Pasta</title><link rel="canonical" href="https://ricette.giallozafferano.it${path}"><script type="application/ld+json">${JSON.stringify(recipe)}</script></head><body><h1>Pasta</h1></body></html>`;
-const pageFor = (path) => (/^\/E2E-Pasta-al-pomodoro[\w-]*\.html$/.test(path) ? recipePage(path) : undefined);
+// A page with the recipe only in microdata (docs/algoritmi/import.md §3.1, step 2), and an
+// article with only a title and an image in its metadata (step 5): each run asks for its own path.
+const microdataPage = (path) => `<!doctype html><html lang="it"><head><title>Frittata</title><link rel="canonical" href="https://ricette.giallozafferano.it${path}"></head><body>
+<article itemscope itemtype="https://schema.org/Recipe"><h1 itemprop="name">Frittata E2E</h1>
+<span itemprop="author" itemscope itemtype="https://schema.org/Person"><span itemprop="name">Autore Microdata E2E</span></span>
+<meta itemprop="recipeCategory" content="Secondi piatti"><p>Per <span itemprop="recipeYield">2 persone</span></p>
+<ul><li itemprop="recipeIngredient">4 uova</li><li itemprop="recipeIngredient">40 g di parmigiano grattugiato</li></ul>
+<ol><li itemprop="recipeInstructions">Sbattete le uova con il parmigiano.</li><li itemprop="recipeInstructions">Cuocete in padella 8 minuti.</li></ol>
+</article></body></html>`;
+const titleOnlyPage = (path) => `<!doctype html><html lang="it"><head><title>Sito finto</title>
+<meta property="og:title" content="Gnocchi di zucca E2E"><meta property="og:image" content="https://img.example.it/gnocchi-e2e.jpg">
+<link rel="canonical" href="https://ricette.giallozafferano.it${path}"></head><body><p>Un articolo senza ricetta.</p></body></html>`;
+const pageFor = (path) =>
+  /^\/E2E-Pasta-al-pomodoro[\w-]*\.html$/.test(path)
+    ? recipePage(path)
+    : /^\/E2E-Frittata-microdata[\w-]*\.html$/.test(path)
+      ? microdataPage(path)
+      : /^\/E2E-Solo-titolo[\w-]*\.html$/.test(path)
+        ? titleOnlyPage(path)
+        : undefined;
 
 // TikTok stand-ins: a share short link that redirects to a video, and the
 // public oEmbed answer for it (only the caption, the author and the embed).

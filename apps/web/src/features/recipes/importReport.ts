@@ -2,7 +2,19 @@ import type { ImportItem } from "@boh/contracts";
 
 /** The «Importa» page's report and paste helpers (docs/algoritmi/import.md §4), without React. */
 
-export type Outcome = "queued" | "running" | "ready" | "imported" | "yours" | "inCatalog" | "repeated" | "notLink" | "notImportable" | "failed" | "cancelled";
+export type Outcome =
+  | "queued"
+  | "running"
+  | "ready"
+  | "imported"
+  | "yours"
+  | "inCatalog"
+  | "repeated"
+  | "notLink"
+  | "notImportable"
+  | "titleOnly"
+  | "failed"
+  | "cancelled";
 
 /** One outcome per report row (docs/algoritmi/import.md §4.2). */
 export function outcomeOf(item: Pick<ImportItem, "status" | "errorCode" | "sourceName">): Outcome {
@@ -11,6 +23,8 @@ export function outcomeOf(item: Pick<ImportItem, "status" | "errorCode" | "sourc
       return item.errorCode === "DUPLICATE_IN_BATCH" ? "repeated" : item.errorCode === "DUPLICATE_RECIPE" ? "inCatalog" : "yours";
     case "failed":
       if (item.errorCode === "VALIDATION_FAILED") return "notLink";
+      // Only title and image: no recipe to read, a bookmark to propose (import.md §3.1, §3.3).
+      if (item.errorCode === "TITLE_ONLY") return "titleOnly";
       // The site, not the page: suspended, or not in the registry. A known site that refused a
       // page, or a TikTok link that is not a video, is a failure of that page.
       if (item.errorCode === "SOURCE_DISABLED" || (item.errorCode === "UNSUPPORTED_SOURCE" && !item.sourceName)) return "notImportable";
@@ -30,6 +44,7 @@ const COUNT_WORDS: Array<[Outcome | "pending", string, string]> = [
   ["repeated", "ripetuta", "ripetute"],
   ["notLink", "non è un link", "non sono link"],
   ["notImportable", "non importabile", "non importabili"],
+  ["titleOnly", "solo titolo", "solo titolo"],
   ["failed", "non riuscita", "non riuscite"],
   ["cancelled", "fermata", "fermate"],
 ];

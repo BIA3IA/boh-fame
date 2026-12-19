@@ -15,6 +15,7 @@ import recipeStyles from "./recipes.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { DuplicateNotice, duplicateOf } from "./DuplicateNotice.tsx";
 import { type Outcome, outcomeOf, pastedLines, reportCounts, splitLinks } from "./importReport.ts";
+import { BookmarkActions } from "./Bookmarks.tsx";
 import { RecipeCard } from "./RecipeCard.tsx";
 
 /** Short readable form of a link: host + path, no protocol. */
@@ -32,6 +33,10 @@ const dateLabel = (iso: string) => new Date(iso).toLocaleString("it-IT", { day: 
 
 /** What the row says: a short state, then (if any) what happened in a sentence. */
 function rowText(item: ImportItem, outcome: Outcome): { label: string; detail: string | null } {
+  // Saved as a bookmark: the server's message («puoi salvarla come segnalibro») is done with.
+  if (item.bookmarkId && (outcome === "titleOnly" || outcome === "notImportable")) {
+    return { label: "Tra i segnalibri", detail: "la trovi in «Da completare», tra le tue ricette" };
+  }
   switch (outcome) {
     case "queued":
       // «Il sito non ha risposto: riproviamo tra poco» when the worker put it back in the queue.
@@ -55,6 +60,8 @@ function rowText(item: ImportItem, outcome: Outcome): { label: string; detail: s
       return { label: "Questa riga non è un link", detail: null };
     case "notImportable":
       return { label: "Non importabile", detail: item.message };
+    case "titleOnly":
+      return { label: "Solo titolo", detail: item.message };
     case "failed":
       return { label: "Non riuscita", detail: item.message };
     case "cancelled":
@@ -62,10 +69,14 @@ function rowText(item: ImportItem, outcome: Outcome): { label: string; detail: s
   }
 }
 
-function ItemRow({ item, onRetry, retrying }: { item: ImportItem; onRetry: (id: string) => void; retrying: boolean }) {
-  const title = item.title ?? shortUrl(item.url);
+function ItemRow({ item, onRetry, retrying, onBookmarked }: { item: ImportItem; onRetry: (id: string) => void; retrying: boolean; onBookmarked: () => void }) {
+  // The title saved with the bookmark wins: for a site we do not read it is the only one.
+  const named = item.bookmarkTitle ?? item.title;
+  const title = named ?? shortUrl(item.url);
   const outcome = outcomeOf(item);
   const { label, detail } = rowText(item, outcome);
+  // A site we do not read, or a page with only title and image: save the link, or write it.
+  const offersBookmark = outcome === "titleOnly" || outcome === "notImportable";
   return (
     <li className={styles.item} data-status={item.status} data-outcome={outcome}>
       <span className={styles.dot} aria-hidden="true" />
@@ -75,7 +86,7 @@ function ItemRow({ item, onRetry, retrying }: { item: ImportItem; onRetry: (id: 
           <span className={styles.statusText}>{label}</span>
           {detail ? <> · {detail}</> : null}
         </p>
-        {item.title ? (
+        {named ? (
           <p className={styles.itemUrl}>
             <a href={item.url} target="_blank" rel="noopener noreferrer">
               {shortUrl(item.url)}
@@ -96,7 +107,9 @@ function ItemRow({ item, onRetry, retrying }: { item: ImportItem; onRetry: (id: 
           <Button variant="secondary" disabled={retrying} onClick={() => onRetry(item.id)} aria-label={`Riprova: ${title}`}>
             Riprova
           </Button>
-        ) : outcome === "failed" || outcome === "notImportable" ? (
+        ) : offersBookmark ? (
+          <BookmarkActions item={item} title={title} onSaved={onBookmarked} />
+        ) : outcome === "failed" ? (
           <ButtonLink to="/ricette/nuova" variant="secondary" aria-label={`Scrivila a mano: ${title}`}>
             Scrivila tu
           </ButtonLink>
@@ -212,7 +225,13 @@ function BatchProgress({ batchId }: { batchId: string }) {
 
       <ul className={styles.items}>
         {b.items.map((item) => (
-          <ItemRow key={item.id} item={item} retrying={retry.isPending} onRetry={(id) => retry.mutate([id])} />
+          <ItemRow
+            key={item.id}
+            item={item}
+            retrying={retry.isPending}
+            onRetry={(id) => retry.mutate([id])}
+            onBookmarked={() => void qc.invalidateQueries({ queryKey: queryKeys.importBatch(batchId) })}
+          />
         ))}
       </ul>
     </section>
