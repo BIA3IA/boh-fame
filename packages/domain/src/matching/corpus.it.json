@@ -248,8 +248,8 @@
     {"id":"s245","type":"trappole","text":"1 cucchiaio di olio di sesamo","food":"olio-sesamo","unit":"cucchiaio","min":"1","max":"1","ask":false,"allergens":["sesamo"]},
     {"id":"s246","type":"trappole","text":"400 g di tonno fresco","food":"tonno-fresco","unit":"g","min":"400","max":"400","ask":false,"allergens":["pesce"]},
     {"id":"s247","type":"trappole","text":"200 g di salmone affumicato","food":"salmone-affumicato","unit":"g","min":"200","max":"200","ask":false,"allergens":["pesce"]},
-    {"id":"s248","type":"trappole","text":"1 vasetto di pesto alla genovese","food":"pesto-genovese","unit":"vasetto","min":"1","max":"1","ask":false,"allergens":["latte"]},
-    {"id":"s249","type":"trappole","text":"2 cucchiai di maionese","food":"maionese","unit":"cucchiaio","min":"2","max":"2","ask":false,"allergens":["uova"]},
+    {"id":"s248","type":"trappole","text":"1 vasetto di pesto alla genovese","food":"pesto-genovese","unit":"vasetto","min":"1","max":"1","ask":false,"allergens":["latte","frutta_a_guscio"]},
+    {"id":"s249","type":"trappole","text":"2 cucchiai di maionese","food":"maionese","unit":"cucchiaio","min":"2","max":"2","ask":false,"allergens":["uova","senape"]},
     {"id":"s250","type":"trappole","text":"1 cucchiaio di senape","food":"senape","unit":"cucchiaio","min":"1","max":"1","ask":false},
     {"id":"s251","type":"trappole","text":"100 g di prosciutto cotto","food":"prosciutto-cotto","unit":"g","min":"100","max":"100","ask":false},
     {"id":"s252","type":"trappole","text":"100 g di prosciutto crudo","food":"prosciutto-crudo","unit":"g","min":"100","max":"100","ask":false},
@@ -259,8 +259,8 @@
     {"id":"s256","type":"trappole","text":"10 g di lievito di birra","food":"lievito-birra-fresco","unit":"g","min":"10","max":"10","ask":false},
     {"id":"s257","type":"trappole","text":"50 g di arachidi tostate","food":"arachidi","unit":"g","min":"50","max":"50","ask":false},
     {"id":"s258","type":"trappole","text":"1 cucchiaio di crema di sesamo","food":"tahina","unit":"cucchiaio","min":"1","max":"1","ask":false},
-    {"id":"s259","type":"trappole","text":"100 g di cioccolato bianco","food":"cioccolato-bianco","unit":"g","min":"100","max":"100","ask":false,"allergens":["latte"]},
-    {"id":"s260","type":"trappole","text":"200 g di gnocchi di patate","food":"gnocchi","unit":"g","min":"200","max":"200","ask":false,"allergens":["glutine"]},
+    {"id":"s259","type":"trappole","text":"100 g di cioccolato bianco","food":"cioccolato-bianco","unit":"g","min":"100","max":"100","ask":false,"allergens":["latte","frutta_a_guscio","soia"]},
+    {"id":"s260","type":"trappole","text":"200 g di gnocchi di patate","food":"gnocchi","unit":"g","min":"200","max":"200","ask":false,"allergens":["glutine","uova"]},
     {"id":"s261","type":"trappole","text":"2 cucchiai di pasta di acciughe","food":"pasta-acciughe","unit":"cucchiaio","min":"2","max":"2","ask":false,"allergens":["pesce"]},
     {"id":"s262","type":"non-alimenti","text":"Per la crema:","food":null,"unit":null,"min":null,"max":null,"ask":false},
     {"id":"s263","type":"non-alimenti","text":"","food":null,"unit":null,"min":null,"max":null,"ask":false},
@@ -290,6 +290,10 @@
     {"id":"s287","type":"non-alimenti","text":"1 sac à poche","food":null,"unit":null,"min":null,"max":null,"ask":false},
     {"id":"s288","type":"non-alimenti","text":"spago da cucina","food":null,"unit":null,"min":null,"max":null,"ask":false},
     {"id":"s289","type":"non-alimenti","text":"Per friggere:","food":null,"unit":null,"min":null,"max":null,"ask":false},
-    {"id":"s290","type":"non-alimenti","text":"Preparazione","food":null,"unit":null,"min":null,"max":null,"ask":false}
+    {"id":"s290","type":"non-alimenti","text":"Preparazione","food":null,"unit":null,"min":null,"max":null,"ask":false},
+    {"id":"s291","type":"misure","text":"150 g di uova","food":"uovo","unit":"g","min":"150","max":"150","ask":false},
+    {"id":"s292","type":"misure","text":"panna 200 ml","food":null,"unit":"ml","min":"200","max":"200","ask":true,"allergens":["latte"]},
+    {"id":"s293","type":"trappole","text":"250 g di pasta senza glutine","food":null,"unit":"g","min":"250","max":"250","ask":true,"allergens":["glutine"]},
+    {"id":"s294","type":"trappole","text":"200 ml di latte senza lattosio","food":"latte-senza-lattosio","unit":"ml","min":"200","max":"200","ask":false,"allergens":["latte"]}
   ]
 }

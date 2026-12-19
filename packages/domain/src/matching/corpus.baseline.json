@@ -1,19 +1,25 @@
 {
   "recorded": "2026-12-19",
   "reader": "parseIngredientsText + sinonimi esatti di packages/db/seed-data/ingredients.json",
+  "fingerprints": {
+    "sviluppo": "c422f943",
+    "tenute-da-parte": "337e420c"
+  },
   "parts": {
     "sviluppo": {
-      "rows": 290,
-      "foodRows": 256,
-      "auto": 177,
-      "autoCorrect": 170,
-      "asks": 2,
-      "foodCorrect": 204,
-      "quantityCorrect": 266,
-      "allergenErrors": 11,
+      "rows": 294,
+      "foodRows": 258,
+      "auto": 178,
+      "autoCorrect": 171,
+      "asks": 3,
+      "askCorrect": 279,
+      "missedAsks": 0,
+      "foodCorrect": 207,
+      "quantityCorrect": 270,
+      "allergenErrors": 14,
       "zeroErrors": 0,
-      "notesCorrect": 257,
-      "optionalCorrect": 290
+      "notesCorrect": 261,
+      "optionalCorrect": 294
     },
     "tenute-da-parte": {
       "rows": 110,
@@ -21,9 +27,11 @@
       "auto": 59,
       "autoCorrect": 59,
       "asks": 0,
+      "askCorrect": 105,
+      "missedAsks": 0,
       "foodCorrect": 71,
       "quantityCorrect": 100,
-      "allergenErrors": 7,
+      "allergenErrors": 8,
       "zeroErrors": 0,
       "notesCorrect": 95,
       "optionalCorrect": 110

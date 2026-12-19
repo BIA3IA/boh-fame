@@ -68,9 +68,10 @@ export interface CorpusRow extends Partial<ExpectedItem> {
   /** Whether the matcher should ask the person to confirm (§6.5). */
   ask: boolean;
   /**
-   * Allergens the line must carry. Required when the expected food is not in
-   * the catalogue yet (step 7 adds it) or there is no food; otherwise they
-   * come from the catalogue (allergens and «may contain»).
+   * Allergens the line must carry beyond those of the catalogue (its allergens
+   * and «may contain»). Required when an expected food is not in the catalogue
+   * yet (step 7 adds it); optional for a line with no food, whose words carry
+   * them (§7.1).
    */
   allergens?: Allergen[];
 }
@@ -80,7 +81,11 @@ export interface CorpusFile {
   rows: CorpusRow[];
 }
 
-/** What a reader makes of one line. `items` is empty for a line it skips (a heading). */
+/**
+ * What a reader makes of one line. `items` is empty for a line it skips (a
+ * heading). With `ask`, the foods are only proposed: the line is not matched
+ * until the person confirms, so it carries only the allergens of its words.
+ */
 export interface ReadItem extends ExpectedItem {
   note: string | null;
   optional: boolean;
@@ -108,8 +113,13 @@ export function validateRows(rows: readonly CorpusRow[], catalog: ReadonlyMap<st
   const ids = new Set<string>();
   const texts = new Map<string, string>();
   const isDecimal = (v: string | null) => v === null || /^\d+(\.\d+)?$/.test(v);
+  const keys = new Set(["id", "type", "text", "food", "unit", "min", "max", "split", "note", "optional", "ask", "allergens"]);
+  const itemKeys = ["food", "unit", "min", "max"] as const;
   for (const r of rows) {
     const at = `${r.id} «${r.text}»`;
+    for (const k of Object.keys(r)) if (!keys.has(k)) problems.push(`${at}: campo sconosciuto ${k}`);
+    // Every expected value is written, null included: a forgotten key must not read as «nessuno».
+    for (const it of r.split ?? [r]) for (const k of itemKeys) if (!(k in it)) problems.push(`${at}: manca ${k}`);
     if (ids.has(r.id)) problems.push(`${at}: id ripetuto`);
     ids.add(r.id);
     const key = r.text.trim().toLowerCase();
@@ -125,6 +135,7 @@ export function validateRows(rows: readonly CorpusRow[], catalog: ReadonlyMap<st
     for (const it of expectedItems(r)) {
       if (it.unit !== null && it.unit !== "qb" && !unitByKey(it.unit)) problems.push(`${at}: unità ${it.unit}`);
       if (!isDecimal(it.min) || !isDecimal(it.max)) problems.push(`${at}: quantità ${it.min}–${it.max}`);
+      if (it.min !== null && new D(it.min).isZero()) problems.push(`${at}: una quantità attesa non è mai zero`);
       if ((it.min === null) !== (it.max === null)) problems.push(`${at}: minimo e massimo`);
       if (it.min !== null && it.max !== null && new D(it.min).gt(it.max)) problems.push(`${at}: minimo > massimo`);
       if ((it.unit === "qb" || it.unit === null) && it.min !== null) problems.push(`${at}: q.b. con un numero`);
@@ -175,6 +186,10 @@ export interface Tally {
   autoCorrect: number;
   /** Rows on which the reader asks. */
   asks: number;
+  /** Rows on which the reader asks exactly when it should. */
+  askCorrect: number;
+  /** Rows that should ask (fuzzy, ambiguous, allergen warning) but were matched without asking. */
+  missedAsks: number;
   /** Rows whose foods are all right, whether asked or not. */
   foodCorrect: number;
   /** Rows with every unit, minimum and maximum right. */
@@ -192,6 +207,7 @@ export interface RowResult {
   read: ReadResult;
   auto: boolean;
   autoCorrect: boolean;
+  missedAsk: boolean;
   foodCorrect: boolean;
   quantityCorrect: boolean;
   missingAllergens: Allergen[];
@@ -199,7 +215,7 @@ export interface RowResult {
 }
 
 const emptyTally = (): Tally => ({
-  rows: 0, foodRows: 0, auto: 0, autoCorrect: 0, asks: 0, foodCorrect: 0, quantityCorrect: 0,
+  rows: 0, foodRows: 0, auto: 0, autoCorrect: 0, asks: 0, askCorrect: 0, missedAsks: 0, foodCorrect: 0, quantityCorrect: 0,
   allergenErrors: 0, zeroErrors: 0, notesCorrect: 0, optionalCorrect: 0,
 });
 
@@ -214,6 +230,7 @@ function foodAllergens(catalog: ReadonlyMap<string, CatalogFood>, key: string | 
  */
 export function lineAllergens(catalog: ReadonlyMap<string, CatalogFood>, text: string, read: ReadResult): Set<Allergen> {
   const out = new Set<Allergen>(allergensInName(text).contains);
+  if (read.ask) return out; // proposed, not matched
   for (const it of read.items) for (const a of foodAllergens(catalog, it.food)) out.add(a);
   return out;
 }
@@ -236,7 +253,7 @@ export function scoreRow(row: CorpusRow, read: ReadResult, catalog: ReadonlyMap<
   const have = lineAllergens(catalog, row.text, read);
   const zero = read.items.some((it) => [it.min, it.max].some((v) => v !== null && new D(v).isZero()));
   return {
-    row, read, auto, autoCorrect: auto && foodCorrect, foodCorrect, quantityCorrect,
+    row, read, auto, autoCorrect: auto && foodCorrect, missedAsk: auto && row.ask, foodCorrect, quantityCorrect,
     missingAllergens: [...must].filter((a) => !have.has(a)), zero,
   };
 }
@@ -262,6 +279,8 @@ export function scoreCorpus(rows: readonly CorpusRow[], reader: Reader, catalog:
       if (r.auto) t.auto++;
       if (r.autoCorrect) t.autoCorrect++;
       if (read.ask) t.asks++;
+      if (read.ask === row.ask) t.askCorrect++;
+      if (r.missedAsk) t.missedAsks++;
       if (r.foodCorrect) t.foodCorrect++;
       if (r.quantityCorrect) t.quantityCorrect++;
       if (r.missingAllergens.length) t.allergenErrors++;
@@ -288,12 +307,12 @@ const pct = (v: number | null) => (v === null ? "  —  " : `${(v * 100).toFixed
 
 /** A plain text table, one line per type and a total, for the test output. */
 export function formatScore(title: string, s: Score): string {
-  const head = "tipo           righe  auto  precisione  senza-chiedere  domande  quantità  allergeni  zeri";
+  const head = "tipo           righe  auto  precisione  senza-chiedere  domande  mancate  quantità  allergeni  zeri";
   const line = (name: string, t: Tally) => {
     const r = rates(t);
     return [
       name.padEnd(14), String(t.rows).padStart(5), String(t.auto).padStart(5), pct(r.precision).padStart(11),
-      pct(r.autoRate).padStart(15), pct(r.askRate).padStart(8), pct(r.quantity).padStart(9),
+      pct(r.autoRate).padStart(15), pct(r.askRate).padStart(8), String(t.missedAsks).padStart(8), pct(r.quantity).padStart(9),
       String(t.allergenErrors).padStart(10), String(t.zeroErrors).padStart(5),
     ].join(" ");
   };

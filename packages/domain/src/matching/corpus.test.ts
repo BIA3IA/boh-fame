@@ -32,7 +32,8 @@ import {
  * inserts them (docs/decisions.md, «Catalogo, passo 5»).
  *
  * The test fails on a malformed corpus and on a regression below the recorded
- * baseline (`corpus.baseline.json`). It does not fail on the §9.2 targets yet:
+ * baseline (`corpus.baseline.json`), and when the rows differ from those the
+ * baseline was measured on. It does not fail on the §9.2 targets yet:
  * they apply from step 6, the matcher. After an intended change, record the
  * new numbers: `CORPUS_BASELINE=update pnpm --filter @boh/domain test corpus` prints
  * the JSON to paste into `corpus.baseline.json`.
@@ -54,7 +55,19 @@ type Part = "sviluppo" | "tenute-da-parte";
 interface Baseline {
   recorded: string;
   reader: string;
+  /** The rows the numbers were measured on: a changed corpus needs a new baseline, visibly. */
+  fingerprints: Record<Part, string>;
   parts: Record<Part, Tally>;
+}
+
+/** FNV-1a over the rows as JSON: enough to notice that a part changed. */
+function fingerprint(rows: unknown): string {
+  let h = 0x811c9dc5;
+  for (const ch of JSON.stringify(rows)) {
+    h ^= ch.codePointAt(0)!;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
 }
 
 /** Public aliases → food keys, as `seedIngredients` writes them and `resolveIngredientNames` reads them. */
@@ -133,6 +146,7 @@ describe("matching corpus", () => {
       const baseline: Baseline = {
         recorded: new Date().toISOString().slice(0, 10),
         reader: "parseIngredientsText + sinonimi esatti di packages/db/seed-data/ingredients.json",
+        fingerprints: { sviluppo: fingerprint(development.rows), "tenute-da-parte": fingerprint(heldOut.rows) },
         parts: { sviluppo: scores.sviluppo.total, "tenute-da-parte": scores["tenute-da-parte"].total },
       };
       process.stdout.write(`\ncorpus.baseline.json:\n${JSON.stringify(baseline, null, 2)}\n`);
@@ -140,9 +154,12 @@ describe("matching corpus", () => {
     }
 
     const baseline = baselineFile as Baseline;
+    const rowsOf: Record<Part, unknown> = { sviluppo: development.rows, "tenute-da-parte": heldOut.rows };
     for (const part of Object.keys(scores) as Part[]) {
       const now = scores[part].total;
       const base = baseline.parts[part];
+      // Rows added or answers changed: the numbers are not comparable, record them again on purpose.
+      expect(fingerprint(rowsOf[part]), `${part}: corpus cambiato, registra di nuovo il punto di partenza`).toBe(baseline.fingerprints[part]);
       const r = rates(now);
       const b = rates(base);
       const atLeast = (name: string, a: number | null, floor: number | null) => {
@@ -153,6 +170,7 @@ describe("matching corpus", () => {
       atLeast("quantità e unità giuste", r.quantity, b.quantity);
       expect(now.allergenErrors, `${part}: errori allergene`).toBeLessThanOrEqual(base.allergenErrors);
       expect(now.zeroErrors, `${part}: quantità diventate zero`).toBeLessThanOrEqual(base.zeroErrors);
+      expect(now.missedAsks, `${part}: domande mancate`).toBeLessThanOrEqual(base.missedAsks);
     }
   });
 });
