@@ -14,6 +14,7 @@ import styles from "./import.module.css";
 import recipeStyles from "./recipes.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { DuplicateNotice, duplicateOf } from "./DuplicateNotice.tsx";
+import { type Outcome, outcomeOf, pastedLines, reportCounts, splitLinks } from "./importReport.ts";
 import { RecipeCard } from "./RecipeCard.tsx";
 
 /** Short readable form of a link: host + path, no protocol. */
@@ -29,33 +30,17 @@ function shortUrl(url: string): string {
 
 const dateLabel = (iso: string) => new Date(iso).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-/** Failures that are about the site, not about this page: nothing to retry («Scrivila tu»). */
-const NOT_IMPORTABLE = new Set(["UNSUPPORTED_SOURCE", "SOURCE_DISABLED", "FETCH_BLOCKED"]);
-
-type Outcome = "queued" | "running" | "ready" | "imported" | "yours" | "inCatalog" | "repeated" | "notLink" | "notImportable" | "failed" | "cancelled";
-
-/** One outcome per report row (docs/algoritmi/import.md §4.2). */
-export function outcomeOf(item: Pick<ImportItem, "status" | "errorCode">): Outcome {
-  switch (item.status) {
-    case "duplicate":
-      return item.errorCode === "DUPLICATE_IN_BATCH" ? "repeated" : item.errorCode === "DUPLICATE_RECIPE" ? "inCatalog" : "yours";
-    case "failed":
-      return item.errorCode === "VALIDATION_FAILED" ? "notLink" : item.errorCode && NOT_IMPORTABLE.has(item.errorCode) ? "notImportable" : "failed";
-    default:
-      return item.status;
-  }
-}
-
 /** What the row says: a short state, then (if any) what happened in a sentence. */
 function rowText(item: ImportItem, outcome: Outcome): { label: string; detail: string | null } {
   switch (outcome) {
     case "queued":
+      // «Il sito non ha risposto: riproviamo tra poco» when the worker put it back in the queue.
       return {
         label: "In coda",
-        detail: item.sourceName && item.sourceRatePerMinute ? `${item.sourceName} ne legge ${item.sourceRatePerMinute} al minuto` : null,
+        detail: item.message ?? (item.sourceName && item.sourceRatePerMinute ? `${item.sourceName} ne legge ${item.sourceRatePerMinute} al minuto` : null),
       };
     case "running":
-      return { label: "Sto leggendo la pagina", detail: null };
+      return { label: "Sto leggendo la pagina", detail: item.message };
     case "ready":
       return { label: "Pronta da controllare", detail: item.updatesExisting ? "aggiorna una ricetta che hai già" : null };
     case "imported":
@@ -119,34 +104,6 @@ function ItemRow({ item, onRetry, retrying }: { item: ImportItem; onRetry: (id: 
       </div>
     </li>
   );
-}
-
-/** Singular and plural of each count in the report's first line, in this order. */
-const COUNT_WORDS: Array<[Outcome | "pending", string, string]> = [
-  ["pending", "in coda", "in coda"],
-  ["ready", "pronta", "pronte"],
-  ["imported", "salvata", "salvate"],
-  ["yours", "già tua", "già tue"],
-  ["inCatalog", "già nel catalogo", "già nel catalogo"],
-  ["repeated", "ripetuta", "ripetute"],
-  ["notLink", "non è un link", "non sono link"],
-  ["notImportable", "non importabile", "non importabili"],
-  ["failed", "non riuscita", "non riuscite"],
-  ["cancelled", "fermata", "fermate"],
-];
-
-/** «12 link: 8 pronte, 2 già nel catalogo, 1 non importabile, 1 non riuscita». */
-export function reportCounts(items: Array<Pick<ImportItem, "status" | "errorCode">>): { total: string; parts: Array<{ key: string; text: string }> } {
-  const n = new Map<string, number>();
-  for (const i of items) {
-    const o = outcomeOf(i);
-    const key = o === "queued" || o === "running" ? "pending" : o;
-    n.set(key, (n.get(key) ?? 0) + 1);
-  }
-  return {
-    total: `${items.length} link`,
-    parts: COUNT_WORDS.filter(([k]) => n.get(k)).map(([k, one, many]) => ({ key: k, text: `${n.get(k)} ${n.get(k) === 1 ? one : many}` })),
-  };
 }
 
 function BatchProgress({ batchId }: { batchId: string }) {
@@ -268,15 +225,6 @@ const SOURCE_HOWTO: Record<string, string> = {
 };
 const DEFAULT_HOWTO = "Il link della pagina della ricetta.";
 
-/** Every link in a paste: split on spaces and line breaks, and where the browser glued two together. */
-export function splitLinks(text: string): string[] {
-  return text
-    .split(/\s+/)
-    .flatMap((w) => w.split(/(?=https?:\/\/)/i))
-    .map((w) => w.trim())
-    .filter(Boolean);
-}
-
 function LinkForm({ onStarted, onSeveral }: { onStarted: (b: ImportBatch) => void; onSeveral: (links: string[]) => void }) {
   const [url, setUrl] = useState("");
   const intentKey = useRef(newIdempotencyKey());
@@ -357,14 +305,6 @@ function LinkForm({ onStarted, onSeveral }: { onStarted: (b: ImportBatch) => voi
   );
 }
 
-/** Lines of the box: one per pasted link, blank lines left out (the report has one row each). */
-export function pastedLines(text: string): string[] {
-  return text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-}
-
 /**
  * «Hai tanti link?» (docs/algoritmi/import.md §4.1): a closed row under the single-link field
  * that opens a box for up to 20 links, one per line. Secondary on purpose: the everyday case is
@@ -389,9 +329,10 @@ function BatchForm({ open, onOpenChange, text, onText, onStarted }: { open: bool
       onStarted(b);
     },
   });
+  // Only when the box opens with links moved from the single field, not on every keystroke:
+  // `text` is left out of the dependencies on purpose.
   useEffect(() => {
     if (open && text) fieldRef.current?.focus();
-    // Only when the box opens with links moved from the single field.
   }, [open]);
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -400,7 +341,16 @@ function BatchForm({ open, onOpenChange, text, onText, onStarted }: { open: bool
   return (
     <section className={styles.batch} data-open={open || undefined}>
       <h2 className={styles.batchHeading}>
-        <button type="button" className={styles.batchToggle} aria-expanded={open} aria-controls={ids.panel} onClick={() => onOpenChange(!open)}>
+        <button
+          type="button"
+          className={styles.batchToggle}
+          aria-expanded={open}
+          aria-controls={ids.panel}
+          onClick={() => {
+            if (open) start.reset();
+            onOpenChange(!open);
+          }}
+        >
           <span>Hai tanti link?</span>
           <Icon as={ChevronDown} size={18} className={styles.batchChevron} />
         </button>
@@ -432,7 +382,7 @@ function BatchForm({ open, onOpenChange, text, onText, onStarted }: { open: bool
           </p>
           <div className={f.actions}>
             <Button type="submit" variant="secondary" disabled={start.isPending || lines.length === 0 || tooMany}>
-              {start.isPending ? "Avvio…" : lines.length > 1 ? `Importa tutti (${lines.length})` : "Importa"}
+              {start.isPending ? "Avvio…" : lines.length === 1 ? "Importa il link" : lines.length ? `Importa tutti (${lines.length})` : "Importa tutti"}
             </Button>
           </div>
           {start.isError ? (
