@@ -499,7 +499,7 @@ export function RecipeDetailPage() {
     if (v === original) next.delete("dosi");
     else next.set("dosi", v);
     setChoices((c) => ({ ...c, rounding: {} }));
-    setParams(next, { replace: true });
+    setParams(next, { replace: true, preventScrollReset: true });
   };
   const isOld = r.shownVersion.id !== r.currentVersion.id;
   const cookParams = new URLSearchParams();

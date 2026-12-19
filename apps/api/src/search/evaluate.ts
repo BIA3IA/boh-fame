@@ -27,7 +27,7 @@ const trim = (v: string | null) => (v === null ? null : v.includes(".") ? v.repl
  * creates the real, immutable quote.
  */
 export async function evaluateBatch(db: Database, config: Config, rows: BaseRow[], o: BatchOptions): Promise<{ items: Map<string, RecipeEvaluation>; comparable: Map<string, { cents: number | null; approx: number | null }>; pantry: PantryRef | null }> {
-  const lines = await loadEngineLines(db, rows.map((r) => r.versionId));
+  const lines = await loadEngineLines(db, rows.map((r) => r.versionId), o.principalId);
   let lots: EngineLot[] | null = null;
   let pantry: PantryRef | null = null;
   if (o.lots) lots = o.lots;

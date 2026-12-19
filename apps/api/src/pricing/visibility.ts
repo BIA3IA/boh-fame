@@ -1,5 +1,5 @@
 import { attributionFor, type ContextCoverage, type PriceObservation, type Product, type ProductWithPrice, type Promotion, type SalesContext } from "@boh/contracts";
-import { schema as s, type Database, type Tx } from "@boh/db";
+import { loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
 import { and, eq, inArray, isNull, or, sql, type Column, type SQL } from "drizzle-orm";
 import type { Config } from "../config.ts";
 import type { SessionPrincipal } from "../http/env.ts";
@@ -251,7 +251,10 @@ export async function latestObservations(
   return out;
 }
 
-/** Visible ingredient mappings of the given products. */
+/**
+ * Visible ingredient mappings of the given products, as the ingredients they read as: a merged
+ * one as its target, someone else's private one not at all (alimenti.md §3.4, §3.6).
+ */
 export async function productIngredients(db: Db, productIds: string[], principalId: string | null): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
   if (productIds.length === 0) return out;
@@ -259,7 +262,12 @@ export async function productIngredients(db: Db, productIds: string[], principal
     .select({ productId: s.productMatches.productId, ingredientId: s.productMatches.ingredientId })
     .from(s.productMatches)
     .where(and(inArray(s.productMatches.productId, productIds), eq(s.productMatches.status, "approved"), matchVisible(principalId)));
-  for (const r of rows) out.set(r.productId, [...(out.get(r.productId) ?? []), r.ingredientId].sort());
+  const eff = await loadEffectiveIngredients(db, rows.map((r) => r.ingredientId), principalId);
+  for (const r of rows) {
+    const id = eff.get(r.ingredientId)?.id;
+    const list = out.get(r.productId) ?? [];
+    if (id && !list.includes(id)) out.set(r.productId, [...list, id].sort());
+  }
   return out;
 }
 
