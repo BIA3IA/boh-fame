@@ -1,6 +1,7 @@
 import type { Occasion, RecommendationReason } from "@boh/contracts";
 import { seededDraw } from "./draw.ts";
 import { tasteReason } from "./explain.ts";
+import { readyOnly, type Readiness } from "./gate.ts";
 import { occasionsOn, parseDay, recipeSeason, TODAY_WEIGHTS } from "./factors.ts";
 import { justCooked, SURPRISE_WEIGHTS, surpriseWeight, type TasteProfile } from "./taste.ts";
 
@@ -11,7 +12,7 @@ import { justCooked, SURPRISE_WEIGHTS, surpriseWeight, type TasteProfile } from 
  * deterministic: the caller passes the day in Rome and the seed.
  */
 
-export interface RecommendCandidate {
+export interface RecommendCandidate extends Readiness {
   id: string;
   /** Main category, for variety among the picks. */
   category: string | null;
@@ -82,7 +83,8 @@ export function scoreForToday<T extends RecommendCandidate>(c: T, day: string, t
 }
 
 /**
- * `count` picks for `day`: every candidate scored, then seeded weighted draws over all of them.
+ * `count` picks for `day`: only the ready candidates (docs/algoritmi/consigli.md §4, filter 2), every
+ * one scored, then seeded weighted draws over all of them.
  * The first pick, the recipe of the day, uses the weights to the power TODAY_FIRST_POWER; the
  * others the plain weights, with one per category first (the first pick's included). The seed
  * is the day, plus the account for a personal ranking: the same page all day, until the data
@@ -95,7 +97,9 @@ export function scoreForToday<T extends RecommendCandidate>(c: T, day: string, t
  */
 export function picksForToday<T extends RecommendCandidate>(candidates: readonly T[], day: string, seed: string, count: number, taste: TasteProfile | null): Array<Scored<T>> {
   if (count <= 0) return [];
-  const scored = candidates.map((c) => scoreForToday(c, day, taste)).filter((s) => s.weight > 0);
+  const scored = readyOnly(candidates)
+    .map((c) => scoreForToday(c, day, taste))
+    .filter((s) => s.weight > 0);
   if (scored.length === 0) return [];
   const byId = new Map(scored.map((s) => [s.candidate.id, s]));
   const weightOf = (c: T) => byId.get(c.id)!.weight;

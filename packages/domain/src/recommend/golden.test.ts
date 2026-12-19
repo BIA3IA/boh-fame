@@ -1,4 +1,4 @@
-import type { Category, CookFeedback, Occasion } from "@boh/contracts";
+import type { Category, CookFeedback, Occasion, RecipeStatus } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
 import {
   justCooked,
@@ -6,6 +6,7 @@ import {
   pickSurprise,
   picksForToday,
   planWheelFill,
+  readyOnly,
   seededDraw,
   splitByDietary,
   splitQueued,
@@ -20,9 +21,10 @@ import {
 /**
  * Fotografie (docs/algoritmi/consigli.md §11 step 1, appendix A.6): what Sorprendimi, the home's
  * picks of the day and the personal wheel's fill propose today, on fixed synthetic catalogues
- * (10, 36 and 80 recipes) with fixed seeds, through the package's public names. Moving the code
- * (step 2) must leave every snapshot identical; a behaviour change (step 4) updates them in its
- * own PR, with the reason in the commit message.
+ * (10, 36 and 80 recipes; the last two hold a few recipes that are not ready) with fixed seeds,
+ * through the package's public names. Moving the code (step 2) must leave every snapshot
+ * identical; a behaviour change (step 4) updates them in its own PR, with the reason in the
+ * commit message.
  */
 
 const CATEGORIES: ReadonlyArray<Category | null> = ["antipasti", "primi", "secondi", "contorni", "piatti_unici", "dolci", "colazioni_merende", "aperitivi_snack", null];
@@ -36,7 +38,15 @@ interface Synthetic {
   occasions: Occasion[];
   produce: Array<{ months: number[] }>;
   dietary: CompatibilityStatus | null;
+  status: RecipeStatus;
 }
+
+/**
+ * Not ready (docs/algoritmi/consigli.md §4, filter 2): a draft, one to review, one archived, by
+ * position and without drawing from the LCG, so every other field of the catalogues stays as it
+ * was. None below 11: the catalogue of 10 stays all ready, and its snapshots unchanged.
+ */
+const statusAt = (i: number): RecipeStatus => (i % 13 === 11 ? "draft" : i % 17 === 14 ? "needs_review" : i % 23 === 20 ? "archived" : "ready");
 
 /** A tiny LCG of the test's own, so the catalogues don't depend on the code under test. */
 function lcg(seed: number): () => number {
@@ -63,6 +73,7 @@ function catalogue(size: number): Synthetic[] {
       occasions,
       produce,
       dietary: d < 0.1 ? "incompatible" : d < 0.2 ? "unverified" : d < 0.6 ? "compatible" : null,
+      status: statusAt(i),
     });
   }
   return out;
@@ -102,8 +113,9 @@ describe("fotografia: Sorprendimi (pickSurprise)", () => {
       for (const who of ["guest", "account"] as const) {
         const taste = who === "account" ? tasteOf(cat) : null;
         const weightOf = taste ? (c: Synthetic) => surpriseWeight(c, taste) : undefined;
-        // Like routes/search.ts: what was just cooked is queued, out of the rounds (decision 3).
-        const { fresh, queued } = splitQueued(cat, (c) => taste !== null && justCooked(taste, c.id));
+        // Like routes/search.ts: only the ready ones (filter 2), and what was just cooked is
+        // queued, out of the rounds (decision 3).
+        const { fresh, queued } = splitQueued(readyOnly(cat), (c) => taste !== null && justCooked(taste, c.id));
         // Like the browser: the history grows within a round and restarts from the page on screen.
         let exclude: string[] = [];
         let onScreen: string[] = [];
@@ -126,7 +138,8 @@ describe("fotografia: Sorprendimi (pickSurprise)", () => {
     let exclude: string[] = [];
     let onScreen: string[] = [];
     for (let page = 1; page <= 14; page++) {
-      const res = nextRanked(cat, { exclude, onScreen }, 3);
+      // Like routes/search.ts: «Altre idee» only ranks the ready ones too (filter 2).
+      const res = nextRanked(readyOnly(cat), { exclude, onScreen }, 3);
       const ids = res.picked.map((c) => c.id);
       out.push(`ranked #${page}: ${ids.join(" ")} | new=${res.newRound}`);
       exclude = res.newRound ? ids : [...exclude, ...ids];
