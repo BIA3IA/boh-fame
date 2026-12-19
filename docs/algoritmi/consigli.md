@@ -660,6 +660,8 @@ Tutto in `packages/domain/src/recommend/`, puro: niente React, ORM o client HTTP
 ```ts
 export interface RecommendCandidate {
   id: string;
+  /** Solo "ready" entra (filtro 2, `readyOnly`). */
+  status: RecipeStatus;
   /** Tutte le categorie: il fattore del pasto prende la più adatta, la varietà la principale. */
   categories: readonly Category[];
   occasions: readonly Occasion[];

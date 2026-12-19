@@ -116,8 +116,8 @@ describe("the wheel (planWheelFill)", () => {
   });
 });
 
-describe("Sorprendimi: the route passes `readyOnly` of its rows to the draw", () => {
-  it("the same pages as if the others weren't in the database", () => {
+describe("Sorprendimi: `readyOnly` before the draw (routes/search.ts)", () => {
+  it("gives the same page as a catalogue without the others", () => {
     const rows = ["a", "b", "c", "d", "e"].flatMap((id, i) => [{ id, category: null, status: "ready" as RecipeStatus }, { id: `${id}-x`, category: null, status: NOT_READY[i % 3]! }]);
     const taste = tasteProfile([], [], NOW);
     const clean = rows.filter((r) => r.status === "ready");

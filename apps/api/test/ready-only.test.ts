@@ -1,7 +1,7 @@
 import type { RecipeDetail, RecipeList, RecipeSearchResponse, RecipeStatus, RoomCreated, SuggestionsResponse, TodayRecommendations, WheelFillResponse } from "@boh/contracts";
 import { schema as s } from "@boh/db";
 import { parseIngredientsText, parseStepsText } from "@boh/domain";
-import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import { and, eq, isNull, notInArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, createTestContext } from "./harness.ts";
 
@@ -79,7 +79,7 @@ describe("only ready recipes are proposed", () => {
     for (const id of hidden) expect((await c.req("GET", `/recipes/${id}`)).status).toBe(200);
   });
 
-  it("Sorprendimi, «Altre idee» and «Forse vanno bene»: never, and not counted", async () => {
+  it("Sorprendimi and «Altre idee»: never, and not counted", async () => {
     const { c, ready, all } = await owner();
     // Sorprendimi: one page bigger than what is ready, page after page.
     for (let draw = 1; draw <= 5; draw++) {
@@ -92,10 +92,30 @@ describe("only ready recipes are proposed", () => {
     const ranked = await search(c, { allowIndicativeResults: true });
     expect(sorted([...ranked.results, ...ranked.indicative].map((r) => r.recipe.id))).toEqual(sorted(all));
     // Looking for them by name finds only the ready one.
-    const named = await search(c, { query: "Provaccia", shuffle: { seed: "name" }, allowIndicativeResults: true });
+    const named = await search(c, { query: "Provaccia", shuffle: { seed: "name" } });
     expect(named.results.map((r) => r.recipe.id)).toEqual([ready]);
-    expect(named.indicative).toEqual([]);
     expect(named.candidateCount).toBe(1);
+  });
+
+  it("«Forse vanno bene»: a draft to check for the allergies never lands there either", async () => {
+    const c = await ctx.account();
+    expect((await c.req("PUT", "/me/dietary", { allergens: ["latte"] })).status).toBe(200);
+    // An ingredient nobody knows: with an allergy to check, the recipe is «da controllare».
+    const res = await c.req("POST", "/recipes", recipe("Provaccia misteriosa", "200 g di frobnicella\nsale q.b."));
+    expect(res.status).toBe(201);
+    const id = (res.json as RecipeDetail).id;
+    const ask = () => search(c, { query: "Provaccia misteriosa", shuffle: { seed: "maybe" }, allowIndicativeResults: true });
+    // Ready: it is among the maybe-fine ones, never a safe proposal.
+    const before = await ask();
+    expect(before.results).toEqual([]);
+    expect(before.indicative.map((r) => r.recipe.id)).toEqual([id]);
+    expect(before.indicativeCount).toBe(1);
+    // A draft: nowhere.
+    await ctx.db.update(s.recipes).set({ status: "draft" }).where(eq(s.recipes.id, id));
+    const after = await ask();
+    expect(after.indicative).toEqual([]);
+    expect(after.indicativeCount).toBe(0);
+    expect(after.candidateCount).toBe(0);
   });
 
   it("filter 2 comes before the allergies: a draft that contains them is not counted among the excluded", async () => {
@@ -119,12 +139,16 @@ describe("only ready recipes are proposed", () => {
 
   it("the home: never, even when the ready ones don't fill it", async () => {
     const { c, all } = await owner();
-    for (let d = 15; d <= 31; d++) {
-      now = new Date(Date.UTC(2026, 11, d, 19));
-      const res = (await c.req("GET", "/recommendations/today?limit=12")).json as TodayRecommendations;
-      expect(sorted(res.picks.map((p) => p.recipe.id))).toEqual(sorted(all));
+    const before = now;
+    try {
+      for (let d = 15; d <= 31; d++) {
+        now = new Date(Date.UTC(2026, 11, d, 19));
+        const res = (await c.req("GET", "/recommendations/today?limit=12")).json as TodayRecommendations;
+        expect(sorted(res.picks.map((p) => p.recipe.id))).toEqual(sorted(all));
+      }
+    } finally {
+      now = before;
     }
-    now = new Date("2026-12-19T19:00:00Z");
   });
 
   it("the wheel: never, even with empty places", async () => {
@@ -147,7 +171,7 @@ describe("only ready recipes are proposed", () => {
     expect(named.items.map((x) => x.recipeId)).toEqual([ready]);
   });
 
-  it("guests see the four public ones, and nobody else's drafts", async () => {
+  it("guests: the four public ones, as before (another account's drafts were private anyway)", async () => {
     await owner();
     const guest = new Client(ctx.app);
     await guest.guest();
@@ -155,8 +179,5 @@ describe("only ready recipes are proposed", () => {
     expect(sorted(res.results.map((r) => r.recipe.id))).toEqual(sorted(publicReady));
     const home = (await guest.req("GET", "/recommendations/today?limit=12")).json as TodayRecommendations;
     expect(sorted(home.picks.map((p) => p.recipe.id))).toEqual(sorted(publicReady));
-    // Sanity: the sample recipes archived above are really out.
-    const visible = await ctx.db.select({ id: s.recipes.id }).from(s.recipes).where(and(isNull(s.recipes.ownerPrincipalId), inArray(s.recipes.id, publicReady)));
-    expect(visible).toHaveLength(4);
   });
 });

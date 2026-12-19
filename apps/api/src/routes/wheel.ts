@@ -14,8 +14,9 @@ import { loadCooked } from "../recommend/load.ts";
 export const wheelRoutes = new Hono<AppEnv>()
   /**
    * «Riempila con qualcosa che potrebbe piacermi»: Sorprendimi's recommender on the visible
-   * catalogue (`planWheelFill`), which keeps only the ready recipes (filter 2). Open to guests, who get the uniform draw varied by category;
-   * a signed-in person's taste profile and allergies are applied as in «Boh, scegli tu».
+   * catalogue (`planWheelFill`), which keeps only the ready recipes (filter 2). Open to guests,
+   * who get the uniform draw varied by category; a signed-in person's taste profile and
+   * allergies are applied as in «Boh, scegli tu».
    */
   .post("/wheel-fill", async (c) => {
     const body = await jsonBody(c, WheelFillRequest);

@@ -4,11 +4,11 @@ import type { CompatibilityStatus } from "../rooms/constraints.ts";
 /**
  * Filter 2 of docs/algoritmi/consigli.md §4: only ready recipes are proposed. Drafts, recipes to
  * review and archived ones are not ideas for tonight, the account's own included: they are not
- * candidates at all, so they are dropped before the other filters and counted nowhere (like a
- * recipe the viewer can't open, filter 1). Search and catalogue lists still show the owner's own
- * (they are search, not proposals); every surface that proposes goes through here: Sorprendimi and
- * «Altre idee» (routes/search.ts), the rooms' suggestions (routes/rooms.ts), the home
- * (`picksForToday`) and the wheel (`gate`, in `planWheelFill`).
+ * candidates at all, so they never come out and are counted nowhere (like a recipe the viewer
+ * can't open, filter 1). The catalogue (`GET /recipes`) still lists the owner's own; every
+ * surface that proposes goes through here: Sorprendimi, «Altre idee» and «Forse vanno bene»
+ * (routes/search.ts), the rooms' suggestions (routes/rooms.ts), the home (`picksForToday`) and
+ * the wheel (`gate`, in `planWheelFill`).
  */
 export interface Readiness {
   status: RecipeStatus;
