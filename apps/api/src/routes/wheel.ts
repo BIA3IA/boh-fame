@@ -8,7 +8,7 @@ import type { AppEnv } from "../http/env.ts";
 import { jsonBody } from "../http/validate.ts";
 import { accountIdOf } from "../security/session.ts";
 import { baseColumns, catalogConditions, loadExtras, type BaseRow } from "./recipes.ts";
-import { loadCooked } from "../search/taste.ts";
+import { loadCooked } from "../recommend/load.ts";
 
 /** The personal wheel («Boh, sceglie la ruota»): its entries stay in the browser. */
 export const wheelRoutes = new Hono<AppEnv>()

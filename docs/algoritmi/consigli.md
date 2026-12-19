@@ -56,6 +56,11 @@ altri no.
 | **Suggerimenti delle stanze** | Solo per l'host. Vincoli della stanza (unione di tutti), poi un ordine fisso: compatibili, meno extra, meno spesa, meno tempo, titolo. Prime 24. Nessun gusto, nessuna stagione. | `main`: `apps/api/src/routes/rooms.ts` |
 | **Calendario** | Non c'è ancora (#29). | — |
 
+Dal 19/12/2026 (§11, passi 1 e 2) il codice di Sorprendimi, della home e della ruota è in
+`packages/domain/src/recommend/`, diviso come nell'appendice A.1; i percorsi della tabella
+rimandano lì con gli stessi nomi, e `loadCooked` è in `apps/api/src/recommend/load.ts`. Le
+fotografie sono `recommend/golden.test.ts` e `apps/api/test/recommend-photo.test.ts`.
+
 Quattro cose da sapere prima di unificare:
 
 - **La home della PR #37 non passa ancora dal filtro delle allergie** della PR #46: sono due PR

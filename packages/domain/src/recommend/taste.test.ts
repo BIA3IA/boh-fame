@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { pickSurprise } from "./surprise.ts";
-import { SURPRISE_WEIGHTS, surpriseWeight, tasteProfile, tasteReason, type CookedEntry } from "./taste.ts";
+import { tasteReason } from "./explain.ts";
+import { SURPRISE_WEIGHTS, surpriseWeight, tasteProfile, type CookedEntry } from "./taste.ts";
 
 // 18/12/2026 at 20:00 in Rome.
 const NOW = new Date("2026-12-18T19:00:00Z");
