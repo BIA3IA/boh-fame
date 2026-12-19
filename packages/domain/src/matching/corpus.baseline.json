@@ -1,6 +1,6 @@
 {
   "recorded": "2026-12-19",
-  "reader": "parseIngredientsText + sinonimi esatti di packages/db/seed-data/ingredients.json",
+  "reader": "parseIngredientsText + matchLine v1 sul catalogo di packages/db/seed-data/ingredients.json",
   "fingerprints": {
     "sviluppo": "c422f943",
     "tenute-da-parte": "337e420c"
@@ -9,31 +9,31 @@
     "sviluppo": {
       "rows": 294,
       "foodRows": 258,
-      "auto": 178,
-      "autoCorrect": 171,
-      "asks": 3,
-      "askCorrect": 279,
+      "auto": 209,
+      "autoCorrect": 204,
+      "asks": 18,
+      "askCorrect": 290,
       "missedAsks": 0,
-      "foodCorrect": 207,
-      "quantityCorrect": 270,
-      "allergenErrors": 14,
+      "foodCorrect": 250,
+      "quantityCorrect": 293,
+      "allergenErrors": 0,
       "zeroErrors": 0,
-      "notesCorrect": 261,
+      "notesCorrect": 282,
       "optionalCorrect": 294
     },
     "tenute-da-parte": {
       "rows": 110,
       "foodRows": 98,
-      "auto": 59,
-      "autoCorrect": 59,
-      "asks": 0,
-      "askCorrect": 105,
+      "auto": 72,
+      "autoCorrect": 72,
+      "asks": 8,
+      "askCorrect": 107,
       "missedAsks": 0,
-      "foodCorrect": 71,
-      "quantityCorrect": 100,
-      "allergenErrors": 8,
+      "foodCorrect": 91,
+      "quantityCorrect": 108,
+      "allergenErrors": 1,
       "zeroErrors": 0,
-      "notesCorrect": 95,
+      "notesCorrect": 102,
       "optionalCorrect": 110
     }
   }

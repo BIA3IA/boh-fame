@@ -1,0 +1,189 @@
+import { describe, expect, it } from "vitest";
+import { parseIngredientLine } from "../ingredient-line.ts";
+import { buildMatcherIndex, type CatalogIngredient, matchKey, matchLine, matchName, type MatcherCatalog } from "./matcher.ts";
+
+/** A small synthetic catalogue: ids are keys, so the expectations read plainly. */
+const ingredients: CatalogIngredient[] = [
+  { id: "uovo", name: "uovo", plural: "uova", allergens: ["uova"] },
+  { id: "tuorlo", name: "tuorlo", allergens: ["uova"] },
+  { id: "burro", name: "burro", allergens: ["latte"] },
+  { id: "burro-arachidi", name: "burro di arachidi", allergens: ["arachidi"] },
+  { id: "olio-evo", name: "olio extravergine d'oliva", allergens: [] },
+  { id: "olio-semi", name: "olio di semi", allergens: [], mayContain: ["arachidi", "soia"] },
+  { id: "panna-fresca", name: "panna fresca", allergens: ["latte"] },
+  { id: "panna-cucina", name: "panna da cucina", allergens: ["latte"] },
+  { id: "pomodoro", name: "pomodoro", allergens: [], varieties: ["cuore di bue", "San Marzano"] },
+  { id: "cipolla", name: "cipolla", allergens: [] },
+  { id: "cipolla-rossa", name: "cipolla rossa", parentId: "cipolla", allergens: [], varieties: ["di Tropea"] },
+  { id: "zucchina", name: "zucchina", allergens: [] },
+  { id: "sale", name: "sale fino", allergens: [] },
+  { id: "pepe", name: "pepe nero", allergens: [] },
+  { id: "ceci-cotti", name: "ceci cotti", allergens: [] },
+  { id: "cocco", name: "cocco", allergens: [] },
+  { id: "acciughe", name: "acciughe sott'olio", allergens: ["pesce"] },
+  { id: "cozze", name: "cozze", allergens: ["molluschi"] },
+  { id: "vongole", name: "vongole", allergens: ["molluschi"] },
+  { id: "acqua", name: "acqua", allergens: [] },
+  { id: "riso", name: "riso carnaroli", allergens: null },
+];
+const catalog: MatcherCatalog = {
+  ingredients,
+  aliases: [
+    { alias: "uova medie", ingredientId: "uovo" },
+    { alias: "tuorli", ingredientId: "tuorlo" },
+    { alias: "olio", ingredientId: "olio-evo" },
+    { alias: "olio per friggere", ingredientId: "olio-semi" },
+    { alias: "panna", ingredientId: "panna-fresca" },
+    { alias: "panna", ingredientId: "panna-cucina" },
+    { alias: "pomodori", ingredientId: "pomodoro" },
+    { alias: "zucchine", ingredientId: "zucchina" },
+    { alias: "sale", ingredientId: "sale" },
+    { alias: "pepe", ingredientId: "pepe" },
+    { alias: "ceci in scatola", ingredientId: "ceci-cotti" },
+    { alias: "noce di cocco", ingredientId: "cocco" },
+    { alias: "filetti di acciuga", ingredientId: "acciughe" },
+    { alias: "fior di latte", ingredientId: "burro" },
+    { alias: "riso", ingredientId: "riso" },
+    // An alias of an ingredient the person cannot see is ignored.
+    { alias: "fantasma", ingredientId: "nessuno" },
+  ],
+};
+const index = buildMatcherIndex(catalog);
+const line = (text: string) => matchLine(index, parseIngredientLine(text));
+const one = (text: string) => {
+  const m = line(text);
+  expect(m.items, text).toHaveLength(1);
+  return m.items[0]!;
+};
+
+describe("matchKey", () => {
+  it("meets «di» before a vowel with its elision, only for comparing", () => {
+    expect(matchKey("Olio di oliva")).toBe("olio d'oliva");
+    expect(matchKey("spicchio di aglio")).toBe("spicchio d'aglio");
+    expect(matchKey("farina di mais")).toBe("farina di mais");
+  });
+});
+
+describe("matchName: the steps of §6", () => {
+  it("an alias, a name or a plural is «alta», inferred without asking", () => {
+    for (const [name, id] of [["uova", "uovo"], ["Le uova medie", "uovo"], ["burro", "burro"], ["tuorli", "tuorlo"]] as const) {
+      expect(matchName(index, name), name).toMatchObject({ ingredientId: id, status: "inferred", confidence: "alta", method: "alias", ask: false });
+    }
+  });
+
+  it("finds spelling variants of an alias: elision and spaces", () => {
+    expect(matchName(index, "olio extravergine di oliva")).toMatchObject({ ingredientId: "olio-evo", method: "alias" });
+    expect(matchName(index, "olio extra vergine d'oliva")).toMatchObject({ ingredientId: "olio-evo", method: "alias" });
+    expect(matchName(index, "fiordilatte")).toMatchObject({ ingredientId: "burro" });
+  });
+
+  it("drops neutral words into the note, never a word that changes the ingredient", () => {
+    expect(matchName(index, "uovo grande")).toMatchObject({ ingredientId: "uovo", notes: ["grande"] });
+    expect(matchName(index, "zucchine piccole bio")).toMatchObject({ ingredientId: "zucchina", notes: ["piccole", "bio"] });
+    expect(matchName(index, "pomodori maturi")).toMatchObject({ ingredientId: "pomodoro", notes: ["maturi"] });
+    // «Secco», «fresco», «tritato» change what you buy: no match, and nothing to propose here.
+    expect(matchName(index, "zucchine secche").ingredientId).toBeNull();
+  });
+
+  it("moves a purpose to the note, unless the whole phrase is an alias", () => {
+    expect(matchName(index, "olio per friggere")).toMatchObject({ ingredientId: "olio-semi", notes: [] });
+    expect(matchName(index, "sale per l'acqua della pasta")).toMatchObject({ ingredientId: "sale", notes: ["per l'acqua della pasta"] });
+  });
+
+  it("a declared variety or provenance, the parent's included; never a generic «di X»", () => {
+    expect(matchName(index, "pomodori cuore di bue")).toMatchObject({ ingredientId: "pomodoro", method: "variety", notes: ["cuore di bue"] });
+    expect(matchName(index, "pomodori san marzano")).toMatchObject({ ingredientId: "pomodoro", method: "variety" });
+    expect(matchName(index, "cipolla di Tropea")).toMatchObject({ ingredientId: "cipolla-rossa", method: "variety", notes: ["di tropea"] });
+    expect(matchName(index, "pomodori di Sorrento").ingredientId).toBeNull();
+    expect(matchName(index, "burro di cacao").ingredientId).toBeNull();
+  });
+
+  it("one alias with several ingredients asks, with every candidate and none selected", () => {
+    expect(matchName(index, "panna")).toMatchObject({
+      ingredientId: null, status: "unresolved", confidence: "nessuna", ask: true, proposed: null,
+      candidates: [{ id: "panna-cucina", score: 1 }, { id: "panna-fresca", score: 1 }],
+    });
+  });
+
+  it("the approximate search only proposes: «media», asked, the candidate selected", () => {
+    expect(matchName(index, "zuchine")).toMatchObject({ ingredientId: null, status: "unresolved", confidence: "media", method: "fuzzy", ask: true, proposed: "zucchina" });
+    // «pesche» is not «pepe»; nothing close enough is nothing.
+    expect(matchName(index, "pesche")).toMatchObject({ ingredientId: null, ask: false, candidates: [], confidence: "nessuna" });
+  });
+
+  it("asks for an optional line only when the words warn about an allergen (§6.5)", () => {
+    expect(matchName(index, "panna", { optional: true })).toMatchObject({ ask: false, status: "unresolved" });
+    expect(matchName(index, "burro", { text: "burro di arachidi (facoltativo)", optional: true })).toMatchObject({ ask: true, ingredientId: null });
+  });
+});
+
+describe("the allergen check (§6.5)", () => {
+  it("words naming an allergen the candidate lacks: ask, nothing selected, the reason kept", () => {
+    const m = matchName(index, "burro", { text: "2 cucchiai di burro di arachidi" });
+    // The whole phrase is not looked up here (only the name «burro»): the words still say peanuts.
+    expect(m).toMatchObject({ ingredientId: null, status: "unresolved", ask: true, proposed: null, warning: { ingredientId: "burro", allergens: ["arachidi"] } });
+    expect(m.wordAllergens).toContain("arachidi");
+  });
+
+  it("«può contenere» of the candidate is enough: olio di semi may contain peanuts", () => {
+    expect(matchName(index, "olio per friggere", { text: "olio di arachidi per friggere" }).warning).toBeNull();
+  });
+
+  it("a candidate whose allergens were never reviewed vouches for none", () => {
+    expect(matchName(index, "riso", { text: "riso con frutti di mare" }).warning).toMatchObject({ ingredientId: "riso" });
+  });
+
+  it("«senza glutine» asks even with nothing to propose, and the gluten stays (§7.1)", () => {
+    expect(matchName(index, "pasta senza glutine", { text: "250 g di pasta senza glutine" })).toMatchObject({ ask: true, ingredientId: null, wordAllergens: ["glutine", "uova"] });
+  });
+});
+
+describe("matchLine: reading with the catalogue (§6.1)", () => {
+  it("keeps the quantity the reader found", () => {
+    expect(one("3 uova medie")).toMatchObject({ ingredientId: "uovo", quantityKind: "exact", quantityMin: "3", unit: "piece" });
+    expect(one("2/3 uova")).toMatchObject({ ingredientId: "uovo", quantityKind: "range", quantityMin: "2", quantityMax: "3" });
+  });
+
+  it("splits «e» and commas only with q.b. or no quantity, and only when every part is found", () => {
+    expect(line("sale e pepe q.b.").items.map((i) => [i.ingredientId, i.quantityKind])).toEqual([["sale", "to_taste"], ["pepe", "to_taste"]]);
+    expect(line("olio, sale e pepe").items.map((i) => i.ingredientId)).toEqual(["olio-evo", "sale", "pepe"]);
+    // One part unknown: one line, not recognised.
+    expect(line("sale e cannella q.b.").items).toHaveLength(1);
+  });
+
+  it("splits «+» only when every part has its quantity", () => {
+    expect(line("2 uova + 1 tuorlo").items.map((i) => [i.ingredientId, i.quantityMin])).toEqual([["uovo", "2"], ["tuorlo", "1"]]);
+    expect(line("2 uova + tuorli").items).toHaveLength(1);
+  });
+
+  it("two foods with one quantity: not split, asked, both as candidates", () => {
+    const m = one("1 kg di cozze e vongole");
+    expect(m).toMatchObject({ ingredientId: null, ask: true, proposed: null, quantityMin: "1", unit: "kg" });
+    expect(m.candidates.map((c) => c.id).sort()).toEqual(["cozze", "vongole"]);
+  });
+
+  it("cans and jars hold cooked legumes (§5.3)", () => {
+    expect(one("1 barattolo da 400 g di ceci")).toMatchObject({ ingredientId: "ceci-cotti", quantityMin: "400", unit: "g" });
+    expect(one("200 g di ceci").ingredientId).toBeNull();
+  });
+
+  it("a unit word that is also a food wins when the whole phrase is an alias (§5.1)", () => {
+    expect(one("1 noce di cocco")).toMatchObject({ ingredientId: "cocco", unit: "piece", unitText: null, quantityMin: "1" });
+    expect(one("1 noce di burro")).toMatchObject({ ingredientId: "burro", unitText: "noce" });
+  });
+
+  it("«2 filetti di acciuga» counts fillets of the ingredient the alias names", () => {
+    expect(one("2 filetti di acciuga")).toMatchObject({ ingredientId: "acciughe", unit: null, unitText: "filetto", quantityMin: "2" });
+  });
+
+  it("puts the matcher's notes after the reader's", () => {
+    expect(one("2 zucchine piccole, a rondelle").preparationNote).toBe("a rondelle, piccole");
+  });
+
+  it("headings, tools and serving notes are not food", () => {
+    for (const text of ["Ingredienti per 4 persone", "Per la base", "1 teglia da 24 cm", "carta forno", "Note: si prepara prima", "* * *", "Dosi per 2 persone"]) {
+      expect(line(text), text).toEqual({ kind: "not-food", items: [] });
+    }
+    expect(line("Olio per friggere").kind).toBe("food");
+  });
+});

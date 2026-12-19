@@ -1,0 +1,581 @@
+import type { Allergen, QuantityKind, Unit } from "@boh/contracts";
+import { allergensInName } from "../dietary/allergens.ts";
+import { normalizeIngredientName, parseIngredientLine } from "../ingredient-line.ts";
+import { INDEFINITE_RE, SOME_LEADING_RE, SOME_TRAILING_RE, unitByKey } from "../units.ts";
+
+/**
+ * The matcher (docs/algoritmi/alimenti.md §6): from a recipe line to catalogue
+ * ingredients, with a confidence level and whether to ask the person.
+ *
+ * Pure: the catalogue comes in as plain data (§6, «istantanea in memoria»),
+ * already filtered by the caller to the public aliases plus the private ones
+ * of the person the line is read for. No database, React or network here.
+ *
+ * The steps, in order, each tried only when the ones before found nothing:
+ * 1. the whole name among the aliases (names and plurals included, §6.2);
+ * 2. the same name without neutral words and purposes («maturi», «per friggere»), §4.1;
+ * 3. a declared variety or provenance of a known ingredient (§6.3);
+ * 4. an approximate search that only proposes (§6.4).
+ * Then the allergen check (§6.5), which wins over all of them.
+ */
+
+/** Bumped whenever the same line and catalogue can give a different result (§6.6). */
+export const MATCHER_VERSION = 1;
+
+export type MatchMethod = "alias" | "variety" | "fuzzy" | "person";
+/** §6.5: a level, not a percentage. «certa» is a person's choice, never the matcher's. */
+export type Confidence = "certa" | "alta" | "media" | "nessuna";
+export type AliasKind = "sinonimo" | "plurale" | "abbreviazione" | "regionale" | "refuso";
+export type AliasSource = "seed" | "operatore" | "utente" | "wikidata";
+
+export interface CatalogIngredient {
+  id: string;
+  name: string;
+  /** «uova» for «uovo» (§4.2): matched like an alias. */
+  plural?: string | null;
+  /** Family (§3.2): a declared variety may be written after the parent's name. */
+  parentId?: string | null;
+  /** null = not reviewed: for the allergen check it has none it can vouch for. */
+  allergens?: readonly Allergen[] | null;
+  mayContain?: readonly Allergen[] | null;
+  /** Declared varieties and provenances (§6.3), a closed list: «cuore di bue», «di Tropea». */
+  varieties?: readonly string[] | null;
+  /** Carried for the callers (lists, §7.3); matching does not use it. */
+  department?: string | null;
+}
+
+export interface CatalogAlias {
+  alias: string;
+  ingredientId: string;
+  /** §4.3: for quality and the seed only, they never change the match. */
+  kind?: AliasKind | null;
+  source?: AliasSource | null;
+}
+
+export interface MatcherCatalog {
+  ingredients: readonly CatalogIngredient[];
+  aliases: readonly CatalogAlias[];
+}
+
+export interface Candidate {
+  id: string;
+  /** Only to order the candidates (§6.5): never shown, never a threshold for matching. */
+  score: number;
+}
+
+/** The allergen check of §6.5: the words name an allergen the candidate has neither certain nor «may contain». */
+export interface AllergenWarning {
+  ingredientId: string;
+  allergens: Allergen[];
+}
+
+export interface NameMatch {
+  /** The ingredient matched without asking; null when the line asks or nothing was found. */
+  ingredientId: string | null;
+  status: "inferred" | "unresolved";
+  confidence: Exclude<Confidence, "certa">;
+  /** How `ingredientId` (or the proposal) was found; null when nothing was. */
+  method: MatchMethod | null;
+  /** Ordered: the proposal first, then the others. */
+  candidates: Candidate[];
+  /** «media»: the candidate already selected, one tap to confirm (§6.7). Never with a warning. */
+  proposed: string | null;
+  ask: boolean;
+  /** Words moved out of the name: neutral words, the purpose, the variety (§4.1, §6.3). */
+  notes: string[];
+  warning: AllergenWarning | null;
+  /** Allergens named by the words of the line (§7.1): they stay on the line whatever is chosen. */
+  wordAllergens: Allergen[];
+}
+
+/** A line as the reader left it (`parseIngredientLine`, `IngredientLineInput`). */
+export interface LineInput {
+  rawText: string;
+  name: string;
+  quantityKind: QuantityKind;
+  quantityMin: string | null;
+  quantityMax: string | null;
+  unit: Unit | null;
+  unitText: string | null;
+  preparationNote: string | null;
+  optional: boolean;
+}
+
+export interface LineItem extends NameMatch {
+  /** The name looked up, after the matcher's own reading. */
+  name: string;
+  quantityKind: QuantityKind;
+  quantityMin: string | null;
+  quantityMax: string | null;
+  unit: Unit | null;
+  unitText: string | null;
+  preparationNote: string | null;
+  optional: boolean;
+}
+
+export interface LineMatch {
+  /** «not-food»: a heading, a tool, a serving note (§9.1, «non alimenti»). Its items are empty. */
+  kind: "food" | "not-food";
+  /** One per food: two or more when the line holds several (§6.1, «dividere una riga»). */
+  items: LineItem[];
+}
+
+export interface MatcherIndex {
+  readonly byId: ReadonlyMap<string, CatalogIngredient>;
+  readonly byKey: ReadonlyMap<string, readonly string[]>;
+  readonly byCompact: ReadonlyMap<string, readonly string[]>;
+  readonly children: ReadonlyMap<string, readonly string[]>;
+  readonly fuzzy: readonly FuzzyEntry[];
+}
+
+interface FuzzyEntry {
+  id: string;
+  plain: string;
+  tokens: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Keys
+
+/**
+ * The comparison key (§4.1): `normalizeIngredientName`, plus «di» before a vowel
+ * written as an elision, so «olio di oliva» meets «olio d'oliva» and
+ * «spicchio di aglio» meets «spicchio d'aglio». Only for comparing: the text
+ * of the line stays as written.
+ */
+export function matchKey(name: string): string {
+  return normalizeIngredientName(name)
+    .replace(/\bdi\s+(?=[aeiouàèéìòù])/g, "d'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Without spaces and apostrophes: «extra vergine» meets «extravergine», «fior di latte» «fiordilatte». */
+const compactKey = (key: string) => key.replace(/[\s']+/g, "");
+
+/** The second key of §4.1, only for the approximate search: no accents. */
+const plainKey = (key: string) => key.normalize("NFD").replace(/\p{M}/gu, "");
+
+const STOP_WORDS = new Set(["di", "d'", "da", "e", "in", "con", "al", "alla", "allo", "ai", "alle", "del", "della", "dello", "dei", "delle", "per", "il", "la", "lo", "i", "gli", "le", "un", "una", "uno", "a"]);
+const tokensOf = (plain: string) => plain.split(/[\s']+/).filter((t) => t.length > 1 && !STOP_WORDS.has(t));
+
+export function buildMatcherIndex(catalog: MatcherCatalog): MatcherIndex {
+  const byId = new Map(catalog.ingredients.map((i) => [i.id, i]));
+  const byKey = new Map<string, string[]>();
+  const byCompact = new Map<string, string[]>();
+  const add = (map: Map<string, string[]>, key: string, id: string) => {
+    if (!key) return;
+    const list = map.get(key) ?? [];
+    if (!list.includes(id)) list.push(id);
+    map.set(key, list);
+  };
+  const written: Array<[string, string]> = [];
+  for (const i of catalog.ingredients) {
+    written.push([i.name, i.id]);
+    if (i.plural) written.push([i.plural, i.id]);
+  }
+  for (const a of catalog.aliases) if (byId.has(a.ingredientId)) written.push([a.alias, a.ingredientId]);
+  const fuzzy: FuzzyEntry[] = [];
+  const seen = new Set<string>();
+  for (const [text, id] of written) {
+    const key = matchKey(text);
+    add(byKey, key, id);
+    add(byCompact, compactKey(key), id);
+    const plain = plainKey(key);
+    if (!seen.has(`${id} ${plain}`)) {
+      seen.add(`${id} ${plain}`);
+      fuzzy.push({ id, plain, tokens: tokensOf(plain) });
+    }
+  }
+  // A stable order for ambiguous aliases: by name, as the API always listed them.
+  const byName = (a: string, b: string) => byId.get(a)!.name.localeCompare(byId.get(b)!.name, "it") || a.localeCompare(b);
+  for (const list of [...byKey.values(), ...byCompact.values()]) list.sort(byName);
+  const children = new Map<string, string[]>();
+  for (const i of catalog.ingredients) if (i.parentId && byId.has(i.parentId)) add(children, i.parentId, i.id);
+  return { byId, byKey, byCompact, children, fuzzy };
+}
+
+// ---------------------------------------------------------------------------
+// Step 1 and 2: aliases, neutral words, purposes
+
+function lookup(index: MatcherIndex, key: string): readonly string[] {
+  if (!key) return [];
+  return index.byKey.get(key) ?? index.byCompact.get(compactKey(key)) ?? [];
+}
+
+/**
+ * Neutral words (§4.1): they do not change the ingredient and go to the note.
+ * A short list written by hand; a doubtful word stays out. Never «tritato»,
+ * «grattugiato», «secco», «fresco», «intero»: they change what you buy.
+ */
+const NEUTRAL_RE = new RegExp(
+  String.raw`(?:^|\s)(` +
+    [
+      // state
+      String.raw`a\s+temperatura\s+ambiente`, String.raw`matur[oaie]`, String.raw`fredd[oaie]`, String.raw`tiepid[oaie]`, String.raw`cald[oaie]`,
+      String.raw`fus[oaie]`, String.raw`morbid[oaie]`, String.raw`ammorbidit[oaie]`, String.raw`sgocciolat[oaie]`, String.raw`sbriciolat[oaie]`,
+      String.raw`lavat[oaie]`, String.raw`mondat[oaie]`, String.raw`pulit[oaie]`,
+      // cut
+      String.raw`a\s+cubetti`, String.raw`a\s+dadini`, String.raw`a\s+fettine`, String.raw`a\s+rondelle`, String.raw`a\s+pezzetti`, String.raw`sbucciat[oaie]`,
+      // size
+      String.raw`piccol[oaie]`, String.raw`medi[oaie]?`, String.raw`grand[ei]`,
+      // quality marks
+      "dop", "igp", "bio", String.raw`biologic[oaih]e?`,
+    ].join("|") +
+    String.raw`)(?=\s|$)`,
+  "gi",
+);
+
+/** A purpose at the end of the name (§6.1): «per friggere», «per la spianatoia». */
+const PURPOSE_RE = /\s+(per\s+\S.*)$/i;
+
+interface Found {
+  ids: readonly string[];
+  method: MatchMethod;
+  name: string;
+  notes: string[];
+}
+
+function withoutNeutral(key: string): { key: string; removed: string[] } {
+  const removed: string[] = [];
+  const rest = key.replace(NEUTRAL_RE, (m, w: string) => {
+    removed.push(w.trim());
+    return " ";
+  });
+  return { key: rest.replace(/\s+/g, " ").trim(), removed };
+}
+
+/** Steps 1 and 2 of the module comment: exact, then without purpose and neutral words. */
+function findByAlias(index: MatcherIndex, name: string): Found | null {
+  const key = matchKey(name);
+  const exact = lookup(index, key);
+  if (exact.length) return { ids: exact, method: "alias", name, notes: [] };
+  // Only when the whole phrase is not an alias: «olio per friggere» is one.
+  const purpose = PURPOSE_RE.exec(key);
+  const head = purpose ? key.slice(0, purpose.index).trim() : key;
+  const notes = purpose ? [purpose[1]!.trim()] : [];
+  if (purpose) {
+    const ids = lookup(index, head);
+    if (ids.length) return { ids, method: "alias", name: head, notes };
+  }
+  const neutral = withoutNeutral(head);
+  if (neutral.removed.length && neutral.key) {
+    const ids = lookup(index, neutral.key);
+    if (ids.length) return { ids, method: "alias", name: neutral.key, notes: [...neutral.removed, ...notes] };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Step 3: declared varieties and provenances
+
+const varietyKey = (v: string) => matchKey(v).replace(/^(?:di|del|della|dello|dei|delle|d')\s*/, "");
+
+/**
+ * «pomodori cuore di bue» → pomodoro, if «cuore di bue» is declared for it;
+ * «cipolla di Tropea» → cipolla rossa, if «di Tropea» is declared for that child
+ * of «cipolla». Never a generic «di X»: only the closed lists of the catalogue,
+ * and never a tail that names an allergen (§6.3).
+ */
+function findByVariety(index: MatcherIndex, name: string): Found | null {
+  const key = matchKey(name);
+  const words = key.split(" ");
+  for (let cut = words.length - 1; cut >= 1; cut--) {
+    const head = words.slice(0, cut).join(" ");
+    const tail = words.slice(cut).join(" ");
+    const heads = findByAlias(index, head);
+    if (!heads || heads.ids.length !== 1) continue;
+    if (allergensInName(tail).contains.length) continue;
+    const h = heads.ids[0]!;
+    const wanted = varietyKey(tail);
+    const owners = [h, ...(index.children.get(h) ?? [])].filter((id) =>
+      (index.byId.get(id)!.varieties ?? []).some((v) => varietyKey(v) === wanted),
+    );
+    if (owners.length === 1) return { ids: owners, method: "variety", name: head, notes: [...heads.notes, tail] };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Step 4: approximate search, which only proposes
+
+/** Optimal string alignment distance (one swap counts as one typo). */
+function editDistance(a: string, b: string): number {
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let v = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, d[i - 2]![j - 2]! + 1);
+      d[i]![j] = v;
+    }
+  }
+  return d[a.length]![b.length]!;
+}
+
+/** One typo per five letters at most, and none in words of up to four letters. */
+const tokenClose = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 5 && editDistance(a, b) <= Math.floor(Math.max(a.length, b.length) / 5));
+
+/**
+ * The minimum score of a proposal. Set on the development corpus (§6.5: the
+ * thresholds come from the corpus, not by eye): «zuchine», «parmiggiano»,
+ * «pattate», «funghi champignons» pass; «pesche» (not «pesce»), «tonno fresco»
+ * (not tonno sott'olio), «farina di riso» (not di mais) do not.
+ */
+export const FUZZY_THRESHOLD = 0.8;
+const MAX_CANDIDATES = 3;
+
+function fuzzyCandidates(index: MatcherIndex, name: string): Candidate[] {
+  const plain = plainKey(matchKey(name));
+  if (plain.length < 4) return [];
+  const tokens = tokensOf(plain);
+  const best = new Map<string, number>();
+  for (const e of index.fuzzy) {
+    const letters = 1 - editDistance(plain, e.plain) / Math.max(plain.length, e.plain.length);
+    // Word pieces in common: every word of both sides must meet one on the other.
+    const matched = e.tokens.filter((t) => tokens.some((q) => tokenClose(q, t))).length;
+    const words = tokens.length && e.tokens.length ? matched / Math.max(tokens.length, e.tokens.length) : 0;
+    const score = Math.max(letters, words);
+    if (score >= FUZZY_THRESHOLD && score > (best.get(e.id) ?? 0)) best.set(e.id, score);
+  }
+  return [...best]
+    .map(([id, score]) => ({ id, score }))
+    .sort((a, b) => b.score - a.score || index.byId.get(a.id)!.name.localeCompare(index.byId.get(b.id)!.name, "it"))
+    .slice(0, MAX_CANDIDATES);
+}
+
+// ---------------------------------------------------------------------------
+// One name
+
+function allergensOf(i: CatalogIngredient | undefined): Set<Allergen> {
+  return new Set([...(i?.allergens ?? []), ...(i?.mayContain ?? [])]);
+}
+
+export interface NameOptions {
+  /** The text whose words carry allergens (§7.1): the raw line. Defaults to the name. */
+  text?: string;
+  /** An optional line asks only for an allergen warning, until it is used (§6.5). */
+  optional?: boolean;
+}
+
+/** Steps 1–4 and the allergen check for one name. */
+export function matchName(index: MatcherIndex, name: string, options: NameOptions = {}): NameMatch {
+  return decide(index, findByAlias(index, name) ?? findByVariety(index, name), name, options);
+}
+
+/** The confidence table of §6.5 for what the steps found (or the approximate search), then the allergen check. */
+function decide(index: MatcherIndex, found: Found | null, name: string, options: NameOptions): NameMatch {
+  const words = allergensInName(options.text ?? name);
+  const wordAllergens = [...words.contains, ...words.mayContain];
+  let result: NameMatch;
+  if (found && found.ids.length === 1) {
+    result = {
+      ingredientId: found.ids[0]!, status: "inferred", confidence: "alta", method: found.method,
+      candidates: [{ id: found.ids[0]!, score: 1 }], proposed: null, ask: false, notes: found.notes, warning: null, wordAllergens,
+    };
+  } else if (found) {
+    // One alias, several ingredients («panna»): nobody guesses, the person picks (§6.5).
+    result = {
+      ingredientId: null, status: "unresolved", confidence: "nessuna", method: null,
+      candidates: found.ids.map((id) => ({ id, score: 1 })), proposed: null, ask: true, notes: found.notes, warning: null, wordAllergens,
+    };
+  } else {
+    const candidates = fuzzyCandidates(index, name);
+    result = candidates.length
+      ? {
+          ingredientId: null, status: "unresolved", confidence: "media", method: "fuzzy",
+          candidates, proposed: candidates[0]!.id, ask: true, notes: [], warning: null, wordAllergens,
+        }
+      : {
+          ingredientId: null, status: "unresolved", confidence: "nessuna", method: null,
+          candidates: [], proposed: null, ask: false, notes: [], warning: null, wordAllergens,
+        };
+  }
+  // «Pasta senza glutine»: only the cook can pick the gluten-free ingredient, so the line asks
+  // even with nothing to propose (§7.1; docs/decisions.md, «Catalogo, passo 5»).
+  if (words.declaredFree.length && !result.ask) result = { ...result, ingredientId: null, status: "unresolved", confidence: "nessuna", ask: true };
+  return checkAllergens(index, result, options.optional ?? false);
+}
+
+/**
+ * §6.5: when the words name an allergen the candidate has neither certain nor
+ * «may contain», the line always asks, even if optional or certain by alias,
+ * and nothing is selected in advance. Otherwise an optional line does not ask.
+ */
+function checkAllergens(index: MatcherIndex, r: NameMatch, optional: boolean): NameMatch {
+  const candidate = r.ingredientId ?? r.proposed;
+  if (candidate) {
+    const has = allergensOf(index.byId.get(candidate));
+    const missing = r.wordAllergens.filter((a) => !has.has(a));
+    if (missing.length) {
+      return { ...r, ingredientId: null, status: "unresolved", proposed: null, ask: true, warning: { ingredientId: candidate, allergens: missing } };
+    }
+  }
+  if (optional && r.ask && !r.warning) return { ...r, ask: false };
+  return r;
+}
+
+// ---------------------------------------------------------------------------
+// One line
+
+/**
+ * Not an ingredient (§9.1, «non alimenti»): headings without a colon, serving
+ * notes, tools. The reader already skips «Per la crema:» and blank lines.
+ */
+const HEADING_RE = /^(?:ingredienti\b|dosi\b|preparazione\b|procedimento\b|note?\s*:|attrezzatura\b|attrezzi\b|strumenti\b|utensili\b|occorrente\b|per\s+\d+\s+(?:persone|porzioni)\b)/i;
+const PURPOSE_HEADING_RE = /^per\s+(?:il|la|lo|l'|i|gli|le|servire|decorare|guarnire|friggere|finire|completare)\b/i;
+const TOOL_RE = /\b(?:teglia|teglie|stampo|stampi|tortiera|pirofila|carta\s+(?:da\s+)?forno|carta\s+stagnola|pellicola|frusta|mattarello|sac\s+[àa]\s+poche|spago|stuzzicadenti|coppapasta|pentola|padella|ciotola|cm)\b/i;
+
+function isNotFood(line: LineInput): boolean {
+  const text = line.rawText.trim();
+  if (!/\p{L}/u.test(text)) return true;
+  if (HEADING_RE.test(text) || TOOL_RE.test(text)) return true;
+  return PURPOSE_HEADING_RE.test(text) && line.quantityKind === "unspecified";
+}
+
+function item(line: LineInput, name: string, m: NameMatch, over: Partial<LineItem> = {}): LineItem {
+  const notes = [line.preparationNote, ...m.notes].filter(Boolean);
+  return {
+    ...m,
+    name,
+    quantityKind: line.quantityKind,
+    quantityMin: line.quantityMin,
+    quantityMax: line.quantityMax,
+    unit: line.unit,
+    unitText: line.unitText,
+    preparationNote: notes.join(", ") || null,
+    optional: line.optional,
+    ...over,
+  };
+}
+
+/** The name with everything the reader removed put back, for lines with no number: «olio, sale e pepe». */
+function wholeName(line: LineInput): string {
+  return line.rawText
+    .replace(/^[-•*·]\s*/, "")
+    .replace(/\(?\b(?:facoltativ[oaie]|opzional[ei])\b\)?/gi, " ")
+    .replace(INDEFINITE_RE, " ")
+    .replace(SOME_LEADING_RE, "")
+    .replace(SOME_TRAILING_RE, "")
+    .replace(/^(?:di|d')\s*/i, "")
+    .replace(/\s+([,.;])/g, "$1")
+    .replace(/\s+/g, " ")
+    .replace(/[.;:]+$/, "")
+    .trim();
+}
+
+const CONJUNCTION_RE = /\s*,\s*|\s+e\s+(?!mezz[oa]\b)/i;
+
+/**
+ * §6.1, «dividere una riga», with strict rules: never when the whole phrase is
+ * an alias («pasta e fagioli» would stay one line); «e» and commas only with
+ * q.b. or no quantity, and only when every part is an ingredient found
+ * without asking. Otherwise the line is not split.
+ */
+function splitByConjunction(index: MatcherIndex, line: LineInput): LineItem[] | null {
+  if (line.quantityKind !== "to_taste" && line.quantityKind !== "unspecified") return null;
+  const whole = wholeName(line);
+  if (!CONJUNCTION_RE.test(whole) || lookup(index, matchKey(whole)).length) return null;
+  const parts = whole.split(CONJUNCTION_RE).map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2) return null;
+  const items: LineItem[] = [];
+  for (const part of parts) {
+    const m = matchName(index, part, { text: part, optional: line.optional });
+    if (m.status !== "inferred") return null;
+    items.push(item({ ...line, preparationNote: null }, part, m));
+  }
+  return items;
+}
+
+/** «2 uova + 1 tuorlo»: «+» only when every part has its own quantity (§6.1). */
+function splitByPlus(index: MatcherIndex, line: LineInput): LineItem[] | null {
+  if (!/\s\+\s/.test(line.rawText)) return null;
+  const parts = line.rawText.split(/\s+\+\s+/).map((p) => parseIngredientLine(p));
+  if (parts.length < 2 || parts.some((p) => p.quantityKind !== "exact" && p.quantityKind !== "range")) return null;
+  return parts.map((p) => {
+    const optional = line.optional || p.optional;
+    return item({ ...p, optional }, p.name, matchName(index, p.name, { text: p.rawText, optional }));
+  });
+}
+
+/**
+ * «1 kg di cozze e vongole», «500 g di macinato di manzo e maiale»: two foods
+ * with one quantity, so the line is not split (§6.1). It asks, with the foods
+ * it found as candidates and none selected: how much of each is the cook's call.
+ */
+function joinedFoods(index: MatcherIndex, line: LineInput, m: NameMatch): NameMatch | null {
+  if (m.status === "inferred" || !CONJUNCTION_RE.test(line.name)) return null;
+  const ids = new Set<string>();
+  for (const part of line.name.split(CONJUNCTION_RE)) {
+    const found = findByAlias(index, part.trim());
+    for (const id of found?.ids ?? []) ids.add(id);
+  }
+  if (ids.size === 0) return null;
+  return { ...m, confidence: "nessuna", method: null, proposed: null, ask: true, candidates: [...ids].map((id) => ({ id, score: 1 })) };
+}
+
+/** Cans and jars: «1 lattina di ceci» are cooked chickpeas (§5.3; docs/decisions.md, «Catalogo, passo 5»). */
+const CAN_RE = /\b(?:barattol[oi]|lattin[ae]|scatol[ae]|in\s+scatola)\b/i;
+
+function inCan(index: MatcherIndex, line: LineInput): Found | null {
+  if (!CAN_RE.test(line.rawText)) return null;
+  for (const suffix of ["in scatola", "cotti", "cotte", "lessati"]) {
+    const found = findByAlias(index, `${line.name} ${suffix}`);
+    if (found?.ids.length === 1) return { ...found, name: line.name };
+  }
+  return null;
+}
+
+/**
+ * A unit word that is also a food (§5.1): «1 noce di cocco» is a coconut if
+ * «noce di cocco» is an alias, «1 noce di burro» is butter. The food wins only
+ * when the whole phrase is an alias; then the line counts pieces.
+ */
+function unitWordAsFood(index: MatcherIndex, line: LineInput): { name: string; found: Found } | null {
+  const def = line.unitText ? unitByKey(line.unitText) : null;
+  if (!def?.alsoFood) return null;
+  for (const word of [def.singular, def.plural]) {
+    const name = `${word} di ${line.name}`;
+    const found = findByAlias(index, name);
+    if (found) return { name, found };
+  }
+  return null;
+}
+
+/**
+ * «2 filetti di acciuga»: a piece unit the reader does not read yet
+ * (`UNITS_NOT_YET_READ`) stays in the name, where the alias finds it; the
+ * line still counts that unit, not whole fish.
+ */
+function unreadUnit(line: LineInput): { unitText: string; rest: string } | null {
+  if (line.unit !== "piece") return null;
+  const m = /^(filett[oi])\s+(?:di\s+|d')(.+)$/i.exec(line.name);
+  return m ? { unitText: "filetto", rest: m[2]! } : null;
+}
+
+const fromFound = (index: MatcherIndex, line: LineInput, found: Found) => decide(index, found, found.name, { text: line.rawText, optional: line.optional });
+
+/** The whole matcher for one line: its reading, the split, every name, the allergen check. */
+export function matchLine(index: MatcherIndex, line: LineInput): LineMatch {
+  if (isNotFood(line)) return { kind: "not-food", items: [] };
+  const plus = splitByPlus(index, line);
+  if (plus) return { kind: "food", items: plus };
+  const split = splitByConjunction(index, line);
+  if (split) return { kind: "food", items: split };
+
+  const options = { text: line.rawText, optional: line.optional };
+  const asFood = unitWordAsFood(index, line);
+  if (asFood) {
+    const m = fromFound(index, line, asFood.found);
+    return { kind: "food", items: [item(line, asFood.name, m, { unit: "piece", unitText: null })] };
+  }
+  const m = matchName(index, line.name, options);
+  const unread = unreadUnit(line);
+  const counted = unread && m.status === "inferred" ? { unit: null, unitText: unread.unitText } : {};
+  if (m.status === "inferred" || m.warning) return { kind: "food", items: [item(line, line.name, m, counted)] };
+  const can = inCan(index, line);
+  if (can) return { kind: "food", items: [item(line, line.name, fromFound(index, line, can))] };
+  const joined = joinedFoods(index, line, m);
+  return { kind: "food", items: [item(line, line.name, joined ?? m)] };
+}

@@ -3,7 +3,6 @@ import seedFile from "../../../db/seed-data/ingredients.json" with { type: "json
 import baselineFile from "./corpus.baseline.json" with { type: "json" };
 import heldOutFile from "./corpus.held-out.it.json" with { type: "json" };
 import developmentFile from "./corpus.it.json" with { type: "json" };
-import { normalizeIngredientName } from "../ingredient-line.ts";
 import { parseIngredientsText } from "../recipe-text.ts";
 import {
   CORPUS_TYPES,
@@ -21,23 +20,43 @@ import {
   TYPE_QUOTAS,
   validateRows,
 } from "./corpus.ts";
+import { buildMatcherIndex, MATCHER_VERSION, matchLine } from "./matcher.ts";
 
 /**
- * The corpus of docs/algoritmi/alimenti.md §9, measured on the reader and
- * resolver of today (step 5 of §10: the baseline, before the matcher).
+ * The §9.2 targets. `now` is enforced from step 6; the others wait for the
+ * catalogue of step 7. On the development part, the 5 wrong automatic
+ * matches all come from the aliases §4.3 removes in step 7 («latte» →
+ * latte intero, «olio di arachidi» → olio di semi); most of the food rows
+ * still asked or missed expect an ingredient the catalogue does not have yet
+ * (38 keys over the whole corpus, «latte» as a parent among them) or a
+ * declared variety (§6.3), whose data also comes with step 7.
+ */
+const TARGETS = {
+  precision: { min: 0.99, now: false },
+  autoRate: { min: 0.85, now: false },
+  askRate: { max: 0.15, now: true },
+  quantity: { min: 0.97, now: true },
+} as const;
+
+/**
+ * The corpus of docs/algoritmi/alimenti.md §9, measured on the matcher
+ * (`matchLine`, step 6 of §10) over the catalogue of the seed file.
  *
- * The resolver of today (`packages/db/src/recipes/resolve.ts`) is an exact
- * lookup of approved aliases in the database. The domain must not import the
- * ORM, so here it is rebuilt from the same seed file, read as JSON: the
- * public aliases are the food's name plus its `aliases`, as `seedIngredients`
- * inserts them (docs/decisions.md, «Catalogo, passo 5»).
+ * The domain must not import the ORM, so the catalogue is the same seed file
+ * the database is filled from, read as JSON: each ingredient and its public
+ * aliases, the name plus `aliases`, as `seedIngredients` inserts them
+ * (docs/decisions.md, «Catalogo, passo 5»).
  *
- * The test fails on a malformed corpus and on a regression below the recorded
- * baseline (`corpus.baseline.json`), and when the rows differ from those the
- * baseline was measured on. It does not fail on the §9.2 targets yet:
- * they apply from step 6, the matcher. After an intended change, record the
- * new numbers: `CORPUS_BASELINE=update pnpm --filter @boh/domain test corpus` prints
- * the JSON to paste into `corpus.baseline.json`.
+ * The test fails on a malformed corpus, on a regression below the recorded
+ * baseline (`corpus.baseline.json`), when the rows differ from those the
+ * baseline was measured on, and below the §9.2 targets that the catalogue of
+ * today lets the matcher reach (`TARGETS`; docs/decisions.md, «Catalogo,
+ * passo 6»). After an intended change, record the new numbers:
+ * `CORPUS_BASELINE=update pnpm --filter @boh/domain test corpus` prints the
+ * JSON to paste into `corpus.baseline.json`.
+ *
+ * The held-out part is printed only as totals: its rows, one by one or by
+ * type, must never guide a rule (§9.1).
  */
 
 // The domain has no Node types (tsconfig `types: []`): only what this test uses.
@@ -46,6 +65,8 @@ declare const process: { stdout: { write(text: string): unknown }; env: Record<s
 interface SeedFood extends CatalogFood {
   name: string;
   aliases: string[];
+  plural?: string;
+  varieties?: string[];
 }
 const seed = seedFile as SeedFood[];
 const catalog = new Map<string, CatalogFood>(seed.map((f) => [f.key, f]));
@@ -71,40 +92,39 @@ function fingerprint(rows: unknown): string {
   return h.toString(16).padStart(8, "0");
 }
 
-/** Public aliases → food keys, as `seedIngredients` writes them and `resolveIngredientNames` reads them. */
-const byAlias = new Map<string, string[]>();
-for (const f of seed) {
-  for (const alias of new Set([f.name, ...f.aliases].map((a) => a.toLowerCase().trim()))) {
-    const list = byAlias.get(alias) ?? [];
-    if (!list.includes(f.key)) list.push(f.key);
-    byAlias.set(alias, list);
-  }
-}
+/**
+ * The catalogue as `seedIngredients` writes it, as plain data: each ingredient
+ * (its key as id) and its public aliases, the name plus `aliases`. Private
+ * aliases do not exist here: the corpus reads for nobody.
+ */
+const index = buildMatcherIndex({
+  ingredients: seed.map((f) => ({ id: f.key, name: f.name, allergens: f.allergens ?? null, mayContain: f.mayContain ?? [], plural: f.plural ?? null, varieties: f.varieties ?? null })),
+  aliases: seed.flatMap((f) => f.aliases.map((alias) => ({ alias: alias.toLowerCase().trim(), ingredientId: f.key, source: "seed" as const }))),
+});
+
+const unitKey = (it: { quantityKind: string; unit: string | null; unitText: string | null }) =>
+  it.quantityKind === "to_taste" ? "qb" : it.quantityKind === "unspecified" ? null : it.unit === "piece" ? "pezzo" : it.unit ?? it.unitText;
 
 /**
- * Today: `parseIngredientsText` (headings and blank lines are skipped), then
- * one exact alias lookup on the name. One food is `inferred` (no question);
- * several stay `unresolved` with candidates, and the person is asked (§6.5,
- * «nessuna… sì, se ci sono candidati»); none stays unresolved, unasked.
+ * The matcher (step 6): `parseIngredientsText` (headings and blank lines are
+ * skipped, as in the review), then `matchLine`. A line that asks shows its
+ * proposal, if it has one: it is not matched until the person confirms, so
+ * the scoring gives it only the allergens of its words.
  */
-const todayReader: Reader = (text) => {
+const matcherReader: Reader = (text) => {
   const line = parseIngredientsText([text])[0];
   if (!line) return { items: [], ask: false };
-  const candidates = byAlias.get(normalizeIngredientName(line.name)) ?? [];
-  const unit =
-    line.quantityKind === "to_taste" ? "qb" : line.quantityKind === "unspecified" ? null : line.unit === "piece" ? "pezzo" : line.unit ?? line.unitText;
+  const m = matchLine(index, line);
   return {
-    items: [
-      {
-        food: candidates.length === 1 ? candidates[0]! : null,
-        unit,
-        min: line.quantityMin,
-        max: line.quantityMax,
-        note: line.preparationNote,
-        optional: line.optional,
-      },
-    ],
-    ask: candidates.length > 1,
+    items: m.items.map((it) => ({
+      food: it.ingredientId ?? it.proposed,
+      unit: unitKey(it),
+      min: it.quantityMin,
+      max: it.quantityMax,
+      note: it.preparationNote,
+      optional: it.optional,
+    })),
+    ask: m.items.some((it) => it.ask),
   };
 };
 
@@ -124,16 +144,15 @@ describe("matching corpus", () => {
     expect(heldOut.rows.every((r) => r.id.startsWith("t"))).toBe(true);
   });
 
-  it("does not fall below the recorded baseline of today's reader", () => {
+  it("meets the §9.2 targets it can, and does not fall below the recorded baseline", () => {
     const scores: Record<Part, Score> = {
-      sviluppo: scoreCorpus(development.rows, todayReader, catalog),
-      "tenute-da-parte": scoreCorpus(heldOut.rows, todayReader, catalog),
+      sviluppo: scoreCorpus(development.rows, matcherReader, catalog),
+      "tenute-da-parte": scoreCorpus(heldOut.rows, matcherReader, catalog),
     };
     const report: string[] = [];
-    // The held-out part shows only its totals: its rows, one by one or by type, must never guide a rule (§9.1).
-    const dev = scores.sviluppo;
-    report.push(formatScore(`Corpus, sviluppo (${dev.total.rows} righe)`, dev));
-    for (const r of dev.results) {
+    // Held-out rows are never printed, one by one or by type: only their totals (§9.1).
+    report.push(formatScore(`Corpus, sviluppo (${scores.sviluppo.total.rows} righe)`, scores.sviluppo));
+    for (const r of scores.sviluppo.results) {
       if (r.missingAllergens.length) report.push(`  allergeni mancanti ${r.row.id} «${r.row.text}»: ${r.missingAllergens.join(", ")}`);
       if (r.zero) report.push(`  quantità zero ${r.row.id} «${r.row.text}»`);
     }
@@ -146,7 +165,7 @@ describe("matching corpus", () => {
     if (process.env.CORPUS_BASELINE === "update") {
       const baseline: Baseline = {
         recorded: new Date().toISOString().slice(0, 10),
-        reader: "parseIngredientsText + sinonimi esatti di packages/db/seed-data/ingredients.json",
+        reader: `parseIngredientsText + matchLine v${MATCHER_VERSION} sul catalogo di packages/db/seed-data/ingredients.json`,
         fingerprints: { sviluppo: fingerprint(development.rows), "tenute-da-parte": fingerprint(heldOut.rows) },
         parts: { sviluppo: scores.sviluppo.total, "tenute-da-parte": scores["tenute-da-parte"].total },
       };
@@ -172,6 +191,17 @@ describe("matching corpus", () => {
       expect(now.allergenErrors, `${part}: errori allergene`).toBeLessThanOrEqual(base.allergenErrors);
       expect(now.zeroErrors, `${part}: quantità diventate zero`).toBeLessThanOrEqual(base.zeroErrors);
       expect(now.missedAsks, `${part}: domande mancate`).toBeLessThanOrEqual(base.missedAsks);
+
+      // §9.2, the targets the catalogue of today allows.
+      if (TARGETS.askRate.now) expect(r.askRate ?? 0, `${part}: domande (obiettivo ≤ 15%)`).toBeLessThanOrEqual(TARGETS.askRate.max);
+      if (TARGETS.quantity.now) expect(r.quantity ?? 0, `${part}: quantità giuste (obiettivo ≥ 97%)`).toBeGreaterThanOrEqual(TARGETS.quantity.min);
+      if (TARGETS.precision.now) expect(r.precision ?? 0, `${part}: precisione (obiettivo ≥ 99%)`).toBeGreaterThanOrEqual(TARGETS.precision.min);
+      if (TARGETS.autoRate.now) expect(r.autoRate ?? 0, `${part}: senza chiedere (obiettivo ≥ 85%)`).toBeGreaterThanOrEqual(TARGETS.autoRate.min);
+      expect(now.zeroErrors, `${part}: quantità diventate zero (obiettivo 0, blocca)`).toBe(0);
     }
+    // Blocking (§9.2): no allergen of the expected ingredient may be missing. On the development
+    // part it is enforced; the held-out part may not grow past its baseline (above), and its last
+    // error is reported, not hunted row by row (docs/decisions.md, «Catalogo, passo 6»).
+    expect(scores.sviluppo.total.allergenErrors, "sviluppo: errori allergene (obiettivo 0, blocca)").toBe(0);
   });
 });
