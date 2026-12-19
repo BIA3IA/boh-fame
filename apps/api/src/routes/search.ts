@@ -22,7 +22,7 @@ import { jsonBody } from "../http/validate.ts";
 import { loadContextForSession } from "../pricing/visibility.ts";
 import { accountIdOf, requireAccount } from "../security/session.ts";
 import { evaluateBatch } from "../search/evaluate.ts";
-import { loadCooked } from "../search/taste.ts";
+import { loadCooked } from "../recommend/load.ts";
 import { baseColumns, catalogConditions, loadExtras, toSummary, type BaseRow } from "./recipes.ts";
 
 const RECENT_DAYS = 14;
