@@ -2115,3 +2115,21 @@ La seconda parte di #43 (la prima è il modello con le API, sopra). Scelte prese
   la pagina non poteva scrivere «Mentre eri senza rete Giulia ha tolto la spunta al latte», come
   chiede il §10.3. Nessuna migrazione: la colonna `checked_by_principal_id` c'era già.
 
+
+## Un import si salva solo con la categoria (19/12/2026, issue #44)
+
+Passo 3 del §10 di [algoritmi/import.md](algoritmi/import.md), come deciso nel §6.2 e nella
+decisione 7 di quel documento: è lo scostamento dalla spec §8.5 («l'utente può salvare una bozza
+incompleta»), solo per la categoria. Nessuna migrazione.
+
+- **Contratti**: `CommitDraftRequest` usa `ImportedRecipeInput`, cioè `RecipeInput` con almeno una
+  categoria. Senza, `POST /recipe-drafts/:id/commit` risponde 422 con
+  `fieldErrors["recipe.categories"]` = `CATEGORY_REQUIRED_MESSAGE`. «Salva la bozza per dopo»
+  (`PATCH`) e le ricette scritte a mano non cambiano.
+- **La categoria dedotta è proposta**: la bozza arriva già con quella scelta, con la nota «Dalla
+  fonte. Controlla.» (o dal titolo, o dalle parole chiave), come prima. Si salva con un tocco.
+- **Quando non si deduce**, la nota della bozza diventa un avviso («…: scegli tu la categoria, serve
+  per salvarla»), la sezione «Categoria» dei tag è aperta e segnata «obbligatoria». Se si preme
+  «Salva nel catalogo» senza sceglierla, la pagina non manda niente: dice perché accanto alla
+  sezione, la riapre se era chiusa e porta lì il fuoco. Un tocco su una categoria toglie l'avviso.
+- Il pulsante resta attivo: uno spento non dice cosa manca.
