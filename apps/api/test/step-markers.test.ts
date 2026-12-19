@@ -5,8 +5,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, createTestContext } from "./harness.ts";
 
 /**
- * Recipes imported before 19/12/2026 kept the source's photo numbers in their steps. The
- * production seed takes them out of saved versions and of drafts still to check, once.
+ * Web pages imported with the `jsonld-1` adapter kept the site's photo numbers in their steps.
+ * The production seed takes them out of those versions and of their ready drafts, and of
+ * nothing else.
  */
 let ctx: Awaited<ReturnType<typeof createTestContext>>;
 beforeAll(async () => {
@@ -20,41 +21,63 @@ const WITH_MARKERS = [
   "Servite subito 5 !",
 ];
 const CLEAN = ["Tritate la cipolla. Unite un filo d'olio e cuocete per 5 minuti.", "Versate il riso e tostatelo per 3 minuti.", "Servite subito!"];
+const IMPORT_1 = { kind: "import", adapter: "jsonld", adapterVersion: "jsonld-1", sourceKey: "giallozafferano" };
+
+async function versionWithSteps(c: Client, id: string, provenance: object) {
+  const versionId = ((await c.req("GET", `/recipes/${id}`)).json as RecipeDetail).shownVersion.id;
+  await ctx.db.update(s.recipeVersions).set({ provenance }).where(eq(s.recipeVersions.id, versionId));
+  await ctx.db.delete(s.recipeSteps).where(eq(s.recipeSteps.recipeVersionId, versionId));
+  await ctx.db.insert(s.recipeSteps).values(WITH_MARKERS.map((text, position) => ({ recipeVersionId: versionId, position, text })));
+  return versionId;
+}
+
+const stepsOf = async (c: Client, id: string) => ((await c.req("GET", `/recipes/${id}`)).json as RecipeDetail).steps!.map((st) => st.text);
 
 describe("photo numbers in saved steps", () => {
-  it("are taken out of a saved version and of a ready draft, and a second run changes nothing", async () => {
-    const guest = await ctx.account();
-    const list = (await guest.req("GET", "/recipes?limit=1")).json as RecipeList;
-    const id = list.items[0]!.id;
-    const versionId = ((await guest.req("GET", `/recipes/${id}`)).json as RecipeDetail).shownVersion.id;
-    await ctx.db.delete(s.recipeSteps).where(eq(s.recipeSteps.recipeVersionId, versionId));
-    await ctx.db.insert(s.recipeSteps).values(WITH_MARKERS.map((text, position) => ({ recipeVersionId: versionId, position, text })));
+  it("are taken out of jsonld-1 imports and their ready drafts only, once", async () => {
+    const reader = await ctx.account();
+    const items = ((await reader.req("GET", "/recipes?limit=3")).json as RecipeList).items;
+    const [imported, manual, newer] = items.map((r) => r.id);
+    const importedVersion = await versionWithSteps(reader, imported!, IMPORT_1);
+    await versionWithSteps(reader, manual!, { kind: "manual" });
+    await versionWithSteps(reader, newer!, { ...IMPORT_1, adapterVersion: "jsonld-2" });
+
     const owner = (await new Client(ctx.app).guest()).json as { principalId: string };
     const [source] = await ctx.db.select({ id: s.recipeSources.id }).from(s.recipeSources).limit(1);
     const draftRecipe = { title: "Risotto di prova", steps: WITH_MARKERS.map((text) => ({ section: null, text, timerSeconds: null })) };
-    const [ready] = await ctx.db
+    const draft = (n: string, status: "ready" | "committed", adapterVersion: string) => ({
+      ownerPrincipalId: owner.principalId,
+      sourceId: source!.id,
+      canonicalUrl: `https://ricette.example.it/${n}`,
+      extracted: { provenance: { adapter: "jsonld", adapterVersion } },
+      recipe: draftRecipe,
+      sourceContentHash: n,
+      status,
+    });
+    const [ready, committed, ready2] = await ctx.db
       .insert(s.recipeDrafts)
-      .values({ ownerPrincipalId: owner.principalId, sourceId: source!.id, canonicalUrl: "https://ricette.example.it/a", extracted: {}, recipe: draftRecipe, sourceContentHash: "a" })
-      .returning({ id: s.recipeDrafts.id });
-    const [committed] = await ctx.db
-      .insert(s.recipeDrafts)
-      .values({ ownerPrincipalId: owner.principalId, sourceId: source!.id, canonicalUrl: "https://ricette.example.it/b", extracted: {}, recipe: draftRecipe, sourceContentHash: "b", status: "committed" })
-      .returning({ id: s.recipeDrafts.id });
+      .values([draft("a", "ready", "jsonld-1"), draft("b", "committed", "jsonld-1"), draft("c", "ready", "jsonld-2")])
+      .returning({ id: s.recipeDrafts.id, version: s.recipeDrafts.version });
 
     const first = await cleanStepPhotoMarkers(ctx.db);
-    // Only that version: the 18 sample recipes, full of real numbers («3 uova», «180 gradi»), stay as they are.
-    expect(first.versions).toBe(1);
-    expect(first.drafts).toBe(1);
+    expect(first).toEqual({ versionIds: [importedVersion], draftIds: [ready!.id] });
 
-    const shown = ((await guest.req("GET", `/recipes/${id}`)).json as RecipeDetail).steps!.map((st) => st.text);
-    expect(shown).toEqual(CLEAN);
-    const draft = await ctx.db.select({ recipe: s.recipeDrafts.recipe }).from(s.recipeDrafts).where(eq(s.recipeDrafts.id, ready!.id));
-    expect((draft[0]!.recipe as typeof draftRecipe).steps.map((st) => st.text)).toEqual(CLEAN);
-    expect((draft[0]!.recipe as typeof draftRecipe).title).toBe("Risotto di prova");
-    // A saved draft is history: left as it was.
-    const old = await ctx.db.select({ recipe: s.recipeDrafts.recipe }).from(s.recipeDrafts).where(eq(s.recipeDrafts.id, committed!.id));
-    expect((old[0]!.recipe as typeof draftRecipe).steps.map((st) => st.text)).toEqual(WITH_MARKERS);
+    expect(await stepsOf(reader, imported!)).toEqual(CLEAN);
+    // Own recipes and newer imports are never read: their numbers are the author's.
+    expect(await stepsOf(reader, manual!)).toEqual(WITH_MARKERS);
+    expect(await stepsOf(reader, newer!)).toEqual(WITH_MARKERS);
 
-    expect(await cleanStepPhotoMarkers(ctx.db)).toEqual({ versions: 0, drafts: 0 });
+    const rows = new Map(
+      (await ctx.db.select({ id: s.recipeDrafts.id, recipe: s.recipeDrafts.recipe, version: s.recipeDrafts.version }).from(s.recipeDrafts)).map((r) => [r.id, r]),
+    );
+    const texts = (id: string) => (rows.get(id)!.recipe as typeof draftRecipe).steps.map((st) => st.text);
+    expect(texts(ready!.id)).toEqual(CLEAN);
+    expect((rows.get(ready!.id)!.recipe as typeof draftRecipe).title).toBe("Risotto di prova");
+    // A review tab left open gets a version conflict instead of saving the old text.
+    expect(rows.get(ready!.id)!.version).toBe(ready!.version + 1);
+    expect(texts(committed!.id)).toEqual(WITH_MARKERS);
+    expect(texts(ready2!.id)).toEqual(WITH_MARKERS);
+
+    expect(await cleanStepPhotoMarkers(ctx.db)).toEqual({ versionIds: [], draftIds: [] });
   });
 });

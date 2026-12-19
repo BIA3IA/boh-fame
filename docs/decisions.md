@@ -2404,15 +2404,24 @@ dopo la parola che la foto mostra: «tritate finemente la cipolla 1 . Trasferite
 d'olio 2 e lasciatela appassire». Importati così, sembravano quantità (segnalato dalla
 proprietaria con una schermata del risotto al pomodoro).
 
-- **Cosa conta come numero di foto** (`packages/domain/src/step-markers.ts`): un numero da solo
-  dopo una parola, seguito da punteggiatura, dalla fine del passaggio o da «e»/«ed»/«o»; letti
-  in ordine in tutto il procedimento devono contare 1, 2, 3… e devono essere almeno tre. I numeri
-  veri in mezzo («per circa 5 minuti», «2 uova») restano: sono seguiti da quello che contano.
-- **Importazioni nuove:** `buildDraft` li toglie prima della revisione.
-- **Ricette già salvate e bozze ancora da controllare:** li toglie il seed di produzione a ogni
-  avvio. Riscrive il testo dei passaggi di quella versione, senza crearne una nuova: è una
-  correzione dell'importazione, non una modifica di qualcuno. Una seconda volta non cambia
-  niente. Le bozze già salvate o scartate restano com'erano.
-- **L'impronta della versione** (`content_hash`) non si ricalcola: una ricetta ripulita, se la
-  stessa pagina viene importata di nuovo, riceve una revisione in più con lo stesso contenuto.
-  Succede una volta per ricetta e non perde niente.
+- **Cosa conta come numero di foto** (`packages/domain/src/step-markers.ts`). L'impronta del
+  sito è lo spazio prima della punteggiatura («cipolla 1 .», «mantecato 13 ,»), che nessuno
+  scrive a mano. Un numero seguito da «e»/«o» conta solo se la parola prima non conta o misura
+  («impasto 1 e», «per 1 o 2 minuti» restano). In tutto il procedimento questi numeri devono
+  contare 1, 2, 3…, almeno tre, almeno metà con l'impronta, e ogni numero con l'impronta deve
+  stare nella serie. Se no il procedimento resta com'è: un numero vero perso («vel 1», «Fase 2:»)
+  è peggio di un numero di foto rimasto.
+- **Importazioni nuove:** solo le pagine web (JSON-LD), dall'adapter `jsonld-2`. Le didascalie
+  di TikTok e i passaggi scritti dall'AI non li hanno e non si toccano. L'impronta del contenuto
+  (`sourceContentHash`) resta calcolata sui passaggi come li ha la pagina, numeri compresi: una
+  pagina già importata e non cambiata resta «già importata».
+- **Ricette importate prima, con `jsonld-1`, e le loro bozze ancora da controllare:** le ripulisce
+  il seed di produzione a ogni avvio, e solo quelle (le ricette proprie, le didascalie e le
+  importazioni nuove non vengono lette). Una seconda volta non cambia niente, perché nel testo
+  ripulito non resta nessuna impronta. Il log dice quali versioni e bozze ha cambiato. Le bozze
+  ripulite cambiano versione: una revisione lasciata aperta durante il rilascio riceve un
+  conflitto invece di salvare il testo vecchio.
+- **Eccezione al §19.1 della specifica** («una versione non cambia mai»): il seed riscrive il
+  testo dei passaggi di quelle versioni senza crearne una nuova. È una correzione della nostra
+  importazione, non una modifica di qualcuno; il testo originale resta nell'`extracted` della
+  bozza finché la bozza esiste. L'impronta della versione (`content_hash`) non si ricalcola.

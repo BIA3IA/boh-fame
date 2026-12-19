@@ -42,11 +42,40 @@ describe("stripStepPhotoMarkers", () => {
     expect(stripStepPhotoMarkers(notFromOne)).toEqual(notFromOne);
   });
 
-  it("handles a marker at the very end of a step and before «o»", () => {
-    expect(stripStepPhotoMarkers(["Lavate le zucchine 1", "Tagliatele a rondelle 2 o a cubetti 3 , come preferite."])).toEqual([
-      "Lavate le zucchine",
-      "Tagliatele a rondelle o a cubetti, come preferite.",
+  it("takes a marker after a bracket or before «o»", () => {
+    expect(stripStepPhotoMarkers(["Lavate le zucchine 1 .", "Tagliatele a rondelle 2 o a cubetti (piccoli) 3 , come preferite."])).toEqual([
+      "Lavate le zucchine.",
+      "Tagliatele a rondelle o a cubetti (piccoli), come preferite.",
     ]);
+  });
+
+  // Found by the review of PR #76: real numbers that look like markers.
+  it.each([
+    ["Bimby speeds", ["Tritate la cipolla: 5 sec vel 5.", "Unite il riso: 3 min 100° vel 1.", "Mescolate antiorario vel 1.", "Aggiungete il vino vel 1.", "Cuocete: 13 min 100° antiorario vel 2.", "Mantecate: 1 min antiorario vel 3."]],
+    ["headings", ["Fase 1: preparate il lievitino.", "Fase 2: impastate.", "Fase 3: lasciate lievitare."]],
+    ["days", ["Giorno 1: rinfrescate il lievito.", "Giorno 2: impastate.", "Giorno 3: cuocete."]],
+    ["folds", ["Fate le pieghe: giro 1, giro 2, giro 3."]],
+    ["doughs", ["Unite l'impasto 1 e l'impasto 2.", "Stendete l'impasto 3 e coprite."]],
+    ["captions", ["Cuocete per 1 o 2 minuti.", "Tagliate le zucchine in 2 e conditele.", "Dividete l'impasto in 3, stendetelo e farcite."]],
+    ["decimals", ["Tritate la cipolla 1 . Unite il riso 2 .", "Versate l'acqua 1,5 litri e mescolate 3 ."]],
+  ])("leaves %s alone", (_name, steps) => {
+    const out = stripStepPhotoMarkers(steps);
+    if (_name === "decimals") expect(out[1]).toContain("1,5 litri");
+    else expect(out).toEqual(steps);
+  });
+
+  it("leaves the procedure alone when a printed marker falls outside the run", () => {
+    // «(carnaroli) 4 .» is read, but «pentola 2 con» is not: 3 would follow 1, then 4, 5, 6
+    // stay out of the run. Half a cleanup is worse than none.
+    const steps = ["Tritate la cipolla 1 . Mettetela in pentola 2 con l'olio.", "Aggiungete il riso 3 . Poi il brodo 5 . Mescolate 6 ."];
+    expect(stripStepPhotoMarkers(steps)).toEqual(steps);
+  });
+
+  it("does not eat a second run on a second pass", () => {
+    const steps = ["Tritate la cipolla 1 . Aggiungete il riso 2 . Mescolate 3 .", "Ripetete il passaggio 1 e il passaggio 2 e poi il passaggio 3."];
+    const once = stripStepPhotoMarkers(steps);
+    expect(once).toEqual(["Tritate la cipolla. Aggiungete il riso. Mescolate.", steps[1]]);
+    expect(stripStepPhotoMarkers(once)).toEqual(once);
   });
 
   it("returns a new array without touching the input", () => {

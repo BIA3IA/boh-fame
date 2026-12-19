@@ -33,7 +33,8 @@ try {
   }
   const mappings = await seedProviderMappings(db);
   const markers = await cleanStepPhotoMarkers(db);
-  console.log(`Ingredienti: ${ingredients}. ${recipes} Associazioni prodotto–ingrediente dei provider: ${mappings}. Numeri delle foto tolti dai passaggi: ${markers.versions} versioni, ${markers.drafts} bozze.`);
+  console.log(`Ingredienti: ${ingredients}. ${recipes} Associazioni prodotto–ingrediente dei provider: ${mappings}. Numeri delle foto tolti dai passaggi: ${markers.versionIds.length} versioni, ${markers.draftIds.length} bozze.`);
+  if (markers.versionIds.length || markers.draftIds.length) console.log(`Versioni ripulite: ${markers.versionIds.join(", ") || "nessuna"}. Bozze ripulite: ${markers.draftIds.join(", ") || "nessuna"}.`);
   if (process.env.DEMO_MODE === "true") {
     await seedDemo(db);
     console.log("Registro fonti e dati demo inseriti.");
