@@ -1,4 +1,4 @@
-import type { ImportBatch, RecipeDetail, RecipeDraft, RecipeInput } from "@boh/contracts";
+import { CATEGORY_REQUIRED_MESSAGE, type ImportBatch, type RecipeDetail, type RecipeDraft, type RecipeInput } from "@boh/contracts";
 import { saveRecipeVersion, schema as s } from "@boh/db";
 import { parseIngredientsText, parseStepsText } from "@boh/domain";
 import { and, eq, sql } from "drizzle-orm";
@@ -25,6 +25,8 @@ interface FixtureRecipe {
   steps?: string[];
   yield?: string;
   url?: string;
+  /** recipeCategory; null leaves it out. */
+  category?: string | null;
 }
 const recipePage = (r: FixtureRecipe | FixtureRecipe[]) =>
   `<!doctype html><html><head><script type="application/ld+json">${JSON.stringify(
@@ -39,7 +41,7 @@ const recipePage = (r: FixtureRecipe | FixtureRecipe[]) =>
       prepTime: "PT10M",
       cookTime: "PT20M",
       totalTime: "PT30M",
-      recipeCategory: "Primi piatti",
+      recipeCategory: x.category === undefined ? "Primi piatti" : (x.category ?? undefined),
       recipeIngredient: x.ingredients ?? ["320 g di spaghetti", "2 spicchi d'aglio", "olio extravergine d'oliva q.b."],
       recipeInstructions: (x.steps ?? ["Cuocete la pasta.", "Condite."]).map((text) => ({ "@type": "HowToStep", text })),
     })),
@@ -310,6 +312,36 @@ describe("already in the catalog (docs/decisions.md, 18/12/2026)", () => {
     await settle();
     bc = await batch(c, bc.id);
     expect(bc.items[0]).toMatchObject({ status: "duplicate", errorCode: "DUPLICATE_RECIPE", recipeId: saved.json.recipeId, draftId: null });
+  });
+});
+
+describe("a category to save an import (docs/algoritmi/import.md §6.2)", () => {
+  it("proposes the inferred one, asks when there is none, and refuses to save without", async () => {
+    const url = `${GZ}/Senza-categoria.html`;
+    web.set(url, { status: 200, body: recipePage({ name: "Ricetta misteriosa", category: "Ricette della nonna" }) });
+    const c = await newUser();
+    const b = await startImport(c, [url]);
+    await settle();
+    const draftId = (await batch(c, b.id)).items[0]!.draftId!;
+    const draft = (await c.req("GET", `/recipe-drafts/${draftId}`)).json as RecipeDraft;
+    const recipe = draft.recipe as RecipeInput;
+    expect(recipe.categories).toEqual([]);
+    expect(draft.resolutions.categories).toMatchObject({ status: "unresolved" });
+    expect(draft.notes.find((n) => n.field === "categories")).toMatchObject({ level: "warning", message: expect.stringMatching(/«Ricette della nonna».*serve per salvarla/) });
+
+    // «Salva la bozza per dopo» does not need it; saving does.
+    const later = await c.req("PATCH", `/recipe-drafts/${draftId}`, { expectedVersion: draft.version, recipe });
+    expect(later.status).toBe(200);
+    const version = (later.json as RecipeDraft).version;
+    const refused = await c.req("POST", `/recipe-drafts/${draftId}/commit`, { expectedVersion: version, recipe });
+    expect(refused.status).toBe(422);
+    expect((refused.json as { error: { fieldErrors: Record<string, string[]> } }).error.fieldErrors["recipe.categories"]).toEqual([CATEGORY_REQUIRED_MESSAGE]);
+    expect((await c.req("GET", `/recipe-drafts/${draftId}`)).json).toMatchObject({ status: "ready" });
+
+    const saved = await c.req("POST", `/recipe-drafts/${draftId}/commit`, { expectedVersion: version, recipe: { ...recipe, categories: ["secondi"] } });
+    expect(saved.status).toBe(201);
+    const detail = (await c.req("GET", `/recipes/${(saved.json as { recipeId: string }).recipeId}`)).json as RecipeDetail;
+    expect(detail.categories).toEqual(["secondi"]);
   });
 });
 

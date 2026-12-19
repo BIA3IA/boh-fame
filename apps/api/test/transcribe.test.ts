@@ -239,7 +239,7 @@ describe("a video added to a TikTok draft", () => {
     const seen = (await later.req("GET", `/recipe-drafts/${d.id}`)).json as RecipeDraft;
     expect(seen.transcript).toMatchObject({ status: "applied", needsCheck: true });
     expect(seen.videoUpload).toBeNull();
-    const body = { expectedVersion: seen.version, recipe: { ...(seen.recipe as object), title: "Pasta zucchine e limone" } };
+    const body = { expectedVersion: seen.version, recipe: { ...(seen.recipe as object), title: "Pasta zucchine e limone", categories: ["primi"] } };
     expect((await later.req("POST", `/recipe-drafts/${d.id}/commit`, body)).status).toBe(422);
     expect((await later.req("POST", `/recipe-drafts/${d.id}/commit`, { ...body, heardChecked: true })).status).toBeLessThan(300);
   });

@@ -173,12 +173,13 @@ export function buildDraft(x: ExtractedRecipe, origin: DraftOrigin = JSONLD_ORIG
             : `La fonte non indica la categoria: dal titolo sembra ${label}. Controlla che sia giusta.`,
     });
   } else if (x.categories.length)
+    // Without a category an import cannot be saved (docs/algoritmi/import.md §6.2): a warning.
     notes.push({
       field: "categories",
-      level: "info",
-      message: `La fonte la classifica come «${clip(x.categories.join(", "), 60)}»${declared.length > 1 ? ", che per noi sono più categorie" : ""}: scegli tu la categoria.`,
+      level: "warning",
+      message: `La fonte la classifica come «${clip(x.categories.join(", "), 60)}»${declared.length > 1 ? ", che per noi sono più categorie" : ""}: scegli tu la categoria, serve per salvarla.`,
     });
-  else notes.push({ field: "categories", level: "warning", message: "Non abbiamo capito la categoria: sceglila tu, così la ricetta compare nei filtri." });
+  else notes.push({ field: "categories", level: "warning", message: "Non abbiamo capito la categoria: sceglila tu, serve per salvarla e così la ricetta compare nei filtri." });
 
   // Diet attributes: only explicit schema.org diets, marked as inferred.
   const attributes = [...new Set(x.diets.map((d) => DIET_MAP[d]).filter((a): a is Attribute => !!a))];
