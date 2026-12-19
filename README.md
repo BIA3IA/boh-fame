@@ -22,6 +22,7 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | M5 | Stanze di gruppo, voti e ruota della fortuna | **Fatto** |
 | M6 | Prima fonte prezzi reale, deploy su VPS, backup | **Fatto, variante «prezzi manuali»**: deploy, backup, limiti, pulizia e comandi operatore pronti; Open Prices collegata ma non attiva (dati insufficienti nelle zone pilota) |
 | R2 · Case | Case condivise (#43, `docs/algoritmi/condivisione.md`): membri, inviti, dispense e liste di casa | **Fatto** (senza calendario): modello, API e interfaccia (pagina Casa, inviti, «Mie · Casa …», lista di casa con spunte e coda senza rete); il calendario è #29 |
+| R2 · Frigo | Il frigo che si svuota (#41, `docs/algoritmi/frigo.md`) | **Passo 1 di 7**: «Finito», «Buttato» e la correzione come fatti registrati, con i tocchi sul lotto (#33). Dal passo 2 («Aggiungi gli acquisti alla dispensa») in poi, da fare |
 
 Cosa funziona oggi (M0–M6):
 
@@ -40,6 +41,9 @@ Cosa funziona oggi (M0–M6):
   ospiti e account.
 - **Dispense**: crea, rinomina, elimina; ingredienti con quantità oppure «ce l'ho ma non so
   quanto», scadenza, modifica e rimozione con controllo di versione, le basi in un tocco; la prima dispensa è già quella della spesa.
+  Su ogni ingrediente «Finito» (un tocco) e «Buttato» (tutto o una parte, con il motivo se vuoi);
+  finiti e buttati restano tra i «Finiti» con quando e, in casa, chi. Ogni cambiamento è un evento
+  che non si cancella e si applica una volta sola (`docs/algoritmi/frigo.md` §4).
   Eventi di inventario idempotenti (acquisto/consumo) via API.
 - **Negozi**: ricerca, negozio in uso ricordato nel browser, negozi tuoi privati, prezzi inseriti
   a mano (prodotto, confezione, prezzo, data, disponibilità) validi solo per quel negozio.
