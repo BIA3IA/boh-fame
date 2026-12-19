@@ -121,6 +121,11 @@ describe("departments in the seed (alimenti.md §7.3, §10 step 3)", () => {
 });
 
 describe("shopping lists group by the database department", () => {
+  it("a list from two recipes is named «… e un'altra», not «e altre 1»", async () => {
+    const { list } = await listDepartments(await ctx.account());
+    expect(list.name).toMatch(/ e un'altra$/);
+  });
+
   it("rows follow the ingredient's column, also for the new departments", async () => {
     const c = await ctx.account();
     const { byName } = await listDepartments(c);
