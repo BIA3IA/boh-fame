@@ -551,3 +551,47 @@ describe("«una confezione basta» and leftovers (docs/algoritmi/spesa.md A.8)",
     ]);
   });
 });
+
+describe("review of the A.10 fixes", () => {
+  it("«una confezione basta» keeps something: one more package when the known needs fill them exactly", () => {
+    const sale = product("sale", { value: "1", unit: "kg" }, { productId: "p-sale" });
+    const qb = line("sale", "sale", null, null, { lineId: "l-qb", position: 1, baseDimension: "mass" });
+    const kilo = line("sale o sale grosso", "sale", "1000", "g", { lineId: "l-kg", position: 2, acceptedIngredientIds: ["sale", "sale-grosso"] });
+    const res = computeQuote(
+      input({ products: [sale], observations: [observation(sale, 50)], recipes: [recipe([qb, kilo])], confirmations: [confirm("ing:sale:mass", null, "one_package")] }),
+    );
+    const full = res.purchaseLines.find((l) => l.metric === "full_purchase")!;
+    expect(full.packages).toBe(2);
+    expect(full.leftover).toBeNull();
+    expect(full.shares).toEqual([
+      { requirementId: "ing:sale:mass", cents: 50 },
+      { requirementId: "ing:sale+sale-grosso:mass", cents: 50 },
+    ]);
+  });
+
+  it("a loose product gives the unknown need one selling unit, as on its own", () => {
+    const loose = product("sale", { value: "1", unit: "kg" }, { productId: "p-sfuso", increment: { value: "1", unit: "g" } });
+    const qb = line("sale", "sale", null, null, { lineId: "l-qb", position: 1, baseDimension: "mass" });
+    const known = line("sale o sale grosso", "sale", "300", "g", { lineId: "l-300", position: 2, acceptedIngredientIds: ["sale", "sale-grosso"] });
+    const res = computeQuote(
+      input({ products: [loose], observations: [observation(loose, 100)], recipes: [recipe([qb, known])], confirmations: [confirm("ing:sale:mass", null, "one_package")] }),
+    );
+    const full = res.purchaseLines.find((l) => l.metric === "full_purchase")!;
+    expect(full.purchased).toEqual({ value: "1300", unit: "g" });
+    expect(full.shares).toEqual([
+      { requirementId: "ing:sale:mass", cents: 100 },
+      { requirementId: "ing:sale+sale-grosso:mass", cents: 30 },
+    ]);
+  });
+
+  it("there and back through two words give the same quantity", () => {
+    const conversions = [
+      { ingredientId: "aglio", fromUnit: null, fromUnitText: "spicchio", toUnit: "g" as const, factor: "5", provenance: "t" },
+      { ingredientId: "aglio", fromUnit: null, fromUnitText: "foglia", toUnit: "g" as const, factor: "1", provenance: "t" },
+      { ingredientId: "aglio", fromUnit: null, fromUnitText: "foglia", toUnit: "piece" as const, factor: "0.5", provenance: "t" },
+      { ingredientId: "aglio", fromUnit: null, fromUnitText: "spicchio", toUnit: "piece" as const, factor: "0.1", provenance: "t" },
+    ];
+    const heads = convertBase(new D(100), "mass", "count", ["aglio"], conversions)!;
+    expect(convertBase(heads, "count", "mass", ["aglio"], conversions)!.toString()).toBe("100");
+  });
+});

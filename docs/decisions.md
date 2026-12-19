@@ -2131,11 +2131,14 @@ Le correzioni 1, 2, 5, 6 e 7 di `docs/algoritmi/spesa.md` A.10. Le 3 (preferenze
   massimo due conversioni registrate, anche attraverso una parola dell'alimento («spicchio»), e
   vale anche per i lotti della dispensa e per i formati dei prodotti (l'aglio in rete da 250 g
   copre un fabbisogno in teste). Cambia l'id di questi requisiti (`ing:patata:mass` invece di
-  `ing:patata:count`): una conferma data prima per uno di loro si richiede una volta.
+  `ing:patata:count`): una conferma data prima per uno di loro si richiede una volta, e una lista
+  già fatta con quella riga, al primo ricalcolo, la propone come riga nuova e mette la vecchia fra
+  le «non più necessarie» (con la sua spunta, se c'era).
   **Scostamento da A.3**: quando non c'è un percorso verso la dimensione dell'alimento, la riga
   non diventa «unità non convertibile» ma resta un requisito a sé nella sua dimensione, come
   prima, così un prodotto venduto in quella dimensione la copre ancora (si perderebbero prezzi che
-  oggi funzionano). Le conversioni non hanno ancora un segno «stima» nei dati
+  oggi funzionano). Fra due unità il percorso è uno solo, nei due sensi, così andata e ritorno
+  danno la stessa quantità. Le conversioni non hanno ancora un segno «stima» nei dati
   (`unit_conversions`): il requisito convertito non è ancora trattato come stima dal budget;
   arriva con il catalogo delle unità di `alimenti.md`.
 - **L'avanzo di «una confezione basta» è ignoto, non zero** (A.8). Nel preventivo e nella lista
@@ -2144,7 +2147,9 @@ Le correzioni 1, 2, 5, 6 e 7 di `docs/algoritmi/spesa.md` A.10. Le 3 (preferenze
   e altri fabbisogni noti, la confezione intera non conta più come fabbisogno: le confezioni le
   decidono i fabbisogni noti (almeno una), quindi non si compra più una confezione in più. Il
   fabbisogno della riga è la parte nota; il costo va ai fabbisogni noti per quello che usano e il
-  resto della confezione al fabbisogno ignoto.
+  resto della confezione al fabbisogno ignoto. Al fabbisogno ignoto resta sempre qualcosa: se
+  i fabbisogni noti riempiono le confezioni esattamente se ne compra una in più, e con un prodotto
+  sfuso si aggiunge un'unità di vendita, come quando è da solo.
 - **Prezzi pieni e sole offerte si leggono separati** (A.5). Ogni prezzo salvato può dire nella
   sua `provenance` `priceRole: "offer_only"`; senza la chiave è un prezzo pieno, come tutti quelli
   di oggi (manuali, demo, Open Prices, Esselunga). Il prezzo di un prodotto in un negozio, la

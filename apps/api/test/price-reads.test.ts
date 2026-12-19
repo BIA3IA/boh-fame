@@ -1,5 +1,5 @@
 import { DEMO_IDS, schema as s } from "@boh/db";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadMarket } from "../src/pricing/quote-service.ts";
 import { contextCoverage, latestObservations, loadContexts, loadVisibleContext, priceRoleIs } from "../src/pricing/visibility.ts";
@@ -25,7 +25,8 @@ async function pricedInAlfa() {
     .select()
     .from(s.priceObservations)
     .where(and(eq(s.priceObservations.contextId, DEMO_IDS.contextAlfa), priceRoleIs("full")))
-    .orderBy(s.priceObservations.productId)
+    // The latest full price of the first product, so `base` is what a read would pick.
+    .orderBy(s.priceObservations.productId, desc(s.priceObservations.observedAt))
     .limit(1);
   return row!;
 }

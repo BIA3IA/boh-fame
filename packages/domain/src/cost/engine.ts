@@ -220,6 +220,12 @@ interface ConversionPath {
  */
 function findConversionPath(from: UnitNode, to: UnitNode, ingredientIds: string[], conversions: EngineConversion[]): ConversionPath | null {
   if (from === to) return { rate: new D(1), conversions: [] };
+  // One path per pair of units, whatever the direction: there and back give the same
+  // quantity, so a pantry lot is never counted twice through two different words.
+  if (from > to) {
+    const back = findConversionPath(to, from, ingredientIds, conversions);
+    return back ? { rate: new D(1).div(back.rate), conversions: [...back.conversions].reverse() } : null;
+  }
   const edges = conversionEdges(ingredientIds, conversions);
   const direct = edges.find((e) => e.from === from && e.to === to);
   if (direct) return { rate: direct.rate, conversions: [direct.conversion] };
@@ -775,8 +781,15 @@ function purchaseMetric(
     const onePackage = needs.filter((n) => n === null).length;
     const unit: Candidate = { product, usableInReq: usable.value, priced };
     // «Una confezione basta» is not a whole package of need (spesa.md A.8): the known needs
-    // decide the packages, at least one; what is left over is unknown.
-    const pk = packagesFor(unit, onePackage > 0 && total.isZero() ? null : total);
+    // decide the packages, at least one; what is left over is unknown. Something must be
+    // left for the unknown need, though: when the known needs fill the packages exactly
+    // one more is bought, and a loose product adds one selling unit, as on its own.
+    let purchaseNeed: D | null = total;
+    if (onePackage > 0) {
+      if (total.isZero()) purchaseNeed = null;
+      else if (product.increment || total.mod(usable.value).isZero()) purchaseNeed = total.plus(usable.value);
+    }
+    const pk = packagesFor(unit, purchaseNeed);
     const leftover = onePackage > 0 ? null : pk.leftover;
     const indicative = isIndicative(product);
     const estimated = pk.exactCost.toDecimalPlaces(0, D.ROUND_HALF_UP).toNumber();
