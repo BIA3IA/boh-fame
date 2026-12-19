@@ -75,5 +75,7 @@ test("changing the servings keeps the page where it is", async ({ page }) => {
   expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThan(40);
   await page.getByLabel("Meno persone").click();
   await expect(page).not.toHaveURL(/dosi=/);
+  // The URL changes before React commits: wait for what the page renders.
+  await expect(page.getByText(/^Dosi adattate da/)).toBeHidden();
   expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThan(40);
 });
