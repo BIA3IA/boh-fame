@@ -62,6 +62,7 @@ export function SettingsPanel({ room }: { room: RoomView }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (save.isPending) return;
     setSaved("");
     const cents = budget.trim() ? parseEuroToCents(budget) : null;
     if (budget.trim() && cents === null) {
@@ -189,7 +190,8 @@ export function SettingsPanel({ room }: { room: RoomView }) {
           </p>
         ) : null}
         <div className={styles.inline}>
-          <Button type="submit" disabled={save.isPending}>
+          {/* aria-disabled, not disabled: the button keeps focus while the settings are saved. */}
+          <Button type="submit" aria-disabled={save.isPending || undefined}>
             {save.isPending ? "Salvo…" : "Salva"}
           </Button>
         </div>

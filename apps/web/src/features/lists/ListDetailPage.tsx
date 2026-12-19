@@ -169,7 +169,7 @@ function ListDetailPageContent() {
       checked={isChecked(i)}
       pending={i.id in queue}
       showRecipes={multi}
-      busy={(deleteItem.isPending && deleteItem.variables?.id === i.id)}
+      busy={deleteItem.isPending && deleteItem.variables?.id === i.id}
       onCheck={(v) => check(i, v)}
       onPatch={(patch) => patchItem.mutateAsync({ item: i, patch })}
       onDelete={i.origin === "manual" || i.state === "not_needed" ? () => deleteItem.mutate(i) : null}

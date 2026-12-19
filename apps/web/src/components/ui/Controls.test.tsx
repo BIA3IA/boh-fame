@@ -62,6 +62,31 @@ describe("Stepper", () => {
   });
 });
 
+describe("Stepper in a form", () => {
+  it("Enter on a value already in use submits the form; one still to clamp is fixed first", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <Harness min={1} max={5} initial={1} />
+      </form>,
+    );
+    const input = screen.getByLabelText("Quante persone?");
+    await user.clear(input);
+    await user.type(input, "3{Enter}");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("value")).toHaveTextContent("3");
+
+    await user.clear(input);
+    await user.type(input, "9{Enter}");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(input).toHaveValue("5");
+    // Untouched field: Enter submits as usual.
+    await user.keyboard("{Enter}");
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("Chip", () => {
   it("keeps focus while pending: aria-disabled, and the click is ignored", async () => {
     const user = userEvent.setup();

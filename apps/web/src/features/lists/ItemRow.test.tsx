@@ -83,6 +83,10 @@ describe("shopping list row edit", { timeout: 20_000 }, () => {
     expect(milkSave).toHaveAttribute("aria-disabled", "true");
     expect(milkSave).toHaveFocus();
     expect(breadSave).toBeEnabled();
+    // The saving row can't be removed or closed meanwhile: its answer is shown in it.
+    const milkForm = milkSave!.closest("form")!;
+    expect(within(milkForm).getByRole("button", { name: "Togli dalla lista" })).toBeDisabled();
+    expect(within(milkForm).getByRole("button", { name: "Annulla" })).toBeDisabled();
     expect(breadSave).not.toHaveAttribute("aria-disabled");
 
     await act(async () => patch.resolve(apiError(500, "INTERNAL", "Non siamo riusciti a salvare la riga.")));

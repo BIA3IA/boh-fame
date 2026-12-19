@@ -100,7 +100,10 @@ export function ItemRow({
             aria-expanded={editing}
             aria-controls={`${id}-edit`}
             aria-label={`Modifica ${item.name}`}
-            onClick={() => setEditing((v) => !v)}
+            onClick={() => {
+              setSaveError(null);
+              setEditing((v) => !v);
+            }}
           >
             ⋯
           </button>
@@ -142,11 +145,19 @@ export function ItemRow({
             <Button type="submit" disabled={busy || paidInvalid} aria-disabled={saving || undefined}>
               {saving ? "Salvo…" : "Salva"}
             </Button>
-            <Button variant="secondary" onClick={() => setEditing(false)}>
+            {/* While saving the form stays open, so its answer (or error) is seen here. */}
+            <Button
+              variant="secondary"
+              disabled={saving}
+              onClick={() => {
+                setSaveError(null);
+                setEditing(false);
+              }}
+            >
               Annulla
             </Button>
             {onDelete ? (
-              <Button variant="danger" onClick={onDelete} disabled={busy}>
+              <Button variant="danger" onClick={onDelete} disabled={busy || saving}>
                 Togli dalla lista
               </Button>
             ) : null}

@@ -222,7 +222,7 @@ function SettingsPanel({ house }: { house: HouseDetail }) {
   });
   const rename = (e: FormEvent) => {
     e.preventDefault();
-    if (name.trim() && name.trim() !== house.name) patch.mutate({ name: name.trim() });
+    if (!patch.isPending && name.trim() && name.trim() !== house.name) patch.mutate({ name: name.trim() });
   };
   return (
     <section className={styles.panel} aria-labelledby="settings">
@@ -236,7 +236,8 @@ function SettingsPanel({ house }: { house: HouseDetail }) {
           </label>
           <input id={nameId} className={f.input} value={name} maxLength={60} onChange={(e) => setDraft(e.target.value)} />
         </div>
-        <Button type="submit" variant="secondary" disabled={!name.trim() || name.trim() === house.name || patch.isPending}>
+        {/* aria-disabled, not disabled: once renamed the button keeps focus instead of dropping it. */}
+        <Button type="submit" variant="secondary" aria-disabled={!name.trim() || name.trim() === house.name || patch.isPending || undefined}>
           Rinomina
         </Button>
       </form>

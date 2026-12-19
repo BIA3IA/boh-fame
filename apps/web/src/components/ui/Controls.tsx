@@ -109,10 +109,11 @@ export function Stepper({
           }}
           onBlur={commit}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              commit();
-            }
+            if (e.key !== "Enter" || draft === null) return;
+            // A value already in use lets Enter submit the form around it; one still to clamp
+            // or put back is fixed first, so the form never sends what the field doesn't show.
+            if (draft !== String(value)) e.preventDefault();
+            commit();
           }}
         />
         <button type="button" className={styles.stepperButton} aria-label={`${label}: più`} onClick={() => onChange(clamp(value + 1))} disabled={value >= max}>

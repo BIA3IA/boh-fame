@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
-import { deferred, json, renderRoutes, stubApi } from "../../test-utils.tsx";
+import { apiError, deferred, json, renderRoutes, stubApi } from "../../test-utils.tsx";
 
 const PANTRY = "11111111-1111-4111-8111-111111111111";
 const HOUSE = "22222222-2222-4222-8222-222222222222";
@@ -112,6 +112,38 @@ describe("house pantry while it refreshes", { timeout: 20_000 }, () => {
     await act(() => client.refetchQueries({ queryKey: ["pantries", PANTRY] }));
     await waitFor(() => expect(screen.queryByText("zucchero")).toBeNull());
     expect(screen.getByLabelText("Nome")).toHaveValue("Dispensa nuova");
+  });
+});
+
+describe("house pantry: a conflict while editing", { timeout: 20_000 }, () => {
+  it("after «modificato in un'altra scheda» the form starts from the new version, and saving works", async () => {
+    const user = userEvent.setup();
+    const bodies: Array<{ expectedVersion: number; quantity: { value: string } | null }> = [];
+    const riso = LOTS[1]!;
+    const { setPantry } = renderPantry({
+      [`PATCH /pantries/${PANTRY}/lots/${riso.id}`]: (init) => {
+        const body = JSON.parse(String(init?.body)) as (typeof bodies)[number];
+        bodies.push(body);
+        if (body.expectedVersion !== 2) return apiError(409, "VERSION_CONFLICT", "Versione vecchia.");
+        return json(pantry({ version: 3, lots: LOTS.map((l) => (l.id === riso.id ? { ...l, version: 3, quantity: { value: body.quantity!.value, unit: "g" } } : l)) }));
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Modifica riso" }, LAZY));
+    // Meanwhile someone else sets riso to 300 g (version 2): the next read brings it.
+    setPantry(pantry({ lots: LOTS.map((l) => (l.id === riso.id ? { ...l, version: 2, quantity: { value: "300", unit: "g" } } : l)) }));
+    const amount = screen.getByLabelText("Quantità");
+    await user.clear(amount);
+    await user.type(amount, "750");
+    await user.click(screen.getByRole("button", { name: "Salva" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("modificato in un'altra scheda");
+    await waitFor(() => expect(screen.getByLabelText("Quantità")).toHaveValue("300"));
+
+    await user.clear(screen.getByLabelText("Quantità"));
+    await user.type(screen.getByLabelText("Quantità"), "750");
+    await user.click(screen.getByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(screen.queryByLabelText("Quantità")).toBeNull());
+    expect(bodies.map((b) => b.expectedVersion)).toEqual([1, 2]);
+    expect(screen.getByText("750 g")).toBeInTheDocument();
   });
 });
 

@@ -148,7 +148,8 @@ function Preview({ state, setPicks }: { state: FormState; setPicks: (p: Record<s
   for (const r of resolved.data?.items ?? []) known.current.set(key(r.name), r);
   const byName = known.current;
   if (lines.length === 0) return null;
-  const settled = resolved.isSuccess && !resolved.isPlaceholderData && !resolved.isFetching;
+  // Counted only once every line on screen has its answer (the names are debounced).
+  const settled = resolved.isSuccess && !resolved.isPlaceholderData && !resolved.isFetching && lines.every((l) => byName.has(key(l.name)));
   // Ambiguous without a choice, or not recognised.
   const toCheck = lines.filter((l) => {
     const r = byName.get(key(l.name));

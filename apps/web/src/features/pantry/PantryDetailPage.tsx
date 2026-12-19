@@ -197,7 +197,8 @@ const STATE_LABEL: Record<LotQuantityState, string> = {
 /**
  * One row. The edit form starts from the lot as it is when opened and keeps what you type while
  * the house pantry refreshes every 15 s; it saves against the version it opened with, so a
- * change made meanwhile by someone else is a conflict, not overwritten.
+ * change made meanwhile by someone else is a conflict, not overwritten. After a conflict the
+ * form shows the lot as it is now, ready to try again.
  */
 function LotRow({ pantryId, lot, onRemoved }: { pantryId: string; lot: PantryLot; onRemoved: () => void }) {
   const qc = useQueryClient();
@@ -207,14 +208,24 @@ function LotRow({ pantryId, lot, onRemoved }: { pantryId: string; lot: PantryLot
   const [unit, setUnit] = useState<Unit>("g");
   const [expiresOn, setExpiresOn] = useState("");
   const [baseVersion, setBaseVersion] = useState(lot.version);
+  const [reloadAfterConflict, setReloadAfterConflict] = useState(false);
+  const fillFrom = (l: PantryLot) => {
+    setMode(l.quantityState === "known" ? "known" : "present_unknown");
+    setAmount(l.quantity ? l.quantity.value.replace(".", ",") : "");
+    setUnit(l.quantity?.unit ?? "g");
+    setExpiresOn(l.expiresOn ?? "");
+    setBaseVersion(l.version);
+  };
   const startEditing = () => {
-    setMode(lot.quantityState === "known" ? "known" : "present_unknown");
-    setAmount(lot.quantity ? lot.quantity.value.replace(".", ",") : "");
-    setUnit(lot.quantity?.unit ?? "g");
-    setExpiresOn(lot.expiresOn ?? "");
-    setBaseVersion(lot.version);
+    fillFrom(lot);
     setEditing(true);
   };
+  // The reload after a conflict brought a newer version: the form starts again from it.
+  useEffect(() => {
+    if (!reloadAfterConflict || lot.version === baseVersion) return;
+    setReloadAfterConflict(false);
+    fillFrom(lot);
+  }, [reloadAfterConflict, lot, baseVersion]);
   const radioName = useId();
   const value = parseAmount(amount);
   const done = (data: PantryDetail) => {
@@ -233,7 +244,10 @@ function LotRow({ pantryId, lot, onRemoved }: { pantryId: string; lot: PantryLot
       setEditing(false);
     },
     onError: (err) => {
-      if (err instanceof ApiError && err.code === "VERSION_CONFLICT") void qc.invalidateQueries({ queryKey: queryKeys.pantry(pantryId) });
+      if (err instanceof ApiError && err.code === "VERSION_CONFLICT") {
+        setReloadAfterConflict(true);
+        void qc.invalidateQueries({ queryKey: queryKeys.pantry(pantryId) });
+      }
     },
   });
   const remove = useMutation({
@@ -363,7 +377,7 @@ function PantrySettings({ pantry }: { pantry: PantryDetail }) {
         className={f.form}
         onSubmit={(e) => {
           e.preventDefault();
-          if (name.trim() && name.trim() !== pantry.name) rename.mutate({ name: name.trim(), expectedVersion: pantry.version });
+          if (!rename.isPending && name.trim() && name.trim() !== pantry.name) rename.mutate({ name: name.trim(), expectedVersion: pantry.version });
         }}
       >
         <div className={f.field}>
@@ -372,7 +386,8 @@ function PantrySettings({ pantry }: { pantry: PantryDetail }) {
           </label>
           <input id={nameId} className={f.input} value={name} maxLength={80} onChange={(e) => setDraft(e.target.value)} />
         </div>
-        <Button type="submit" variant="secondary" disabled={rename.isPending}>
+        {/* aria-disabled, not disabled: the button keeps focus while the new name is saved. */}
+        <Button type="submit" variant="secondary" aria-disabled={rename.isPending || undefined}>
           Rinomina
         </Button>
       </form>
@@ -421,9 +436,12 @@ function PantryDetailPageContent() {
   const lotIds = pantry.data?.lots.map((l) => l.id).join(",");
   useEffect(() => {
     if (!afterRemove || lotIds === undefined || lotIds.split(",").includes(afterRemove.removed)) return;
+    setAfterRemove(null);
+    // Only when the focus went down with the row: if you moved on meanwhile, it stays with you.
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
     const next = afterRemove.next ? document.querySelector<HTMLElement>(`[data-lot="${afterRemove.next}"] button`) : null;
     (next ?? document.getElementById("lots-title"))?.focus();
-    setAfterRemove(null);
   }, [afterRemove, lotIds]);
   const removedFrom = (list: PantryLot[], i: number) => () => setAfterRemove({ removed: list[i]!.id, next: (list[i + 1] ?? list[i - 1])?.id ?? null });
 

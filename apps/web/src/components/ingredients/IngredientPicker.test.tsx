@@ -52,6 +52,12 @@ describe("IngredientPicker", () => {
     expect(onPick).not.toHaveBeenCalledWith(PASTA);
     expect(input).toHaveValue("pan");
     expect(input).toHaveAttribute("aria-busy", "true");
+    // Past the debounce the request for «pan» is in flight and «pasta» is still on screen
+    // (kept as placeholder): Enter still doesn't pick it.
+    await act(() => new Promise((r) => setTimeout(r, 300)));
+    expect(screen.getByRole("option", { name: "pasta" })).toBeInTheDocument();
+    await user.keyboard("{Enter}");
+    expect(onPick).not.toHaveBeenCalledWith(PASTA);
 
     await act(async () => held.resolve(json({ items: [PANE] })));
     await waitFor(() => expect(screen.queryByRole("option", { name: "pasta" })).toBeNull());

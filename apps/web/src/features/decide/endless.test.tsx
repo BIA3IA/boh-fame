@@ -131,8 +131,9 @@ describe("/scegli budget", () => {
     await user.type(field, "10");
     expect(screen.getByRole("button", { name: /^Budget: 10/ })).toBeInTheDocument();
 
-    await user.clear(field);
-    await user.type(field, "0");
+    // From «10» to «0» without passing through an empty field (that path already cleared it).
+    await user.type(field, "{Home}{Delete}");
+    expect(field).toHaveValue("0");
     expect(field).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText(/Il budget deve essere più di 0 €/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Budget: nessun limite" })).toBeInTheDocument();
