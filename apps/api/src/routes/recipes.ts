@@ -94,10 +94,11 @@ export const baseColumns = {
   sourceKey: s.recipeSources.key,
   sourceName: s.recipeSources.name,
   permissions: s.recipeSources.permissions,
+  /** An own recipe written from a bookmark cites its link (docs/algoritmi/import.md §3.3). */
+  citedUrl: sql<string | null>`${s.recipeVersions.provenance}->>'citedUrl'`,
 };
-export type BaseRow = {
-  [K in keyof typeof baseColumns]: (typeof baseColumns)[K]["_"]["data"] | ((typeof baseColumns)[K]["_"]["notNull"] extends true ? never : null);
-};
+type ColumnData<C> = C extends SQL<infer T> ? T : C extends { _: { data: infer D; notNull: infer N } } ? D | (N extends true ? never : null) : never;
+export type BaseRow = { [K in keyof typeof baseColumns]: ColumnData<(typeof baseColumns)[K]> };
 
 /** Trim the decimal tail Postgres numeric(20,6) adds: "4.000000" → "4". */
 function dec(v: string | null): string | null {
@@ -166,7 +167,7 @@ export function toSummary(r: BaseRow, x: PageExtras, principalId: string | null)
     status: r.status,
     isOwn,
     isFavorite: x.favorites.has(r.id),
-    attribution: { sourceKey: r.sourceKey, sourceName: r.sourceName, author: r.author, url: r.canonicalUrl },
+    attribution: { sourceKey: r.sourceKey, sourceName: r.sourceName, author: r.author, url: r.canonicalUrl ?? (r.sourceKey === "own" ? r.citedUrl : null) },
     // Third-party photos are linked only when the source allows it, never rehosted.
     imageUrl: isOwn || perms.publishImagesAllowed ? r.imageUrl : null,
     imageAlt: isOwn || perms.publishImagesAllowed ? r.imageAlt : null,
@@ -435,7 +436,7 @@ export const recipeRoutes = new Hono<AppEnv>()
   .post("/recipes", async (c) => {
     const session = requireAccount(c);
     const body = await jsonBody(c, CreateRecipeRequest);
-    const { visibility, ...input } = body;
+    const { visibility, bookmarkId, ...input } = body;
     const { db } = c.get("deps");
     const result = await withIdempotency(c, session.principalId, "recipes.create", body, async () => {
       const recipeId = await db.transaction(async (tx) => {
@@ -457,6 +458,16 @@ export const recipeRoutes = new Hono<AppEnv>()
             `Hai raggiunto il limite di ${RecipeLimits.privateRecipesPerPrincipal} ricette personali. Eliminane qualcuna per aggiungerne altre.`,
           );
         }
+        // «Scrivila tu» from a bookmark (docs/algoritmi/import.md §3.3): the recipe cites the link,
+        // and the bookmark is done. Only one's own bookmark; anything else is not found.
+        const [bookmark] = bookmarkId
+          ? await tx
+              .select({ id: s.recipeBookmarks.id, url: s.recipeBookmarks.url })
+              .from(s.recipeBookmarks)
+              .where(and(eq(s.recipeBookmarks.id, bookmarkId), eq(s.recipeBookmarks.ownerPrincipalId, session.principalId)))
+              .for("update")
+          : [];
+        if (bookmarkId && !bookmark) throw notFound();
         const [source] = await tx.select({ id: s.recipeSources.id }).from(s.recipeSources).where(eq(s.recipeSources.key, "own"));
         if (!source) throw new Error("Registro fonti mancante: esegui il seed");
         const [recipe] = await tx
@@ -469,8 +480,9 @@ export const recipeRoutes = new Hono<AppEnv>()
           input,
           principalId: session.principalId,
           publicRecipe: isPublicVisibility(visibility),
-          provenance: { kind: "manual" },
+          provenance: bookmark ? { kind: "manual", citedUrl: bookmark.url } : { kind: "manual" },
         });
+        if (bookmark) await tx.delete(s.recipeBookmarks).where(eq(s.recipeBookmarks.id, bookmark.id));
         return recipe!.id;
       });
       return { status: 201, body: (await loadDetail(db, recipeId, session.principalId))! };
@@ -509,13 +521,19 @@ export const recipeRoutes = new Hono<AppEnv>()
         .select({ max: sql<number>`coalesce(max(${s.recipeVersions.revision}), 0)::int` })
         .from(s.recipeVersions)
         .where(eq(s.recipeVersions.recipeId, id));
+      // A recipe written from a bookmark keeps citing its link in every revision.
+      const [cited] = await tx
+        .select({ url: sql<string | null>`${s.recipeVersions.provenance}->>'citedUrl'` })
+        .from(s.recipes)
+        .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+        .where(eq(s.recipes.id, id));
       await saveRecipeVersion(tx, {
         recipeId: id,
         revision: max + 1,
         input,
         principalId: session.principalId,
         publicRecipe: isPublicVisibility(visibility),
-        provenance: { kind: "manual" },
+        provenance: cited?.url ? { kind: "manual", citedUrl: cited.url } : { kind: "manual" },
       });
     });
     return c.json((await loadDetail(db, id, session.principalId))!, 201);
