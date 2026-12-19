@@ -14,6 +14,8 @@ import {
   loadContexts,
   loadVisibleContext,
   matchVisible,
+  observationVisible,
+  priceRoleIs,
   productVisible,
   toSalesContext,
   withPrices,
@@ -119,8 +121,12 @@ export const priceRoutes = new Hono<AppEnv>()
     if (q) filters.push(or(ilike(s.products.name, escapeLike(q)), ilike(s.products.brand, escapeLike(q)))!);
     if (!ingredientId && !q) {
       // Without a filter: only products that have a price here, so the list stays meaningful.
-      filters.push(sql`exists (select 1 from ${s.priceObservations} po where po.product_id = ${s.products.id} and po.context_id = ${contextId}
-        and (po.owner_principal_id is null or po.owner_principal_id = ${principalId}))`);
+      filters.push(sql`exists (select 1 from ${s.priceObservations} where ${and(
+        eq(s.priceObservations.productId, s.products.id),
+        eq(s.priceObservations.contextId, contextId),
+        observationVisible(principalId),
+        priceRoleIs("full"),
+      )})`);
     }
     const products = await db
       .select()

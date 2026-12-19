@@ -22,7 +22,7 @@ import type { QuoteRecipeInput as QuoteRecipeInputSchema } from "@boh/contracts"
 import type { Config } from "../config.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import { pantryVisible } from "../houses/access.ts";
-import { dec, latestObservations, loadVisibleContext, matchVisible, productVisible, type ContextRow } from "./visibility.ts";
+import { dec, latestObservations, loadVisibleContext, matchVisible, productVisible, providerReadable, type ContextRow } from "./visibility.ts";
 
 type Db = Database | Tx;
 type RecipeInput = z.output<typeof QuoteRecipeInputSchema>;
@@ -224,10 +224,13 @@ export async function loadMarket(db: Db, config: Config, ctx: ContextRow, princi
   for (const p of products) p.ingredientIds.sort();
 
   const providers = await db
-    .select({ id: s.priceProviders.id, key: s.priceProviders.key, policy: s.priceProviders.policy, isDemo: s.priceProviders.isDemo })
+    .select({ id: s.priceProviders.id, key: s.priceProviders.key, policy: s.priceProviders.policy, isDemo: s.priceProviders.isDemo, status: s.priceProviders.status })
     .from(s.priceProviders);
   const maxAge = new Map(providers.map((p) => [p.id, (p.policy as { freshnessMaxAgeHours?: number }).freshnessMaxAgeHours ?? config.PRICE_MAX_AGE_HOURS]));
   const demoProviders = new Set(providers.filter((p) => p.isDemo).map((p) => p.id));
+  const inactiveProviders = new Set(providers.filter((p) => !providerReadable(p.status)).map((p) => p.id));
+  // A store of a source that is not active is never priced (spesa.md §10), even when the caller already holds it.
+  if (ctx.ctx.providerId && inactiveProviders.has(ctx.ctx.providerId)) return { products, observations: [] as EngineObservation[], attributions: new Map<string, PriceAttribution>() };
   const latest = await latestObservations(db, ctx.ctx.id, products.map((p) => p.productId), principalId);
   const keys = new Map(providers.map((p) => [p.id, p.key]));
   const observations: EngineObservation[] = [];
@@ -235,6 +238,8 @@ export async function loadMarket(db: Db, config: Config, ctx: ContextRow, princi
   for (const o of latest.values()) {
     // Demo prices never enter a real quote, not even through a public context (AC-53).
     if (!demoContext && (o.sourceType === "demo" || (o.providerId && demoProviders.has(o.providerId)))) continue;
+    // latestObservations reads active sources only; checked again here, where prices enter a quote.
+    if (o.providerId && inactiveProviders.has(o.providerId)) continue;
     const credit = o.sourceType === "provider" && o.providerId ? attributionFor(keys.get(o.providerId)) : null;
     if (credit) attributions.set(o.id, credit);
     observations.push({

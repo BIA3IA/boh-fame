@@ -371,7 +371,8 @@ export const PurchaseLine = z.object({
   needed: Quantity,
   packages: z.int().positive(),
   purchased: Quantity,
-  leftover: Quantity,
+  /** null: not known, when part of the need is «una confezione basta» (spesa.md A.8). */
+  leftover: Quantity.nullable(),
   observationId: Id,
   observedAt: Timestamp,
   observedAtPrecision: ObservedAtPrecision,
