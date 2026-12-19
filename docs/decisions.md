@@ -2396,3 +2396,20 @@ righe, tutte in meglio (tabella nella PR). Scelte che il documento lasciava aper
 - **Cosa resta del §6.1** (quantità dopo il nome, «e mezzo» dopo il nome, «2/3 uova», parti,
   scopi, righe doppie, taglie) non è di questo passo: arriva con il corpus e l'abbinatore
   (passi 5 e 6).
+
+## I numeri delle foto nei passaggi (19/12/2026)
+
+Alcuni siti numerano le foto del procedimento e lasciano il numero nel testo del passaggio,
+dopo la parola che la foto mostra: «tritate finemente la cipolla 1 . Trasferitela…», «un filo
+d'olio 2 e lasciatela appassire». Importati così, sembravano quantità (segnalato dalla
+proprietaria con una schermata del risotto al pomodoro).
+
+- **Cosa conta come numero di foto** (`packages/domain/src/step-markers.ts`): un numero da solo
+  dopo una parola, seguito da punteggiatura, dalla fine del passaggio o da «e»/«ed»/«o»; letti
+  in ordine in tutto il procedimento devono contare 1, 2, 3… e devono essere almeno tre. I numeri
+  veri in mezzo («per circa 5 minuti», «2 uova») restano: sono seguiti da quello che contano.
+- **Importazioni nuove:** `buildDraft` li toglie prima della revisione.
+- **Ricette già salvate e bozze ancora da controllare:** li toglie il seed di produzione a ogni
+  avvio. Riscrive il testo dei passaggi di quella versione, senza crearne una nuova: è una
+  correzione dell'importazione, non una modifica di qualcuno. Una seconda volta non cambia
+  niente. Le bozze già salvate o scartate restano com'erano.

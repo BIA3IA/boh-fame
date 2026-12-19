@@ -10,7 +10,7 @@ import {
   type ReviewNote,
   type StepInput,
 } from "@boh/contracts";
-import { parseIngredientsText, parseIsoDurationMinutes, parseYield } from "@boh/domain";
+import { parseIngredientsText, parseIsoDurationMinutes, parseYield, stripStepPhotoMarkers } from "@boh/domain";
 import type { ExtractedRecipe } from "./jsonld.ts";
 import { CATEGORY_MAP, inferCategory, inferDifficulty, normalizeLabel } from "./tags.ts";
 
@@ -138,10 +138,12 @@ export function buildDraft(x: ExtractedRecipe, origin: DraftOrigin = JSONLD_ORIG
   if (x.ingredients.length > RecipeLimits.ingredientLines)
     notes.push({ field: "ingredients", level: "warning", message: `La pagina ha più di ${RecipeLimits.ingredientLines} ingredienti: abbiamo tenuto i primi.` });
 
-  // Steps: order and sections kept (AC-05).
-  const steps: StepInput[] = x.steps.slice(0, RecipeLimits.steps).map((s) => ({
+  // Steps: order and sections kept (AC-05). Photo numbers left in the text go (step-markers.ts).
+  const kept = x.steps.slice(0, RecipeLimits.steps);
+  const texts = stripStepPhotoMarkers(kept.map((s) => s.text));
+  const steps: StepInput[] = kept.map((s, i) => ({
     section: s.section ? clip(s.section, RecipeLimits.section) : null,
-    text: clip(s.text, RecipeLimits.stepText),
+    text: clip(texts[i]!, RecipeLimits.stepText),
     timerSeconds: null,
   }));
   resolutions.steps = { original: `${x.steps.length} passaggi`, method: origin.methods.steps, status: steps.length ? "confirmed" : "unresolved" };
