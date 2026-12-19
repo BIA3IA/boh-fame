@@ -2501,7 +2501,9 @@ proprietaria, 19/12/2026, si può cambiare.
     sul fuoco, in forno, a riposare, a lievitare, in frigo o se si aspetta («cuocete per 10
     minuti», «lasciate riposare 1 ora», «tostate il riso per circa 3 minuti mescolando», «dopo
     15 minuti»; anche «cuocete…; ci vorranno circa 15 minuti», dove la durata sta in una frase
-    a parte dopo il punto e virgola). Se prima non c'è niente, conta la parola dopo;
+    a parte dopo il punto e virgola). Se prima non c'è niente, conta la parola dopo; una durata
+    senza verbo suo segue quella prima nella stessa frase («infornate per 20 minuti e poi altri
+    10 minuti»). Si leggono anche le forme brevi dopo un numero: «10 min», «1 h», «10'»;
   - **non** la durata di un lavoro con le mani: «tritate in 2 minuti», «impastate per 10
     minuti», «montate per 5 minuti», «mescolate per 2 minuti». Il caso al limite del compito,
     «tritate in 2 minuti», è deciso così: chi trita non aspetta niente e guarda il mixer, non

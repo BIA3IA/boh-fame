@@ -29,11 +29,6 @@ export function recipeInput(recipe: RecipeDetail, target: string, choices: Ingre
   };
 }
 
-/**
- * "Crea la lista" / "Aggiungi a una lista" from a recipe (spec §4.3, §15.1).
- * Personal lists and favorites need an account: guests get one sign-in prompt
- * for both, in the same place.
- */
 interface Props {
   recipe: RecipeDetail;
   target: string;
@@ -46,6 +41,11 @@ interface Props {
   lead?: ReactNode;
 }
 
+/**
+ * "Crea la lista" / "Aggiungi a una lista" from a recipe (spec §4.3, §15.1).
+ * Personal lists and favorites need an account: guests get one sign-in prompt
+ * for both, in the same place.
+ */
 export function ListActions(props: Props) {
   const access = useAccess();
   if (access === "loading") return props.lead ? <div className={styles.listActions}><div className={styles.actionRow}>{props.lead}</div></div> : null;

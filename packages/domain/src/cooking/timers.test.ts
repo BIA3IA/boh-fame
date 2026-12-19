@@ -16,6 +16,8 @@ describe("explicit durations in steps (spec §16.1)", () => {
     expect(stepDurations("Cuocete finché è dorato.")).toEqual([]);
     expect(stepDurations("in forno a 180 °C in una tortiera da 24 cm")).toEqual([]);
     expect(stepDurations("negli ultimi minuti unite la fontina")).toEqual([]);
+    expect(stepDurations("a fuoco minimo, h di cottura, l'acqua")).toEqual([]);
+    expect(stepDurations("cuocete 10-15 min")).toEqual([{ seconds: 600, label: "10–15 min" }]);
   });
 
   it("offers a timer only for a wait, not for an action or a time that is not a wait", () => {
@@ -44,6 +46,20 @@ describe("explicit durations in steps (spec §16.1)", () => {
     expect(minutes("Rosolate la pancetta a fuoco medio per 4 minuti, finché è croccante.")).toEqual([4]);
     expect(minutes("Tostate per 2 minuti, poi dopo 15 minuti unite il sale")).toEqual([2, 15]);
     expect(minutes("Mescolate e lasciate cuocere per 5 minuti.")).toEqual([5]);
+    // Seen in the sample recipes and in the review of 19/12/2026.
+    expect(minutes("Sbollentatele 5 minuti in acqua salata.")).toEqual([5]);
+    expect(minutes("Fate insaporire cipolla, carota e sedano nell'olio per 5 minuti.")).toEqual([5]);
+    expect(minutes("Fate soffriggere la cipolla per 5 minuti.")).toEqual([5]);
+    expect(minutes("Fate saltare le verdure in padella per 5 minuti.")).toEqual([5]);
+    expect(minutes("Mettete a bagno i ceci per 12 ore.")).toEqual([720]);
+    expect(minutes("Unite i piselli e proseguite per 10 minuti.")).toEqual([10]);
+    expect(minutes("Fate raffreddare. Ci vorrà circa 1 ora.")).toEqual([60]);
+    expect(minutes("Infornate per 20 minuti e poi altri 10 minuti a 160 °C.")).toEqual([20, 10]);
+    expect(minutes("Cuocete per ca. 10 minuti.")).toEqual([10]);
+    // Short forms people write in their own recipes.
+    expect(minutes("Cuocete per 10 min.")).toEqual([10]);
+    expect(minutes("Infornate per 1 h.")).toEqual([60]);
+    expect(minutes("Lessate 8' in acqua bollente.")).toEqual([8]);
     // Hands-on actions: the minutes are how long you work, not a wait (decided 19/12/2026).
     expect(minutes("Tritate i pistacchi in 2 minuti con il mixer.")).toEqual([]);
     expect(minutes("Impastate per 10 minuti finché l'impasto è liscio ed elastico.")).toEqual([]);

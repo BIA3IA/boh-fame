@@ -210,6 +210,15 @@ progress {
   transition-timing-function: var(--ease-out);
 }
 
+/* Safari draws its own marker whatever the summary's display: one arrow is enough. */
+summary:has(> .disclosure-chevron) {
+  list-style: none;
+}
+
+summary:has(> .disclosure-chevron)::-webkit-details-marker {
+  display: none;
+}
+
 details[open] > summary > .disclosure-chevron {
   transform: rotate(180deg);
 }

@@ -514,7 +514,8 @@
   font-weight: 650;
   color: var(--primary);
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 /* A line to choose (alternative, optional): the whole row is the label, the box sits in the
@@ -582,6 +583,10 @@
 
 .roundBtn:hover {
   border-color: var(--primary);
+}
+
+.roundBtn:active {
+  background: var(--primary-soft);
 }
 
 .roundBtn[aria-pressed="true"] {

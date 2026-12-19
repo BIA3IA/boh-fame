@@ -64,6 +64,11 @@
   margin: 0;
 }
 
+.budget > summary:hover,
+.more > summary:hover {
+  color: var(--text);
+}
+
 .budget > summary {
   min-height: var(--tap);
   display: flex;

@@ -554,7 +554,8 @@
   gap: var(--space-3);
 }
 
-.listActions > :global(p) {
+.listActions > :global(p),
+.listActions > section {
   margin: 0;
 }
 

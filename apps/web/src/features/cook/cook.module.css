@@ -540,6 +540,10 @@
   border: 1px solid var(--border);
 }
 
+.ingredients summary:hover {
+  color: var(--primary);
+}
+
 .ingredients summary {
   min-height: var(--tap);
   display: flex;
