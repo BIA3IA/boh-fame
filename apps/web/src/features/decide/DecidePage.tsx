@@ -98,10 +98,15 @@ function Relaxations({ ctx, presets, update, setPresets }: {
   }
   return (
     <Empty title="Nessuna ricetta rispetta tutti i vincoli" art="search">
-      {/* «I mean,» as on «Com'è andata?»: the app hands the choice back (issue #35). */}
-      <p>
-        <Phrase text="I mean, scegli tu cosa cambiare:" /> i filtri non li allarghiamo da soli.
-      </p>
+      {/* «I mean,» as on «Com'è andata?»: the app hands the choice back (issue #35), only when
+          there is something to choose; the colon leads into the buttons. */}
+      {options.length > 0 ? (
+        <p>
+          I filtri non li allarghiamo da soli. <Phrase text="I mean, scegli tu cosa cambiare:" />
+        </p>
+      ) : (
+        <p>I filtri non li allarghiamo da soli, e qui non c'è un limite da togliere.</p>
+      )}
       {options.length > 0 ? (
         <div className={styles.relax}>
           {options.map((o) => (

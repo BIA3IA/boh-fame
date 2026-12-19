@@ -294,6 +294,14 @@
   text-align: center;
 }
 
+/* Where «Boh, dispensa» wraps, every label keeps two lines of room, so the four icons stay
+   on one line instead of the wrapped one sitting higher than the others. */
+@media (max-width: 349px) {
+  .bottomLabel {
+    min-height: 2.4em;
+  }
+}
+
 .bottomLink[aria-current="page"] {
   color: var(--text);
 }

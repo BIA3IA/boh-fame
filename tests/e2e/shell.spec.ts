@@ -44,7 +44,12 @@ test.describe("phone bottom bar with «Boh,» (issue #35)", () => {
         links.map((a) => {
           const r = a.getBoundingClientRect();
           const label = a.lastElementChild as HTMLElement;
-          return { w: r.width, h: r.height, clipped: label.scrollWidth > label.clientWidth + 1, lines: Math.round(label.getBoundingClientRect().height / parseFloat(getComputedStyle(label).lineHeight)) };
+          const l = label.getBoundingClientRect();
+          const icon = (a.firstElementChild as HTMLElement).getBoundingClientRect();
+          // The label box grows with its text: overflowing means leaving its own quarter.
+          const clipped = l.left < r.left - 0.5 || l.right > r.right + 0.5;
+          const lines = Math.round(label.scrollHeight / parseFloat(getComputedStyle(label).lineHeight));
+          return { w: r.width, h: r.height, clipped, lines, iconTop: icon.top };
         }),
       );
       expect(boxes).toHaveLength(4);
@@ -55,6 +60,8 @@ test.describe("phone bottom bar with «Boh,» (issue #35)", () => {
         // From 360 px up every label is one line; narrower, «Boh,» may wrap above the word.
         if (width >= 360) expect(b.lines).toBe(1);
       }
+      // The icons stay on one line even where a label wraps.
+      expect(new Set(boxes.map((b) => Math.round(b.iconTop))).size).toBe(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     });
   }

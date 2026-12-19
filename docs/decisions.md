@@ -2501,13 +2501,15 @@ proprietaria»). La regola su dove vanno e dove no è in `docs/design.md`.
   pulsante a contorno, con l'icona del dado.
 - **«Non lo so, riempila tu»** (era «Riempila con qualcosa che potrebbe piacermi»), sulla ruota.
   Stesso gesto, stessa frase: «Non lo so,» segna sempre l'azione che fa scegliere all'app. Che
-  le idee vengano dai tuoi gusti lo dice già la riga sotto il pulsante («Come «Sorprendimi»: più
-  spesso quello che ti è piaciuto…»), e l'etichetta più corta sta su una riga anche sul
-  telefono.
-- **«I mean, scegli tu cosa cambiare: i filtri non li allarghiamo da soli.»** (era «Non
+  le idee vengano dai tuoi gusti lo dice già la nota sotto il pulsante («Come «Non lo so,
+  sorprendimi»: più spesso quello che ti è piaciuto…»), e l'etichetta più corta sta su una riga
+  anche sul telefono.
+- **«I filtri non li allarghiamo da soli. I mean, scegli tu cosa cambiare:»** (era «Non
   allarghiamo i filtri da soli. Se vuoi, scegli tu cosa cambiare:») nello stato vuoto «Nessuna
-  ricetta rispetta tutti i vincoli». È il contrario del «Non lo so»: l'app non può decidere e
-  ridà la scelta a te, come «I mean, dicci tu.» in «Com'è andata?».
+  ricetta rispetta tutti i vincoli», seguito dai pulsanti per togliere un limite. È il contrario
+  del «Non lo so»: l'app non può decidere e ridà la scelta a te, come «I mean, dicci tu.» in
+  «Com'è andata?». Quando non c'è un limite da togliere (resta solo «Sfoglia tutto il
+  catalogo») la frase non c'è: non c'è niente da scegliere.
 - **Una per schermata.** «Non lo so, sorprendimi» compare solo quando ci sono proposte, «I
   mean, scegli tu…» solo quando non ce ne sono: in «Boh, scegli tu» non si vedono mai insieme.
 - **Dove no.** Nel menu no: ogni riga comincia già con «Boh,», e una seconda parola colorata
@@ -2522,7 +2524,8 @@ proprietaria»). La regola su dove vanno e dove no è in `docs/design.md`.
   titoli) a 12 px: «Boh, dispensa» è 77 px, e ci stanno tutte su una riga da 360 px in su. Le
   quattro colonne restano uguali (`minmax(0, 1fr)`) e le aree da toccare restano 56 px di altezza
   e almeno 76 di larghezza. Sotto i 350 px (i telefoni da 320) «Boh,» va a capo sopra la parola
-  invece di far scorrere la pagina di lato. Provata e scartata: «Boh,» piccolo su una riga sua
+  invece di far scorrere la pagina di lato; lì ogni etichetta tiene lo spazio di due righe, così
+  le quattro icone restano allineate. Provata e scartata: «Boh,» piccolo su una riga sua
   sopra l'etichetta, che faceva tre piani per voce (icona, «Boh,», parola) e staccava la
   virgola.
 - **Accessibilità.** Le frasi sono testo normale dentro il pulsante, quindi il nome letto è la
@@ -2531,4 +2534,7 @@ proprietaria»). La regola su dove vanno e dove no è in `docs/design.md`.
   pulsante `inline-flex` con lo spazio tra i figli, «so» e la virgola si sarebbero staccati. Il
   melanzana sul fondo dei pulsanti al passaggio del mouse (`--primary-soft`) è nei test di
   contrasto (`styles/contrast.test.ts`); la virgola zucca lì scende a 4,1:1 nel tema chiaro, e
-  allora, solo al passaggio del mouse, prende il colore del testo del pulsante.
+  allora, solo al passaggio del mouse (non dopo un tocco sul telefono), prende il colore del
+  testo del pulsante. Le note della ruota che rimandano a «Sorprendimi» ora lo chiamano «Non lo so,
+  sorprendimi»; il titolo «Sorprendimi non ha niente da proporti» resta, perché lì è il nome
+  della funzione.

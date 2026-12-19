@@ -98,7 +98,7 @@ Cosa funziona oggi (M0–M6):
   comprare, nessuno obbligatorio e ricordati nel browser. Tre proposte con le ragioni prese dai
   dati («Hai già 4 ingredienti su 5», «25 minuti totali», «Rientra nel budget stimato») e la spesa
   mancante etichettata; preset combinabili «Svuota frigo», «Zero sbatti», «Ho un budget»,
-  «Veloce»; «Altre idee» e «Sorprendimi» che non finiscono mai (finito il giro ne comincia
+  «Veloce»; «Altre idee» e «Non lo so, sorprendimi» che non finiscono mai (finito il giro ne comincia
   un altro) e, per chi ha un account, un «Sorprendimi» che tiene conto di cosa ti è piaciuto, dei
   preferiti e di cosa hai mangiato negli ultimi giorni; risultati
   indicativi in un blocco separato con cosa non si può verificare; nessun allargamento automatico
@@ -124,7 +124,7 @@ Cosa funziona oggi (M0–M6):
   proposte in «Boh, scegli tu», nelle stanze e nella ruota; nel catalogo e nella ricetta hanno
   il badge «Contiene: …» o «Da controllare» quando i dati non bastano.
 - **Boh, sceglie la ruota** (`/ruota`, anche da ospite): una ruota tutta tua, con idee scritte a
-  mano (fino a 12, salvate nel browser) e «Riempila con qualcosa che potrebbe piacermi», con lo
+  mano (fino a 12, salvate nel browser) e «Non lo so, riempila tu», con lo
   stesso modo di consigliare di Sorprendimi: tipi di piatto diversi e, con un account, più spesso
   quello che ti è piaciuto e i preferiti, mai «Non rifarei» o allergie; i piatti appena cucinati
   solo se le altre idee non bastano.
