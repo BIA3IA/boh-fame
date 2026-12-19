@@ -323,9 +323,9 @@ export const ingredients = pgTable("ingredients", {
   // writes the new states yet (step 9), and the code that reads them comes one release earlier.
   /** «uova» for «uovo», to write «2 uova» when scaling (§4.2). null = same as the name, or not written yet. */
   pluralName: text("plural_name"),
-  /** Family (§3.2): «latte intero» → «latte». A tree, never a cycle (the seed checks). */
+  /** Family (§3.2): «latte intero» → «latte». A tree, never a cycle: the seed will check it (§10 step 7). */
   parentId: uuid("parent_id").references((): AnyPgColumn => ingredients.id),
-  /** A line on the parent accepts this child: only without extra allergens, set by the seed (§3.2). */
+  /** A line on the parent accepts this child: only without extra allergens, the seed will set it (§3.2, §10 step 7). */
   acceptedByParent: boolean("accepted_by_parent").notNull().default(false),
   /** Where it is bought (§7.3). null = not written yet: the shopping list still uses the map in the code. */
   department: department("department"),
@@ -342,7 +342,7 @@ export const ingredients = pgTable("ingredients", {
   status: ingredientStatus("status").notNull().default("approved"),
   /** null = public catalogue. A private ingredient is visible only to its owner (§3.4). */
   ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
-  /** Set when merged (§3.6): readers follow it. Never itself, never a chain. */
+  /** Set when merged (§3.6): readers follow it. Never itself (a check); never a chain, which the merge code will ensure (§10 step 9). */
   mergedIntoId: uuid("merged_into_id").references((): AnyPgColumn => ingredients.id),
   /** Where its aliases came from, e.g. {"wikidata": "Q…"} (§3.1). */
   externalRefs: jsonb("external_refs").notNull().default(sql`'{}'::jsonb`),

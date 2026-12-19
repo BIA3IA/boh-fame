@@ -205,7 +205,7 @@ Oggi il seed aggiunge e non toglie mai. Per poter correggere un sinonimo sbaglia
 
 - ogni sinonimo pubblico ha una **provenienza**: `seed`, `operatore`, `utente`, `wikidata`
   (4.3);
-- una migrazione segna `seed` i sinonimi pubblici che oggi sono nel file;
+- una migrazione segna `seed` i sinonimi pubblici che oggi sono nel file (in pratica tutti i pubblici, perché finora li scrive solo il seed: `docs/decisions.md`, «Catalogo, passo 1»);
 - il seed **cancella i sinonimi pubblici `seed` che non sono più nel file**. Non tocca quelli
   dell'operatrice né quelli privati.
 
@@ -726,7 +726,7 @@ sa già ignorare un alimento privato e seguire un rimando.
 | 1 | Colonne nuove sugli alimenti: plurale, genitore, accettato dal genitore, reparto, base, durata, vegetariano, vegano, stato (default approvato), proprietario, rimando, riferimenti esterni. Un vincolo impedisce il rimando a se stessi | `ingredients` |
 | 1 | `kind` e `source` sui sinonimi; i sinonimi del file del seed diventano `seed` | `ingredient_aliases` |
 | 1 | Tre reparti nuovi nell'enum: `pane_forno`, `bevande`, `spezie_condimenti` (decisione 6). Aggiungere un valore all'enum non rompe la versione precedente finché nessuno lo scrive | enum `department` |
-| 1 | La taglia sulle conversioni, dentro la chiave unica | `unit_conversions` |
+| 1 | La taglia sulle conversioni, dentro la chiave unica. La chiave vecchia resta fino al passo 7, per il ritorno indietro (`docs/decisions.md`, «Catalogo, passo 1») | `unit_conversions` |
 | 1 | Metodo e versione dell'abbinatore sulle righe; una tabella per le correzioni personali sulle ricette di altri (3.4) | `recipe_ingredients`, nuova |
 | 2 | Il codice **legge** stato, proprietario e rimando (rilascio N) | API, motore |
 | 3 | Reparti dal codice al seed; `departmentOf` legge il database, con la mappa come riserva per un rilascio, poi la mappa sparisce | seed, `lists/departments.ts` |

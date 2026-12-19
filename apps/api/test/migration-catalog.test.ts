@@ -127,7 +127,7 @@ describe("migration 0015: catalogue columns", () => {
       values (${olio!.id}, 'cucchiaio', 'ml', '11', 'stima editoriale')
       on conflict (ingredient_id, from_unit, from_unit_text, to_unit) do update set factor = excluded.factor`;
     expect(res.count).toBe(1);
-    // The previous release writes aliases without a source, and new department values are not in its contracts.
+    // The previous release writes aliases without a source.
     await db`insert into ingredient_aliases (alias_normalized, ingredient_id) values ('olio evo', ${olio!.id}) on conflict do nothing`;
     expect(await db`select source from ingredient_aliases where alias_normalized = 'olio evo'`).toEqual([{ source: null }]);
     expect(await db`select factor from unit_conversions`).toEqual([{ factor: "11.000000" }]);
