@@ -74,7 +74,7 @@ Cosa funziona oggi (M0–M6):
   riga incollata, anche le ripetute e quelle che non sono link (l'API accetta anche la selezione
   consigliata di 41 classici di GialloZafferano, che la pagina non offre più). Sotto, gli import
   ancora da finire e le card delle ultime 3 ricette importate, con «Vedi
-  tutte». Le pagine si leggono in background (dati strutturati JSON-LD), con avanzamento, stati
+  tutte». Le pagine si leggono in background (dati strutturati JSON-LD, poi microdata), con avanzamento, stati
   in italiano semplice, nuovo tentativo e stop. Ogni ricetta arriva come bozza da controllare
   (`/importazioni/:id`), con note su cosa non è stato letto con certezza; si salva solo con una
   categoria (proposta quando si deduce, altrimenti la scegli con un tocco); salvata, va nel catalogo
@@ -83,6 +83,12 @@ Cosa funziona oggi (M0–M6):
   d'origine, solo linkate. Una pagina già nel catalogo non si importa di nuovo: «C'è già: apri la
   ricetta» (o «Già nel catalogo» in un lotto). Chi reimporta una propria ricetta la cui fonte è
   cambiata ne ottiene una nuova versione.
+- **Segnalibri**: quando una pagina non ha una ricetta leggibile ma solo titolo e foto, o il sito
+  non è tra quelli che leggiamo, la riga del resoconto offre «Salva come segnalibro» (con il
+  titolo trovato, o scritto da te; il sito che non leggiamo non si apre mai) e «Scrivila tu». I
+  segnalibri sono privati, in «Da completare» tra le tue ricette (`/ricette?mie=1`), fuori da
+  catalogo, consigli e ruota; «Scrivila tu» apre il modulo con titolo e link, e la ricetta salvata
+  cita il link.
 - **Accesso con PocketID** (facoltativo, vedi sotto): da Impostazioni, dal menu dell'omino in alto a destra o dal
   pannello delle parti riservate. Chi era ospite diventa un account e ritrova tutto, anche
   quello salvato prima che servisse l'account; se l'account esisteva già, i dati dell'ospite vi

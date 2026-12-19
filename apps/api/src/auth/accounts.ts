@@ -159,6 +159,10 @@ export async function mergePrincipalInto(tx: Tx, guestId: string, accountId: str
     delete from recipe_ingredient_corrections g where g.principal_id = ${guestId}
       and exists (select 1 from recipe_ingredient_corrections x where x.principal_id = ${accountId}
         and x.recipe_ingredient_id = g.recipe_ingredient_id)`);
+  // Same link saved as a bookmark on both sides (one per link and owner): the account's stays.
+  await tx.execute(sql`
+    delete from recipe_bookmarks g where g.owner_principal_id = ${guestId}
+      and exists (select 1 from recipe_bookmarks x where x.owner_principal_id = ${accountId} and x.url = g.url)`);
   // Same product matched to the same ingredient on both sides: the account's match wins.
   await tx.execute(sql`
     delete from product_matches g where g.owner_principal_id = ${guestId}

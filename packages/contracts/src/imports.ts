@@ -43,6 +43,7 @@ export const ImportItem = z.object({
    * DUPLICATE_RECIPE (already in the catalog, public: recipeId links to it) or
    * DUPLICATE_IN_BATCH (the same link earlier in the paste: one item per pasted line,
    * docs/algoritmi/import.md §4.1). Failed lines that are not links: VALIDATION_FAILED.
+   * A page with only a title and an image: failed with TITLE_ONLY (§3.1), `title` is the one found.
    */
   errorCode: ErrorCode.nullable(),
   /** Plain Italian, never technical (spec §5.6). */
@@ -57,6 +58,10 @@ export const ImportItem = z.object({
   recipeId: Id.nullable(),
   /** The import updates a recipe you already have: saving creates a new revision. */
   updatesExisting: z.boolean(),
+  /** The bookmark saved from this row, or for the same link (docs/algoritmi/import.md §3.3). */
+  bookmarkId: Id.nullable(),
+  /** That bookmark's title, as saved (a site we do not read has no title of its own). */
+  bookmarkTitle: z.string().nullable(),
   updatedAt: Timestamp,
 });
 export type ImportItem = z.infer<typeof ImportItem>;
