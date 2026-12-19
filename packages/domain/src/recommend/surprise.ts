@@ -5,6 +5,12 @@ import { drawOrder, hash, rng, takeEndless, type ProposalHistory, type RoundResu
  * guests' uniform draw), never forever out of ideas. Variety by category comes after the
  * constraints: it only reorders compatible candidates, it never brings in one that failed a
  * filter or the budget. Candidates with weight 0 («non rifarei») are left out entirely.
+ *
+ * `queued` (what was just cooked, `gate`) is not part of the rounds: it only completes a page
+ * when the round's pool, fresh and seen ones together, has fewer than `count` candidates
+ * (docs/algoritmi/consigli.md §5.1, decision 3; appendix A.3 step 6). It never comes back at the
+ * end of each round as "the last one left". When it does complete pages, it has rounds of its
+ * own: two pages in a row are never identical if the queue has another recipe.
  */
 export function pickSurprise<T extends SurpriseCandidate>(
   candidates: readonly T[],
@@ -12,8 +18,16 @@ export function pickSurprise<T extends SurpriseCandidate>(
   history: ProposalHistory,
   count: number,
   weightOf: (c: T) => number = () => 1,
+  queued: readonly T[] = [],
 ): RoundResult<T> {
   const pool = candidates.filter((c) => weightOf(c) > 0);
   const random = rng(hash(`${seed}:${[...history.exclude].sort().join(",")}:${[...history.onScreen].sort().join(",")}`));
-  return takeEndless(pool, history, count, (items, n, before) => drawOrder(items, n, random, weightOf, before));
+  const order = (items: T[], n: number, before: readonly T[]) => drawOrder(items, n, random, weightOf, before);
+  const round = takeEndless(pool, history, count, order);
+  const later = pool.length < count ? queued.filter((c) => weightOf(c) > 0) : [];
+  if (later.length === 0) return round;
+  // The round's pool is all on the page; the queue fills the rest and goes round on its own,
+  // with the same history, so the page still changes by at least one card whenever it can.
+  const tail = takeEndless(later, history, count - round.picked.length, (items, n, before) => order(items, n, [...round.picked, ...before]));
+  return { picked: [...round.picked, ...tail.picked], newRound: round.newRound || tail.newRound, poolSize: pool.length + later.length };
 }

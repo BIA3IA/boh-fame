@@ -24,10 +24,28 @@ describe("planWheelFill (Sorprendimi's recommender on the wheel)", () => {
     expect(ids(out).sort()).toEqual(["fine", "ok"]);
   });
 
-  it("leaves out what was cooked today or in the two days before", () => {
+  it("queues what was cooked today or in the two days before: only for the places left, after the others", () => {
     const taste = tasteProfile([cooked("yesterday", 1, "again"), cooked("two-days", 2), cooked("three-days", 3), cooked("last-week", 7, "again")], [], NOW);
     const pool = ["yesterday", "two-days", "three-days", "last-week"].map((id) => cand(id));
-    expect(ids(planWheelFill(pool, 4, "s", { taste })).sort()).toEqual(["last-week", "three-days"]);
+    for (let i = 0; i < 50; i++) {
+      // Enough fresh ones for the wheel: the queued never come out.
+      expect(ids(planWheelFill(pool, 2, `s${i}`, { taste })).sort()).toEqual(["last-week", "three-days"]);
+      // Not enough: they fill the places left, after the fresh ones, and say no praise.
+      const out = planWheelFill(pool, 4, `s${i}`, { taste });
+      expect(ids(out).slice(0, 2).sort()).toEqual(["last-week", "three-days"]);
+      expect(ids(out).slice(2).sort()).toEqual(["two-days", "yesterday"]);
+      expect(out.find((p) => p.candidate.id === "yesterday")!.reason).toBeNull();
+    }
+  });
+
+  it("queued safe ones come before the ones to check; just cooked ones to check come last", () => {
+    const taste = tasteProfile([cooked("recent-safe", 0), cooked("recent-check", 1)], [], NOW);
+    const pool = [cand("recent-check", { dietary: "unverified" }), cand("check", { dietary: "unverified" }), cand("recent-safe"), cand("fresh")];
+    for (let i = 0; i < 20; i++) {
+      const out = planWheelFill(pool, 4, `q${i}`, { taste });
+      expect(ids(out)).toEqual(["fresh", "recent-safe", "check", "recent-check"]);
+      expect(out.map((p) => p.toCheck)).toEqual([false, false, true, true]);
+    }
   });
 
   it("puts the ones to check after every safe one, flagged", () => {
