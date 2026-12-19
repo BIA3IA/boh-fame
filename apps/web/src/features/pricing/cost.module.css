@@ -68,6 +68,8 @@
   min-height: var(--tap);
   display: flex;
   align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
   cursor: pointer;
   font-weight: 650;
   color: var(--primary);
@@ -79,14 +81,12 @@
   gap: var(--space-2);
 }
 
+/* No dashed frame (docs/design.md, rule 15): what to do, and the action. */
 .emptyState {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-3);
-  padding: var(--space-4);
-  border-radius: var(--radius-m);
-  border: 1px dashed var(--border);
 }
 
 .emptyState p {
@@ -238,6 +238,8 @@
   min-height: var(--tap);
   display: flex;
   align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
   cursor: pointer;
   font-weight: 700;
   color: var(--primary);

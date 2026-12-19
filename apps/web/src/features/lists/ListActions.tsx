@@ -1,6 +1,6 @@
 import type { QuoteRecipeInput, RecipeDetail, ShoppingList } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Select } from "../../components/ui/Select.tsx";
@@ -34,21 +34,36 @@ export function recipeInput(recipe: RecipeDetail, target: string, choices: Ingre
  * Personal lists and favorites need an account: guests get one sign-in prompt
  * for both, in the same place.
  */
-export function ListActions(props: { recipe: RecipeDetail; target: string; choices: IngredientChoices; quiet?: boolean }) {
+interface Props {
+  recipe: RecipeDetail;
+  target: string;
+  choices: IngredientChoices;
+  /**
+   * The page's main action (the recipe page's «Cucina passo passo»), first in the row of
+   * buttons: then the list buttons are outlines of the same height, and «Per chi è la lista»
+   * sits on its own line above the whole row, in the order it is read.
+   */
+  lead?: ReactNode;
+}
+
+export function ListActions(props: Props) {
   const access = useAccess();
-  if (access === "loading") return null;
+  if (access === "loading") return props.lead ? <div className={styles.listActions}><div className={styles.actionRow}>{props.lead}</div></div> : null;
   if (access === "visitor") {
     return (
-      <SignInPanel title="Lista della spesa e preferiti" compact>
-        Con un account fai la lista della spesa di questa ricetta, con quello che manca in dispensa, e la salvi tra i preferiti.
-      </SignInPanel>
+      <div className={styles.listActions}>
+        {props.lead ? <div className={styles.actionRow}>{props.lead}</div> : null}
+        <SignInPanel title="Lista della spesa e preferiti" compact>
+          Con un account fai la lista della spesa di questa ricetta, con quello che manca in dispensa, e la salvi tra i preferiti.
+        </SignInPanel>
+      </div>
     );
   }
   return <AccountListActions {...props} />;
 }
 
-/** `quiet`: next to another main action (the recipe page's «Cucina passo passo»), the list is an outline button. */
-function AccountListActions({ recipe, target, choices, quiet = false }: { recipe: RecipeDetail; target: string; choices: IngredientChoices; quiet?: boolean }) {
+function AccountListActions({ recipe, target, choices, lead }: Props) {
+  const quiet = lead !== undefined;
   const qc = useQueryClient();
   const navigate = useNavigate();
   const places = useResolvedPlaces();
@@ -113,6 +128,8 @@ function AccountListActions({ recipe, target, choices, quiet = false }: { recipe
           options={[{ value: "", label: "Per me" }, ...myHouses.map((h) => ({ value: h.id, label: `Per ${h.name}` }))]}
         />
       ) : null}
+      <div className={styles.actionRow}>
+      {lead}
       <Button variant={quiet ? "secondary" : "primary"} size={quiet ? "large" : "normal"} onClick={() => create.mutate()} disabled={create.isPending || !recipe.capabilities.canEstimateCost}>
         {create.isPending ? "Creo la lista…" : "Crea la lista della spesa"}
       </Button>
@@ -128,12 +145,13 @@ function AccountListActions({ recipe, target, choices, quiet = false }: { recipe
             <Select
               label="Lista a cui aggiungere la ricetta"
               labelHidden
+              className={quiet ? styles.pickLarge : undefined}
               value={listId}
               onChange={setListId}
               autoFocus
               options={[{ value: "", label: "Scegli una lista…" }, ...active.map((l) => ({ value: l.id, label: l.name }))]}
             />
-            <Button type="submit" variant="secondary" disabled={!listId}>
+            <Button type="submit" variant="secondary" size={quiet ? "large" : "normal"} disabled={!listId}>
               Aggiungi
             </Button>
           </form>
@@ -143,6 +161,7 @@ function AccountListActions({ recipe, target, choices, quiet = false }: { recipe
           </Button>
         )
       ) : null}
+      </div>
       {!recipe.capabilities.canEstimateCost ? <p className={f.hint}>Servono ingredienti strutturati per fare una lista.</p> : null}
       {!places.salesContextId && recipe.capabilities.canEstimateCost ? (
         <p className={f.hint}>Senza negozio la lista avrà le quantità ma non i prezzi.</p>

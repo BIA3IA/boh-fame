@@ -86,6 +86,9 @@ export function Times({ r }: { r: RecipeDetail }) {
 
 function Scaler({ r, target, setTarget }: { r: RecipeDetail; target: string; setTarget: (v: string) => void }) {
   const inputId = useId();
+  // What is being typed: free while typing (empty included, so a phone can clear it), clamped
+  // and applied on Enter or when the field is left. «−» and «+» apply at once.
+  const [draft, setDraft] = useState<string | null>(null);
   if (!r.capabilities.canScale) {
     return (
       <p className={f.hint}>
@@ -99,7 +102,17 @@ function Scaler({ r, target, setTarget }: { r: RecipeDetail; target: string; set
   const n = Number(target);
   const words = UNIT_WORD[kind];
   const label = kind === "servings" ? "Per quante persone?" : kind === "pieces" ? `Quanti ${r.yield.raw?.replace(/^\d+\s*/, "") || "pezzi"}?` : "Quanti grammi?";
-  const set = (v: number) => setTarget(String(Math.min(Math.max(v, step), kind === "weight" ? 20_000 : 200)));
+  const clamp = (v: number) => Math.min(Math.max(v, step), kind === "weight" ? 20_000 : 200);
+  const set = (v: number) => {
+    setDraft(null);
+    setTarget(String(clamp(v)));
+  };
+  const commit = () => {
+    if (draft === null) return;
+    if (draft === "") setDraft(null);
+    else set(Number(draft));
+  };
+  const shown = draft ?? target;
   return (
     <div className={styles.scaler}>
       <label htmlFor={inputId} className={f.label}>
@@ -113,16 +126,22 @@ function Scaler({ r, target, setTarget }: { r: RecipeDetail; target: string; set
           id={inputId}
           className={`${f.input} ${styles.stepperInput}`}
           inputMode="numeric"
-          value={target}
-          onChange={(e) => {
-            const v = e.target.value.replace(/\D/g, "").slice(0, 5);
-            if (v) set(Number(v));
+          value={shown}
+          onChange={(e) => setDraft(e.target.value.replace(/\D/g, "").slice(0, 5))}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commit();
+            } else if (e.key === "Escape" && draft !== null) {
+              setDraft(null);
+            }
           }}
         />
         <Button variant="secondary" aria-label={`Più ${words[1]}`} onClick={() => set(n + step)}>
           +
         </Button>
-        {kind === "servings" ? <span aria-hidden="true">{n === 1 ? words[0] : words[1]}</span> : null}
+        {kind === "servings" ? <span aria-hidden="true">{n === 1 ? words[0] : words[1]}</span> : kind === "weight" ? <span aria-hidden="true">g</span> : null}
       </div>
       {kind === "pieces" ? (
         <p className={f.hint}>La resa è in pezzi: non la convertiamo in persone.</p>
@@ -412,7 +431,10 @@ function Credits({ r }: { r: RecipeDetail }) {
         </p>
       ) : null}
       <details className={styles.raw}>
-        <summary>Testo originale degli ingredienti</summary>
+        <summary>
+          Testo originale degli ingredienti
+          <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
+        </summary>
         <ul>
           {r.ingredients.map((l) => (
             <li key={l.id}>{l.rawText}</li>
@@ -421,7 +443,10 @@ function Credits({ r }: { r: RecipeDetail }) {
       </details>
       {r.versions.length > 1 ? (
         <details className={styles.raw}>
-          <summary>Versioni ({r.versions.length})</summary>
+          <summary>
+            Versioni ({r.versions.length})
+            <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
+          </summary>
           <ul>
             {r.versions.map((v) => (
               <li key={v.id}>
@@ -514,11 +539,17 @@ export function RecipeDetailPage() {
       <DietaryNotice check={r.dietary} />
 
       <section aria-label="Azioni" className={styles.mainActions}>
-        <ButtonLink to={cookHref} variant="accent" size="large">
-          <Icon as={CookingPot} size={22} />
-          {hasSteps ? "Cucina passo passo" : "Cucina"}
-        </ButtonLink>
-        <ListActions recipe={r} target={target} choices={choices} quiet />
+        <ListActions
+          recipe={r}
+          target={target}
+          choices={choices}
+          lead={
+            <ButtonLink to={cookHref} variant="accent" size="large">
+              <Icon as={CookingPot} size={22} />
+              {hasSteps ? "Cucina passo passo" : "Cucina"}
+            </ButtonLink>
+          }
+        />
       </section>
 
       <div className={styles.layout}>

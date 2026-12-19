@@ -231,7 +231,7 @@
 
 .manageSwitch {
   display: grid;
-  gap: 2px;
+  gap: var(--space-1);
   padding: var(--space-1) var(--space-3) var(--space-2);
 }
 
@@ -316,30 +316,10 @@
   }
 }
 
-/* The main actions, right under the facts: cook (the one orange button) and the list. */
+/* The main actions, right under the facts: cook (the one orange button) and the list, one
+   row of buttons of the same height (the layout is ListActions'). */
 .mainActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
   margin: 0 0 var(--space-6);
-}
-
-/* A guest's sign-in prompt for list and favourites takes its own line under the button. */
-.mainActions > section {
-  flex-basis: 100%;
-  margin: 0;
-}
-
-@media (max-width: 640px) {
-  .mainActions > a,
-  .mainActions > div {
-    flex: 1 1 100%;
-  }
-
-  .mainActions > div > button {
-    flex: 1 1 auto;
-  }
 }
 
 .credits {
@@ -399,7 +379,6 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-m);
-  box-shadow: var(--shadow-s);
 }
 
 .facts dt {
@@ -480,16 +459,18 @@
   font-size: 1.125rem;
 }
 
+/* Sections of the ingredients: more room above a section's title than under it. */
 .ingredients {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-5);
 }
 
 .sectionTitle {
   font-size: 1rem;
+  line-height: 1.25;
   color: var(--accent);
-  margin: 0 0 var(--space-2);
+  margin: 0 0 var(--space-3);
 }
 
 .lines {
@@ -505,40 +486,85 @@
   border-bottom: 1px solid var(--border);
 }
 
-.lineBody,
-.lineMuted {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
+/* Quantity and name in two columns: every name starts on the same edge, and what goes with
+   the quantity («dose fissa», «da confermare…», the rounding) sits under the name. */
+.lineBody {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: var(--space-3);
   align-items: baseline;
 }
 
-.lineMuted {
+@media (max-width: 640px) {
+  .lineBody {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+  }
+}
+
+.lineBody[data-muted] {
   color: var(--text-muted);
 }
 
 .qty {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
   font-weight: 650;
-  min-width: 6ch;
   color: var(--primary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* A line to choose (alternative, optional): the whole row is the label, the box sits in the
+   quantity column. */
+.lineLabel {
+  display: flex;
+  min-height: var(--tap);
+  align-items: center;
+  cursor: pointer;
+}
+
+.qty > input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  align-self: center;
+}
+
+.lineBody[data-muted] .qty {
+  color: var(--text-muted);
 }
 
 .qtyMuted {
   color: var(--text-muted);
-  font-style: italic;
 }
 
-.qtyNote,
+.name {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.lineExtra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
 .note {
   color: var(--text-muted);
   font-weight: 400;
-  font-size: 0.9375rem;
 }
 
 .rounding {
   display: inline-flex;
   gap: var(--space-1);
-  margin-left: var(--space-2);
 }
 
 .roundBtn {
@@ -550,6 +576,12 @@
   color: var(--text);
   cursor: pointer;
   font-size: 0.875rem;
+  transition-property: border-color, background-color;
+  transition-duration: var(--dur-fast);
+}
+
+.roundBtn:hover {
+  border-color: var(--primary);
 }
 
 .roundBtn[aria-pressed="true"] {
@@ -576,8 +608,18 @@
   min-height: var(--tap);
   display: flex;
   align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  font-weight: 600;
 }
 
+.raw summary:hover {
+  color: var(--text);
+}
+
+.raw ul {
+  margin: 0 0 var(--space-3);
+}
 
 .steps {
   margin: 0;
@@ -592,7 +634,12 @@
 .steps > li {
   counter-increment: step;
   position: relative;
-  padding-left: 48px;
+  padding-left: var(--space-7);
+}
+
+/* A new section of the steps: 32 px above its title, as a section of the page. */
+.steps > li:has(> h3):not(:first-child) {
+  margin-top: var(--space-4);
 }
 
 /* Numbered discs instead of a plain "1." */
@@ -600,7 +647,8 @@
   content: counter(step);
   position: absolute;
   left: 0;
-  top: -2px;
+  /* Centred on the first line of the step (16 px text, 1.6 line height). */
+  top: calc((1.6rem - 32px) / 2);
   width: 32px;
   height: 32px;
   display: grid;
@@ -613,7 +661,7 @@
 }
 
 .steps > li:has(> h3)::before {
-  top: calc(1rem * 1.15 + var(--space-2) - 2px);
+  top: calc(1rem * 1.25 + var(--space-3) + (1.6rem - 32px) / 2);
 }
 
 .steps p {

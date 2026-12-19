@@ -12,8 +12,10 @@ import type {
 } from "@boh/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { Link } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge } from "../../components/ui/Page.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { ErrorState } from "../../components/ui/Status.tsx";
@@ -249,6 +251,8 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
   const pantries = useAllPantries();
   const [confirmations, setConfirmations] = useState<Record<string, SufficiencyConfirmation>>({});
   const [budgetText, setBudgetText] = useState("");
+  // Open by the person's hand, not by what the field holds: emptying it to retype keeps it open.
+  const [budgetOpen, setBudgetOpen] = useState(false);
   const [budgetMode, setBudgetMode] = useState<BudgetMode>("total");
   const [requested, setRequested] = useState(false);
   const ids = { budget: useId() };
@@ -346,9 +350,9 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
   if (!recipe.capabilities.canEstimateCost) {
     return (
       <section className={styles.panel} aria-labelledby="cost-title">
-        <h3 id="cost-title" className={styles.title}>
+        <h2 id="cost-title" className={styles.title}>
           Costo
-        </h3>
+        </h2>
         <p className={f.hint}>Questa ricetta non ha ingredienti strutturati: non possiamo stimarne il costo.</p>
       </section>
     );
@@ -362,9 +366,9 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
   return (
     <section className={styles.panel} aria-labelledby="cost-title" aria-busy={quote.isFetching}>
       <div className={styles.head}>
-        <h3 id="cost-title" className={styles.title}>
+        <h2 id="cost-title" className={styles.title}>
           Costo
-        </h3>
+        </h2>
         {q?.dataMode === "demo" ? <Badge tone="demo">Prezzi demo</Badge> : null}
       </div>
 
@@ -397,8 +401,11 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
           <input type="checkbox" checked={loyalty === "1"} onChange={(e) => setLoyalty(e.target.checked ? "1" : null)} />
           <span>Ho la carta fedeltà di questo negozio</span>
         </label>
-        <details className={styles.budget} open={budgetText !== "" || undefined}>
-          <summary>Budget</summary>
+        <details className={styles.budget} open={budgetOpen} onToggle={(e) => setBudgetOpen(e.currentTarget.open)}>
+          <summary>
+            Budget
+            <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
+          </summary>
           <div className={styles.budgetFields}>
             <div className={f.field}>
               <label htmlFor={ids.budget} className={f.label}>
@@ -484,9 +491,9 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
 
           {toConfirm.length > 0 ? (
             <section aria-labelledby="confirm-title" className={styles.confirmBox}>
-              <h4 id="confirm-title" className={styles.subTitle}>
+              <h3 id="confirm-title" className={styles.subTitle}>
                 Da confermare
-              </h4>
+              </h3>
               <ul className={styles.confirmList}>
                 {toConfirm.map((r) => (
                   <Confirm key={r.requirementId} req={r} onConfirm={confirm(r)} />
@@ -513,7 +520,10 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
           </div>
 
           <details className={styles.more}>
-            <summary>Dettaglio per ingrediente</summary>
+            <summary>
+              Dettaglio per ingrediente
+              <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
+            </summary>
             <Details quote={q} optionalLineIds={optionalLineIds} onUndo={(id) => setConfirmations(({ [id]: _, ...rest }) => rest)} />
             {q.excluded.length > 0 ? (
               <p className={f.hint}>
