@@ -449,7 +449,7 @@ describe("review and commit", () => {
     });
     expect(detail.steps!.map((st) => st.text)).toEqual(["Cuocete la pasta.", "Condite."]);
     const [version] = await ctx.db.select().from(s.recipeVersions).where(eq(s.recipeVersions.recipeId, commit.json.recipeId));
-    expect(version!.provenance).toMatchObject({ kind: "import", adapter: "jsonld", adapterVersion: "jsonld-1", parserVersion: "jsonld-1", sourceKey: "giallozafferano" });
+    expect(version!.provenance).toMatchObject({ kind: "import", adapter: "jsonld", adapterVersion: "jsonld-2", parserVersion: "jsonld-1", sourceKey: "giallozafferano" });
     expect((version!.provenance as { importedAt: string }).importedAt).toMatch(/^\d{4}-/);
     const [r] = await ctx.db.select().from(s.recipes).where(eq(s.recipes.id, commit.json.recipeId));
     expect(r).toMatchObject({ externalId: "/Revisione.html", canonicalUrl: url });

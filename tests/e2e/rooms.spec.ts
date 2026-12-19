@@ -90,6 +90,9 @@ test("three people vote, agree and share one list", async ({ browser, baseURL })
 });
 
 test("three people play the wheel and all land on the same dish", async ({ browser, baseURL }) => {
+  // Two real spins (5.2 s of animation each, then the other browsers' polling) and four
+  // browsers: 23–27 s on an idle machine, so the default 30 s left no room for a busy one.
+  test.setTimeout(60_000);
   const host = await person(browser, baseURL, true);
   const dario = await person(browser, baseURL);
   const elena = await person(browser, baseURL);

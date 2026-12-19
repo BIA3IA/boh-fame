@@ -5,6 +5,7 @@ export * from "./ingredient-line.ts";
 export * from "./units.ts";
 export * from "./scaling.ts";
 export * from "./recipe-text.ts";
+export * from "./step-markers.ts";
 export * from "./duration.ts";
 export * from "./recipe-title.ts";
 
