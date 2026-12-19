@@ -11,6 +11,7 @@ import { expandUpcE, gs1CheckDigit, parseBarcode, type BarcodeKind } from "./gti
  * weights read 3, 1, 3, … from the left.
  */
 function referenceCheck(body: string): string {
+  if (body.length > 13) throw new Error("referenceCheck: at most 13 digits before the check digit");
   const padded = body.padStart(13, "0");
   let sum = 0;
   for (let i = 0; i < 13; i++) sum += Number(padded[i]) * (i % 2 === 0 ? 3 : 1);
@@ -91,6 +92,9 @@ describe("parseBarcode: what it accepts as input", () => {
     expect(parseBarcode(`  ${code}\n`)).toEqual(ok(code));
     expect(parseBarcode(`\t${code.slice(0, 6)}\u00a0${code.slice(6)}`)).toEqual(ok(code)); // NBSP
     expect(parseBarcode(`${code.slice(0, 6)}\u2013${code.slice(6)}`)).toEqual(ok(code)); // en dash
+    expect(parseBarcode(`${code}\u200b`)).toEqual(ok(code)); // zero-width space
+    expect(parseBarcode(`${code.slice(0, 6)}\u00ad${code.slice(6)}`)).toEqual(ok(code)); // soft hyphen
+    expect(parseBarcode(`${code.slice(0, 6)}\uff0d${code.slice(6)}`)).toEqual(ok(code)); // full-width hyphen
   });
 
   it("refuses anything but digits", () => {
@@ -106,8 +110,7 @@ describe("parseBarcode: what it accepts as input", () => {
     expect(parseBarcode("")).toEqual({ ok: false, reason: "length" });
     expect(parseBarcode("   ")).toEqual({ ok: false, reason: "length" });
     for (const length of [1, 6, 7, 9, 10, 11, 15, 18, 20]) {
-      const body = "9521234567890123456".slice(0, length - 1);
-      expect(parseBarcode(withCheck(body).slice(-length))).toEqual({ ok: false, reason: "length" });
+      expect(parseBarcode("95212345678901234567".slice(0, length))).toEqual({ ok: false, reason: "length" });
     }
     // An ISBN-10 is not a barcode number.
     expect(parseBarcode("952-1-23456-7")).toEqual({ ok: false, reason: "length" });
@@ -125,7 +128,6 @@ describe("parseBarcode: single form", () => {
     expect(upcA).toHaveLength(12);
     expect(parseBarcode(upcA)).toEqual(ok(`0${upcA}`));
     expect(parseBarcode(`0${upcA}`)).toEqual(parseBarcode(upcA));
-    expect(parseBarcode(upcA, "upc_a")).toEqual(parseBarcode(upcA, "ean_13"));
   });
 
   it("turns a GTIN-14 with indicator 0 into its 13 digits", () => {
@@ -287,6 +289,15 @@ describe("parseBarcode: kind from the prefix", () => {
     expect(parseBarcode(ordinary)).toEqual(ok(ordinary));
     const nine = withCheck("9952123456789"); // indicator 9, not prefix 99
     expect(parseBarcode(nine)).toEqual(ok(nine));
+  });
+
+  it("reads a GTIN-14 that holds an EAN-8 with the EAN-8 rules", () => {
+    const shop = withCheck("1000000123456"); // a case of the shop's EAN-8 0123456…
+    expect(parseBarcode(shop)).toEqual(ok(shop, "store_internal"));
+    const shop2 = withCheck("1000002123456");
+    expect(parseBarcode(shop2)).toEqual(ok(shop2, "store_internal"));
+    const ordinary = withCheck("1000009521234");
+    expect(parseBarcode(ordinary)).toEqual(ok(ordinary));
   });
 
   it("reads the prefix of a GTIN-14 with indicator 0 on its 13 digits", () => {

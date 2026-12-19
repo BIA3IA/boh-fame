@@ -17,12 +17,20 @@ export type BarcodeKind = "gtin" | "store_internal" | "not_food";
 /** The symbology a camera reader reports. Typed by hand, it is missing. */
 export type BarcodeFormat = "ean_13" | "ean_8" | "upc_a" | "upc_e" | "gtin_14";
 
+/**
+ * `digits`: something other than digits, or eight digits the reader called a
+ * UPC-E that cannot be one (number system 2–9).
+ */
 export type ParsedCode =
   | { ok: true; gtin: string; kind: BarcodeKind }
   | { ok: false; reason: "length" | "digits" | "check_digit" };
 
-/** Spaces (any Unicode space, NBSP included) and hyphens or dashes people type or paste. */
-const SEPARATORS = /[\s\-\u2010-\u2015\u2212]/gu;
+/**
+ * Spaces (any Unicode space, NBSP included), hyphens and dashes people type or
+ * paste, and the invisible marks copied text carries (soft hyphen, zero-width
+ * space, word joiner).
+ */
+const SEPARATORS = /[\s\-\u00ad\u200b\u2010-\u2015\u2060\u2212\ufe63\uff0d]/gu;
 const DIGITS = /^[0-9]*$/;
 const LENGTHS = new Set([8, 12, 13, 14]);
 
@@ -99,6 +107,8 @@ function kindOf(gtin: string): BarcodeKind {
   // A GTIN-14 with indicator 1–9 (a case of several packs, or a variable
   // measure item for 9): its GS1 prefix starts after the indicator.
   const ean13 = gtin.length === 14 ? gtin.slice(1) : gtin;
+  // …and may hold an EAN-8 written long, which keeps the EAN-8 rules.
+  if (ean13.startsWith("00000")) return kindOf(ean13.slice(5));
   // 20–29: restricted circulation (weighed goods, in-store numbers);
   // 02…, 04…: UPC number systems 2 and 4 written as EAN-13.
   if (/^(2|02|04)/.test(ean13)) return "store_internal";

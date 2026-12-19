@@ -2494,7 +2494,8 @@ passo 2. Dove il documento non diceva abbastanza, *deciso su delega della propri
 19/12/2026, si può cambiare*:
 
 - **Separatori**: oltre a spazi e trattini, si tolgono tutti gli spazi Unicode (anche lo spazio
-  che non va a capo di un numero incollato) e le lineette (‐ – — −). Qualunque altro segno, punto
+  che non va a capo di un numero incollato), le lineette (‐ – — − e quella a larghezza piena) e i
+  segni invisibili che porta un testo copiato (trattino morbido, spazio a larghezza zero). Qualunque altro segno, punto
   compreso, è `digits`; prima si guarda se sono solo cifre, poi la lunghezza.
 - **Il formato del lettore** decide solo per 8 cifre (EAN-8, oppure UPC-E se dice `upc_e`). Per
   12, 13 e 14 cifre conta la lunghezza, qualunque cosa dica il lettore.
@@ -2505,9 +2506,12 @@ passo 2. Dove il documento non diceva abbastanza, *deciso su delega della propri
   13 cifre, cinque zeri davanti → EAN-8. Così anche un EAN-8 scritto in 12 o 14 cifre torna a 8.
 - **GTIN-14 con indicatore 1–9**: si tiene a 14 cifre, e il `kind` si legge sulle 13 cifre dopo
   l'indicatore (un cartone di libri è `not_food`, `2…` come indicatore non è un codice del
-  negozio). L'indicatore 9 (prodotto a peso variabile secondo GS1) si accetta come gli altri.
+  negozio); se quelle 13 cifre cominciano con cinque zeri dentro c'è un EAN-8, e valgono le sue
+  regole (un cartone di un EAN-8 del negozio resta `store_internal`). L'indicatore 9 (prodotto a peso variabile secondo GS1) si accetta come gli altri.
 - **`not_food` solo sulle 13 cifre**: 977, 978, 979, 98 e 99 sono prefissi dei codici a 13 cifre
   (ISSN, ISBN/ISMN, buoni e scontrini). Per gli EAN-8 valgono solo `0` e `2` → `store_internal`.
+  Gli UPC-A americani che cominciano con 5 (vecchi buoni) restano `gtin`: il documento non li
+  elenca e GS1 US non li usa più.
 - **Un codice tutto a zeri** ha la cifra di controllo giusta e diventa l'EAN-8 `00000000`, del
   negozio: non si manda fuori, e il passo 3 lo cerca al più nei dati della catena.
 - **Esempio corretto nel documento**: il §G dava `9520000000010` come codice sintetico «con la
