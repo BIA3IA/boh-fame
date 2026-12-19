@@ -25,6 +25,8 @@ export const ErrorCode = z.enum([
   "ALREADY_IMPORTED",
   /** 409: the same recipe is already public (same source page, or same title); details carry its id. */
   "DUPLICATE_RECIPE",
+  /** Batch item only: the same link appears earlier in the same paste (docs/algoritmi/import.md §4.1). */
+  "DUPLICATE_IN_BATCH",
   // Video added to a TikTok draft (docs/algoritmi/import.md §7)
   /** 413: over VideoLimits.maxBytes. */
   "VIDEO_TOO_LARGE",
