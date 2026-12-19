@@ -107,8 +107,8 @@ export function takeEndless<T extends { id: string }>(
  * With `groupOf`, the groups of the engine (0 first: docs/algoritmi/consigli.md, appendix A.3
  * step 2) fill the page in order: a later group only takes the places the earlier ones leave
  * empty, and variety works inside each group, never pulling a later one forward. The keys are
- * still drawn once over every item, so moving an item to a later group (cooking it) does not
- * reshuffle the others.
+ * still drawn once over every item, as without groups: moving an item to a later group leaves
+ * the keys of the others as they were.
  */
 export function drawOrder<T extends SurpriseCandidate>(
   items: readonly T[],
@@ -163,20 +163,6 @@ export function seededDraw<T extends SurpriseCandidate>(
   groupOf?: (c: T) => number,
 ): T[] {
   return drawOrder(items, n, rng(hash(seed)), weightOf, before, groupOf);
-}
-
-/**
- * Completes `picked` up to `count` from `groups`, in order: a later group only takes the places
- * the earlier ones leave empty (docs/algoritmi/consigli.md, appendix A.3 step 2). `order` is the
- * draw inside a group, knowing the ones already on the page (`before`, for variety).
- */
-export function fillInGroups<T>(picked: readonly T[], groups: ReadonlyArray<readonly T[]>, count: number, order: (items: T[], n: number, before: readonly T[]) => T[]): T[] {
-  const out = [...picked];
-  for (const group of groups) {
-    if (out.length >= count) break;
-    if (group.length > 0) out.push(...order([...group], count - out.length, out));
-  }
-  return out;
 }
 
 /** «Altre idee»: the next ones in the ranked order, endless like Sorprendimi. */

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { fillInGroups } from "./draw.ts";
 import { gate, splitQueued } from "./gate.ts";
 import { pickSurprise } from "./surprise.ts";
 import { justCooked, surpriseWeight, tasteProfile, type CookedEntry } from "./taste.ts";
@@ -29,13 +28,6 @@ describe("the gate's queue", () => {
     const out = gate(Object.keys(status) as Array<keyof typeof status>, (id) => status[id], (id) => recent.has(id));
     expect(out).toEqual({ propose: ["ok"], queued: ["recent"], toCheck: ["check", "recent-check"], excluded: ["bad", "recent-bad"] });
     expect(splitQueued([1, 2, 3, 4], (n) => n % 2 === 0)).toEqual({ fresh: [1, 3], queued: [2, 4] });
-  });
-
-  it("a later group only takes the places the earlier ones leave empty", () => {
-    const take = (items: string[], n: number) => items.slice(0, n);
-    expect(fillInGroups(["a"], [["b", "c"], ["d"]], 2, take)).toEqual(["a", "b"]);
-    expect(fillInGroups(["a"], [["b"], [], ["d", "e"]], 4, take)).toEqual(["a", "b", "d", "e"]);
-    expect(fillInGroups(["a", "b"], [["c"]], 2, take)).toEqual(["a", "b"]);
   });
 });
 
@@ -75,6 +67,27 @@ describe("Sorprendimi: the just cooked are out of the rounds", () => {
     }
     // Nothing fresh at all: the queue is all there is.
     expect(ids(pickSurprise([], "u", { exclude: [], onScreen: [] }, 3, weight, queued).picked)).toEqual(["q"]);
+  });
+
+  it("a queue bigger than the places left goes round too: never the same page twice in a row", () => {
+    const many = ["q1", "q2", "q3", "q4"].map((id) => ({ id, category: null }));
+    for (const freshCount of [0, 1, 2]) {
+      let exclude: string[] = [];
+      let onScreen: string[] = [];
+      const seen = new Set<string>();
+      for (let page = 0; page < 200; page++) {
+        const r = pickSurprise(fresh.slice(0, freshCount), `m${freshCount}:${page}`, { exclude, onScreen }, 3, weight, many);
+        const got = ids(r.picked);
+        expect(got).toHaveLength(3);
+        // The fresh ones first, every time.
+        expect(got.slice(0, freshCount).sort()).toEqual(ids(fresh.slice(0, freshCount)));
+        if (page > 0) expect([...got].sort()).not.toEqual([...onScreen].sort());
+        for (const id of got) seen.add(id);
+        exclude = r.newRound ? got : [...exclude, ...got];
+        onScreen = got;
+      }
+      for (const q of many) expect(seen.has(q.id)).toBe(true);
+    }
   });
 
   it("«non rifarei» stays out of the queue too; without a queue nothing changes", () => {

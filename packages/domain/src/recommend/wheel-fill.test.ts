@@ -40,7 +40,7 @@ describe("planWheelFill (Sorprendimi's recommender on the wheel)", () => {
 
   it("queued safe ones come before the ones to check; just cooked ones to check come last", () => {
     const taste = tasteProfile([cooked("recent-safe", 0), cooked("recent-check", 1)], [], NOW);
-    const pool = [cand("recent-check", { dietary: "unverified" }), cand("check"), cand("recent-safe"), cand("fresh")].map((c) => (c.id === "check" ? { ...c, dietary: "unverified" as const } : c));
+    const pool = [cand("recent-check", { dietary: "unverified" }), cand("check", { dietary: "unverified" }), cand("recent-safe"), cand("fresh")];
     for (let i = 0; i < 20; i++) {
       const out = planWheelFill(pool, 4, `q${i}`, { taste });
       expect(ids(out)).toEqual(["fresh", "recent-safe", "check", "recent-check"]);

@@ -19,7 +19,7 @@ export { gate, splitByDietary, splitQueued, type DietarySplit, type Gate } from 
 export { justCooked, SURPRISE_RECENT_DAYS, SURPRISE_WEIGHTS, surpriseWeight, tasteProfile, type CookedEntry, type TasteProfile } from "./taste.ts";
 export { easterSunday, occasionsOn, recipeSeason, seasonOf, TODAY_WEIGHTS, type ActiveOccasion, type SeasonVerdict } from "./factors.ts";
 export { tasteReason } from "./explain.ts";
-export { fillInGroups, nextRanked, seededDraw, takeEndless, type ProposalHistory, type RoundResult, type SurpriseCandidate } from "./draw.ts";
+export { nextRanked, seededDraw, takeEndless, type ProposalHistory, type RoundResult, type SurpriseCandidate } from "./draw.ts";
 export { pickSurprise } from "./surprise.ts";
 export { picksForToday, scoreForToday, TODAY_FIRST_POWER, type RecommendCandidate, type Scored } from "./today.ts";
 export { planWheelFill, type WheelFillCandidate, type WheelFillPick } from "./wheel-fill.ts";

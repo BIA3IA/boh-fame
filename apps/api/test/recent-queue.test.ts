@@ -75,7 +75,6 @@ describe("what was just cooked is queued", () => {
     // Liked and saved, but just eaten: no «Ti era piaciuta», no «Tra i tuoi preferiti».
     const liked = all.results.find((r) => r.recipe.id === recent[0])!;
     expect(liked.reasons.some((x) => x.kind === "taste")).toBe(false);
-
   });
 
   it("the home: never on the page while the others fill it, then in the last places", async () => {
@@ -118,7 +117,7 @@ describe("what was just cooked is queued", () => {
     expect(ids).toHaveLength(12);
     for (const id of ids.slice(0, 10)) expect(recent).not.toContain(id);
     for (const id of ids.slice(10)) expect(recent).toContain(id);
-    const liked = full.items.find((i) => i.recipeId === recent[0]);
-    if (liked) expect(liked.reason).toBeNull();
+    // Just eaten: no taste reason praises them (the first one was liked and saved).
+    for (const i of full.items.slice(10)) expect(i.reason).toBeNull();
   });
 });

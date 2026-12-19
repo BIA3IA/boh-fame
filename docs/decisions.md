@@ -2288,10 +2288,13 @@ personale e senza fine» e il punto 3 di «Boh, sceglie la ruota».
   la loda mai («Ti era piaciuta», «Tra i tuoi preferiti»), come prima.
 - **Sorprendimi**: le ricette in coda sono fuori dal giro. Non tornano alla fine di ogni giro come
   «ultime rimaste»; completano una pagina solo quando il giro, tra fresche e già viste, ha meno
-  ricette di quante ne servono per una pagina. Senza giro, a ogni pagina si estraggono di nuovo
-  con il seme della pagina. `roundSize` le conta quando completano la pagina, così «Sono le uniche
-  compatibili con questi filtri» resta vero. «Altre idee» non cambia: le recenti dei 14 giorni in
-  fondo con «evita le recenti» (decisione 10).
+  ricette di quante ne servono per una pagina. Quando le completano, girano tra loro con la
+  stessa cronologia, così due pagine di fila non sono mai identiche se in coda c'è un'altra
+  ricetta. `roundSize` le conta solo quando completano la pagina: se le altre sono esattamente
+  quante ne servono per una pagina, la pagina mostra sempre quelle e dice «Sono le uniche
+  compatibili con questi filtri», anche se c'è una ricetta appena cucinata che resta in coda. È
+  la regola della coda; la frase non cambia in questa PR. «Altre idee» non cambia: le recenti dei
+  14 giorni in fondo con «evita le recenti» (decisione 10).
 - **Home**: la ricetta di oggi non è mai una appena cucinata, se ce n'è un'altra; le appena
   cucinate prendono solo gli ultimi posti rimasti. Se a un account restano solo ricette appena
   cucinate, la home le propone lo stesso invece di restare vuota.
@@ -2302,8 +2305,10 @@ personale e senza fine» e il punto 3 di «Boh, sceglie la ruota».
     dopo le altre da controllare: la più prudente delle due posizioni;
   - nella home l'estrazione dà la chiave casuale a tutte le candidate come prima e poi mette in
     fondo la coda, invece di estrarre ogni gruppo con un seme a sé. Le probabilità dentro ogni
-    gruppo sono le stesse, ma cucinare una ricetta la toglie dalla home senza rimescolare le
-    altre otto.
+    gruppo sono le stesse, e le fotografie cambiano il meno possibile: esce la ricetta appena
+    cucinata ed entra quella che la seguiva. Nella vita vera la home cambia di più, perché
+    cucinare abbassa anche le ricette della stessa categoria (×0,5) e perché, se hai cucinato
+    proprio la ricetta di oggi, cambia la prima estratta e con lei le altre.
 - **Fotografie** (`recommend/golden.test.ts`): cambiano solo le righe con un account. Home e
   ruota: esce solo la ricetta appena cucinata ed entra quella che la seguiva, nello stesso ordine;
   nella ruota da 40 le appena cucinate compaiono dopo le sicure, prima delle «da controllare».

@@ -90,8 +90,8 @@ export function scoreForToday<T extends RecommendCandidate>(c: T, day: string, t
  *
  * What the account just cooked is queued (docs/algoritmi/consigli.md §5.1, decision 3): it is
  * never the recipe of the day while another one can be, and it only takes the places the others
- * leave empty, after them. The draw keys every candidate as before, so cooking a recipe takes it
- * off the page without reshuffling the rest.
+ * leave empty, after them. The draw keys every candidate as before: the queue only moves the
+ * just cooked to the end, it does not change the others' keys.
  */
 export function picksForToday<T extends RecommendCandidate>(candidates: readonly T[], day: string, seed: string, count: number, taste: TasteProfile | null): Array<Scored<T>> {
   if (count <= 0) return [];
