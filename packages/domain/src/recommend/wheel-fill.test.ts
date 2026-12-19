@@ -3,7 +3,7 @@ import { splitByDietary } from "./gate.ts";
 import { tasteProfile } from "./taste.ts";
 import { planWheelFill, type WheelFillCandidate } from "./wheel-fill.ts";
 
-const cand = (id: string, over: Partial<WheelFillCandidate> = {}): WheelFillCandidate => ({ id, category: null, dietary: null, ...over });
+const cand = (id: string, over: Partial<WheelFillCandidate> = {}): WheelFillCandidate => ({ id, category: null, dietary: null, status: "ready", ...over });
 const ids = (out: Array<{ candidate: { id: string } }>) => out.map((p) => p.candidate.id);
 const NOW = new Date("2026-12-18T12:00:00Z");
 const DAY = 86_400_000;

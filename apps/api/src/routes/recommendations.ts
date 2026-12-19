@@ -43,8 +43,10 @@ export async function seasonalProduce(db: Database, versionIds: string[], princi
 export const recommendationRoutes = new Hono<AppEnv>()
   /**
    * The home's picks of the day (docs/decisions.md «La ricetta di oggi»): the time of year for
-   * everybody, plus an account's own taste. Candidates are the public, ready recipes and the
-   * account's own; every private read filters by the session's account.
+   * everybody, plus an account's own taste. Candidates are the public recipes and the account's
+   * own, and `picksForToday` keeps only the ready ones (docs/algoritmi/consigli.md §4, filter 2,
+   * the same filter as Sorprendimi, the wheel and the rooms); every private read filters by the
+   * session's account.
    */
   .get("/recommendations/today", async (c) => {
     const parsed = TodayRecommendationsQuery.safeParse(c.req.query());
@@ -60,7 +62,7 @@ export const recommendationRoutes = new Hono<AppEnv>()
       .from(s.recipes)
       .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
       .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
-      .where(and(visibleTo(principalId), eq(s.recipes.status, "ready")))) as BaseRow[];
+      .where(visibleTo(principalId))) as BaseRow[];
 
     const extras = await loadExtras(db, rows, principalId);
     // Allergies and foods the account doesn't eat (docs/decisions.md «La ricetta di oggi e le
@@ -77,6 +79,7 @@ export const recommendationRoutes = new Hono<AppEnv>()
         category: tags.find((t) => t.type === "category")?.slug ?? null,
         occasions: tags.filter((t) => t.type === "occasion").map((t) => t.slug as Occasion),
         produce: produce.get(row.versionId) ?? [],
+        status: row.status,
         row,
       };
     });

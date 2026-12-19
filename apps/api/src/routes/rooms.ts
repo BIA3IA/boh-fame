@@ -30,7 +30,7 @@ import {
   type SuggestionsResponse,
 } from "@boh/contracts";
 import { loadEffectiveIngredients, publicRecipeSql, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
-import { pickWheelIndex, recipeCompatibility, RESULT_RULES_VERSION, sameConstraints, splitByDietary, WHEEL_MAX_ENTRIES, deriveRoundResults, type EngineResult } from "@boh/domain";
+import { pickWheelIndex, readyOnly, recipeCompatibility, RESULT_RULES_VERSION, sameConstraints, splitByDietary, WHEEL_MAX_ENTRIES, deriveRoundResults, type EngineResult } from "@boh/domain";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
@@ -561,25 +561,30 @@ export const roomRoutes = new Hono<AppEnv>()
     assertHost(member);
     const settings = settingsOf(room);
     const ctx = settings.salesContextId ? await loadVisibleContext(db, config, settings.salesContextId, room.hostPrincipalId) : null;
-    const rows = await db
-      .select(baseColumns)
-      .from(s.recipes)
-      .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
-      .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
-      .where(
-        and(
-          ...catalogConditions(room.hostPrincipalId, {
-            q: body.query,
-            categories: [],
-            occasions: [],
-            attributes: [],
-            difficulty: [],
-            maxTotalMinutes: settings.maxTotalMinutes,
-            mine: false,
-          }),
-        ),
-      )
-      .limit(200);
+    // Only ready recipes are proposed, the host's own drafts included (docs/algoritmi/consigli.md
+    // §4, filter 2). The host can still pick one by hand for a round: that is a choice, not a
+    // proposal.
+    const rows = readyOnly(
+      await db
+        .select(baseColumns)
+        .from(s.recipes)
+        .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+        .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
+        .where(
+          and(
+            ...catalogConditions(room.hostPrincipalId, {
+              q: body.query,
+              categories: [],
+              occasions: [],
+              attributes: [],
+              difficulty: [],
+              maxTotalMinutes: settings.maxTotalMinutes,
+              mine: false,
+            }),
+          ),
+        )
+        .limit(200),
+    );
     const lots = lotsOf(await sharedItems(db, id, room.hostPrincipalId));
     const members = await activeMembers(db, id);
     const { items } = await evaluateBatch(db, config, rows, { principalId: room.hostPrincipalId, pantryId: null, lots, ctx, people: dinersOf(settings, members.length), budget: toBudget(settings.budget), now });
