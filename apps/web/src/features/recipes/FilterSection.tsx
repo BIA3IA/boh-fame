@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Icon } from "../../components/ui/Icon.tsx";
 import styles from "./FilterSection.module.css";
 
@@ -14,6 +14,8 @@ export function FilterSection({
   chosen,
   defaultOpen,
   groupClassName,
+  note,
+  attention = 0,
   children,
 }: {
   legend: string;
@@ -21,13 +23,21 @@ export function FilterSection({
   defaultOpen?: boolean;
   /** The layout of the choices inside (a grid of checkboxes, a row of chips…). */
   groupClassName?: string;
+  /** A word next to the name, such as «obbligatoria». */
+  note?: string;
+  /** Opens the section again each time it grows (e.g. saving without a required choice). */
+  attention?: number;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen ?? chosen > 0);
+  useEffect(() => {
+    if (attention > 0) setOpen(true);
+  }, [attention]);
   return (
     <details className={styles.section} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className={styles.summary}>
         <span>{legend}</span>
+        {note ? <span className={styles.note}>{note}</span> : null}
         {chosen > 0 ? (
           <span className={styles.count}>
             {chosen}

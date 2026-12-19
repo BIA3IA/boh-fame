@@ -31,13 +31,44 @@ const KNOWN_DIFFICULTIES = Difficulty.options.filter((d) => d !== "unknown");
  * row were too many on a phone); a section with a choice, or with something to check, starts
  * open. Difficulty is one choice; pressing the chosen one again leaves it «Non indicata».
  */
-export function TagPicker({ value, onChange, hints }: { value: RecipeTags; onChange: (v: RecipeTags) => void; hints?: TagHints }) {
+export function TagPicker({
+  value,
+  onChange,
+  hints,
+  category,
+}: {
+  value: RecipeTags;
+  onChange: (v: RecipeTags) => void;
+  hints?: TagHints;
+  /**
+   * An import needs a category to be saved (docs/algoritmi/import.md §6.2): marked
+   * «obbligatoria», open while none is chosen, with the error after a save without one.
+   * `attention` grows at each such save, to open the section again.
+   */
+  category?: { required: boolean; error: string | null; attention: number };
+}) {
   const categoryHint = hints?.categories && sameSet(hints.categories.guess, value.categories) ? hints.categories.text : null;
+  const required = !!category?.required;
+  const none = value.categories.length === 0;
   const difficultyHint = hints?.difficulty && hints.difficulty.guess === value.difficulty ? hints.difficulty.text : null;
   return (
     <div className={styles.picker}>
-      <FilterSection legend="Categoria" chosen={value.categories.length} defaultOpen={value.categories.length > 0 || !!categoryHint} groupClassName={styles.group}>
+      <FilterSection
+        legend="Categoria"
+        note={required ? "obbligatoria" : undefined}
+        chosen={value.categories.length}
+        defaultOpen={value.categories.length > 0 || !!categoryHint || required}
+        attention={category?.attention}
+        groupClassName={styles.group}
+      >
         {categoryHint ? <p className={f.hint}>{categoryHint}</p> : null}
+        {category?.error ? (
+          <p className={f.error} role="alert">
+            {category.error}
+          </p>
+        ) : required && none && !categoryHint ? (
+          <p className={f.hint}>Serve per salvarla: scegline una.</p>
+        ) : null}
         <div className={styles.chips}>
           {Category.options.map((c) => (
             <Chip key={c} pressed={value.categories.includes(c)} onClick={() => onChange({ ...value, categories: toggle(value.categories, c) })}>

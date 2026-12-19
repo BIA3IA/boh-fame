@@ -109,7 +109,7 @@ export function tagHintsOf(d: Pick<RecipeDraft, "resolutions" | "recipe">): TagH
             ? "Dedotta dalle parole chiave della fonte. Controlla."
             : "Dalla fonte. Controlla.",
     };
-  } else if (cat) hints.categories = { ...categories, text: "La fonte non la dice in modo chiaro: sceglila tu." };
+  } else if (cat) hints.categories = { ...categories, text: "La fonte non la dice in modo chiaro: sceglila tu, serve per salvarla." };
   if (d.resolutions.difficulty?.status === "inferred")
     hints.difficulty = {
       guess: recipe.difficulty ?? "unknown",
@@ -129,6 +129,7 @@ function ReviewForm({ d, version, control }: { d: RecipeDraft; version: MutableR
       tagHints={tagHintsOf(d)}
       control={control}
       beforeActions={needsCheck ? <HeardCheck checked={heardChecked} onChange={setHeardChecked} /> : null}
+      requireCategory
       submitLabel={d.existingRecipeId ? "Salva come nuova versione" : "Salva nel catalogo"}
       duplicateHint="Qualcuno l'ha importata prima di te: è già nel catalogo per tutti, non serve salvarla di nuovo."
       onSave={async (recipe) => {
