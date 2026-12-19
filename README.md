@@ -27,7 +27,8 @@ Cosa funziona oggi (M0–M6):
 
 - Home con le scorciatoie, navigazione mobile (barra in basso) e desktop, tema scuro/chiaro.
   La ricetta di oggi e le altre idee seguono feste e stagione (e i tuoi gusti, con un account),
-  ognuna con il suo perché; le liste della spesa lasciate a metà mostrano le loro ricette.
+  sono pensate per un pasto principale tutto il giorno, ognuna con il suo perché; le liste della
+  spesa lasciate a metà mostrano le loro ricette.
 - **Cosa serve l'account** (dettagli in `docs/decisions.md`): senza account si usano home,
   catalogo e ricette pubbliche, Fonti e Privacy, `/scegli` (persone, tempo, budget, negozi
   pubblici, senza dispensa), il costo con i negozi pubblici, la modalità cucina (si finisce senza
@@ -99,8 +100,9 @@ Cosa funziona oggi (M0–M6):
   dati («Hai già 4 ingredienti su 5», «25 minuti totali», «Rientra nel budget stimato») e la spesa
   mancante etichettata; preset combinabili «Svuota frigo», «Zero sbatti», «Ho un budget»,
   «Veloce»; «Altre idee» e «Non lo so, sorprendimi» che non finiscono mai (finito il giro ne comincia
-  un altro) e, per chi ha un account, un «Sorprendimi» che tiene conto di cosa ti è piaciuto, dei
-  preferiti e di cosa hai mangiato negli ultimi giorni; risultati
+  un altro); un «Sorprendimi» che propone per il prossimo pasto (pranzo fino alle 15, poi cena;
+  a pranzo nei giorni feriali più spesso le ricette veloci) e, per chi ha un account, tiene conto
+  di cosa ti è piaciuto, dei preferiti e di cosa hai mangiato negli ultimi giorni; risultati
   indicativi in un blocco separato con cosa non si può verificare; nessun allargamento automatico
   dei filtri, ma proposte esplicite per farlo. Tornando da una ricetta le proposte sono le stesse.
 - **Costo sulle card del catalogo**: una richiesta per pagina (`/recipe-estimates`), mai una per
@@ -125,7 +127,8 @@ Cosa funziona oggi (M0–M6):
   il badge «Contiene: …» o «Da controllare» quando i dati non bastano.
 - **Boh, sceglie la ruota** (`/ruota`, anche da ospite): una ruota tutta tua, con idee scritte a
   mano (fino a 12, salvate nel browser) e «Non lo so, riempila tu», con lo
-  stesso modo di consigliare di Sorprendimi: tipi di piatto diversi e, con un account, più spesso
+  stesso modo di consigliare di Sorprendimi: tipi di piatto diversi, adatti al prossimo pasto, e,
+  con un account, più spesso
   quello che ti è piaciuto e i preferiti, mai «Non rifarei» o allergie; i piatti appena cucinati
   solo se le altre idee non bastano.
 - **Decidiamo insieme** (`/gruppi`): stanza con un link d'invito da copiare o condividere,

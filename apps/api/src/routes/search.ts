@@ -3,6 +3,7 @@ import { schema as s } from "@boh/db";
 import {
   classify,
   justCooked,
+  nextMainMeal,
   nextRanked,
   pickSurprise,
   rankCandidates,
@@ -10,9 +11,10 @@ import {
   splitByDietary,
   splitQueued,
   reasonsFor,
-  surpriseWeight,
+  surpriseReason,
+  surpriseWeightAt,
   tasteProfile,
-  tasteReason,
+  type MealCandidate,
   type RankCandidate,
   type RankOptions,
   type TasteProfile,
@@ -104,7 +106,7 @@ export const searchRoutes = new Hono<AppEnv>()
       pantry: pantry !== null,
       avoidRecent: body.avoidRecent,
     };
-    type Cand = RankCandidate & { row: BaseRow; why: string[] };
+    type Cand = RankCandidate & MealCandidate & { row: BaseRow; why: string[] };
     const strict: Cand[] = [];
     const indicative: Cand[] = [];
     // Allergies and foods the person doesn't eat come before every other filter (spec §13.3
@@ -117,12 +119,14 @@ export const searchRoutes = new Hono<AppEnv>()
       const dietary = extras.dietary.get(row.versionId) ?? null;
       const ev = items.get(row.id)!;
       const cost = comparable.get(row.id)!;
+      const categories = (extras.tags.get(row.versionId) ?? []).filter((t) => t.type === "category").map((t) => t.slug);
       const cand: Cand = {
         id: row.id,
         title: row.title,
         totalMinutes: row.totalMinutes,
         difficulty: row.difficulty,
-        category: extras.tags.get(row.versionId)?.find((t) => t.type === "category")?.slug ?? null,
+        category: categories[0] ?? null,
+        categories,
         groups: ev.groups,
         availableGroups: ev.availableGroups,
         extras: ev.extras,
@@ -146,8 +150,11 @@ export const searchRoutes = new Hono<AppEnv>()
     const rankedStrict = rankCandidates(strict, options);
     const exclude = new Set(body.exclude);
     const history = { exclude: body.exclude, onScreen: body.onScreen };
-    // A personal Sorprendimi for accounts (what they liked, saved and ate lately); guests,
-    // who have no history, get the uniform draw.
+    // A personal Sorprendimi for accounts (what they liked, saved and ate lately); guests have
+    // no history. Everybody's draw follows the meal: the next main meal from the clock in Rome,
+    // lunch until 15:00 and then dinner, with the time on a working-day lunch
+    // (docs/algoritmi/consigli.md §5.4, decision 5). «Altre idee» keeps its order.
+    const meal = nextMainMeal(now);
     let taste: TasteProfile | null = null;
     if (body.shuffle && principalId && strict.length) taste = tasteProfile(await loadCooked(db, principalId, now), extras.favorites, now);
     // What the account just cooked is queued: out of Sorprendimi's rounds, it only completes a
@@ -155,12 +162,14 @@ export const searchRoutes = new Hono<AppEnv>()
     // keeps its own rule, the recent ones last with «evita le recenti».
     const queue = splitQueued(rankedStrict, (cnd) => taste !== null && justCooked(taste, cnd.id));
     const { picked, newRound, poolSize } = body.shuffle
-      ? pickSurprise(queue.fresh, body.shuffle.seed, history, body.limit, taste ? (cnd) => surpriseWeight(cnd, taste) : undefined, queue.queued)
+      ? pickSurprise(queue.fresh, body.shuffle.seed, history, body.limit, (cnd) => surpriseWeightAt(cnd, taste, meal), queue.queued)
       : nextRanked(rankedStrict, history, body.limit);
     const rankedIndicative = body.allowIndicativeResults ? rankCandidates(indicative, options).filter((cnd) => !exclude.has(cnd.id)).slice(0, body.limit) : [];
 
-    const toResult = (cnd: Cand, personal: TasteProfile | null = null): SearchResult => {
-      const why = personal ? tasteReason(cnd, personal) : null;
+    // Only Sorprendimi's cards say why the draw chose them; «Altre idee» and «Forse vanno bene»
+    // keep the reasons of their order.
+    const toResult = (cnd: Cand, drawn = false): SearchResult => {
+      const why = drawn ? surpriseReason(cnd, taste, meal) : null;
       return {
         recipe: toSummary(cnd.row, extras, principalId),
         evaluation: items.get(cnd.id)!,
@@ -169,7 +178,7 @@ export const searchRoutes = new Hono<AppEnv>()
       };
     };
     const response: RecipeSearchResponse = {
-      results: picked.map((cnd) => toResult(cnd, taste)),
+      results: picked.map((cnd) => toResult(cnd, body.shuffle !== null)),
       indicative: rankedIndicative.map((cnd) => toResult(cnd)),
       strictCount: strict.length,
       indicativeCount: body.allowIndicativeResults ? indicative.length : 0,

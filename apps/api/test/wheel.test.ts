@@ -26,7 +26,8 @@ describe("POST /wheel-fill", () => {
     expect(new Set(body.items.map((i) => i.recipeId)).size).toBe(6);
     // Six categories exist among the samples: no repeats before they run out.
     expect(new Set(body.items.map((i) => i.category)).size).toBe(6);
-    expect(body.items.every((i) => i.reason === null && i.dietary === null)).toBe(true);
+    // No taste for a guest: at most the meal's sentence (a working-day lunch, docs/algoritmi/consigli.md §5.4).
+    expect(body.items.every((i) => (i.reason === null || i.reason === "Veloce per un pranzo in settimana") && i.dietary === null)).toBe(true);
     // Same seed, same wheel; the entries already on it are skipped.
     const again = (await new Client(ctx.app).req("POST", "/wheel-fill", { count: 6, seed: "guest" })).json as WheelFillResponse;
     expect(again.items.map((i) => i.recipeId)).toEqual(body.items.map((i) => i.recipeId));

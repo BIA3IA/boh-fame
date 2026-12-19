@@ -25,9 +25,17 @@ async function setup(page: Page, lots: Array<[string, string | null]>) {
 
 const proposals = (page: Page) => page.getByRole("list").filter({ has: page.getByRole("link", { name: /^Cucina: / }) }).first().locator(":scope > li");
 
-async function proposalTitles(page: Page): Promise<string[]> {
+/**
+ * The proposals as recipe ids, once the list is not the previous answer kept on screen
+ * (`data-stale`) while the next one loads. Ids, not titles: imports from other tests and
+ * earlier runs on the same database share titles («Crema al caffè in 5 minuti», …).
+ */
+async function proposalIds(page: Page): Promise<string[]> {
   await expect(proposals(page).first()).toBeVisible();
-  return proposals(page).getByRole("heading", { level: 3 }).allTextContents();
+  await expect(page.locator("[data-stale]")).toHaveCount(0);
+  return proposals(page)
+    .getByRole("link", { name: /^Cucina: / })
+    .evaluateAll((links) => links.map((a) => a.getAttribute("href")!.split("?")[0]!));
 }
 
 test("full journey: proposals, list with recalculation, cook mode and 'Ho cucinato' once", async ({ page }) => {
@@ -36,7 +44,7 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
   // Three proposals with data-driven reasons and the labelled missing cost.
   await page.goto("/scegli");
   await expect(page.getByRole("heading", { level: 1, name: "Boh, scegli tu" })).toBeVisible();
-  const first = await proposalTitles(page);
+  const first = await proposalIds(page);
   expect(first.length).toBeGreaterThan(0);
   expect(first.length).toBeLessThanOrEqual(3);
   await expect(proposals(page).first().getByLabel("Perché te la proponiamo")).toBeVisible();
@@ -44,15 +52,16 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
 
   // "Altre idee" keeps the constraints and does not repeat what was shown.
   await page.getByRole("button", { name: "Altre idee" }).click();
-  await expect.poll(async () => (await proposalTitles(page)).join("|")).not.toBe(first.join("|"));
-  const second = await proposalTitles(page);
-  expect(second.filter((t) => first.includes(t))).toEqual([]);
+  await expect.poll(async () => (await proposalIds(page)).join("|")).not.toBe(first.join("|"));
+  const second = await proposalIds(page);
+  expect(second.filter((id) => first.includes(id))).toEqual([]);
 
   // Back from a recipe, the same proposals are still there (context restored).
+  const opened = (await proposals(page).first().getByRole("heading", { level: 3 }).textContent())!;
   await proposals(page).first().getByRole("link", { name: /^Cucina: / }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(second[0]!);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(opened);
   await page.goBack();
-  expect(await proposalTitles(page)).toEqual(second);
+  expect(await proposalIds(page)).toEqual(second);
 
   // Recipe → list.
   await page.goto("/ricette?q=carbonara");
@@ -121,7 +130,7 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
 
 test("a guest finds proposals, cooks and finishes without saving anything", async ({ page }) => {
   await page.goto("/scegli");
-  await proposalTitles(page);
+  await proposalIds(page);
   // No pantry for guests: the filter says why, with the sign-in next to it.
   await page.getByRole("button", { name: "Dispensa: con un account" }).click();
   await expect(page.getByText(/serve un account/).first()).toBeVisible();
@@ -239,7 +248,7 @@ test.describe("mobile viewport", () => {
   test("proposals → recipe → list → tick, without horizontal scrolling", async ({ page }) => {
     await setup(page, [["spaghetti", "200"]]);
     await page.goto("/scegli");
-    await proposalTitles(page);
+    await proposalIds(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     await page.goto("/ricette?q=carbonara");
     await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();

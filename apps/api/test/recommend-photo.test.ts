@@ -1,6 +1,23 @@
 import type { Category, CookFeedback, Occasion, RecipeDetail, RecipeList, RecipeSearchResponse, RecipeStatus, TodayRecommendations, WheelFillResponse } from "@boh/contracts";
 import { schema as s } from "@boh/db";
-import { justCooked, parseIngredientsText, parseStepsText, pickSurprise, picksForToday, planWheelFill, splitByDietary, splitQueued, surpriseWeight, tasteProfile, tasteReason, zonedDate, type CompatibilityStatus, type CookedEntry, type TasteProfile } from "@boh/domain";
+import {
+  justCooked,
+  nextMainMeal,
+  parseIngredientsText,
+  parseStepsText,
+  pickSurprise,
+  picksForToday,
+  planWheelFill,
+  splitByDietary,
+  splitQueued,
+  surpriseReason,
+  surpriseWeightAt,
+  tasteProfile,
+  zonedDate,
+  type CompatibilityStatus,
+  type CookedEntry,
+  type TasteProfile,
+} from "@boh/domain";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, createTestContext } from "./harness.ts";
@@ -26,6 +43,8 @@ interface Cand {
   id: string;
   versionId: string;
   category: Category | null;
+  categories: Category[];
+  totalMinutes: number | null;
   occasions: Occasion[];
   produce: Array<{ months: number[] }>;
   dietary: CompatibilityStatus | null;
@@ -39,7 +58,7 @@ async function catalogue(c: Client): Promise<Cand[]> {
   const out: Cand[] = [];
   for (const r of list.items) {
     const detail = (await c.req("GET", `/recipes/${r.id}`)).json as RecipeDetail;
-    out.push({ id: r.id, versionId: detail.currentVersion.id, category: r.categories[0] ?? null, occasions: detail.occasions, produce: [], dietary: r.dietary?.status ?? null, status: r.status });
+    out.push({ id: r.id, versionId: detail.currentVersion.id, category: r.categories[0] ?? null, categories: r.categories, totalMinutes: r.times.totalMinutes, occasions: detail.occasions, produce: [], dietary: r.dietary?.status ?? null, status: r.status });
   }
   // Seasonal produce of the required lines, read like the home does.
   const lines = await ctx.db
@@ -94,20 +113,20 @@ async function at(when: Date, body: () => Promise<void>) {
 async function checkSurprise(c: Client, pool: readonly Cand[], taste: TasteProfile | null) {
   // What was just cooked is queued, out of the rounds (docs/algoritmi/consigli.md, decision 3).
   const { fresh, queued } = splitQueued(pool, (x) => taste !== null && justCooked(taste, x.id));
+  // The next main meal from the route's clock (docs/algoritmi/consigli.md §5.4).
+  const meal = nextMainMeal(now);
   let exclude: string[] = [];
   let onScreen: string[] = [];
   for (let draw = 1; draw <= 5; draw++) {
     const seed = `photo:${draw}`;
     const got = await surprise(c, seed, 3, { exclude, onScreen });
-    const want = pickSurprise(fresh, seed, { exclude, onScreen }, 3, taste ? (x) => surpriseWeight(x, taste) : undefined, queued);
+    const want = pickSurprise(fresh, seed, { exclude, onScreen }, 3, (x) => surpriseWeightAt(x, taste, meal), queued);
     expect(got.results.map((r) => r.recipe.id)).toEqual(want.picked.map((x) => x.id));
     expect(got.newRound).toBe(want.newRound);
     expect(got.roundSize).toBe(want.poolSize);
-    if (taste) {
-      for (const [i, r] of got.results.entries()) {
-        const why = tasteReason(want.picked[i]!, taste);
-        expect(r.reasons.find((x) => x.kind === "taste") ?? null).toEqual(why);
-      }
+    for (const [i, r] of got.results.entries()) {
+      const why = surpriseReason(want.picked[i]!, taste, meal);
+      expect(r.reasons.find((x) => x.kind === "taste" || x.kind === "meal") ?? null).toEqual(why);
     }
     const ids = got.results.map((r) => r.recipe.id);
     exclude = got.newRound ? ids : [...exclude, ...ids];
@@ -121,7 +140,10 @@ describe("fotografia API: the routes give what the domain gives", () => {
     await guest.guest();
     const cat = await catalogue(guest);
 
-    await checkSurprise(guest, await surprisePool(guest, cat), null);
+    const pool = await surprisePool(guest, cat);
+    await checkSurprise(guest, pool, null);
+    // A working-day lunch (Thursday 17/12/2026 at 12:30): the time factor too (§5.4).
+    await at(new Date("2026-12-17T11:30:00Z"), () => checkSurprise(guest, pool, null));
 
     for (const day of [new Date("2026-12-18T19:00:00Z"), new Date("2026-12-28T08:00:00Z"), new Date("2027-07-10T12:00:00Z")]) {
       await at(day, async () => {
@@ -136,9 +158,13 @@ describe("fotografia API: the routes give what the domain gives", () => {
       [8, []],
       [12, onWheel],
     ] as const) {
-      const got = (await guest.req("POST", "/wheel-fill", { count, seed: "photo", exclude })).json as WheelFillResponse;
-      const want = planWheelFill(cat, count, "photo", { onWheel: exclude, taste: null });
-      expect(got.items.map((i) => [i.recipeId, i.reason, i.category])).toEqual(want.map((p) => [p.candidate.id, p.reason, p.candidate.category]));
+      for (const when of [now, new Date("2026-12-17T11:30:00Z")]) {
+        await at(when, async () => {
+          const got = (await guest.req("POST", "/wheel-fill", { count, seed: "photo", exclude })).json as WheelFillResponse;
+          const want = planWheelFill(cat, count, "photo", { onWheel: exclude, taste: null, meal: nextMainMeal(now) });
+          expect(got.items.map((i) => [i.recipeId, i.reason, i.category])).toEqual(want.map((p) => [p.candidate.id, p.reason, p.candidate.category]));
+        });
+      }
     }
   });
 
@@ -189,7 +215,7 @@ describe("fotografia API: the routes give what the domain gives", () => {
 
     for (const count of [8, 12]) {
       const got = (await c.req("POST", "/wheel-fill", { count, seed: "photo-mine" })).json as WheelFillResponse;
-      const want = planWheelFill(cat, count, "photo-mine", { taste });
+      const want = planWheelFill(cat, count, "photo-mine", { taste, meal: nextMainMeal(now) });
       expect(got.items.map((i) => [i.recipeId, i.reason, i.dietary?.status ?? null])).toEqual(want.map((p) => [p.candidate.id, p.reason, p.candidate.dietary]));
     }
   });
