@@ -545,22 +545,62 @@
   }
 }
 
+/* «Per chi è la lista» on its own line, then one row of buttons (the recipe's main action
+   first, docs/decisions.md 19/12/2026), then the notes. */
 .listActions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.listActions > :global(p),
+.listActions > section {
+  margin: 0;
+}
+
+.actionRow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-2) var(--space-3);
 }
 
-/* «Per me · Per Casa Milano»: its own line above the buttons. */
+/* A field grows in a row (forms.module.css); here, in a column, it keeps its own height. */
 .forWhom {
-  flex-basis: 100%;
-  max-width: 320px;
+  flex: none;
+  width: min(100%, 320px);
 }
 
 .pick {
   display: flex;
   gap: var(--space-2);
+}
+
+/* Next to 56 px buttons the list picker is as tall as they are. */
+.pickLarge {
+  min-width: 220px;
+}
+
+.pickLarge button {
+  min-height: 56px;
+}
+
+@media (max-width: 640px) {
+  .listActions,
+  .actionRow {
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .actionRow > * {
+    flex: 1 1 100%;
+  }
+
+  .pick > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
 }
 
 
