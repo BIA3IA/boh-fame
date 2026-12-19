@@ -1,9 +1,11 @@
 import type { Unit } from "@boh/contracts";
 import { D, parseItalianNumber, toDecimalString } from "./decimal.ts";
+import { findUnit, INDEFINITE_RE, SOME_LEADING_RE, SOME_TRAILING_RE, type UnitDef, UNITS_NOT_YET_READ } from "./units.ts";
 
 /**
  * Ingredient line parser (spec §9.2): Italian decimal comma, fractions, Unicode
  * halves/quarters, ranges, unitless counts, "q.b." and common plurals.
+ * Units come from the catalogue in `units.ts` (docs/algoritmi/alimenti.md §5).
  *
  * The parser never invents a quantity: a line without a number stays
  * "unspecified", "q.b." stays "to_taste". The raw text is always kept by the
@@ -19,7 +21,7 @@ export interface ParsedIngredientLine {
   quantityMax: string | null;
   /** Measurable unit when known (g/ml/piece...). null with a unitText means a culinary unit. */
   unit: Unit | null;
-  /** Culinary unit as written, singular form ("cucchiaio", "spicchio"). */
+  /** Any other unit: its catalogue key, the singular ("cucchiaio", "spicchio", "testa"). */
   unitText: string | null;
   /** Ingredient name as written, without quantity, unit and notes. */
   name: string;
@@ -27,75 +29,16 @@ export interface ParsedIngredientLine {
   optional: boolean;
 }
 
-const METRIC: Record<string, { unit: Unit; factor: string }> = {
-  mg: { unit: "mg", factor: "1" },
-  g: { unit: "g", factor: "1" },
-  gr: { unit: "g", factor: "1" },
-  grammo: { unit: "g", factor: "1" },
-  grammi: { unit: "g", factor: "1" },
-  kg: { unit: "kg", factor: "1" },
-  chilo: { unit: "kg", factor: "1" },
-  chili: { unit: "kg", factor: "1" },
-  chilogrammo: { unit: "kg", factor: "1" },
-  chilogrammi: { unit: "kg", factor: "1" },
-  ml: { unit: "ml", factor: "1" },
-  millilitro: { unit: "ml", factor: "1" },
-  millilitri: { unit: "ml", factor: "1" },
-  cl: { unit: "cl", factor: "1" },
-  centilitro: { unit: "cl", factor: "1" },
-  centilitri: { unit: "cl", factor: "1" },
-  // No "dl" in the unit table: decilitres are converted exactly to millilitres.
-  dl: { unit: "ml", factor: "100" },
-  decilitro: { unit: "ml", factor: "100" },
-  decilitri: { unit: "ml", factor: "100" },
-  l: { unit: "l", factor: "1" },
-  lt: { unit: "l", factor: "1" },
-  litro: { unit: "l", factor: "1" },
-  litri: { unit: "l", factor: "1" },
-};
+/** A written unit the reader recognises: catalogue words, minus the units not read yet. */
+function readableUnit(word: string): UnitDef | null {
+  const u = findUnit(word);
+  return u && !UNITS_NOT_YET_READ.has(u.key) ? u : null;
+}
 
-/** Culinary units: singular → plural. Recognized only before "di"/"d'"/"da" to avoid "4 noci". */
-export const CULINARY_UNITS: Record<string, string> = {
-  cucchiaio: "cucchiai",
-  cucchiaino: "cucchiaini",
-  tazza: "tazze",
-  tazzina: "tazzine",
-  bicchiere: "bicchieri",
-  spicchio: "spicchi",
-  foglia: "foglie",
-  rametto: "rametti",
-  ciuffo: "ciuffi",
-  pizzico: "pizzichi",
-  fetta: "fette",
-  fettina: "fettine",
-  mazzetto: "mazzetti",
-  bustina: "bustine",
-  busta: "buste",
-  confezione: "confezioni",
-  barattolo: "barattoli",
-  scatola: "scatole",
-  vasetto: "vasetti",
-  noce: "noci",
-  panetto: "panetti",
-  cubetto: "cubetti",
-  manciata: "manciate",
-  goccio: "gocci",
-  filo: "fili",
-  costa: "coste",
-  gambo: "gambi",
-  foglio: "fogli",
-  rotolo: "rotoli",
-  lattina: "lattine",
-  pezzo: "pezzi",
-  dado: "dadi",
-  bicchierino: "bicchierini",
-  cespo: "cespi",
-  mestolo: "mestoli",
-};
-const CULINARY_LOOKUP = new Map<string, string>();
-for (const [singular, plural] of Object.entries(CULINARY_UNITS)) {
-  CULINARY_LOOKUP.set(singular, singular);
-  CULINARY_LOOKUP.set(plural, singular);
+/** A measure written as `word`, with its enum unit and exact factor. */
+function measureUnit(word: string): { unit: Unit; factor: string } | null {
+  const u = findUnit(word);
+  return u?.kind === "misura" ? { unit: u.dbUnit!, factor: u.factor! } : null;
 }
 
 const NUMBER_WORDS: Record<string, string> = {
@@ -121,7 +64,6 @@ const NUM = String.raw`(?:\d+\s*\/\s*\d+|\d+(?:[.,]\d+)*(?:\s*[½¼¾⅓⅔])?|[
 const NUM_RE = new RegExp(`^(${NUM})`);
 const RANGE_RE = new RegExp(`^(?:da\\s+)?(${NUM})\\s*(?:-|–|—|a|o)\\s*(${NUM})(?=\\s|$|[a-zA-Z])`, "i");
 
-const TO_TASTE_RE = /\b(?:q\.\s?b\.?|qb|quanto\s+basta|a\s+piacere)(?=\s|$|[,.;)])/i;
 const OPTIONAL_RE = /\(?\b(?:facoltativ[oaie]|opzional[ei])\b\)?/i;
 
 function normalizeSpaces(s: string): string {
@@ -176,14 +118,63 @@ function stripOf(rest: string): string {
   return rest.replace(/^(?:di|d')\s*/i, "").trim();
 }
 
-/** "(16 g)" or "da 16 g" right after a culinary unit: the package size. */
-function readPackageSize(rest: string): { size: D; unit: Unit; rest: string } | null {
-  const m = /^(?:\(\s*|da\s+)(\d+(?:[.,]\d+)?)\s*([a-z]+)\s*\)?\s*/i.exec(rest);
+/**
+ * "(16 g)" or "da 16 g" right after a unit: a weight written in the line.
+ * `each` is true for "da 16 g" (a jar «da 400 g» is one jar of 400 g); a
+ * weight in brackets may be per unit or for all of them.
+ */
+function readPackageSize(rest: string): { size: D; unit: Unit; written: string; each: boolean; rest: string } | null {
+  const m = /^(?:(\(\s*)|da\s+)(\d+(?:[.,]\d+)?)\s*([a-z]+)\s*\)?\s*/i.exec(rest);
   if (!m) return null;
-  const metric = METRIC[m[2]!.toLowerCase()];
-  const n = parseItalianNumber(m[1]!);
+  const metric = measureUnit(m[3]!);
+  const n = parseItalianNumber(m[2]!);
   if (!metric || !n) return null;
-  return { size: n.times(metric.factor), unit: metric.unit, rest: rest.slice(m[0].length).trim() };
+  return { size: n.times(metric.factor), unit: metric.unit, written: `${m[2]} ${m[3]}`, each: !m[1], rest: rest.slice(m[0].length).trim() };
+}
+
+/**
+ * A weight written next to a unit becomes the quantity only when it is
+ * unambiguous: per package («2 scatole di pelati (400 g)», packages have a
+ * format), after «da», or with exactly one unit («1 bicchiere (200 ml)»).
+ * Otherwise («2 spicchi d'aglio (10 g)»: each or both?) it stays in the note
+ * and the unit stays as written (§5.1, §6.1).
+ */
+function weightIsQuantity(def: UnitDef, count: { min: D; max: D }, each: boolean): boolean {
+  return each || def.kind === "confezione" || (count.min.eq(1) && count.max.eq(1));
+}
+
+const HALF_RE = /^e\s+mezz[oa]\b\s*/i;
+/** How full the spoon is: kept as a note, never as a quantity (§2, «un cucchiaio raso»). */
+const LEVEL_RE = /^(ras[oaie]|colm[oaie]|abbondant[ei]|scars[oaie])\b\s*/i;
+/** «1 cucchiaino da caffè di sale»: which spoon, kept as a note. */
+const SPOON_SIZE_RE = /^(da\s+(?:tavola|minestra|t(?:h)?[eèé]|caff[eèé]|dessert|frutta|colazione))(?=\s|$)\s*/i;
+
+/**
+ * What may follow a unit word: «e mezzo», «raso», «da caffè». With a range
+ * («2-3 cucchiai e mezzo») the half is not added to either end: it stays in
+ * the note, and the unit is kept.
+ */
+function readUnitTail(after: string, exact: boolean): { half: boolean; notes: string[]; rest: string } {
+  let rest = after;
+  let half = false;
+  const notes: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const h = !half ? HALF_RE.exec(rest) : null;
+    if (h) {
+      half = true;
+      if (!exact) notes.push("e mezzo");
+      rest = rest.slice(h[0].length);
+      continue;
+    }
+    const level = LEVEL_RE.exec(rest) ?? SPOON_SIZE_RE.exec(rest);
+    if (level) {
+      notes.push(level[1]!.toLowerCase());
+      rest = rest.slice(level[0].length);
+      continue;
+    }
+    break;
+  }
+  return { half: half && exact, notes, rest: rest.trim() };
 }
 
 export function parseIngredientLine(input: string): ParsedIngredientLine {
@@ -197,9 +188,12 @@ export function parseIngredientLine(input: string): ParsedIngredientLine {
   }
 
   let toTaste = false;
-  if (TO_TASTE_RE.test(text)) {
+  if (INDEFINITE_RE.test(text)) {
     toTaste = true;
-    text = stripOf(normalizeSpaces(text.replace(TO_TASTE_RE, " ").replace(/\s+([,.;])/g, "$1")));
+    text = stripOf(normalizeSpaces(text.replace(INDEFINITE_RE, " ").replace(/\s+([,.;])/g, "$1")));
+  } else if (SOME_LEADING_RE.test(text) || (SOME_TRAILING_RE.test(text) && !readLeadingQuantity(text))) {
+    toTaste = true;
+    text = normalizeSpaces(text.replace(SOME_LEADING_RE, "").replace(SOME_TRAILING_RE, ""));
   }
 
   let quantityKind: QuantityKind = toTaste ? "to_taste" : "unspecified";
@@ -208,45 +202,55 @@ export function parseIngredientLine(input: string): ParsedIngredientLine {
   let unit: Unit | null = null;
   let unitText: string | null = null;
 
+  const unitNotes: string[] = [];
   const lead = toTaste ? null : readLeadingQuantity(text);
   if (lead) {
     let rest = lead.rest;
     // "3/4 di litro di latte", "mezzo bicchiere di vino": skip the "di" before a unit.
     const ofUnit = /^di\s+([a-zA-Zà']+)/i.exec(rest);
-    if (ofUnit && (METRIC[ofUnit[1]!.toLowerCase()] || CULINARY_LOOKUP.has(ofUnit[1]!.toLowerCase()))) {
-      rest = rest.slice(3).trim();
-    }
+    if (ofUnit && readableUnit(ofUnit[1]!)) rest = rest.slice(3).trim();
     const unitMatch = /^([a-zA-Zà']+)\.?(?=\s|$|[(,])/.exec(rest);
-    const token = unitMatch?.[1]?.toLowerCase() ?? "";
-    const metric = METRIC[token];
-    const culinary = CULINARY_LOOKUP.get(token);
-    const afterToken = unitMatch ? rest.slice(unitMatch[0].length).trim() : rest;
+    const def = unitMatch ? readableUnit(unitMatch[1]!) : null;
+    const tail = def ? readUnitTail(rest.slice(unitMatch![0].length).trim(), lead.min.eq(lead.max)) : null;
+    const count = tail?.half ? { min: lead.min.plus("0.5"), max: lead.max.plus("0.5") } : lead;
 
-    if (metric) {
-      min = lead.min.times(metric.factor);
-      max = lead.max.times(metric.factor);
-      unit = metric.unit;
-      rest = stripOf(afterToken);
-    } else if (culinary && /^(?:di\b|d'|da\b|\()/i.test(afterToken)) {
-      const pkg = readPackageSize(afterToken);
-      if (pkg) {
-        // "1 bustina di lievito (16 g)" is resolved to 16 g; the raw text keeps the package.
-        min = lead.min.times(pkg.size);
-        max = lead.max.times(pkg.size);
-        unit = pkg.unit;
-        rest = stripOf(pkg.rest);
-      } else {
+    if (def?.kind === "misura") {
+      min = count.min.times(def.factor!);
+      max = count.max.times(def.factor!);
+      unit = def.dbUnit!;
+      unitNotes.push(...tail!.notes);
+      rest = stripOf(tail!.rest);
+    } else if (def && tail && /^(?:di\b|d'|da\b|\()/i.test(tail.rest)) {
+      const pkg = readPackageSize(tail.rest);
+      // For a word that is also a food, "da" names a unit only before a weight:
+      // «1 dado da brodo» is the food, «1 dado da 10 g» is not.
+      const isUnit = pkg !== null || !def.alsoFood || !/^da\b/i.test(tail.rest);
+      if (!isUnit) {
         min = lead.min;
         max = lead.max;
-        unitText = culinary;
-        rest = stripOf(afterToken);
-        const trailingPkg = /\(\s*(\d+(?:[.,]\d+)?)\s*([a-z]+)\s*\)/i.exec(rest);
-        if (trailingPkg) {
-          const m = METRIC[trailingPkg[2]!.toLowerCase()];
-          const n = parseItalianNumber(trailingPkg[1]!);
-          if (m && n) {
-            min = lead.min.times(n).times(m.factor);
-            max = lead.max.times(n).times(m.factor);
+        unit = "piece";
+        rest = stripOf(rest);
+      } else {
+        unitNotes.push(...tail.notes);
+        if (pkg && weightIsQuantity(def, count, pkg.each)) {
+          // "1 bustina di lievito (16 g)" is resolved to 16 g; the raw text keeps the package.
+          min = count.min.times(pkg.size);
+          max = count.max.times(pkg.size);
+          unit = pkg.unit;
+          rest = stripOf(pkg.rest);
+        } else {
+          min = count.min;
+          max = count.max;
+          unitText = def.key;
+          if (pkg) unitNotes.push(pkg.written);
+          rest = stripOf(pkg ? pkg.rest : tail.rest);
+          const trailingPkg = /\(\s*(\d+(?:[.,]\d+)?)\s*([a-z]+)\s*\)/i.exec(rest);
+          const m = trailingPkg ? measureUnit(trailingPkg[2]!) : null;
+          const n = trailingPkg ? parseItalianNumber(trailingPkg[1]!) : null;
+          // Otherwise the bracket stays in the name and becomes the note below.
+          if (trailingPkg && m && n && weightIsQuantity(def, count, false)) {
+            min = count.min.times(n).times(m.factor);
+            max = count.max.times(n).times(m.factor);
             unit = m.unit;
             unitText = null;
             rest = normalizeSpaces(rest.replace(trailingPkg[0], " "));
@@ -264,10 +268,10 @@ export function parseIngredientLine(input: string): ParsedIngredientLine {
   }
 
   let name = text;
-  let preparationNote: string | null = null;
+  let preparationNote: string | null = unitNotes.join(", ") || null;
   const paren = /\s*\(([^)]*)\)\s*/.exec(name);
   if (paren) {
-    preparationNote = paren[1]!.trim() || null;
+    preparationNote = [preparationNote, paren[1]!.trim()].filter(Boolean).join(", ") || null;
     name = normalizeSpaces(name.replace(paren[0], " "));
   }
   const comma = name.indexOf(",");

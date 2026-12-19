@@ -2,6 +2,7 @@ export * from "./decimal.ts";
 export * from "./quantity.ts";
 export * from "./money.ts";
 export * from "./ingredient-line.ts";
+export * from "./units.ts";
 export * from "./scaling.ts";
 export * from "./recipe-text.ts";
 export * from "./duration.ts";
