@@ -95,6 +95,16 @@ const GATED: Array<[string, string, unknown?]> = [
   ["GET", "/cooking-records"],
   ["PATCH", `/cooking-records/${ID}`, {}],
   ["DELETE", `/cooking-records/${ID}`],
+  // The calendar (docs/algoritmi/calendario.md §12, A.2): before any id is looked at
+  ["GET", "/calendars"],
+  ["PATCH", `/calendars/${ID}`, { expectedVersion: 0, pinnedSlots: [] }],
+  ["GET", `/calendars/${ID}/days?from=2026-12-21&to=2026-12-27`],
+  ["POST", `/calendars/${ID}/meals`, { kind: "free", date: "2026-12-21", slot: "lunch", text: "pizza" }],
+  ["PATCH", `/meals/${ID}`, { expectedVersion: 0, note: "x" }],
+  ["POST", "/meals/swap", {}],
+  ["POST", `/meals/${ID}/copy`, {}],
+  ["DELETE", `/meals/${ID}?expectedVersion=0`],
+  ["POST", `/meals/${ID}/restore`],
 ];
 
 describe("account-only features", () => {
