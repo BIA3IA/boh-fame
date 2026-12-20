@@ -1,7 +1,7 @@
 import type { IngredientRef, LotQuantityState, PantryDetail, PantryLot, PantrySummary, Unit } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type RefObject, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { IngredientPicker } from "../../components/ingredients/IngredientPicker.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
@@ -19,6 +19,7 @@ import styles from "./pantry.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { houseKeys, housePoll, PANTRY_POLL_MS } from "../houses/data.ts";
 import { CopyToMine, MoveToHouse } from "../houses/MoveCopy.tsx";
+import { BarcodeAdd } from "./BarcodeAdd.tsx";
 import { DiscardPanel, FinishedButton } from "./LotActions.tsx";
 import { lastEventLabel } from "./lotEvents.ts";
 
@@ -63,7 +64,7 @@ function QuantityFields({ amount, setAmount, unit, setUnit, invalid }: { amount:
   );
 }
 
-function AddLotForm({ pantry }: { pantry: PantryDetail }) {
+function AddLotForm({ pantry, formRef }: { pantry: PantryDetail; formRef: RefObject<HTMLFormElement | null> }) {
   const qc = useQueryClient();
   const [ingredient, setIngredient] = useState<IngredientRef | null>(null);
   const [mode, setMode] = useState<Mode>("known");
@@ -71,7 +72,6 @@ function AddLotForm({ pantry }: { pantry: PantryDetail }) {
   const [unit, setUnit] = useState<Unit>("g");
   const [expiresOn, setExpiresOn] = useState("");
   const [pickerKey, setPickerKey] = useState(0);
-  const formRef = useRef<HTMLFormElement>(null);
   // After an add the button that had focus is gone: the next ingredient starts from the search.
   useEffect(() => {
     if (pickerKey > 0) formRef.current?.querySelector("input")?.focus();
@@ -457,6 +457,9 @@ function PantryDetailPageContent() {
   // or to the list's heading when it was the last one.
   const [afterRemove, setAfterRemove] = useState<{ removed: string; next: string | null } | null>(null);
   const lotIds = pantry.data?.lots.map((l) => l.id).join(",");
+  // After a code is read, the next step is picking the food: focus goes to the search.
+  const addFormRef = useRef<HTMLFormElement>(null);
+  const focusSearch = useCallback(() => addFormRef.current?.querySelector("input")?.focus(), []);
   useEffect(() => {
     if (!afterRemove || lotIds === undefined || lotIds.split(",").includes(afterRemove.removed)) return;
     setAfterRemove(null);
@@ -513,11 +516,14 @@ function PantryDetailPageContent() {
 
       {/* Top to bottom, the order you use it in: add (search, or tap a basic), then what's there. */}
       <section className={styles.addCard} aria-labelledby="add-title">
-        <h2 id="add-title" className={styles.cardTitle}>
-          Cosa hai in casa?
-        </h2>
+        <div className={styles.addHead}>
+          <h2 id="add-title" className={styles.cardTitle}>
+            Cosa hai in casa?
+          </h2>
+          <BarcodeAdd onFood={focusSearch} />
+        </div>
         <div className={styles.addGrid}>
-          <AddLotForm pantry={p} />
+          <AddLotForm pantry={p} formRef={addFormRef} />
           <Basics pantry={p} />
         </div>
       </section>

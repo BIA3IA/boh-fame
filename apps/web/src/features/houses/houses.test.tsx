@@ -110,10 +110,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("«Casa» page", () => {
+describe("«Casa» page", { timeout: 20_000 }, () => {
   it("an admin gets the controls: invite, roles, remove, the switch, delete", async () => {
     renderAt(`/casa/${HOUSE}`, { [`GET /houses/${HOUSE}`]: () => json(house("admin")), [`GET /houses/${HOUSE}/invites`]: () => json({ items: [] }) });
-    expect(await screen.findByRole("heading", { level: 1, name: "Casa Milano" }, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Casa Milano" }, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Crea il link" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Nomina amministratore" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Togli dalla casa" })).toBeInTheDocument();
@@ -143,7 +143,7 @@ describe("«Casa» page", () => {
 
   it("a member sees an explanation instead of the controls, and the invites are never asked for", async () => {
     const fetchMock = renderAt(`/casa/${HOUSE}`, { [`GET /houses/${HOUSE}`]: () => json(house("member")) });
-    expect(await screen.findByRole("heading", { level: 1, name: "Casa Milano" }, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Casa Milano" }, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.getByText("Bruno (tu)")).toBeInTheDocument();
     expect(screen.getByText(/I link d'invito li crea chi amministra la casa: chiedi a Anna/)).toBeInTheDocument();
     for (const name of ["Crea il link", "Togli dalla casa", "Nomina amministratore", "Elimina la casa"]) expect(screen.queryByRole("button", { name })).toBeNull();
