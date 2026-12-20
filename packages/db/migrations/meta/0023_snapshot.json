@@ -1,5 +1,5 @@
 {
-  "id": "cb887fc6-5ebd-444c-8bc2-6b8142e5e380",
+  "id": "3ef2cee8-869b-4a33-8e26-5c77c0c43489",
   "prevId": "3f977a59-2f2e-4804-b802-6f76a2fad007",
   "version": "7",
   "dialect": "postgresql",
@@ -5612,18 +5612,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
-        },
-        "review_candidate_ids": {
-          "name": "review_candidate_ids",
-          "type": "uuid[]",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "review_marked_at": {
-          "name": "review_marked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -5707,10 +5695,6 @@
         "recipe_ingredients_qty_kind": {
           "name": "recipe_ingredients_qty_kind",
           "value": "(\"recipe_ingredients\".\"quantity_kind\" in ('exact', 'range')) = (\"recipe_ingredients\".\"quantity_min\" is not null and \"recipe_ingredients\".\"quantity_max\" is not null)"
-        },
-        "recipe_ingredients_review_marked": {
-          "name": "recipe_ingredients_review_marked",
-          "value": "(\"recipe_ingredients\".\"review_candidate_ids\" is null) = (\"recipe_ingredients\".\"review_marked_at\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -6659,6 +6643,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{\"diet\":null,\"excludedIngredientIds\":[]}'::jsonb"
+        },
+        "use_taste": {
+          "name": "use_taste",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "joined_at": {
           "name": "joined_at",

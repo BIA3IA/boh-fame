@@ -166,8 +166,15 @@
     {
       "idx": 23,
       "version": "7",
-      "when": 1797805636235,
-      "tag": "0023_catalog-relink",
+      "when": 1797804782616,
+      "tag": "0023_room-member-taste",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797807352880,
+      "tag": "0024_catalog-relink",
       "breakpoints": true
     }
   ]

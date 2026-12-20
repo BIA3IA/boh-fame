@@ -152,6 +152,7 @@ export async function loadRoomView(db: Db, config: Config, roomId: string, princ
       role: me.role,
       displayName: me.displayName,
       constraints: constraintsOf(me),
+      useTaste: me.useTaste,
       sharedItems: items
         .filter((i) => i.memberId === me.id)
         .map((i) => ({ id: i.id, ingredientId: i.ingredientId, name: i.name, state: i.quantityState, quantity: i.quantity !== null && i.unit ? { value: i.quantity, unit: i.unit } : null })),

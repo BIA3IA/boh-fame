@@ -1342,6 +1342,12 @@ export const roomMembers = pgTable(
     state: roomMemberState("state").notNull().default("active"),
     /** RoomConstraints of this member, private: only an aggregate reaches the host. */
     constraints: jsonb("constraints").notNull().default(sql`'{"diet":null,"excludedIngredientIds":[]}'::jsonb`),
+    /**
+     * «Usa i miei gusti per i suggerimenti» (docs/algoritmi/consigli.md §6, decision 6): off by
+     * default. Only when on, and with an account, the member's feedback, favourites and cooking
+     * history weigh in the room's suggestions. Private: nobody else reads it.
+     */
+    useTaste: boolean("use_taste").notNull().default(false),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
     leftAt: timestamp("left_at", { withTimezone: true }),
     version: version(),

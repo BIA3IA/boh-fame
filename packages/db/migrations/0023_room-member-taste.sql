@@ -1,0 +1,1 @@
+ALTER TABLE "room_members" ADD COLUMN "use_taste" boolean DEFAULT false NOT NULL;
