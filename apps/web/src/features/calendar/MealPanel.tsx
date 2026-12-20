@@ -1,0 +1,361 @@
+import type { Meal, MealSlot, RecipeList } from "@boh/contracts";
+import { CALENDAR_LIMITS, MEAL_SLOTS } from "@boh/contracts";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { X } from "lucide-react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Link } from "react-router";
+import { Button } from "../../components/ui/Button.tsx";
+import { Stepper } from "../../components/ui/Controls.tsx";
+import { DateField } from "../../components/ui/DateField.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
+import { Select } from "../../components/ui/Select.tsx";
+import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
+import { useSearchContext } from "../../lib/context.ts";
+import { useDebounced } from "../../lib/hooks.ts";
+import f from "../forms.module.css";
+import { dayLong, peopleLabel, SLOT_IN_SENTENCE, SLOT_LABEL } from "./data.ts";
+import styles from "./calendar.module.css";
+
+export type PanelNotice = { tone: "success" | "error"; text: string };
+
+const SLOT_OPTIONS = MEAL_SLOTS.map((s) => ({ value: s, label: SLOT_LABEL[s] }));
+
+export function noticeOf(err: unknown): PanelNotice {
+  if (err instanceof ApiError) {
+    if (err.code === "NETWORK") return { tone: "error", text: "Non salvato: sei senza rete. Riprova." };
+    if (err.code === "VERSION_CONFLICT") return { tone: "error", text: "Questo pasto è appena cambiato: lo abbiamo ricaricato, controlla e riprova." };
+    return { tone: "error", text: err.message };
+  }
+  return { tone: "error", text: "Non salvato. Riprova tra poco." };
+}
+
+/**
+ * The panel of a meal or of an empty place: a sheet from the bottom on phones, a column
+ * on the right on desktop that leaves the grid usable (§13.2, §13.3). Escape closes it and
+ * gives focus back to what opened it.
+ */
+function Panel({ title, wide, onClose, children }: { title: string; wide: boolean; onClose: () => void; children: ReactNode }) {
+  const headingId = useId();
+  const ref = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <>
+      {wide ? null : <div className={styles.backdrop} onClick={onClose} aria-hidden="true" />}
+      <aside className={wide ? styles.side : styles.sheet} aria-labelledby={headingId} role={wide ? "complementary" : "dialog"} aria-modal={wide ? undefined : true}>
+        <header className={styles.panelHeader}>
+          <h2 id={headingId} ref={ref} tabIndex={-1} className={styles.panelTitle}>
+            {title}
+          </h2>
+          <button type="button" className={styles.iconButton} onClick={onClose} aria-label="Chiudi">
+            <Icon as={X} size={20} />
+          </button>
+        </header>
+        <div className={styles.panelBody}>{children}</div>
+      </aside>
+    </>
+  );
+}
+
+function Notice({ notice }: { notice: PanelNotice | null }) {
+  if (!notice) return null;
+  return (
+    <p className={notice.tone === "error" ? styles.noticeError : styles.notice} role={notice.tone === "error" ? "alert" : "status"}>
+      {notice.text}
+    </p>
+  );
+}
+
+type Move = "move" | "copy" | null;
+
+export function MealPanel({
+  meal,
+  window,
+  wide,
+  notice,
+  onNotice,
+  onClose,
+  onChanged,
+  onDeleted,
+  onSwap,
+}: {
+  meal: Meal;
+  window: { from: string; to: string };
+  wide: boolean;
+  notice: PanelNotice | null;
+  onNotice: (n: PanelNotice | null) => void;
+  onClose: () => void;
+  onChanged: () => void;
+  onDeleted: (meal: Meal) => void;
+  onSwap: (meal: Meal) => void;
+}) {
+  const [servings, setServings] = useState(meal.servings ?? 2);
+  const [text, setText] = useState(meal.kind === "free" ? meal.title : "");
+  const [note, setNote] = useState(meal.note ?? "");
+  const [move, setMove] = useState<Move>(null);
+  const noteId = useId();
+  const textId = useId();
+  const writable = meal.date >= window.from && meal.date <= window.to && !meal.readOnly;
+
+  // Another tab or person changed the meal: the fields follow, unless they are being edited.
+  const lastVersion = useRef(meal.version);
+  useEffect(() => {
+    if (meal.version === lastVersion.current) return;
+    lastVersion.current = meal.version;
+    setServings(meal.servings ?? 2);
+    setText(meal.kind === "free" ? meal.title : "");
+    setNote(meal.note ?? "");
+  }, [meal]);
+
+  const save = useMutation({
+    mutationFn: (body: Record<string, unknown>) => api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, ...body } }),
+    onSuccess: () => onNotice({ tone: "success", text: "Salvato." }),
+    onError: (err) => onNotice(noticeOf(err)),
+    onSettled: onChanged,
+  });
+  const remove = useMutation({
+    mutationFn: () => api(`/meals/${meal.id}?expectedVersion=${meal.version}`, { method: "DELETE" }),
+    onSuccess: () => onDeleted(meal),
+    onError: (err) => {
+      onNotice(noticeOf(err));
+      onChanged();
+    },
+  });
+
+  const dirty =
+    (meal.kind === "recipe" && servings !== meal.servings) || (meal.kind === "free" && text.trim() !== meal.title) || (note.trim() || null) !== meal.note;
+  const onSave = (e: FormEvent) => {
+    e.preventDefault();
+    const body: Record<string, unknown> = {};
+    if (meal.kind === "recipe" && servings !== meal.servings) body.servings = servings;
+    if (meal.kind === "free" && text.trim() !== meal.title) body.text = text.trim();
+    if ((note.trim() || null) !== meal.note) body.note = note.trim() || null;
+    if (Object.keys(body).length) save.mutate(body);
+  };
+
+  const title = `${SLOT_LABEL[meal.slot]}, ${dayLong(meal.date)}`;
+  return (
+    <Panel title={title} wide={wide} onClose={onClose}>
+      <Notice notice={notice} />
+      {meal.kind === "recipe" ? (
+        <div className={styles.recipeLine}>
+          <p className={styles.mealName}>{meal.title}</p>
+          {meal.recipe?.available && meal.recipe.id ? (
+            <Link to={`/ricette/${meal.recipe.id}${meal.recipe.slug ? `/${meal.recipe.slug}` : ""}`} className={styles.textLink}>
+              Apri la ricetta
+            </Link>
+          ) : (
+            <p className={styles.warn}>Ricetta non più disponibile: resta il titolo, e il pasto non entra nella spesa.</p>
+          )}
+          {meal.recipe?.available && !meal.recipe.yieldInServings ? <p className={f.hint}>La resa non è in persone: dosi originali.</p> : null}
+        </div>
+      ) : null}
+
+      {writable ? (
+        <form className={styles.editForm} onSubmit={onSave} noValidate>
+          {meal.kind === "recipe" ? (
+            <Stepper label="Persone" value={servings} min={CALENDAR_LIMITS.servingsMin} max={CALENDAR_LIMITS.servingsMax} onChange={setServings} unit={peopleLabel} />
+          ) : (
+            <div className={`${f.field} ${styles.shortField}`}>
+              <label htmlFor={textId} className={f.label}>
+                Voce libera
+              </label>
+              <input id={textId} className={f.input} value={text} maxLength={CALENDAR_LIMITS.freeText} onChange={(e) => setText(e.target.value)} autoComplete="off" />
+              <p className={f.hint}>Non entra nella spesa.</p>
+            </div>
+          )}
+          <div className={`${f.field} ${styles.shortField}`}>
+            <label htmlFor={noteId} className={f.label}>
+              Nota
+            </label>
+            <textarea id={noteId} className={`${f.input} ${styles.textarea}`} value={note} maxLength={CALENDAR_LIMITS.note} rows={2} placeholder="Es. scongela il pesce la sera prima" onChange={(e) => setNote(e.target.value)} />
+          </div>
+          <div className={styles.formActions}>
+            <Button type="submit" disabled={!dirty || save.isPending || (meal.kind === "free" && !text.trim())}>
+              {save.isPending ? "Salvo…" : "Salva"}
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <>
+          {meal.servings !== null ? <p className="num">{peopleLabel(meal.servings)}</p> : null}
+          {meal.note ? <p className={styles.noteText}>{meal.note}</p> : null}
+          <p className={f.hint}>Questo giorno è troppo lontano per cambiarlo.</p>
+        </>
+      )}
+
+      {writable ? (
+        <section className={styles.actions} aria-label="Sposta, scambia, copia, elimina">
+          <div className={styles.actionRow}>
+            <Button variant="secondary" aria-expanded={move === "move"} onClick={() => setMove(move === "move" ? null : "move")}>
+              Sposta
+            </Button>
+            <Button variant="secondary" onClick={() => onSwap(meal)}>
+              Scambia con…
+            </Button>
+            <Button variant="secondary" aria-expanded={move === "copy"} onClick={() => setMove(move === "copy" ? null : "copy")}>
+              Copia in…
+            </Button>
+            <Button variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
+              Elimina
+            </Button>
+          </div>
+          {move ? <MoveForm key={move} meal={meal} mode={move} window={window} onNotice={onNotice} onDone={onChanged} /> : null}
+        </section>
+      ) : null}
+    </Panel>
+  );
+}
+
+/** «Sposta» and «Copia in…»: a day and a place; the meal goes at the end of it (§4.4). */
+function MoveForm({ meal, mode, window, onNotice, onDone }: { meal: Meal; mode: "move" | "copy"; window: { from: string; to: string }; onNotice: (n: PanelNotice | null) => void; onDone: () => void }) {
+  const [date, setDate] = useState(meal.date);
+  const [slot, setSlot] = useState<MealSlot>(meal.slot);
+  const key = useRef(newIdempotencyKey());
+  const run = useMutation({
+    mutationFn: () =>
+      mode === "move"
+        ? api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, date, slot } })
+        : api<Meal>(`/meals/${meal.id}/copy`, { method: "POST", body: { date, slot }, idempotencyKey: key.current }),
+    onSuccess: () => {
+      key.current = newIdempotencyKey();
+      onNotice({ tone: "success", text: mode === "move" ? `Spostato ${SLOT_IN_SENTENCE[slot]} di ${dayLong(date)}.` : `Copiato ${SLOT_IN_SENTENCE[slot]} di ${dayLong(date)}.` });
+    },
+    onError: (err) => onNotice(noticeOf(err)),
+    onSettled: onDone,
+  });
+  const same = mode === "move" && date === meal.date && slot === meal.slot;
+  const valid = !!date && date >= window.from && date <= window.to;
+  return (
+    <form
+      className={styles.moveForm}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid && !same) run.mutate();
+      }}
+      noValidate
+    >
+      <DateField label="Giorno" value={date} onChange={setDate} min={window.from} max={window.to} className={styles.dateField} />
+      <Select label="Pasto" value={slot} onChange={(v) => setSlot(v as MealSlot)} options={SLOT_OPTIONS} className={styles.slotField} />
+      <div className={styles.formActions}>
+        <Button type="submit" variant="secondary" disabled={!valid || same || run.isPending}>
+          {mode === "move" ? "Sposta qui" : "Copia qui"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** «Aggiungi» on a place: a recipe from the catalog and your own, or a free text (§4.1). */
+export function AddPanel({ calendarId, date, slot, wide, onClose, onAdded }: { calendarId: string; date: string; slot: MealSlot; wide: boolean; onClose: () => void; onAdded: () => void }) {
+  const [context] = useSearchContext();
+  const [q, setQ] = useState("");
+  const [picked, setPicked] = useState<{ id: string; title: string } | null>(null);
+  const [servings, setServings] = useState(context.people);
+  const [text, setText] = useState("");
+  const [notice, setNotice] = useState<PanelNotice | null>(null);
+  const searchId = useId();
+  const textId = useId();
+  const key = useRef(newIdempotencyKey());
+  const query = useDebounced(q.trim(), 250);
+  const results = useQuery({
+    queryKey: ["calendar-recipe-search", query],
+    queryFn: ({ signal }) => api<RecipeList>(`/recipes?limit=8${query ? `&q=${encodeURIComponent(query)}` : ""}`, { signal }),
+    placeholderData: (previous) => previous,
+  });
+
+  const add = useMutation({
+    mutationFn: (body: Record<string, unknown>) => api<Meal>(`/calendars/${calendarId}/meals`, { method: "POST", body: { date, slot, ...body }, idempotencyKey: key.current }),
+    onSuccess: () => {
+      key.current = newIdempotencyKey();
+      onAdded();
+    },
+    onError: (err) => setNotice(noticeOf(err)),
+  });
+
+  return (
+    <Panel title={`Aggiungi ${SLOT_IN_SENTENCE[slot]}, ${dayLong(date)}`} wide={wide} onClose={onClose}>
+      <Notice notice={notice} />
+      <section className={styles.addSection} aria-labelledby={`${searchId}-h`}>
+        <h3 id={`${searchId}-h`} className={styles.sectionTitle}>
+          Una ricetta
+        </h3>
+        <div className={`${f.field} ${styles.shortField}`}>
+          <label htmlFor={searchId} className={f.label}>
+            Cerca tra le ricette
+          </label>
+          <input id={searchId} type="search" className={f.input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Es. carbonara" autoComplete="off" />
+        </div>
+        {results.data ? (
+          results.data.items.length === 0 ? (
+            <p className={f.hint}>Nessuna ricetta con queste parole.</p>
+          ) : (
+            <ul className={styles.results} aria-label="Ricette trovate">
+              {results.data.items.map((r) => (
+                <li key={r.id}>
+                  <button type="button" className={styles.result} aria-pressed={picked?.id === r.id} onClick={() => setPicked({ id: r.id, title: r.title })}>
+                    {r.title}
+                    {r.isOwn ? <span className={styles.resultTag}>tua</span> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : results.isError ? (
+          <p className={f.hint}>Non riusciamo a cercare adesso. Riprova tra poco.</p>
+        ) : null}
+        {picked ? (
+          <form
+            className={styles.editForm}
+            onSubmit={(e) => {
+              e.preventDefault();
+              add.mutate({ kind: "recipe", recipeId: picked.id, servings });
+            }}
+          >
+            <p className={styles.mealName}>{picked.title}</p>
+            <Stepper label="Persone" value={servings} min={CALENDAR_LIMITS.servingsMin} max={CALENDAR_LIMITS.servingsMax} onChange={setServings} unit={peopleLabel} />
+            <div className={styles.formActions}>
+              <Button type="submit" disabled={add.isPending}>
+                {add.isPending ? "Metto…" : "Metti in calendario"}
+              </Button>
+            </div>
+          </form>
+        ) : null}
+      </section>
+
+      <section className={styles.addSection} aria-labelledby={`${textId}-h`}>
+        <h3 id={`${textId}-h`} className={styles.sectionTitle}>
+          Voce libera
+        </h3>
+        <form
+          className={styles.inlineForm}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (text.trim()) add.mutate({ kind: "free", text: text.trim() });
+          }}
+        >
+          <div className={`${f.field} ${styles.shortField}`}>
+            <label htmlFor={textId} className={f.label}>
+              Cosa mangiate
+            </label>
+            <input id={textId} className={f.input} value={text} maxLength={CALENDAR_LIMITS.freeText} onChange={(e) => setText(e.target.value)} placeholder="Es. pizza fuori, da mamma" autoComplete="off" />
+            <p className={f.hint}>Non è una ricetta: non entra nella spesa.</p>
+          </div>
+          <div className={styles.formActions}>
+            <Button type="submit" variant="secondary" disabled={!text.trim() || add.isPending}>
+              Aggiungi
+            </Button>
+          </div>
+        </form>
+      </section>
+    </Panel>
+  );
+}
