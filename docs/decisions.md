@@ -3076,6 +3076,110 @@ correzione registrata, e i tocchi sulla dispensa. Dove il codice si scosta dal d
 
 *Deciso su delega della proprietaria, 19/12/2026, si può cambiare.*
 ||||||| 6a20922
+## Catalogo, passo 5: il corpus (19/12/2026, issue #38)
+
+Il passo 5 del §10 di `docs/algoritmi/alimenti.md`: il corpus del §9.1, scritto **prima**
+dell'abbinatore, e i numeri di oggi come punto di partenza. Nessun cambio al codice che legge le
+righe, al seed o al database: solo dati e un test. Scelte che il documento lasciava aperte, ognuna
+**decisa su delega della proprietaria, 19/12/2026, si può cambiare**:
+
+- **Due file invece di uno.** `packages/domain/src/matching/corpus.it.json` (sviluppo, 294 righe:
+  le regole possono guardarle) e `corpus.held-out.it.json` (tenute da parte, 110 righe). In un
+  file solo, aprirlo per scrivere una regola vorrebbe dire vedere anche le righe chiuse. Il test e
+  il punteggio (`matching/corpus.ts`) li leggono tutti e due e stampano i numeri separati.
+- **Le quote del §9.1** sono rispettate sul totale: 404 righe, almeno 60/50/50/30/20/30/30/30/60/40
+  per tipo (46 misure e 62 trappole). Le tenute da parte coprono tutti i tipi, in proporzione.
+- **Le righe tenute da parte sono nuove.** Nessuna riga d'ingrediente è già nei test del lettore,
+  nei documenti o nelle 18 ricette d'esempio: il lettore è stato scritto guardando quelle righe,
+  quindi non sarebbero state davvero «tenute da parte» (fa eccezione un titolo di una parola,
+  «Ingredienti»). Le righe d'esempio dei documenti (§2, §5.3, §8, §9.1) stanno nella parte di
+  sviluppo. Tutte le righe sono scritte da noi, nessuna presa da un sito.
+- **La risposta attesa è quella del progetto, non quella di oggi**: alimento, unità del catalogo
+  (`units.ts`, «qb» per q.b., niente unità per una riga senza quantità), minimo, massimo, nota,
+  opzionale, se si chiede conferma. Le righe doppie hanno un alimento per parte, in ordine. Le
+  misure si confrontano in grammi e millilitri, esatte («1,5 kg» = «1500 g»). Il peso scritto di
+  una confezione è la quantità («1 barattolo da 400 g di ceci» = 400 g), come già fa il lettore.
+- **38 alimenti attesi non sono ancora nel catalogo** (`latte` e `farina` come genitori, `pesca`,
+  `latte-cocco`, `olio-arachidi`, `farina-mandorle`, `pesto-genovese`…). Le chiavi sono proposte
+  per il passo 7, che può cambiarle insieme al corpus. Ogni riga con un alimento che manca dice gli
+  allergeni che deve portare, certi e «può contenere», con le stesse abitudini del seed (il
+  cioccolato «può contenere» frutta a guscio, latte e soia come il fondente; i gnocchi le uova come
+  la pasta); il test lo controlla.
+- **Dove il documento non sceglieva**, la risposta attesa:
+  - «panna» da sola resta non riconosciuta e si chiede (la prima strada del §4.3);
+  - «ceci» in una lattina o in un barattolo sono ceci cotti (§5.3);
+  - le parole regionali (rughetta, petonciano, scalogna) sono sinonimi di tipo `regionale`: nessuna
+    domanda. I refusi passano dalla ricerca approssimata: si chiede, con l'alimento giusto già
+    scelto;
+  - le varietà e le provenienze (San Marzano, Pachino, Tropea, Sulmona, Amatrice, perline,
+    romanesche) sono dichiarate per il loro alimento (§6.3): nessuna domanda, varietà nella nota;
+  - «mandorle tritate» è un alimento a sé (§4.1: non sono mandorle intere), come «tonno al
+    naturale», «tonno fresco» e «salmone affumicato» rispetto a tonno sott'olio e salmone;
+  - «pasta senza glutine» resta non riconosciuta e si chiede, e porta il glutine (§7.1); «latte
+    senza lattosio» è un figlio di «latte» e porta il latte (decisione 5);
+  - **«2 cucchiai di burro di arachidi»** (§8) oggi ha l'alimento `burro-arachidi`, entrato nel
+    catalogo dopo il documento: la frase intera è un sinonimo, quindi la risposta attesa è
+    quell'alimento, senza domanda. L'avviso degli allergeni del §6.5 resta per «burro» quando la
+    riga parla di arachidi e il sinonimo non c'è.
+- **Le risposte attese contano su parole di allergene più precise.** Il §6.5 chiede sempre quando
+  le parole della riga indicano un allergene che l'alimento non ha. Con `allergensInName` di oggi
+  questo succederebbe per errore su alcune righe con la risposta «nessuna domanda»: «panetto»
+  comincia come «pane» (glutine), «noci di burro» e «pesche noci» sembrano frutta a guscio,
+  «farina di nocciole» e «l'acqua della pasta» sembrano glutine. Sono errori delle parole, non
+  domande giuste: il passo 6 li corregge in `allergensInName` prima di usarla per chiedere.
+- **Come si misura oggi.** L'abbinamento di oggi (`packages/db/src/recipes/resolve.ts`) cerca i
+  sinonimi nel database, e `packages/domain` non può importare l'ORM. Il test rifà la stessa
+  ricerca, esatta, sui sinonimi pubblici letti dal file del seed
+  (`packages/db/seed-data/ingredients.json`, nome più `aliases`, come li inserisce
+  `seedIngredients`), dopo `parseIngredientsText`, che salta titoli e righe vuote come nella
+  revisione. Un solo alimento: abbinato senza chiedere. Più alimenti: si chiede. Nessuno: la riga
+  resta non riconosciuta, senza domanda (§6.5, «sì, se ci sono candidati»). I sinonimi privati non
+  ci sono: nel corpus non c'è una persona.
+- **Le misure del §9.2**, come le conta il test: la precisione è sulle righe abbinate senza
+  chiedere; «senza chiedere» sono le righe abbinate giuste senza domanda, sulle righe che hanno un
+  alimento (i non-alimenti non contano); le domande e le quantità sono su tutte le righe. Una
+  **domanda mancata** è una riga che doveva chiedere (refuso, più candidati, avviso degli allergeni)
+  e invece è stata abbinata da sola. Un errore allergene è un allergene dell'alimento atteso (certo
+  o «può contenere») che manca dagli allergeni della riga del §7.1. Una riga su cui si chiede non è
+  ancora abbinata: porta solo gli allergeni delle sue parole, anche se ha un candidato già scelto.
+  Note e opzionale si contano, senza obiettivo.
+- **Il test non fallisce sotto gli obiettivi del §9.2, per ora.** Oggi non c'è un abbinatore, e
+  gli obiettivi valgono dal passo 6. Fallisce se il corpus è malformato e se un numero peggiora
+  rispetto al punto di partenza salvato in `matching/corpus.baseline.json`: precisione, righe senza
+  chiedere, quantità giuste, errori allergene, quantità diventate zero, domande mancate. Le domande
+  in sé non hanno un limite dal punto di partenza: oggi quasi non se ne fanno, e l'abbinatore deve
+  farne di più. Il punto di partenza ha anche l'impronta delle righe: cambiare o aggiungere righe
+  fa fallire il test finché non si registrano di nuovo i numeri, così il cambio si vede nella PR.
+  `CORPUS_BASELINE=update pnpm --filter @boh/domain test corpus` stampa il file nuovo da copiare.
+  Il controllo è sui totali di ogni parte, non tipo per tipo. Il passo 6 mette nel test gli
+  obiettivi veri.
+- **Gli errori allergene oggi non sono zero** (22), quindi non possono bloccare a zero come dice il
+  §9.2: per ora non possono crescere, e il passo 6 deve portarli a zero. Quasi tutte sono righe che
+  oggi restano non riconosciute, dove le parole non bastano: pasta sfoglia, brisée e frolla (latte;
+  la frolla anche le uova), crema di nocciole, pesto, cioccolato bianco e al latte, maionese (senape),
+  gnocchi (uova), dado e brodo (sedano; il dado anche glutine e soia), i refusi «parmiggiano»,
+  «mozzarela» e «prosciuto cotto» (latte), «zucchero a velo… per decorare» (glutine), «olio di
+  semi per friggere» (arachidi e soia). Una è un errore delle parole di oggi: «pasta senza
+  glutine» perde il glutine, perché `allergensInName` lo mette fra i «senza» invece di tenerlo
+  (§7.1: le parole aggiungono, non tolgono).
+
+Il punto di partenza, il lettore e l'abbinamento di oggi:
+
+| Parte | Righe | Precisione (obiettivo ≥ 99%) | Senza chiedere (≥ 85%) | Domande (≤ 15%) | Domande mancate | Quantità giuste (≥ 97%) | Errori allergene (0) | Zeri (0) |
+|---|---|---|---|---|---|---|---|---|
+| Sviluppo | 294 | 96,1% (171 su 178) | 66,3% | 1,0% | 0 | 91,8% | 14 | 0 |
+| Tenute da parte | 110 | 100% (59 su 59) | 60,2% | 0% | 0 | 90,9% | 8 | 0 |
+
+- **La precisione è già alta perché l'abbinamento di oggi quasi non tira a indovinare**: trova solo
+  frasi intere. Dei suoi 7 errori, 5 sono i sinonimi che il §4.3 toglie («latte» che oggi è latte
+  intero, 4 righe, e «olio di arachidi» che oggi è olio di semi); gli altri 2 sono righe doppie
+  dove trova solo il primo alimento («olio, sale e pepe q.b.» diventa solo olio).
+- **Le righe senza chiedere** sono basse dove serve il §6.1: righe doppie (5,6% e 0%), refusi e
+  regionali (9,1% e 12,5%), trappole (47,7% e 23,5%) e parti («il succo di mezzo limone»).
+- **Le quantità sbagliate** sono le righe doppie, le parti, «2/3 uova» e «6/8 foglie» (letti come
+  frazioni), «un uovo e mezzo», i filetti (unità non ancora letta), «1 noce di cocco» e «2 dadi di
+  carne» (l'unità al posto dell'alimento), i pesi dopo il nome («1 confezione di mozzarella da
+  125 g») e gli attrezzi con un numero («1 teglia da 24 cm», che non è un ingrediente).
 ||||||| 2928d6e
 ||||||| b8d3fb1
 ||||||| 65edade
