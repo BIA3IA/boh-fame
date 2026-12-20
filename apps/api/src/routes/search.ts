@@ -3,6 +3,7 @@ import { schema as s } from "@boh/db";
 import {
   classify,
   justCooked,
+  neverCooked,
   nextMainMeal,
   nextRanked,
   pickSurprise,
@@ -13,7 +14,6 @@ import {
   reasonsFor,
   surpriseReason,
   surpriseWeightAt,
-  tasteProfile,
   type MealCandidate,
   type RankCandidate,
   type RankOptions,
@@ -27,7 +27,7 @@ import { jsonBody } from "../http/validate.ts";
 import { loadContextForSession } from "../pricing/visibility.ts";
 import { accountIdOf, requireAccount } from "../security/session.ts";
 import { evaluateBatch } from "../search/evaluate.ts";
-import { loadCooked } from "../recommend/load.ts";
+import { loadTaste } from "../recommend/load.ts";
 import { baseColumns, catalogConditions, loadExtras, toSummary, type BaseRow } from "./recipes.ts";
 
 const RECENT_DAYS = 14;
@@ -156,13 +156,17 @@ export const searchRoutes = new Hono<AppEnv>()
     // (docs/algoritmi/consigli.md §5.4, decision 5). «Altre idee» keeps its order.
     const meal = nextMainMeal(now);
     let taste: TasteProfile | null = null;
-    if (body.shuffle && principalId && strict.length) taste = tasteProfile(await loadCooked(db, principalId, now), extras.favorites, now);
+    if (body.shuffle && principalId && strict.length) taste = await loadTaste(db, principalId, extras.favorites, now);
     // What the account just cooked is queued: out of Sorprendimi's rounds, it only completes a
     // page the others can't fill (docs/algoritmi/consigli.md §5.1, decision 3). «Altre idee»
     // keeps its own rule, the recent ones last with «evita le recenti».
     const queue = splitQueued(rankedStrict, (cnd) => taste !== null && justCooked(taste, cnd.id));
+    // With an account, at least one card in three is a recipe never cooked, while the round has
+    // some (docs/algoritmi/consigli.md §7, decision 8); «Altre idee» is search, without it.
+    const profile = taste;
+    const untried = profile ? (cnd: Cand) => neverCooked(profile, cnd.id) : undefined;
     const { picked, newRound, poolSize } = body.shuffle
-      ? pickSurprise(queue.fresh, body.shuffle.seed, history, body.limit, (cnd) => surpriseWeightAt(cnd, taste, meal), queue.queued)
+      ? pickSurprise(queue.fresh, body.shuffle.seed, history, body.limit, (cnd) => surpriseWeightAt(cnd, taste, meal), queue.queued, untried)
       : nextRanked(rankedStrict, history, body.limit);
     const rankedIndicative = body.allowIndicativeResults ? rankCandidates(indicative, options).filter((cnd) => !exclude.has(cnd.id)).slice(0, body.limit) : [];
 
