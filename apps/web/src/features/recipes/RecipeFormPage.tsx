@@ -222,25 +222,36 @@ function Preview({ state, setPicks }: { state: FormState; setPicks: (p: Record<s
   );
 }
 
-/** A line as compared for «already there»: no numbering, case, spaces or punctuation. */
-const lineKey = (l: string) =>
-  l
-    .replace(/^\s*\d+[.)]\s+/, "")
-    .normalize("NFKD")
+/**
+ * A line as compared for «already there»: case and spaces do not count, nor punctuation
+ * except between digits («1,5 l» is not «15 l», «1/2» is not «12»); accents count.
+ * Steps also lose their numbering («2. Cuoci» is «Cuoci»); ingredients keep it.
+ */
+const lineKey = (l: string, numbered: boolean) =>
+  (numbered ? l.replace(/^\s*\d+[.)]\s+/, "") : l)
+    .normalize("NFC")
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "");
+    .replace(/(\d)\s*[.,/\-–]\s*(?=\d)/g, "$1#")
+    .replace(/[^\p{L}\p{M}\p{N}#]/gu, "");
 
-/** The lines of `incoming` that `text` does not have yet, each once. */
-export function newLines(text: string, incoming: readonly string[]): string[] {
-  const seen = new Set(text.split("\n").map(lineKey).filter(Boolean));
-  const out: string[] = [];
-  for (const l of incoming) {
-    const k = lineKey(l);
-    if (!k || seen.has(k)) continue;
-    seen.add(k);
-    out.push(l);
-  }
-  return out;
+/** «Per la crema:» and the like: kept even when repeated, they say where the lines after them go. */
+const isSectionHeader = (l: string) => /^.{1,80}:$/.test(l.trim()) && l.trim().length <= 60;
+
+/**
+ * The lines of `incoming` that `text` does not have yet. Only what is already in the field
+ * is skipped: two equal lines in what comes in (the same 100 g of sugar in two sections,
+ * the same «Mescola bene.» twice) both go in, and section headers always do.
+ */
+export function newLines(text: string, incoming: readonly string[], numbered = false): string[] {
+  const have = new Set(
+    text
+      .split("\n")
+      .filter((l) => !isSectionHeader(l))
+      .map((l) => lineKey(l, numbered))
+      .filter(Boolean),
+  );
+  const added = incoming.filter((l) => l.trim() && (isSectionHeader(l) || !have.has(lineKey(l, numbered))));
+  return added.some((l) => !isSectionHeader(l)) ? added : [];
 }
 
 /** What a page around the form may do with it: read it as it is now, add ingredient lines. */
@@ -302,20 +313,23 @@ export function RecipeForm({
   requireCategory = false,
 }: RecipeFormProps) {
   const [state, setState] = useState(initial);
+  // What the form holds right now, also between a change and its render: two appends in one
+  // handler must each see the lines the other added.
+  const latest = useRef(state);
+  latest.current = state;
+  const append = (field: "ingredientsText" | "stepsText", added: string[]) => {
+    if (!added.length) return 0;
+    const next = [latest.current[field].trimEnd(), ...added].filter(Boolean).join("\n");
+    latest.current = { ...latest.current, [field]: next };
+    setState((s) => ({ ...s, [field]: [s[field].trimEnd(), ...added].filter(Boolean).join("\n") }));
+    return added.filter((l) => !isSectionHeader(l)).length;
+  };
   useEffect(() => {
     if (!control) return;
     control.current = {
       current: () => toInput(state),
-      appendIngredients: (lines) => {
-        const added = newLines(state.ingredientsText, lines);
-        if (added.length) setState((s) => ({ ...s, ingredientsText: [s.ingredientsText.trimEnd(), ...added].filter(Boolean).join("\n") }));
-        return added.length;
-      },
-      appendSteps: (lines) => {
-        const added = newLines(state.stepsText, lines);
-        if (added.length) setState((s) => ({ ...s, stepsText: [s.stepsText.trimEnd(), ...added].filter(Boolean).join("\n") }));
-        return added.length;
-      },
+      appendIngredients: (lines) => append("ingredientsText", newLines(latest.current.ingredientsText, lines)),
+      appendSteps: (lines) => append("stepsText", newLines(latest.current.stepsText, lines, true)),
       isDirty: () => JSON.stringify(state) !== JSON.stringify(initial),
     };
   });

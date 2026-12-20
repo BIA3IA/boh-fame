@@ -620,7 +620,7 @@ describe("/importazioni/:draftId for a TikTok video", () => {
     expect(steps).toHaveValue("Boil the pasta. Toss with the oil.");
     expect(screen.getByText(/Una riga aggiunta in fondo ai passaggi/)).toBeInTheDocument();
 
-    // Once is enough: a second tap would only duplicate the lines.
+    // Once is enough: a second tap would add nothing new.
     expect(screen.getByRole("button", { name: "Copia nei passaggi" })).toBeDisabled();
 
     await userEvent.click(screen.getByRole("button", { name: "Copia negli ingredienti" }));

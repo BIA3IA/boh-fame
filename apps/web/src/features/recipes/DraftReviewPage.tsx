@@ -1,5 +1,5 @@
 import type { CommitDraftResponse, ImportItem, RecipeDraft, RecipeInput } from "@boh/contracts";
-import { captionLines, localizeIngredientLine, parseRecipeCaption } from "@boh/domain";
+import { captionLines, localizeIngredientLine, parseRecipeCaption, stepsToText } from "@boh/domain";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Play } from "lucide-react";
 import { type MutableRefObject, useRef, useState } from "react";
@@ -97,9 +97,9 @@ function VideoCard({ d, video, control }: { d: RecipeDraft; video: NonNullable<R
  * The whole caption, open, and two ways to bring it into the form when the
  * reading missed something (docs/decisions.md, «Didascalie TikTok»): its lines
  * are added after what the form has, never replacing it, and the person removes
- * what does not belong. When the caption has its own «Ingredienti»/«Ingredients»
- * or «Procedimento»/«Steps» heading only that part goes in; otherwise every
- * line does. Lines the form already has are skipped, so copying after a good
+ * what does not belong. When the caption has an «Ingredienti»/«Ingredients» or
+ * «Procedimento»/«Steps» heading, each button takes the part the reading found for
+ * it (steps keep their sections); otherwise every line goes in. Lines the form already has are skipped, so copying after a good
  * reading adds nothing twice. Into the ingredients, English and Romanian units
  * become the app's own (as the reading does), so «2 tbsp» is not read as 2 pieces.
  * Each copy happens once: a second tap would add nothing new.
@@ -112,14 +112,14 @@ function CaptionBox({ caption, control }: { caption: string; control: MutableRef
   const copy = (where: Where) => {
     const form = control.current;
     if (!form) return;
+    // With a heading for either part, the reading split the caption: each button takes its own part.
+    const split = parsed.hasIngredientHeading || parsed.hasStepHeading;
     const added =
       where === "ingredienti"
         ? form.appendIngredients(
-            parsed.hasIngredientHeading && parsed.ingredientLines.length
-              ? parsed.ingredientLines
-              : lines.map((l) => localizeIngredientLine(l, parsed.language)),
+            split && parsed.ingredientLines.length ? parsed.ingredientLines : lines.map((l) => localizeIngredientLine(l, parsed.language)),
           )
-        : form.appendSteps(parsed.hasStepHeading && parsed.steps.length ? parsed.steps.map((s) => s.text) : lines);
+        : form.appendSteps(split && parsed.steps.length ? stepsToText(parsed.steps).split("\n") : lines);
     setCopied((c) => [...c, { where, added }]);
   };
   const done = (where: Where) => copied.some((c) => c.where === where);
