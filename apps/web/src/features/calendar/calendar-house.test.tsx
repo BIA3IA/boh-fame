@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { ApiError } from "../../lib/api.ts";
 import { apiError, json, renderRoutes, stubApi } from "../../test-utils.tsx";
-import { daysQuery, HOUSE_POLL_MS, houseCalendarHref } from "./data.ts";
+import { daysQuery, HOUSE_POLL_MS, houseCalendarHref, PERSONAL_POLL_MS } from "./data.ts";
 
 const MINE = "11111111-1111-4111-8111-111111111111";
 const HOME = "33333333-3333-4333-8333-333333333333";
@@ -212,6 +212,18 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
     const { router } = renderHouse({ path: "/calendario?casa=77777777-7777-4777-8777-777777777777" });
     expect(await screen.findByText("Non sei in questa casa: ecco il tuo calendario.", undefined, LAZY)).toBeInTheDocument();
     await waitFor(() => expect(router.state.location.search).toBe(""));
+    // The wrong address is replaced, so «Indietro» doesn't bring it back.
+    expect(router.state.historyAction).toBe("REPLACE");
+  });
+
+  it("doesn't say one left the house when the session expired", async () => {
+    renderHouse({
+      path: `/calendario?casa=${HOUSE}`,
+      handlers: { [`GET /calendars/${HOME}/days`]: () => apiError(401, "UNAUTHENTICATED", "Accedi di nuovo.") },
+    });
+    expect(await screen.findByText(/Il calendario di Casa Milano/, undefined, LAZY)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+    expect(screen.queryByText(/Non sei più in Casa Milano/)).toBeNull();
   });
 });
 
@@ -228,5 +240,7 @@ describe("daysQuery polling", () => {
     expect(interval(false, { error: null, fetchFailureCount: 0 })).toBe(false);
     expect(interval(HOUSE_POLL_MS, { error: new ApiError(404, "NOT_FOUND", "Non trovato."), fetchFailureCount: 1 })).toBe(false);
     expect(interval(HOUSE_POLL_MS, { error: new ApiError(503, "DEPENDENCY_UNAVAILABLE", "Giù."), fetchFailureCount: 2 })).toBeGreaterThan(15_000);
+    // Slower after an error also for the personal one, whose 60 s are above the usual 30 s cap.
+    expect(interval(PERSONAL_POLL_MS, { error: new ApiError(503, "DEPENDENCY_UNAVAILABLE", "Giù."), fetchFailureCount: 1 })).toBeGreaterThan(60_000);
   });
 });

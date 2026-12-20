@@ -808,7 +808,9 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0019`).
    `shopping_lists.calendar_id`, `plan_days`, `excluded_meal_ids` e `list_recipe_selections.meal_id`,
    `meal_version`, `meal_servings`.
    «Fai la spesa», i pasti già in un'altra lista, «Non nella spesa», l'avviso «Il calendario è
-   cambiato» con il ricalcolo di spesa §8. Poi spesa §11 passo 2 (prenotazioni) parte da qui. Test:
+   cambiato» con il ricalcolo di spesa §8; il ricalcolo di una lista con una ricetta non più
+   condivisa tiene le sue righe invece di rispondere 404 (`decisions.md`, «Calendario, passo 2»).
+   Poi spesa §11 passo 2 (prenotazioni) parte da qui. Test:
    S1 e S2 di spesa §9.1 partendo dal calendario, e ogni riga della tabella del §8.3.
 7. **«Ho cucinato» dal calendario.** Migrazione `meals.cooked_at`, `cooked_by_principal_id`,
    `cooked_recipe_version_id`, `cook_count`, `skipped_at`, `calendars.pantry_id`,

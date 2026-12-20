@@ -224,7 +224,17 @@ async function selectMeals(db: Db, principalId: string, where: SQL | undefined, 
     .where(and(where, calendarVisible(principalId), isNull(s.meals.deletedAt)));
   return rows
     .map((r) => toMeal(r, viewing))
-    .sort((a, b) => compareMeals(a, b) || Number(a.readOnly) - Number(b.readOnly) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+    // In «Mie» a place shows one's own meals first, then the houses' (each in its own order):
+    // positions of two calendars don't interleave.
+    .sort(
+      (a, b) =>
+        compareMeals({ ...a, position: 0 }, { ...b, position: 0 }) ||
+        Number(a.readOnly) - Number(b.readOnly) ||
+        (a.houseId ?? "").localeCompare(b.houseId ?? "") ||
+        a.position - b.position ||
+        a.createdAt.localeCompare(b.createdAt) ||
+        a.id.localeCompare(b.id),
+    );
 }
 
 function toMeal(r: MealSelectRow, viewing: string | null): Meal {

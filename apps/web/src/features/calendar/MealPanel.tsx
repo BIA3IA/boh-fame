@@ -386,10 +386,18 @@ export function AddPanel({
       .map((s) => ({ id: s.recipeId, title: s.title, tag: `di ${authorLabel(s.sharedBy)}`, needsShare: false })),
   ];
 
+  // The share went through but the meal didn't (a full place, say): the notice says the recipe
+  // is shared now, since that stays.
+  const sharedNow = useRef(false);
   const add = useMutation({
     mutationFn: async ({ body, share }: { body: Record<string, unknown>; share?: string }) => {
+      sharedNow.current = false;
       // Sharing twice changes nothing, so a retry after a network error is safe.
-      if (share && house) await api(`/houses/${encodeURIComponent(house.id)}/recipe-shares/${encodeURIComponent(share)}`, { method: "PUT" });
+      if (share && house) {
+        await api(`/houses/${encodeURIComponent(house.id)}/recipe-shares/${encodeURIComponent(share)}`, { method: "PUT" });
+        sharedNow.current = true;
+        void qc.invalidateQueries({ queryKey: calendarKeys.shares(house.id) });
+      }
       const full = { date, slot, ...body };
       return api<Meal>(`/calendars/${calendarId}/meals`, { method: "POST", body: full, idempotencyKey: idem.keyFor(full) });
     },
@@ -398,11 +406,24 @@ export function AddPanel({
       if (share && house) void qc.invalidateQueries({ queryKey: calendarKeys.shares(house.id) });
       onAdded();
     },
-    onError: (err) => {
+    onError: (err, { body }) => {
+      const shared = sharedNow.current && house ? ` La ricetta ora è condivisa con ${house.name}.` : "";
       if (err instanceof ApiError && err.status === 404 && house) {
-        setNotice({ tone: "error", text: `Questa ricetta non è condivisa con ${house.name}: chi l'ha scritta può condividerla dalla sua pagina.` });
+        // Either the recipe isn't shared (any more) or the house is gone: the week asks again, and
+        // a house that answers 404 takes the page back to «Mie».
         void qc.invalidateQueries({ queryKey: calendarKeys.shares(house.id) });
-      } else setNotice(noticeOf(err));
+        void qc.invalidateQueries({ queryKey: calendarKeys.daysOf(calendarId) });
+        setNotice({
+          tone: "error",
+          text:
+            body.kind === "recipe"
+              ? `Non troviamo questa ricetta per ${house.name}: se è privata, chi l'ha scritta può condividerla con la casa dalla sua pagina.`
+              : noticeOf(err).text,
+        });
+      } else {
+        const n = noticeOf(err);
+        setNotice({ ...n, text: n.text + shared });
+      }
     },
   });
 

@@ -587,7 +587,8 @@ export function RecipeDetailPage() {
     access === "account" || r.capabilities.canEdit ? (
       <>
         {/* Favorites need an account: guests get the prompt next to the shopping list instead. */}
-        {access === "account" ? <FavoriteHeart r={r} /> : null}
+        {/* A private recipe of someone else is one shared with a house: it doesn't go in the favorites. */}
+        {access === "account" && (r.isOwn || isPublicVisibility(r.visibility)) ? <FavoriteHeart r={r} /> : null}
         {r.capabilities.canEdit ? <ManageMenu r={r} isOld={isOld} /> : null}
       </>
     ) : undefined;

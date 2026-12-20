@@ -168,6 +168,11 @@ describe("house meals in «Mie» (§3.1)", () => {
     const before = (await addFree(w.bianca, w.cal.id, day(-2), "dinner", "prima di Giulia")).json as Meal;
     const after = (await addFree(w.bianca, w.cal.id, day(1), "dinner", "pizza fuori")).json as Meal;
     const own = (await addFree(w.giulia, w.giuliaCal.id, day(1), "dinner", "cena mia")).json as Meal;
+    // Positions 0 and 1 here, 0 in the house: the house meal comes after both, never between.
+    const own2 = (await addFree(w.giulia, w.giuliaCal.id, day(1), "dinner", "anche il dolce")).json as Meal;
+    const all = mealsOf(await daysOf(w.giulia, w.giuliaCal.id));
+    expect(all.map((m) => m.id)).toEqual([own.id, own2.id, after.id]);
+    expect((await w.giulia.req("DELETE", `/meals/${own2.id}?expectedVersion=0`)).status).toBe(204);
     const mie = mealsOf(await daysOf(w.giulia, w.giuliaCal.id));
     expect(mie.map((m) => m.id)).toEqual([own.id, after.id]);
     expect(mie[1]).toMatchObject({ readOnly: true, houseId: w.house.id, houseName: "Casa Milano", createdBy: { name: "Bianca" } });

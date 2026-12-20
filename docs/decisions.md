@@ -3667,7 +3667,15 @@ può cambiare**; i documenti sono corretti nella stessa PR:
   §4). **Non** vale per catalogo, ricerca, consigli, stanze, preferiti e calendario personale: lì resta
   «pubblica o propria». Una ricetta condivisa con la casa non diventa una ricetta di tutti i giorni di
   chi è in casa, e non entra nelle stanze, dove la vedrebbe chi non è in casa (calendario §4.2). Per
-  questo non si mette tra i preferiti (404) e non va nel calendario personale (404).
+  questo non si mette tra i preferiti (404, e nella pagina il cuore non c'è) e non va nel
+  calendario personale (404).
+- **Il ricalcolo di una lista con una ricetta non più leggibile** (condivisione tolta, chi l'ha
+  condivisa è uscito) risponde ancora 404, come già prima per una ricetta pubblica tornata privata.
+  Tenere quelle righe com'erano (`condivisione.md` §6.2, calendario §8.3) cambia il ricalcolo della
+  spesa: arriva con il passo 6, la spesa della settimana, che parte proprio da lì.
+- **Una ricetta condivisa che diventa pubblica** tiene le sue condivisioni, senza interruttore (una
+  pubblica la leggono tutti); se torna privata, la casa continua a leggerla e l'interruttore torna
+  acceso. Togliere le condivisioni a ogni cambio di visibilità sorprenderebbe di più.
 - **Nel calendario di casa** una voce nuova, «Cambia ricetta» e la copia accettano le ricette pubbliche
   e quelle pronte condivise con quella casa (`recipeVisibleInHouse`); una propria privata non
   condivisa risponde 404 anche a chi l'ha scritta. È la regola di `condivisione.md` §8.6 detta per

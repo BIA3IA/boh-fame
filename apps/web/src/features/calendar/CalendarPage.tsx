@@ -11,7 +11,7 @@ import { PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
-import { gone, houseKeys, housesQuery, useScope } from "../houses/data.ts";
+import { houseKeys, housesQuery, useScope } from "../houses/data.ts";
 import { ScopePicker } from "../houses/ScopePicker.tsx";
 import {
   calendarKeys,
@@ -77,13 +77,12 @@ function useCalendarScope() {
   const asked = params.get("casa");
   const houseId = asked ?? (scope.kind === "house" ? scope.house.id : null);
   const house = houseId ? (houses.find((h) => h.id === houseId) ?? null) : null;
-  // A house the cached list doesn't know may be one just created or joined: wait for the list
-  // as it is now before calling it unknown (the list is refetched when the page mounts).
-  const list = useQuery(housesQuery);
+  // A house the cached list doesn't know may be one just created or joined: the page always
+  // asks for the list as it is now, and waits for it before calling the house unknown.
+  const list = useQuery({ ...housesQuery, refetchOnMount: "always" });
   const settling = asked !== null && house === null && (!list.isFetchedAfterMount || list.isFetching);
-  const choose = useCallback(
-    (next: string | null) => {
-      setScope(next);
+  const setHouseParam = useCallback(
+    (next: string | null, replace: boolean) =>
       setParams(
         (p) => {
           const out = new URLSearchParams(p);
@@ -91,18 +90,36 @@ function useCalendarScope() {
           else out.delete("casa");
           return out;
         },
-        { replace: false },
-      );
-    },
-    [setScope, setParams],
+        { replace },
+      ),
+    [setParams],
   );
-  return { house, houses, choose, ready: ready && !settling, unknownHouse: ready && !settling && asked !== null && house === null };
+  /** A choice made with the selector: remembered, and a step in the history. */
+  const choose = useCallback(
+    (next: string | null) => {
+      setScope(next);
+      setHouseParam(next, false);
+    },
+    [setScope, setHouseParam],
+  );
+  /**
+   * Back to «Mie» because the house isn't there: replaces the address, so «Indietro» doesn't
+   * land on it again. `forget`: the house was the remembered choice and is gone for good.
+   */
+  const fallBack = useCallback(
+    (forget: boolean) => {
+      if (forget && scope.kind === "house" && scope.house.id === houseId) setScope(null);
+      setHouseParam(null, true);
+    },
+    [scope, houseId, setScope, setHouseParam],
+  );
+  return { house, houses, choose, fallBack, ready: ready && !settling, unknownHouse: ready && !settling && asked !== null && house === null };
 }
 
 function CalendarContent() {
   const calendars = useQuery(calendarsQuery);
   const qc = useQueryClient();
-  const { house, houses, choose, ready, unknownHouse } = useCalendarScope();
+  const { house, houses, choose, fallBack, ready, unknownHouse } = useCalendarScope();
   const [left, setLeft] = useState<string | null>(null);
   const calendar = calendars.data?.items.find((c) => (house ? c.owner.kind === "house" && c.owner.houseId === house.id : c.owner.kind === "me")) ?? null;
 
@@ -110,19 +127,29 @@ function CalendarContent() {
   useEffect(() => {
     if (!unknownHouse) return;
     setLeft("Non sei in questa casa: ecco il tuo calendario.");
-    choose(null);
-  }, [unknownHouse, choose]);
+    // Only the link was wrong: the choice of Dispensa and Liste stays as it is.
+    fallBack(false);
+  }, [unknownHouse, fallBack]);
 
   /** The house answered 404 to the page open on it: one left or was removed meanwhile (§13.6). */
   const onGone = useCallback(
     (name: string) => {
       setLeft(`Non sei più in ${name}: ecco il tuo calendario.`);
-      choose(null);
+      fallBack(true);
       void qc.invalidateQueries({ queryKey: houseKeys.all });
       void qc.invalidateQueries({ queryKey: calendarKeys.list });
     },
-    [choose, qc],
+    [fallBack, qc],
   );
+
+  // A house newer than the cached list of calendars (created or joined meanwhile): ask once more.
+  const missing = house !== null && calendars.isSuccess && calendar === null ? house.id : null;
+  const askedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!missing || askedFor.current === missing || calendars.isFetching) return;
+    askedFor.current = missing;
+    void calendars.refetch();
+  }, [missing, calendars]);
 
   const pick = (next: string | null) => {
     setLeft(null);
@@ -167,7 +194,8 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   const [monday, setMonday] = useWeek();
   const sunday = addDays(monday, 6);
   const days = useQuery(daysQuery(calendar.id, monday, sunday, poll));
-  const goneHouse = house !== null && days.isError && gone(days.error);
+  // Only a 404 means the house is gone; an expired session (401) is not «Non sei più in casa».
+  const goneHouse = house !== null && days.isError && days.error instanceof ApiError && days.error.status === 404;
   useEffect(() => {
     if (goneHouse) onGone(house.name);
   }, [goneHouse, house, onGone]);
