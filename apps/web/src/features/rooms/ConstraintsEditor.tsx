@@ -57,7 +57,9 @@ export function ConstraintsEditor({
         ))}
       </div>
       <AllergenChips legend={allergensLegend} value={value.allergens} onChange={(allergens) => onChange({ ...value, allergens })} />
-      <AvoidedIngredients label={excludeLabel} value={value.excluded} onChange={(excluded) => onChange({ ...value, excluded })} />
+      <div className={styles.field}>
+        <AvoidedIngredients label={excludeLabel} value={value.excluded} onChange={(excluded) => onChange({ ...value, excluded })} />
+      </div>
       <p className={f.hint}>
         {fromProfile ? "Li abbiamo presi dalle tue impostazioni: qui valgono solo per questa stanza. " : "Valgono solo in questa stanza. "}
         Gli altri non vedono chi ha messo cosa.
