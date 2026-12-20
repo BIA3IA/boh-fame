@@ -55,6 +55,8 @@ export default defineConfig({
             WEB_DIST_DIR: "apps/web/dist",
             DEMO_MODE: "true",
             LOG_LEVEL: "warn",
+            // Every test starts as a new guest from 127.0.0.1: the production 30 an hour runs out.
+            GUEST_SESSIONS_PER_HOUR: "1000",
             DATABASE_URL: process.env.DATABASE_URL ?? "",
             // Import fetches go to the local fixture site, never to the internet.
             IMPORT_TEST_UPSTREAM: `http://127.0.0.1:${fixturePort}`,
