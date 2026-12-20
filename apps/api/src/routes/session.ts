@@ -7,6 +7,7 @@ import { transcriberFor } from "./transcripts.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { accountInfo } from "./auth.ts";
 import { loadPantryDetail } from "./pantries.ts";
+import { exportCalendar } from "./calendars.ts";
 import { loadDetail } from "./recipes.ts";
 import { loadDietaryProfile } from "../dietary/service.ts";
 import { listSummaries, loadList } from "../lists/service.ts";
@@ -100,6 +101,8 @@ export const sessionRoutes = new Hono<AppEnv>()
       .from(s.recipeBookmarks)
       .where(eq(s.recipeBookmarks.ownerPrincipalId, session.principalId))
       .orderBy(asc(s.recipeBookmarks.createdAt));
+    // The personal calendar, whole (calendario.md §12). House calendars come with step 2.
+    const calendar = await exportCalendar(db, session.principalId);
     const shoppingLists = [];
     for (const l of await listSummaries(db, session.principalId)) shoppingLists.push(await loadList(db, c.get("deps").config, session.principalId, l.id));
     // History references recipes by id and title snapshot only (spec §16.2).
@@ -226,6 +229,7 @@ export const sessionRoutes = new Hono<AppEnv>()
       recipes,
       bookmarks,
       favorites,
+      calendar,
       shoppingLists,
       cookingRecords,
       cookingProgress,

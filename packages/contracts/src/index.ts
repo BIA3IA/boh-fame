@@ -18,3 +18,4 @@ export * from "./dietary.ts";
 export * from "./wheel.ts";
 export * from "./houses.ts";
 export * from "./recommendations.ts";
+export * from "./calendar.ts";
