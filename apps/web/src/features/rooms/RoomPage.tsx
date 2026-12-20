@@ -1,9 +1,11 @@
 import type { InviteRotated, RoomMember, RoomView } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { RotateCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
@@ -53,14 +55,18 @@ function Members({ room }: { room: RoomView }) {
                 </span>
               ) : (
                 <button type="button" className={styles.iconButton} aria-label={`Togli ${m.displayName} dalla stanza`} onClick={() => setAsking(m.id)}>
-                  ×
+                  <Icon as={X} />
                 </button>
               )
             ) : null}
           </li>
         ))}
       </ul>
-      {remove.error ? <p className={f.error}>{(remove.error as Error).message}</p> : null}
+      {remove.error ? (
+        <p className={f.error} role="alert">
+          {(remove.error as Error).message}
+        </p>
+      ) : null}
       <p className={styles.membersMeta}>
         {people(room.members.length)} su {room.maxMembers} · a tavola in {room.settings.people}
       </p>
@@ -170,7 +176,11 @@ function InvitePanel({ room }: { room: RoomView }) {
           </div>
         </>
       )}
-      {rotate.error ? <p className={f.error}>{(rotate.error as Error).message}</p> : null}
+      {rotate.error ? (
+        <p className={f.error} role="alert">
+          {(rotate.error as Error).message}
+        </p>
+      ) : null}
       <p role="status" className={styles.statusLine}>
         {status}
       </p>
@@ -192,7 +202,7 @@ function ListCard({ room }: { room: RoomView }) {
           {recipeTitles.join(", ") || "Righe aggiunte a mano"} · {checkedCount} di {itemCount} prese
         </p>
         <span className={styles.progress} aria-hidden="true">
-          <span style={{ width: `${pct}%` }} />
+          <span style={{ transform: `scaleX(${pct / 100})` }} />
         </span>
       </div>
       <ButtonLink to={`/gruppi/${room.id}/lista`} variant="secondary">
@@ -244,7 +254,11 @@ function Leave({ room }: { room: RoomView }) {
           {isHost ? "Chiudi la stanza" : "Esci dalla stanza"}
         </button>
       )}
-      {leave.error ? <p className={f.error}>{(leave.error as Error).message}</p> : null}
+      {leave.error ? (
+        <p className={f.error} role="alert">
+          {(leave.error as Error).message}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -323,7 +337,7 @@ export function RoomPage() {
         <div className={styles.roomMain}>
           {r.notice && !finished && r.state === "lobby" ? (
             <p className={styles.notice} role="note">
-              <span aria-hidden="true">↻</span> {r.notice}
+              <Icon as={RotateCw} size={16} className={styles.noticeIcon} /> {r.notice}
             </p>
           ) : null}
           {/* Alone in the room, inviting is the first thing to do (on phones the side column comes last). */}

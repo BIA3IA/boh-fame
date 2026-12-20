@@ -28,9 +28,20 @@ function MyConstraints({ room }: { room: RoomView }) {
     <div className={styles.stack}>
       <ConstraintsEditor legend="Cosa non mangi" value={draft} onChange={(d) => (setDraft(d), setSaved(""))} />
       {room.state === "voting" && dirty ? <p className={styles.warn}>Se cambiano i vincoli durante il voto, serve un nuovo round.</p> : null}
-      {save.error ? <p className={f.error}>{(save.error as Error).message}</p> : null}
+      {save.error ? (
+        <p className={f.error} role="alert">
+          {(save.error as Error).message}
+        </p>
+      ) : null}
       <div className={styles.inline}>
-        <Button variant="secondary" disabled={!dirty || save.isPending} onClick={() => save.mutate(draft)}>
+        {/* aria-disabled, not disabled: once saved the button keeps focus instead of dropping it. */}
+        <Button
+          variant="secondary"
+          aria-disabled={!dirty || save.isPending || undefined}
+          onClick={() => {
+            if (dirty && !save.isPending) save.mutate(draft);
+          }}
+        >
           Salva i vincoli
         </Button>
         <span role="status" className={styles.statusLine}>
@@ -128,7 +139,11 @@ function SharePantry({ room }: { room: RoomView }) {
           </fieldset>
         )
       ) : null}
-      {save.error ? <p className={f.error}>{(save.error as Error).message}</p> : null}
+      {save.error ? (
+        <p className={f.error} role="alert">
+          {(save.error as Error).message}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -172,7 +187,11 @@ function ShareRecipes({ room }: { room: RoomView }) {
           ))}
         </ul>
       ) : null}
-      {share.error || unshare.error ? <p className={f.error}>{((share.error ?? unshare.error) as Error).message}</p> : null}
+      {share.error || unshare.error ? (
+        <p className={f.error} role="alert">
+          {((share.error ?? unshare.error) as Error).message}
+        </p>
+      ) : null}
       <p className={f.hint}>Chi è nella stanza può leggerle finché resti dentro. Non diventano pubbliche.</p>
     </div>
   );

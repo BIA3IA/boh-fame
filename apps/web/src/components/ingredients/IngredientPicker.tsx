@@ -31,6 +31,9 @@ export function IngredientPicker({
   const suggest = useQuery({ ...suggestQuery(q), placeholderData: keepPreviousData });
   const items = q.length >= 2 ? (suggest.data?.items ?? []) : [];
   const shown = open && items.length > 0 && value?.name !== text;
+  // The list on screen is for an older text (debounce running, or the previous answer kept
+  // while the new one comes): Enter must not pick from it, and «Non conosciamo» must wait.
+  const stale = q !== text.trim() || suggest.isPlaceholderData;
 
   const choose = (item: IngredientRef) => {
     onChange(item);
@@ -41,14 +44,14 @@ export function IngredientPicker({
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setOpen(true);
-      setActive((a) => Math.min(a + 1, items.length - 1));
+      setActive((a) => Math.max(0, Math.min(a + 1, items.length - 1)));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActive((a) => Math.max(a - 1, 0));
     } else if (e.key === "Enter" && shown) {
       e.preventDefault();
       const item = items[active];
-      if (item) choose(item);
+      if (item && !stale) choose(item);
     } else if (e.key === "Escape") {
       setOpen(false);
     }
@@ -68,6 +71,7 @@ export function IngredientPicker({
         aria-autocomplete="list"
         aria-activedescendant={shown && items[active] ? `${listId}-${active}` : undefined}
         aria-required={required}
+        aria-busy={stale && text.trim().length >= 2 ? true : undefined}
         autoComplete="off"
         value={text}
         maxLength={80}
@@ -82,7 +86,7 @@ export function IngredientPicker({
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={onKeyDown}
       />
-      <ul id={listId} role="listbox" aria-label={label} className={styles.list} hidden={!shown}>
+      <ul id={listId} role="listbox" aria-label={label} className={styles.list} hidden={!shown} aria-busy={stale || undefined}>
         {items.map((item, i) => (
           <li
             key={item.id}
@@ -99,7 +103,7 @@ export function IngredientPicker({
           </li>
         ))}
       </ul>
-      {q.length >= 2 && !suggest.isPending && items.length === 0 && value === null ? (
+      {q.length >= 2 && !stale && suggest.isSuccess && items.length === 0 && value === null ? (
         <p className={f.hint} role="status">
           Non conosciamo «{q}». Prova con un nome più semplice, ad esempio «farina» o «pomodoro».
         </p>

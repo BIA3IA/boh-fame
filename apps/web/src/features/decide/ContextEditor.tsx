@@ -139,13 +139,17 @@ function BudgetControl() {
   const places = useResolvedPlaces();
   const [budgetText, setBudgetText] = useState(ctx.budget ? (ctx.budget.cents / 100).toFixed(2).replace(".", ",").replace(",00", "") : "");
   const id = useId();
-  const budgetInvalid = budgetText.trim() !== "" && parseEuroToCents(budgetText) === null;
+  const typedCents = budgetText.trim() === "" ? null : parseEuroToCents(budgetText);
+  const budgetInvalid = budgetText.trim() !== "" && typedCents === null;
+  // «0» is not a budget: the field says so and no budget is used (never the one from before).
+  const budgetZero = typedCents === 0;
 
   const setBudget = (text: string, mode: BudgetMode) => {
     setBudgetText(text);
     if (!text.trim()) return update({ budget: null });
     const cents = parseEuroToCents(text);
-    if (cents !== null && cents > 0) update({ budget: { cents, mode } });
+    if (cents === 0) return update({ budget: null });
+    if (cents !== null) update({ budget: { cents, mode } });
   };
 
   return (
@@ -161,13 +165,17 @@ function BudgetControl() {
             inputMode="decimal"
             placeholder="Nessun limite"
             value={budgetText}
-            aria-invalid={budgetInvalid}
-            aria-describedby={budgetInvalid ? `${id}-err` : undefined}
+            aria-invalid={budgetInvalid || budgetZero}
+            aria-describedby={budgetInvalid || budgetZero ? `${id}-err` : undefined}
             onChange={(e) => setBudget(e.target.value, ctx.budget?.mode ?? "total")}
           />
           {budgetInvalid ? (
             <p id={`${id}-err`} className={f.error}>
               Scrivi una cifra in euro, ad esempio 12,50.
+            </p>
+          ) : budgetZero ? (
+            <p id={`${id}-err`} className={f.error}>
+              Il budget deve essere più di 0 €: scrivi una cifra, oppure lascia vuoto per nessun limite.
             </p>
           ) : null}
         </div>

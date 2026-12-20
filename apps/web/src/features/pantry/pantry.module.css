@@ -184,8 +184,13 @@
   cursor: pointer;
 }
 
-.chip:hover:not(:disabled) {
+.chip:hover:not(:disabled, [aria-disabled="true"]) {
   border-color: var(--accent);
+}
+
+/* Saving, or already in the pantry: the chip keeps focus (aria-disabled) and ignores clicks. */
+.chip[aria-disabled="true"]:not([aria-pressed="true"]) {
+  cursor: progress;
 }
 
 .chip[aria-pressed="true"] {
@@ -199,8 +204,11 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
+  /* Columns of lots, not 1200 px rows with the buttons a metre from the name
+     (docs/design.md, «Le griglie riempiono la riga»). An open editor grows its own card. */
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
   gap: var(--space-2);
 }
 
@@ -316,9 +324,8 @@
 }
 
 .chevron {
+  flex: none;
   color: var(--text-muted);
-  font-size: 1.75rem;
-  line-height: 1;
 }
 
 /* Name and button on one row; inside the empty state it sits centred under the text. */
@@ -403,6 +410,11 @@
 
 .settings[open] > :not(summary) {
   margin-top: var(--space-3);
+}
+
+/* The pantry's name is a few words: its field and «Rinomina» don't span the page. */
+.settings > form {
+  max-width: 32rem;
 }
 
 /* forms.module.css fields grow along a row; in these columns they must not. */

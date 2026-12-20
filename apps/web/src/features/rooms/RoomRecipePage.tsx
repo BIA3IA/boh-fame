@@ -36,7 +36,7 @@ export function RoomRecipePage() {
   return (
     <article>
       <p className={styles.back}>
-        <Link to={`/gruppi/${roomId}`}>← Torna alla stanza</Link>
+        <Link to={`/gruppi/${roomId}`}>Torna alla stanza</Link>
       </p>
       <PageHeader title={r.title} lead={r.description ?? undefined}>
         {r.imageUrl && r.capabilities.canShowImage ? <img className={ds.photo} src={r.imageUrl} alt={r.imageAlt ?? ""} referrerPolicy="no-referrer" loading="lazy" /> : null}

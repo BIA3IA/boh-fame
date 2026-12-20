@@ -7,6 +7,7 @@ import {
   Attribute,
   CATEGORY_LABELS,
   Category,
+  Department,
   Difficulty,
   OCCASION_LABELS,
   Occasion,
@@ -31,6 +32,8 @@ const IngredientSeed = z.array(
     key: z.string().regex(/^[a-z0-9-]+$/),
     name: z.string().min(1),
     dimension: z.enum(["mass", "volume", "count"]),
+    /** Where it is bought (alimenti.md §7.3): one on every ingredient, «altro» when none fits. */
+    department: Department,
     /** Months in season (1–12), only for seasonal fruit and vegetables (docs/decisions.md «La ricetta di oggi»). */
     season: z.array(z.int().min(1).max(12)).min(1).max(11).optional(),
     aliases: z.array(z.string()),
@@ -95,6 +98,7 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
         key: item.key,
         canonicalName: item.name,
         baseDimension: item.dimension,
+        department: item.department,
         seasonMonths: season(item.season),
         allergens: item.allergens ?? null,
         mayContain: item.mayContain,
@@ -102,9 +106,11 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
       .onConflictDoUpdate({
         target: s.ingredients.key,
         // A season removed from the file is removed here too: no season is neutral.
+        // The department follows the file too (§10 step 3): the code map is only a fallback now.
         set: {
           canonicalName: item.name,
           baseDimension: item.dimension,
+          department: item.department,
           seasonMonths: season(item.season),
           allergens: item.allergens ?? null,
           mayContain: item.mayContain,
