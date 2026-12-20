@@ -3,7 +3,7 @@ import { D, toDecimalString } from "../decimal.ts";
 
 export interface ExistingItem {
   id: string;
-  origin: "recipe" | "manual";
+  origin: "recipe" | "manual" | "restock";
   content: ProposedItem | null;
   checked: boolean;
   state: ItemState;
@@ -54,7 +54,7 @@ function growth(before: Quantity | null, after: Quantity | null): Quantity | nul
 }
 
 /**
- * Plan a recalculation (spec §15.3): manual rows are untouched, ticks and
+ * Plan a recalculation (spec §15.3): manual and restock rows are untouched, ticks and
  * bought products are never erased, a grown need shows the top-up, a row no
  * longer needed but already bought is kept apart. Pure: the same inputs give
  * the same plan, so preview and apply agree.
@@ -65,8 +65,10 @@ export function planRecalculation(existing: readonly ExistingItem[], proposed: r
   const byKey = new Map<string, ExistingItem>();
   let manualKept = 0;
   for (const e of existing) {
-    if (e.origin === "manual" || !e.content) {
-      manualKept++;
+    // Manual rows are notes; restock rows came from the pantry when the list was made
+    // (frigo.md §8.2): neither is the recipes' to change.
+    if (e.origin !== "recipe" || !e.content) {
+      if (e.origin === "manual") manualKept++;
       continue;
     }
     byKey.set(e.content.key, e);

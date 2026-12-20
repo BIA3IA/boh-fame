@@ -1,5 +1,5 @@
 {
-  "id": "2391f5e6-5a6d-4556-910d-623fc9db9e82",
+  "id": "3f977a59-2f2e-4804-b802-6f76a2fad007",
   "prevId": "b907a119-7906-492c-a8e5-665f407d2aa3",
   "version": "7",
   "dialect": "postgresql",
@@ -3385,6 +3385,149 @@
       },
       "isRLSEnabled": false
     },
+    "public.pantry_staples": {
+      "name": "pantry_staples",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "pantry_id": {
+          "name": "pantry_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ingredient_id": {
+          "name": "ingredient_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "threshold_quantity": {
+          "name": "threshold_quantity",
+          "type": "numeric(20, 6)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "threshold_unit": {
+          "name": "threshold_unit",
+          "type": "unit",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by_principal_id": {
+          "name": "created_by_principal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "pantry_staples_ingredient_uq": {
+          "name": "pantry_staples_ingredient_uq",
+          "columns": [
+            {
+              "expression": "pantry_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "ingredient_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "pantry_staples_pantry_id_pantries_id_fk": {
+          "name": "pantry_staples_pantry_id_pantries_id_fk",
+          "tableFrom": "pantry_staples",
+          "tableTo": "pantries",
+          "columnsFrom": [
+            "pantry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "pantry_staples_ingredient_id_ingredients_id_fk": {
+          "name": "pantry_staples_ingredient_id_ingredients_id_fk",
+          "tableFrom": "pantry_staples",
+          "tableTo": "ingredients",
+          "columnsFrom": [
+            "ingredient_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pantry_staples_created_by_principal_id_principals_id_fk": {
+          "name": "pantry_staples_created_by_principal_id_principals_id_fk",
+          "tableFrom": "pantry_staples",
+          "tableTo": "principals",
+          "columnsFrom": [
+            "created_by_principal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "pantry_staples_threshold": {
+          "name": "pantry_staples_threshold",
+          "value": "(\"pantry_staples\".\"threshold_quantity\" is null) = (\"pantry_staples\".\"threshold_unit\" is null)"
+        },
+        "pantry_staples_threshold_pos": {
+          "name": "pantry_staples_threshold_pos",
+          "value": "\"pantry_staples\".\"threshold_quantity\" is null or \"pantry_staples\".\"threshold_quantity\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.place_cache": {
       "name": "place_cache",
       "schema": "",
@@ -6501,13 +6644,6 @@
           "notNull": true,
           "default": "'{\"diet\":null,\"excludedIngredientIds\":[]}'::jsonb"
         },
-        "use_taste": {
-          "name": "use_taste",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "joined_at": {
           "name": "joined_at",
           "type": "timestamp with time zone",
@@ -7792,6 +7928,12 @@
         "added_to_pantry_by_principal_id": {
           "name": "added_to_pantry_by_principal_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "restock": {
+          "name": "restock",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -9242,7 +9384,8 @@
       "schema": "public",
       "values": [
         "recipe",
-        "manual"
+        "manual",
+        "restock"
       ]
     },
     "public.item_state": {

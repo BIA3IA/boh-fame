@@ -16,8 +16,11 @@ import { usePantryOptions } from "../houses/data.ts";
 import { parseAmount, qtyLabel, UNIT_OPTIONS } from "../pricing/format.ts";
 import styles from "./lists.module.css";
 
-/** A row that can go into a pantry: an ingredient of the recipes, not yet in (frigo.md §4.1). */
-export const canAddToPantry = (i: ShoppingItem) => i.origin === "recipe" && Boolean(i.content?.ingredientId) && !i.addedToPantry;
+/**
+ * A row that can go into a pantry: an ingredient of the recipes or of «Da ricomprare», not yet in
+ * (frigo.md §4.1, §8.2). Manual rows are notes.
+ */
+export const canAddToPantry = (i: ShoppingItem) => i.origin !== "manual" && Boolean(i.content?.ingredientId) && !i.addedToPantry;
 
 interface Draft {
   include: boolean;
@@ -47,7 +50,7 @@ function boughtText(item: ShoppingItem): string | null {
   const product = item.content?.product;
   const parts = [
     product ? `${product.packages} × ${product.packageLabel}` : null,
-    p.needed ? `ne servivano ${qtyLabel(p.needed)}` : null,
+    p.needed ? (item.origin === "restock" ? `da ricomprare: ${qtyLabel(p.needed)}` : `ne servivano ${qtyLabel(p.needed)}`) : item.origin === "restock" ? "da ricomprare" : null,
   ].filter(Boolean);
   return parts.length ? parts.join(" · ") : null;
 }
