@@ -1,5 +1,5 @@
 {
-  "id": "644fbe2c-3266-487d-9627-1d7d5df32f02",
+  "id": "b907a119-7906-492c-a8e5-665f407d2aa3",
   "prevId": "19738a26-a48e-48d2-8bd9-524179d6ae0e",
   "version": "7",
   "dialect": "postgresql",
@@ -1206,6 +1206,123 @@
           "value": "char_length(\"house_members\".\"display_name\") between 1 and 40"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.house_recipe_shares": {
+      "name": "house_recipe_shares",
+      "schema": "",
+      "columns": {
+        "house_id": {
+          "name": "house_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipe_id": {
+          "name": "recipe_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "shared_by_member_id": {
+          "name": "shared_by_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "house_recipe_shares_recipe_idx": {
+          "name": "house_recipe_shares_recipe_idx",
+          "columns": [
+            {
+              "expression": "recipe_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "house_recipe_shares_member_idx": {
+          "name": "house_recipe_shares_member_idx",
+          "columns": [
+            {
+              "expression": "shared_by_member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "house_recipe_shares_house_id_houses_id_fk": {
+          "name": "house_recipe_shares_house_id_houses_id_fk",
+          "tableFrom": "house_recipe_shares",
+          "tableTo": "houses",
+          "columnsFrom": [
+            "house_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "house_recipe_shares_recipe_id_recipes_id_fk": {
+          "name": "house_recipe_shares_recipe_id_recipes_id_fk",
+          "tableFrom": "house_recipe_shares",
+          "tableTo": "recipes",
+          "columnsFrom": [
+            "recipe_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "house_recipe_shares_shared_by_member_id_house_members_id_fk": {
+          "name": "house_recipe_shares_shared_by_member_id_house_members_id_fk",
+          "tableFrom": "house_recipe_shares",
+          "tableTo": "house_members",
+          "columnsFrom": [
+            "shared_by_member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "house_recipe_shares_house_id_recipe_id_pk": {
+          "name": "house_recipe_shares_house_id_recipe_id_pk",
+          "columns": [
+            "house_id",
+            "recipe_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.houses": {
@@ -6383,13 +6500,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{\"diet\":null,\"excludedIngredientIds\":[]}'::jsonb"
-        },
-        "use_taste": {
-          "name": "use_taste",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "joined_at": {
           "name": "joined_at",

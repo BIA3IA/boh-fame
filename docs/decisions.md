@@ -3973,6 +3973,73 @@ Le scelte, ognuna **decisa su delega della proprietaria, 20/12/2026, si può cam
   succedeva). Se succede, la strada è tornare a `-l it` quando whisper è poco sicuro, leggendo la
   probabilità che scrive nel suo log.
 
+## Calendario, passo 2: il calendario di casa (20/12/2026, issue #29)
+
+Il passo 2 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14: il filtro d'accesso di
+`condivisione.md` A.1 sui calendari (il proprio, o quello di una casa dove si è membri attivi; il
+resto 404), il selettore «Mie · Casa …» in `/calendario` (e `/calendario?casa=<id>`), i pasti di casa
+in sola lettura nella vista «Mie» con «Apri in Casa Milano», chi ha messo ogni pasto, il polling con
+ETag (15 s il calendario di casa, 60 s il personale di chi è in una casa) e le ricette private
+condivise con la casa: tabella `house_recipe_shares` (migrazione `0021_calendar-house`, solo
+aggiunte), `GET`/`PUT`/`DELETE /houses/:id/recipe-shares[/:recipeId]`, l'interruttore «Condividi con
+Casa Milano» nella pagina della ricetta e «Condividi con Casa Milano e metti in calendario» quando si
+aggiunge. Gli scostamenti dal documento, ognuno **deciso su delega della proprietaria, 20/12/2026, si
+può cambiare**; i documenti sono corretti nella stessa PR:
+
+- **Chi legge una ricetta condivisa.** Una regola nuova, «leggibile» (`recipeReadableBy`): pubblica e
+  pronta, propria, oppure pronta e condivisa con una casa dove si è membri attivi. Vale per la pagina
+  della ricetta, il preventivo, la modalità cucina e le ricette di una lista (così una lista di casa
+  con una ricetta condivisa si ricalcola anche da chi non l'ha scritta, come dice `condivisione.md`
+  §4). **Non** vale per catalogo, ricerca, consigli, stanze, preferiti e calendario personale: lì resta
+  «pubblica o propria». Una ricetta condivisa con la casa non diventa una ricetta di tutti i giorni di
+  chi è in casa, e non entra nelle stanze, dove la vedrebbe chi non è in casa (calendario §4.2). Per
+  questo non si mette tra i preferiti (404, e nella pagina il cuore non c'è) e non va nel
+  calendario personale (404).
+- **Il ricalcolo di una lista con una ricetta non più leggibile** (condivisione tolta, chi l'ha
+  condivisa è uscito) risponde ancora 404, come già prima per una ricetta pubblica tornata privata.
+  Tenere quelle righe com'erano (`condivisione.md` §6.2, calendario §8.3) cambia il ricalcolo della
+  spesa: arriva con il passo 6, la spesa della settimana, che parte proprio da lì.
+- **Una ricetta condivisa che diventa pubblica** tiene le sue condivisioni, senza interruttore (una
+  pubblica la leggono tutti); se torna privata, la casa continua a leggerla e l'interruttore torna
+  acceso. Togliere le condivisioni a ogni cambio di visibilità sorprenderebbe di più.
+- **Nel calendario di casa** una voce nuova, «Cambia ricetta» e la copia accettano le ricette pubbliche
+  e quelle pronte condivise con quella casa (`recipeVisibleInHouse`); una propria privata non
+  condivisa risponde 404 anche a chi l'ha scritta. È la regola di `condivisione.md` §8.6 detta per
+  intero: il calendario di casa prende solo quello che tutti in casa possono aprire.
+- **Ospiti e visitatori** che aprono una ricetta privata condivisa ricevono 404, non 403 e 401 come
+  diceva la matrice di `condivisione.md` §12. La ricetta si legge da `GET /recipes/:id`, aperta a tutti
+  per le pubbliche: per chi non è in casa una ricetta privata non esiste, e un 403 direbbe che l'id è
+  giusto. La matrice è corretta.
+- **Si condivide ogni propria ricetta**, anche una bozza o una pubblica: condividere non cambia chi la
+  può modificare. Gli altri in casa vedono nell'elenco delle condivise solo quelle pronte; chi l'ha
+  condivisa le vede tutte. L'interruttore nella pagina della ricetta compare solo per le proprie
+  private: una pubblica la leggono già tutti.
+- **Le persone di una voce nuova in casa** sono chi è in casa quel giorno (entrato entro quella data,
+  non ancora uscito, giorno di Roma); se non c'era nessuno, la resa della ricetta come nel personale.
+  La settimana porta questo numero per ogni giorno (`tableSize`, `null` nel personale), e la
+  pagina parte da lì quando si aggiunge. «Seguono chi è a tavola» (§3.3) arriva con il
+  passo 3: fino ad allora `followTable: true` risponde 422 anche in casa, con «Le persone che seguono
+  chi è a tavola arrivano con «A tavola»: per ora si scelgono a mano.»
+- **In «Mie» ci sono i pasti di casa dal giorno in cui sei entrata** (giorno di Roma), in sola lettura,
+  dopo i tuoi nello stesso posto. Non contano per le tre voci del posto: le tre sono per calendario.
+  «Non ci sono» e l'avviso «Hai anche una cena tua giovedì» arrivano con il passo 3, quando ci sono le
+  assenze da cui dipendono.
+- **Chi ha messo un pasto** (`createdBy`): il nome scelto per la casa, con «non è più in casa» se è
+  uscito; senza nome se ha cancellato l'account (decisione 8 di `condivisione.md`). Nel pannello del
+  pasto: «Messo da Anna».
+- **Il selettore** ricorda la scelta di Dispensa e Liste (`condivisione.md` §3.3), ma un link con
+  `?casa=<id>` (quello di «Apri in Casa Milano») vince e diventa la scelta. Un link a una casa dove non
+  si è, o una casa che risponde 404 mentre la pagina è aperta, riportano a «Mie» con «Non sei più in
+  Casa Milano: ecco il tuo calendario.» (§13.6).
+- **Uscire da una casa** toglie le proprie condivisioni con quella casa, come dice `condivisione.md`
+  §6.2: nel calendario i pasti restano, con il titolo e «ricetta non più condivisa». I testi della
+  pagina Casa, dell'invito, della privacy e del pannello d'accesso ora nominano anche il calendario.
+- **L'esportazione** (`GET /me/export`) ha, per ogni casa, i pasti messi (`mealsPut`, con la stessa
+  regola delle righe: se il pasto è cambiato dopo resta solo il fatto, `changedLater: true`) e le
+  ricette condivise (`recipesShared`).
+- **Il polling** usa `pollDelay` delle stanze (più lento dopo gli errori, mai a scheda nascosta) e si
+  ferma a un 404, 401 o 403. Il personale chiede ogni 60 secondi solo se si è in almeno una casa.
+
 ## Le stanze passano dal motore (20/12/2026, issue #39)
 
 Quinto e ultimo cambio di comportamento del passo 4 di [algoritmi/consigli.md](algoritmi/consigli.md)
@@ -4032,7 +4099,7 @@ decidono i voti con le regole della spec §14.5.
   delle ricette condivise nella stanza, i round, i voti, la ruota.
 - **Cambi all'API**, tutti in aggiunta: `RoomJoin.useTaste` (facoltativo, `false`),
   `RoomView.me.useTaste`, `PUT /rooms/:id/me/taste` (`TastePut`); la colonna
-  `room_members.use_taste` (migrazione `0021_room-member-taste`, `false` per chi c'era già).
+  `room_members.use_taste` (migrazione `0022_room-member-taste`, `false` per chi c'era già).
 - *Deciso su delega della proprietaria, 20/12/2026, si può cambiare* (il documento non lo dice):
   - **l'ordine della pagina è quello del motore**, non più «meno extra, meno spesa, meno tempo,
     titolo». Extra e costo smettono di ordinare finché non entrano nel motore per tutte le pagine

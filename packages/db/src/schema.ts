@@ -1562,6 +1562,29 @@ export const houseInvites = pgTable(
   ],
 );
 
+/**
+ * A private recipe shared with a house (condivisione.md §3.4, calendario.md §14 step 2): every
+ * version, past and future, readable by the active members and usable in the house calendar,
+ * until the share goes. Only the owner shares; leaving the house removes the person's shares
+ * (the exit code), deleting the account or the recipe removes them by cascade.
+ */
+export const houseRecipeShares = pgTable(
+  "house_recipe_shares",
+  {
+    houseId: uuid("house_id")
+      .notNull()
+      .references(() => houses.id, { onDelete: "cascade" }),
+    recipeId: uuid("recipe_id")
+      .notNull()
+      .references(() => recipes.id, { onDelete: "cascade" }),
+    sharedByMemberId: uuid("shared_by_member_id")
+      .notNull()
+      .references(() => houseMembers.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.houseId, t.recipeId] }), index("house_recipe_shares_recipe_idx").on(t.recipeId), index("house_recipe_shares_member_idx").on(t.sharedByMemberId)],
+);
+
 // ---------------------------------------------------------------------------
 // Jobs, idempotency and audit (spec §19.6)
 // ---------------------------------------------------------------------------

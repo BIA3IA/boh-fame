@@ -87,3 +87,20 @@ export function placeInSlot<T extends string>(current: readonly T[], incoming: T
   if (incoming !== null) order.splice(at === null ? order.length : Math.max(0, Math.min(at, order.length)), 0, incoming);
   return new Map(order.map((id, i) => [id, i]));
 }
+
+/** A house member as the table of a day sees them: the days in Rome they joined and, if so, left. */
+export interface TableMember {
+  joinedOn: string;
+  /** The day they left or were removed; null while they are in the house. */
+  leftOn: string | null;
+}
+
+/**
+ * At the table of a house meal by default (calendario.md §6, A.1): who had joined by the meal's
+ * day and had not left before it. Someone who joins is at the table from the day they join, not
+ * before; someone who leaves stays at the tables up to the day they leave, not after. Absences
+ * («Non ci sono») and guests come with step 3.
+ */
+export const atTableOn = (m: TableMember, date: string): boolean => m.joinedOn <= date && (m.leftOn === null || date <= m.leftOn);
+
+export const tableSizeOn = (members: readonly TableMember[], date: string): number => members.filter((m) => atTableOn(m, date)).length;

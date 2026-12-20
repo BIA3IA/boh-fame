@@ -1,31 +1,63 @@
-import type { CalendarDays, CalendarList, Meal, MealSlot } from "@boh/contracts";
-import { ALWAYS_SHOWN_SLOTS, MEAL_SLOTS } from "@boh/contracts";
-import { addDays, weekdayIndex } from "@boh/domain";
+import type { CalendarDays, CalendarList, HouseRecipeShareList, Meal, MealSlot } from "@boh/contracts";
+import { ALWAYS_SHOWN_SLOTS, CALENDAR_LIMITS, MEAL_SLOTS } from "@boh/contracts";
+import { addDays, mondayOf, weekdayIndex } from "@boh/domain";
 import { queryOptions } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { api } from "../../lib/api.ts";
+import { gone } from "../houses/data.ts";
+import { pollDelay } from "../rooms/data.ts";
 
-/** The personal calendar's data on the page (docs/algoritmi/calendario.md §13). */
+/** The calendars' data on the page (docs/algoritmi/calendario.md §13): mine and my houses'. */
 
 export const calendarKeys = {
   all: ["calendars"] as const,
   list: ["calendars", "list"] as const,
   days: (id: string, from: string, to: string) => ["calendars", "days", id, from, to] as const,
   daysOf: (id: string) => ["calendars", "days", id] as const,
+  shares: (houseId: string) => ["houses", houseId, "recipe-shares"] as const,
 };
+
+/** How often an open calendar asks for changes (§10): a house's every 15 s, mine every 60 s if I am in a house, else never. */
+export const HOUSE_POLL_MS = CALENDAR_LIMITS.housePollSeconds * 1000;
+export const PERSONAL_POLL_MS = CALENDAR_LIMITS.personalPollSeconds * 1000;
 
 export const calendarsQuery = queryOptions({
   queryKey: calendarKeys.list,
   queryFn: ({ signal }) => api<CalendarList>("/calendars", { signal }),
 });
 
-export const daysQuery = (id: string, from: string, to: string) =>
+/**
+ * One calendar's days. `poll`: every how many ms to ask again, only with the tab visible, slower
+ * after errors, never after a 404 (a house one left). The server answers 304 to an unchanged week
+ * (ETag, `no-cache`) and the browser turns it back into the body it already has.
+ */
+export const daysQuery = (id: string, from: string, to: string, poll: number | false = false) =>
   queryOptions({
     queryKey: calendarKeys.days(id, from, to),
     queryFn: ({ signal }) => api<CalendarDays>(`/calendars/${id}/days?from=${from}&to=${to}`, { signal }),
     // The previous week stays on screen while the next one loads: the page doesn't jump.
     placeholderData: (previous) => previous,
+    refetchInterval: (q) => (poll === false || gone(q.state.error) ? false : pollDelay(q.state.fetchFailureCount, poll)),
+    refetchIntervalInBackground: false,
+    retry: (count, err) => !gone(err) && count < 2,
   });
+
+/** The private recipes shared with a house (condivisione.md §4). */
+export const recipeSharesQuery = (houseId: string) =>
+  queryOptions({
+    queryKey: calendarKeys.shares(houseId),
+    queryFn: async ({ signal }) => (await api<HouseRecipeShareList>(`/houses/${encodeURIComponent(houseId)}/recipe-shares`, { signal })).items,
+    retry: (count, err) => !gone(err) && count < 2,
+  });
+
+/** «/calendario?casa=…&settimana=…»: where «Apri in Casa Milano» goes. */
+export function houseCalendarHref(houseId: string, date: string): string {
+  const p = new URLSearchParams({ casa: houseId, settimana: mondayOf(date) });
+  return `/calendario?${p}`;
+}
+
+/** Why a recipe meal has no recipe to open (§3.3). */
+export const unavailableLabel = (m: Meal) => (m.recipe?.unavailable === "not_shared" ? "ricetta non più condivisa" : "ricetta non più disponibile");
 
 export const SLOT_LABEL: Record<MealSlot, string> = {
   breakfast: "Colazione",

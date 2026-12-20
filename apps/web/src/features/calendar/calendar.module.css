@@ -144,6 +144,14 @@
   border-left-color: var(--danger);
 }
 
+/* Whose calendar is on screen, one quiet line under the selector. */
+.scopeHint {
+  margin: 0;
+  max-width: var(--page-reading);
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
 /* Phones: the days one under the other. */
 .days {
   display: flex;
@@ -259,6 +267,20 @@
   padding: var(--space-1) var(--space-2);
 }
 
+/* In «Mie», a house meal: same row, dashed edge and the house's name, changed in the house (§3.1). */
+.mealHouse {
+  border-color: var(--border-soft);
+  border-style: dashed;
+}
+
+.houseTag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
 /* Long Italian words break with a hyphen at a syllable, never in the middle of one. */
 .mealTitle {
   font-weight: 600;
@@ -282,6 +304,10 @@
 
 .warn {
   color: var(--warning);
+  margin: 0;
+}
+
+.readOnlyLine {
   margin: 0;
 }
 
