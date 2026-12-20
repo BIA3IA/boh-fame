@@ -22,13 +22,16 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | M5 | Stanze di gruppo, voti e ruota della fortuna | **Fatto** |
 | M6 | Prima fonte prezzi reale, deploy su VPS, backup | **Fatto, variante «prezzi manuali»**: deploy, backup, limiti, pulizia e comandi operatore pronti; Open Prices collegata ma non attiva (dati insufficienti nelle zone pilota) |
 | R2 · Case | Case condivise (#43, `docs/algoritmi/condivisione.md`): membri, inviti, dispense e liste di casa | **Fatto** (senza calendario): modello, API e interfaccia (pagina Casa, inviti, «Mie · Casa …», lista di casa con spunte e coda senza rete); il calendario è #29 |
+| R2 · Codice a barre | Leggere i codici a barre (#42, `docs/algoritmi/codice-a-barre.md`) | **Passo 1 e lettore del passo 5, di 8**: `parseBarcode`; in dispensa «Aggiungi con il codice» legge il codice dalla fotocamera (lettore del browser o libreria WebAssembly dal nostro sito) o scritto a mano, e lo controlla. Dal codice al prodotto e all'alimento (passi 2–4), lotto con codice, spunta in lista e accensione: da fare |
 | R2 · Frigo | Il frigo che si svuota (#41, `docs/algoritmi/frigo.md`) | **Passi 1–3 di 7**: «Finito», «Buttato» e la correzione come fatti registrati, con i tocchi sul lotto (#33); «Aggiungi gli acquisti alla dispensa» dalla lista, con le confezioni vere (#30, #4); «Da tenere sempre» e «Da ricomprare» dai fatti (finito, buttato, sotto soglia), che la lista nuova propone (#30). Dal passo 4 (luogo, «aperto il», date proposte) in poi, da fare |
+| R2 · Calendario | Calendario personale e di casa, «Riempi i giorni vuoti», commenti, spesa della settimana (#29, `docs/algoritmi/calendario.md`) | **Passo 1 di 10**: il calendario personale (voci ricetta e libere, persone, nota, sposta, scambia, copia, elimina con «Annulla»; pagina «Boh, calendario» per telefono e desktop). Dal passo 2 (il calendario di casa) in poi, da fare |
 
 Cosa funziona oggi (M0–M6):
 
 - Home con le scorciatoie, navigazione mobile (barra in basso) e desktop, tema scuro/chiaro.
   La ricetta di oggi e le altre idee seguono feste e stagione (e i tuoi gusti, con un account),
-  sono pensate per un pasto principale tutto il giorno, ognuna con il suo perché; le liste della
+  sono pensate per un pasto principale tutto il giorno, ognuna con il suo perché; con un account
+  almeno tre delle nove sono ricette che non hai mai cucinato, finché ce ne sono. Le liste della
   spesa lasciate a metà mostrano le loro ricette.
 - **Cosa serve l'account** (dettagli in `docs/decisions.md`): senza account si usano home,
   catalogo e ricette pubbliche, Fonti e Privacy, `/scegli` (persone, tempo, budget, negozi
@@ -50,6 +53,8 @@ Cosa funziona oggi (M0–M6):
   «Da tenere sempre» (con una soglia facoltativa, anche per tutta la casa) e «Da ricomprare»
   dai fatti: finito, buttato, non c'è o sotto soglia, mai per stima; una cosa «non so quanto»
   non diventa da ricomprare (`docs/algoritmi/frigo.md` §5.5).
+  «Aggiungi con il codice» legge un codice a barre con la fotocamera o scritto a mano e ne
+  controlla l'ultima cifra; per ora l'ingrediente lo scegli tu (`docs/algoritmi/codice-a-barre.md`).
 - **Negozi**: ricerca, negozio in uso ricordato nel browser, negozi tuoi privati, prezzi inseriti
   a mano (prodotto, confezione, prezzo, data, disponibilità) validi solo per quel negozio.
   **Negozi vicini** (con un account): supermercati e alimentari da OpenStreetMap intorno alla tua
@@ -116,7 +121,8 @@ Cosa funziona oggi (M0–M6):
   «Veloce»; «Altre idee» e «Non lo so, sorprendimi» che non finiscono mai (finito il giro ne comincia
   un altro); un «Sorprendimi» che propone per il prossimo pasto (pranzo fino alle 15, poi cena;
   a pranzo nei giorni feriali più spesso le ricette veloci) e, per chi ha un account, tiene conto
-  di cosa ti è piaciuto, dei preferiti e di cosa hai mangiato negli ultimi giorni; risultati
+  di cosa ti è piaciuto, dei preferiti e di cosa hai mangiato negli ultimi giorni, con almeno una
+  carta su tre che non hai mai cucinato finché il giro ne ha; risultati
   indicativi in un blocco separato con cosa non si può verificare; nessun allargamento automatico
   dei filtri, ma proposte esplicite per farlo. Tornando da una ricetta le proposte sono le stesse.
 - **Costo sulle card del catalogo**: una richiesta per pagina (`/recipe-estimates`), mai una per
@@ -147,7 +153,8 @@ Cosa funziona oggi (M0–M6):
   mano (fino a 12, salvate nel browser) e «Non lo so, riempila tu», con lo
   stesso modo di consigliare di Sorprendimi: tipi di piatto diversi, adatti al prossimo pasto, e,
   con un account, più spesso
-  quello che ti è piaciuto e i preferiti, mai «Non rifarei» o allergie; i piatti appena cucinati
+  quello che ti è piaciuto e i preferiti, almeno un'idea su tre mai cucinata, mai «Non rifarei» o
+  allergie; i piatti appena cucinati
   solo se le altre idee non bastano.
 - **Decidiamo insieme** (`/gruppi`): stanza con un link d'invito da copiare o condividere,
   ingresso con un nome e senza account, vincoli scritti per quella stanza (dieta, ingredienti da

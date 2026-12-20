@@ -1737,3 +1737,85 @@ export const authLoginAttempts = pgTable(
   },
   (t) => [index("auth_login_attempts_expires_idx").on(t.expiresAt)],
 );
+
+// ---------------------------------------------------------------------------
+// Calendar: the meals of the coming days (docs/algoritmi/calendario.md, issue #29)
+// ---------------------------------------------------------------------------
+
+/** The five places of a day, in this order (calendario.md §3.2). New types: no ALTER TYPE … ADD VALUE later. */
+export const mealSlot = pgEnum("meal_slot", ["breakfast", "lunch", "snack", "dinner", "dessert"]);
+/** `leftovers` arrives with step 9; the value is here so the type never needs ADD VALUE. */
+export const mealKind = pgEnum("meal_kind", ["recipe", "free", "leftovers"]);
+
+/**
+ * One calendar per person with an account and one per house, never both owners
+ * (calendario.md §3.1, A.1). They are born with the account and with the house: the
+ * migration's triggers insert them, so no read ever writes and no code path can forget.
+ */
+export const calendars = pgTable(
+  "calendars",
+  {
+    id: id(),
+    ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
+    houseId: uuid("house_id").references(() => houses.id, { onDelete: "cascade" }),
+    /** CalendarSettings as validated (`pinnedSlots`, `weekdayMaxMinutes`). */
+    settings: jsonb("settings").notNull().default(sql`'{"pinnedSlots":[],"weekdayMaxMinutes":null}'::jsonb`),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("calendars_owner_uq").on(t.ownerPrincipalId).where(sql`${t.ownerPrincipalId} is not null`),
+    uniqueIndex("calendars_house_uq").on(t.houseId).where(sql`${t.houseId} is not null`),
+    check("calendars_one_owner", sql`num_nonnulls(${t.ownerPrincipalId}, ${t.houseId}) = 1`),
+  ],
+);
+
+/**
+ * A thing put in a place of a day (calendario.md §3.3, A.1): a recipe with its people,
+ * or a short free text. At most three live meals per place, counted by the code under
+ * the calendar's lock, because meals deleted with «Annulla» still hold their row.
+ */
+export const meals = pgTable(
+  "meals",
+  {
+    id: id(),
+    calendarId: uuid("calendar_id")
+      .notNull()
+      .references(() => calendars.id, { onDelete: "cascade" }),
+    /** The day in Rome, without a time. */
+    date: date("date", { mode: "string" }).notNull(),
+    slot: mealSlot("slot").notNull(),
+    /** 0–2, the order inside the place. */
+    position: integer("position").notNull(),
+    kind: mealKind("kind").notNull(),
+    recipeId: uuid("recipe_id").references(() => recipes.id, { onDelete: "set null" }),
+    /** The recipe's title when it was put here, or the free text. */
+    title: text("title").notNull(),
+    servings: integer("servings"),
+    servingsFollowTable: boolean("servings_follow_table").notNull().default(false),
+    note: text("note"),
+    createdByPrincipalId: uuid("created_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    updatedByPrincipalId: uuid("updated_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    /** «Elimina» with «Annulla»: restorable for 10 minutes, removed by the nightly cleanup after 24 hours. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    deletedByPrincipalId: uuid("deleted_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("meals_calendar_date_idx").on(t.calendarId, t.date).where(sql`${t.deletedAt} is null`),
+    index("meals_deleted_idx").on(t.deletedAt),
+    index("meals_date_idx").on(t.date),
+    index("meals_created_by_idx").on(t.createdByPrincipalId),
+    index("meals_recipe_idx").on(t.recipeId),
+    check("meals_title_len", sql`char_length(${t.title}) between 1 and 200`),
+    check("meals_free_shape", sql`${t.kind} <> 'free' or (char_length(${t.title}) <= 80 and ${t.servings} is null and ${t.recipeId} is null)`),
+    check("meals_servings_known", sql`${t.kind} not in ('recipe', 'leftovers') or ${t.servings} is not null`),
+    check("meals_servings_range", sql`${t.servings} is null or ${t.servings} between 1 and 50`),
+    check("meals_leftovers_no_recipe", sql`${t.kind} <> 'leftovers' or ${t.recipeId} is null`),
+    check("meals_position_range", sql`${t.position} between 0 and 2`),
+    check("meals_note_len", sql`${t.note} is null or char_length(${t.note}) <= 200`),
+  ],
+);

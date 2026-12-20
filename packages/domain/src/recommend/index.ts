@@ -6,18 +6,19 @@
  * (search/surprise.ts, search/taste.ts, search/recommend.ts, dietary/gate.ts, wheel-fill.ts)
  * re-export them. Step 4 changes one behaviour per PR, each with its snapshots and its entry in
  * docs/decisions.md: first, what was just cooked is queued instead of weighted ×0.15 or left out;
- * then, only ready recipes are proposed, on every surface; then, the meal and the time of day.
+ * then, only ready recipes are proposed, on every surface; then, the meal and the time of day;
+ * then, with an account, at least one proposal in three is a recipe never cooked.
  *
  * - gate.ts: the hard filters (only ready recipes; allergies and foods not eaten) and the queue
  *   (what was just cooked comes out only when the rest can't fill the page).
  * - taste.ts: a person's taste profile and its weights.
  * - factors.ts: the time of year (feasts, season) and of the day (the meal, §5.4).
  * - explain.ts: the sentence that says why.
- * - draw.ts: the seeded weighted draw, variety by category, endless rounds.
+ * - draw.ts: the seeded weighted draw, variety by category, the untried quota, endless rounds.
  * - surprise.ts, today.ts, wheel-fill.ts: what each page asks of the engine.
  */
 export { gate, isReady, readyOnly, splitByDietary, splitQueued, type DietarySplit, type Gate, type Readiness } from "./gate.ts";
-export { justCooked, SURPRISE_RECENT_DAYS, SURPRISE_WEIGHTS, surpriseWeight, tasteProfile, type CookedEntry, type TasteProfile } from "./taste.ts";
+export { justCooked, neverCooked, SURPRISE_RECENT_DAYS, SURPRISE_WEIGHTS, surpriseWeight, tasteProfile, type CookedEntry, type TasteProfile } from "./taste.ts";
 export {
   easterSunday,
   isWorkday,
@@ -38,7 +39,7 @@ export {
   type SeasonVerdict,
 } from "./factors.ts";
 export { surpriseReason, tasteReason, tasteStrength } from "./explain.ts";
-export { nextRanked, seededDraw, takeEndless, type ProposalHistory, type RoundResult, type SurpriseCandidate } from "./draw.ts";
+export { nextRanked, seededDraw, takeEndless, UNTRIED_SHARE, untriedQuota, type ProposalHistory, type RoundResult, type SurpriseCandidate, type UntriedQuota } from "./draw.ts";
 export { pickSurprise, surpriseWeightAt } from "./surprise.ts";
 export { picksForToday, scoreForToday, TODAY_FIRST_POWER, type RecommendCandidate, type Scored } from "./today.ts";
 export { planWheelFill, type WheelFillCandidate, type WheelFillPick } from "./wheel-fill.ts";

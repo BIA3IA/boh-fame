@@ -1,9 +1,9 @@
 import type { Occasion, RecommendationReason } from "@boh/contracts";
-import { seededDraw } from "./draw.ts";
+import { seededDraw, untriedQuota } from "./draw.ts";
 import { tasteReason, tasteStrength } from "./explain.ts";
 import { readyOnly, type Readiness } from "./gate.ts";
 import { mainMealAllDay, mealFactor, occasionsOn, parseDay, recipeSeason, TODAY_WEIGHTS, type MealCandidate } from "./factors.ts";
-import { justCooked, surpriseWeight, type TasteProfile } from "./taste.ts";
+import { justCooked, neverCooked, surpriseWeight, type TasteProfile } from "./taste.ts";
 
 /**
  * The home's picks of the day (docs/decisions.md «La ricetta di oggi»): a score from the time of
@@ -96,6 +96,11 @@ export function scoreForToday<T extends RecommendCandidate>(c: T, day: string, t
  * never the recipe of the day while another one can be, and it only takes the places the others
  * leave empty, after them. The draw keys every candidate as before: the queue only moves the
  * just cooked to the end, it does not change the others' keys.
+ *
+ * For an account, at least a third of the page (3 of 9) are recipes never cooked, as long as
+ * there are some (docs/algoritmi/consigli.md §7, decision 8): the quota only chooses which of the
+ * other picks are on the page, never the recipe of the day, which stays the first drawn with the
+ * squared weights, untried or not (and counts for the quota when untried).
  */
 export function picksForToday<T extends RecommendCandidate>(candidates: readonly T[], day: string, seed: string, count: number, taste: TasteProfile | null): Array<Scored<T>> {
   if (count <= 0) return [];
@@ -108,6 +113,7 @@ export function picksForToday<T extends RecommendCandidate>(candidates: readonly
   const queued = (c: T) => (taste !== null && justCooked(taste, c.id) ? 1 : 0);
   const all = scored.map((s) => s.candidate);
   const [first] = seededDraw(all, 1, `${seed}:first`, (c) => weightOf(c) ** TODAY_FIRST_POWER, [], queued);
+  const quota = taste ? { isUntried: (c: T) => neverCooked(taste, c.id), min: untriedQuota(count) } : undefined;
   const rest = seededDraw(
     all.filter((c) => c !== first),
     count - 1,
@@ -115,6 +121,7 @@ export function picksForToday<T extends RecommendCandidate>(candidates: readonly
     weightOf,
     [first!],
     queued,
+    quota,
   );
   return [first!, ...rest].map((c) => byId.get(c.id)!);
 }

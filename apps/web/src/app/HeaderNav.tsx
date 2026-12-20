@@ -24,6 +24,7 @@ export const SECTIONS: readonly Section[] = [
       { to: "/scegli", label: "Boh, scegli tu", hint: "Tre idee con quello che hai" },
       { to: "/ruota", label: "Boh, sceglie la ruota", hint: "Scrivi tu le idee, poi gira" },
       { to: "/ricette", label: "Boh, tutte le ricette", hint: "Cerca e filtra il catalogo", also: ["/cucina"] },
+      { to: "/calendario", label: "Boh, calendario", hint: "Cosa mangiate nei prossimi giorni" },
       { to: "/preferiti", label: "Boh, preferiti", hint: "Le ricette che hai salvato" },
       { to: "/storico", label: "Boh, storico", hint: "Cosa hai cucinato" },
       { to: "/importa", label: "Boh, importa ricette", hint: "Da un link o scritte a mano", also: ["/importazioni", "/ricette/nuova"] },

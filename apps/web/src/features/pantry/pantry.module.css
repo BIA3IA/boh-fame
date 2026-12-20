@@ -30,6 +30,33 @@
   box-shadow: var(--shadow-s);
 }
 
+/* The title, and «Aggiungi con il codice» with its panel under it, over the whole card. */
+.addHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.barcode {
+  display: contents;
+}
+
+.barcodePanel {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.barcodeResult {
+  margin: 0;
+  max-width: 68ch;
+}
+
 .addGrid {
   display: grid;
   gap: var(--space-5);
