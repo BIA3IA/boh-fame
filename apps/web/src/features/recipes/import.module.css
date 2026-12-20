@@ -641,6 +641,13 @@
   font-size: 0.9375rem;
 }
 
+.captionActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
 /* «La ricetta è detta nel video?»: the voice of a TikTok video, heard on our server. */
 .voice {
   display: grid;

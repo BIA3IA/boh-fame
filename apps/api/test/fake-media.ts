@@ -11,6 +11,7 @@ import { join } from "node:path";
  *   LENGTH=<s>;        how long the audio really is (default 1 s; ffmpeg honours -t)
  *   NOAUDIO;           ffmpeg finds no audio track
  *   SAY=<base64>;      the words whisper "hears"
+ *   LANG=<code>;       the language whisper detects (default it), written to its JSON
  *   SLEEP=<ms>;        whisper takes this long
  *   WHISPERFAIL;       whisper exits with an error
  *
@@ -26,6 +27,8 @@ export interface SyntheticVideo {
   /** How long the audio track really is, in seconds (default 1). */
   length?: number;
   say?: string;
+  /** What whisper "detects" with -l auto (default it). */
+  language?: string;
   noAudio?: boolean;
   sleepMs?: number;
   whisperFails?: boolean;
@@ -43,6 +46,7 @@ export function syntheticVideo(v: SyntheticVideo = {}): Buffer {
     v.length !== undefined ? `LENGTH=${v.length};` : "",
     v.noAudio ? "NOAUDIO;" : "",
     `SAY=${Buffer.from(v.say ?? "", "utf8").toString("base64")};`,
+    v.language ? `LANG=${v.language};` : "",
     v.sleepMs ? `SLEEP=${v.sleepMs};` : "",
     v.whisperFails ? "WHISPERFAIL;" : "",
   ].join("");
@@ -64,7 +68,7 @@ const input = args[args.indexOf("-i") + 1].replace(/^file:/, "");
 const output = args.at(-1).replace(/^file:/, "");
 const text = readFileSync(input, "latin1");
 if (text.includes("NOAUDIO;")) process.exit(1);
-const keep = (text.match(/(?:SAY|SLEEP)=[^;]*;|WHISPERFAIL;/g) ?? []).join("");
+const keep = (text.match(/(?:SAY|SLEEP|LANG)=[^;]*;|WHISPERFAIL;/g) ?? []).join("");
 const length = Number(/LENGTH=([0-9.]+);/.exec(text)?.[1] ?? 1);
 const limit = args.includes("-t") ? Number(args[args.indexOf("-t") + 1]) : Infinity;
 const pcm = Math.round(Math.min(length, limit) * 32000) - keep.length;
@@ -75,7 +79,7 @@ writeFileSync(output, Buffer.concat([header, Buffer.from(keep, "latin1"), Buffer
 `;
 
 const WHISPER = `
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
 appendFileSync(new URL("./whisper.args", import.meta.url), JSON.stringify(args) + "\\n");
 const text = readFileSync(args[args.indexOf("-f") + 1], "latin1");
@@ -83,7 +87,13 @@ if (text.includes("WHISPERFAIL;")) process.exit(1);
 const sleep = Number(/SLEEP=(\\d+);/.exec(text)?.[1] ?? 0);
 if (sleep) await new Promise((r) => setTimeout(r, sleep));
 const say = /SAY=([A-Za-z0-9+/=]*);/.exec(text)?.[1] ?? "";
-process.stdout.write(Buffer.from(say, "base64").toString("utf8") + "\\n");
+const words = Buffer.from(say, "base64").toString("utf8");
+// Like whisper-cli -oj -of <base>: the result as JSON, with the detected language.
+if (args.includes("-oj")) {
+  const lang = args[args.indexOf("-l") + 1] === "auto" ? (/LANG=([a-z]+);/.exec(text)?.[1] ?? "it") : args[args.indexOf("-l") + 1];
+  writeFileSync(args[args.indexOf("-of") + 1] + ".json", JSON.stringify({ result: { language: lang }, transcription: [{ text: words }] }));
+}
+process.stdout.write(words + "\\n");
 `;
 
 export interface FakeTools {

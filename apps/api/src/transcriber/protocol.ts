@@ -34,6 +34,8 @@ export interface ExtractResult {
 export interface TranscriptResult {
   /** whisper.cpp's text, not yet cleaned (the app cleans it: packages/domain transcript.ts). */
   text: string;
+  /** The language whisper detected («it», «en», «ro»…), null when it did not say. */
+  language: string | null;
   /** Length of the audio that was transcribed. */
   audioSeconds: number;
   engine: "whisper.cpp";
