@@ -23,6 +23,13 @@ export interface TasteProfile {
   /** Categories cooked recently, with the most recent day (0 = today). */
   recentCategories: Map<string, number>;
   favorites: Set<string>;
+  /**
+   * Every recipe the person ever cooked, in all their history: the rest are «mai provate», for the
+   * untried quota (docs/algoritmi/consigli.md §7, decision 8). The cooking records of the taste
+   * (60 days, and older ones with a feedback) are not enough: a recipe cooked 90 days ago without a
+   * feedback would look untried. The API passes them with `tried` (appendix A.5).
+   */
+  tried: Set<string>;
 }
 
 /**
@@ -49,7 +56,18 @@ function daysBetween(earlier: Date, later: Date, timeZone: string): number {
   return Math.max(0, Math.round((b - a) / 86_400_000));
 }
 
-export function tasteProfile(cooked: readonly CookedEntry[], favorites: Iterable<string>, now: Date, timeZone = DEFAULT_TIME_ZONE): TasteProfile {
+/**
+ * `options.tried`: the ids of every recipe ever cooked (a `SELECT DISTINCT` over the whole
+ * history); the ids in `cooked` count as tried anyway.
+ */
+export function tasteProfile(
+  cooked: readonly CookedEntry[],
+  favorites: Iterable<string>,
+  now: Date,
+  options: { timeZone?: string; tried?: Iterable<string> } = {},
+): TasteProfile {
+  const timeZone = options.timeZone ?? DEFAULT_TIME_ZONE;
+  const tried = new Set(options.tried ?? []);
   const feedback = new Map<string, CookFeedback>();
   const lastCooked = new Map<string, number>();
   const recentCategories = new Map<string, number>();
@@ -58,12 +76,21 @@ export function tasteProfile(cooked: readonly CookedEntry[], favorites: Iterable
   for (const e of ordered) {
     const days = daysBetween(e.cookedAt, now, timeZone);
     if (e.recipeId) {
+      tried.add(e.recipeId);
       if (e.feedback) feedback.set(e.recipeId, e.feedback);
       lastCooked.set(e.recipeId, Math.min(days, lastCooked.get(e.recipeId) ?? days));
     }
     if (e.category && days <= SURPRISE_RECENT_DAYS) recentCategories.set(e.category, Math.min(days, recentCategories.get(e.category) ?? days));
   }
-  return { feedback, lastCooked, recentCategories, favorites: new Set(favorites) };
+  return { feedback, lastCooked, recentCategories, favorites: new Set(favorites), tried };
+}
+
+/**
+ * Never cooked by the person, in all their history: «mai provata», for the untried quota
+ * (docs/algoritmi/consigli.md §7, decision 8). A favourite never cooked is untried too.
+ */
+export function neverCooked(p: TasteProfile, id: string): boolean {
+  return !p.tried.has(id);
 }
 
 /**

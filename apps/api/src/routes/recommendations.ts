@@ -1,12 +1,12 @@
 import { TodayRecommendationsQuery, type Occasion, type TodayRecommendations } from "@boh/contracts";
 import { effectiveIngredients, schema as s, type Database } from "@boh/db";
-import { picksForToday, splitByDietary, tasteProfile, zonedDate, type RecommendCandidate } from "@boh/domain";
+import { picksForToday, splitByDietary, zonedDate, type RecommendCandidate } from "@boh/domain";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { AppError } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { accountIdOf } from "../security/session.ts";
-import { loadCooked } from "../recommend/load.ts";
+import { loadTaste } from "../recommend/load.ts";
 import { baseColumns, loadExtras, toSummary, visibleTo, type BaseRow } from "./recipes.ts";
 
 /**
@@ -90,7 +90,7 @@ export const recommendationRoutes = new Hono<AppEnv>()
     });
 
     // Guests: the time of year only. Accounts: also what they liked, saved and just ate.
-    const taste = principalId && candidates.length ? tasteProfile(await loadCooked(db, principalId, now), extras.favorites, now) : null;
+    const taste = principalId && candidates.length ? await loadTaste(db, principalId, extras.favorites, now) : null;
     const seed = principalId ? `today:${day}:${principalId}` : `today:${day}`;
     const picks = picksForToday(candidates, day, seed, limit, taste);
 
