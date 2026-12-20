@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiError, DecimalString, IngredientLineInput, ManualPriceCreate, Money, PantryCreate, Quote, RecipeInput, RecipeListQuery } from "./index.ts";
+import { ApiError, DecimalString, IngredientLineInput, InventoryEventCreate, ListPurchasesCreate, ManualPriceCreate, Money, PantryCreate, Quote, RecipeInput, RecipeListQuery } from "./index.ts";
 
 describe("wire formats (spec §19.1, §20.1)", () => {
   it("accepts only plain non-negative decimal strings for quantities", () => {
@@ -125,5 +125,30 @@ describe("recipe contracts", () => {
     expect(q.difficulty).toEqual(["easy"]);
     expect(q.limit).toBe(24);
     expect(RecipeListQuery.safeParse({ category: "pizza" }).success).toBe(false);
+  });
+});
+
+describe("purchases into a pantry (frigo.md §4.1, A.2)", () => {
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const line = { itemId: id(1), quantity: { value: "500", unit: "g" } };
+
+  it("a list's purchases: a browser id without a colon, each row once, unknown is null and never zero", () => {
+    const ok = ListPurchasesCreate.parse({ operationId: id(9), pantryId: id(2), lines: [line, { itemId: id(3), quantity: null }] });
+    expect(ok.lines[1]).toEqual({ itemId: id(3), quantity: null, expiresOn: null });
+    expect(ListPurchasesCreate.safeParse({ operationId: `list:${id(9)}`, pantryId: id(2), lines: [line] }).success).toBe(false);
+    expect(ListPurchasesCreate.safeParse({ operationId: id(9), pantryId: id(2), lines: [line, line] }).success).toBe(false);
+    expect(ListPurchasesCreate.safeParse({ operationId: id(9), pantryId: id(2), lines: [{ ...line, quantity: { value: "0", unit: "g" } }] }).success).toBe(false);
+    expect(ListPurchasesCreate.safeParse({ operationId: id(9), pantryId: id(2), lines: [] }).success).toBe(false);
+    expect(ListPurchasesCreate.safeParse({ operationId: id(9), pantryId: id(2), lines: [{ ...line, expiresOn: "22/12/2026" }] }).success).toBe(false);
+  });
+
+  it("a purchase event keeps an old body as it was (no defaults added), and takes the new fields", () => {
+    const old = { operationId: id(9), type: "purchase", adjustments: [{ ingredientId: id(1), quantity: { value: "1", unit: "l" } }] };
+    expect(InventoryEventCreate.parse(old)).toEqual(old);
+    const full = InventoryEventCreate.parse({ ...old, adjustments: [{ ingredientId: id(1), quantity: null, packages: 2, packageQuantity: { value: "1", unit: "l" }, expiresOn: "2026-12-29" }] });
+    expect(full.adjustments[0]).toMatchObject({ quantity: null, packages: 2 });
+    expect(InventoryEventCreate.safeParse({ ...old, adjustments: [{ ingredientId: id(1), quantity: null, packageQuantity: { value: "0", unit: "l" } }] }).success).toBe(false);
+    // A consumption still needs a quantity.
+    expect(InventoryEventCreate.safeParse({ ...old, type: "consumption", adjustments: [{ ingredientId: id(1), quantity: null }] }).success).toBe(false);
   });
 });

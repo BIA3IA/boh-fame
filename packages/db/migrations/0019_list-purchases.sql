@@ -1,0 +1,5 @@
+ALTER TABLE "shopping_items" ADD COLUMN "added_to_pantry_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "shopping_items" ADD COLUMN "added_to_pantry_event_id" uuid;--> statement-breakpoint
+ALTER TABLE "shopping_items" ADD COLUMN "added_to_pantry_by_principal_id" uuid;--> statement-breakpoint
+ALTER TABLE "shopping_items" ADD CONSTRAINT "shopping_items_added_to_pantry_event_id_inventory_events_id_fk" FOREIGN KEY ("added_to_pantry_event_id") REFERENCES "public"."inventory_events"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "shopping_items" ADD CONSTRAINT "shopping_items_added_to_pantry_by_principal_id_principals_id_fk" FOREIGN KEY ("added_to_pantry_by_principal_id") REFERENCES "public"."principals"("id") ON DELETE set null ON UPDATE no action;
