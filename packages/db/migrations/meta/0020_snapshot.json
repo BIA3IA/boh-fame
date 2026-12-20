@@ -1,5 +1,5 @@
 {
-  "id": "c74e511b-5b54-41cb-8554-f2995aba4763",
+  "id": "19738a26-a48e-48d2-8bd9-524179d6ae0e",
   "prevId": "6315716d-894c-41af-8b22-53fb0b51bd97",
   "version": "7",
   "dialect": "postgresql",
@@ -1208,123 +1208,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.house_recipe_shares": {
-      "name": "house_recipe_shares",
-      "schema": "",
-      "columns": {
-        "house_id": {
-          "name": "house_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "recipe_id": {
-          "name": "recipe_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "shared_by_member_id": {
-          "name": "shared_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "house_recipe_shares_recipe_idx": {
-          "name": "house_recipe_shares_recipe_idx",
-          "columns": [
-            {
-              "expression": "recipe_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "house_recipe_shares_member_idx": {
-          "name": "house_recipe_shares_member_idx",
-          "columns": [
-            {
-              "expression": "shared_by_member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "house_recipe_shares_house_id_houses_id_fk": {
-          "name": "house_recipe_shares_house_id_houses_id_fk",
-          "tableFrom": "house_recipe_shares",
-          "tableTo": "houses",
-          "columnsFrom": [
-            "house_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "house_recipe_shares_recipe_id_recipes_id_fk": {
-          "name": "house_recipe_shares_recipe_id_recipes_id_fk",
-          "tableFrom": "house_recipe_shares",
-          "tableTo": "recipes",
-          "columnsFrom": [
-            "recipe_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "house_recipe_shares_shared_by_member_id_house_members_id_fk": {
-          "name": "house_recipe_shares_shared_by_member_id_house_members_id_fk",
-          "tableFrom": "house_recipe_shares",
-          "tableTo": "house_members",
-          "columnsFrom": [
-            "shared_by_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "house_recipe_shares_house_id_recipe_id_pk": {
-          "name": "house_recipe_shares_house_id_recipe_id_pk",
-          "columns": [
-            "house_id",
-            "recipe_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.houses": {
       "name": "houses",
       "schema": "",
@@ -2040,6 +1923,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "varieties": {
+          "name": "varieties",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
         },
         "department": {
           "name": "department",
@@ -8543,16 +8432,6 @@
             "from_unit_text",
             "to_unit",
             "size"
-          ]
-        },
-        "unit_conversions_uq": {
-          "name": "unit_conversions_uq",
-          "nullsNotDistinct": true,
-          "columns": [
-            "ingredient_id",
-            "from_unit",
-            "from_unit_text",
-            "to_unit"
           ]
         }
       },

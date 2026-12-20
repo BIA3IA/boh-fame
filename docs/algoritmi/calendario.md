@@ -769,7 +769,7 @@ Prima del commit di ogni passo con le pagine: screenshot telefono e desktop, scu
 Ogni passo è una PR, con la sua migrazione (solo aggiunte, così il ritorno automatico alla versione
 precedente funziona, `docs/deploy.md`), i suoi test, la voce in `docs/decisions.md` con gli
 scostamenti dal documento e la tabella del `README.md` aggiornata. Il numero di migrazione si prende
-al momento, dopo quelle già in `main` (oggi l'ultima è la `0020`).
+al momento, dopo quelle già in `main` (oggi l'ultima è la `0021`).
 
 1. **Il calendario personale.** **Fatto** (migrazione `0018_calendar-personal`, `decisions.md`,
    «Calendario, passo 1»). Migrazione `calendars` e `meals` (tipi nuovi `meal_slot`,
@@ -781,7 +781,7 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0020`).
    sezioni»). Test: dominio (posti, finestra dei giorni, tre voci), API (id altrui 404, versioni,
    idempotenza, posto pieno in concorrenza, ripristino in un posto pieno), migrazione, e2e (una
    settimana a mano).
-2. **Il calendario di casa.** **Fatto** (migrazione `0020_calendar-house`, `decisions.md`,
+2. **Il calendario di casa.** **Fatto** (migrazione `0021_calendar-house`, `decisions.md`,
    «Calendario, passo 2»). Il filtro d'accesso di `condivisione.md` A.1 sui calendari, il selettore,
    i pasti di casa nella vista «Mie», il polling con ETag (15 s e 60 s). Migrazione
    `house_recipe_shares` e «Condividi con la casa» (`condivisione.md` §3.4, rimandata da

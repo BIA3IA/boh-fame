@@ -3715,6 +3715,145 @@ cambiare**.
   nuove, quindi non mostra «in dispensa» e il pulsante non c'è; le righe già entrate restano
   segnate nel database e ricompaiono quando torna questa release.
 
+## Catalogo, passo 7: circa 400 alimenti (20/12/2026, issue #38)
+
+Il passo 7 del §10 di `docs/algoritmi/alimenti.md`: il catalogo del seed passa da 146 a 461
+alimenti, con famiglie, plurali, nomi regionali, abbreviazioni, varietà e 148 conversioni (erano
+24), i sinonimi sbagliati del §4.3 corretti e il seed che cancella i propri sinonimi tolti dal
+file. Nello stesso rilascio la migrazione `0020_catalog-400` toglie la chiave unica vecchia di
+`unit_conversions` e aggiunge la colonna `varieties`. L'abbinatore non cambia (versione 1). Scelte
+che il documento lasciava aperte, ognuna **decisa su delega della proprietaria, 20/12/2026, si può
+cambiare**:
+
+- **Quali alimenti.** Il §2 chiedeva la lista per frequenza dalle ricette salvate (numeri
+  aggregati che lancia Bianca): non c'era, e la lista è scritta da noi, dalla cucina italiana di
+  casa: i 38 alimenti che il corpus di sviluppo aspettava e non c'erano, poi verdure, frutta,
+  carni, pesci, salumi, formaggi, legumi, farine, paste, risi, spezie, conserve e dolci comuni. Sono
+  461 invece di 400 perché le famiglie portano figli che da soli non si sarebbero aggiunti
+  (le farine, i risi, il latte). Quando la lista per frequenza ci sarà, si confronta e si aggiunge
+  quello che manca; non si toglie niente (il seed non cancella alimenti).
+- **Dati scritti da noi.** Nomi, sinonimi, reparti, stagioni, allergeni e conversioni sono
+  conoscenza comune scritti a mano, senza copiare banche dati (`docs/sources.md`, «Alimenti e
+  unità»). Gli allergeni seguono le 14 categorie del Reg. UE 1169/2011, allegato II; ogni alimento
+  nuovo li ha rivisti, anche quando sono vuoti. L'unico senza revisione resta quello di prima
+  (`zafferano-pistilli`): ignoto, non «nessuno».
+- **Il formato del file.** Ogni alimento può avere `plural` (il plurale principale, va anche in
+  `plural_name`), `plurals` (altri plurali), `regional`, `abbreviations`, `varieties`, `parent` e
+  `accepted: false`. Il seed scrive ogni nome come sinonimo pubblico col suo tipo (§4.3):
+  `sinonimo` il nome e `aliases`, `plurale`, `regionale`, `abbreviazione`; un nome in due elenchi
+  prende il primo tipo, in quest'ordine. Le varietà vanno nella colonna nuova `varieties` e le
+  legge l'abbinatore (§6.3), non sono sinonimi.
+- **Famiglie e «accettato dal genitore»** (§3.2). Sei famiglie, un livello: latte (intero,
+  parzialmente scremato, scremato, senza lattosio), farina (00, 0, manitoba accettate; integrale,
+  farro, riso, ceci, cocco, mandorle, grano saraceno, castagne, mais, semola no), pasta (spaghetti,
+  corta, lunga accettate; integrale, fresca all'uovo, pastina, lasagne no), riso (carnaroli,
+  arborio, vialone nano, originario, parboiled accettati; basmati, integrale, venere no),
+  cioccolato (fondente sì; al latte, bianco, gocce no), cipolla (rossa sì). Il seed calcola
+  l'accettazione: un figlio è accettato solo se non aggiunge allergeni, cioè i suoi allergeni
+  certi sono certi anche sul genitore e i suoi «può contenere» il genitore li ha, certi o no;
+  entrambi rivisti, e il file non dice `accepted: false`. Così la farina di mandorle sta nella
+  famiglia ma non copre una riga «farina», e il cioccolato al latte (latte certo) non copre
+  «cioccolato» (latte solo «può contenere»), anche se nessuno lo scrive. Il seed confronta gli
+  allergeni del file; un genitore unito a un altro alimento (passo 9) andrà letto dal database.
+  `accepted: false` serve per i figli con gli stessi allergeni ma un altro uso (la farina di riso
+  non fa un pan di Spagna). Il seed rifiuta un genitore che non è nel file e una famiglia
+  circolare; toglie il genitore a chi non l'ha più nel file.
+- **Le famiglie nei costi e nella dispensa.** Una riga sul genitore («200 ml di latte») porta al
+  motore anche i figli accettati (`acceptedIngredientIds`, da `loadAcceptedChildren` in
+  `apps/api/src/pricing/quote-service.ts`): un prodotto o un lotto di latte intero copre la riga.
+  Solo un livello, solo figli che la persona può usare. Una riga su un figlio resta solo quel
+  figlio: il latte scremato non accetta il latte intero.
+- **Sinonimi corretti** (§4.3): «latte» e «latte fresco» vanno al genitore latte (non più al latte
+  intero); «farina» al genitore farina (non più ambigua fra 0 e 00), «farina manitoba» al suo
+  alimento; «riso» al genitore riso (non più ad arborio e carnaroli); «olio di arachidi» è un
+  alimento suo con l'allergene arachidi, non più un sinonimo dell'olio di semi; «succo di limone»
+  non è più il limone (il succo intero è la riga «succo di mezzo limone», col lettore del passo 6);
+  «acqua frizzante» è un alimento suo. Restano ambigui, e chiedono: «panna» (fresca o da cucina),
+  «fagioli», «borlotti», «cannellini» (secchi o cotti), «peperoncino» (fresco o secco), «brodo»,
+  «olive».
+- **Il seed cancella i suoi sinonimi tolti** (§3.5). A ogni giro il seed ricorda i sinonimi
+  pubblici che ha scritto e cancella quelli con fonte `seed` che non ci sono più. Non tocca mai un
+  sinonimo dell'operatrice (`operatore`) o privato (`utente`), né quelli rimasti su un alimento
+  unito (servono alla revisione e a disfare l'unione, §3.6), e non cancella alimenti. Un
+  sinonimo scritto da un rilascio vecchio senza fonte diventa `seed` e da lì segue il file. Il
+  file passato al seed è sempre il catalogo intero: uno più piccolo cancellerebbe i sinonimi `seed`
+  di tutti gli alimenti che non contiene.
+- **La chiave vecchia delle conversioni** (§10, passo 1). La migrazione toglie
+  `unit_conversions_uq` (senza taglia); resta `unit_conversions_size_uq`, con la taglia. Il
+  ritorno indietro al passo 6 funziona: quel seed scrive già sulla chiave con la taglia. Il ritorno
+  a una versione prima del passo 1 non c'è più, come previsto. Un rilascio del passo 6 che torna
+  indietro legge però tutte le conversioni, anche quelle delle uova per taglia, in ordine non
+  fisso: per un uovo potrebbe usare 43 o 58 g invece di 50. Lo si accetta: dura un rilascio e la
+  conversione usata si vede nelle ipotesi del costo. Nello stesso ritorno il seed del passo 6
+  riscrive i sinonimi che questo passo ha tolto: «latte», «farina», «riso», «olio di arachidi» e
+  «farina manitoba» tornano a puntare a più alimenti e chiedono, e le righe salvate nel frattempo
+  su un genitore (latte, farina, riso, pasta, cioccolato) restano senza prezzo, perché quel
+  rilascio non porta al motore i figli accettati. Tornando avanti, il seed del passo 7 rimette
+  tutto a posto.
+- **Uova e taglie** (§5.2). Uovo: 50 g per qualunque taglia, e 43, 50, 58 g per piccolo, medio e
+  grande (le classi S, M, L del Reg. CE 589/2008, al centro di ogni classe); tuorlo 19 g, albume
+  32 g, uovo di quaglia 10 g. Il motore non sceglie ancora la taglia della riga («3 uova grandi» ha
+  la taglia nella nota): l'API carica solo le conversioni senza taglia, e le altre aspettano il
+  motore che le userà.
+- **Le conversioni nuove**: pezzi in grammi (spicchio d'aglio 5 g, testa d'aglio 10 spicchi,
+  cipolla, carota, patata, zucchina e simili, a peso medio), succo degli agrumi (limone 40 ml,
+  arancia 80 ml, lime 25 ml), cucchiai, cucchiaini, pizzichi e noci per sale, zucchero, farina,
+  burro e simili, la densità dell'olio d'oliva e di semi (0,92 g/ml), cucchiaio e bicchiere di
+  latte, e le confezioni comuni (bustina di
+  lievito per dolci 16 g, di lievito secco 7 g, cubetto di lievito fresco 25 g, vasetto di yogurt
+  125 g). Tutte «stima editoriale» con il numero nella provenienza.
+- **Il cucchiaio generale** (decisione 12): quando un alimento non ha la sua conversione, un
+  cucchiaio vale 15 ml e un cucchiaino 5 ml, solo se da lì si arriva alla dimensione dell'alimento
+  (un liquido, o un alimento con la densità). L'ipotesi lo dice («convertito con la stima
+  generale»). Una conversione dell'alimento vince sempre; un cucchiaio di farina senza conversione
+  resta non convertibile, e un «bicchiere» senza stima generale pure. Cambia il risultato per la
+  stessa fotografia dei dati: `ENGINE_VERSION` passa da 1 a 2 (spec §12.11).
+- **Carni e pesci nella mappa della dieta.** I campi vegetariano e vegano (§7.6) non ci sono
+  ancora: le 63 carni, pesci e salumi nuovi entrano anche in `lists/departments.ts`, che
+  serve solo alla dieta delle stanze. Brodo di carne, brodo di pollo, gelatina in fogli e
+  tortellini (il ripieno classico è di carne) non sono carne per il reparto ma non sono
+  vegetariani: un elenco a parte in `rooms/constraints.ts`.
+- **Nomi che non sono lo stesso alimento** restano fuori dai sinonimi: l'acqua tonica non è acqua
+  frizzante, la paprika forte non è affumicata, il pane di segale e ai cereali non è integrale, il
+  camembert non è brie, il macinato di tacchino non è di pollo, i panini al latte non sono panini
+  comuni (hanno il latte certo). «Pollo» da solo è intero o a pezzi: chiede, con i due candidati.
+  «Dado di carne», «di manzo», «di pollo» non sono sinonimi del dado da brodo, che resta
+  generico e vegetariano per le stanze: abbinati al dado, una stanza vegetariana li avrebbe
+  lasciati passare. Restano da scegliere a mano, come prima di questo passo. Un alimento «dado
+  di carne» a parte è stato provato e tolto: abbinava da solo una riga della parte tenuta da parte a un alimento
+  diverso da quello atteso (lo dicono solo i totali; la riga non è stata guardata), e decidere se
+  è l'etichetta della riga a essere vecchia spetta a chi può leggere quella parte.
+- **«Pasta d'acciughe»** non è pasta: tolta dalle parole del glutine (§7.1).
+- **Ancora da fare** (non in questo passo):
+  - il catalogo si carica e si indicizza a ogni chiamata di `resolve.ts`: con 461 alimenti va
+    ancora, conviene tenerlo in memoria prima del job del passo 8;
+  - il motore non usa la taglia delle conversioni (le uova grandi pesano come le medie);
+  - «si compra come uovo» per tuorlo e albume (§5.2) non c'è: tuorlo e albume sono alimenti senza
+    prezzo proprio;
+  - base, durata, vegetariano e vegano restano vuoti;
+  - la lista per frequenza dalle ricette salvate, da confrontare con questa;
+  - pasta fresca, gnocchi, tortellini e ravioli sono in «dispensa» ma spesso si vendono al banco
+    frigo; la piadina tradizionale ha lo strutto ma resta vegetariana finché i campi del §7.6 non
+    dicono altro;
+  - «zucchero a velo q.b. per decorare» chiede ancora (lo scopo «per decorare» è debole di
+    proposito, passo 6);
+  - in questo file restano righe `|||||||` di fusioni vecchie, anche su `main`: da togliere a
+    parte.
+
+Il corpus (parte di sviluppo per tipo nel test; la parte tenuta da parte solo come totali, mai
+guardata riga per riga e mai usata per scegliere). Prima: l'abbinatore del passo 6.
+
+| Parte | Righe | Precisione (≥ 99%) | Senza chiedere (≥ 85%) | Domande (≤ 15%) | Domande mancate | Quantità giuste (≥ 97%) | Errori allergene (0) | Zeri (0) |
+|---|---|---|---|---|---|---|---|---|
+| Sviluppo, prima | 294 | 97,6% (203 su 208) | 78,7% | 6,5% | 0 | 99,7% | 0 | 0 |
+| Sviluppo, dopo | 294 | 100% (248 su 248) | 96,1% | 5,8% | 0 | 100% | 0 | 0 |
+| Tenute da parte, prima | 110 | 100% (73 su 73) | 74,5% | 6,4% | 0 | 99,1% | 1 | 0 |
+| Tenute da parte, dopo | 110 | 100% (90 su 90) | 91,8% | 5,5% | 0 | 99,1% | 0 | 0 |
+
+Gli obiettivi del §9.2 bloccano tutti da questo passo, anche precisione e righe senza chiedere, e
+l'errore allergene blocca su entrambe le parti. Gli alimenti attesi che il catalogo non ha
+scendono da 38 a 1.
+
 ## Calendario, passo 2: il calendario di casa (20/12/2026, issue #29)
 
 Il passo 2 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14: il filtro d'accesso di
@@ -3722,7 +3861,7 @@ Il passo 2 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14: il filt
 resto 404), il selettore «Mie · Casa …» in `/calendario` (e `/calendario?casa=<id>`), i pasti di casa
 in sola lettura nella vista «Mie» con «Apri in Casa Milano», chi ha messo ogni pasto, il polling con
 ETag (15 s il calendario di casa, 60 s il personale di chi è in una casa) e le ricette private
-condivise con la casa: tabella `house_recipe_shares` (migrazione `0020_calendar-house`, solo
+condivise con la casa: tabella `house_recipe_shares` (migrazione `0021_calendar-house`, solo
 aggiunte), `GET`/`PUT`/`DELETE /houses/:id/recipe-shares[/:recipeId]`, l'interruttore «Condividi con
 Casa Milano» nella pagina della ricetta e «Condividi con Casa Milano e metti in calendario» quando si
 aggiunge. Gli scostamenti dal documento, ognuno **deciso su delega della proprietaria, 20/12/2026, si

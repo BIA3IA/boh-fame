@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { attributionFor, type Budget, type PriceAttribution, type Quote, type SufficiencyConfirmation } from "@boh/contracts";
-import { effectiveIngredients, ingredientOrMergedInto, loadEffectiveIngredients, loadPublicIngredientsByKey, recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
+import { effectiveIngredients, ingredientOrMergedInto, ingredientUsableBy, loadEffectiveIngredients, loadPublicIngredientsByKey, recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
 import {
   computeQuote,
   ENGINE_VERSION,
@@ -65,13 +65,16 @@ export async function loadEngineLines(db: Db, versionIds: string[], principalId:
     .leftJoin(eff, eq(eff.sourceId, s.recipeIngredients.ingredientId))
     .where(inArray(s.recipeIngredients.recipeVersionId, versionIds))
     .orderBy(asc(s.recipeIngredients.recipeVersionId), asc(s.recipeIngredients.position));
+  const accepted = await loadAcceptedChildren(db, rows.flatMap((r) => (r.ingredientId ? [r.ingredientId] : [])), principalId);
   for (const { line: l, ingredientId, name, dimension } of rows) {
+    const children = ingredientId ? accepted.get(ingredientId) : undefined;
     out.get(l.recipeVersionId)!.push({
       lineId: l.id,
       position: l.position,
       name: l.name,
       ingredientId,
       ingredientName: name,
+      ...(children ? { acceptedIngredientIds: [ingredientId!, ...children] } : {}),
       baseDimension: dimension,
       quantityKind: l.quantityKind,
       quantityMin: dec(l.quantityMin),
@@ -83,6 +86,24 @@ export async function loadEngineLines(db: Db, versionIds: string[], principalId:
       alternativeGroup: l.alternativeGroup,
     });
   }
+  return out;
+}
+
+/**
+ * A line on a parent accepts its accepted children (alimenti.md §3.2): «200 ml di latte» is covered
+ * by whole or semi-skimmed milk, in the pantry and on the shelf. One level, as the seed writes the
+ * families; only the children `principalId` may use. Parent id → its accepted children, sorted.
+ */
+export async function loadAcceptedChildren(db: Db, ingredientIds: string[], principalId: string | null): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  const parents = [...new Set(ingredientIds)];
+  if (parents.length === 0) return out;
+  const rows = await db
+    .select({ parentId: s.ingredients.parentId, id: s.ingredients.id })
+    .from(s.ingredients)
+    .where(and(inArray(s.ingredients.parentId, parents), eq(s.ingredients.acceptedByParent, true), ingredientUsableBy(principalId)))
+    .orderBy(asc(s.ingredients.id));
+  for (const r of rows) out.set(r.parentId!, [...(out.get(r.parentId!) ?? []), r.id]);
   return out;
 }
 
@@ -282,14 +303,21 @@ export async function loadMarket(db: Db, config: Config, ctx: ContextRow, princi
 /**
  * Conversions of the ingredients lines read as. Those left on a merged ingredient are not read:
  * a merge moves them, and one that stays behind duplicates the target's own and waits for review
- * (alimenti.md §3.6).
+ * (alimenti.md §3.6). Only those for any size: a line does not store its size yet, so «uovo
+ * grande ≈ 58 g» waits for one (docs/decisions.md, «Catalogo, passo 7»).
  */
 export async function loadConversions(db: Db, ingredientIds: string[]): Promise<EngineConversion[]> {
   if (ingredientIds.length === 0) return [];
   const rows = await db
     .select()
     .from(s.unitConversions)
-    .where(and(eq(s.unitConversions.status, "approved"), or(isNull(s.unitConversions.ingredientId), inArray(s.unitConversions.ingredientId, ingredientIds))))
+    .where(
+      and(
+        eq(s.unitConversions.status, "approved"),
+        isNull(s.unitConversions.size),
+        or(isNull(s.unitConversions.ingredientId), inArray(s.unitConversions.ingredientId, ingredientIds)),
+      ),
+    )
     .orderBy(asc(s.unitConversions.id));
   return rows.map((cv) => ({
     ingredientId: cv.ingredientId,
@@ -307,8 +335,11 @@ export async function loadExclusions(db: Db): Promise<EngineInput["excludedIngre
   return water ? [{ ingredientId: water.id, reason: "tap_water" }] : [];
 }
 
-export const ingredientIdsOf = (recipes: EngineRecipe[]) =>
-  [...new Set(recipes.flatMap((r) => r.lines.map((l) => l.ingredientId)).filter((x): x is string => x !== null))].sort();
+/** Every ingredient the lines may use: their own and, for a parent, its accepted children (§3.2). */
+export const ingredientIdsOf = (recipes: EngineRecipe[]) => ingredientIdsOfLines(recipes.flatMap((r) => r.lines));
+
+export const ingredientIdsOfLines = (lines: readonly EngineLine[]) =>
+  [...new Set(lines.flatMap((l) => (l.ingredientId ? [l.ingredientId, ...(l.acceptedIngredientIds ?? [])] : [])))].sort();
 
 export interface EvaluationRequest {
   recipes: RecipeInput[];

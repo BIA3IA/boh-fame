@@ -16,7 +16,7 @@ import {
   Unit,
 } from "@boh/contracts";
 import { parseIngredientsText, parseStepsText, parseYield } from "@boh/domain";
-import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../client.ts";
 import { saveRecipeVersion, recipeContentHash } from "../recipes/save.ts";
@@ -27,22 +27,90 @@ import * as s from "../schema.ts";
 export const SEED_DATA_DIR =
   process.env.BOHFAME_SEED_DATA_DIR ?? join(dirname(fileURLToPath(import.meta.url)), "..", "..", "seed-data");
 
+const aliasList = z.array(z.string().min(1));
+
 const IngredientSeed = z.array(
-  z.object({
-    key: z.string().regex(/^[a-z0-9-]+$/),
-    name: z.string().min(1),
-    dimension: z.enum(["mass", "volume", "count"]),
-    /** Where it is bought (alimenti.md §7.3): one on every ingredient, «altro» when none fits. */
-    department: Department,
-    /** Months in season (1–12), only for seasonal fruit and vegetables (docs/decisions.md «La ricetta di oggi»). */
-    season: z.array(z.int().min(1).max(12)).min(1).max(11).optional(),
-    aliases: z.array(z.string()),
-    /** Reviewed allergens (Reg. UE 1169/2011); missing = not reviewed yet, so unknown. */
-    allergens: z.array(Allergen).optional(),
-    /** Generic products often made with these ("may contain"). */
-    mayContain: z.array(Allergen).default([]),
-  }),
+  z
+    .object({
+      key: z.string().regex(/^[a-z0-9-]+$/),
+      name: z.string().min(1),
+      /** «uova» for «uovo» (alimenti.md §4.2): the plural column, and an alias of kind `plurale`. */
+      plural: z.string().min(1).optional(),
+      dimension: z.enum(["mass", "volume", "count"]),
+      /** Where it is bought (alimenti.md §7.3): one on every ingredient, «altro» when none fits. */
+      department: Department,
+      /** Family (§3.2): the key of the parent, in this file. A tree, never a cycle. */
+      parent: z.string().regex(/^[a-z0-9-]+$/).optional(),
+      /**
+       * Only `false`: a line on the parent does not accept this child even without extra allergens
+       * (rice flour is a flour, not a «farina» for a cake). The seed decides the rest (§3.2).
+       */
+      accepted: z.literal(false).optional(),
+      /** Months in season (1–12), only for seasonal fruit and vegetables (docs/decisions.md «La ricetta di oggi»). */
+      season: z.array(z.int().min(1).max(12)).min(1).max(11).optional(),
+      /** Public aliases (§4.3), by kind: `aliases` are of kind `sinonimo`. */
+      aliases: aliasList,
+      plurals: aliasList.optional(),
+      regional: aliasList.optional(),
+      abbreviations: aliasList.optional(),
+      /** Declared varieties and provenances (§6.3), a closed list: «cuore di bue», «di Tropea». */
+      varieties: aliasList.min(1).optional(),
+      /** Reviewed allergens (Reg. UE 1169/2011); missing = not reviewed yet, so unknown. */
+      allergens: z.array(Allergen).optional(),
+      /** Generic products often made with these ("may contain"). */
+      mayContain: z.array(Allergen).default([]),
+    })
+    .strict(),
 );
+type IngredientSeedItem = z.infer<typeof IngredientSeed>[number];
+
+/**
+ * A line on the parent accepts the child (alimenti.md §3.2) only when the child adds no allergen:
+ * its certain ones are certain on the parent too, its «may contain» ones are on the parent either
+ * way. Farina di mandorle is in the «farina» family but does not cover a «farina» line, and milk
+ * chocolate (milk certain) does not cover «cioccolato» (milk only «may contain»). Unreviewed
+ * allergens on either side are not a promise, so not accepted; nor a child the file opts out.
+ */
+export function acceptedByParent(child: Pick<IngredientSeedItem, "allergens" | "mayContain" | "accepted">, parent: Pick<IngredientSeedItem, "allergens" | "mayContain">): boolean {
+  if (child.accepted === false || !child.allergens || !parent.allergens) return false;
+  const certain = new Set(parent.allergens);
+  const covered = new Set([...parent.allergens, ...parent.mayContain]);
+  return child.allergens.every((a) => certain.has(a)) && child.mayContain.every((a) => covered.has(a));
+}
+
+/** Parents are keys of the file, never the ingredient itself, never a cycle (§3.6: the seed checks it). */
+function checkFamilies(items: readonly IngredientSeedItem[]): void {
+  const byKey = new Map(items.map((i) => [i.key, i]));
+  if (byKey.size !== items.length) throw new Error("Chiavi ripetute nel file degli alimenti");
+  for (const item of items) {
+    const seen = new Set([item.key]);
+    for (let p = item.parent; p !== undefined; p = byKey.get(p)!.parent) {
+      if (!byKey.has(p)) throw new Error(`Il genitore ${p} di ${item.key} non è nel file`);
+      if (seen.has(p)) throw new Error(`Famiglia circolare da ${item.key}`);
+      seen.add(p);
+    }
+  }
+}
+
+/**
+ * Every public alias of an item with its kind (§4.3): the name and `aliases` are synonyms, the
+ * plurals plurals, and so on. One alias, one kind: the first one wins, in that order.
+ */
+function aliasesOf(item: IngredientSeedItem): Array<{ alias: string; kind: (typeof s.aliasKind.enumValues)[number] }> {
+  const out = new Map<string, (typeof s.aliasKind.enumValues)[number]>();
+  const put = (list: readonly (string | undefined)[], kind: (typeof s.aliasKind.enumValues)[number]) => {
+    for (const a of list) {
+      const alias = a?.toLowerCase().trim();
+      if (alias && !out.has(alias)) out.set(alias, kind);
+    }
+  };
+  put([item.name], "sinonimo");
+  put([item.plural, ...(item.plurals ?? [])], "plurale");
+  put(item.regional ?? [], "regionale");
+  put(item.abbreviations ?? [], "abbreviazione");
+  put(item.aliases, "sinonimo");
+  return [...out].map(([alias, kind]) => ({ alias, kind }));
+}
 
 /**
  * Internal JSON import format for curated recipes (spec §M1.1). Ingredients and
@@ -89,8 +157,19 @@ const season = (months: number[] | undefined) => (months ? [...new Set(months)].
 /** A Postgres array literal: drizzle spreads a JS array into a list of parameters. */
 const pgArray = (values: readonly string[]) => `{${values.join(",")}}`;
 
+/**
+ * The public catalogue of the file (alimenti.md §3, §10 step 7): ingredients by key, their families,
+ * plurals, varieties and aliases with kind and source. The file is the whole truth for what the seed
+ * wrote: a `seed` alias no longer in the file is deleted (§3.5), never one of the operator or a
+ * private one. Ingredients are never deleted (§10: at most merged).
+ */
 export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "ingredients.json")): Promise<number> {
   const items = IngredientSeed.parse(JSON.parse(readFileSync(file, "utf8")));
+  checkFamilies(items);
+  /** key → the row the seed owns (not merged, not private): families are written on it. */
+  const own = new Map<string, string>();
+  /** The public aliases of the file, as written: `alias\0ingredient`. */
+  const written = new Set<string>();
   for (const item of items) {
     const [row] = await db
       .insert(s.ingredients)
@@ -102,6 +181,8 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
         seasonMonths: season(item.season),
         allergens: item.allergens ?? null,
         mayContain: item.mayContain,
+        pluralName: item.plural ?? null,
+        varieties: item.varieties ?? null,
       })
       .onConflictDoUpdate({
         target: s.ingredients.key,
@@ -114,6 +195,8 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
           seasonMonths: season(item.season),
           allergens: item.allergens ?? null,
           mayContain: item.mayContain,
+          pluralName: item.plural ?? null,
+          varieties: item.varieties ?? null,
           updatedAt: sql`now()`,
         },
         // The seed writes the public catalogue only: a private ingredient is never touched, and
@@ -123,6 +206,7 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
         setWhere: and(isNull(s.ingredients.ownerPrincipalId), ne(s.ingredients.status, "merged")),
       })
       .returning({ id: s.ingredients.id });
+    if (row) own.set(item.key, row.id);
     if (!row) {
       const [held] = await db
         .select({ id: s.ingredients.id, owner: s.ingredients.ownerPrincipalId, into: s.ingredients.mergedIntoId })
@@ -143,30 +227,74 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
     }
     const ingredientId = row?.id ?? (await loadPublicIngredientsByKey(db, [item.key])).get(item.key)?.id;
     if (!ingredientId) throw new Error(`La chiave ${item.key} del seed è unita in un alimento che non si legge`);
-    const aliases = [...new Set([item.name, ...item.aliases].map((a) => a.toLowerCase().trim()))];
-    // Public aliases of the file are the seed's own (alimenti.md §3.5). One a previous release
-    // inserted without a source becomes `seed`; one the operator wrote keeps its source.
+    const aliases = aliasesOf(item);
+    for (const a of aliases) written.add(`${a.alias}\0${ingredientId}`);
+    // Public aliases of the file are the seed's own (alimenti.md §3.5), with the kind of the file.
+    // One a previous release inserted without a source becomes `seed`; one the operator wrote keeps
+    // its source and its kind.
     await db
       .insert(s.ingredientAliases)
-      .values(aliases.map((aliasNormalized) => ({ aliasNormalized, ingredientId, source: "seed" as const })))
+      .values(aliases.map(({ alias, kind }) => ({ aliasNormalized: alias, ingredientId, kind, source: "seed" as const })))
       .onConflictDoUpdate({
         target: [s.ingredientAliases.aliasNormalized, s.ingredientAliases.ingredientId, s.ingredientAliases.ownerPrincipalId],
-        set: { source: "seed" },
-        setWhere: isNull(s.ingredientAliases.source),
+        set: { source: "seed", kind: sql`excluded.kind` },
+        setWhere: or(isNull(s.ingredientAliases.source), eq(s.ingredientAliases.source, "seed")),
       });
   }
+  await seedFamilies(db, items, own);
+  await deleteStaleSeedAliases(db, written);
   await seedConversions(db);
   return items.length;
 }
 
+/**
+ * Parents and «accepted by the parent» (§3.2), once every key exists. A parent merged into another
+ * ingredient is read as its target; a child whose parent ends up being itself gets none. A parent
+ * removed from the file is removed here too.
+ */
+async function seedFamilies(db: Database, items: readonly IngredientSeedItem[], own: ReadonlyMap<string, string>): Promise<void> {
+  const byKey = new Map(items.map((i) => [i.key, i]));
+  const parents = await loadPublicIngredientsByKey(db, items.flatMap((i) => (i.parent ? [i.parent] : [])));
+  for (const item of items) {
+    const id = own.get(item.key);
+    if (!id) continue;
+    const parent = item.parent ? parents.get(item.parent)?.id : undefined;
+    const parentId = parent && parent !== id ? parent : null;
+    const accepted = parentId !== null && acceptedByParent(item, byKey.get(item.parent!)!);
+    await db
+      .update(s.ingredients)
+      .set({ parentId, acceptedByParent: accepted })
+      .where(and(eq(s.ingredients.id, id), or(sql`${s.ingredients.parentId} is distinct from ${parentId}`, ne(s.ingredients.acceptedByParent, accepted))));
+  }
+}
+
+/**
+ * §3.5: the public aliases the seed wrote (`seed`) and the file no longer has. Those left on a
+ * merged ingredient stay, for the review and for undoing the merge (§3.6). The file is the whole
+ * catalogue: a smaller one deletes the `seed` aliases of every ingredient it leaves out.
+ */
+async function deleteStaleSeedAliases(db: Database, written: ReadonlySet<string>): Promise<void> {
+  const rows = await db
+    .select({ id: s.ingredientAliases.id, alias: s.ingredientAliases.aliasNormalized, ingredientId: s.ingredientAliases.ingredientId })
+    .from(s.ingredientAliases)
+    .innerJoin(s.ingredients, eq(s.ingredients.id, s.ingredientAliases.ingredientId))
+    .where(and(isNull(s.ingredientAliases.ownerPrincipalId), eq(s.ingredientAliases.source, "seed"), ne(s.ingredients.status, "merged")));
+  const stale = rows.filter((r) => !written.has(`${r.alias}\0${r.ingredientId}`)).map((r) => r.id);
+  for (let i = 0; i < stale.length; i += 500) await db.delete(s.ingredientAliases).where(inArray(s.ingredientAliases.id, stale.slice(i, i + 500)));
+}
+
 const ConversionSeed = z.array(
-  z.object({
-    ingredient: z.string(),
-    from: z.string().min(1),
-    to: Unit,
-    factor: z.string().regex(/^\d+(\.\d+)?$/),
-    provenance: z.string().min(1),
-  }),
+  z
+    .object({
+      ingredient: z.string(),
+      from: z.string().min(1),
+      to: Unit,
+      factor: z.string().regex(/^\d+(\.\d+)?$/),
+      provenance: z.string().min(1),
+      /** For one size only (alimenti.md §5.2: «uovo medio ≈ 50 g»); missing = any size. */
+      size: z.enum(s.conversionSize.enumValues).optional(),
+    })
+    .strict(),
 );
 
 /**
@@ -191,9 +319,10 @@ export async function seedConversions(db: Database, file = join(SEED_DATA_DIR, "
         toUnit: c.to,
         factor: c.factor,
         provenance: c.provenance,
+        size: c.size ?? null,
       })
       .onConflictDoUpdate({
-        // Seed conversions are for any size; the key includes the size (alimenti.md §5.2).
+        // The key includes the size (alimenti.md §5.2): «uovo» has one per size and one for any.
         target: [s.unitConversions.ingredientId, s.unitConversions.fromUnit, s.unitConversions.fromUnitText, s.unitConversions.toUnit, s.unitConversions.size],
         set: { factor: c.factor, provenance: c.provenance },
       });

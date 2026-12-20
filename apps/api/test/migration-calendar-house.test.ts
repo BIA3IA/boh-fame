@@ -7,8 +7,8 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 /**
- * Migration 0020 (docs/algoritmi/calendario.md §14, step 2: `house_recipe_shares`) on a database
- * stopped at 0019 with a synthetic house, its calendar with a meal, a personal calendar and a
+ * Migration 0021 (docs/algoritmi/calendario.md §14, step 2: `house_recipe_shares`) on a database
+ * stopped at 0020 with a synthetic house, its calendar with a meal, a personal calendar and a
  * private recipe: every row of before is still there and the same, nothing is shared until
  * someone shares it, and the new table keeps one share per house and recipe and goes away with
  * the house, the recipe or the membership of who shared it.
@@ -39,7 +39,7 @@ beforeAll(async () => {
   cpSync(MIGRATIONS_FOLDER, oldFolder, { recursive: true });
   const journalPath = join(oldFolder, "meta", "_journal.json");
   const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: Array<{ idx: number }> };
-  journal.entries = journal.entries.filter((e) => e.idx <= 19);
+  journal.entries = journal.entries.filter((e) => e.idx <= 20);
   writeFileSync(journalPath, JSON.stringify(journal));
   await runMigrations(url, oldFolder);
 
@@ -72,7 +72,7 @@ afterAll(async () => {
   if (oldFolder) rmSync(oldFolder, { recursive: true, force: true });
 });
 
-describe("migration 0020: recipes shared with a house", () => {
+describe("migration 0021: recipes shared with a house", () => {
   it("keeps every row of before, unchanged, and shares nothing by itself", async () => {
     for (const t of TABLES) expect([t, await db.unsafe(`select * from ${t} order by id`)]).toEqual([t, before[t]]);
     expect(await db`select * from house_recipe_shares`).toHaveLength(0);

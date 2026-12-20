@@ -38,6 +38,7 @@ export async function loadMatcherCatalog(db: Database | Tx, principalId: string 
       name: s.ingredients.canonicalName,
       plural: s.ingredients.pluralName,
       parentId: s.ingredients.parentId,
+      varieties: s.ingredients.varieties,
       allergens: s.ingredients.allergens,
       mayContain: s.ingredients.mayContain,
       department: s.ingredients.department,

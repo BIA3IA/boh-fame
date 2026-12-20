@@ -10,7 +10,7 @@ const ALLERGENS = ALLERGEN_KEYS;
 /** «Pasta» that is not pasta: a potato, a dough, a paste, the cooking water. */
 const NOT_PASTA = [
   "pasta gialla", "pasta bianca", "pasta soda", "pasta filata", "pasta di mandorle", "pasta di pistacchio", "pasta di nocciole", "pasta di zucchero",
-  "pasta di acciughe", "pasta di sesamo", "pasta di miso", "pasta di riso", "pasta di mais", "pasta di legumi", "pasta di lenticchie", "pasta di ceci",
+  "pasta di acciughe", "pasta d'acciughe", "pasta d'acciuga", "pasta di sesamo", "pasta di miso", "pasta di riso", "pasta di mais", "pasta di legumi", "pasta di lenticchie", "pasta di ceci",
   // The cooking water carries some gluten, but it is not pasta: a trace (MAY_WORDS).
   "acqua della pasta", "acqua di cottura della pasta",
 ];

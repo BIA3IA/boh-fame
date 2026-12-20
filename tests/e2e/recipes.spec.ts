@@ -36,8 +36,9 @@ test("own recipe: private by default; create, find, open, scale; invisible to an
   await signIn(page, "/ricette/nuova");
   await page.getByLabel("Titolo").fill("Pasta e patate della E2E");
   await page.getByLabel("Dosi per").fill("2 persone");
-  await page.getByLabel("Ingredienti, uno per riga").fill("160 g di pasta corta\n2 patate\nsale q.b.\nfarina q.b.");
-  await expect(page.getByRole("button", { name: /Quale farina intendi\?$/ })).toBeVisible();
+  // «farina» is a family now and goes to its parent; «panna» still asks (docs/decisions.md).
+  await page.getByLabel("Ingredienti, uno per riga").fill("160 g di pasta corta\n2 patate\nsale q.b.\npanna q.b.");
+  await expect(page.getByRole("button", { name: /Quale panna intendi\?$/ })).toBeVisible();
   await page.getByLabel("Procedimento, un passaggio per riga").fill("Cuocete le patate.\nAggiungete la pasta.");
   await expect(page.getByRole("switch", { name: "Privata" })).toBeChecked();
   await page.getByRole("button", { name: "Salva ricetta" }).click();
