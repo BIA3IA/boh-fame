@@ -23,19 +23,15 @@ import {
 import { buildMatcherIndex, MATCHER_VERSION, matchLine } from "./matcher.ts";
 
 /**
- * The §9.2 targets. `now` is enforced from step 6; the others wait for the
- * catalogue of step 7. On the development part, the 5 wrong automatic
- * matches all come from the aliases §4.3 removes in step 7 («latte» →
- * latte intero, «olio di arachidi» → olio di semi); most of the food rows
- * still asked or missed expect an ingredient the catalogue does not have yet
- * (38 keys over the whole corpus, «latte» as a parent among them) or a
- * declared variety (§6.3), whose data also comes with step 7.
+ * The §9.2 targets, all enforced: asks and quantities since step 6, precision
+ * and rows matched without asking since the catalogue of step 7
+ * (docs/decisions.md, «Catalogo, passo 7»).
  */
 const TARGETS = {
-  precision: { min: 0.99, now: false },
-  autoRate: { min: 0.85, now: false },
-  askRate: { max: 0.15, now: true },
-  quantity: { min: 0.97, now: true },
+  precision: { min: 0.99 },
+  autoRate: { min: 0.85 },
+  askRate: { max: 0.15 },
+  quantity: { min: 0.97 },
 } as const;
 
 /**
@@ -49,9 +45,8 @@ const TARGETS = {
  *
  * The test fails on a malformed corpus, on a regression below the recorded
  * baseline (`corpus.baseline.json`), when the rows differ from those the
- * baseline was measured on, and below the §9.2 targets that the catalogue of
- * today lets the matcher reach (`TARGETS`; docs/decisions.md, «Catalogo,
- * passo 6»). After an intended change, record the new numbers:
+ * baseline was measured on, and below the §9.2 targets (`TARGETS`;
+ * docs/decisions.md, «Catalogo, passo 6» and «Catalogo, passo 7»). After an intended change, record the new numbers:
  * `CORPUS_BASELINE=update pnpm --filter @boh/domain test corpus` prints the
  * JSON to paste into `corpus.baseline.json`.
  *
@@ -64,8 +59,12 @@ declare const process: { stdout: { write(text: string): unknown }; env: Record<s
 
 interface SeedFood extends CatalogFood {
   name: string;
-  aliases: string[];
   plural?: string;
+  parent?: string;
+  aliases: string[];
+  plurals?: string[];
+  regional?: string[];
+  abbreviations?: string[];
   varieties?: string[];
 }
 const seed = seedFile as SeedFood[];
@@ -94,12 +93,18 @@ function fingerprint(rows: unknown): string {
 
 /**
  * The catalogue as `seedIngredients` writes it, as plain data: each ingredient
- * (its key as id) and its public aliases, the name plus `aliases`. Private
- * aliases do not exist here: the corpus reads for nobody.
+ * (its key as id, its parent, plural and varieties) and its public aliases of
+ * every kind (§4.3). Private aliases do not exist here: the corpus reads for nobody.
  */
+const kinds = [["aliases", "sinonimo"], ["plurals", "plurale"], ["regional", "regionale"], ["abbreviations", "abbreviazione"]] as const;
 const index = buildMatcherIndex({
-  ingredients: seed.map((f) => ({ id: f.key, name: f.name, allergens: f.allergens ?? null, mayContain: f.mayContain ?? [], plural: f.plural ?? null, varieties: f.varieties ?? null })),
-  aliases: seed.flatMap((f) => f.aliases.map((alias) => ({ alias: alias.toLowerCase().trim(), ingredientId: f.key, source: "seed" as const }))),
+  ingredients: seed.map((f) => ({
+    id: f.key, name: f.name, parentId: f.parent ?? null, allergens: f.allergens ?? null, mayContain: f.mayContain ?? [], plural: f.plural ?? null,
+    varieties: f.varieties ?? null,
+  })),
+  aliases: seed.flatMap((f) =>
+    kinds.flatMap(([field, kind]) => (f[field] ?? []).map((alias) => ({ alias: alias.toLowerCase().trim(), ingredientId: f.key, kind, source: "seed" as const }))),
+  ),
 });
 
 const unitKey = (it: { quantityKind: string; unit: string | null; unitText: string | null }) =>
@@ -158,7 +163,7 @@ describe("matching corpus", () => {
     }
     report.push(formatTotals(`Corpus, tenute da parte (${scores["tenute-da-parte"].total.rows} righe, solo i totali)`, scores["tenute-da-parte"].total));
     const missingFoods = new Set(all.flatMap((r) => (r.split ?? [r]).map((i) => i.food)).filter((f): f is string => !!f && !catalog.has(f)));
-    report.push(`Alimenti attesi non ancora nel catalogo (passo 7): ${missingFoods.size}`);
+    report.push(`Alimenti attesi che il catalogo non ha: ${missingFoods.size}`);
     // Vitest hides console output of passing tests; the numbers are meant to be seen (§9.2).
     process.stdout.write(`${report.join("\n\n")}\n`);
 
@@ -192,16 +197,15 @@ describe("matching corpus", () => {
       expect(now.zeroErrors, `${part}: quantità diventate zero`).toBeLessThanOrEqual(base.zeroErrors);
       expect(now.missedAsks, `${part}: domande mancate`).toBeLessThanOrEqual(base.missedAsks);
 
-      // §9.2, the targets the catalogue of today allows.
-      if (TARGETS.askRate.now) expect(r.askRate ?? 0, `${part}: domande (obiettivo ≤ 15%)`).toBeLessThanOrEqual(TARGETS.askRate.max);
-      if (TARGETS.quantity.now) expect(r.quantity ?? 0, `${part}: quantità giuste (obiettivo ≥ 97%)`).toBeGreaterThanOrEqual(TARGETS.quantity.min);
-      if (TARGETS.precision.now) expect(r.precision ?? 0, `${part}: precisione (obiettivo ≥ 99%)`).toBeGreaterThanOrEqual(TARGETS.precision.min);
-      if (TARGETS.autoRate.now) expect(r.autoRate ?? 0, `${part}: senza chiedere (obiettivo ≥ 85%)`).toBeGreaterThanOrEqual(TARGETS.autoRate.min);
+      // §9.2, every target blocks from step 7.
+      expect(r.askRate ?? 0, `${part}: domande (obiettivo ≤ 15%)`).toBeLessThanOrEqual(TARGETS.askRate.max);
+      expect(r.quantity ?? 0, `${part}: quantità giuste (obiettivo ≥ 97%)`).toBeGreaterThanOrEqual(TARGETS.quantity.min);
+      expect(r.precision ?? 0, `${part}: precisione (obiettivo ≥ 99%)`).toBeGreaterThanOrEqual(TARGETS.precision.min);
+      expect(r.autoRate ?? 0, `${part}: senza chiedere (obiettivo ≥ 85%)`).toBeGreaterThanOrEqual(TARGETS.autoRate.min);
       expect(now.zeroErrors, `${part}: quantità diventate zero (obiettivo 0, blocca)`).toBe(0);
     }
-    // Blocking (§9.2): no allergen of the expected ingredient may be missing. On the development
-    // part it is enforced; the held-out part may not grow past its baseline (above), and its last
-    // error is reported, not hunted row by row (docs/decisions.md, «Catalogo, passo 6»).
-    expect(scores.sviluppo.total.allergenErrors, "sviluppo: errori allergene (obiettivo 0, blocca)").toBe(0);
+    // Blocking (§9.2): no allergen of the expected ingredient may be missing, in either part. The
+    // held-out error of step 6 went with the catalogue of step 7, found by its total only.
+    for (const part of Object.keys(scores) as Part[]) expect(scores[part].total.allergenErrors, `${part}: errori allergene (obiettivo 0, blocca)`).toBe(0);
   });
 });

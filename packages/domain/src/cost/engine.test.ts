@@ -313,11 +313,22 @@ describe("pantry and quantities", () => {
     expect(req(res, "pasta").allocated).toBe("0");
   });
 
-  it("culinary units need a registered conversion", () => {
+  it("culinary units use the food's own conversion first, then the general spoon (decision 12)", () => {
     const olio = product("olio", { value: "1", unit: "l" });
     const l = [line("olio", "olio", "2", null, { unitText: "cucchiaio", baseDimension: "volume" })];
-    const none = computeQuote(input({ products: [olio], observations: [observation(olio, 800)], recipes: [recipe(l)] }));
+    const general = computeQuote(input({ products: [olio], observations: [observation(olio, 800)], recipes: [recipe(l)] }));
+    expect(req(general, "olio").required).toBe("30");
+    expect(req(general, "olio").assumptions).toContain("olio: cucchiaio convertito con la stima generale (1 cucchiaio ≈ 15 ml).");
+    // A food measured by mass without a density: the spoon does not reach it, the line stays open.
+    const farina = product("farina", { value: "1", unit: "kg" });
+    const f = [line("farina", "farina", "2", null, { unitText: "cucchiaio", baseDimension: "mass" })];
+    const none = computeQuote(input({ products: [farina], observations: [observation(farina, 100)], recipes: [recipe(f)] }));
     expect(none.costs.fullPurchase.unresolved[0]!.reason).toBe("unit_not_convertible");
+    expect(req(none, "farina").assumptions.some((a) => a.includes("stima generale"))).toBe(false);
+    // A unit without a general estimate (a «bicchiere») still needs a registered conversion.
+    const b = [line("olio", "olio", "1", null, { unitText: "bicchiere", baseDimension: "volume" })];
+    const glass = computeQuote(input({ products: [olio], observations: [observation(olio, 800)], recipes: [recipe(b)] }));
+    expect(glass.costs.fullPurchase.unresolved[0]!.reason).toBe("unit_not_convertible");
     const conversions = [{ ingredientId: "olio", fromUnit: null, fromUnitText: "cucchiaio", toUnit: "ml" as const, factor: "10", provenance: "stima editoriale" }];
     const ok = computeQuote(input({ products: [olio], observations: [observation(olio, 800)], recipes: [recipe(l)], conversions }));
     expect(req(ok, "olio").required).toBe("20");

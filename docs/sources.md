@@ -690,3 +690,29 @@ con data e prodotti annotati qui.
   istanze gratuite non vanno bene per un'app con molti utenti: servirebbe un'istanza nostra o a
   pagamento (lo dicono le stesse pagine). Se un'istanza smette di rispondere o chiede di
   smettere, si cambia `OSM_OVERPASS_URLS`; se Nominatim ci blocca, `OSM_PLACES_ENABLED=false`.
+
+## Alimenti e unità
+
+Il catalogo degli alimenti del seed (`packages/db/seed-data/ingredients.json`) e le conversioni
+(`packages/db/seed-data/unit-conversions.json`). Il sito non chiama nessuna fonte per gli
+alimenti: tutto sta nei file del repository. Decisione 1 di `docs/algoritmi/alimenti.md` (§3.3);
+il passo 7 in `docs/decisions.md`, «Catalogo, passo 7».
+
+- **Lista nostra** (passo 7, 20/12/2026): 461 alimenti e 148 conversioni scritti da noi, a mano,
+  come conoscenza comune della cucina italiana di casa: nomi, plurali, sinonimi, nomi regionali,
+  varietà, reparti, stagioni, allergeni, pesi medi e stime («stima editoriale», «peso medio
+  indicativo», «formato tipico», con il numero nella provenienza di ogni conversione). **Nessun
+  dato copiato** da banche dati di terzi: né Wikidata, né USDA FoodData Central, né FoodKeeper, né
+  CREA, né le tassonomie di Open Food Facts. Wikidata, USDA e FoodKeeper restano aiuti ammessi
+  (§3.3) per un passo futuro: chi li usa scrive qui la data della verifica e la provenienza su
+  ogni riga che ne viene.
+- **Reg. (UE) 1169/2011, allegato II** (EUR-Lex, contenuti CC BY 4.0, riuso consentito dalla
+  Decisione 2011/833/UE): le 14 categorie di allergeni e le loro eccezioni. Ne prendiamo solo le
+  categorie, che sono l'enum `allergen`; l'assegnazione a ogni alimento l'abbiamo scritta e
+  rivista noi. Un alimento non rivisto ha gli allergeni vuoti nel senso di «ignoti» (`null`), mai
+  una lista vuota che vorrebbe dire «nessuno».
+- **Reg. (CE) 589/2008** (EUR-Lex, stesse condizioni): le classi di peso delle uova (S sotto 53 g,
+  M 53–63 g, L 63–73 g, con il guscio). I pesi senza guscio delle conversioni per taglia (43, 50,
+  58 g) sono stime nostre al centro di ogni classe.
+- **Mealie** (AGPL-3.0): solo idee per il modello (etichette, unità, la regola delle righe che si
+  sommano), mai dati o codice.
