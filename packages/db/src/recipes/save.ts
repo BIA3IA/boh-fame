@@ -4,7 +4,7 @@ import { and, eq, inArray, or, sql } from "drizzle-orm";
 import type { Tx } from "../client.ts";
 import { loadEffectiveIngredients } from "../ingredients.ts";
 import * as s from "../schema.ts";
-import { resolveIngredientNames } from "./resolve.ts";
+import { resolveIngredientLines } from "./resolve.ts";
 
 /** Stable hash of a revision's content: detects re-imports without changes. */
 export function recipeContentHash(input: RecipeInputParsed): string {
@@ -41,18 +41,14 @@ export interface SaveVersionArgs {
 
 /**
  * Insert one immutable revision with its lines, steps and tags, and point the
- * recipe at it. Lines without a chosen ingredient are matched through
- * approved aliases; an explicit choice counts as confirmed.
+ * recipe at it. Lines without a chosen ingredient go through the matcher
+ * (alimenti.md §6), which never approves a guess; an explicit choice counts as
+ * confirmed.
  */
 export async function saveRecipeVersion(tx: Tx, args: SaveVersionArgs): Promise<string> {
   const { input } = args;
   const ingredientsOf = args.publicRecipe ? null : args.principalId;
-  const resolutions = await resolveIngredientNames(
-    tx,
-    input.ingredients.map((l) => l.name),
-    args.principalId,
-    { publicRecipe: args.publicRecipe ?? false },
-  );
+  const resolutions = await resolveIngredientLines(tx, input.ingredients, args.principalId, { publicRecipe: args.publicRecipe ?? false });
   // A chosen ingredient is stored as what it reads as: a merged one as its target. Someone
   // else's private one, or a broken redirect, counts as not chosen (alimenti.md §3.4, §3.6).
   const chosen = await loadEffectiveIngredients(
@@ -100,6 +96,9 @@ export async function saveRecipeVersion(tx: Tx, args: SaveVersionArgs): Promise<
         name: l.name,
         ingredientId: choice ?? r.ingredient?.id ?? null,
         resolutionStatus: choice ? ("confirmed" as const) : r.status,
+        // How the row reached its ingredient and which matcher read it (alimenti.md §6.6).
+        matchMethod: choice ? ("person" as const) : r.method,
+        matcherVersion: r.matcherVersion,
         quantityKind: l.quantityKind,
         quantityMin: l.quantityMin,
         quantityMax: l.quantityMax,

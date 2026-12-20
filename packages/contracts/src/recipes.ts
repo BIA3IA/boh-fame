@@ -382,7 +382,12 @@ export const IngredientResolveRequest = z.object({
 });
 export type IngredientResolveRequest = z.infer<typeof IngredientResolveRequest>;
 
-/** Reviewed aliases only: an ambiguous name stays unresolved with its candidates (spec §19.3). */
+/**
+ * The matcher's answer for one name (docs/algoritmi/alimenti.md §6): inferred
+ * only when certain; otherwise unresolved, with the candidates to pick from,
+ * the proposal first and none selected (spec §19.3). The preview sends names
+ * only, so words outside the name (the note, a can) count only on saving.
+ */
 export const IngredientResolution = z.object({
   name: z.string(),
   status: ResolutionStatus,

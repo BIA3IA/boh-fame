@@ -151,9 +151,11 @@ export function recipeCompatibility(recipe: CompatibilityRecipe, c: RoomConstrai
       // ingredient has. Their false friends («zucchero semolato») are exceptions in allergens.ts.
       sure = [...new Set([...(line.allergens ?? []), ...named.contains])];
       // Traces exclude like a certain allergen (docs/decisions.md, «Allergie e cibi che non mangi»).
-      traces = (line.mayContain ?? []).filter((a) => banned.has(a) && !sure.includes(a));
+      traces = [...new Set([...(line.mayContain ?? []), ...named.mayContain])].filter((a) => banned.has(a) && !sure.includes(a));
     } else {
       sure = named.contains;
+      // Words of traces («olio di semi»: arachidi) count as traces (alimenti.md §7.1).
+      traces = named.mayContain.filter((a) => banned.has(a) && !sure.includes(a));
       for (const a of named.declaredFree) maybe.add(a);
     }
 

@@ -7,7 +7,7 @@ export { seedProviderMappings, applyProviderMappings, ProviderMappingFile } from
 export type { ProviderRefreshPolicy, RefreshArea } from "./seed/registry.ts";
 export { DEMO_IDS } from "./seed/demo.ts";
 export { seedTags, seedIngredients, seedConversions, seedCatalog, removeSampleCatalog, catalogEntryToInput, CatalogRecipeFile, SEED_DATA_DIR } from "./seed/catalog.ts";
-export { resolveIngredientNames, suggestIngredients } from "./recipes/resolve.ts";
+export { loadMatcherCatalog, resolveIngredientLines, resolveIngredientNames, suggestIngredients, type LineResolution } from "./recipes/resolve.ts";
 export {
   effectiveIngredients,
   ingredientOrMergedInto,

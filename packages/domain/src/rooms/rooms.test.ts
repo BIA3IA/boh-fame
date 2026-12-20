@@ -190,14 +190,17 @@ describe("room constraints (spec §9.7, §14.2)", () => {
     expect(recipeCompatibility({ attributes: [], lines: [line("salsa misteriosa", { ingredientId: null, ingredientKey: null })] }, c).status).toBe("unverified");
   });
 
-  it("allergens: an unrecognised line is read by its words, and 'senza glutine' is at most to check", () => {
+  it("allergens: an unrecognised line is read by its words, and 'senza glutine' removes nothing", () => {
     const c = { diet: null, excludedIngredientIds: [], allergens: ["glutine" as const] };
     const unresolved = (name: string) => line(name, { ingredientId: null, ingredientKey: null });
     const r = recipeCompatibility({ attributes: [], lines: [unresolved("pangrattato tostato")] }, c);
     expect(r.status).toBe("incompatible");
     expect(r.contains).toEqual(["glutine"]);
-    // Unrecognised and declared gluten-free: only the cook can check the label.
-    expect(recipeCompatibility({ attributes: [], lines: [unresolved("pasta senza glutine")] }, c).status).toBe("unverified");
+    // Unrecognised and declared gluten-free: the words only add (alimenti.md §7.1), the pasta
+    // keeps its gluten until the cook picks a gluten-free ingredient.
+    expect(recipeCompatibility({ attributes: [], lines: [unresolved("pasta senza glutine")] }, c).status).toBe("incompatible");
+    // A declaration with no allergen word left is still only «to check».
+    expect(recipeCompatibility({ attributes: [], lines: [unresolved("biscotti misteriosi senza glutine")] }, c).status).not.toBe("compatible");
     // Matched to plain pasta: the words never remove what the catalogue ingredient has.
     const gf = recipeCompatibility({ attributes: [], lines: [line("pasta senza glutine", { allergens: ["glutine"] })] }, c);
     expect(gf.status).toBe("incompatible");
