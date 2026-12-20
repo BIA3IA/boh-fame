@@ -21,6 +21,15 @@ const GROUPS: Record<"ortofrutta" | "carne_pesce" | "latticini_uova" | "surgelat
   carne_pesce: [
     "petto-pollo", "cosce-pollo", "macinato-manzo", "macinato-maiale", "salsiccia", "guanciale", "pancetta",
     "prosciutto-cotto", "prosciutto-crudo", "salmone", "gamberi", "cozze", "vongole", "calamari", "merluzzo",
+    // Step 7 (docs/decisions.md, «Catalogo, passo 7»): only for the diet of the rooms, see above.
+    "pollo-intero", "ali-pollo", "pollo-pezzi", "macinato-pollo", "petto-tacchino", "macinato-misto", "macinato-vitello",
+    "fettine-manzo", "spezzatino-manzo", "manzo-brasato", "bistecca-manzo", "filetto-manzo", "roastbeef",
+    "carpaccio-manzo", "hamburger", "fettine-vitello", "ossobuco", "lonza-maiale", "filetto-maiale", "costine-maiale",
+    "braciole-maiale", "spezzatino-maiale", "cotechino", "agnello", "costolette-agnello", "coniglio", "anatra", "fegato",
+    "fegatini", "trippa", "speck", "mortadella", "salame", "salame-piccante", "bresaola", "coppa", "lardo", "strutto",
+    "wurstel", "nduja", "salsiccia-pollo", "tonno-fresco", "salmone-affumicato", "pesce-spada", "orata", "branzino",
+    "sogliola", "platessa", "nasello", "sgombro", "sardine", "alici-fresche", "trota", "rana-pescatrice",
+    "baccala-dissalato", "stoccafisso", "bottarga", "polpo", "seppia", "totani", "capesante", "scampi", "frutti-mare",
   ],
   latticini_uova: [
     "burro", "uovo", "tuorlo", "albume", "latte-intero", "latte-parzialmente-scremato", "panna-fresca", "panna-cucina",

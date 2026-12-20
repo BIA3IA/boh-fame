@@ -29,6 +29,7 @@ import type {
 import { D, parseDecimalString, toDecimalString } from "../decimal.ts";
 import { BASE_UNIT, dimensionOf, toBase, unitToBaseFactor } from "../quantity.ts";
 import { scaleLine } from "../scaling.ts";
+import { unitByKey } from "../units.ts";
 import { distributeCents, roundAndDistribute } from "./rounding.ts";
 import { DEFAULT_TIME_ZONE, zonedDate } from "./time.ts";
 
@@ -352,6 +353,17 @@ function resolveLine(line: EngineLine, recipe: EngineRecipe, conversions: Engine
       const toBaseValue = value.times(conv.factor).times(unitToBaseFactor(conv.toUnit));
       assumptions.push(`${line.name}: ${line.unitText} convertito con ${conv.provenance}.`);
       return { known: toBaseValue, dimension: dimensionOf(conv.toUnit), unknown: null, assumptions };
+    }
+    // Decision 12 of alimenti.md: a spoon the food has no conversion of its own for is 15 ml (a
+    // teaspoon 5 ml), an estimate, and only towards a volume: it counts only when that volume
+    // reaches the food's own dimension (a liquid, or a food with a registered density).
+    const general = unitByKey(line.unitText)?.generalMl;
+    if (general) {
+      const before = assumptions.length;
+      assumptions.push(`${line.name}: ${line.unitText} convertito con la stima generale (1 ${line.unitText} ≈ ${general} ml).`);
+      const inVolume = toFood("dim:volume", value.times(general), "ml");
+      if (inVolume) return inVolume;
+      assumptions.length = before;
     }
     return { known: null, dimension: fallbackDim, unknown: "unit_not_convertible", assumptions };
   }

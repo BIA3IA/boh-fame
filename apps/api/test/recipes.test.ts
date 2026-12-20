@@ -115,7 +115,7 @@ describe("own recipes (AC-04, AC-49)", () => {
     expect((await a().req("POST", "/recipes", myRecipe())).status).toBe(401);
   });
 
-  it("creates a private recipe with resolved and ambiguous lines", async () => {
+  it("creates a private recipe with resolved lines, a family among them", async () => {
     const res = await alice.req("POST", "/recipes", myRecipe());
     expect(res.status).toBe(201);
     created = res.json;
@@ -125,8 +125,8 @@ describe("own recipes (AC-04, AC-49)", () => {
     const byName = Object.fromEntries(created.ingredients.map((l) => [l.name, l]));
     expect(byName["spaghetti"]).toMatchObject({ resolutionStatus: "inferred", section: null });
     expect(byName["latte"]).toMatchObject({ section: "Per il sugo", alternativeGroup: "a1" });
-    // "farina" is ambiguous (00 or 0): it stays unresolved instead of guessing.
-    expect(byName["farina"]).toMatchObject({ resolutionStatus: "unresolved", ingredient: null });
+    // "farina" is the family since step 7 (alimenti.md §4.3): no longer a guess between 00 and 0.
+    expect(byName["farina"]).toMatchObject({ resolutionStatus: "inferred", ingredient: { name: "farina" } });
   });
 
   it("records how each line was matched, and by which matcher (alimenti.md §6.6)", async () => {
@@ -229,12 +229,13 @@ describe("own recipes (AC-04, AC-49)", () => {
 
 describe("ingredient resolution", () => {
   it("recognizes reviewed aliases and keeps ambiguity visible", async () => {
-    const res = await new Client(ctx.app).req("POST", "/ingredients/resolve", { names: ["Uova", "farina", "zibibbo"] });
+    const res = await new Client(ctx.app).req("POST", "/ingredients/resolve", { names: ["Uova", "panna", "zibibbo"] });
     expect(res.status).toBe(200);
-    const [uova, farina, unknown] = res.json.items;
+    const [uova, panna, unknown] = res.json.items;
     expect(uova).toMatchObject({ status: "inferred", ingredient: { name: "uovo" } });
-    expect(farina.status).toBe("unresolved");
-    expect(farina.candidates.map((c: { name: string }) => c.name)).toEqual(["farina 0", "farina 00"]);
+    // «panna» is fresh or cooking cream (alimenti.md §4.3): asked, with both and none chosen.
+    expect(panna.status).toBe("unresolved");
+    expect(panna.candidates.map((c: { name: string }) => c.name)).toEqual(["panna da cucina", "panna fresca liquida"]);
     expect(unknown).toMatchObject({ status: "unresolved", candidates: [] });
   });
 

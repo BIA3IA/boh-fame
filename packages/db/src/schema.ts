@@ -325,10 +325,15 @@ export const ingredients = pgTable("ingredients", {
   // writes the new states yet (step 9), and the code that reads them comes one release earlier.
   /** «uova» for «uovo», to write «2 uova» when scaling (§4.2). null = same as the name, or not written yet. */
   pluralName: text("plural_name"),
-  /** Family (§3.2): «latte intero» → «latte». A tree, never a cycle: the seed will check it (§10 step 7). */
+  /** Family (§3.2): «latte intero» → «latte». A tree, never a cycle: the seed checks it (§10 step 7). */
   parentId: uuid("parent_id").references((): AnyPgColumn => ingredients.id),
-  /** A line on the parent accepts this child: only without extra allergens, the seed will set it (§3.2, §10 step 7). */
+  /** A line on the parent accepts this child: only without extra allergens, the seed sets it (§3.2, §10 step 7). */
   acceptedByParent: boolean("accepted_by_parent").notNull().default(false),
+  /**
+   * Declared varieties and provenances (§6.3), a closed list written by the seed: «cuore di bue» for
+   * pomodoro, «di Tropea» for cipolla rossa. null = none declared.
+   */
+  varieties: text("varieties").array(),
   /**
    * Where it is bought (§7.3), written by the seed from `seed-data/ingredients.json` (§10 step 3).
    * null = not written yet: the shopping list falls back to the frozen map in the code for one release.
@@ -849,13 +854,12 @@ export const unitConversions = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
-    unique("unit_conversions_size_uq").on(t.ingredientId, t.fromUnit, t.fromUnitText, t.toUnit, t.size).nullsNotDistinct(),
     /**
-     * The key without the size stays for one release: the previous release's seed names it in its
-     * ON CONFLICT, and a rollback runs that seed. Drop it once that release is gone (alimenti.md §10
-     * step 7, docs/decisions.md «Catalogo, passo 1»). Until then a conversion cannot differ by size only.
+     * One conversion per unit pair and size (alimenti.md §5.2). The key without the size, kept since
+     * step 1 for the rollback, went with step 7, when the eggs got one conversion per size
+     * (docs/decisions.md, «Catalogo, passo 1» and «Catalogo, passo 7»).
      */
-    unique("unit_conversions_uq").on(t.ingredientId, t.fromUnit, t.fromUnitText, t.toUnit).nullsNotDistinct(),
+    unique("unit_conversions_size_uq").on(t.ingredientId, t.fromUnit, t.fromUnitText, t.toUnit, t.size).nullsNotDistinct(),
     check("unit_conversions_factor_pos", sql`${t.factor} > 0`),
     check("unit_conversions_from", sql`(${t.fromUnit} is null) <> (${t.fromUnitText} is null)`),
   ],

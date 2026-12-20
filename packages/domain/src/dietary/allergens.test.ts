@@ -114,11 +114,15 @@ describe("allergensInName (lines with no catalogue ingredient)", () => {
   });
 
   it("no catalogue name or alias names an allergen its ingredient does not have (the warning of §6.5)", () => {
-    type SeedFood = { key: string; name: string; aliases?: string[]; allergens?: Allergen[]; mayContain?: Allergen[] };
+    type SeedFood = {
+      key: string; name: string; plural?: string; aliases?: string[]; plurals?: string[]; regional?: string[]; abbreviations?: string[];
+      allergens?: Allergen[]; mayContain?: Allergen[];
+    };
     const wrong: string[] = [];
     for (const f of seedFile as SeedFood[]) {
       const has = new Set([...(f.allergens ?? []), ...(f.mayContain ?? [])]);
-      for (const name of [f.name, ...(f.aliases ?? [])]) {
+      const names = [f.name, f.plural, ...(f.aliases ?? []), ...(f.plurals ?? []), ...(f.regional ?? []), ...(f.abbreviations ?? [])];
+      for (const name of names.filter((n): n is string => !!n)) {
         const extra = allergensInName(name).contains.filter((a) => !has.has(a));
         if (extra.length) wrong.push(`${f.key}: «${name}» ${extra.join(", ")}`);
       }
