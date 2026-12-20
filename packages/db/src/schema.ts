@@ -273,9 +273,11 @@ export const tagType = pgEnum("tag_type", ["category", "occasion", "attribute"])
 export const aliasStatus = pgEnum("alias_status", ["approved", "pending", "rejected"]);
 
 /**
- * Where an ingredient is bought, and the department of a shopping row. The last three values arrived
- * with the catalogue (docs/algoritmi/alimenti.md §7.3, decision 6) and nothing writes them yet: the
- * shopping contracts still accept only the first six, so the previous release never reads one.
+ * Where an ingredient is bought, and the department of a shopping row: the same values as the
+ * contracts' `Department`. The last three arrived with the catalogue (docs/algoritmi/alimenti.md
+ * §7.3, decision 6) in migration 0015, and only the seed and the API write them, never a migration
+ * (Postgres does not let the transaction that adds an enum value use it). A release before step 3
+ * of §10 reads one on a shopping row as «altro».
  */
 export const department = pgEnum("department", [
   "ortofrutta",
@@ -327,7 +329,10 @@ export const ingredients = pgTable("ingredients", {
   parentId: uuid("parent_id").references((): AnyPgColumn => ingredients.id),
   /** A line on the parent accepts this child: only without extra allergens, the seed will set it (§3.2, §10 step 7). */
   acceptedByParent: boolean("accepted_by_parent").notNull().default(false),
-  /** Where it is bought (§7.3). null = not written yet: the shopping list still uses the map in the code. */
+  /**
+   * Where it is bought (§7.3), written by the seed from `seed-data/ingredients.json` (§10 step 3).
+   * null = not written yet: the shopping list falls back to the frozen map in the code for one release.
+   */
   department: department("department"),
   /** Staple (§7.5): quick add in the pantry, counted apart. Never presumed owned, never free. */
   isBase: boolean("is_base").notNull().default(false),
