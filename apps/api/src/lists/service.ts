@@ -1,6 +1,6 @@
 import type { Category, ItemAuthor, ItemRecipeRef, ListRecipeRef, ListSelection, ProposedItem, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { QuoteRecipeInput } from "@boh/contracts";
-import { recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
+import { recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
 import { buildListItems, departmentOf, listTotals, type ExistingItem, type RecalculationOp } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
@@ -207,8 +207,9 @@ export async function ownQuoteId(db: Db, principalId: string, quoteId: string | 
 }
 
 /**
- * Small cards for the recipes of some lists: only those `viewer` can open (public and ready, or
- * their own), from the current version, with the photo only where the source allows it.
+ * Small cards for the recipes of some lists: only those `viewer` can open (public and ready, their
+ * own, or shared with a house they are in), from the current version, with the photo only where
+ * the source allows it.
  */
 export async function loadRecipeRefs(db: Db, viewer: string | null, recipeIds: string[]): Promise<Map<string, ListRecipeRef>> {
   const refs = new Map<string, ListRecipeRef>();
@@ -228,7 +229,7 @@ export async function loadRecipeRefs(db: Db, viewer: string | null, recipeIds: s
     .from(s.recipes)
     .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
     .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
-    .where(and(inArray(s.recipes.id, ids), recipeVisibleTo(viewer)));
+    .where(and(inArray(s.recipes.id, ids), recipeReadableBy(viewer)));
   if (rows.length === 0) return refs;
   const tags = await db
     .select({ versionId: s.recipeVersionTags.recipeVersionId, slug: s.tags.slug })

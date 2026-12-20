@@ -190,6 +190,9 @@ export async function endMembership(tx: Tx, houseId: string, member: HouseMember
     .where(eq(s.houseMembers.id, member.id));
   await revokeInvitesOf(tx, member.id);
   await detachHousePantries(tx, houseId, member.principalId);
+  // Their recipes stop being shared with the house: calendar and lists keep the saved title with
+  // «ricetta non più condivisa» (§6.2). The row stays `left`/`removed`, so the cascade alone wouldn't.
+  await tx.delete(s.houseRecipeShares).where(eq(s.houseRecipeShares.sharedByMemberId, member.id));
 }
 
 export const bumpHouse = (tx: Tx, houseId: string) =>

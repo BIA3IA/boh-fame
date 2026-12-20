@@ -144,3 +144,29 @@ export const Ownership = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("house"), houseId: Id, houseName: z.string() }),
 ]);
 export type Ownership = z.infer<typeof Ownership>;
+
+/**
+ * Someone of a house as the others see them (condivisione.md §6.2): the name they use in the
+ * house, «non è più in casa» once they left, and no name at all once the account is gone.
+ */
+export const MemberRef = z.object({ name: z.string().nullable(), inHouse: z.boolean() });
+export type MemberRef = z.infer<typeof MemberRef>;
+
+/**
+ * A private recipe shared with a house (condivisione.md §3.4, §4): every version, readable by the
+ * members and usable in the house calendar until the share goes. `mine`: I shared it, so I may
+ * take it back (those who manage the house may too).
+ */
+export const HouseRecipeShare = z.object({
+  recipeId: Id,
+  slug: z.string(),
+  /** The recipe's current title. */
+  title: z.string(),
+  sharedBy: MemberRef,
+  mine: z.boolean(),
+  createdAt: Timestamp,
+});
+export type HouseRecipeShare = z.infer<typeof HouseRecipeShare>;
+
+export const HouseRecipeShareList = z.object({ items: z.array(HouseRecipeShare) });
+export type HouseRecipeShareList = z.infer<typeof HouseRecipeShareList>;

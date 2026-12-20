@@ -1,13 +1,14 @@
-import type { HouseDetail, HouseInviteCreated, PantryDetail, PantrySummary, Recalculation, RecipeDetail, RecipeList, ShoppingItem, ShoppingList } from "@boh/contracts";
+import type { CalendarSummary, HouseDetail, HouseInviteCreated, Meal, PantryDetail, PantrySummary, Recalculation, RecipeDetail, RecipeInput, RecipeList, ShoppingItem, ShoppingList } from "@boh/contracts";
+import { addDays, parseIngredientsText, parseStepsText, zonedDate } from "@boh/domain";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, createTestContext } from "./harness.ts";
 
 /**
- * The authorization matrix of houses (docs/algoritmi/condivisione.md §12):
- * admin, member, ex member, removed, stranger, guest and no session, on every
- * route that takes a house, pantry or list id. A last test lists the routes
- * the app registers and fails if one of them is missing here, so a new route
- * cannot be born without its access tests.
+ * The authorization matrix of houses (docs/algoritmi/condivisione.md §12, and the
+ * house calendar of calendario.md A.6): admin, member, ex member, removed, stranger,
+ * guest and no session, on every route that takes a house, pantry, list, calendar or
+ * meal id. A last test lists the routes the app registers and fails if one of them is
+ * missing here, so a new route cannot be born without its access tests.
  */
 
 let ctx: Awaited<ReturnType<typeof createTestContext>>;
@@ -24,6 +25,23 @@ beforeAll(async () => {
 afterAll(async () => ctx?.dispose());
 
 type Who = "admin" | "member" | "ex" | "removed" | "stranger" | "guest" | "none";
+const tomorrow = () => addDays(zonedDate(new Date()), 1);
+
+/** A private recipe of the caller, to share with the house. */
+function privateRecipe(title: string): RecipeInput {
+  return {
+    title,
+    description: null,
+    yield: { raw: "4 persone", kind: "servings", value: "4" },
+    times: { prepMinutes: 10, cookMinutes: 20, restMinutes: null, activeMinutes: null, totalMinutes: 30, totalIsDerived: false },
+    difficulty: "easy",
+    categories: [],
+    occasions: [],
+    attributes: [],
+    ingredients: parseIngredientsText("320 g di spaghetti\n4 uova"),
+    steps: parseStepsText("Cuocete la pasta."),
+  };
+}
 const OUTSIDERS: Who[] = ["ex", "removed", "stranger"];
 
 /** A house with every kind of caller, and something of the house to act on. */
@@ -50,6 +68,12 @@ async function world() {
   const list = (await clients.admin.req("POST", `/houses/${house.id}/shopping-lists`, { recipes: [{ recipeVersionId: versionId }] })).json as ShoppingList;
   const withItem = (await clients.admin.req("POST", `/shopping-lists/${list.id}/items`, { name: "Tovaglioli" })).json as ShoppingList;
   const invite = (await clients.admin.req("POST", `/houses/${house.id}/invites`, {})).json as HouseInviteCreated;
+  // The house calendar, two meals in it, and a recipe of Anna shared with the house.
+  const calendar = ((await clients.admin.req("GET", "/calendars")).json.items as CalendarSummary[]).find((x) => x.owner.kind === "house" && x.owner.houseId === house.id)!;
+  const meal = (await clients.admin.req("POST", `/calendars/${calendar.id}/meals`, { kind: "free", date: tomorrow(), slot: "dinner", text: "pizza fuori" })).json as Meal;
+  const other = (await clients.admin.req("POST", `/calendars/${calendar.id}/meals`, { kind: "free", date: tomorrow(), slot: "lunch", text: "da mamma" })).json as Meal;
+  const shared = (await clients.admin.req("POST", "/recipes", privateRecipe("Panettone farcito"))).json as RecipeDetail;
+  expect((await clients.admin.req("PUT", `/houses/${house.id}/recipe-shares/${shared.id}`)).status).toBe(200);
   return {
     c: clients,
     house,
@@ -62,6 +86,10 @@ async function world() {
     inviteId: invite.invite.id,
     /** A link with uses left, made before «Rita» was removed. */
     oldToken: token,
+    calendarId: calendar.id,
+    mealId: meal.id,
+    otherMealId: other.id,
+    sharedRecipeId: shared.id,
   };
 }
 type World = Awaited<ReturnType<typeof world>>;
@@ -69,6 +97,9 @@ type World = Awaited<ReturnType<typeof world>>;
 /** A personal pantry or list of the caller (for «Porta in casa»). */
 async function ownPantry(c: Client) {
   return ((await c.req("POST", "/pantries", { name: "Mia" })).json as PantrySummary).id;
+}
+async function ownRecipe(c: Client) {
+  return ((await c.req("POST", "/recipes", privateRecipe("Ricetta mia"))).json as RecipeDetail).id;
 }
 async function ownList(c: Client) {
   return ((await c.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: versionId }] })).json as ShoppingList).id;
@@ -87,6 +118,9 @@ interface Case {
 const H = (w: World) => `/houses/${w.house.id}`;
 const P = (w: World) => `/pantries/${w.pantry.id}`;
 const L = (w: World) => `/shopping-lists/${w.list.id}`;
+const C = (w: World) => `/calendars/${w.calendarId}`;
+const M = (w: World) => `/meals/${w.mealId}`;
+const ANY_ID = "00000000-0000-4000-8000-00000000abcd";
 const canAct = (who: Who) => who === "admin" || who === "member";
 
 const CASES: Case[] = [
@@ -159,6 +193,32 @@ const CASES: Case[] = [
     member: 200,
   },
   { method: "POST", route: "/shopping-lists/:id/copy", path: (w) => `${L(w)}/copy`, admin: 201, member: 201 },
+  // The house calendar (calendario.md A.6): every member reads and changes everything.
+  { method: "GET", route: "/calendars/:id/days", path: (w) => `${C(w)}/days?from=${tomorrow()}&to=${addDays(tomorrow(), 6)}`, admin: 200, member: 200 },
+  { method: "PATCH", route: "/calendars/:id", path: C, body: () => ({ expectedVersion: 0, pinnedSlots: ["dessert"] }), admin: 200, member: 200 },
+  { method: "POST", route: "/calendars/:id/meals", path: (w) => `${C(w)}/meals`, body: () => ({ kind: "free", date: tomorrow(), slot: "dinner", text: "avanzi" }), admin: 201, member: 201 },
+  { method: "PATCH", route: "/meals/:id", path: M, body: () => ({ expectedVersion: 0, note: "compro io il pesce" }), admin: 200, member: 200 },
+  { method: "POST", route: "/meals/:id/copy", path: (w) => `${M(w)}/copy`, body: () => ({ date: addDays(tomorrow(), 1), slot: "dinner" }), admin: 201, member: 201 },
+  { method: "DELETE", route: "/meals/:id", path: (w) => `${M(w)}?expectedVersion=0`, admin: 204, member: 204 },
+  { method: "POST", route: "/meals/:id/restore", path: (w) => `${M(w)}/restore`, admin: 200, member: 200 },
+  {
+    method: "POST",
+    route: "/meals/swap",
+    path: () => "/meals/swap",
+    body: (w) => ({ first: { id: w.mealId, expectedVersion: 0 }, second: { id: w.otherMealId, expectedVersion: 0 } }),
+    admin: 200,
+    member: 200,
+  },
+  // Recipes shared with the house (condivisione.md §12): one's own only; taking one back is for who shared it or manages.
+  { method: "GET", route: "/houses/:id/recipe-shares", path: (w) => `${H(w)}/recipe-shares`, admin: 200, member: 200 },
+  {
+    method: "PUT",
+    route: "/houses/:id/recipe-shares/:recipeId",
+    path: async (w, who) => `${H(w)}/recipe-shares/${who === "guest" || who === "none" ? ANY_ID : await ownRecipe(w.c[who])}`,
+    admin: 200,
+    member: 200,
+  },
+  { method: "DELETE", route: "/houses/:id/recipe-shares/:recipeId", path: (w) => `${H(w)}/recipe-shares/${w.sharedRecipeId}`, admin: 204, member: 403 },
 ];
 
 async function call(w: World, who: Who, k: Case) {
@@ -189,16 +249,18 @@ describe("houses: authorization matrix (condivisione.md §12)", () => {
 
   it("malformed ids answer 404 on every route, never 400 or 500", async () => {
     for (const k of CASES) {
+      // Ids in the body (the swap) answer 422 like the rest of the API; this is about the path.
+      if (!k.route.includes(":")) continue;
       const path = (await k.path(shared, "admin")).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "non-un-id");
       const res = await shared.c.admin.req(k.method, path, k.body ? await k.body(shared, "admin") : undefined);
       expect([k.method, k.route, res.status]).toEqual([k.method, k.route, 404]);
     }
   }, 60_000);
 
-  it("every registered route that takes a house, pantry or list id is in the matrix", () => {
+  it("every registered route that takes a house, pantry, list, calendar or meal id is in the matrix", () => {
     const covered = new Set(CASES.map((k) => `${k.method} ${k.route}`));
     const registered = ctx.app.routes
-      .filter((r) => r.method !== "ALL" && /^\/api\/v1\/(houses|pantries|shopping-lists)\/:/.test(r.path))
+      .filter((r) => r.method !== "ALL" && (/^\/api\/v1\/(houses|pantries|shopping-lists|calendars|meals)\/:/.test(r.path) || r.path === "/api/v1/meals/swap"))
       .map((r) => `${r.method} ${r.path.replace(/^\/api\/v1/, "")}`);
     expect(registered.length).toBeGreaterThan(20);
     expect([...new Set(registered)].filter((r) => !covered.has(r))).toEqual([]);

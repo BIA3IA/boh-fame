@@ -22,7 +22,7 @@ import {
   type Step,
 } from "@boh/contracts";
 import { recipeTitleKey } from "@boh/domain";
-import { effectiveIngredients, publicRecipeSql, recipeVisibleTo, resolveIngredientNames, saveRecipeVersion, schema as s, slugify, suggestIngredients, type Database, type Tx } from "@boh/db";
+import { effectiveIngredients, publicRecipeSql, recipeReadableBy, recipeVisibleTo, resolveIngredientNames, saveRecipeVersion, schema as s, slugify, suggestIngredients, type Database, type Tx } from "@boh/db";
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { dietaryChecks, dietaryConstraintsOf } from "../dietary/service.ts";
@@ -244,7 +244,8 @@ async function loadRecipeRow(db: Database, id: string, principalId: string | nul
         : eq(s.recipeVersions.id, s.recipes.currentVersionId),
     )
     .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
-    .where(and(eq(s.recipes.id, id), visibleTo(principalId)));
+    // Opening by id also reaches the recipes shared with my houses (condivisione.md §12).
+    .where(and(eq(s.recipes.id, id), recipeReadableBy(principalId)));
   return (row as BaseRow | undefined) ?? null;
 }
 
@@ -602,7 +603,9 @@ export const recipeRoutes = new Hono<AppEnv>()
     const session = requireAccount(c);
     const id = uuidParam(c, "recipeId");
     const { db } = c.get("deps");
-    if (!(await loadRecipeRow(db, id, session.principalId))) throw notFound();
+    // Only what one sees in the catalog: a recipe shared with a house is read there, not collected.
+    const [visible] = await db.select({ id: s.recipes.id }).from(s.recipes).where(and(eq(s.recipes.id, id), visibleTo(session.principalId)));
+    if (!visible) throw notFound();
     await db.insert(s.favorites).values({ principalId: session.principalId, recipeId: id }).onConflictDoNothing();
     return c.body(null, 204);
   })

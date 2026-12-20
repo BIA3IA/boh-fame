@@ -13,10 +13,12 @@ import {
   type Meal,
   type MealSlot,
 } from "@boh/contracts";
-import { recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
-import { compareMeals, daysFrom, inWriteWindow, placeInSlot, readRangeProblem, slotHasRoom, writeWindow, zonedDate } from "@boh/domain";
-import { and, asc, between, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { recipeVisibleInHouse, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
+import { compareMeals, daysFrom, inWriteWindow, placeInSlot, readRangeProblem, slotHasRoom, tableSizeOn, writeWindow, zonedDate } from "@boh/domain";
+import { and, asc, between, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
+import { activeHouseIds } from "../houses/access.ts";
 import { AppError, notFound, zodFieldErrors } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
@@ -24,19 +26,30 @@ import { withIdempotency } from "../security/idempotency.ts";
 import { requireAccount } from "../security/session.ts";
 
 /**
- * The calendar (docs/algoritmi/calendario.md). Step 1: the personal calendar only.
+ * The calendar (docs/algoritmi/calendario.md). Step 1: the personal calendar; step 2: the
+ * house calendars, which every active member reads and changes (condivisione.md §6.1), and
+ * the house meals shown read-only in the personal one (§3.1).
  * Every query reaches a meal through its calendar and the access filter below, so an id
- * of someone else's calendar or meal answers 404 like one that does not exist (§12).
- * Every write locks the calendar row first, then checks (three per place, the window of
- * the days), then writes (A.4): two people adding the third meal at once can't both win.
+ * of someone else's calendar or meal, or of a house one left, answers 404 like one that
+ * does not exist (§12). Every write locks the calendar row first, then checks (three per
+ * place, the window of the days), then writes (A.4): two people adding the third meal at
+ * once can't both win.
  */
 
 type Db = Database | Tx;
 type CalendarRow = typeof s.calendars.$inferSelect;
 type MealRow = typeof s.meals.$inferSelect;
 
-/** «Posso vedere questo calendario». Step 2 adds the calendars of the houses I am in (A.2). */
-const calendarVisible = (principalId: string): SQL => eq(s.calendars.ownerPrincipalId, principalId);
+/** «Posso vedere questo calendario» (A.2, condivisione.md A.1): mine, or of a house I am an active member of. */
+const calendarVisible = (principalId: string): SQL =>
+  or(eq(s.calendars.ownerPrincipalId, principalId), inArray(s.calendars.houseId, activeHouseIds(principalId)))!;
+
+/**
+ * The recipes a meal of this calendar may hold (A.2): in the personal one public and my own,
+ * in a house one public and shared with the house (condivisione.md §8.6), for whoever reads it.
+ */
+const recipeAllowedIn = (principalId: string): SQL =>
+  sql`((${s.calendars.houseId} is null and ${recipeVisibleTo(principalId)}) or (${s.calendars.houseId} is not null and ${recipeVisibleInHouse(sql`${s.calendars.houseId}`)}))`;
 
 const nowOf = (c: { get: (k: "deps") => { now?: () => Date } }) => c.get("deps").now?.() ?? new Date();
 
@@ -50,13 +63,18 @@ function readSettings(raw: unknown): CalendarSummary["settings"] {
   return parsed.success ? parsed.data : { pinnedSlots: [], weekdayMaxMinutes: null };
 }
 
-const toSummary = (row: CalendarRow): CalendarSummary => ({
+const toSummary = (row: CalendarRow, houseName: string | null): CalendarSummary => ({
   id: row.id,
-  // Step 1 reaches personal calendars only; house ones (step 2) carry their house.
-  owner: { kind: "me" },
+  owner: row.houseId ? { kind: "house", houseId: row.houseId, houseName: houseName ?? "" } : { kind: "me" },
   settings: readSettings(row.settings),
   version: row.version,
 });
+
+async function summaryOf(db: Db, row: CalendarRow): Promise<CalendarSummary> {
+  if (!row.houseId) return toSummary(row, null);
+  const [house] = await db.select({ name: s.houses.name }).from(s.houses).where(eq(s.houses.id, row.houseId));
+  return toSummary(row, house?.name ?? null);
+}
 
 async function requireCalendar(db: Db, principalId: string, id: string, lock = false): Promise<CalendarRow> {
   const q = db.select().from(s.calendars).where(and(eq(s.calendars.id, id), calendarVisible(principalId)));
@@ -104,19 +122,23 @@ async function writePositions(tx: Tx, positions: Map<string, number>, except: st
 
 type RecipeInfo = { id: string; title: string; slug: string; yieldKind: string; yieldValue: string | null };
 
-/** A recipe the writer may put in a meal: public or their own (A.2). Anything else answers 404. */
-async function visibleRecipe(db: Db, principalId: string, recipeId: string): Promise<RecipeInfo> {
+/**
+ * A recipe the writer may put in a meal of this calendar (A.2): in the personal one public or
+ * their own; in a house one public or shared with the house, so one's own private recipe needs
+ * «Condividi con la casa» first (calendario.md §3.4). Anything else answers 404.
+ */
+async function visibleRecipe(db: Db, principalId: string, recipeId: string, calendar: CalendarRow): Promise<RecipeInfo> {
   const [row] = await db
     .select({ id: s.recipes.id, slug: s.recipes.slug, title: s.recipeVersions.title, yieldKind: s.recipeVersions.yieldKind, yieldValue: s.recipeVersions.yieldValue })
     .from(s.recipes)
     .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
-    .where(and(eq(s.recipes.id, recipeId), recipeVisibleTo(principalId)));
+    .where(and(eq(s.recipes.id, recipeId), calendar.houseId ? recipeVisibleInHouse(calendar.houseId) : recipeVisibleTo(principalId)));
   if (!row) throw notFound();
   return row;
 }
 
 /** The people when none are given (§3.3): the recipe's own when its yield is in people, otherwise 2. */
-function defaultServings(r: RecipeInfo): number {
+function recipeServings(r: RecipeInfo): number {
   if (r.yieldKind === "servings" && r.yieldValue !== null) {
     const n = Math.round(Number(r.yieldValue));
     if (Number.isFinite(n)) return Math.min(CALENDAR_LIMITS.servingsMax, Math.max(CALENDAR_LIMITS.servingsMin, n));
@@ -124,33 +146,86 @@ function defaultServings(r: RecipeInfo): number {
   return 2;
 }
 
+/**
+ * How many are at a house table that day (§6, A.1): who had joined by then and had not left
+ * before. Absences and guests come with step 3.
+ */
+async function tableSize(db: Db, houseId: string, date: string): Promise<number> {
+  const rows = await db
+    .select({ state: s.houseMembers.state, joinedAt: s.houseMembers.joinedAt, leftAt: s.houseMembers.leftAt, removedAt: s.houseMembers.removedAt })
+    .from(s.houseMembers)
+    .where(eq(s.houseMembers.houseId, houseId));
+  const members = rows.map((m) => {
+    const end = m.state === "left" ? m.leftAt : m.state === "removed" ? m.removedAt : null;
+    return { joinedOn: zonedDate(m.joinedAt), leftOn: end ? zonedDate(end) : null };
+  });
+  return Math.min(CALENDAR_LIMITS.servingsMax, tableSizeOn(members, date));
+}
+
+/**
+ * The people of a new recipe meal without a number (§3.3): in a house who is at the table that
+ * day; in the personal calendar, or a house day nobody was in yet, the recipe's own or 2.
+ */
+async function defaultServings(db: Db, calendar: CalendarRow, date: string, r: RecipeInfo): Promise<number> {
+  if (calendar.houseId) {
+    const n = await tableSize(db, calendar.houseId, date);
+    if (n > 0) return n;
+  }
+  return recipeServings(r);
+}
+
+const author = alias(s.houseMembers, "author");
+
 const mealColumns = {
   meal: s.meals,
+  houseId: s.calendars.houseId,
+  houseName: s.houses.name,
+  authorName: author.displayName,
+  authorState: author.state,
   recipeVisibleId: s.recipes.id,
   recipeSlug: s.recipes.slug,
   currentTitle: s.recipeVersions.title,
   yieldKind: s.recipeVersions.yieldKind,
 };
 
+type MealSelectRow = {
+  meal: MealRow;
+  houseId: string | null;
+  houseName: string | null;
+  authorName: string | null;
+  authorState: "active" | "left" | "removed" | null;
+  recipeVisibleId: string | null;
+  recipeSlug: string | null;
+  currentTitle: string | null;
+  yieldKind: string | null;
+};
+
 /**
  * Meals as the reader sees them: a recipe meal follows the recipe's latest title while the
- * recipe is still there and visible to the reader (§3.3); otherwise it keeps the saved title
- * and says «non più disponibile».
+ * recipe is still there and allowed where the meal is (§3.3); otherwise it keeps the saved
+ * title and says «non più disponibile» or, in a house, «non più condivisa». A house meal says
+ * who put it, by the name they use in the house. `viewing`: the calendar on screen; meals of
+ * other calendars in it (house meals in «Mie») are read-only.
  */
-async function selectMeals(db: Db, principalId: string, where: SQL | undefined): Promise<Meal[]> {
+async function selectMeals(db: Db, principalId: string, where: SQL | undefined, viewing: string | null = null): Promise<Meal[]> {
   const rows = await db
     .select(mealColumns)
     .from(s.meals)
     .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
-    .leftJoin(s.recipes, and(eq(s.recipes.id, s.meals.recipeId), recipeVisibleTo(principalId)))
+    .leftJoin(s.houses, eq(s.houses.id, s.calendars.houseId))
+    .leftJoin(author, and(eq(author.houseId, s.calendars.houseId), eq(author.principalId, s.meals.createdByPrincipalId)))
+    .leftJoin(s.recipes, and(eq(s.recipes.id, s.meals.recipeId), recipeAllowedIn(principalId)))
     .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
     .where(and(where, calendarVisible(principalId), isNull(s.meals.deletedAt)));
-  return rows.map(toMeal).sort((a, b) => compareMeals(a, b) || a.createdAt.localeCompare(b.createdAt));
+  return rows
+    .map((r) => toMeal(r, viewing))
+    .sort((a, b) => compareMeals(a, b) || Number(a.readOnly) - Number(b.readOnly) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 }
 
-function toMeal(r: { meal: MealRow; recipeVisibleId: string | null; recipeSlug: string | null; currentTitle: string | null; yieldKind: string | null }): Meal {
+function toMeal(r: MealSelectRow, viewing: string | null): Meal {
   const m = r.meal;
   const available = r.recipeVisibleId !== null;
+  const unavailable = available ? null : m.recipeId === null || r.houseId === null ? "gone" : "not_shared";
   return {
     id: m.id,
     calendarId: m.calendarId,
@@ -161,13 +236,16 @@ function toMeal(r: { meal: MealRow; recipeVisibleId: string | null; recipeSlug: 
     title: available && r.currentTitle ? r.currentTitle : m.title,
     recipe:
       m.kind === "recipe"
-        ? { id: m.recipeId, available, slug: available ? r.recipeSlug : null, yieldInServings: available ? r.yieldKind === "servings" : true }
+        ? { id: m.recipeId, available, unavailable, slug: available ? r.recipeSlug : null, yieldInServings: available ? r.yieldKind === "servings" : true }
         : null,
     servings: m.servings,
     followTable: m.servingsFollowTable,
     note: m.note,
-    readOnly: false,
-    houseName: null,
+    // Gone accounts leave no name (condivisione.md decision 8); who left keeps theirs, marked.
+    createdBy: r.houseId ? { name: m.createdByPrincipalId ? r.authorName : null, inHouse: m.createdByPrincipalId !== null && r.authorState === "active" } : null,
+    readOnly: viewing !== null && m.calendarId !== viewing,
+    houseId: r.houseId,
+    houseName: r.houseName,
     version: m.version,
     createdAt: m.createdAt.toISOString(),
     updatedAt: m.updatedAt.toISOString(),
@@ -193,12 +271,21 @@ function assertWritable(date: string, today: string) {
   if (!inWriteWindow(date, today)) throw dateOutOfRange();
 }
 
+/**
+ * In «Mie», the meals of my houses where I am at the table (§3.1): days from the one I joined
+ * (in Rome) on, as for everyone who joins (§6). Absences arrive with step 3 and will hide the
+ * meals I said «Non ci sono» to.
+ */
+const atMyHouseTables = (principalId: string): SQL =>
+  sql`exists (select 1 from ${s.houseMembers} hm where hm.house_id = ${s.calendars.houseId} and hm.principal_id = ${principalId} and hm.state = 'active' and (hm.joined_at at time zone 'Europe/Rome')::date <= ${s.meals.date})`;
+
 export async function loadDays(db: Db, principalId: string, calendar: CalendarRow, from: string, to: string, now: Date): Promise<CalendarDays> {
-  const meals = await selectMeals(db, principalId, and(eq(s.meals.calendarId, calendar.id), between(s.meals.date, from, to)));
+  const which = calendar.houseId ? eq(s.meals.calendarId, calendar.id) : or(eq(s.meals.calendarId, calendar.id), atMyHouseTables(principalId));
+  const meals = await selectMeals(db, principalId, and(which, between(s.meals.date, from, to)), calendar.id);
   const today = zonedDate(now);
   const window = writeWindow(today);
   return {
-    calendar: toSummary(calendar),
+    calendar: await summaryOf(db, calendar),
     from,
     to,
     today,
@@ -212,15 +299,24 @@ export async function loadDays(db: Db, principalId: string, calendar: CalendarRo
 export async function exportCalendar(db: Db, principalId: string) {
   const [calendar] = await db.select().from(s.calendars).where(eq(s.calendars.ownerPrincipalId, principalId));
   if (!calendar) return null;
-  return { settings: readSettings(calendar.settings), meals: await selectMeals(db, principalId, eq(s.meals.calendarId, calendar.id)) };
+  return { settings: readSettings(calendar.settings), meals: await selectMeals(db, principalId, eq(s.meals.calendarId, calendar.id), calendar.id) };
 }
 
 export const calendarRoutes = new Hono<AppEnv>()
+  /** Mine first, then my houses' in the order I joined them, as the selector «Mie · Casa Milano» (§3.1). */
   .get("/calendars", async (c) => {
     const session = requireAccount(c);
-    const rows = await c.get("deps").db.select().from(s.calendars).where(calendarVisible(session.principalId)).orderBy(asc(s.calendars.createdAt));
+    const me = alias(s.houseMembers, "me");
+    const rows = await c
+      .get("deps")
+      .db.select({ calendar: s.calendars, houseName: s.houses.name })
+      .from(s.calendars)
+      .leftJoin(s.houses, eq(s.houses.id, s.calendars.houseId))
+      .leftJoin(me, and(eq(me.houseId, s.calendars.houseId), eq(me.principalId, session.principalId), eq(me.state, "active")))
+      .where(calendarVisible(session.principalId))
+      .orderBy(sql`${s.calendars.houseId} is not null`, asc(me.joinedAt), asc(s.calendars.id));
     c.header("Cache-Control", "private, no-store");
-    return c.json({ items: rows.map(toSummary) });
+    return c.json({ items: rows.map((r) => toSummary(r.calendar, r.houseName)) });
   })
   .patch("/calendars/:id", async (c) => {
     const session = requireAccount(c);
@@ -240,7 +336,7 @@ export const calendarRoutes = new Hono<AppEnv>()
         .returning();
       return updated!;
     });
-    return c.json(toSummary(row));
+    return c.json(await summaryOf(db, row));
   })
   /** The days of the range with their meals, at most 42 days. The ETag is the body's own fingerprint (A.4). */
   .get("/calendars/:id/days", async (c) => {
@@ -275,8 +371,8 @@ export const calendarRoutes = new Hono<AppEnv>()
         const base = { calendarId: calendar.id, date: body.date, slot: body.slot, position: ids.length, note: body.note, createdByPrincipalId: session.principalId, updatedByPrincipalId: session.principalId };
         let values: typeof s.meals.$inferInsert;
         if (body.kind === "recipe") {
-          const recipe = await visibleRecipe(tx, session.principalId, body.recipeId);
-          values = { ...base, kind: "recipe", recipeId: recipe.id, title: recipe.title, servings: body.servings ?? defaultServings(recipe) };
+          const recipe = await visibleRecipe(tx, session.principalId, body.recipeId, calendar);
+          values = { ...base, kind: "recipe", recipeId: recipe.id, title: recipe.title, servings: body.servings ?? (await defaultServings(tx, calendar, body.date, recipe)) };
         } else {
           values = { ...base, kind: "free", title: body.text };
         }
@@ -299,7 +395,9 @@ export const calendarRoutes = new Hono<AppEnv>()
       if (body.recipeId !== undefined && meal.kind !== "recipe") throw invalid("recipeId", "Questo pasto non è una ricetta.");
       if (body.servings !== undefined && meal.kind === "free") throw invalid("servings", "Una voce libera non ha persone.");
       if (body.text !== undefined && meal.kind !== "free") throw invalid("text", "Solo una voce libera ha un testo.");
-      if (body.followTable !== undefined && calendar.houseId === null) throw invalid("followTable", "Nel calendario personale le persone si scelgono a mano.");
+      if (body.followTable !== undefined) {
+        throw invalid("followTable", calendar.houseId === null ? "Nel calendario personale le persone si scelgono a mano." : "Le persone che seguono chi è a tavola arrivano con «A tavola»: per ora si scelgono a mano.");
+      }
       assertWritable(meal.date, today);
 
       const date = body.date ?? meal.date;
@@ -323,7 +421,7 @@ export const calendarRoutes = new Hono<AppEnv>()
 
       const values: Partial<typeof s.meals.$inferInsert> = { date, slot, position };
       if (body.recipeId !== undefined && body.recipeId !== meal.recipeId) {
-        const recipe = await visibleRecipe(tx, session.principalId, body.recipeId);
+        const recipe = await visibleRecipe(tx, session.principalId, body.recipeId, calendar);
         Object.assign(values, { recipeId: recipe.id, title: recipe.title });
       }
       if (body.servings !== undefined) values.servings = body.servings;
@@ -373,7 +471,7 @@ export const calendarRoutes = new Hono<AppEnv>()
           // A recipe gone or no longer visible can't be put in a new meal.
           if (!meal.recipeId) throw invalid("recipeId", "La ricetta non è più disponibile.");
           title = (
-            await visibleRecipe(tx, session.principalId, meal.recipeId).catch((err: unknown) => {
+            await visibleRecipe(tx, session.principalId, meal.recipeId, calendar).catch((err: unknown) => {
               // Only «not found» means gone; a database error stays a 500.
               if (err instanceof AppError && err.status === 404) throw invalid("recipeId", "La ricetta non è più disponibile.");
               throw err;
