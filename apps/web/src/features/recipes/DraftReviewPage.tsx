@@ -1,9 +1,10 @@
 import type { CommitDraftResponse, ImportItem, RecipeDraft, RecipeInput } from "@boh/contracts";
+import { captionLines } from "@boh/domain";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Play } from "lucide-react";
 import { type MutableRefObject, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
-import { ButtonLink } from "../../components/ui/Button.tsx";
+import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
@@ -18,8 +19,8 @@ import { HeardCheck, VideoVoice } from "./VideoVoice.tsx";
 import type { TagHints } from "./TagPicker.tsx";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 
-function SourceCard({ d }: { d: RecipeDraft }) {
-  if (d.video) return <VideoCard d={d} video={d.video} />;
+function SourceCard({ d, control }: { d: RecipeDraft; control: MutableRefObject<RecipeFormControl | null> }) {
+  if (d.video) return <VideoCard d={d} video={d.video} control={control} />;
   return (
     <div className={styles.source}>
       {d.imageUrl ? <img className={styles.sourceImage} src={d.imageUrl} alt="" referrerPolicy="no-referrer" loading="lazy" /> : null}
@@ -44,7 +45,7 @@ function SourceCard({ d }: { d: RecipeDraft }) {
  * link it and show the caption so the user can compare while correcting.
  * The thumbnail is the platform's own (short-lived) link, never a copy.
  */
-function VideoCard({ d, video }: { d: RecipeDraft; video: NonNullable<RecipeDraft["video"]> }) {
+function VideoCard({ d, video, control }: { d: RecipeDraft; video: NonNullable<RecipeDraft["video"]>; control: MutableRefObject<RecipeFormControl | null> }) {
   const [thumbOk, setThumbOk] = useState(true);
   return (
     <section className={styles.video} aria-labelledby="video-title">
@@ -84,14 +85,50 @@ function VideoCard({ d, video }: { d: RecipeDraft; video: NonNullable<RecipeDraf
         </div>
       </div>
       {video.caption ? (
-        <details className={styles.caption}>
-          <summary>Didascalia del video</summary>
-          <p className={styles.captionText}>{video.caption}</p>
-        </details>
+        <CaptionBox caption={video.caption} control={control} />
       ) : (
         <p className={f.hint}>Il video non ha una didascalia: scrivi tu ingredienti e passaggi guardandolo.</p>
       )}
     </section>
+  );
+}
+
+/**
+ * The whole caption, open, and two ways to bring it into the form when the
+ * reading missed something (docs/decisions.md, «Didascalie in altre lingue»):
+ * its lines are added after what the form has, never replacing it, and the
+ * person removes what does not belong.
+ */
+function CaptionBox({ caption, control }: { caption: string; control: MutableRefObject<RecipeFormControl | null> }) {
+  const [copied, setCopied] = useState<"ingredienti" | "passaggi" | null>(null);
+  const lines = captionLines(caption);
+  const copy = (where: "ingredienti" | "passaggi") => {
+    if (where === "ingredienti") control.current?.appendIngredients(lines);
+    else control.current?.appendSteps(lines);
+    setCopied(where);
+  };
+  return (
+    <details className={styles.caption} open>
+      <summary>Didascalia del video</summary>
+      <p className={styles.captionText}>{caption}</p>
+      {lines.length ? (
+        <div className={styles.captionActions}>
+          <Button type="button" variant="secondary" onClick={() => copy("ingredienti")}>
+            Copia negli ingredienti
+          </Button>
+          <Button type="button" variant="secondary" onClick={() => copy("passaggi")}>
+            Copia nei passaggi
+          </Button>
+        </div>
+      ) : null}
+      <p className={f.hint} role="status">
+        {copied
+          ? `Didascalia aggiunta in fondo ${copied === "ingredienti" ? "agli ingredienti" : "ai passaggi"}: togli le righe che non servono.`
+          : lines.length
+            ? "Se nel modulo manca qualcosa, copia la didascalia dove serve e togli le righe in più."
+            : ""}
+      </p>
+    </details>
   );
 }
 
@@ -281,7 +318,7 @@ function DraftReviewPageContent() {
         lead={`${recipe.title || "Ricetta senza titolo"}: dai un'occhiata a quello che abbiamo letto, correggi se serve e salvala nel catalogo, per tutti.`}
       />
       <div className={styles.review}>
-        <SourceCard d={d} />
+        <SourceCard d={d} control={control} />
         <VideoVoice d={d} control={control} version={versionRef} onDraft={(next) => qc.setQueryData(queryKeys.draft(d.id), next)} />
         {d.existingRecipeId ? (
           <p className={f.notice} role="note">

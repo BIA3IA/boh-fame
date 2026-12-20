@@ -226,6 +226,8 @@ function Preview({ state, setPicks }: { state: FormState; setPicks: (p: Record<s
 export interface RecipeFormControl {
   current(): RecipeInput;
   appendIngredients(lines: string[]): void;
+  /** One step per line, after the ones written (import review: the caption copied in). */
+  appendSteps(lines: string[]): void;
   /** Whether the form differs from what it opened with. */
   isDirty(): boolean;
 }
@@ -284,6 +286,7 @@ export function RecipeForm({
       current: () => toInput(state),
       appendIngredients: (lines) =>
         setState((s) => ({ ...s, ingredientsText: [s.ingredientsText.trimEnd(), ...lines].filter(Boolean).join("\n") })),
+      appendSteps: (lines) => setState((s) => ({ ...s, stepsText: [s.stepsText.trimEnd(), ...lines].filter(Boolean).join("\n") })),
       isDirty: () => JSON.stringify(state) !== JSON.stringify(initial),
     };
   });

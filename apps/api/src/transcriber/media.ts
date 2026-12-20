@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { readFile, rm } from "node:fs/promises";
 
 /**
  * The three native tools the transcriber runs, each with a hard time limit and a
@@ -160,11 +161,44 @@ export function wavSeconds(bytes: number): number {
   return Math.max(0, (bytes - 44) / (16_000 * 2));
 }
 
-/** whisper.cpp in Italian, no timestamps, nothing but the text on stdout. */
-export function transcribe(tools: MediaTools, wav: string, timeoutMs: number, signal?: AbortSignal): Promise<string> {
-  return runTool(tools.whisper, ["-m", tools.model, "-f", wav, "-l", "it", "-t", String(tools.threads), "-nt", "-np"], {
-    timeoutMs,
-    maxOutputBytes: 200 * 1024,
-    signal,
-  });
+/** whisper.cpp's answer: the words on stdout and the language it detected (from its JSON file). */
+export interface Heard {
+  text: string;
+  /** ISO 639-1 code as whisper writes it («it», «en», «ro»); null when it did not say. */
+  language: string | null;
+}
+
+/** «en», «ro», «it»…: whisper.cpp's own language codes are two or three lowercase letters. */
+const LANGUAGE_CODE = /^[a-z]{2,3}$/;
+
+/**
+ * whisper.cpp with the language detected from the audio (`-l auto`, on the first 30
+ * seconds), no timestamps, nothing but the text on stdout. `-oj -of` also writes the
+ * result as JSON next to the audio, only to read `result.language`; that file is
+ * deleted before returning, whatever happens (it holds the words too).
+ */
+export async function transcribe(tools: MediaTools, wav: string, timeoutMs: number, signal?: AbortSignal): Promise<Heard> {
+  const base = wav.replace(/\.wav$/u, "");
+  const json = `${base}.json`;
+  try {
+    const text = await runTool(tools.whisper, ["-m", tools.model, "-f", wav, "-l", "auto", "-t", String(tools.threads), "-nt", "-np", "-oj", "-of", base], {
+      timeoutMs,
+      maxOutputBytes: 200 * 1024,
+      signal,
+    });
+    return { text, language: await readLanguage(json) };
+  } finally {
+    await rm(json, { force: true });
+  }
+}
+
+async function readLanguage(json: string): Promise<string | null> {
+  try {
+    const raw = await readFile(json, { encoding: "utf8" });
+    if (raw.length > 4 * 1024 * 1024) return null;
+    const lang = (JSON.parse(raw) as { result?: { language?: unknown } }).result?.language;
+    return typeof lang === "string" && LANGUAGE_CODE.test(lang) ? lang : null;
+  } catch {
+    return null;
+  }
 }

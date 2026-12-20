@@ -600,6 +600,36 @@ describe("/importazioni/:draftId for a TikTok video", () => {
     // The voice feature is off on this server: nothing about it shows.
     expect(screen.queryByText("La ricetta è detta nel video?")).toBeNull();
   });
+
+  it("shows the whole caption open and copies it into ingredients or steps with one tap", async () => {
+    // A synthetic English caption the reading did not place: the form starts empty.
+    const caption = "Easy garlic pasta 🍝 Ingredients 🛒 200g spaghetti, 2 tbsp olive oil Directions 👩‍🍳 Boil the pasta. Toss with the oil. #pasta #fyp";
+    const empty = { ...(videoDraft.recipe as RecipeInput), ingredients: [], steps: [] };
+    const unread: RecipeDraft = { ...videoDraft, recipe: empty, video: { ...videoDraft.video!, caption } };
+    renderAt(`/importazioni/${VIDEO_DRAFT}`, (url, method) => (url.endsWith(`/recipe-drafts/${VIDEO_DRAFT}`) && method === "GET" ? json(unread) : undefined));
+    expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 })).toBeInTheDocument();
+    const details = screen.getByText("Didascalia del video").closest("details")!;
+    expect(details).toHaveAttribute("open");
+    expect(within(details).getByText(caption)).toBeInTheDocument();
+
+    const steps = screen.getByLabelText("Procedimento, un passaggio per riga");
+    const ingredients = screen.getByLabelText("Ingredienti, uno per riga");
+    expect(steps).toHaveValue("");
+    await userEvent.click(screen.getByRole("button", { name: "Copia nei passaggi" }));
+    expect(steps).toHaveValue("Easy garlic pasta\n200g spaghetti, 2 tbsp olive oil\nBoil the pasta. Toss with the oil.");
+    expect(screen.getByText(/Didascalia aggiunta in fondo ai passaggi/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Copia negli ingredienti" }));
+    expect(ingredients).toHaveValue("Easy garlic pasta\n200g spaghetti, 2 tbsp olive oil\nBoil the pasta. Toss with the oil.");
+    expect(screen.getByText(/Didascalia aggiunta in fondo agli ingredienti/)).toBeInTheDocument();
+  });
+
+  it("offers no copy when the caption is only hashtags", async () => {
+    const tags: RecipeDraft = { ...videoDraft, video: { ...videoDraft.video!, caption: "#pasta #fyp #food" } };
+    renderAt(`/importazioni/${VIDEO_DRAFT}`, (url, method) => (url.endsWith(`/recipe-drafts/${VIDEO_DRAFT}`) && method === "GET" ? json(tags) : undefined));
+    expect(await screen.findByText("#pasta #fyp #food", {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Copia nei passaggi" })).toBeNull();
+  });
 });
 
 describe("/importazioni/:draftId: the voice of a TikTok video", () => {

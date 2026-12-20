@@ -106,6 +106,7 @@ export const transcriptRoutes = new Hono<AppEnv>()
         videoSeconds: extracted.seconds,
         uploadedAt: new Date().toISOString(),
         text: null,
+        language: null,
         message: null,
         engine: null,
         filled: [],
@@ -166,7 +167,7 @@ export const transcriptRoutes = new Hono<AppEnv>()
       const stored = DraftRecipeInput.safeParse(draft.recipe);
       const base = body.recipe ?? (stored.success ? stored.data : (draft.recipe as DraftRecipeInput));
       const merge = mergeTranscript(base, parseTranscript(t.text));
-      const { resolutions, notes } = mergeAnnotations(draft.resolutions as Record<string, FieldResolution>, draft.notes as ReviewNote[], merge);
+      const { resolutions, notes } = mergeAnnotations(draft.resolutions as Record<string, FieldResolution>, draft.notes as ReviewNote[], merge, t.language);
       await tx
         .update(s.recipeDrafts)
         .set({

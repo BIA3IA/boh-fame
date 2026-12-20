@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseRecipeCaption, quantityFirst } from "./caption.ts";
+import { captionLines, parseRecipeCaption, quantityFirst } from "./caption.ts";
 import { parseIngredientsText } from "./recipe-text.ts";
 
 // Every caption below is synthetic, written for these tests.
@@ -163,6 +163,167 @@ Ingredienti: 3 mele, 200 g farina, 2 uova`);
     const r = parseRecipeCaption(`Procedimento: Lessate le patate in acqua salata per circa venti minuti finché sono morbide. Schiacciatele ancora calde e lasciatele intiepidire bene. Aggiungete farina e uovo e impastate velocemente senza lavorare troppo. Formate i gnocchi e cuoceteli in acqua bollente finché salgono a galla.`);
     expect(r.steps).toHaveLength(4);
     expect(r.steps[0]!.text).toMatch(/^Lessate le patate/);
+  });
+});
+
+// Synthetic captions in the shapes the owner reported (20/12/2026): line breaks lost,
+// emojis or bullets as separators, English and Romanian recipes.
+describe("parseRecipeCaption in other languages and shapes", () => {
+  it.each([
+    {
+      name: "it, one line, emoji right after the headings instead of a colon",
+      caption:
+        "Pasta al pesto 🌿 Ingredienti 🛒 200 g pasta 🌿 50 g basilico 🧀 30 g parmigiano Procedimento 👩‍🍳 Frullate il basilico con il parmigiano. Condite la pasta. #pesto #fyp",
+      language: "it",
+      title: "Pasta al pesto",
+      ingredients: ["200 g pasta", "50 g basilico", "30 g parmigiano"],
+      steps: ["Frullate il basilico con il parmigiano. Condite la pasta."],
+    },
+    {
+      name: "it, one line, the list lost its line breaks",
+      caption: "Pasta al pesto Ingredienti: 200 g pasta 50 g basilico 2 spicchi d'aglio 30 g parmigiano Procedimento: frullate e condite",
+      language: "it",
+      title: "Pasta al pesto",
+      ingredients: ["200 g pasta", "50 g basilico", "2 spicchi d'aglio", "30 g parmigiano"],
+      steps: ["frullate e condite"],
+    },
+    {
+      name: "it, one line, bullets between items and steps",
+      caption: "Torta veloce • Ingredienti: • 3 uova • 200 g farina • 100 g zucchero • Procedimento: • Montate le uova • Unite la farina",
+      language: "it",
+      title: "Torta veloce",
+      ingredients: ["3 uova", "200 g farina", "100 g zucchero"],
+      steps: ["Montate le uova", "Unite la farina"],
+    },
+    {
+      name: "en, multi-line, units read into the app's words",
+      caption: `Easy garlic pasta 🍝
+Serves 2
+Ingredients:
+- 200g spaghetti
+- 2 tbsp olive oil
+- 3 cloves garlic
+- a pinch of chili flakes
+- 4 oz parmesan
+- 1/2 cup pasta water
+- salt to taste
+Method:
+1. Boil the pasta
+2. Fry the garlic
+3. Toss together
+#pasta #easyrecipe`,
+      language: "en",
+      title: "Easy garlic pasta",
+      yieldRaw: "2 persone",
+      ingredients: [
+        "200g spaghetti",
+        "2 cucchiai di olive oil",
+        "3 spicchi di garlic",
+        "1 pizzico di chili flakes",
+        "113 g parmesan (4 oz)",
+        "1/2 tazza di pasta water",
+        "salt q.b.",
+      ],
+      steps: ["Boil the pasta", "Fry the garlic", "Toss together"],
+    },
+    {
+      name: "en, one line with «Directions» and the total time",
+      caption:
+        "Easy garlic pasta 🍝 Ready in 15 minutes! Ingredients: 200g spaghetti, 2 tbsp olive oil, 3 cloves garlic, salt to taste. Directions: 1. Boil the pasta 2. Fry the garlic 3. Toss together #pasta #fyp",
+      language: "en",
+      title: "Easy garlic pasta",
+      totalMinutes: 15,
+      ingredients: ["200g spaghetti", "2 cucchiai di olive oil", "3 spicchi di garlic", "salt q.b."],
+      steps: ["Boil the pasta", "Fry the garlic", "Toss together"],
+    },
+    {
+      name: "en, servings in brackets, emojis between steps",
+      caption: "Lemon chicken\nIngredients (for 2):\n2 chicken breasts\n1 cup rice\n1 lemon\nSteps:\n👉 Season the chicken 👉 Cook the rice 👉 Squeeze the lemon on top",
+      language: "en",
+      title: "Lemon chicken",
+      yieldRaw: "2 persone",
+      ingredients: ["2 chicken breasts", "1 tazza di rice", "1 lemon"],
+      steps: ["Season the chicken", "Cook the rice", "Squeeze the lemon on top"],
+    },
+    {
+      name: "ro, multi-line with «Mod de preparare»",
+      caption: `Paste cu usturoi
+Ingrediente pentru 2 persoane:
+200 g paste
+2 linguri ulei de măsline
+3 căței de usturoi
+o linguriță de sare
+sare după gust
+Mod de preparare:
+1. Fierbeți pastele
+2. Prăjiți usturoiul`,
+      language: "ro",
+      title: "Paste cu usturoi",
+      yieldRaw: "2 persone",
+      ingredients: ["200 g paste", "2 cucchiai di ulei de măsline", "3 spicchi di usturoi", "1 cucchiaino di sare", "sare q.b."],
+      steps: ["Fierbeți pastele", "Prăjiți usturoiul"],
+    },
+    {
+      name: "ro, one line",
+      caption: "Clătite rapide 🥞 Ingrediente: 2 ouă, 250 ml lapte, 1 cană făină, un praf de sare. Mod de preparare: Amestecați totul. Coaceți în tigaie. #reteta",
+      language: "ro",
+      title: "Clătite rapide",
+      ingredients: ["2 ouă", "250 ml lapte", "1 tazza di făină", "1 pizzico di sare"],
+      steps: ["Amestecați totul. Coaceți în tigaie."],
+    },
+  ])("$name", ({ caption, language, title, ingredients, steps, yieldRaw, totalMinutes }) => {
+    const r = parseRecipeCaption(caption);
+    expect(r.language).toBe(language);
+    expect(r.title).toBe(title);
+    expect(r.ingredientLines).toEqual(ingredients);
+    expect(r.steps.map((s) => s.text)).toEqual(steps);
+    if (yieldRaw) expect(r.yieldRaw).toBe(yieldRaw);
+    if (totalMinutes) expect(r.totalMinutes).toBe(totalMinutes);
+    expect(r.recipeInVideo).toBe(false);
+  });
+
+  it.each([
+    ["Full recipe in the video! 😍 #food #fyp", "en"],
+    ["Ingredients in the comments 👇 #dinner #easyrecipe", "en"],
+    ["Rețeta completă în video 😍 #mancare #reteta", "ro"],
+    ["Ricetta completa nel video! 😍 Seguimi per altre idee #food #fyp", "it"],
+  ])("«recipe in the video» in any language: %s", (caption, language) => {
+    const r = parseRecipeCaption(caption);
+    expect(r.recipeInVideo).toBe(true);
+    expect(r.title).toBeNull();
+    expect(r.ingredientLines).toEqual([]);
+    expect(r.language).toBe(language);
+  });
+
+  it("does not take a lowercase word before an emoji, or «Serve …», for a heading", () => {
+    const r = parseRecipeCaption("My favourite method 🔥 for crispy potatoes\nServe 🍽️ with yogurt");
+    expect(r.hasIngredientHeading || r.hasStepHeading).toBe(false);
+    expect(r.title).toBe("My favourite method for crispy potatoes");
+    expect(r.ingredientLines).toEqual([]);
+  });
+
+  it("does not split a list on numbers that belong to the name", () => {
+    const r = parseRecipeCaption("Pane\nIngredienti:\n500 g farina tipo 00 e 1 bustina di lievito\n300 ml acqua a 30 gradi");
+    expect(r.ingredientLines).toEqual(["500 g farina tipo 00 e 1 bustina di lievito", "300 ml acqua a 30 gradi"]);
+  });
+});
+
+describe("captionLines", () => {
+  it("cuts a one-line caption into lines and drops emojis, headings and hashtag runs", () => {
+    expect(
+      captionLines("Pasta al pesto 🌿 Ingredienti 🛒 200 g pasta 🌿 50 g basilico Procedimento 👩‍🍳 Frullate il basilico. Condite la pasta. #pesto #fyp"),
+    ).toEqual(["Pasta al pesto", "200 g pasta 50 g basilico", "Frullate il basilico. Condite la pasta."]);
+  });
+
+  it("keeps every line of a caption it cannot read, in order and untranslated", () => {
+    expect(captionLines("Easy pasta\nServes 2\nIngredients (for 2):\n- 2 tbsp olive oil\n1. Boil the pasta\n#pasta")).toEqual([
+      "Easy pasta",
+      "Serves 2",
+      "2 tbsp olive oil",
+      "1. Boil the pasta",
+    ]);
+    expect(captionLines(null)).toEqual([]);
+    expect(captionLines("#solo #hashtag")).toEqual([]);
   });
 });
 

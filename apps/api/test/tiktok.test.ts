@@ -279,6 +279,25 @@ describe("TikTok import", () => {
   });
 });
 
+describe("TikTok captions that the title does not carry", () => {
+  it("reads the caption from the embed markup when the answer has no title, and builds the draft from it", async () => {
+    const video = "https://www.tiktok.com/@cuoca.finta/video/7300000000000000020";
+    oembed(video, null, {
+      html: `<blockquote class="tiktok-embed" cite="${video}" data-video-id="7300000000000000020"> <section> <a target="_blank" title="@cuoca.finta" href="https://www.tiktok.com/@cuoca.finta?refer=embed">@cuoca.finta</a> <p>Easy pancakes 🥞<br>Ingredients:<br>2 eggs<br>1 cup milk<br>2 tbsp sugar<br>Method:<br>1. Mix everything<br>2. Cook in a pan</p> <a target="_blank" title="♬ original sound" href="https://www.tiktok.com/music/x">♬ original sound</a> </section> </blockquote>`,
+    });
+    const c = await signedIn();
+    const item = await importOne(c, video);
+    expect(item.status).toBe("ready");
+    expect(fetched).toEqual([oembedUrl(video)]);
+    const draft = (await c.req("GET", `/recipe-drafts/${item.draftId}`)).json as RecipeDraft;
+    expect(draft.video?.caption).toBe("Easy pancakes 🥞\nIngredients:\n2 eggs\n1 cup milk\n2 tbsp sugar\nMethod:\n1. Mix everything\n2. Cook in a pan");
+    const recipe = draft.recipe as RecipeInput;
+    expect(recipe.title).toBe("Easy pancakes");
+    expect(recipe.ingredients.map((l) => l.rawText)).toEqual(["2 eggs", "1 tazza di milk", "2 cucchiai di sugar"]);
+    expect(draft.notes.map((n) => n.message).join("\n")).toMatch(/La didascalia è in inglese/);
+  });
+});
+
 describe("optional AI extraction", () => {
   const aiResult: CaptionRecipeExtraction = {
     isRecipe: true,

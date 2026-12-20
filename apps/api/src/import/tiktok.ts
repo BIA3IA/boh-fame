@@ -1,5 +1,5 @@
 import type { CaptionRecipeExtraction, ReviewNote } from "@boh/contracts";
-import { parseRecipeCaption } from "@boh/domain";
+import { type CaptionLanguage, LANGUAGE_NAMES_IT, localizeIngredientLine, parseRecipeCaption } from "@boh/domain";
 import { z } from "zod";
 import type { CaptionAI } from "./caption-ai.ts";
 import { buildDraft, type DraftContent, type DraftOrigin } from "./draft.ts";
@@ -101,6 +101,8 @@ const OEmbed = z
     author_url: z.string().max(500).optional(),
     author_unique_id: z.string().max(100).optional(),
     thumbnail_url: z.string().max(2_000).optional(),
+    /** The embed's markup: its blockquote holds the caption too (the documented answer has no `title`). */
+    html: z.string().max(100_000).optional(),
     embed_product_id: z.string().max(40).optional(),
     provider_name: z.string().optional(),
   })
@@ -137,10 +139,79 @@ const httpsOrNull = (raw: string | undefined, hosts?: (h: string) => boolean): s
 
 const minutesIso = (m: number | null) => (m === null ? null : `PT${m}M`);
 
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'" };
+
+function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,6}|#39);/giu, (m, e: string) => {
+    if (e.startsWith("#x") || e.startsWith("#X")) {
+      const cp = Number.parseInt(e.slice(2), 16);
+      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
+    }
+    if (e.startsWith("#")) {
+      const cp = Number.parseInt(e.slice(1), 10);
+      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
+    }
+    return ENTITIES[e.toLowerCase()] ?? m;
+  });
+}
+
+/**
+ * The caption written inside the oEmbed `html` (TikTok's embed blockquote): the
+ * text of its `<section>` without the author link before it and the «♬ sound» link
+ * after it. Hashtag links keep their «#tag» text. Text only: the markup is never
+ * stored or shown. null when the markup is not the expected blockquote.
+ */
+export function captionFromEmbedHtml(html: string | undefined): string | null {
+  if (!html) return null;
+  const section = /<section\b[^>]*>([\s\S]*?)<\/section>/iu.exec(html.slice(0, 50_000));
+  if (!section) return null;
+  let body = section[1]!.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/giu, " ");
+  let authorDropped = false;
+  body = body.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/giu, (whole, attrs: string, inner: string) => {
+    const text = inner.replace(/<[^>]*>/g, "").trim();
+    // The first link to a profile is the author's name, not part of the caption.
+    if (!authorDropped && /\btitle\s*=\s*"@/iu.test(attrs) && text.startsWith("@")) {
+      authorDropped = true;
+      return " ";
+    }
+    if (text.startsWith("♬")) return " ";
+    return inner;
+  });
+  const text = decodeEntities(
+    body
+      .replace(/<br\s*\/?>/giu, "\n")
+      .replace(/<\/(?:p|div|li)>/giu, "\n")
+      .replace(/<[^>]*>/g, ""),
+  )
+    .split("\n")
+    .map((l) => l.replace(/[ \t\u00a0]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return text || null;
+}
+
+/**
+ * The caption: oEmbed `title`, or the text of the embed when `title` is missing or
+ * shorter (TikTok documents an answer without `title`, and a title may lose its
+ * line breaks). With the same words, the one with more line breaks wins.
+ */
+export function pickCaption(title: string | undefined, html: string | undefined): string | null {
+  const fromTitle = title?.trim() || null;
+  const fromHtml = captionFromEmbedHtml(html);
+  if (!fromHtml) return fromTitle;
+  if (!fromTitle) return fromHtml;
+  const letters = (t: string) => (t.match(/[\p{L}\p{N}]/gu) ?? []).length;
+  const lines = (t: string) => t.split("\n").length;
+  if (letters(fromHtml) > letters(fromTitle)) return fromHtml;
+  if (letters(fromHtml) === letters(fromTitle) && lines(fromHtml) > lines(fromTitle)) return fromHtml;
+  return fromTitle;
+}
+
 export const TIKTOK_ORIGIN: DraftOrigin = {
   methods: { title: "tiktok:caption", steps: "tiktok:caption", ingredients: "tiktok:caption+parseIngredientLine", times: "tiktok:caption" },
   missingIngredients:
-    "La didascalia del video non contiene gli ingredienti: probabilmente la ricetta è spiegata solo nel video. Guardalo dal link qui sopra e scrivili tu.",
+    "Nella didascalia non abbiamo trovato un elenco di ingredienti. Se c'è, portalo nel modulo con «Copia negli ingredienti» sotto la didascalia; se la ricetta è spiegata solo nel video, guardalo dal link qui sopra e scrivili tu.",
   missingSteps: "La didascalia non contiene il procedimento: seguilo nel video o scrivilo tu.",
   missingTimes: "La didascalia non indica i tempi: se li sai, scrivili tu (senza totale la ricetta non passa i filtri sul tempo).",
   difficultyNote: false,
@@ -159,19 +230,37 @@ export interface TikTokDraft {
   oembed: Pick<OEmbed, "title" | "author_name" | "author_url" | "author_unique_id" | "embed_product_id">;
 }
 
-/** When the heuristic finds no real list but the caption has substance, the AI step may help (if allowed). */
-export function captionNeedsAI(caption: string, ingredientCount: number): boolean {
+/**
+ * When the AI step may help (if allowed): the heuristic found no real list in a
+ * caption with substance, or the caption is not in Italian, to have it translated.
+ */
+export function captionNeedsAI(caption: string, ingredientCount: number, language: CaptionLanguage | null = null): boolean {
   const substance = caption.replace(/[#@][\p{L}\p{N}_.]+/gu, "").replace(/\s+/g, " ").trim();
-  return ingredientCount < 2 && substance.length >= 40;
+  if (substance.length < 40) return false;
+  return ingredientCount < 2 || (language !== null && language !== "it");
 }
 
-function fromAI(ai: CaptionRecipeExtraction): Omit<ExtractedRecipe, "id" | "url" | "author" | "imageUrl" | "description"> {
+/** «La didascalia è in inglese…»: the review note when nobody translated it. */
+export function untranslatedNote(language: CaptionLanguage | string, what: "didascalia" | "video"): ReviewNote {
+  const name = LANGUAGE_NAMES_IT[language] ?? `un'altra lingua (${language})`;
+  return {
+    field: "ingredients",
+    level: "warning",
+    message:
+      what === "didascalia"
+        ? `La didascalia è in ${name}: abbiamo letto quantità e unità di misura, ma i nomi degli ingredienti sono rimasti come li ha scritti l'autore. Traducili in italiano, così li riconosciamo nel catalogo e nei costi; anche titolo e passaggi sono da tradurre.`
+        : `Il video è in ${name}: le parole sentite sono rimaste in quella lingua. Traduci in italiano i nomi degli ingredienti, così li riconosciamo nel catalogo e nei costi, e controlla i passaggi.`,
+  };
+}
+
+function fromAI(ai: CaptionRecipeExtraction, language: CaptionLanguage | null): Omit<ExtractedRecipe, "id" | "url" | "author" | "imageUrl" | "description"> {
   const lines: string[] = [];
   let section: string | null = null;
   for (const i of ai.ingredients) {
     if (i.section && i.section !== section) lines.push(`${i.section}:`);
     section = i.section;
-    lines.push(i.text);
+    // Ounces and pounds are left to the app's exact conversion (and any English unit the model kept).
+    lines.push(language === "en" || language === "ro" ? localizeIngredientLine(localizeIngredientLine(i.text, "en"), language) : i.text);
   }
   return {
     title: ai.title,
@@ -193,7 +282,7 @@ function fromAI(ai: CaptionRecipeExtraction): Omit<ExtractedRecipe, "id" | "url"
  * deploy has a key AND the source allows sending content to a model.
  */
 export async function buildTikTokDraft(video: TikTokVideo, oembed: OEmbed, ai: CaptionAI | null): Promise<TikTokDraft> {
-  const caption = oembed.title?.trim() || null;
+  const caption = pickCaption(oembed.title, oembed.html);
   const handle = (oembed.author_unique_id || video.handle).replace(/^@/, "");
   const author = `@${handle}`.slice(0, 160);
   const parsed = parseRecipeCaption(caption);
@@ -213,15 +302,18 @@ export async function buildTikTokDraft(video: TikTokVideo, oembed: OEmbed, ai: C
   };
   let extraction: "caption" | "ai" = "caption";
   let aiNote: ReviewNote | null = null;
-  if (ai && caption && captionNeedsAI(caption, parsed.ingredientLines.filter((l) => !l.endsWith(":")).length)) {
-    const result = await ai.extract(caption);
+  const foreign = parsed.language !== null && parsed.language !== "it" ? parsed.language : null;
+  if (ai && caption && captionNeedsAI(caption, parsed.ingredientLines.filter((l) => !l.endsWith(":")).length, parsed.language)) {
+    const result = await ai.extract(caption, parsed.language);
     if (result?.isRecipe && result.ingredients.length > 0) {
-      fields = { ...fromAI(result), keywords: parsed.hashtags, title: result.title ?? parsed.title };
+      fields = { ...fromAI(result, parsed.language), keywords: parsed.hashtags, title: result.title ?? parsed.title };
       extraction = "ai";
       aiNote = {
         field: "ingredients",
         level: "warning",
-        message: "Ingredienti e passaggi sono stati riordinati da un modello AI partendo solo dalla didascalia: controllali uno per uno con il video prima di salvare.",
+        message: foreign
+          ? `La didascalia è in ${LANGUAGE_NAMES_IT[foreign]}: un modello AI l'ha tradotta in italiano partendo solo dalla didascalia. Confronta ogni riga con la didascalia originale qui sopra e con il video prima di salvare.`
+          : "Ingredienti e passaggi sono stati riordinati da un modello AI partendo solo dalla didascalia: controllali uno per uno con il video prima di salvare.",
       };
     }
   }
@@ -241,6 +333,8 @@ export async function buildTikTokDraft(video: TikTokVideo, oembed: OEmbed, ai: C
     },
   ];
   if (aiNote) notes.push(aiNote);
+  // Not Italian and nobody translated it: the names stay as written (decision of 20/12/2026).
+  else if (foreign && fields.ingredients.length > 0) notes.push(untranslatedNote(foreign, "didascalia"));
   if (!fields.title) notes.push({ field: "title", level: "warning", message: `Il titolo «${fallbackTitle}» è provvisorio: dagli un nome tuo.` });
   // The heuristic said "nel video": say it plainly, on top of the generic "no ingredients" note.
   if (parsed.recipeInVideo && draft.recipe.ingredients.length === 0) {
