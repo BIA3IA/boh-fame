@@ -164,7 +164,10 @@ Cosa funziona oggi (M0–M6):
   ingresso con un nome e senza account, vincoli scritti per quella stanza (dieta, ingredienti da
   evitare) visti dagli altri solo in forma aggregata, condivisione esplicita di ingredienti della
   propria dispensa e di ricette private. L'host sceglie da 3 a 12 ricette adatte a tutti (con
-  prezzi del negozio della stanza e budget), ognuno vota Sì/Forse/No, il server calcola accordo
+  prezzi del negozio della stanza e budget), proposte dallo stesso motore di Sorprendimi e della
+  home: feste, stagione, varietà e, per chi accende «Usa i miei gusti per i suggerimenti» con un
+  account, i gusti di tutti («non dispiace a nessuno», un «non rifarei» toglie la ricetta). Ognuno
+  vota Sì/Forse/No, il server calcola accordo
   unanime, compromesso o indecisione, e l'host conferma la scelta con il prezzo ricontrollato.
   Lista della spesa condivisa: tutti spuntano, aggiungono righe e note; chiunque può copiarla tra
   le proprie liste. Aggiornamento automatico ogni pochi secondi, in pausa con la scheda nascosta.

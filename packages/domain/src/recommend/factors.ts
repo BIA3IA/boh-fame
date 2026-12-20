@@ -219,3 +219,20 @@ export function mealFactor(c: MealCandidate, ctx: MealContext): { value: number;
   }
   return { value, reason: value > 1 ? MEAL_REASONS[ctx.meal] : null };
 }
+
+/**
+ * The table's factors of the time of year and of the day (appendix A.2, `tavola`, without pantry,
+ * cost and «nuova nel catalogo», which come later: §11 step 5): the feast (the most specific window,
+ * once), the season, the main meal all day without the clock. The same for everybody at the table.
+ * The home computes the same three in `scoreForToday`, together with its reasons; the rooms use this.
+ */
+export function tableFactor(c: MealCandidate & { occasions: readonly Occasion[]; produce: ReadonlyArray<{ months: readonly number[] }> }, day: string): number {
+  const { month } = parseDay(day);
+  let weight = 1;
+  const feast = occasionsOn(day).find((o) => c.occasions.includes(o.occasion));
+  if (feast) weight *= feast.weight;
+  const season = recipeSeason(c.produce, month);
+  if (season === "in") weight *= TODAY_WEIGHTS.inSeason;
+  else if (season === "out") weight *= TODAY_WEIGHTS.outOfSeason;
+  return weight * mealFactor(c, mainMealAllDay(day)).value;
+}

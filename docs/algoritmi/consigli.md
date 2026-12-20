@@ -78,6 +78,10 @@ Dal 20/12/2026, con un account, Sorprendimi, la home e la ruota propongono almen
 cucinata su tre, finché ce ne sono (§7, decisione 8; `docs/decisions.md`, «Quota di mai
 provate»).
 
+Dal 20/12/2026 i suggerimenti delle stanze passano dal motore, senza il limite di 200 ricette
+(§6, §11 passo 4; `docs/decisions.md`, «Le stanze passano dal motore»): la riga «Suggerimenti
+delle stanze» della tabella e il secondo dei quattro punti qui sotto descrivono il prima.
+
 Quattro cose da sapere prima di unificare:
 
 - **La home della PR #37 non passa ancora dal filtro delle allergie** della PR #46: sono due PR
@@ -405,9 +409,16 @@ salvati: non entra nel minimo. Le sue esigenze scritte contano nei filtri rigidi
 - Il voto delle stanze non cambia: il motore propone le candidate all'host, poi decidono i voti
   con le regole della spec §14.5.
 
+Nel codice dal 20/12/2026 per le stanze (`group.ts`, `room.ts`, `planRoomSuggestions`), con
+l'interruttore «Usa i miei gusti per i suggerimenti» in ingresso e nel pannello «Per te». Le
+scelte che il documento non diceva sono in `docs/decisions.md`, «Le stanze passano dal motore».
+
 **Quello che il gruppo può dedurre.** Come per le allergie (`condivisione.md` §7.1): in due, se una
 ricetta che mi piace non esce mai, posso pensare che l'altra l'abbia bocciata. Non si può evitare
 senza rendere il veto inaffidabile. La frase non nomina mai il giudizio di una persona (§8).
+Nelle stanze l'host può anche cercare una ricetta per nome e vedere che non esce: sa che qualcuno
+l'ha bocciata, in una stanza di qualsiasi grandezza, non chi (`docs/decisions.md`, «Le stanze
+passano dal motore»).
 
 ## 7. Varietà ed esplorazione
 
@@ -435,7 +446,8 @@ nessuno a tavola di cui sappiamo qualcosa.
   giro, ma non riporta in un giro una mai provata che ha già mostrato.
 
 Nel codice dal 20/12/2026 per Sorprendimi, home e ruota (`draw.ts`, `untriedQuota`); nella ruota
-vale su quello che «Riempila» aggiunge. Le scelte che il documento non diceva sono in
+vale su quello che «Riempila» aggiunge. Nelle stanze dal 20/12/2026, sui 24 suggerimenti dell'host
+(8 mai provate), quando a tavola c'è almeno un account con «Usa i miei gusti» acceso. Le scelte che il documento non diceva sono in
 `docs/decisions.md`, «Quota di mai provate».
 
 **Non finisce mai.** Dove la pagina può continuare (Sorprendimi, Altre idee), si va a giri come
@@ -590,7 +602,7 @@ Un passo alla volta, ognuno con la sua PR:
    - solo ricette pronte anche in Sorprendimi, ruota e stanze (§4, filtro 2), fatto il 19/12/2026;
    - pasto e ora (decisione 5), fatto il 19/12/2026;
    - quota di mai provate (decisione 8), fatto il 20/12/2026;
-   - le stanze passano dal motore, senza il limite di 200 ricette.
+   - le stanze passano dal motore, senza il limite di 200 ricette, fatto il 20/12/2026.
 5. **Dispensa e costo** entrano dopo il codice del frigo (#41, #30) e della spesa (#40, #28).
 6. **Il calendario** (#29) nasce già sul motore, con le regole del pasto.
 
@@ -801,8 +813,9 @@ al posto di `loadCooked` (oggi in `routes/search.ts`, nella PR #37 spostato in
 - dispensa e scadenze: dal modello di `frigo.md` (#41), solo lotti della dispensa scelta;
 - costo: `evaluateBatch` come oggi, su tutte le candidate prima di paginare (spec §13.6).
 
-Le stanze smettono di usare `.limit(200)`: valutano tutte le candidate visibili all'host. Se un
-giorno il catalogo supera i limiti della spec §13.6, il taglio va reso visibile.
+Le stanze smettono di usare `.limit(200)` (dal 20/12/2026): il motore guarda tutte le candidate
+visibili all'host, e il costo si calcola su tutte prima del sorteggio. Se un giorno il catalogo supera i
+limiti della spec §13.6, il taglio va reso visibile.
 
 ### A.6 Le fotografie e i test
 
