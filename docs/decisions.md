@@ -3410,6 +3410,17 @@ tutte *decise su delega della proprietaria, 20/12/2026, si può cambiare*:
 - **Due letture uguali di fila**: stesso numero e stesso formato. Un fotogramma senza niente di
   leggibile in mezzo non rompe la coppia; un codice diverso sì.
 - **Torcia**: un pulsante «Torcia» solo se la traccia la dichiara (`getCapabilities().torch`).
+- **La libreria si scarica insieme alla fotocamera**, come dice il §8, anche se poi il permesso
+  viene negato: chi nega ha scaricato il lettore per niente (~419 kB compressi), ma chi accetta non
+  aspetta. Si prepara una volta per pagina: un secondo «Scansiona» non la ricompila, e un download
+  fallito si riprova al tocco dopo. Se il pezzo della finestra stessa non si scarica (senza rete),
+  compare «Non riesco a caricare il lettore» e resta il campo, non la pagina d'errore.
+- **Da guardare nelle prove sui telefoni veri (§G)**: se un browser rifiutasse l'avvio automatico
+  del video, il lettore non riceverebbe fotogrammi e dopo 20 s comparirebbe solo il suggerimento.
+  Nessun browser che vogliamo lo fa con un video muto e `playsinline`.
+- **Codici nei test**: tutti generati con la cifra di controllo da un helper (prefisso 952, §G).
+  Unica eccezione voluta: un `977…` (ISSN, riviste), costruito allo stesso modo, per provare che un
+  codice `not_food` si riconosce; non è un prodotto alimentare.
 - **Il mirino è fermo**: un riquadro chiaro su un velo scuro, senza linee che scorrono (regola 18 di
   `design.md`), quindi niente da togliere con `prefers-reduced-motion`.
 - **I pezzi del lettore.** `detector.ts` e `camera.ts` sono piccoli e stanno con la pagina della
@@ -3431,9 +3442,9 @@ Il pacchetto del sito, misurato con `pnpm build` prima e dopo:
 
 | Pezzo | Prima | Dopo |
 | --- | --- | --- |
-| Pacchetto principale (`index-*.js`) | 562,34 kB (178,54 kB gzip) | 562,40 kB (178,59 kB gzip) |
-| Pagina della dispensa (`PantryDetailPage-*.js`) | 19,27 kB (6,17 kB gzip) | 28,69 kB (9,88 kB gzip), più 1,86 kB di CSS |
-| La finestra (`ScannerDialog-*.js`) | | 3,90 kB (1,81 kB gzip) |
+| Pacchetto principale (`index-*.js`) | 562,34 kB (178,54 kB gzip) | 562,40 kB (178,58 kB gzip) |
+| Pagina della dispensa (`PantryDetailPage-*.js`) | 19,27 kB (6,17 kB gzip) | 28,99 kB (10,01 kB gzip), più 1,86 kB di CSS |
+| La finestra (`ScannerDialog-*.js`) | | 3,97 kB (1,84 kB gzip) |
 | La libreria (`ponyfill-*.js`) | | 50,33 kB (15,88 kB gzip) |
 | Il WebAssembly (`zxing_reader-*.wasm`) | | 958,79 kB (418,90 kB gzip) |
 
