@@ -154,7 +154,7 @@ export function JoinPage() {
           </div>
         ) : (
           <form className={`${styles.panel} ${styles.stack}`} onSubmit={submit} noValidate>
-            <div className={f.field}>
+            <div className={`${f.field} ${styles.field}`}>
               <label className={f.label} htmlFor={nameId}>
                 Il tuo nome
               </label>

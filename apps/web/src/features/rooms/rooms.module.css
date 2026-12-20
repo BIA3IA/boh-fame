@@ -12,6 +12,13 @@
   gap: var(--space-2) var(--space-3);
 }
 
+/* A wide panel keeps its fields at 32rem (docs/design.md, «Campi larghi quanto il
+   contenuto»): a name or a search doesn't cross the panel. Narrower screens are under
+   32rem anyway, so on a phone the field still takes the whole width. */
+.field {
+  max-width: 32rem;
+}
+
 .rowBetween {
   display: flex;
   align-items: center;
@@ -665,6 +672,7 @@
 .inviteInput {
   flex: 1 1 100%;
   min-width: 0;
+  max-width: 32rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.8125rem;
   color: var(--text-muted);

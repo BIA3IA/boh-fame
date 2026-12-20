@@ -83,7 +83,7 @@ function MyPick({ room }: { room: RoomView }) {
       </div>
       {kind === "recipe" ? (
         <>
-          <div className={f.field}>
+          <div className={`${f.field} ${styles.field}`}>
             <label className={f.label} htmlFor={ids.q}>
               Cerca tra le ricette
             </label>
@@ -108,7 +108,7 @@ function MyPick({ room }: { room: RoomView }) {
         </>
       ) : (
         <form onSubmit={submitText} className={styles.inline} noValidate>
-          <div className={f.field}>
+          <div className={`${f.field} ${styles.field}`}>
             <label className={f.label} htmlFor={ids.text}>
               Il piatto
             </label>
