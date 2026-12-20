@@ -24,12 +24,14 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | R2 · Case | Case condivise (#43, `docs/algoritmi/condivisione.md`): membri, inviti, dispense e liste di casa | **Fatto** (senza calendario): modello, API e interfaccia (pagina Casa, inviti, «Mie · Casa …», lista di casa con spunte e coda senza rete); il calendario è #29 |
 | R2 · Alimenti | Il catalogo degli alimenti (#38, `docs/algoritmi/alimenti.md`) | **Passi 1–7 di 9**: colonne, letture, reparti, unità, corpus, abbinatore e catalogo di 461 alimenti con famiglie, plurali e conversioni. Da fare il job che rilegge le righe salvate (8) e la coda dell'operatrice (9) |
 | R2 · Frigo | Il frigo che si svuota (#41, `docs/algoritmi/frigo.md`) | **Passo 1 di 7**: «Finito», «Buttato» e la correzione come fatti registrati, con i tocchi sul lotto (#33). Dal passo 2 («Aggiungi gli acquisti alla dispensa») in poi, da fare |
+| R2 · Calendario | Calendario personale e di casa, «Riempi i giorni vuoti», commenti, spesa della settimana (#29, `docs/algoritmi/calendario.md`) | **Progetto** scritto; codice da fare (10 passi, §14 del documento) |
 
 Cosa funziona oggi (M0–M6):
 
 - Home con le scorciatoie, navigazione mobile (barra in basso) e desktop, tema scuro/chiaro.
   La ricetta di oggi e le altre idee seguono feste e stagione (e i tuoi gusti, con un account),
-  sono pensate per un pasto principale tutto il giorno, ognuna con il suo perché; le liste della
+  sono pensate per un pasto principale tutto il giorno, ognuna con il suo perché; con un account
+  almeno tre delle nove sono ricette che non hai mai cucinato, finché ce ne sono. Le liste della
   spesa lasciate a metà mostrano le loro ricette.
 - **Cosa serve l'account** (dettagli in `docs/decisions.md`): senza account si usano home,
   catalogo e ricette pubbliche, Fonti e Privacy, `/scegli` (persone, tempo, budget, negozi
@@ -113,7 +115,8 @@ Cosa funziona oggi (M0–M6):
   «Veloce»; «Altre idee» e «Non lo so, sorprendimi» che non finiscono mai (finito il giro ne comincia
   un altro); un «Sorprendimi» che propone per il prossimo pasto (pranzo fino alle 15, poi cena;
   a pranzo nei giorni feriali più spesso le ricette veloci) e, per chi ha un account, tiene conto
-  di cosa ti è piaciuto, dei preferiti e di cosa hai mangiato negli ultimi giorni; risultati
+  di cosa ti è piaciuto, dei preferiti e di cosa hai mangiato negli ultimi giorni, con almeno una
+  carta su tre che non hai mai cucinato finché il giro ne ha; risultati
   indicativi in un blocco separato con cosa non si può verificare; nessun allargamento automatico
   dei filtri, ma proposte esplicite per farlo. Tornando da una ricetta le proposte sono le stesse.
 - **Costo sulle card del catalogo**: una richiesta per pagina (`/recipe-estimates`), mai una per
@@ -140,7 +143,8 @@ Cosa funziona oggi (M0–M6):
   mano (fino a 12, salvate nel browser) e «Non lo so, riempila tu», con lo
   stesso modo di consigliare di Sorprendimi: tipi di piatto diversi, adatti al prossimo pasto, e,
   con un account, più spesso
-  quello che ti è piaciuto e i preferiti, mai «Non rifarei» o allergie; i piatti appena cucinati
+  quello che ti è piaciuto e i preferiti, almeno un'idea su tre mai cucinata, mai «Non rifarei» o
+  allergie; i piatti appena cucinati
   solo se le altre idee non bastano.
 - **Decidiamo insieme** (`/gruppi`): stanza con un link d'invito da copiare o condividere,
   ingresso con un nome e senza account, vincoli scritti per quella stanza (dieta, ingredienti da

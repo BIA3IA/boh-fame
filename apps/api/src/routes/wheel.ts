@@ -1,6 +1,6 @@
 import { WheelFillRequest, type Category, type WheelFillResponse } from "@boh/contracts";
 import { schema as s } from "@boh/db";
-import { nextMainMeal, planWheelFill, tasteProfile } from "@boh/domain";
+import { nextMainMeal, planWheelFill } from "@boh/domain";
 import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -8,7 +8,7 @@ import type { AppEnv } from "../http/env.ts";
 import { jsonBody } from "../http/validate.ts";
 import { accountIdOf } from "../security/session.ts";
 import { baseColumns, catalogConditions, loadExtras, type BaseRow } from "./recipes.ts";
-import { loadCooked } from "../recommend/load.ts";
+import { loadTaste } from "../recommend/load.ts";
 
 /** The personal wheel («Boh, sceglie la ruota»): its entries stay in the browser. */
 export const wheelRoutes = new Hono<AppEnv>()
@@ -31,7 +31,7 @@ export const wheelRoutes = new Hono<AppEnv>()
       .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
       .where(and(...catalogConditions(accountId, { q: "", categories: [], occasions: [], attributes: [], difficulty: [], maxTotalMinutes: null, mine: false })))) as BaseRow[];
     const extras = await loadExtras(db, rows, accountId);
-    const taste = accountId && rows.length ? tasteProfile(await loadCooked(db, accountId, now), extras.favorites, now) : null;
+    const taste = accountId && rows.length ? await loadTaste(db, accountId, extras.favorites, now) : null;
 
     const candidates = rows.map((row) => {
       const categories = (extras.tags.get(row.versionId) ?? []).filter((t) => t.type === "category").map((t) => t.slug);
