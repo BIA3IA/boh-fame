@@ -222,12 +222,34 @@ function Preview({ state, setPicks }: { state: FormState; setPicks: (p: Record<s
   );
 }
 
+/** A line as compared for «already there»: no numbering, case, spaces or punctuation. */
+const lineKey = (l: string) =>
+  l
+    .replace(/^\s*\d+[.)]\s+/, "")
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** The lines of `incoming` that `text` does not have yet, each once. */
+export function newLines(text: string, incoming: readonly string[]): string[] {
+  const seen = new Set(text.split("\n").map(lineKey).filter(Boolean));
+  const out: string[] = [];
+  for (const l of incoming) {
+    const k = lineKey(l);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(l);
+  }
+  return out;
+}
+
 /** What a page around the form may do with it: read it as it is now, add ingredient lines. */
 export interface RecipeFormControl {
   current(): RecipeInput;
-  appendIngredients(lines: string[]): void;
-  /** One step per line, after the ones written (import review: the caption copied in). */
-  appendSteps(lines: string[]): void;
+  /** Adds the lines the ingredients do not have yet; returns how many it added. */
+  appendIngredients(lines: string[]): number;
+  /** One step per line, after the ones written (import review: the caption copied in); skips steps already there, returns how many it added. */
+  appendSteps(lines: string[]): number;
   /** Whether the form differs from what it opened with. */
   isDirty(): boolean;
 }
@@ -284,9 +306,16 @@ export function RecipeForm({
     if (!control) return;
     control.current = {
       current: () => toInput(state),
-      appendIngredients: (lines) =>
-        setState((s) => ({ ...s, ingredientsText: [s.ingredientsText.trimEnd(), ...lines].filter(Boolean).join("\n") })),
-      appendSteps: (lines) => setState((s) => ({ ...s, stepsText: [s.stepsText.trimEnd(), ...lines].filter(Boolean).join("\n") })),
+      appendIngredients: (lines) => {
+        const added = newLines(state.ingredientsText, lines);
+        if (added.length) setState((s) => ({ ...s, ingredientsText: [s.ingredientsText.trimEnd(), ...added].filter(Boolean).join("\n") }));
+        return added.length;
+      },
+      appendSteps: (lines) => {
+        const added = newLines(state.stepsText, lines);
+        if (added.length) setState((s) => ({ ...s, stepsText: [s.stepsText.trimEnd(), ...added].filter(Boolean).join("\n") }));
+        return added.length;
+      },
       isDirty: () => JSON.stringify(state) !== JSON.stringify(initial),
     };
   });

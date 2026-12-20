@@ -3733,9 +3733,16 @@ Le scelte, ognuna **decisa su delega della proprietaria, 20/12/2026, si può cam
 - **La didascalia è sempre aperta** nella revisione, intera, e sotto ha «Copia negli ingredienti»
   e «Copia nei passaggi». Copiano le righe della didascalia (divise come le divide il lettore,
   senza emoji, pallini, intestazioni e hashtag) **in fondo** al campo, senza sostituire niente: chi
-  importa toglie quello che non serve. Negli ingredienti le unità inglesi e rumene diventano le
+  importa toglie quello che non serve. Se la didascalia ha le sue intestazioni («Ingredienti»,
+  «Ingredients», «Procedimento», «Steps»…), negli ingredienti va solo la parte sotto la prima e nei
+  passaggi solo quella sotto la seconda; senza intestazioni vanno tutte le righe. Le righe che il
+  campo ha già (stesse lettere e numeri, senza spazi, punteggiatura e numerazione) si saltano, e il
+  messaggio dice quante ne ha aggiunte o che non c'era niente da aggiungere: dopo una buona lettura
+  copiare non raddoppia niente (trovato dalla verifica su Drago Bianco: prima i passaggi finivano
+  anche negli ingredienti e 10 righe su 15 erano da togliere; deciso su delega della proprietaria,
+  20/12/2026, si può cambiare). Negli ingredienti le unità inglesi e rumene diventano le
   nostre, come nella lettura («2 tbsp» non deve tornare a essere 2 pezzi). Ogni pulsante si usa
-  una volta: un secondo tocco duplicherebbe le righe. Il testo copiato e salvato diventa parte della ricetta
+  una volta: un secondo tocco non aggiungerebbe niente di nuovo. Il testo copiato e salvato diventa parte della ricetta
   pubblica, come oggi gli ingredienti e i passaggi letti dalla didascalia
   (`publishInstructionsAllowed`, decisione della proprietaria del 18/12/2026); la didascalia
   intera resta, come prima, solo nella bozza e nella provenienza. La nota «la didascalia non

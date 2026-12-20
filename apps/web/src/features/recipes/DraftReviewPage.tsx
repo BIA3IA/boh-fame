@@ -1,5 +1,5 @@
 import type { CommitDraftResponse, ImportItem, RecipeDraft, RecipeInput } from "@boh/contracts";
-import { captionLines, detectLanguage, localizeIngredientLine } from "@boh/domain";
+import { captionLines, localizeIngredientLine, parseRecipeCaption } from "@boh/domain";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Play } from "lucide-react";
 import { type MutableRefObject, useRef, useState } from "react";
@@ -97,39 +97,53 @@ function VideoCard({ d, video, control }: { d: RecipeDraft; video: NonNullable<R
  * The whole caption, open, and two ways to bring it into the form when the
  * reading missed something (docs/decisions.md, «Didascalie TikTok»): its lines
  * are added after what the form has, never replacing it, and the person removes
- * what does not belong. Into the ingredients, English and Romanian units become
- * the app's own (as the reading does), so «2 tbsp» is not read as 2 pieces.
- * Each copy happens once: a second tap would only duplicate the lines.
+ * what does not belong. When the caption has its own «Ingredienti»/«Ingredients»
+ * or «Procedimento»/«Steps» heading only that part goes in; otherwise every
+ * line does. Lines the form already has are skipped, so copying after a good
+ * reading adds nothing twice. Into the ingredients, English and Romanian units
+ * become the app's own (as the reading does), so «2 tbsp» is not read as 2 pieces.
+ * Each copy happens once: a second tap would add nothing new.
  */
 function CaptionBox({ caption, control }: { caption: string; control: MutableRefObject<RecipeFormControl | null> }) {
   type Where = "ingredienti" | "passaggi";
-  const [copied, setCopied] = useState<Where[]>([]);
+  const [copied, setCopied] = useState<{ where: Where; added: number }[]>([]);
   const lines = captionLines(caption);
+  const parsed = parseRecipeCaption(caption);
   const copy = (where: Where) => {
-    if (where === "ingredienti") {
-      const language = detectLanguage(caption);
-      control.current?.appendIngredients(lines.map((l) => localizeIngredientLine(l, language)));
-    } else control.current?.appendSteps(lines);
-    setCopied((c) => [...c, where]);
+    const form = control.current;
+    if (!form) return;
+    const added =
+      where === "ingredienti"
+        ? form.appendIngredients(
+            parsed.hasIngredientHeading && parsed.ingredientLines.length
+              ? parsed.ingredientLines
+              : lines.map((l) => localizeIngredientLine(l, parsed.language)),
+          )
+        : form.appendSteps(parsed.hasStepHeading && parsed.steps.length ? parsed.steps.map((s) => s.text) : lines);
+    setCopied((c) => [...c, { where, added }]);
   };
+  const done = (where: Where) => copied.some((c) => c.where === where);
   const last = copied.at(-1);
+  const into = (where: Where) => (where === "ingredienti" ? "agli ingredienti" : "ai passaggi");
   return (
     <details className={styles.caption} open>
       <summary>Didascalia del video</summary>
       <p className={styles.captionText}>{caption}</p>
       {lines.length ? (
         <div className={styles.captionActions}>
-          <Button type="button" variant="secondary" disabled={copied.includes("ingredienti")} onClick={() => copy("ingredienti")}>
+          <Button type="button" variant="secondary" disabled={done("ingredienti")} onClick={() => copy("ingredienti")}>
             Copia negli ingredienti
           </Button>
-          <Button type="button" variant="secondary" disabled={copied.includes("passaggi")} onClick={() => copy("passaggi")}>
+          <Button type="button" variant="secondary" disabled={done("passaggi")} onClick={() => copy("passaggi")}>
             Copia nei passaggi
           </Button>
         </div>
       ) : null}
       <p className={f.hint} role="status">
         {last
-          ? `Didascalia aggiunta in fondo ${last === "ingredienti" ? "agli ingredienti" : "ai passaggi"}: togli le righe che non servono.`
+          ? last.added
+            ? `${last.added === 1 ? "Una riga aggiunta" : `${last.added} righe aggiunte`} in fondo ${into(last.where)}: togli quelle che non servono.`
+            : `Niente da aggiungere ${into(last.where)}: le righe della didascalia ci sono già.`
           : lines.length
             ? "Se nel modulo manca qualcosa, copia la didascalia dove serve e togli le righe in più."
             : ""}

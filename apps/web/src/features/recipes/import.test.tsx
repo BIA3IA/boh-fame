@@ -616,17 +616,38 @@ describe("/importazioni/:draftId for a TikTok video", () => {
     const ingredients = screen.getByLabelText("Ingredienti, uno per riga");
     expect(steps).toHaveValue("");
     await userEvent.click(screen.getByRole("button", { name: "Copia nei passaggi" }));
-    expect(steps).toHaveValue("Easy garlic pasta\n2 tbsp olive oil\n200g spaghetti\nBoil the pasta. Toss with the oil.");
-    expect(screen.getByText(/Didascalia aggiunta in fondo ai passaggi/)).toBeInTheDocument();
+    // The caption has its own headings: only the part under «Directions» goes into the steps.
+    expect(steps).toHaveValue("Boil the pasta. Toss with the oil.");
+    expect(screen.getByText(/Una riga aggiunta in fondo ai passaggi/)).toBeInTheDocument();
 
     // Once is enough: a second tap would only duplicate the lines.
     expect(screen.getByRole("button", { name: "Copia nei passaggi" })).toBeDisabled();
 
     await userEvent.click(screen.getByRole("button", { name: "Copia negli ingredienti" }));
-    // Into the ingredients the English units become the app's, as in the reading.
-    expect(ingredients).toHaveValue("Easy garlic pasta\n2 cucchiai di olive oil\n200g spaghetti\nBoil the pasta. Toss with the oil.");
-    expect(screen.getByText(/Didascalia aggiunta in fondo agli ingredienti/)).toBeInTheDocument();
+    // Only the part under «Ingredients», with the English units made the app's, as in the reading.
+    expect(ingredients).toHaveValue("2 cucchiai di olive oil\n200g spaghetti");
+    expect(screen.getByText(/2 righe aggiunte in fondo agli ingredienti/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copia negli ingredienti" })).toBeDisabled();
+  });
+
+  it("copies every line of a caption without headings, and none the form already has", async () => {
+    const caption = "Garlic pasta for 2\n200g spaghetti\n3 cloves garlic\nBoil the pasta, then toss with the garlic.";
+    const recipe = { ...(videoDraft.recipe as RecipeInput), ingredients: [], steps: [] };
+    const draft: RecipeDraft = { ...videoDraft, recipe, video: { ...videoDraft.video!, caption } };
+    renderAt(`/importazioni/${VIDEO_DRAFT}`, (url, method) => (url.endsWith(`/recipe-drafts/${VIDEO_DRAFT}`) && method === "GET" ? json(draft) : undefined));
+    expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 })).toBeInTheDocument();
+    const ingredients = screen.getByLabelText("Ingredienti, uno per riga");
+    await userEvent.type(ingredients, "200 g spaghetti");
+
+    await userEvent.click(screen.getByRole("button", { name: "Copia negli ingredienti" }));
+    // «200g spaghetti» is already there as «200 g spaghetti»: it is not added twice.
+    expect(ingredients).toHaveValue("200 g spaghetti\nGarlic pasta for 2\n3 spicchi di garlic\nBoil the pasta, then toss with the garlic.");
+    expect(screen.getByText(/3 righe aggiunte in fondo agli ingredienti/)).toBeInTheDocument();
+
+    const steps = screen.getByLabelText("Procedimento, un passaggio per riga");
+    await userEvent.type(steps, "Garlic pasta for 2{enter}200g spaghetti{enter}3 cloves garlic{enter}Boil the pasta, then toss with the garlic.");
+    await userEvent.click(screen.getByRole("button", { name: "Copia nei passaggi" }));
+    expect(screen.getByText("Niente da aggiungere ai passaggi: le righe della didascalia ci sono già.")).toBeInTheDocument();
   });
 
   it("offers no copy when the caption is only hashtags", async () => {
