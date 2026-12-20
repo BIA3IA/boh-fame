@@ -3375,6 +3375,140 @@ nella stessa casa, senza tempo reale, senza notifiche, senza conversazioni fuori
 Ogni passo dell'implementazione (`calendario.md` §14) aggiunge qui la sua voce, con gli scostamenti
 dal documento.
 
+## Quota di mai provate (20/12/2026, issue #39)
+
+Quarto cambio di comportamento del passo 4 di [algoritmi/consigli.md](algoritmi/consigli.md) §11:
+la decisione 8 del §12 e il §7. **Con un account, almeno una proposta su tre è una ricetta che
+non hai mai cucinato, finché ce ne sono.** Una su tre arrotondata per eccesso
+(`untriedQuota(count) = ceil(count / 3)`): 1 delle 3 carte di Sorprendimi, 3 delle 9 della home,
+3 delle 8 e 4 delle 12 idee della ruota, come nella tabella del §7.
+
+- **Dove**: `packages/domain/src/recommend/draw.ts` (`UntriedQuota`, `untriedQuota`, dentro
+  `drawOrder` e `seededDraw`); `pickSurprise` (Sorprendimi e la ruota), `picksForToday` (la home)
+  e `planWheelFill` la accendono quando c'è un profilo dei gusti, cioè un account. `neverCooked`
+  in `taste.ts` dice se una ricetta è mai provata.
+- **«Mai cucinata»** vuol dire: nessuna cottura dell'account per quella ricetta, in tutto lo
+  storico. Il profilo dei gusti legge solo le cotture degli ultimi 60 giorni e quelle più vecchie
+  con un giudizio, quindi una ricetta cucinata 90 giorni fa senza giudizio sembrerebbe nuova: per
+  questo l'API carica anche `loadTried` (`apps/api/src/recommend/load.ts`, un
+  `SELECT DISTINCT recipe_id` sulle cotture dell'account, senza limite di tempo, come dice
+  l'appendice A.5). Le tre route lo fanno con `loadTaste`. Nessuna migrazione: la query usa
+  l'indice `cooking_records_owner_cooked_idx`.
+- **Come sceglie**, uguale ovunque: si estrae la pagina come prima; se ha abbastanza mai provate
+  resta **identica**. Se no, le ultime scelte che non sono mai provate (le meno volute: scelte
+  dopo le altre) lasciano il posto alle mai provate che vengono prima nell'estrazione, con prima
+  una categoria che la pagina non ha; poi la pagina si rimette nell'ordine dell'estrazione, con la
+  varietà per categoria su tutta la pagina, quota compresa. Senza la varietà è esattamente
+  l'appendice A.3, passo 4 («`ceil(count / 3)` posti alle mai cucinate, il resto tra tutte,
+  poi l'ordine per chiave»): stesse ricette in pagina. La quota non tira numeri casuali suoi: gli
+  ospiti e le pagine che la rispettano già non cambiano. In Sorprendimi, però, una pagina cambiata
+  dalla quota cambia la cronologia, che entra nel seme delle pagine dopo: anche quelle cambiano.
+- **I filtri rigidi vincono sempre**: la quota pesca solo tra le sicure fresche (gruppo `propose`
+  di `gate`), dopo pronte, allergie, «non rifarei» e ruota già piena. Non porta mai avanti una
+  ricetta in coda (appena cucinata: è già provata per definizione) né una «da controllare»; se le
+  sicure non hanno mai provate, non c'è quota.
+- **Le pagine**:
+  - **Sorprendimi** (`POST /recipe-search` con `shuffle`): la quota lavora tra le fresche del giro.
+    Porta le mai provate all'inizio del giro (una per pagina finché il giro ne ha), ma non le
+    riporta in un giro che le ha già mostrate: in un giro ogni ricetta esce ancora una volta sola.
+    Quindi su un giro intero le mai provate sono le stesse di prima, solo prima. Nella pagina che
+    chiude un giro e apre il successivo la quota conta tutta la pagina, ma le ricette rimaste del
+    giro vecchio restano tutte: la quota usa solo i posti liberi. Con 4 carte, 3 rimaste già
+    provate e un posto libero, la pagina ha una mai provata sola. «Altre idee» e «Forse
+    vanno bene» non cambiano: sono ricerca (decisione 10).
+  - **Home** (`GET /recommendations/today`): almeno 3 su 9 tra la ricetta di oggi e le altre.
+    **La ricetta di oggi non cambia mai per la quota**: resta la prima estratta con i pesi al
+    quadrato, mai provata o no (§7), e conta per la quota se è mai provata. Con `limit=1` la home
+    è solo la ricetta di oggi, e la quota non c'entra.
+  - **Ruota** (`POST /wheel-fill`): la quota vale su quello che «Riempila» aggiunge, non sulle voci
+    già sulla ruota (che possono essere testo scritto a mano).
+  - **Stanze** e **calendario**: non ancora. Le stanze entrano con il passo «le stanze passano
+    dal motore», e con loro «mai provata» nei gruppi (mai cucinata da nessuno a tavola di cui
+    sappiamo qualcosa, §7); il calendario (#29) nascerà con la quota sulla settimana.
+- **La frase**: nessuna nuova. «Non l'hai mai provata» è la frase del fattore novità ×1,2 del
+  §5.7, che questa PR non aggiunge: la quota non spinge il peso, e la proprietà 10 del §10.2
+  vuole una frase solo quando il suo fattore ha spinto la ricetta. Arriverà con quel fattore.
+- *Deciso su delega della proprietaria, 20/12/2026, si può cambiare* (il documento non lo dice,
+  o lo dice per i gruppi):
+  - **«con un account»** basta: la quota vale anche per un account che ha cucinato ma non ha mai
+    dato un giudizio né salvato un preferito. «Con dati» (§6, decisione 14) parla dei gusti, e
+    l'appendice A.3 lo usa per i gruppi; «mai provata» parla delle cotture. Un account che non ha
+    mai cucinato niente ha tutto mai provato, e la quota è già piena;
+  - **anche per pagine da una o due**, una mai provata (una su tre arrotondata per eccesso):
+    «Riempila» con un solo posto libero sulla ruota propone una mai provata, se ce n'è una tra le
+    sicure. La home da una sola è l'eccezione detta sopra;
+  - **in Sorprendimi la quota resta dentro il giro**, come detto sopra, invece di riportare una
+    mai provata già vista in questo giro: «ogni ricetta esce una volta per giro» (§7) è una regola
+    che la pagina mostra, la quota no;
+  - **chi lascia il posto** sono le ultime scelte, e **chi entra** le prime mai provate
+    dell'estrazione, con prima una categoria nuova; una pagina che rispetta già la quota non
+    cambia, così le fotografie e la home di chi ha poca storia restano quelle di prima;
+  - **una ricetta salvata tra i preferiti ma mai cucinata** è mai provata;
+  - **una ricetta cucinata in una versione precedente** è provata: conta la ricetta, non la
+    versione; una ricetta cancellata dopo la cottura non conta (non si può proporre).
+- **Da sapere**: con poche mai provate rimaste, sono quasi sempre le stesse a occupare i posti
+  della quota: a chi ha cucinato 76 ricette su 80, la home ne mostra 3 delle 4 rimaste ogni giorno,
+  e così ogni «Riempila» da 8. È la quota che fa il suo lavoro («finché ce ne sono»); se diventa
+  ripetitivo, si può decidere di limitarla, per esempio a una sola mai provata quando sono meno di
+  una pagina.
+- **Misure** (nessuna simulazione nel repository: §10.1 e `simulate.ts` non ci sono ancora). Un
+  conto a parte, non nel repository: 40 persone sintetiche per riga, catalogo sintetico di 80
+  ricette (7 categorie, una su dieci «da controllare»), storia a caso con la quota di mai provate
+  della prima colonna; 30 pagine di Sorprendimi di fila, 30 giorni di home, 15 «Riempila» da 8 e
+  da 12. «Pagine con la quota»: pagine con almeno `min(ceil(n/3), mai provate disponibili)` mai
+  provate (in Sorprendimi le disponibili sono quelle fresche del giro). Prima → dopo:
+
+  | Mai provate nel catalogo | Pagina | Pagine con la quota | Carte mai provate |
+  | --- | --- | --- | --- |
+  | 50% | Sorprendimi (3) | 90,0% → 100% | 49,9% → 50,8% |
+  | 50% | Home (9) | 86,6% → 100% | 46,3% → 48,2% |
+  | 50% | Ruota (8) | 81,8% → 100% | 47,1% → 50,0% |
+  | 50% | Ruota (12) | 88,7% → 100% | 47,2% → 48,4% |
+  | 20% | Sorprendimi (3) | 53,8% → 100% | 20,3% → 23,8% |
+  | 20% | Home (9) | 18,8% → 100% | 17,5% → 34,1% |
+  | 20% | Ruota (8) | 14,0% → 100% | 17,2% → 38,1% |
+  | 20% | Ruota (12) | 13,5% → 100% | 17,5% → 33,7% |
+  | 5% | Sorprendimi (3) | 35,6% → 100% | 5,2% → 8,3% |
+  | 5% | Home (9) | 2,8% → 100% | 4,6% → 28,3% |
+  | 5% | Ruota (8) | 3,0% → 100% | 5,3% → 31,9% |
+  | 5% | Ruota (12) | 4,5% → 100% | 5,1% → 25,4% |
+
+  In Sorprendimi le carte mai provate crescono poco: su un giro intero ogni ricetta esce una volta,
+  con o senza quota, e la quota le anticipa soltanto (la crescita è l'inizio dei giri, che le 30
+  pagine contano più della fine).
+- **Test**: `recommend/untried.test.ts` (la quota in `drawOrder`, nei giri di Sorprendimi, nella
+  coda; quattro proprietà su 2.000 casi a caso ciascuna: la quota tiene, nessun filtro rigido si
+  rompe, nessuna ricetta «non rifarei» torna, la ricetta di oggi non cambia, una pagina che
+  rispettava già la quota è identica, in Sorprendimi anche la pagina che chiude un giro, stesse
+  pagine di home, ruota e Sorprendimi con le ricette in un altro ordine) e
+  `apps/api/test/untried-quota.test.ts` (le tre route con un account che ha cucinato tutto tranne
+  due ricette tre mesi fa, senza giudizio: senza `loadTried` falliscono). La copia di Sorprendimi
+  in `apps/api/test/recommend-photo.test.ts` passa ora la quota come la route. In
+  `wheel-fill.test.ts` la prova «favours what was liked» confronta ora due ricette già cucinate:
+  con una sola idea da aggiungere la quota sceglieva sempre la preferita mai cucinata.
+- **Fotografie** (`recommend/golden.test.ts`). Home e ruota: **nessuna riga cambia**, perché con
+  la storia delle fotografie (circa due ricette su tre mai cucinate) ogni loro pagina aveva già
+  abbastanza mai provate. Sorprendimi ora passa la quota come la route; cambiano solo righe
+  «account»:
+  - 10 ricette, `account #13` e `#14`: la pagina 13 (inizio di un giro nuovo) non aveva mai
+    provate, `r010-3` lascia il posto a `r030-9`; la 14 cambia di conseguenza (la cronologia
+    entra nel seme), con le stesse tre ricette in un altro ordine;
+  - 36 ricette, `account #3`–`#14`: la pagina 3 (`r000-0 r010-3 r016-25`, tutte cucinate) diventa
+    `r000-0 r010-3 r023-17`; dalla 4 in poi le pagine cambiano perché cambia la cronologia. Le
+    pagine senza mai provate passano da 1 a 0 su 14, le carte mai provate da 28 a 30 su 42;
+  - a pranzo, 36 ricette, giovedì e sabato, `account #3`–`#5`: la stessa pagina 3 di prima, poi
+    la cronologia. Il giovedì `r016-25` diceva «Veloce per un pranzo in settimana», e
+    `r023-17` dice «Tra i tuoi preferiti»;
+  - 80 ricette: nessuna riga cambia.
+  - **Nuove**: «the untried quota», 36 e 80 ricette, un account che ha cucinato tutto tranne una
+    ricetta su sei (otto pagine di Sorprendimi, tre home, ruota da 8 e da 12), con il numero di
+    mai provate in ogni riga. Senza la quota quelle righe avrebbero: home 0, 0, 0 mai provate con
+    36 ricette (con la quota 2, 2, 2: tutte quelle disponibili) e 2, 0, 0 con 80 (con la quota 3,
+    3, 3); ruota 0 e 0 con 36 (con la quota 1 e 1: l'altra è esclusa per le allergie; la home delle fotografie non filtra le
+    allergie, come le altre righe della home), 1 e 2 con 80 (con
+    la quota 3 e 4); Sorprendimi, nelle prime pagine del giro, 0 0 1 1 con 36 e 0 0 1 0 0 0 con 80
+    (con la quota 1 1 e poi nessuna rimasta, e 1 in ognuna delle prime sei).
+
 ## Codice a barre, il lettore (20/12/2026, issue #42)
 
 Il lettore nel browser e il campo a mano di [`algoritmi/codice-a-barre.md`](algoritmi/codice-a-barre.md)

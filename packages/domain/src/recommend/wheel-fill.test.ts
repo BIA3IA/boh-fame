@@ -71,11 +71,13 @@ describe("planWheelFill (Sorprendimi's recommender on the wheel)", () => {
     expect(out.find((p) => p.candidate.id === "liked")!.reason).toBe("Ti era piaciuta");
     expect(out.find((p) => p.candidate.id === "saved")!.reason).toBe("Tra i tuoi preferiti");
     expect(out.find((p) => p.candidate.id === "plain")!.reason).toBeNull();
-    // Over many seeds a liked recipe is drawn first far more often than a plain one.
+    // Over many seeds a liked recipe is drawn first far more often than a plain one. Both cooked
+    // before, so the untried quota (one place of one: «saved») stays out of the comparison.
+    const tried = tasteProfile([cooked("liked", 20, "again"), cooked("plain", 30)], [], NOW);
     let liked = 0;
     let plain = 0;
     for (let i = 0; i < 400; i++) {
-      const first = planWheelFill(pool, 1, `seed-${i}`, { taste, meal })[0]!.candidate.id;
+      const first = planWheelFill([cand("liked"), cand("plain")], 1, `seed-${i}`, { taste: tried, meal })[0]!.candidate.id;
       if (first === "liked") liked++;
       if (first === "plain") plain++;
     }
