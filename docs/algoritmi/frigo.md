@@ -564,6 +564,8 @@ Cosa ci dice:
    avevi?» arrivano con i passi 3 e 4.*
 3. **Da tenere sempre e «Da ricomprare» dai fatti**: finito, buttato, sotto soglia. La lista
    successiva li propone (#30).
+   *Fatto il 20/12/2026: `docs/decisions.md`, «Frigo, passo 3». «Prima ne avevi?» arriva con il
+   passo 5, «Ce l'ho ancora» con il 6.*
 4. **Luogo, «aperto il», date proposte**: servono le durate del catalogo (`alimenti.md`, #38).
 5. **Il ritmo e la simulazione**, insieme. «Sta finendo» per stima e le domande «in bilico»
    (§7.2, il primo caso) si accendono solo quando la simulazione raggiunge gli obiettivi del §9.2.
@@ -892,9 +894,9 @@ la trasforma in confezioni.
 
 | Rotta | Cosa fa |
 |---|---|
-| `PUT /pantries/:id/staples/:ingredientId` | `{ threshold: Quantity \| null, expectedVersion? }`: segna da tenere sempre, con o senza soglia |
-| `DELETE /pantries/:id/staples/:ingredientId` | toglie il segno |
-| `GET /pantries/:id/outlook` | `{ restock: [...], runningLow: [...], expiring: [...] }`, ognuno con alimento, motivo, fiducia, quantità proposta e date |
+| `PUT /pantries/:id/staples/:ingredientId` | `{ threshold: Quantity \| null, expectedVersion? }`: segna da tenere sempre, con o senza soglia. Fatto al passo 3, risponde con l'outlook |
+| `DELETE /pantries/:id/staples/:ingredientId` | toglie il segno (idempotente, 204). Fatto al passo 3 |
+| `GET /pantries/:id/outlook` | `{ restock: [...], runningLow: [...], expiring: [...] }`, ognuno con alimento, motivo, fiducia, quantità proposta e date. Al passo 3 risponde `{ pantryId, staples, restock }`, solo dai fatti; `runningLow` ed `expiring` arrivano con i passi 4 e 5 |
 | `POST /pantries/:id/expiry-suggestions` | A.3 |
 | `POST /shopping-lists/:id/purchases` | «Aggiungi gli acquisti alla dispensa». Blocca la lista (`FOR UPDATE`), prende le righe scelte con `added_to_pantry_at` vuoto (di default quelle spuntate), scrive un evento `purchase` sulla dispensa scelta (una che la lista può usare) e segna le righe nella stessa transazione. `operationId` = `list:<listId>:<operationId del browser>`. Due persone che premono insieme: la seconda trova le righe già segnate e non aggiunge niente. Fatto al passo 2 |
 

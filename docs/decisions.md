@@ -3377,3 +3377,69 @@ cambiare**.
 - **Se il deploy torna indietro** (`frigo.md` A.7): la release precedente non legge le colonne
   nuove, quindi non mostra «in dispensa» e il pulsante non c'è; le righe già entrate restano
   segnate nel database e ricompaiono quando torna questa release.
+
+## Frigo, passo 3: «Da tenere sempre» e «Da ricomprare» (20/12/2026, issue #30 e #41)
+
+Il terzo passo del §10 di `docs/algoritmi/frigo.md` (§5.5, §8.2, §8.3, A.1, A.6): segni le cose
+che non devono mancare, la dispensa dice quali ricomprare **solo dai fatti** (finito, buttato,
+sotto soglia) e la lista nuova le propone. Niente ritmo, simulazione o «sta finendo» per stima
+(passo 5), niente notifiche (spec §3.2). La proprietaria ha delegato le scelte aperte; ognuna è
+**decisa su delega della proprietaria, 20/12/2026, si può cambiare**.
+
+- **I motivi sono quattro.** «Finito» e «Buttato» quando tutti i lotti dell'alimento sono finiti
+  (vale l'ultimo evento tra i lotti; finito anche quando l'ha esaurito una ricetta o una
+  correzione); **«Non è in dispensa»** quando non ce n'è nessun lotto, nemmeno finito: è nuovo
+  rispetto al §5.5, ma chi segna «olio» in una dispensa vuota se lo aspetta in lista; «sotto
+  soglia» quando quello che la dispensa registra è sotto la soglia.
+- **Lo sconosciuto non è un motivo.** Un lotto «c'è, non so quanto» o «da controllare» tiene
+  l'alimento fuori, anche con una soglia: niente diventa zero (§3, decisione 5). Con unità che non
+  si confrontano (un lotto in pezzi e uno in grammi) è lo stesso.
+- **Un lotto scaduto conta finché non è «Buttato»** (§6.3): la data stampata non dice che è finito.
+- **La soglia si scrive nella dimensione dell'alimento** (`baseDimension`: grammi o chili per la
+  farina, millilitri o litri per il latte, pezzi per le uova); un'altra risponde 422 con la frase
+  giusta. Si confronta solo nella stessa dimensione, senza le conversioni del catalogo. È
+  facoltativa: senza soglia l'alimento torna solo quando è finito, buttato o assente. La stessa
+  soglia scritta in un'altra unità (1 l e 1000 ml) non è un cambiamento.
+- **Quanto proporre.** Una confezione dell'ultimo acquisto in questa dispensa (la confezione
+  dell'evento, se no la quantità), o quello che manca alla soglia se è di più; senza acquisti, la
+  soglia; senza nemmeno quella, «non so quanto» (`null`, mai zero). Si leggono gli ultimi 300
+  acquisti della dispensa.
+- **Le righe della lista hanno un'origine nuova, `restock`**, con lo stesso contenuto di una riga
+  di ricetta (nome, reparto, quanto) ma senza ricette e **senza prodotto né prezzo**: il totale le
+  conta tra le righe senza prezzo, come una riga di cui non conosciamo il prezzo. Il prezzo dal
+  negozio scelto arriva quando il motore dei costi le saprà prezzare; fino ad allora è scritto, non
+  inventato. Il motivo resta nella riga (`shopping_items.restock`): «da ricomprare · è finito»,
+  «· ne risultavano 200 g, soglia 500 g».
+- **Le aggiunge la lista nuova, una volta.** Alla creazione, di default sì: la casella «Aggiungi
+  anche da ricomprare: …» sotto «Crea la lista» le nomina e si può togliere (`restock: false`). Il
+  ricalcolo (dosi, negozio, dispensa) non le aggiunge e non le toglie; si tolgono con «Togli dalla
+  lista». Le liste delle stanze non ne hanno (§10.5 della spec: la spesa del gruppo è un'altra
+  cosa), e una lista senza dispensa nemmeno.
+- **Una cosa già in lista non si ripropone.** Se una lista attiva che vedi, con la stessa
+  dispensa, ha già la riga da ricomprare ancora da comprare, la dispensa dice «già nella lista
+  «Spesa di sabato»» con il link, e la lista nuova non la ripete. Una riga da ricomprare e una di
+  ricetta per lo stesso alimento restano tutte e due: dicono cose diverse, e unirle cambierebbe la
+  riga di ricetta, che il ricalcolo riscrive.
+- **L'acquisto dice da dove viene.** «Aggiungi gli acquisti alla dispensa» accetta le righe da
+  ricomprare come quelle di ricetta e scrive `fromRestock: "fact"` nell'evento (A.2, A.4).
+  **«Prima ne avevi?»** (A.4) aspetta il passo 5: il ritmo è l'unico a leggerlo, e il «tutto
+  finito» di oggi c'è già (A.2). **«Ce l'ho ancora»** aspetta il passo 6, con le domande: intanto
+  si corregge il lotto o si toglie il segno.
+- **Le cose da tenere sempre sono un'impostazione, non un evento**, e sono della dispensa: in una
+  dispensa di casa le vede e le cambia ogni membro (§8.3, `condivisione.md`). Chi esce dalla casa
+  riceve 404. Un alimento privato di un altro membro non si vede, come altrove. Dopo una fusione
+  di alimenti (`alimenti.md`) le righe si leggono come l'alimento che resta, una volta sola; un
+  segno nuovo sposta la riga vecchia sull'alimento giusto, e «Togli» toglie anche le righe fuse.
+  Il cambio di soglia usa la versione: due persone che la cambiano insieme, la seconda riceve 409
+  e la pagina ricarica.
+- **Dove si vede.** In Dispensa, «Da ricomprare» in cima (solo se c'è qualcosa), con il motivo,
+  quanto comprare e la lista in cui è già; «Da tenere sempre» in fondo, sopra le impostazioni, con
+  la ricerca degli alimenti e le basi in un tocco; sul lotto, «da tenere sempre». Niente lista
+  «solo da ricomprare» dalla dispensa per ora: una lista nasce dalle ricette.
+- **Se il deploy torna indietro** (A.7): la migrazione `0019_rebuy` aggiunge solo una tabella, una
+  colonna facoltativa e un valore dell'enum `item_origin`, usato solo da righe nuove. La release
+  precedente non legge la tabella né la colonna. Mentre gira, però, il suo ricalcolo tratta le
+  righe da ricomprare come righe di ricetta che le ricette non chiedono più, e le toglie (o le
+  mette da parte, se spuntate); «Aggiungi gli acquisti alla dispensa» le rifiuta (422, come le
+  righe a mano), e si aggiungono a mano. Le cose da tenere sempre restano e ricompaiono con questa
+  release.

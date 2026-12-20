@@ -22,7 +22,7 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | M5 | Stanze di gruppo, voti e ruota della fortuna | **Fatto** |
 | M6 | Prima fonte prezzi reale, deploy su VPS, backup | **Fatto, variante «prezzi manuali»**: deploy, backup, limiti, pulizia e comandi operatore pronti; Open Prices collegata ma non attiva (dati insufficienti nelle zone pilota) |
 | R2 · Case | Case condivise (#43, `docs/algoritmi/condivisione.md`): membri, inviti, dispense e liste di casa | **Fatto** (senza calendario): modello, API e interfaccia (pagina Casa, inviti, «Mie · Casa …», lista di casa con spunte e coda senza rete); il calendario è #29 |
-| R2 · Frigo | Il frigo che si svuota (#41, `docs/algoritmi/frigo.md`) | **Passi 1 e 2 di 7**: «Finito», «Buttato» e la correzione come fatti registrati, con i tocchi sul lotto (#33); «Aggiungi gli acquisti alla dispensa» dalla lista, con le confezioni vere (#30, #4). Dal passo 3 («Da tenere sempre» e «Da ricomprare») in poi, da fare |
+| R2 · Frigo | Il frigo che si svuota (#41, `docs/algoritmi/frigo.md`) | **Passi 1–3 di 7**: «Finito», «Buttato» e la correzione come fatti registrati, con i tocchi sul lotto (#33); «Aggiungi gli acquisti alla dispensa» dalla lista, con le confezioni vere (#30, #4); «Da tenere sempre» e «Da ricomprare» dai fatti (finito, buttato, sotto soglia), che la lista nuova propone (#30). Dal passo 4 (luogo, «aperto il», date proposte) in poi, da fare |
 
 Cosa funziona oggi (M0–M6):
 
@@ -47,6 +47,9 @@ Cosa funziona oggi (M0–M6):
   che non si cancella e si applica una volta sola (`docs/algoritmi/frigo.md` §4).
   Eventi di inventario idempotenti (acquisto/consumo) via API; un acquisto senza quantità diventa
   «c'è, non so quanto», con una data diventa una scorta a sé.
+  «Da tenere sempre» (con una soglia facoltativa, anche per tutta la casa) e «Da ricomprare»
+  dai fatti: finito, buttato, non c'è o sotto soglia, mai per stima; una cosa «non so quanto»
+  non diventa da ricomprare (`docs/algoritmi/frigo.md` §5.5).
 - **Negozi**: ricerca, negozio in uso ricordato nel browser, negozi tuoi privati, prezzi inseriti
   a mano (prodotto, confezione, prezzo, data, disponibilità) validi solo per quel negozio.
   **Negozi vicini** (con un account): supermercati e alimentari da OpenStreetMap intorno alla tua
@@ -126,8 +129,9 @@ Cosa funziona oggi (M0–M6):
   dispensa le confezioni intere prese (quantità correggibili, vuoto vuol dire «non so quanto»,
   scadenza facoltativa), una volta sola per riga anche in una lista di casa. Cambiare ricette,
   dosi, negozio o dispensa mostra prima un'anteprima del server, poi la applica una volta sola
-  (le righe prese e quelle a mano restano, con «da integrare» e «già acquistato, non più
-  necessario»).
+  (le righe prese, quelle a mano e quelle da ricomprare restano, con «da integrare» e «già
+  acquistato, non più necessario»). Una lista nuova propone anche quello che la dispensa dice da
+  ricomprare, una volta sola, con il motivo e senza prezzo finché il motore non lo sa calcolare.
 - **Modalità cucina** (`/cucina/:id`): un passaggio alla volta con indice e frecce della
   tastiera, timer per le durate scritte nei passaggi o inserite a mano (istante di fine, ripresi
   dopo cambio scheda o ricarica, segnale sonoro dopo un tocco e sempre visivo), schermo sempre
