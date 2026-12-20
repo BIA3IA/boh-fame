@@ -128,7 +128,7 @@ export class TranscriberService {
       }
     }
     for (const name of await readdir(this.options.workDir).catch(() => [] as string[])) {
-      const id = name.replace(/\.(?:wav|video)$/, "");
+      const id = name.replace(/\.(?:wav|video|json)$/, "");
       if (this.waiting.has(id) || this.transcribing === id) continue;
       const path = join(this.options.workDir, name);
       const info = await stat(path).catch(() => null);
@@ -274,11 +274,11 @@ export class TranscriberService {
     const started = this.now();
     let keep = false;
     try {
-      const text = await transcribe(this.options.tools, file, this.limits.transcribeTimeoutMs, hangUp.signal);
+      const { text, language } = await transcribe(this.options.tools, file, this.limits.transcribeTimeoutMs, hangUp.signal);
       const ms = this.now() - started;
       const audioSeconds = Math.round(wavSeconds(info.size) * 10) / 10;
-      this.options.log?.info("transcriber_done", { audioId: id, audioSeconds, chars: text.length, ms });
-      return { text, audioSeconds, engine: "whisper.cpp", engineVersion: this.options.engineVersion, model: this.options.modelName, ms };
+      this.options.log?.info("transcriber_done", { audioId: id, audioSeconds, chars: text.length, language, ms });
+      return { text, language, audioSeconds, engine: "whisper.cpp", engineVersion: this.options.engineVersion, model: this.options.modelName, ms };
     } catch (err) {
       if (err instanceof ToolError && err.reason === "aborted") {
         // The app went away (restart, deploy): the job will ask again.

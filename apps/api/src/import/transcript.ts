@@ -7,7 +7,7 @@ import type { Config } from "../config.ts";
 import { notFound } from "../http/errors.ts";
 import type { JobHandler, JobOutcome, JobRow } from "../jobs/worker.ts";
 import type { Logger } from "../log.ts";
-import { TIKTOK_SOURCE_KEY } from "./tiktok.ts";
+import { TIKTOK_SOURCE_KEY, untranslatedNote } from "./tiktok.ts";
 import { TranscriberError, type TranscriberClient } from "./transcriber-client.ts";
 
 /**
@@ -29,6 +29,8 @@ const Stored = z.object({
   videoSeconds: z.number().nullable().default(null),
   uploadedAt: z.string(),
   text: z.string().nullable().default(null),
+  /** The language whisper detected; null before the change of 20/12/2026 or when it did not say. */
+  language: z.string().nullable().default(null),
   message: z.string().nullable().default(null),
   engine: z.object({ name: z.string(), version: z.string(), model: z.string(), audioSeconds: z.number() }).nullable().default(null),
   filled: z.array(z.enum(["yield", "times", "ingredients", "steps", "description"])).default([]),
@@ -166,6 +168,8 @@ export function mergeAnnotations(
   resolutions: Record<string, FieldResolution>,
   notes: ReviewNote[],
   merge: { filled: TranscriptField[]; conflicts: { name: string; caption: string; heard: string }[]; numbersUsed: boolean },
+  /** What whisper detected: a video not in Italian says that the words need translating. */
+  language: string | null = null,
 ): { resolutions: Record<string, FieldResolution>; notes: ReviewNote[] } {
   const next = { ...resolutions };
   const noteField = (f: TranscriptField): ReviewNote["field"] => (f === "description" ? "steps" : f);
@@ -181,6 +185,7 @@ export function mergeAnnotations(
       message: `Sentito nel video: ${merge.filled.map((f) => FIELD_LABELS[f]).join(", ")}.${merge.numbersUsed ? " Controlla ogni dose e ogni tempo: l'ascolto può sbagliare un numero." : ""}`,
     });
   }
+  if (language && language !== "it") added.push(untranslatedNote(language, "video"));
   for (const c of merge.conflicts) {
     added.push({ field: "ingredients", level: "warning", message: `${c.name}: nella didascalia «${c.caption}», nel video dice «${c.heard}». Resta la didascalia; correggila se serve.` });
   }
@@ -258,11 +263,12 @@ export function transcribeJobHandler(deps: TranscribeJobDeps): JobHandler {
         status: "ready",
         audioId: null,
         text,
+        language: result.language,
         message: null,
         engine: { name: result.engine, version: result.engineVersion, model: result.model, audioSeconds: result.audioSeconds },
       });
       // Only sizes and durations in the logs, never the words (decision 10).
-      deps.log?.info("transcript_ready", { draftId, chars: text.length, audioSeconds: result.audioSeconds, ms: result.ms });
+      deps.log?.info("transcript_ready", { draftId, chars: text.length, language: result.language, audioSeconds: result.audioSeconds, ms: result.ms });
       return { kind: "done" };
     },
     async onExhausted(job: JobRow) {

@@ -108,6 +108,9 @@ Cosa funziona oggi (M0–M6):
   «Condividi»). Leggiamo solo la risposta pubblica oEmbed (didascalia e autore), mai il video,
   e ne facciamo una bozza dalla didascalia; la ricetta salvata è pubblica e mostra «Da TikTok ·
   @autore · video originale». Se la didascalia non ha gli ingredienti la bozza lo dice e tiene il link.
+  La didascalia si legge anche su una riga sola e in inglese o rumeno (i nomi restano da tradurre),
+  si vede sempre intera in revisione e si copia nel modulo con «Copia negli ingredienti» o «Copia
+  nei passaggi».
   Se la ricetta è detta a voce, nella revisione si può aggiungere il video salvato dal telefono
   («La ricetta è detta nel video?»): lo ascolta whisper.cpp sulla macchina, e dopo «È questo
   video?» le parole riempiono i campi che la didascalia lascia vuoti. Spento per ora
@@ -289,7 +292,8 @@ L'import TikTok non ha bisogno di configurazione: è nel registro delle fonti
 lettura euristica della didascalia, senza AI.
 
 Se vuoi che le didascalie scritte in prosa (senza elenco di ingredienti) vengano lette da
-Claude, servono **due** passi, entrambi espliciti:
+Claude, e quelle in inglese o rumeno tradotte in italiano, servono **due** passi, entrambi
+espliciti:
 
 1. Imposta la chiave API di Anthropic nell'ambiente dell'API: `ANTHROPIC_API_KEY=...` (dalla
    [Console Anthropic](https://console.anthropic.com/), segreto: mai nel repository).

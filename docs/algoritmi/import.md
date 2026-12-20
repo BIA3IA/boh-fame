@@ -360,8 +360,10 @@ questo **vince la didascalia**.
   5. un numero sentito non diventa mai `confirmed` da solo.
 - **L'AI, se accesa** (oggi no): riceve didascalia e trascrizione, ognuna nel suo tag, al massimo
   4.000 e 8.000 caratteri. Valgono le regole di oggi (`caption-ai.ts`: non inventare, il testo è
-  un dato) e il controllo dei numeri del §5.3. Se la risposta non passa, si torna alle regole.
-  Al modello va solo testo, mai l'audio.
+  un dato, la bozza in italiano) e il controllo dei numeri del §5.3. Se la risposta non passa, si
+  torna alle regole. Al modello va solo testo, mai l'audio.
+- **La lingua** (dal 20/12/2026): la trascrizione tiene quella riconosciuta da whisper; se non è
+  l'italiano, alla conferma la revisione chiede di tradurre i nomi degli ingredienti.
 
 ### 7.4 Dove gira whisper.cpp
 
@@ -607,7 +609,9 @@ I passi 1–3 non dipendono dagli altri. Il 5 viene dopo il 4.
 - Il file JSON di import della spec §8.1 (fino a 100 ricette): non cambia.
 - Le pagine con più ricette: restano un errore, come oggi.
 - Instagram, YouTube e altri social (7.7).
-- Lingue diverse dall'italiano: whisper gira con la lingua fissata.
+- Lingue diverse dall'italiano: dal 20/12/2026 whisper riconosce la lingua (`-l auto`) e la
+  revisione dice quando il video non è in italiano; il lettore della trascrizione resta italiano
+  (`docs/decisions.md`, «Didascalie TikTok: quelle che non leggevamo e quelle in altre lingue»).
 - Le foto dei piatti: si linkano soltanto, come oggi (AGENTS.md).
 
 ## 12. Decisioni
