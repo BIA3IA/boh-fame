@@ -24,7 +24,7 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | R2 · Case | Case condivise (#43, `docs/algoritmi/condivisione.md`): membri, inviti, dispense e liste di casa | **Fatto**: modello, API e interfaccia (pagina Casa, inviti, «Mie · Casa …», lista di casa con spunte e coda senza rete); il calendario di casa e le ricette condivise con la casa sono arrivati con #29 |
 | R2 · Alimenti | Il catalogo degli alimenti (#38, `docs/algoritmi/alimenti.md`) | **Passi 1–7 di 9**: colonne, letture, reparti, unità, corpus, abbinatore e catalogo di 461 alimenti con famiglie, plurali e conversioni. Da fare il job che rilegge le righe salvate (8) e la coda dell'operatrice (9) |
 | R2 · Codice a barre | Leggere i codici a barre (#42, `docs/algoritmi/codice-a-barre.md`) | **Passo 1 e lettore del passo 5, di 8**: `parseBarcode`; in dispensa «Aggiungi con il codice» legge il codice dalla fotocamera (lettore del browser o libreria WebAssembly dal nostro sito) o scritto a mano, e lo controlla. Dal codice al prodotto e all'alimento (passi 2–4), lotto con codice, spunta in lista e accensione: da fare |
-| R2 · Frigo | Il frigo che si svuota (#41, `docs/algoritmi/frigo.md`) | **Passi 1 e 2 di 7**: «Finito», «Buttato» e la correzione come fatti registrati, con i tocchi sul lotto (#33); «Aggiungi gli acquisti alla dispensa» dalla lista, con le confezioni vere (#30, #4). Dal passo 3 («Da tenere sempre» e «Da ricomprare») in poi, da fare |
+| R2 · Frigo | Il frigo che si svuota (#41, `docs/algoritmi/frigo.md`) | **Passi 1–3 di 7**: «Finito», «Buttato» e la correzione come fatti registrati, con i tocchi sul lotto (#33); «Aggiungi gli acquisti alla dispensa» dalla lista, con le confezioni vere (#30, #4); «Da tenere sempre» e «Da ricomprare» dai fatti (finito, buttato, sotto soglia), che la lista nuova propone (#30). Dal passo 4 (luogo, «aperto il», date proposte) in poi, da fare |
 | R2 · Calendario | Calendario personale e di casa, «Riempi i giorni vuoti», commenti, spesa della settimana (#29, `docs/algoritmi/calendario.md`) | **Passi 1–3 di 10**: il calendario personale (voci ricetta e libere, persone, nota, sposta, scambia, copia, elimina con «Annulla»; pagina «Boh, calendario» per telefono e desktop), quello di casa (selettore «Mie · Casa …», pasti di casa in sola lettura in «Mie», aggiornamento ogni 15 s con ETag, «Condividi con la casa» per le ricette private) e «A tavola» (chi c'è, «Non ci sono», ospiti con le loro esigenze, persone che seguono la tavola, l'avviso «Qualcuno a tavola non può mangiarla» con la regola delle due persone). Dal passo 4 (i commenti) in poi, da fare |
 
 Cosa funziona oggi (M0–M6):
@@ -51,6 +51,9 @@ Cosa funziona oggi (M0–M6):
   che non si cancella e si applica una volta sola (`docs/algoritmi/frigo.md` §4).
   Eventi di inventario idempotenti (acquisto/consumo) via API; un acquisto senza quantità diventa
   «c'è, non so quanto», con una data diventa una scorta a sé.
+  «Da tenere sempre» (con una soglia facoltativa, anche per tutta la casa) e «Da ricomprare»
+  dai fatti: finito, buttato, non c'è o sotto soglia, mai per stima; una cosa «non so quanto»
+  non diventa da ricomprare (`docs/algoritmi/frigo.md` §5.5).
   «Aggiungi con il codice» legge un codice a barre con la fotocamera o scritto a mano e ne
   controlla l'ultima cifra; per ora l'ingrediente lo scegli tu (`docs/algoritmi/codice-a-barre.md`).
 - **Negozi**: ricerca, negozio in uso ricordato nel browser, negozi tuoi privati, prezzi inseriti
@@ -136,8 +139,9 @@ Cosa funziona oggi (M0–M6):
   dispensa le confezioni intere prese (quantità correggibili, vuoto vuol dire «non so quanto»,
   scadenza facoltativa), una volta sola per riga anche in una lista di casa. Cambiare ricette,
   dosi, negozio o dispensa mostra prima un'anteprima del server, poi la applica una volta sola
-  (le righe prese e quelle a mano restano, con «da integrare» e «già acquistato, non più
-  necessario»).
+  (le righe prese, quelle a mano e quelle da ricomprare restano, con «da integrare» e «già
+  acquistato, non più necessario»). Una lista nuova propone anche quello che la dispensa dice da
+  ricomprare, una volta sola, con il motivo e senza prezzo finché il motore non lo sa calcolare.
 - **Modalità cucina** (`/cucina/:id`): un passaggio alla volta con indice e frecce della
   tastiera, timer per le durate scritte nei passaggi o inserite a mano (istante di fine, ripresi
   dopo cambio scheda o ricarica, segnale sonoro dopo un tocco e sempre visivo), schermo sempre
@@ -160,7 +164,10 @@ Cosa funziona oggi (M0–M6):
   ingresso con un nome e senza account, vincoli scritti per quella stanza (dieta, ingredienti da
   evitare) visti dagli altri solo in forma aggregata, condivisione esplicita di ingredienti della
   propria dispensa e di ricette private. L'host sceglie da 3 a 12 ricette adatte a tutti (con
-  prezzi del negozio della stanza e budget), ognuno vota Sì/Forse/No, il server calcola accordo
+  prezzi del negozio della stanza e budget), proposte dallo stesso motore di Sorprendimi e della
+  home: feste, stagione, varietà e, per chi accende «Usa i miei gusti per i suggerimenti» con un
+  account, i gusti di tutti («non dispiace a nessuno», un «non rifarei» toglie la ricetta). Ognuno
+  vota Sì/Forse/No, il server calcola accordo
   unanime, compromesso o indecisione, e l'host conferma la scelta con il prezzo ricontrollato.
   Lista della spesa condivisa: tutti spuntano, aggiungono righe e note; chiunque può copiarla tra
   le proprie liste. Aggiornamento automatico ogni pochi secondi, in pausa con la scheda nascosta.

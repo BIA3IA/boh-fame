@@ -13,6 +13,7 @@ import { qtyLabel } from "../pricing/format.ts";
 import { ConstraintsEditor, type ConstraintsDraft, draftOf, sameDraft, toConstraints } from "./ConstraintsEditor.tsx";
 import { useRoomAction } from "./hooks.ts";
 import styles from "./rooms.module.css";
+import { TasteSwitch } from "./TasteSwitch.tsx";
 
 function MyConstraints({ room }: { room: RoomView }) {
   const server = draftOf(room.me.constraints, room.ingredientNames);
@@ -148,6 +149,22 @@ function SharePantry({ room }: { room: RoomView }) {
   );
 }
 
+/** One's own «Usa i miei gusti per i suggerimenti», saved at once (docs/algoritmi/consigli.md §6). */
+function MyTaste({ room }: { room: RoomView }) {
+  const save = useRoomAction(room.id, (useTaste: boolean) => api<RoomView>(`/rooms/${room.id}/me/taste`, { method: "PUT", body: { useTaste } }));
+  const checked = save.isPending ? save.variables : room.me.useTaste;
+  return (
+    <div className={styles.stack}>
+      <TasteSwitch checked={checked} pending={save.isPending} onChange={(next) => save.mutate(next)} />
+      {save.error ? (
+        <p className={f.error} role="alert">
+          {(save.error as Error).message}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /** Private recipes become readable inside the room only when shared here (AC-43). */
 function ShareRecipes({ room }: { room: RoomView }) {
   const own = useQuery({
@@ -208,6 +225,10 @@ export function MyPanel({ room }: { room: RoomView }) {
       <details className={styles.disclosure}>
         <summary>Diete e ingredienti da evitare</summary>
         <MyConstraints room={room} />
+      </details>
+      <details className={styles.disclosure}>
+        <summary>I tuoi gusti</summary>
+        {access === "account" ? <MyTaste room={room} /> : <SignInHint>Per usare quello che ti è piaciuto nei suggerimenti della stanza serve un account.</SignInHint>}
       </details>
       <details className={styles.disclosure}>
         <summary>Cosa hai in casa</summary>

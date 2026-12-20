@@ -43,7 +43,7 @@ const room: RoomView = {
   createdAt: NOW,
   expiresAt: LATER,
   maxMembers: 12,
-  me: { memberId: ME, role: "member", displayName: "Bruno", constraints: { diet: null, excludedIngredientIds: [], allergens: [] }, sharedItems: [] },
+  me: { memberId: ME, role: "member", displayName: "Bruno", constraints: { diet: null, excludedIngredientIds: [], allergens: [] }, useTaste: false, sharedItems: [] },
   members: [
     { id: HOST, displayName: "Anna", role: "host", isMe: false, waiting: false, joinedAt: NOW },
     { id: ME, displayName: "Bruno", role: "member", isMe: true, waiting: false, joinedAt: NOW },
@@ -151,6 +151,36 @@ describe("room: my panel and leaving", { timeout: 20_000 }, () => {
     expect(save).toHaveAttribute("aria-disabled", "true");
     expect(save).not.toBeDisabled();
     expect(save).toHaveFocus();
+  });
+
+  it("«Usa i miei gusti» is off, saved at once, and only offered to an account", async () => {
+    const user = userEvent.setup();
+    const bodies: unknown[] = [];
+    renderRoom({
+      "GET /me": () => json({ principalId: ME, kind: "account", expiresAt: LATER, account: { email: null }, preferences: {} }),
+      "GET /pantries": () => json({ items: [] }),
+      "GET /recipes": () => json({ items: [], nextCursor: null }),
+      [`PUT /rooms/${ROOM}/me/taste`]: (init) => {
+        const body = JSON.parse(String(init?.body)) as { useTaste: boolean };
+        bodies.push(body);
+        return json({ ...room, me: { ...room.me, useTaste: body.useTaste } });
+      },
+    });
+    await user.click(await screen.findByText("I tuoi gusti", undefined, LAZY));
+    const toggle = await screen.findByRole("switch", { name: "Usa i miei gusti per i suggerimenti" });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    await waitFor(() => expect(toggle).toBeChecked());
+    expect(bodies).toEqual([{ useTaste: true }]);
+    expect(toggle).toHaveFocus();
+  });
+
+  it("a guest is asked to sign in instead of the switch", async () => {
+    const user = userEvent.setup();
+    renderRoom();
+    await user.click(await screen.findByText("I tuoi gusti", undefined, LAZY));
+    expect(screen.queryByRole("switch", { name: "Usa i miei gusti per i suggerimenti" })).toBeNull();
+    expect(screen.getByText(/Per usare quello che ti è piaciuto nei suggerimenti della stanza serve un account/)).toBeInTheDocument();
   });
 
   it("an error while leaving is announced", async () => {

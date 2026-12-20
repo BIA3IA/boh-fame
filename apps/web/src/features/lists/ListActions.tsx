@@ -5,7 +5,7 @@ import { useNavigate } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { api, newIdempotencyKey } from "../../lib/api.ts";
-import { ensureGuestSession, listsQuery, queryKeys } from "../../lib/queries.ts";
+import { ensureGuestSession, listsQuery, pantryOutlookQuery, queryKeys } from "../../lib/queries.ts";
 import { SignInPanel } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
 import { useResolvedPlaces } from "../decide/resolved.ts";
@@ -27,6 +27,13 @@ export function recipeInput(recipe: RecipeDetail, target: string, choices: Ingre
     selectedOptionalIngredientIds: choices.optionals,
     quantityOverrides: Object.entries(choices.rounding).map(([lineId, value]) => ({ lineId, value })),
   };
+}
+
+/** «olio, latte e uova», «olio, latte, uova e altre 2». */
+export function restockNames(names: string[]): string {
+  if (names.length <= 3) return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")} e ${names.at(-1)}`;
+  const rest = names.length - 3;
+  return `${names.slice(0, 3).join(", ")} e ${rest === 1 ? "un'altra" : `altre ${rest}`}`;
 }
 
 interface Props {
@@ -83,13 +90,19 @@ function AccountListActions({ recipe, target, choices, lead }: Props) {
   // else the house's only pantry, else none.
   const housePantries = places.pantries.filter((p) => house && p.houseId === house.id);
   const pantryId = house ? (housePantries.find((p) => p.id === places.pantryId)?.id ?? (housePantries.length === 1 ? housePantries[0]!.id : null)) : places.pantryId;
+  // «Da ricomprare» of that pantry goes in the new list too, unless you say no (frigo.md §8.2);
+  // what another active list already has to buy is not proposed twice.
+  const outlook = useQuery({ ...pantryOutlookQuery(pantryId ?? ""), enabled: Boolean(pantryId) });
+  // Only rows the checkbox has named: while the outlook loads, or if it failed, none are added.
+  const restock = pantryId ? (outlook.data?.restock ?? []).filter((r) => !r.inList) : [];
+  const [withRestock, setWithRestock] = useState(true);
 
   const create = useMutation({
     mutationFn: async () => {
       await ensureGuestSession();
       return api<ShoppingList>(house ? `/houses/${house.id}/shopping-lists` : "/shopping-lists", {
         method: "POST",
-        body: { recipes: [input], pantryId, salesContextId: places.salesContextId, loyaltyEligibility: places.loyalty },
+        body: { recipes: [input], pantryId, salesContextId: places.salesContextId, loyaltyEligibility: places.loyalty, restock: withRestock && restock.length > 0 },
         idempotencyKey: key.current,
       });
     },
@@ -98,6 +111,7 @@ function AccountListActions({ recipe, target, choices, lead }: Props) {
       qc.setQueryData(queryKeys.list(list.id), list);
       void qc.invalidateQueries({ queryKey: queryKeys.lists, exact: true });
       if (house) void qc.invalidateQueries({ queryKey: houseKeys.lists(house.id) });
+      if (pantryId) void qc.invalidateQueries({ queryKey: queryKeys.pantryOutlook(pantryId) });
       void qc.invalidateQueries({ queryKey: queryKeys.me });
       void navigate(`/liste/${list.id}`);
     },
@@ -127,6 +141,19 @@ function AccountListActions({ recipe, target, choices, lead }: Props) {
           }}
           options={[{ value: "", label: "Per me" }, ...myHouses.map((h) => ({ value: h.id, label: `Per ${h.name}` }))]}
         />
+      ) : null}
+      {restock.length > 0 ? (
+        <label className={`${f.radio} ${styles.restockChoice}`}>
+          <input
+            type="checkbox"
+            checked={withRestock}
+            onChange={(e) => {
+              setWithRestock(e.target.checked);
+              key.current = newIdempotencyKey();
+            }}
+          />
+          Aggiungi anche da ricomprare: {restockNames(restock.map((r) => r.ingredient.name))}
+        </label>
       ) : null}
       <div className={styles.actionRow}>
       {lead}

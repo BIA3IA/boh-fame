@@ -778,7 +778,7 @@ Prima del commit di ogni passo con le pagine: screenshot telefono e desktop, scu
 Ogni passo è una PR, con la sua migrazione (solo aggiunte, così il ritorno automatico alla versione
 precedente funziona, `docs/deploy.md`), i suoi test, la voce in `docs/decisions.md` con gli
 scostamenti dal documento e la tabella del `README.md` aggiornata. Il numero di migrazione si prende
-al momento, dopo quelle già in `main` (oggi l'ultima è la `0022`).
+al momento, dopo quelle già in `main` (oggi l'ultima è la `0024`).
 
 1. **Il calendario personale.** **Fatto** (migrazione `0018_calendar-personal`, `decisions.md`,
    «Calendario, passo 1»). Migrazione `calendars` e `meals` (tipi nuovi `meal_slot`,
@@ -799,7 +799,7 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0022`).
    `condivisione.md` §12 e la tabella che si controlla da sola, più un e2e con due persone nella
    stessa casa. Fino al passo 3 chi era a tavola era chi è in casa quel giorno, e «Segui la tavola»
    rispondeva 422.
-3. **A tavola, ospiti e «Non ci sono».** **Fatto** (migrazione `0022_meal-table`, `decisions.md`,
+3. **A tavola, ospiti e «Non ci sono».** **Fatto** (migrazione `0024_meal-table`, `decisions.md`,
    «Calendario, passo 3»). Migrazione `meal_absences` e `meal_guests`; persone che
    seguono la tavola; l'avviso «Qualcuno a tavola non può mangiarla»; la pulizia delle esigenze degli
    ospiti dopo 7 giorni; in «Mie» l'avviso «Hai anche una cena tua» con «Non ci sono». Test: privacy
