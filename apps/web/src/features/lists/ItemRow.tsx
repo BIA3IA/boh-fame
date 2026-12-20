@@ -76,6 +76,9 @@ export function ItemRow({
             {showRecipes && item.content && item.content.recipes.length > 0 ? (
               <span className={styles.muted}>per {item.content.recipes.map((r) => r.title).join(", ")}</span>
             ) : null}
+            {item.addedToPantry ? (
+              <span className={styles.muted}>{item.addedToPantry.by ? `messa in dispensa da ${authorLabel(item.addedToPantry.by)}` : "in dispensa"}</span>
+            ) : null}
             {item.origin === "manual" ? (
               <span className={styles.muted}>{item.addedBy ? `aggiunta a mano da ${authorLabel(item.addedBy)}` : "aggiunta a mano"}</span>
             ) : null}

@@ -79,6 +79,12 @@ const EnvSchema = z.object({
   /** Abuse limits (spec §23.6): per session, with an IP fallback. Off only for local experiments. */
   RATE_LIMIT_ENABLED: bool.default(true),
   /**
+   * New guest sessions one address may create in an hour (spec §23.6). The end-to-end suite
+   * raises it: every browser test starts as a new guest from 127.0.0.1. Production keeps 30;
+   * the 10 000 cap only stops a typo from switching the limit off.
+   */
+  GUEST_SESSIONS_PER_HOUR: z.coerce.number().int().min(1).max(10_000).default(30),
+  /**
    * Behind a reverse proxy (Caddy in production): take the client address from the
    * last X-Forwarded-For entry. Never enable without a proxy that overwrites it.
    */

@@ -558,7 +558,10 @@ Cosa ci dice:
 ## 10. Ordine di lavoro proposto
 
 1. **Gli eventi**: Finito, Buttato, Correzione registrata; i tocchi sulla card (#33).
+   *Fatto il 19/12/2026 (PR #88): `docs/decisions.md`, «Frigo, passo 1».*
 2. **«Aggiungi gli acquisti alla dispensa»** dalla lista, con le quantità vere (#30, #4).
+   *Fatto il 20/12/2026: `docs/decisions.md`, «Frigo, passo 2». Luogo, date proposte e «Prima ne
+   avevi?» arrivano con i passi 3 e 4.*
 3. **Da tenere sempre e «Da ricomprare» dai fatti**: finito, buttato, sotto soglia. La lista
    successiva li propone (#30).
 4. **Luogo, «aperto il», date proposte**: servono le durate del catalogo (`alimenti.md`, #38).
@@ -893,7 +896,7 @@ la trasforma in confezioni.
 | `DELETE /pantries/:id/staples/:ingredientId` | toglie il segno |
 | `GET /pantries/:id/outlook` | `{ restock: [...], runningLow: [...], expiring: [...] }`, ognuno con alimento, motivo, fiducia, quantità proposta e date |
 | `POST /pantries/:id/expiry-suggestions` | A.3 |
-| `POST /lists/:id/purchases` | «Aggiungi gli acquisti alla dispensa». Blocca la lista (`FOR UPDATE`), prende le righe spuntate con `added_to_pantry_at` vuoto, scrive un evento `purchase` sulla dispensa della lista e segna le righe nella stessa transazione. `operationId` = `list:<listId>:<operationId del browser>`. Due persone che premono insieme: la seconda trova le righe già segnate e non aggiunge niente |
+| `POST /shopping-lists/:id/purchases` | «Aggiungi gli acquisti alla dispensa». Blocca la lista (`FOR UPDATE`), prende le righe scelte con `added_to_pantry_at` vuoto (di default quelle spuntate), scrive un evento `purchase` sulla dispensa scelta (una che la lista può usare) e segna le righe nella stessa transazione. `operationId` = `list:<listId>:<operationId del browser>`. Due persone che premono insieme: la seconda trova le righe già segnate e non aggiunge niente. Fatto al passo 2 |
 
 Tutti i tipi stanno in `packages/contracts` (Zod). Le rotte filtrano per la persona della sessione
 (e, dopo #43, per le sue case) e rispondono 404 a un id estraneo o malformato.

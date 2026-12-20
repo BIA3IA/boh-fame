@@ -109,7 +109,7 @@ export type PantryLotPatch = z.input<typeof PantryLotPatch>;
  * Operation ids from the browser are UUIDs; the server's own carry a prefix
  * with a colon (`cook:`, `lot:`), so a client cannot take one of them (frigo.md A.2).
  */
-const ClientOperationId = z
+export const ClientOperationId = z
   .string()
   .trim()
   .min(8)
@@ -119,6 +119,30 @@ const ClientOperationId = z
 const positive = (q: { value: string }) => Number(q.value) > 0;
 
 /**
+ * One line of a purchase (frigo.md §4.1, A.2). Without a quantity it is «c'è, non so quanto»:
+ * unknown stays unknown, never zero. With a date it is a lot of its own; without, it adds up
+ * to a known lot without a date. The package size is remembered for «L'ho aperto» (§6.2).
+ * The optional fields are absent, not null, when not given: a purchase sent before they
+ * existed keeps the same hash on a retry.
+ */
+export const PurchaseAdjustment = z.object({
+  ingredientId: Id,
+  quantity: Quantity.nullable(),
+  /** How many packages; null when the amount is not a whole number of them. */
+  packages: z.int().positive().max(999).nullable().optional(),
+  /** One package, in the unit of the lot. */
+  packageQuantity: Quantity.nullable().optional(),
+  expiresOn: isoDate.nullable().optional(),
+});
+export type PurchaseAdjustment = z.infer<typeof PurchaseAdjustment>;
+
+export const PurchaseAdjustments = z
+  .array(PurchaseAdjustment)
+  .min(1)
+  .max(150)
+  .refine((a) => a.every((x) => (x.quantity === null || positive(x.quantity)) && (!x.packageQuantity || positive(x.packageQuantity))), "Le quantità devono essere positive");
+
+/**
  * POST /pantries/:id/inventory-events (spec §10.5, frigo.md §4): a fact the
  * user confirmed. Atomic and idempotent by operationId (AC-34, spec §21.5).
  * Corrections are not sent here: the lot routes write them (frigo.md A.2).
@@ -126,7 +150,12 @@ const positive = (q: { value: string }) => Number(q.value) > 0;
 export const InventoryEventCreate = z.discriminatedUnion("type", [
   z.object({
     operationId: ClientOperationId,
-    type: z.enum(["purchase", "consumption"]),
+    type: z.literal("purchase"),
+    adjustments: PurchaseAdjustments,
+  }),
+  z.object({
+    operationId: ClientOperationId,
+    type: z.literal("consumption"),
     adjustments: z
       .array(z.object({ ingredientId: Id, quantity: Quantity }))
       .min(1)
