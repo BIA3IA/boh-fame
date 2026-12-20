@@ -3,7 +3,7 @@ import type { Database } from "@boh/db";
 import { computeQuote, scaleFactor, toDecimalString, type EngineInput, type EngineLot, type EngineRecipe } from "@boh/domain";
 import type { Config } from "../config.ts";
 import type { ContextRow } from "../pricing/visibility.ts";
-import { loadConversions, loadEngineLines, loadExclusions, loadMarket, loadPantryLots, type PantryRef } from "../pricing/quote-service.ts";
+import { ingredientIdsOfLines, loadConversions, loadEngineLines, loadExclusions, loadMarket, loadPantryLots, type PantryRef } from "../pricing/quote-service.ts";
 import type { BaseRow } from "../routes/recipes.ts";
 
 export interface BatchOptions {
@@ -35,7 +35,7 @@ export async function evaluateBatch(db: Database, config: Config, rows: BaseRow[
     if (!o.principalId) lots = null;
     else ({ pantry, lots } = await loadPantryLots(db, o.principalId, o.pantryId));
   }
-  const ingredientIds = [...new Set([...lines.values()].flatMap((ls) => ls.map((l) => l.ingredientId)).filter((x): x is string => x !== null))].sort();
+  const ingredientIds = ingredientIdsOfLines([...lines.values()].flat());
   const market = o.ctx ? await loadMarket(db, config, o.ctx, o.principalId, ingredientIds) : { products: [], observations: [] };
   const conversions = await loadConversions(db, ingredientIds);
   const excludedIngredients = await loadExclusions(db);

@@ -1,5 +1,5 @@
 {
-  "id": "93726320-debb-473e-ba19-b308f8049bbc",
+  "id": "19738a26-a48e-48d2-8bd9-524179d6ae0e",
   "prevId": "6315716d-894c-41af-8b22-53fb0b51bd97",
   "version": "7",
   "dialect": "postgresql",
@@ -1923,6 +1923,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "varieties": {
+          "name": "varieties",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
         },
         "department": {
           "name": "department",
@@ -6378,13 +6384,6 @@
           "notNull": true,
           "default": "'{\"diet\":null,\"excludedIngredientIds\":[]}'::jsonb"
         },
-        "use_taste": {
-          "name": "use_taste",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "joined_at": {
           "name": "joined_at",
           "type": "timestamp with time zone",
@@ -8433,16 +8432,6 @@
             "from_unit_text",
             "to_unit",
             "size"
-          ]
-        },
-        "unit_conversions_uq": {
-          "name": "unit_conversions_uq",
-          "nullsNotDistinct": true,
-          "columns": [
-            "ingredient_id",
-            "from_unit",
-            "from_unit_text",
-            "to_unit"
           ]
         }
       },
