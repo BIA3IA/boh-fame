@@ -24,7 +24,7 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | R2 · Case | Case condivise (#43, `docs/algoritmi/condivisione.md`): membri, inviti, dispense e liste di casa | **Fatto** (senza calendario): modello, API e interfaccia (pagina Casa, inviti, «Mie · Casa …», lista di casa con spunte e coda senza rete); il calendario è #29 |
 | R2 · Alimenti | Il catalogo degli alimenti (#38, `docs/algoritmi/alimenti.md`) | **Passi 1–7 di 9**: colonne, letture, reparti, unità, corpus, abbinatore e catalogo di 461 alimenti con famiglie, plurali e conversioni. Da fare il job che rilegge le righe salvate (8) e la coda dell'operatrice (9) |
 | R2 · Frigo | Il frigo che si svuota (#41, `docs/algoritmi/frigo.md`) | **Passo 1 di 7**: «Finito», «Buttato» e la correzione come fatti registrati, con i tocchi sul lotto (#33). Dal passo 2 («Aggiungi gli acquisti alla dispensa») in poi, da fare |
-| R2 · Calendario | Calendario personale e di casa, «Riempi i giorni vuoti», commenti, spesa della settimana (#29, `docs/algoritmi/calendario.md`) | **Progetto** scritto; codice da fare (10 passi, §14 del documento) |
+| R2 · Calendario | Calendario personale e di casa, «Riempi i giorni vuoti», commenti, spesa della settimana (#29, `docs/algoritmi/calendario.md`) | **Passo 1 di 10**: il calendario personale (voci ricetta e libere, persone, nota, sposta, scambia, copia, elimina con «Annulla»; pagina «Boh, calendario» per telefono e desktop). Dal passo 2 (il calendario di casa) in poi, da fare |
 
 Cosa funziona oggi (M0–M6):
 

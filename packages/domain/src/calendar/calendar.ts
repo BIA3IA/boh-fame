@@ -1,0 +1,89 @@
+import { CALENDAR_LIMITS, MEAL_SLOTS, type MealSlot } from "@boh/contracts";
+
+/**
+ * The calendar's pure rules (docs/algoritmi/calendario.md §3.2, §4.4, §11): days as
+ * plain dates in Rome, the window in which meals are written, and the order of the
+ * meals inside a place. No React, ORM or HTTP here.
+ */
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** Milliseconds of the UTC midnight of a plain date; null when it is not a real day. */
+function utcOf(iso: string): number | null {
+  const m = ISO_DATE.exec(iso);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t = Date.UTC(y, mo - 1, d);
+  const back = new Date(t);
+  return back.getUTCFullYear() === y && back.getUTCMonth() === mo - 1 && back.getUTCDate() === d ? t : null;
+}
+
+function isoOf(t: number): string {
+  return new Date(t).toISOString().slice(0, 10);
+}
+
+function must(iso: string): number {
+  const t = utcOf(iso);
+  if (t === null) throw new RangeError(`Not a date: ${iso}`);
+  return t;
+}
+
+export const isIsoDate = (iso: string): boolean => utcOf(iso) !== null;
+
+/**
+ * The day `n` days after `iso` (before, when negative). Plain dates have no hours, so a
+ * change of daylight saving time never moves a day: 29/3 + 1 is 30/3 in Rome as everywhere.
+ */
+export const addDays = (iso: string, n: number): string => isoOf(must(iso) + n * DAY_MS);
+
+/** Whole days from `a` to `b` (negative when `b` comes first). */
+export const daysBetween = (a: string, b: string): number => Math.round((must(b) - must(a)) / DAY_MS);
+
+/** 0 for Monday … 6 for Sunday: an Italian week starts on Monday. */
+export const weekdayIndex = (iso: string): number => (new Date(must(iso)).getUTCDay() + 6) % 7;
+
+/** The Monday of the week that holds `iso`. */
+export const mondayOf = (iso: string): string => addDays(iso, -weekdayIndex(iso));
+
+/** Every day from `from` to `to`, both included. */
+export function daysFrom(from: string, to: string): string[] {
+  const n = daysBetween(from, to);
+  return Array.from({ length: n + 1 }, (_, i) => addDays(from, i));
+}
+
+/** The days in which meals are written (§11): from 14 days ago to 180 ahead of today in Rome. */
+export function writeWindow(today: string): { from: string; to: string } {
+  return { from: addDays(today, -CALENDAR_LIMITS.writeDaysBack), to: addDays(today, CALENDAR_LIMITS.writeDaysAhead) };
+}
+
+export function inWriteWindow(date: string, today: string): boolean {
+  const w = writeWindow(today);
+  return date >= w.from && date <= w.to;
+}
+
+/** A read covers at least one day and at most 42, in order. */
+export function readRangeProblem(from: string, to: string): "order" | "too_long" | null {
+  if (to < from) return "order";
+  return daysBetween(from, to) + 1 > CALENDAR_LIMITS.readDays ? "too_long" : null;
+}
+
+export const slotIndex = (slot: MealSlot): number => MEAL_SLOTS.indexOf(slot);
+
+/** Breakfast first, dessert last, then the order inside the place. */
+export function compareMeals(a: { date: string; slot: MealSlot; position: number }, b: { date: string; slot: MealSlot; position: number }): number {
+  return a.date.localeCompare(b.date) || slotIndex(a.slot) - slotIndex(b.slot) || a.position - b.position;
+}
+
+export const slotHasRoom = (liveMeals: number): boolean => liveMeals < CALENDAR_LIMITS.mealsPerSlot;
+
+/**
+ * The positions of a place after `incoming` goes in at `at` (the end when null or past it),
+ * for the meals already there in their current order. Positions come out 0, 1, 2… with no
+ * holes, so a deleted meal never leaves a gap that would push a fourth past position 2.
+ */
+export function placeInSlot<T extends string>(current: readonly T[], incoming: T | null, at: number | null = null): Map<T, number> {
+  const order = current.filter((id) => id !== incoming);
+  if (incoming !== null) order.splice(at === null ? order.length : Math.max(0, Math.min(at, order.length)), 0, incoming);
+  return new Map(order.map((id, i) => [id, i]));
+}
