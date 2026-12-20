@@ -74,6 +74,10 @@ ruota, l'ora: §5.4, decisione 5;
 `docs/decisions.md`, «Pasto e ora»): l'estrazione uniforme degli ospiti nella tabella descrive il
 prima.
 
+Dal 20/12/2026, con un account, Sorprendimi, la home e la ruota propongono almeno una ricetta mai
+cucinata su tre, finché ce ne sono (§7, decisione 8; `docs/decisions.md`, «Quota di mai
+provate»).
+
 Quattro cose da sapere prima di unificare:
 
 - **La home della PR #37 non passa ancora dal filtro delle allergie** della PR #46: sono due PR
@@ -258,7 +262,8 @@ sotto): più di 60 minuti ×0,6, fino a 30 minuti ×1,2. Un tempo sconosciuto va
 
 **Qual è il pasto?** (decisione 5)
 
-- **Calendario**: quello del posto (colazione, pranzo, cena, merenda).
+- **Calendario**: quello del posto (colazione, pranzo, cena, merenda). Il quinto posto, il dolce,
+  propone solo «dolci» con il fattore ×1 (`calendario.md` §3.2, 20/12/2026).
 - **Sorprendimi e ruota**: il prossimo pasto principale, dall'ora a Roma: pranzo fino alle 15,
   poi cena. Colazione e merenda solo se la persona le sceglie: a chi decide la cena alle 9 di
   mattina non proponiamo cornetti.
@@ -426,6 +431,12 @@ nessuno a tavola di cui sappiamo qualcosa.
   quadrato, mai provata o no.
 - La quota pesca solo tra le sicure: non porta mai avanti una «da controllare» o una in coda.
 - Senza mai provate, niente quota. Gli ospiti non hanno storia, quindi per loro niente quota.
+- In Sorprendimi la quota lavora tra le fresche del giro: anticipa le mai provate all'inizio del
+  giro, ma non riporta in un giro una mai provata che ha già mostrato.
+
+Nel codice dal 20/12/2026 per Sorprendimi, home e ruota (`draw.ts`, `untriedQuota`); nella ruota
+vale su quello che «Riempila» aggiunge. Le scelte che il documento non diceva sono in
+`docs/decisions.md`, «Quota di mai provate».
 
 **Non finisce mai.** Dove la pagina può continuare (Sorprendimi, Altre idee), si va a giri come
 oggi (`takeEndless`, decisione «Sorprendimi personale e senza fine»): in un giro ogni ricetta
@@ -578,7 +589,7 @@ Un passo alla volta, ognuno con la sua PR:
    - appena cucinata in coda (decisione 3), fatto il 19/12/2026;
    - solo ricette pronte anche in Sorprendimi, ruota e stanze (§4, filtro 2), fatto il 19/12/2026;
    - pasto e ora (decisione 5), fatto il 19/12/2026;
-   - quota di mai provate (decisione 8);
+   - quota di mai provate (decisione 8), fatto il 20/12/2026;
    - le stanze passano dal motore, senza il limite di 200 ricette.
 5. **Dispensa e costo** entrano dopo il codice del frigo (#41, #30) e della spesa (#40, #28).
 6. **Il calendario** (#29) nasce già sul motore, con le regole del pasto.
@@ -742,8 +753,11 @@ Ognuno dei pesi è una costante esportata (`RECOMMEND_WEIGHTS`), come oggi `SURP
    posti che il precedente lascia vuoti.
 3. Dentro ogni gruppo: chiavi di Efraimidis–Spirakis `−ln(1 − u) / peso`, `u` dal PRNG con il
    seme, candidate ordinate per id prima di estrarre (come `drawOrder`).
-4. Quota: dentro `propose`, `ceil(count / 3)` posti si riservano alle mai cucinate (se c'è almeno
-   una persona con dati), estratte con gli stessi pesi; il resto tra tutte. Poi la pagina si
+4. Quota: dentro `propose`, `ceil(count / 3)` posti si riservano alle mai cucinate (con un
+   account; nei gruppi, se c'è almeno una persona con dati), estratte con gli stessi pesi; il resto
+   tra tutte. Nel codice (`drawOrder`): si estrae la pagina come sempre e, se non ha abbastanza
+   mai cucinate, le ultime scelte che non lo sono lasciano il posto alle prime mai cucinate
+   dell'estrazione; senza varietà sono le stesse ricette. Poi la pagina si
    riordina per chiave, e la varietà per categoria vale su tutta la pagina, quota compresa.
 5. Home: la prima si estrae con i pesi al quadrato (`TODAY_FIRST_POWER` della PR #37), escludendo
    solo per il primo posto la prima di ieri (ricalcolata con `today:${ieri}…`).
@@ -779,7 +793,8 @@ al posto di `loadCooked` (oggi in `routes/search.ts`, nella PR #37 spostato in
   query `ownerPrincipalId IN (persone a tavola)`**, e solo per le persone che hanno dato il
   consenso (stanze) o che sono membri attivi (case);
 - **l'insieme delle ricette mai cucinate**: una query `SELECT DISTINCT recipe_id` su tutte le
-  cotture delle stesse persone, senza limite di tempo, per la novità e la quota. Le cotture dei
+  cotture delle stesse persone, senza limite di tempo, per la novità e la quota (`loadTried`, con
+  una persona, dal 20/12/2026). Le cotture dei
   60 giorni non bastano: una ricetta cucinata 90 giorni fa senza giudizio sembrerebbe nuova;
 - vincoli: unione già calcolata sul server; non arrivano mai al browser;
 - stagione: `ingredients.season_months` delle righe obbligatorie senza alternative (PR #37);

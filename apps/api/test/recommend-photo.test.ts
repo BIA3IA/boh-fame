@@ -2,6 +2,7 @@ import type { Category, CookFeedback, Occasion, RecipeDetail, RecipeList, Recipe
 import { schema as s } from "@boh/db";
 import {
   justCooked,
+  neverCooked,
   nextMainMeal,
   parseIngredientsText,
   parseStepsText,
@@ -120,7 +121,10 @@ async function checkSurprise(c: Client, pool: readonly Cand[], taste: TasteProfi
   for (let draw = 1; draw <= 5; draw++) {
     const seed = `photo:${draw}`;
     const got = await surprise(c, seed, 3, { exclude, onScreen });
-    const want = pickSurprise(fresh, seed, { exclude, onScreen }, 3, (x) => surpriseWeightAt(x, taste, meal), queued);
+    // With an account, the quota of recipes never cooked (§7, decision 8), as in routes/search.ts.
+    // Here most of the catalogue is untried, so it rarely bites: untried-quota.test.ts tests it.
+    const untried = taste ? (x: Cand) => neverCooked(taste, x.id) : undefined;
+    const want = pickSurprise(fresh, seed, { exclude, onScreen }, 3, (x) => surpriseWeightAt(x, taste, meal), queued, untried);
     expect(got.results.map((r) => r.recipe.id)).toEqual(want.picked.map((x) => x.id));
     expect(got.newRound).toBe(want.newRound);
     expect(got.roundSize).toBe(want.poolSize);
