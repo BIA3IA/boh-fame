@@ -99,6 +99,7 @@ function SharePantry({ room }: { room: RoomView }) {
       {list.length > 1 ? (
         <Select
           label="Da quale dispensa"
+          className={styles.field}
           value={pantryId}
           onChange={(v) => (setPantryId(v), setPicked(new Set()))}
           options={[{ value: "", label: "Scegli…" }, ...list.map((p) => ({ value: p.id, label: p.name }))]}
