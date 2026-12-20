@@ -2,7 +2,7 @@ import { CALENDAR_LIMITS } from "@boh/contracts";
 import { type Database } from "@boh/db";
 import { zonedDate } from "@boh/domain";
 import { sql, type SQL } from "drizzle-orm";
-import { syncStaleTables } from "../calendar/table.ts";
+import { resyncHouseTables } from "../calendar/table.ts";
 import type { Config } from "../config.ts";
 import type { Logger } from "../log.ts";
 import type { JobHandler } from "./worker.ts";
@@ -209,19 +209,22 @@ export async function runRetention(db: Database, config: Cfg, now: Date, options
     batch,
   );
 
-  // Guests' needs (condivisione.md §7.3, calendario.md A.7): 7 days after the meal's day in Rome,
-  // and at once when who wrote them deleted the account, since nobody sees them any more.
+  // Guests' needs (condivisione.md §7.3, calendario.md A.7): 7 days after the meal's day in Rome;
+  // at once when who wrote them deleted the account, since nobody sees them any more; and on a
+  // deleted meal once «Annulla» can't bring it back (the row itself goes the day after).
   const guestNeeds = await updateInBatches(
     db,
     "meal_guests",
     sql`needs = null, needs_cleared_at = ${at}::timestamptz`,
     sql`needs is not null and (written_by_principal_id is null or exists (select 1 from meals m where m.id = meal_guests.meal_id
-      and m.date <= ((${at}::timestamptz at time zone 'Europe/Rome')::date - ${RETENTION.guestNeedsDays}::int)))`,
+      and (m.date <= ((${at}::timestamptz at time zone 'Europe/Rome')::date - ${RETENTION.guestNeedsDays}::int)
+        or m.deleted_at < ${at}::timestamptz - ${`${CALENDAR_LIMITS.restoreMinutes} minutes`}::interval)))`,
     batch,
   );
   // Accounts deleted above took their member rows with them: the open meals of their houses that
-  // follow the table count again (calendario.md §3.3).
-  const tables = accounts > 0 ? await syncStaleTables(db, zonedDate(now)) : 0;
+  // follow the table count again (calendario.md §3.3). Every night, not only after a deletion here:
+  // it also mends a recount that failed after «Elimina i miei dati».
+  const tables = await resyncHouseTables(db, zonedDate(now));
 
   return { meals, guestNeeds, tables, guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, houses, houseInvites, placeCache, videoUploads };
 }

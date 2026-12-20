@@ -29,7 +29,7 @@ import {
   visibleSlots,
   weekLabel,
 } from "./data.ts";
-import { AddPanel, MealPanel } from "./MealPanel.tsx";
+import { AddPanel, MealPanel, Notice } from "./MealPanel.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { absentLabel, warningSign } from "./TableSection.tsx";
 import styles from "./calendar.module.css";
@@ -360,11 +360,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
             </Button>
           </div>
         ) : null}
-        {notice && !panelOpen ? (
-          <p className={notice.tone === "error" ? styles.noticeError : styles.notice} role={notice.tone === "error" ? "alert" : "status"}>
-            {notice.text}
-          </p>
-        ) : null}
+        {!panelOpen ? <Notice notice={notice} /> : null}
 
         {days.isPending ? (
           <Loading />

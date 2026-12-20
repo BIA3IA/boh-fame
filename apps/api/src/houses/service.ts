@@ -196,7 +196,19 @@ export async function endMembership(tx: Tx, houseId: string, member: HouseMember
   // «ricetta non più condivisa» (§6.2). The row stays `left`/`removed`, so the cascade alone wouldn't.
   await tx.delete(s.houseRecipeShares).where(eq(s.houseRecipeShares.sharedByMemberId, member.id));
   // From the day after, they are no longer at the table: the open meals that follow it recount (calendario.md §6).
-  await syncHouseTable(tx, houseId, zonedDate(now));
+  const today = zonedDate(now);
+  await syncHouseTable(tx, houseId, today);
+  // Their «Non ci sono» after that day means nothing any more, and coming back is joining anew:
+  // the row is reused, so an old absence would hide them from a dinner they never said no to.
+  // Deleted under the calendar's lock, taken just above (A.4).
+  await tx
+    .delete(s.mealAbsences)
+    .where(
+      and(
+        eq(s.mealAbsences.houseMemberId, member.id),
+        inArray(s.mealAbsences.mealId, tx.select({ id: s.meals.id }).from(s.meals).where(sql`${s.meals.date} > ${today}::date`)),
+      ),
+    );
 }
 
 export const bumpHouse = (tx: Tx, houseId: string) =>

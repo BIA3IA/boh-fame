@@ -14,18 +14,22 @@ import { compatibilityData, dietaryConstraintsOf, type DietaryProfileData } from
 type Db = Database | Tx;
 
 /**
- * The people of the open meals that follow the table, counted again: members in the house that
- * day (joined by then, not gone before, days in Rome) minus «Non ci sono», plus the guests, at
- * most 50. Nobody at the table keeps the number (`followedServings`). Only open meals (from
- * `today` on) change: a meal already eaten keeps its people when someone joins or leaves later
- * (§3.3). The caller holds the calendar's lock (A.4); the meal's version doesn't move (§10).
- * This is `splitTable` + `followedServings` in one statement, so a join or a nightly cleanup
- * recounts a whole calendar at once; calendar-table.test.ts checks the two agree.
+ * The people of the meals that follow the table, counted again: members in the house that day
+ * (joined by then, not gone before, days in Rome) minus «Non ci sono», plus the guests, at most
+ * 50. Nobody at the table keeps the number (`followedServings`). With `mealIds`, the meals a
+ * write just changed, whatever their day: a «Non ci sono» on yesterday's dinner (still in the
+ * write window) changes its people too. With `calendarId`, for joining, leaving and the nightly
+ * cleanup, only the open meals (from `today` on): a meal already eaten keeps its people when
+ * someone joins or leaves later (§3.3). The caller holds the calendar's lock (A.4); the meal's
+ * version doesn't move (§10). This is `splitTable` + `followedServings` in one statement, so a
+ * join recounts a whole calendar at once; calendar-table.test.ts checks the two agree.
  */
-export async function syncTableServings(db: Db, scope: { mealIds: string[] } | { calendarId: string }, today: string): Promise<number> {
+export async function syncTableServings(db: Db, scope: { mealIds: string[] } | { calendarId: string; today: string }): Promise<number> {
   if ("mealIds" in scope && scope.mealIds.length === 0) return 0;
   const where: SQL =
-    "mealIds" in scope ? sql`m2.id in (${sql.join(scope.mealIds.map((id) => sql`${id}::uuid`), sql`, `)})` : sql`m2.calendar_id = ${scope.calendarId}::uuid`;
+    "mealIds" in scope
+      ? sql`m2.id in (${sql.join(scope.mealIds.map((id) => sql`${id}::uuid`), sql`, `)})`
+      : sql`m2.calendar_id = ${scope.calendarId}::uuid and m2.date >= ${scope.today}::date`;
   const rows = await db.execute(sql`
     update meals m set servings = least(${CALENDAR_LIMITS.servingsMax}, t.n)
     from (
@@ -41,7 +45,7 @@ export async function syncTableServings(db: Db, scope: { mealIds: string[] } | {
       from meals m2
       join calendars c on c.id = m2.calendar_id
       where c.house_id is not null and m2.servings_follow_table and m2.deleted_at is null
-        and m2.servings is not null and m2.date >= ${today}::date and ${where}
+        and m2.servings is not null and ${where}
     ) t
     where m.id = t.id and t.n > 0 and m.servings <> least(${CALENDAR_LIMITS.servingsMax}, t.n)
     returning m.id`);
@@ -55,14 +59,15 @@ export async function syncTableServings(db: Db, scope: { mealIds: string[] } | {
  */
 export async function syncHouseTable(tx: Tx, houseId: string, today: string): Promise<void> {
   const [calendar] = await tx.select({ id: s.calendars.id }).from(s.calendars).where(eq(s.calendars.houseId, houseId)).for("update");
-  if (calendar) await syncTableServings(tx, { calendarId: calendar.id }, today);
+  if (calendar) await syncTableServings(tx, { calendarId: calendar.id, today });
 }
 
 /**
- * Every house calendar whose open meals count a different table than they should: after the
- * nightly cleanup deleted accounts, whose member rows went with them.
+ * Recount the open meals of every house calendar that has some following the table, one
+ * calendar per transaction: nightly, after the cleanup deleted accounts (whose member rows went
+ * with them), and to mend a recount that failed after an account was deleted.
  */
-export async function syncStaleTables(db: Database, today: string): Promise<number> {
+export async function resyncHouseTables(db: Database, today: string): Promise<number> {
   const stale = await db.execute<{ calendar_id: string }>(sql`
     select distinct m.calendar_id from meals m join calendars c on c.id = m.calendar_id
     where c.house_id is not null and m.servings_follow_table and m.deleted_at is null and m.servings is not null and m.date >= ${today}::date`);
@@ -70,7 +75,7 @@ export async function syncStaleTables(db: Database, today: string): Promise<numb
   for (const { calendar_id } of stale) {
     changed += await db.transaction(async (tx) => {
       await tx.select({ id: s.calendars.id }).from(s.calendars).where(eq(s.calendars.id, calendar_id)).for("update");
-      return syncTableServings(tx, { calendarId: calendar_id }, today);
+      return syncTableServings(tx, { calendarId: calendar_id, today });
     });
   }
   return changed;

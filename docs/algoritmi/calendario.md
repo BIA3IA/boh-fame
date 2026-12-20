@@ -144,9 +144,11 @@ condivisa» (`condivisione.md` §4), e la voce esce dalla spesa con quella riga 
   non resta nessuno (tutti «Non ci sono», nessun ospite) le persone restano quelle di prima, e il
   pasto dice «Nessuno a tavola»: una ricetta ha sempre le sue persone, e rimettere qualcuno a tavola
   ridà il conto.
-- **Il numero è salvato nel pasto**, e il server lo aggiorna a ogni cambio di «A tavola» finché il
-  pasto è **aperto**: data da oggi in avanti, non cucinato, non saltato. Un pasto chiuso non cambia
-  più: chi entra o esce dalla casa dopo non riscrive le persone di una cena già mangiata (§6).
+- **Il numero è salvato nel pasto**, e il server lo aggiorna a ogni cambio della sua tavola («Non ci
+  sono», un ospite, uno spostamento), anche per un pasto passato ancora nei giorni in cui si scrive:
+  chi corregge la cena di ieri vuole il numero giusto. Chi entra o esce dalla casa, invece, cambia
+  solo i pasti **aperti** (data da oggi in avanti, non cucinati, non saltati): non riscrive le
+  persone di una cena già mangiata (§6).
 - Nel **personale** di default sono le persone che usi di solito (quelle del contesto della
   ricerca, spec §4.2), e si cambiano a mano. La pagina le manda; se una richiesta arriva senza, il
   server usa la resa della ricetta quando è in persone, altrimenti 2.
@@ -295,7 +297,8 @@ chi è a tavola», mai il perché. Bianca toglie la proposta di domenica pranzo 
 **Cosa va con una voce spostata.** La nota, i commenti e gli avanzi collegati vanno sempre con lei.
 Chi è a tavola è un fatto del giorno: se cambia **la data**, le assenze si azzerano (tutti tornano a
 tavola) e la pagina lo dice: «Spostata a giovedì: a tavola tornano tutti, controlla chi c'è». Gli
-ospiti restano, con la domanda «Marco e Sara vengono anche giovedì?» e «Toglili». Se cambia solo il
+ospiti restano, con la domanda «Marco e Sara vengono anche giovedì?» e «Toglili» («Togli l'ospite»
+se è uno). Se cambia solo il
 posto nello stesso giorno, la tavola resta com'era.
 
 **Un pasto cucinato** non si sposta e non cambia ricetta (409): prima si fa «Segna come non
@@ -1050,8 +1053,10 @@ Indici: `(calendar_id, date) WHERE deleted_at IS NULL`; `(leftovers_of_meal_id)`
 `(date)` per la pulizia; `(created_by_principal_id)` per l'esportazione.
 
 Quando le persone seguono la tavola, il codice ricalcola `servings` nella stessa transazione di ogni
-cambio di tavola, ospiti o membri della casa, solo per i pasti aperti (data da oggi, né cucinati né
-saltati). Entrare, uscire o essere tolti dalla casa lo fa per i pasti aperti di quel calendario.
+cambio di tavola o di ospiti, per il pasto cambiato, qualunque sia la sua data (§3.3). Entrare,
+uscire o essere tolti dalla casa lo fa per i pasti aperti di quel calendario (data da oggi, né
+cucinati né saltati), e così la pulizia di ogni notte. Chi esce perde i suoi «Non ci sono» dei giorni
+dopo l'uscita: se rientra, rientra come nuovo.
 
 **`meal_absences`** (passo 3): `meal_id` → `meals` CASCADE, `house_member_id` → `house_members`
 CASCADE, `set_by_principal_id` → `principals` SET NULL, `created_at`. Chiave `(meal_id,
@@ -1274,7 +1279,9 @@ le rotte di calendario, pasti e commenti.
 - pasti con `deleted_at` più vecchio di 24 h (con commenti, assenze, ospiti a cascata);
 - commenti con `deleted_at` più vecchio di 24 h; `body = NULL` sui commenti tolti da più di 24 h;
 - esigenze degli ospiti 7 giorni dopo il pasto (`condivisione.md` §9.3), e subito quelle con
-  `written_by_principal_id` NULL (chi le ha scritte ha cancellato l'account: nessuno le vede più);
+  `written_by_principal_id` NULL (chi le ha scritte ha cancellato l'account: nessuno le vede più) o
+  di un pasto eliminato da più dei 10 minuti di «Annulla»;
+- le persone dei pasti aperti che seguono la tavola, ricontate in ogni calendario di casa;
 - pasti con data più vecchia di 13 mesi, con tutto il resto a cascata. `cooking_records.meal_id` diventa
   NULL: lo storico personale resta.
 

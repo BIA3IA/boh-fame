@@ -472,7 +472,7 @@ export const calendarRoutes = new Hono<AppEnv>()
         .update(s.meals)
         .set({ ...values, updatedByPrincipalId: session.principalId, version: sql`${s.meals.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.meals.id, id));
-      if (calendar.houseId) await syncTableServings(tx, { mealIds: [id] }, today);
+      if (calendar.houseId) await syncTableServings(tx, { mealIds: [id] });
     });
     return c.json(await loadMeal(db, session.principalId, id));
   })
@@ -495,7 +495,7 @@ export const calendarRoutes = new Hono<AppEnv>()
       await tx.update(s.meals).set({ date: other.date, slot: other.slot, position: other.position, ...bump }).where(eq(s.meals.id, a.meal.id));
       await tx.update(s.meals).set({ date: a.meal.date, slot: a.meal.slot, position: a.meal.position, ...bump }).where(eq(s.meals.id, other.id));
       if (a.meal.date !== other.date) await resetAbsences(tx, [a.meal.id, other.id]);
-      if (a.calendar.houseId) await syncTableServings(tx, { mealIds: [a.meal.id, other.id] }, today);
+      if (a.calendar.houseId) await syncTableServings(tx, { mealIds: [a.meal.id, other.id] });
     });
     return c.json({ first: await loadMeal(db, session.principalId, body.first.id), second: await loadMeal(db, session.principalId, body.second.id) });
   })
@@ -541,7 +541,7 @@ export const calendarRoutes = new Hono<AppEnv>()
           })
           .returning({ id: s.meals.id });
         // A copy is a new meal: everyone at the table, no guests (a guest is a fact of that day).
-        if (calendar.houseId) await syncTableServings(tx, { mealIds: [row!.id] }, zonedDate(nowOf(c)));
+        if (calendar.houseId) await syncTableServings(tx, { mealIds: [row!.id] });
         return row!.id;
       });
       return { status: 201 as const, body: await loadMeal(db, session.principalId, copyId) };
@@ -594,7 +594,7 @@ export const calendarRoutes = new Hono<AppEnv>()
         .set({ deletedAt: null, deletedByPrincipalId: null, position: ids.length, updatedByPrincipalId: session.principalId, version: sql`${s.meals.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.meals.id, id));
       // The table may have changed while it was deleted (someone joined, left).
-      if (calendar.houseId) await syncTableServings(tx, { mealIds: [id] }, zonedDate(now));
+      if (calendar.houseId) await syncTableServings(tx, { mealIds: [id] });
     });
     return c.json(await loadMeal(db, session.principalId, id));
   })
@@ -636,7 +636,7 @@ export const calendarRoutes = new Hono<AppEnv>()
       } else {
         await tx.insert(s.mealAbsences).values({ mealId: id, houseMemberId: member.id, setByPrincipalId: session.principalId }).onConflictDoNothing();
       }
-      await syncTableServings(tx, { mealIds: [id] }, today);
+      await syncTableServings(tx, { mealIds: [id] });
     });
     return c.json(await loadMeal(db, session.principalId, id));
   })
@@ -670,7 +670,7 @@ export const calendarRoutes = new Hono<AppEnv>()
           needs: allergens.length || avoided.length ? { allergens, avoidedIngredients: avoided } : null,
           writtenByPrincipalId: session.principalId,
         });
-        await syncTableServings(tx, { mealIds: [id] }, today);
+        await syncTableServings(tx, { mealIds: [id] });
       });
       return { status: 201 as const, body: await loadMeal(db, session.principalId, id) };
     });
@@ -689,7 +689,7 @@ export const calendarRoutes = new Hono<AppEnv>()
       const gone = await tx.delete(s.mealGuests).where(and(eq(s.mealGuests.id, guestId), eq(s.mealGuests.mealId, id))).returning({ id: s.mealGuests.id });
       if (gone.length === 0) throw notFound();
       assertWritable(meal.date, today);
-      await syncTableServings(tx, { mealIds: [id] }, today);
+      await syncTableServings(tx, { mealIds: [id] });
     });
     return c.body(null, 204);
   });

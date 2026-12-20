@@ -59,6 +59,7 @@ export function warningSign(meal: Meal): string | null {
   const w = meal.warning;
   if (!w) return null;
   if (w.you) return "Non puoi mangiarla";
+  if (!w.someone && w.yourGuests.length > 0) return w.yourGuests.length > 1 ? "I tuoi ospiti non possono mangiarla" : "Un tuo ospite non può mangiarla";
   return "Qualcuno non può mangiarla";
 }
 
@@ -84,7 +85,18 @@ export function TableSection({
     mutationFn: ({ person, present }: { person: TablePerson; present: boolean }) =>
       api<Meal>(`/meals/${meal.id}/table/${person.me ? "me" : person.memberId}`, { method: "PUT", body: { present } }),
     onSuccess: (_, { person, present }) =>
-      onNotice({ tone: "success", text: person.me ? (present ? "Ci sei." : "Fatto: non ci sei.") : present ? `${person.name} c'è.` : `${person.name} non c'è.` }),
+      onNotice({
+        tone: "success",
+        text: person.me
+          ? present
+            ? "Ci sei."
+            : onlyMe
+              ? "Fatto: non ci sei. Il pasto esce da «Mie»: se cambi idea, «Ci sono» è nel calendario di casa."
+              : "Fatto: non ci sei."
+          : present
+            ? `${person.name} c'è.`
+            : `${person.name} non c'è.`,
+      }),
     onError: (err) => onNotice(noticeOf(err)),
     onSettled: onChanged,
   });

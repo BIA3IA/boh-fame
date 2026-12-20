@@ -93,13 +93,34 @@ function useIdempotencyKey(): { keyFor: (body: unknown) => string; done: () => v
   };
 }
 
-function Notice({ notice }: { notice: PanelNotice | null }) {
+/** The notice line, with its action when it has one; the panel's and the week's. */
+export function Notice({ notice }: { notice: PanelNotice | null }) {
   if (!notice) return null;
+  const tone = notice.tone === "error" ? styles.noticeError : styles.notice;
+  if (!notice.action) {
+    return (
+      <p className={tone} role={notice.tone === "error" ? "alert" : "status"}>
+        {notice.text}
+      </p>
+    );
+  }
   return (
-    <p className={notice.tone === "error" ? styles.noticeError : styles.notice} role={notice.tone === "error" ? "alert" : "status"}>
-      {notice.text}
-    </p>
+    <div className={`${tone} ${styles.noticeWithAction}`}>
+      <p role="status">{notice.text}</p>
+      <Button variant="secondary" onClick={notice.action.run}>
+        {notice.action.label}
+      </Button>
+    </div>
   );
+}
+
+/** «Marco e Sara», «Luca e un ospite», «2 ospiti»: the guests a move takes along (§4.4). */
+export function guestsPhrase(guests: ReadonlyArray<{ name: string | null }>): string {
+  const named = guests.flatMap((g) => (g.name ? [g.name] : []));
+  const unnamed = guests.length - named.length;
+  const parts = [...named, ...(unnamed === 1 ? ["un ospite"] : unnamed > 1 ? [`${unnamed} ospiti`] : [])];
+  const phrase = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} e ${parts.at(-1)}` : (parts[0] ?? "");
+  return phrase.charAt(0).toUpperCase() + phrase.slice(1);
 }
 
 type Move = "move" | "copy" | null;
@@ -341,7 +362,29 @@ function MoveForm({ meal, mode, window, onNotice, onDone }: { meal: Meal; mode: 
         : api<Meal>(`/meals/${meal.id}/copy`, { method: "POST", body: { date, slot }, idempotencyKey: idem.keyFor({ date, slot }) }),
     onSuccess: () => {
       idem.done();
-      onNotice({ tone: "success", text: mode === "move" ? `Spostato ${SLOT_IN_SENTENCE[slot]} di ${dayLong(date)}.` : `Copiato ${SLOT_IN_SENTENCE[slot]} di ${dayLong(date)}.` });
+      const where = `${SLOT_IN_SENTENCE[slot]} di ${dayLong(date)}`;
+      if (mode === "copy") return onNotice({ tone: "success", text: `Copiato ${where}.` });
+      // Who is at the table is a fact of the day: on another day everyone is back, and the guests
+      // come along with a question (§4.4).
+      const table = date !== meal.date ? meal.table : null;
+      if (!table) return onNotice({ tone: "success", text: `Spostato ${where}.` });
+      const back = table.absent.length > 0 ? `Spostato ${where}: a tavola tornano tutti, controlla chi c'è.` : `Spostato ${where}.`;
+      const guests = table.guests;
+      if (guests.length === 0) return onNotice({ tone: "success", text: back });
+      onNotice({
+        tone: "success",
+        text: `${back} ${guestsPhrase(guests)} ${guests.length > 1 ? "vengono" : "viene"} anche ${weekdayOf(date)}?`,
+        action: {
+          label: guests.length > 1 ? "Toglili" : "Togli l'ospite",
+          run: () => {
+            onNotice(null);
+            void Promise.all(guests.map((g) => api(`/meals/${meal.id}/guests/${g.id}`, { method: "DELETE" })))
+              .then(() => onNotice({ tone: "success", text: guests.length > 1 ? "Ospiti tolti." : "Ospite tolto." }))
+              .catch((err: unknown) => onNotice(noticeOf(err)))
+              .finally(onDone);
+          },
+        },
+      });
     },
     onError: (err) => onNotice(noticeOf(err)),
     onSettled: onDone,

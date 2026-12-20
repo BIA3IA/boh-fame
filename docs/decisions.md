@@ -4283,3 +4283,31 @@ delega della proprietaria, 20/12/2026, si può cambiare**; il documento è corre
   di casa.
 - **L'esportazione non cambia**: le proprie assenze e gli ospiti scritti non ci sono. Sono fatti di un
   pasto di casa, e le esigenze degli ospiti sono di altre persone.
+
+Dopo la review a occhi freschi, sempre **deciso su delega della proprietaria, 20/12/2026, si può
+cambiare**:
+
+- **Un pasto passato segue la sua tavola.** §3.3 diceva che il numero si aggiorna «finché il pasto è
+  aperto». Ma nei 14 giorni indietro in cui si scrive si può dire «Non ci sono» alla cena di ieri o
+  aggiungere un ospite, e la pagina scriveva «Le persone seguono chi è a tavola» accanto a un numero
+  vecchio. Ora ogni scrittura sulla tavola di un pasto (assenza, ospite, spostamento, scambio, copia,
+  ripristino, «Segui chi è a tavola») riconta quel pasto qualunque sia la data; entrare, uscire e la
+  pulizia notturna toccano solo i pasti aperti, come prima.
+- **Chi esce perde i suoi «Non ci sono» dei giorni dopo l'uscita.** Rientrando si riusa la stessa
+  riga di membro, e un'assenza vecchia l'avrebbe tolta da una cena a cui non aveva detto di no.
+- **Le esigenze degli ospiti di un pasto eliminato** si cancellano quando «Annulla» non può più
+  riportarlo (la pulizia della notte, dopo i 10 minuti), non nel momento dell'eliminazione:
+  `condivisione.md` §7.3 diceva «subito», ma il ripristino deve ridare il pasto com'era.
+- **La pulizia notturna riconta sempre** i calendari di casa con pasti aperti che seguono la tavola,
+  non solo dopo aver cancellato account: rimedia anche a un riconteggio fallito dopo «Elimina i miei
+  dati», che avviene in una transazione separata.
+- **Lo spostamento in un altro giorno** dice «a tavola tornano tutti, controlla chi c'è» se c'erano
+  assenze e chiede degli ospiti («Luca e un ospite vengono anche giovedì?») con «Toglili» o «Togli
+  l'ospite» accanto, come §4.4.
+- **Nella riga** l'avviso dice «Un tuo ospite non può mangiarla» quando il problema è solo un ospite
+  scritto da chi legge. In «Mie», dopo «Non ci sono» il pasto esce dalla lista, e l'avviso dice dove
+  ritrovare «Ci sono»: nel calendario di casa.
+- **Non cambiato**: cancellare un account mentre qualcuno dice «Non ci sono» proprio per quel membro
+  può, in un caso rarissimo, finire in un deadlock che Postgres interrompe con un 500 (la cascata del
+  membro e il lock del pasto si incrociano). Si riprova e passa; non vale un lock in più su ogni
+  cancellazione.

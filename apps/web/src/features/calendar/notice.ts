@@ -1,7 +1,10 @@
 import { ApiError } from "../../lib/api.ts";
 
-/** A line at the top of a panel or of the week: what happened, or what went wrong (§13.6). */
-export type PanelNotice = { tone: "success" | "error"; text: string };
+/**
+ * A line at the top of a panel or of the week: what happened, or what went wrong (§13.6). An
+ * action, when there is one, is a button next to it, in the panel only: «Toglili» (§4.4).
+ */
+export type PanelNotice = { tone: "success" | "error"; text: string; action?: { label: string; run: () => void } };
 
 export function noticeOf(err: unknown): PanelNotice {
   if (err instanceof ApiError) {

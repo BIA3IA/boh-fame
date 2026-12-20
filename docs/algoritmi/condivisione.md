@@ -428,7 +428,8 @@ Deciso (decisione 7):
 - le esigenze di un ospite le vede in chiaro solo il membro che le ha scritte; gli altri vedono
   «Luca (ospite)» e l'effetto sul filtro, come per i membri;
 - si cancellano da sole **7 giorni dopo la data del pasto**: resta «Luca (ospite)» senza esigenze.
-  Si cancellano subito se si toglie l'ospite o si elimina il pasto.
+  Si cancellano subito se si toglie l'ospite; se si elimina il pasto, quando non si può più
+  annullare (la pulizia della notte dopo i 10 minuti di «Annulla», `calendario.md` A.7).
 
 ### 7.4 Dispensa e prezzi
 

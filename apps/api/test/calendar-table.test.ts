@@ -143,6 +143,37 @@ describe("who is at the table, and people that follow it (§3.3, §6)", () => {
   });
 });
 
+describe("a meal already eaten, and coming back to the house (§3.3, §6)", () => {
+  it("changes its people when its own table changes, though joining and leaving don't touch it", async () => {
+    const w = await house(false);
+    await ctx.db.execute(sql`update house_members set joined_at = joined_at - interval '7 days' where house_id = ${w.house.id}`);
+    const past = await addRecipe(w, w.bianca, day(-1));
+    expect(past.servings).toBe(2);
+    // Yesterday Giulia wasn't there after all, and Luca came: still in the write window.
+    expect((await w.giulia.req("PUT", `/meals/${past.id}/table/me`, { present: false })).json).toMatchObject({ servings: 1, followTable: true });
+    expect((await w.bianca.req("POST", `/meals/${past.id}/guests`, { name: "Luca" })).json).toMatchObject({ servings: 2 });
+    // A copy into the past starts with everyone at the table and no guests.
+    const next = await addRecipe(w, w.bianca, day(2));
+    await w.bianca.req("POST", `/meals/${next.id}/guests`, { name: "Sara" });
+    const copy = await w.bianca.req("POST", `/meals/${next.id}/copy`, { date: day(-2), slot: "lunch" });
+    expect(copy.json).toMatchObject({ servings: 2, followTable: true });
+    expect(copy.json.table.size).toBe(2);
+  });
+
+  it("forgets the «Non ci sono» after the day one leaves, so coming back is joining anew", async () => {
+    const w = await house(false);
+    const friday = await addRecipe(w, w.bianca, day(3));
+    await w.giulia.req("PUT", `/meals/${friday.id}/table/me`, { present: false });
+    expect((await read(w.bianca, friday.id, w.cal.id, day(3))).servings).toBe(1);
+    expect((await w.giulia.req("POST", `/houses/${w.house.id}/leave`, {})).status).toBe(200);
+    expect((await w.giulia.req("POST", "/houses/join", { token: w.token, displayName: "Giulia" })).status).toBe(200);
+    const back = await read(w.bianca, friday.id, w.cal.id, day(3));
+    expect(back.servings).toBe(2);
+    expect(names(back.table!.present)).toEqual(["Bianca", "Giulia"]);
+    expect(back.table!.absent).toEqual([]);
+  });
+});
+
 describe("«Non ci sono» (§6, §10)", () => {
   it("is a value: twice is once, and it never touches the meal's version", async () => {
     const w = await house();
@@ -272,6 +303,14 @@ describe("guests at the table (condivisione.md §7.3)", () => {
     const later = await addRecipe(w, w.bianca, day(2));
     for (const m of [old, recent]) await w.bianca.req("POST", `/meals/${m.id}/guests`, { name: "Luca", allergens: ["glutine"] });
     await w.giulia.req("POST", `/meals/${later.id}/guests`, { name: "Sara", allergens: ["uova"] });
+    // A deleted meal: its guests' needs go once «Annulla» can't bring it back, not before.
+    const gone = await addRecipe(w, w.bianca, day(3));
+    const undoable = await addRecipe(w, w.bianca, day(4));
+    for (const m of [gone, undoable]) {
+      await w.bianca.req("POST", `/meals/${m.id}/guests`, { name: "Ada", allergens: ["latte"] });
+      expect((await w.bianca.req("DELETE", `/meals/${m.id}?expectedVersion=0`)).status).toBe(204);
+    }
+    await ctx.db.execute(sql`update meals set deleted_at = now() - interval '20 minutes' where id = ${gone.id}::uuid`);
     expect((await w.giulia.req("DELETE", "/me/data", { confirm: true })).status).toBe(204);
     const counts = await runRetention(ctx.db, ctx.config, new Date());
     expect(counts.guestNeeds).toBeGreaterThanOrEqual(2);
@@ -283,6 +322,10 @@ describe("guests at the table (condivisione.md §7.3)", () => {
     expect(by.get(recent.id)).toMatchObject({ name: "Luca", cleared: false });
     expect(by.get(recent.id)!.needs).not.toBeNull();
     expect(by.get(later.id)).toMatchObject({ name: "Sara", needs: null, cleared: true });
+    const ada = await ctx.db.execute<{ meal_id: string; cleared: boolean }>(
+      sql`select meal_id, needs_cleared_at is not null as cleared from meal_guests where meal_id in (${gone.id}::uuid, ${undoable.id}::uuid)`,
+    );
+    expect(Object.fromEntries(ada.map((r) => [r.meal_id, r.cleared]))).toEqual({ [gone.id]: true, [undoable.id]: false });
     // Running it again changes nothing.
     expect((await runRetention(ctx.db, ctx.config, new Date())).guestNeeds).toBe(0);
   });
