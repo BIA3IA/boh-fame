@@ -56,7 +56,10 @@ export function createApp(input: Deps) {
     secureHeaders({
       contentSecurityPolicy: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
+        // 'wasm-unsafe-eval' lets the barcode reader compile its WebAssembly (served from
+        // /assets); it does not allow eval of JavaScript (codice-a-barre.md, «Per chi scrive il
+        // codice» B, «Sicurezza del sito»).
+        scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
         styleSrc: ["'self'"],
         imgSrc: ["'self'", "data:", "https:"],
         connectSrc: ["'self'"],
@@ -65,6 +68,8 @@ export function createApp(input: Deps) {
         formAction: ["'self'"],
         frameAncestors: ["'none'"],
       },
+      // Only our own pages may ask for the camera (the barcode reader); no frame can.
+      permissionsPolicy: { camera: ["self"] },
       referrerPolicy: "same-origin",
       xFrameOptions: "DENY",
       crossOriginEmbedderPolicy: false,
