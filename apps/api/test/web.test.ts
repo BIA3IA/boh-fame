@@ -11,6 +11,8 @@ const dist = mkdtempSync(join(tmpdir(), "bohfame-web-"));
 mkdirSync(join(dist, "assets"));
 writeFileSync(join(dist, "index.html"), "<!doctype html><title>Boh, fame.</title>");
 writeFileSync(join(dist, "assets", "index-abc123.js"), "export {};");
+// The barcode reader's WebAssembly (an empty module: magic number and version).
+writeFileSync(join(dist, "assets", "zxing_reader-abc123.wasm"), Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]));
 writeFileSync(join(dist, "theme-init.js"), "void 0;");
 afterAll(() => rmSync(dist, { recursive: true, force: true }));
 
@@ -26,6 +28,14 @@ describe("static web app (spec §24.4)", () => {
     const stale = await app.request("/assets/CookPage-old999.js");
     expect(stale.status).toBe(404);
     expect(stale.headers.get("content-type") ?? "").not.toContain("text/html");
+  });
+
+  it("serves the barcode reader's WebAssembly as application/wasm, immutable", async () => {
+    const res = await app.request("/assets/zxing_reader-abc123.wasm");
+    expect(res.status).toBe(200);
+    // WebAssembly.instantiateStreaming refuses any other type.
+    expect(res.headers.get("content-type")).toBe("application/wasm");
+    expect(res.headers.get("cache-control")).toContain("immutable");
   });
 
   it("revalidates index.html and client routes on every visit", async () => {
