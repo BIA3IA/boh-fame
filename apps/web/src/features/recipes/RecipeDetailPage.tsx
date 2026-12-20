@@ -1,6 +1,6 @@
 import { ATTRIBUTE_LABELS, CATEGORY_LABELS, CATEGORY_REQUIRED_MESSAGE, DIFFICULTY_LABELS, isPublicVisibility, OCCASION_LABELS, type RecipeDetail } from "@boh/contracts";
 import { D, formatNumberIt, scaleFactor } from "@boh/domain";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, CookingPot, ExternalLink, Heart, Pencil, Settings2, Tags, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -17,6 +17,8 @@ import { useAccess } from "../account/account.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import { ListActions } from "../lists/ListActions.tsx";
 import { CostPanel } from "../pricing/CostPanel.tsx";
+import { calendarKeys, recipeSharesQuery } from "../calendar/data.ts";
+import { housesQuery } from "../houses/data.ts";
 import f from "../forms.module.css";
 import { tagsOf, withTags } from "./detailInput.ts";
 import { formatMinutes, yieldLabel } from "./format.ts";
@@ -353,6 +355,7 @@ function ManageMenu({ r, isOld }: { r: RecipeDetail; isOld: boolean }) {
           </Link>
         ) : null}
         {r.attribution.sourceKey === "own" && !isOld ? <PrivateSwitch r={r} /> : null}
+        {r.isOwn && !isOld && !isPublicVisibility(r.visibility) ? <HouseShareSwitches r={r} /> : null}
         {r.attribution.sourceKey !== "own" ? (
           <p className={styles.manageNote}>
             {isPublicVisibility(r.visibility)
@@ -377,6 +380,62 @@ function ManageMenu({ r, isOld }: { r: RecipeDetail; isOld: boolean }) {
           </p>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/**
+ * «Condividi con Casa Milano» (calendario §3.4), one switch per house, for one's own private
+ * recipe: who is in the house can open it and put it in the house calendar, not change it.
+ * A public recipe needs none, everyone already reads it.
+ */
+function HouseShareSwitches({ r }: { r: RecipeDetail }) {
+  const houses = useQuery(housesQuery);
+  const items = houses.data?.items ?? [];
+  const shares = useQueries({ queries: items.map((h) => recipeSharesQuery(h.id)) });
+  if (items.length === 0) return null;
+  return (
+    <>
+      {items.map((h, i) => (
+        <HouseShareSwitch key={h.id} r={r} houseId={h.id} houseName={h.name} shared={shares[i]?.data ? shares[i].data.some((s) => s.recipeId === r.id) : null} />
+      ))}
+    </>
+  );
+}
+
+function HouseShareSwitch({ r, houseId, houseName, shared }: { r: RecipeDetail; houseId: string; houseName: string; shared: boolean | null }) {
+  const qc = useQueryClient();
+  const hint = useId();
+  const path = `/houses/${encodeURIComponent(houseId)}/recipe-shares/${encodeURIComponent(r.id)}`;
+  const set = useMutation({
+    mutationFn: (on: boolean) => api(path, { method: on ? "PUT" : "DELETE" }),
+    onSettled: () => qc.invalidateQueries({ queryKey: calendarKeys.shares(houseId) }),
+  });
+  const on = set.isPending ? set.variables : shared === true;
+  return (
+    <div className={styles.manageSwitch}>
+      <label className={styles.switch}>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={on}
+          aria-disabled={set.isPending || shared === null || undefined}
+          aria-describedby={hint}
+          onChange={() => {
+            if (!set.isPending && shared !== null) set.mutate(!on);
+          }}
+        />
+        <span className={styles.track} aria-hidden="true" />
+        <span>Condividi con {houseName}</span>
+      </label>
+      <p id={hint} className={styles.manageNote}>
+        {on ? `Chi è in ${houseName} la apre e la mette nel calendario della casa; modificarla puoi solo tu.` : `Ora la vedi solo tu: accendila per metterla nel calendario di ${houseName}.`}
+      </p>
+      {set.isError ? (
+        <p className={f.error} role="alert">
+          {(set.error as Error).message}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -528,7 +587,8 @@ export function RecipeDetailPage() {
     access === "account" || r.capabilities.canEdit ? (
       <>
         {/* Favorites need an account: guests get the prompt next to the shopping list instead. */}
-        {access === "account" ? <FavoriteHeart r={r} /> : null}
+        {/* A private recipe of someone else is one shared with a house: it doesn't go in the favorites. */}
+        {access === "account" && (r.isOwn || isPublicVisibility(r.visibility)) ? <FavoriteHeart r={r} /> : null}
         {r.capabilities.canEdit ? <ManageMenu r={r} isOld={isOld} /> : null}
       </>
     ) : undefined;

@@ -31,11 +31,13 @@ const meal = (id: string, over: Partial<Meal> = {}): Meal => ({
   position: 0,
   kind: "recipe",
   title: "Carbonara",
-  recipe: { id: RECIPE, available: true, slug: "carbonara", yieldInServings: true },
+  recipe: { id: RECIPE, available: true, unavailable: null, slug: "carbonara", yieldInServings: true },
   servings: 2,
   followTable: false,
   note: null,
+  createdBy: null,
   readOnly: false,
+  houseId: null,
   houseName: null,
   version: 0,
   createdAt: NOW,
@@ -54,7 +56,7 @@ function daysFor(url: string, meals: Meal[]): CalendarDays {
     today,
     writableFrom: addDays(today, -14),
     writableTo: addDays(today, 180),
-    days: daysFrom(from, to).map((date) => ({ date, meals: meals.filter((m) => m.date === date) })),
+    days: daysFrom(from, to).map((date) => ({ date, meals: meals.filter((m) => m.date === date), tableSize: null })),
   };
 }
 

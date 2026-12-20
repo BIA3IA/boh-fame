@@ -1,6 +1,6 @@
 import { AuthProvider, type Me, PreferencesPatch, Preferences } from "@boh/contracts";
 import { schema as s } from "@boh/db";
-import { and, asc, eq, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { forgetAudioOf } from "../import/transcript.ts";
 import { transcriberFor } from "./transcripts.ts";
@@ -104,7 +104,7 @@ export const sessionRoutes = new Hono<AppEnv>()
       .from(s.recipeBookmarks)
       .where(eq(s.recipeBookmarks.ownerPrincipalId, session.principalId))
       .orderBy(asc(s.recipeBookmarks.createdAt));
-    // The personal calendar, whole (calendario.md §12). House calendars come with step 2.
+    // The personal calendar, whole (calendario.md §12). Of the house calendars, below, only the meals one put.
     const calendar = await exportCalendar(db, session.principalId);
     const shoppingLists = [];
     for (const l of await listSummaries(db, session.principalId)) shoppingLists.push(await loadList(db, c.get("deps").config, session.principalId, l.id));
@@ -203,6 +203,23 @@ export const sessionRoutes = new Hono<AppEnv>()
           ),
         )
         .orderBy(asc(s.shoppingItems.createdAt));
+      // The meals one put in the house calendar (calendario.md §12), with the same rule as the rows:
+      // once someone changed a meal, its text may be theirs, so only the fact stays.
+      const mealsPut = await db
+        .select({ date: s.meals.date, slot: s.meals.slot, kind: s.meals.kind, title: s.meals.title, note: s.meals.note, version: s.meals.version, createdAt: s.meals.createdAt })
+        .from(s.meals)
+        .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
+        .where(and(eq(s.calendars.houseId, h.houseId), eq(s.meals.createdByPrincipalId, session.principalId), isNull(s.meals.deletedAt)))
+        .orderBy(asc(s.meals.date), asc(s.meals.createdAt));
+      // The recipes one shares with the house: they are one's own (condivisione.md §3.4).
+      const recipesShared = await db
+        .select({ recipeId: s.houseRecipeShares.recipeId, title: s.recipeVersions.title, sharedAt: s.houseRecipeShares.createdAt })
+        .from(s.houseRecipeShares)
+        .innerJoin(s.houseMembers, eq(s.houseMembers.id, s.houseRecipeShares.sharedByMemberId))
+        .innerJoin(s.recipes, eq(s.recipes.id, s.houseRecipeShares.recipeId))
+        .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+        .where(and(eq(s.houseRecipeShares.houseId, h.houseId), eq(s.houseMembers.principalId, session.principalId)))
+        .orderBy(asc(s.houseRecipeShares.createdAt));
       houses.push({
         ...h,
         // In a house everyone edits every row (§6.1): once a row changed after it was added, its
@@ -213,6 +230,10 @@ export const sessionRoutes = new Hono<AppEnv>()
             version === 0 ? { listName, name, quantityText, createdAt, changedLater: false } : { listName, name: null, quantityText: null, createdAt, changedLater: true },
           ),
         rowsTicked: authored.filter((r) => r.checkedByMe && r.checked).map(({ listName, name, checkedAt }) => ({ listName, name, checkedAt })),
+        mealsPut: mealsPut.map(({ version, date, slot, kind, title, note, createdAt }) =>
+          version === 0 ? { date, slot, kind, title, note, createdAt, changedLater: false } : { date: null, slot: null, kind, title: null, note: null, createdAt, changedLater: true },
+        ),
+        recipesShared,
       });
     }
     // Own stores, typed in or chosen nearby: where someone shops is personal too. Their prices

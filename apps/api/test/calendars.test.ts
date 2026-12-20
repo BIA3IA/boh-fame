@@ -76,13 +76,14 @@ describe("the personal calendar is born with the account (§3.1)", () => {
     expect(await count()).toBe(before);
   });
 
-  it("is born with a house too, which step 1 does not show yet", async () => {
+  it("is born with a house too, and its members see it (step 2, calendar-house.test.ts)", async () => {
     const a = await ctx.account();
     const house = (await a.req("POST", "/houses", { name: "Casa Milano", displayName: "Bianca" })).json;
     const rows = await ctx.db.select().from(s.calendars).where(eq(s.calendars.houseId, house.id));
     expect(rows).toHaveLength(1);
-    expect((await a.req("GET", "/calendars")).json.items).toHaveLength(1);
-    expect((await a.req("GET", `/calendars/${rows[0]!.id}/days?from=${day(0)}&to=${day(1)}`)).status).toBe(404);
+    expect((await a.req("GET", "/calendars")).json.items).toHaveLength(2);
+    expect((await a.req("GET", `/calendars/${rows[0]!.id}/days?from=${day(0)}&to=${day(1)}`)).status).toBe(200);
+    expect((await (await ctx.account()).req("GET", `/calendars/${rows[0]!.id}/days?from=${day(0)}&to=${day(1)}`)).status).toBe(404);
   });
 
   it("is not there for a guest, who gets ACCOUNT_REQUIRED", async () => {

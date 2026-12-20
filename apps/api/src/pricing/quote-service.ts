@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { attributionFor, type Budget, type PriceAttribution, type Quote, type SufficiencyConfirmation } from "@boh/contracts";
-import { effectiveIngredients, ingredientOrMergedInto, ingredientUsableBy, loadEffectiveIngredients, loadPublicIngredientsByKey, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
+import { effectiveIngredients, ingredientOrMergedInto, ingredientUsableBy, loadEffectiveIngredients, loadPublicIngredientsByKey, recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
 import {
   computeQuote,
   ENGINE_VERSION,
@@ -42,8 +42,12 @@ export function stableStringify(value: unknown): string {
 
 export const unprocessable = (message: string, field: string) => new AppError(422, "VALIDATION_FAILED", message, { fieldErrors: { [field]: [message] } });
 
-/** Visible = public and ready, or owned by the caller (spec §13.3 step 1). */
-export const recipeVisible = recipeVisibleTo;
+/**
+ * Readable by id = public and ready, owned by the caller (spec §13.3 step 1), or shared with a
+ * house the caller is in (condivisione.md §4): its cost, its list and «Ho cucinato» work like the
+ * page. Listing and proposing recipes never use this (`recipeVisibleTo`).
+ */
+export const recipeVisible = recipeReadableBy;
 
 /**
  * All ingredient lines of several revisions in one query (spec §13.6: no query per row). A line

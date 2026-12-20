@@ -33,10 +33,11 @@ export function PrivacyPage() {
         </p>
         <h2>Le case</h2>
         <p>
-          In una <Link to="/casa">casa</Link> fino a sei persone con un account condividono dispense e liste della spesa. Chi è in
+          In una <Link to="/casa">casa</Link> fino a sei persone con un account condividono dispense, liste della spesa e un calendario. Chi è in
           casa vede tutto quello che è della casa, anche il passato: le liste archiviate, le dispense, chi ha aggiunto una riga e
           chi l'ha spuntata, con il nome che ha scelto per la casa. Non vede niente di personale degli altri: storico, preferiti,
-          ricette private, dispense, liste e calendario personali.
+          ricette private, dispense, liste e calendario personali. Una ricetta privata la vede la casa solo se chi l'ha scritta la
+          condivide con la casa, e smette di vederla quando chi l'ha scritta esce.
         </p>
         <p>
           Le tue allergie e i cibi che non mangi non li mostriamo a nessuno. Chi vive con te, però, può dedurli dalle ricette che

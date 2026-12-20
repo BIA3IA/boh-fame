@@ -16,6 +16,7 @@ import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { assertManages, houseAccess, sameName } from "../houses/access.ts";
+import { loadRecipeShares } from "../houses/recipe-shares.ts";
 import {
   activeMembers,
   assertHouseRoom,
@@ -340,7 +341,7 @@ export const houseRoutes = new Hono<AppEnv>()
       const others = (await activeMembers(tx, id)).filter((m) => m.id !== a.member.id);
       if (others.length === 0) {
         if (!body.deleteHouse) {
-          throw new AppError(409, "LAST_MEMBER", "Sei l'ultima persona: uscendo elimini la casa con dispense e liste.", { details: { lastMember: true } });
+          throw new AppError(409, "LAST_MEMBER", "Sei l'ultima persona: uscendo elimini la casa con dispense, liste e calendario.", { details: { lastMember: true } });
         }
         await detachHousePantries(tx, id, null);
         await tx.delete(s.houses).where(eq(s.houses.id, id));
@@ -361,4 +362,54 @@ export const houseRoutes = new Hono<AppEnv>()
       return false;
     });
     return c.json({ deleted });
+  })
+  /** The private recipes shared with the house, for every member (condivisione.md §4). */
+  .get("/houses/:id/recipe-shares", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const { db } = c.get("deps");
+    const a = await houseAccess(db, id, session.principalId);
+    c.header("Cache-Control", "private, no-store");
+    return c.json({ items: await loadRecipeShares(db, a) });
+  })
+  /**
+   * «Condividi con Casa Milano»: only one's own recipe; anyone else's answers 404 like a recipe
+   * that does not exist (§12). Sharing twice changes nothing. The house row is locked as leaving
+   * locks it, so a share never outlives the membership of who made it.
+   */
+  .put("/houses/:id/recipe-shares/:recipeId", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const recipeId = uuidParam(c, "recipeId");
+    const { db } = c.get("deps");
+    const share = await db.transaction(async (tx) => {
+      const a = await houseAccess(tx, id, session.principalId, true);
+      const [own] = await tx
+        .select({ id: s.recipes.id })
+        .from(s.recipes)
+        .where(and(eq(s.recipes.id, recipeId), eq(s.recipes.ownerPrincipalId, session.principalId)));
+      if (!own) throw notFound();
+      await tx.insert(s.houseRecipeShares).values({ houseId: id, recipeId, sharedByMemberId: a.member.id }).onConflictDoNothing();
+      const [row] = await loadRecipeShares(tx, a, recipeId);
+      return row!;
+    });
+    return c.json(share);
+  })
+  /** Take a share back: who shared it, or who manages the house; another member gets 403 (§12). */
+  .delete("/houses/:id/recipe-shares/:recipeId", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const recipeId = uuidParam(c, "recipeId");
+    const { db } = c.get("deps");
+    await db.transaction(async (tx) => {
+      const a = await houseAccess(tx, id, session.principalId, true);
+      const [share] = await tx
+        .select()
+        .from(s.houseRecipeShares)
+        .where(and(eq(s.houseRecipeShares.houseId, id), eq(s.houseRecipeShares.recipeId, recipeId)));
+      if (!share) throw notFound();
+      if (share.sharedByMemberId !== a.member.id) assertManages(a, "Può togliere la condivisione solo chi l'ha fatta, o chi gestisce la casa.");
+      await tx.delete(s.houseRecipeShares).where(and(eq(s.houseRecipeShares.houseId, id), eq(s.houseRecipeShares.recipeId, recipeId)));
+    });
+    return c.body(null, 204);
   });

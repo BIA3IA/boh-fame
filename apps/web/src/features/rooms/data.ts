@@ -18,9 +18,9 @@ export const roomKeys = {
 
 const gone = (err: unknown) => err instanceof ApiError && (err.status === 404 || err.status === 401 || err.status === 403);
 
-/** Back off after failures: 3 s, 6 s, 12 s … up to 30 s. */
+/** Back off after failures: 3 s, 6 s, 12 s … up to 30 s, or the base when that is longer (never faster after an error). */
 export function pollDelay(failures: number, base = POLL_MS): number {
-  return failures > 0 ? Math.min(30_000, base * 2 ** Math.min(failures, 4)) : base;
+  return failures > 0 ? Math.min(Math.max(30_000, base * 2), base * 2 ** Math.min(failures, 4)) : base;
 }
 
 const finished = (state: RoomState | undefined) => state === "closed" || state === "expired";

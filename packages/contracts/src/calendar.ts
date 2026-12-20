@@ -1,10 +1,13 @@
 import { z } from "zod";
+import { MemberRef } from "./houses.ts";
 import { Id, Timestamp } from "./primitives.ts";
 
 /**
  * The calendar (docs/algoritmi/calendario.md, appendice A.5). Step 1 is the personal
  * calendar: recipe and free meals, people, note, move, swap, copy, delete with «Annulla».
- * Fields of the later steps (table, comments, cooked, lists, leftovers) arrive with them.
+ * Step 2 adds the house calendars, their meals in «Mie», who put each meal and the recipes
+ * no longer shared. Fields of the later steps (table, comments, cooked, lists, leftovers)
+ * arrive with them.
  */
 
 /** The five places of a day, in this order (§3.2). */
@@ -33,6 +36,10 @@ export const CALENDAR_LIMITS = {
   note: 200,
   servingsMin: 1,
   servingsMax: 50,
+  /** An open house calendar asks for changes this often (§10)… */
+  housePollSeconds: 15,
+  /** …and the personal one, only for someone in a house (it shows the house meals). */
+  personalPollSeconds: 60,
   /** «Annulla» on the page lasts this long… */
   undoSeconds: 10,
   /** …and the server accepts the restore for this long, so a slow network doesn't lose it. */
@@ -99,7 +106,7 @@ export type MealCreate = z.input<typeof MealCreate>;
 /**
  * PATCH /meals/:id. A new day or place puts the meal at the end of it unless `position`
  * says where; `position` alone reorders inside the place. `recipeId` only on a recipe
- * meal, `text` only on a free one. `followTable` is for house calendars (steps 2–3).
+ * meal, `text` only on a free one. `followTable` comes with «A tavola» (step 3): until then 422.
  */
 export const MealUpdate = z
   .object({
@@ -135,14 +142,30 @@ export const Meal = z.object({
   kind: MealKind,
   /** The recipe's current title while it is available, otherwise the saved one; the free text. */
   title: z.string(),
-  /** null for a free meal. `available: false`: deleted (`id` null) or no longer visible to the reader. */
-  recipe: z.object({ id: Id.nullable(), available: z.boolean(), slug: z.string().nullable(), yieldInServings: z.boolean() }).nullable(),
+  /**
+   * null for a free meal. `available: false`: deleted (`id` null, «non più disponibile») or no
+   * longer readable where the meal is: in a house calendar a private recipe whose share went
+   * («non più condivisa», §3.3), in the personal one a recipe that stopped being public.
+   */
+  recipe: z
+    .object({
+      id: Id.nullable(),
+      available: z.boolean(),
+      unavailable: z.enum(["gone", "not_shared"]).nullable(),
+      slug: z.string().nullable(),
+      yieldInServings: z.boolean(),
+    })
+    .nullable(),
   /** Never null for a recipe: there is always a default (§3.3). null for a free meal. */
   servings: z.int().nullable(),
   followTable: z.boolean(),
   note: z.string().nullable(),
-  /** House meals shown in «Mie» (step 2) are read-only there. */
+  /** Who put it, in a house calendar (condivisione.md §6.1); null in the personal one. */
+  createdBy: MemberRef.nullable(),
+  /** House meals shown in «Mie» are read-only there: they change in the house calendar (§3.1). */
   readOnly: z.boolean(),
+  /** The house of a house meal, in its calendar and in «Mie»; null for a personal meal. */
+  houseId: Id.nullable(),
   houseName: z.string().nullable(),
   version: z.int(),
   createdAt: Timestamp,
@@ -150,7 +173,10 @@ export const Meal = z.object({
 });
 export type Meal = z.infer<typeof Meal>;
 
-/** Every day of the range, with its meals by place and position. */
+/**
+ * Every day of the range, with its meals by place and position. In the personal calendar the
+ * meals of the houses one is at the table of come after one's own in each place, read-only.
+ */
 export const CalendarDays = z.object({
   calendar: CalendarSummary,
   from: IsoDate,
@@ -159,7 +185,17 @@ export const CalendarDays = z.object({
   today: IsoDate,
   writableFrom: IsoDate,
   writableTo: IsoDate,
-  days: z.array(z.object({ date: IsoDate, meals: z.array(Meal) })),
+  days: z.array(
+    z.object({
+      date: IsoDate,
+      meals: z.array(Meal),
+      /**
+       * House calendars: how many members are at the table that day (in by then, not yet gone),
+       * where the people of a new meal start (§3.3). `null` in the personal calendar.
+       */
+      tableSize: z.int().nonnegative().nullable(),
+    }),
+  ),
 });
 export type CalendarDays = z.infer<typeof CalendarDays>;
 
