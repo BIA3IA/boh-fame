@@ -157,8 +157,9 @@ describe("«Da tenere sempre» and «Da ricomprare» (frigo.md §5.1, §5.5, §8
   const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
   const ts = "2026-12-20T10:00:00.000Z";
 
-  it("a staple without a threshold by default; a threshold is a positive quantity", () => {
-    expect(StaplePut.parse({})).toEqual({ threshold: null });
+  it("marking leaves the threshold alone; null takes it away; a threshold is a positive quantity", () => {
+    expect(StaplePut.parse({})).toEqual({});
+    expect(StaplePut.parse({ threshold: null })).toEqual({ threshold: null });
     expect(StaplePut.parse({ threshold: { value: "500", unit: "ml" }, expectedVersion: 2 })).toEqual({ threshold: { value: "500", unit: "ml" }, expectedVersion: 2 });
     expect(StaplePut.safeParse({ threshold: { value: "0", unit: "ml" } }).success).toBe(false);
     expect(StaplePut.safeParse({ threshold: { value: "-1", unit: "ml" } }).success).toBe(false);
@@ -168,7 +169,7 @@ describe("«Da tenere sempre» and «Da ricomprare» (frigo.md §5.1, §5.5, §8
   it("an outlook: unknown amounts are null, never zero; every reason is named", () => {
     const outlook = {
       pantryId: id(1),
-      staples: [{ ingredient: { id: id(2), name: "olio" }, threshold: null, recorded: null, version: 0, updatedAt: ts }],
+      staples: [{ ingredient: { id: id(2), name: "olio", dimension: "volume" }, threshold: null, recorded: null, version: 0, updatedAt: ts }],
       restock: [{ ingredient: { id: id(2), name: "olio" }, reason: "finished", recorded: null, threshold: null, suggested: null, lastEvent: null, inList: null }],
     };
     expect(PantryOutlook.parse(outlook)).toEqual(outlook);

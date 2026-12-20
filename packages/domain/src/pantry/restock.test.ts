@@ -78,6 +78,11 @@ describe("restockFromFacts (frigo.md §5.5, step 3)", () => {
     expect(big[0]!.suggested).toEqual(q("1700", "ml"));
     const small = restockFromFacts({ staples: [{ ingredientId: OIL, threshold: q("500", "ml") }], lots: [lot(OIL, { quantity: q("300", "ml") })], lastPackage: pack });
     expect(small[0]!.suggested).toEqual(q("1", "l"));
+    // Finished, with «avvisami sotto 2 l» and a 1 l bottle last time: the threshold, or the new
+    // bottle alone would be under it at once. With a 1 l threshold, the bottle.
+    const finished = (threshold: Quantity) => restockFromFacts({ staples: [{ ingredientId: OIL, threshold }], lots: [absent(OIL)], lastPackage: pack })[0]!.suggested;
+    expect(finished(q("2", "l"))).toEqual(q("2", "l"));
+    expect(finished(q("1000", "ml"))).toEqual(q("1", "l"));
   });
 
   it("an expired lot is still there until somebody throws it away", () => {

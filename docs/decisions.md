@@ -3735,9 +3735,10 @@ sotto soglia) e la lista nuova le propone. Niente ritmo, simulazione o «sta fin
   facoltativa: senza soglia l'alimento torna solo quando è finito, buttato o assente. La stessa
   soglia scritta in un'altra unità (1 l e 1000 ml) non è un cambiamento.
 - **Quanto proporre.** Una confezione dell'ultimo acquisto in questa dispensa (la confezione
-  dell'evento, se no la quantità), o quello che manca alla soglia se è di più; senza acquisti, la
-  soglia; senza nemmeno quella, «non so quanto» (`null`, mai zero). Si leggono gli ultimi 300
-  acquisti della dispensa.
+  dell'evento, se no la quantità), o quello che manca alla soglia se è di più: per una cosa finita
+  manca tutta la soglia, così una bottiglia da 1 l sotto «avvisami sotto 2 l» non torna subito da
+  ricomprare. Senza acquisti, la soglia; senza nemmeno quella, «non so quanto» (`null`, mai zero).
+  Si leggono gli ultimi 300 acquisti della dispensa.
 - **Le righe della lista hanno un'origine nuova, `restock`**, con lo stesso contenuto di una riga
   di ricetta (nome, reparto, quanto) ma senza ricette e **senza prodotto né prezzo**: il totale le
   conta tra le righe senza prezzo, come una riga di cui non conosciamo il prezzo. Il prezzo dal
@@ -3745,12 +3746,15 @@ sotto soglia) e la lista nuova le propone. Niente ritmo, simulazione o «sta fin
   inventato. Il motivo resta nella riga (`shopping_items.restock`): «da ricomprare · è finito»,
   «· ne risultavano 200 g, soglia 500 g».
 - **Le aggiunge la lista nuova, una volta.** Alla creazione, di default sì: la casella «Aggiungi
-  anche da ricomprare: …» sotto «Crea la lista» le nomina e si può togliere (`restock: false`). Il
-  ricalcolo (dosi, negozio, dispensa) non le aggiunge e non le toglie; si tolgono con «Togli dalla
-  lista». Le liste delle stanze non ne hanno (§10.5 della spec: la spesa del gruppo è un'altra
+  anche da ricomprare: …» sotto «Crea la lista» le nomina e si può togliere (`restock: false`);
+  finché non le ha nominate (la dispensa non ha ancora risposto) non ne aggiunge. Il ricalcolo
+  (dosi, negozio, dispensa) non le aggiunge e non le toglie; si tolgono con «Togli dalla lista».
+  Non si rinominano (422): sono quell'alimento, e «Aggiungi gli acquisti» lo metterebbe in
+  dispensa con un altro nome; per un'altra cosa c'è la riga a mano. Le liste delle stanze non ne hanno (§10.5 della spec: la spesa del gruppo è un'altra
   cosa), e una lista senza dispensa nemmeno.
 - **Una cosa già in lista non si ripropone.** Se una lista attiva che vedi, con la stessa
-  dispensa, ha già la riga da ricomprare ancora da comprare, la dispensa dice «già nella lista
+  dispensa, ha già la riga da ricomprare ancora da comprare (non spuntata e non ancora in
+  dispensa: spuntata vuol dire comprata), la dispensa dice «già nella lista
   «Spesa di sabato»» con il link, e la lista nuova non la ripete. Una riga da ricomprare e una di
   ricetta per lo stesso alimento restano tutte e due: dicono cose diverse, e unirle cambierebbe la
   riga di ricetta, che il ricalcolo riscrive.
@@ -3765,7 +3769,10 @@ sotto soglia) e la lista nuova le propone. Niente ritmo, simulazione o «sta fin
   di alimenti (`alimenti.md`) le righe si leggono come l'alimento che resta, una volta sola; un
   segno nuovo sposta la riga vecchia sull'alimento giusto, e «Togli» toglie anche le righe fuse.
   Il cambio di soglia usa la versione: due persone che la cambiano insieme, la seconda riceve 409
-  e la pagina ricarica.
+  e la pagina ricarica; anche salvare una soglia di una cosa che un altro ha appena tolto è un 409,
+  non la rimette. «Tieni sempre» senza soglia su una cosa già segnata non tocca la soglia che c'è.
+  La pagina ricarica «Da ricomprare» ogni volta che ricarica la dispensa (in casa, a intervalli),
+  perché le cose da tenere sempre e le liste cambiano senza cambiare la versione della dispensa.
 - **Dove si vede.** In Dispensa, «Da ricomprare» in cima (solo se c'è qualcosa), con il motivo,
   quanto comprare e la lista in cui è già; «Da tenere sempre» in fondo, sopra le impostazioni, con
   la ricerca degli alimenti e le basi in un tocco; sul lotto, «da tenere sempre». Niente lista

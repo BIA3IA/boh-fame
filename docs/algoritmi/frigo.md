@@ -894,7 +894,7 @@ la trasforma in confezioni.
 
 | Rotta | Cosa fa |
 |---|---|
-| `PUT /pantries/:id/staples/:ingredientId` | `{ threshold: Quantity \| null, expectedVersion? }`: segna da tenere sempre, con o senza soglia. Fatto al passo 3, risponde con l'outlook |
+| `PUT /pantries/:id/staples/:ingredientId` | `{ threshold?: Quantity \| null, expectedVersion? }`: segna da tenere sempre, con o senza soglia; senza `threshold` segna e basta, e una soglia che c'è resta. Fatto al passo 3, risponde con l'outlook |
 | `DELETE /pantries/:id/staples/:ingredientId` | toglie il segno (idempotente, 204). Fatto al passo 3 |
 | `GET /pantries/:id/outlook` | `{ restock: [...], runningLow: [...], expiring: [...] }`, ognuno con alimento, motivo, fiducia, quantità proposta e date. Al passo 3 risponde `{ pantryId, staples, restock }`, solo dai fatti; `runningLow` ed `expiring` arrivano con i passi 4 e 5 |
 | `POST /pantries/:id/expiry-suggestions` | A.3 |

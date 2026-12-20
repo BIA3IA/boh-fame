@@ -455,7 +455,7 @@ function PantryDetailPageContent() {
   // A house pantry follows the others every 15 s while the tab is visible (§10.2).
   const pantry = useQuery({ ...pantryDetailQuery(pantryId), refetchInterval: housePoll(PANTRY_POLL_MS), refetchIntervalInBackground: false });
   // «Da ricomprare» follows the pantry: any change of its version reloads it (frigo.md §5.5).
-  const outlook = usePantryOutlook(pantryId, pantry.data?.version);
+  const outlook = usePantryOutlook(pantryId, pantry.dataUpdatedAt);
   const [activePantry, setActivePantry] = usePreference("pantryId");
   // After «Rimuovi» the row (and its focused button) goes away: focus moves to the next row,
   // or to the list's heading when it was the last one.

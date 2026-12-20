@@ -38,7 +38,7 @@ async function lastPackages(db: Db, principalId: string, pantryId: string): Prom
 export async function loadStaples(db: Db, principalId: string, pantryId: string) {
   const eff = effectiveIngredients(principalId);
   const rows = await db
-    .select({ staple: s.pantryStaples, ingredientId: eff.id, name: eff.canonicalName })
+    .select({ staple: s.pantryStaples, ingredientId: eff.id, name: eff.canonicalName, dimension: eff.baseDimension })
     .from(s.pantryStaples)
     .innerJoin(eff, eq(eff.sourceId, s.pantryStaples.ingredientId))
     .where(eq(s.pantryStaples.pantryId, pantryId))
@@ -51,7 +51,7 @@ const thresholdOf = (row: typeof s.pantryStaples.$inferSelect): Quantity | null 
   row.thresholdQuantity !== null && row.thresholdUnit ? { value: dec(row.thresholdQuantity)!, unit: row.thresholdUnit } : null;
 
 /**
- * Restock rows still to buy in the active lists the caller sees that use this pantry, by the
+ * Restock rows still to buy (not ticked, not in the pantry yet) in the active lists the caller sees that use this pantry, by the
  * ingredient they read as: the next list does not propose them again (frigo.md §8.2).
  */
 async function inActiveLists(db: Db, principalId: string, pantryId: string): Promise<Map<string, { id: string; name: string }>> {
@@ -66,6 +66,8 @@ async function inActiveLists(db: Db, principalId: string, pantryId: string): Pro
         listVisible(principalId),
         eq(s.shoppingItems.origin, "restock"),
         eq(s.shoppingItems.state, "needed"),
+        // Ticked is bought, even before «Aggiungi gli acquisti alla dispensa»: not «still to buy».
+        eq(s.shoppingItems.checked, false),
         isNull(s.shoppingItems.addedToPantryAt),
       ),
     )
@@ -109,7 +111,7 @@ export async function loadOutlook(db: Db, principalId: string, pantryId: string,
   const stapleViews: PantryStaple[] = staples.map((r) => {
     const recorded = recordedOf(lotsOf(r.ingredientId));
     return {
-      ingredient: { id: r.ingredientId, name: r.name },
+      ingredient: { id: r.ingredientId, name: r.name, dimension: r.dimension ?? null },
       threshold: thresholdOf(r.staple),
       recorded: recorded ? fromBase(recorded) : null,
       version: r.staple.version,

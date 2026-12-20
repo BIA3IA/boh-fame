@@ -1,4 +1,4 @@
-import type { IngredientRef, PantryDetail, PantryOutlook, PantryStaple, Quantity, RestockItem, Unit } from "@boh/contracts";
+import type { Dimension, IngredientRef, PantryDetail, PantryOutlook, PantryStaple, Quantity, RestockItem, Unit } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -14,19 +14,20 @@ import { lastEventLabel } from "./lotEvents.ts";
 import styles from "./pantry.module.css";
 
 /**
- * The pantry's outlook, refreshed whenever the pantry moves: a «Finito», a purchase or a
- * correction changes its version, and «Da ricomprare» follows (docs/algoritmi/frigo.md §5.5).
+ * The pantry's outlook, reloaded each time the pantry is: a «Finito», a purchase or a correction
+ * moves «Da ricomprare» (docs/algoritmi/frigo.md §5.5), and in a house the pantry's polling also
+ * brings what other members changed that is not in the pantry's version: the staples, the lists.
  */
-export function usePantryOutlook(pantryId: string, version: number | undefined) {
+export function usePantryOutlook(pantryId: string, pantryUpdatedAt: number) {
   const qc = useQueryClient();
   const outlook = useQuery(pantryOutlookQuery(pantryId));
-  const seen = useRef(version);
+  const seen = useRef(pantryUpdatedAt);
   useEffect(() => {
-    if (version === undefined || seen.current === version) return;
-    const first = seen.current === undefined;
-    seen.current = version;
+    if (pantryUpdatedAt === 0 || seen.current === pantryUpdatedAt) return;
+    const first = seen.current === 0;
+    seen.current = pantryUpdatedAt;
     if (!first) void qc.invalidateQueries({ queryKey: queryKeys.pantryOutlook(pantryId) });
-  }, [qc, pantryId, version]);
+  }, [qc, pantryId, pantryUpdatedAt]);
   return outlook;
 }
 
@@ -69,12 +70,15 @@ export function RestockSection({ outlook }: { outlook: PantryOutlook }) {
   );
 }
 
+/** The unit a new threshold starts in: one the server accepts for that ingredient. */
+const DEFAULT_UNIT: Record<Dimension, Unit> = { mass: "g", volume: "ml", count: "piece" };
+
 /** «Avvisami sotto…»: a number and a unit, or none (only when it is finished). */
 function ThresholdForm({ staple, busy, onSave, onCancel }: { staple: PantryStaple; busy: boolean; onSave: (threshold: Quantity | null) => void; onCancel: () => void }) {
   const amountId = useId();
   const start = staple.threshold ?? staple.recorded;
   const [amount, setAmount] = useState(staple.threshold ? staple.threshold.value.replace(".", ",") : "");
-  const [unit, setUnit] = useState<Unit>(start && UNIT_OPTIONS.some((o) => o.value === start.unit) ? start.unit : "g");
+  const [unit, setUnit] = useState<Unit>(start && UNIT_OPTIONS.some((o) => o.value === start.unit) ? start.unit : DEFAULT_UNIT[staple.ingredient.dimension ?? "mass"]);
   const value = parseAmount(amount);
   return (
     <form

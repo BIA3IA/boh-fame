@@ -105,8 +105,9 @@ export function restockFromFacts(input: RestockInput): RestockEntry[] {
         reason: lots.length === 0 ? "missing" : last?.type === "discarded" ? "discarded" : "finished",
         recorded: null,
         threshold: staple.threshold,
-        // One package as last time; without one, enough to reach the threshold.
-        suggested: pack ?? staple.threshold,
+        // One package as last time, or the threshold when that is more (a 1 l bottle under
+        // «avvisami sotto 2 l» would be «Da ricomprare» again at once); without either, unknown.
+        suggested: pack && atLeast(packBase, threshold) === packBase ? pack : (staple.threshold ?? pack ?? null),
         lastEventAt: last?.at ?? null,
       });
       continue;

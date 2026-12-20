@@ -81,6 +81,10 @@ export const stapleRoutes = new Hono<AppEnv>()
       // Two rows that read as one ingredient after a merge become one (alimenti.md §3.6).
       if (duplicates.length) await tx.delete(s.pantryStaples).where(inArray(s.pantryStaples.id, duplicates.map((d) => d.id)));
       if (!row) {
+        // A threshold edited on a page that still showed it: somebody took it away meanwhile.
+        if (body.expectedVersion !== undefined) {
+          throw new AppError(409, "VERSION_CONFLICT", `${ing.canonicalName} non è più tra le cose da tenere sempre: l'ha tolto qualcun altro.`, { retryable: false });
+        }
         await tx.insert(s.pantryStaples).values({
           pantryId: id,
           ingredientId: ing.id,
@@ -90,14 +94,21 @@ export const stapleRoutes = new Hono<AppEnv>()
         });
         return;
       }
-      if (sameThreshold(row, body.threshold) && row.ingredientId === ing.id) return;
-      if (body.expectedVersion !== undefined && body.expectedVersion !== row.version && !sameThreshold(row, body.threshold)) throw versionConflict(row.version);
+      // Only marking (no threshold in the body): already marked, so the threshold stays as it is,
+      // whoever set it. A row left on a merged ingredient moves to the one it reads as.
+      if (body.threshold === undefined) {
+        if (row.ingredientId !== ing.id) await tx.update(s.pantryStaples).set({ ingredientId: ing.id, updatedAt: sql`now()` }).where(eq(s.pantryStaples.id, row.id));
+        return;
+      }
+      const threshold = body.threshold;
+      if (sameThreshold(row, threshold) && row.ingredientId === ing.id) return;
+      if (body.expectedVersion !== undefined && body.expectedVersion !== row.version && !sameThreshold(row, threshold)) throw versionConflict(row.version);
       await tx
         .update(s.pantryStaples)
         .set({
           ingredientId: ing.id,
-          thresholdQuantity: body.threshold?.value ?? null,
-          thresholdUnit: body.threshold?.unit ?? null,
+          thresholdQuantity: threshold?.value ?? null,
+          thresholdUnit: threshold?.unit ?? null,
           version: sql`${s.pantryStaples.version} + 1`,
           updatedAt: sql`now()`,
         })

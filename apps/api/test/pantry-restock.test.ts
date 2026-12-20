@@ -61,7 +61,7 @@ describe("«Da tenere sempre» (frigo.md §5.1)", () => {
     const first = await staple(a, p.id, latte);
     expect(first.status, JSON.stringify(first.json)).toBe(200);
     const o1 = first.json as PantryOutlook;
-    expect(o1.staples).toMatchObject([{ ingredient: { id: latte, name: "latte intero" }, threshold: null, recorded: null, version: 0 }]);
+    expect(o1.staples).toMatchObject([{ ingredient: { id: latte, name: "latte intero", dimension: "volume" }, threshold: null, recorded: null, version: 0 }]);
     // Again, the same desired state: no new version (spec §21.4).
     expect(((await staple(a, p.id, latte)).json as PantryOutlook).staples[0]!.version).toBe(0);
 
@@ -74,8 +74,18 @@ describe("«Da tenere sempre» (frigo.md §5.1)", () => {
     // The same threshold from the stale phone is what is there already: a success.
     expect((await staple(a, p.id, latte, { threshold: { value: "1000", unit: "ml" }, expectedVersion: 0 })).status).toBe(200);
 
+    // Marking it again, from a page that did not show it as marked yet, leaves the threshold.
+    expect(((await staple(a, p.id, latte)).json as PantryOutlook).staples[0]).toMatchObject({ threshold: { value: "1", unit: "l" }, version: 1 });
+    // null takes it away.
+    expect(((await staple(a, p.id, latte, { threshold: null, expectedVersion: 1 })).json as PantryOutlook).staples[0]).toMatchObject({ threshold: null, version: 2 });
+
     expect((await a.req("DELETE", `/pantries/${p.id}/staples/${latte}`)).status).toBe(204);
     expect((await a.req("DELETE", `/pantries/${p.id}/staples/${latte}`)).status).toBe(204);
+    expect((await outlookOf(a, p.id)).staples).toEqual([]);
+    // A threshold saved from a page that still showed it does not bring it back.
+    const gone = await staple(a, p.id, latte, { threshold: { value: "1", unit: "l" }, expectedVersion: 2 });
+    expect(gone.status).toBe(409);
+    expect(gone.json.error.message).toContain("non è più tra le cose da tenere sempre");
     expect((await outlookOf(a, p.id)).staples).toEqual([]);
   });
 
@@ -184,8 +194,19 @@ describe("the next list proposes them (frigo.md §8.2)", () => {
     expect((await outlookOf(a, p.id)).restock[0]!.inList).toEqual({ id: list.id, name: list.name });
     // The next list does not propose it again while this one has it to buy.
     expect(restockRowsOf(await listOf(a, { pantryId: p.id }))).toEqual([]);
+    // A restock row is that ingredient: it is not renamed into another one.
+    const rename = await a.req("PATCH", `/shopping-lists/${list.id}/items/${rows[0]!.id}`, { expectedVersion: rows[0]!.version, name: "latte di soia" });
+    expect(rename.status).toBe(422);
+    expect(rename.json.error.message).toContain("vengono dalla dispensa");
+    // Ticked, it is bought, even before it goes into the pantry: proposed again.
+    const ticked = await a.req("PUT", `/shopping-lists/${list.id}/items/${rows[0]!.id}/check`, { checked: true });
+    expect(ticked.status, JSON.stringify(ticked.json)).toBe(200);
+    expect((await outlookOf(a, p.id)).restock[0]!.inList).toBeNull();
+    await a.req("PUT", `/shopping-lists/${list.id}/items/${rows[0]!.id}/check`, { checked: false });
+    expect((await outlookOf(a, p.id)).restock[0]!.inList).toEqual({ id: list.id, name: list.name });
     // Archived, it no longer counts.
-    await a.req("PATCH", `/shopping-lists/${list.id}`, { expectedVersion: list.version, status: "archived" });
+    const current = (await a.req("GET", `/shopping-lists/${list.id}`)).json as ShoppingList;
+    await a.req("PATCH", `/shopping-lists/${list.id}`, { expectedVersion: current.version, status: "archived" });
     expect(restockRowsOf(await listOf(a, { pantryId: p.id }))).toHaveLength(1);
   });
 
@@ -256,6 +277,9 @@ describe("a house (frigo.md §8.3, condivisione.md §6.1)", () => {
     expect((await staple(ugo, pantry.id, latte, { threshold: { value: "2", unit: "l" } })).status).toBe(404);
     expect((await ugo.req("DELETE", `/pantries/${pantry.id}/staples/${latte}`)).status).toBe(404);
     expect((await outlookOf(anna, pantry.id)).staples[0]!.threshold).toBeNull();
+    // Anna sets a threshold; Marco, on a page from before, taps «Tieni sempre»: it stays.
+    expect((await staple(anna, pantry.id, latte, { threshold: { value: "2", unit: "l" }, expectedVersion: 0 })).status).toBe(200);
+    expect(((await staple(marco, pantry.id, latte)).json as PantryOutlook).staples[0]!.threshold).toEqual({ value: "2", unit: "l" });
   });
 
   it("another member's private ingredient as a staple is not shown, nor proposed", async () => {

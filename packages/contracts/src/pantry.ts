@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Ownership } from "./houses.ts";
-import { Id, Limits, Quantity, Timestamp } from "./primitives.ts";
+import { Dimension, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
 
 export const PantrySummary = z.object({
   id: Id,
@@ -217,7 +217,8 @@ export type BasicIngredients = z.infer<typeof BasicIngredients>;
  * staples are the house's: any member changes them (§8.3).
  */
 export const PantryStaple = z.object({
-  ingredient: z.object({ id: Id, name: z.string() }),
+  /** dimension: the ingredient's base dimension, the one a threshold is written in (null: unknown). */
+  ingredient: z.object({ id: Id, name: z.string(), dimension: Dimension.nullable() }),
   /** «Avvisami sotto i 500 ml»; null: only when it is finished. */
   threshold: Quantity.nullable(),
   /**
@@ -230,12 +231,16 @@ export const PantryStaple = z.object({
 });
 export type PantryStaple = z.infer<typeof PantryStaple>;
 
-/** PUT /pantries/:id/staples/:ingredientId: the desired state, so a retry changes nothing. */
+/**
+ * PUT /pantries/:id/staples/:ingredientId: the desired state, so a retry changes nothing.
+ * Without `threshold` it only marks the ingredient: a threshold somebody else set stays.
+ * `threshold: null` takes the threshold away.
+ */
 export const StaplePut = z.object({
   threshold: Quantity.nullable()
-    .default(null)
-    .refine((q) => q === null || positive(q), "La soglia deve essere maggiore di zero"),
-  /** Only to change an existing threshold: another phone's change answers 409. */
+    .optional()
+    .refine((q) => q == null || positive(q), "La soglia deve essere maggiore di zero"),
+  /** To change an existing threshold: another phone's change, or a «Togli» meanwhile, answers 409. */
   expectedVersion: z.int().nonnegative().optional(),
 });
 export type StaplePut = z.input<typeof StaplePut>;

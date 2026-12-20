@@ -93,6 +93,7 @@ function AccountListActions({ recipe, target, choices, lead }: Props) {
   // «Da ricomprare» of that pantry goes in the new list too, unless you say no (frigo.md §8.2);
   // what another active list already has to buy is not proposed twice.
   const outlook = useQuery({ ...pantryOutlookQuery(pantryId ?? ""), enabled: Boolean(pantryId) });
+  // Only rows the checkbox has named: while the outlook loads, or if it failed, none are added.
   const restock = pantryId ? (outlook.data?.restock ?? []).filter((r) => !r.inList) : [];
   const [withRestock, setWithRestock] = useState(true);
 
@@ -101,7 +102,7 @@ function AccountListActions({ recipe, target, choices, lead }: Props) {
       await ensureGuestSession();
       return api<ShoppingList>(house ? `/houses/${house.id}/shopping-lists` : "/shopping-lists", {
         method: "POST",
-        body: { recipes: [input], pantryId, salesContextId: places.salesContextId, loyaltyEligibility: places.loyalty, restock: withRestock },
+        body: { recipes: [input], pantryId, salesContextId: places.salesContextId, loyaltyEligibility: places.loyalty, restock: withRestock && restock.length > 0 },
         idempotencyKey: key.current,
       });
     },

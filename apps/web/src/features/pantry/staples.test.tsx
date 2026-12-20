@@ -56,7 +56,7 @@ const pantry = (over: Partial<PantryDetail> = {}): PantryDetail => ({
 });
 
 const staple = (id: string, name: string, over: Partial<PantryOutlook["staples"][number]> = {}): PantryOutlook["staples"][number] => ({
-  ingredient: { id, name },
+  ingredient: { id, name, dimension: id === MILK || id === OIL ? "volume" : "mass" },
   threshold: null,
   recorded: null,
   version: 0,
@@ -184,6 +184,8 @@ describe("«Da tenere sempre» (frigo.md §5.1)", { timeout: 20_000 }, () => {
     const section = (await screen.findByRole("heading", { name: /Da tenere sempre/ }, LAZY)).closest("section")!;
     await user.click(within(section).getByRole("button", { name: "Soglia: olio" }));
     const form = within(section).getByRole("form", { name: "Soglia di olio" });
+    // Oil is written in volume: the unit starts there, not in grams.
+    expect(within(form).getByRole("button", { name: /Unità/ })).toHaveTextContent("ml");
     await user.type(within(form).getByLabelText("Avvisami sotto"), "0,5");
     await user.click(within(form).getByRole("button", { name: /Unità/ }));
     await user.click(await screen.findByRole("option", { name: "l" }));

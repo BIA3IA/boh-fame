@@ -298,6 +298,10 @@ export const listRoutes = new Hono<AppEnv>()
     if (item.origin === "recipe" && (body.name !== undefined || body.quantityText !== undefined)) {
       throw new AppError(422, "VALIDATION_FAILED", "Le righe che vengono dalle ricette cambiano con le ricette e le dosi della lista.");
     }
+    // A restock row is an ingredient of the pantry: renamed, it would still add the old one to it.
+    if (item.origin === "restock" && (body.name !== undefined || body.quantityText !== undefined)) {
+      throw new AppError(422, "VALIDATION_FAILED", "Le righe da ricomprare vengono dalla dispensa: per un'altra cosa, togli questa e aggiungi una riga a mano.");
+    }
     const patch = {
       ...(body.name !== undefined ? { name: body.name } : {}),
       ...(body.quantityText !== undefined ? { quantityText: body.quantityText || null } : {}),
