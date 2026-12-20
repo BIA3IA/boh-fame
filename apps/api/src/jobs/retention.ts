@@ -43,6 +43,10 @@ export const RETENTION = {
   placeCacheAfterExpiryDays: 30,
   /** Rows behind the limit of 10 videos a day: who and when, nothing else. */
   videoUploadsDays: 2,
+  /** Meals deleted with «Annulla» stay restorable 10 minutes, then go after a day (calendario.md A.7). */
+  deletedMealsDays: 1,
+  /** Meals are kept 13 months after their date (calendario.md §11). */
+  mealsMonths: 13,
 } as const;
 
 export interface RetentionCounts {
@@ -60,6 +64,7 @@ export interface RetentionCounts {
   houses: number;
   houseInvites: number;
   placeCache: number;
+  meals: number;
 }
 
 type Cfg = Pick<Config, "SESSION_IDLE_DAYS" | "ACCOUNT_IDLE_DAYS">;
@@ -174,7 +179,16 @@ export async function runRetention(db: Database, config: Cfg, now: Date, options
   // The daily video limit only looks at the last 24 hours (docs/algoritmi/import.md §7.4).
   const videoUploads = await deleteInBatches(db, "video_uploads", sql`created_at < ${ago(RETENTION.videoUploadsDays)}::timestamptz`, batch);
 
-  return { guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, houses, houseInvites, placeCache, videoUploads };
+  // Meals deleted more than a day ago, and every meal 13 months after its day in Rome.
+  const meals = await deleteInBatches(
+    db,
+    "meals",
+    sql`(deleted_at is not null and deleted_at < ${ago(RETENTION.deletedMealsDays)}::timestamptz)
+      or date < ((${at}::timestamptz at time zone 'Europe/Rome')::date - ${`${RETENTION.mealsMonths} months`}::interval)::date`,
+    batch,
+  );
+
+  return { meals, guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, houses, houseInvites, placeCache, videoUploads };
 }
 
 export function retentionHandler(deps: { db: Database; config: Cfg & Pick<Config, "RETENTION_ENABLED">; now?: () => Date; log?: Logger }): JobHandler {
