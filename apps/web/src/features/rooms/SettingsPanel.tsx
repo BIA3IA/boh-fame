@@ -112,7 +112,7 @@ export function SettingsPanel({ room }: { room: RoomView }) {
         <span className={styles.summaryHint}>{summary}</span>
       </summary>
       <form onSubmit={submit} className={styles.stack} noValidate>
-        <div className={f.field}>
+        <div className={`${f.field} ${styles.field}`}>
           <label className={f.label} htmlFor={ids.name}>
             Nome della stanza
           </label>
@@ -153,6 +153,7 @@ export function SettingsPanel({ room }: { room: RoomView }) {
         </fieldset>
         <Select
           label="Dove fate la spesa"
+          className={styles.field}
           value={store}
           onChange={setStore}
           options={[
@@ -160,7 +161,7 @@ export function SettingsPanel({ room }: { room: RoomView }) {
             ...storeItems.map((c) => ({ value: c.id, label: [c.retailerName, c.storeName, c.city].filter(Boolean).join(" · ") })),
           ]}
         />
-        <div className={f.field}>
+        <div className={`${f.field} ${styles.field}`}>
           <label className={f.label} htmlFor={ids.budget}>
             Budget per tutti, in euro <span className={styles.optional}>(facoltativo)</span>
           </label>

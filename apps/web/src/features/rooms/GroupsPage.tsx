@@ -164,7 +164,7 @@ function JoinByCode() {
         Ti hanno invitato?
       </h2>
       <form onSubmit={submit} noValidate className={styles.inline}>
-        <div className={f.field}>
+        <div className={`${f.field} ${styles.field}`}>
           <label className={f.label} htmlFor={id}>
             Link o codice dell'invito
           </label>
