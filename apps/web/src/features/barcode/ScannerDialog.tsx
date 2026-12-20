@@ -1,5 +1,5 @@
 import { Flashlight, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { CameraError, type CameraFailure, openCamera, setTorch, stopCamera, torchTrack } from "./camera.ts";
@@ -49,7 +49,12 @@ export function ScannerDialog({ onCode, onEnd, loadDetector = makeDetector, open
   const [torchOn, setTorchOn] = useState(false);
   // The latest callbacks, so a parent re-render never restarts the camera.
   const handlers = useRef({ onCode, onEnd });
-  handlers.current = { onCode, onEnd };
+  useLayoutEffect(() => {
+    handlers.current = { onCode, onEnd };
+  });
+  // The one way out without a code, shared by the buttons, Esc and a hidden page: it also stops a
+  // camera that is still starting and the reading loop.
+  const endRef = useRef<(why: ScanEnd) => void>(() => undefined);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -68,6 +73,7 @@ export function ScannerDialog({ onCode, onEnd, loadDetector = makeDetector, open
       streamRef.current = null;
       handlers.current.onEnd(why);
     };
+    endRef.current = end;
     const detectorReady = loadDetector();
     // Rejections are handled below; this keeps an early camera failure from leaving one unhandled.
     detectorReady.catch(() => undefined);
@@ -138,11 +144,7 @@ export function ScannerDialog({ onCode, onEnd, loadDetector = makeDetector, open
     return () => clearTimeout(timer);
   }, [phase]);
 
-  const close = (why: ScanEnd) => {
-    stopCamera(streamRef.current);
-    streamRef.current = null;
-    onEnd(why);
-  };
+  const close = (why: ScanEnd) => endRef.current(why);
 
   return (
     <dialog
@@ -154,6 +156,8 @@ export function ScannerDialog({ onCode, onEnd, loadDetector = makeDetector, open
         e.preventDefault();
         close("closed");
       }}
+      // Closed by the browser without a «cancel» (Android back, some Esc): the same way out.
+      onClose={() => close("closed")}
     >
       <div className={styles.dialogHead}>
         <h2 id={titleId} className={styles.dialogTitle}>

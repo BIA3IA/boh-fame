@@ -101,6 +101,32 @@ describe("ScannerDialog: the camera's life (codice-a-barre.md §2.1)", () => {
     expect(stream.tracks[0]!.stop).toHaveBeenCalled();
   });
 
+  it("«Chiudi» while the camera is still starting: it stays off, no reading starts, one end only", async () => {
+    const user = userEvent.setup();
+    const late = deferred<MediaStream>();
+    const stream = fakeStream([fakeTrack()]);
+    const reader = fakeDetector();
+    const onEnd = vi.fn();
+    // The parent does not unmount it: the dialog itself must not go on.
+    render(<ScannerDialog onCode={vi.fn()} onEnd={onEnd} open={() => late.promise} loadDetector={() => Promise.resolve({ detector: reader.detector })} />);
+    await user.click(screen.getByRole("button", { name: "Chiudi" }));
+    await act(async () => late.resolve(stream));
+    expect(stream.tracks[0]!.stop).toHaveBeenCalled();
+    expect(reader.detector.detect).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Chiudi" }));
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats the browser closing the dialog by itself (Android back) as «Chiudi»", async () => {
+    const { container, onEnd, stopped } = setup();
+    await screen.findByText(/Tieni il codice/);
+    act(() => {
+      container.querySelector("dialog")!.dispatchEvent(new Event("close"));
+    });
+    expect(onEnd).toHaveBeenCalledWith("closed");
+    expect(stopped()).toBe(true);
+  });
+
   it("ends with the reason when the camera is refused or missing", async () => {
     const denied = setup({ open: () => Promise.reject(new CameraError("denied")) });
     await vi.waitFor(() => expect(denied.onEnd).toHaveBeenCalledWith("denied"));

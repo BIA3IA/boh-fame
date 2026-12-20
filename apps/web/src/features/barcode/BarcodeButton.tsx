@@ -1,5 +1,5 @@
 import { ScanBarcode } from "lucide-react";
-import { type FormEvent, lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { Component, type FormEvent, lazy, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import f from "../forms.module.css";
@@ -25,6 +25,23 @@ export const END_TEXT: Partial<Record<ScanEnd, string>> = {
 type CameraState = "checking" | "yes" | "no";
 
 /**
+ * The camera view's own chunk did not download (offline): the field and «Non riesco a caricare il
+ * lettore», instead of the page's error screen.
+ */
+class ChunkFailed extends Component<{ onFail: () => void; children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override componentDidCatch() {
+    this.props.onFail();
+  }
+  override render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+/**
  * «Scansiona» and, always next to it, the field to type the number (§2.3). Without a camera, or
  * where no reader can run, only the field. The code reaches `onCode` already checked by
  * `parseBarcode`, in its single form.
@@ -37,7 +54,9 @@ export function BarcodeButton({ onCode, onStart }: { onCode: (code: ScannedCode)
   // focus back to «Scansiona», which would undo wherever `onCode` sends it.
   const [fromCamera, setFromCamera] = useState<ScannedCode | null>(null);
   const onCodeRef = useRef(onCode);
-  onCodeRef.current = onCode;
+  useLayoutEffect(() => {
+    onCodeRef.current = onCode;
+  });
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -127,7 +146,7 @@ export function BarcodeButton({ onCode, onStart }: { onCode: (code: ScannedCode)
             placeholder="Solo le cifre"
             value={value}
             aria-invalid={error ? true : undefined}
-            aria-describedby={[error ? errorId : null, notice ? noticeId : null].filter(Boolean).join(" ") || undefined}
+            aria-describedby={error ? errorId : undefined}
             onChange={(e) => {
               setValue(e.target.value);
               if (error) setError(null);
@@ -145,7 +164,8 @@ export function BarcodeButton({ onCode, onStart }: { onCode: (code: ScannedCode)
         </p>
       ) : null}
       {scanning ? (
-        <Suspense fallback={null}>
+        <ChunkFailed onFail={() => onEnd("reader")}>
+          <Suspense fallback={null}>
           <ScannerDialog
             onEnd={onEnd}
             onCode={(code) => {
@@ -154,7 +174,8 @@ export function BarcodeButton({ onCode, onStart }: { onCode: (code: ScannedCode)
               setFromCamera(code);
             }}
           />
-        </Suspense>
+          </Suspense>
+        </ChunkFailed>
       ) : null}
     </div>
   );

@@ -58,13 +58,28 @@ export async function pickReader(env: ReaderEnv = pageEnv()): Promise<ReaderKind
   return typeof env.WebAssembly === "object" ? "ponyfill" : "none";
 }
 
+let ponyfill: Promise<DetectorClass> | null = null;
+
+/**
+ * Loaded and compiled once per page: `prepareZXingModule` compares its overrides by identity, so
+ * a fresh `locateFile` on every «Scansiona» would compile the WebAssembly again. A failed load is
+ * forgotten, so the next «Scansiona» tries again (offline, then back online).
+ */
+export function loadPonyfill(): Promise<DetectorClass> {
+  ponyfill ??= downloadPonyfill().catch((err: unknown) => {
+    ponyfill = null;
+    throw err;
+  });
+  return ponyfill;
+}
+
 /**
  * The ponyfill, never the polyfill: it leaves `globalThis` alone and never replaces a partial
  * native reader. The `.wasm` comes from `zxing-wasm` (a direct dependency at the same version
  * `barcode-detector` bundles: detector.test.ts), copied by Vite to /assets with a hash in its
  * name, instead of the library's default download from jsDelivr.
  */
-export async function loadPonyfill(): Promise<DetectorClass> {
+async function downloadPonyfill(): Promise<DetectorClass> {
   const [{ BarcodeDetector, prepareZXingModule }, { default: wasmUrl }] = await Promise.all([
     import("barcode-detector/ponyfill"),
     import("zxing-wasm/reader/zxing_reader.wasm?url"),

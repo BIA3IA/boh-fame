@@ -73,6 +73,29 @@ describe("choosing the reader (codice-a-barre.md §2.2)", () => {
   });
 });
 
+describe("the library is prepared once per page", () => {
+  it("reuses the loaded reader, and tries again after a failed download", async () => {
+    vi.resetModules();
+    const prepare = vi.fn<() => Promise<void>>().mockRejectedValueOnce(new TypeError("offline")).mockResolvedValue(undefined);
+    class Pony {
+      static getSupportedFormats() {
+        return Promise.resolve([...RETAIL]);
+      }
+    }
+    vi.doMock("barcode-detector/ponyfill", () => ({ BarcodeDetector: Pony, prepareZXingModule: prepare }));
+    const { loadPonyfill } = await import("./detector.ts");
+    await expect(loadPonyfill()).rejects.toThrow("offline");
+    const first = await loadPonyfill();
+    const again = await loadPonyfill();
+    expect(first).toBe(Pony);
+    expect(again).toBe(first);
+    // Once for the failure, once for the success: never again (it would compile the .wasm anew).
+    expect(prepare).toHaveBeenCalledTimes(2);
+    vi.doUnmock("barcode-detector/ponyfill");
+    vi.resetModules();
+  });
+});
+
 describe("zxing-wasm and barcode-detector stay in step", () => {
   // The .wasm we serve comes from our direct `zxing-wasm`; the JavaScript that loads it is the
   // copy bundled in `barcode-detector`. Updating only one of them would load a wrong module.

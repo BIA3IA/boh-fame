@@ -3,6 +3,8 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
+import { spacedCode } from "../barcode/code.ts";
+import { syntheticCode, wrongCheck } from "../barcode/fakes.ts";
 import { apiError, deferred, json, renderRoutes, stubApi } from "../../test-utils.tsx";
 
 const PANTRY = "11111111-1111-4111-8111-111111111111";
@@ -219,12 +221,12 @@ describe("«Aggiungi con il codice» (codice-a-barre.md §1, reader step)", { ti
     expect(screen.queryByRole("button", { name: "Scansiona" })).toBeNull();
     const before = fetchMock.mock.calls.length;
 
-    await user.type(screen.getByLabelText("Numero del codice a barre"), "9520000000012");
+    await user.type(screen.getByLabelText("Numero del codice a barre"), wrongCheck(syntheticCode(1)));
     await user.keyboard("{Enter}");
     expect(screen.getByRole("alert")).toHaveTextContent("L'ultima cifra non torna: ricontrolla il numero.");
 
     await user.clear(screen.getByLabelText("Numero del codice a barre"));
-    await user.type(screen.getByLabelText("Numero del codice a barre"), "952 000000 0011");
+    await user.type(screen.getByLabelText("Numero del codice a barre"), spacedCode(syntheticCode(1)));
     await user.keyboard("{Enter}");
     const said = screen.getAllByRole("status").find((s) => s.textContent?.includes("Codice"));
     expect(said).toHaveTextContent("Codice 9 520000 000011 letto.");

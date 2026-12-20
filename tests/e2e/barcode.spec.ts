@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
@@ -12,8 +12,18 @@ import { signIn } from "./account.ts";
  * Chromium on Linux has no native `BarcodeDetector`, so the reading goes through the ponyfill
  * and its WebAssembly from /assets: the iPhone route, under the site's real CSP.
  */
-/** In the fake camera's video (by hand the test types 952 000000 0011). */
-const FILMED = "9520000000028";
+/** GS1 check digit: weights 3 and 1 from the right (as `gs1CheckDigit` in packages/domain). */
+function withCheck(body: string): string {
+  const sum = [...body].reverse().reduce((s, d, i) => s + Number(d) * (i % 2 === 0 ? 3 : 1), 0);
+  return `${body}${(10 - (sum % 10)) % 10}`;
+}
+/** Typed by hand: a synthetic code, and the same with a wrong last digit. */
+const TYPED = withCheck("952000000001");
+const TYPED_WRONG = `${TYPED.slice(0, 12)}${(Number(TYPED.at(-1)) + 1) % 10}`;
+/** In the fake camera's video. */
+const FILMED = withCheck("952000000002");
+/** As printed and as the page shows it: 9 520000 000011. */
+const spaced = (c: string) => `${c.slice(0, 1)} ${c.slice(1, 7)} ${c.slice(7)}`;
 
 /** EAN-13 bars, 95 modules: start, six left digits (L/G by the first digit), centre, six right, end. */
 function ean13Modules(code: string): string {
@@ -45,8 +55,11 @@ function barcodeVideo(code: string): string {
   }
   const chroma = Buffer.alloc((W / 2) * (H / 2), 128);
   const frame = Buffer.concat([Buffer.from("FRAME\n"), y, chroma, chroma]);
-  const file = join(tmpdir(), `bohfame-e2e-barcode-${process.pid}.y4m`);
-  writeFileSync(file, Buffer.concat([Buffer.from(`YUV4MPEG2 W${W} H${H} F10:1 Ip A1:1 C420jpeg\n`), frame, frame]));
+  const video = Buffer.concat([Buffer.from(`YUV4MPEG2 W${W} H${H} F10:1 Ip A1:1 C420jpeg\n`), frame, frame]);
+  // One file per code, not per run: the runner and each worker load this module, and the same
+  // bytes are written once, then reused (no pile of videos in the temp folder).
+  const file = join(tmpdir(), `bohfame-e2e-barcode-${code}.y4m`);
+  if (!existsSync(file) || statSync(file).size !== video.length) writeFileSync(file, video);
   return file;
 }
 
@@ -95,12 +108,12 @@ test("a code by hand, then from the camera: checked, shown, and the food is your
 
   // By hand: the check digit is checked before anything else.
   const field = page.getByLabel("Oppure scrivi il numero");
-  await field.fill("952 000000 0012");
+  await field.fill(spaced(TYPED_WRONG));
   await field.press("Enter");
   await expect(page.getByRole("alert")).toHaveText("L'ultima cifra non torna: ricontrolla il numero.");
-  await field.fill("952 000000 0011");
+  await field.fill(spaced(TYPED));
   await field.press("Enter");
-  await expect(page.getByRole("status").filter({ hasText: "Codice 9 520000 000011 letto." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: `Codice ${spaced(TYPED)} letto.` })).toBeVisible();
   await expect(search).toBeFocused();
 
   // The rest is today's insert: the code does not choose the food yet.
@@ -121,7 +134,7 @@ test("a code by hand, then from the camera: checked, shown, and the food is your
   expect(new URL(served.url()).pathname).toMatch(/^\/assets\/zxing_reader-[\w-]+\.wasm$/);
   expect(served.headers()["content-type"]).toBe("application/wasm");
 
-  await expect(page.getByRole("status").filter({ hasText: `Codice 9 520000 ${FILMED.slice(7)} letto.` })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("status").filter({ hasText: `Codice ${spaced(FILMED)} letto.` })).toBeVisible({ timeout: 15_000 });
   await expect(dialog).toBeHidden();
   await expect(search).toBeFocused();
   // The camera is off: every track it opened has ended.

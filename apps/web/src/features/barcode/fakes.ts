@@ -12,6 +12,11 @@ export function syntheticCode(n: number): string {
   return `${body}${gs1CheckDigit(body)}`;
 }
 
+/** The same code with its last digit off by one: the check digit no longer matches. */
+export function wrongCheck(code: string): string {
+  return `${code.slice(0, -1)}${(Number(code.at(-1)) + 1) % 10}`;
+}
+
 export function fakeTrack(capabilities: Record<string, unknown> = {}) {
   return {
     kind: "video",
