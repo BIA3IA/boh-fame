@@ -8,6 +8,7 @@ import {
   pickSurprise,
   picksForToday,
   planWheelFill,
+  rankRoomSuggestions,
   readyOnly,
   seededDraw,
   splitByDietary,
@@ -30,8 +31,9 @@ import {
  * commit message.
  *
  * The clock is 18/12/2026 at 20:00 in Rome, a Friday: Sorprendimi and the wheel propose for
- * dinner, the home for the main meal (docs/algoritmi/consigli.md §5.4). The last block draws at
- * lunch, on a working day and on a Saturday, for the time factor.
+ * dinner, the home for the main meal (docs/algoritmi/consigli.md §5.4). The lunch block draws at
+ * lunch, on a working day and on a Saturday, for the time factor. The last block is the rooms'
+ * suggestions (routes/rooms.ts), before they go through the engine (§11, step 4).
  */
 
 const CATEGORIES: ReadonlyArray<Category | null> = ["antipasti", "primi", "secondi", "contorni", "piatti_unici", "dolci", "colazioni_merende", "aperitivi_snack", null];
@@ -294,6 +296,35 @@ describe("fotografia: the untried quota (§7, decision 8)", () => {
         out.push(`wheel ${n}: ${picks.map((p) => `${p.candidate.id}${p.toCheck ? "?" : ""}`).join(" ")} | ${count(picks.filter((p) => !p.toCheck).map((p) => p.candidate))}`);
       }
       expect(out).toMatchSnapshot();
+    });
+  }
+});
+
+/**
+ * What a room's suggestions read besides the recipe (routes/rooms.ts): the extras against what the
+ * members shared, the missing purchase at the room's store, the title. By position and without
+ * drawing from the LCG, like the status: the catalogues stay as they are.
+ */
+function roomRow(c: Synthetic, i: number) {
+  return {
+    id: c.id,
+    compatibility: { status: c.dietary ?? ("compatible" as const) },
+    extras: i % 4,
+    estimateCents: i % 6 === 5 ? null : 400 + ((i * 263) % 1800),
+    totalMinutes: c.totalMinutes,
+    title: `Piatto ${i}`,
+  };
+}
+
+describe("fotografia: the rooms' suggestions (rankRoomSuggestions)", () => {
+  for (const size of SIZES) {
+    it(`${size} recipes: the host's page`, () => {
+      const cat = catalogue(size);
+      // Like routes/rooms.ts: only the ready ones (filter 2), the room's union of constraints, then the page.
+      const { propose, toCheck } = splitByDietary(readyOnly(cat), (c) => c.dietary);
+      const rows = [...propose, ...toCheck].map((c) => roomRow(c, cat.indexOf(c)));
+      const page = rankRoomSuggestions(rows);
+      expect(page.map((r) => `${r.id}${r.compatibility.status === "unverified" ? "?" : ""}`).join(" ")).toMatchSnapshot();
     });
   }
 });

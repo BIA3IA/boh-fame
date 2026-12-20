@@ -30,7 +30,7 @@ import {
   type SuggestionsResponse,
 } from "@boh/contracts";
 import { loadEffectiveIngredients, publicRecipeSql, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
-import { pickWheelIndex, readyOnly, recipeCompatibility, RESULT_RULES_VERSION, sameConstraints, splitByDietary, WHEEL_MAX_ENTRIES, deriveRoundResults, type EngineResult } from "@boh/domain";
+import { pickWheelIndex, rankRoomSuggestions, readyOnly, recipeCompatibility, RESULT_RULES_VERSION, sameConstraints, splitByDietary, WHEEL_MAX_ENTRIES, deriveRoundResults, type EngineResult } from "@boh/domain";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
@@ -615,16 +615,7 @@ export const roomRoutes = new Hono<AppEnv>()
         estimateCents: ev.estimate?.totalCents ?? null,
       });
     }
-    const nullLast = (a: number | null, b: number | null) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a - b);
-    out.sort(
-      (a, b) =>
-        (a.compatibility.status === "compatible" ? 0 : 1) - (b.compatibility.status === "compatible" ? 0 : 1) ||
-        a.extras - b.extras ||
-        nullLast(a.estimateCents, b.estimateCents) ||
-        nullLast(a.totalMinutes, b.totalMinutes) ||
-        a.title.localeCompare(b.title, "it"),
-    );
-    const response: SuggestionsResponse = { items: out.slice(0, 24), incompatibleCount };
+    const response: SuggestionsResponse = { items: rankRoomSuggestions(out), incompatibleCount };
     c.header("Cache-Control", "private, no-store");
     return c.json(response);
   })

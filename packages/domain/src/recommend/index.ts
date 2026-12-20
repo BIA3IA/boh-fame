@@ -43,3 +43,4 @@ export { nextRanked, seededDraw, takeEndless, UNTRIED_SHARE, untriedQuota, type 
 export { pickSurprise, surpriseWeightAt } from "./surprise.ts";
 export { picksForToday, scoreForToday, TODAY_FIRST_POWER, type RecommendCandidate, type Scored } from "./today.ts";
 export { planWheelFill, type WheelFillCandidate, type WheelFillPick } from "./wheel-fill.ts";
+export { rankRoomSuggestions, ROOM_SUGGESTIONS, type RoomRankable } from "./room.ts";

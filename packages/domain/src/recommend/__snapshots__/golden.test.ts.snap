@@ -282,6 +282,12 @@ exports[`fotografia: the personal wheel's fill (planWheelFill) > 80 recipes: gue
 ]
 `;
 
+exports[`fotografia: the rooms' suggestions (rankRoomSuggestions) > 10 recipes: the host's page 1`] = `"r094-8 r047-4 r037-1 r030-9 r084-5 r074-2 r057-7 r010-3"`;
+
+exports[`fotografia: the rooms' suggestions (rankRoomSuggestions) > 36 recipes: the host's page 1`] = `"r000-0 r026-28 r094-8 r087-16 r047-4 r073-32 r040-12 r070-21 r037-1 r030-9 r016-25 r077-13 r023-17 r063-29 r084-5 r006-22 r074-2 r100-30 r060-18 r020-6 r046-34 r057-7 r050-15 r090-27"`;
+
+exports[`fotografia: the rooms' suggestions (rankRoomSuggestions) > 80 recipes: the host's page 1`] = `"r000-0 r026-28 r094-8 r087-16 r045-64 r012-44 r038-72 r047-4 r005-52 r073-32 r040-12 r099-60 r066-40 r092-68 r070-21 r028-69 r037-1 r096-49 r030-9 r089-57 r016-25 r009-33 r035-61 r002-41"`;
+
 exports[`fotografia: the untried quota (§7, decision 8) > 36 recipes: Sorprendimi, the home and the wheel of a veteran 1`] = `
 [
   "surprise #1: r057-7 r074-2 r097-19 | new=false | untried=1",
