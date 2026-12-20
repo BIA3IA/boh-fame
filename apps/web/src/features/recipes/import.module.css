@@ -207,11 +207,7 @@
   margin: 0;
 }
 
-/* Progress */
-.progressAnchor {
-  scroll-margin-top: var(--space-4);
-}
-
+/* Progress (scrollIntoView stops below the top bar: scroll-padding in styles/base.css) */
 .progressAnchor:empty {
   display: none;
 }
@@ -235,12 +231,15 @@
   overflow: hidden;
 }
 
+/* Grows with transform, not width (docs/design.md, rule 19); the track clips its end. */
 .progressBar {
   display: block;
   height: 100%;
-  border-radius: inherit;
   background: var(--accent-fill);
-  transition: width 400ms ease;
+  transform-origin: left;
+  transition-property: transform;
+  transition-duration: var(--dur);
+  transition-timing-function: var(--ease-out);
 }
 
 .summary {
@@ -592,8 +591,7 @@
 .videoPlaceholder {
   display: grid;
   place-items: center;
-  color: var(--text);
-  font-size: 1.5rem;
+  color: var(--text-muted);
 }
 
 .play {
@@ -606,7 +604,6 @@
   border-radius: 50%;
   background: rgb(0 0 0 / 0.6);
   color: #fff;
-  font-size: 0.75rem;
 }
 
 .videoTitle {

@@ -371,7 +371,7 @@ export function RecipeForm({
         <label htmlFor={ids.yieldId} className={f.label}>
           Dosi per
         </label>
-        <input id={ids.yieldId} className={f.input} placeholder="4 persone, 12 biscotti, 1 kg…" value={state.yieldText} maxLength={60} onChange={(e) => set("yieldText", e.target.value)} />
+        <input id={ids.yieldId} className={`${f.input} ${styles.yieldInput}`} placeholder="4 persone, 12 biscotti, 1 kg…" value={state.yieldText} maxLength={60} onChange={(e) => set("yieldText", e.target.value)} />
         <p className={f.hint}>
           {parsedYield.kind === "servings" && parsedYield.value
             ? `Letto come ${parsedYield.value} persone: potrai ridimensionare le dosi.`
@@ -580,10 +580,10 @@ function NewRecipePageContent() {
   // «Scrivila tu» from a report row: the title found on the page, if any.
   const title = (params.get("titolo") ?? "").trim().slice(0, 160);
   return (
-    <>
+    <div className={styles.formPage}>
       <PageHeader title="Nuova ricetta" lead="Inserisci una tua ricetta. È privata finché non decidi di renderla pubblica." />
       {bookmarkId && UUID.test(bookmarkId) ? <FromBookmark id={bookmarkId} /> : <OwnRecipeForm initial={{ ...EMPTY, title }} />}
-    </>
+    </div>
   );
 }
 
@@ -597,10 +597,10 @@ function EditRecipePageContent() {
   }
   if (!recipe.data.capabilities.canEdit) return <NotFoundPage />;
   return (
-    <>
+    <div className={styles.formPage}>
       <PageHeader title={`Modifica: ${recipe.data.title}`} lead="Salvando crei una nuova versione; quella attuale resta consultabile." />
       <OwnRecipeForm key={recipe.data.currentVersion.id} initial={fromDetail(recipe.data)} existing={recipe.data} />
-    </>
+    </div>
   );
 }
 

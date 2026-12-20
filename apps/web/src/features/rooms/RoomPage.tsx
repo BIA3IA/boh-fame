@@ -1,9 +1,11 @@
 import type { InviteRotated, RoomMember, RoomView } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { RotateCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
@@ -53,7 +55,7 @@ function Members({ room }: { room: RoomView }) {
                 </span>
               ) : (
                 <button type="button" className={styles.iconButton} aria-label={`Togli ${m.displayName} dalla stanza`} onClick={() => setAsking(m.id)}>
-                  ×
+                  <Icon as={X} />
                 </button>
               )
             ) : null}
@@ -200,7 +202,7 @@ function ListCard({ room }: { room: RoomView }) {
           {recipeTitles.join(", ") || "Righe aggiunte a mano"} · {checkedCount} di {itemCount} prese
         </p>
         <span className={styles.progress} aria-hidden="true">
-          <span style={{ width: `${pct}%` }} />
+          <span style={{ transform: `scaleX(${pct / 100})` }} />
         </span>
       </div>
       <ButtonLink to={`/gruppi/${room.id}/lista`} variant="secondary">
@@ -335,7 +337,7 @@ export function RoomPage() {
         <div className={styles.roomMain}>
           {r.notice && !finished && r.state === "lobby" ? (
             <p className={styles.notice} role="note">
-              <span aria-hidden="true">↻</span> {r.notice}
+              <Icon as={RotateCw} size={16} className={styles.noticeIcon} /> {r.notice}
             </p>
           ) : null}
           {/* Alone in the room, inviting is the first thing to do (on phones the side column comes last). */}

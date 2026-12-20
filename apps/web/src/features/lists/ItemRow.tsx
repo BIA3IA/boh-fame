@@ -1,6 +1,8 @@
 import type { Department, ItemPatch, ShoppingItem } from "@boh/contracts";
+import { Ellipsis } from "lucide-react";
 import { useId, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge } from "../../components/ui/Page.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { cap } from "../../lib/text.ts";
@@ -105,7 +107,7 @@ export function ItemRow({
               setEditing((v) => !v);
             }}
           >
-            ⋯
+            <Icon as={Ellipsis} />
           </button>
         </div>
       </div>

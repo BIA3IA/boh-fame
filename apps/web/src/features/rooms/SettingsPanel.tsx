@@ -1,7 +1,9 @@
 import type { RoomMode, RoomView } from "@boh/contracts";
 import { useQuery } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { Chip, Stepper } from "../../components/ui/Controls.tsx";
 import { api } from "../../lib/api.ts";
@@ -104,7 +106,9 @@ export function SettingsPanel({ room }: { room: RoomView }) {
       }}
     >
       <summary>
-        <span className={styles.panelTitle}>Impostazioni</span>
+        <span className={styles.panelTitle}>
+          Impostazioni <Icon as={ChevronDown} size={18} className={styles.summaryChevron} />
+        </span>
         <span className={styles.summaryHint}>{summary}</span>
       </summary>
       <form onSubmit={submit} className={styles.stack} noValidate>

@@ -126,6 +126,12 @@
   display: none;
 }
 
+/* The panel spans the whole bar, its fields don't: a select or an amount at 1160 px
+   would put the value a metre from its label. Chips keep the full row. */
+.filterPanel > :not(.chips) {
+  max-width: 32rem;
+}
+
 .panelTitle {
   margin: 0;
   font-weight: 650;
@@ -138,8 +144,10 @@
 }
 
 .budgetRow {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  /* Amount and «Il budget è» side by side when they fit, one per row on a phone. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: start;
   gap: var(--space-3);
 }
 

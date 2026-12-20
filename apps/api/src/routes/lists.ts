@@ -51,7 +51,7 @@ const nowOf = (c: { get: (k: "deps") => { now?: () => Date } }) => c.get("deps")
 
 function defaultName(titles: string[]): string {
   if (titles.length === 0) return "Lista della spesa";
-  const name = titles.length === 1 ? titles[0]! : `${titles[0]} e altre ${titles.length - 1}`;
+  const name = titles.length === 1 ? titles[0]! : titles.length === 2 ? `${titles[0]} e un'altra` : `${titles[0]} e altre ${titles.length - 1}`;
   return name.slice(0, 160);
 }
 
