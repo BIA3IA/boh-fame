@@ -112,3 +112,31 @@ describe("/scegli never runs out", () => {
     expect(await screen.findByText("Sono le uniche compatibili con questi filtri.", undefined, { timeout: 5000 })).toBeInTheDocument();
   });
 });
+
+describe("/scegli for screen readers", () => {
+  it("announces one short line with how many proposals, not the whole list", async () => {
+    renderWith([{ ...response([result(1), result(2), result(3)], false), indicative: [result(4), result(5)], indicativeCount: 2 }]);
+    const status = await screen.findByText("3 proposte, 2 forse vanno bene", undefined, { timeout: 5000 });
+    expect(status).toHaveAttribute("role", "status");
+    expect(screen.getByRole("heading", { name: "Ricetta 1" }).closest("[aria-live]")).toBeNull();
+  });
+});
+
+describe("/scegli budget", () => {
+  it("«0» is not a budget: the field says so and the old budget is not kept", async () => {
+    const user = userEvent.setup();
+    renderWith([response([result(1)], false)]);
+    await user.click(await screen.findByRole("button", { name: /^Budget:/ }, { timeout: 5000 }));
+    const field = screen.getByLabelText("Quanto vuoi spendere (€)");
+    await user.type(field, "10");
+    expect(screen.getByRole("button", { name: /^Budget: 10/ })).toBeInTheDocument();
+
+    // From «10» to «0» without passing through an empty field (that path already cleared it).
+    await user.type(field, "{Home}{Delete}");
+    expect(field).toHaveValue("0");
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText(/Il budget deve essere più di 0 €/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Budget: nessun limite" })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("bohfame.context") ?? "{}").budget ?? null).toBeNull();
+  });
+});

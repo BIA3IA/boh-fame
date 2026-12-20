@@ -3,6 +3,7 @@
   "key": "acqua",
   "name": "acqua",
   "dimension": "volume",
+  "department": "altro",
   "aliases": [
    "acqua calda",
    "acqua fredda",
@@ -15,6 +16,7 @@
   "key": "sale-fino",
   "name": "sale fino",
   "dimension": "mass",
+  "department": "spezie_condimenti",
   "aliases": [
    "sale"
   ],
@@ -24,6 +26,7 @@
   "key": "sale-grosso",
   "name": "sale grosso",
   "dimension": "mass",
+  "department": "spezie_condimenti",
   "aliases": [],
   "allergens": []
  },
@@ -31,6 +34,7 @@
   "key": "pepe-nero",
   "name": "pepe nero",
   "dimension": "mass",
+  "department": "spezie_condimenti",
   "aliases": [
    "pepe",
    "pepe macinato",
@@ -42,6 +46,7 @@
   "key": "olio-evo",
   "name": "olio extravergine d'oliva",
   "dimension": "volume",
+  "department": "spezie_condimenti",
   "aliases": [
    "olio",
    "olio d'oliva extravergine",
@@ -56,6 +61,7 @@
   "key": "olio-semi",
   "name": "olio di semi",
   "dimension": "volume",
+  "department": "spezie_condimenti",
   "aliases": [
    "olio di arachidi",
    "olio di girasole",
@@ -72,6 +78,7 @@
   "key": "aceto-vino",
   "name": "aceto di vino",
   "dimension": "volume",
+  "department": "spezie_condimenti",
   "aliases": [
    "aceto",
    "aceto di vino bianco",
@@ -85,6 +92,7 @@
   "key": "aceto-balsamico",
   "name": "aceto balsamico",
   "dimension": "volume",
+  "department": "spezie_condimenti",
   "aliases": [
    "aceto balsamico di modena"
   ],
@@ -96,6 +104,7 @@
   "key": "burro",
   "name": "burro",
   "dimension": "mass",
+  "department": "latticini_uova",
   "aliases": [
    "burro a temperatura ambiente",
    "burro freddo",
@@ -111,6 +120,7 @@
   "key": "uovo",
   "name": "uovo",
   "dimension": "count",
+  "department": "latticini_uova",
   "aliases": [
    "uova",
    "uova grandi",
@@ -126,6 +136,7 @@
   "key": "tuorlo",
   "name": "tuorlo",
   "dimension": "count",
+  "department": "latticini_uova",
   "aliases": [
    "tuorli",
    "tuorli d'uovo",
@@ -139,6 +150,7 @@
   "key": "albume",
   "name": "albume",
   "dimension": "count",
+  "department": "latticini_uova",
   "aliases": [
    "albumi",
    "chiara d'uovo",
@@ -152,6 +164,7 @@
   "key": "latte-intero",
   "name": "latte intero",
   "dimension": "volume",
+  "department": "latticini_uova",
   "aliases": [
    "latte",
    "latte fresco",
@@ -165,6 +178,7 @@
   "key": "latte-parzialmente-scremato",
   "name": "latte parzialmente scremato",
   "dimension": "volume",
+  "department": "latticini_uova",
   "aliases": [],
   "allergens": [
    "latte"
@@ -174,6 +188,7 @@
   "key": "bevanda-soia",
   "name": "bevanda di soia",
   "dimension": "volume",
+  "department": "dispensa",
   "aliases": [
    "latte di soia"
   ],
@@ -185,6 +200,7 @@
   "key": "panna-fresca",
   "name": "panna fresca liquida",
   "dimension": "volume",
+  "department": "latticini_uova",
   "aliases": [
    "panna",
    "panna da montare",
@@ -199,6 +215,7 @@
   "key": "panna-cucina",
   "name": "panna da cucina",
   "dimension": "volume",
+  "department": "latticini_uova",
   "aliases": [
    "panna",
    "panna da cucina uht"
@@ -211,6 +228,7 @@
   "key": "mascarpone",
   "name": "mascarpone",
   "dimension": "mass",
+  "department": "latticini_uova",
   "aliases": [],
   "allergens": [
    "latte"
@@ -220,6 +238,7 @@
   "key": "ricotta",
   "name": "ricotta",
   "dimension": "mass",
+  "department": "latticini_uova",
   "aliases": [
    "ricotta fresca",
    "ricotta vaccina"
@@ -232,6 +251,7 @@
   "key": "mozzarella",
   "name": "mozzarella",
   "dimension": "mass",
+  "department": "latticini_uova",
   "aliases": [
    "fiordilatte",
    "mozzarella fiordilatte"
@@ -244,6 +264,7 @@
   "key": "parmigiano",
   "name": "parmigiano reggiano",
   "dimension": "mass",
+  "department": "latticini_uova",
   "aliases": [
    "formaggio grattugiato",
    "parmigiano",
@@ -259,6 +280,7 @@
   "key": "crosta-parmigiano",
   "name": "crosta di parmigiano reggiano",
   "dimension": "count",
+  "department": "latticini_uova",
   "aliases": [
    "crosta di parmigiano",
    "croste di parmigiano"
@@ -271,6 +293,7 @@
   "key": "grana-padano",
   "name": "grana padano",
   "dimension": "mass",
+  "department": "latticini_uova",
   "aliases": [
    "grana",
    "grana grattugiato",
@@ -287,6 +310,7 @@
   "key": "pecorino-romano",
   "name": "pecorino romano",
   "dimension": "mass",
+  "department": "latticini_uova",
   "aliases": [
    "pecorino",
    "pecorino grattugiato",
@@ -300,6 +324,7 @@
   "key": "fontina",
   "name": "fontina",
   "dimension": "mass",
+  "department": "latticini_uova",
   "aliases": [
    "fontina dop",
    "fontina valdostana"
@@ -312,6 +337,7 @@
   "key": "gorgonzola",
   "name": "gorgonzola",
   "dimension": "mass",
+  "department": "latticini_uova",
   "aliases": [
    "gorgonzola dolce"
   ],
@@ -323,6 +349,7 @@
   "key": "yogurt-bianco",
   "name": "yogurt bianco",
   "dimension": "mass",
+  "department": "latticini_uova",
   "aliases": [
    "yogurt",
    "yogurt greco",
@@ -336,6 +363,7 @@
   "key": "farina-00",
   "name": "farina 00",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "farina",
    "farina di grano tenero 00",
@@ -349,6 +377,7 @@
   "key": "farina-0",
   "name": "farina 0",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "farina",
    "farina di grano tenero 0",
@@ -363,6 +392,7 @@
   "key": "farina-mais-polenta",
   "name": "farina di mais per polenta",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "farina di mais",
    "farina di mais bramata",
@@ -377,6 +407,7 @@
   "key": "semola",
   "name": "semola rimacinata di grano duro",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "semola",
    "semola rimacinata"
@@ -389,6 +420,7 @@
   "key": "fecola",
   "name": "fecola di patate",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [],
   "allergens": []
  },
@@ -396,6 +428,7 @@
   "key": "amido-mais",
   "name": "amido di mais",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "maizena"
   ],
@@ -405,6 +438,7 @@
   "key": "zucchero",
   "name": "zucchero semolato",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "zucchero",
    "zucchero bianco"
@@ -415,6 +449,7 @@
   "key": "zucchero-velo",
   "name": "zucchero a velo",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [],
   "allergens": [],
   "mayContain": [
@@ -425,6 +460,7 @@
   "key": "zucchero-canna",
   "name": "zucchero di canna",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "zucchero grezzo di canna"
   ],
@@ -434,6 +470,7 @@
   "key": "miele",
   "name": "miele",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "miele millefiori"
   ],
@@ -443,6 +480,7 @@
   "key": "lievito-birra-secco",
   "name": "lievito di birra secco",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "lievito di birra disidratato",
    "lievito secco"
@@ -453,6 +491,7 @@
   "key": "lievito-birra-fresco",
   "name": "lievito di birra fresco",
   "dimension": "mass",
+  "department": "latticini_uova",
   "aliases": [
    "lievito di birra"
   ],
@@ -462,6 +501,7 @@
   "key": "lievito-dolci",
   "name": "lievito per dolci",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "lievito chimico",
    "lievito in polvere per dolci",
@@ -477,6 +517,7 @@
   "key": "bicarbonato",
   "name": "bicarbonato di sodio",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "bicarbonato"
   ],
@@ -486,6 +527,7 @@
   "key": "cacao-amaro",
   "name": "cacao amaro in polvere",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "cacao",
    "cacao amaro",
@@ -501,6 +543,7 @@
   "key": "cioccolato-fondente",
   "name": "cioccolato fondente",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "cioccolato fondente al 60-69%",
    "cioccolato fondente al 70%"
@@ -516,6 +559,7 @@
   "key": "vaniglia",
   "name": "baccello di vaniglia",
   "dimension": "count",
+  "department": "dispensa",
   "aliases": [
    "bacca di vaniglia",
    "vaniglia"
@@ -526,6 +570,7 @@
   "key": "savoiardi",
   "name": "savoiardi",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "biscotti savoiardi"
   ],
@@ -542,6 +587,7 @@
   "key": "caffe",
   "name": "caffè",
   "dimension": "volume",
+  "department": "dispensa",
   "aliases": [
    "caffè della moka",
    "caffè espresso",
@@ -553,6 +599,7 @@
   "key": "spaghetti",
   "name": "spaghetti",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [],
   "allergens": [
    "glutine"
@@ -565,6 +612,7 @@
   "key": "pasta-corta",
   "name": "pasta corta",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "fusilli",
    "mezze maniche",
@@ -583,6 +631,7 @@
   "key": "pasta-lunga",
   "name": "pasta lunga",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "bucatini",
    "linguine",
@@ -599,6 +648,7 @@
   "key": "sfoglia-lasagne",
   "name": "sfoglia per lasagne",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "lasagne",
    "lasagne secche",
@@ -614,6 +664,7 @@
   "key": "riso-carnaroli",
   "name": "riso carnaroli",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "riso",
    "riso per risotti"
@@ -624,6 +675,7 @@
   "key": "riso-arborio",
   "name": "riso arborio",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "riso"
   ],
@@ -633,6 +685,7 @@
   "key": "pane-casereccio",
   "name": "pane casereccio",
   "dimension": "mass",
+  "department": "pane_forno",
   "aliases": [
    "pane",
    "pane di grano duro",
@@ -647,6 +700,7 @@
   "key": "pangrattato",
   "name": "pangrattato",
   "dimension": "mass",
+  "department": "pane_forno",
   "aliases": [
    "pane grattugiato"
   ],
@@ -658,6 +712,7 @@
   "key": "pomodoro",
   "name": "pomodoro",
   "dimension": "count",
+  "department": "ortofrutta",
   "season": [6, 7, 8, 9],
   "aliases": [
    "pomodori",
@@ -672,6 +727,7 @@
   "key": "pomodorino",
   "name": "pomodorino",
   "dimension": "mass",
+  "department": "ortofrutta",
   "season": [6, 7, 8, 9],
   "aliases": [
    "pomodori ciliegino",
@@ -686,6 +742,7 @@
   "key": "passata-pomodoro",
   "name": "passata di pomodoro",
   "dimension": "volume",
+  "department": "dispensa",
   "aliases": [
    "passata",
    "salsa di pomodoro"
@@ -696,6 +753,7 @@
   "key": "pomodori-pelati",
   "name": "pomodori pelati",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "pelati",
    "pomodori pelati in scatola"
@@ -706,6 +764,7 @@
   "key": "concentrato-pomodoro",
   "name": "concentrato di pomodoro",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "doppio concentrato di pomodoro"
   ],
@@ -715,6 +774,7 @@
   "key": "cipolla",
   "name": "cipolla",
   "dimension": "count",
+  "department": "ortofrutta",
   "aliases": [
    "cipolla bianca",
    "cipolla dorata",
@@ -727,6 +787,7 @@
   "key": "cipolla-rossa",
   "name": "cipolla rossa",
   "dimension": "count",
+  "department": "ortofrutta",
   "aliases": [
    "cipolla di tropea",
    "cipolle rosse"
@@ -737,6 +798,7 @@
   "key": "scalogno",
   "name": "scalogno",
   "dimension": "count",
+  "department": "ortofrutta",
   "aliases": [
    "scalogni"
   ],
@@ -746,6 +808,7 @@
   "key": "aglio",
   "name": "aglio",
   "dimension": "count",
+  "department": "ortofrutta",
   "aliases": [
    "aglio fresco",
    "spicchio d'aglio"
@@ -756,6 +819,7 @@
   "key": "carota",
   "name": "carota",
   "dimension": "count",
+  "department": "ortofrutta",
   "aliases": [
    "carote"
   ],
@@ -765,6 +829,7 @@
   "key": "sedano",
   "name": "sedano",
   "dimension": "count",
+  "department": "ortofrutta",
   "aliases": [
    "costa di sedano",
    "coste di sedano"
@@ -777,6 +842,7 @@
   "key": "patata",
   "name": "patata",
   "dimension": "count",
+  "department": "ortofrutta",
   "aliases": [
    "patate",
    "patate a pasta gialla",
@@ -788,6 +854,7 @@
   "key": "zucchina",
   "name": "zucchina",
   "dimension": "count",
+  "department": "ortofrutta",
   "season": [5, 6, 7, 8, 9],
   "aliases": [
    "zucchine"
@@ -798,6 +865,7 @@
   "key": "melanzana",
   "name": "melanzana",
   "dimension": "count",
+  "department": "ortofrutta",
   "season": [6, 7, 8, 9],
   "aliases": [
    "melanzane"
@@ -808,6 +876,7 @@
   "key": "peperone",
   "name": "peperone",
   "dimension": "count",
+  "department": "ortofrutta",
   "season": [6, 7, 8, 9],
   "aliases": [
    "peperoni"
@@ -818,6 +887,7 @@
   "key": "zucca",
   "name": "zucca",
   "dimension": "mass",
+  "department": "ortofrutta",
   "season": [9, 10, 11, 12, 1],
   "aliases": [
    "polpa di zucca",
@@ -830,6 +900,7 @@
   "key": "fagiolini",
   "name": "fagiolini",
   "dimension": "mass",
+  "department": "ortofrutta",
   "season": [6, 7, 8, 9],
   "aliases": [
    "cornetti"
@@ -840,6 +911,7 @@
   "key": "spinaci",
   "name": "spinaci",
   "dimension": "mass",
+  "department": "ortofrutta",
   "season": [10, 11, 12, 1, 2, 3, 4],
   "aliases": [
    "spinaci freschi",
@@ -851,6 +923,7 @@
   "key": "funghi-champignon",
   "name": "funghi champignon",
   "dimension": "mass",
+  "department": "ortofrutta",
   "aliases": [
    "champignon",
    "funghi"
@@ -861,6 +934,7 @@
   "key": "porro",
   "name": "porro",
   "dimension": "count",
+  "department": "ortofrutta",
   "season": [10, 11, 12, 1, 2, 3],
   "aliases": [
    "porri"
@@ -871,6 +945,7 @@
   "key": "insalata-lattuga",
   "name": "lattuga",
   "dimension": "count",
+  "department": "ortofrutta",
   "aliases": [
    "insalata",
    "lattuga romana"
@@ -881,6 +956,7 @@
   "key": "rucola",
   "name": "rucola",
   "dimension": "mass",
+  "department": "ortofrutta",
   "aliases": [],
   "allergens": []
  },
@@ -888,6 +964,7 @@
   "key": "piselli",
   "name": "piselli",
   "dimension": "mass",
+  "department": "surgelati",
   "aliases": [
    "piselli surgelati",
    "pisellini"
@@ -898,6 +975,7 @@
   "key": "ceci-cotti",
   "name": "ceci cotti",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "ceci in scatola",
    "ceci lessati",
@@ -909,6 +987,7 @@
   "key": "ceci-secchi",
   "name": "ceci secchi",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [],
   "allergens": []
  },
@@ -916,6 +995,7 @@
   "key": "borlotti-cotti",
   "name": "fagioli borlotti cotti",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "borlotti cotti",
    "borlotti in scatola",
@@ -927,6 +1007,7 @@
   "key": "cannellini-cotti",
   "name": "fagioli cannellini cotti",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "cannellini cotti",
    "cannellini in scatola"
@@ -937,6 +1018,7 @@
   "key": "lenticchie-secche",
   "name": "lenticchie secche",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "lenticchie"
   ],
@@ -946,6 +1028,7 @@
   "key": "tahina",
   "name": "tahina",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "crema di sesamo",
    "tahin"
@@ -958,6 +1041,7 @@
   "key": "limone",
   "name": "limone",
   "dimension": "count",
+  "department": "ortofrutta",
   "aliases": [
    "limone non trattato",
    "limoni",
@@ -970,6 +1054,7 @@
   "key": "arancia",
   "name": "arancia",
   "dimension": "count",
+  "department": "ortofrutta",
   "season": [11, 12, 1, 2, 3, 4],
   "aliases": [
    "arance",
@@ -981,6 +1066,7 @@
   "key": "mela",
   "name": "mela",
   "dimension": "count",
+  "department": "ortofrutta",
   "aliases": [
    "mele",
    "mele golden",
@@ -992,6 +1078,7 @@
   "key": "pera",
   "name": "pera",
   "dimension": "count",
+  "department": "ortofrutta",
   "aliases": [
    "pere"
   ],
@@ -1001,6 +1088,7 @@
   "key": "banana",
   "name": "banana",
   "dimension": "count",
+  "department": "ortofrutta",
   "aliases": [
    "banane"
   ],
@@ -1010,6 +1098,7 @@
   "key": "basilico",
   "name": "basilico",
   "dimension": "mass",
+  "department": "ortofrutta",
   "aliases": [
    "basilico fresco",
    "foglie di basilico"
@@ -1020,6 +1109,7 @@
   "key": "prezzemolo",
   "name": "prezzemolo",
   "dimension": "mass",
+  "department": "ortofrutta",
   "aliases": [
    "prezzemolo fresco",
    "prezzemolo tritato"
@@ -1030,6 +1120,7 @@
   "key": "rosmarino",
   "name": "rosmarino",
   "dimension": "mass",
+  "department": "ortofrutta",
   "aliases": [
    "rosmarino fresco"
   ],
@@ -1039,6 +1130,7 @@
   "key": "salvia",
   "name": "salvia",
   "dimension": "mass",
+  "department": "ortofrutta",
   "aliases": [
    "salvia fresca"
   ],
@@ -1048,6 +1140,7 @@
   "key": "alloro",
   "name": "alloro",
   "dimension": "count",
+  "department": "ortofrutta",
   "aliases": [
    "foglia di alloro",
    "foglie di alloro"
@@ -1058,6 +1151,7 @@
   "key": "origano",
   "name": "origano",
   "dimension": "mass",
+  "department": "spezie_condimenti",
   "aliases": [
    "origano secco"
   ],
@@ -1067,6 +1161,7 @@
   "key": "timo",
   "name": "timo",
   "dimension": "mass",
+  "department": "ortofrutta",
   "aliases": [
    "timo fresco"
   ],
@@ -1076,6 +1171,7 @@
   "key": "peperoncino-fresco",
   "name": "peperoncino fresco",
   "dimension": "count",
+  "department": "ortofrutta",
   "aliases": [
    "peperoncini freschi",
    "peperoncino"
@@ -1086,6 +1182,7 @@
   "key": "peperoncino-secco",
   "name": "peperoncino secco",
   "dimension": "mass",
+  "department": "spezie_condimenti",
   "aliases": [
    "peperoncino",
    "peperoncino frantumato",
@@ -1097,6 +1194,7 @@
   "key": "noce-moscata",
   "name": "noce moscata",
   "dimension": "mass",
+  "department": "spezie_condimenti",
   "aliases": [
    "noce moscata grattugiata"
   ],
@@ -1106,6 +1204,7 @@
   "key": "zafferano",
   "name": "zafferano in polvere",
   "dimension": "mass",
+  "department": "spezie_condimenti",
   "aliases": [
    "bustina di zafferano",
    "zafferano"
@@ -1116,12 +1215,14 @@
   "key": "zafferano-pistilli",
   "name": "zafferano in pistilli",
   "dimension": "mass",
+  "department": "spezie_condimenti",
   "aliases": []
  },
  {
   "key": "zenzero-fresco",
   "name": "zenzero fresco",
   "dimension": "mass",
+  "department": "ortofrutta",
   "aliases": [
    "zenzero",
    "zenzero fresco grattugiato"
@@ -1132,6 +1233,7 @@
   "key": "paprika-dolce",
   "name": "paprika dolce",
   "dimension": "mass",
+  "department": "spezie_condimenti",
   "aliases": [
    "paprika"
   ],
@@ -1145,6 +1247,7 @@
   "key": "cannella",
   "name": "cannella in polvere",
   "dimension": "mass",
+  "department": "spezie_condimenti",
   "aliases": [
    "cannella"
   ],
@@ -1154,6 +1257,7 @@
   "key": "brodo-vegetale",
   "name": "brodo vegetale",
   "dimension": "volume",
+  "department": "dispensa",
   "aliases": [
    "brodo di verdure"
   ],
@@ -1165,6 +1269,7 @@
   "key": "brodo-carne",
   "name": "brodo di carne",
   "dimension": "volume",
+  "department": "dispensa",
   "aliases": [
    "brodo",
    "brodo di manzo"
@@ -1178,6 +1283,7 @@
   "key": "brodo-pollo",
   "name": "brodo di pollo",
   "dimension": "volume",
+  "department": "dispensa",
   "aliases": [
    "brodo"
   ],
@@ -1190,6 +1296,7 @@
   "key": "dado",
   "name": "dado da brodo",
   "dimension": "count",
+  "department": "dispensa",
   "aliases": [
    "dado",
    "dado vegetale"
@@ -1205,6 +1312,7 @@
   "key": "vino-bianco",
   "name": "vino bianco secco",
   "dimension": "volume",
+  "department": "bevande",
   "aliases": [
    "vino bianco"
   ],
@@ -1216,6 +1324,7 @@
   "key": "vino-rosso",
   "name": "vino rosso",
   "dimension": "volume",
+  "department": "bevande",
   "aliases": [
    "vino rosso secco"
   ],
@@ -1227,6 +1336,7 @@
   "key": "petto-pollo",
   "name": "petto di pollo",
   "dimension": "mass",
+  "department": "carne_pesce",
   "aliases": [
    "fesa di pollo",
    "petti di pollo"
@@ -1237,6 +1347,7 @@
   "key": "cosce-pollo",
   "name": "cosce di pollo",
   "dimension": "mass",
+  "department": "carne_pesce",
   "aliases": [
    "fusi di pollo",
    "sovracosce di pollo"
@@ -1247,6 +1358,7 @@
   "key": "macinato-manzo",
   "name": "carne macinata di manzo",
   "dimension": "mass",
+  "department": "carne_pesce",
   "aliases": [
    "carne trita di manzo",
    "macinato di manzo",
@@ -1258,6 +1370,7 @@
   "key": "macinato-maiale",
   "name": "carne macinata di maiale",
   "dimension": "mass",
+  "department": "carne_pesce",
   "aliases": [
    "carne trita di maiale",
    "macinato di maiale",
@@ -1269,6 +1382,7 @@
   "key": "salsiccia",
   "name": "salsiccia",
   "dimension": "mass",
+  "department": "carne_pesce",
   "aliases": [
    "salsicce",
    "salsiccia di maiale"
@@ -1282,6 +1396,7 @@
   "key": "guanciale",
   "name": "guanciale",
   "dimension": "mass",
+  "department": "carne_pesce",
   "aliases": [],
   "allergens": []
  },
@@ -1289,6 +1404,7 @@
   "key": "pancetta",
   "name": "pancetta",
   "dimension": "mass",
+  "department": "carne_pesce",
   "aliases": [
    "pancetta a cubetti",
    "pancetta affumicata",
@@ -1300,6 +1416,7 @@
   "key": "prosciutto-cotto",
   "name": "prosciutto cotto",
   "dimension": "mass",
+  "department": "carne_pesce",
   "aliases": [],
   "allergens": [],
   "mayContain": [
@@ -1310,6 +1427,7 @@
   "key": "prosciutto-crudo",
   "name": "prosciutto crudo",
   "dimension": "mass",
+  "department": "carne_pesce",
   "aliases": [],
   "allergens": []
  },
@@ -1317,6 +1435,7 @@
   "key": "tonno-olio",
   "name": "tonno sott'olio",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "tonno",
    "tonno in scatola"
@@ -1329,6 +1448,7 @@
   "key": "acciughe",
   "name": "acciughe sott'olio",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "acciughe",
    "alici sott'olio",
@@ -1342,6 +1462,7 @@
   "key": "salmone",
   "name": "salmone",
   "dimension": "mass",
+  "department": "carne_pesce",
   "aliases": [
    "filetto di salmone",
    "salmone fresco"
@@ -1354,6 +1475,7 @@
   "key": "capperi",
   "name": "capperi",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "capperi sott'aceto",
    "capperi sotto sale"
@@ -1367,6 +1489,7 @@
   "key": "olive-nere",
   "name": "olive nere",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "olive",
    "olive taggiasche"
@@ -1380,6 +1503,7 @@
   "key": "olive-verdi",
   "name": "olive verdi",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "olive"
   ],
@@ -1392,6 +1516,7 @@
   "key": "pinoli",
   "name": "pinoli",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [],
   "allergens": [],
   "mayContain": [
@@ -1402,6 +1527,7 @@
   "key": "noci",
   "name": "noci",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "gherigli di noce",
    "noci sgusciate"
@@ -1414,6 +1540,7 @@
   "key": "mandorle",
   "name": "mandorle",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "mandorle pelate"
   ],
@@ -1425,6 +1552,7 @@
   "key": "coriandolo",
   "name": "coriandolo",
   "dimension": "mass",
+  "department": "ortofrutta",
   "aliases": [
    "coriandolo fresco",
    "foglie di coriandolo",
@@ -1436,6 +1564,7 @@
   "key": "cumino",
   "name": "cumino",
   "dimension": "mass",
+  "department": "spezie_condimenti",
   "aliases": [
    "cumino in polvere",
    "semi di cumino"
@@ -1446,6 +1575,7 @@
   "key": "curry",
   "name": "curry",
   "dimension": "mass",
+  "department": "spezie_condimenti",
   "aliases": [
    "curry in polvere"
   ],
@@ -1459,6 +1589,7 @@
   "key": "cetriolo",
   "name": "cetriolo",
   "dimension": "count",
+  "department": "ortofrutta",
   "aliases": [
    "cetrioli"
   ],
@@ -1468,6 +1599,7 @@
   "key": "arachidi",
   "name": "arachidi",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "arachidi tostate",
    "noccioline"
@@ -1480,6 +1612,7 @@
   "key": "burro-arachidi",
   "name": "burro di arachidi",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "crema di arachidi"
   ],
@@ -1491,6 +1624,7 @@
   "key": "nocciole",
   "name": "nocciole",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "nocciole tostate",
    "granella di nocciole"
@@ -1503,6 +1637,7 @@
   "key": "pistacchi",
   "name": "pistacchi",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "pistacchi sgusciati",
    "granella di pistacchi"
@@ -1515,6 +1650,7 @@
   "key": "anacardi",
   "name": "anacardi",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [],
   "allergens": [
    "frutta_a_guscio"
@@ -1524,6 +1660,7 @@
   "key": "semi-sesamo",
   "name": "semi di sesamo",
   "dimension": "mass",
+  "department": "dispensa",
   "aliases": [
    "sesamo"
   ],
@@ -1535,6 +1672,7 @@
   "key": "senape",
   "name": "senape",
   "dimension": "mass",
+  "department": "spezie_condimenti",
   "aliases": [
    "senape di digione",
    "salsa senape"
@@ -1547,6 +1685,7 @@
   "key": "salsa-soia",
   "name": "salsa di soia",
   "dimension": "volume",
+  "department": "spezie_condimenti",
   "aliases": [
    "shoyu"
   ],
@@ -1559,6 +1698,7 @@
   "key": "tofu",
   "name": "tofu",
   "dimension": "mass",
+  "department": "altro",
   "aliases": [],
   "allergens": [
    "soia"
@@ -1568,6 +1708,7 @@
   "key": "gamberi",
   "name": "gamberi",
   "dimension": "mass",
+  "department": "carne_pesce",
   "aliases": [
    "gamberetti",
    "gamberoni",
@@ -1581,6 +1722,7 @@
   "key": "cozze",
   "name": "cozze",
   "dimension": "mass",
+  "department": "carne_pesce",
   "aliases": [],
   "allergens": [
    "molluschi"
@@ -1590,6 +1732,7 @@
   "key": "vongole",
   "name": "vongole",
   "dimension": "mass",
+  "department": "carne_pesce",
   "aliases": [
    "vongole veraci"
   ],
@@ -1601,6 +1744,7 @@
   "key": "calamari",
   "name": "calamari",
   "dimension": "mass",
+  "department": "carne_pesce",
   "aliases": [
    "calamaro"
   ],
@@ -1612,6 +1756,7 @@
   "key": "merluzzo",
   "name": "merluzzo",
   "dimension": "mass",
+  "department": "carne_pesce",
   "aliases": [
    "filetti di merluzzo",
    "baccalà"
@@ -1624,6 +1769,7 @@
   "key": "funghi-porcini",
   "name": "funghi porcini",
   "dimension": "mass",
+  "department": "ortofrutta",
   "aliases": [
    "porcini",
    "porcini secchi"

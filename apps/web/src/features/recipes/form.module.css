@@ -1,8 +1,14 @@
+/* Recipe form pages (new, edit, imported draft): one centred column, title and source
+   included (--page-form), instead of a block stuck to the left of the wide page. */
+.formPage {
+  max-width: var(--page-form);
+  margin-inline: auto;
+}
+
 .form {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-  max-width: 900px;
 }
 
 /* Shared `.field` is sized for horizontal rows (flex-basis 220px); in this
@@ -15,25 +21,40 @@
   border: 0;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  /* Two per row on a phone, filling it; four short fields in a row from 560 px. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
 }
 
+@media (min-width: 560px) {
+  .times {
+    /* The empty last track lets the checkbox and the hint below use the whole row. */
+    grid-template-columns: repeat(4, minmax(0, 8.5rem)) minmax(0, 1fr);
+  }
+}
+
 .times legend {
+  padding: 0;
   margin-bottom: var(--space-1);
 }
 
 .times > :global(p),
 .times > label:last-of-type {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
 }
 
 .timeField {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  width: 8.5rem;
+  min-width: 0;
+}
+
+/* «Dosi per» holds a few words («4 persone»): a short field, its hint below. */
+.yieldInput {
+  width: 100%;
+  max-width: 20rem;
 }
 
 .textarea {
@@ -104,7 +125,7 @@
   flex: 0 0 auto;
   width: 44px;
   height: 24px;
-  border-radius: 12px;
+  border-radius: var(--radius-pill);
   background: var(--surface-raised);
   border: 1px solid var(--border);
 }

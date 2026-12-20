@@ -2853,6 +2853,180 @@ documento lasciava aperto è **deciso su delega della proprietaria, 19/12/2026, 
 
 
 
+## Codice a barre, passo 1 (19/12/2026, issue #42)
+
+Primo passo dell'ordine dei lavori di [`algoritmi/codice-a-barre.md`](algoritmi/codice-a-barre.md)
+(§H): `parseBarcode` in `packages/domain/src/barcode/gtin.ts`, puro, con la forma del §A
+(`BarcodeKind`, `BarcodeFormat`, `ParsedCode`). Niente contratti: quelli del §D arrivano con il
+passo 2. Dove il documento non diceva abbastanza, *deciso su delega della proprietaria,
+19/12/2026, si può cambiare*:
+
+- **Separatori**: oltre a spazi e trattini, si tolgono tutti gli spazi Unicode (anche lo spazio
+  che non va a capo di un numero incollato), le lineette (‐ – — − e quella a larghezza piena) e i
+  segni invisibili che porta un testo copiato (trattino morbido, spazio a larghezza zero). Qualunque altro segno, punto
+  compreso, è `digits`; prima si guarda se sono solo cifre, poi la lunghezza.
+- **Il formato del lettore** decide solo per 8 cifre (EAN-8, oppure UPC-E se dice `upc_e`). Per
+  12, 13 e 14 cifre conta la lunghezza, qualunque cosa dica il lettore.
+- **UPC-E fuori dai sistemi 0 e 1** (prima cifra 2–9) non esiste: risponde `digits`, non
+  `check_digit`. Arriva solo da una lettura sbagliata della fotocamera, che riprova; a mano non si
+  scrive un UPC-E. La cifra di controllo di un UPC-E è quella dell'UPC-A espanso.
+- **Ordine della forma unica**: GTIN-14 con `0` davanti → 13 cifre; UPC-A → `0` + 12; poi, sulle
+  13 cifre, cinque zeri davanti → EAN-8. Così anche un EAN-8 scritto in 12 o 14 cifre torna a 8.
+- **GTIN-14 con indicatore 1–9**: si tiene a 14 cifre, e il `kind` si legge sulle 13 cifre dopo
+  l'indicatore (un cartone di libri è `not_food`, `2…` come indicatore non è un codice del
+  negozio); se quelle 13 cifre cominciano con cinque zeri dentro c'è un EAN-8, e valgono le sue
+  regole (un cartone di un EAN-8 del negozio resta `store_internal`). L'indicatore 9 (prodotto a peso variabile secondo GS1) si accetta come gli altri.
+- **`not_food` solo sulle 13 cifre**: 977, 978, 979, 98 e 99 sono prefissi dei codici a 13 cifre
+  (ISSN, ISBN/ISMN, buoni e scontrini). Per gli EAN-8 valgono solo `0` e `2` → `store_internal`.
+  Gli UPC-A americani che cominciano con 5 (vecchi buoni) restano `gtin`: il documento non li
+  elenca e GS1 US non li usa più.
+- **Un codice tutto a zeri** ha la cifra di controllo giusta e diventa l'EAN-8 `00000000`, del
+  negozio: non si manda fuori, e il passo 3 lo cerca al più nei dati della catena.
+- **Esempio corretto nel documento**: il §G dava `9520000000010` come codice sintetico «con la
+  cifra di controllo giusta», ma la cifra giusta è 1: ora dice `9520000000011`. La risposta di
+  Open Food Facts citata nel §E resta com'era, perché è quella osservata.
+
+## Controlli che non perdono quello che fai (19/12/2026)
+
+Deciso su delega della proprietaria, 19/12/2026, si può cambiare. Una revisione del codice
+(19/12/2026) ha trovato punti in cui l'interfaccia buttava via quello che stavi scrivendo o
+toglieva il fuoco al controllo appena premuto. Le scelte:
+
+- **Budget «0» in «Boh, scegli tu».** Zero euro non è un budget: il campo lo dice («Il budget
+  deve essere più di 0 €…») e il budget si toglie, invece di restare in silenzio quello di
+  prima. Chi scrive «0,50» passa per lo «0» senza danni: il budget torna appena la cifra è valida.
+  Una cifra non valida («12,5x») resta com'era: l'errore si vede già e il budget di prima resta.
+- **Il negozio scelto** si dimentica solo se non esiste più (404) o serve un account
+  (`ACCOUNT_REQUIRED`). Offline nel negozio, o con il servizio giù, resta: la pagina dice che non
+  riesce a caricarlo e offre «Riprova».
+- **Il numero di persone (`Stepper`)** si può svuotare e riscrivere: mentre scrivi il campo tiene
+  quello che hai scritto; un numero dentro i limiti vale subito, il resto si porta al minimo o
+  al massimo quando esci dal campo o premi Invio, e un campo vuoto torna al numero di prima.
+- **Voto in una stanza.** I pulsanti restano attivi mentre il voto si salva: una seconda scelta
+  aspetta il salvataggio in corso e poi parte con la versione nuova. Conta l'ultima.
+- **Pulsanti che si disattivano dopo il clic** (basi della dispensa, giudizi dello storico, «Anche
+  gli altri possono invitare», «Salva» di allergie e vincoli della stanza, ✕ della ruota,
+  «Rimuovi» della dispensa): `aria-disabled` e clic ignorati invece di `disabled`, come il cuore
+  della ricetta, così il fuoco resta dov'era. Dopo una rimozione il fuoco va alla riga dopo
+  (quella prima, se era l'ultima) o al titolo della lista. Le impostazioni della casa non si
+  rimontano più a ogni versione nuova: il nome che stai scrivendo resta.
+- **Lettori di schermo.** Proposte, negozi vicini, risultati del catalogo e anteprima degli
+  ingredienti annunciano una riga corta («3 proposte», «2 negozi trovati», «24 ricette», «8 righe
+  lette, 2 da controllare»), non tutta la lista a ogni cambio. Nel catalogo il numero è quello
+  delle ricette caricate («24 ricette, e ce ne sono altre»): l'API non dice il totale.
+||||||| 6a20922
+## Catalogo, passo 3: i reparti nel seed (19/12/2026, issue #38)
+
+Il passo 3 del §10 di `docs/algoritmi/alimenti.md`: ogni alimento di
+`packages/db/seed-data/ingredients.json` ha il suo `department`, il seed lo scrive nella colonna
+aggiunta al passo 1, e la lista della spesa lo legge dal database (`departmentOf` in
+`packages/domain/src/lists/departments.ts`). I tre reparti nuovi entrano nei contratti, con le
+etichette «Pane e forno», «Bevande» e «Spezie e condimenti». Nessuna migrazione: i valori nuovi
+li scrivono solo il seed e l'API, mai una migrazione. Le scelte che il documento lascia aperte
+sono **decise su delega della proprietaria, 19/12/2026, si può cambiare**:
+
+- **Chi cambia reparto.** Il §7.3 dice solo che i reparti nuovi esistono. Cambiano 22 alimenti,
+  tutti gli altri restano nel gruppo di prima (un test lo controlla, sui 146 alimenti di oggi):
+  - **Pane e forno**: pane casereccio, pangrattato (prima «Dispensa»);
+  - **Bevande**: vino bianco, vino rosso (prima «Dispensa»);
+  - **Spezie e condimenti**: sale fino e grosso, pepe nero, origano, peperoncino secco, noce
+    moscata, zafferano, paprika dolce, cannella, cumino, curry, olio extravergine, olio di semi,
+    aceto di vino, aceto balsamico, senape, salsa di soia (prima «Dispensa»), e zafferano in
+    pistilli (prima «Altro», perché mancava dalla mappa).
+- **Chi resta dov'era**, anche se si poteva discutere: vaniglia, lievito e savoiardi con i dolci
+  in «Dispensa»; capperi, olive, dado e brodo in «Dispensa»; caffè e bevanda di soia in
+  «Dispensa», dove stanno con la colazione e il latte a lunga conservazione; acqua e tofu in
+  «Altro». L'acqua delle ricette è quella del rubinetto, che non si compra; chi scrive «acqua
+  frizzante» la trova in «Altro» e la sposta a mano. Il tofu sta di solito nel frigo dei prodotti
+  vegetali, che non è un reparto nostro; «Latticini e uova» sarebbe un posto sbagliato per un
+  prodotto vegano.
+- **L'ordine dei reparti** nella lista: ortofrutta, pane e forno, carne e pesce, latticini e uova,
+  dispensa, spezie e condimenti, bevande, surgelati, altro. I sei di prima restano nello stesso
+  ordine fra loro.
+- **Il seed segue il file**, come per la stagione: un reparto cambiato a mano nel database, o
+  vuoto, torna quello del file al seed successivo. Il reparto è obbligatorio nel file: un alimento
+  nuovo ne sceglie uno, al limite «altro».
+- **La mappa del codice è congelata** com'era prima di questo passo e fa da riserva solo quando la
+  colonna è vuota (un alimento scritto da una versione precedente prima che il seed giri, o uno
+  privato del passo 9). Per un rilascio, poi la riserva sparisce.
+- **La dieta delle stanze non legge il reparto del database.** `violatesDiet` usa ancora la mappa
+  congelata («carne e pesce» non è vegetariano, «latticini e uova» non è vegano): dove un negozio
+  mette una cosa non deve decidere una dieta (§7.6), e spostare un alimento di reparto nel seed
+  non deve cambiare chi può mangiarlo. Per questo la mappa **non può sparire** finché i campi
+  vegetariano e vegano (§7.6) non sono scritti e letti al suo posto; oggi i due usi danno lo
+  stesso risultato, perché nessuno è entrato o uscito da quei due reparti. La carne non ha un
+  allergene che la riconosca: fino ad allora **ogni carne o pesce nuovo del seed va aggiunto anche
+  alla mappa** (`carne_pesce`), altrimenti una stanza vegetariana lo lascia passare. Vale per il
+  passo 7 (circa 250 alimenti nuovi); il §10 lo dice ai passi 3 e 7.
+- **Ritorno indietro**: la versione precedente non scrive la colonna e la ignora; una riga della
+  spesa con un reparto nuovo la mostra come «altro» (passo 1). Se in quella versione qualcuno
+  salva la nota di una riga del genere, il modulo manda anche il reparto che mostra, e la riga
+  resta «altro»: si risistema a mano, poco male.
+- **Pagine aperte prima del rilascio**: una scheda rimasta aperta col codice vecchio conosce sei
+  reparti, e le righe di olio, sale, pepe, vino e pane non le mostra finché non si ricarica la
+  pagina (il sito non si ricarica da solo a ogni versione). Per la prossima volta,
+  `groupByDepartment` mette sotto «Altro» un reparto che non conosce, invece di perderlo.
+- **Le righe già nelle liste** tengono il loro reparto, anche quello scelto a mano: il ricalcolo
+  non confronta il reparto, quindi lo cambia solo su una riga che aggiorna per altri motivi
+  (quantità, prodotto, prezzo). Le liste nuove usano subito i reparti del seed.
+- **La specifica** (§15.2) elenca i sei reparti di prima: lo scostamento è la decisione 6 del §13
+  di `alimenti.md`.
+## Campi e colonne in ordine (19/12/2026)
+
+Deciso su delega della proprietaria, 19/12/2026, si può cambiare. Aveva chiesto «campi di testo
+non attaccati a un lato né tirati su tutta la larghezza, tutto bello ordinato, e
+l'impaginazione migliorata dove è ancora debole».
+
+- **La barra in alto ha un'altezza nei token** (`--header-h`, 65 px: 64 di barra più il
+  filetto). Le colonne che restano ferme scorrendo (i filtri del catalogo, la colonna di destra
+  di una lista, l'indice dei passaggi in modalità cucina) partono sotto la barra invece di
+  infilarcisi sotto. `html` ha uno `scroll-padding` della stessa misura: un'ancora, uno
+  `scrollIntoView` o un campo raggiunto con Tab si fermano sotto la barra, e sul telefono sopra
+  la barra in basso.
+- **Un campo è largo quanto quello che contiene.** Nei pannelli che occupano tutta la pagina i
+  campi si fermano a 32rem (il budget e i select dei filtri in «Boh, scegli tu», il nome nelle
+  azioni della dispensa); «Dosi per» a 20rem; contenuto e unità di una confezione a 14rem + 8rem.
+  Il modulo dei prezzi, il suo invito e la ricerca dei prodotti nella pagina di un negozio
+  stanno nella larghezza di lettura (720 px); i prodotti sotto restano in due colonne.
+- **Le pagine del modulo ricetta** (nuova, modifica, controllo di un'importazione, anche quando
+  la bozza è già salvata) sono una colonna da 900 px al centro (`--page-form`, una terza
+  larghezza accanto alle due di `docs/design.md`), titolo, fonte e note comprese, invece di un
+  blocco a sinistra con 300 px vuoti a destra. Il titolo quindi non sta più sulla linea del logo,
+  come nelle pagine di lettura. I tempi stanno due per riga sul telefono e quattro da 560 px.
+- **Le righe di un modulo allineano i campi in alto**: nella modifica di una riga della lista
+  Nota, Reparto e Prezzo pagato stanno in colonne e il suggerimento del prezzo va sotto il suo
+  campo; i pulsanti hanno una riga loro. «Aggiungi a mano» (lista e lista della stanza) mette il
+  nome su una riga, Quanto e Reparto sotto, il pulsante su tutta la riga sul telefono; su una
+  riga sola quando la colonna supera 40rem (container query, così conta anche la colonna di
+  destra della lista a 960 px).
+- **I lotti della dispensa vanno in colonne** (minimo 22rem, tre a 1440 px) invece che in righe
+  da 1200 px con le matite a un metro dal nome. Il modulo di un lotto si apre dentro la sua
+  scheda. Con uno o due lotti su desktop restano tracce vuote a destra (`auto-fill`): è voluto,
+  perché `auto-fit` tirerebbe un lotto solo a 1200 px, che è il problema di partenza. Il
+  pulsante «Elimina dispensa» e «Porta in casa» erano già larghi quanto il testo: non li ho
+  toccati.
+- **Un solo pulsante pieno nella pagina di un negozio** (regola 7): finché la pagina offre «Usa
+  questo negozio» è lui quello pieno e «Inserisci un prezzo» è a contorno; quando il negozio è
+  già in uso «Inserisci un prezzo» torna pieno. Aperto il modulo, «Salva prezzo» resta pieno: è
+  l'invio di un modulo che si è scelto di aprire. Le pillole della disponibilità arrivano a
+  44 px.
+- **Le barre di avanzamento** (liste, stanza, importazione, voce del video, modalità cucina)
+  crescono con `transform: scaleX()` invece di `width` (regola 19), in 200 ms, ferme con il
+  movimento ridotto. L'estremità destra della parte piena ora è dritta: la taglia il binario.
+- **Niente glifi al posto delle icone**: via le frecce «←» nei link per tornare alla stanza
+  (quello della lista della stanza ora dice «Torna a «nome della stanza»»); ▾,
+  ↻, ›, ⋯, × e ▶ diventano le icone Lucide corrispondenti (ChevronDown, RotateCw, ChevronRight,
+  Ellipsis, X, Play), con gli stessi nomi accessibili.
+- **Legende senza il margine del browser** (tempi della ricetta, allergie, impostazioni delle
+  stanze): stanno sulla stessa linea dei campi sotto.
+- Il segnaposto della ricerca nel catalogo è «Cerca: carbonara, ceci…»: quello lungo si tagliava
+  a 390 px.
+||||||| 2928d6e
+||||||| b8d3fb1
+
+
+
+
 
 ## Frigo, passo 1 (19/12/2026, issue #41 e #33)
 
@@ -2904,3 +3078,4 @@ correzione registrata, e i tocchi sulla dispensa. Dove il codice si scosta dal d
 ||||||| 6a20922
 ||||||| 2928d6e
 ||||||| b8d3fb1
+||||||| 65edade

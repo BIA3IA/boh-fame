@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PantrySummary } from "@boh/contracts";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { Plus, Refrigerator } from "lucide-react";
+import { ChevronRight, Plus, Refrigerator } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
@@ -131,9 +131,7 @@ function PantriesPageContent() {
                   </Link>
                   {p.id === activeId ? <Badge tone="success">In uso per la spesa</Badge> : null}
                 </span>
-                <span className={styles.chevron} aria-hidden="true">
-                  ›
-                </span>
+                <Icon as={ChevronRight} className={styles.chevron} />
               </li>
             ))}
           </ul>

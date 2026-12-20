@@ -1,9 +1,9 @@
-import type { ItemRecipeRef, ProposedItem } from "@boh/contracts";
+import type { Department, ItemRecipeRef, ProposedItem, Requirement } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
 import { computeQuote } from "../cost/engine.ts";
 import { input, line, lot, observation, product, recipe } from "../cost/fixtures.ts";
 import { buildListItems, listTotals } from "./build.ts";
-import { departmentOf } from "./departments.ts";
+import { departmentOf, mapDepartmentOf } from "./departments.ts";
 import { type ExistingItem, planRecalculation } from "./diff.ts";
 
 const refs = (pairs: Array<[string, ItemRecipeRef]>) => new Map(pairs);
@@ -90,13 +90,37 @@ describe("list aggregation (spec §15.1, fixture C, AC-17)", () => {
     expect(listTotals([{ content: items[0]!, checked: false, state: "needed" }], false).knownCents).toBeNull();
   });
 
-  it("departments come from the editorial map and default to 'altro'", () => {
-    expect(departmentOf("spaghetti")).toBe("dispensa");
-    expect(departmentOf("zucchina")).toBe("ortofrutta");
-    expect(departmentOf("guanciale")).toBe("carne_pesce");
-    expect(departmentOf("uovo")).toBe("latticini_uova");
-    expect(departmentOf("sconosciuto")).toBe("altro");
+  it("the department comes from the database; the frozen map only when the column is empty", () => {
+    // The column wins, also over the map (olio-evo was «dispensa» in the map).
+    expect(departmentOf({ key: "olio-evo", department: "spezie_condimenti" })).toBe("spezie_condimenti");
+    expect(departmentOf({ key: "pane-casereccio", department: "pane_forno" })).toBe("pane_forno");
+    expect(departmentOf({ key: "vino-bianco", department: "bevande" })).toBe("bevande");
+    expect(departmentOf({ key: "sconosciuto", department: "surgelati" })).toBe("surgelati");
+    // Empty column: the map as it was before step 3 (alimenti.md §10).
+    expect(departmentOf({ key: "spaghetti", department: null })).toBe("dispensa");
+    expect(departmentOf({ key: "olio-evo", department: null })).toBe("dispensa");
+    expect(departmentOf({ key: "zucchina", department: null })).toBe("ortofrutta");
+    expect(departmentOf({ key: "guanciale", department: null })).toBe("carne_pesce");
+    expect(departmentOf({ key: "uovo", department: null })).toBe("latticini_uova");
+    expect(departmentOf({ key: "sconosciuto", department: null })).toBe("altro");
+    // No ingredient (an unrecognised line): «altro».
     expect(departmentOf(null)).toBe("altro");
+    expect(departmentOf(undefined)).toBe("altro");
+  });
+
+  it("the frozen map knows none of the three new departments", () => {
+    for (const key of ["pane-casereccio", "vino-bianco", "pepe-nero", "olio-evo", "sale-fino"]) expect(mapDepartmentOf(key)).toBe("dispensa");
+    expect(mapDepartmentOf(null)).toBe("altro");
+  });
+
+  it("sorts rows in shop order, the new departments in their place", () => {
+    const req = (id: string, name: string) => ({ requirementId: id, name, ingredient: { id, name }, status: "to_buy" as const, required: null, missing: null, baseUnit: "g" as const, hasUnknownPart: true, lineIds: [], presenceUnknownLotIds: [] });
+    const departments: Record<string, Department> = { a: "altro", b: "bevande", c: "spezie_condimenti", d: "dispensa", e: "pane_forno", f: "ortofrutta", g: "surgelati" };
+    const { items } = buildListItems(
+      { requirements: Object.keys(departments).map((k) => req(k, k)) as unknown as Requirement[], purchaseLines: [], missingUnresolved: [] },
+      { lineRecipe: new Map(), departmentOfIngredient: (id) => departments[id!]!, hasStore: true },
+    );
+    expect(items.map((i) => i.department)).toEqual(["ortofrutta", "pane_forno", "dispensa", "spezie_condimenti", "bevande", "surgelati", "altro"]);
   });
 });
 

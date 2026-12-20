@@ -88,7 +88,7 @@ function AddRow({ roomId }: { roomId: string }) {
   });
   return (
     <form
-      className={ls.addForm}
+      className={`${ls.addForm} ${ls.manualForm}`}
       onSubmit={(e) => {
         e.preventDefault();
         if (name.trim()) add.mutate();
@@ -190,7 +190,7 @@ export function RoomListPage() {
       checked={isChecked(i)}
       pending={i.id in pending}
       showRecipes={multi}
-      busy={patchItem.isPending || deleteItem.isPending || !open}
+      busy={(deleteItem.isPending && deleteItem.variables?.id === i.id) || !open}
       canEditDepartment={isHost}
       onCheck={(v) => (open ? check(i.id, v) : undefined)}
       onPatch={(patch) => patchItem.mutateAsync({ item: i, patch })}
@@ -201,7 +201,7 @@ export function RoomListPage() {
   return (
     <article className={ls.detail}>
       <p className={styles.back}>
-        <Link to={`/gruppi/${roomId}`}>← {room.data ? roomTitle(room.data) : "La stanza"}</Link>
+        <Link to={`/gruppi/${roomId}`}>{room.data ? `Torna a «${roomTitle(room.data)}»` : "Torna alla stanza"}</Link>
       </p>
       <PageHeader
         title="La spesa di tutti"
@@ -239,7 +239,7 @@ export function RoomListPage() {
             <span className={ls.totalPlus}>/{needed.length}</span>
           </p>
           <span className={ls.progress} role="progressbar" aria-valuemin={0} aria-valuemax={needed.length} aria-valuenow={done} aria-label="Righe prese">
-            <span style={{ width: `${pct}%` }} />
+            <span style={{ transform: `scaleX(${pct / 100})` }} />
           </span>
         </div>
       </section>
@@ -261,9 +261,9 @@ export function RoomListPage() {
         </p>
       ) : null}
       {!isHost ? <p className={styles.listHint}>Puoi spuntare, aggiungere righe e scrivere note. Reparti e righe da togliere li gestisce chi ha creato la stanza.</p> : null}
-      {checkError || patchItem.isError || deleteItem.isError || copyPrivate.isError ? (
+      {checkError || deleteItem.isError || copyPrivate.isError ? (
         <p className={f.error} role="alert">
-          {checkError ?? ((patchItem.error ?? deleteItem.error ?? copyPrivate.error) as Error).message}
+          {checkError ?? ((deleteItem.error ?? copyPrivate.error) as Error).message}
         </p>
       ) : null}
 
