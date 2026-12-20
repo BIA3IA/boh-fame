@@ -34,6 +34,7 @@ Runtime da `mise.toml`: Node 26.13.1, pnpm 12.29.0. Tutte le dipendenze sono a v
 | decimal.js | 10.6.0 | |
 | vitest | 5.1.2 | |
 | @playwright/test | 1.66.0 | Stessa versione del Playwright della box: usa i suoi browser |
+| barcode-detector / zxing-wasm | 3.2.6 / 3.1.9 | Il lettore dei codici a barre (MIT tutte e due). `zxing-wasm` alla versione che `barcode-detector` porta dentro: lo controlla un test |
 | PostgreSQL (dev) | 18 | `compose.dev.yml` |
 
 ## Scelte tecniche di M0
@@ -3322,3 +3323,70 @@ Prima e dopo (prima: l'abbinamento di oggi, «Catalogo, passo 5»):
 | Tenute da parte, prima | 110 | 100% (59 su 59) | 60,2% | 0% | 0 | 90,9% | 8 | 0 |
 | Tenute da parte, dopo | 110 | 100% (73 su 73) | 74,5% | 6,4% | 0 | 99,1% | 1 | 0 |
 ||||||| ae35924
+
+## Codice a barre, il lettore (20/12/2026, issue #42)
+
+Il lettore nel browser e il campo a mano di [`algoritmi/codice-a-barre.md`](algoritmi/codice-a-barre.md)
+(«Per chi scrive il codice» B), con CSP e Permissions-Policy: la parte del browser del passo 5
+dell'ordine dei lavori (§H), fatta prima dei passi 2–4. Le scelte che il documento lasciava aperte,
+tutte *decise su delega della proprietaria, 20/12/2026, si può cambiare*:
+
+- **Il lettore prima della ricerca.** I passi 2–4 (schema, `POST /barcode-lookups`, Open Food
+  Facts) non ci sono ancora, e Open Food Facts non è in [`sources.md`](sources.md): dal codice al
+  prodotto (§3) e dal prodotto all'alimento (§4) restano a quei passi. Del passo 5 manca quindi il
+  lotto con codice e allergeni.
+- **Finché la ricerca non c'è, il codice si legge e basta.** «Aggiungi con il codice», in alto nel
+  riquadro «Cosa hai in casa?», apre «Scansiona» e il campo a mano. Un codice accettato si mostra
+  («Codice 9 520000 000011 letto»), con la frase che il prodotto dal codice non lo cerchiamo ancora,
+  e il fuoco va alla ricerca dell'ingrediente, come per un codice che nessuno conosce (§5). Il codice
+  non va al server e non si salva: la colonna `pantry_lots.gtin` arriva col passo 2. Un codice di
+  libri, riviste o buoni (`not_food`) lo dice e non sposta il fuoco.
+- **I messaggi del campo a mano**, prima di qualunque richiesta: «L'ultima cifra non torna:
+  ricontrolla il numero.» (dal documento), «Un codice a barre ha 8, 12, 13 o 14 cifre: qui ce ne
+  sono N.», «Scrivi solo le cifre, senza lettere né altri segni.», e a campo vuoto «Scrivi le cifre
+  che stanno sotto le barre.». Il segnaposto non mostra un codice vero.
+- **Quando c'è «Scansiona».** Serve l'API della fotocamera (pagina sicura) e un lettore possibile
+  (`BarcodeDetector` nel browser o WebAssembly per la libreria). Prima di chiedere il permesso si
+  guarda se il telefono o il computer ha una fotocamera (`enumerateDevices`, che dice i tipi di
+  dispositivo senza permesso): se non ce n'è, solo il campo. Un permesso negato lascia il pulsante
+  (si può riprovare dopo averlo riattivato) con il messaggio del §2.4; «nessuna fotocamera»
+  (`NotFoundError`, `OverconstrainedError`) lo toglie. `SecurityError` vale come negato. Gli altri
+  errori: «La fotocamera non si è accesa: forse la sta usando un'altra app.».
+- **La finestra della fotocamera è un `<dialog>` modale del browser**: il fuoco resta dentro, Esc la
+  chiude. La fotocamera si spegne alla lettura, con «Chiudi», con Esc, con «Scrivi il numero» (che
+  porta al campo), allo smontaggio, e quando la pagina si nasconde: lì la finestra si chiude, e
+  riaprirla è un tocco. Una fotocamera che si accende dopo la chiusura si spegne subito.
+- **Due letture uguali di fila**: stesso numero e stesso formato. Un fotogramma senza niente di
+  leggibile in mezzo non rompe la coppia; un codice diverso sì.
+- **Torcia**: un pulsante «Torcia» solo se la traccia la dichiara (`getCapabilities().torch`).
+- **Il mirino è fermo**: un riquadro chiaro su un velo scuro, senza linee che scorrono (regola 18 di
+  `design.md`), quindi niente da togliere con `prefers-reduced-motion`.
+- **I pezzi del lettore.** `detector.ts` e `camera.ts` sono piccoli e stanno con la pagina della
+  dispensa, perché servono a decidere se mostrare «Scansiona»; la finestra (`ScannerDialog`), la
+  libreria e il WebAssembly sono pezzi separati, scaricati solo premendo «Scansiona», e la libreria
+  solo se il browser non ha un lettore suo.
+- **Sicurezza del sito**: `script-src 'self' 'wasm-unsafe-eval'` e `Permissions-Policy:
+  camera=(self)`, come il documento. Un test e2e legge il codice dalla fotocamera finta di Chromium
+  con la libreria (Chromium senza testa su Linux non ha il lettore nativo, come l'iPhone): il
+  `.wasm` arriva da `/assets` come `application/wasm`, nessuna richiesta esce dal sito e la CSP non
+  blocca niente. Lo stesso test ha visto che il modulo «Aggiungi un ingrediente», già da prima, fa
+  scattare la CSP con uno stile inline (`style-src 'self'`): non è del lettore e resta da guardare a
+  parte.
+- **La compressione del `.wasm` in produzione** resta da verificare (§B): l'app non comprime, e se
+  nginx su Drago Nero non comprime `application/wasm` la prima apertura scarica 959 kB invece di
+  ~419 kB. È una modifica di Drago Nero, della proprietaria.
+
+Il pacchetto del sito, misurato con `pnpm build` prima e dopo:
+
+| Pezzo | Prima | Dopo |
+| --- | --- | --- |
+| Pacchetto principale (`index-*.js`) | 562,34 kB (178,54 kB gzip) | 562,40 kB (178,59 kB gzip) |
+| Pagina della dispensa (`PantryDetailPage-*.js`) | 19,27 kB (6,17 kB gzip) | 28,69 kB (9,88 kB gzip), più 1,86 kB di CSS |
+| La finestra (`ScannerDialog-*.js`) | | 3,90 kB (1,81 kB gzip) |
+| La libreria (`ponyfill-*.js`) | | 50,33 kB (15,88 kB gzip) |
+| Il WebAssembly (`zxing_reader-*.wasm`) | | 958,79 kB (418,90 kB gzip) |
+
+Il pacchetto principale cresce di 60 byte: il nome del nuovo CSS della pagina della dispensa,
+nell'elenco di quello che il router precarica con la pagina. Niente del lettore. Il «~120 kB
+compressi» del §8 era la misura di M0: oggi sono 178,6 kB.
+

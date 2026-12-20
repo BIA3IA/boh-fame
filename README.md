@@ -22,6 +22,7 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | M5 | Stanze di gruppo, voti e ruota della fortuna | **Fatto** |
 | M6 | Prima fonte prezzi reale, deploy su VPS, backup | **Fatto, variante «prezzi manuali»**: deploy, backup, limiti, pulizia e comandi operatore pronti; Open Prices collegata ma non attiva (dati insufficienti nelle zone pilota) |
 | R2 · Case | Case condivise (#43, `docs/algoritmi/condivisione.md`): membri, inviti, dispense e liste di casa | **Fatto** (senza calendario): modello, API e interfaccia (pagina Casa, inviti, «Mie · Casa …», lista di casa con spunte e coda senza rete); il calendario è #29 |
+| R2 · Codice a barre | Leggere i codici a barre (#42, `docs/algoritmi/codice-a-barre.md`) | **Passo 1 e lettore del passo 5, di 8**: `parseBarcode`; in dispensa «Aggiungi con il codice» legge il codice dalla fotocamera (lettore del browser o libreria WebAssembly dal nostro sito) o scritto a mano, e lo controlla. Dal codice al prodotto e all'alimento (passi 2–4), lotto con codice, spunta in lista e accensione: da fare |
 | R2 · Frigo | Il frigo che si svuota (#41, `docs/algoritmi/frigo.md`) | **Passo 1 di 7**: «Finito», «Buttato» e la correzione come fatti registrati, con i tocchi sul lotto (#33). Dal passo 2 («Aggiungi gli acquisti alla dispensa») in poi, da fare |
 
 Cosa funziona oggi (M0–M6):
@@ -46,6 +47,8 @@ Cosa funziona oggi (M0–M6):
   finiti e buttati restano tra i «Finiti» con quando e, in casa, chi. Ogni cambiamento è un evento
   che non si cancella e si applica una volta sola (`docs/algoritmi/frigo.md` §4).
   Eventi di inventario idempotenti (acquisto/consumo) via API.
+  «Aggiungi con il codice» legge un codice a barre con la fotocamera o scritto a mano e ne
+  controlla l'ultima cifra; per ora l'ingrediente lo scegli tu (`docs/algoritmi/codice-a-barre.md`).
 - **Negozi**: ricerca, negozio in uso ricordato nel browser, negozi tuoi privati, prezzi inseriti
   a mano (prodotto, confezione, prezzo, data, disponibilità) validi solo per quel negozio.
   **Negozi vicini** (con un account): supermercati e alimentari da OpenStreetMap intorno alla tua
