@@ -3200,8 +3200,9 @@ non hai mai cucinato, finché ce ne sono.** Una su tre arrotondata per eccesso
   una categoria che la pagina non ha; poi la pagina si rimette nell'ordine dell'estrazione, con la
   varietà per categoria su tutta la pagina, quota compresa. Senza la varietà è esattamente
   l'appendice A.3, passo 4 («`ceil(count / 3)` posti alle mai cucinate, il resto tra tutte,
-  poi l'ordine per chiave»): stesse ricette in pagina. La quota non tira numeri casuali suoi,
-  quindi non sposta l'estrazione delle altre pagine e degli ospiti.
+  poi l'ordine per chiave»): stesse ricette in pagina. La quota non tira numeri casuali suoi: gli
+  ospiti e le pagine che la rispettano già non cambiano. In Sorprendimi, però, una pagina cambiata
+  dalla quota cambia la cronologia, che entra nel seme delle pagine dopo: anche quelle cambiano.
 - **I filtri rigidi vincono sempre**: la quota pesca solo tra le sicure fresche (gruppo `propose`
   di `gate`), dopo pronte, allergie, «non rifarei» e ruota già piena. Non porta mai avanti una
   ricetta in coda (appena cucinata: è già provata per definizione) né una «da controllare»; se le
@@ -3211,7 +3212,9 @@ non hai mai cucinato, finché ce ne sono.** Una su tre arrotondata per eccesso
     Porta le mai provate all'inizio del giro (una per pagina finché il giro ne ha), ma non le
     riporta in un giro che le ha già mostrate: in un giro ogni ricetta esce ancora una volta sola.
     Quindi su un giro intero le mai provate sono le stesse di prima, solo prima. Nella pagina che
-    chiude un giro e apre il successivo la quota conta tutta la pagina. «Altre idee» e «Forse
+    chiude un giro e apre il successivo la quota conta tutta la pagina, ma le ricette rimaste del
+    giro vecchio restano tutte: la quota usa solo i posti liberi. Con 4 carte, 3 rimaste già
+    provate e un posto libero, la pagina ha una mai provata sola. «Altre idee» e «Forse
     vanno bene» non cambiano: sono ricerca (decisione 10).
   - **Home** (`GET /recommendations/today`): almeno 3 su 9 tra la ricetta di oggi e le altre.
     **La ricetta di oggi non cambia mai per la quota**: resta la prima estratta con i pesi al
@@ -3276,9 +3279,11 @@ non hai mai cucinato, finché ce ne sono.** Una su tre arrotondata per eccesso
 - **Test**: `recommend/untried.test.ts` (la quota in `drawOrder`, nei giri di Sorprendimi, nella
   coda; quattro proprietà su 2.000 casi a caso ciascuna: la quota tiene, nessun filtro rigido si
   rompe, nessuna ricetta «non rifarei» torna, la ricetta di oggi non cambia, una pagina che
-  rispettava già la quota è identica, stesse pagine con le ricette in un altro ordine) e
+  rispettava già la quota è identica, in Sorprendimi anche la pagina che chiude un giro, stesse
+  pagine di home, ruota e Sorprendimi con le ricette in un altro ordine) e
   `apps/api/test/untried-quota.test.ts` (le tre route con un account che ha cucinato tutto tranne
-  due ricette tre mesi fa, senza giudizio: senza `loadTried` falliscono). In
+  due ricette tre mesi fa, senza giudizio: senza `loadTried` falliscono). La copia di Sorprendimi
+  in `apps/api/test/recommend-photo.test.ts` passa ora la quota come la route. In
   `wheel-fill.test.ts` la prova «favours what was liked» confronta ora due ricette già cucinate:
   con una sola idea da aggiungere la quota sceglieva sempre la preferita mai cucinata.
 - **Fotografie** (`recommend/golden.test.ts`). Home e ruota: **nessuna riga cambia**, perché con

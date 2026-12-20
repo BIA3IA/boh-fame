@@ -307,6 +307,7 @@ describe("properties of the untried quota (2,000 cases each)", () => {
   }, 60_000);
 
   it("Sorprendimi: the quota holds on every page while the round has untried ones; rounds, the queue and the veto hold", () => {
+    let closing = 0;
     for (let n = 0; n < CASES; n++) {
       const { cat, taste, count } = caseAt(n);
       const msg = `case ${n}`;
@@ -329,21 +330,41 @@ describe("properties of the untried quota (2,000 cases each)", () => {
           // Inside a round: only fresh ones of the round, and the quota among them.
           for (const c of got) expect(seen.has(c.id), msg).toBe(false);
           expect(got.filter(isUntried).length, msg).toBeGreaterThanOrEqual(Math.min(untriedQuota(count), left.filter(isUntried).length));
+        } else if (left.length > 0 && left.length < pool.length) {
+          // The page that closes a round and opens the next: every one left of the old round is on
+          // it, and the quota counts the whole page but can only use the free places, from the
+          // recipes the new round may start with (away from the screen, unless the pool is small).
+          for (const c of left) expect(got, msg).toContain(c);
+          const small = pool.length <= 2 * count;
+          const screen = new Set(onScreen);
+          const restart = pool.filter((c) => !left.includes(c) && (small || !screen.has(c.id)));
+          const reachable = left.filter(isUntried).length + Math.min(count - left.length, restart.filter(isUntried).length);
+          expect(got.filter(isUntried).length, msg).toBeGreaterThanOrEqual(Math.min(untriedQuota(count), reachable));
+          closing++;
         }
         if (got.some((c) => justCooked(taste, c.id))) expect(pool.length, msg).toBeLessThan(count);
         exclude = r.newRound ? ids(got) : [...exclude, ...ids(got)];
         onScreen = ids(got);
       }
     }
+    // The pages that close a round are not a rare corner of the cases.
+    expect(closing).toBeGreaterThan(500);
   }, 60_000);
 
   it("the same data and seed give the same pages, whatever the order of the recipes", () => {
-    for (let n = 0; n < 300; n++) {
+    for (let n = 0; n < CASES; n++) {
       const { cat, taste, count } = caseAt(n);
       const reversed = [...cat].reverse();
       const msg = `case ${n}`;
       expect(ids(picksForToday(reversed, DAY, "s", count, taste).map((p) => p.candidate)), msg).toEqual(ids(picksForToday(cat, DAY, "s", count, taste).map((p) => p.candidate)));
       expect(ids(planWheelFill(reversed, count, "w", { taste, meal: DINNER }).map((p) => p.candidate)), msg).toEqual(ids(planWheelFill(cat, count, "w", { taste, meal: DINNER }).map((p) => p.candidate)));
+      // Part of a round already seen, the same recipes whatever the order.
+      const history = { exclude: ids(cat.filter((_, i) => i % 3 === 0)), onScreen: [] };
+      const surprise = (list: readonly Cand[]) => {
+        const { fresh, queued } = splitQueued(list, (c) => justCooked(taste, c.id));
+        return ids(pickSurprise(fresh, "p", history, count, (c) => surpriseWeightAt(c, taste, DINNER), queued, (c) => neverCooked(taste, c.id)).picked);
+      };
+      expect(surprise(reversed.filter(isReady)), msg).toEqual(surprise(cat.filter(isReady)));
     }
-  });
+  }, 60_000);
 });
