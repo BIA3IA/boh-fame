@@ -3507,3 +3507,104 @@ non hai mai cucinato, finché ce ne sono.** Una su tre arrotondata per eccesso
     allergie, come le altre righe della home), 1 e 2 con 80 (con
     la quota 3 e 4); Sorprendimi, nelle prime pagine del giro, 0 0 1 1 con 36 e 0 0 1 0 0 0 con 80
     (con la quota 1 1 e poi nessuna rimasta, e 1 in ognuna delle prime sei).
+
+## Le stanze passano dal motore (20/12/2026, issue #39)
+
+Quinto e ultimo cambio di comportamento del passo 4 di [algoritmi/consigli.md](algoritmi/consigli.md)
+§11: **i suggerimenti che l'host riceve in una stanza** (`POST /rooms/:id/suggestions`, «Cosa
+mettiamo ai voti?») **passano dal motore dei consigli**, con i gusti del gruppo (§6), e **senza il
+limite di 200 ricette**. Il voto non cambia: il motore propone, l'host sceglie da 3 a 12 ricette,
+decidono i voti con le regole della spec §14.5.
+
+- **Dove**: `packages/domain/src/recommend/group.ts` (`combinePersonal`, `groupWeight`, il veto, la
+  coda e «mai provata» di un gruppo), `room.ts` (`planRoomSuggestions`), `factors.ts`
+  (`tableFactor`: festa, stagione, pasto); `apps/api/src/routes/rooms.ts` (la route e `tableOf`),
+  `apps/api/src/recommend/load.ts` (`loadTable`: cotture, «mai cucinate» e preferiti di più
+  persone in tre query `ownerPrincipalId IN (…)`, appendice A.5).
+- **Il percorso**, come nel §3:
+  1. **filtri rigidi** (§4): solo ricette pronte; tempo e ricerca dell'host, come prima; allergie,
+     cibi evitati e dieta dell'unione della stanza (membri e commensali rappresentati), come prima;
+     **il veto**: un «non rifarei» (l'ultimo giudizio) di chi ha acceso «Usa i miei gusti» toglie
+     la ricetta. Le incompatibili si contano ancora in «N ricette nascoste perché qualcuno a tavola
+     non può mangiarla»; **le ricette tolte dal veto non si contano mai**, così il numero non dice
+     che qualcuno ha bocciato qualcosa;
+  2. **i gruppi** dell'appendice A.3: le sicure, poi le sicure appena cucinate (oggi, ieri o l'altro
+     ieri) da qualcuno a tavola, poi le «da controllare», con le appena cucinate in fondo. Prima
+     le «da controllare» venivano già dopo le compatibili;
+  3. **il peso**: «non dispiace a nessuno» (§6, decisione 1) sui pesi dei gusti di Sorprendimi di
+     ognuno (rifarei ×2,5, preferita ×1,8, così così ×0,6, stessa categoria di una cottura recente
+     ×0,5), tra chi ha almeno un giudizio o un preferito (decisione 14), per i fattori della tavola:
+     feste, stagione e pasto principale;
+  4. **l'estrazione**: pesata, con il seme `room:<stanza>:<hash delle impostazioni>` (appendice
+     A.4), varietà per categoria e la quota di mai provate (§7): 8 delle 24 proposte sono ricette
+     che **nessuno a tavola di cui sappiamo qualcosa** ha mai cucinato, finché ce ne sono.
+- **«Usa i miei gusti per i suggerimenti»** (§6, decisione 6) è nuovo: un interruttore nella
+  pagina d'ingresso della stanza e nel pannello «Per te» → «I tuoi gusti», **spento di default**.
+  Acceso, i giudizi, i preferiti e le cotture di quella persona entrano nei suggerimenti
+  dell'host. Serve un account: un ospite non ha gusti salvati, nella pagina vede l'invito ad
+  accedere, e l'API tiene spento l'interruttore di un ospite che entra (`403 ACCOUNT_REQUIRED` se
+  prova ad accenderlo dopo; spegnerlo si può sempre). Resta privato: `RoomView.me.useTaste` lo
+  vede solo chi l'ha scelto, nessuno vede quello degli altri. Cambiarlo non tocca il round in
+  corso (le candidate le ha già scelte l'host), ma fa avanzare la versione della stanza, così i
+  suggerimenti dell'host si richiedono. Il testo sotto l'interruttore dice anche che in pochi
+  qualcuno può intuire i giudizi (§6, «Quello che il gruppo può dedurre»).
+- **Senza il limite di 200**: la query non ha più `.limit(200)`, il motore guarda tutte le ricette
+  che l'host può aprire. Il costo (gli extra rispetto a quello che i membri hanno messo a
+  disposizione e la spesa al negozio della stanza) si calcola solo per le 24 della pagina,
+  invece che per le prime 200: meno lavoro di prima.
+- **Cosa resta uguale**: il contratto dei suggerimenti (`SuggestionsResponse`, `Suggestion`), le
+  carte (prezzo, «Da verificare», tempo), le 24 proposte, la ricerca dell'host, la scelta a mano
+  delle ricette condivise nella stanza, i round, i voti, la ruota.
+- **Cambi all'API**, tutti in aggiunta: `RoomJoin.useTaste` (facoltativo, `false`),
+  `RoomView.me.useTaste`, `PUT /rooms/:id/me/taste` (`TastePut`); la colonna
+  `room_members.use_taste` (migrazione `0018_room-member-taste`, `false` per chi c'era già).
+- *Deciso su delega della proprietaria, 20/12/2026, si può cambiare* (il documento non lo dice):
+  - **l'ordine della pagina è quello del motore**, non più «meno extra, meno spesa, meno tempo,
+    titolo». Extra e costo smettono di ordinare finché non entrano nel motore per tutte le pagine
+    (dispensa §5.5 e costo §5.6, passo 5 del §11): spostarli prima solo per le stanze darebbe alla
+    stanza una formula diversa dalle altre pagine (§3, «mai la formula»). Ogni carta mostra ancora
+    prezzo ed extra;
+  - **il pasto delle stanze è quello principale, tutto il giorno, senza l'ora**, come la home: una
+    stanza si apre spesso in anticipo per una cena, e così riaprendo i suggerimenti l'host trova
+    gli stessi (§9) finché non cambiano impostazioni, giorno o dati della tavola;
+  - **chi è a tavola** sono i membri attivi con «Usa i miei gusti» acceso e un account. Gli altri
+    membri e i commensali rappresentati contano solo nei filtri rigidi, con i loro vincoli, come
+    prima;
+  - **veto, coda e «mai provata» valgono per tutti quelli a tavola**, anche senza giudizi né
+    preferiti; solo il peso dei gusti è fatto tra chi ha dati (decisione 14). L'appendice A.3 dice
+    «con dati» anche per la coda e la quota: qui vale la lettura della «Quota di mai provate»
+    («con dati» parla dei gusti, «cucinata» parla delle cotture), così chi ha cucinato ieri senza
+    dare un giudizio non si vede riproporre il piatto;
+  - **la quota nei gruppi** si accende con almeno una persona a tavola: una ricetta è «mai
+    provata» se nessuno di loro l'ha mai cucinata, in tutto lo storico;
+  - **l'host** accende il suo interruttore dal pannello «Per te», non nel modulo che crea la
+    stanza: il modulo resta com'era, e la scelta è comunque solo sua;
+  - **la ruota della stanza** non ha proposte: ognuno mette il suo piatto, cercandolo nel
+    catalogo. I suggerimenti passano dal motore in tutte e due le modalità (l'API non guarda la
+    modalità), ma oggi la pagina li mostra solo nel voto.
+- **La frase** (§8) nelle stanze non c'è ancora: il contratto dei suggerimenti non ha un «perché»
+  e la pagina non lo mostra. Arriverà con le frasi di gruppo («Va bene a tutti», «Per Natale»),
+  in una PR sua.
+- **Fotografie** (`recommend/golden.test.ts`). Il primo commit di questa PR sposta l'ordine di
+  prima nel dominio (`rankRoomSuggestions`, senza cambiare niente) e lo fotografa sui cataloghi
+  sintetici; il secondo lo sostituisce con `planRoomSuggestions`, fotografato senza gusti, con
+  una persona e con due, il 18/12/2026 e il 15/07/2026. Senza gusti, rispetto a prima: con 10
+  ricette le stesse 8 in un altro ordine (l'ordine del sorteggio pesato, non più extra e spesa);
+  con 36, 22 delle 24 di prima (prima le 24 con meno extra, ora quelle estratte tra le 26
+  ammesse); con 80, 5 delle 24 di prima a dicembre e 7 a luglio: prima contavano solo extra e
+  spesa, ora feste, stagione e pasto. Con una e due persone a tavola escono anche i veti (una
+  ricetta in meno con 10 ricette e una persona, due con due persone) e le appena cucinate vanno
+  in fondo. Le altre fotografie non cambiano.
+- **Test**: `recommend/room.test.ts` (la regola del gruppo con l'esempio del §6, il veto e la coda
+  di chiunque a tavola, la quota del gruppo, nessun taglio a 200; poi le proprietà del §10.2 per i
+  gruppi su 2.000 stanze a caso ciascuna: mai un allergene di qualcuno a tavola né una «da
+  controllare» prima di una sicura, mai una ricetta vietata, **aggiungere una persona non riporta
+  mai dentro una ricetta tolta** né rende sicura una «da controllare», le appena cucinate dopo le
+  altre sicure, stessa pagina con le ricette in un altro ordine) e `apps/api/test/room-engine.test.ts`
+  (l'interruttore: spento, solo con un account, privato; il veto che conta solo ad interruttore
+  acceso e non si conta tra le nascoste; la route che dà quello che dà `planRoomSuggestions` sugli
+  stessi dati; 226 ricette, 201 nascoste e la pagina comunque piena, che con `.limit(200)` non
+  poteva succedere). Nel web, `RoomPage.test.tsx` prova l'interruttore in «Per te».
+- **Di contorno**: `zonedDate` tiene un formattatore per fuso orario invece di crearne uno a ogni
+  chiamata (stesso risultato): il profilo dei gusti la chiama due volte per cottura, e con più
+  persone a tavola, e nelle proprietà, pesava.
