@@ -1,0 +1,54 @@
+import { expect, test } from "@playwright/test";
+import { signIn } from "./account.ts";
+
+/**
+ * «Da rivedere» on the recipe page (docs/algoritmi/alimenti.md §6.8, §10 step 8). The browser
+ * cannot change the catalogue, and the job runs on the server: so the recipe is real, and the
+ * mark the job would have written is added to the page's own answer. The choice goes out as the
+ * page sends it, and the server's answer (here without the mark) takes the box away. The job and
+ * the endpoint are covered against Postgres in apps/api/test/relink.test.ts.
+ */
+
+const CANDIDATE = { id: "00000000-0000-4000-8000-00000000c0de", name: "olio di arachidi" };
+
+test("una riga da rivedere: si vede solo il riquadro, si sceglie, sparisce", async ({ page }) => {
+  await signIn(page, "/ricette/nuova");
+  await page.getByLabel("Titolo").fill("Frittelle della E2E da rivedere");
+  await page.getByLabel("Dosi per").fill("2 persone");
+  await page.getByLabel("Ingredienti, uno per riga").fill("200 g di farina 00\n2 cucchiai di olio di semi");
+  await page.getByLabel("Procedimento, un passaggio per riga").fill("Impastate.\nFriggete.");
+  await page.getByRole("button", { name: "Salva ricetta" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Frittelle della E2E da rivedere" })).toBeVisible();
+  const recipeId = new URL(page.url()).pathname.split("/").pop()!;
+
+  // The job's mark on the oil line, as GET /recipes/:id returns it to the owner.
+  let sent: unknown = null;
+  let settled = false;
+  await page.route(`**/api/v1/recipes/${recipeId}`, async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    if (!settled) {
+      for (const l of body.ingredients) {
+        if (l.name === "olio di semi") l.review = { candidates: [CANDIDATE], markedAt: new Date().toISOString() };
+      }
+    }
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.route(`**/api/v1/recipes/${recipeId}/lines/*/review`, async (route) => {
+    sent = route.request().postDataJSON();
+    settled = true;
+    const res = await route.fetch({ method: "GET", url: route.request().url().replace(/\/lines\/.*$/, "") });
+    await route.fulfill({ response: res, status: 200, json: await res.json() });
+  });
+  await page.reload();
+
+  const box = page.getByRole("region", { name: "Una riga da rivedere" });
+  await expect(box).toBeVisible();
+  await expect(box.getByText("2 cucchiai di olio di semi")).toBeVisible();
+  await expect(box.getByText(`Ora la leggeremmo come «${CANDIDATE.name}».`, { exact: false })).toBeVisible();
+  await expect(page.getByText("da rivedere", { exact: true })).toBeVisible();
+
+  await box.getByRole("button", { name: `Usa ${CANDIDATE.name}` }).click();
+  await expect(box).toBeHidden();
+  expect(sent).toEqual({ ingredientId: CANDIDATE.id });
+});

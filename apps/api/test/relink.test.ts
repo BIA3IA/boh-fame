@@ -1,0 +1,268 @@
+import type { RecipeDetail } from "@boh/contracts";
+import { relinkRecipeLines, RELINK_AUDIT_ACTION, schema as s, seedTags } from "@boh/db";
+import { parseIngredientsText, parseStepsText } from "@boh/domain";
+import { eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { RELINK_JOB } from "../src/jobs/relink.ts";
+import { createJobRuntime } from "../src/jobs/runtime.ts";
+import { scheduleDailyJobs } from "../src/jobs/scheduler.ts";
+import { Client, createTestContext } from "./harness.ts";
+
+/**
+ * Step 8 of alimenti.md §10: the job that re-reads saved lines when the catalogue improves
+ * (§6.8, decision 10), and the owner settling a line «da rivedere». Synthetic ingredients with
+ * made-up names, so neither the real catalogue nor the approximate search gets in the way.
+ */
+
+let ctx: Awaited<ReturnType<typeof createTestContext>>;
+let owner: Client;
+let other: Client;
+let ownerId: string;
+const id: Record<string, string> = {};
+
+async function account(): Promise<{ c: Client; principalId: string }> {
+  const c = new Client(ctx.app);
+  const me = await c.guest();
+  const principalId = me.json.principalId as string;
+  await ctx.db.execute(sql`update principals set kind = 'account' where id = ${principalId}`);
+  return { c, principalId };
+}
+
+/** Names unlike the lines' words: the matcher also reads canonical names, and only the aliases may decide here. */
+const nameOf = (key: string) => [...key].reverse().join("");
+
+async function ingredient(key: string, allergens: string[] = []) {
+  const [row] = await ctx.db.execute<{ id: string }>(sql`
+    insert into ingredients (key, canonical_name, base_dimension, allergens)
+    values (${key}, ${nameOf(key)}, 'mass', ${`{${allergens.join(",")}}`}::allergen[]) returning id`);
+  id[key] = row!.id;
+}
+
+async function alias(name: string, key: string, ownerPrincipalId: string | null = null) {
+  await ctx.db.execute(sql`
+    insert into ingredient_aliases (alias_normalized, ingredient_id, scope, owner_principal_id, source)
+    values (${name}, ${id[key]!}, ${ownerPrincipalId ? "private" : "public"}, ${ownerPrincipalId}, ${ownerPrincipalId ? "utente" : "seed"})`);
+}
+
+const dropAlias = (name: string) => ctx.db.execute(sql`delete from ingredient_aliases where alias_normalized = ${name}`);
+
+const recipeBody = (title: string, lines: string, visibility: "private" | "public" = "private") => ({
+  title,
+  description: null,
+  yield: { raw: "2 persone", kind: "servings", value: "2" },
+  times: { prepMinutes: 10, cookMinutes: null, restMinutes: null, activeMinutes: null, totalMinutes: null, totalIsDerived: false },
+  difficulty: "easy",
+  categories: ["primi"],
+  occasions: [],
+  attributes: [],
+  ingredients: parseIngredientsText(lines),
+  steps: parseStepsText("Mescola."),
+  visibility,
+});
+
+async function create(c: Client, title: string, lines: string, visibility: "private" | "public" = "private"): Promise<RecipeDetail> {
+  const res = await c.req("POST", "/recipes", recipeBody(title, lines, visibility));
+  expect(res.status).toBe(201);
+  return res.json as RecipeDetail;
+}
+
+async function lineOf(recipeId: string, name: string) {
+  const [row] = await ctx.db
+    .select()
+    .from(s.recipeIngredients)
+    .innerJoin(s.recipes, eq(s.recipes.currentVersionId, s.recipeIngredients.recipeVersionId))
+    .where(sql`${s.recipes.id} = ${recipeId} and ${s.recipeIngredients.name} = ${name}`);
+  return row!.recipe_ingredients;
+}
+
+const relinkAudits = () => ctx.db.select().from(s.auditEvents).where(eq(s.auditEvents.action, RELINK_AUDIT_ACTION));
+
+beforeAll(async () => {
+  ctx = await createTestContext();
+  await seedTags(ctx.db);
+  ({ c: owner, principalId: ownerId } = await account());
+  ({ c: other } = await account());
+  for (const k of ["kwarzolo", "fenduglio", "tramosco", "blivanto", "drussela", "pervinco"]) await ingredient(k);
+});
+afterAll(async () => ctx?.dispose());
+
+describe("the re-reading job (alimenti.md §6.8)", () => {
+  let recipe: RecipeDetail;
+  beforeEach(async () => {
+    await ctx.db.execute(sql`delete from ingredient_aliases where ingredient_id in (select id from ingredients where key in ('kwarzolo','fenduglio','tramosco','blivanto','drussela','pervinco'))`);
+    await ctx.db.execute(sql`delete from audit_events`);
+    // The job reads every recipe: each test starts with none of the previous ones.
+    await ctx.db.execute(sql`delete from recipes where owner_principal_id = ${ownerId}`);
+  });
+
+  it("counts without writing, then links an unrecognised line that now has one sure match", async () => {
+    recipe = await create(owner, "Rilettura uno", "100 g di kwarzolo\n50 g di fenduglio");
+    expect(recipe.ingredients.map((l) => l.resolutionStatus)).toEqual(["unresolved", "unresolved"]);
+    await alias("kwarzolo", "kwarzolo");
+
+    const trial = await relinkRecipeLines(ctx.db);
+    expect(trial).toMatchObject({ linked: 1, marked: 0, cleared: 0 });
+    expect((await lineOf(recipe.id, "kwarzolo")).ingredientId).toBeNull();
+    expect(await relinkAudits()).toHaveLength(0);
+
+    const applied = await relinkRecipeLines(ctx.db, { apply: true });
+    expect(applied).toMatchObject({ linked: 1, marked: 0 });
+    expect(await lineOf(recipe.id, "kwarzolo")).toMatchObject({
+      ingredientId: id.kwarzolo, resolutionStatus: "inferred", matchMethod: "alias", matcherVersion: 1, reviewCandidateIds: null,
+    });
+    expect((await lineOf(recipe.id, "fenduglio")).ingredientId).toBeNull();
+    const [audit] = await relinkAudits();
+    expect(audit!.diff).toMatchObject({ linked: [{ line: (await lineOf(recipe.id, "kwarzolo")).id, ingredient: id.kwarzolo, method: "alias" }] });
+
+    // Idempotent: nothing more the second time, and no revision was created.
+    expect(await relinkRecipeLines(ctx.db, { apply: true })).toMatchObject({ linked: 0, marked: 0, cleared: 0 });
+    const detail = (await owner.req("GET", `/recipes/${recipe.id}`)).json as RecipeDetail;
+    expect(detail.versions).toHaveLength(1);
+    expect(detail.ingredients[0]).toMatchObject({ ingredient: { id: id.kwarzolo }, resolutionStatus: "inferred", review: null });
+  });
+
+  it("never moves a recognised line: marks it «da rivedere» for the owner only, and clears the mark when the matcher agrees again", async () => {
+    await alias("tramosco", "tramosco");
+    recipe = await create(owner, "Rilettura due", "100 g di tramosco", "public");
+    expect(recipe.ingredients[0]).toMatchObject({ resolutionStatus: "inferred", ingredient: { id: id.tramosco } });
+
+    // The catalogue changes its mind: «tramosco» is now another ingredient.
+    await dropAlias("tramosco");
+    await alias("tramosco", "blivanto");
+    expect(await relinkRecipeLines(ctx.db, { apply: true })).toMatchObject({ linked: 0, marked: 1 });
+    expect(await lineOf(recipe.id, "tramosco")).toMatchObject({ ingredientId: id.tramosco, resolutionStatus: "inferred", reviewCandidateIds: [id.blivanto] });
+
+    const mine = (await owner.req("GET", `/recipes/${recipe.id}`)).json as RecipeDetail;
+    expect(mine.ingredients[0]!.review).toEqual({ candidates: [{ id: id.blivanto, name: nameOf("blivanto") }], markedAt: expect.any(String) });
+    const theirs = (await other.req("GET", `/recipes/${recipe.id}`)).json as RecipeDetail;
+    expect(theirs.ingredients[0]).toMatchObject({ ingredient: { id: id.tramosco }, review: null });
+
+    // The same mark again writes nothing.
+    expect(await relinkRecipeLines(ctx.db, { apply: true })).toMatchObject({ marked: 0, cleared: 0 });
+
+    // The catalogue goes back: the mark goes, the ingredient never moved.
+    await dropAlias("tramosco");
+    await alias("tramosco", "tramosco");
+    expect(await relinkRecipeLines(ctx.db, { apply: true })).toMatchObject({ cleared: 1 });
+    expect(await lineOf(recipe.id, "tramosco")).toMatchObject({ ingredientId: id.tramosco, reviewCandidateIds: null, reviewMarkedAt: null });
+  });
+
+  it("marks a line the catalogue no longer recognises, with nothing to propose", async () => {
+    await alias("drussela", "drussela");
+    recipe = await create(owner, "Rilettura tre", "1 drussela");
+    await dropAlias("drussela");
+    expect(await relinkRecipeLines(ctx.db, { apply: true })).toMatchObject({ marked: 1 });
+    const detail = (await owner.req("GET", `/recipes/${recipe.id}`)).json as RecipeDetail;
+    expect(detail.ingredients[0]).toMatchObject({ ingredient: { id: id.drussela }, review: { candidates: [] } });
+  });
+
+  it("never touches a line a person confirmed", async () => {
+    const body = recipeBody("Rilettura quattro", "100 g di pervinco");
+    body.ingredients[0]!.ingredientId = id.pervinco!;
+    const res = await owner.req("POST", "/recipes", body);
+    recipe = res.json as RecipeDetail;
+    expect(recipe.ingredients[0]).toMatchObject({ resolutionStatus: "confirmed", ingredient: { id: id.pervinco } });
+    await alias("pervinco", "kwarzolo");
+    const counts = await relinkRecipeLines(ctx.db, { apply: true });
+    expect(counts.confirmed).toBeGreaterThanOrEqual(1);
+    expect(await lineOf(recipe.id, "pervinco")).toMatchObject({ ingredientId: id.pervinco, resolutionStatus: "confirmed", reviewCandidateIds: null });
+  });
+
+  it("reads a public recipe with public aliases only, a private one as its owner", async () => {
+    const pub = await create(owner, "Rilettura pubblica", "100 g di fenduglio", "public");
+    const priv = await create(owner, "Rilettura privata", "100 g di fenduglio");
+    await alias("fenduglio", "fenduglio", ownerId);
+    await relinkRecipeLines(ctx.db, { apply: true });
+    expect((await lineOf(pub.id, "fenduglio")).ingredientId).toBeNull();
+    expect(await lineOf(priv.id, "fenduglio")).toMatchObject({ ingredientId: id.fenduglio, resolutionStatus: "inferred" });
+  });
+
+  it("does not mark a public line its author's private name still reads the same", async () => {
+    await alias("blivanto", "blivanto", ownerId);
+    const pub = await create(owner, "Rilettura autore", "100 g di blivanto", "public");
+    expect(pub.ingredients[0]).toMatchObject({ resolutionStatus: "inferred", ingredient: { id: id.blivanto } });
+    expect(await relinkRecipeLines(ctx.db, { apply: true })).toMatchObject({ marked: 0 });
+    expect((await lineOf(pub.id, "blivanto")).reviewCandidateIds).toBeNull();
+  });
+});
+
+describe("settling a line «da rivedere»", () => {
+  async function marked(title: string, visibility: "private" | "public" = "private") {
+    await ctx.db.execute(sql`delete from ingredient_aliases where alias_normalized = 'tramosco'`);
+    await alias("tramosco", "tramosco");
+    const r = await create(owner, title, "100 g di tramosco", visibility);
+    await dropAlias("tramosco");
+    await alias("tramosco", "blivanto");
+    await relinkRecipeLines(ctx.db, { apply: true });
+    return { recipe: r, line: r.ingredients[0]!.id };
+  }
+
+  it("takes a proposal as the owner's choice, without a new revision", async () => {
+    const { recipe, line } = await marked("Rivedi uno");
+    const res = await owner.req("PUT", `/recipes/${recipe.id}/lines/${line}/review`, { ingredientId: id.blivanto });
+    expect(res.status).toBe(200);
+    const d = res.json as RecipeDetail;
+    expect(d.ingredients[0]).toMatchObject({ ingredient: { id: id.blivanto }, resolutionStatus: "confirmed", review: null });
+    expect(d.versions).toHaveLength(1);
+    expect(await lineOf(recipe.id, "tramosco")).toMatchObject({ matchMethod: "person", reviewCandidateIds: null });
+    // A retry of the same answer is fine; the job never touches it again.
+    expect((await owner.req("PUT", `/recipes/${recipe.id}/lines/${line}/review`, { ingredientId: id.blivanto })).status).toBe(200);
+    expect((await owner.req("PUT", `/recipes/${recipe.id}/lines/${line}/review`, { ingredientId: id.tramosco })).status).toBe(409);
+    await relinkRecipeLines(ctx.db, { apply: true });
+    expect(await lineOf(recipe.id, "tramosco")).toMatchObject({ ingredientId: id.blivanto, resolutionStatus: "confirmed" });
+  });
+
+  it("keeps the ingredient with null", async () => {
+    const { recipe, line } = await marked("Rivedi due");
+    const res = await owner.req("PUT", `/recipes/${recipe.id}/lines/${line}/review`, { ingredientId: null });
+    expect((res.json as RecipeDetail).ingredients[0]).toMatchObject({ ingredient: { id: id.tramosco }, resolutionStatus: "confirmed", review: null });
+  });
+
+  it("refuses anything but a proposal, and answers 404 to anyone but the owner of a private recipe", async () => {
+    const { recipe, line } = await marked("Rivedi tre");
+    const wrong = await owner.req("PUT", `/recipes/${recipe.id}/lines/${line}/review`, { ingredientId: id.drussela });
+    expect(wrong.status).toBe(422);
+    expect((await other.req("PUT", `/recipes/${recipe.id}/lines/${line}/review`, { ingredientId: null })).status).toBe(404);
+    // A line of another recipe, or a malformed id, is not found either.
+    const another = await create(owner, "Rivedi altra", "1 drussela");
+    expect((await owner.req("PUT", `/recipes/${another.id}/lines/${line}/review`, { ingredientId: null })).status).toBe(404);
+    expect((await owner.req("PUT", `/recipes/${recipe.id}/lines/nope/review`, { ingredientId: null })).status).toBe(404);
+    expect(await lineOf(recipe.id, "tramosco")).toMatchObject({ ingredientId: id.tramosco, reviewCandidateIds: [id.blivanto] });
+  });
+
+  it("answers 403 to someone else on a public recipe, as other writes do", async () => {
+    const { recipe, line } = await marked("Rivedi quattro", "public");
+    expect((await other.req("PUT", `/recipes/${recipe.id}/lines/${line}/review`, { ingredientId: null })).status).toBe(403);
+  });
+});
+
+describe("the daily job", () => {
+  it("is scheduled once a day and, in «count» mode, logs counts and writes nothing", async () => {
+    await ctx.db.execute(sql`delete from ingredient_aliases where alias_normalized = 'fenduglio'`);
+    const r = await create(owner, "Rilettura giornaliera", "100 g di fenduglio");
+    await alias("fenduglio", "fenduglio");
+    const lines: { msg: string; fields?: Record<string, unknown> }[] = [];
+    const push = (msg: string, fields?: Record<string, unknown>) => void lines.push({ msg, fields });
+    const log = { debug: () => {}, info: push, warn: push, error: push };
+    const day = new Date(Date.now() + 2 * 24 * 3600 * 1000);
+    day.setUTCHours(20, 0, 0, 0);
+    const config = { ...ctx.config, CATALOG_RELINK: "count" as const };
+    const scheduled = await scheduleDailyJobs(ctx.db, config, day, log);
+    expect(scheduled.filter((k) => k.startsWith("relink:"))).toHaveLength(1);
+    expect((await scheduleDailyJobs(ctx.db, config, day, log)).filter((k) => k.startsWith("relink:"))).toHaveLength(0);
+    await createJobRuntime({ db: ctx.db, config, now: () => day, log }).drain();
+    const [job] = await ctx.db.select().from(s.jobs).where(eq(s.jobs.type, RELINK_JOB));
+    expect(job!.status).toBe("succeeded");
+    const summary = lines.find((l) => l.msg === "relink")!;
+    expect(summary.fields).toMatchObject({ mode: "count", linked: expect.any(Number), marked: expect.any(Number) });
+    expect((summary.fields!.linked as number) >= 1).toBe(true);
+    expect((await lineOf(r.id, "fenduglio")).ingredientId).toBeNull();
+    expect(JSON.stringify(summary.fields)).not.toContain("fenduglio");
+  });
+
+  it("is not scheduled when off", async () => {
+    const day = new Date(Date.now() + 5 * 24 * 3600 * 1000);
+    const scheduled = await scheduleDailyJobs(ctx.db, { ...ctx.config, CATALOG_RELINK: "off" }, day);
+    expect(scheduled.some((k) => k.startsWith("relink:"))).toBe(false);
+  });
+});
