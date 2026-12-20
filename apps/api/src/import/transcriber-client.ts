@@ -114,6 +114,8 @@ export class HttpTranscriberClient implements TranscriberClient {
     if (!r || typeof r.text !== "string" || typeof r.audioSeconds !== "number" || typeof r.ms !== "number") throw new TranscriberError("failed", a.status);
     return {
       text: r.text,
+      // An older transcriber does not say: unknown, never assumed Italian.
+      language: typeof r.language === "string" && /^[a-z]{2,3}$/.test(r.language) ? r.language : null,
       audioSeconds: r.audioSeconds,
       engine: "whisper.cpp",
       engineVersion: typeof r.engineVersion === "string" ? r.engineVersion.slice(0, 40) : "unknown",

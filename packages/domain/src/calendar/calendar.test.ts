@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, compareMeals, daysBetween, daysFrom, inWriteWindow, isIsoDate, mondayOf, placeInSlot, readRangeProblem, slotHasRoom, weekdayIndex, writeWindow } from "./calendar.ts";
+import { addDays, atTableOn, compareMeals, daysBetween, daysFrom, inWriteWindow, isIsoDate, mondayOf, placeInSlot, readRangeProblem, slotHasRoom, tableSizeOn, weekdayIndex, writeWindow } from "./calendar.ts";
 
 describe("days as plain dates (calendario.md §3.2)", () => {
   it("knows real days", () => {
@@ -74,5 +74,22 @@ describe("three meals in a place (§3.2, §4.4)", () => {
       { id: 5, date: "2026-12-21", slot: "breakfast" as const, position: 0 },
     ];
     expect(meals.sort(compareMeals).map((m) => m.id)).toEqual([5, 4, 3, 2, 1]);
+  });
+});
+
+describe("who is at a house table on a day (calendario.md §6, A.1)", () => {
+  const bianca = { joinedOn: "2026-12-01", leftOn: null };
+  const giulia = { joinedOn: "2026-12-22", leftOn: null };
+  const marco = { joinedOn: "2026-11-01", leftOn: "2026-12-23" };
+
+  it("counts who had joined by that day and had not left before it", () => {
+    expect(atTableOn(giulia, "2026-12-21")).toBe(false);
+    expect(atTableOn(giulia, "2026-12-22")).toBe(true);
+    expect(atTableOn(marco, "2026-12-23")).toBe(true);
+    expect(atTableOn(marco, "2026-12-24")).toBe(false);
+    expect(tableSizeOn([bianca, giulia, marco], "2026-12-21")).toBe(2);
+    expect(tableSizeOn([bianca, giulia, marco], "2026-12-23")).toBe(3);
+    expect(tableSizeOn([bianca, giulia, marco], "2026-12-24")).toBe(2);
+    expect(tableSizeOn([giulia], "2026-12-20")).toBe(0);
   });
 });

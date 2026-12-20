@@ -17,5 +17,5 @@ export {
   type EffectiveIngredient,
 } from "./ingredients.ts";
 export { saveRecipeVersion, recipeContentHash, slugify } from "./recipes/save.ts";
-export { publicRecipeSql, recipeVisibleTo } from "./recipes/visibility.ts";
+export { publicRecipeSql, recipeReadableBy, recipeVisibleInHouse, recipeVisibleTo } from "./recipes/visibility.ts";
 export { IMPORT_SELECTIONS, getImportSelection, type ImportSelectionFile } from "./seed/selections.ts";

@@ -1,6 +1,6 @@
-import type { Meal, MealSlot, RecipeList } from "@boh/contracts";
+import type { HouseSummary, Meal, MealSlot, RecipeList } from "@boh/contracts";
 import { CALENDAR_LIMITS, MEAL_SLOTS } from "@boh/contracts";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -13,7 +13,8 @@ import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useSearchContext } from "../../lib/context.ts";
 import { useDebounced } from "../../lib/hooks.ts";
 import f from "../forms.module.css";
-import { dayLong, peopleLabel, SLOT_IN_SENTENCE, SLOT_LABEL } from "./data.ts";
+import { authorLabel } from "../houses/data.ts";
+import { calendarKeys, dayLong, houseCalendarHref, peopleLabel, recipeSharesQuery, SLOT_IN_SENTENCE, SLOT_LABEL } from "./data.ts";
 import styles from "./calendar.module.css";
 
 export type PanelNotice = { tone: "success" | "error"; text: string };
@@ -140,7 +141,8 @@ export function MealPanel({
   const [move, setMove] = useState<Move>(null);
   const noteId = useId();
   const textId = useId();
-  const writable = meal.date >= window.from && meal.date <= window.to && !meal.readOnly;
+  const inWindow = meal.date >= window.from && meal.date <= window.to;
+  const writable = inWindow && !meal.readOnly;
 
   // The meal changed on the server (a move, a save, another tab): each field follows it, unless
   // it holds an edit not saved yet, which stays.
@@ -198,6 +200,8 @@ export function MealPanel({
             <Link to={`/ricette/${meal.recipe.id}${meal.recipe.slug ? `/${meal.recipe.slug}` : ""}`} className={styles.textLink}>
               Apri la ricetta
             </Link>
+          ) : meal.recipe?.unavailable === "not_shared" ? (
+            <p className={styles.warn}>Ricetta non più condivisa con la casa: resta il titolo, e il pasto non entra nella spesa.</p>
           ) : (
             <p className={styles.warn}>Ricetta non più disponibile: resta il titolo, e il pasto non entra nella spesa.</p>
           )}
@@ -234,9 +238,19 @@ export function MealPanel({
         <>
           {meal.servings !== null ? <p className="num">{peopleLabel(meal.servings)}</p> : null}
           {meal.note ? <p className={styles.noteText}>{meal.note}</p> : null}
-          <p className={f.hint}>Questo giorno è troppo lontano per cambiarlo.</p>
+          {meal.readOnly && meal.houseId && meal.houseName ? (
+            <p className={styles.readOnlyLine}>
+              Pasto di {meal.houseName}: si cambia nel calendario della casa.{" "}
+              <Link to={houseCalendarHref(meal.houseId, meal.date)} className={styles.textLink}>
+                Apri in {meal.houseName}
+              </Link>
+            </p>
+          ) : (
+            <p className={f.hint}>{inWindow ? "Questo pasto non si cambia da qui." : "Questo giorno è troppo lontano per cambiarlo."}</p>
+          )}
         </>
       )}
+      {meal.createdBy ? <p className={f.hint}>Messo da {authorLabel(meal.createdBy)}.</p> : null}
 
       {writable ? (
         <section className={styles.actions} aria-label="Sposta, riordina, scambia, copia, elimina">
@@ -310,12 +324,40 @@ function MoveForm({ meal, mode, window, onNotice, onDone }: { meal: Meal; mode: 
   );
 }
 
-/** «Aggiungi» on a place: a recipe from the catalog and your own, or a free text (§4.1). */
-export function AddPanel({ calendarId, date, slot, wide, onClose, onAdded }: { calendarId: string; date: string; slot: MealSlot; wide: boolean; onClose: () => void; onAdded: () => void }) {
+type Pick = { id: string; title: string; tag: string | null; needsShare: boolean };
+
+/**
+ * «Aggiungi» on a place: a recipe from the catalog and your own, or a free text (§4.1). In a
+ * house calendar the recipes shared with the house are there too, and one's own private
+ * recipe goes in with «Condividi con Casa Milano e metti in calendario» (§3.4): the house
+ * calendar takes only what everyone in the house can open.
+ */
+export function AddPanel({
+  calendarId,
+  house,
+  tableSize,
+  date,
+  slot,
+  wide,
+  onClose,
+  onAdded,
+}: {
+  calendarId: string;
+  house: HouseSummary | null;
+  /** Who is at the house's table that day, from the week on screen; null in the personal calendar. */
+  tableSize: number | null;
+  date: string;
+  slot: MealSlot;
+  wide: boolean;
+  onClose: () => void;
+  onAdded: () => void;
+}) {
   const [context] = useSearchContext();
+  const qc = useQueryClient();
   const [q, setQ] = useState("");
-  const [picked, setPicked] = useState<{ id: string; title: string } | null>(null);
-  const [servings, setServings] = useState(context.people);
+  const [picked, setPicked] = useState<Pick | null>(null);
+  // In a house the people start from who is at the table that day (§3.3): the meal is everyone's.
+  const [servings, setServings] = useState(house && tableSize ? tableSize : context.people);
   const [text, setText] = useState("");
   const [notice, setNotice] = useState<PanelNotice | null>(null);
   const searchId = useId();
@@ -327,17 +369,62 @@ export function AddPanel({ calendarId, date, slot, wide, onClose, onAdded }: { c
     queryFn: ({ signal }) => api<RecipeList>(`/recipes?limit=8${query ? `&q=${encodeURIComponent(query)}` : ""}`, { signal }),
     placeholderData: (previous) => previous,
   });
+  const shares = useQuery({ ...recipeSharesQuery(house?.id ?? ""), enabled: house !== null });
+  const sharedIds = new Set((shares.data ?? []).map((s) => s.recipeId));
 
+  // What the list offers: the search, then (in a house) the shared recipes of the others that match.
+  const needle = query.toLocaleLowerCase("it");
+  const options: Pick[] = [
+    ...(results.data?.items ?? []).map((r) => {
+      const privateOwn = r.isOwn && r.visibility === "private";
+      const needsShare = house !== null && privateOwn && !sharedIds.has(r.id);
+      return { id: r.id, title: r.title, tag: r.isOwn ? (house && privateOwn ? (needsShare ? "tua, privata" : "tua, condivisa") : "tua") : null, needsShare };
+    }),
+    ...(shares.data ?? [])
+      .filter((s) => !s.mine && (!needle || s.title.toLocaleLowerCase("it").includes(needle)) && !(results.data?.items ?? []).some((r) => r.id === s.recipeId))
+      .slice(0, 8)
+      .map((s) => ({ id: s.recipeId, title: s.title, tag: `di ${authorLabel(s.sharedBy)}`, needsShare: false })),
+  ];
+
+  // The share went through but the meal didn't (a full place, say): the notice says the recipe
+  // is shared now, since that stays.
+  const sharedNow = useRef(false);
   const add = useMutation({
-    mutationFn: (body: Record<string, unknown>) => {
+    mutationFn: async ({ body, share }: { body: Record<string, unknown>; share?: string }) => {
+      sharedNow.current = false;
+      // Sharing twice changes nothing, so a retry after a network error is safe.
+      if (share && house) {
+        await api(`/houses/${encodeURIComponent(house.id)}/recipe-shares/${encodeURIComponent(share)}`, { method: "PUT" });
+        sharedNow.current = true;
+        void qc.invalidateQueries({ queryKey: calendarKeys.shares(house.id) });
+      }
       const full = { date, slot, ...body };
       return api<Meal>(`/calendars/${calendarId}/meals`, { method: "POST", body: full, idempotencyKey: idem.keyFor(full) });
     },
-    onSuccess: () => {
+    onSuccess: (_, { share }) => {
       idem.done();
+      if (share && house) void qc.invalidateQueries({ queryKey: calendarKeys.shares(house.id) });
       onAdded();
     },
-    onError: (err) => setNotice(noticeOf(err)),
+    onError: (err, { body }) => {
+      const shared = sharedNow.current && house ? ` La ricetta ora è condivisa con ${house.name}.` : "";
+      if (err instanceof ApiError && err.status === 404 && house) {
+        // Either the recipe isn't shared (any more) or the house is gone: the week asks again, and
+        // a house that answers 404 takes the page back to «Mie».
+        void qc.invalidateQueries({ queryKey: calendarKeys.shares(house.id) });
+        void qc.invalidateQueries({ queryKey: calendarKeys.daysOf(calendarId) });
+        setNotice({
+          tone: "error",
+          text:
+            body.kind === "recipe"
+              ? `Non troviamo questa ricetta per ${house.name}: se è privata, chi l'ha scritta può condividerla con la casa dalla sua pagina.`
+              : noticeOf(err).text,
+        });
+      } else {
+        const n = noticeOf(err);
+        setNotice({ ...n, text: n.text + shared });
+      }
+    },
   });
 
   return (
@@ -354,15 +441,15 @@ export function AddPanel({ calendarId, date, slot, wide, onClose, onAdded }: { c
           <input id={searchId} type="search" className={f.input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Es. carbonara" autoComplete="off" />
         </div>
         {results.data ? (
-          results.data.items.length === 0 ? (
+          options.length === 0 ? (
             <p className={f.hint}>Nessuna ricetta con queste parole.</p>
           ) : (
             <ul className={styles.results} aria-label="Ricette trovate">
-              {results.data.items.map((r) => (
+              {options.map((r) => (
                 <li key={r.id}>
-                  <button type="button" className={styles.result} aria-pressed={picked?.id === r.id} onClick={() => setPicked({ id: r.id, title: r.title })}>
+                  <button type="button" className={styles.result} aria-pressed={picked?.id === r.id} onClick={() => setPicked(r)}>
                     {r.title}
-                    {r.isOwn ? <span className={styles.resultTag}>tua</span> : null}
+                    {r.tag ? <span className={styles.resultTag}>{r.tag}</span> : null}
                   </button>
                 </li>
               ))}
@@ -376,14 +463,20 @@ export function AddPanel({ calendarId, date, slot, wide, onClose, onAdded }: { c
             className={styles.editForm}
             onSubmit={(e) => {
               e.preventDefault();
-              add.mutate({ kind: "recipe", recipeId: picked.id, servings });
+              add.mutate({ body: { kind: "recipe", recipeId: picked.id, servings }, ...(picked.needsShare ? { share: picked.id } : {}) });
             }}
           >
             <p className={styles.mealName}>{picked.title}</p>
             <Stepper label="Persone" value={servings} min={CALENDAR_LIMITS.servingsMin} max={CALENDAR_LIMITS.servingsMax} onChange={setServings} unit={peopleLabel} />
+            {picked.needsShare && house ? (
+              <p className={f.hint}>
+                È una tua ricetta privata: per metterla nel calendario di {house.name} la condividi con la casa. Chi è in casa potrà aprirla, non modificarla; la
+                condivisione si toglie dalla pagina della ricetta.
+              </p>
+            ) : null}
             <div className={styles.formActions}>
               <Button type="submit" disabled={add.isPending}>
-                {add.isPending ? "Metto…" : "Metti in calendario"}
+                {add.isPending ? "Metto…" : picked.needsShare && house ? `Condividi con ${house.name} e metti in calendario` : "Metti in calendario"}
               </Button>
             </div>
           </form>
@@ -398,7 +491,7 @@ export function AddPanel({ calendarId, date, slot, wide, onClose, onAdded }: { c
           className={styles.inlineForm}
           onSubmit={(e) => {
             e.preventDefault();
-            if (text.trim()) add.mutate({ kind: "free", text: text.trim() });
+            if (text.trim()) add.mutate({ body: { kind: "free", text: text.trim() } });
           }}
         >
           <div className={`${f.field} ${styles.shortField}`}>

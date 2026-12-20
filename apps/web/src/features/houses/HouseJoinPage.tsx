@@ -156,10 +156,10 @@ export function HouseJoinPage() {
         <div className={styles.panel}>
           <h2 className={styles.panelTitle}>Cosa vuol dire entrare</h2>
           <ul className={styles.shares}>
-            <li>Condividerai dispensa e liste della spesa di casa: tutti le vedono e le cambiano, anche quelle passate.</li>
+            <li>Condividerai dispensa, liste della spesa e calendario di casa: tutti li vedono e li cambiano, anche il passato.</li>
             <li>Gli altri non vedono le tue esigenze alimentari, ma chi vive con te può dedurle dalle ricette escluse.</li>
             <li>Quello che scrivi in casa resta alla casa anche se esci.</li>
-            <li>Storico, preferiti, dispense e liste tue restano solo tuoi.</li>
+            <li>Storico, preferiti, ricette private, dispense, liste e calendario tuoi restano solo tuoi.</li>
           </ul>
           {full ? (
             <p className={f.error} role="alert">

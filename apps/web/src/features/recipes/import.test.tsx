@@ -600,6 +600,62 @@ describe("/importazioni/:draftId for a TikTok video", () => {
     // The voice feature is off on this server: nothing about it shows.
     expect(screen.queryByText("La ricetta è detta nel video?")).toBeNull();
   });
+
+  it("shows the whole caption open and copies it into ingredients or steps with one tap", async () => {
+    // A synthetic English caption the reading did not place: the form starts empty.
+    const caption = "Easy garlic pasta 🍝 Ingredients 🛒 2 tbsp olive oil • 200g spaghetti Directions 👩‍🍳 Boil the pasta. Toss with the oil. #pasta #fyp";
+    const empty = { ...(videoDraft.recipe as RecipeInput), ingredients: [], steps: [] };
+    const unread: RecipeDraft = { ...videoDraft, recipe: empty, video: { ...videoDraft.video!, caption } };
+    renderAt(`/importazioni/${VIDEO_DRAFT}`, (url, method) => (url.endsWith(`/recipe-drafts/${VIDEO_DRAFT}`) && method === "GET" ? json(unread) : undefined));
+    expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 })).toBeInTheDocument();
+    const details = screen.getByText("Didascalia del video").closest("details")!;
+    expect(details).toHaveAttribute("open");
+    expect(within(details).getByText(caption)).toBeInTheDocument();
+
+    const steps = screen.getByLabelText("Procedimento, un passaggio per riga");
+    const ingredients = screen.getByLabelText("Ingredienti, uno per riga");
+    expect(steps).toHaveValue("");
+    await userEvent.click(screen.getByRole("button", { name: "Copia nei passaggi" }));
+    // The caption has its own headings: only the part under «Directions» goes into the steps.
+    expect(steps).toHaveValue("Boil the pasta. Toss with the oil.");
+    expect(screen.getByText(/Una riga aggiunta in fondo ai passaggi/)).toBeInTheDocument();
+
+    // Once is enough: a second tap would add nothing new.
+    expect(screen.getByRole("button", { name: "Copia nei passaggi" })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Copia negli ingredienti" }));
+    // Only the part under «Ingredients», with the English units made the app's, as in the reading.
+    expect(ingredients).toHaveValue("2 cucchiai di olive oil\n200g spaghetti");
+    expect(screen.getByText(/2 righe aggiunte in fondo agli ingredienti/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copia negli ingredienti" })).toBeDisabled();
+  });
+
+  it("copies every line of a caption without headings, and none the form already has", async () => {
+    const caption = "Garlic pasta for 2\n200g spaghetti\n3 cloves garlic\nBoil the pasta, then toss with the garlic.";
+    const recipe = { ...(videoDraft.recipe as RecipeInput), ingredients: [], steps: [] };
+    const draft: RecipeDraft = { ...videoDraft, recipe, video: { ...videoDraft.video!, caption } };
+    renderAt(`/importazioni/${VIDEO_DRAFT}`, (url, method) => (url.endsWith(`/recipe-drafts/${VIDEO_DRAFT}`) && method === "GET" ? json(draft) : undefined));
+    expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 })).toBeInTheDocument();
+    const ingredients = screen.getByLabelText("Ingredienti, uno per riga");
+    await userEvent.type(ingredients, "200 g spaghetti");
+
+    await userEvent.click(screen.getByRole("button", { name: "Copia negli ingredienti" }));
+    // «200g spaghetti» is already there as «200 g spaghetti»: it is not added twice.
+    expect(ingredients).toHaveValue("200 g spaghetti\nGarlic pasta for 2\n3 spicchi di garlic\nBoil the pasta, then toss with the garlic.");
+    expect(screen.getByText(/3 righe aggiunte in fondo agli ingredienti/)).toBeInTheDocument();
+
+    const steps = screen.getByLabelText("Procedimento, un passaggio per riga");
+    await userEvent.type(steps, "Garlic pasta for 2{enter}200g spaghetti{enter}3 cloves garlic{enter}Boil the pasta, then toss with the garlic.");
+    await userEvent.click(screen.getByRole("button", { name: "Copia nei passaggi" }));
+    expect(screen.getByText("Niente da aggiungere ai passaggi: le righe della didascalia ci sono già.")).toBeInTheDocument();
+  });
+
+  it("offers no copy when the caption is only hashtags", async () => {
+    const tags: RecipeDraft = { ...videoDraft, video: { ...videoDraft.video!, caption: "#pasta #fyp #food" } };
+    renderAt(`/importazioni/${VIDEO_DRAFT}`, (url, method) => (url.endsWith(`/recipe-drafts/${VIDEO_DRAFT}`) && method === "GET" ? json(tags) : undefined));
+    expect(await screen.findByText("#pasta #fyp #food", {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Copia nei passaggi" })).toBeNull();
+  });
 });
 
 describe("/importazioni/:draftId: the voice of a TikTok video", () => {

@@ -1,6 +1,6 @@
 import type { HouseDetail, HouseInvite, HouseInviteCreated, HouseMember, PantryDetail, ShoppingList } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ListChecks, Refrigerator } from "lucide-react";
+import { CalendarDays, ListChecks, Refrigerator } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
@@ -68,7 +68,7 @@ function MemberRow({ house, member, canManage }: { house: HouseDetail; member: H
             variant="danger"
             disabled={remove.isPending}
             onClick={() => {
-              if (window.confirm(`Togliere ${member.displayName} dalla casa? Perde subito l'accesso a dispense e liste della casa.`)) remove.mutate();
+              if (window.confirm(`Togliere ${member.displayName} dalla casa? Perde subito l'accesso a dispense, liste e calendario della casa.`)) remove.mutate();
             }}
           >
             Togli dalla casa
@@ -348,7 +348,7 @@ function LeavePanel({ house }: { house: HouseDetail }) {
         Esci dalla casa
       </h2>
       <p className={styles.panelLead}>
-        Perdi subito l'accesso a dispense e liste della casa. Tieni tutto il tuo personale. Quello che hai scritto in casa resta alla casa, con il tuo nome e «non è più in casa».
+        Perdi subito l'accesso a dispense, liste e calendario della casa. Tieni tutto il tuo personale; le ricette che avevi condiviso con la casa smettono di esserlo. Quello che hai scritto in casa resta alla casa, con il tuo nome e «non è più in casa».
       </p>
       {open ? (
         <form
@@ -360,7 +360,7 @@ function LeavePanel({ house }: { house: HouseDetail }) {
         >
           <CopyBeforeLeaving houseId={house.id} />
           {last ? (
-            <p className={f.error}>Sei l'ultima persona: uscendo elimini la casa con dispense e liste. Non si può annullare.</p>
+            <p className={f.error}>Sei l'ultima persona: uscendo elimini la casa con dispense, liste e calendario. Non si può annullare.</p>
           ) : null}
           {needsSuccessor || (house.me.implicitManager && !last) ? (
             <Select
@@ -408,7 +408,7 @@ function DeletePanel({ house }: { house: HouseDetail }) {
       <h2 id="delete-house" className={styles.panelTitle}>
         Elimina la casa
       </h2>
-      <p className={styles.panelLead}>Cancella per tutti dispense, liste, inviti e membri della casa. Lo storico personale di ognuno resta.</p>
+      <p className={styles.panelLead}>Cancella per tutti dispense, liste, calendario, inviti e membri della casa. Lo storico personale di ognuno resta.</p>
       <div>
         <Button
           variant="danger"
@@ -453,6 +453,9 @@ function HousePageContent() {
           <ButtonLink to="/dispense" variant="secondary" onClick={choose}>
             <Icon as={Refrigerator} size={18} /> Dispensa di casa
           </ButtonLink>
+          <ButtonLink to={`/calendario?casa=${h.id}`} variant="secondary" onClick={choose}>
+            <Icon as={CalendarDays} size={18} /> Calendario di casa
+          </ButtonLink>
         </div>
       </PageHeader>
       {h.me.implicitManager ? (
@@ -472,7 +475,7 @@ function HousePageContent() {
               ))}
             </ul>
             <p className={f.hint}>
-              In casa tutti vedono e cambiano dispense e liste della casa. Nessuno vede le tue cose personali: storico, preferiti, dispense e liste tue.
+              In casa tutti vedono e cambiano dispense, liste e calendario della casa. Nessuno vede le tue cose personali: storico, preferiti, ricette private, dispense, liste e calendario tuoi.
             </p>
             {h.me.canInvite ? null : <p className={f.hint}>I link d'invito li crea chi amministra la casa: chiedi a {managers.join(" o ")}.</p>}
             {canManage ? null : (

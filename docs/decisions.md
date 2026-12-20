@@ -3854,6 +3854,192 @@ Gli obiettivi del §9.2 bloccano tutti da questo passo, anche precisione e righe
 l'errore allergene blocca su entrambe le parti. Gli alimenti attesi che il catalogo non ha
 scendono da 38 a 1.
 
+## Didascalie TikTok: quelle che non leggevamo e quelle in altre lingue (20/12/2026)
+
+Segnalazione della proprietaria, 20/12/2026: «anche se i video TikTok hanno una didascalia,
+l'import non la trova e non la aggiunge; alcune ricette e video sono in inglese o in rumeno, non
+per forza in italiano». Le cause, trovate con didascalie **sintetiche** (nessuna richiesta a
+tiktok.com, come vuole `docs/sources.md#tiktok`):
+
+1. **La didascalia nell'`html` dell'oEmbed.** Leggevamo solo `title`. L'esempio di risposta della
+   documentazione di TikTok («Embed Videos», già citata nel registro) **non ha `title`**: la
+   didascalia c'è solo dentro il blockquote di `html`. Senza `title` la bozza diceva «TikTok non ci
+   ha dato la didascalia» anche quando il video ne aveva una. Non possiamo verificarlo su una
+   risposta vera (l'agente non chiama tiktok.com): è la causa più probabile del «non la trova», e
+   la prossima importazione della proprietaria lo conferma o lo smentisce.
+2. **Didascalie su una riga.** Con gli a capo persi, o con un'emoji al posto dei due punti
+   («Ingredienti 🛒 200 g pasta 🌿 50 g basilico…»), le intestazioni non venivano riconosciute e
+   **tutta la didascalia diventava il titolo**, troncato a 120 caratteri, con zero ingredienti e
+   zero passaggi. Lo stesso con i pallini («• 3 uova • 200 g farina»), che finivano nel titolo e
+   nelle righe, e con un elenco senza separatori («200 g pasta 50 g basilico 30 g parmigiano»), che
+   diventava un ingrediente solo.
+3. **Inglese e rumeno.** «Ingredients», «Directions», «Method», «Ingrediente», «Mod de preparare»
+   non erano intestazioni (una didascalia inglese su una riga finiva tutta nel titolo), «Full
+   recipe in the video» diventava il titolo, e «2 tbsp olive oil» si leggeva come **2 pezzi** di
+   «tbsp olive oil»: un numero giusto con un'unità inventata.
+4. **«Non la aggiunge».** La didascalia stava in un riquadro chiuso in fondo alla scheda del video,
+   e quando la lettura falliva il modulo restava vuoto: per portarla nella ricetta bisognava
+   aprirla e ricopiarla a mano.
+5. **La voce** girava con `-l it`: un video in inglese veniva trascritto come se fosse italiano.
+
+Le scelte, ognuna **decisa su delega della proprietaria, 20/12/2026, si può cambiare**:
+
+- **Si legge anche l'`html` dell'oEmbed**, solo come testo: della `<section>` del blockquote si
+  tolgono il link all'autore (il primo, «@…»), quello al suono («♬ …»), script e markup; i link
+  degli hashtag restano come «#tag». Fra `title` e questo testo vince quello con più lettere, a
+  parità quello con più a capo. Il markup non si salva e non si mostra.
+- **Le intestazioni si cercano ovunque nella riga**, in italiano, inglese e rumeno, quando sono
+  seguite da due punti, trattino o un'emoji; un'emoji subito dopo un'intestazione vale come i due
+  punti. I pallini fra gli elementi (• · ▪ ◦ ‣ ■ ► ➤ ○) diventano a capo; il trattino no, perché è
+  anche un trattino. Le intestazioni rumene che sono anche parole italiane («ingrediente»,
+  «preparare», «pași») valgono solo in una didascalia rumena; le parole comuni («metodo»,
+  «passaggi», «steps», «method») a metà riga solo con la maiuscola, e davanti a un'emoji ogni
+  intestazione vuole la maiuscola: «facile da preparare: …», «Tre passaggi – e la cena è pronta» e
+  «my method 🔥» restano testo. In un elenco, una nuova riga comincia a un numero (non 0…, non dopo
+  «da», «x», «tipo», «di», «con», «più», una confezione come «lattina» o «teglia»…) che segue una
+  parola ed è seguito da un'unità o da una parola, non da «cm» o «gradi». Nei passaggi, un'emoji
+  davanti a una maiuscola separa due passaggi. Il titolo si ferma a un'emoji davanti a una
+  maiuscola solo se quello che segue è una frase a sé (con un numero, una punteggiatura o più di
+  sei parole: «Torta 🍫 Cioccolato e pere» resta intero), oppure alla fine della prima frase.
+- **La lingua** (`packages/domain/src/caption-language.ts`): parole frequenti nelle ricette di
+  ciascuna lingua, più le lettere che ha solo il rumeno (ș ț ă â î). Le intestazioni
+  («Ingredienti», «Ingredients», «Procedimento», «Method»…) contano tre volte: una frase inglese
+  in una didascalia italiana non la fa diventare inglese. Hashtag e menzioni non contano
+  («#food #fyp» sono in inglese anche sotto un video italiano). Servono almeno due indizi e un
+  distacco chiaro dalla seconda lingua, altrimenti è **ignota** e non si dice niente. Le lingue
+  riconosciute sono italiano, inglese e rumeno; le altre sono ignote.
+- **Le unità inglesi e rumene** diventano quelle di `units.ts`, parola per parola: tbsp/tablespoon
+  e lingură → cucchiaio, tsp/teaspoon e linguriță → cucchiaino, cup e cană → tazza, pinch, praf e
+  vârf de cuțit → pizzico, clove e cățel → spicchio, slice e felie → fetta, handful e pumn →
+  manciata, can e conservă → lattina, jar e borcan → barattolo; «buc.» (bucăți) si toglie e resta il
+  numero; «to taste» e «după gust» → q.b. Un articolo («a pinch», «o lingură») vale 1 solo davanti
+  a un'unità: «an onion» resta com'è. **Mai un volume in un peso**: una tazza resta una tazza.
+- **Once e libbre** non sono in `units.ts`: diventano grammi con il fattore esatto (1 oz =
+  28,349523125 g, 1 lb = 453,59237 g, 1 fl oz = 29,5735295625 ml), **arrotondati al grammo**, e la
+  misura scritta resta tra parentesi, che il lettore tiene come nota della riga («227 g cream
+  cheese (8 oz)»). L'arrotondamento sposta meno di mezzo grammo; sotto il mezzo grammo la riga
+  resta com'è (mai «1 g» inventato). «1 lb 4 oz» è una dose sola (567 g).
+- **Senza AI i nomi non si traducono**: la riga resta come l'ha scritta l'autore, con l'unità
+  nostra, e la revisione lo dice con una nota: «La didascalia è in inglese: abbiamo letto quantità
+  e unità di misura, ma i nomi degli ingredienti sono rimasti come li ha scritti l'autore.
+  Traducili in italiano, così li riconosciamo nel catalogo e nei costi; anche titolo e passaggi
+  sono da tradurre.» Un dizionario degli alimenti in inglese e rumeno sarebbe un pezzo del
+  catalogo (`alimenti.md`), non di questo lavoro.
+- **Con l'AI accesa** (oggi spenta su TikTok: `sendToAIAllowed` è `false`), una didascalia non
+  italiana va al modello **anche se la lettura ha trovato l'elenco**, per averla in italiano. Il
+  prompt di sistema dice sempre di scrivere in italiano, di tradurre titolo, nomi e passaggi con il
+  nome comune italiano di ogni alimento, di tenere le quantità come sono scritte, di tradurre le
+  unità di cucina parola per parola, di non passare mai da volume a peso e di lasciare once e
+  libbre al codice, che le converte come sopra. La didascalia resta un dato non fidato: sta in un
+  tag, il prompt dice che non è mai un'istruzione, i tag `<caption>` scritti nella didascalia si
+  tolgono prima, e l'indicazione della lingua (nostra) sta fuori dal tag. Se il modello fallisce o
+  dice che non è una ricetta, si torna alla lettura a regole con la nota sui nomi da tradurre. La
+  didascalia originale resta nella scheda del video, accanto alla traduzione, e una nota chiede di
+  confrontarle. Quando arriverà il controllo dei numeri del §5.3 di `import.md`, va fatto sulla
+  risposta del modello **prima** della conversione delle once, che è nostra.
+- **La didascalia è sempre aperta** nella revisione, intera, e sotto ha «Copia negli ingredienti»
+  e «Copia nei passaggi». Copiano le righe della didascalia (divise come le divide il lettore,
+  senza emoji, pallini, intestazioni e hashtag) **in fondo** al campo, senza sostituire niente: chi
+  importa toglie quello che non serve. Se la didascalia ha almeno una delle sue intestazioni
+  («Ingredienti», «Ingredients», «Procedimento», «Steps»…), ogni pulsante prende la parte che la
+  lettura ha trovato per lui (i passaggi con le loro sezioni); senza intestazioni vanno tutte le
+  righe. Le righe che il campo ha già si saltano: contano lettere, accenti e numeri, non maiuscole,
+  spazi e punteggiatura, tranne quella tra due cifre («1,5 l» non è «15 l»), e nei passaggi non
+  conta la numerazione. Le righe uguali dentro la didascalia (lo stesso zucchero in due sezioni) e
+  le intestazioni di sezione entrano comunque. Il messaggio dice quante righe ha aggiunto o che non
+  c'era niente da aggiungere: dopo una buona lettura
+  copiare non raddoppia niente (trovato dalla verifica su Drago Bianco: prima i passaggi finivano
+  anche negli ingredienti e 10 righe su 15 erano da togliere; deciso su delega della proprietaria,
+  20/12/2026, si può cambiare). Negli ingredienti le unità inglesi e rumene diventano le
+  nostre, come nella lettura («2 tbsp» non deve tornare a essere 2 pezzi). Ogni pulsante si usa
+  una volta: un secondo tocco non aggiungerebbe niente di nuovo. Il testo copiato e salvato diventa parte della ricetta
+  pubblica, come oggi gli ingredienti e i passaggi letti dalla didascalia
+  (`publishInstructionsAllowed`, decisione della proprietaria del 18/12/2026); la didascalia
+  intera resta, come prima, solo nella bozza e nella provenienza. La nota «la didascalia non
+  contiene gli ingredienti» ora dice di provare con «Copia negli ingredienti» prima di pensare che
+  la ricetta sia solo nel video.
+- **La voce riconosce la lingua**: whisper.cpp gira con `-l auto` (la lingua si decide sui primi
+  30 secondi d'audio, con un passaggio in più dell'encoder) e con `-oj -of`, che scrive il
+  risultato in un JSON accanto all'audio: da lì si legge solo `result.language`, e il file si
+  cancella subito, anche quando qualcosa va storto (contiene le parole). Nei log c'è il codice
+  della lingua, mai il testo. La trascrizione tiene la lingua (`language`); quando la si conferma
+  e non è italiano, la revisione dice «Il video è in inglese: le parole sentite sono rimaste in
+  quella lingua…». Il lettore della trascrizione resta italiano: in un video inglese trova poco, e
+  la nota lo spiega. L'AI sulle trascrizioni non c'è ancora (§7.3), quindi le parole sentite non
+  si traducono da sole. Il tempo in più di `-l auto` **non è misurato**: va visto nella prova su
+  Drago Nero che serve comunque prima di accendere la voce (decisione 9). Il rischio da guardare
+  nella stessa prova: il riconoscimento della lingua sui primi 30 secondi può sbagliare su una
+  sigla musicale, e allora un video italiano si trascrive in un'altra lingua (con `-l it` non
+  succedeva). Se succede, la strada è tornare a `-l it` quando whisper è poco sicuro, leggendo la
+  probabilità che scrive nel suo log.
+
+## Calendario, passo 2: il calendario di casa (20/12/2026, issue #29)
+
+Il passo 2 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14: il filtro d'accesso di
+`condivisione.md` A.1 sui calendari (il proprio, o quello di una casa dove si è membri attivi; il
+resto 404), il selettore «Mie · Casa …» in `/calendario` (e `/calendario?casa=<id>`), i pasti di casa
+in sola lettura nella vista «Mie» con «Apri in Casa Milano», chi ha messo ogni pasto, il polling con
+ETag (15 s il calendario di casa, 60 s il personale di chi è in una casa) e le ricette private
+condivise con la casa: tabella `house_recipe_shares` (migrazione `0021_calendar-house`, solo
+aggiunte), `GET`/`PUT`/`DELETE /houses/:id/recipe-shares[/:recipeId]`, l'interruttore «Condividi con
+Casa Milano» nella pagina della ricetta e «Condividi con Casa Milano e metti in calendario» quando si
+aggiunge. Gli scostamenti dal documento, ognuno **deciso su delega della proprietaria, 20/12/2026, si
+può cambiare**; i documenti sono corretti nella stessa PR:
+
+- **Chi legge una ricetta condivisa.** Una regola nuova, «leggibile» (`recipeReadableBy`): pubblica e
+  pronta, propria, oppure pronta e condivisa con una casa dove si è membri attivi. Vale per la pagina
+  della ricetta, il preventivo, la modalità cucina e le ricette di una lista (così una lista di casa
+  con una ricetta condivisa si ricalcola anche da chi non l'ha scritta, come dice `condivisione.md`
+  §4). **Non** vale per catalogo, ricerca, consigli, stanze, preferiti e calendario personale: lì resta
+  «pubblica o propria». Una ricetta condivisa con la casa non diventa una ricetta di tutti i giorni di
+  chi è in casa, e non entra nelle stanze, dove la vedrebbe chi non è in casa (calendario §4.2). Per
+  questo non si mette tra i preferiti (404, e nella pagina il cuore non c'è) e non va nel
+  calendario personale (404).
+- **Il ricalcolo di una lista con una ricetta non più leggibile** (condivisione tolta, chi l'ha
+  condivisa è uscito) risponde ancora 404, come già prima per una ricetta pubblica tornata privata.
+  Tenere quelle righe com'erano (`condivisione.md` §6.2, calendario §8.3) cambia il ricalcolo della
+  spesa: arriva con il passo 6, la spesa della settimana, che parte proprio da lì.
+- **Una ricetta condivisa che diventa pubblica** tiene le sue condivisioni, senza interruttore (una
+  pubblica la leggono tutti); se torna privata, la casa continua a leggerla e l'interruttore torna
+  acceso. Togliere le condivisioni a ogni cambio di visibilità sorprenderebbe di più.
+- **Nel calendario di casa** una voce nuova, «Cambia ricetta» e la copia accettano le ricette pubbliche
+  e quelle pronte condivise con quella casa (`recipeVisibleInHouse`); una propria privata non
+  condivisa risponde 404 anche a chi l'ha scritta. È la regola di `condivisione.md` §8.6 detta per
+  intero: il calendario di casa prende solo quello che tutti in casa possono aprire.
+- **Ospiti e visitatori** che aprono una ricetta privata condivisa ricevono 404, non 403 e 401 come
+  diceva la matrice di `condivisione.md` §12. La ricetta si legge da `GET /recipes/:id`, aperta a tutti
+  per le pubbliche: per chi non è in casa una ricetta privata non esiste, e un 403 direbbe che l'id è
+  giusto. La matrice è corretta.
+- **Si condivide ogni propria ricetta**, anche una bozza o una pubblica: condividere non cambia chi la
+  può modificare. Gli altri in casa vedono nell'elenco delle condivise solo quelle pronte; chi l'ha
+  condivisa le vede tutte. L'interruttore nella pagina della ricetta compare solo per le proprie
+  private: una pubblica la leggono già tutti.
+- **Le persone di una voce nuova in casa** sono chi è in casa quel giorno (entrato entro quella data,
+  non ancora uscito, giorno di Roma); se non c'era nessuno, la resa della ricetta come nel personale.
+  La settimana porta questo numero per ogni giorno (`tableSize`, `null` nel personale), e la
+  pagina parte da lì quando si aggiunge. «Seguono chi è a tavola» (§3.3) arriva con il
+  passo 3: fino ad allora `followTable: true` risponde 422 anche in casa, con «Le persone che seguono
+  chi è a tavola arrivano con «A tavola»: per ora si scelgono a mano.»
+- **In «Mie» ci sono i pasti di casa dal giorno in cui sei entrata** (giorno di Roma), in sola lettura,
+  dopo i tuoi nello stesso posto. Non contano per le tre voci del posto: le tre sono per calendario.
+  «Non ci sono» e l'avviso «Hai anche una cena tua giovedì» arrivano con il passo 3, quando ci sono le
+  assenze da cui dipendono.
+- **Chi ha messo un pasto** (`createdBy`): il nome scelto per la casa, con «non è più in casa» se è
+  uscito; senza nome se ha cancellato l'account (decisione 8 di `condivisione.md`). Nel pannello del
+  pasto: «Messo da Anna».
+- **Il selettore** ricorda la scelta di Dispensa e Liste (`condivisione.md` §3.3), ma un link con
+  `?casa=<id>` (quello di «Apri in Casa Milano») vince e diventa la scelta. Un link a una casa dove non
+  si è, o una casa che risponde 404 mentre la pagina è aperta, riportano a «Mie» con «Non sei più in
+  Casa Milano: ecco il tuo calendario.» (§13.6).
+- **Uscire da una casa** toglie le proprie condivisioni con quella casa, come dice `condivisione.md`
+  §6.2: nel calendario i pasti restano, con il titolo e «ricetta non più condivisa». I testi della
+  pagina Casa, dell'invito, della privacy e del pannello d'accesso ora nominano anche il calendario.
+- **L'esportazione** (`GET /me/export`) ha, per ogni casa, i pasti messi (`mealsPut`, con la stessa
+  regola delle righe: se il pasto è cambiato dopo resta solo il fatto, `changedLater: true`) e le
+  ricette condivise (`recipesShared`).
+- **Il polling** usa `pollDelay` delle stanze (più lento dopo gli errori, mai a scheda nascosta) e si
+  ferma a un 404, 401 o 403. Il personale chiede ogni 60 secondi solo se si è in almeno una casa.
+
 ## Frigo, passo 3: «Da tenere sempre» e «Da ricomprare» (20/12/2026, issue #30 e #41)
 
 Il terzo passo del §10 di `docs/algoritmi/frigo.md` (§5.5, §8.2, §8.3, A.1, A.6): segni le cose
@@ -3919,7 +4105,7 @@ sotto soglia) e la lista nuova le propone. Niente ritmo, simulazione o «sta fin
   quanto comprare e la lista in cui è già; «Da tenere sempre» in fondo, sopra le impostazioni, con
   la ricerca degli alimenti e le basi in un tocco; sul lotto, «da tenere sempre». Niente lista
   «solo da ricomprare» dalla dispensa per ora: una lista nasce dalle ricette.
-- **Se il deploy torna indietro** (A.7): la migrazione `0021_rebuy` aggiunge solo una tabella, una
+- **Se il deploy torna indietro** (A.7): la migrazione `0022_rebuy` aggiunge solo una tabella, una
   colonna facoltativa e un valore dell'enum `item_origin`, usato solo da righe nuove. La release
   precedente non legge la tabella né la colonna. Mentre gira, però, il suo ricalcolo tratta le
   righe da ricomprare come righe di ricetta che le ricette non chiedono più, e le toglie (o le

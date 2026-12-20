@@ -142,7 +142,7 @@ export const GATES = {
   },
   houses: {
     title: "Le case sono per chi ha un account",
-    text: "Con un account condividi dispense e liste della spesa con chi vive con te, e le spuntate insieme al supermercato. Per scegliere una cena con gli amici basta un gruppo, anche senza account.",
+    text: "Con un account condividi dispense, liste della spesa e calendario con chi vive con te, e le liste le spuntate insieme al supermercato. Per scegliere una cena con gli amici basta un gruppo, anche senza account.",
     art: null,
   },
   stores: {

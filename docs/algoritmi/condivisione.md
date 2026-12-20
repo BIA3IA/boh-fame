@@ -698,10 +698,14 @@ Risposte attese, per ogni famiglia di rotte:
 | Condividere con la casa una propria ricetta privata | 200 | 200 | 404 | 403 | 401 |
 | Condividere con la casa la ricetta privata di un altro | 404 | 404 | 404 | 403 | 401 |
 | Togliere la condivisione di una ricetta | 204 | 204 se è sua, altrimenti 403 | 404 | 403 | 401 |
-| Leggere una ricetta privata condivisa con la casa | 200 | 200 | 404 | 403 | 401 |
+| Leggere una ricetta privata condivisa con la casa | 200 | 200 | 404 | 404 | 404 |
 | Ponte (dopo #29): mettere il piatto di una stanza nella casa | 200 se è host della stanza | 200 se è host della stanza, 403 se non lo è | 404 | 403 | 401 |
 | Liste e dispense personali di un altro membro | 404 | 404 | 404 | 403 | 401 |
 | La lista di una stanza dalle rotte delle liste personali o di casa | 404 | 404 | 404 | 403 | 401 |
+
+La ricetta condivisa si legge da `GET /recipes/:id`, che risponde anche a ospiti e visitatori per le
+ricette pubbliche: per chi non è in casa una ricetta privata non esiste, quindi 404 come ogni altra
+ricetta privata (`decisions.md`, «Calendario, passo 2»).
 
 Altri casi, da provare uno per uno:
 

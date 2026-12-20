@@ -1,8 +1,8 @@
-import type { CalendarDays, CalendarSummary, Meal, MealSlot } from "@boh/contracts";
+import type { CalendarDays, CalendarSummary, HouseSummary, Meal, MealSlot } from "@boh/contracts";
 import { CALENDAR_LIMITS, OPTIONAL_SLOTS } from "@boh/contracts";
 import { addDays, isIsoDate, mondayOf, zonedDate } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, MessageSquareText, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, House, MessageSquareText, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
@@ -11,15 +11,34 @@ import { PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
-import { calendarKeys, calendarsQuery, daysQuery, dayShort, dayTitle, mealsIn, peopleLabel, SLOT_LABEL, useWideScreen, visibleSlots, weekLabel } from "./data.ts";
+import { houseKeys, housesQuery, useScope } from "../houses/data.ts";
+import { ScopePicker } from "../houses/ScopePicker.tsx";
+import {
+  calendarKeys,
+  calendarsQuery,
+  daysQuery,
+  dayShort,
+  dayTitle,
+  HOUSE_POLL_MS,
+  mealsIn,
+  peopleLabel,
+  PERSONAL_POLL_MS,
+  SLOT_LABEL,
+  unavailableLabel,
+  useWideScreen,
+  visibleSlots,
+  weekLabel,
+} from "./data.ts";
 import { AddPanel, MealPanel, noticeOf, type PanelNotice } from "./MealPanel.tsx";
 import styles from "./calendar.module.css";
 
 /**
- * «Boh, calendario» (docs/algoritmi/calendario.md §13), step 1: the personal calendar.
- * One week at a time. Phones get the days one under the other; wide screens a grid of
- * seven columns with a row per place. A meal opens a panel (a sheet on phones, a column
- * on the right on desktop) with its people, note and the moves.
+ * «Boh, calendario» (docs/algoritmi/calendario.md §13): the personal calendar and, with the
+ * selector «Mie · Casa Milano» on top (§3.1), the house ones (step 2). One week at a time.
+ * Phones get the days one under the other; wide screens a grid of seven columns with a row
+ * per place. A meal opens a panel (a sheet on phones, a column on the right on desktop) with
+ * its people, note and the moves. An open house calendar asks for changes every 15 s, the
+ * personal one every 60 s when it shows house meals (§10).
  */
 
 type Selection = { kind: "meal"; id: string } | { kind: "add"; date: string; slot: MealSlot } | null;
@@ -47,18 +66,123 @@ function useWeek(): [string, (monday: string) => void] {
   return [monday, set];
 }
 
+/**
+ * Which calendar is on screen: `?casa=<id>` when the link says so («Apri in Casa Milano»),
+ * otherwise the last choice of Dispensa and Liste, remembered per person (condivisione.md
+ * §3.3). A house one is no longer in falls back to «Mie».
+ */
+function useCalendarScope() {
+  const { scope, houses, setScope, ready } = useScope();
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("casa");
+  const houseId = asked ?? (scope.kind === "house" ? scope.house.id : null);
+  const house = houseId ? (houses.find((h) => h.id === houseId) ?? null) : null;
+  // A house the cached list doesn't know may be one just created or joined: the page always
+  // asks for the list as it is now, and waits for it before calling the house unknown.
+  const list = useQuery({ ...housesQuery, refetchOnMount: "always" });
+  const settling = asked !== null && house === null && (!list.isFetchedAfterMount || list.isFetching);
+  const setHouseParam = useCallback(
+    (next: string | null, replace: boolean) =>
+      setParams(
+        (p) => {
+          const out = new URLSearchParams(p);
+          if (next) out.set("casa", next);
+          else out.delete("casa");
+          return out;
+        },
+        { replace },
+      ),
+    [setParams],
+  );
+  /** A choice made with the selector: remembered, and a step in the history. */
+  const choose = useCallback(
+    (next: string | null) => {
+      setScope(next);
+      setHouseParam(next, false);
+    },
+    [setScope, setHouseParam],
+  );
+  /**
+   * Back to «Mie» because the house isn't there: replaces the address, so «Indietro» doesn't
+   * land on it again. `forget`: the house was the remembered choice and is gone for good.
+   */
+  const fallBack = useCallback(
+    (forget: boolean) => {
+      if (forget && scope.kind === "house" && scope.house.id === houseId) setScope(null);
+      setHouseParam(null, true);
+    },
+    [scope, houseId, setScope, setHouseParam],
+  );
+  return { house, houses, choose, fallBack, ready: ready && !settling, unknownHouse: ready && !settling && asked !== null && house === null };
+}
+
 function CalendarContent() {
   const calendars = useQuery(calendarsQuery);
-  const calendar = calendars.data?.items.find((c) => c.owner.kind === "me") ?? null;
+  const qc = useQueryClient();
+  const { house, houses, choose, fallBack, ready, unknownHouse } = useCalendarScope();
+  const [left, setLeft] = useState<string | null>(null);
+  const calendar = calendars.data?.items.find((c) => (house ? c.owner.kind === "house" && c.owner.houseId === house.id : c.owner.kind === "me")) ?? null;
+
+  // A link to a house one is not in (any more): its own calendar, with a word on why (§13.6).
+  useEffect(() => {
+    if (!unknownHouse) return;
+    setLeft("Non sei in questa casa: ecco il tuo calendario.");
+    // Only the link was wrong: the choice of Dispensa and Liste stays as it is.
+    fallBack(false);
+  }, [unknownHouse, fallBack]);
+
+  /** The house answered 404 to the page open on it: one left or was removed meanwhile (§13.6). */
+  const onGone = useCallback(
+    (name: string) => {
+      setLeft(`Non sei più in ${name}: ecco il tuo calendario.`);
+      fallBack(true);
+      void qc.invalidateQueries({ queryKey: houseKeys.all });
+      void qc.invalidateQueries({ queryKey: calendarKeys.list });
+    },
+    [fallBack, qc],
+  );
+
+  // A house newer than the cached list of calendars (created or joined meanwhile): ask once more.
+  const missing = house !== null && calendars.isSuccess && calendar === null ? house.id : null;
+  const askedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!missing || askedFor.current === missing || calendars.isFetching) return;
+    askedFor.current = missing;
+    void calendars.refetch();
+  }, [missing, calendars]);
+
+  const pick = (next: string | null) => {
+    setLeft(null);
+    choose(next);
+  };
+
   return (
     <>
       <PageHeader title="Boh, calendario" lead="Cosa mangiate nei prossimi giorni: una ricetta o una voce libera in ogni pasto, fino a tre." />
-      {calendars.isPending ? (
+      {ready ? <ScopePicker scope={house ? { kind: "house", house } : { kind: "me" }} houses={houses} onChange={pick} label="Di chi è il calendario" /> : null}
+      {left ? (
+        <p className={styles.notice} role="status">
+          {left}
+        </p>
+      ) : null}
+      {calendars.isPending || !ready ? (
         <Loading />
       ) : calendars.isError ? (
         <ErrorState error={calendars.error} onRetry={() => void calendars.refetch()} />
       ) : calendar ? (
-        <Week calendar={calendar} />
+        <>
+          <p className={styles.scopeHint}>
+            {house
+              ? `Il calendario di ${house.name}: chi è in casa lo vede e lo cambia, e ogni pasto dice chi l'ha messo. Si aggiorna da solo mentre è aperto.`
+              : houses.length > 0
+                ? "I tuoi pasti, più quelli delle tue case: questi si cambiano nel calendario della casa."
+                : "Lo vedi solo tu."}
+          </p>
+          <Week key={calendar.id} calendar={calendar} house={house} poll={house ? HOUSE_POLL_MS : houses.length > 0 ? PERSONAL_POLL_MS : false} onGone={onGone} />
+        </>
+      ) : house ? (
+        // The house is in the list but its calendar not yet: the list is older than the house.
+        <Loading />
       ) : (
         <ErrorState error={new ApiError(404, "NOT_FOUND", "Non troviamo il tuo calendario. Ricarica la pagina.")} />
       )}
@@ -66,10 +190,15 @@ function CalendarContent() {
   );
 }
 
-function Week({ calendar }: { calendar: CalendarSummary }) {
+function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; house: HouseSummary | null; poll: number | false; onGone: (houseName: string) => void }) {
   const [monday, setMonday] = useWeek();
   const sunday = addDays(monday, 6);
-  const days = useQuery(daysQuery(calendar.id, monday, sunday));
+  const days = useQuery(daysQuery(calendar.id, monday, sunday, poll));
+  // Only a 404 means the house is gone; an expired session (401) is not «Non sei più in casa».
+  const goneHouse = house !== null && days.isError && days.error instanceof ApiError && days.error.status === 404;
+  useEffect(() => {
+    if (goneHouse) onGone(house.name);
+  }, [goneHouse, house, onGone]);
   const wide = useWideScreen();
   const qc = useQueryClient();
   const [selection, setSelection] = useState<Selection>(null);
@@ -150,6 +279,8 @@ function Week({ calendar }: { calendar: CalendarSummary }) {
 
   const onMealPress = (meal: Meal, el: HTMLElement) => {
     if (swapFrom) {
+      // A house meal in «Mie» changes in the house calendar only.
+      if (meal.readOnly) return;
       if (meal.id !== swapFrom.id) swap.mutate({ first: swapFrom, second: meal });
       setSwapFrom(null);
       return;
@@ -241,7 +372,10 @@ function Week({ calendar }: { calendar: CalendarSummary }) {
           <div className={stale ? styles.stale : undefined} inert={stale} aria-busy={stale || undefined}>
             {meals.length === 0 ? (
               <Empty title="Nessun pasto in questa settimana" art="history">
-                <p>Tocca «Aggiungi» in un giorno: una ricetta con le sue persone, o una voce libera come «pizza fuori».</p>
+                <p>
+                  Tocca «Aggiungi» in un giorno: una ricetta con le sue persone, o una voce libera come «pizza fuori».
+                  {house ? ` Chi è in ${house.name} lo vede subito.` : ""}
+                </p>
               </Empty>
             ) : null}
             {wide ? (
@@ -281,7 +415,7 @@ function Week({ calendar }: { calendar: CalendarSummary }) {
         <MealPanel
           key={selectedMeal.id}
           meal={selectedMeal}
-          slotSize={meals.filter((m) => m.date === selectedMeal.date && m.slot === selectedMeal.slot).length}
+          slotSize={meals.filter((m) => m.date === selectedMeal.date && m.slot === selectedMeal.slot && !m.readOnly).length}
           window={{ from: data.writableFrom, to: data.writableTo }}
           wide={wide}
           notice={notice}
@@ -305,6 +439,8 @@ function Week({ calendar }: { calendar: CalendarSummary }) {
         <AddPanel
           key={`${selection.date}-${selection.slot}`}
           calendarId={calendar.id}
+          house={house}
+          tableSize={data.days.find((d) => d.date === selection.date)?.tableSize ?? null}
           date={selection.date}
           slot={selection.slot}
           wide={wide}
@@ -348,7 +484,7 @@ function WeekList({ data, slots, openDays, today, swapping, onOpenDay, onMeal, o
                 <li key={slot} className={styles.slotRow}>
                   <span className={styles.slotLabel}>{SLOT_LABEL[slot]}</span>
                   <SlotMeals meals={mealsIn(d.meals, slot)} swapping={swapping} onMeal={onMeal} />
-                  {writable && mealsIn(d.meals, slot).length < CALENDAR_LIMITS.mealsPerSlot && !swapping ? (
+                  {writable && ownCount(d.meals, slot) < CALENDAR_LIMITS.mealsPerSlot && !swapping ? (
                     <AddButton date={d.date} slot={slot} onAdd={onAdd} />
                   ) : null}
                 </li>
@@ -394,7 +530,7 @@ function WeekGrid({ data, slots, today, selectedId, swapping, onMeal, onAdd }: W
             return (
               <div key={d.date} role="cell" className={styles.gridCell} data-today={d.date === today || undefined}>
                 <SlotMeals meals={here} swapping={swapping} selectedId={selectedId} onMeal={onMeal} compact />
-                {writable && here.length < CALENDAR_LIMITS.mealsPerSlot && !swapping ? <AddButton date={d.date} slot={slot} onAdd={onAdd} compact /> : null}
+                {writable && ownCount(d.meals, slot) < CALENDAR_LIMITS.mealsPerSlot && !swapping ? <AddButton date={d.date} slot={slot} onAdd={onAdd} compact /> : null}
               </div>
             );
           })}
@@ -404,6 +540,9 @@ function WeekGrid({ data, slots, today, selectedId, swapping, onMeal, onAdd }: W
   );
 }
 
+/** The meals of a place that count for its three: in «Mie» the house meals don't (§3.1). */
+const ownCount = (meals: readonly Meal[], slot: MealSlot) => mealsIn(meals, slot).filter((m) => !m.readOnly).length;
+
 function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false }: { meals: Meal[]; swapping: boolean; selectedId?: string | null; onMeal: (meal: Meal, el: HTMLElement) => void; compact?: boolean }) {
   if (meals.length === 0) return null;
   return (
@@ -412,17 +551,24 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
         <li key={m.id}>
           <button
             type="button"
-            className={compact ? `${styles.meal} ${styles.mealCompact}` : styles.meal}
+            className={[styles.meal, compact ? styles.mealCompact : "", m.readOnly ? styles.mealHouse : ""].filter(Boolean).join(" ")}
             aria-pressed={compact ? selectedId === m.id : undefined}
             data-swapping={swapping || undefined}
+            disabled={swapping && m.readOnly}
             aria-label={mealLabel(m)}
             onClick={(e) => onMeal(m, e.currentTarget)}
           >
+            {m.readOnly && m.houseName ? (
+              <span className={styles.houseTag}>
+                <Icon as={House} size={14} />
+                {m.houseName}
+              </span>
+            ) : null}
             <span className={styles.mealTitle}>{m.title}</span>
             <span className={styles.mealMeta}>
               {m.kind === "recipe" && m.servings !== null ? <span className="num">{peopleLabel(m.servings)}</span> : null}
               {m.kind === "free" ? <span>Non nella spesa</span> : null}
-              {m.recipe && !m.recipe.available ? <span className={styles.warn}>ricetta non più disponibile</span> : null}
+              {m.recipe && !m.recipe.available ? <span className={styles.warn}>{unavailableLabel(m)}</span> : null}
               {m.note ? (
                 <span className={styles.noteMark} title={m.note}>
                   <Icon as={MessageSquareText} size={14} />
@@ -439,9 +585,10 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
 /** What a screen reader says for a meal row: the same facts as the row, with commas. */
 function mealLabel(m: Meal): string {
   const parts = [m.title];
+  if (m.readOnly && m.houseName) parts.push(`pasto di ${m.houseName}`);
   if (m.kind === "recipe" && m.servings !== null) parts.push(peopleLabel(m.servings));
   if (m.kind === "free") parts.push("non nella spesa");
-  if (m.recipe && !m.recipe.available) parts.push("ricetta non più disponibile");
+  if (m.recipe && !m.recipe.available) parts.push(unavailableLabel(m));
   if (m.note) parts.push("ha una nota");
   return parts.join(", ");
 }

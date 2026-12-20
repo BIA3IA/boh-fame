@@ -64,7 +64,10 @@ per presunzione.
 - Host ammessi: `www.tiktok.com`, `tiktok.com`, `m.tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`.
 - Cosa leggiamo: **solo** `https://www.tiktok.com/oembed?url=<link del video>`, l'endpoint
   pubblico pensato per incorporare i video in altri siti. Dalla risposta usiamo `title` (la
-  didascalia), `author_name`, `author_unique_id`, `author_url`; `thumbnail_url` si mostra
+  didascalia), `author_name`, `author_unique_id`, `author_url` e, dal 20/12/2026, il **testo**
+  del blockquote di `html` (la didascalia, che nell'esempio della documentazione c'è solo lì:
+  senza markup, senza il link all'autore e quello al suono; il più completo tra i due vince,
+  `docs/decisions.md`, «Didascalie TikTok»); `thumbnail_url` si mostra
   soltanto nella pagina di revisione, caricata dal browser dal CDN di TikTok, e non viene salvata
   (è un link firmato che scade). Non scarichiamo né ricopiamo video, audio o immagini, non
   apriamo le pagine di tiktok.com, non usiamo API private o con login.
@@ -104,7 +107,13 @@ per presunzione.
 - AI: **spenta**. Si accende solo con `ANTHROPIC_API_KEY` nell'ambiente **e** `sendToAIAllowed:
   true` in questa voce del registro (procedura nel README, «Importare da TikTok e lettura con
   l'AI»). Anche allora si manda al modello solo il testo della didascalia, e solo quando la
-  lettura euristica non trova un elenco di ingredienti. Chi la accende annota qui data e motivo.
+  lettura euristica non trova un elenco di ingredienti o la didascalia non è in italiano (dal
+  20/12/2026: il modello la traduce in italiano, l'originale resta in revisione). Chi la accende
+  annota qui data e motivo.
+- Lingue (dal 20/12/2026): la lettura a regole capisce intestazioni, tempi, persone e unità di
+  cucina in italiano, inglese e rumeno; once e libbre diventano grammi con il fattore esatto.
+  Senza AI i nomi degli ingredienti restano come li ha scritti l'autore e la revisione chiede di
+  tradurli. La didascalia intera si vede sempre in revisione e si copia nel modulo con un tocco.
 - Voce del video (dal 18/12/2026, **spenta** finché la prova non è rifatta su Drago Nero;
   `docs/algoritmi/import.md` §7, `docs/decisions.md` «La voce dei video TikTok»):
   - **il video lo carica l'utente**, dalla revisione di una bozza nata da un link: lo salva dal
@@ -117,6 +126,8 @@ per presunzione.
   - la trascrizione resta solo nella bozza (e quindi nei backup per i loro 14 giorni) e se ne va
     con lei; nella ricetta restano le righe scelte in revisione e la provenienza (motore,
     versione, modello, durata), mai il testo. Nei log solo id, durate e dimensioni;
+  - la lingua si riconosce dall'audio (`-l auto`, dal 20/12/2026; prima era fissata
+    all'italiano); il JSON che whisper scrive per dirla si cancella subito;
   - motore: whisper.cpp v1.9.6 (MIT), con i pesi Whisper `small` di OpenAI (MIT) nel formato
     `ggml` del repository `ggerganov/whisper.cpp` su Hugging Face, a una revisione e uno sha256
     fissati nel `Dockerfile`. Gira sulla macchina, senza rete: la voce non va a nessun servizio

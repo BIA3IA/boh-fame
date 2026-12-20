@@ -173,9 +173,9 @@ describe("a video added to a TikTok draft", () => {
     expect(ready.transcript).toMatchObject({ status: "ready", message: null, filled: [], needsCheck: false });
     expect(ready.transcript!.preview).toMatch(/^Ciao a tutti, oggi facciamo una pasta/);
     expect(ready.transcript!.text).toContain("180 grammi di spaghetti");
-    // Italian, one thread (decision 9).
+    // Language detected from the audio, one thread (decision 9); the JSON with the language is gone too.
     const args = JSON.parse((await readFile(tools.whisperArgsLog, "utf8")).trim().split("\n").at(-1)!) as string[];
-    expect(args.join(" ")).toMatch(/-l it -t 1 -nt -np/);
+    expect(args.join(" ")).toMatch(/-l auto -t 1 -nt -np -oj -of \S+$/);
 
     // Not merged before «È questo video?».
     expect((ready.recipe as RecipeInput).ingredients).toEqual([]);
@@ -226,6 +226,23 @@ describe("a video added to a TikTok draft", () => {
     expect(n).toBe(0);
     const detail = (await new Client(ctx.app).req("GET", `/recipes/${saved.json.recipeId}`)).json as RecipeDetail;
     expect(detail.ingredients.map((l) => l.rawText)).toContain("180 grammi di spaghetti");
+  });
+
+  it("hears a video in English as English, and says on «Sì» that the words need translating", async () => {
+    const c = await ctx.account();
+    const d = await draftFrom(ctx, c, HASHTAGS_ONLY);
+    const up = await c.upload(`/recipe-drafts/${d.id}/video`, syntheticVideo({ say: "Today a quick pasta for two people. Boil the spaghetti.", language: "en" }));
+    expect(up.status).toBe(202);
+    await transcribeWorker.drain();
+    // The JSON whisper writes for the language goes with the audio.
+    expect(await workFiles()).toEqual([]);
+    const ready = (await c.req("GET", `/recipe-drafts/${d.id}`)).json as RecipeDraft;
+    expect(ready.transcript).toMatchObject({ status: "ready" });
+    const [row] = await ctx.db.select({ t: s.recipeDrafts.transcription }).from(s.recipeDrafts).where(eq(s.recipeDrafts.id, d.id));
+    expect((row!.t as { language: string }).language).toBe("en");
+    const yes = await c.req("POST", `/recipe-drafts/${d.id}/transcript`, { expectedVersion: ready.version, decision: "confirm" });
+    expect(yes.status).toBe(200);
+    expect((yes.json as RecipeDraft).notes.map((n) => n.message).join("\n")).toMatch(/Il video è in inglese: .*Traduci in italiano/);
   });
 
   it("still asks «Ho controllato» for words already used after the feature is switched off", async () => {
