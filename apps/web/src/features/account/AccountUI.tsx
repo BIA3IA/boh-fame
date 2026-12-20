@@ -1,7 +1,7 @@
 import type { SignInOutcome } from "@boh/contracts";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { KeyRound } from "lucide-react";
+import { KeyRound, X } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { ACCOUNT_COPY, currentReturnTo, SIGN_IN_MESSAGES, signInHref, useAccount, useLogout, useProviderName } from "./account.ts";
 import styles from "./Account.module.css";
@@ -191,7 +191,7 @@ export function SignInNotice() {
       </span>
       <p className={styles.noticeText}>{message.text(name)}</p>
       <button type="button" className={styles.noticeClose} onClick={() => setOutcome(null)} aria-label="Chiudi il messaggio">
-        ×
+        <Icon as={X} />
       </button>
     </div>
   );

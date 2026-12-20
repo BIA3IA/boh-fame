@@ -103,7 +103,7 @@ function usePriceMutation(contextId: string, onDone: () => void) {
   });
 }
 
-function NewProductForm({ contextId }: { contextId: string }) {
+function NewProductForm({ contextId, inUse }: { contextId: string; inUse: boolean }) {
   const [open, setOpen] = useState(false);
   const [ingredient, setIngredient] = useState<IngredientRef | null>(null);
   const [name, setName] = useState("");
@@ -154,7 +154,11 @@ function NewProductForm({ contextId }: { contextId: string }) {
           <p className={styles.ctaTitle}>Hai visto un prezzo?</p>
           <p className={f.hint}>Inseriscilo: vale solo per questo negozio e lo vedi solo tu.</p>
         </div>
-        <Button onClick={() => setOpen(true)}>Inserisci un prezzo</Button>
+        {/* One filled button per view (docs/design.md, rule 7): while «Usa questo negozio» is
+            offered, that one; once the store is in use, this one. */}
+        <Button variant={inUse ? "primary" : "secondary"} onClick={() => setOpen(true)}>
+          Inserisci un prezzo
+        </Button>
         {saved ? (
           <p role="status" className={styles.saved}>
             Prezzo di «{saved}» salvato.
@@ -360,7 +364,7 @@ export function StoreDetailPage() {
 
       {/* Manual prices need an account; reading the store's prices does not. */}
       {access === "account" ? (
-        <NewProductForm contextId={c.id} />
+        <NewProductForm contextId={c.id} inUse={currentId === c.id} />
       ) : access === "visitor" ? (
         <SignInPanel title="Inserire prezzi è per chi ha un account" compact>
           Con un account aggiungi i prezzi che leggi sullo scaffale o sullo scontrino: restano tuoi e servono alle tue stime.
@@ -371,7 +375,7 @@ export function StoreDetailPage() {
         <h2 id="products-title" className={styles.sectionTitle}>
           Prodotti e prezzi
         </h2>
-        <div className={f.field}>
+        <div className={`${f.field} ${styles.productSearch}`}>
           <label htmlFor={searchId} className={f.label}>
             Cerca un prodotto
           </label>

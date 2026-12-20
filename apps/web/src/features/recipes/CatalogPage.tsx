@@ -175,7 +175,7 @@ export function CatalogPage() {
             id={searchId}
             className={f.input}
             type="search"
-            placeholder="Cerca: carbonara, ceci, torta…"
+            placeholder="Cerca: carbonara, ceci…"
             value={text}
             maxLength={100}
             onChange={(e) => setText(e.target.value)}
