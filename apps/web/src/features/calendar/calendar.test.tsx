@@ -56,7 +56,7 @@ function daysFor(url: string, meals: Meal[]): CalendarDays {
     today,
     writableFrom: addDays(today, -14),
     writableTo: addDays(today, 180),
-    days: daysFrom(from, to).map((date) => ({ date, meals: meals.filter((m) => m.date === date) })),
+    days: daysFrom(from, to).map((date) => ({ date, meals: meals.filter((m) => m.date === date), tableSize: null })),
   };
 }
 

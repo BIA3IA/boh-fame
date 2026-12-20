@@ -120,6 +120,13 @@ describe("the house calendar is everyone's in the house (§3.1, condivisione.md 
     // A day before anyone was in the house: the recipe's own people (4), as in the personal calendar.
     const none = await w.giulia.req("POST", `/calendars/${w.cal.id}/meals`, { kind: "recipe", date: day(-10), slot: "dinner", recipeId: rid });
     expect(none.json.servings).toBeGreaterThan(0);
+    // The week says the same per day, so the page starts the people from there.
+    const week = await w.giulia.req("GET", `/calendars/${w.cal.id}/days?from=${day(-10)}&to=${day(1)}`);
+    const sizes = Object.fromEntries((week.json.days as Array<{ date: string; tableSize: number | null }>).map((d) => [d.date, d.tableSize]));
+    expect([sizes[day(-10)], sizes[day(-1)], sizes[day(1)]]).toEqual([0, 1, 2]);
+    const mine = (await w.giulia.req("GET", "/calendars")).json.items.find((c: { owner: { kind: string } }) => c.owner.kind === "me");
+    const personal = await w.giulia.req("GET", `/calendars/${mine.id}/days?from=${day(0)}&to=${day(0)}`);
+    expect(personal.json.days[0].tableSize).toBeNull();
     // «Segui chi è a tavola» arrives with step 3.
     expect((await w.giulia.req("PATCH", `/meals/${two.json.id}`, { expectedVersion: 0, followTable: true })).status).toBe(422);
   });

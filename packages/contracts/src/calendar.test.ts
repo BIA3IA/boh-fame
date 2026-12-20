@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CALENDAR_LIMITS, CalendarPatch, IsoDate, MealCopy, MealCreate, MealSwap, MealUpdate } from "./index.ts";
+import { CALENDAR_LIMITS, CalendarPatch, HouseRecipeShare, IsoDate, Meal, MealCopy, MealCreate, MealSwap, MealUpdate } from "./index.ts";
 
 const ID = "00000000-0000-4000-8000-000000000001";
 
@@ -38,5 +38,33 @@ describe("calendar contracts (calendario.md A.5)", () => {
   it("pins only the optional places, once each", () => {
     expect(CalendarPatch.parse({ expectedVersion: 0, pinnedSlots: ["dessert", "breakfast", "dessert"] }).pinnedSlots).toEqual(["dessert", "breakfast"]);
     expect(CalendarPatch.safeParse({ expectedVersion: 0, pinnedSlots: ["dinner"] }).success).toBe(false);
+  });
+
+  it("says who put a house meal and why its recipe is not there any more (step 2)", () => {
+    const meal = {
+      id: ID,
+      calendarId: ID,
+      date: "2026-12-27",
+      slot: "dessert",
+      position: 0,
+      kind: "recipe",
+      title: "Panettone farcito",
+      recipe: { id: ID, available: false, unavailable: "not_shared", slug: null, yieldInServings: true },
+      servings: 2,
+      followTable: false,
+      note: null,
+      createdBy: { name: "Giulia", inHouse: false },
+      readOnly: true,
+      houseId: ID,
+      houseName: "Casa Milano",
+      version: 0,
+      createdAt: "2026-12-20T10:00:00.000Z",
+      updatedAt: "2026-12-20T10:00:00.000Z",
+    };
+    expect(Meal.parse(meal)).toEqual(meal);
+    expect(Meal.safeParse({ ...meal, recipe: { ...meal.recipe, unavailable: "private" } }).success).toBe(false);
+    // An account gone leaves no name.
+    expect(Meal.safeParse({ ...meal, createdBy: { name: null, inHouse: false } }).success).toBe(true);
+    expect(HouseRecipeShare.safeParse({ recipeId: ID, slug: "panettone", title: "Panettone", sharedBy: { name: "Giulia", inHouse: true }, mine: true, createdAt: "2026-12-20T10:00:00.000Z" }).success).toBe(true);
   });
 });

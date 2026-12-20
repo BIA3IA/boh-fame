@@ -185,7 +185,17 @@ export const CalendarDays = z.object({
   today: IsoDate,
   writableFrom: IsoDate,
   writableTo: IsoDate,
-  days: z.array(z.object({ date: IsoDate, meals: z.array(Meal) })),
+  days: z.array(
+    z.object({
+      date: IsoDate,
+      meals: z.array(Meal),
+      /**
+       * House calendars: how many members are at the table that day (in by then, not yet gone),
+       * where the people of a new meal start (§3.3). `null` in the personal calendar.
+       */
+      tableSize: z.int().nonnegative().nullable(),
+    }),
+  ),
 });
 export type CalendarDays = z.infer<typeof CalendarDays>;
 

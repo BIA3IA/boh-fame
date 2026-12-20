@@ -97,7 +97,7 @@ function HousesPageContent() {
             Crea la tua prima casa
           </h2>
           <p className={styles.panelLead}>
-            Poi mandi un link a chi vive con te. Fino a 6 persone per casa: ognuna vede e cambia dispense e liste della casa, mai le tue personali.
+            Poi mandi un link a chi vive con te. Fino a 6 persone per casa: ognuna vede e cambia dispense, liste e calendario della casa, mai i tuoi personali.
           </p>
           <NewHouseForm first />
         </section>

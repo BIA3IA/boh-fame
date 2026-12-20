@@ -150,16 +150,21 @@ function recipeServings(r: RecipeInfo): number {
  * How many are at a house table that day (§6, A.1): who had joined by then and had not left
  * before. Absences and guests come with step 3.
  */
-async function tableSize(db: Db, houseId: string, date: string): Promise<number> {
+async function tableMembers(db: Db, houseId: string) {
   const rows = await db
     .select({ state: s.houseMembers.state, joinedAt: s.houseMembers.joinedAt, leftAt: s.houseMembers.leftAt, removedAt: s.houseMembers.removedAt })
     .from(s.houseMembers)
     .where(eq(s.houseMembers.houseId, houseId));
-  const members = rows.map((m) => {
+  return rows.map((m) => {
     const end = m.state === "left" ? m.leftAt : m.state === "removed" ? m.removedAt : null;
     return { joinedOn: zonedDate(m.joinedAt), leftOn: end ? zonedDate(end) : null };
   });
-  return Math.min(CALENDAR_LIMITS.servingsMax, tableSizeOn(members, date));
+}
+
+const tableOf = (members: Awaited<ReturnType<typeof tableMembers>>, date: string) => Math.min(CALENDAR_LIMITS.servingsMax, tableSizeOn(members, date));
+
+async function tableSize(db: Db, houseId: string, date: string): Promise<number> {
+  return tableOf(await tableMembers(db, houseId), date);
 }
 
 /**
@@ -284,6 +289,7 @@ export async function loadDays(db: Db, principalId: string, calendar: CalendarRo
   const meals = await selectMeals(db, principalId, and(which, between(s.meals.date, from, to)), calendar.id);
   const today = zonedDate(now);
   const window = writeWindow(today);
+  const members = calendar.houseId ? await tableMembers(db, calendar.houseId) : null;
   return {
     calendar: await summaryOf(db, calendar),
     from,
@@ -291,7 +297,7 @@ export async function loadDays(db: Db, principalId: string, calendar: CalendarRo
     today,
     writableFrom: window.from,
     writableTo: window.to,
-    days: daysFrom(from, to).map((date) => ({ date, meals: meals.filter((m) => m.date === date) })),
+    days: daysFrom(from, to).map((date) => ({ date, meals: meals.filter((m) => m.date === date), tableSize: members ? tableOf(members, date) : null })),
   };
 }
 
