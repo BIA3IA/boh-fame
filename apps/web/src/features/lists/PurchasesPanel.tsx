@@ -1,0 +1,241 @@
+import type { ListPurchasesCreate, ListPurchasesResult, Quantity, ShoppingItem, ShoppingList, Unit } from "@boh/contracts";
+import { fromBase, purchaseProposal, toBase } from "@boh/domain";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useId, useState } from "react";
+import { Link } from "react-router";
+import { Button } from "../../components/ui/Button.tsx";
+import { DateField } from "../../components/ui/DateField.tsx";
+import { Select } from "../../components/ui/Select.tsx";
+import { api, ApiError } from "../../lib/api.ts";
+import { useOnline } from "../../lib/online.ts";
+import { finishOperation, operationId } from "../../lib/operation.ts";
+import { queryKeys } from "../../lib/queries.ts";
+import { cap } from "../../lib/text.ts";
+import f from "../forms.module.css";
+import { usePantryOptions } from "../houses/data.ts";
+import { parseAmount, qtyLabel, UNIT_OPTIONS } from "../pricing/format.ts";
+import styles from "./lists.module.css";
+
+/** A row that can go into a pantry: an ingredient of the recipes, not yet in (frigo.md §4.1). */
+export const canAddToPantry = (i: ShoppingItem) => i.origin === "recipe" && Boolean(i.content?.ingredientId) && !i.addedToPantry;
+
+interface Draft {
+  include: boolean;
+  amount: string;
+  unit: Unit;
+  expiresOn: string;
+}
+
+/** The proposed amount as the fields show it: «1,5» and a unit of the menu. */
+function fieldsOf(q: Quantity | null, fallback: Quantity | null): { amount: string; unit: Unit } {
+  // Empty, but in the row's own unit: eggs are counted in pieces.
+  if (!q) return { amount: "", unit: fallback ? fromBase(toBase(fallback)).unit : "g" };
+  const shown = UNIT_OPTIONS.some((o) => o.value === q.unit) ? q : fromBase(toBase(q));
+  return { amount: shown.value.replace(".", ","), unit: shown.unit };
+}
+
+/**
+ * What goes in by default: the whole packages, or only the top-up when the row was already in a
+ * pantry and a recalculation asked for more («da integrare»).
+ */
+const proposedOf = (i: ShoppingItem): Quantity | null => i.topUp ?? purchaseProposal(i.content).quantity;
+
+/** «1 × 500 g · ne servivano 300 g»: what the list chose to buy and what the recipes needed. */
+function boughtText(item: ShoppingItem): string | null {
+  if (item.topUp) return `da integrare: ${qtyLabel(item.topUp)}`;
+  const p = purchaseProposal(item.content);
+  const product = item.content?.product;
+  const parts = [
+    product ? `${product.packages} × ${product.packageLabel}` : null,
+    p.needed ? `ne servivano ${qtyLabel(p.needed)}` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+const SCOPE = (listId: string) => `list-purchases:${listId}`;
+
+/**
+ * «Aggiungi gli acquisti alla dispensa» (docs/algoritmi/frigo.md §4.1, spesa.md §5.5): right
+ * in the page, not a dialog. The ticked rows are chosen, with the whole packages the list
+ * proposed; each amount can be changed, or left empty for «c'è, non so quanto», never zero.
+ * A date is optional: the one printed on the package. The pantry is one the list may use
+ * (condivisione.md §7.4). One press is one purchase, sent once (spec §21.5).
+ */
+export function PurchasesPanel({
+  list,
+  isChecked,
+  onClose,
+  onDone,
+}: {
+  list: ShoppingList;
+  /** The tick as the page shows it, offline queue included. */
+  isChecked: (i: ShoppingItem) => boolean;
+  onClose: () => void;
+  onDone: (result: ListPurchasesResult, pantryName: string) => void;
+}) {
+  const qc = useQueryClient();
+  const online = useOnline();
+  const ids = { pantry: useId(), title: useId() };
+  const pantries = usePantryOptions(list.owner);
+  const eligible = list.items.filter(canAddToPantry);
+  const ticked = eligible.filter(isChecked);
+  const unticked = eligible.filter((i) => !isChecked(i));
+  const already = list.items.filter((i) => i.addedToPantry);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
+    Object.fromEntries(eligible.map((i) => [i.id, { include: isChecked(i), ...fieldsOf(proposedOf(i), i.content?.required ?? null), expiresOn: "" }])),
+  );
+  const [chosenPantry, setPantry] = useState<string | null>(null);
+  const pantryId = chosenPantry ?? (pantries.some((p) => p.value === list.context.pantryId) ? list.context.pantryId : (pantries[0]?.value ?? null));
+  const [failed, setFailed] = useState<string | null>(null);
+
+  const draftOf = (i: ShoppingItem) => drafts[i.id] ?? { include: false, amount: "", unit: "g" as Unit, expiresOn: "" };
+  const edit = (id: string, patch: Partial<Draft>) => setDrafts((d) => ({ ...d, [id]: { ...d[id]!, ...patch } }));
+  const chosen = eligible.filter((i) => draftOf(i).include);
+  const invalid = chosen.filter((i) => draftOf(i).amount.trim() !== "" && parseAmount(draftOf(i).amount) === null);
+
+  const add = useMutation({
+    mutationFn: (body: Omit<ListPurchasesCreate, "operationId">) =>
+      api<ListPurchasesResult>(`/shopping-lists/${list.id}/purchases`, { method: "POST", body: { ...body, operationId: operationId(SCOPE(list.id)) } }),
+    onSuccess: (r) => {
+      finishOperation(SCOPE(list.id));
+      qc.setQueryData(queryKeys.list(list.id), r.list);
+      void qc.invalidateQueries({ queryKey: queryKeys.pantries });
+      void qc.invalidateQueries({ queryKey: queryKeys.quotes });
+      onDone(r, pantries.find((p) => p.value === r.pantryId)?.label ?? "");
+    },
+    onError: (err) => {
+      const code = err instanceof ApiError ? err.code : null;
+      // Already recorded with other rows (an answer lost on the way), or the list changed: the
+      // next press starts fresh, and the list shows what is true.
+      if (code === "IDEMPOTENCY_CONFLICT" || (err instanceof ApiError && err.status === 404)) {
+        finishOperation(SCOPE(list.id));
+        void qc.invalidateQueries({ queryKey: queryKeys.list(list.id) });
+      }
+      setFailed(
+        code === "IDEMPOTENCY_CONFLICT"
+          ? "Questi acquisti erano già stati registrati: abbiamo ricaricato la lista."
+          : err instanceof ApiError && err.status === 404
+            ? "La lista o la dispensa sono cambiate: abbiamo ricaricato la lista, riprova."
+            : (err as Error).message,
+      );
+    },
+  });
+
+  const submit = () => {
+    if (add.isPending || !pantryId || chosen.length === 0 || invalid.length > 0) return;
+    setFailed(null);
+    add.mutate({
+      pantryId,
+      lines: chosen.map((i) => {
+        const d = draftOf(i);
+        const value = parseAmount(d.amount);
+        return { itemId: i.id, quantity: value ? { value, unit: d.unit } : null, expiresOn: d.expiresOn || null };
+      }),
+    });
+  };
+
+  const row = (i: ShoppingItem) => {
+    const d = draftOf(i);
+    const bought = boughtText(i);
+    const bad = d.include && d.amount.trim() !== "" && parseAmount(d.amount) === null;
+    const zero = bad && /^0+([.,]0*)?$/.test(d.amount.trim());
+    return (
+      <li key={i.id} className={styles.purchaseRow}>
+        <label className={styles.purchaseHead}>
+          <input type="checkbox" className={styles.checkbox} checked={d.include} onChange={(e) => edit(i.id, { include: e.target.checked })} />
+          <span>
+            <span className={styles.itemName}>{cap(i.name)}</span>
+            {bought ? <span className={`${styles.purchaseMeta} ${styles.muted}`}>{bought}</span> : null}
+          </span>
+        </label>
+        {d.include ? (
+          <div className={styles.purchaseFields}>
+            <div className={`${f.field} ${styles.amountField}`}>
+              <label htmlFor={`${i.id}-amount`} className={f.label}>
+                Quanto ne hai preso
+              </label>
+              <input
+                id={`${i.id}-amount`}
+                className={f.input}
+                inputMode="decimal"
+                value={d.amount}
+                placeholder="non so quanto"
+                aria-invalid={bad || undefined}
+                aria-describedby={`${i.id}-amount-hint`}
+                onChange={(e) => edit(i.id, { amount: e.target.value })}
+              />
+              <p id={`${i.id}-amount-hint`} className={bad ? f.error : f.hint}>
+                {zero ? "Zero no: se non sai quanto, lascia vuoto." : bad ? "Scrivi un numero, ad esempio 500, o lascia vuoto." : "Vuoto: c'è, ma non sai quanto."}
+              </p>
+            </div>
+            <Select label="Unità" value={d.unit} onChange={(v) => edit(i.id, { unit: v as Unit })} options={UNIT_OPTIONS} className={styles.unitPick} />
+            <DateField label="Scade il (facoltativo)" value={d.expiresOn} onChange={(v) => edit(i.id, { expiresOn: v })} clearable className={styles.dateField} />
+          </div>
+        ) : null}
+      </li>
+    );
+  };
+
+  return (
+    <section className={styles.purchases} aria-labelledby={ids.title}>
+      <h2 id={ids.title} className={styles.purchasesTitle}>
+        Cosa hai comprato
+      </h2>
+      <p className={f.hint}>
+        In dispensa vanno le confezioni intere che hai preso, non solo quello che serviva alle ricette. Correggi le quantità se hai preso altro.
+        {list.owner.kind === "house" ? " Ogni riga entra una volta sola, anche se qualcun altro in casa preme dopo di te." : null}
+      </p>
+
+      {pantries.length === 0 ? (
+        <p className={f.hint}>
+          {list.owner.kind === "house" ? "La casa non ha ancora una dispensa: " : "Non hai ancora una dispensa: "}
+          <Link to="/dispense">creane una</Link>, poi torna qui.
+        </p>
+      ) : (
+        <Select label="In quale dispensa" value={pantryId ?? ""} onChange={setPantry} options={pantries} className={styles.pantryPick} />
+      )}
+
+      {eligible.length === 0 ? <p className={f.hint}>Non c'è niente da aggiungere: le righe degli ingredienti sono già in dispensa.</p> : null}
+      {ticked.length > 0 ? <ul className={styles.purchaseList}>{ticked.map(row)}</ul> : null}
+      {unticked.length > 0 ? (
+        <>
+          <h3 className={styles.purchasesSub}>{ticked.length > 0 ? "Non spuntate" : "Righe della lista"}</h3>
+          {ticked.length === 0 ? <p className={f.hint}>Non hai spuntato niente: scegli tu cosa hai preso.</p> : null}
+          <ul className={styles.purchaseList}>{unticked.map(row)}</ul>
+        </>
+      ) : null}
+      {already.length > 0 ? (
+        <p className={`${f.hint} ${styles.purchaseDone}`}>
+          <strong>Già in dispensa:</strong> {already.map((i) => cap(i.name)).join(", ")}.
+        </p>
+      ) : null}
+
+      <div className={f.actions}>
+        {/* aria-disabled while sending: the button keeps focus. */}
+        <Button onClick={submit} disabled={!online || !pantryId || chosen.length === 0 || invalid.length > 0} aria-disabled={add.isPending || undefined}>
+          {add.isPending ? "Aggiungo…" : chosen.length === 1 ? "Aggiungi 1 acquisto" : `Aggiungi ${chosen.length} acquisti`}
+        </Button>
+        <Button variant="secondary" onClick={onClose}>
+          Annulla
+        </Button>
+      </div>
+      {!online ? <p className={f.hint}>Senza rete non si aggiunge niente: riprova quando torna.</p> : null}
+      {failed ? (
+        <p className={f.error} role="alert">
+          {failed}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/** What the page says after the purchases went in. */
+export function purchasesMessage(r: ListPurchasesResult, list: ShoppingList, pantryName: string): string {
+  const name = (id: string) => cap(list.items.find((i) => i.id === id)?.name ?? "");
+  const where = pantryName ? ` nella dispensa «${pantryName}»` : " in dispensa";
+  const added = r.added.length === 1 ? `${name(r.added[0]!)} è${where}.` : r.added.length > 1 ? `${r.added.length} acquisti sono${where}: ${r.added.map(name).join(", ")}.` : "";
+  // Another phone or another member: the same words for both.
+  const before = r.alreadyAdded.length ? ` Erano già in dispensa: ${r.alreadyAdded.map(name).join(", ")}.` : "";
+  if (!added) return `Era già tutto${where}: non abbiamo aggiunto niente.`;
+  return `${added}${before}`;
+}

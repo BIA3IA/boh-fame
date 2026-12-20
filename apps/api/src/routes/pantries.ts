@@ -13,6 +13,7 @@ import {
   type PantryDetail,
   type PantryLot,
   type PantrySummary,
+  type PurchaseAdjustment,
   type Quantity,
 } from "@boh/contracts";
 import { effectiveIngredients, ingredientOrMergedInto, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
@@ -106,6 +107,10 @@ interface TouchedLot {
 interface StoredResult {
   notSubtracted: InventoryEventResult["notSubtracted"];
   lots?: TouchedLot[];
+  /** A purchase: the lot each line went into, in order (frigo.md §4.1). */
+  purchased?: Array<{ lotId: string; ingredientId: string; before: LotStateSnapshot | null; after: LotStateSnapshot }>;
+  /** A purchase from a shopping list: which list and rows, and the request's hash for a replay. */
+  fromList?: { listId: string; itemIds: string[]; alreadyAdded: string[]; requestHash: string };
 }
 
 const RECENT_EVENTS = 200;
@@ -303,6 +308,8 @@ export async function applyInventoryEvent(
   principalId: string,
   id: string,
   body: InventoryEventApply,
+  /** Written into the event's result too: where a purchase came from (a shopping list). */
+  extra: Pick<StoredResult, "fromList"> = {},
 ): Promise<{ eventId: string; replayed: boolean; notSubtracted: InventoryEventResult["notSubtracted"] }> {
   await requireOwnedPantry(tx, principalId, id, true);
   const payloadHash = hashOf(body.type, body.adjustments);
@@ -323,62 +330,112 @@ export async function applyInventoryEvent(
   } else if (body.type === "discarded") {
     const { touched, notSubtracted } = await applyDiscarded(tx, id, body.adjustments);
     result = { notSubtracted, lots: touched };
+  } else if (body.type === "purchase") {
+    result = { notSubtracted: [], purchased: await applyPurchase(tx, id, principalId, body.adjustments) };
   } else {
-    result = { notSubtracted: await applyQuantities(tx, id, principalId, body.type, body.adjustments) };
+    result = { notSubtracted: await applyConsumption(tx, id, principalId, body.adjustments) };
   }
+  result = { ...result, ...extra };
   const eventId = await insertEvent(tx, id, principalId, { type: body.type, operationId: body.operationId, adjustments: body.adjustments, result });
   await bumpPantry(tx, id);
   return { eventId, replayed: false, notSubtracted: result.notSubtracted };
 }
 
-/** Purchase or consumption, as before step 1 of frigo.md: known lots only, never below zero. */
-async function applyQuantities(
-  tx: Tx,
-  id: string,
-  principalId: string,
-  type: "purchase" | "consumption",
-  adjustments: Array<{ ingredientId: string; quantity: Quantity }>,
-): Promise<InventoryEventResult["notSubtracted"]> {
-  // Each adjustment is for the ingredient it reads as for the caller: a merged one is its target,
-  // and its lots include those left on what was merged into it (alimenti.md §3.6). Someone
-  // else's private ingredient is unknown here, as a missing one.
-  const effective = await loadEffectiveIngredients(tx, adjustments.map((a) => a.ingredientId), principalId);
-  if (adjustments.some((a) => !effective.has(a.ingredientId))) {
+/** Every lot of the ingredient in the pantry, also those left on what was merged into it (alimenti.md §3.6). */
+const lotsOfIngredient = (tx: Tx, pantryId: string, ingredientId: string) =>
+  tx
+    .select()
+    .from(s.pantryLots)
+    .where(and(eq(s.pantryLots.pantryId, pantryId), ingredientOrMergedInto(s.pantryLots.ingredientId, [ingredientId])))
+    .orderBy(sql`${s.pantryLots.expiresOn} asc nulls last`, asc(s.pantryLots.createdAt), asc(s.pantryLots.id));
+
+/** Someone else's private ingredient is unknown here, as a missing one (alimenti.md §3.4). */
+async function effectiveOf(tx: Tx, principalId: string, ids: string[]) {
+  const effective = await loadEffectiveIngredients(tx, ids, principalId);
+  if (ids.some((i) => !effective.has(i))) {
     throw new AppError(422, "VALIDATION_FAILED", "Ingrediente sconosciuto.", { fieldErrors: { adjustments: ["Ingrediente sconosciuto"] } });
   }
+  return effective;
+}
+
+/**
+ * A purchase (frigo.md §4.1, A.2), with the real quantities:
+ * - a known amount without a date adds up to a known lot without a date, in the same dimension;
+ * - with a date it is a lot of its own: the milk of the 22nd and that of the 29th stay apart;
+ * - without a quantity it is «c'è, non so quanto», never a number; one such lot is enough;
+ * - a new lot reuses a finished (absent) lot of the ingredient, so finished lots do not pile up.
+ * New lots count in the limits of `POST /pantries/:id/lots`: 300 in use, 2000 in all.
+ */
+async function applyPurchase(tx: Tx, id: string, principalId: string, adjustments: PurchaseAdjustment[]): Promise<NonNullable<StoredResult["purchased"]>> {
+  const effective = await effectiveOf(tx, principalId, adjustments.map((a) => a.ingredientId));
+  const [{ inUse, all } = { inUse: 0, all: 0 }] = await tx
+    .select({ inUse: sql<number>`(count(*) filter (where ${s.pantryLots.quantityState} <> 'absent'))::int`, all: sql<number>`count(*)::int` })
+    .from(s.pantryLots)
+    .where(eq(s.pantryLots.pantryId, id));
+  let used = inUse;
+  let total = all;
+  const out: NonNullable<StoredResult["purchased"]> = [];
+  for (const adj of adjustments) {
+    const ingredientId = effective.get(adj.ingredientId)!.id;
+    const expiresOn = adj.expiresOn ?? null;
+    const lots = await lotsOfIngredient(tx, id, ingredientId);
+    const want = adj.quantity ? toBase(adj.quantity) : null;
+    const record = (lotId: string, before: LotStateSnapshot | null, after: LotStateSnapshot) => out.push({ lotId, ingredientId, before, after });
+
+    if (want && expiresOn === null) {
+      const target = lots.find((l) => l.quantityState === "known" && l.expiresOn === null && l.unit && toBase({ value: dec(l.quantity!), unit: l.unit }).dimension === want.dimension);
+      if (target) {
+        const q = fromBase({ dimension: want.dimension, value: toBase({ value: dec(target.quantity!), unit: target.unit! }).value.plus(want.value) });
+        await setLot(tx, target.id, { quantityState: "known", quantity: q.value, unit: q.unit });
+        record(target.id, snapshot(target), { quantityState: "known", quantity: q });
+        continue;
+      }
+    }
+    if (!want && lots.some((l) => l.quantityState === "present_unknown" && l.expiresOn === expiresOn)) {
+      // Already «c'è, non so quanto» with that date: buying more of an unknown amount changes nothing.
+      const same = lots.find((l) => l.quantityState === "present_unknown" && l.expiresOn === expiresOn)!;
+      record(same.id, snapshot(same), snapshot(same));
+      continue;
+    }
+    const values = want
+      ? { quantityState: "known" as const, quantity: adj.quantity!.value, unit: adj.quantity!.unit }
+      : { quantityState: "present_unknown" as const, quantity: null, unit: null };
+    const after: LotStateSnapshot = { quantityState: values.quantityState, quantity: adj.quantity };
+    if (used >= 300) throw new AppError(409, "LIMIT_REACHED", "Questa dispensa ha già 300 elementi.");
+    const absent = lots.find((l) => l.quantityState === "absent");
+    if (absent) {
+      await tx
+        .update(s.pantryLots)
+        // A new lot in an old row: it starts now, so «earliest first» does not take it for an old one.
+        .set({ ...values, ingredientId, productId: null, expiresOn, note: null, version: sql`${s.pantryLots.version} + 1`, createdAt: sql`now()`, updatedAt: sql`now()` })
+        .where(eq(s.pantryLots.id, absent.id));
+      record(absent.id, snapshot(absent), after);
+    } else {
+      if (total >= 2000) throw new AppError(409, "LIMIT_REACHED", "Questa dispensa ha troppi elementi finiti: togline qualcuno dai Finiti.");
+      const [lot] = await tx.insert(s.pantryLots).values({ pantryId: id, ingredientId, ...values, expiresOn }).returning({ id: s.pantryLots.id });
+      record(lot!.id, null, after);
+      total++;
+    }
+    used++;
+  }
+  return out;
+}
+
+/**
+ * A consumption, as before step 1 of frigo.md: known lots only, earliest expiry first, never
+ * below zero. The adjustment is for the ingredient it reads as for the caller: a merged one is
+ * its target, and its lots include those left on what was merged into it (alimenti.md §3.6).
+ */
+async function applyConsumption(tx: Tx, id: string, principalId: string, adjustments: Array<{ ingredientId: string; quantity: Quantity }>): Promise<InventoryEventResult["notSubtracted"]> {
+  const effective = await effectiveOf(tx, principalId, adjustments.map((a) => a.ingredientId));
   const notSubtracted: InventoryEventResult["notSubtracted"] = [];
   for (const adj of adjustments) {
     const want = toBase(adj.quantity);
-    const ingredientId = effective.get(adj.ingredientId)!.id;
-    const lots = await tx
-      .select()
-      .from(s.pantryLots)
-      .where(and(eq(s.pantryLots.pantryId, id), ingredientOrMergedInto(s.pantryLots.ingredientId, [ingredientId]), eq(s.pantryLots.quantityState, "known")))
-      .orderBy(sql`${s.pantryLots.expiresOn} asc nulls last`, asc(s.pantryLots.createdAt), asc(s.pantryLots.id));
-    const sameDim = lots.filter((l) => l.unit && toBase({ value: dec(l.quantity!), unit: l.unit }).dimension === want.dimension);
-    if (type === "purchase") {
-      const target = sameDim.find((l) => l.expiresOn === null);
-      if (target) {
-        const sum = toBase({ value: dec(target.quantity!), unit: target.unit! }).value.plus(want.value);
-        const q = fromBase({ dimension: want.dimension, value: sum });
-        await tx
-          .update(s.pantryLots)
-          .set({ quantity: q.value, unit: q.unit, version: sql`${s.pantryLots.version} + 1`, updatedAt: sql`now()` })
-          .where(eq(s.pantryLots.id, target.id));
-      } else {
-        await tx.insert(s.pantryLots).values({
-          pantryId: id,
-          ingredientId,
-          quantityState: "known",
-          quantity: adj.quantity.value,
-          unit: adj.quantity.unit,
-        });
-      }
-      continue;
-    }
-    // Consumption: subtract from known lots, earliest expiry first; never below zero.
+    const lots = (await lotsOfIngredient(tx, id, effective.get(adj.ingredientId)!.id)).filter(
+      (l) => l.quantityState === "known" && l.unit && toBase({ value: dec(l.quantity!), unit: l.unit }).dimension === want.dimension,
+    );
     let rest = want.value;
-    for (const l of sameDim) {
+    for (const l of lots) {
       if (rest.lte(0)) break;
       const have = toBase({ value: dec(l.quantity!), unit: l.unit! }).value;
       const take = D.min(have, rest);

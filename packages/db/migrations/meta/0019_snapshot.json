@@ -1,5 +1,5 @@
 {
-  "id": "a4b188d0-7920-440d-9c8d-716483ce57ba",
+  "id": "6315716d-894c-41af-8b22-53fb0b51bd97",
   "prevId": "6ae39777-d1bb-4d4c-9163-d3fdadd73ba1",
   "version": "7",
   "dialect": "postgresql",
@@ -6378,13 +6378,6 @@
           "notNull": true,
           "default": "'{\"diet\":null,\"excludedIngredientIds\":[]}'::jsonb"
         },
-        "use_taste": {
-          "name": "use_taste",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "joined_at": {
           "name": "joined_at",
           "type": "timestamp with time zone",
@@ -7654,6 +7647,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "added_to_pantry_at": {
+          "name": "added_to_pantry_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "added_to_pantry_event_id": {
+          "name": "added_to_pantry_event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "added_to_pantry_by_principal_id": {
+          "name": "added_to_pantry_by_principal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "version": {
           "name": "version",
           "type": "integer",
@@ -7748,6 +7759,32 @@
           "tableTo": "principals",
           "columnsFrom": [
             "created_by_principal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "shopping_items_added_to_pantry_event_id_inventory_events_id_fk": {
+          "name": "shopping_items_added_to_pantry_event_id_inventory_events_id_fk",
+          "tableFrom": "shopping_items",
+          "tableTo": "inventory_events",
+          "columnsFrom": [
+            "added_to_pantry_event_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "shopping_items_added_to_pantry_by_principal_id_principals_id_fk": {
+          "name": "shopping_items_added_to_pantry_by_principal_id_principals_id_fk",
+          "tableFrom": "shopping_items",
+          "tableTo": "principals",
+          "columnsFrom": [
+            "added_to_pantry_by_principal_id"
           ],
           "columnsTo": [
             "id"

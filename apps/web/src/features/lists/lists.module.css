@@ -668,3 +668,104 @@
   margin: 0;
   font-weight: 600;
 }
+
+/* «Aggiungi gli acquisti alla dispensa» (frigo.md §4.1): a panel in the page, short fields
+   (docs/design.md: a quantity 9–14rem, a unit 8rem), labels aligned at the top. */
+.purchases {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-5);
+  padding: var(--space-4);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.purchases > p {
+  margin: 0;
+  max-width: 68ch;
+}
+
+.purchasesTitle {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.purchasesSub {
+  margin: var(--space-3) 0 0;
+  font-size: 1rem;
+}
+
+.pantryPick {
+  max-width: 32rem;
+}
+
+.purchaseList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.purchaseRow {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+
+.purchaseHead {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+
+.purchaseMeta {
+  display: block;
+  font-size: 0.9375rem;
+}
+
+.purchaseFields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--space-3);
+  /* Under the name, past the checkbox. */
+  padding-left: calc(28px + var(--space-3));
+}
+
+.amountField {
+  flex: 0 1 12rem;
+  min-width: 9rem;
+}
+
+.amountField p {
+  margin: 0;
+}
+
+.unitPick {
+  flex: 0 0 8rem;
+}
+
+.dateField {
+  flex: 0 1 14rem;
+  min-width: 12rem;
+}
+
+.purchaseDone {
+  margin: 0;
+}
+
+@media (max-width: 480px) {
+  .purchaseFields {
+    padding-left: 0;
+  }
+}
+
+.bought {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-m);
+  border: 1px solid var(--success);
+  background: var(--surface);
+}
