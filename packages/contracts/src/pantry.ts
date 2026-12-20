@@ -32,6 +32,26 @@ export type LotQuantityState = z.infer<typeof LotQuantityState>;
 
 const isoDate = z.iso.date();
 
+/** Why a lot went in the bin (frigo.md §4.3): optional, never asked twice. */
+export const DiscardReason = z.enum(["expired", "spoiled", "other"]);
+export type DiscardReason = z.infer<typeof DiscardReason>;
+
+export const LotLastEvent = z.object({
+  type: z.enum(["finished", "discarded"]),
+  at: Timestamp,
+  /** The caller did it. */
+  byMe: z.boolean(),
+  /**
+   * In a house pantry, someone else: the name they use in the house (null once
+   * the account is gone), and whether they are still in it. Null otherwise.
+   */
+  by: z.object({ name: z.string().nullable(), inHouse: z.boolean() }).nullable(),
+  reason: DiscardReason.nullable(),
+  /** Part of the lot thrown away; null when the whole lot went. */
+  quantity: Quantity.nullable(),
+});
+export type LotLastEvent = z.infer<typeof LotLastEvent>;
+
 /** One pantry lot (spec §10.1). Several lots of the same ingredient are allowed. */
 export const PantryLot = z.object({
   id: Id,
@@ -43,6 +63,11 @@ export const PantryLot = z.object({
   /** Expiry date already passed: not counted until the user updates it (spec §10.2). */
   expired: z.boolean(),
   note: z.string().nullable(),
+  /**
+   * The last «Finito» or «Buttato» on this lot, while the lot is still as that
+   * event left it (docs/algoritmi/frigo.md §4.3, §8.3: who and when).
+   */
+  lastEvent: LotLastEvent.nullable(),
   version: z.int().nonnegative(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -81,19 +106,60 @@ export const PantryLotPatch = z.object({ expectedVersion: z.int().nonnegative(),
 export type PantryLotPatch = z.input<typeof PantryLotPatch>;
 
 /**
- * POST /pantries/:id/inventory-events (spec §10.5): purchase or consumption
- * confirmed by the user. Atomic and idempotent by operationId (AC-34).
+ * Operation ids from the browser are UUIDs; the server's own carry a prefix
+ * with a colon (`cook:`, `lot:`), so a client cannot take one of them (frigo.md A.2).
  */
-export const InventoryEventCreate = z.object({
-  operationId: z.string().trim().min(8).max(128),
-  type: z.enum(["purchase", "consumption"]),
-  adjustments: z
-    .array(z.object({ ingredientId: Id, quantity: Quantity }))
-    .min(1)
-    .max(80)
-    .refine((a) => a.every((x) => Number(x.quantity.value) > 0), "Le quantità devono essere positive"),
-});
+const ClientOperationId = z
+  .string()
+  .trim()
+  .min(8)
+  .max(128)
+  .refine((v) => !v.includes(":"), "Identificativo di operazione non valido");
+
+const positive = (q: { value: string }) => Number(q.value) > 0;
+
+/**
+ * POST /pantries/:id/inventory-events (spec §10.5, frigo.md §4): a fact the
+ * user confirmed. Atomic and idempotent by operationId (AC-34, spec §21.5).
+ * Corrections are not sent here: the lot routes write them (frigo.md A.2).
+ */
+export const InventoryEventCreate = z.discriminatedUnion("type", [
+  z.object({
+    operationId: ClientOperationId,
+    type: z.enum(["purchase", "consumption"]),
+    adjustments: z
+      .array(z.object({ ingredientId: Id, quantity: Quantity }))
+      .min(1)
+      .max(80)
+      .refine((a) => a.every((x) => positive(x.quantity)), "Le quantità devono essere positive"),
+  }),
+  /** «Finito»: with lotId only that lot, without it every lot of the ingredient becomes absent. */
+  z.object({
+    operationId: ClientOperationId,
+    type: z.literal("finished"),
+    adjustments: z
+      .array(z.object({ ingredientId: Id, lotId: Id.optional() }))
+      .min(1)
+      .max(80),
+  }),
+  /** «Buttato»: the whole lot, or a part of a lot with a known quantity. */
+  z.object({
+    operationId: ClientOperationId,
+    type: z.literal("discarded"),
+    adjustments: z
+      .array(z.object({ lotId: Id, quantity: Quantity.nullable().default(null), reason: DiscardReason.nullable().default(null) }))
+      .min(1)
+      .max(80)
+      .refine((a) => a.every((x) => x.quantity === null || positive(x.quantity)), "Le quantità devono essere positive")
+      .refine((a) => new Set(a.map((x) => x.lotId)).size === a.length, "Ogni elemento una volta sola"),
+  }),
+]);
 export type InventoryEventCreate = z.input<typeof InventoryEventCreate>;
+export type InventoryEventApply = z.output<typeof InventoryEventCreate>;
+
+/** The state of a lot before and after a correction (frigo.md A.2); null = no lot. */
+export const LotStateSnapshot = z.object({ quantityState: LotQuantityState, quantity: Quantity.nullable() });
+export type LotStateSnapshot = z.infer<typeof LotStateSnapshot>;
 
 export const InventoryEventResult = z.object({
   eventId: Id,

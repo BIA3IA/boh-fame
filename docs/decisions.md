@@ -3027,6 +3027,55 @@ l'impaginazione migliorata dove è ancora debole».
 
 
 
+
+## Frigo, passo 1 (19/12/2026, issue #41 e #33)
+
+Il primo passo del §10 di `docs/algoritmi/frigo.md`: gli eventi «Finito», «Buttato» e la
+correzione registrata, e i tocchi sulla dispensa. Dove il codice si scosta dal documento:
+
+- **La migrazione si divide per passi.** `0017_pantry-events` aggiunge solo `finished`,
+  `correction` e `discarded` all'enum `inventory_event_type`. `answer`, le colonne nuove dei lotti
+  (luogo, «aperto il», origine della data, confezione), `pantry_staples`, `pantry_questions` e le
+  colonne di `shopping_items` dell'appendice A.1 arrivano con i passi che le usano. Resta tutto
+  un'aggiunta, e nessuna migrazione usa i valori nuovi nel suo SQL. La tabella degli eventi è la
+  `inventory_events` di prima: chi, quando, `operation_id` unico per dispensa, righe mai cambiate.
+- **Le correzioni non arrivano dal browser.** `POST /pantries/:id/inventory-events` accetta
+  acquisto, consumo, `finished` e `discarded`; la correzione la scrivono le rotte dei lotti, nella
+  stessa transazione, come dice A.2. Gli `operationId` del server sono `lot:<id>:add` (aggiunta),
+  `lot:<id>:v<versione>` (modifica) e `lot:<id>:delete` (rimozione): con `lot:<id>:v<versione>`
+  per tutti, l'aggiunta (versione 0) e la prima modifica avrebbero avuto lo stesso id. Gli id del
+  browser con i due punti si rifiutano (422).
+- **«Finito» sulla pagina è sul lotto.** La dispensa mostra i lotti, non una card per alimento, e
+  il tocco vale per quel lotto. L'API accetta anche «Finito» sull'alimento intero (senza `lotId`),
+  che servirà alla risposta «No, è finito» (passo 6). Un alimento senza lotti in quella dispensa
+  risponde 404.
+- **«Buttato» è un tocco più una conferma nella riga.** Il tocco apre, nella riga e non in un
+  dialogo, il motivo facoltativo (niente scelto, tranne «Scaduto» su un lotto con la data passata,
+  che si toglie con un tocco) e, se la quantità è nota, «Tutto» o «Una parte»; «Butta via» manda
+  l'evento. Il motivo e la parte viaggiano con l'evento, che non si riscrive dopo: chiederli prima è
+  l'unico modo di averli senza un secondo evento. «Finito» invece è un tocco solo, senza conferma:
+  un errore si corregge dai «Finiti».
+- **Una parte di una scorta senza quantità non si butta** (422): non si sa quanto ne resta.
+  Buttare un lotto già assente (due telefoni insieme) non cambia niente e non va sotto zero.
+- **«Rimuovi» passa nella correzione.** Il cestino accanto a «Buttato» avrebbe detto la stessa
+  cosa con un altro significato. Togliere un lotto («non c'è mai stato», «l'ho scritto due volte»)
+  è una correzione (§4.3): sta nel pannello della matita, che ora si chiama «Correggi», come
+  «Togli dalla dispensa».
+- **L'ultimo evento si vede sul lotto** finché il lotto è come l'evento l'ha lasciato (stessa
+  versione): «Finito oggi», «Buttati 200 g ieri · andato a male», e in una casa il nome che l'altra
+  persona usa in quella casa («Finito il 17 dic · Marco», §8.3), con «(non è più in casa)» se è
+  uscita (`condivisione.md` §6.2). Le correzioni non si mostrano: quello che vedi è già la
+  correzione. Si leggono solo gli ultimi 200 Finito e Buttato della dispensa: un lotto finito da
+  più tempo resta tra i «Finiti» con la sola parola «Finito».
+- **I lotti finiti non contano nel limite di 300** per dispensa (A.1), già da ora: con «Finito» i
+  lotti assenti diventano la norma. Finché il passo 2 non riusa i lotti assenti, un tetto di 2000
+  righe per dispensa, finiti compresi, evita che crescano senza fine: oltre, si tolgono dai
+  «Finiti». Se il deploy torna alla release precedente, quella conta di nuovo tutti i lotti nei 300.
+- **Il ritmo non c'è ancora**: gli eventi `discarded` hanno già il loro motivo e la quantità
+  buttata nel risultato, così il passo 5 non li confonderà con un consumo.
+
+*Deciso su delega della proprietaria, 19/12/2026, si può cambiare.*
+||||||| 6a20922
 ## Catalogo, passo 5: il corpus (19/12/2026, issue #38)
 
 Il passo 5 del §10 di `docs/algoritmi/alimenti.md`: il corpus del §9.1, scritto **prima**

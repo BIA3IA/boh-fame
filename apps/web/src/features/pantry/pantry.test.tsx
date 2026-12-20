@@ -29,6 +29,7 @@ const lot = (id: string, name: string, over: Partial<PantryLot> = {}): PantryLot
   expiresOn: null,
   expired: false,
   note: null,
+  lastEvent: null,
   version: 1,
   createdAt: NOW,
   updatedAt: NOW,
@@ -85,7 +86,7 @@ describe("house pantry while it refreshes", { timeout: 20_000 }, () => {
   it("keeps an open editor and what you typed when the poll brings a new version", async () => {
     const user = userEvent.setup();
     const { client, setPantry } = renderPantry();
-    await user.click(await screen.findByRole("button", { name: "Modifica riso" }, LAZY));
+    await user.click(await screen.findByRole("button", { name: "Correggi riso" }, LAZY));
     const amount = screen.getByLabelText("Quantità");
     await user.clear(amount);
     await user.type(amount, "750");
@@ -96,7 +97,7 @@ describe("house pantry while it refreshes", { timeout: 20_000 }, () => {
     await screen.findByText("200 g");
 
     expect(screen.getByLabelText("Quantità")).toHaveValue("750");
-    expect(screen.getByRole("button", { name: "Modifica riso" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Correggi riso" })).toHaveAttribute("aria-expanded", "true");
   });
 
   it("keeps the name you are typing in the settings", async () => {
@@ -128,7 +129,7 @@ describe("house pantry: a conflict while editing", { timeout: 20_000 }, () => {
         return json(pantry({ version: 3, lots: LOTS.map((l) => (l.id === riso.id ? { ...l, version: 3, quantity: { value: body.quantity!.value, unit: "g" } } : l)) }));
       },
     });
-    await user.click(await screen.findByRole("button", { name: "Modifica riso" }, LAZY));
+    await user.click(await screen.findByRole("button", { name: "Correggi riso" }, LAZY));
     // Meanwhile someone else sets riso to 300 g (version 2): the next read brings it.
     setPantry(pantry({ lots: LOTS.map((l) => (l.id === riso.id ? { ...l, version: 2, quantity: { value: "300", unit: "g" } } : l)) }));
     const amount = screen.getByLabelText("Quantità");
@@ -166,7 +167,7 @@ describe("pantry focus", { timeout: 20_000 }, () => {
     expect(screen.getByRole("button", { name: /sale/, pressed: true })).toHaveFocus();
   });
 
-  it("«Rimuovi» moves focus to the next row, and to the heading after the last one", async () => {
+  it("«Togli dalla dispensa» moves focus to the next row, and to the heading after the last one", async () => {
     const user = userEvent.setup();
     let lots = LOTS;
     const { setPantry } = renderPantry({
@@ -186,15 +187,20 @@ describe("pantry focus", { timeout: 20_000 }, () => {
         return new Response(null, { status: 204 });
       },
     });
-    await user.click(await screen.findByRole("button", { name: "Rimuovi riso" }, LAZY));
+    // Removing is in the correction (frigo.md §4.3): «Togli dalla dispensa».
+    const removeLot = async (name: string) => {
+      await user.click(await screen.findByRole("button", { name: `Correggi ${name}` }, LAZY));
+      await user.click(within(screen.getByRole("form", { name: `Correggi ${name}` })).getByRole("button", { name: "Togli dalla dispensa" }));
+    };
+    await removeLot("riso");
     await waitFor(() => expect(screen.queryByText("riso")).toBeNull());
     // The next row: zucchero, its first button.
-    await waitFor(() => expect(screen.getByRole("button", { name: "Modifica zucchero" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Finito: zucchero" })).toHaveFocus());
 
-    await user.click(screen.getByRole("button", { name: "Rimuovi zucchero" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Modifica farina" })).toHaveFocus());
+    await removeLot("zucchero");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Finito: farina" })).toHaveFocus());
 
-    await user.click(screen.getByRole("button", { name: "Rimuovi farina" }));
+    await removeLot("farina");
     const heading = await screen.findByRole("heading", { name: /In dispensa/ });
     await waitFor(() => expect(heading).toHaveFocus());
     expect(within(heading).getByText("0")).toBeInTheDocument();
