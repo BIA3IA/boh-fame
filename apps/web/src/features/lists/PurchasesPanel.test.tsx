@@ -35,6 +35,7 @@ const row = (n: number, name: string, over: Partial<ShoppingItem> = {}): Shoppin
   id: id(100 + n),
   origin: "recipe",
   content: content(name),
+  restock: null,
   name,
   quantityText: null,
   department: "dispensa",

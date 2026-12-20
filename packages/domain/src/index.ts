@@ -32,4 +32,5 @@ export * from "./places/geo.ts";
 export * from "./places/chains.ts";
 export * from "./transcript.ts";
 export * from "./barcode/gtin.ts";
+export * from "./pantry/restock.ts";
 export * from "./calendar/calendar.ts";

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Ownership } from "./houses.ts";
 import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
 import { Category } from "./recipes.ts";
-import { ClientOperationId } from "./pantry.ts";
+import { ClientOperationId, RestockReason } from "./pantry.ts";
 import { PriceAttribution, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
 
 /**
@@ -107,11 +107,28 @@ export type ItemState = z.infer<typeof ItemState>;
 export const ItemAuthor = z.object({ name: z.string().nullable(), inHouse: z.boolean() });
 export type ItemAuthor = z.infer<typeof ItemAuthor>;
 
+/**
+ * A row proposed by «Da ricomprare» when the list was made (docs/algoritmi/frigo.md §8.2): why,
+ * as it was then. It is not recomputed: the pantry keeps changing, the list is what you buy.
+ */
+export const ItemRestock = z.object({
+  reason: RestockReason,
+  recorded: Quantity.nullable(),
+  threshold: Quantity.nullable(),
+});
+export type ItemRestock = z.infer<typeof ItemRestock>;
+
 export const ShoppingItem = z.object({
   id: Id,
-  origin: z.enum(["recipe", "manual"]),
-  /** Recipe rows only. */
+  /** «restock»: a staple of the list's pantry to buy again (frigo.md §8.2), not a recipe's need. */
+  origin: z.enum(["recipe", "manual", "restock"]),
+  /**
+   * Recipe rows, and restock rows: the ingredient, its department and how much to buy, in the
+   * same shape (no recipes, no requirement ids, no product yet). Manual rows never carry one.
+   */
   content: ProposedItem.nullable(),
+  /** Restock rows only. */
+  restock: ItemRestock.nullable(),
   /** Display name: the ingredient for recipe rows, the text for manual rows. */
   name: z.string(),
   /** Free quantity text of a manual row ("2 pacchi"). */
@@ -246,6 +263,12 @@ const listInputs = {
 export const ShoppingListCreate = z.object({
   name: z.string().trim().min(1).max(Limits.title).nullable().default(null),
   ...listInputs,
+  /**
+   * Add «Da ricomprare» of the list's pantry (docs/algoritmi/frigo.md §8.2): the staples that are
+   * finished, thrown away, missing or under their threshold, except those already in another
+   * active list. Only at creation: a recalculation never adds or removes them.
+   */
+  restock: z.boolean().default(true),
 });
 export type ShoppingListCreate = z.input<typeof ShoppingListCreate>;
 

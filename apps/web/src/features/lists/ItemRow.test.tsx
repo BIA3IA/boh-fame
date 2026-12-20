@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
@@ -95,5 +95,59 @@ describe("shopping list row edit", { timeout: 20_000 }, () => {
     // Still open, so nothing typed is lost; nothing at the top of the page.
     expect(within(milkRow).getByRole("button", { name: "Salva" })).toBeInTheDocument();
     expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+});
+
+describe("a «Da ricomprare» row (frigo.md §8.2)", { timeout: 20_000 }, () => {
+  const OIL = "66666666-6666-4666-8666-666666666666";
+  const restockRow = {
+    ...item(OIL, "olio"),
+    origin: "restock",
+    department: "spezie_condimenti",
+    content: {
+      key: `restock:${OIL}`,
+      requirementIds: [],
+      ingredientId: OIL,
+      name: "olio",
+      department: "spezie_condimenti",
+      required: { value: "1", unit: "l" },
+      missing: { value: "1", unit: "l" },
+      hasUnknownPart: false,
+      product: null,
+      uncertainty: null,
+      recipes: [],
+    },
+    restock: { reason: "below_threshold", recorded: { value: "300", unit: "ml" }, threshold: { value: "1", unit: "l" } },
+    addedToPantry: null,
+  };
+
+  it("says why and how much, can be taken off the list, and goes into the pantry like a recipe row", async () => {
+    const user = userEvent.setup();
+    let deleted = false;
+    stubApi({
+      "GET /meta": () => json(meta),
+      "GET /me": () => json(me),
+      "GET /pantries": () => json({ items: [{ id: "88888888-8888-4888-8888-888888888888", name: "Casa", owner: { kind: "me" }, canDelete: true, version: 0, createdAt: NOW, updatedAt: NOW }] }),
+      "GET /houses": () => json({ items: [], maxHouses: 5 }),
+      "GET /sales-contexts": () => json({ items: [] }),
+      [`GET /shopping-lists/${LIST}`]: () => json({ ...list, items: deleted ? [item(BREAD, "pane")] : [{ ...restockRow, checked: true }, item(BREAD, "pane")] }),
+      [`DELETE /shopping-lists/${LIST}/items/${OIL}`]: () => {
+        deleted = true;
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderRoutes(routes, `/liste/${LIST}`);
+    const row = (await screen.findByText("Olio", undefined, { timeout: 8000 })).closest("li")!;
+    expect(within(row).getByText("da ricomprare · ne risultavano 300 ml, soglia 1 l")).toBeInTheDocument();
+    expect(within(row).getByText("da comprare: 1 l")).toBeInTheDocument();
+
+    // Ticked, it is a purchase to add to the pantry, with its amount.
+    await user.click(screen.getByRole("button", { name: "Aggiungi gli acquisti alla dispensa" }));
+    expect(await screen.findByText("da ricomprare: 1 l")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Aggiungi gli acquisti alla dispensa" }));
+
+    await user.click(within(row).getByRole("button", { name: "Modifica olio" }));
+    await user.click(within(row).getByRole("button", { name: "Togli dalla lista" }));
+    await waitFor(() => expect(screen.queryByText("Olio")).toBeNull());
   });
 });
