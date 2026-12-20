@@ -364,9 +364,11 @@ Se nessuno dei tre passi conosce il codice:
 | La libreria: JavaScript | ~67 kB, **~18 kB compressi** | solo quando premi «Scansiona», e solo se il browser non ha un lettore suo |
 | La libreria: WebAssembly (solo lettura) | **~959 kB**, **~414 kB compressi** con gzip | come sopra |
 
-Misurati su `barcode-detector` 3.2.6 e `zxing-wasm` 3.1.9 il 18/12/2026. Per confronto, oggi il
-pacchetto principale del sito è di circa 120 kB compressi (`docs/decisions.md`, «Pacchetto del
-sito»).
+Misurati su `barcode-detector` 3.2.6 e `zxing-wasm` 3.1.9 il 18/12/2026. Per confronto, il
+pacchetto principale del sito era di circa 120 kB compressi in M0 (`docs/decisions.md`, «Pacchetto
+del sito») e di 178,6 kB il 20/12/2026. Le misure della build con il lettore (la libreria 15,9 kB
+compressi, il WebAssembly 418,9 kB, il pacchetto principale invariato) sono in `docs/decisions.md`,
+«Codice a barre, il lettore».
 
 - **Niente nel pacchetto principale.** La home e le altre pagine non scaricano un byte in più.
 - **Si scarica una volta.** Il file ha un nome con l'impronta del contenuto e il server lo dichiara
@@ -731,13 +733,17 @@ già nei file rivisti.
 
 Ogni passo è una PR con i suoi test.
 
-1. `parseBarcode` e i suoi test (dominio puro).
+1. `parseBarcode` e i suoi test (dominio puro). **Fatto** (19/12/2026, PR #86).
 2. Schema del §C, registro con `open-food-facts` in `evaluating`, contratti del §D.
 3. `POST /barcode-lookups` con i passi 1 e 2 (solo dati nostri e delle fonti dei prezzi), codici tuoi
    (`PUT /barcode-foods`).
 4. Adapter Open Food Facts con cache e limiti, spento; voce in `docs/sources.md`.
 5. Lettore nel browser e campo a mano in dispensa (lotto con codice e allergeni). CSP e
    Permissions-Policy.
+   **Fatta la parte del browser** (20/12/2026, prima dei passi 2–4): lettore, campo a mano,
+   «Aggiungi con il codice» in dispensa, CSP e Permissions-Policy (`docs/decisions.md`, «Codice a
+   barre, il lettore»). Finché i passi 2–4 non ci sono, il codice letto si mostra e l'ingrediente lo
+   scegli tu; il lotto con codice e allergeni arriva dopo il passo 4.
 6. Spunta con il codice nelle liste personali e di gruppo.
 7. Tabella delle categorie (§4, passo 3), iniziata con le categorie degli alimenti più frequenti.
 8. Prova a mano (§F) e accensione.

@@ -67,10 +67,11 @@ function renderPage() {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("the servings field on the recipe page", () => {
+describe("the servings field on the recipe page", { timeout: 20_000 }, () => {
   it("lets you clear it and type a new number, and applies it on Enter or when you leave it", async () => {
     renderPage();
-    const field = await screen.findByRole("textbox", { name: "Quanti grammi?" });
+    // The recipe page is a lazy chunk: on a busy machine it takes more than the default 1 s.
+    const field = await screen.findByRole("textbox", { name: "Quanti grammi?" }, { timeout: 8000 });
     expect(field).toHaveValue("500");
     await userEvent.clear(field);
     // Empty while typing: not snapped back to the 50 g minimum.

@@ -3,6 +3,8 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
+import { spacedCode } from "../barcode/code.ts";
+import { syntheticCode, wrongCheck } from "../barcode/fakes.ts";
 import { apiError, deferred, json, renderRoutes, stubApi } from "../../test-utils.tsx";
 
 const PANTRY = "11111111-1111-4111-8111-111111111111";
@@ -204,5 +206,33 @@ describe("pantry focus", { timeout: 20_000 }, () => {
     const heading = await screen.findByRole("heading", { name: /In dispensa/ });
     await waitFor(() => expect(heading).toHaveFocus());
     expect(within(heading).getByText("0")).toBeInTheDocument();
+  });
+});
+
+describe("«Aggiungi con il codice» (codice-a-barre.md §1, reader step)", { timeout: 20_000 }, () => {
+  it("reads a typed code, says so, adds nothing and sends you to pick the food", async () => {
+    const user = userEvent.setup();
+    // No camera API in jsdom: only the field.
+    const { fetchMock } = renderPantry();
+    const toggle = await screen.findByRole("button", { name: "Aggiungi con il codice" }, LAZY);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByRole("button", { name: "Scansiona" })).toBeNull();
+    const before = fetchMock.mock.calls.length;
+
+    await user.type(screen.getByLabelText("Numero del codice a barre"), wrongCheck(syntheticCode(1)));
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("alert")).toHaveTextContent("L'ultima cifra non torna: ricontrolla il numero.");
+
+    await user.clear(screen.getByLabelText("Numero del codice a barre"));
+    await user.type(screen.getByLabelText("Numero del codice a barre"), spacedCode(syntheticCode(1)));
+    await user.keyboard("{Enter}");
+    const said = screen.getAllByRole("status").find((s) => s.textContent?.includes("Codice"));
+    expect(said).toHaveTextContent("Codice 9 520000 000011 letto.");
+    expect(said).toHaveTextContent("per ora scegli tu l'ingrediente qui sotto");
+    expect(screen.getByRole("combobox", { name: "Cerca un ingrediente" })).toHaveFocus();
+    // Nothing went to the server: no lookup exists yet, and the pantry did not change.
+    expect(fetchMock.mock.calls.slice(before).filter(([, init]) => (init as RequestInit | undefined)?.method && (init as RequestInit).method !== "GET")).toEqual([]);
   });
 });
