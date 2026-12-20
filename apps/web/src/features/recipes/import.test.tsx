@@ -603,7 +603,7 @@ describe("/importazioni/:draftId for a TikTok video", () => {
 
   it("shows the whole caption open and copies it into ingredients or steps with one tap", async () => {
     // A synthetic English caption the reading did not place: the form starts empty.
-    const caption = "Easy garlic pasta 🍝 Ingredients 🛒 200g spaghetti, 2 tbsp olive oil Directions 👩‍🍳 Boil the pasta. Toss with the oil. #pasta #fyp";
+    const caption = "Easy garlic pasta 🍝 Ingredients 🛒 2 tbsp olive oil • 200g spaghetti Directions 👩‍🍳 Boil the pasta. Toss with the oil. #pasta #fyp";
     const empty = { ...(videoDraft.recipe as RecipeInput), ingredients: [], steps: [] };
     const unread: RecipeDraft = { ...videoDraft, recipe: empty, video: { ...videoDraft.video!, caption } };
     renderAt(`/importazioni/${VIDEO_DRAFT}`, (url, method) => (url.endsWith(`/recipe-drafts/${VIDEO_DRAFT}`) && method === "GET" ? json(unread) : undefined));
@@ -616,12 +616,17 @@ describe("/importazioni/:draftId for a TikTok video", () => {
     const ingredients = screen.getByLabelText("Ingredienti, uno per riga");
     expect(steps).toHaveValue("");
     await userEvent.click(screen.getByRole("button", { name: "Copia nei passaggi" }));
-    expect(steps).toHaveValue("Easy garlic pasta\n200g spaghetti, 2 tbsp olive oil\nBoil the pasta. Toss with the oil.");
+    expect(steps).toHaveValue("Easy garlic pasta\n2 tbsp olive oil\n200g spaghetti\nBoil the pasta. Toss with the oil.");
     expect(screen.getByText(/Didascalia aggiunta in fondo ai passaggi/)).toBeInTheDocument();
 
+    // Once is enough: a second tap would only duplicate the lines.
+    expect(screen.getByRole("button", { name: "Copia nei passaggi" })).toBeDisabled();
+
     await userEvent.click(screen.getByRole("button", { name: "Copia negli ingredienti" }));
-    expect(ingredients).toHaveValue("Easy garlic pasta\n200g spaghetti, 2 tbsp olive oil\nBoil the pasta. Toss with the oil.");
+    // Into the ingredients the English units become the app's, as in the reading.
+    expect(ingredients).toHaveValue("Easy garlic pasta\n2 cucchiai di olive oil\n200g spaghetti\nBoil the pasta. Toss with the oil.");
     expect(screen.getByText(/Didascalia aggiunta in fondo agli ingredienti/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copia negli ingredienti" })).toBeDisabled();
   });
 
   it("offers no copy when the caption is only hashtags", async () => {

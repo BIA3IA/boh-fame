@@ -139,10 +139,15 @@ const httpsOrNull = (raw: string | undefined, hosts?: (h: string) => boolean): s
 
 const minutesIso = (m: number | null) => (m === null ? null : `PT${m}M`);
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'" };
+const ENTITIES: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'",
+  agrave: "à", aacute: "á", egrave: "è", eacute: "é", igrave: "ì", iacute: "í", ograve: "ò", oacute: "ó", ugrave: "ù", uacute: "ú",
+  Agrave: "À", Egrave: "È", Eacute: "É", Igrave: "Ì", Ograve: "Ò", Ugrave: "Ù", acirc: "â", icirc: "î", Acirc: "Â", Icirc: "Î",
+  rsquo: "’", lsquo: "‘", ldquo: "“", rdquo: "”", laquo: "«", raquo: "»", hellip: "…", ndash: "–", mdash: "—", deg: "°", frac12: "½", frac14: "¼", frac34: "¾",
+};
 
 function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,6}|#39);/giu, (m, e: string) => {
+  return text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{1,7});/giu, (m, e: string) => {
     if (e.startsWith("#x") || e.startsWith("#X")) {
       const cp = Number.parseInt(e.slice(2), 16);
       return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
@@ -151,7 +156,7 @@ function decodeEntities(text: string): string {
       const cp = Number.parseInt(e.slice(1), 10);
       return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
     }
-    return ENTITIES[e.toLowerCase()] ?? m;
+    return ENTITIES[e] ?? ENTITIES[e.toLowerCase()] ?? m;
   });
 }
 
@@ -260,7 +265,8 @@ function fromAI(ai: CaptionRecipeExtraction, language: CaptionLanguage | null): 
     if (i.section && i.section !== section) lines.push(`${i.section}:`);
     section = i.section;
     // Ounces and pounds are left to the app's exact conversion (and any English unit the model kept).
-    lines.push(language === "en" || language === "ro" ? localizeIngredientLine(localizeIngredientLine(i.text, "en"), language) : i.text);
+    const en = language === "it" ? i.text : localizeIngredientLine(i.text, "en");
+    lines.push(language === "ro" ? localizeIngredientLine(en, "ro") : en);
   }
   return {
     title: ai.title,

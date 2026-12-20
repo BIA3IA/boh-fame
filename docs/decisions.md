@@ -3411,12 +3411,20 @@ Le scelte, ognuna **decisa su delega della proprietaria, 20/12/2026, si può cam
 - **Le intestazioni si cercano ovunque nella riga**, in italiano, inglese e rumeno, quando sono
   seguite da due punti, trattino o un'emoji; un'emoji subito dopo un'intestazione vale come i due
   punti. I pallini fra gli elementi (• · ▪ ◦ ‣ ■ ► ➤ ○) diventano a capo; il trattino no, perché è
-  anche un trattino. In un elenco, una nuova riga comincia a un numero (non 0…, non dopo «da», «x»,
-  «tipo», «di»…) che segue una parola ed è seguito da un'unità o da una parola. Nei passaggi,
-  un'emoji davanti a una maiuscola separa due passaggi. Il titolo si ferma a un'emoji davanti a una
-  maiuscola o alla fine della prima frase.
+  anche un trattino. Le intestazioni rumene che sono anche parole italiane («ingrediente»,
+  «preparare», «pași») valgono solo in una didascalia rumena; le parole comuni («metodo»,
+  «passaggi», «steps», «method») a metà riga solo con la maiuscola, e davanti a un'emoji ogni
+  intestazione vuole la maiuscola: «facile da preparare: …», «Tre passaggi – e la cena è pronta» e
+  «my method 🔥» restano testo. In un elenco, una nuova riga comincia a un numero (non 0…, non dopo
+  «da», «x», «tipo», «di», «con», «più», una confezione come «lattina» o «teglia»…) che segue una
+  parola ed è seguito da un'unità o da una parola, non da «cm» o «gradi». Nei passaggi, un'emoji
+  davanti a una maiuscola separa due passaggi. Il titolo si ferma a un'emoji davanti a una
+  maiuscola solo se quello che segue è una frase a sé (con un numero, una punteggiatura o più di
+  sei parole: «Torta 🍫 Cioccolato e pere» resta intero), oppure alla fine della prima frase.
 - **La lingua** (`packages/domain/src/caption-language.ts`): parole frequenti nelle ricette di
-  ciascuna lingua, più le lettere che ha solo il rumeno (ș ț ă â î). Hashtag e menzioni non contano
+  ciascuna lingua, più le lettere che ha solo il rumeno (ș ț ă â î). Le intestazioni
+  («Ingredienti», «Ingredients», «Procedimento», «Method»…) contano tre volte: una frase inglese
+  in una didascalia italiana non la fa diventare inglese. Hashtag e menzioni non contano
   («#food #fyp» sono in inglese anche sotto un video italiano). Servono almeno due indizi e un
   distacco chiaro dalla seconda lingua, altrimenti è **ignota** e non si dice niente. Le lingue
   riconosciute sono italiano, inglese e rumeno; le altre sono ignote.
@@ -3429,7 +3437,8 @@ Le scelte, ognuna **decisa su delega della proprietaria, 20/12/2026, si può cam
 - **Once e libbre** non sono in `units.ts`: diventano grammi con il fattore esatto (1 oz =
   28,349523125 g, 1 lb = 453,59237 g, 1 fl oz = 29,5735295625 ml), **arrotondati al grammo**, e la
   misura scritta resta tra parentesi, che il lettore tiene come nota della riga («227 g cream
-  cheese (8 oz)»). L'arrotondamento sposta meno di mezzo grammo.
+  cheese (8 oz)»). L'arrotondamento sposta meno di mezzo grammo; sotto il mezzo grammo la riga
+  resta com'è (mai «1 g» inventato). «1 lb 4 oz» è una dose sola (567 g).
 - **Senza AI i nomi non si traducono**: la riga resta come l'ha scritta l'autore, con l'unità
   nostra, e la revisione lo dice con una nota: «La didascalia è in inglese: abbiamo letto quantità
   e unità di misura, ma i nomi degli ingredienti sono rimasti come li ha scritti l'autore.
@@ -3451,7 +3460,9 @@ Le scelte, ognuna **decisa su delega della proprietaria, 20/12/2026, si può cam
 - **La didascalia è sempre aperta** nella revisione, intera, e sotto ha «Copia negli ingredienti»
   e «Copia nei passaggi». Copiano le righe della didascalia (divise come le divide il lettore,
   senza emoji, pallini, intestazioni e hashtag) **in fondo** al campo, senza sostituire niente: chi
-  importa toglie quello che non serve. Il testo copiato e salvato diventa parte della ricetta
+  importa toglie quello che non serve. Negli ingredienti le unità inglesi e rumene diventano le
+  nostre, come nella lettura («2 tbsp» non deve tornare a essere 2 pezzi). Ogni pulsante si usa
+  una volta: un secondo tocco duplicherebbe le righe. Il testo copiato e salvato diventa parte della ricetta
   pubblica, come oggi gli ingredienti e i passaggi letti dalla didascalia
   (`publishInstructionsAllowed`, decisione della proprietaria del 18/12/2026); la didascalia
   intera resta, come prima, solo nella bozza e nella provenienza. La nota «la didascalia non
@@ -3466,4 +3477,8 @@ Le scelte, ognuna **decisa su delega della proprietaria, 20/12/2026, si può cam
   quella lingua…». Il lettore della trascrizione resta italiano: in un video inglese trova poco, e
   la nota lo spiega. L'AI sulle trascrizioni non c'è ancora (§7.3), quindi le parole sentite non
   si traducono da sole. Il tempo in più di `-l auto` **non è misurato**: va visto nella prova su
-  Drago Nero che serve comunque prima di accendere la voce (decisione 9).
+  Drago Nero che serve comunque prima di accendere la voce (decisione 9). Il rischio da guardare
+  nella stessa prova: il riconoscimento della lingua sui primi 30 secondi può sbagliare su una
+  sigla musicale, e allora un video italiano si trascrive in un'altra lingua (con `-l it` non
+  succedeva). Se succede, la strada è tornare a `-l it` quando whisper è poco sicuro, leggendo la
+  probabilità che scrive nel suo log.

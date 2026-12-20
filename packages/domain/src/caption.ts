@@ -11,7 +11,7 @@
  * manual form (section lines ending with ":", one ingredient per line).
  *
  * Italian, English and Romanian captions are read (docs/decisions.md, «Didascalie
- * in altre lingue», 20/12/2026): their headings, times, servings and kitchen units.
+ * TikTok», 20/12/2026): their headings, times, servings and kitchen units.
  * Ingredient names are never translated here; the review says so.
  */
 
@@ -99,6 +99,18 @@ const HEADING_THEN_EMOJI = new RegExp(
   "gimu",
 );
 const capitalised = (word: string) => /^\p{Lu}/u.test(word);
+/** Romanian headings that are also Italian words («un ingrediente», «facile da preparare»): headings only in a Romanian caption. */
+const RO_ONLY = /^(?:ingrediente|preparare|pa(?:ș|ş|s)i)$/iu;
+/** Ordinary words that are headings only at the start of a line, or capitalised mid-line («Tre passaggi – e…» is not one). */
+const WEAK = /^(?:metodo|passaggi|steps?|method|preparation|you\s+need)$/iu;
+
+/** Whether a heading word found by the regexes really opens a section here. */
+function headingAllowed(word: string, language: CaptionLanguage | null, midLine: boolean, emoji: boolean): boolean {
+  const w = word.replace(/\s+/g, " ").trim();
+  if (RO_ONLY.test(w) && language !== "ro") return false;
+  if ((emoji || (midLine && WEAK.test(w))) && !capitalised(w)) return false;
+  return true;
+}
 const TIME_LINE =
   /^(?:tempo(?:\s+totale)?|preparazione|cottura|riposo|prep(?:aration)?(?:\s+time)?|cook(?:ing)?\s+time|bake\s+time|total\s+time|timp(?:\s+(?:de\s+)?(?:preparare|g(?:ă|a)tire|coacere|total))?|preparare|g(?:ă|a)tire|coacere)\s*(?:[:\-–]\s*)?(?:circa\s+|about\s+|approx\.?\s+|aproximativ\s+)?\d/iu;
 /** Servings, each with the number in group 1. */
@@ -129,7 +141,7 @@ const NAME_THEN_QTY = /^(.{2,60}?)\s*[:\-–]?\s+(\d+(?:[.,]\d+)?(?:\s*[-–]\s*
  * a word and is followed by a unit or a word.
  */
 const RUN_ON_ITEM =
-  /(?<=[\p{L})'’])(?<![\s(](?:da|x|per|di|circa|o|or|to|e|and|si|și|de|about|of|from|tipo|nr|n|ca|la|a|in|al|at)\s?)\s+(?=[1-9]\d*(?:[.,]\d+)?\s*(?:kg|g|gr|ml|cl|dl|l|oz|lb|tbsp|tsp)?\.?\s+\p{L}{2})/gu;
+  /(?<=[\p{L})'’])(?<![\s(](?:da|x|per|di|circa|o|or|to|e|and|si|și|de|about|of|from|tipo|nr|n|ca|la|a|in|al|at|con|più|piu|with|plus|cu|lb|lbs|lattina|lattine|barattolo|barattoli|confezione|confezioni|vasetto|vasetti|scatola|scatole|busta|buste|bustina|bustine|teglia|stampo|can|cans|tin|tins|jar|jars|pack|packs|conservă|cutie|borcan)\s?)\s+(?=[1-9]\d*(?:[.,]\d+)?\s*(?:kg|g|gr|ml|cl|dl|l|oz|lb|tbsp|tsp)?\.?\s+(?!cm\b|mm\b|inch|gradi\b|°)\p{L}{2})/gu;
 const WORD_DURATION_UNITS = /^(?:h|hr|hrs|hour|hours|ora|ore|oră|ora)$/iu;
 
 function minutes(n: string, unit: string): number | null {
@@ -226,7 +238,7 @@ export function parseRecipeCaption(caption: string | null | undefined): ParsedCa
   out.hashtags = [...new Set([...text.matchAll(HASHTAG)].map((m) => m[1]!.toLowerCase()))];
   out.recipeInVideo = IN_VIDEO.test(text);
   out.language = detectLanguage(text);
-  const prepared = prepareCaption(text);
+  const prepared = prepareCaption(text, out.language);
 
   type Mode = "intro" | "ingredients" | "steps";
   let mode: Mode = "intro";
@@ -289,7 +301,8 @@ export function parseRecipeCaption(caption: string | null | undefined): ParsedCa
     const line = cleanLine(rawLine);
     if (!line) continue;
 
-    const ing = TIME_LINE.test(line) ? null : ING_HEAD.exec(line);
+    const ingMatch = TIME_LINE.test(line) ? null : ING_HEAD.exec(line);
+    const ing = ingMatch && headingAllowed(ingMatch[1]!, out.language, false, false) ? ingMatch : null;
     if (ing && (ing[2]!.startsWith(":") || ing[2] === "" || /^(?:per|x|dosi|for|pentru)\b/i.test(ing[2]!) || /^[-–(]/.test(ing[2]!))) {
       mode = "ingredients";
       out.hasIngredientHeading = true;
@@ -300,11 +313,14 @@ export function parseRecipeCaption(caption: string | null | undefined): ParsedCa
       if (rest) addIngredientText(/[:\-–]/u.test(rawLine) ? takeServings(rawRest) : rest);
       continue;
     }
-    const st = TIME_LINE.test(line) ? null : STEP_HEAD.exec(line);
+    const stMatch = TIME_LINE.test(line) ? null : STEP_HEAD.exec(line);
+    const st = stMatch && headingAllowed(stMatch[1]!, out.language, false, false) ? stMatch : null;
     if (st && (/[:\-–]/u.test(line.slice(st[1]!.length, st[1]!.length + 3)) || st[2] === "")) {
       mode = "steps";
       out.hasStepHeading = true;
-      if (st[2]) addStepText(st[2]);
+      // The raw text after the heading, so emojis between steps still separate them.
+      const sep = rawLine.search(/[:\-–]/u);
+      if (st[2]) addStepText(sep >= 0 && cleanLine(rawLine.slice(sep + 1)) === squash(st[2]) ? rawLine.slice(sep + 1) : st[2]);
       continue;
     }
 
@@ -329,7 +345,7 @@ export function parseRecipeCaption(caption: string | null | undefined): ParsedCa
     if (quick && out.totalMinutes === null) out.totalMinutes = minutes(quick[1]!, quick[2]!);
     const withoutServings = takeServings(line);
     if (!out.title && !IN_VIDEO.test(line) && !TIME_LINE.test(line) && !looksLikeIngredient(line) && !/^\d{1,2}\s*[.)]\s/.test(line)) {
-      const t = firstSentence(takeServings(cleanLine(rawLine.split(STEP_EMOJI)[0]!)) || withoutServings).replace(/^(?:ricetta|recipe|re(?:ț|ţ|t)et(?:a|ă))\s*[:\-–]\s*/iu, "").replace(/[\s:,.!-]+$/u, "");
+      const t = firstSentence(takeServings(cleanLine(titlePart(rawLine))) || withoutServings).replace(/^(?:ricetta|recipe|re(?:ț|ţ|t)et(?:a|ă))\s*[:\-–]\s*/iu, "").replace(/[\s:,.!-]+$/u, "");
       if (t.length >= 3) {
         out.title = sentenceCase(t.length > 120 ? `${t.slice(0, 119).trimEnd()}…` : t);
         continue;
@@ -351,7 +367,19 @@ export function parseRecipeCaption(caption: string | null | undefined): ParsedCa
 
 const STEP_EMOJI = /[^\S\n]*(?:\p{Extended_Pictographic}[\u{FE0F}\u{200D}\u{20E3}]*)+[^\S\n]*(?=\p{Lu})/u;
 
-/** «Easy pasta 🍝 Ready in 15 minutes!» → «Easy pasta»: a title ends at an emoji or a full stop before a new sentence. */
+/**
+ * «Easy pasta 🍝 Ready in 15 minutes!» → «Easy pasta»: an emoji before a capital ends the
+ * title only when what follows is a sentence of its own (with a number, punctuation or many
+ * words). «Torta 🍫 Cioccolato e pere» stays whole.
+ */
+function titlePart(rawLine: string): string {
+  const parts = rawLine.split(STEP_EMOJI);
+  if (parts.length < 2) return rawLine;
+  const rest = cleanLine(parts.slice(1).join(" "));
+  return /[\d.!?]/u.test(rest) || rest.split(" ").length > 6 ? parts[0]! : rawLine;
+}
+
+/** A title ends at a full stop before a new sentence. */
 function firstSentence(line: string): string {
   return line.split(/(?<=[.!?])\s+(?=\p{Lu})/u)[0]!;
 }
@@ -371,12 +399,18 @@ function servingsIn(line: string): RegExpExecArray | null {
  * emoji right after a heading stands for its colon. Captions often arrive with
  * their line breaks collapsed.
  */
-function prepareCaption(text: string): string {
-  return text
-    .replace(KEYCAP, (_m, n: string) => `\n${n}. `)
-    .replace(INLINE_BULLET, "\n")
-    .replace(MID_HEADING, (m, before: string, word: string, sep: string) => (/[:\-–]/u.test(sep) || capitalised(word) ? `${before}\n` : m))
-    .replace(HEADING_THEN_EMOJI, (m, _lead: string, word: string) => (capitalised(word) ? `${m.trimEnd()}: ` : m));
+function prepareCaption(text: string, language: CaptionLanguage | null): string {
+  return (
+    text
+      // Long runs of spaces make the regexes below slow and mean nothing.
+      .replace(/[ \t\u00a0]{2,}/g, " ")
+      .replace(KEYCAP, (_m, n: string) => `\n${n}. `)
+      .replace(INLINE_BULLET, "\n")
+      .replace(MID_HEADING, (m, before: string, word: string, sep: string) =>
+        headingAllowed(word, language, true, !/[:\-–]/u.test(sep)) ? `${before}\n` : m,
+      )
+      .replace(HEADING_THEN_EMOJI, (m, _lead: string, word: string) => (headingAllowed(word, language, false, true) ? `${m.trimEnd()}: ` : m))
+  );
 }
 
 /**
@@ -387,12 +421,15 @@ function prepareCaption(text: string): string {
  */
 export function captionLines(caption: string | null | undefined): string[] {
   const text = (caption ?? "").normalize("NFC").replace(/\r\n?/g, "\n").replace(INVISIBLE, "").slice(0, 10_000);
+  const language = detectLanguage(text);
   const out: string[] = [];
-  for (const raw of prepareCaption(text).split("\n")) {
+  for (const raw of prepareCaption(text, language).split("\n")) {
     if (!raw.trim() || isOnlyTags(raw)) continue;
     let line = cleanLine(raw);
-    const ing = ING_HEAD.exec(line);
-    const st = STEP_HEAD.exec(line);
+    const ingMatch = ING_HEAD.exec(line);
+    const stMatch = STEP_HEAD.exec(line);
+    const ing = ingMatch && headingAllowed(ingMatch[1]!, language, false, false) ? ingMatch : null;
+    const st = stMatch && headingAllowed(stMatch[1]!, language, false, false) ? stMatch : null;
     if (ing && (ing[2] === "" || /^[:\-–(]/.test(ing[2]!) || /^(?:per|x|dosi|for|pentru)\b/i.test(ing[2]!))) {
       line = ing[2]!.replace(/^\(?\s*(?:(?:per|x|dosi\s+per|for|pentru)\s+\d+[^:)]*)?\)?\s*[:\-–]?\s*/iu, "").trim();
     } else if (st && (/[:\-–]/u.test(line.slice(st[1]!.length, st[1]!.length + 3)) || st[2] === "")) {

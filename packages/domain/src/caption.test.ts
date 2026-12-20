@@ -302,6 +302,36 @@ Mod de preparare:
     expect(r.ingredientLines).toEqual([]);
   });
 
+  // Ordinary Italian captions that worked before the other languages came in (review of PR #97).
+  it.each([
+    ["Pasta fredda facile da preparare: ecco come la faccio io.\nIngredienti: 200 g pasta, 1 zucchina", "Pasta fredda facile da preparare: ecco come la faccio io", ["200 g pasta", "1 zucchina"]],
+    ["Tre passaggi – e la cena è pronta", "Tre passaggi – e la cena è pronta", []],
+    ["Il mio ingrediente: amore", "Il mio ingrediente: amore", []],
+    ["Torta 🍫 Cioccolato e pere", "Torta Cioccolato e pere", []],
+  ])("keeps an Italian caption whole: %s", (caption, title, ingredients) => {
+    const r = parseRecipeCaption(caption);
+    expect(r.title).toBe(title);
+    expect(r.ingredientLines).toEqual(ingredients);
+    if (!ingredients.length) expect(r.steps).toEqual([]);
+  });
+
+  it("splits steps written after a heading and an emoji on the same line", () => {
+    const r = parseRecipeCaption("Gnocchi\nPreparazione 👇 Lessate le patate 🔥 Schiacciatele 🥄 Impastate con la farina");
+    expect(r.steps.map((s) => s.text)).toEqual(["Lessate le patate", "Schiacciatele", "Impastate con la farina"]);
+  });
+
+  it("an Italian caption with a little English stays Italian", () => {
+    expect(parseRecipeCaption("Pasta cremosa 🍝 the best comfort food for you! Ingredienti: 200 g pasta, 2 uova, sale q.b.").language).not.toBe("en");
+  });
+
+  it.each([
+    ["1 teglia 24 cm", ["1 teglia 24 cm"]],
+    ["1 lattina 400 g pomodori", ["1 lattina 400 g pomodori"]],
+    ["2 uova sbattute con 3 cucchiai di latte", ["2 uova sbattute con 3 cucchiai di latte"]],
+  ])("does not split one item in two: %s", (line, expected) => {
+    expect(parseRecipeCaption(`Torta\nIngredienti:\n${line}`).ingredientLines).toEqual(expected);
+  });
+
   it("does not split a list on numbers that belong to the name", () => {
     const r = parseRecipeCaption("Pane\nIngredienti:\n500 g farina tipo 00 e 1 bustina di lievito\n300 ml acqua a 30 gradi");
     expect(r.ingredientLines).toEqual(["500 g farina tipo 00 e 1 bustina di lievito", "300 ml acqua a 30 gradi"]);

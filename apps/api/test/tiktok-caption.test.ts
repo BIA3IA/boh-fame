@@ -61,6 +61,7 @@ describe("the caption in the oEmbed answer", () => {
     expect(captionFromEmbedHtml('<blockquote class="tiktok-embed"></blockquote>')).toBeNull();
     expect(captionFromEmbedHtml(embed("<script>alert(1)</script>"))).toBeNull();
     expect(captionFromEmbedHtml(embed("<p>Ciao &lt;b&gt; &#8364; &#x1F34B;</p>"))).toBe("Ciao <b> € 🍋");
+    expect(captionFromEmbedHtml(embed("<p>Caff&egrave; &frac12; tazza &rsquo;&Egrave; pronto&hellip;</p>"))).toBe("Caffè ½ tazza ’È pronto…");
   });
 
   it("prefers the fuller text: the title unless the embed has more words or more lines", () => {

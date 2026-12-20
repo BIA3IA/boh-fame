@@ -35,6 +35,10 @@ describe("localizeIngredientLine", () => {
     ["1 lb ground beef", "en", "454 g ground beef (1 lb)"],
     ["1-2 lbs potatoes", "en", "454-907 g potatoes (1-2 lb)"],
     ["4 fl oz milk", "en", "118 ml milk (4 fl oz)"],
+    ["1 lb 4 oz ground beef", "en", "567 g ground beef (1 lb 4 oz)"],
+    // Under half a gram nothing honest can be written: the line stays as it is.
+    ["0 oz salt", "en", "0 oz salt"],
+    ["0.01 oz saffron", "en", "0.01 oz saffron"],
     ["salt to taste", "en", "salt q.b."],
     ["an onion", "en", "an onion"],
     ["a little olive oil", "en", "a little olive oil"],

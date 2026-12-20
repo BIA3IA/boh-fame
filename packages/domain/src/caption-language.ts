@@ -1,7 +1,7 @@
 /**
  * The language of a video caption or transcript, and the English and Romanian
  * kitchen units read into the ones of `units.ts` (docs/decisions.md, «Didascalie
- * in altre lingue», 20/12/2026).
+ * TikTok», 20/12/2026).
  *
  * Pure and small on purpose: a few frequent words per language, no model. It only
  * has to tell Italian from English and Romanian well enough to say «translate the
@@ -34,9 +34,16 @@ const WORDS: Record<CaptionLanguage, ReadonlySet<string>> = {
       .split(" "),
   ),
   ro: new Set(
-    "și cu pentru din pe sau apoi până pana când cand sare ulei ouă oua făină faina zahăr zahar unt lapte apă apa usturoi ceapă ceapa piper roșii rosii brânză branza ingrediente preparare cuptor tigaie oală oala adăugați adaugati amestecați amestecati coaceți coaceti puneți puneti rețeta reteta persoane lingură linguri linguriță lingurițe este"
+    "și cu pentru din pe sau apoi până pana când cand sare ulei ouă oua făină faina zahăr zahar unt lapte apă apa usturoi ceapă ceapa piper roșii rosii brânză branza ingrediente ingredientele preparare cuptor tigaie oală oala adăugați adaugati amestecați amestecati coaceți coaceti puneți puneti rețeta reteta persoane lingură linguri linguriță lingurițe este"
       .split(" "),
   ),
+};
+
+/** Section headings: a heading says more about the caption than a stray English phrase («the best food ever»). */
+const HEADINGS: Record<CaptionLanguage, ReadonlySet<string>> = {
+  it: new Set(["ingredienti", "procedimento", "preparazione"]),
+  en: new Set(["ingredients", "directions", "instructions", "method"]),
+  ro: new Set(["ingredientele", "preparare"]),
 };
 
 /** Letters only Romanian uses among the three (ș ț ă â î, also with the old cedilla). */
@@ -56,7 +63,7 @@ export function detectLanguage(text: string | null | undefined): CaptionLanguage
   const words = body.match(/\p{L}+/gu) ?? [];
   if (words.length < 3) return null;
   const score: Record<CaptionLanguage, number> = { it: 0, en: 0, ro: 0 };
-  for (const w of words) for (const lang of ["it", "en", "ro"] as const) if (WORDS[lang].has(w)) score[lang]++;
+  for (const w of words) for (const lang of ["it", "en", "ro"] as const) if (WORDS[lang].has(w)) score[lang] += HEADINGS[lang].has(w) ? 3 : 1;
   // A Romanian letter is strong evidence; counted once per word that has it, at most 5.
   score.ro += Math.min(5, words.filter((w) => RO_LETTER.test(w)).length);
   const ranked = (Object.entries(score) as [CaptionLanguage, number][]).sort((a, b) => b[1] - a[1]);
@@ -132,9 +139,10 @@ const TO_TASTE: Record<"en" | "ro", RegExp> = {
 /** «Bucăți»: a count with no unit («2 buc ouă» is two eggs). */
 const PIECES_RO = /^(?:buc(?:ăți|ati|ată|ata)?\.?)\s+/iu;
 
-function formatGrams(n: number): string {
-  // Whole grams: the rounding is under half a gram, and the original stays in brackets.
-  return String(Math.max(1, Math.round(n)));
+/** Whole grams (or ml): the rounding is under half a unit, and the original stays in brackets. null under half a gram. */
+function formatGrams(n: number): string | null {
+  const r = Math.round(n);
+  return r >= 1 ? String(r) : null;
 }
 
 function amount(q: string): number | null {
@@ -184,12 +192,23 @@ export function localizeIngredientLine(line: string, language: CaptionLanguage |
     if (n === null) return s;
     rest = rest.slice(m[0].length).replace(OF[language], "");
     const written = `${qty.replace(/\s+/g, " ")} ${w.written}`;
-    if (Number.isNaN(w.grams)) {
-      const ml = (x: number) => formatGrams(x * FL_OZ_ML);
-      return `${ml(n)}${n2 !== null ? `-${ml(n2)}` : ""} ml ${rest} (${written})`.replace(/\s+/g, " ").trim();
+    const factor = Number.isNaN(w.grams) ? FL_OZ_ML : w.grams;
+    // «1 lb 4 oz ground beef»: one amount, both parts converted.
+    let extra = 0;
+    let extraWritten = "";
+    if (w.written === "lb" && n2 === null) {
+      const oz = /^(\d+(?:[.,]\d+)?)\s*(?:oz|ounces?)\.?(?![\p{L}])\s*/iu.exec(rest);
+      if (oz) {
+        extra = Number(oz[1]!.replace(",", ".")) * 28.349523125;
+        extraWritten = ` ${oz[1]} oz`;
+        rest = rest.slice(oz[0].length).replace(OF[language], "");
+      }
     }
-    const g = (x: number) => formatGrams(x * w.grams);
-    return `${g(n)}${n2 !== null ? `-${g(n2)}` : ""} g ${rest} (${written})`.replace(/\s+/g, " ").trim();
+    const a = formatGrams(n * factor + extra);
+    const b = n2 !== null ? formatGrams(n2 * factor) : null;
+    // Under half a gram there is nothing honest to write: the line stays as it was.
+    if (a === null || (n2 !== null && b === null) || !rest) return s;
+    return `${a}${b !== null ? `-${b}` : ""} ${Number.isNaN(w.grams) ? "ml" : "g"} ${rest} (${written}${extraWritten})`.replace(/\s+/g, " ").trim();
   }
   for (const u of KITCHEN[language]) {
     const m = new RegExp(String.raw`^(?:${u.re})\.?(?![\p{L}])\s*`, "iu").exec(rest);

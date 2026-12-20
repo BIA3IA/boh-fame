@@ -1,5 +1,5 @@
 import type { CommitDraftResponse, ImportItem, RecipeDraft, RecipeInput } from "@boh/contracts";
-import { captionLines } from "@boh/domain";
+import { captionLines, detectLanguage, localizeIngredientLine } from "@boh/domain";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Play } from "lucide-react";
 import { type MutableRefObject, useRef, useState } from "react";
@@ -95,35 +95,41 @@ function VideoCard({ d, video, control }: { d: RecipeDraft; video: NonNullable<R
 
 /**
  * The whole caption, open, and two ways to bring it into the form when the
- * reading missed something (docs/decisions.md, «Didascalie in altre lingue»):
- * its lines are added after what the form has, never replacing it, and the
- * person removes what does not belong.
+ * reading missed something (docs/decisions.md, «Didascalie TikTok»): its lines
+ * are added after what the form has, never replacing it, and the person removes
+ * what does not belong. Into the ingredients, English and Romanian units become
+ * the app's own (as the reading does), so «2 tbsp» is not read as 2 pieces.
+ * Each copy happens once: a second tap would only duplicate the lines.
  */
 function CaptionBox({ caption, control }: { caption: string; control: MutableRefObject<RecipeFormControl | null> }) {
-  const [copied, setCopied] = useState<"ingredienti" | "passaggi" | null>(null);
+  type Where = "ingredienti" | "passaggi";
+  const [copied, setCopied] = useState<Where[]>([]);
   const lines = captionLines(caption);
-  const copy = (where: "ingredienti" | "passaggi") => {
-    if (where === "ingredienti") control.current?.appendIngredients(lines);
-    else control.current?.appendSteps(lines);
-    setCopied(where);
+  const copy = (where: Where) => {
+    if (where === "ingredienti") {
+      const language = detectLanguage(caption);
+      control.current?.appendIngredients(lines.map((l) => localizeIngredientLine(l, language)));
+    } else control.current?.appendSteps(lines);
+    setCopied((c) => [...c, where]);
   };
+  const last = copied.at(-1);
   return (
     <details className={styles.caption} open>
       <summary>Didascalia del video</summary>
       <p className={styles.captionText}>{caption}</p>
       {lines.length ? (
         <div className={styles.captionActions}>
-          <Button type="button" variant="secondary" onClick={() => copy("ingredienti")}>
+          <Button type="button" variant="secondary" disabled={copied.includes("ingredienti")} onClick={() => copy("ingredienti")}>
             Copia negli ingredienti
           </Button>
-          <Button type="button" variant="secondary" onClick={() => copy("passaggi")}>
+          <Button type="button" variant="secondary" disabled={copied.includes("passaggi")} onClick={() => copy("passaggi")}>
             Copia nei passaggi
           </Button>
         </div>
       ) : null}
       <p className={f.hint} role="status">
-        {copied
-          ? `Didascalia aggiunta in fondo ${copied === "ingredienti" ? "agli ingredienti" : "ai passaggi"}: togli le righe che non servono.`
+        {last
+          ? `Didascalia aggiunta in fondo ${last === "ingredienti" ? "agli ingredienti" : "ai passaggi"}: togli le righe che non servono.`
           : lines.length
             ? "Se nel modulo manca qualcosa, copia la didascalia dove serve e togli le righe in più."
             : ""}
