@@ -145,7 +145,8 @@ condivisa» (`condivisione.md` §4), e la voce esce dalla spesa con quella riga 
   pasto è **aperto**: data da oggi in avanti, non cucinato, non saltato. Un pasto chiuso non cambia
   più: chi entra o esce dalla casa dopo non riscrive le persone di una cena già mangiata (§6).
 - Nel **personale** di default sono le persone che usi di solito (quelle del contesto della
-  ricerca, spec §4.2), e si cambiano a mano.
+  ricerca, spec §4.2), e si cambiano a mano. La pagina le manda; se una richiesta arriva senza, il
+  server usa la resa della ricetta quando è in persone, altrimenti 2.
 - Una ricetta con la resa non in persone (pezzi, teglie) resta con l'avviso «La resa non è in
   persone: dosi originali», come oggi (consigli §4).
 
@@ -770,7 +771,8 @@ precedente funziona, `docs/deploy.md`), i suoi test, la voce in `docs/decisions.
 scostamenti dal documento e la tabella del `README.md` aggiornata. Il numero di migrazione si prende
 al momento, dopo quelle già in `main` (oggi l'ultima è la `0017`).
 
-1. **Il calendario personale.** Migrazione `calendars` e `meals` (tipi nuovi `meal_slot`,
+1. **Il calendario personale.** **Fatto** (migrazione `0018_calendar-personal`, `decisions.md`,
+   «Calendario, passo 1»). Migrazione `calendars` e `meals` (tipi nuovi `meal_slot`,
    `meal_kind`), voci ricetta e libere, persone, nota, spostare, scambiare, copiare, eliminare con
    «Annulla». La migrazione crea un calendario per ogni account e ogni casa che esistono (si può
    ripetere senza effetti); da lì in poi nascono con l'account e con la casa. Contratti in
@@ -986,9 +988,12 @@ Tipi nuovi, quindi niente `ALTER TYPE … ADD VALUE` (`condivisione.md` §9.1).
 | created_at, updated_at | timestamptz | |
 
 Vincoli: `CHECK (num_nonnulls(owner_principal_id, house_id) = 1)`; unico parziale su
-`owner_principal_id` e su `house_id`. Nasce con l'account e con la casa (`INSERT … ON CONFLICT DO
-NOTHING`, nella stessa transazione); la migrazione del passo 1 lo crea per quelli che esistono. Un
-ospite che diventa account riceve il suo nella fusione (`mergePrincipalInto`), se non ce l'ha già.
+`owner_principal_id` e su `house_id`. Nasce con l'account e con la casa: due trigger del database
+(`principals_calendar`, su un principal che è o diventa `account`, e `houses_calendar`) fanno `INSERT …
+ON CONFLICT DO NOTHING` nella stessa transazione della riga; la migrazione del passo 1 lo crea per
+quelli che esistono, e si può ripetere senza effetti (`decisions.md`, «Calendario, passo 1»). Un
+ospite che diventa account riceve il suo dal trigger; nella fusione (`mergePrincipalInto`) l'account
+tiene il suo.
 
 **`meals`** (passo 1, colonne del passo 7 e 9 dopo)
 
@@ -1112,8 +1117,8 @@ Tutte sotto `/api/v1`. Le creazioni chiedono `Idempotency-Key`; le modifiche `ex
 | `POST /calendars/:id/meals` | Nuova voce |
 | `PATCH /meals/:id` | Giorno, posto, posizione, ricetta, persone, «segui la tavola», testo, nota; per gli avanzi anche il pasto d'origine, o `kind: "free"` per farne una voce libera |
 | `POST /meals/swap` | Scambia due voci dello stesso calendario: `{ first: {id, expectedVersion}, second: {…} }` |
-| `POST /meals/:id/copy` | Copia in un giorno e posto |
-| `DELETE /meals/:id` | Elimina (con `expectedVersion`), 204; `POST /meals/:id/restore` per «Annulla», entro 10 minuti, con i controlli di un'aggiunta |
+| `POST /meals/:id/copy` | Copia in un giorno e posto; una ricetta che non si vede più: 422 |
+| `DELETE /meals/:id?expectedVersion=` | Elimina (la versione nella query), 204; `POST /meals/:id/restore` per «Annulla», entro 10 minuti (dopo: 410 `GONE`), con i controlli di un'aggiunta |
 | `PUT /meals/:id/table/:memberId` | `{ present: boolean }`; `me` per sé |
 | `POST /meals/:id/guests`, `DELETE /meals/:id/guests/:guestId` | Ospiti a tavola |
 | `POST /meals/:id/skip`, `DELETE /meals/:id/skip` | Saltato; non più saltato |
@@ -1158,7 +1163,9 @@ La lista risponde come oggi, più `calendarChanges` (le righe del §8.3) quando 
 
 ### A.5 Contratti (`packages/contracts/src/calendar.ts`)
 
-Schizzo, da completare nel passo 1:
+Schizzo. Il file vero è `packages/contracts/src/calendar.ts`: il passo 1 ci ha messo solo i campi che
+riempie (`Meal` senza tavola, avanzi, cucinato, liste e commenti; `MealCreate` senza avanzi), e ogni
+passo dopo aggiunge i suoi (`decisions.md`, «Calendario, passo 1»).
 
 ~~~ts
 export const MealSlot = z.enum(["breakfast", "lunch", "snack", "dinner", "dessert"]);

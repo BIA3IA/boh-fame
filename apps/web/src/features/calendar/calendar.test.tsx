@@ -1,0 +1,295 @@
+import type { CalendarDays, Meal } from "@boh/contracts";
+import { addDays, daysFrom, mondayOf, zonedDate } from "@boh/domain";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { routes } from "../../app/router.tsx";
+import { apiError, json, renderRoutes, stubApi } from "../../test-utils.tsx";
+
+const CAL = "11111111-1111-4111-8111-111111111111";
+const RECIPE = "22222222-2222-4222-8222-222222222222";
+const NOW = "2026-12-19T10:00:00.000Z";
+const LAZY = { timeout: 8000 };
+
+const meta = { name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: true, name: "PocketID" } };
+const me = (kind: "account" | "guest" = "account") => ({
+  principalId: "99999999-9999-4999-8999-999999999999",
+  kind,
+  expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+  account: kind === "account" ? { provider: "pocketid", email: null } : null,
+  preferences: { locale: "it-IT", theme: "system", version: 0 },
+});
+
+const today = zonedDate(new Date());
+const monday = mondayOf(today);
+
+const meal = (id: string, over: Partial<Meal> = {}): Meal => ({
+  id,
+  calendarId: CAL,
+  date: monday,
+  slot: "dinner",
+  position: 0,
+  kind: "recipe",
+  title: "Carbonara",
+  recipe: { id: RECIPE, available: true, slug: "carbonara", yieldInServings: true },
+  servings: 2,
+  followTable: false,
+  note: null,
+  readOnly: false,
+  houseName: null,
+  version: 0,
+  createdAt: NOW,
+  updatedAt: NOW,
+  ...over,
+});
+
+function daysFor(url: string, meals: Meal[]): CalendarDays {
+  const q = new URL(url, "http://x").searchParams;
+  const from = q.get("from")!;
+  const to = q.get("to")!;
+  return {
+    calendar: { id: CAL, owner: { kind: "me" }, settings: { pinnedSlots: [], weekdayMaxMinutes: null }, version: 0 },
+    from,
+    to,
+    today,
+    writableFrom: addDays(today, -14),
+    writableTo: addDays(today, 180),
+    days: daysFrom(from, to).map((date) => ({ date, meals: meals.filter((m) => m.date === date) })),
+  };
+}
+
+function renderCalendar(meals: Meal[] = [], handlers: Record<string, Parameters<typeof stubApi>[0][string]> = {}, kind: "account" | "guest" = "account") {
+  let current = meals;
+  const fetchMock = stubApi({
+    "GET /meta": () => json(meta),
+    "GET /me": () => json(me(kind)),
+    "GET /calendars": () => json({ items: [{ id: CAL, owner: { kind: "me" }, settings: { pinnedSlots: [], weekdayMaxMinutes: null }, version: 0 }] }),
+    [`GET /calendars/${CAL}/days`]: (_init, url) => json(daysFor(url, current)),
+    "GET /recipes": () => json({ items: [{ id: RECIPE, slug: "carbonara", title: "Carbonara", isOwn: false }], nextCursor: null }),
+    ...handlers,
+  });
+  const utils = renderRoutes(routes, "/calendario");
+  return { ...utils, fetchMock, setMeals: (m: Meal[]) => (current = m) };
+}
+
+const callsTo = (fetchMock: ReturnType<typeof stubApi>, method: string, path: string) =>
+  fetchMock.mock.calls.filter(([url, init]) => (init?.method ?? "GET") === method && String(url).replace(/\?.*$/, "") === `/api/v1${path}`);
+
+/** Phone (the default here) or desktop: jsdom answers media queries for a 1024 px window. */
+function screenWidth(wide: boolean) {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: wide && query.includes("min-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  screenWidth(false);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("«Boh, calendario»", { timeout: 20_000 }, () => {
+  it("asks a guest to sign in instead of reading a calendar", async () => {
+    const { fetchMock } = renderCalendar([], {}, "guest");
+    expect(await screen.findByText("Il calendario è per chi ha un account", undefined, LAZY)).toBeInTheDocument();
+    expect(callsTo(fetchMock, "GET", "/calendars")).toHaveLength(0);
+  });
+
+  it("shows this week day by day, lunch and dinner always, and the meals with their people", async () => {
+    renderCalendar([meal("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", { note: "con l'insalata" }), meal("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", { date: addDays(monday, 2), slot: "dessert", kind: "free", title: "panettone", recipe: null, servings: null })]);
+    expect(await screen.findByRole("heading", { level: 1, name: "Boh, calendario" }, LAZY)).toBeInTheDocument();
+    const days = await screen.findAllByRole("region");
+    expect(days).toHaveLength(7);
+    const first = days[0]!;
+    expect(within(first).getByText("Pranzo")).toBeInTheDocument();
+    expect(within(first).getByText("Cena")).toBeInTheDocument();
+    expect(within(first).getByRole("button", { name: "Carbonara, 2 persone, ha una nota" })).toHaveTextContent("2 persone");
+    // A place used this week shows in every day; the others wait behind «Altri posti».
+    expect(within(first).getByText("Dolce")).toBeInTheDocument();
+    expect(within(first).queryByText("Colazione")).toBeNull();
+    expect(within(days[2]!).getByRole("button", { name: "panettone, non nella spesa" })).toHaveTextContent("Non nella spesa");
+    // No Unicode arrows on the week buttons.
+    for (const name of ["Settimana prima", "Settimana dopo"]) expect(screen.getByRole("button", { name }).textContent).not.toMatch(/[←→]/);
+  });
+
+  it("adds a free meal with a key, and closes the panel", async () => {
+    const user = userEvent.setup();
+    const bodies: unknown[] = [];
+    const keys: Array<string | null> = [];
+    const { setMeals } = renderCalendar([], {
+      [`POST /calendars/${CAL}/meals`]: (init) => {
+        const body = JSON.parse(String(init?.body)) as { date: string; slot: "lunch"; text: string };
+        bodies.push(body);
+        keys.push(new Headers(init?.headers).get("idempotency-key"));
+        const created = meal("cccccccc-cccc-4ccc-8ccc-cccccccccccc", { date: body.date, slot: body.slot, kind: "free", title: body.text, recipe: null, servings: null });
+        setMeals([created]);
+        return json(created, 201);
+      },
+    });
+    const first = (await screen.findAllByRole("region", undefined, LAZY))[0]!;
+    await user.click(within(first).getAllByRole("button", { name: /^Aggiungi pranzo/ })[0]!);
+    const panel = await screen.findByRole("dialog", { name: /^Aggiungi a pranzo/ });
+    await user.type(within(panel).getByLabelText("Cosa mangiate"), "pizza fuori");
+    await user.click(within(panel).getByRole("button", { name: "Aggiungi" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(bodies).toEqual([{ date: monday, slot: "lunch", kind: "free", text: "pizza fuori" }]);
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await within(first).findByRole("button", { name: /pizza fuori/ })).toBeInTheDocument();
+  });
+
+  it("puts a recipe with the people of the search context", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("bohfame.context", JSON.stringify({ people: 4 }));
+    const bodies: unknown[] = [];
+    renderCalendar([], {
+      [`POST /calendars/${CAL}/meals`]: (init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return json(meal("dddddddd-dddd-4ddd-8ddd-dddddddddddd", { servings: 4 }), 201);
+      },
+    });
+    const first = (await screen.findAllByRole("region", undefined, LAZY))[0]!;
+    await user.click(within(first).getByRole("button", { name: /^Aggiungi cena/ }));
+    const panel = await screen.findByRole("dialog");
+    await user.click(await within(panel).findByRole("button", { name: "Carbonara" }));
+    expect(within(panel).getByLabelText("Persone")).toHaveValue("4");
+    await user.click(within(panel).getByRole("button", { name: "Metti in calendario" }));
+    await waitFor(() => expect(bodies).toEqual([{ date: monday, slot: "dinner", kind: "recipe", recipeId: RECIPE, servings: 4 }]));
+  });
+
+  it("saves people and note with the meal's version, and says so when someone changed it first", async () => {
+    const user = userEvent.setup();
+    const bodies: unknown[] = [];
+    const id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    renderCalendar([meal(id, { version: 3 })], {
+      [`PATCH /meals/${id}`]: (init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return bodies.length === 1 ? json(meal(id, { version: 4, servings: 3, note: "doppia dose" })) : apiError(409, "VERSION_CONFLICT", "Questo pasto è appena cambiato.");
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: /Carbonara/ }, LAZY));
+    const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
+    expect(within(panel).getByRole("link", { name: "Apri la ricetta" })).toHaveAttribute("href", `/ricette/${RECIPE}/carbonara`);
+    await user.click(within(panel).getByRole("button", { name: "Persone: più" }));
+    await user.type(within(panel).getByLabelText("Nota"), "doppia dose");
+    await user.click(within(panel).getByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(bodies[0]).toEqual({ expectedVersion: 3, servings: 3, note: "doppia dose" }));
+    expect(await within(panel).findByRole("status")).toHaveTextContent("Salvato.");
+
+    await user.click(within(panel).getByRole("button", { name: "Persone: più" }));
+    await user.click(within(panel).getByRole("button", { name: "Salva" }));
+    expect(await within(panel).findByRole("alert")).toHaveTextContent("appena cambiato");
+  });
+
+  it("deletes with «Annulla», which brings the meal back", async () => {
+    const user = userEvent.setup();
+    const id = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    const carbonara = meal(id, { version: 1 });
+    const { fetchMock, setMeals } = renderCalendar([carbonara], {
+      [`DELETE /meals/${id}`]: () => {
+        setMeals([]);
+        return new Response(null, { status: 204 });
+      },
+      [`POST /meals/${id}/restore`]: () => {
+        setMeals([{ ...carbonara, version: 3 }]);
+        return json({ ...carbonara, version: 3 });
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: /Carbonara/ }, LAZY));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Elimina" }));
+    expect(String(callsTo(fetchMock, "DELETE", `/meals/${id}`)[0]![0])).toContain("expectedVersion=1");
+    expect(await screen.findByText("Hai eliminato «Carbonara».")).toBeInTheDocument();
+    // The button that had focus is gone: focus goes to «Annulla», which lasts 10 seconds.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Annulla" })).toHaveFocus());
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Carbonara/ })).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Annulla" }));
+    expect(await screen.findByRole("button", { name: /^Carbonara/ })).toBeInTheDocument();
+    expect(callsTo(fetchMock, "POST", `/meals/${id}/restore`)).toHaveLength(1);
+  });
+
+  it("reorders a place with «Prima», keeping a note that is being typed", async () => {
+    const user = userEvent.setup();
+    const first = meal("cccccccc-0000-4000-8000-000000000001", { title: "Gricia", version: 1 });
+    const second = meal("cccccccc-0000-4000-8000-000000000002", { position: 1, version: 4 });
+    const bodies: unknown[] = [];
+    const { setMeals } = renderCalendar([first, second], {
+      [`PATCH /meals/${second.id}`]: (init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        setMeals([{ ...first, position: 1 }, { ...second, position: 0, version: 5 }]);
+        return json({ ...second, position: 0, version: 5 });
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: /^Carbonara/ }, LAZY));
+    const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
+    expect(within(panel).getByRole("button", { name: "Dopo" })).toBeDisabled();
+    await user.type(within(panel).getByLabelText("Nota"), "scongela");
+    await user.click(within(panel).getByRole("button", { name: "Prima" }));
+    await waitFor(() => expect(bodies).toEqual([{ expectedVersion: 4, position: 0 }]));
+    expect(await within(panel).findByRole("status")).toHaveTextContent("Spostato prima.");
+    await waitFor(() => expect(within(panel).getByRole("button", { name: "Prima" })).toBeDisabled());
+    expect(within(panel).getByLabelText("Nota")).toHaveValue("scongela");
+  });
+
+  it("closes the panel when its meal leaves the week, and says so on the page", async () => {
+    screenWidth(true);
+    const user = userEvent.setup();
+    const id = "dddddddd-0000-4000-8000-000000000001";
+    const { setMeals } = renderCalendar([meal(id)], {
+      [`PATCH /meals/${id}`]: () => {
+        // Moved to another week meanwhile (another tab): the week on screen no longer has it.
+        setMeals([]);
+        return json(meal(id, { version: 1, servings: 3 }));
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: /^Carbonara/ }, LAZY));
+    const panel = await screen.findByRole("complementary", { name: /^Cena,/ });
+    await user.click(within(panel).getByRole("button", { name: "Persone: più" }));
+    await user.click(within(panel).getByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(screen.queryByRole("complementary")).toBeNull());
+    expect(screen.getByRole("status")).toHaveTextContent("Salvato.");
+    expect(screen.getByRole("heading", { level: 2, name: /–/ })).toHaveFocus();
+  });
+
+  it("swaps two meals: «Scambia con…», then the other one", async () => {
+    const user = userEvent.setup();
+    const a = meal("aaaaaaaa-0000-4000-8000-000000000001", { version: 2 });
+    const b = meal("aaaaaaaa-0000-4000-8000-000000000002", { date: addDays(monday, 1), slot: "lunch", title: "Gricia", version: 5 });
+    const bodies: unknown[] = [];
+    renderCalendar([a, b], {
+      "POST /meals/swap": (init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return json({ first: a, second: b });
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: /Carbonara/ }, LAZY));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Scambia con…" }));
+    expect(screen.getByText("Scegli il pasto da scambiare con «Carbonara».")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Gricia/ }));
+    await waitFor(() => expect(bodies).toEqual([{ first: { id: a.id, expectedVersion: 2 }, second: { id: b.id, expectedVersion: 5 } }]));
+    expect(await screen.findByText(/si sono scambiati di posto/)).toBeInTheDocument();
+  });
+
+  it("shows a grid on desktop, with the meal in a panel beside it", async () => {
+    screenWidth(true);
+    const user = userEvent.setup();
+    renderCalendar([meal("abababab-abab-4bab-8bab-abababababab")]);
+    const grid = await screen.findByRole("table", { name: "Pasti della settimana" }, LAZY);
+    expect(within(grid).getAllByRole("columnheader")).toHaveLength(8);
+    expect(within(grid).getAllByRole("rowheader").map((h) => h.textContent)).toEqual(["Pranzo", "Cena"]);
+    await user.click(within(grid).getByRole("button", { name: /Carbonara/ }));
+    const panel = await screen.findByRole("complementary", { name: /^Cena,/ });
+    expect(within(panel).getByRole("button", { name: "Sposta" })).toBeInTheDocument();
+    expect(within(grid).getByRole("button", { name: /Carbonara/ })).toHaveAttribute("aria-pressed", "true");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("complementary", { name: /^Cena,/ })).toBeNull());
+    expect(within(grid).getByRole("button", { name: /Carbonara/ })).toHaveFocus();
+  });
+
+  it("moves to the next week through the address", async () => {
+    const user = userEvent.setup();
+    const { router, fetchMock } = renderCalendar();
+    await user.click(await screen.findByRole("button", { name: "Settimana dopo" }, LAZY));
+    await waitFor(() => expect(router.state.location.search).toBe(`?settimana=${addDays(monday, 7)}`));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes(`from=${addDays(monday, 7)}`))).toBe(true));
+    await user.click(screen.getByRole("button", { name: "Torna a questa settimana" }));
+    await waitFor(() => expect(router.state.location.search).toBe(""));
+  });
+});
