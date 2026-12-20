@@ -62,7 +62,7 @@ function ListsPageContent() {
                 </p>
                 <div className={styles.progressRow}>
                   <span className={styles.progress} aria-hidden="true">
-                    <span style={{ width: `${pct}%` }} />
+                    <span style={{ transform: `scaleX(${pct / 100})` }} />
                   </span>
                   <span className={styles.progressText}>
                     {done ? "Tutto preso" : `${l.checkedCount} di ${l.itemCount} presi`}

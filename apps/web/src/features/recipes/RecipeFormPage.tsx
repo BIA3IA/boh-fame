@@ -12,7 +12,7 @@ import {
   type RecipeInput,
 } from "@boh/contracts";
 import { deriveTotalMinutes, formatQuantityIt, ingredientsToText, parseIngredientsText, parseStepsText, parseYield, stepsToText } from "@boh/domain";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type MutableRefObject, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
@@ -140,11 +140,28 @@ function Preview({ state, setPicks }: { state: FormState; setPicks: (p: Record<s
     queryFn: ({ signal }) => api<IngredientResolveResponse>("/ingredients/resolve", { method: "POST", body: { names }, signal }),
     enabled: names.length > 0,
     staleTime: 5 * 60_000,
+    // While a new answer comes, the old one stays: no cells turning to «…», no rows jumping.
+    placeholderData: keepPreviousData,
   });
-  const byName = new Map<string, IngredientResolution>((resolved.data?.items ?? []).map((r) => [key(r.name), r]));
+  // Every name read so far keeps its last answer, so a line already resolved (and an open
+  // «Quale … intendi?») stays put while lines typed after it are being resolved.
+  const known = useRef(new Map<string, IngredientResolution>());
+  for (const r of resolved.data?.items ?? []) known.current.set(key(r.name), r);
+  const byName = known.current;
   if (lines.length === 0) return null;
+  // Counted only once every line on screen has its answer (the names are debounced).
+  const settled = resolved.isSuccess && !resolved.isPlaceholderData && !resolved.isFetching && lines.every((l) => byName.has(key(l.name)));
+  // Ambiguous without a choice, or not recognised.
+  const toCheck = lines.filter((l) => {
+    const r = byName.get(key(l.name));
+    return r !== undefined && !state.picks[key(l.name)] && (r.candidates.length > 1 || !r.ingredient);
+  }).length;
   return (
-    <div className={styles.preview} aria-live="polite">
+    <div className={styles.preview}>
+      {/* One short line for screen readers, not the whole table on every change. */}
+      <p className="visually-hidden" role="status">
+        {`${lines.length === 1 ? "1 riga letta" : `${lines.length} righe lette`}${settled && toCheck > 0 ? `, ${toCheck} da controllare` : ""}`}
+      </p>
       <p className={f.label}>Come l'abbiamo letto</p>
       <table className={styles.table}>
         <thead>
@@ -354,7 +371,7 @@ export function RecipeForm({
         <label htmlFor={ids.yieldId} className={f.label}>
           Dosi per
         </label>
-        <input id={ids.yieldId} className={f.input} placeholder="4 persone, 12 biscotti, 1 kg…" value={state.yieldText} maxLength={60} onChange={(e) => set("yieldText", e.target.value)} />
+        <input id={ids.yieldId} className={`${f.input} ${styles.yieldInput}`} placeholder="4 persone, 12 biscotti, 1 kg…" value={state.yieldText} maxLength={60} onChange={(e) => set("yieldText", e.target.value)} />
         <p className={f.hint}>
           {parsedYield.kind === "servings" && parsedYield.value
             ? `Letto come ${parsedYield.value} persone: potrai ridimensionare le dosi.`
@@ -563,10 +580,10 @@ function NewRecipePageContent() {
   // «Scrivila tu» from a report row: the title found on the page, if any.
   const title = (params.get("titolo") ?? "").trim().slice(0, 160);
   return (
-    <>
+    <div className={styles.formPage}>
       <PageHeader title="Nuova ricetta" lead="Inserisci una tua ricetta. È privata finché non decidi di renderla pubblica." />
       {bookmarkId && UUID.test(bookmarkId) ? <FromBookmark id={bookmarkId} /> : <OwnRecipeForm initial={{ ...EMPTY, title }} />}
-    </>
+    </div>
   );
 }
 
@@ -580,10 +597,10 @@ function EditRecipePageContent() {
   }
   if (!recipe.data.capabilities.canEdit) return <NotFoundPage />;
   return (
-    <>
+    <div className={styles.formPage}>
       <PageHeader title={`Modifica: ${recipe.data.title}`} lead="Salvando crei una nuova versione; quella attuale resta consultabile." />
       <OwnRecipeForm key={recipe.data.currentVersion.id} initial={fromDetail(recipe.data)} existing={recipe.data} />
-    </>
+    </div>
   );
 }
 

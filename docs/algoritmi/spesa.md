@@ -84,8 +84,8 @@ Il documento parte da `main` (`ddc2f5a`). Molto del lavoro esiste già.
   pasto. **Lo prendiamo**;
 - due righe si uniscono se hanno lo stesso alimento, unità convertibili e non sono spuntate. **Lo
   prendiamo**, con le famiglie di `alimenti.md` (§3.2 di quel documento);
-- le etichette fanno da reparto. Da noi il reparto c'è già: oggi è una mappa nel codice
-  (`lists/departments.ts`), e `alimenti.md` §7.3 lo porta sull'alimento;
+- le etichette fanno da reparto. Da noi il reparto c'è già: è sull'alimento, scritto dal seed
+  (`alimenti.md` §7.3, passo 3 del §10), con la vecchia mappa del codice come riserva;
 - Mealie non ha prezzi. Quello che segue (prodotti, costi, negozi) è tutto nostro.
 
 ## 3. Dai pasti ai fabbisogni

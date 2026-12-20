@@ -1,6 +1,6 @@
 import { ALLERGEN_LABELS, type Allergen } from "@boh/contracts";
 import { allergensInName, nameMentions } from "../dietary/allergens.ts";
-import { departmentOf } from "../lists/departments.ts";
+import { mapDepartmentOf } from "../lists/departments.ts";
 
 /**
  * Hard constraints of a room (spec §9.7, §14.2): the union of what every
@@ -59,7 +59,9 @@ const NOT_VEGAN: readonly Allergen[] = [...NOT_VEGETARIAN, "uova", "latte"];
 export function violatesDiet(ingredientKey: string | null, diet: Diet, allergens: ReadonlyArray<Allergen> = []): boolean {
   if (allergens.some((a) => (diet === "vegano" ? NOT_VEGAN : NOT_VEGETARIAN).includes(a))) return true;
   if (!ingredientKey) return false;
-  const dept = departmentOf(ingredientKey);
+  // The frozen map, not the database department: where a shop shelves something must not decide a
+  // diet (alimenti.md §7.6). It goes when the reviewed vegetarian and vegan fields replace it.
+  const dept = mapDepartmentOf(ingredientKey);
   if (dept === "carne_pesce") return true;
   if (diet === "vegano") {
     if (ingredientKey === "miele") return true;

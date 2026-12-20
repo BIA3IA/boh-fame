@@ -734,11 +734,11 @@ sa già ignorare un alimento privato e seguire un rimando.
 | 1 | La taglia sulle conversioni, dentro la chiave unica. La chiave vecchia resta fino al passo 7, per il ritorno indietro (`docs/decisions.md`, «Catalogo, passo 1») | `unit_conversions` |
 | 1 | Metodo e versione dell'abbinatore sulle righe; una tabella per le correzioni personali sulle ricette di altri (3.4) | `recipe_ingredients`, nuova |
 | 2 | Il codice **legge** stato, proprietario e rimando (rilascio N) | API, motore |
-| 3 | Reparti dal codice al seed; `departmentOf` legge il database, con la mappa come riserva per un rilascio, poi la mappa sparisce | seed, `lists/departments.ts` |
+| 3 | Reparti dal codice al seed; `departmentOf` legge il database, con la mappa come riserva per un rilascio. La mappa resta per la dieta delle stanze finché non ci sono i campi vegetariano e vegano (7.6): fino ad allora ogni carne o pesce nuovo del seed va aggiunto anche lì (`docs/decisions.md`, «Catalogo, passo 3») | seed, `lists/departments.ts` |
 | 4 | Catalogo delle unità in `packages/domain/src/units.ts`; il lettore lo usa | codice |
 | 5 | Il corpus, con la parte tenuta da parte, prima dell'abbinatore; i numeri di oggi come punto di partenza (`docs/decisions.md`, «Catalogo, passo 5») | test |
 | 6 | L'abbinatore puro in `packages/domain`; `resolve.ts` lo chiama (`docs/decisions.md`, «Catalogo, passo 6») | codice |
-| 7 | Nello stesso rilascio: catalogo da 126 a circa 400 alimenti, famiglie, plurali, conversioni (uova comprese), sinonimi corretti (4.3), e il seed che cancella i sinonimi `seed` tolti dal file (3.5). Si toglie la chiave unica vecchia di `unit_conversions`, senza taglia, rimasta al passo 1 per il ritorno indietro (`docs/decisions.md`, «Catalogo, passo 1») | seed |
+| 7 | Nello stesso rilascio: catalogo da 126 a circa 400 alimenti, famiglie, plurali, conversioni (uova comprese), sinonimi corretti (4.3), e il seed che cancella i sinonimi `seed` tolti dal file (3.5). Si toglie la chiave unica vecchia di `unit_conversions`, senza taglia, rimasta al passo 1 per il ritorno indietro (`docs/decisions.md`, «Catalogo, passo 1»). Se i campi vegetariano e vegano (7.6) non ci sono ancora, le carni e i pesci nuovi entrano anche nella mappa della dieta (passo 3) | seed |
 | 8 | Il job che rilegge le righe (6.8). Prima un giro di prova che conta soltanto | job |
 | 9 | Coda dell'operatrice: nomi non riconosciuti, sinonimi proposti, doppioni, unione. Da qui in poi si **scrivono** alimenti uniti, privati o in attesa (rilascio N+1 o dopo) | API, web |
 

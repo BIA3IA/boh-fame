@@ -713,7 +713,7 @@ La aggiunge la PR dell'adapter, con la sezione nuova «Prodotti»:
 ### G. Test, solo con codici sintetici
 
 **Codici sintetici**: prefisso **952**, che GS1 riserva agli esempi (guida di stile, §2.18), con la
-cifra di controllo giusta, per esempio `9520000000010` (generati da un helper nei test, non scritti a
+cifra di controllo giusta, per esempio `9520000000011` (generati da un helper nei test, non scritti a
 mano). Per i codici del negozio: prefisso `2`, come le fixture Esselunga della PR #48. Nessun codice
 di un prodotto vero nei test, nelle fixture o nel seed; le associazioni delle catene restano quelle
 già nei file rivisti.

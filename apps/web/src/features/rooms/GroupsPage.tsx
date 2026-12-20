@@ -174,7 +174,11 @@ function JoinByCode() {
             value={text}
             autoComplete="off"
             spellCheck={false}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              // The error was about the old text: typing makes it stale.
+              setError(null);
+            }}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? `${id}-error` : undefined}
           />
@@ -184,7 +188,7 @@ function JoinByCode() {
         </Button>
       </form>
       {error ? (
-        <p id={`${id}-error`} className={f.error}>
+        <p id={`${id}-error`} className={f.error} role="alert">
           {error}
         </p>
       ) : null}

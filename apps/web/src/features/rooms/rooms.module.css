@@ -108,13 +108,14 @@
 
 .iconButton {
   flex: none;
+  display: inline-grid;
+  place-items: center;
   width: var(--tap);
   height: var(--tap);
   border-radius: 50%;
   border: 1px solid transparent;
   background: none;
   color: var(--text-muted);
-  font-size: 1.25rem;
   cursor: pointer;
 }
 
@@ -162,6 +163,13 @@
   display: grid;
   gap: var(--space-2);
   min-width: 0;
+}
+
+/* No browser padding: legends line up with the fields under them. */
+.modeFieldset > legend,
+.plainFieldset > legend,
+.constraints > legend {
+  padding: 0;
 }
 
 .modeGrid {
@@ -674,14 +682,27 @@
   display: none;
 }
 
-.settings > summary .panelTitle::after {
-  content: " ▾";
-  color: var(--text-muted);
-  font-size: 0.875rem;
+.settings > summary .panelTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
-.settings[open] > summary .panelTitle::after {
-  content: " ▴";
+.summaryChevron {
+  color: var(--text-muted);
+  transition-property: transform;
+  transition-duration: var(--dur-fast);
+}
+
+.settings[open] > summary .summaryChevron {
+  transform: rotate(180deg);
+}
+
+/* The ↻ in front of a room notice (RoomPage), on the first line of the text. */
+.noticeIcon {
+  vertical-align: -3px;
+  margin-right: var(--space-1);
+  color: var(--accent);
 }
 
 .summaryHint {
@@ -755,12 +776,16 @@
   overflow: hidden;
 }
 
+/* The fill grows with transform, not width (docs/design.md, rule 19); the track's
+   overflow and radius clip its end. */
 .progress > span {
   display: block;
   height: 100%;
-  border-radius: inherit;
   background: var(--accent-fill);
-  transition: width 240ms ease;
+  transform-origin: left;
+  transition-property: transform;
+  transition-duration: var(--dur);
+  transition-timing-function: var(--ease-out);
 }
 
 /* ------------------------------------------------------------------ */

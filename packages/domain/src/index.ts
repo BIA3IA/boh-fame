@@ -29,3 +29,4 @@ export * from "./matching/matcher.ts";
 export * from "./places/geo.ts";
 export * from "./places/chains.ts";
 export * from "./transcript.ts";
+export * from "./barcode/gtin.ts";

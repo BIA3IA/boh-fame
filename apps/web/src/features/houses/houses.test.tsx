@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { writePreference } from "../../lib/preferences.ts";
+import { deferred } from "../../test-utils.tsx";
 
 const PRINCIPAL = "99999999-9999-4999-8999-999999999999";
 const HOUSE = "11111111-1111-4111-8111-111111111111";
@@ -77,7 +78,7 @@ const houseList = {
   totals: { knownCents: null, undeterminedRows: 1, complete: false },
 };
 
-type Routes = Record<string, () => Response>;
+type Routes = Record<string, () => Response | Promise<Response>>;
 
 function renderAt(path: string, extra: Routes = {}) {
   const handlers: Routes = {
@@ -119,6 +120,25 @@ describe("«Casa» page", () => {
     expect(screen.getByRole("switch", { name: "Anche gli altri possono invitare" })).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Elimina la casa" })).toBeInTheDocument();
     expect(screen.getByText(/con il link di Anna/)).toBeInTheDocument();
+  });
+
+  it("the «invitare» switch keeps focus while its change is saved", async () => {
+    const patch = deferred<Response>();
+    renderAt(`/casa/${HOUSE}`, {
+      [`GET /houses/${HOUSE}`]: () => json(house("admin")),
+      [`GET /houses/${HOUSE}/invites`]: () => json({ items: [] }),
+      [`PATCH /houses/${HOUSE}`]: () => patch.promise,
+    });
+    const sw = await screen.findByRole("switch", { name: "Anche gli altri possono invitare" }, { timeout: 3000 });
+    sw.focus();
+    fireEvent.click(sw);
+    await waitFor(() => expect(sw).toHaveAttribute("aria-disabled", "true"));
+    expect(sw).not.toBeDisabled();
+    expect(sw).toHaveFocus();
+    await act(async () => patch.resolve(json({ ...house("admin"), settings: { membersCanInvite: true }, version: 4 })));
+    await waitFor(() => expect(sw).toBeChecked());
+    // Same element, still focused: the panel isn't remounted for the new version.
+    expect(sw).toHaveFocus();
   });
 
   it("a member sees an explanation instead of the controls, and the invites are never asked for", async () => {

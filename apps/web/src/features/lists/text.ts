@@ -37,8 +37,14 @@ export function costText(item: ShoppingItem): string | null {
   return p.costCents !== null ? euro(p.costCents) : `circa ${euro(p.estimatedCostCents)}`;
 }
 
+/**
+ * Rows by department, in shop order. A department this page does not know (a newer server, with
+ * the page not reloaded yet) goes under «Altro» instead of vanishing.
+ */
 export function groupByDepartment(items: ShoppingItem[]) {
-  return DEPARTMENT_ORDER.map((d) => ({ department: d, label: DEPARTMENT_LABELS[d], items: items.filter((i) => i.department === d) })).filter(
+  const known = new Set<string>(DEPARTMENT_ORDER);
+  const departmentOf = (i: ShoppingItem) => (known.has(i.department) ? i.department : "altro");
+  return DEPARTMENT_ORDER.map((d) => ({ department: d, label: DEPARTMENT_LABELS[d], items: items.filter((i) => departmentOf(i) === d) })).filter(
     (g) => g.items.length > 0,
   );
 }

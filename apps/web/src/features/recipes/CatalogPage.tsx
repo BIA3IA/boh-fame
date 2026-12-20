@@ -99,6 +99,9 @@ export function CatalogPage() {
   const filters = useMemo(() => readFilters(params), [params]);
   const [text, setText] = useState(filters.q);
   const q = useDebounced(text.trim(), 300);
+  // The q this box last agreed with. When the URL's q changes for another reason (the
+  // «Boh, tutte le ricette» link, back and forward), the box follows it.
+  const syncedQ = useRef(filters.q);
   const [panelOpen, setPanelOpen] = useState(false);
   const panelId = useId();
   const searchId = useId();
@@ -119,7 +122,20 @@ export function CatalogPage() {
   }, [params, filters, setParams]);
 
   useEffect(() => {
-    if (q !== filters.q) setParams(writeFilters({ ...filters, q }), { replace: true, preventScrollReset: true });
+    if (filters.q === syncedQ.current) return;
+    syncedQ.current = filters.q;
+    setText(filters.q);
+  }, [filters.q]);
+
+  // What you type goes to the URL when the debounced text changes, never otherwise: right after
+  // the URL changed from outside, the debounced value is still the old text.
+  const lastDebounced = useRef(q);
+  useEffect(() => {
+    if (q === lastDebounced.current) return;
+    lastDebounced.current = q;
+    if (q === filters.q) return;
+    syncedQ.current = q;
+    setParams(writeFilters({ ...filters, q }), { replace: true, preventScrollReset: true });
   }, [q, filters, setParams]);
 
   // "Le mie ricette" is an account's: a guest's ?mie=1 shows the public catalog.
@@ -175,7 +191,7 @@ export function CatalogPage() {
             id={searchId}
             className={f.input}
             type="search"
-            placeholder="Cerca: carbonara, ceci, torta…"
+            placeholder="Cerca: carbonara, ceci…"
             value={text}
             maxLength={100}
             onChange={(e) => setText(e.target.value)}
@@ -233,6 +249,14 @@ export function CatalogPage() {
           <h2 id="results-title" ref={resultsRef} tabIndex={-1} className="visually-hidden">
             Risultati
           </h2>
+          {/* One short line for screen readers when the results change, not the whole grid. */}
+          <p className="visually-hidden" role="status">
+            {recipes.isPending || recipes.isPlaceholderData
+              ? ""
+              : recipes.isError
+                ? "Non siamo riusciti a caricare le ricette"
+                : `${items.length === 1 ? "1 ricetta" : `${items.length} ricette`}${recipes.hasNextPage ? ", e ce ne sono altre" : ""}`}
+          </p>
           {recipes.isPending ? (
             <Loading />
           ) : recipes.isError ? (

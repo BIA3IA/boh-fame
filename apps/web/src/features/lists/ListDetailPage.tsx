@@ -1,9 +1,11 @@
 import { type Department, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
@@ -49,7 +51,7 @@ function AddManual({ list }: { list: ShoppingList }) {
   });
   return (
     <form
-      className={styles.addForm}
+      className={`${styles.addForm} ${styles.manualForm}`}
       onSubmit={(e) => {
         e.preventDefault();
         if (name.trim()) add.mutate();
@@ -169,7 +171,7 @@ function ListDetailPageContent() {
       checked={isChecked(i)}
       pending={i.id in queue}
       showRecipes={multi}
-      busy={patchItem.isPending || deleteItem.isPending}
+      busy={deleteItem.isPending && deleteItem.variables?.id === i.id}
       onCheck={(v) => check(i, v)}
       onPatch={(patch) => patchItem.mutateAsync({ item: i, patch })}
       onDelete={i.origin === "manual" || i.state === "not_needed" ? () => deleteItem.mutate(i) : null}
@@ -229,7 +231,7 @@ function ListDetailPageContent() {
             <span className={styles.totalPlus}>/{needed.length}</span>
           </p>
           <span className={styles.progress} role="progressbar" aria-valuemin={0} aria-valuemax={needed.length} aria-valuenow={done} aria-label="Righe prese">
-            <span style={{ width: `${pct}%` }} />
+            <span style={{ transform: `scaleX(${pct / 100})` }} />
           </span>
         </div>
       </section>
@@ -242,7 +244,9 @@ function ListDetailPageContent() {
           Stampa
         </Button>
         <details className={styles.manage}>
-          <summary>Gestisci lista</summary>
+          <summary>
+            Gestisci lista <Icon as={ChevronDown} size={18} className={styles.manageChevron} />
+          </summary>
           <div className={styles.manageActions}>
             <Button
               variant="secondary"
@@ -302,9 +306,9 @@ function ListDetailPageContent() {
           {(patchList.error as Error).message}
         </p>
       ) : null}
-      {checkError || patchItem.isError || deleteItem.isError ? (
+      {checkError || deleteItem.isError ? (
         <p className={f.error} role="alert">
-          {checkError ?? ((patchItem.error ?? deleteItem.error) as Error).message}
+          {checkError ?? (deleteItem.error as Error).message}
         </p>
       ) : null}
 
