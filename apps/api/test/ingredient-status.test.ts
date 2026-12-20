@@ -390,13 +390,13 @@ describe("seed", () => {
       expect(c!.ingredient).toBe(id["zz-bersaglio"]);
 
       const ing = join(dir, "ing.json");
-      writeFileSync(ing, JSON.stringify([{ key: "zz-privato", name: "nome dal seed", dimension: "mass", aliases: [] }]));
+      writeFileSync(ing, JSON.stringify([{ key: "zz-privato", name: "nome dal seed", dimension: "mass", department: "altro", aliases: [] }]));
       await expect(seedIngredients(ctx.db, ing)).rejects.toThrow(/privato/);
       const [p] = await ctx.db.execute<{ name: string }>(sql`select canonical_name as name from ingredients where id = ${id["zz-privato"]}`);
       expect(p!.name).toBe("zzprivato");
 
       // A merged key: its allergens join the target's (never one less), its aliases go to the target.
-      writeFileSync(ing, JSON.stringify([{ key: "zz-unito", name: "nome dal seed", dimension: "mass", aliases: ["zznuovo"], allergens: ["latte"], mayContain: ["soia"] }]));
+      writeFileSync(ing, JSON.stringify([{ key: "zz-unito", name: "nome dal seed", dimension: "mass", department: "latticini_uova", aliases: ["zznuovo"], allergens: ["latte"], mayContain: ["soia"] }]));
       await seedIngredients(ctx.db, ing);
       const [target] = await ctx.db.execute<{ allergens: string; may: string; name: string }>(sql`
         select allergens::text as allergens, may_contain::text as may, canonical_name as name from ingredients where id = ${id["zz-bersaglio"]}`);
