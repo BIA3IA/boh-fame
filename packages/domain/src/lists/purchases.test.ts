@@ -67,4 +67,10 @@ describe("purchasePackaging", () => {
     expect(purchasePackaging(two, { value: "3", unit: "piece" })).toEqual({ packages: null, packageQuantity: null });
     expect(purchasePackaging(item(), { value: "500", unit: "g" })).toEqual({ packages: null, packageQuantity: null });
   });
+
+  it("a package that does not divide evenly still counts whole packages", () => {
+    const three = withPacks(3, { value: "1000", unit: "g" });
+    expect(purchasePackaging(three, { value: "1", unit: "kg" }).packages).toBe(3);
+    expect(purchasePackaging(three, { value: "2000", unit: "g" }).packages).toBe(6);
+  });
 });

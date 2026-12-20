@@ -406,7 +406,8 @@ async function applyPurchase(tx: Tx, id: string, principalId: string, adjustment
     if (absent) {
       await tx
         .update(s.pantryLots)
-        .set({ ...values, ingredientId, productId: null, expiresOn, note: null, version: sql`${s.pantryLots.version} + 1`, updatedAt: sql`now()` })
+        // A new lot in an old row: it starts now, so «earliest first» does not take it for an old one.
+        .set({ ...values, ingredientId, productId: null, expiresOn, note: null, version: sql`${s.pantryLots.version} + 1`, createdAt: sql`now()`, updatedAt: sql`now()` })
         .where(eq(s.pantryLots.id, absent.id));
       record(absent.id, snapshot(absent), after);
     } else {

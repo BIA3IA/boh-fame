@@ -202,6 +202,21 @@ describe("«Aggiungi gli acquisti alla dispensa»", { timeout: 20_000 }, () => {
     expect(sent[0]).toMatchObject({ lines: [{ itemId: UOVA.id, quantity: { value: "300", unit: "g" } }] });
   });
 
+  it("a row to top up proposes only the top-up; zero is not a quantity; an empty row keeps its own unit", async () => {
+    const user = userEvent.setup();
+    setup([{ ...SPAGHETTI, topUp: { value: "200", unit: "g" } }, { ...UOVA, checked: true, content: content("uova", { missing: null, required: { value: "4", unit: "piece" } }) }], () => json({}, 500));
+    await user.click(await screen.findByRole("button", { name: "Aggiungi gli acquisti alla dispensa" }, { timeout: 8000 }));
+    const panel = screen.getByRole("region", { name: "Cosa hai comprato" });
+    expect(within(panel).getByText("da integrare: 200 g")).toBeInTheDocument();
+    const [spaghetti, uova] = within(panel).getAllByLabelText("Quanto ne hai preso") as HTMLInputElement[];
+    expect(spaghetti!.value).toBe("200");
+    expect(uova!.value).toBe("");
+    expect(within(panel).getAllByRole("button", { name: /Unità/ })[1]).toHaveTextContent("pezzi");
+    await user.clear(spaghetti!);
+    await user.type(spaghetti!, "0");
+    expect(within(panel).getByText("Zero no: se non sai quanto, lascia vuoto.")).toBeInTheDocument();
+  });
+
   it("no button when every ingredient row is already in a pantry; who did it is shown in a house list", async () => {
     setup([{ ...SALE, addedToPantry: { at: NOW, by: { name: "Giulia", inHouse: true } } }, TOVAGLIOLI], () => json({}, 500));
     expect(await screen.findByText("messa in dispensa da Giulia", {}, { timeout: 8000 })).toBeInTheDocument();

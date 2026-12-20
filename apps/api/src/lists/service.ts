@@ -390,8 +390,12 @@ export const listContext = (proposal: Proposal, now: Date) => ({
   computedAt: now,
 });
 
+/**
+ * A row already in a pantry was bought, ticked or not (frigo.md §4.1): a recalculation keeps
+ * what was bought and measures any growth from it, as for a tick, instead of rewriting it.
+ */
 export function existingOf(r: ItemRow): ExistingItem {
-  return { id: r.id, origin: r.origin, content: (r.content as ProposedItem | null) ?? null, checked: r.checked, state: r.state, topUp: (r.topUp as Quantity | null) ?? null };
+  return { id: r.id, origin: r.origin, content: (r.content as ProposedItem | null) ?? null, checked: r.checked || r.addedToPantryAt !== null, state: r.state, topUp: (r.topUp as Quantity | null) ?? null };
 }
 
 /** Apply a recalculation plan on the rows as they are now: ticks and manual rows stay (spec §15.3). */
@@ -403,11 +407,18 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
         .update(s.shoppingItems)
         .set({ content: op.item, name: op.item.name.slice(0, 300), department: op.item.department, state: "needed", topUp: null, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.shoppingItems.id, op.itemId));
-    // The snapshot of what was bought stays; only the top-up and the state move.
+    // The snapshot of what was bought stays; only the top-up and the state move. A top-up is
+    // something more to buy: a row already in a pantry can go in again, for the top-up only.
     else if (op.op === "keep_checked")
       await tx
         .update(s.shoppingItems)
-        .set({ state: "needed", topUp: op.topUp, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
+        .set({
+          state: "needed",
+          topUp: op.topUp,
+          ...(op.topUp ? { addedToPantryAt: null, addedToPantryEventId: null, addedToPantryByPrincipalId: null } : {}),
+          version: sql`${s.shoppingItems.version} + 1`,
+          updatedAt: sql`now()`,
+        })
         .where(eq(s.shoppingItems.id, op.itemId));
     else if (op.op === "not_needed")
       await tx.update(s.shoppingItems).set({ state: "not_needed", topUp: null, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` }).where(eq(s.shoppingItems.id, op.itemId));

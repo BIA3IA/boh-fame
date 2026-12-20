@@ -27,14 +27,22 @@ interface Draft {
 }
 
 /** The proposed amount as the fields show it: «1,5» and a unit of the menu. */
-function fieldsOf(q: Quantity | null): { amount: string; unit: Unit } {
-  if (!q) return { amount: "", unit: "g" };
+function fieldsOf(q: Quantity | null, fallback: Quantity | null): { amount: string; unit: Unit } {
+  // Empty, but in the row's own unit: eggs are counted in pieces.
+  if (!q) return { amount: "", unit: fallback ? fromBase(toBase(fallback)).unit : "g" };
   const shown = UNIT_OPTIONS.some((o) => o.value === q.unit) ? q : fromBase(toBase(q));
   return { amount: shown.value.replace(".", ","), unit: shown.unit };
 }
 
+/**
+ * What goes in by default: the whole packages, or only the top-up when the row was already in a
+ * pantry and a recalculation asked for more («da integrare»).
+ */
+const proposedOf = (i: ShoppingItem): Quantity | null => i.topUp ?? purchaseProposal(i.content).quantity;
+
 /** «1 × 500 g · ne servivano 300 g»: what the list chose to buy and what the recipes needed. */
 function boughtText(item: ShoppingItem): string | null {
+  if (item.topUp) return `da integrare: ${qtyLabel(item.topUp)}`;
   const p = purchaseProposal(item.content);
   const product = item.content?.product;
   const parts = [
@@ -74,7 +82,7 @@ export function PurchasesPanel({
   const unticked = eligible.filter((i) => !isChecked(i));
   const already = list.items.filter((i) => i.addedToPantry);
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
-    Object.fromEntries(eligible.map((i) => [i.id, { include: isChecked(i), ...fieldsOf(purchaseProposal(i.content).quantity), expiresOn: "" }])),
+    Object.fromEntries(eligible.map((i) => [i.id, { include: isChecked(i), ...fieldsOf(proposedOf(i), i.content?.required ?? null), expiresOn: "" }])),
   );
   const [chosenPantry, setPantry] = useState<string | null>(null);
   const pantryId = chosenPantry ?? (pantries.some((p) => p.value === list.context.pantryId) ? list.context.pantryId : (pantries[0]?.value ?? null));
@@ -130,6 +138,7 @@ export function PurchasesPanel({
     const d = draftOf(i);
     const bought = boughtText(i);
     const bad = d.include && d.amount.trim() !== "" && parseAmount(d.amount) === null;
+    const zero = bad && /^0+([.,]0*)?$/.test(d.amount.trim());
     return (
       <li key={i.id} className={styles.purchaseRow}>
         <label className={styles.purchaseHead}>
@@ -156,7 +165,7 @@ export function PurchasesPanel({
                 onChange={(e) => edit(i.id, { amount: e.target.value })}
               />
               <p id={`${i.id}-amount-hint`} className={bad ? f.error : f.hint}>
-                {bad ? "Scrivi un numero, ad esempio 500, o lascia vuoto." : "Vuoto: c'è, ma non sai quanto."}
+                {zero ? "Zero no: se non sai quanto, lascia vuoto." : bad ? "Scrivi un numero, ad esempio 500, o lascia vuoto." : "Vuoto: c'è, ma non sai quanto."}
               </p>
             </div>
             <Select label="Unità" value={d.unit} onChange={(v) => edit(i.id, { unit: v as Unit })} options={UNIT_OPTIONS} className={styles.unitPick} />
@@ -225,7 +234,8 @@ export function purchasesMessage(r: ListPurchasesResult, list: ShoppingList, pan
   const name = (id: string) => cap(list.items.find((i) => i.id === id)?.name ?? "");
   const where = pantryName ? ` nella dispensa «${pantryName}»` : " in dispensa";
   const added = r.added.length === 1 ? `${name(r.added[0]!)} è${where}.` : r.added.length > 1 ? `${r.added.length} acquisti sono${where}: ${r.added.map(name).join(", ")}.` : "";
-  const before = r.alreadyAdded.length ? ` Qualcun altro aveva già messo in dispensa: ${r.alreadyAdded.map(name).join(", ")}.` : "";
+  // Another phone or another member: the same words for both.
+  const before = r.alreadyAdded.length ? ` Erano già in dispensa: ${r.alreadyAdded.map(name).join(", ")}.` : "";
   if (!added) return `Era già tutto${where}: non abbiamo aggiunto niente.`;
   return `${added}${before}`;
 }

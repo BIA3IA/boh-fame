@@ -39,13 +39,15 @@ function packageOf(purchased: Quantity, packages: number): Quantity | null {
  * (somebody wrote 750 g of a 500 g pack) or the units do not compare.
  */
 export function purchasePackaging(content: ProposedItem | null, bought: Quantity | null): { packages: number | null; packageQuantity: Quantity | null } {
+  const product = content?.product ?? null;
   const { packageQuantity } = purchaseProposal(content);
-  if (!packageQuantity) return { packages: null, packageQuantity: null };
+  if (!product || !packageQuantity) return { packages: null, packageQuantity: null };
   if (!bought) return { packages: null, packageQuantity };
-  const size = toBase(packageQuantity);
+  const all = toBase(product.purchased);
   const have = toBase(bought);
-  if (size.dimension !== have.dimension) return { packages: null, packageQuantity: null };
-  const count = have.value.div(size.value);
+  if (all.dimension !== have.dimension) return { packages: null, packageQuantity: null };
+  // From the whole purchase, not the rounded size of one package: 1 kg in 3 packages still counts.
+  const count = have.value.times(product.packages).div(all.value);
   const whole = count.isInteger() && count.gte(1) && count.lte(999);
   return { packages: whole ? count.toNumber() : null, packageQuantity };
 }

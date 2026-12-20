@@ -94,6 +94,11 @@ describe("«Aggiungi gli acquisti alla dispensa» (frigo.md §4.1)", () => {
     expect(again.json).toMatchObject({ replayed: true, eventId: out.eventId, added: [spaghetti.id, guanciale.id] });
     expect(await eventsOf(pantry.id)).toHaveLength(1);
     expect(await lotsOf(a, pantry.id, spaghetti.content!.ingredientId!)).toEqual(spLots);
+    // The same id towards another pantry is not a retry either: the id belongs to the list.
+    const elsewhere = await pantryOf(a);
+    const moved = await purchase(a, list.id, { ...body, pantryId: elsewhere.id });
+    expect(moved.status).toBe(409);
+    expect(await eventsOf(elsewhere.id)).toHaveLength(0);
     // The same id with other rows is not a retry.
     const other = await purchase(a, list.id, { ...body, lines: [{ itemId: spaghetti.id, quantity: { value: "1", unit: "kg" } }] });
     expect(other.status).toBe(409);
@@ -176,6 +181,36 @@ describe("«Aggiungi gli acquisti alla dispensa» (frigo.md §4.1)", () => {
   });
 });
 
+describe("a recalculation after the shopping (spec §15.3)", () => {
+  it("a row in a pantry counts as bought: more portions make a top-up, which can go in again for the top-up only", async () => {
+    const a = await ctx.account();
+    const pantry = await pantryOf(a);
+    const list = await listOf(a, "/shopping-lists", false);
+    const sp = rowOf(list, "spaghetti");
+    // Not ticked, but put in the pantry from the panel.
+    expect((await purchase(a, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: sp.id, quantity: sp.content!.missing }] })).status).toBe(201);
+
+    const more = { recipes: [{ recipeVersionId: carbonara, targetYield: { kind: "servings", value: "8" } }] };
+    const preview = await a.req("POST", `/shopping-lists/${list.id}/recalculate`, more);
+    expect(preview.status).toBe(201);
+    const current = (await a.req("GET", `/shopping-lists/${list.id}`)).json as ShoppingList;
+    const applied = await a.req("POST", `/shopping-lists/${list.id}/apply-recalculation`, { recalculationId: preview.json.recalculationId, expectedVersion: current.version });
+    expect(applied.status, JSON.stringify(applied.json)).toBe(200);
+    const after = (applied.json as ShoppingList).items.find((i) => i.id === sp.id)!;
+    // What was bought stays the snapshot; the growth is a top-up, and only that is left to add.
+    expect(after.content!.missing).toEqual(sp.content!.missing);
+    expect(after.topUp).not.toBeNull();
+    expect(after.addedToPantry).toBeNull();
+    // An untouched row in the pantry stays in it.
+    const pecorino = rowOf(list, "pecorino romano");
+    expect((await purchase(a, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: pecorino.id, quantity: null }] })).status).toBe(201);
+    const same = await a.req("POST", `/shopping-lists/${list.id}/recalculate`, more);
+    const v = ((await a.req("GET", `/shopping-lists/${list.id}`)).json as ShoppingList).version;
+    const again = (await a.req("POST", `/shopping-lists/${list.id}/apply-recalculation`, { recalculationId: same.json.recalculationId, expectedVersion: v })).json as ShoppingList;
+    expect(again.items.find((i) => i.id === pecorino.id)!.addedToPantry).not.toBeNull();
+  });
+});
+
 describe("what is not yours (AGENTS.md, condivisione.md §7.4, §8)", () => {
   it("someone else's list or pantry, a row of another list, a manual row: 404 or 422, and nothing moves", async () => {
     const a = await ctx.account();
@@ -244,6 +279,21 @@ describe("a house (condivisione.md §6.1, §7.4, §10.1)", () => {
     expect(seen.items.find((i) => i.id === sp.id)!.addedToPantry).toMatchObject({ by: { name: who, inHouse: true } });
 
     expect((await purchase(ugo, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: rowOf(list, "guanciale").id, quantity: null }] })).status).toBe(404);
+  });
+
+  it("a row on another member's private ingredient is named, and nothing goes in", async () => {
+    const { anna, marco, h, pantry } = await house();
+    const list = await listOf(anna, `/houses/${h.id}/shopping-lists`, false);
+    const row = rowOf(list, "guanciale");
+    const annaId = (await anna.req("GET", "/me")).json.principalId as string;
+    const [own] = await ctx.db.execute<{ id: string }>(sql`
+      insert into ingredients (key, canonical_name, base_dimension, status, owner_principal_id)
+      values ('zz-guanciale-di-anna', 'zz guanciale di anna', 'mass', 'approved', ${annaId}) returning id`);
+    await ctx.db.update(s.shoppingItems).set({ content: { ...row.content!, ingredientId: own!.id } }).where(eq(s.shoppingItems.id, row.id));
+    const res = await purchase(marco, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: rowOf(list, "spaghetti").id, quantity: null }, { itemId: row.id, quantity: null }] });
+    expect(res.status).toBe(422);
+    expect(res.json.error.message).toContain("guanciale");
+    expect(await eventsOf(pantry.id)).toHaveLength(0);
   });
 
   it("a house list goes only into its house's pantries; a personal list also into a pantry of one's houses", async () => {

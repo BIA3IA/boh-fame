@@ -3189,13 +3189,18 @@ cambiare**.
   evento `purchase` (`operationId` = `list:<lista>:<id del browser>`) e segna le righe nella
   stessa transazione. Due persone che premono insieme: la seconda trova le righe segnate e non
   aggiunge niente (risponde 200, «c'era già»). Lo stesso id con righe diverse è un conflitto
-  (409), mai un secondo acquisto.
+  (409), mai un secondo acquisto, anche verso un'altra dispensa: l'id è della lista.
 - **Le righe ricordano di essere entrate**: `shopping_items.added_to_pantry_at`, l'evento e chi
   l'ha fatto (migrazione `0018_list-purchases`, solo colonne nuove e facoltative). Come una spunta,
   non cambiano la versione della riga né quella della lista: chi sta scrivendo il prezzo pagato
   sulla stessa riga non riceve un conflitto. In una lista di casa la riga dice «messa in dispensa
   da Giulia», con il nome usato in casa; in una lista personale solo «in dispensa». «Copia tra le
-  mie» tiene il segno ma non l'evento né il nome.
+  mie» tiene il segno ma non l'evento né il nome. Se la dispensa viene eliminata, le righe restano
+  «in dispensa»: la spesa è entrata, anche se quella dispensa non c'è più.
+- **Una riga in dispensa conta come comprata nel ricalcolo**, spuntata o no: il ricalcolo non
+  riscrive quello che è stato comprato e misura la crescita da lì, come per una spunta. Se servono
+  più dosi, la riga diventa «da integrare» e torna disponibile per la dispensa, con la sola
+  integrazione già proposta.
 - **Cosa è già scelto.** Le righe spuntate degli ingredienti. Quelle non spuntate ci sono, sotto
   «Non spuntate», da scegliere a mano (capita di prendere una cosa e non spuntarla). Le righe a
   mano («tovaglioli») non ci sono: sono note, non alimenti (spec §15.1), e l'API le rifiuta (422).
@@ -3229,7 +3234,8 @@ cambiare**.
   nella dispensa dell'host solo dopo la sua conferma: è un flusso a sé, e la rotta non vede le
   liste delle stanze (404).
 - **Un alimento privato di un altro membro** in una riga di una lista di casa non si vede, come
-  altrove (`alimenti.md` §3.4): la richiesta che lo contiene risponde 422 e non aggiunge niente.
+  altrove (`alimenti.md` §3.4): la richiesta che lo contiene risponde 422 con il nome della riga, e
+  non aggiunge niente.
 - **Se il deploy torna indietro** (`frigo.md` A.7): la release precedente non legge le colonne
   nuove, quindi non mostra «in dispensa» e il pulsante non c'è; le righe già entrate restano
   segnate nel database e ricompaiono quando torna questa release.

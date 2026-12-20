@@ -119,11 +119,6 @@ export const ClientOperationId = z
 const positive = (q: { value: string }) => Number(q.value) > 0;
 
 /**
- * POST /pantries/:id/inventory-events (spec §10.5, frigo.md §4): a fact the
- * user confirmed. Atomic and idempotent by operationId (AC-34, spec §21.5).
- * Corrections are not sent here: the lot routes write them (frigo.md A.2).
- */
-/**
  * One line of a purchase (frigo.md §4.1, A.2). Without a quantity it is «c'è, non so quanto»:
  * unknown stays unknown, never zero. With a date it is a lot of its own; without, it adds up
  * to a known lot without a date. The package size is remembered for «L'ho aperto» (§6.2).
@@ -147,6 +142,11 @@ export const PurchaseAdjustments = z
   .max(150)
   .refine((a) => a.every((x) => (x.quantity === null || positive(x.quantity)) && (!x.packageQuantity || positive(x.packageQuantity))), "Le quantità devono essere positive");
 
+/**
+ * POST /pantries/:id/inventory-events (spec §10.5, frigo.md §4): a fact the
+ * user confirmed. Atomic and idempotent by operationId (AC-34, spec §21.5).
+ * Corrections are not sent here: the lot routes write them (frigo.md A.2).
+ */
 export const InventoryEventCreate = z.discriminatedUnion("type", [
   z.object({
     operationId: ClientOperationId,
