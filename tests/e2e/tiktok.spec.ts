@@ -23,8 +23,9 @@ test("TikTok link → draft from the caption → public recipe crediting the vid
   await expect(page.getByRole("heading", { level: 1, name: "Controlla e salva" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Da TikTok · Cuoca E2E/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "Guarda il video originale" })).toHaveAttribute("href", VIDEO);
-  await page.getByText("Didascalia del video", { exact: true }).click();
+  // The caption is open from the start: a tap on its title would close it.
   await expect(page.getByText(/Montate tutto con le fruste/).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copia negli ingredienti" })).toBeVisible();
   await expect(page.getByLabel("Ingredienti, uno per riga")).toHaveValue(/200 ml di panna fresca/);
   await expect(page.locator("video, iframe")).toHaveCount(0);
 

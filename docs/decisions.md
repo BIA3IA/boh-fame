@@ -3854,6 +3854,125 @@ Gli obiettivi del §9.2 bloccano tutti da questo passo, anche precisione e righe
 l'errore allergene blocca su entrambe le parti. Gli alimenti attesi che il catalogo non ha
 scendono da 38 a 1.
 
+## Didascalie TikTok: quelle che non leggevamo e quelle in altre lingue (20/12/2026)
+
+Segnalazione della proprietaria, 20/12/2026: «anche se i video TikTok hanno una didascalia,
+l'import non la trova e non la aggiunge; alcune ricette e video sono in inglese o in rumeno, non
+per forza in italiano». Le cause, trovate con didascalie **sintetiche** (nessuna richiesta a
+tiktok.com, come vuole `docs/sources.md#tiktok`):
+
+1. **La didascalia nell'`html` dell'oEmbed.** Leggevamo solo `title`. L'esempio di risposta della
+   documentazione di TikTok («Embed Videos», già citata nel registro) **non ha `title`**: la
+   didascalia c'è solo dentro il blockquote di `html`. Senza `title` la bozza diceva «TikTok non ci
+   ha dato la didascalia» anche quando il video ne aveva una. Non possiamo verificarlo su una
+   risposta vera (l'agente non chiama tiktok.com): è la causa più probabile del «non la trova», e
+   la prossima importazione della proprietaria lo conferma o lo smentisce.
+2. **Didascalie su una riga.** Con gli a capo persi, o con un'emoji al posto dei due punti
+   («Ingredienti 🛒 200 g pasta 🌿 50 g basilico…»), le intestazioni non venivano riconosciute e
+   **tutta la didascalia diventava il titolo**, troncato a 120 caratteri, con zero ingredienti e
+   zero passaggi. Lo stesso con i pallini («• 3 uova • 200 g farina»), che finivano nel titolo e
+   nelle righe, e con un elenco senza separatori («200 g pasta 50 g basilico 30 g parmigiano»), che
+   diventava un ingrediente solo.
+3. **Inglese e rumeno.** «Ingredients», «Directions», «Method», «Ingrediente», «Mod de preparare»
+   non erano intestazioni (una didascalia inglese su una riga finiva tutta nel titolo), «Full
+   recipe in the video» diventava il titolo, e «2 tbsp olive oil» si leggeva come **2 pezzi** di
+   «tbsp olive oil»: un numero giusto con un'unità inventata.
+4. **«Non la aggiunge».** La didascalia stava in un riquadro chiuso in fondo alla scheda del video,
+   e quando la lettura falliva il modulo restava vuoto: per portarla nella ricetta bisognava
+   aprirla e ricopiarla a mano.
+5. **La voce** girava con `-l it`: un video in inglese veniva trascritto come se fosse italiano.
+
+Le scelte, ognuna **decisa su delega della proprietaria, 20/12/2026, si può cambiare**:
+
+- **Si legge anche l'`html` dell'oEmbed**, solo come testo: della `<section>` del blockquote si
+  tolgono il link all'autore (il primo, «@…»), quello al suono («♬ …»), script e markup; i link
+  degli hashtag restano come «#tag». Fra `title` e questo testo vince quello con più lettere, a
+  parità quello con più a capo. Il markup non si salva e non si mostra.
+- **Le intestazioni si cercano ovunque nella riga**, in italiano, inglese e rumeno, quando sono
+  seguite da due punti, trattino o un'emoji; un'emoji subito dopo un'intestazione vale come i due
+  punti. I pallini fra gli elementi (• · ▪ ◦ ‣ ■ ► ➤ ○) diventano a capo; il trattino no, perché è
+  anche un trattino. Le intestazioni rumene che sono anche parole italiane («ingrediente»,
+  «preparare», «pași») valgono solo in una didascalia rumena; le parole comuni («metodo»,
+  «passaggi», «steps», «method») a metà riga solo con la maiuscola, e davanti a un'emoji ogni
+  intestazione vuole la maiuscola: «facile da preparare: …», «Tre passaggi – e la cena è pronta» e
+  «my method 🔥» restano testo. In un elenco, una nuova riga comincia a un numero (non 0…, non dopo
+  «da», «x», «tipo», «di», «con», «più», una confezione come «lattina» o «teglia»…) che segue una
+  parola ed è seguito da un'unità o da una parola, non da «cm» o «gradi». Nei passaggi, un'emoji
+  davanti a una maiuscola separa due passaggi. Il titolo si ferma a un'emoji davanti a una
+  maiuscola solo se quello che segue è una frase a sé (con un numero, una punteggiatura o più di
+  sei parole: «Torta 🍫 Cioccolato e pere» resta intero), oppure alla fine della prima frase.
+- **La lingua** (`packages/domain/src/caption-language.ts`): parole frequenti nelle ricette di
+  ciascuna lingua, più le lettere che ha solo il rumeno (ș ț ă â î). Le intestazioni
+  («Ingredienti», «Ingredients», «Procedimento», «Method»…) contano tre volte: una frase inglese
+  in una didascalia italiana non la fa diventare inglese. Hashtag e menzioni non contano
+  («#food #fyp» sono in inglese anche sotto un video italiano). Servono almeno due indizi e un
+  distacco chiaro dalla seconda lingua, altrimenti è **ignota** e non si dice niente. Le lingue
+  riconosciute sono italiano, inglese e rumeno; le altre sono ignote.
+- **Le unità inglesi e rumene** diventano quelle di `units.ts`, parola per parola: tbsp/tablespoon
+  e lingură → cucchiaio, tsp/teaspoon e linguriță → cucchiaino, cup e cană → tazza, pinch, praf e
+  vârf de cuțit → pizzico, clove e cățel → spicchio, slice e felie → fetta, handful e pumn →
+  manciata, can e conservă → lattina, jar e borcan → barattolo; «buc.» (bucăți) si toglie e resta il
+  numero; «to taste» e «după gust» → q.b. Un articolo («a pinch», «o lingură») vale 1 solo davanti
+  a un'unità: «an onion» resta com'è. **Mai un volume in un peso**: una tazza resta una tazza.
+- **Once e libbre** non sono in `units.ts`: diventano grammi con il fattore esatto (1 oz =
+  28,349523125 g, 1 lb = 453,59237 g, 1 fl oz = 29,5735295625 ml), **arrotondati al grammo**, e la
+  misura scritta resta tra parentesi, che il lettore tiene come nota della riga («227 g cream
+  cheese (8 oz)»). L'arrotondamento sposta meno di mezzo grammo; sotto il mezzo grammo la riga
+  resta com'è (mai «1 g» inventato). «1 lb 4 oz» è una dose sola (567 g).
+- **Senza AI i nomi non si traducono**: la riga resta come l'ha scritta l'autore, con l'unità
+  nostra, e la revisione lo dice con una nota: «La didascalia è in inglese: abbiamo letto quantità
+  e unità di misura, ma i nomi degli ingredienti sono rimasti come li ha scritti l'autore.
+  Traducili in italiano, così li riconosciamo nel catalogo e nei costi; anche titolo e passaggi
+  sono da tradurre.» Un dizionario degli alimenti in inglese e rumeno sarebbe un pezzo del
+  catalogo (`alimenti.md`), non di questo lavoro.
+- **Con l'AI accesa** (oggi spenta su TikTok: `sendToAIAllowed` è `false`), una didascalia non
+  italiana va al modello **anche se la lettura ha trovato l'elenco**, per averla in italiano. Il
+  prompt di sistema dice sempre di scrivere in italiano, di tradurre titolo, nomi e passaggi con il
+  nome comune italiano di ogni alimento, di tenere le quantità come sono scritte, di tradurre le
+  unità di cucina parola per parola, di non passare mai da volume a peso e di lasciare once e
+  libbre al codice, che le converte come sopra. La didascalia resta un dato non fidato: sta in un
+  tag, il prompt dice che non è mai un'istruzione, i tag `<caption>` scritti nella didascalia si
+  tolgono prima, e l'indicazione della lingua (nostra) sta fuori dal tag. Se il modello fallisce o
+  dice che non è una ricetta, si torna alla lettura a regole con la nota sui nomi da tradurre. La
+  didascalia originale resta nella scheda del video, accanto alla traduzione, e una nota chiede di
+  confrontarle. Quando arriverà il controllo dei numeri del §5.3 di `import.md`, va fatto sulla
+  risposta del modello **prima** della conversione delle once, che è nostra.
+- **La didascalia è sempre aperta** nella revisione, intera, e sotto ha «Copia negli ingredienti»
+  e «Copia nei passaggi». Copiano le righe della didascalia (divise come le divide il lettore,
+  senza emoji, pallini, intestazioni e hashtag) **in fondo** al campo, senza sostituire niente: chi
+  importa toglie quello che non serve. Se la didascalia ha almeno una delle sue intestazioni
+  («Ingredienti», «Ingredients», «Procedimento», «Steps»…), ogni pulsante prende la parte che la
+  lettura ha trovato per lui (i passaggi con le loro sezioni); senza intestazioni vanno tutte le
+  righe. Le righe che il campo ha già si saltano: contano lettere, accenti e numeri, non maiuscole,
+  spazi e punteggiatura, tranne quella tra due cifre («1,5 l» non è «15 l»), e nei passaggi non
+  conta la numerazione. Le righe uguali dentro la didascalia (lo stesso zucchero in due sezioni) e
+  le intestazioni di sezione entrano comunque. Il messaggio dice quante righe ha aggiunto o che non
+  c'era niente da aggiungere: dopo una buona lettura
+  copiare non raddoppia niente (trovato dalla verifica su Drago Bianco: prima i passaggi finivano
+  anche negli ingredienti e 10 righe su 15 erano da togliere; deciso su delega della proprietaria,
+  20/12/2026, si può cambiare). Negli ingredienti le unità inglesi e rumene diventano le
+  nostre, come nella lettura («2 tbsp» non deve tornare a essere 2 pezzi). Ogni pulsante si usa
+  una volta: un secondo tocco non aggiungerebbe niente di nuovo. Il testo copiato e salvato diventa parte della ricetta
+  pubblica, come oggi gli ingredienti e i passaggi letti dalla didascalia
+  (`publishInstructionsAllowed`, decisione della proprietaria del 18/12/2026); la didascalia
+  intera resta, come prima, solo nella bozza e nella provenienza. La nota «la didascalia non
+  contiene gli ingredienti» ora dice di provare con «Copia negli ingredienti» prima di pensare che
+  la ricetta sia solo nel video.
+- **La voce riconosce la lingua**: whisper.cpp gira con `-l auto` (la lingua si decide sui primi
+  30 secondi d'audio, con un passaggio in più dell'encoder) e con `-oj -of`, che scrive il
+  risultato in un JSON accanto all'audio: da lì si legge solo `result.language`, e il file si
+  cancella subito, anche quando qualcosa va storto (contiene le parole). Nei log c'è il codice
+  della lingua, mai il testo. La trascrizione tiene la lingua (`language`); quando la si conferma
+  e non è italiano, la revisione dice «Il video è in inglese: le parole sentite sono rimaste in
+  quella lingua…». Il lettore della trascrizione resta italiano: in un video inglese trova poco, e
+  la nota lo spiega. L'AI sulle trascrizioni non c'è ancora (§7.3), quindi le parole sentite non
+  si traducono da sole. Il tempo in più di `-l auto` **non è misurato**: va visto nella prova su
+  Drago Nero che serve comunque prima di accendere la voce (decisione 9). Il rischio da guardare
+  nella stessa prova: il riconoscimento della lingua sui primi 30 secondi può sbagliare su una
+  sigla musicale, e allora un video italiano si trascrive in un'altra lingua (con `-l it` non
+  succedeva). Se succede, la strada è tornare a `-l it` quando whisper è poco sicuro, leggendo la
+  probabilità che scrive nel suo log.
+
 ## Calendario, passo 2: il calendario di casa (20/12/2026, issue #29)
 
 Il passo 2 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14: il filtro d'accesso di
