@@ -111,10 +111,9 @@ describe("planRoomSuggestions", () => {
     }
   });
 
-  it("has no quota without anybody's taste: the same page as the plain draw", () => {
+  it("changes nothing for someone who never cooked anything: everything is untried, the quota is already met", () => {
     const cat = Array.from({ length: 40 }, (_, i) => cand(`r${String(i).padStart(2, "0")}`));
     const blank = person([], [], []);
-    // Somebody who never cooked anything: everything is untried, the quota is already met.
     expect(ids(planRoomSuggestions(cat, "s", { day: DAY, table: [blank] }).picks)).toEqual(ids(planRoomSuggestions(cat, "s", { day: DAY, table: [] }).picks));
   });
 

@@ -416,6 +416,9 @@ scelte che il documento non diceva sono in `docs/decisions.md`, «Le stanze pass
 **Quello che il gruppo può dedurre.** Come per le allergie (`condivisione.md` §7.1): in due, se una
 ricetta che mi piace non esce mai, posso pensare che l'altra l'abbia bocciata. Non si può evitare
 senza rendere il veto inaffidabile. La frase non nomina mai il giudizio di una persona (§8).
+Nelle stanze l'host può anche cercare una ricetta per nome e vedere che non esce: sa che qualcuno
+l'ha bocciata, in una stanza di qualsiasi grandezza, non chi (`docs/decisions.md`, «Le stanze
+passano dal motore»).
 
 ## 7. Varietà ed esplorazione
 
@@ -811,7 +814,7 @@ al posto di `loadCooked` (oggi in `routes/search.ts`, nella PR #37 spostato in
 - costo: `evaluateBatch` come oggi, su tutte le candidate prima di paginare (spec §13.6).
 
 Le stanze smettono di usare `.limit(200)` (dal 20/12/2026): il motore guarda tutte le candidate
-visibili all'host, e il costo si calcola solo per la pagina. Se un giorno il catalogo supera i
+visibili all'host, e il costo si calcola su tutte prima del sorteggio. Se un giorno il catalogo supera i
 limiti della spec §13.6, il taglio va reso visibile.
 
 ### A.6 Le fotografie e i test

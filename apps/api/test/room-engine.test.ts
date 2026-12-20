@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { RoomSettings, type Category, type CookFeedback, type Occasion, type RecipeDetail, type RecipeList, type RecipeStatus, type RoomCreated, type RoomView, type SuggestionsResponse } from "@boh/contracts";
-import { schema as s } from "@boh/db";
+import { DEMO_IDS, schema as s } from "@boh/db";
 import { parseIngredientsText, parseStepsText, planRoomSuggestions, tasteProfile, zonedDate, type CookedEntry } from "@boh/domain";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -110,25 +110,33 @@ describe("«Usa i miei gusti per i suggerimenti»", () => {
     expect(seen.me.useTaste).toBe(false);
     for (const m of seen.members) expect(Object.keys(m)).not.toContain("useTaste");
 
-    // Turned on and off at any time; the room's version moves, so the host asks again.
+    // Turned on and off at any time. The room's version stays: the host's page doesn't reshuffle
+    // at the moment someone flips it, which would say who.
     const on = (await host.c.req("PUT", `/rooms/${created.room.id}/me/taste`, { useTaste: true })).json as RoomView;
     expect(on.me.useTaste).toBe(true);
-    expect(on.version).toBeGreaterThan(seen.version);
-    const again = (await host.c.req("PUT", `/rooms/${created.room.id}/me/taste`, { useTaste: true })).json as RoomView;
-    expect(again.version).toBe(on.version);
+    expect(on.version).toBe(seen.version);
+    expect(((await b.c.req("PUT", `/rooms/${created.room.id}/me/taste`, { useTaste: false })).json as RoomView).me.useTaste).toBe(false);
+    expect(((await host.c.req("GET", `/rooms/${created.room.id}`)).json as RoomView).version).toBe(seen.version);
     // Not a member: 404, like any foreign room.
     expect((await (await account()).c.req("PUT", `/rooms/${created.room.id}/me/taste`, { useTaste: true })).status).toBe(404);
   });
 
   it("a «non rifarei» hides a recipe only while its author's switch is on, and is never counted", async () => {
     const host = await account();
-    const created = await createRoom(host.c);
+    // Milk is out for the host: some recipes are hidden, and counted.
+    const created = await createRoom(host.c, { constraints: { diet: null, excludedIngredientIds: [], allergens: ["latte"] } });
     const id = created.room.id;
     const b = await account();
     await join(b.c, created.inviteToken, "Bruno");
     const cat = await catalogue(b.c);
-    const target = cat.find((x) => x.status === "ready")!;
+    const all = await suggest(host.c, id);
+    expect(all.incompatibleCount).toBeGreaterThan(0);
+    // A recipe fine for everybody, and one nobody can have because of the milk: Bruno vetoes both.
+    const target = cat.find((x) => x.id === all.items.find((i) => i.compatibility.status === "compatible")!.recipeId)!;
+    const shown = new Set(all.items.map((i) => i.recipeId));
+    const milky = cat.find((x) => x.status === "ready" && !shown.has(x.id))!;
     await cook(b.c, target, "room-veto-0001", "never", new Date("2026-11-01T19:00:00Z"));
+    await cook(b.c, milky, "room-veto-0002", "never", new Date("2026-11-02T19:00:00Z"));
 
     const before = await suggest(host.c, id, target.title);
     expect(before.items.map((i) => i.recipeId)).toContain(target.id);
@@ -136,11 +144,37 @@ describe("«Usa i miei gusti per i suggerimenti»", () => {
     await b.c.req("PUT", `/rooms/${id}/me/taste`, { useTaste: true });
     const vetoed = await suggest(host.c, id, target.title);
     expect(vetoed.items.map((i) => i.recipeId)).not.toContain(target.id);
-    // Hidden because someone can't eat it: the count says nothing about the veto.
-    expect(vetoed.incompatibleCount).toBe(before.incompatibleCount);
+    // The count of what someone can't eat never moves with a veto, either way.
+    expect((await suggest(host.c, id)).incompatibleCount).toBe(all.incompatibleCount);
 
     await b.c.req("PUT", `/rooms/${id}/me/taste`, { useTaste: false });
     expect((await suggest(host.c, id, target.title)).items.map((i) => i.recipeId)).toContain(target.id);
+  });
+});
+
+describe("«Rigido: non proporre niente che lo superi»", () => {
+  it("a strict budget keeps out what is known to cost more; a soft one only shows the price", async () => {
+    const host = await account();
+    const created = await createRoom(host.c, { settings: { people: 2, salesContextId: DEMO_IDS.contextAlfa } });
+    const id = created.room.id;
+    const open = await suggest(host.c, id);
+    // A recipe with a complete price at the demo store, and a budget a cent below it.
+    const dear = open.items.find((i) => i.estimateCents !== null)!;
+    expect(dear).toBeTruthy();
+    const amountCents = dear.estimateCents! - 1;
+    const patch = async (strict: boolean) => {
+      const v = ((await host.c.req("GET", `/rooms/${id}`)).json as RoomView).version;
+      const res = await host.c.req("PATCH", `/rooms/${id}`, { expectedVersion: v, settings: { people: 2, salesContextId: DEMO_IDS.contextAlfa, budget: { amountCents, strict } } });
+      expect(res.status, JSON.stringify(res.json)).toBe(200);
+    };
+    await patch(false);
+    expect((await suggest(host.c, id)).items.map((i) => i.recipeId)).toContain(dear.recipeId);
+    await patch(true);
+    const strict = await suggest(host.c, id);
+    expect(strict.items.map((i) => i.recipeId)).not.toContain(dear.recipeId);
+    // An unknown price is not «over»: those stay.
+    expect(strict.items.length).toBeGreaterThan(0);
+    for (const i of strict.items) if (i.estimateCents !== null) expect(i.estimateCents).toBeLessThanOrEqual(amountCents);
   });
 });
 

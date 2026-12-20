@@ -73,7 +73,7 @@ import {
 import { loadRoomView, storeNameOf, type CandidateSummary, type RoundSnapshot, type WheelEntry } from "../rooms/view.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { requireAccount, requireSession } from "../security/session.ts";
-import { baseColumns, catalogConditions, loadDetail, loadExtras, type BaseRow } from "./recipes.ts";
+import { baseColumns, catalogConditions, loadDetail, type BaseRow } from "./recipes.ts";
 import { seasonalProduce } from "./recommendations.ts";
 import { loadTable } from "../recommend/load.ts";
 import { evaluateBatch } from "../search/evaluate.ts";
@@ -133,6 +133,24 @@ function fingerprint(r: Pick<EngineResult, "costs" | "purchaseLines">): string {
     .map((l) => `${l.productId}:${l.packages}:${l.appliedPriceCents}:${l.costCents ?? "?"}`)
     .sort();
   return JSON.stringify([m.totalCents, m.estimatedTotalCents, m.knownSubtotalCents, m.coverage, lines]);
+}
+
+/** Category and occasion tags of some revisions, by revision: what the engine reads of a room's candidates. */
+async function loadTags(db: Database, versionIds: string[]): Promise<Map<string, Array<{ type: string; slug: string }>>> {
+  const out = new Map<string, Array<{ type: string; slug: string }>>();
+  if (versionIds.length === 0) return out;
+  const rows = await db
+    .select({ versionId: s.recipeVersionTags.recipeVersionId, type: s.tags.type, slug: s.tags.slug })
+    .from(s.recipeVersionTags)
+    .innerJoin(s.tags, eq(s.tags.id, s.recipeVersionTags.tagId))
+    .where(and(inArray(s.recipeVersionTags.recipeVersionId, versionIds), inArray(s.tags.type, ["category", "occasion"])))
+    .orderBy(asc(s.tags.slug));
+  for (const r of rows) {
+    const list = out.get(r.versionId) ?? [];
+    list.push({ type: r.type, slug: r.slug });
+    out.set(r.versionId, list);
+  }
+  return out;
 }
 
 /**
@@ -474,8 +492,9 @@ export const roomRoutes = new Hono<AppEnv>()
    * One's own «Usa i miei gusti per i suggerimenti» (docs/algoritmi/consigli.md §6, decision 6):
    * on, the member's feedback, favourites and cooking history weigh in the host's suggestions.
    * Turning it on needs an account (a guest has no saved taste); turning it off never does. It
-   * touches no round: rounds keep the candidates the host chose. The room's version moves, so the
-   * host's suggestions are asked again.
+   * touches no round: rounds keep the candidates the host chose. The room's version does not move:
+   * the host's page would reshuffle at once, and say when (so, in a small room, who) changed it;
+   * the next request of the suggestions reads the new choice.
    */
   .put("/rooms/:id/me/taste", async (c) => {
     const session = requireSession(c);
@@ -488,7 +507,6 @@ export const roomRoutes = new Hono<AppEnv>()
       assertWritable(room, nowOf(deps));
       if (member.useTaste === body.useTaste) return;
       await tx.update(s.roomMembers).set({ useTaste: body.useTaste, version: sql`${s.roomMembers.version} + 1` }).where(eq(s.roomMembers.id, member.id));
-      await bumpRoom(tx, id);
     });
     return view(c, id);
   })
@@ -600,9 +618,10 @@ export const roomRoutes = new Hono<AppEnv>()
    * (docs/algoritmi/consigli.md §11 step 4; docs/decisions.md «Le stanze passano dal motore»):
    * every recipe the host can open that is ready and fits the time and the search, never one that
    * someone at the table can't eat, nor one that a member who turned on «Usa i miei gusti» would not
-   * cook again. Then the group's taste, the time of year and the main meal weigh a seeded draw, with
-   * variety and the untried quota (`planRoomSuggestions`). No cut before the draw: every candidate
-   * counts, and only the page is evaluated against the shared availability and the store.
+   * cook again, nor, with a strict budget («Rigido»), one known to cost more. Then the group's
+   * taste, the time of year and the main meal weigh a seeded draw, with variety and the untried
+   * quota (`planRoomSuggestions`). No cut before the draw: every candidate is evaluated against the
+   * shared availability and the store, then drawn (spec §13.6; appendix A.5).
    */
   .post("/rooms/:id/suggestions", async (c) => {
     const session = requireSession(c);
@@ -638,24 +657,29 @@ export const roomRoutes = new Hono<AppEnv>()
       )) as BaseRow[];
     const members = await activeMembers(db, id);
     const versionIds = rows.map((r) => r.versionId);
+    const lots = lotsOf(await sharedItems(db, id, host));
     // Lines and constraints as the host reads them, who evaluates (alimenti.md §3.4, §3.6).
-    const [compat, extras, produce, table] = await Promise.all([
+    const [compat, tags, produce, table, { items }] = await Promise.all([
       compatibilityData(db, versionIds, host),
-      loadExtras(db, rows, null),
+      loadTags(db, versionIds),
       seasonalProduce(db, versionIds, host),
       tableOf(db, members, now),
+      evaluateBatch(db, config, rows, { principalId: host, pantryId: null, lots, ctx, people: dinersOf(settings, members.length), budget: toBudget(settings.budget), now }),
     ]);
     const { constraints: union, names } = await readConstraints(db, aggregateConstraints(members, settings), host);
-    const candidates = rows.map((row) => {
-      const tags = extras.tags.get(row.versionId) ?? [];
-      const categories = tags.filter((t) => t.type === "category").map((t) => t.slug);
+    // «Rigido: non proporre niente che lo superi»: a recipe known to cost more is out (§4, filter 6);
+    // an unknown cost is not «over» and stays (spec §7.5: unknown is never cheap, nor expensive).
+    const overBudget = (row: BaseRow) => settings.budget?.strict === true && items.get(row.id)?.budget?.status === "over";
+    const candidates = rows.filter((row) => !overBudget(row)).map((row) => {
+      const own = tags.get(row.versionId) ?? [];
+      const categories = own.filter((t) => t.type === "category").map((t) => t.slug);
       const compatibility = recipeCompatibility(compat.get(row.versionId)!, union, { excludedNames: names });
       return {
         id: row.id,
         category: categories[0] ?? null,
         categories,
         totalMinutes: row.totalMinutes,
-        occasions: tags.filter((t) => t.type === "occasion").map((t) => t.slug as Occasion),
+        occasions: own.filter((t) => t.type === "occasion").map((t) => t.slug as Occasion),
         produce: produce.get(row.versionId) ?? [],
         dietary: compatibility.status,
         status: row.status,
@@ -668,12 +692,10 @@ export const roomRoutes = new Hono<AppEnv>()
     const seed = `room:${room.id}:${createHash("sha256").update(JSON.stringify(settings)).digest("base64url").slice(0, 16)}`;
     const { picks, incompatibleCount } = planRoomSuggestions(candidates, seed, { day: zonedDate(now), table });
 
-    const pageRows = picks.map((p) => p.candidate.row);
-    const lots = lotsOf(await sharedItems(db, id, host));
-    const [{ items }, cards] = await Promise.all([
-      evaluateBatch(db, config, pageRows, { principalId: host, pantryId: null, lots, ctx, people: dinersOf(settings, members.length), budget: toBudget(settings.budget), now }),
-      recipeCards(db, pageRows.map((r) => r.versionId)),
-    ]);
+    const cards = await recipeCards(
+      db,
+      picks.map((p) => p.candidate.row.versionId),
+    );
     const out: Suggestion[] = [];
     for (const { candidate } of picks) {
       const card = cards.get(candidate.row.versionId);
