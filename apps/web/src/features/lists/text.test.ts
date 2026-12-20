@@ -19,6 +19,7 @@ const item = (over: Partial<ShoppingItem>): ShoppingItem => ({
   state: "needed",
   topUp: null,
   paidCents: null,
+  addedToPantry: null,
   version: 0,
   createdAt: ts,
   updatedAt: ts,

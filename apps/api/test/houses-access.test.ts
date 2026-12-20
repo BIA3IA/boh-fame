@@ -193,6 +193,18 @@ const CASES: Case[] = [
     member: 200,
   },
   { method: "POST", route: "/shopping-lists/:id/copy", path: (w) => `${L(w)}/copy`, admin: 201, member: 201 },
+  {
+    method: "POST",
+    route: "/shopping-lists/:id/purchases",
+    path: (w) => `${L(w)}/purchases`,
+    body: (w, who) => ({
+      operationId: `acquisti-${who}-0001`,
+      pantryId: w.pantry.id,
+      lines: [{ itemId: w.list.items.find((i) => i.content?.ingredientId)!.id, quantity: { value: "500", unit: "g" } }],
+    }),
+    admin: 201,
+    member: 201,
+  },
   // The house calendar (calendario.md A.6): every member reads and changes everything.
   { method: "GET", route: "/calendars/:id/days", path: (w) => `${C(w)}/days?from=${tomorrow()}&to=${addDays(tomorrow(), 6)}`, admin: 200, member: 200 },
   { method: "PATCH", route: "/calendars/:id", path: C, body: () => ({ expectedVersion: 0, pinnedSlots: ["dessert"] }), admin: 200, member: 200 },

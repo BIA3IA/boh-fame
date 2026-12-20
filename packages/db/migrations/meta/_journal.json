@@ -138,8 +138,15 @@
     {
       "idx": 19,
       "version": "7",
-      "when": 1797798704754,
-      "tag": "0019_calendar-house",
+      "when": 1797798574922,
+      "tag": "0019_list-purchases",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797801808357,
+      "tag": "0020_calendar-house",
       "breakpoints": true
     }
   ]

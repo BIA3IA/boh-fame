@@ -3,11 +3,13 @@ import {
   ApplyRecalculation,
   ItemCheck,
   ItemPatch,
+  ListPurchasesCreate,
   ManualItemCreate,
   MoveToHouse,
   RecalculationRequest,
   ShoppingListCreate,
   ShoppingListPatch,
+  type ListPurchasesResult,
   type Recalculation,
   type ShoppingList,
 } from "@boh/contracts";
@@ -39,6 +41,7 @@ import {
   type Proposal,
 } from "../lists/service.ts";
 import { houseAccess, listVisible } from "../houses/access.ts";
+import { addPurchases } from "../lists/purchases.ts";
 import { PANTRY_NOT_IN_HOUSE } from "../houses/service.ts";
 import type { SessionPrincipal } from "../http/env.ts";
 import { withIdempotency } from "../security/idempotency.ts";
@@ -253,7 +256,9 @@ export const listRoutes = new Hono<AppEnv>()
         const items = await tx.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, id));
         if (items.length)
           await tx.insert(s.shoppingItems).values(
-            items.map(({ id: _id, listId: _l, version: _v, checkVersion: _cv, createdAt: _c, updatedAt: _u, checkedByPrincipalId: _cb, createdByPrincipalId: _ab, ...rest }) => ({ ...rest, listId: copy!.id, createdByPrincipalId: session.principalId })),
+            // A row already in a pantry stays so in the copy (the shopping went in once), without
+            // the event or who did it: names belong to the house (condivisione.md §6.4).
+            items.map(({ id: _id, listId: _l, version: _v, checkVersion: _cv, createdAt: _c, updatedAt: _u, checkedByPrincipalId: _cb, createdByPrincipalId: _ab, addedToPantryEventId: _ae, addedToPantryByPrincipalId: _ap, ...rest }) => ({ ...rest, listId: copy!.id, createdByPrincipalId: session.principalId })),
           );
         return copy!.id;
       });
@@ -339,6 +344,22 @@ export const listRoutes = new Hono<AppEnv>()
       await bumpList(tx, id);
     });
     return c.body(null, 204);
+  })
+  /**
+   * «Aggiungi gli acquisti alla dispensa» (docs/algoritmi/frigo.md §4.1, A.6): the rows
+   * chosen go into one pantry the list may use, once. 201 when something went in; 200 for a
+   * replay, or when every row was already there.
+   */
+  .post("/shopping-lists/:id/purchases", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, ListPurchasesCreate);
+    const { db, config } = c.get("deps");
+    const outcome = await db.transaction((tx) => addPurchases(tx, session.principalId, id, body));
+    const list = await loadList(db, config, session.principalId, id);
+    if (!list) throw notFound();
+    const out: ListPurchasesResult = { ...outcome, list };
+    return c.json(out, outcome.eventId && !outcome.replayed ? 201 : 200);
   })
   /** Server preview of a change of recipes, portions, pantry or store (spec §15.3). */
   .post("/shopping-lists/:id/recalculate", async (c) => {

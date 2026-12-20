@@ -1,5 +1,5 @@
 {
-  "id": "900d2f0a-b6f5-4180-9c2c-71d0fd852a41",
+  "id": "6315716d-894c-41af-8b22-53fb0b51bd97",
   "prevId": "6ae39777-d1bb-4d4c-9163-d3fdadd73ba1",
   "version": "7",
   "dialect": "postgresql",
@@ -1206,123 +1206,6 @@
           "value": "char_length(\"house_members\".\"display_name\") between 1 and 40"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.house_recipe_shares": {
-      "name": "house_recipe_shares",
-      "schema": "",
-      "columns": {
-        "house_id": {
-          "name": "house_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "recipe_id": {
-          "name": "recipe_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "shared_by_member_id": {
-          "name": "shared_by_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "house_recipe_shares_recipe_idx": {
-          "name": "house_recipe_shares_recipe_idx",
-          "columns": [
-            {
-              "expression": "recipe_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "house_recipe_shares_member_idx": {
-          "name": "house_recipe_shares_member_idx",
-          "columns": [
-            {
-              "expression": "shared_by_member_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "house_recipe_shares_house_id_houses_id_fk": {
-          "name": "house_recipe_shares_house_id_houses_id_fk",
-          "tableFrom": "house_recipe_shares",
-          "tableTo": "houses",
-          "columnsFrom": [
-            "house_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "house_recipe_shares_recipe_id_recipes_id_fk": {
-          "name": "house_recipe_shares_recipe_id_recipes_id_fk",
-          "tableFrom": "house_recipe_shares",
-          "tableTo": "recipes",
-          "columnsFrom": [
-            "recipe_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "house_recipe_shares_shared_by_member_id_house_members_id_fk": {
-          "name": "house_recipe_shares_shared_by_member_id_house_members_id_fk",
-          "tableFrom": "house_recipe_shares",
-          "tableTo": "house_members",
-          "columnsFrom": [
-            "shared_by_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "house_recipe_shares_house_id_recipe_id_pk": {
-          "name": "house_recipe_shares_house_id_recipe_id_pk",
-          "columns": [
-            "house_id",
-            "recipe_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.houses": {
@@ -7764,6 +7647,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "added_to_pantry_at": {
+          "name": "added_to_pantry_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "added_to_pantry_event_id": {
+          "name": "added_to_pantry_event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "added_to_pantry_by_principal_id": {
+          "name": "added_to_pantry_by_principal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "version": {
           "name": "version",
           "type": "integer",
@@ -7858,6 +7759,32 @@
           "tableTo": "principals",
           "columnsFrom": [
             "created_by_principal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "shopping_items_added_to_pantry_event_id_inventory_events_id_fk": {
+          "name": "shopping_items_added_to_pantry_event_id_inventory_events_id_fk",
+          "tableFrom": "shopping_items",
+          "tableTo": "inventory_events",
+          "columnsFrom": [
+            "added_to_pantry_event_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "shopping_items_added_to_pantry_by_principal_id_principals_id_fk": {
+          "name": "shopping_items_added_to_pantry_by_principal_id_principals_id_fk",
+          "tableFrom": "shopping_items",
+          "tableTo": "principals",
+          "columnsFrom": [
+            "added_to_pantry_by_principal_id"
           ],
           "columnsTo": [
             "id"
