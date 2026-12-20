@@ -135,6 +135,11 @@ export const GATES = {
     text: "Per salvarle serve un account. Poi le ricette che le contengono non te le proponiamo in «Boh, scegli tu», nei gruppi e nella ruota, e nel catalogo hanno un avviso.",
     art: null,
   },
+  calendar: {
+    title: "Il calendario è per chi ha un account",
+    text: "Con un account metti le ricette nei giorni della settimana, con le persone e una nota, e ritrovi il calendario su ogni tuo dispositivo.",
+    art: "history",
+  },
   houses: {
     title: "Le case sono per chi ha un account",
     text: "Con un account condividi dispense e liste della spesa con chi vive con te, e le spuntate insieme al supermercato. Per scegliere una cena con gli amici basta un gruppo, anche senza account.",

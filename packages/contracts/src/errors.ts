@@ -58,6 +58,11 @@ export const ErrorCode = z.enum([
   "LAST_MEMBER",
   /** 409, offline tick replay: someone else touched the tick meanwhile; details carry the row. */
   "CHECK_CONFLICT",
+  // Calendar (docs/algoritmi/calendario.md §11, A.4)
+  /** 409: the place of that day already holds three meals; it can change, so not a 422. */
+  "SLOT_FULL",
+  /** 422: the day is outside the window in which meals are written (14 days back, 180 ahead). */
+  "DATE_OUT_OF_RANGE",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

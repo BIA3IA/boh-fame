@@ -19,7 +19,7 @@ export function PrivacyPage() {
         </p>
         <h2>Con un account</h2>
         <p>
-          Dispense, liste della spesa, negozi e prezzi tuoi, ricette tue, preferiti e storico servono un account, che crea solo
+          Dispense, liste della spesa, negozi e prezzi tuoi, ricette tue, preferiti, storico e calendario servono un account, che crea solo
           chi gestisce Boh, fame. Teniamo l'indirizzo email verificato, se c'è, per mostrarti con chi sei entrato.
         </p>
         <h2>Cosa resta solo tuo</h2>
@@ -27,12 +27,16 @@ export function PrivacyPage() {
           Dispense, restrizioni alimentari, prezzi inseriti da te e ricette importate sono privati. Non finiscono negli URL
           condivisibili né nei log tecnici.
         </p>
+        <p>
+          Il tuo calendario lo vedi solo tu. Un pasto eliminato si può riportare indietro per dieci minuti e sparisce del tutto
+          dopo un giorno; i pasti di più di 13 mesi fa si cancellano da soli.
+        </p>
         <h2>Le case</h2>
         <p>
           In una <Link to="/casa">casa</Link> fino a sei persone con un account condividono dispense e liste della spesa. Chi è in
           casa vede tutto quello che è della casa, anche il passato: le liste archiviate, le dispense, chi ha aggiunto una riga e
           chi l'ha spuntata, con il nome che ha scelto per la casa. Non vede niente di personale degli altri: storico, preferiti,
-          ricette private, dispense e liste personali.
+          ricette private, dispense, liste e calendario personali.
         </p>
         <p>
           Le tue allergie e i cibi che non mangi non li mostriamo a nessuno. Chi vive con te, però, può dedurli dalle ricette che
