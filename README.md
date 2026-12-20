@@ -22,6 +22,7 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | M5 | Stanze di gruppo, voti e ruota della fortuna | **Fatto** |
 | M6 | Prima fonte prezzi reale, deploy su VPS, backup | **Fatto, variante «prezzi manuali»**: deploy, backup, limiti, pulizia e comandi operatore pronti; Open Prices collegata ma non attiva (dati insufficienti nelle zone pilota) |
 | R2 · Case | Case condivise (#43, `docs/algoritmi/condivisione.md`): membri, inviti, dispense e liste di casa | **Fatto** (senza calendario): modello, API e interfaccia (pagina Casa, inviti, «Mie · Casa …», lista di casa con spunte e coda senza rete); il calendario è #29 |
+| R2 · Alimenti | Il catalogo degli alimenti (#38, `docs/algoritmi/alimenti.md`) | **Passi 1–7 di 9**: colonne, letture, reparti, unità, corpus, abbinatore e catalogo di 461 alimenti con famiglie, plurali e conversioni. Da fare il job che rilegge le righe salvate (8) e la coda dell'operatrice (9) |
 | R2 · Codice a barre | Leggere i codici a barre (#42, `docs/algoritmi/codice-a-barre.md`) | **Passo 1 e lettore del passo 5, di 8**: `parseBarcode`; in dispensa «Aggiungi con il codice» legge il codice dalla fotocamera (lettore del browser o libreria WebAssembly dal nostro sito) o scritto a mano, e lo controlla. Dal codice al prodotto e all'alimento (passi 2–4), lotto con codice, spunta in lista e accensione: da fare |
 | R2 · Frigo | Il frigo che si svuota (#41, `docs/algoritmi/frigo.md`) | **Passi 1–3 di 7**: «Finito», «Buttato» e la correzione come fatti registrati, con i tocchi sul lotto (#33); «Aggiungi gli acquisti alla dispensa» dalla lista, con le confezioni vere (#30, #4); «Da tenere sempre» e «Da ricomprare» dai fatti (finito, buttato, sotto soglia), che la lista nuova propone (#30). Dal passo 4 (luogo, «aperto il», date proposte) in poi, da fare |
 | R2 · Calendario | Calendario personale e di casa, «Riempi i giorni vuoti», commenti, spesa della settimana (#29, `docs/algoritmi/calendario.md`) | **Passo 1 di 10**: il calendario personale (voci ricetta e libere, persone, nota, sposta, scambia, copia, elimina con «Annulla»; pagina «Boh, calendario» per telefono e desktop). Dal passo 2 (il calendario di casa) in poi, da fare |
@@ -214,7 +215,7 @@ Tutte le variabili, con default e significato, sono in [`.env.example`](.env.exa
 validate in `apps/api/src/config.ts`. In produzione `APP_ORIGIN` deve essere `https://` e
 `DEMO_MODE` è spento salvo richiesta esplicita: il provider demo non può fare da ripiego.
 Con M6: `TRUST_PROXY` (solo dietro un proxy che riscrive `X-Forwarded-For`, già impostato in
-`compose.prod.yml`), `RATE_LIMIT_ENABLED`, `RETENTION_ENABLED`, `PROVIDER_REFRESH_ENABLED`
+`compose.prod.yml`), `RATE_LIMIT_ENABLED`, `GUEST_SESSIONS_PER_HOUR` (30, alzato solo negli e2e), `RETENTION_ENABLED`, `PROVIDER_REFRESH_ENABLED`
 (spento; vedi `docs/deploy.md` prima di accenderlo).
 `TRANSCRIBE_ENABLED`, `TRANSCRIBER_URL` e `TRANSCRIBER_TOKEN` accendono la voce dei video TikTok
 (spenta; vedi `docs/deploy.md`, «La voce dei video»).

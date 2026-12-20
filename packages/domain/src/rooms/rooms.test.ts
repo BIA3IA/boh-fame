@@ -118,6 +118,11 @@ describe("room constraints (spec §9.7, §14.2)", () => {
 
   it("diets: meat and fish are never vegetarian; dairy, eggs and honey are not vegan (yeast is)", () => {
     expect(violatesDiet("guanciale", "vegetariano")).toBe(true);
+    // Step 7: meats of the map, and foods that are not meat for the shop but are not vegetarian.
+    expect(violatesDiet("bresaola", "vegetariano")).toBe(true);
+    expect(violatesDiet("brodo-carne", "vegetariano")).toBe(true);
+    expect(violatesDiet("tortellini", "vegetariano")).toBe(true);
+    expect(violatesDiet("dado", "vegetariano")).toBe(false);
     expect(violatesDiet("parmigiano", "vegetariano")).toBe(false);
     expect(violatesDiet("parmigiano", "vegano")).toBe(true);
     expect(violatesDiet("miele", "vegano")).toBe(true);

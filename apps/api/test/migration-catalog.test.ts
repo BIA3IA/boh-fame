@@ -11,6 +11,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
  * synthetic ingredients, aliases, conversions, a recipe line and a shopping row: every row is still
  * there, the new columns are empty or at their default, the aliases of today become `seed` (public)
  * or `utente` (private), and the previous release's seed can still upsert its conversions.
+ * Migration 0018 (step 7) then drops that old key: from there on a rollback is the one described
+ * in docs/decisions.md, «Catalogo, passo 7».
  */
 
 const adminUrl = process.env.TEST_DATABASE_URL;
@@ -63,8 +65,14 @@ beforeAll(async () => {
   await db`insert into shopping_items (list_id, origin, name, department) values (${list!.id}, 'manual', 'Pane', 'altro')`;
   for (const t of TABLES) before[t] = Number((await db.unsafe(`select count(*)::int as n from ${t}`))[0]!.n);
 
-  // Deploy: everything up to now.
-  await runMigrations(url);
+  // Deploy of the previous release: everything up to step 7, whose migration (0018) has its own tests below.
+  const prevFolder = join(oldFolder, "prev");
+  cpSync(MIGRATIONS_FOLDER, prevFolder, { recursive: true });
+  const prevJournalPath = join(prevFolder, "meta", "_journal.json");
+  const prevJournal = JSON.parse(readFileSync(prevJournalPath, "utf8")) as { entries: Array<{ tag: string }> };
+  prevJournal.entries = prevJournal.entries.filter((e) => !e.tag.endsWith("_catalog-400"));
+  writeFileSync(prevJournalPath, JSON.stringify(prevJournal));
+  await runMigrations(url, prevFolder);
 });
 
 afterAll(async () => {
@@ -133,6 +141,22 @@ describe("migration 0015: catalogue columns", () => {
     expect(await db`select factor from unit_conversions`).toEqual([{ factor: "11.000000" }]);
   });
 
+  it("migration 0018 (step 7) drops the old key: conversions may differ by size only, the key with the size stays", async () => {
+    await runMigrations(url);
+    const [olio] = await db`select id from ingredients where key = 'olio-evo'`;
+    expect(await db`select conname from pg_constraint where conrelid = 'unit_conversions'::regclass and contype = 'u' order by conname`).toEqual([
+      { conname: "unit_conversions_size_uq" },
+    ]);
+    await db`insert into unit_conversions (ingredient_id, from_unit_text, to_unit, factor, provenance, size)
+      values (${olio!.id}, 'cucchiaio', 'ml', '12', 'stima editoriale', 'large')`;
+    await expect(
+      db`insert into unit_conversions (ingredient_id, from_unit_text, to_unit, factor, provenance) values (${olio!.id}, 'cucchiaio', 'ml', '9', 'stima editoriale')`,
+    ).rejects.toThrow(/unit_conversions_size_uq/);
+    await db`delete from unit_conversions where size = 'large'`;
+    expect(await db`select varieties from ingredients where id = ${spaghetti}`).toEqual([{ varieties: null }]);
+    for (const t of TABLES) expect([t, Number((await db.unsafe(`select count(*)::int as n from ${t}`))[0]!.n)]).toEqual([t, before[t]! + (t === "ingredient_aliases" ? 1 : 0)]);
+  });
+
   it("this release's seed upserts on the key with the size and claims only aliases without a source", async () => {
     const [olio] = await db`select id from ingredients where key = 'olio-evo'`;
     await db`insert into ingredient_aliases (alias_normalized, ingredient_id, source) values ('olio buono', ${olio!.id}, 'operatore')`;
@@ -143,11 +167,13 @@ describe("migration 0015: catalogue columns", () => {
     } finally {
       await close();
     }
-    const sources = await db`select alias_normalized, source from ingredient_aliases where alias_normalized in ('olio', 'olio evo', 'olio buono', 'spaghettoni') order by alias_normalized`;
+    const sources = await db`select alias_normalized, source from ingredient_aliases where alias_normalized in ('olio', 'olio evo', 'olio buono', 'spaghettoni') order by alias_normalized, source`;
     expect(sources).toEqual([
       { alias_normalized: "olio", source: "seed" },
       { alias_normalized: "olio buono", source: "operatore" },
       { alias_normalized: "olio evo", source: "seed" },
+      // Step 7's file has «spaghettoni» too, public: the owner's private alias stays theirs.
+      { alias_normalized: "spaghettoni", source: "seed" },
       { alias_normalized: "spaghettoni", source: "utente" },
     ]);
     // The file's conversion replaced the one of the previous release, still one row and without a size.
@@ -161,7 +187,8 @@ describe("migration 0015: catalogue columns", () => {
     await expect(db`update ingredients set status = 'merged', merged_into_id = id where id = ${spaghetti}`).rejects.toThrow(/ingredients_no_self_redirect/);
     await expect(db`update ingredients set status = 'merged' where id = ${spaghetti}`).rejects.toThrow(/ingredients_merged_redirect/);
     await expect(db`update ingredients set parent_id = id where id = ${spaghetti}`).rejects.toThrow(/ingredients_no_self_parent/);
-    await expect(db`update ingredients set accepted_by_parent = true where id = ${spaghetti}`).rejects.toThrow(/ingredients_accepted_needs_parent/);
+    // Spaghetti have a parent since step 7 (pasta): olive oil has none.
+    await expect(db`update ingredients set accepted_by_parent = true where key = 'olio-evo'`).rejects.toThrow(/ingredients_accepted_needs_parent/);
     const [olio] = await db`select id from ingredients where key = 'olio-evo'`;
     await db`update ingredients set status = 'merged', merged_into_id = ${olio!.id} where id = ${spaghetti}`;
     await db`update ingredients set status = 'approved', merged_into_id = null where id = ${spaghetti}`;
