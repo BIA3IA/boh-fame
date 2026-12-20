@@ -13,6 +13,7 @@ import { ConstraintsEditor, type ConstraintsDraft, draftFromProfile, EMPTY_DRAFT
 import { expiryLabel, MODE_LABELS, putRoom, rememberedName, rememberName, tokenFrom } from "./data.ts";
 import { ModeIcon } from "./ModeIcon.tsx";
 import styles from "./rooms.module.css";
+import { TasteSwitch } from "./TasteSwitch.tsx";
 
 const PENDING = "bohfame.pendingInvite";
 
@@ -72,6 +73,8 @@ export function JoinPage() {
   const waitingProfile = access === "loading" || (access === "account" && profile.isPending);
   const [nameError, setNameError] = useState<string | null>(null);
   const nameId = useId();
+  // «Usa i miei gusti per i suggerimenti»: off unless chosen, and only with an account (§6).
+  const [useTaste, setUseTaste] = useState(false);
 
   const preview = useQuery({
     queryKey: ["invite-preview", token],
@@ -84,7 +87,7 @@ export function JoinPage() {
   const join = useMutation({
     mutationFn: async () => {
       await ensureGuestSession();
-      return api<RoomView>("/rooms/join", { method: "POST", body: { token, displayName: displayName.trim(), constraints: toConstraints(constraints) } });
+      return api<RoomView>("/rooms/join", { method: "POST", body: { token, displayName: displayName.trim(), constraints: toConstraints(constraints), useTaste: access === "account" && useTaste } });
     },
     onSuccess: (room) => {
       forgetPending();
@@ -186,6 +189,7 @@ export function JoinPage() {
                 <ConstraintsEditor legend="I tuoi vincoli in questa stanza" value={constraints} onChange={setConstraints} fromProfile={own !== null} />
               )}
             </details>
+            {access === "account" ? <TasteSwitch checked={useTaste} onChange={setUseTaste} /> : null}
             {join.error ? <ErrorState error={join.error} /> : null}
             <div>
               <Button type="submit" size="large" disabled={join.isPending || waitingProfile}>

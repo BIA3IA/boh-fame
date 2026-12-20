@@ -15,6 +15,7 @@ import {
   RoundCreate,
   SharedItemsPut,
   SuggestionsRequest,
+  TastePut,
   VotePut,
   WheelDrawCreate,
   WheelPickPut,
@@ -26,11 +27,12 @@ import {
   type RoomConstraints,
   type RoomSettings,
   type RoomSummary,
+  type Occasion,
   type Suggestion,
   type SuggestionsResponse,
 } from "@boh/contracts";
 import { loadEffectiveIngredients, publicRecipeSql, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
-import { pickWheelIndex, rankRoomSuggestions, readyOnly, recipeCompatibility, RESULT_RULES_VERSION, sameConstraints, splitByDietary, WHEEL_MAX_ENTRIES, deriveRoundResults, type EngineResult } from "@boh/domain";
+import { pickWheelIndex, planRoomSuggestions, recipeCompatibility, RESULT_RULES_VERSION, sameConstraints, splitByDietary, WHEEL_MAX_ENTRIES, deriveRoundResults, zonedDate, type EngineResult, type TasteProfile } from "@boh/domain";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
@@ -71,7 +73,9 @@ import {
 import { loadRoomView, storeNameOf, type CandidateSummary, type RoundSnapshot, type WheelEntry } from "../rooms/view.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { requireAccount, requireSession } from "../security/session.ts";
-import { baseColumns, catalogConditions, loadDetail } from "./recipes.ts";
+import { baseColumns, catalogConditions, loadDetail, loadExtras, type BaseRow } from "./recipes.ts";
+import { seasonalProduce } from "./recommendations.ts";
+import { loadTable } from "../recommend/load.ts";
 import { evaluateBatch } from "../search/evaluate.ts";
 import { consumeInvite } from "../sharing/invites.ts";
 
@@ -129,6 +133,27 @@ function fingerprint(r: Pick<EngineResult, "costs" | "purchaseLines">): string {
     .map((l) => `${l.productId}:${l.packages}:${l.appliedPriceCents}:${l.costCents ?? "?"}`)
     .sort();
   return JSON.stringify([m.totalCents, m.estimatedTotalCents, m.knownSubtotalCents, m.coverage, lines]);
+}
+
+/**
+ * Who is at the table for the engine (docs/algoritmi/consigli.md §6, decision 6): the active members
+ * who turned on «Usa i miei gusti per i suggerimenti» and have an account, with their taste. Nobody
+ * else's cooking records or favourites are read. The represented diners have no saved taste: their
+ * constraints count in the hard filters, never in the weights.
+ */
+async function tableOf(db: Database, members: ReadonlyArray<{ principalId: string; useTaste: boolean }>, now: Date): Promise<TasteProfile[]> {
+  const consenting = members.filter((m) => m.useTaste).map((m) => m.principalId);
+  if (consenting.length === 0) return [];
+  const accounts = await db
+    .select({ id: s.principals.id })
+    .from(s.principals)
+    .where(and(inArray(s.principals.id, consenting), eq(s.principals.kind, "account")));
+  const ids = new Set(accounts.map((a) => a.id));
+  return loadTable(
+    db,
+    consenting.filter((p) => ids.has(p)),
+    now,
+  );
 }
 
 const gone = () => new AppError(410, "GONE", "La stanza è scaduta o chiusa: non si può più cambiare niente.");
@@ -248,6 +273,8 @@ export const roomRoutes = new Hono<AppEnv>()
     const deps = c.get("deps");
     const now = nowOf(deps);
     await validateConstraints(deps.db, body.constraints, "constraints", session.principalId);
+    // Only an account has a taste to lend (docs/algoritmi/consigli.md §6): a guest's switch stays off.
+    const useTaste = body.useTaste && session.kind === "account";
     const found = await findInvite(deps.db, body.token, now);
     if (!found) throw invalidInvite();
     const roomId = found.room.id;
@@ -266,10 +293,10 @@ export const roomRoutes = new Hono<AppEnv>()
       if (existing) {
         await tx
           .update(s.roomMembers)
-          .set({ state: "active", displayName: body.displayName, constraints: body.constraints, joinedAt: now, leftAt: null, version: sql`${s.roomMembers.version} + 1` })
+          .set({ state: "active", displayName: body.displayName, constraints: body.constraints, useTaste, joinedAt: now, leftAt: null, version: sql`${s.roomMembers.version} + 1` })
           .where(eq(s.roomMembers.id, existing.id));
       } else {
-        await tx.insert(s.roomMembers).values({ roomId, principalId: session.principalId, displayName: body.displayName, role: "member", constraints: body.constraints, joinedAt: now });
+        await tx.insert(s.roomMembers).values({ roomId, principalId: session.principalId, displayName: body.displayName, role: "member", constraints: body.constraints, useTaste, joinedAt: now });
       }
       // The use is spent last (docs/algoritmi/condivisione.md, A.2): room links have no limit, so
       // this only counts, but a link revoked meanwhile stops the join.
@@ -444,6 +471,28 @@ export const roomRoutes = new Hono<AppEnv>()
     return view(c, id);
   })
   /**
+   * One's own «Usa i miei gusti per i suggerimenti» (docs/algoritmi/consigli.md §6, decision 6):
+   * on, the member's feedback, favourites and cooking history weigh in the host's suggestions.
+   * Turning it on needs an account (a guest has no saved taste); turning it off never does. It
+   * touches no round: rounds keep the candidates the host chose. The room's version moves, so the
+   * host's suggestions are asked again.
+   */
+  .put("/rooms/:id/me/taste", async (c) => {
+    const session = requireSession(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, TastePut);
+    if (body.useTaste) requireAccount(c);
+    const deps = c.get("deps");
+    await deps.db.transaction(async (tx) => {
+      const { room, member } = await access(tx, id, session.principalId, true);
+      assertWritable(room, nowOf(deps));
+      if (member.useTaste === body.useTaste) return;
+      await tx.update(s.roomMembers).set({ useTaste: body.useTaste, version: sql`${s.roomMembers.version} + 1` }).where(eq(s.roomMembers.id, member.id));
+      await bumpRoom(tx, id);
+    });
+    return view(c, id);
+  })
+  /**
    * Copy chosen items of one's own pantry into the room (spec §10.6): only the
    * selected lots are read and copied, never the rest of the pantry. Replaces
    * what this member shared before; it counts from the next round.
@@ -547,9 +596,13 @@ export const roomRoutes = new Hono<AppEnv>()
     return c.json(out);
   })
   /**
-   * Candidates from the room's settings (host): the catalog, the shared
-   * availability and the room's hard constraints. Incompatible recipes are
-   * never proposed.
+   * Candidates from the room's settings (host), through the recommendation engine
+   * (docs/algoritmi/consigli.md §11 step 4; docs/decisions.md «Le stanze passano dal motore»):
+   * every recipe the host can open that is ready and fits the time and the search, never one that
+   * someone at the table can't eat, nor one that a member who turned on «Usa i miei gusti» would not
+   * cook again. Then the group's taste, the time of year and the main meal weigh a seeded draw, with
+   * variety and the untried quota (`planRoomSuggestions`). No cut before the draw: every candidate
+   * counts, and only the page is evaluated against the shared availability and the store.
    */
   .post("/rooms/:id/suggestions", async (c) => {
     const session = requireSession(c);
@@ -560,46 +613,71 @@ export const roomRoutes = new Hono<AppEnv>()
     const { room, member } = await access(db, id, session.principalId);
     assertHost(member);
     const settings = settingsOf(room);
-    const ctx = settings.salesContextId ? await loadVisibleContext(db, config, settings.salesContextId, room.hostPrincipalId) : null;
-    // Only ready recipes are proposed, the host's own drafts included (docs/algoritmi/consigli.md
-    // §4, filter 2). The host can still pick one by hand for a round: that is a choice, not a
-    // proposal.
-    const rows = readyOnly(
-      await db
-        .select(baseColumns)
-        .from(s.recipes)
-        .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
-        .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
-        .where(
-          and(
-            ...catalogConditions(room.hostPrincipalId, {
-              q: body.query,
-              categories: [],
-              occasions: [],
-              attributes: [],
-              difficulty: [],
-              maxTotalMinutes: settings.maxTotalMinutes,
-              mine: false,
-            }),
-          ),
-        )
-        .limit(200),
-    );
-    const lots = lotsOf(await sharedItems(db, id, room.hostPrincipalId));
+    const host = room.hostPrincipalId;
+    const ctx = settings.salesContextId ? await loadVisibleContext(db, config, settings.salesContextId, host) : null;
+    // `planRoomSuggestions` keeps only the ready ones, the host's own drafts included
+    // (docs/algoritmi/consigli.md §4, filter 2). The host can still pick one by hand for a round:
+    // that is a choice, not a proposal.
+    const rows = (await db
+      .select(baseColumns)
+      .from(s.recipes)
+      .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+      .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
+      .where(
+        and(
+          ...catalogConditions(host, {
+            q: body.query,
+            categories: [],
+            occasions: [],
+            attributes: [],
+            difficulty: [],
+            maxTotalMinutes: settings.maxTotalMinutes,
+            mine: false,
+          }),
+        ),
+      )) as BaseRow[];
     const members = await activeMembers(db, id);
-    const { items } = await evaluateBatch(db, config, rows, { principalId: room.hostPrincipalId, pantryId: null, lots, ctx, people: dinersOf(settings, members.length), budget: toBudget(settings.budget), now });
     const versionIds = rows.map((r) => r.versionId);
     // Lines and constraints as the host reads them, who evaluates (alimenti.md §3.4, §3.6).
-    const [compat, cards] = await Promise.all([compatibilityData(db, versionIds, room.hostPrincipalId), recipeCards(db, versionIds)]);
-    const { constraints: union, names } = await readConstraints(db, aggregateConstraints(members, settings), room.hostPrincipalId);
-    const checked = rows.map((r) => ({ r, compatibility: recipeCompatibility(compat.get(r.versionId)!, union, { excludedNames: names }) }));
-    // The shared gate of search, rooms and the wheel: what someone can't eat never comes out.
-    const gate = splitByDietary(checked, (x) => x.compatibility.status);
-    const incompatibleCount = gate.excluded.length;
+    const [compat, extras, produce, table] = await Promise.all([
+      compatibilityData(db, versionIds, host),
+      loadExtras(db, rows, null),
+      seasonalProduce(db, versionIds, host),
+      tableOf(db, members, now),
+    ]);
+    const { constraints: union, names } = await readConstraints(db, aggregateConstraints(members, settings), host);
+    const candidates = rows.map((row) => {
+      const tags = extras.tags.get(row.versionId) ?? [];
+      const categories = tags.filter((t) => t.type === "category").map((t) => t.slug);
+      const compatibility = recipeCompatibility(compat.get(row.versionId)!, union, { excludedNames: names });
+      return {
+        id: row.id,
+        category: categories[0] ?? null,
+        categories,
+        totalMinutes: row.totalMinutes,
+        occasions: tags.filter((t) => t.type === "occasion").map((t) => t.slug as Occasion),
+        produce: produce.get(row.versionId) ?? [],
+        dietary: compatibility.status,
+        status: row.status,
+        row,
+        compatibility,
+      };
+    });
+    // The room's seed (appendix A.4): reopening the suggestions finds the same ones until the
+    // settings, the day or what the table told us change.
+    const seed = `room:${room.id}:${createHash("sha256").update(JSON.stringify(settings)).digest("base64url").slice(0, 16)}`;
+    const { picks, incompatibleCount } = planRoomSuggestions(candidates, seed, { day: zonedDate(now), table });
+
+    const pageRows = picks.map((p) => p.candidate.row);
+    const lots = lotsOf(await sharedItems(db, id, host));
+    const [{ items }, cards] = await Promise.all([
+      evaluateBatch(db, config, pageRows, { principalId: host, pantryId: null, lots, ctx, people: dinersOf(settings, members.length), budget: toBudget(settings.budget), now }),
+      recipeCards(db, pageRows.map((r) => r.versionId)),
+    ]);
     const out: Suggestion[] = [];
-    for (const { r, compatibility } of [...gate.propose, ...gate.toCheck]) {
-      const card = cards.get(r.versionId);
-      const ev = items.get(r.id);
+    for (const { candidate } of picks) {
+      const card = cards.get(candidate.row.versionId);
+      const ev = items.get(candidate.id);
       if (!card || !ev) continue;
       out.push({
         recipeId: card.recipeId,
@@ -610,12 +688,12 @@ export const roomRoutes = new Hono<AppEnv>()
         totalMinutes: card.totalMinutes,
         difficulty: card.difficulty,
         isPublic: card.isPublic,
-        compatibility,
+        compatibility: candidate.compatibility,
         extras: ev.extras.extraMax,
         estimateCents: ev.estimate?.totalCents ?? null,
       });
     }
-    const response: SuggestionsResponse = { items: rankRoomSuggestions(out), incompatibleCount };
+    const response: SuggestionsResponse = { items: out, incompatibleCount };
     c.header("Cache-Control", "private, no-store");
     return c.json(response);
   })

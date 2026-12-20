@@ -7,8 +7,8 @@ import {
   nextRanked,
   pickSurprise,
   picksForToday,
+  planRoomSuggestions,
   planWheelFill,
-  rankRoomSuggestions,
   readyOnly,
   seededDraw,
   splitByDietary,
@@ -33,7 +33,7 @@ import {
  * The clock is 18/12/2026 at 20:00 in Rome, a Friday: Sorprendimi and the wheel propose for
  * dinner, the home for the main meal (docs/algoritmi/consigli.md §5.4). The lunch block draws at
  * lunch, on a working day and on a Saturday, for the time factor. The last block is the rooms'
- * suggestions (routes/rooms.ts), before they go through the engine (§11, step 4).
+ * suggestions (routes/rooms.ts), through the engine since 20/12/2026 (§11, step 4).
  */
 
 const CATEGORIES: ReadonlyArray<Category | null> = ["antipasti", "primi", "secondi", "contorni", "piatti_unici", "dolci", "colazioni_merende", "aperitivi_snack", null];
@@ -300,31 +300,37 @@ describe("fotografia: the untried quota (§7, decision 8)", () => {
   }
 });
 
-/**
- * What a room's suggestions read besides the recipe (routes/rooms.ts): the extras against what the
- * members shared, the missing purchase at the room's store, the title. By position and without
- * drawing from the LCG, like the status: the catalogues stay as they are.
- */
-function roomRow(c: Synthetic, i: number) {
-  return {
-    id: c.id,
-    compatibility: { status: c.dietary ?? ("compatible" as const) },
-    extras: i % 4,
-    estimateCents: i % 6 === 5 ? null : 400 + ((i * 263) % 1800),
-    totalMinutes: c.totalMinutes,
-    title: `Piatto ${i}`,
-  };
+/** A second person's history, different from the first: for a table of two (§6). */
+function otherHistory(cat: readonly Synthetic[]): TasteProfile {
+  const cooked: CookedEntry[] = [];
+  const favorites: string[] = [];
+  cat.forEach((c, i) => {
+    const feedback: CookFeedback | null = i % 5 === 1 ? "again" : i % 9 === 2 ? "meh" : i % 17 === 3 ? "never" : null;
+    if (feedback) cooked.push({ recipeId: c.id, category: c.category, feedback, cookedAt: daysAgo(5 + (i % 20)) });
+    if (i % 7 === 4) favorites.push(c.id);
+    if (i % 10 === 6) cooked.push({ recipeId: c.id, category: c.category, feedback: null, cookedAt: daysAgo(i % 3) });
+  });
+  return tasteProfile(cooked, favorites, NOW);
 }
 
-describe("fotografia: the rooms' suggestions (rankRoomSuggestions)", () => {
+describe("fotografia: the rooms' suggestions (planRoomSuggestions)", () => {
   for (const size of SIZES) {
-    it(`${size} recipes: the host's page`, () => {
+    it(`${size} recipes: nobody's taste, one person's, two people's`, () => {
       const cat = catalogue(size);
-      // Like routes/rooms.ts: only the ready ones (filter 2), the room's union of constraints, then the page.
-      const { propose, toCheck } = splitByDietary(readyOnly(cat), (c) => c.dietary);
-      const rows = [...propose, ...toCheck].map((c) => roomRow(c, cat.indexOf(c)));
-      const page = rankRoomSuggestions(rows);
-      expect(page.map((r) => `${r.id}${r.compatibility.status === "unverified" ? "?" : ""}`).join(" ")).toMatchSnapshot();
+      const tables = [
+        ["nobody", []],
+        ["one", [tasteOf(cat)]],
+        ["two", [tasteOf(cat), otherHistory(cat)]],
+      ] as const;
+      const out: string[] = [];
+      for (const day of ["2026-12-18", "2026-07-15"]) {
+        for (const [who, table] of tables) {
+          // Like routes/rooms.ts: the room's seed, the day in Rome, who turned on «Usa i miei gusti».
+          const plan = planRoomSuggestions(cat, `room:room-${size}:settings`, { day, table });
+          out.push(`${day} ${who}: ${plan.picks.map((p) => `${p.candidate.id}${p.toCheck ? "?" : ""}×${Math.round(p.weight * 1000) / 1000}`).join(" ")} | hidden=${plan.incompatibleCount}`);
+        }
+      }
+      expect(out).toMatchSnapshot();
     });
   }
 });
