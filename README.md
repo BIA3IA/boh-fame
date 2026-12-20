@@ -206,7 +206,7 @@ Tutte le variabili, con default e significato, sono in [`.env.example`](.env.exa
 validate in `apps/api/src/config.ts`. In produzione `APP_ORIGIN` deve essere `https://` e
 `DEMO_MODE` è spento salvo richiesta esplicita: il provider demo non può fare da ripiego.
 Con M6: `TRUST_PROXY` (solo dietro un proxy che riscrive `X-Forwarded-For`, già impostato in
-`compose.prod.yml`), `RATE_LIMIT_ENABLED`, `RETENTION_ENABLED`, `PROVIDER_REFRESH_ENABLED`
+`compose.prod.yml`), `RATE_LIMIT_ENABLED`, `GUEST_SESSIONS_PER_HOUR` (30, alzato solo negli e2e), `RETENTION_ENABLED`, `PROVIDER_REFRESH_ENABLED`
 (spento; vedi `docs/deploy.md` prima di accenderlo).
 `TRANSCRIBE_ENABLED`, `TRANSCRIBER_URL` e `TRANSCRIBER_TOKEN` accendono la voce dei video TikTok
 (spenta; vedi `docs/deploy.md`, «La voce dei video»).
