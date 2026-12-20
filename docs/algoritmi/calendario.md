@@ -27,7 +27,7 @@ In breve:
 1. **Ogni giorno ha cinque posti**: colazione, pranzo, merenda, cena e dolce. In un posto ci sono
    fino a tre voci: una ricetta con le sue persone, una voce libera («pizza fuori») o gli avanzi di
    un altro pasto.
-2. **Si riempie a mano o con il motore dei consigli.** Da una ricetta, da «Boh, scegli tu» su un
+2. **Si riempie a mano o con il motore dei consigli.** Da una ricetta, dalle proposte per un
    posto, o con «Riempi i giorni vuoti», che propone tutta la settimana in una volta e non salva
    niente finché non confermi.
 3. **Il calendario di casa è di tutti i membri**, come deciso in `condivisione.md`. Ognuno può dire
@@ -86,8 +86,9 @@ casa ha **un calendario di casa**.
 
 - **Serve un account**, come per dispense e case. Un ospite che apre il calendario vede il
   pannello d'accesso, come in Dispensa.
-- **I calendari nascono da soli.** Il personale al primo uso, quello di casa con la casa (o al
-  primo uso, per le case che esistono già). Nessuno deve «creare un calendario».
+- **I calendari nascono da soli.** Il personale con l'account, quello di casa con la casa; la
+  migrazione li crea per gli account e le case che esistono già. Nessuno deve «creare un
+  calendario», e nessuna lettura scrive nel database.
 - **Il personale è privato.** Nessuno lo vede, nemmeno chi vive con te.
 - **Quello di casa lo leggono e lo cambiano tutti i membri attivi** (`condivisione.md` §6.1,
   decisione 2 di quel documento). Chi entra vede anche i giorni passati (§5.3 di quel documento).
@@ -140,6 +141,9 @@ condivisa» (`condivisione.md` §4), e la voce esce dalla spesa con quella riga 
   Giulia dice «Non ci sono», la cena passa da 3 a 2 persone. Chi cambia le persone a mano le
   stacca da «A tavola»; la voce lo dice («3 persone, a tavola siete in 2») e propone «Segui chi è a
   tavola».
+- **Il numero è salvato nel pasto**, e il server lo aggiorna a ogni cambio di «A tavola» finché il
+  pasto è **aperto**: data da oggi in avanti, non cucinato, non saltato. Un pasto chiuso non cambia
+  più: chi entra o esce dalla casa dopo non riscrive le persone di una cena già mangiata (§6).
 - Nel **personale** di default sono le persone che usi di solito (quelle del contesto della
   ricerca, spec §4.2), e si cambiano a mano.
 - Una ricetta con la resa non in persone (pezzi, teglie) resta con l'avviso «La resa non è in
@@ -180,9 +184,11 @@ gli stessi pasti dell'esempio di `spesa.md` §3.5, così la spesa del §8 torna 
 2. **Dalla pagina di una ricetta.** «Metti in calendario»: quale calendario («Mie», «Casa Milano»),
    il giorno (`DateField`), il posto, le persone. Per una ricetta privata in un calendario di casa
    vale la condivisione del §3.4.
-3. **«Boh, scegli tu» su un posto.** Su un posto vuoto, o con «Cambia» su una voce, il motore
+3. **«Proposte per questo posto».** Su un posto vuoto, o con «Cambia» su una voce, il motore
    propone tre ricette per quel giorno, quel posto e chi è a tavola. Si sceglie una, oppure «Altre
-   tre». È Sorprendimi con il contesto del calendario (consigli §3).
+   tre». È Sorprendimi («Boh, scegli tu») con il contesto del calendario (consigli §3). L'etichetta
+   non usa «Non lo so,»: un posto nuovo per le frasi della proprietaria si decide con lei
+   (`docs/design.md`), e «Non lo so, sceglilo tu» è la prima proposta da farle.
 4. **«Riempi i giorni vuoti»** (§4.3): tutti i posti vuoti di più giorni in una volta.
 
 ### 4.2 Cosa usa il motore
@@ -192,15 +198,17 @@ che esce.
 
 | Cosa | Da dove | Dove è deciso |
 |---|---|---|
+| Visibilità | Pubbliche e proprie; in casa le pubbliche e quelle condivise con la casa, mai le private non condivise di chi chiede | consigli §4, filtro 1; `condivisione.md` §4 |
+| Solo pronte | Niente bozze o ricette da rivedere | consigli §4, filtro 2 |
 | Chi è a tavola | Nel personale tu; in casa chi è «A tavola» nel pasto, ospiti compresi | consigli §6, `condivisione.md` §7.1 |
 | Allergie e cibi che non mangi | L'unione dei vincoli di chi è a tavola: filtro rigido | consigli §4, filtro 3 |
 | «Da controllare» | Mai messe da sole in un posto; si scelgono a mano, con l'avviso | consigli §4, decisione 4 |
 | Gusti | «Non dispiace a nessuno» tra chi è a tavola | consigli §6 |
-| Il pasto | Quello del posto. Il dolce: solo «dolci» (§3.2) | consigli §5.4 |
-| Feriale o festivo | Il tempo pesa nei pranzi dei giorni feriali | consigli §5.4 |
+| Il pasto | Quello del posto. Il dolce: solo «dolci» (§3.2), con il fattore del pasto ×1 | consigli §5.4 (il dolce è un'aggiunta di questo documento) |
+| Feriale o festivo | Il tempo pesa nei pranzi dei giorni feriali, con la definizione del motore: da lunedì a venerdì tranne le feste nazionali | consigli §5.4; `docs/decisions.md`, «Pasto e ora» |
 | Dispensa e scadenze | La dispensa del calendario (§9.2) | consigli §5.5, `frigo.md` §8.1 |
 | Costo | Il negozio scelto, solo con «Risparmio» | consigli §5.6 |
-| Varietà | La settimana si estrae tutta insieme | consigli §7 |
+| Varietà | La settimana si estrae tutta insieme; con più di una settimana, settimana per settimana (lunedì–domenica) | consigli §7 |
 | Appena cucinata | Anche quello che è già nel calendario per domani o dopodomani | consigli §5.1 |
 | Già presente | Le ricette già nello stesso giorno | consigli §4, filtro 8 |
 | Seme | Il padrone del calendario e la settimana | consigli §9, A.4 |
@@ -217,7 +225,9 @@ Due cose sono del calendario, perché il motore da solo non può saperle:
 **Tempo nei giorni feriali.** Il motore pesa già il tempo dei pranzi feriali (consigli §5.4). In più,
 nelle impostazioni del calendario si può scrivere «Nei giorni feriali, al massimo 30 minuti». È
 spento di default. Se lo accendi, vale come filtro rigido del tempo (consigli §4, filtro 5) per
-pranzo e cena dal lunedì al venerdì: una ricetta con il tempo sconosciuto resta fuori, come oggi.
+pranzo e cena dei giorni feriali, con la stessa definizione del motore (`docs/decisions.md`, «Pasto
+e ora»: da lunedì a venerdì, tranne le feste nazionali, quindi non a Natale né a Santo Stefano). Una
+ricetta con il tempo sconosciuto resta fuori, come oggi.
 
 ### 4.3 «Riempi i giorni vuoti»
 
@@ -228,15 +238,22 @@ pranzo e cena dal lunedì al venerdì: una ricetta con il tempo sconosciuto rest
    consigli §7: in una settimana una ricetta esce al massimo una volta, la stessa categoria non va in
    due pasti principali di seguito, e almeno 5 proposte su 14 sono ricette mai provate. **I pasti
    già messi contano**: se lunedì c'è la carbonara, il motore non la ripropone e tiene conto della
-   sua categoria.
+   sua categoria. Con più di una settimana le regole e la quota valgono per ogni settimana di
+   calendario (lunedì–domenica), ognuna con il suo seme (consigli A.4).
+   **Nel personale** i posti in cui sei a tavola in un pasto di casa si saltano di default (non ti
+   proponiamo una cena tua il giovedì della cena di casa), e quei pasti contano per la varietà e per
+   «appena cucinata».
 3. **Si vede tutto prima di salvare.** Una pagina di anteprima, giorno per giorno, con la frase del
    perché di ogni proposta (consigli §8). Su ogni proposta: «Rigenera» (solo quel posto, consigli
    A.3), «Togli». In fondo, «Metti nel calendario (8 pasti)».
 4. **Si salva solo quello che è ancora vuoto.** Se nel frattempo Giulia ha messo qualcosa in uno dei
    posti, quel posto si salta, e la pagina lo dice: «Giovedì cena l'ha già messa Giulia». Mai
-   sovrascrivere.
+   sovrascrivere. **Il server ricontrolla ogni ricetta** prima di salvarla (visibilità, pronta,
+   allergie e cibi che non mangi di chi è a tavola adesso, «da controllare»): non si fida degli id
+   che manda il browser (spec §21.6). Una ricetta che nel frattempo non va più si salta: «Martedì
+   cena: non va più bene per chi è a tavola».
 
-Il seme è quello di consigli A.4 (il padrone e la settimana del primo giorno): riaprire l'anteprima
+Il seme è quello di consigli A.4 (il padrone e la settimana): riaprire l'anteprima
 dà le stesse proposte. Niente si salva finché non premi «Metti nel calendario», e il motore non
 ricorda le proposte che non hai preso (consigli, decisione 12).
 
@@ -246,12 +263,12 @@ Propone di allargare la regola o il tempo, mai allergie o «non rifarei» (consi
 
 **Esempio.** Lunedì 21, in Casa Milano, Bianca preme «Riempi i giorni vuoti» per martedì–domenica,
 pranzo e cena. Ci sono già amatriciana, frittata e le due voci libere: restano 8 posti.
-In dispensa ci sono gli spinaci che scadono mercoledì (data confermata). Il motore propone per
-martedì cena le tagliatelle agli spinaci («Usa gli spinaci che scadono domani»); per i pranzi di
-martedì e mercoledì, giorni feriali, ricette sotto i 30 minuti («Veloce per un pranzo in
-settimana»); per sabato pranzo il risotto alla zucca («Piace a tutte e due»). È la settimana di
-Natale: la finestra delle feste (1/12–6/1) vale ×3 (consigli §5.3), e le ricette di Natale escono più
-spesso. Nessuna
+In dispensa ci sono gli spinaci che scadono mercoledì (data confermata). Il motore comincia da
+martedì pranzo: le tagliatelle agli spinaci («Usa gli spinaci che scadono domani»); da lì in poi gli
+spinaci non spingono più. Per mercoledì pranzo, giorno feriale, una ricetta sotto i 30 minuti
+(«Veloce per un pranzo in settimana»); per sabato pranzo il risotto alla zucca («Piace a tutte e
+due»). Venerdì 25 è Natale, festa nazionale: il tempo non pesa. Tutta la settimana è nella finestra di
+Natale (1/12–6/1), che vale ×3 (consigli §5.3): le ricette di Natale escono più spesso. Nessuna
 ricetta con le arachidi, perché Giulia è allergica, e Bianca vede solo «Esclusa per le esigenze di
 chi è a tavola», mai il perché. Bianca toglie la proposta di domenica pranzo e salva 7 pasti.
 
@@ -266,9 +283,19 @@ chi è a tavola», mai il perché. Bianca toglie la proposta di domenica pranzo 
   «cucinato», senza avanzi).
 - **Eliminare**: si annulla per qualche secondo con «Annulla», come deciso in `condivisione.md`
   §6.1. Se la voce ha commenti la conferma lo dice: «Ci sono 3 commenti: spariscono con il pasto».
-  Se ha avanzi collegati, anche: «Gli avanzi di martedì restano senza pasto d'origine» (§5).
+  Se ha avanzi collegati, anche: «Gli avanzi di martedì restano senza pasto d'origine» (§5). La
+  pagina offre «Annulla» per 10 secondi; il server accetta il ripristino per 10 minuti (una rete
+  lenta non deve perderlo), con gli stessi controlli di un'aggiunta: se intanto il posto si è
+  riempito, «Il posto è pieno» e la voce resta eliminata. Torna in fondo al posto.
 
-Spostare una voce sposta tutto quello che è suo: chi è a tavola, gli ospiti, la nota, i commenti.
+**Cosa va con una voce spostata.** La nota, i commenti e gli avanzi collegati vanno sempre con lei.
+Chi è a tavola è un fatto del giorno: se cambia **la data**, le assenze si azzerano (tutti tornano a
+tavola) e la pagina lo dice: «Spostata a giovedì: a tavola tornano tutti, controlla chi c'è». Gli
+ospiti restano, con la domanda «Marco e Sara vengono anche giovedì?» e «Toglili». Se cambia solo il
+posto nello stesso giorno, la tavola resta com'era.
+
+**Un pasto cucinato** non si sposta e non cambia ricetta (409): prima si fa «Segna come non
+cucinato» (§9.1). La nota e i commenti sì.
 
 ## 5. Avanzi: cucinare per domani
 
@@ -281,8 +308,8 @@ Cucinare il doppio oggi per mangiarlo domani è il caso più comune (#4 parla de
   quelle degli avanzi. Nella spesa la carbonara di lunedì per 2, con gli avanzi per 2 martedì, conta
   come carbonara per 4 (spesa §3.2), e la riga lo dice: «Carbonara (lunedì, 2 + 2 per martedì)».
 - **«Ho cucinato»** sul pasto d'origine propone di scalare le dosi per tutte e 4 le persone
-  (`frigo.md` §4.2). Sugli avanzi c'è «Mangiati», che segna il pasto senza toccare la dispensa e
-  senza storico.
+  (`frigo.md` §4.2). Sugli avanzi c'è «Mangiati», che chiude il pasto senza toccare la dispensa e
+  senza storico (e «Non li abbiamo mangiati» lo riapre).
 - **Quando**: dopo il pasto d'origine (lo stesso giorno in un posto dopo, o nei giorni seguenti),
   al massimo 7 giorni dopo, nello stesso calendario. Non diciamo quanto durano gli avanzi: la spec
   vieta di attribuire scadenze che non conosciamo (spec §17.4).
@@ -311,8 +338,9 @@ Come le spunte della lista (`condivisione.md` §10.1) è un valore, non un «inv
 volte «Non ci sono» non fa niente, e tra due persone che cambiano lo stesso nome vince l'ultima. Non
 tocca la versione del pasto, così non blocca chi intanto cambia la ricetta.
 
-**Chi entra dopo** in casa è a tavola nei pasti dal giorno in cui entra, come tutti; nei pasti di
-prima no. Chi esce non è più a tavola da nessuna parte.
+**Chi entra e chi esce.** Chi entra in casa è a tavola nei pasti dal giorno in cui entra, come
+tutti; nei pasti di prima no. Chi esce non è a tavola nei pasti dal giorno dopo la sua uscita; in
+quelli di prima resta, con «(non è più in casa)». Le persone di un pasto chiuso non cambiano (§3.3).
 
 **Ospiti a tavola**: come `condivisione.md` §7.3, senza cambiare niente (nome facoltativo, esigenze
 dall'elenco di #24, le vede solo chi le scrive, si cancellano 7 giorni dopo il pasto). Contano nelle
@@ -320,12 +348,16 @@ persone.
 
 **L'avviso «Qualcuno a tavola non può mangiarla»** compare quando si mette a mano una ricetta che
 viola un vincolo, con la regola delle «almeno altre due persone a tavola oltre a chi guarda»
-(`condivisione.md` §7.1). Vale anche quando qualcuno torna a tavola dopo che la ricetta era già lì:
-l'avviso si calcola ogni volta che si legge il pasto, mai salvato.
+(`condivisione.md` §7.1). Le due persone si contano tra quelle **di cui chi guarda non vede le
+esigenze**: gli altri membri e gli ospiti scritti da altri. Un ospite che ho scritto io non conta,
+perché le sue esigenze le conosco già: in una casa di due con un mio ospite, l'avviso indicherebbe
+l'altra persona. È la regola di `condivisione.md` §7.1 resa precisa, non una regola nuova. L'avviso
+vale anche quando qualcuno torna a tavola dopo che la ricetta era già lì: si calcola ogni volta che
+si legge il pasto, mai salvato.
 
 **Le reazioni no.** Niente «mi piace», cuori o emoji sui pasti e sui commenti. «Non ci sono» copre il
-caso utile; il resto renderebbe il calendario un social, che la spec esclude (§3.2), e le emoji come
-icone le esclude `docs/design.md`.
+caso utile; il resto avvicinerebbe il calendario ai feed e alle chat che la spec esclude (§3.2), e le
+emoji come icone le esclude `docs/design.md`.
 
 ## 7. I commenti
 
@@ -358,10 +390,12 @@ pasto («io quel giorno torno tardi», «compro io il pesce»).
 
 ### 7.3 Modificare ed eliminare
 
-- **Modificare**: solo chi l'ha scritto, sempre, finché il pasto esiste e si può commentare. Il
-  commento porta «modificato». Non teniamo la versione di prima: sono messaggi di casa, non atti.
-- **Eliminare il proprio**: sparisce, con «Annulla» per qualche secondo, come gli altri tocchi
-  rapidi. Non resta traccia.
+- **Modificare**: solo chi l'ha scritto, quante volte vuole, finché si può commentare il pasto
+  (§7.2). Il commento porta «modificato». Non teniamo la versione di prima: sono messaggi di casa,
+  non atti.
+- **Eliminare il proprio**: per gli altri sparisce subito, senza traccia; chi l'ha eliminato ha
+  «Annulla» per qualche secondo, come gli altri tocchi rapidi. La riga si cancella davvero dopo 24
+  ore (A.7).
 - **Togliere quello di un altro**: solo chi gestisce la casa (gli amministratori, o il gestore
   implicito di `condivisione.md` §3.1). Resta una riga «Commento tolto da Bianca», senza il testo:
   togliere la parola a qualcuno in silenzio non va bene, anche in una casa.
@@ -377,6 +411,8 @@ pasto («io quel giorno torno tardi», «compro io il pesce»).
   Carbonara».
 - **Si elimina**: i commenti spariscono con lui. «Annulla» li riporta. Dopo un giorno se ne vanno per
   sempre.
+- **Cambia la data**: le assenze si azzerano (§4.4), e la riga del sistema lo dice: «A tavola tornano
+  tutti».
 - **Viene cucinato**: i commenti restano.
 
 ### 7.5 Quando una persona se ne va
@@ -388,7 +424,9 @@ pasto («io quel giorno torno tardi», «compro io il pesce»).
   righe `condivisione.md` (decisione 8) li lascia alla casa senza nome, perché la casa ne ha
   bisogno. Un commento invece è un messaggio personale, spesso su di sé («torno tardi»), e la casa
   non dipende da lui. Restano le righe del sistema senza nome («Una persona che non è più in casa ha
-  spostato il pasto»). La pagina Privacy lo dice.
+  spostato il pasto»). La pagina Privacy lo dice. **È un'eccezione alla decisione 8 di
+  `condivisione.md`**, solo per i commenti: questa PR la scrive anche lì (§6.4 e §12 di quel
+  documento) e in `docs/decisions.md`.
 - **L'esportazione** (`/me/export`) contiene i propri commenti, con giorno, posto e titolo del pasto
   (`condivisione.md` §6.4).
 
@@ -425,9 +463,11 @@ Mercoledì 23, cena, amatriciana per 4 (Bianca, Giulia, Marco e Sara ospiti).
    settimana». Lo legge, e il contatore si spegne per lei.
 3. Martedì sera Giulia scopre che mercoledì lavora fino a tardi: preme «Non ci sono». Le persone
    passano a 3, e la lista di casa dice «Il calendario è cambiato» (§8.3). Non serve un commento.
-4. Mercoledì mattina Bianca sposta la cena a giovedì 24. Nella conversazione compare «Bianca ha
-   spostato il pasto da mercoledì 23 a giovedì 24»; il commento di Giulia sul guanciale resta lì,
-   ed è ancora vero. La lista non dice niente: giovedì è dentro i suoi giorni (§8.3).
+4. Mercoledì mattina Bianca sposta la cena a giovedì 24, così può esserci anche Giulia. Nella
+   conversazione compare «Bianca ha spostato il pasto da mercoledì 23 a giovedì 24. A tavola tornano
+   tutti»; Giulia è di nuovo a tavola e le persone tornano a 4 (§4.4). Bianca conferma che Marco e
+   Sara vengono anche giovedì. Il commento di Giulia sul guanciale resta lì, ed è ancora vero. La
+   lista dice solo «Amatriciana: da 3 a 4 persone»: giovedì è dentro i suoi giorni (§8.3).
 5. A febbraio Giulia trasloca ed esce dalla casa: il suo commento resta, firmato «Giulia (non è più
    in casa)».
 
@@ -451,12 +491,17 @@ Quali pasti entrano:
 
 - le **voci ricetta non ancora cucinate** dei giorni scelti, ognuna con le sue persone più quelle dei
   suoi avanzi (§5). La stessa ricetta due volte sono due pasti (spesa §3.2);
-- le **voci libere** e le ricette non più disponibili vanno in «Non nella spesa: sabato, pizza fuori»
-  (spesa §3.1);
+- le **voci libere** e le ricette non più disponibili o non più condivise vanno in «Non nella spesa:
+  sabato, pizza fuori» (spesa §3.1);
 - gli **avanzi** non aggiungono niente (§5);
 - un pasto **già in un'altra lista aperta** dello stesso padrone resta fuori di default, con la riga
   «Giovedì cena è già in "Spesa di lunedì"» e un interruttore per metterlo lo stesso. Senza, due liste
   comprerebbero due volte la stessa cena.
+
+La lista ricorda **i giorni scelti** (non un intervallo: aggiungere a una lista aperta altri giorni
+li somma), **i pasti presi**, con versione e persone, e **i pasti lasciati fuori** apposta. Così il
+confronto del §8.3 sa cosa è nuovo davvero. Si aggiunge solo a una lista dello stesso calendario, o a
+una lista che non viene da un calendario.
 
 Di chi è la lista: **del padrone del calendario.** Dal calendario di casa nasce una lista di casa, che
 tutti spuntano insieme (`condivisione.md` §10.1); dal personale una lista personale. Nella vista
@@ -482,7 +527,10 @@ confronta con il calendario:
 | Cosa è cambiato | Cosa dice la lista |
 |---|---|
 | Un pasto nuovo nei giorni della lista | «Il calendario è cambiato: 1 pasto nuovo (giovedì cena)» |
-| Un pasto tolto, spostato fuori dai giorni o cucinato prima della spesa | «… 1 pasto tolto» |
+| Un pasto tolto, o spostato fuori dai giorni | «… 1 pasto tolto» |
+| Un pasto lasciato fuori apposta (§8.1) | Niente: la lista sa che l'hai escluso |
+| Un pasto cucinato o saltato | Niente: cucinare dopo la spesa è il caso normale. Un pasto saltato prima della spesa si toglie a mano |
+| La ricetta non è più disponibile o non è più condivisa | Niente: le righe restano com'erano, senza errori (`condivisione.md` §6.2). Le liste nuove la mettono in «Non nella spesa» |
 | Persone cambiate (a mano, «Non ci sono», un ospite) | «Amatriciana: da 4 a 3 persone» |
 | Ricetta cambiata nel pasto | «Mercoledì: Amatriciana diventa Gricia» |
 | Un pasto spostato **dentro** i giorni della lista | Niente: la spesa è la stessa |
@@ -496,7 +544,16 @@ dalla prima spunta in poi nemmeno la proposta cambia struttura senza «Ricalcola
 Nel calendario ogni pasto in una lista porta una riga piccola: «In lista: Spesa di sabato».
 
 **Le prenotazioni della dispensa** dei pasti non ancora cucinati sono decise in spesa §4.4 (decisione 8
-di quel documento): il calendario dà a `spesa.md` i pasti da oggi al giorno prima della lista.
+di quel documento): il calendario dà a `spesa.md` i pasti da oggi al giorno prima della lista. Quali
+calendari, quando una dispensa di casa la usano anche i calendari personali (§9.2):
+
+- una **lista personale** prenota i pasti del tuo calendario personale e quelli del calendario della
+  casa a cui la dispensa appartiene: li vedi tutti e due;
+- una **lista di casa** prenota solo i pasti del calendario di casa. I pasti personali di un membro
+  che usa la dispensa di casa non prenotano niente nelle liste di casa: altrimenti la lista direbbe a
+  Giulia «400 g servono già a mercoledì» per una cena privata di Bianca. Meglio una prenotazione in
+  meno che un calendario personale che si legge dalla lista di casa. È un limite voluto, e la
+  domanda «Prima di fare i conti» di `spesa.md` §4.3 resta il riparo.
 
 ## 9. «Ho cucinato» dal calendario
 
@@ -508,9 +565,10 @@ oggi (`frigo.md` §4.2) con le persone del pasto più quelle dei suoi avanzi, e 
 
 - il pasto diventa **cucinato**, con chi e quando. In casa tutti vedono «Cucinato da Giulia»
   (`condivisione.md` §7.2); giudizio e note restano di chi li scrive;
-- la **dispensa del calendario** scala le quantità **una volta sola**. L'operazione prende l'identità
-  del pasto (`meal:<id>`), come deciso per la casa in `condivisione.md` §10.4 e A.5. La usiamo anche
-  nel personale: due schede aperte sullo stesso pasto non scalano due volte;
+- la **dispensa del calendario** scala le quantità **una volta sola**. L'evento di dispensa prende
+  l'identità del pasto, come deciso per la casa in `condivisione.md` §10.4 e A.5. La usiamo anche
+  nel personale: due schede aperte sullo stesso pasto non scalano due volte. La voce dello storico
+  invece tiene l'identità del browser, come oggi (`condivisione.md` A.5);
 - nasce la voce dello **storico personale** di chi ha premuto, con la versione della ricetta e il
   collegamento al pasto. Se in casa lo preme anche Bianca, il pasto è già cucinato: niente dispensa,
   solo il suo storico, e la pagina le dice «Giulia l'ha già segnato: la dispensa è già aggiornata».
@@ -520,13 +578,19 @@ cucinato» resta com'è.
 
 **«Segna come non cucinato»**, per chi ha sbagliato pasto: toglie lo stato, ma la dispensa non torna
 indietro da sola. La pagina lo dice e porta alla Dispensa per correggere (`frigo.md` §4.3). Lo storico
-personale si cancella dallo Storico, come oggi.
+personale si cancella dallo Storico, come oggi. Se poi il pasto si cucina davvero, è una cottura
+nuova: il pasto conta le sue cotture, e l'evento di dispensa ha un'identità nuova
+(`meal:<id>:<n>`, A.4). Senza il contatore, il secondo evento avrebbe la stessa identità del primo e
+verrebbe rifiutato (spec §21.5).
 
 ### 9.2 Quale dispensa
 
 - **Calendario personale**: la dispensa scelta nelle impostazioni del calendario (di default la tua
   unica dispensa, se ne hai una sola). Può essere anche quella di una tua casa, come per le liste
-  personali (`condivisione.md` §7.4).
+  personali (`condivisione.md` §7.4). Quando esci da quella casa, il codice di uscita toglie la
+  dispensa dal tuo calendario nella stessa transazione, come fa con le tue liste (`condivisione.md`
+  §6.2), e il calendario dice «Scegli una dispensa: quella che usavi era di una casa da cui sei
+  uscita».
 - **Calendario di casa**: una dispensa della casa (di default l'unica). Mai la dispensa personale di
   qualcuno.
 - Si cambia nel riepilogo di «Ho cucinato», per quella volta, o «Non scalare niente».
@@ -536,8 +600,8 @@ personale si cancella dallo Storico, come oggi.
 Un pasto dei 7 giorni passati, ricetta, non cucinato e non segnato come saltato, compare in cima al
 calendario: «Lunedì: carbonara. L'hai cucinata?» con «Sì» (apre «Ho cucinato») e «No» (il pasto
 diventa **saltato**). È la riga che `spesa.md` §4.4 chiede al calendario. Un pasto saltato non prenota
-dispensa, non conta come appena cucinato e non chiede più. Dopo 7 giorni la domanda sparisce: il pasto
-resta com'è, né cucinato né saltato.
+dispensa, non conta come appena cucinato e non chiede più; «Non era saltato» lo riapre. Dopo 7 giorni
+la domanda sparisce: il pasto resta com'è, né cucinato né saltato.
 
 ### 9.4 Storico e consigli
 
@@ -563,7 +627,10 @@ resta com'è, né cucinato né saltato.
   idempotenza (spec §21.5). Lo stesso tocco ripetuto dopo un errore di rete non crea due voci.
 - **«Ho cucinato» due volte**: §9.1.
 - **Aggiornamenti** (`condivisione.md` §10.2, decisione 12): polling, non SSE. Il calendario di casa
-  aperto chiede ogni 15 secondi, con ETag: se non è cambiato niente la risposta è un 304. Solo a
+  aperto chiede ogni 15 secondi, con ETag: se non è cambiato niente la risposta è un 304. L'ETag è
+  l'impronta della risposta stessa, non un contatore: la risposta dipende da molte cose che non sono
+  pasti (chi è in casa, le ricette condivise, le liste, le esigenze di chi è a tavola, la data di
+  oggi), e un contatore ne dimenticherebbe qualcuna. Solo a
   scheda visibile, subito al ritorno, più lento dopo gli errori. Il personale chiede ogni 60 secondi
   solo se sei in almeno una casa (dentro ci sono i pasti di casa); altrimenti non chiede.
 - **Senza rete**: le modifiche al calendario non si mettono in coda come le spunte. Se manca la
@@ -588,9 +655,10 @@ resta com'è, né cucinato né saltato.
 | Commentare | Fino a 7 giorni dopo la data del pasto | §7.2 |
 | Quanto si tiene | Pasti e commenti 13 mesi dopo la loro data, poi la pulizia notturna li cancella | Un anno di memoria della casa basta |
 
-Un limite superato risponde 422 con un messaggio che dice il limite; i limiti di frequenza 429 con il
-tempo da aspettare (spec §20.1, §23.6). I numeri stanno nelle costanti, come `LIMITS` e
-`HOUSE_MAX_MEMBERS`.
+Un dato fuori dai limiti (lunghezze, giorni, persone) risponde 422 con un messaggio che dice il limite.
+Un posto pieno o un pasto con già 50 commenti sono uno stato che può cambiare: 409 (`SLOT_FULL`,
+`COMMENTS_FULL`). I limiti di frequenza rispondono 429 con il tempo da aspettare (spec §20.1, §23.6).
+I numeri stanno nelle costanti, come `LIMITS` e `HOUSE_MAX_MEMBERS`.
 
 ## 12. Privacy
 
@@ -606,7 +674,8 @@ tempo da aspettare (spec §20.1, §23.6). I numeri stanno nelle costanti, come `
 - **I log** non contengono mai testo di commenti, note o voci libere: solo id e lunghezze.
 - **Cancellare l'account**: il calendario personale sparisce con tutto quello che contiene. In casa
   restano i pasti messi (senza nome, decisione 8 di `condivisione.md`) e spariscono i commenti
-  (§7.5), le sue assenze da «A tavola» e i suoi segni di lettura.
+  (§7.5), le sue assenze da «A tavola» e i suoi segni di lettura. Le esigenze degli ospiti che aveva
+  scritto non le vede più nessuno: si cancellano quella notte, senza aspettare i 7 giorni (A.7).
 - **Esportazione**: il calendario personale intero; della casa solo i pasti che ha messo e i suoi
   commenti (`condivisione.md` §6.4).
 - **Nessun link pubblico** al calendario, nessun feed iCal (§2).
@@ -642,7 +711,7 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
   persone (con «Segui chi è a tavola»), «A tavola» con i nomi a pillola e il proprio «Non ci sono»,
   ospiti, nota; poi «Sposta», «Scambia con…», «Copia in…», «Cucina anche per un altro pasto», «Ho
   cucinato» (quando si può) ed «Elimina»; sotto, i commenti (§13.4).
-- **Toccando «Aggiungi»**: un foglio con la ricerca delle ricette, e in cima «Boh, scegli tu» (tre
+- **Toccando «Aggiungi»**: un foglio con la ricerca delle ricette, e in cima «Proposte per questo posto» (tre
   proposte con la loro frase), «Voce libera», «Avanzi di…».
 - **In fondo alla pagina**, ferma sopra la barra in basso: l'azione principale «Fai la spesa»
   (zucca), e accanto «Riempi i giorni vuoti» a contorno.
@@ -703,9 +772,13 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0017`).
 
 1. **Il calendario personale.** Migrazione `calendars` e `meals` (tipi nuovi `meal_slot`,
    `meal_kind`), voci ricetta e libere, persone, nota, spostare, scambiare, copiare, eliminare con
-   «Annulla». Contratti in `packages/contracts/src/calendar.ts`. La pagina `/calendario` per «Mie»,
-   telefono e desktop. Test: dominio (posti, finestra dei giorni, tre voci), API (id altrui 404,
-   versioni, idempotenza, posto pieno in concorrenza), e2e (una settimana a mano).
+   «Annulla». La migrazione crea un calendario per ogni account e ogni casa che esistono (si può
+   ripetere senza effetti); da lì in poi nascono con l'account e con la casa. Contratti in
+   `packages/contracts/src/calendar.ts`. La pagina `/calendario` per «Mie», telefono e desktop, e la
+   voce «Boh, calendario» nella tendina Cucina, scritta anche in `docs/design.md` («Barra in alto a
+   sezioni»). Test: dominio (posti, finestra dei giorni, tre voci), API (id altrui 404, versioni,
+   idempotenza, posto pieno in concorrenza, ripristino in un posto pieno), migrazione, e2e (una
+   settimana a mano).
 2. **Il calendario di casa.** Il filtro d'accesso di `condivisione.md` A.1 sui calendari, il selettore,
    i pasti di casa nella vista «Mie», il polling con ETag (15 s e 60 s). Migrazione
    `house_recipe_shares` e «Condividi con la casa» (`condivisione.md` §3.4, rimandata da
@@ -720,18 +793,22 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0017`).
    «nuovi», `LIMITS.mealComments`, esportazione, cancellazione con l'account, pulizia. Test: matrice
    (§A.6), limite di frequenza, 50 per pasto, finestra dei 7 giorni, nessun testo nei log, e2e con due
    persone in due browser.
-5. **Metti in calendario e «Boh, scegli tu» su un posto.** Nessuna migrazione. Il motore con il
+5. **Metti in calendario e le proposte per un posto.** Nessuna migrazione. Il motore con il
    contesto del calendario: il posto del dolce, «già presente», appena cucinata per domani e
-   dopodomani (consigli A.3). Test: fotografie del motore invariate fuori dal calendario.
+   dopodomani (consigli A.3), i posti dove sei a tavola in casa. Test: fotografie del motore
+   invariate fuori dal calendario.
 6. **La spesa della settimana.** È il passo 1 di spesa §11, visto dal calendario. Migrazione:
-   `shopping_lists.calendar_id`, `plan_from`, `plan_to` e `list_recipe_selections.meal_id`.
+   `shopping_lists.calendar_id`, `plan_days`, `excluded_meal_ids` e `list_recipe_selections.meal_id`,
+   `meal_version`, `meal_servings`.
    «Fai la spesa», i pasti già in un'altra lista, «Non nella spesa», l'avviso «Il calendario è
    cambiato» con il ricalcolo di spesa §8. Poi spesa §11 passo 2 (prenotazioni) parte da qui. Test:
    S1 e S2 di spesa §9.1 partendo dal calendario, e ogni riga della tabella del §8.3.
 7. **«Ho cucinato» dal calendario.** Migrazione `meals.cooked_at`, `cooked_by_principal_id`,
-   `skipped_at`, `calendars.pantry_id`, `cooking_records.meal_id`. L'operazione `meal:<id>`, la
-   dispensa del calendario, «Segna come non cucinato», «L'hai cucinato?». Test: due «Ho cucinato»
-   sullo stesso pasto da due persone e da due schede (la dispensa scala una volta).
+   `cooked_recipe_version_id`, `cook_count`, `skipped_at`, `calendars.pantry_id`,
+   `cooking_records.meal_id`. L'evento `meal:<id>:<n>`, la dispensa del calendario (e la sua pulizia
+   quando si esce da una casa), «Segna come non cucinato», «L'hai cucinato?». Test: due «Ho cucinato»
+   sullo stesso pasto da due persone e da due schede (la dispensa scala una volta); cucinato, non
+   cucinato, cucinato di nuovo (due eventi, nessun 409).
 8. **«Riempi i giorni vuoti».** Nessuna migrazione (le impostazioni stanno in `calendars.settings`).
    Estrazione della settimana di consigli A.3 punto 7, scadenze dal giorno del pasto, una scadenza per
    un pasto, tempo nei giorni feriali, anteprima e salvataggio che salta i posti occupati,
@@ -740,7 +817,7 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0017`).
    sommate nella spesa e in «Ho cucinato», «Mangiati», gli avanzi orfani. Test: carbonara 2 + 2 conta
    4 nella spesa e nel consumo; spostare o eliminare l'origine.
 10. **Regole del pasto** (consigli, decisione 11). Migrazione `calendar_rules`: «a colazione solo
-    colazioni e dolci», «il venerdì a cena pesce», come filtri rigidi in «Boh, scegli tu» e «Riempi».
+    colazioni e dolci», «il venerdì a cena pesce», come filtri rigidi nelle proposte e in «Riempi».
 
 Dopo: il ponte dalla stanza alla casa (`condivisione.md` §3.2, decisione 13): da un posto vuoto del
 calendario di casa, «Scegliamo insieme» apre una stanza, e il piatto scelto va in quel posto se lo
@@ -780,18 +857,20 @@ Dati solo sintetici, come sempre: «Casa Milano», «Bianca», «Giulia» sono n
 
 ## 17. Decisioni
 
-Le domande aperte di questo documento. La proprietaria le ha affidate all'agente, che le ha decise
+Le 29 domande aperte di questo documento. La proprietaria le ha affidate all'agente, che le ha decise
 così. Ognuna si può cambiare: basta dirlo, e il documento si aggiorna prima del codice.
 
 1. **Cinque posti, fino a tre voci per posto.** Colazione, pranzo, merenda, cena, dolce; pranzo e cena
    sempre visibili, gli altri quando servono (§3.2). Perché: è la richiesta della proprietaria, e
    trentacinque righe quasi vuote su un telefono non si leggono.
    *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
-2. **Il dolce è un posto a sé**, e il motore ci propone solo dolci (§3.2). Perché: la torta della
-   domenica non è di un pasto, e un dolce proposto a cena andrebbe contro il fattore del pasto.
+2. **Il dolce è un posto a sé**, e il motore ci propone solo dolci, con il fattore del pasto ×1 (§3.2,
+   §4.2). È un'aggiunta alla tabella di consigli §5.4, che ha solo colazione, pranzo o cena e
+   merenda. Perché: la torta della domenica non è di un pasto, e un dolce proposto a cena andrebbe
+   contro il fattore del pasto.
    *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
-3. **Il calendario serve un account e nasce da solo** (§3.1). Perché: è come dispense e case, e
-   nessuno deve creare qualcosa per cominciare.
+3. **Il calendario serve un account e nasce da solo**, con l'account o con la casa (§3.1). Perché: è
+   come dispense e case, nessuno deve creare qualcosa per cominciare, e nessuna lettura scrive.
    *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
 4. **Nel personale, i pasti di casa dove sei a tavola, in sola lettura** (§3.1). Perché:
    `condivisione.md` §3.3 li mostra; senza quelli da cui ti sei tolta la vista resta vera.
@@ -822,8 +901,8 @@ così. Ognuna si può cambiare: basta dirlo, e il documento si aggiorna prima de
 12. **«Non ci sono» sì, con un tocco, per sé** (§6). Perché: è il commento più comune, e così cambia
     persone, vincoli e spesa invece di restare testo.
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
-13. **Reazioni no** (§6). Perché: «Non ci sono» copre il caso utile; il resto è un social, che la spec
-    esclude.
+13. **Reazioni no** (§6). Perché: «Non ci sono» copre il caso utile; il resto avvicina il calendario ai
+    feed e alle chat che la spec esclude.
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
 14. **Commenti solo nei calendari di casa, tra membri attivi; niente sulle stanze** (§7.1). Perché: nel
     personale li leggeresti solo tu, e una stanza è aperta a sconosciuti per 72 ore.
@@ -832,7 +911,7 @@ così. Ognuna si può cambiare: basta dirlo, e il documento si aggiorna prima de
     minuti, fino a 7 giorni dopo il pasto** (§7.2). Perché: bastano per organizzarsi e fermano uno
     script o un link ingannevole.
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
-16. **Modifica solo l'autore, sempre, con «modificato»; elimina l'autore; toglie chi gestisce la casa,
+16. **Modifica solo l'autore, finché si commenta, con «modificato»; elimina l'autore; toglie chi gestisce la casa,
     lasciando «Commento tolto da…»** (§7.3). Perché: ognuno è padrone di quello che scrive, e la
     moderazione si vede.
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
@@ -841,6 +920,7 @@ così. Ognuna si può cambiare: basta dirlo, e il documento si aggiorna prima de
     che si capisca.
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
 18. **Chi esce lascia i commenti con «(non è più in casa)»; chi cancella l'account li cancella** (§7.5).
+    È un'eccezione, solo per i commenti, alla decisione 8 di `condivisione.md`, scritta anche lì.
     Perché: uscire è come per i pasti (`condivisione.md` §6.2); un commento però è un messaggio
     personale, e la casa non ne ha bisogno per funzionare.
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
@@ -858,9 +938,10 @@ così. Ognuna si può cambiare: basta dirlo, e il documento si aggiorna prima de
 22. **Se il calendario cambia, la lista lo dice e propone; non cambia da sola** (§8.3). Perché: è la
     regola del ricalcolo di `spesa.md` §8, e in corsia niente deve sparire.
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
-23. **«Ho cucinato» con l'identità del pasto anche nel personale; si segna fino a domani; «Segna come
-    non cucinato» non restituisce la dispensa** (§9.1). Perché: due schede non devono scalare due volte,
-    e un evento di dispensa non si riscrive (`frigo.md` §3).
+23. **«Ho cucinato» con l'identità del pasto anche nel personale, con un contatore delle cotture; si
+    segna fino a domani; «Segna come non cucinato» non restituisce la dispensa** (§9.1). Perché: due
+    schede non devono scalare due volte, una cottura vera dopo un errore deve poter scalare, e un
+    evento di dispensa non si riscrive (`frigo.md` §3).
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
 24. **«L'hai cucinato?» per 7 giorni, con «No» che segna il pasto saltato** (§9.3). Perché: `spesa.md`
     §4.4 lo chiede, e un pasto saltato non deve prenotare dispensa.
@@ -869,10 +950,19 @@ così. Ognuna si può cambiare: basta dirlo, e il documento si aggiorna prima de
     (§10). Perché: è il polling di `condivisione.md` §10.2, e il calendario non si usa senza rete.
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
 26. **Limiti**: scrittura da 14 giorni fa a 180 avanti, 42 giorni per lettura, 14 per «Riempi» e per la
-    spesa, pasti e commenti tenuti 13 mesi (§11). Perché: bastano per una casa vera e tengono pochi dati.
+    spesa, 6 ospiti per pasto, pasti e commenti tenuti 13 mesi (§11). Perché: bastano per una casa vera
+    e tengono pochi dati.
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
 27. **Il calendario sta in Cucina, «Boh, calendario»; la barra in basso non cambia** (§13.1). Perché: la
     barra in basso l'ha scelta la proprietaria; se il calendario diventa quotidiano, glielo proponiamo.
+    *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
+28. **Spostare un pasto in un altro giorno azzera le assenze; gli ospiti restano con una domanda; un
+    pasto chiuso non cambia più le sue persone** (§3.3, §4.4, §6). Perché: chi c'è è un fatto del
+    giorno, e una cena già mangiata non deve cambiare perché qualcuno è entrato o uscito dalla casa.
+    *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
+29. **Le liste di casa non prenotano la dispensa per i pasti personali dei membri** (§8.3). Perché: la
+    lista di casa altrimenti rivelerebbe il calendario personale di qualcuno; meglio una prenotazione
+    in meno, con la domanda «Prima di fare i conti» come riparo.
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
 
 ## Appendice: per chi scrive il codice
@@ -892,12 +982,13 @@ Tipi nuovi, quindi niente `ALTER TYPE … ADD VALUE` (`condivisione.md` §9.1).
 | house_id | uuid null | → `houses` CASCADE |
 | settings | jsonb | `{ pinnedSlots: MealSlot[], weekdayMaxMinutes: number \| null }`, default `{"pinnedSlots":[],"weekdayMaxMinutes":null}` |
 | pantry_id | uuid null | → `pantries` SET NULL (passo 7). Dello stesso padrone o, per il personale, di una propria casa: lo controlla il codice |
-| revision | bigint | +1 a ogni cambiamento di pasti, tavola, ospiti, commenti: è l'ETag |
 | version | integer | per le impostazioni |
 | created_at, updated_at | timestamptz | |
 
 Vincoli: `CHECK (num_nonnulls(owner_principal_id, house_id) = 1)`; unico parziale su
-`owner_principal_id` e su `house_id`. Si crea con `INSERT … ON CONFLICT DO NOTHING` al primo uso.
+`owner_principal_id` e su `house_id`. Nasce con l'account e con la casa (`INSERT … ON CONFLICT DO
+NOTHING`, nella stessa transazione); la migrazione del passo 1 lo crea per quelli che esistono. Un
+ospite che diventa account riceve il suo nella fusione (`mergePrincipalInto`), se non ce l'ha già.
 
 **`meals`** (passo 1, colonne del passo 7 e 9 dopo)
 
@@ -912,33 +1003,43 @@ Vincoli: `CHECK (num_nonnulls(owner_principal_id, house_id) = 1)`; unico parzial
 | recipe_id | uuid null | → `recipes` SET NULL |
 | title | text | titolo salvato (ricetta), testo (libera) o «Avanzi di …» |
 | servings | integer null | 1–50; pieno per `recipe` e `leftovers`, vuoto per `free` |
-| servings_follow_table | boolean | default true in casa, false nel personale |
+| servings_follow_table | boolean | default false; il codice la mette a true creando una voce di un calendario di casa |
 | note | text null | ≤ 200 |
 | leftovers_of_meal_id | uuid null | → `meals` SET NULL (passo 9) |
 | created_by_principal_id, updated_by_principal_id | uuid null | → `principals` SET NULL |
-| cooked_at, skipped_at | timestamptz null | passo 7; mai tutti e due |
+| cooked_at, skipped_at | timestamptz null | passo 7; mai tutti e due. Per gli avanzi, `cooked_at` vuol dire «Mangiati» |
 | cooked_by_principal_id | uuid null | → `principals` SET NULL (passo 7) |
-| deleted_at, deleted_by_principal_id | null | eliminazione con «Annulla»; la pulizia cancella dopo 24 h |
+| cooked_recipe_version_id | uuid null | → `recipe_versions` SET NULL (passo 7): la versione cucinata, che resta anche se lo storico di chi ha cucinato sparisce |
+| cook_count | integer | default 0 (passo 7): +1 a ogni «Ho cucinato» che scala; dà l'identità dell'evento di dispensa (A.4) |
+| deleted_at, deleted_by_principal_id | null | eliminazione con «Annulla»: ripristino per 10 minuti, la pulizia cancella dopo 24 h |
 | version | integer | per le modifiche del pasto (§10) |
 | created_at, updated_at | timestamptz | |
 
-Vincoli: `char_length(title) BETWEEN 1 AND 120` (`free`: 1–80, controllato anche nel contratto);
-`servings BETWEEN 1 AND 50`; `kind = 'free'` ⇒ `servings IS NULL AND recipe_id IS NULL`;
-`kind = 'leftovers'` ⇒ `recipe_id IS NULL`; `position BETWEEN 0 AND 2`;
-`num_nonnulls(cooked_at, skipped_at) <= 1`. Le tre voci per posto le conta il codice sotto il lock del
+Vincoli: `char_length(title) BETWEEN 1 AND 200` (i titoli delle ricette arrivano a 160,
+`recipe_versions_title_len`, e «Avanzi di …» ci aggiunge un prefisso); `kind = 'free'` ⇒
+`char_length(title) <= 80 AND servings IS NULL AND recipe_id IS NULL`; `kind IN ('recipe',
+'leftovers')` ⇒ `servings IS NOT NULL` (le persone non sono mai sconosciute: c'è sempre un default,
+§3.3); `servings BETWEEN 1 AND 50`; `kind = 'leftovers'` ⇒ `recipe_id IS NULL`; `kind <> 'leftovers'`
+⇒ `leftovers_of_meal_id IS NULL`; `position BETWEEN 0 AND 2`; `num_nonnulls(cooked_at, skipped_at) <=
+1`; `cook_count >= 0`. Le tre voci per posto le conta il codice sotto il lock del
 calendario (A.4), perché le voci eliminate con «Annulla» non contano.
 
 Indici: `(calendar_id, date) WHERE deleted_at IS NULL`; `(leftovers_of_meal_id)`; `(deleted_at)` e
 `(date)` per la pulizia; `(created_by_principal_id)` per l'esportazione.
 
+Quando le persone seguono la tavola, il codice ricalcola `servings` nella stessa transazione di ogni
+cambio di tavola, ospiti o membri della casa, solo per i pasti aperti (data da oggi, né cucinati né
+saltati). Entrare, uscire o essere tolti dalla casa lo fa per i pasti aperti di quel calendario.
+
 **`meal_absences`** (passo 3): `meal_id` → `meals` CASCADE, `house_member_id` → `house_members`
 CASCADE, `set_by_principal_id` → `principals` SET NULL, `created_at`. Chiave `(meal_id,
-house_member_id)`. A tavola = membri attivi entrati entro il giorno del pasto (`joined_at` a Roma),
-meno le assenze.
+house_member_id)`. A tavola = i membri entrati entro il giorno del pasto (`joined_at` a Roma) e non
+usciti o tolti prima di quel giorno (`left_at`, `removed_at`), meno le assenze. Indice
+`(house_member_id)`. Cambiare la data di un pasto cancella le sue assenze (§4.4).
 
 **`meal_guests`** (passo 3), da `condivisione.md` §7.3: id, `meal_id` CASCADE, `name` ≤ 40 null,
 `needs` jsonb null (allergeni e alimenti dall'elenco di #24), `written_by_principal_id` SET NULL,
-`needs_cleared_at`, `created_at`. Al massimo 6 per pasto.
+`needs_cleared_at`, `created_at`. Al massimo 6 per pasto. Indice `(meal_id)`.
 
 **`meal_comments`** (passo 4)
 
@@ -950,7 +1051,7 @@ meno le assenze.
 | actor_member_id | uuid null | Solo per le righe del sistema: chi ha spostato o cambiato. → `house_members` SET NULL: se l'account sparisce, la riga resta senza nome |
 | kind | meal_comment_kind | |
 | body | text null | 1–500 per `text`; vuoto per le righe del sistema |
-| payload | jsonb null | `moved`: `{ from: {date, slot}, to: {date, slot} }`; `recipe_changed`: `{ previousTitle }` |
+| payload | jsonb null | `moved`: `{ from: {date, slot}, to: {date, slot}, tableReset: boolean }`; `recipe_changed`: `{ previousTitle }` |
 | edited_at | timestamptz null | |
 | deleted_at | timestamptz null | eliminato dall'autore: «Annulla» per 24 h, poi la riga si cancella |
 | removed_at, removed_by_member_id | null | tolto da chi gestisce (→ `house_members` SET NULL); dopo 24 h `body` diventa NULL |
@@ -963,19 +1064,20 @@ IS NULL`; `body IS NULL OR char_length(body) BETWEEN 1 AND 500`. Due colonne per
 non può cancellare a cascata i messaggi e lasciare senza nome le righe del sistema. Il conteggio dei 50
 per pasto conta solo le righe `text` non eliminate.
 
-Indici: `(meal_id, created_at)`; `(author_member_id)`; `(actor_member_id)`.
+Indici: `(meal_id, created_at)`; `(author_member_id)`; `(actor_member_id)`; `(removed_by_member_id)`;
+`(deleted_at)` e `(removed_at)` per la pulizia.
 
 **`meal_comment_reads`** (passo 4): `meal_id` CASCADE, `house_member_id` CASCADE, `seen_at`. Chiave
-`(meal_id, house_member_id)`. Aprire i commenti fa `INSERT … ON CONFLICT DO UPDATE SET seen_at =
-greatest(seen_at, :now)`.
+`(meal_id, house_member_id)`, indice `(house_member_id)`. Aprire i commenti fa `INSERT … ON CONFLICT
+DO UPDATE SET seen_at = greatest(seen_at, :now)`.
 
 **Altre colonne**
 
 | Colonna | Passo | Riferisce | Se sparisce il riferito |
 |---|---|---|---|
-| `cooking_records.meal_id` | 7 | `meals` | SET NULL |
-| `shopping_lists.calendar_id`, `plan_from`, `plan_to` | 6 | `calendars` | SET NULL |
-| `list_recipe_selections.meal_id`, `meal_version`, `meal_servings` | 6 | `meals` | SET NULL |
+| `cooking_records.meal_id` (indice) | 7 | `meals` | SET NULL |
+| `shopping_lists.calendar_id` (indice), `plan_days` (`date[]`, al massimo 28), `excluded_meal_ids` (`uuid[]`) | 6 | `calendars` | SET NULL |
+| `list_recipe_selections.meal_id` (indice), `meal_version`, `meal_servings` | 6 | `meals` | SET NULL |
 | `house_recipe_shares` (tabella di `condivisione.md` §3.4) | 2 | `houses`, `recipes`, `house_members` | CASCADE |
 | `calendar_rules` | 10 | `calendars` | CASCADE |
 
@@ -987,6 +1089,11 @@ greatest(seen_at, :now)`.
 - Una ricetta in un pasto: visibile a chi scrive (pubblica, propria) e, in casa, condivisa con la casa
   (`condivisione.md` §8.6). Altrimenti 404.
 - Avanzi: il pasto d'origine deve essere nello stesso calendario; altrimenti 404.
+- «Riempi», proposte e «Metti in calendario»: il server rifà i filtri rigidi del motore su ogni
+  ricetta che arriva dal browser (visibilità, pronta, vincoli di chi è a tavola, «da controllare» mai
+  messa da sola), e non si fida del risultato dell'anteprima (spec §21.6).
+- Uscire da una casa: oltre a quello di `condivisione.md` A.3, il codice di uscita mette a NULL
+  `calendars.pantry_id` dei calendari personali di chi esce che puntano a una dispensa di quella casa.
 - Commenti: solo pasti di un calendario di casa; su un pasto del personale le rotte rispondono 404
   (la risorsa non esiste). «Togli» chiede il ruolo effettivo di `houseAccess` (gestore implicito
   compreso): un membro riceve 403.
@@ -999,26 +1106,27 @@ Tutte sotto `/api/v1`. Le creazioni chiedono `Idempotency-Key`; le modifiche `ex
 
 | Rotta | Cosa fa |
 |---|---|
-| `GET /calendars` | I calendari che vedo: il personale (creato se manca) e quelli delle mie case, con impostazioni |
+| `GET /calendars` | I calendari che vedo: il personale e quelli delle mie case, con impostazioni |
 | `PATCH /calendars/:id` | Impostazioni e dispensa (`expectedVersion`) |
 | `GET /calendars/:id/days?from&to` | Giorni con voci, tavola, segni, contatori dei commenti, avvisi; nella vista personale anche i pasti di casa (`readOnly: true`). ETag; ≤ 42 giorni |
 | `POST /calendars/:id/meals` | Nuova voce |
-| `PATCH /meals/:id` | Giorno, posto, posizione, ricetta, persone, «segui la tavola», testo, nota |
+| `PATCH /meals/:id` | Giorno, posto, posizione, ricetta, persone, «segui la tavola», testo, nota; per gli avanzi anche il pasto d'origine, o `kind: "free"` per farne una voce libera |
 | `POST /meals/swap` | Scambia due voci dello stesso calendario: `{ first: {id, expectedVersion}, second: {…} }` |
 | `POST /meals/:id/copy` | Copia in un giorno e posto |
-| `DELETE /meals/:id` | Elimina (con `expectedVersion`); `POST /meals/:id/restore` per «Annulla» |
+| `DELETE /meals/:id` | Elimina (con `expectedVersion`), 204; `POST /meals/:id/restore` per «Annulla», entro 10 minuti, con i controlli di un'aggiunta |
 | `PUT /meals/:id/table/:memberId` | `{ present: boolean }`; `me` per sé |
 | `POST /meals/:id/guests`, `DELETE /meals/:id/guests/:guestId` | Ospiti a tavola |
-| `POST /meals/:id/skip`, `DELETE /meals/:id/cooked` | Saltato; non cucinato |
+| `POST /meals/:id/skip`, `DELETE /meals/:id/skip` | Saltato; non più saltato |
+| `POST /meals/:id/eaten`, `DELETE /meals/:id/cooked` | «Mangiati» (avanzi); non cucinato o non mangiati |
 | `POST /cooking-records/preview`, `POST /cooking-records` | Come oggi, con `mealId` facoltativo |
-| `POST /calendars/:id/suggestions` | «Boh, scegli tu» su un posto: `{ date, slot, draw }` |
+| `POST /calendars/:id/suggestions` | Proposte per un posto: `{ date, slot, draw }` |
 | `POST /calendars/:id/fill/preview` | Anteprima di «Riempi»: `{ from, to, slots, regenerate? }` |
 | `POST /calendars/:id/fill` | Salva le proposte scelte: `{ items: [{ date, slot, recipeId, servings }] }`; risponde con le voci create e quelle saltate |
-| `POST /calendars/:id/shopping-list` | «Fai la spesa»: `{ from, to, listId?, includeListedMealIds? }` |
+| `POST /calendars/:id/shopping-list` | «Fai la spesa»: `{ from, to, listId?, includeListedMealIds? }`; `listId` solo di una lista dello stesso calendario o senza calendario |
 | `GET /meals/:id/comments` | I commenti, dal più vecchio |
 | `POST /meals/:id/comments` | Nuovo commento |
 | `PATCH /meal-comments/:id` | Modifica (solo l'autore) |
-| `DELETE /meal-comments/:id` | Elimina (autore) o toglie (chi gestisce); `POST /meal-comments/:id/restore` per «Annulla» |
+| `DELETE /meal-comments/:id` | Elimina (autore) o toglie (chi gestisce), 204; `POST /meal-comments/:id/restore` per «Annulla» |
 | `PUT /meals/:id/comments/read` | Segna letti |
 
 La lista risponde come oggi, più `calendarChanges` (le righe del §8.3) quando nasce da un calendario.
@@ -1026,19 +1134,27 @@ La lista risponde come oggi, più `calendarChanges` (le righe del §8.3) quando 
 ### A.4 Versioni, lock, idempotenza
 
 - Ogni scrittura su un calendario: `SELECT … FROM calendars WHERE id = :id FOR UPDATE` (dentro il filtro
-  d'accesso), poi i controlli (tre voci, finestra dei giorni, avanzi), poi la scrittura, poi `revision =
-  revision + 1`. Lo scambio blocca il calendario una volta sola, e le due voci per id crescente.
+  d'accesso), poi i controlli (tre voci, finestra dei giorni, avanzi), poi la scrittura. Il ripristino di
+  una voce eliminata passa dagli stessi controlli. Lo scambio blocca il calendario una volta sola, e le
+  due voci per id crescente.
 - `PATCH`: `UPDATE meals SET …, version = version + 1 WHERE id = :id AND version = :expected AND
   <accesso>`. Zero righe: si rilegge con il filtro; c'è → 409 `VERSION_CONFLICT` con il pasto attuale,
   non c'è → 404 (spec §21.4).
-- Posto pieno: 409 `SLOT_FULL`. Fuori dalla finestra dei giorni: 422 `DATE_OUT_OF_RANGE`.
-- Tavola, ospiti e letture dei commenti non toccano `meals.version`, solo `calendars.revision`.
+- Posto pieno: 409 `SLOT_FULL`; 50 commenti: 409 `COMMENTS_FULL`; pasto cucinato che si sposta o cambia
+  ricetta: 409 `MEAL_COOKED`. Fuori dalla finestra dei giorni: 422 `DATE_OUT_OF_RANGE`.
+- Tavola, ospiti e letture dei commenti non toccano `meals.version`.
 - Idempotenza come spec §21.5 (`idempotency_records`): stessa chiave e stesso corpo, stessa risposta.
-- ETag di `GET /calendars/:id/days`: `W/"<id>:<revision>:<from>:<to>:<seen>"`, dove `seen` è il
-  `max(seen_at)` di chi legge su quel calendario; nella vista personale anche le `revision` dei
-  calendari di casa inclusi. `Cache-Control: private, no-cache`, come la lista di casa.
-- «Ho cucinato»: `condivisione.md` A.5, con `operation_id = 'meal:<mealId>'` per tutti i calendari, e
-  `cooking_records.meal_id`.
+- ETag di `GET /calendars/:id/days`: l'impronta del corpo della risposta, calcolata dopo averla
+  costruita (come fa già la lista di casa). Costa una query a ogni richiesta, ma non può dimenticare
+  niente: membri, ricette condivise, liste, esigenze, data di oggi a Roma, segni di lettura di chi
+  legge. `Cache-Control: private, no-cache`, come la lista di casa.
+- «Ho cucinato»: `condivisione.md` A.5, per tutti i calendari, con due differenze. L'evento di
+  dispensa ha `operation_id = 'meal:<mealId>:<n>'`, dove `n` è `cook_count + 1`; la stessa
+  transazione fa `UPDATE meals SET cooked_at = now(), cooked_by_principal_id = :me,
+  cooked_recipe_version_id = :v, cook_count = cook_count + 1 WHERE id = :meal AND cooked_at IS NULL`, e
+  se non aggiorna niente non scrive l'evento. La voce di `cooking_records` tiene l'`operation_id` del
+  browser, come oggi, più `meal_id`. «Segna come non cucinato» mette a NULL `cooked_at` e lascia
+  `cook_count`: la cottura dopo avrà un'identità nuova.
 
 ### A.5 Contratti (`packages/contracts/src/calendar.ts`)
 
@@ -1047,6 +1163,7 @@ Schizzo, da completare nel passo 1:
 ~~~ts
 export const MealSlot = z.enum(["breakfast", "lunch", "snack", "dinner", "dessert"]);
 export const MealKind = z.enum(["recipe", "free", "leftovers"]);
+// Una data vera (niente 2026-02-30), controllata anche con un refine sul calendario.
 export const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export const MealCreate = z.discriminatedUnion("kind", [
@@ -1056,7 +1173,8 @@ export const MealCreate = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("free"), date: IsoDate, slot: MealSlot,
              text: z.string().trim().min(1).max(80), note: z.string().trim().max(200).nullable() }),
   z.object({ kind: z.literal("leftovers"), date: IsoDate, slot: MealSlot,
-             leftoversOfMealId: z.string().uuid(), servings: z.number().int().min(1).max(50) }),
+             leftoversOfMealId: z.string().uuid(), servings: z.number().int().min(1).max(50),
+             note: z.string().trim().max(200).nullable() }),
 ]);
 
 export const MealUpdate = z.object({
@@ -1104,15 +1222,15 @@ Si aggiunge alla tabella di `condivisione.md` §12, con le stesse persone di pro
 
 | Rotta | Amministratore | Membro | Ex membro, tolto, estraneo | Ospite | Senza sessione |
 |---|---|---|---|---|---|
-| Calendario personale proprio: leggere e cambiare | 200 | 200 | — | 403 | 401 |
+| Calendario personale proprio: leggere e cambiare (vale per qualunque account, in casa o no) | 200 | 200 | 200 | 403 | 401 |
 | Calendario personale di un altro, i suoi pasti | 404 | 404 | 404 | 403 | 401 |
 | Calendario di casa: leggere, voci, tavola, ospiti, «Ho cucinato», «Riempi», spesa | 200 | 200 | 404 | 403 | 401 |
 | Commenti di un pasto di casa: leggere, scrivere, segnare letti | 200/201 | 200/201 | 404 | 403 | 401 |
 | Commenti su un pasto del personale | 404 | 404 | 404 | 403 | 401 |
 | Modificare un proprio commento | 200 | 200 | 404 | 403 | 401 |
 | Modificare il commento di un altro | 403 | 403 | 404 | 403 | 401 |
-| Eliminare un proprio commento | 200 | 200 | 404 | 403 | 401 |
-| Togliere il commento di un altro | 200 | 403 | 404 | 403 | 401 |
+| Eliminare un proprio commento | 204 | 204 | 404 | 403 | 401 |
+| Togliere il commento di un altro | 204 | 403 | 404 | 403 | 401 |
 | Mettere una ricetta privata non condivisa con la casa | 404 | 404 | 404 | 403 | 401 |
 | Avanzi di un pasto di un altro calendario | 404 | 404 | 404 | 403 | 401 |
 
@@ -1124,7 +1242,8 @@ le rotte di calendario, pasti e commenti.
 
 - pasti con `deleted_at` più vecchio di 24 h (con commenti, assenze, ospiti a cascata);
 - commenti con `deleted_at` più vecchio di 24 h; `body = NULL` sui commenti tolti da più di 24 h;
-- esigenze degli ospiti 7 giorni dopo il pasto (`condivisione.md` §9.3);
+- esigenze degli ospiti 7 giorni dopo il pasto (`condivisione.md` §9.3), e subito quelle con
+  `written_by_principal_id` NULL (chi le ha scritte ha cancellato l'account: nessuno le vede più);
 - pasti con data più vecchia di 13 mesi, con tutto il resto a cascata. `cooking_records.meal_id` diventa
   NULL: lo storico personale resta.
 
