@@ -54,7 +54,7 @@ const NOT_VEGETARIAN: readonly Allergen[] = ["pesce", "crostacei", "molluschi"];
  * gelatine (alimenti.md §7.6). Editorial, like the map, until the reviewed fields replace both
  * (docs/decisions.md, «Catalogo, passo 7»). Strutto and lardo are in the map, with meat.
  */
-const NOT_VEGETARIAN_KEYS: ReadonlySet<string> = new Set(["brodo-carne", "brodo-pollo", "gelatina-fogli"]);
+const NOT_VEGETARIAN_KEYS: ReadonlySet<string> = new Set(["brodo-carne", "brodo-pollo", "gelatina-fogli", "tortellini"]);
 const NOT_VEGAN: readonly Allergen[] = [...NOT_VEGETARIAN, "uova", "latte"];
 
 /**

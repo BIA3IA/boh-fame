@@ -1620,9 +1620,6 @@
   "department": "dispensa",
   "aliases": [
    "dado",
-   "dado di carne",
-   "dado di manzo",
-   "dado di pollo",
    "dado vegetale"
   ],
   "allergens": [],
@@ -3662,9 +3659,7 @@
   "name": "paprika affumicata",
   "dimension": "mass",
   "department": "spezie_condimenti",
-  "aliases": [
-   "paprika forte"
-  ],
+  "aliases": [],
   "allergens": [],
   "mayContain": [
    "sedano",
@@ -3890,10 +3885,8 @@
    "worcester"
   ],
   "allergens": [
+   "glutine",
    "pesce"
-  ],
-  "mayContain": [
-   "glutine"
   ]
  },
  {
@@ -3972,9 +3965,10 @@
   "aliases": [
    "giardiniera sott'aceto"
   ],
-  "allergens": [],
+  "allergens": [
+   "sedano"
+  ],
   "mayContain": [
-   "sedano",
    "solfiti"
   ]
  },
@@ -4523,9 +4517,7 @@
   "name": "brie",
   "dimension": "mass",
   "department": "latticini_uova",
-  "aliases": [
-   "camembert"
-  ],
+  "aliases": [],
   "allergens": [
    "latte"
   ]
@@ -4668,6 +4660,7 @@
   "department": "carne_pesce",
   "aliases": [
    "busto di pollo",
+   "pollo",
    "pollo a pezzetti"
   ],
   "allergens": []
@@ -4678,9 +4671,7 @@
   "dimension": "mass",
   "department": "carne_pesce",
   "aliases": [
-   "carne macinata di tacchino",
    "macinato di pollo",
-   "macinato di tacchino",
    "pollo macinato"
   ],
   "allergens": []
@@ -5622,8 +5613,7 @@
    "corn flakes",
    "cornflakes"
   ],
-  "allergens": [],
-  "mayContain": [
+  "allergens": [
    "glutine"
   ]
  },
@@ -5893,7 +5883,6 @@
   "department": "pane_forno",
   "aliases": [
    "michette",
-   "panini al latte",
    "rosetta",
    "rosette"
   ],
@@ -5931,10 +5920,7 @@
   "name": "pane integrale",
   "dimension": "mass",
   "department": "pane_forno",
-  "aliases": [
-   "pane ai cereali",
-   "pane di segale"
-  ],
+  "aliases": [],
   "allergens": [
    "glutine"
   ],
@@ -6392,8 +6378,7 @@
   "aliases": [
    "acqua di seltz",
    "acqua gassata",
-   "acqua minerale frizzante",
-   "acqua tonica"
+   "acqua minerale frizzante"
   ],
   "allergens": []
  },

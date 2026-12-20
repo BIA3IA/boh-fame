@@ -65,15 +65,17 @@ const IngredientSeed = z.array(
 type IngredientSeedItem = z.infer<typeof IngredientSeed>[number];
 
 /**
- * A line on the parent accepts the child (alimenti.md §3.2) only when the child has no allergen,
- * certain or «may contain», that the parent has not: farina di mandorle is in the «farina» family
- * but does not cover a «farina» line. Unreviewed allergens on either side are not a promise, so
- * not accepted; nor a child the file opts out.
+ * A line on the parent accepts the child (alimenti.md §3.2) only when the child adds no allergen:
+ * its certain ones are certain on the parent too, its «may contain» ones are on the parent either
+ * way. Farina di mandorle is in the «farina» family but does not cover a «farina» line, and milk
+ * chocolate (milk certain) does not cover «cioccolato» (milk only «may contain»). Unreviewed
+ * allergens on either side are not a promise, so not accepted; nor a child the file opts out.
  */
 export function acceptedByParent(child: Pick<IngredientSeedItem, "allergens" | "mayContain" | "accepted">, parent: Pick<IngredientSeedItem, "allergens" | "mayContain">): boolean {
   if (child.accepted === false || !child.allergens || !parent.allergens) return false;
+  const certain = new Set(parent.allergens);
   const covered = new Set([...parent.allergens, ...parent.mayContain]);
-  return [...child.allergens, ...child.mayContain].every((a) => covered.has(a));
+  return child.allergens.every((a) => certain.has(a)) && child.mayContain.every((a) => covered.has(a));
 }
 
 /** Parents are keys of the file, never the ingredient itself, never a cycle (§3.6: the seed checks it). */
@@ -266,12 +268,17 @@ async function seedFamilies(db: Database, items: readonly IngredientSeedItem[], 
   }
 }
 
-/** §3.5: the public aliases the seed wrote (`seed`) and the file no longer has. */
+/**
+ * §3.5: the public aliases the seed wrote (`seed`) and the file no longer has. Those left on a
+ * merged ingredient stay, for the review and for undoing the merge (§3.6). The file is the whole
+ * catalogue: a smaller one deletes the `seed` aliases of every ingredient it leaves out.
+ */
 async function deleteStaleSeedAliases(db: Database, written: ReadonlySet<string>): Promise<void> {
   const rows = await db
     .select({ id: s.ingredientAliases.id, alias: s.ingredientAliases.aliasNormalized, ingredientId: s.ingredientAliases.ingredientId })
     .from(s.ingredientAliases)
-    .where(and(isNull(s.ingredientAliases.ownerPrincipalId), eq(s.ingredientAliases.source, "seed")));
+    .innerJoin(s.ingredients, eq(s.ingredients.id, s.ingredientAliases.ingredientId))
+    .where(and(isNull(s.ingredientAliases.ownerPrincipalId), eq(s.ingredientAliases.source, "seed"), ne(s.ingredients.status, "merged")));
   const stale = rows.filter((r) => !written.has(`${r.alias}\0${r.ingredientId}`)).map((r) => r.id);
   for (let i = 0; i < stale.length; i += 500) await db.delete(s.ingredientAliases).where(inArray(s.ingredientAliases.id, stale.slice(i, i + 500)));
 }

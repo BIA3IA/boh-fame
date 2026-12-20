@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RecipeDetail } from "@boh/contracts";
-import { SEED_DATA_DIR, seedIngredients } from "@boh/db";
+import { acceptedByParent, SEED_DATA_DIR, seedIngredients } from "@boh/db";
 import { parseIngredientsText, parseStepsText } from "@boh/domain";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -59,6 +59,16 @@ describe("the catalogue of step 7", () => {
     expect(await family("farina-integrale")).toEqual({ parent: "farina", accepted: false });
     expect(await family("riso-carnaroli")).toEqual({ parent: "riso", accepted: true });
     expect(await family("latte")).toEqual({ parent: null, accepted: false });
+  });
+
+  it("a child adds no allergen: certain only where the parent's is certain, «may contain» where the parent has it either way", () => {
+    const parent = { allergens: [] as never[], mayContain: ["latte"] as never[] };
+    expect(acceptedByParent({ allergens: [], mayContain: ["latte"] as never[] }, parent)).toBe(true);
+    // Milk chocolate under «cioccolato» (milk only «may contain»): milk becomes certain, not accepted.
+    expect(acceptedByParent({ allergens: ["latte"] as never[], mayContain: [] }, parent)).toBe(false);
+    expect(acceptedByParent({ allergens: [], mayContain: ["soia"] as never[] }, parent)).toBe(false);
+    expect(acceptedByParent({ allergens: [], mayContain: [], accepted: false }, parent)).toBe(false);
+    expect(acceptedByParent({ allergens: undefined, mayContain: [] }, parent)).toBe(false);
   });
 
   it("writes plurals, regional names and abbreviations with their kind; corrected synonyms are gone", async () => {
