@@ -40,6 +40,11 @@ export function PrivacyPage() {
           condivide con la casa, e smette di vederla quando chi l'ha scritta esce.
         </p>
         <p>
+          Sui pasti del calendario di casa si lasciano commenti brevi. Li leggono solo le persone in casa; chi ha letto cosa non lo
+          vede nessuno. Se esci dalla casa i tuoi commenti restano, con il tuo nome; se cancelli i tuoi dati, i tuoi commenti si
+          cancellano con loro. Un commento eliminato sparisce del tutto dopo un giorno.
+        </p>
+        <p>
           Le tue allergie e i cibi che non mangi non li mostriamo a nessuno. Chi vive con te, però, può dedurli dalle ricette che
           non vi proponiamo: tienilo presente prima di entrare.
         </p>

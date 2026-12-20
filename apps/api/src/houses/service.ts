@@ -1,11 +1,13 @@
 import { HouseSettings, type HouseDetail, type HouseInvite, type HouseSummary } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
+import { zonedDate } from "@boh/domain";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Config } from "../config.ts";
 import { AppError } from "../http/errors.ts";
 import { validInvite } from "../sharing/invites.ts";
 import { houseAccess, implicitManagerId, type HouseAccess, type HouseMemberRow } from "./access.ts";
+import { unreadByHouse } from "../calendar/comments.ts";
 
 type Db = Database | Tx;
 
@@ -81,10 +83,17 @@ export async function houseSummaries(db: Db, principalId: string): Promise<House
     .from(s.houseMembers)
     .where(and(inArray(s.houseMembers.houseId, rows.map((r) => r.house.id)), eq(s.houseMembers.state, "active")))
     .groupBy(s.houseMembers.houseId);
+  const unread = await unreadByHouse(db, principalId, zonedDate(new Date()));
   const out: HouseSummary[] = [];
   for (const { house, member } of rows) {
     const manages = member.role === "admin" || (await implicitManagerId(db, house.id)) === member.id;
-    out.push({ id: house.id, name: house.name, role: manages ? "admin" : "member", memberCount: counts.find((c) => c.houseId === house.id)?.n ?? 1 });
+    out.push({
+      id: house.id,
+      name: house.name,
+      role: manages ? "admin" : "member",
+      memberCount: counts.find((c) => c.houseId === house.id)?.n ?? 1,
+      newCalendarComments: unread.get(house.id) ?? 0,
+    });
   }
   return out;
 }

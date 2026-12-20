@@ -1,0 +1,468 @@
+import type { CalendarDays, CalendarSummary, HouseDetail, HouseInviteCreated, HouseSummary, Meal, MealComment, MealCommentList, RecipeList } from "@boh/contracts";
+import { addDays, zonedDate } from "@boh/domain";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { runRetention } from "../src/jobs/retention.ts";
+import { Client, createTestContext } from "./harness.ts";
+
+/**
+ * Step 4 of docs/algoritmi/calendario.md §14: comments on the meals of a house calendar (§7).
+ * Writing, editing, deleting with «Annulla», taking away by who manages, the lines of the system
+ * on a move or a new recipe, the «nuovi» counters, the limits (50 per meal, 20 every 10 minutes,
+ * 7 days after the meal), export, deletion with the account, the nightly cleanup and no text in
+ * the logs. The access matrix of these routes is in houses-access.test.ts (A.6).
+ */
+
+let ctx: Awaited<ReturnType<typeof createTestContext>>;
+beforeAll(async () => {
+  ctx = await createTestContext({ catalog: true });
+});
+afterAll(async () => {
+  await ctx.dispose();
+});
+
+const today = () => zonedDate(new Date());
+const day = (n: number) => addDays(today(), n);
+
+/** Casa Milano: Bianca (admin) and Giulia, and the house calendar. */
+async function house(context = ctx) {
+  const bianca = await context.account();
+  const giulia = await context.account();
+  const h = (await bianca.req("POST", "/houses", { name: "Casa Milano", displayName: "Bianca" })).json as HouseDetail;
+  const { token } = (await bianca.req("POST", `/houses/${h.id}/invites`, { maxUses: 5 })).json as HouseInviteCreated;
+  const joined = (await giulia.req("POST", "/houses/join", { token, displayName: "Giulia" })).json as HouseDetail;
+  const calendars = (await bianca.req("GET", "/calendars")).json.items as CalendarSummary[];
+  const cal = calendars.find((c) => c.owner.kind === "house")!;
+  const mine = calendars.find((c) => c.owner.kind === "me")!;
+  return { bianca, giulia, house: h, token, giuliaMemberId: joined.me.memberId, cal, biancaCal: mine };
+}
+
+async function meal(c: Client, calendarId: string, date = day(3), slot = "dinner", text = "Amatriciana"): Promise<Meal> {
+  const res = await c.req("POST", `/calendars/${calendarId}/meals`, { kind: "free", date, slot, text });
+  expect(res.status, JSON.stringify(res.json)).toBe(201);
+  return res.json as Meal;
+}
+
+async function write(c: Client, mealId: string, body: string, headers: Record<string, string> = {}) {
+  return c.req("POST", `/meals/${mealId}/comments`, { body }, headers);
+}
+
+async function comments(c: Client, mealId: string): Promise<MealCommentList> {
+  const res = await c.req("GET", `/meals/${mealId}/comments`);
+  expect(res.status, JSON.stringify(res.json)).toBe(200);
+  return res.json as MealCommentList;
+}
+
+async function week(c: Client, calendarId: string): Promise<CalendarDays> {
+  const res = await c.req("GET", `/calendars/${calendarId}/days?from=${day(-3)}&to=${day(6)}`);
+  expect(res.status).toBe(200);
+  return res.json as CalendarDays;
+}
+const mealIn = (d: CalendarDays, id: string) => d.days.flatMap((x) => x.meals).find((m) => m.id === id)!;
+
+describe("writing and reading (§7.1, §7.2)", () => {
+  it("both members read and write, oldest first, signed with the name in the house", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    const first = await write(w.giulia, m.id, "Compro io il guanciale in macelleria, non mettetelo nella lista");
+    expect(first.status).toBe(201);
+    expect(first.json as MealComment).toMatchObject({ kind: "text", author: { name: "Giulia", inHouse: true }, edited: false, unread: false, canEdit: true, canDelete: true, canRemove: false });
+    expect((await write(w.bianca, m.id, "Perfetto")).status).toBe(201);
+    const list = await comments(w.bianca, m.id);
+    expect(list.items.map((c) => [c.author?.name, c.body])).toEqual([
+      ["Giulia", "Compro io il guanciale in macelleria, non mettetelo nella lista"],
+      ["Bianca", "Perfetto"],
+    ]);
+    expect(list).toMatchObject({ count: 2, open: true, full: false });
+    // Bianca manages the house: she may take away Giulia's, not edit it.
+    expect(list.items[0]).toMatchObject({ canEdit: false, canDelete: false, canRemove: true });
+  });
+
+  it("keeps plain text: new lines stay, empty lines in a row become one, addresses are not links", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    const res = await write(w.bianca, m.id, "  Prima riga\r\n\r\n\r\n\r\nseconda   \nhttps://esempio.it/guanciale  ");
+    expect((res.json as MealComment).body).toBe("Prima riga\n\nseconda\nhttps://esempio.it/guanciale");
+    expect((await write(w.bianca, m.id, " \n\n ")).status).toBe(422);
+    expect((await write(w.bianca, m.id, "x".repeat(501))).status).toBe(422);
+    expect((await write(w.bianca, m.id, "x".repeat(500))).status).toBe(201);
+  });
+
+  it("doesn't exist on a personal meal: 404, like an id that doesn't exist", async () => {
+    const w = await house();
+    const mine = await meal(w.bianca, w.biancaCal.id);
+    expect(mine.comments).toBeNull();
+    expect((await w.bianca.req("GET", `/meals/${mine.id}/comments`)).status).toBe(404);
+    expect((await write(w.bianca, mine.id, "nota")).status).toBe(404);
+    expect((await w.bianca.req("PUT", `/meals/${mine.id}/comments/read`)).status).toBe(404);
+  });
+
+  it("an Idempotency-Key makes the same tap one comment", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    const a = await write(w.bianca, m.id, "Porto il vino", { "idempotency-key": "commento-0001-abcd" });
+    const b = await write(w.bianca, m.id, "Porto il vino", { "idempotency-key": "commento-0001-abcd" });
+    expect(b.json.id).toBe(a.json.id);
+    expect((await comments(w.giulia, m.id)).count).toBe(1);
+  });
+
+  it("goes with the meal: a deleted meal's comments are 404, «Annulla» brings them back", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    await write(w.giulia, m.id, "Io non ci sono");
+    expect((await w.bianca.req("DELETE", `/meals/${m.id}?expectedVersion=${m.version}`)).status).toBe(204);
+    expect((await w.giulia.req("GET", `/meals/${m.id}/comments`)).status).toBe(404);
+    expect((await w.bianca.req("POST", `/meals/${m.id}/restore`)).status).toBe(200);
+    expect((await comments(w.giulia, m.id)).items.map((c) => c.body)).toEqual(["Io non ci sono"]);
+  });
+
+  it("is closed after a former member leaves: 404 for them, «(non è più in casa)» for the others", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    const c = (await write(w.giulia, m.id, "Torno tardi")).json as MealComment;
+    expect((await w.giulia.req("POST", `/houses/${w.house.id}/leave`, {})).status).toBe(200);
+    expect((await w.giulia.req("GET", `/meals/${m.id}/comments`)).status).toBe(404);
+    expect((await w.giulia.req("PATCH", `/meal-comments/${c.id}`, { expectedVersion: 0, body: "Torno presto" })).status).toBe(404);
+    expect((await w.giulia.req("DELETE", `/meal-comments/${c.id}`)).status).toBe(404);
+    const list = await comments(w.bianca, m.id);
+    expect(list.items[0]).toMatchObject({ body: "Torno tardi", author: { name: "Giulia", inHouse: false } });
+  });
+});
+
+describe("editing, deleting, taking away (§7.3)", () => {
+  it("only who wrote it edits it, with «modificato»; a stale version is 409", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    const c = (await write(w.giulia, m.id, "Compro io il pesce")).json as MealComment;
+    expect((await w.bianca.req("PATCH", `/meal-comments/${c.id}`, { expectedVersion: 0, body: "Compro io la carne" })).status).toBe(403);
+    const edited = await w.giulia.req("PATCH", `/meal-comments/${c.id}`, { expectedVersion: 0, body: "Compro io il pesce e il pane" });
+    expect(edited.status).toBe(200);
+    expect(edited.json as MealComment).toMatchObject({ body: "Compro io il pesce e il pane", edited: true, version: 1 });
+    expect((await w.giulia.req("PATCH", `/meal-comments/${c.id}`, { expectedVersion: 0, body: "altro" })).status).toBe(409);
+  });
+
+  it("deleting one's own hides it at once from the others, and «Annulla» brings it back", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    const c = (await write(w.giulia, m.id, "Forse non ci sono")).json as MealComment;
+    expect((await w.giulia.req("DELETE", `/meal-comments/${c.id}`)).status).toBe(204);
+    expect((await comments(w.bianca, m.id)).items).toEqual([]);
+    expect(mealIn(await week(w.bianca, w.cal.id), m.id).comments).toMatchObject({ count: 0, unread: 0 });
+    // Someone else can't see it, so can't bring it back either.
+    expect((await w.bianca.req("POST", `/meal-comments/${c.id}/restore`)).status).toBe(404);
+    const back = await w.giulia.req("POST", `/meal-comments/${c.id}/restore`);
+    expect(back.status).toBe(200);
+    expect((await comments(w.bianca, m.id)).items.map((x) => x.body)).toEqual(["Forse non ci sono"]);
+  });
+
+  it("who manages takes away someone else's, leaving «Commento tolto da Bianca»; a member gets 403", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    const mine = (await write(w.bianca, m.id, "Chi porta il vino?")).json as MealComment;
+    const hers = (await write(w.giulia, m.id, "Un link strano")).json as MealComment;
+    expect((await w.giulia.req("DELETE", `/meal-comments/${mine.id}`)).status).toBe(403);
+    expect((await w.bianca.req("DELETE", `/meal-comments/${hers.id}`)).status).toBe(204);
+    const seen = (await comments(w.giulia, m.id)).items.find((c) => c.id === hers.id)!;
+    expect(seen).toMatchObject({ body: null, removed: { by: { name: "Bianca", inHouse: true } }, canEdit: false, canDelete: false });
+    expect((await w.giulia.req("PATCH", `/meal-comments/${hers.id}`, { expectedVersion: seen.version, body: "di nuovo" })).status).toBe(403);
+    expect((await comments(w.giulia, m.id)).count).toBe(1);
+  });
+
+  it("the implicit manager takes away too (condivisione.md §3.1)", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    const c = (await write(w.bianca, m.id, "Ciao")).json as MealComment;
+    // Bianca deletes her account: Giulia, the earliest member left, manages the house now. Bianca's comments go with her.
+    expect((await w.bianca.req("DELETE", "/me/data", { confirm: true })).status).toBe(204);
+    expect((await w.giulia.req("GET", `/meals/${m.id}/comments`)).json.items).toEqual([]);
+    // Bianca's links went with her: Giulia, who manages now, makes one.
+    const { token } = (await w.giulia.req("POST", `/houses/${w.house.id}/invites`, {})).json as HouseInviteCreated;
+    const carol = await ctx.account();
+    expect((await carol.req("POST", "/houses/join", { token, displayName: "Carla" })).status).toBe(200);
+    const hers = (await write(carol, m.id, "Eccomi")).json as MealComment;
+    expect((await w.giulia.req("DELETE", `/meal-comments/${hers.id}`)).status).toBe(204);
+    expect((await comments(carol, m.id)).items.find((x) => x.id === c.id)).toBeUndefined();
+  });
+
+  it("the lines of the system can't be taken away", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    await write(w.giulia, m.id, "Torno tardi");
+    await w.bianca.req("PATCH", `/meals/${m.id}`, { expectedVersion: m.version, date: day(4) });
+    const line = (await comments(w.bianca, m.id)).items.find((c) => c.kind === "moved")!;
+    expect((await w.bianca.req("DELETE", `/meal-comments/${line.id}`)).status).toBe(403);
+  });
+});
+
+describe("when the meal changes (§7.4)", () => {
+  it("a move of a meal with comments adds a line; a meal without comments gets none", async () => {
+    const w = await house();
+    const quiet = await meal(w.bianca, w.cal.id, day(2));
+    await w.giulia.req("PATCH", `/meals/${quiet.id}`, { expectedVersion: quiet.version, date: day(5) });
+    expect((await comments(w.bianca, quiet.id)).items).toEqual([]);
+
+    const m = await meal(w.bianca, w.cal.id, day(3));
+    await write(w.bianca, m.id, "Io quel giorno torno tardi");
+    const moved = await w.giulia.req("PATCH", `/meals/${m.id}`, { expectedVersion: m.version, date: day(4), slot: "lunch" });
+    expect(moved.status).toBe(200);
+    const line = (await comments(w.bianca, m.id)).items.at(-1)!;
+    expect(line).toMatchObject({
+      kind: "moved",
+      author: { name: "Giulia", inHouse: true },
+      body: null,
+      moved: { from: { date: day(3), slot: "dinner" }, to: { date: day(4), slot: "lunch" }, tableReset: false },
+      unread: true,
+    });
+    // Only the order inside the place: no line.
+    const now = (await w.bianca.req("GET", `/calendars/${w.cal.id}/days?from=${day(4)}&to=${day(4)}`)).json as CalendarDays;
+    await meal(w.bianca, w.cal.id, day(4), "lunch", "Insalata");
+    const current = mealIn(now, m.id);
+    await w.bianca.req("PATCH", `/meals/${m.id}`, { expectedVersion: current.version, position: 1 });
+    expect((await comments(w.bianca, m.id)).items.filter((c) => c.kind === "moved")).toHaveLength(1);
+  });
+
+  it("a swap writes a line on each meal with comments", async () => {
+    const w = await house();
+    const a = await meal(w.bianca, w.cal.id, day(2), "dinner", "Gricia");
+    const b = await meal(w.bianca, w.cal.id, day(3), "dinner", "Carbonara");
+    await write(w.giulia, a.id, "Compro io il guanciale");
+    expect((await w.bianca.req("POST", "/meals/swap", { first: { id: a.id, expectedVersion: a.version }, second: { id: b.id, expectedVersion: b.version } })).status).toBe(200);
+    expect((await comments(w.giulia, a.id)).items.at(-1)).toMatchObject({ kind: "moved", moved: { from: { date: day(2) }, to: { date: day(3) } } });
+    expect((await comments(w.giulia, b.id)).items).toEqual([]);
+  });
+
+  it("a new recipe says what it was", async () => {
+    const w = await house();
+    const recipes = (await w.bianca.req("GET", "/recipes?limit=2")).json as RecipeList;
+    const [first, second] = recipes.items;
+    const m = (await w.bianca.req("POST", `/calendars/${w.cal.id}/meals`, { kind: "recipe", date: day(3), slot: "dinner", recipeId: first!.id, servings: 2 })).json as Meal;
+    await write(w.giulia, m.id, "Buona idea");
+    expect((await w.bianca.req("PATCH", `/meals/${m.id}`, { expectedVersion: m.version, recipeId: second!.id })).status).toBe(200);
+    expect((await comments(w.giulia, m.id)).items.at(-1)).toMatchObject({ kind: "recipe_changed", author: { name: "Bianca" }, previousTitle: first!.title });
+    // People and note are not «the recipe»: no line.
+    const now = (await w.bianca.req("GET", `/meals/${m.id}/comments`)).json as MealCommentList;
+    const current = mealIn(await week(w.bianca, w.cal.id), m.id);
+    await w.bianca.req("PATCH", `/meals/${m.id}`, { expectedVersion: current.version, servings: 3, note: "con il pane" });
+    expect((await comments(w.giulia, m.id)).items).toHaveLength(now.items.length);
+  });
+
+  it("a copy takes no comments with it", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    await write(w.giulia, m.id, "Che bello");
+    const copy = (await w.bianca.req("POST", `/meals/${m.id}/copy`, { date: day(5), slot: "lunch" })).json as Meal;
+    expect(copy.comments).toMatchObject({ count: 0 });
+    expect((await comments(w.giulia, copy.id)).items).toEqual([]);
+  });
+});
+
+describe("«nuovi» (§7.6)", () => {
+  it("counts the others' comments on the meal, at the top of the calendar and in the page Casa, until opened", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id, day(9));
+    await write(w.giulia, m.id, "Compro io il guanciale");
+    await write(w.giulia, m.id, "E il pecorino");
+    await write(w.bianca, m.id, "Grazie");
+    expect(mealIn(await week(w.bianca, w.cal.id), m.id) ?? null).toBeNull();
+    const b = (await w.bianca.req("GET", `/calendars/${w.cal.id}/days?from=${day(9)}&to=${day(9)}`)).json as CalendarDays;
+    expect(mealIn(b, m.id).comments).toEqual({ count: 3, unread: 2, open: true });
+    // In any week: «Vedi» knows where to go.
+    expect((await week(w.bianca, w.cal.id)).unreadComments).toEqual({ total: 2, first: { mealId: m.id, date: day(9) } });
+    expect(((await w.bianca.req("GET", "/houses")).json.items as HouseSummary[])[0]!.newCalendarComments).toBe(2);
+    // Giulia's own don't count for her.
+    expect((await week(w.giulia, w.cal.id)).unreadComments).toEqual({ total: 1, first: { mealId: m.id, date: day(9) } });
+
+    const list = await comments(w.bianca, m.id);
+    expect(list.items.map((c) => c.unread)).toEqual([true, true, false]);
+    expect((await w.bianca.req("PUT", `/meals/${m.id}/comments/read`, { lastCommentId: list.items.at(-1)!.id })).status).toBe(200);
+    expect((await week(w.bianca, w.cal.id)).unreadComments).toEqual({ total: 0, first: null });
+    expect(((await w.bianca.req("GET", "/houses")).json.items as HouseSummary[])[0]!.newCalendarComments).toBe(0);
+    // An edit doesn't make it new; a new one does.
+    const g = list.items[0]!;
+    await w.giulia.req("PATCH", `/meal-comments/${g.id}`, { expectedVersion: g.version, body: "Compro io il guanciale, già fatto" });
+    expect((await week(w.bianca, w.cal.id)).unreadComments!.total).toBe(0);
+    await write(w.giulia, m.id, "Arrivo alle otto");
+    expect((await week(w.bianca, w.cal.id)).unreadComments!.total).toBe(1);
+  });
+
+  it("a mark with the last comment seen leaves newer ones new; without it, all is read", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    const first = (await write(w.giulia, m.id, "Uno")).json as MealComment;
+    await write(w.giulia, m.id, "Due");
+    await w.bianca.req("PUT", `/meals/${m.id}/comments/read`, { lastCommentId: first.id });
+    expect(mealIn(await week(w.bianca, w.cal.id), m.id).comments!.unread).toBe(1);
+    // A mark never goes back.
+    await w.bianca.req("PUT", `/meals/${m.id}/comments/read`);
+    await w.bianca.req("PUT", `/meals/${m.id}/comments/read`, { lastCommentId: first.id });
+    expect(mealIn(await week(w.bianca, w.cal.id), m.id).comments!.unread).toBe(0);
+    // Another meal's comment is not a mark for this one.
+    const other = await meal(w.bianca, w.cal.id, day(4));
+    const elsewhere = (await write(w.giulia, other.id, "Altro")).json as MealComment;
+    expect((await w.bianca.req("PUT", `/meals/${m.id}/comments/read`, { lastCommentId: elsewhere.id })).status).toBe(422);
+  });
+
+  it("never counts what was written before joining, nor the meals older than 7 days", async () => {
+    const w = await house();
+    const old = await meal(w.bianca, w.cal.id, day(-8));
+    const recent = await meal(w.bianca, w.cal.id, day(-2));
+    await ctx.db.execute(sql`insert into meal_comments (meal_id, kind, author_member_id, body) select ${old.id}, 'text', id, 'Buonissima' from house_members where id = ${w.giuliaMemberId}`);
+    await write(w.giulia, recent.id, "Rifacciamola");
+    const dave = await ctx.account();
+    await dave.req("POST", "/houses/join", { token: w.token, displayName: "Davide" });
+    const d = (await dave.req("GET", `/calendars/${w.cal.id}/days?from=${day(-8)}&to=${day(0)}`)).json as CalendarDays;
+    expect(mealIn(d, recent.id).comments).toMatchObject({ count: 1, unread: 0 });
+    const b = (await w.bianca.req("GET", `/calendars/${w.cal.id}/days?from=${day(-8)}&to=${day(0)}`)).json as CalendarDays;
+    expect(mealIn(b, old.id).comments).toMatchObject({ count: 1, unread: 0, open: false });
+    expect(mealIn(b, recent.id).comments).toMatchObject({ count: 1, unread: 1 });
+  });
+
+  it("reading doesn't touch the meal's version", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    await write(w.giulia, m.id, "Ciao");
+    await w.bianca.req("PUT", `/meals/${m.id}/comments/read`);
+    expect(mealIn(await week(w.bianca, w.cal.id), m.id).version).toBe(m.version);
+    // Writing a comment doesn't either: nobody editing the meal gets a conflict for it.
+    expect((await w.bianca.req("PATCH", `/meals/${m.id}`, { expectedVersion: m.version, note: "con il pane" })).status).toBe(200);
+  });
+
+  it("the house meals in «Mie» carry their counters too", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id, day(2));
+    await write(w.giulia, m.id, "Porto il dolce");
+    const mine = mealIn(await week(w.bianca, w.biancaCal.id), m.id);
+    expect(mine).toMatchObject({ readOnly: true, comments: { count: 1, unread: 1 } });
+    expect((await week(w.bianca, w.biancaCal.id)).unreadComments).toBeNull();
+  });
+});
+
+describe("limits (§7.2, §11)", () => {
+  it("writes until 7 days after the meal, then only reads (422); edits stop too", async () => {
+    const w = await house();
+    const seven = await meal(w.bianca, w.cal.id, day(-7));
+    const eight = await meal(w.bianca, w.cal.id, day(-8));
+    const c = (await write(w.giulia, seven.id, "Buonissima, rifacciamola")).json as MealComment;
+    expect(c.canEdit).toBe(true);
+    const late = await write(w.giulia, eight.id, "Troppo tardi");
+    expect(late.status).toBe(422);
+    expect(late.json.error.code).toBe("COMMENTS_CLOSED");
+    const list = await comments(w.giulia, eight.id);
+    expect(list.open).toBe(false);
+    // Moving the clock is not possible here; the comment of 8 days ago is put directly.
+    await ctx.db.execute(sql`insert into meal_comments (meal_id, kind, author_member_id, body) values (${eight.id}, 'text', ${w.giuliaMemberId}, 'Vecchio')`);
+    const old = (await comments(w.giulia, eight.id)).items[0]!;
+    expect(old).toMatchObject({ canEdit: false, canDelete: true });
+    expect((await w.giulia.req("PATCH", `/meal-comments/${old.id}`, { expectedVersion: 0, body: "Nuovo" })).json.error.code).toBe("COMMENTS_CLOSED");
+    expect((await w.giulia.req("DELETE", `/meal-comments/${old.id}`)).status).toBe(204);
+  });
+
+  it("50 comments per meal: the 51st is 409 COMMENTS_FULL; deleted ones don't count, taken-away ones do", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    await ctx.db.execute(sql`insert into meal_comments (meal_id, kind, author_member_id, body) select ${m.id}, 'text', ${w.giuliaMemberId}, 'n. ' || g from generate_series(1, 49) g`);
+    const last = (await write(w.bianca, m.id, "Il cinquantesimo")).json as MealComment;
+    const over = await write(w.bianca, m.id, "Uno di troppo");
+    expect(over.status).toBe(409);
+    expect(over.json.error.code).toBe("COMMENTS_FULL");
+    expect((await comments(w.bianca, m.id)).full).toBe(true);
+    // Taking one away doesn't free a place: «Commento tolto» is still there.
+    const giulias = (await comments(w.bianca, m.id)).items[0]!;
+    await w.bianca.req("DELETE", `/meal-comments/${giulias.id}`);
+    expect((await write(w.bianca, m.id, "Uno di troppo")).status).toBe(409);
+    // Deleting one's own does; and its «Annulla» then finds the place taken.
+    await w.bianca.req("DELETE", `/meal-comments/${last.id}`);
+    const again = (await write(w.bianca, m.id, "Ora sì")).json as MealComment;
+    expect(again.id).toBeTruthy();
+    expect((await w.bianca.req("POST", `/meal-comments/${last.id}/restore`)).status).toBe(409);
+  });
+
+  it("20 comments every 10 minutes per person: the 21st is 429 with the time to wait", async () => {
+    const w = await house();
+    const a = await meal(w.bianca, w.cal.id, day(2));
+    for (let i = 1; i <= 20; i++) expect((await write(w.bianca, a.id, `Messaggio ${i}`)).status).toBe(201);
+    const over = await write(w.bianca, a.id, "Il ventunesimo");
+    expect(over.status).toBe(429);
+    expect(over.json.error.code).toBe("RATE_LIMITED");
+    expect(Number(over.headers.get("retry-after"))).toBeGreaterThan(0);
+    // It is per person: Giulia still writes.
+    expect((await write(w.giulia, a.id, "Io posso")).status).toBe(201);
+  });
+});
+
+describe("privacy, export, deletion, cleanup (§7.5, §12, A.7)", () => {
+  it("the export has one's own comments with the day, the place and the meal; never the others'", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id, day(3), "dinner", "Amatriciana");
+    await write(w.giulia, m.id, "Compro io il guanciale");
+    await write(w.bianca, m.id, "Grazie");
+    const exp = (await w.giulia.req("GET", "/me/export")).json;
+    const h = exp.houses.find((x: { houseId: string }) => x.houseId === w.house.id);
+    expect(h.mealComments).toEqual([{ date: day(3), slot: "dinner", mealTitle: "Amatriciana", body: "Compro io il guanciale", createdAt: expect.any(String), edited: false, removed: false }]);
+    expect(JSON.stringify(exp)).not.toContain("Grazie");
+  });
+
+  it("deleting the account deletes one's comments and marks; the lines of the system stay, nameless", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    await write(w.bianca, m.id, "Torno tardi");
+    await write(w.giulia, m.id, "Va bene");
+    await w.giulia.req("PUT", `/meals/${m.id}/comments/read`);
+    await w.giulia.req("PATCH", `/meals/${m.id}`, { expectedVersion: m.version, date: day(4) });
+    expect((await w.giulia.req("DELETE", "/me/data", { confirm: true })).status).toBe(204);
+    const list = await comments(w.bianca, m.id);
+    expect(list.items.map((c) => [c.kind, c.author, c.body])).toEqual([
+      ["text", { name: "Bianca", inHouse: true }, "Torno tardi"],
+      ["moved", { name: null, inHouse: false }, null],
+    ]);
+    const [{ n }] = (await ctx.db.execute<{ n: number }>(sql`select count(*)::int as n from meal_comment_reads where meal_id = ${m.id}`)) as unknown as [{ n: number }];
+    expect(n).toBe(0);
+  });
+
+  it("the nightly cleanup deletes the deleted after a day and blanks the taken-away text", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    const gone = (await write(w.bianca, m.id, "Lo cancello")).json as MealComment;
+    const taken = (await write(w.giulia, m.id, "Lo toglie Bianca")).json as MealComment;
+    await w.bianca.req("DELETE", `/meal-comments/${gone.id}`);
+    await w.bianca.req("DELETE", `/meal-comments/${taken.id}`);
+    const soon = await runRetention(ctx.db, ctx.config, new Date(Date.now() + 60 * 60_000));
+    expect(soon).toMatchObject({ mealComments: 0, mealCommentBodies: 0 });
+    const later = await runRetention(ctx.db, ctx.config, new Date(Date.now() + 25 * 60 * 60_000));
+    expect(later.mealComments).toBeGreaterThanOrEqual(1);
+    expect(later.mealCommentBodies).toBeGreaterThanOrEqual(1);
+    const rows = await ctx.db.execute<{ id: string; body: string | null }>(sql`select id, body from meal_comments where meal_id = ${m.id}`);
+    expect([...rows]).toEqual([{ id: taken.id, body: null }]);
+    expect((await w.bianca.req("POST", `/meal-comments/${gone.id}/restore`)).status).toBe(404);
+  });
+
+  it("never writes the text of a comment in the logs, not even on errors", async () => {
+    const loud = await createTestContext({ catalog: true, env: { LOG_LEVEL: "debug" } });
+    const lines: string[] = [];
+    const out = vi.spyOn(process.stdout, "write").mockImplementation((chunk: string | Uint8Array) => {
+      lines.push(String(chunk));
+      return true;
+    });
+    const err = vi.spyOn(process.stderr, "write").mockImplementation((chunk: string | Uint8Array) => {
+      lines.push(String(chunk));
+      return true;
+    });
+    try {
+      const w = await house(loud);
+      const m = await meal(w.bianca, w.cal.id);
+      const secret = "Luca torna alle 23 segretissimo";
+      const c = (await write(w.giulia, m.id, secret)).json as MealComment;
+      await w.giulia.req("PATCH", `/meal-comments/${c.id}`, { expectedVersion: 0, body: `${secret} modificato` });
+      await w.giulia.req("PATCH", `/meal-comments/${c.id}`, { expectedVersion: 0, body: `${secret} conflitto` });
+      await write(w.giulia, m.id, `${secret} ${"x".repeat(500)}`);
+      await w.bianca.req("GET", `/meals/${m.id}/comments`);
+      await w.bianca.req("DELETE", `/meal-comments/${c.id}`);
+    } finally {
+      out.mockRestore();
+      err.mockRestore();
+      await loud.dispose();
+    }
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.join("")).not.toContain("segretissimo");
+  });
+});

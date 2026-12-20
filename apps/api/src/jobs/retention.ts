@@ -45,8 +45,12 @@ export const RETENTION = {
   videoUploadsDays: 2,
   /** Meals deleted with «Annulla» stay restorable 10 minutes, then go after a day (calendario.md A.7). */
   deletedMealsDays: 1,
-  /** Meals are kept 13 months after their date (calendario.md §11). */
+  /** Meals are kept 13 months after their date (calendario.md §11); their comments go with them. */
   mealsMonths: 13,
+  /** A comment deleted by who wrote it can come back for a day, then goes (calendario.md A.7)… */
+  deletedMealCommentsDays: 1,
+  /** …and one taken away by who manages the house loses its text after a day: «Commento tolto da…» stays. */
+  removedMealCommentBodiesDays: 1,
 } as const;
 
 export interface RetentionCounts {
@@ -65,6 +69,8 @@ export interface RetentionCounts {
   houseInvites: number;
   placeCache: number;
   meals: number;
+  mealComments: number;
+  mealCommentBodies: number;
 }
 
 type Cfg = Pick<Config, "SESSION_IDLE_DAYS" | "ACCOUNT_IDLE_DAYS">;
@@ -188,7 +194,19 @@ export async function runRetention(db: Database, config: Cfg, now: Date, options
     batch,
   );
 
-  return { meals, guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, houses, houseInvites, placeCache, videoUploads };
+  // Comments deleted by who wrote them, and the text of those taken away by who manages (A.7).
+  const mealComments = await deleteInBatches(db, "meal_comments", sql`deleted_at is not null and deleted_at < ${ago(RETENTION.deletedMealCommentsDays)}::timestamptz`, batch);
+  let mealCommentBodies = 0;
+  for (let i = 0; i < 1_000; i++) {
+    const rows = await db.execute(sql`
+      update meal_comments set body = null
+      where id in (select id from meal_comments where removed_at is not null and removed_at < ${ago(RETENTION.removedMealCommentBodiesDays)}::timestamptz and body is not null limit ${batch})
+      returning 1`);
+    mealCommentBodies += rows.length;
+    if (rows.length < batch) break;
+  }
+
+  return { meals, mealComments, mealCommentBodies, guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, houses, houseInvites, placeCache, videoUploads };
 }
 
 export function retentionHandler(deps: { db: Database; config: Cfg & Pick<Config, "RETENTION_ENABLED">; now?: () => Date; log?: Logger }): JobHandler {

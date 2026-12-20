@@ -35,6 +35,8 @@ export const LIMITS = {
   nearbySearch: { name: "nearby-search", limit: 20, windowMs: 10 * 60_000 },
   /** Video uploads tried (refused ones too; the 10 a day count only accepted ones): 20 an hour. */
   videoUploads: { name: "video-uploads", limit: 20, windowMs: 60 * 60_000 },
+  /** Comments written on the meals of a house calendar, per person: 20 every 10 minutes (calendario.md §7.2). */
+  mealComments: { name: "meal-comments", limit: 20, windowMs: 10 * 60_000 },
 } as const satisfies Record<string, LimitRule>;
 
 export class RateLimiter {

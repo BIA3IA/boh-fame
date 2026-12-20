@@ -44,6 +44,18 @@ export const CALENDAR_LIMITS = {
   undoSeconds: 10,
   /** …and the server accepts the restore for this long, so a slow network doesn't lose it. */
   restoreMinutes: 10,
+  /** A comment: plain text, 1–500 characters (§7.2)… */
+  commentLength: 500,
+  /** …the page shows how many are left from this many on (§13.4)… */
+  commentCounterFrom: 400,
+  /** …at most this many on a meal (deleted ones don't count)… */
+  commentsPerMeal: 50,
+  /** …written until this many days after the meal's day; after that they are only read. */
+  commentDaysAfter: 7,
+  /** «Nuovi» counts the meals from this many days ago on: an old meal doesn't keep it lit (§7.6). */
+  unreadDaysBack: 7,
+  /** One's own deleted comment comes back with «Annulla» on the server for this long (A.1). */
+  commentRestoreHours: 24,
 } as const;
 
 /** A real day (no 2026-02-30), "YYYY-MM-DD". */
@@ -162,6 +174,12 @@ export const Meal = z.object({
   note: z.string().nullable(),
   /** Who put it, in a house calendar (condivisione.md §6.1); null in the personal one. */
   createdBy: MemberRef.nullable(),
+  /**
+   * House meals only (§7.1): how many comments (live, not taken away), how many are new for the
+   * reader (§7.6) and whether one can still write (until 7 days after the day). null in the
+   * personal calendar, which has no comments.
+   */
+  comments: z.object({ count: z.int().nonnegative(), unread: z.int().nonnegative(), open: z.boolean() }).nullable(),
   /** House meals shown in «Mie» are read-only there: they change in the house calendar (§3.1). */
   readOnly: z.boolean(),
   /** The house of a house meal, in its calendar and in «Mie»; null for a personal meal. */
@@ -196,6 +214,11 @@ export const CalendarDays = z.object({
       tableSize: z.int().nonnegative().nullable(),
     }),
   ),
+  /**
+   * House calendars (§7.6): the comments new for the reader on the meals from 7 days ago on, in
+   * any week, and the first meal holding some (for «Vedi»). null in the personal calendar.
+   */
+  unreadComments: z.object({ total: z.int().nonnegative(), first: z.object({ mealId: Id, date: IsoDate }).nullable() }).nullable(),
 });
 export type CalendarDays = z.infer<typeof CalendarDays>;
 
@@ -204,3 +227,87 @@ export const CalendarDaysQuery = z.object({ from: IsoDate, to: IsoDate });
 /** POST /meals/swap answers both meals as they are now. */
 export const MealSwapResult = z.object({ first: Meal, second: Meal });
 export type MealSwapResult = z.infer<typeof MealSwapResult>;
+
+// ---------------------------------------------------------------------------
+// Comments on the meals of a house calendar (§7, A.1, A.3)
+// ---------------------------------------------------------------------------
+
+/** `text`: what someone wrote; the others are lines of the system on a move or a new recipe (§7.4). */
+export const MealCommentKind = z.enum(["text", "moved", "recipe_changed"]);
+export type MealCommentKind = z.infer<typeof MealCommentKind>;
+
+/**
+ * Plain text (§7.2): new lines stay, more empty lines in a row become one, spaces at the ends go;
+ * then 1–500 characters. Web addresses stay text: the page never turns them into links.
+ */
+export function normalizeCommentBody(raw: string): string {
+  return raw
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/\s+$/u, ""))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+const CommentBody = z
+  .string()
+  .transform(normalizeCommentBody)
+  .pipe(z.string().min(1, "Scrivi qualcosa").max(CALENDAR_LIMITS.commentLength, `Al massimo ${CALENDAR_LIMITS.commentLength} caratteri`));
+
+/** POST /meals/:id/comments (Idempotency-Key). */
+export const MealCommentCreate = z.object({ body: CommentBody });
+export type MealCommentCreate = z.input<typeof MealCommentCreate>;
+
+/** PATCH /meal-comments/:id: only who wrote it, while the meal can still be commented (§7.3). */
+export const MealCommentUpdate = z.object({ expectedVersion: z.int().nonnegative(), body: CommentBody });
+export type MealCommentUpdate = z.input<typeof MealCommentUpdate>;
+
+/**
+ * PUT /meals/:id/comments/read. `lastCommentId`: the newest comment the page showed, so one that
+ * arrived after it stays new; without it, everything up to now is read.
+ */
+export const MealCommentsRead = z.object({ lastCommentId: Id.optional() });
+export type MealCommentsRead = z.infer<typeof MealCommentsRead>;
+
+const Place = z.object({ date: IsoDate, slot: MealSlot });
+
+export const MealComment = z.object({
+  id: Id,
+  mealId: Id,
+  kind: MealCommentKind,
+  /** Who wrote it (`text`) or who moved or changed the meal (the lines of the system). */
+  author: MemberRef.nullable(),
+  /** null for the lines of the system and for a comment taken away (§7.3). */
+  body: z.string().nullable(),
+  /** `moved`: from where to where, and whether everyone is back at the table (§4.4). */
+  moved: z.object({ from: Place, to: Place, tableReset: z.boolean() }).nullable(),
+  /** `recipe_changed`: the title of the recipe before. */
+  previousTitle: z.string().nullable(),
+  /** Taken away by who manages the house: «Commento tolto da Bianca». */
+  removed: z.object({ by: MemberRef.nullable() }).nullable(),
+  edited: z.boolean(),
+  createdAt: Timestamp,
+  /** Written by someone else after the reader last opened these comments (§7.6). */
+  unread: z.boolean(),
+  /** One's own, live, while the meal can be commented. */
+  canEdit: z.boolean(),
+  /** One's own and live: «Elimina». */
+  canDelete: z.boolean(),
+  /** Someone else's, for who manages the house: «Togli». */
+  canRemove: z.boolean(),
+  version: z.int(),
+});
+export type MealComment = z.infer<typeof MealComment>;
+
+/** GET /meals/:id/comments: oldest first. */
+export const MealCommentList = z.object({
+  items: z.array(MealComment),
+  /** Comments shown with their text (live, not taken away): «Commenti (3)». */
+  count: z.int().nonnegative(),
+  /** One can still write: until 7 days after the meal's day (§7.2). */
+  open: z.boolean(),
+  /** 50 comments already (taken-away ones count, deleted ones don't): «Questo pasto ha già 50 commenti». */
+  full: z.boolean(),
+});
+export type MealCommentList = z.infer<typeof MealCommentList>;

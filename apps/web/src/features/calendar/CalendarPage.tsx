@@ -2,7 +2,7 @@ import type { CalendarDays, CalendarSummary, HouseSummary, Meal, MealSlot } from
 import { CALENDAR_LIMITS, OPTIONAL_SLOTS } from "@boh/contracts";
 import { addDays, isIsoDate, mondayOf, zonedDate } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, House, MessageSquareText, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, House, MessageCircle, MessageSquareText, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
@@ -16,11 +16,13 @@ import { ScopePicker } from "../houses/ScopePicker.tsx";
 import {
   calendarKeys,
   calendarsQuery,
+  commentsLabel,
   daysQuery,
   dayShort,
   dayTitle,
   HOUSE_POLL_MS,
   mealsIn,
+  newLabel,
   peopleLabel,
   PERSONAL_POLL_MS,
   SLOT_LABEL,
@@ -38,7 +40,8 @@ import styles from "./calendar.module.css";
  * Phones get the days one under the other; wide screens a grid of seven columns with a row
  * per place. A meal opens a panel (a sheet on phones, a column on the right on desktop) with
  * its people, note and the moves. An open house calendar asks for changes every 15 s, the
- * personal one every 60 s when it shows house meals (§10).
+ * personal one every 60 s when it shows house meals (§10). House meals carry their comments
+ * (§7): a count and «2 nuovi» on the row, «3 commenti nuovi questa settimana» on top.
  */
 
 type Selection = { kind: "meal"; id: string } | { kind: "add"; date: string; slot: MealSlot } | null;
@@ -292,6 +295,29 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
     setSelection(null);
     setMonday(next);
   };
+
+  // «3 commenti nuovi questa settimana» (§7.6): «Vedi» opens the first meal with new ones, in this
+  // week or, when there are none here, in the week that has it.
+  const newHere = meals.filter((m) => !m.readOnly && (m.comments?.unread ?? 0) > 0);
+  const newHereCount = newHere.reduce((n, m) => n + (m.comments?.unread ?? 0), 0);
+  const newElsewhere = data?.unreadComments && data.unreadComments.total > newHereCount ? data.unreadComments : null;
+  const hasNews = newHereCount > 0 || newElsewhere !== null;
+  // Once the line showed for a week it keeps its place until the week changes: reading the comments
+  // must not pull the days up under the reader's finger.
+  const [newsWeek, setNewsWeek] = useState<string | null>(null);
+  useEffect(() => {
+    if (hasNews && !stale) setNewsWeek(monday);
+  }, [hasNews, stale, monday]);
+  const seeNew = (el: HTMLElement) => {
+    const here = newHere[0];
+    if (here) return open({ kind: "meal", id: here.id }, el);
+    const first = newElsewhere?.first;
+    if (!first) return;
+    returnFocus.current = null;
+    setNotice(null);
+    setMonday(mondayOf(first.date));
+    setSelection({ kind: "meal", id: first.mealId });
+  };
   const prevWeek = () => goTo(addDays(monday, -7));
   const nextWeek = () => goTo(addDays(monday, 7));
   const thisWeek = mondayOf(today);
@@ -342,6 +368,22 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
           </nav>
         ) : null}
 
+        {!stale && (hasNews || newsWeek === monday) ? (
+          <p className={styles.commentsNews} role="status">
+            <span>
+              {newHereCount > 0
+                ? `${newHereCount === 1 ? "1 commento nuovo" : `${newHereCount} commenti nuovi`} questa settimana`
+                : newElsewhere
+                  ? `${newElsewhere.total === 1 ? "1 commento nuovo" : `${newElsewhere.total} commenti nuovi`} in un'altra settimana`
+                  : "Hai letto tutti i commenti nuovi."}
+            </span>
+            {hasNews ? (
+              <button type="button" className={styles.linkButton} onClick={(e) => seeNew(e.currentTarget)}>
+                Vedi
+              </button>
+            ) : null}
+          </p>
+        ) : null}
         {swapFrom ? (
           <div className={styles.banner} role="status">
             <span>Scegli il pasto da scambiare con «{swapFrom.title}».</span>
@@ -417,6 +459,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
           meal={selectedMeal}
           slotSize={meals.filter((m) => m.date === selectedMeal.date && m.slot === selectedMeal.slot && !m.readOnly).length}
           window={{ from: data.writableFrom, to: data.writableTo }}
+          today={data.today}
           wide={wide}
           notice={notice}
           onNotice={setNotice}
@@ -574,6 +617,13 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
                   <Icon as={MessageSquareText} size={14} />
                 </span>
               ) : null}
+              {m.comments && m.comments.count > 0 ? (
+                <span className={styles.commentMark}>
+                  <Icon as={MessageCircle} size={14} />
+                  <span className="num">{m.comments.count}</span>
+                </span>
+              ) : null}
+              {m.comments && m.comments.unread > 0 ? <span className={styles.newPill}>{newLabel(m.comments.unread)}</span> : null}
             </span>
           </button>
         </li>
@@ -590,6 +640,8 @@ function mealLabel(m: Meal): string {
   if (m.kind === "free") parts.push("non nella spesa");
   if (m.recipe && !m.recipe.available) parts.push(unavailableLabel(m));
   if (m.note) parts.push("ha una nota");
+  if (m.comments && m.comments.count > 0) parts.push(commentsLabel(m.comments.count));
+  if (m.comments && m.comments.unread > 0) parts.push(newLabel(m.comments.unread));
   return parts.join(", ");
 }
 

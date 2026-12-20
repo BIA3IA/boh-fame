@@ -14,10 +14,11 @@ import {
   type MealSlot,
 } from "@boh/contracts";
 import { recipeVisibleInHouse, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
-import { compareMeals, daysFrom, inWriteWindow, placeInSlot, readRangeProblem, slotHasRoom, tableSizeOn, writeWindow, zonedDate } from "@boh/domain";
+import { commentsOpenOn, compareMeals, daysFrom, inWriteWindow, placeInSlot, readRangeProblem, slotHasRoom, tableSizeOn, unreadFloor, writeWindow, zonedDate } from "@boh/domain";
 import { and, asc, between, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
+import { commentCountSql, commentUnreadSql, noteMealChange } from "../calendar/comments.ts";
 import { activeHouseIds } from "../houses/access.ts";
 import { AppError, notFound, zodFieldErrors } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
@@ -28,7 +29,9 @@ import { requireAccount } from "../security/session.ts";
 /**
  * The calendar (docs/algoritmi/calendario.md). Step 1: the personal calendar; step 2: the
  * house calendars, which every active member reads and changes (condivisione.md §6.1), and
- * the house meals shown read-only in the personal one (§3.1).
+ * the house meals shown read-only in the personal one (§3.1); step 4: the comments' counters on
+ * the meals and the lines of the system when a meal with comments moves or changes recipe (the
+ * comments' own routes are in meal-comments.ts).
  * Every query reaches a meal through its calendar and the access filter below, so an id
  * of someone else's calendar or meal, or of a house one left, answers 404 like one that
  * does not exist (§12). Every write locks the calendar row first, then checks (three per
@@ -37,11 +40,11 @@ import { requireAccount } from "../security/session.ts";
  */
 
 type Db = Database | Tx;
-type CalendarRow = typeof s.calendars.$inferSelect;
+export type CalendarRow = typeof s.calendars.$inferSelect;
 type MealRow = typeof s.meals.$inferSelect;
 
 /** «Posso vedere questo calendario» (A.2, condivisione.md A.1): mine, or of a house I am an active member of. */
-const calendarVisible = (principalId: string): SQL =>
+export const calendarVisible = (principalId: string): SQL =>
   or(eq(s.calendars.ownerPrincipalId, principalId), inArray(s.calendars.houseId, activeHouseIds(principalId)))!;
 
 /**
@@ -51,7 +54,7 @@ const calendarVisible = (principalId: string): SQL =>
 const recipeAllowedIn = (principalId: string): SQL =>
   sql`((${s.calendars.houseId} is null and ${recipeVisibleTo(principalId)}) or (${s.calendars.houseId} is not null and ${recipeVisibleInHouse(sql`${s.calendars.houseId}`)}))`;
 
-const nowOf = (c: { get: (k: "deps") => { now?: () => Date } }) => c.get("deps").now?.() ?? new Date();
+export const nowOf = (c: { get: (k: "deps") => { now?: () => Date } }) => c.get("deps").now?.() ?? new Date();
 
 const slotFull = () => new AppError(409, "SLOT_FULL", "Il posto è pieno: ci sono già tre pasti.");
 const dateOutOfRange = () =>
@@ -76,7 +79,7 @@ async function summaryOf(db: Db, row: CalendarRow): Promise<CalendarSummary> {
   return toSummary(row, house?.name ?? null);
 }
 
-async function requireCalendar(db: Db, principalId: string, id: string, lock = false): Promise<CalendarRow> {
+export async function requireCalendar(db: Db, principalId: string, id: string, lock = false): Promise<CalendarRow> {
   const q = db.select().from(s.calendars).where(and(eq(s.calendars.id, id), calendarVisible(principalId)));
   const [row] = lock ? await q.for("update") : await q;
   if (!row) throw notFound();
@@ -87,7 +90,7 @@ async function requireCalendar(db: Db, principalId: string, id: string, lock = f
  * A live meal and its calendar, locked: the calendar row first (the lock every write takes),
  * then the meal read again under it. `withDeleted` for «Annulla».
  */
-async function lockMeal(tx: Tx, principalId: string, mealId: string, withDeleted = false): Promise<{ meal: MealRow; calendar: CalendarRow }> {
+export async function lockMeal(tx: Tx, principalId: string, mealId: string, withDeleted = false): Promise<{ meal: MealRow; calendar: CalendarRow }> {
   const [found] = await tx
     .select({ calendarId: s.meals.calendarId })
     .from(s.meals)
@@ -181,7 +184,7 @@ async function defaultServings(db: Db, calendar: CalendarRow, date: string, r: R
 
 const author = alias(s.houseMembers, "author");
 
-const mealColumns = {
+const mealColumns = (principalId: string, today: string) => ({
   meal: s.meals,
   houseId: s.calendars.houseId,
   houseName: s.houses.name,
@@ -191,7 +194,9 @@ const mealColumns = {
   recipeSlug: s.recipes.slug,
   currentTitle: s.recipeVersions.title,
   yieldKind: s.recipeVersions.yieldKind,
-};
+  commentCount: commentCountSql(),
+  commentUnread: commentUnreadSql(principalId, today),
+});
 
 type MealSelectRow = {
   meal: MealRow;
@@ -203,6 +208,8 @@ type MealSelectRow = {
   recipeSlug: string | null;
   currentTitle: string | null;
   yieldKind: string | null;
+  commentCount: number;
+  commentUnread: number;
 };
 
 /**
@@ -212,9 +219,9 @@ type MealSelectRow = {
  * who put it, by the name they use in the house. `viewing`: the calendar on screen; meals of
  * other calendars in it (house meals in «Mie») are read-only.
  */
-async function selectMeals(db: Db, principalId: string, where: SQL | undefined, viewing: string | null = null): Promise<Meal[]> {
+async function selectMeals(db: Db, principalId: string, where: SQL | undefined, viewing: string | null, today: string): Promise<Meal[]> {
   const rows = await db
-    .select(mealColumns)
+    .select(mealColumns(principalId, today))
     .from(s.meals)
     .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
     .leftJoin(s.houses, eq(s.houses.id, s.calendars.houseId))
@@ -223,7 +230,7 @@ async function selectMeals(db: Db, principalId: string, where: SQL | undefined, 
     .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
     .where(and(where, calendarVisible(principalId), isNull(s.meals.deletedAt)));
   return rows
-    .map((r) => toMeal(r, viewing))
+    .map((r) => toMeal(r, viewing, today))
     // In «Mie» a place shows one's own meals first, then the houses' (each in its own order):
     // positions of two calendars don't interleave.
     .sort(
@@ -237,7 +244,7 @@ async function selectMeals(db: Db, principalId: string, where: SQL | undefined, 
     );
 }
 
-function toMeal(r: MealSelectRow, viewing: string | null): Meal {
+function toMeal(r: MealSelectRow, viewing: string | null, today: string): Meal {
   const m = r.meal;
   const available = r.recipeVisibleId !== null;
   const unavailable = available ? null : m.recipeId === null || r.houseId === null ? "gone" : "not_shared";
@@ -258,6 +265,8 @@ function toMeal(r: MealSelectRow, viewing: string | null): Meal {
     note: m.note,
     // Gone accounts leave no name (condivisione.md decision 8); who left keeps theirs, marked.
     createdBy: r.houseId ? { name: m.createdByPrincipalId ? r.authorName : null, inHouse: m.createdByPrincipalId !== null && r.authorState === "active" } : null,
+    // Comments only exist on house meals (§7.1), in their calendar and in «Mie».
+    comments: r.houseId ? { count: r.commentCount, unread: r.commentUnread, open: commentsOpenOn(m.date, today) } : null,
     readOnly: viewing !== null && m.calendarId !== viewing,
     houseId: r.houseId,
     houseName: r.houseName,
@@ -267,8 +276,8 @@ function toMeal(r: MealSelectRow, viewing: string | null): Meal {
   };
 }
 
-async function loadMeal(db: Db, principalId: string, id: string): Promise<Meal> {
-  const [meal] = await selectMeals(db, principalId, eq(s.meals.id, id));
+export async function loadMeal(db: Db, principalId: string, id: string, today = zonedDate(new Date())): Promise<Meal> {
+  const [meal] = await selectMeals(db, principalId, eq(s.meals.id, id), null, today);
   if (!meal) throw notFound();
   return meal;
 }
@@ -296,8 +305,8 @@ const atMyHouseTables = (principalId: string): SQL =>
 
 export async function loadDays(db: Db, principalId: string, calendar: CalendarRow, from: string, to: string, now: Date): Promise<CalendarDays> {
   const which = calendar.houseId ? eq(s.meals.calendarId, calendar.id) : or(eq(s.meals.calendarId, calendar.id), atMyHouseTables(principalId));
-  const meals = await selectMeals(db, principalId, and(which, between(s.meals.date, from, to)), calendar.id);
   const today = zonedDate(now);
+  const meals = await selectMeals(db, principalId, and(which, between(s.meals.date, from, to)), calendar.id, today);
   const window = writeWindow(today);
   const members = calendar.houseId ? await tableMembers(db, calendar.houseId) : null;
   return {
@@ -308,14 +317,30 @@ export async function loadDays(db: Db, principalId: string, calendar: CalendarRo
     writableFrom: window.from,
     writableTo: window.to,
     days: daysFrom(from, to).map((date) => ({ date, meals: meals.filter((m) => m.date === date), tableSize: members ? tableOf(members, date) : null })),
+    unreadComments: calendar.houseId ? await unreadComments(db, principalId, calendar.id, today) : null,
   };
+}
+
+/**
+ * The comments new for the reader in a house calendar, in any week (§7.6): how many, and the
+ * first meal holding some, for «Vedi».
+ */
+async function unreadComments(db: Db, principalId: string, calendarId: string, today: string): Promise<NonNullable<CalendarDays["unreadComments"]>> {
+  const unread = commentUnreadSql(principalId, today);
+  const rows = await db
+    .select({ id: s.meals.id, date: s.meals.date, slot: s.meals.slot, position: s.meals.position, n: unread })
+    .from(s.meals)
+    .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
+    .where(and(eq(s.meals.calendarId, calendarId), isNull(s.meals.deletedAt), sql`${s.meals.date} >= ${unreadFloor(today)}::date`, sql`${unread} > 0`));
+  const first = rows.sort(compareMeals)[0];
+  return { total: rows.reduce((sum, r) => sum + r.n, 0), first: first ? { mealId: first.id, date: first.date } : null };
 }
 
 /** The personal calendar with every meal in it, for «Scarica i tuoi dati» (§12). */
 export async function exportCalendar(db: Db, principalId: string) {
   const [calendar] = await db.select().from(s.calendars).where(eq(s.calendars.ownerPrincipalId, principalId));
   if (!calendar) return null;
-  return { settings: readSettings(calendar.settings), meals: await selectMeals(db, principalId, eq(s.meals.calendarId, calendar.id), calendar.id) };
+  return { settings: readSettings(calendar.settings), meals: await selectMeals(db, principalId, eq(s.meals.calendarId, calendar.id), calendar.id, zonedDate(new Date())) };
 }
 
 export const calendarRoutes = new Hono<AppEnv>()
@@ -439,7 +464,14 @@ export const calendarRoutes = new Hono<AppEnv>()
       if (body.recipeId !== undefined && body.recipeId !== meal.recipeId) {
         const recipe = await visibleRecipe(tx, session.principalId, body.recipeId, calendar);
         Object.assign(values, { recipeId: recipe.id, title: recipe.title });
+        // «Bianca ha cambiato la ricetta: prima era Carbonara» (§7.4), with the title the reader saw.
+        const [before] = meal.recipeId
+          ? await tx.select({ title: s.recipeVersions.title }).from(s.recipes).innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId)).where(eq(s.recipes.id, meal.recipeId))
+          : [];
+        await noteMealChange(tx, calendar.houseId, id, session.principalId, { kind: "recipe_changed", previousTitle: before?.title ?? meal.title });
       }
+      // «Giulia ha spostato il pasto da giovedì 24 a venerdì 25» (§7.4): a new place, not a new order.
+      if (moved) await noteMealChange(tx, calendar.houseId, id, session.principalId, { kind: "moved", from: { date: meal.date, slot: meal.slot }, to: { date, slot } });
       if (body.servings !== undefined) values.servings = body.servings;
       if (body.followTable !== undefined) values.servingsFollowTable = body.followTable;
       if (body.text !== undefined) values.title = body.text;
@@ -469,6 +501,12 @@ export const calendarRoutes = new Hono<AppEnv>()
       const bump = { updatedByPrincipalId: session.principalId, version: sql`${s.meals.version} + 1`, updatedAt: sql`now()` };
       await tx.update(s.meals).set({ date: other.date, slot: other.slot, position: other.position, ...bump }).where(eq(s.meals.id, a.meal.id));
       await tx.update(s.meals).set({ date: a.meal.date, slot: a.meal.slot, position: a.meal.position, ...bump }).where(eq(s.meals.id, other.id));
+      // Each meal with comments says where it went (§7.4); two meals of the same place only trade order.
+      if (a.meal.date !== other.date || a.meal.slot !== other.slot) {
+        const from = (m: MealRow) => ({ date: m.date, slot: m.slot });
+        await noteMealChange(tx, a.calendar.houseId, a.meal.id, session.principalId, { kind: "moved", from: from(a.meal), to: from(other) });
+        await noteMealChange(tx, a.calendar.houseId, other.id, session.principalId, { kind: "moved", from: from(other), to: from(a.meal) });
+      }
     });
     return c.json({ first: await loadMeal(db, session.principalId, body.first.id), second: await loadMeal(db, session.principalId, body.second.id) });
   })

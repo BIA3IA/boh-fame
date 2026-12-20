@@ -8,6 +8,7 @@ import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { accountInfo } from "./auth.ts";
 import { loadPantryDetail } from "./pantries.ts";
 import { exportCalendar } from "./calendars.ts";
+import { exportComments } from "./meal-comments.ts";
 import { loadDetail } from "./recipes.ts";
 import { loadDietaryProfile } from "../dietary/service.ts";
 import { listSummaries, loadList } from "../lists/service.ts";
@@ -169,6 +170,7 @@ export const sessionRoutes = new Hono<AppEnv>()
       .select({
         houseId: s.houses.id,
         houseName: s.houses.name,
+        memberId: s.houseMembers.id,
         displayName: s.houseMembers.displayName,
         role: s.houseMembers.role,
         state: s.houseMembers.state,
@@ -181,7 +183,7 @@ export const sessionRoutes = new Hono<AppEnv>()
       .where(eq(s.houseMembers.principalId, session.principalId))
       .orderBy(asc(s.houseMembers.joinedAt));
     const houses = [];
-    for (const h of houseRows) {
+    for (const { memberId, ...h } of houseRows) {
       const authored = await db
         .select({
           listName: s.shoppingLists.name,
@@ -234,6 +236,8 @@ export const sessionRoutes = new Hono<AppEnv>()
           version === 0 ? { date, slot, kind, title, note, createdAt, changedLater: false } : { date: null, slot: null, kind, title: null, note: null, createdAt, changedLater: true },
         ),
         recipesShared,
+        // One's own comments on the house meals (calendario.md §7.5): they are one's own words.
+        mealComments: await exportComments(db, h.houseId, memberId),
       });
     }
     // Own stores, typed in or chosen nearby: where someone shops is personal too. Their prices

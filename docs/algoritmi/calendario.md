@@ -388,6 +388,8 @@ pasto («io quel giorno torno tardi», «compro io il pesce»).
 - **Le esigenze alimentari non vanno nei commenti.** Sotto il campo c'è una riga fissa: «Allergie e
   cibi che non mangi mettili in "A tavola": lì restano privati». Non possiamo impedire di scrivere
   «Luca è celiaco» in un commento, ma possiamo indicare il posto giusto (`condivisione.md` §7.3).
+  Finché «A tavola» non c'è (passo 3) la riga rimanda alle proprie esigenze alimentari: «Allergie e
+  cibi che non mangi non scriverli qui: mettili nelle tue esigenze alimentari, dove restano privati».
 
 ### 7.3 Modificare ed eliminare
 
@@ -399,8 +401,13 @@ pasto («io quel giorno torno tardi», «compro io il pesce»).
   ore (A.7).
 - **Togliere quello di un altro**: solo chi gestisce la casa (gli amministratori, o il gestore
   implicito di `condivisione.md` §3.1). Resta una riga «Commento tolto da Bianca», senza il testo:
-  togliere la parola a qualcuno in silenzio non va bene, anche in una casa.
-- Nessun altro tocca i commenti degli altri, nemmeno chi ha messo il pasto.
+  togliere la parola a qualcuno in silenzio non va bene, anche in una casa. La pagina chiede conferma
+  prima di togliere, e «Togli» non ha «Annulla».
+- Nessun altro tocca i commenti degli altri, nemmeno chi ha messo il pasto. Le righe del sistema non
+  le toglie nessuno (403).
+- **Eliminare il proprio** si può anche dopo i 7 giorni: chi esce dalla casa deve poter ripulire i
+  suoi commenti vecchi. Un «Annulla» che arriva quando il pasto ha di nuovo 50 commenti risponde
+  `COMMENTS_FULL`.
 
 ### 7.4 Quando il pasto cambia
 
@@ -409,11 +416,13 @@ pasto («io quel giorno torno tardi», «compro io il pesce»).
   venerdì 25». Così «io quel giorno torno tardi» non resta attaccato al giorno sbagliato senza che
   nessuno lo capisca.
 - **Cambia la ricetta** (non le persone o la nota): «Bianca ha cambiato la ricetta: prima era
-  Carbonara».
+  Carbonara». Anche questa riga, come quella dello spostamento, solo se il pasto ha commenti: senza
+  commenti non c'è una conversazione da tenere in ordine. Cambiare solo l'ordine dentro il posto non è
+  uno spostamento e non scrive niente.
 - **Si elimina**: i commenti spariscono con lui. «Annulla» li riporta. Dopo un giorno se ne vanno per
   sempre.
 - **Cambia la data**: le assenze si azzerano (§4.4), e la riga del sistema lo dice: «A tavola tornano
-  tutti».
+  tutti». Fino al passo 3 non ci sono assenze da azzerare, e `tableReset` resta falso.
 - **Viene cucinato**: i commenti restano.
 
 ### 7.5 Quando una persona se ne va
@@ -438,12 +447,18 @@ pagina aperta (§10). Per accorgersi di quello che è successo mentre eri altrov
 
 - **Sul pasto**: un'icona con il numero dei commenti e, se ce ne sono di nuovi per te, «2 nuovi».
 - **In cima al calendario di casa**: «3 commenti nuovi questa settimana», con «Vedi» che porta al
-  primo pasto con commenti nuovi.
-- **Nella pagina Casa**, accanto alla casa: «Commenti nuovi nel calendario».
+  primo pasto con commenti nuovi. Se i nuovi sono in un'altra settimana: «1 commento nuovo in
+  un'altra settimana», e «Vedi» porta lì. Letti i commenti, la riga dice «Hai letto tutti i commenti
+  nuovi» e resta fino al cambio di settimana, così i giorni sotto non saltano.
+- **Nella pagina Casa**, accanto alla casa nell'elenco delle case: «Commenti nuovi nel calendario»,
+  che porta al calendario della casa.
+- **In «Mie»** i pasti di casa portano il numero dei commenti e «2 nuovi», ma i commenti si leggono e
+  si scrivono nel calendario della casa, dove il pasto si apre con «Apri in Casa Milano».
 
 «Nuovo» vuol dire: scritto da un altro dopo l'ultima volta che hai aperto i commenti di quel pasto
 (per i pasti di prima del tuo ingresso, dopo il tuo ingresso). Aprire i commenti di un pasto li segna
-letti per te. Le modifiche non rendono nuovo un commento; le righe del sistema sì. Contano solo i
+letti per te, fino all'ultimo commento che la pagina ha mostrato: uno arrivato un attimo dopo resta
+nuovo. Le modifiche non rendono nuovo un commento; le righe del sistema sì. Contano solo i
 pasti da 7 giorni fa in avanti: un pasto vecchio non tiene acceso il contatore per sempre.
 
 Chi ha letto cosa resta tuo: gli altri non vedono «letto da Giulia». Non è una chat.
@@ -730,7 +745,8 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
 
 ### 13.4 I commenti
 
-- Sotto il titolo «Commenti (3)», in ordine dal più vecchio. Ogni commento: nome in casa, ora
+- Sotto il titolo «Commenti (3)» (i commenti con il loro testo: non i tolti né le righe del sistema),
+  in ordine dal più vecchio. Ogni commento: nome in casa, ora
   («oggi 18:42», «ieri», «lun 21»), testo, «modificato» se serve. Sui propri: «Modifica», «Elimina».
   Per chi gestisce la casa, su quelli degli altri: «Togli». Le righe del sistema in corsivo, senza
   nome in grassetto.
@@ -769,7 +785,7 @@ Prima del commit di ogni passo con le pagine: screenshot telefono e desktop, scu
 Ogni passo è una PR, con la sua migrazione (solo aggiunte, così il ritorno automatico alla versione
 precedente funziona, `docs/deploy.md`), i suoi test, la voce in `docs/decisions.md` con gli
 scostamenti dal documento e la tabella del `README.md` aggiornata. Il numero di migrazione si prende
-al momento, dopo quelle già in `main` (oggi l'ultima è la `0021`).
+al momento, dopo quelle già in `main` (oggi l'ultima è la `0022`).
 
 1. **Il calendario personale.** **Fatto** (migrazione `0018_calendar-personal`, `decisions.md`,
    «Calendario, passo 1»). Migrazione `calendars` e `meals` (tipi nuovi `meal_slot`,
@@ -795,7 +811,8 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0021`).
    seguono la tavola; l'avviso «Qualcuno a tavola non può mangiarla»; la pulizia delle esigenze degli
    ospiti dopo 7 giorni. Test: privacy (nessun vincolo altrui nel JSON), regola delle due persone,
    «Non ci sono» idempotente e senza conflitti di versione.
-4. **I commenti.** Migrazione `meal_comments` e `meal_comment_reads`; scrivere, modificare, eliminare
+4. **I commenti.** **Fatto** (migrazione `0022_meal-comments`, `decisions.md`, «Calendario, passo 4»).
+   Migrazione `meal_comments` e `meal_comment_reads`; scrivere, modificare, eliminare
    con «Annulla», togliere da chi gestisce, righe del sistema su spostamenti e ricette, contatori
    «nuovi», `LIMITS.mealComments`, esportazione, cancellazione con l'account, pulizia. Test: matrice
    (§A.6), limite di frequenza, 50 per pasto, finestra dei 7 giorni, nessun testo nei log, e2e con due
@@ -1139,7 +1156,7 @@ Tutte sotto `/api/v1`. Le creazioni chiedono `Idempotency-Key`; le modifiche `ex
 | `POST /meals/:id/comments` | Nuovo commento |
 | `PATCH /meal-comments/:id` | Modifica (solo l'autore) |
 | `DELETE /meal-comments/:id` | Elimina (autore) o toglie (chi gestisce), 204; `POST /meal-comments/:id/restore` per «Annulla» |
-| `PUT /meals/:id/comments/read` | Segna letti |
+| `PUT /meals/:id/comments/read` | Segna letti, 200: `{ lastCommentId? }`, l'ultimo commento mostrato (senza, tutto fino a ora). Il segno non torna mai indietro |
 
 La lista risponde come oggi, più `calendarChanges` (le righe del §8.3) quando nasce da un calendario.
 
@@ -1152,7 +1169,8 @@ La lista risponde come oggi, più `calendarChanges` (le righe del §8.3) quando 
 - `PATCH`: `UPDATE meals SET …, version = version + 1 WHERE id = :id AND version = :expected AND
   <accesso>`. Zero righe: si rilegge con il filtro; c'è → 409 `VERSION_CONFLICT` con il pasto attuale,
   non c'è → 404 (spec §21.4).
-- Posto pieno: 409 `SLOT_FULL`; 50 commenti: 409 `COMMENTS_FULL`; pasto cucinato che si sposta o cambia
+- Posto pieno: 409 `SLOT_FULL`; 50 commenti: 409 `COMMENTS_FULL`; commentare o modificare più di 7
+  giorni dopo il pasto: 422 `COMMENTS_CLOSED`; pasto cucinato che si sposta o cambia
   ricetta: 409 `MEAL_COOKED`. Fuori dalla finestra dei giorni: 422 `DATE_OUT_OF_RANGE`.
 - Tavola, ospiti e letture dei commenti non toccano `meals.version`.
 - Idempotenza come spec §21.5 (`idempotency_records`): stessa chiave e stesso corpo, stessa risposta.
@@ -1226,6 +1244,12 @@ export const MealComment = z.object({
   unread: z.boolean(), canEdit: z.boolean(), canDelete: z.boolean(), version: z.number().int(),
 });
 ~~~
+
+Il file vero ha i commenti un po' diversi dallo schizzo: `MealComment` porta `moved` e `previousTitle`
+al posto di `payload`, `removed: { by }` al posto di `removedBy`, e `canRemove` per chi gestisce;
+`GET /meals/:id/comments` risponde `MealCommentList` (`items`, `count`, `open`, `full`); la settimana ha
+`unreadComments` (quanti nuovi in tutto e il primo pasto che li ha); `HouseSummary` ha
+`newCalendarComments` (`decisions.md`, «Calendario, passo 4»).
 
 `MemberRef` è quello delle case (nome in casa, «non è più in casa»). Gli importi della spesa restano in
 centesimi interi e le quantità stringhe decimali (`spesa.md`); il calendario non ne ha di suoi.

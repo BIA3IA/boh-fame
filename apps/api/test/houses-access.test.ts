@@ -1,13 +1,13 @@
-import type { CalendarSummary, HouseDetail, HouseInviteCreated, Meal, PantryDetail, PantrySummary, Recalculation, RecipeDetail, RecipeInput, RecipeList, ShoppingItem, ShoppingList } from "@boh/contracts";
+import type { CalendarSummary, HouseDetail, HouseInviteCreated, Meal, MealComment, PantryDetail, PantrySummary, Recalculation, RecipeDetail, RecipeInput, RecipeList, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { addDays, parseIngredientsText, parseStepsText, zonedDate } from "@boh/domain";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, createTestContext } from "./harness.ts";
 
 /**
  * The authorization matrix of houses (docs/algoritmi/condivisione.md §12, and the
- * house calendar of calendario.md A.6): admin, member, ex member, removed, stranger,
- * guest and no session, on every route that takes a house, pantry, list, calendar or
- * meal id. A last test lists the routes the app registers and fails if one of them is
+ * house calendar and its comments of calendario.md A.6): admin, member, ex member, removed,
+ * stranger, guest and no session, on every route that takes a house, pantry, list, calendar,
+ * meal or comment id. A last test lists the routes the app registers and fails if one of them is
  * missing here, so a new route cannot be born without its access tests.
  */
 
@@ -74,6 +74,9 @@ async function world() {
   const other = (await clients.admin.req("POST", `/calendars/${calendar.id}/meals`, { kind: "free", date: tomorrow(), slot: "lunch", text: "da mamma" })).json as Meal;
   const shared = (await clients.admin.req("POST", "/recipes", privateRecipe("Panettone farcito"))).json as RecipeDetail;
   expect((await clients.admin.req("PUT", `/houses/${house.id}/recipe-shares/${shared.id}`)).status).toBe(200);
+  // A comment of each on the dinner (calendario.md §7).
+  const adminComment = (await clients.admin.req("POST", `/meals/${meal.id}/comments`, { body: "Compro io il pesce" })).json as MealComment;
+  const memberComment = (await clients.member.req("POST", `/meals/${meal.id}/comments`, { body: "Io torno tardi" })).json as MealComment;
   return {
     c: clients,
     house,
@@ -90,6 +93,8 @@ async function world() {
     mealId: meal.id,
     otherMealId: other.id,
     sharedRecipeId: shared.id,
+    adminCommentId: adminComment.id,
+    memberCommentId: memberComment.id,
   };
 }
 type World = Awaited<ReturnType<typeof world>>;
@@ -101,6 +106,11 @@ async function ownPantry(c: Client) {
 async function ownRecipe(c: Client) {
   return ((await c.req("POST", "/recipes", privateRecipe("Ricetta mia"))).json as RecipeDetail).id;
 }
+/** A meal of the caller's personal calendar, which has no comments (calendario.md §7.1). */
+async function ownMeal(c: Client) {
+  const mine = ((await c.req("GET", "/calendars")).json.items as CalendarSummary[]).find((x) => x.owner.kind === "me")!;
+  return ((await c.req("POST", `/calendars/${mine.id}/meals`, { kind: "free", date: tomorrow(), slot: "lunch", text: "insalata" })).json as Meal).id;
+}
 async function ownList(c: Client) {
   return ((await c.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: versionId }] })).json as ShoppingList).id;
 }
@@ -109,6 +119,8 @@ interface Case {
   method: string;
   /** The route as registered, for the self-check. */
   route: string;
+  /** Tells apart two cases of the same route. */
+  label?: string;
   path: (w: World, who: Who) => string | Promise<string>;
   body?: (w: World, who: Who) => unknown | Promise<unknown>;
   admin: number;
@@ -122,6 +134,9 @@ const C = (w: World) => `/calendars/${w.calendarId}`;
 const M = (w: World) => `/meals/${w.mealId}`;
 const ANY_ID = "00000000-0000-4000-8000-00000000abcd";
 const canAct = (who: Who) => who === "admin" || who === "member";
+/** One's own comment (an outsider tries the admin's); someone else's (the other one's). */
+const ownComment = (w: World, who: Who) => `/meal-comments/${who === "member" ? w.memberCommentId : w.adminCommentId}`;
+const othersComment = (w: World, who: Who) => `/meal-comments/${who === "admin" ? w.memberCommentId : w.adminCommentId}`;
 
 const CASES: Case[] = [
   // The house, its members and its links
@@ -221,6 +236,25 @@ const CASES: Case[] = [
     admin: 200,
     member: 200,
   },
+  // Comments on the meals of the house (calendario.md A.6): every member reads, writes and marks read;
+  // only who wrote one edits or deletes it; only who manages takes away someone else's.
+  { method: "GET", route: "/meals/:id/comments", path: (w) => `${M(w)}/comments`, admin: 200, member: 200 },
+  { method: "POST", route: "/meals/:id/comments", path: (w) => `${M(w)}/comments`, body: () => ({ body: "Porto io il vino" }), admin: 201, member: 201 },
+  { method: "PUT", route: "/meals/:id/comments/read", path: (w) => `${M(w)}/comments/read`, admin: 200, member: 200 },
+  // On a personal meal comments don't exist: 404 for everyone, one's own meal included.
+  {
+    method: "GET",
+    route: "/meals/:id/comments",
+    label: "pasto del personale",
+    path: async (w, who) => `/meals/${who === "guest" || who === "none" ? w.mealId : await ownMeal(w.c[who])}/comments`,
+    admin: 404,
+    member: 404,
+  },
+  { method: "PATCH", route: "/meal-comments/:id", label: "proprio", path: ownComment, body: () => ({ expectedVersion: 0, body: "Compro io il pane" }), admin: 200, member: 200 },
+  { method: "PATCH", route: "/meal-comments/:id", label: "di un altro", path: othersComment, body: () => ({ expectedVersion: 0, body: "Cambio il tuo" }), admin: 403, member: 403 },
+  { method: "DELETE", route: "/meal-comments/:id", label: "proprio", path: ownComment, admin: 204, member: 204 },
+  { method: "DELETE", route: "/meal-comments/:id", label: "di un altro: togliere", path: othersComment, admin: 204, member: 403 },
+  { method: "POST", route: "/meal-comments/:id/restore", path: (w, who) => `${ownComment(w, who)}/restore`, admin: 200, member: 200 },
   // Recipes shared with the house (condivisione.md §12): one's own only; taking one back is for who shared it or manages.
   { method: "GET", route: "/houses/:id/recipe-shares", path: (w) => `${H(w)}/recipe-shares`, admin: 200, member: 200 },
   {
@@ -246,7 +280,7 @@ describe("houses: authorization matrix (condivisione.md §12)", () => {
   }, 60_000);
 
   for (const k of CASES) {
-    it(`${k.method} ${k.route}`, async () => {
+    it(`${k.method} ${k.route}${k.label ? ` (${k.label})` : ""}`, async () => {
       // Outsiders, guests and visitors change nothing, so one house serves them all.
       for (const who of OUTSIDERS) expect([who, (await call(shared, who, k)).status]).toEqual([who, 404]);
       expect((await call(shared, "guest", k)).status).toBe(403);
@@ -269,10 +303,10 @@ describe("houses: authorization matrix (condivisione.md §12)", () => {
     }
   }, 60_000);
 
-  it("every registered route that takes a house, pantry, list, calendar or meal id is in the matrix", () => {
+  it("every registered route that takes a house, pantry, list, calendar, meal or comment id is in the matrix", () => {
     const covered = new Set(CASES.map((k) => `${k.method} ${k.route}`));
     const registered = ctx.app.routes
-      .filter((r) => r.method !== "ALL" && (/^\/api\/v1\/(houses|pantries|shopping-lists|calendars|meals)\/:/.test(r.path) || r.path === "/api/v1/meals/swap"))
+      .filter((r) => r.method !== "ALL" && (/^\/api\/v1\/(houses|pantries|shopping-lists|calendars|meals|meal-comments)\/:/.test(r.path) || r.path === "/api/v1/meals/swap"))
       .map((r) => `${r.method} ${r.path.replace(/^\/api\/v1/, "")}`);
     expect(registered.length).toBeGreaterThan(20);
     expect([...new Set(registered)].filter((r) => !covered.has(r))).toEqual([]);

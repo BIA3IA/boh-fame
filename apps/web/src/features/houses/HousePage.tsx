@@ -359,6 +359,7 @@ function LeavePanel({ house }: { house: HouseDetail }) {
           }}
         >
           <CopyBeforeLeaving houseId={house.id} />
+          {last ? null : <p className={f.hint}>I tuoi commenti sui pasti restano in casa: se vuoi, eliminali prima di uscire. Dopo non potrai più farlo.</p>}
           {last ? (
             <p className={f.error}>Sei l'ultima persona: uscendo elimini la casa con dispense, liste e calendario. Non si può annullare.</p>
           ) : null}
