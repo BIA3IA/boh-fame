@@ -178,7 +178,7 @@ Cambiate (solo aggiunte, §9):
 
 Il calendario di #29 segue la stessa regola del padrone unico: `owner_principal_id` oppure
 `house_id`, più l'autore di ogni pasto e la data in cui è stato cucinato. La forma dei pasti
-(giorni, colazione, pranzo, merenda, cena, dolce) la decide il documento di #40.
+(giorni, colazione, pranzo, merenda, cena, dolce) la decide `calendario.md` (#29).
 
 **Perché «esattamente un padrone»** invece di un padrone più una casa facoltativa: oggi
 `owner_principal_id` cancella a cascata. Se la dispensa di casa avesse ancora come padrone chi l'ha
@@ -357,7 +357,8 @@ non deve chiudersi perché la persona che l'ha creata trasloca.
 - `DELETE /me/data` cancella il personale e le proprie partecipazioni alle case, a cascata come
   oggi. **Quello che la persona ha scritto in casa resta alla casa**: i pasti che ha messo, le righe
   e le note che ha aggiunto. Diventano «scritto da una persona che non è più in casa» (decisione 8), e la pagina Privacy
-  deve dirlo con parole semplici.
+  deve dirlo con parole semplici. **I commenti sui pasti no**: si cancellano con l'account, perché
+  sono messaggi personali e la casa non ne ha bisogno (`calendario.md` §7.5, 20/12/2026).
 - `/me/export` aggiunge le case di cui si è membri. Per ogni casa: il nome, il proprio
   nome in casa, il proprio ruolo e **solo le righe scritte dalla persona** (pasti, righe aggiunte,
   spunte, note), non l'intera dispensa o le liste della casa. Mai niente di personale degli altri.
@@ -717,7 +718,7 @@ Altri casi, da provare uno per uno:
   per primo può togliere persone e creare inviti.
 - **Account cancellato**: una persona che ha spuntato righe, aggiunto righe, messo pasti e creato
   inviti cancella i suoi dati. Le righe e i pasti restano senza autore, i suoi inviti spariscono, la
-  casa e le sue liste restano intatte.
+  casa e le sue liste restano intatte. I suoi commenti sui pasti spariscono (`calendario.md` §7.5).
 - **Corse**:
   - due ingressi sull'ultimo uso di un link: uno solo entra;
   - un ingresso sul settimo posto: 409 «la casa è piena», e il link non perde l'uso;
@@ -775,7 +776,7 @@ si aggiorna prima del codice.
    *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
 7. **Ospiti a tavola:** Le esigenze scritte a mano per chi non ha un account le vede solo chi le ha scritte, e si cancellano 7 giorni dopo il pasto (§7.3).
    *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
-8. **Chi cancella l'account:** Quello che ha scritto in casa resta alla casa, senza il suo nome, e la pagina Privacy lo dice. La sua esportazione contiene solo le righe di casa scritte da lui (§6.4).
+8. **Chi cancella l'account:** Quello che ha scritto in casa resta alla casa, senza il suo nome, e la pagina Privacy lo dice. La sua esportazione contiene solo le righe di casa scritte da lui (§6.4). Eccezione del 20/12/2026: i commenti sui pasti si cancellano con l'account (`calendario.md` §7.5).
    *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
 9. **Portare in casa dispense e liste:** Sì, con «Porta in casa». Indietro solo copiandole (§4).
    *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
