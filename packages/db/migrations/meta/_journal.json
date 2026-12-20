@@ -127,6 +127,13 @@
       "when": 1797696747339,
       "tag": "0017_pantry-events",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797794845191,
+      "tag": "0018_catalog-400",
+      "breakpoints": true
     }
   ]
 }

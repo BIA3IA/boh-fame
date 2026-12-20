@@ -22,6 +22,7 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | M5 | Stanze di gruppo, voti e ruota della fortuna | **Fatto** |
 | M6 | Prima fonte prezzi reale, deploy su VPS, backup | **Fatto, variante «prezzi manuali»**: deploy, backup, limiti, pulizia e comandi operatore pronti; Open Prices collegata ma non attiva (dati insufficienti nelle zone pilota) |
 | R2 · Case | Case condivise (#43, `docs/algoritmi/condivisione.md`): membri, inviti, dispense e liste di casa | **Fatto** (senza calendario): modello, API e interfaccia (pagina Casa, inviti, «Mie · Casa …», lista di casa con spunte e coda senza rete); il calendario è #29 |
+| R2 · Alimenti | Il catalogo degli alimenti (#38, `docs/algoritmi/alimenti.md`) | **Passi 1–7 di 9**: colonne, letture, reparti, unità, corpus, abbinatore e catalogo di 461 alimenti con famiglie, plurali e conversioni. Da fare il job che rilegge le righe salvate (8) e la coda dell'operatrice (9) |
 | R2 · Frigo | Il frigo che si svuota (#41, `docs/algoritmi/frigo.md`) | **Passo 1 di 7**: «Finito», «Buttato» e la correzione come fatti registrati, con i tocchi sul lotto (#33). Dal passo 2 («Aggiungi gli acquisti alla dispensa») in poi, da fare |
 
 Cosa funziona oggi (M0–M6):

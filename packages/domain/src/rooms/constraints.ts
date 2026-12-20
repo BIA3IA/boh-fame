@@ -49,6 +49,12 @@ export function sameConstraints(a: RoomConstraintSet, b: RoomConstraintSet): boo
 export const isEmptyConstraints = (c: RoomConstraintSet) => c.diet === null && c.excludedIngredientIds.length === 0 && allergensOf(c).length === 0;
 
 const NOT_VEGETARIAN: readonly Allergen[] = ["pesce", "crostacei", "molluschi"];
+/**
+ * Not vegetarian, though neither shelved with meat nor fish by allergen: meat stock and animal
+ * gelatine (alimenti.md §7.6). Editorial, like the map, until the reviewed fields replace both
+ * (docs/decisions.md, «Catalogo, passo 7»). Strutto and lardo are in the map, with meat.
+ */
+const NOT_VEGETARIAN_KEYS: ReadonlySet<string> = new Set(["brodo-carne", "brodo-pollo", "gelatina-fogli"]);
 const NOT_VEGAN: readonly Allergen[] = [...NOT_VEGETARIAN, "uova", "latte"];
 
 /**
@@ -62,7 +68,7 @@ export function violatesDiet(ingredientKey: string | null, diet: Diet, allergens
   // The frozen map, not the database department: where a shop shelves something must not decide a
   // diet (alimenti.md §7.6). It goes when the reviewed vegetarian and vegan fields replace it.
   const dept = mapDepartmentOf(ingredientKey);
-  if (dept === "carne_pesce") return true;
+  if (dept === "carne_pesce" || NOT_VEGETARIAN_KEYS.has(ingredientKey)) return true;
   if (diet === "vegano") {
     if (ingredientKey === "miele") return true;
     if (dept === "latticini_uova" && !ingredientKey.startsWith("lievito")) return true;
