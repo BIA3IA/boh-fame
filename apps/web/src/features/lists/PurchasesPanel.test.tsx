@@ -1,0 +1,210 @@
+import type { ListPurchasesResult, ProposedItem, ShoppingItem, ShoppingList } from "@boh/contracts";
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { routes } from "../../app/router.tsx";
+import { apiError, json, renderRoutes, stubApi } from "../../test-utils.tsx";
+
+/** «Aggiungi gli acquisti alla dispensa» on the list page (docs/algoritmi/frigo.md §4.1). */
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const LIST = id(1);
+const PANTRY = id(2);
+const OTHER_PANTRY = id(3);
+const NOW = "2026-12-20T10:00:00.000Z";
+
+const meta = { name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: true, name: "PocketID" } };
+const me = { principalId: id(99), kind: "account", expiresAt: NOW, account: { email: null }, preferences: {} };
+
+const content = (name: string, over: Partial<ProposedItem> = {}): ProposedItem => ({
+  key: name,
+  requirementIds: [name],
+  ingredientId: id(200 + name.length),
+  name,
+  department: "dispensa",
+  required: { value: "300", unit: "g" },
+  missing: { value: "300", unit: "g" },
+  hasUnknownPart: false,
+  product: null,
+  uncertainty: null,
+  recipes: [],
+  ...over,
+});
+
+const row = (n: number, name: string, over: Partial<ShoppingItem> = {}): ShoppingItem => ({
+  id: id(100 + n),
+  origin: "recipe",
+  content: content(name),
+  name,
+  quantityText: null,
+  department: "dispensa",
+  note: null,
+  checked: false,
+  checkedAt: null,
+  checkVersion: 0,
+  checkedBy: null,
+  addedBy: null,
+  state: "needed",
+  topUp: null,
+  paidCents: null,
+  addedToPantry: null,
+  version: 0,
+  createdAt: NOW,
+  updatedAt: NOW,
+  ...over,
+});
+
+const SPAGHETTI = row(1, "spaghetti", {
+  checked: true,
+  content: content("spaghetti", {
+    product: {
+      productId: id(50),
+      name: "Spaghetti n.5",
+      brand: null,
+      packageLabel: "500 g",
+      packages: 1,
+      purchased: { value: "500", unit: "g" },
+      leftover: { value: "200", unit: "g" },
+      costCents: 89,
+      estimatedCostCents: 89,
+      observedAt: NOW,
+      sourceType: "manual",
+      fresh: true,
+    },
+  }),
+});
+const PECORINO = row(2, "pecorino", { checked: true, content: content("pecorino", { missing: null }) });
+const UOVA = row(3, "uova");
+const SALE = row(4, "sale", { checked: true, addedToPantry: { at: NOW, by: null } });
+const TOVAGLIOLI = row(5, "tovaglioli", { origin: "manual", content: null, checked: true });
+
+const list = (items: ShoppingItem[]): ShoppingList => ({
+  id: LIST,
+  name: "Spesa di sabato",
+  owner: { kind: "me" },
+  canDelete: true,
+  status: "active",
+  recipeTitles: [],
+  recipes: [],
+  itemCount: items.length,
+  checkedCount: items.filter((i) => i.checked).length,
+  version: 1,
+  createdAt: NOW,
+  updatedAt: NOW,
+  selections: [],
+  items,
+  context: { salesContextId: null, storeName: null, pantryId: OTHER_PANTRY, pantryName: "Cantina", quoteId: null, computedAt: NOW, dataMode: null, storeUsable: true },
+  notice: null,
+  coveredByPantry: [],
+  totals: { knownCents: null, undeterminedRows: 0, complete: true },
+});
+
+const pantries = {
+  items: [
+    { id: PANTRY, name: "Casa", owner: { kind: "me" }, canDelete: true, version: 0, createdAt: NOW, updatedAt: NOW },
+    { id: OTHER_PANTRY, name: "Cantina", owner: { kind: "me" }, canDelete: true, version: 0, createdAt: NOW, updatedAt: NOW },
+  ],
+};
+
+function setup(items: ShoppingItem[], post: (body: Record<string, unknown>) => Response) {
+  const sent: Array<Record<string, unknown>> = [];
+  stubApi({
+    "GET /meta": () => json(meta),
+    "GET /me": () => json(me),
+    "GET /pantries": () => json(pantries),
+    "GET /houses": () => json({ items: [], maxHouses: 5 }),
+    "GET /sales-contexts": () => json({ items: [] }),
+    [`GET /shopping-lists/${LIST}`]: () => json(list(items)),
+    [`POST /shopping-lists/${LIST}/purchases`]: (init) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      sent.push(body);
+      return post(body);
+    },
+  });
+  renderRoutes(routes, `/liste/${LIST}`);
+  return sent;
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("«Aggiungi gli acquisti alla dispensa»", { timeout: 20_000 }, () => {
+  it("proposes the ticked rows with the whole packages; empty stays «non so quanto»; one press, the rows say «in dispensa»", async () => {
+    const user = userEvent.setup();
+    const sent = setup([SPAGHETTI, PECORINO, UOVA, SALE, TOVAGLIOLI], (body) => {
+      const after = list([
+        { ...SPAGHETTI, addedToPantry: { at: NOW, by: null } },
+        { ...PECORINO, addedToPantry: { at: NOW, by: null } },
+        UOVA,
+        SALE,
+        TOVAGLIOLI,
+      ]);
+      const out: ListPurchasesResult = { eventId: id(900), operationId: String(body.operationId), replayed: false, pantryId: OTHER_PANTRY, added: [SPAGHETTI.id, PECORINO.id], alreadyAdded: [], list: after };
+      return json(out, 201);
+    });
+    const open = await screen.findByRole("button", { name: "Aggiungi gli acquisti alla dispensa" }, { timeout: 8000 });
+    await user.click(open);
+    const panel = screen.getByRole("region", { name: "Cosa hai comprato" });
+
+    // The list's pantry is proposed; the ticked ingredient rows are chosen, the others not.
+    expect(within(panel).getByRole("button", { name: /In quale dispensa/ })).toHaveTextContent("Cantina");
+    const spaghetti = within(panel).getByRole("checkbox", { name: /Spaghetti/ });
+    expect(spaghetti).toBeChecked();
+    expect(within(panel).getByText("1 × 500 g · ne servivano 300 g")).toBeInTheDocument();
+    expect(within(panel).getByRole("checkbox", { name: /Pecorino/ })).toBeChecked();
+    expect(within(panel).getByRole("checkbox", { name: /Uova/ })).not.toBeChecked();
+    // A manual row is a note, not an ingredient; a row already in is only named.
+    expect(within(panel).queryByRole("checkbox", { name: /Tovaglioli/ })).toBeNull();
+    expect(within(panel).getByText(/Già in dispensa:/).parentElement).toHaveTextContent("Sale");
+
+    const amounts = within(panel).getAllByLabelText("Quanto ne hai preso");
+    expect(amounts.map((a) => (a as HTMLInputElement).value)).toEqual(["500", ""]);
+    // Not a number: said under the field, and nothing is sent.
+    await user.clear(amounts[0]!);
+    await user.type(amounts[0]!, "tanti");
+    expect(within(panel).getByText("Scrivi un numero, ad esempio 500, o lascia vuoto.")).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Aggiungi 2 acquisti" })).toBeDisabled();
+    await user.clear(amounts[0]!);
+    await user.type(amounts[0]!, "1000");
+    await user.click(within(panel).getByRole("button", { name: "Aggiungi 2 acquisti" }));
+
+    expect(await screen.findByRole("status", {}, { timeout: 4000 })).toHaveTextContent("2 acquisti sono nella dispensa «Cantina»: Spaghetti, Pecorino.");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      pantryId: OTHER_PANTRY,
+      lines: [
+        { itemId: SPAGHETTI.id, quantity: { value: "1000", unit: "g" }, expiresOn: null },
+        { itemId: PECORINO.id, quantity: null, expiresOn: null },
+      ],
+    });
+    expect(String(sent[0]!.operationId)).not.toContain(":");
+    expect(screen.queryByRole("region", { name: "Cosa hai comprato" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Apri la dispensa" })).toHaveAttribute("href", `/dispense/${OTHER_PANTRY}`);
+    const spRow = screen.getByText("Spaghetti", { selector: "span" }).closest("li")!;
+    expect(within(spRow).getByText("in dispensa")).toBeInTheDocument();
+  });
+
+  it("nothing ticked: every row is there to choose, none chosen; an error keeps the panel and says why", async () => {
+    const user = userEvent.setup();
+    const sent = setup([{ ...SPAGHETTI, checked: false }, UOVA], () => apiError(404, "NOT_FOUND", "Non trovato."));
+    await user.click(await screen.findByRole("button", { name: "Aggiungi gli acquisti alla dispensa" }, { timeout: 8000 }));
+    const panel = screen.getByRole("region", { name: "Cosa hai comprato" });
+    expect(within(panel).getByText("Non hai spuntato niente: scegli tu cosa hai preso.")).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Aggiungi 0 acquisti" })).toBeDisabled();
+    await user.click(within(panel).getByRole("checkbox", { name: /Uova/ }));
+    // Uova had no product: what was missing is proposed.
+    expect((within(panel).getByLabelText("Quanto ne hai preso") as HTMLInputElement).value).toBe("300");
+    await user.click(within(panel).getByRole("button", { name: "Aggiungi 1 acquisto" }));
+    expect(await within(panel).findByRole("alert")).toHaveTextContent("La lista o la dispensa sono cambiate");
+    expect(sent[0]).toMatchObject({ lines: [{ itemId: UOVA.id, quantity: { value: "300", unit: "g" } }] });
+  });
+
+  it("no button when every ingredient row is already in a pantry; who did it is shown in a house list", async () => {
+    setup([{ ...SALE, addedToPantry: { at: NOW, by: { name: "Giulia", inHouse: true } } }, TOVAGLIOLI], () => json({}, 500));
+    expect(await screen.findByText("messa in dispensa da Giulia", {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aggiungi gli acquisti alla dispensa" })).toBeNull();
+  });
+});

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Ownership } from "./houses.ts";
 import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
 import { Category } from "./recipes.ts";
+import { ClientOperationId } from "./pantry.ts";
 import { PriceAttribution, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
 
 /**
@@ -134,6 +135,11 @@ export const ShoppingItem = z.object({
   topUp: Quantity.nullable(),
   /** Optional purchase facts: never a silent correction of a price source (spec §15.2). */
   paidCents: z.int().nonnegative().nullable(),
+  /**
+   * Already in a pantry through «Aggiungi gli acquisti alla dispensa» (docs/algoritmi/frigo.md
+   * §4.1): a row goes in once, whoever presses next. `by` only in a house list, like `checkedBy`.
+   */
+  addedToPantry: z.object({ at: Timestamp, by: ItemAuthor.nullable() }).nullable(),
   version: z.int().nonnegative(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -321,3 +327,44 @@ export const ApplyRecalculation = z.object({
   expectedVersion: z.int().nonnegative(),
 });
 export type ApplyRecalculation = z.infer<typeof ApplyRecalculation>;
+
+/** One row of «Aggiungi gli acquisti alla dispensa»: what was really bought (frigo.md §4.1). */
+export const ListPurchaseLine = z.object({
+  itemId: Id,
+  /** null: «non so quanto», a lot of unknown quantity; never zero (spec §10.2). */
+  quantity: Quantity.nullable(),
+  /** A date written by the person, e.g. the one printed on the package. */
+  expiresOn: z.iso.date().nullable().default(null),
+});
+export type ListPurchaseLine = z.input<typeof ListPurchaseLine>;
+
+/**
+ * POST /shopping-lists/:id/purchases (frigo.md §4.1, A.6; spesa.md §5.5): the rows chosen go
+ * into one pantry the list may use, as one purchase event. Rows already added are skipped,
+ * so two people pressing at once add them once; the operation id makes a retry a replay.
+ */
+export const ListPurchasesCreate = z.object({
+  operationId: ClientOperationId,
+  pantryId: Id,
+  lines: z
+    .array(ListPurchaseLine)
+    .min(1)
+    .max(150)
+    .refine((a) => new Set(a.map((x) => x.itemId)).size === a.length, "Ogni riga una volta sola")
+    .refine((a) => a.every((x) => x.quantity === null || Number(x.quantity.value) > 0), "Le quantità devono essere positive"),
+});
+export type ListPurchasesCreate = z.input<typeof ListPurchasesCreate>;
+
+export const ListPurchasesResult = z.object({
+  /** null when every row was already in a pantry: nothing was recorded. */
+  eventId: Id.nullable(),
+  operationId: z.string(),
+  replayed: z.boolean(),
+  pantryId: Id,
+  /** Rows this request put in the pantry. */
+  added: z.array(Id),
+  /** Rows someone had already added (another phone, another member): skipped. */
+  alreadyAdded: z.array(Id),
+  list: ShoppingList,
+});
+export type ListPurchasesResult = z.infer<typeof ListPurchasesResult>;

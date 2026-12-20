@@ -146,6 +146,7 @@ export function toItem(r: ItemRow, names: HouseNames | null = null): ShoppingIte
     state: r.state,
     topUp: (r.topUp as Quantity | null) ?? null,
     paidCents: r.paidCents,
+    addedToPantry: r.addedToPantryAt ? { at: r.addedToPantryAt.toISOString(), by: authorOf(r.addedToPantryByPrincipalId, names, true) } : null,
     version: r.version,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),

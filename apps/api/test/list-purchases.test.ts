@@ -1,0 +1,290 @@
+import type { HouseDetail, HouseInviteCreated, ListPurchasesResult, PantryDetail, PantrySummary, RecipeDetail, RecipeList, ShoppingItem, ShoppingList } from "@boh/contracts";
+import { DEMO_IDS, schema as s } from "@boh/db";
+import { and, asc, eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Client, createTestContext } from "./harness.ts";
+
+/**
+ * Step 2 of docs/algoritmi/frigo.md §10: «Aggiungi gli acquisti alla dispensa» from a
+ * shopping list, with the real quantities (§4.1, A.6; spesa.md §5.5). One purchase event,
+ * applied once per operation id; each row goes in once, whoever presses; unknown stays
+ * unknown; a list puts its shopping only in a pantry it may use (condivisione.md §7.4).
+ */
+
+let ctx: Awaited<ReturnType<typeof createTestContext>>;
+let carbonara: string;
+beforeAll(async () => {
+  ctx = await createTestContext({ catalog: true });
+  const c = new Client(ctx.app);
+  const found = (await c.req("GET", "/recipes?q=carbonara")).json as RecipeList;
+  carbonara = ((await c.req("GET", `/recipes/${found.items[0]!.id}`)).json as RecipeDetail).shownVersion.id;
+});
+afterAll(async () => {
+  await ctx.dispose();
+});
+
+let opSeq = 0;
+const op = () => `00000000-0000-4000-8000-${String(++opSeq).padStart(12, "0")}`;
+
+/** The rows of the sample carbonara, with the demo store so each row has a product and its packages. */
+async function listOf(c: Client, path = "/shopping-lists", store = true): Promise<ShoppingList> {
+  const res = await c.req("POST", path, { recipes: [{ recipeVersionId: carbonara }], ...(store ? { salesContextId: DEMO_IDS.contextAlfa } : {}) });
+  expect(res.status).toBe(201);
+  return res.json as ShoppingList;
+}
+const rowOf = (l: ShoppingList, name: string): ShoppingItem => {
+  const row = l.items.find((i) => i.content?.name === name);
+  if (!row) throw new Error(`riga ${name} non trovata in ${l.items.map((i) => i.content?.name ?? i.name).join(", ")}`);
+  return row;
+};
+const pantryOf = async (c: Client, path = "/pantries") => (await c.req("POST", path, { name: "Casa" })).json as PantrySummary;
+const purchase = (c: Client, listId: string, body: Record<string, unknown>) => c.req("POST", `/shopping-lists/${listId}/purchases`, body);
+const lotsOf = async (c: Client, pantryId: string, ingredientId: string) => ((await c.req("GET", `/pantries/${pantryId}`)).json as PantryDetail).lots.filter((l) => l.ingredient.id === ingredientId);
+const eventsOf = (pantryId: string) =>
+  ctx.db.select().from(s.inventoryEvents).where(eq(s.inventoryEvents.pantryId, pantryId)).orderBy(asc(s.inventoryEvents.createdAt), asc(s.inventoryEvents.id));
+
+describe("«Aggiungi gli acquisti alla dispensa» (frigo.md §4.1)", () => {
+  it("the whole packages bought go in, edited where the person changed them, as one event; the rows remember it", async () => {
+    const a = await ctx.account();
+    const list = await listOf(a);
+    const pantry = await pantryOf(a);
+    const spaghetti = rowOf(list, "spaghetti");
+    const guanciale = rowOf(list, "guanciale");
+    // The list proposes whole packages: what is bought, not only what the recipe needs.
+    expect(spaghetti.content!.product).not.toBeNull();
+    const bought = spaghetti.content!.product!.purchased;
+
+    const body = {
+      operationId: op(),
+      pantryId: pantry.id,
+      lines: [
+        { itemId: spaghetti.id, quantity: bought },
+        { itemId: guanciale.id, quantity: { value: "200", unit: "g" }, expiresOn: "2026-12-30" },
+      ],
+    };
+    const res = await purchase(a, list.id, body);
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    const out = res.json as ListPurchasesResult;
+    expect(out).toMatchObject({ replayed: false, pantryId: pantry.id, added: [spaghetti.id, guanciale.id], alreadyAdded: [] });
+    expect(out.list.items.find((i) => i.id === spaghetti.id)!.addedToPantry).toMatchObject({ by: null });
+    expect(out.list.items.find((i) => i.id === rowOf(list, "pecorino romano").id)!.addedToPantry).toBeNull();
+    // Being in the pantry is not an edit of the row: its version stays (condivisione.md §10.1).
+    expect(out.list.items.find((i) => i.id === spaghetti.id)!.version).toBe(spaghetti.version);
+
+    const spLots = await lotsOf(a, pantry.id, spaghetti.content!.ingredientId!);
+    expect(spLots).toHaveLength(1);
+    expect(spLots[0]).toMatchObject({ quantityState: "known", expiresOn: null });
+    const gLots = await lotsOf(a, pantry.id, guanciale.content!.ingredientId!);
+    expect(gLots.map((l) => [l.quantity, l.expiresOn])).toEqual([[{ value: "200", unit: "g" }, "2026-12-30"]]);
+
+    const events = await eventsOf(pantry.id);
+    expect(events).toHaveLength(1);
+    expect(events[0]!).toMatchObject({ type: "purchase", operationId: `list:${list.id}:${body.operationId}` });
+    const adj = events[0]!.adjustments as Array<Record<string, unknown>>;
+    // The package of the list's product is remembered for «L'ho aperto» (§6.2); 200 g of guanciale
+    // may not be a whole number of its packages.
+    expect(adj[0]).toMatchObject({ ingredientId: spaghetti.content!.ingredientId, quantity: bought, packages: spaghetti.content!.product!.packages });
+    expect(adj[0]!.packageQuantity).toBeTruthy();
+    expect(adj[1]).toMatchObject({ quantity: { value: "200", unit: "g" }, expiresOn: "2026-12-30" });
+    expect(events[0]!.result).toMatchObject({ fromList: { listId: list.id, itemIds: [spaghetti.id, guanciale.id] } });
+
+    // The phone sends it again: a replay, nothing moves.
+    const again = await purchase(a, list.id, body);
+    expect(again.status).toBe(200);
+    expect(again.json).toMatchObject({ replayed: true, eventId: out.eventId, added: [spaghetti.id, guanciale.id] });
+    expect(await eventsOf(pantry.id)).toHaveLength(1);
+    expect(await lotsOf(a, pantry.id, spaghetti.content!.ingredientId!)).toEqual(spLots);
+    // The same id with other rows is not a retry.
+    const other = await purchase(a, list.id, { ...body, lines: [{ itemId: spaghetti.id, quantity: { value: "1", unit: "kg" } }] });
+    expect(other.status).toBe(409);
+    expect(other.json.error.code).toBe("IDEMPOTENCY_CONFLICT");
+
+    // A new press on rows already in: nothing is added twice.
+    const second = await purchase(a, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: spaghetti.id, quantity: bought }, { itemId: rowOf(list, "pecorino romano").id, quantity: null }] });
+    expect(second.status).toBe(201);
+    expect(second.json).toMatchObject({ added: [rowOf(list, "pecorino romano").id], alreadyAdded: [spaghetti.id] });
+    expect(await lotsOf(a, pantry.id, spaghetti.content!.ingredientId!)).toEqual(spLots);
+    const none = await purchase(a, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: spaghetti.id, quantity: bought }] });
+    expect(none.status).toBe(200);
+    expect(none.json).toMatchObject({ eventId: null, added: [], alreadyAdded: [spaghetti.id] });
+    expect(await eventsOf(pantry.id)).toHaveLength(2);
+  });
+
+  it("unknown stays unknown: no quantity is «c'è, non so quanto», never zero; once is enough", async () => {
+    const a = await ctx.account();
+    const list = await listOf(a, "/shopping-lists", false);
+    const pantry = await pantryOf(a);
+    const pecorino = rowOf(list, "pecorino romano");
+    const res = await purchase(a, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: pecorino.id, quantity: null }] });
+    expect(res.status).toBe(201);
+    const lots = await lotsOf(a, pantry.id, pecorino.content!.ingredientId!);
+    expect(lots.map((l) => [l.quantityState, l.quantity])).toEqual([["present_unknown", null]]);
+
+    // Another list, the same ingredient, still unknown: one lot «non so quanto» is enough.
+    const list2 = await listOf(a, "/shopping-lists", false);
+    expect((await purchase(a, list2.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: rowOf(list2, "pecorino romano").id, quantity: null }] })).status).toBe(201);
+    expect(await lotsOf(a, pantry.id, pecorino.content!.ingredientId!)).toHaveLength(1);
+    // Zero is refused: unknown is null, never 0 (spec §10.2).
+    const zero = await purchase(a, list2.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: rowOf(list2, "spaghetti").id, quantity: { value: "0", unit: "g" } }] });
+    expect(zero.status).toBe(422);
+  });
+
+  it("without a date it adds up to the known lot without a date; with a date it is a lot of its own; a finished lot is reused", async () => {
+    const a = await ctx.account();
+    const pantry = await pantryOf(a);
+    const list = await listOf(a, "/shopping-lists", false);
+    const sp = rowOf(list, "spaghetti");
+    const ing = sp.content!.ingredientId!;
+    await a.req("POST", `/pantries/${pantry.id}/lots`, { ingredientId: ing, quantityState: "known", quantity: { value: "200", unit: "g" } });
+    const dated = (await a.req("POST", `/pantries/${pantry.id}/lots`, { ingredientId: ing, quantityState: "known", quantity: { value: "1", unit: "kg" }, expiresOn: "2027-01-10" })).json as PantryDetail;
+    const datedLot = dated.lots.find((l) => l.expiresOn)!;
+    // The dated one is finished: it stays as an absent lot, and the next new lot reuses it.
+    await a.req("POST", `/pantries/${pantry.id}/inventory-events`, { operationId: op(), type: "finished", adjustments: [{ ingredientId: ing, lotId: datedLot.id }] });
+
+    expect((await purchase(a, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: sp.id, quantity: { value: "0.5", unit: "kg" } }] })).status).toBe(201);
+    let lots = await lotsOf(a, pantry.id, ing);
+    expect(lots.filter((l) => l.quantityState === "known").map((l) => l.quantity)).toEqual([{ value: "700", unit: "g" }]);
+
+    const list2 = await listOf(a, "/shopping-lists", false);
+    expect((await purchase(a, list2.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: rowOf(list2, "spaghetti").id, quantity: { value: "500", unit: "g" }, expiresOn: "2027-02-01" }] })).status).toBe(201);
+    lots = await lotsOf(a, pantry.id, ing);
+    expect(lots).toHaveLength(2);
+    const reused = lots.find((l) => l.id === datedLot.id)!;
+    expect(reused).toMatchObject({ quantityState: "known", quantity: { value: "500", unit: "g" }, expiresOn: "2027-02-01", lastEvent: null });
+  });
+
+  it("the same through the pantry's own route: a purchase without a quantity, or with a date", async () => {
+    const a = await ctx.account();
+    const pantry = await pantryOf(a);
+    const list = await listOf(a, "/shopping-lists", false);
+    const ing = rowOf(list, "guanciale").content!.ingredientId!;
+    const res = await a.req("POST", `/pantries/${pantry.id}/inventory-events`, {
+      operationId: op(),
+      type: "purchase",
+      adjustments: [
+        { ingredientId: ing, quantity: null },
+        { ingredientId: ing, quantity: { value: "150", unit: "g" }, expiresOn: "2027-01-05", packages: 1, packageQuantity: { value: "150", unit: "g" } },
+      ],
+    });
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    expect((await lotsOf(a, pantry.id, ing)).map((l) => [l.quantityState, l.quantity, l.expiresOn]).sort()).toEqual(
+      [
+        ["known", { value: "150", unit: "g" }, "2027-01-05"],
+        ["present_unknown", null, null],
+      ].sort(),
+    );
+  });
+});
+
+describe("what is not yours (AGENTS.md, condivisione.md §7.4, §8)", () => {
+  it("someone else's list or pantry, a row of another list, a manual row: 404 or 422, and nothing moves", async () => {
+    const a = await ctx.account();
+    const b = await ctx.account();
+    const list = await listOf(a, "/shopping-lists", false);
+    const mine = await pantryOf(a);
+    const theirs = await pantryOf(b);
+    const theirList = await listOf(b, "/shopping-lists", false);
+    const row = rowOf(list, "spaghetti");
+    const line = { itemId: row.id, quantity: { value: "500", unit: "g" } };
+
+    expect((await purchase(b, list.id, { operationId: op(), pantryId: theirs.id, lines: [line] })).status).toBe(404);
+    expect((await purchase(a, list.id, { operationId: op(), pantryId: theirs.id, lines: [line] })).status).toBe(404);
+    expect((await purchase(a, list.id, { operationId: op(), pantryId: mine.id, lines: [{ ...line, itemId: rowOf(theirList, "spaghetti").id }] })).status).toBe(404);
+    expect((await purchase(a, list.id, { operationId: op(), pantryId: mine.id, lines: [{ ...line, itemId: "00000000-0000-4000-8000-00000000dead" }] })).status).toBe(404);
+    expect((await purchase(a, list.id, { operationId: "list:x:00000001", pantryId: mine.id, lines: [line] })).status).toBe(422);
+
+    const withManual = (await a.req("POST", `/shopping-lists/${list.id}/items`, { name: "Tovaglioli" })).json as ShoppingList;
+    const manual = withManual.items.find((i) => i.origin === "manual")!;
+    const refused = await purchase(a, list.id, { operationId: op(), pantryId: mine.id, lines: [line, { itemId: manual.id, quantity: null }] });
+    expect(refused.status).toBe(422);
+    expect(refused.json.error.message).toContain("Tovaglioli");
+
+    // Nothing of all that went anywhere.
+    expect(await eventsOf(mine.id)).toHaveLength(0);
+    expect(await eventsOf(theirs.id)).toHaveLength(0);
+    const [{ n } = { n: -1 }] = await ctx.db.execute<{ n: number }>(sql`select count(*)::int as n from shopping_items where list_id = ${list.id} and added_to_pantry_at is not null`);
+    expect(n).toBe(0);
+  });
+});
+
+describe("a house (condivisione.md §6.1, §7.4, §10.1)", () => {
+  async function house() {
+    const anna = await ctx.account();
+    const marco = await ctx.account();
+    const ugo = await ctx.account();
+    const h = (await anna.req("POST", "/houses", { name: "Casa Prova", displayName: "Anna" })).json as HouseDetail;
+    const { token } = (await anna.req("POST", `/houses/${h.id}/invites`, { maxUses: 5 })).json as HouseInviteCreated;
+    await marco.req("POST", "/houses/join", { token, displayName: "Marco" });
+    await ugo.req("POST", "/houses/join", { token, displayName: "Ugo" });
+    expect((await ugo.req("POST", `/houses/${h.id}/leave`, {})).status).toBe(200);
+    const pantry = await pantryOf(anna, `/houses/${h.id}/pantries`);
+    return { anna, marco, ugo, h, pantry };
+  }
+
+  it("two members press at once: the rows go in once; the others see who; an ex member gets 404", async () => {
+    const { anna, marco, ugo, h, pantry } = await house();
+    const list = await listOf(anna, `/houses/${h.id}/shopping-lists`, false);
+    const sp = rowOf(list, "spaghetti");
+    const lines = [{ itemId: sp.id, quantity: { value: "500", unit: "g" } }];
+
+    const [r1, r2] = await Promise.all([
+      purchase(anna, list.id, { operationId: op(), pantryId: pantry.id, lines }),
+      purchase(marco, list.id, { operationId: op(), pantryId: pantry.id, lines }),
+    ]);
+    expect([r1!.status, r2!.status].sort()).toEqual([200, 201]);
+    const outs = [r1!.json, r2!.json] as ListPurchasesResult[];
+    expect(outs.map((o) => o.added.length).sort()).toEqual([0, 1]);
+    expect((await lotsOf(anna, pantry.id, sp.content!.ingredientId!)).map((l) => l.quantity)).toEqual([{ value: "500", unit: "g" }]);
+    expect((await eventsOf(pantry.id)).filter((e) => e.type === "purchase")).toHaveLength(1);
+
+    // Whoever did it, the other sees the name the house uses.
+    const who = outs.find((o) => o.added.length === 1) === outs[0] ? "Anna" : "Marco";
+    const seenBy = who === "Anna" ? marco : anna;
+    const seen = (await seenBy.req("GET", `/shopping-lists/${list.id}`)).json as ShoppingList;
+    expect(seen.items.find((i) => i.id === sp.id)!.addedToPantry).toMatchObject({ by: { name: who, inHouse: true } });
+
+    expect((await purchase(ugo, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: rowOf(list, "guanciale").id, quantity: null }] })).status).toBe(404);
+  });
+
+  it("a house list goes only into its house's pantries; a personal list also into a pantry of one's houses", async () => {
+    const { anna, h, pantry } = await house();
+    const own = await pantryOf(anna);
+    const houseList = await listOf(anna, `/houses/${h.id}/shopping-lists`, false);
+    const line = { itemId: rowOf(houseList, "spaghetti").id, quantity: { value: "500", unit: "g" } };
+    // Giulia must never learn what is in Anna's own pantry through a house list (§7.4).
+    expect((await purchase(anna, houseList.id, { operationId: op(), pantryId: own.id, lines: [line] })).status).toBe(404);
+
+    const personal = await listOf(anna, "/shopping-lists", false);
+    const res = await purchase(anna, personal.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: rowOf(personal, "pecorino romano").id, quantity: { value: "200", unit: "g" } }] });
+    expect(res.status).toBe(201);
+    // A personal list shows no names.
+    expect((res.json as ListPurchasesResult).list.items.find((i) => i.addedToPantry)!.addedToPantry!.by).toBeNull();
+  });
+});
+
+describe("a merged ingredient (alimenti.md §3.6)", () => {
+  it("a row whose ingredient was merged goes into the target, adding up to the lots stored on both", async () => {
+    const a = await ctx.account();
+    const pantry = await pantryOf(a);
+    const list = await listOf(a, "/shopping-lists", false);
+    const row = rowOf(list, "spaghetti");
+    const target = row.content!.ingredientId!;
+    // A synthetic ingredient merged into spaghetti, as the catalogue would do it.
+    const [merged] = await ctx.db.execute<{ id: string }>(sql`
+      insert into ingredients (key, canonical_name, base_dimension, status, merged_into_id)
+      values ('zz-spaghettoni-uniti', 'zz spaghettoni uniti', 'mass', 'merged', ${target}) returning id`);
+    // The row was computed when it still pointed at the merged one; a lot was left on it too.
+    await ctx.db
+      .update(s.shoppingItems)
+      .set({ content: { ...row.content!, ingredientId: merged!.id } })
+      .where(eq(s.shoppingItems.id, row.id));
+    await ctx.db.insert(s.pantryLots).values({ pantryId: pantry.id, ingredientId: merged!.id, quantityState: "known", quantity: "300", unit: "g" });
+
+    const res = await purchase(a, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: row.id, quantity: { value: "500", unit: "g" } }] });
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    const lots = await lotsOf(a, pantry.id, target);
+    expect(lots.map((l) => l.quantity)).toEqual([{ value: "800", unit: "g" }]);
+    const stored = await ctx.db.select().from(s.pantryLots).where(and(eq(s.pantryLots.pantryId, pantry.id), eq(s.pantryLots.quantityState, "known")));
+    expect(stored).toHaveLength(1);
+  });
+});

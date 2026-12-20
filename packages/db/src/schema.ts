@@ -1114,6 +1114,13 @@ export const shoppingItems = pgTable(
     state: itemState("state").notNull().default("needed"),
     topUp: jsonb("top_up"),
     paidCents: integer("paid_cents"),
+    /**
+     * «Aggiungi gli acquisti alla dispensa» (docs/algoritmi/frigo.md §4.1, A.1): the row went
+     * into a pantry once, with this event, by this person. Like a tick, it never moves `version`.
+     */
+    addedToPantryAt: timestamp("added_to_pantry_at", { withTimezone: true }),
+    addedToPantryEventId: uuid("added_to_pantry_event_id").references((): AnyPgColumn => inventoryEvents.id, { onDelete: "set null" }),
+    addedToPantryByPrincipalId: uuid("added_to_pantry_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
