@@ -2,7 +2,7 @@ import type { Meal, MealSlot, RecipeList } from "@boh/contracts";
 import { CALENDAR_LIMITS, MEAL_SLOTS } from "@boh/contracts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Stepper } from "../../components/ui/Controls.tsx";
@@ -47,10 +47,25 @@ function Panel({ title, wide, onClose, children }: { title: string; wide: boolea
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
+  // The phone sheet is modal: Tab cycles inside it instead of reaching the week behind.
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
+    if (wide || e.key !== "Tab") return;
+    const focusable = [...e.currentTarget.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])")];
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (!first || !last) return;
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === ref.current)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
   return (
     <>
       {wide ? null : <div className={styles.backdrop} onClick={onClose} aria-hidden="true" />}
-      <aside className={wide ? styles.side : styles.sheet} aria-labelledby={headingId} role={wide ? "complementary" : "dialog"} aria-modal={wide ? undefined : true}>
+      <aside className={wide ? styles.side : styles.sheet} aria-labelledby={headingId} role={wide ? "complementary" : "dialog"} aria-modal={wide ? undefined : true} onKeyDown={onKeyDown}>
         <header className={styles.panelHeader}>
           <h2 id={headingId} ref={ref} tabIndex={-1} className={styles.panelTitle}>
             {title}
@@ -63,6 +78,25 @@ function Panel({ title, wide, onClose, children }: { title: string; wide: boolea
       </aside>
     </>
   );
+}
+
+/**
+ * An Idempotency-Key per body: a retry of the same request reuses it, a different request
+ * (another recipe, other people, the other form) gets a new one instead of a 422. `done()`
+ * after a success, so adding the same thing again on purpose is a new request.
+ */
+function useIdempotencyKey(): { keyFor: (body: unknown) => string; done: () => void } {
+  const last = useRef<{ body: string; key: string } | null>(null);
+  return {
+    keyFor: (body) => {
+      const json = JSON.stringify(body);
+      if (last.current?.body !== json) last.current = { body: json, key: newIdempotencyKey() };
+      return last.current.key;
+    },
+    done: () => {
+      last.current = null;
+    },
+  };
 }
 
 function Notice({ notice }: { notice: PanelNotice | null }) {
@@ -78,6 +112,7 @@ type Move = "move" | "copy" | null;
 
 export function MealPanel({
   meal,
+  slotSize,
   window,
   wide,
   notice,
@@ -88,6 +123,8 @@ export function MealPanel({
   onSwap,
 }: {
   meal: Meal;
+  /** How many meals share its place, for «Prima» and «Dopo». */
+  slotSize: number;
   window: { from: string; to: string };
   wide: boolean;
   notice: PanelNotice | null;
@@ -105,19 +142,28 @@ export function MealPanel({
   const textId = useId();
   const writable = meal.date >= window.from && meal.date <= window.to && !meal.readOnly;
 
-  // Another tab or person changed the meal: the fields follow, unless they are being edited.
-  const lastVersion = useRef(meal.version);
+  // The meal changed on the server (a move, a save, another tab): each field follows it, unless
+  // it holds an edit not saved yet, which stays.
+  const server = useRef({ version: meal.version, servings: meal.servings ?? 2, text: meal.kind === "free" ? meal.title : "", note: meal.note ?? "" });
   useEffect(() => {
-    if (meal.version === lastVersion.current) return;
-    lastVersion.current = meal.version;
-    setServings(meal.servings ?? 2);
-    setText(meal.kind === "free" ? meal.title : "");
-    setNote(meal.note ?? "");
+    const before = server.current;
+    if (meal.version === before.version) return;
+    const next = { version: meal.version, servings: meal.servings ?? 2, text: meal.kind === "free" ? meal.title : "", note: meal.note ?? "" };
+    server.current = next;
+    setServings((v) => (v === before.servings ? next.servings : v));
+    setText((v) => (v === before.text ? next.text : v));
+    setNote((v) => (v === before.note ? next.note : v));
   }, [meal]);
 
   const save = useMutation({
     mutationFn: (body: Record<string, unknown>) => api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, ...body } }),
     onSuccess: () => onNotice({ tone: "success", text: "Salvato." }),
+    onError: (err) => onNotice(noticeOf(err)),
+    onSettled: onChanged,
+  });
+  const reorder = useMutation({
+    mutationFn: (position: number) => api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, position } }),
+    onSuccess: (_, position) => onNotice({ tone: "success", text: position < meal.position ? "Spostato prima." : "Spostato dopo." }),
     onError: (err) => onNotice(noticeOf(err)),
     onSettled: onChanged,
   });
@@ -193,7 +239,7 @@ export function MealPanel({
       )}
 
       {writable ? (
-        <section className={styles.actions} aria-label="Sposta, scambia, copia, elimina">
+        <section className={styles.actions} aria-label="Sposta, riordina, scambia, copia, elimina">
           <div className={styles.actionRow}>
             <Button variant="secondary" aria-expanded={move === "move"} onClick={() => setMove(move === "move" ? null : "move")}>
               Sposta
@@ -208,6 +254,16 @@ export function MealPanel({
               Elimina
             </Button>
           </div>
+          {slotSize > 1 ? (
+            <div className={styles.actionRow} role="group" aria-label={`Ordine ${SLOT_IN_SENTENCE[meal.slot]}`}>
+              <Button variant="secondary" onClick={() => reorder.mutate(meal.position - 1)} disabled={meal.position === 0 || reorder.isPending}>
+                Prima
+              </Button>
+              <Button variant="secondary" onClick={() => reorder.mutate(meal.position + 1)} disabled={meal.position >= slotSize - 1 || reorder.isPending}>
+                Dopo
+              </Button>
+            </div>
+          ) : null}
           {move ? <MoveForm key={move} meal={meal} mode={move} window={window} onNotice={onNotice} onDone={onChanged} /> : null}
         </section>
       ) : null}
@@ -219,14 +275,14 @@ export function MealPanel({
 function MoveForm({ meal, mode, window, onNotice, onDone }: { meal: Meal; mode: "move" | "copy"; window: { from: string; to: string }; onNotice: (n: PanelNotice | null) => void; onDone: () => void }) {
   const [date, setDate] = useState(meal.date);
   const [slot, setSlot] = useState<MealSlot>(meal.slot);
-  const key = useRef(newIdempotencyKey());
+  const idem = useIdempotencyKey();
   const run = useMutation({
     mutationFn: () =>
       mode === "move"
         ? api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, date, slot } })
-        : api<Meal>(`/meals/${meal.id}/copy`, { method: "POST", body: { date, slot }, idempotencyKey: key.current }),
+        : api<Meal>(`/meals/${meal.id}/copy`, { method: "POST", body: { date, slot }, idempotencyKey: idem.keyFor({ date, slot }) }),
     onSuccess: () => {
-      key.current = newIdempotencyKey();
+      idem.done();
       onNotice({ tone: "success", text: mode === "move" ? `Spostato ${SLOT_IN_SENTENCE[slot]} di ${dayLong(date)}.` : `Copiato ${SLOT_IN_SENTENCE[slot]} di ${dayLong(date)}.` });
     },
     onError: (err) => onNotice(noticeOf(err)),
@@ -264,7 +320,7 @@ export function AddPanel({ calendarId, date, slot, wide, onClose, onAdded }: { c
   const [notice, setNotice] = useState<PanelNotice | null>(null);
   const searchId = useId();
   const textId = useId();
-  const key = useRef(newIdempotencyKey());
+  const idem = useIdempotencyKey();
   const query = useDebounced(q.trim(), 250);
   const results = useQuery({
     queryKey: ["calendar-recipe-search", query],
@@ -273,9 +329,12 @@ export function AddPanel({ calendarId, date, slot, wide, onClose, onAdded }: { c
   });
 
   const add = useMutation({
-    mutationFn: (body: Record<string, unknown>) => api<Meal>(`/calendars/${calendarId}/meals`, { method: "POST", body: { date, slot, ...body }, idempotencyKey: key.current }),
+    mutationFn: (body: Record<string, unknown>) => {
+      const full = { date, slot, ...body };
+      return api<Meal>(`/calendars/${calendarId}/meals`, { method: "POST", body: full, idempotencyKey: idem.keyFor(full) });
+    },
     onSuccess: () => {
-      key.current = newIdempotencyKey();
+      idem.done();
       onAdded();
     },
     onError: (err) => setNotice(noticeOf(err)),

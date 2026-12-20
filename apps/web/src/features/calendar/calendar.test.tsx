@@ -197,10 +197,55 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Elimina" }));
     expect(String(callsTo(fetchMock, "DELETE", `/meals/${id}`)[0]![0])).toContain("expectedVersion=1");
     expect(await screen.findByText("Hai eliminato «Carbonara».")).toBeInTheDocument();
+    // The button that had focus is gone: focus goes to «Annulla», which lasts 10 seconds.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Annulla" })).toHaveFocus());
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Carbonara/ })).toBeNull());
     await user.click(screen.getByRole("button", { name: "Annulla" }));
     expect(await screen.findByRole("button", { name: /^Carbonara/ })).toBeInTheDocument();
     expect(callsTo(fetchMock, "POST", `/meals/${id}/restore`)).toHaveLength(1);
+  });
+
+  it("reorders a place with «Prima», keeping a note that is being typed", async () => {
+    const user = userEvent.setup();
+    const first = meal("cccccccc-0000-4000-8000-000000000001", { title: "Gricia", version: 1 });
+    const second = meal("cccccccc-0000-4000-8000-000000000002", { position: 1, version: 4 });
+    const bodies: unknown[] = [];
+    const { setMeals } = renderCalendar([first, second], {
+      [`PATCH /meals/${second.id}`]: (init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        setMeals([{ ...first, position: 1 }, { ...second, position: 0, version: 5 }]);
+        return json({ ...second, position: 0, version: 5 });
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: /^Carbonara/ }, LAZY));
+    const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
+    expect(within(panel).getByRole("button", { name: "Dopo" })).toBeDisabled();
+    await user.type(within(panel).getByLabelText("Nota"), "scongela");
+    await user.click(within(panel).getByRole("button", { name: "Prima" }));
+    await waitFor(() => expect(bodies).toEqual([{ expectedVersion: 4, position: 0 }]));
+    expect(await within(panel).findByRole("status")).toHaveTextContent("Spostato prima.");
+    await waitFor(() => expect(within(panel).getByRole("button", { name: "Prima" })).toBeDisabled());
+    expect(within(panel).getByLabelText("Nota")).toHaveValue("scongela");
+  });
+
+  it("closes the panel when its meal leaves the week, and says so on the page", async () => {
+    screenWidth(true);
+    const user = userEvent.setup();
+    const id = "dddddddd-0000-4000-8000-000000000001";
+    const { setMeals } = renderCalendar([meal(id)], {
+      [`PATCH /meals/${id}`]: () => {
+        // Moved to another week meanwhile (another tab): the week on screen no longer has it.
+        setMeals([]);
+        return json(meal(id, { version: 1, servings: 3 }));
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: /^Carbonara/ }, LAZY));
+    const panel = await screen.findByRole("complementary", { name: /^Cena,/ });
+    await user.click(within(panel).getByRole("button", { name: "Persone: più" }));
+    await user.click(within(panel).getByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(screen.queryByRole("complementary")).toBeNull());
+    expect(screen.getByRole("status")).toHaveTextContent("Salvato.");
+    expect(screen.getByRole("heading", { level: 2, name: /–/ })).toHaveFocus();
   });
 
   it("swaps two meals: «Scambia con…», then the other one", async () => {

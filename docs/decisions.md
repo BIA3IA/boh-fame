@@ -3418,6 +3418,14 @@ della proprietaria, 20/12/2026, si può cambiare**; il documento è corretto nel
 - **La settimana vuota** mostra il disegno e «Nessun pasto in questa settimana» sopra la griglia, che
   resta per aggiungere; le due azioni di §13.6 («Riempi i giorni vuoti», «Fai la spesa») arrivano con
   i loro passi (5 e 6).
+- **L'ordine nel posto** si cambia con «Prima» e «Dopo» nel pannello della voce, quando il posto ha più
+  di una voce. **Trascinare** una voce su desktop (§13.3) non c'è ancora: «Sposta», «Prima» e «Dopo»
+  fanno tutto quello che farebbe il trascinamento, anche da tastiera e lettore di schermo, e il
+  trascinamento arriva in un passo successivo, senza cambiare l'API.
+- **Mentre si carica un'altra settimana** resta quella di prima, attenuata e non cliccabile (`inert`),
+  così la pagina non salta e non si aggiunge un pasto nella settimana sbagliata. Se la voce aperta
+  esce dalla settimana (spostata in un'altra), il pannello si chiude, l'avviso va sulla pagina e il
+  fuoco sul titolo della settimana.
 - **Il pannello su desktop** è largo 400 px come dice §13.3 e la griglia si stringe: a 1440 px le
   colonne vanno sotto i 100 px e i titoli lunghi vanno a capo con la sillabazione italiana
   (`hyphens: auto`, la pagina è `lang="it"`).

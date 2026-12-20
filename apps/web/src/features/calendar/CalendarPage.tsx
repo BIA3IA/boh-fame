@@ -75,10 +75,16 @@ function Week({ calendar }: { calendar: CalendarSummary }) {
   const [selection, setSelection] = useState<Selection>(null);
   const [swapFrom, setSwapFrom] = useState<Meal | null>(null);
   const [notice, setNotice] = useState<PanelNotice | null>(null);
-  const [allSlots, setAllSlots] = useState(false);
+  // «Altri posti» on desktop opens the rows for the week on screen only.
+  const [allSlotsWeek, setAllSlotsWeek] = useState<string | null>(null);
+  const allSlots = allSlotsWeek === monday;
   const [openDays, setOpenDays] = useState<ReadonlySet<string>>(new Set());
   const [undo, setUndo] = useState<Undo>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const swapButton = useRef<HTMLButtonElement>(null);
+  const weekTitle = useRef<HTMLHeadingElement>(null);
+  const [focusTarget, setFocusTarget] = useState<"undo" | "swap" | "week" | null>(null);
 
   const refresh = useCallback(() => qc.invalidateQueries({ queryKey: calendarKeys.daysOf(calendar.id) }), [qc, calendar.id]);
 
@@ -86,6 +92,25 @@ function Week({ calendar }: { calendar: CalendarSummary }) {
   const today = data?.today ?? todayInRome();
   const meals = data ? data.days.flatMap((d) => d.meals) : [];
   const selectedMeal = selection?.kind === "meal" ? (meals.find((m) => m.id === selection.id) ?? null) : null;
+  // While the next week loads the previous one stays on screen, but nothing in it can be pressed.
+  const stale = days.isPlaceholderData;
+
+  // The open meal left the week on screen (moved to another week, deleted elsewhere): the panel
+  // closes, its notice shows on the page and focus goes to the week, not to the void.
+  const orphan = selection?.kind === "meal" && !!data && !stale && !selectedMeal;
+  useEffect(() => {
+    if (!orphan) return;
+    setSelection(null);
+    setFocusTarget("week");
+  }, [orphan]);
+
+  // Focus moves after the element it goes to is on screen.
+  useEffect(() => {
+    if (!focusTarget) return;
+    const el = focusTarget === "undo" ? undoButton.current : focusTarget === "swap" ? swapButton.current : weekTitle.current;
+    el?.focus();
+    setFocusTarget(null);
+  }, [focusTarget]);
 
   const close = useCallback(() => {
     setSelection(null);
@@ -132,13 +157,17 @@ function Week({ calendar }: { calendar: CalendarSummary }) {
     open({ kind: "meal", id: meal.id }, el);
   };
 
-  const prevWeek = () => setMonday(addDays(monday, -7));
-  const nextWeek = () => setMonday(addDays(monday, 7));
+  const goTo = (next: string) => {
+    setSelection(null);
+    setMonday(next);
+  };
+  const prevWeek = () => goTo(addDays(monday, -7));
+  const nextWeek = () => goTo(addDays(monday, 7));
   const thisWeek = mondayOf(today);
 
   const slots = data ? visibleSlots(data.days, calendar.settings.pinnedSlots, allSlots) : [];
   const hiddenSlots = OPTIONAL_SLOTS.filter((s) => !slots.includes(s));
-  const panelOpen = selection !== null;
+  const panelOpen = selectedMeal !== null || selection?.kind === "add";
 
   return (
     <div className={panelOpen && wide ? `${styles.layout} ${styles.layoutWithPanel}` : styles.layout}>
@@ -150,7 +179,7 @@ function Week({ calendar }: { calendar: CalendarSummary }) {
               Settimana prima
             </span>
           </Button>
-          <h2 className={styles.weekTitle} aria-live="polite">
+          <h2 ref={weekTitle} tabIndex={-1} className={styles.weekTitle} aria-live="polite">
             {weekLabel(monday)}
           </h2>
           <Button variant="secondary" className={styles.weekButton} onClick={nextWeek} aria-label="Settimana dopo">
@@ -162,7 +191,7 @@ function Week({ calendar }: { calendar: CalendarSummary }) {
         </div>
         {monday !== thisWeek ? (
           <p className={styles.backToToday}>
-            <button type="button" className={styles.linkButton} onClick={() => setMonday(thisWeek)}>
+            <button type="button" className={styles.linkButton} onClick={() => goTo(thisWeek)}>
               Torna a questa settimana
             </button>
           </p>
@@ -185,7 +214,7 @@ function Week({ calendar }: { calendar: CalendarSummary }) {
         {swapFrom ? (
           <div className={styles.banner} role="status">
             <span>Scegli il pasto da scambiare con «{swapFrom.title}».</span>
-            <Button variant="secondary" onClick={() => setSwapFrom(null)}>
+            <Button ref={swapButton} variant="secondary" onClick={() => setSwapFrom(null)}>
               Lascia stare
             </Button>
           </div>
@@ -193,7 +222,7 @@ function Week({ calendar }: { calendar: CalendarSummary }) {
         {undo ? (
           <div className={styles.banner} role="status">
             <span>Hai eliminato «{undo.meal.title}».</span>
-            <Button variant="secondary" onClick={() => restore.mutate(undo.meal)} disabled={restore.isPending}>
+            <Button ref={undoButton} variant="secondary" onClick={() => restore.mutate(undo.meal)} disabled={restore.isPending}>
               Annulla
             </Button>
           </div>
@@ -209,7 +238,7 @@ function Week({ calendar }: { calendar: CalendarSummary }) {
         ) : days.isError ? (
           <ErrorState error={days.error} onRetry={() => void days.refetch()} />
         ) : data ? (
-          <>
+          <div className={stale ? styles.stale : undefined} inert={stale} aria-busy={stale || undefined}>
             {meals.length === 0 ? (
               <Empty title="Nessun pasto in questa settimana" art="history">
                 <p>Tocca «Aggiungi» in un giorno: una ricetta con le sue persone, o una voce libera come «pizza fuori».</p>
@@ -239,12 +268,12 @@ function Week({ calendar }: { calendar: CalendarSummary }) {
             )}
             {wide && hiddenSlots.length > 0 ? (
               <p className={styles.moreSlots}>
-                <button type="button" className={styles.linkButton} onClick={() => setAllSlots(true)}>
+                <button type="button" className={styles.linkButton} onClick={() => setAllSlotsWeek(monday)}>
                   <Icon as={Plus} size={16} /> Altri posti: {hiddenSlots.map((s) => SLOT_LABEL[s].toLowerCase()).join(", ")}
                 </button>
               </p>
             ) : null}
-          </>
+          </div>
         ) : null}
       </div>
 
@@ -252,6 +281,7 @@ function Week({ calendar }: { calendar: CalendarSummary }) {
         <MealPanel
           key={selectedMeal.id}
           meal={selectedMeal}
+          slotSize={meals.filter((m) => m.date === selectedMeal.date && m.slot === selectedMeal.slot).length}
           window={{ from: data.writableFrom, to: data.writableTo }}
           wide={wide}
           notice={notice}
@@ -261,11 +291,13 @@ function Week({ calendar }: { calendar: CalendarSummary }) {
           onDeleted={(meal) => {
             setUndo({ meal });
             setSelection(null);
+            setFocusTarget("undo");
             void refresh();
           }}
           onSwap={(meal) => {
             setSwapFrom(meal);
             setSelection(null);
+            setFocusTarget("swap");
           }}
         />
       ) : null}
@@ -381,7 +413,7 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
           <button
             type="button"
             className={compact ? `${styles.meal} ${styles.mealCompact}` : styles.meal}
-            aria-pressed={selectedId === m.id || undefined}
+            aria-pressed={compact ? selectedId === m.id : undefined}
             data-swapping={swapping || undefined}
             aria-label={mealLabel(m)}
             onClick={(e) => onMeal(m, e.currentTarget)}

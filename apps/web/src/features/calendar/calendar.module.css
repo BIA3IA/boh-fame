@@ -584,3 +584,13 @@
     transition: none;
   }
 }
+
+/* The previous week while the next one loads: visible, so the page doesn't jump, but inert. */
+.stale {
+  opacity: 0.55;
+  transition: opacity 120ms ease;
+}
+
+.weekTitle:focus {
+  outline: none;
+}

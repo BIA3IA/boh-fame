@@ -81,10 +81,14 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
 
   // On a phone the week is a list of days, no wider than the screen.
   await page.setViewportSize({ width: 390, height: 844 });
-  const width = await watchPageWidth(page);
   await expect(page.getByRole("table", { name: "Pasti della settimana" })).toHaveCount(0);
   const monday = page.getByRole("region", { name: /^Lunedì/ });
   await expect(monday.getByRole("button", { name: "Spaghetti alla carbonara, 3 persone" })).toBeVisible();
+  // Watched once the list has replaced the grid: for a frame after the resize the grid is still there.
+  const width = await watchPageWidth(page);
+  await monday.getByRole("button", { name: "Spaghetti alla carbonara, 3 persone" }).click();
+  await expect(page.getByRole("dialog", { name: /^Cena, lunedì/ })).toBeVisible();
+  await page.keyboard.press("Escape");
   const { scrollWidth, screenWidth } = await width.widest();
   expect(scrollWidth).toBeLessThanOrEqual(screenWidth);
 });

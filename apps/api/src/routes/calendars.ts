@@ -372,9 +372,13 @@ export const calendarRoutes = new Hono<AppEnv>()
         if (meal.kind === "recipe") {
           // A recipe gone or no longer visible can't be put in a new meal.
           if (!meal.recipeId) throw invalid("recipeId", "La ricetta non è più disponibile.");
-          title = (await visibleRecipe(tx, session.principalId, meal.recipeId).catch(() => {
-            throw invalid("recipeId", "La ricetta non è più disponibile.");
-          })).title;
+          title = (
+            await visibleRecipe(tx, session.principalId, meal.recipeId).catch((err: unknown) => {
+              // Only «not found» means gone; a database error stays a 500.
+              if (err instanceof AppError && err.status === 404) throw invalid("recipeId", "La ricetta non è più disponibile.");
+              throw err;
+            })
+          ).title;
         }
         const ids = await slotIds(tx, calendar.id, body.date, body.slot);
         if (!slotHasRoom(ids.length)) throw slotFull();
@@ -405,8 +409,10 @@ export const calendarRoutes = new Hono<AppEnv>()
   .delete("/meals/:id", async (c) => {
     const session = requireAccount(c);
     const id = uuidParam(c, "id");
-    const expected = Number(c.req.query("expectedVersion"));
-    if (!Number.isInteger(expected) || expected < 0) throw invalid("expectedVersion", "Manca la versione del pasto.");
+    const raw = c.req.query("expectedVersion") ?? "";
+    // Digits only: Number("") is 0 and would delete a meal at version 0.
+    const expected = /^\d{1,9}$/.test(raw) ? Number(raw) : Number.NaN;
+    if (!Number.isInteger(expected)) throw invalid("expectedVersion", "Manca la versione del pasto.");
     const { db } = c.get("deps");
     const now = nowOf(c);
     await db.transaction(async (tx) => {

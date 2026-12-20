@@ -262,6 +262,15 @@ describe("together at the same moment (§10, A.4)", () => {
     expect((await a.req("DELETE", `/meals/${meal.id}?expectedVersion=0`)).status).toBe(409);
     expect((await a.req("DELETE", `/meals/${meal.id}`)).status).toBe(422);
   });
+
+  it("reads only digits as the version of a DELETE: an empty one is not version 0", async () => {
+    const a = await ctx.account();
+    const cal = await calendarOf(a);
+    const meal = (await addFree(a, cal.id, day(1), "dinner", "pizza")).json as Meal;
+    for (const v of ["", "%20", "0x0", "1e0", "-0", "0.0"]) expect((await a.req("DELETE", `/meals/${meal.id}?expectedVersion=${v}`)).status, v).toBe(422);
+    expect(mealsOf(await daysOf(a, cal.id))).toHaveLength(1);
+    expect((await a.req("DELETE", `/meals/${meal.id}?expectedVersion=0`)).status).toBe(204);
+  });
 });
 
 describe("move, swap, copy (§4.4)", () => {
