@@ -184,8 +184,13 @@
   cursor: pointer;
 }
 
-.chip:hover:not(:disabled) {
+.chip:hover:not(:disabled, [aria-disabled="true"]) {
   border-color: var(--accent);
+}
+
+/* Saving, or already in the pantry: the chip keeps focus (aria-disabled) and ignores clicks. */
+.chip[aria-disabled="true"]:not([aria-pressed="true"]) {
+  cursor: progress;
 }
 
 .chip[aria-pressed="true"] {

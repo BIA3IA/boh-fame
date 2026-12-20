@@ -1,4 +1,4 @@
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useOnline } from "../../lib/online.ts";
 import styles from "./Controls.module.css";
 
@@ -18,10 +18,34 @@ export function ConnectionBanner({ pending = 0 }: { pending?: number }) {
   );
 }
 
-/** Toggle chip with aria-pressed: presets and filters that combine (spec §13.1). */
-export function Chip({ pressed, onClick, children, disabled }: { pressed: boolean; onClick: () => void; children: ReactNode; disabled?: boolean }) {
+/**
+ * Toggle chip with aria-pressed: presets and filters that combine (spec §13.1). `pending`
+ * (a click being saved) uses aria-disabled, not disabled, so the chip keeps focus.
+ */
+export function Chip({
+  pressed,
+  onClick,
+  children,
+  disabled,
+  pending,
+}: {
+  pressed: boolean;
+  onClick: () => void;
+  children: ReactNode;
+  disabled?: boolean;
+  pending?: boolean;
+}) {
   return (
-    <button type="button" className={styles.chip} aria-pressed={pressed} onClick={onClick} disabled={disabled}>
+    <button
+      type="button"
+      className={styles.chip}
+      aria-pressed={pressed}
+      aria-disabled={pending || undefined}
+      onClick={() => {
+        if (!pending) onClick();
+      }}
+      disabled={disabled}
+    >
       {pressed ? (
         <span aria-hidden="true" className={styles.tick}>
           ✓
@@ -32,7 +56,11 @@ export function Chip({ pressed, onClick, children, disabled }: { pressed: boolea
   );
 }
 
-/** − value + with a real input, keyboard friendly. */
+/**
+ * − value + with a real input, keyboard friendly. While typing the field keeps what you wrote,
+ * even empty or out of range: a value in range is used at once, anything else is clamped
+ * (or put back, when empty) on blur or Enter.
+ */
 export function Stepper({
   label,
   value,
@@ -49,7 +77,16 @@ export function Stepper({
   unit?: (n: number) => string;
 }) {
   const id = useId();
+  // What the person is typing; null when the field just shows the value.
+  const [draft, setDraft] = useState<string | null>(null);
   const clamp = (v: number) => Math.min(max, Math.max(min, v));
+  const commit = () => {
+    if (draft === null) return;
+    setDraft(null);
+    if (draft === "") return;
+    const v = clamp(Number(draft));
+    if (v !== value) onChange(v);
+  };
   return (
     <div className={styles.stepperWrap}>
       <label htmlFor={id} className={styles.stepperLabel}>
@@ -63,10 +100,20 @@ export function Stepper({
           id={id}
           className={styles.stepperInput}
           inputMode="numeric"
-          value={value}
+          value={draft ?? value}
           onChange={(e) => {
-            const v = Number(e.target.value.replace(/\D/g, "").slice(0, 3));
-            if (v) onChange(clamp(v));
+            const text = e.target.value.replace(/\D/g, "").slice(0, 3);
+            setDraft(text);
+            const v = Number(text);
+            if (text !== "" && v >= min && v <= max && v !== value) onChange(v);
+          }}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || draft === null) return;
+            // A value already in use lets Enter submit the form around it; one still to clamp
+            // or put back is fixed first, so the form never sends what the field doesn't show.
+            if (draft !== String(value)) e.preventDefault();
+            commit();
           }}
         />
         <button type="button" className={styles.stepperButton} aria-label={`${label}: più`} onClick={() => onChange(clamp(value + 1))} disabled={value >= max}>

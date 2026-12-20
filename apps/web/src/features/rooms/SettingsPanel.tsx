@@ -64,6 +64,7 @@ export function SettingsPanel({ room }: { room: RoomView }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (save.isPending) return;
     setSaved("");
     const cents = budget.trim() ? parseEuroToCents(budget) : null;
     if (budget.trim() && cents === null) {
@@ -187,9 +188,14 @@ export function SettingsPanel({ room }: { room: RoomView }) {
           <ConstraintsEditor legend="Vincoli di chi non vota" anyLabel="Nessun vincolo" excludeLabel="Qualcuno non mangia…" value={guests} onChange={setGuests} />
         </details>
         {room.state === "voting" ? <p className={styles.warn}>Salvando, il voto in corso si annulla: serve un nuovo round con le nuove impostazioni.</p> : null}
-        {save.error ? <p className={f.error}>{(save.error as Error).message}</p> : null}
+        {save.error ? (
+          <p className={f.error} role="alert">
+            {(save.error as Error).message}
+          </p>
+        ) : null}
         <div className={styles.inline}>
-          <Button type="submit" disabled={save.isPending}>
+          {/* aria-disabled, not disabled: the button keeps focus while the settings are saved. */}
+          <Button type="submit" aria-disabled={save.isPending || undefined}>
             {save.isPending ? "Salvo…" : "Salva"}
           </Button>
         </div>

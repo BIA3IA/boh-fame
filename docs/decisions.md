@@ -2853,6 +2853,36 @@ documento lasciava aperto è **deciso su delega della proprietaria, 19/12/2026, 
 
 
 
+
+## Controlli che non perdono quello che fai (19/12/2026)
+
+Deciso su delega della proprietaria, 19/12/2026, si può cambiare. Una revisione del codice
+(19/12/2026) ha trovato punti in cui l'interfaccia buttava via quello che stavi scrivendo o
+toglieva il fuoco al controllo appena premuto. Le scelte:
+
+- **Budget «0» in «Boh, scegli tu».** Zero euro non è un budget: il campo lo dice («Il budget
+  deve essere più di 0 €…») e il budget si toglie, invece di restare in silenzio quello di
+  prima. Chi scrive «0,50» passa per lo «0» senza danni: il budget torna appena la cifra è valida.
+  Una cifra non valida («12,5x») resta com'era: l'errore si vede già e il budget di prima resta.
+- **Il negozio scelto** si dimentica solo se non esiste più (404) o serve un account
+  (`ACCOUNT_REQUIRED`). Offline nel negozio, o con il servizio giù, resta: la pagina dice che non
+  riesce a caricarlo e offre «Riprova».
+- **Il numero di persone (`Stepper`)** si può svuotare e riscrivere: mentre scrivi il campo tiene
+  quello che hai scritto; un numero dentro i limiti vale subito, il resto si porta al minimo o
+  al massimo quando esci dal campo o premi Invio, e un campo vuoto torna al numero di prima.
+- **Voto in una stanza.** I pulsanti restano attivi mentre il voto si salva: una seconda scelta
+  aspetta il salvataggio in corso e poi parte con la versione nuova. Conta l'ultima.
+- **Pulsanti che si disattivano dopo il clic** (basi della dispensa, giudizi dello storico, «Anche
+  gli altri possono invitare», «Salva» di allergie e vincoli della stanza, ✕ della ruota,
+  «Rimuovi» della dispensa): `aria-disabled` e clic ignorati invece di `disabled`, come il cuore
+  della ricetta, così il fuoco resta dov'era. Dopo una rimozione il fuoco va alla riga dopo
+  (quella prima, se era l'ultima) o al titolo della lista. Le impostazioni della casa non si
+  rimontano più a ogni versione nuova: il nome che stai scrivendo resta.
+- **Lettori di schermo.** Proposte, negozi vicini, risultati del catalogo e anteprima degli
+  ingredienti annunciano una riga corta («3 proposte», «2 negozi trovati», «24 ricette», «8 righe
+  lette, 2 da controllare»), non tutta la lista a ogni cambio. Nel catalogo il numero è quello
+  delle ricette caricate («24 ricette, e ce ne sono altre»): l'API non dice il totale.
+||||||| 6a20922
 ## Catalogo, passo 3: i reparti nel seed (19/12/2026, issue #38)
 
 Il passo 3 del §10 di `docs/algoritmi/alimenti.md`: ogni alimento di

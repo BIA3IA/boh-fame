@@ -5,7 +5,7 @@ import { Link, useSearchParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
-import { api, newIdempotencyKey } from "../../lib/api.ts";
+import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
 import { usePreference } from "../../lib/preferences.ts";
 import { ensureGuestSession, queryKeys, salesContextQuery, salesContextsQuery } from "../../lib/queries.ts";
@@ -28,11 +28,13 @@ function ContextBadges({ ctx }: { ctx: SalesContext }) {
 
 function CurrentStore({ id, onClear }: { id: string; onClear: () => void }) {
   const ctx = useQuery(salesContextQuery(id));
+  // A store that disappeared (demo off, deleted: 404) or that needs an account is forgotten.
+  // Any other error (offline in the shop, the server down) keeps it: it's still your store.
+  const gone = ctx.error instanceof ApiError && (ctx.error.status === 404 || ctx.error.code === "ACCOUNT_REQUIRED");
   useEffect(() => {
-    // A store that disappeared (demo off, deleted) is forgotten, not shown as broken.
-    if (ctx.isError) onClear();
-  }, [ctx.isError, onClear]);
-  if (!ctx.data) return null;
+    if (gone) onClear();
+  }, [gone, onClear]);
+  if (!ctx.data) return ctx.isError && !gone ? <ErrorState error={ctx.error} onRetry={() => void ctx.refetch()} /> : null;
   return (
     <section className={styles.current} aria-labelledby="current-store">
       <p className={styles.eyebrow} id="current-store">

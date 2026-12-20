@@ -190,7 +190,7 @@ export function RoomListPage() {
       checked={isChecked(i)}
       pending={i.id in pending}
       showRecipes={multi}
-      busy={patchItem.isPending || deleteItem.isPending || !open}
+      busy={(deleteItem.isPending && deleteItem.variables?.id === i.id) || !open}
       canEditDepartment={isHost}
       onCheck={(v) => (open ? check(i.id, v) : undefined)}
       onPatch={(patch) => patchItem.mutateAsync({ item: i, patch })}
@@ -261,9 +261,9 @@ export function RoomListPage() {
         </p>
       ) : null}
       {!isHost ? <p className={styles.listHint}>Puoi spuntare, aggiungere righe e scrivere note. Reparti e righe da togliere li gestisce chi ha creato la stanza.</p> : null}
-      {checkError || patchItem.isError || deleteItem.isError || copyPrivate.isError ? (
+      {checkError || deleteItem.isError || copyPrivate.isError ? (
         <p className={f.error} role="alert">
-          {checkError ?? ((patchItem.error ?? deleteItem.error ?? copyPrivate.error) as Error).message}
+          {checkError ?? ((deleteItem.error ?? copyPrivate.error) as Error).message}
         </p>
       ) : null}
 

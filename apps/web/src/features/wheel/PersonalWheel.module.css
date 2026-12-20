@@ -73,12 +73,13 @@
   cursor: pointer;
 }
 
-.remove:hover:not(:disabled) {
+.remove:hover:not(:disabled, [aria-disabled="true"]) {
   border-color: var(--danger);
   color: var(--danger);
 }
 
-.remove:disabled {
+.remove:disabled,
+.remove[aria-disabled="true"] {
   opacity: 0.5;
   cursor: not-allowed;
 }
