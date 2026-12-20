@@ -801,6 +801,36 @@ export const pantryLots = pgTable(
 );
 
 /**
+ * «Da tenere sempre» (docs/algoritmi/frigo.md §5.1, A.1): an ingredient that must never be
+ * missing from a pantry, with an optional threshold in the ingredient's base dimension. A
+ * setting, not a fact: changing it writes no event. Read by the ingredient it resolves to,
+ * like the lots, when the catalogue merges two (alimenti.md §3.6).
+ */
+export const pantryStaples = pgTable(
+  "pantry_staples",
+  {
+    id: id(),
+    pantryId: uuid("pantry_id")
+      .notNull()
+      .references(() => pantries.id, { onDelete: "cascade" }),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id),
+    thresholdQuantity: qty("threshold_quantity"),
+    thresholdUnit: unit("threshold_unit"),
+    createdByPrincipalId: uuid("created_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("pantry_staples_ingredient_uq").on(t.pantryId, t.ingredientId),
+    check("pantry_staples_threshold", sql`(${t.thresholdQuantity} is null) = (${t.thresholdUnit} is null)`),
+    check("pantry_staples_threshold_pos", sql`${t.thresholdQuantity} is null or ${t.thresholdQuantity} > 0`),
+  ],
+);
+
+/**
  * Pantry facts (docs/algoritmi/frigo.md §4). Values are only ever added: a
  * migration never uses a new value in its own SQL, only the code does (A.1).
  */
@@ -1017,7 +1047,7 @@ export const quoteLinks = pgTable(
 // ---------------------------------------------------------------------------
 
 export const listStatus = pgEnum("list_status", ["active", "archived"]);
-export const itemOrigin = pgEnum("item_origin", ["recipe", "manual"]);
+export const itemOrigin = pgEnum("item_origin", ["recipe", "manual", "restock"]);
 export const itemState = pgEnum("item_state", ["needed", "not_needed"]);
 export const cookFeedback = pgEnum("cook_feedback", ["again", "meh", "never"]);
 
@@ -1096,9 +1126,9 @@ export const shoppingItems = pgTable(
       .notNull()
       .references(() => shoppingLists.id, { onDelete: "cascade" }),
     origin: itemOrigin("origin").notNull(),
-    /** Aggregation key of recipe rows (engine requirement ids); null for manual rows. */
+    /** Aggregation key of recipe rows (engine requirement ids); null for manual and restock rows. */
     itemKey: text("item_key"),
-    /** ProposedItem snapshot for recipe rows. */
+    /** ProposedItem snapshot for recipe rows, and the restock proposal in the same shape. */
     content: jsonb("content"),
     name: text("name").notNull(),
     quantityText: text("quantity_text"),
@@ -1121,6 +1151,8 @@ export const shoppingItems = pgTable(
     addedToPantryAt: timestamp("added_to_pantry_at", { withTimezone: true }),
     addedToPantryEventId: uuid("added_to_pantry_event_id").references((): AnyPgColumn => inventoryEvents.id, { onDelete: "set null" }),
     addedToPantryByPrincipalId: uuid("added_to_pantry_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    /** Restock rows (docs/algoritmi/frigo.md §8.2): why the staple was proposed, as it was then. */
+    restock: jsonb("restock"),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

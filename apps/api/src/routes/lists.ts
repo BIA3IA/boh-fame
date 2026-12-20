@@ -36,12 +36,14 @@ import {
   loadList,
   recipeItemValues,
   requireList,
+  restockItemValues,
   toItem,
   writeSelections,
   type Proposal,
 } from "../lists/service.ts";
 import { houseAccess, listVisible } from "../houses/access.ts";
 import { addPurchases } from "../lists/purchases.ts";
+import { restockRows } from "../pantry/outlook.ts";
 import { PANTRY_NOT_IN_HOUSE } from "../houses/service.ts";
 import type { SessionPrincipal } from "../http/env.ts";
 import { withIdempotency } from "../security/idempotency.ts";
@@ -86,6 +88,8 @@ async function createList(
   const now = nowOf(c);
   await assertListPantry(db, { houseId, ownerPrincipalId: houseId ? null : session.principalId }, body.pantryId);
   const { proposal } = await computeProposal(db, config, session.principalId, body, now);
+  // «Da ricomprare» of the pantry the list uses, once, at creation (docs/algoritmi/frigo.md §8.2).
+  const restock = body.restock && proposal.pantryId ? await restockRows(db, session.principalId, proposal.pantryId, now) : [];
   const listId = await db.transaction(async (tx) => {
     if (houseId) await houseAccess(tx, houseId, session.principalId, true);
     const [list] = await tx
@@ -99,6 +103,7 @@ async function createList(
       .returning({ id: s.shoppingLists.id });
     await writeSelections(tx, list!.id, proposal);
     if (proposal.items.length) await tx.insert(s.shoppingItems).values(proposal.items.map((i) => recipeItemValues(list!.id, i)));
+    if (restock.length) await tx.insert(s.shoppingItems).values(restock.map((r) => restockItemValues(list!.id, session.principalId, r)));
     return list!.id;
   });
   return (await loadList(db, config, session.principalId, listId))!;

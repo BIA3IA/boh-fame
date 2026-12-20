@@ -525,3 +525,84 @@
 .lotName::first-letter {
   text-transform: uppercase;
 }
+
+/* «Da ricomprare» and «Da tenere sempre» (frigo.md §5): rows of a list with thin rules, not cards
+   (docs/design.md, rule 5); each row says why in one muted line. */
+.restock,
+.staples {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.staples {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-4);
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  column-gap: var(--space-5);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+
+.rowMain {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.rowText {
+  flex: 1 1 12rem;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+
+.rowName {
+  font-weight: 650;
+}
+
+.rowMeta {
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.stapleEdit {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 32rem;
+  padding-top: var(--space-2);
+}
+
+.stapleAdd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+  max-width: 32rem;
+}
+
+.stapleAdd > :first-child {
+  flex: 1 1 16rem;
+  min-width: 0;
+}

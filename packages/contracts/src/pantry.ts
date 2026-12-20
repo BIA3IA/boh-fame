@@ -133,6 +133,12 @@ export const PurchaseAdjustment = z.object({
   /** One package, in the unit of the lot. */
   packageQuantity: Quantity.nullable().optional(),
   expiresOn: isoDate.nullable().optional(),
+  /**
+   * The purchase came from «Da ricomprare» (frigo.md §5.3, A.2): written when the purchase is
+   * made, never recomputed, so the rhythm (step 5) knows it did not close a cycle by itself.
+   * "fact": the staple was finished, thrown away, missing or under its threshold.
+   */
+  fromRestock: z.enum(["fact", "estimate"]).optional(),
 });
 export type PurchaseAdjustment = z.infer<typeof PurchaseAdjustment>;
 
@@ -204,3 +210,71 @@ export type InventoryEventResult = z.infer<typeof InventoryEventResult>;
 /** Quick-add list of common basics (spec §10.3): selections start off. */
 export const BasicIngredients = z.object({ items: z.array(z.object({ id: Id, name: z.string() })) });
 export type BasicIngredients = z.infer<typeof BasicIngredients>;
+
+/**
+ * «Da tenere sempre» (docs/algoritmi/frigo.md §5.1): an ingredient that must never be missing
+ * from this pantry, with an optional threshold in the ingredient's base dimension. A house's
+ * staples are the house's: any member changes them (§8.3).
+ */
+export const PantryStaple = z.object({
+  ingredient: z.object({ id: Id, name: z.string() }),
+  /** «Avvisami sotto i 500 ml»; null: only when it is finished. */
+  threshold: Quantity.nullable(),
+  /**
+   * What the pantry records, facts only: the sum of the lots still there, when every one has a
+   * known quantity in the same dimension. Null when unknown, not comparable or nothing is there.
+   */
+  recorded: Quantity.nullable(),
+  version: z.int().nonnegative(),
+  updatedAt: Timestamp,
+});
+export type PantryStaple = z.infer<typeof PantryStaple>;
+
+/** PUT /pantries/:id/staples/:ingredientId: the desired state, so a retry changes nothing. */
+export const StaplePut = z.object({
+  threshold: Quantity.nullable()
+    .default(null)
+    .refine((q) => q === null || positive(q), "La soglia deve essere maggiore di zero"),
+  /** Only to change an existing threshold: another phone's change answers 409. */
+  expectedVersion: z.int().nonnegative().optional(),
+});
+export type StaplePut = z.input<typeof StaplePut>;
+
+/**
+ * Why a staple is in «Da ricomprare», from facts only (frigo.md §5.5, step 3):
+ * - finished: every lot is finished (with «Finito», a recipe that used the last of it, a correction);
+ * - discarded: every lot is finished and the last went with «Buttato»;
+ * - missing: the pantry has no lot of it at all;
+ * - below_threshold: what the pantry records is under the threshold.
+ */
+export const RestockReason = z.enum(["finished", "discarded", "missing", "below_threshold"]);
+export type RestockReason = z.infer<typeof RestockReason>;
+
+export const RestockItem = z.object({
+  ingredient: z.object({ id: Id, name: z.string() }),
+  reason: RestockReason,
+  /** below_threshold only: what the pantry records and the threshold. */
+  recorded: Quantity.nullable(),
+  threshold: Quantity.nullable(),
+  /**
+   * How much to buy: one package as last time, or what is missing up to the threshold if that is
+   * more. Null when nothing says how much: unknown stays unknown, never zero.
+   */
+  suggested: Quantity.nullable(),
+  /** The «Finito» or «Buttato» that finished it: who and when (§8.3). */
+  lastEvent: LotLastEvent.nullable(),
+  /**
+   * An active list the caller sees, for this pantry, that already has it to buy: the next list
+   * does not propose it again.
+   */
+  inList: z.object({ id: Id, name: z.string() }).nullable(),
+});
+export type RestockItem = z.infer<typeof RestockItem>;
+
+/** GET /pantries/:id/outlook (frigo.md A.6): staples and «Da ricomprare»; estimates come later. */
+export const PantryOutlook = z.object({
+  pantryId: Id,
+  staples: z.array(PantryStaple),
+  restock: z.array(RestockItem),
+});
+export type PantryOutlook = z.infer<typeof PantryOutlook>;

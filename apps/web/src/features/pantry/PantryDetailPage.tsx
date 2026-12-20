@@ -21,6 +21,7 @@ import { houseKeys, housePoll, PANTRY_POLL_MS } from "../houses/data.ts";
 import { CopyToMine, MoveToHouse } from "../houses/MoveCopy.tsx";
 import { DiscardPanel, FinishedButton } from "./LotActions.tsx";
 import { lastEventLabel } from "./lotEvents.ts";
+import { RestockSection, StaplesSection, usePantryOutlook } from "./Staples.tsx";
 
 type Mode = "known" | "present_unknown";
 
@@ -204,7 +205,7 @@ const STATE_LABEL: Record<LotQuantityState, string> = {
  * change made meanwhile by someone else is a conflict, not overwritten. After a conflict the
  * form shows the lot as it is now, ready to try again.
  */
-function LotRow({ pantryId, lot, onEvent, onRemoved }: { pantryId: string; lot: PantryLot; onEvent: (message: string) => void; onRemoved: () => void }) {
+function LotRow({ pantryId, lot, staple = false, onEvent, onRemoved }: { pantryId: string; lot: PantryLot; staple?: boolean; onEvent: (message: string) => void; onRemoved: () => void }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState<"edit" | "discard" | null>(null);
   const [mode, setMode] = useState<Mode>("known");
@@ -285,6 +286,7 @@ function LotRow({ pantryId, lot, onEvent, onRemoved }: { pantryId: string; lot: 
             )
           ) : null}
           {lot.lastEvent ? <span className={styles.lotMeta}>{lastEventLabel(lot.lastEvent)}</span> : gone ? <span className={styles.lotMeta}>Finito</span> : null}
+          {staple && !gone ? <span className={styles.lotMeta}>da tenere sempre</span> : null}
         </span>
         <span className={styles.lotActions}>
           {gone ? null : (
@@ -452,6 +454,8 @@ function PantryDetailPageContent() {
   }, [said.n]);
   // A house pantry follows the others every 15 s while the tab is visible (§10.2).
   const pantry = useQuery({ ...pantryDetailQuery(pantryId), refetchInterval: housePoll(PANTRY_POLL_MS), refetchIntervalInBackground: false });
+  // «Da ricomprare» follows the pantry: any change of its version reloads it (frigo.md §5.5).
+  const outlook = usePantryOutlook(pantryId, pantry.data?.version);
   const [activePantry, setActivePantry] = usePreference("pantryId");
   // After «Rimuovi» the row (and its focused button) goes away: focus moves to the next row,
   // or to the list's heading when it was the last one.
@@ -485,6 +489,7 @@ function PantryDetailPageContent() {
   const active = activePantry === p.id;
   const lots = p.lots.filter((l) => l.quantityState !== "absent");
   const finished = p.lots.filter((l) => l.quantityState === "absent");
+  const staples = new Set(outlook.data?.staples.map((x) => x.ingredient.id));
 
   return (
     <>
@@ -523,6 +528,8 @@ function PantryDetailPageContent() {
       </section>
 
       <div className={styles.layout}>
+        {/* What to buy again first: it is the reason to open the pantry before shopping. */}
+        {outlook.data ? <RestockSection outlook={outlook.data} /> : null}
         <section aria-labelledby="lots-title" className={styles.mainCol}>
           <div className={styles.listHead}>
             <h2 id="lots-title" className={styles.cardTitle} tabIndex={-1}>
@@ -543,7 +550,7 @@ function PantryDetailPageContent() {
           ) : (
             <ul className={styles.lots}>
               {lots.map((l, i) => (
-                <LotRow key={l.id} pantryId={p.id} lot={l} onEvent={say} onRemoved={removedFrom(lots, i)} />
+                <LotRow key={l.id} pantryId={p.id} lot={l} staple={staples.has(l.ingredient.id)} onEvent={say} onRemoved={removedFrom(lots, i)} />
               ))}
             </ul>
           )}
@@ -557,6 +564,7 @@ function PantryDetailPageContent() {
               </ul>
             </details>
           ) : null}
+          {outlook.data ? <StaplesSection pantry={p} outlook={outlook.data} /> : null}
           <PantrySettings pantry={p} />
         </section>
       </div>

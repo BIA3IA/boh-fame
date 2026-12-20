@@ -10,7 +10,7 @@ import f from "../forms.module.css";
 import { euro, parseEuroToCents, qtyLabel } from "../pricing/format.ts";
 import { PriceCredit } from "../pricing/PriceCredit.tsx";
 import { authorLabel, whenLabel } from "../houses/data.ts";
-import { costText, DEPARTMENT_OPTIONS, needText, productText, UNCERTAINTY } from "./text.ts";
+import { costText, DEPARTMENT_OPTIONS, needText, productText, restockText, UNCERTAINTY } from "./text.ts";
 import styles from "./lists.module.css";
 
 export function ItemRow({
@@ -48,6 +48,7 @@ export function ItemRow({
   const product = productText(item);
   const need = needText(item);
   const cost = costText(item);
+  const restock = restockText(item);
   const uncertainty = item.content?.uncertainty;
   const notNeeded = item.state === "not_needed";
 
@@ -71,6 +72,7 @@ export function ItemRow({
                 <PriceCredit attribution={item.content.product.attribution} prefix="prezzo da " />
               </span>
             ) : null}
+            {restock ? <span className={styles.muted}>{restock}</span> : null}
             {need ? <span className={styles.muted}>{need}</span> : null}
             {uncertainty ? <span className={styles.warn}>{UNCERTAINTY[uncertainty]}</span> : null}
             {showRecipes && item.content && item.content.recipes.length > 0 ? (

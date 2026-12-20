@@ -190,6 +190,14 @@ describe("recalculation plan (spec §15.3, AC-33)", () => {
     expect(plan.changes[0]!.kind).toBe("unchanged_checked");
   });
 
+  it("restock rows stay as they are: the recipes never change them, and they are not manual rows (frigo.md §8.2)", () => {
+    const restock = item("restock:olio", "1000", { requirementIds: [], recipes: [] });
+    const plan = planRecalculation([existing("r-olio", restock, false, { origin: "restock" }), existing("i-a", item("a", "100"))], [item("a", "100")]);
+    expect(plan.ops).toEqual([]);
+    expect(plan.changes).toEqual([]);
+    expect(plan.manualKept).toBe(0);
+  });
+
   it("a row that was 'no longer needed' and is needed again comes back", () => {
     const plan = planRecalculation([existing("i-a", item("a", "100"), false, { state: "not_needed" })], [item("a", "100")]);
     expect(plan.ops).toEqual([{ op: "update", itemId: "i-a", item: item("a", "100") }]);

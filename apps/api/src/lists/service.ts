@@ -1,4 +1,4 @@
-import type { Category, ItemAuthor, ItemRecipeRef, ListRecipeRef, ListSelection, ProposedItem, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
+import type { Category, ItemAuthor, ItemRecipeRef, ItemRestock, ListRecipeRef, ListSelection, ProposedItem, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { QuoteRecipeInput } from "@boh/contracts";
 import { recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
 import { buildListItems, departmentOf, listTotals, type ExistingItem, type RecalculationOp } from "@boh/domain";
@@ -133,6 +133,7 @@ export function toItem(r: ItemRow, names: HouseNames | null = null): ShoppingIte
     id: r.id,
     origin: r.origin,
     content: (r.content as ProposedItem | null) ?? null,
+    restock: r.origin === "restock" ? ((r.restock as ItemRestock | null) ?? null) : null,
     name: r.name,
     quantityText: r.quantityText,
     department: r.department,
@@ -161,6 +162,18 @@ export const recipeItemValues = (listId: string, item: ProposedItem) => ({
   content: item,
   name: item.name.slice(0, 300),
   department: item.department,
+});
+
+/** Values to insert for a «Da ricomprare» row (docs/algoritmi/frigo.md §8.2): no item key, recipes never change it. */
+export const restockItemValues = (listId: string, principalId: string, row: { content: ProposedItem; restock: ItemRestock }) => ({
+  listId,
+  origin: "restock" as const,
+  itemKey: null,
+  content: row.content,
+  restock: row.restock,
+  name: row.content.name.slice(0, 300),
+  department: row.content.department,
+  createdByPrincipalId: principalId,
 });
 
 /**

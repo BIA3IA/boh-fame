@@ -12,6 +12,7 @@ import type {
   IngredientSuggestResponse,
   Me,
   PantryDetail,
+  PantryOutlook,
   PantrySummary,
   ProductWithPrice,
   RecipeBookmark,
@@ -30,6 +31,8 @@ export const queryKeys = {
   me: ["me"] as const,
   pantries: ["pantries"] as const,
   pantry: (id: string) => ["pantries", id] as const,
+  /** Under the pantry: whatever refreshes the pantry refreshes «Da ricomprare» too. */
+  pantryOutlook: (id: string) => ["pantries", id, "outlook"] as const,
   sources: ["sources"] as const,
   salesContexts: (q: string) => ["sales-contexts", q] as const,
   salesContextsAll: ["sales-contexts"] as const,
@@ -184,6 +187,14 @@ export const pantryDetailQuery = (id: string) =>
   queryOptions({
     queryKey: queryKeys.pantry(id),
     queryFn: ({ signal }) => api<PantryDetail>(`/pantries/${encodeURIComponent(id)}`, { signal }),
+    retry: (count, err) => !(err instanceof ApiError && (err.status === 404 || err.status === 401)) && count < 2,
+  });
+
+/** «Da tenere sempre» and «Da ricomprare» of a pantry (docs/algoritmi/frigo.md §5.5, A.6). */
+export const pantryOutlookQuery = (id: string) =>
+  queryOptions({
+    queryKey: queryKeys.pantryOutlook(id),
+    queryFn: ({ signal }) => api<PantryOutlook>(`/pantries/${encodeURIComponent(id)}/outlook`, { signal }),
     retry: (count, err) => !(err instanceof ApiError && (err.status === 404 || err.status === 401)) && count < 2,
   });
 
