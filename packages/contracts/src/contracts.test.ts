@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiError, DecimalString, IngredientLineInput, InventoryEventCreate, ListPurchasesCreate, ManualPriceCreate, Money, PantryCreate, Quote, RecipeInput, RecipeListQuery } from "./index.ts";
+import { ApiError, DecimalString, IngredientLineInput, InventoryEventCreate, ListPurchasesCreate, ManualPriceCreate, Money, PantryCreate, PantryOutlook, Quote, RecipeInput, RecipeListQuery, ShoppingItem, ShoppingListCreate, StaplePut } from "./index.ts";
 
 describe("wire formats (spec §19.1, §20.1)", () => {
   it("accepts only plain non-negative decimal strings for quantities", () => {
@@ -150,5 +150,64 @@ describe("purchases into a pantry (frigo.md §4.1, A.2)", () => {
     expect(InventoryEventCreate.safeParse({ ...old, adjustments: [{ ingredientId: id(1), quantity: null, packageQuantity: { value: "0", unit: "l" } }] }).success).toBe(false);
     // A consumption still needs a quantity.
     expect(InventoryEventCreate.safeParse({ ...old, type: "consumption", adjustments: [{ ingredientId: id(1), quantity: null }] }).success).toBe(false);
+  });
+});
+
+describe("«Da tenere sempre» and «Da ricomprare» (frigo.md §5.1, §5.5, §8.2)", () => {
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const ts = "2026-12-20T10:00:00.000Z";
+
+  it("marking leaves the threshold alone; null takes it away; a threshold is a positive quantity", () => {
+    expect(StaplePut.parse({})).toEqual({});
+    expect(StaplePut.parse({ threshold: null })).toEqual({ threshold: null });
+    expect(StaplePut.parse({ threshold: { value: "500", unit: "ml" }, expectedVersion: 2 })).toEqual({ threshold: { value: "500", unit: "ml" }, expectedVersion: 2 });
+    expect(StaplePut.safeParse({ threshold: { value: "0", unit: "ml" } }).success).toBe(false);
+    expect(StaplePut.safeParse({ threshold: { value: "-1", unit: "ml" } }).success).toBe(false);
+    expect(StaplePut.safeParse({ threshold: { value: "1", unit: "bottiglia" } }).success).toBe(false);
+  });
+
+  it("an outlook: unknown amounts are null, never zero; every reason is named", () => {
+    const outlook = {
+      pantryId: id(1),
+      staples: [{ ingredient: { id: id(2), name: "olio", dimension: "volume" }, threshold: null, recorded: null, version: 0, updatedAt: ts }],
+      restock: [{ ingredient: { id: id(2), name: "olio" }, reason: "finished", recorded: null, threshold: null, suggested: null, lastEvent: null, inList: null }],
+    };
+    expect(PantryOutlook.parse(outlook)).toEqual(outlook);
+    expect(PantryOutlook.safeParse({ ...outlook, restock: [{ ...outlook.restock[0], reason: "estimate" }] }).success).toBe(false);
+  });
+
+  it("a new list proposes them unless told not to; a purchase says it came from them", () => {
+    const body = { recipes: [{ recipeVersionId: id(3) }] };
+    expect(ShoppingListCreate.parse(body).restock).toBe(true);
+    expect(ShoppingListCreate.parse({ ...body, restock: false }).restock).toBe(false);
+    const purchase = { operationId: id(9), type: "purchase", adjustments: [{ ingredientId: id(1), quantity: null, fromRestock: "fact" }] };
+    expect(InventoryEventCreate.parse(purchase)).toEqual(purchase);
+    expect(InventoryEventCreate.safeParse({ ...purchase, adjustments: [{ ingredientId: id(1), quantity: null, fromRestock: "maybe" }] }).success).toBe(false);
+  });
+
+  it("a restock row of a list carries its reason, and an ingredient in the shape of a recipe row", () => {
+    const row = {
+      id: id(4),
+      origin: "restock",
+      content: { key: `restock:${id(2)}`, requirementIds: [], ingredientId: id(2), name: "olio", department: "spezie_condimenti", required: null, missing: null, hasUnknownPart: true, product: null, uncertainty: "quantity_unknown", recipes: [] },
+      restock: { reason: "missing", recorded: null, threshold: null },
+      name: "olio",
+      quantityText: null,
+      department: "spezie_condimenti",
+      note: null,
+      checked: false,
+      checkedAt: null,
+      checkVersion: 0,
+      checkedBy: null,
+      addedBy: null,
+      state: "needed",
+      topUp: null,
+      paidCents: null,
+      addedToPantry: null,
+      version: 0,
+      createdAt: ts,
+      updatedAt: ts,
+    };
+    expect(ShoppingItem.parse(row)).toEqual(row);
   });
 });

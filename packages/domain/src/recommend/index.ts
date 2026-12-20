@@ -7,15 +7,17 @@
  * re-export them. Step 4 changes one behaviour per PR, each with its snapshots and its entry in
  * docs/decisions.md: first, what was just cooked is queued instead of weighted ×0.15 or left out;
  * then, only ready recipes are proposed, on every surface; then, the meal and the time of day;
- * then, with an account, at least one proposal in three is a recipe never cooked.
+ * then, with an account, at least one proposal in three is a recipe never cooked; last, the
+ * rooms' suggestions go through the engine, with the group's taste.
  *
  * - gate.ts: the hard filters (only ready recipes; allergies and foods not eaten) and the queue
  *   (what was just cooked comes out only when the rest can't fill the page).
  * - taste.ts: a person's taste profile and its weights.
  * - factors.ts: the time of year (feasts, season) and of the day (the meal, §5.4).
+ * - group.ts: «non dispiace a nessuno», the veto, the queue and «mai provata» of a group (§6, §7).
  * - explain.ts: the sentence that says why.
  * - draw.ts: the seeded weighted draw, variety by category, the untried quota, endless rounds.
- * - surprise.ts, today.ts, wheel-fill.ts: what each page asks of the engine.
+ * - surprise.ts, today.ts, wheel-fill.ts, room.ts: what each page asks of the engine.
  */
 export { gate, isReady, readyOnly, splitByDietary, splitQueued, type DietarySplit, type Gate, type Readiness } from "./gate.ts";
 export { justCooked, neverCooked, SURPRISE_RECENT_DAYS, SURPRISE_WEIGHTS, surpriseWeight, tasteProfile, type CookedEntry, type TasteProfile } from "./taste.ts";
@@ -31,6 +33,7 @@ export {
   occasionsOn,
   recipeSeason,
   seasonOf,
+  tableFactor,
   TODAY_WEIGHTS,
   type ActiveOccasion,
   type Meal,
@@ -43,3 +46,5 @@ export { nextRanked, seededDraw, takeEndless, UNTRIED_SHARE, untriedQuota, type 
 export { pickSurprise, surpriseWeightAt } from "./surprise.ts";
 export { picksForToday, scoreForToday, TODAY_FIRST_POWER, type RecommendCandidate, type Scored } from "./today.ts";
 export { planWheelFill, type WheelFillCandidate, type WheelFillPick } from "./wheel-fill.ts";
+export { combinePersonal, GROUP_MEAN_SHARE, groupWeight, hasTasteData, justCookedByAnyone, neverCookedByAnyone, vetoed } from "./group.ts";
+export { planRoomSuggestions, ROOM_SUGGESTIONS, type RoomCandidate, type RoomPick, type RoomPlan } from "./room.ts";

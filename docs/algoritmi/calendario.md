@@ -785,7 +785,7 @@ Prima del commit di ogni passo con le pagine: screenshot telefono e desktop, scu
 Ogni passo è una PR, con la sua migrazione (solo aggiunte, così il ritorno automatico alla versione
 precedente funziona, `docs/deploy.md`), i suoi test, la voce in `docs/decisions.md` con gli
 scostamenti dal documento e la tabella del `README.md` aggiornata. Il numero di migrazione si prende
-al momento, dopo quelle già in `main` (oggi l'ultima è la `0022`).
+al momento, dopo quelle già in `main` (oggi l'ultima è la `0024`).
 
 1. **Il calendario personale.** **Fatto** (migrazione `0018_calendar-personal`, `decisions.md`,
    «Calendario, passo 1»). Migrazione `calendars` e `meals` (tipi nuovi `meal_slot`,
@@ -811,7 +811,7 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0022`).
    seguono la tavola; l'avviso «Qualcuno a tavola non può mangiarla»; la pulizia delle esigenze degli
    ospiti dopo 7 giorni. Test: privacy (nessun vincolo altrui nel JSON), regola delle due persone,
    «Non ci sono» idempotente e senza conflitti di versione.
-4. **I commenti.** **Fatto** (migrazione `0022_meal-comments`, `decisions.md`, «Calendario, passo 4»).
+4. **I commenti.** **Fatto** (migrazione `0024_meal-comments`, `decisions.md`, «Calendario, passo 4»).
    Migrazione `meal_comments` e `meal_comment_reads`; scrivere, modificare, eliminare
    con «Annulla», togliere da chi gestisce, righe del sistema su spostamenti e ricette, contatori
    «nuovi», `LIMITS.mealComments`, esportazione, cancellazione con l'account, pulizia. Test: matrice

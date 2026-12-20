@@ -1,4 +1,4 @@
-import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemUncertainty, type ShoppingItem, type ShoppingList } from "@boh/contracts";
+import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemUncertainty, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
 import { cap } from "../../lib/text.ts";
 import { euro, qtyLabel } from "../pricing/format.ts";
 
@@ -14,10 +14,30 @@ export const UNCERTAINTY: Record<ItemUncertainty, string> = {
   no_store: "nessun negozio scelto",
 };
 
+const RESTOCK_REASON: Record<RestockReason, string> = {
+  finished: "è finito",
+  discarded: "l'hai buttato",
+  missing: "non era in dispensa",
+  below_threshold: "sotto la soglia",
+};
+
+/**
+ * Why a «Da ricomprare» row is in the list (docs/algoritmi/frigo.md §8.2), as it was when the list
+ * was made: «da ricomprare · è finito», «da ricomprare · ne risultavano 300 ml, soglia 1 l».
+ */
+export function restockText(item: ShoppingItem): string | null {
+  const r = item.restock;
+  if (item.origin !== "restock" || !r) return null;
+  const why = r.reason === "below_threshold" && r.recorded && r.threshold ? `ne risultavano ${qtyLabel(r.recorded)}, soglia ${qtyLabel(r.threshold)}` : RESTOCK_REASON[r.reason];
+  return `da ricomprare · ${why}`;
+}
+
 /** "servono 540 g · ne mancano 490 g" — unknown stays unknown. */
 export function needText(item: ShoppingItem): string | null {
   const c = item.content;
   if (!c) return item.quantityText;
+  // A restock row is not a recipe's need: how much to buy, if anything says it.
+  if (item.origin === "restock") return c.required ? `da comprare: ${qtyLabel(c.required)}` : null;
   const parts: string[] = [];
   if (c.required) parts.push(`servono ${qtyLabel(c.required)}${c.hasUnknownPart ? " + q.b." : ""}`);
   else if (c.hasUnknownPart) parts.push("q.b.");

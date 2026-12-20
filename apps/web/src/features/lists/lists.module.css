@@ -769,3 +769,8 @@
   border: 1px solid var(--success);
   background: var(--surface);
 }
+
+/* «Aggiungi anche da ricomprare: …» above the buttons that create the list (frigo.md §8.2). */
+.restockChoice {
+  max-width: 40rem;
+}

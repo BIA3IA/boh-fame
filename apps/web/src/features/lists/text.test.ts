@@ -1,12 +1,13 @@
 import type { ShoppingItem, ShoppingList } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { groupByDepartment, listAsText, needText } from "./text.ts";
+import { groupByDepartment, listAsText, needText, restockText } from "./text.ts";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const item = (over: Partial<ShoppingItem>): ShoppingItem => ({
   id: crypto.randomUUID(),
   origin: "manual",
   content: null,
+  restock: null,
   name: "x",
   quantityText: null,
   department: "altro",
@@ -103,5 +104,29 @@ describe("list text", () => {
     const list = { name: "Spesa", context: { storeName: "Negozio" }, items: [priced], totals: { knownCents: 119, undeterminedRows: 0, complete: true } } as unknown as ShoppingList;
     expect(listAsText(list)).toContain("Prezzi: Open Prices (Open Food Facts), licenza ODbL (https://prices.openfoodfacts.org)");
     expect(listAsText({ ...list, items: [spaghetti] })).not.toContain("Prezzi:");
+  });
+});
+
+describe("«Da ricomprare» rows (frigo.md §8.2)", () => {
+  const content = { key: "restock:x", requirementIds: [], ingredientId: crypto.randomUUID(), name: "olio", department: "spezie_condimenti" as const, hasUnknownPart: false, product: null, uncertainty: null, recipes: [] };
+  it("say why, and how much only when something says it", () => {
+    const finished = item({ origin: "restock", name: "olio", content: { ...content, required: { value: "1", unit: "l" }, missing: { value: "1", unit: "l" } }, restock: { reason: "finished", recorded: null, threshold: null } });
+    expect(restockText(finished)).toBe("da ricomprare · è finito");
+    expect(needText(finished)).toBe("da comprare: 1 l");
+    const unknown = item({ origin: "restock", name: "olio", content: { ...content, required: null, missing: null, hasUnknownPart: true }, restock: { reason: "missing", recorded: null, threshold: null } });
+    expect(restockText(unknown)).toBe("da ricomprare · non era in dispensa");
+    expect(needText(unknown)).toBeNull();
+    expect(restockText(item({ origin: "recipe", name: "olio" }))).toBeNull();
+  });
+});
+
+describe("restockNames", () => {
+  it("a short Italian list of what goes in", async () => {
+    const { restockNames } = await import("./ListActions.tsx");
+    expect(restockNames(["olio"])).toBe("olio");
+    expect(restockNames(["olio", "latte"])).toBe("olio e latte");
+    expect(restockNames(["olio", "latte", "uova"])).toBe("olio, latte e uova");
+    expect(restockNames(["olio", "latte", "uova", "sale"])).toBe("olio, latte, uova e un'altra");
+    expect(restockNames(["olio", "latte", "uova", "sale", "pane"])).toBe("olio, latte, uova e altre 2");
   });
 });

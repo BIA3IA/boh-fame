@@ -178,6 +178,10 @@ const CASES: Case[] = [
     member: 200,
   },
   { method: "POST", route: "/pantries/:id/copy", path: (w) => `${P(w)}/copy`, admin: 201, member: 201 },
+  // «Da tenere sempre» and «Da ricomprare» (frigo.md §8.3): every member, like the lots.
+  { method: "GET", route: "/pantries/:id/outlook", path: (w) => `${P(w)}/outlook`, admin: 200, member: 200 },
+  { method: "PUT", route: "/pantries/:id/staples/:ingredientId", path: (w) => `${P(w)}/staples/${spaghettiId}`, body: () => ({ threshold: { value: "500", unit: "g" } }), admin: 200, member: 200 },
+  { method: "DELETE", route: "/pantries/:id/staples/:ingredientId", path: (w) => `${P(w)}/staples/${spaghettiId}`, admin: 204, member: 204 },
   // House lists
   { method: "GET", route: "/shopping-lists/:id", path: L, admin: 200, member: 200 },
   { method: "PATCH", route: "/shopping-lists/:id", path: L, body: (w) => ({ expectedVersion: w.list.version, status: "archived" }), admin: 200, member: 200 },

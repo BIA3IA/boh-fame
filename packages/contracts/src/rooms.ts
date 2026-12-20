@@ -103,6 +103,8 @@ export const RoomJoin = z.object({
   token: InviteToken,
   displayName: memberName,
   constraints: RoomConstraints.default({ diet: null, excludedIngredientIds: [], allergens: [] }),
+  /** «Usa i miei gusti per i suggerimenti» (docs/algoritmi/consigli.md §6, decision 6): off unless chosen. */
+  useTaste: z.boolean().default(false),
 });
 export type RoomJoin = z.input<typeof RoomJoin>;
 
@@ -116,6 +118,10 @@ export type RoomPatch = z.input<typeof RoomPatch>;
 
 export const ConstraintsPut = z.object({ constraints: RoomConstraints });
 export type ConstraintsPut = z.input<typeof ConstraintsPut>;
+
+/** PUT /rooms/:id/me/taste: one's own «Usa i miei gusti per i suggerimenti», at any time. */
+export const TastePut = z.object({ useTaste: z.boolean() });
+export type TastePut = z.input<typeof TastePut>;
 
 /** Copy chosen lots of one's own pantry into the room (spec §10.6): nothing else is read. */
 export const SharedItemsPut = z.object({
@@ -317,6 +323,8 @@ export const RoomView = z.object({
     role: MemberRole,
     displayName: z.string(),
     constraints: RoomConstraints,
+    /** One's own «Usa i miei gusti per i suggerimenti»: nobody else reads it. */
+    useTaste: z.boolean(),
     sharedItems: z.array(SharedItem),
   }),
   members: z.array(RoomMember),

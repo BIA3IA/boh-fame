@@ -72,7 +72,7 @@ export async function addPurchases(tx: Tx, principalId: string, listId: string, 
     }
     const content = (row.content as ProposedItem | null) ?? null;
     // A manual row is a note («tovaglioli»), never reinterpreted as an ingredient (spec §15.1).
-    if (row.origin !== "recipe" || !content?.ingredientId) {
+    if (row.origin === "manual" || !content?.ingredientId) {
       throw new AppError(422, "VALIDATION_FAILED", `«${row.name}» non è un alimento della lista: aggiungilo alla dispensa a mano.`, { fieldErrors: { lines: ["Riga senza alimento"] } });
     }
     // Someone else's private ingredient (a house list) is unknown here: say which row.
@@ -86,6 +86,8 @@ export async function addPurchases(tx: Tx, principalId: string, listId: string, 
       ...(packages !== null ? { packages } : {}),
       ...(packageQuantity !== null ? { packageQuantity } : {}),
       ...(line.expiresOn !== null ? { expiresOn: line.expiresOn } : {}),
+      // Bought because «Da ricomprare» said so, from a fact (frigo.md §5.3, A.2): written now, never recomputed.
+      ...(row.origin === "restock" ? { fromRestock: "fact" as const } : {}),
     });
     added.push(row.id);
   }

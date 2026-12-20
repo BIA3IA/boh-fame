@@ -20,6 +20,7 @@ import { transcriptRoutes } from "./routes/transcripts.ts";
 import { HttpTranscriberClient } from "./import/transcriber-client.ts";
 import { listRoutes } from "./routes/lists.ts";
 import { pantryRoutes } from "./routes/pantries.ts";
+import { stapleRoutes } from "./routes/staples.ts";
 import { placeRoutes } from "./routes/places.ts";
 import { priceRoutes } from "./routes/prices.ts";
 import { quoteRoutes } from "./routes/quotes.ts";
@@ -107,6 +108,7 @@ export function createApp(input: Deps) {
   api.route("/", sessionRoutes);
   api.route("/", authRoutes());
   api.route("/", pantryRoutes);
+  api.route("/", stapleRoutes);
   api.route("/", recipeRoutes);
   api.route("/", importRoutes);
   api.route("/", bookmarkRoutes);

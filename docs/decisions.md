@@ -4040,11 +4040,198 @@ può cambiare**; i documenti sono corretti nella stessa PR:
 - **Il polling** usa `pollDelay` delle stanze (più lento dopo gli errori, mai a scheda nascosta) e si
   ferma a un 404, 401 o 403. Il personale chiede ogni 60 secondi solo se si è in almeno una casa.
 
+## Frigo, passo 3: «Da tenere sempre» e «Da ricomprare» (20/12/2026, issue #30 e #41)
+
+Il terzo passo del §10 di `docs/algoritmi/frigo.md` (§5.5, §8.2, §8.3, A.1, A.6): segni le cose
+che non devono mancare, la dispensa dice quali ricomprare **solo dai fatti** (finito, buttato,
+sotto soglia) e la lista nuova le propone. Niente ritmo, simulazione o «sta finendo» per stima
+(passo 5), niente notifiche (spec §3.2). La proprietaria ha delegato le scelte aperte; ognuna è
+**decisa su delega della proprietaria, 20/12/2026, si può cambiare**.
+
+- **I motivi sono quattro.** «Finito» e «Buttato» quando tutti i lotti dell'alimento sono finiti
+  (vale l'ultimo evento tra i lotti; finito anche quando l'ha esaurito una ricetta o una
+  correzione); **«Non è in dispensa»** quando non ce n'è nessun lotto, nemmeno finito: è nuovo
+  rispetto al §5.5, ma chi segna «olio» in una dispensa vuota se lo aspetta in lista; «sotto
+  soglia» quando quello che la dispensa registra è sotto la soglia.
+- **Lo sconosciuto non è un motivo.** Un lotto «c'è, non so quanto» o «da controllare» tiene
+  l'alimento fuori, anche con una soglia: niente diventa zero (§3, decisione 5). Con unità che non
+  si confrontano (un lotto in pezzi e uno in grammi) è lo stesso.
+- **Un lotto scaduto conta finché non è «Buttato»** (§6.3): la data stampata non dice che è finito.
+- **La soglia si scrive nella dimensione dell'alimento** (`baseDimension`: grammi o chili per la
+  farina, millilitri o litri per il latte, pezzi per le uova); un'altra risponde 422 con la frase
+  giusta. Si confronta solo nella stessa dimensione, senza le conversioni del catalogo. È
+  facoltativa: senza soglia l'alimento torna solo quando è finito, buttato o assente. La stessa
+  soglia scritta in un'altra unità (1 l e 1000 ml) non è un cambiamento.
+- **Quanto proporre.** Una confezione dell'ultimo acquisto in questa dispensa (la confezione
+  dell'evento, se no la quantità), o quello che manca alla soglia se è di più: per una cosa finita
+  manca tutta la soglia, così una bottiglia da 1 l sotto «avvisami sotto 2 l» non torna subito da
+  ricomprare. Senza acquisti, la soglia; senza nemmeno quella, «non so quanto» (`null`, mai zero).
+  Si leggono gli ultimi 300 acquisti della dispensa.
+- **Le righe della lista hanno un'origine nuova, `restock`**, con lo stesso contenuto di una riga
+  di ricetta (nome, reparto, quanto) ma senza ricette e **senza prodotto né prezzo**: il totale le
+  conta tra le righe senza prezzo, come una riga di cui non conosciamo il prezzo. Il prezzo dal
+  negozio scelto arriva quando il motore dei costi le saprà prezzare; fino ad allora è scritto, non
+  inventato. Il motivo resta nella riga (`shopping_items.restock`): «da ricomprare · è finito»,
+  «· ne risultavano 200 g, soglia 500 g».
+- **Le aggiunge la lista nuova, una volta.** Alla creazione, di default sì: la casella «Aggiungi
+  anche da ricomprare: …» sotto «Crea la lista» le nomina e si può togliere (`restock: false`);
+  finché non le ha nominate (la dispensa non ha ancora risposto) non ne aggiunge. Il ricalcolo
+  (dosi, negozio, dispensa) non le aggiunge e non le toglie; si tolgono con «Togli dalla lista».
+  Non si rinominano (422): sono quell'alimento, e «Aggiungi gli acquisti» lo metterebbe in
+  dispensa con un altro nome; per un'altra cosa c'è la riga a mano. Le liste delle stanze non ne hanno (§10.5 della spec: la spesa del gruppo è un'altra
+  cosa), e una lista senza dispensa nemmeno.
+- **Una cosa già in lista non si ripropone.** Se una lista attiva che vedi, con la stessa
+  dispensa, ha già la riga da ricomprare ancora da comprare (non spuntata e non ancora in
+  dispensa: spuntata vuol dire comprata), la dispensa dice «già nella lista
+  «Spesa di sabato»» con il link, e la lista nuova non la ripete. Una riga da ricomprare e una di
+  ricetta per lo stesso alimento restano tutte e due: dicono cose diverse, e unirle cambierebbe la
+  riga di ricetta, che il ricalcolo riscrive.
+- **L'acquisto dice da dove viene.** «Aggiungi gli acquisti alla dispensa» accetta le righe da
+  ricomprare come quelle di ricetta e scrive `fromRestock: "fact"` nell'evento (A.2, A.4).
+  **«Prima ne avevi?»** (A.4) aspetta il passo 5: il ritmo è l'unico a leggerlo, e il «tutto
+  finito» di oggi c'è già (A.2). **«Ce l'ho ancora»** aspetta il passo 6, con le domande: intanto
+  si corregge il lotto o si toglie il segno.
+- **Le cose da tenere sempre sono un'impostazione, non un evento**, e sono della dispensa: in una
+  dispensa di casa le vede e le cambia ogni membro (§8.3, `condivisione.md`). Chi esce dalla casa
+  riceve 404. Un alimento privato di un altro membro non si vede, come altrove. Dopo una fusione
+  di alimenti (`alimenti.md`) le righe si leggono come l'alimento che resta, una volta sola; un
+  segno nuovo sposta la riga vecchia sull'alimento giusto, e «Togli» toglie anche le righe fuse.
+  Il cambio di soglia usa la versione: due persone che la cambiano insieme, la seconda riceve 409
+  e la pagina ricarica; anche salvare una soglia di una cosa che un altro ha appena tolto è un 409,
+  non la rimette. «Tieni sempre» senza soglia su una cosa già segnata non tocca la soglia che c'è.
+  La pagina ricarica «Da ricomprare» ogni volta che ricarica la dispensa (in casa, a intervalli),
+  perché le cose da tenere sempre e le liste cambiano senza cambiare la versione della dispensa.
+- **Dove si vede.** In Dispensa, «Da ricomprare» in cima (solo se c'è qualcosa), con il motivo,
+  quanto comprare e la lista in cui è già; «Da tenere sempre» in fondo, sopra le impostazioni, con
+  la ricerca degli alimenti e le basi in un tocco; sul lotto, «da tenere sempre». Niente lista
+  «solo da ricomprare» dalla dispensa per ora: una lista nasce dalle ricette.
+- **Se il deploy torna indietro** (A.7): la migrazione `0022_rebuy` aggiunge solo una tabella, una
+  colonna facoltativa e un valore dell'enum `item_origin`, usato solo da righe nuove. La release
+  precedente non legge la tabella né la colonna. Mentre gira, però, il suo ricalcolo tratta le
+  righe da ricomprare come righe di ricetta che le ricette non chiedono più, e le toglie (o le
+  mette da parte, se spuntate); «Aggiungi gli acquisti alla dispensa» le rifiuta (422, come le
+  righe a mano), e si aggiungono a mano. Le cose da tenere sempre restano e ricompaiono con questa
+  release.
+
+## Le stanze passano dal motore (20/12/2026, issue #39)
+
+Quinto e ultimo cambio di comportamento del passo 4 di [algoritmi/consigli.md](algoritmi/consigli.md)
+§11: **i suggerimenti che l'host riceve in una stanza** (`POST /rooms/:id/suggestions`, «Cosa
+mettiamo ai voti?») **passano dal motore dei consigli**, con i gusti del gruppo (§6), e **senza il
+limite di 200 ricette**. Il voto non cambia: il motore propone, l'host sceglie da 3 a 12 ricette,
+decidono i voti con le regole della spec §14.5.
+
+- **Dove**: `packages/domain/src/recommend/group.ts` (`combinePersonal`, `groupWeight`, il veto, la
+  coda e «mai provata» di un gruppo), `room.ts` (`planRoomSuggestions`), `factors.ts`
+  (`tableFactor`: festa, stagione, pasto); `apps/api/src/routes/rooms.ts` (la route e `tableOf`),
+  `apps/api/src/recommend/load.ts` (`loadTable`: cotture, «mai cucinate» e preferiti di più
+  persone in tre query `ownerPrincipalId IN (…)`, appendice A.5).
+- **Il percorso**, come nel §3:
+  1. **filtri rigidi** (§4): solo ricette pronte; tempo e ricerca dell'host, come prima; allergie,
+     cibi evitati e dieta dell'unione della stanza (membri e commensali rappresentati), come prima;
+     **il veto**: un «non rifarei» (l'ultimo giudizio) di chi ha acceso «Usa i miei gusti» toglie
+     la ricetta; con il budget «Rigido» (filtro 6), una ricetta che costa di sicuro di più (un
+     prezzo sconosciuto non è «oltre»). Le incompatibili si contano ancora in «N ricette nascoste
+     perché qualcuno a tavola non può mangiarla», tutte, anche quelle che qualcuno ha bocciato:
+     **il numero non cambia mai per un veto**, così non dice che qualcuno ha bocciato qualcosa;
+  2. **i gruppi** dell'appendice A.3: le sicure, poi le sicure appena cucinate (oggi, ieri o l'altro
+     ieri) da qualcuno a tavola, poi le «da controllare», con le appena cucinate in fondo. Prima
+     le «da controllare» venivano già dopo le compatibili;
+  3. **il peso**: «non dispiace a nessuno» (§6, decisione 1) sui pesi dei gusti di Sorprendimi di
+     ognuno (rifarei ×2,5, preferita ×1,8, così così ×0,6, stessa categoria di una cottura recente
+     ×0,5), tra chi ha almeno un giudizio o un preferito (decisione 14), per i fattori della tavola:
+     feste, stagione e pasto principale;
+  4. **l'estrazione**: pesata, con il seme `room:<stanza>:<hash delle impostazioni>` (appendice
+     A.4), varietà per categoria e la quota di mai provate (§7): 8 delle 24 proposte sono ricette
+     che **nessuno a tavola** (chi ha acceso «Usa i miei gusti») ha mai cucinato, finché ce ne sono.
+- **«Usa i miei gusti per i suggerimenti»** (§6, decisione 6) è nuovo: un interruttore nella
+  pagina d'ingresso della stanza e nel pannello «Per te» → «I tuoi gusti», **spento di default**.
+  Acceso, i giudizi, i preferiti e le cotture di quella persona entrano nei suggerimenti
+  dell'host. Serve un account: un ospite non ha gusti salvati, nella pagina vede l'invito ad
+  accedere, e l'API tiene spento l'interruttore di un ospite che entra (`403 ACCOUNT_REQUIRED` se
+  prova ad accenderlo dopo; spegnerlo si può sempre). Resta privato: `RoomView.me.useTaste` lo
+  vede solo chi l'ha scelto, nessuno vede quello degli altri. Cambiarlo non tocca il round in
+  corso (le candidate le ha già scelte l'host) e **non fa avanzare la versione della stanza**:
+  altrimenti la pagina dell'host si rimescolerebbe nel momento esatto in cui qualcuno lo accende,
+  e in una stanza piccola direbbe chi. I suggerimenti lo leggono alla richiesta dopo.
+- **Quello che l'host può dedurre** (§6): non solo in due. L'host può cercare una ricetta per nome:
+  se è pronta, entra nei tempi, non è tra le nascoste e non esce, qualcuno con l'interruttore
+  acceso l'ha bocciata, in una stanza di qualsiasi grandezza (chi, no). Non si può evitare senza
+  rendere il veto inaffidabile; per questo l'interruttore è spento di default e il testo sotto
+  lo dice: «chi propone le ricette potrebbe intuire quelle che hai bocciato».
+- **Senza il limite di 200**: la query non ha più `.limit(200)`, il motore guarda tutte le ricette
+  che l'host può aprire. Il costo (gli extra rispetto a quello che i membri hanno messo a
+  disposizione e la spesa al negozio della stanza) si calcola su tutte prima del sorteggio, come
+  in Sorprendimi (spec §13.6, appendice A.5): serve al budget «Rigido».
+- **Il budget «Rigido»** («non proporre niente che lo superi») prima era solo un ordine: le più
+  economiche prima, le altre dopo, mostrate. Ora che l'ordine è del motore, una ricetta che lo
+  supera di sicuro non esce più: è il filtro 6 del §4, e mantiene quello che l'impostazione
+  promette. Con il budget non rigido le ricette restano tutte, con il loro prezzo.
+- **Cosa resta uguale**: il contratto dei suggerimenti (`SuggestionsResponse`, `Suggestion`), le
+  carte (prezzo, «Da verificare», tempo), le 24 proposte, la ricerca dell'host, la scelta a mano
+  delle ricette condivise nella stanza, i round, i voti, la ruota.
+- **Cambi all'API**, tutti in aggiunta: `RoomJoin.useTaste` (facoltativo, `false`),
+  `RoomView.me.useTaste`, `PUT /rooms/:id/me/taste` (`TastePut`); la colonna
+  `room_members.use_taste` (migrazione `0023_room-member-taste`, `false` per chi c'era già).
+- *Deciso su delega della proprietaria, 20/12/2026, si può cambiare* (il documento non lo dice):
+  - **l'ordine della pagina è quello del motore**, non più «meno extra, meno spesa, meno tempo,
+    titolo». Extra e costo smettono di ordinare finché non entrano nel motore per tutte le pagine
+    (dispensa §5.5 e costo §5.6, passo 5 del §11): spostarli prima solo per le stanze darebbe alla
+    stanza una formula diversa dalle altre pagine (§3, «mai la formula»). Ogni carta mostra ancora
+    prezzo ed extra;
+  - **il pasto delle stanze è quello principale, tutto il giorno, senza l'ora**, come la home: una
+    stanza si apre spesso in anticipo per una cena, e così riaprendo i suggerimenti l'host trova
+    gli stessi (§9) finché non cambiano impostazioni, giorno o dati della tavola;
+  - **chi è a tavola** sono i membri attivi con «Usa i miei gusti» acceso e un account. Gli altri
+    membri e i commensali rappresentati contano solo nei filtri rigidi, con i loro vincoli, come
+    prima;
+  - **veto, coda e «mai provata» valgono per tutti quelli a tavola**, anche senza giudizi né
+    preferiti; solo il peso dei gusti è fatto tra chi ha dati (decisione 14). L'appendice A.3 dice
+    «con dati» anche per la coda e la quota: qui vale la lettura della «Quota di mai provate»
+    («con dati» parla dei gusti, «cucinata» parla delle cotture), così chi ha cucinato ieri senza
+    dare un giudizio non si vede riproporre il piatto;
+  - **la quota nei gruppi** si accende con almeno una persona a tavola: una ricetta è «mai
+    provata» se nessuno di loro l'ha mai cucinata, in tutto lo storico (anche chi non ha giudizi
+    né preferiti: il §7 dice «di cui sappiamo qualcosa», e di chi ha acceso l'interruttore
+    sappiamo almeno cosa ha cucinato);
+  - **l'host** accende il suo interruttore dal pannello «Per te», non nel modulo che crea la
+    stanza: il modulo resta com'era, e la scelta è comunque solo sua;
+  - **la ruota della stanza** non ha proposte: ognuno mette il suo piatto, cercandolo nel
+    catalogo. I suggerimenti passano dal motore in tutte e due le modalità (l'API non guarda la
+    modalità), ma oggi la pagina li mostra solo nel voto.
+- **La frase** (§8) nelle stanze non c'è ancora: il contratto dei suggerimenti non ha un «perché»
+  e la pagina non lo mostra. Arriverà con le frasi di gruppo («Va bene a tutti», «Per Natale»),
+  in una PR sua.
+- **Fotografie** (`recommend/golden.test.ts`). Il primo commit di questa PR sposta l'ordine di
+  prima nel dominio (`rankRoomSuggestions`, senza cambiare niente) e lo fotografa sui cataloghi
+  sintetici; il secondo lo toglie e lo sostituisce con `planRoomSuggestions`, fotografato senza gusti, con
+  una persona e con due, il 18/12/2026 e il 15/07/2026. Senza gusti, rispetto a prima: con 10
+  ricette le stesse 8 in un altro ordine (l'ordine del sorteggio pesato, non più extra e spesa);
+  con 36, 22 delle 24 di prima (prima le 24 con meno extra, ora quelle estratte tra le 26
+  ammesse); con 80, 5 delle 24 di prima a dicembre e 7 a luglio: prima contavano solo extra e
+  spesa, ora feste, stagione e pasto. Con una e due persone a tavola escono anche i veti (una
+  ricetta in meno con 10 ricette e una persona, due con due persone) e le appena cucinate vanno
+  in fondo. Le altre fotografie non cambiano.
+- **Test**: `recommend/room.test.ts` (la regola del gruppo con l'esempio del §6, il veto e la coda
+  di chiunque a tavola, la quota del gruppo, nessun taglio a 200; poi le proprietà del §10.2 per i
+  gruppi su 2.000 stanze a caso ciascuna: mai un allergene di qualcuno a tavola né una «da
+  controllare» prima di una sicura, mai una ricetta vietata, **aggiungere una persona non riporta
+  mai dentro una ricetta tolta** né rende sicura una «da controllare», le appena cucinate dopo le
+  altre sicure, stessa pagina con le ricette in un altro ordine) e `apps/api/test/room-engine.test.ts`
+  (l'interruttore: spento, solo con un account, privato, senza cambiare la versione della stanza;
+  il veto che conta solo ad interruttore acceso e non cambia il numero delle nascoste; il budget
+  «Rigido»; la route che dà quello che dà `planRoomSuggestions` sugli
+  stessi dati; 226 ricette, 201 nascoste e la pagina comunque piena, che con `.limit(200)` non
+  poteva succedere). Nel web, `RoomPage.test.tsx` prova l'interruttore in «Per te».
+- **Di contorno**: `zonedDate` tiene un formattatore per fuso orario invece di crearne uno a ogni
+  chiamata (stesso risultato): il profilo dei gusti la chiama due volte per cottura, e con più
+  persone a tavola, e nelle proprietà, pesava.
+
 ## Calendario, passo 4: i commenti (20/12/2026, issue #29)
 
 Il passo 4 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14: i commenti sui pasti del
 calendario di casa (§7, §13.4). Tabelle `meal_comments` e `meal_comment_reads` (migrazione
-`0022_meal-comments`, solo aggiunte), le rotte `GET`/`POST /meals/:id/comments`,
+`0024_meal-comments`, solo aggiunte), le rotte `GET`/`POST /meals/:id/comments`,
 `PUT /meals/:id/comments/read`, `PATCH`/`DELETE /meal-comments/:id` e
 `POST /meal-comments/:id/restore`, le righe del sistema quando un pasto si sposta, si scambia o
 cambia ricetta, i contatori «nuovi» (sul pasto, in cima al calendario di casa, nell'elenco delle
