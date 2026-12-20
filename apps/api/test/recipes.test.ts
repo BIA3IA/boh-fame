@@ -1,5 +1,6 @@
-import { parseIngredientsText, parseStepsText } from "@boh/domain";
+import { MATCHER_VERSION, parseIngredientsText, parseStepsText } from "@boh/domain";
 import type { RecipeDetail, RecipeInput, RecipeList, RecipeSummary } from "@boh/contracts";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, createTestContext } from "./harness.ts";
 
@@ -128,6 +129,31 @@ describe("own recipes (AC-04, AC-49)", () => {
     expect(byName["farina"]).toMatchObject({ resolutionStatus: "unresolved", ingredient: null });
   });
 
+  it("records how each line was matched, and by which matcher (alimenti.md §6.6)", async () => {
+    const input = myRecipe({
+      title: "Metodo e versione",
+      ingredients: parseIngredientsText("200 g di spaghetti\n3 uova grandi\n2 zuchine\n1 cucchiaio di farina\n1 cucchiaio di burro di arachidi"),
+    });
+    // A person's choice is confirmed, whatever the matcher would say.
+    input.ingredients[3]!.ingredientId = (await new Client(ctx.app).req("POST", "/ingredients/resolve", { names: ["farina 00"] })).json.items[0].ingredient.id;
+    const res = await alice.req("POST", "/recipes", input);
+    expect(res.status).toBe(201);
+    const rows = await ctx.db.execute<{ name: string; resolution_status: string; match_method: string | null; matcher_version: number | null }>(sql`
+      select ri.name, ri.resolution_status, ri.match_method, ri.matcher_version
+      from recipe_ingredients ri join recipes r on r.current_version_id = ri.recipe_version_id
+      where r.id = ${(res.json as RecipeDetail).id} order by ri.position`);
+    expect(rows.map((r) => [r.name, r.resolution_status, r.match_method, r.matcher_version])).toEqual([
+      ["spaghetti", "inferred", "alias", MATCHER_VERSION],
+      // A neutral word goes to the note, the alias still finds the ingredient (§4.1).
+      ["uova grandi", "inferred", "alias", MATCHER_VERSION],
+      // A typo is only proposed, never matched without asking (§6.4).
+      ["zuchine", "unresolved", null, MATCHER_VERSION],
+      ["farina", "confirmed", "person", MATCHER_VERSION],
+      ["burro di arachidi", "inferred", "alias", MATCHER_VERSION],
+    ]);
+    expect((await alice.req("DELETE", `/recipes/${(res.json as RecipeDetail).id}`)).status).toBe(204);
+  });
+
   it("keeps it invisible to others", async () => {
     expect((await bob.req("GET", `/recipes/${created.id}`)).status).toBe(404);
     expect((await a().req("GET", `/recipes/${created.id}`)).status).toBe(404);
@@ -210,6 +236,24 @@ describe("ingredient resolution", () => {
     expect(farina.status).toBe("unresolved");
     expect(farina.candidates.map((c: { name: string }) => c.name)).toEqual(["farina 0", "farina 00"]);
     expect(unknown).toMatchObject({ status: "unresolved", candidates: [] });
+  });
+
+  it("goes through the matcher: neutral words, proposals, allergen warnings (alimenti.md §6)", async () => {
+    const names = ["patate medie", "zuchine", "burro", "Ingredienti per 4 persone", "sale e pepe", "spaghetti senza glutine"];
+    const res = await new Client(ctx.app).req("POST", "/ingredients/resolve", { names });
+    expect(res.status).toBe(200);
+    const [patate, zuchine, burro, heading, saleEPepe, glutenFree] = res.json.items;
+    // «senza glutine» declares what the catalogue cannot check: asked, and ordinary spaghetti
+    // is not offered in its place (§6.5, §7.1).
+    expect(glutenFree).toMatchObject({ status: "unresolved", ingredient: null, candidates: [] });
+    expect(patate).toMatchObject({ status: "inferred", ingredient: { name: "patata" } });
+    // The approximate search proposes, first among the candidates, and selects nothing.
+    expect(zuchine).toMatchObject({ status: "unresolved", ingredient: null });
+    expect(zuchine.candidates[0]).toMatchObject({ name: "zucchina" });
+    expect(burro).toMatchObject({ status: "inferred", ingredient: { name: "burro" } });
+    // Not an ingredient, and two ingredients in one row: unresolved, as before.
+    expect(heading).toMatchObject({ status: "unresolved", candidates: [] });
+    expect(saleEPepe).toMatchObject({ status: "unresolved", candidates: [] });
   });
 
   it("suggests canonical ingredients by prefix", async () => {

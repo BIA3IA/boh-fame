@@ -89,6 +89,8 @@ interface Leading {
   max: D;
   rest: string;
   unitless?: boolean;
+  /** «2/3» as written: a fraction, or a range of a counted food (§6.1). */
+  slash?: [number, number];
 }
 
 function readLeadingQuantity(text: string): Leading | null {
@@ -106,7 +108,8 @@ function readLeadingQuantity(text: string): Leading | null {
       // "1 e mezzo cucchiaio", "1 e 1/2"
       const half = /^e\s+mezz[oa]\b/i.exec(rest);
       if (half) return { min: n.plus("0.5"), max: n.plus("0.5"), rest: rest.slice(half[0].length).trim() };
-      return { min: n, max: n, rest };
+      const slash = /^(\d+)\s*\/\s*(\d+)$/.exec(num[1]!);
+      return slash ? { min: n, max: n, rest, slash: [Number(slash[1]), Number(slash[2])] } : { min: n, max: n, rest };
     }
   }
   const word = /^(un'|[a-zà]+)\s*/i.exec(text);
@@ -201,6 +204,42 @@ function readUnitTail(after: string, exact: boolean): { half: boolean; notes: st
   return { half: half && exact, notes, rest: rest.trim() };
 }
 
+/**
+ * «2/3 uova», «6/8 foglie di salvia»: with a counted food, a slash between two
+ * whole numbers is a range, not two thirds of an egg (§2, §6.1). Only when the
+ * first number is at least 2 and smaller than the second, and the food is
+ * counted: no unit, or a piece, kitchen or package unit written in the plural.
+ * «1/2 cipolla», «3/4 di litro», «2/3 di tazza» stay fractions.
+ */
+function slashRange(lead: Leading, def: UnitDef | null, unitWord: string | null): Leading {
+  const [a, b] = lead.slash ?? [0, 0];
+  if (a < 2 || b <= a) return lead;
+  if (def ? def.kind === "misura" || unitWord?.toLowerCase() !== def.plural : /^(?:di\b|d')/i.test(lead.rest)) return lead;
+  return { ...lead, min: new D(a), max: new D(b), slash: undefined };
+}
+
+/** «un uovo e mezzo»: the half after the name of a counted food (§2, §6.1). */
+const NAME_HALF_RE = /^(.+?)\s+e\s+mezz[oa](?=$|\s*[,(])\s*/i;
+
+/** «1 confezione di mozzarella da 125 g»: the weight of each package, after the name. */
+const NAME_PACKAGE_RE = /^(.+?)\s+da\s+(\d+(?:[.,]\d+)?)\s*([a-z]+)\.?(?=$|\s*[,(])\s*/i;
+
+/**
+ * Parts of a citrus fruit (§5.4): «il succo di mezzo limone», «la scorza
+ * grattugiata di 1 arancia». The food stays the fruit, the part goes to the
+ * note. Only citrus: «succo di mela» is a drink, not a part of an apple.
+ */
+const PART_RE = /^(?:(?:il|la|lo)\s+|l')?(succo|scorza(?:\s+grattugiata)?|buccia(?:\s+grattugiata)?)\s+(?:di\s+|d')/i;
+const CITRUS_RE = /^(?:(?:un|uno|una|un'|mezz[oa]|\d+(?:[.,]\d+)?|[½¼¾⅓⅔]|\d+\s*\/\s*\d+)\s*)?(?:(?:il|la|lo|i|le)\s+|l')?(?:limon[ei]|arance?|arancia|lime|pompelm[oi]|mandarin[oi]|clementin[ae]|cedr[oi]|bergamott[oi])\b/i;
+const SQUEEZED_RE = /\s+(?:appena\s+)?spremut[oaie]\b/i;
+
+function readPart(text: string): { part: string; rest: string } | null {
+  const m = PART_RE.exec(text);
+  if (!m) return null;
+  const rest = text.slice(m[0].length).trim();
+  return CITRUS_RE.test(rest) ? { part: m[1]!.toLowerCase().replace(/\s+/g, " "), rest } : null;
+}
+
 export function parseIngredientLine(input: string): ParsedIngredientLine {
   const rawText = normalizeSpaces(input);
   let text = rawText.replace(/^[-•*·]\s*/, "");
@@ -220,6 +259,14 @@ export function parseIngredientLine(input: string): ParsedIngredientLine {
     text = normalizeSpaces(text.replace(SOME_LEADING_RE, "").replace(SOME_TRAILING_RE, ""));
   }
 
+  // «il succo di mezzo limone»: the part leads, the quantity follows it.
+  const partNotes: string[] = [];
+  const leadingPart = readPart(text);
+  if (leadingPart) {
+    partNotes.push(leadingPart.part);
+    text = leadingPart.rest;
+  }
+
   let quantityKind: QuantityKind = toTaste ? "to_taste" : "unspecified";
   let min: D | null = null;
   let max: D | null = null;
@@ -227,14 +274,15 @@ export function parseIngredientLine(input: string): ParsedIngredientLine {
   let unitText: string | null = null;
 
   const unitNotes: string[] = [];
-  const lead = toTaste ? null : readLeadingQuantity(text) ?? readTrailingQuantity(text);
-  if (lead) {
-    let rest = lead.rest;
+  const read = toTaste ? null : readLeadingQuantity(text) ?? readTrailingQuantity(text);
+  if (read) {
+    let rest = read.rest;
     // "3/4 di litro di latte", "mezzo bicchiere di vino": skip the "di" before a unit.
     const ofUnit = /^di\s+([a-zA-Zà']+)/i.exec(rest);
     if (ofUnit && readableUnit(ofUnit[1]!)) rest = rest.slice(3).trim();
     const unitMatch = /^([a-zA-Zà']+)\.?(?=\s|$|[(,])/.exec(rest);
-    const def = unitMatch && !lead.unitless ? readableUnit(unitMatch[1]!) : null;
+    const def = unitMatch && !read.unitless ? readableUnit(unitMatch[1]!) : null;
+    const lead = slashRange(read, def, unitMatch?.[1] ?? null);
     const tail = def ? readUnitTail(rest.slice(unitMatch![0].length).trim(), lead.min.eq(lead.max)) : null;
     const count = tail?.half ? { min: lead.min.plus("0.5"), max: lead.max.plus("0.5") } : lead;
 
@@ -278,6 +326,18 @@ export function parseIngredientLine(input: string): ParsedIngredientLine {
             unit = m.unit;
             unitText = null;
             rest = normalizeSpaces(rest.replace(trailingPkg[0], " "));
+          } else if (def.kind === "confezione") {
+            // «1 confezione di mozzarella da 125 g»: «da» is the weight of each package.
+            const after = NAME_PACKAGE_RE.exec(rest);
+            const am = after ? measureUnit(after[3]!) : null;
+            const an = after ? parseItalianNumber(after[2]!) : null;
+            if (after && am && an) {
+              min = count.min.times(an).times(am.factor);
+              max = count.max.times(an).times(am.factor);
+              unit = am.unit;
+              unitText = null;
+              rest = normalizeSpaces(`${after[1]} ${rest.slice(after[0].length)}`);
+            }
           }
         }
       }
@@ -286,13 +346,32 @@ export function parseIngredientLine(input: string): ParsedIngredientLine {
       max = lead.max;
       unit = "piece";
       rest = stripOf(rest);
+      const half = lead.min.eq(lead.max) ? NAME_HALF_RE.exec(rest) : null;
+      if (half) {
+        min = max = lead.min.plus("0.5");
+        rest = normalizeSpaces(`${half[1]} ${rest.slice(half[0].length)}`);
+      }
     }
     quantityKind = min!.eq(max!) ? "exact" : "range";
     text = rest;
   }
 
+  // «2 cucchiai di succo di limone appena spremuto»: the part after the unit.
+  const laterPart = leadingPart ? null : readPart(text);
+  if (laterPart) {
+    partNotes.push(laterPart.part);
+    text = laterPart.rest;
+  }
+  if (partNotes.includes("succo")) {
+    const squeezed = SQUEEZED_RE.exec(text);
+    if (squeezed) {
+      unitNotes.push(squeezed[0].trim().toLowerCase());
+      text = normalizeSpaces(text.replace(squeezed[0], " "));
+    }
+  }
+
   let name = text;
-  let preparationNote: string | null = unitNotes.join(", ") || null;
+  let preparationNote: string | null = [...partNotes, ...unitNotes].join(", ") || null;
   const paren = /\s*\(([^)]*)\)\s*/.exec(name);
   if (paren) {
     preparationNote = [preparationNote, paren[1]!.trim()].filter(Boolean).join(", ") || null;
