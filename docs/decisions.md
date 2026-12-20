@@ -2848,8 +2848,6 @@ documento lasciava aperto è **deciso su delega della proprietaria, 19/12/2026, 
 - **Da provare su Drago Bianco**: build, e2e (`tests/e2e/import.spec.ts`, tre prove nuove con pagine
   sintetiche del server di prova) e gli screenshot telefono e desktop, scuro e chiaro, di
   `/importa` con una riga «solo titolo», di «Da completare» e del modulo da un segnalibro.
-||||||| 6a20922
-||||||| 2928d6e
 
 
 
@@ -2914,7 +2912,6 @@ toglieva il fuoco al controllo appena premuto. Le scelte:
   ingredienti annunciano una riga corta («3 proposte», «2 negozi trovati», «24 ricette», «8 righe
   lette, 2 da controllare»), non tutta la lista a ogni cambio. Nel catalogo il numero è quello
   delle ricette caricate («24 ricette, e ce ne sono altre»): l'API non dice il totale.
-||||||| 6a20922
 ## Catalogo, passo 3: i reparti nel seed (19/12/2026, issue #38)
 
 Il passo 3 del §10 di `docs/algoritmi/alimenti.md`: ogni alimento di
@@ -3021,8 +3018,6 @@ l'impaginazione migliorata dove è ancora debole».
   stanze): stanno sulla stessa linea dei campi sotto.
 - Il segnaposto della ricerca nel catalogo è «Cerca: carbonara, ceci…»: quello lungo si tagliava
   a 390 px.
-||||||| 2928d6e
-||||||| b8d3fb1
 
 
 
@@ -3075,7 +3070,6 @@ correzione registrata, e i tocchi sulla dispensa. Dove il codice si scosta dal d
   buttata nel risultato, così il passo 5 non li confonderà con un consumo.
 
 *Deciso su delega della proprietaria, 19/12/2026, si può cambiare.*
-||||||| 6a20922
 ## Catalogo, passo 5: il corpus (19/12/2026, issue #38)
 
 Il passo 5 del §10 di `docs/algoritmi/alimenti.md`: il corpus del §9.1, scritto **prima**
@@ -3180,9 +3174,6 @@ Il punto di partenza, il lettore e l'abbinamento di oggi:
   frazioni), «un uovo e mezzo», i filetti (unità non ancora letta), «1 noce di cocco» e «2 dadi di
   carne» (l'unità al posto dell'alimento), i pesi dopo il nome («1 confezione di mozzarella da
   125 g») e gli attrezzi con un numero («1 teglia da 24 cm», che non è un ingrediente).
-||||||| 2928d6e
-||||||| b8d3fb1
-||||||| 65edade
 
 
 
@@ -3321,4 +3312,3 @@ Prima e dopo (prima: l'abbinamento di oggi, «Catalogo, passo 5»):
 | Sviluppo, dopo | 294 | 97,6% (203 su 208) | 78,7% | 6,5% | 0 | 99,7% | 0 | 0 |
 | Tenute da parte, prima | 110 | 100% (59 su 59) | 60,2% | 0% | 0 | 90,9% | 8 | 0 |
 | Tenute da parte, dopo | 110 | 100% (73 su 73) | 74,5% | 6,4% | 0 | 99,1% | 1 | 0 |
-||||||| ae35924
