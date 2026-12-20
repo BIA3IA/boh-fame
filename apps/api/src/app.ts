@@ -8,6 +8,7 @@ import { createLogger, errorFields } from "./log.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { bookmarkRoutes } from "./routes/bookmarks.ts";
 import { metaRoutes } from "./routes/catalog-meta.ts";
+import { calendarRoutes } from "./routes/calendars.ts";
 import { cookingRoutes } from "./routes/cooking.ts";
 import { dietaryRoutes } from "./routes/dietary.ts";
 import { wheelRoutes } from "./routes/wheel.ts";
@@ -121,6 +122,7 @@ export function createApp(input: Deps) {
   api.route("/", dietaryRoutes);
   api.route("/", wheelRoutes);
   api.route("/", houseRoutes);
+  api.route("/", calendarRoutes);
   // A mounted sub-app's notFound is ignored by the parent, so unknown API paths get an explicit catch-all.
   api.all("*", (c) => c.json(errorBody(c, new AppError(404, "NOT_FOUND", "Questa risorsa non esiste.")), 404));
   app.route("/api/v1", api);
