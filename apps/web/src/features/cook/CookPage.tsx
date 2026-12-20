@@ -318,7 +318,7 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
 
             <section className={styles.stepCard} aria-labelledby="step-title">
               <div className={styles.stepBar} aria-hidden="true">
-                <span style={{ width: `${((index + 1) / steps.length) * 100}%` }} />
+                <span style={{ transform: `scaleX(${(index + 1) / steps.length})` }} />
               </div>
               <h2 id="step-title" ref={stepRef} tabIndex={-1} className={styles.stepCount}>
                 Passo {index + 1} di {steps.length}

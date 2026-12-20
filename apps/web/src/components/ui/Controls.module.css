@@ -36,11 +36,11 @@
     transform var(--dur-fast) var(--ease-out);
 }
 
-.chip:hover:not(:disabled) {
+.chip:hover:not(:disabled, [aria-disabled="true"]) {
   border-color: var(--primary);
 }
 
-.chip:active:not(:disabled) {
+.chip:active:not(:disabled, [aria-disabled="true"]) {
   transform: translateY(1px);
 }
 
@@ -58,6 +58,11 @@
 .chip:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* Saving: the chip keeps focus (aria-disabled, not disabled) and ignores clicks. */
+.chip[aria-disabled="true"] {
+  cursor: progress;
 }
 
 .stepperWrap {

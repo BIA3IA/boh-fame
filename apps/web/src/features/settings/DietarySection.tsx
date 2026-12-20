@@ -70,7 +70,7 @@ function DietaryForm() {
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        save.mutate(value);
+        if (dirty && !save.isPending) save.mutate(value);
       }}
     >
       <p>
@@ -85,7 +85,8 @@ function DietaryForm() {
       </p>
       {save.isError ? <ErrorState error={save.error} /> : null}
       <div className={styles.save}>
-        <Button type="submit" disabled={!dirty || save.isPending}>
+        {/* aria-disabled, not disabled: once saved the button keeps focus instead of dropping it. */}
+        <Button type="submit" aria-disabled={!dirty || save.isPending || undefined}>
           {save.isPending ? "Salvo…" : "Salva"}
         </Button>
         <span aria-live="polite" className={f.hint}>

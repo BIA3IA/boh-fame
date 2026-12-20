@@ -166,11 +166,15 @@ function Ballot({ room, candidate }: { room: RoomView; candidate: RoundCandidate
   const name = useId();
   const [pending, setPending] = useState<VoteValue | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The radios stay usable while a vote is saved (disabling them would drop the focus): a choice
+  // made meanwhile waits for the save in flight, then goes with the new version. Last one wins.
+  const wanted = useRef<VoteValue | null>(null);
+  const sending = useRef(false);
   const vote = useMutation({
-    mutationFn: (value: VoteValue) =>
+    mutationFn: ({ value, version }: { value: VoteValue; version: number }) =>
       api<{ value: VoteValue; version: number }>(`/rounds/${room.round!.id}/votes/${candidate.id}`, {
         method: "PUT",
-        body: { value, expectedVoteVersion: candidate.myVote?.version ?? 0 },
+        body: { value, expectedVoteVersion: version },
       }),
     onSuccess: (out) => {
       qc.setQueryData<RoomView>(roomKeys.one(room.id), (old) =>
@@ -188,8 +192,32 @@ function Ballot({ room, candidate }: { room: RoomView; candidate: RoundCandidate
       );
       void qc.invalidateQueries({ queryKey: roomKeys.one(room.id) });
     },
-    onSettled: () => setPending(null),
   });
+  const choose = async (v: VoteValue) => {
+    setError(null);
+    setPending(v);
+    wanted.current = v;
+    if (sending.current) return;
+    sending.current = true;
+    let version = candidate.myVote?.version ?? 0;
+    let saved = candidate.myVote?.value ?? null;
+    try {
+      while (wanted.current !== null) {
+        const value = wanted.current;
+        wanted.current = null;
+        if (value === saved) continue;
+        const out = await vote.mutateAsync({ value, version });
+        version = out.version;
+        saved = out.value;
+      }
+    } catch {
+      // The error is shown by onError; what was waiting is dropped with it.
+      wanted.current = null;
+    } finally {
+      sending.current = false;
+      setPending(null);
+    }
+  };
   const current = pending ?? candidate.myVote?.value ?? null;
   const href = recipeHref(room.id, candidate);
   return (
@@ -198,7 +226,7 @@ function Ballot({ room, candidate }: { room: RoomView; candidate: RoundCandidate
         {priceLabel(candidate) ? <p className={styles.tileMeta}>{priceLabel(candidate)}</p> : null}
         {candidate.compatibility.status === "unverified" ? <p className={styles.pickNote}>Da verificare: {candidate.compatibility.notes.join("; ")}</p> : null}
       </RecipeTile>
-      <fieldset className={styles.voteGroup} disabled={vote.isPending}>
+      <fieldset className={styles.voteGroup} aria-busy={vote.isPending}>
         <legend className="visually-hidden">Il tuo voto per {candidate.title}</legend>
         {VALUES.map((v) => (
           <label key={v} className={styles.voteOption} data-value={v}>
@@ -207,11 +235,7 @@ function Ballot({ room, candidate }: { room: RoomView; candidate: RoundCandidate
               name={name}
               value={v}
               checked={current === v}
-              onChange={() => {
-                setError(null);
-                setPending(v);
-                vote.mutate(v);
-              }}
+              onChange={() => void choose(v)}
             />
             <span>{VOTE_LABELS[v]}</span>
           </label>

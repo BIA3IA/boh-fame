@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
@@ -49,5 +50,20 @@ describe("/gruppi rooms list", () => {
     renderWith([room("22222222-2222-4222-8222-222222222222", "Cena chiusa", "closed")]);
     await screen.findByRole("heading", { level: 1, name: "Boh, decidiamo insieme" }, { timeout: 3000 });
     expect(screen.queryByRole("heading", { name: /stanz[ae] apert/ })).toBeNull();
+  });
+});
+
+describe("/gruppi «Ti hanno invitato?»", () => {
+  it("announces a wrong code, and forgets the error as soon as you type again", async () => {
+    const user = userEvent.setup();
+    renderWith([]);
+    const field = await screen.findByLabelText("Link o codice dell'invito", {}, { timeout: 5000 });
+    await user.type(field, "boh");
+    await user.click(screen.getByRole("button", { name: "Apri l'invito" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Questo non sembra un invito");
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    await user.type(field, "x");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(field).not.toHaveAttribute("aria-invalid");
   });
 });

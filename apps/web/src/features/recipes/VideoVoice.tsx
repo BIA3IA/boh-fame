@@ -138,7 +138,7 @@ function Upload({ d, t, onDraft }: { d: RecipeDraft; t: DraftTranscript | null; 
         <div role="status" className={styles.voiceProgress}>
           <p className={f.hint}>{progress < 1 ? `Carico il video… ${Math.round(progress * 100)}%` : "Tolgo l'audio dal video…"}</p>
           <div className={styles.progress}>
-            <span className={styles.progressBar} style={{ width: `${Math.round(progress * 100)}%` }} />
+            <span className={styles.progressBar} style={{ transform: `scaleX(${progress})` }} />
           </div>
         </div>
       ) : upload?.allowed ? (

@@ -5,6 +5,8 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
+import { writePreference } from "../../lib/preferences.ts";
+import { apiError, json as jsonResponse, renderRoutes, stubApi } from "../../test-utils.tsx";
 import { distanceLabel } from "./labels.ts";
 
 const ACCOUNT_ME: Me = {
@@ -155,6 +157,9 @@ describe("Trova un negozio vicino", () => {
     expect(rows[0]).toHaveTextContent("100 m");
     expect(rows[1]).toHaveTextContent("Conad · Alimentari · Corso Inventato 12");
     expect(rows[1]).toHaveTextContent("1,5 km");
+    // One short line for screen readers; the list itself is not a live region.
+    expect(screen.getByText("2 negozi trovati")).toHaveAttribute("role", "status");
+    expect(list.closest("[aria-live]")).toBeNull();
     expect(screen.getByRole("link", { name: "© OpenStreetMap contributors" })).toHaveAttribute("href", "https://www.openstreetmap.org/copyright");
     expect(screen.getByText(/non sono automatici/)).toBeInTheDocument();
 
@@ -229,5 +234,31 @@ describe("Trova un negozio vicino", () => {
     await user.click(await screen.findByRole("button", { name: "Usa la mia posizione" }, { timeout: 5000 }));
     expect(await screen.findByText("Nessun negozio entro 2 km")).toBeInTheDocument();
     expect(screen.getByText(/Prova a cercare più lontano/)).toBeInTheDocument();
+  });
+});
+
+describe("the chosen store on «Boh, negozio e prezzi»", () => {
+  function renderStores(store: () => Response | Promise<Response>) {
+    writePreference("salesContextId", CHOSEN.id);
+    stubApi({
+      "GET /meta": () => jsonResponse({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: true, name: "PocketID" } }),
+      "GET /me": () => jsonResponse(ACCOUNT_ME),
+      "GET /sales-contexts": () => jsonResponse({ items: [] }),
+      [`GET /sales-contexts/${CHOSEN.id}`]: store,
+    });
+    renderRoutes(routes, "/negozi");
+  }
+
+  it("is kept when it can't be loaded (offline in the shop), with a way to try again", async () => {
+    renderStores(() => Promise.reject(new TypeError("Failed to fetch")));
+    expect(await screen.findByText(/Non riusciamo a raggiungere il servizio/, {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Riprova" })).toBeInTheDocument();
+    expect(localStorage.getItem("bohfame.salesContextId")).toBe(CHOSEN.id);
+  });
+
+  it("is forgotten when it no longer exists", async () => {
+    renderStores(() => apiError(404, "NOT_FOUND", "Non trovato."));
+    await screen.findByRole("heading", { name: "Boh, negozio e prezzi" }, { timeout: 8000 });
+    await waitFor(() => expect(localStorage.getItem("bohfame.salesContextId")).toBeNull());
   });
 });

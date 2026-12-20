@@ -17,7 +17,9 @@
 
 .qtyRow {
   display: grid;
-  grid-template-columns: 1fr 120px;
+  /* «500» and «g»: two short fields, not a 1000 px box for three digits. */
+  grid-template-columns: minmax(0, 14rem) minmax(0, 8rem);
+  align-items: end;
   gap: var(--space-2);
 }
 
@@ -158,6 +160,19 @@
   padding-bottom: var(--space-4);
 }
 
+.productSearch {
+  /* forms.module.css .field grows along a row (flex-basis 220px); in this column it must not. */
+  flex: none;
+}
+
+.addProductCta,
+.priceForm,
+.productSearch {
+  /* A form of short fields: the reading width, not the whole page (the products
+     below keep their two columns). */
+  max-width: var(--page-reading);
+}
+
 .addProductCta {
   display: flex;
   flex-wrap: wrap;
@@ -242,7 +257,7 @@
 }
 
 .pill span {
-  min-height: 40px;
+  min-height: var(--tap);
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-4);

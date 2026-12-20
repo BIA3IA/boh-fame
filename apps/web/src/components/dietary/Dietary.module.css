@@ -9,6 +9,11 @@
   min-width: 0;
 }
 
+/* No browser padding: the legend lines up with the chips and the fields below. */
+.group > legend {
+  padding: 0;
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -52,13 +57,14 @@
 }
 
 .tagRemove {
+  display: inline-grid;
+  place-items: center;
   width: 32px;
   height: 32px;
   border-radius: 50%;
   border: 0;
   background: none;
   color: var(--text-muted);
-  font-size: 1.125rem;
   cursor: pointer;
 }
 

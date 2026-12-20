@@ -77,8 +77,8 @@
   .filters {
     display: flex;
     position: sticky;
-    top: var(--space-4);
-    max-height: calc(100vh - 2 * var(--space-4));
+    top: calc(var(--header-h) + var(--space-4));
+    max-height: calc(100vh - var(--header-h) - 2 * var(--space-4));
     overflow-y: auto;
   }
 
