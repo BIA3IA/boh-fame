@@ -226,10 +226,11 @@ function foodAllergens(catalog: ReadonlyMap<string, CatalogFood>, key: string | 
 
 /**
  * The line's allergens (§7.1): those of the foods read, their «may contain»,
- * and the allergen words of the original text. Words only add.
+ * and the allergen words of the original text, certain or traces. Words only add.
  */
 export function lineAllergens(catalog: ReadonlyMap<string, CatalogFood>, text: string, read: ReadResult): Set<Allergen> {
-  const out = new Set<Allergen>(allergensInName(text).contains);
+  const words = allergensInName(text);
+  const out = new Set<Allergen>([...words.contains, ...words.mayContain]);
   if (read.ask) return out; // proposed, not matched
   for (const it of read.items) for (const a of foodAllergens(catalog, it.food)) out.add(a);
   return out;
@@ -305,16 +306,23 @@ export function rates(t: Tally): { precision: number | null; autoRate: number | 
 
 const pct = (v: number | null) => (v === null ? "  —  " : `${(v * 100).toFixed(1).padStart(5)}%`);
 
+const HEAD = "tipo           righe  auto  precisione  senza-chiedere  domande  mancate  quantità  allergeni  zeri";
+
 /** A plain text table, one line per type and a total, for the test output. */
 export function formatScore(title: string, s: Score): string {
-  const head = "tipo           righe  auto  precisione  senza-chiedere  domande  mancate  quantità  allergeni  zeri";
-  const line = (name: string, t: Tally) => {
-    const r = rates(t);
-    return [
-      name.padEnd(14), String(t.rows).padStart(5), String(t.auto).padStart(5), pct(r.precision).padStart(11),
-      pct(r.autoRate).padStart(15), pct(r.askRate).padStart(8), String(t.missedAsks).padStart(8), pct(r.quantity).padStart(9),
-      String(t.allergenErrors).padStart(10), String(t.zeroErrors).padStart(5),
-    ].join(" ");
-  };
-  return [title, head, ...CORPUS_TYPES.filter((ty) => s.byType[ty]).map((ty) => line(ty, s.byType[ty]!)), line("totale", s.total)].join("\n");
+  return [title, HEAD, ...CORPUS_TYPES.filter((ty) => s.byType[ty]).map((ty) => formatTally(ty, s.byType[ty]!)), formatTally("totale", s.total)].join("\n");
+}
+
+/** Only the totals: how the held-out part is shown, so its rows never guide a rule (§9.1). */
+export function formatTotals(title: string, t: Tally): string {
+  return [title, HEAD, formatTally("totale", t)].join("\n");
+}
+
+function formatTally(name: string, t: Tally): string {
+  const r = rates(t);
+  return [
+    name.padEnd(14), String(t.rows).padStart(5), String(t.auto).padStart(5), pct(r.precision).padStart(11),
+    pct(r.autoRate).padStart(15), pct(r.askRate).padStart(8), String(t.missedAsks).padStart(8), pct(r.quantity).padStart(9),
+    String(t.allergenErrors).padStart(10), String(t.zeroErrors).padStart(5),
+  ].join(" ");
 }

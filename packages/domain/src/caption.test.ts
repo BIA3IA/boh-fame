@@ -109,7 +109,7 @@ Stendete, farcite e cuocete a 180° per 35 minuti.`);
       ["Per la frolla", "burro", "120", "g"],
       ["Per la frolla", "uova", "2", "piece"],
       ["Per la farcitura", "marmellata di albicocche", "300", "g"],
-      ["Per la farcitura", "scorza di limone", null, null],
+      ["Per la farcitura", "limone", null, null],
     ]);
   });
 

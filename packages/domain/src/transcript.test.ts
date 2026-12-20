@@ -85,7 +85,7 @@ describe("parseTranscript", () => {
       ["spaghetti", "exact", "180", "g"],
       ["zucchine medie", "exact", "2", "piece"],
       ["aglio", "exact", "1", "spicchio"],
-      ["la scorza di mezzo limone", "unspecified", null, null],
+      ["limone", "exact", "0.5", "piece"],
       ["parmigiano grattugiato", "exact", "40", "g"],
       ["olio extravergine", "unspecified", null, null],
       ["sale", "to_taste", null, null],
@@ -171,9 +171,10 @@ describe("mergeTranscript", () => {
   });
 
   it("uses the heard list when the caption has fewer than 2 ingredients, keeping the one it has", () => {
-    const m = mergeTranscript({ ...EMPTY, ingredients: lines("1 limone non trattato") }, heard);
+    // Not the lemon: «la scorza di mezzo limone» is heard, and since step 6 its name is «limone» (a part, §5.4).
+    const m = mergeTranscript({ ...EMPTY, ingredients: lines("1 mazzetto di menta") }, heard);
     expect(m.filled).toContain("ingredients");
-    expect(m.recipe.ingredients[0]!.rawText).toBe("1 limone non trattato");
+    expect(m.recipe.ingredients[0]!.rawText).toBe("1 mazzetto di menta");
     expect(m.recipe.ingredients).toHaveLength(9);
   });
 
