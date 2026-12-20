@@ -123,6 +123,12 @@ describe("CSRF and input validation (AC-49)", () => {
     expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
     expect(res.headers.get("x-frame-options")).toBe("DENY");
     expect(res.headers.get("referrer-policy")).toBe("same-origin");
+    // The barcode reader: WebAssembly may compile, JavaScript eval stays off; camera only here.
+    const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval'");
+    expect(csp).not.toMatch(/'unsafe-eval'|'unsafe-inline'/);
+    expect(csp).toContain("connect-src 'self'");
+    expect(res.headers.get("permissions-policy")).toBe("camera=(self)");
   });
 
   it("returns JSON 404 for unknown API routes", async () => {
