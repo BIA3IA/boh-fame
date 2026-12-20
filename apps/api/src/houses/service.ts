@@ -1,8 +1,10 @@
 import { HouseSettings, type HouseDetail, type HouseInvite, type HouseSummary } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
+import { zonedDate } from "@boh/domain";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Config } from "../config.ts";
+import { syncHouseTable } from "../calendar/table.ts";
 import { AppError } from "../http/errors.ts";
 import { validInvite } from "../sharing/invites.ts";
 import { houseAccess, implicitManagerId, type HouseAccess, type HouseMemberRow } from "./access.ts";
@@ -193,6 +195,8 @@ export async function endMembership(tx: Tx, houseId: string, member: HouseMember
   // Their recipes stop being shared with the house: calendar and lists keep the saved title with
   // «ricetta non più condivisa» (§6.2). The row stays `left`/`removed`, so the cascade alone wouldn't.
   await tx.delete(s.houseRecipeShares).where(eq(s.houseRecipeShares.sharedByMemberId, member.id));
+  // From the day after, they are no longer at the table: the open meals that follow it recount (calendario.md §6).
+  await syncHouseTable(tx, houseId, zonedDate(now));
 }
 
 export const bumpHouse = (tx: Tx, houseId: string) =>

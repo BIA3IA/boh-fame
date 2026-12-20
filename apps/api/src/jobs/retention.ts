@@ -1,5 +1,8 @@
+import { CALENDAR_LIMITS } from "@boh/contracts";
 import { type Database } from "@boh/db";
+import { zonedDate } from "@boh/domain";
 import { sql, type SQL } from "drizzle-orm";
+import { syncStaleTables } from "../calendar/table.ts";
 import type { Config } from "../config.ts";
 import type { Logger } from "../log.ts";
 import type { JobHandler } from "./worker.ts";
@@ -47,6 +50,8 @@ export const RETENTION = {
   deletedMealsDays: 1,
   /** Meals are kept 13 months after their date (calendario.md §11). */
   mealsMonths: 13,
+  /** A guest's needs go this many days after the meal; «Luca (ospite)» stays (condivisione.md §7.3). */
+  guestNeedsDays: CALENDAR_LIMITS.guestNeedsDays,
 } as const;
 
 export interface RetentionCounts {
@@ -65,6 +70,8 @@ export interface RetentionCounts {
   houseInvites: number;
   placeCache: number;
   meals: number;
+  guestNeeds: number;
+  tables: number;
 }
 
 type Cfg = Pick<Config, "SESSION_IDLE_DAYS" | "ACCOUNT_IDLE_DAYS">;
@@ -75,6 +82,20 @@ async function deleteInBatches(db: Database, table: string, where: SQL, batchSiz
   for (let i = 0; i < maxBatches; i++) {
     const rows = await db.execute(sql`
       delete from ${sql.identifier(table)}
+      where ctid in (select ctid from ${sql.identifier(table)} where ${where} limit ${batchSize})
+      returning 1`);
+    total += rows.length;
+    if (rows.length < batchSize) break;
+  }
+  return total;
+}
+
+/** Like deleteInBatches, for an update: `set` on the rows matching `where`, a batch at a time. */
+async function updateInBatches(db: Database, table: string, set: SQL, where: SQL, batchSize: number, maxBatches = 1_000): Promise<number> {
+  let total = 0;
+  for (let i = 0; i < maxBatches; i++) {
+    const rows = await db.execute(sql`
+      update ${sql.identifier(table)} set ${set}
       where ctid in (select ctid from ${sql.identifier(table)} where ${where} limit ${batchSize})
       returning 1`);
     total += rows.length;
@@ -188,7 +209,21 @@ export async function runRetention(db: Database, config: Cfg, now: Date, options
     batch,
   );
 
-  return { meals, guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, houses, houseInvites, placeCache, videoUploads };
+  // Guests' needs (condivisione.md §7.3, calendario.md A.7): 7 days after the meal's day in Rome,
+  // and at once when who wrote them deleted the account, since nobody sees them any more.
+  const guestNeeds = await updateInBatches(
+    db,
+    "meal_guests",
+    sql`needs = null, needs_cleared_at = ${at}::timestamptz`,
+    sql`needs is not null and (written_by_principal_id is null or exists (select 1 from meals m where m.id = meal_guests.meal_id
+      and m.date <= ((${at}::timestamptz at time zone 'Europe/Rome')::date - ${RETENTION.guestNeedsDays}::int)))`,
+    batch,
+  );
+  // Accounts deleted above took their member rows with them: the open meals of their houses that
+  // follow the table count again (calendario.md §3.3).
+  const tables = accounts > 0 ? await syncStaleTables(db, zonedDate(now)) : 0;
+
+  return { meals, guestNeeds, tables, guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, houses, houseInvites, placeCache, videoUploads };
 }
 
 export function retentionHandler(deps: { db: Database; config: Cfg & Pick<Config, "RETENTION_ENABLED">; now?: () => Date; log?: Logger }): JobHandler {

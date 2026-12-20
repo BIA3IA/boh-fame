@@ -155,6 +155,13 @@
       "when": 1797802110855,
       "tag": "0021_calendar-house",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797804443398,
+      "tag": "0022_meal-table",
+      "breakpoints": true
     }
   ]
 }

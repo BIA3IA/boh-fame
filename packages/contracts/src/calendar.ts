@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Allergen, ALLERGEN_KEYS, DietaryLimits } from "./dietary.ts";
 import { MemberRef } from "./houses.ts";
 import { Id, Timestamp } from "./primitives.ts";
 
@@ -6,8 +7,9 @@ import { Id, Timestamp } from "./primitives.ts";
  * The calendar (docs/algoritmi/calendario.md, appendice A.5). Step 1 is the personal
  * calendar: recipe and free meals, people, note, move, swap, copy, delete with «Annulla».
  * Step 2 adds the house calendars, their meals in «Mie», who put each meal and the recipes
- * no longer shared. Fields of the later steps (table, comments, cooked, lists, leftovers)
- * arrive with them.
+ * no longer shared. Step 3 adds «A tavola»: who is at the table, «Non ci sono», the guests
+ * and the warning «Qualcuno a tavola non può mangiarla». Fields of the later steps
+ * (comments, cooked, lists, leftovers) arrive with them.
  */
 
 /** The five places of a day, in this order (§3.2). */
@@ -40,6 +42,12 @@ export const CALENDAR_LIMITS = {
   housePollSeconds: 15,
   /** …and the personal one, only for someone in a house (it shows the house meals). */
   personalPollSeconds: 60,
+  /** Guests at the table of one meal (condivisione.md §7.3): like a house. */
+  guestsPerMeal: 6,
+  /** A guest's name, optional. */
+  guestName: 40,
+  /** A guest's needs are cleared this many days after the meal's day; «Luca (ospite)» stays. */
+  guestNeedsDays: 7,
   /** «Annulla» on the page lasts this long… */
   undoSeconds: 10,
   /** …and the server accepts the restore for this long, so a slow network doesn't lose it. */
@@ -95,7 +103,11 @@ export const MealCreate = z.discriminatedUnion("kind", [
     date: IsoDate,
     slot: MealSlot,
     recipeId: Id,
-    /** null: the recipe's own people when its yield is in people, otherwise 2. */
+    /**
+     * null: in a house calendar the people follow who is at the table (§3.3); in the personal
+     * one, the recipe's own people when its yield is in people, otherwise 2. A number is that
+     * number, by hand.
+     */
     servings: Servings.nullable().default(null),
     note: Note.default(null),
   }),
@@ -106,7 +118,9 @@ export type MealCreate = z.input<typeof MealCreate>;
 /**
  * PATCH /meals/:id. A new day or place puts the meal at the end of it unless `position`
  * says where; `position` alone reorders inside the place. `recipeId` only on a recipe
- * meal, `text` only on a free one. `followTable` comes with «A tavola» (step 3): until then 422.
+ * meal, `text` only on a free one. `servings` by hand detaches the people from the table;
+ * `followTable: true` («Segui chi è a tavola») attaches them again, only in a house calendar
+ * and not together with `servings`. A new day empties «Non ci sono» (§4.4).
  */
 export const MealUpdate = z
   .object({
@@ -120,7 +134,8 @@ export const MealUpdate = z
     text: FreeText.optional(),
     note: Note.optional(),
   })
-  .refine((v) => Object.keys(v).some((k) => k !== "expectedVersion"), "Niente da cambiare");
+  .refine((v) => Object.keys(v).some((k) => k !== "expectedVersion"), "Niente da cambiare")
+  .refine((v) => !(v.servings !== undefined && v.followTable === true), { message: "O le persone a mano, o chi è a tavola", path: ["followTable"] });
 export type MealUpdate = z.input<typeof MealUpdate>;
 
 export const MealRef = z.object({ id: Id, expectedVersion: z.int().nonnegative() });
@@ -132,6 +147,88 @@ export type MealSwap = z.infer<typeof MealSwap>;
 /** POST /meals/:id/copy (Idempotency-Key): the same meal in another day and place, at its end. */
 export const MealCopy = z.object({ date: IsoDate, slot: MealSlot });
 export type MealCopy = z.infer<typeof MealCopy>;
+
+/**
+ * What a guest can't eat (condivisione.md §7.3): only from the list of #24, the fourteen
+ * allergens and catalogue ingredients, never free text about someone's health.
+ */
+export const GuestNeeds = z.object({
+  allergens: z.array(Allergen),
+  avoidedIngredients: z.array(z.object({ id: Id, name: z.string() })),
+});
+export type GuestNeeds = z.infer<typeof GuestNeeds>;
+
+/** POST /meals/:id/guests (Idempotency-Key): a person without an account at the table of a house meal. */
+export const MealGuestCreate = z.object({
+  /** «Luca»; empty is no name, and the page says «Un ospite». */
+  name: z
+    .string()
+    .trim()
+    .max(CALENDAR_LIMITS.guestName, `Al massimo ${CALENDAR_LIMITS.guestName} caratteri`)
+    .nullable()
+    .default(null)
+    .transform((v) => (v ? v : null)),
+  allergens: z.array(Allergen).max(ALLERGEN_KEYS.length).default([]),
+  avoidedIngredientIds: z.array(Id).max(DietaryLimits.avoidedIngredients).default([]),
+});
+export type MealGuestCreate = z.input<typeof MealGuestCreate>;
+
+export const MealGuest = z.object({
+  id: Id,
+  name: z.string().nullable(),
+  /** Written by who reads: only they see the needs (condivisione.md §7.3). */
+  mine: z.boolean(),
+  /**
+   * The needs, to who wrote them only; null to everyone else, and to them too once cleared
+   * (7 days after the meal) or when there were none.
+   */
+  needs: GuestNeeds.nullable(),
+});
+export type MealGuest = z.infer<typeof MealGuest>;
+
+/** A member at a house table, by the name they use in the house. */
+export const TablePerson = z.object({
+  memberId: Id,
+  name: z.string(),
+  /** false: left or removed since, «(non è più in casa)» (§6). */
+  inHouse: z.boolean(),
+  /** The reader. */
+  me: z.boolean(),
+});
+export type TablePerson = z.infer<typeof TablePerson>;
+
+/**
+ * «A tavola» of a house meal (§6, condivisione.md §7.1): the members in the house that day,
+ * split into who is there and who said «Non ci sono», and the guests. Never anyone's
+ * allergies or foods: only the reader's own guests carry their needs.
+ */
+export const MealTable = z.object({
+  present: z.array(TablePerson),
+  absent: z.array(TablePerson),
+  guests: z.array(MealGuest),
+  /** Members present plus guests: the people of a meal that follows the table. */
+  size: z.int().nonnegative(),
+});
+export type MealTable = z.infer<typeof MealTable>;
+
+/** PUT /meals/:id/table/:memberId (`me` for oneself): a value, not a toggle; sending it twice changes nothing. */
+export const MealTablePut = z.object({ present: z.boolean() });
+export type MealTablePut = z.infer<typeof MealTablePut>;
+
+/**
+ * Someone at the table can't eat the recipe (§6), computed at every read, never saved.
+ * `you`: what the reader can't eat in it, their own detail («Contiene: arachidi»), when they
+ * are at the table. `yourGuests`: the reader's own guests who can't eat it. `someone`: a
+ * member or a guest written by someone else can't, and there are at least two such people
+ * at the table besides the reader, so the warning never points at one person
+ * (condivisione.md §7.1). Never who, never what.
+ */
+export const MealWarning = z.object({
+  you: z.array(z.string()).nullable(),
+  yourGuests: z.array(Id),
+  someone: z.boolean(),
+});
+export type MealWarning = z.infer<typeof MealWarning>;
 
 export const Meal = z.object({
   id: Id,
@@ -162,6 +259,10 @@ export const Meal = z.object({
   note: z.string().nullable(),
   /** Who put it, in a house calendar (condivisione.md §6.1); null in the personal one. */
   createdBy: MemberRef.nullable(),
+  /** «A tavola», for a house meal (in its calendar and in «Mie»); null for a personal one. */
+  table: MealTable.nullable(),
+  /** A recipe meal of a house that someone at the table can't eat; null when nothing to say. */
+  warning: MealWarning.nullable(),
   /** House meals shown in «Mie» are read-only there: they change in the house calendar (§3.1). */
   readOnly: z.boolean(),
   /** The house of a house meal, in its calendar and in «Mie»; null for a personal meal. */
@@ -191,7 +292,7 @@ export const CalendarDays = z.object({
       meals: z.array(Meal),
       /**
        * House calendars: how many members are at the table that day (in by then, not yet gone),
-       * where the people of a new meal start (§3.3). `null` in the personal calendar.
+       * the people of a new meal that follows the table (§3.3). `null` in the personal calendar.
        */
       tableSize: z.int().nonnegative().nullable(),
     }),

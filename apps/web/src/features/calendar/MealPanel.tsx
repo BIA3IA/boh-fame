@@ -14,21 +14,14 @@ import { useSearchContext } from "../../lib/context.ts";
 import { useDebounced } from "../../lib/hooks.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
-import { calendarKeys, dayLong, houseCalendarHref, peopleLabel, recipeSharesQuery, SLOT_IN_SENTENCE, SLOT_LABEL } from "./data.ts";
+import { calendarKeys, dayLong, houseCalendarHref, peopleLabel, recipeSharesQuery, SLOT_AT_HOUSE, SLOT_IN_SENTENCE, SLOT_LABEL, SLOT_OF_YOURS, weekdayOf } from "./data.ts";
+import { noticeOf, type PanelNotice } from "./notice.ts";
+import { TableSection, warningLines } from "./TableSection.tsx";
 import styles from "./calendar.module.css";
 
-export type PanelNotice = { tone: "success" | "error"; text: string };
+export { noticeOf, type PanelNotice } from "./notice.ts";
 
 const SLOT_OPTIONS = MEAL_SLOTS.map((s) => ({ value: s, label: SLOT_LABEL[s] }));
-
-export function noticeOf(err: unknown): PanelNotice {
-  if (err instanceof ApiError) {
-    if (err.code === "NETWORK") return { tone: "error", text: "Non salvato: sei senza rete. Riprova." };
-    if (err.code === "VERSION_CONFLICT") return { tone: "error", text: "Questo pasto è appena cambiato: lo abbiamo ricaricato, controlla e riprova." };
-    return { tone: "error", text: err.message };
-  }
-  return { tone: "error", text: "Non salvato. Riprova tra poco." };
-}
 
 /**
  * The panel of a meal or of an empty place: a sheet from the bottom on phones, a column
@@ -122,6 +115,7 @@ export function MealPanel({
   onChanged,
   onDeleted,
   onSwap,
+  ownInSlot = false,
 }: {
   meal: Meal;
   /** How many meals share its place, for «Prima» and «Dopo». */
@@ -134,6 +128,8 @@ export function MealPanel({
   onChanged: () => void;
   onDeleted: (meal: Meal) => void;
   onSwap: (meal: Meal) => void;
+  /** In «Mie», a house meal in a place where one has a meal of one's own too (§3.1). */
+  ownInSlot?: boolean;
 }) {
   const [servings, setServings] = useState(meal.servings ?? 2);
   const [text, setText] = useState(meal.kind === "free" ? meal.title : "");
@@ -144,13 +140,14 @@ export function MealPanel({
   const inWindow = meal.date >= window.from && meal.date <= window.to;
   const writable = inWindow && !meal.readOnly;
 
-  // The meal changed on the server (a move, a save, another tab): each field follows it, unless
-  // it holds an edit not saved yet, which stays.
+  // The meal changed on the server (a move, a save, another tab, or «Non ci sono», which changes
+  // the people without the version): each field follows it, unless it holds an edit not saved
+  // yet, which stays.
   const server = useRef({ version: meal.version, servings: meal.servings ?? 2, text: meal.kind === "free" ? meal.title : "", note: meal.note ?? "" });
   useEffect(() => {
     const before = server.current;
-    if (meal.version === before.version) return;
     const next = { version: meal.version, servings: meal.servings ?? 2, text: meal.kind === "free" ? meal.title : "", note: meal.note ?? "" };
+    if (next.version === before.version && next.servings === before.servings && next.text === before.text && next.note === before.note) return;
     server.current = next;
     setServings((v) => (v === before.servings ? next.servings : v));
     setText((v) => (v === before.text ? next.text : v));
@@ -166,6 +163,12 @@ export function MealPanel({
   const reorder = useMutation({
     mutationFn: (position: number) => api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, position } }),
     onSuccess: (_, position) => onNotice({ tone: "success", text: position < meal.position ? "Spostato prima." : "Spostato dopo." }),
+    onError: (err) => onNotice(noticeOf(err)),
+    onSettled: onChanged,
+  });
+  const follow = useMutation({
+    mutationFn: () => api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, followTable: true } }),
+    onSuccess: () => onNotice({ tone: "success", text: "Le persone seguono chi è a tavola." }),
     onError: (err) => onNotice(noticeOf(err)),
     onSettled: onChanged,
   });
@@ -190,9 +193,33 @@ export function MealPanel({
   };
 
   const title = `${SLOT_LABEL[meal.slot]}, ${dayLong(meal.date)}`;
+  const table = meal.table;
+  const warnings = warningLines(meal);
+  // §3.3: a house recipe meal follows the table, or says how many are at it when it doesn't.
+  const peopleNote =
+    table && meal.kind === "recipe" && meal.servings !== null
+      ? meal.followTable
+        ? table.size === 0
+          ? `Nessuno a tavola: restano ${peopleLabel(meal.servings)}.`
+          : "Le persone seguono chi è a tavola."
+        : table.size > 0 && table.size !== meal.servings
+          ? `${peopleLabel(meal.servings)}, a tavola siete in ${table.size}.`
+          : null
+      : null;
+  const canFollow = writable && table !== null && meal.kind === "recipe" && !meal.followTable;
   return (
     <Panel title={title} wide={wide} onClose={onClose}>
       <Notice notice={notice} />
+      {warnings.length ? (
+        <div className={styles.warningBox} role="note">
+          {warnings.map((w) => (
+            <p key={w} className={styles.warn}>
+              {w}
+            </p>
+          ))}
+          {writable ? <p className={f.hint}>Puoi togliere qualcuno da «A tavola» o cambiare ricetta.</p> : null}
+        </div>
+      ) : null}
       {meal.kind === "recipe" ? (
         <div className={styles.recipeLine}>
           <p className={styles.mealName}>{meal.title}</p>
@@ -212,7 +239,18 @@ export function MealPanel({
       {writable ? (
         <form className={styles.editForm} onSubmit={onSave} noValidate>
           {meal.kind === "recipe" ? (
-            <Stepper label="Persone" value={servings} min={CALENDAR_LIMITS.servingsMin} max={CALENDAR_LIMITS.servingsMax} onChange={setServings} unit={peopleLabel} />
+            <div className={styles.peopleField}>
+              <Stepper label="Persone" value={servings} min={CALENDAR_LIMITS.servingsMin} max={CALENDAR_LIMITS.servingsMax} onChange={setServings} unit={peopleLabel} />
+              {peopleNote ? <p className={f.hint}>{peopleNote}</p> : null}
+              {meal.followTable && servings !== meal.servings ? <p className={f.hint}>Salvando, restano {peopleLabel(servings)} anche se cambia chi è a tavola.</p> : null}
+              {canFollow ? (
+                <div className={styles.formActions}>
+                  <Button variant="secondary" onClick={() => follow.mutate()} disabled={follow.isPending}>
+                    Segui chi è a tavola
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           ) : (
             <div className={`${f.field} ${styles.shortField}`}>
               <label htmlFor={textId} className={f.label}>
@@ -238,6 +276,11 @@ export function MealPanel({
         <>
           {meal.servings !== null ? <p className="num">{peopleLabel(meal.servings)}</p> : null}
           {meal.note ? <p className={styles.noteText}>{meal.note}</p> : null}
+          {meal.readOnly && ownInSlot && meal.houseName ? (
+            <p className={styles.readOnlyLine}>
+              Hai anche {SLOT_OF_YOURS[meal.slot]} {weekdayOf(meal.date)}: ci sei {SLOT_AT_HOUSE[meal.slot]} di casa?
+            </p>
+          ) : null}
           {meal.readOnly && meal.houseId && meal.houseName ? (
             <p className={styles.readOnlyLine}>
               Pasto di {meal.houseName}: si cambia nel calendario della casa.{" "}
@@ -251,6 +294,7 @@ export function MealPanel({
         </>
       )}
       {meal.createdBy ? <p className={f.hint}>Messo da {authorLabel(meal.createdBy)}.</p> : null}
+      {table ? <TableSection meal={meal} writable={writable} onlyMe={meal.readOnly && inWindow} onNotice={onNotice} onChanged={onChanged} /> : null}
 
       {writable ? (
         <section className={styles.actions} aria-label="Sposta, riordina, scambia, copia, elimina">
@@ -358,6 +402,9 @@ export function AddPanel({
   const [picked, setPicked] = useState<Pick | null>(null);
   // In a house the people start from who is at the table that day (§3.3): the meal is everyone's.
   const [servings, setServings] = useState(house && tableSize ? tableSize : context.people);
+  // In a house the people follow who is at the table until they are changed by hand (§3.3).
+  const [servingsTouched, setServingsTouched] = useState(false);
+  const follows = house !== null && !!tableSize && !servingsTouched;
   const [text, setText] = useState("");
   const [notice, setNotice] = useState<PanelNotice | null>(null);
   const searchId = useId();
@@ -463,11 +510,26 @@ export function AddPanel({
             className={styles.editForm}
             onSubmit={(e) => {
               e.preventDefault();
-              add.mutate({ body: { kind: "recipe", recipeId: picked.id, servings }, ...(picked.needsShare ? { share: picked.id } : {}) });
+              add.mutate({ body: { kind: "recipe", recipeId: picked.id, servings: follows ? null : servings }, ...(picked.needsShare ? { share: picked.id } : {}) });
             }}
           >
             <p className={styles.mealName}>{picked.title}</p>
-            <Stepper label="Persone" value={servings} min={CALENDAR_LIMITS.servingsMin} max={CALENDAR_LIMITS.servingsMax} onChange={setServings} unit={peopleLabel} />
+            <Stepper
+              label="Persone"
+              value={servings}
+              min={CALENDAR_LIMITS.servingsMin}
+              max={CALENDAR_LIMITS.servingsMax}
+              onChange={(v) => {
+                setServings(v);
+                setServingsTouched(true);
+              }}
+              unit={peopleLabel}
+            />
+            {house && tableSize ? (
+              <p className={f.hint}>
+                {follows ? "Seguono chi è a tavola: se qualcuno dice «Non ci sono», scendono da sole." : "Restano queste, anche se cambia chi è a tavola."}
+              </p>
+            ) : null}
             {picked.needsShare && house ? (
               <p className={f.hint}>
                 È una tua ricetta privata: per metterla nel calendario di {house.name} la condividi con la casa. Chi è in casa potrà aprirla, non modificarla; la

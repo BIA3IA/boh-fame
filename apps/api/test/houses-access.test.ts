@@ -72,6 +72,8 @@ async function world() {
   const calendar = ((await clients.admin.req("GET", "/calendars")).json.items as CalendarSummary[]).find((x) => x.owner.kind === "house" && x.owner.houseId === house.id)!;
   const meal = (await clients.admin.req("POST", `/calendars/${calendar.id}/meals`, { kind: "free", date: tomorrow(), slot: "dinner", text: "pizza fuori" })).json as Meal;
   const other = (await clients.admin.req("POST", `/calendars/${calendar.id}/meals`, { kind: "free", date: tomorrow(), slot: "lunch", text: "da mamma" })).json as Meal;
+  // A guest at the table of the first meal (calendario.md §6).
+  const withGuest = (await clients.admin.req("POST", `/meals/${meal.id}/guests`, { name: "Luca" })).json as Meal;
   const shared = (await clients.admin.req("POST", "/recipes", privateRecipe("Panettone farcito"))).json as RecipeDetail;
   expect((await clients.admin.req("PUT", `/houses/${house.id}/recipe-shares/${shared.id}`)).status).toBe(200);
   return {
@@ -89,6 +91,7 @@ async function world() {
     calendarId: calendar.id,
     mealId: meal.id,
     otherMealId: other.id,
+    guestId: withGuest.table!.guests[0]!.id,
     sharedRecipeId: shared.id,
   };
 }
@@ -221,6 +224,10 @@ const CASES: Case[] = [
     admin: 200,
     member: 200,
   },
+  // «A tavola» (calendario.md §6, step 3): anyone in the house says «Non ci sono» for anyone, adds and takes off guests.
+  { method: "PUT", route: "/meals/:id/table/:memberId", path: (w) => `${M(w)}/table/${w.memberId}`, body: () => ({ present: false }), admin: 200, member: 200 },
+  { method: "POST", route: "/meals/:id/guests", path: (w) => `${M(w)}/guests`, body: () => ({ name: "Sara", allergens: ["glutine"] }), admin: 201, member: 201 },
+  { method: "DELETE", route: "/meals/:id/guests/:guestId", path: (w) => `${M(w)}/guests/${w.guestId}`, admin: 204, member: 204 },
   // Recipes shared with the house (condivisione.md §12): one's own only; taking one back is for who shared it or manages.
   { method: "GET", route: "/houses/:id/recipe-shares", path: (w) => `${H(w)}/recipe-shares`, admin: 200, member: 200 },
   {
