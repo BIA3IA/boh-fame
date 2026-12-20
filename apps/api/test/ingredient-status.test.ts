@@ -292,6 +292,37 @@ describe("pantry", () => {
     expect(n).toBe(0);
     expect((copy.json as PantryDetail).lots.map((l) => l.ingredient.name).sort()).toEqual(["zzattesa", "zzbersaglio", "zzbersaglio"]);
   });
+
+  it("«Finito» takes the ingredient the pantry shows, also for a lot left on the merged one", async () => {
+    const [lot] = await ctx.db.execute<{ id: string }>(sql`insert into pantry_lots (pantry_id, ingredient_id, quantity_state, quantity, unit)
+      values (${pantryId}, ${id["zz-unito"]}, 'known', 300, 'g') returning id`);
+    const shown = ((await owner.req("GET", `/pantries/${pantryId}`)).json as PantryDetail).lots.find((l) => l.id === lot!.id)!;
+    expect(shown.ingredient.id).toBe(id["zz-bersaglio"]);
+    const one = await owner.req("POST", `/pantries/${pantryId}/inventory-events`, {
+      operationId: "zz-finito-0001",
+      type: "finished",
+      adjustments: [{ ingredientId: shown.ingredient.id, lotId: lot!.id }],
+    });
+    expect(one.status).toBe(201);
+    const after = ((await owner.req("GET", `/pantries/${pantryId}`)).json as PantryDetail).lots.find((l) => l.id === lot!.id)!;
+    expect(after.quantityState).toBe("absent");
+    const all = await owner.req("POST", `/pantries/${pantryId}/inventory-events`, {
+      operationId: "zz-finito-0002",
+      type: "finished",
+      adjustments: [{ ingredientId: id["zz-bersaglio"] }],
+    });
+    expect(all.status).toBe(201);
+    const [{ n } = { n: -1 }] = await ctx.db.execute<{ n: number }>(sql`
+      select count(*)::int as n from pantry_lots p join ingredients i on i.id = p.ingredient_id
+      where p.pantry_id = ${pantryId} and coalesce(i.merged_into_id, i.id) = ${id["zz-bersaglio"]} and p.quantity_state <> 'absent'`);
+    expect(n).toBe(0);
+    const foreign = await owner.req("POST", `/pantries/${pantryId}/inventory-events`, {
+      operationId: "zz-finito-0003",
+      type: "finished",
+      adjustments: [{ ingredientId: id["zz-altrui"] }],
+    });
+    expect(foreign.status).toBe(404);
+  });
 });
 
 describe("products and prices", () => {
@@ -390,13 +421,13 @@ describe("seed", () => {
       expect(c!.ingredient).toBe(id["zz-bersaglio"]);
 
       const ing = join(dir, "ing.json");
-      writeFileSync(ing, JSON.stringify([{ key: "zz-privato", name: "nome dal seed", dimension: "mass", aliases: [] }]));
+      writeFileSync(ing, JSON.stringify([{ key: "zz-privato", name: "nome dal seed", dimension: "mass", department: "altro", aliases: [] }]));
       await expect(seedIngredients(ctx.db, ing)).rejects.toThrow(/privato/);
       const [p] = await ctx.db.execute<{ name: string }>(sql`select canonical_name as name from ingredients where id = ${id["zz-privato"]}`);
       expect(p!.name).toBe("zzprivato");
 
       // A merged key: its allergens join the target's (never one less), its aliases go to the target.
-      writeFileSync(ing, JSON.stringify([{ key: "zz-unito", name: "nome dal seed", dimension: "mass", aliases: ["zznuovo"], allergens: ["latte"], mayContain: ["soia"] }]));
+      writeFileSync(ing, JSON.stringify([{ key: "zz-unito", name: "nome dal seed", dimension: "mass", department: "latticini_uova", aliases: ["zznuovo"], allergens: ["latte"], mayContain: ["soia"] }]));
       await seedIngredients(ctx.db, ing);
       const [target] = await ctx.db.execute<{ allergens: string; may: string; name: string }>(sql`
         select allergens::text as allergens, may_contain::text as may, canonical_name as name from ingredients where id = ${id["zz-bersaglio"]}`);

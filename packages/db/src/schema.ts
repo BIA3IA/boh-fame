@@ -800,9 +800,16 @@ export const pantryLots = pgTable(
   ],
 );
 
-export const inventoryEventType = pgEnum("inventory_event_type", ["purchase", "consumption"]);
+/**
+ * Pantry facts (docs/algoritmi/frigo.md §4). Values are only ever added: a
+ * migration never uses a new value in its own SQL, only the code does (A.1).
+ */
+export const inventoryEventType = pgEnum("inventory_event_type", ["purchase", "consumption", "finished", "correction", "discarded"]);
 
-/** Immutable and idempotent: the operation id is unique for the pantry forever (spec §21.5, AC-34). */
+/**
+ * Append-only and idempotent: the operation id is unique for the pantry forever
+ * (spec §21.5, AC-34). Who and when are on every row; rows are never updated.
+ */
 export const inventoryEvents = pgTable(
   "inventory_events",
   {

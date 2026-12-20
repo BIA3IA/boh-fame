@@ -248,10 +248,107 @@
   font-size: 0.9375rem;
 }
 
+.lotText {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
 .lotActions {
   margin-left: auto;
   display: flex;
   gap: var(--space-2);
+}
+
+/* «Finito» and «Buttato»: words, the same height as the round edit button. */
+.lotButton {
+  padding: 0 var(--space-3);
+}
+
+.listHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* What the last tap did, in one line; empty takes no room. */
+.said {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.choiceGroup {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.choiceGroup > legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* A choice you can take back: melanzana when chosen (selection, docs/design.md rule 3). */
+.choice {
+  min-height: var(--tap);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease;
+}
+
+.choice:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+
+.choice:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.choice:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.choice:disabled {
+  cursor: not-allowed;
+  color: var(--text-muted);
+}
+
+.choice[aria-pressed="true"] {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+/* Short answers get short fields (docs/design.md). */
+.short {
+  width: 100%;
+  max-width: 360px;
+}
+
+.pushEnd {
+  margin-left: auto;
 }
 
 /* Pantry list (/dispense): a row per pantry, the whole row is the link. */

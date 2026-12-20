@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import {
   InventoryEventCreate,
+  type InventoryEventApply,
+  type LotLastEvent,
+  type LotStateSnapshot,
   MoveToHouse,
   PantryCreate,
   PantryLotCreate,
@@ -14,7 +17,7 @@ import {
 } from "@boh/contracts";
 import { effectiveIngredients, ingredientOrMergedInto, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
 import { D, fromBase, toBase, toDecimalString, zonedDate } from "@boh/domain";
-import { and, asc, eq, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
@@ -24,6 +27,7 @@ import { withIdempotency } from "../security/idempotency.ts";
 import { requireAccount } from "../security/session.ts";
 import { houseAccess, pantryVisible } from "../houses/access.ts";
 import { readerOf, type Reader } from "../houses/service.ts";
+import { houseNames } from "../lists/service.ts";
 
 type PantryRow = typeof s.pantries.$inferSelect;
 type LotRow = typeof s.pantryLots.$inferSelect;
@@ -53,7 +57,7 @@ export async function pantrySummaries(db: Database | Tx, principalId: string, wh
   return rows.map((p) => toSummary(p, reader));
 }
 
-function toLot(l: LotRow, ingredientName: string, today: string): PantryLot {
+function toLot(l: LotRow, ingredientName: string, today: string, lastEvent: LotLastEvent | null): PantryLot {
   return {
     id: l.id,
     ingredient: { id: l.ingredientId, name: ingredientName },
@@ -62,6 +66,7 @@ function toLot(l: LotRow, ingredientName: string, today: string): PantryLot {
     expiresOn: l.expiresOn,
     expired: l.expiresOn !== null && l.expiresOn < today,
     note: l.note,
+    lastEvent,
     version: l.version,
     createdAt: l.createdAt.toISOString(),
     updatedAt: l.updatedAt.toISOString(),
@@ -81,7 +86,62 @@ export async function loadPantryDetail(db: Database | Tx, principalId: string, i
     .where(eq(s.pantryLots.pantryId, id))
     .orderBy(asc(eff.canonicalName), asc(s.pantryLots.createdAt), asc(s.pantryLots.id));
   const today = zonedDate(now);
-  return { ...toSummary(pantry, await readerOf(db, principalId)), lots: rows.map((r) => toLot({ ...r.lot, ingredientId: r.ingredientId }, r.name, today)) };
+  const last = await lastLotEvents(db, pantry, principalId, rows.map((r) => r.lot));
+  return { ...toSummary(pantry, await readerOf(db, principalId)), lots: rows.map((r) => toLot({ ...r.lot, ingredientId: r.ingredientId }, r.name, today, last.get(r.lot.id) ?? null)) };
+}
+
+/** What a «Finito» or «Buttato» did to one lot, kept in the event's result (frigo.md §4.3). */
+interface TouchedLot {
+  lotId: string;
+  ingredientId: string;
+  before: LotStateSnapshot;
+  after: LotStateSnapshot;
+  /** The lot's version right after the event: the event is "the latest" only while it still matches. */
+  version: number;
+  /** Discarded only: the part thrown away (null when the whole lot of unknown quantity went). */
+  discarded?: Quantity | null;
+  partial?: boolean;
+  reason?: string | null;
+}
+interface StoredResult {
+  notSubtracted: InventoryEventResult["notSubtracted"];
+  lots?: TouchedLot[];
+}
+
+const RECENT_EVENTS = 200;
+
+/**
+ * The last «Finito» or «Buttato» of each lot, shown while the lot is still as
+ * the event left it (same version). Names come from the house, never from the
+ * account: only for a house pantry, and only the name used in that house.
+ * Only the newest RECENT_EVENTS are read: an older finished lot shows a plain «Finito».
+ */
+async function lastLotEvents(db: Database | Tx, pantry: PantryRow, principalId: string, lots: LotRow[]): Promise<Map<string, LotLastEvent>> {
+  const out = new Map<string, LotLastEvent>();
+  if (lots.length === 0) return out;
+  const version = new Map(lots.map((l) => [l.id, l.version]));
+  const events = await db
+    .select({ type: s.inventoryEvents.type, result: s.inventoryEvents.result, by: s.inventoryEvents.createdByPrincipalId, at: s.inventoryEvents.createdAt })
+    .from(s.inventoryEvents)
+    .where(and(eq(s.inventoryEvents.pantryId, pantry.id), inArray(s.inventoryEvents.type, ["finished", "discarded"])))
+    .orderBy(desc(s.inventoryEvents.createdAt), desc(s.inventoryEvents.id))
+    .limit(RECENT_EVENTS);
+  // Names come from the house, in any state: who left is still named (condivisione.md §6.2).
+  const names = pantry.houseId && events.some((e) => e.by !== principalId) ? await houseNames(db, pantry.houseId) : null;
+  for (const e of events) {
+    for (const t of (e.result as StoredResult).lots ?? []) {
+      if (out.has(t.lotId) || version.get(t.lotId) !== t.version) continue;
+      out.set(t.lotId, {
+        type: e.type as LotLastEvent["type"],
+        at: e.at.toISOString(),
+        byMe: e.by === principalId,
+        by: names && e.by !== principalId ? (names.get(e.by ?? "") ?? { name: null, inHouse: false }) : null,
+        reason: (t.reason as LotLastEvent["reason"]) ?? null,
+        quantity: t.partial && t.discarded ? t.discarded : null,
+      });
+    }
+  }
+  return out;
 }
 
 /** Lot changes are structural for quotes: the pantry version moves too (spec §21.4). */
@@ -105,19 +165,147 @@ function sameLotState(l: LotRow, body: { quantityState: string; quantity: Quanti
   );
 }
 
+const snapshot = (l: Pick<LotRow, "quantityState" | "quantity" | "unit">): LotStateSnapshot => ({
+  quantityState: l.quantityState,
+  quantity: l.quantity !== null && l.unit ? { value: dec(l.quantity), unit: l.unit } : null,
+});
+
+/** Same state and the same amount: 250 g and 0,25 kg are not a correction. */
+function sameSnapshot(a: LotStateSnapshot, b: LotStateSnapshot): boolean {
+  if (a.quantityState !== b.quantityState) return false;
+  if (a.quantity === null || b.quantity === null) return a.quantity === b.quantity;
+  const x = toBase(a.quantity);
+  const y = toBase(b.quantity);
+  return x.dimension === y.dimension && x.value.eq(y.value);
+}
+
+const hashOf = (type: string, adjustments: unknown) => createHash("sha256").update(JSON.stringify({ type, adjustments })).digest("hex");
+
 /**
- * Apply a confirmed purchase or consumption inside the caller's transaction
- * (spec §10.5, §21.5): the operation id is unique per pantry forever, so a
- * retry replays the first result instead of subtracting twice (AC-34).
+ * Write one event (append-only) inside the caller's transaction. The lot
+ * routes use it for corrections, with a server operation id (`lot:…`).
+ */
+async function insertEvent(
+  tx: Tx,
+  pantryId: string,
+  principalId: string,
+  e: { type: (typeof s.inventoryEventType.enumValues)[number]; operationId: string; adjustments: unknown; result: StoredResult | Record<string, unknown> },
+): Promise<string> {
+  // No ON CONFLICT: a duplicate id is a unique violation and rolls the whole change back,
+  // so an effect is never committed without its event.
+  const [row] = await tx
+    .insert(s.inventoryEvents)
+    .values({ pantryId, type: e.type, operationId: e.operationId, payloadHash: hashOf(e.type, e.adjustments), adjustments: e.adjustments, result: e.result, createdByPrincipalId: principalId })
+    .returning({ id: s.inventoryEvents.id });
+  return row!.id;
+}
+
+/** Lots of the pantry, by id; any other id (another pantry's, a deleted one) answers 404. */
+async function lotsOf(tx: Tx, pantryId: string, ids: string[]): Promise<Map<string, LotRow>> {
+  const rows = ids.length ? await tx.select().from(s.pantryLots).where(and(eq(s.pantryLots.pantryId, pantryId), inArray(s.pantryLots.id, ids))) : [];
+  if (rows.length !== new Set(ids).size) throw notFound();
+  return new Map(rows.map((l) => [l.id, l]));
+}
+
+const ABSENT = { quantityState: "absent", quantity: null, unit: null } as const;
+
+async function setLot(tx: Tx, lotId: string, values: { quantityState: LotRow["quantityState"]; quantity: string | null; unit: LotRow["unit"] }): Promise<number> {
+  const [row] = await tx
+    .update(s.pantryLots)
+    .set({ ...values, version: sql`${s.pantryLots.version} + 1`, updatedAt: sql`now()` })
+    .where(eq(s.pantryLots.id, lotId))
+    .returning({ version: s.pantryLots.version });
+  return row!.version;
+}
+
+/** «Finito» (frigo.md §4.3): the lot, or every lot of the ingredient, becomes absent. */
+async function applyFinished(
+  tx: Tx,
+  id: string,
+  principalId: string,
+  adjustments: Array<{ ingredientId: string; lotId?: string | undefined }>,
+): Promise<TouchedLot[]> {
+  const touched: TouchedLot[] = [];
+  // The ingredient id is the one the pantry shows: a merged one reads as its target, and its lots
+  // include those still stored on what was merged into it (alimenti.md §3.6).
+  const lotsById = await lotsOf(tx, id, adjustments.flatMap((a) => (a.lotId ? [a.lotId] : [])));
+  const effective = await loadEffectiveIngredients(tx, [...adjustments.map((a) => a.ingredientId), ...[...lotsById.values()].map((l) => l.ingredientId)], principalId);
+  for (const adj of adjustments) {
+    const ingredientId = effective.get(adj.ingredientId)?.id;
+    if (!ingredientId) throw notFound();
+    let lots: LotRow[];
+    if (adj.lotId) {
+      const lot = lotsById.get(adj.lotId)!;
+      if (effective.get(lot.ingredientId)?.id !== ingredientId) throw notFound();
+      lots = [lot];
+    } else {
+      lots = await tx.select().from(s.pantryLots).where(and(eq(s.pantryLots.pantryId, id), ingredientOrMergedInto(s.pantryLots.ingredientId, [ingredientId])));
+      if (lots.length === 0) throw notFound();
+    }
+    for (const l of lots) {
+      if (l.quantityState === "absent" || touched.some((t) => t.lotId === l.id)) continue;
+      const version = await setLot(tx, l.id, ABSENT);
+      touched.push({ lotId: l.id, ingredientId: l.ingredientId, before: snapshot(l), after: snapshot(ABSENT), version });
+    }
+  }
+  return touched;
+}
+
+/**
+ * «Buttato» (frigo.md §4.3, A.2): like a consumption of one precise lot, even an
+ * expired one; without a quantity, the whole lot. Never below zero: what was not
+ * there comes back as not subtracted. It is not a consumption for the rhythm.
+ */
+async function applyDiscarded(
+  tx: Tx,
+  id: string,
+  adjustments: Array<{ lotId: string; quantity: Quantity | null; reason: string | null }>,
+): Promise<{ touched: TouchedLot[]; notSubtracted: InventoryEventResult["notSubtracted"] }> {
+  const lots = await lotsOf(tx, id, adjustments.map((a) => a.lotId));
+  const touched: TouchedLot[] = [];
+  const notSubtracted: InventoryEventResult["notSubtracted"] = [];
+  for (const adj of adjustments) {
+    const l = lots.get(adj.lotId)!;
+    if (l.quantityState === "absent") continue; // already gone, e.g. two phones at once
+    const before = snapshot(l);
+    if (adj.quantity === null) {
+      const version = await setLot(tx, l.id, ABSENT);
+      touched.push({ lotId: l.id, ingredientId: l.ingredientId, before, after: snapshot(ABSENT), version, discarded: before.quantity, partial: false, reason: adj.reason });
+      continue;
+    }
+    if (l.quantityState !== "known" || !before.quantity) {
+      throw new AppError(422, "VALIDATION_FAILED", "Di questa scorta non sai quanto c'è: si butta tutta.", { fieldErrors: { quantity: ["Solo per le quantità note"] } });
+    }
+    const have = toBase(before.quantity);
+    const want = toBase(adj.quantity);
+    if (have.dimension !== want.dimension) {
+      throw new AppError(422, "VALIDATION_FAILED", "Questa unità non si confronta con quella della scorta.", { fieldErrors: { quantity: ["Unità diversa"] } });
+    }
+    const take = D.min(have.value, want.value);
+    const left = have.value.minus(take);
+    const after = left.lte(0) ? ABSENT : (() => { const q = fromBase({ dimension: have.dimension, value: left }); return { quantityState: "known" as const, quantity: q.value, unit: q.unit }; })();
+    const version = await setLot(tx, l.id, after);
+    const thrown = fromBase({ dimension: have.dimension, value: take });
+    touched.push({ lotId: l.id, ingredientId: l.ingredientId, before, after: snapshot(after), version, discarded: thrown, partial: left.gt(0), reason: adj.reason });
+    const rest = want.value.minus(take);
+    if (rest.gt(0)) notSubtracted.push({ ingredientId: l.ingredientId, quantity: { value: toDecimalString(rest), unit: fromBase({ dimension: want.dimension, value: rest }).unit } });
+  }
+  return { touched, notSubtracted };
+}
+
+/**
+ * Apply a fact the user confirmed inside the caller's transaction (spec §10.5,
+ * §21.5, frigo.md §4): the operation id is unique per pantry forever, so a
+ * retry replays the first result instead of applying it twice (AC-34).
  */
 export async function applyInventoryEvent(
   tx: Tx,
   principalId: string,
   id: string,
-  body: { operationId: string; type: "purchase" | "consumption"; adjustments: Array<{ ingredientId: string; quantity: Quantity }> },
+  body: InventoryEventApply,
 ): Promise<{ eventId: string; replayed: boolean; notSubtracted: InventoryEventResult["notSubtracted"] }> {
   await requireOwnedPantry(tx, principalId, id, true);
-  const payloadHash = createHash("sha256").update(JSON.stringify({ type: body.type, adjustments: body.adjustments })).digest("hex");
+  const payloadHash = hashOf(body.type, body.adjustments);
   const [existing] = await tx
     .select()
     .from(s.inventoryEvents)
@@ -126,18 +314,40 @@ export async function applyInventoryEvent(
     if (existing.payloadHash !== payloadHash) {
       throw new AppError(409, "IDEMPOTENCY_CONFLICT", "Questa operazione è già stata registrata con dati diversi.");
     }
-    return { eventId: existing.id, replayed: true, notSubtracted: (existing.result as { notSubtracted: InventoryEventResult["notSubtracted"] }).notSubtracted };
+    return { eventId: existing.id, replayed: true, notSubtracted: (existing.result as StoredResult).notSubtracted };
   }
 
+  let result: StoredResult;
+  if (body.type === "finished") {
+    result = { notSubtracted: [], lots: await applyFinished(tx, id, principalId, body.adjustments) };
+  } else if (body.type === "discarded") {
+    const { touched, notSubtracted } = await applyDiscarded(tx, id, body.adjustments);
+    result = { notSubtracted, lots: touched };
+  } else {
+    result = { notSubtracted: await applyQuantities(tx, id, principalId, body.type, body.adjustments) };
+  }
+  const eventId = await insertEvent(tx, id, principalId, { type: body.type, operationId: body.operationId, adjustments: body.adjustments, result });
+  await bumpPantry(tx, id);
+  return { eventId, replayed: false, notSubtracted: result.notSubtracted };
+}
+
+/** Purchase or consumption, as before step 1 of frigo.md: known lots only, never below zero. */
+async function applyQuantities(
+  tx: Tx,
+  id: string,
+  principalId: string,
+  type: "purchase" | "consumption",
+  adjustments: Array<{ ingredientId: string; quantity: Quantity }>,
+): Promise<InventoryEventResult["notSubtracted"]> {
   // Each adjustment is for the ingredient it reads as for the caller: a merged one is its target,
   // and its lots include those left on what was merged into it (alimenti.md §3.6). Someone
   // else's private ingredient is unknown here, as a missing one.
-  const effective = await loadEffectiveIngredients(tx, body.adjustments.map((a) => a.ingredientId), principalId);
-  if (body.adjustments.some((a) => !effective.has(a.ingredientId))) {
+  const effective = await loadEffectiveIngredients(tx, adjustments.map((a) => a.ingredientId), principalId);
+  if (adjustments.some((a) => !effective.has(a.ingredientId))) {
     throw new AppError(422, "VALIDATION_FAILED", "Ingrediente sconosciuto.", { fieldErrors: { adjustments: ["Ingrediente sconosciuto"] } });
   }
   const notSubtracted: InventoryEventResult["notSubtracted"] = [];
-  for (const adj of body.adjustments) {
+  for (const adj of adjustments) {
     const want = toBase(adj.quantity);
     const ingredientId = effective.get(adj.ingredientId)!.id;
     const lots = await tx
@@ -146,7 +356,7 @@ export async function applyInventoryEvent(
       .where(and(eq(s.pantryLots.pantryId, id), ingredientOrMergedInto(s.pantryLots.ingredientId, [ingredientId]), eq(s.pantryLots.quantityState, "known")))
       .orderBy(sql`${s.pantryLots.expiresOn} asc nulls last`, asc(s.pantryLots.createdAt), asc(s.pantryLots.id));
     const sameDim = lots.filter((l) => l.unit && toBase({ value: dec(l.quantity!), unit: l.unit }).dimension === want.dimension);
-    if (body.type === "purchase") {
+    if (type === "purchase") {
       const target = sameDim.find((l) => l.expiresOn === null);
       if (target) {
         const sum = toBase({ value: dec(target.quantity!), unit: target.unit! }).value.plus(want.value);
@@ -175,10 +385,7 @@ export async function applyInventoryEvent(
       rest = rest.minus(take);
       const left = have.minus(take);
       if (left.lte(0)) {
-        await tx
-          .update(s.pantryLots)
-          .set({ quantityState: "absent", quantity: null, unit: null, version: sql`${s.pantryLots.version} + 1`, updatedAt: sql`now()` })
-          .where(eq(s.pantryLots.id, l.id));
+        await setLot(tx, l.id, ABSENT);
       } else {
         const q = fromBase({ dimension: want.dimension, value: left });
         await tx
@@ -189,20 +396,7 @@ export async function applyInventoryEvent(
     }
     if (rest.gt(0)) notSubtracted.push({ ingredientId: adj.ingredientId, quantity: { value: toDecimalString(rest), unit: fromBase({ dimension: want.dimension, value: rest }).unit } });
   }
-  const [event] = await tx
-    .insert(s.inventoryEvents)
-    .values({
-      pantryId: id,
-      type: body.type,
-      operationId: body.operationId,
-      payloadHash,
-      adjustments: body.adjustments,
-      result: { notSubtracted },
-      createdByPrincipalId: principalId,
-    })
-    .returning({ id: s.inventoryEvents.id });
-  await bumpPantry(tx, id);
-  return { eventId: event!.id, replayed: false, notSubtracted };
+  return notSubtracted;
 }
 
 const nowOf = (c: { get: (k: "deps") => { now?: () => Date } }) => c.get("deps").now?.() ?? new Date();
@@ -350,17 +544,37 @@ export const pantryRoutes = new Hono<AppEnv>()
         // as its target (alimenti.md §3.4, §3.6).
         const ing = (await loadEffectiveIngredients(tx, [body.ingredientId], session.principalId)).get(body.ingredientId);
         if (!ing) throw new AppError(422, "VALIDATION_FAILED", "Ingrediente sconosciuto.", { fieldErrors: { ingredientId: ["Sconosciuto"] } });
-        const [{ n } = { n: 0 }] = await tx.select({ n: sql<number>`count(*)::int` }).from(s.pantryLots).where(eq(s.pantryLots.pantryId, id));
+        // Finished lots stay as history and do not count (frigo.md A.1).
+        const [{ n } = { n: 0 }] = await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(s.pantryLots)
+          .where(and(eq(s.pantryLots.pantryId, id), ne(s.pantryLots.quantityState, "absent")));
         if (n >= 300) throw new AppError(409, "LIMIT_REACHED", "Questa dispensa ha già 300 elementi.");
-        await tx.insert(s.pantryLots).values({
-          pantryId: id,
-          ingredientId: ing.id,
-          quantityState: body.quantityState,
-          quantity: body.quantity?.value ?? null,
-          unit: body.quantity?.unit ?? null,
-          expiresOn: body.expiresOn,
-          note: body.note,
-        });
+        // Finished lots are history, but not without end: a hard cap on every row.
+        const [{ all } = { all: 0 }] = await tx.select({ all: sql<number>`count(*)::int` }).from(s.pantryLots).where(eq(s.pantryLots.pantryId, id));
+        if (all >= 2000) throw new AppError(409, "LIMIT_REACHED", "Questa dispensa ha troppi elementi finiti: togline qualcuno dai Finiti.");
+        const [lot] = await tx
+          .insert(s.pantryLots)
+          .values({
+            pantryId: id,
+            ingredientId: ing.id,
+            quantityState: body.quantityState,
+            quantity: body.quantity?.value ?? null,
+            unit: body.quantity?.unit ?? null,
+            expiresOn: body.expiresOn,
+            note: body.note,
+          })
+          .returning();
+        // A lot added by hand with a known quantity is a purchase; otherwise a correction from nothing (frigo.md A.2).
+        const after = snapshot(lot!);
+        await insertEvent(
+          tx,
+          id,
+          session.principalId,
+          after.quantity
+            ? { type: "purchase", operationId: `lot:${lot!.id}:add`, adjustments: [{ ingredientId: lot!.ingredientId, lotId: lot!.id, quantity: after.quantity, expiresOn: lot!.expiresOn }], result: { notSubtracted: [] } }
+            : { type: "correction", operationId: `lot:${lot!.id}:add`, adjustments: [{ lotId: lot!.id, ingredientId: lot!.ingredientId, before: null, after }], result: {} },
+        );
         await bumpPantry(tx, id);
       });
       return { status: 201, body: (await loadPantryDetail(db, session.principalId, id, nowOf(c)))! };
@@ -382,7 +596,7 @@ export const pantryRoutes = new Hono<AppEnv>()
         if (sameLotState(lot, body)) return;
         throw versionConflict(lot.version);
       }
-      await tx
+      const [updated] = await tx
         .update(s.pantryLots)
         .set({
           quantityState: body.quantityState,
@@ -393,7 +607,20 @@ export const pantryRoutes = new Hono<AppEnv>()
           version: sql`${s.pantryLots.version} + 1`,
           updatedAt: sql`now()`,
         })
-        .where(and(eq(s.pantryLots.id, lotId), eq(s.pantryLots.version, body.expectedVersion)));
+        .where(and(eq(s.pantryLots.id, lotId), eq(s.pantryLots.version, body.expectedVersion)))
+        .returning();
+      if (!updated) throw versionConflict(lot.version);
+      // A new quantity or state is a correction, a fact with before and after; date and note alone are not (frigo.md §4.3).
+      const before = snapshot(lot);
+      const after = snapshot(updated);
+      if (!sameSnapshot(before, after)) {
+        await insertEvent(tx, id, session.principalId, {
+          type: "correction",
+          operationId: `lot:${lotId}:v${lot.version}`,
+          adjustments: [{ lotId, ingredientId: lot.ingredientId, before, after }],
+          result: {},
+        });
+      }
       await bumpPantry(tx, id);
     });
     return c.json((await loadPantryDetail(db, session.principalId, id, nowOf(c)))!);
@@ -411,14 +638,22 @@ export const pantryRoutes = new Hono<AppEnv>()
       if (!lot) throw notFound();
       if (expected !== undefined && lot.version !== Number(expected)) throw versionConflict(lot.version);
       await tx.delete(s.pantryLots).where(eq(s.pantryLots.id, lotId));
+      // The lot goes, the fact stays (frigo.md §4.3).
+      await insertEvent(tx, id, session.principalId, {
+        type: "correction",
+        operationId: `lot:${lotId}:delete`,
+        adjustments: [{ lotId, ingredientId: lot.ingredientId, before: snapshot(lot), after: null }],
+        result: {},
+      });
       await bumpPantry(tx, id);
     });
     return c.body(null, 204);
   })
   /**
-   * Confirmed purchase or consumption (spec §10.5). One transaction per
-   * pantry, serialized; the operation id is stored with the effect, so a retry
-   * after a timeout never applies it twice (AC-34).
+   * A confirmed fact (spec §10.5, frigo.md §4): purchase, consumption, «Finito»
+   * or «Buttato». One transaction per pantry, serialized; the operation id is
+   * stored with the effect, so a retry after a timeout never applies it twice
+   * (AC-34). Every member of a house acts on its pantries (condivisione.md §6.1).
    */
   .post("/pantries/:id/inventory-events", async (c) => {
     const session = requireAccount(c);
