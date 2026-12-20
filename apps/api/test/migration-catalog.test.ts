@@ -70,7 +70,9 @@ beforeAll(async () => {
   cpSync(MIGRATIONS_FOLDER, prevFolder, { recursive: true });
   const prevJournalPath = join(prevFolder, "meta", "_journal.json");
   const prevJournal = JSON.parse(readFileSync(prevJournalPath, "utf8")) as { entries: Array<{ tag: string }> };
-  prevJournal.entries = prevJournal.entries.filter((e) => !e.tag.endsWith("_catalog-400"));
+  // Cut at step 7 and drop everything after it too: the migrator skips a migration older than the last applied one.
+  const step7 = prevJournal.entries.findIndex((e) => e.tag.endsWith("_catalog-400"));
+  prevJournal.entries = prevJournal.entries.slice(0, step7);
   writeFileSync(prevJournalPath, JSON.stringify(prevJournal));
   await runMigrations(url, prevFolder);
 });
