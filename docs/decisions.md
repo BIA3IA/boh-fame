@@ -3174,3 +3174,58 @@ Il punto di partenza, il lettore e l'abbinamento di oggi:
   frazioni), «un uovo e mezzo», i filetti (unità non ancora letta), «1 noce di cocco» e «2 dadi di
   carne» (l'unità al posto dell'alimento), i pesi dopo il nome («1 confezione di mozzarella da
   125 g») e gli attrezzi con un numero («1 teglia da 24 cm», che non è un ingrediente).
+
+## Il calendario: più giorni, la casa e i commenti (20/12/2026, issue #29)
+
+Progetto dell'issue #29, prima del codice: [`algoritmi/calendario.md`](algoritmi/calendario.md).
+Riprende il punto 1 di #4 ed è un anticipo di R2, «Collaborazione persistente tra account» (spec §3,
+§17.1), come le case. Non decide di nuovo quello che hanno già deciso `condivisione.md` (calendario
+personale e di casa, chi lo cambia, «A tavola», ospiti, versioni, «Annulla», inviti della casa),
+`consigli.md`, `spesa.md` e `frigo.md`: li cita.
+
+Le 27 domande aperte (§17 del documento) le ha decise l'agente il 20/12/2026; ognuna porta la formula
+«**deciso su delega della proprietaria, 20/12/2026, si può cambiare**». In breve:
+
+- cinque posti al giorno (colazione, pranzo, merenda, cena, dolce), fino a tre voci per posto; pranzo
+  e cena sempre visibili, gli altri quando servono;
+- il dolce è un posto a sé, e il motore ci propone solo dolci;
+- il calendario chiede un account e nasce da solo; nel personale si vedono, in sola lettura, i pasti
+  di casa in cui si è a tavola;
+- una voce è una ricetta (che segue l'ultima versione finché non è cucinata), una voce libera o gli
+  avanzi di un altro pasto; ogni voce ha una nota di 200 caratteri;
+- in casa le persone di un pasto seguono chi è a tavola, finché non si cambiano a mano;
+- «Riempi i giorni vuoti» propone e non salva finché non si conferma; di default pranzo e cena; salta
+  i posti riempiti nel frattempo; le scadenze contano dal giorno del pasto e spingono un pasto solo;
+- tempo massimo nei giorni feriali: impostazione facoltativa del calendario, spenta;
+- avanzi: un pasto «Avanzi di…» entro 7 giorni, le cui persone si sommano al pasto d'origine nella
+  spesa e in «Ho cucinato»;
+- «Non ci sono» con un tocco su ogni pasto di casa, al posto del commento più comune; niente reazioni;
+- commenti solo sui pasti del calendario di casa, tra membri attivi, niente sulle stanze; 1–500
+  caratteri di testo semplice senza link cliccabili, 50 per pasto, 20 ogni 10 minuti per persona,
+  fino a 7 giorni dopo il pasto;
+- un commento lo modifica solo l'autore (con «modificato»), lo elimina l'autore, lo toglie chi gestisce
+  la casa lasciando «Commento tolto da…»; i commenti seguono il pasto, con una riga quando si sposta o
+  cambia ricetta, e spariscono con lui;
+- chi esce dalla casa lascia i suoi commenti con «(non è più in casa)»; chi cancella l'account li
+  cancella (i pasti invece restano alla casa senza nome, come in `condivisione.md`, decisione 8);
+- commenti nuovi: un contatore sul pasto, in cima al calendario e nella pagina Casa; nessuna notifica
+  e nessun «letto da»;
+- la lista nasce per il padrone del calendario; un pasto già in un'altra lista aperta resta fuori di
+  default; se il calendario cambia, la lista lo dice e propone il ricalcolo di `spesa.md` §8, senza
+  cambiare da sola;
+- «Ho cucinato» prende l'identità del pasto anche nel calendario personale, si segna fino al giorno
+  dopo, e «Segna come non cucinato» non restituisce la dispensa; per 7 giorni «L'hai cucinato?», con
+  «No» che segna il pasto saltato;
+- polling ogni 15 s per il calendario di casa, ogni 60 s per il personale solo se si è in una casa;
+  niente coda senza rete per il calendario;
+- limiti: si scrive da 14 giorni fa a 180 avanti, si leggono 42 giorni per richiesta, «Riempi» e la
+  spesa fino a 14 giorni, pasti e commenti tenuti 13 mesi;
+- il calendario sta nella sezione Cucina («Boh, calendario»); la barra in basso del telefono non cambia.
+
+**Scostamento dalla spec**: la spec §3.2 esclude «chat tra utenti». I commenti sui pasti li ha chiesti
+la proprietaria (20/12/2026) e restano stretti: attaccati a un pasto, solo tra persone con account
+nella stessa casa, senza tempo reale, senza notifiche, senza conversazioni fuori da un pasto
+(`calendario.md` §7.7).
+
+Ogni passo dell'implementazione (`calendario.md` §14) aggiunge qui la sua voce, con gli scostamenti
+dal documento.
