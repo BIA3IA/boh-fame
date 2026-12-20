@@ -24,6 +24,7 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | R2 · Case | Case condivise (#43, `docs/algoritmi/condivisione.md`): membri, inviti, dispense e liste di casa | **Fatto** (senza calendario): modello, API e interfaccia (pagina Casa, inviti, «Mie · Casa …», lista di casa con spunte e coda senza rete); il calendario è #29 |
 | R2 · Codice a barre | Leggere i codici a barre (#42, `docs/algoritmi/codice-a-barre.md`) | **Passo 1 e lettore del passo 5, di 8**: `parseBarcode`; in dispensa «Aggiungi con il codice» legge il codice dalla fotocamera (lettore del browser o libreria WebAssembly dal nostro sito) o scritto a mano, e lo controlla. Dal codice al prodotto e all'alimento (passi 2–4), lotto con codice, spunta in lista e accensione: da fare |
 | R2 · Frigo | Il frigo che si svuota (#41, `docs/algoritmi/frigo.md`) | **Passo 1 di 7**: «Finito», «Buttato» e la correzione come fatti registrati, con i tocchi sul lotto (#33). Dal passo 2 («Aggiungi gli acquisti alla dispensa») in poi, da fare |
+| R2 · Calendario | Calendario personale e di casa, «Riempi i giorni vuoti», commenti, spesa della settimana (#29, `docs/algoritmi/calendario.md`) | **Progetto** scritto; codice da fare (10 passi, §14 del documento) |
 
 Cosa funziona oggi (M0–M6):
 
