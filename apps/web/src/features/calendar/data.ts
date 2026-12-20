@@ -1,0 +1,97 @@
+import type { CalendarDays, CalendarList, Meal, MealSlot } from "@boh/contracts";
+import { ALWAYS_SHOWN_SLOTS, MEAL_SLOTS } from "@boh/contracts";
+import { addDays, weekdayIndex } from "@boh/domain";
+import { queryOptions } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
+import { api } from "../../lib/api.ts";
+
+/** The personal calendar's data on the page (docs/algoritmi/calendario.md §13). */
+
+export const calendarKeys = {
+  all: ["calendars"] as const,
+  list: ["calendars", "list"] as const,
+  days: (id: string, from: string, to: string) => ["calendars", "days", id, from, to] as const,
+  daysOf: (id: string) => ["calendars", "days", id] as const,
+};
+
+export const calendarsQuery = queryOptions({
+  queryKey: calendarKeys.list,
+  queryFn: ({ signal }) => api<CalendarList>("/calendars", { signal }),
+});
+
+export const daysQuery = (id: string, from: string, to: string) =>
+  queryOptions({
+    queryKey: calendarKeys.days(id, from, to),
+    queryFn: ({ signal }) => api<CalendarDays>(`/calendars/${id}/days?from=${from}&to=${to}`, { signal }),
+    // The previous week stays on screen while the next one loads: the page doesn't jump.
+    placeholderData: (previous) => previous,
+  });
+
+export const SLOT_LABEL: Record<MealSlot, string> = {
+  breakfast: "Colazione",
+  lunch: "Pranzo",
+  snack: "Merenda",
+  dinner: "Cena",
+  dessert: "Dolce",
+};
+
+/** «a cena», «a colazione», «per il dolce»: the place inside a sentence. */
+export const SLOT_IN_SENTENCE: Record<MealSlot, string> = {
+  breakfast: "a colazione",
+  lunch: "a pranzo",
+  snack: "a merenda",
+  dinner: "a cena",
+  dessert: "per il dolce",
+};
+
+const WEEKDAYS = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"];
+const WEEKDAYS_SHORT = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
+const MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+
+const parts = (iso: string) => ({ day: Number(iso.slice(8, 10)), month: Number(iso.slice(5, 7)) - 1, year: Number(iso.slice(0, 4)) });
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** «Lunedì 21» */
+export const dayTitle = (iso: string) => `${cap(WEEKDAYS[weekdayIndex(iso)]!)} ${parts(iso).day}`;
+/** «lunedì 21 dicembre» */
+export const dayLong = (iso: string) => `${WEEKDAYS[weekdayIndex(iso)]} ${parts(iso).day} ${MONTHS[parts(iso).month]}`;
+/** «lun» and «21», for the strip of days and the grid's header. */
+export const dayShort = (iso: string) => ({ weekday: WEEKDAYS_SHORT[weekdayIndex(iso)]!, day: String(parts(iso).day) });
+
+/** «21–27 dicembre», «28 dicembre – 3 gennaio», «29 dicembre 2026 – 4 gennaio 2027». */
+export function weekLabel(monday: string): string {
+  const sunday = addDays(monday, 6);
+  const a = parts(monday);
+  const b = parts(sunday);
+  if (a.year !== b.year) return `${a.day} ${MONTHS[a.month]} ${a.year} – ${b.day} ${MONTHS[b.month]} ${b.year}`;
+  if (a.month !== b.month) return `${a.day} ${MONTHS[a.month]} – ${b.day} ${MONTHS[b.month]}`;
+  return `${a.day}–${b.day} ${MONTHS[a.month]}`;
+}
+
+export const peopleLabel = (n: number) => (n === 1 ? "1 persona" : `${n} persone`);
+
+/**
+ * The places shown in a week: lunch and dinner always, the pinned ones, any optional place
+ * with something in it this week, and all of them once «Altri posti» is open (§3.2).
+ */
+export function visibleSlots(days: CalendarDays["days"], pinned: readonly MealSlot[], allOpen: boolean): MealSlot[] {
+  if (allOpen) return [...MEAL_SLOTS];
+  const used = new Set<MealSlot>([...ALWAYS_SHOWN_SLOTS, ...pinned]);
+  for (const d of days) for (const m of d.meals) used.add(m.slot);
+  return MEAL_SLOTS.filter((s) => used.has(s));
+}
+
+export const mealsIn = (meals: readonly Meal[], slot: MealSlot) => meals.filter((m) => m.slot === slot);
+
+/** True on screens wide enough for the week grid (desktop, §13.3). */
+export function useWideScreen(query = "(min-width: 1024px)"): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const mql = typeof window !== "undefined" ? window.matchMedia?.(query) : undefined;
+      mql?.addEventListener("change", onChange);
+      return () => mql?.removeEventListener("change", onChange);
+    },
+    () => (typeof window !== "undefined" ? !!window.matchMedia?.(query).matches : false),
+    () => false,
+  );
+}

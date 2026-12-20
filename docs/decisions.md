@@ -2851,8 +2851,6 @@ documento lasciava aperto è **deciso su delega della proprietaria, 19/12/2026, 
 - **Da provare su Drago Bianco**: build, e2e (`tests/e2e/import.spec.ts`, tre prove nuove con pagine
   sintetiche del server di prova) e gli screenshot telefono e desktop, scuro e chiaro, di
   `/importa` con una riga «solo titolo», di «Da completare» e del modulo da un segnalibro.
-||||||| 6a20922
-||||||| 2928d6e
 
 
 
@@ -2917,7 +2915,6 @@ toglieva il fuoco al controllo appena premuto. Le scelte:
   ingredienti annunciano una riga corta («3 proposte», «2 negozi trovati», «24 ricette», «8 righe
   lette, 2 da controllare»), non tutta la lista a ogni cambio. Nel catalogo il numero è quello
   delle ricette caricate («24 ricette, e ce ne sono altre»): l'API non dice il totale.
-||||||| 6a20922
 ## Catalogo, passo 3: i reparti nel seed (19/12/2026, issue #38)
 
 Il passo 3 del §10 di `docs/algoritmi/alimenti.md`: ogni alimento di
@@ -3024,8 +3021,6 @@ l'impaginazione migliorata dove è ancora debole».
   stanze): stanno sulla stessa linea dei campi sotto.
 - Il segnaposto della ricerca nel catalogo è «Cerca: carbonara, ceci…»: quello lungo si tagliava
   a 390 px.
-||||||| 2928d6e
-||||||| b8d3fb1
 
 
 
@@ -3078,7 +3073,6 @@ correzione registrata, e i tocchi sulla dispensa. Dove il codice si scosta dal d
   buttata nel risultato, così il passo 5 non li confonderà con un consumo.
 
 *Deciso su delega della proprietaria, 19/12/2026, si può cambiare.*
-||||||| 6a20922
 ## Catalogo, passo 5: il corpus (19/12/2026, issue #38)
 
 Il passo 5 del §10 di `docs/algoritmi/alimenti.md`: il corpus del §9.1, scritto **prima**
@@ -3183,9 +3177,6 @@ Il punto di partenza, il lettore e l'abbinamento di oggi:
   frazioni), «un uovo e mezzo», i filetti (unità non ancora letta), «1 noce di cocco» e «2 dadi di
   carne» (l'unità al posto dell'alimento), i pesi dopo il nome («1 confezione di mozzarella da
   125 g») e gli attrezzi con un numero («1 teglia da 24 cm», che non è un ingrediente).
-||||||| 2928d6e
-||||||| b8d3fb1
-||||||| 65edade
 
 
 
@@ -3324,4 +3315,259 @@ Prima e dopo (prima: l'abbinamento di oggi, «Catalogo, passo 5»):
 | Sviluppo, dopo | 294 | 97,6% (203 su 208) | 78,7% | 6,5% | 0 | 99,7% | 0 | 0 |
 | Tenute da parte, prima | 110 | 100% (59 su 59) | 60,2% | 0% | 0 | 90,9% | 8 | 0 |
 | Tenute da parte, dopo | 110 | 100% (73 su 73) | 74,5% | 6,4% | 0 | 99,1% | 1 | 0 |
-||||||| ae35924
+
+## Il calendario: più giorni, la casa e i commenti (20/12/2026, issue #29)
+
+Progetto dell'issue #29, prima del codice: [`algoritmi/calendario.md`](algoritmi/calendario.md).
+Riprende il punto 1 di #4 ed è un anticipo di R2, «Collaborazione persistente tra account» (spec §3,
+§17.1), come le case. Non decide di nuovo quello che hanno già deciso `condivisione.md` (calendario
+personale e di casa, chi lo cambia, «A tavola», ospiti, versioni, «Annulla», inviti della casa),
+`consigli.md`, `spesa.md` e `frigo.md`: li cita.
+
+Le 29 domande aperte (§17 del documento) le ha decise l'agente il 20/12/2026; ognuna porta la formula
+«**deciso su delega della proprietaria, 20/12/2026, si può cambiare**». In breve:
+
+- cinque posti al giorno (colazione, pranzo, merenda, cena, dolce), fino a tre voci per posto; pranzo
+  e cena sempre visibili, gli altri quando servono;
+- il dolce è un posto a sé, e il motore ci propone solo dolci con il fattore del pasto ×1 (un'aggiunta
+  alla tabella di `consigli.md` §5.4, scritta anche lì);
+- il calendario chiede un account e nasce con l'account o con la casa; nel personale si vedono, in sola
+  lettura, i pasti di casa in cui si è a tavola;
+- una voce è una ricetta (che segue l'ultima versione finché non è cucinata), una voce libera o gli
+  avanzi di un altro pasto; ogni voce ha una nota di 200 caratteri;
+- in casa le persone di un pasto seguono chi è a tavola, finché non si cambiano a mano; un pasto chiuso
+  (passato, cucinato o saltato) non cambia più; spostare un pasto in un altro giorno azzera le assenze;
+- «Riempi i giorni vuoti» propone e non salva finché non si conferma; di default pranzo e cena; salta
+  i posti riempiti nel frattempo; le scadenze contano dal giorno del pasto e spingono un pasto solo;
+- tempo massimo nei giorni feriali: impostazione facoltativa del calendario, spenta;
+- avanzi: un pasto «Avanzi di…» entro 7 giorni, le cui persone si sommano al pasto d'origine nella
+  spesa e in «Ho cucinato»;
+- «Non ci sono» con un tocco su ogni pasto di casa, al posto del commento più comune; niente reazioni;
+- commenti solo sui pasti del calendario di casa, tra membri attivi, niente sulle stanze; 1–500
+  caratteri di testo semplice senza link cliccabili, 50 per pasto, 20 ogni 10 minuti per persona,
+  fino a 7 giorni dopo il pasto;
+- un commento lo modifica solo l'autore (con «modificato»), lo elimina l'autore, lo toglie chi gestisce
+  la casa lasciando «Commento tolto da…»; i commenti seguono il pasto, con una riga quando si sposta o
+  cambia ricetta, e spariscono con lui;
+- chi esce dalla casa lascia i suoi commenti con «(non è più in casa)»; chi cancella l'account li
+  cancella. **È un'eccezione alla decisione 8 di `condivisione.md`** (quello che si scrive in casa
+  resta alla casa senza nome), solo per i commenti: i pasti restano come prima. `condivisione.md` §6.4,
+  §12 e §14 la riportano;
+- commenti nuovi: un contatore sul pasto, in cima al calendario e nella pagina Casa; nessuna notifica
+  e nessun «letto da»;
+- la lista nasce per il padrone del calendario; un pasto già in un'altra lista aperta resta fuori di
+  default; se il calendario cambia, la lista lo dice e propone il ricalcolo di `spesa.md` §8, senza
+  cambiare da sola; le liste di casa non prenotano la dispensa per i pasti personali dei membri, perché
+  la lista rivelerebbe il calendario personale di qualcuno;
+- «Ho cucinato» prende l'identità del pasto anche nel calendario personale (con un contatore delle
+  cotture, così cucinare di nuovo dopo «Segna come non cucinato» funziona), si segna fino al giorno
+  dopo, e «Segna come non cucinato» non restituisce la dispensa; per 7 giorni «L'hai cucinato?», con
+  «No» che segna il pasto saltato;
+- polling ogni 15 s per il calendario di casa, ogni 60 s per il personale solo se si è in una casa;
+  niente coda senza rete per il calendario;
+- limiti: si scrive da 14 giorni fa a 180 avanti, si leggono 42 giorni per richiesta, «Riempi» e la
+  spesa fino a 14 giorni, 6 ospiti per pasto, pasti e commenti tenuti 13 mesi;
+- il calendario sta nella sezione Cucina («Boh, calendario»); la barra in basso del telefono non cambia.
+
+**Scostamento dalla spec**: la spec §3.2 esclude «chat tra utenti». I commenti sui pasti li ha chiesti
+la proprietaria (20/12/2026) e restano stretti: attaccati a un pasto, solo tra persone con account
+nella stessa casa, senza tempo reale, senza notifiche, senza conversazioni fuori da un pasto
+(`calendario.md` §7.7).
+
+Ogni passo dell'implementazione (`calendario.md` §14) aggiunge qui la sua voce, con gli scostamenti
+dal documento.
+
+## Quota di mai provate (20/12/2026, issue #39)
+
+Quarto cambio di comportamento del passo 4 di [algoritmi/consigli.md](algoritmi/consigli.md) §11:
+la decisione 8 del §12 e il §7. **Con un account, almeno una proposta su tre è una ricetta che
+non hai mai cucinato, finché ce ne sono.** Una su tre arrotondata per eccesso
+(`untriedQuota(count) = ceil(count / 3)`): 1 delle 3 carte di Sorprendimi, 3 delle 9 della home,
+3 delle 8 e 4 delle 12 idee della ruota, come nella tabella del §7.
+
+- **Dove**: `packages/domain/src/recommend/draw.ts` (`UntriedQuota`, `untriedQuota`, dentro
+  `drawOrder` e `seededDraw`); `pickSurprise` (Sorprendimi e la ruota), `picksForToday` (la home)
+  e `planWheelFill` la accendono quando c'è un profilo dei gusti, cioè un account. `neverCooked`
+  in `taste.ts` dice se una ricetta è mai provata.
+- **«Mai cucinata»** vuol dire: nessuna cottura dell'account per quella ricetta, in tutto lo
+  storico. Il profilo dei gusti legge solo le cotture degli ultimi 60 giorni e quelle più vecchie
+  con un giudizio, quindi una ricetta cucinata 90 giorni fa senza giudizio sembrerebbe nuova: per
+  questo l'API carica anche `loadTried` (`apps/api/src/recommend/load.ts`, un
+  `SELECT DISTINCT recipe_id` sulle cotture dell'account, senza limite di tempo, come dice
+  l'appendice A.5). Le tre route lo fanno con `loadTaste`. Nessuna migrazione: la query usa
+  l'indice `cooking_records_owner_cooked_idx`.
+- **Come sceglie**, uguale ovunque: si estrae la pagina come prima; se ha abbastanza mai provate
+  resta **identica**. Se no, le ultime scelte che non sono mai provate (le meno volute: scelte
+  dopo le altre) lasciano il posto alle mai provate che vengono prima nell'estrazione, con prima
+  una categoria che la pagina non ha; poi la pagina si rimette nell'ordine dell'estrazione, con la
+  varietà per categoria su tutta la pagina, quota compresa. Senza la varietà è esattamente
+  l'appendice A.3, passo 4 («`ceil(count / 3)` posti alle mai cucinate, il resto tra tutte,
+  poi l'ordine per chiave»): stesse ricette in pagina. La quota non tira numeri casuali suoi: gli
+  ospiti e le pagine che la rispettano già non cambiano. In Sorprendimi, però, una pagina cambiata
+  dalla quota cambia la cronologia, che entra nel seme delle pagine dopo: anche quelle cambiano.
+- **I filtri rigidi vincono sempre**: la quota pesca solo tra le sicure fresche (gruppo `propose`
+  di `gate`), dopo pronte, allergie, «non rifarei» e ruota già piena. Non porta mai avanti una
+  ricetta in coda (appena cucinata: è già provata per definizione) né una «da controllare»; se le
+  sicure non hanno mai provate, non c'è quota.
+- **Le pagine**:
+  - **Sorprendimi** (`POST /recipe-search` con `shuffle`): la quota lavora tra le fresche del giro.
+    Porta le mai provate all'inizio del giro (una per pagina finché il giro ne ha), ma non le
+    riporta in un giro che le ha già mostrate: in un giro ogni ricetta esce ancora una volta sola.
+    Quindi su un giro intero le mai provate sono le stesse di prima, solo prima. Nella pagina che
+    chiude un giro e apre il successivo la quota conta tutta la pagina, ma le ricette rimaste del
+    giro vecchio restano tutte: la quota usa solo i posti liberi. Con 4 carte, 3 rimaste già
+    provate e un posto libero, la pagina ha una mai provata sola. «Altre idee» e «Forse
+    vanno bene» non cambiano: sono ricerca (decisione 10).
+  - **Home** (`GET /recommendations/today`): almeno 3 su 9 tra la ricetta di oggi e le altre.
+    **La ricetta di oggi non cambia mai per la quota**: resta la prima estratta con i pesi al
+    quadrato, mai provata o no (§7), e conta per la quota se è mai provata. Con `limit=1` la home
+    è solo la ricetta di oggi, e la quota non c'entra.
+  - **Ruota** (`POST /wheel-fill`): la quota vale su quello che «Riempila» aggiunge, non sulle voci
+    già sulla ruota (che possono essere testo scritto a mano).
+  - **Stanze** e **calendario**: non ancora. Le stanze entrano con il passo «le stanze passano
+    dal motore», e con loro «mai provata» nei gruppi (mai cucinata da nessuno a tavola di cui
+    sappiamo qualcosa, §7); il calendario (#29) nascerà con la quota sulla settimana.
+- **La frase**: nessuna nuova. «Non l'hai mai provata» è la frase del fattore novità ×1,2 del
+  §5.7, che questa PR non aggiunge: la quota non spinge il peso, e la proprietà 10 del §10.2
+  vuole una frase solo quando il suo fattore ha spinto la ricetta. Arriverà con quel fattore.
+- *Deciso su delega della proprietaria, 20/12/2026, si può cambiare* (il documento non lo dice,
+  o lo dice per i gruppi):
+  - **«con un account»** basta: la quota vale anche per un account che ha cucinato ma non ha mai
+    dato un giudizio né salvato un preferito. «Con dati» (§6, decisione 14) parla dei gusti, e
+    l'appendice A.3 lo usa per i gruppi; «mai provata» parla delle cotture. Un account che non ha
+    mai cucinato niente ha tutto mai provato, e la quota è già piena;
+  - **anche per pagine da una o due**, una mai provata (una su tre arrotondata per eccesso):
+    «Riempila» con un solo posto libero sulla ruota propone una mai provata, se ce n'è una tra le
+    sicure. La home da una sola è l'eccezione detta sopra;
+  - **in Sorprendimi la quota resta dentro il giro**, come detto sopra, invece di riportare una
+    mai provata già vista in questo giro: «ogni ricetta esce una volta per giro» (§7) è una regola
+    che la pagina mostra, la quota no;
+  - **chi lascia il posto** sono le ultime scelte, e **chi entra** le prime mai provate
+    dell'estrazione, con prima una categoria nuova; una pagina che rispetta già la quota non
+    cambia, così le fotografie e la home di chi ha poca storia restano quelle di prima;
+  - **una ricetta salvata tra i preferiti ma mai cucinata** è mai provata;
+  - **una ricetta cucinata in una versione precedente** è provata: conta la ricetta, non la
+    versione; una ricetta cancellata dopo la cottura non conta (non si può proporre).
+- **Da sapere**: con poche mai provate rimaste, sono quasi sempre le stesse a occupare i posti
+  della quota: a chi ha cucinato 76 ricette su 80, la home ne mostra 3 delle 4 rimaste ogni giorno,
+  e così ogni «Riempila» da 8. È la quota che fa il suo lavoro («finché ce ne sono»); se diventa
+  ripetitivo, si può decidere di limitarla, per esempio a una sola mai provata quando sono meno di
+  una pagina.
+- **Misure** (nessuna simulazione nel repository: §10.1 e `simulate.ts` non ci sono ancora). Un
+  conto a parte, non nel repository: 40 persone sintetiche per riga, catalogo sintetico di 80
+  ricette (7 categorie, una su dieci «da controllare»), storia a caso con la quota di mai provate
+  della prima colonna; 30 pagine di Sorprendimi di fila, 30 giorni di home, 15 «Riempila» da 8 e
+  da 12. «Pagine con la quota»: pagine con almeno `min(ceil(n/3), mai provate disponibili)` mai
+  provate (in Sorprendimi le disponibili sono quelle fresche del giro). Prima → dopo:
+
+  | Mai provate nel catalogo | Pagina | Pagine con la quota | Carte mai provate |
+  | --- | --- | --- | --- |
+  | 50% | Sorprendimi (3) | 90,0% → 100% | 49,9% → 50,8% |
+  | 50% | Home (9) | 86,6% → 100% | 46,3% → 48,2% |
+  | 50% | Ruota (8) | 81,8% → 100% | 47,1% → 50,0% |
+  | 50% | Ruota (12) | 88,7% → 100% | 47,2% → 48,4% |
+  | 20% | Sorprendimi (3) | 53,8% → 100% | 20,3% → 23,8% |
+  | 20% | Home (9) | 18,8% → 100% | 17,5% → 34,1% |
+  | 20% | Ruota (8) | 14,0% → 100% | 17,2% → 38,1% |
+  | 20% | Ruota (12) | 13,5% → 100% | 17,5% → 33,7% |
+  | 5% | Sorprendimi (3) | 35,6% → 100% | 5,2% → 8,3% |
+  | 5% | Home (9) | 2,8% → 100% | 4,6% → 28,3% |
+  | 5% | Ruota (8) | 3,0% → 100% | 5,3% → 31,9% |
+  | 5% | Ruota (12) | 4,5% → 100% | 5,1% → 25,4% |
+
+  In Sorprendimi le carte mai provate crescono poco: su un giro intero ogni ricetta esce una volta,
+  con o senza quota, e la quota le anticipa soltanto (la crescita è l'inizio dei giri, che le 30
+  pagine contano più della fine).
+- **Test**: `recommend/untried.test.ts` (la quota in `drawOrder`, nei giri di Sorprendimi, nella
+  coda; quattro proprietà su 2.000 casi a caso ciascuna: la quota tiene, nessun filtro rigido si
+  rompe, nessuna ricetta «non rifarei» torna, la ricetta di oggi non cambia, una pagina che
+  rispettava già la quota è identica, in Sorprendimi anche la pagina che chiude un giro, stesse
+  pagine di home, ruota e Sorprendimi con le ricette in un altro ordine) e
+  `apps/api/test/untried-quota.test.ts` (le tre route con un account che ha cucinato tutto tranne
+  due ricette tre mesi fa, senza giudizio: senza `loadTried` falliscono). La copia di Sorprendimi
+  in `apps/api/test/recommend-photo.test.ts` passa ora la quota come la route. In
+  `wheel-fill.test.ts` la prova «favours what was liked» confronta ora due ricette già cucinate:
+  con una sola idea da aggiungere la quota sceglieva sempre la preferita mai cucinata.
+- **Fotografie** (`recommend/golden.test.ts`). Home e ruota: **nessuna riga cambia**, perché con
+  la storia delle fotografie (circa due ricette su tre mai cucinate) ogni loro pagina aveva già
+  abbastanza mai provate. Sorprendimi ora passa la quota come la route; cambiano solo righe
+  «account»:
+  - 10 ricette, `account #13` e `#14`: la pagina 13 (inizio di un giro nuovo) non aveva mai
+    provate, `r010-3` lascia il posto a `r030-9`; la 14 cambia di conseguenza (la cronologia
+    entra nel seme), con le stesse tre ricette in un altro ordine;
+  - 36 ricette, `account #3`–`#14`: la pagina 3 (`r000-0 r010-3 r016-25`, tutte cucinate) diventa
+    `r000-0 r010-3 r023-17`; dalla 4 in poi le pagine cambiano perché cambia la cronologia. Le
+    pagine senza mai provate passano da 1 a 0 su 14, le carte mai provate da 28 a 30 su 42;
+  - a pranzo, 36 ricette, giovedì e sabato, `account #3`–`#5`: la stessa pagina 3 di prima, poi
+    la cronologia. Il giovedì `r016-25` diceva «Veloce per un pranzo in settimana», e
+    `r023-17` dice «Tra i tuoi preferiti»;
+  - 80 ricette: nessuna riga cambia.
+  - **Nuove**: «the untried quota», 36 e 80 ricette, un account che ha cucinato tutto tranne una
+    ricetta su sei (otto pagine di Sorprendimi, tre home, ruota da 8 e da 12), con il numero di
+    mai provate in ogni riga. Senza la quota quelle righe avrebbero: home 0, 0, 0 mai provate con
+    36 ricette (con la quota 2, 2, 2: tutte quelle disponibili) e 2, 0, 0 con 80 (con la quota 3,
+    3, 3); ruota 0 e 0 con 36 (con la quota 1 e 1: l'altra è esclusa per le allergie; la home delle fotografie non filtra le
+    allergie, come le altre righe della home), 1 e 2 con 80 (con
+    la quota 3 e 4); Sorprendimi, nelle prime pagine del giro, 0 0 1 1 con 36 e 0 0 1 0 0 0 con 80
+    (con la quota 1 1 e poi nessuna rimasta, e 1 in ognuna delle prime sei).
+
+## Calendario, passo 1: il calendario personale (20/12/2026, issue #29)
+
+Il passo 1 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14: tabelle `calendars` e
+`meals` (migrazione `0018_calendar-personal`, solo aggiunte), contratti in
+`packages/contracts/src/calendar.ts`, le rotte di A.3 che servono al personale e la pagina
+`/calendario` («Boh, calendario» nella tendina Cucina). Il filtro d'accesso è ancora solo «il mio
+calendario»: le case arrivano al passo 2. Gli scostamenti dal documento, ognuno **deciso su delega
+della proprietaria, 20/12/2026, si può cambiare**; il documento è corretto nella stessa PR:
+
+- **Il calendario nasce con un trigger.** Il documento diceva «lo crea il codice nella stessa
+  transazione». Lo fanno due trigger del database, `principals_calendar` (un principal che è o diventa
+  `account`) e `houses_calendar` (una casa nuova), con `INSERT … ON CONFLICT DO NOTHING`: girano nella
+  stessa transazione della riga che li fa partire, quindi con lo stesso effetto, ma non si possono
+  dimenticare in un punto del codice che crea account o case (accesso, fusione dell'ospite, test). La
+  migrazione crea quelli che mancano con lo stesso `INSERT`, che si può ripetere senza effetti.
+- **Le persone di default.** Nel personale il documento dice «le persone che usi di solito», cioè il
+  contesto della ricerca, che sta nel browser: la pagina le manda sempre. Se una richiesta arriva senza
+  (`servings: null`), il server usa la resa della ricetta quando è in persone, altrimenti 2, come la
+  pagina ricetta. Nel calendario di casa `null` vorrà dire «segui la tavola» (passo 3).
+- **«Segui la tavola» nel personale** risponde 422: nel personale non c'è una tavola da seguire.
+- **Le posizioni restano compatte** (0, 1, 2) dopo uno spostamento, uno scambio, un'eliminazione e un
+  ripristino. Rinumerare le altre voci del posto non cambia la loro `version`: chi le sta guardando non
+  riceve un conflitto per una voce che non ha toccato.
+- **`DELETE /meals/:id?expectedVersion=3`.** La versione va nella query, perché un `DELETE` con un
+  corpo non lo passano tutti i proxy.
+- **Il ripristino dopo 10 minuti risponde 410 `GONE`**, con «È passato troppo tempo». Un ripristino
+  ripetuto della stessa voce risponde come il primo.
+- **Copiare una voce la cui ricetta non c'è più** (eliminata o non più visibile) risponde 422: la copia
+  è una voce nuova, e una voce nuova si fa solo con una ricetta che si vede.
+- **Il titolo di una voce ricetta** segue l'ultima versione della ricetta finché la ricetta c'è; se
+  sparisce resta il titolo salvato quando la voce è nata (una lettura non scrive), con «ricetta non più
+  disponibile».
+- **Il contratto `Meal` del passo 1** ha solo i campi che il passo 1 riempie (`recipe` con `slug` e
+  `yieldInServings` per il link e le persone, `houseName` sempre `null`, `readOnly` sempre `false`). Gli
+  altri campi dello schizzo di A.5 (tavola, avanzi, cucinato, liste, commenti) li aggiunge il passo che
+  li riempie, così il contratto non promette campi sempre vuoti. `MealCreate` non ha ancora gli avanzi.
+- **I posti facoltativi** (colazione, merenda, dolce) si vedono per settimana: quelli usati in quella
+  settimana più quelli fissati nelle impostazioni (`pinnedSlots`, già nell'API; l'interruttore nella
+  pagina arriva con le altre impostazioni). Sul telefono ogni giorno ha il suo «Altri posti»; su
+  desktop c'è un «Altri posti: colazione, merenda» sotto la griglia, che aggiunge la riga per quella
+  settimana.
+- **La settimana vuota** mostra il disegno e «Nessun pasto in questa settimana» sopra la griglia, che
+  resta per aggiungere; le due azioni di §13.6 («Riempi i giorni vuoti», «Fai la spesa») arrivano con
+  i loro passi (5 e 6).
+- **L'ordine nel posto** si cambia con «Prima» e «Dopo» nel pannello della voce, quando il posto ha più
+  di una voce. **Trascinare** una voce su desktop (§13.3) non c'è ancora: «Sposta», «Prima» e «Dopo»
+  fanno tutto quello che farebbe il trascinamento, anche da tastiera e lettore di schermo, e il
+  trascinamento arriva in un passo successivo, senza cambiare l'API.
+- **Mentre si carica un'altra settimana** resta quella di prima, attenuata e non cliccabile (`inert`),
+  così la pagina non salta e non si aggiunge un pasto nella settimana sbagliata. Se la voce aperta
+  esce dalla settimana (spostata in un'altra), il pannello si chiude, l'avviso va sulla pagina e il
+  fuoco sul titolo della settimana.
+- **Il pannello su desktop** è largo 400 px come dice §13.3 e la griglia si stringe: a 1440 px le
+  colonne vanno sotto i 100 px e i titoli lunghi vanno a capo con la sillabazione italiana
+  (`hyphens: auto`, la pagina è `lang="it"`).
+- **Conservazione**: i pasti eliminati si cancellano davvero dopo 24 ore, quelli con una data di più
+  di 13 mesi fa, con la pulizia quotidiana (`RETENTION.deletedMealsDays`, `RETENTION.mealsMonths`).
+  L'esportazione dei dati (`GET /me/export`) ha il calendario. Un ospite non ha calendario (risponde
+  403 `ACCOUNT_REQUIRED`); se un principal ne avesse uno nella fusione con un account, i suoi pasti
+  passano nel calendario dell'account.

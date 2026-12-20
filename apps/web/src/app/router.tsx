@@ -36,6 +36,7 @@ const RoomRecipePage = page(() => import("../features/rooms/RoomRecipePage.tsx")
 const HousesPage = page(() => import("../features/houses/HousesPage.tsx"), "HousesPage");
 const HousePage = page(() => import("../features/houses/HousePage.tsx"), "HousePage");
 const HouseJoinPage = page(() => import("../features/houses/HouseJoinPage.tsx"), "HouseJoinPage");
+const CalendarPage = page(() => import("../features/calendar/CalendarPage.tsx"), "CalendarPage");
 const JoinPage = page(() => import("../features/rooms/JoinPage.tsx"), "JoinPage");
 
 const lazyPage = (element: ReactNode) => <Suspense fallback={<Loading />}>{element}</Suspense>;
@@ -79,6 +80,7 @@ export const routes = [
           // Like the rooms' invite, the token travels in the fragment (docs/algoritmi/condivisione.md §5.1).
           { path: "casa/invito", element: lazyPage(<HouseJoinPage />) },
           { path: "casa/:houseId", element: lazyPage(<HousePage />) },
+          { path: "calendario", element: lazyPage(<CalendarPage />) },
           { path: "preferiti", element: lazyPage(<FavoritesPage />) },
           { path: "storico", element: lazyPage(<HistoryPage />) },
           { path: "cucina/:recipeId", element: lazyPage(<CookPage />) },

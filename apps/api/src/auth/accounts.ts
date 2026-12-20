@@ -192,6 +192,15 @@ export async function mergePrincipalInto(tx: Tx, guestId: string, accountId: str
     delete from room_members g where g.principal_id = ${guestId}
       and exists (select 1 from room_members a where a.principal_id = ${accountId}
         and a.room_id = g.room_id)`);
+  // One calendar per person (calendario.md A.1): the account keeps its own and the guest's meals
+  // move into it. A guest only has one if it was an account once; no sign-in path makes that today.
+  await tx.execute(sql`
+    update meals set calendar_id = a.id
+    from calendars g, calendars a
+    where meals.calendar_id = g.id and g.owner_principal_id = ${guestId} and a.owner_principal_id = ${accountId}`);
+  await tx.execute(sql`
+    delete from calendars g where g.owner_principal_id = ${guestId}
+      and exists (select 1 from calendars a where a.owner_principal_id = ${accountId})`);
   const [accountPrefs] = await tx.select({ id: s.preferences.principalId }).from(s.preferences).where(eq(s.preferences.principalId, accountId));
   if (accountPrefs) await tx.delete(s.preferences).where(eq(s.preferences.principalId, guestId));
   // Idempotency keys are per principal and short-lived: replaying them across principals makes no sense.
