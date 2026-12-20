@@ -262,7 +262,8 @@ sotto): più di 60 minuti ×0,6, fino a 30 minuti ×1,2. Un tempo sconosciuto va
 
 **Qual è il pasto?** (decisione 5)
 
-- **Calendario**: quello del posto (colazione, pranzo, cena, merenda).
+- **Calendario**: quello del posto (colazione, pranzo, cena, merenda). Il quinto posto, il dolce,
+  propone solo «dolci» con il fattore ×1 (`calendario.md` §3.2, 20/12/2026).
 - **Sorprendimi e ruota**: il prossimo pasto principale, dall'ora a Roma: pranzo fino alle 15,
   poi cena. Colazione e merenda solo se la persona le sceglie: a chi decide la cena alle 9 di
   mattina non proponiamo cornetti.
