@@ -159,6 +159,18 @@ const CASES: Case[] = [
     member: 200,
   },
   { method: "POST", route: "/shopping-lists/:id/copy", path: (w) => `${L(w)}/copy`, admin: 201, member: 201 },
+  {
+    method: "POST",
+    route: "/shopping-lists/:id/purchases",
+    path: (w) => `${L(w)}/purchases`,
+    body: (w, who) => ({
+      operationId: `acquisti-${who}-0001`,
+      pantryId: w.pantry.id,
+      lines: [{ itemId: w.list.items.find((i) => i.content?.ingredientId)!.id, quantity: { value: "500", unit: "g" } }],
+    }),
+    admin: 201,
+    member: 201,
+  },
 ];
 
 async function call(w: World, who: Who, k: Case) {

@@ -24,6 +24,7 @@ import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { authorLabel, houseKeys, housePoll, LIST_NOTICES, LIST_POLL_MS } from "../houses/data.ts";
 import { CopyToMine, MoveToHouse } from "../houses/MoveCopy.tsx";
 import { type CheckConflict, useChecks } from "./useChecks.ts";
+import { canAddToPantry, PurchasesPanel, purchasesMessage } from "./PurchasesPanel.tsx";
 
 function AddManual({ list }: { list: ShoppingList }) {
   const qc = useQueryClient();
@@ -99,6 +100,12 @@ function ListDetailPageContent() {
   const [copied, setCopied] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState("");
+  const [buying, setBuying] = useState(false);
+  const [bought, setBought] = useState<{ text: string; pantryId: string } | null>(null);
+  const boughtRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (bought) boughtRef.current?.focus();
+  }, [bought]);
   const pendingAdd = (location.state as { add?: PendingAdd } | null)?.add ?? null;
 
   const patchList = useMutation({
@@ -154,6 +161,9 @@ function ListDetailPageContent() {
   const pendingCount = Object.keys(queue).length;
   const house = l.owner.kind === "house" ? l.owner : null;
   const multi = l.selections.length > 1;
+  // «Aggiungi gli acquisti alla dispensa» (frigo.md §4.1): the main action once something is in the cart.
+  const toAdd = l.items.filter(canAddToPantry);
+  const shopped = toAdd.some(isChecked);
 
   const copy = async () => {
     try {
@@ -237,6 +247,18 @@ function ListDetailPageContent() {
       </section>
 
       <div className={styles.toolbar}>
+        {toAdd.length > 0 ? (
+          <Button
+            variant={shopped && !buying ? "primary" : "secondary"}
+            aria-expanded={buying}
+            onClick={() => {
+              setBought(null);
+              setBuying((v) => !v);
+            }}
+          >
+            Aggiungi gli acquisti alla dispensa
+          </Button>
+        ) : null}
         <Button variant="secondary" onClick={() => void copy()}>
           Copia testo
         </Button>
@@ -280,6 +302,23 @@ function ListDetailPageContent() {
       {copied ? (
         <p className={f.hint} role="status">
           {copied}
+        </p>
+      ) : null}
+      {buying ? (
+        <PurchasesPanel
+          list={l}
+          isChecked={isChecked}
+          onClose={() => setBuying(false)}
+          onDone={(r, pantryName) => {
+            setBuying(false);
+            setBought({ text: purchasesMessage(r, r.list, pantryName), pantryId: r.pantryId });
+          }}
+        />
+      ) : null}
+      {bought ? (
+        // The panel that had the focus is gone: the answer takes it, so it is read and the link is near.
+        <p className={styles.bought} role="status" tabIndex={-1} ref={boughtRef}>
+          {bought.text} <Link to={`/dispense/${bought.pantryId}`}>Apri la dispensa</Link>
         </p>
       ) : null}
       {renaming ? (

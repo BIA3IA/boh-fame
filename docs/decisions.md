@@ -383,6 +383,9 @@ con più repliche servirebbe un archivio condiviso). Chiave: il principal della 
 sessione l'indirizzo del client. `X-Forwarded-For` (ultimo valore, quello scritto da Caddy) si
 usa solo con `TRUST_PROXY=true`. Superato il limite: `429` `RATE_LIMITED`, `retryable: true`,
 `Retry-After` in secondi e messaggio in italiano. `RATE_LIMIT_ENABLED=false` li spegne.
+Il limite delle sessioni ospite si legge da `GUEST_SESSIONS_PER_HOUR` (30 di default, come nella
+tabella): solo la suite e2e lo alza, perché ogni test parte come un ospite nuovo da 127.0.0.1
+(20/12/2026).
 
 | Azione | Limite | Nota |
 | --- | --- | --- |
@@ -3646,6 +3649,71 @@ Il pacchetto del sito, misurato con `pnpm build` prima e dopo:
 Il pacchetto principale cresce di 60 byte: il nome del nuovo CSS della pagina della dispensa,
 nell'elenco di quello che il router precarica con la pagina. Niente del lettore. Il «~120 kB
 compressi» del §8 era la misura di M0: oggi sono 178,6 kB.
+
+## Frigo, passo 2: «Aggiungi gli acquisti alla dispensa» (20/12/2026, issue #30 e #4)
+
+Il secondo passo del §10 di `docs/algoritmi/frigo.md` (§4.1, A.6; `spesa.md` §5.5): dopo la spesa,
+dalla lista, quello che hai comprato va in una dispensa con le quantità vere. La proprietaria ha
+delegato le scelte aperte; ognuna è **decisa su delega della proprietaria, 20/12/2026, si può
+cambiare**.
+
+- **Un evento per pressione, non uno per riga.** `spesa.md` A.8 proponeva un acquisto per riga
+  con `operationId` = lista + riga, attraverso `POST /pantries/:id/inventory-events`; `frigo.md`
+  A.6 una rotta della lista con un evento solo. Teniamo la seconda: `POST
+  /shopping-lists/:id/purchases` blocca la lista, salta le righe già entrate, scrive **un**
+  evento `purchase` (`operationId` = `list:<lista>:<id del browser>`) e segna le righe nella
+  stessa transazione. Due persone che premono insieme: la seconda trova le righe segnate e non
+  aggiunge niente (risponde 200, «c'era già»). Lo stesso id con righe diverse è un conflitto
+  (409), mai un secondo acquisto, anche verso un'altra dispensa: l'id è della lista.
+- **Le righe ricordano di essere entrate**: `shopping_items.added_to_pantry_at`, l'evento e chi
+  l'ha fatto (migrazione `0019_list-purchases`, solo colonne nuove e facoltative). Come una spunta,
+  non cambiano la versione della riga né quella della lista: chi sta scrivendo il prezzo pagato
+  sulla stessa riga non riceve un conflitto. In una lista di casa la riga dice «messa in dispensa
+  da Giulia», con il nome usato in casa; in una lista personale solo «in dispensa». «Copia tra le
+  mie» tiene il segno ma non l'evento né il nome. Se la dispensa viene eliminata, le righe restano
+  «in dispensa»: la spesa è entrata, anche se quella dispensa non c'è più.
+- **Una riga in dispensa conta come comprata nel ricalcolo**, spuntata o no: il ricalcolo non
+  riscrive quello che è stato comprato e misura la crescita da lì, come per una spunta. Se servono
+  più dosi, la riga diventa «da integrare» e torna disponibile per la dispensa, con la sola
+  integrazione già proposta.
+- **Cosa è già scelto.** Le righe spuntate degli ingredienti. Quelle non spuntate ci sono, sotto
+  «Non spuntate», da scegliere a mano (capita di prendere una cosa e non spuntarla). Le righe a
+  mano («tovaglioli») non ci sono: sono note, non alimenti (spec §15.1), e l'API le rifiuta (422).
+  Una riga «già acquistato, non più necessario» è stata comprata: si può aggiungere.
+- **Quanto, di default.** Le confezioni intere del prodotto che la lista ha scelto
+  (`product.purchased`): servivano 300 g, entra il pacco da 500 g. Senza prodotto (lista senza
+  negozio), quello che mancava. Senza nemmeno quello, il campo è vuoto. Si corregge tutto prima di
+  confermare. **Un campo vuoto vuol dire «c'è, non so quanto»**: un lotto con quantità sconosciuta,
+  mai zero (lo zero l'API lo rifiuta). Non aggiungiamo `shopping_items.purchased_quantity`
+  (`spesa.md` A.11): la quantità vera si scrive in quel momento e resta nell'evento.
+- **La confezione si ricorda nell'evento**: `packages` e `packageQuantity` dal prodotto della
+  lista (`packages` solo se la quantità scritta è un numero intero di confezioni). La colonna
+  `package_quantity` dei lotti arriva con «L'ho aperto» (passo 4), che la leggerà.
+- **In quale dispensa.** Si sceglie nel riquadro, e di default è quella con cui la lista è stata
+  calcolata. Valgono le stesse regole del calcolo (`condivisione.md` §7.4): una lista di casa solo
+  nelle dispense di quella casa, una lista personale nelle proprie o in quelle delle proprie case.
+  Un'altra dispensa risponde 404, come un id che non è tuo.
+- **La scadenza è facoltativa e la scrivi tu** (di solito quella stampata). Le date proposte dal
+  catalogo, il luogo (frigo, freezer, dispensa) e «Prima ne avevi?» per le cose da tenere sempre
+  arrivano con i passi 3 e 4, che hanno i dati per farlo.
+- **Come entra un acquisto** (A.2), anche da `POST /pantries/:id/inventory-events`, che ora
+  accetta una quantità vuota, la confezione e la data: senza data si somma a un lotto noto senza
+  data nella stessa dimensione; con una data è un lotto a sé; senza quantità basta un lotto «non so
+  quanto» con quella data, e un secondo acquisto sconosciuto non ne crea un altro. Un lotto nuovo
+  **riusa un lotto finito** dello stesso alimento invece di crearne uno, anche con una data (A.2
+  diceva «crea sempre un lotto nuovo»): resta un lotto a sé, che non si somma a niente, e i finiti
+  non si accumulano. I limiti di 300 lotti in uso e 2000 in tutto valgono ora anche per gli
+  acquisti. I campi nuovi dell'evento sono assenti, non `null`, quando mancano: un acquisto
+  mandato prima del passo 2 e ripetuto dopo ha la stessa impronta.
+- **Le liste delle stanze no, per ora.** La spec (§10.5) vuole che la spesa di un gruppo entri
+  nella dispensa dell'host solo dopo la sua conferma: è un flusso a sé, e la rotta non vede le
+  liste delle stanze (404).
+- **Un alimento privato di un altro membro** in una riga di una lista di casa non si vede, come
+  altrove (`alimenti.md` §3.4): la richiesta che lo contiene risponde 422 con il nome della riga, e
+  non aggiunge niente.
+- **Se il deploy torna indietro** (`frigo.md` A.7): la release precedente non legge le colonne
+  nuove, quindi non mostra «in dispensa» e il pulsante non c'è; le righe già entrate restano
+  segnate nel database e ricompaiono quando torna questa release.
 
 ## Didascalie TikTok: quelle che non leggevamo e quelle in altre lingue (20/12/2026)
 
