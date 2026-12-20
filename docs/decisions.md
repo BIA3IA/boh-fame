@@ -3373,3 +3373,56 @@ nella stessa casa, senza tempo reale, senza notifiche, senza conversazioni fuori
 
 Ogni passo dell'implementazione (`calendario.md` §14) aggiunge qui la sua voce, con gli scostamenti
 dal documento.
+
+## Calendario, passo 1: il calendario personale (20/12/2026, issue #29)
+
+Il passo 1 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14: tabelle `calendars` e
+`meals` (migrazione `0018_calendar-personal`, solo aggiunte), contratti in
+`packages/contracts/src/calendar.ts`, le rotte di A.3 che servono al personale e la pagina
+`/calendario` («Boh, calendario» nella tendina Cucina). Il filtro d'accesso è ancora solo «il mio
+calendario»: le case arrivano al passo 2. Gli scostamenti dal documento, ognuno **deciso su delega
+della proprietaria, 20/12/2026, si può cambiare**; il documento è corretto nella stessa PR:
+
+- **Il calendario nasce con un trigger.** Il documento diceva «lo crea il codice nella stessa
+  transazione». Lo fanno due trigger del database, `principals_calendar` (un principal che è o diventa
+  `account`) e `houses_calendar` (una casa nuova), con `INSERT … ON CONFLICT DO NOTHING`: girano nella
+  stessa transazione della riga che li fa partire, quindi con lo stesso effetto, ma non si possono
+  dimenticare in un punto del codice che crea account o case (accesso, fusione dell'ospite, test). La
+  migrazione crea quelli che mancano con lo stesso `INSERT`, che si può ripetere senza effetti.
+- **Le persone di default.** Nel personale il documento dice «le persone che usi di solito», cioè il
+  contesto della ricerca, che sta nel browser: la pagina le manda sempre. Se una richiesta arriva senza
+  (`servings: null`), il server usa la resa della ricetta quando è in persone, altrimenti 2, come la
+  pagina ricetta. Nel calendario di casa `null` vorrà dire «segui la tavola» (passo 3).
+- **«Segui la tavola» nel personale** risponde 422: nel personale non c'è una tavola da seguire.
+- **Le posizioni restano compatte** (0, 1, 2) dopo uno spostamento, uno scambio, un'eliminazione e un
+  ripristino. Rinumerare le altre voci del posto non cambia la loro `version`: chi le sta guardando non
+  riceve un conflitto per una voce che non ha toccato.
+- **`DELETE /meals/:id?expectedVersion=3`.** La versione va nella query, perché un `DELETE` con un
+  corpo non lo passano tutti i proxy.
+- **Il ripristino dopo 10 minuti risponde 410 `GONE`**, con «È passato troppo tempo». Un ripristino
+  ripetuto della stessa voce risponde come il primo.
+- **Copiare una voce la cui ricetta non c'è più** (eliminata o non più visibile) risponde 422: la copia
+  è una voce nuova, e una voce nuova si fa solo con una ricetta che si vede.
+- **Il titolo di una voce ricetta** segue l'ultima versione della ricetta finché la ricetta c'è; se
+  sparisce resta il titolo salvato quando la voce è nata (una lettura non scrive), con «ricetta non più
+  disponibile».
+- **Il contratto `Meal` del passo 1** ha solo i campi che il passo 1 riempie (`recipe` con `slug` e
+  `yieldInServings` per il link e le persone, `houseName` sempre `null`, `readOnly` sempre `false`). Gli
+  altri campi dello schizzo di A.5 (tavola, avanzi, cucinato, liste, commenti) li aggiunge il passo che
+  li riempie, così il contratto non promette campi sempre vuoti. `MealCreate` non ha ancora gli avanzi.
+- **I posti facoltativi** (colazione, merenda, dolce) si vedono per settimana: quelli usati in quella
+  settimana più quelli fissati nelle impostazioni (`pinnedSlots`, già nell'API; l'interruttore nella
+  pagina arriva con le altre impostazioni). Sul telefono ogni giorno ha il suo «Altri posti»; su
+  desktop c'è un «Altri posti: colazione, merenda» sotto la griglia, che aggiunge la riga per quella
+  settimana.
+- **La settimana vuota** mostra il disegno e «Nessun pasto in questa settimana» sopra la griglia, che
+  resta per aggiungere; le due azioni di §13.6 («Riempi i giorni vuoti», «Fai la spesa») arrivano con
+  i loro passi (5 e 6).
+- **Il pannello su desktop** è largo 400 px come dice §13.3 e la griglia si stringe: a 1440 px le
+  colonne vanno sotto i 100 px e i titoli lunghi vanno a capo con la sillabazione italiana
+  (`hyphens: auto`, la pagina è `lang="it"`).
+- **Conservazione**: i pasti eliminati si cancellano davvero dopo 24 ore, quelli con una data di più
+  di 13 mesi fa, con la pulizia quotidiana (`RETENTION.deletedMealsDays`, `RETENTION.mealsMonths`).
+  L'esportazione dei dati (`GET /me/export`) ha il calendario. Un ospite non ha calendario (risponde
+  403 `ACCOUNT_REQUIRED`); se un principal ne avesse uno nella fusione con un account, i suoi pasti
+  passano nel calendario dell'account.
