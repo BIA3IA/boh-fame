@@ -57,12 +57,12 @@ describe("LineReviews (alimenti.md §6.8)", () => {
       recipe([
         line(2, "2 cucchiai di olio di arachidi", {
           ingredient: { id: ID(5), name: "olio di semi" },
-          review: { candidates: [{ id: ID(6), name: "olio di arachidi" }], markedAt },
+          review: { current: { id: ID(5), name: "olio di semi" }, candidates: [{ id: ID(6), name: "olio di arachidi" }], markedAt },
         }),
       ]),
     );
     expect(screen.getByRole("heading", { name: "Una riga da rivedere" })).toBeInTheDocument();
-    expect(screen.getByText("Oggi è «olio di semi». Ora la leggeremmo come «olio di arachidi».")).toBeInTheDocument();
+    expect(screen.getByText("Abbinata a «olio di semi». Con l'elenco nuovo sarebbe «olio di arachidi».")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Usa olio di arachidi" }));
     expect(sent).toEqual([{ url: expect.stringContaining(`/recipes/${ID(1)}/lines/${ID(2)}/review`), method: "PUT", body: { ingredientId: ID(6) } }]);
   });
@@ -70,13 +70,15 @@ describe("LineReviews (alimenti.md §6.8)", () => {
   it("keeps the ingredient, also when there is nothing to propose", async () => {
     const sent = renderReviews(
       recipe([
-        line(2, "1 drussela", { ingredient: { id: ID(5), name: "drussela" }, review: { candidates: [], markedAt } }),
-        line(3, "panna", { ingredient: { id: ID(7), name: "panna da cucina" }, review: { candidates: [{ id: ID(8), name: "panna fresca" }, { id: ID(9), name: "panna da montare" }], markedAt } }),
+        line(2, "1 drussela", { ingredient: { id: ID(5), name: "drussela" }, review: { current: { id: ID(5), name: "drussela" }, candidates: [], markedAt } }),
+        line(3, "panna", { ingredient: { id: ID(7), name: "panna da cucina" }, review: { current: { id: ID(7), name: "panna da cucina" }, candidates: [{ id: ID(8), name: "panna fresca" }, { id: ID(9), name: "panna da montare" }], markedAt } }),
+        line(4, "1 zzz", { ingredient: null, review: { current: null, candidates: [], markedAt } }),
       ]),
     );
-    expect(screen.getByRole("heading", { name: "2 righe da rivedere" })).toBeInTheDocument();
-    expect(screen.getByText("Oggi è «drussela». Ora non la riconosciamo più da soli.")).toBeInTheDocument();
-    expect(screen.getByText("Oggi è «panna da cucina». Ora potrebbe essere «panna fresca» o «panna da montare».")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "3 righe da rivedere" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lasciala non riconosciuta" })).toBeInTheDocument();
+    expect(screen.getByText("Abbinata a «drussela». Con l'elenco nuovo non la abbineremmo più da soli.")).toBeInTheDocument();
+    expect(screen.getByText("Abbinata a «panna da cucina». Con l'elenco nuovo potrebbe essere «panna fresca» o «panna da montare».")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Tieni drussela" }));
     expect(sent[0]).toMatchObject({ method: "PUT", body: { ingredientId: null } });
   });

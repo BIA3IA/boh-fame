@@ -1,7 +1,7 @@
 import { buildMatcherIndex, type LineInput, MATCHER_VERSION, type MatcherIndex, type RelinkAction, relinkLine, type RereadResult } from "@boh/domain";
 import { PUBLIC_VISIBILITIES } from "@boh/contracts";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
-import type { Database } from "../client.ts";
+import type { Database, Tx } from "../client.ts";
 import { loadEffectiveIngredients } from "../ingredients.ts";
 import * as s from "../schema.ts";
 import { type LineResolution, loadMatcherCatalog, resolveWithIndex } from "./resolve.ts";
@@ -78,7 +78,6 @@ export async function relinkRecipeLines(db: Database, options: RelinkOptions = {
   const pageSize = options.pageSize ?? 200;
   const now = options.now ?? new Date();
   const counts: RelinkCounts = { recipes: 0, lines: 0, confirmed: 0, linked: 0, marked: 0, cleared: 0, unchanged: 0 };
-  const audit = { linked: [] as Array<{ line: string; ingredient: string; method: string }>, marked: [] as Array<{ line: string; candidates: string[] }>, cleared: [] as string[] };
 
   // One catalogue for public recipes and for owners without private names; one per owner who has some.
   const withPrivate = new Set(
@@ -152,6 +151,9 @@ export async function relinkRecipeLines(db: Database, options: RelinkOptions = {
       groups.set(key, g);
     }
 
+    // Decide first (reads only), then write the page in one transaction with its audit event: a
+    // run that fails half-way has recorded every line it changed, and a retry goes on from there.
+    const decided: Array<{ row: Row; action: Exclude<RelinkAction, { kind: "keep" }> }> = [];
     for (const g of groups.values()) {
       const input = g.rows.map((r): LineInput => ({
         rawText: r.rawText, name: r.name, quantityKind: r.quantityKind, quantityMin: r.quantityMin, quantityMax: r.quantityMax,
@@ -175,45 +177,62 @@ export async function relinkRecipeLines(db: Database, options: RelinkOptions = {
           const byAuthor = relinkLine(line, toReread((await authorReading())[i]!));
           if (byAuthor.kind === "keep" || byAuthor.kind === "clear") action = byAuthor;
         }
-        const done = apply ? await write(db, r, action, now) : action.kind !== "keep";
-        if (!done) {
-          counts.unchanged++;
-          continue;
-        }
-        if (action.kind === "link") {
-          counts.linked++;
-          audit.linked.push({ line: r.lineId, ingredient: action.ingredientId, method: action.method });
-        } else if (action.kind === "review") {
-          counts.marked++;
-          audit.marked.push({ line: r.lineId, candidates: action.candidateIds });
-        } else if (action.kind === "clear") {
-          counts.cleared++;
-          audit.cleared.push(r.lineId);
-        }
+        if (action.kind === "keep") counts.unchanged++;
+        else decided.push({ row: r, action });
       }
     }
-    if (page.length < pageSize) break;
-  }
 
-  // What changed, line by line, so a bad run can be undone by hand (§3.6, «scriverlo nel registro»).
-  if (apply && counts.linked + counts.marked + counts.cleared > 0) {
-    await db.insert(s.auditEvents).values({
-      actorPrincipalId: null,
-      action: RELINK_AUDIT_ACTION,
-      resourceType: "recipe_ingredients",
-      resourceId: null,
-      diff: { matcherVersion: MATCHER_VERSION, ...audit },
-    });
+    const done = apply ? await writePage(db, decided, now) : decided;
+    counts.unchanged += decided.length - done.length;
+    for (const { action } of done) {
+      if (action.kind === "link") counts.linked++;
+      else if (action.kind === "review") counts.marked++;
+      else counts.cleared++;
+    }
+    if (page.length < pageSize) break;
   }
   return counts;
 }
 
 /**
- * One guarded update: the row must still be as it was read, so a person's choice saved meanwhile
- * (or another run) always wins. Returns whether the row changed.
+ * One page in one transaction: the guarded updates and, when something changed, one audit event
+ * with the lines it changed (§3.6, «scriverlo nel registro»), so a bad run can be undone by hand.
+ * Returns what was actually written.
  */
-async function write(db: Database, r: Row, action: RelinkAction, now: Date): Promise<boolean> {
+async function writePage(db: Database, decided: Array<{ row: Row; action: Exclude<RelinkAction, { kind: "keep" }> }>, now: Date) {
+  if (decided.length === 0) return [];
+  return db.transaction(async (tx) => {
+    const done: typeof decided = [];
+    for (const d of decided) if (await write(tx, d.row, d.action, now)) done.push(d);
+    if (done.length) {
+      const linked: Array<{ line: string; ingredient: string; method: string }> = [];
+      const marked: Array<{ line: string; ingredient: string | null; candidates: string[] }> = [];
+      const cleared: string[] = [];
+      for (const { row, action } of done) {
+        if (action.kind === "link") linked.push({ line: row.lineId, ingredient: action.ingredientId, method: action.method });
+        else if (action.kind === "review") marked.push({ line: row.lineId, ingredient: row.ingredientId, candidates: action.candidateIds });
+        else cleared.push(row.lineId);
+      }
+      await tx.insert(s.auditEvents).values({
+        actorPrincipalId: null,
+        action: RELINK_AUDIT_ACTION,
+        resourceType: "recipe_ingredients",
+        resourceId: null,
+        diff: { matcherVersion: MATCHER_VERSION, linked, marked, cleared },
+      });
+    }
+    return done;
+  });
+}
+
+/**
+ * One guarded update: the row must still be as it was read and still in the recipe's current
+ * revision, so a person's choice or a new revision saved meanwhile (or another run) always wins.
+ * Returns whether the row changed.
+ */
+async function write(db: Tx, r: Row, action: RelinkAction, now: Date): Promise<boolean> {
   const t = s.recipeIngredients;
+  const current = sql`exists (select 1 from ${s.recipes} where ${s.recipes.currentVersionId} = ${t.recipeVersionId})`;
   switch (action.kind) {
     case "keep":
       return false;
@@ -221,7 +240,7 @@ async function write(db: Database, r: Row, action: RelinkAction, now: Date): Pro
       const rows = await db
         .update(t)
         .set({ ingredientId: action.ingredientId, resolutionStatus: "inferred", matchMethod: action.method, matcherVersion: MATCHER_VERSION, reviewCandidateIds: null, reviewMarkedAt: null })
-        .where(and(eq(t.id, r.lineId), eq(t.resolutionStatus, "unresolved"), isNull(t.ingredientId)))
+        .where(and(eq(t.id, r.lineId), eq(t.resolutionStatus, "unresolved"), isNull(t.ingredientId), current))
         .returning({ id: t.id });
       return rows.length > 0;
     }
@@ -229,7 +248,15 @@ async function write(db: Database, r: Row, action: RelinkAction, now: Date): Pro
       const rows = await db
         .update(t)
         .set({ reviewCandidateIds: action.candidateIds, reviewMarkedAt: now })
-        .where(and(eq(t.id, r.lineId), eq(t.resolutionStatus, "inferred"), eq(t.ingredientId, r.ingredientId!)))
+        .where(
+          and(
+            eq(t.id, r.lineId),
+            eq(t.resolutionStatus, "inferred"),
+            eq(t.ingredientId, r.ingredientId!),
+            sql`${t.reviewCandidateIds} is distinct from ${sql.param(action.candidateIds, t.reviewCandidateIds)}`,
+            current,
+          ),
+        )
         .returning({ id: t.id });
       return rows.length > 0;
     }
@@ -237,7 +264,7 @@ async function write(db: Database, r: Row, action: RelinkAction, now: Date): Pro
       const rows = await db
         .update(t)
         .set({ reviewCandidateIds: null, reviewMarkedAt: null })
-        .where(and(eq(t.id, r.lineId), ne(t.resolutionStatus, "confirmed"), isNotNull(t.reviewMarkedAt)))
+        .where(and(eq(t.id, r.lineId), ne(t.resolutionStatus, "confirmed"), isNotNull(t.reviewMarkedAt), current))
         .returning({ id: t.id });
       return rows.length > 0;
     }

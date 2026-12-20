@@ -133,7 +133,11 @@ describe("the re-reading job (alimenti.md §6.8)", () => {
     expect(await lineOf(recipe.id, "tramosco")).toMatchObject({ ingredientId: id.tramosco, resolutionStatus: "inferred", reviewCandidateIds: [id.blivanto] });
 
     const mine = (await owner.req("GET", `/recipes/${recipe.id}`)).json as RecipeDetail;
-    expect(mine.ingredients[0]!.review).toEqual({ candidates: [{ id: id.blivanto, name: nameOf("blivanto") }], markedAt: expect.any(String) });
+    expect(mine.ingredients[0]!.review).toEqual({
+      current: { id: id.tramosco, name: nameOf("tramosco") },
+      candidates: [{ id: id.blivanto, name: nameOf("blivanto") }],
+      markedAt: expect.any(String),
+    });
     const theirs = (await other.req("GET", `/recipes/${recipe.id}`)).json as RecipeDetail;
     expect(theirs.ingredients[0]).toMatchObject({ ingredient: { id: id.tramosco }, review: null });
 
@@ -233,6 +237,58 @@ describe("settling a line «da rivedere»", () => {
   it("answers 403 to someone else on a public recipe, as other writes do", async () => {
     const { recipe, line } = await marked("Rivedi quattro", "public");
     expect((await other.req("PUT", `/recipes/${recipe.id}/lines/${line}/review`, { ingredientId: null })).status).toBe(403);
+  });
+});
+
+describe("revisions and recipes that turn public", () => {
+  it("leaves an old revision alone: a new revision starts unmarked, and the old one shows no mark", async () => {
+    await ctx.db.execute(sql`delete from ingredient_aliases where alias_normalized = 'tramosco'`);
+    await alias("tramosco", "tramosco");
+    const r = await create(owner, "Rivedi revisioni", "100 g di tramosco");
+    await dropAlias("tramosco");
+    await alias("tramosco", "blivanto");
+    await relinkRecipeLines(ctx.db, { apply: true });
+    const oldVersion = r.currentVersion.id;
+    const oldLine = r.ingredients[0]!.id;
+
+    const next = await owner.req("POST", `/recipes/${r.id}/versions`, { expectedVersion: r.version, recipe: recipeBody("Rivedi revisioni", "100 g di tramosco") });
+    expect(next.status).toBe(201);
+    const d = next.json as RecipeDetail;
+    // Read again with today's catalogue, as every new revision is: no mark on it.
+    expect(d.ingredients[0]).toMatchObject({ ingredient: { id: id.blivanto }, review: null });
+    const old = (await owner.req("GET", `/recipes/${r.id}/versions/${oldVersion}`)).json as RecipeDetail;
+    expect(old.ingredients[0]!.review).toBeNull();
+    // The old line cannot be settled any more, and the job does not write on it.
+    expect((await owner.req("PUT", `/recipes/${r.id}/lines/${oldLine}/review`, { ingredientId: null })).status).toBe(404);
+    await dropAlias("tramosco");
+    await alias("tramosco", "tramosco");
+    await relinkRecipeLines(ctx.db, { apply: true });
+    const [row] = await ctx.db.select().from(s.recipeIngredients).where(eq(s.recipeIngredients.id, oldLine));
+    expect(row).toMatchObject({ ingredientId: id.tramosco, reviewCandidateIds: [id.blivanto] });
+  });
+
+  it("does not keep the owner's private ingredient on a recipe that became public: the line is left unrecognised", async () => {
+    const [priv] = await ctx.db.execute<{ id: string }>(sql`
+      insert into ingredients (key, canonical_name, base_dimension, allergens, owner_principal_id)
+      values ('zz-privato-relink', 'otavirp', 'mass', '{}'::allergen[], ${ownerId}) returning id`);
+    await ctx.db.execute(sql`insert into ingredient_aliases (alias_normalized, ingredient_id, scope, owner_principal_id, source) values ('privatello', ${priv!.id}, 'private', ${ownerId}, 'utente')`);
+    const r = await create(owner, "Rivedi privata poi pubblica", "100 g di privatello");
+    expect(r.ingredients[0]).toMatchObject({ resolutionStatus: "inferred", ingredient: { id: priv!.id } });
+    const made = await owner.req("PUT", `/recipes/${r.id}/visibility`, { expectedVersion: r.version, visibility: "public" });
+    expect(made.status).toBe(200);
+
+    expect(await relinkRecipeLines(ctx.db, { apply: true })).toMatchObject({ marked: 1 });
+    const [audit] = (await relinkAudits()).slice(-1);
+    expect(audit!.diff).toMatchObject({ marked: [{ line: r.ingredients[0]!.id, ingredient: priv!.id, candidates: [] }] });
+    const d = (await owner.req("GET", `/recipes/${r.id}`)).json as RecipeDetail;
+    expect(d.ingredients[0]!.review).toEqual({ current: null, candidates: [], markedAt: expect.any(String) });
+
+    const kept = await owner.req("PUT", `/recipes/${r.id}/lines/${r.ingredients[0]!.id}/review`, { ingredientId: null });
+    expect(kept.status).toBe(200);
+    expect((kept.json as RecipeDetail).ingredients[0]).toMatchObject({ ingredient: null, resolutionStatus: "unresolved", review: null });
+    expect(await lineOf(r.id, "privatello")).toMatchObject({ ingredientId: null, resolutionStatus: "unresolved", matchMethod: null });
+    // A retry of the same answer is fine.
+    expect((await owner.req("PUT", `/recipes/${r.id}/lines/${r.ingredients[0]!.id}/review`, { ingredientId: null })).status).toBe(200);
   });
 });
 

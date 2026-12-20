@@ -39,14 +39,14 @@ function ReviewItem({ r, line }: { r: RecipeDetail; line: IngredientLine }) {
       void qc.invalidateQueries({ queryKey: queryKeys.recipes });
     },
   });
-  const candidates = line.review!.candidates;
-  const now = line.ingredient ? `Oggi è «${line.ingredient.name}».` : "Oggi l'ingrediente non si legge più.";
+  const { current, candidates } = line.review!;
+  const now = current ? `Abbinata a «${current.name}».` : "Il suo ingrediente non si può più usare qui.";
   const then =
     candidates.length === 0
-      ? "Ora non la riconosciamo più da soli."
+      ? "Con l'elenco nuovo non la abbineremmo più da soli."
       : candidates.length === 1
-        ? `Ora la leggeremmo come «${candidates[0]!.name}».`
-        : `Ora potrebbe essere ${candidates.map((c) => `«${c.name}»`).join(" o ")}.`;
+        ? `Con l'elenco nuovo sarebbe «${candidates[0]!.name}».`
+        : `Con l'elenco nuovo potrebbe essere ${candidates.map((c) => `«${c.name}»`).join(" o ")}.`;
   return (
     <li className={styles.reviewItem}>
       <p className={styles.reviewLine}>{line.rawText}</p>
@@ -60,12 +60,14 @@ function ReviewItem({ r, line }: { r: RecipeDetail; line: IngredientLine }) {
           </Button>
         ))}
         <Button variant="secondary" disabled={settle.isPending} onClick={() => settle.mutate({ ingredientId: null })}>
-          {line.ingredient ? `Tieni ${line.ingredient.name}` : "Va bene così"}
+          {current ? `Tieni ${current.name}` : "Lasciala non riconosciuta"}
         </Button>
       </div>
       {settle.isError ? (
         <p className={f.error} role="alert">
-          {settle.error instanceof ApiError && settle.error.code === "VERSION_CONFLICT" ? "La riga è cambiata nel frattempo: ricarica la pagina." : (settle.error as Error).message}
+          {settle.error instanceof ApiError && (settle.error.code === "VERSION_CONFLICT" || settle.error.code === "NOT_FOUND")
+            ? "La ricetta è cambiata nel frattempo: ricarica la pagina."
+            : (settle.error as Error).message}
         </p>
       ) : null}
     </li>

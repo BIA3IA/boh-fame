@@ -152,8 +152,12 @@ export type IngredientRef = z.infer<typeof IngredientRef>;
  * «Da rivedere» (docs/algoritmi/alimenti.md §6.8): the catalogue changed, and the matcher would
  * no longer pick the line's ingredient on its own. The ingredient stays until the owner keeps it
  * or picks one of `candidates` (possibly none). Only the owner sees it; for anyone else it is null.
+ * Both are read as the recipe's readers read them (a public recipe: public approved ingredients
+ * only), so what is offered is what the choice can save.
  */
 export const LineReview = z.object({
+  /** What keeping saves; null when the line's ingredient can no longer be used: keeping leaves the line unrecognised. */
+  current: IngredientRef.nullable(),
   candidates: z.array(IngredientRef),
   markedAt: Timestamp,
 });

@@ -548,7 +548,8 @@ Come lo fa (passo 8, `docs/decisions.md`, «Catalogo, passo 8»):
   riga tiene il suo alimento ed è segnata «da rivedere», con al massimo tre proposte;
 - il segno lo vede solo chi possiede la ricetta, nella pagina della ricetta: «Usa …» prende una
   proposta, «Tieni …» lascia l'alimento di prima. Tutte e due rendono la riga **confermata**, senza
-  una revisione nuova. Se il catalogo torna a dare l'alimento di prima, il segno sparisce da solo;
+  una revisione nuova; un alimento che la ricetta non può più usare non si tiene, e la riga torna
+  non riconosciuta. Se il catalogo torna a dare l'alimento di prima, il segno sparisce da solo;
 - il giro di prova (`CATALOG_RELINK=count`, il default) conta soltanto; scrive solo con
   `CATALOG_RELINK=apply`, e ogni giro che scrive lascia le righe cambiate nel registro (`audit`).
 
