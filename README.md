@@ -21,9 +21,9 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | M4 | Tre proposte, lista della spesa, modalità cucina | **Fatto** |
 | M5 | Stanze di gruppo, voti e ruota della fortuna | **Fatto** |
 | M6 | Prima fonte prezzi reale, deploy su VPS, backup | **Fatto, variante «prezzi manuali»**: deploy, backup, limiti, pulizia e comandi operatore pronti; Open Prices collegata ma non attiva (dati insufficienti nelle zone pilota) |
-| R2 · Case | Case condivise (#43, `docs/algoritmi/condivisione.md`): membri, inviti, dispense e liste di casa | **Fatto** (senza calendario): modello, API e interfaccia (pagina Casa, inviti, «Mie · Casa …», lista di casa con spunte e coda senza rete); il calendario è #29 |
+| R2 · Case | Case condivise (#43, `docs/algoritmi/condivisione.md`): membri, inviti, dispense e liste di casa | **Fatto**: modello, API e interfaccia (pagina Casa, inviti, «Mie · Casa …», lista di casa con spunte e coda senza rete); il calendario di casa e le ricette condivise con la casa sono arrivati con #29 |
 | R2 · Frigo | Il frigo che si svuota (#41, `docs/algoritmi/frigo.md`) | **Passo 1 di 7**: «Finito», «Buttato» e la correzione come fatti registrati, con i tocchi sul lotto (#33). Dal passo 2 («Aggiungi gli acquisti alla dispensa») in poi, da fare |
-| R2 · Calendario | Calendario personale e di casa, «Riempi i giorni vuoti», commenti, spesa della settimana (#29, `docs/algoritmi/calendario.md`) | **Passo 1 di 10**: il calendario personale (voci ricetta e libere, persone, nota, sposta, scambia, copia, elimina con «Annulla»; pagina «Boh, calendario» per telefono e desktop). Dal passo 2 (il calendario di casa) in poi, da fare |
+| R2 · Calendario | Calendario personale e di casa, «Riempi i giorni vuoti», commenti, spesa della settimana (#29, `docs/algoritmi/calendario.md`) | **Passi 1 e 2 di 10**: il calendario personale (voci ricetta e libere, persone, nota, sposta, scambia, copia, elimina con «Annulla»; pagina «Boh, calendario» per telefono e desktop) e quello di casa (selettore «Mie · Casa …», pasti di casa in sola lettura in «Mie», aggiornamento ogni 15 s con ETag, «Condividi con la casa» per le ricette private). Dal passo 3 (a tavola, ospiti, «Non ci sono») in poi, da fare |
 
 Cosa funziona oggi (M0–M6):
 
