@@ -2909,5 +2909,55 @@ sono **decise su delega della proprietaria, 19/12/2026, si può cambiare**:
   (quantità, prodotto, prezzo). Le liste nuove usano subito i reparti del seed.
 - **La specifica** (§15.2) elenca i sei reparti di prima: lo scostamento è la decisione 6 del §13
   di `alimenti.md`.
+## Campi e colonne in ordine (19/12/2026)
+
+Deciso su delega della proprietaria, 19/12/2026, si può cambiare. Aveva chiesto «campi di testo
+non attaccati a un lato né tirati su tutta la larghezza, tutto bello ordinato, e
+l'impaginazione migliorata dove è ancora debole».
+
+- **La barra in alto ha un'altezza nei token** (`--header-h`, 65 px: 64 di barra più il
+  filetto). Le colonne che restano ferme scorrendo (i filtri del catalogo, la colonna di destra
+  di una lista, l'indice dei passaggi in modalità cucina) partono sotto la barra invece di
+  infilarcisi sotto. `html` ha uno `scroll-padding` della stessa misura: un'ancora, uno
+  `scrollIntoView` o un campo raggiunto con Tab si fermano sotto la barra, e sul telefono sopra
+  la barra in basso.
+- **Un campo è largo quanto quello che contiene.** Nei pannelli che occupano tutta la pagina i
+  campi si fermano a 32rem (il budget e i select dei filtri in «Boh, scegli tu», il nome nelle
+  azioni della dispensa); «Dosi per» a 20rem; contenuto e unità di una confezione a 14rem + 8rem.
+  Il modulo dei prezzi, il suo invito e la ricerca dei prodotti nella pagina di un negozio
+  stanno nella larghezza di lettura (720 px); i prodotti sotto restano in due colonne.
+- **Le pagine del modulo ricetta** (nuova, modifica, controllo di un'importazione, anche quando
+  la bozza è già salvata) sono una colonna da 900 px al centro (`--page-form`, una terza
+  larghezza accanto alle due di `docs/design.md`), titolo, fonte e note comprese, invece di un
+  blocco a sinistra con 300 px vuoti a destra. Il titolo quindi non sta più sulla linea del logo,
+  come nelle pagine di lettura. I tempi stanno due per riga sul telefono e quattro da 560 px.
+- **Le righe di un modulo allineano i campi in alto**: nella modifica di una riga della lista
+  Nota, Reparto e Prezzo pagato stanno in colonne e il suggerimento del prezzo va sotto il suo
+  campo; i pulsanti hanno una riga loro. «Aggiungi a mano» (lista e lista della stanza) mette il
+  nome su una riga, Quanto e Reparto sotto, il pulsante su tutta la riga sul telefono; su una
+  riga sola quando la colonna supera 40rem (container query, così conta anche la colonna di
+  destra della lista a 960 px).
+- **I lotti della dispensa vanno in colonne** (minimo 22rem, tre a 1440 px) invece che in righe
+  da 1200 px con le matite a un metro dal nome. Il modulo di un lotto si apre dentro la sua
+  scheda. Con uno o due lotti su desktop restano tracce vuote a destra (`auto-fill`): è voluto,
+  perché `auto-fit` tirerebbe un lotto solo a 1200 px, che è il problema di partenza. Il
+  pulsante «Elimina dispensa» e «Porta in casa» erano già larghi quanto il testo: non li ho
+  toccati.
+- **Un solo pulsante pieno nella pagina di un negozio** (regola 7): finché la pagina offre «Usa
+  questo negozio» è lui quello pieno e «Inserisci un prezzo» è a contorno; quando il negozio è
+  già in uso «Inserisci un prezzo» torna pieno. Aperto il modulo, «Salva prezzo» resta pieno: è
+  l'invio di un modulo che si è scelto di aprire. Le pillole della disponibilità arrivano a
+  44 px.
+- **Le barre di avanzamento** (liste, stanza, importazione, voce del video, modalità cucina)
+  crescono con `transform: scaleX()` invece di `width` (regola 19), in 200 ms, ferme con il
+  movimento ridotto. L'estremità destra della parte piena ora è dritta: la taglia il binario.
+- **Niente glifi al posto delle icone**: via le frecce «←» nei link per tornare alla stanza
+  (quello della lista della stanza ora dice «Torna a «nome della stanza»»); ▾,
+  ↻, ›, ⋯, × e ▶ diventano le icone Lucide corrispondenti (ChevronDown, RotateCw, ChevronRight,
+  Ellipsis, X, Play), con gli stessi nomi accessibili.
+- **Legende senza il margine del browser** (tempi della ricetta, allergie, impostazioni delle
+  stanze): stanno sulla stessa linea dei campi sotto.
+- Il segnaposto della ricerca nel catalogo è «Cerca: carbonara, ceci…»: quello lungo si tagliava
+  a 390 px.
 ||||||| 2928d6e
 ||||||| b8d3fb1
