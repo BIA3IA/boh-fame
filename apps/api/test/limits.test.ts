@@ -48,7 +48,7 @@ describe("abuse limits (spec §23.6)", () => {
   });
 
   it("limits new guests per address", async () => {
-    for (let i = 0; i < LIMITS.guestSessions.limit; i++) {
+    for (let i = 0; i < ctx.config.GUEST_SESSIONS_PER_HOUR; i++) {
       expect((await new Client(ctx.app, "198.51.100.20").guest()).status).toBe(201);
     }
     expectLimited(await new Client(ctx.app, "198.51.100.20").guest());
@@ -91,7 +91,7 @@ describe("abuse limits (spec §23.6)", () => {
     const direct = await createTestContext({ env: { TRUST_PROXY: "false" } });
     try {
       // Without TRUST_PROXY the header is ignored: both "addresses" are one client.
-      for (let i = 0; i < LIMITS.guestSessions.limit; i++) {
+      for (let i = 0; i < ctx.config.GUEST_SESSIONS_PER_HOUR; i++) {
         expect((await new Client(direct.app, `192.0.2.${i + 1}`).guest()).status).toBe(201);
       }
       expectLimited(await new Client(direct.app, "192.0.2.200").guest());

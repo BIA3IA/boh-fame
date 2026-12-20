@@ -40,7 +40,10 @@ async function me(deps: Deps, session: SessionPrincipal): Promise<Me> {
 export const sessionRoutes = new Hono<AppEnv>()
   .post("/sessions/guest", async (c) => {
     // A new guest is a new principal: limit how many one address can create (spec §23.6).
-    if (!c.get("session")) enforceLimit(c, { ...LIMITS.guestSessions, limit: c.get("deps").config.GUEST_SESSIONS_PER_HOUR });
+    if (!c.get("session")) {
+      const perHour = c.get("deps").config.GUEST_SESSIONS_PER_HOUR;
+      enforceLimit(c, { ...LIMITS.guestSessions, limit: perHour });
+    }
     const { session, created } = await createGuestSession(c);
     return c.json(await me(c.get("deps"), session), created ? 201 : 200);
   })

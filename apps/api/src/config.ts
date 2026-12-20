@@ -80,7 +80,8 @@ const EnvSchema = z.object({
   RATE_LIMIT_ENABLED: bool.default(true),
   /**
    * New guest sessions one address may create in an hour (spec §23.6). The end-to-end suite
-   * raises it: every browser test starts as a new guest from 127.0.0.1.
+   * raises it: every browser test starts as a new guest from 127.0.0.1. Production keeps 30;
+   * the 10 000 cap only stops a typo from switching the limit off.
    */
   GUEST_SESSIONS_PER_HOUR: z.coerce.number().int().min(1).max(10_000).default(30),
   /**

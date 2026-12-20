@@ -382,6 +382,9 @@ con più repliche servirebbe un archivio condiviso). Chiave: il principal della 
 sessione l'indirizzo del client. `X-Forwarded-For` (ultimo valore, quello scritto da Caddy) si
 usa solo con `TRUST_PROXY=true`. Superato il limite: `429` `RATE_LIMITED`, `retryable: true`,
 `Retry-After` in secondi e messaggio in italiano. `RATE_LIMIT_ENABLED=false` li spegne.
+Il limite delle sessioni ospite si legge da `GUEST_SESSIONS_PER_HOUR` (30 di default, come nella
+tabella): solo la suite e2e lo alza, perché ogni test parte come un ospite nuovo da 127.0.0.1
+(20/12/2026).
 
 | Azione | Limite | Nota |
 | --- | --- | --- |
