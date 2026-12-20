@@ -28,8 +28,8 @@ exports[`fotografia: Sorprendimi (pickSurprise) > 10 recipes: guest and account,
   "account #10: r037-1 r094-8 r047-4 | new=true pool=9 | Qualcosa di diverso da ieri / Qualcosa di diverso da ieri / -",
   "account #11: r057-7 r030-9 r010-3 | new=false pool=9 | Ti era piaciuta / Qualcosa di diverso da ieri / Qualcosa di diverso da ieri",
   "account #12: r020-6 r074-2 r000-0 | new=false pool=9 | - / Tra i tuoi preferiti / Ti era piaciuta",
-  "account #13: r057-7 r047-4 r010-3 | new=true pool=9 | Ti era piaciuta / - / Qualcosa di diverso da ieri",
-  "account #14: r020-6 r000-0 r074-2 | new=false pool=9 | - / Ti era piaciuta / Tra i tuoi preferiti",
+  "account #13: r057-7 r047-4 r030-9 | new=true pool=9 | Ti era piaciuta / - / Qualcosa di diverso da ieri",
+  "account #14: r000-0 r074-2 r020-6 | new=false pool=9 | Ti era piaciuta / Tra i tuoi preferiti / -",
 ]
 `;
 
@@ -51,18 +51,18 @@ exports[`fotografia: Sorprendimi (pickSurprise) > 36 recipes: guest and account,
   "guest #14: r000-0 r083-35 r040-12 | new=false pool=31",
   "account #1: r046-34 r073-32 r083-35 | new=false pool=27 | Qualcosa di diverso da ieri / Tra i tuoi preferiti / Ti era piaciuta",
   "account #2: r094-8 r097-19 r057-7 | new=false pool=27 | - / Qualcosa di diverso da ieri / Ti era piaciuta",
-  "account #3: r000-0 r010-3 r016-25 | new=false pool=27 | Ti era piaciuta / Qualcosa di diverso da ieri / -",
-  "account #4: r070-21 r050-15 r009-33 | new=false pool=27 | Ti era piaciuta / Qualcosa di diverso da ieri / Qualcosa di diverso da ieri",
-  "account #5: r053-26 r030-9 r074-2 | new=false pool=27 | - / - / Tra i tuoi preferiti",
-  "account #6: r026-28 r023-17 r047-4 | new=false pool=27 | Ti era piaciuta / Tra i tuoi preferiti / Qualcosa di diverso da ieri",
-  "account #7: r090-27 r040-12 r020-6 | new=false pool=27 | Tra i tuoi preferiti / Tra i tuoi preferiti / Qualcosa di diverso da ieri",
-  "account #8: r087-16 r067-10 r037-1 | new=false pool=27 | Qualcosa di diverso da ieri / - / Qualcosa di diverso da ieri",
-  "account #9: r100-30 r063-29 r043-23 | new=false pool=27 | - / - / -",
-  "account #10: r094-8 r047-4 r050-15 | new=true pool=27 | - / Qualcosa di diverso da ieri / Qualcosa di diverso da ieri",
-  "account #11: r090-27 r057-7 r083-35 | new=false pool=27 | Tra i tuoi preferiti / Ti era piaciuta / Ti era piaciuta",
-  "account #12: r010-3 r000-0 r046-34 | new=false pool=27 | Qualcosa di diverso da ieri / Ti era piaciuta / Qualcosa di diverso da ieri",
-  "account #13: r067-10 r074-2 r030-9 | new=false pool=27 | - / Tra i tuoi preferiti / -",
-  "account #14: r023-17 r016-25 r043-23 | new=false pool=27 | Tra i tuoi preferiti / - / -",
+  "account #3: r000-0 r010-3 r023-17 | new=false pool=27 | Ti era piaciuta / Qualcosa di diverso da ieri / Tra i tuoi preferiti",
+  "account #4: r030-9 r026-28 r047-4 | new=false pool=27 | - / Ti era piaciuta / Qualcosa di diverso da ieri",
+  "account #5: r070-21 r040-12 r053-26 | new=false pool=27 | Ti era piaciuta / Tra i tuoi preferiti / -",
+  "account #6: r037-1 r090-27 r074-2 | new=false pool=27 | Qualcosa di diverso da ieri / Tra i tuoi preferiti / Tra i tuoi preferiti",
+  "account #7: r050-15 r043-23 r020-6 | new=false pool=27 | Qualcosa di diverso da ieri / - / Qualcosa di diverso da ieri",
+  "account #8: r009-33 r063-29 r100-30 | new=false pool=27 | Qualcosa di diverso da ieri / - / -",
+  "account #9: r067-10 r016-25 r087-16 | new=false pool=27 | - / - / Qualcosa di diverso da ieri",
+  "account #10: r000-0 r074-2 r057-7 | new=true pool=27 | Ti era piaciuta / Tra i tuoi preferiti / Ti era piaciuta",
+  "account #11: r009-33 r040-12 r083-35 | new=false pool=27 | Qualcosa di diverso da ieri / Tra i tuoi preferiti / Ti era piaciuta",
+  "account #12: r067-10 r050-15 r053-26 | new=false pool=27 | - / Qualcosa di diverso da ieri / -",
+  "account #13: r090-27 r010-3 r023-17 | new=false pool=27 | Tra i tuoi preferiti / Qualcosa di diverso da ieri / Tra i tuoi preferiti",
+  "account #14: r020-6 r073-32 r087-16 | new=false pool=27 | Qualcosa di diverso da ieri / Tra i tuoi preferiti / Qualcosa di diverso da ieri",
 ]
 `;
 
@@ -128,9 +128,9 @@ exports[`fotografia: at lunch (the time of a working-day lunch, §5.4) > 36 reci
   "guest #5: r006-22 r090-27 r074-2 | new=false pool=31",
   "account #1: r046-34 r073-32 r083-35 | new=false pool=27 | Qualcosa di diverso da ieri / Tra i tuoi preferiti / Ti era piaciuta",
   "account #2: r094-8 r097-19 r057-7 | new=false pool=27 | - / Qualcosa di diverso da ieri / Ti era piaciuta",
-  "account #3: r000-0 r010-3 r016-25 | new=false pool=27 | Ti era piaciuta / Qualcosa di diverso da ieri / -",
-  "account #4: r070-21 r050-15 r009-33 | new=false pool=27 | Ti era piaciuta / Qualcosa di diverso da ieri / Qualcosa di diverso da ieri",
-  "account #5: r053-26 r030-9 r074-2 | new=false pool=27 | - / - / Tra i tuoi preferiti",
+  "account #3: r000-0 r010-3 r023-17 | new=false pool=27 | Ti era piaciuta / Qualcosa di diverso da ieri / Tra i tuoi preferiti",
+  "account #4: r030-9 r026-28 r047-4 | new=false pool=27 | - / Ti era piaciuta / Qualcosa di diverso da ieri",
+  "account #5: r070-21 r040-12 r053-26 | new=false pool=27 | Ti era piaciuta / Tra i tuoi preferiti / -",
   "wheel guest: r060-18 r050-15 r094-8 r030-9 r020-6 r046-34 r077-13 r084-5 r047-4 r074-2 r016-25 r000-0",
   "wheel account: r057-7[Ti era piaciuta] r070-21[Ti era piaciuta] r050-15[Qualcosa di diverso da ieri] r047-4[Qualcosa di diverso da ieri] r083-35[Ti era piaciuta] r030-9 r016-25 r023-17[Tra i tuoi preferiti] r090-27[Tra i tuoi preferiti] r046-34[Qualcosa di diverso da ieri] r037-1[Qualcosa di diverso da ieri] r000-0[Ti era piaciuta]",
 ]
@@ -145,9 +145,9 @@ exports[`fotografia: at lunch (the time of a working-day lunch, §5.4) > 36 reci
   "guest #5: r046-34 r090-27 r016-25 | new=false pool=31 | - / - / Veloce per un pranzo in settimana",
   "account #1: r046-34 r073-32 r083-35 | new=false pool=27 | Qualcosa di diverso da ieri / Tra i tuoi preferiti / Ti era piaciuta",
   "account #2: r094-8 r097-19 r057-7 | new=false pool=27 | Veloce per un pranzo in settimana / Qualcosa di diverso da ieri / Ti era piaciuta",
-  "account #3: r000-0 r010-3 r016-25 | new=false pool=27 | Ti era piaciuta / Qualcosa di diverso da ieri / Veloce per un pranzo in settimana",
-  "account #4: r070-21 r050-15 r009-33 | new=false pool=27 | Ti era piaciuta / Qualcosa di diverso da ieri / Qualcosa di diverso da ieri",
-  "account #5: r053-26 r030-9 r074-2 | new=false pool=27 | Veloce per un pranzo in settimana / Veloce per un pranzo in settimana / Tra i tuoi preferiti",
+  "account #3: r000-0 r010-3 r023-17 | new=false pool=27 | Ti era piaciuta / Qualcosa di diverso da ieri / Tra i tuoi preferiti",
+  "account #4: r030-9 r026-28 r047-4 | new=false pool=27 | Veloce per un pranzo in settimana / Ti era piaciuta / Qualcosa di diverso da ieri",
+  "account #5: r070-21 r037-1 r053-26 | new=false pool=27 | Ti era piaciuta / Qualcosa di diverso da ieri / Veloce per un pranzo in settimana",
   "wheel guest: r060-18[Veloce per un pranzo in settimana] r050-15 r094-8[Veloce per un pranzo in settimana] r030-9[Veloce per un pranzo in settimana] r047-4 r046-34 r043-23 r084-5 r020-6 r074-2 r016-25[Veloce per un pranzo in settimana] r000-0[Veloce per un pranzo in settimana]",
   "wheel account: r057-7[Ti era piaciuta] r070-21[Ti era piaciuta] r037-1[Qualcosa di diverso da ieri] r074-2[Tra i tuoi preferiti] r083-35[Ti era piaciuta] r030-9[Veloce per un pranzo in settimana] r016-25[Veloce per un pranzo in settimana] r023-17[Tra i tuoi preferiti] r090-27[Tra i tuoi preferiti] r046-34[Qualcosa di diverso da ieri] r000-0[Ti era piaciuta] r050-15[Qualcosa di diverso da ieri]",
 ]
@@ -279,5 +279,41 @@ exports[`fotografia: the personal wheel's fill (planWheelFill) > 80 recipes: gue
   "guest 40 half: r050-15 r065-70 r029-39 r072-62 r000-0 r047-4 r079-54 r062-59 r028-69 r093-38 r048-75 r067-10 r046-34 r092-68 r045-64 r060-18 r010-3 r009-33 r006-22 r012-44 r020-6 r086-46 r030-9 r021-77 r089-57 r083-35 r094-8 r074-2 r090-27 r070-21 r087-16 r026-28 r001-71 r002-41 r084-5 r040-12 r038-72 r043-23 r099-60 r073-32",
   "account 40 empty: r048-75 r062-59 r057-7[Ti era piaciuta] r045-64 r070-21[Ti era piaciuta] r030-9 r093-38 r000-0[Ti era piaciuta] r065-70[Ti era piaciuta] r072-62[Tra i tuoi preferiti] r090-27[Tra i tuoi preferiti] r067-10 r015-55 r074-2[Tra i tuoi preferiti] r050-15 r010-3 r043-23 r083-35[Ti era piaciuta] r021-77[Ti era piaciuta] r046-34 r097-19[Qualcosa di diverso da ieri] r047-4[Qualcosa di diverso da ieri] r026-28[Ti era piaciuta] r029-39 r011-74 r037-1[Qualcosa di diverso da ieri] r094-8[Qualcosa di diverso da ieri] r035-61[Qualcosa di diverso da ieri] r099-60 r020-6 r086-46 r040-12[Tra i tuoi preferiti] r016-25[Qualcosa di diverso da ieri] r005-52[Tra i tuoi preferiti] r095-79 r028-69[Qualcosa di diverso da ieri] r092-68 r087-16 r001-71 r009-33",
   "account 40 half: r072-62[Tra i tuoi preferiti] r040-12[Tra i tuoi preferiti] r050-15 r067-10 r066-40 r090-27[Tra i tuoi preferiti] r048-75 r065-70[Ti era piaciuta] r062-59 r021-77[Ti era piaciuta] r074-2[Tra i tuoi preferiti] r043-23 r083-35[Ti era piaciuta] r000-0[Ti era piaciuta] r070-21[Ti era piaciuta] r010-3 r026-28[Ti era piaciuta] r011-74 r045-64 r086-46 r038-72[Tra i tuoi preferiti] r094-8[Qualcosa di diverso da ieri] r047-4[Qualcosa di diverso da ieri] r005-52[Tra i tuoi preferiti] r093-38 r046-34 r092-68 r079-54 r030-9 r001-71 r009-33 r073-32[Tra i tuoi preferiti] r029-39 r002-41 r028-69[Qualcosa di diverso da ieri] r087-16 r099-60 r020-6 r006-22 r025-58",
+]
+`;
+
+exports[`fotografia: the untried quota (§7, decision 8) > 36 recipes: Sorprendimi, the home and the wheel of a veteran 1`] = `
+[
+  "surprise #1: r057-7 r074-2 r097-19 | new=false | untried=1",
+  "surprise #2: r026-28 r009-33 r037-1 | new=false | untried=1",
+  "surprise #3: r073-32 r083-35 r030-9 | new=false | untried=0",
+  "surprise #4: r094-8 r053-26 r016-25 | new=false | untried=0",
+  "surprise #5: r050-15 r090-27 r023-17 | new=false | untried=0",
+  "surprise #6: r010-3 r070-21 r046-34 | new=false | untried=0",
+  "surprise #7: r000-0 r040-12 r020-6 | new=false | untried=0",
+  "surprise #8: r067-10 r087-16 r047-4 | new=false | untried=0",
+  "home 2026-12-18: r016-25 r057-7 r067-10 r030-9 r040-12 r020-6 r043-23 r037-1 r097-19 | untried=2",
+  "home 2027-03-20: r057-7 r053-26 r000-0 r073-32 r083-35 r074-2 r016-25 r037-1 r097-19 | untried=2",
+  "home 2026-07-15: r010-3 r090-27 r053-26 r046-34 r074-2 r030-9 r016-25 r097-19 r037-1 | untried=2",
+  "wheel 8: r030-9 r090-27 r016-25 r083-35 r057-7 r047-4 r073-32 r037-1 | untried=1",
+  "wheel 12: r040-12 r087-16 r074-2 r026-28 r083-35 r030-9 r016-25 r090-27 r046-34 r057-7 r050-15 r037-1 | untried=1",
+]
+`;
+
+exports[`fotografia: the untried quota (§7, decision 8) > 80 recipes: Sorprendimi, the home and the wheel of a veteran 1`] = `
+[
+  "surprise #1: r040-12 r069-51 r015-55 | new=false | untried=1",
+  "surprise #2: r074-2 r021-77 r097-19 | new=false | untried=1",
+  "surprise #3: r093-38 r026-28 r095-79 | new=false | untried=1",
+  "surprise #4: r065-70 r039-42 r035-61 | new=false | untried=1",
+  "surprise #5: r001-71 r062-59 r075-73 | new=false | untried=1",
+  "surprise #6: r057-7 r046-34 r037-1 | new=false | untried=1",
+  "surprise #7: r028-69 r067-10 r050-15 | new=false | untried=0",
+  "surprise #8: r047-4 r083-35 r029-39 | new=false | untried=0",
+  "home 2026-12-18: r074-2 r093-38 r050-15 r015-55 r097-19 r052-56 r072-62 r067-10 r075-73 | untried=3",
+  "home 2027-03-20: r065-70 r062-59 r092-68 r052-56 r070-21 r039-42 r095-79 r015-55 r075-73 | untried=3",
+  "home 2026-07-15: r052-56 r040-12 r048-75 r072-62 r047-4 r049-45 r095-79 r015-55 r075-73 | untried=3",
+  "wheel 8: r062-59 r067-10 r094-8 r015-55 r002-41 r021-77 r095-79 r097-19 | untried=3",
+  "wheel 12: r097-19 r074-2 r029-39 r001-71 r093-38 r072-62 r065-70 r092-68 r015-55 r099-60 r037-1 r035-61 | untried=4",
 ]
 `;

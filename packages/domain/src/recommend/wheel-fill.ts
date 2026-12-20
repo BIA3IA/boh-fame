@@ -4,7 +4,7 @@ import { surpriseReason } from "./explain.ts";
 import type { MealCandidate, MealContext } from "./factors.ts";
 import { gate, splitQueued, type Readiness } from "./gate.ts";
 import { pickSurprise, surpriseWeightAt } from "./surprise.ts";
-import { justCooked, type TasteProfile } from "./taste.ts";
+import { justCooked, neverCooked, type TasteProfile } from "./taste.ts";
 
 /**
  * «Riempila con qualcosa che potrebbe piacermi» for the personal wheel. Not a scoring of its
@@ -19,7 +19,10 @@ import { justCooked, type TasteProfile } from "./taste.ts";
  *    it only takes the places the other safe ones leave empty (docs/algoritmi/consigli.md §5.1,
  *    decision 3);
  * 4. recipes to check against the allergies come only after every safe one, queued included,
- *    marked; among them too, the just cooked come last.
+ *    marked; among them too, the just cooked come last;
+ * 5. with an account, at least a third of what it adds (3 of 8, 4 of 12) are recipes never
+ *    cooked, as long as the safe ones have some (docs/algoritmi/consigli.md §7, decision 8):
+ *    never from the queue or the ones to check.
  */
 export interface WheelFillCandidate extends SurpriseCandidate, Readiness, MealCandidate {
   /** Against the person's allergies and foods not eaten; null without a profile. */
@@ -52,7 +55,8 @@ export function planWheelFill<T extends WheelFillCandidate>(
   const toCheck = splitQueued(groups.toCheck, isQueued);
   const weightOf = (c: T) => surpriseWeightAt(c, taste, meal);
   const history = { exclude: [], onScreen: [] };
-  const safe = pickSurprise(groups.propose, seed, history, count, weightOf, groups.queued).picked;
+  const untried = taste ? (c: T) => neverCooked(taste, c.id) : undefined;
+  const safe = pickSurprise(groups.propose, seed, history, count, weightOf, groups.queued, untried).picked;
   const checked = safe.length < count ? pickSurprise(toCheck.fresh, seed, history, count - safe.length, weightOf, toCheck.queued).picked : [];
   const reason = (c: T) => surpriseReason(c, taste, meal)?.text ?? null;
   return [...safe.map((c) => ({ candidate: c, reason: reason(c), toCheck: false })), ...checked.map((c) => ({ candidate: c, reason: reason(c), toCheck: true }))];

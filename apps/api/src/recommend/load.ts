@@ -1,5 +1,5 @@
 import { schema as s, type Database } from "@boh/db";
-import type { CookedEntry } from "@boh/domain";
+import { tasteProfile, type CookedEntry, type TasteProfile } from "@boh/domain";
 import { and, asc, eq, gte, inArray, isNotNull, or } from "drizzle-orm";
 
 /** How far back a personal Sorprendimi looks at what was cooked and how it went. */
@@ -36,4 +36,26 @@ export async function loadCooked(db: Database, principalId: string, now: Date): 
     feedback: r.feedback,
     cookedAt: r.cookedAt,
   }));
+}
+
+/**
+ * Every recipe `principalId` ever cooked, with no time limit: the others are «mai provate» for
+ * the untried quota (docs/algoritmi/consigli.md §7, decision 8; appendix A.5). Only ids, only
+ * the principal's own rows. Deleted recipes (null id) are left out: they can't be proposed.
+ */
+export async function loadTried(db: Database, principalId: string): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ recipeId: s.cookingRecords.recipeId })
+    .from(s.cookingRecords)
+    .where(and(eq(s.cookingRecords.ownerPrincipalId, principalId), isNotNull(s.cookingRecords.recipeId)));
+  return rows.map((r) => r.recipeId).filter((id): id is string => id !== null);
+}
+
+/**
+ * The taste profile of Sorprendimi, the home and the wheel: what was cooked lately and how it
+ * went (`loadCooked`), the favourites, and everything ever cooked (`loadTried`).
+ */
+export async function loadTaste(db: Database, principalId: string, favorites: Iterable<string>, now: Date): Promise<TasteProfile> {
+  const [cooked, tried] = await Promise.all([loadCooked(db, principalId, now), loadTried(db, principalId)]);
+  return tasteProfile(cooked, favorites, now, { tried });
 }

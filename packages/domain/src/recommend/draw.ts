@@ -99,6 +99,23 @@ export function takeEndless<T extends { id: string }>(
 }
 
 /**
+ * At least one proposal in three is a recipe the person never cooked, as long as there are some
+ * (docs/algoritmi/consigli.md §7, decision 8; appendix A.3 step 4). `min` counts the whole page,
+ * what is already on it (`before`) included: `untriedQuota(count)` for a page of `count`.
+ */
+export interface UntriedQuota<T> {
+  isUntried: (c: T) => boolean;
+  min: number;
+}
+
+/** One in three, rounded up: 1 of 3 (Sorprendimi), 3 of 9 (home), 3 of 8 and 4 of 12 (wheel). */
+export const UNTRIED_SHARE = 3;
+
+export function untriedQuota(count: number): number {
+  return count > 0 ? Math.ceil(count / UNTRIED_SHARE) : 0;
+}
+
+/**
  * The first `n` of `items` by a weighted, seeded draw, then variety by category: among the
  * drawn order, one per category first, the rest after. Weighted sampling without replacement
  * by Efraimidis–Spirakis keys (−ln u / w, smallest first): equal weights are a uniform shuffle.
@@ -109,6 +126,15 @@ export function takeEndless<T extends { id: string }>(
  * empty, and variety works inside each group, never pulling a later one forward. The keys are
  * still drawn once over every item, as without groups: moving an item to a later group leaves
  * the keys of the others as they were.
+ *
+ * With `quota`, the page holds at least `quota.min` untried recipes (`before` included) when
+ * the first group has that many. The quota decides which recipes are on the page, not where:
+ * a page that already meets it is the page without the quota; otherwise the last picks that
+ * are not untried (the least wanted: picked after the others) give their place to the untried
+ * that come first in the draw, new categories first, and the page is put back in the order of
+ * the draw with variety, quota included. It only works inside the first group: a later group
+ * enters only when the first is all on the page, so no untried one is left out then, and the
+ * quota never brings a queued or to-check recipe forward. It draws no numbers of its own.
  */
 export function drawOrder<T extends SurpriseCandidate>(
   items: readonly T[],
@@ -117,6 +143,7 @@ export function drawOrder<T extends SurpriseCandidate>(
   weightOf: (c: T) => number,
   before: readonly T[] = [],
   groupOf: (c: T) => number = () => 0,
+  quota?: UntriedQuota<T>,
 ): T[] {
   // Sort first so the draw does not depend on the order the database returned.
   const sorted = [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -129,6 +156,53 @@ export function drawOrder<T extends SurpriseCandidate>(
   }
   keyed.sort((a, b) => a.key - b.key || (a.c.id < b.c.id ? -1 : 1));
   const drawn = keyed.map((k) => k.c);
+  const picked = withVariety(drawn, n, before, groupOf);
+  if (!quota || drawn.length === 0) return picked;
+
+  const first = Math.min(...drawn.map(groupOf));
+  const isUntried = (c: T) => groupOf(c) === first && quota.isUntried(c);
+  const has = before.filter((c) => quota.isUntried(c)).length + picked.filter(isUntried).length;
+  const waiting = drawn.filter((c) => isUntried(c) && !picked.includes(c));
+  const need = Math.min(quota.min - has, waiting.length);
+  if (need <= 0) return picked;
+
+  // The least wanted picks that are not untried leave, from the end of the page.
+  const kept = [...picked];
+  let left = need;
+  for (let i = kept.length - 1; i >= 0 && left > 0; i--) {
+    const c = kept[i]!;
+    if (groupOf(c) === first && !quota.isUntried(c)) {
+      kept.splice(i, 1);
+      left--;
+    }
+  }
+  // As many untried come in, first in the draw, a new category first.
+  const categories = new Set<string | null>([...before, ...kept].map((c) => c.category));
+  const entering: T[] = [];
+  for (const c of waiting) {
+    if (entering.length >= need - left) break;
+    if (c.category !== null && categories.has(c.category)) continue;
+    entering.push(c);
+    categories.add(c.category);
+  }
+  for (const c of waiting) {
+    if (entering.length >= need - left) break;
+    if (!entering.includes(c)) entering.push(c);
+  }
+  const page = new Set([...kept, ...entering]);
+  return withVariety(
+    drawn.filter((c) => page.has(c)),
+    page.size,
+    before,
+    groupOf,
+  );
+}
+
+/**
+ * The first `n` of `drawn` (already in the order of the draw), groups in order, one per category
+ * first inside each group, the rest after; the categories of `before` count too.
+ */
+function withVariety<T extends SurpriseCandidate>(drawn: readonly T[], n: number, before: readonly T[], groupOf: (c: T) => number): T[] {
   const ranks = [...new Set(drawn.map(groupOf))].sort((a, b) => a - b);
   const picked: T[] = [];
   // Categories already on the page (the end of the old round) count for variety too.
@@ -151,8 +225,8 @@ export function drawOrder<T extends SurpriseCandidate>(
 
 /**
  * The same weighted, seeded draw with variety by category, without rounds: the first `n` of
- * `items`, varying from the categories of `before`, groups in order (`groupOf`, see
- * `drawOrder`). Used by the home's picks of the day (docs/decisions.md «La ricetta di oggi»).
+ * `items`, varying from the categories of `before`, groups in order (`groupOf`) and the untried
+ * quota (`quota`), see `drawOrder`. Used by the home's picks of the day (docs/decisions.md «La ricetta di oggi»).
  */
 export function seededDraw<T extends SurpriseCandidate>(
   items: readonly T[],
@@ -161,8 +235,9 @@ export function seededDraw<T extends SurpriseCandidate>(
   weightOf: (c: T) => number,
   before: readonly T[] = [],
   groupOf?: (c: T) => number,
+  quota?: UntriedQuota<T>,
 ): T[] {
-  return drawOrder(items, n, rng(hash(seed)), weightOf, before, groupOf);
+  return drawOrder(items, n, rng(hash(seed)), weightOf, before, groupOf, quota);
 }
 
 /** «Altre idee»: the next ones in the ranked order, endless like Sorprendimi. */

@@ -2,6 +2,7 @@ import type { Category, CookFeedback, Occasion, RecipeStatus } from "@boh/contra
 import { describe, expect, it } from "vitest";
 import {
   justCooked,
+  neverCooked,
   nextMainMeal,
   nextRanked,
   pickSurprise,
@@ -128,7 +129,8 @@ const tasteOf = (cat: readonly Synthetic[]): TasteProfile => {
 /**
  * `pages` pages of Sorprendimi in a row for a guest and an account, at `meal`. Like
  * routes/search.ts: only the ready ones (filter 2), what was just cooked queued, out of the
- * rounds (decision 3), and the weight and the reason with the meal (§5.4, §8).
+ * rounds (decision 3), the weight and the reason with the meal (§5.4, §8), and for an account
+ * the quota of recipes never cooked (§7, decision 8).
  */
 function surprisePages(cat: readonly Synthetic[], size: number, meal: MealContext, pages: number): string[] {
   const out: string[] = [];
@@ -136,11 +138,13 @@ function surprisePages(cat: readonly Synthetic[], size: number, meal: MealContex
     const taste = who === "account" ? tasteOf(cat) : null;
     const weightOf = (c: Synthetic) => surpriseWeightAt(c, taste, meal);
     const { fresh, queued } = splitQueued(readyOnly(cat), (c) => taste !== null && justCooked(taste, c.id));
+    // With an account, the quota of recipes never cooked (§7, decision 8).
+    const untried = taste ? (c: Synthetic) => neverCooked(taste, c.id) : undefined;
     // Like the browser: the history grows within a round and restarts from the page on screen.
     let exclude: string[] = [];
     let onScreen: string[] = [];
     for (let draw = 1; draw <= pages; draw++) {
-      const res = pickSurprise(fresh, `sess-${size}:${draw}`, { exclude, onScreen }, 3, weightOf, queued);
+      const res = pickSurprise(fresh, `sess-${size}:${draw}`, { exclude, onScreen }, 3, weightOf, queued, untried);
       const ids = res.picked.map((c) => c.id);
       const reasons = res.picked.map((c) => surpriseReason(c, taste, meal)?.text ?? "-");
       const said = reasons.some((r) => r !== "-") || taste !== null;
@@ -252,6 +256,42 @@ describe("fotografia: at lunch (the time of a working-day lunch, §5.4)", () => 
       ] as const) {
         const picks = planWheelFill(cat, 12, "wheel-lunch", { taste: t, meal });
         out.push(`wheel ${who}: ${picks.map((p) => `${p.candidate.id}${p.toCheck ? "?" : ""}${p.reason ? `[${p.reason}]` : ""}`).join(" ")}`);
+      }
+      expect(out).toMatchSnapshot();
+    });
+  }
+});
+
+describe("fotografia: the untried quota (§7, decision 8)", () => {
+  // An account that cooked almost everything: the history of the other blocks, plus every recipe
+  // but one in six cooked long ago (only in the whole history, `tried`). Without the quota most
+  // pages would hold none of the few untried; each row says how many it holds.
+  for (const size of [36, 80] as const) {
+    it(`${size} recipes: Sorprendimi, the home and the wheel of a veteran`, () => {
+      const cat = catalogue(size);
+      const h = history(cat);
+      const taste = tasteProfile(h.cooked, h.favorites, NOW, { tried: cat.filter((_, i) => i % 6 !== 1).map((c) => c.id) });
+      const untried = (c: Synthetic) => neverCooked(taste, c.id);
+      const count = (list: readonly Synthetic[]) => `untried=${list.filter(untried).length}`;
+      const out: string[] = [];
+      const { fresh, queued } = splitQueued(readyOnly(cat), (c) => justCooked(taste, c.id));
+      const weightOf = (c: Synthetic) => surpriseWeightAt(c, taste, DINNER);
+      let exclude: string[] = [];
+      let onScreen: string[] = [];
+      for (let draw = 1; draw <= 8; draw++) {
+        const res = pickSurprise(fresh, `veteran-${size}:${draw}`, { exclude, onScreen }, 3, weightOf, queued, untried);
+        const ids = res.picked.map((c) => c.id);
+        out.push(`surprise #${draw}: ${ids.join(" ")} | new=${res.newRound} | ${count(res.picked)}`);
+        exclude = res.newRound ? ids : [...exclude, ...ids];
+        onScreen = ids;
+      }
+      for (const day of ["2026-12-18", "2027-03-20", "2026-07-15"]) {
+        const picks = picksForToday(cat, day, `today:${day}:veteran`, 9, taste).map((p) => p.candidate);
+        out.push(`home ${day}: ${picks.map((c) => c.id).join(" ")} | ${count(picks)}`);
+      }
+      for (const n of [8, 12]) {
+        const picks = planWheelFill(cat, n, `wheel-veteran-${size}-${n}`, { taste, meal: DINNER });
+        out.push(`wheel ${n}: ${picks.map((p) => `${p.candidate.id}${p.toCheck ? "?" : ""}`).join(" ")} | ${count(picks.filter((p) => !p.toCheck).map((p) => p.candidate))}`);
       }
       expect(out).toMatchSnapshot();
     });
