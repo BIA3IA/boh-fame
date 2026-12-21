@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import type { Config } from "../config.ts";
 import type { Logger } from "../log.ts";
 import { PRICE_REFRESH_AREA_JOB, refreshGate } from "../providers/refresh.ts";
+import { RELINK_JOB } from "./relink.ts";
 import { RETENTION_JOB } from "./retention.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -16,12 +17,13 @@ const HOUR_MS = 60 * 60 * 1000;
  * the same day twice.
  *
  * - Retention: from 03:30 (Rome) every day.
+ * - Re-reading of recipe lines (alimenti.md §6.8): from 04:30 (Rome), unless CATALOG_RELINK is off.
  * - Provider refresh: one job per area from 05:00 (Rome), spread over an hour
  *   by a stable hash of the area, only while the gate is open.
  */
 export async function scheduleDailyJobs(
   db: Database,
-  config: Pick<Config, "PROVIDER_REFRESH_ENABLED" | "RETENTION_ENABLED">,
+  config: Pick<Config, "PROVIDER_REFRESH_ENABLED" | "RETENTION_ENABLED" | "CATALOG_RELINK">,
   now: Date,
   log?: Logger,
 ): Promise<string[]> {
@@ -41,6 +43,10 @@ export async function scheduleDailyJobs(
 
   if (config.RETENTION_ENABLED) {
     await ensure(RETENTION_JOB, {}, `retention:${day}`, new Date(Math.max(now.getTime(), startOfDay + 3.5 * HOUR_MS)));
+  }
+
+  if (config.CATALOG_RELINK !== "off") {
+    await ensure(RELINK_JOB, {}, `relink:${day}`, new Date(Math.max(now.getTime(), startOfDay + 4.5 * HOUR_MS)));
   }
 
   if (config.PROVIDER_REFRESH_ENABLED) {

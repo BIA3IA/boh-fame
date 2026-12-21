@@ -23,6 +23,7 @@ import f from "../forms.module.css";
 import { tagsOf, withTags } from "./detailInput.ts";
 import { formatMinutes, yieldLabel } from "./format.ts";
 import { type IngredientChoices, IngredientList } from "./IngredientList.tsx";
+import { LineReviews } from "./LineReviews.tsx";
 import { type RecipeTags, TagPicker } from "./TagPicker.tsx";
 import styles from "./detail.module.css";
 
@@ -639,6 +640,7 @@ export function RecipeDetailPage() {
               {r.yield.kind === "servings" ? " persone" : r.yield.kind === "weight" ? " g" : ""}.
             </p>
           ) : null}
+          {isOld ? null : <LineReviews r={r} />}
           <IngredientList lines={r.ingredients} factor={factor} choices={choices} onChange={setChoices} />
         </section>
 

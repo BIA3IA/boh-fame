@@ -32,11 +32,11 @@ const recipe: RecipeDetail = {
   ingredients: [
     {
       id: ID(2), position: 0, rawText: "4 uova", section: null, name: "uova", ingredient: { id: ID(5), name: "uova" }, resolutionStatus: "confirmed",
-      quantityKind: "exact", quantityMin: "4", quantityMax: "4", unit: "piece", unitText: null, preparationNote: null, optional: false, alternativeGroup: null, scaling: "linear",
+      quantityKind: "exact", quantityMin: "4", quantityMax: "4", unit: "piece", unitText: null, preparationNote: null, optional: false, alternativeGroup: null, scaling: "linear", review: null,
     },
     {
       id: ID(3), position: 1, rawText: "sale q.b.", section: "Per finire", name: "sale", ingredient: { id: ID(6), name: "sale" }, resolutionStatus: "inferred",
-      quantityKind: "to_taste", quantityMin: null, quantityMax: null, unit: null, unitText: null, preparationNote: null, optional: false, alternativeGroup: null, scaling: "to_taste",
+      quantityKind: "to_taste", quantityMin: null, quantityMax: null, unit: null, unitText: null, preparationNote: null, optional: false, alternativeGroup: null, scaling: "to_taste", review: null,
     },
   ],
   steps: [{ id: ID(4), position: 0, section: null, text: "Cuocete 10 minuti.", timerSeconds: 600 }],

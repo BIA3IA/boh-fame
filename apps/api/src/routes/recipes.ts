@@ -4,6 +4,7 @@ import {
   type DuplicateRecipeDetails,
   IngredientResolveRequest,
   isPublicVisibility,
+  LineReviewDecision,
   NewRecipeVersion,
   type OwnRecipeVisibility,
   RecipeInput,
@@ -22,8 +23,8 @@ import {
   type Step,
 } from "@boh/contracts";
 import { recipeTitleKey } from "@boh/domain";
-import { effectiveIngredients, publicRecipeSql, recipeReadableBy, recipeVisibleTo, resolveIngredientNames, saveRecipeVersion, schema as s, slugify, suggestIngredients, type Database, type Tx } from "@boh/db";
-import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { effectiveIngredients, loadEffectiveIngredients, publicRecipeSql, recipeReadableBy, recipeVisibleTo, resolveIngredientNames, saveRecipeVersion, schema as s, slugify, suggestIngredients, type Database, type Tx } from "@boh/db";
+import { and, asc, desc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { dietaryChecks, dietaryConstraintsOf } from "../dietary/service.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
@@ -279,6 +280,33 @@ export async function loadDetail(db: Database, id: string, principalId: string |
     db.select().from(s.recipeSteps).where(eq(s.recipeSteps.recipeVersionId, row.versionId)).orderBy(asc(s.recipeSteps.position)),
   ]);
 
+  // «Da rivedere» (alimenti.md §6.8) is the owner's business, on the revision that is current.
+  // Read as the recipe's readers read it, like the PUT that saves the choice: a public recipe only
+  // uses public approved ingredients (§3.4), even when its owner could see a private one.
+  const showReview = summary.isOwn && current[0]?.id === row.versionId;
+  const marked = showReview ? lines.filter(({ line: l }) => l.reviewCandidateIds && l.reviewMarkedAt) : [];
+  const usable = marked.length
+    ? await loadEffectiveIngredients(
+        db,
+        marked.flatMap(({ line: l }) => [...(l.reviewCandidateIds ?? []), ...(l.ingredientId ? [l.ingredientId] : [])]),
+        reviewContext(row.visibility, principalId),
+      )
+    : new Map<string, { id: string; canonicalName: string }>();
+  const reviewOf = (l: (typeof lines)[number]["line"]): IngredientLine["review"] => {
+    if (!showReview || !l.reviewCandidateIds || !l.reviewMarkedAt) return null;
+    const kept = l.ingredientId ? usable.get(l.ingredientId) : undefined;
+    const candidates = new Map<string, string>();
+    for (const cid of l.reviewCandidateIds) {
+      const e = usable.get(cid);
+      if (e && e.id !== kept?.id) candidates.set(e.id, e.canonicalName);
+    }
+    return {
+      current: kept ? { id: kept.id, name: kept.canonicalName } : null,
+      candidates: [...candidates].map(([id, name]) => ({ id, name })),
+      markedAt: l.reviewMarkedAt.toISOString(),
+    };
+  };
+
   const ingredients: IngredientLine[] = lines.map(({ line: l, ingredientId, ingredientName }) => ({
     id: l.id,
     position: l.position,
@@ -297,6 +325,7 @@ export async function loadDetail(db: Database, id: string, principalId: string |
     optional: l.optional,
     alternativeGroup: l.alternativeGroup,
     scaling: l.scaling,
+    review: reviewOf(l),
   }));
   const canShowInstructions = summary.isOwn || perms.publishInstructionsAllowed;
   const stepList: Step[] | null = canShowInstructions
@@ -325,6 +354,9 @@ export async function loadDetail(db: Database, id: string, principalId: string |
     capabilities,
   };
 }
+
+/** Whose catalogue a line «da rivedere» is settled with: a public recipe's is everyone's (alimenti.md §3.4). */
+const reviewContext = (visibility: RecipeSummary["visibility"], principalId: string | null) => (isPublicVisibility(visibility) ? null : principalId);
 
 /** Distinguish "not yours" (404) from "public, read-only" (403) for write attempts. */
 async function requireOwnRecipe(db: Database, id: string, principalId: string) {
@@ -573,6 +605,60 @@ export const recipeRoutes = new Hono<AppEnv>()
         .set({ version: sql`${s.recipes.version} + 1`, visibility, updatedAt: sql`now()` })
         .where(and(eq(s.recipes.id, id), eq(s.recipes.ownerPrincipalId, session.principalId)));
     });
+    return c.json((await loadDetail(db, id, session.principalId))!);
+  })
+  /**
+   * The owner settles a line «da rivedere» (alimenti.md §6.8): keep its ingredient (null) or take
+   * one of the proposals. Either way the line becomes the owner's choice («confirmed»), the job
+   * never touches it again, and no revision is created: only the match changes, as with the job.
+   * Keeping an ingredient the recipe can no longer use leaves the line unrecognised instead.
+   */
+  .put("/recipes/:id/lines/:lineId/review", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const lineId = uuidParam(c, "lineId");
+    const body = await jsonBody(c, LineReviewDecision);
+    const { db } = c.get("deps");
+    const own = await requireOwnRecipe(db, id, session.principalId);
+    const t = s.recipeIngredients;
+    const [line] = await db
+      .select({ id: t.id, ingredientId: t.ingredientId, status: t.resolutionStatus, candidates: t.reviewCandidateIds })
+      .from(t)
+      .innerJoin(s.recipes, eq(s.recipes.currentVersionId, t.recipeVersionId))
+      .where(and(eq(s.recipes.id, id), eq(t.id, lineId)));
+    if (!line) throw notFound();
+    if (!line.candidates) {
+      // Already settled: the same answer again (a retry) is fine, anything else is stale.
+      const kept = body.ingredientId === null && (line.status === "confirmed" || (line.status === "unresolved" && line.ingredientId === null));
+      if (kept || (line.status === "confirmed" && body.ingredientId === line.ingredientId)) {
+        return c.json((await loadDetail(db, id, session.principalId))!);
+      }
+      throw new AppError(409, "VERSION_CONFLICT", "Questa riga non è più da rivedere. Ricarica la ricetta.", { retryable: true });
+    }
+    // Read as the recipe may use it: a public recipe only public approved ones (§3.4), as the GET shows them.
+    const usable = await loadEffectiveIngredients(db, [...line.candidates, ...(line.ingredientId ? [line.ingredientId] : [])], reviewContext(own.visibility, session.principalId));
+    let chosen: string | null;
+    if (body.ingredientId !== null) {
+      const hit = line.candidates.map((cid) => usable.get(cid)).find((e) => e?.id === body.ingredientId);
+      if (!hit) {
+        throw new AppError(422, "VALIDATION_FAILED", "Scegli uno degli ingredienti proposti.", { fieldErrors: { ingredientId: ["Non è tra quelli proposti."] } });
+      }
+      chosen = hit.id;
+    } else {
+      // Keeping: the ingredient as it reads now. One the recipe can no longer use (someone's private
+      // one on a public recipe, a broken redirect) is not kept: the line becomes unrecognised.
+      chosen = line.ingredientId ? (usable.get(line.ingredientId)?.id ?? null) : null;
+    }
+    const updated = await db
+      .update(t)
+      .set(
+        chosen
+          ? { ingredientId: chosen, resolutionStatus: "confirmed", matchMethod: "person", reviewCandidateIds: null, reviewMarkedAt: null }
+          : { ingredientId: null, resolutionStatus: "unresolved", matchMethod: null, reviewCandidateIds: null, reviewMarkedAt: null },
+      )
+      .where(and(eq(t.id, line.id), isNotNull(t.reviewMarkedAt)))
+      .returning({ id: t.id });
+    if (updated.length === 0) throw new AppError(409, "VERSION_CONFLICT", "Questa riga non è più da rivedere. Ricarica la ricetta.", { retryable: true });
     return c.json((await loadDetail(db, id, session.principalId))!);
   })
   .delete("/recipes/:id", async (c) => {

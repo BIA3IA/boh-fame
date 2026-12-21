@@ -8,6 +8,7 @@ import { ESSELUNGA_USER_AGENT } from "../providers/esselunga.ts";
 import { OPEN_PRICES_USER_AGENT } from "../providers/open-prices.ts";
 import { createRefreshHandlers, type RefreshDeps } from "../providers/refresh.ts";
 import { getPriceProvider } from "../providers/registry.ts";
+import { RELINK_JOB, relinkHandler } from "./relink.ts";
 import { RETENTION_JOB, retentionHandler } from "./retention.ts";
 import { JobWorker } from "./worker.ts";
 
@@ -20,7 +21,8 @@ export interface JobRuntimeOptions extends Omit<ImportRuntimeOptions, "config"> 
 
 /**
  * The single in-process worker of the server (spec §22.1): imports, price
- * refreshes and the daily retention cleanup share one queue and one poll loop.
+ * refreshes, the daily retention cleanup and the re-reading of recipe lines share one queue
+ * and one poll loop.
  */
 export function createJobRuntime(options: JobRuntimeOptions): JobWorker {
   const { db, config, log } = options;
@@ -48,6 +50,7 @@ export function createJobRuntime(options: JobRuntimeOptions): JobWorker {
       ...importHandlers(options),
       ...createRefreshHandlers({ db, config, providerFor, limiter: new SourceRateLimiter(), now: options.now, log }),
       [RETENTION_JOB]: retentionHandler({ db: db as Database, config, now: options.now, log }),
+      [RELINK_JOB]: relinkHandler({ db: db as Database, config, now: options.now, log }),
     },
     now: options.now,
     leaseMs: options.leaseMs,

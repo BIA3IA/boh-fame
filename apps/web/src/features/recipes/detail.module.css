@@ -686,3 +686,48 @@
   margin: var(--space-3) 0;
 }
 
+
+/* «Da rivedere» (alimenti.md §6.8): the owner's lines the catalogue would now read otherwise,
+   above the list like the lines to confirm in the form. The warning tone of the dietary notice,
+   not an error: nothing changed until the owner chooses. All its buttons are secondary: the
+   page keeps «Cucina» as its one main action (docs/design.md, rule 7). */
+.reviews {
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  padding: var(--space-4);
+}
+
+.reviewsTitle {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.reviewsHint {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.reviewList {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.reviewItem + .reviewItem {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-4);
+}
+
+.reviewLine {
+  margin: 0;
+  font-weight: 600;
+}
+
+.reviewText {
+  margin: var(--space-1) 0 var(--space-3);
+}

@@ -8,10 +8,12 @@
  *   pnpm ops failed-jobs [type]                the last 20 failed jobs with their classified error
  *   pnpm ops retry-job <id>                    put one failed job back in the queue
  *   pnpm ops retention                         run the retention cleanup once and print the counts
+ *   pnpm ops relink [--apply]                  re-read saved recipe lines (alimenti.md §6.8): counts only,
+ *                                              or writes with --apply; prints the counts either way
  *
  * In the production image: `docker compose exec app node dist/ops.js <command>`.
  */
-import { createDb, schema as s } from "@boh/db";
+import { createDb, relinkRecipeLines, schema as s } from "@boh/db";
 import { zonedDate } from "@boh/domain";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { loadConfig } from "../config.ts";
@@ -120,8 +122,15 @@ try {
       console.table(await runRetention(db, config, new Date()));
       break;
     }
+    case "relink": {
+      if (args.some((a) => a !== "--apply")) fail("Uso: relink [--apply]");
+      const apply = args.includes("--apply");
+      console.table(await relinkRecipeLines(db, { apply }));
+      console.log(apply ? "Righe aggiornate." : "Giro di prova: non è cambiato niente. Con --apply si scrive.");
+      break;
+    }
     default:
-      console.log("Comandi: providers | provider-status <key> <stato> | refresh <key> | coverage [key] | failed-jobs [tipo] | retry-job <id> | retention");
+      console.log("Comandi: providers | provider-status <key> <stato> | refresh <key> | coverage [key] | failed-jobs [tipo] | retry-job <id> | retention | relink [--apply]");
       if (command) process.exitCode = 1;
   }
 } catch (err) {

@@ -71,7 +71,7 @@ function LineBody({
   control?: ReactNode;
 }) {
   const { main, extra } = quantityParts(line, factor, choices, onRound);
-  const notes = [tag, line.resolutionStatus === "unresolved" ? "ingrediente non riconosciuto" : null].filter(Boolean).join(" · ");
+  const notes = [tag, line.resolutionStatus === "unresolved" ? "ingrediente non riconosciuto" : null, line.review ? "da rivedere" : null].filter(Boolean).join(" · ");
   return (
     <span className={styles.lineBody} data-muted={muted || undefined}>
       <span className={styles.qty}>

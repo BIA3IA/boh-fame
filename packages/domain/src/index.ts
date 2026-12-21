@@ -28,6 +28,7 @@ export * from "./rooms/results.ts";
 export * from "./rooms/constraints.ts";
 export * from "./dietary/allergens.ts";
 export * from "./matching/matcher.ts";
+export * from "./matching/relink.ts";
 export * from "./places/geo.ts";
 export * from "./places/chains.ts";
 export * from "./transcript.ts";

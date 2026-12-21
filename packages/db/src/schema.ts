@@ -516,6 +516,14 @@ export const recipeIngredients = pgTable(
     matchMethod: matchMethod("match_method"),
     /** Version of the matcher that matched it, to redo the sums and measure. null = before this was recorded. */
     matcherVersion: integer("matcher_version"),
+    /**
+     * «Da rivedere» (alimenti.md §6.8): set by the re-reading job when a line matched without asking
+     * would now go elsewhere. The ingredient never moves by itself; the owner keeps it or picks one
+     * of these. null = not marked; an empty array = marked, with nothing to propose.
+     */
+    reviewCandidateIds: uuid("review_candidate_ids").array(),
+    /** When the job marked it; null together with `reviewCandidateIds`. */
+    reviewMarkedAt: timestamp("review_marked_at", { withTimezone: true }),
   },
   (t) => [
     uniqueIndex("recipe_ingredients_position_uq").on(t.recipeVersionId, t.position),
@@ -526,6 +534,7 @@ export const recipeIngredients = pgTable(
       "recipe_ingredients_qty_kind",
       sql`(${t.quantityKind} in ('exact', 'range')) = (${t.quantityMin} is not null and ${t.quantityMax} is not null)`,
     ),
+    check("recipe_ingredients_review_marked", sql`(${t.reviewCandidateIds} is null) = (${t.reviewMarkedAt} is null)`),
   ],
 );
 

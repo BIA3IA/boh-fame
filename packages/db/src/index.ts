@@ -7,7 +7,8 @@ export { seedProviderMappings, applyProviderMappings, ProviderMappingFile } from
 export type { ProviderRefreshPolicy, RefreshArea } from "./seed/registry.ts";
 export { DEMO_IDS } from "./seed/demo.ts";
 export { acceptedByParent, seedTags, seedIngredients, seedConversions, seedCatalog, removeSampleCatalog, catalogEntryToInput, CatalogRecipeFile, SEED_DATA_DIR } from "./seed/catalog.ts";
-export { loadMatcherCatalog, resolveIngredientLines, resolveIngredientNames, suggestIngredients, type LineResolution } from "./recipes/resolve.ts";
+export { loadMatcherCatalog, resolveIngredientLines, resolveIngredientNames, resolveWithIndex, suggestIngredients, type LineResolution } from "./recipes/resolve.ts";
+export { relinkRecipeLines, RELINK_AUDIT_ACTION, type RelinkCounts, type RelinkOptions } from "./recipes/relink.ts";
 export {
   effectiveIngredients,
   ingredientOrMergedInto,

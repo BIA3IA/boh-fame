@@ -4227,6 +4227,73 @@ decidono i voti con le regole della spec §14.5.
   chiamata (stesso risultato): il profilo dei gusti la chiama due volte per cottura, e con più
   persone a tavola, e nelle proprietà, pesava.
 
+## Catalogo, passo 8: il job che rilegge le righe (21/12/2026, issue #38)
+
+Il passo 8 del §10 di `docs/algoritmi/alimenti.md`: il job del §6.8 che rilegge le righe delle
+ricette salvate quando il catalogo migliora, con un giro di prova che conta soltanto. Migrazione
+`catalog-relink` (solo aggiunte: due colonne vuote su `recipe_ingredients` e un vincolo che le
+tiene insieme). La regola è quella della decisione 10; le scelte che il documento lasciava
+aperte sono **decise su delega della proprietaria, 21/12/2026, si può cambiare**:
+
+- **Quali righe.** Solo la revisione attuale di ogni ricetta, di qualunque stato. Le revisioni
+  vecchie sono la storia: non si rileggono, e un segno rimasto su una di loro non si mostra.
+- **Con quale catalogo.** Una ricetta pubblica (import, ricetta propria con «Privata» spenta,
+  catalogo curato) con i sinonimi e gli alimenti pubblici e approvati soltanto, come dice il §6.8;
+  una privata come la legge chi la possiede (anche i suoi sinonimi e alimenti privati, §3.4). Una
+  riga pubblica che il nome privato del suo autore legge ancora allo stesso modo non è «altrove»:
+  non si segna (succederà quando le scelte diventeranno sinonimi privati, §3.4). Per collegare una
+  riga non riconosciuta, invece, valgono solo i nomi pubblici: una revisione nuova della stessa
+  ricetta pubblica può collegare qualcosa in più col nome privato dell'autore, perché il
+  salvataggio li usa (passo 2). La differenza è voluta: il job non è un gesto dell'autore.
+- **Cosa vuol dire «porterebbe a un altro alimento».** Per una riga riconosciuta in automatico
+  (`inferred`), qualunque risposta diversa dal suo alimento di oggi: un altro alimento, una domanda
+  (più candidati, una proposta approssimata, l'avviso sugli allergeni del §6.5), o niente. In tutti
+  questi casi l'alimento resta, la riga è segnata «da rivedere» con al massimo tre proposte (anche
+  nessuna), e l'alimento di oggi non è tra le proposte. Un alimento salvato che oggi non si legge
+  più (un rimando rotto, un alimento privato di un altro) non viene sostituito: la riga si segna.
+  Una riga non riconosciuta prende un alimento solo se l'abbinatore lo trova **senza chiedere**
+  (sinonimo o varietà, un solo alimento, nessun avviso), con metodo e versione dell'abbinatore.
+- **Il segno** (`review_candidate_ids`, `review_marked_at`). Lo vede solo chi possiede la ricetta,
+  nella pagina della ricetta: un riquadro «Una riga da rivedere» sopra gli ingredienti, e «da
+  rivedere» sotto il nome della riga. Per ogni riga: «Usa …» per ogni proposta, «Tieni …» per
+  l'alimento di oggi, «Lasciala non riconosciuta» se la ricetta non lo può più usare. Tutti
+  pulsanti a contorno: l'azione principale della pagina resta «Cucina». Proposte e alimento di
+  oggi si leggono come li legge chi legge la ricetta (per una pubblica, solo alimenti pubblici e
+  approvati), così la pagina offre solo ciò che il salvataggio accetta. Una ricetta curata, senza
+  proprietario, ha i suoi segni ma nessuno li vede: li mostrerà la coda dell'operatrice (passo 9).
+- **Decidere** (`PUT /recipes/:id/lines/:lineId/review`, `{ ingredientId }`, null = tieni). Solo il
+  proprietario; la riga deve stare nella revisione attuale. Una ricetta privata di un altro, o una
+  riga di un'altra ricetta, risponde 404; la ricetta pubblica di un altro 403, come le altre
+  modifiche. La scelta dev'essere una delle proposte, e per una ricetta pubblica un alimento
+  pubblico e approvato (422). La riga diventa **confermata** (metodo `person`) e il job non la tocca
+  più. Tenere un alimento che la ricetta non può più usare (l'alimento privato del proprietario su
+  una ricetta diventata pubblica con «Privata» spenta, un rimando rotto) non lo conferma: la riga
+  diventa non riconosciuta, e il job potrà collegarla più avanti. Come il job, cambia solo
+  l'abbinamento: nessuna revisione nuova, la versione della ricetta non sale. La stessa risposta
+  ripetuta va bene; una riga non più da rivedere risponde 409, una riga che non è nella revisione
+  attuale 404. La scelta **non diventa un sinonimo privato** (§3.4, §6.7): le scelte non ne creano
+  ancora da nessuna parte, e quando succederà varrà anche qui.
+- **Il segno sparisce da solo** se il catalogo torna a dare l'alimento di oggi. Una revisione
+  nuova (modifica, «Modifica i tag») rilegge le righe con l'abbinatore come ha sempre fatto, e le
+  righe nuove nascono senza segno: chi salva la ricetta accetta la lettura di oggi.
+- **Quando gira.** Ogni giorno dalle 04:30 (ora di Roma), come la pulizia, con una chiave per
+  giorno. Non ci sono ancora eventi che dicano «il catalogo è cambiato» (oggi lo cambia solo il
+  seed, a ogni rilascio; dal passo 9 anche l'operatrice): una volta al giorno basta, e costa una
+  lettura di tutte le righe. `node dist/ops.js relink` lo lancia a mano.
+- **Il giro di prova** (§10, passo 8). `CATALOG_RELINK=count`, il default, conta e scrive nel log
+  solo i numeri (`linked`, `marked`, `cleared`, `unchanged`, `confirmed`, nessun nome né id);
+  `apply` scrive; `off` lo spegne. Si passa ad `apply` quando i numeri del log convincono.
+- **Registro.** Il job scrive una pagina di ricette alla volta, in una transazione con il suo
+  evento `catalog.relink` in `audit_events`: le righe collegate (alimento e metodo), segnate
+  (alimento di prima e proposte) e liberate dal segno, per poterle rimettere a mano. Un giro che si
+  ferma a metà ha registrato tutto quello che ha scritto, e il tentativo dopo riparte da lì. Ogni
+  scrittura è condizionata allo stato letto e alla revisione attuale: una scelta della persona o
+  una revisione nuova salvate nel frattempo vincono sempre, e un segno uguale non si riscrive.
+- **Correzioni personali** (§3.4) e **preventivi** non cambiano: le correzioni puntano alla riga, che
+  resta la stessa; i preventivi conservano quello che hanno usato (spec §12.11).
+- **Ancora da fare** (non in questo passo): il catalogo si carica una volta per giro (e una per
+  chi ha nomi privati), non tra un giro e l'altro; un segno su una ricetta curata lo vedrà solo la
+  coda dell'operatrice (passo 9).
 ## Calendario, passo 3: a tavola, ospiti e «Non ci sono» (20/12/2026, issue #29)
 
 Il passo 3 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14: tabelle `meal_absences` e
