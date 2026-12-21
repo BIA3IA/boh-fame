@@ -10,6 +10,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+}
+
+/* The width in a row of fields. In a column the basis would be a height, so those forms set their
+   own `flex`: `:where()` has no specificity and lets them win whichever stylesheet loads first. */
+:where(.field) {
   flex: 1 1 220px;
 }
 
