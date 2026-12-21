@@ -103,7 +103,11 @@ export interface CalendarSuggestionsPlan<T> {
   picks: Array<CalendarPick<T>>;
   /** Total eligible candidates the draws cycle through (`propose`, plus `queued` if `propose.length < count`). */
   poolSize: number;
-  /** True when clicking «Altre tre» can yield at least one different recipe. */
+  /**
+   * True when more eligible recipes exist than fit in one page (`poolSize > picks.length`).
+   * «Altre tre» cycles endlessly in rounds (`pickSurprise`/`takeEndless`), so when `hasMore` is
+   * true every next draw changes by at least one recipe.
+   */
   hasMore: boolean;
 }
 

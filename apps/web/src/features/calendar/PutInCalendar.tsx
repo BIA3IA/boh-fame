@@ -1,7 +1,7 @@
 import { CALENDAR_LIMITS, isPublicVisibility, MEAL_SLOTS, type CalendarSummary, type Meal, type MealSlot, type RecipeDetail } from "@boh/contracts";
 import { addDays, mondayOf, nextMainMeal, zonedDate } from "@boh/domain";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Stepper } from "../../components/ui/Controls.tsx";
@@ -83,30 +83,25 @@ export function PutInCalendarPanel({
       : [],
   });
   const sharesReady = isPublic || shareQueries.every((q) => !q.isPending);
-  const sharedHouseIds = useMemo(() => {
-    const set = new Set<string>();
-    houseCalendars.forEach((c, i) => {
-      if (c.owner.kind !== "house") return;
-      const list = shareQueries[i]?.data;
-      if (list?.some((s) => s.recipeId === recipe.id)) set.add(c.owner.houseId);
-    });
-    return set;
-  }, [houseCalendars, shareQueries, recipe.id]);
+  const sharedHouseIds = new Set<string>();
+  houseCalendars.forEach((c, i) => {
+    if (c.owner.kind !== "house") return;
+    const list = shareQueries[i]?.data;
+    if (list?.some((s) => s.recipeId === recipe.id)) sharedHouseIds.add(c.owner.houseId);
+  });
 
   // Which calendars can take this recipe:
   // - public or own ready: «Mie» and every house;
   // - own not ready (draft / needs_review): only «Mie» (house calendars accept ready recipes only);
   // - someone else's private recipe (shared with a house): only the houses it is shared with.
-  const available = useMemo(() => {
-    return allCalendars.filter((c) => {
-      if (c.owner.kind === "me") return isPublic || recipe.isOwn;
-      if (recipe.status !== "ready") return false;
-      if (isPublic || recipe.isOwn) return true;
-      return sharedHouseIds.has(c.owner.houseId);
-    });
-  }, [allCalendars, isPublic, recipe.isOwn, recipe.status, sharedHouseIds]);
+  const available = allCalendars.filter((c) => {
+    if (c.owner.kind === "me") return isPublic || recipe.isOwn;
+    if (recipe.status !== "ready") return false;
+    if (isPublic || recipe.isOwn) return true;
+    return sharedHouseIds.has(c.owner.houseId);
+  });
 
-  const defaultCalendarId = useMemo(() => {
+  const defaultCalendarId = (() => {
     if (available.length === 0) return "";
     if (scope.kind === "house") {
       const hit = available.find((c) => c.owner.kind === "house" && c.owner.houseId === scope.house.id);
@@ -114,7 +109,7 @@ export function PutInCalendarPanel({
     }
     const mine = available.find((c) => c.owner.kind === "me");
     return (mine ?? available[0])!.id;
-  }, [available, scope]);
+  })();
 
   const [pickedCalendarId, setPickedCalendarId] = useState<string | null>(null);
   const selectedId = pickedCalendarId && available.some((c) => c.id === pickedCalendarId) ? pickedCalendarId : defaultCalendarId;
@@ -220,7 +215,15 @@ export function PutInCalendarPanel({
                 options={available.map((c) => ({ value: c.id, label: c.owner.kind === "house" ? c.owner.houseName : "Mie" }))}
               />
             ) : null}
-            <DateField label="Giorno" value={date} onChange={setDate} min={minDate} max={maxDate} className={styles.dateField} />
+            <DateField label="Giorno" value={date} onChange={setDate} min={minDate} max={maxDate} invalid={!validDate} className={styles.dateField}>
+              {!validDate ? (
+                <p className={f.hint} role="status">
+                  {date
+                    ? `Scegli un giorno tra ${dayLong(minDate)} e ${dayLong(maxDate)} (da ${CALENDAR_LIMITS.writeDaysBack} giorni fa a ${CALENDAR_LIMITS.writeDaysAhead} giorni avanti).`
+                    : "Scegli un giorno valido."}
+                </p>
+              ) : null}
+            </DateField>
             <Select label="Pasto" value={slot} onChange={(v) => setSlot(v as MealSlot)} options={SLOT_OPTIONS} className={styles.slotField} />
           </div>
           <div className={styles.peopleField}>

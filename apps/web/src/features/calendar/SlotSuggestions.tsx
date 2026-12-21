@@ -33,7 +33,9 @@ export function SlotSuggestions({
   pickLabel?: string;
   onPick: (recipe: RecipeSummary) => void;
 }) {
-  const [draw, setDraw] = useState(0);
+  const contextKey = `${calendarId}:${date}:${slot}:${mealId ?? ""}`;
+  const [drawState, setDrawState] = useState<{ key: string; draw: number }>({ key: contextKey, draw: 0 });
+  const draw = drawState.key === contextKey ? drawState.draw : 0;
   const query = useQuery(suggestionsQuery(calendarId, date, slot, draw, mealId));
   const data = query.data;
   const switching = query.isPlaceholderData;
@@ -93,7 +95,7 @@ export function SlotSuggestions({
       </ul>
       {data.hasMore ? (
         <div className={styles.formActions}>
-          <Button variant="secondary" disabled={switching || busy} onClick={() => setDraw((d) => d + 1)}>
+          <Button variant="secondary" disabled={switching || busy} onClick={() => setDrawState({ key: contextKey, draw: draw + 1 })}>
             <Icon as={RefreshCw} size={16} />
             {switching ? "Cerco…" : "Altre tre"}
           </Button>

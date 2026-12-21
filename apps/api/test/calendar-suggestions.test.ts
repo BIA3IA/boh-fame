@@ -284,6 +284,50 @@ describe("house calendar: visibility, dietary union without leak, and mealId tab
       for (const item of res.items) seenWithGuest.add(item.recipe.id);
     }
     expect(seenWithGuest.has(eggDessert.id)).toBe(false);
+
+    // Passing `mealId` with another date or another slot answers 422 so absences/guests aren't applied to the wrong place.
+    const wrongDate = await bianca.req("POST", `/calendars/${houseCal.id}/suggestions`, { date: TUESDAY, slot: "dessert", mealId: meal.id });
+    expect(wrongDate.status).toBe(422);
+    expect(wrongDate.json.error.code).toBe("VALIDATION_FAILED");
+    const wrongSlot = await bianca.req("POST", `/calendars/${houseCal.id}/suggestions`, { date: MONDAY, slot: "dinner", mealId: meal.id });
+    expect(wrongSlot.status).toBe(422);
+    expect(wrongSlot.json.error.code).toBe("VALIDATION_FAILED");
+  });
+
+  it("ignores constraints and taste of a member who joined after the requested day on an empty slot", async () => {
+    const bianca = await ctx.account();
+    const giulia = await ctx.account();
+    const h = (await bianca.req("POST", "/houses", { name: "Casa Data Ingresso", displayName: "Bianca" })).json as HouseDetail;
+    const { token } = (await bianca.req("POST", `/houses/${h.id}/invites`, { maxUses: 2 })).json as HouseInviteCreated;
+    const giuliaJoined = (await giulia.req("POST", "/houses/join", { token, displayName: "Giulia" })).json as HouseDetail;
+    const houseCal = (await calendarsOf(bianca)).find((c) => c.owner.kind === "house" && c.owner.houseId === h.id)!;
+
+    // Bianca joined two days ago; Giulia joined today (MONDAY).
+    await ctx.db.update(s.houseMembers).set({ joinedAt: new Date("2026-12-19T10:00:00Z") }).where(eq(s.houseMembers.id, h.me.memberId));
+    await ctx.db.update(s.houseMembers).set({ joinedAt: NOW }).where(eq(s.houseMembers.id, giuliaJoined.me.memberId));
+
+    // Giulia is allergic to eggs; Bianca shares an egg dessert with the house.
+    expect((await giulia.req("PUT", "/me/dietary", { allergens: ["uova"], avoidedIngredientIds: [] })).status).toBe(200);
+    const eggDessert = (
+      await bianca.req("POST", "/recipes", makeRecipe("Crema pasticcera", { categories: ["dolci"], ingredientsText: "4 uova\n100 g di zucchero" }))
+    ).json as RecipeDetail;
+    expect((await bianca.req("PUT", `/houses/${h.id}/recipe-shares/${eggDessert.id}`)).status).toBe(200);
+
+    // On MONDAY (when Giulia is in the house), eggDessert is excluded on an empty slot.
+    const onMonday = new Set<string>();
+    for (let draw = 0; draw < 6; draw++) {
+      const res = await suggest(bianca, houseCal.id, { date: MONDAY, slot: "dessert", draw });
+      for (const item of res.items) onMonday.add(item.recipe.id);
+    }
+    expect(onMonday.has(eggDessert.id)).toBe(false);
+
+    // On Sunday 2026-12-20 (before Giulia joined), Giulia is NOT at the table on an empty slot either.
+    const beforeJoin = new Set<string>();
+    for (let draw = 0; draw < 6; draw++) {
+      const res = await suggest(bianca, houseCal.id, { date: "2026-12-20", slot: "dessert", draw });
+      for (const item of res.items) beforeJoin.add(item.recipe.id);
+    }
+    expect(beforeJoin.has(eggDessert.id)).toBe(true);
   });
 });
 

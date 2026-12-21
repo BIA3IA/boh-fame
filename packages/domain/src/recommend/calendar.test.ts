@@ -252,4 +252,47 @@ describe("draw («Altre tre») and deterministic seed", () => {
     const d = calendarSlotSeed("owner-a", WORKDAY, "lunch", 0);
     expect(new Set([a, b, c, d]).size).toBe(4);
   });
+
+  it("cycles cleanly through full rounds for pools of 4, 5 and 7 recipes across draws 0..4", () => {
+    for (const size of [4, 5, 7]) {
+      const pool = Array.from({ length: size }, (_, i) => cand(`p${size}-r${i}`, { categories: [i % 2 === 0 ? "primi" : "secondi"] }));
+      const pages = [0, 1, 2, 3, 4].map((draw) => planCalendarSuggestions(pool, { day: WORKDAY, slot: "dinner", ownerId: OWNER, table: [], draw }));
+
+      for (const p of pages) {
+        expect(p.picks, `size ${size}`).toHaveLength(3);
+        expect(p.poolSize, `size ${size}`).toBe(size);
+        expect(p.hasMore, `size ${size}`).toBe(true);
+        // No duplicates within a single page.
+        expect(new Set(ids(p)).size, `size ${size}`).toBe(3);
+      }
+
+      // First full round: every recipe in the pool appears before any repeat.
+      const seenFirstRound = new Set<string>();
+      const roundPages = Math.ceil(size / 3);
+      for (let i = 0; i < roundPages; i++) {
+        for (const id of ids(pages[i]!)) seenFirstRound.add(id);
+      }
+      expect(seenFirstRound.size, `size ${size}`).toBe(size);
+
+      // For 7 recipes, draws 0 and 1 are completely disjoint (6 distinct recipes before the 7th on draw 2).
+      if (size === 7) {
+        expect(new Set([...ids(pages[0]!), ...ids(pages[1]!)]).size).toBe(6);
+        const remaining = pool.map((c) => c.id).find((id) => !ids(pages[0]!).includes(id) && !ids(pages[1]!).includes(id))!;
+        expect(ids(pages[2]!)).toContain(remaining);
+      }
+
+      // Clean restart: no two consecutive draws are ever identical.
+      for (let i = 1; i < pages.length; i++) {
+        const prev = new Set(ids(pages[i - 1]!));
+        const curr = ids(pages[i]!);
+        expect(curr.some((id) => !prev.has(id)), `size ${size} draw ${i}`).toBe(true);
+      }
+    }
+
+    // Pool of 3 has no more pages beyond draw 0.
+    const three = Array.from({ length: 3 }, (_, i) => cand(`p3-r${i}`));
+    const p3 = planCalendarSuggestions(three, { day: WORKDAY, slot: "dinner", ownerId: OWNER, table: [], draw: 0 });
+    expect(p3.hasMore).toBe(false);
+    expect(p3.poolSize).toBe(3);
+  });
 });

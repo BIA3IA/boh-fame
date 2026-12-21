@@ -4466,8 +4466,10 @@ si può cambiare**:
   dove ogni elemento ha `{ recipe: RecipeSummary, reason: { kind, text } | null }`.
 - **`mealId` facoltativo per «Cambia»**: quando si cambiano le proposte di un pasto già nel
   calendario di casa, la pagina manda `mealId`. Il server verifica che il pasto appartenga a quel
-  calendario e sia attivo (altrimenti 404) e usa la tavola vera di quel pasto (membri presenti
-  tolte le assenze più ospiti con le loro esigenze) al posto dei soli membri attivi della casa.
+  calendario, sia attivo (altrimenti 404) e coincida con `date` e `slot` (altrimenti 422), e usa la
+  tavola vera di quel pasto (`splitTable` alla data del pasto, tolte le assenze e aggiunti gli
+  ospiti con le loro esigenze). Senza `mealId` usa comunque `splitTable` alla data `date` (così chi
+  è entrato dopo `date` non impone vincoli o gusti a un posto di quel giorno).
 - **Visibilità e privacy**: nel personale entrano solo ricette pronte pubbliche o proprie; in casa
   solo pronte pubbliche o condivise con la casa (mai le private non condivise di chi chiede).
   L'unione rigida delle allergie e dei cibi evitati di chi è a tavola (ospiti compresi) esclude sia
@@ -4491,8 +4493,10 @@ si può cambiare**:
   rispetto alla data del pasto (`date`), non a oggi: `1` a 0–1 giorni, `0,6` a 2–3 giorni, `0` se
   già scaduti prima di `date`. Le scadenze parlano sempre per prime nella frase.
 - **«Altre tre» (`draw`)**: seme deterministico `plan:<ownerId>:<date>:<slot>:<step>` su giri
-  `pickSurprise` da `0` a `draw`, così riaprire dà le stesse tre proposte, «Altre tre» non ripete
-  subito le precedenti finché ce ne sono e `hasMore` dice quando ha senso mostrare il pulsante.
+  infiniti `pickSurprise`/`takeEndless` da `0` a `draw` (come Sorprendimi): riaprire dà le stesse
+  tre proposte, non si ripetono ricette finché il giro non finisce e poi riparte un giro nuovo
+  evitando la pagina appena vista. `hasMore` vale `poolSize > items.length` (vero quando ci sono
+  più ricette di una pagina, così il giro successivo cambia sempre almeno una proposta).
 - **Etichetta e interfaccia**: «Proposte per questo posto» non usa «Non lo so,» (`calendario.md`
   §4.1, `docs/design.md`). Sulla pagina della ricetta «Metti in calendario» sta accanto alle azioni
   secondarie (l'unica azione arancione resta «Cucina») e, per una propria ricetta privata scelta per

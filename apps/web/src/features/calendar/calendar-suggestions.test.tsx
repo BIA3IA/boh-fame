@@ -189,6 +189,32 @@ describe("«Metti in calendario» sulla pagina della ricetta", { timeout: 20_000
     await waitFor(() => expect(calls).toEqual(["share", "meal:dessert:null"]));
     expect(await screen.findByRole("link", { name: "Apri il calendario" })).toHaveAttribute("href", expect.stringContaining(`casa=${HOUSE}`));
   });
+
+  it("spiega la finestra consentita e disabilita il pulsante quando la data è fuori intervallo", async () => {
+    const user = userEvent.setup();
+    stubApi({
+      "GET /meta": () => json(meta),
+      "GET /me": () => json(me),
+      "GET /houses": () => json({ items: [] }),
+      "GET /shopping-lists": () => json([]),
+      "GET /pantries": () => json([]),
+      "GET /sales-contexts": () => json({ items: [] }),
+      [`GET /recipes/${RECIPE_A}`]: () => json(detail(RECIPE_A, "Spaghetti alla carbonara")),
+      "GET /calendars": () => json({ items: [{ id: CAL_ME, owner: { kind: "me" }, settings: { pinnedSlots: [], weekdayMaxMinutes: null }, version: 0 }] }),
+    });
+
+    renderRoutes(routes, `/ricette/${RECIPE_A}/spaghetti-alla-carbonara`);
+    await user.click(await screen.findByRole("button", { name: "Metti in calendario" }, LAZY));
+    const panel = await screen.findByRole("region", { name: "Metti in calendario" });
+
+    // Type a year far in the future (2030) in the React Aria DateField year spinbutton.
+    const yearSegment = within(panel).getByRole("spinbutton", { name: /anno/i });
+    await user.click(yearSegment);
+    await user.keyboard("2030");
+
+    expect(await within(panel).findByText(/Scegli un giorno tra .*14 giorni fa.*180 giorni avanti/i)).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Metti in calendario" })).toBeDisabled();
+  });
 });
 
 describe("«Proposte per questo posto» nel calendario", { timeout: 20_000 }, () => {
@@ -313,5 +339,52 @@ describe("«Proposte per questo posto» nel calendario", { timeout: 20_000 }, ()
     await user.click(within(panel).getByRole("button", { name: "Scegli Amatriciana" }));
     await waitFor(() => expect(patchBodies).toEqual([{ expectedVersion: 4, recipeId: RECIPE_B }]));
     expect(await within(panel).findByRole("status")).toHaveTextContent("Ricetta cambiata.");
+  });
+
+  it("azzera draw a 0 quando si cambia pasto/giorno su cui chiedere proposte", async () => {
+    const user = userEvent.setup();
+    const calls: Array<{ date: string; slot: string; draw: number }> = [];
+
+    stubApi({
+      "GET /meta": () => json(meta),
+      "GET /me": () => json(me),
+      "GET /houses": () => json({ items: [] }),
+      "GET /calendars": () => json({ items: [{ id: CAL_ME, owner: { kind: "me" }, settings: { pinnedSlots: [], weekdayMaxMinutes: null }, version: 0 }] }),
+      [`GET /calendars/${CAL_ME}/days`]: (_init, url) => json(daysFor(url, [])),
+      "GET /recipes": () => json({ items: [], nextCursor: null }),
+      [`POST /calendars/${CAL_ME}/suggestions`]: (init) => {
+        const body = JSON.parse(String(init?.body)) as { date: string; slot: string; draw: number };
+        calls.push(body);
+        return json({
+          date: body.date,
+          slot: body.slot,
+          draw: body.draw,
+          hasMore: true,
+          poolSize: 6,
+          items: [{ recipe: summary(body.draw === 0 ? RECIPE_A : RECIPE_B, body.draw === 0 ? "Pasta al pesto" : "Risotto alla zucca", 20), reason: null }],
+        });
+      },
+    });
+
+    renderRoutes(routes, "/calendario");
+    const first = (await screen.findAllByRole("region", undefined, LAZY))[0]!;
+    await user.click(within(first).getByRole("button", { name: /^Aggiungi cena/ }));
+    let panel = await screen.findByRole("dialog", { name: /^Aggiungi a cena/ });
+    await user.click(within(panel).getByRole("button", { name: "Proposte per questo posto" }));
+    expect(await within(panel).findByText("Pasta al pesto")).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Altre tre" }));
+    expect(await within(panel).findByText("Risotto alla zucca")).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Chiudi" }));
+
+    // Open lunch on the same day: draw starts back at 0.
+    await user.click(within(first).getByRole("button", { name: /^Aggiungi pranzo/ }));
+    panel = await screen.findByRole("dialog", { name: /^Aggiungi a pranzo/ });
+    await user.click(within(panel).getByRole("button", { name: "Proposte per questo posto" }));
+    expect(await within(panel).findByText("Pasta al pesto")).toBeInTheDocument();
+    expect(calls).toEqual([
+      { date: monday, slot: "dinner", draw: 0 },
+      { date: monday, slot: "dinner", draw: 1 },
+      { date: monday, slot: "lunch", draw: 0 },
+    ]);
   });
 });

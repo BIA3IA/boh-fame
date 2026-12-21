@@ -450,7 +450,11 @@ export const CalendarSuggestionsResponse = z.object({
   date: IsoDate,
   slot: MealSlot,
   draw: z.int().nonnegative(),
-  /** True when «Altre tre» can return at least one different recipe. */
+  /**
+   * True when more eligible recipes exist than fit in one page (`poolSize > items.length`):
+   * «Altre tre» cycles endlessly in rounds (like Sorprendimi), restarting cleanly after showing
+   * the whole pool, so when `hasMore` is true the next draw always changes by at least one recipe.
+   */
   hasMore: z.boolean(),
   /** Number of eligible recipes the draws cycle through. */
   poolSize: z.int().nonnegative(),

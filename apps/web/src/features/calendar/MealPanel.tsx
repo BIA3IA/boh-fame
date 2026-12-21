@@ -375,6 +375,7 @@ export function MealPanel({
             <section className={styles.addSection} aria-label="Proposte per questo posto">
               <h3 className={styles.sectionTitle}>Proposte per questo posto</h3>
               <SlotSuggestions
+                key={`${meal.date}:${meal.slot}:${meal.id}`}
                 calendarId={meal.calendarId}
                 date={meal.date}
                 slot={meal.slot}
@@ -585,6 +586,7 @@ export function AddPanel({
         {showSuggestions ? (
           <div id={suggestionsId}>
             <SlotSuggestions
+              key={`${date}:${slot}:`}
               calendarId={calendarId}
               date={date}
               slot={slot}

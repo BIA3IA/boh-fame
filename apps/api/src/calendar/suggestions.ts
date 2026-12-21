@@ -16,7 +16,7 @@ import {
 } from "@boh/domain";
 import { and, asc, between, eq, inArray, isNotNull, isNull, ne, or, type SQL } from "drizzle-orm";
 import { compatibilityData, dietaryConstraintsOf } from "../dietary/service.ts";
-import { notFound } from "../http/errors.ts";
+import { AppError, notFound } from "../http/errors.ts";
 import { loadTable } from "../recommend/load.ts";
 import { baseColumns, loadExtras, toSummary, type BaseRow } from "../routes/recipes.ts";
 import { seasonalProduce } from "../routes/recommendations.ts";
@@ -130,13 +130,18 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
   const { calendar, settings, principalId, date, slot, draw, mealId, now, atMyHouseTables } = input;
   const today = zonedDate(now);
 
-  // If `mealId` is given («Cambia»), verify it belongs to this calendar and is live.
+  // If `mealId` is given («Cambia»), verify it belongs to this calendar, is live, and matches `date` & `slot`.
   if (mealId) {
     const [meal] = await db
-      .select({ id: s.meals.id })
+      .select({ id: s.meals.id, date: s.meals.date, slot: s.meals.slot })
       .from(s.meals)
       .where(and(eq(s.meals.id, mealId), eq(s.meals.calendarId, calendar.id), isNull(s.meals.deletedAt)));
     if (!meal) throw notFound();
+    if (meal.date !== date || meal.slot !== slot) {
+      throw new AppError(422, "VALIDATION_FAILED", "Il pasto indicato non corrisponde al giorno o al posto scelti.", {
+        fieldErrors: { mealId: ["Il pasto indicato non corrisponde al giorno o al posto scelti."] },
+      });
+    }
   }
 
   // 1. Candidate recipes: ready only, visible in this calendar (public + own in personal;
@@ -152,8 +157,9 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
     return { date, slot, draw, hasMore: false, poolSize: 0, items: [] };
   }
 
-  // 2. Who is at the table: in personal only the caller; in a house, the meal's table (absences +
-  //    guests) when `mealId` is passed, otherwise every active member of the house.
+  // 2. Who is at the table: in personal only the caller; in a house, everyone in the house on
+  //    `date` (`splitTable`, joined by `date` and not left before it), minus absences and plus
+  //    guests when `mealId` is passed.
   let tablePrincipalIds: string[];
   const guestNeeds: Array<{ allergens: RoomConstraintSet["allergens"]; avoided: Array<{ id: string; name: string }> }> = [];
 
@@ -173,25 +179,25 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
       .where(eq(s.houseMembers.houseId, calendar.houseId))
       .orderBy(asc(s.houseMembers.joinedAt), asc(s.houseMembers.id));
 
+    type MemberEntry = HouseTableMember & { principalId: string };
+    const mapped: MemberEntry[] = memberRows.map((r) => {
+      const end = r.state === "left" ? r.leftAt : r.state === "removed" ? r.removedAt : null;
+      return { id: r.id, principalId: r.principalId, joinedOn: zonedDate(r.joinedAt), leftOn: end ? zonedDate(end) : null };
+    });
+
+    let absentSet = new Set<string>();
     if (mealId) {
-      type MemberEntry = HouseTableMember & { principalId: string };
-      const mapped: MemberEntry[] = memberRows.map((r) => {
-        const end = r.state === "left" ? r.leftAt : r.state === "removed" ? r.removedAt : null;
-        return { id: r.id, principalId: r.principalId, joinedOn: zonedDate(r.joinedAt), leftOn: end ? zonedDate(end) : null };
-      });
       const [absences, guests] = await Promise.all([
         db.select({ memberId: s.mealAbsences.houseMemberId }).from(s.mealAbsences).where(eq(s.mealAbsences.mealId, mealId)),
         db.select({ needs: s.mealGuests.needs }).from(s.mealGuests).where(eq(s.mealGuests.mealId, mealId)),
       ]);
-      const absentSet = new Set(absences.map((a) => a.memberId));
-      tablePrincipalIds = splitTable(mapped, absentSet, date).present.map((m) => m.principalId);
+      absentSet = new Set(absences.map((a) => a.memberId));
       for (const g of guests) {
         const needs = readNeeds(g.needs);
         if (needs) guestNeeds.push({ allergens: needs.allergens, avoided: needs.avoidedIngredients });
       }
-    } else {
-      tablePrincipalIds = memberRows.filter((r) => r.state === "active").map((r) => r.principalId);
     }
+    tablePrincipalIds = splitTable(mapped, absentSet, date).present.map((m) => m.principalId);
   }
 
   const versionIds = rows.map((r) => r.versionId);
