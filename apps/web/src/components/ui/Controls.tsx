@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useState } from "react";
+import { type ComponentPropsWithRef, type ReactNode, useId, useState } from "react";
 import { useOnline } from "../../lib/online.ts";
 import styles from "./Controls.module.css";
 
@@ -28,15 +28,18 @@ export function Chip({
   children,
   disabled,
   pending,
+  ref,
 }: {
   pressed: boolean;
   onClick: () => void;
   children: ReactNode;
   disabled?: boolean;
   pending?: boolean;
+  ref?: ComponentPropsWithRef<"button">["ref"];
 }) {
   return (
     <button
+      ref={ref}
       type="button"
       className={styles.chip}
       aria-pressed={pressed}
