@@ -1,6 +1,6 @@
-import type { HouseSummary, Meal, MealSlot, RecipeList } from "@boh/contracts";
+import type { HouseSummary, Meal, MealSlot } from "@boh/contracts";
 import { CALENDAR_LIMITS, MEAL_SLOTS } from "@boh/contracts";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -9,13 +9,17 @@ import { Stepper } from "../../components/ui/Controls.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Select } from "../../components/ui/Select.tsx";
-import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
+import { api, ApiError } from "../../lib/api.ts";
 import { useSearchContext } from "../../lib/context.ts";
-import { useDebounced } from "../../lib/hooks.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
-import { calendarKeys, commentsLabel, dayLong, houseCalendarHref, peopleLabel, recipeSharesQuery, SLOT_AT_HOUSE, SLOT_IN_SENTENCE, SLOT_LABEL, SLOT_OF_YOURS, weekdayOf } from "./data.ts";
+import { calendarKeys, commentsLabel, dayLong, houseCalendarHref, peopleLabel, SLOT_AT_HOUSE, SLOT_IN_SENTENCE, SLOT_LABEL, SLOT_OF_YOURS, weekdayOf } from "./data.ts";
+import { copyNeedsChoice, deleteLines } from "./choice.ts";
+import { CopyOptions } from "./CopyOptions.tsx";
+import { useIdempotencyKey } from "./idempotency.ts";
+import { MealChoice } from "./MealChoice.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
+import { type RecipePick, useRecipeSearch } from "./recipe-search.ts";
 import { TableSection, warningLines } from "./TableSection.tsx";
 import { MealComments } from "./MealComments.tsx";
 import styles from "./calendar.module.css";
@@ -73,25 +77,6 @@ function Panel({ title, wide, onClose, children }: { title: string; wide: boolea
       </aside>
     </>
   );
-}
-
-/**
- * An Idempotency-Key per body: a retry of the same request reuses it, a different request
- * (another recipe, other people, the other form) gets a new one instead of a 422. `done()`
- * after a success, so adding the same thing again on purpose is a new request.
- */
-function useIdempotencyKey(): { keyFor: (body: unknown) => string; done: () => void } {
-  const last = useRef<{ body: string; key: string } | null>(null);
-  return {
-    keyFor: (body) => {
-      const json = JSON.stringify(body);
-      if (last.current?.body !== json) last.current = { body: json, key: newIdempotencyKey() };
-      return last.current.key;
-    },
-    done: () => {
-      last.current = null;
-    },
-  };
 }
 
 /** The notice line, with its action when it has one; the panel's and the week's. */
@@ -166,7 +151,11 @@ export function MealPanel({
   const textId = useId();
   const undecided = meal.kind === "undecided";
   const inWindow = meal.date >= window.from && meal.date <= window.to;
-  const writable = inWindow && !meal.readOnly && !undecided;
+  const writable = inWindow && !meal.readOnly;
+  // A meal to be decided has its people from the start: whatever recipe is chosen takes them (§3.1).
+  const hasPeople = meal.kind === "recipe" || (undecided && meal.servings !== null);
+  // Comments and options go with the meal: it asks before (§7.3).
+  const goesWithIt = deleteLines(meal);
 
   // The meal changed on the server (a move, a save, another tab, or `Non ci sarò`, which changes
   // the people without the version): each field follows it, unless it holds an edit not saved
@@ -210,11 +199,11 @@ export function MealPanel({
   });
 
   const dirty =
-    (meal.kind === "recipe" && servings !== meal.servings) || (meal.kind === "free" && text.trim() !== meal.title) || (note.trim() || null) !== meal.note;
+    (hasPeople && servings !== meal.servings) || (meal.kind === "free" && text.trim() !== meal.title) || (note.trim() || null) !== meal.note;
   const onSave = (e: FormEvent) => {
     e.preventDefault();
     const body: Record<string, unknown> = {};
-    if (meal.kind === "recipe" && servings !== meal.servings) body.servings = servings;
+    if (hasPeople && servings !== meal.servings) body.servings = servings;
     if (meal.kind === "free" && text.trim() !== meal.title) body.text = text.trim();
     if ((note.trim() || null) !== meal.note) body.note = note.trim() || null;
     if (Object.keys(body).length) save.mutate(body);
@@ -225,7 +214,7 @@ export function MealPanel({
   const warnings = warningLines(meal);
   // §3.3: a house recipe meal follows the table, or says how many are at it when it doesn't.
   const peopleNote =
-    table && meal.kind === "recipe" && meal.servings !== null
+    table && hasPeople && meal.servings !== null
       ? meal.followTable
         ? table.size === 0
           ? `Nessuno a tavola: restano ${peopleLabel(meal.servings)}.`
@@ -234,7 +223,7 @@ export function MealPanel({
           ? `${peopleLabel(meal.servings)}, a tavola siete in ${table.size}.`
           : null
       : null;
-  const canFollow = writable && table !== null && meal.kind === "recipe" && !meal.followTable;
+  const canFollow = writable && table !== null && hasPeople && !meal.followTable;
   return (
     <Panel title={title} wide={wide} onClose={onClose}>
       <Notice notice={notice} />
@@ -264,9 +253,10 @@ export function MealPanel({
         </div>
       ) : null}
 
+      <MealChoice meal={meal} writable={writable} today={today} onNotice={onNotice} onChanged={onChanged} />
       {writable ? (
         <form className={styles.editForm} onSubmit={onSave} noValidate>
-          {meal.kind === "recipe" ? (
+          {hasPeople ? (
             <div className={styles.peopleField}>
               <Stepper label="Persone" value={servings} min={CALENDAR_LIMITS.servingsMin} max={CALENDAR_LIMITS.servingsMax} onChange={setServings} unit={peopleLabel} />
               {peopleNote ? <p className={f.hint}>{peopleNote}</p> : null}
@@ -279,7 +269,8 @@ export function MealPanel({
                 </div>
               ) : null}
             </div>
-          ) : (
+          ) : null}
+          {meal.kind === "free" ? (
             <div className={`${f.field} ${styles.shortField}`}>
               <label htmlFor={textId} className={f.label}>
                 Voce libera
@@ -287,7 +278,7 @@ export function MealPanel({
               <input id={textId} className={f.input} value={text} maxLength={CALENDAR_LIMITS.freeText} onChange={(e) => setText(e.target.value)} autoComplete="off" />
               <p className={f.hint}>Non entra nella spesa.</p>
             </div>
-          )}
+          ) : null}
           <div className={`${f.field} ${styles.shortField}`}>
             <label htmlFor={noteId} className={f.label}>
               Nota
@@ -295,18 +286,16 @@ export function MealPanel({
             <textarea id={noteId} className={`${f.input} ${styles.textarea}`} value={note} maxLength={CALENDAR_LIMITS.note} rows={2} placeholder="Es. scongela il pesce la sera prima" onChange={(e) => setNote(e.target.value)} />
           </div>
           <div className={styles.formActions}>
-            <Button type="submit" disabled={!dirty || save.isPending || (meal.kind === "free" && !text.trim())}>
+            <Button type="submit" variant={undecided ? "secondary" : "primary"} disabled={!dirty || save.isPending || (meal.kind === "free" && !text.trim())}>
               {save.isPending ? "Salvo…" : "Salva"}
             </Button>
           </div>
         </form>
       ) : (
         <>
-          {undecided ? <p className={`${styles.mealName} ${styles.mealTitleUndecided}`}>Da decidere</p> : null}
           {meal.servings !== null ? <p className="num">{peopleLabel(meal.servings)}</p> : null}
           {meal.note ? <p className={styles.noteText}>{meal.note}</p> : null}
-          {undecided ? <p className={styles.readOnlyLine}>Questo pasto è ancora da decidere e non si può modificare in questa versione.</p> : null}
-          {meal.readOnly && ownInSlot && meal.houseName && !undecided ? (
+          {meal.readOnly && ownInSlot && meal.houseName ? (
             <p className={styles.readOnlyLine}>
               Hai anche {SLOT_OF_YOURS[meal.slot]} {weekdayOf(meal.date)}: ci sei {SLOT_AT_HOUSE[meal.slot]} di casa?
             </p>
@@ -319,13 +308,13 @@ export function MealPanel({
                 Apri in {meal.houseName}
               </Link>
             </p>
-          ) : !undecided ? (
+          ) : (
             <p className={f.hint}>{inWindow ? "Questo pasto non si cambia da qui." : "Questo giorno non si cambia più."}</p>
-          ) : null}
+          )}
         </>
       )}
       {meal.createdBy ? <p className={f.hint}>Messo da {authorLabel(meal.createdBy)}.</p> : null}
-      {table ? <TableSection meal={meal} writable={writable} onlyMe={meal.readOnly && inWindow && !undecided} onNotice={onNotice} onChanged={onChanged} /> : null}
+      {table ? <TableSection meal={meal} writable={writable} onlyMe={meal.readOnly && inWindow} onNotice={onNotice} onChanged={onChanged} /> : null}
 
       {writable ? (
         <section className={styles.actions} aria-label="Sposta, riordina, scambia, copia, elimina">
@@ -339,15 +328,13 @@ export function MealPanel({
             <Button variant="secondary" aria-expanded={move === "copy"} onClick={() => setMove(move === "copy" ? null : "copy")}>
               Copia in…
             </Button>
-            <Button variant="danger" aria-expanded={meal.comments?.count ? confirmDelete : undefined} onClick={() => (meal.comments?.count ? setConfirmDelete(!confirmDelete) : remove.mutate())} disabled={remove.isPending}>
+            <Button variant="danger" aria-expanded={goesWithIt.length ? confirmDelete : undefined} onClick={() => (goesWithIt.length ? setConfirmDelete(!confirmDelete) : remove.mutate())} disabled={remove.isPending}>
               Elimina
             </Button>
           </div>
-          {confirmDelete && meal.comments?.count ? (
+          {confirmDelete && goesWithIt.length ? (
             <div className={styles.commentConfirm} role="group" aria-label="Eliminare il pasto">
-              <p className={styles.readOnlyLine}>
-                {meal.comments.count === 1 ? "C'è 1 commento: sparisce con il pasto." : `Ci sono ${meal.comments.count} commenti: spariscono con il pasto.`} Con «Annulla» tornano anche loro.
-              </p>
+              <p className={styles.readOnlyLine}>{goesWithIt.join(" ")}</p>
               <div className={styles.actionRow}>
                 <Button variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
                   Elimina comunque
@@ -368,7 +355,7 @@ export function MealPanel({
               </Button>
             </div>
           ) : null}
-          {move ? <MoveForm key={move} meal={meal} mode={move} window={window} onNotice={onNotice} onDone={onChanged} /> : null}
+          {move ? <MoveForm key={move} meal={meal} mode={move} window={undecided && move === "copy" ? { from: today, to: window.to } : window} onNotice={onNotice} onDone={onChanged} /> : null}
         </section>
       ) : null}
       {/* Comments live on the house meals, in the house calendar (§7.1); in «Mie» they are read there. */}
@@ -379,14 +366,18 @@ export function MealPanel({
 
 /** «Sposta» and «Copia in…»: a day and a place; the meal goes at the end of it (§4.4). */
 function MoveForm({ meal, mode, window, onNotice, onDone }: { meal: Meal; mode: "move" | "copy"; window: { from: string; to: string }; onNotice: (n: PanelNotice | null) => void; onDone: () => void }) {
-  const [date, setDate] = useState(meal.date);
+  const [date, setDate] = useState(meal.date < window.from ? window.from : meal.date);
   const [slot, setSlot] = useState<MealSlot>(meal.slot);
   const idem = useIdempotencyKey();
+  // Which options a copy of a meal to be decided takes along, only when not all of them can (§7.3).
+  const asksOptions = mode === "copy" && copyNeedsChoice(meal);
+  const [optionIds, setOptionIds] = useState<string[]>([]);
+  const copyBody = { date, slot, ...(asksOptions ? { optionIds } : {}) };
   const run = useMutation({
     mutationFn: () =>
       mode === "move"
         ? api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, date, slot } })
-        : api<Meal>(`/meals/${meal.id}/copy`, { method: "POST", body: { date, slot }, idempotencyKey: idem.keyFor({ date, slot }) }),
+        : api<Meal>(`/meals/${meal.id}/copy`, { method: "POST", body: copyBody, idempotencyKey: idem.keyFor(copyBody) }),
     onSuccess: () => {
       idem.done();
       const where = `${SLOT_IN_SENTENCE[slot]} di ${dayLong(date)}`;
@@ -429,6 +420,7 @@ function MoveForm({ meal, mode, window, onNotice, onDone }: { meal: Meal; mode: 
     >
       <DateField label="Giorno" value={date} onChange={setDate} min={window.from} max={window.to} className={styles.dateField} />
       <Select label="Pasto" value={slot} onChange={(v) => setSlot(v as MealSlot)} options={SLOT_OPTIONS} className={styles.slotField} />
+      {asksOptions ? <CopyOptions meal={meal} chosen={optionIds} onChange={setOptionIds} /> : null}
       <div className={styles.formActions}>
         <Button type="submit" variant="secondary" disabled={!valid || same || run.isPending}>
           {mode === "move" ? "Sposta qui" : "Copia qui"}
@@ -437,8 +429,6 @@ function MoveForm({ meal, mode, window, onNotice, onDone }: { meal: Meal; mode: 
     </form>
   );
 }
-
-type Pick = { id: string; title: string; tag: string | null; needsShare: boolean };
 
 /**
  * «Aggiungi» on a place: a recipe from the catalog and your own, or a free text (§4.1). In a
@@ -452,6 +442,7 @@ export function AddPanel({
   tableSize,
   date,
   slot,
+  canDecideLater,
   wide,
   onClose,
   onAdded,
@@ -462,14 +453,16 @@ export function AddPanel({
   tableSize: number | null;
   date: string;
   slot: MealSlot;
+  /** A meal to be decided goes only from today on: one proposes until the end of its day. */
+  canDecideLater: boolean;
   wide: boolean;
   onClose: () => void;
-  onAdded: () => void;
+  onAdded: (meal: Meal) => void;
 }) {
   const [context] = useSearchContext();
   const qc = useQueryClient();
   const [q, setQ] = useState("");
-  const [picked, setPicked] = useState<Pick | null>(null);
+  const [picked, setPicked] = useState<RecipePick | null>(null);
   // In a house the people start from who is at the table that day (§3.3): the meal is everyone's.
   const [servings, setServings] = useState(house && tableSize ? tableSize : context.people);
   // In a house the people follow who is at the table until they are changed by hand (§3.3).
@@ -480,28 +473,7 @@ export function AddPanel({
   const searchId = useId();
   const textId = useId();
   const idem = useIdempotencyKey();
-  const query = useDebounced(q.trim(), 250);
-  const results = useQuery({
-    queryKey: ["calendar-recipe-search", query],
-    queryFn: ({ signal }) => api<RecipeList>(`/recipes?limit=8${query ? `&q=${encodeURIComponent(query)}` : ""}`, { signal }),
-    placeholderData: (previous) => previous,
-  });
-  const shares = useQuery({ ...recipeSharesQuery(house?.id ?? ""), enabled: house !== null });
-  const sharedIds = new Set((shares.data ?? []).map((s) => s.recipeId));
-
-  // What the list offers: the search, then (in a house) the shared recipes of the others that match.
-  const needle = query.toLocaleLowerCase("it");
-  const options: Pick[] = [
-    ...(results.data?.items ?? []).map((r) => {
-      const privateOwn = r.isOwn && r.visibility === "private";
-      const needsShare = house !== null && privateOwn && !sharedIds.has(r.id);
-      return { id: r.id, title: r.title, tag: r.isOwn ? (house && privateOwn ? (needsShare ? "tua, privata" : "tua, condivisa") : "tua") : null, needsShare };
-    }),
-    ...(shares.data ?? [])
-      .filter((s) => !s.mine && (!needle || s.title.toLocaleLowerCase("it").includes(needle)) && !(results.data?.items ?? []).some((r) => r.id === s.recipeId))
-      .slice(0, 8)
-      .map((s) => ({ id: s.recipeId, title: s.title, tag: `di ${authorLabel(s.sharedBy)}`, needsShare: false })),
-  ];
+  const { results, options } = useRecipeSearch(house?.id ?? null, q);
 
   // The share went through but the meal didn't (a full place, say): the notice says the recipe
   // is shared now, since that stays.
@@ -518,10 +490,10 @@ export function AddPanel({
       const full = { date, slot, ...body };
       return api<Meal>(`/calendars/${calendarId}/meals`, { method: "POST", body: full, idempotencyKey: idem.keyFor(full) });
     },
-    onSuccess: (_, { share }) => {
+    onSuccess: (meal, { share }) => {
       idem.done();
       if (share && house) void qc.invalidateQueries({ queryKey: calendarKeys.shares(house.id) });
-      onAdded();
+      onAdded(meal);
     },
     onError: (err, { body }) => {
       const shared = sharedNow.current && house ? ` La ricetta ora è condivisa con ${house.name}.` : "";
@@ -640,6 +612,17 @@ export function AddPanel({
           </div>
         </form>
       </section>
+
+      {canDecideLater ? (
+        <section className={styles.addSection} aria-label="Pasto da decidere">
+          <p className={f.hint}>{house ? "Non sapete ancora? Metti il pasto e proponete le opzioni." : "Non hai ancora deciso? Metti il pasto e scegli dopo tra più opzioni."}</p>
+          <div className={styles.formActions}>
+            <Button variant="secondary" disabled={add.isPending} onClick={() => add.mutate({ body: { kind: "undecided", servings: house ? null : context.people } })}>
+              Metti un pasto da decidere
+            </Button>
+          </div>
+        </section>
+      ) : null}
     </Panel>
   );
 }

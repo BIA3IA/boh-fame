@@ -31,10 +31,12 @@ import {
   visibleSlots,
   weekLabel,
 } from "./data.ts";
+import { optionsLabel, optionsOf, optionsPreview } from "./choice.ts";
 import { AddPanel, MealPanel, Notice } from "./MealPanel.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { absentLabel, warningSign } from "./TableSection.tsx";
 import styles from "./calendar.module.css";
+import own from "./options.module.css";
 
 /**
  * «Boh, calendario» (docs/algoritmi/calendario.md §13): the personal calendar and, with the
@@ -288,8 +290,8 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
 
   const onMealPress = (meal: Meal, el: HTMLElement) => {
     if (swapFrom) {
-      // A house meal in «Mie» changes in the house calendar only; an undecided meal is read-only here.
-      if (meal.readOnly || meal.kind === "undecided") return;
+      // A house meal in «Mie» changes in the house calendar only.
+      if (meal.readOnly) return;
       if (meal.id !== swapFrom.id) swap.mutate({ first: swapFrom, second: meal });
       setSwapFrom(null);
       return;
@@ -489,9 +491,12 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
           tableSize={data.days.find((d) => d.date === selection.date)?.tableSize ?? null}
           date={selection.date}
           slot={selection.slot}
+          canDecideLater={selection.date >= today}
           wide={wide}
           onClose={close}
-          onAdded={() => {
+          onAdded={(meal) => {
+            // A meal to be decided opens on its options, once the week has it: before, the panel would close.
+            if (meal.kind === "undecided") return void refresh().then(() => setSelection((s) => (s === selection ? { kind: "meal", id: meal.id } : s)));
             void refresh();
             setSelection(null);
             returnFocus.current?.focus();
@@ -602,7 +607,7 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
             className={[styles.meal, compact ? styles.mealCompact : "", m.readOnly ? styles.mealHouse : ""].filter(Boolean).join(" ")}
             aria-pressed={compact ? selectedId === m.id : undefined}
             data-swapping={swapping || undefined}
-            disabled={swapping && (m.readOnly || m.kind === "undecided")}
+            disabled={swapping && m.readOnly}
             aria-label={mealLabel(m, ownHere)}
             onClick={(e) => onMeal(m, e.currentTarget)}
           >
@@ -613,10 +618,11 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
               </span>
             ) : null}
             <span className={m.kind === "undecided" ? `${styles.mealTitle} ${styles.mealTitleUndecided}` : styles.mealTitle}>{m.kind === "undecided" ? "Da decidere" : m.title}</span>
+            {m.kind === "undecided" && !(compact && optionsOf(m).length > 0) ? <span className={compact ? undefined : own.preview}>{optionsPreview(m)}</span> : null}
             <span className={styles.mealMeta}>
               {m.kind === "recipe" && m.servings !== null ? <span className="num">{peopleLabel(m.servings)}</span> : null}
               {m.kind === "free" ? <span>Non nella spesa</span> : null}
-              {m.kind === "undecided" ? <span>In sola lettura</span> : null}
+              {m.kind === "undecided" && optionsOf(m).length > 0 ? <span className="num">{optionsLabel(optionsOf(m).length)}</span> : null}
               {m.recipe && !m.recipe.available ? <span className={styles.warn}>{unavailableLabel(m)}</span> : null}
               {absentLabel(m.table) ? <span>{absentLabel(m.table)}</span> : null}
               {warningSign(m) ? <span className={styles.warn}>{warningSign(m)}</span> : null}
@@ -647,7 +653,7 @@ function mealLabel(m: Meal, ownHere = false): string {
   if (m.readOnly && m.houseName) parts.push(`pasto di ${m.houseName}`);
   if (m.kind === "recipe" && m.servings !== null) parts.push(peopleLabel(m.servings));
   if (m.kind === "free") parts.push("non nella spesa");
-  if (m.kind === "undecided") parts.push("in sola lettura");
+  if (m.kind === "undecided") parts.push(optionsOf(m).length > 0 ? `${optionsLabel(optionsOf(m).length)}: ${optionsPreview(m)}` : optionsPreview(m));
   if (m.recipe && !m.recipe.available) parts.push(unavailableLabel(m));
   const absent = absentLabel(m.table);
   // «Giulia non c'è» keeps the name as it is; «Non ci sei» goes in the middle of the sentence.

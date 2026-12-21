@@ -1,4 +1,4 @@
-import type { CalendarDays, CalendarList, HouseRecipeShareList, Meal, MealComment, MealCommentList, MealSlot } from "@boh/contracts";
+import type { CalendarDays, CalendarList, HouseRecipeShareList, Meal, MealComment, MealCommentList, MealSlot, MealVoteEvent } from "@boh/contracts";
 import { ALWAYS_SHOWN_SLOTS, CALENDAR_LIMITS, MEAL_SLOTS } from "@boh/contracts";
 import { addDays, daysBetween, mondayOf, weekdayIndex, zonedDate } from "@boh/domain";
 import { queryOptions } from "@tanstack/react-query";
@@ -204,5 +204,26 @@ export function systemLine(c: MealComment): string {
     return `${subject} ha spostato il pasto da ${placeOf(from, to)} a ${placeOf(to, from)}.${tableReset ? " A tavola tornano tutti." : ""}`;
   }
   if (c.kind === "recipe_changed") return c.previousTitle ? `${subject} ha cambiato la ricetta: prima era ${c.previousTitle}.` : `${subject} ha cambiato la ricetta.`;
-  return "Aggiornamento del pasto.";
+  return (c.vote && voteLine(subject, c.vote)) ?? "Aggiornamento del pasto.";
+}
+
+/** The lines of a meal to be decided (calendario-proposte.md §9.5). */
+function voteLine(subject: string, v: MealVoteEvent): string {
+  switch (v.kind) {
+    case "vote_opened":
+      return `${subject} ha proposto un'alternativa: ${v.title}.`;
+    case "meal_undecided":
+      return `${subject} ha messo il pasto da decidere.`;
+    case "option_added":
+      return `${subject} ha proposto: ${v.title}.`;
+    case "decided":
+      if (v.how === "wheel") return `Ha deciso la ruota: ${v.title}.`;
+      if (v.how === "deadline") return `Deciso alla scadenza: ${v.title}.`;
+      if (v.how === "deadline_wheel") return `Pari alla scadenza, ha deciso la ruota: ${v.title}.`;
+      return `${subject} ha scelto: ${v.title}.`;
+    case "vote_unresolved":
+      return "Scadenza passata senza una scelta: decidete voi.";
+    case "decision_undone":
+      return `${subject} ha annullato la scelta: il pasto è di nuovo da decidere.`;
+  }
 }
