@@ -154,7 +154,7 @@ describe("calendar contracts (calendario.md A.5)", () => {
           id: ID,
           mealId: ID,
           kind,
-          author: { name: "Bianca", inHouse: true },
+          author: { name: "Bianca", me: false, inHouse: true },
           body: null,
           moved: null,
           previousTitle: null,

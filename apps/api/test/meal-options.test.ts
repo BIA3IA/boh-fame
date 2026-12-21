@@ -448,14 +448,41 @@ describe("together at the same moment (§8)", () => {
   });
 });
 
+describe("private notes on one's own meal to be decided", () => {
+  it("stay on the meal through options, choice and «Annulla», with no line of the system and nothing «nuovo»", async () => {
+    const w = await house();
+    const m = await undecided(w.bianca, w.mine, [free("Ramen"), free("Sushi")]);
+    const note = await ok<{ author: unknown; unread: boolean }>(w.bianca.req("POST", `/meals/${m.id}/comments`, { body: "Ho voglia di brodo" }), 201);
+    expect(note).toMatchObject({ author: { name: "Tu", me: true, inHouse: null }, unread: false });
+    await ok(propose(w.bianca, m, free("Zuppa")), 201);
+    const chosen = await ok<Meal>(choose(w.bianca, m, m.vote!.options[0]!.id), 200);
+    const counters = { count: 1, unread: 0, unreadWritten: 0, open: true };
+    expect(chosen).toMatchObject({ title: "Ramen", comments: counters });
+    await ok(undo(w.bianca, chosen), 204);
+    expect(await read(w.bianca, w.mine, m.id)).toMatchObject({ kind: "undecided", comments: counters });
+    const list = await ok<MealCommentList>(w.bianca.req("GET", `/meals/${m.id}/comments`), 200);
+    expect(list.items.map((c) => [c.kind, c.body])).toEqual([["text", "Ho voglia di brodo"]]);
+    // Moving it still leaves the line of step C, signed «Tu».
+    const now = await read(w.bianca, w.mine, m.id);
+    await ok(w.bianca.req("PATCH", `/meals/${m.id}`, { expectedVersion: now.version, date: day(4) }), 200);
+    const moved = await ok<MealCommentList>(w.bianca.req("GET", `/meals/${m.id}/comments`), 200);
+    expect(moved.items.map((c) => [c.kind, c.author!.name, c.unread])).toEqual([["text", "Tu", false], ["moved", "Tu", false]]);
+    expect(await refused(w.giulia.req("GET", `/meals/${m.id}/comments`))).toEqual([404, "NOT_FOUND"]);
+    // In the house the same steps are news for the others.
+    const shared = await undecided(w.bianca, w.cal, [free("Pizza")]);
+    await ok(w.bianca.req("POST", `/meals/${shared.id}/comments`, { body: "Io pizza" }), 201);
+    expect((await read(w.giulia, w.cal, shared.id)).comments).toEqual({ count: 1, unread: 3, unreadWritten: 1, open: true });
+  });
+});
+
 describe("privacy, export, cleanup (§11)", () => {
-  it("in «Mie» a house meal to be decided is read-only; one's own has no comments", async () => {
+  it("in «Mie» a house meal to be decided is read-only; one's own has private notes", async () => {
     const w = await house();
     const m = await undecided(w.giulia, w.cal, [recipe(0)]);
     const seen = await read(w.bianca, w.mine, m.id);
     expect(seen).toMatchObject({ readOnly: true, kind: "undecided", houseName: "Casa Milano", vote: { options: [{ title: recipes[0]!.title }] } });
-    // Bianca's own calendar has neither names nor comments.
-    expect((await undecided(w.bianca, w.mine, [free("A")])).comments).toBeNull();
+    // Bianca's own calendar has neither names nor «novità»; what she writes there is for her.
+    expect((await undecided(w.bianca, w.mine, [free("A")])).comments).toEqual({ count: 0, unread: 0, unreadWritten: 0, open: true });
   });
 
   it("someone else's own calendar is a 404 on every route of the options, also for who shares a house", async () => {
@@ -528,6 +555,7 @@ describe("privacy, export, cleanup (§11)", () => {
     const again = await ok<Meal>(w.bianca.req("POST", `/meals/${chosenOwn.id}/alternatives`, { expectedVersion: chosenOwn.version + 1, option: free("Panino") }), 201);
     const undone = await undecided(w.bianca, w.mine, [free("A"), free("B")], { slot: "snack" });
     await ok(undo(w.bianca, await ok<Meal>(choose(w.bianca, undone, undone.vote!.options[1]!.id), 200)), 204);
+    for (const id of [decided.id, undone.id]) await ok(w.bianca.req("POST", `/meals/${id}/comments`, { body: "Appunto mio" }), 201);
     // In the house the same person decides and withdraws too: those meals stay.
     const shared = await undecided(w.bianca, w.cal, [free("Pizza"), free("Focaccia"), free("Torta salata")]);
     await ok(w.bianca.req("DELETE", `/meals/${shared.id}/options/${shared.vote!.options[2]!.id}`), 204);

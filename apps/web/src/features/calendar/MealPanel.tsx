@@ -390,7 +390,7 @@ export function MealPanel({
           {move ? <MoveForm key={move} meal={meal} mode={move} window={undecided && move === "copy" ? { from: today, to: window.to } : window} onNotice={onNotice} onDone={onChanged} /> : null}
         </section>
       ) : null}
-      {/* Comments live on the house meals, in the house calendar (§7.1); in «Mie» they are read there. */}
+      {/* Private notes on one's own meals; a house meal's comments are read in the house calendar, not in «Mie» (§7.1). */}
       {!inline && meal.comments && !meal.readOnly ? <MealComments meal={meal} today={today} onChanged={onChanged} /> : null}
     </MealFrame>
   );

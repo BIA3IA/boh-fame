@@ -69,6 +69,12 @@ export async function createTestContext(
       await db.execute(sql`update principals set kind = 'account' where id = ${me.json.principalId}`);
       return c;
     },
+    /** A signed-in catalogue operator (`principal.kind === 'operator'`). */
+    async operator(c: Client = new Client(app)): Promise<Client> {
+      const me = await c.guest();
+      await db.execute(sql`update principals set kind = 'operator' where id = ${me.json.principalId}`);
+      return c;
+    },
     /**
      * A guest holding pantries, lists or own recipes made before those needed an
      * account (18/12/2026): `fill` runs while the principal is an account, then

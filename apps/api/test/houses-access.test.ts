@@ -79,7 +79,10 @@ async function world() {
   // A comment of each on the dinner (calendario.md §7).
   const adminComment = (await clients.admin.req("POST", `/meals/${meal.id}/comments`, { body: "Compro io il pesce" })).json as MealComment;
   const memberComment = (await clients.member.req("POST", `/meals/${meal.id}/comments`, { body: "Io torno tardi" })).json as MealComment;
+  const personalMealId = await ownMeal(clients.admin);
+  const personalCommentId = (await clients.admin.req("POST", `/meals/${personalMealId}/comments`, { body: "Appunto privato" })).json.id as string;
   return {
+    personalMealId, personalCommentId,
     c: clients,
     house,
     adminMemberId: house.me.memberId,
@@ -109,7 +112,7 @@ async function ownPantry(c: Client) {
 async function ownRecipe(c: Client) {
   return ((await c.req("POST", "/recipes", privateRecipe("Ricetta mia"))).json as RecipeDetail).id;
 }
-/** A meal of the caller's personal calendar, which has no comments (calendario.md §7.1). */
+/** A meal of the caller's personal calendar, with private comments (calendario.md §7.1). */
 async function ownMeal(c: Client) {
   const mine = ((await c.req("GET", "/calendars")).json.items as CalendarSummary[]).find((x) => x.owner.kind === "me")!;
   return ((await c.req("POST", `/calendars/${mine.id}/meals`, { kind: "free", date: tomorrow(), slot: "lunch", text: "insalata" })).json as Meal).id;
@@ -286,15 +289,14 @@ const CASES: Case[] = [
   { method: "GET", route: "/meals/:id/comments", path: (w) => `${M(w)}/comments`, admin: 200, member: 200 },
   { method: "POST", route: "/meals/:id/comments", path: (w) => `${M(w)}/comments`, body: () => ({ body: "Porto io il vino" }), admin: 201, member: 201 },
   { method: "PUT", route: "/meals/:id/comments/read", path: (w) => `${M(w)}/comments/read`, admin: 200, member: 200 },
-  // On a personal meal comments don't exist: 404 for everyone, one's own meal included.
-  {
-    method: "GET",
-    route: "/meals/:id/comments",
-    label: "pasto del personale",
-    path: async (w, who) => `/meals/${who === "guest" || who === "none" ? w.mealId : await ownMeal(w.c[who])}/comments`,
-    admin: 404,
-    member: 404,
-  },
+  ...([
+    ["GET", "/meals/:id/comments", (w: World) => `/meals/${w.personalMealId}/comments`, undefined, 200],
+    ["POST", "/meals/:id/comments", (w: World) => `/meals/${w.personalMealId}/comments`, { body: "Nota personale" }, 201],
+    ["PUT", "/meals/:id/comments/read", (w: World) => `/meals/${w.personalMealId}/comments/read`, {}, 200],
+    ["PATCH", "/meal-comments/:id", (w: World) => `/meal-comments/${w.personalCommentId}`, { expectedVersion: 0, body: "Nota corretta" }, 200],
+    ["DELETE", "/meal-comments/:id", (w: World) => `/meal-comments/${w.personalCommentId}`, undefined, 204],
+    ["POST", "/meal-comments/:id/restore", (w: World) => `/meal-comments/${w.personalCommentId}/restore`, {}, 200],
+  ] as const).map(([method, route, path, body, status]) => ({ method, route, label: "personale", path, ...(body ? { body: () => body } : {}), admin: status, member: 404 })),
   { method: "PATCH", route: "/meal-comments/:id", label: "proprio", path: ownComment, body: () => ({ expectedVersion: 0, body: "Compro io il pane" }), admin: 200, member: 200 },
   { method: "PATCH", route: "/meal-comments/:id", label: "di un altro", path: othersComment, body: () => ({ expectedVersion: 0, body: "Cambio il tuo" }), admin: 403, member: 403 },
   { method: "DELETE", route: "/meal-comments/:id", label: "proprio", path: ownComment, admin: 204, member: 204 },

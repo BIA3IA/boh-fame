@@ -1,5 +1,5 @@
 {
-  "id": "0229b412-775d-488d-abb5-aa45c011af1b",
+  "id": "bc8075eb-d4af-49d5-b60e-341a0608333c",
   "prevId": "14ad5cb1-aded-4237-9f5e-199ea6ce330d",
   "version": "7",
   "dialect": "postgresql",
@@ -2878,7 +2878,13 @@
           "name": "house_member_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "principal_id": {
+          "name": "principal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "seen_at": {
           "name": "seen_at",
@@ -2888,6 +2894,48 @@
         }
       },
       "indexes": {
+        "meal_comment_reads_member_uq": {
+          "name": "meal_comment_reads_member_uq",
+          "columns": [
+            {
+              "expression": "meal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "house_member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "meal_comment_reads_principal_uq": {
+          "name": "meal_comment_reads_principal_uq",
+          "columns": [
+            {
+              "expression": "meal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "principal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "meal_comment_reads_member_idx": {
           "name": "meal_comment_reads_member_idx",
           "columns": [
@@ -2930,20 +2978,30 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "meal_comment_reads_principal_id_principals_id_fk": {
+          "name": "meal_comment_reads_principal_id_principals_id_fk",
+          "tableFrom": "meal_comment_reads",
+          "tableTo": "principals",
+          "columnsFrom": [
+            "principal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {
-        "meal_comment_reads_meal_id_house_member_id_pk": {
-          "name": "meal_comment_reads_meal_id_house_member_id_pk",
-          "columns": [
-            "meal_id",
-            "house_member_id"
-          ]
-        }
-      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "meal_comment_reads_reader": {
+          "name": "meal_comment_reads_reader",
+          "value": "num_nonnulls(\"meal_comment_reads\".\"house_member_id\", \"meal_comment_reads\".\"principal_id\") = 1"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.meal_comments": {
@@ -2965,6 +3023,12 @@
         },
         "author_member_id": {
           "name": "author_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "author_principal_id": {
+          "name": "author_principal_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -3070,6 +3134,21 @@
           "method": "btree",
           "with": {}
         },
+        "meal_comments_principal_idx": {
+          "name": "meal_comments_principal_idx",
+          "columns": [
+            {
+              "expression": "author_principal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "meal_comments_actor_idx": {
           "name": "meal_comments_actor_idx",
           "columns": [
@@ -3158,6 +3237,19 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
+        "meal_comments_author_principal_id_principals_id_fk": {
+          "name": "meal_comments_author_principal_id_principals_id_fk",
+          "tableFrom": "meal_comments",
+          "tableTo": "principals",
+          "columnsFrom": [
+            "author_principal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
         "meal_comments_actor_member_id_house_members_id_fk": {
           "name": "meal_comments_actor_member_id_house_members_id_fk",
           "tableFrom": "meal_comments",
@@ -3191,11 +3283,11 @@
       "checkConstraints": {
         "meal_comments_text_shape": {
           "name": "meal_comments_text_shape",
-          "value": "\"meal_comments\".\"kind\" <> 'text' or (\"meal_comments\".\"author_member_id\" is not null and \"meal_comments\".\"actor_member_id\" is null and (\"meal_comments\".\"body\" is not null or \"meal_comments\".\"removed_at\" is not null))"
+          "value": "\"meal_comments\".\"kind\" <> 'text' or (num_nonnulls(\"meal_comments\".\"author_member_id\", \"meal_comments\".\"author_principal_id\") = 1 and \"meal_comments\".\"actor_member_id\" is null and (\"meal_comments\".\"body\" is not null or \"meal_comments\".\"removed_at\" is not null))"
         },
         "meal_comments_system_shape": {
           "name": "meal_comments_system_shape",
-          "value": "\"meal_comments\".\"kind\" = 'text' or (\"meal_comments\".\"author_member_id\" is null and \"meal_comments\".\"body\" is null)"
+          "value": "\"meal_comments\".\"kind\" = 'text' or (\"meal_comments\".\"author_member_id\" is null and \"meal_comments\".\"author_principal_id\" is null and \"meal_comments\".\"body\" is null)"
         },
         "meal_comments_body_len": {
           "name": "meal_comments_body_len",
@@ -3324,559 +3416,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.meal_option_rounds": {
-      "name": "meal_option_rounds",
-      "schema": "",
-      "columns": {
-        "meal_id": {
-          "name": "meal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "round": {
-          "name": "round",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "opened_at": {
-          "name": "opened_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "opened_by_principal_id": {
-          "name": "opened_by_principal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_how": {
-          "name": "decided_how",
-          "type": "meal_decided_how",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_by_principal_id": {
-          "name": "decided_by_principal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "chosen_option_id": {
-          "name": "chosen_option_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decision_snapshot": {
-          "name": "decision_snapshot",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "undone_at": {
-          "name": "undone_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "meal_option_rounds_opened_by_idx": {
-          "name": "meal_option_rounds_opened_by_idx",
-          "columns": [
-            {
-              "expression": "opened_by_principal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "meal_option_rounds_decided_by_idx": {
-          "name": "meal_option_rounds_decided_by_idx",
-          "columns": [
-            {
-              "expression": "decided_by_principal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "meal_option_rounds_chosen_idx": {
-          "name": "meal_option_rounds_chosen_idx",
-          "columns": [
-            {
-              "expression": "chosen_option_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "meal_option_rounds_meal_id_meals_id_fk": {
-          "name": "meal_option_rounds_meal_id_meals_id_fk",
-          "tableFrom": "meal_option_rounds",
-          "tableTo": "meals",
-          "columnsFrom": [
-            "meal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "meal_option_rounds_opened_by_principal_id_principals_id_fk": {
-          "name": "meal_option_rounds_opened_by_principal_id_principals_id_fk",
-          "tableFrom": "meal_option_rounds",
-          "tableTo": "principals",
-          "columnsFrom": [
-            "opened_by_principal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "meal_option_rounds_decided_by_principal_id_principals_id_fk": {
-          "name": "meal_option_rounds_decided_by_principal_id_principals_id_fk",
-          "tableFrom": "meal_option_rounds",
-          "tableTo": "principals",
-          "columnsFrom": [
-            "decided_by_principal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "meal_option_rounds_chosen_option_id_meal_options_id_fk": {
-          "name": "meal_option_rounds_chosen_option_id_meal_options_id_fk",
-          "tableFrom": "meal_option_rounds",
-          "tableTo": "meal_options",
-          "columnsFrom": [
-            "chosen_option_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "meal_option_rounds_meal_id_round_pk": {
-          "name": "meal_option_rounds_meal_id_round_pk",
-          "columns": [
-            "meal_id",
-            "round"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "meal_option_rounds_range": {
-          "name": "meal_option_rounds_range",
-          "value": "\"meal_option_rounds\".\"round\" between 1 and 10"
-        },
-        "meal_option_rounds_closed": {
-          "name": "meal_option_rounds_closed",
-          "value": "num_nonnulls(\"meal_option_rounds\".\"closed_at\", \"meal_option_rounds\".\"decided_how\", \"meal_option_rounds\".\"decision_snapshot\") in (0, 3)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.meal_options": {
-      "name": "meal_options",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "meal_id": {
-          "name": "meal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "round": {
-          "name": "round",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "meal_option_kind",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "recipe_id": {
-          "name": "recipe_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dedupe_key": {
-          "name": "dedupe_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "was_meal": {
-          "name": "was_meal",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "proposed_by_principal_id": {
-          "name": "proposed_by_principal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "from_option_id": {
-          "name": "from_option_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "meal_option_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'open'"
-        },
-        "withdrawn_by_principal_id": {
-          "name": "withdrawn_by_principal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "keep_in_history": {
-          "name": "keep_in_history",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "meal_options_meal_idx": {
-          "name": "meal_options_meal_idx",
-          "columns": [
-            {
-              "expression": "meal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "round",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "position",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "meal_options_open_uq": {
-          "name": "meal_options_open_uq",
-          "columns": [
-            {
-              "expression": "meal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "dedupe_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"meal_options\".\"status\" = 'open'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "meal_options_was_meal_uq": {
-          "name": "meal_options_was_meal_uq",
-          "columns": [
-            {
-              "expression": "meal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "round",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"meal_options\".\"was_meal\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "meal_options_proposed_by_idx": {
-          "name": "meal_options_proposed_by_idx",
-          "columns": [
-            {
-              "expression": "proposed_by_principal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "meal_options_withdrawn_by_idx": {
-          "name": "meal_options_withdrawn_by_idx",
-          "columns": [
-            {
-              "expression": "withdrawn_by_principal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "meal_options_recipe_idx": {
-          "name": "meal_options_recipe_idx",
-          "columns": [
-            {
-              "expression": "recipe_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "meal_options_from_idx": {
-          "name": "meal_options_from_idx",
-          "columns": [
-            {
-              "expression": "from_option_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "meal_options_withdrawn_idx": {
-          "name": "meal_options_withdrawn_idx",
-          "columns": [
-            {
-              "expression": "closed_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"meal_options\".\"status\" = 'withdrawn'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "meal_options_meal_id_meals_id_fk": {
-          "name": "meal_options_meal_id_meals_id_fk",
-          "tableFrom": "meal_options",
-          "tableTo": "meals",
-          "columnsFrom": [
-            "meal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "meal_options_recipe_id_recipes_id_fk": {
-          "name": "meal_options_recipe_id_recipes_id_fk",
-          "tableFrom": "meal_options",
-          "tableTo": "recipes",
-          "columnsFrom": [
-            "recipe_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "meal_options_proposed_by_principal_id_principals_id_fk": {
-          "name": "meal_options_proposed_by_principal_id_principals_id_fk",
-          "tableFrom": "meal_options",
-          "tableTo": "principals",
-          "columnsFrom": [
-            "proposed_by_principal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "meal_options_from_option_id_meal_options_id_fk": {
-          "name": "meal_options_from_option_id_meal_options_id_fk",
-          "tableFrom": "meal_options",
-          "tableTo": "meal_options",
-          "columnsFrom": [
-            "from_option_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "meal_options_withdrawn_by_principal_id_principals_id_fk": {
-          "name": "meal_options_withdrawn_by_principal_id_principals_id_fk",
-          "tableFrom": "meal_options",
-          "tableTo": "principals",
-          "columnsFrom": [
-            "withdrawn_by_principal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "meal_options_round_fk": {
-          "name": "meal_options_round_fk",
-          "tableFrom": "meal_options",
-          "tableTo": "meal_option_rounds",
-          "columnsFrom": [
-            "meal_id",
-            "round"
-          ],
-          "columnsTo": [
-            "meal_id",
-            "round"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "meal_options_title_len": {
-          "name": "meal_options_title_len",
-          "value": "char_length(\"meal_options\".\"title\") between 1 and case when \"meal_options\".\"kind\" = 'free' then 80 else 200 end"
-        },
-        "meal_options_free_shape": {
-          "name": "meal_options_free_shape",
-          "value": "\"meal_options\".\"kind\" <> 'free' or \"meal_options\".\"recipe_id\" is null"
-        },
-        "meal_options_closed": {
-          "name": "meal_options_closed",
-          "value": "(\"meal_options\".\"status\" = 'open') = (\"meal_options\".\"closed_at\" is null)"
-        },
-        "meal_options_withdrawn_by": {
-          "name": "meal_options_withdrawn_by",
-          "value": "\"meal_options\".\"withdrawn_by_principal_id\" is null or \"meal_options\".\"status\" = 'withdrawn'"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.meals": {
       "name": "meals",
       "schema": "",
@@ -3972,38 +3511,6 @@
         "deleted_by_principal_id": {
           "name": "deleted_by_principal_id",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "vote_round": {
-          "name": "vote_round",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_by_principal_id": {
-          "name": "decided_by_principal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_how": {
-          "name": "decided_how",
-          "type": "meal_decided_how",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_version": {
-          "name": "decided_version",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
@@ -4111,21 +3618,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "meals_decided_by_idx": {
-          "name": "meals_decided_by_idx",
-          "columns": [
-            {
-              "expression": "decided_by_principal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -4193,19 +3685,6 @@
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
-        },
-        "meals_decided_by_principal_id_principals_id_fk": {
-          "name": "meals_decided_by_principal_id_principals_id_fk",
-          "tableFrom": "meals",
-          "tableTo": "principals",
-          "columnsFrom": [
-            "decided_by_principal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4239,18 +3718,6 @@
         "meals_note_len": {
           "name": "meals_note_len",
           "value": "\"meals\".\"note\" is null or char_length(\"meals\".\"note\") <= 200"
-        },
-        "meals_undecided_shape": {
-          "name": "meals_undecided_shape",
-          "value": "\"meals\".\"kind\"::text <> 'undecided' or (\"meals\".\"recipe_id\" is null and \"meals\".\"title\" = 'Da decidere' and \"meals\".\"decided_at\" is null)"
-        },
-        "meals_decided_together": {
-          "name": "meals_decided_together",
-          "value": "num_nonnulls(\"meals\".\"decided_at\", \"meals\".\"decided_how\", \"meals\".\"decided_version\") in (0, 3)"
-        },
-        "meals_vote_round_range": {
-          "name": "meals_vote_round_range",
-          "value": "\"meals\".\"vote_round\" between 0 and 10"
         }
       },
       "isRLSEnabled": false
@@ -10707,24 +10174,7 @@
       "values": [
         "text",
         "moved",
-        "recipe_changed",
-        "vote_opened",
-        "meal_undecided",
-        "option_added",
-        "decided",
-        "vote_unresolved",
-        "decision_undone"
-      ]
-    },
-    "public.meal_decided_how": {
-      "name": "meal_decided_how",
-      "schema": "public",
-      "values": [
-        "chosen",
-        "vote",
-        "wheel",
-        "deadline",
-        "deadline_wheel"
+        "recipe_changed"
       ]
     },
     "public.meal_kind": {
@@ -10733,26 +10183,7 @@
       "values": [
         "recipe",
         "free",
-        "leftovers",
-        "undecided"
-      ]
-    },
-    "public.meal_option_kind": {
-      "name": "meal_option_kind",
-      "schema": "public",
-      "values": [
-        "recipe",
-        "free"
-      ]
-    },
-    "public.meal_option_status": {
-      "name": "meal_option_status",
-      "schema": "public",
-      "values": [
-        "open",
-        "chosen",
-        "discarded",
-        "withdrawn"
+        "leftovers"
       ]
     },
     "public.meal_slot": {

@@ -263,6 +263,7 @@ export const sessionRoutes = new Hono<AppEnv>()
       bookmarks,
       favorites,
       calendar,
+      mealComments: await exportComments(db, null, session.principalId, true),
       shoppingLists,
       cookingRecords,
       cookingProgress,

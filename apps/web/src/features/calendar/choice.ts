@@ -69,7 +69,7 @@ export function deleteLines(meal: Meal): string[] {
   if (open > 0) lines.push(`${open === 1 ? "C'è una scelta aperta con 1 opzione" : `C'è una scelta aperta con ${open} opzioni`}: sparisce con il pasto.`);
   if (meal.discardedCount > 0) lines.push("Le opzioni scartate spariscono con il pasto.");
   if (comments > 0) lines.push(comments === 1 ? "C'è 1 commento: sparisce con il pasto." : `Ci sono ${comments} commenti: spariscono con il pasto.`);
-  if (lines.length) lines.push(open === 0 && meal.discardedCount === 0 ? "Con «Annulla» tornano anche loro." : "Con «Annulla» torna tutto.");
+  if (lines.length) lines.push(open === 0 && !meal.discardedCount ? "Con «Annulla» tornano anche loro." : "Con «Annulla» torna tutto.");
   return lines;
 }
 

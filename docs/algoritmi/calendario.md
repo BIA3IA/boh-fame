@@ -383,8 +383,8 @@ pasto («io quel giorno torno tardi», «compro io il pesce»).
 
 ### 7.1 Dove, e chi
 
-- **Solo sui pasti del calendario di casa.** Nel personale i commenti non ci sono: saresti l'unica a
-  leggerli. Per ricordarti qualcosa c'è la nota del pasto (§3.3).
+- **Sui pasti di casa e personali.** In «Mie» li legge e scrive solo il proprietario del calendario,
+  firmati «Tu», senza non letti e senza «Togli» (`calendario-giornaliero.md` §6.3).
 - **Li leggono e li scrivono i membri attivi della casa.** Chi esce o viene tolto non li vede più,
   come il resto della casa (404, `condivisione.md` §6.2). Ospiti senza account: mai.
 - **Niente commenti sui gruppi (stanze)** in questa versione, né sulle ricette o sulle liste.
@@ -957,8 +957,8 @@ così. Ognuna si può cambiare: basta dirlo, e il documento si aggiorna prima de
 13. **Reazioni no** (§6). Perché: le presenze coprono il caso utile; il resto avvicina il calendario ai
     feed e alle chat che la spec esclude.
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
-14. **Commenti solo nei calendari di casa, tra membri attivi; niente sulle stanze** (§7.1). Perché: nel
-    personale li leggeresti solo tu, e una stanza è aperta a sconosciuti per 72 ore.
+14. **Commenti di casa tra membri attivi e personali solo al proprietario; niente sulle stanze** (§7.1).
+    Aggiornato su richiesta «Anche personali», 21/12/2026.
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
 15. **Commenti: 1–500 caratteri di testo semplice, senza link cliccabili, 50 per pasto, 20 ogni 10
     minuti, fino a 7 giorni dopo il pasto** (§7.2). Perché: bastano per organizzarsi e fermano uno
@@ -1107,6 +1107,7 @@ dal codice sotto il lock del calendario. Indici `(meal_id)` e `(written_by_princ
 | id | uuid | |
 | meal_id | uuid | → `meals` CASCADE |
 | author_member_id | uuid null | Solo per `text`: → `house_members` **CASCADE**. Cancellare l'account cancella i suoi commenti (§7.5); uscire non cancella la riga del membro, quindi non li tocca |
+| author_principal_id | uuid null | Solo `text` personale: → `principals` CASCADE; esattamente uno dei due autori |
 | actor_member_id | uuid null | Solo per le righe del sistema: chi ha spostato o cambiato. → `house_members` SET NULL: se l'account sparisce, la riga resta senza nome |
 | kind | meal_comment_kind | |
 | body | text null | 1–500 per `text`; vuoto per le righe del sistema |
@@ -1117,8 +1118,8 @@ dal codice sotto il lock del calendario. Indici `(meal_id)` e `(written_by_princ
 | version | integer | |
 | created_at | timestamptz | |
 
-Vincoli: `kind = 'text'` ⇒ `author_member_id IS NOT NULL AND actor_member_id IS NULL AND
-(body IS NOT NULL OR removed_at IS NOT NULL)`; `kind <> 'text'` ⇒ `author_member_id IS NULL AND body
+Vincoli: `kind = 'text'` ⇒ `num_nonnulls(author_member_id, author_principal_id) = 1 AND actor_member_id IS NULL AND
+(body IS NOT NULL OR removed_at IS NOT NULL)`; `kind <> 'text'` ⇒ `author_member_id IS NULL AND author_principal_id IS NULL AND body
 IS NULL`; `body IS NULL OR char_length(body) BETWEEN 1 AND 500`. Due colonne perché una chiave sola
 non può cancellare a cascata i messaggi e lasciare senza nome le righe del sistema. Il conteggio dei 50
 per pasto conta solo le righe `text` non eliminate.
@@ -1126,7 +1127,10 @@ per pasto conta solo le righe `text` non eliminate.
 Indici: `(meal_id, created_at)`; `(author_member_id)`; `(actor_member_id)`; `(removed_by_member_id)`;
 `(deleted_at)` e `(removed_at)` per la pulizia.
 
-**`meal_comment_reads`** (passo 4): `meal_id` CASCADE, `house_member_id` CASCADE, `seen_at`. Chiave
+**`meal_comment_reads`** (passo 4, esteso dal passo C): `principal_id` CASCADE nullable,
+`house_member_id` nullable; esattamente uno dei due. Indici unici non parziali su
+`(meal_id, house_member_id)` e `(meal_id, principal_id)` per mantenere gli upsert dopo rollback.
+Campi originali: `meal_id` CASCADE, `house_member_id` CASCADE, `seen_at`. Chiave
 `(meal_id, house_member_id)`, indice `(house_member_id)`. Aprire i commenti fa `INSERT … ON CONFLICT
 DO UPDATE SET seen_at = greatest(seen_at, :now)`.
 
@@ -1144,7 +1148,8 @@ DO UPDATE SET seen_at = greatest(seen_at, :now)`.
 
 - Il filtro di `condivisione.md` A.1, senza `room_id`, su `calendars`: `owner_principal_id = :me OR
   house_id IN (case attive di :me)`. Un pasto si raggiunge sempre passando dal suo calendario.
-- `requireAccount` su tutte le rotte (401, 403 `ACCOUNT_REQUIRED`), prima di guardare gli id.
+- `requireAccount` su tutte le rotte (401, 403 `ACCOUNT_REQUIRED`), prima di guardare gli id;
+  eccezione: le rotte commenti rispondono 404 anche senza account, per la privacy personale.
 - Una ricetta in un pasto: visibile a chi scrive (pubblica, propria) e, in casa, condivisa con la casa
   (`condivisione.md` §8.6). Altrimenti 404.
 - Avanzi: il pasto d'origine deve essere nello stesso calendario; altrimenti 404.
@@ -1153,8 +1158,8 @@ DO UPDATE SET seen_at = greatest(seen_at, :now)`.
   messa da sola), e non si fida del risultato dell'anteprima (spec §21.6).
 - Uscire da una casa: oltre a quello di `condivisione.md` A.3, il codice di uscita mette a NULL
   `calendars.pantry_id` dei calendari personali di chi esce che puntano a una dispensa di quella casa.
-- Commenti: solo pasti di un calendario di casa; su un pasto del personale le rotte rispondono 404
-  (la risorsa non esiste). «Togli» chiede il ruolo effettivo di `houseAccess` (gestore implicito
+- Commenti personali: solo il principal proprietario; altri account e ospiti ricevono 404.
+  Commenti di casa: membri attivi. «Togli» chiede il ruolo effettivo di `houseAccess` (gestore implicito
   compreso): un membro riceve 403.
 - I pasti di casa nella vista «Mie» si leggono con il filtro di casa e la condizione «non ci sono
   assenze mie».
@@ -1301,12 +1306,13 @@ Si aggiunge alla tabella di `condivisione.md` §12, con le stesse persone di pro
 | Calendario personale proprio: leggere e cambiare (vale per qualunque account, in casa o no) | 200 | 200 | 200 | 403 | 401 |
 | Calendario personale di un altro, i suoi pasti | 404 | 404 | 404 | 403 | 401 |
 | Calendario di casa: leggere, voci, tavola, ospiti, «Ho cucinato», «Riempi», spesa | 200 | 200 | 404 | 403 | 401 |
-| Commenti di un pasto di casa: leggere, scrivere, segnare letti | 200/201 | 200/201 | 404 | 403 | 401 |
-| Commenti su un pasto del personale | 404 | 404 | 404 | 403 | 401 |
-| Modificare un proprio commento | 200 | 200 | 404 | 403 | 401 |
-| Modificare il commento di un altro | 403 | 403 | 404 | 403 | 401 |
-| Eliminare un proprio commento | 204 | 204 | 404 | 403 | 401 |
-| Togliere il commento di un altro | 204 | 403 | 404 | 403 | 401 |
+| Commenti di un pasto di casa: leggere, scrivere, segnare letti | 200/201 | 200/201 | 404 | 404 | 404 |
+| Commenti personali propri: leggere, scrivere, segnare letti (qualsiasi account) | 200/201 | 200/201 | 200/201 | 404 | 404 |
+| Commenti personali altrui: tutte le operazioni | 404 | 404 | 404 | 404 | 404 |
+| Modificare un proprio commento | 200 | 200 | 404 | 404 | 404 |
+| Modificare il commento di un altro | 403 | 403 | 404 | 404 | 404 |
+| Eliminare un proprio commento | 204 | 204 | 404 | 404 | 404 |
+| Togliere il commento di un altro | 204 | 403 | 404 | 404 | 404 |
 | Mettere una ricetta privata non condivisa con la casa | 404 | 404 | 404 | 403 | 401 |
 | Avanzi di un pasto di un altro calendario | 404 | 404 | 404 | 403 | 401 |
 

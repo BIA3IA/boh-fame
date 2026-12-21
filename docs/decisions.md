@@ -4444,6 +4444,112 @@ aperte sono **decise su delega della proprietaria, 21/12/2026, si può cambiare*
   chi ha nomi privati), non tra un giro e l'altro; un segno su una ricetta curata lo vedrà solo la
   coda dell'operatrice (passo 9).
 
+## Catalogo, passo 9a: la coda dell'operatrice (21/12/2026, issue #38)
+
+Il passo 9 del §10 di `docs/algoritmi/alimenti.md` viene diviso in due PR: **passo 9a** (questa:
+coda dell'operatrice, azioni auditate, ganci utente e pagina `/operatore/catalogo`) e **passo 9b**
+(successiva: ricerca dei doppioni e unione/annulla unione, §3.6). **Una sola migrazione**, per lo
+scarto dei sinonimi proposti (`alias-dismissals`, vedi «Catalogo, revisione del passo 9a»): tutte le
+altre colonne e tabelle (`ingredients.status/owner_principal_id/merged_into_id`,
+`ingredient_aliases.kind/source/owner_principal_id`, `recipe_ingredient_corrections.review_status`,
+`recipe_ingredients.review_candidate_ids/review_marked_at`, `audit_events`,
+`principals.kind = 'operator'`) erano già pronte dai passi 1 e 8. Scelte **decise su delega della
+proprietaria, 21/12/2026, si possono cambiare**:
+
+- **Accesso operatrice (`requireOperator`) e account.** Le rotte `/operator/catalog/*` ammettono
+  solo `principal.kind === 'operator'`: senza sessione rispondono `401 SESSION_REQUIRED`, a ospiti e
+  account normali `403 FORBIDDEN`. L'operatrice resta comunque un account a tutti gli effetti
+  (`requireAccount` e `accountIdOf` accettano sia `account` sia `operator`, come già faceva il sito
+  con `kind !== 'guest'`), così può usare dispense, ricette, allergie e impostazioni. Sul sito,
+  `/operatore/catalogo` mostra «Area riservata» a chi non è operatrice senza mai chiamare l'API
+  operatore; in Impostazioni il link «Coda del catalogo» compare solo all'operatrice.
+- **Privacy nella coda (§3.4).** I «Nomi non riconosciuti» elencano solo i nomi normalizzati che
+  compaiono in almeno una ricetta pubblica pronta (`public` o `public_curated`), così nessun testo
+  presente solo in una ricetta privata altrui esce mai nella coda; il conteggio totale comprende
+  solo le revisioni attuali delle ricette pubbliche pronte e gli esempi (fino a 3, titolo e riga
+  originale) vengono
+  **esclusivamente** dalle ricette pubbliche pronte. I nomi già coperti da un sinonimo pubblico
+  approvato escono subito dalla coda appena l'operatrice aggiunge il sinonimo, senza aspettare il
+  giro notturno del job di rilettura. «Alimenti in attesa» e «Correzioni» non espongono mai
+  `ownerPrincipalId`, `principalId` né titoli di ricette private.
+- **Apprendimento dei sinonimi privati e promozione (§3.4, §6.5).** Salvare una ricetta (o
+  scegliere una proposta in «da rivedere») con una scelta esplicita non già inferita dal catalogo
+  salva un sinonimo privato (`scope = 'private'`, `source = 'utente'`) per chi salva, **tranne**
+  quando scatta il controllo sugli allergeni o una formula «senza …» (`canLearnPrivateAlias` nel
+  dominio). Quando almeno due persone distinte hanno lo stesso sinonimo privato verso lo stesso
+  alimento pubblico approvato (non ancora sinonimo pubblico), compare tra i «Sinonimi proposti».
+  `POST /operator/catalog/aliases` aggiunge un sinonimo pubblico (`source = 'operatore'`), o risponde
+  `409 ALIAS_EXISTS` se esiste già.
+- **Alimenti proposti (`POST /ingredients/proposals`) e approvazione/rifiuto senza migrazione.**
+  Un account propone un alimento nuovo che nasce privato e `status = 'pending'`, con chiave
+  `priv-<uuid>` fuori dallo spazio del seed (limite di 100 per account, `409 INGREDIENT_EXISTS` sul
+  doppione proprio). Approvandolo (`POST /operator/catalog/ingredients/:id/approve`), l'operatrice
+  può rifinire nome, plurale, dimensione, reparto, genitore e allergeni: l'alimento diventa pubblico
+  (`owner_principal_id = null`, `status = 'approved'`), `accepted_by_parent` viene calcolato con la
+  stessa regola di sicurezza del seed (§3.2) e i nomi canonico/plurale diventano sinonimi pubblici
+  `operatore`. Rifiutandolo (`POST /operator/catalog/ingredients/:id/reject`), siccome l'enum
+  `ingredient_status` non ha uno stato `rejected` e non aggiungiamo migrazioni, l'alimento proposto
+  da un utente resta **privato del proponente** (`status = 'approved'`, `owner_principal_id`
+  invariato, con `attributes.proposalRejected = true`): esce dalla coda, resta invisibile agli altri
+  e alle ricette pubbliche, e non rompe nessuna ricetta privata o dispensa già salvata. Un'eventuale
+  riga `pending` orfana (`owner_principal_id IS NULL`) viene invece eliminata per non renderla mai
+  pubblica per sbaglio.
+- **Correzioni personali su ricette pubbliche altrui (`PUT/DELETE /recipes/:id/lines/:lineId/correction`).**
+  Valgono solo su ricette pubbliche di altri (non sulle proprie, 422), puntano a un alimento pubblico
+  approvato, entrano nei preventivi e nelle liste solo per chi le ha salvate (`loadEngineLines`) e
+  compaiono nella coda operatore con `review_status = 'pending'`. Accettando
+  (`PUT /operator/catalog/corrections/:id`, `{ decision: 'accept' }`), la riga pubblica viene
+  aggiornata con `resolution_status = 'confirmed'`, `match_method = 'person'`, pulisce `review_*` e
+  segna la proposta (e gli eventuali doppioni pendenti verso lo stesso alimento) come `approved`
+  (il valore dell'enum `alias_status` già presente nello schema). Respingendo (`reject`), segna
+  `rejected` lasciando intatta la correzione personale del proponente per i propri conti.
+- **Righe curate «da rivedere» (`PUT /operator/catalog/curated-lines/:lineId/review`).** Stesso
+  contratto del passo 8 (`{ ingredientId: uuid | null }`), riservato alle righe della revisione
+  attuale delle ricette curate (`owner_principal_id IS NULL`).
+- **Registro (`audit_events`).** Ogni scrittura dell'operatrice avviene in transazione con la propria
+  riga in `audit_events` (`catalog.alias.add`, `catalog.ingredient.approve`,
+  `catalog.ingredient.reject`, `catalog.correction.accept`, `catalog.correction.reject`,
+  `catalog.curated_line.review`), con `actor_principal_id` e `before`/`after` nel `diff`.
+
+## Catalogo, revisione del passo 9a (21/12/2026)
+
+**deciso su delega della proprietaria, 21/12/2026, si può cambiare**.
+Le correzioni personali restano limitate all'identità usata nei calcoli di preventivi e liste
+e nelle valutazioni economiche/dispensa della ricerca (`loadEngineLines`, `evaluateBatch`).
+Non modificano il dettaglio della ricetta, i controlli dietetici (allergeni, dieta e cibi evitati),
+né le caratteristiche usate per classificare e ordinare i consigli. Quando i consigli usano
+la valutazione economica condivisa, quella valutazione può già riflettere la correzione;
+la compatibilità alimentare resta quella della riga pubblica. Il rifiuto della proposta da
+parte dell'operatrice non cancella la scelta personale; cancellarla col DELETE dedicato sì.
+Solo l'accettazione dell'operatrice aggiorna la riga pubblica per tutti. Questa è una limitazione
+esplicita del passo 9a: correggere i conti non certifica la compatibilità alimentare della ricetta.
+
+La coda conta esclusivamente righe di ricette pubbliche pronte, anche quando lo stesso nome
+compare in ricette private o non pronte. Nomi canonici, plurali e sinonimi pubblici approvati
+non possono essere introdotti dall'operatrice se collidono con un altro alimento pubblico:
+409 con `details.existingIngredient`. Le scritture sono serializzate per evitare collisioni
+tra richieste concorrenti. Un sinonimo pubblico non approvato non sopprime una proposta privata.
+Il rifiuto di un alimento pending senza proprietario ancora referenziato restituisce 409 e
+mantiene la riga e il registro invariati, anziché fallire con un errore interno di FK.
+
+**Scarto dei sinonimi proposti** (seconda revisione, stesso giorno). «Scarta» toglie dalle proposte
+la coppia nome normalizzato + alimento, anche se poi la scelgono altre persone; «Annulla» la
+rimette, dal messaggio appena comparso o dall'elenco «Sinonimi scartati». I sinonimi privati delle
+persone non cambiano. Le decisioni stanno in una tabella nuova di sole aggiunte,
+`alias_dismissals` (migrazione `alias-dismissals`): vale l'ultima riga della coppia. Non si leggono
+da `audit_events` perché lì la coppia starebbe nel `diff` JSON, senza indice né vincoli, e un
+registro non deve decidere che cosa si vede. Ogni scelta scrive comunque la sua riga di registro
+(`catalog.alias.dismiss`, `catalog.alias.restore`). Se due alimenti vengono uniti, le coppie si
+leggono attraverso l'unione e vale la decisione più recente.
+
+**«Mostra altri»** in ogni sezione, 25 righe alla volta. La coda chiede una finestra più lunga per
+quella sezione (`GET /operator/catalog/queue?aliasProposals=50`) invece di pagine con offset: a ogni
+azione una riga esce dalla coda, e con gli offset se ne salterebbero.
+
+**Ordine dei lock sulle correzioni**: prima la riga della ricetta, poi tutte le sue correzioni in
+ordine di id, poi si rilegge lo stato. Accettare una correzione approva anche i doppioni, e con
+l'ordine opposto due accettazioni insieme si bloccavano a vicenda. Ora la seconda riceve 409.
+
 ## Calendario, passo 3: a tavola, ospiti e «Non ci sono» (20/12/2026, issue #29)
 
 Il passo 3 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14: tabelle `meal_absences` e
@@ -4627,6 +4733,8 @@ Dove il codice si scosta dal progetto, o lo precisa:
   righe anche su pasti senza commenti: «3 commenti nuovi» accanto a «Commenti (0)» era falso. L'API
   distingue i nuovi scritti (`unreadWritten`, `written`); se sono tutti scritti il testo resta quello di
   prima. Nella pagina Casa, senza numero, si dice sempre «Novità nel calendario».
+- **Sul pasto personale da decidere gli appunti restano appunti**: opzioni, scelta e «Annulla» non
+  scrivono righe del sistema (le leggerebbe solo chi le ha appena fatte), e niente è mai «nuovo».
 - **Una copia non è mai vuota in silenzio.** Quando non ci stanno tutte (§7.3), le prime opzioni che ci
   stanno sono già spuntate e una riga nomina quelle che restano fuori; senza spunte «Copia qui» è spento
   e dice perché. Un'opzione ritirata da altri nel frattempo esce da sola dalla selezione.
@@ -4675,6 +4783,25 @@ scelte sono **deciso su delega della proprietaria, 21/12/2026, si può cambiare*
   (`RecipeArt` come segnaposto quando la foto non c'è o la ricetta non è più leggibile). Nessuna
   foto generata presentata come vera, nessuna copia nuova in locale e nessuna nuova fonte in
   `docs/sources.md`.
+
+### Commenti personali, passo C (21/12/2026)
+
+Richiesta della proprietaria: «Anche personali». I commenti dei pasti personali sono appunti
+privati del principal proprietario, firmati «Tu», senza email, moderazione o non letti.
+Gli stessi limiti e le stesse rotte della casa valgono anche qui; le righe del sistema personali
+non azzerano una tavola inesistente. L'export li include in `mealComments` al livello principale.
+Senza account le rotte dei commenti rispondono come tutte le altre: 401 senza sessione, 403
+all'ospite, prima di guardare l'id, quindi senza dire se il pasto esiste. Un altro account riceve 404.
+
+Gli indici unici di lettura sono **non parziali**: i NULL distinti permettono entrambi i tipi di
+lettore e la vecchia `ON CONFLICT (meal_id, house_member_id)` continua a funzionare anche dopo
+rollback dell'app senza rollback schema. Le vecchie rotte rifiutano i pasti personali prima di
+leggere i commenti; la vecchia pulizia, basata su deleted_at/removed_at, continua a cancellarli.
+Il vecchio export, filtrato per autore membro e casa, omette gli appunti personali durante un
+rollback senza divulgarli; tornano esportabili con questa release. La cancellazione dell'account
+li rimuove anche con la vecchia release grazie alle FK CASCADE.
+
+*Deciso su delega della proprietaria, 21/12/2026, si può cambiare.*
 
 ## Calendario, passo 5: «Metti in calendario» e proposte per un posto (21/12/2026, issue #29)
 

@@ -84,7 +84,7 @@ const undecided = (options: MealOption[], over: Partial<Meal> = {}): Meal => ({
 });
 const recipeMeal = (over: Partial<Meal> = {}): Meal =>
   undecided([], { kind: "recipe", title: "Carbonara", recipe: { id: RECIPE, available: true, unavailable: null, slug: "carbonara", yieldInServings: true, imageUrl: null, imageAlt: null, categories: [] }, vote: null, ...over });
-const personal: Partial<Meal> = { calendarId: MINE, houseId: null, houseName: null, createdBy: null, comments: null, followTable: false };
+const personal: Partial<Meal> = { calendarId: MINE, houseId: null, houseName: null, createdBy: null, comments: { count: 0, unread: 0, unreadWritten: 0, open: true }, followTable: false };
 
 /** What the engine answers for a place (step 5): the picker shows it on top. */
 const suggested = (...items: Array<[id: string, title: string, reason?: string]>): CalendarSuggestionsResponse => ({
@@ -339,6 +339,24 @@ describe("a meal to be decided on the page", () => {
 
   const piatto = (i: number, over: Partial<MealOption> = {}) => option(`d${i}d${i}d${i}d${i}-c1c1-4c1c-8c1c-c1c1c1c1c1c1`, `Piatto ${"ABCDE"[i]}`, over);
   const five = [0, 1, 2, 3, 4].map((i) => piatto(i));
+
+  it("one's own meal to be decided has private notes under its options, without «novità»", async () => {
+    const note: MealComment = { id: O3, mealId: MEAL, kind: "text", author: { name: "Tu", me: true, inHouse: null }, body: "Ho voglia di brodo", moved: null, previousTitle: null, vote: null, removed: null, edited: false, createdAt: NOW, unread: false, canEdit: true, canDelete: true, canRemove: false, version: 0 };
+    const { user } = open(
+      [undecided([mineOption], { ...personal, comments: { count: 1, unread: 0, unreadWritten: 0, open: true } })],
+      () => ({
+        [`GET /meals/${MEAL}/comments`]: () => json({ items: [note], count: 1, open: true, full: false }),
+        [`PUT /meals/${MEAL}/comments/read`]: () => json({ ok: true }),
+      }),
+      "mine",
+    );
+    const dialog = await press(user, /^Da decidere, 1 opzione: Pizza fuori, 1 commento$/);
+    expect(within(dialog).getByRole("list", { name: "Opzioni (1)" })).toBeVisible();
+    const notes = within(await within(dialog).findByRole("list", { name: "Commenti" }));
+    expect(notes.getByText("Tu", { exact: true })).toBeVisible();
+    expect(notes.getByText("Ho voglia di brodo")).toBeVisible();
+    expect(screen.queryByText(/novità|nuov[oi]/)).toBeNull();
+  });
 
   it("a copy starts with the options that fit, names what stays out, and is never empty", async () => {
     const sent: unknown[] = [];

@@ -386,8 +386,24 @@ function fuzzyCandidates(index: MatcherIndex, name: string): Candidate[] {
 // ---------------------------------------------------------------------------
 // One name
 
-function allergensOf(i: CatalogIngredient | undefined): Set<Allergen> {
+function allergensOf(i: Pick<CatalogIngredient, "allergens" | "mayContain"> | undefined): Set<Allergen> {
   return new Set([...(i?.allergens ?? []), ...(i?.mayContain ?? [])]);
+}
+
+/**
+ * Whether choosing `chosen` for a line with `lineText` may be remembered as a private alias
+ * (docs/algoritmi/alimenti.md §3.4, §6.5): never after an allergen warning (the line names an
+ * allergen that the chosen food has neither certain nor «may contain») and never for a
+ * declared-free phrase («pasta senza glutine»).
+ */
+export function canLearnPrivateAlias(
+  lineText: string,
+  chosen: Pick<CatalogIngredient, "allergens" | "mayContain">,
+): boolean {
+  const words = allergensInName(lineText);
+  if (words.declaredFree.length > 0) return false;
+  const has = allergensOf(chosen);
+  return words.contains.every((a) => has.has(a));
 }
 
 export interface NameOptions {
