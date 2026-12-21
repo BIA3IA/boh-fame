@@ -454,8 +454,15 @@ describe("day-view recipe images", () => {
     const cal = await calendarOf(a);
     const own = (await a.req("POST", "/recipes", { ...ownRecipe("Pasta fotografata"), categories: ["primi"] })).json;
     await ctx.db.update(s.recipeVersions).set({ imageUrl: "https://example.test/own.jpg", imageAlt: null }).where(eq(s.recipeVersions.recipeId, own.id));
-    const added = await a.req("POST", `/calendars/${cal.id}/meals`, { kind: "recipe", date: day(0), slot: "dinner", recipeId: own.id });
-    expect(added.status).toBe(201);
-    expect(added.json.recipe).toMatchObject({ imageUrl: "https://example.test/own.jpg", imageAlt: null, categories: ["primi"] });
+    const [recipe] = await ctx.db.select().from(s.recipes).where(eq(s.recipes.id, own.id));
+    const [source] = await ctx.db.select().from(s.recipeSources).where(eq(s.recipeSources.id, recipe!.sourceId));
+    try {
+      await ctx.db.update(s.recipeSources).set({ permissions: { ...(source!.permissions as object), publishImagesAllowed: false } }).where(eq(s.recipeSources.id, source!.id));
+      const added = await a.req("POST", `/calendars/${cal.id}/meals`, { kind: "recipe", date: day(0), slot: "dinner", recipeId: own.id });
+      expect(added.status).toBe(201);
+      expect(added.json.recipe).toMatchObject({ imageUrl: "https://example.test/own.jpg", imageAlt: null, categories: ["primi"] });
+    } finally {
+      await ctx.db.update(s.recipeSources).set({ permissions: source!.permissions }).where(eq(s.recipeSources.id, source!.id));
+    }
   });
 });

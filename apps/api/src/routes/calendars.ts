@@ -283,7 +283,16 @@ function toMeal(r: MealSelectRow, viewing: string | null, today: string): Meal {
     title: available && r.currentTitle ? r.currentTitle : m.title,
     recipe:
       m.kind === "recipe"
-        ? { id: m.recipeId, available, unavailable, slug: available ? r.recipeSlug : null, yieldInServings: available ? r.yieldKind === "servings" : true, imageUrl: available && r.photoAllowed ? r.imageUrl : null, imageAlt: available && r.photoAllowed ? r.imageAlt : null, categories: available ? (r.categories ?? []) : [] }
+        ? {
+            id: m.recipeId,
+            available,
+            unavailable,
+            slug: available ? r.recipeSlug : null,
+            yieldInServings: available ? r.yieldKind === "servings" : true,
+            imageUrl: available && r.photoAllowed ? r.imageUrl : null,
+            imageAlt: available && r.photoAllowed ? r.imageAlt : null,
+            categories: available ? (r.categories ?? []) : [],
+          }
         : null,
     servings: m.servings,
     followTable: m.servingsFollowTable,
