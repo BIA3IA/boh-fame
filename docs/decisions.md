@@ -4490,17 +4490,24 @@ dettagli sono **decisi su delega della proprietaria, 21/12/2026, si può cambiar
   «Come l'abbiamo letto» che stava sotto è diventata la colonna «Letto come»; sul telefono sta
   sotto il campo della sua riga.
 - **Tastiera.** Invio apre la riga dopo (a metà riga la divide) e non invia il modulo; più righe
-  incollate diventano più righe, senza pallini e, nei passaggi, senza i numeri copiati; Backspace a
+  incollate diventano più righe, senza pallini (anche attaccati al testo) e, nei passaggi, senza i
+  numeri copiati, anche quelli rimasti soli su una riga; Backspace a
   inizio riga la unisce a quella sopra; le frecce passano da una riga all'altra e Alt con le frecce
   la sposta. Le righe vuote non si salvano.
 - **Spostare ed eliminare** con tre pulsanti per riga, niente trascinamento (sul telefono litiga con
-  lo scorrimento). Il fuoco resta sulla riga spostata o passa a quella dopo l'eliminata, e «Ripristina
-  la riga eliminata» rimette l'ultima tolta al suo posto.
+  lo scorrimento). Il fuoco resta sulla riga spostata; dopo un'eliminazione va al campo della riga
+  vicina, mai su un altro cestino, e un secondo tocco entro mezzo secondo non conta. «Ripristina la riga
+  eliminata» dice quale riga torna e la rimette accanto alla vicina di prima, nella sua sezione, anche
+  se nel frattempo le altre si sono spostate. Togliere una riga vuota non tocca il ripristino.
+- **Errori del server sulla loro riga**: «ingredients.3…» segna la riga giusta, contando come il server
+  (senza sezioni e righe vuote), finché quella riga non cambia.
 - **Le sezioni** restano una riga che finisce con i due punti, e «oppure» un inizio di riga: sono le
   stesse regole di prima, quindi le ricette salvate si riaprono uguali. Una sezione non ha numero.
 - **Tempi.** Cottura e riposo si leggono dalle attese scritte nei passaggi (`minutesFromSteps`, le
   stesse dei timer) e si propongono con un pulsante: entrano nel campo solo con un tocco, perché due
-  attese possono sovrapporsi, e finché non li cambi portano «dai passaggi». La preparazione non si
+  attese possono sovrapporsi, e portano «dai passaggi» finché valgono quanto dicono i passaggi; se i
+  passaggi cambiano, l'etichetta sparisce e si propone il tempo nuovo. Decide la parola che segna
+  l'attesa: se non dice la fase («attendete 5 minuti», «a fuoco spento») non si propone niente. La preparazione non si
   indovina: si scrive. Il totale calcolato ora si vede («Totale calcolato: 55 min») e se manca una
   fase il modulo dice quale, invece di lasciare il totale vuoto in silenzio. Sconosciuto resta `null`.
 - **Limite.** Una volta salvata, solo il totale ricorda di essere calcolato (`totalIsDerived`). Una

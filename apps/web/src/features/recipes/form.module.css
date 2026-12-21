@@ -79,6 +79,12 @@
   font-size: 1.125rem;
 }
 
+.rowField {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
 /* The field grows with its text: a hidden copy underneath gives the height. */
 .grow {
   display: grid;
@@ -197,7 +203,7 @@
 }
 
 .table tr[data-section] textarea,
-.table tr[data-section] :global(div)::after {
+.table tr[data-section] .grow::after {
   font-weight: 650;
 }
 
@@ -209,6 +215,11 @@
   min-width: 0;
   font-size: 0.9375rem;
   font-variant-numeric: tabular-nums;
+}
+
+.readName {
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 @media (min-width: 768px) {

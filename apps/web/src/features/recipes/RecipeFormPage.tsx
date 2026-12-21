@@ -28,7 +28,7 @@ import styles from "./form.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { DuplicateNotice, duplicateOf } from "./DuplicateNotice.tsx";
 import { formatMinutes } from "./format.ts";
-import { isBlank, isSection, type Row, rowsFromText, rowsToText } from "./rows.ts";
+import { isBlank, isSection, lineRows, type Row, rowsFromText, rowsToText, SECTION_MAX } from "./rows.ts";
 import { listRef, RowActions, RowField, RowsFooter, useRowsEditor } from "./RowsEditor.tsx";
 import { type TagHints, TagPicker } from "./TagPicker.tsx";
 
@@ -69,7 +69,7 @@ export const EMPTY: FormState = {
 const key = (name: string) => name.trim().toLowerCase();
 const num = (v: string) => (v.trim() === "" ? null : Math.max(0, Math.min(10_080, Math.round(Number(v)))));
 
-function fromDetail(r: RecipeDetail): FormState {
+export function fromDetail(r: RecipeDetail): FormState {
   const picks: Record<string, string> = {};
   for (const l of r.ingredients) if (l.resolutionStatus === "confirmed" && l.ingredient) picks[key(l.name)] = l.ingredient.id;
   const m = (v: number | null) => (v === null ? "" : String(v));
@@ -140,14 +140,17 @@ function toInput(s: FormState): RecipeInput {
   };
 }
 
+/** What the server said about single rows, by row id. */
+type RowErrors = ReadonlyMap<number, string>;
+
 /** The ingredients: a table with one row per line, what the app read next to what was written. */
-function Ingredients({ state, setRows, setPicks, error }: { state: FormState; setRows: (r: Row[]) => void; setPicks: (p: Record<string, string>) => void; error?: string }) {
+function Ingredients({ state, setRows, setPicks, error, rowErrors }: { state: FormState; setRows: (r: Row[]) => void; setPicks: (p: Record<string, string>) => void; error?: string; rowErrors: RowErrors }) {
   const ids = { title: useId(), help: useId(), error: useId() };
   const rows = state.ingredients;
-  const editor = useRowsEditor(rows, setRows, { numbered: false });
+  const editor = useRowsEditor(rows, setRows, "ingredients");
   const lines = useMemo(() => parseIngredientsText(rows.map((r) => r.text)), [rows]);
   // The n-th line read is the n-th row that is neither empty nor a section.
-  const lineOf = new Map(rows.filter((r) => !isBlank(r) && !isSection(r.text)).map((r, i) => [r.id, lines[i]]));
+  const lineOf = new Map(lineRows(rows, SECTION_MAX.ingredients).map((r, i) => [r.id, lines[i]]));
   const names = useDebounced(useMemo(() => [...new Set(lines.map((l) => l.name))].slice(0, 80), [lines]), 500);
   const resolved = useQuery({
     queryKey: ["ingredients", "resolve", names],
@@ -185,6 +188,7 @@ function Ingredients({ state, setRows, setPicks, error }: { state: FormState; se
               ? formatQuantityIt(l.quantityMin, l.quantityMax, l.unit, l.unitText)
               : "senza quantità"}
         </span>
+        <span className={styles.readName}>{l.name}</span>
         {!r ? (
           <span className={f.hint}>…</span>
         ) : r.candidates.length > 1 || pick !== undefined ? (
@@ -240,14 +244,15 @@ function Ingredients({ state, setRows, setPicks, error }: { state: FormState; se
         </thead>
         <tbody role="rowgroup" ref={listRef<HTMLTableSectionElement>(editor)}>
           {rows.map((row, i) => (
-            <tr role="row" key={row.id} data-row={row.id} data-section={isSection(row.text) || undefined}>
+            <tr role="row" key={row.id} data-row={row.id} data-section={isSection(row.text, SECTION_MAX.ingredients) || undefined}>
               <td role="cell">
                 <RowField
                   editor={editor}
                   index={i}
-                  label={isSection(row.text) ? `Sezione, riga ${i + 1}` : `Ingrediente, riga ${i + 1}`}
+                  label={isSection(row.text, SECTION_MAX.ingredients) ? `Sezione, riga ${i + 1}` : `Ingrediente, riga ${i + 1}`}
                   placeholder={rows.length === 1 ? "200 g di spaghetti" : undefined}
                   invalid={!!error && lines.length === 0 && i === 0}
+                  error={rowErrors.get(row.id)}
                 />
               </td>
               <td role="cell" className={styles.reading}>
@@ -276,9 +281,9 @@ function Ingredients({ state, setRows, setPicks, error }: { state: FormState; se
 }
 
 /** The steps: numbered rows. Sections («Per la crema:») take no number, as on the recipe page. */
-function Steps({ rows, setRows, error }: { rows: Row[]; setRows: (r: Row[]) => void; error?: string }) {
+function Steps({ rows, setRows, error, rowErrors }: { rows: Row[]; setRows: (r: Row[]) => void; error?: string; rowErrors: RowErrors }) {
   const ids = { title: useId(), help: useId(), error: useId() };
-  const editor = useRowsEditor(rows, setRows, { numbered: true });
+  const editor = useRowsEditor(rows, setRows, "steps");
   let count = 0;
   return (
     <div role="group" aria-labelledby={ids.title} aria-describedby={error ? `${ids.help} ${ids.error}` : ids.help} className={styles.rowsGroup}>
@@ -290,7 +295,7 @@ function Steps({ rows, setRows, error }: { rows: Row[]; setRows: (r: Row[]) => v
       </p>
       <ol role="list" ref={listRef<HTMLOListElement>(editor)} className={styles.stepRows}>
         {rows.map((row, i) => {
-          const section = isSection(row.text, 60);
+          const section = isSection(row.text, SECTION_MAX.steps);
           const n = section ? null : ++count;
           return (
             <li key={row.id} data-row={row.id} className={styles.stepRow}>
@@ -302,6 +307,7 @@ function Steps({ rows, setRows, error }: { rows: Row[]; setRows: (r: Row[]) => v
                 index={i}
                 label={section ? `Sezione, riga ${i + 1}` : `Passaggio ${n}`}
                 placeholder={rows.length === 1 ? "Portate a bollore l'acqua" : undefined}
+                error={rowErrors.get(row.id)}
               />
               <RowActions editor={editor} index={i} name={section ? `sezione, riga ${i + 1}` : `passaggio ${n}`} />
             </li>
@@ -340,7 +346,10 @@ function Times({ state, setState }: { state: FormState; setState: (change: (s: F
   const total = totalOf(state);
   const written = state.minutes.total !== "";
   const missing = PHASES.filter(([k]) => state.minutes[k] === "").map(([, , name]) => name);
-  const offers = PHASES.filter(([k]) => proposed[k] !== null && state.minutes[k] === "");
+  const fromSteps = (k: keyof Minutes) => taken[k] !== undefined && taken[k] === state.minutes[k];
+  const current = (k: keyof Minutes) => k !== "total" && proposed[k] !== null && String(proposed[k]) === state.minutes[k];
+  // Also for a time taken before the steps changed: it stays as it is until the new one is taken.
+  const offers = PHASES.filter(([k]) => proposed[k] !== null && (state.minutes[k] === "" || (fromSteps(k) && !current(k))));
   return (
     <fieldset ref={fields} className={styles.times}>
       <legend className={f.label}>Tempi in minuti</legend>
@@ -357,7 +366,7 @@ function Times({ state, setState }: { state: FormState; setState: (change: (s: F
               write(k, e.target.value.replace(/\D/g, "").slice(0, 5));
             }}
           />
-          {taken[k] !== undefined && taken[k] === state.minutes[k] ? <span className={f.hint}>dai passaggi</span> : null}
+          {fromSteps(k) && current(k) ? <span className={f.hint}>dai passaggi</span> : null}
         </label>
       ))}
       {offers.length ? (
@@ -526,8 +535,14 @@ export function RecipeForm({
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setState((s) => ({ ...s, [k]: v }));
   const parsedYield = parseYield(state.yieldText);
 
+  // The rows as sent: the server names them by position, and they may move before it answers.
+  const sent = useRef(state);
+  const send = () => {
+    sent.current = state;
+    return toInput(state);
+  };
   const save = useMutation({
-    mutationFn: () => onSave(toInput(state)),
+    mutationFn: () => onSave(send()),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: queryKeys.recipes });
       void qc.invalidateQueries({ queryKey: queryKeys.me });
@@ -535,7 +550,7 @@ export function RecipeForm({
       void (next ? navigate(next.to, { state: next.state }) : navigate(`/ricette/${r.id}/${r.slug}`));
     },
   });
-  const saveSecondary = useMutation({ mutationFn: () => secondary!.onSave(toInput(state)) });
+  const saveSecondary = useMutation({ mutationFn: () => secondary!.onSave(send()) });
 
   // Saving without a required category: say it next to «Categoria», open it and go there.
   const [askedCategory, setAskedCategory] = useState(0);
@@ -566,6 +581,20 @@ export function RecipeForm({
       .map(([k, v]) => [k.replace(/^recipe\./, ""), v] as const)
       .filter(([k]) => k === prefix || k.startsWith(`${prefix}.`))
       .flatMap(([, v]) => v)[0];
+  // «ingredients.3.name» goes to its row, until that row changes; the rest to the whole group.
+  const rowErrorsOf = (field: "ingredients" | "steps") => {
+    const lines = lineRows(sent.current[field], SECTION_MAX[field]);
+    const rows = new Map<number, string>();
+    let group: string | undefined;
+    for (const [path, messages] of Object.entries(fieldErrors)) {
+      const [name, index] = path.replace(/^recipe\./, "").split(".");
+      if (name !== field) continue;
+      const line = index === undefined ? undefined : lines[Number(index)];
+      if (!line) group ??= messages[0];
+      else if (messages[0] && !rows.has(line.id) && state[field].some((r) => r.id === line.id && r.text === line.text)) rows.set(line.id, messages[0]);
+    }
+    return { rowErrors: rows, error: group };
+  };
   const busy = save.isPending || saveSecondary.isPending;
   const categoryError = missingCategory && (askedCategory > 0 || fieldError("categories")) ? (fieldError("categories") ?? CATEGORY_REQUIRED_MESSAGE) : null;
   const duplicate = duplicateOf(lastError);
@@ -619,8 +648,8 @@ export function RecipeForm({
       </div>
       <Times state={state} setState={setState} />
 
-      <Ingredients state={state} setRows={(r) => set("ingredients", r)} setPicks={(p) => set("picks", p)} error={fieldError("ingredients")} />
-      <Steps rows={state.steps} setRows={(r) => set("steps", r)} error={fieldError("steps")} />
+      <Ingredients state={state} setRows={(r) => set("ingredients", r)} setPicks={(p) => set("picks", p)} {...rowErrorsOf("ingredients")} />
+      <Steps rows={state.steps} setRows={(r) => set("steps", r)} {...rowErrorsOf("steps")} />
 
       {visibility ? <VisibilityChoice value={visibility.value} onChange={visibility.onChange} /> : null}
 

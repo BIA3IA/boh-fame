@@ -1,12 +1,15 @@
 import { ChevronDown, ChevronUp, Trash2 } from "lucide-react";
-import { type KeyboardEvent, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import f from "../forms.module.css";
 import styles from "./form.module.css";
-import { isBlank, newRow, type Row, splitLines } from "./rows.ts";
+import { isBlank, newRow, type Removed, removedFrom, restoreRow, type Row, SECTION_MAX, splitLines } from "./rows.ts";
 
 type Part = "text" | "up" | "down" | "remove";
+/** A second tap this close to a removal is the same tap, now over the row that moved up. */
+const DOUBLE_TAP_MS = 500;
+
 interface Target {
   id: number;
   part: Part;
@@ -18,10 +21,13 @@ interface Target {
  * become as many rows, Backspace at the start joins the row above. Moving or removing a row
  * keeps the focus where the hand is, and a removed row can be put back.
  */
-export function useRowsEditor(rows: Row[], onChange: (rows: Row[]) => void, { numbered }: { numbered: boolean }) {
+export function useRowsEditor(rows: Row[], onChange: (rows: Row[]) => void, kind: "ingredients" | "steps") {
+  const numbered = kind === "steps";
+  const sectionMax = SECTION_MAX[kind];
   const list = useRef<HTMLElement>(null);
   const pending = useRef<Target | null>(null);
-  const [removed, setRemoved] = useState<{ row: Row; index: number } | null>(null);
+  const [removed, setRemoved] = useState<Removed | null>(null);
+  const removedAt = useRef(-Infinity);
   const [message, setMessage] = useState("");
 
   const focus = ({ id, part, caret }: Target) => {
@@ -63,21 +69,24 @@ export function useRowsEditor(rows: Row[], onChange: (rows: Row[]) => void, { nu
   };
 
   const remove = (i: number) => {
+    const now = performance.now();
+    if (now - removedAt.current < DOUBLE_TAP_MS) return;
+    removedAt.current = now;
     const row = rows[i]!;
-    setRemoved(isBlank(row) ? null : { row, index: i });
+    // An empty row has nothing to give back: the last written one stays restorable.
+    if (!isBlank(row)) setRemoved(removedFrom(rows, i, sectionMax));
     setMessage(isBlank(row) ? "" : `Riga eliminata: «${row.text.trim()}».`);
     const next = rows.filter((r) => r !== row);
     if (!next.length) {
       const empty = newRow();
       return change([empty], { id: empty.id, part: "text" });
     }
-    change(next, { id: next[Math.min(i, next.length - 1)]!.id, part: "remove" });
+    change(next, { id: next[Math.min(i, next.length - 1)]!.id, part: "text" });
   };
 
   const undo = () => {
     if (!removed) return;
-    const next = [...rows];
-    next.splice(removed.index, 0, removed.row);
+    const next = restoreRow(rows, removed, sectionMax);
     setRemoved(null);
     setMessage("");
     change(next, { id: removed.row.id, part: "text", caret: removed.row.text.length });
@@ -124,23 +133,32 @@ export function useRowsEditor(rows: Row[], onChange: (rows: Row[]) => void, { nu
 export type RowsEditor = ReturnType<typeof useRowsEditor>;
 
 /** The field of a row: grows with its text, so a long line is read whole on a phone too. */
-export function RowField({ editor, index, label, placeholder, invalid }: { editor: RowsEditor; index: number; label: string; placeholder?: string; invalid?: boolean }) {
+export function RowField({ editor, index, label, placeholder, invalid, error }: { editor: RowsEditor; index: number; label: string; placeholder?: string; invalid?: boolean; error?: string }) {
+  const errorId = useId();
   const { text } = editor.rows[index]!;
   return (
-    <div className={styles.grow} data-value={text || placeholder}>
-      <textarea
-        data-part="text"
-        className={f.input}
-        rows={1}
-        // «Invio» on a phone's keyboard, not «Avanti»: Android would skip to the buttons.
-        enterKeyHint="enter"
-        aria-label={label}
-        aria-invalid={invalid || undefined}
-        placeholder={placeholder}
-        value={text}
-        onChange={(e) => editor.write(index, e.target.value, e.target.selectionStart)}
-        onKeyDown={(e) => editor.onKeyDown(index, e)}
-      />
+    <div className={styles.rowField}>
+      <div className={styles.grow} data-value={text || placeholder}>
+        <textarea
+          data-part="text"
+          className={f.input}
+          rows={1}
+          // «Invio» on a phone's keyboard, not «Avanti»: Android would skip to the buttons.
+          enterKeyHint="enter"
+          aria-label={label}
+          aria-invalid={invalid || !!error || undefined}
+          aria-describedby={error ? errorId : undefined}
+          placeholder={placeholder}
+          value={text}
+          onChange={(e) => editor.write(index, e.target.value, e.target.selectionStart)}
+          onKeyDown={(e) => editor.onKeyDown(index, e)}
+        />
+      </div>
+      {error ? (
+        <p id={errorId} className={f.error}>
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -164,20 +182,28 @@ export function RowActions({ editor, index, name }: { editor: RowsEditor; index:
   );
 }
 
+const short = (text: string) => (text.length > 40 ? `${text.slice(0, 39).trimEnd()}…` : text);
+
 /** Below the rows: one more, and the way back after a removal. */
 export function RowsFooter({ editor, addLabel }: { editor: RowsEditor; addLabel: string }) {
+  const what = useId();
   return (
     <div className={styles.rowsFooter}>
       <Button variant="secondary" onClick={editor.add}>
         {addLabel}
       </Button>
-      <p className={editor.removed ? f.hint : "visually-hidden"} role="status">
+      <p className="visually-hidden" role="status">
         {editor.message}
       </p>
       {editor.removed ? (
-        <Button variant="secondary" onClick={editor.undo}>
-          Ripristina la riga eliminata
-        </Button>
+        <>
+          <p id={what} className={f.hint}>
+            Eliminata: «{short(editor.removed.row.text.trim())}»
+          </p>
+          <Button variant="secondary" aria-describedby={what} onClick={editor.undo}>
+            Ripristina la riga eliminata
+          </Button>
+        </>
       ) : null}
     </div>
   );
