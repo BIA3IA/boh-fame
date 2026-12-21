@@ -2085,6 +2085,15 @@ contatore proprio, coda delle spunte senza rete, cancellazione e pulizia. Il cal
   stagioni degli ingredienti) e la `0013` (i codici dei prodotti delle catene); è stata
   rigenerata sopra quelle, con lo stesso contenuto.
 
+## Cancellare l'account quando una lista resta alla casa (21/12/2026)
+
+Chi metteva un acquisto nella propria dispensa e poi passava la lista alla casa non poteva più
+cancellare l'account (500, chiave esterna 23503), e la pulizia notturna si fermava lì. Una sola
+cancellazione tocca la stessa riga due volte: Postgres ricontrolla allora tutte le chiavi della riga,
+anche verso righe già sparite. Le liste che restano lasciano andare prima quello che se ne va, con
+una sola scrittura per riga (`apps/api/src/lists/release.ts`), nella stessa transazione. La riga resta
+comprata, senza nome.
+
 ## Case condivise: l'interfaccia (19/12/2026, issue #43)
 
 La seconda parte di #43 (la prima è il modello con le API, sopra). Scelte prese nel farla:
