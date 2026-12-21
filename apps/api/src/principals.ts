@@ -28,6 +28,32 @@ export async function erasePrincipals(tx: Tx, ids: readonly string[]): Promise<n
   return rows.length;
 }
 
+const ATTEMPTS = 3;
+
+/** Postgres broke a deadlock by ending this transaction: nothing happened, and it can run again. */
+function wasDeadlock(error: unknown): boolean {
+  const e = error as { code?: unknown; cause?: { code?: unknown } } | null;
+  return e?.code === "40P01" || e?.cause?.code === "40P01";
+}
+
+/**
+ * `erasePrincipals` for one person, in its own transaction; with `where`, only if they still match.
+ * It locks rows all over their house, so it can cross someone writing there, or themselves in
+ * another tab: then it tries again.
+ */
+export async function erasePerson(db: Database, id: string, where: ReturnType<typeof sql> = sql`true`): Promise<number> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await db.transaction(async (tx) => {
+        const still = await tx.execute(sql`select 1 from principals where id = ${id}::uuid and (${where}) for update`);
+        return still.length > 0 ? erasePrincipals(tx, [id]) : 0;
+      });
+    } catch (error) {
+      if (attempt >= ATTEMPTS || !wasDeadlock(error)) throw error;
+    }
+  }
+}
+
 /**
  * The people matching `where`, one transaction each: one that fails is reported and stays, and does
  * not keep the others, or the rest of the nightly cleanup, from going.
@@ -39,11 +65,8 @@ export async function eraseEach(db: Database, where: ReturnType<typeof sql>, onE
     const rows = await db.execute<{ id: string }>(sql`select id from principals where (${where}) and id > ${after}::uuid order by id limit ${batchSize}`);
     for (const { id } of rows) {
       try {
-        total += await db.transaction(async (tx) => {
-          // Still to go: they may have come back since the list was read.
-          const still = await tx.execute(sql`select 1 from principals where id = ${id}::uuid and (${where}) for update`);
-          return still.length > 0 ? erasePrincipals(tx, [id]) : 0;
-        });
+        // Checked again there: they may have come back since the list was read.
+        total += await erasePerson(db, id, where);
       } catch (error) {
         onError(error);
       }

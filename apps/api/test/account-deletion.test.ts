@@ -187,4 +187,24 @@ describe.each([
     await ctx.db.execute(sql`drop table test_anchor`);
     await eraseMe(stuck);
   });
+  it("crossing someone's writing (a deadlock) tries again instead of failing", async () => {
+    const c = await ctx.account();
+    const id = await idOf(c);
+    const pantry = ok<PantrySummary>(await c.req("POST", "/pantries", { name: "Dispensa" }));
+    let erasing: Promise<void> | undefined;
+    // Another tab of theirs holds the pantry; the deletion waits for it; then the tab needs the account.
+    await ctx.db.transaction(async (tx) => {
+      await tx.execute(sql`select 1 from pantries where id = ${pantry.id} for update`);
+      erasing = eraseMe(c);
+      for (let i = 0; ; i++) {
+        const [w] = await ctx.db.execute<{ n: number }>(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`);
+        if (w!.n > 0) break;
+        if (i > 200) throw new Error("the deletion never waited");
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      await tx.execute(sql`select 1 from principals where id = ${id} for key share`);
+    });
+    await erasing;
+    expect(await ctx.db.select().from(s.principals).where(eq(s.principals.id, id))).toHaveLength(0);
+  });
 });
