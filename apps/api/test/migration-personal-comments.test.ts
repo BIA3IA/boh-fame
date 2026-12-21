@@ -65,7 +65,8 @@ afterAll(async () => {
 
 describe("0028 personal comments: old SQL on the expanded schema", () => {
   it("keeps existing rows and accepts the previous house insert, list and read upsert", async () => {
-    for (const t of TABLES) expect(await db.unsafe(`select * from ${t} order by id`)).toEqual(before[t]);
+    // Columns that later migrations add don't count: every row and value of before does.
+    for (const t of TABLES) expect([t, [...(await db.unsafe(`select * from ${t} order by id`))]]).toMatchObject([t, [...before[t]!]]);
     const [inserted] = await db`insert into meal_comments (meal_id, kind, author_member_id, body) values (${mealId}, 'text', ${giulia}, 'dopo') returning id`;
     await db`insert into meal_comment_reads (meal_id, house_member_id, seen_at) values (${mealId}, ${bianca}, '2026-12-22')
       on conflict (meal_id, house_member_id) do update set seen_at = greatest(meal_comment_reads.seen_at, excluded.seen_at)`;

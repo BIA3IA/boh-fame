@@ -912,7 +912,7 @@ decide `consigli.md`.
 
 ### A.7 Il deploy che torna indietro
 
-Ogni push su `main` va in produzione, e se la release nuova non risponde in tempo si torna alla
+Ogni release va in produzione appena è su `main`, e se la release nuova non risponde in tempo si torna alla
 precedente (`docs/deploy.md`). Le migrazioni partono all'avvio, quindi la release precedente deve
 funzionare con lo schema nuovo:
 

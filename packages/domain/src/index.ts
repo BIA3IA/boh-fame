@@ -37,3 +37,4 @@ export * from "./pantry/restock.ts";
 export * from "./pantry/expiry.ts";
 export * from "./calendar/calendar.ts";
 export * from "./calendar/table.ts";
+export * from "./calendar/vote.ts";

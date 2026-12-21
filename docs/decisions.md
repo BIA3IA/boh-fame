@@ -4701,10 +4701,86 @@ ritorno automatico da 4a (limite minimo di ritorno annotato in `docs/deploy.md`)
   compare in sola lettura («Da decidere» in corsivo, senza bottoni di modifica, spostamento, scambio,
   copia, eliminazione o gestione della tavola, e disabilitato come destinazione di uno scambio); le
   future righe di sistema nei commenti mostrano il testo neutro «Aggiornamento del pasto.».
-- **Verifica**: `apps/api/test/rollback-4a0.test.ts` prova l'app 4a0 via HTTP contro un database
+- **Verifica** (il test è uscito dal repo con il passo 4a, sotto): `apps/api/test/rollback-4a0.test.ts` prova l'app 4a0 via HTTP contro un database
   isolato su cui vengono applicate le DDL sintetiche del futuro passo 4a (`meal_kind`,
   `meal_comment_kind`, colonne extra su `meals`, `meal_option_rounds` e `meal_options` con
   `ON DELETE CASCADE`).
+
+## Calendario, passo 4a: il pasto da decidere e le opzioni (21/12/2026, issue #29)
+
+Attua il passo 4a di [`algoritmi/calendario-proposte.md`](algoritmi/calendario-proposte.md) (§14, con §3,
+§4, §7, §9–§13 e l'appendice A per la parte senza voti). Niente voti e scadenze (4b), niente ruota (4c).
+Va distribuito solo dopo il passo 4a0 (`docs/deploy.md`).
+
+Dove il codice si scosta dal progetto, o lo precisa:
+
+- **Solo le colonne che esistono già.** I vincoli e le colonne del §A.1 che dipendono da passi non
+  ancora fatti (`leftovers_of_meal_id`, `cooked_at`, `skipped_at`, `vote_close_*`) arrivano con quei
+  passi. «Fai la spesa» dal calendario, «Ho cucinato» e gli avanzi non ci sono ancora: chi li scrive
+  esclude i pasti `undecided` (§9).
+- **Le proposte del motore nel foglio delle opzioni** (§9.1, dopo il passo 5): le tre ricette con «Aggiungi
+  come opzione», «Altre tre» e «Aggiungi tutte e tre». Contano come «già presenti» le opzioni aperte dello
+  stesso giorno; quelle dei due giorni dopo no, perché nessuno le ha ancora scelte. Le tre sullo schermo
+  restano ferme finché non si chiede altro, con «✓ Aggiunta» su quelle messe: il server le toglierebbe e
+  l'elenco cambierebbe sotto il dito. «Aggiungi tutte» dice quante sono («tutte e due» se una c'è già) e
+  non compare se non ci stanno. Anche «Proponi un'alternativa» mostra le tre, senza «tutte e tre».
+- **Nella vista Giorno** il pasto da decidere è una scheda come le altre, con le opzioni aperte dentro.
+  L'immagine è il segnaposto neutro (posate), anche se tra le opzioni c'è una ricetta con foto: il piatto
+  non è ancora scelto. L'icona del voto arriva con i voti (4b). Nessun pulsante in zucca nelle schede.
+- **Una sola migrazione, un valore nuovo di enum nella stessa transazione.** Drizzle applica tutte le
+  migrazioni in sospeso in una transazione, e Postgres non lascia usare lì un valore appena aggiunto:
+  il vincolo sul pasto da decidere confronta `kind::text`.
+- **Accesso e lucchetto prima della chiave.** Creare e copiare un pasto ora bloccano il calendario e
+  controllano l'accesso prima di cercare l'`Idempotency-Key`, come i commenti: chi è uscito dalla casa
+  riceve 404 anche ripetendo una richiesta andata a buon fine.
+- **`decided` si mostra solo se il pasto è ancora l'opzione scelta.** Una versione 4a0 tornata in
+  servizio può cambiare la ricetta di un pasto deciso senza sapere di dover togliere la decisione.
+  `decided` porta anche `round`, che «Annulla» rimanda insieme a `decidedVersion` (§A.9), e
+  `undoUntil` non dipende dall'ora della lettura, così l'ETag della settimana resta stabile.
+- **Proporre non cambia la versione del pasto**: due persone che propongono insieme non si danno 409.
+  Scegliere, annullare e aprire un'alternativa sì.
+- **Un'alternativa uguale al pasto che c'è** è un 422 («Il pasto è già questo»). **Un pasto da decidere
+  si mette o si copia solo da oggi in poi** (422): in un giorno passato non si potrebbe proporre niente.
+- **Un doppione** risponde 200 con l'opzione che c'è («C'era già: …»); il «Mi va» che il progetto
+  aggiunge arriva con i voti. Per lo stesso motivo nessuna opzione ritirata resta nello storico:
+  `keep_in_history` c'è, ma oggi è sempre falso.
+- **Le righe nei commenti si scrivono anche se il pasto non ne ha ancora**, a differenza di spostamenti
+  e cambi di ricetta: sono il modo in cui la casa si accorge che c'è da decidere (§9.5).
+- **I pulsanti dicono l'azione**: nel foglio «Aggiungi» c'è «Metti un pasto da decidere», non «Da
+  decidere», che sembrava uno stato. Senza voti la conferma di «Elimina» parla di «scelta aperta», non di
+  «voto aperto», e l'annullamento dice «di nuovo da decidere», non «si torna a votare».
+- **L'azione in zucca** c'è quando è una sola: «Scegli …» con un'opzione, «Aggiungi un'opzione» senza.
+  Con due o più opzioni ogni riga ha «Scegli questa» e nessuna spicca: il pulsante pieno (chi è in testa,
+  la ruota) arriva con 4b e 4c. Su un pasto da decidere «Salva» è a contorno.
+- **Un pasto da decidere senza opzioni apre subito il foglio** per proporre: è quello che si fa dopo
+  averlo messo.
+- **«Novità», non «commenti nuovi», quando ci sono righe del sistema.** Le proposte e le scelte scrivono
+  righe anche su pasti senza commenti: «3 commenti nuovi» accanto a «Commenti (0)» era falso. L'API
+  distingue i nuovi scritti (`unreadWritten`, `written`); se sono tutti scritti il testo resta quello di
+  prima. Nella pagina Casa, senza numero, si dice sempre «Novità nel calendario».
+- **Sul pasto personale da decidere gli appunti restano appunti**: opzioni, scelta e «Annulla» non
+  scrivono righe del sistema (le leggerebbe solo chi le ha appena fatte), e niente è mai «nuovo».
+- **Una copia non è mai vuota in silenzio.** Quando non ci stanno tutte (§7.3), le prime opzioni che ci
+  stanno sono già spuntate e una riga nomina quelle che restano fuori; senza spunte «Copia qui» è spento
+  e dice perché. Un'opzione ritirata da altri nel frattempo esce da sola dalla selezione.
+- **Chi esce dalla casa** legge che i commenti si possono eliminare, ma delle opzioni si ritirano solo
+  quelle dei pasti ancora da decidere, e che resta scritto di averle proposte.
+- **Tre chiavi esterne si controllano a fine transazione**: `meal_option_rounds_meal_id_meals_id_fk`,
+  `meal_options_meal_id_meals_id_fk` e `meal_options_round_fk` sono `DEFERRABLE INITIALLY DEFERRED`.
+  Una riga può nominare due volte la stessa persona (ha aperto e deciso, ha proposto e ritirato);
+  cancellando l'account Postgres la modifica due volte e ricontrolla tutte le sue chiavi, quando il
+  pasto è già andato: la cancellazione falliva (23503), anche con la versione precedente dell'app sullo
+  schema nuovo. Drizzle non sa esprimerlo: è scritto a mano nell'SQL della migrazione, e un test lo
+  legge da `pg_constraint`. Nessun codice conta sull'errore immediato di queste chiavi.
+- **«Altre tre» nel foglio delle opzioni manda ciò che si è già visto** (`seen`). Il server di norma
+  ridisegna le pagine precedenti; ma le ricette appena aggiunte escono dalla rosa, il ridisegno cambiava
+  e saltava ricette mai mostrate. Negli altri due posti («Aggiungi», «Cambia») scegliere chiude il
+  foglio, e resta il ridisegno.
+- **La compatibilità di ritorno** è stata provata con il codice vero di 4a0 (commit `1a8c3a2`) sulle
+  migrazioni di questo passo: il suo test di ritorno, senza le DDL finte, un pasto deciso da 4a
+  modificato, copiato, eliminato e ripristinato, e i suoi test di calendario, tavola, commenti e pulizia.
+  `rollback-4a0.test.ts` è uscito dal repo: descriveva il comportamento di 4a0 sulla versione corrente,
+  che ora è un'altra, e le sue DDL finte si scontrano con quelle vere.
 
 ## Vista giornaliera e presenze (21/12/2026, issue #29)
 

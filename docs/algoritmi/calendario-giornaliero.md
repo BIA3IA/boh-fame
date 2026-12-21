@@ -126,7 +126,7 @@ Giulia non c'è                       Giulia: non c'è
      del pasto, espanso;
   5. in fondo, la **testa del filo commenti** (§6): «Commenti (3)», l'ultima riga scritta e, se ci
      sono, «2 nuovi».
-- Se il pasto è «Da decidere» (progetto `calendario-proposte.md`, quando sarà attuato), la scheda
+- Se il pasto è «Da decidere» (`calendario-proposte.md`, passo 4a; il voto con 4b), la scheda
   mostra le opzioni e il voto come nel pannello di oggi; la sua immagine è un segnaposto neutrale,
   non una foto inventata.
 - Nessun caricamento nuovo per la vista Giorno: si riuserà `GET /calendars/:id/days` con
@@ -175,7 +175,7 @@ Giulia non c'è                       Giulia: non c'è
 | Ricetta senza foto, non più leggibile o con diritti che non la permettono | `RecipeArt`; le categorie della ricetta se è leggibile, altrimenti `[]` (posate neutre) |
 | Voce libera («pizza fuori») | Nessuna foto: una riga di testo, non una piastrella vuota grande |
 | Avanzi | `RecipeArt` neutro con `categories: []`: il contratto attuale non porta la ricetta d'origine, e il passo 9 non c'è ancora |
-| Pasto da decidere | Segnaposto neutrale con l'icona del voto (quando il progetto sarà attuato) |
+| Pasto da decidere | Segnaposto neutrale, `RecipeArt` con `categories: []`; con l'icona del voto quando ci saranno i voti (4b) |
 
 Il segnaposto è una piastrella piatta con una sola icona di categoria (`design.md` regola 13), con
 il movimento già scelto per `RecipeArt` e `prefers-reduced-motion`. Non si scrive «Foto non

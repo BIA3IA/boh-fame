@@ -1,4 +1,4 @@
-import type { MealSlot } from "@boh/contracts";
+import type { MealSlot, MealVoteEvent } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
 import { unreadFloor } from "@boh/domain";
 import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
@@ -6,7 +6,7 @@ import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 /**
  * What the meals and the houses need to know of the comments (docs/algoritmi/calendario.md
  * §7.4, §7.6): how many a meal has, how many are new for the reader, and the lines of the
- * system written when a meal with comments moves or changes recipe. The routes of the
+ * system written when a meal with comments moves or changes recipe, or about its options. The routes of the
  * comments themselves are in routes/meal-comments.ts.
  */
 
@@ -21,20 +21,23 @@ export const commentCountSql = (): SQL<number> =>
  * live, by someone else (a line of the system by whoever moved the meal; nameless ones count),
  * after the reader last opened them and after they joined, on a meal from 7 days ago on.
  * Needs `meals` and `calendars` in the query; 0 when the reader is not in the meal's house.
+ * `writtenOnly` leaves out the lines of the system: when the two differ, the page says «novità»
+ * instead of «commenti».
  */
-export const commentUnreadSql = (principalId: string, today: string): SQL<number> =>
+export const commentUnreadSql = (principalId: string, today: string, writtenOnly = false): SQL<number> =>
   sql<number>`(select count(*)::int from ${s.mealComments} mc
     join ${s.houseMembers} me on me.house_id = ${s.calendars.houseId} and me.principal_id = ${principalId} and me.state = 'active'
     left join ${s.mealCommentReads} r on r.meal_id = mc.meal_id and r.house_member_id = me.id
     where mc.meal_id = ${s.meals.id}
       and ${s.meals.date} >= ${unreadFloor(today)}::date
       and mc.deleted_at is null and mc.removed_at is null
+      ${writtenOnly ? sql`and mc.kind = 'text'` : sql``}
       and coalesce(mc.author_member_id, mc.actor_member_id) is distinct from me.id
       and mc.created_at > greatest(me.joined_at, coalesce(r.seen_at, me.joined_at)))`;
 
 /**
  * The comments new for the reader in each of their houses' calendars, for the page Casa
- * («Commenti nuovi nel calendario», §7.6).
+ * («Novità nel calendario», §7.6).
  */
 export async function unreadByHouse(db: Db, principalId: string, today: string): Promise<Map<string, number>> {
   const unread = commentUnreadSql(principalId, today);
@@ -81,4 +84,16 @@ export async function noteMealChange(tx: Tx, houseId: string | null, mealId: str
   const payload = change.kind === "moved" ? { from: change.from, to: change.to, tableReset: houseId !== null && change.from.date !== change.to.date } : { previousTitle: change.previousTitle };
   // clock_timestamp(): after the comments of the same moment, so the line reads after them.
   await tx.insert(s.mealComments).values({ mealId, kind: change.kind, actorMemberId: actor?.id ?? null, payload, createdAt: sql`clock_timestamp()` });
+}
+
+/**
+ * A line about a meal to be decided (calendario-proposte.md §9.5). Unlike a move, it is written
+ * even when nobody commented: it is how the others notice there is something to choose. Only in a
+ * house: one's own calendar tells nobody. The author is the line's actor, never in the payload.
+ */
+export async function noteVoteEvent(tx: Tx, houseId: string | null, mealId: string, principalId: string, event: MealVoteEvent): Promise<void> {
+  if (!houseId) return;
+  const actor = await myMember(tx, houseId, principalId);
+  const { kind, ...payload } = event;
+  await tx.insert(s.mealComments).values({ mealId, kind, actorMemberId: actor?.id ?? null, payload, createdAt: sql`clock_timestamp()` });
 }

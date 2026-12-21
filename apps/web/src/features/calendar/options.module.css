@@ -1,0 +1,181 @@
+/* A meal to be decided (docs/algoritmi/calendario-proposte.md §12): rows with hairlines, one
+   orange action at most, history in secondary text. */
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.option:first-child {
+  border-top: 1px solid var(--border-soft);
+}
+
+.optionTitle {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* The title is a link of its own: as tall as a finger, like the buttons below. */
+.optionLink {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: var(--tap);
+}
+
+/* «Ritira» and «Togli» are shorter than a finger is wide. */
+.optionAction {
+  min-width: var(--tap);
+}
+
+.optionMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+.optionActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+}
+
+.undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+}
+
+.undo p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The picker opens inside the panel: a line on the left says it belongs to the button above. */
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--border);
+}
+
+.suggested > h5 {
+  margin: 0;
+}
+
+.found {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.foundTitle {
+  display: flex;
+  flex: 1 1 9rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.found p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.added {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+.discarded {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+.discarded summary {
+  min-height: var(--tap);
+  align-content: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.historyRound {
+  padding: var(--space-2) 0;
+}
+
+.historyHead {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.historyRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  min-height: var(--tap);
+  border-bottom: 1px solid var(--border-soft);
+  overflow-wrap: anywhere;
+}
+
+.copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.copyRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+}
+
+/* One line under «Da decidere» in the week, cut where the row ends. */
+.preview {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -49,9 +49,12 @@ const meal = (id: string, over: Partial<Meal> = {}): Meal => ({
   followTable: false,
   note: null,
   createdBy: { name: "Anna", inHouse: true },
-  comments: { count: 0, unread: 0, open: true },
+  comments: { count: 0, unread: 0, unreadWritten: 0, open: true },
   table: null,
   warning: null,
+  vote: null,
+  decided: null,
+  discardedCount: 0,
   readOnly: false,
   houseId: HOUSE,
   houseName: "Casa Milano",
@@ -73,7 +76,7 @@ function daysFor(calendar: CalendarSummary, url: string, meals: Meal[]): Calenda
     writableFrom: addDays(today, -14),
     writableTo: addDays(today, 180),
     days: daysFrom(from, to).map((date) => ({ date, meals: meals.filter((m) => m.date === date), tableSize: calendar.owner.kind === "house" ? 3 : null })),
-    unreadComments: calendar.owner.kind === "house" ? { total: 0, first: null } : null,
+    unreadComments: calendar.owner.kind === "house" ? { total: 0, written: 0, first: null } : null,
   };
 }
 
@@ -518,7 +521,7 @@ describe("daysQuery polling", () => {
 
 it("opens a house day without fetching or marking meal comments read", async () => {
   const user = userEvent.setup();
-  const { router, fetchMock } = renderHouse({ home: [meal("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", { comments: { count: 2, unread: 2, open: true } })], path: `/calendario?casa=${HOUSE}&vista=giorno&data=${monday}` });
+  const { router, fetchMock } = renderHouse({ home: [meal("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", { comments: { count: 2, unread: 2, unreadWritten: 2, open: true } })], path: `/calendario?casa=${HOUSE}&vista=giorno&data=${monday}` });
   await screen.findByRole("article", { name: "Carbonara" }, LAZY);
   expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/comments"))).toBe(false);
   await user.click(screen.getByRole("button", { name: "Giorno dopo" }));

@@ -1,4 +1,4 @@
-import { CALENDAR_LIMITS, MEAL_COMMENT_KINDS, MealCommentCreate, MealCommentsRead, MealCommentUpdate, MealSlot, type MealComment, type MealCommentKind, type MealCommentList } from "@boh/contracts";
+import { CALENDAR_LIMITS, MEAL_COMMENT_KINDS, MealCommentCreate, MealCommentsRead, MealCommentUpdate, MealSlot, MealVoteEvent, type MealComment, type MealCommentKind, type MealCommentList } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
 import { commentsOpenOn, isUnread, zonedDate } from "@boh/domain";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
@@ -40,7 +40,7 @@ const Payload = z.union([
 ]);
 
 const KNOWN_COMMENT_KINDS = new Set<string>(MEAL_COMMENT_KINDS);
-/** Any future system comment kind from step 4a+ stays readable on rollback without failing validation. */
+/** A kind written by a later version stays readable after a rollback, as a neutral line. */
 const readCommentKind = (kind: string): MealCommentKind => (KNOWN_COMMENT_KINDS.has(kind) ? (kind as MealCommentKind) : "system");
 
 /** A live meal owned by the reader or in their house, with membership when applicable. */
@@ -123,6 +123,7 @@ async function readComments(db: Db, principalId: string, meal: MealRow, houseId:
   const ref = (name: string | null, state: string | null) => ({ name, inHouse: state === "active" });
   const items = rows.map(({ comment: c, ...r }): MealComment => {
     const payload = Payload.safeParse(c.payload);
+    const vote = MealVoteEvent.safeParse({ ...(c.payload as object | null), kind: c.kind });
     const mine = owns(c, me, principalId);
     const live = c.kind === "text" && !c.removedAt && !c.deletedAt;
     return {
@@ -134,6 +135,7 @@ async function readComments(db: Db, principalId: string, meal: MealRow, houseId:
       body: c.removedAt ? null : c.body,
       moved: c.kind === "moved" && payload.success && "from" in payload.data ? (payload.data as { from: { date: string; slot: MealSlot }; to: { date: string; slot: MealSlot }; tableReset: boolean }) : null,
       previousTitle: c.kind === "recipe_changed" && payload.success && "previousTitle" in payload.data ? payload.data.previousTitle : null,
+      vote: vote.success ? vote.data : null,
       removed: c.removedAt ? { by: c.removedByMemberId ? ref(r.removerName, r.removerState) : null } : null,
       edited: c.editedAt !== null,
       createdAt: c.createdAt.toISOString(),

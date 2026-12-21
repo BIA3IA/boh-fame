@@ -70,7 +70,8 @@ afterAll(async () => {
 
 describe("migration meal-table: «Non ci sono» and guests", () => {
   it("keeps every row of before, unchanged, with everyone at the table and no guests", async () => {
-    for (const t of TABLES) expect([t, await db.unsafe(`select * from ${t} order by id`)]).toEqual([t, before[t]]);
+    // Columns that later migrations add don't count: every row and value of before does.
+    for (const t of TABLES) expect([t, [...(await db.unsafe(`select * from ${t} order by id`))]]).toMatchObject([t, [...before[t]!]]);
     expect(await db`select * from meal_absences`).toHaveLength(0);
     expect(await db`select * from meal_guests`).toHaveLength(0);
   });

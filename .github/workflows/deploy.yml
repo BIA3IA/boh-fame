@@ -2,9 +2,19 @@
 # whose forced command loads it, starts it and rolls back if it isn't healthy (docs/deploy.md).
 name: Deploy
 
+# A push that changes only files the image doesn't need (documents, tests) isn't published: each deploy costs about
+# 4 of the month's Actions minutes. In doubt a path stays out of this list. To publish anyway: workflow_dispatch.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "tests/**"
+      - "apps/api/test/**"
+      - "**/*.test.ts"
+      - "**/*.test.tsx"
+      - "playwright.config.ts"
   workflow_dispatch:
 
 permissions:

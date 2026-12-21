@@ -74,7 +74,8 @@ afterAll(async () => {
 
 describe("migration 0021: recipes shared with a house", () => {
   it("keeps every row of before, unchanged, and shares nothing by itself", async () => {
-    for (const t of TABLES) expect([t, await db.unsafe(`select * from ${t} order by id`)]).toEqual([t, before[t]]);
+    // Columns that later migrations add don't count: every row and value of before does.
+    for (const t of TABLES) expect([t, [...(await db.unsafe(`select * from ${t} order by id`))]]).toMatchObject([t, [...before[t]!]]);
     expect(await db`select * from house_recipe_shares`).toHaveLength(0);
   });
 
