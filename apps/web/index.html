@@ -13,6 +13,9 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- react-aria adds a <style> with this id unless one is already here, and our CSP refuses inline
+         styles. Its only rule is in src/styles/base.css. -->
+    <meta id="react-aria-pressable-style" />
     <title>Boh, fame.</title>
     <script src="/theme-init.js"></script>
   </head>
