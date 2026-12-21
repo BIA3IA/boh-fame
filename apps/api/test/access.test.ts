@@ -76,6 +76,10 @@ const GATED: Array<[string, string, unknown?]> = [
   ["POST", "/recipes", ownRecipe],
   ["POST", `/recipes/${ID}/versions`, {}],
   ["PUT", `/recipes/${ID}/visibility`, { expectedVersion: 0, visibility: "public" }],
+  ["PUT", `/recipes/${ID}/lines/${ID}/review`, { ingredientId: null }],
+  ["PUT", `/recipes/${ID}/lines/${ID}/correction`, { ingredientId: ID }],
+  ["DELETE", `/recipes/${ID}/lines/${ID}/correction`],
+  ["POST", "/ingredients/proposals", { name: "fregola" }],
   ["DELETE", `/recipes/${ID}`],
   ["GET", "/favorites"],
   ["PUT", `/favorites/${ID}`],
@@ -109,6 +113,13 @@ const GATED: Array<[string, string, unknown?]> = [
   ["POST", `/meals/${ID}/copy`, {}],
   ["DELETE", `/meals/${ID}?expectedVersion=0`],
   ["POST", `/meals/${ID}/restore`],
+  ["POST", `/meals/${ID}/options`, { option: { kind: "free", text: "pizza" } }],
+  ["DELETE", `/meals/${ID}/options/${ID}`],
+  ["POST", `/meals/${ID}/options/${ID}/restore`],
+  ["POST", `/meals/${ID}/alternatives`, { expectedVersion: 0, option: { kind: "free", text: "pizza" } }],
+  ["POST", `/meals/${ID}/decision`, { optionId: ID, expectedRound: 1 }],
+  ["DELETE", `/meals/${ID}/decision?round=1&decidedVersion=1`],
+  ["GET", `/meals/${ID}/options/history`],
 ];
 
 describe("account-only features", () => {
@@ -232,5 +243,66 @@ describe("a guest's data from before accounts were required", () => {
 
     const exported = (await c.req("GET", "/me/export")).json;
     expect(exported.pantries.map((p: { name: string }) => p.name)).toEqual(["Casa di prima"]);
+  });
+});
+
+const OPERATOR_ONLY: Array<[string, string, unknown?]> = [
+  ["GET", "/operator/catalog/queue"],
+  ["POST", "/operator/catalog/aliases", { alias: "zuchine", ingredientId: ID, kind: "refuso" }],
+  ["POST", `/operator/catalog/ingredients/${ID}/approve`, {}],
+  ["POST", `/operator/catalog/ingredients/${ID}/reject`, {}],
+  ["PUT", `/operator/catalog/corrections/${ID}`, { decision: "reject" }],
+  ["PUT", `/operator/catalog/curated-lines/${ID}/review`, { ingredientId: null }],
+];
+
+describe("operator-only catalogue routes", () => {
+  it.each(OPERATOR_ONLY)("%s %s: 401 without session, 403 for guest and account", async (method, path, body) => {
+    const anon = await new Client(ctx.app).req(method, path, body);
+    expect([anon.status, anon.json.error.code]).toEqual([401, "SESSION_REQUIRED"]);
+
+    const asGuest = await (await guest()).req(method, path, body);
+    expect([asGuest.status, asGuest.json.error.code]).toEqual([403, "FORBIDDEN"]);
+
+    const asAccount = await (await ctx.account()).req(method, path, body);
+    expect([asAccount.status, asAccount.json.error.code]).toEqual([403, "FORBIDDEN"]);
+  });
+
+  it("allows operator on queue and keeps normal account features working for operators", async () => {
+    const op = await ctx.operator();
+    expect((await op.req("GET", "/operator/catalog/queue")).status).toBe(200);
+    expect((await op.req("GET", "/pantries")).status).toBe(200);
+    expect((await op.req("GET", "/me/dietary")).status).toBe(200);
+  });
+});
+
+describe("operator account capabilities", () => {
+  it("uses its private sales context for quotes and rooms, shares own recipes and lends taste", async () => {
+    const op = await ctx.operator();
+    const other = await ctx.account();
+    const priced = await op.req("POST", "/price-observations/manual", {
+      newContext: { storeName: "Negozio operatrice", city: "Milano", postalCode: "20121" },
+      newProduct: { ingredientId: (await op.req("GET", "/ingredients/suggest?q=spaghetti")).json.items[0].id,
+        name: "Spaghetti", brand: null, packageQuantity: { value: "500", unit: "g" } },
+      priceCents: 99, observedOn: new Date().toISOString().slice(0, 10),
+    });
+    expect(priced.status).toBe(201);
+    const contextId = priced.json.context.id;
+    const recipe = await op.req("POST", "/recipes", ownRecipe);
+    expect(recipe.status).toBe(201);
+    const quote = { recipes: [{ recipeVersionId: recipe.json.shownVersion.id }], salesContextId: contextId };
+    expect((await op.req("POST", "/quotes", quote)).status).toBe(201);
+    expect((await other.req("POST", "/quotes", quote)).status).toBe(404);
+    const created = await op.req("POST", "/rooms", { displayName: "Operatrice", settings: { salesContextId: contextId } });
+    expect(created.status).toBe(201);
+    const roomId = created.json.room.id;
+    const round = await op.req("POST", `/rooms/${roomId}/rounds`, {
+      expectedVersion: (await op.req("GET", `/rooms/${roomId}`)).json.version, recipeIds: [recipe.json.id],
+    });
+    expect(round.status, JSON.stringify(round.json)).toBe(201);
+    expect((await op.req("POST", `/rooms/${roomId}/recipes`, { recipeId: recipe.json.id })).status).toBe(201);
+    const host = await other.req("POST", "/rooms", { displayName: "Ospitante" });
+    const joined = await op.req("POST", "/rooms/join", { token: host.json.inviteToken, displayName: "Operatrice", useTaste: true });
+    expect(joined.status).toBe(200);
+    expect(joined.json.me.useTaste).toBe(true);
   });
 });

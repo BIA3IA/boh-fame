@@ -25,8 +25,8 @@ import { readNeeds } from "./table.ts";
 /**
  * Suggestions for one place of a calendar (docs/algoritmi/calendario.md §4.1, §4.2, §14 step 5):
  * loads ready visible recipes (public + own in personal, public + shared in house), everyone at
- * the table (with their dietary union and taste profiles), recipes already present on that day or
- * planned for the next two days, and confirmed pantry expiries relative to the meal's day.
+ * the table (with their dietary union and taste profiles), recipes already present on that day (put,
+ * or among the open options of a meal to be decided) or planned for the next two days, and confirmed pantry expiries relative to the meal's day.
  *
  * Privacy (§12, condivisione.md §7.1): dietary constraints of other members and guests are used
  * only to filter candidates on the server; `toSummary` receives only the caller's own `extras`, so
@@ -42,6 +42,8 @@ interface SuggestionsInput {
   date: string;
   slot: MealSlot;
   draw: number;
+  /** What was already shown in this round, when the caller keeps count of it. */
+  seen?: readonly string[] | undefined;
   mealId?: string;
   now: Date;
   atMyHouseTables: SQL;
@@ -203,7 +205,8 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
   const versionIds = rows.map((r) => r.versionId);
 
   // 3. Load extras (for the caller only), season, table tastes, planned meals (date..date+2), and pantry expiries.
-  const [extras, produce, table, plannedRows, pantryData] = await Promise.all([
+  const inThisCalendar = calendar.houseId ? eq(s.meals.calendarId, calendar.id) : or(eq(s.meals.calendarId, calendar.id), atMyHouseTables);
+  const [extras, produce, table, plannedRows, optionRows, pantryData] = await Promise.all([
     loadExtras(db, rows, principalId),
     seasonalProduce(db, versionIds, principalId),
     loadTable(db, tablePrincipalIds, now),
@@ -213,17 +216,26 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
       .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
       .where(
         and(
-          calendar.houseId ? eq(s.meals.calendarId, calendar.id) : or(eq(s.meals.calendarId, calendar.id), atMyHouseTables),
+          inThisCalendar,
           isNull(s.meals.deletedAt),
           isNotNull(s.meals.recipeId),
           between(s.meals.date, date, addDays(date, 2)),
         ),
       ),
+    // The open options of that day's meals to be decided count as already there (calendario-proposte.md
+    // §9.1). Not those of the next two days: nobody has chosen them yet.
+    db
+      .select({ recipeId: s.mealOptions.recipeId })
+      .from(s.mealOptions)
+      .innerJoin(s.meals, eq(s.meals.id, s.mealOptions.mealId))
+      .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
+      .where(and(inThisCalendar, isNull(s.meals.deletedAt), eq(s.meals.kind, "undecided"), eq(s.meals.date, date), eq(s.mealOptions.status, "open"), isNotNull(s.mealOptions.recipeId))),
     loadPantryExpiries(db, calendar, principalId, date, versionIds),
   ]);
 
   const alreadyPresent = new Set<string>();
   const plannedSoon = new Set<string>();
+  for (const o of optionRows) if (o.recipeId) alreadyPresent.add(o.recipeId);
   for (const m of plannedRows) {
     if (!m.recipeId) continue;
     if (m.date === date) alreadyPresent.add(m.recipeId);
@@ -282,6 +294,7 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
     slot,
     ownerId,
     draw,
+    seen: input.seen,
     table,
     alreadyPresent,
     plannedSoon,

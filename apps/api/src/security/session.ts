@@ -131,21 +131,42 @@ export function accountRequired(session: SessionPrincipal | null): AppError {
   );
 }
 
+export const ACCOUNT_KINDS = ["account", "operator"] as const;
+
+export const hasAccount = <T extends { kind: SessionPrincipal["kind"] }>(session: T | null): session is T =>
+  session !== null && (ACCOUNT_KINDS as readonly string[]).includes(session.kind);
+
 export function requireAccount(c: Context<AppEnv>): SessionPrincipal {
   const session = c.get("session");
-  if (session?.kind !== "account") throw accountRequired(session);
+  if (!hasAccount(session)) throw accountRequired(session);
+  return session;
+}
+
+/**
+ * Catalogue operator routes (docs/algoritmi/alimenti.md §3.4, §10 step 9a): only
+ * principals with `kind === "operator"`. No session answers 401; a guest or
+ * normal account answers 403 FORBIDDEN.
+ */
+export function requireOperator(c: Context<AppEnv>): SessionPrincipal {
+  const session = c.get("session");
+  if (!session) {
+    throw new AppError(401, "SESSION_REQUIRED", "Serve l'accesso dell'operatrice per questa sezione.");
+  }
+  if (session.kind !== "operator") {
+    throw new AppError(403, "FORBIDDEN", "Questa sezione è riservata all'operatrice del catalogo.");
+  }
   return session;
 }
 
 /**
  * The principal whose private data (own recipes, private stores and prices,
- * favorites) a request may read: accounts only. A guest's data from before
- * accounts were required stays in the database, hidden, until they sign in
- * and the merge moves it to their account.
+ * favorites) a request may read: signed-in accounts (including operators). A
+ * guest's data from before accounts were required stays in the database,
+ * hidden, until they sign in and the merge moves it to their account.
  */
 export function accountIdOf(c: Context<AppEnv>): string | null {
   const session = c.get("session");
-  return session?.kind === "account" ? session.principalId : null;
+  return hasAccount(session) ? session.principalId : null;
 }
 
 /** POST /sessions/guest: reuse the current session or create a guest principal. */

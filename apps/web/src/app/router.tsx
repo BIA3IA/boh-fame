@@ -38,6 +38,7 @@ const HousePage = page(() => import("../features/houses/HousePage.tsx"), "HouseP
 const HouseJoinPage = page(() => import("../features/houses/HouseJoinPage.tsx"), "HouseJoinPage");
 const CalendarPage = page(() => import("../features/calendar/CalendarPage.tsx"), "CalendarPage");
 const JoinPage = page(() => import("../features/rooms/JoinPage.tsx"), "JoinPage");
+const OperatorCatalogPage = page(() => import("../features/operator/OperatorCatalogPage.tsx"), "OperatorCatalogPage");
 
 const lazyPage = (element: ReactNode) => <Suspense fallback={<Loading />}>{element}</Suspense>;
 
@@ -85,6 +86,7 @@ export const routes = [
           { path: "storico", element: lazyPage(<HistoryPage />) },
           { path: "cucina/:recipeId", element: lazyPage(<CookPage />) },
           { path: "impostazioni", element: lazyPage(<SettingsPage />) },
+          { path: "operatore/catalogo", element: lazyPage(<OperatorCatalogPage />) },
           { path: "fonti", element: lazyPage(<SourcesPage />) },
           { path: "privacy", element: lazyPage(<PrivacyPage />) },
           { path: "*", element: <NotFoundPage /> },

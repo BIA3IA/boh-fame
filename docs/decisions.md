@@ -3663,8 +3663,11 @@ tutte *decise su delega della proprietaria, 20/12/2026, si può cambiare*:
   con la libreria (Chromium senza testa su Linux non ha il lettore nativo, come l'iPhone): il
   `.wasm` arriva da `/assets` come `application/wasm`, nessuna richiesta esce dal sito e la CSP non
   blocca niente. Lo stesso test ha visto che il modulo «Aggiungi un ingrediente», già da prima, fa
-  scattare la CSP con uno stile inline (`style-src 'self'`): non è del lettore e resta da guardare a
-  parte.
+  scattare la CSP con uno stile inline (`style-src 'self'`): non è del lettore. Era lo stile che
+  react-aria aggiunge da solo per i suoi pulsanti: ora `index.html` ha già un elemento con quel
+  nome, la regola sta in `base.css` e la CSP resta com'era.
+  Su iPhone e iPad la CSP ne rifiuta ancora un altro, senza nome, che react-aria aggiunge mentre un
+  menu o una finestra ferma lo scorrimento (`usePreventScroll`).
 - **La compressione del `.wasm` in produzione** resta da verificare (§B): l'app non comprime, e se
   nginx su Drago Nero non comprime `application/wasm` la prima apertura scarica 959 kB invece di
   ~419 kB. È una modifica di Drago Nero, della proprietaria.
@@ -4444,6 +4447,112 @@ aperte sono **decise su delega della proprietaria, 21/12/2026, si può cambiare*
   chi ha nomi privati), non tra un giro e l'altro; un segno su una ricetta curata lo vedrà solo la
   coda dell'operatrice (passo 9).
 
+## Catalogo, passo 9a: la coda dell'operatrice (21/12/2026, issue #38)
+
+Il passo 9 del §10 di `docs/algoritmi/alimenti.md` viene diviso in due PR: **passo 9a** (questa:
+coda dell'operatrice, azioni auditate, ganci utente e pagina `/operatore/catalogo`) e **passo 9b**
+(successiva: ricerca dei doppioni e unione/annulla unione, §3.6). **Una sola migrazione**, per lo
+scarto dei sinonimi proposti (`alias-dismissals`, vedi «Catalogo, revisione del passo 9a»): tutte le
+altre colonne e tabelle (`ingredients.status/owner_principal_id/merged_into_id`,
+`ingredient_aliases.kind/source/owner_principal_id`, `recipe_ingredient_corrections.review_status`,
+`recipe_ingredients.review_candidate_ids/review_marked_at`, `audit_events`,
+`principals.kind = 'operator'`) erano già pronte dai passi 1 e 8. Scelte **decise su delega della
+proprietaria, 21/12/2026, si possono cambiare**:
+
+- **Accesso operatrice (`requireOperator`) e account.** Le rotte `/operator/catalog/*` ammettono
+  solo `principal.kind === 'operator'`: senza sessione rispondono `401 SESSION_REQUIRED`, a ospiti e
+  account normali `403 FORBIDDEN`. L'operatrice resta comunque un account a tutti gli effetti
+  (`requireAccount` e `accountIdOf` accettano sia `account` sia `operator`, come già faceva il sito
+  con `kind !== 'guest'`), così può usare dispense, ricette, allergie e impostazioni. Sul sito,
+  `/operatore/catalogo` mostra «Area riservata» a chi non è operatrice senza mai chiamare l'API
+  operatore; in Impostazioni il link «Coda del catalogo» compare solo all'operatrice.
+- **Privacy nella coda (§3.4).** I «Nomi non riconosciuti» elencano solo i nomi normalizzati che
+  compaiono in almeno una ricetta pubblica pronta (`public` o `public_curated`), così nessun testo
+  presente solo in una ricetta privata altrui esce mai nella coda; il conteggio totale comprende
+  solo le revisioni attuali delle ricette pubbliche pronte e gli esempi (fino a 3, titolo e riga
+  originale) vengono
+  **esclusivamente** dalle ricette pubbliche pronte. I nomi già coperti da un sinonimo pubblico
+  approvato escono subito dalla coda appena l'operatrice aggiunge il sinonimo, senza aspettare il
+  giro notturno del job di rilettura. «Alimenti in attesa» e «Correzioni» non espongono mai
+  `ownerPrincipalId`, `principalId` né titoli di ricette private.
+- **Apprendimento dei sinonimi privati e promozione (§3.4, §6.5).** Salvare una ricetta (o
+  scegliere una proposta in «da rivedere») con una scelta esplicita non già inferita dal catalogo
+  salva un sinonimo privato (`scope = 'private'`, `source = 'utente'`) per chi salva, **tranne**
+  quando scatta il controllo sugli allergeni o una formula «senza …» (`canLearnPrivateAlias` nel
+  dominio). Quando almeno due persone distinte hanno lo stesso sinonimo privato verso lo stesso
+  alimento pubblico approvato (non ancora sinonimo pubblico), compare tra i «Sinonimi proposti».
+  `POST /operator/catalog/aliases` aggiunge un sinonimo pubblico (`source = 'operatore'`), o risponde
+  `409 ALIAS_EXISTS` se esiste già.
+- **Alimenti proposti (`POST /ingredients/proposals`) e approvazione/rifiuto senza migrazione.**
+  Un account propone un alimento nuovo che nasce privato e `status = 'pending'`, con chiave
+  `priv-<uuid>` fuori dallo spazio del seed (limite di 100 per account, `409 INGREDIENT_EXISTS` sul
+  doppione proprio). Approvandolo (`POST /operator/catalog/ingredients/:id/approve`), l'operatrice
+  può rifinire nome, plurale, dimensione, reparto, genitore e allergeni: l'alimento diventa pubblico
+  (`owner_principal_id = null`, `status = 'approved'`), `accepted_by_parent` viene calcolato con la
+  stessa regola di sicurezza del seed (§3.2) e i nomi canonico/plurale diventano sinonimi pubblici
+  `operatore`. Rifiutandolo (`POST /operator/catalog/ingredients/:id/reject`), siccome l'enum
+  `ingredient_status` non ha uno stato `rejected` e non aggiungiamo migrazioni, l'alimento proposto
+  da un utente resta **privato del proponente** (`status = 'approved'`, `owner_principal_id`
+  invariato, con `attributes.proposalRejected = true`): esce dalla coda, resta invisibile agli altri
+  e alle ricette pubbliche, e non rompe nessuna ricetta privata o dispensa già salvata. Un'eventuale
+  riga `pending` orfana (`owner_principal_id IS NULL`) viene invece eliminata per non renderla mai
+  pubblica per sbaglio.
+- **Correzioni personali su ricette pubbliche altrui (`PUT/DELETE /recipes/:id/lines/:lineId/correction`).**
+  Valgono solo su ricette pubbliche di altri (non sulle proprie, 422), puntano a un alimento pubblico
+  approvato, entrano nei preventivi e nelle liste solo per chi le ha salvate (`loadEngineLines`) e
+  compaiono nella coda operatore con `review_status = 'pending'`. Accettando
+  (`PUT /operator/catalog/corrections/:id`, `{ decision: 'accept' }`), la riga pubblica viene
+  aggiornata con `resolution_status = 'confirmed'`, `match_method = 'person'`, pulisce `review_*` e
+  segna la proposta (e gli eventuali doppioni pendenti verso lo stesso alimento) come `approved`
+  (il valore dell'enum `alias_status` già presente nello schema). Respingendo (`reject`), segna
+  `rejected` lasciando intatta la correzione personale del proponente per i propri conti.
+- **Righe curate «da rivedere» (`PUT /operator/catalog/curated-lines/:lineId/review`).** Stesso
+  contratto del passo 8 (`{ ingredientId: uuid | null }`), riservato alle righe della revisione
+  attuale delle ricette curate (`owner_principal_id IS NULL`).
+- **Registro (`audit_events`).** Ogni scrittura dell'operatrice avviene in transazione con la propria
+  riga in `audit_events` (`catalog.alias.add`, `catalog.ingredient.approve`,
+  `catalog.ingredient.reject`, `catalog.correction.accept`, `catalog.correction.reject`,
+  `catalog.curated_line.review`), con `actor_principal_id` e `before`/`after` nel `diff`.
+
+## Catalogo, revisione del passo 9a (21/12/2026)
+
+**deciso su delega della proprietaria, 21/12/2026, si può cambiare**.
+Le correzioni personali restano limitate all'identità usata nei calcoli di preventivi e liste
+e nelle valutazioni economiche/dispensa della ricerca (`loadEngineLines`, `evaluateBatch`).
+Non modificano il dettaglio della ricetta, i controlli dietetici (allergeni, dieta e cibi evitati),
+né le caratteristiche usate per classificare e ordinare i consigli. Quando i consigli usano
+la valutazione economica condivisa, quella valutazione può già riflettere la correzione;
+la compatibilità alimentare resta quella della riga pubblica. Il rifiuto della proposta da
+parte dell'operatrice non cancella la scelta personale; cancellarla col DELETE dedicato sì.
+Solo l'accettazione dell'operatrice aggiorna la riga pubblica per tutti. Questa è una limitazione
+esplicita del passo 9a: correggere i conti non certifica la compatibilità alimentare della ricetta.
+
+La coda conta esclusivamente righe di ricette pubbliche pronte, anche quando lo stesso nome
+compare in ricette private o non pronte. Nomi canonici, plurali e sinonimi pubblici approvati
+non possono essere introdotti dall'operatrice se collidono con un altro alimento pubblico:
+409 con `details.existingIngredient`. Le scritture sono serializzate per evitare collisioni
+tra richieste concorrenti. Un sinonimo pubblico non approvato non sopprime una proposta privata.
+Il rifiuto di un alimento pending senza proprietario ancora referenziato restituisce 409 e
+mantiene la riga e il registro invariati, anziché fallire con un errore interno di FK.
+
+**Scarto dei sinonimi proposti** (seconda revisione, stesso giorno). «Scarta» toglie dalle proposte
+la coppia nome normalizzato + alimento, anche se poi la scelgono altre persone; «Annulla» la
+rimette, dal messaggio appena comparso o dall'elenco «Sinonimi scartati». I sinonimi privati delle
+persone non cambiano. Le decisioni stanno in una tabella nuova di sole aggiunte,
+`alias_dismissals` (migrazione `alias-dismissals`): vale l'ultima riga della coppia. Non si leggono
+da `audit_events` perché lì la coppia starebbe nel `diff` JSON, senza indice né vincoli, e un
+registro non deve decidere che cosa si vede. Ogni scelta scrive comunque la sua riga di registro
+(`catalog.alias.dismiss`, `catalog.alias.restore`). Se due alimenti vengono uniti, le coppie si
+leggono attraverso l'unione e vale la decisione più recente.
+
+**«Mostra altri»** in ogni sezione, 25 righe alla volta. La coda chiede una finestra più lunga per
+quella sezione (`GET /operator/catalog/queue?aliasProposals=50`) invece di pagine con offset: a ogni
+azione una riga esce dalla coda, e con gli offset se ne salterebbero.
+
+**Ordine dei lock sulle correzioni**: prima la riga della ricetta, poi tutte le sue correzioni in
+ordine di id, poi si rilegge lo stato. Accettare una correzione approva anche i doppioni, e con
+l'ordine opposto due accettazioni insieme si bloccavano a vicenda. Ora la seconda riceve 409.
+
 ## Calendario, passo 3: a tavola, ospiti e «Non ci sono» (20/12/2026, issue #29)
 
 Il passo 3 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14: tabelle `meal_absences` e
@@ -4570,10 +4679,86 @@ ritorno automatico da 4a (limite minimo di ritorno annotato in `docs/deploy.md`)
   compare in sola lettura («Da decidere» in corsivo, senza bottoni di modifica, spostamento, scambio,
   copia, eliminazione o gestione della tavola, e disabilitato come destinazione di uno scambio); le
   future righe di sistema nei commenti mostrano il testo neutro «Aggiornamento del pasto.».
-- **Verifica**: `apps/api/test/rollback-4a0.test.ts` prova l'app 4a0 via HTTP contro un database
+- **Verifica** (il test è uscito dal repo con il passo 4a, sotto): `apps/api/test/rollback-4a0.test.ts` prova l'app 4a0 via HTTP contro un database
   isolato su cui vengono applicate le DDL sintetiche del futuro passo 4a (`meal_kind`,
   `meal_comment_kind`, colonne extra su `meals`, `meal_option_rounds` e `meal_options` con
   `ON DELETE CASCADE`).
+
+## Calendario, passo 4a: il pasto da decidere e le opzioni (21/12/2026, issue #29)
+
+Attua il passo 4a di [`algoritmi/calendario-proposte.md`](algoritmi/calendario-proposte.md) (§14, con §3,
+§4, §7, §9–§13 e l'appendice A per la parte senza voti). Niente voti e scadenze (4b), niente ruota (4c).
+Va distribuito solo dopo il passo 4a0 (`docs/deploy.md`).
+
+Dove il codice si scosta dal progetto, o lo precisa:
+
+- **Solo le colonne che esistono già.** I vincoli e le colonne del §A.1 che dipendono da passi non
+  ancora fatti (`leftovers_of_meal_id`, `cooked_at`, `skipped_at`, `vote_close_*`) arrivano con quei
+  passi. «Fai la spesa» dal calendario, «Ho cucinato» e gli avanzi non ci sono ancora: chi li scrive
+  esclude i pasti `undecided` (§9).
+- **Le proposte del motore nel foglio delle opzioni** (§9.1, dopo il passo 5): le tre ricette con «Aggiungi
+  come opzione», «Altre tre» e «Aggiungi tutte e tre». Contano come «già presenti» le opzioni aperte dello
+  stesso giorno; quelle dei due giorni dopo no, perché nessuno le ha ancora scelte. Le tre sullo schermo
+  restano ferme finché non si chiede altro, con «✓ Aggiunta» su quelle messe: il server le toglierebbe e
+  l'elenco cambierebbe sotto il dito. «Aggiungi tutte» dice quante sono («tutte e due» se una c'è già) e
+  non compare se non ci stanno. Anche «Proponi un'alternativa» mostra le tre, senza «tutte e tre».
+- **Nella vista Giorno** il pasto da decidere è una scheda come le altre, con le opzioni aperte dentro.
+  L'immagine è il segnaposto neutro (posate), anche se tra le opzioni c'è una ricetta con foto: il piatto
+  non è ancora scelto. L'icona del voto arriva con i voti (4b). Nessun pulsante in zucca nelle schede.
+- **Una sola migrazione, un valore nuovo di enum nella stessa transazione.** Drizzle applica tutte le
+  migrazioni in sospeso in una transazione, e Postgres non lascia usare lì un valore appena aggiunto:
+  il vincolo sul pasto da decidere confronta `kind::text`.
+- **Accesso e lucchetto prima della chiave.** Creare e copiare un pasto ora bloccano il calendario e
+  controllano l'accesso prima di cercare l'`Idempotency-Key`, come i commenti: chi è uscito dalla casa
+  riceve 404 anche ripetendo una richiesta andata a buon fine.
+- **`decided` si mostra solo se il pasto è ancora l'opzione scelta.** Una versione 4a0 tornata in
+  servizio può cambiare la ricetta di un pasto deciso senza sapere di dover togliere la decisione.
+  `decided` porta anche `round`, che «Annulla» rimanda insieme a `decidedVersion` (§A.9), e
+  `undoUntil` non dipende dall'ora della lettura, così l'ETag della settimana resta stabile.
+- **Proporre non cambia la versione del pasto**: due persone che propongono insieme non si danno 409.
+  Scegliere, annullare e aprire un'alternativa sì.
+- **Un'alternativa uguale al pasto che c'è** è un 422 («Il pasto è già questo»). **Un pasto da decidere
+  si mette o si copia solo da oggi in poi** (422): in un giorno passato non si potrebbe proporre niente.
+- **Un doppione** risponde 200 con l'opzione che c'è («C'era già: …»); il «Mi va» che il progetto
+  aggiunge arriva con i voti. Per lo stesso motivo nessuna opzione ritirata resta nello storico:
+  `keep_in_history` c'è, ma oggi è sempre falso.
+- **Le righe nei commenti si scrivono anche se il pasto non ne ha ancora**, a differenza di spostamenti
+  e cambi di ricetta: sono il modo in cui la casa si accorge che c'è da decidere (§9.5).
+- **I pulsanti dicono l'azione**: nel foglio «Aggiungi» c'è «Metti un pasto da decidere», non «Da
+  decidere», che sembrava uno stato. Senza voti la conferma di «Elimina» parla di «scelta aperta», non di
+  «voto aperto», e l'annullamento dice «di nuovo da decidere», non «si torna a votare».
+- **L'azione in zucca** c'è quando è una sola: «Scegli …» con un'opzione, «Aggiungi un'opzione» senza.
+  Con due o più opzioni ogni riga ha «Scegli questa» e nessuna spicca: il pulsante pieno (chi è in testa,
+  la ruota) arriva con 4b e 4c. Su un pasto da decidere «Salva» è a contorno.
+- **Un pasto da decidere senza opzioni apre subito il foglio** per proporre: è quello che si fa dopo
+  averlo messo.
+- **«Novità», non «commenti nuovi», quando ci sono righe del sistema.** Le proposte e le scelte scrivono
+  righe anche su pasti senza commenti: «3 commenti nuovi» accanto a «Commenti (0)» era falso. L'API
+  distingue i nuovi scritti (`unreadWritten`, `written`); se sono tutti scritti il testo resta quello di
+  prima. Nella pagina Casa, senza numero, si dice sempre «Novità nel calendario».
+- **Sul pasto personale da decidere gli appunti restano appunti**: opzioni, scelta e «Annulla» non
+  scrivono righe del sistema (le leggerebbe solo chi le ha appena fatte), e niente è mai «nuovo».
+- **Una copia non è mai vuota in silenzio.** Quando non ci stanno tutte (§7.3), le prime opzioni che ci
+  stanno sono già spuntate e una riga nomina quelle che restano fuori; senza spunte «Copia qui» è spento
+  e dice perché. Un'opzione ritirata da altri nel frattempo esce da sola dalla selezione.
+- **Chi esce dalla casa** legge che i commenti si possono eliminare, ma delle opzioni si ritirano solo
+  quelle dei pasti ancora da decidere, e che resta scritto di averle proposte.
+- **Tre chiavi esterne si controllano a fine transazione**: `meal_option_rounds_meal_id_meals_id_fk`,
+  `meal_options_meal_id_meals_id_fk` e `meal_options_round_fk` sono `DEFERRABLE INITIALLY DEFERRED`.
+  Una riga può nominare due volte la stessa persona (ha aperto e deciso, ha proposto e ritirato);
+  cancellando l'account Postgres la modifica due volte e ricontrolla tutte le sue chiavi, quando il
+  pasto è già andato: la cancellazione falliva (23503), anche con la versione precedente dell'app sullo
+  schema nuovo. Drizzle non sa esprimerlo: è scritto a mano nell'SQL della migrazione, e un test lo
+  legge da `pg_constraint`. Nessun codice conta sull'errore immediato di queste chiavi.
+- **«Altre tre» nel foglio delle opzioni manda ciò che si è già visto** (`seen`). Il server di norma
+  ridisegna le pagine precedenti; ma le ricette appena aggiunte escono dalla rosa, il ridisegno cambiava
+  e saltava ricette mai mostrate. Negli altri due posti («Aggiungi», «Cambia») scegliere chiude il
+  foglio, e resta il ridisegno.
+- **La compatibilità di ritorno** è stata provata con il codice vero di 4a0 (commit `1a8c3a2`) sulle
+  migrazioni di questo passo: il suo test di ritorno, senza le DDL finte, un pasto deciso da 4a
+  modificato, copiato, eliminato e ripristinato, e i suoi test di calendario, tavola, commenti e pulizia.
+  `rollback-4a0.test.ts` è uscito dal repo: descriveva il comportamento di 4a0 sulla versione corrente,
+  che ora è un'altra, e le sue DDL finte si scontrano con quelle vere.
 
 ## Vista giornaliera e presenze (21/12/2026, issue #29)
 
@@ -4601,6 +4786,25 @@ scelte sono **deciso su delega della proprietaria, 21/12/2026, si può cambiare*
   (`RecipeArt` come segnaposto quando la foto non c'è o la ricetta non è più leggibile). Nessuna
   foto generata presentata come vera, nessuna copia nuova in locale e nessuna nuova fonte in
   `docs/sources.md`.
+
+### Commenti personali, passo C (21/12/2026)
+
+Richiesta della proprietaria: «Anche personali». I commenti dei pasti personali sono appunti
+privati del principal proprietario, firmati «Tu», senza email, moderazione o non letti.
+Gli stessi limiti e le stesse rotte della casa valgono anche qui; le righe del sistema personali
+non azzerano una tavola inesistente. L'export li include in `mealComments` al livello principale.
+Senza account le rotte dei commenti rispondono come tutte le altre: 401 senza sessione, 403
+all'ospite, prima di guardare l'id, quindi senza dire se il pasto esiste. Un altro account riceve 404.
+
+Gli indici unici di lettura sono **non parziali**: i NULL distinti permettono entrambi i tipi di
+lettore e la vecchia `ON CONFLICT (meal_id, house_member_id)` continua a funzionare anche dopo
+rollback dell'app senza rollback schema. Le vecchie rotte rifiutano i pasti personali prima di
+leggere i commenti; la vecchia pulizia, basata su deleted_at/removed_at, continua a cancellarli.
+Il vecchio export, filtrato per autore membro e casa, omette gli appunti personali durante un
+rollback senza divulgarli; tornano esportabili con questa release. La cancellazione dell'account
+li rimuove anche con la vecchia release grazie alle FK CASCADE.
+
+*Deciso su delega della proprietaria, 21/12/2026, si può cambiare.*
 
 ## Calendario, passo 5: «Metti in calendario» e proposte per un posto (21/12/2026, issue #29)
 

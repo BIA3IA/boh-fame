@@ -166,7 +166,7 @@
   font-size: var(--text-s);
 }
 
-/* «Commenti nuovi nel calendario» (calendario.md §7.6): above the row's own link, so it takes its own taps. */
+/* «Novità nel calendario» (calendario.md §7.6): above the row's own link, so it takes its own taps. */
 .newComments {
   position: relative;
   z-index: 1;

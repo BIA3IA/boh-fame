@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  AlternativeCreate,
   CALENDAR_LIMITS,
   CalendarPatch,
   CalendarSuggestionsRequest,
+  DecisionCreate,
+  DecisionUndoQuery,
   HouseRecipeShare,
   IsoDate,
   Meal,
@@ -13,6 +16,7 @@ import {
   MealSwap,
   MealTablePut,
   MealUpdate,
+  OptionCreate,
 } from "./index.ts";
 
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -83,10 +87,13 @@ describe("calendar contracts (calendario.md A.5)", () => {
       createdBy: { name: "Giulia", inHouse: false },
       table: null,
       warning: null,
+      vote: null,
+      decided: null,
+      discardedCount: 0,
       readOnly: true,
       houseId: ID,
       houseName: "Casa Milano",
-      comments: { count: 2, unread: 1, open: true },
+      comments: { count: 2, unread: 1, unreadWritten: 1, open: true },
       version: 0,
       createdAt: "2026-12-20T10:00:00.000Z",
       updatedAt: "2026-12-20T10:00:00.000Z",
@@ -113,8 +120,7 @@ describe("calendar contracts (calendario.md A.5)", () => {
     expect(MealUpdate.safeParse({ expectedVersion: 0, servings: 3, followTable: false }).success).toBe(true);
   });
 
-  it("reads undecided meals and future system comments, while refusing undecided creation (step 4a0)", () => {
-    expect(MealCreate.safeParse({ kind: "undecided", date: "2026-12-26", slot: "dinner" }).success).toBe(false);
+  it("reads undecided meals and the lines about them (step 4a)", () => {
     const undecided = {
       id: ID,
       calendarId: ID,
@@ -130,10 +136,13 @@ describe("calendar contracts (calendario.md A.5)", () => {
       createdBy: { name: "Bianca", inHouse: true },
       table: null,
       warning: null,
+      vote: { round: 1, open: true, options: [] },
+      decided: null,
+      discardedCount: 0,
       readOnly: false,
       houseId: ID,
       houseName: "Casa Milano",
-      comments: { count: 0, unread: 0, open: true },
+      comments: { count: 0, unread: 0, unreadWritten: 0, open: true },
       version: 0,
       createdAt: "2026-12-20T10:00:00.000Z",
       updatedAt: "2026-12-20T10:00:00.000Z",
@@ -145,10 +154,11 @@ describe("calendar contracts (calendario.md A.5)", () => {
           id: ID,
           mealId: ID,
           kind,
-          author: { name: "Bianca", inHouse: true },
+          author: { name: "Bianca", me: false, inHouse: true },
           body: null,
           moved: null,
           previousTitle: null,
+          vote: null,
           removed: null,
           edited: false,
           createdAt: "2026-12-20T10:00:00.000Z",
@@ -160,5 +170,25 @@ describe("calendar contracts (calendario.md A.5)", () => {
         }).success,
       ).toBe(true);
     }
+  });
+
+  it("puts a meal to be decided with its first options, and copies only some (step 4a)", () => {
+    const base = { kind: "undecided", date: "2026-12-26", slot: "dinner" };
+    expect(MealCreate.parse(base)).toEqual({ ...base, servings: null, note: null, options: [] });
+    expect(MealCreate.safeParse({ ...base, options: [{ kind: "recipe", recipeId: ID }, { kind: "free", text: " pizza " }] }).success).toBe(true);
+    expect(MealCreate.safeParse({ ...base, options: Array.from({ length: 7 }, (_, i) => ({ kind: "free", text: `${i}` })) }).success).toBe(false);
+    // «Riproponi» needs a meal that has a history.
+    expect(MealCreate.safeParse({ ...base, options: [{ kind: "again", optionId: ID }] }).success).toBe(false);
+    expect(MealCopy.safeParse({ date: "2026-12-27", slot: "dinner", optionIds: [ID, ID] }).success).toBe(false);
+    expect(MealCopy.safeParse({ date: "2026-12-27", slot: "dinner", optionIds: [] }).success).toBe(true);
+  });
+
+  it("names what to propose, to choose and to take back", () => {
+    expect(OptionCreate.safeParse({ option: { kind: "again", optionId: ID } }).success).toBe(true);
+    expect(OptionCreate.safeParse({ option: { kind: "free", text: "   " } }).success).toBe(false);
+    expect(AlternativeCreate.safeParse({ option: { kind: "free", text: "sushi" } }).success).toBe(false);
+    expect(DecisionCreate.safeParse({ optionId: ID, expectedRound: 0 }).success).toBe(false);
+    expect(DecisionUndoQuery.parse({ round: "2", decidedVersion: "7" })).toEqual({ round: 2, decidedVersion: 7 });
+    for (const bad of [{}, { round: "2" }, { round: "", decidedVersion: "7" }, { round: "due", decidedVersion: "7" }]) expect(DecisionUndoQuery.safeParse(bad).success).toBe(false);
   });
 });

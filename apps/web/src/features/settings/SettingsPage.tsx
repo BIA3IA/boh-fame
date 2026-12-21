@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Preferences, Theme } from "@boh/contracts";
 import { useId, useState } from "react";
+import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { ErrorState } from "../../components/ui/Status.tsx";
@@ -65,6 +66,20 @@ export function SettingsPage() {
       </fieldset>
 
       <DietarySection />
+
+      {me.data?.kind === "operator" ? (
+        <section aria-labelledby="operator-title">
+          <h2 id="operator-title" className={f.sectionTitle}>
+            Operatrice
+          </h2>
+          <p>Gestisci i nomi non riconosciuti, i sinonimi proposti, gli alimenti in attesa e le correzioni sulle ricette pubbliche.</p>
+          <div className={f.actions}>
+            <Link to="/operatore/catalogo" className={f.rowTitle}>
+              Coda del catalogo
+            </Link>
+          </div>
+        </section>
+      ) : null}
 
       <h2>I tuoi dati</h2>
       {me.data ? (

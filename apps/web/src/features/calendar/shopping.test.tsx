@@ -89,6 +89,9 @@ const dinner: Meal = {
   houseName: null,
   inLists: [{ id: OTHER, name: "Spesa di lunedì" }],
   version: 0,
+  vote: null,
+  decided: null,
+  discardedCount: 0,
   createdAt: NOW,
   updatedAt: NOW,
 };

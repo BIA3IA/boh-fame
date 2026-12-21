@@ -1,9 +1,11 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  bigint,
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -11,6 +13,7 @@ import {
   pgEnum,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -411,6 +414,31 @@ export const ingredientAliases = pgTable(
     unique("ingredient_aliases_uq").on(t.aliasNormalized, t.ingredientId, t.ownerPrincipalId).nullsNotDistinct(),
     index("ingredient_aliases_alias_idx").on(t.aliasNormalized),
     check("ingredient_aliases_private_owner", sql`(${t.scope} = 'public') = (${t.ownerPrincipalId} is null)`),
+  ],
+);
+
+export const aliasProposalDecision = pgEnum("alias_proposal_decision", ["dismissed", "restored"]);
+
+/**
+ * The operator's «Scarta» and its «Annulla» on a proposed synonym (alimenti.md §3.4), per
+ * normalized name + ingredient. Append-only: the row with the highest id decides, so people's
+ * private aliases are never touched. The id is an identity, not a uuid, because it gives the order.
+ */
+export const aliasDismissals = pgTable(
+  "alias_dismissals",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    aliasNormalized: text("alias_normalized").notNull(),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id, { onDelete: "cascade" }),
+    decision: aliasProposalDecision("decision").notNull(),
+    actorPrincipalId: uuid("actor_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("alias_dismissals_pair_idx").on(t.aliasNormalized, t.ingredientId, t.id),
+    index("alias_dismissals_ingredient_idx").on(t.ingredientId),
   ],
 );
 
@@ -1827,8 +1855,15 @@ export const authLoginAttempts = pgTable(
 
 /** The five places of a day, in this order (calendario.md §3.2). New types: no ALTER TYPE … ADD VALUE later. */
 export const mealSlot = pgEnum("meal_slot", ["breakfast", "lunch", "snack", "dinner", "dessert"]);
-/** `leftovers` arrives with step 9; the value is here so the type never needs ADD VALUE. */
-export const mealKind = pgEnum("meal_kind", ["recipe", "free", "leftovers"]);
+/**
+ * `leftovers` arrives with step 9. `undecided` (calendario-proposte.md A.1) was added with ADD VALUE:
+ * a constraint made in the same migration compares `kind::text`, because Postgres refuses a new
+ * enum value used in the transaction that adds it.
+ */
+export const mealKind = pgEnum("meal_kind", ["recipe", "free", "leftovers", "undecided"]);
+export const mealOptionKind = pgEnum("meal_option_kind", ["recipe", "free"]);
+export const mealOptionStatus = pgEnum("meal_option_status", ["open", "chosen", "discarded", "withdrawn"]);
+export const mealDecidedHow = pgEnum("meal_decided_how", ["chosen", "vote", "wheel", "deadline", "deadline_wheel"]);
 
 /**
  * One calendar per person with an account and one per house, never both owners
@@ -1883,6 +1918,14 @@ export const meals = pgTable(
     /** «Elimina» with «Annulla»: restorable for 10 minutes, removed by the nightly cleanup after 24 hours. */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     deletedByPrincipalId: uuid("deleted_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    /** How many rounds of options this meal had; the current one while it is `undecided`. 0: never. */
+    voteRound: smallint("vote_round").notNull().default(0),
+    /** The last decision, cleared when the recipe or the text is changed by hand; each round keeps its own. */
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decidedByPrincipalId: uuid("decided_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    decidedHow: mealDecidedHow("decided_how"),
+    /** `version` right after the decision: «Annulla» only while it is still that one. */
+    decidedVersion: integer("decided_version"),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -1900,11 +1943,114 @@ export const meals = pgTable(
     check("meals_leftovers_no_recipe", sql`${t.kind} <> 'leftovers' or ${t.recipeId} is null`),
     check("meals_position_range", sql`${t.position} between 0 and 2`),
     check("meals_note_len", sql`${t.note} is null or char_length(${t.note}) <= 200`),
+    index("meals_decided_by_idx").on(t.decidedByPrincipalId),
+    check("meals_undecided_shape", sql`${t.kind}::text <> 'undecided' or (${t.recipeId} is null and ${t.title} = 'Da decidere' and ${t.decidedAt} is null)`),
+    check("meals_decided_together", sql`num_nonnulls(${t.decidedAt}, ${t.decidedHow}, ${t.decidedVersion}) in (0, 3)`),
+    check("meals_vote_round_range", sql`${t.voteRound} between 0 and 10`),
   ],
 );
 
-/** What a comment is (calendario.md A.1): written by someone, or a line of the system on a move or a new recipe. */
-export const mealCommentKind = pgEnum("meal_comment_kind", ["text", "moved", "recipe_changed"]);
+/**
+ * A round of options on a meal (calendario-proposte.md §3.3, A.1): opened when the meal becomes
+ * `undecided`, closed by a decision. Each keeps how, when and by whom it was decided even when a
+ * later round opens. `decision_snapshot` is what «Annulla» puts back (`{ servings, servingsFollowTable }`),
+ * without names or dietary needs.
+ *
+ * Three foreign keys, `meal_option_rounds_meal_id_meals_id_fk`, `meal_options_meal_id_meals_id_fk`
+ * and `meal_options_round_fk`, are DEFERRABLE INITIALLY DEFERRED in the database. Drizzle can't say
+ * it, so it is written by hand in the migration: put it back if that SQL is generated again.
+ * A row can name the same person twice (opened and decided, proposed and withdrawn). Deleting that
+ * account sets both to null, and Postgres checks every key of a row it updates twice in one
+ * transaction: checked at once, the meal was already gone and the deletion failed with 23503.
+ */
+export const mealOptionRounds = pgTable(
+  "meal_option_rounds",
+  {
+    mealId: uuid("meal_id")
+      .notNull()
+      .references(() => meals.id, { onDelete: "cascade" }),
+    round: smallint("round").notNull(),
+    openedAt: timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
+    openedByPrincipalId: uuid("opened_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    decidedHow: mealDecidedHow("decided_how"),
+    decidedByPrincipalId: uuid("decided_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    /** An option of this same round, checked by the code under the calendar's lock. */
+    chosenOptionId: uuid("chosen_option_id").references((): AnyPgColumn => mealOptions.id, { onDelete: "set null" }),
+    decisionSnapshot: jsonb("decision_snapshot"),
+    /** The last time a decision of this round was taken back. */
+    undoneAt: timestamp("undone_at", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.mealId, t.round] }),
+    index("meal_option_rounds_opened_by_idx").on(t.openedByPrincipalId),
+    index("meal_option_rounds_decided_by_idx").on(t.decidedByPrincipalId),
+    index("meal_option_rounds_chosen_idx").on(t.chosenOptionId),
+    check("meal_option_rounds_range", sql`${t.round} between 1 and 10`),
+    check("meal_option_rounds_closed", sql`num_nonnulls(${t.closedAt}, ${t.decidedHow}, ${t.decisionSnapshot}) in (0, 3)`),
+  ],
+);
+
+/**
+ * The options of a meal to be decided (calendario-proposte.md §3.2, A.1): a recipe or a free text,
+ * signed by who proposed it. The ones that lose stay on the meal as `discarded` and never open
+ * again by themselves; «Riproponi» makes a new row (`from_option_id`). The limits (6 open, 4 per
+ * person in a house) are counted by the code under the calendar's lock.
+ */
+export const mealOptions = pgTable(
+  "meal_options",
+  {
+    id: id(),
+    mealId: uuid("meal_id")
+      .notNull()
+      .references(() => meals.id, { onDelete: "cascade" }),
+    round: smallint("round").notNull(),
+    /** The order of proposal in the round. */
+    position: smallint("position").notNull(),
+    kind: mealOptionKind("kind").notNull(),
+    recipeId: uuid("recipe_id").references(() => recipes.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    /** `r:<recipeId>` or `t:<normalized text>` (`recipeOptionKey`, `textOptionKey` in @boh/domain). */
+    dedupeKey: text("dedupe_key").notNull(),
+    wasMeal: boolean("was_meal").notNull().default(false),
+    proposedByPrincipalId: uuid("proposed_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    fromOptionId: uuid("from_option_id").references((): AnyPgColumn => mealOptions.id, { onDelete: "set null" }),
+    status: mealOptionStatus("status").notNull().default("open"),
+    withdrawnByPrincipalId: uuid("withdrawn_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    /** Set when it is withdrawn, if someone else had voted for it (step 4b); never recomputed later. */
+    keepInHistory: boolean("keep_in_history").notNull().default(false),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "meal_options_round_fk", columns: [t.mealId, t.round], foreignColumns: [mealOptionRounds.mealId, mealOptionRounds.round] }).onDelete("cascade"),
+    index("meal_options_meal_idx").on(t.mealId, t.round, t.position),
+    uniqueIndex("meal_options_open_uq").on(t.mealId, t.dedupeKey).where(sql`${t.status} = 'open'`),
+    uniqueIndex("meal_options_was_meal_uq").on(t.mealId, t.round).where(sql`${t.wasMeal}`),
+    index("meal_options_proposed_by_idx").on(t.proposedByPrincipalId),
+    index("meal_options_withdrawn_by_idx").on(t.withdrawnByPrincipalId),
+    index("meal_options_recipe_idx").on(t.recipeId),
+    index("meal_options_from_idx").on(t.fromOptionId),
+    index("meal_options_withdrawn_idx").on(t.closedAt).where(sql`${t.status} = 'withdrawn'`),
+    check("meal_options_title_len", sql`char_length(${t.title}) between 1 and case when ${t.kind} = 'free' then 80 else 200 end`),
+    check("meal_options_free_shape", sql`${t.kind} <> 'free' or ${t.recipeId} is null`),
+    check("meal_options_closed", sql`(${t.status} = 'open') = (${t.closedAt} is null)`),
+    check("meal_options_withdrawn_by", sql`${t.withdrawnByPrincipalId} is null or ${t.status} = 'withdrawn'`),
+  ],
+);
+
+/** What a comment is (calendario.md A.1): written by someone, or a line of the system on a move, a new recipe or a vote. */
+export const mealCommentKind = pgEnum("meal_comment_kind", [
+  "text",
+  "moved",
+  "recipe_changed",
+  "vote_opened",
+  "meal_undecided",
+  "option_added",
+  "decided",
+  "vote_unresolved",
+  "decision_undone",
+]);
 
 /**
  * Comments on the meals of a house calendar (calendario.md §7, A.1). Two member columns because
@@ -1921,12 +2067,13 @@ export const mealComments = pgTable(
       .references(() => meals.id, { onDelete: "cascade" }),
     /** Only for `text`: who wrote it. */
     authorMemberId: uuid("author_member_id").references(() => houseMembers.id, { onDelete: "cascade" }),
+    authorPrincipalId: uuid("author_principal_id").references(() => principals.id, { onDelete: "cascade" }),
     /** Only for the lines of the system: who moved the meal or changed its recipe. */
     actorMemberId: uuid("actor_member_id").references(() => houseMembers.id, { onDelete: "set null" }),
     kind: mealCommentKind("kind").notNull(),
     /** 1–500 for `text`; NULL for the lines of the system, and 24 hours after a comment was taken away. */
     body: text("body"),
-    /** `moved`: `{ from: {date, slot}, to: {date, slot}, tableReset }`; `recipe_changed`: `{ previousTitle }`. */
+    /** `moved`: `{ from: {date, slot}, to: {date, slot}, tableReset }`; `recipe_changed`: `{ previousTitle }`; the others: `MealVoteEvent` without `kind`. */
     payload: jsonb("payload"),
     editedAt: timestamp("edited_at", { withTimezone: true }),
     /** Deleted by who wrote it: «Annulla» for 24 hours, then the nightly cleanup deletes the row. */
@@ -1940,15 +2087,16 @@ export const mealComments = pgTable(
   (t) => [
     index("meal_comments_meal_created_idx").on(t.mealId, t.createdAt),
     index("meal_comments_author_idx").on(t.authorMemberId),
+    index("meal_comments_principal_idx").on(t.authorPrincipalId),
     index("meal_comments_actor_idx").on(t.actorMemberId),
     index("meal_comments_removed_by_idx").on(t.removedByMemberId),
     index("meal_comments_deleted_idx").on(t.deletedAt),
     index("meal_comments_removed_idx").on(t.removedAt),
     check(
       "meal_comments_text_shape",
-      sql`${t.kind} <> 'text' or (${t.authorMemberId} is not null and ${t.actorMemberId} is null and (${t.body} is not null or ${t.removedAt} is not null))`,
+      sql`${t.kind} <> 'text' or (num_nonnulls(${t.authorMemberId}, ${t.authorPrincipalId}) = 1 and ${t.actorMemberId} is null and (${t.body} is not null or ${t.removedAt} is not null))`,
     ),
-    check("meal_comments_system_shape", sql`${t.kind} = 'text' or (${t.authorMemberId} is null and ${t.body} is null)`),
+    check("meal_comments_system_shape", sql`${t.kind} = 'text' or (${t.authorMemberId} is null and ${t.authorPrincipalId} is null and ${t.body} is null)`),
     check("meal_comments_body_len", sql`${t.body} is null or char_length(${t.body}) between 1 and 500`),
   ],
 );
@@ -1961,11 +2109,16 @@ export const mealCommentReads = pgTable(
       .notNull()
       .references(() => meals.id, { onDelete: "cascade" }),
     houseMemberId: uuid("house_member_id")
-      .notNull()
       .references(() => houseMembers.id, { onDelete: "cascade" }),
+    principalId: uuid("principal_id").references(() => principals.id, { onDelete: "cascade" }),
     seenAt: timestamp("seen_at", { withTimezone: true }).notNull(),
   },
-  (t) => [primaryKey({ columns: [t.mealId, t.houseMemberId] }), index("meal_comment_reads_member_idx").on(t.houseMemberId)],
+  (t) => [
+    uniqueIndex("meal_comment_reads_member_uq").on(t.mealId, t.houseMemberId),
+    uniqueIndex("meal_comment_reads_principal_uq").on(t.mealId, t.principalId),
+    check("meal_comment_reads_reader", sql`num_nonnulls(${t.houseMemberId}, ${t.principalId}) = 1`),
+    index("meal_comment_reads_member_idx").on(t.houseMemberId),
+  ],
 );
 
 /**

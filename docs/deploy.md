@@ -5,9 +5,12 @@
 Il sito vero gira su Drago Nero, la macchina Oracle di Bianca, definita in `BIA3IA/dragonero` (ruolo `apps`,
 `docs/technical-spec.md` §6.5 di quel repo). Qui non c'è niente da lanciare a mano:
 
-- **Ogni push su `main`** fa partire `.github/workflows/deploy.yml`, che si può anche rilanciare da Actions
-  (`workflow_dispatch`). Il workflow costruisce l'immagine `linux/arm64` (lo stage di build gira nativo sul
-  runner amd64, vedi il `Dockerfile`), la comprime e la manda via SSH all'utente `bohfame` della macchina.
+- **Ogni push su `main`** fa partire `.github/workflows/deploy.yml`, tranne quando cambiano solo documenti o test
+  (`paths-ignore` nel workflow): l'app sarebbe la stessa e ogni deploy consuma circa 4 minuti di Actions. Si può
+  sempre lanciare a mano da Actions (`workflow_dispatch`): serve anche dopo un deploy fallito, perché un push
+  successivo di soli documenti o test non lo ritenta. Il workflow costruisce l'immagine `linux/arm64` (lo
+  stage di build gira nativo sul runner amd64, vedi il `Dockerfile`), la comprime e la manda via SSH all'utente
+  `bohfame` della macchina.
 - La chiave SSH può eseguire solo `dragonero-app bohfame deploy`. Il comando carica l'immagine, accetta solo
   `boh-fame:<commit>`, la avvia e aspetta che `app` e `db` siano sani. Se non lo diventano entro 5 minuti
   rimette la versione precedente e il workflow fallisce.

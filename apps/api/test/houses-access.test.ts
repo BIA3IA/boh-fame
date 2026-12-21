@@ -82,7 +82,10 @@ async function world() {
   // A comment of each on the dinner (calendario.md §7).
   const adminComment = (await clients.admin.req("POST", `/meals/${meal.id}/comments`, { body: "Compro io il pesce" })).json as MealComment;
   const memberComment = (await clients.member.req("POST", `/meals/${meal.id}/comments`, { body: "Io torno tardi" })).json as MealComment;
+  const personalMealId = await ownMeal(clients.admin);
+  const personalCommentId = (await clients.admin.req("POST", `/meals/${personalMealId}/comments`, { body: "Appunto privato" })).json.id as string;
   return {
+    personalMealId, personalCommentId,
     c: clients,
     house,
     adminMemberId: house.me.memberId,
@@ -112,7 +115,7 @@ async function ownPantry(c: Client) {
 async function ownRecipe(c: Client) {
   return ((await c.req("POST", "/recipes", privateRecipe("Ricetta mia"))).json as RecipeDetail).id;
 }
-/** A meal of the caller's personal calendar, which has no comments (calendario.md §7.1). */
+/** A meal of the caller's personal calendar, with private comments (calendario.md §7.1). */
 async function ownMeal(c: Client) {
   const mine = ((await c.req("GET", "/calendars")).json.items as CalendarSummary[]).find((x) => x.owner.kind === "me")!;
   return ((await c.req("POST", `/calendars/${mine.id}/meals`, { kind: "free", date: tomorrow(), slot: "lunch", text: "insalata" })).json as Meal).id;
@@ -120,6 +123,40 @@ async function ownMeal(c: Client) {
 async function ownList(c: Client) {
   return ((await c.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: versionId }] })).json as ShoppingList).id;
 }
+
+/**
+ * A meal to be decided in the house, with an option of each and one of each withdrawn
+ * (calendario-proposte.md A.6); one per house, made by the members whoever then tries.
+ */
+const choices = new WeakMap<object, Promise<Choice>>();
+interface Choice {
+  mealId: string;
+  admin: { open: string; withdrawn: string };
+  member: { open: string; withdrawn: string };
+  /** An open option of another meal to be decided of the same house. */
+  elsewhere: string;
+}
+function choice(w: World): Promise<Choice> {
+  const made = choices.get(w) ?? makeChoice(w);
+  choices.set(w, made);
+  return made;
+}
+async function makeChoice(w: World): Promise<Choice> {
+  const meal = (await w.c.admin.req("POST", `/calendars/${w.calendarId}/meals`, { kind: "undecided", date: tomorrow(), slot: "snack" })).json as Meal;
+  const add = async (who: "admin" | "member", text: string) => (await w.c[who].req("POST", `/meals/${meal.id}/options`, { option: { kind: "free", text } })).json.optionId as string;
+  const both = async (who: "admin" | "member") => {
+    const withdrawn = await add(who, `ritirata ${who}`);
+    expect((await w.c[who].req("DELETE", `/meals/${meal.id}/options/${withdrawn}`)).status).toBe(204);
+    return { open: await add(who, `aperta ${who}`), withdrawn };
+  };
+  const other = (await w.c.admin.req("POST", `/calendars/${w.calendarId}/meals`, { kind: "undecided", date: addDays(tomorrow(), 1), slot: "snack", options: [{ kind: "free", text: "altrove" }] })).json as Meal;
+  return { mealId: meal.id, admin: await both("admin"), member: await both("member"), elsewhere: other.vote!.options[0]!.id };
+}
+const optionPath = async (w: World, who: Who, whose: "own" | "other", state: "open" | "withdrawn" = "open") => {
+  const c = await choice(w);
+  const owner = (who === "member") === (whose === "own") ? "member" : "admin";
+  return `/meals/${c.mealId}/options/${c[owner][state]}`;
+};
 
 interface Case {
   method: string;
@@ -284,15 +321,14 @@ const CASES: Case[] = [
   { method: "GET", route: "/meals/:id/comments", path: (w) => `${M(w)}/comments`, admin: 200, member: 200 },
   { method: "POST", route: "/meals/:id/comments", path: (w) => `${M(w)}/comments`, body: () => ({ body: "Porto io il vino" }), admin: 201, member: 201 },
   { method: "PUT", route: "/meals/:id/comments/read", path: (w) => `${M(w)}/comments/read`, admin: 200, member: 200 },
-  // On a personal meal comments don't exist: 404 for everyone, one's own meal included.
-  {
-    method: "GET",
-    route: "/meals/:id/comments",
-    label: "pasto del personale",
-    path: async (w, who) => `/meals/${who === "guest" || who === "none" ? w.mealId : await ownMeal(w.c[who])}/comments`,
-    admin: 404,
-    member: 404,
-  },
+  ...([
+    ["GET", "/meals/:id/comments", (w: World) => `/meals/${w.personalMealId}/comments`, undefined, 200],
+    ["POST", "/meals/:id/comments", (w: World) => `/meals/${w.personalMealId}/comments`, { body: "Nota personale" }, 201],
+    ["PUT", "/meals/:id/comments/read", (w: World) => `/meals/${w.personalMealId}/comments/read`, {}, 200],
+    ["PATCH", "/meal-comments/:id", (w: World) => `/meal-comments/${w.personalCommentId}`, { expectedVersion: 0, body: "Nota corretta" }, 200],
+    ["DELETE", "/meal-comments/:id", (w: World) => `/meal-comments/${w.personalCommentId}`, undefined, 204],
+    ["POST", "/meal-comments/:id/restore", (w: World) => `/meal-comments/${w.personalCommentId}/restore`, {}, 200],
+  ] as const).map(([method, route, path, body, status]) => ({ method, route, label: "personale", path, ...(body ? { body: () => body } : {}), admin: status, member: 404 })),
   { method: "PATCH", route: "/meal-comments/:id", label: "proprio", path: ownComment, body: () => ({ expectedVersion: 0, body: "Compro io il pane" }), admin: 200, member: 200 },
   { method: "PATCH", route: "/meal-comments/:id", label: "di un altro", path: othersComment, body: () => ({ expectedVersion: 0, body: "Cambio il tuo" }), admin: 403, member: 403 },
   { method: "DELETE", route: "/meal-comments/:id", label: "proprio", path: ownComment, admin: 204, member: 204 },
@@ -302,6 +338,30 @@ const CASES: Case[] = [
   { method: "PUT", route: "/meals/:id/table/:memberId", path: (w) => `${M(w)}/table/${w.memberId}`, body: () => ({ present: false }), admin: 200, member: 200 },
   { method: "POST", route: "/meals/:id/guests", path: (w) => `${M(w)}/guests`, body: () => ({ name: "Sara", allergens: ["glutine"] }), admin: 201, member: 201 },
   { method: "DELETE", route: "/meals/:id/guests/:guestId", path: (w) => `${M(w)}/guests/${w.guestId}`, admin: 204, member: 204 },
+  // A meal to be decided (calendario-proposte.md A.6, step 4a): every member proposes, chooses and takes back.
+  { method: "POST", route: "/calendars/:id/meals", label: "da decidere", path: (w) => `${C(w)}/meals`, body: () => ({ kind: "undecided", date: tomorrow(), slot: "dinner" }), admin: 201, member: 201 },
+  { method: "POST", route: "/meals/:id/options", path: async (w) => `/meals/${(await choice(w)).mealId}/options`, body: () => ({ option: { kind: "free", text: "sushi" } }), admin: 201, member: 201 },
+  { method: "POST", route: "/meals/:id/options", label: "ricetta non condivisa", path: async (w) => `/meals/${(await choice(w)).mealId}/options`, body: async (w, who) => ({ option: { kind: "recipe", recipeId: who === "guest" || who === "none" ? ANY_ID : await ownRecipe(w.c[who]) } }), admin: 404, member: 404 },
+  { method: "POST", route: "/meals/:id/options", label: "«Riproponi» di un altro pasto", path: async (w) => `/meals/${(await choice(w)).mealId}/options`, body: async (w) => ({ option: { kind: "again", optionId: (await choice(w)).elsewhere } }), admin: 404, member: 404 },
+  { method: "DELETE", route: "/meals/:id/options/:optionId", label: "propria", path: (w, who) => optionPath(w, who, "own"), admin: 204, member: 204 },
+  { method: "DELETE", route: "/meals/:id/options/:optionId", label: "di un altro: togliere", path: (w, who) => optionPath(w, who, "other"), admin: 204, member: 403 },
+  { method: "POST", route: "/meals/:id/options/:optionId/restore", label: "propria", path: async (w, who) => `${await optionPath(w, who, "own", "withdrawn")}/restore`, admin: 200, member: 200 },
+  { method: "POST", route: "/meals/:id/options/:optionId/restore", label: "ritirata da un altro", path: async (w, who) => `${await optionPath(w, who, "other", "withdrawn")}/restore`, admin: 403, member: 403 },
+  { method: "POST", route: "/meals/:id/alternatives", path: (w) => `${M(w)}/alternatives`, body: () => ({ expectedVersion: 0, option: { kind: "free", text: "sushi" } }), admin: 201, member: 201 },
+  { method: "POST", route: "/meals/:id/decision", path: async (w) => `/meals/${(await choice(w)).mealId}/decision`, body: async (w) => ({ optionId: (await choice(w)).member.open, expectedRound: 1 }), admin: 200, member: 200 },
+  // Whoever is in the house takes back a choice, also someone else's.
+  {
+    method: "DELETE",
+    route: "/meals/:id/decision",
+    path: async (w) => {
+      const c = await choice(w);
+      const decided = (await w.c.admin.req("POST", `/meals/${c.mealId}/decision`, { optionId: c.admin.open, expectedRound: 1 })).json as Meal;
+      return `/meals/${c.mealId}/decision?round=1&decidedVersion=${decided.decided?.decidedVersion ?? 0}`;
+    },
+    admin: 204,
+    member: 204,
+  },
+  { method: "GET", route: "/meals/:id/options/history", path: async (w) => `/meals/${(await choice(w)).mealId}/options/history`, admin: 200, member: 200 },
   // Recipes shared with the house (condivisione.md §12): one's own only; taking one back is for who shared it or manages.
   { method: "GET", route: "/houses/:id/recipe-shares", path: (w) => `${H(w)}/recipe-shares`, admin: 200, member: 200 },
   {

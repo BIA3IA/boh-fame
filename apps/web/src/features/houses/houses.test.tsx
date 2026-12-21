@@ -152,6 +152,12 @@ describe("«Casa» page", { timeout: 20_000 }, () => {
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/invites"))).toBe(false);
   });
 
+  it("before leaving says what of one's own stays: comments can go, not every option", async () => {
+    renderAt(`/casa/${HOUSE}`, { [`GET /houses/${HOUSE}`]: () => json(house("member")) });
+    fireEvent.click(await screen.findByRole("button", { name: "Voglio uscire" }, { timeout: 8000 }));
+    expect(screen.getByText(/I tuoi commenti sui pasti restano in casa: se vuoi, eliminali prima di uscire\. Restano anche le opzioni che hai proposto: puoi ritirare solo quelle dei pasti ancora da decidere, e resta scritto che le avevi proposte/)).toBeInTheDocument();
+  });
+
   it("a house one is not in is a page that does not exist", async () => {
     renderAt(`/casa/${GONE}`);
     expect(await screen.findByRole("heading", { level: 1, name: "Pagina non trovata" }, { timeout: 3000 })).toBeInTheDocument();

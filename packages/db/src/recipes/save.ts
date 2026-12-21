@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { RecipeInputParsed } from "@boh/contracts";
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { canLearnPrivateAlias, normalizeIngredientName } from "@boh/domain";
+import { and, eq, or, sql } from "drizzle-orm";
 import type { Tx } from "../client.ts";
 import { loadEffectiveIngredients } from "../ingredients.ts";
 import * as s from "../schema.ts";
@@ -84,10 +85,28 @@ export async function saveRecipeVersion(tx: Tx, args: SaveVersionArgs): Promise<
     .returning({ id: s.recipeVersions.id });
   const versionId = version!.id;
 
+  const learnedAliases: Array<{ aliasNormalized: string; ingredientId: string }> = [];
+  const learnedSeen = new Set<string>();
   await tx.insert(s.recipeIngredients).values(
     input.ingredients.map((l, position) => {
       const r = resolutions[position]!;
-      const choice = l.ingredientId !== null ? (chosen.get(l.ingredientId)?.id ?? null) : null;
+      const picked = l.ingredientId !== null ? (chosen.get(l.ingredientId) ?? null) : null;
+      const choice = picked?.id ?? null;
+      // An explicit choice becomes a private alias for the person, except after an allergen
+      // warning or when the catalogue already matched it on its own (alimenti.md §3.4, §6.5, §6.7).
+      if (args.principalId && picked && !(r.status === "inferred" && r.ingredient?.id === picked.id)) {
+        const aliasNormalized = normalizeIngredientName(l.name);
+        const dedupeKey = `${aliasNormalized}\0${picked.id}`;
+        if (
+          aliasNormalized.length >= 2 &&
+          aliasNormalized.length <= 80 &&
+          !learnedSeen.has(dedupeKey) &&
+          canLearnPrivateAlias(`${l.name} ${l.rawText}`, picked)
+        ) {
+          learnedSeen.add(dedupeKey);
+          learnedAliases.push({ aliasNormalized, ingredientId: picked.id });
+        }
+      }
       return {
         recipeVersionId: versionId,
         position,
@@ -111,6 +130,24 @@ export async function saveRecipeVersion(tx: Tx, args: SaveVersionArgs): Promise<
       };
     }),
   );
+
+  if (args.principalId && learnedAliases.length > 0) {
+    await tx
+      .insert(s.ingredientAliases)
+      .values(
+        learnedAliases.map((a) => ({
+          aliasNormalized: a.aliasNormalized,
+          locale: "it",
+          ingredientId: a.ingredientId,
+          scope: "private" as const,
+          ownerPrincipalId: args.principalId,
+          status: "approved" as const,
+          kind: null,
+          source: "utente" as const,
+        })),
+      )
+      .onConflictDoNothing();
+  }
 
   if (input.steps.length) {
     await tx.insert(s.recipeSteps).values(

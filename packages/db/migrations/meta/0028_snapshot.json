@@ -1,5 +1,5 @@
 {
-  "id": "4b083213-43c2-4ff9-9969-b97bd50197c7",
+  "id": "bc8075eb-d4af-49d5-b60e-341a0608333c",
   "prevId": "14ad5cb1-aded-4237-9f5e-199ea6ce330d",
   "version": "7",
   "dialect": "postgresql",
@@ -2331,22 +2331,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "inventory_events_operation_idx": {
-          "name": "inventory_events_operation_idx",
-          "columns": [
-            {
-              "expression": "operation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last",
-              "opclass": "text_pattern_ops"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -2706,30 +2690,6 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
-        },
-        "meal_id": {
-          "name": "meal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "meal_version": {
-          "name": "meal_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "meal_servings": {
-          "name": "meal_servings",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "by_hand": {
-          "name": "by_hand",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -2750,21 +2710,6 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "list_recipe_selections_meal_idx": {
-          "name": "list_recipe_selections_meal_idx",
-          "columns": [
-            {
-              "expression": "meal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2803,19 +2748,6 @@
           "tableTo": "recipe_versions",
           "columnsFrom": [
             "recipe_version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "list_recipe_selections_meal_id_meals_id_fk": {
-          "name": "list_recipe_selections_meal_id_meals_id_fk",
-          "tableFrom": "list_recipe_selections",
-          "tableTo": "meals",
-          "columnsFrom": [
-            "meal_id"
           ],
           "columnsTo": [
             "id"
@@ -2946,7 +2878,13 @@
           "name": "house_member_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "principal_id": {
+          "name": "principal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "seen_at": {
           "name": "seen_at",
@@ -2956,6 +2894,48 @@
         }
       },
       "indexes": {
+        "meal_comment_reads_member_uq": {
+          "name": "meal_comment_reads_member_uq",
+          "columns": [
+            {
+              "expression": "meal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "house_member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "meal_comment_reads_principal_uq": {
+          "name": "meal_comment_reads_principal_uq",
+          "columns": [
+            {
+              "expression": "meal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "principal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "meal_comment_reads_member_idx": {
           "name": "meal_comment_reads_member_idx",
           "columns": [
@@ -2998,20 +2978,30 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "meal_comment_reads_principal_id_principals_id_fk": {
+          "name": "meal_comment_reads_principal_id_principals_id_fk",
+          "tableFrom": "meal_comment_reads",
+          "tableTo": "principals",
+          "columnsFrom": [
+            "principal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {
-        "meal_comment_reads_meal_id_house_member_id_pk": {
-          "name": "meal_comment_reads_meal_id_house_member_id_pk",
-          "columns": [
-            "meal_id",
-            "house_member_id"
-          ]
-        }
-      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "meal_comment_reads_reader": {
+          "name": "meal_comment_reads_reader",
+          "value": "num_nonnulls(\"meal_comment_reads\".\"house_member_id\", \"meal_comment_reads\".\"principal_id\") = 1"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.meal_comments": {
@@ -3033,6 +3023,12 @@
         },
         "author_member_id": {
           "name": "author_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "author_principal_id": {
+          "name": "author_principal_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -3138,6 +3134,21 @@
           "method": "btree",
           "with": {}
         },
+        "meal_comments_principal_idx": {
+          "name": "meal_comments_principal_idx",
+          "columns": [
+            {
+              "expression": "author_principal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "meal_comments_actor_idx": {
           "name": "meal_comments_actor_idx",
           "columns": [
@@ -3226,6 +3237,19 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
+        "meal_comments_author_principal_id_principals_id_fk": {
+          "name": "meal_comments_author_principal_id_principals_id_fk",
+          "tableFrom": "meal_comments",
+          "tableTo": "principals",
+          "columnsFrom": [
+            "author_principal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
         "meal_comments_actor_member_id_house_members_id_fk": {
           "name": "meal_comments_actor_member_id_house_members_id_fk",
           "tableFrom": "meal_comments",
@@ -3259,11 +3283,11 @@
       "checkConstraints": {
         "meal_comments_text_shape": {
           "name": "meal_comments_text_shape",
-          "value": "\"meal_comments\".\"kind\" <> 'text' or (\"meal_comments\".\"author_member_id\" is not null and \"meal_comments\".\"actor_member_id\" is null and (\"meal_comments\".\"body\" is not null or \"meal_comments\".\"removed_at\" is not null))"
+          "value": "\"meal_comments\".\"kind\" <> 'text' or (num_nonnulls(\"meal_comments\".\"author_member_id\", \"meal_comments\".\"author_principal_id\") = 1 and \"meal_comments\".\"actor_member_id\" is null and (\"meal_comments\".\"body\" is not null or \"meal_comments\".\"removed_at\" is not null))"
         },
         "meal_comments_system_shape": {
           "name": "meal_comments_system_shape",
-          "value": "\"meal_comments\".\"kind\" = 'text' or (\"meal_comments\".\"author_member_id\" is null and \"meal_comments\".\"body\" is null)"
+          "value": "\"meal_comments\".\"kind\" = 'text' or (\"meal_comments\".\"author_member_id\" is null and \"meal_comments\".\"author_principal_id\" is null and \"meal_comments\".\"body\" is null)"
         },
         "meal_comments_body_len": {
           "name": "meal_comments_body_len",
@@ -8872,33 +8896,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "calendar_id": {
-          "name": "calendar_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "plan_days": {
-          "name": "plan_days",
-          "type": "date[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::date[]"
-        },
-        "excluded_meal_ids": {
-          "name": "excluded_meal_ids",
-          "type": "uuid[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::uuid[]"
-        },
-        "free_entries": {
-          "name": "free_entries",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
         "version": {
           "name": "version",
           "type": "integer",
@@ -8922,21 +8919,6 @@
         }
       },
       "indexes": {
-        "shopping_lists_calendar_idx": {
-          "name": "shopping_lists_calendar_idx",
-          "columns": [
-            {
-              "expression": "calendar_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "shopping_lists_owner_updated_idx": {
           "name": "shopping_lists_owner_updated_idx",
           "columns": [
@@ -9087,29 +9069,12 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "shopping_lists_calendar_id_calendars_id_fk": {
-          "name": "shopping_lists_calendar_id_calendars_id_fk",
-          "tableFrom": "shopping_lists",
-          "tableTo": "calendars",
-          "columnsFrom": [
-            "calendar_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "shopping_lists_plan_days_max": {
-          "name": "shopping_lists_plan_days_max",
-          "value": "cardinality(\"shopping_lists\".\"plan_days\") <= 28"
-        },
         "shopping_lists_name_len": {
           "name": "shopping_lists_name_len",
           "value": "char_length(\"shopping_lists\".\"name\") between 1 and 160"

@@ -1,5 +1,7 @@
+import { randomUUID } from "node:crypto";
 import {
   CATEGORY_REQUIRED_MESSAGE,
+  CatalogLimits,
   CreateRecipeRequest,
   type DuplicateRecipeDetails,
   IngredientResolveRequest,
@@ -7,8 +9,10 @@ import {
   LineReviewDecision,
   NewRecipeVersion,
   type OwnRecipeVisibility,
+  ProposeIngredientRequest,
   RecipeInput,
   RecipeLimits,
+  RecipeLineCorrectionRequest,
   RecipeListQuery,
   RecipeVisibilityUpdate,
   type Attribute,
@@ -22,9 +26,9 @@ import {
   type SourcePermissions,
   type Step,
 } from "@boh/contracts";
-import { recipeTitleKey } from "@boh/domain";
+import { canLearnPrivateAlias, normalizeIngredientName, recipeTitleKey } from "@boh/domain";
 import { effectiveIngredients, loadEffectiveIngredients, publicRecipeSql, recipeReadableBy, recipeVisibleTo, resolveIngredientNames, saveRecipeVersion, schema as s, slugify, suggestIngredients, type Database, type Tx } from "@boh/db";
-import { and, asc, desc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { dietaryChecks, dietaryConstraintsOf } from "../dietary/service.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
@@ -622,7 +626,7 @@ export const recipeRoutes = new Hono<AppEnv>()
     const own = await requireOwnRecipe(db, id, session.principalId);
     const t = s.recipeIngredients;
     const [line] = await db
-      .select({ id: t.id, ingredientId: t.ingredientId, status: t.resolutionStatus, candidates: t.reviewCandidateIds })
+      .select({ id: t.id, name: t.name, rawText: t.rawText, ingredientId: t.ingredientId, status: t.resolutionStatus, candidates: t.reviewCandidateIds })
       .from(t)
       .innerJoin(s.recipes, eq(s.recipes.currentVersionId, t.recipeVersionId))
       .where(and(eq(s.recipes.id, id), eq(t.id, lineId)));
@@ -638,28 +642,138 @@ export const recipeRoutes = new Hono<AppEnv>()
     // Read as the recipe may use it: a public recipe only public approved ones (§3.4), as the GET shows them.
     const usable = await loadEffectiveIngredients(db, [...line.candidates, ...(line.ingredientId ? [line.ingredientId] : [])], reviewContext(own.visibility, session.principalId));
     let chosen: string | null;
+    let chosenEffective = null as Awaited<ReturnType<typeof loadEffectiveIngredients>> extends Map<string, infer V> ? V | null : never;
     if (body.ingredientId !== null) {
       const hit = line.candidates.map((cid) => usable.get(cid)).find((e) => e?.id === body.ingredientId);
       if (!hit) {
         throw new AppError(422, "VALIDATION_FAILED", "Scegli uno degli ingredienti proposti.", { fieldErrors: { ingredientId: ["Non è tra quelli proposti."] } });
       }
       chosen = hit.id;
+      chosenEffective = hit;
     } else {
       // Keeping: the ingredient as it reads now. One the recipe can no longer use (someone's private
       // one on a public recipe, a broken redirect) is not kept: the line becomes unrecognised.
-      chosen = line.ingredientId ? (usable.get(line.ingredientId)?.id ?? null) : null;
+      chosenEffective = line.ingredientId ? (usable.get(line.ingredientId) ?? null) : null;
+      chosen = chosenEffective?.id ?? null;
     }
-    const updated = await db
-      .update(t)
-      .set(
-        chosen
-          ? { ingredientId: chosen, resolutionStatus: "confirmed", matchMethod: "person", reviewCandidateIds: null, reviewMarkedAt: null }
-          : { ingredientId: null, resolutionStatus: "unresolved", matchMethod: null, reviewCandidateIds: null, reviewMarkedAt: null },
-      )
-      .where(and(eq(t.id, line.id), isNotNull(t.reviewMarkedAt)))
-      .returning({ id: t.id });
+    const updated = await db.transaction(async (tx) => {
+      const rows = await tx
+        .update(t)
+        .set(
+          chosen
+            ? { ingredientId: chosen, resolutionStatus: "confirmed", matchMethod: "person", reviewCandidateIds: null, reviewMarkedAt: null }
+            : { ingredientId: null, resolutionStatus: "unresolved", matchMethod: null, reviewCandidateIds: null, reviewMarkedAt: null },
+        )
+        .where(and(eq(t.id, line.id), isNotNull(t.reviewMarkedAt)))
+        .returning({ id: t.id });
+      if (rows.length > 0 && body.ingredientId !== null && chosenEffective) {
+        const aliasNormalized = normalizeIngredientName(line.name);
+        if (aliasNormalized.length >= 2 && aliasNormalized.length <= 80 && canLearnPrivateAlias(`${line.name} ${line.rawText}`, chosenEffective)) {
+          await tx
+            .insert(s.ingredientAliases)
+            .values({
+              aliasNormalized,
+              locale: "it",
+              ingredientId: chosenEffective.id,
+              scope: "private",
+              ownerPrincipalId: session.principalId,
+              status: "approved",
+              kind: null,
+              source: "utente",
+            })
+            .onConflictDoNothing();
+        }
+      }
+      return rows;
+    });
     if (updated.length === 0) throw new AppError(409, "VERSION_CONFLICT", "Questa riga non è più da rivedere. Ricarica la ricetta.", { retryable: true });
     return c.json((await loadDetail(db, id, session.principalId))!);
+  })
+  /**
+   * Personal correction on someone else's public recipe (alimenti.md §3.4, decision 13):
+   * counts only in this person's costs and lists, never touches the recipe, and enters the
+   * operator's queue as a proposal (`reviewStatus = 'pending'`).
+   */
+  .put("/recipes/:id/lines/:lineId/correction", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const lineId = uuidParam(c, "lineId");
+    const body = await jsonBody(c, RecipeLineCorrectionRequest);
+    const { db } = c.get("deps");
+    const [row] = await db
+      .select({
+        recipeId: s.recipes.id,
+        owner: s.recipes.ownerPrincipalId,
+        visibility: s.recipes.visibility,
+        status: s.recipes.status,
+        lineId: s.recipeIngredients.id,
+        currentIngredientId: s.recipeIngredients.ingredientId,
+      })
+      .from(s.recipes)
+      .innerJoin(s.recipeIngredients, eq(s.recipeIngredients.recipeVersionId, s.recipes.currentVersionId))
+      .where(and(eq(s.recipes.id, id), eq(s.recipeIngredients.id, lineId), recipeReadableBy(session.principalId)));
+    if (!row) throw notFound();
+    if (!isPublicVisibility(row.visibility) || row.status !== "ready" || row.owner === session.principalId) {
+      throw new AppError(
+        422,
+        "VALIDATION_FAILED",
+        "Le correzioni personali richiedono una ricetta pubblica pronta di un’altra persona.",
+      );
+    }
+    const eff = await loadEffectiveIngredients(
+      db,
+      row.currentIngredientId ? [body.ingredientId, row.currentIngredientId] : [body.ingredientId],
+      null,
+    );
+    const target = eff.get(body.ingredientId);
+    if (!target) {
+      throw new AppError(422, "VALIDATION_FAILED", "Scegli un ingrediente pubblico del catalogo.", {
+        fieldErrors: { ingredientId: ["Ingrediente non trovato nel catalogo pubblico."] },
+      });
+    }
+    const currentEffective = row.currentIngredientId ? (eff.get(row.currentIngredientId) ?? null) : null;
+    if (currentEffective && currentEffective.id === target.id) {
+      throw new AppError(422, "VALIDATION_FAILED", "Questa riga è già abbinata a questo ingrediente.", {
+        fieldErrors: { ingredientId: ["Corrisponde già all'ingrediente attuale della riga."] },
+      });
+    }
+    const [saved] = await db
+      .insert(s.recipeIngredientCorrections)
+      .values({
+        principalId: session.principalId,
+        recipeIngredientId: row.lineId,
+        ingredientId: target.id,
+        reviewStatus: "pending",
+      })
+      .onConflictDoUpdate({
+        target: [s.recipeIngredientCorrections.principalId, s.recipeIngredientCorrections.recipeIngredientId],
+        set: { ingredientId: target.id, reviewStatus: "pending", updatedAt: sql`now()` },
+      })
+      .returning();
+    return c.json({
+      id: saved!.id,
+      recipeId: row.recipeId,
+      lineId: row.lineId,
+      ingredient: { id: target.id, name: target.canonicalName },
+      reviewStatus: saved!.reviewStatus,
+      updatedAt: saved!.updatedAt.toISOString(),
+    });
+  })
+  .delete("/recipes/:id/lines/:lineId/correction", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const lineId = uuidParam(c, "lineId");
+    const { db } = c.get("deps");
+    const [row] = await db
+      .select({ lineId: s.recipeIngredients.id })
+      .from(s.recipes)
+      .innerJoin(s.recipeIngredients, eq(s.recipeIngredients.recipeVersionId, s.recipes.currentVersionId))
+      .where(and(eq(s.recipes.id, id), eq(s.recipeIngredients.id, lineId), recipeReadableBy(session.principalId)));
+    if (!row) throw notFound();
+    await db
+      .delete(s.recipeIngredientCorrections)
+      .where(and(eq(s.recipeIngredientCorrections.principalId, session.principalId), eq(s.recipeIngredientCorrections.recipeIngredientId, row.lineId)));
+    return c.body(null, 204);
   })
   .delete("/recipes/:id", async (c) => {
     const session = requireAccount(c);
@@ -716,4 +830,65 @@ export const recipeRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, IngredientResolveRequest);
     const items = await resolveIngredientNames(c.get("deps").db, body.names, accountIdOf(c));
     return c.json({ items });
+  })
+  /**
+   * Propose a new ingredient (alimenti.md §3.4, decision 3): born private and pending.
+   * Usable immediately in the proposer's private recipes; becomes public only when the
+   * operator approves it. Keys live under `priv-<uuid>`, outside the seed's namespace.
+   */
+  .post("/ingredients/proposals", async (c) => {
+    const session = requireAccount(c);
+    const body = await jsonBody(c, ProposeIngredientRequest);
+    const normalized = normalizeIngredientName(body.name);
+    if (normalized.length < 2) {
+      throw new AppError(422, "VALIDATION_FAILED", "Scrivi un nome valido per l'ingrediente.", {
+        fieldErrors: { name: ["Scrivi almeno 2 lettere."] },
+      });
+    }
+    const { db } = c.get("deps");
+    const created = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ingredients:${session.principalId}`}))`);
+      const existing = await tx
+        .select({ id: s.ingredients.id, canonicalName: s.ingredients.canonicalName })
+        .from(s.ingredients)
+        .where(and(eq(s.ingredients.ownerPrincipalId, session.principalId), ne(s.ingredients.status, "merged")));
+      if (existing.length >= CatalogLimits.privateIngredientsPerPrincipal) {
+        throw new AppError(
+          409,
+          "LIMIT_REACHED",
+          `Hai raggiunto il limite di ${CatalogLimits.privateIngredientsPerPrincipal} ingredienti personali proposti.`,
+        );
+      }
+      if (existing.some((e) => normalizeIngredientName(e.canonicalName) === normalized)) {
+        throw new AppError(409, "INGREDIENT_EXISTS", "Hai già proposto un ingrediente con questo nome.");
+      }
+      const [row] = await tx
+        .insert(s.ingredients)
+        .values({
+          key: `priv-${randomUUID()}`,
+          canonicalName: body.name,
+          pluralName: body.pluralName,
+          baseDimension: body.baseDimension,
+          department: body.department,
+          status: "pending",
+          ownerPrincipalId: session.principalId,
+          allergens: null,
+          mayContain: [],
+          acceptedByParent: false,
+        })
+        .returning();
+      return row!;
+    });
+    return c.json(
+      {
+        id: created.id,
+        name: created.canonicalName,
+        pluralName: created.pluralName,
+        baseDimension: created.baseDimension,
+        department: created.department,
+        status: "pending" as const,
+        createdAt: created.createdAt.toISOString(),
+      },
+      201,
+    );
   });

@@ -11,6 +11,7 @@ import { metaRoutes } from "./routes/catalog-meta.ts";
 import { calendarRoutes } from "./routes/calendars.ts";
 import { weekShoppingRoutes } from "./routes/week-shopping.ts";
 import { mealCommentRoutes } from "./routes/meal-comments.ts";
+import { mealOptionRoutes } from "./routes/meal-options.ts";
 import { cookingRoutes } from "./routes/cooking.ts";
 import { dietaryRoutes } from "./routes/dietary.ts";
 import { wheelRoutes } from "./routes/wheel.ts";
@@ -20,6 +21,7 @@ import { ingestRoutes } from "./routes/ingest.ts";
 import { transcriptRoutes } from "./routes/transcripts.ts";
 import { HttpTranscriberClient } from "./import/transcriber-client.ts";
 import { listRoutes } from "./routes/lists.ts";
+import { operatorCatalogRoutes } from "./routes/operator-catalog.ts";
 import { pantryRoutes } from "./routes/pantries.ts";
 import { stapleRoutes } from "./routes/staples.ts";
 import { placeRoutes } from "./routes/places.ts";
@@ -129,6 +131,8 @@ export function createApp(input: Deps) {
   api.route("/", calendarRoutes);
   api.route("/", weekShoppingRoutes);
   api.route("/", mealCommentRoutes);
+  api.route("/", mealOptionRoutes);
+  api.route("/", operatorCatalogRoutes);
   // A mounted sub-app's notFound is ignored by the parent, so unknown API paths get an explicit catch-all.
   api.all("*", (c) => c.json(errorBody(c, new AppError(404, "NOT_FOUND", "Questa risorsa non esiste.")), 404));
   app.route("/api/v1", api);

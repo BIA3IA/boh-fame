@@ -1,6 +1,6 @@
 import type { CalendarDays, CalendarSummary, Meal, MealComment, MealCommentList } from "@boh/contracts";
 import { addDays, daysFrom, mondayOf, zonedDate } from "@boh/domain";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
@@ -55,7 +55,10 @@ const meal = (over: Partial<Meal> = {}): Meal => ({
   createdBy: { name: "Bianca", inHouse: true },
   table: null,
   warning: null,
-  comments: { count: 2, unread: 2, open: true },
+  vote: null,
+  decided: null,
+  discardedCount: 0,
+  comments: { count: 2, unread: 2, unreadWritten: 2, open: true },
   readOnly: false,
   houseId: HOUSE,
   houseName: "Casa Milano",
@@ -69,10 +72,11 @@ const comment = (id: string, over: Partial<MealComment> = {}): MealComment => ({
   id,
   mealId: MEAL,
   kind: "text",
-  author: { name: "Giulia", inHouse: true },
+  author: { name: "Giulia", me: false, inHouse: true },
   body: "Compro io il guanciale",
   moved: null,
   previousTitle: null,
+  vote: null,
   removed: null,
   edited: false,
   createdAt: new Date().toISOString(),
@@ -102,7 +106,7 @@ function daysFor(calendar: CalendarSummary, url: string, meals: Meal[], unread: 
 
 type Handler = Parameters<typeof stubApi>[0][string];
 
-function render({ meals = [meal()], list, unread = { total: 2, first: { mealId: MEAL, date: today } }, handlers = {}, week }: { meals?: Meal[]; list: () => MealCommentList; unread?: CalendarDays["unreadComments"]; handlers?: Record<string, Handler>; week?: string }) {
+function render({ meals = [meal()], list, unread = { total: 2, written: 2, first: { mealId: MEAL, date: today } }, handlers = {}, week, personal = false }: { meals?: Meal[]; list: () => MealCommentList; unread?: CalendarDays["unreadComments"]; handlers?: Record<string, Handler>; week?: string; personal?: boolean }) {
   const fetchMock = stubApi({
     "GET /meta": () => json(meta),
     "GET /me": () => json(me),
@@ -115,7 +119,7 @@ function render({ meals = [meal()], list, unread = { total: 2, first: { mealId: 
     [`PUT /meals/${MEAL}/comments/read`]: () => json({ ok: true }),
     ...handlers,
   });
-  const { router } = renderRoutes(routes, `/calendario?casa=${HOUSE}${week ? `&settimana=${week}` : ""}`);
+  const { router } = renderRoutes(routes, personal ? "/calendario" : `/calendario?casa=${HOUSE}${week ? `&settimana=${week}` : ""}`);
   return Object.assign(fetchMock, { router });
 }
 
@@ -131,6 +135,28 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
+  it("personal panel signs Tu, marks read and never offers Togli or new markers", async () => {
+    const user = userEvent.setup();
+    const personal = meal({ calendarId: MINE, houseId: null, houseName: null, createdBy: null, comments: { count: 1, unread: 0, unreadWritten: 0, open: true } });
+    const mock = render({
+      personal: true,
+      list: () => ({ items: [comment(C1, { author: { name: "Tu", me: true, inHouse: null }, unread: false, canEdit: true, canDelete: true, canRemove: false })], count: 1, open: true, full: false }),
+      handlers: { [`GET /calendars/${MINE}/days`]: (_init, url) => json(daysFor(calendars[0]!, url, [personal], null)) },
+    });
+    await user.click(await screen.findByRole("button", { name: "Amatriciana, non nella spesa, 1 commento" }, LAZY));
+    const list = await screen.findByRole("list", { name: "Commenti" });
+    expect(within(list).getByText("Tu", { exact: true })).toBeInTheDocument();
+    expect(within(list).queryByRole("button", { name: "Togli" })).toBeNull();
+    expect(screen.queryByText("Nuovi da qui")).toBeNull();
+    // «A tavola» isn't in the panel of a personal meal: no hint sends there.
+    expect(screen.queryByText(/mettili in «A tavola»/)).toBeNull();
+    const weeks = callsTo(mock, "GET", `/calendars/${MINE}/days`).length;
+    await waitFor(() => expect(callsTo(mock, "PUT", `/meals/${MEAL}/comments/read`)).toHaveLength(1));
+    // No counter to bring down, so the mark reloads nothing.
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(callsTo(mock, "GET", `/calendars/${MINE}/days`)).toHaveLength(weeks);
+  });
+
   it("reading comments clears the Casa badge before its cached summary expires", async () => {
     let unread = 2;
     const user = userEvent.setup();
@@ -145,7 +171,17 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     await waitFor(() => expect(unread).toBe(0));
     await act(() => mock.router.navigate("/casa"));
     await screen.findByRole("list", { name: "Le tue case" }, LAZY);
-    expect(screen.queryByText("Commenti nuovi nel calendario")).toBeNull();
+    expect(screen.queryByText("Novità nel calendario")).toBeNull();
+  });
+
+  it("says «novità» when some of the new ones are lines of the system, on the row, on top and in the other weeks", async () => {
+    render({ meals: [meal({ comments: { count: 0, unread: 3, unreadWritten: 0, open: true } })], unread: { total: 3, written: 0, first: { mealId: MEAL, date: today } }, list: () => ({ items: [], count: 0, open: true, full: false }) });
+    expect(await screen.findByRole("button", { name: "Amatriciana, non nella spesa, 3 novità" }, LAZY)).toHaveTextContent("3 novità");
+    expect(screen.getByText("3 novità questa settimana")).toBeInTheDocument();
+    expect(screen.queryByText(/comment[oi] nuov[oi]/)).toBeNull();
+    cleanup();
+    render({ meals: [], unread: { total: 2, written: 1, first: { mealId: MEAL, date: addDays(today, 14) } }, list: () => ({ items: [], count: 0, open: true, full: false }) });
+    expect(await screen.findByText("2 novità in un'altra settimana", undefined, LAZY)).toBeInTheDocument();
   });
 
   it("shows the count and «2 nuovi» on the row and on top; «Vedi» opens the meal and marks them read", async () => {
@@ -172,12 +208,12 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     const user = userEvent.setup();
     let items: MealComment[] = [];
     const fetchMock = render({
-      meals: [meal({ comments: { count: 0, unread: 0, open: true } })],
-      unread: { total: 0, first: null },
+      meals: [meal({ comments: { count: 0, unread: 0, unreadWritten: 0, open: true } })],
+      unread: { total: 0, written: 0, first: null },
       list: () => ({ items, count: items.length, open: true, full: false }),
       handlers: {
         [`POST /meals/${MEAL}/comments`]: (init) => {
-          const c = comment(C3, { author: { name: "Bianca", inHouse: true }, body: JSON.parse(String(init?.body)).body, unread: false, canEdit: true, canDelete: true, canRemove: false });
+          const c = comment(C3, { author: { name: "Bianca", me: false, inHouse: true }, body: JSON.parse(String(init?.body)).body, unread: false, canEdit: true, canDelete: true, canRemove: false });
           items = [c];
           return json(c, 201);
         },
@@ -208,10 +244,10 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
 
   it("deletes one's own with «Annulla» in its place, and edits with «modificato»", async () => {
     const user = userEvent.setup();
-    let items = [comment(C1, { author: { name: "Bianca", inHouse: true }, unread: false, canEdit: true, canDelete: true, canRemove: false }), comment(C2, { unread: false })];
+    let items = [comment(C1, { author: { name: "Bianca", me: false, inHouse: true }, unread: false, canEdit: true, canDelete: true, canRemove: false }), comment(C2, { unread: false })];
     const fetchMock = render({
-      meals: [meal({ comments: { count: 2, unread: 0, open: true } })],
-      unread: { total: 0, first: null },
+      meals: [meal({ comments: { count: 2, unread: 0, unreadWritten: 0, open: true } })],
+      unread: { total: 0, written: 0, first: null },
       list: () => ({ items, count: items.length, open: true, full: false }),
       handlers: {
         [`DELETE /meal-comments/${C1}`]: () => {
@@ -256,8 +292,8 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     const user = userEvent.setup();
     let items = [comment(C2, { unread: false })];
     const fetchMock = render({
-      meals: [meal({ comments: { count: 1, unread: 0, open: true } })],
-      unread: { total: 0, first: null },
+      meals: [meal({ comments: { count: 1, unread: 0, unreadWritten: 0, open: true } })],
+      unread: { total: 0, written: 0, first: null },
       list: () => ({ items, count: items.filter((c) => !c.removed).length, open: true, full: false }),
       handlers: {
         [`DELETE /meal-comments/${C2}`]: () => {
@@ -280,9 +316,9 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
   it("closes the field a week after the meal, and when the meal has 50", async () => {
     const user = userEvent.setup();
     render({
-      meals: [meal({ date: addDays(today, -8), comments: { count: 1, unread: 0, open: false } })],
+      meals: [meal({ date: addDays(today, -8), comments: { count: 1, unread: 0, unreadWritten: 0, open: false } })],
       week: addDays(today, -8),
-      unread: { total: 0, first: null },
+      unread: { total: 0, written: 0, first: null },
       list: () => ({ items: [comment(C1, { unread: false })], count: 1, open: false, full: false }),
     });
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
@@ -294,8 +330,8 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
   it("says when the meal already has 50 comments, and a refused comment keeps its text", async () => {
     const user = userEvent.setup();
     render({
-      meals: [meal({ comments: { count: 0, unread: 0, open: true } })],
-      unread: { total: 0, first: null },
+      meals: [meal({ comments: { count: 0, unread: 0, unreadWritten: 0, open: true } })],
+      unread: { total: 0, written: 0, first: null },
       list: () => ({ items: [], count: 0, open: true, full: false }),
       handlers: { [`POST /meals/${MEAL}/comments`]: () => apiError(429, "RATE_LIMITED", "Troppe richieste in poco tempo. Riprova tra 5 minuti.") },
     });
@@ -311,8 +347,8 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
   it("asks before deleting a meal with comments: they go with it", async () => {
     const user = userEvent.setup();
     const fetchMock = render({
-      meals: [meal({ comments: { count: 3, unread: 0, open: true } })],
-      unread: { total: 0, first: null },
+      meals: [meal({ comments: { count: 3, unread: 0, unreadWritten: 0, open: true } })],
+      unread: { total: 0, written: 0, first: null },
       list: () => ({ items: [], count: 3, open: true, full: false }),
       handlers: { [`DELETE /meals/${MEAL}`]: () => new Response(null, { status: 204 }) },
     });
@@ -328,7 +364,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
   it("asks for the comments again when the meal opens again, not the copy of a minute ago", async () => {
     const user = userEvent.setup();
     let items = [comment(C1, { unread: false })];
-    render({ meals: [meal({ comments: { count: 1, unread: 0, open: true } })], unread: { total: 0, first: null }, list: () => ({ items, count: items.length, open: true, full: false }) });
+    render({ meals: [meal({ comments: { count: 1, unread: 0, unreadWritten: 0, open: true } })], unread: { total: 0, written: 0, first: null }, list: () => ({ items, count: items.length, open: true, full: false }) });
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     let panel = await screen.findByRole("dialog", { name: /^Cena,/ });
     expect(await within(panel).findByText("Compro io il guanciale")).toBeInTheDocument();
@@ -344,7 +380,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
   });
 
   it("points to another week when the new comments are there", async () => {
-    render({ meals: [], unread: { total: 1, first: { mealId: MEAL, date: addDays(monday, 7) } }, list: () => ({ items: [], count: 0, open: true, full: false }) });
+    render({ meals: [], unread: { total: 1, written: 1, first: { mealId: MEAL, date: addDays(monday, 7) } }, list: () => ({ items: [], count: 0, open: true, full: false }) });
     expect(await screen.findByText("1 commento nuovo in un'altra settimana", undefined, LAZY)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Vedi" })).toBeInTheDocument();
   });
@@ -360,7 +396,7 @@ describe("the words of the comments", () => {
   });
 
   it("says what changed in the meal, with who did it", () => {
-    const base = comment(C1, { kind: "moved", body: null, author: { name: "Giulia", inHouse: true } });
+    const base = comment(C1, { kind: "moved", body: null, author: { name: "Giulia", me: false, inHouse: true } });
     const place = (date: string, slot: "lunch" | "dinner") => ({ date, slot });
     expect(systemLine({ ...base, moved: { from: place("2026-12-24", "dinner"), to: place("2026-12-25", "dinner"), tableReset: false } })).toBe(
       "Giulia ha spostato il pasto da giovedì 24 a venerdì 25.",
@@ -369,10 +405,13 @@ describe("the words of the comments", () => {
     expect(systemLine({ ...base, moved: { from: place("2026-12-23", "dinner"), to: place("2026-12-24", "lunch"), tableReset: true } })).toBe(
       "Giulia ha spostato il pasto da cena di mercoledì 23 a pranzo di giovedì 24. A tavola tornano tutti.",
     );
-    expect(systemLine({ ...base, kind: "recipe_changed", author: { name: "Bianca", inHouse: false }, previousTitle: "Carbonara" })).toBe(
+    const you = { name: "Tu", me: true, inHouse: null };
+    expect(systemLine({ ...base, author: you, moved: { from: place("2026-12-24", "dinner"), to: place("2026-12-24", "lunch"), tableReset: false } })).toBe("Tu hai spostato il pasto da cena a pranzo.");
+    expect(systemLine({ ...base, kind: "recipe_changed", author: you, previousTitle: "Carbonara" })).toBe("Tu hai cambiato la ricetta: prima era Carbonara.");
+    expect(systemLine({ ...base, kind: "recipe_changed", author: { name: "Bianca", me: false, inHouse: false }, previousTitle: "Carbonara" })).toBe(
       "Bianca (non è più in casa) ha cambiato la ricetta: prima era Carbonara.",
     );
-    expect(systemLine({ ...base, author: { name: null, inHouse: false }, moved: { from: place("2026-12-24", "dinner"), to: place("2026-12-25", "dinner"), tableReset: false } })).toBe(
+    expect(systemLine({ ...base, author: { name: null, me: false, inHouse: false }, moved: { from: place("2026-12-24", "dinner"), to: place("2026-12-25", "dinner"), tableReset: false } })).toBe(
       "Una persona che non è più in casa ha spostato il pasto da giovedì 24 a venerdì 25.",
     );
   });

@@ -1,4 +1,4 @@
-import type { CalendarDays, CalendarList, CalendarSuggestionsResponse, HouseRecipeShareList, Meal, MealComment, MealCommentList, MealSlot } from "@boh/contracts";
+import type { CalendarDays, CalendarList, CalendarSuggestionsResponse, HouseRecipeShareList, Meal, MealComment, MealCommentList, MealSlot, MealVoteEvent } from "@boh/contracts";
 import { ALWAYS_SHOWN_SLOTS, CALENDAR_LIMITS, MEAL_SLOTS } from "@boh/contracts";
 import { addDays, daysBetween, mondayOf, weekdayIndex, zonedDate } from "@boh/domain";
 import { queryOptions } from "@tanstack/react-query";
@@ -70,13 +70,13 @@ export const recipeSharesQuery = (houseId: string) =>
   });
 
 /** «Proposte per questo posto» (calendario.md §4.1, §4.2): three recipes for a day, place and draw. */
-export const suggestionsQuery = (calendarId: string, date: string, slot: MealSlot, draw: number, mealId?: string) =>
+export const suggestionsQuery = (calendarId: string, date: string, slot: MealSlot, draw: number, mealId?: string, seen: readonly string[] = []) =>
   queryOptions({
-    queryKey: calendarKeys.suggestions(calendarId, date, slot, mealId ?? null, draw),
+    queryKey: [...calendarKeys.suggestions(calendarId, date, slot, mealId ?? null, draw), ...seen],
     queryFn: ({ signal }) =>
       api<CalendarSuggestionsResponse>(`/calendars/${encodeURIComponent(calendarId)}/suggestions`, {
         method: "POST",
-        body: { date, slot, draw, ...(mealId ? { mealId } : {}) },
+        body: { date, slot, draw, ...(mealId ? { mealId } : {}), ...(seen.length ? { seen } : {}) },
         signal,
       }),
     placeholderData: (previous) => previous,
@@ -181,8 +181,13 @@ export function useWideScreen(query = "(min-width: 1024px)"): boolean {
   );
 }
 
-/** «1 nuovo», «2 nuovi». */
-export const newLabel = (n: number) => (n === 1 ? "1 nuovo" : `${n} nuovi`);
+/**
+ * What is new on a meal: «2 nuovi» next to the count of the comments, «2 novità» when some are
+ * lines of the system, which that count leaves out.
+ */
+export const newLabel = (c: { unread: number; unreadWritten: number }) => (c.unread !== c.unreadWritten ? `${c.unread} novità` : c.unread === 1 ? "1 nuovo" : `${c.unread} nuovi`);
+/** The same on top of the week: «3 commenti nuovi», «3 novità». */
+export const newsLabel = (total: number, written: number) => (total !== written ? `${total} novità` : total === 1 ? "1 commento nuovo" : `${total} commenti nuovi`);
 /** «1 commento», «3 commenti». */
 export const commentsLabel = (n: number) => (n === 1 ? "1 commento" : `${n} commenti`);
 
@@ -213,12 +218,33 @@ function placeOf(p: { date: string; slot: MealSlot }, other: { date: string; slo
  * persona che non è più in casa».
  */
 export function systemLine(c: MealComment): string {
-  const who = c.author ? authorLabel(c.author) : "una persona che non è più in casa";
+  const who = c.author?.inHouse === null ? "Tu" : c.author ? authorLabel({ ...c.author, inHouse: c.author.inHouse ?? false }) : "una persona che non è più in casa";
   const subject = who.charAt(0).toUpperCase() + who.slice(1);
   if (c.kind === "moved" && c.moved) {
     const { from, to, tableReset } = c.moved;
-    return `${subject} ha spostato il pasto da ${placeOf(from, to)} a ${placeOf(to, from)}.${tableReset ? " A tavola tornano tutti." : ""}`;
+    return `${subject}${c.author?.inHouse === null ? " hai" : " ha"} spostato il pasto da ${placeOf(from, to)} a ${placeOf(to, from)}.${tableReset ? " A tavola tornano tutti." : ""}`;
   }
-  if (c.kind === "recipe_changed") return c.previousTitle ? `${subject} ha cambiato la ricetta: prima era ${c.previousTitle}.` : `${subject} ha cambiato la ricetta.`;
-  return "Aggiornamento del pasto.";
+  if (c.kind === "recipe_changed") return c.previousTitle ? `${subject}${c.author?.inHouse === null ? " hai" : " ha"} cambiato la ricetta: prima era ${c.previousTitle}.` : `${subject}${c.author?.inHouse === null ? " hai" : " ha"} cambiato la ricetta.`;
+  return (c.vote && voteLine(subject, c.vote)) ?? "Aggiornamento del pasto.";
+}
+
+/** The lines of a meal to be decided (calendario-proposte.md §9.5). */
+function voteLine(subject: string, v: MealVoteEvent): string {
+  switch (v.kind) {
+    case "vote_opened":
+      return `${subject} ha proposto un'alternativa: ${v.title}.`;
+    case "meal_undecided":
+      return `${subject} ha messo il pasto da decidere.`;
+    case "option_added":
+      return `${subject} ha proposto: ${v.title}.`;
+    case "decided":
+      if (v.how === "wheel") return `Ha deciso la ruota: ${v.title}.`;
+      if (v.how === "deadline") return `Deciso alla scadenza: ${v.title}.`;
+      if (v.how === "deadline_wheel") return `Pari alla scadenza, ha deciso la ruota: ${v.title}.`;
+      return `${subject} ha scelto: ${v.title}.`;
+    case "vote_unresolved":
+      return "Scadenza passata senza una scelta: decidete voi.";
+    case "decision_undone":
+      return `${subject} ha annullato la scelta: il pasto è di nuovo da decidere.`;
+  }
 }

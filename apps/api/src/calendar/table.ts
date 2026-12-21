@@ -101,17 +101,22 @@ export interface TableInput {
   date: string;
   /** The recipe's current version when the meal is a recipe meal whose recipe is available here; null otherwise. */
   recipeVersionId: string | null;
+  /** The recipes of its open options, when the meal is to be decided: each gets its own warning. */
+  optionVersionIds?: readonly string[];
 }
 
 type MemberRow = HouseTableMember & { houseId: string; principalId: string; name: string; inHouse: boolean };
+
+/** `optionWarnings`: by recipe version, for the options of a meal to be decided. */
+export type LoadedTable = { table: MealTable; warning: MealWarning | null; optionWarnings: Map<string, MealWarning | null> };
 
 /**
  * The table and the warning of each house meal, as `principalId` sees them. Nobody's
  * allergies or foods leave this function: only «someone», with the two-person rule, the
  * reader's own detail and the reader's own guests (condivisione.md §7.1, §7.3).
  */
-export async function loadTables(db: Db, principalId: string, meals: readonly TableInput[]): Promise<Map<string, { table: MealTable; warning: MealWarning | null }>> {
-  const out = new Map<string, { table: MealTable; warning: MealWarning | null }>();
+export async function loadTables(db: Db, principalId: string, meals: readonly TableInput[]): Promise<Map<string, LoadedTable>> {
+  const out = new Map<string, LoadedTable>();
   const houseMeals = meals.filter((m) => m.houseId !== null);
   if (houseMeals.length === 0) return out;
   const houseIds = [...new Set(houseMeals.map((m) => m.houseId!))];
@@ -150,13 +155,10 @@ export async function loadTables(db: Db, principalId: string, meals: readonly Ta
     tables.set(m.id, { ...split, guests: guestsOf.get(m.id) ?? [] });
   }
 
-  // The warning: only recipe meals the reader can open, against everyone at the table.
-  const checked = houseMeals.filter((m) => m.recipeVersionId !== null);
-  const compat = await compatibilityData(
-    db,
-    checked.map((m) => m.recipeVersionId!),
-    principalId,
-  );
+  // The warning: only recipes the reader can open (the meal's, or its options'), against everyone at the table.
+  const versionsOf = (m: TableInput) => [...(m.recipeVersionId ? [m.recipeVersionId] : []), ...(m.optionVersionIds ?? [])];
+  const checked = houseMeals.filter((m) => versionsOf(m).length > 0);
+  const compat = await compatibilityData(db, [...new Set(checked.flatMap(versionsOf))], principalId);
   const profiles = new Map<string, DietaryProfileData | null>();
   for (const m of checked) {
     for (const p of tables.get(m.id)!.present) {
@@ -171,9 +173,9 @@ export async function loadTables(db: Db, principalId: string, meals: readonly Ta
       const mine = g.writtenByPrincipalId === principalId;
       return { id: g.id, name: g.name, mine, needs: mine ? readNeeds(g.needs) : null };
     });
-    let warning: MealWarning | null = null;
-    const recipe = m.recipeVersionId ? compat.get(m.recipeVersionId) : undefined;
-    if (recipe) {
+    const warningFor = (versionId: string | null): MealWarning | null => {
+      const recipe = versionId ? compat.get(versionId) : undefined;
+      if (!recipe) return null;
       const diners: Diner[] = [];
       for (const p of t.present) {
         const profile = profiles.get(p.principalId) ?? null;
@@ -186,11 +188,12 @@ export async function loadTables(db: Db, principalId: string, meals: readonly Ta
         const cannot = needs ? recipeCompatibility(recipe, needsConstraints(needs), { excludedNames: needs.avoidedIngredients }).status === "incompatible" : false;
         diners.push(g.writtenByPrincipalId === principalId ? { kind: "my_guest", id: g.id, cannotEat: cannot } : { kind: "hidden", cannotEat: cannot });
       }
-      warning = tableWarning(diners);
-    }
+      return tableWarning(diners);
+    };
     out.set(m.id, {
       table: { present: t.present.map(person), absent: t.absent.map(person), guests: tableGuests, size: t.present.length + t.guests.length },
-      warning,
+      warning: warningFor(m.recipeVersionId),
+      optionWarnings: new Map((m.optionVersionIds ?? []).map((v) => [v, warningFor(v)])),
     });
   }
   return out;

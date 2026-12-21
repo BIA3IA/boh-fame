@@ -201,8 +201,29 @@
     {
       "idx": 28,
       "version": "7",
-      "when": 1797890156582,
-      "tag": "0028_week-shopping",
+      "when": 1797888789103,
+      "tag": "0028_personal-comments",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797890573689,
+      "tag": "0029_alias-dismissals",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797891570140,
+      "tag": "0030_meal-options",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797894145546,
+      "tag": "0031_week-shopping",
       "breakpoints": true
     }
   ]

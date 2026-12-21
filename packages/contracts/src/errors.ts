@@ -69,8 +69,22 @@ export const ErrorCode = z.enum([
   "COMMENTS_CLOSED",
   /** 409: the meal already has six guests at the table; it can change, so not a 422. */
   "GUESTS_FULL",
+  // Catalogue operator queue and user proposals (docs/algoritmi/alimenti.md §3.4, §10 step 9a)
+  /** 409: the public alias already exists for this ingredient. */
+  "ALIAS_EXISTS",
+  /** 409: the caller already proposed a private ingredient with the same name. */
+  "INGREDIENT_EXISTS",
   /** 409: the meal is still to be decided (`undecided`) and cannot be changed in this way. */
   "MEAL_UNDECIDED",
+  // Meals to be decided (docs/algoritmi/calendario-proposte.md §10)
+  /** 409: six options are open already, or four of one's own in a house. */
+  "OPTIONS_FULL",
+  /** 409: the meal is already decided, or its day has passed; details carry the meal as it is now. */
+  "VOTE_CLOSED",
+  /** 409: the meal went back to be decided ten times. */
+  "ROUND_LIMIT",
+  /** 422: the option's recipe is gone or no longer shared, so it can't be chosen or proposed again. */
+  "RECIPE_UNAVAILABLE",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
