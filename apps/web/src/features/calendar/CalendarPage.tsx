@@ -217,7 +217,8 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   const weekTitle = useRef<HTMLHeadingElement>(null);
   const [focusTarget, setFocusTarget] = useState<"undo" | "swap" | "week" | null>(null);
 
-  const refresh = useCallback(() => qc.invalidateQueries({ queryKey: calendarKeys.daysOf(calendar.id) }), [qc, calendar.id]);
+  // House meals also appear in «Mie»: a table change can add or remove them there.
+  const refresh = useCallback(() => qc.invalidateQueries({ queryKey: calendarKeys.all }), [qc]);
 
   const data = days.data;
   const today = data?.today ?? todayInRome();
