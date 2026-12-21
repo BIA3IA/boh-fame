@@ -523,13 +523,15 @@
 }
 
 /* Fields as wide as what goes in them (design, «Campi larghi quanto il contenuto»). */
-.shortField {
+/* These two go next to `.field` and `.input` of forms.module.css and must win over them whichever
+   stylesheet the browser gets first: this file is a shared chunk, so the order is not fixed. */
+.shortField.shortField {
   flex: none;
   width: 100%;
   max-width: 24rem;
 }
 
-.textarea {
+textarea.textarea {
   min-height: 4.5rem;
   padding: var(--space-2) var(--space-3);
   resize: vertical;
@@ -715,7 +717,7 @@
 }
 
 /* A message is a few lines: a wide panel keeps its fields at 32rem at most (design, «Campi larghi quanto il contenuto»). */
-.commentField {
+.commentField.commentField {
   /* forms.module.css .field grows with flex-basis 220px: in this column it would be a height. */
   flex: none;
   width: 100%;

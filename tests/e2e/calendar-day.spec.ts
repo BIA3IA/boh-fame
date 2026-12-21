@@ -20,6 +20,12 @@ for (const width of [390, 1440]) {
     const meal = page.getByRole("article", { name: "pizza fuori" });
     await expect(meal).toBeVisible();
     await expect(meal.locator("img")).toHaveCount(0);
+    // The note keeps its three lines and its field is no taller than them (stylesheet order).
+    const note = meal.getByLabel("Nota", { exact: true });
+    const save = meal.getByRole("button", { name: "Salva", exact: true });
+    const [noteBox, saveBox] = [(await note.boundingBox())!, (await save.boundingBox())!];
+    expect(noteBox.height).toBeGreaterThanOrEqual(72);
+    expect(saveBox.y - (noteBox.y + noteBox.height)).toBeLessThan(40);
     await meal.getByLabel("Nota", { exact: true }).fill("prenotare alle 20");
     await meal.getByRole("button", { name: "Salva", exact: true }).click();
     await expect(meal.getByRole("status")).toHaveText("Salvato.");
