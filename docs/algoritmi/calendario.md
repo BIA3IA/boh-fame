@@ -140,10 +140,15 @@ condivisa» (`condivisione.md` §4), e la voce esce dalla spesa con quella riga 
 - Nel **calendario di casa** di default **seguono chi è a tavola**: membri presenti più ospiti. Se
   Giulia dice «Non ci sono», la cena passa da 3 a 2 persone. Chi cambia le persone a mano le
   stacca da «A tavola»; la voce lo dice («3 persone, a tavola siete in 2») e propone «Segui chi è a
-  tavola».
-- **Il numero è salvato nel pasto**, e il server lo aggiorna a ogni cambio di «A tavola» finché il
-  pasto è **aperto**: data da oggi in avanti, non cucinato, non saltato. Un pasto chiuso non cambia
-  più: chi entra o esce dalla casa dopo non riscrive le persone di una cena già mangiata (§6).
+  tavola». Una voce nuova senza numero segue la tavola; con un numero scelto a mano no. Se a tavola
+  non resta nessuno (tutti «Non ci sono», nessun ospite) le persone restano quelle di prima, e il
+  pasto dice «Nessuno a tavola»: una ricetta ha sempre le sue persone, e rimettere qualcuno a tavola
+  ridà il conto.
+- **Il numero è salvato nel pasto**, e il server lo aggiorna a ogni cambio della sua tavola («Non ci
+  sono», un ospite, uno spostamento), anche per un pasto passato ancora nei giorni in cui si scrive:
+  chi corregge la cena di ieri vuole il numero giusto. Chi entra o esce dalla casa, invece, cambia
+  solo i pasti **aperti** (data da oggi in avanti, non cucinati, non saltati): non riscrive le
+  persone di una cena già mangiata (§6).
 - Nel **personale** di default sono le persone che usi di solito (quelle del contesto della
   ricerca, spec §4.2), e si cambiano a mano. La pagina le manda; se una richiesta arriva senza, il
   server usa la resa della ricetta quando è in persone, altrimenti 2.
@@ -292,7 +297,8 @@ chi è a tavola», mai il perché. Bianca toglie la proposta di domenica pranzo 
 **Cosa va con una voce spostata.** La nota, i commenti e gli avanzi collegati vanno sempre con lei.
 Chi è a tavola è un fatto del giorno: se cambia **la data**, le assenze si azzerano (tutti tornano a
 tavola) e la pagina lo dice: «Spostata a giovedì: a tavola tornano tutti, controlla chi c'è». Gli
-ospiti restano, con la domanda «Marco e Sara vengono anche giovedì?» e «Toglili». Se cambia solo il
+ospiti restano, con la domanda «Marco e Sara vengono anche giovedì?» e «Toglili» («Togli l'ospite»
+se è uno). Se cambia solo il
 posto nello stesso giorno, la tavola resta com'era.
 
 **Un pasto cucinato** non si sposta e non cambia ricetta (409): prima si fa «Segna come non
@@ -325,7 +331,8 @@ in dispensa con «Aggiungi gli acquisti» (spesa §5.5, `frigo.md` §8.2).
 ## 6. A tavola e «Non ci sono»
 
 «A tavola» è deciso in `condivisione.md` §7.1: di default tutti i membri, e chiunque in casa può
-togliere qualcuno. Qui si aggiungono due cose.
+togliere qualcuno («Non c'è» accanto al nome degli altri, «C'è» per rimetterlo). Qui si aggiungono
+due cose.
 
 **«Non ci sono», con un tocco.** Su ogni pasto di casa, accanto al tuo nome, c'è «Non ci sono» (e
 poi «Ci sono»). Lo vedono tutti: «Giulia non c'è». È la risposta strutturata alla domanda più
@@ -342,10 +349,13 @@ tocca la versione del pasto, così non blocca chi intanto cambia la ricetta.
 **Chi entra e chi esce.** Chi entra in casa è a tavola nei pasti dal giorno in cui entra, come
 tutti; nei pasti di prima no. Chi esce non è a tavola nei pasti dal giorno dopo la sua uscita; in
 quelli di prima resta, con «(non è più in casa)». Le persone di un pasto chiuso non cambiano (§3.3).
+«Non ci sono» per qualcuno che quel giorno non era in casa risponde 422: non era a tavola.
 
 **Ospiti a tavola**: come `condivisione.md` §7.3, senza cambiare niente (nome facoltativo, esigenze
 dall'elenco di #24, le vede solo chi le scrive, si cancellano 7 giorni dopo il pasto). Contano nelle
-persone.
+persone. Le esigenze sono le stesse delle Impostazioni: i quattordici allergeni e gli alimenti del
+catalogo. Un ospite non si modifica: si toglie e si rimette. «Copia in…» non copia ospiti né assenze:
+sono fatti di quel giorno, e la copia parte con tutti a tavola.
 
 **L'avviso «Qualcuno a tavola non può mangiarla»** compare quando si mette a mano una ricetta che
 viola un vincolo, con la regola delle «almeno altre due persone a tavola oltre a chi guarda»
@@ -354,7 +364,9 @@ esigenze**: gli altri membri e gli ospiti scritti da altri. Un ospite che ho scr
 perché le sue esigenze le conosco già: in una casa di due con un mio ospite, l'avviso indicherebbe
 l'altra persona. È la regola di `condivisione.md` §7.1 resa precisa, non una regola nuova. L'avviso
 vale anche quando qualcuno torna a tavola dopo che la ricetta era già lì: si calcola ogni volta che
-si legge il pasto, mai salvato.
+si legge il pasto, mai salvato. Chi guarda vede sempre il suo («Non puoi mangiarla: contiene uova»)
+e i suoi ospiti («Luca (ospite) non può mangiarla»); degli altri solo «Qualcuno». Conta solo una
+ricetta che non si può mangiare, non una «da controllare».
 
 **Le reazioni no.** Niente «mi piace», cuori o emoji sui pasti e sui commenti. «Non ci sono» copre il
 caso utile; il resto avvicinerebbe il calendario ai feed e alle chat che la spec esclude (§3.2), e le
@@ -657,8 +669,8 @@ la domanda sparisce: il pasto resta com'è, né cucinato né saltato.
 | Quanto si tiene | Pasti e commenti 13 mesi dopo la loro data, poi la pulizia notturna li cancella | Un anno di memoria della casa basta |
 
 Un dato fuori dai limiti (lunghezze, giorni, persone) risponde 422 con un messaggio che dice il limite.
-Un posto pieno o un pasto con già 50 commenti sono uno stato che può cambiare: 409 (`SLOT_FULL`,
-`COMMENTS_FULL`). I limiti di frequenza rispondono 429 con il tempo da aspettare (spec §20.1, §23.6).
+Un posto pieno, un pasto con già 6 ospiti o con già 50 commenti sono uno stato che può cambiare: 409
+(`SLOT_FULL`, `GUESTS_FULL`, `COMMENTS_FULL`). I limiti di frequenza rispondono 429 con il tempo da aspettare (spec §20.1, §23.6).
 I numeri stanno nelle costanti, come `LIMITS` e `HOUSE_MAX_MEMBERS`.
 
 ## 12. Privacy
@@ -769,7 +781,7 @@ Prima del commit di ogni passo con le pagine: screenshot telefono e desktop, scu
 Ogni passo è una PR, con la sua migrazione (solo aggiunte, così il ritorno automatico alla versione
 precedente funziona, `docs/deploy.md`), i suoi test, la voce in `docs/decisions.md` con gli
 scostamenti dal documento e la tabella del `README.md` aggiornata. Il numero di migrazione si prende
-al momento, dopo quelle già in `main` (oggi l'ultima è la `0021`).
+al momento, dopo quelle già in `main` (oggi l'ultima è la `0024`).
 
 1. **Il calendario personale.** **Fatto** (migrazione `0018_calendar-personal`, `decisions.md`,
    «Calendario, passo 1»). Migrazione `calendars` e `meals` (tipi nuovi `meal_slot`,
@@ -788,13 +800,14 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0021`).
    «Case condivise: prima versione»): l'interruttore nella pagina della ricetta e «Condividi con Casa
    Milano e metti in calendario» quando si aggiunge. Test: le righe del calendario nella matrice di
    `condivisione.md` §12 e la tabella che si controlla da sola, più un e2e con due persone nella
-   stessa casa. Finché non arriva il passo 3, chi è a tavola è chi è in casa quel giorno: le persone
-   di una voce nuova partono da lì, «Segui la tavola» risponde 422, in «Mie» ci sono i pasti di casa
-   dal giorno in cui sei entrata e l'avviso «Hai anche una cena tua» non c'è ancora.
-3. **A tavola, ospiti e «Non ci sono».** Migrazione `meal_absences` e `meal_guests`; persone che
+   stessa casa. Fino al passo 3 chi era a tavola era chi è in casa quel giorno, e «Segui la tavola»
+   rispondeva 422.
+3. **A tavola, ospiti e «Non ci sono».** **Fatto** (migrazione `0024_meal-table`, `decisions.md`,
+   «Calendario, passo 3»). Migrazione `meal_absences` e `meal_guests`; persone che
    seguono la tavola; l'avviso «Qualcuno a tavola non può mangiarla»; la pulizia delle esigenze degli
-   ospiti dopo 7 giorni. Test: privacy (nessun vincolo altrui nel JSON), regola delle due persone,
-   «Non ci sono» idempotente e senza conflitti di versione.
+   ospiti dopo 7 giorni; in «Mie» l'avviso «Hai anche una cena tua» con «Non ci sono». Test: privacy
+   (nessun vincolo altrui nel JSON), regola delle due persone, «Non ci sono» idempotente e senza
+   conflitti di versione, le rotte nuove nella tabella che si controlla da sola.
 4. **I commenti.** Migrazione `meal_comments` e `meal_comment_reads`; scrivere, modificare, eliminare
    con «Annulla», togliere da chi gestisce, righe del sistema su spostamenti e ricette, contatori
    «nuovi», `LIMITS.mealComments`, esportazione, cancellazione con l'account, pulizia. Test: matrice
@@ -1040,8 +1053,10 @@ Indici: `(calendar_id, date) WHERE deleted_at IS NULL`; `(leftovers_of_meal_id)`
 `(date)` per la pulizia; `(created_by_principal_id)` per l'esportazione.
 
 Quando le persone seguono la tavola, il codice ricalcola `servings` nella stessa transazione di ogni
-cambio di tavola, ospiti o membri della casa, solo per i pasti aperti (data da oggi, né cucinati né
-saltati). Entrare, uscire o essere tolti dalla casa lo fa per i pasti aperti di quel calendario.
+cambio di tavola o di ospiti, per il pasto cambiato, qualunque sia la sua data (§3.3). Entrare,
+uscire o essere tolti dalla casa lo fa per i pasti aperti di quel calendario (data da oggi, né
+cucinati né saltati), e così la pulizia di ogni notte. Chi esce perde i suoi «Non ci sono» dei giorni
+dopo l'uscita: se rientra, rientra come nuovo.
 
 **`meal_absences`** (passo 3): `meal_id` → `meals` CASCADE, `house_member_id` → `house_members`
 CASCADE, `set_by_principal_id` → `principals` SET NULL, `created_at`. Chiave `(meal_id,
@@ -1050,8 +1065,9 @@ usciti o tolti prima di quel giorno (`left_at`, `removed_at`), meno le assenze. 
 `(house_member_id)`. Cambiare la data di un pasto cancella le sue assenze (§4.4).
 
 **`meal_guests`** (passo 3), da `condivisione.md` §7.3: id, `meal_id` CASCADE, `name` ≤ 40 null,
-`needs` jsonb null (allergeni e alimenti dall'elenco di #24), `written_by_principal_id` SET NULL,
-`needs_cleared_at`, `created_at`. Al massimo 6 per pasto. Indice `(meal_id)`.
+`needs` jsonb null (`{ allergens, avoidedIngredients: [{ id, name }] }`, dall'elenco di #24),
+`written_by_principal_id` SET NULL, `needs_cleared_at`, `created_at`. Al massimo 6 per pasto, contati
+dal codice sotto il lock del calendario. Indici `(meal_id)` e `(written_by_principal_id)`.
 
 **`meal_comments`** (passo 4)
 
@@ -1206,9 +1222,15 @@ export const Meal = z.object({
   servings: z.number().int().nullable(), followTable: z.boolean(), note: z.string().nullable(),
   leftoversOf: z.object({ id: z.string().uuid(), date: IsoDate, slot: MealSlot }).nullable(),
   leftoversOrphan: z.boolean(),
-  table: z.object({ present: z.array(MemberRef), absent: z.array(MemberRef),
-                    guests: z.array(z.object({ id: z.string().uuid(), label: z.string() })) }).nullable(),
-  warning: z.enum(["someone_cannot_eat", "you_cannot_eat"]).nullable(), // mai il dettaglio altrui
+  // Il passo 3: chi è a tavola con l'id del membro (per «Non c'è»), gli ospiti con le esigenze solo
+  // per chi le ha scritte, e un avviso che può dire più cose insieme (`decisions.md`, «Calendario, passo 3»).
+  table: z.object({ present: z.array(TablePerson), absent: z.array(TablePerson),
+                    guests: z.array(z.object({ id: z.string().uuid(), name: z.string().nullable(),
+                                               mine: z.boolean(), needs: GuestNeeds.nullable() })),
+                    size: z.number().int() }).nullable(),
+  warning: z.object({ you: z.array(z.string()).nullable(), // il proprio dettaglio
+                      yourGuests: z.array(z.string().uuid()), // i propri ospiti
+                      someone: z.boolean() }).nullable(), // mai chi né cosa, con la regola delle due persone
   cooked: z.object({ at: z.string().datetime(), by: MemberRef.nullable() }).nullable(),
   skipped: z.boolean(),
   inLists: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
@@ -1257,7 +1279,9 @@ le rotte di calendario, pasti e commenti.
 - pasti con `deleted_at` più vecchio di 24 h (con commenti, assenze, ospiti a cascata);
 - commenti con `deleted_at` più vecchio di 24 h; `body = NULL` sui commenti tolti da più di 24 h;
 - esigenze degli ospiti 7 giorni dopo il pasto (`condivisione.md` §9.3), e subito quelle con
-  `written_by_principal_id` NULL (chi le ha scritte ha cancellato l'account: nessuno le vede più);
+  `written_by_principal_id` NULL (chi le ha scritte ha cancellato l'account: nessuno le vede più) o
+  di un pasto eliminato da più dei 10 minuti di «Annulla»;
+- le persone dei pasti aperti che seguono la tavola, ricontate in ogni calendario di casa;
 - pasti con data più vecchia di 13 mesi, con tutto il resto a cascata. `cooking_records.meal_id` diventa
   NULL: lo storico personale resta.
 

@@ -173,8 +173,15 @@
     {
       "idx": 24,
       "version": "7",
-      "when": 1797807352880,
-      "tag": "0024_catalog-relink",
+      "when": 1797806336798,
+      "tag": "0024_meal-table",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797858544724,
+      "tag": "0025_catalog-relink",
       "breakpoints": true
     }
   ]

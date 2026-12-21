@@ -107,7 +107,7 @@ function CandidatePicker({ room, onCancel }: { room: RoomView; onCancel?: () => 
       <p className={f.hint}>
         Ti proponiamo ricette adatte a tutti, con quello che avete in casa e {room.settings.storeName ? `i prezzi di ${room.settings.storeName}` : "senza prezzi (scegli un negozio nelle impostazioni)"}. Scegline da 3 a 12.
       </p>
-      <div className={f.field}>
+      <div className={`${f.field} ${styles.field}`}>
         <label className={f.label} htmlFor={searchId}>
           Cerca una ricetta
         </label>

@@ -127,8 +127,8 @@ describe("the house calendar is everyone's in the house (§3.1, condivisione.md 
     const mine = (await w.giulia.req("GET", "/calendars")).json.items.find((c: { owner: { kind: string } }) => c.owner.kind === "me");
     const personal = await w.giulia.req("GET", `/calendars/${mine.id}/days?from=${day(0)}&to=${day(0)}`);
     expect(personal.json.days[0].tableSize).toBeNull();
-    // «Segui chi è a tavola» arrives with step 3.
-    expect((await w.giulia.req("PATCH", `/meals/${two.json.id}`, { expectedVersion: 0, followTable: true })).status).toBe(422);
+    // Without a number, the people follow who is at the table from then on (step 3).
+    expect(two.json.followTable).toBe(true);
   });
 
   it("answers 404 to who left, was removed or never was in, from the next request on", async () => {

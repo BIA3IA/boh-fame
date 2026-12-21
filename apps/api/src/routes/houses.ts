@@ -10,8 +10,10 @@ import {
   type HouseInvitePreview,
 } from "@boh/contracts";
 import { schema as s } from "@boh/db";
+import { zonedDate } from "@boh/domain";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { syncHouseTable } from "../calendar/table.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
@@ -172,6 +174,8 @@ export const houseRoutes = new Hono<AppEnv>()
         await tx.insert(s.houseMembers).values({ ...values, houseId, principalId: session.principalId });
       }
       await bumpHouse(tx, houseId);
+      // At the table from today on (calendario.md §6): the open meals that follow it count one more.
+      await syncHouseTable(tx, houseId, zonedDate(now));
     });
     c.header("Cache-Control", "private, no-store");
     return c.json(await loadHouseDetail(db, config, houseId, session.principalId));

@@ -36,6 +36,8 @@ const meal = (id: string, over: Partial<Meal> = {}): Meal => ({
   followTable: false,
   note: null,
   createdBy: null,
+  table: null,
+  warning: null,
   readOnly: false,
   houseId: null,
   houseName: null,

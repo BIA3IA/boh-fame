@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CALENDAR_LIMITS, CalendarPatch, HouseRecipeShare, IsoDate, Meal, MealCopy, MealCreate, MealSwap, MealUpdate } from "./index.ts";
+import { CALENDAR_LIMITS, CalendarPatch, HouseRecipeShare, IsoDate, Meal, MealCopy, MealCreate, MealGuestCreate, MealSwap, MealTablePut, MealUpdate } from "./index.ts";
 
 const ID = "00000000-0000-4000-8000-000000000001";
 
@@ -54,6 +54,8 @@ describe("calendar contracts (calendario.md A.5)", () => {
       followTable: false,
       note: null,
       createdBy: { name: "Giulia", inHouse: false },
+      table: null,
+      warning: null,
       readOnly: true,
       houseId: ID,
       houseName: "Casa Milano",
@@ -66,5 +68,20 @@ describe("calendar contracts (calendario.md A.5)", () => {
     // An account gone leaves no name.
     expect(Meal.safeParse({ ...meal, createdBy: { name: null, inHouse: false } }).success).toBe(true);
     expect(HouseRecipeShare.safeParse({ recipeId: ID, slug: "panettone", title: "Panettone", sharedBy: { name: "Giulia", inHouse: true }, mine: true, createdAt: "2026-12-20T10:00:00.000Z" }).success).toBe(true);
+  });
+
+  it("takes «A tavola» and guests from the list of #24, never free text about health (step 3)", () => {
+    expect(MealTablePut.safeParse({ present: false }).success).toBe(true);
+    expect(MealTablePut.safeParse({ present: "no" }).success).toBe(false);
+    expect(MealGuestCreate.parse({})).toEqual({ name: null, allergens: [], avoidedIngredientIds: [] });
+    expect(MealGuestCreate.parse({ name: "  Luca ", allergens: ["glutine"] })).toMatchObject({ name: "Luca", allergens: ["glutine"] });
+    expect(MealGuestCreate.parse({ name: "   " }).name).toBeNull();
+    expect(MealGuestCreate.safeParse({ allergens: ["celiaco"] }).success).toBe(false);
+    expect(MealGuestCreate.safeParse({ name: "x".repeat(41) }).success).toBe(false);
+    expect(MealGuestCreate.safeParse({ needs: "è celiaco" }).success).toBe(true); // unknown keys are dropped
+    expect(MealGuestCreate.parse({ needs: "è celiaco" })).not.toHaveProperty("needs");
+    // «Segui chi è a tavola» and a number by hand are two different things.
+    expect(MealUpdate.safeParse({ expectedVersion: 0, servings: 3, followTable: true }).success).toBe(false);
+    expect(MealUpdate.safeParse({ expectedVersion: 0, servings: 3, followTable: false }).success).toBe(true);
   });
 });

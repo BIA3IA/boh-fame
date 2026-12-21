@@ -144,6 +144,19 @@
   border-left-color: var(--danger);
 }
 
+/* «Marco e Sara vengono anche giovedì?» with «Toglili» beside it (§4.4). */
+.noticeWithAction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.noticeWithAction p {
+  margin: 0;
+}
+
 /* Whose calendar is on screen, one quiet line under the selector. */
 .scopeHint {
   margin: 0;
@@ -619,4 +632,65 @@
 
 .weekTitle:focus {
   outline: none;
+}
+
+/* «A tavola» in the meal's panel (§6, §13.2): rows with hairlines, a button at the end of each. */
+.tableSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-soft);
+}
+
+.tableList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 32rem;
+}
+
+.tableRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.tableRow > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.absentName {
+  color: var(--text-muted);
+}
+
+.absentTag {
+  font-size: var(--text-xs);
+}
+
+.guestNeeds {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.smallButton {
+  flex: none;
+}
+
+.peopleField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.warningBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }

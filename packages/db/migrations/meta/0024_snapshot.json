@@ -1,5 +1,5 @@
 {
-  "id": "9ba16252-d90d-4aef-b480-22fe3f79c96d",
+  "id": "d277d1a1-fbbd-4fbe-9598-f8e5a5e869f9",
   "prevId": "3ef2cee8-869b-4a33-8e26-5c77c0c43489",
   "version": "7",
   "dialect": "postgresql",
@@ -2760,6 +2760,228 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.meal_absences": {
+      "name": "meal_absences",
+      "schema": "",
+      "columns": {
+        "meal_id": {
+          "name": "meal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "house_member_id": {
+          "name": "house_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "set_by_principal_id": {
+          "name": "set_by_principal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "meal_absences_member_idx": {
+          "name": "meal_absences_member_idx",
+          "columns": [
+            {
+              "expression": "house_member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "meal_absences_meal_id_meals_id_fk": {
+          "name": "meal_absences_meal_id_meals_id_fk",
+          "tableFrom": "meal_absences",
+          "tableTo": "meals",
+          "columnsFrom": [
+            "meal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "meal_absences_house_member_id_house_members_id_fk": {
+          "name": "meal_absences_house_member_id_house_members_id_fk",
+          "tableFrom": "meal_absences",
+          "tableTo": "house_members",
+          "columnsFrom": [
+            "house_member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "meal_absences_set_by_principal_id_principals_id_fk": {
+          "name": "meal_absences_set_by_principal_id_principals_id_fk",
+          "tableFrom": "meal_absences",
+          "tableTo": "principals",
+          "columnsFrom": [
+            "set_by_principal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "meal_absences_meal_id_house_member_id_pk": {
+          "name": "meal_absences_meal_id_house_member_id_pk",
+          "columns": [
+            "meal_id",
+            "house_member_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.meal_guests": {
+      "name": "meal_guests",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "meal_id": {
+          "name": "meal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "needs": {
+          "name": "needs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "written_by_principal_id": {
+          "name": "written_by_principal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "needs_cleared_at": {
+          "name": "needs_cleared_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "meal_guests_meal_idx": {
+          "name": "meal_guests_meal_idx",
+          "columns": [
+            {
+              "expression": "meal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "meal_guests_written_by_idx": {
+          "name": "meal_guests_written_by_idx",
+          "columns": [
+            {
+              "expression": "written_by_principal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "meal_guests_meal_id_meals_id_fk": {
+          "name": "meal_guests_meal_id_meals_id_fk",
+          "tableFrom": "meal_guests",
+          "tableTo": "meals",
+          "columnsFrom": [
+            "meal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "meal_guests_written_by_principal_id_principals_id_fk": {
+          "name": "meal_guests_written_by_principal_id_principals_id_fk",
+          "tableFrom": "meal_guests",
+          "tableTo": "principals",
+          "columnsFrom": [
+            "written_by_principal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "meal_guests_name_len": {
+          "name": "meal_guests_name_len",
+          "value": "\"meal_guests\".\"name\" is null or char_length(\"meal_guests\".\"name\") between 1 and 40"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.meals": {
@@ -5612,18 +5834,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
-        },
-        "review_candidate_ids": {
-          "name": "review_candidate_ids",
-          "type": "uuid[]",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "review_marked_at": {
-          "name": "review_marked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -5707,10 +5917,6 @@
         "recipe_ingredients_qty_kind": {
           "name": "recipe_ingredients_qty_kind",
           "value": "(\"recipe_ingredients\".\"quantity_kind\" in ('exact', 'range')) = (\"recipe_ingredients\".\"quantity_min\" is not null and \"recipe_ingredients\".\"quantity_max\" is not null)"
-        },
-        "recipe_ingredients_review_marked": {
-          "name": "recipe_ingredients_review_marked",
-          "value": "(\"recipe_ingredients\".\"review_candidate_ids\" is null) = (\"recipe_ingredients\".\"review_marked_at\" is null)"
         }
       },
       "isRLSEnabled": false
