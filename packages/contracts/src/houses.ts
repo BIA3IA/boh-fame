@@ -27,6 +27,8 @@ export const HouseSummary = z.object({
   /** Effective role: «admin» also for the implicit manager of a house without admins. */
   role: HouseRole,
   memberCount: z.int().nonnegative(),
+  /** Comments new for me on the meals of its calendar from 7 days ago on (calendario.md §7.6). */
+  newCalendarComments: z.int().nonnegative(),
 });
 export type HouseSummary = z.infer<typeof HouseSummary>;
 

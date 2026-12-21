@@ -4227,6 +4227,59 @@ decidono i voti con le regole della spec §14.5.
   chiamata (stesso risultato): il profilo dei gusti la chiama due volte per cottura, e con più
   persone a tavola, e nelle proprietà, pesava.
 
+## Calendario, passo 4: i commenti (20/12/2026, issue #29)
+
+Il passo 4 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14: i commenti sui pasti del
+calendario di casa (§7, §13.4). Tabelle `meal_comments` e `meal_comment_reads` (migrazione
+`0026_meal-comments`, solo aggiunte), le rotte `GET`/`POST /meals/:id/comments`,
+`PUT /meals/:id/comments/read`, `PATCH`/`DELETE /meal-comments/:id` e
+`POST /meal-comments/:id/restore`, le righe del sistema quando un pasto si sposta, si scambia o
+cambia ricetta, i contatori «nuovi» (sul pasto, in cima al calendario di casa, nell'elenco delle
+case), `LIMITS.mealComments` (20 ogni 10 minuti), l'esportazione, la cancellazione con l'account e la
+pulizia notturna. Lo scostamento dalla spec §3.2 è quello già scritto in «Il calendario: più giorni,
+la casa e i commenti». I buchi che il documento lasciava, ognuno **deciso su delega della
+proprietaria, 20/12/2026, si può cambiare**; il documento è corretto nella stessa PR:
+
+- **La riga sulle esigenze alimentari** rimanda ad «A tavola», ora presente dopo il passo 3,
+  dove le esigenze restano private (§7.2).
+- **«A tavola tornano tutti»** nella riga dello spostamento: dopo l’integrazione del passo 3,
+  `tableReset` è vero quando cambia il giorno e le assenze si azzerano (§7.4).
+- **La riga «ha cambiato la ricetta»** si scrive solo se il pasto ha commenti, come quella dello
+  spostamento; cambiare solo l'ordine dentro il posto non è uno spostamento (§7.4). Il titolo
+  precedente segue la visibilità della casa: dopo la revoca della condivisione si usa quello
+  salvato nel pasto, senza leggere modifiche private successive.
+- **Togliere il commento di un altro** chiede conferma («Togliere il commento di Giulia?») e non ha
+  «Annulla»: la riga «Commento tolto da…» la vedono subito tutti. Le righe del sistema non le toglie e
+  non le elimina nessuno (403) (§7.3).
+- **Eliminare il proprio commento si può anche dopo i 7 giorni**: chi esce deve poter ripulire i suoi
+  commenti vecchi. Modificarlo e scriverne di nuovi no (422 `COMMENTS_CLOSED`) (§7.3).
+- **Il limite di 50 per pasto** conta i commenti con testo non eliminati, anche quelli tolti (la riga
+  resta); il numero mostrato, «Commenti (3)», non conta i tolti né le righe del sistema (§13.4). Un
+  «Annulla» quando il pasto è tornato a 50 risponde 409 `COMMENTS_FULL`; dopo 24 ore 410.
+- **Il limite di 20 ogni 10 minuti** si conta dopo il controllo d'accesso (chi non è in casa riceve
+  404, non 429) e non conta le ripetizioni con la stessa `Idempotency-Key`.
+- **Segnare letti**: `PUT /meals/:id/comments/read` con `lastCommentId`, l'ultimo commento che la
+  pagina ha mostrato; uno arrivato dopo resta nuovo. Senza corpo segna tutto. Risponde
+  `{ ok: true }`; un id che non è di quel pasto, 422. Non cambia la versione del pasto.
+- **Il contatore in cima** guarda tutti i pasti della casa da 7 giorni fa in avanti, non solo la
+  settimana aperta: per questo c'è la variante «in un'altra settimana». Letto tutto, «Hai letto tutti
+  i commenti nuovi.» resta fino al cambio di settimana, così i giorni sotto non saltano (§7.6).
+- **In «Mie»** i pasti di casa portano il numero dei commenti e «2 nuovi», e il pannello dice dove si
+  leggono; il segno di lettura è lo stesso del calendario di casa.
+- **Nella pagina Casa** il richiamo sta nell'elenco delle case, accanto alla casa, e porta al suo
+  calendario (§7.6).
+- **Eliminare un pasto con commenti** chiede conferma («Ci sono 3 commenti: spariscono con il
+  pasto.»); «Annulla» riporta anche loro.
+- **L'esportazione** ha, per ogni casa, `mealComments`: i propri commenti con testo non eliminati,
+  con giorno, posto e titolo del pasto, e `removed: true` se qualcuno li ha tolti (il testo, finché
+  la pulizia non lo cancella). Dopo l'uscita o la rimozione dalla casa, giorno, posto e titolo
+  sono `null`: i propri commenti restano esportabili senza rivelare cambiamenti successivi del pasto.
+- **La pulizia notturna** cancella i commenti eliminati da più di un giorno e svuota il testo di
+  quelli tolti da più di un giorno (`RETENTION.deletedMealCommentsDays` e
+  `removedMealCommentBodiesDays`, A.7).
+- **Nei log** non c'è mai il testo di un commento: le rotte registrano solo id e codici, e un test lo
+  controlla con `LOG_LEVEL=debug`.
+
 ## Catalogo, passo 8: il job che rilegge le righe (21/12/2026, issue #38)
 
 Il passo 8 del §10 di `docs/algoritmi/alimenti.md`: il job del §6.8 che rilegge le righe delle
@@ -4294,6 +4347,7 @@ aperte sono **decise su delega della proprietaria, 21/12/2026, si può cambiare*
 - **Ancora da fare** (non in questo passo): il catalogo si carica una volta per giro (e una per
   chi ha nomi privati), non tra un giro e l'altro; un segno su una ricetta curata lo vedrà solo la
   coda dell'operatrice (passo 9).
+
 ## Calendario, passo 3: a tavola, ospiti e «Non ci sono» (20/12/2026, issue #29)
 
 Il passo 3 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14: tabelle `meal_absences` e

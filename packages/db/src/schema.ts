@@ -1862,6 +1862,71 @@ export const meals = pgTable(
   ],
 );
 
+/** What a comment is (calendario.md A.1): written by someone, or a line of the system on a move or a new recipe. */
+export const mealCommentKind = pgEnum("meal_comment_kind", ["text", "moved", "recipe_changed"]);
+
+/**
+ * Comments on the meals of a house calendar (calendario.md §7, A.1). Two member columns because
+ * one key can't both cascade the messages and leave the lines of the system nameless: deleting
+ * the account deletes its comments (§7.5, an exception to condivisione.md decision 8), while
+ * «Giulia ha spostato il pasto» stays, without a name. Leaving the house deletes nothing.
+ */
+export const mealComments = pgTable(
+  "meal_comments",
+  {
+    id: id(),
+    mealId: uuid("meal_id")
+      .notNull()
+      .references(() => meals.id, { onDelete: "cascade" }),
+    /** Only for `text`: who wrote it. */
+    authorMemberId: uuid("author_member_id").references(() => houseMembers.id, { onDelete: "cascade" }),
+    /** Only for the lines of the system: who moved the meal or changed its recipe. */
+    actorMemberId: uuid("actor_member_id").references(() => houseMembers.id, { onDelete: "set null" }),
+    kind: mealCommentKind("kind").notNull(),
+    /** 1–500 for `text`; NULL for the lines of the system, and 24 hours after a comment was taken away. */
+    body: text("body"),
+    /** `moved`: `{ from: {date, slot}, to: {date, slot}, tableReset }`; `recipe_changed`: `{ previousTitle }`. */
+    payload: jsonb("payload"),
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    /** Deleted by who wrote it: «Annulla» for 24 hours, then the nightly cleanup deletes the row. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /** Taken away by who manages the house: «Commento tolto da Bianca» stays. */
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    removedByMemberId: uuid("removed_by_member_id").references(() => houseMembers.id, { onDelete: "set null" }),
+    version: version(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("meal_comments_meal_created_idx").on(t.mealId, t.createdAt),
+    index("meal_comments_author_idx").on(t.authorMemberId),
+    index("meal_comments_actor_idx").on(t.actorMemberId),
+    index("meal_comments_removed_by_idx").on(t.removedByMemberId),
+    index("meal_comments_deleted_idx").on(t.deletedAt),
+    index("meal_comments_removed_idx").on(t.removedAt),
+    check(
+      "meal_comments_text_shape",
+      sql`${t.kind} <> 'text' or (${t.authorMemberId} is not null and ${t.actorMemberId} is null and (${t.body} is not null or ${t.removedAt} is not null))`,
+    ),
+    check("meal_comments_system_shape", sql`${t.kind} = 'text' or (${t.authorMemberId} is null and ${t.body} is null)`),
+    check("meal_comments_body_len", sql`${t.body} is null or char_length(${t.body}) between 1 and 500`),
+  ],
+);
+
+/** When each member last opened the comments of a meal (§7.6): only theirs, nobody sees «letto da». */
+export const mealCommentReads = pgTable(
+  "meal_comment_reads",
+  {
+    mealId: uuid("meal_id")
+      .notNull()
+      .references(() => meals.id, { onDelete: "cascade" }),
+    houseMemberId: uuid("house_member_id")
+      .notNull()
+      .references(() => houseMembers.id, { onDelete: "cascade" }),
+    seenAt: timestamp("seen_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.mealId, t.houseMemberId] }), index("meal_comment_reads_member_idx").on(t.houseMemberId)],
+);
+
 /**
  * «Non ci sono» (calendario.md §6, A.1, step 3): a member of the house who is not at the
  * table of one meal. At the table = the members in the house that day (joined by then, not

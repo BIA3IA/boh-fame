@@ -59,6 +59,7 @@ describe("calendar contracts (calendario.md A.5)", () => {
       readOnly: true,
       houseId: ID,
       houseName: "Casa Milano",
+      comments: { count: 2, unread: 1, open: true },
       version: 0,
       createdAt: "2026-12-20T10:00:00.000Z",
       updatedAt: "2026-12-20T10:00:00.000Z",

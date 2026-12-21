@@ -14,9 +14,10 @@ import { useSearchContext } from "../../lib/context.ts";
 import { useDebounced } from "../../lib/hooks.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
-import { calendarKeys, dayLong, houseCalendarHref, peopleLabel, recipeSharesQuery, SLOT_AT_HOUSE, SLOT_IN_SENTENCE, SLOT_LABEL, SLOT_OF_YOURS, weekdayOf } from "./data.ts";
+import { calendarKeys, commentsLabel, dayLong, houseCalendarHref, peopleLabel, recipeSharesQuery, SLOT_AT_HOUSE, SLOT_IN_SENTENCE, SLOT_LABEL, SLOT_OF_YOURS, weekdayOf } from "./data.ts";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { TableSection, warningLines } from "./TableSection.tsx";
+import { MealComments } from "./MealComments.tsx";
 import styles from "./calendar.module.css";
 
 export { noticeOf, type PanelNotice } from "./notice.ts";
@@ -129,6 +130,7 @@ export function MealPanel({
   meal,
   slotSize,
   window,
+  today,
   wide,
   notice,
   onNotice,
@@ -142,6 +144,8 @@ export function MealPanel({
   /** How many meals share its place, for «Prima» and «Dopo». */
   slotSize: number;
   window: { from: string; to: string };
+  /** Today in Rome, as the server said it with the week. */
+  today: string;
   wide: boolean;
   notice: PanelNotice | null;
   onNotice: (n: PanelNotice | null) => void;
@@ -156,6 +160,8 @@ export function MealPanel({
   const [text, setText] = useState(meal.kind === "free" ? meal.title : "");
   const [note, setNote] = useState(meal.note ?? "");
   const [move, setMove] = useState<Move>(null);
+  // A meal with comments asks before going: they go with it (§4.4).
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const noteId = useId();
   const textId = useId();
   const inWindow = meal.date >= window.from && meal.date <= window.to;
@@ -304,7 +310,8 @@ export function MealPanel({
           ) : null}
           {meal.readOnly && meal.houseId && meal.houseName ? (
             <p className={styles.readOnlyLine}>
-              Pasto di {meal.houseName}: si cambia nel calendario della casa.{" "}
+              Pasto di {meal.houseName}: si cambia nel calendario della casa
+              {meal.comments?.count ? ` (${commentsLabel(meal.comments.count)}: si leggono lì)` : ""}.{" "}
               <Link to={houseCalendarHref(meal.houseId, meal.date)} className={styles.textLink}>
                 Apri in {meal.houseName}
               </Link>
@@ -329,10 +336,25 @@ export function MealPanel({
             <Button variant="secondary" aria-expanded={move === "copy"} onClick={() => setMove(move === "copy" ? null : "copy")}>
               Copia in…
             </Button>
-            <Button variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
+            <Button variant="danger" aria-expanded={meal.comments?.count ? confirmDelete : undefined} onClick={() => (meal.comments?.count ? setConfirmDelete(!confirmDelete) : remove.mutate())} disabled={remove.isPending}>
               Elimina
             </Button>
           </div>
+          {confirmDelete && meal.comments?.count ? (
+            <div className={styles.commentConfirm} role="group" aria-label="Eliminare il pasto">
+              <p className={styles.readOnlyLine}>
+                {meal.comments.count === 1 ? "C'è 1 commento: sparisce con il pasto." : `Ci sono ${meal.comments.count} commenti: spariscono con il pasto.`} Con «Annulla» tornano anche loro.
+              </p>
+              <div className={styles.actionRow}>
+                <Button variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
+                  Elimina comunque
+                </Button>
+                <Button variant="secondary" onClick={() => setConfirmDelete(false)}>
+                  Lascia stare
+                </Button>
+              </div>
+            </div>
+          ) : null}
           {slotSize > 1 ? (
             <div className={styles.actionRow} role="group" aria-label={`Ordine ${SLOT_IN_SENTENCE[meal.slot]}`}>
               <Button variant="secondary" onClick={() => reorder.mutate(meal.position - 1)} disabled={meal.position === 0 || reorder.isPending}>
@@ -346,6 +368,8 @@ export function MealPanel({
           {move ? <MoveForm key={move} meal={meal} mode={move} window={window} onNotice={onNotice} onDone={onChanged} /> : null}
         </section>
       ) : null}
+      {/* Comments live on the house meals, in the house calendar (§7.1); in «Mie» they are read there. */}
+      {meal.comments && !meal.readOnly ? <MealComments meal={meal} today={today} onChanged={onChanged} /> : null}
     </Panel>
   );
 }

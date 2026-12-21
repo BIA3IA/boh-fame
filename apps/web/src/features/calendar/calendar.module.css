@@ -144,19 +144,6 @@
   border-left-color: var(--danger);
 }
 
-/* «Marco e Sara vengono anche giovedì?» with «Toglili» beside it (§4.4). */
-.noticeWithAction {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-}
-
-.noticeWithAction p {
-  margin: 0;
-}
-
 /* Whose calendar is on screen, one quiet line under the selector. */
 .scopeHint {
   margin: 0;
@@ -632,6 +619,123 @@
 
 .weekTitle:focus {
   outline: none;
+}
+
+/* Comments on a house meal (calendario.md §13.4): rows with hairlines, not cards. */
+.comments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-soft);
+}
+
+.commentList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.comment {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) 0 var(--space-3) var(--space-3);
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+/* New for me when the panel opened: a plum rule on the left until it closes. */
+.comment[data-fresh] {
+  border-left-color: var(--primary);
+}
+
+.commentHead {
+  margin: 0;
+  font-size: var(--text-s);
+}
+
+.commentAuthor {
+  font-weight: var(--weight-strong);
+}
+
+.commentTime {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+  font-style: normal;
+}
+
+.commentBody {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.commentSystem {
+  margin: 0;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.commentActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.commentConfirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.commentForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* A message is a few lines: a wide panel keeps its fields at 32rem at most (design, «Campi larghi quanto il contenuto»). */
+.commentField {
+  /* forms.module.css .field grows with flex-basis 220px: in this column it would be a height. */
+  flex: none;
+  width: 100%;
+  max-width: 32rem;
+}
+
+/* On a meal row: the comments' icon with their number, and «2 nuovi». */
+.commentMark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-muted);
+}
+
+.newPill {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  line-height: 1.6;
+}
+
+/* «3 commenti nuovi questa settimana», with «Vedi». */
+.commentsNews {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  border-left: 3px solid var(--primary);
+  background: var(--surface);
 }
 
 /* «A tavola» in the meal's panel (§6, §13.2): rows with hairlines, a button at the end of each. */

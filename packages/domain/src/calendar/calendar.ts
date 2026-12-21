@@ -104,3 +104,29 @@ export interface TableMember {
 export const atTableOn = (m: TableMember, date: string): boolean => m.joinedOn <= date && (m.leftOn === null || date <= m.leftOn);
 
 export const tableSizeOn = (members: readonly TableMember[], date: string): number => members.filter((m) => atTableOn(m, date)).length;
+
+/** A meal's comments are written until 7 days after its day, then only read (calendario.md §7.2). */
+export const commentsOpenOn = (mealDate: string, today: string): boolean => daysBetween(mealDate, today) <= CALENDAR_LIMITS.commentDaysAfter;
+
+/** «Nuovi» counts the meals from this day on (§7.6): an old meal doesn't keep the counter lit. */
+export const unreadFloor = (today: string): string => addDays(today, -CALENDAR_LIMITS.unreadDaysBack);
+
+/** One comment as «nuovi» sees it: who wrote it (or moved the meal), when, and the reader's marks. */
+export interface CommentForUnread {
+  /** The member who wrote it or, for a line of the system, did what it says; null if their account is gone. */
+  byMemberId: string | null;
+  createdAt: Date;
+  /** Deleted by who wrote it, or taken away by who manages: neither is news. */
+  live: boolean;
+}
+
+/**
+ * New for a reader (§7.6, A.8): written by someone else, live, after the last time the reader
+ * opened these comments, and never before the reader joined the house (for the meals of before).
+ * Edits don't make a comment new: only its creation counts. Only for meals from 7 days ago on.
+ */
+export function isUnread(c: CommentForUnread, reader: { memberId: string; joinedAt: Date; seenAt: Date | null }, mealDate: string, today: string): boolean {
+  if (!c.live || c.byMemberId === reader.memberId || mealDate < unreadFloor(today)) return false;
+  const since = reader.seenAt && reader.seenAt > reader.joinedAt ? reader.seenAt : reader.joinedAt;
+  return c.createdAt > since;
+}

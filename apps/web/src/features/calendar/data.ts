@@ -1,10 +1,10 @@
-import type { CalendarDays, CalendarList, HouseRecipeShareList, Meal, MealSlot } from "@boh/contracts";
+import type { CalendarDays, CalendarList, HouseRecipeShareList, Meal, MealComment, MealCommentList, MealSlot } from "@boh/contracts";
 import { ALWAYS_SHOWN_SLOTS, CALENDAR_LIMITS, MEAL_SLOTS } from "@boh/contracts";
-import { addDays, mondayOf, weekdayIndex } from "@boh/domain";
+import { addDays, daysBetween, mondayOf, weekdayIndex, zonedDate } from "@boh/domain";
 import { queryOptions } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { api } from "../../lib/api.ts";
-import { gone } from "../houses/data.ts";
+import { authorLabel, gone } from "../houses/data.ts";
 import { pollDelay } from "../rooms/data.ts";
 
 /** The calendars' data on the page (docs/algoritmi/calendario.md §13): mine and my houses'. */
@@ -15,6 +15,7 @@ export const calendarKeys = {
   days: (id: string, from: string, to: string) => ["calendars", "days", id, from, to] as const,
   daysOf: (id: string) => ["calendars", "days", id] as const,
   shares: (houseId: string) => ["houses", houseId, "recipe-shares"] as const,
+  comments: (mealId: string) => ["meals", mealId, "comments"] as const,
 };
 
 /** How often an open calendar asks for changes (§10): a house's every 15 s, mine every 60 s if I am in a house, else never. */
@@ -38,6 +39,22 @@ export const daysQuery = (id: string, from: string, to: string, poll: number | f
     // The previous week stays on screen while the next one loads: the page doesn't jump.
     placeholderData: (previous) => previous,
     refetchInterval: (q) => (poll === false || gone(q.state.error) ? false : pollDelay(q.state.fetchFailureCount, poll)),
+    refetchIntervalInBackground: false,
+    retry: (count, err) => !gone(err) && count < 2,
+  });
+
+/**
+ * The comments of a house meal (§7), asked again with the house calendar's rhythm while they are
+ * open: a comment written meanwhile shows within 15 seconds, like the meals (§10).
+ */
+export const commentsQuery = (mealId: string) =>
+  queryOptions({
+    queryKey: calendarKeys.comments(mealId),
+    queryFn: ({ signal }) => api<MealCommentList>(`/meals/${encodeURIComponent(mealId)}/comments`, { signal }),
+    // Opening a meal again asks at once: the meal's counter may already say «1 nuovo» that the
+    // cached list (the app's 30 s staleTime) does not have yet.
+    staleTime: 0,
+    refetchInterval: (q) => (gone(q.state.error) ? false : pollDelay(q.state.fetchFailureCount, HOUSE_POLL_MS)),
     refetchIntervalInBackground: false,
     retry: (count, err) => !gone(err) && count < 2,
   });
@@ -146,4 +163,46 @@ export function useWideScreen(query = "(min-width: 1024px)"): boolean {
     () => (typeof window !== "undefined" ? !!window.matchMedia?.(query).matches : false),
     () => false,
   );
+}
+
+/** «1 nuovo», «2 nuovi». */
+export const newLabel = (n: number) => (n === 1 ? "1 nuovo" : `${n} nuovi`);
+/** «1 commento», «3 commenti». */
+export const commentsLabel = (n: number) => (n === 1 ? "1 commento" : `${n} commenti`);
+
+const TIME = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit" });
+
+/** When a comment was written, as §13.4 says it: «oggi 18:42», «ieri», «lun 21». */
+export function commentTime(iso: string, today: string): string {
+  const at = new Date(iso);
+  const day = zonedDate(at);
+  const ago = daysBetween(day, today);
+  if (ago === 0) return `oggi ${TIME.format(at)}`;
+  if (ago === 1) return "ieri";
+  const { weekday, day: n } = dayShort(day);
+  return `${weekday} ${n}`;
+}
+
+/** «cena di giovedì 24», or just «giovedì 24» / «cena» when the other half didn't change. */
+function placeOf(p: { date: string; slot: MealSlot }, other: { date: string; slot: MealSlot }): string {
+  const day = dayTitle(p.date).toLowerCase();
+  if (p.slot === other.slot) return day;
+  const slot = SLOT_LABEL[p.slot].toLowerCase();
+  return p.date === other.date ? slot : `${slot} di ${day}`;
+}
+
+/**
+ * A line of the system as a sentence (§7.4): «Giulia ha spostato il pasto da giovedì 24 a venerdì
+ * 25», «Bianca ha cambiato la ricetta: prima era Carbonara». Whoever deleted the account is «Una
+ * persona che non è più in casa».
+ */
+export function systemLine(c: MealComment): string {
+  const who = c.author ? authorLabel(c.author) : "una persona che non è più in casa";
+  const subject = who.charAt(0).toUpperCase() + who.slice(1);
+  if (c.kind === "moved" && c.moved) {
+    const { from, to, tableReset } = c.moved;
+    return `${subject} ha spostato il pasto da ${placeOf(from, to)} a ${placeOf(to, from)}.${tableReset ? " A tavola tornano tutti." : ""}`;
+  }
+  if (c.kind === "recipe_changed") return c.previousTitle ? `${subject} ha cambiato la ricetta: prima era ${c.previousTitle}.` : `${subject} ha cambiato la ricetta.`;
+  return "";
 }

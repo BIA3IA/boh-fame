@@ -1,0 +1,84 @@
+import type { MealSlot } from "@boh/contracts";
+import { schema as s, type Database, type Tx } from "@boh/db";
+import { unreadFloor } from "@boh/domain";
+import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
+
+/**
+ * What the meals and the houses need to know of the comments (docs/algoritmi/calendario.md
+ * §7.4, §7.6): how many a meal has, how many are new for the reader, and the lines of the
+ * system written when a meal with comments moves or changes recipe. The routes of the
+ * comments themselves are in routes/meal-comments.ts.
+ */
+
+type Db = Database | Tx;
+
+/** Comments shown with their text on a meal: written, not deleted, not taken away. */
+export const commentCountSql = (): SQL<number> =>
+  sql<number>`(select count(*)::int from ${s.mealComments} mc where mc.meal_id = ${s.meals.id} and mc.kind = 'text' and mc.deleted_at is null and mc.removed_at is null)`;
+
+/**
+ * Comments new for the reader on a meal (§7.6, the same rule as `isUnread` in the domain):
+ * live, by someone else (a line of the system by whoever moved the meal; nameless ones count),
+ * after the reader last opened them and after they joined, on a meal from 7 days ago on.
+ * Needs `meals` and `calendars` in the query; 0 when the reader is not in the meal's house.
+ */
+export const commentUnreadSql = (principalId: string, today: string): SQL<number> =>
+  sql<number>`(select count(*)::int from ${s.mealComments} mc
+    join ${s.houseMembers} me on me.house_id = ${s.calendars.houseId} and me.principal_id = ${principalId} and me.state = 'active'
+    left join ${s.mealCommentReads} r on r.meal_id = mc.meal_id and r.house_member_id = me.id
+    where mc.meal_id = ${s.meals.id}
+      and ${s.meals.date} >= ${unreadFloor(today)}::date
+      and mc.deleted_at is null and mc.removed_at is null
+      and coalesce(mc.author_member_id, mc.actor_member_id) is distinct from me.id
+      and mc.created_at > greatest(me.joined_at, coalesce(r.seen_at, me.joined_at)))`;
+
+/**
+ * The comments new for the reader in each of their houses' calendars, for the page Casa
+ * («Commenti nuovi nel calendario», §7.6).
+ */
+export async function unreadByHouse(db: Db, principalId: string, today: string): Promise<Map<string, number>> {
+  const unread = commentUnreadSql(principalId, today);
+  const rows = await db
+    .select({ houseId: s.calendars.houseId, n: sql<number>`coalesce(sum(${unread}), 0)::int` })
+    .from(s.meals)
+    .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
+    .innerJoin(s.houseMembers, and(eq(s.houseMembers.houseId, s.calendars.houseId), eq(s.houseMembers.principalId, principalId), eq(s.houseMembers.state, "active")))
+    .where(and(isNull(s.meals.deletedAt), sql`${s.meals.date} >= ${unreadFloor(today)}::date`))
+    .groupBy(s.calendars.houseId);
+  return new Map(rows.filter((r) => r.houseId !== null).map((r) => [r.houseId!, r.n]));
+}
+
+/** The reader's active membership in a house: whoever writes or reads comments is one. */
+export async function myMember(db: Db, houseId: string, principalId: string) {
+  const [member] = await db
+    .select()
+    .from(s.houseMembers)
+    .where(and(eq(s.houseMembers.houseId, houseId), eq(s.houseMembers.principalId, principalId), eq(s.houseMembers.state, "active")));
+  return member ?? null;
+}
+
+async function hasComments(tx: Tx, mealId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: s.mealComments.id })
+    .from(s.mealComments)
+    .where(and(eq(s.mealComments.mealId, mealId), eq(s.mealComments.kind, "text"), isNull(s.mealComments.deletedAt)))
+    .limit(1);
+  return row !== undefined;
+}
+
+export type MealChange =
+  | { kind: "moved"; from: { date: string; slot: MealSlot }; to: { date: string; slot: MealSlot } }
+  | { kind: "recipe_changed"; previousTitle: string };
+
+/**
+ * A line of the system in the meal's conversation (§7.4), only when the meal has comments: so
+ * «io quel giorno torno tardi» doesn't stay on the wrong day without anyone understanding why.
+ * Moving to another day resets the table: the system line records that fact too.
+ */
+export async function noteMealChange(tx: Tx, houseId: string | null, mealId: string, principalId: string, change: MealChange): Promise<void> {
+  if (!houseId || !(await hasComments(tx, mealId))) return;
+  const actor = await myMember(tx, houseId, principalId);
+  const payload = change.kind === "moved" ? { from: change.from, to: change.to, tableReset: change.from.date !== change.to.date } : { previousTitle: change.previousTitle };
+  // clock_timestamp(): after the comments of the same moment, so the line reads after them.
+  await tx.insert(s.mealComments).values({ mealId, kind: change.kind, actorMemberId: actor?.id ?? null, payload, createdAt: sql`clock_timestamp()` });
+}

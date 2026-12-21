@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, atTableOn, compareMeals, daysBetween, daysFrom, inWriteWindow, isIsoDate, mondayOf, placeInSlot, readRangeProblem, slotHasRoom, tableSizeOn, weekdayIndex, writeWindow } from "./calendar.ts";
+import { addDays, atTableOn, commentsOpenOn, compareMeals, daysBetween, daysFrom, inWriteWindow, isIsoDate, isUnread, mondayOf, placeInSlot, readRangeProblem, slotHasRoom, tableSizeOn, unreadFloor, weekdayIndex, writeWindow } from "./calendar.ts";
 
 describe("days as plain dates (calendario.md §3.2)", () => {
   it("knows real days", () => {
@@ -91,5 +91,51 @@ describe("who is at a house table on a day (calendario.md §6, A.1)", () => {
     expect(tableSizeOn([bianca, giulia, marco], "2026-12-23")).toBe(3);
     expect(tableSizeOn([bianca, giulia, marco], "2026-12-24")).toBe(2);
     expect(tableSizeOn([giulia], "2026-12-20")).toBe(0);
+  });
+});
+
+describe("comments: the window and «nuovi» (calendario.md §7.2, §7.6, A.8)", () => {
+  it("writes until 7 days after the meal's day, then only reads", () => {
+    expect(commentsOpenOn("2026-12-23", "2026-12-20")).toBe(true);
+    expect(commentsOpenOn("2026-12-23", "2026-12-30")).toBe(true);
+    expect(commentsOpenOn("2026-12-23", "2026-12-31")).toBe(false);
+    expect(unreadFloor("2026-12-20")).toBe("2026-12-13");
+  });
+
+  const me = "m-bianca";
+  const giulia = "m-giulia";
+  const t = (s: string) => new Date(`2026-12-${s}:00+01:00`);
+  const reader = { memberId: me, joinedAt: t("10T10:00"), seenAt: null };
+
+  it("never counts one's own, the deleted, those before joining, or old meals", () => {
+    const by = (memberId: string | null, at: string, live = true) => ({ byMemberId: memberId, createdAt: t(at), live });
+    expect(isUnread(by(giulia, "20T12:00"), reader, "2026-12-23", "2026-12-20")).toBe(true);
+    // A line of the system by someone whose account is gone is still someone else's.
+    expect(isUnread(by(null, "20T12:00"), reader, "2026-12-23", "2026-12-20")).toBe(true);
+    expect(isUnread(by(me, "20T12:00"), reader, "2026-12-23", "2026-12-20")).toBe(false);
+    expect(isUnread(by(giulia, "20T12:00", false), reader, "2026-12-23", "2026-12-20")).toBe(false);
+    expect(isUnread(by(giulia, "09T12:00"), reader, "2026-12-23", "2026-12-20")).toBe(false);
+    expect(isUnread(by(giulia, "20T12:00"), reader, "2026-12-12", "2026-12-20")).toBe(false);
+    expect(isUnread(by(giulia, "20T12:00"), reader, "2026-12-13", "2026-12-20")).toBe(true);
+  });
+
+  it("goes quiet once opened, and lights again for what comes after", () => {
+    const opened = { ...reader, seenAt: t("20T13:00") };
+    expect(isUnread({ byMemberId: giulia, createdAt: t("20T12:00"), live: true }, opened, "2026-12-23", "2026-12-20")).toBe(false);
+    expect(isUnread({ byMemberId: giulia, createdAt: t("20T14:00"), live: true }, opened, "2026-12-23", "2026-12-20")).toBe(true);
+  });
+
+  it("whatever the order of the events, never counts one's own or those before joining (A.8)", () => {
+    // A small fixed-seed walk over every combination of writer, time and mark.
+    let seed = 42;
+    const rand = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+    for (let i = 0; i < 500; i++) {
+      const joinedAt = new Date(Date.UTC(2026, 11, 1 + Math.floor(rand() * 20)));
+      const seenAt = rand() < 0.5 ? null : new Date(joinedAt.getTime() + (rand() - 0.5) * 10 * 86_400_000);
+      const createdAt = new Date(joinedAt.getTime() + (rand() - 0.5) * 20 * 86_400_000);
+      const byMemberId = rand() < 0.3 ? me : giulia;
+      const unread = isUnread({ byMemberId, createdAt, live: true }, { memberId: me, joinedAt, seenAt }, "2026-12-20", "2026-12-20");
+      if (byMemberId === me || createdAt <= joinedAt) expect(unread).toBe(false);
+    }
   });
 });

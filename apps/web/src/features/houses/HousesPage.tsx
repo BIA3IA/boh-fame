@@ -114,6 +114,11 @@ function HousesPageContent() {
                     {h.name}
                   </Link>
                   <span className={styles.meta}>{memberCountLabel(h.memberCount)}</span>
+                  {h.newCalendarComments > 0 ? (
+                    <Link to={`/calendario?casa=${encodeURIComponent(h.id)}`} className={styles.newComments}>
+                      Commenti nuovi nel calendario
+                    </Link>
+                  ) : null}
                 </span>
                 {h.role === "admin" ? <Badge>Gestisci tu</Badge> : null}
               </li>

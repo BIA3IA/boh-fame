@@ -48,8 +48,12 @@ export const RETENTION = {
   videoUploadsDays: 2,
   /** Meals deleted with «Annulla» stay restorable 10 minutes, then go after a day (calendario.md A.7). */
   deletedMealsDays: 1,
-  /** Meals are kept 13 months after their date (calendario.md §11). */
+  /** Meals are kept 13 months after their date (calendario.md §11); their comments go with them. */
   mealsMonths: 13,
+  /** A comment deleted by who wrote it can come back for a day, then goes (calendario.md A.7)… */
+  deletedMealCommentsDays: 1,
+  /** …and one taken away by who manages the house loses its text after a day: «Commento tolto da…» stays. */
+  removedMealCommentBodiesDays: 1,
   /** A guest's needs go this many days after the meal; «Luca (ospite)» stays (condivisione.md §7.3). */
   guestNeedsDays: CALENDAR_LIMITS.guestNeedsDays,
 } as const;
@@ -70,6 +74,8 @@ export interface RetentionCounts {
   houseInvites: number;
   placeCache: number;
   meals: number;
+  mealComments: number;
+  mealCommentBodies: number;
   guestNeeds: number;
   tables: number;
 }
@@ -209,6 +215,18 @@ export async function runRetention(db: Database, config: Cfg, now: Date, options
     batch,
   );
 
+  // Comments deleted by who wrote them, and the text of those taken away by who manages (A.7).
+  const mealComments = await deleteInBatches(db, "meal_comments", sql`deleted_at is not null and deleted_at < ${ago(RETENTION.deletedMealCommentsDays)}::timestamptz`, batch);
+  let mealCommentBodies = 0;
+  for (let i = 0; i < 1_000; i++) {
+    const rows = await db.execute(sql`
+      update meal_comments set body = null
+      where id in (select id from meal_comments where removed_at is not null and removed_at < ${ago(RETENTION.removedMealCommentBodiesDays)}::timestamptz and body is not null limit ${batch})
+      returning 1`);
+    mealCommentBodies += rows.length;
+    if (rows.length < batch) break;
+  }
+
   // Guests' needs (condivisione.md §7.3, calendario.md A.7): 7 days after the meal's day in Rome;
   // at once when who wrote them deleted the account, since nobody sees them any more; and on a
   // deleted meal once «Annulla» can't bring it back (the row itself goes the day after).
@@ -226,7 +244,7 @@ export async function runRetention(db: Database, config: Cfg, now: Date, options
   // it also mends a recount that failed after «Elimina i miei dati».
   const tables = await resyncHouseTables(db, zonedDate(now));
 
-  return { meals, guestNeeds, tables, guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, houses, houseInvites, placeCache, videoUploads };
+  return { meals, mealComments, mealCommentBodies, guestNeeds, tables, guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, houses, houseInvites, placeCache, videoUploads };
 }
 
 export function retentionHandler(deps: { db: Database; config: Cfg & Pick<Config, "RETENTION_ENABLED">; now?: () => Date; log?: Logger }): JobHandler {

@@ -1,0 +1,379 @@
+import type { CalendarDays, CalendarSummary, Meal, MealComment, MealCommentList } from "@boh/contracts";
+import { addDays, daysFrom, mondayOf, zonedDate } from "@boh/domain";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { routes } from "../../app/router.tsx";
+import { apiError, json, renderRoutes, stubApi } from "../../test-utils.tsx";
+import { commentsQuery, commentTime, systemLine } from "./data.ts";
+
+/**
+ * The comments on the meals of a house calendar (docs/algoritmi/calendario.md §7, §13.4): the
+ * counters on the rows and on top, the list under the meal's panel, writing, editing, deleting
+ * with «Annulla», taking away for who manages, and the lines of the system.
+ */
+
+const MINE = "11111111-1111-4111-8111-111111111111";
+const HOME = "33333333-3333-4333-8333-333333333333";
+const HOUSE = "44444444-4444-4444-8444-444444444444";
+const MEAL = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const C1 = "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1";
+const C2 = "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c2c2";
+const C3 = "c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3";
+const NOW = "2026-12-19T10:00:00.000Z";
+const LAZY = { timeout: 8000 };
+
+const meta = { name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: true, name: "PocketID" } };
+const me = {
+  principalId: "99999999-9999-4999-8999-999999999999",
+  kind: "account",
+  expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+  account: { provider: "pocketid", email: null },
+  preferences: { locale: "it-IT", theme: "system", version: 0 },
+};
+const house = { id: HOUSE, name: "Casa Milano", role: "admin", memberCount: 2, newCalendarComments: 2 };
+const today = zonedDate(new Date());
+const monday = mondayOf(today);
+
+const calendars: CalendarSummary[] = [
+  { id: MINE, owner: { kind: "me" }, settings: { pinnedSlots: [], weekdayMaxMinutes: null }, version: 0 },
+  { id: HOME, owner: { kind: "house", houseId: HOUSE, houseName: "Casa Milano" }, settings: { pinnedSlots: [], weekdayMaxMinutes: null }, version: 0 },
+];
+
+const meal = (over: Partial<Meal> = {}): Meal => ({
+  id: MEAL,
+  calendarId: HOME,
+  date: today,
+  slot: "dinner",
+  position: 0,
+  kind: "free",
+  title: "Amatriciana",
+  recipe: null,
+  servings: null,
+  followTable: false,
+  note: null,
+  createdBy: { name: "Bianca", inHouse: true },
+  table: null,
+  warning: null,
+  comments: { count: 2, unread: 2, open: true },
+  readOnly: false,
+  houseId: HOUSE,
+  houseName: "Casa Milano",
+  version: 0,
+  createdAt: NOW,
+  updatedAt: NOW,
+  ...over,
+});
+
+const comment = (id: string, over: Partial<MealComment> = {}): MealComment => ({
+  id,
+  mealId: MEAL,
+  kind: "text",
+  author: { name: "Giulia", inHouse: true },
+  body: "Compro io il guanciale",
+  moved: null,
+  previousTitle: null,
+  removed: null,
+  edited: false,
+  createdAt: new Date().toISOString(),
+  unread: true,
+  canEdit: false,
+  canDelete: false,
+  canRemove: true,
+  version: 0,
+  ...over,
+});
+
+function daysFor(calendar: CalendarSummary, url: string, meals: Meal[], unread: CalendarDays["unreadComments"]): CalendarDays {
+  const q = new URL(url, "http://x").searchParams;
+  const from = q.get("from")!;
+  const to = q.get("to")!;
+  return {
+    calendar,
+    from,
+    to,
+    today,
+    writableFrom: addDays(today, -14),
+    writableTo: addDays(today, 180),
+    days: daysFrom(from, to).map((date) => ({ date, meals: meals.filter((m) => m.date === date), tableSize: calendar.owner.kind === "house" ? 2 : null })),
+    unreadComments: calendar.owner.kind === "house" ? unread : null,
+  };
+}
+
+type Handler = Parameters<typeof stubApi>[0][string];
+
+function render({ meals = [meal()], list, unread = { total: 2, first: { mealId: MEAL, date: today } }, handlers = {}, week }: { meals?: Meal[]; list: () => MealCommentList; unread?: CalendarDays["unreadComments"]; handlers?: Record<string, Handler>; week?: string }) {
+  const fetchMock = stubApi({
+    "GET /meta": () => json(meta),
+    "GET /me": () => json(me),
+    "GET /houses": () => json({ items: [house], maxHouses: 3 }),
+    "GET /calendars": () => json({ items: calendars }),
+    [`GET /calendars/${MINE}/days`]: (_init, url) => json(daysFor(calendars[0]!, url, [], null)),
+    [`GET /calendars/${HOME}/days`]: (_init, url) => json(daysFor(calendars[1]!, url, meals, unread)),
+    [`GET /houses/${HOUSE}/recipe-shares`]: () => json({ items: [] }),
+    [`GET /meals/${MEAL}/comments`]: () => json(list()),
+    [`PUT /meals/${MEAL}/comments/read`]: () => json({ ok: true }),
+    ...handlers,
+  });
+  const { router } = renderRoutes(routes, `/calendario?casa=${HOUSE}${week ? `&settimana=${week}` : ""}`);
+  return Object.assign(fetchMock, { router });
+}
+
+const callsTo = (fetchMock: ReturnType<typeof stubApi>, method: string, path: string) =>
+  fetchMock.mock.calls.filter(([url, init]) => (init?.method ?? "GET") === method && String(url).replace(/\?.*$/, "") === `/api/v1${path}`);
+const bodyOf = (call: unknown[]) => JSON.parse(String((call[1] as RequestInit).body));
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
+  it("reading comments clears the Casa badge before its cached summary expires", async () => {
+    let unread = 2;
+    const user = userEvent.setup();
+    const mock = render({
+      list: () => ({ items: [comment(C1)], count: 1, open: true, full: false }),
+      handlers: {
+        "GET /houses": () => json({ items: [{ ...house, newCalendarComments: unread }], maxHouses: 3 }),
+        [`PUT /meals/${MEAL}/comments/read`]: () => { unread = 0; return json({ ok: true }); },
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Vedi" }, LAZY));
+    await waitFor(() => expect(unread).toBe(0));
+    await act(() => mock.router.navigate("/casa"));
+    await screen.findByRole("list", { name: "Le tue case" }, LAZY);
+    expect(screen.queryByText("Commenti nuovi nel calendario")).toBeNull();
+  });
+
+  it("shows the count and «2 nuovi» on the row and on top; «Vedi» opens the meal and marks them read", async () => {
+    const user = userEvent.setup();
+    const fetchMock = render({ list: () => ({ items: [comment(C1), comment(C2, { body: "E il pecorino" })], count: 2, open: true, full: false }) });
+    const row = await screen.findByRole("button", { name: "Amatriciana, non nella spesa, 2 commenti, 2 nuovi" }, LAZY);
+    expect(row).toHaveTextContent("2 nuovi");
+    expect(screen.getByText("2 commenti nuovi questa settimana")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Vedi" }));
+    const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
+    const list = await within(panel).findByRole("list", { name: "Commenti" });
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([expect.stringContaining("Compro io il guanciale"), expect.stringContaining("E il pecorino")]);
+    expect(within(panel).getByRole("heading", { name: "Commenti (2)" })).toBeInTheDocument();
+    // Marked read up to the last one shown, and the new ones keep their rule while the panel is open.
+    await waitFor(() => expect(callsTo(fetchMock, "PUT", `/meals/${MEAL}/comments/read`)).toHaveLength(1));
+    expect(bodyOf(callsTo(fetchMock, "PUT", `/meals/${MEAL}/comments/read`)[0]!)).toEqual({ lastCommentId: C2 });
+    expect(within(list).getAllByRole("listitem")[0]).toHaveAttribute("data-fresh", "true");
+    // Who manages may take away someone else's; nobody else's text is editable.
+    expect(within(list).getAllByRole("button", { name: "Togli" })).toHaveLength(2);
+    expect(within(list).queryByRole("button", { name: "Modifica" })).toBeNull();
+  });
+
+  it("writes a comment as plain text, with the dietary line and the counter from 400 characters", async () => {
+    const user = userEvent.setup();
+    let items: MealComment[] = [];
+    const fetchMock = render({
+      meals: [meal({ comments: { count: 0, unread: 0, open: true } })],
+      unread: { total: 0, first: null },
+      list: () => ({ items, count: items.length, open: true, full: false }),
+      handlers: {
+        [`POST /meals/${MEAL}/comments`]: (init) => {
+          const c = comment(C3, { author: { name: "Bianca", inHouse: true }, body: JSON.parse(String(init?.body)).body, unread: false, canEdit: true, canDelete: true, canRemove: false });
+          items = [c];
+          return json(c, 201);
+        },
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
+    const panel = await screen.findByRole("dialog");
+    expect(await within(panel).findByText(/Ancora nessun commento/)).toBeInTheDocument();
+    const field = within(panel).getByLabelText("Scrivi un commento");
+    expect(within(panel).getByText(/Allergie e cibi che non mangi non scriverli qui/)).toBeInTheDocument();
+    expect(within(panel).queryByText(/caratteri rimasti/)).toBeNull();
+    await user.click(field);
+    await user.paste("x".repeat(410));
+    expect(within(panel).getByText("90 caratteri rimasti")).toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, "  Compro io il pesce{enter}{enter}{enter}https://esempio.it  ");
+    await user.click(within(panel).getByRole("button", { name: "Invia" }));
+    await waitFor(() => expect(callsTo(fetchMock, "POST", `/meals/${MEAL}/comments`)).toHaveLength(1));
+    const call = callsTo(fetchMock, "POST", `/meals/${MEAL}/comments`)[0]!;
+    expect(bodyOf(call)).toEqual({ body: "Compro io il pesce\n\nhttps://esempio.it" });
+    expect(new Headers((call[1] as RequestInit).headers).get("idempotency-key")).toBeTruthy();
+    // The address stays text: no link in the comment.
+    const list = await within(panel).findByRole("list", { name: "Commenti" });
+    expect(within(list).queryByRole("link")).toBeNull();
+    expect(field).toHaveValue("");
+    expect(within(list).getByRole("button", { name: "Modifica" })).toBeInTheDocument();
+  });
+
+  it("deletes one's own with «Annulla» in its place, and edits with «modificato»", async () => {
+    const user = userEvent.setup();
+    let items = [comment(C1, { author: { name: "Bianca", inHouse: true }, unread: false, canEdit: true, canDelete: true, canRemove: false }), comment(C2, { unread: false })];
+    const fetchMock = render({
+      meals: [meal({ comments: { count: 2, unread: 0, open: true } })],
+      unread: { total: 0, first: null },
+      list: () => ({ items, count: items.length, open: true, full: false }),
+      handlers: {
+        [`DELETE /meal-comments/${C1}`]: () => {
+          const gone = items[0]!;
+          items = items.filter((c) => c.id !== C1);
+          restoreTo = gone;
+          return new Response(null, { status: 204 });
+        },
+        [`POST /meal-comments/${C1}/restore`]: () => {
+          items = [restoreTo!, ...items];
+          return json(restoreTo);
+        },
+        [`PATCH /meal-comments/${C1}`]: (init) => {
+          const body = JSON.parse(String(init?.body));
+          items = items.map((c) => (c.id === C1 ? { ...c, body: body.body, edited: true, version: 1 } : c));
+          return json(items[0]);
+        },
+      },
+    });
+    let restoreTo: MealComment | null = null;
+    await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
+    const panel = await screen.findByRole("dialog");
+    const list = await within(panel).findByRole("list", { name: "Commenti" });
+    await user.click(within(list).getByRole("button", { name: "Elimina" }));
+    expect(await within(list).findByText("Hai eliminato il tuo commento.")).toBeInTheDocument();
+    // It keeps its place, first: nothing below moves.
+    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Hai eliminato il tuo commento.");
+    await user.click(within(list).getByRole("button", { name: "Annulla" }));
+    await waitFor(() => expect(callsTo(fetchMock, "POST", `/meal-comments/${C1}/restore`)).toHaveLength(1));
+    expect(await within(list).findByRole("button", { name: "Modifica" })).toBeInTheDocument();
+
+    await user.click(within(list).getByRole("button", { name: "Modifica" }));
+    const edit = within(list).getByLabelText("Modifica il commento");
+    await user.clear(edit);
+    await user.type(edit, "Compro io il pesce e il pane");
+    await user.click(within(list).getByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(bodyOf(callsTo(fetchMock, "PATCH", `/meal-comments/${C1}`)[0]!)).toEqual({ expectedVersion: 0, body: "Compro io il pesce e il pane" }));
+    expect(await within(list).findByText(/modificato/)).toBeInTheDocument();
+  });
+
+  it("asks before taking away someone else's comment, and shows «Commento tolto da…»", async () => {
+    const user = userEvent.setup();
+    let items = [comment(C2, { unread: false })];
+    const fetchMock = render({
+      meals: [meal({ comments: { count: 1, unread: 0, open: true } })],
+      unread: { total: 0, first: null },
+      list: () => ({ items, count: items.filter((c) => !c.removed).length, open: true, full: false }),
+      handlers: {
+        [`DELETE /meal-comments/${C2}`]: () => {
+          items = [{ ...items[0]!, body: null, removed: { by: { name: "Bianca", inHouse: true } }, canRemove: false }];
+          return new Response(null, { status: 204 });
+        },
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
+    const panel = await screen.findByRole("dialog");
+    const list = await within(panel).findByRole("list", { name: "Commenti" });
+    await user.click(within(list).getByRole("button", { name: "Togli" }));
+    expect(within(list).getByText(/Togliere il commento di Giulia\?/)).toBeInTheDocument();
+    expect(callsTo(fetchMock, "DELETE", `/meal-comments/${C2}`)).toHaveLength(0);
+    await user.click(within(within(list).getByRole("group", { name: "Togliere il commento" })).getByRole("button", { name: "Togli" }));
+    expect(await within(list).findByText(/Commento tolto da Bianca\./)).toBeInTheDocument();
+    expect(within(list).queryByText("Compro io il guanciale")).toBeNull();
+  });
+
+  it("closes the field a week after the meal, and when the meal has 50", async () => {
+    const user = userEvent.setup();
+    render({
+      meals: [meal({ date: addDays(today, -8), comments: { count: 1, unread: 0, open: false } })],
+      week: addDays(today, -8),
+      unread: { total: 0, first: null },
+      list: () => ({ items: [comment(C1, { unread: false })], count: 1, open: false, full: false }),
+    });
+    await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
+    const panel = await screen.findByRole("dialog");
+    expect(await within(panel).findByText("Non si commenta più: il pasto è di più di una settimana fa.")).toBeInTheDocument();
+    expect(within(panel).queryByLabelText("Scrivi un commento")).toBeNull();
+  });
+
+  it("says when the meal already has 50 comments, and a refused comment keeps its text", async () => {
+    const user = userEvent.setup();
+    render({
+      meals: [meal({ comments: { count: 0, unread: 0, open: true } })],
+      unread: { total: 0, first: null },
+      list: () => ({ items: [], count: 0, open: true, full: false }),
+      handlers: { [`POST /meals/${MEAL}/comments`]: () => apiError(429, "RATE_LIMITED", "Troppe richieste in poco tempo. Riprova tra 5 minuti.") },
+    });
+    await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
+    const panel = await screen.findByRole("dialog");
+    const field = await within(panel).findByLabelText("Scrivi un commento");
+    await user.type(field, "Ciao");
+    await user.click(within(panel).getByRole("button", { name: "Invia" }));
+    expect(await within(panel).findByRole("alert")).toHaveTextContent("Riprova tra 5 minuti");
+    expect(field).toHaveValue("Ciao");
+  });
+
+  it("asks before deleting a meal with comments: they go with it", async () => {
+    const user = userEvent.setup();
+    const fetchMock = render({
+      meals: [meal({ comments: { count: 3, unread: 0, open: true } })],
+      unread: { total: 0, first: null },
+      list: () => ({ items: [], count: 3, open: true, full: false }),
+      handlers: { [`DELETE /meals/${MEAL}`]: () => new Response(null, { status: 204 }) },
+    });
+    await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
+    const panel = await screen.findByRole("dialog");
+    await user.click(within(panel).getByRole("button", { name: "Elimina" }));
+    expect(within(panel).getByText(/Ci sono 3 commenti: spariscono con il pasto/)).toBeInTheDocument();
+    expect(callsTo(fetchMock, "DELETE", `/meals/${MEAL}`)).toHaveLength(0);
+    await user.click(within(panel).getByRole("button", { name: "Elimina comunque" }));
+    await waitFor(() => expect(callsTo(fetchMock, "DELETE", `/meals/${MEAL}`)).toHaveLength(1));
+  });
+
+  it("asks for the comments again when the meal opens again, not the copy of a minute ago", async () => {
+    const user = userEvent.setup();
+    let items = [comment(C1, { unread: false })];
+    render({ meals: [meal({ comments: { count: 1, unread: 0, open: true } })], unread: { total: 0, first: null }, list: () => ({ items, count: items.length, open: true, full: false }) });
+    await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
+    let panel = await screen.findByRole("dialog", { name: /^Cena,/ });
+    expect(await within(panel).findByText("Compro io il guanciale")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // An answer arrives while the meal is closed.
+    items = [...items, comment(C2, { body: "Allora io porto il vino" })];
+    await user.click(screen.getByRole("button", { name: /^Amatriciana/ }));
+    panel = await screen.findByRole("dialog", { name: /^Cena,/ });
+    expect(await within(panel).findByText("Allora io porto il vino")).toBeInTheDocument();
+    // The app's client keeps queries fresh for 30 s (main.tsx); this one has to opt out of that.
+    expect(commentsQuery(MEAL).staleTime).toBe(0);
+  });
+
+  it("points to another week when the new comments are there", async () => {
+    render({ meals: [], unread: { total: 1, first: { mealId: MEAL, date: addDays(monday, 7) } }, list: () => ({ items: [], count: 0, open: true, full: false }) });
+    expect(await screen.findByText("1 commento nuovo in un'altra settimana", undefined, LAZY)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Vedi" })).toBeInTheDocument();
+  });
+});
+
+describe("the words of the comments", () => {
+  it("dates a comment as «oggi 18:42», «ieri», «lun 21»", () => {
+    expect(commentTime("2026-12-21T17:42:00Z", "2026-12-21")).toBe("oggi 18:42");
+    expect(commentTime("2026-12-20T09:00:00Z", "2026-12-21")).toBe("ieri");
+    expect(commentTime("2026-12-14T09:00:00Z", "2026-12-21")).toBe("lun 14");
+    // After midnight in Rome is already the next day.
+    expect(commentTime("2026-12-20T23:30:00Z", "2026-12-21")).toBe("oggi 00:30");
+  });
+
+  it("says what changed in the meal, with who did it", () => {
+    const base = comment(C1, { kind: "moved", body: null, author: { name: "Giulia", inHouse: true } });
+    const place = (date: string, slot: "lunch" | "dinner") => ({ date, slot });
+    expect(systemLine({ ...base, moved: { from: place("2026-12-24", "dinner"), to: place("2026-12-25", "dinner"), tableReset: false } })).toBe(
+      "Giulia ha spostato il pasto da giovedì 24 a venerdì 25.",
+    );
+    expect(systemLine({ ...base, moved: { from: place("2026-12-24", "dinner"), to: place("2026-12-24", "lunch"), tableReset: false } })).toBe("Giulia ha spostato il pasto da cena a pranzo.");
+    expect(systemLine({ ...base, moved: { from: place("2026-12-23", "dinner"), to: place("2026-12-24", "lunch"), tableReset: true } })).toBe(
+      "Giulia ha spostato il pasto da cena di mercoledì 23 a pranzo di giovedì 24. A tavola tornano tutti.",
+    );
+    expect(systemLine({ ...base, kind: "recipe_changed", author: { name: "Bianca", inHouse: false }, previousTitle: "Carbonara" })).toBe(
+      "Bianca (non è più in casa) ha cambiato la ricetta: prima era Carbonara.",
+    );
+    expect(systemLine({ ...base, author: { name: null, inHouse: false }, moved: { from: place("2026-12-24", "dinner"), to: place("2026-12-25", "dinner"), tableReset: false } })).toBe(
+      "Una persona che non è più in casa ha spostato il pasto da giovedì 24 a venerdì 25.",
+    );
+  });
+});

@@ -63,6 +63,10 @@ export const ErrorCode = z.enum([
   "SLOT_FULL",
   /** 422: the day is outside the window in which meals are written (14 days back, 180 ahead). */
   "DATE_OUT_OF_RANGE",
+  /** 409: the meal already has 50 comments (§7.2); it can change when one is deleted. */
+  "COMMENTS_FULL",
+  /** 422: more than 7 days after the meal's day its comments are only read (§7.2). */
+  "COMMENTS_CLOSED",
   /** 409: the meal already has six guests at the table; it can change, so not a 422. */
   "GUESTS_FULL",
 ]);
