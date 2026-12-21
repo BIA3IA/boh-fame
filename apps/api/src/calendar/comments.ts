@@ -1,4 +1,4 @@
-import type { MealSlot } from "@boh/contracts";
+import type { MealSlot, MealVoteEvent } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
 import { unreadFloor } from "@boh/domain";
 import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
@@ -6,7 +6,7 @@ import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 /**
  * What the meals and the houses need to know of the comments (docs/algoritmi/calendario.md
  * §7.4, §7.6): how many a meal has, how many are new for the reader, and the lines of the
- * system written when a meal with comments moves or changes recipe. The routes of the
+ * system written when a meal with comments moves or changes recipe, or about its options. The routes of the
  * comments themselves are in routes/meal-comments.ts.
  */
 
@@ -81,4 +81,16 @@ export async function noteMealChange(tx: Tx, houseId: string | null, mealId: str
   const payload = change.kind === "moved" ? { from: change.from, to: change.to, tableReset: change.from.date !== change.to.date } : { previousTitle: change.previousTitle };
   // clock_timestamp(): after the comments of the same moment, so the line reads after them.
   await tx.insert(s.mealComments).values({ mealId, kind: change.kind, actorMemberId: actor?.id ?? null, payload, createdAt: sql`clock_timestamp()` });
+}
+
+/**
+ * A line about a meal to be decided (calendario-proposte.md §9.5). Unlike a move, it is written
+ * even when nobody commented: it is how the others notice there is something to choose. Only in a
+ * house: one's own calendar tells nobody. The author is the line's actor, never in the payload.
+ */
+export async function noteVoteEvent(tx: Tx, houseId: string | null, mealId: string, principalId: string, event: MealVoteEvent): Promise<void> {
+  if (!houseId) return;
+  const actor = await myMember(tx, houseId, principalId);
+  const { kind, ...payload } = event;
+  await tx.insert(s.mealComments).values({ mealId, kind, actorMemberId: actor?.id ?? null, payload, createdAt: sql`clock_timestamp()` });
 }

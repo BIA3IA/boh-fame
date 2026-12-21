@@ -71,6 +71,15 @@ export const ErrorCode = z.enum([
   "GUESTS_FULL",
   /** 409: the meal is still to be decided (`undecided`) and cannot be changed in this way. */
   "MEAL_UNDECIDED",
+  // Meals to be decided (docs/algoritmi/calendario-proposte.md §10)
+  /** 409: six options are open already, or four of one's own in a house. */
+  "OPTIONS_FULL",
+  /** 409: the meal is already decided, or its day has passed; details carry the meal as it is now. */
+  "VOTE_CLOSED",
+  /** 409: the meal went back to be decided ten times. */
+  "ROUND_LIMIT",
+  /** 422: the option's recipe is gone or no longer shared, so it can't be chosen or proposed again. */
+  "RECIPE_UNAVAILABLE",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

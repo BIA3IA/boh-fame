@@ -37,6 +37,8 @@ export const LIMITS = {
   videoUploads: { name: "video-uploads", limit: 20, windowMs: 60 * 60_000 },
   /** Comments written on the meals of a house calendar, per person: 20 every 10 minutes (calendario.md §7.2). */
   mealComments: { name: "meal-comments", limit: 20, windowMs: 10 * 60_000 },
+  /** Options proposed for the meals to be decided, per person: 30 every 10 minutes (calendario-proposte.md §10). */
+  mealOptions: { name: "meal-options", limit: 30, windowMs: 10 * 60_000 },
 } as const satisfies Record<string, LimitRule>;
 
 export class RateLimiter {
