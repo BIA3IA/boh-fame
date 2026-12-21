@@ -76,9 +76,9 @@ export type MealChange =
  * Moving to another day resets the table: the system line records that fact too.
  */
 export async function noteMealChange(tx: Tx, houseId: string | null, mealId: string, principalId: string, change: MealChange): Promise<void> {
-  if (!houseId || !(await hasComments(tx, mealId))) return;
-  const actor = await myMember(tx, houseId, principalId);
-  const payload = change.kind === "moved" ? { from: change.from, to: change.to, tableReset: change.from.date !== change.to.date } : { previousTitle: change.previousTitle };
+  if (!(await hasComments(tx, mealId))) return;
+  const actor = houseId ? await myMember(tx, houseId, principalId) : null;
+  const payload = change.kind === "moved" ? { from: change.from, to: change.to, tableReset: houseId !== null && change.from.date !== change.to.date } : { previousTitle: change.previousTitle };
   // clock_timestamp(): after the comments of the same moment, so the line reads after them.
   await tx.insert(s.mealComments).values({ mealId, kind: change.kind, actorMemberId: actor?.id ?? null, payload, createdAt: sql`clock_timestamp()` });
 }

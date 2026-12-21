@@ -88,13 +88,72 @@ describe("writing and reading (§7.1, §7.2)", () => {
     expect((await write(w.bianca, m.id, "x".repeat(500))).status).toBe(201);
   });
 
-  it("doesn't exist on a personal meal: 404, like an id that doesn't exist", async () => {
+  it("personal comments are private notes signed Tu", async () => {
     const w = await house();
-    const mine = await meal(w.bianca, w.biancaCal.id);
-    expect(mine.comments).toBeNull();
-    expect((await w.bianca.req("GET", `/meals/${mine.id}/comments`)).status).toBe(404);
-    expect((await write(w.bianca, mine.id, "nota")).status).toBe(404);
-    expect((await w.bianca.req("PUT", `/meals/${mine.id}/comments/read`)).status).toBe(404);
+    const m = await meal(w.bianca, w.biancaCal.id);
+    expect(m.comments).toEqual({ count: 0, unread: 0, open: true });
+    const created = await write(w.bianca, m.id, "La prossima volta meno pepe");
+    expect(created.status).toBe(201);
+    expect(created.json).toMatchObject({ author: { name: "Tu", me: true, inHouse: null }, unread: false, canEdit: true, canDelete: true, canRemove: false });
+    expect((await w.giulia.req("GET", `/meals/${m.id}/comments`)).status).toBe(404);
+    expect((await w.bianca.req("PUT", `/meals/${m.id}/comments/read`, { lastCommentId: created.json.id })).status).toBe(200);
+    expect((await w.bianca.req("PATCH", `/meal-comments/${created.json.id}`, { expectedVersion: 0, body: "Meno sale" })).status).toBe(200);
+    expect((await w.bianca.req("DELETE", `/meal-comments/${created.json.id}`)).status).toBe(204);
+    expect((await comments(w.bianca, m.id)).count).toBe(0);
+    expect((await w.bianca.req("POST", `/meal-comments/${created.json.id}/restore`)).status).toBe(200);
+    const moved = await w.bianca.req("PATCH", `/meals/${m.id}`, { expectedVersion: m.version, date: day(4) });
+    expect(moved.status).toBe(200);
+    expect((await comments(w.bianca, m.id)).items.at(-1)).toMatchObject({ kind: "moved", author: { name: "Tu", me: true, inHouse: null }, unread: false, moved: { tableReset: false } });
+    const exported = await w.bianca.req("GET", "/me/export");
+    expect(exported.json.mealComments).toEqual([expect.objectContaining({ body: "Meno sale", date: day(4), slot: "dinner", mealTitle: "Amatriciana" })]);
+    expect((await w.bianca.req("DELETE", "/me/data", { confirm: true })).status).toBe(204);
+    const remaining = await ctx.db.execute(sql`select id from meal_comments where meal_id = ${m.id}`);
+    expect(remaining).toHaveLength(0);
+  });
+
+  it("personal lines of the system: a swap and a new recipe are signed Tu, a copy takes no notes", async () => {
+    const w = await house();
+    const recipes = (await w.bianca.req("GET", "/recipes?limit=2")).json as RecipeList;
+    const [first, second] = recipes.items;
+    const m = (await w.bianca.req("POST", `/calendars/${w.biancaCal.id}/meals`, { kind: "recipe", date: day(3), slot: "dinner", recipeId: first!.id, servings: 2 })).json as Meal;
+    await write(w.bianca, m.id, "La prossima volta meno pepe");
+    const changed = await w.bianca.req("PATCH", `/meals/${m.id}`, { expectedVersion: m.version, recipeId: second!.id });
+    expect(changed.status, JSON.stringify(changed.json)).toBe(200);
+    expect((await comments(w.bianca, m.id)).items.at(-1)).toMatchObject({ kind: "recipe_changed", author: { name: "Tu", me: true, inHouse: null }, previousTitle: first!.title, unread: false });
+    const copy = (await w.bianca.req("POST", `/meals/${m.id}/copy`, { date: day(5), slot: "lunch" })).json as Meal;
+    expect(copy.comments).toMatchObject({ count: 0 });
+    const other = await meal(w.bianca, w.biancaCal.id, day(2));
+    const now = mealIn(await week(w.bianca, w.biancaCal.id), m.id);
+    expect((await w.bianca.req("POST", "/meals/swap", { first: { id: m.id, expectedVersion: now.version }, second: { id: other.id, expectedVersion: other.version } })).status).toBe(200);
+    expect((await comments(w.bianca, m.id)).items.at(-1)).toMatchObject({ kind: "moved", author: { name: "Tu", me: true, inHouse: null }, moved: { from: { date: day(3) }, to: { date: day(2) } } });
+  });
+
+  it("personal limits: 500 characters, 20 per principal, idempotency, 50 per meal, seven days", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.biancaCal.id);
+    expect((await write(w.bianca, m.id, "x".repeat(501))).status).toBe(422);
+    const key = { "idempotency-key": "personal-retry-key" };
+    const first = await write(w.bianca, m.id, "x".repeat(500), key);
+    expect(first.status).toBe(201);
+    expect((await write(w.bianca, m.id, "x".repeat(500), key)).json.id).toBe(first.json.id);
+    for (let i = 0; i < 19; i++) expect((await write(w.bianca, m.id, `nota ${i}`)).status).toBe(201);
+    const other = await meal(w.bianca, w.biancaCal.id, day(4));
+    expect((await write(w.bianca, other.id, "oltre il limite")).status).toBe(429);
+    const x = await house();
+    const full = await meal(x.bianca, x.biancaCal.id);
+    await ctx.db.execute(sql`insert into meal_comments (meal_id, kind, author_principal_id, body)
+      select ${full.id}, 'text', (select owner_principal_id from calendars where id = ${x.biancaCal.id}), 'nota' from generate_series(1,50)`);
+    expect((await write(x.bianca, full.id, "troppi")).json.error.code).toBe("COMMENTS_FULL");
+    const old = await meal(x.bianca, x.biancaCal.id, day(-7));
+    const c = await write(x.bianca, old.id, "sette giorni");
+    expect(c.status).toBe(201);
+    await ctx.db.execute(sql`update meals set date = ${day(-8)} where id = ${old.id}`);
+    expect((await write(x.bianca, old.id, "otto giorni")).status).toBe(422);
+    expect((await x.bianca.req("PATCH", `/meal-comments/${c.json.id}`, { expectedVersion: 0, body: "modifica" })).status).toBe(422);
+    expect((await x.bianca.req("DELETE", `/meal-comments/${c.json.id}`)).status).toBe(204);
+    await ctx.db.execute(sql`update meal_comments set deleted_at = now() - interval '25 hours' where id = ${c.json.id}`);
+    await runRetention(ctx.db, ctx.config, new Date());
+    expect(await ctx.db.execute(sql`select id from meal_comments where id = ${c.json.id}`)).toHaveLength(0);
   });
 
   it("an Idempotency-Key makes the same tap one comment", async () => {
@@ -464,8 +523,8 @@ describe("privacy, export, deletion, cleanup (§7.5, §12, A.7)", () => {
     expect((await w.giulia.req("DELETE", "/me/data", { confirm: true })).status).toBe(204);
     const list = await comments(w.bianca, m.id);
     expect(list.items.map((c) => [c.kind, c.author, c.body])).toEqual([
-      ["text", { name: "Bianca", inHouse: true }, "Torno tardi"],
-      ["moved", { name: null, inHouse: false }, null],
+      ["text", { name: "Bianca", me: true, inHouse: true }, "Torno tardi"],
+      ["moved", { name: null, me: false, inHouse: false }, null],
     ]);
     const [{ n }] = (await ctx.db.execute<{ n: number }>(sql`select count(*)::int as n from meal_comment_reads where meal_id = ${m.id}`)) as unknown as [{ n: number }];
     expect(n).toBe(0);
@@ -509,6 +568,10 @@ describe("privacy, export, deletion, cleanup (§7.5, §12, A.7)", () => {
       await write(w.giulia, m.id, `${secret} ${"x".repeat(500)}`);
       await w.bianca.req("GET", `/meals/${m.id}/comments`);
       await w.bianca.req("DELETE", `/meal-comments/${c.id}`);
+      const personal = await meal(w.bianca, w.biancaCal.id);
+      const own = (await write(w.bianca, personal.id, secret)).json as MealComment;
+      await w.bianca.req("PATCH", `/meal-comments/${own.id}`, { expectedVersion: 0, body: `${secret} privato` });
+      await w.bianca.req("GET", `/meals/${personal.id}/comments`);
     } finally {
       out.mockRestore();
       err.mockRestore();

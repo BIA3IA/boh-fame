@@ -274,7 +274,7 @@ Quando la proprietaria approva questo progetto:
    screenshot. PR piccola, nessuna migrazione.
 2. **Passo B — vista Giorno** (attuato il 21/12/2026; build, e2e e screenshot verificati su Drago Bianco): selettore, indirizzo, schede con foto e segnaposti, senza commenti
    nuovi. Nessuna migrazione.
-3. **Passo C — commenti personali**: migrazione con autore e segno di lettura per principal,
+3. **Passo C — commenti personali** (attuato il 21/12/2026; verifica browser su Drago Bianco pendente): migrazione con autore e segno di lettura per principal,
    contratti, rotte, test API e pannello della settimana. Aggiornare §7.1 di `calendario.md` solo
    qui, dicendo che i commenti ci sono anche in «Mie».
 4. **Passo D — filo nella vista Giorno**: collegare i commenti alle schede, «2 nuovi», box di
@@ -354,8 +354,8 @@ anche dopo).
   l'autore di casa.
 - `meal_comment_reads`: aggiungere `principal_id uuid null` con FK a `principals(id)` `ON DELETE
   CASCADE`; `house_member_id` diventa nullable; sostituire la primary key con due indici unici
-  parziali su `(meal_id, house_member_id) WHERE house_member_id IS NOT NULL` e `(meal_id,
-  principal_id) WHERE principal_id IS NOT NULL`, più il vincolo che esattamente uno dei due sia
+  non parziali su `(meal_id, house_member_id)` e `(meal_id, principal_id)` (i NULL sono distinti;
+  compatibili con gli upsert della release precedente senza predicato WHERE), più il vincolo che esattamente uno dei due sia
   presente. `seen_at` resta come è. Le righe di casa non cambiano.
 - Nessuna colonna nuova su `meals` o `calendars`: il contesto (casa o personale) si legge dal
   calendario del pasto. La foto si legge dalla ricetta collegata al momento della risposta.
@@ -368,7 +368,7 @@ per entrambi i casi; cambia solo il controllo d'accesso, che parte dal pasto:
 | Pasto | Autore | Lettura/scrittura | 404 |
 |---|---|---|---|
 | Casa | `house_members` attivo | come `calendario.md` §7 | id straniero, membro uscito, id malformato |
-| Personale | `principal_id` del calendario | solo quel principal | qualunque altro principal, ospite, id malformato |
+| Personale | `principal_id` del calendario | solo quel principal | qualunque altro account, id malformato (senza account 401 o 403, prima di guardare l'id) |
 
 - Il limite 20/10 minuti si conta per persona nelle case e per principal in «Mie», dopo il controllo
   d'accesso, escludendo le ripetizioni con la stessa `Idempotency-Key`.
