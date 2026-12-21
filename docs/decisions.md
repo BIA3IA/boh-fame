@@ -4581,7 +4581,8 @@ Richiesta della proprietaria dopo il feedback sulla pagina del calendario: i pul
 non si capivano («ci sono», «non ci sono» sembravano frasi, non comandi) e immaginava una vista
 giornaliera con una bella foto per ciascun pasto e un filo di commenti sotto ogni pasto. Il progetto
 prima del codice è in [`algoritmi/calendario-giornaliero.md`](algoritmi/calendario-giornaliero.md).
-Il Passo A (presenze) è attuato; vista Giorno e commenti personali non sono ancora attivi. Le
+I Passi A (presenze) e B (vista Giorno) sono attuati; i commenti personali e il filo nelle schede
+restano ai passi C e D. Le
 scelte sono **deciso su delega della proprietaria, 21/12/2026, si può cambiare**:
 
 - **Le presenze mostrano lo stato come stato e l'azione come azione**: lo stato resta una frase
@@ -4652,3 +4653,20 @@ si può cambiare**:
   secondarie (l'unica azione arancione resta «Cucina») e, per una propria ricetta privata scelta per
   una casa, propone «Condividi con <Casa> e metti in calendario». Le bozze proprie si mettono solo
   in «Mie»; una ricetta privata condivisa da un altro membro solo nelle case con cui è condivisa.
+
+
+### Vista Giorno, passo B
+
+Scelte **deciso su delega della proprietaria, 21/12/2026, si può cambiare**:
+
+- La scheda riusa `MealPanel` espanso, senza overlay né lettura automatica dei commenti. Il comando
+  «Vedi» degli avvisi apre ancora il pannello della settimana per leggere i commenti esistenti;
+  il filo nelle schede arriva al passo D, senza anticipare i commenti personali del C.
+- Il selettore «Giorno» apre oggi se è nella settimana mostrata, altrimenti il lunedì mostrato.
+  I link dei sette giorni sono disponibili anche su desktop. Tornare a Settimana conserva la
+  settimana del giorno aperto; ogni cambio è una voce di cronologia e non azzera lo scroll.
+- L'intervallo tecnico delle date è 0100-01-04–9999-12-26: conserva settimane intere nel formato
+  ISO a quattro cifre supportato dal dominio. Date invalide o esterne tornano alla settimana;
+  la finestra di scrittura resta quella del server, senza limitare la lettura allo scrivibile.
+- Per questo passo build, e2e e screenshot telefono/desktop chiaro/scuro sono differiti a Drago
+  Bianco su istruzione della proprietaria; la PR resta in MERGE-HOLD fino a tale verifica.

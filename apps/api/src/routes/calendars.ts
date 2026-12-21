@@ -11,6 +11,7 @@ import {
   MealSwap,
   MealTablePut,
   MealUpdate,
+  type Category,
   type CalendarDays,
   type CalendarSummary,
   type Meal,
@@ -203,6 +204,14 @@ const mealColumns = (principalId: string, today: string) => ({
   currentTitle: s.recipeVersions.title,
   currentVersionId: s.recipeVersions.id,
   yieldKind: s.recipeVersions.yieldKind,
+  imageUrl: s.recipeVersions.imageUrl,
+  imageAlt: s.recipeVersions.imageAlt,
+  categories: sql<Category[]>`coalesce((
+    select json_agg(t.slug order by t.slug)
+    from ${s.recipeVersionTags} rvt join ${s.tags} t on t.id = rvt.tag_id
+    where rvt.recipe_version_id = ${s.recipeVersions.id} and t.type = 'category'
+  ), '[]'::json)`,
+  photoAllowed: sql<boolean>`(${s.recipes.ownerPrincipalId} = ${principalId} or coalesce((${s.recipeSources.permissions}->>'publishImagesAllowed')::boolean, false))`,
   commentCount: commentCountSql(),
   commentUnread: commentUnreadSql(principalId, today),
 });
@@ -218,6 +227,10 @@ type MealSelectRow = {
   currentTitle: string | null;
   currentVersionId: string | null;
   yieldKind: string | null;
+  imageUrl: string | null;
+  imageAlt: string | null;
+  categories: Category[] | null;
+  photoAllowed: boolean | null;
   commentCount: number;
   commentUnread: number;
 };
@@ -239,6 +252,7 @@ async function selectMeals(db: Db, principalId: string, where: SQL | undefined, 
     .leftJoin(author, and(eq(author.houseId, s.calendars.houseId), eq(author.principalId, s.meals.createdByPrincipalId)))
     .leftJoin(s.recipes, and(eq(s.recipes.id, s.meals.recipeId), recipeAllowedIn(principalId)))
     .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+    .leftJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
     .where(and(where, calendarVisible(principalId), isNull(s.meals.deletedAt)));
   const tables = await loadTables(
     db,
@@ -275,7 +289,16 @@ function toMeal(r: MealSelectRow, viewing: string | null, today: string): Meal {
     title: undecided ? "Da decidere" : available && r.currentTitle ? r.currentTitle : m.title,
     recipe:
       m.kind === "recipe"
-        ? { id: m.recipeId, available, unavailable, slug: available ? r.recipeSlug : null, yieldInServings: available ? r.yieldKind === "servings" : true }
+        ? {
+            id: m.recipeId,
+            available,
+            unavailable,
+            slug: available ? r.recipeSlug : null,
+            yieldInServings: available ? r.yieldKind === "servings" : true,
+            imageUrl: available && r.photoAllowed ? r.imageUrl : null,
+            imageAlt: available && r.photoAllowed ? r.imageAlt : null,
+            categories: available ? (r.categories ?? []) : [],
+          }
         : null,
     servings: m.servings,
     followTable: m.servingsFollowTable,
