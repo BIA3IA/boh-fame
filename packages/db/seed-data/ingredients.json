@@ -63,7 +63,20 @@
   "abbreviations": [
    "olio evo"
   ],
-  "allergens": []
+  "allergens": [],
+  "shelfLife": {
+   "defaultStorage": "pantry",
+   "pantry": {
+    "closed": {
+     "min": 365,
+     "max": 540
+    },
+    "open": {
+     "min": 180,
+     "max": 270
+    }
+   }
+  }
  },
  {
   "key": "olio-semi",
@@ -121,7 +134,26 @@
   ],
   "allergens": [
    "latte"
-  ]
+  ],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 30,
+     "max": 60
+    },
+    "open": {
+     "min": 14,
+     "max": 21
+    }
+   },
+   "freezer": {
+    "closed": {
+     "min": 90,
+     "max": 180
+    }
+   }
+  }
  },
  {
   "key": "uovo",
@@ -137,7 +169,16 @@
   ],
   "allergens": [
    "uova"
-  ]
+  ],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 21,
+     "max": 28
+    }
+   }
+  }
  },
  {
   "key": "tuorlo",
@@ -180,7 +221,20 @@
   ],
   "allergens": [
    "latte"
-  ]
+  ],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 5,
+     "max": 7
+    },
+    "open": {
+     "min": 3,
+     "max": 4
+    }
+   }
+  }
  },
  {
   "key": "latte-parzialmente-scremato",
@@ -194,7 +248,20 @@
   ],
   "allergens": [
    "latte"
-  ]
+  ],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 5,
+     "max": 7
+    },
+    "open": {
+     "min": 3,
+     "max": 4
+    }
+   }
+  }
  },
  {
   "key": "bevanda-soia",
@@ -221,7 +288,20 @@
   ],
   "allergens": [
    "latte"
-  ]
+  ],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 5,
+     "max": 7
+    },
+    "open": {
+     "min": 2,
+     "max": 3
+    }
+   }
+  }
  },
  {
   "key": "panna-cucina",
@@ -234,7 +314,26 @@
   ],
   "allergens": [
    "latte"
-  ]
+  ],
+  "shelfLife": {
+   "defaultStorage": "pantry",
+   "pantry": {
+    "closed": {
+     "min": 90,
+     "max": 180
+    }
+   },
+   "fridge": {
+    "closed": {
+     "min": 90,
+     "max": 180
+    },
+    "open": {
+     "min": 2,
+     "max": 3
+    }
+   }
+  }
  },
  {
   "key": "mascarpone",
@@ -257,7 +356,20 @@
   ],
   "allergens": [
    "latte"
-  ]
+  ],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 5,
+     "max": 7
+    },
+    "open": {
+     "min": 2,
+     "max": 3
+    }
+   }
+  }
  },
  {
   "key": "mozzarella",
@@ -270,7 +382,20 @@
   ],
   "allergens": [
    "latte"
-  ]
+  ],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 5,
+     "max": 7
+    },
+    "open": {
+     "min": 1,
+     "max": 2
+    }
+   }
+  }
  },
  {
   "key": "parmigiano",
@@ -289,7 +414,26 @@
   ],
   "allergens": [
    "latte"
-  ]
+  ],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 60,
+     "max": 120
+    },
+    "open": {
+     "min": 21,
+     "max": 30
+    }
+   },
+   "freezer": {
+    "closed": {
+     "min": 90,
+     "max": 180
+    }
+   }
+  }
  },
  {
   "key": "crosta-parmigiano",
@@ -338,7 +482,26 @@
   ],
   "allergens": [
    "latte"
-  ]
+  ],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 60,
+     "max": 120
+    },
+    "open": {
+     "min": 21,
+     "max": 30
+    }
+   },
+   "freezer": {
+    "closed": {
+     "min": 90,
+     "max": 180
+    }
+   }
+  }
  },
  {
   "key": "fontina",
@@ -381,7 +544,20 @@
   ],
   "allergens": [
    "latte"
-  ]
+  ],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 14,
+     "max": 21
+    },
+    "open": {
+     "min": 3,
+     "max": 5
+    }
+   }
+  }
  },
  {
   "key": "farina-00",
@@ -395,7 +571,20 @@
   ],
   "allergens": [
    "glutine"
-  ]
+  ],
+  "shelfLife": {
+   "defaultStorage": "pantry",
+   "pantry": {
+    "closed": {
+     "min": 180,
+     "max": 365
+    },
+    "open": {
+     "min": 90,
+     "max": 180
+    }
+   }
+  }
  },
  {
   "key": "farina-0",
@@ -645,7 +834,20 @@
   ],
   "mayContain": [
    "uova"
-  ]
+  ],
+  "shelfLife": {
+   "defaultStorage": "pantry",
+   "pantry": {
+    "closed": {
+     "min": 365,
+     "max": 730
+    },
+    "open": {
+     "min": 180,
+     "max": 365
+    }
+   }
+  }
  },
  {
   "key": "pasta-corta",
@@ -766,7 +968,26 @@
   ],
   "allergens": [
    "glutine"
-  ]
+  ],
+  "shelfLife": {
+   "defaultStorage": "pantry",
+   "pantry": {
+    "closed": {
+     "min": 2,
+     "max": 4
+    },
+    "open": {
+     "min": 2,
+     "max": 3
+    }
+   },
+   "freezer": {
+    "closed": {
+     "min": 60,
+     "max": 90
+    }
+   }
+  }
  },
  {
   "key": "pangrattato",
@@ -810,7 +1031,22 @@
    "camone",
    "piccadilly"
   ],
-  "allergens": []
+  "allergens": [],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 5,
+     "max": 7
+    }
+   },
+   "pantry": {
+    "closed": {
+     "min": 3,
+     "max": 5
+    }
+   }
+  }
  },
  {
   "key": "pomodorino",
@@ -852,7 +1088,22 @@
    "passata",
    "salsa di pomodoro"
   ],
-  "allergens": []
+  "allergens": [],
+  "shelfLife": {
+   "defaultStorage": "pantry",
+   "pantry": {
+    "closed": {
+     "min": 365,
+     "max": 730
+    }
+   },
+   "fridge": {
+    "open": {
+     "min": 3,
+     "max": 5
+    }
+   }
+  }
  },
  {
   "key": "pomodori-pelati",
@@ -867,7 +1118,22 @@
    "San Marzano",
    "San Marzano dell'Agro Sarnese-Nocerino"
   ],
-  "allergens": []
+  "allergens": [],
+  "shelfLife": {
+   "defaultStorage": "pantry",
+   "pantry": {
+    "closed": {
+     "min": 365,
+     "max": 730
+    }
+   },
+   "fridge": {
+    "open": {
+     "min": 3,
+     "max": 5
+    }
+   }
+  }
  },
  {
   "key": "concentrato-pomodoro",
@@ -962,7 +1228,16 @@
   "dimension": "count",
   "department": "ortofrutta",
   "aliases": [],
-  "allergens": []
+  "allergens": [],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 14,
+     "max": 21
+    }
+   }
+  }
  },
  {
   "key": "sedano",
@@ -1025,7 +1300,16 @@
    "scura",
    "scure"
   ],
-  "allergens": []
+  "allergens": [],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 5,
+     "max": 7
+    }
+   }
+  }
  },
  {
   "key": "melanzana",
@@ -1143,7 +1427,26 @@
    "spinaci surgelati",
    "spinacini"
   ],
-  "allergens": []
+  "allergens": [],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 3,
+     "max": 5
+    },
+    "open": {
+     "min": 2,
+     "max": 3
+    }
+   },
+   "freezer": {
+    "closed": {
+     "min": 180,
+     "max": 240
+    }
+   }
+  }
  },
  {
   "key": "funghi-champignon",
@@ -1213,7 +1516,26 @@
    "piselli surgelati",
    "pisellini"
   ],
-  "allergens": []
+  "allergens": [],
+  "shelfLife": {
+   "defaultStorage": "freezer",
+   "freezer": {
+    "closed": {
+     "min": 180,
+     "max": 365
+    },
+    "open": {
+     "min": 90,
+     "max": 180
+    }
+   },
+   "fridge": {
+    "open": {
+     "min": 2,
+     "max": 3
+    }
+   }
+  }
  },
  {
   "key": "ceci-cotti",
@@ -1416,7 +1738,16 @@
    "a foglia piccola",
    "a foglia larga"
   ],
-  "allergens": []
+  "allergens": [],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 4,
+     "max": 6
+    }
+   }
+  }
  },
  {
   "key": "prezzemolo",
@@ -1665,7 +1996,26 @@
    "petti di pollo",
    "petto di pollo a fette"
   ],
-  "allergens": []
+  "allergens": [],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 2,
+     "max": 3
+    },
+    "open": {
+     "min": 1,
+     "max": 2
+    }
+   },
+   "freezer": {
+    "closed": {
+     "min": 90,
+     "max": 180
+    }
+   }
+  }
  },
  {
   "key": "cosce-pollo",
@@ -1696,7 +2046,26 @@
    "macinato di manzo",
    "manzo macinato"
   ],
-  "allergens": []
+  "allergens": [],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 1,
+     "max": 2
+    },
+    "open": {
+     "min": 1,
+     "max": 1
+    }
+   },
+   "freezer": {
+    "closed": {
+     "min": 90,
+     "max": 120
+    }
+   }
+  }
  },
  {
   "key": "macinato-maiale",
@@ -1736,7 +2105,26 @@
    "amatriciano",
    "stagionato"
   ],
-  "allergens": []
+  "allergens": [],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 30,
+     "max": 60
+    },
+    "open": {
+     "min": 10,
+     "max": 14
+    }
+   },
+   "freezer": {
+    "closed": {
+     "min": 60,
+     "max": 90
+    }
+   }
+  }
  },
  {
   "key": "pancetta",
@@ -1748,7 +2136,26 @@
    "pancetta affumicata",
    "pancetta tesa"
   ],
-  "allergens": []
+  "allergens": [],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 21,
+     "max": 30
+    },
+    "open": {
+     "min": 5,
+     "max": 7
+    }
+   },
+   "freezer": {
+    "closed": {
+     "min": 60,
+     "max": 90
+    }
+   }
+  }
  },
  {
   "key": "prosciutto-cotto",
@@ -1759,7 +2166,20 @@
   "allergens": [],
   "mayContain": [
    "latte"
-  ]
+  ],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 10,
+     "max": 14
+    },
+    "open": {
+     "min": 3,
+     "max": 4
+    }
+   }
+  }
  },
  {
   "key": "prosciutto-crudo",
@@ -1775,7 +2195,20 @@
    "dolce",
    "stagionato"
   ],
-  "allergens": []
+  "allergens": [],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 30,
+     "max": 60
+    },
+    "open": {
+     "min": 5,
+     "max": 7
+    }
+   }
+  }
  },
  {
   "key": "tonno-olio",
@@ -1819,7 +2252,26 @@
   ],
   "allergens": [
    "pesce"
-  ]
+  ],
+  "shelfLife": {
+   "defaultStorage": "fridge",
+   "fridge": {
+    "closed": {
+     "min": 2,
+     "max": 3
+    },
+    "open": {
+     "min": 1,
+     "max": 2
+    }
+   },
+   "freezer": {
+    "closed": {
+     "min": 60,
+     "max": 90
+    }
+   }
+  }
  },
  {
   "key": "capperi",
@@ -2407,7 +2859,20 @@
   "aliases": [
    "riso bianco"
   ],
-  "allergens": []
+  "allergens": [],
+  "shelfLife": {
+   "defaultStorage": "pantry",
+   "pantry": {
+    "closed": {
+     "min": 365,
+     "max": 730
+    },
+    "open": {
+     "min": 180,
+     "max": 365
+    }
+   }
+  }
  },
  {
   "key": "riso-vialone-nano",

@@ -76,7 +76,7 @@ const dinner: Meal = {
   position: 0,
   kind: "recipe",
   title: "Carbonara",
-  recipe: { id: RECIPE, available: true, unavailable: null, slug: "carbonara", yieldInServings: true },
+  recipe: { id: RECIPE, available: true, unavailable: null, slug: "carbonara", yieldInServings: true, imageUrl: null, imageAlt: null, categories: [] },
   servings: 2,
   followTable: false,
   note: null,

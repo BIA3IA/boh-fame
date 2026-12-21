@@ -34,6 +34,7 @@ export * from "./places/chains.ts";
 export * from "./transcript.ts";
 export * from "./barcode/gtin.ts";
 export * from "./pantry/restock.ts";
+export * from "./pantry/expiry.ts";
 export * from "./calendar/calendar.ts";
 export * from "./calendar/table.ts";
 export * from "./shopping/week.ts";

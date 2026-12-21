@@ -1,6 +1,6 @@
-import type { PantryOutlook, PantryStaple, ProposedItem, Quantity, RestockItem } from "@boh/contracts";
+import type { ExpiringLot, PantryOutlook, PantryStaple, ProposedItem, Quantity, RestockItem } from "@boh/contracts";
 import { effectiveIngredients, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
-import { departmentOf, fromBase, recordedOf, restockFromFacts } from "@boh/domain";
+import { classifyExpiry, departmentOf, fromBase, recordedOf, restockFromFacts, zonedDate } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { listVisible } from "../houses/access.ts";
 import { dec } from "../pricing/visibility.ts";
@@ -83,14 +83,37 @@ async function inActiveLists(db: Db, principalId: string, pantryId: string): Pro
 }
 
 /**
- * GET /pantries/:id/outlook (frigo.md A.6, step 3): the staples and «Da ricomprare», from facts
- * only. Null when the caller does not see the pantry (the route answers 404).
+ * GET /pantries/:id/outlook (frigo.md A.6, steps 3–4): staples, «Da ricomprare» and
+ * «In scadenza» (0–3 days and expired), from facts only. Null when the caller does not see the pantry.
  */
 export async function loadOutlook(db: Db, principalId: string, pantryId: string, now: Date): Promise<PantryOutlook | null> {
   const pantry = await loadPantryDetail(db, principalId, pantryId, now);
   if (!pantry) return null;
+  const today = zonedDate(now);
+  const expiring: ExpiringLot[] = pantry.lots
+    .flatMap((l) => {
+      if (l.quantityState === "absent" || !l.expiresOn) return [];
+      const { status, daysLeft } = classifyExpiry(l.expiresOn, today);
+      if ((status !== "expiring" && status !== "expired") || daysLeft === null) return [];
+      return [
+        {
+          lotId: l.id,
+          ingredient: l.ingredient,
+          quantityState: l.quantityState,
+          quantity: l.quantity,
+          storage: l.storage,
+          openedOn: l.openedOn,
+          expiresOn: l.expiresOn,
+          expirySource: l.expirySource ?? "user",
+          status,
+          daysLeft,
+        },
+      ];
+    })
+    .sort((a, b) => (a.expiresOn < b.expiresOn ? -1 : a.expiresOn > b.expiresOn ? 1 : a.ingredient.name.localeCompare(b.ingredient.name, "it")));
+
   const staples = await loadStaples(db, principalId, pantryId);
-  if (staples.length === 0) return { pantryId, staples: [], restock: [] };
+  if (staples.length === 0) return { pantryId, staples: [], restock: [], expiring };
   const [packages, listed] = await Promise.all([lastPackages(db, principalId, pantryId), inActiveLists(db, principalId, pantryId)]);
   const lotsOf = (id: string) => pantry.lots.filter((l) => l.ingredient.id === id);
   const entries = restockFromFacts({
@@ -118,7 +141,7 @@ export async function loadOutlook(db: Db, principalId: string, pantryId: string,
       updatedAt: r.staple.updatedAt.toISOString(),
     };
   });
-  return { pantryId, staples: stapleViews, restock };
+  return { pantryId, staples: stapleViews, restock, expiring };
 }
 
 /**

@@ -30,6 +30,40 @@ export type PantryPatch = z.infer<typeof PantryPatch>;
 export const LotQuantityState = z.enum(["known", "present_unknown", "absent", "check_expiry"]);
 export type LotQuantityState = z.infer<typeof LotQuantityState>;
 
+/** Where a lot is kept (docs/algoritmi/frigo.md §6.1). */
+export const LotStorage = z.enum(["fridge", "freezer", "pantry"]);
+export type LotStorage = z.infer<typeof LotStorage>;
+
+/** Who set a lot's expiry date (frigo.md §6.1): the person, or a confirmed catalogue suggestion. */
+export const LotExpirySource = z.enum(["user", "suggested"]);
+export type LotExpirySource = z.infer<typeof LotExpirySource>;
+
+/**
+ * Catalogue shelf life (alimenti.md §7.4): conservative minimum (and optional maximum) days per
+ * storage place and open/closed state. Only used to propose a date the person confirms.
+ */
+export const ShelfLifeRange = z
+  .object({
+    min: z.int().positive(),
+    max: z.int().positive().optional(),
+  })
+  .refine((r) => r.max === undefined || r.max >= r.min, "Il massimo non può essere minore del minimo");
+export type ShelfLifeRange = z.infer<typeof ShelfLifeRange>;
+
+export const ShelfLifePlace = z.object({
+  closed: ShelfLifeRange.optional(),
+  open: ShelfLifeRange.optional(),
+});
+export type ShelfLifePlace = z.infer<typeof ShelfLifePlace>;
+
+export const ShelfLife = z.object({
+  defaultStorage: LotStorage.optional(),
+  fridge: ShelfLifePlace.optional(),
+  freezer: ShelfLifePlace.optional(),
+  pantry: ShelfLifePlace.optional(),
+});
+export type ShelfLife = z.infer<typeof ShelfLife>;
+
 const isoDate = z.iso.date();
 
 /** Why a lot went in the bin (frigo.md §4.3): optional, never asked twice. */
@@ -59,7 +93,15 @@ export const PantryLot = z.object({
   quantityState: LotQuantityState,
   /** Only for "known": the amount, never invented for the other states. */
   quantity: Quantity.nullable(),
+  /** Where it is kept: fridge, freezer or pantry (frigo.md §6.1). */
+  storage: LotStorage.nullable(),
+  /** Set when the person taps «L'ho aperto» (§6.1, §6.2). */
+  openedOn: isoDate.nullable(),
   expiresOn: isoDate.nullable(),
+  /** Who wrote `expiresOn`: null only when `expiresOn` is null (a legacy date without source reads as "user"). */
+  expirySource: LotExpirySource.nullable(),
+  /** Size of one package, in the lot's unit, for «L'ho aperto» on multipacks (§6.2). */
+  packageQuantity: Quantity.nullable(),
   /** Expiry date already passed: not counted until the user updates it (spec §10.2). */
   expired: z.boolean(),
   note: z.string().nullable(),
@@ -77,6 +119,8 @@ export type PantryLot = z.infer<typeof PantryLot>;
 export const PantryDetail = PantrySummary.extend({ lots: z.array(PantryLot) });
 export type PantryDetail = z.infer<typeof PantryDetail>;
 
+const positive = (q: { value: string }) => Number(q.value) > 0;
+
 const lotFields = {
   quantityState: LotQuantityState,
   quantity: Quantity.nullable().default(null),
@@ -90,20 +134,97 @@ const lotFields = {
     .transform((v) => (v ? v : null)),
 };
 
-function checkLot(v: { quantityState: LotQuantityState; quantity: Quantity | null }, ctx: z.RefinementCtx) {
+function checkLot(
+  v: { quantityState: LotQuantityState; quantity: Quantity | null; packageQuantity?: Quantity | null },
+  ctx: z.RefinementCtx,
+) {
   if (v.quantityState === "known") {
     if (!v.quantity) ctx.addIssue({ code: "custom", path: ["quantity"], message: "Indica la quantità" });
     else if (Number(v.quantity.value) <= 0) ctx.addIssue({ code: "custom", path: ["quantity"], message: "La quantità deve essere maggiore di zero" });
   } else if (v.quantity) {
     ctx.addIssue({ code: "custom", path: ["quantity"], message: "Una quantità ignota o assente non ha valore numerico" });
   }
+  if (v.packageQuantity && !positive(v.packageQuantity)) {
+    ctx.addIssue({ code: "custom", path: ["packageQuantity"], message: "La confezione deve essere maggiore di zero" });
+  }
 }
 
-export const PantryLotCreate = z.object({ ingredientId: Id, ...lotFields }).superRefine(checkLot);
+export const PantryLotCreate = z
+  .object({
+    ingredientId: Id,
+    ...lotFields,
+    storage: LotStorage.nullable().default(null),
+    openedOn: isoDate.nullable().default(null),
+    expirySource: LotExpirySource.nullable().optional(),
+    packageQuantity: Quantity.nullable().default(null),
+  })
+  .superRefine(checkLot);
 export type PantryLotCreate = z.input<typeof PantryLotCreate>;
 
-export const PantryLotPatch = z.object({ expectedVersion: z.int().nonnegative(), ...lotFields }).superRefine(checkLot);
+export const PantryLotPatch = z
+  .object({
+    expectedVersion: z.int().nonnegative(),
+    ...lotFields,
+    storage: LotStorage.nullable().optional(),
+    openedOn: isoDate.nullable().optional(),
+    expirySource: LotExpirySource.nullable().optional(),
+    packageQuantity: Quantity.nullable().optional(),
+  })
+  .superRefine(checkLot);
 export type PantryLotPatch = z.input<typeof PantryLotPatch>;
+
+/** POST /pantries/:id/lots/:lotId/open (frigo.md §6.2): mark a lot (or one package of it) opened today. */
+export const PantryLotOpen = z.object({
+  expectedVersion: z.int().nonnegative(),
+  /** Optional confirmed expiry date; omitted keeps the current date. */
+  expiresOn: isoDate.nullable().optional(),
+  expirySource: LotExpirySource.nullable().optional(),
+  /** Optional storage change on open (e.g. from pantry to fridge). */
+  storage: LotStorage.nullable().optional(),
+});
+export type PantryLotOpen = z.input<typeof PantryLotOpen>;
+
+/** POST /pantries/:id/lots/:lotId/still-good (frigo.md §6.3): confirm an expired lot is still good until a new user date. */
+export const PantryLotStillGood = z.object({
+  expectedVersion: z.int().nonnegative(),
+  expiresOn: isoDate,
+});
+export type PantryLotStillGood = z.input<typeof PantryLotStillGood>;
+
+/** POST /pantries/:id/expiry-suggestions (frigo.md §6.2, A.3). */
+export const ExpirySuggestionAction = z.enum(["add", "open", "to_freezer", "from_freezer"]);
+export type ExpirySuggestionAction = z.infer<typeof ExpirySuggestionAction>;
+
+export const ExpirySuggestionItem = z.object({
+  ingredientId: Id,
+  lotId: Id.optional(),
+  action: ExpirySuggestionAction,
+  storage: LotStorage.nullable().optional(),
+  purchasedOn: isoDate.nullable().optional(),
+  currentExpiresOn: isoDate.nullable().optional(),
+  currentSource: LotExpirySource.nullable().optional(),
+});
+export type ExpirySuggestionItem = z.input<typeof ExpirySuggestionItem>;
+
+export const ExpirySuggestionsRequest = z.object({
+  items: z.array(ExpirySuggestionItem).min(1).max(100),
+});
+export type ExpirySuggestionsRequest = z.input<typeof ExpirySuggestionsRequest>;
+
+export const ExpirySuggestion = z.object({
+  ingredientId: Id,
+  lotId: Id.nullable(),
+  action: ExpirySuggestionAction,
+  storage: LotStorage.nullable(),
+  suggestedExpiresOn: isoDate.nullable(),
+});
+export type ExpirySuggestion = z.infer<typeof ExpirySuggestion>;
+
+export const ExpirySuggestionsResponse = z.object({
+  today: isoDate,
+  items: z.array(ExpirySuggestion),
+});
+export type ExpirySuggestionsResponse = z.infer<typeof ExpirySuggestionsResponse>;
 
 /**
  * Operation ids from the browser are UUIDs; the server's own carry a prefix
@@ -115,8 +236,6 @@ export const ClientOperationId = z
   .min(8)
   .max(128)
   .refine((v) => !v.includes(":"), "Identificativo di operazione non valido");
-
-const positive = (q: { value: string }) => Number(q.value) > 0;
 
 /**
  * One line of a purchase (frigo.md §4.1, A.2). Without a quantity it is «c'è, non so quanto»:
@@ -132,7 +251,9 @@ export const PurchaseAdjustment = z.object({
   packages: z.int().positive().max(999).nullable().optional(),
   /** One package, in the unit of the lot. */
   packageQuantity: Quantity.nullable().optional(),
+  storage: LotStorage.nullable().optional(),
   expiresOn: isoDate.nullable().optional(),
+  expirySource: LotExpirySource.optional(),
   /**
    * The purchase came from «Da ricomprare» (frigo.md §5.3, A.2): written when the purchase is
    * made, never recomputed, so the rhythm (step 5) knows it did not close a cycle by itself.
@@ -276,10 +397,30 @@ export const RestockItem = z.object({
 });
 export type RestockItem = z.infer<typeof RestockItem>;
 
-/** GET /pantries/:id/outlook (frigo.md A.6): staples and «Da ricomprare»; estimates come later. */
+/** Expiring (0–3 days) or expired lot in `GET /pantries/:id/outlook` (frigo.md §6.3, A.6). */
+export const ExpiringStatus = z.enum(["expiring", "expired"]);
+export type ExpiringStatus = z.infer<typeof ExpiringStatus>;
+
+export const ExpiringLot = z.object({
+  lotId: Id,
+  ingredient: z.object({ id: Id, name: z.string() }),
+  quantityState: LotQuantityState,
+  quantity: Quantity.nullable(),
+  storage: LotStorage.nullable(),
+  openedOn: isoDate.nullable(),
+  expiresOn: isoDate,
+  expirySource: LotExpirySource,
+  status: ExpiringStatus,
+  /** 0 = today, 1..3 = in N days, < 0 = expired N days ago. */
+  daysLeft: z.int(),
+});
+export type ExpiringLot = z.infer<typeof ExpiringLot>;
+
+/** GET /pantries/:id/outlook (frigo.md A.6): staples, «Da ricomprare» and «In scadenza»; estimates come later. */
 export const PantryOutlook = z.object({
   pantryId: Id,
   staples: z.array(PantryStaple),
   restock: z.array(RestockItem),
+  expiring: z.array(ExpiringLot),
 });
 export type PantryOutlook = z.infer<typeof PantryOutlook>;

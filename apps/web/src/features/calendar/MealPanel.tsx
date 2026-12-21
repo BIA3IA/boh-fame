@@ -141,6 +141,7 @@ export function MealPanel({
   onDeleted,
   onSwap,
   ownInSlot = false,
+  inline = false,
 }: {
   meal: Meal;
   /** How many meals share its place, for «Prima» and «Dopo». */
@@ -157,6 +158,7 @@ export function MealPanel({
   onSwap: (meal: Meal) => void;
   /** In «Mie», a house meal in a place where one has a meal of one's own too (§3.1). */
   ownInSlot?: boolean;
+  inline?: boolean;
 }) {
   const [servings, setServings] = useState(meal.servings ?? 2);
   const [text, setText] = useState(meal.kind === "free" ? meal.title : "");
@@ -167,8 +169,9 @@ export function MealPanel({
   const [changing, setChanging] = useState(false);
   const noteId = useId();
   const textId = useId();
+  const undecided = meal.kind === "undecided";
   const inWindow = meal.date >= window.from && meal.date <= window.to;
-  const writable = inWindow && !meal.readOnly;
+  const writable = inWindow && !meal.readOnly && !undecided;
 
   // The meal changed on the server (a move, a save, another tab, or `Non ci sarò`, which changes
   // the people without the version): each field follows it, unless it holds an edit not saved
@@ -247,7 +250,7 @@ export function MealPanel({
       : null;
   const canFollow = writable && table !== null && meal.kind === "recipe" && !meal.followTable;
   return (
-    <Panel title={title} wide={wide} onClose={onClose}>
+    <MealFrame title={title} wide={wide} onClose={onClose} inline={inline}>
       <Notice notice={notice} />
       {warnings.length ? (
         <div className={styles.warningBox} role="note">
@@ -261,7 +264,7 @@ export function MealPanel({
       ) : null}
       {meal.kind === "recipe" ? (
         <div className={styles.recipeLine}>
-          <p className={styles.mealName}>{meal.title}</p>
+          {!inline ? <p className={styles.mealName}>{meal.title}</p> : null}
           {meal.recipe?.available && meal.recipe.id ? (
             <Link to={`/ricette/${meal.recipe.id}${meal.recipe.slug ? `/${meal.recipe.slug}` : ""}`} className={styles.textLink}>
               Apri la ricetta
@@ -307,16 +310,18 @@ export function MealPanel({
             <textarea id={noteId} className={`${f.input} ${styles.textarea}`} value={note} maxLength={CALENDAR_LIMITS.note} rows={2} placeholder="Es. scongela il pesce la sera prima" onChange={(e) => setNote(e.target.value)} />
           </div>
           <div className={styles.formActions}>
-            <Button type="submit" disabled={!dirty || save.isPending || (meal.kind === "free" && !text.trim())}>
+            <Button type="submit" variant={inline ? "secondary" : "primary"} disabled={!dirty || save.isPending || (meal.kind === "free" && !text.trim())}>
               {save.isPending ? "Salvo…" : "Salva"}
             </Button>
           </div>
         </form>
       ) : (
         <>
+          {undecided ? <p className={`${styles.mealName} ${styles.mealTitleUndecided}`}>Da decidere</p> : null}
           {meal.servings !== null ? <p className="num">{peopleLabel(meal.servings)}</p> : null}
           {meal.note ? <p className={styles.noteText}>{meal.note}</p> : null}
-          {meal.readOnly && ownInSlot && meal.houseName ? (
+          {undecided ? <p className={styles.readOnlyLine}>Questo pasto è ancora da decidere e non si può modificare in questa versione.</p> : null}
+          {meal.readOnly && ownInSlot && meal.houseName && !undecided ? (
             <p className={styles.readOnlyLine}>
               Hai anche {SLOT_OF_YOURS[meal.slot]} {weekdayOf(meal.date)}: ci sei {SLOT_AT_HOUSE[meal.slot]} di casa?
             </p>
@@ -329,13 +334,13 @@ export function MealPanel({
                 Apri in {meal.houseName}
               </Link>
             </p>
-          ) : (
+          ) : !undecided ? (
             <p className={f.hint}>{inWindow ? "Questo pasto non si cambia da qui." : "Questo giorno non si cambia più."}</p>
-          )}
+          ) : null}
         </>
       )}
       {meal.createdBy ? <p className={f.hint}>Messo da {authorLabel(meal.createdBy)}.</p> : null}
-      {table ? <TableSection meal={meal} writable={writable} onlyMe={meal.readOnly && inWindow} onNotice={onNotice} onChanged={onChanged} /> : null}
+      {table ? <TableSection meal={meal} writable={writable} onlyMe={meal.readOnly && inWindow && !undecided} onNotice={onNotice} onChanged={onChanged} /> : null}
 
       {writable ? (
         <section className={styles.actions} aria-label="Cambia, sposta, riordina, scambia, copia, elimina">
@@ -401,9 +406,13 @@ export function MealPanel({
         </section>
       ) : null}
       {/* Comments live on the house meals, in the house calendar (§7.1); in «Mie» they are read there. */}
-      {meal.comments && !meal.readOnly ? <MealComments meal={meal} today={today} onChanged={onChanged} /> : null}
-    </Panel>
+      {!inline && meal.comments && !meal.readOnly ? <MealComments meal={meal} today={today} onChanged={onChanged} /> : null}
+    </MealFrame>
   );
+}
+
+function MealFrame({ inline, children, ...props }: { inline: boolean; children: ReactNode; title: string; wide: boolean; onClose: () => void }) {
+  return inline ? <div className={styles.inlineMealBody}>{children}</div> : <Panel {...props}>{children}</Panel>;
 }
 
 /** «Sposta» and «Copia in…»: a day and a place; the meal goes at the end of it (§4.4). */

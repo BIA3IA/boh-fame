@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
+import { formRows, formRowTexts } from "../../test-utils.tsx";
 
 const upload = vi.hoisted(() => ({ fn: vi.fn() }));
 vi.mock("../../lib/upload.ts", () => ({ uploadFile: (...args: unknown[]) => upload.fn(...args) }));
@@ -479,7 +480,7 @@ describe("/importazioni/:draftId", () => {
     const notes = screen.getByRole("region", { name: "Da controllare (1)" });
     expect(within(notes).getByText(/una pentola/)).toBeInTheDocument();
     expect(screen.getByLabelText("Titolo")).toHaveValue("Pasta di prova");
-    expect(screen.getByLabelText("Ingredienti, uno per riga")).toHaveValue("200 g di pasta");
+    expect(formRowTexts("Ingredienti")).toEqual(["200 g di pasta"]);
     expect(screen.getByRole("button", { name: "Salva nel catalogo" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Salva la bozza per dopo" })).toBeEnabled();
     expect(screen.getByText(/Salvandola la metti nel catalogo: la leggono tutti/)).toBeInTheDocument();
@@ -612,12 +613,10 @@ describe("/importazioni/:draftId for a TikTok video", () => {
     expect(details).toHaveAttribute("open");
     expect(within(details).getByText(caption)).toBeInTheDocument();
 
-    const steps = screen.getByLabelText("Procedimento, un passaggio per riga");
-    const ingredients = screen.getByLabelText("Ingredienti, uno per riga");
-    expect(steps).toHaveValue("");
+    expect(formRowTexts("Procedimento")).toEqual([""]);
     await userEvent.click(screen.getByRole("button", { name: "Copia nei passaggi" }));
     // The caption has its own headings: only the part under «Directions» goes into the steps.
-    expect(steps).toHaveValue("Boil the pasta. Toss with the oil.");
+    expect(formRowTexts("Procedimento")).toEqual(["Boil the pasta. Toss with the oil."]);
     expect(screen.getByText(/Una riga aggiunta in fondo ai passaggi/)).toBeInTheDocument();
 
     // Once is enough: a second tap would add nothing new.
@@ -625,7 +624,7 @@ describe("/importazioni/:draftId for a TikTok video", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Copia negli ingredienti" }));
     // Only the part under «Ingredients», with the English units made the app's, as in the reading.
-    expect(ingredients).toHaveValue("2 cucchiai di olive oil\n200g spaghetti");
+    expect(formRowTexts("Ingredienti")).toEqual(["2 cucchiai di olive oil", "200g spaghetti"]);
     expect(screen.getByText(/2 righe aggiunte in fondo agli ingredienti/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copia negli ingredienti" })).toBeDisabled();
   });
@@ -636,16 +635,14 @@ describe("/importazioni/:draftId for a TikTok video", () => {
     const draft: RecipeDraft = { ...videoDraft, recipe, video: { ...videoDraft.video!, caption } };
     renderAt(`/importazioni/${VIDEO_DRAFT}`, (url, method) => (url.endsWith(`/recipe-drafts/${VIDEO_DRAFT}`) && method === "GET" ? json(draft) : undefined));
     expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 })).toBeInTheDocument();
-    const ingredients = screen.getByLabelText("Ingredienti, uno per riga");
-    await userEvent.type(ingredients, "200 g spaghetti");
+    await userEvent.type(formRows("Ingredienti")[0]!, "200 g spaghetti");
 
     await userEvent.click(screen.getByRole("button", { name: "Copia negli ingredienti" }));
     // «200g spaghetti» is already there as «200 g spaghetti»: it is not added twice.
-    expect(ingredients).toHaveValue("200 g spaghetti\nGarlic pasta for 2\n3 spicchi di garlic\nBoil the pasta, then toss with the garlic.");
+    expect(formRowTexts("Ingredienti")).toEqual(["200 g spaghetti", "Garlic pasta for 2", "3 spicchi di garlic", "Boil the pasta, then toss with the garlic."]);
     expect(screen.getByText(/3 righe aggiunte in fondo agli ingredienti/)).toBeInTheDocument();
 
-    const steps = screen.getByLabelText("Procedimento, un passaggio per riga");
-    await userEvent.type(steps, "Garlic pasta for 2{enter}200g spaghetti{enter}3 cloves garlic{enter}Boil the pasta, then toss with the garlic.");
+    await userEvent.type(formRows("Procedimento")[0]!, "Garlic pasta for 2{enter}200g spaghetti{enter}3 cloves garlic{enter}Boil the pasta, then toss with the garlic.");
     await userEvent.click(screen.getByRole("button", { name: "Copia nei passaggi" }));
     expect(screen.getByText("Niente da aggiungere ai passaggi: le righe della didascalia ci sono già.")).toBeInTheDocument();
   });
@@ -748,11 +745,11 @@ describe("/importazioni/:draftId: the voice of a TikTok video", () => {
     const sent = calls.find((c) => c.url.endsWith("/transcript"))!;
     expect(sent.body).toMatchObject({ expectedVersion: 0, decision: "confirm", recipe: { title: "Pasta al limone di prova" } });
     expect(screen.getByText(/Dal video: ingredienti/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Ingredienti, uno per riga")).toHaveValue("320 g di spaghetti");
+    expect(formRowTexts("Ingredienti")).toEqual(["320 g di spaghetti"]);
 
     // «Forse manca»: one tap adds the line the caption did not have.
     await userEvent.click(screen.getByRole("button", { name: "Aggiungi 2 limoni" }));
-    expect(screen.getByLabelText("Ingredienti, uno per riga")).toHaveValue("320 g di spaghetti\n2 limoni");
+    expect(formRowTexts("Ingredienti")).toEqual(["320 g di spaghetti", "2 limoni"]);
 
     // Numbers heard are confirmed by a person, never by themselves.
     const check = screen.getByRole("checkbox", { name: "Ho controllato dosi e tempi sentiti nel video" });
@@ -785,7 +782,7 @@ describe("/importazioni/:draftId: the voice of a TikTok video", () => {
 describe("/ricette/nuova: «Privata» on/off", () => {
   async function fill() {
     await userEvent.type(await screen.findByLabelText("Titolo"), "Torta di tutti");
-    await userEvent.type(screen.getByLabelText("Ingredienti, uno per riga"), "2 uova");
+    await userEvent.type(formRows("Ingredienti")[0]!, "2 uova");
   }
 
   it("starts private and sends the choice with the recipe", async () => {

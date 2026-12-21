@@ -288,6 +288,10 @@
   hyphens: auto;
 }
 
+.mealTitleUndecided {
+  font-style: italic;
+}
+
 .mealMeta {
   display: flex;
   flex-wrap: wrap;
@@ -354,7 +358,7 @@
 
 .gridCorner,
 .gridDay {
-  padding: var(--space-2) var(--space-2);
+  padding: 0 var(--space-2);
   border-bottom: 1px solid var(--border);
 }
 
@@ -366,6 +370,22 @@
 .gridDay[data-today] {
   color: var(--primary);
   box-shadow: inset 0 -2px 0 var(--primary);
+}
+
+.gridDayLink {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 4px;
+}
+
+.gridDayLink:hover {
+  color: var(--primary);
+  text-decoration-color: currentColor;
 }
 
 .gridSlot {
@@ -507,13 +527,15 @@
 }
 
 /* Fields as wide as what goes in them (design, «Campi larghi quanto il contenuto»). */
-.shortField {
+/* These two go next to `.field` and `.input` of forms.module.css and must win over them whichever
+   stylesheet the browser gets first: this file is a shared chunk, so the order is not fixed. */
+.shortField.shortField {
   flex: none;
   width: 100%;
   max-width: 24rem;
 }
 
-.textarea {
+textarea.textarea {
   min-height: 4.5rem;
   padding: var(--space-2) var(--space-3);
   resize: vertical;
@@ -699,7 +721,7 @@
 }
 
 /* A message is a few lines: a wide panel keeps its fields at 32rem at most (design, «Campi larghi quanto il contenuto»). */
-.commentField {
+.commentField.commentField {
   /* forms.module.css .field grows with flex-basis 220px: in this column it would be a height. */
   flex: none;
   width: 100%;
@@ -806,6 +828,75 @@
   flex-direction: column;
   gap: var(--space-1);
 }
+
+.viewPicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.viewPicker > [aria-pressed="true"],
+.viewPicker > [aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+.daySections {
+  width: 100%;
+  max-width: var(--page-form);
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.daySlot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  border-bottom: 1px solid var(--border-soft);
+  padding-bottom: var(--space-4);
+}
+.daySlot > h3 { margin: 0; }
+.dayMeal {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  overflow: hidden;
+  min-width: 0;
+}
+.dayImage {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+/* Only the photo: `.dayImage` also sizes RecipeArt, which centres its drawing with its own grid. */
+img.dayImage {
+  display: block;
+}
+.dayMealContent {
+  min-width: 0;
+  padding: var(--space-4);
+}
+.inlineMealBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-3);
+}
+@media (min-width: 768px) {
+  .dayMeal:has(> .dayImage) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: start;
+  }
+}
+.calendarSelectors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
 
 /* «Proposte per questo posto» (§4.1): three rows with hairlines, each with a quiet outline action. */
 .suggestions {

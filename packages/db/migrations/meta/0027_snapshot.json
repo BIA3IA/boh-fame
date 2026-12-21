@@ -1,5 +1,5 @@
 {
-  "id": "869d1142-29c6-4541-b898-25ae46808d10",
+  "id": "14ad5cb1-aded-4237-9f5e-199ea6ce330d",
   "prevId": "7aafc038-9ad1-4288-81a0-7eeff633735e",
   "version": "7",
   "dialect": "postgresql",
@@ -2690,30 +2690,6 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
-        },
-        "meal_id": {
-          "name": "meal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "meal_version": {
-          "name": "meal_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "meal_servings": {
-          "name": "meal_servings",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "by_hand": {
-          "name": "by_hand",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -2734,21 +2710,6 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "list_recipe_selections_meal_idx": {
-          "name": "list_recipe_selections_meal_idx",
-          "columns": [
-            {
-              "expression": "meal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2787,19 +2748,6 @@
           "tableTo": "recipe_versions",
           "columnsFrom": [
             "recipe_version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "list_recipe_selections_meal_id_meals_id_fk": {
-          "name": "list_recipe_selections_meal_id_meals_id_fk",
-          "tableFrom": "list_recipe_selections",
-          "tableTo": "meals",
-          "columnsFrom": [
-            "meal_id"
           ],
           "columnsTo": [
             "id"
@@ -3882,9 +3830,35 @@
           "primaryKey": false,
           "notNull": false
         },
+        "storage": {
+          "name": "storage",
+          "type": "lot_storage",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opened_on": {
+          "name": "opened_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
         "expires_on": {
           "name": "expires_on",
           "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expiry_source": {
+          "name": "expiry_source",
+          "type": "lot_expiry_source",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "package_quantity": {
+          "name": "package_quantity",
+          "type": "numeric(20, 6)",
           "primaryKey": false,
           "notNull": false
         },
@@ -3991,6 +3965,10 @@
         "pantry_lots_known_qty": {
           "name": "pantry_lots_known_qty",
           "value": "(\"pantry_lots\".\"quantity_state\" = 'known') = (\"pantry_lots\".\"quantity\" is not null and \"pantry_lots\".\"unit\" is not null)"
+        },
+        "pantry_lots_pkg_qty_pos": {
+          "name": "pantry_lots_pkg_qty_pos",
+          "value": "\"pantry_lots\".\"package_quantity\" is null or \"pantry_lots\".\"package_quantity\" > 0"
         },
         "pantry_lots_note_len": {
           "name": "pantry_lots_note_len",
@@ -8826,33 +8804,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "calendar_id": {
-          "name": "calendar_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "plan_days": {
-          "name": "plan_days",
-          "type": "date[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::date[]"
-        },
-        "excluded_meal_ids": {
-          "name": "excluded_meal_ids",
-          "type": "uuid[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::uuid[]"
-        },
-        "free_entries": {
-          "name": "free_entries",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
         "version": {
           "name": "version",
           "type": "integer",
@@ -8876,21 +8827,6 @@
         }
       },
       "indexes": {
-        "shopping_lists_calendar_idx": {
-          "name": "shopping_lists_calendar_idx",
-          "columns": [
-            {
-              "expression": "calendar_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "shopping_lists_owner_updated_idx": {
           "name": "shopping_lists_owner_updated_idx",
           "columns": [
@@ -9041,29 +8977,12 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "shopping_lists_calendar_id_calendars_id_fk": {
-          "name": "shopping_lists_calendar_id_calendars_id_fk",
-          "tableFrom": "shopping_lists",
-          "tableTo": "calendars",
-          "columnsFrom": [
-            "calendar_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "shopping_lists_plan_days_max": {
-          "name": "shopping_lists_plan_days_max",
-          "value": "cardinality(\"shopping_lists\".\"plan_days\") <= 28"
-        },
         "shopping_lists_name_len": {
           "name": "shopping_lists_name_len",
           "value": "char_length(\"shopping_lists\".\"name\") between 1 and 160"
@@ -10111,6 +10030,14 @@
         "archived"
       ]
     },
+    "public.lot_expiry_source": {
+      "name": "lot_expiry_source",
+      "schema": "public",
+      "values": [
+        "user",
+        "suggested"
+      ]
+    },
     "public.lot_quantity_state": {
       "name": "lot_quantity_state",
       "schema": "public",
@@ -10119,6 +10046,15 @@
         "present_unknown",
         "absent",
         "check_expiry"
+      ]
+    },
+    "public.lot_storage": {
+      "name": "lot_storage",
+      "schema": "public",
+      "values": [
+        "fridge",
+        "freezer",
+        "pantry"
       ]
     },
     "public.match_method": {
