@@ -1,8 +1,11 @@
 import type { IngredientResolution } from "@boh/contracts";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { deferred, json, renderUi, stubApi } from "../../test-utils.tsx";
+import { deferred, formRows, formRowTexts, json, renderUi, stubApi } from "../../test-utils.tsx";
+import userEvent from "@testing-library/user-event";
+import type { RecipeInput } from "@boh/contracts";
 import { EMPTY, RecipeForm } from "./RecipeFormPage.tsx";
+import { rowsFromText } from "./rows.ts";
 
 const ref = (id: string, name: string) => ({ id: `${id}0000000-0000-4000-8000-000000000000`, name });
 const RESOLVED: Record<string, IngredientResolution> = {
@@ -24,26 +27,26 @@ function renderForm(text: string) {
       return calls === 1 ? answer : held.promise.then(() => answer);
     },
   });
-  renderUi(<RecipeForm initial={{ ...EMPTY, title: "Prova", ingredientsText: text }} submitLabel="Salva" onSave={async () => ({ id: "x", slug: "x" })} />);
+  renderUi(<RecipeForm initial={{ ...EMPTY, title: "Prova", ingredients: rowsFromText(text) }} submitLabel="Salva" onSave={async () => ({ id: "x", slug: "x" })} />);
   return { held, calls: () => calls };
 }
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("recipe form: «Come l'abbiamo letto»", { timeout: 15_000 }, () => {
+describe("recipe form: «Letto come»", { timeout: 15_000 }, () => {
   it("keeps the lines already read, and the ambiguity choice, while new lines are resolved", async () => {
     const { held, calls } = renderForm("200 g di spaghetti\n200 ml di panna");
-    const row = (name: string) => screen.getAllByRole("row").find((r) => within(r).queryAllByRole("cell")[1]?.textContent?.startsWith(name))!;
-    await waitFor(() => expect(within(row("spaghetti")).getAllByRole("cell")[2]).toHaveTextContent("spaghetti"), { timeout: 5000 });
+    const row = (name: string) => screen.getAllByRole("row").find((r) => within(r).queryByRole<HTMLTextAreaElement>("textbox")?.value.endsWith(name))!;
+    await waitFor(() => expect(within(row("spaghetti")).getAllByRole("cell")[1]).toHaveTextContent("spaghetti"), { timeout: 5000 });
     expect(within(row("panna")).getAllByText("Ambiguo: scegli…").length).toBeGreaterThan(0);
 
-    fireEvent.change(screen.getByLabelText("Ingredienti, uno per riga"), { target: { value: "200 g di spaghetti\n200 ml di panna\n2 uova" } });
+    fireEvent.change(formRows("Ingredienti")[1]!, { target: { value: "200 ml di panna\n2 uova" } });
     await waitFor(() => expect(calls()).toBe(2), { timeout: 3000 });
 
     // Waiting for the answer: only the new line says «…»; the others and the select stay.
     expect(screen.getAllByText("…")).toHaveLength(1);
     expect(within(row("uova")).getByText("…")).toBeInTheDocument();
-    expect(within(row("spaghetti")).getAllByRole("cell")[2]).toHaveTextContent("spaghetti");
+    expect(within(row("spaghetti")).getAllByRole("cell")[1]).toHaveTextContent("spaghetti");
     expect(within(row("panna")).getAllByText("Ambiguo: scegli…").length).toBeGreaterThan(0);
     await act(async () => held.resolve(json({})));
     await waitFor(() => expect(screen.queryByText("…")).toBeNull());
@@ -54,5 +57,92 @@ describe("recipe form: «Come l'abbiamo letto»", { timeout: 15_000 }, () => {
     const status = await screen.findByText("3 righe lette, 2 da controllare", {}, { timeout: 5000 });
     expect(status).toHaveAttribute("role", "status");
     expect(screen.getByRole("table").closest("[aria-live]")).toBeNull();
+  });
+});
+
+describe("recipe form: rows and times", { timeout: 15_000 }, () => {
+  function open(ingredients = "", steps = "") {
+    stubApi({ "POST /ingredients/resolve": () => json({ items: [] }) });
+    const onSave = vi.fn(async (_: RecipeInput) => ({ id: "x", slug: "x" }));
+    renderUi(<RecipeForm initial={{ ...EMPTY, title: "Prova", ingredients: rowsFromText(ingredients), steps: rowsFromText(steps) }} submitLabel="Salva" onSave={onSave} />);
+    const saved = async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Salva" }));
+      await waitFor(() => expect(onSave).toHaveBeenCalled());
+      return onSave.mock.calls.at(-1)![0];
+    };
+    return { onSave, saved };
+  }
+
+  it("Enter opens the next row without sending the form, Backspace joins, an empty row does not pile up", async () => {
+    const { onSave } = open();
+    await userEvent.type(formRows("Ingredienti")[0]!, "2 uova{enter}{enter}sale{enter}");
+    expect(formRowTexts("Ingredienti")).toEqual(["2 uova", "sale", ""]);
+    expect(formRows("Ingredienti")[2]).toHaveFocus();
+    await userEvent.keyboard("{Backspace}");
+    expect(formRowTexts("Ingredienti")).toEqual(["2 uova", "sale"]);
+    expect(formRows("Ingredienti")[1]).toHaveFocus();
+    // With an empty row already below, Enter goes there.
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(formRows("Ingredienti")[1]!);
+    await userEvent.keyboard("{Enter}");
+    expect(formRowTexts("Ingredienti")).toEqual(["2 uova", "sale", ""]);
+    expect(formRows("Ingredienti")[2]).toHaveFocus();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("pasted lines become numbered steps; sections take no number", async () => {
+    const { saved } = open("2 uova");
+    await userEvent.click(formRows("Procedimento")[0]!);
+    await userEvent.paste("1. Sbattete le uova.\n\nPer la crema:\n2. Mescolate.");
+    expect(formRowTexts("Procedimento")).toEqual(["Sbattete le uova.", "Per la crema:", "Mescolate."]);
+    expect(screen.getByRole("textbox", { name: "Passaggio 2" })).toHaveValue("Mescolate.");
+    expect((await saved()).steps).toMatchObject([
+      { section: null, text: "Sbattete le uova." },
+      { section: "Per la crema", text: "Mescolate." },
+    ]);
+  });
+
+  it("moves and removes rows keeping the focus, and puts a removed row back", async () => {
+    open("2 uova\nsale\npepe");
+    await userEvent.click(screen.getByRole("button", { name: "Sposta giù riga 1 degli ingredienti" }));
+    expect(formRowTexts("Ingredienti")).toEqual(["sale", "2 uova", "pepe"]);
+    expect(screen.getByRole("button", { name: "Sposta giù riga 2 degli ingredienti" })).toHaveFocus();
+    await userEvent.click(formRows("Ingredienti")[2]!);
+    await userEvent.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    expect(formRowTexts("Ingredienti")).toEqual(["sale", "pepe", "2 uova"]);
+    expect(formRows("Ingredienti")[1]).toHaveFocus();
+
+    await userEvent.click(screen.getByRole("button", { name: "Elimina riga 3 degli ingredienti" }));
+    expect(formRowTexts("Ingredienti")).toEqual(["sale", "pepe"]);
+    expect(screen.getByRole("button", { name: "Elimina riga 2 degli ingredienti" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Ripristina la riga eliminata" }));
+    expect(formRowTexts("Ingredienti")).toEqual(["sale", "pepe", "2 uova"]);
+    expect(formRows("Ingredienti")[2]).toHaveFocus();
+  });
+
+  it("times: proposed from the steps, taken with a tap, unknown until every phase is there", async () => {
+    const { saved } = open("2 uova", "Cuocete per 20 minuti.\nLasciate riposare 1 ora.");
+    await userEvent.click(screen.getByRole("checkbox", { name: /una dopo l'altra/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Usa 20 min per la cottura" }));
+    expect(screen.getByLabelText(/^Cottura/)).toHaveValue("20");
+    expect(screen.getByLabelText(/^Cottura/)).toHaveFocus();
+    expect(screen.getByText("dai passaggi")).toBeInTheDocument();
+    expect(screen.getByText(/mancano la preparazione e il riposo/)).toBeInTheDocument();
+    // Nothing enters by itself: resting is only proposed, so it is saved unknown.
+    expect((await saved()).times).toMatchObject({ prepMinutes: null, cookMinutes: 20, restMinutes: null, totalMinutes: null, totalIsDerived: false });
+  });
+
+  it("times: a total worked out says so, one written by hand wins; writing over a taken phase makes it yours", async () => {
+    const { saved } = open("2 uova", "Cuocete per 20 minuti.");
+    await userEvent.click(screen.getByRole("button", { name: "Usa 20 min per la cottura" }));
+    await userEvent.type(screen.getByLabelText("Preparazione"), "10");
+    await userEvent.type(screen.getByLabelText("Riposo"), "0");
+    await userEvent.click(screen.getByRole("checkbox", { name: /una dopo l'altra/ }));
+    expect(screen.getByText("Totale calcolato: 30 min.")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/^Cottura/), "0");
+    expect(screen.queryByText("dai passaggi")).toBeNull();
+    await userEvent.type(screen.getByLabelText("Totale"), "45");
+    expect(screen.getByText(/Totale scritto da te/)).toBeInTheDocument();
+    expect((await saved()).times).toMatchObject({ prepMinutes: 10, cookMinutes: 200, restMinutes: 0, totalMinutes: 45, totalIsDerived: false });
   });
 });

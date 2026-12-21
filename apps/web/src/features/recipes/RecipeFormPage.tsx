@@ -11,7 +11,7 @@ import {
   type RecipeDetail,
   type RecipeInput,
 } from "@boh/contracts";
-import { deriveTotalMinutes, formatQuantityIt, ingredientsToText, parseIngredientsText, parseStepsText, parseYield, stepsToText } from "@boh/domain";
+import { deriveTotalMinutes, formatQuantityIt, ingredientsToText, minutesFromSteps, parseIngredientsText, parseStepsText, parseYield, stepsToText } from "@boh/domain";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type MutableRefObject, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
@@ -27,6 +27,9 @@ import f from "../forms.module.css";
 import styles from "./form.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { DuplicateNotice, duplicateOf } from "./DuplicateNotice.tsx";
+import { formatMinutes } from "./format.ts";
+import { isBlank, isSection, type Row, rowsFromText, rowsToText } from "./rows.ts";
+import { listRef, RowActions, RowField, RowsFooter, useRowsEditor } from "./RowsEditor.tsx";
 import { type TagHints, TagPicker } from "./TagPicker.tsx";
 
 export type Minutes = { prep: string; cook: string; rest: string; total: string };
@@ -41,8 +44,9 @@ export interface FormState {
   categories: Category[];
   occasions: Occasion[];
   attributes: Attribute[];
-  ingredientsText: string;
-  stepsText: string;
+  /** One row per line, as written: ingredients, «oppure» lines and «Per il sugo:» sections. */
+  ingredients: Row[];
+  steps: Row[];
   /** normalized name → chosen canonical ingredient id ("" = none of the candidates) */
   picks: Record<string, string>;
 }
@@ -57,8 +61,8 @@ export const EMPTY: FormState = {
   categories: [],
   occasions: [],
   attributes: [],
-  ingredientsText: "",
-  stepsText: "",
+  ingredients: rowsFromText(""),
+  steps: rowsFromText(""),
   picks: {},
 };
 
@@ -79,8 +83,8 @@ function fromDetail(r: RecipeDetail): FormState {
     categories: r.categories,
     occasions: r.occasions,
     attributes: r.attributes,
-    ingredientsText: ingredientsToText(r.ingredients),
-    stepsText: r.steps ? stepsToText(r.steps) : "",
+    ingredients: rowsFromText(ingredientsToText(r.ingredients)),
+    steps: rowsFromText(r.steps ? stepsToText(r.steps) : ""),
     picks,
   };
 }
@@ -100,17 +104,21 @@ export function fromInput(r: RecipeInput): FormState {
     categories: [...r.categories],
     occasions: [...r.occasions],
     attributes: [...r.attributes],
-    ingredientsText: ingredientsToText(r.ingredients),
-    stepsText: stepsToText(r.steps),
+    ingredients: rowsFromText(ingredientsToText(r.ingredients)),
+    steps: rowsFromText(stepsToText(r.steps)),
     picks,
   };
 }
 
-function toInput(s: FormState): RecipeInput {
-  const times = deriveTotalMinutes(
+/** The total as it will be saved: written, or the phases summed when they are all known. */
+const totalOf = (s: FormState) =>
+  deriveTotalMinutes(
     { prepMinutes: num(s.minutes.prep), cookMinutes: num(s.minutes.cook), restMinutes: num(s.minutes.rest), totalMinutes: num(s.minutes.total) },
     s.sequential,
   );
+
+function toInput(s: FormState): RecipeInput {
+  const times = totalOf(s);
   return {
     title: s.title.trim(),
     description: s.description.trim() || null,
@@ -127,13 +135,19 @@ function toInput(s: FormState): RecipeInput {
     categories: s.categories,
     occasions: s.occasions,
     attributes: s.attributes,
-    ingredients: parseIngredientsText(s.ingredientsText).map((l) => ({ ...l, ingredientId: s.picks[key(l.name)] || null })),
-    steps: parseStepsText(s.stepsText),
+    ingredients: parseIngredientsText(rowsToText(s.ingredients)).map((l) => ({ ...l, ingredientId: s.picks[key(l.name)] || null })),
+    steps: parseStepsText(rowsToText(s.steps)),
   };
 }
 
-function Preview({ state, setPicks }: { state: FormState; setPicks: (p: Record<string, string>) => void }) {
-  const lines = useMemo(() => parseIngredientsText(state.ingredientsText), [state.ingredientsText]);
+/** The ingredients: a table with one row per line, what the app read next to what was written. */
+function Ingredients({ state, setRows, setPicks, error }: { state: FormState; setRows: (r: Row[]) => void; setPicks: (p: Record<string, string>) => void; error?: string }) {
+  const ids = { title: useId(), help: useId(), error: useId() };
+  const rows = state.ingredients;
+  const editor = useRowsEditor(rows, setRows, { numbered: false });
+  const lines = useMemo(() => parseIngredientsText(rows.map((r) => r.text)), [rows]);
+  // The n-th line read is the n-th row that is neither empty nor a section.
+  const lineOf = new Map(rows.filter((r) => !isBlank(r) && !isSection(r.text)).map((r, i) => [r.id, lines[i]]));
   const names = useDebounced(useMemo(() => [...new Set(lines.map((l) => l.name))].slice(0, 80), [lines]), 500);
   const resolved = useQuery({
     queryKey: ["ingredients", "resolve", names],
@@ -148,7 +162,6 @@ function Preview({ state, setPicks }: { state: FormState; setPicks: (p: Record<s
   const known = useRef(new Map<string, IngredientResolution>());
   for (const r of resolved.data?.items ?? []) known.current.set(key(r.name), r);
   const byName = known.current;
-  if (lines.length === 0) return null;
   // Counted only once every line on screen has its answer (the names are debounced).
   const settled = resolved.isSuccess && !resolved.isPlaceholderData && !resolved.isFetching && lines.every((l) => byName.has(key(l.name)));
   // Ambiguous without a choice, or not recognised.
@@ -156,69 +169,237 @@ function Preview({ state, setPicks }: { state: FormState; setPicks: (p: Record<s
     const r = byName.get(key(l.name));
     return r !== undefined && !state.picks[key(l.name)] && (r.candidates.length > 1 || !r.ingredient);
   }).length;
+
+  const reading = (row: Row): ReactNode => {
+    if (isBlank(row)) return null;
+    const l = lineOf.get(row.id);
+    if (!l) return <span className={f.hint}>Apre una sezione</span>;
+    const r = byName.get(key(l.name));
+    const pick = state.picks[key(l.name)];
+    return (
+      <>
+        <span>
+          {l.quantityKind === "to_taste"
+            ? "q.b."
+            : l.quantityMin && l.quantityMax
+              ? formatQuantityIt(l.quantityMin, l.quantityMax, l.unit, l.unitText)
+              : "senza quantità"}
+        </span>
+        {!r ? (
+          <span className={f.hint}>…</span>
+        ) : r.candidates.length > 1 || pick !== undefined ? (
+          <Select
+            label={`Quale ${l.name} intendi?`}
+            labelHidden
+            value={pick ?? ""}
+            onChange={(v) => setPicks({ ...state.picks, [key(l.name)]: v })}
+            options={[
+              { value: "", label: r.candidates.length > 1 ? "Ambiguo: scegli…" : "Nessuno" },
+              ...r.candidates.map((c) => ({ value: c.id, label: c.name })),
+            ]}
+          />
+        ) : r.ingredient ? (
+          <Badge tone="success">{r.ingredient.name}</Badge>
+        ) : (
+          <Badge tone="warning">Non riconosciuto</Badge>
+        )}
+        {l.optional ? <span className={f.hint}>facoltativo</span> : null}
+        {l.alternativeGroup ? <span className={f.hint}>alternativa</span> : null}
+      </>
+    );
+  };
+
   return (
-    <div className={styles.preview}>
+    <div role="group" aria-labelledby={ids.title} aria-describedby={error ? `${ids.help} ${ids.error}` : ids.help} className={styles.rowsGroup}>
+      <h2 id={ids.title} className={styles.rowsTitle}>
+        Ingredienti
+      </h2>
+      <p id={ids.help} className={f.hint}>
+        Uno per riga, come su un foglio: «200 g di spaghetti», «2 uova», «sale q.b.». Invio apre la riga dopo; puoi anche incollare un elenco intero.
+        Una riga che finisce con i due punti apre una sezione («Per il sugo:»), «oppure» all'inizio dà un'alternativa alla riga sopra,
+        «(facoltativo)» segna un ingrediente opzionale.
+      </p>
       {/* One short line for screen readers, not the whole table on every change. */}
       <p className="visually-hidden" role="status">
-        {`${lines.length === 1 ? "1 riga letta" : `${lines.length} righe lette`}${settled && toCheck > 0 ? `, ${toCheck} da controllare` : ""}`}
+        {lines.length ? `${lines.length === 1 ? "1 riga letta" : `${lines.length} righe lette`}${settled && toCheck > 0 ? `, ${toCheck} da controllare` : ""}` : ""}
       </p>
-      <p className={f.label}>Come l'abbiamo letto</p>
-      <table className={styles.table}>
-        <thead>
-          <tr>
-            <th scope="col">Quantità</th>
-            <th scope="col">Ingrediente</th>
-            <th scope="col">Riconosciuto come</th>
+      {/* The roles are written out: laid out as a grid, some browsers forget it is a table. */}
+      <table role="table" aria-labelledby={ids.title} className={styles.table}>
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">
+              Ingrediente
+            </th>
+            <th role="columnheader" scope="col">
+              Letto come
+            </th>
+            <th role="columnheader" scope="col">
+              <span className="visually-hidden">Azioni</span>
+            </th>
           </tr>
         </thead>
-        <tbody>
-          {lines.map((l, i) => {
-            const r = byName.get(key(l.name));
-            const pick = state.picks[key(l.name)];
-            return (
-              <tr key={`${i}-${l.rawText}`}>
-                <td>
-                  {l.quantityKind === "to_taste"
-                    ? "q.b."
-                    : l.quantityMin && l.quantityMax
-                      ? formatQuantityIt(l.quantityMin, l.quantityMax, l.unit, l.unitText)
-                      : "non indicata"}
-                </td>
-                <td>
-                  {l.name}
-                  {l.section ? <span className={f.hint}> · {l.section}</span> : null}
-                  {l.optional ? <span className={f.hint}> · facoltativo</span> : null}
-                  {l.alternativeGroup ? <span className={f.hint}> · alternativa</span> : null}
-                </td>
-                <td>
-                  {!r ? (
-                    <span className={f.hint}>…</span>
-                  ) : r.candidates.length > 1 || pick !== undefined ? (
-                    <Select
-                      label={`Quale ${l.name} intendi?`}
-                      labelHidden
-                      value={pick ?? ""}
-                      onChange={(v) => setPicks({ ...state.picks, [key(l.name)]: v })}
-                      options={[
-                        { value: "", label: r.candidates.length > 1 ? "Ambiguo: scegli…" : "Nessuno" },
-                        ...r.candidates.map((c) => ({ value: c.id, label: c.name })),
-                      ]}
-                    />
-                  ) : r.ingredient ? (
-                    <Badge tone="success">{r.ingredient.name}</Badge>
-                  ) : (
-                    <Badge tone="warning">Non riconosciuto</Badge>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
+        <tbody role="rowgroup" ref={listRef<HTMLTableSectionElement>(editor)}>
+          {rows.map((row, i) => (
+            <tr role="row" key={row.id} data-row={row.id} data-section={isSection(row.text) || undefined}>
+              <td role="cell">
+                <RowField
+                  editor={editor}
+                  index={i}
+                  label={isSection(row.text) ? `Sezione, riga ${i + 1}` : `Ingrediente, riga ${i + 1}`}
+                  placeholder={rows.length === 1 ? "200 g di spaghetti" : undefined}
+                  invalid={!!error && lines.length === 0 && i === 0}
+                />
+              </td>
+              <td role="cell" className={styles.reading}>
+                {reading(row)}
+              </td>
+              <td role="cell">
+                <RowActions editor={editor} index={i} name={`riga ${i + 1} degli ingredienti`} />
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
-      <p className={f.hint}>
-        Gli ingredienti non riconosciuti restano nella ricetta così come li hai scritti; servono solo a calcolare costi e dispensa più avanti.
-      </p>
+      {error ? (
+        <p id={ids.error} className={f.error}>
+          {error}
+        </p>
+      ) : null}
+      <RowsFooter editor={editor} addLabel="Aggiungi ingrediente" />
+      {lines.length ? (
+        <p className={f.hint}>
+          Gli ingredienti non riconosciuti restano nella ricetta così come li hai scritti; servono solo a calcolare costi e dispensa più avanti.
+        </p>
+      ) : null}
     </div>
+  );
+}
+
+/** The steps: numbered rows. Sections («Per la crema:») take no number, as on the recipe page. */
+function Steps({ rows, setRows, error }: { rows: Row[]; setRows: (r: Row[]) => void; error?: string }) {
+  const ids = { title: useId(), help: useId(), error: useId() };
+  const editor = useRowsEditor(rows, setRows, { numbered: true });
+  let count = 0;
+  return (
+    <div role="group" aria-labelledby={ids.title} aria-describedby={error ? `${ids.help} ${ids.error}` : ids.help} className={styles.rowsGroup}>
+      <h2 id={ids.title} className={styles.rowsTitle}>
+        Procedimento
+      </h2>
+      <p id={ids.help} className={f.hint}>
+        Un passaggio per riga: i numeri li mettiamo noi. Invio apre il passaggio dopo; se incolli più righe diventano più passaggi.
+      </p>
+      <ol role="list" ref={listRef<HTMLOListElement>(editor)} className={styles.stepRows}>
+        {rows.map((row, i) => {
+          const section = isSection(row.text, 60);
+          const n = section ? null : ++count;
+          return (
+            <li key={row.id} data-row={row.id} className={styles.stepRow}>
+              <span className={styles.stepNumber} aria-hidden="true">
+                {n}
+              </span>
+              <RowField
+                editor={editor}
+                index={i}
+                label={section ? `Sezione, riga ${i + 1}` : `Passaggio ${n}`}
+                placeholder={rows.length === 1 ? "Portate a bollore l'acqua" : undefined}
+              />
+              <RowActions editor={editor} index={i} name={section ? `sezione, riga ${i + 1}` : `passaggio ${n}`} />
+            </li>
+          );
+        })}
+      </ol>
+      {error ? (
+        <p id={ids.error} className={f.error}>
+          {error}
+        </p>
+      ) : null}
+      <RowsFooter editor={editor} addLabel="Aggiungi passaggio" />
+    </div>
+  );
+}
+
+const PHASES = [
+  ["prep", "Preparazione", "la preparazione"],
+  ["cook", "Cottura", "la cottura"],
+  ["rest", "Riposo", "il riposo"],
+] as const;
+
+/**
+ * Times written by hand or worked out: cooking and resting proposed from the steps (they enter
+ * only with a tap), the total from the phases. What the app worked out says so; unknown stays
+ * unknown, never zero (spec §7.5).
+ */
+function Times({ state, setState }: { state: FormState; setState: (change: (s: FormState) => FormState) => void }) {
+  const hint = useId();
+  const fields = useRef<HTMLFieldSetElement>(null);
+  const read = useMemo(() => minutesFromSteps(parseStepsText(rowsToText(state.steps)).map((s) => s.text)), [state.steps]);
+  const proposed = { prep: null, cook: read.cookMinutes, rest: read.restMinutes };
+  // Phases taken from the steps with a tap, until the person writes over them.
+  const [taken, setTaken] = useState<Partial<Record<keyof Minutes, string>>>({});
+  const write = (k: keyof Minutes, v: string) => setState((s) => ({ ...s, minutes: { ...s.minutes, [k]: v } }));
+  const total = totalOf(state);
+  const written = state.minutes.total !== "";
+  const missing = PHASES.filter(([k]) => state.minutes[k] === "").map(([, , name]) => name);
+  const offers = PHASES.filter(([k]) => proposed[k] !== null && state.minutes[k] === "");
+  return (
+    <fieldset ref={fields} className={styles.times}>
+      <legend className={f.label}>Tempi in minuti</legend>
+      {([...PHASES, ["total", "Totale"]] as const).map(([k, label]) => (
+        <label key={k} className={styles.timeField}>
+          <span>{label}</span>
+          <input
+            className={f.input}
+            inputMode="numeric"
+            data-time={k}
+            value={state.minutes[k]}
+            onChange={(e) => {
+              setTaken((t) => ({ ...t, [k]: undefined }));
+              write(k, e.target.value.replace(/\D/g, "").slice(0, 5));
+            }}
+          />
+          {taken[k] !== undefined && taken[k] === state.minutes[k] ? <span className={f.hint}>dai passaggi</span> : null}
+        </label>
+      ))}
+      {offers.length ? (
+        <div className={styles.offers}>
+          <p className={f.hint}>Letti nei passaggi, se vanno bene:</p>
+          {offers.map(([k, , name]) => (
+            <Button
+              key={k}
+              variant="secondary"
+              onClick={() => {
+                const v = String(proposed[k]);
+                setTaken((t) => ({ ...t, [k]: v }));
+                write(k, v);
+                // The button goes away: the focus moves to the field it filled.
+                fields.current?.querySelector<HTMLElement>(`[data-time="${k}"]`)?.focus();
+              }}
+            >
+              Usa {formatMinutes(proposed[k]!)} per {name}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+      <label className={`${f.radio} ${styles.sequential}`}>
+        <input
+          type="checkbox"
+          checked={state.sequential && !written}
+          disabled={written}
+          aria-describedby={hint}
+          onChange={() => setState((s) => ({ ...s, sequential: !s.sequential }))}
+        />
+        Le fasi sono una dopo l'altra: calcola il totale sommandole
+      </label>
+      <p id={hint} className={f.hint} role="status">
+        {written
+          ? "Totale scritto da te. Svuotalo per farlo calcolare."
+          : total.totalIsDerived
+            ? `Totale calcolato: ${formatMinutes(total.totalMinutes!)}.`
+            : state.sequential
+              ? `Per calcolare il totale ${missing.length === 1 ? "manca" : "mancano"} ${missing.join(", ").replace(/, ([^,]*)$/, " e $1")}: scrivi 0 se non c'è. Finché manca, il totale resta sconosciuto.`
+              : "Non sommiamo i tempi da soli, perché spesso si sovrappongono. Senza totale la ricetta non passa i filtri sul tempo."}
+      </p>
+    </fieldset>
   );
 }
 
@@ -253,6 +434,9 @@ export function newLines(text: string, incoming: readonly string[], numbered = f
   const added = incoming.filter((l) => l.trim() && (isSectionHeader(l) || !have.has(lineKey(l, numbered))));
   return added.some((l) => !isSectionHeader(l)) ? added : [];
 }
+
+/** The form's content to compare: an empty row more is not a change. */
+const contentOf = (s: FormState) => JSON.stringify({ ...s, ingredients: rowsToText(s.ingredients), steps: rowsToText(s.steps) });
 
 /** What a page around the form may do with it: read it as it is now, add ingredient lines. */
 export interface RecipeFormControl {
@@ -317,25 +501,28 @@ export function RecipeForm({
   // handler must each see the lines the other added.
   const latest = useRef(state);
   latest.current = state;
-  const append = (field: "ingredientsText" | "stepsText", added: string[]) => {
+  const append = (field: "ingredients" | "steps", numbered: boolean, incoming: string[]) => {
+    const added = newLines(rowsToText(latest.current[field]), incoming, numbered);
     if (!added.length) return 0;
-    const next = [latest.current[field].trimEnd(), ...added].filter(Boolean).join("\n");
-    latest.current = { ...latest.current, [field]: next };
-    setState((s) => ({ ...s, [field]: [s[field].trimEnd(), ...added].filter(Boolean).join("\n") }));
+    const fresh = rowsFromText(added.join("\n"));
+    // After what is written: an empty row left at the end gives way.
+    const put = (s: FormState): FormState => ({ ...s, [field]: [...s[field].slice(0, s[field].findLastIndex((r) => !isBlank(r)) + 1), ...fresh] });
+    latest.current = put(latest.current);
+    setState(put);
     return added.filter((l) => !isSectionHeader(l)).length;
   };
   useEffect(() => {
     if (!control) return;
     control.current = {
       current: () => toInput(state),
-      appendIngredients: (lines) => append("ingredientsText", newLines(latest.current.ingredientsText, lines)),
-      appendSteps: (lines) => append("stepsText", newLines(latest.current.stepsText, lines, true)),
-      isDirty: () => JSON.stringify(state) !== JSON.stringify(initial),
+      appendIngredients: (lines) => append("ingredients", false, lines),
+      appendSteps: (lines) => append("steps", true, lines),
+      isDirty: () => contentOf(state) !== contentOf(initial),
     };
   });
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const ids = { title: useId(), desc: useId(), yieldId: useId(), ingredients: useId(), steps: useId(), help: useId(), tags: useId() };
+  const ids = { title: useId(), desc: useId(), yieldId: useId(), tags: useId() };
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setState((s) => ({ ...s, [k]: v }));
   const parsedYield = parseYield(state.yieldText);
 
@@ -430,60 +617,10 @@ export function RecipeForm({
                   : "Se non lo indichi, le dosi non si potranno ridimensionare."}
         </p>
       </div>
-      <fieldset className={styles.times}>
-        <legend className={f.label}>Tempi in minuti</legend>
-        {(
-          [
-            ["prep", "Preparazione"],
-            ["cook", "Cottura"],
-            ["rest", "Riposo"],
-            ["total", "Totale"],
-          ] as const
-        ).map(([k, label]) => (
-          <label key={k} className={styles.timeField}>
-            <span>{label}</span>
-            <input
-              className={f.input}
-              inputMode="numeric"
-              value={state.minutes[k]}
-              onChange={(e) => set("minutes", { ...state.minutes, [k]: e.target.value.replace(/\D/g, "").slice(0, 5) })}
-            />
-          </label>
-        ))}
-        <label className={f.radio}>
-          <input type="checkbox" checked={state.sequential} disabled={state.minutes.total !== ""} onChange={() => set("sequential", !state.sequential)} />
-          Le fasi sono una dopo l'altra: calcola il totale sommandole
-        </label>
-        <p className={f.hint}>Non sommiamo i tempi da soli, perché spesso si sovrappongono. Senza totale la ricetta non passa i filtri sul tempo.</p>
-      </fieldset>
+      <Times state={state} setState={setState} />
 
-      <div className={f.field}>
-        <label htmlFor={ids.ingredients} className={f.label}>
-          Ingredienti, uno per riga
-        </label>
-        <p id={ids.help} className={f.hint}>
-          Scrivi come faresti su un foglio: «200 g di spaghetti», «2 uova», «sale q.b.». Una riga che finisce con i due punti apre una sezione
-          («Per il sugo:»). Inizia con «oppure» per un'alternativa alla riga sopra. Aggiungi «(facoltativo)» agli ingredienti opzionali.
-        </p>
-        <textarea
-          id={ids.ingredients}
-          aria-describedby={ids.help}
-          className={`${f.input} ${styles.textarea}`}
-          rows={10}
-          value={state.ingredientsText}
-          aria-invalid={!!fieldError("ingredients")}
-          onChange={(e) => set("ingredientsText", e.target.value)}
-        />
-        {fieldError("ingredients") ? <p className={f.error}>{fieldError("ingredients")}</p> : null}
-      </div>
-      <Preview state={state} setPicks={(p) => set("picks", p)} />
-
-      <div className={f.field}>
-        <label htmlFor={ids.steps} className={f.label}>
-          Procedimento, un passaggio per riga
-        </label>
-        <textarea id={ids.steps} className={`${f.input} ${styles.textarea}`} rows={8} value={state.stepsText} onChange={(e) => set("stepsText", e.target.value)} />
-      </div>
+      <Ingredients state={state} setRows={(r) => set("ingredients", r)} setPicks={(p) => set("picks", p)} error={fieldError("ingredients")} />
+      <Steps rows={state.steps} setRows={(r) => set("steps", r)} error={fieldError("steps")} />
 
       {visibility ? <VisibilityChoice value={visibility.value} onChange={visibility.onChange} /> : null}
 

@@ -4476,3 +4476,33 @@ scelte sono **deciso su delega della proprietaria, 21/12/2026, si può cambiare*
   (`RecipeArt` come segnaposto quando la foto non c'è o la ricetta non è più leggibile). Nessuna
   foto generata presentata come vera, nessuna copia nuova in locale e nessuna nuova fonte in
   `docs/sources.md`.
+
+## Nuova ricetta a righe (21/12/2026, issue #32)
+
+Richiesta della proprietaria: ingredienti come righe di una tabella, passaggi come righe numerate e
+non testo libero, tempi da scrivere o calcolati. Vale per ogni pagina del modulo ricetta (nuova,
+modifica, controllo di un'importazione). Colonna unica, «Privata» e tag a sezioni c'erano già. I
+dettagli sono **decisi su delega della proprietaria, 21/12/2026, si può cambiare**:
+
+- **Una riga ha un campo solo**, non una casella per la quantità, una per l'unità e una per il nome:
+  si scrive «200 g di spaghetti» come su un foglio e accanto si vede come l'abbiamo letto. Così si
+  aggiunge in fretta, si incolla un elenco intero e il testo originale resta com'è. La tabella
+  «Come l'abbiamo letto» che stava sotto è diventata la colonna «Letto come»; sul telefono sta
+  sotto il campo della sua riga.
+- **Tastiera.** Invio apre la riga dopo (a metà riga la divide) e non invia il modulo; più righe
+  incollate diventano più righe, senza pallini e, nei passaggi, senza i numeri copiati; Backspace a
+  inizio riga la unisce a quella sopra; le frecce passano da una riga all'altra e Alt con le frecce
+  la sposta. Le righe vuote non si salvano.
+- **Spostare ed eliminare** con tre pulsanti per riga, niente trascinamento (sul telefono litiga con
+  lo scorrimento). Il fuoco resta sulla riga spostata o passa a quella dopo l'eliminata, e «Ripristina
+  la riga eliminata» rimette l'ultima tolta al suo posto.
+- **Le sezioni** restano una riga che finisce con i due punti, e «oppure» un inizio di riga: sono le
+  stesse regole di prima, quindi le ricette salvate si riaprono uguali. Una sezione non ha numero.
+- **Tempi.** Cottura e riposo si leggono dalle attese scritte nei passaggi (`minutesFromSteps`, le
+  stesse dei timer) e si propongono con un pulsante: entrano nel campo solo con un tocco, perché due
+  attese possono sovrapporsi, e finché non li cambi portano «dai passaggi». La preparazione non si
+  indovina: si scrive. Il totale calcolato ora si vede («Totale calcolato: 55 min») e se manca una
+  fase il modulo dice quale, invece di lasciare il totale vuoto in silenzio. Sconosciuto resta `null`.
+- **Limite.** Una volta salvata, solo il totale ricorda di essere calcolato (`totalIsDerived`). Una
+  cottura presa dai passaggi con un tocco si salva come un tempo confermato da te: distinguerla anche
+  dopo chiederebbe colonne nuove, e abbiamo preferito nessuna migrazione.

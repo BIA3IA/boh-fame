@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { createMemoryRouter, type RouteObject, RouterProvider } from "react-router";
 import { vi } from "vitest";
@@ -51,3 +51,7 @@ export function renderRoutes(routes: RouteObject[], path: string) {
   );
   return { ...utils, client, router };
 }
+
+/** The rows of the recipe form («Ingredienti», «Procedimento»): their fields, and what they say. */
+export const formRows = (group: "Ingredienti" | "Procedimento") => within(screen.getByRole("group", { name: group })).getAllByRole<HTMLTextAreaElement>("textbox");
+export const formRowTexts = (group: "Ingredienti" | "Procedimento") => formRows(group).map((r) => r.value);
