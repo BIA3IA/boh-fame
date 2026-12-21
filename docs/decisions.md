@@ -4708,6 +4708,25 @@ scelte sono **deciso su delega della proprietaria, 21/12/2026, si può cambiare*
   foto generata presentata come vera, nessuna copia nuova in locale e nessuna nuova fonte in
   `docs/sources.md`.
 
+### Commenti personali, passo C (21/12/2026)
+
+Richiesta della proprietaria: «Anche personali». I commenti dei pasti personali sono appunti
+privati del principal proprietario, firmati «Tu», senza email, moderazione o non letti.
+Gli stessi limiti e le stesse rotte della casa valgono anche qui; le righe del sistema personali
+non azzerano una tavola inesistente. L'export li include in `mealComments` al livello principale.
+Senza account le rotte dei commenti rispondono come tutte le altre: 401 senza sessione, 403
+all'ospite, prima di guardare l'id, quindi senza dire se il pasto esiste. Un altro account riceve 404.
+
+Gli indici unici di lettura sono **non parziali**: i NULL distinti permettono entrambi i tipi di
+lettore e la vecchia `ON CONFLICT (meal_id, house_member_id)` continua a funzionare anche dopo
+rollback dell'app senza rollback schema. Le vecchie rotte rifiutano i pasti personali prima di
+leggere i commenti; la vecchia pulizia, basata su deleted_at/removed_at, continua a cancellarli.
+Il vecchio export, filtrato per autore membro e casa, omette gli appunti personali durante un
+rollback senza divulgarli; tornano esportabili con questa release. La cancellazione dell'account
+li rimuove anche con la vecchia release grazie alle FK CASCADE.
+
+*Deciso su delega della proprietaria, 21/12/2026, si può cambiare.*
+
 ## Calendario, passo 5: «Metti in calendario» e proposte per un posto (21/12/2026, issue #29)
 
 Il passo 5 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14, senza migrazioni del

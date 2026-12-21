@@ -1,141 +1,9 @@
 {
-  "id": "608802e0-8b64-4b3d-99f9-3dfadd73dba5",
+  "id": "bc8075eb-d4af-49d5-b60e-341a0608333c",
   "prevId": "14ad5cb1-aded-4237-9f5e-199ea6ce330d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
-    "public.alias_dismissals": {
-      "name": "alias_dismissals",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "alias_dismissals_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "alias_normalized": {
-          "name": "alias_normalized",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ingredient_id": {
-          "name": "ingredient_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "decision": {
-          "name": "decision",
-          "type": "alias_proposal_decision",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_principal_id": {
-          "name": "actor_principal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "alias_dismissals_pair_idx": {
-          "name": "alias_dismissals_pair_idx",
-          "columns": [
-            {
-              "expression": "alias_normalized",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ingredient_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "alias_dismissals_ingredient_idx": {
-          "name": "alias_dismissals_ingredient_idx",
-          "columns": [
-            {
-              "expression": "ingredient_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "alias_dismissals_ingredient_id_ingredients_id_fk": {
-          "name": "alias_dismissals_ingredient_id_ingredients_id_fk",
-          "tableFrom": "alias_dismissals",
-          "tableTo": "ingredients",
-          "columnsFrom": [
-            "ingredient_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "alias_dismissals_actor_principal_id_principals_id_fk": {
-          "name": "alias_dismissals_actor_principal_id_principals_id_fk",
-          "tableFrom": "alias_dismissals",
-          "tableTo": "principals",
-          "columnsFrom": [
-            "actor_principal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.audit_events": {
       "name": "audit_events",
       "schema": "",
@@ -3010,7 +2878,13 @@
           "name": "house_member_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "principal_id": {
+          "name": "principal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "seen_at": {
           "name": "seen_at",
@@ -3020,6 +2894,48 @@
         }
       },
       "indexes": {
+        "meal_comment_reads_member_uq": {
+          "name": "meal_comment_reads_member_uq",
+          "columns": [
+            {
+              "expression": "meal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "house_member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "meal_comment_reads_principal_uq": {
+          "name": "meal_comment_reads_principal_uq",
+          "columns": [
+            {
+              "expression": "meal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "principal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "meal_comment_reads_member_idx": {
           "name": "meal_comment_reads_member_idx",
           "columns": [
@@ -3062,20 +2978,30 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "meal_comment_reads_principal_id_principals_id_fk": {
+          "name": "meal_comment_reads_principal_id_principals_id_fk",
+          "tableFrom": "meal_comment_reads",
+          "tableTo": "principals",
+          "columnsFrom": [
+            "principal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {
-        "meal_comment_reads_meal_id_house_member_id_pk": {
-          "name": "meal_comment_reads_meal_id_house_member_id_pk",
-          "columns": [
-            "meal_id",
-            "house_member_id"
-          ]
-        }
-      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "meal_comment_reads_reader": {
+          "name": "meal_comment_reads_reader",
+          "value": "num_nonnulls(\"meal_comment_reads\".\"house_member_id\", \"meal_comment_reads\".\"principal_id\") = 1"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.meal_comments": {
@@ -3097,6 +3023,12 @@
         },
         "author_member_id": {
           "name": "author_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "author_principal_id": {
+          "name": "author_principal_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -3202,6 +3134,21 @@
           "method": "btree",
           "with": {}
         },
+        "meal_comments_principal_idx": {
+          "name": "meal_comments_principal_idx",
+          "columns": [
+            {
+              "expression": "author_principal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "meal_comments_actor_idx": {
           "name": "meal_comments_actor_idx",
           "columns": [
@@ -3290,6 +3237,19 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
+        "meal_comments_author_principal_id_principals_id_fk": {
+          "name": "meal_comments_author_principal_id_principals_id_fk",
+          "tableFrom": "meal_comments",
+          "tableTo": "principals",
+          "columnsFrom": [
+            "author_principal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
         "meal_comments_actor_member_id_house_members_id_fk": {
           "name": "meal_comments_actor_member_id_house_members_id_fk",
           "tableFrom": "meal_comments",
@@ -3323,11 +3283,11 @@
       "checkConstraints": {
         "meal_comments_text_shape": {
           "name": "meal_comments_text_shape",
-          "value": "\"meal_comments\".\"kind\" <> 'text' or (\"meal_comments\".\"author_member_id\" is not null and \"meal_comments\".\"actor_member_id\" is null and (\"meal_comments\".\"body\" is not null or \"meal_comments\".\"removed_at\" is not null))"
+          "value": "\"meal_comments\".\"kind\" <> 'text' or (num_nonnulls(\"meal_comments\".\"author_member_id\", \"meal_comments\".\"author_principal_id\") = 1 and \"meal_comments\".\"actor_member_id\" is null and (\"meal_comments\".\"body\" is not null or \"meal_comments\".\"removed_at\" is not null))"
         },
         "meal_comments_system_shape": {
           "name": "meal_comments_system_shape",
-          "value": "\"meal_comments\".\"kind\" = 'text' or (\"meal_comments\".\"author_member_id\" is null and \"meal_comments\".\"body\" is null)"
+          "value": "\"meal_comments\".\"kind\" = 'text' or (\"meal_comments\".\"author_member_id\" is null and \"meal_comments\".\"author_principal_id\" is null and \"meal_comments\".\"body\" is null)"
         },
         "meal_comments_body_len": {
           "name": "meal_comments_body_len",
@@ -9946,14 +9906,6 @@
         "abbreviazione",
         "regionale",
         "refuso"
-      ]
-    },
-    "public.alias_proposal_decision": {
-      "name": "alias_proposal_decision",
-      "schema": "public",
-      "values": [
-        "dismissed",
-        "restored"
       ]
     },
     "public.alias_source": {

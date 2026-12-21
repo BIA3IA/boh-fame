@@ -213,12 +213,12 @@ function placeOf(p: { date: string; slot: MealSlot }, other: { date: string; slo
  * persona che non è più in casa».
  */
 export function systemLine(c: MealComment): string {
-  const who = c.author ? authorLabel(c.author) : "una persona che non è più in casa";
+  const who = c.author?.inHouse === null ? "Tu" : c.author ? authorLabel({ ...c.author, inHouse: c.author.inHouse ?? false }) : "una persona che non è più in casa";
   const subject = who.charAt(0).toUpperCase() + who.slice(1);
   if (c.kind === "moved" && c.moved) {
     const { from, to, tableReset } = c.moved;
-    return `${subject} ha spostato il pasto da ${placeOf(from, to)} a ${placeOf(to, from)}.${tableReset ? " A tavola tornano tutti." : ""}`;
+    return `${subject}${c.author?.inHouse === null ? " hai" : " ha"} spostato il pasto da ${placeOf(from, to)} a ${placeOf(to, from)}.${tableReset ? " A tavola tornano tutti." : ""}`;
   }
-  if (c.kind === "recipe_changed") return c.previousTitle ? `${subject} ha cambiato la ricetta: prima era ${c.previousTitle}.` : `${subject} ha cambiato la ricetta.`;
+  if (c.kind === "recipe_changed") return c.previousTitle ? `${subject}${c.author?.inHouse === null ? " hai" : " ha"} cambiato la ricetta: prima era ${c.previousTitle}.` : `${subject}${c.author?.inHouse === null ? " hai" : " ha"} cambiato la ricetta.`;
   return "Aggiornamento del pasto.";
 }

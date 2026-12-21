@@ -1918,6 +1918,7 @@ export const mealComments = pgTable(
       .references(() => meals.id, { onDelete: "cascade" }),
     /** Only for `text`: who wrote it. */
     authorMemberId: uuid("author_member_id").references(() => houseMembers.id, { onDelete: "cascade" }),
+    authorPrincipalId: uuid("author_principal_id").references(() => principals.id, { onDelete: "cascade" }),
     /** Only for the lines of the system: who moved the meal or changed its recipe. */
     actorMemberId: uuid("actor_member_id").references(() => houseMembers.id, { onDelete: "set null" }),
     kind: mealCommentKind("kind").notNull(),
@@ -1937,15 +1938,16 @@ export const mealComments = pgTable(
   (t) => [
     index("meal_comments_meal_created_idx").on(t.mealId, t.createdAt),
     index("meal_comments_author_idx").on(t.authorMemberId),
+    index("meal_comments_principal_idx").on(t.authorPrincipalId),
     index("meal_comments_actor_idx").on(t.actorMemberId),
     index("meal_comments_removed_by_idx").on(t.removedByMemberId),
     index("meal_comments_deleted_idx").on(t.deletedAt),
     index("meal_comments_removed_idx").on(t.removedAt),
     check(
       "meal_comments_text_shape",
-      sql`${t.kind} <> 'text' or (${t.authorMemberId} is not null and ${t.actorMemberId} is null and (${t.body} is not null or ${t.removedAt} is not null))`,
+      sql`${t.kind} <> 'text' or (num_nonnulls(${t.authorMemberId}, ${t.authorPrincipalId}) = 1 and ${t.actorMemberId} is null and (${t.body} is not null or ${t.removedAt} is not null))`,
     ),
-    check("meal_comments_system_shape", sql`${t.kind} = 'text' or (${t.authorMemberId} is null and ${t.body} is null)`),
+    check("meal_comments_system_shape", sql`${t.kind} = 'text' or (${t.authorMemberId} is null and ${t.authorPrincipalId} is null and ${t.body} is null)`),
     check("meal_comments_body_len", sql`${t.body} is null or char_length(${t.body}) between 1 and 500`),
   ],
 );
@@ -1958,11 +1960,16 @@ export const mealCommentReads = pgTable(
       .notNull()
       .references(() => meals.id, { onDelete: "cascade" }),
     houseMemberId: uuid("house_member_id")
-      .notNull()
       .references(() => houseMembers.id, { onDelete: "cascade" }),
+    principalId: uuid("principal_id").references(() => principals.id, { onDelete: "cascade" }),
     seenAt: timestamp("seen_at", { withTimezone: true }).notNull(),
   },
-  (t) => [primaryKey({ columns: [t.mealId, t.houseMemberId] }), index("meal_comment_reads_member_idx").on(t.houseMemberId)],
+  (t) => [
+    uniqueIndex("meal_comment_reads_member_uq").on(t.mealId, t.houseMemberId),
+    uniqueIndex("meal_comment_reads_principal_uq").on(t.mealId, t.principalId),
+    check("meal_comment_reads_reader", sql`num_nonnulls(${t.houseMemberId}, ${t.principalId}) = 1`),
+    index("meal_comment_reads_member_idx").on(t.houseMemberId),
+  ],
 );
 
 /**
