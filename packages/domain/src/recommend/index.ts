@@ -48,3 +48,17 @@ export { picksForToday, scoreForToday, TODAY_FIRST_POWER, type RecommendCandidat
 export { planWheelFill, type WheelFillCandidate, type WheelFillPick } from "./wheel-fill.ts";
 export { combinePersonal, GROUP_MEAN_SHARE, groupWeight, hasTasteData, justCookedByAnyone, neverCookedByAnyone, vetoed } from "./group.ts";
 export { planRoomSuggestions, ROOM_SUGGESTIONS, type RoomCandidate, type RoomPick, type RoomPlan } from "./room.ts";
+export {
+  CALENDAR_SUGGESTIONS_COUNT,
+  CALENDAR_WEIGHTS,
+  calendarSlotSeed,
+  expirySignalOn,
+  passesWeekdayMaxMinutes,
+  planCalendarSuggestions,
+  slotToMeal,
+  type CalendarCandidate,
+  type CalendarPick,
+  type CalendarSuggestionOptions,
+  type CalendarSuggestionsPlan,
+  type PantryExpiry,
+} from "./calendar.ts";

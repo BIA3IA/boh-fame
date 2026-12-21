@@ -4113,6 +4113,69 @@ sotto soglia) e la lista nuova le propone. Niente ritmo, simulazione o «sta fin
   righe a mano), e si aggiungono a mano. Le cose da tenere sempre restano e ricompaiono con questa
   release.
 
+## Frigo, passo 4: luogo, «aperto il» e date proposte (21/12/2026, issue #41 e #33)
+
+Il quarto passo del §10 di `docs/algoritmi/frigo.md` (§6, A.1, A.3, A.6, A.7): luogo di
+conservazione (`Frigo`, `Freezer`, `Dispensa`), data di apertura («L'ho aperto»), proposte di
+scadenza dal catalogo da confermare con «Va bene», «Ancora buono» sui lotti scaduti e «In scadenza»
+nell'outlook della dispensa. Le scelte aperte sono **decise su delega della proprietaria,
+21/12/2026, si possono cambiare**:
+
+- **Migrazione `0027_pantry-storage-expiry` di sole aggiunte.** Aggiunge gli enum `lot_storage`
+  (`fridge`, `freezer`, `pantry`) e `lot_expiry_source` (`user`, `suggested`) e le quattro colonne
+  facoltative su `pantry_lots`: `storage`, `opened_on`, `expiry_source`, `package_quantity` (con
+  solo il check `package_quantity > 0`). **Nessun vincolo** lega `expires_on` ed `expiry_source`
+  (A.1, A.7): se il deploy torna alla release precedente, quella continua a scrivere `expires_on`
+  senza `expiry_source`, e una data con `expiry_source` vuoto si legge come `user`.
+- **Struttura JSONB di `ingredients.shelf_life`.** La colonna `shelf_life` (`0015_catalog-columns`)
+  usa lo schema Zod condiviso `ShelfLife`: `{ defaultStorage?, fridge?, freezer?, pantry? }`, dove
+  ogni luogo ha `{ closed?: { min, max? }, open?: { min, max? } }` in giorni interi positivi. Il
+  seed (`packages/db/seed-data/ingredients.json`, `packages/db/src/seed/catalog.ts`) popola durate
+  prudenti per 31 alimenti comuni (latte, panna da cucina e fresca, burro, uova, formaggi, carni,
+  ortaggi, passata, pasta, riso, farina, olio, pane, piselli). Per gli altri alimenti senza durata
+  in catalogo la proposta di scadenza resta `null` (il luogo di default si ricava dal reparto, o
+  `null` per «altro»).
+- **Regole di `suggestExpiry` (A.3).** Usa sempre il minimo (`min`) per luogo e stato; `add` non
+  sovrascrive mai una data scritta dall'utente (`user` o `null`); `open` propone la più vicina tra
+  la data attuale e `oggi + open.min` nel luogo scelto; `to_freezer` sostituisce con `oggi +
+  freezer.closed.min`; `from_freezer` sostituisce con `oggi + fridge.open.min`; senza durata per
+  quel luogo e stato risponde `null`. Una data proposta e mai confermata non si salva mai.
+- **Rotte esplicite per «L'ho aperto» e «Ancora buono».** `POST /pantries/:id/lots/:lotId/open`
+  imposta `opened_on = oggi` (Europe/Rome) e accetta `storage` ed eventuale `expiresOn` confermata;
+  su un lotto chiuso con più confezioni (`quantity > package_quantity` nella stessa unità), scala
+  una confezione dal lotto chiuso e crea nella stessa transazione un nuovo lotto aperto da una
+  confezione, senza scrivere eventi di quantità (il totale dell'alimento non cambia, A.2).
+  `POST /pantries/:id/lots/:lotId/still-good` aggiorna un lotto scaduto con una nuova data scritta
+  dall'utente (`expirySource: "user"`, da oggi in poi) e registra un evento `correction` in
+  `inventory_events` con `beforeExpiresOn` e `afterExpiresOn`, così la data vecchia resta nella
+  storia (§6.3). Anche un `PATCH` che estende la data di un lotto già scaduto registra lo stesso
+  evento.
+- **«In scadenza» nell'outlook (`GET /pantries/:id/outlook`).** Aggiunge `expiring` (lotti non
+  assenti con data confermata scaduta `< 0` giorni o in scadenza `0–3` giorni in `Europe/Rome`,
+  ordinati per scadenza crescente), popolato anche quando la dispensa non ha cose «da tenere
+  sempre». `useSoonSignal(lots, today)` in `packages/domain/src/pantry/expiry.ts` è pronta per il
+  collegamento con i consigli (passo 7).
+- **Se il deploy torna indietro** (A.7): la release precedente ignora le quattro colonne nuove di
+  `pantry_lots` e continua a leggere/scrivere `expires_on` senza `expiry_source`; al ritorno di
+  questa release ogni data scritta senza origine si legge come `user`.
+
+## Review frigo, passo 4 (21/12/2026)
+
+- Decisione su delega della proprietaria: ogni data persistita è confermata, anche con
+  `expirySource: suggested`; la proposta non confermata non entra nel database. Anteprima e
+  consumo saltano tutte le date passate con `isLotExpired`, usando il giorno in Europe/Rome
+  dall'orologio iniettato. Oggi resta utilizzabile; ciò che manca torna in `notSubtracted`.
+  «Ancora buono» riabilita il lotto, «Buttato» continua ad agire anche sugli scaduti.
+- Dopo consumo o scarto la confezione conserva la sua dimensione fisica quando il lotto cambia
+  unità (1 l diventa 1000 ml). Una quantità senza unità resta sconosciuta.
+- L'aggiunta manuale aggiorna anche «In scadenza»; cambiare luogo dopo aver accettato una
+  proposta durante l'apertura la cancella e chiede una nuova conferma. In «Correggi» torna invece
+  la data che il lotto aveva.
+- Un acquisto non si somma mai a un lotto già aperto: diventa un lotto chiuso a sé, altrimenti la
+  confezione nuova risulterebbe aperta.
+- Se una correzione passa a un'unità non confrontabile (da grammi a pezzi), la confezione ereditata
+  diventa sconosciuta invece di far fallire il salvataggio.
+
 ## Le stanze passano dal motore (20/12/2026, issue #39)
 
 Quinto e ultimo cambio di comportamento del passo 4 di [algoritmi/consigli.md](algoritmi/consigli.md)
@@ -4477,66 +4540,54 @@ scelte sono **deciso su delega della proprietaria, 21/12/2026, si può cambiare*
   foto generata presentata come vera, nessuna copia nuova in locale e nessuna nuova fonte in
   `docs/sources.md`.
 
-## Frigo, passo 4: luogo, «aperto il» e date proposte (21/12/2026, issue #41 e #33)
+## Calendario, passo 5: «Metti in calendario» e proposte per un posto (21/12/2026, issue #29)
 
-Il quarto passo del §10 di `docs/algoritmi/frigo.md` (§6, A.1, A.3, A.6, A.7): luogo di
-conservazione (`Frigo`, `Freezer`, `Dispensa`), data di apertura («L'ho aperto»), proposte di
-scadenza dal catalogo da confermare con «Va bene», «Ancora buono» sui lotti scaduti e «In scadenza»
-nell'outlook della dispensa. Le scelte aperte sono **decise su delega della proprietaria,
-21/12/2026, si possono cambiare**:
+Il passo 5 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14, senza migrazioni del
+database: il motore dei consigli (`packages/domain/src/recommend/calendar.ts`) con il contesto del
+calendario, la rotta `POST /calendars/:id/suggestions`, «Metti in calendario» sulla pagina della
+ricetta e «Proposte per questo posto» (con «Altre tre» e «Cambia») in `/calendario`. Tutto ciò che
+sta fuori dal calendario (Sorprendimi, home, ruota, stanze e le loro fotografie in `golden.test.ts`)
+resta invariato. Le scelte di dettaglio, ognuna **decisa su delega della proprietaria, 21/12/2026,
+si può cambiare**:
 
-- **Migrazione `0027_pantry-storage-expiry` di sole aggiunte.** Aggiunge gli enum `lot_storage`
-  (`fridge`, `freezer`, `pantry`) e `lot_expiry_source` (`user`, `suggested`) e le quattro colonne
-  facoltative su `pantry_lots`: `storage`, `opened_on`, `expiry_source`, `package_quantity` (con
-  solo il check `package_quantity > 0`). **Nessun vincolo** lega `expires_on` ed `expiry_source`
-  (A.1, A.7): se il deploy torna alla release precedente, quella continua a scrivere `expires_on`
-  senza `expiry_source`, e una data con `expiry_source` vuoto si legge come `user`.
-- **Struttura JSONB di `ingredients.shelf_life`.** La colonna `shelf_life` (`0015_catalog-columns`)
-  usa lo schema Zod condiviso `ShelfLife`: `{ defaultStorage?, fridge?, freezer?, pantry? }`, dove
-  ogni luogo ha `{ closed?: { min, max? }, open?: { min, max? } }` in giorni interi positivi. Il
-  seed (`packages/db/seed-data/ingredients.json`, `packages/db/src/seed/catalog.ts`) popola durate
-  prudenti per 31 alimenti comuni (latte, panna da cucina e fresca, burro, uova, formaggi, carni,
-  ortaggi, passata, pasta, riso, farina, olio, pane, piselli). Per gli altri alimenti senza durata
-  in catalogo la proposta di scadenza resta `null` (il luogo di default si ricava dal reparto, o
-  `null` per «altro»).
-- **Regole di `suggestExpiry` (A.3).** Usa sempre il minimo (`min`) per luogo e stato; `add` non
-  sovrascrive mai una data scritta dall'utente (`user` o `null`); `open` propone la più vicina tra
-  la data attuale e `oggi + open.min` nel luogo scelto; `to_freezer` sostituisce con `oggi +
-  freezer.closed.min`; `from_freezer` sostituisce con `oggi + fridge.open.min`; senza durata per
-  quel luogo e stato risponde `null`. Una data proposta e mai confermata non si salva mai.
-- **Rotte esplicite per «L'ho aperto» e «Ancora buono».** `POST /pantries/:id/lots/:lotId/open`
-  imposta `opened_on = oggi` (Europe/Rome) e accetta `storage` ed eventuale `expiresOn` confermata;
-  su un lotto chiuso con più confezioni (`quantity > package_quantity` nella stessa unità), scala
-  una confezione dal lotto chiuso e crea nella stessa transazione un nuovo lotto aperto da una
-  confezione, senza scrivere eventi di quantità (il totale dell'alimento non cambia, A.2).
-  `POST /pantries/:id/lots/:lotId/still-good` aggiorna un lotto scaduto con una nuova data scritta
-  dall'utente (`expirySource: "user"`, da oggi in poi) e registra un evento `correction` in
-  `inventory_events` con `beforeExpiresOn` e `afterExpiresOn`, così la data vecchia resta nella
-  storia (§6.3). Anche un `PATCH` che estende la data di un lotto già scaduto registra lo stesso
-  evento.
-- **«In scadenza» nell'outlook (`GET /pantries/:id/outlook`).** Aggiunge `expiring` (lotti non
-  assenti con data confermata scaduta `< 0` giorni o in scadenza `0–3` giorni in `Europe/Rome`,
-  ordinati per scadenza crescente), popolato anche quando la dispensa non ha cose «da tenere
-  sempre». `useSoonSignal(lots, today)` in `packages/domain/src/pantry/expiry.ts` è pronta per il
-  collegamento con i consigli (passo 7).
-- **Se il deploy torna indietro** (A.7): la release precedente ignora le quattro colonne nuove di
-  `pantry_lots` e continua a leggere/scrivere `expires_on` senza `expiry_source`; al ritorno di
-  questa release ogni data scritta senza origine si legge come `user`.
-
-
-## Review frigo, passo 4 (21/12/2026)
-
-- Decisione su delega della proprietaria: ogni data persistita è confermata, anche con
-  `expirySource: suggested`; la proposta non confermata non entra nel database. Anteprima e
-  consumo saltano tutte le date passate con `isLotExpired`, usando il giorno in Europe/Rome
-  dall'orologio iniettato. Oggi resta utilizzabile; ciò che manca torna in `notSubtracted`.
-  «Ancora buono» riabilita il lotto, «Buttato» continua ad agire anche sugli scaduti.
-- Dopo consumo o scarto la confezione conserva la sua dimensione fisica quando il lotto cambia
-  unità (1 l diventa 1000 ml). Una quantità senza unità resta sconosciuta.
-- L'aggiunta manuale aggiorna anche «In scadenza»; cambiare luogo dopo aver accettato una
-  proposta durante l'apertura la cancella e chiede una nuova conferma. In «Correggi» torna invece
-  la data che il lotto aveva.
-- Un acquisto non si somma mai a un lotto già aperto: diventa un lotto chiuso a sé, altrimenti la
-  confezione nuova risulterebbe aperta.
-- Se una correzione passa a un'unità non confrontabile (da grammi a pezzi), la confezione ereditata
-  diventa sconosciuta invece di far fallire il salvataggio.
+- **Contratto di `POST /calendars/:id/suggestions`**: accetta `{ date, slot, draw?, mealId? }`
+  (`draw` da 0 a 50, default 0) e risponde con `{ date, slot, draw, hasMore, poolSize, items }`,
+  dove ogni elemento ha `{ recipe: RecipeSummary, reason: { kind, text } | null }`.
+- **`mealId` facoltativo per «Cambia»**: quando si cambiano le proposte di un pasto già nel
+  calendario di casa, la pagina manda `mealId`. Il server verifica che il pasto appartenga a quel
+  calendario, sia attivo (altrimenti 404) e coincida con `date` e `slot` (altrimenti 422), e usa la
+  tavola vera di quel pasto (`splitTable` alla data del pasto, tolte le assenze e aggiunti gli
+  ospiti con le loro esigenze). Senza `mealId` usa comunque `splitTable` alla data `date` (così chi
+  è entrato dopo `date` non impone vincoli o gusti a un posto di quel giorno).
+- **Visibilità e privacy**: nel personale entrano solo ricette pronte pubbliche o proprie; in casa
+  solo pronte pubbliche o condivise con la casa (mai le private non condivise di chi chiede).
+  L'unione rigida delle allergie e dei cibi evitati di chi è a tavola (ospiti compresi) esclude sia
+  le incompatibili sia le «Da controllare» (`consigli.md` §4, decisione 4). Ogni `RecipeSummary`
+  porta solo il profilo di chi legge (`loadExtras` del chiamante): nessuna allergia, alimento
+  evitato, voto o preferito altrui entra mai nel JSON.
+- **Posto `dessert` («Dolce»)**: filtro rigido sulla categoria `dolci`, con fattore del pasto ×1
+  (`calendario.md` §3.2, §4.2).
+- **Già presente e domani/dopodomani**: nel calendario di casa si guardano i pasti del calendario;
+  in «Mie» anche i pasti di casa in cui sei a tavola. Le ricette dello stesso giorno escono per
+  filtro rigido (§4 filtro 8); quelle già messe per `date + 1` o `date + 2` entrano in `queued`
+  insieme alle ricette appena cucinate da qualcuno a tavola (`consigli.md` §5.1, A.3), e non
+  ricevono mai frasi di lode sui gusti.
+- **Tempo massimo nei giorni feriali (`weekdayMaxMinutes`)**: `PATCH /calendars/:id` accetta ora
+  anche `weekdayMaxMinutes` (5–600 o `null`, già in `calendars.settings`). Quando è acceso vale
+  come filtro rigido su pranzo e cena dei giorni feriali italiani (`isWorkday`, escluse feste
+  nazionali e weekend); le ricette con tempo sconosciuto restano fuori.
+- **Scadenze della dispensa**: finché il passo 7 non aggiunge `calendars.pantry_id`, il calendario
+  usa la dispensa unica del padrone (l'unica dispensa della casa per un calendario di casa, l'unica
+  personale per «Mie»; con zero o più di una, nessuna). I lotti con data confermata si valutano
+  rispetto alla data del pasto (`date`), non a oggi: `1` a 0–1 giorni, `0,6` a 2–3 giorni, `0` se
+  già scaduti prima di `date`. Le scadenze parlano sempre per prime nella frase.
+- **«Altre tre» (`draw`)**: seme deterministico `plan:<ownerId>:<date>:<slot>:<step>` su giri
+  infiniti `pickSurprise`/`takeEndless` da `0` a `draw` (come Sorprendimi): riaprire dà le stesse
+  tre proposte, non si ripetono ricette finché il giro non finisce e poi riparte un giro nuovo
+  evitando la pagina appena vista. `hasMore` vale `poolSize > items.length` (vero quando ci sono
+  più ricette di una pagina, così il giro successivo cambia sempre almeno una proposta).
+- **Etichetta e interfaccia**: «Proposte per questo posto» non usa «Non lo so,» (`calendario.md`
+  §4.1, `docs/design.md`). Sulla pagina della ricetta «Metti in calendario» sta accanto alle azioni
+  secondarie (l'unica azione arancione resta «Cucina») e, per una propria ricetta privata scelta per
+  una casa, propone «Condividi con <Casa> e metti in calendario». Le bozze proprie si mettono solo
+  in «Mie»; una ricetta privata condivisa da un altro membro solo nelle case con cui è condivisa.

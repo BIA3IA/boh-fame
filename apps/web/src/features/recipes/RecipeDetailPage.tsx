@@ -1,7 +1,7 @@
 import { ATTRIBUTE_LABELS, CATEGORY_LABELS, CATEGORY_REQUIRED_MESSAGE, DIFFICULTY_LABELS, isPublicVisibility, OCCASION_LABELS, type RecipeDetail } from "@boh/contracts";
 import { D, formatNumberIt, scaleFactor } from "@boh/domain";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, CookingPot, ExternalLink, Heart, Pencil, Settings2, Tags, Trash2 } from "lucide-react";
+import { CalendarPlus, ChevronDown, CookingPot, ExternalLink, Heart, Pencil, Settings2, Tags, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { DietaryNotice } from "../../components/dietary/Dietary.tsx";
@@ -18,6 +18,7 @@ import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import { ListActions } from "../lists/ListActions.tsx";
 import { CostPanel } from "../pricing/CostPanel.tsx";
 import { calendarKeys, recipeSharesQuery } from "../calendar/data.ts";
+import { PutInCalendarDone, PutInCalendarPanel, type PutInCalendarResult } from "../calendar/PutInCalendar.tsx";
 import { housesQuery } from "../houses/data.ts";
 import f from "../forms.module.css";
 import { tagsOf, withTags } from "./detailInput.ts";
@@ -551,6 +552,13 @@ export function RecipeDetailPage() {
   const recipe = useQuery(recipeQuery(recipeId, versionId));
   const access = useAccess();
   const [choices, setChoices] = useState<IngredientChoices>({ alternatives: {}, optionals: [], rounding: {} });
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [calendarDone, setCalendarDone] = useState<PutInCalendarResult | null>(null);
+  const calendarPanelId = useId();
+  useEffect(() => {
+    setCalendarOpen(false);
+    setCalendarDone(null);
+  }, [recipeId]);
 
   if (recipe.isPending) return <Loading />;
   if (recipe.isError) {
@@ -626,6 +634,41 @@ export function RecipeDetailPage() {
               <Icon as={CookingPot} size={22} />
               {hasSteps ? "Cucina passo passo" : "Cucina"}
             </ButtonLink>
+          }
+          extra={
+            access === "account" && !isOld ? (
+              <Button
+                variant="secondary"
+                size="large"
+                aria-expanded={calendarOpen}
+                aria-controls={calendarPanelId}
+                onClick={() => {
+                  setCalendarDone(null);
+                  setCalendarOpen((v) => !v);
+                }}
+              >
+                <Icon as={CalendarPlus} size={20} />
+                Metti in calendario
+              </Button>
+            ) : null
+          }
+          extraPanel={
+            access === "account" && !isOld ? (
+              calendarOpen ? (
+                <PutInCalendarPanel
+                  id={calendarPanelId}
+                  recipe={r}
+                  target={target}
+                  onDone={(res) => {
+                    setCalendarOpen(false);
+                    setCalendarDone(res);
+                  }}
+                  onClose={() => setCalendarOpen(false)}
+                />
+              ) : calendarDone ? (
+                <PutInCalendarDone result={calendarDone} />
+              ) : null
+            ) : null
           }
         />
       </section>
