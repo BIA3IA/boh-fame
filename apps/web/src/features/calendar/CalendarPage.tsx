@@ -33,6 +33,8 @@ import {
 } from "./data.ts";
 import { AddPanel, MealPanel, Notice } from "./MealPanel.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
+import { ShopForDays } from "./ShoppingDialog.tsx";
+import { inListsLabel } from "./shopping.ts";
 import { absentLabel, warningSign } from "./TableSection.tsx";
 import styles from "./calendar.module.css";
 
@@ -331,6 +333,8 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   const slots = data ? visibleSlots(data.days, calendar.settings.pinnedSlots, allSlots) : [];
   const hiddenSlots = OPTIONAL_SLOTS.filter((s) => !slots.includes(s));
   const panelOpen = selectedMeal !== null || selection?.kind === "add";
+  // «Fai la spesa»: under the week on wide screens, still above the bottom bar on phones (§13.2, §13.3).
+  const shop = <ShopForDays calendar={calendar} monday={monday} today={today} quiet={panelOpen} />;
 
   return (
     <div className={panelOpen && wide ? `${styles.layout} ${styles.layoutWithPanel}` : styles.layout}>
@@ -360,6 +364,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
           </p>
         ) : null}
 
+        {wide ? shop : null}
         {!wide && data ? (
           <nav className={styles.strip} aria-label="Giorni della settimana">
             {data.days.map((d) => {
@@ -453,6 +458,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
             ) : null}
           </div>
         ) : null}
+        {!wide ? shop : null}
       </div>
 
       {selection?.kind === "meal" && selectedMeal && data ? (
@@ -616,6 +622,7 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
             <span className={styles.mealMeta}>
               {m.kind === "recipe" && m.servings !== null ? <span className="num">{peopleLabel(m.servings)}</span> : null}
               {m.kind === "free" ? <span>Non nella spesa</span> : null}
+              {inListsLabel(m) ? <span>{inListsLabel(m)}</span> : null}
               {m.recipe && !m.recipe.available ? <span className={styles.warn}>{unavailableLabel(m)}</span> : null}
               {absentLabel(m.table) ? <span>{absentLabel(m.table)}</span> : null}
               {warningSign(m) ? <span className={styles.warn}>{warningSign(m)}</span> : null}
@@ -646,6 +653,7 @@ function mealLabel(m: Meal, ownHere = false): string {
   if (m.readOnly && m.houseName) parts.push(`pasto di ${m.houseName}`);
   if (m.kind === "recipe" && m.servings !== null) parts.push(peopleLabel(m.servings));
   if (m.kind === "free") parts.push("non nella spesa");
+  if (inListsLabel(m)) parts.push(inListsLabel(m)!.replace("In lista", "in lista"));
   if (m.recipe && !m.recipe.available) parts.push(unavailableLabel(m));
   const absent = absentLabel(m.table);
   // «Giulia non c'è» keeps the name as it is; «Non ci sei» goes in the middle of the sentence.

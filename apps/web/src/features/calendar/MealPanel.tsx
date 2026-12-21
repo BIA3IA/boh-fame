@@ -15,6 +15,7 @@ import { useDebounced } from "../../lib/hooks.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
 import { calendarKeys, commentsLabel, dayLong, houseCalendarHref, peopleLabel, recipeSharesQuery, SLOT_AT_HOUSE, SLOT_IN_SENTENCE, SLOT_LABEL, SLOT_OF_YOURS, weekdayOf } from "./data.ts";
+import { InLists } from "./ShoppingDialog.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { TableSection, warningLines } from "./TableSection.tsx";
 import { MealComments } from "./MealComments.tsx";
@@ -259,6 +260,7 @@ export function MealPanel({
           ) : (
             <p className={styles.warn}>Ricetta non più disponibile: resta il titolo, e il pasto non entra nella spesa.</p>
           )}
+          <InLists meal={meal} />
           {meal.recipe?.available && !meal.recipe.yieldInServings ? <p className={f.hint}>La resa non è in persone: dosi originali.</p> : null}
         </div>
       ) : null}
