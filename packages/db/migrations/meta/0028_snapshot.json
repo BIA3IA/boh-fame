@@ -1,5 +1,5 @@
 {
-  "id": "91c18e85-e0be-45a6-91b2-99db6571e202",
+  "id": "4b083213-43c2-4ff9-9969-b97bd50197c7",
   "prevId": "14ad5cb1-aded-4237-9f5e-199ea6ce330d",
   "version": "7",
   "dialect": "postgresql",
@@ -2328,6 +2328,22 @@
             }
           ],
           "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "inventory_events_operation_idx": {
+          "name": "inventory_events_operation_idx",
+          "columns": [
+            {
+              "expression": "operation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "text_pattern_ops"
+            }
+          ],
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}

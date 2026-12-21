@@ -69,5 +69,6 @@ export function changeLines(changes: readonly ShoppingCalendarChange[], numbered
     ...(removed.length ? [{ id: "removed", text: `${removed.length === 1 ? "1 pasto tolto" : `${removed.length} pasti tolti`} (${removed.map((c) => c.meal.title).join(", ")})` }] : []),
     ...of("servings").map((c) => one(c.meal, ", ", `${c.meal.title}: da ${c.before} a ${c.after === 1 ? "1 persona" : `${c.after} persone`}`)),
     ...of("recipe").map((c) => one(c.meal, ": ", `${c.before} diventa ${c.meal.title}`)),
+    ...of("alone").map((c, i) => ({ id: `alone-${i}`, text: `${c.meal.title} resta in lista, ma nessun pasto la usa più: se non serve, toglila da «Ricette e dosi»` })),
   ];
 }

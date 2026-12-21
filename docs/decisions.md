@@ -4700,12 +4700,15 @@ dosi».
 - Il confronto c'è finché la lista è aperta e il suo ultimo giorno non è più vecchio dei 14 giorni in cui
   il calendario si scrive ancora. Un pasto nuovo in un giorno già passato non è una novità.
 - **I pasti passati** (giorno prima di oggi, a Roma) restano nella lista come storia ma **non contano nel
-  nuovo fabbisogno** (deciso su delega della proprietaria, 21/12/2026, si può cambiare): dopo aver
+  fabbisogno da togliere alla dispensa** (deciso su delega della proprietaria, 21/12/2026, si può cambiare): dopo aver
   cucinato la dispensa è scalata, e contarli ancora ricomprerebbe la cena di ieri. Quello che era già
   comprato resta, con il suo prezzo, e restano le righe a mano. Una riga non spuntata che serviva solo a
   loro si propone da togliere nell'anteprima, mai in silenzio: aggiungendo giorni a una lista aperta, che
-  non ha anteprima, resta dov'è. Limite: se una riga spuntata ma non messa in dispensa serviva anche a un
-  pasto passato, l'app non sa quanta ne è rimasta e la conta tutta.
+  non ha anteprima, resta dov'è. Una riga non spuntata che serve anche a pasti da cucinare prende subito
+  la quantità giusta.
+- **Il pasto di oggi conta fino a mezzanotte**, anche se l'hai già cucinato e la dispensa è scalata: per
+  quelle ore la lista può chiedere troppo, mai troppo poco. «Ho cucinato» oggi non sa per quale pasto è;
+  lo saprà con il passo 7 («Ho cucinato» dal calendario).
 - Le persone si confrontano solo se la ricetta è «per N persone». Un pasto tornato «da decidere» conta
   come tolto. Una nuova revisione della ricetta non è una novità: restano la revisione e le scelte fatte
   nella lista. Quando cambiano le persone, gli arrotondamenti a mano di quel pasto si azzerano.
@@ -4717,16 +4720,22 @@ dosi».
 - Al momento di applicare, un pasto finito nel frattempo in un'altra lista aperta fa rispondere 409: si
   rifà l'anteprima.
 
-**Quello che è già comprato si conta una volta sola.** Il mancante di adesso tiene già conto della
-dispensa, quindi da lì si toglie solo quello che è stato comprato e lì dentro non c'è:
+**Quello che è già comprato si conta una volta sola, e mai troppo poco.** La regola, con i casi e la
+simulazione che la controlla, è in `spesa.md` §8.1: fabbisogno, meno la dispensa della lista adesso, meno
+il comprato che lì non è mai entrato; contro quest'ultimo contano anche i pasti passati, che l'hanno
+mangiato. Gli acquisti sono quelli registrati da «Aggiungi gli acquisti alla dispensa», in tutte le
+dispense (indice nuovo su `inventory_events.operation_id`). Scelte:
 
-- mai messo in dispensa: è ancora a casa, e manca solo la crescita da quando è stato spuntato;
-- messo nella dispensa della lista: manca tutto il mancante, perché la quantità comprata è già nel conto.
-  Vale la quantità registrata da «Aggiungi gli acquisti alla dispensa», anche se minore del previsto, e
-  una correzione fatta poi in dispensa;
-- messo in un'altra dispensa: si toglie la quantità registrata lì;
-- quantità sconosciuta: né zero né un numero. L'anteprima dice «Già presi, ma non sappiamo quanto ne
-  resta: controlla se bastano», e la riga resta com'è.
+- **Nel dubbio si chiede di più, o si dice «controlla».** Per esempio, se la dispensa della lista copriva
+  una parte e un pasto passato l'ha usata, la lista può chiedere quella parte in più. Se il comprato è un
+  po' in quella dispensa e un po' altrove, e da questo dipende se manca qualcosa, l'anteprima dice «Già
+  presi, ma non sappiamo quanto ne resta: controlla se bastano», e la riga resta com'è.
+- **Spuntare vuol dire aver comprato quello che la lista chiedeva**, non la confezione intera: il resto
+  del pacco conta solo quando entra in dispensa, dove si scrive quanto si è preso davvero.
+- **Un pasto passato tolto dalla lista o dal calendario vale come non cucinato**: quello che era per lui
+  risulta ancora in casa. Limite: se invece l'avevi mangiato, la lista chiede troppo poco.
+- **«Da integrare» se ne va** quando non manca più niente, e l'anteprima lo dice («Già presi, non c'è più
+  niente da integrare»). La riga torna «in dispensa», così lo stesso acquisto non si propone due volte.
 
 Una riga comprata che la dispensa ora copre resta tra quelle prese, invece di passare in «già acquistato,
 non più necessario». Quando c'è «da integrare», «Aggiungi gli acquisti» propone solo l'integrazione se il
@@ -4753,13 +4762,15 @@ conosce:
 - **se la ricalcola**, le ricette perdono il pasto. Questa versione segna `by_hand` sulle ricette aggiunte a
   mano, quindi riconosce quelle rimaste senza. Ritrova il pasto da sola quando il modo è uno solo: stessa
   ricetta e stesse persone, oppure una ricetta e un pasto soli. Altrimenti lo chiede, e fino alla risposta
-  non aggiunge niente. Limite: finché la lista non viene riscritta da questa versione, i suoi pasti non
-  risultano «In lista» nel calendario;
+  non aggiunge niente. Una ricetta che nessun pasto usa più resta in lista come aggiunta a mano, e la
+  lista lo dice una volta. Una nuova «Fai la spesa» guarda anche i pasti ritrovati nelle altre liste;
+  se non è sicura, li lascia fuori e scrive «forse è già in…», con «Metti lo stesso». Limite: finché
+  la lista non viene riscritta da questa versione, i suoi pasti non risultano «In lista» nel calendario;
 - **se la porta in una casa**, restano il calendario personale e «Non nella spesa». Una lista vale come
   «dal calendario» solo se il padrone è lo stesso: altrimenti si legge, si ricalcola e si aggiungono pasti
   come a una lista senza calendario, e alla prima scrittura i resti si cancellano.
 
-**Due cose insieme.** I pasti si bloccano prima delle ricette della lista, come quando un pasto si elimina
-per sempre. Anche «Fai la spesa» ricontrolla la versione della dispensa mentre scrive, e se è cambiata
+**Due cose insieme.** I pasti si bloccano prima delle ricette della lista e in ordine di id, come quando la
+pulizia notturna li elimina per sempre. Anche «Fai la spesa» ricontrolla la versione della dispensa mentre scrive, e se è cambiata
 risponde 409. La chiave della richiesta resta la stessa finché la richiesta è la stessa: ripremere dopo una
 risposta persa non fa una seconda lista.

@@ -2,6 +2,7 @@ import type { Meal, PantryDetail, PantrySummary, Quantity, Recalculation, Recipe
 import { schema as s } from "@boh/db";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { runRetention } from "../src/jobs/retention.ts";
 import { writeSelections } from "../src/lists/service.ts";
 import { type Client, createTestContext } from "./harness.ts";
 import { apply, calendarOf, changesOf, get, houseOf, input, put, recipe, refresh, row, shop } from "./week.ts";
@@ -153,6 +154,90 @@ describe("what was bought is counted once (spec §15.3)", () => {
   });
 });
 
+describe("something to top up, and then nothing (spesa.md §8.1)", () => {
+  it("the top-up went in the pantry too: «da integrare» goes, and the purchase is not proposed again", async () => {
+    const w = await monday();
+    await tick(w.c, w.list, "spaghetti");
+    await store(w.c, w.list, "spaghetti", w.pantry.id, g("200"));
+    await put(w.c, w.cal.id, WED, "dinner", w.pasta, 2);
+    const { list } = await refresh(w.c, w.list.id);
+    await store(w.c, list, "spaghetti", w.pantry.id, g("200"));
+    const preview = (await w.c.req("POST", `/shopping-lists/${list.id}/recalculate`, same(list))).json as Recalculation;
+    expect(preview.changes).toMatchObject([{ kind: "top_up_done", before: g("200"), after: null }]);
+    const after = row(await apply(w.c, list, preview), "spaghetti");
+    expect(after).toMatchObject({ topUp: null, checked: true, state: "needed" });
+    expect(after.addedToPantry).not.toBeNull();
+  });
+
+  it.each([["in the pantry", true], ["never in the pantry", false]])("the meal it was for is taken away, with the first purchase %s", async (_where, stored) => {
+    const w = await monday();
+    await tick(w.c, w.list, "spaghetti");
+    if (stored) await store(w.c, w.list, "spaghetti", w.pantry.id, g("200"));
+    const wed = await put(w.c, w.cal.id, WED, "dinner", w.pasta, 2);
+    expect(row((await refresh(w.c, w.list.id)).list, "spaghetti").topUp).toEqual(g("200"));
+    expect((await w.c.req("DELETE", `/meals/${wed.id}?expectedVersion=0`)).status).toBe(204);
+    const { preview, list } = await refresh(w.c, w.list.id);
+    expect(preview.changes).toMatchObject([{ kind: "top_up_done" }]);
+    expect(row(list, "spaghetti").topUp).toBeNull();
+    // Bought once, and it says where it is: the first purchase can't go in twice.
+    expect(row(list, "spaghetti").addedToPantry === null).toBe(!stored);
+  });
+});
+
+describe("bought and never put in a pantry, as the days go by", () => {
+  it.each([["added after Monday went by", TUESDAY], ["added before", SUNDAY]])("the meals gone by ate it: one %s is all to buy", async (_when, at) => {
+    const w = await monday({ pantry: false });
+    await put(w.c, w.cal.id, WED, "dinner", w.pasta, 2);
+    const { list } = await refresh(w.c, w.list.id);
+    await tick(w.c, list, "spaghetti");
+    clock = at;
+    await put(w.c, w.cal.id, THU, "dinner", w.pasta, 2);
+    clock = TUESDAY;
+    const { preview, list: after } = await refresh(w.c, w.list.id);
+    expect(preview.changes).toMatchObject([{ kind: "top_up", after: g("200") }]);
+    expect(row(after, "spaghetti").topUp).toEqual(g("200"));
+  });
+
+  it("also one that went by before the list took it", async () => {
+    const w = await monday({ pantry: false });
+    const { list } = { list: w.list };
+    await put(w.c, w.cal.id, THU, "dinner", w.pasta, 2);
+    await tick(w.c, (await refresh(w.c, list.id)).list, "spaghetti");
+    await put(w.c, w.cal.id, TUE, "dinner", w.pasta, 2);
+    clock = new Date("2026-12-23T10:00:00.000Z");
+    await put(w.c, w.cal.id, SAT, "dinner", w.pasta, 2);
+    // Bought 400, eaten 400; Thursday and Saturday need 400.
+    expect(row((await refresh(w.c, list.id)).list, "spaghetti").topUp).toEqual(g("400"));
+  });
+
+  it("what was bought after a meal went by is not charged with it", async () => {
+    const w = await monday({ pantry: false });
+    await put(w.c, w.cal.id, WED, "dinner", w.pasta, 2);
+    await refresh(w.c, w.list.id);
+    clock = TUESDAY;
+    // Not bought yet: from Tuesday the row is for Wednesday alone.
+    const list = await apply(w.c, await get(w.c, w.list.id), (await w.c.req("POST", `/shopping-lists/${w.list.id}/recalculate`, same(await get(w.c, w.list.id)))).json as Recalculation);
+    expect(row(list, "spaghetti").content!.missing).toEqual(g("200"));
+    await tick(w.c, list, "spaghetti");
+    await put(w.c, w.cal.id, THU, "dinner", w.pasta, 2);
+    expect(row((await refresh(w.c, w.list.id)).list, "spaghetti").topUp).toEqual(g("200"));
+  });
+
+  it("purchases in two pantries that are not the list's: both count", async () => {
+    const w = await monday();
+    const [garage, sea] = [await pantryOf(w.c, "Garage"), await pantryOf(w.c, "Mare")];
+    await tick(w.c, w.list, "spaghetti");
+    await store(w.c, w.list, "spaghetti", garage.id, g("200"));
+    await put(w.c, w.cal.id, WED, "dinner", w.pasta, 2);
+    const { list } = await refresh(w.c, w.list.id);
+    expect(row(list, "spaghetti").topUp).toEqual(g("200"));
+    await store(w.c, list, "spaghetti", sea.id, g("200"));
+    await put(w.c, w.cal.id, THU, "dinner", w.pasta, 2);
+    // Need 600, bought 400.
+    expect(row((await refresh(w.c, w.list.id)).list, "spaghetti").topUp).toEqual(g("200"));
+  });
+});
+
 describe("meals already past", () => {
   /** Monday and Wednesday, all bought and in the pantry; on Tuesday Monday's 200 g are gone. */
   async function tuesday() {
@@ -217,6 +302,17 @@ describe("meals already past", () => {
     expect(row(after, "guanciale")).toMatchObject({ state: "needed", checked: true, paidCents: 420, topUp: null });
     expect(row(after, "tovaglioli")).toBeTruthy();
     expect(after.selections.map((x) => x.title)).toEqual(["Ragù", "Riso"]);
+  });
+
+  it("adding days gives a row shared with a meal gone by the right amount at once", async () => {
+    const w = await monday({ pantry: false });
+    await put(w.c, w.cal.id, WED, "dinner", w.pasta, 2);
+    const { list } = await refresh(w.c, w.list.id);
+    expect(row(list, "spaghetti").content!.required).toEqual(g("400"));
+    clock = TUESDAY;
+    await put(w.c, w.cal.id, THU, "dinner", await recipe(w.c, input("Riso", 2, "160 g di riso carnaroli")), 2);
+    const after = await shop(w.c, w.cal.id, { from: THU, to: THU, listId: list.id }, 200);
+    expect(row(after, "spaghetti").content!.required).toEqual(g("200"));
   });
 
   it("adding days, which has no preview, takes nothing away", async () => {
@@ -320,6 +416,36 @@ describe("the version of before writes the list, then this one comes back (docs/
     expect(after.calendar!.changes).toEqual([]);
   });
 
+  it("the meals of a list that lost them are not bought again by another list", async () => {
+    const w = await monday();
+    await oldRecalculation(w.list.id);
+    const days = `/calendars/${w.cal.id}/shopping-list/preview?from=${MON}&to=${SAT}`;
+    expect((await w.c.req("GET", days)).json).toMatchObject({ mealCount: 0, alreadyListed: [{ meal: { id: w.mon.id }, lists: [{ id: w.list.id }] }] });
+    expect((await w.c.req("GET", days)).json.alreadyListed[0].unsure).toBeUndefined();
+    // Two meals, one recipe: it may be either, and the preview says so.
+    const thu = await put(w.c, w.cal.id, THU, "dinner", w.pasta, 2);
+    const unsure = (await w.c.req("GET", days)).json;
+    expect(unsure.mealCount).toBe(0);
+    expect(unsure.alreadyListed).toMatchObject([w.mon, thu].map((m) => ({ meal: { id: m.id }, lists: [{ id: w.list.id }], unsure: true })));
+    expect((await w.c.req("POST", `/calendars/${w.cal.id}/shopping-list`, { from: MON, to: SAT })).status).toBe(422);
+    const other = await shop(w.c, w.cal.id, { from: MON, to: SAT, includeListedMealIds: [thu.id] });
+    expect(other.selections.map((x) => x.meal?.id)).toEqual([thu.id]);
+    // Now Thursday is taken, so the first list knows its own.
+    expect((await get(w.c, w.list.id)).selections.map((x) => x.meal?.id)).toEqual([w.mon.id]);
+  });
+
+  it("the meal has another recipe now: the old one stays without a meal, and the list says so once", async () => {
+    const w = await monday();
+    await oldRecalculation(w.list.id);
+    const riso = await recipe(w.c, input("Riso", 2, "160 g di riso carnaroli"));
+    const changed = await w.c.req("PATCH", `/meals/${w.mon.id}`, { expectedVersion: 0, recipeId: riso.id });
+    expect(changed.status, JSON.stringify(changed.json)).toBe(200);
+    expect(await changesOf(w.c, w.list.id)).toMatchObject([{ kind: "added", meal: { id: w.mon.id } }, { kind: "alone", meal: { title: "Pasta in bianco" } }]);
+    const { list } = await refresh(w.c, w.list.id);
+    expect(list.selections.map((x) => [x.title, x.meal?.id ?? null])).toEqual([["Pasta in bianco", null], ["Riso", w.mon.id]]);
+    expect(list.calendar!.changes).toEqual([]);
+  });
+
   it("a recipe added by hand is not mistaken for a new meal of the same recipe", async () => {
     const w = await monday();
     const riso = await recipe(w.c, input("Riso", 2, "160 g di riso carnaroli"));
@@ -382,6 +508,25 @@ describe("two things at once", () => {
     }
     throw new Error("nessuna query in attesa");
   }
+
+  it("the nightly cleanup takes the meals in the order a list does", async () => {
+    const w = await monday();
+    const [first, second] = [w.mon.id, (await put(w.c, w.cal.id, WED, "dinner", w.pasta, 2)).id].sort();
+    // The later one is the first in the table, so a scan would lock it first.
+    await ctx.db.execute(sql`update meals set deleted_at = '2026-12-01' where id = ${second!}`);
+    await ctx.db.execute(sql`update meals set deleted_at = '2026-12-01' where id = ${first!}`);
+    let cleaning: Promise<unknown> | undefined;
+    await ctx.db.transaction(async (tx) => {
+      await tx.execute(sql`select id from meals where id = ${first!} for key share`);
+      cleaning = runRetention(ctx.db, { SESSION_IDLE_DAYS: 30, ACCOUNT_IDLE_DAYS: 365 }, SUNDAY);
+      cleaning.catch(() => {});
+      await someoneWaits();
+      // Waiting for the first, it holds nothing after it.
+      expect(await tx.execute(sql`select id from meals where id = ${second!} for key share nowait`)).toHaveLength(1);
+    });
+    await cleaning;
+    expect(await ctx.db.select().from(s.meals).where(eq(s.meals.calendarId, w.cal.id))).toEqual([]);
+  });
 
   it("a meal deleted for good while its list is written: they queue, no deadlock", async () => {
     const w = await monday();

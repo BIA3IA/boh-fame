@@ -63,6 +63,7 @@ const CHANGE_GROUPS: Array<{ kinds: RecalculationChange["kind"][]; title: string
   { kinds: ["add"], title: "Da aggiungere" },
   { kinds: ["update"], title: "Quantità cambiate" },
   { kinds: ["top_up"], title: "Già presi, ma ne serve di più" },
+  { kinds: ["top_up_done"], title: "Già presi, non c'è più niente da integrare" },
   { kinds: ["to_check"], title: "Già presi, ma non sappiamo quanto ne resta: controlla se bastano" },
   { kinds: ["not_needed"], title: "Già presi, non più necessari" },
   { kinds: ["remove"], title: "Da togliere" },
@@ -133,7 +134,7 @@ export function Preview({
 }
 
 /** Apply a preview by its id; the rows as they are now keep their ticks (spec §15.3). */
-export function useApplyRecalculation(list: ShoppingList, onDone: () => void) {
+export function useApplyRecalculation(list: ShoppingList, onDone: (next: ShoppingList) => void) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (p: Recalculation) =>
@@ -147,7 +148,7 @@ export function useApplyRecalculation(list: ShoppingList, onDone: () => void) {
       void qc.invalidateQueries({ queryKey: queryKeys.lists, exact: true });
       // The calendar says which list each meal is in.
       if (list.calendar) void qc.invalidateQueries({ queryKey: calendarKeys.all });
-      onDone();
+      onDone(next);
     },
   });
 }

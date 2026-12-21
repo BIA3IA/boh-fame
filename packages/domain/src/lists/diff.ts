@@ -1,5 +1,5 @@
 import type { ItemState, ProposedItem, Quantity, RecalculationChange } from "@boh/contracts";
-import { D, toDecimalString } from "../decimal.ts";
+import { D } from "../decimal.ts";
 import { fromBase, toBase } from "../quantity.ts";
 
 export interface ExistingItem {
@@ -28,6 +28,8 @@ export type RecalculationOp =
   | { op: "update"; itemId: string; item: ProposedItem }
   /** Checked row: the tick and what was bought stay; the new need is recorded (spec §15.3). */
   | { op: "keep_checked"; itemId: string; item: ProposedItem; topUp: Quantity | null }
+  /** Bought row that did its job, nothing left to buy for it: an old top-up goes. */
+  | { op: "settle"; itemId: string }
   /** Bought row whose missing part can't be known: everything stays, the preview says to check. */
   | { op: "to_check"; itemId: string }
   /** Checked row no longer needed: kept in "già acquistato, non più necessario". */
@@ -60,34 +62,11 @@ function sameContent(a: ProposedItem, b: ProposedItem): boolean {
   );
 }
 
-/** Growth of the need since the row was ticked, in the same unit; null when not comparable or not grown. */
-function growth(before: Quantity | null, after: Quantity | null): Quantity | null {
-  if (!before || !after || before.unit !== after.unit) return null;
-  const diff = new D(after.value).minus(before.value);
-  return diff.gt(0) ? { value: toDecimalString(diff), unit: after.unit } : null;
-}
-
-/**
- * What is still to buy for a row already bought. What is missing now already counts what this
- * pantry holds, so only what was bought and is *not* in it comes off (spec §15.3):
- * - never put in a pantry: it is all still at home, and only the growth since the tick is missing;
- * - put in this pantry: it is in the count, or was cooked; nothing else comes off;
- * - put in another one: it comes off for what it was.
- * "unknown" when a quantity in the way is not known: not zero, and not a number.
- */
-function stillToBuy(e: ExistingItem, p: ProposedItem): Quantity | null | "unknown" {
-  if (!e.entered?.length) return growth(amount(e.content), amount(p));
-  if (p.required === null && p.missing === null) return null;
-  if (p.missing === null) return "unknown";
-  const missing = toBase(p.missing);
-  let left = missing.value;
-  for (const { here, quantity } of e.entered) {
-    if (here) continue;
-    const bought = quantity ? toBase(quantity) : null;
-    if (!bought || bought.dimension !== missing.dimension) return "unknown";
-    left = left.minus(bought.value);
-  }
-  return left.gt(0) ? fromBase({ dimension: missing.dimension, value: left }) : null;
+/** What the engine asks for, and what the pantry covers, with some meals counted in. */
+export interface Need {
+  items: ReadonlyArray<Pick<ProposedItem, "key" | "requirementIds" | "required" | "missing">>;
+  /** Names of what the pantry covers. */
+  covered: readonly string[];
 }
 
 export interface RecalculationOptions {
@@ -96,10 +75,58 @@ export interface RecalculationOptions {
    * that no longer exists, so its need cannot be computed again (calendario.md §8.3).
    */
   frozen?: ReadonlySet<string>;
-  /** Rows that had a part in meals already past: bought ones stay as they are, they are history. */
-  past?: ReadonlySet<string>;
   /** Names the pantry covers now: a bought row among them did its job, it is not «non più necessario». */
   covered?: readonly string[];
+  /**
+   * The same need with the meals already past counted in too, by the day they are counted from
+   * (`countedFrom` of a row; "" from the first). A day that is missing: no meal went by since.
+   */
+  withPast?: ReadonlyMap<string, Need>;
+  /** Applied with no preview («Fai la spesa» on an open list): rows only past meals needed stay. */
+  unseen?: boolean;
+}
+
+/** «tuorlo, albume»: a row of two needs is covered when both are. */
+const isCovered = (name: string, covered: ReadonlySet<string>): boolean => covered.has(name) || name.split(", ").every((n) => covered.has(n));
+
+const includesAll = (a: readonly string[], b: readonly string[]) => b.every((x) => a.includes(x));
+
+/**
+ * What is still to buy for a row already bought (docs/algoritmi/spesa.md §8.1):
+ *
+ *     need − this pantry now − what was bought and never went in this pantry
+ *
+ * What is in the pantry goes down as people cook, so there only the meals from today count. What
+ * never went in goes down with no trace: against it the need counts the meals gone by too
+ * (`all`), since they ate it. When one can't tell which of the two they ate, and it decides
+ * whether anything is missing, or when a quantity is not known, the answer is "unknown": never a
+ * number too small, and not zero.
+ */
+function stillToBuy(e: ExistingItem, p: ProposedItem, all: Pick<ProposedItem, "required" | "missing"> | undefined): Quantity | null | "unknown" {
+  // «q.b.» asks for no amount.
+  if (p.required === null && p.missing === null) return null;
+  const entered = e.entered ?? [];
+  const outside = entered.length ? entered.flatMap((x) => (x.here ? [] : [x.quantity])) : [amount(e.content)];
+  // Never in a pantry, and this one holds some without saying how much: as if it held none.
+  const ofPantry = (i: Pick<ProposedItem, "required" | "missing">) => i.missing ?? (entered.length ? null : i.required);
+  const now = ofPantry(p);
+  if (!now) return "unknown";
+  const { dimension, value: missing } = toBase(now);
+  const result = (left: D) => (left.gt(0) ? fromBase({ dimension, value: left }) : null);
+  if (outside.length === 0) return result(missing);
+  let bought = new D(0);
+  for (const q of outside) {
+    const b = q ? toBase(q) : null;
+    if (!b || b.dimension !== dimension) return "unknown";
+    bought = bought.plus(b.value);
+  }
+  const withPast = all ? ofPantry(all) : null;
+  if (!withPast || toBase(withPast).dimension !== dimension) return "unknown";
+  const most = toBase(withPast).value.minus(bought);
+  const least = missing.minus(bought);
+  if (outside.length < entered.length && most.gt(0) && least.lte(0)) return "unknown";
+  // Never more than what the pantry lacks for the meals to come.
+  return result(D.min(missing, most));
 }
 
 /**
@@ -109,8 +136,7 @@ export interface RecalculationOptions {
  * the same plan, so preview and apply agree.
  */
 export function planRecalculation(existing: readonly ExistingItem[], proposed: readonly ProposedItem[], options: RecalculationOptions = {}): RecalculationPlan {
-  const { frozen = new Set<string>(), past = new Set<string>() } = options;
-  const covered = new Set(options.covered);
+  const { frozen = new Set<string>(), covered = [], withPast, unseen = false } = options;
   const ops: RecalculationOp[] = [];
   const changes: RecalculationChange[] = [];
   const byKey = new Map<string, ExistingItem>();
@@ -124,47 +150,93 @@ export function planRecalculation(existing: readonly ExistingItem[], proposed: r
     }
     byKey.set(e.content.key, e);
   }
+  const future: Need = { items: proposed, covered };
+  const needOf = (e: ExistingItem): Need => withPast?.get(e.content!.countedFrom ?? "") ?? future;
+  /** The row's own need among those; one bought together with more counts for all of it. */
+  const ownIn = (need: Need, e: ExistingItem) => need.items.find((i) => i.key === e.content!.key) ?? need.items.find((i) => includesAll(i.requirementIds, e.content!.requirementIds));
+
+  const matched = new Set<string>();
   const proposedKeys = new Set(proposed.map((p) => p.key));
+  /**
+   * The row a need is for. One bought for two needs («tuorlo, albume») of which only one is left,
+   * because a meal went by, is still that row: a second one would buy it twice.
+   */
+  const rowFor = (p: ProposedItem): ExistingItem | undefined =>
+    byKey.get(p.key) ??
+    [...byKey.values()].find(
+      (e) =>
+        e.checked &&
+        !matched.has(e.id) &&
+        !proposedKeys.has(e.content!.key) &&
+        needOf(e).items.some((i) => i.key === e.content!.key) &&
+        includesAll(e.content!.requirementIds, p.requirementIds),
+    );
 
   for (const p of proposed) {
-    const e = byKey.get(p.key);
+    const e = rowFor(p);
     if (!e) {
       ops.push({ op: "add", item: p });
       changes.push({ kind: "add", itemId: null, name: p.name, before: null, after: amount(p) });
       continue;
     }
+    matched.add(e.id);
     if (e.checked) {
-      const topUp = stillToBuy(e, p);
+      const topUp = stillToBuy(e, p, ownIn(needOf(e), e));
       if (topUp === "unknown") {
         ops.push({ op: "to_check", itemId: e.id });
         changes.push({ kind: "to_check", itemId: e.id, name: p.name, before: amount(e.content), after: null });
         continue;
       }
       ops.push({ op: "keep_checked", itemId: e.id, item: p, topUp });
-      changes.push({ kind: topUp ? "top_up" : "unchanged_checked", itemId: e.id, name: p.name, before: amount(e.content), after: topUp ?? amount(p) });
+      if (topUp) changes.push({ kind: "top_up", itemId: e.id, name: p.name, before: amount(e.content), after: topUp });
+      else changes.push(stays(e, amount(p)));
       continue;
     }
-    if (frozen.has(e.id) && !growth(amount(e.content), amount(p))) continue;
+    if (frozen.has(e.id) && !grown(e.content!, p)) continue;
     if (e.state !== "needed" || !sameContent(e.content!, p)) {
       ops.push({ op: "update", itemId: e.id, item: p });
       changes.push({ kind: "update", itemId: e.id, name: p.name, before: amount(e.content), after: amount(p) });
+    } else if (!sameQuantity(amount(p), amountOf(ownIn(needOf(e), e)))) {
+      // The same to buy, for other meals: from now on the row counts from today. Nothing to say.
+      ops.push({ op: "update", itemId: e.id, item: p });
     }
   }
 
+  const coveredNow = new Set(covered);
   for (const e of byKey.values()) {
-    if (proposedKeys.has(e.content!.key) || frozen.has(e.id)) continue;
+    if (matched.has(e.id) || frozen.has(e.id)) continue;
+    const { name } = e.content!;
+    const need = needOf(e);
+    const byPantry = isCovered(name, coveredNow);
+    // Only meals gone by needed it.
+    const byPast = need !== future && !ownIn(future, e) && (ownIn(need, e) !== undefined || isCovered(name, new Set(need.covered)));
     if (e.checked) {
-      // A row of two needs («tuorlo, albume») is covered when both are.
-      const done = past.has(e.id) || covered.has(e.content!.name) || e.content!.name.split(", ").every((n) => covered.has(n));
-      if (done) changes.push({ kind: "unchanged_checked", itemId: e.id, name: e.content!.name, before: amount(e.content), after: amount(e.content) });
-      else if (e.state !== "not_needed") {
+      if (byPantry || byPast) {
+        // Covered by the pantry, or eaten: nothing is missing, not even what was to top up.
+        if (e.topUp || (byPantry && e.state === "not_needed")) ops.push({ op: "settle", itemId: e.id });
+        changes.push(stays(e, amount(e.content)));
+      } else if (e.state !== "not_needed") {
         ops.push({ op: "not_needed", itemId: e.id });
-        changes.push({ kind: "not_needed", itemId: e.id, name: e.content!.name, before: amount(e.content), after: null });
+        changes.push({ kind: "not_needed", itemId: e.id, name, before: amount(e.content), after: null });
       }
-    } else {
+    } else if (!unseen || byPantry || !byPast) {
       ops.push({ op: "remove", itemId: e.id });
-      changes.push({ kind: "remove", itemId: e.id, name: e.content!.name, before: amount(e.content), after: null });
+      changes.push({ kind: "remove", itemId: e.id, name, before: amount(e.content), after: null });
     }
   }
   return { ops, changes, manualKept };
 }
+
+const amountOf = (i: Pick<ProposedItem, "required" | "missing"> | undefined): Quantity | null => i?.missing ?? i?.required ?? null;
+
+/** More is needed than when the row was written, in the same unit. */
+function grown(before: ProposedItem, after: ProposedItem): boolean {
+  const [a, b] = [amount(before), amount(after)];
+  return !!a && !!b && a.unit === b.unit && new D(b.value).gt(a.value);
+}
+
+/** A bought row with nothing more to buy: said only when until now there was. */
+const stays = (e: ExistingItem, after: Quantity | null): RecalculationChange =>
+  e.topUp
+    ? { kind: "top_up_done", itemId: e.id, name: e.content!.name, before: e.topUp, after: null }
+    : { kind: "unchanged_checked", itemId: e.id, name: e.content!.name, before: amount(e.content), after };

@@ -1,8 +1,8 @@
 import type { Category, FreeEntry, ItemAuthor, ItemRecipeRef, ItemRestock, ListRecipeRef, ListSelection, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
 import { recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
-import { buildListItems, departmentOf, listTotals, planRecalculation, type ExistingItem, type MealTag, type PantryEntry, type RecalculationOp } from "@boh/domain";
-import { and, asc, desc, eq, inArray, isNull, like, ne, sql, type SQL } from "drizzle-orm";
+import { buildListItems, departmentOf, listTotals, planRecalculation, type ExistingItem, type MealTag, type Need, type PantryEntry, type RecalculationOp } from "@boh/domain";
+import { and, asc, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
 import { AppError, notFound } from "../http/errors.ts";
@@ -34,8 +34,6 @@ export interface StoredSelection {
   input: RecipeInput;
   /** The calendar meal it is for; missing or null when added by hand (and in proposals of before). */
   meal?: MealTag | null;
-  /** The meal is of a day gone by: the recipe stays as history, and was not computed. */
-  past?: boolean;
   /** It may have had a meal nobody knows any more: not a recipe added by hand (`relink`). */
   lost?: boolean;
 }
@@ -43,6 +41,8 @@ export interface StoredSelection {
 export interface Proposal {
   items: ProposedItem[];
   coveredByPantry: string[];
+  /** What the list needs with the meals already past too, by the day they are counted from (`planRecalculation`). */
+  withPast?: Record<string, Need>;
   selections: StoredSelection[];
   quoteId: string | null;
   dataMode: Quote["dataMode"] | null;
@@ -74,42 +74,9 @@ export async function computeProposal(
   now: Date,
   room?: RoomEvaluation,
 ): Promise<{ proposal: Proposal; evaluation: Evaluation }> {
-  const evaluation = await evaluateRecipes(
-    db,
-    config,
-    principalId,
-    {
-      recipes: inputs.recipes,
-      pantryId: inputs.pantryId,
-      expectedPantryVersion: null,
-      salesContextId: inputs.salesContextId,
-      loyaltyEligibility: inputs.loyaltyEligibility,
-      productOverrides: [],
-      sufficiencyConfirmations: inputs.sufficiencyConfirmations,
-      budget: null,
-      people: null,
-      allowedVersionIds: inputs.allowedVersionIds,
-    },
-    now,
-    room,
-  );
+  const evaluation = await evaluateRecipes(db, config, principalId, requestOf(inputs), now, room);
   const quote = evaluation.ctx && evaluation.recipes.length ? await storeQuote(db, principalId, evaluation, now) : null;
-
-  const lineRecipe = new Map<string, ItemRecipeRef>();
-  for (const r of evaluation.recipes) for (const l of r.engine.lines) lineRecipe.set(l.lineId, { recipeId: r.recipeId, title: r.title });
-  const ingredientIds = [...new Set(evaluation.result.requirements.map((r) => r.ingredient?.id).filter((x): x is string => !!x))];
-  // The department written by the seed; the frozen map while the column is empty (alimenti.md §10 step 3).
-  const rows = ingredientIds.length
-    ? await db
-        .select({ id: s.ingredients.id, key: s.ingredients.key, department: s.ingredients.department })
-        .from(s.ingredients)
-        .where(inArray(s.ingredients.id, ingredientIds))
-    : [];
-  const ingredientOf = new Map(rows.map((r) => [r.id, r]));
-  const built = buildListItems(
-    { requirements: evaluation.result.requirements, purchaseLines: attributedPurchaseLines(evaluation), missingUnresolved: evaluation.result.costs.missingPurchase.unresolved },
-    { lineRecipe, departmentOfIngredient: (id) => departmentOf(id ? ingredientOf.get(id) : null), hasStore: evaluation.ctx !== null },
-  );
+  const built = await rowsOf(db, evaluation);
   return {
     evaluation,
     proposal: {
@@ -124,6 +91,44 @@ export async function computeProposal(
       loyaltyEligibility: inputs.loyaltyEligibility,
     },
   };
+}
+
+/** The need alone, for a comparison: same engine, same store and pantry, no quote kept. */
+export async function computeNeed(db: Database, config: Config, principalId: string, inputs: ListInputs, now: Date): Promise<Need> {
+  const { items, coveredByPantry } = await rowsOf(db, await evaluateRecipes(db, config, principalId, requestOf(inputs), now));
+  return { items: items.map(({ key, requirementIds, required, missing }) => ({ key, requirementIds, required, missing })), covered: coveredByPantry };
+}
+
+const requestOf = (inputs: ListInputs) => ({
+  recipes: inputs.recipes,
+  pantryId: inputs.pantryId,
+  expectedPantryVersion: null,
+  salesContextId: inputs.salesContextId,
+  loyaltyEligibility: inputs.loyaltyEligibility,
+  productOverrides: [],
+  sufficiencyConfirmations: inputs.sufficiencyConfirmations,
+  budget: null,
+  people: null,
+  allowedVersionIds: inputs.allowedVersionIds,
+});
+
+/** An engine run as list rows. */
+async function rowsOf(db: Database, evaluation: Evaluation) {
+  const lineRecipe = new Map<string, ItemRecipeRef>();
+  for (const r of evaluation.recipes) for (const l of r.engine.lines) lineRecipe.set(l.lineId, { recipeId: r.recipeId, title: r.title });
+  const ingredientIds = [...new Set(evaluation.result.requirements.map((r) => r.ingredient?.id).filter((x): x is string => !!x))];
+  // The department written by the seed; the frozen map while the column is empty (alimenti.md §10 step 3).
+  const rows = ingredientIds.length
+    ? await db
+        .select({ id: s.ingredients.id, key: s.ingredients.key, department: s.ingredients.department })
+        .from(s.ingredients)
+        .where(inArray(s.ingredients.id, ingredientIds))
+    : [];
+  const ingredientOf = new Map(rows.map((r) => [r.id, r]));
+  return buildListItems(
+    { requirements: evaluation.result.requirements, purchaseLines: attributedPurchaseLines(evaluation), missingUnresolved: evaluation.result.costs.missingPurchase.unresolved },
+    { lineRecipe, departmentOfIngredient: (id) => departmentOf(id ? ingredientOf.get(id) : null), hasStore: evaluation.ctx !== null },
+  );
 }
 
 type ItemRow = typeof s.shoppingItems.$inferSelect;
@@ -482,28 +487,26 @@ export type PantryEntries = ReadonlyMap<string, readonly PantryEntry[]>;
 
 /**
  * «Aggiungi gli acquisti alla dispensa» as it was recorded for these rows (frigo.md A.6): its events
- * carry the list in the operation id, and the rows in the order of the quantities. `pantryId`: the
- * pantry the sums are made with, whose events are here; the others are elsewhere. A row marked as
+ * carry the list in the operation id, whatever pantry they are of, and the rows in the order of the
+ * quantities. `pantryId`: the pantry the sums are made with, whose events are here; the others are
+ * elsewhere, all of them, also when a row went in more than one. A row marked as
  * added whose event is gone (its pantry was deleted, or the list is a copy) went somewhere, nobody
  * knows how much: an unknown quantity elsewhere.
  */
 export async function pantryEntries(db: Db, listId: string, items: readonly ItemRow[], pantryId: string | null): Promise<PantryEntries> {
   const out = new Map<string, PantryEntry[]>();
   const add = (id: string, e: PantryEntry) => out.set(id, [...(out.get(id) ?? []), e]);
-  const eventIds = [...new Set(items.flatMap((i) => (i.addedToPantryEventId ? [i.addedToPantryEventId] : [])))];
-  const linked = eventIds.length ? await db.selectDistinct({ id: s.inventoryEvents.pantryId }).from(s.inventoryEvents).where(inArray(s.inventoryEvents.id, eventIds)) : [];
-  const pantries = [...new Set([...linked.map((p) => p.id), ...(pantryId ? [pantryId] : [])])];
-  if (pantries.length) {
-    const mine = new Set(items.map((i) => i.id));
-    const events = await db
-      .select({ pantryId: s.inventoryEvents.pantryId, adjustments: s.inventoryEvents.adjustments, result: s.inventoryEvents.result })
-      .from(s.inventoryEvents)
-      .where(and(inArray(s.inventoryEvents.pantryId, pantries), eq(s.inventoryEvents.type, "purchase"), like(s.inventoryEvents.operationId, `list:${listId}:%`)));
-    for (const e of events) {
-      const rows = (e.result as { fromList?: { itemIds: string[] } }).fromList?.itemIds ?? [];
-      const bought = e.adjustments as PurchaseAdjustment[];
-      rows.forEach((id, n) => mine.has(id) && add(id, { here: e.pantryId === pantryId, quantity: bought[n]?.quantity ?? null }));
-    }
+  const mine = new Set(items.map((i) => i.id));
+  const events = await db
+    .select({ pantryId: s.inventoryEvents.pantryId, adjustments: s.inventoryEvents.adjustments, result: s.inventoryEvents.result })
+    .from(s.inventoryEvents)
+    // By prefix, and with these operators, so that `inventory_events_operation_idx` is used (';' comes after ':').
+    .where(and(sql`${s.inventoryEvents.operationId} ~>=~ ${`list:${listId}:`}`, sql`${s.inventoryEvents.operationId} ~<~ ${`list:${listId};`}`, eq(s.inventoryEvents.type, "purchase")))
+    .orderBy(asc(s.inventoryEvents.createdAt), asc(s.inventoryEvents.id));
+  for (const e of events) {
+    const rows = (e.result as { fromList?: { itemIds: string[] } }).fromList?.itemIds ?? [];
+    const bought = e.adjustments as PurchaseAdjustment[];
+    rows.forEach((id, n) => mine.has(id) && add(id, { here: e.pantryId === pantryId, quantity: bought[n]?.quantity ?? null }));
   }
   for (const i of items) if (i.addedToPantryAt && !out.has(i.id)) add(i.id, { here: false, quantity: null });
   return out;
@@ -516,13 +519,11 @@ export async function pantryEntries(db: Db, listId: string, items: readonly Item
  */
 export async function planFor(db: Db, listId: string, items: readonly ItemRow[], proposal: Proposal, { unseen = false } = {}) {
   const entries = await pantryEntries(db, listId, items, proposal.pantryId);
-  const eaten = new Set(proposal.selections.flatMap((x) => (x.past && x.recipeId ? [x.recipeId] : [])));
-  const past = new Set(items.filter((i) => i.origin === "recipe" && (i.content as ProposedItem | null)?.recipes.some((r) => eaten.has(r.recipeId))).map((i) => i.id));
   const frozen = await frozenItems(db, items, proposal.selections);
   return planRecalculation(
     items.map((i) => existingOf(i, entries.get(i.id))),
     proposal.items,
-    { frozen: unseen ? new Set([...frozen, ...past]) : frozen, past, covered: proposal.coveredByPantry },
+    { frozen, covered: proposal.coveredByPantry, withPast: new Map(Object.entries(proposal.withPast ?? {})), unseen },
   );
 }
 
@@ -542,6 +543,17 @@ export function existingOf(r: ItemRow, entered: readonly PantryEntry[] = []): Ex
   };
 }
 
+/**
+ * With nothing more to buy, a row that a top-up had opened again is in the pantry as its last
+ * purchase said: otherwise «Aggiungi gli acquisti» would propose that purchase a second time.
+ */
+const lastPurchase = (column: "created_at" | "created_by_principal_id") =>
+  sql`(select e.${sql.identifier(column)} from ${s.inventoryEvents} e where e.id = ${s.shoppingItems.addedToPantryEventId})`;
+const backInPantry = {
+  addedToPantryAt: sql`coalesce(${s.shoppingItems.addedToPantryAt}, ${lastPurchase("created_at")})`,
+  addedToPantryByPrincipalId: sql`case when ${s.shoppingItems.addedToPantryAt} is null then ${lastPurchase("created_by_principal_id")} else ${s.shoppingItems.addedToPantryByPrincipalId} end`,
+};
+
 /** Apply a recalculation plan on the rows as they are now: ticks and manual rows stay (spec §15.3). */
 export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) {
   for (const op of ops) {
@@ -560,10 +572,15 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
         .set({
           state: "needed",
           topUp: op.topUp,
-          ...(op.topUp ? { addedToPantryAt: null, addedToPantryByPrincipalId: null } : {}),
+          ...(op.topUp ? { addedToPantryAt: null, addedToPantryByPrincipalId: null } : backInPantry),
           version: sql`${s.shoppingItems.version} + 1`,
           updatedAt: sql`now()`,
         })
+        .where(eq(s.shoppingItems.id, op.itemId));
+    else if (op.op === "settle")
+      await tx
+        .update(s.shoppingItems)
+        .set({ state: "needed", topUp: null, ...backInPantry, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.shoppingItems.id, op.itemId));
     // Nobody knows what is missing: nothing changes, not even a top-up of before.
     else if (op.op === "to_check") await tx.update(s.shoppingItems).set({ state: "needed" }).where(and(eq(s.shoppingItems.id, op.itemId), ne(s.shoppingItems.state, "needed")));

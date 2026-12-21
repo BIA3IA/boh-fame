@@ -532,6 +532,33 @@ di quando le hai spuntate. Per cambiare c'è [Ricalcola], a mano.
 
 Niente notifiche push (spec §3.2): gli avvisi si vedono nell'app, nella lista.
 
+### 8.1 Quanto manca di una riga già comprata
+
+Vale per ogni riga di cui si sanno le quantità, a ogni ricalcolo:
+
+> **da comprare = fabbisogno − dispensa della lista adesso − comprato che non è mai entrato in quella
+> dispensa**
+
+e non è mai più di «fabbisogno dei pasti da oggi − dispensa adesso». Il fabbisogno conta i pasti in due
+modi, secondo dove è finito il comprato:
+
+| Il comprato | Quanto se ne toglie | Pasti che contano |
+|---|---|---|
+| Mai messo in dispensa | Quello che la lista chiedeva quando l'hai spuntato | Anche quelli già passati: l'hanno mangiato loro, e nessuno l'ha scalato |
+| Tutto nella dispensa della lista | Niente: è già nella dispensa di adesso | Solo da oggi: la dispensa è già scalata |
+| In un'altra dispensa, anche più di una | La somma registrata da «Aggiungi gli acquisti» | Anche quelli già passati |
+| Un po' nella dispensa della lista, un po' altrove | La parte altrove | Anche quelli già passati; se è proprio questo a decidere tra «basta» e «manca», «controlla» |
+
+- **I passati si contano dal giorno in cui la riga è stata calcolata** (`countedFrom`): un pasto di prima
+  non c'entra con quello che si è comprato dopo. Conta anche un pasto passato prima di entrare in lista.
+- **Mai troppo poco in silenzio.** Dove l'app non può sapere chi ha mangiato cosa, chiede di più o dice
+  «controlla se bastano». Una quantità sconosciuta è sempre «controlla»: né zero né un numero.
+- **«Da integrare» si rifà ogni volta**: quando non manca più niente se ne va, e l'anteprima lo dice.
+
+Lo controlla `packages/domain/src/lists/bought-once.test.ts`: 600 storie casuali con seme fisso (pasti
+aggiunti e tolti, giorni che passano, spunte, acquisti nella dispensa della lista o in un'altra, pasti
+cucinati, ricalcoli) contro un libro dei conti che sa dov'è ogni grammo.
+
 ## 9. Come si prova
 
 ### 9.1 Liste di prova

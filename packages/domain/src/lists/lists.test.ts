@@ -240,15 +240,74 @@ describe("recalculation plan (spec §15.3, AC-33)", () => {
     });
   });
 
-  it("a bought row covered by the pantry, or of a meal already past, stays as it is", () => {
-    const row = existing("i-pasta", item("pasta", "200"), true);
-    for (const options of [{ covered: ["pasta"] }, { past: new Set(["i-pasta"]) }]) {
-      const plan = planRecalculation([row], [], options);
-      expect(plan.ops).toEqual([]);
-      expect(plan.changes.map((c) => c.kind)).toEqual(["unchanged_checked"]);
-    }
-    expect(planRecalculation([row], []).ops).toEqual([{ op: "not_needed", itemId: "i-pasta" }]);
-    // One not bought goes, and the preview says it.
-    expect(planRecalculation([{ ...row, checked: false }], [], { past: new Set(["i-pasta"]) }).changes.map((c) => c.kind)).toEqual(["remove"]);
+  describe("a bought row and the meals gone by (spesa.md §8.1)", () => {
+    const g = (value: string) => ({ value, unit: "g" as const });
+    const need = (items: ProposedItem[], covered: string[] = []) => new Map([["", { items, covered }]]);
+    const bought = (value: string, extra: Partial<ExistingItem> = {}) => existing("i-pasta", item("pasta", value), true, extra);
+
+    it("covered by the pantry, or needed only by a meal gone by, it stays as it is", () => {
+      for (const options of [{ covered: ["pasta"] }, { withPast: need([item("pasta", "200")]) }, { withPast: need([], ["pasta"]) }]) {
+        const plan = planRecalculation([bought("200")], [], options);
+        expect(plan.ops).toEqual([]);
+        expect(plan.changes.map((c) => c.kind)).toEqual(["unchanged_checked"]);
+      }
+      expect(planRecalculation([bought("200")], []).ops).toEqual([{ op: "not_needed", itemId: "i-pasta" }]);
+    });
+
+    it("an old top-up goes when nothing is missing any more, and the preview says so", () => {
+      const row = bought("200", { topUp: g("200"), entered: [{ here: true, quantity: g("200") }, { here: true, quantity: g("200") }] });
+      const done = [{ kind: "top_up_done", itemId: "i-pasta", name: "pasta", before: g("200"), after: null }];
+      for (const options of [{ covered: ["pasta"] }, { withPast: need([item("pasta", "200")]) }]) {
+        const plan = planRecalculation([row], [], options);
+        expect(plan.ops).toEqual([{ op: "settle", itemId: "i-pasta" }]);
+        expect(plan.changes).toEqual(done);
+      }
+      // Never in a pantry, and the meal it was for is taken away.
+      const loose = planRecalculation([bought("200", { topUp: g("200") })], [item("pasta", "200")]);
+      expect(loose.ops).toEqual([{ op: "keep_checked", itemId: "i-pasta", item: item("pasta", "200"), topUp: null }]);
+      expect(loose.changes).toEqual(done);
+    });
+
+    it("never in a pantry: the meals gone by ate it, so they count", () => {
+      // 400 bought for Monday and Wednesday; on Tuesday Thursday asks for 200 more.
+      const plan = planRecalculation([bought("400")], [item("pasta", "400")], { withPast: need([item("pasta", "600")]) });
+      expect(plan.changes).toMatchObject([{ kind: "top_up", after: g("200") }]);
+      // In the pantry they don't: it already went down.
+      expect(planRecalculation([bought("400", { entered: [{ here: true, quantity: g("400") }] })], [item("pasta", "200")], { withPast: need([item("pasta", "400")]) }).changes).toMatchObject([{ kind: "top_up", after: g("200") }]);
+    });
+
+    it("part in the list's pantry and part elsewhere: when it matters who ate which, to check", () => {
+      const both = bought("400", { entered: [{ here: true, quantity: g("200") }, { here: false, quantity: g("200") }] });
+      expect(planRecalculation([both], [item("pasta", "200")], { withPast: need([item("pasta", "400")]) }).ops).toEqual([{ op: "to_check", itemId: "i-pasta" }]);
+      // Something is missing in any case, or nothing is.
+      expect(planRecalculation([both], [item("pasta", "300")], { withPast: need([item("pasta", "350")]) }).changes).toMatchObject([{ kind: "top_up", after: g("150") }]);
+      expect(planRecalculation([both], [item("pasta", "100")], { withPast: need([item("pasta", "200")]) }).ops).toMatchObject([{ op: "keep_checked", topUp: null }]);
+    });
+
+    it("bought without knowing how much, and now a number is needed: to check", () => {
+      expect(planRecalculation([existing("i-sale", item("sale", null), true)], [item("sale", "10")]).ops).toEqual([{ op: "to_check", itemId: "i-sale" }]);
+      expect(planRecalculation([existing("i-sale", item("sale", null), true)], [item("sale", null)]).ops).toMatchObject([{ op: "keep_checked", topUp: null }]);
+    });
+
+    it("one product for two needs, and only one is left: the same row, not a second one", () => {
+      const eggs = item("albume|tuorlo", "6", { requirementIds: ["albume", "tuorlo"], name: "tuorlo, albume" });
+      const left = item("tuorlo", "3");
+      const plan = planRecalculation([existing("i-uova", eggs, true)], [left], { withPast: need([eggs]) });
+      expect(plan.ops).toEqual([{ op: "keep_checked", itemId: "i-uova", item: left, topUp: null }]);
+      // Not bought, it is written again for what is left.
+      expect(planRecalculation([existing("i-uova", eggs)], [left], { withPast: need([eggs]) }).ops).toEqual([{ op: "add", item: left }, { op: "remove", itemId: "i-uova" }]);
+    });
+
+    it("not bought: the amount is right at once; only one nobody will cook waits for the preview when days are added", () => {
+      const row = existing("i-pasta", item("pasta", "400"));
+      const past = { withPast: need([item("pasta", "600")]) };
+      for (const unseen of [true, false]) expect(planRecalculation([row], [item("pasta", "200")], { ...past, unseen }).ops).toEqual([{ op: "update", itemId: "i-pasta", item: item("pasta", "200") }]);
+      expect(planRecalculation([row], [], { ...past, unseen: true }).ops).toEqual([]);
+      expect(planRecalculation([row], [], past).changes.map((c) => c.kind)).toEqual(["remove"]);
+      // The same amount for other meals: it counts from today, and there is nothing to say.
+      const same = planRecalculation([row], [item("pasta", "400")], past);
+      expect(same.ops).toEqual([{ op: "update", itemId: "i-pasta", item: item("pasta", "400") }]);
+      expect(same.changes).toEqual([]);
+    });
   });
 });

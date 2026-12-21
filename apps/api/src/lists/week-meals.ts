@@ -85,10 +85,12 @@ export async function storedRecipes(db: Db, list: ListRow, calendar: CalendarRow
     };
   });
   if (!calendar || !rows.some((r) => r.lost)) return { rows, unclear: new Set() };
-  const now = await calendarNow(db, calendar, list, rows.flatMap((r) => (r.meal?.id ? [r.meal.id] : [])), "");
-  const again = relink(rows, { days: list.planDays, excludedMealIds: list.excludedMealIds }, now, listed);
+  const around = await mealsOf(db, calendar, list, rows.flatMap((r) => (r.meal?.id ? [r.meal.id] : [])));
+  // Only what the other lists know for sure: they may be asking the same of this one.
+  const elsewhere = await openListsOf(db, around.map((m) => m.id), otherLists(calendar, list.id));
+  const again = relink(rows, { days: list.planDays, excludedMealIds: list.excludedMealIds }, { meals: around, listedElsewhere: new Set(elsewhere.keys()) }, listed);
   if (!again) return null;
-  const meals = new Map(now.meals.map((m) => [m.id, m]));
+  const meals = new Map(around.map((m) => [m.id, m]));
   return {
     rows: again.rows.map((r) => {
       const m = r.meal?.id && !r.place ? meals.get(r.meal.id) : undefined;
@@ -154,17 +156,63 @@ export const listsOfMeals = (db: Db, principalId: string, mealIds: string[]) => 
 export const ownedBy = (calendar: CalendarOwner): SQL =>
   calendar.houseId ? eq(s.shoppingLists.houseId, calendar.houseId) : eq(s.shoppingLists.ownerPrincipalId, calendar.ownerPrincipalId!);
 
-/** The other open lists of the same owner some meals are already in (§8.1). */
-export const listedElsewhere = (db: Db, calendar: CalendarOwner, mealIds: string[], listId: string | null) =>
-  openListsOf(db, mealIds, and(ownedBy(calendar), listId ? ne(s.shoppingLists.id, listId) : undefined));
+const otherLists = (calendar: CalendarOwner, listId: string | null) => and(ownedBy(calendar), listId ? ne(s.shoppingLists.id, listId) : undefined);
 
-/** The calendar as a list compares itself with it: the meals of its days, and its own wherever they went. */
-export async function calendarNow(db: Db, calendar: CalendarOwner, list: Pick<ListRow, "id" | "planDays">, mealIds: string[], today: string) {
+export interface Elsewhere {
+  /** The other open lists of the same owner each meal is already in (§8.1). */
+  sure: Map<string, ListedIn[]>;
+  /** Those that may have it: they lost the meals of their recipes, and more than one fits (`relink`). */
+  maybe: Map<string, ListedIn[]>;
+}
+
+/** Where else some meals are being bought, also in the lists a version of before wrote without them. */
+export async function listedElsewhere(db: Db, calendar: CalendarRow, mealIds: string[], listId: string | null): Promise<Elsewhere> {
+  const sure = await openListsOf(db, mealIds, otherLists(calendar, listId));
+  const maybe: Elsewhere["maybe"] = new Map();
+  if (mealIds.length === 0) return { sure, maybe };
+  const lost = await db
+    .select()
+    .from(s.shoppingLists)
+    .where(
+      and(
+        otherLists(calendar, listId),
+        eq(s.shoppingLists.calendarId, calendar.id),
+        eq(s.shoppingLists.status, "active"),
+        isNull(s.shoppingLists.roomId),
+        exists(
+          db
+            .select({ id: s.listRecipeSelections.id })
+            .from(s.listRecipeSelections)
+            .where(and(eq(s.listRecipeSelections.listId, s.shoppingLists.id), isNull(s.listRecipeSelections.mealVersion), isNull(s.listRecipeSelections.byHand))),
+        ),
+      ),
+    )
+    .orderBy(asc(s.shoppingLists.createdAt), asc(s.shoppingLists.id));
+  const asked = new Set(mealIds);
+  for (const list of lost) {
+    const { rows, unclear } = await storedRecipes(db, list, calendar);
+    const add = (to: Map<string, ListedIn[]>, id: string) => {
+      const had = to.get(id) ?? [];
+      if (asked.has(id) && !had.some((l) => l.id === list.id)) to.set(id, [...had, { id: list.id, name: list.name }]);
+    };
+    for (const r of rows) if (r.meal?.id) add(sure, r.meal.id);
+    for (const id of unclear) add(maybe, id);
+  }
+  return { sure, maybe };
+}
+
+/** The meals of the list's days, and its own wherever they went. */
+async function mealsOf(db: Db, calendar: CalendarOwner, list: Pick<ListRow, "planDays">, mealIds: string[]): Promise<ShoppingMeal[]> {
   const inDays = list.planDays.length ? inArray(s.meals.date, list.planDays) : undefined;
   const mine = mealIds.length ? inArray(s.meals.id, mealIds) : undefined;
-  const meals = inDays || mine ? await loadShoppingMeals(db, calendar, or(inDays, mine)) : [];
-  const listed = await listedElsewhere(db, calendar, meals.map((m) => m.id), list.id);
-  return { meals, listedElsewhere: new Set(listed.keys()), today };
+  return inDays || mine ? loadShoppingMeals(db, calendar, or(inDays, mine)) : [];
+}
+
+/** The calendar as a list compares itself with it. */
+export async function calendarNow(db: Db, calendar: CalendarRow, list: Pick<ListRow, "id" | "planDays">, mealIds: string[], today: string) {
+  const meals = await mealsOf(db, calendar, list, mealIds);
+  const { sure } = await listedElsewhere(db, calendar, meals.map((m) => m.id), list.id);
+  return { meals, listedElsewhere: new Set(sure.keys()), today };
 }
 
 /** The list's calendar with «Il calendario è cambiato» (§8.3); null for a list made of recipes. */

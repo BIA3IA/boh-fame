@@ -152,6 +152,7 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
       ) : null}
       <Select
         label="Lista"
+        className={styles.listField!}
         value={target ? listId : ""}
         onChange={change(setListId)}
         options={[{ value: "", label: "Nuova lista" }, ...(p?.lists ?? []).map((l) => ({ value: l.id, label: l.name }))]}
@@ -166,7 +167,7 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
           {p ? (count + p.freeEntries.length + p.alreadyListed.length + p.inThisList === 0 ? "Nessun pasto in questi giorni." : shoppingSummary(p, chosen.length)) : valid ? "Guardo i pasti…" : ""}
         </p>
       )}
-      {p?.alreadyListed.map(({ meal, lists }) => (
+      {p?.alreadyListed.map(({ meal, lists, unsure }) => (
         <label key={meal.id} className={f.radio}>
           <input
             type="checkbox"
@@ -179,7 +180,7 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
             }}
           />
           <span>
-            {cap(mealWhen(meal, numbered))} è già in {listNames(lists)}. Metti lo stesso
+            {cap(mealWhen(meal, numbered))} {unsure ? `forse è già in ${listNames(lists)}, che non sa più per quali pasti sono le sue ricette` : `è già in ${listNames(lists)}`}. Metti lo stesso
           </span>
         </label>
       ))}
@@ -222,7 +223,7 @@ export function InLists({ meal }: { meal: Meal }) {
       {meal.inLists.map((l, i) => (
         <span key={l.id}>
           {i > 0 ? ", " : ""}
-          <Link to={`/liste/${l.id}`}>{l.name}</Link>
+          <Link to={`/liste/${l.id}`} className={styles.listLink}>{l.name}</Link>
         </span>
       ))}
     </p>

@@ -34,8 +34,11 @@ export const CalendarShoppingPreview = z.object({
   /** Recipe meals of the days that go in, without those already in another open list. */
   mealCount: z.int().nonnegative(),
   freeEntries: z.array(FreeEntry),
-  /** Out by default: they are in another open list of the same owner. */
-  alreadyListed: z.array(z.object({ meal: ShoppingMealRef, lists: z.array(ListedIn) })),
+  /**
+   * Out by default: they are in another open list of the same owner. `unsure`: they may be, that
+   * list has their recipe and no longer knows for which meal.
+   */
+  alreadyListed: z.array(z.object({ meal: ShoppingMealRef, lists: z.array(ListedIn), unsure: z.boolean().optional() })),
   /** Meals the chosen list already has: nothing to do. */
   inThisList: z.int().nonnegative(),
   /** Open lists the meals can be added to: same owner, from this calendar or from none. */
@@ -77,6 +80,8 @@ export const ShoppingCalendarChange = z.discriminatedUnion("kind", [
    * wrote it): the page asks, and nothing is added meanwhile.
    */
   z.object({ kind: z.literal("unclear"), meal: ChangedMeal }),
+  /** The same, but no meal has this recipe any more: it stays, as if added by hand. Told once. */
+  z.object({ kind: z.literal("alone"), meal: ChangedMeal }),
 ]);
 export type ShoppingCalendarChange = z.infer<typeof ShoppingCalendarChange>;
 

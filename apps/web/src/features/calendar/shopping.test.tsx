@@ -211,6 +211,30 @@ describe("«Fai la spesa»", { timeout: 20_000 }, () => {
     expect(bodies("POST", `/calendars/${CAL}/shopping-list`)).toEqual([{ from: today, to: sunday, includeListedMealIds: [], listId: OTHER, expectedVersion: 4 }]);
   });
 
+  it("a meal that another list may already have says so", async () => {
+    const user = userEvent.setup();
+    render("/calendario", { [PREVIEW]: () => json({ ...summary, mealCount: 0, alreadyListed: [{ meal: { id: M1, date: sunday, slot: "dinner", title: "Carbonara" }, lists: [{ id: OTHER, name: "Spesa di lunedì" }], unsure: true }] }) });
+    await user.click(await screen.findByRole("button", { name: "Fai la spesa" }, LAZY));
+    expect(await screen.findByRole("checkbox", { name: /Domenica cena forse è già in «Spesa di lunedì», che non sa più per quali pasti/ })).not.toBeChecked();
+  });
+
+  it("Escape with the choices open closes them, not the dialog", async () => {
+    const user = userEvent.setup();
+    render("/calendario", { [PREVIEW]: () => json(summary) });
+    await user.click(await screen.findByRole("button", { name: "Fai la spesa" }, LAZY));
+    const dialog = await screen.findByRole("dialog", { name: "Fai la spesa" });
+    const choices = within(dialog).getByRole("button", { name: /Lista/ });
+    await user.click(choices);
+    expect(await screen.findByRole("option", { name: "Nuova lista" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    expect(dialog).toBeInTheDocument();
+    // Back on the button first: the next Escape is the dialog's.
+    await waitFor(() => expect(choices).toHaveFocus());
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  });
+
   it("has nothing to create when no meal goes in", async () => {
     const user = userEvent.setup();
     render("/calendario", { [PREVIEW]: () => json({ ...summary, mealCount: 0 }) });
@@ -289,7 +313,9 @@ describe("a list from the calendar", { timeout: 20_000 }, () => {
     expect(await screen.findByText("Guanciale · 150 g")).toBeInTheDocument();
     expect(bodies("POST", `/shopping-lists/${LIST}/apply-recalculation`)).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Aggiorna la lista" }));
-    expect(await screen.findByText("Fatto: la lista è aggiornata con il calendario.")).toBeInTheDocument();
+    const done = await screen.findByText("Fatto: la lista è aggiornata con il calendario.");
+    // The button pressed is gone: who uses a keyboard or a screen reader lands on the outcome.
+    await waitFor(() => expect(done).toHaveFocus());
     expect(bodies("POST", `/shopping-lists/${LIST}/apply-recalculation`)).toEqual([{ recalculationId: preview.recalculationId, expectedVersion: 3 }]);
   });
 
@@ -335,12 +361,30 @@ describe("a list from the calendar", { timeout: 20_000 }, () => {
       [`GET /shopping-lists/${LIST}`]: () => json(list({ calendar: { id: CAL, days: ["2026-12-24", "2026-12-25"], changes: [unclear(M1, "2026-12-24"), unclear(M2, "2026-12-25")] } })),
       [`POST /shopping-lists/${LIST}/recalculate-from-calendar`]: () => json(preview, 201),
     });
-    const question = await screen.findByRole("group", { name: /Segna quelli già in lista/ }, LAZY);
+    const question = await screen.findByRole("group", { name: /Segna i pasti che la lista ha già: quelli non segnati si aggiungono alla spesa/ }, LAZY);
     await user.click(within(question).getByRole("checkbox", { name: "Carbonara di giovedì cena" }));
     expect(within(question).getByRole("checkbox", { name: "Carbonara di venerdì cena" })).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "Aggiorna la lista" }));
     expect(await screen.findByText("Guanciale · 150 g")).toBeInTheDocument();
     expect(bodies("POST", `/shopping-lists/${LIST}/recalculate-from-calendar`)).toEqual([{ listedMealIds: [M1] }]);
+  });
+
+  it("an update that leaves something to do puts the focus on its title", async () => {
+    const user = userEvent.setup();
+    render(`/liste/${LIST}`, {
+      [`GET /shopping-lists/${LIST}`]: () => json(changed),
+      [`POST /shopping-lists/${LIST}/recalculate-from-calendar`]: () => json({ ...preview, changes: [{ kind: "top_up_done", itemId: M1, name: "spaghetti", before: { value: "200", unit: "g" }, after: null }] }, 201),
+      [`POST /shopping-lists/${LIST}/apply-recalculation`]: () => json({ ...changed, version: 4 }),
+    });
+    await user.click(await screen.findByRole("button", { name: "Aggiorna la lista" }, LAZY));
+    expect(await screen.findByText("Già presi, non c'è più niente da integrare")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Aggiorna la lista" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Il calendario è cambiato" })).toHaveFocus());
+  });
+
+  it("a recipe left without its meal is said, with where to take it out", async () => {
+    render(`/liste/${LIST}`, { [`GET /shopping-lists/${LIST}`]: () => json(list({ calendar: { id: CAL, days: ["2026-12-24"], changes: [{ kind: "alone", meal: { id: null, date: null, slot: null, title: "Carbonara" } }] } })) });
+    expect(await screen.findByText("Carbonara resta in lista, ma nessun pasto la usa più: se non serve, toglila da «Ricette e dosi»", undefined, LAZY)).toBeInTheDocument();
   });
 
   it("says that a meal already past no longer counts", async () => {

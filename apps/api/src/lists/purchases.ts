@@ -31,16 +31,11 @@ export async function addPurchases(tx: Tx, principalId: string, listId: string, 
   const operationId = `list:${listId}:${body.operationId}`;
   const requestHash = createHash("sha256").update(JSON.stringify({ pantryId: pantry.id, lines: body.lines })).digest("hex");
   // The id belongs to the list, whatever pantry it went into: a retry towards another pantry
-  // with the same id is a conflict, never a second purchase. The list's rows lead to it.
+  // with the same id is a conflict, never a second purchase.
   const [existing] = await tx
     .select({ id: s.inventoryEvents.id, result: s.inventoryEvents.result })
     .from(s.inventoryEvents)
-    .where(
-      and(
-        eq(s.inventoryEvents.operationId, operationId),
-        inArray(s.inventoryEvents.id, tx.select({ id: s.shoppingItems.addedToPantryEventId }).from(s.shoppingItems).where(eq(s.shoppingItems.listId, listId))),
-      ),
-    )
+    .where(eq(s.inventoryEvents.operationId, operationId))
     .limit(1);
   if (existing) {
     const from = (existing.result as { fromList?: { listId: string; itemIds: string[]; alreadyAdded?: string[]; requestHash: string } }).fromList;

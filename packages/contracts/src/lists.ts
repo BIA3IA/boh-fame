@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { IsoDate } from "./calendar.ts";
 import { Ownership } from "./houses.ts";
 import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
 import { Category } from "./recipes.ts";
@@ -95,6 +96,11 @@ export const ProposedItem = z.object({
   product: ItemProduct.nullable(),
   uncertainty: ItemUncertainty.nullable(),
   recipes: z.array(ItemRecipeRef),
+  /**
+   * In a list with a calendar: the day (Rome) from which its meals were counted here. Meals gone by
+   * since then ate what was bought for this row, those of before did not (spesa.md §8.1).
+   */
+  countedFrom: IsoDate.optional(),
 });
 export type ProposedItem = z.infer<typeof ProposedItem>;
 
@@ -341,8 +347,11 @@ export const RecalculationRequest = z.object({
 export type RecalculationRequest = z.input<typeof RecalculationRequest>;
 
 export const RecalculationChange = z.object({
-  /** `to_check`: bought, and how much is there is not known, so neither is what is missing (never zero). */
-  kind: z.enum(["add", "update", "top_up", "to_check", "not_needed", "remove", "unchanged_checked"]),
+  /**
+   * `to_check`: bought, and how much is there is not known, so neither is what is missing (never zero).
+   * `top_up_done`: there was something to top up (`before`), and now there is not.
+   */
+  kind: z.enum(["add", "update", "top_up", "top_up_done", "to_check", "not_needed", "remove", "unchanged_checked"]),
   itemId: Id.nullable(),
   name: z.string(),
   before: Quantity.nullable(),

@@ -1,6 +1,6 @@
 import type { Recalculation, RecalculateFromCalendar, ShoppingList } from "@boh/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { api } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
@@ -31,7 +31,18 @@ export function CalendarChanged({ list }: { list: ShoppingList }) {
       setPreview(p);
     },
   });
-  const apply = useApplyRecalculation(list, () => {
+  // The button pressed goes away with the preview: the focus goes to the outcome, or to what is still to do.
+  const outcome = useRef<HTMLParagraphElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const focusNext = useRef<"outcome" | "title" | null>(null);
+  useEffect(() => {
+    const target = focusNext.current === "outcome" ? outcome.current : focusNext.current === "title" ? title.current : null;
+    if (!target) return;
+    focusNext.current = null;
+    target.focus();
+  });
+  const apply = useApplyRecalculation(list, (next) => {
+    focusNext.current = next.calendar?.changes.length ? "title" : "outcome";
     setPreview(null);
     setDone(true);
   });
@@ -39,7 +50,7 @@ export function CalendarChanged({ list }: { list: ShoppingList }) {
 
   if (changes.length === 0) {
     return done ? (
-      <p className={styles.bought} role="status">
+      <p ref={outcome} tabIndex={-1} className={styles.bought} role="status">
         Fatto: la lista è aggiornata con il calendario.
       </p>
     ) : null;
@@ -53,7 +64,7 @@ export function CalendarChanged({ list }: { list: ShoppingList }) {
   };
   return (
     <section className={styles.listNotice} aria-labelledby="calendar-changed">
-      <h2 id="calendar-changed" className={styles.previewTitle}>
+      <h2 id="calendar-changed" ref={title} tabIndex={-1} className={styles.previewTitle}>
         Il calendario è cambiato
       </h2>
       {lines.length > 0 ? (
@@ -65,7 +76,7 @@ export function CalendarChanged({ list }: { list: ShoppingList }) {
       ) : null}
       {unclear.length > 0 && !preview ? (
         <fieldset className={styles.unclearMeals}>
-          <legend>Non sappiamo più per quali pasti sono alcune ricette. Segna quelli già in lista: gli altri li aggiungiamo.</legend>
+          <legend>Non sappiamo più per quali pasti sono alcune ricette. Segna i pasti che la lista ha già: quelli non segnati si aggiungono alla spesa.</legend>
           {unclear.map((m) => (
             <label key={m.id} className={f.radio}>
               <input

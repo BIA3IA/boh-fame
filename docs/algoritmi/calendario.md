@@ -567,7 +567,8 @@ confronta con il calendario:
 | Persone cambiate (a mano, una presenza, un ospite) | «Mercoledì cena, Amatriciana: da 4 a 3 persone» |
 | Ricetta cambiata nel pasto | «Mercoledì cena: Amatriciana diventa Gricia» |
 | Un pasto di un giorno già passato | Niente: resta nella lista come storia e non conta più nei fabbisogni (`decisions.md`, «Calendario, passo 6») |
-| Una versione vecchia ha riscritto la lista e non si capisce per quale pasto è una ricetta | «Segna quelli già in lista»: chiede, e fino alla risposta non aggiunge niente |
+| Una versione vecchia ha riscritto la lista e non si capisce per quale pasto è una ricetta | «Segna i pasti che la lista ha già»: chiede, e fino alla risposta non aggiunge niente |
+| Lo stesso, ma nessun pasto usa più quella ricetta | «Carbonara resta in lista, ma nessun pasto la usa più», una volta sola |
 | Un pasto spostato **dentro** i giorni della lista | Niente: la spesa è la stessa |
 | Una nota, un commento | Niente |
 

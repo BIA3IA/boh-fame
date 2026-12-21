@@ -882,7 +882,11 @@ export const inventoryEvents = pgTable(
     createdByPrincipalId: uuid("created_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("inventory_events_operation_uq").on(t.pantryId, t.operationId)],
+  (t) => [
+    uniqueIndex("inventory_events_operation_uq").on(t.pantryId, t.operationId),
+    /** The purchases of one list, in whatever pantry: `list:<listId>:…`, by prefix (spesa.md §8.1). */
+    index("inventory_events_operation_idx").on(t.operationId.op("text_pattern_ops")),
+  ],
 );
 
 /**

@@ -87,6 +87,19 @@
   gap: var(--space-3);
 }
 
+/* Next to `.field` of forms.module.css, whose 220px are a width in a row and would be a height in
+   this column. Doubled, so it wins whichever stylesheet comes first (as in calendar.module.css). */
+.listField.listField {
+  flex: none;
+}
+
+/* «In lista: Spesa di sabato»: the link is a target for a thumb. */
+.listLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+
 .summary {
   font-weight: var(--weight-strong);
 }

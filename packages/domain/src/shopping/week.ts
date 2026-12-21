@@ -70,6 +70,8 @@ export interface ListedRecipe<I extends { recipeVersionId: string }> {
   meal: MealTag | null;
   /** In a calendar list, a recipe without a meal that nobody said was added by hand: see `relink`. */
   lost?: boolean;
+  /** Lost, and no meal of the calendar can be the one it was for. */
+  alone?: boolean;
 }
 
 export interface ListPlan {
@@ -113,15 +115,21 @@ function judge<I extends { recipeVersionId: string }>(row: ListedRecipe<I>, days
   return { kind: "same" };
 }
 
-function newMeals(rows: readonly ListedRecipe<{ recipeVersionId: string }>[], plan: ListPlan, now: CalendarNow): RecipeMeal[] {
+/** Recipe meals of the list's days that are not in it, though nobody left them out: those to come, or those gone by. */
+function notListed(rows: readonly ListedRecipe<{ recipeVersionId: string }>[], plan: ListPlan, now: CalendarNow, past: boolean): RecipeMeal[] {
   const days = new Set(plan.days);
   const known = new Set([...plan.excludedMealIds, ...rows.flatMap((r) => (r.meal?.id ? [r.meal.id] : []))]);
   return now.meals
     .filter(isToBuy)
-    // A meal written on a day already past is a note of what one ate, not something to buy.
-    .filter((m) => days.has(m.date) && !isPast(m.date, now.today) && !known.has(m.id) && !now.listedElsewhere.has(m.id) && !now.unclear?.has(m.id))
+    .filter((m) => days.has(m.date) && isPast(m.date, now.today) === past && !known.has(m.id) && !now.listedElsewhere.has(m.id) && !now.unclear?.has(m.id))
     .sort(compareMeals);
 }
+
+/** A meal written on a day already past is a note of what one ate, not something to buy. */
+const newMeals = (rows: readonly ListedRecipe<{ recipeVersionId: string }>[], plan: ListPlan, now: CalendarNow) => notListed(rows, plan, now, false);
+
+/** Meals that went by before the list took them: they may have eaten what it had bought (spesa.md §8.1). */
+export const missedMeals = (rows: readonly ListedRecipe<{ recipeVersionId: string }>[], plan: ListPlan, now: CalendarNow) => notListed(rows, plan, now, true);
 
 const changed = (m: ShoppingMeal) => ({ ...mealRef(m) });
 
@@ -140,6 +148,7 @@ export function calendarChanges<I extends { recipeVersionId: string }>(rows: rea
     else if (v.kind === "servings") out.push({ kind: "servings", meal: changed(v.meal), before: v.before, after: v.meal.servings });
     else if (v.kind === "recipe") out.push({ kind: "recipe", meal: changed(v.meal), before: row.title });
   }
+  for (const row of rows) if (row.alone) out.push({ kind: "alone", meal: { id: null, date: null, slot: null, title: row.title } });
   for (const m of now.meals) if (now.unclear?.has(m.id)) out.push({ kind: "unclear", meal: changed(m) });
   return out;
 }
@@ -239,7 +248,9 @@ export function relink<R extends Relinkable>(rows: readonly R[], plan: ListPlan,
       if (at.length >= same.length) same.forEach((m, k) => attach(at[k]!, m));
     }
     if (mine().length === 1 && meals().length === 1) attach(mine()[0]!, meals()[0]!);
-    if (mine().length > 0) for (const m of meals()) unclear.add(m.id);
+    const left = meals();
+    for (const i of mine()) if (left.length === 0) out[i] = { ...out[i]!, alone: true };
+    if (mine().length > 0) for (const m of left) unclear.add(m.id);
   }
   return { rows: out, unclear };
 }

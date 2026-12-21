@@ -1,7 +1,7 @@
 import type { ListPurchasesResult, ProposedItem, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { apiError, json, renderRoutes, stubApi } from "../../test-utils.tsx";
 
@@ -126,6 +126,11 @@ function setup(items: ShoppingItem[], post: (body: Record<string, unknown>) => R
   return sent;
 }
 
+// The page is a chunk of its own: on a busy machine loading it the first time takes longer than the
+// first test waits for the button. Loaded here, that time is nobody's.
+beforeAll(async () => {
+  await import("./ListDetailPage.tsx");
+}, 60_000);
 beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();

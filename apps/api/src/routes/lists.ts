@@ -385,9 +385,9 @@ export const listRoutes = new Hono<AppEnv>()
     const { list, calendar } = await withCalendar(db, await requireList(db, session.principalId, id));
     await assertListPantry(db, list, body.pantryId);
     const now = nowOf(c);
-    const { rows: stored } = await storedRecipes(db, list, calendar);
+    const { rows: stored, unclear } = await storedRecipes(db, list, calendar);
     const { recipes, excludedMealIds } = matchRecipes(body.recipes, stored, list);
-    const computed = await proposeRecipes(db, config, session.principalId, recipes, stored, body, now);
+    const computed = await proposeRecipes(db, config, session.principalId, recipes, stored, body, { list, calendar, unclear }, now);
     // Without a calendar of its own, nothing of one stays behind (`withCalendar`).
     const plan = calendar ? { excludedMealIds } : { ...NO_CALENDAR, freeEntries: [] };
     const out = await storeRecalculation(db, list, { ...computed, plan }, body, now);

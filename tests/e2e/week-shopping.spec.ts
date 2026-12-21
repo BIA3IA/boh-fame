@@ -55,8 +55,9 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
 
   await expect(page).toHaveURL(/\/liste\/[0-9a-f-]{36}$/);
   const listUrl = page.url();
-  const name = (await page.getByRole("heading", { level: 1 }).textContent())!.trim();
-  expect(name).toMatch(/^Spesa di /);
+  const title = page.getByRole("heading", { level: 1, name: /^Spesa di / });
+  await expect(title).toBeVisible();
+  const name = (await title.textContent())!.trim();
   await expect(page.getByText("lunedì, pizza fuori")).toBeVisible();
   await expect(page.getByText(/^Lunedì \d+, a cena$/)).toBeVisible();
   const guanciale = page.getByRole("checkbox", { name: /^Guanciale/ });
@@ -92,6 +93,7 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   await expect(changed.getByText("Già presi, ma ne serve di più")).toBeVisible();
   await changed.getByRole("button", { name: "Aggiorna la lista" }).click();
   await expect(page.getByText("Fatto: la lista è aggiornata con il calendario.")).toBeVisible();
+  await expect(page.getByText("Fatto: la lista è aggiornata con il calendario.")).toBeFocused();
   await expect(changed).toHaveCount(0);
   await expect(guanciale).toBeChecked();
   await expect(page.getByText(/^da integrare/).first()).toBeVisible();
@@ -111,9 +113,18 @@ test("«Fai la spesa» sul telefono: a portata di pollice, senza allargare la pa
   await button.click();
   const dialog = page.getByRole("dialog", { name: "Fai la spesa" });
   await expect(dialog.getByText("Nessun pasto in questi giorni.")).toBeVisible();
+  // All of it fits: the actions are there without scrolling.
+  await expect(dialog.getByRole("button", { name: "Annulla" })).toBeInViewport({ ratio: 1 });
   // The list of choices opens above the dialog, not behind it.
   await dialog.getByRole("button", { name: /Lista/ }).click();
+  const choices = page.getByRole("listbox");
+  await expect(choices).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(choices).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: /Lista/ }).click();
   await page.getByRole("option", { name: "Nuova lista" }).click();
+  await expect(choices).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Crea la lista" })).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
