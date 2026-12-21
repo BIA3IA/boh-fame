@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./account.ts";
+import { writeRows } from "./recipe-form.ts";
 
 /**
  * «Da rivedere» on the recipe page (docs/algoritmi/alimenti.md §6.8, §10 step 8). The browser
@@ -15,8 +16,8 @@ test("una riga da rivedere: si vede solo il riquadro, si sceglie, sparisce", asy
   await signIn(page, "/ricette/nuova");
   await page.getByLabel("Titolo").fill("Frittelle della E2E da rivedere");
   await page.getByLabel("Dosi per").fill("2 persone");
-  await page.getByLabel("Ingredienti, uno per riga").fill("200 g di farina 00\n2 cucchiai di olio di semi");
-  await page.getByLabel("Procedimento, un passaggio per riga").fill("Impastate.\nFriggete.");
+  await writeRows(page, "Ingredienti", "200 g di farina 00\n2 cucchiai di olio di semi");
+  await writeRows(page, "Procedimento", "Impastate.\nFriggete.");
   await page.getByRole("button", { name: "Salva ricetta" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Frittelle della E2E da rivedere" })).toBeVisible();
   const recipeId = new URL(page.url()).pathname.split("/")[2]!;

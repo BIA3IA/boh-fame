@@ -32,7 +32,7 @@ beforeAll(async () => {
   cpSync(MIGRATIONS_FOLDER, oldFolder, { recursive: true });
   const journalPath = join(oldFolder, "meta", "_journal.json");
   const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: Array<{ idx: number }> };
-  journal.entries = journal.entries.filter((e) => e.idx <= 26);
+  journal.entries = journal.entries.filter((e) => e.idx <= 27);
   writeFileSync(journalPath, JSON.stringify(journal));
   await runMigrations(url, oldFolder);
 
@@ -63,7 +63,7 @@ afterAll(async () => {
   if (oldFolder) rmSync(oldFolder, { recursive: true, force: true });
 });
 
-describe("0027 personal comments: old SQL on the expanded schema", () => {
+describe("0028 personal comments: old SQL on the expanded schema", () => {
   it("keeps existing rows and accepts the previous house insert, list and read upsert", async () => {
     for (const t of TABLES) expect(await db.unsafe(`select * from ${t} order by id`)).toEqual(before[t]);
     const [inserted] = await db`insert into meal_comments (meal_id, kind, author_member_id, body) values (${mealId}, 'text', ${giulia}, 'dopo') returning id`;

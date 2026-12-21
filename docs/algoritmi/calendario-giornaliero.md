@@ -5,7 +5,7 @@ del calendario. Si aggiunge a [`calendario.md`](calendario.md): non cambia la se
 le voci, «A tavola», gli ospiti, gli spostamenti, la spesa, il polling e le regole del motore.
 Quando questo progetto sarà attuato, la deviazione da `calendario.md` §7.1 (commenti solo di casa)
 sarà quella registrata in [`../decisions.md`](../decisions.md), «Vista giornaliera e presenze».
-Il Passo A (presenze) è attuato; il resto di questo progetto no: questo documento decide *cosa*
+I Passi A (presenze) e B (vista Giorno) sono attuati; i commenti dei passi C e D no: questo documento decide *cosa*
 costruire, non lo costruisce.
 
 La richiesta, con le parole della proprietaria:
@@ -100,7 +100,8 @@ Giulia non c'è                       Giulia: non c'è
 
 - In cima alla pagina, accanto al selettore «Mie · Casa …», un selettore a due voci: **Settimana** e
   **Giorno**. `Settimana` è il default: chi arriva su `/calendario` non vede nulla di nuovo.
-- Toccare un giorno nella fila dei sette apre la vista Giorno su quel giorno. In Giorno, «Settimana»
+- Toccare un giorno apre la vista Giorno su quel giorno: sul telefono nella fila dei sette, su
+  desktop nelle intestazioni della griglia, senza una seconda fila di giorni sopra. In Giorno, «Settimana»
   torna alla settimana che contiene il giorno aperto; le frecce «Giorno prima» e «Giorno dopo»
   (Lucide, con etichetta per i lettori di schermo) cambiano data restando in Giorno.
 - Indirizzo: `/calendario?casa=<id>&vista=giorno&data=2026-12-21`. `casa` resta come è oggi; senza
@@ -271,7 +272,7 @@ Quando la proprietaria approva questo progetto:
 
 1. **Passo A — presenze** (attuato il 21/12/2026): etichette di stato separate dai pulsanti, test e
    screenshot. PR piccola, nessuna migrazione.
-2. **Passo B — vista Giorno**: selettore, indirizzo, schede con foto e segnaposti, senza commenti
+2. **Passo B — vista Giorno** (attuato il 21/12/2026; build, e2e e screenshot verificati su Drago Bianco): selettore, indirizzo, schede con foto e segnaposti, senza commenti
    nuovi. Nessuna migrazione.
 3. **Passo C — commenti personali** (attuato il 21/12/2026; verifica browser su Drago Bianco pendente): migrazione con autore e segno di lettura per principal,
    contratti, rotte, test API e pannello della settimana. Aggiornare §7.1 di `calendario.md` solo

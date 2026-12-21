@@ -1,4 +1,4 @@
-import { CALENDAR_LIMITS, MealCommentCreate, MealCommentsRead, MealCommentUpdate, MealSlot, type MealComment, type MealCommentList } from "@boh/contracts";
+import { CALENDAR_LIMITS, MEAL_COMMENT_KINDS, MealCommentCreate, MealCommentsRead, MealCommentUpdate, MealSlot, type MealComment, type MealCommentKind, type MealCommentList } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
 import { commentsOpenOn, isUnread, zonedDate } from "@boh/domain";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
@@ -38,6 +38,10 @@ const Payload = z.union([
   z.object({ from: z.object({ date: z.string(), slot: MealSlot }), to: z.object({ date: z.string(), slot: MealSlot }), tableReset: z.boolean() }),
   z.object({ previousTitle: z.string() }),
 ]);
+
+const KNOWN_COMMENT_KINDS = new Set<string>(MEAL_COMMENT_KINDS);
+/** Any future system comment kind from step 4a+ stays readable on rollback without failing validation. */
+const readCommentKind = (kind: string): MealCommentKind => (KNOWN_COMMENT_KINDS.has(kind) ? (kind as MealCommentKind) : "system");
 
 /** A live meal owned by the reader or in their house, with membership when applicable. */
 async function visibleMeal(db: Db, principalId: string, mealId: string): Promise<{ meal: MealRow; houseId: string | null; me: MemberRow | null }> {
@@ -124,7 +128,7 @@ async function readComments(db: Db, principalId: string, meal: MealRow, houseId:
     return {
       id: c.id,
       mealId: c.mealId,
-      kind: c.kind,
+      kind: readCommentKind(c.kind),
       // A line of the system whose actor deleted the account keeps no name (condivisione.md decision 8).
       author: !me ? { name: "Tu", me: true, inHouse: null } : { ...(c.kind === "text" ? ref(r.authorName, r.authorState) : ref(r.actorName, r.actorState)), me: (c.authorMemberId ?? c.actorMemberId) === me.id },
       body: c.removedAt ? null : c.body,

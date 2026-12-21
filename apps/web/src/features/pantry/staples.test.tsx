@@ -34,7 +34,11 @@ const riceLot: PantryLot = {
   ingredient: { id: RICE, name: "riso" },
   quantityState: "known",
   quantity: { value: "300", unit: "g" },
+  storage: null,
+  openedOn: null,
   expiresOn: null,
+  expirySource: null,
+  packageQuantity: null,
   expired: false,
   note: null,
   lastEvent: null,
@@ -80,6 +84,7 @@ const OUTLOOK: PantryOutlook = {
     { ingredient: { id: OIL, name: "olio" }, reason: "missing", recorded: null, threshold: null, suggested: null, lastEvent: null, inList: { id: LIST, name: "Spesa di sabato" } },
     { ingredient: { id: RICE, name: "riso" }, reason: "below_threshold", recorded: { value: "300", unit: "g" }, threshold: { value: "1", unit: "kg" }, suggested: { value: "700", unit: "g" }, lastEvent: null, inList: null },
   ],
+  expiring: [],
 };
 
 function renderPantry(handlers: Record<string, Parameters<typeof stubApi>[0][string]> = {}) {

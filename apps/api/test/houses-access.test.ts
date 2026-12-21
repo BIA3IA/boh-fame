@@ -165,6 +165,9 @@ const CASES: Case[] = [
   { method: "DELETE", route: "/pantries/:id", path: P, admin: 204, member: 403 },
   { method: "POST", route: "/pantries/:id/lots", path: (w) => `${P(w)}/lots`, body: () => ({ ingredientId: spaghettiId, quantityState: "present_unknown" }), admin: 201, member: 201 },
   { method: "PATCH", route: "/pantries/:id/lots/:lotId", path: (w) => `${P(w)}/lots/${w.lotId}`, body: () => ({ expectedVersion: 0, quantityState: "absent" }), admin: 200, member: 200 },
+  { method: "POST", route: "/pantries/:id/lots/:lotId/open", path: (w) => `${P(w)}/lots/${w.lotId}/open`, body: () => ({ expectedVersion: 0 }), admin: 200, member: 200 },
+  { method: "POST", route: "/pantries/:id/lots/:lotId/still-good", path: (w) => `${P(w)}/lots/${w.lotId}/still-good`, body: () => ({ expectedVersion: 0, expiresOn: "2099-01-01" }), admin: 200, member: 200 },
+  { method: "POST", route: "/pantries/:id/expiry-suggestions", path: (w) => `${P(w)}/expiry-suggestions`, body: () => ({ items: [{ ingredientId: spaghettiId, action: "add", storage: "pantry" }] }), admin: 200, member: 200 },
   { method: "DELETE", route: "/pantries/:id/lots/:lotId", path: (w) => `${P(w)}/lots/${w.lotId}`, admin: 204, member: 204 },
   {
     method: "POST",
