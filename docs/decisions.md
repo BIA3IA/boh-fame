@@ -2085,6 +2085,31 @@ contatore proprio, coda delle spunte senza rete, cancellazione e pulizia. Il cal
   stagioni degli ingredienti) e la `0013` (i codici dei prodotti delle catene); è stata
   rigenerata sopra quelle, con lo stesso contenuto.
 
+## Cancellare l'account: i controlli tra tabelle aspettano la fine (21/12/2026)
+
+Chi metteva un acquisto nella propria dispensa e poi passava la lista alla casa non poteva più
+cancellare l'account (500, chiave esterna 23503); la pulizia notturna si fermava lì, e anche quando
+due persone della stessa casa scadevano insieme. Una sola cancellazione tocca la stessa riga più
+volte, e ogni volta Postgres ricontrolla tutte le chiavi della riga, anche verso righe già sparite.
+L'ordine dipende da come è nato il database, quindi un ripristino da backup lo cambia.
+
+- **I controlli aspettano la fine.** `erasePrincipals` (`apps/api/src/principals.ts`) cancella con
+  `set constraints all deferred`: se alla fine qualcosa punta ancora a una riga sparita, la
+  cancellazione fallisce intera. Vale per «Elimina i miei dati» e per la pulizia notturna.
+- **Tutte le chiavi esterne sono `DEFERRABLE INITIALLY IMMEDIATE`** (tranne le tre delle opzioni di un pasto,
+  che aspettano sempre la fine: passo 4a). Fuori da lì si controllano dopo
+  ogni istruzione, come prima, anche con la versione precedente dell'app. Drizzle non lo sa dire
+  nello schema: lo fa `runMigrations` dopo le migrazioni, una chiave alla volta, anche per quelle
+  future. Un test controlla che non ne resti nessuna fuori.
+- **Una persona per transazione**, nella pulizia: chi non si riesce a cancellare finisce nel log
+  (`principal_not_erased`) e si riprova la notte dopo; il resto della pulizia va avanti.
+- **Se la cancellazione fallisce si resta connessi.** Prima le sessioni erano già revocate.
+- **Se incrocia chi sta scrivendo** (un'altra scheda, qualcuno della casa) e Postgres la interrompe per un
+  deadlock, riprova da sola fino a tre volte.
+- **Un alimento proposto e non ancora approvato è solo di chi l'ha proposto**: se ne va con l'account,
+  insieme ai lotti e alle scorte che lo usano, anche nella dispensa di casa, dove nessun altro
+  potrebbe leggerne il nome (deciso su delega della proprietaria, 21/12/2026, si può cambiare).
+
 ## Case condivise: l'interfaccia (19/12/2026, issue #43)
 
 La seconda parte di #43 (la prima è il modello con le API, sopra). Scelte prese nel farla:

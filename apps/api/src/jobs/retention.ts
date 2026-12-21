@@ -4,7 +4,8 @@ import { zonedDate } from "@boh/domain";
 import { sql, type SQL } from "drizzle-orm";
 import { resyncHouseTables } from "../calendar/table.ts";
 import type { Config } from "../config.ts";
-import type { Logger } from "../log.ts";
+import { errorFields, type Logger } from "../log.ts";
+import { eraseEach } from "../principals.ts";
 import type { JobHandler } from "./worker.ts";
 
 /**
@@ -127,24 +128,26 @@ async function quoteReferences(db: Database): Promise<{ table_name: string; colu
   return [...rows];
 }
 
-export async function runRetention(db: Database, config: Cfg, now: Date, options: { batchSize?: number } = {}): Promise<RetentionCounts> {
+export async function runRetention(db: Database, config: Cfg, now: Date, options: { batchSize?: number; log?: Pick<Logger, "error"> | undefined } = {}): Promise<RetentionCounts> {
   const batch = options.batchSize ?? 500;
   const at = now.toISOString();
   const ago = (days: number) => new Date(now.getTime() - days * DAY_MS).toISOString();
 
   // Principals: both the promised expiry and the idle window of the current
   // configuration must be past, so a shorter setting never deletes early.
-  // Everything they own goes with them (ON DELETE CASCADE).
-  const guests = await deleteInBatches(
+  // Everything they own goes with them (ON DELETE CASCADE). One that can't go is written in the log
+  // and tried again the next night; the rest of the cleanup goes on.
+  const failed = (error: unknown) => options.log?.error("principal_not_erased", errorFields(error));
+  const guests = await eraseEach(
     db,
-    "principals",
     sql`kind = 'guest' and expires_at < ${at}::timestamptz and last_active_at < ${ago(config.SESSION_IDLE_DAYS)}::timestamptz`,
+    failed,
     Math.min(batch, 100),
   );
-  const accounts = await deleteInBatches(
+  const accounts = await eraseEach(
     db,
-    "principals",
     sql`kind = 'account' and expires_at < ${at}::timestamptz and last_active_at < ${ago(config.ACCOUNT_IDLE_DAYS)}::timestamptz`,
+    failed,
     Math.min(batch, 100),
   );
   const sessions = await deleteInBatches(
@@ -267,7 +270,7 @@ export function retentionHandler(deps: { db: Database; config: Cfg & Pick<Config
         return { kind: "done" };
       }
       const started = performance.now();
-      const counts = await runRetention(deps.db, deps.config, deps.now?.() ?? new Date());
+      const counts = await runRetention(deps.db, deps.config, deps.now?.() ?? new Date(), { log: deps.log });
       deps.log?.info("retention", { jobId: job.id, ...counts, ms: Math.round(performance.now() - started) });
       return { kind: "done" };
     },
