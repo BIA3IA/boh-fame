@@ -22,6 +22,11 @@ function mondayCell(page: Page, slot: "Pranzo" | "Cena"): Locator {
 
 test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", async ({ page }) => {
   test.setTimeout(90_000);
+  // Nothing in the calendar asks for what the CSP refuses (react-aria's own <style>, index.html).
+  const blocked: string[] = [];
+  page.on("console", (m) => {
+    if (/Content Security Policy|Refused to/i.test(m.text())) blocked.push(m.text());
+  });
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page, "/calendario");
   await expect(page.getByRole("heading", { level: 1, name: "Boh, calendario" })).toBeVisible();
@@ -56,8 +61,15 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
   panel = page.getByRole("complementary", { name: /^Pranzo, lunedì/ });
   await expect(panel.getByRole("link", { name: "Apri la ricetta" })).toBeVisible();
   await panel.getByRole("button", { name: "Sposta", exact: true }).click();
+  // Fields in a column are as tall as what they hold, whichever stylesheet loads first: the label
+  // «Pasto» and its button, not 220px.
+  const [day, slot, confirm] = [panel.getByRole("group", { name: "Giorno" }), panel.getByRole("button", { name: /Pasto/ }), panel.getByRole("button", { name: "Sposta qui" })];
+  const [dayBox, slotBox, confirmBox] = [(await day.boundingBox())!, (await slot.boundingBox())!, (await confirm.boundingBox())!];
+  expect(slotBox.y - (dayBox.y + dayBox.height)).toBeLessThan(80);
+  expect(confirmBox.y - (slotBox.y + slotBox.height)).toBeLessThan(80);
   await panel.getByRole("button", { name: /Pasto/ }).click();
   await page.getByRole("option", { name: "Cena" }).click();
+  expect(blocked).toEqual([]);
   await panel.getByRole("button", { name: "Sposta qui" }).click();
   // The panel stays open on the moved meal, so its title becomes «Cena, …».
   panel = page.getByRole("complementary", { name: /^Cena, lunedì/ });
