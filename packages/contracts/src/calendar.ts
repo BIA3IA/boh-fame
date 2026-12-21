@@ -373,7 +373,7 @@ export const Meal = z.object({
    * reader (§7.6) and whether one can still write (until 7 days after the day). null in the
    * personal calendar, which has no comments.
    */
-  comments: z.object({ count: z.int().nonnegative(), unread: z.int().nonnegative(), open: z.boolean() }).nullable(),
+  comments: z.object({ count: z.int().nonnegative(), unread: z.int().nonnegative(), unreadWritten: z.int().nonnegative(), open: z.boolean() }).nullable(),
   /** «A tavola», for a house meal (in its calendar and in «Mie»); null for a personal one. */
   table: MealTable.nullable(),
   /** A recipe meal of a house that someone at the table can't eat; null when nothing to say. */
@@ -422,7 +422,7 @@ export const CalendarDays = z.object({
    * House calendars (§7.6): the comments new for the reader on the meals from 7 days ago on, in
    * any week, and the first meal holding some (for «Vedi»). null in the personal calendar.
    */
-  unreadComments: z.object({ total: z.int().nonnegative(), first: z.object({ mealId: Id, date: IsoDate }).nullable() }).nullable(),
+  unreadComments: z.object({ total: z.int().nonnegative(), written: z.int().nonnegative(), first: z.object({ mealId: Id, date: IsoDate }).nullable() }).nullable(),
 });
 export type CalendarDays = z.infer<typeof CalendarDays>;
 

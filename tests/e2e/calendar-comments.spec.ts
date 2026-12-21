@@ -97,7 +97,7 @@ test("i commenti sui pasti di casa: due persone, «nuovi» e risposta arrivano d
   await expect(brunoList.getByText("Allora io porto il vino")).toBeVisible();
   await bruno.keyboard.press("Escape");
   // Read: the line stays, so the days below do not jump, and says so.
-  await expect(bruno.getByText("Hai letto tutti i commenti nuovi.")).toBeVisible();
+  await expect(bruno.getByText("Hai letto tutte le novità.")).toBeVisible();
   await expect(mondayCell(bruno, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 persone, 2 commenti" })).toBeVisible();
 
   // Anna sees the answer arrive the same way.

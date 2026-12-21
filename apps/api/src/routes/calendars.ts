@@ -173,6 +173,7 @@ const mealColumns = (principalId: string, today: string) => ({
   yieldKind: s.recipeVersions.yieldKind,
   commentCount: commentCountSql(),
   commentUnread: commentUnreadSql(principalId, today),
+  commentUnreadWritten: commentUnreadSql(principalId, today, true),
 });
 
 type MealSelectRow = {
@@ -188,6 +189,7 @@ type MealSelectRow = {
   yieldKind: string | null;
   commentCount: number;
   commentUnread: number;
+  commentUnreadWritten: number;
 };
 
 /**
@@ -261,7 +263,7 @@ function toMeal(r: MealSelectRow, viewing: string | null, today: string): Omit<M
     // Gone accounts leave no name (condivisione.md decision 8); who left keeps theirs, marked.
     createdBy: r.houseId ? { name: m.createdByPrincipalId ? r.authorName : null, inHouse: m.createdByPrincipalId !== null && r.authorState === "active" } : null,
     // Comments only exist on house meals (§7.1), in their calendar and in «Mie».
-    comments: r.houseId ? { count: r.commentCount, unread: r.commentUnread, open: commentsOpenOn(m.date, today) } : null,
+    comments: r.houseId ? { count: r.commentCount, unread: r.commentUnread, unreadWritten: r.commentUnreadWritten, open: commentsOpenOn(m.date, today) } : null,
     readOnly: viewing !== null && m.calendarId !== viewing,
     houseId: r.houseId,
     houseName: r.houseName,
@@ -329,12 +331,12 @@ export async function loadDays(db: Db, principalId: string, calendar: CalendarRo
 async function unreadComments(db: Db, principalId: string, calendarId: string, today: string): Promise<NonNullable<CalendarDays["unreadComments"]>> {
   const unread = commentUnreadSql(principalId, today);
   const rows = await db
-    .select({ id: s.meals.id, date: s.meals.date, slot: s.meals.slot, position: s.meals.position, n: unread })
+    .select({ id: s.meals.id, date: s.meals.date, slot: s.meals.slot, position: s.meals.position, n: unread, written: commentUnreadSql(principalId, today, true) })
     .from(s.meals)
     .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
     .where(and(eq(s.meals.calendarId, calendarId), isNull(s.meals.deletedAt), sql`${s.meals.date} >= ${unreadFloor(today)}::date`, sql`${unread} > 0`));
   const first = rows.sort(compareMeals)[0];
-  return { total: rows.reduce((sum, r) => sum + r.n, 0), first: first ? { mealId: first.id, date: first.date } : null };
+  return { total: rows.reduce((sum, r) => sum + r.n, 0), written: rows.reduce((sum, r) => sum + r.written, 0), first: first ? { mealId: first.id, date: first.date } : null };
 }
 
 /** The personal calendar with every meal in it, for «Scarica i tuoi dati» (§12). */

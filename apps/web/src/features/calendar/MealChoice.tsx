@@ -8,7 +8,7 @@ import { api, ApiError } from "../../lib/api.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
 import { calendarKeys } from "./data.ts";
-import { addingProblem, canProposeAlternative, decidedLabel, optionsOf } from "./choice.ts";
+import { addingProblem, canProposeAlternative, decidedLabel, optionsOf, optionUnavailable } from "./choice.ts";
 import { DiscardedOptions } from "./DiscardedOptions.tsx";
 import { useIdempotencyKey } from "./idempotency.ts";
 import { noticeOf, type PanelNotice } from "./notice.ts";
@@ -164,7 +164,7 @@ export function MealChoice({ meal, writable, today, onNotice, onChanged }: { mea
   return (
     <section className={own.choice} aria-labelledby={headingId}>
       <h3 id={headingId} ref={heading} tabIndex={-1} className={undecided ? `${styles.mealName} ${styles.mealTitleUndecided}` : "visually-hidden"}>
-        {undecided ? "Da decidere" : "Come è stato deciso"}
+        {undecided ? "Da decidere" : meal.decided ? "Come è stato deciso" : "Alternative"}
       </h3>
       {undo ? (
         <div className={own.undo}>
@@ -259,7 +259,7 @@ function OptionRow({ meal, option: o, busy, onChoose, onWithdraw }: { meal: Meal
         {o.proposedBy ? <span>{o.mine ? "Proposta da te" : `Proposta da ${authorLabel(o.proposedBy)}`}</span> : null}
       </p>
       {o.selectable ? null : (
-        <p className={styles.warn}>{o.recipe?.unavailable === "not_shared" ? "Ricetta non più condivisa con la casa: non si può scegliere." : "Ricetta non più disponibile: non si può scegliere."}</p>
+        <p className={styles.warn}>{optionUnavailable(o)}: non si può scegliere.</p>
       )}
       {warnings.map((w) => (
         <p key={w} className={styles.warn}>

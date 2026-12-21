@@ -393,6 +393,24 @@ describe("together at the same moment (§8)", () => {
     expect(new Set(same.map((r) => (r.json as OptionResult).optionId)).size).toBe(1);
   });
 
+  it("proposing while someone chooses: the option is discarded with the round, or refused; never left open", async () => {
+    const w = await house();
+    for (let i = 0; i < 6; i++) {
+      const m = await undecided(w.bianca, w.cal, [free("A"), free("B")], { date: day(3 + i) });
+      const both = [() => choose(w.bianca, m, m.vote!.options[0]!.id), () => propose(w.giulia, m, free("Sushi"))];
+      const [first, second] = await Promise.all((i % 2 ? both.reverse() : both).map((f) => f()));
+      const [chosen, proposed] = i % 2 ? [second!, first!] : [first!, second!];
+      expect(chosen.status).toBe(200);
+      expect([201, 409]).toContain(proposed.status);
+      const inTime = proposed.status === 201;
+      expect(await read(w.bianca, w.cal, m.id, day(3 + i))).toMatchObject({ kind: "free", title: "A", vote: null, discardedCount: inTime ? 2 : 1 });
+      const h = await history(w.bianca, m);
+      expect(h.rounds).toHaveLength(1);
+      expect(h.rounds[0]!.options.map((o) => [o.title, o.status])).toEqual([["A", "chosen"], ["B", "discarded"], ...(inTime ? [["Sushi", "discarded"]] : [])]);
+      expect(h.currentWithdrawn).toEqual([]);
+    }
+  });
+
   it("choosing and withdrawing the same option never leaves half of each", async () => {
     const w = await house();
     for (let i = 0; i < 4; i++) {
@@ -431,13 +449,39 @@ describe("together at the same moment (§8)", () => {
 });
 
 describe("privacy, export, cleanup (§11)", () => {
-  it("in «Mie» a house meal to be decided is read-only, and the warning names nobody", async () => {
+  it("in «Mie» a house meal to be decided is read-only; one's own has no comments", async () => {
     const w = await house();
     const m = await undecided(w.giulia, w.cal, [recipe(0)]);
     const seen = await read(w.bianca, w.mine, m.id);
     expect(seen).toMatchObject({ readOnly: true, kind: "undecided", houseName: "Casa Milano", vote: { options: [{ title: recipes[0]!.title }] } });
     // Bianca's own calendar has neither names nor comments.
     expect((await undecided(w.bianca, w.mine, [free("A")])).comments).toBeNull();
+  });
+
+  it("someone else's own calendar is a 404 on every route of the options, also for who shares a house", async () => {
+    const w = await house();
+    const m = await undecided(w.bianca, w.mine, [free("A"), free("B"), free("C")]);
+    const [a, b, c] = m.vote!.options;
+    await w.bianca.req("DELETE", `/meals/${m.id}/options/${b!.id}`);
+    const plain = await put(w.bianca, w.mine, { kind: "free", text: "Zuppa", slot: "lunch" });
+    const all = (meal: Meal, round: string) => [
+      w.giulia.req("POST", `/calendars/${w.mine}/meals`, { kind: "undecided", date: day(3), slot: "dinner" }),
+      w.giulia.req("POST", `/meals/${meal.id}/options`, { option: free("Sushi") }),
+      w.giulia.req("DELETE", `/meals/${meal.id}/options/${c!.id}`),
+      w.giulia.req("POST", `/meals/${meal.id}/options/${b!.id}/restore`),
+      w.giulia.req("POST", `/meals/${meal.id}/decision`, { optionId: a!.id, expectedRound: 1 }),
+      w.giulia.req("DELETE", `/meals/${meal.id}/decision?${round}`),
+      w.giulia.req("GET", `/meals/${meal.id}/options/history`),
+      w.giulia.req("POST", `/meals/${meal.id}/copy`, { date: day(4), slot: "dinner", optionIds: [a!.id] }),
+      w.giulia.req("POST", `/meals/${plain.id}/alternatives`, { expectedVersion: plain.version, option: free("Sushi") }),
+    ];
+    for (const r of await Promise.all(all(m, "round=1&decidedVersion=1"))) expect(r.status, JSON.stringify(r.json)).toBe(404);
+    const decided = await ok<Meal>(choose(w.bianca, m, a!.id), 200);
+    for (const r of await Promise.all(all(m, `round=${decided.decided!.round}&decidedVersion=${decided.decided!.decidedVersion}`))) expect(r.status, JSON.stringify(r.json)).toBe(404);
+    expect(await read(w.bianca, w.mine, m.id)).toMatchObject({ title: "A", version: decided.version, discardedCount: 1 });
+    // Nor can one's own meal take an option from there.
+    const hers = await undecided(w.giulia, w.cal, []);
+    expect(await refused(propose(w.giulia, hers, { kind: "again", optionId: c!.id }))).toEqual([404, "NOT_FOUND"]);
   });
 
   it("exports one's own proposals; who left gets neither the day nor what became of them", async () => {

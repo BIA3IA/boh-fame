@@ -23,6 +23,7 @@ import {
   HOUSE_POLL_MS,
   mealsIn,
   newLabel,
+  newsLabel,
   peopleLabel,
   PERSONAL_POLL_MS,
   SLOT_LABEL,
@@ -308,6 +309,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   // week or, when there are none here, in the week that has it.
   const newHere = meals.filter((m) => !m.readOnly && (m.comments?.unread ?? 0) > 0);
   const newHereCount = newHere.reduce((n, m) => n + (m.comments?.unread ?? 0), 0);
+  const newHereWritten = newHere.reduce((n, m) => n + (m.comments?.unreadWritten ?? 0), 0);
   const newElsewhere = data?.unreadComments && data.unreadComments.total > newHereCount ? data.unreadComments : null;
   const hasNews = newHereCount > 0 || newElsewhere !== null;
   // Once the line showed for a week it keeps its place until the week changes: reading the comments
@@ -380,10 +382,10 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
           <p className={styles.commentsNews} role="status">
             <span>
               {newHereCount > 0
-                ? `${newHereCount === 1 ? "1 commento nuovo" : `${newHereCount} commenti nuovi`} questa settimana`
+                ? `${newsLabel(newHereCount, newHereWritten)} questa settimana`
                 : newElsewhere
-                  ? `${newElsewhere.total === 1 ? "1 commento nuovo" : `${newElsewhere.total} commenti nuovi`} in un'altra settimana`
-                  : "Hai letto tutti i commenti nuovi."}
+                  ? `${newsLabel(newElsewhere.total, newElsewhere.written)} in un'altra settimana`
+                  : "Hai letto tutte le novità."}
             </span>
             {hasNews ? (
               <button type="button" className={styles.linkButton} onClick={(e) => seeNew(e.currentTarget)}>
@@ -638,7 +640,7 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
                   <span className="num">{m.comments.count}</span>
                 </span>
               ) : null}
-              {m.comments && m.comments.unread > 0 ? <span className={styles.newPill}>{newLabel(m.comments.unread)}</span> : null}
+              {m.comments && m.comments.unread > 0 ? <span className={styles.newPill}>{newLabel(m.comments)}</span> : null}
             </span>
           </button>
         </li>
@@ -663,7 +665,7 @@ function mealLabel(m: Meal, ownHere = false): string {
   if (m.readOnly && ownHere) parts.push("hai anche un pasto tuo");
   if (m.note) parts.push("ha una nota");
   if (m.comments && m.comments.count > 0) parts.push(commentsLabel(m.comments.count));
-  if (m.comments && m.comments.unread > 0) parts.push(newLabel(m.comments.unread));
+  if (m.comments && m.comments.unread > 0) parts.push(newLabel(m.comments));
   return parts.join(", ");
 }
 

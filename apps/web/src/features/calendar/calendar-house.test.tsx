@@ -49,7 +49,7 @@ const meal = (id: string, over: Partial<Meal> = {}): Meal => ({
   followTable: false,
   note: null,
   createdBy: { name: "Anna", inHouse: true },
-  comments: { count: 0, unread: 0, open: true },
+  comments: { count: 0, unread: 0, unreadWritten: 0, open: true },
   table: null,
   warning: null,
   vote: null,
@@ -76,7 +76,7 @@ function daysFor(calendar: CalendarSummary, url: string, meals: Meal[]): Calenda
     writableFrom: addDays(today, -14),
     writableTo: addDays(today, 180),
     days: daysFrom(from, to).map((date) => ({ date, meals: meals.filter((m) => m.date === date), tableSize: calendar.owner.kind === "house" ? 3 : null })),
-    unreadComments: calendar.owner.kind === "house" ? { total: 0, first: null } : null,
+    unreadComments: calendar.owner.kind === "house" ? { total: 0, written: 0, first: null } : null,
   };
 }
 

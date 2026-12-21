@@ -4544,6 +4544,15 @@ Dove il codice si scosta dal progetto, o lo precisa:
   la ruota) arriva con 4b e 4c. Su un pasto da decidere «Salva» è a contorno.
 - **Un pasto da decidere senza opzioni apre subito il foglio** per proporre: è quello che si fa dopo
   averlo messo.
+- **«Novità», non «commenti nuovi», quando ci sono righe del sistema.** Le proposte e le scelte scrivono
+  righe anche su pasti senza commenti: «3 commenti nuovi» accanto a «Commenti (0)» era falso. L'API
+  distingue i nuovi scritti (`unreadWritten`, `written`); se sono tutti scritti il testo resta quello di
+  prima. Nella pagina Casa, senza numero, si dice sempre «Novità nel calendario».
+- **Una copia non è mai vuota in silenzio.** Quando non ci stanno tutte (§7.3), le prime opzioni che ci
+  stanno sono già spuntate e una riga nomina quelle che restano fuori; senza spunte «Copia qui» è spento
+  e dice perché. Un'opzione ritirata da altri nel frattempo esce da sola dalla selezione.
+- **Chi esce dalla casa** legge che i commenti si possono eliminare, ma delle opzioni si ritirano solo
+  quelle dei pasti ancora da decidere, e che resta scritto di averle proposte.
 - **La compatibilità di ritorno** è stata provata con il codice vero di 4a0 (commit `1a8c3a2`) sulle
   migrazioni di questo passo: il suo test di ritorno, senza le DDL finte, un pasto deciso da 4a
   modificato, copiato, eliminato e ripristinato, e i suoi test di calendario, tavola, commenti e pulizia.

@@ -21,20 +21,23 @@ export const commentCountSql = (): SQL<number> =>
  * live, by someone else (a line of the system by whoever moved the meal; nameless ones count),
  * after the reader last opened them and after they joined, on a meal from 7 days ago on.
  * Needs `meals` and `calendars` in the query; 0 when the reader is not in the meal's house.
+ * `writtenOnly` leaves out the lines of the system: when the two differ, the page says «novità»
+ * instead of «commenti».
  */
-export const commentUnreadSql = (principalId: string, today: string): SQL<number> =>
+export const commentUnreadSql = (principalId: string, today: string, writtenOnly = false): SQL<number> =>
   sql<number>`(select count(*)::int from ${s.mealComments} mc
     join ${s.houseMembers} me on me.house_id = ${s.calendars.houseId} and me.principal_id = ${principalId} and me.state = 'active'
     left join ${s.mealCommentReads} r on r.meal_id = mc.meal_id and r.house_member_id = me.id
     where mc.meal_id = ${s.meals.id}
       and ${s.meals.date} >= ${unreadFloor(today)}::date
       and mc.deleted_at is null and mc.removed_at is null
+      ${writtenOnly ? sql`and mc.kind = 'text'` : sql``}
       and coalesce(mc.author_member_id, mc.actor_member_id) is distinct from me.id
       and mc.created_at > greatest(me.joined_at, coalesce(r.seen_at, me.joined_at)))`;
 
 /**
  * The comments new for the reader in each of their houses' calendars, for the page Casa
- * («Commenti nuovi nel calendario», §7.6).
+ * («Novità nel calendario», §7.6).
  */
 export async function unreadByHouse(db: Db, principalId: string, today: string): Promise<Map<string, number>> {
   const unread = commentUnreadSql(principalId, today);

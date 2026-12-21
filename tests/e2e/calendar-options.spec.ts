@@ -92,6 +92,8 @@ test("in casa: un'alternativa, le opzioni di due persone, la scelta e il suo «A
   await picker.getByLabel("Voce libera").fill("Sushi");
   await picker.getByRole("button", { name: "Aggiungi come opzione", exact: true }).click();
   await expect(picker.getByText("Aggiunta: Sushi.")).toBeVisible();
+  // Focus stays in the sheet, not on a field: on a phone it would open the keyboard.
+  await expect(picker.getByRole("heading", { name: "Aggiungi un'opzione" })).toBeFocused();
   await picker.getByRole("button", { name: "Fatto" }).click();
   await expect(annaPanel.getByRole("list", { name: "Opzioni (3)" })).toBeVisible();
 

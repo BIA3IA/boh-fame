@@ -465,9 +465,11 @@ pagina aperta (§10). Per accorgersi di quello che è successo mentre eri altrov
 - **Sul pasto**: un'icona con il numero dei commenti e, se ce ne sono di nuovi per te, «2 nuovi».
 - **In cima al calendario di casa**: «3 commenti nuovi questa settimana», con «Vedi» che porta al
   primo pasto con commenti nuovi. Se i nuovi sono in un'altra settimana: «1 commento nuovo in
-  un'altra settimana», e «Vedi» porta lì. Letti i commenti, la riga dice «Hai letto tutti i commenti
-  nuovi» e resta fino al cambio di settimana, così i giorni sotto non saltano.
-- **Nella pagina Casa**, accanto alla casa nell'elenco delle case: «Commenti nuovi nel calendario»,
+  un'altra settimana», e «Vedi» porta lì. Se tra i nuovi ci sono righe del sistema si
+  dice «3 novità» (anche sul pasto: «2 novità»), perché il numero dei commenti conta solo quelli
+  scritti. Letti i commenti, la riga dice «Hai letto tutte le novità» e resta fino al cambio di
+  settimana, così i giorni sotto non saltano.
+- **Nella pagina Casa**, accanto alla casa nell'elenco delle case: «Novità nel calendario»,
   che porta al calendario della casa.
 - **In «Mie»** i pasti di casa portano il numero dei commenti e «2 nuovi», ma i commenti si leggono e
   si scrivono nel calendario della casa, dove il pasto si apre con «Apri in Casa Milano».

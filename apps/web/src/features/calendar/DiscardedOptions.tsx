@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { authorLabel } from "../houses/data.ts";
 import { commentTime } from "./data.ts";
-import { decidedLabel, optionHistoryQuery } from "./choice.ts";
+import { decidedLabel, optionHistoryQuery, optionUnavailable } from "./choice.ts";
 import styles from "./calendar.module.css";
 import own from "./options.module.css";
 
@@ -24,7 +24,7 @@ export function DiscardedOptions({ meal, today, canRepropose, busy, onRepropose 
         {o.status === "withdrawn" ? (o.withdrawnBy ? ` (${o.removed ? "tolta" : "ritirata"} da ${authorLabel(o.withdrawnBy)})` : " (ritirata)") : ""}
       </span>
       {!o.selectable ? (
-        <span>Ricetta non più disponibile</span>
+        <span>{optionUnavailable(o)}</span>
       ) : canRepropose ? (
         <button type="button" className={styles.linkButton} aria-label={`Riproponi: ${o.title}`} disabled={busy} onClick={() => onRepropose(o)}>
           Riproponi

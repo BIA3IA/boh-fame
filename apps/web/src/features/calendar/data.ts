@@ -165,8 +165,13 @@ export function useWideScreen(query = "(min-width: 1024px)"): boolean {
   );
 }
 
-/** «1 nuovo», «2 nuovi». */
-export const newLabel = (n: number) => (n === 1 ? "1 nuovo" : `${n} nuovi`);
+/**
+ * What is new on a meal: «2 nuovi» next to the count of the comments, «2 novità» when some are
+ * lines of the system, which that count leaves out.
+ */
+export const newLabel = (c: { unread: number; unreadWritten: number }) => (c.unread !== c.unreadWritten ? `${c.unread} novità` : c.unread === 1 ? "1 nuovo" : `${c.unread} nuovi`);
+/** The same on top of the week: «3 commenti nuovi», «3 novità». */
+export const newsLabel = (total: number, written: number) => (total !== written ? `${total} novità` : total === 1 ? "1 commento nuovo" : `${total} commenti nuovi`);
 /** «1 commento», «3 commenti». */
 export const commentsLabel = (n: number) => (n === 1 ? "1 commento" : `${n} commenti`);
 

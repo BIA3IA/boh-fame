@@ -19,6 +19,9 @@ export const optionsOf = (meal: Meal): MealOption[] => meal.vote?.options ?? [];
 /** «1 opzione», «4 opzioni». */
 export const optionsLabel = (n: number) => (n === 1 ? "1 opzione" : `${n} opzioni`);
 
+/** Why an option can't be chosen: taken back by who shared it, or gone for everyone. */
+export const optionUnavailable = (o: Pick<MealOption, "recipe">) => (o.recipe?.unavailable === "not_shared" ? "Ricetta non più condivisa con la casa" : "Ricetta non più disponibile");
+
 /** The row in the week, under «Da decidere» (§12.1): «Carbonara · Vellutata · Risotto +1». */
 export function optionsPreview(meal: Meal): string {
   const options = optionsOf(meal);
@@ -68,4 +71,12 @@ export function copyNeedsChoice(meal: Meal): boolean {
   const options = optionsOf(meal);
   return options.length > copyMax(meal) || options.some((o) => !o.selectable);
 }
+/** What a copy takes until one says otherwise: the first ones that fit. */
+export const copyDefault = (meal: Meal): string[] =>
+  optionsOf(meal)
+    .filter((o) => o.selectable)
+    .slice(0, copyMax(meal))
+    .map((o) => o.id);
+/** Of the options ticked, the ones that can still go: one withdrawn meanwhile leaves the choice by itself. */
+export const stillCopyable = (meal: Meal, ids: readonly string[]): string[] => ids.filter((id) => optionsOf(meal).some((o) => o.id === id && o.selectable));
 export const copyMax = (meal: Meal) => (meal.houseId ? CALENDAR_LIMITS.openOptionsPerPerson : CALENDAR_LIMITS.openOptionsPerMeal);

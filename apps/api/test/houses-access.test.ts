@@ -127,6 +127,8 @@ interface Choice {
   mealId: string;
   admin: { open: string; withdrawn: string };
   member: { open: string; withdrawn: string };
+  /** An open option of another meal to be decided of the same house. */
+  elsewhere: string;
 }
 function choice(w: World): Promise<Choice> {
   const made = choices.get(w) ?? makeChoice(w);
@@ -141,7 +143,8 @@ async function makeChoice(w: World): Promise<Choice> {
     expect((await w.c[who].req("DELETE", `/meals/${meal.id}/options/${withdrawn}`)).status).toBe(204);
     return { open: await add(who, `aperta ${who}`), withdrawn };
   };
-  return { mealId: meal.id, admin: await both("admin"), member: await both("member") };
+  const other = (await w.c.admin.req("POST", `/calendars/${w.calendarId}/meals`, { kind: "undecided", date: addDays(tomorrow(), 1), slot: "snack", options: [{ kind: "free", text: "altrove" }] })).json as Meal;
+  return { mealId: meal.id, admin: await both("admin"), member: await both("member"), elsewhere: other.vote!.options[0]!.id };
 }
 const optionPath = async (w: World, who: Who, whose: "own" | "other", state: "open" | "withdrawn" = "open") => {
   const c = await choice(w);
@@ -301,7 +304,7 @@ const CASES: Case[] = [
   { method: "POST", route: "/calendars/:id/meals", label: "da decidere", path: (w) => `${C(w)}/meals`, body: () => ({ kind: "undecided", date: tomorrow(), slot: "dinner" }), admin: 201, member: 201 },
   { method: "POST", route: "/meals/:id/options", path: async (w) => `/meals/${(await choice(w)).mealId}/options`, body: () => ({ option: { kind: "free", text: "sushi" } }), admin: 201, member: 201 },
   { method: "POST", route: "/meals/:id/options", label: "ricetta non condivisa", path: async (w) => `/meals/${(await choice(w)).mealId}/options`, body: async (w, who) => ({ option: { kind: "recipe", recipeId: who === "guest" || who === "none" ? ANY_ID : await ownRecipe(w.c[who]) } }), admin: 404, member: 404 },
-  { method: "POST", route: "/meals/:id/options", label: "«Riproponi» di un altro pasto", path: (w) => `${M(w)}/options`, body: async (w) => ({ option: { kind: "again", optionId: (await choice(w)).admin.open } }), admin: 409, member: 409 },
+  { method: "POST", route: "/meals/:id/options", label: "«Riproponi» di un altro pasto", path: async (w) => `/meals/${(await choice(w)).mealId}/options`, body: async (w) => ({ option: { kind: "again", optionId: (await choice(w)).elsewhere } }), admin: 404, member: 404 },
   { method: "DELETE", route: "/meals/:id/options/:optionId", label: "propria", path: (w, who) => optionPath(w, who, "own"), admin: 204, member: 204 },
   { method: "DELETE", route: "/meals/:id/options/:optionId", label: "di un altro: togliere", path: (w, who) => optionPath(w, who, "other"), admin: 204, member: 403 },
   { method: "POST", route: "/meals/:id/options/:optionId/restore", label: "propria", path: async (w, who) => `${await optionPath(w, who, "own", "withdrawn")}/restore`, admin: 200, member: 200 },

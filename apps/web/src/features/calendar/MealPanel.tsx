@@ -14,7 +14,7 @@ import { useSearchContext } from "../../lib/context.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
 import { calendarKeys, commentsLabel, dayLong, houseCalendarHref, peopleLabel, SLOT_AT_HOUSE, SLOT_IN_SENTENCE, SLOT_LABEL, SLOT_OF_YOURS, weekdayOf } from "./data.ts";
-import { copyNeedsChoice, deleteLines } from "./choice.ts";
+import { copyDefault, copyNeedsChoice, deleteLines, stillCopyable } from "./choice.ts";
 import { CopyOptions } from "./CopyOptions.tsx";
 import { useIdempotencyKey } from "./idempotency.ts";
 import { MealChoice } from "./MealChoice.tsx";
@@ -370,8 +370,11 @@ function MoveForm({ meal, mode, window, onNotice, onDone }: { meal: Meal; mode: 
   const [slot, setSlot] = useState<MealSlot>(meal.slot);
   const idem = useIdempotencyKey();
   // Which options a copy of a meal to be decided takes along, only when not all of them can (§7.3).
-  const asksOptions = mode === "copy" && copyNeedsChoice(meal);
-  const [optionIds, setOptionIds] = useState<string[]>([]);
+  // Once touched it keeps asking, even if the others' withdrawals make them all fit.
+  const [ticked, setTicked] = useState<string[] | null>(null);
+  const asksOptions = mode === "copy" && (ticked !== null || copyNeedsChoice(meal));
+  const optionIds = stillCopyable(meal, ticked ?? copyDefault(meal));
+  const nothingToCopy = asksOptions && optionIds.length === 0;
   const copyBody = { date, slot, ...(asksOptions ? { optionIds } : {}) };
   const run = useMutation({
     mutationFn: () =>
@@ -414,15 +417,15 @@ function MoveForm({ meal, mode, window, onNotice, onDone }: { meal: Meal; mode: 
       className={styles.moveForm}
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid && !same) run.mutate();
+        if (valid && !same && !nothingToCopy) run.mutate();
       }}
       noValidate
     >
       <DateField label="Giorno" value={date} onChange={setDate} min={window.from} max={window.to} className={styles.dateField} />
       <Select label="Pasto" value={slot} onChange={(v) => setSlot(v as MealSlot)} options={SLOT_OPTIONS} className={styles.slotField} />
-      {asksOptions ? <CopyOptions meal={meal} chosen={optionIds} onChange={setOptionIds} /> : null}
+      {asksOptions ? <CopyOptions meal={meal} chosen={optionIds} onChange={setTicked} /> : null}
       <div className={styles.formActions}>
-        <Button type="submit" variant="secondary" disabled={!valid || same || run.isPending}>
+        <Button type="submit" variant="secondary" disabled={!valid || same || nothingToCopy || run.isPending}>
           {mode === "move" ? "Sposta qui" : "Copia qui"}
         </Button>
       </div>

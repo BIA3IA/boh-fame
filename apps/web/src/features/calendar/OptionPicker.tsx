@@ -55,6 +55,20 @@ export function OptionPicker({
   useEffect(() => {
     if (wantsFocus.current) heading.current?.focus();
   }, []);
+  // The button of a row goes when its recipe is added: focus stays on that row, on «Aggiunta».
+  // Never on a field: on a phone it would open the keyboard.
+  const lastAdded = useRef<string | null>(null);
+  const onAdded = (id: string) => (el: HTMLSpanElement | null) => {
+    if (!el || lastAdded.current !== id) return;
+    lastAdded.current = null;
+    if (document.activeElement === document.body) el.focus();
+  };
+  const textField = useRef<HTMLInputElement>(null);
+  const textAdded = () => {
+    setText("");
+    // With an empty text the button is off. Whoever pressed Enter stays in the field, to write the next one.
+    if (document.activeElement !== textField.current) heading.current?.focus();
+  };
   const { results, options } = useRecipeSearch(house?.id ?? null, q);
   const verb = mode === "option" ? "Aggiungi come opzione" : house ? "Proponi" : "Aggiungi";
   const already = new Set(open.flatMap((o) => (o.recipe?.id ? [o.recipe.id] : [])));
@@ -62,19 +76,19 @@ export function OptionPicker({
   const onText = (e: FormEvent) => {
     e.preventDefault();
     const value = text.trim();
-    if (value && !busy && !blocked) onPick({ option: { kind: "free", text: value }, title: value, share: false }, () => setText(""));
+    if (value && !busy && !blocked) onPick({ option: { kind: "free", text: value }, title: value, share: false }, textAdded);
   };
   const action = (r: RecipePick): ReactNode => {
     if (already.has(r.id)) {
       return (
-        <span className={own.added}>
+        <span ref={onAdded(r.id)} tabIndex={-1} className={own.added}>
           <Icon as={Check} size={16} /> Aggiunta
         </span>
       );
     }
     const label = r.needsShare && house ? `Condividi con ${house.name} e proponi` : verb;
     return (
-      <Button variant="secondary" aria-label={`${label}: ${r.title}`} disabled={busy || blocked !== null} onClick={() => onPick({ option: { kind: "recipe", recipeId: r.id }, title: r.title, share: r.needsShare }, () => {})}>
+      <Button variant="secondary" aria-label={`${label}: ${r.title}`} disabled={busy || blocked !== null} onClick={() => onPick({ option: { kind: "recipe", recipeId: r.id }, title: r.title, share: r.needsShare }, () => (lastAdded.current = r.id))}>
         {label}
       </Button>
     );
@@ -96,7 +110,7 @@ export function OptionPicker({
           <label htmlFor={textId} className={f.label}>
             Voce libera
           </label>
-          <input id={textId} className={f.input} value={text} maxLength={CALENDAR_LIMITS.freeText} onChange={(e) => setText(e.target.value)} placeholder="Es. pizza fuori, da mamma" autoComplete="off" />
+          <input ref={textField} id={textId} className={f.input} value={text} maxLength={CALENDAR_LIMITS.freeText} onChange={(e) => setText(e.target.value)} placeholder="Es. pizza fuori, da mamma" autoComplete="off" />
           <p className={f.hint}>Non è una ricetta: non entra nella spesa.</p>
         </div>
         <Button type="submit" variant="secondary" disabled={!text.trim() || busy || blocked !== null}>

@@ -69,7 +69,7 @@ const undecided = (options: MealOption[], over: Partial<Meal> = {}): Meal => ({
   createdBy: { name: "Bianca", inHouse: true },
   table: null,
   warning: null,
-  comments: { count: 0, unread: 0, open: true },
+  comments: { count: 0, unread: 0, unreadWritten: 0, open: true },
   vote: { round: 1, open: true, options },
   decided: null,
   discardedCount: 0,
@@ -103,7 +103,7 @@ function open(meals: Meal[], handlers: (week: { meals: Meal[] }) => Record<strin
       writableFrom: addDays(today, -14),
       writableTo: addDays(today, 180),
       days: daysFrom(from, to).map((date) => ({ date, meals: week.meals.filter((m) => m.date === date), tableSize: inHouse ? 2 : null })),
-      unreadComments: inHouse ? { total: 0, first: null } : null,
+      unreadComments: inHouse ? { total: 0, written: 0, first: null } : null,
     } satisfies CalendarDays);
   };
   const fetchMock = stubApi({
@@ -205,9 +205,16 @@ describe("a meal to be decided on the page", () => {
     await user.type(within(dialog).getByRole("textbox", { name: "Voce libera" }), "Pizza fuori");
     await user.click(within(dialog).getByRole("button", { name: "Aggiungi come opzione" }));
     expect(await within(dialog).findByText("Aggiunta: Pizza fuori.")).toBeVisible();
+    // The button went off with the text: focus goes to the sheet, never on a field.
+    await waitFor(() => expect(within(dialog).getByRole("heading", { name: "Aggiungi un'opzione" })).toHaveFocus());
     await user.click(await within(dialog).findByRole("button", { name: "Condividi con Casa Milano e proponi: Risotto alla zucca" }));
     expect(await within(dialog).findByText("Aggiunta")).toBeVisible();
-    expect(calls).toEqual(["free", "share", "recipe"]);
+    // The button of that row is gone: focus is where it was, on the same row.
+    expect(within(dialog).getByText("Aggiunta")).toHaveFocus();
+    await user.type(within(dialog).getByRole("textbox", { name: "Voce libera" }), "Sushi{Enter}");
+    await waitFor(() => expect(within(dialog).getByRole("textbox", { name: "Voce libera" })).toHaveValue(""));
+    expect(within(dialog).getByRole("textbox", { name: "Voce libera" })).toHaveFocus();
+    expect(calls).toEqual(["free", "share", "recipe", "free"]);
     await user.click(within(dialog).getByRole("button", { name: "Fatto" }));
     expect(within(dialog).getByRole("button", { name: "Aggiungi un'opzione" })).toHaveFocus();
   });
@@ -265,20 +272,27 @@ describe("a meal to be decided on the page", () => {
       ...over,
     });
     const history: OptionHistory = {
-      rounds: [{ round: 1, closedAt: NOW, how: "chosen", decidedBy: { name: "Bianca", inHouse: true }, chosenOptionId: O1, options: [old({ id: O1, title: "Carbonara", status: "chosen" }), old({})] }],
+      rounds: [{ round: 1, closedAt: NOW, how: "chosen", decidedBy: { name: "Bianca", inHouse: true }, chosenOptionId: O1, options: [
+        old({ id: O1, title: "Carbonara", status: "chosen" }),
+        old({}),
+        old({ id: OTHER, kind: "recipe", title: "Lasagne", selectable: false, recipe: { id: null, slug: null, available: false, unavailable: "not_shared" } }),
+        old({ id: O2, kind: "recipe", title: "Gricia", selectable: false, recipe: { id: null, slug: null, available: false, unavailable: "gone" } }),
+      ] }],
       currentWithdrawn: [],
     };
     let sent: unknown;
-    const { user, fetchMock } = open([undecided([option(O1, "Carbonara")], { discardedCount: 1 })], () => ({
+    const { user, fetchMock } = open([undecided([option(O1, "Carbonara")], { discardedCount: 3 })], () => ({
       [`GET /meals/${MEAL}/options/history`]: () => json(history),
       [`POST /meals/${MEAL}/options`]: (init) => ((sent = bodyOf(init)), json({ optionId: O2, created: true, meal: undecided([]) }, 201)),
     }));
     const dialog = await press(user, /Da decidere/);
     const asked = () => fetchMock.mock.calls.filter(([url]) => url.endsWith("/history")).length;
     expect(asked()).toBe(0);
-    await user.click(within(dialog).getByText("Opzioni scartate (1)"));
+    await user.click(within(dialog).getByText("Opzioni scartate (3)"));
     expect(await within(dialog).findByText(/Scelto da Bianca, .*\. Scelta: Carbonara/)).toBeVisible();
     expect(within(dialog).queryByRole("button", { name: "Riproponi: Carbonara" })).toBeNull();
+    expect(within(dialog).getByText(/^Lasagne/).closest("li")).toHaveTextContent("Ricetta non più condivisa con la casa");
+    expect(within(dialog).getByText(/^Gricia/).closest("li")).toHaveTextContent("Ricetta non più disponibile");
     await user.click(within(dialog).getByRole("button", { name: "Riproponi: Sushi" }));
     expect(await within(dialog).findByText("Aggiunta: Sushi.")).toBeVisible();
     expect(sent).toEqual({ option: { kind: "again", optionId: O3 } });
@@ -304,19 +318,90 @@ describe("a meal to be decided on the page", () => {
     expect(sent).toMatchObject({ kind: "undecided", date: today, slot: "dinner", servings: expect.any(Number) as number });
   });
 
-  it("asks which options to copy when they are more than one may propose, and says what goes before deleting", async () => {
-    const five = ["A", "B", "C", "D", "E"].map((t, i) => option(`d${i}d${i}d${i}d${i}-c1c1-4c1c-8c1c-c1c1c1c1c1c1`, `Piatto ${t}`));
-    let sent: unknown;
-    const { user } = open([undecided(five)], () => ({ [`POST /meals/${MEAL}/copy`]: (init) => ((sent = bodyOf(init)), json(undecided([], { id: OTHER }), 201)) }));
+  const piatto = (i: number, over: Partial<MealOption> = {}) => option(`d${i}d${i}d${i}d${i}-c1c1-4c1c-8c1c-c1c1c1c1c1c1`, `Piatto ${"ABCDE"[i]}`, over);
+  const five = [0, 1, 2, 3, 4].map((i) => piatto(i));
+
+  it("a copy starts with the options that fit, names what stays out, and is never empty", async () => {
+    const sent: unknown[] = [];
+    const { user } = open([undecided(five)], () => ({ [`POST /meals/${MEAL}/copy`]: (init) => (sent.push(bodyOf(init)), json(undecided([], { id: OTHER }), 201)) }));
     const dialog = await press(user, /Da decidere, 5 opzioni: Piatto A · Piatto B · Piatto C \+2/);
     await user.click(within(dialog).getByRole("button", { name: "Copia in…" }));
     const group = within(dialog).getByRole("group", { name: "Quali opzioni copiare (al massimo 4)" });
-    for (const t of ["A", "B", "C", "D"]) await user.click(within(group).getByRole("checkbox", { name: `Piatto ${t}` }));
-    expect(within(group).getByRole("checkbox", { name: "Piatto E" })).toBeDisabled();
+    const box = (t: string) => within(group).getByRole("checkbox", { name: `Piatto ${t}` });
+    for (const t of ["A", "B", "C", "D"]) expect(box(t)).toBeChecked();
+    expect(box("E")).toBeDisabled();
+    expect(within(group).getByRole("status")).toHaveTextContent("Resta fuori: Piatto E.");
+    // Nothing ticked: it says why and the button is off.
+    for (const t of ["A", "B", "C", "D"]) await user.click(box(t));
+    expect(within(group).getByRole("status")).toHaveTextContent("Scegli almeno un'opzione da copiare.");
+    expect(within(dialog).getByRole("button", { name: "Copia qui" })).toBeDisabled();
+    for (const t of ["E", "A"]) await user.click(box(t));
+    expect(within(group).getByRole("status")).toHaveTextContent("Restano fuori: Piatto B, Piatto C, Piatto D.");
     await user.click(within(dialog).getByRole("button", { name: "Copia qui" }));
-    await waitFor(() => expect(sent).toMatchObject({ optionIds: five.slice(0, 4).map((o) => o.id) }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ optionIds: [five[4]!.id, five[0]!.id] });
     await user.click(within(dialog).getByRole("button", { name: "Elimina" }));
     expect(within(dialog).getByText("C'è una scelta aperta con 5 opzioni: sparisce con il pasto. Con «Annulla» torna tutto.")).toBeVisible();
+  });
+
+  it("an option withdrawn by someone else leaves the ones to copy; the choice made stays", async () => {
+    const sent: unknown[] = [];
+    const { user, week } = open([undecided(five)], (w) => ({
+      [`POST /meals/${MEAL}/copy`]: (init) => {
+        sent.push(bodyOf(init));
+        if (sent.length > 1) return json(undecided([], { id: OTHER }), 201);
+        // Withdrawn between two reads of the week: the server says no, and the page reads again.
+        w.meals = [undecided(five.slice(1))];
+        return apiError(422, "VALIDATION_FAILED", "Un'opzione scelta non c'è più: ricontrolla quali copiare.");
+      },
+    }));
+    const dialog = await press(user, /Da decidere, 5 opzioni/);
+    await user.click(within(dialog).getByRole("button", { name: "Copia in…" }));
+    await user.click(within(dialog).getByRole("checkbox", { name: "Piatto B" }));
+    await user.click(within(dialog).getByRole("button", { name: "Copia qui" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("ricontrolla quali copiare");
+    await waitFor(() => expect(within(dialog).queryByRole("checkbox", { name: "Piatto A" })).toBeNull());
+    expect(week.meals[0]!.vote!.options).toHaveLength(4);
+    // Four would all fit now, but «B» was left out on purpose: it still is.
+    expect(within(dialog).getByRole("checkbox", { name: "Piatto B" })).not.toBeChecked();
+    expect(within(dialog).getByText("Restano fuori: Piatto B, Piatto E.")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Copia qui" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ optionIds: [five[2]!.id, five[3]!.id] });
+  });
+
+  it("a meal whose options are all gone can't be copied, and says why", async () => {
+    const lost = (i: number, unavailable: "gone" | "not_shared") => piatto(i, { selectable: false, recipe: { id: null, slug: null, available: false, unavailable } });
+    const { user } = open([undecided([lost(0, "gone"), lost(1, "not_shared")])]);
+    const dialog = await press(user, /Da decidere, 2 opzioni/);
+    await user.click(within(dialog).getByRole("button", { name: "Copia in…" }));
+    expect(within(dialog).getByRole("checkbox", { name: "Piatto A (ricetta non più disponibile)" })).toBeDisabled();
+    expect(within(dialog).getByRole("checkbox", { name: "Piatto B (ricetta non più condivisa con la casa)" })).toBeDisabled();
+    expect(within(dialog).getByText("Nessuna di queste opzioni si può copiare.")).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Copia qui" })).toBeDisabled();
+  });
+
+  it("each option says who can't eat it, on its own row, without naming anyone else", async () => {
+    const LUCA = "e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1";
+    const table = { present: [], absent: [], guests: [{ id: LUCA, name: "Luca", mine: true, needs: null }], size: 3 };
+    const { user } = open([
+      undecided([option(O1, "Carbonara", { warning: { you: ["uova"], yourGuests: [], someone: false } }), option(O2, "Frittata", { warning: { you: null, yourGuests: [LUCA], someone: true } }), option(O3, "Risotto")], { table }),
+    ]);
+    const dialog = await press(user, /Da decidere, 3 opzioni/);
+    const [first, second, third] = within(within(dialog).getByRole("list", { name: "Opzioni (3)" })).getAllByRole("listitem");
+    expect(first).toHaveTextContent("Non puoi mangiarla: contiene uova.");
+    expect(second).toHaveTextContent("Luca (ospite) non può mangiarla.");
+    expect(second).toHaveTextContent("Qualcuno a tavola non può mangiarla.");
+    expect(third).not.toHaveTextContent("mangiarla");
+    // A warning doesn't decide for anyone: it can still be chosen.
+    expect(within(first!).getByRole("button", { name: "Scegli questa: Carbonara" })).toBeEnabled();
+  });
+
+  it("names the hidden heading after what there is: a meal never decided doesn't say «Come è stato deciso»", async () => {
+    const { user } = open([recipeMeal()]);
+    const dialog = await press(user, /^Carbonara/);
+    expect(within(dialog).getByRole("region", { name: "Alternative" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("heading", { name: "Come è stato deciso" })).toBeNull();
   });
 
   it("is read-only in «Mie» for a house meal", async () => {
@@ -338,7 +423,7 @@ describe("what the page says about options", () => {
     expect(addingProblem(undecided([...mine, option("5", "5"), option("6", "6")]))).toMatch(/Ci sono già 6 opzioni/);
     expect(decidedLabel({ how: "chosen", by: null })).toBe("Scelto tra le tue opzioni.");
     expect(deleteLines(recipeMeal())).toEqual([]);
-    expect(deleteLines(recipeMeal({ comments: { count: 1, unread: 0, open: true } })).join(" ")).toBe("C'è 1 commento: sparisce con il pasto. Con «Annulla» tornano anche loro.");
+    expect(deleteLines(recipeMeal({ comments: { count: 1, unread: 0, unreadWritten: 0, open: true } })).join(" ")).toBe("C'è 1 commento: sparisce con il pasto. Con «Annulla» tornano anche loro.");
     expect(deleteLines(recipeMeal({ discardedCount: 2 }))[0]).toBe("Le opzioni scartate spariscono con il pasto.");
     expect(copyNeedsChoice(undecided([option(O1, "A", { selectable: false })]))).toBe(true);
     expect(copyNeedsChoice(undecided([option(O1, "A")]))).toBe(false);
