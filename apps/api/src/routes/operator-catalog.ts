@@ -26,6 +26,7 @@ import {
 } from "@boh/db";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { lockVocabulary } from "../catalog/vocabulary.ts";
 import { AppError, notFound } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
@@ -385,11 +386,6 @@ async function wouldCycleParent(tx: Tx, ingredientId: string, parentId: string):
     cursor = row?.parentId ?? null;
   }
   return false;
-}
-
-/** Serialize public vocabulary writes, including concurrent approvals and alias additions. */
-async function lockVocabulary(tx: Tx) {
-  await tx.execute(sql`select pg_advisory_xact_lock(913809)`);
 }
 
 async function checkPublicNames(tx: Tx, names: string[], excludeId: string, code: "ALIAS_EXISTS" | "INGREDIENT_EXISTS") {

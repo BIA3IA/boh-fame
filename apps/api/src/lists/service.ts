@@ -1,7 +1,7 @@
 import type { Category, ItemAuthor, ItemRecipeRef, ItemRestock, ListRecipeRef, ListSelection, ProposedItem, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { QuoteRecipeInput } from "@boh/contracts";
-import { recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
-import { buildListItems, departmentOf, listTotals, type ExistingItem, type RecalculationOp } from "@boh/domain";
+import { loadRedirects, recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
+import { buildListItems, departmentOf, listTotals, planRecalculation, type ExistingItem, type RecalculationOp, type RecalculationPlan } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
@@ -412,6 +412,13 @@ export function existingOf(r: ItemRow): ExistingItem {
   return { id: r.id, origin: r.origin, content: (r.content as ProposedItem | null) ?? null, checked: r.checked || r.addedToPantryAt !== null, state: r.state, topUp: (r.topUp as Quantity | null) ?? null };
 }
 
+/** The plan of a recalculation, with the rows' ingredients read through the merges (alimenti.md §3.6). */
+export async function planFor(db: Db, rows: readonly ItemRow[], proposed: readonly ProposedItem[]): Promise<RecalculationPlan> {
+  const existing = rows.map(existingOf);
+  const merged = await loadRedirects(db, existing.flatMap((e) => (e.content?.ingredientId ? [e.content.ingredientId] : [])));
+  return planRecalculation(existing, proposed, (id) => merged.get(id) ?? id);
+}
+
 /** Apply a recalculation plan on the rows as they are now: ticks and manual rows stay (spec §15.3). */
 export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) {
   for (const op of ops) {
@@ -419,7 +426,8 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
     else if (op.op === "update")
       await tx
         .update(s.shoppingItems)
-        .set({ content: op.item, name: op.item.name.slice(0, 300), department: op.item.department, state: "needed", topUp: null, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
+        // The key follows its content: after a merge of two foods the same need has another one.
+        .set({ itemKey: op.item.key, content: op.item, name: op.item.name.slice(0, 300), department: op.item.department, state: "needed", topUp: null, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.shoppingItems.id, op.itemId));
     // The snapshot of what was bought stays; only the top-up and the state move. A top-up is
     // something more to buy: a row already in a pantry can go in again, for the top-up only.

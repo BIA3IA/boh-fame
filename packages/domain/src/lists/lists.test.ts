@@ -202,4 +202,25 @@ describe("recalculation plan (spec §15.3, AC-33)", () => {
     const plan = planRecalculation([existing("i-a", item("a", "100"), false, { state: "not_needed" })], [item("a", "100")]);
     expect(plan.ops).toEqual([{ op: "update", itemId: "i-a", item: item("a", "100") }]);
   });
+
+  it("after two foods are merged, the row of the one that went is the row of the one that stayed (alimenti.md §3.6)", () => {
+    const at = (id: string, accepted: string[], value: string) => {
+      const key = `ing:${accepted.join("+")}:mass`;
+      return item(id, value, { key, requirementIds: [key], ingredientId: id });
+    };
+    const readsAs = (id: string) => (id === "a" ? "b" : id);
+    const merged = at("b", ["b", "child"], "250");
+    // Ticked: the tick stays, and only the growth is to buy.
+    expect(planRecalculation([existing("i", at("a", ["a"], "200"), true)], [merged], readsAs).ops).toEqual([
+      { op: "keep_checked", itemId: "i", item: merged, topUp: { value: "50", unit: "g" } },
+    ]);
+    expect(planRecalculation([existing("i", at("a", ["a"], "200"))], [merged], readsAs).ops).toEqual([{ op: "update", itemId: "i", item: merged }]);
+    // The children the merge brought change the key of the food that stayed too.
+    expect(planRecalculation([existing("i", at("b", ["b"], "250"), true)], [merged], readsAs).ops).toEqual([{ op: "keep_checked", itemId: "i", item: merged, topUp: null }]);
+    // Both on the list: the row with the same key wins, the other is no longer needed.
+    expect(planRecalculation([existing("i-a", at("a", ["a"], "200"), true), existing("i-b", merged)], [merged], readsAs).ops).toEqual([{ op: "not_needed", itemId: "i-a" }]);
+    // Another dimension is another need.
+    const pieces = item("b", "2", { key: "ing:b:count", requirementIds: ["ing:b:count"], ingredientId: "b" });
+    expect(planRecalculation([existing("i", at("a", ["a"], "200"), true)], [pieces], readsAs).ops.map((o) => o.op)).toEqual(["add", "not_needed"]);
+  });
 });

@@ -14,7 +14,6 @@ import {
   type ShoppingList,
 } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
-import { planRecalculation } from "@boh/domain";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { type Context, Hono } from "hono";
@@ -28,12 +27,12 @@ import {
   applyPlan,
   bumpList,
   computeProposal,
-  existingOf,
   houseNames,
   listContext,
   listPantryCondition,
   listSummaries,
   loadList,
+  planFor,
   recipeItemValues,
   requireList,
   restockItemValues,
@@ -381,7 +380,7 @@ export const listRoutes = new Hono<AppEnv>()
     const now = nowOf(c);
     const { proposal } = await computeProposal(db, config, session.principalId, body, now);
     const items = await db.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, id));
-    const plan = planRecalculation(items.map(existingOf), proposal.items);
+    const plan = await planFor(db, items, proposal.items);
     const expiresAt = new Date(now.getTime() + RECALC_TTL_MS);
     const [row] = await db
       .insert(s.listRecalculations)
@@ -442,7 +441,7 @@ export const listRoutes = new Hono<AppEnv>()
       }
       // Re-plan on the rows as they are now: ticks added since the preview are kept.
       const items = await tx.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, id));
-      await applyPlan(tx, id, planRecalculation(items.map(existingOf), proposal.items).ops);
+      await applyPlan(tx, id, (await planFor(tx, items, proposal.items)).ops);
       await writeSelections(tx, id, proposal);
       await tx
         .update(s.shoppingLists)

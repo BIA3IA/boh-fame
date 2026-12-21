@@ -53,13 +53,28 @@ function growth(before: Quantity | null, after: Quantity | null): Quantity | nul
   return diff.gt(0) ? { value: toDecimalString(diff), unit: after.unit } : null;
 }
 
+/** Ingredient and dimension of a row with one requirement; null for a product shared by several, or a line without ingredient. */
+function needOf(i: ProposedItem, readsAs: (ingredientId: string) => string): string | null {
+  if (!i.ingredientId || i.requirementIds.length !== 1) return null;
+  return `${readsAs(i.ingredientId)}:${i.requirementIds[0]!.split(":").at(-1)}`;
+}
+
 /**
  * Plan a recalculation (spec §15.3): manual and restock rows are untouched, ticks and
  * bought products are never erased, a grown need shows the top-up, a row no
  * longer needed but already bought is kept apart. Pure: the same inputs give
  * the same plan, so preview and apply agree.
+ *
+ * A row is found by its key, which holds the ids of the ingredient and of the children it accepts.
+ * After two foods are merged (alimenti.md §3.6) those ids change under the same need: then the row
+ * of the same ingredient, read through `readsAs` (stored id → the one it reads as now), and the same
+ * dimension is the one, so a tick is not lost.
  */
-export function planRecalculation(existing: readonly ExistingItem[], proposed: readonly ProposedItem[]): RecalculationPlan {
+export function planRecalculation(
+  existing: readonly ExistingItem[],
+  proposed: readonly ProposedItem[],
+  readsAs: (ingredientId: string) => string = (id) => id,
+): RecalculationPlan {
   const ops: RecalculationOp[] = [];
   const changes: RecalculationChange[] = [];
   const byKey = new Map<string, ExistingItem>();
@@ -74,9 +89,22 @@ export function planRecalculation(existing: readonly ExistingItem[], proposed: r
     byKey.set(e.content.key, e);
   }
   const proposedKeys = new Set(proposed.map((p) => p.key));
+  const byNeed = new Map<string, ExistingItem>();
+  for (const e of byKey.values()) {
+    if (proposedKeys.has(e.content!.key)) continue;
+    const need = needOf(e.content!, readsAs);
+    if (need && !byNeed.has(need)) byNeed.set(need, e);
+  }
+  const matched = new Set<string>();
 
   for (const p of proposed) {
-    const e = byKey.get(p.key);
+    let e = byKey.get(p.key);
+    if (!e) {
+      const need = needOf(p, readsAs);
+      e = need ? byNeed.get(need) : undefined;
+      if (need && e) byNeed.delete(need);
+    }
+    if (e) matched.add(e.id);
     if (!e) {
       ops.push({ op: "add", item: p });
       changes.push({ kind: "add", itemId: null, name: p.name, before: null, after: amount(p) });
@@ -96,7 +124,7 @@ export function planRecalculation(existing: readonly ExistingItem[], proposed: r
   }
 
   for (const e of byKey.values()) {
-    if (proposedKeys.has(e.content!.key)) continue;
+    if (matched.has(e.id)) continue;
     if (e.checked) {
       if (e.state !== "not_needed") {
         ops.push({ op: "not_needed", itemId: e.id });

@@ -21,7 +21,7 @@ import {
   type PurchaseAdjustment,
   type Quantity,
 } from "@boh/contracts";
-import { effectiveIngredients, ingredientOrMergedInto, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
+import { effectiveIngredients, holdEffectiveIngredients, ingredientOrMergedInto, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
 import { D, defaultStorageFor, fromBase, isLotExpired, suggestExpiry, toBase, toDecimalString, zonedDate } from "@boh/domain";
 import { and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
@@ -396,7 +396,7 @@ const lotsOfIngredient = (tx: Tx, pantryId: string, ingredientId: string) =>
 
 /** Someone else's private ingredient is unknown here, as a missing one (alimenti.md §3.4). */
 async function effectiveOf(tx: Tx, principalId: string, ids: string[]) {
-  const effective = await loadEffectiveIngredients(tx, ids, principalId);
+  const effective = await holdEffectiveIngredients(tx, ids, principalId);
   if (ids.some((i) => !effective.has(i))) {
     throw new AppError(422, "VALIDATION_FAILED", "Ingrediente sconosciuto.", { fieldErrors: { adjustments: ["Ingrediente sconosciuto"] } });
   }
@@ -608,7 +608,7 @@ export const pantryRoutes = new Hono<AppEnv>()
         // Only what the copier sees, as they see it: a merged ingredient as its target; a lot on
         // another member's private ingredient stays behind (alimenti.md §3.4, §3.6).
         const all = await tx.select().from(s.pantryLots).where(eq(s.pantryLots.pantryId, id));
-        const eff = await loadEffectiveIngredients(tx, all.map((l) => l.ingredientId), session.principalId);
+        const eff = await holdEffectiveIngredients(tx, all.map((l) => l.ingredientId), session.principalId);
         const lots = all.filter((l) => eff.has(l.ingredientId));
         if (lots.length)
           await tx.insert(s.pantryLots).values(
@@ -667,7 +667,7 @@ export const pantryRoutes = new Hono<AppEnv>()
         await requireOwnedPantry(tx, session.principalId, id, true);
         // Someone else's private ingredient is as unknown as a missing one; a merged one is stored
         // as its target (alimenti.md §3.4, §3.6).
-        const ing = (await loadEffectiveIngredients(tx, [body.ingredientId], session.principalId)).get(body.ingredientId);
+        const ing = (await holdEffectiveIngredients(tx, [body.ingredientId], session.principalId)).get(body.ingredientId);
         if (!ing) throw new AppError(422, "VALIDATION_FAILED", "Ingrediente sconosciuto.", { fieldErrors: { ingredientId: ["Sconosciuto"] } });
         // Finished lots stay as history and do not count (frigo.md A.1).
         const [{ n } = { n: 0 }] = await tx

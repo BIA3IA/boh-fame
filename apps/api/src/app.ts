@@ -21,6 +21,7 @@ import { transcriptRoutes } from "./routes/transcripts.ts";
 import { HttpTranscriberClient } from "./import/transcriber-client.ts";
 import { listRoutes } from "./routes/lists.ts";
 import { operatorCatalogRoutes } from "./routes/operator-catalog.ts";
+import { operatorMergeRoutes } from "./routes/operator-merges.ts";
 import { pantryRoutes } from "./routes/pantries.ts";
 import { stapleRoutes } from "./routes/staples.ts";
 import { placeRoutes } from "./routes/places.ts";
@@ -131,6 +132,7 @@ export function createApp(input: Deps) {
   api.route("/", mealCommentRoutes);
   api.route("/", mealOptionRoutes);
   api.route("/", operatorCatalogRoutes);
+  api.route("/", operatorMergeRoutes);
   // A mounted sub-app's notFound is ignored by the parent, so unknown API paths get an explicit catch-all.
   api.all("*", (c) => c.json(errorBody(c, new AppError(404, "NOT_FOUND", "Questa risorsa non esiste.")), 404));
   app.route("/api/v1", api);

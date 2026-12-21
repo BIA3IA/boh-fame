@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { ALLERGEN_KEYS, Allergen } from "./dietary.ts";
 import { Department } from "./lists.ts";
-import { Dimension, Id, ResolutionStatus, Timestamp } from "./primitives.ts";
+import { DecimalString, Dimension, Id, ResolutionStatus, Timestamp, Unit } from "./primitives.ts";
 import { IngredientRef } from "./recipes.ts";
 
 /**
- * Catalogue operator queue and user hooks (docs/algoritmi/alimenti.md §3.4, §6.8, §10 step 9a).
- * Step 9b will add duplicate detection and merge/unmerge (§3.6).
+ * Catalogue operator queue and user hooks (docs/algoritmi/alimenti.md §3.4, §6.8, §10 step 9a),
+ * and the duplicates: suspicious pairs, merge and its undo (§3.6, step 9b).
  */
 
 export const AliasKind = z.enum(["sinonimo", "plurale", "abbreviazione", "regionale", "refuso"]);
@@ -308,3 +308,161 @@ export const OperatorCuratedLineReviewResponse = z.object({
   resolutionStatus: ResolutionStatus,
 });
 export type OperatorCuratedLineReviewResponse = z.infer<typeof OperatorCuratedLineReviewResponse>;
+
+// ---------------------------------------------------------------------------
+// Duplicates: suspicious pairs, merge and undo (§3.6, step 9b)
+// ---------------------------------------------------------------------------
+
+/**
+ * `public`: in everyone's catalogue. `proposal`: waiting in the queue; whose it is stays unsaid
+ * (§3.4). `own`: a private food of the operator herself.
+ */
+export const MergeFoodKind = z.enum(["public", "proposal", "own"]);
+export type MergeFoodKind = z.infer<typeof MergeFoodKind>;
+
+export const MergeFood = z.object({
+  id: Id,
+  name: z.string(),
+  kind: MergeFoodKind,
+  baseDimension: Dimension.nullable(),
+});
+export type MergeFood = z.infer<typeof MergeFood>;
+
+export const DuplicateReason = z.enum(["same_name", "close_name"]);
+export type DuplicateReason = z.infer<typeof DuplicateReason>;
+
+/** `source` is the one that would go, `target` the one that would stay. */
+export const DuplicatePair = z.object({
+  source: MergeFood,
+  target: MergeFood,
+  reason: DuplicateReason,
+  /** The two names that look alike, one per food: two aliases, when the canonical names differ. */
+  names: z.tuple([z.string(), z.string()]),
+});
+export type DuplicatePair = z.infer<typeof DuplicatePair>;
+
+/** GET /operator/catalog/duplicates */
+export const OperatorDuplicates = z.object({
+  pairs: queueSection(DuplicatePair),
+  /** «Non sono doppioni», latest first. */
+  distinct: queueSection(z.object({ a: IngredientRef, b: IngredientRef })),
+});
+export type OperatorDuplicates = z.infer<typeof OperatorDuplicates>;
+
+export const OperatorDuplicatesQuery = z.object({ pairs: sectionLimit, distinct: sectionLimit });
+export type OperatorDuplicatesQuery = z.infer<typeof OperatorDuplicatesQuery>;
+
+/** PUT /operator/catalog/duplicates: «Non sono doppioni», or undo it. The desired state: twice changes nothing. */
+export const OperatorDuplicateDecision = z.object({ aId: Id, bId: Id, decision: z.enum(["distinct", "restore"]) });
+export type OperatorDuplicateDecision = z.input<typeof OperatorDuplicateDecision>;
+export const OperatorDuplicateDecisionResponse = z.object({ a: IngredientRef, b: IngredientRef, distinct: z.boolean() });
+export type OperatorDuplicateDecisionResponse = z.infer<typeof OperatorDuplicateDecisionResponse>;
+
+/** POST /operator/catalog/merges, and the query of its preview: `sourceId` goes, `targetId` stays. */
+export const OperatorMergeRequest = z.object({ sourceId: Id, targetId: Id });
+export type OperatorMergeRequest = z.input<typeof OperatorMergeRequest>;
+
+const count = z.int().nonnegative();
+
+/** Rows by kind: only how many, never whose. */
+export const MergeCounts = z.object({
+  aliases: count,
+  conversions: count,
+  /** Matches with products, those of the price providers included. */
+  products: count,
+  lots: count,
+  staples: count,
+  roomItems: count,
+  avoided: count,
+  /** Foods of its family (children), which change parent. */
+  children: count,
+  /** Foods merged earlier into the one that goes. */
+  redirects: count,
+});
+export type MergeCounts = z.infer<typeof MergeCounts>;
+export type MergeCountKind = keyof MergeCounts;
+
+/** Why two foods can't be merged this way round: what 422 MERGE_REFUSED carries in `details.reason`. */
+export const MergeRefusal = z.enum(["same_food", "target_not_public", "family", "dimensions"]);
+export type MergeRefusal = z.infer<typeof MergeRefusal>;
+
+export const MergeWarning = z.enum([
+  /** One of the two has no base dimension, so they can't be compared. */
+  "dimension_unknown",
+  /** Nobody reviewed the allergens of the one that stays: they stay unknown. */
+  "allergens_unknown",
+]);
+export type MergeWarning = z.infer<typeof MergeWarning>;
+
+/** A conversion both foods have: the one of `target` holds, the other stays aside. */
+export const ConversionConflict = z.object({
+  from: z.string(),
+  to: Unit,
+  size: z.string().nullable(),
+  kept: DecimalString,
+  left: DecimalString,
+});
+export type ConversionConflict = z.infer<typeof ConversionConflict>;
+
+export const MergeOutcome = z.object({
+  source: MergeFood,
+  target: MergeFood,
+  moved: MergeCounts,
+  /** Rows the target already has: they stay on the merged food, to review. */
+  left: MergeCounts,
+  conversionConflicts: z.array(ConversionConflict),
+  /** Recipe lines on the merged food: never rewritten, they read as the target. */
+  recipeLines: count,
+  /** Allergens the target gains; the union never removes one. */
+  addedAllergens: z.array(Allergen),
+  addedMayContain: z.array(Allergen),
+  warnings: z.array(MergeWarning),
+});
+export type MergeOutcome = z.infer<typeof MergeOutcome>;
+
+/** GET /operator/catalog/merges/preview: the merge itself, computed and then thrown away. */
+export const MergePreview = z.discriminatedUnion("allowed", [
+  z.object({ allowed: z.literal(true), outcome: MergeOutcome }),
+  z.object({ allowed: z.literal(false), reason: MergeRefusal, message: z.string() }),
+]);
+export type MergePreview = z.infer<typeof MergePreview>;
+
+/** POST /operator/catalog/merges: 201, or 200 when the two were already merged this way. */
+export const OperatorMergeResponse = z.object({ mergeId: Id, outcome: MergeOutcome });
+export type OperatorMergeResponse = z.infer<typeof OperatorMergeResponse>;
+
+export const MergeItem = z.object({
+  id: Id,
+  source: IngredientRef,
+  target: IngredientRef,
+  mergedAt: Timestamp,
+  /** A later merge to undo first: `target` went into something else. */
+  blockedBy: IngredientRef.nullable(),
+});
+export type MergeItem = z.infer<typeof MergeItem>;
+
+/** GET /operator/catalog/merges: those in force, latest first. */
+export const OperatorMerges = queueSection(MergeItem);
+export type OperatorMerges = z.infer<typeof OperatorMerges>;
+export const OperatorMergesQuery = z.object({ limit: sectionLimit });
+
+export const UnmergeOutcome = z.object({
+  source: IngredientRef,
+  target: IngredientRef,
+  /** Rows back where they were. */
+  restored: MergeCounts,
+  /** Of the restored ones, those edited in between: they go back with the edits. */
+  edited: count,
+  /**
+   * Moved by the merge and not brought back: deleted, moved elsewhere, or mixed with something
+   * new meanwhile. Nothing is overwritten.
+   */
+  left: MergeCounts,
+  removedAllergens: z.array(Allergen),
+  removedMayContain: z.array(Allergen),
+});
+export type UnmergeOutcome = z.infer<typeof UnmergeOutcome>;
+
+/** GET /operator/catalog/merges/:id/undo (preview) and POST (the undo; twice gives the same answer). */
+export const OperatorUnmergeResponse = z.object({ mergeId: Id, outcome: UnmergeOutcome });
+export type OperatorUnmergeResponse = z.infer<typeof OperatorUnmergeResponse>;

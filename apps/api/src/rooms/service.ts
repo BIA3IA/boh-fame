@@ -1,13 +1,13 @@
 import { QuoteRecipeInput, RoomConstraints, RoomSettings, type RoomState } from "@boh/contracts";
 import { effectiveIngredients, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
 import { isPublicVisibility } from "@boh/contracts";
-import { planRecalculation, unionConstraints, type EngineLot, type RoomConstraintSet } from "@boh/domain";
+import { unionConstraints, type EngineLot, type RoomConstraintSet } from "@boh/domain";
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
 import { AppError, notFound } from "../http/errors.ts";
 import type { Deps } from "../http/env.ts";
-import { applyPlan, computeProposal, existingOf, listContext, recipeItemValues, writeSelections } from "../lists/service.ts";
+import { applyPlan, computeProposal, listContext, planFor, recipeItemValues, writeSelections } from "../lists/service.ts";
 import type { RoomEvaluation } from "../pricing/quote-service.ts";
 import { dec } from "../pricing/visibility.ts";
 import { inviteHash, newInviteToken, validInvite } from "../sharing/invites.ts";
@@ -359,7 +359,7 @@ export async function addToRoomList(
     if (existing?.id !== list.id) throw new AppError(409, "VERSION_CONFLICT", "La lista della stanza è cambiata proprio ora. Riprova.", { retryable: true, currentVersion: list.version });
     if (already) return list.id;
     const items = await tx.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, list.id));
-    await applyPlan(tx, list.id, planRecalculation(items.map(existingOf), proposal.items).ops);
+    await applyPlan(tx, list.id, (await planFor(tx, items, proposal.items)).ops);
     await writeSelections(tx, list.id, proposal);
     await tx
       .update(s.shoppingLists)

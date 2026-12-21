@@ -157,9 +157,6 @@ export async function seedTags(db: Database): Promise<void> {
 /** Sorted and without repeats; null when the ingredient has no season. */
 const season = (months: number[] | undefined) => (months ? [...new Set(months)].sort((a, b) => a - b) : null);
 
-/** A Postgres array literal: drizzle spreads a JS array into a list of parameters. */
-const pgArray = (values: readonly string[]) => `{${values.join(",")}}`;
-
 /**
  * The public catalogue of the file (alimenti.md §3, §10 step 7): ingredients by key, their families,
  * plurals, varieties and aliases with kind and source. The file is the whole truth for what the seed
@@ -218,17 +215,8 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
         .from(s.ingredients)
         .where(eq(s.ingredients.key, item.key));
       if (!held || held.owner !== null || held.into === null) throw new Error(`La chiave ${item.key} del seed è di un alimento privato`);
-      // A merged key: its allergens join the target's, never removing one (§3.6, «nel dubbio, se ne
-      // tengono di più»). A target never reviewed (null) stays «not reviewed».
-      await db
-        .update(s.ingredients)
-        .set({
-          allergens: sql`case when ${s.ingredients.allergens} is null then null
-            else array(select distinct unnest(${s.ingredients.allergens} || ${pgArray(item.allergens ?? [])}::allergen[]) order by 1) end`,
-          mayContain: sql`array(select distinct unnest(${s.ingredients.mayContain} || ${pgArray(item.mayContain)}::allergen[]) order by 1)`,
-          updatedAt: sql`now()`,
-        })
-        .where(eq(s.ingredients.id, held.into));
+      // Its reviewed allergens still follow the file: `uniteMergedAllergens` adds them to the target's.
+      await db.update(s.ingredients).set({ allergens: item.allergens ?? null, mayContain: item.mayContain }).where(eq(s.ingredients.id, held.id));
     }
     const ingredientId = row?.id ?? (await loadPublicIngredientsByKey(db, [item.key])).get(item.key)?.id;
     if (!ingredientId) throw new Error(`La chiave ${item.key} del seed è unita in un alimento che non si legge`);
@@ -246,6 +234,7 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
         setWhere: or(isNull(s.ingredientAliases.source), eq(s.ingredientAliases.source, "seed")),
       });
   }
+  await uniteMergedAllergens(db);
   await seedFamilies(db, items, own);
   await deleteStaleSeedAliases(db, written);
   await seedConversions(db);
@@ -253,19 +242,50 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
 }
 
 /**
+ * The allergens of every merged food join its target's, never removing one (§3.6, «nel dubbio, se
+ * ne tengono di più»): those of the file and those a person proposed. After every key is written,
+ * because writing the target puts back the file's own. A target never reviewed (null) stays so.
+ */
+async function uniteMergedAllergens(db: Database): Promise<void> {
+  await db.execute(sql`
+    update ingredients t set
+      allergens = case when t.allergens is null then null
+        else array(select distinct a from unnest(t.allergens || m.allergens) a order by 1) end,
+      may_contain = array(select distinct a from unnest(t.may_contain || m.may_contain) a order by 1),
+      updated_at = now()
+    from (
+      select i.merged_into_id as id,
+        coalesce(array_agg(distinct a.allergen) filter (where a.certain), '{}') as allergens,
+        coalesce(array_agg(distinct a.allergen) filter (where not a.certain), '{}') as may_contain
+      from ingredients i
+      cross join lateral (
+        select unnest(i.allergens) as allergen, true as certain
+        union all select unnest(i.may_contain), false
+      ) a
+      where i.status = 'merged'
+      group by i.merged_into_id
+    ) m
+    where t.id = m.id and t.status <> 'merged'
+      and (not coalesce(t.allergens, m.allergens) @> m.allergens or not t.may_contain @> m.may_contain)`);
+}
+
+/**
  * Parents and «accepted by the parent» (§3.2), once every key exists. A parent merged into another
  * ingredient is read as its target; a child whose parent ends up being itself gets none. A parent
- * removed from the file is removed here too.
+ * removed from the file is removed here too. The allergens compared are the ones in the database:
+ * a merge may have added some to either (§3.6).
  */
 async function seedFamilies(db: Database, items: readonly IngredientSeedItem[], own: ReadonlyMap<string, string>): Promise<void> {
-  const byKey = new Map(items.map((i) => [i.key, i]));
   const parents = await loadPublicIngredientsByKey(db, items.flatMap((i) => (i.parent ? [i.parent] : [])));
+  const children = await loadPublicIngredientsByKey(db, items.flatMap((i) => (i.parent ? [i.key] : [])));
+  const reviewed = (i: { allergens: Allergen[] | null; mayContain: Allergen[] }) => ({ ...(i.allergens ? { allergens: i.allergens } : {}), mayContain: i.mayContain });
   for (const item of items) {
     const id = own.get(item.key);
     if (!id) continue;
-    const parent = item.parent ? parents.get(item.parent)?.id : undefined;
-    const parentId = parent && parent !== id ? parent : null;
-    const accepted = parentId !== null && acceptedByParent(item, byKey.get(item.parent!)!);
+    const parent = item.parent ? parents.get(item.parent) : undefined;
+    const parentId = parent && parent.id !== id ? parent.id : null;
+    const child = children.get(item.key);
+    const accepted = parentId !== null && !!child && acceptedByParent({ ...reviewed(child), accepted: item.accepted }, reviewed(parent!));
     await db
       .update(s.ingredients)
       .set({ parentId, acceptedByParent: accepted })
@@ -311,9 +331,16 @@ export async function seedConversions(db: Database, file = join(SEED_DATA_DIR, "
   // A merged key writes onto the ingredient it went into (alimenti.md §3.6): conversions left on
   // a merged ingredient are not read.
   const byKey = await loadPublicIngredientsByKey(db, items.map((c) => c.ingredient));
-  for (const c of items) {
+  // A food's own conversions first: where a merged one has another for the same unit, the target's
+  // holds, as in the merge itself (§3.6 point 4).
+  const isOwn = (c: (typeof items)[number]) => byKey.get(c.ingredient)?.key === c.ingredient;
+  const taken = new Set<string>();
+  for (const c of [...items.filter(isOwn), ...items.filter((c) => !isOwn(c))]) {
     const ingredientId = byKey.get(c.ingredient)?.id;
     if (!ingredientId) throw new Error(`Conversione per un ingrediente sconosciuto: ${c.ingredient}`);
+    const slot = [ingredientId, c.from, c.to, c.size ?? ""].join("\0");
+    if (!isOwn(c) && taken.has(slot)) continue;
+    taken.add(slot);
     const isUnit = Unit.safeParse(c.from).success;
     await db
       .insert(s.unitConversions)

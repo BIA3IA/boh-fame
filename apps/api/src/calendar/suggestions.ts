@@ -20,7 +20,7 @@ import { AppError, notFound } from "../http/errors.ts";
 import { loadTable } from "../recommend/load.ts";
 import { baseColumns, loadExtras, toSummary, type BaseRow } from "../routes/recipes.ts";
 import { seasonalProduce } from "../routes/recommendations.ts";
-import { readNeeds } from "./table.ts";
+import { followNeeds, readNeeds } from "./table.ts";
 
 /**
  * Suggestions for one place of a calendar (docs/algoritmi/calendario.md §4.1, §4.2, §14 step 5):
@@ -194,8 +194,7 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
         db.select({ needs: s.mealGuests.needs }).from(s.mealGuests).where(eq(s.mealGuests.mealId, mealId)),
       ]);
       absentSet = new Set(absences.map((a) => a.memberId));
-      for (const g of guests) {
-        const needs = readNeeds(g.needs);
+      for (const needs of await followNeeds(db, guests.map((g) => readNeeds(g.needs)))) {
         if (needs) guestNeeds.push({ allergens: needs.allergens, avoided: needs.avoidedIngredients });
       }
     }
