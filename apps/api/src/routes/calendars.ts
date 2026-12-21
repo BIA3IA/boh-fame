@@ -450,6 +450,7 @@ export const calendarRoutes = new Hono<AppEnv>()
       date: body.date,
       slot: body.slot,
       draw: body.draw,
+      seen: body.seen,
       mealId: body.mealId,
       now: nowOf(c),
       atMyHouseTables: atMyHouseTables(session.principalId),

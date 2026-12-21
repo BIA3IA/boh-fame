@@ -44,9 +44,10 @@ export function SlotSuggestions({
   footer?: (recipes: RecipeSummary[], switching: boolean) => ReactNode;
 }) {
   const contextKey = `${calendarId}:${date}:${slot}:${mealId ?? ""}`;
-  const [drawState, setDrawState] = useState<{ key: string; draw: number }>({ key: contextKey, draw: 0 });
+  const [drawState, setDrawState] = useState<{ key: string; draw: number; seen: string[] }>({ key: contextKey, draw: 0, seen: [] });
   const draw = drawState.key === contextKey ? drawState.draw : 0;
-  const query = useQuery(suggestionsQuery(calendarId, date, slot, draw, mealId));
+  const seen = drawState.key === contextKey ? drawState.seen : [];
+  const query = useQuery(suggestionsQuery(calendarId, date, slot, draw, mealId, seen));
   const [kept, setKept] = useState<{ key: string; data: CalendarSuggestionsResponse } | null>(null);
   const page = `${contextKey}:${draw}`;
   if (action && query.data && !query.isPlaceholderData && !query.isFetching && kept?.key !== page) setKept({ key: page, data: query.data });
@@ -83,6 +84,14 @@ export function SlotSuggestions({
     );
   }
 
+  const more = () => {
+    // Only where several are picked without closing (`action`): elsewhere nothing leaves the pool,
+    // and the server draws the earlier pages again. A page with one already seen began a new round.
+    const page = data.items.map((i) => i.recipe.id);
+    const next = !action ? [] : page.some((id) => seen.includes(id)) ? page : [...seen, ...page];
+    setDrawState({ key: contextKey, draw: draw + 1, seen: next });
+  };
+
   return (
     <div className={styles.suggestions} aria-busy={switching || undefined}>
       <ul className={styles.suggestionList} aria-label="Proposte per questo posto">
@@ -114,7 +123,7 @@ export function SlotSuggestions({
       {data.hasMore || footer ? (
         <div className={styles.formActions}>
           {data.hasMore ? (
-            <Button variant="secondary" disabled={switching || busy} onClick={() => setDrawState({ key: contextKey, draw: draw + 1 })}>
+            <Button variant="secondary" disabled={switching || busy} onClick={more}>
               <Icon as={RefreshCw} size={16} />
               {switching ? "Cerco…" : "Altre tre"}
             </Button>

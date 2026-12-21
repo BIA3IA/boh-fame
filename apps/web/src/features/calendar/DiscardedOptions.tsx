@@ -15,7 +15,8 @@ import own from "./options.module.css";
 export function DiscardedOptions({ meal, today, canRepropose, busy, onRepropose }: { meal: Meal; today: string; canRepropose: boolean; busy: boolean; onRepropose: (option: HistoricalOption) => void }) {
   const [open, setOpen] = useState(false);
   const history = useQuery({ ...optionHistoryQuery(meal.id), enabled: open });
-  if (meal.discardedCount === 0) return null;
+  // Missing from an API of before (an automatic rollback with the page open): nothing to show.
+  if (!meal.discardedCount) return null;
   const row = (o: HistoricalOption) => (
     <li key={o.id} className={own.historyRow}>
       <span>

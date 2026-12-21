@@ -52,16 +52,16 @@ ALTER TABLE "meals" ADD COLUMN "decided_at" timestamp with time zone;--> stateme
 ALTER TABLE "meals" ADD COLUMN "decided_by_principal_id" uuid;--> statement-breakpoint
 ALTER TABLE "meals" ADD COLUMN "decided_how" "meal_decided_how";--> statement-breakpoint
 ALTER TABLE "meals" ADD COLUMN "decided_version" integer;--> statement-breakpoint
-ALTER TABLE "meal_option_rounds" ADD CONSTRAINT "meal_option_rounds_meal_id_meals_id_fk" FOREIGN KEY ("meal_id") REFERENCES "public"."meals"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "meal_option_rounds" ADD CONSTRAINT "meal_option_rounds_meal_id_meals_id_fk" FOREIGN KEY ("meal_id") REFERENCES "public"."meals"("id") ON DELETE cascade ON UPDATE no action DEFERRABLE INITIALLY DEFERRED;--> statement-breakpoint
 ALTER TABLE "meal_option_rounds" ADD CONSTRAINT "meal_option_rounds_opened_by_principal_id_principals_id_fk" FOREIGN KEY ("opened_by_principal_id") REFERENCES "public"."principals"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "meal_option_rounds" ADD CONSTRAINT "meal_option_rounds_decided_by_principal_id_principals_id_fk" FOREIGN KEY ("decided_by_principal_id") REFERENCES "public"."principals"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "meal_option_rounds" ADD CONSTRAINT "meal_option_rounds_chosen_option_id_meal_options_id_fk" FOREIGN KEY ("chosen_option_id") REFERENCES "public"."meal_options"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "meal_options" ADD CONSTRAINT "meal_options_meal_id_meals_id_fk" FOREIGN KEY ("meal_id") REFERENCES "public"."meals"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "meal_options" ADD CONSTRAINT "meal_options_meal_id_meals_id_fk" FOREIGN KEY ("meal_id") REFERENCES "public"."meals"("id") ON DELETE cascade ON UPDATE no action DEFERRABLE INITIALLY DEFERRED;--> statement-breakpoint
 ALTER TABLE "meal_options" ADD CONSTRAINT "meal_options_recipe_id_recipes_id_fk" FOREIGN KEY ("recipe_id") REFERENCES "public"."recipes"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "meal_options" ADD CONSTRAINT "meal_options_proposed_by_principal_id_principals_id_fk" FOREIGN KEY ("proposed_by_principal_id") REFERENCES "public"."principals"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "meal_options" ADD CONSTRAINT "meal_options_from_option_id_meal_options_id_fk" FOREIGN KEY ("from_option_id") REFERENCES "public"."meal_options"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "meal_options" ADD CONSTRAINT "meal_options_withdrawn_by_principal_id_principals_id_fk" FOREIGN KEY ("withdrawn_by_principal_id") REFERENCES "public"."principals"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "meal_options" ADD CONSTRAINT "meal_options_round_fk" FOREIGN KEY ("meal_id","round") REFERENCES "public"."meal_option_rounds"("meal_id","round") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "meal_options" ADD CONSTRAINT "meal_options_round_fk" FOREIGN KEY ("meal_id","round") REFERENCES "public"."meal_option_rounds"("meal_id","round") ON DELETE cascade ON UPDATE no action DEFERRABLE INITIALLY DEFERRED;--> statement-breakpoint
 CREATE INDEX "meal_option_rounds_opened_by_idx" ON "meal_option_rounds" USING btree ("opened_by_principal_id");--> statement-breakpoint
 CREATE INDEX "meal_option_rounds_decided_by_idx" ON "meal_option_rounds" USING btree ("decided_by_principal_id");--> statement-breakpoint
 CREATE INDEX "meal_option_rounds_chosen_idx" ON "meal_option_rounds" USING btree ("chosen_option_id");--> statement-breakpoint

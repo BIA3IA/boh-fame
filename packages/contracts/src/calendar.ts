@@ -627,6 +627,11 @@ export const CalendarSuggestionsRequest = z.object({
   /** 0 for the first three, 1 for «Altre tre», and so on. */
   draw: z.int().min(0).max(50).default(0),
   /**
+   * The recipes already shown in this round, oldest first, where some may have been picked
+   * meanwhile (the options of a meal to be decided): «Altre tre» then goes on from what was seen.
+   */
+  seen: z.array(Id).max(200).optional(),
+  /**
    * Optional meal being replaced («Cambia»): in a house calendar the engine uses that meal's
    * own table (absences and guests) instead of everyone active in the house (§4.2).
    */

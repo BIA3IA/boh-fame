@@ -516,6 +516,75 @@ describe("privacy, export, cleanup (§11)", () => {
     expect(h.rounds[0]).toMatchObject({ decidedBy: { name: null, inHouse: false } });
   });
 
+  /** A calendar of one's own with every way a row can name its owner twice: decided, withdrawn, one's private recipe, taken back. */
+  async function fullOfOneself() {
+    const w = await house();
+    const own = await ok<RecipeDetail>(w.bianca.req("POST", "/recipes", privateRecipe("Lasagne solo mie")), 201);
+    const decided = await undecided(w.bianca, w.mine, [free("Ramen"), { kind: "recipe", recipeId: own.id }, free("Sushi")]);
+    await ok(w.bianca.req("DELETE", `/meals/${decided.id}/options/${decided.vote!.options[2]!.id}`), 204);
+    await ok(choose(w.bianca, decided, decided.vote!.options[0]!.id), 200);
+    const chosenOwn = await undecided(w.bianca, w.mine, [{ kind: "recipe", recipeId: own.id }, free("Zuppa")], { slot: "lunch" });
+    await ok(choose(w.bianca, chosenOwn, chosenOwn.vote!.options[0]!.id), 200);
+    const again = await ok<Meal>(w.bianca.req("POST", `/meals/${chosenOwn.id}/alternatives`, { expectedVersion: chosenOwn.version + 1, option: free("Panino") }), 201);
+    const undone = await undecided(w.bianca, w.mine, [free("A"), free("B")], { slot: "snack" });
+    await ok(undo(w.bianca, await ok<Meal>(choose(w.bianca, undone, undone.vote!.options[1]!.id), 200)), 204);
+    // In the house the same person decides and withdraws too: those meals stay.
+    const shared = await undecided(w.bianca, w.cal, [free("Pizza"), free("Focaccia"), free("Torta salata")]);
+    await ok(w.bianca.req("DELETE", `/meals/${shared.id}/options/${shared.vote!.options[2]!.id}`), 204);
+    await ok(choose(w.bianca, shared, shared.vote!.options[0]!.id), 200);
+    return { ...w, personal: [decided.id, again.id, undone.id], shared };
+  }
+  const rowsOf = async (ids: string[]) =>
+    (await ctx.db.execute<{ n: number }>(sql`select (select count(*) from meals where id in ${sql`(${sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `)})`})::int
+      + (select count(*) from meal_options where meal_id in ${sql`(${sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `)})`})::int
+      + (select count(*) from meal_option_rounds where meal_id in ${sql`(${sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `)})`})::int as n`))[0]!.n;
+
+  it("an account that decided, withdrew and used its own recipes in its calendar can be deleted; the house keeps its meal", async () => {
+    const w = await fullOfOneself();
+    expect(await rowsOf(w.personal)).toBeGreaterThan(6);
+    const res = await w.bianca.req("DELETE", "/me/data", { confirm: true });
+    expect(res.status, JSON.stringify(res.json)).toBe(204);
+    expect(await rowsOf(w.personal)).toBe(0);
+    const after = await read(w.giulia, w.cal, w.shared.id);
+    expect(after).toMatchObject({ title: "Pizza", decided: { by: { name: null } }, discardedCount: 1 });
+  });
+
+  it("one withdrawn option, or one's own recipe among the options, is enough to try it", async () => {
+    for (const withRecipe of [false, true]) {
+      const w = await house();
+      const own = await ok<RecipeDetail>(w.bianca.req("POST", "/recipes", privateRecipe("Polpette mie")), 201);
+      const m = await undecided(w.bianca, w.mine, [withRecipe ? { kind: "recipe", recipeId: own.id } : free("A"), free("B")]);
+      if (!withRecipe) await ok(w.bianca.req("DELETE", `/meals/${m.id}/options/${m.vote!.options[0]!.id}`), 204);
+      const res = await w.bianca.req("DELETE", "/me/data", { confirm: true });
+      expect([withRecipe, res.status]).toEqual([withRecipe, 204]);
+      expect(await rowsOf([m.id])).toBe(0);
+    }
+  });
+
+  it("the nightly cleanup deletes an idle account with all of that", async () => {
+    const w = await fullOfOneself();
+    await ctx.db.execute(sql`update principals set expires_at = now() - interval '1 day', last_active_at = now() - interval '10 years'
+      where id = (select owner_principal_id from calendars where id = ${w.mine}::uuid)`);
+    expect((await runRetention(ctx.db, ctx.config, new Date())).accounts).toBe(1);
+    expect(await rowsOf(w.personal)).toBe(0);
+    expect(await read(w.giulia, w.cal, w.shared.id)).toMatchObject({ title: "Pizza", discardedCount: 1 });
+  });
+
+  it("a meal to be decided takes one of the three places like any other", async () => {
+    const w = await house();
+    const full = { kind: "undecided", date: day(3), slot: "dinner" };
+    const first = await undecided(w.bianca, w.cal, [free("A")]);
+    await undecided(w.giulia, w.cal);
+    await put(w.bianca, w.cal, { kind: "free", text: "Zuppa" });
+    expect(await refused(w.giulia.req("POST", `/calendars/${w.cal}/meals`, full))).toEqual([409, "SLOT_FULL"]);
+    expect(await refused(w.giulia.req("POST", `/calendars/${w.cal}/meals`, { ...full, kind: "free", text: "Pane" }))).toEqual([409, "SLOT_FULL"]);
+    // A copy and a move find it full too; choosing doesn't need another place.
+    expect(await refused(w.bianca.req("POST", `/meals/${first.id}/copy`, { date: day(3), slot: "dinner" }))).toEqual([409, "SLOT_FULL"]);
+    const other = await undecided(w.bianca, w.cal, [], { slot: "lunch" });
+    expect(await refused(w.bianca.req("PATCH", `/meals/${other.id}`, { expectedVersion: other.version, slot: "dinner" }))).toEqual([409, "SLOT_FULL"]);
+    await ok(choose(w.giulia, first, first.vote!.options[0]!.id), 200);
+  });
+
   it("the nightly cleanup deletes what was withdrawn a day before, not the discarded", async () => {
     const w = await house();
     const m = await undecided(w.bianca, w.cal, [free("A"), free("B"), free("C")]);

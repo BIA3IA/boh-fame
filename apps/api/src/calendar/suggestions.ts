@@ -42,6 +42,8 @@ interface SuggestionsInput {
   date: string;
   slot: MealSlot;
   draw: number;
+  /** What was already shown in this round, when the caller keeps count of it. */
+  seen?: readonly string[] | undefined;
   mealId?: string;
   now: Date;
   atMyHouseTables: SQL;
@@ -292,6 +294,7 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
     slot,
     ownerId,
     draw,
+    seen: input.seen,
     table,
     alreadyPresent,
     plannedSoon,

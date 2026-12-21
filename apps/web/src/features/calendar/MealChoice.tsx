@@ -183,7 +183,7 @@ export function MealChoice({ meal, writable, today, inline = false, onNotice, on
     propose.mutate({ option, title, share }, { onSuccess: done });
   };
 
-  if (!undecided && !undo && !canChange && !meal.decided && meal.discardedCount === 0) return null;
+  if (!undecided && !undo && !canChange && !meal.decided && !meal.discardedCount) return null;
 
   return (
     <section className={own.choice} aria-labelledby={headingId}>
@@ -277,7 +277,7 @@ function OptionRow({ meal, option: o, busy, onChoose, onWithdraw }: { meal: Meal
   return (
     <li className={own.option}>
       {o.recipe?.available && o.recipe.id ? (
-        <Link to={`/ricette/${o.recipe.id}${o.recipe.slug ? `/${o.recipe.slug}` : ""}`} className={`${styles.textLink} ${own.optionTitle}`}>
+        <Link to={`/ricette/${o.recipe.id}${o.recipe.slug ? `/${o.recipe.slug}` : ""}`} className={`${styles.textLink} ${own.optionTitle} ${own.optionLink}`}>
           {o.title}
         </Link>
       ) : (
@@ -304,7 +304,7 @@ function OptionRow({ meal, option: o, busy, onChoose, onWithdraw }: { meal: Meal
             </button>
           ) : null}
           {onWithdraw ? (
-            <button type="button" className={styles.linkButton} aria-label={`${withdraw}: ${o.title}`} onClick={onWithdraw} disabled={busy}>
+            <button type="button" className={`${styles.linkButton} ${own.optionAction}`} aria-label={`${withdraw}: ${o.title}`} onClick={onWithdraw} disabled={busy}>
               {withdraw}
             </button>
           ) : null}

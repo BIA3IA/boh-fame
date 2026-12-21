@@ -70,13 +70,13 @@ export const recipeSharesQuery = (houseId: string) =>
   });
 
 /** «Proposte per questo posto» (calendario.md §4.1, §4.2): three recipes for a day, place and draw. */
-export const suggestionsQuery = (calendarId: string, date: string, slot: MealSlot, draw: number, mealId?: string) =>
+export const suggestionsQuery = (calendarId: string, date: string, slot: MealSlot, draw: number, mealId?: string, seen: readonly string[] = []) =>
   queryOptions({
-    queryKey: calendarKeys.suggestions(calendarId, date, slot, mealId ?? null, draw),
+    queryKey: [...calendarKeys.suggestions(calendarId, date, slot, mealId ?? null, draw), ...seen],
     queryFn: ({ signal }) =>
       api<CalendarSuggestionsResponse>(`/calendars/${encodeURIComponent(calendarId)}/suggestions`, {
         method: "POST",
-        body: { date, slot, draw, ...(mealId ? { mealId } : {}) },
+        body: { date, slot, draw, ...(mealId ? { mealId } : {}), ...(seen.length ? { seen } : {}) },
         signal,
       }),
     placeholderData: (previous) => previous,

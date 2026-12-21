@@ -1900,6 +1900,13 @@ export const meals = pgTable(
  * `undecided`, closed by a decision. Each keeps how, when and by whom it was decided even when a
  * later round opens. `decision_snapshot` is what «Annulla» puts back (`{ servings, servingsFollowTable }`),
  * without names or dietary needs.
+ *
+ * Three foreign keys, `meal_option_rounds_meal_id_meals_id_fk`, `meal_options_meal_id_meals_id_fk`
+ * and `meal_options_round_fk`, are DEFERRABLE INITIALLY DEFERRED in the database. Drizzle can't say
+ * it, so it is written by hand in the migration: put it back if that SQL is generated again.
+ * A row can name the same person twice (opened and decided, proposed and withdrawn). Deleting that
+ * account sets both to null, and Postgres checks every key of a row it updates twice in one
+ * transaction: checked at once, the meal was already gone and the deletion failed with 23503.
  */
 export const mealOptionRounds = pgTable(
   "meal_option_rounds",

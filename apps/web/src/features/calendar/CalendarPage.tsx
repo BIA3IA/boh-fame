@@ -34,7 +34,7 @@ import {
   weekLabel,
 } from "./data.ts";
 import { optionsLabel, optionsOf, optionsPreview } from "./choice.ts";
-import { DaySection } from "./DaySection.tsx";
+import { DaySection, mealCardId } from "./DaySection.tsx";
 import { AddPanel, MealPanel, Notice } from "./MealPanel.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { absentLabel, warningSign } from "./TableSection.tsx";
@@ -288,6 +288,14 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
     el?.focus();
     setFocusTarget(null);
   }, [focusTarget]);
+
+  // In the day view a meal just put to be decided is a card, not a panel that takes focus by itself.
+  const [focusMeal, setFocusMeal] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusMeal) return;
+    if (selection?.kind === "meal" && selection.id === focusMeal) document.getElementById(mealCardId(focusMeal))?.focus();
+    setFocusMeal(null);
+  }, [focusMeal, selection]);
 
   const close = useCallback(() => {
     setSelection(null);
@@ -553,7 +561,12 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
           onClose={close}
           onAdded={(meal) => {
             // A meal to be decided opens on its options, once the week has it: before, the panel would close.
-            if (meal.kind === "undecided") return void refresh().then(() => setSelection((s) => (s === selection ? { kind: "meal", id: meal.id } : s)));
+            if (meal.kind === "undecided") {
+              return void refresh().then(() => {
+                setSelection((s) => (s === selection ? { kind: "meal", id: meal.id } : s));
+                if (daily) setFocusMeal(meal.id);
+              });
+            }
             void refresh();
             setSelection(null);
             returnFocus.current?.focus();

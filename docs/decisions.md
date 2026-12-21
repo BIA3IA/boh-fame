@@ -4632,6 +4632,17 @@ Dove il codice si scosta dal progetto, o lo precisa:
   e dice perché. Un'opzione ritirata da altri nel frattempo esce da sola dalla selezione.
 - **Chi esce dalla casa** legge che i commenti si possono eliminare, ma delle opzioni si ritirano solo
   quelle dei pasti ancora da decidere, e che resta scritto di averle proposte.
+- **Tre chiavi esterne si controllano a fine transazione**: `meal_option_rounds_meal_id_meals_id_fk`,
+  `meal_options_meal_id_meals_id_fk` e `meal_options_round_fk` sono `DEFERRABLE INITIALLY DEFERRED`.
+  Una riga può nominare due volte la stessa persona (ha aperto e deciso, ha proposto e ritirato);
+  cancellando l'account Postgres la modifica due volte e ricontrolla tutte le sue chiavi, quando il
+  pasto è già andato: la cancellazione falliva (23503), anche con la versione precedente dell'app sullo
+  schema nuovo. Drizzle non sa esprimerlo: è scritto a mano nell'SQL della migrazione, e un test lo
+  legge da `pg_constraint`. Nessun codice conta sull'errore immediato di queste chiavi.
+- **«Altre tre» nel foglio delle opzioni manda ciò che si è già visto** (`seen`). Il server di norma
+  ridisegna le pagine precedenti; ma le ricette appena aggiunte escono dalla rosa, il ridisegno cambiava
+  e saltava ricette mai mostrate. Negli altri due posti («Aggiungi», «Cambia») scegliere chiude il
+  foglio, e resta il ridisegno.
 - **La compatibilità di ritorno** è stata provata con il codice vero di 4a0 (commit `1a8c3a2`) sulle
   migrazioni di questo passo: il suo test di ritorno, senza le DDL finte, un pasto deciso da 4a
   modificato, copiato, eliminato e ripristinato, e i suoi test di calendario, tavola, commenti e pulizia.
