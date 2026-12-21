@@ -1,6 +1,6 @@
-import type { IngredientRef, LotQuantityState, PantryDetail, PantryLot, PantrySummary, Unit } from "@boh/contracts";
+import type { ExpirySuggestionsResponse, IngredientRef, LotExpirySource, LotQuantityState, LotStorage, PantryDetail, PantryLot, PantrySummary, Unit } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
+import { PackageOpen, Trash2 } from "lucide-react";
 import { type FormEvent, type RefObject, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { IngredientPicker } from "../../components/ingredients/IngredientPicker.tsx";
@@ -23,6 +23,7 @@ import { BarcodeAdd } from "./BarcodeAdd.tsx";
 import { DiscardPanel, FinishedButton } from "./LotActions.tsx";
 import { lastEventLabel } from "./lotEvents.ts";
 import { RestockSection, StaplesSection, usePantryOutlook } from "./Staples.tsx";
+import { ExpiringSection, ExpirySuggestionHint, LotExpiryMeta, openedLabel, OpenLotPanel, StillGoodPanel, STORAGE_LABEL, StorageToggle } from "./StorageExpiry.tsx";
 
 type Mode = "known" | "present_unknown";
 
@@ -71,7 +72,10 @@ function AddLotForm({ pantry, formRef }: { pantry: PantryDetail; formRef: RefObj
   const [mode, setMode] = useState<Mode>("known");
   const [amount, setAmount] = useState("");
   const [unit, setUnit] = useState<Unit>("g");
+  const [storage, setStorage] = useState<LotStorage | null>(null);
+  const [storageTouched, setStorageTouched] = useState(false);
   const [expiresOn, setExpiresOn] = useState("");
+  const [expirySource, setExpirySource] = useState<LotExpirySource | null>(null);
   const [pickerKey, setPickerKey] = useState(0);
   // After an add the button that had focus is gone: the next ingredient starts from the search.
   useEffect(() => {
@@ -82,6 +86,39 @@ function AddLotForm({ pantry, formRef }: { pantry: PantryDetail; formRef: RefObj
   const radioName = useId();
   const value = parseAmount(amount);
 
+  const pickIngredient = (next: IngredientRef | null) => {
+    setIngredient(next);
+    setStorage(null);
+    setStorageTouched(false);
+    setExpiresOn("");
+    setExpirySource(null);
+  };
+
+  // Ask the catalogue for the default storage and proposed expiry date (frigo.md §6.2, A.3).
+  const suggestion = useQuery({
+    queryKey: ["pantry", pantry.id, "expiry-suggestion", "add", ingredient?.id ?? null, storageTouched ? storage : "default"],
+    enabled: Boolean(ingredient),
+    queryFn: () =>
+      api<ExpirySuggestionsResponse>(`/pantries/${pantry.id}/expiry-suggestions`, {
+        method: "POST",
+        body: {
+          items: [
+            {
+              ingredientId: ingredient!.id,
+              action: "add",
+              ...(storageTouched ? { storage } : {}),
+            },
+          ],
+        },
+      }),
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const firstSuggestion = suggestion.data?.items[0] ?? null;
+  const effectiveStorage = storageTouched ? storage : (firstSuggestion?.storage ?? null);
+  const proposedDate = firstSuggestion?.suggestedExpiresOn ?? null;
+
   const add = useMutation({
     mutationFn: () =>
       api<PantryDetail>(`/pantries/${pantry.id}/lots`, {
@@ -91,16 +128,22 @@ function AddLotForm({ pantry, formRef }: { pantry: PantryDetail; formRef: RefObj
           ingredientId: ingredient!.id,
           quantityState: mode,
           quantity: mode === "known" ? { value: value!, unit } : null,
+          storage: effectiveStorage,
           expiresOn: expiresOn || null,
+          ...(expiresOn ? { expirySource: expirySource ?? "user" } : {}),
         },
       }),
     onSuccess: (data) => {
       qc.setQueryData(queryKeys.pantry(pantry.id), data);
+      void qc.invalidateQueries({ queryKey: queryKeys.pantryOutlook(pantry.id) });
       void qc.invalidateQueries({ queryKey: queryKeys.quotes });
       intentKey.current = newIdempotencyKey();
       setIngredient(null);
       setAmount("");
+      setStorage(null);
+      setStorageTouched(false);
       setExpiresOn("");
+      setExpirySource(null);
       setTried(false);
       setPickerKey((k) => k + 1);
     },
@@ -115,7 +158,7 @@ function AddLotForm({ pantry, formRef }: { pantry: PantryDetail; formRef: RefObj
 
   return (
     <form ref={formRef} className={styles.addForm} onSubmit={onSubmit} noValidate aria-label="Aggiungi un ingrediente">
-      <IngredientPicker key={pickerKey} label="Cerca un ingrediente" value={ingredient} onChange={setIngredient} required />
+      <IngredientPicker key={pickerKey} label="Cerca un ingrediente" value={ingredient} onChange={pickIngredient} required />
       {tried && !ingredient ? <p className={f.error}>Scegli un ingrediente dall'elenco.</p> : null}
       {/* How much and until when only matter once you've picked what. */}
       {ingredient ? (
@@ -127,16 +170,43 @@ function AddLotForm({ pantry, formRef }: { pantry: PantryDetail; formRef: RefObj
             <p className={f.hint}>Lo segniamo come presente: nelle stime ti chiederemo se basta, senza inventare quantità.</p>
           )}
           {tried && mode === "known" && !value ? <p className={f.error}>Indica una quantità maggiore di zero, ad esempio 250.</p> : null}
-          <DateField
-            label={
-              <>
-                Scadenza <span className={styles.optional}>(facoltativa)</span>
-              </>
-            }
-            value={expiresOn}
-            onChange={setExpiresOn}
-            clearable
+          <StorageToggle
+            value={effectiveStorage}
+            onChange={(next) => {
+              setStorage(next);
+              setStorageTouched(true);
+              if (expirySource === "suggested") {
+                setExpiresOn("");
+                setExpirySource(null);
+              }
+            }}
+            disabled={add.isPending}
           />
+          <div className={styles.expiryFieldWrap}>
+            <DateField
+              label={
+                <>
+                  Scadenza <span className={styles.optional}>(facoltativa)</span>
+                </>
+              }
+              value={expiresOn}
+              onChange={(v) => {
+                setExpiresOn(v);
+                setExpirySource(v ? "user" : null);
+              }}
+              clearable
+            />
+            {!expiresOn ? (
+              <ExpirySuggestionHint
+                suggestedExpiresOn={proposedDate}
+                currentValue={expiresOn}
+                onAccept={(d) => {
+                  setExpiresOn(d);
+                  setExpirySource("suggested");
+                }}
+              />
+            ) : null}
+          </div>
           <Button type="submit" disabled={add.isPending}>
             {add.isPending ? "Aggiungo…" : `Aggiungi ${ingredient.name}`}
           </Button>
@@ -207,11 +277,13 @@ const STATE_LABEL: Record<LotQuantityState, string> = {
  */
 function LotRow({ pantryId, lot, staple = false, onEvent, onRemoved }: { pantryId: string; lot: PantryLot; staple?: boolean; onEvent: (message: string) => void; onRemoved: () => void }) {
   const qc = useQueryClient();
-  const [open, setOpen] = useState<"edit" | "discard" | null>(null);
+  const [open, setOpen] = useState<"edit" | "discard" | "open_lot" | "still_good" | null>(null);
   const [mode, setMode] = useState<Mode>("known");
   const [amount, setAmount] = useState("");
   const [unit, setUnit] = useState<Unit>("g");
+  const [storage, setStorage] = useState<LotStorage | null>(lot.storage);
   const [expiresOn, setExpiresOn] = useState("");
+  const [expirySource, setExpirySource] = useState<LotExpirySource | null>(lot.expirySource);
   const [baseVersion, setBaseVersion] = useState(lot.version);
   const [reloadAfterConflict, setReloadAfterConflict] = useState(false);
   const fillFrom = (l: PantryLot) => {
@@ -219,7 +291,9 @@ function LotRow({ pantryId, lot, staple = false, onEvent, onRemoved }: { pantryI
     setMode(l.quantityState === "known" || l.quantityState === "absent" ? "known" : "present_unknown");
     setAmount(l.quantity ? l.quantity.value.replace(".", ",") : "");
     setUnit(l.quantity?.unit ?? "g");
+    setStorage(l.storage);
     setExpiresOn(l.expiresOn ?? "");
+    setExpirySource(l.expirySource);
     setBaseVersion(l.version);
   };
   const startEditing = () => {
@@ -237,15 +311,46 @@ function LotRow({ pantryId, lot, staple = false, onEvent, onRemoved }: { pantryI
   const gone = lot.quantityState === "absent";
   const done = (data: PantryDetail) => {
     qc.setQueryData(queryKeys.pantry(pantryId), data);
+    void qc.invalidateQueries({ queryKey: queryKeys.pantryOutlook(pantryId) });
     void qc.invalidateQueries({ queryKey: queryKeys.quotes });
   };
+
+  // Suggest a new expiry date when moving a lot to/from the freezer inside «Correggi» (§6.2).
+  const moveAction =
+    open === "edit" && storage !== lot.storage
+      ? storage === "freezer"
+        ? ("to_freezer" as const)
+        : lot.storage === "freezer" && storage === "fridge"
+          ? ("from_freezer" as const)
+          : null
+      : null;
+  const moveSuggestion = useQuery({
+    queryKey: ["pantry", pantryId, "expiry-suggestion", moveAction, lot.id, lot.version, storage],
+    enabled: Boolean(moveAction),
+    queryFn: () =>
+      api<ExpirySuggestionsResponse>(`/pantries/${pantryId}/expiry-suggestions`, {
+        method: "POST",
+        body: { items: [{ ingredientId: lot.ingredient.id, lotId: lot.id, action: moveAction!, storage }] },
+      }),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const proposedOnMove = moveSuggestion.data?.items[0]?.suggestedExpiresOn ?? null;
 
   // A new quantity or state is recorded as a correction (frigo.md §4.3).
   const save = useMutation({
     mutationFn: () =>
       api<PantryDetail>(`/pantries/${pantryId}/lots/${lot.id}`, {
         method: "PATCH",
-        body: { expectedVersion: baseVersion, quantityState: mode, quantity: mode === "known" ? { value: value!, unit } : null, expiresOn: expiresOn || null, note: lot.note },
+        body: {
+          expectedVersion: baseVersion,
+          quantityState: mode,
+          quantity: mode === "known" ? { value: value!, unit } : null,
+          storage,
+          expiresOn: expiresOn || null,
+          expirySource: expiresOn ? (expirySource ?? "user") : null,
+          note: lot.note,
+        },
       }),
     onSuccess: (data) => {
       done(data);
@@ -263,10 +368,11 @@ function LotRow({ pantryId, lot, staple = false, onEvent, onRemoved }: { pantryI
     onSuccess: () => {
       onRemoved();
       void qc.invalidateQueries({ queryKey: queryKeys.pantry(pantryId) });
+      void qc.invalidateQueries({ queryKey: queryKeys.pantryOutlook(pantryId) });
       void qc.invalidateQueries({ queryKey: queryKeys.quotes });
     },
   });
-  const toggle = (what: "edit" | "discard") => setOpen((cur) => (cur === what ? null : what));
+  const toggle = (what: "edit" | "discard" | "open_lot" | "still_good") => setOpen((cur) => (cur === what ? null : what));
 
   return (
     <li className={styles.lot} data-lot={lot.id}>
@@ -278,13 +384,9 @@ function LotRow({ pantryId, lot, staple = false, onEvent, onRemoved }: { pantryI
               {lot.quantity ? qtyLabel(lot.quantity) : <Badge tone={lot.quantityState === "present_unknown" ? "warning" : "muted"}>{STATE_LABEL[lot.quantityState]}</Badge>}
             </span>
           )}
-          {lot.expiresOn && !gone ? (
-            lot.expired ? (
-              <Badge tone="warning">Scadenza passata: controlla</Badge>
-            ) : (
-              <span className={styles.lotMeta}>scade il {new Date(lot.expiresOn).toLocaleDateString("it-IT", { day: "numeric", month: "short" })}</span>
-            )
-          ) : null}
+          {lot.storage && !gone ? <Badge tone="muted">{STORAGE_LABEL[lot.storage]}</Badge> : null}
+          {lot.openedOn && !gone ? <span className={styles.lotMeta}>{openedLabel(lot.openedOn)}</span> : null}
+          {lot.expiresOn && !gone ? <LotExpiryMeta lot={lot} /> : null}
           {lot.lastEvent ? <span className={styles.lotMeta}>{lastEventLabel(lot.lastEvent)}</span> : gone ? <span className={styles.lotMeta}>Finito</span> : null}
           {staple && !gone ? <span className={styles.lotMeta}>da tenere sempre</span> : null}
         </span>
@@ -292,6 +394,17 @@ function LotRow({ pantryId, lot, staple = false, onEvent, onRemoved }: { pantryI
           {gone ? null : (
             <>
               <FinishedButton pantryId={pantryId} lot={lot} onDone={onEvent} />
+              {lot.expired ? (
+                <Button variant="secondary" className={styles.lotButton} aria-expanded={open === "still_good"} aria-label={`Ancora buono: ${lot.ingredient.name}`} onClick={() => toggle("still_good")}>
+                  Ancora buono
+                </Button>
+              ) : null}
+              {!lot.openedOn ? (
+                <Button variant="secondary" className={styles.lotButton} aria-expanded={open === "open_lot"} aria-label={`L'ho aperto: ${lot.ingredient.name}`} onClick={() => toggle("open_lot")}>
+                  <Icon as={PackageOpen} />
+                  L'ho aperto
+                </Button>
+              ) : null}
               <Button variant="secondary" className={styles.lotButton} aria-expanded={open === "discard"} aria-label={`Buttato: ${lot.ingredient.name}`} onClick={() => toggle("discard")}>
                 <Icon as={Trash2} />
                 Buttato
@@ -313,6 +426,8 @@ function LotRow({ pantryId, lot, staple = false, onEvent, onRemoved }: { pantryI
           </Button>
         </span>
       </div>
+      {open === "open_lot" ? <OpenLotPanel pantryId={pantryId} lot={lot} onClose={() => setOpen(null)} onDone={onEvent} /> : null}
+      {open === "still_good" ? <StillGoodPanel pantryId={pantryId} lot={lot} onClose={() => setOpen(null)} onDone={onEvent} /> : null}
       {open === "discard" ? <DiscardPanel pantryId={pantryId} lot={lot} onClose={() => setOpen(null)} onDone={onEvent} /> : null}
       {open === "edit" ? (
         <form
@@ -327,7 +442,37 @@ function LotRow({ pantryId, lot, staple = false, onEvent, onRemoved }: { pantryI
           {gone ? <p className={f.hint}>Ce n'è ancora? Scrivi quanto ne hai e salva: torna in dispensa.</p> : null}
           <ModeToggle mode={mode} setMode={setMode} name={radioName} />
           {mode === "known" ? <QuantityFields amount={amount} setAmount={setAmount} unit={unit} setUnit={setUnit} invalid={!value} /> : null}
-          <DateField label="Scadenza" value={expiresOn} onChange={setExpiresOn} clearable />
+          <StorageToggle
+            value={storage}
+            onChange={(next) => {
+              setStorage(next);
+              // A date accepted here was proposed for the other place: back to the lot's own.
+              if (expirySource === "suggested" && expiresOn !== (lot.expiresOn ?? "")) {
+                setExpiresOn(lot.expiresOn ?? "");
+                setExpirySource(lot.expirySource);
+              }
+            }}
+            disabled={save.isPending}
+          />
+          <div className={styles.expiryFieldWrap}>
+            <DateField
+              label="Scadenza"
+              value={expiresOn}
+              onChange={(v) => {
+                setExpiresOn(v);
+                setExpirySource(v ? "user" : null);
+              }}
+              clearable
+            />
+            <ExpirySuggestionHint
+              suggestedExpiresOn={proposedOnMove}
+              currentValue={expiresOn}
+              onAccept={(d) => {
+                setExpiresOn(d);
+                setExpirySource("suggested");
+              }}
+            />
+          </div>
           <div className={f.actions}>
             <Button type="submit" disabled={save.isPending || (mode === "known" && !value)}>
               Salva
@@ -534,8 +679,9 @@ function PantryDetailPageContent() {
       </section>
 
       <div className={styles.layout}>
-        {/* What to buy again first: it is the reason to open the pantry before shopping. */}
+        {/* What to buy again and what expires soon first: the reasons to open the pantry. */}
         {outlook.data ? <RestockSection outlook={outlook.data} /> : null}
+        {outlook.data ? <ExpiringSection outlook={outlook.data} /> : null}
         <section aria-labelledby="lots-title" className={styles.mainCol}>
           <div className={styles.listHead}>
             <h2 id="lots-title" className={styles.cardTitle} tabIndex={-1}>

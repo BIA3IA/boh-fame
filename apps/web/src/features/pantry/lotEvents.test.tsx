@@ -26,7 +26,11 @@ const lot = (n: number, name: string, over: Partial<PantryLot> = {}): PantryLot 
   ingredient: { id: id(200 + n), name },
   quantityState: "known",
   quantity: { value: "250", unit: "g" },
+  storage: null,
+  openedOn: null,
   expiresOn: null,
+  expirySource: null,
+  packageQuantity: null,
   expired: false,
   note: null,
   lastEvent: null,
@@ -53,7 +57,7 @@ function renderPantry(initial: PantryDetail, apply: (body: Record<string, unknow
       if (url.endsWith("/me") || url.endsWith("/sessions/guest")) return json(ACCOUNT_ME);
       if (url.endsWith("/ingredients/basics")) return json({ items: [] });
       if (url.endsWith(`/pantries/${PANTRY}`) && method === "GET") return json(current);
-      if (url.endsWith(`/pantries/${PANTRY}/outlook`)) return json({ pantryId: PANTRY, staples: [], restock: [] });
+      if (url.endsWith(`/pantries/${PANTRY}/outlook`)) return json({ pantryId: PANTRY, staples: [], restock: [], expiring: [] });
       if (url.endsWith(`/pantries/${PANTRY}/inventory-events`) && method === "POST") {
         const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
         sent.push(body);

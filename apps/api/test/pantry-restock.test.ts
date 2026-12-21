@@ -56,7 +56,7 @@ describe("«Da tenere sempre» (frigo.md §5.1)", () => {
     const a = await ctx.account();
     const latte = await ingredientId(a, "latte intero");
     const p = await pantryOf(a);
-    expect(await outlookOf(a, p.id)).toEqual({ pantryId: p.id, staples: [], restock: [] });
+    expect(await outlookOf(a, p.id)).toEqual({ pantryId: p.id, staples: [], restock: [], expiring: [] });
 
     const first = await staple(a, p.id, latte);
     expect(first.status, JSON.stringify(first.json)).toBe(200);
