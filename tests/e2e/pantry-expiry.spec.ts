@@ -38,4 +38,16 @@ test("storage place, proposed expiry with «Va bene», «L'ho aperto», and «In
   // Open milk expires in 3 days -> shows up in «In scadenza»
   const expiring = page.getByRole("region", { name: /In scadenza/ });
   await expect(expiring.getByText("Latte intero")).toBeVisible();
+
+  // With every action of an expired lot, the row wraps instead of widening the page on a phone
+  await page.route("**/api/v1/pantries/*", async (route) => {
+    const response = await route.fetch();
+    const pantry = (await response.json()) as { lots: Array<Record<string, unknown>> };
+    for (const lot of pantry.lots) Object.assign(lot, { openedOn: null, expiresOn: "2020-01-01", expired: true });
+    await route.fulfill({ response, json: pantry });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Ancora buono: latte intero" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
