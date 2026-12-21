@@ -2104,6 +2104,8 @@ L'ordine dipende da come è nato il database, quindi un ripristino da backup lo 
 - **Una persona per transazione**, nella pulizia: chi non si riesce a cancellare finisce nel log
   (`principal_not_erased`) e si riprova la notte dopo; il resto della pulizia va avanti.
 - **Se la cancellazione fallisce si resta connessi.** Prima le sessioni erano già revocate.
+- **Se incrocia chi sta scrivendo** (un'altra scheda, qualcuno della casa) e Postgres la interrompe per un
+  deadlock, riprova da sola fino a tre volte.
 - **Un alimento proposto e non ancora approvato è solo di chi l'ha proposto**: se ne va con l'account,
   insieme ai lotti e alle scorte che lo usano, anche nella dispensa di casa, dove nessun altro
   potrebbe leggerne il nome (deciso su delega della proprietaria, 21/12/2026, si può cambiare).
