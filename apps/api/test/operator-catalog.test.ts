@@ -84,6 +84,7 @@ describe("operator catalogue queue & access (step 9a)", () => {
         ["POST", "/operator/catalog/aliases"],
         ["POST", `/operator/catalog/ingredients/${id}/approve`],
         ["POST", `/operator/catalog/ingredients/${id}/reject`],
+        ["PUT", "/operator/catalog/alias-proposals"],
         ["PUT", `/operator/catalog/corrections/${id}`],
         ["PUT", `/operator/catalog/curated-lines/${id}/review`],
       ]) expect((await client.req(method!, path!, {})).status).toBe(status);
@@ -482,6 +483,114 @@ describe("operator catalogue queue & access (step 9a)", () => {
     // Queue no longer has either correction.
     const qAfter = (await op.req("GET", "/operator/catalog/queue?limit=100")).json as OperatorCatalogQueue;
     expect(qAfter.corrections.items.find((c) => c.lineId === lineId)).toBeUndefined();
+  });
+
+  it("two simultaneous decisions on duplicate corrections of one line: one wins, the other is a clean 409", async () => {
+    const author = await ctx.account();
+    const readers = [await ctx.account(), await ctx.account(), await ctx.account()];
+    const op = await ctx.operator();
+    const zucchina = await ingredientByKey("zucchina");
+    const rounds = 12;
+    const text = Array.from({ length: rounds }, (_, i) => `${i + 1} g di ortaggio conteso`).join("\n");
+    const recipe = (await author.req("POST", "/recipes", baseRecipe("Contesa", text, "public"))).json as RecipeDetail;
+    for (const [i, line] of recipe.ingredients.entries()) {
+      const ids: string[] = [];
+      for (const reader of readers) {
+        const res = await reader.req("PUT", `/recipes/${recipe.id}/lines/${line.id}/correction`, { ingredientId: zucchina.id });
+        expect(res.status).toBe(200);
+        ids.push(res.json.id);
+      }
+      const decide = (id: string, decision: "accept" | "reject") => op.req("PUT", `/operator/catalog/corrections/${id}`, { decision });
+      // Both orders of the pair, and every third round a rejection racing an accept.
+      const [a, b] = i % 2 ? [ids[0]!, ids[2]!] : [ids[2]!, ids[0]!];
+      const rejecting = i % 3 === 2;
+      const results = await Promise.all([decide(a, "accept"), decide(b, rejecting ? "reject" : "accept")]);
+      const statuses = results.map((r) => r.status).sort();
+      if (rejecting) {
+        // The rejection may come first (both succeed) or find its proposal already approved.
+        expect(results[0]!.status).toBe(200);
+        expect([200, 409]).toContain(results[1]!.status);
+      } else {
+        expect(statuses).toEqual([200, 409]);
+      }
+      for (const r of results) if (r.status === 409) expect(r.json.error.code).toBe("VERSION_CONFLICT");
+      const left = await ctx.db.select().from(s.recipeIngredientCorrections).where(eq(s.recipeIngredientCorrections.recipeIngredientId, line.id));
+      expect(left.filter((x) => x.reviewStatus === "pending")).toEqual([]);
+      const [saved] = await ctx.db.select().from(s.recipeIngredients).where(eq(s.recipeIngredients.id, line.id));
+      expect(saved).toMatchObject({ ingredientId: zucchina.id, resolutionStatus: "confirmed" });
+    }
+  }, 60_000);
+
+  it("dismissed synonyms stay out, uncover the ones past the cut, keep private aliases and can be undone", async () => {
+    const op = await ctx.operator();
+    const opMe = (await op.req("GET", "/me")).json;
+    const owners: string[] = [];
+    for (let i = 0; i < 3; i++) owners.push((await (await ctx.account()).req("GET", "/me")).json.principalId);
+    const zucchina = await ingredientByKey("zucchina");
+    const pomodoro = await ingredientByKey("pomodoro");
+    // 25 proposals chosen by three people for a name another ingredient already has: they can't be
+    // approved and always sort first. The good one, chosen by two, is the 26th or later.
+    const blocked = Array.from({ length: 25 }, (_, i) => `aaa sinonimo bloccato ${String(i).padStart(2, "0")}`);
+    const priv = (aliasNormalized: string, ownerPrincipalId: string) =>
+      ({ aliasNormalized, ingredientId: zucchina.id, scope: "private" as const, status: "approved" as const, source: "utente" as const, ownerPrincipalId });
+    await ctx.db.insert(s.ingredientAliases).values([
+      ...blocked.flatMap((a) => [...owners.map((o) => priv(a, o)), { aliasNormalized: a, ingredientId: pomodoro.id, scope: "public" as const, status: "approved" as const }]),
+      priv("aaa sinonimo buono", owners[0]!),
+      priv("aaa sinonimo buono", owners[1]!),
+    ]);
+    const aliasRows = () => ctx.db.select().from(s.ingredientAliases).where(eq(s.ingredientAliases.ingredientId, zucchina.id)).orderBy(s.ingredientAliases.id);
+    const before = await aliasRows();
+    const queue = async (qs = "") => (await op.req("GET", `/operator/catalog/queue${qs}`)).json as OperatorCatalogQueue;
+    const names = (q: OperatorCatalogQueue) => q.aliasProposals.items.map((i) => i.aliasNormalized);
+    const decide = (aliasNormalized: string, decision: "dismiss" | "restore", ingredientId = zucchina.id) =>
+      op.req("PUT", "/operator/catalog/alias-proposals", { aliasNormalized, ingredientId, decision });
+
+    const first = await queue();
+    expect(names(first)).toEqual(blocked);
+    expect(first.aliasProposals.total).toBeGreaterThan(25);
+    expect((await op.req("POST", "/operator/catalog/aliases", { alias: blocked[0], ingredientId: zucchina.id })).status).toBe(409);
+    // «Mostra altri» reaches it, and only that section grows.
+    const wider = await queue("?aliasProposals=50");
+    expect(names(wider)).toContain("aaa sinonimo buono");
+    expect(wider.unrecognized.items.length).toBeLessThanOrEqual(25);
+    expect((await op.req("GET", "/operator/catalog/queue?aliasProposals=0")).status).toBe(422);
+
+    // Only a pair that is proposed right now; the same name on another ingredient is another pair.
+    expect((await decide("mai proposto da nessuno", "dismiss")).status).toBe(409);
+    expect((await decide(blocked[0]!, "dismiss", pomodoro.id)).status).toBe(409);
+    expect((await decide(blocked[0]!, "restore")).status).toBe(409);
+
+    for (const a of blocked) {
+      const res = await decide(a, "dismiss");
+      expect([res.status, res.json.dismissed]).toEqual([200, true]);
+    }
+    const after = await queue();
+    expect(names(after)).toContain("aaa sinonimo buono");
+    expect(names(after).some((n) => blocked.includes(n))).toBe(false);
+    expect(after.aliasProposals.total).toBe(first.aliasProposals.total - 25);
+    expect(after.counts.aliasProposals).toBe(after.aliasProposals.total);
+    expect(after.dismissedAliases.total).toBe(25);
+    expect(after.dismissedAliases.items[0]!.aliasNormalized).toBe(blocked[24]);
+    expect(await aliasRows()).toEqual(before);
+
+    // A third person choosing it later does not bring it back.
+    const late = (await (await ctx.account()).req("GET", "/me")).json.principalId;
+    await ctx.db.insert(s.ingredientAliases).values(priv(blocked[0]!, late));
+    expect(names(await queue("?aliasProposals=100"))).not.toContain(blocked[0]);
+
+    // Two dismissals at once: one row, one clean 409. Then «Annulla», audited, append-only.
+    const twice = await Promise.all([decide("aaa sinonimo buono", "dismiss"), decide("aaa sinonimo buono", "dismiss")]);
+    expect(twice.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await decide("aaa sinonimo buono", "restore")).status).toBe(200);
+    expect(names(await queue())).toContain("aaa sinonimo buono");
+    const history = await ctx.db.select().from(s.aliasDismissals).where(eq(s.aliasDismissals.aliasNormalized, "aaa sinonimo buono")).orderBy(s.aliasDismissals.id);
+    expect(history.map((h) => h.decision)).toEqual(["dismissed", "restored"]);
+    const pair = { aliasNormalized: "aaa sinonimo buono", ingredientId: zucchina.id };
+    for (const [i, action] of ["catalog.alias.dismiss", "catalog.alias.restore"].entries()) {
+      const audit = await latestAudit(action, String(history[i]!.id));
+      expect(audit?.actorPrincipalId).toBe(opMe.principalId);
+      expect(audit?.diff).toMatchObject({ before: { ...pair, dismissed: i === 1 }, after: { ...pair, dismissed: i === 0 } });
+    }
   });
 
   it("curated lines «da rivedere»: lists marked curated lines, rejects invalid candidate, settles with audit", async () => {

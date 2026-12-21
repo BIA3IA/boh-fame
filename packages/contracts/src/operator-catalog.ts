@@ -89,9 +89,25 @@ export type RecipeLineCorrectionResponse = z.infer<typeof RecipeLineCorrectionRe
 // Operator queue (GET /operator/catalog/queue)
 // ---------------------------------------------------------------------------
 
+/** Rows per section on opening, and how many «Mostra altri» adds. */
+export const OPERATOR_QUEUE_PAGE = 25;
+
+const sectionLimit = z.coerce.number().int().min(1).max(10_000).optional();
+
+/**
+ * `limit` holds for every section; a section named here has its own, which «Mostra altri» raises.
+ * One growing window, not offsets: rows leave the queue at every action, and offsets would skip some.
+ */
 export const OperatorQueueQuery = z.object({
-  limit: z.coerce.number().int().min(1).max(100).default(25),
+  limit: z.coerce.number().int().min(1).max(100).default(OPERATOR_QUEUE_PAGE),
+  unrecognized: sectionLimit,
+  aliasProposals: sectionLimit,
+  dismissedAliases: sectionLimit,
+  pendingIngredients: sectionLimit,
+  corrections: sectionLimit,
+  curatedReviews: sectionLimit,
 });
+export type OperatorQueueSection = Exclude<keyof OperatorQueueQuery, "limit">;
 export type OperatorQueueQuery = z.infer<typeof OperatorQueueQuery>;
 
 export const UnrecognizedExample = z.object({
@@ -120,6 +136,14 @@ export const AliasProposalItem = z.object({
   latestAt: Timestamp,
 });
 export type AliasProposalItem = z.infer<typeof AliasProposalItem>;
+
+/** A proposed synonym the operator dismissed: out of the proposals until she undoes it. */
+export const DismissedAliasItem = z.object({
+  aliasNormalized: z.string(),
+  ingredient: IngredientRef,
+  dismissedAt: Timestamp,
+});
+export type DismissedAliasItem = z.infer<typeof DismissedAliasItem>;
 
 export const PendingIngredientItem = z.object({
   id: Id,
@@ -172,6 +196,8 @@ export const OperatorCatalogQueue = z.object({
   }),
   unrecognized: queueSection(UnrecognizedNameItem),
   aliasProposals: queueSection(AliasProposalItem),
+  /** Already decided: not in `counts`. */
+  dismissedAliases: queueSection(DismissedAliasItem),
   pendingIngredients: queueSection(PendingIngredientItem),
   corrections: queueSection(CorrectionProposalItem),
   curatedReviews: queueSection(CuratedReviewItem),
@@ -197,6 +223,21 @@ export const OperatorAddAliasResponse = z.object({
   source: z.literal("operatore"),
 });
 export type OperatorAddAliasResponse = z.infer<typeof OperatorAddAliasResponse>;
+
+/** PUT /operator/catalog/alias-proposals: dismiss a proposed synonym, or undo it. Private aliases stay as they are. */
+export const OperatorAliasProposalDecision = z.object({
+  aliasNormalized: z.string().min(1).max(CatalogLimits.aliasLength),
+  ingredientId: Id,
+  decision: z.enum(["dismiss", "restore"]),
+});
+export type OperatorAliasProposalDecision = z.input<typeof OperatorAliasProposalDecision>;
+
+export const OperatorAliasProposalDecisionResponse = z.object({
+  aliasNormalized: z.string(),
+  ingredient: IngredientRef,
+  dismissed: z.boolean(),
+});
+export type OperatorAliasProposalDecisionResponse = z.infer<typeof OperatorAliasProposalDecisionResponse>;
 
 export const OperatorApproveIngredientRequest = z.object({
   canonicalName: z.string().trim().min(2, "Scrivi almeno 2 caratteri.").max(CatalogLimits.ingredientName).optional(),

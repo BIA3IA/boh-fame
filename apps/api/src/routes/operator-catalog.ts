@@ -2,6 +2,7 @@ import {
   isPublicVisibility,
   LineReviewDecision,
   OperatorAddAliasRequest,
+  OperatorAliasProposalDecision,
   OperatorApproveIngredientRequest,
   OperatorCorrectionDecision,
   OperatorQueueQuery,
@@ -9,6 +10,7 @@ import {
   type AliasProposalItem,
   type CorrectionProposalItem,
   type CuratedReviewItem,
+  type DismissedAliasItem,
   type OperatorCatalogQueue,
   type PendingIngredientItem,
   type UnrecognizedNameItem,
@@ -22,7 +24,7 @@ import {
   type Database,
   type Tx,
 } from "@boh/db";
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { AppError, notFound } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
@@ -139,8 +141,40 @@ async function loadUnrecognized(db: Database, limit: number): Promise<{ total: n
   return { total: all.length, items: all.slice(0, limit) };
 }
 
-async function loadAliasProposals(db: Database, limit: number): Promise<{ total: number; items: AliasProposalItem[] }> {
-  const [publicAliases, privateAliases] = await Promise.all([
+const pairKey = (aliasNormalized: string, ingredientId: string) => `${aliasNormalized}\0${ingredientId}`;
+
+/**
+ * The latest decision on each pair name + ingredient, dismissed ones only. Ingredients are read
+ * through merges: when two pairs become one, the later decision holds.
+ */
+async function loadDismissedAliases(db: Database | Tx): Promise<Map<string, DismissedAliasItem>> {
+  const d = s.aliasDismissals;
+  const rows = await db
+    .selectDistinctOn([d.aliasNormalized, d.ingredientId])
+    .from(d)
+    .orderBy(d.aliasNormalized, d.ingredientId, desc(d.id));
+  const eff = await loadEffectiveIngredients(db, rows.map((r) => r.ingredientId), null);
+  const out = new Map<string, DismissedAliasItem>();
+  for (const r of rows.sort((x, y) => x.id - y.id)) {
+    const target = eff.get(r.ingredientId);
+    if (!target) continue;
+    const key = pairKey(r.aliasNormalized, target.id);
+    out.delete(key);
+    if (r.decision === "dismissed") {
+      out.set(key, {
+        aliasNormalized: r.aliasNormalized,
+        ingredient: { id: target.id, name: target.canonicalName },
+        dismissedAt: r.createdAt.toISOString(),
+      });
+    }
+  }
+  return out;
+}
+
+/** Private synonyms shared by at least two people and not public yet, split by the operator's dismissals. */
+async function loadAliasProposals(db: Database | Tx): Promise<{ proposals: AliasProposalItem[]; dismissed: DismissedAliasItem[] }> {
+  const [dismissals, publicAliases, privateAliases] = await Promise.all([
+    loadDismissedAliases(db),
     db
       .select({ alias: s.ingredientAliases.aliasNormalized, ingredientId: s.ingredientAliases.ingredientId })
       .from(s.ingredientAliases)
@@ -155,7 +189,6 @@ async function loadAliasProposals(db: Database, limit: number): Promise<{ total:
       .from(s.ingredientAliases)
       .where(and(isNotNull(s.ingredientAliases.ownerPrincipalId), eq(s.ingredientAliases.status, "approved"))),
   ]);
-  if (privateAliases.length === 0) return { total: 0, items: [] };
 
   const eff = await loadEffectiveIngredients(
     db,
@@ -165,7 +198,7 @@ async function loadAliasProposals(db: Database, limit: number): Promise<{ total:
   const existingPublic = new Set<string>();
   for (const a of publicAliases) {
     const target = eff.get(a.ingredientId);
-    if (target) existingPublic.add(`${a.alias}\0${target.id}`);
+    if (target) existingPublic.add(pairKey(a.alias, target.id));
   }
 
   const groups = new Map<string, { aliasNormalized: string; ingredient: { id: string; name: string }; owners: Set<string>; latestAt: Date }>();
@@ -173,8 +206,8 @@ async function loadAliasProposals(db: Database, limit: number): Promise<{ total:
     if (!a.ownerPrincipalId) continue;
     const target = eff.get(a.ingredientId);
     if (!target) continue;
-    const key = `${a.aliasNormalized}\0${target.id}`;
-    if (existingPublic.has(key)) continue;
+    const key = pairKey(a.aliasNormalized, target.id);
+    if (existingPublic.has(key) || dismissals.has(key)) continue;
     if (matchKey(a.aliasNormalized) === matchKey(target.canonicalName)) continue;
     let g = groups.get(key);
     if (!g) {
@@ -198,7 +231,9 @@ async function loadAliasProposals(db: Database, limit: number): Promise<{ total:
   promoted.sort(
     (a, b) => b.userCount - a.userCount || a.aliasNormalized.localeCompare(b.aliasNormalized, "it") || a.ingredient.name.localeCompare(b.ingredient.name, "it"),
   );
-  return { total: promoted.length, items: promoted.slice(0, limit) };
+  // Latest dismissal first: the one she may want back is the one she just made.
+  const dismissed = [...dismissals].filter(([key]) => !existingPublic.has(key)).map(([, item]) => item).reverse();
+  return { proposals: promoted, dismissed };
 }
 
 async function loadPendingIngredients(db: Database, limit: number): Promise<{ total: number; items: PendingIngredientItem[] }> {
@@ -378,15 +413,17 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
     requireOperator(c);
     const parsed = OperatorQueueQuery.safeParse(c.req.query());
     if (!parsed.success) throw new AppError(422, "VALIDATION_FAILED", "Parametri non validi.");
-    const { limit } = parsed.data;
+    const { limit, ...own } = parsed.data;
+    const page = <T,>(items: T[], max = limit) => ({ total: items.length, items: items.slice(0, max) });
     const { db } = c.get("deps");
-    const [unrecognized, aliasProposals, pendingIngredients, corrections, curatedReviews] = await Promise.all([
-      loadUnrecognized(db, limit),
-      loadAliasProposals(db, limit),
-      loadPendingIngredients(db, limit),
-      loadCorrections(db, limit),
-      loadCuratedReviews(db, limit),
+    const [unrecognized, aliases, pendingIngredients, corrections, curatedReviews] = await Promise.all([
+      loadUnrecognized(db, own.unrecognized ?? limit),
+      loadAliasProposals(db),
+      loadPendingIngredients(db, own.pendingIngredients ?? limit),
+      loadCorrections(db, own.corrections ?? limit),
+      loadCuratedReviews(db, own.curatedReviews ?? limit),
     ]);
+    const aliasProposals = page(aliases.proposals, own.aliasProposals);
     const payload: OperatorCatalogQueue = {
       counts: {
         unrecognized: unrecognized.total,
@@ -397,6 +434,7 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
       },
       unrecognized,
       aliasProposals,
+      dismissedAliases: page(aliases.dismissed, own.dismissedAliases),
       pendingIngredients,
       corrections,
       curatedReviews,
@@ -490,6 +528,41 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
       };
     });
     return c.json(created, 201);
+  })
+  .put("/operator/catalog/alias-proposals", async (c) => {
+    const session = requireOperator(c);
+    const body = await jsonBody(c, OperatorAliasProposalDecision);
+    const result = await c.get("deps").db.transaction(async (tx) => {
+      // The same lock as the alias additions: a pair is either approved or dismissed, and decisions keep their order.
+      await lockVocabulary(tx);
+      const { proposals, dismissed } = await loadAliasProposals(tx);
+      const dismiss = body.decision === "dismiss";
+      const from: Array<AliasProposalItem | DismissedAliasItem> = dismiss ? proposals : dismissed;
+      const item = from.find((i) => i.aliasNormalized === body.aliasNormalized && i.ingredient.id === body.ingredientId);
+      if (!item) {
+        throw new AppError(
+          409,
+          "VERSION_CONFLICT",
+          dismiss ? "Questo sinonimo non è più tra quelli proposti. Ricarica la coda." : "Questo sinonimo non è più tra quelli scartati. Ricarica la coda.",
+          { retryable: true },
+        );
+      }
+      const decision = dismiss ? ("dismissed" as const) : ("restored" as const);
+      const [row] = await tx
+        .insert(s.aliasDismissals)
+        .values({ aliasNormalized: item.aliasNormalized, ingredientId: item.ingredient.id, decision, actorPrincipalId: session.principalId })
+        .returning({ id: s.aliasDismissals.id });
+      const pair = { aliasNormalized: item.aliasNormalized, ingredientId: item.ingredient.id, ingredientName: item.ingredient.name };
+      await tx.insert(s.auditEvents).values({
+        actorPrincipalId: session.principalId,
+        action: dismiss ? "catalog.alias.dismiss" : "catalog.alias.restore",
+        resourceType: "alias_dismissals",
+        resourceId: String(row!.id),
+        diff: { before: { ...pair, dismissed: !dismiss }, after: { ...pair, dismissed: dismiss } },
+      });
+      return { aliasNormalized: item.aliasNormalized, ingredient: item.ingredient, dismissed: dismiss };
+    });
+    return c.json(result);
   })
   .post("/operator/catalog/ingredients/:id/approve", async (c) => {
     const session = requireOperator(c);
@@ -707,11 +780,25 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
     const deps = c.get("deps");
     const at = now(deps);
     const result = await deps.db.transaction(async (tx) => {
-      const [corr] = await tx
+      // One lock order for every decision: the line, then all its corrections by id. Accepting also
+      // settles the duplicates, so locking the correction first would deadlock two accepts on one line.
+      const [found] = await tx
+        .select({ lineId: s.recipeIngredientCorrections.recipeIngredientId })
+        .from(s.recipeIngredientCorrections)
+        .where(eq(s.recipeIngredientCorrections.id, id));
+      if (!found) throw notFound();
+      await tx
+        .select({ id: s.recipeIngredients.id })
+        .from(s.recipeIngredients)
+        .where(eq(s.recipeIngredients.id, found.lineId))
+        .for("update");
+      const lineCorrections = await tx
         .select()
         .from(s.recipeIngredientCorrections)
-        .where(eq(s.recipeIngredientCorrections.id, id))
+        .where(eq(s.recipeIngredientCorrections.recipeIngredientId, found.lineId))
+        .orderBy(asc(s.recipeIngredientCorrections.id))
         .for("update");
+      const corr = lineCorrections.find((x) => x.id === id);
       if (!corr) throw notFound();
       if (corr.reviewStatus !== "pending") {
         throw new AppError(409, "VERSION_CONFLICT", "Questa proposta di correzione è già stata gestita. Ricarica la coda.", {
@@ -749,8 +836,7 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
         })
         .from(s.recipeIngredients)
         .innerJoin(s.recipes, eq(s.recipes.currentVersionId, s.recipeIngredients.recipeVersionId))
-        .where(eq(s.recipeIngredients.id, corr.recipeIngredientId))
-        .for("update", { of: s.recipeIngredients });
+        .where(eq(s.recipeIngredients.id, corr.recipeIngredientId));
       if (!line || !isPublicVisibility(line.visibility) || line.recipeStatus !== "ready") {
         throw new AppError(409, "VERSION_CONFLICT", "La ricetta pubblica è cambiata o non è più pubblica. Ricarica la coda.", {
           retryable: true,
@@ -774,15 +860,7 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
         .where(eq(s.recipeIngredients.id, line.id));
 
       // Approve this proposal and any duplicate pending proposal for the same line and target ingredient.
-      const siblingPending = await tx
-        .select({ id: s.recipeIngredientCorrections.id, ingredientId: s.recipeIngredientCorrections.ingredientId })
-        .from(s.recipeIngredientCorrections)
-        .where(
-          and(
-            eq(s.recipeIngredientCorrections.recipeIngredientId, line.id),
-            eq(s.recipeIngredientCorrections.reviewStatus, "pending"),
-          ),
-        );
+      const siblingPending = lineCorrections.filter((x) => x.reviewStatus === "pending");
       const siblingEff = await loadEffectiveIngredients(
         tx,
         siblingPending.map((p) => p.ingredientId),

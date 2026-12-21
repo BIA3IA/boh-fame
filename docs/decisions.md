@@ -4455,8 +4455,9 @@ Il codice viene dopo il progetto e il passo4 dei commenti, nei passi4a0,4a,4b,4c
 
 Il passo 9 del §10 di `docs/algoritmi/alimenti.md` viene diviso in due PR: **passo 9a** (questa:
 coda dell'operatrice, azioni auditate, ganci utente e pagina `/operatore/catalogo`) e **passo 9b**
-(successiva: ricerca dei doppioni e unione/annulla unione, §3.6). **Nessuna migrazione database**:
-tutte le colonne e le tabelle (`ingredients.status/owner_principal_id/merged_into_id`,
+(successiva: ricerca dei doppioni e unione/annulla unione, §3.6). **Una sola migrazione**, per lo
+scarto dei sinonimi proposti (`alias-dismissals`, vedi «Catalogo, revisione del passo 9a»): tutte le
+altre colonne e tabelle (`ingredients.status/owner_principal_id/merged_into_id`,
 `ingredient_aliases.kind/source/owner_principal_id`, `recipe_ingredient_corrections.review_status`,
 `recipe_ingredients.review_candidate_ids/review_marked_at`, `audit_events`,
 `principals.kind = 'operator'`) erano già pronte dai passi 1 e 8. Scelte **decise su delega della
@@ -4564,6 +4565,20 @@ tra richieste concorrenti. Un sinonimo pubblico non approvato non sopprime una p
 Il rifiuto di un alimento pending senza proprietario ancora referenziato restituisce 409 e
 mantiene la riga e il registro invariati, anziché fallire con un errore interno di FK.
 
-Resta da implementare una decisione persistente per scartare i sinonimi proposti: non si
-cancellano i sinonimi privati delle persone per nasconderli dalla coda. Il rifiuto delle
-correzioni e il mantenimento privato degli alimenti proposti sono già disponibili.
+**Scarto dei sinonimi proposti** (seconda revisione, stesso giorno). «Scarta» toglie dalle proposte
+la coppia nome normalizzato + alimento, anche se poi la scelgono altre persone; «Annulla» la
+rimette, dal messaggio appena comparso o dall'elenco «Sinonimi scartati». I sinonimi privati delle
+persone non cambiano. Le decisioni stanno in una tabella nuova di sole aggiunte,
+`alias_dismissals` (migrazione `alias-dismissals`): vale l'ultima riga della coppia. Non si leggono
+da `audit_events` perché lì la coppia starebbe nel `diff` JSON, senza indice né vincoli, e un
+registro non deve decidere che cosa si vede. Ogni scelta scrive comunque la sua riga di registro
+(`catalog.alias.dismiss`, `catalog.alias.restore`). Se due alimenti vengono uniti, le coppie si
+leggono attraverso l'unione e vale la decisione più recente.
+
+**«Mostra altri»** in ogni sezione, 25 righe alla volta. La coda chiede una finestra più lunga per
+quella sezione (`GET /operator/catalog/queue?aliasProposals=50`) invece di pagine con offset: a ogni
+azione una riga esce dalla coda, e con gli offset se ne salterebbero.
+
+**Ordine dei lock sulle correzioni**: prima la riga della ricetta, poi tutte le sue correzioni in
+ordine di id, poi si rilegge lo stato. Accettare una correzione approva anche i doppioni, e con
+l'ordine opposto due accettazioni insieme si bloccavano a vicenda. Ora la seconda riceve 409.

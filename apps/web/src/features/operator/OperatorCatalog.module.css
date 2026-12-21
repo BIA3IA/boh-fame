@@ -92,6 +92,28 @@
   border-top: 1px solid var(--border-soft);
 }
 
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+}
+
+.dismissed {
+  margin-top: var(--space-5);
+}
+
+.dismissedTitle {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.dismissed .rows {
+  margin-top: var(--space-3);
+}
+
 .item {
   padding: var(--space-4) 0;
   border-bottom: 1px solid var(--border-soft);

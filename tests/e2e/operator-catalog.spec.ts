@@ -55,3 +55,51 @@ test("operator approves a real proposal through the UI and writes an audit row",
     await sql.end();
   }
 });
+
+test("operator reaches a synonym past the cut, dismisses it and undoes it", async ({ page }) => {
+  if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL: serve il database sintetico e2e");
+  await signIn(page, "/impostazioni");
+  const me = await (await page.request.get("/api/v1/me")).json();
+  const sql = postgres(process.env.DATABASE_URL, { max: 1 });
+  const tag = `sinonimo e2e ${crypto.randomUUID()}`;
+  const names = Array.from({ length: 26 }, (_, i) => `${tag} ${String(i).padStart(2, "0")}`);
+  const last = names[25]!;
+  const owners: string[] = [];
+  try {
+    const [ingredient] = await sql`select id from ingredients where key = 'zucchina'`;
+    for (let i = 0; i < 2; i++) {
+      const [owner] = await sql`insert into principals (kind, expires_at) values ('account', now() + interval '1 day') returning id`;
+      owners.push(owner.id);
+      for (const name of names) {
+        await sql`insert into ingredient_aliases (alias_normalized, ingredient_id, scope, owner_principal_id, source)
+          values (${name}, ${ingredient.id}, 'private', ${owner.id}, 'utente')`;
+      }
+    }
+    await sql`update principals set kind = 'operator' where id = ${me.principalId}`;
+    await page.goto("/operatore/catalogo");
+    const more = page.getByRole("button", { name: "Mostra altri sinonimi proposti", exact: true });
+    const dismiss = page.getByRole("button", { name: `Scarta «${last}»`, exact: true });
+    await expect(more).toBeVisible();
+    await expect(dismiss).toHaveCount(0);
+    await more.click();
+    await dismiss.click();
+    await expect(page.getByRole("status")).toContainText(`Sinonimo «${last}» scartato`);
+    await expect(dismiss).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Sinonimi scartati" })).toBeVisible();
+    await page.getByRole("button", { name: `Annulla lo scarto di «${last}»`, exact: true }).click();
+    await expect(page.getByRole("status")).toContainText("Scarto annullato");
+    await more.click();
+    await expect(dismiss).toBeVisible();
+    const decisions = await sql`select decision from alias_dismissals where alias_normalized = ${last} order by id`;
+    expect(decisions.map((d: { decision: string }) => d.decision)).toEqual(["dismissed", "restored"]);
+    const [kept] = await sql`select count(*)::int as n from ingredient_aliases where alias_normalized = ${last} and status = 'approved'`;
+    expect(kept.n).toBe(2);
+  } finally {
+    await sql`delete from audit_events where resource_type = 'alias_dismissals' and actor_principal_id = ${me.principalId}`;
+    await sql`delete from alias_dismissals where alias_normalized = any(${names})`;
+    for (const id of owners) await sql`delete from principals where id = ${id}`;
+    await sql`update principals set kind = 'account' where id = ${me.principalId}`;
+    await sql.end();
+  }
+});

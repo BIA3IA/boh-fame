@@ -4,22 +4,26 @@ import {
   DEPARTMENT_LABELS,
   DEPARTMENT_ORDER,
   DIMENSION_LABELS,
+  OPERATOR_QUEUE_PAGE,
   type AliasProposalItem,
   type Allergen,
   type CorrectionProposalItem,
   type CuratedReviewItem,
   type Department,
   type Dimension,
+  type DismissedAliasItem,
   type IngredientRef,
   type LineReviewDecision,
   type OperatorAddAliasRequest,
+  type OperatorAliasProposalDecision,
   type OperatorApproveIngredientRequest,
   type OperatorCatalogQueue,
   type OperatorCorrectionDecision,
+  type OperatorQueueSection,
   type PendingIngredientItem,
   type UnrecognizedNameItem,
 } from "@boh/contracts";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Link } from "react-router";
 import { AllergenChips } from "../../components/dietary/Dietary.tsx";
@@ -45,6 +49,12 @@ const DEPARTMENT_OPTIONS: SelectOption[] = [
   ...DEPARTMENT_ORDER.map((value) => ({ value, label: DEPARTMENT_LABELS[value] })),
 ];
 
+type Pair = Pick<AliasProposalItem, "aliasNormalized" | "ingredient">;
+/** What just happened; `undo` is a dismissal that can be taken back right from the message. */
+type Feedback = { text: string; undo?: Pair };
+type OnFeedback = (text: string, undo?: Pair) => void;
+type Limits = Partial<Record<OperatorQueueSection, number>>;
+
 /**
  * Operator catalogue queue (docs/algoritmi/alimenti.md §3.4, §6.8, §10 step 9a).
  * Accessible only when `me.kind === "operator"`: anyone else sees an access-denied
@@ -53,8 +63,10 @@ const DEPARTMENT_OPTIONS: SelectOption[] = [
 export function OperatorCatalogPage() {
   const me = useQuery(meQuery);
   const isOperator = me.data?.kind === "operator";
-  const queue = useQuery({ ...operatorCatalogQueueQuery, enabled: isOperator });
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [limits, setLimits] = useState<Limits>({});
+  const queue = useQuery({ ...operatorCatalogQueueQuery(limits), enabled: isOperator, placeholderData: keepPreviousData });
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const onFeedback: OnFeedback = (text, undo) => setFeedback(undo ? { text, undo } : { text });
 
   if (me.isPending) return <Loading />;
   if (!isOperator) {
@@ -82,10 +94,13 @@ export function OperatorCatalogPage() {
       />
       {feedback ? (
         <div className={styles.notice} role="status" aria-live="polite">
-          <p className={styles.noticeText}>{feedback}</p>
-          <Button variant="secondary" onClick={() => setFeedback(null)}>
-            Chiudi
-          </Button>
+          <p className={styles.noticeText}>{feedback.text}</p>
+          <div className={f.actions}>
+            {feedback.undo ? <RestoreAlias pair={feedback.undo} onFeedback={onFeedback} /> : null}
+            <Button variant="secondary" onClick={() => setFeedback(null)}>
+              Chiudi
+            </Button>
+          </div>
         </div>
       ) : null}
       {queue.isPending ? (
@@ -93,18 +108,52 @@ export function OperatorCatalogPage() {
       ) : queue.isError ? (
         <ErrorState error={queue.error} onRetry={() => void queue.refetch()} />
       ) : (
-        <QueueContent data={queue.data} onFeedback={setFeedback} />
+        <QueueContent
+          data={queue.data}
+          onFeedback={onFeedback}
+          loadingMore={queue.isPlaceholderData}
+          onMore={(section) => setLimits((l) => ({ ...l, [section]: (l[section] ?? OPERATOR_QUEUE_PAGE) + OPERATOR_QUEUE_PAGE }))}
+        />
       )}
     </div>
   );
 }
 
-function QueueContent({ data, onFeedback }: { data: OperatorCatalogQueue; onFeedback: (msg: string) => void }) {
+/** «Mostra altri» under a section the queue has cut, with how many rows are on screen. */
+function MoreRows({ section, what, data, loading, onMore }: {
+  section: OperatorQueueSection;
+  what: string;
+  data: OperatorCatalogQueue;
+  loading: boolean;
+  onMore: (section: OperatorQueueSection) => void;
+}) {
+  const { total, items } = data[section];
+  if (items.length >= total) return null;
+  return (
+    <div className={styles.more}>
+      <p className={styles.itemMeta}>
+        Ne vedi <span className="num">{items.length}</span> su <span className="num">{total}</span>.
+      </p>
+      <Button variant="secondary" disabled={loading} onClick={() => onMore(section)} aria-label={`Mostra altri ${what}`}>
+        {loading ? "Carico…" : "Mostra altri"}
+      </Button>
+    </div>
+  );
+}
+
+function QueueContent({ data, onFeedback, loadingMore, onMore }: {
+  data: OperatorCatalogQueue;
+  onFeedback: OnFeedback;
+  loadingMore: boolean;
+  onMore: (section: OperatorQueueSection) => void;
+}) {
+  const more = { data, loading: loadingMore, onMore };
   const { counts } = data;
   const totalAll =
     counts.unrecognized + counts.aliasProposals + counts.pendingIngredients + counts.corrections + counts.curatedReviews;
 
-  if (totalAll === 0) {
+  // With something dismissed the sections stay: their «Annulla» lives there.
+  if (totalAll === 0 && data.dismissedAliases.total === 0) {
     return (
       <Empty title="La coda è vuota" art="list">
         <p>Nessun nome non riconosciuto, sinonimo proposto, alimento in attesa, correzione o riga curata da rivedere.</p>
@@ -156,6 +205,7 @@ function QueueContent({ data, onFeedback }: { data: OperatorCatalogQueue; onFeed
             ))}
           </ul>
         )}
+        <MoreRows section="unrecognized" what="nomi non riconosciuti" {...more} />
       </section>
 
       <section id="sinonimi" className={styles.section} aria-labelledby="sec-sinonimi">
@@ -179,6 +229,19 @@ function QueueContent({ data, onFeedback }: { data: OperatorCatalogQueue; onFeed
             ))}
           </ul>
         )}
+        <MoreRows section="aliasProposals" what="sinonimi proposti" {...more} />
+        {data.dismissedAliases.total > 0 ? (
+          <div className={styles.dismissed}>
+            <h3 className={styles.dismissedTitle}>Sinonimi scartati</h3>
+            <p className={styles.itemMeta}>Non tornano tra le proposte. Chi li usa in privato continua a usarli.</p>
+            <ul className={styles.rows}>
+              {data.dismissedAliases.items.map((item) => (
+                <DismissedAliasRow key={`${item.aliasNormalized}:${item.ingredient.id}`} item={item} onFeedback={onFeedback} />
+              ))}
+            </ul>
+            <MoreRows section="dismissedAliases" what="sinonimi scartati" {...more} />
+          </div>
+        ) : null}
       </section>
 
       <section id="alimenti" className={styles.section} aria-labelledby="sec-alimenti">
@@ -202,6 +265,7 @@ function QueueContent({ data, onFeedback }: { data: OperatorCatalogQueue; onFeed
             ))}
           </ul>
         )}
+        <MoreRows section="pendingIngredients" what="alimenti in attesa" {...more} />
       </section>
 
       <section id="correzioni" className={styles.section} aria-labelledby="sec-correzioni">
@@ -225,6 +289,7 @@ function QueueContent({ data, onFeedback }: { data: OperatorCatalogQueue; onFeed
             ))}
           </ul>
         )}
+        <MoreRows section="corrections" what="correzioni" {...more} />
       </section>
 
       <section id="curate" className={styles.section} aria-labelledby="sec-curate">
@@ -248,12 +313,13 @@ function QueueContent({ data, onFeedback }: { data: OperatorCatalogQueue; onFeed
             ))}
           </ul>
         )}
+        <MoreRows section="curatedReviews" what="righe curate" {...more} />
       </section>
     </>
   );
 }
 
-function UnrecognizedRow({ item, onFeedback }: { item: UnrecognizedNameItem; onFeedback: (msg: string) => void }) {
+function UnrecognizedRow({ item, onFeedback }: { item: UnrecognizedNameItem; onFeedback: OnFeedback }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<IngredientRef | null>(null);
@@ -350,7 +416,54 @@ function UnrecognizedRow({ item, onFeedback }: { item: UnrecognizedNameItem; onF
   );
 }
 
-function AliasProposalRow({ item, onFeedback }: { item: AliasProposalItem; onFeedback: (msg: string) => void }) {
+/** «Scarta» and «Annulla» on a proposed synonym: nobody's private synonym changes. */
+function useAliasDecision(pair: Pair, onDone: () => void) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (decision: OperatorAliasProposalDecision["decision"]) =>
+      api("/operator/catalog/alias-proposals", {
+        method: "PUT",
+        body: { aliasNormalized: pair.aliasNormalized, ingredientId: pair.ingredient.id, decision } satisfies OperatorAliasProposalDecision,
+      }),
+    onSuccess: () => {
+      onDone();
+      void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalogQueue });
+    },
+  });
+}
+
+function RestoreAlias({ pair, onFeedback }: { pair: Pair; onFeedback: OnFeedback }) {
+  const restore = useAliasDecision(pair, () => onFeedback(`Scarto annullato per «${pair.aliasNormalized}».`));
+  return (
+    <>
+      <Button variant="secondary" disabled={restore.isPending} onClick={() => restore.mutate("restore")} aria-label={`Annulla lo scarto di «${pair.aliasNormalized}»`}>
+        {restore.isPending ? "Salvo…" : "Annulla"}
+      </Button>
+      {restore.isError ? (
+        <p className={f.error} role="alert">
+          {(restore.error as Error).message}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function DismissedAliasRow({ item, onFeedback }: { item: DismissedAliasItem; onFeedback: OnFeedback }) {
+  return (
+    <li className={styles.item}>
+      <div className={styles.itemHead}>
+        <p className={styles.itemTitle}>
+          «{item.aliasNormalized}» per {item.ingredient.name}
+        </p>
+        <div className={f.actions}>
+          <RestoreAlias pair={item} onFeedback={onFeedback} />
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function AliasProposalRow({ item, onFeedback }: { item: AliasProposalItem; onFeedback: OnFeedback }) {
   const qc = useQueryClient();
   const [kind, setKind] = useState<AliasKind>("sinonimo");
   const promote = useMutation({
@@ -369,6 +482,10 @@ function AliasProposalRow({ item, onFeedback }: { item: AliasProposalItem; onFee
       }
     },
   });
+
+  const dismiss = useAliasDecision(item, () => onFeedback(`Sinonimo «${item.aliasNormalized}» scartato per «${item.ingredient.name}».`, item));
+  const busy = promote.isPending || dismiss.isPending;
+  const error = (dismiss.error ?? promote.error) as Error | null;
 
   return (
     <li className={styles.item}>
@@ -390,21 +507,24 @@ function AliasProposalRow({ item, onFeedback }: { item: AliasProposalItem; onFee
             options={ALIAS_KIND_OPTIONS}
             className={styles.kindSelect}
           />
-          <Button variant="secondary" disabled={promote.isPending} onClick={() => promote.mutate()}>
+          <Button variant="secondary" disabled={busy} onClick={() => promote.mutate()}>
             {promote.isPending ? "Salvo…" : "Approva sinonimo"}
+          </Button>
+          <Button variant="secondary" disabled={busy} onClick={() => dismiss.mutate("dismiss")} aria-label={`Scarta «${item.aliasNormalized}»`}>
+            {dismiss.isPending ? "Salvo…" : "Scarta"}
           </Button>
         </div>
       </div>
-      {promote.isError ? (
+      {error ? (
         <p className={f.error} role="alert">
-          {(promote.error as Error).message}
+          {error.message}
         </p>
       ) : null}
     </li>
   );
 }
 
-function PendingIngredientRow({ item, onFeedback }: { item: PendingIngredientItem; onFeedback: (msg: string) => void }) {
+function PendingIngredientRow({ item, onFeedback }: { item: PendingIngredientItem; onFeedback: OnFeedback }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(item.name);
@@ -533,7 +653,7 @@ function PendingIngredientRow({ item, onFeedback }: { item: PendingIngredientIte
   );
 }
 
-function CorrectionRow({ item, onFeedback }: { item: CorrectionProposalItem; onFeedback: (msg: string) => void }) {
+function CorrectionRow({ item, onFeedback }: { item: CorrectionProposalItem; onFeedback: OnFeedback }) {
   const qc = useQueryClient();
   const decide = useMutation({
     mutationFn: (body: OperatorCorrectionDecision) => api(`/operator/catalog/corrections/${item.id}`, { method: "PUT", body }),
@@ -580,7 +700,7 @@ function CorrectionRow({ item, onFeedback }: { item: CorrectionProposalItem; onF
   );
 }
 
-function CuratedReviewRow({ item, onFeedback }: { item: CuratedReviewItem; onFeedback: (msg: string) => void }) {
+function CuratedReviewRow({ item, onFeedback }: { item: CuratedReviewItem; onFeedback: OnFeedback }) {
   const qc = useQueryClient();
   const settle = useMutation({
     mutationFn: (body: LineReviewDecision) => api(`/operator/catalog/curated-lines/${item.lineId}/review`, { method: "PUT", body }),

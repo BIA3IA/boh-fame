@@ -12,6 +12,7 @@ import type {
   IngredientSuggestResponse,
   Me,
   OperatorCatalogQueue,
+  OperatorQueueSection,
   PantryDetail,
   PantryOutlook,
   PantrySummary,
@@ -288,8 +289,11 @@ export const dietaryQuery = queryOptions({
 });
 
 /** Operator catalogue queue (docs/algoritmi/alimenti.md §3.4, §6.8, §10 step 9a). */
-export const operatorCatalogQueueQuery = queryOptions({
-  queryKey: queryKeys.operatorCatalogQueue,
-  queryFn: ({ signal }) => api<OperatorCatalogQueue>("/operator/catalog/queue", { signal }),
-  retry: (count, err) => !(err instanceof ApiError && (err.status === 401 || err.status === 403)) && count < 1,
-});
+export const operatorCatalogQueueQuery = (limits: Partial<Record<OperatorQueueSection, number>> = {}) => {
+  const params = new URLSearchParams(Object.entries(limits).map(([section, n]) => [section, String(n)]));
+  return queryOptions({
+    queryKey: [...queryKeys.operatorCatalogQueue, limits] as const,
+    queryFn: ({ signal }) => api<OperatorCatalogQueue>(`/operator/catalog/queue${params.size ? `?${params}` : ""}`, { signal }),
+    retry: (count, err) => !(err instanceof ApiError && (err.status === 401 || err.status === 403)) && count < 1,
+  });
+};

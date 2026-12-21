@@ -20,6 +20,7 @@ const emptyQueue = (): OperatorCatalogQueue => ({
   counts: { unrecognized: 0, aliasProposals: 0, pendingIngredients: 0, corrections: 0, curatedReviews: 0 },
   unrecognized: { total: 0, items: [] },
   aliasProposals: { total: 0, items: [] },
+  dismissedAliases: { total: 0, items: [] },
   pendingIngredients: { total: 0, items: [] },
   corrections: { total: 0, items: [] },
   curatedReviews: { total: 0, items: [] },
@@ -49,6 +50,7 @@ const fullQueue = (): OperatorCatalogQueue => ({
       },
     ],
   },
+  dismissedAliases: { total: 0, items: [] },
   pendingIngredients: {
     total: 1,
     items: [
@@ -188,6 +190,82 @@ describe("OperatorCatalogPage (step 9a)", () => {
       { method: "PUT", path: `/operator/catalog/curated-lines/${ID(50)}/review`, body: { ingredientId: ID(24) } },
     ]);
   });
+
+  it("dismisses a proposed synonym and undoes it from the message and from the dismissed list", async () => {
+    const user = userEvent.setup();
+    const sent: unknown[] = [];
+    const proposal = fullQueue().aliasProposals.items[0]!;
+    let dismissed = false;
+    stubApi({
+      "GET /me": () => json(meOf("operator")),
+      "GET /operator/catalog/queue": () =>
+        json({
+          ...emptyQueue(),
+          counts: { ...emptyQueue().counts, aliasProposals: dismissed ? 0 : 1 },
+          aliasProposals: dismissed ? { total: 0, items: [] } : { total: 1, items: [proposal] },
+          dismissedAliases: dismissed
+            ? { total: 1, items: [{ aliasNormalized: proposal.aliasNormalized, ingredient: proposal.ingredient, dismissedAt: "2026-12-21T12:00:00.000Z" }] }
+            : { total: 0, items: [] },
+        }),
+      "PUT /operator/catalog/alias-proposals": (init) => {
+        const body = JSON.parse(String(init?.body));
+        sent.push(body);
+        dismissed = body.decision === "dismiss";
+        return json({ aliasNormalized: proposal.aliasNormalized, ingredient: proposal.ingredient, dismissed });
+      },
+    });
+    renderUi(<OperatorCatalogPage />, { path: "/operatore/catalogo" });
+    const pair = { aliasNormalized: "parmiggiano", ingredientId: ID(20) };
+
+    await user.click(await screen.findByRole("button", { name: "Scarta «parmiggiano»" }));
+    expect(await screen.findByRole("heading", { name: "Sinonimi scartati" })).toBeInTheDocument();
+    expect(screen.queryByText("La coda è vuota")).not.toBeInTheDocument();
+    const notice = screen.getByRole("status");
+    expect(notice).toHaveTextContent("Sinonimo «parmiggiano» scartato per «parmigiano reggiano».");
+    await user.click(within(notice).getByRole("button", { name: /^Annulla/ }));
+    expect(await screen.findByText("Scarto annullato per «parmiggiano».")).toBeInTheDocument();
+
+    await user.click(await screen.findByRole("button", { name: "Scarta «parmiggiano»" }));
+    const list = (await screen.findByRole("heading", { name: "Sinonimi scartati" })).parentElement!;
+    await user.click(within(list).getByRole("button", { name: /^Annulla/ }));
+    expect(await screen.findByRole("button", { name: "Scarta «parmiggiano»" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Sinonimi scartati" })).not.toBeInTheDocument();
+    expect(sent).toEqual(["dismiss", "restore", "dismiss", "restore"].map((decision) => ({ ...pair, decision })));
+  });
+
+  it("«Mostra altri» shows every section's rows past the first 25", async () => {
+    const user = userEvent.setup();
+    const full = fullQueue();
+    const sections = ["unrecognized", "aliasProposals", "dismissedAliases", "pendingIngredients", "corrections", "curatedReviews"] as const;
+    const make = (n: number) => ({
+      unrecognized: { ...full.unrecognized.items[0]!, normalizedName: `nome ${n}`, examples: [] },
+      aliasProposals: { ...full.aliasProposals.items[0]!, aliasNormalized: `sinonimo ${n}` },
+      dismissedAliases: { aliasNormalized: `scartato ${n}`, ingredient: { id: ID(20), name: "parmigiano reggiano" }, dismissedAt: "2026-12-21T12:00:00.000Z" },
+      pendingIngredients: { ...full.pendingIngredients.items[0]!, id: ID(1000 + n) },
+      corrections: { ...full.corrections.items[0]!, id: ID(2000 + n) },
+      curatedReviews: { ...full.curatedReviews.items[0]!, lineId: ID(3000 + n) },
+    });
+    const rows = Array.from({ length: 30 }, (_, n) => make(n));
+    stubApi({
+      "GET /me": () => json(meOf("operator")),
+      "GET /operator/catalog/queue": (_init, url) => {
+        const params = new URL(url!, "http://localhost").searchParams;
+        const page = Object.fromEntries(sections.map((k) => [k, { total: 30, items: rows.map((r) => r[k]).slice(0, Number(params.get(k) ?? 25)) }]));
+        return json({ counts: { unrecognized: 30, aliasProposals: 30, pendingIngredients: 30, corrections: 30, curatedReviews: 30 }, ...page });
+      },
+    });
+    renderUi(<OperatorCatalogPage />, { path: "/operatore/catalogo" });
+    expect(await screen.findByText("nome 24")).toBeInTheDocument();
+    expect(screen.queryByText("nome 25")).not.toBeInTheDocument();
+    for (const what of ["nomi non riconosciuti", "sinonimi proposti", "sinonimi scartati", "alimenti in attesa", "correzioni", "righe curate"]) {
+      await user.click(await screen.findByRole("button", { name: `Mostra altri ${what}` }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: `Mostra altri ${what}` })).not.toBeInTheDocument());
+    }
+    expect(screen.getByText("nome 29")).toBeInTheDocument();
+    expect(screen.getByText(/«sinonimo 29»/)).toBeInTheDocument();
+    expect(screen.getByText(/«scartato 29»/)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Accetta" })).toHaveLength(30);
+  }, 20_000);
 
   it("shows an error alert when an operator action fails", async () => {
     const user = userEvent.setup();
