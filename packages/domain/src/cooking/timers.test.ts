@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatClock, remainingSeconds, stepDurations, stepTimers } from "./timers.ts";
+import { formatClock, minutesFromSteps, remainingSeconds, stepDurations, stepTimers } from "./timers.ts";
 
 describe("explicit durations in steps (spec §16.1)", () => {
   it("reads minutes, ranges, hours, half hours and words", () => {
@@ -81,5 +81,25 @@ describe("explicit durations in steps (spec §16.1)", () => {
     expect(remainingSeconds(end, Date.parse("2026-12-17T10:05:00.000Z"))).toBe(0);
     expect(formatClock(90)).toBe("1:30");
     expect(formatClock(3725)).toBe("1:02:05");
+  });
+});
+
+describe("minutesFromSteps: a proposal for the recipe form", () => {
+  it("sums cooking and resting waits apart", () => {
+    expect(
+      minutesFromSteps([
+        "Impastate per 10 minuti e lasciate riposare 1 ora.",
+        "Rosolate la cipolla per 5 minuti.",
+        "Infornate per 20 minuti e poi altri 10 minuti a 160 °C.",
+        "Mettete in frigorifero per 30 minuti.",
+      ]),
+    ).toEqual({ cookMinutes: 35, restMinutes: 90 });
+  });
+
+  it("says null, never zero, when the steps do not tell", () => {
+    expect(minutesFromSteps([])).toEqual({ cookMinutes: null, restMinutes: null });
+    expect(minutesFromSteps(["Tritate in 2 minuti.", "Cuocete finché è dorato."])).toEqual({ cookMinutes: null, restMinutes: null });
+    // A wait of unclear phase is left out rather than put in the wrong one.
+    expect(minutesFromSteps(["Attendete 5 minuti."])).toEqual({ cookMinutes: null, restMinutes: null });
   });
 });

@@ -1,3 +1,5 @@
+import { MAX_RECIPE_MINUTES } from "../duration.ts";
+
 /**
  * Durations written explicitly in a step ("per 25 minuti", "25-30 minuti", "10 min",
  * "2 ore e mezza", "un'ora"). Cook mode offers a timer only for those that are a wait
@@ -78,6 +80,13 @@ const WAIT = new RegExp(
 /** Hands-on actions, as an order or an infinitive; not gerunds, which go along with a wait. */
 const ACTION =
   /^(?:trit|frull|impast|lavor|mescol|mont|sbatt|mix|tagli|batt|pel|grattugi|amalgam|incorpor|spennell|stend|spalm|sbucci|massaggi|schiacci|setacci|frust|sminuzz|affett|spremet|spremer)\p{L}*?(?:ate|ete|ite|are|ere|ire)(?:l[aeio]|ne)?$/u;
+/** Which phase of the recipe a wait belongs to; the other words of WAIT («lasciate», «dopo») do not say. */
+const REST = /^(?:(?:ripos|lievit|raffredd|intiepid|rassod|rapprend|marin|macer|ammoll|frigo|congelator|rinven)\p{L}*|bagno|freezer)$/u;
+const NO_PHASE = /^(?:(?:lasci|attend|aspett|prosegu|vorr|occorr)\p{L}*|dopo)$/u;
+
+type Phase = "cook" | "rest" | null;
+const phaseOf = (word: string): Phase => (cueOf(word) !== "wait" || NO_PHASE.test(word) ? null : REST.test(word) ? "rest" : "cook");
+
 /** «negli ultimi 5 minuti», «ogni 10 minuti», «a 5 minuti dalla fine»: part of another wait, not one. */
 const NOT_A_WAIT_BEFORE = /(?:ultim[ie]|ogni)\s+(?:circa\s+)?$/;
 const NOT_A_WAIT_AFTER = /^\s*(?:dalla fine|prima della fine|prima del termine)/;
@@ -97,13 +106,31 @@ function words(segment: string): string[] {
  * one tap away in cook mode (spec §16.1: explicit durations or typed by the user).
  */
 export function stepTimers(text: string): StepDuration[] {
+  return findWaits(text).map(({ seconds, label }) => ({ seconds, label }));
+}
+
+/**
+ * Cooking and resting minutes as the steps say them: the waits of each phase, summed. Only
+ * a proposal for the recipe form (steps may overlap, and a wait whose phase is unclear is left
+ * out); null when the steps say nothing, never zero. Preparation is not a wait: no guess.
+ */
+export function minutesFromSteps(steps: readonly string[]): { cookMinutes: number | null; restMinutes: number | null } {
+  const waits = steps.flatMap(findWaits);
+  const sum = (phase: Phase) => {
+    const own = waits.filter((w) => w.phase === phase);
+    return own.length ? Math.min(MAX_RECIPE_MINUTES, own.reduce((m, w) => m + w.seconds / 60, 0)) : null;
+  };
+  return { cookMinutes: sum("cook"), restMinutes: sum("rest") };
+}
+
+function findWaits(text: string): Array<StepDuration & { phase: Phase }> {
   const t = text.toLowerCase().replace(/’/g, "'");
   // Sentence ends: «.», «!» or «?» before a capital letter or at the end, so «ca. 10 minuti»
   // stays one sentence.
   const stops = [...text.matchAll(/[.!?](?=\s+\p{Lu}|\s*$)/gu)].map((m) => m.index);
   const found = findDurations(text);
-  const out: StepDuration[] = [];
-  let sentenceCue: { end: number; cue: Cue } | null = null;
+  const out: Array<StepDuration & { phase: Phase }> = [];
+  let sentenceCue: { end: number; cue: Cue; phase: Phase } | null = null;
   found.forEach((d, i) => {
     const sentenceStart = Math.max(-1, ...stops.filter((s) => s < d.start)) + 1;
     const sentenceEnd = stops.find((s) => s >= d.end) ?? t.length;
@@ -113,11 +140,12 @@ export function stepTimers(text: string): StepDuration[] {
     const after = t.slice(d.end, Math.min(sentenceEnd, next && next.start > d.end ? next.start : sentenceEnd));
     if (NOT_A_WAIT_BEFORE.test(before) || NOT_A_WAIT_AFTER.test(after)) return;
     let cue = words(before).reverse().map(cueOf).find(Boolean) ?? words(after).map(cueOf).find(Boolean) ?? null;
+    let phase = words(before).reverse().map(phaseOf).find(Boolean) ?? words(after).map(phaseOf).find(Boolean) ?? null;
     // «Infornate per 20 minuti e poi altri 10 minuti»: a duration with no verb of its own
     // goes with the one before it in the same sentence.
-    if (cue === null && sentenceCue && sentenceCue.end > sentenceStart) cue = sentenceCue.cue;
-    sentenceCue = { end: d.end, cue };
-    if (cue === "wait") out.push({ seconds: d.seconds, label: d.label });
+    if (cue === null && sentenceCue && sentenceCue.end > sentenceStart) ({ cue, phase } = sentenceCue);
+    sentenceCue = { end: d.end, cue, phase };
+    if (cue === "wait") out.push({ seconds: d.seconds, label: d.label, phase });
   });
   return out;
 }
