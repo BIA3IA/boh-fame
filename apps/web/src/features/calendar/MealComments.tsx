@@ -330,9 +330,9 @@ function CommentForm({ mealId, list, onNotice, onSent }: { mealId: string; list:
           onChange={(e) => setText(e.target.value)}
         />
         <Counter length={text.length} />
-        {/* «A tavola» arrives with step 3: until then the needs go in one's own profile (docs/decisions.md). */}
+        {/* Dietary needs belong in the private table fields, never in the conversation. */}
         <p id={hintId} className={f.hint}>
-          Allergie e cibi che non mangi non scriverli qui: mettili nelle tue esigenze alimentari, dove restano privati.
+          Allergie e cibi che non mangi non scriverli qui: mettili in «A tavola», dove restano privati.
         </p>
       </div>
       <div className={styles.commentActions}>

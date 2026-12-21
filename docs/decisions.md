@@ -4231,7 +4231,7 @@ decidono i voti con le regole della spec §14.5.
 
 Il passo 4 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14: i commenti sui pasti del
 calendario di casa (§7, §13.4). Tabelle `meal_comments` e `meal_comment_reads` (migrazione
-`0024_meal-comments`, solo aggiunte), le rotte `GET`/`POST /meals/:id/comments`,
+`0025_meal-comments`, solo aggiunte), le rotte `GET`/`POST /meals/:id/comments`,
 `PUT /meals/:id/comments/read`, `PATCH`/`DELETE /meal-comments/:id` e
 `POST /meal-comments/:id/restore`, le righe del sistema quando un pasto si sposta, si scambia o
 cambia ricetta, i contatori «nuovi» (sul pasto, in cima al calendario di casa, nell'elenco delle
@@ -4240,11 +4240,10 @@ pulizia notturna. Lo scostamento dalla spec §3.2 è quello già scritto in «Il
 la casa e i commenti». I buchi che il documento lasciava, ognuno **deciso su delega della
 proprietaria, 20/12/2026, si può cambiare**; il documento è corretto nella stessa PR:
 
-- **La riga sulle esigenze alimentari** rimanda ad «A tavola», che arriva con il passo 3. Fino ad
-  allora dice «Allergie e cibi che non mangi non scriverli qui: mettili nelle tue esigenze
-  alimentari, dove restano privati» (§7.2).
-- **«A tavola tornano tutti»** nella riga dello spostamento: senza assenze (passo 3) non c'è niente da
-  azzerare, e `tableReset` resta falso (§7.4).
+- **La riga sulle esigenze alimentari** rimanda ad «A tavola», ora presente dopo il passo 3,
+  dove le esigenze restano private (§7.2).
+- **«A tavola tornano tutti»** nella riga dello spostamento: dopo l’integrazione del passo 3,
+  `tableReset` è vero quando cambia il giorno e le assenze si azzerano (§7.4).
 - **La riga «ha cambiato la ricetta»** si scrive solo se il pasto ha commenti, come quella dello
   spostamento; cambiare solo l'ordine dentro il posto non è uno spostamento (§7.4). Il titolo
   precedente segue la visibilità della casa: dopo la revoca della condivisione si usa quello
@@ -4280,3 +4279,87 @@ proprietaria, 20/12/2026, si può cambiare**; il documento è corretto nella ste
   `removedMealCommentBodiesDays`, A.7).
 - **Nei log** non c'è mai il testo di un commento: le rotte registrano solo id e codici, e un test lo
   controlla con `LOG_LEVEL=debug`.
+## Calendario, passo 3: a tavola, ospiti e «Non ci sono» (20/12/2026, issue #29)
+
+Il passo 3 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14: tabelle `meal_absences` e
+`meal_guests` (migrazione `0024_meal-table`, solo aggiunte), `PUT /meals/:id/table/:memberId` (`me` per
+sé), `POST /meals/:id/guests` e `DELETE /meals/:id/guests/:guestId`, le persone che seguono la tavola,
+l'avviso «Qualcuno a tavola non può mangiarla» con la regola delle due persone, la pulizia delle
+esigenze degli ospiti e, nella pagina, la sezione «A tavola» del pasto. Le regole pure stanno in
+`packages/domain/src/calendar/table.ts`. Gli scostamenti e i buchi del documento, ognuno **deciso su
+delega della proprietaria, 20/12/2026, si può cambiare**; il documento è corretto nella stessa PR:
+
+- **Una voce nuova senza numero segue la tavola; con un numero no.** A.1 diceva che il codice mette
+  `servings_follow_table` a vero per ogni voce di casa. Ma chi sceglie 5 persone a mano le ha
+  «cambiate a mano», e §3.3 dice che così si staccano. La pagina manda `servings: null` finché non si
+  tocca il numero, e lo dice: «Seguono chi è a tavola: se qualcuno dice «Non ci sono», scendono da
+  sole».
+- **Nessuno a tavola.** Se tutti dicono «Non ci sono» e non ci sono ospiti, le persone restano quelle
+  di prima, e il pasto dice «Nessuno a tavola: rimetti qualcuno o elimina il pasto». Il documento non
+  lo diceva; zero persone non si può (una ricetta ha sempre le sue persone, A.1), e una persona sola
+  inventerebbe un numero.
+- **L'avviso è un oggetto, non un valore solo.** Lo schizzo di A.5 aveva `someone_cannot_eat` o
+  `you_cannot_eat`, ma le cose possono essere vere insieme. Ora è `{ you, yourGuests, someone }`:
+  `you` è il dettaglio di chi legge («Non puoi mangiarla: contiene uova»), `yourGuests` i suoi ospiti
+  che non possono mangiarla, `someone` vale solo con almeno due persone a tavola di cui chi legge non
+  vede le esigenze. Conta solo «non si può mangiare», non «da controllare», e solo per una ricetta che
+  chi legge può aprire. L'avviso c'è anche sui pasti di casa in «Mie».
+- **Chi è a tavola ha l'id del membro**, per dire «Non c'è» agli altri: chiunque in casa può togliere
+  qualcuno (`condivisione.md` §7.1). «Non ci sono» per chi quel giorno non era in casa risponde 422;
+  per il membro di un'altra casa, su un pasto del personale o con un id malformato 404. Vale la
+  finestra dei giorni in cui si scrive (422 `DATE_OUT_OF_RANGE` fuori).
+- **«Non ci sono» e gli ospiti prendono il lock del calendario** come ogni scrittura (A.4), ma non
+  toccano la versione del pasto: due persone che dicono «C'è» e «Non c'è» insieme ricevono 200 tutte e
+  due, e vince l'ultima.
+- **Le persone si ricontano con una sola query**, la stessa regola di `splitTable` e
+  `followedServings` del dominio scritta in SQL, così entrare, uscire o cancellare l'account riconta
+  un calendario intero in una volta. Un test controlla che dopo ingressi, assenze, ospiti e
+  spostamenti le persone di ogni pasto che segue la tavola siano quelle lette in «A tavola».
+- **Entrare e uscire** prendono il lock della casa e poi quello del calendario; le scritture del
+  calendario non prendono mai quello della casa, così l'ordine non si incrocia. **Cancellare
+  l'account** riconta le case in cui si era, subito dopo; la pulizia notturna, dopo aver cancellato
+  gli account scaduti, riconta i calendari di casa con pasti aperti.
+- **Gli ospiti non si modificano**: si tolgono e si rimettono. Le esigenze sono quelle delle
+  Impostazioni (i quattordici allergeni e gli alimenti del catalogo, controllati come in `PUT
+  /me/dietary`), salvate con il loro nome per mostrarle a chi le ha scritte. Il settimo ospite risponde
+  409 `GUESTS_FULL` (un codice nuovo, come `SLOT_FULL`); aggiungere un ospite chiede l'`Idempotency-Key`.
+- **«Copia in…» non copia ospiti e assenze**: sono fatti di quel giorno, e la copia parte con tutti a
+  tavola. **Uno scambio tra due giorni** azzera le assenze come uno spostamento (§4.4); nello stesso
+  giorno no.
+- **La pulizia delle esigenze**: dal settimo giorno dopo il pasto (la data del pasto più 7, a Roma),
+  e subito quando chi le ha scritte ha cancellato l'account. Resta «Luca (ospite)», con
+  `needs_cleared_at`.
+- **In «Mie»** il pasto di casa accanto a un pasto proprio nello stesso posto porta «Hai anche un
+  pasto tuo» nella riga e, nel pannello, «Hai anche una cena tua lunedì: ci sei alla cena di casa?» con
+  «Non ci sono». Lì si cambia solo la propria presenza: il resto della tavola si cambia nel calendario
+  di casa.
+- **L'esportazione non cambia**: le proprie assenze e gli ospiti scritti non ci sono. Sono fatti di un
+  pasto di casa, e le esigenze degli ospiti sono di altre persone.
+
+Dopo la review a occhi freschi, sempre **deciso su delega della proprietaria, 20/12/2026, si può
+cambiare**:
+
+- **Un pasto passato segue la sua tavola.** §3.3 diceva che il numero si aggiorna «finché il pasto è
+  aperto». Ma nei 14 giorni indietro in cui si scrive si può dire «Non ci sono» alla cena di ieri o
+  aggiungere un ospite, e la pagina scriveva «Le persone seguono chi è a tavola» accanto a un numero
+  vecchio. Ora ogni scrittura sulla tavola di un pasto (assenza, ospite, spostamento, scambio, copia,
+  ripristino, «Segui chi è a tavola») riconta quel pasto qualunque sia la data; entrare, uscire e la
+  pulizia notturna toccano solo i pasti aperti, come prima.
+- **Chi esce perde i suoi «Non ci sono» dei giorni dopo l'uscita.** Rientrando si riusa la stessa
+  riga di membro, e un'assenza vecchia l'avrebbe tolta da una cena a cui non aveva detto di no.
+- **Le esigenze degli ospiti di un pasto eliminato** si cancellano quando «Annulla» non può più
+  riportarlo (la pulizia della notte, dopo i 10 minuti), non nel momento dell'eliminazione:
+  `condivisione.md` §7.3 diceva «subito», ma il ripristino deve ridare il pasto com'era.
+- **La pulizia notturna riconta sempre** i calendari di casa con pasti aperti che seguono la tavola,
+  non solo dopo aver cancellato account: rimedia anche a un riconteggio fallito dopo «Elimina i miei
+  dati», che avviene in una transazione separata.
+- **Lo spostamento in un altro giorno** dice «a tavola tornano tutti, controlla chi c'è» se c'erano
+  assenze e chiede degli ospiti («Luca e un ospite vengono anche giovedì?») con «Toglili» o «Togli
+  l'ospite» accanto, come §4.4.
+- **Nella riga** l'avviso dice «Un tuo ospite non può mangiarla» quando il problema è solo un ospite
+  scritto da chi legge. In «Mie», dopo «Non ci sono» il pasto esce dalla lista, e l'avviso dice dove
+  ritrovare «Ci sono»: nel calendario di casa.
+- **Non cambiato**: cancellare un account mentre qualcuno dice «Non ci sono» proprio per quel membro
+  può, in un caso rarissimo, finire in un deadlock che Postgres interrompe con un 500 (la cascata del
+  membro e il lock del pasto si incrociano). Si riprova e passa; non vale un lock in più su ogni
+  cancellazione.

@@ -67,6 +67,8 @@ export const ErrorCode = z.enum([
   "COMMENTS_FULL",
   /** 422: more than 7 days after the meal's day its comments are only read (§7.2). */
   "COMMENTS_CLOSED",
+  /** 409: the meal already has six guests at the table; it can change, so not a 422. */
+  "GUESTS_FULL",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

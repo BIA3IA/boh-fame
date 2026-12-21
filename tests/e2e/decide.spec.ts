@@ -262,6 +262,6 @@ test.describe("mobile viewport", () => {
     await expect(row).toBeChecked();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     await page.goto("/liste");
-    await expect(page.getByText("1 di")).toBeVisible();
+    await expect(page.getByText(/^1 di \d+ presi$/)).toBeVisible();
   });
 });

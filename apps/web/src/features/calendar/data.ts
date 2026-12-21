@@ -93,6 +93,24 @@ export const SLOT_IN_SENTENCE: Record<MealSlot, string> = {
   dessert: "per il dolce",
 };
 
+/** «una cena tua», «un pranzo tuo»: one's own meal in that place, in «Hai anche … giovedì» (§3.1). */
+export const SLOT_OF_YOURS: Record<MealSlot, string> = {
+  breakfast: "una colazione tua",
+  lunch: "un pranzo tuo",
+  snack: "una merenda tua",
+  dinner: "una cena tua",
+  dessert: "un dolce tuo",
+};
+
+/** «alla cena», «al pranzo»: in «ci sei alla cena di casa?». */
+export const SLOT_AT_HOUSE: Record<MealSlot, string> = {
+  breakfast: "alla colazione",
+  lunch: "al pranzo",
+  snack: "alla merenda",
+  dinner: "alla cena",
+  dessert: "al dolce",
+};
+
 const WEEKDAYS = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"];
 const WEEKDAYS_SHORT = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
 const MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
@@ -102,6 +120,8 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** «Lunedì 21» */
 export const dayTitle = (iso: string) => `${cap(WEEKDAYS[weekdayIndex(iso)]!)} ${parts(iso).day}`;
+/** «giovedì» */
+export const weekdayOf = (iso: string) => WEEKDAYS[weekdayIndex(iso)]!;
 /** «lunedì 21 dicembre» */
 export const dayLong = (iso: string) => `${WEEKDAYS[weekdayIndex(iso)]} ${parts(iso).day} ${MONTHS[parts(iso).month]}`;
 /** «lun» and «21», for the strip of days and the grid's header. */

@@ -1,6 +1,6 @@
 import type { CalendarDays, CalendarSummary, Meal, MealComment, MealCommentList } from "@boh/contracts";
 import { addDays, daysFrom, mondayOf, zonedDate } from "@boh/domain";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
@@ -53,6 +53,8 @@ const meal = (over: Partial<Meal> = {}): Meal => ({
   followTable: false,
   note: null,
   createdBy: { name: "Bianca", inHouse: true },
+  table: null,
+  warning: null,
   comments: { count: 2, unread: 2, open: true },
   readOnly: false,
   houseId: HOUSE,
@@ -100,7 +102,7 @@ function daysFor(calendar: CalendarSummary, url: string, meals: Meal[], unread: 
 
 type Handler = Parameters<typeof stubApi>[0][string];
 
-function render({ meals = [meal()], list, unread = { total: 2, first: { mealId: MEAL, date: today } }, handlers = {} }: { meals?: Meal[]; list: () => MealCommentList; unread?: CalendarDays["unreadComments"]; handlers?: Record<string, Handler> }) {
+function render({ meals = [meal()], list, unread = { total: 2, first: { mealId: MEAL, date: today } }, handlers = {}, week }: { meals?: Meal[]; list: () => MealCommentList; unread?: CalendarDays["unreadComments"]; handlers?: Record<string, Handler>; week?: string }) {
   const fetchMock = stubApi({
     "GET /meta": () => json(meta),
     "GET /me": () => json(me),
@@ -113,8 +115,8 @@ function render({ meals = [meal()], list, unread = { total: 2, first: { mealId: 
     [`PUT /meals/${MEAL}/comments/read`]: () => json({ ok: true }),
     ...handlers,
   });
-  renderRoutes(routes, `/calendario?casa=${HOUSE}`);
-  return fetchMock;
+  const { router } = renderRoutes(routes, `/calendario?casa=${HOUSE}${week ? `&settimana=${week}` : ""}`);
+  return Object.assign(fetchMock, { router });
 }
 
 const callsTo = (fetchMock: ReturnType<typeof stubApi>, method: string, path: string) =>
@@ -129,6 +131,23 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
+  it("reading comments clears the Casa badge before its cached summary expires", async () => {
+    let unread = 2;
+    const user = userEvent.setup();
+    const mock = render({
+      list: () => ({ items: [comment(C1)], count: 1, open: true, full: false }),
+      handlers: {
+        "GET /houses": () => json({ items: [{ ...house, newCalendarComments: unread }], maxHouses: 3 }),
+        [`PUT /meals/${MEAL}/comments/read`]: () => { unread = 0; return json({ ok: true }); },
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Vedi" }, LAZY));
+    await waitFor(() => expect(unread).toBe(0));
+    await act(() => mock.router.navigate("/casa"));
+    await screen.findByRole("list", { name: "Le tue case" }, LAZY);
+    expect(screen.queryByText("Commenti nuovi nel calendario")).toBeNull();
+  });
+
   it("shows the count and «2 nuovi» on the row and on top; «Vedi» opens the meal and marks them read", async () => {
     const user = userEvent.setup();
     const fetchMock = render({ list: () => ({ items: [comment(C1), comment(C2, { body: "E il pecorino" })], count: 2, open: true, full: false }) });
@@ -262,10 +281,10 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     const user = userEvent.setup();
     render({
       meals: [meal({ date: addDays(today, -8), comments: { count: 1, unread: 0, open: false } })],
+      week: addDays(today, -8),
       unread: { total: 0, first: null },
       list: () => ({ items: [comment(C1, { unread: false })], count: 1, open: false, full: false }),
     });
-    await user.click(await screen.findByRole("button", { name: "Settimana prima" }, LAZY));
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     const panel = await screen.findByRole("dialog");
     expect(await within(panel).findByText("Non si commenta più: il pasto è di più di una settimana fa.")).toBeInTheDocument();

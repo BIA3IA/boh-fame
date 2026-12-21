@@ -2,6 +2,8 @@ import { AuthProvider, type Me, PreferencesPatch, Preferences } from "@boh/contr
 import { schema as s } from "@boh/db";
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { zonedDate } from "@boh/domain";
+import { syncHouseTable } from "../calendar/table.ts";
 import { forgetAudioOf } from "../import/transcript.ts";
 import { transcriberFor } from "./transcripts.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
@@ -275,8 +277,16 @@ export const sessionRoutes = new Hono<AppEnv>()
     await forgetAudioOf(deps.db, transcriberFor(deps), session.principalId);
     // Cascades remove sessions, preferences, private resources and, for an account,
     // its identities: the account is gone and signing in again starts from zero (spec §23.7).
+    const houses = await deps.db
+      .select({ houseId: s.houseMembers.houseId })
+      .from(s.houseMembers)
+      .where(and(eq(s.houseMembers.principalId, session.principalId), eq(s.houseMembers.state, "active")));
     const deleted = await deps.db.delete(s.principals).where(eq(s.principals.id, session.principalId)).returning({ id: s.principals.id });
     if (deleted.length === 0) throw new AppError(404, "NOT_FOUND", "Non abbiamo trovato i tuoi dati.");
+    // Their member rows went with the account, «Non ci sono» included: the open meals of their
+    // houses that follow the table count one less (calendario.md §12). Each house on its own, after.
+    const today = zonedDate(deps.now?.() ?? new Date());
+    for (const { houseId } of houses) await deps.db.transaction((tx) => syncHouseTable(tx, houseId, today));
     clearSessionCookie(c);
     return c.body(null, 204);
   });

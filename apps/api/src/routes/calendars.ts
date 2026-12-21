@@ -6,19 +6,22 @@ import {
   CalendarSettings,
   MealCopy,
   MealCreate,
+  MealGuestCreate,
   MealSwap,
+  MealTablePut,
   MealUpdate,
   type CalendarDays,
   type CalendarSummary,
   type Meal,
   type MealSlot,
 } from "@boh/contracts";
-import { recipeVisibleInHouse, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
-import { commentsOpenOn, compareMeals, daysFrom, inWriteWindow, placeInSlot, readRangeProblem, slotHasRoom, tableSizeOn, unreadFloor, writeWindow, zonedDate } from "@boh/domain";
+import { loadEffectiveIngredients, recipeVisibleInHouse, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
+import { atTableOn, commentsOpenOn, compareMeals, daysFrom, inWriteWindow, placeInSlot, readRangeProblem, slotHasRoom, tableSizeOn, unreadFloor, writeWindow, zonedDate } from "@boh/domain";
 import { and, asc, between, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { commentCountSql, commentUnreadSql, noteMealChange } from "../calendar/comments.ts";
+import { loadTables, syncTableServings } from "../calendar/table.ts";
 import { activeHouseIds } from "../houses/access.ts";
 import { AppError, notFound, zodFieldErrors } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
@@ -29,9 +32,8 @@ import { requireAccount } from "../security/session.ts";
 /**
  * The calendar (docs/algoritmi/calendario.md). Step 1: the personal calendar; step 2: the
  * house calendars, which every active member reads and changes (condivisione.md §6.1), and
- * the house meals shown read-only in the personal one (§3.1); step 4: the comments' counters on
- * the meals and the lines of the system when a meal with comments moves or changes recipe (the
- * comments' own routes are in meal-comments.ts).
+ * the house meals shown read-only in the personal one (§3.1), table and guest needs (§6),
+ * comments and their counters (§7), and system lines on moving or replacing a meal.
  * Every query reaches a meal through its calendar and the access filter below, so an id
  * of someone else's calendar or meal, or of a house one left, answers 404 like one that
  * does not exist (§12). Every write locks the calendar row first, then checks (three per
@@ -150,8 +152,8 @@ function recipeServings(r: RecipeInfo): number {
 }
 
 /**
- * How many are at a house table that day (§6, A.1): who had joined by then and had not left
- * before. Absences and guests come with step 3.
+ * How many are at a house table that day by default (§6, A.1): who had joined by then and had
+ * not left before. A new meal has no absences and no guests yet.
  */
 async function tableMembers(db: Db, houseId: string) {
   const rows = await db
@@ -172,7 +174,8 @@ async function tableSize(db: Db, houseId: string, date: string): Promise<number>
 
 /**
  * The people of a new recipe meal without a number (§3.3): in a house who is at the table that
- * day; in the personal calendar, or a house day nobody was in yet, the recipe's own or 2.
+ * day (and from then on they follow it); in the personal calendar, or a house day nobody was in
+ * yet, the recipe's own or 2.
  */
 async function defaultServings(db: Db, calendar: CalendarRow, date: string, r: RecipeInfo): Promise<number> {
   if (calendar.houseId) {
@@ -193,6 +196,7 @@ const mealColumns = (principalId: string, today: string) => ({
   recipeVisibleId: s.recipes.id,
   recipeSlug: s.recipes.slug,
   currentTitle: s.recipeVersions.title,
+  currentVersionId: s.recipeVersions.id,
   yieldKind: s.recipeVersions.yieldKind,
   commentCount: commentCountSql(),
   commentUnread: commentUnreadSql(principalId, today),
@@ -207,6 +211,7 @@ type MealSelectRow = {
   recipeVisibleId: string | null;
   recipeSlug: string | null;
   currentTitle: string | null;
+  currentVersionId: string | null;
   yieldKind: string | null;
   commentCount: number;
   commentUnread: number;
@@ -216,8 +221,9 @@ type MealSelectRow = {
  * Meals as the reader sees them: a recipe meal follows the recipe's latest title while the
  * recipe is still there and allowed where the meal is (§3.3); otherwise it keeps the saved
  * title and says «non più disponibile» or, in a house, «non più condivisa». A house meal says
- * who put it, by the name they use in the house. `viewing`: the calendar on screen; meals of
- * other calendars in it (house meals in «Mie») are read-only.
+ * who put it, by the name they use in the house, and its table with the warning as this reader
+ * sees it (§6). `viewing`: the calendar on screen; meals of other calendars in it (house meals
+ * in «Mie») are read-only.
  */
 async function selectMeals(db: Db, principalId: string, where: SQL | undefined, viewing: string | null, today: string): Promise<Meal[]> {
   const rows = await db
@@ -229,8 +235,13 @@ async function selectMeals(db: Db, principalId: string, where: SQL | undefined, 
     .leftJoin(s.recipes, and(eq(s.recipes.id, s.meals.recipeId), recipeAllowedIn(principalId)))
     .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
     .where(and(where, calendarVisible(principalId), isNull(s.meals.deletedAt)));
+  const tables = await loadTables(
+    db,
+    principalId,
+    rows.map((r) => ({ id: r.meal.id, houseId: r.houseId, date: r.meal.date, recipeVersionId: r.meal.kind === "recipe" && r.recipeVisibleId !== null ? r.currentVersionId : null })),
+  );
   return rows
-    .map((r) => toMeal(r, viewing, today))
+    .map((r) => ({ ...toMeal(r, viewing, today), ...tables.get(r.meal.id) }))
     // In «Mie» a place shows one's own meals first, then the houses' (each in its own order):
     // positions of two calendars don't interleave.
     .sort(
@@ -267,6 +278,8 @@ function toMeal(r: MealSelectRow, viewing: string | null, today: string): Meal {
     createdBy: r.houseId ? { name: m.createdByPrincipalId ? r.authorName : null, inHouse: m.createdByPrincipalId !== null && r.authorState === "active" } : null,
     // Comments only exist on house meals (§7.1), in their calendar and in «Mie».
     comments: r.houseId ? { count: r.commentCount, unread: r.commentUnread, open: commentsOpenOn(m.date, today) } : null,
+    table: null,
+    warning: null,
     readOnly: viewing !== null && m.calendarId !== viewing,
     houseId: r.houseId,
     houseName: r.houseName,
@@ -296,12 +309,18 @@ function assertWritable(date: string, today: string) {
 }
 
 /**
- * In «Mie», the meals of my houses where I am at the table (§3.1): days from the one I joined
- * (in Rome) on, as for everyone who joins (§6). Absences arrive with step 3 and will hide the
- * meals I said «Non ci sono» to.
+ * In «Mie», the meals of my houses where I am at the table (§3.1, A.2): days from the one I
+ * joined (in Rome) on, as for everyone who joins (§6), without those I said «Non ci sono» to.
  */
 const atMyHouseTables = (principalId: string): SQL =>
-  sql`exists (select 1 from ${s.houseMembers} hm where hm.house_id = ${s.calendars.houseId} and hm.principal_id = ${principalId} and hm.state = 'active' and (hm.joined_at at time zone 'Europe/Rome')::date <= ${s.meals.date})`;
+  sql`exists (select 1 from ${s.houseMembers} hm where hm.house_id = ${s.calendars.houseId} and hm.principal_id = ${principalId} and hm.state = 'active' and (hm.joined_at at time zone 'Europe/Rome')::date <= ${s.meals.date} and not exists (select 1 from ${s.mealAbsences} a where a.meal_id = ${s.meals.id} and a.house_member_id = hm.id))`;
+
+const notInHouse = () => notFound();
+
+/** A new day for a meal empties «Non ci sono»: who is there is a fact of the day (§4.4). */
+async function resetAbsences(tx: Tx, mealIds: string[]) {
+  if (mealIds.length) await tx.delete(s.mealAbsences).where(inArray(s.mealAbsences.mealId, mealIds));
+}
 
 export async function loadDays(db: Db, principalId: string, calendar: CalendarRow, from: string, to: string, now: Date): Promise<CalendarDays> {
   const which = calendar.houseId ? eq(s.meals.calendarId, calendar.id) : or(eq(s.meals.calendarId, calendar.id), atMyHouseTables(principalId));
@@ -413,7 +432,9 @@ export const calendarRoutes = new Hono<AppEnv>()
         let values: typeof s.meals.$inferInsert;
         if (body.kind === "recipe") {
           const recipe = await visibleRecipe(tx, session.principalId, body.recipeId, calendar);
-          values = { ...base, kind: "recipe", recipeId: recipe.id, title: recipe.title, servings: body.servings ?? (await defaultServings(tx, calendar, body.date, recipe)) };
+          // In a house, no number means «follow who is at the table» (§3.3); a number is by hand.
+          const follow = calendar.houseId !== null && body.servings === null;
+          values = { ...base, kind: "recipe", recipeId: recipe.id, title: recipe.title, servings: body.servings ?? (await defaultServings(tx, calendar, body.date, recipe)), servingsFollowTable: follow };
         } else {
           values = { ...base, kind: "free", title: body.text };
         }
@@ -436,9 +457,8 @@ export const calendarRoutes = new Hono<AppEnv>()
       if (body.recipeId !== undefined && meal.kind !== "recipe") throw invalid("recipeId", "Questo pasto non è una ricetta.");
       if (body.servings !== undefined && meal.kind === "free") throw invalid("servings", "Una voce libera non ha persone.");
       if (body.text !== undefined && meal.kind !== "free") throw invalid("text", "Solo una voce libera ha un testo.");
-      if (body.followTable !== undefined) {
-        throw invalid("followTable", calendar.houseId === null ? "Nel calendario personale le persone si scelgono a mano." : "Le persone che seguono chi è a tavola arrivano con «A tavola»: per ora si scelgono a mano.");
-      }
+      if (body.followTable === true && calendar.houseId === null) throw invalid("followTable", "Nel calendario personale le persone si scelgono a mano.");
+      if (body.followTable !== undefined && meal.kind === "free") throw invalid("followTable", "Una voce libera non ha persone.");
       assertWritable(meal.date, today);
 
       const date = body.date ?? meal.date;
@@ -472,14 +492,17 @@ export const calendarRoutes = new Hono<AppEnv>()
       }
       // «Giulia ha spostato il pasto da giovedì 24 a venerdì 25» (§7.4): a new place, not a new order.
       if (moved) await noteMealChange(tx, calendar.houseId, id, session.principalId, { kind: "moved", from: { date: meal.date, slot: meal.slot }, to: { date, slot } });
-      if (body.servings !== undefined) values.servings = body.servings;
+      // People by hand detach them from the table; «Segui chi è a tavola» attaches them again (§3.3).
+      if (body.servings !== undefined) Object.assign(values, { servings: body.servings, servingsFollowTable: false });
       if (body.followTable !== undefined) values.servingsFollowTable = body.followTable;
+      if (date !== meal.date) await resetAbsences(tx, [id]);
       if (body.text !== undefined) values.title = body.text;
       if (body.note !== undefined) values.note = body.note;
       await tx
         .update(s.meals)
         .set({ ...values, updatedByPrincipalId: session.principalId, version: sql`${s.meals.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.meals.id, id));
+      if (calendar.houseId) await syncTableServings(tx, { mealIds: [id] });
     });
     return c.json(await loadMeal(db, session.principalId, id));
   })
@@ -507,6 +530,8 @@ export const calendarRoutes = new Hono<AppEnv>()
         await noteMealChange(tx, a.calendar.houseId, a.meal.id, session.principalId, { kind: "moved", from: from(a.meal), to: from(other) });
         await noteMealChange(tx, a.calendar.houseId, other.id, session.principalId, { kind: "moved", from: from(other), to: from(a.meal) });
       }
+      if (a.meal.date !== other.date) await resetAbsences(tx, [a.meal.id, other.id]);
+      if (a.calendar.houseId) await syncTableServings(tx, { mealIds: [a.meal.id, other.id] });
     });
     return c.json({ first: await loadMeal(db, session.principalId, body.first.id), second: await loadMeal(db, session.principalId, body.second.id) });
   })
@@ -551,6 +576,8 @@ export const calendarRoutes = new Hono<AppEnv>()
             updatedByPrincipalId: session.principalId,
           })
           .returning({ id: s.meals.id });
+        // A copy is a new meal: everyone at the table, no guests (a guest is a fact of that day).
+        if (calendar.houseId) await syncTableServings(tx, { mealIds: [row!.id] });
         return row!.id;
       });
       return { status: 201 as const, body: await loadMeal(db, session.principalId, copyId) };
@@ -602,6 +629,103 @@ export const calendarRoutes = new Hono<AppEnv>()
         .update(s.meals)
         .set({ deletedAt: null, deletedByPrincipalId: null, position: ids.length, updatedByPrincipalId: session.principalId, version: sql`${s.meals.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.meals.id, id));
+      // The table may have changed while it was deleted (someone joined, left).
+      if (calendar.houseId) await syncTableServings(tx, { mealIds: [id] });
     });
     return c.json(await loadMeal(db, session.principalId, id));
+  })
+  /**
+   * «Non ci sono» and «Ci sono» (§6): for oneself (`me`) or for anyone in the house, since anyone
+   * can take someone off the table (condivisione.md §7.1). A value, not a toggle: sending it
+   * twice changes nothing, and between two people the last one wins. It never touches the
+   * meal's version, so it never makes someone's edit conflict (§10); it takes the calendar's
+   * lock like every write, and the people of the meal follow if they follow the table.
+   * Only house meals have a table: a personal one answers 404, like a member of another house.
+   */
+  .put("/meals/:id/table/:memberId", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const memberParam = c.req.param("memberId") === "me" ? "me" : uuidParam(c, "memberId");
+    const body = await jsonBody(c, MealTablePut);
+    const { db } = c.get("deps");
+    const today = zonedDate(nowOf(c));
+    await db.transaction(async (tx) => {
+      const { meal, calendar } = await lockMeal(tx, session.principalId, id);
+      if (!calendar.houseId) throw notInHouse();
+      const [member] = await tx
+        .select()
+        .from(s.houseMembers)
+        .where(
+          and(
+            eq(s.houseMembers.houseId, calendar.houseId),
+            memberParam === "me" ? and(eq(s.houseMembers.principalId, session.principalId), eq(s.houseMembers.state, "active")) : eq(s.houseMembers.id, memberParam),
+          ),
+        );
+      if (!member) throw notFound();
+      assertWritable(meal.date, today);
+      const end = member.state === "left" ? member.leftAt : member.state === "removed" ? member.removedAt : null;
+      if (!atTableOn({ joinedOn: zonedDate(member.joinedAt), leftOn: end ? zonedDate(end) : null }, meal.date)) {
+        throw invalid("memberId", `${member.displayName} non era in casa quel giorno.`);
+      }
+      if (body.present) {
+        await tx.delete(s.mealAbsences).where(and(eq(s.mealAbsences.mealId, id), eq(s.mealAbsences.houseMemberId, member.id)));
+      } else {
+        await tx.insert(s.mealAbsences).values({ mealId: id, houseMemberId: member.id, setByPrincipalId: session.principalId }).onConflictDoNothing();
+      }
+      await syncTableServings(tx, { mealIds: [id] });
+    });
+    return c.json(await loadMeal(db, session.principalId, id));
+  })
+  /**
+   * A guest at the table of a house meal (condivisione.md §7.3): an optional name and needs from
+   * the list of #24, which only who writes them sees. At most 6 per meal: a full table is a state
+   * that can change, 409 `GUESTS_FULL`. The people follow if they follow the table.
+   */
+  .post("/meals/:id/guests", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, MealGuestCreate);
+    const { db } = c.get("deps");
+    const today = zonedDate(nowOf(c));
+    const result = await withIdempotency(c, session.principalId, `meals.guests.create:${id}`, body, async () => {
+      // Someone else's private ingredient is as unknown as a missing one; a merged one is stored as its target.
+      const ids = [...new Set(body.avoidedIngredientIds)];
+      const found = await loadEffectiveIngredients(db, ids, session.principalId);
+      if (found.size !== ids.length) throw invalid("avoidedIngredientIds", "Un ingrediente scelto non esiste.");
+      const avoided = [...new Map(ids.map((x) => [found.get(x)!.id, { id: found.get(x)!.id, name: found.get(x)!.canonicalName }])).values()];
+      const allergens = [...new Set(body.allergens)];
+      await db.transaction(async (tx) => {
+        const { meal, calendar } = await lockMeal(tx, session.principalId, id);
+        if (!calendar.houseId) throw notInHouse();
+        assertWritable(meal.date, today);
+        const [{ n } = { n: 0 }] = await tx.select({ n: sql<number>`count(*)::int` }).from(s.mealGuests).where(eq(s.mealGuests.mealId, id));
+        if (n >= CALENDAR_LIMITS.guestsPerMeal) throw new AppError(409, "GUESTS_FULL", `A questo pasto ci sono già ${CALENDAR_LIMITS.guestsPerMeal} ospiti.`);
+        await tx.insert(s.mealGuests).values({
+          mealId: id,
+          name: body.name,
+          needs: allergens.length || avoided.length ? { allergens, avoidedIngredients: avoided } : null,
+          writtenByPrincipalId: session.principalId,
+        });
+        await syncTableServings(tx, { mealIds: [id] });
+      });
+      return { status: 201 as const, body: await loadMeal(db, session.principalId, id) };
+    });
+    return c.json(result.body, result.status);
+  })
+  /** «Togli» a guest: their needs go with them at once (condivisione.md §7.3). */
+  .delete("/meals/:id/guests/:guestId", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const guestId = uuidParam(c, "guestId");
+    const { db } = c.get("deps");
+    const today = zonedDate(nowOf(c));
+    await db.transaction(async (tx) => {
+      const { meal, calendar } = await lockMeal(tx, session.principalId, id);
+      if (!calendar.houseId) throw notInHouse();
+      const gone = await tx.delete(s.mealGuests).where(and(eq(s.mealGuests.id, guestId), eq(s.mealGuests.mealId, id))).returning({ id: s.mealGuests.id });
+      if (gone.length === 0) throw notFound();
+      assertWritable(meal.date, today);
+      await syncTableServings(tx, { mealIds: [id] });
+    });
+    return c.body(null, 204);
   });

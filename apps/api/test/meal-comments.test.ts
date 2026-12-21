@@ -215,14 +215,16 @@ describe("when the meal changes (§7.4)", () => {
 
     const m = await meal(w.bianca, w.cal.id, day(3));
     await write(w.bianca, m.id, "Io quel giorno torno tardi");
+    expect((await w.giulia.req("PUT", `/meals/${m.id}/table/me`, { present: false })).status).toBe(200);
     const moved = await w.giulia.req("PATCH", `/meals/${m.id}`, { expectedVersion: m.version, date: day(4), slot: "lunch" });
     expect(moved.status).toBe(200);
+    expect((moved.json as Meal).table?.absent).toEqual([]);
     const line = (await comments(w.bianca, m.id)).items.at(-1)!;
     expect(line).toMatchObject({
       kind: "moved",
       author: { name: "Giulia", inHouse: true },
       body: null,
-      moved: { from: { date: day(3), slot: "dinner" }, to: { date: day(4), slot: "lunch" }, tableReset: false },
+      moved: { from: { date: day(3), slot: "dinner" }, to: { date: day(4), slot: "lunch" }, tableReset: true },
       unread: true,
     });
     // Only the order inside the place: no line.
