@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { syntheticVideo } from "../../apps/api/test/fake-media.ts";
 import { signIn } from "./account.ts";
+import { rowFields, rowWith } from "./recipe-form.ts";
 
 // «La ricetta è detta nel video?» (docs/algoritmi/import.md §7): a TikTok link
 // whose caption has no recipe, then the video "saved from the phone". The file
@@ -23,7 +24,7 @@ test("TikTok link → the saved video is heard → its words fill the empty fiel
   await expect(review).toBeVisible({ timeout: 15_000 });
   await review.click();
   await expect(page.getByRole("link", { name: "Guarda il video originale" })).toHaveAttribute("href", VIDEO);
-  await expect(page.getByLabel("Ingredienti, uno per riga")).toHaveValue("");
+  await expect(rowFields(page, "Ingredienti")).toHaveValue("");
 
   await expect(page.getByRole("heading", { name: "La ricetta è detta nel video?" })).toBeVisible();
   const chooser = page.waitForEvent("filechooser");
@@ -36,10 +37,9 @@ test("TikTok link → the saved video is heard → its words fill the empty fiel
   await page.getByRole("button", { name: "Sì, usa le parole del video" }).click();
 
   await expect(page.getByRole("heading", { name: "Parole del video usate" })).toBeVisible();
-  const ingredients = page.getByLabel("Ingredienti, uno per riga");
-  await expect(ingredients).toHaveValue(/160 g di spaghetti/);
-  await expect(ingredients).toHaveValue(/30 g di burro/);
-  await expect(page.getByLabel("Procedimento, un passaggio per riga")).toHaveValue(/Cuocete gli spaghetti in acqua salata/);
+  await expect(rowWith(page, "Ingredienti", "160 g di spaghetti")).toBeVisible();
+  await expect(rowWith(page, "Ingredienti", "30 g di burro")).toBeVisible();
+  await expect(rowWith(page, "Procedimento", "Cuocete gli spaghetti in acqua salata")).toBeVisible();
 
   // The caption gave no title: a name of its own, so runs never share one (decide.spec.ts compares titles).
   await page.getByLabel("Titolo").fill(`Pasta al limone E2E ${RUN}`);
