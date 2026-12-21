@@ -13,14 +13,14 @@ import { exportCalendar } from "./calendars.ts";
 import { exportComments } from "./meal-comments.ts";
 import { loadDetail } from "./recipes.ts";
 import { loadDietaryProfile } from "../dietary/service.ts";
-import { releaseLists } from "../lists/release.ts";
 import { listSummaries, loadList } from "../lists/service.ts";
+import { erasePrincipals } from "../principals.ts";
 import { loadContexts, toSalesContext } from "../pricing/visibility.ts";
 import { z } from "zod";
 import { AppError, versionConflict } from "../http/errors.ts";
 import type { AppEnv, Deps, SessionPrincipal } from "../http/env.ts";
 import { jsonBody } from "../http/validate.ts";
-import { clearSessionCookie, createGuestSession, requireSession, revokeAllSessions } from "../security/session.ts";
+import { clearSessionCookie, createGuestSession, requireSession } from "../security/session.ts";
 
 async function loadPreferences(deps: Deps, principalId: string): Promise<Preferences> {
   const [row] = await deps.db.select().from(s.preferences).where(eq(s.preferences.principalId, principalId));
@@ -274,20 +274,17 @@ export const sessionRoutes = new Hono<AppEnv>()
     const session = requireSession(c);
     await jsonBody(c, z.object({ confirm: z.literal(true) }));
     const deps = c.get("deps");
-    await revokeAllSessions(deps, session.principalId);
     // Audio still waiting at the transcriber goes first (its 2-hour sweep is the backstop).
     await forgetAudioOf(deps.db, transcriberFor(deps), session.principalId);
     // Cascades remove sessions, preferences, private resources and, for an account,
     // its identities: the account is gone and signing in again starts from zero (spec §23.7).
+    // In one transaction with the sessions: if it fails they are still signed in, and can try again.
     const houses = await deps.db
       .select({ houseId: s.houseMembers.houseId })
       .from(s.houseMembers)
       .where(and(eq(s.houseMembers.principalId, session.principalId), eq(s.houseMembers.state, "active")));
-    const deleted = await deps.db.transaction(async (tx) => {
-      await releaseLists(tx, [session.principalId]);
-      return tx.delete(s.principals).where(eq(s.principals.id, session.principalId)).returning({ id: s.principals.id });
-    });
-    if (deleted.length === 0) throw new AppError(404, "NOT_FOUND", "Non abbiamo trovato i tuoi dati.");
+    const deleted = await deps.db.transaction((tx) => erasePrincipals(tx, [session.principalId]));
+    if (deleted === 0) throw new AppError(404, "NOT_FOUND", "Non abbiamo trovato i tuoi dati.");
     // Their member rows went with the account, «Non ci sono» included: the open meals of their
     // houses that follow the table count one less (calendario.md §12). Each house on its own, after.
     const today = zonedDate(deps.now?.() ?? new Date());
