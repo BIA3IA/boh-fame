@@ -3666,6 +3666,8 @@ tutte *decise su delega della proprietaria, 20/12/2026, si può cambiare*:
   scattare la CSP con uno stile inline (`style-src 'self'`): non è del lettore. Era lo stile che
   react-aria aggiunge da solo per i suoi pulsanti: ora `index.html` ha già un elemento con quel
   nome, la regola sta in `base.css` e la CSP resta com'era.
+  Su iPhone e iPad la CSP ne rifiuta ancora un altro, senza nome, che react-aria aggiunge mentre un
+  menu o una finestra ferma lo scorrimento (`usePreventScroll`).
 - **La compressione del `.wasm` in produzione** resta da verificare (§B): l'app non comprime, e se
   nginx su Drago Nero non comprime `application/wasm` la prima apertura scarica 959 kB invece di
   ~419 kB. È una modifica di Drago Nero, della proprietaria.
