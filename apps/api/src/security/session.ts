@@ -131,8 +131,10 @@ export function accountRequired(session: SessionPrincipal | null): AppError {
   );
 }
 
-const hasAccount = (session: SessionPrincipal | null): session is SessionPrincipal =>
-  session !== null && (session.kind === "account" || session.kind === "operator");
+export const ACCOUNT_KINDS = ["account", "operator"] as const;
+
+export const hasAccount = <T extends { kind: SessionPrincipal["kind"] }>(session: T | null): session is T =>
+  session !== null && (ACCOUNT_KINDS as readonly string[]).includes(session.kind);
 
 export function requireAccount(c: Context<AppEnv>): SessionPrincipal {
   const session = c.get("session");

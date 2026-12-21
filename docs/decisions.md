@@ -4471,8 +4471,9 @@ proprietaria, 21/12/2026, si possono cambiare**:
   operatore; in Impostazioni il link «Coda del catalogo» compare solo all'operatrice.
 - **Privacy nella coda (§3.4).** I «Nomi non riconosciuti» elencano solo i nomi normalizzati che
   compaiono in almeno una ricetta pubblica pronta (`public` o `public_curated`), così nessun testo
-  presente solo in una ricetta privata altrui esce mai nella coda; il conteggio totale resta
-  aggregato sulle revisioni attuali e gli esempi (fino a 3, titolo e riga originale) vengono
+  presente solo in una ricetta privata altrui esce mai nella coda; il conteggio totale comprende
+  solo le revisioni attuali delle ricette pubbliche pronte e gli esempi (fino a 3, titolo e riga
+  originale) vengono
   **esclusivamente** dalle ricette pubbliche pronte. I nomi già coperti da un sinonimo pubblico
   approvato escono subito dalla coda appena l'operatrice aggiunge il sinonimo, senza aspettare il
   giro notturno del job di rilettura. «Alimenti in attesa» e «Correzioni» non espongono mai
@@ -4540,3 +4541,29 @@ scelte sono **deciso su delega della proprietaria, 21/12/2026, si può cambiare*
   (`RecipeArt` come segnaposto quando la foto non c'è o la ricetta non è più leggibile). Nessuna
   foto generata presentata come vera, nessuna copia nuova in locale e nessuna nuova fonte in
   `docs/sources.md`.
+
+
+## Catalogo, revisione del passo 9a (21/12/2026)
+
+**deciso su delega della proprietaria, 21/12/2026, si può cambiare**.
+Le correzioni personali restano limitate all'identità usata nei calcoli di preventivi e liste
+e nelle valutazioni economiche/dispensa della ricerca (`loadEngineLines`, `evaluateBatch`).
+Non modificano il dettaglio della ricetta, i controlli dietetici (allergeni, dieta e cibi evitati),
+né le caratteristiche usate per classificare e ordinare i consigli. Quando i consigli usano
+la valutazione economica condivisa, quella valutazione può già riflettere la correzione;
+la compatibilità alimentare resta quella della riga pubblica. Il rifiuto della proposta da
+parte dell'operatrice non cancella la scelta personale; cancellarla col DELETE dedicato sì.
+Solo l'accettazione dell'operatrice aggiorna la riga pubblica per tutti. Questa è una limitazione
+esplicita del passo 9a: correggere i conti non certifica la compatibilità alimentare della ricetta.
+
+La coda conta esclusivamente righe di ricette pubbliche pronte, anche quando lo stesso nome
+compare in ricette private o non pronte. Nomi canonici, plurali e sinonimi pubblici approvati
+non possono essere introdotti dall'operatrice se collidono con un altro alimento pubblico:
+409 con `details.existingIngredient`. Le scritture sono serializzate per evitare collisioni
+tra richieste concorrenti. Un sinonimo pubblico non approvato non sopprime una proposta privata.
+Il rifiuto di un alimento pending senza proprietario ancora referenziato restituisce 409 e
+mantiene la riga e il registro invariati, anziché fallire con un errore interno di FK.
+
+Resta da implementare una decisione persistente per scartare i sinonimi proposti: non si
+cancellano i sinonimi privati delle persone per nasconderli dalla coda. Il rifiuto delle
+correzioni e il mantenimento privato degli alimenti proposti sono già disponibili.

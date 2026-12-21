@@ -91,7 +91,7 @@ async function loadUnrecognized(db: Database, limit: number): Promise<{ total: n
       .from(s.recipeIngredients)
       .innerJoin(s.recipes, eq(s.recipes.currentVersionId, s.recipeIngredients.recipeVersionId))
       .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
-      .where(and(isNull(s.recipeIngredients.ingredientId), eq(s.recipeIngredients.resolutionStatus, "unresolved")))
+      .where(and(isPublic, isNull(s.recipeIngredients.ingredientId), eq(s.recipeIngredients.resolutionStatus, "unresolved")))
       .orderBy(asc(s.recipes.id), asc(s.recipeIngredients.position)),
   ]);
 
@@ -144,7 +144,7 @@ async function loadAliasProposals(db: Database, limit: number): Promise<{ total:
     db
       .select({ alias: s.ingredientAliases.aliasNormalized, ingredientId: s.ingredientAliases.ingredientId })
       .from(s.ingredientAliases)
-      .where(isNull(s.ingredientAliases.ownerPrincipalId)),
+      .where(and(isNull(s.ingredientAliases.ownerPrincipalId), eq(s.ingredientAliases.status, "approved"))),
     db
       .select({
         aliasNormalized: s.ingredientAliases.aliasNormalized,
@@ -352,6 +352,27 @@ async function wouldCycleParent(tx: Tx, ingredientId: string, parentId: string):
   return false;
 }
 
+/** Serialize public vocabulary writes, including concurrent approvals and alias additions. */
+async function lockVocabulary(tx: Tx) {
+  await tx.execute(sql`select pg_advisory_xact_lock(913809)`);
+}
+
+async function checkPublicNames(tx: Tx, names: string[], excludeId: string, code: "ALIAS_EXISTS" | "INGREDIENT_EXISTS") {
+  const keys = new Set(names.map(matchKey).filter(Boolean));
+  const publicIngredients = await tx.select().from(s.ingredients)
+    .where(and(isNull(s.ingredients.ownerPrincipalId), eq(s.ingredients.status, "approved")));
+  const aliases = await tx.select().from(s.ingredientAliases)
+    .where(and(isNull(s.ingredientAliases.ownerPrincipalId), eq(s.ingredientAliases.status, "approved")));
+  const effective = await loadEffectiveIngredients(tx, aliases.map((a) => a.ingredientId), null);
+  const existing = publicIngredients.find((i) => i.id !== excludeId &&
+    [i.canonicalName, i.pluralName].some((n) => n && keys.has(matchKey(n)))) ??
+    aliases.filter((a) => keys.has(matchKey(a.aliasNormalized)))
+      .map((a) => effective.get(a.ingredientId)).find((i) => i && i.id !== excludeId);
+  if (existing) throw new AppError(409, code, "Questo nome è già usato nel catalogo pubblico.", {
+    details: { existingIngredient: { id: existing.id, name: existing.canonicalName } },
+  });
+}
+
 export const operatorCatalogRoutes = new Hono<AppEnv>()
   .get("/operator/catalog/queue", async (c) => {
     requireOperator(c);
@@ -394,6 +415,7 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
     }
     const { db } = c.get("deps");
     const created = await db.transaction(async (tx) => {
+      await lockVocabulary(tx);
       const eff = await loadEffectiveIngredients(tx, [body.ingredientId], null);
       const target = eff.get(body.ingredientId);
       if (!target) {
@@ -401,6 +423,7 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
           fieldErrors: { ingredientId: ["Ingrediente non trovato nel catalogo pubblico."] },
         });
       }
+      await checkPublicNames(tx, [aliasNormalized], target.id, "ALIAS_EXISTS");
       const [existing] = await tx
         .select()
         .from(s.ingredientAliases)
@@ -413,7 +436,7 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
         )
         .for("update");
       if (existing && existing.status === "approved") {
-        throw new AppError(409, "ALIAS_EXISTS", "Questo sinonimo pubblico esiste già per questo ingrediente.");
+        throw new AppError(409, "ALIAS_EXISTS", "Questo sinonimo pubblico esiste già per questo ingrediente.", { details: { existingIngredient: { id: target.id, name: target.canonicalName } } });
       }
       const row = existing
         ? (
@@ -475,6 +498,7 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
     const deps = c.get("deps");
     const at = now(deps);
     const result = await deps.db.transaction(async (tx) => {
+      await lockVocabulary(tx);
       const [row] = await tx.select().from(s.ingredients).where(eq(s.ingredients.id, id)).for("update");
       if (!row) throw notFound();
       if (row.status !== "pending") {
@@ -487,6 +511,7 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
         });
       }
       const pluralName = body.pluralName !== undefined ? body.pluralName : row.pluralName;
+      await checkPublicNames(tx, [canonicalName, ...(pluralName ? [pluralName] : [])], row.id, "INGREDIENT_EXISTS");
       const baseDimension = body.baseDimension !== undefined ? body.baseDimension : row.baseDimension;
       const department = body.department !== undefined ? body.department : row.department;
       const requestedParentId = body.parentId !== undefined ? body.parentId : row.parentId;
@@ -561,7 +586,10 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
               source: "operatore" as const,
             })),
           )
-          .onConflictDoNothing();
+          .onConflictDoUpdate({
+            target: [s.ingredientAliases.aliasNormalized, s.ingredientAliases.ingredientId, s.ingredientAliases.ownerPrincipalId],
+            set: { status: "approved", kind: sql`excluded.kind`, source: "operatore" },
+          });
       }
 
       await tx.insert(s.auditEvents).values({
@@ -663,6 +691,12 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
         },
       });
       return { id: row.id, outcome: "deleted" as const };
+    }).catch((error: unknown) => {
+      const cause = error as { code?: string; cause?: { code?: string } };
+      if (cause.code === "23503" || cause.cause?.code === "23503") {
+        throw new AppError(409, "VERSION_CONFLICT", "Questo alimento è ancora usato: rimuovi i riferimenti prima di rifiutarlo.");
+      }
+      throw error;
     });
     return c.json(result);
   })

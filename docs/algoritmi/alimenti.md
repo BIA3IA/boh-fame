@@ -192,8 +192,15 @@ noi (§11).
   **solo per sé** (nei suoi costi e nelle sue liste), salvata a parte, senza toccare la ricetta.
   Diventa anche una **proposta** nella coda dell'operatrice. La mappatura pubblica non cambia mai
   da sola (spec §9.6). Decisione 13.
+  **Ambito del passo 9a**: identità nei calcoli di preventivi/liste e valutazioni economiche
+  e dispensa della ricerca. Dettaglio, controlli dietetici (allergeni, dieta, cibi evitati) e
+  caratteristiche per classificare/ordinare i consigli leggono ancora la riga pubblica.
+  Le valutazioni economiche condivise dai consigli possono invece riflettere la correzione.
+  Correggere i conti non certifica la compatibilità alimentare. Il rifiuto dell'operatrice
+  lascia attiva la scelta personale; il DELETE la rimuove; l'accettazione aggiorna la riga per
+  tutti. **deciso su delega della proprietaria, 21/12/2026, si può cambiare**.
 - **La coda «Nomi non riconosciuti»**, per l'operatrice: i nomi delle righe non riconosciute,
-  raggruppati e contati. Gli esempi mostrati vengono **solo dalle ricette pubbliche**. È una
+  raggruppati e contati **solo sulle ricette pubbliche pronte**. Anche gli esempi vengono solo da queste ricette. È una
   query, non una tabella nuova.
 - **La promozione dei sinonimi**: quando due persone diverse scelgono in privato lo stesso
   sinonimo per lo stesso alimento, il sinonimo compare nella coda come proposta pubblica. Non

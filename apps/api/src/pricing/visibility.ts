@@ -3,7 +3,7 @@ import { loadEffectiveIngredients, schema as s, type Database, type Tx } from "@
 import { and, eq, inArray, isNull, or, sql, type Column, type SQL } from "drizzle-orm";
 import type { Config } from "../config.ts";
 import type { SessionPrincipal } from "../http/env.ts";
-import { accountRequired } from "../security/session.ts";
+import { accountRequired, hasAccount } from "../security/session.ts";
 
 /** Trim the decimal tail Postgres numeric(20,6) adds: "4.000000" → "4". */
 export function dec(v: string): string;
@@ -146,7 +146,7 @@ export async function loadContextForSession(
   id: string,
   session: SessionPrincipal | null,
 ): Promise<ContextRow | null> {
-  const viewer = session?.kind === "account" ? session.principalId : null;
+  const viewer = hasAccount(session) ? session.principalId : null;
   const row = await loadVisibleContext(db, config, id, viewer);
   if (row || !session || viewer) return row;
   if (await loadVisibleContext(db, config, id, session.principalId)) throw accountRequired(session);

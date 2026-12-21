@@ -263,3 +263,35 @@ describe("operator-only catalogue routes", () => {
     expect((await op.req("GET", "/me/dietary")).status).toBe(200);
   });
 });
+
+describe("operator account capabilities", () => {
+  it("uses its private sales context for quotes and rooms, shares own recipes and lends taste", async () => {
+    const op = await ctx.operator();
+    const other = await ctx.account();
+    const priced = await op.req("POST", "/price-observations/manual", {
+      newContext: { storeName: "Negozio operatrice", city: "Milano", postalCode: "20121" },
+      newProduct: { ingredientId: (await op.req("GET", "/ingredients/suggest?q=spaghetti")).json.items[0].id,
+        name: "Spaghetti", brand: null, packageQuantity: { value: "500", unit: "g" } },
+      priceCents: 99, observedOn: new Date().toISOString().slice(0, 10),
+    });
+    expect(priced.status).toBe(201);
+    const contextId = priced.json.context.id;
+    const recipe = await op.req("POST", "/recipes", ownRecipe);
+    expect(recipe.status).toBe(201);
+    const quote = { recipes: [{ recipeVersionId: recipe.json.shownVersion.id }], salesContextId: contextId };
+    expect((await op.req("POST", "/quotes", quote)).status).toBe(201);
+    expect((await other.req("POST", "/quotes", quote)).status).toBe(404);
+    const created = await op.req("POST", "/rooms", { displayName: "Operatrice", settings: { salesContextId: contextId } });
+    expect(created.status).toBe(201);
+    const roomId = created.json.room.id;
+    const round = await op.req("POST", `/rooms/${roomId}/rounds`, {
+      expectedVersion: (await op.req("GET", `/rooms/${roomId}`)).json.version, recipeIds: [recipe.json.id],
+    });
+    expect(round.status, JSON.stringify(round.json)).toBe(201);
+    expect((await op.req("POST", `/rooms/${roomId}/recipes`, { recipeId: recipe.json.id })).status).toBe(201);
+    const host = await other.req("POST", "/rooms", { displayName: "Ospitante" });
+    const joined = await op.req("POST", "/rooms/join", { token: host.json.inviteToken, displayName: "Operatrice", useTaste: true });
+    expect(joined.status).toBe(200);
+    expect(joined.json.me.useTaste).toBe(true);
+  });
+});

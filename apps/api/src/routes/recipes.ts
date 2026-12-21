@@ -717,7 +717,7 @@ export const recipeRoutes = new Hono<AppEnv>()
       throw new AppError(
         422,
         "VALIDATION_FAILED",
-        "Le correzioni personali valgono solo sulle ricette pubbliche di altri: sulle tue ricette puoi modificarle direttamente.",
+        "Le correzioni personali richiedono una ricetta pubblica pronta di un’altra persona.",
       );
     }
     const eff = await loadEffectiveIngredients(
