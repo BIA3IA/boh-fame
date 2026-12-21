@@ -112,10 +112,15 @@ beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("«Da ricomprare» (frigo.md §5.5)", { timeout: 20_000 }, () => {
   it("says why each one is there, how much to buy and when a list already has it", async () => {
+    // The event fixtures and «oggi» share a clock; real timers still drive the page.
+    vi.setSystemTime(new Date(NOW));
     renderPantry();
     const section = (await screen.findByRole("heading", { name: /Da ricomprare/ }, LAZY)).closest("section")!;
     const rows = within(section).getAllByRole("listitem");

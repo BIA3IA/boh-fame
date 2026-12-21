@@ -210,14 +210,23 @@ describe("POST /recipe-search (spec §13, §20.4)", () => {
     }
   });
 
-  it("Sorprendimi varies from what was eaten yesterday and says so", async () => {
-    const a = await signedIn();
+  it.each([
+    "2026-12-19T23:30:00Z", // Sunday in Rome, still Saturday in UTC.
+    "2026-12-20T11:00:00Z",
+    "2026-07-18T22:30:00Z", // Summer midnight in Rome.
+    "2026-10-25T00:30:00Z", // Before the autumn clock change.
+    "2026-10-25T01:30:00Z", // After it.
+  ])("Sorprendimi varies from yesterday at %s", async (instant) => {
+    // Sunday isolates variety: on a working-day lunch the stronger meal reason wins.
+    const now = new Date(instant);
+    const app = createApp({ config: ctx.config, db: ctx.db, now: () => now });
+    const a = await ctx.account(new Client(app));
     const primi = ((await search(a, { filters: { categories: ["primi"] }, limit: 1 })).json as RecipeSearchResponse).results[0]!.recipe;
     const version = ((await a.req("GET", `/recipes/${primi.id}`)).json as RecipeDetail).shownVersion.id;
     await a.req("POST", "/cooking-records", { operationId: "taste-yesterday-01", recipeVersionId: version });
     // Yesterday at lunch in Rome, not "24 hours ago": that is two days back on the night after
     // the clocks change.
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(now);
     const yesterdayNoon = new Date(Date.parse(`${today}T11:00:00Z`) - 86_400_000);
     await ctx.db.update(s.cookingRecords).set({ cookedAt: yesterdayNoon }).where(eq(s.cookingRecords.operationId, "taste-yesterday-01"));
     const res = (await search(a, { shuffle: { seed: "variety" }, limit: 48 })).json as RecipeSearchResponse;
