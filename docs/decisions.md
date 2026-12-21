@@ -4450,3 +4450,29 @@ quattro opzioni quando si copia in casa, migrazioni che non usano un nuovo enum 
 e una release di compatibilità4a0 prima di scrivere pasti nuovi. Le opzioni ritirate del giro
 aperto restano subito consultabili; l’export dopo l’uscita non legge il contesto attuale della casa.
 Il codice viene dopo il progetto e il passo4 dei commenti, nei passi4a0,4a,4b,4c descritti nel documento.
+
+## Vista giornaliera e presenze (21/12/2026, issue #29)
+
+Richiesta della proprietaria dopo il feedback sulla pagina del calendario: i pulsanti di presenza
+non si capivano («ci sono», «non ci sono» sembravano frasi, non comandi) e immaginava una vista
+giornaliera con una bella foto per ciascun pasto e un filo di commenti sotto ogni pasto. Il progetto
+prima del codice è in [`algoritmi/calendario-giornaliero.md`](algoritmi/calendario-giornaliero.md).
+Nessun codice della funzione è ancora attivo. Le scelte sono **deciso su delega della proprietaria,
+21/12/2026, si può cambiare**:
+
+- **Le presenze mostrano lo stato come stato e l'azione come azione**: lo stato resta una frase
+  descrittiva, non un pulsante («Stato: non sei a tavola», «Giulia: non c'è»); le azioni sono
+  controlli con verbo esplicito (`Ci sarò` / `Non ci sarò`, `Segna che Giulia c'è` / `Segna che
+  Giulia non c'è`), con `aria-pressed` e la spunta sullo stato attivo. Scompaiono le etichette
+  ambigue «Ci sono», «Non ci sono», «C'è», «Non c'è» come pulsanti.
+- **La settimana resta la vista principale**: si aggiunge una seconda vista **Giorno** sullo stesso
+  giorno, con una foto per ciascun pasto, senza sostituire la settimana né cambiare le quattro mete
+  della barra del telefono.
+- **I commenti valgono anche nei pasti personali**: è una deviazione esplicita da `calendario.md`
+  §7.1. In «Mie» il filo lo legge e lo scrive solo il principal che possiede il calendario, l'autore
+  è mostrato come «Tu», niente contatore di non letti, 404 a ogni altro principal o ospite.
+- **Le foto restano solo link alla fonte con diritti validi**: l'immagine viene da `imageUrl` della
+  ricetta solo dove i diritti già verificati lo consentono, caricata dal browser come oggi
+  (`RecipeArt` come segnaposto quando la foto non c'è o la ricetta non è più leggibile). Nessuna
+  foto generata presentata come vera, nessuna copia nuova in locale e nessuna nuova fonte in
+  `docs/sources.md`.
