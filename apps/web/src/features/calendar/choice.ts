@@ -48,6 +48,13 @@ export function addingProblem(meal: Meal): string | null {
   return null;
 }
 
+/** How many more options the reader can add now. */
+export function roomForOptions(meal: Meal): number {
+  const options = optionsOf(meal);
+  const all = CALENDAR_LIMITS.openOptionsPerMeal - options.length;
+  return Math.max(0, meal.houseId ? Math.min(all, CALENDAR_LIMITS.openOptionsPerPerson - options.filter((o) => o.mine).length) : all);
+}
+
 /** «Proponi un'alternativa» (§3.4): on a recipe or a free text, until the end of its day. */
 export const canProposeAlternative = (meal: Meal, today: string) => (meal.kind === "recipe" || meal.kind === "free") && meal.date >= today;
 

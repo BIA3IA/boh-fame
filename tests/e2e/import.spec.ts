@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./account.ts";
+import { rowWith, writeRows } from "./recipe-form.ts";
 
 // The API runs with IMPORT_TEST_UPSTREAM: the https address below is validated
 // against the registry, then served by tests/e2e/fixture-server.mjs (synthetic).
@@ -37,7 +38,7 @@ test("import → review → commit: an imported recipe is public, credits its so
   await expect(page.getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", RECIPE);
   await expect(page.getByText(/non lo calcoliamo sommando le fasi/i)).toBeVisible();
   await expect(page.getByLabel("Titolo")).toHaveValue("Pasta al pomodoro E2E");
-  await expect(page.getByLabel("Ingredienti, uno per riga")).toHaveValue(/320 g di spaghetti/);
+  await expect(rowWith(page, "Ingredienti", "320 g di spaghetti")).toBeVisible();
   await page.getByLabel("Titolo").fill("Pasta al pomodoro della E2E");
   await page.getByRole("button", { name: "Salva la bozza per dopo" }).click();
   await expect(page.getByText("Bozza salvata.", { exact: false })).toBeVisible();
@@ -116,7 +117,7 @@ test("microdata: a page with the recipe only in itemprop reads like a JSON-LD on
   await expect(page.getByRole("heading", { level: 1, name: "Controlla e salva" })).toBeVisible();
   await expect(page.getByText("Autore Microdata E2E")).toBeVisible();
   await expect(page.getByLabel("Titolo")).toHaveValue("Frittata E2E");
-  await expect(page.getByLabel("Ingredienti, uno per riga")).toHaveValue(/40 g di parmigiano grattugiato/);
+  await expect(rowWith(page, "Ingredienti", "40 g di parmigiano grattugiato")).toBeVisible();
 });
 
 // The fixture's og:image host is a real domain (example.it is not reserved): the browser must
@@ -155,8 +156,8 @@ test("only title and image: saved as a bookmark, completed with «Scrivila tu»,
 
   await expect(page.getByLabel("Titolo")).toHaveValue("Gnocchi di zucca E2E");
   await expect(page.getByText(/Dal segnalibro/)).toBeVisible();
-  await page.getByLabel("Ingredienti, uno per riga").fill("500 g di zucca\n200 g di farina\nsalvia q.b.");
-  await page.getByLabel("Procedimento, un passaggio per riga").fill("Cuocete la zucca.\nImpastate e formate gli gnocchi.");
+  await writeRows(page, "Ingredienti", "500 g di zucca\n200 g di farina\nsalvia q.b.");
+  await writeRows(page, "Procedimento", "Cuocete la zucca.\nImpastate e formate gli gnocchi.");
   await page.getByRole("button", { name: "Salva ricetta" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Gnocchi di zucca E2E" })).toBeVisible();
   // Under the title only who wrote it; the link in «Fonte e crediti», as for imports.

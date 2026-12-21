@@ -40,7 +40,8 @@
 }
 
 .times > :global(p),
-.times > label:last-of-type {
+.times > .offers,
+.times > .sequential {
   grid-column: 1 / -1;
 }
 
@@ -57,35 +58,224 @@
   max-width: 20rem;
 }
 
-.textarea {
-  padding: var(--space-3);
-  min-height: 10rem;
+/* Proposals read in the steps: they enter the fields only with a tap. */
+.offers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* Ingredients and steps: one row per line, thin rules between them, no cards. */
+.rowsGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.rowsTitle {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.rowField {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* The field grows with its text: a hidden copy underneath gives the height. */
+.grow {
+  display: grid;
+  min-width: 0;
+}
+
+.grow::after {
+  content: attr(data-value) " ";
+  visibility: hidden;
+  white-space: pre-wrap;
+}
+
+.grow::after,
+.grow > textarea {
+  grid-area: 1 / 1;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: calc((var(--tap) - 1.5em - 2px) / 2) var(--space-3);
+  border-width: 1px;
+  border-style: solid;
   font: inherit;
   line-height: 1.5;
-  resize: vertical;
+  overflow-wrap: anywhere;
 }
 
-.preview {
-  overflow-x: auto;
-}
-
-.table {
+.grow > textarea {
   width: 100%;
-  border-collapse: collapse;
-  font-size: 0.9375rem;
+  resize: none;
+  overflow: hidden;
+}
+
+.rowActions {
+  display: flex;
+}
+
+.rowActions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.rowActions button:hover:not([aria-disabled="true"]) {
+  color: var(--text);
+  background: var(--primary-soft);
+}
+
+.rowActions button:active:not([aria-disabled="true"]) {
+  color: var(--primary);
+}
+
+.rowActions button[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.rowsFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.rowsFooter > :global(p) {
+  overflow-wrap: anywhere;
+}
+
+/* On a phone the field takes the whole row, what was read and the buttons go below it. */
+.table,
+.table thead,
+.table tbody {
+  display: block;
+  width: 100%;
+}
+
+.table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.table tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.table tbody td:first-child {
+  grid-column: 1 / -1;
+  min-width: 0;
 }
 
 .table th,
 .table td {
+  padding: 0;
   text-align: left;
-  padding: var(--space-2);
-  border-bottom: 1px solid var(--border);
-  vertical-align: middle;
 }
 
 .table th {
   color: var(--text-muted);
+  font-size: 0.9375rem;
   font-weight: 650;
+}
+
+.table tr[data-section] textarea,
+.table tr[data-section] .grow::after {
+  font-weight: 650;
+}
+
+.reading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.readName {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .table thead {
+    position: static;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+
+  .table tr {
+    grid-template-columns: minmax(0, 1fr) 17rem calc(3 * var(--tap));
+  }
+
+  .table tbody td:first-child {
+    grid-column: auto;
+  }
+}
+
+.stepRows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.stepRow {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.stepNumber {
+  line-height: var(--tap);
+  color: var(--text-muted);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.stepRow > .rowActions {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
+@media (min-width: 768px) {
+  .stepRow {
+    grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+  }
+
+  .stepRow > .rowActions {
+    grid-column: auto;
+  }
 }
 
 .alert {

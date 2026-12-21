@@ -8,7 +8,7 @@ import { api, ApiError } from "../../lib/api.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
 import { calendarKeys } from "./data.ts";
-import { addingProblem, canProposeAlternative, decidedLabel, optionsOf, optionUnavailable } from "./choice.ts";
+import { addingProblem, canProposeAlternative, decidedLabel, optionsOf, optionUnavailable, roomForOptions } from "./choice.ts";
 import { DiscardedOptions } from "./DiscardedOptions.tsx";
 import { useIdempotencyKey } from "./idempotency.ts";
 import { noticeOf, type PanelNotice } from "./notice.ts";
@@ -23,9 +23,10 @@ type Undo = { kind: "decision"; title: string; round: number; decidedVersion: nu
  * The part of a meal's panel about choosing (docs/algoritmi/calendario-proposte.md §12.2, §12.3,
  * step 4a: no votes yet): the options of a meal to be decided with «Scegli questa», «Ritira» and
  * «Aggiungi un'opzione»; on a decided one how it was decided and «Proponi un'alternativa»; below
- * both, «Opzioni scartate». One component for the two, so «Annulla» survives the choice.
+ * both, «Opzioni scartate». `inline`: in the day view, where the card already has the title and there
+ * may be several meals, so no title of its own and no orange button. One component for the two, so «Annulla» survives the choice.
  */
-export function MealChoice({ meal, writable, today, onNotice, onChanged }: { meal: Meal; writable: boolean; today: string; onNotice: (n: PanelNotice | null) => void; onChanged: () => void }) {
+export function MealChoice({ meal, writable, today, inline = false, onNotice, onChanged }: { meal: Meal; writable: boolean; today: string; inline?: boolean; onNotice: (n: PanelNotice | null) => void; onChanged: () => void }) {
   const qc = useQueryClient();
   const headingId = useId();
   const undecided = meal.kind === "undecided";
@@ -100,6 +101,29 @@ export function MealChoice({ meal, writable, today, onNotice, onChanged }: { mea
     onSettled: onChanged,
   });
 
+  // One after the other: each may find the choice closed or no more room, and what went in stays.
+  const proposeAll = useMutation({
+    mutationFn: async (recipes: Array<{ id: string; title: string }>) => {
+      const added: string[] = [];
+      for (const r of recipes) {
+        try {
+          const option: OptionInput = { kind: "recipe", recipeId: r.id };
+          await api<OptionResult>(`/meals/${meal.id}/options`, { method: "POST", body: { option } });
+          added.push(r.title);
+        } catch (error) {
+          return { added, error };
+        }
+      }
+      return { added, error: null };
+    },
+    onSuccess: ({ added, error }) => {
+      setUndo(null);
+      const said = added.length === 0 ? "" : added.length === 1 ? `Aggiunta: ${added[0]}.` : `Aggiunte: ${added.join(", ")}.`;
+      setPickMessage(error ? { tone: "error", text: `${said} ${noticeOf(error).text}`.trim() } : { tone: "success", text: said });
+    },
+    onSettled: onChanged,
+  });
+
   const choose = useMutation({
     mutationFn: (option: MealOption) => api<Meal>(`/meals/${meal.id}/decision`, { method: "POST", body: { optionId: option.id, expectedRound: meal.vote!.round } }),
     onSuccess: (decided) => {
@@ -141,7 +165,7 @@ export function MealChoice({ meal, writable, today, onNotice, onChanged }: { mea
     },
   });
 
-  const busy = propose.isPending || choose.isPending || withdraw.isPending || takeBack.isPending;
+  const busy = propose.isPending || proposeAll.isPending || choose.isPending || withdraw.isPending || takeBack.isPending;
   const blocked = undecided ? addingProblem(meal) : null;
   const single = options.length === 1 && options[0]!.selectable ? options[0]! : null;
   const repropose = (o: HistoricalOption) => propose.mutate({ option: { kind: "again", optionId: o.id }, title: o.title, share: false });
@@ -163,7 +187,7 @@ export function MealChoice({ meal, writable, today, onNotice, onChanged }: { mea
 
   return (
     <section className={own.choice} aria-labelledby={headingId}>
-      <h3 id={headingId} ref={heading} tabIndex={-1} className={undecided ? `${styles.mealName} ${styles.mealTitleUndecided}` : "visually-hidden"}>
+      <h3 id={headingId} ref={heading} tabIndex={-1} className={undecided && !inline ? `${styles.mealName} ${styles.mealTitleUndecided}` : "visually-hidden"}>
         {undecided ? "Da decidere" : meal.decided ? "Come è stato deciso" : "Alternative"}
       </h3>
       {undo ? (
@@ -206,25 +230,31 @@ export function MealChoice({ meal, writable, today, onNotice, onChanged }: { mea
       {(canAdd || canChange) && picking ? (
         <OptionPicker
           mode={undecided ? "option" : "alternative"}
+          place={{ calendarId: meal.calendarId, date: meal.date, slot: meal.slot, mealId: meal.id }}
           house={house}
           title={undecided ? "Aggiungi un'opzione" : house ? "Proponi un'alternativa" : "Aggiungi un'alternativa"}
           open={options}
+          room={roomForOptions(meal)}
           message={pickMessage}
           busy={busy}
           blocked={blocked}
           focusTitle={picking === "asked"}
           onPick={onPick}
+          onPickAll={(recipes, done) => {
+            setPickMessage(null);
+            proposeAll.mutate(recipes, { onSuccess: done });
+          }}
           onClose={closePicker}
         />
       ) : null}
       <div className={styles.actionRow}>
         {writable && undecided && single ? (
-          <Button onClick={() => choose.mutate(single)} disabled={busy}>
+          <Button variant={inline ? "secondary" : "primary"} onClick={() => choose.mutate(single)} disabled={busy}>
             Scegli {single.title}
           </Button>
         ) : null}
         {canAdd && !picking ? (
-          <Button ref={openButton} variant={options.length === 0 ? "primary" : "secondary"} onClick={openPicker} disabled={blocked !== null}>
+          <Button ref={openButton} variant={options.length === 0 && !inline ? "primary" : "secondary"} onClick={openPicker} disabled={blocked !== null}>
             Aggiungi un'opzione
           </Button>
         ) : null}

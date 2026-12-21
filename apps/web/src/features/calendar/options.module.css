@@ -71,6 +71,10 @@
   border-left: 2px solid var(--border);
 }
 
+.suggested > h5 {
+  margin: 0;
+}
+
 .found {
   display: flex;
   flex-wrap: wrap;

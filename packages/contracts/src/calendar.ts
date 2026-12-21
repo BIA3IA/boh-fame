@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Allergen, ALLERGEN_KEYS, DietaryLimits } from "./dietary.ts";
 import { MemberRef } from "./houses.ts";
+import { Category } from "./recipes.ts";
 import { Id, Timestamp } from "./primitives.ts";
 import { RecipeSummary } from "./recipes.ts";
 
@@ -365,6 +366,9 @@ export const Meal = z.object({
       unavailable: z.enum(["gone", "not_shared"]).nullable(),
       slug: z.string().nullable(),
       yieldInServings: z.boolean(),
+      imageUrl: z.string().nullable(),
+      imageAlt: z.string().nullable(),
+      categories: z.array(Category),
     })
     .nullable(),
   /** Never null for a recipe: there is always a default (§3.3). null for a free meal. */

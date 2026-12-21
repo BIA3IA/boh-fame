@@ -71,7 +71,7 @@ const meal = (id: string, over: Partial<Meal> = {}): Meal => ({
   position: 0,
   kind: "recipe",
   title: "Carbonara",
-  recipe: { id: RECIPE_A, available: true, unavailable: null, slug: "carbonara", yieldInServings: true },
+  recipe: { id: RECIPE_A, available: true, unavailable: null, slug: "carbonara", yieldInServings: true, imageUrl: null, imageAlt: null, categories: [] },
   servings: 2,
   followTable: false,
   note: null,
@@ -265,7 +265,7 @@ describe("«Proposte per questo posto» nel calendario", { timeout: 20_000 }, ()
       [`POST /calendars/${CAL_ME}/meals`]: (init) => {
         const body = JSON.parse(String(init?.body));
         created.push(body);
-        currentMeals = [meal("cccccccc-cccc-4ccc-8ccc-cccccccccccc", { recipe: { id: body.recipeId, available: true, unavailable: null, slug: "gnocchi", yieldInServings: true }, title: "Gnocchi al pomodoro" })];
+        currentMeals = [meal("cccccccc-cccc-4ccc-8ccc-cccccccccccc", { recipe: { id: body.recipeId, available: true, unavailable: null, slug: "gnocchi", yieldInServings: true, imageUrl: null, imageAlt: null, categories: [] }, title: "Gnocchi al pomodoro" })];
         return json(currentMeals[0], 201);
       },
     });
@@ -325,7 +325,7 @@ describe("«Proposte per questo posto» nel calendario", { timeout: 20_000 }, ()
       [`PATCH /meals/${mealId}`]: (init) => {
         const body = JSON.parse(String(init?.body));
         patchBodies.push(body);
-        current = [meal(mealId, { version: 5, title: "Amatriciana", recipe: { id: RECIPE_B, available: true, unavailable: null, slug: "amatriciana", yieldInServings: true } })];
+        current = [meal(mealId, { version: 5, title: "Amatriciana", recipe: { id: RECIPE_B, available: true, unavailable: null, slug: "amatriciana", yieldInServings: true, imageUrl: null, imageAlt: null, categories: [] } })];
         return json(current[0]);
       },
     });

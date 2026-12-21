@@ -1,11 +1,11 @@
-import type { CalendarDays, CalendarSummary, HistoricalOption, Meal, MealComment, MealOption, OptionHistory } from "@boh/contracts";
+import type { CalendarDays, CalendarSuggestionsResponse, CalendarSummary, HistoricalOption, Meal, MealComment, MealOption, OptionHistory, RecipeSummary } from "@boh/contracts";
 import { addDays, daysFrom, zonedDate } from "@boh/domain";
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { apiError, type Handler, json, renderRoutes, stubApi } from "../../test-utils.tsx";
-import { addingProblem, copyNeedsChoice, decidedLabel, deleteLines, optionsPreview } from "./choice.ts";
+import { addingProblem, copyNeedsChoice, decidedLabel, deleteLines, optionsPreview, roomForOptions } from "./choice.ts";
 import { systemLine } from "./data.ts";
 
 /** Step 4a (docs/algoritmi/calendario-proposte.md §12): the meal to be decided on the page, in a house and in «Mie». */
@@ -82,13 +82,29 @@ const undecided = (options: MealOption[], over: Partial<Meal> = {}): Meal => ({
   ...over,
 });
 const recipeMeal = (over: Partial<Meal> = {}): Meal =>
-  undecided([], { kind: "recipe", title: "Carbonara", recipe: { id: RECIPE, available: true, unavailable: null, slug: "carbonara", yieldInServings: true }, vote: null, ...over });
+  undecided([], { kind: "recipe", title: "Carbonara", recipe: { id: RECIPE, available: true, unavailable: null, slug: "carbonara", yieldInServings: true, imageUrl: null, imageAlt: null, categories: [] }, vote: null, ...over });
 const personal: Partial<Meal> = { calendarId: MINE, houseId: null, houseName: null, createdBy: null, comments: null, followTable: false };
+
+/** What the engine answers for a place (step 5): the picker shows it on top. */
+const suggested = (...items: Array<[id: string, title: string, reason?: string]>): CalendarSuggestionsResponse => ({
+  date: today,
+  slot: "dinner",
+  draw: 0,
+  hasMore: false,
+  poolSize: items.length,
+  items: items.map(([id, title, reason]) => ({
+    recipe: { id, title, slug: null, times: { totalMinutes: 25 } } as unknown as RecipeSummary,
+    reason: reason ? { kind: "season", text: reason } : null,
+  })),
+});
+const GNOCCHI = "f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1";
+const FARINATA = "f2f2f2f2-f2f2-4f2f-8f2f-f2f2f2f2f2f2";
+const ZUPPA = "f3f3f3f3-f3f3-4f3f-8f3f-f3f3f3f3f3f3";
 
 const bodyOf = (init: RequestInit | undefined) => JSON.parse(String(init?.body)) as unknown;
 
 /** The page on a week whose meals the handlers change through `week.meals`. */
-function open(meals: Meal[], handlers: (week: { meals: Meal[] }) => Record<string, Handler> = () => ({}), where: "house" | "mine" = "house") {
+function open(meals: Meal[], handlers: (week: { meals: Meal[] }) => Record<string, Handler> = () => ({}), where: "house" | "mine" = "house", view = "") {
   const week = { meals };
   const days: Handler = (_init, url) => {
     const q = new URL(url, "http://x").searchParams;
@@ -116,9 +132,11 @@ function open(meals: Meal[], handlers: (week: { meals: Meal[] }) => Record<strin
     [`GET /houses/${HOUSE}/recipe-shares`]: () => json({ items: [] }),
     [`GET /meals/${MEAL}/comments`]: () => json({ items: [], count: 0, open: true, full: false }),
     "GET /recipes": () => json({ items: [{ id: RISOTTO, title: "Risotto alla zucca", isOwn: true, visibility: "private" }], nextCursor: null }),
+    [`POST /calendars/${HOME}/suggestions`]: () => json(suggested()),
+    [`POST /calendars/${MINE}/suggestions`]: () => json(suggested()),
     ...handlers(week),
   });
-  renderRoutes(routes, where === "house" ? `/calendario?casa=${HOUSE}` : "/calendario");
+  renderRoutes(routes, `/calendario?${where === "house" ? `casa=${HOUSE}` : ""}${view}`);
   return { fetchMock, week, user: userEvent.setup() };
 }
 const press = async (user: ReturnType<typeof userEvent.setup>, name: RegExp) => {
@@ -412,6 +430,118 @@ describe("a meal to be decided on the page", () => {
     expect(within(dialog).queryByRole("button", { name: /Scegli|Ritira|Aggiungi un'opzione|Elimina/ })).toBeNull();
     expect(within(dialog).queryByText(/Opzioni scartate/)).toBeNull();
     expect(within(dialog).getByRole("link", { name: "Apri in Casa Milano" })).toBeVisible();
+  });
+});
+
+describe("the engine's recipes in the sheet of the options (§9.1)", () => {
+  /** Adding a recipe puts it among the options; the engine then leaves it out, as the server does. */
+  const engine = (sent: unknown[], fail?: (n: number) => Response | null) => (week: { meals: Meal[] }): Record<string, Handler> => ({
+    [`POST /calendars/${HOME}/suggestions`]: (init) => {
+      sent.push(bodyOf(init));
+      const there = new Set(week.meals[0]!.vote!.options.map((o) => o.recipe?.id));
+      return json({ ...suggested(...([[GNOCCHI, "Gnocchi", "Di stagione"], [FARINATA, "Farinata"], [ZUPPA, "Zuppa"], [RISOTTO, "Risotto"], [RECIPE, "Carbonara"]] as Array<[string, string, string?]>).filter(([id]) => !there.has(id)).slice(0, 3)), hasMore: true });
+    },
+    [`POST /meals/${MEAL}/options`]: (init) => {
+      const { recipeId } = (bodyOf(init) as { option: { recipeId: string } }).option;
+      sent.push(recipeId);
+      const refused = fail?.(sent.filter((x) => typeof x === "string").length);
+      if (refused) return refused;
+      const title = { [GNOCCHI]: "Gnocchi", [FARINATA]: "Farinata", [ZUPPA]: "Zuppa" }[recipeId]!;
+      const added = option(recipeId.replaceAll("f", "e"), title, { mine: true, canWithdraw: true, recipe: { id: recipeId, slug: null, available: true, unavailable: null } });
+      week.meals = [undecided([...week.meals[0]!.vote!.options, added])];
+      return json({ optionId: added.id, created: true, meal: week.meals[0] }, 201);
+    },
+  });
+  const sheet = async (dialog: HTMLElement) => within(await within(dialog).findByRole("region", { name: "Aggiungi un'opzione" }));
+
+  it("each has «Aggiungi come opzione»; the three stay still while one adds, and the rest go in together", async () => {
+    const sent: unknown[] = [];
+    const { user } = open([undecided([])], engine(sent));
+    const dialog = await press(user, /Nessuna opzione: proponi qualcosa/);
+    const picker = await sheet(dialog);
+    const list = within(await picker.findByRole("list", { name: "Proposte per questo posto" }));
+    expect(list.getAllByRole("listitem").map((li) => li.textContent)).toEqual([expect.stringContaining("Gnocchi"), expect.stringContaining("Farinata"), expect.stringContaining("Zuppa")]);
+    expect(list.getByText("Di stagione")).toBeVisible();
+    // The meal's own table counts: its id goes along.
+    expect(sent[0]).toEqual({ date: today, slot: "dinner", draw: 0, mealId: MEAL });
+    expect(picker.getByRole("button", { name: "Aggiungi tutte e tre" })).toBeEnabled();
+    await user.click(list.getByRole("button", { name: "Aggiungi come opzione: Farinata" }));
+    expect(await list.findByText("Aggiunta")).toHaveFocus();
+    // The server would answer three others by now; what is on screen doesn't move.
+    await waitFor(() => expect(sent.filter((x) => typeof x === "object").length).toBeGreaterThan(1));
+    expect(list.getAllByRole("listitem").map((li) => li.textContent)).toEqual([expect.stringContaining("Gnocchi"), expect.stringContaining("Farinata"), expect.stringContaining("Zuppa")]);
+    await user.click(picker.getByRole("button", { name: "Aggiungi tutte e due" }));
+    expect(await picker.findByText("Aggiunte: Gnocchi, Zuppa.")).toBeVisible();
+    expect(sent.filter((x) => typeof x === "string")).toEqual([FARINATA, GNOCCHI, ZUPPA]);
+    expect(within(dialog).getByRole("heading", { name: "Aggiungi un'opzione" })).toHaveFocus();
+    await waitFor(() => expect(list.getAllByText("Aggiunta")).toHaveLength(3));
+    expect(picker.queryByRole("button", { name: /Aggiungi tutte/ })).toBeNull();
+  });
+
+  it("says what went in when it stops halfway, and doesn't offer more than what fits", async () => {
+    const sent: unknown[] = [];
+    const { user } = open([undecided([])], engine(sent, (n) => (n === 2 ? apiError(409, "OPTIONS_FULL", "Ci sono già 6 opzioni.") : null)));
+    const dialog = await press(user, /Nessuna opzione: proponi qualcosa/);
+    const picker = await sheet(dialog);
+    await user.click(await picker.findByRole("button", { name: "Aggiungi tutte e tre" }));
+    expect(await picker.findByRole("alert")).toHaveTextContent("Aggiunta: Gnocchi. Ci sono già 6 opzioni.");
+    expect(sent.filter((x) => typeof x === "string")).toEqual([GNOCCHI, FARINATA]);
+    expect(roomForOptions(undecided([option(O1, "A", { mine: true }), option(O2, "B", { mine: true }), option(O3, "C")]))).toBe(2);
+    expect(roomForOptions(undecided([option(O1, "A"), option(O2, "B"), option(O3, "C"), option(MEAL, "D"), option(OTHER, "E")]))).toBe(1);
+  });
+
+  it("with room for two only, the three have their own button and no «Aggiungi tutte»", async () => {
+    const { user } = open([undecided([option(O1, "A", { mine: true }), option(O2, "B", { mine: true, recipe: null, kind: "free" })])], engine([]));
+    const dialog = await press(user, /Da decidere, 2 opzioni/);
+    await user.click(within(dialog).getByRole("button", { name: "Aggiungi un'opzione" }));
+    const picker = await sheet(dialog);
+    expect(await picker.findByRole("button", { name: "Aggiungi come opzione: Gnocchi" })).toBeEnabled();
+    expect(picker.queryByRole("button", { name: /Aggiungi tutte/ })).toBeNull();
+  });
+});
+
+describe("a meal to be decided in the day view", () => {
+  const DAY = `&vista=giorno&data=${today}`;
+  it("is a card like the others: its title once, a neutral picture, the options with their buttons", async () => {
+    const photo = { id: RECIPE, available: true, unavailable: null, slug: "carbonara", yieldInServings: true, imageUrl: "https://example.test/carbonara.jpg", imageAlt: "Carbonara", categories: ["primi" as const] };
+    const { user, week } = open(
+      [undecided([option(O1, "Carbonara"), mineOption], { discardedCount: 1 })],
+      (w) => ({
+        [`POST /meals/${MEAL}/decision`]: () => ((w.meals = [recipeMeal({ version: 1, recipe: photo, discardedCount: 1, decided: { round: 1, how: "chosen", at: NOW, by: { name: "Bianca", inHouse: true }, undoUntil: NOW, decidedVersion: 1 } })]), json(w.meals[0])),
+      }),
+      "house",
+      DAY,
+    );
+    const card = await screen.findByRole("article", { name: "Da decidere" }, LAZY);
+    expect(within(card).getByRole("heading", { level: 4, name: "Da decidere" })).toBeVisible();
+    // The section keeps its own heading for screen readers only: on screen the title is there once.
+    expect(within(card).getByRole("heading", { level: 3, name: "Da decidere" })).toHaveClass("visually-hidden");
+    expect(within(card).queryByRole("img")).toBeNull();
+    expect(card.querySelector("svg")).not.toBeNull();
+    const options = within(within(card).getByRole("list", { name: "Opzioni (2)" }));
+    expect(options.getByRole("link", { name: "Carbonara" })).toHaveAttribute("href", `/ricette/${RECIPE}/carbonara`);
+    expect(options.getByRole("button", { name: "Ritira: Pizza fuori" })).toBeEnabled();
+    expect(within(card).getByRole("button", { name: "Aggiungi un'opzione" })).toBeEnabled();
+    expect(within(card).getByText("Opzioni scartate (1)")).toBeVisible();
+    // Chosen here, the same card becomes the recipe, with its photo and «Annulla».
+    await user.click(options.getByRole("button", { name: "Scegli questa: Carbonara" }));
+    const decided = await screen.findByRole("article", { name: "Carbonara" });
+    expect(week.meals[0]!.kind).toBe("recipe");
+    expect(within(decided).getByRole("img", { name: "Carbonara" })).toHaveAttribute("src", photo.imageUrl);
+    expect(within(decided).getByRole("button", { name: "Annulla" })).toHaveFocus();
+  });
+
+  it("without options opens on what to propose; in «Mie» a house one is read, not changed", async () => {
+    open([undecided([])], undefined, "house", DAY);
+    const card = await screen.findByRole("article", { name: "Da decidere" }, LAZY);
+    expect(within(card).getByText("Nessuna opzione: proponi qualcosa.")).toBeVisible();
+    expect(within(card).getByRole("region", { name: "Aggiungi un'opzione" })).toBeVisible();
+    cleanup();
+    open([undecided([option(O1, "Carbonara"), option(O2, "Risotto")], { readOnly: true })], undefined, "mine", DAY);
+    const read = await screen.findByRole("article", { name: "Da decidere" }, LAZY);
+    expect(within(within(read).getByRole("list", { name: "Opzioni (2)" })).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(read).queryByRole("button", { name: /Scegli|Ritira|Aggiungi/ })).toBeNull();
+    expect(within(read).getByRole("link", { name: "Apri in Casa Milano" })).toBeVisible();
   });
 });
 

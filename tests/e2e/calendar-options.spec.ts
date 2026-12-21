@@ -137,8 +137,11 @@ test.describe("telefono", () => {
       await expect(picker.getByText(`Aggiunta: ${text}.`)).toBeVisible();
     }
     await picker.getByLabel("Cerca tra le ricette").fill("carbonara");
-    await picker.getByRole("button", { name: "Aggiungi come opzione: Spaghetti alla carbonara" }).click();
-    await expect(picker.getByText("Aggiunta", { exact: true })).toBeVisible();
+    // The engine's three are on top: the same recipe can be in both lists.
+    await expect(picker.getByRole("list", { name: "Proposte per questo posto" })).toBeVisible();
+    const found = picker.getByRole("list", { name: "Ricette da proporre" });
+    await found.getByRole("button", { name: "Aggiungi come opzione: Spaghetti alla carbonara" }).click();
+    await expect(found.getByText("Aggiunta", { exact: true })).toBeVisible();
     await picker.getByRole("button", { name: "Fatto" }).click();
     await expect(panel.getByRole("list", { name: "Opzioni (3)" })).toBeVisible();
 

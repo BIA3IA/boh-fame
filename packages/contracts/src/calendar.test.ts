@@ -80,7 +80,7 @@ describe("calendar contracts (calendario.md A.5)", () => {
       position: 0,
       kind: "recipe",
       title: "Panettone farcito",
-      recipe: { id: ID, available: false, unavailable: "not_shared", slug: null, yieldInServings: true },
+      recipe: { id: ID, available: false, unavailable: "not_shared", slug: null, yieldInServings: true, imageUrl: null, imageAlt: null, categories: [] },
       servings: 2,
       followTable: false,
       note: null,

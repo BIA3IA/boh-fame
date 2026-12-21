@@ -1,3 +1,4 @@
+import { isLotExpired } from "../pantry/expiry.ts";
 import type {
   Availability,
   Budget,
@@ -504,7 +505,7 @@ function allocate(input: EngineInput, reqs: Req[]): Map<string, ReqState> {
   }
 
   const today = zonedDate(new Date(input.now), input.timeZone ?? DEFAULT_TIME_ZONE);
-  const lots = (input.lots ?? []).filter((l) => !(l.expiresOn !== null && l.expiresOn < today));
+  const lots = (input.lots ?? []).filter((l) => !isLotExpired(l, today));
   // Remaining capacity of each known lot, in its own base dimension.
   const capacity = new Map<string, { dimension: Dimension; value: D }>();
   for (const l of lots) {

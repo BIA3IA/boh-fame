@@ -5,7 +5,7 @@ del calendario. Si aggiunge a [`calendario.md`](calendario.md): non cambia la se
 le voci, «A tavola», gli ospiti, gli spostamenti, la spesa, il polling e le regole del motore.
 Quando questo progetto sarà attuato, la deviazione da `calendario.md` §7.1 (commenti solo di casa)
 sarà quella registrata in [`../decisions.md`](../decisions.md), «Vista giornaliera e presenze».
-Il Passo A (presenze) è attuato; il resto di questo progetto no: questo documento decide *cosa*
+I Passi A (presenze) e B (vista Giorno) sono attuati; i commenti dei passi C e D no: questo documento decide *cosa*
 costruire, non lo costruisce.
 
 La richiesta, con le parole della proprietaria:
@@ -100,7 +100,8 @@ Giulia non c'è                       Giulia: non c'è
 
 - In cima alla pagina, accanto al selettore «Mie · Casa …», un selettore a due voci: **Settimana** e
   **Giorno**. `Settimana` è il default: chi arriva su `/calendario` non vede nulla di nuovo.
-- Toccare un giorno nella fila dei sette apre la vista Giorno su quel giorno. In Giorno, «Settimana»
+- Toccare un giorno apre la vista Giorno su quel giorno: sul telefono nella fila dei sette, su
+  desktop nelle intestazioni della griglia, senza una seconda fila di giorni sopra. In Giorno, «Settimana»
   torna alla settimana che contiene il giorno aperto; le frecce «Giorno prima» e «Giorno dopo»
   (Lucide, con etichetta per i lettori di schermo) cambiano data restando in Giorno.
 - Indirizzo: `/calendario?casa=<id>&vista=giorno&data=2026-12-21`. `casa` resta come è oggi; senza
@@ -125,7 +126,7 @@ Giulia non c'è                       Giulia: non c'è
      del pasto, espanso;
   5. in fondo, la **testa del filo commenti** (§6): «Commenti (3)», l'ultima riga scritta e, se ci
      sono, «2 nuovi».
-- Se il pasto è «Da decidere» (progetto `calendario-proposte.md`, quando sarà attuato), la scheda
+- Se il pasto è «Da decidere» (`calendario-proposte.md`, passo 4a; il voto con 4b), la scheda
   mostra le opzioni e il voto come nel pannello di oggi; la sua immagine è un segnaposto neutrale,
   non una foto inventata.
 - Nessun caricamento nuovo per la vista Giorno: si riuserà `GET /calendars/:id/days` con
@@ -174,7 +175,7 @@ Giulia non c'è                       Giulia: non c'è
 | Ricetta senza foto, non più leggibile o con diritti che non la permettono | `RecipeArt`; le categorie della ricetta se è leggibile, altrimenti `[]` (posate neutre) |
 | Voce libera («pizza fuori») | Nessuna foto: una riga di testo, non una piastrella vuota grande |
 | Avanzi | `RecipeArt` neutro con `categories: []`: il contratto attuale non porta la ricetta d'origine, e il passo 9 non c'è ancora |
-| Pasto da decidere | Segnaposto neutrale con l'icona del voto (quando il progetto sarà attuato) |
+| Pasto da decidere | Segnaposto neutrale, `RecipeArt` con `categories: []`; con l'icona del voto quando ci saranno i voti (4b) |
 
 Il segnaposto è una piastrella piatta con una sola icona di categoria (`design.md` regola 13), con
 il movimento già scelto per `RecipeArt` e `prefers-reduced-motion`. Non si scrive «Foto non
@@ -271,7 +272,7 @@ Quando la proprietaria approva questo progetto:
 
 1. **Passo A — presenze** (attuato il 21/12/2026): etichette di stato separate dai pulsanti, test e
    screenshot. PR piccola, nessuna migrazione.
-2. **Passo B — vista Giorno**: selettore, indirizzo, schede con foto e segnaposti, senza commenti
+2. **Passo B — vista Giorno** (attuato il 21/12/2026; build, e2e e screenshot verificati su Drago Bianco): selettore, indirizzo, schede con foto e segnaposti, senza commenti
    nuovi. Nessuna migrazione.
 3. **Passo C — commenti personali**: migrazione con autore e segno di lettura per principal,
    contratti, rotte, test API e pannello della settimana. Aggiornare §7.1 di `calendario.md` solo

@@ -44,7 +44,7 @@ const meal = (id: string, over: Partial<Meal> = {}): Meal => ({
   position: 0,
   kind: "recipe",
   title: "Carbonara",
-  recipe: { id: RECIPE, available: true, unavailable: null, slug: "carbonara", yieldInServings: true },
+  recipe: { id: RECIPE, available: true, unavailable: null, slug: "carbonara", yieldInServings: true, imageUrl: null, imageAlt: null, categories: [] },
   servings: 3,
   followTable: false,
   note: null,
@@ -151,7 +151,7 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
     const user = userEvent.setup();
     renderHouse({
       path: `/calendario?casa=${HOUSE}`,
-      home: [meal("cccccccc-cccc-4ccc-8ccc-cccccccccccc", { title: "Torta della nonna", recipe: { id: null, available: false, unavailable: "not_shared", slug: null, yieldInServings: true } })],
+      home: [meal("cccccccc-cccc-4ccc-8ccc-cccccccccccc", { title: "Torta della nonna", recipe: { id: null, available: false, unavailable: "not_shared", slug: null, yieldInServings: true, imageUrl: null, imageAlt: null, categories: [] } })],
     });
     const row = await screen.findByRole("button", { name: /^Torta della nonna/ }, LAZY);
     expect(row).toHaveTextContent("ricetta non più condivisa");
@@ -516,4 +516,17 @@ describe("daysQuery polling", () => {
     // Slower after an error also for the personal one, whose 60 s are above the usual 30 s cap.
     expect(interval(PERSONAL_POLL_MS, { error: new ApiError(503, "DEPENDENCY_UNAVAILABLE", "Giù."), fetchFailureCount: 1 })).toBeGreaterThan(60_000);
   });
+});
+
+
+it("opens a house day without fetching or marking meal comments read", async () => {
+  const user = userEvent.setup();
+  const { router, fetchMock } = renderHouse({ home: [meal("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", { comments: { count: 2, unread: 2, unreadWritten: 2, open: true } })], path: `/calendario?casa=${HOUSE}&vista=giorno&data=${monday}` });
+  await screen.findByRole("article", { name: "Carbonara" }, LAZY);
+  expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/comments"))).toBe(false);
+  await user.click(screen.getByRole("button", { name: "Giorno dopo" }));
+  await waitFor(() => expect(router.state.location.search).toContain(`data=${addDays(monday, 1)}`));
+  expect(router.state.location.search).toContain(`casa=${HOUSE}`);
+  await user.click(screen.getByRole("button", { name: "Settimana" }));
+  expect(router.state.location.search).toContain(`casa=${HOUSE}`);
 });

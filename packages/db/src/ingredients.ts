@@ -55,6 +55,8 @@ export function effectiveIngredients(principalId: string | null, name = "eff") {
       key: target.key,
       canonicalName: target.canonicalName,
       baseDimension: target.baseDimension,
+      department: target.department,
+      shelfLife: target.shelfLife,
       allergens: target.allergens,
       mayContain: target.mayContain,
       seasonMonths: target.seasonMonths,
@@ -70,6 +72,8 @@ export interface EffectiveIngredient {
   key: string;
   canonicalName: string;
   baseDimension: (typeof s.ingredients.$inferSelect)["baseDimension"];
+  department: (typeof s.ingredients.$inferSelect)["department"];
+  shelfLife: (typeof s.ingredients.$inferSelect)["shelfLife"];
   allergens: (typeof s.ingredients.$inferSelect)["allergens"];
   mayContain: (typeof s.ingredients.$inferSelect)["mayContain"];
   seasonMonths: number[] | null;

@@ -1,7 +1,7 @@
-import type { MealSlot, RecipeSummary } from "@boh/contracts";
+import type { CalendarSuggestionsResponse, MealSlot, RecipeSummary } from "@boh/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { formatMinutes } from "../recipes/format.ts";
@@ -23,6 +23,8 @@ export function SlotSuggestions({
   busy = false,
   pickLabel = "Scegli",
   onPick,
+  action,
+  footer,
 }: {
   calendarId: string;
   date: string;
@@ -31,14 +33,26 @@ export function SlotSuggestions({
   mealId?: string;
   busy?: boolean;
   pickLabel?: string;
-  onPick: (recipe: RecipeSummary) => void;
+  onPick?: (recipe: RecipeSummary) => void;
+  /**
+   * What stands in place of the button, where several can be picked without closing («Aggiungi come
+   * opzione», then «Aggiunta»). The three on screen then stay until «Altre tre»: the server leaves
+   * out the ones just added, and the list would change under the reader's finger.
+   */
+  action?: (recipe: RecipeSummary) => ReactNode;
+  /** Next to «Altre tre», about the recipes on screen. */
+  footer?: (recipes: RecipeSummary[], switching: boolean) => ReactNode;
 }) {
   const contextKey = `${calendarId}:${date}:${slot}:${mealId ?? ""}`;
   const [drawState, setDrawState] = useState<{ key: string; draw: number }>({ key: contextKey, draw: 0 });
   const draw = drawState.key === contextKey ? drawState.draw : 0;
   const query = useQuery(suggestionsQuery(calendarId, date, slot, draw, mealId));
-  const data = query.data;
-  const switching = query.isPlaceholderData;
+  const [kept, setKept] = useState<{ key: string; data: CalendarSuggestionsResponse } | null>(null);
+  const page = `${contextKey}:${draw}`;
+  if (action && query.data && !query.isPlaceholderData && !query.isFetching && kept?.key !== page) setKept({ key: page, data: query.data });
+  const pinned = action && kept?.key === page ? kept.data : null;
+  const data = pinned ?? query.data;
+  const switching = query.isPlaceholderData && !pinned;
 
   if (query.isPending && !data) {
     return (
@@ -81,24 +95,31 @@ export function SlotSuggestions({
                 {item.reason ? <span>{item.reason.text}</span> : null}
               </span>
             </div>
-            <Button
-              variant="secondary"
-              className={styles.smallButton}
-              disabled={busy || switching}
-              aria-label={`${pickLabel} ${item.recipe.title}`}
-              onClick={() => onPick(item.recipe)}
-            >
-              {pickLabel}
-            </Button>
+            {action ? (
+              action(item.recipe)
+            ) : (
+              <Button
+                variant="secondary"
+                className={styles.smallButton}
+                disabled={busy || switching}
+                aria-label={`${pickLabel} ${item.recipe.title}`}
+                onClick={() => onPick?.(item.recipe)}
+              >
+                {pickLabel}
+              </Button>
+            )}
           </li>
         ))}
       </ul>
-      {data.hasMore ? (
+      {data.hasMore || footer ? (
         <div className={styles.formActions}>
-          <Button variant="secondary" disabled={switching || busy} onClick={() => setDrawState({ key: contextKey, draw: draw + 1 })}>
-            <Icon as={RefreshCw} size={16} />
-            {switching ? "Cerco…" : "Altre tre"}
-          </Button>
+          {data.hasMore ? (
+            <Button variant="secondary" disabled={switching || busy} onClick={() => setDrawState({ key: contextKey, draw: draw + 1 })}>
+              <Icon as={RefreshCw} size={16} />
+              {switching ? "Cerco…" : "Altre tre"}
+            </Button>
+          ) : null}
+          {footer?.(data.items.map((i) => i.recipe), switching)}
         </div>
       ) : null}
     </div>
