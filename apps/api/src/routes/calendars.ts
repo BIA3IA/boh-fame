@@ -59,6 +59,9 @@ const recipeAllowedIn = (principalId: string): SQL =>
 export const nowOf = (c: { get: (k: "deps") => { now?: () => Date } }) => c.get("deps").now?.() ?? new Date();
 
 const slotFull = () => new AppError(409, "SLOT_FULL", "Il posto è pieno: ci sono già tre pasti.");
+const isUndecided = (meal: { kind: string }) => meal.kind === "undecided";
+const mealUndecided = () =>
+  new AppError(409, "MEAL_UNDECIDED", "Questo pasto è ancora da decidere e non si può modificare in questa versione.");
 const dateOutOfRange = () =>
   new AppError(422, "DATE_OUT_OF_RANGE", `Il calendario si cambia da ${CALENDAR_LIMITS.writeDaysBack} giorni fa a ${CALENDAR_LIMITS.writeDaysAhead} giorni da oggi.`);
 const invalid = (field: string, message: string) => new AppError(422, "VALIDATION_FAILED", message, { fieldErrors: { [field]: [message] } });
@@ -257,7 +260,8 @@ async function selectMeals(db: Db, principalId: string, where: SQL | undefined, 
 
 function toMeal(r: MealSelectRow, viewing: string | null, today: string): Meal {
   const m = r.meal;
-  const available = r.recipeVisibleId !== null;
+  const undecided = isUndecided(m);
+  const available = !undecided && r.recipeVisibleId !== null;
   const unavailable = available ? null : m.recipeId === null || r.houseId === null ? "gone" : "not_shared";
   return {
     id: m.id,
@@ -265,8 +269,8 @@ function toMeal(r: MealSelectRow, viewing: string | null, today: string): Meal {
     date: m.date,
     slot: m.slot,
     position: m.position,
-    kind: m.kind,
-    title: available && r.currentTitle ? r.currentTitle : m.title,
+    kind: undecided ? "undecided" : m.kind,
+    title: undecided ? "Da decidere" : available && r.currentTitle ? r.currentTitle : m.title,
     recipe:
       m.kind === "recipe"
         ? { id: m.recipeId, available, unavailable, slug: available ? r.recipeSlug : null, yieldInServings: available ? r.yieldKind === "servings" : true }
@@ -453,6 +457,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const today = zonedDate(nowOf(c));
     await db.transaction(async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
+      if (isUndecided(meal)) throw mealUndecided();
       if (meal.version !== body.expectedVersion) throw await mealConflict(tx, session.principalId, meal);
       if (body.recipeId !== undefined && meal.kind !== "recipe") throw invalid("recipeId", "Questo pasto non è una ricetta.");
       if (body.servings !== undefined && meal.kind === "free") throw invalid("servings", "Una voce libera non ha persone.");
@@ -517,6 +522,7 @@ export const calendarRoutes = new Hono<AppEnv>()
       // The calendar is locked once, and that lock serializes every writer of its meals; both must be in it.
       const [other] = await tx.select().from(s.meals).where(and(eq(s.meals.id, body.second.id), eq(s.meals.calendarId, a.calendar.id), isNull(s.meals.deletedAt)));
       if (!other) throw notFound();
+      if (isUndecided(a.meal) || isUndecided(other)) throw mealUndecided();
       if (a.meal.version !== body.first.expectedVersion) throw await mealConflict(tx, session.principalId, a.meal);
       if (other.version !== body.second.expectedVersion) throw await mealConflict(tx, session.principalId, other);
       assertWritable(a.meal.date, today);
@@ -544,6 +550,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const result = await withIdempotency(c, session.principalId, `meals.copy:${id}`, body, async () => {
       const copyId = await db.transaction(async (tx) => {
         const { meal, calendar } = await lockMeal(tx, session.principalId, id);
+        if (isUndecided(meal)) throw mealUndecided();
         assertWritable(body.date, zonedDate(nowOf(c)));
         let title = meal.title;
         if (meal.kind === "recipe") {
@@ -596,6 +603,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const now = nowOf(c);
     await db.transaction(async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
+      if (isUndecided(meal)) throw mealUndecided();
       if (meal.version !== expected) throw await mealConflict(tx, session.principalId, meal);
       assertWritable(meal.date, zonedDate(now));
       await tx
@@ -618,6 +626,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const now = nowOf(c);
     await db.transaction(async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id, true);
+      if (isUndecided(meal)) throw mealUndecided();
       if (!meal.deletedAt) return;
       if (now.getTime() - meal.deletedAt.getTime() > CALENDAR_LIMITS.restoreMinutes * 60_000) {
         throw new AppError(410, "GONE", "È passato troppo tempo: il pasto non si può più riportare indietro.");
@@ -652,6 +661,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     await db.transaction(async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
       if (!calendar.houseId) throw notInHouse();
+      if (isUndecided(meal)) throw mealUndecided();
       const [member] = await tx
         .select()
         .from(s.houseMembers)
@@ -697,6 +707,7 @@ export const calendarRoutes = new Hono<AppEnv>()
       await db.transaction(async (tx) => {
         const { meal, calendar } = await lockMeal(tx, session.principalId, id);
         if (!calendar.houseId) throw notInHouse();
+        if (isUndecided(meal)) throw mealUndecided();
         assertWritable(meal.date, today);
         const [{ n } = { n: 0 }] = await tx.select({ n: sql<number>`count(*)::int` }).from(s.mealGuests).where(eq(s.mealGuests.mealId, id));
         if (n >= CALENDAR_LIMITS.guestsPerMeal) throw new AppError(409, "GUESTS_FULL", `A questo pasto ci sono già ${CALENDAR_LIMITS.guestsPerMeal} ospiti.`);
@@ -722,6 +733,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     await db.transaction(async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
       if (!calendar.houseId) throw notInHouse();
+      if (isUndecided(meal)) throw mealUndecided();
       const gone = await tx.delete(s.mealGuests).where(and(eq(s.mealGuests.id, guestId), eq(s.mealGuests.mealId, id))).returning({ id: s.mealGuests.id });
       if (gone.length === 0) throw notFound();
       assertWritable(meal.date, today);

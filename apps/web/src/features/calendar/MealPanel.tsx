@@ -164,8 +164,9 @@ export function MealPanel({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const noteId = useId();
   const textId = useId();
+  const undecided = meal.kind === "undecided";
   const inWindow = meal.date >= window.from && meal.date <= window.to;
-  const writable = inWindow && !meal.readOnly;
+  const writable = inWindow && !meal.readOnly && !undecided;
 
   // The meal changed on the server (a move, a save, another tab, or «Non ci sono», which changes
   // the people without the version): each field follows it, unless it holds an edit not saved
@@ -301,9 +302,11 @@ export function MealPanel({
         </form>
       ) : (
         <>
+          {undecided ? <p className={`${styles.mealName} ${styles.mealTitleUndecided}`}>Da decidere</p> : null}
           {meal.servings !== null ? <p className="num">{peopleLabel(meal.servings)}</p> : null}
           {meal.note ? <p className={styles.noteText}>{meal.note}</p> : null}
-          {meal.readOnly && ownInSlot && meal.houseName ? (
+          {undecided ? <p className={styles.readOnlyLine}>Questo pasto è ancora da decidere e non si può modificare in questa versione.</p> : null}
+          {meal.readOnly && ownInSlot && meal.houseName && !undecided ? (
             <p className={styles.readOnlyLine}>
               Hai anche {SLOT_OF_YOURS[meal.slot]} {weekdayOf(meal.date)}: ci sei {SLOT_AT_HOUSE[meal.slot]} di casa?
             </p>
@@ -316,13 +319,13 @@ export function MealPanel({
                 Apri in {meal.houseName}
               </Link>
             </p>
-          ) : (
+          ) : !undecided ? (
             <p className={f.hint}>{inWindow ? "Questo pasto non si cambia da qui." : "Questo giorno è troppo lontano per cambiarlo."}</p>
-          )}
+          ) : null}
         </>
       )}
       {meal.createdBy ? <p className={f.hint}>Messo da {authorLabel(meal.createdBy)}.</p> : null}
-      {table ? <TableSection meal={meal} writable={writable} onlyMe={meal.readOnly && inWindow} onNotice={onNotice} onChanged={onChanged} /> : null}
+      {table ? <TableSection meal={meal} writable={writable} onlyMe={meal.readOnly && inWindow && !undecided} onNotice={onNotice} onChanged={onChanged} /> : null}
 
       {writable ? (
         <section className={styles.actions} aria-label="Sposta, riordina, scambia, copia, elimina">

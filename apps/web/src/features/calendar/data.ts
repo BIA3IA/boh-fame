@@ -204,5 +204,5 @@ export function systemLine(c: MealComment): string {
     return `${subject} ha spostato il pasto da ${placeOf(from, to)} a ${placeOf(to, from)}.${tableReset ? " A tavola tornano tutti." : ""}`;
   }
   if (c.kind === "recipe_changed") return c.previousTitle ? `${subject} ha cambiato la ricetta: prima era ${c.previousTitle}.` : `${subject} ha cambiato la ricetta.`;
-  return "";
+  return "Aggiornamento del pasto.";
 }

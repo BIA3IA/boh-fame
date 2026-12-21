@@ -69,6 +69,8 @@ export const ErrorCode = z.enum([
   "COMMENTS_CLOSED",
   /** 409: the meal already has six guests at the table; it can change, so not a 422. */
   "GUESTS_FULL",
+  /** 409: the meal is still to be decided (`undecided`) and cannot be changed in this way. */
+  "MEAL_UNDECIDED",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

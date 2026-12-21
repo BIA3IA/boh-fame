@@ -288,8 +288,8 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
 
   const onMealPress = (meal: Meal, el: HTMLElement) => {
     if (swapFrom) {
-      // A house meal in «Mie» changes in the house calendar only.
-      if (meal.readOnly) return;
+      // A house meal in «Mie» changes in the house calendar only; an undecided meal is read-only here.
+      if (meal.readOnly || meal.kind === "undecided") return;
       if (meal.id !== swapFrom.id) swap.mutate({ first: swapFrom, second: meal });
       setSwapFrom(null);
       return;
@@ -602,7 +602,7 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
             className={[styles.meal, compact ? styles.mealCompact : "", m.readOnly ? styles.mealHouse : ""].filter(Boolean).join(" ")}
             aria-pressed={compact ? selectedId === m.id : undefined}
             data-swapping={swapping || undefined}
-            disabled={swapping && m.readOnly}
+            disabled={swapping && (m.readOnly || m.kind === "undecided")}
             aria-label={mealLabel(m, ownHere)}
             onClick={(e) => onMeal(m, e.currentTarget)}
           >
@@ -612,10 +612,11 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
                 {m.houseName}
               </span>
             ) : null}
-            <span className={styles.mealTitle}>{m.title}</span>
+            <span className={m.kind === "undecided" ? `${styles.mealTitle} ${styles.mealTitleUndecided}` : styles.mealTitle}>{m.kind === "undecided" ? "Da decidere" : m.title}</span>
             <span className={styles.mealMeta}>
               {m.kind === "recipe" && m.servings !== null ? <span className="num">{peopleLabel(m.servings)}</span> : null}
               {m.kind === "free" ? <span>Non nella spesa</span> : null}
+              {m.kind === "undecided" ? <span>In sola lettura</span> : null}
               {m.recipe && !m.recipe.available ? <span className={styles.warn}>{unavailableLabel(m)}</span> : null}
               {absentLabel(m.table) ? <span>{absentLabel(m.table)}</span> : null}
               {warningSign(m) ? <span className={styles.warn}>{warningSign(m)}</span> : null}
@@ -642,10 +643,11 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
 
 /** What a screen reader says for a meal row: the same facts as the row, with commas. */
 function mealLabel(m: Meal, ownHere = false): string {
-  const parts = [m.title];
+  const parts = [m.kind === "undecided" ? "Da decidere" : m.title];
   if (m.readOnly && m.houseName) parts.push(`pasto di ${m.houseName}`);
   if (m.kind === "recipe" && m.servings !== null) parts.push(peopleLabel(m.servings));
   if (m.kind === "free") parts.push("non nella spesa");
+  if (m.kind === "undecided") parts.push("in sola lettura");
   if (m.recipe && !m.recipe.available) parts.push(unavailableLabel(m));
   const absent = absentLabel(m.table);
   // «Giulia non c'è» keeps the name as it is; «Non ci sei» goes in the middle of the sentence.

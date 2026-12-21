@@ -4450,3 +4450,31 @@ quattro opzioni quando si copia in casa, migrazioni che non usano un nuovo enum 
 e una release di compatibilità4a0 prima di scrivere pasti nuovi. Le opzioni ritirate del giro
 aperto restano subito consultabili; l’export dopo l’uscita non legge il contesto attuale della casa.
 Il codice viene dopo il progetto e il passo4 dei commenti, nei passi4a0,4a,4b,4c descritti nel documento.
+
+## Calendario, passo 4a0: compatibilità per i pasti da decidere (21/12/2026, issue #29)
+
+Release di preparazione prima del passo 4a (`docs/algoritmi/calendario-proposte.md` §14, §A.1, §A.9):
+**nessuna migrazione database**, nessuna lettura di tabelle o colonne future e creazione di pasti
+`undecided` ancora disabilitata (`422` su `POST /calendars/:id/meals`). Serve a rendere sicuro il
+ritorno automatico da 4a (limite minimo di ritorno annotato in `docs/deploy.md`).
+
+- **Contratti** (`packages/contracts/src/calendar.ts`, `errors.ts`): `MealKind` in lettura ammette
+  `"undecided"` (mai in `MealCreate` né in `MealUpdate`); `MealCommentKind` accetta i sei nuovi tipi
+  di sistema del passo 4a (`vote_opened`, `meal_undecided`, `option_added`, `decided`,
+  `vote_unresolved`, `decision_undone`) più un ripiego neutro `"system"` per eventuali tipi futuri
+  sconosciuti; `ErrorCode` aggiunge `"MEAL_UNDECIDED"`.
+- **API** (`apps/api/src/routes/calendars.ts`, `meal-comments.ts`): i pasti `undecided` si leggono in
+  sola lettura con titolo «Da decidere», `recipe: null` e senza avvisi allergie; ogni mutazione sul
+  pasto (`PATCH`, `copy`, `swap` quando `first` o `second` è `undecided`, `DELETE`, `restore`,
+  `PUT …/table/:memberId`, `POST`/`DELETE …/guests`) risponde `409 MEAL_UNDECIDED` senza toccare la
+  riga né le sue opzioni. Le operazioni su pasti normali nello stesso posto continuano a funzionare
+  senza danneggiare il pasto `undecided`. Lettura commenti, segna-letti, conteggi non letti ed export
+  (`/me/export`) gestiscono senza errori sia i pasti `undecided` sia le future righe di sistema.
+- **Pagine** (`apps/web/src/features/calendar/`): nella settimana e nel pannello un pasto `undecided`
+  compare in sola lettura («Da decidere» in corsivo, senza bottoni di modifica, spostamento, scambio,
+  copia, eliminazione o gestione della tavola, e disabilitato come destinazione di uno scambio); le
+  future righe di sistema nei commenti mostrano il testo neutro «Aggiornamento del pasto.».
+- **Verifica**: `apps/api/test/rollback-4a0.test.ts` prova l'app 4a0 via HTTP contro un database
+  isolato su cui vengono applicate le DDL sintetiche del futuro passo 4a (`meal_kind`,
+  `meal_comment_kind`, colonne extra su `meals`, `meal_option_rounds` e `meal_options` con
+  `ON DELETE CASCADE`).
