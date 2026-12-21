@@ -890,3 +890,94 @@ img.dayImage {
   justify-content: space-between;
   gap: var(--space-3);
 }
+
+
+/* «Proposte per questo posto» (§4.1): three rows with hairlines, each with a quiet outline action. */
+.suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.suggestionsEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.suggestionList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 32rem;
+}
+
+.suggestionItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.suggestionInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.suggestionTitle {
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+.suggestionMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+/* «Metti in calendario» on the recipe page (§4.1): bordered surface panel below the action row. */
+.putPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: var(--page-reading);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.putTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-family: var(--font-display);
+}
+
+.putForm {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.putFields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.putCalendarField {
+  flex: none;
+  width: 100%;
+  max-width: 14rem;
+}
