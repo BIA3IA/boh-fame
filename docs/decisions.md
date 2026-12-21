@@ -2096,7 +2096,8 @@ L'ordine dipende da come è nato il database, quindi un ripristino da backup lo 
 - **I controlli aspettano la fine.** `erasePrincipals` (`apps/api/src/principals.ts`) cancella con
   `set constraints all deferred`: se alla fine qualcosa punta ancora a una riga sparita, la
   cancellazione fallisce intera. Vale per «Elimina i miei dati» e per la pulizia notturna.
-- **Tutte le chiavi esterne sono `DEFERRABLE INITIALLY IMMEDIATE`.** Fuori da lì si controllano dopo
+- **Tutte le chiavi esterne sono `DEFERRABLE INITIALLY IMMEDIATE`** (tranne le tre delle opzioni di un pasto,
+  che aspettano sempre la fine: passo 4a). Fuori da lì si controllano dopo
   ogni istruzione, come prima, anche con la versione precedente dell'app. Drizzle non lo sa dire
   nello schema: lo fa `runMigrations` dopo le migrazioni, una chiave alla volta, anche per quelle
   future. Un test controlla che non ne resti nessuna fuori.
