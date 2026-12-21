@@ -4246,7 +4246,9 @@ proprietaria, 20/12/2026, si può cambiare**; il documento è corretto nella ste
 - **«A tavola tornano tutti»** nella riga dello spostamento: senza assenze (passo 3) non c'è niente da
   azzerare, e `tableReset` resta falso (§7.4).
 - **La riga «ha cambiato la ricetta»** si scrive solo se il pasto ha commenti, come quella dello
-  spostamento; cambiare solo l'ordine dentro il posto non è uno spostamento (§7.4).
+  spostamento; cambiare solo l'ordine dentro il posto non è uno spostamento (§7.4). Il titolo
+  precedente segue la visibilità della casa: dopo la revoca della condivisione si usa quello
+  salvato nel pasto, senza leggere modifiche private successive.
 - **Togliere il commento di un altro** chiede conferma («Togliere il commento di Giulia?») e non ha
   «Annulla»: la riga «Commento tolto da…» la vedono subito tutti. Le righe del sistema non le toglie e
   non le elimina nessuno (403) (§7.3).
@@ -4271,7 +4273,8 @@ proprietaria, 20/12/2026, si può cambiare**; il documento è corretto nella ste
   pasto.»); «Annulla» riporta anche loro.
 - **L'esportazione** ha, per ogni casa, `mealComments`: i propri commenti con testo non eliminati,
   con giorno, posto e titolo del pasto, e `removed: true` se qualcuno li ha tolti (il testo, finché
-  la pulizia non lo cancella).
+  la pulizia non lo cancella). Dopo l'uscita o la rimozione dalla casa, giorno, posto e titolo
+  sono `null`: i propri commenti restano esportabili senza rivelare cambiamenti successivi del pasto.
 - **La pulizia notturna** cancella i commenti eliminati da più di un giorno e svuota il testo di
   quelli tolti da più di un giorno (`RETENTION.deletedMealCommentsDays` e
   `removedMealCommentBodiesDays`, A.7).

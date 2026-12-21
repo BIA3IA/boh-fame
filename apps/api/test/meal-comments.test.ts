@@ -1,5 +1,5 @@
-import type { CalendarDays, CalendarSummary, HouseDetail, HouseInviteCreated, HouseSummary, Meal, MealComment, MealCommentList, RecipeList } from "@boh/contracts";
-import { addDays, zonedDate } from "@boh/domain";
+import type { CalendarDays, CalendarSummary, HouseDetail, HouseInviteCreated, HouseSummary, Meal, MealComment, MealCommentList, RecipeDetail, RecipeList } from "@boh/contracts";
+import { addDays, parseIngredientsText, parseStepsText, zonedDate } from "@boh/domain";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runRetention } from "../src/jobs/retention.ts";
@@ -104,6 +104,18 @@ describe("writing and reading (§7.1, §7.2)", () => {
     const b = await write(w.bianca, m.id, "Porto il vino", { "idempotency-key": "commento-0001-abcd" });
     expect(b.json.id).toBe(a.json.id);
     expect((await comments(w.giulia, m.id)).count).toBe(1);
+  });
+
+  it("concurrent retries with one key create exactly one comment", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    const responses = await Promise.all(Array.from({ length: 5 }, () => write(w.giulia, m.id, "Porto il vino", { "idempotency-key": "concurrent-comment" })));
+    expect(responses.map((r) => r.status)).toEqual([201, 201, 201, 201, 201]);
+    expect(new Set(responses.map((r) => r.json.id)).size).toBe(1);
+    expect((await comments(w.giulia, m.id)).count).toBe(1);
+    expect((await write(w.giulia, m.id, "Porto il pane", { "idempotency-key": "concurrent-comment" })).status).toBe(422);
+    expect((await w.giulia.req("POST", `/houses/${w.house.id}/leave`, {})).status).toBe(200);
+    expect((await write(w.giulia, m.id, "Porto il vino", { "idempotency-key": "concurrent-comment" })).status).toBe(404);
   });
 
   it("goes with the meal: a deleted meal's comments are 404, «Annulla» brings them back", async () => {
@@ -244,6 +256,29 @@ describe("when the meal changes (§7.4)", () => {
     const current = mealIn(await week(w.bianca, w.cal.id), m.id);
     await w.bianca.req("PATCH", `/meals/${m.id}`, { expectedVersion: current.version, servings: 3, note: "con il pane" });
     expect((await comments(w.giulia, m.id)).items).toHaveLength(now.items.length);
+  });
+
+  it("a recipe change never reveals a private title edited after unsharing", async () => {
+    const w = await house();
+    const created = await w.bianca.req("POST", "/recipes", {
+      title: "Titolo condiviso", description: null,
+      yield: { raw: "2 persone", kind: "servings", value: "2" },
+      times: { prepMinutes: 5, cookMinutes: 10, restMinutes: null, activeMinutes: null, totalMinutes: 15, totalIsDerived: false },
+      difficulty: "easy", categories: [], occasions: [], attributes: [],
+      ingredients: parseIngredientsText("200 g di spaghetti"), steps: parseStepsText("Cuocere la pasta."),
+    });
+    expect(created.status).toBe(201);
+    const recipe = created.json as RecipeDetail;
+    expect((await w.bianca.req("PUT", `/houses/${w.house.id}/recipe-shares/${recipe.id}`)).status).toBe(200);
+    const m = (await w.giulia.req("POST", `/calendars/${w.cal.id}/meals`, { kind: "recipe", date: day(3), slot: "dinner", recipeId: recipe.id, servings: 2 })).json as Meal;
+    await write(w.giulia, m.id, "Buona idea");
+    expect((await w.bianca.req("DELETE", `/houses/${w.house.id}/recipe-shares/${recipe.id}`)).status).toBe(204);
+    await ctx.db.execute(sql`update recipe_versions set title = 'Titolo privato successivo' where id = ${recipe.shownVersion.id}`);
+    const replacement = ((await w.giulia.req("GET", "/recipes?limit=1")).json as RecipeList).items[0]!;
+    expect((await w.giulia.req("PATCH", `/meals/${m.id}`, { expectedVersion: m.version, recipeId: replacement.id })).status).toBe(200);
+    const list = await comments(w.giulia, m.id);
+    expect(list.items.at(-1)).toMatchObject({ kind: "recipe_changed", previousTitle: "Titolo condiviso" });
+    expect(JSON.stringify(list)).not.toContain("Titolo privato successivo");
   });
 
   it("a copy takes no comments with it", async () => {
@@ -391,6 +426,21 @@ describe("limits (§7.2, §11)", () => {
 });
 
 describe("privacy, export, deletion, cleanup (§7.5, §12, A.7)", () => {
+  it.each(["leave", "remove"])("after %s, exporting one's comments omits current meal context", async (exit) => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    await write(w.giulia, m.id, "Compro io il pane");
+    const left = exit === "leave"
+      ? await w.giulia.req("POST", `/houses/${w.house.id}/leave`, {})
+      : await w.bianca.req("DELETE", `/houses/${w.house.id}/members/${w.giuliaMemberId}`);
+    expect([200, 204]).toContain(left.status);
+    expect((await w.bianca.req("PATCH", `/meals/${m.id}`, { expectedVersion: m.version, date: day(4), slot: "lunch", text: "Nuovo titolo riservato" })).status).toBe(200);
+    const exp = (await w.giulia.req("GET", "/me/export")).json;
+    const h = exp.houses.find((x: { houseId: string }) => x.houseId === w.house.id);
+    expect(h.mealComments).toEqual([{ date: null, slot: null, mealTitle: null, body: "Compro io il pane", createdAt: expect.any(String), edited: false, removed: false }]);
+    expect(JSON.stringify(h.mealComments)).not.toContain("Nuovo titolo riservato");
+  });
+
   it("the export has one's own comments with the day, the place and the meal; never the others'", async () => {
     const w = await house();
     const m = await meal(w.bianca, w.cal.id, day(3), "dinner", "Amatriciana");

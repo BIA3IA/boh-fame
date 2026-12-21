@@ -237,7 +237,7 @@ export const sessionRoutes = new Hono<AppEnv>()
         ),
         recipesShared,
         // One's own comments on the house meals (calendario.md §7.5): they are one's own words.
-        mealComments: await exportComments(db, h.houseId, memberId),
+        mealComments: await exportComments(db, h.houseId, memberId, h.state === "active"),
       });
     }
     // Own stores, typed in or chosen nearby: where someone shops is personal too. Their prices

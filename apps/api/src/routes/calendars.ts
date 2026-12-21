@@ -466,7 +466,7 @@ export const calendarRoutes = new Hono<AppEnv>()
         Object.assign(values, { recipeId: recipe.id, title: recipe.title });
         // «Bianca ha cambiato la ricetta: prima era Carbonara» (§7.4), with the title the reader saw.
         const [before] = meal.recipeId
-          ? await tx.select({ title: s.recipeVersions.title }).from(s.recipes).innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId)).where(eq(s.recipes.id, meal.recipeId))
+          ? await tx.select({ title: s.recipeVersions.title }).from(s.recipes).innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId)).where(and(eq(s.recipes.id, meal.recipeId), calendar.houseId ? recipeVisibleInHouse(calendar.houseId) : recipeVisibleTo(session.principalId)))
           : [];
         await noteMealChange(tx, calendar.houseId, id, session.principalId, { kind: "recipe_changed", previousTitle: before?.title ?? meal.title });
       }

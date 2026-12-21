@@ -438,7 +438,8 @@ pasto («io quel giorno torno tardi», «compro io il pesce»).
   `condivisione.md`**, solo per i commenti: questa PR la scrive anche lì (§6.4 e §12 di quel
   documento) e in `docs/decisions.md`.
 - **L'esportazione** (`/me/export`) contiene i propri commenti, con giorno, posto e titolo del pasto
-  (`condivisione.md` §6.4).
+  (`condivisione.md` §6.4). Dopo l'uscita o la rimozione dalla casa, questi tre campi sono `null`:
+  si esportano ancora le proprie parole, senza leggere modifiche successive del pasto.
 
 ### 7.6 Come si nota un commento nuovo
 
@@ -1174,6 +1175,8 @@ La lista risponde come oggi, più `calendarChanges` (le righe del §8.3) quando 
   ricetta: 409 `MEAL_COOKED`. Fuori dalla finestra dei giorni: 422 `DATE_OUT_OF_RANGE`.
 - Tavola, ospiti e letture dei commenti non toccano `meals.version`.
 - Idempotenza come spec §21.5 (`idempotency_records`): stessa chiave e stesso corpo, stessa risposta.
+  Per i commenti, controllo della chiave, scrittura e risposta salvata sono nella transazione
+  che blocca il calendario; l'accesso si controlla anche prima di ripetere una risposta salvata.
 - ETag di `GET /calendars/:id/days`: l'impronta del corpo della risposta, calcolata dopo averla
   costruita (come fa già la lista di casa). Costa una query a ogni richiesta, ma non può dimenticare
   niente: membri, ricette condivise, liste, esigenze, data di oggi a Roma, segni di lettura di chi

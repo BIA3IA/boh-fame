@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { schema as s } from "@boh/db";
+import { schema as s, type Database, type Tx } from "@boh/db";
 import { and, eq, gt } from "drizzle-orm";
 import type { Context } from "hono";
 import { AppError } from "../http/errors.ts";
@@ -18,12 +18,12 @@ export async function withIdempotency<T>(
   operation: string,
   payload: unknown,
   run: () => Promise<{ status: 200 | 201 | 202; body: T }>,
+  db: Database | Tx = c.get("deps").db,
 ): Promise<{ status: 200 | 201 | 202; body: T }> {
   const key = c.req.header("idempotency-key");
   if (!key) return run();
   if (key.length > 128) throw new AppError(400, "BAD_REQUEST", "Idempotency-Key troppo lunga.");
 
-  const { db } = c.get("deps");
   const payloadHash = createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   const where = and(
     eq(s.idempotencyRecords.principalId, principalId),

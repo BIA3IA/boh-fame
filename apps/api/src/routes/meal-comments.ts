@@ -170,10 +170,11 @@ export const mealCommentRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, MealCommentCreate);
     const { db } = c.get("deps");
     const today = zonedDate(nowOf(c));
-    const result = await withIdempotency(c, session.principalId, `meals.comments.create:${id}`, body, async () => {
-      // A repeated tap (same key) is answered from the record above and doesn't count again.
-      const created = await db.transaction(async (tx) => {
-        const ctx = await lockHouseMeal(tx, session.principalId, id);
+    const result = await db.transaction(async (tx) => {
+      const ctx = await lockHouseMeal(tx, session.principalId, id);
+      // The calendar lock serializes the key lookup, comment and response record together.
+      // Access is checked even when an old response can be replayed.
+      return withIdempotency(c, session.principalId, `meals.comments.create:${id}`, body, async () => {
         // After the access check: the 20 every 10 minutes are about writing, not about guessing ids.
         enforceLimit(c, LIMITS.mealComments);
         if (!commentsOpenOn(ctx.meal.date, today)) throw closed();
@@ -182,9 +183,8 @@ export const mealCommentRoutes = new Hono<AppEnv>()
           .insert(s.mealComments)
           .values({ mealId: ctx.meal.id, kind: "text", authorMemberId: ctx.me.id, body: body.body, createdAt: sql`clock_timestamp()` })
           .returning({ id: s.mealComments.id });
-        return { ...ctx, commentId: row!.id };
-      });
-      return { status: 201 as const, body: await oneComment(db, session.principalId, created.meal, created.houseId, created.me, today, created.commentId) };
+        return { status: 201 as const, body: await oneComment(tx, session.principalId, ctx.meal, ctx.houseId, ctx.me, today, row!.id) };
+      }, tx);
     });
     return c.json(result.body, result.status);
   })
@@ -287,7 +287,7 @@ export const mealCommentRoutes = new Hono<AppEnv>()
  * One's own comments for «Scarica i tuoi dati» (calendario.md §7.5): with the day, the place and the
  * meal's title. Deleted ones are not there; taken-away ones say so, with their text while it lasts.
  */
-export async function exportComments(db: Db, houseId: string, memberId: string) {
+export async function exportComments(db: Db, houseId: string, memberId: string, includeMeal: boolean) {
   const rows = await db
     .select({
       date: s.meals.date,
@@ -303,6 +303,6 @@ export async function exportComments(db: Db, houseId: string, memberId: string) 
     .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
     .where(and(eq(s.calendars.houseId, houseId), eq(s.mealComments.authorMemberId, memberId), isNull(s.mealComments.deletedAt), isNull(s.meals.deletedAt)))
     .orderBy(asc(s.meals.date), asc(s.mealComments.createdAt));
-  return rows.map((r) => ({ date: r.date, slot: r.slot, mealTitle: r.mealTitle, body: r.body, createdAt: r.createdAt.toISOString(), edited: r.editedAt !== null, removed: r.removedAt !== null }));
+  return rows.map((r) => ({ date: includeMeal ? r.date : null, slot: includeMeal ? r.slot : null, mealTitle: includeMeal ? r.mealTitle : null, body: r.body, createdAt: r.createdAt.toISOString(), edited: r.editedAt !== null, removed: r.removedAt !== null }));
 }
 
