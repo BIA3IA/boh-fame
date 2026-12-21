@@ -76,6 +76,12 @@ export interface CalendarSuggestionOptions {
   ownerId: string;
   /** 0 for the first three, 1 for «Altre tre», etc. */
   draw?: number;
+  /**
+   * What the reader saw since the first page of this round, oldest first. Without it the earlier
+   * pages are drawn again, which gives the same ones only if nothing changed: once some of them
+   * are options of the meal they are out of the pool, and the replay would skip others never seen.
+   */
+  seen?: readonly string[];
   /** How many proposals to return (default 3). */
   count?: number;
   /** Taste profiles of everyone at the table (1 for personal, present house members for house). */
@@ -300,10 +306,13 @@ export function planCalendarSuggestions<T extends CalendarCandidate>(candidates:
 
   // Step through draws 0..draw deterministically via `pickSurprise`, so «Altre tre» avoids
   // repeating earlier pages in the round and wraps smoothly when the pool runs through.
-  let exclude: string[] = [];
-  let onScreen: string[] = [];
-  let result = pickSurprise(propose, calendarSlotSeed(ownerId, day, slot, 0), { exclude, onScreen }, count, weightOf, queued, untried);
-  for (let step = 1; step <= draw; step++) {
+  // With `seen` there is nothing to replay: the history is the real one.
+  const seen = options.seen ?? [];
+  const first = seen.length > 0 ? draw : 0;
+  let exclude: string[] = seen.slice(0, -count);
+  let onScreen: string[] = seen.slice(-count);
+  let result = pickSurprise(propose, calendarSlotSeed(ownerId, day, slot, first), { exclude, onScreen }, count, weightOf, queued, untried);
+  for (let step = first + 1; step <= draw; step++) {
     if (result.newRound) {
       exclude = [];
       onScreen = result.picked.map((c) => c.id);

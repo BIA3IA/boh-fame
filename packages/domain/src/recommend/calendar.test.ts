@@ -253,6 +253,26 @@ describe("draw («Altre tre») and deterministic seed", () => {
     expect(new Set([a, b, c, d]).size).toBe(4);
   });
 
+  it("«Altre tre» after adding some as options skips nothing never seen (calendario-proposte.md §9.1)", () => {
+    for (const size of [7, 12, 20]) {
+      for (let n = 0; n < 40; n++) {
+        const pool = Array.from({ length: size }, (_, i) => cand(`r${i}`));
+        const added: string[] = [];
+        const everSeen = new Set<string>();
+        let seen: string[] = [];
+        // One added from each page, until every recipe should have been on screen once.
+        for (let draw = 0; everSeen.size < size; draw++) {
+          const page = ids(planCalendarSuggestions(pool, { day: WORKDAY, slot: "dinner", ownerId: `owner-${n}`, table: [], draw, alreadyPresent: added, seen }));
+          if (size - everSeen.size >= 3 && page.some((id) => everSeen.has(id))) expect.fail(`${size}/${n}: page ${draw} repeats ${page.join(",")} with ${size - everSeen.size} never seen`);
+          for (const id of page) everSeen.add(id);
+          seen = [...seen, ...page];
+          added.push(page[0]!);
+          if (draw > size) expect.fail(`${size}/${n}: ${size - everSeen.size} never seen after ${draw} pages`);
+        }
+      }
+    }
+  });
+
   it("cycles cleanly through full rounds for pools of 4, 5 and 7 recipes across draws 0..4", () => {
     for (const size of [4, 5, 7]) {
       const pool = Array.from({ length: size }, (_, i) => cand(`p${size}-r${i}`, { categories: [i % 2 === 0 ? "primi" : "secondi"] }));

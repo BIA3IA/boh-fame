@@ -376,6 +376,57 @@ describe("«Qualcuno a tavola non può mangiarla» and privacy (§6, §12, condi
     expect((await read(w.marco, meal.id, w.cal.id, day(1))).warning).toEqual({ you: null, yourGuests: [], someone: true });
   });
 
+  /** A dinner to be decided: the recipe with eggs and guanciale, and a free text. */
+  async function toDecide(w: House) {
+    const res = await w.bianca.req("POST", `/calendars/${w.cal.id}/meals`, { kind: "undecided", date: day(1), slot: "dinner", options: [{ kind: "recipe", recipeId: w.recipeId }, { kind: "free", text: "pizza fuori" }] });
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    return res.json as Meal;
+  }
+
+  it("each option of a meal to be decided has its own warning, with the same rule of two", async () => {
+    const w = await allergicHouse(false);
+    const meal = await toDecide(w);
+    const warnings = async (c: Client) => {
+      const m = await read(c, meal.id, w.cal.id, day(1));
+      expect(m.warning).toBeNull();
+      return m.vote!.options.map((o) => o.warning);
+    };
+    // In a house of two «qualcuno» would be Giulia: Bianca reads nothing.
+    expect(await warnings(w.bianca)).toEqual([null, null]);
+    const [hers, text] = await warnings(w.giulia);
+    expect(hers!.you).toEqual(expect.arrayContaining(["uova"]));
+    expect(hers).toMatchObject({ yourGuests: [], someone: false });
+    expect(text).toBeNull();
+    // A guest written by Giulia makes two; Bianca's own guest shows as hers.
+    await w.giulia.req("POST", `/meals/${meal.id}/guests`, { name: "Sara" });
+    expect(await warnings(w.bianca)).toEqual([{ you: null, yourGuests: [], someone: true }, null]);
+    const guests = (await w.bianca.req("POST", `/meals/${meal.id}/guests`, { name: "Luca", allergens: ["uova"] })).json.table.guests as Array<{ id: string; name: string }>;
+    expect(await warnings(w.bianca)).toEqual([{ you: null, yourGuests: [guests.find((g) => g.name === "Luca")!.id], someone: true }, null]);
+    // Giulia away from that table: only Luca can't.
+    await w.giulia.req("PUT", `/meals/${meal.id}/table/me`, { present: false });
+    expect((await warnings(w.bianca))[0]).toMatchObject({ you: null, someone: false });
+  });
+
+  it("the warning of an option never says who, nor what, in any answer", async () => {
+    const w = await allergicHouse(true);
+    const meal = await toDecide(w);
+    await w.giulia.req("POST", `/meals/${meal.id}/guests`, { name: "Sara", allergens: ["sesamo"], avoidedIngredientIds: [corianderId] });
+    const mine = (await calendars(w.bianca)).find((c) => c.owner.kind === "me")!;
+    const someone = { you: null, yourGuests: [], someone: true };
+    for (const c of [w.bianca, w.marco]) expect((await read(c, meal.id, w.cal.id, day(1))).vote!.options[0]!.warning).toEqual(someone);
+    expect((await read(w.bianca, meal.id, mine.id, day(1))).vote!.options[0]!.warning).toEqual(someone);
+    const added = (await w.bianca.req("POST", `/meals/${meal.id}/options`, { option: { kind: "free", text: "sushi" } })).json;
+    expect(added.meal.vote.options[0].warning).toEqual(someone);
+    const bodies = [
+      await daysOf(w.bianca, w.cal.id),
+      await daysOf(w.bianca, mine.id),
+      added,
+      (await w.bianca.req("POST", `/meals/${meal.id}/decision`, { optionId: meal.vote!.options[1]!.id, expectedRound: 1 })).json,
+      (await w.bianca.req("GET", `/meals/${meal.id}/options/history`)).json,
+    ].map((b) => JSON.stringify(b));
+    for (const body of bodies) for (const secret of [guancialeId, corianderId, "sesamo", "uova"]) expect(body).not.toContain(secret);
+  });
+
   it("never puts anyone else's constraints in a JSON: not the week, not «Mie», not the meal", async () => {
     const w = await allergicHouse(true);
     const meal = await addRecipe(w, w.bianca);

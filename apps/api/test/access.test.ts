@@ -110,6 +110,13 @@ const GATED: Array<[string, string, unknown?]> = [
   ["POST", `/meals/${ID}/copy`, {}],
   ["DELETE", `/meals/${ID}?expectedVersion=0`],
   ["POST", `/meals/${ID}/restore`],
+  ["POST", `/meals/${ID}/options`, { option: { kind: "free", text: "pizza" } }],
+  ["DELETE", `/meals/${ID}/options/${ID}`],
+  ["POST", `/meals/${ID}/options/${ID}/restore`],
+  ["POST", `/meals/${ID}/alternatives`, { expectedVersion: 0, option: { kind: "free", text: "pizza" } }],
+  ["POST", `/meals/${ID}/decision`, { optionId: ID, expectedRound: 1 }],
+  ["DELETE", `/meals/${ID}/decision?round=1&decidedVersion=1`],
+  ["GET", `/meals/${ID}/options/history`],
 ];
 
 describe("account-only features", () => {

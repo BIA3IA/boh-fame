@@ -91,7 +91,7 @@ describe("writing and reading (§7.1, §7.2)", () => {
   it("personal comments are private notes signed Tu", async () => {
     const w = await house();
     const m = await meal(w.bianca, w.biancaCal.id);
-    expect(m.comments).toEqual({ count: 0, unread: 0, open: true });
+    expect(m.comments).toEqual({ count: 0, unread: 0, unreadWritten: 0, open: true });
     const created = await write(w.bianca, m.id, "La prossima volta meno pepe");
     expect(created.status).toBe(201);
     expect(created.json).toMatchObject({ author: { name: "Tu", me: true, inHouse: null }, unread: false, canEdit: true, canDelete: true, canRemove: false });
@@ -361,17 +361,17 @@ describe("«nuovi» (§7.6)", () => {
     await write(w.bianca, m.id, "Grazie");
     expect(mealIn(await week(w.bianca, w.cal.id), m.id) ?? null).toBeNull();
     const b = (await w.bianca.req("GET", `/calendars/${w.cal.id}/days?from=${day(9)}&to=${day(9)}`)).json as CalendarDays;
-    expect(mealIn(b, m.id).comments).toEqual({ count: 3, unread: 2, open: true });
+    expect(mealIn(b, m.id).comments).toEqual({ count: 3, unread: 2, unreadWritten: 2, open: true });
     // In any week: «Vedi» knows where to go.
-    expect((await week(w.bianca, w.cal.id)).unreadComments).toEqual({ total: 2, first: { mealId: m.id, date: day(9) } });
+    expect((await week(w.bianca, w.cal.id)).unreadComments).toEqual({ total: 2, written: 2, first: { mealId: m.id, date: day(9) } });
     expect(((await w.bianca.req("GET", "/houses")).json.items as HouseSummary[])[0]!.newCalendarComments).toBe(2);
     // Giulia's own don't count for her.
-    expect((await week(w.giulia, w.cal.id)).unreadComments).toEqual({ total: 1, first: { mealId: m.id, date: day(9) } });
+    expect((await week(w.giulia, w.cal.id)).unreadComments).toEqual({ total: 1, written: 1, first: { mealId: m.id, date: day(9) } });
 
     const list = await comments(w.bianca, m.id);
     expect(list.items.map((c) => c.unread)).toEqual([true, true, false]);
     expect((await w.bianca.req("PUT", `/meals/${m.id}/comments/read`, { lastCommentId: list.items.at(-1)!.id })).status).toBe(200);
-    expect((await week(w.bianca, w.cal.id)).unreadComments).toEqual({ total: 0, first: null });
+    expect((await week(w.bianca, w.cal.id)).unreadComments).toEqual({ total: 0, written: 0, first: null });
     expect(((await w.bianca.req("GET", "/houses")).json.items as HouseSummary[])[0]!.newCalendarComments).toBe(0);
     // An edit doesn't make it new; a new one does.
     const g = list.items[0]!;
@@ -379,6 +379,31 @@ describe("«nuovi» (§7.6)", () => {
     expect((await week(w.bianca, w.cal.id)).unreadComments!.total).toBe(0);
     await write(w.giulia, m.id, "Arrivo alle otto");
     expect((await week(w.bianca, w.cal.id)).unreadComments!.total).toBe(1);
+  });
+
+  it("tells the lines of the system apart from what people wrote", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    expect((await w.giulia.req("POST", `/meals/${m.id}/alternatives`, { expectedVersion: m.version, option: { kind: "free", text: "Sushi" } })).status).toBe(201);
+    const before = await week(w.bianca, w.cal.id);
+    const lines = mealIn(before, m.id).comments!.unread;
+    expect(lines).toBeGreaterThan(0);
+    expect(mealIn(before, m.id).comments).toEqual({ count: 0, unread: lines, unreadWritten: 0, open: true });
+    expect(before.unreadComments).toMatchObject({ total: lines, written: 0 });
+    await write(w.giulia, m.id, "Che ne dite?");
+    const after = await week(w.bianca, w.cal.id);
+    expect(mealIn(after, m.id).comments).toMatchObject({ count: 1, unread: lines + 1, unreadWritten: 1 });
+    expect(after.unreadComments).toMatchObject({ total: lines + 1, written: 1 });
+  });
+
+  it("reads a kind of line written by a later version as a neutral line of the system", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    await ctx.db.execute(sql`alter type meal_comment_kind add value if not exists 'future_unknown_event'`);
+    await ctx.db.execute(sql`insert into meal_comments (meal_id, kind, actor_member_id, payload) values (${m.id}::uuid, 'future_unknown_event', ${w.giuliaMemberId}::uuid, '{"title":"segreto"}'::jsonb)`);
+    const list = await comments(w.bianca, m.id);
+    expect(list.items).toMatchObject([{ kind: "system", author: { name: "Giulia" }, body: null, moved: null, previousTitle: null, vote: null, canEdit: false, canDelete: false, canRemove: false }]);
+    expect(JSON.stringify(list)).not.toMatch(/future_unknown_event|segreto/);
   });
 
   it("a mark with the last comment seen leaves newer ones new; without it, all is read", async () => {

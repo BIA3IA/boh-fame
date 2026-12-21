@@ -24,6 +24,7 @@ import {
   HOUSE_POLL_MS,
   mealsIn,
   newLabel,
+  newsLabel,
   peopleLabel,
   PERSONAL_POLL_MS,
   SLOT_LABEL,
@@ -32,11 +33,13 @@ import {
   visibleSlots,
   weekLabel,
 } from "./data.ts";
-import { DaySection } from "./DaySection.tsx";
+import { optionsLabel, optionsOf, optionsPreview } from "./choice.ts";
+import { DaySection, mealCardId } from "./DaySection.tsx";
 import { AddPanel, MealPanel, Notice } from "./MealPanel.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { absentLabel, warningSign } from "./TableSection.tsx";
 import styles from "./calendar.module.css";
+import own from "./options.module.css";
 
 /**
  * «Boh, calendario» (docs/algoritmi/calendario.md §13): the personal calendar and, with the
@@ -286,6 +289,14 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
     setFocusTarget(null);
   }, [focusTarget]);
 
+  // In the day view a meal just put to be decided is a card, not a panel that takes focus by itself.
+  const [focusMeal, setFocusMeal] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusMeal) return;
+    if (selection?.kind === "meal" && selection.id === focusMeal) document.getElementById(mealCardId(focusMeal))?.focus();
+    setFocusMeal(null);
+  }, [focusMeal, selection]);
+
   const close = useCallback(() => {
     setSelection(null);
     returnFocus.current?.focus();
@@ -324,8 +335,8 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
 
   const onMealPress = (meal: Meal, el: HTMLElement) => {
     if (swapFrom) {
-      // A house meal in «Mie» changes in the house calendar only; an undecided meal is read-only here.
-      if (meal.readOnly || meal.kind === "undecided") return;
+      // A house meal in «Mie» changes in the house calendar only.
+      if (meal.readOnly) return;
       if (meal.id !== swapFrom.id) swap.mutate({ first: swapFrom, second: meal });
       setSwapFrom(null);
       return;
@@ -342,6 +353,7 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
   // week or, when there are none here, in the week that has it.
   const newHere = meals.filter((m) => !m.readOnly && (m.comments?.unread ?? 0) > 0);
   const newHereCount = newHere.reduce((n, m) => n + (m.comments?.unread ?? 0), 0);
+  const newHereWritten = newHere.reduce((n, m) => n + (m.comments?.unreadWritten ?? 0), 0);
   const newElsewhere = data?.unreadComments && data.unreadComments.total > newHereCount ? data.unreadComments : null;
   const hasNews = newHereCount > 0 || newElsewhere !== null;
   // Once the line showed for a week it keeps its place until the week changes: reading the comments
@@ -423,10 +435,10 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
           <p className={styles.commentsNews} role="status">
             <span>
               {newHereCount > 0
-                ? `${newHereCount === 1 ? "1 commento nuovo" : `${newHereCount} commenti nuovi`} ${daily ? "in questo giorno" : "questa settimana"}`
+                ? `${newsLabel(newHereCount, newHereWritten)} ${daily ? "in questo giorno" : "questa settimana"}`
                 : newElsewhere
-                  ? `${newElsewhere.total === 1 ? "1 commento nuovo" : `${newElsewhere.total} commenti nuovi`} in un'altra settimana`
-                  : "Hai letto tutti i commenti nuovi."}
+                  ? `${newsLabel(newElsewhere.total, newElsewhere.written)} in un'altra settimana`
+                  : "Hai letto tutte le novità."}
             </span>
             {hasNews ? (
               <button type="button" className={styles.linkButton} onClick={(e) => seeNew(e.currentTarget)}>
@@ -544,9 +556,17 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
           tableSize={data.days.find((d) => d.date === selection.date)?.tableSize ?? null}
           date={selection.date}
           slot={selection.slot}
+          canDecideLater={selection.date >= today}
           wide={wide}
           onClose={close}
-          onAdded={() => {
+          onAdded={(meal) => {
+            // A meal to be decided opens on its options, once the week has it: before, the panel would close.
+            if (meal.kind === "undecided") {
+              return void refresh().then(() => {
+                setSelection((s) => (s === selection ? { kind: "meal", id: meal.id } : s));
+                if (daily) setFocusMeal(meal.id);
+              });
+            }
             void refresh();
             setSelection(null);
             returnFocus.current?.focus();
@@ -661,7 +681,7 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
             className={[styles.meal, compact ? styles.mealCompact : "", m.readOnly ? styles.mealHouse : ""].filter(Boolean).join(" ")}
             aria-pressed={compact ? selectedId === m.id : undefined}
             data-swapping={swapping || undefined}
-            disabled={swapping && (m.readOnly || m.kind === "undecided")}
+            disabled={swapping && m.readOnly}
             aria-label={mealLabel(m, ownHere)}
             onClick={(e) => onMeal(m, e.currentTarget)}
           >
@@ -672,10 +692,11 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
               </span>
             ) : null}
             <span className={m.kind === "undecided" ? `${styles.mealTitle} ${styles.mealTitleUndecided}` : styles.mealTitle}>{m.kind === "undecided" ? "Da decidere" : m.title}</span>
+            {m.kind === "undecided" && !(compact && optionsOf(m).length > 0) ? <span className={compact ? undefined : own.preview}>{optionsPreview(m)}</span> : null}
             <span className={styles.mealMeta}>
               {m.kind === "recipe" && m.servings !== null ? <span className="num">{peopleLabel(m.servings)}</span> : null}
               {m.kind === "free" ? <span>Non nella spesa</span> : null}
-              {m.kind === "undecided" ? <span>In sola lettura</span> : null}
+              {m.kind === "undecided" && optionsOf(m).length > 0 ? <span className="num">{optionsLabel(optionsOf(m).length)}</span> : null}
               {m.recipe && !m.recipe.available ? <span className={styles.warn}>{unavailableLabel(m)}</span> : null}
               {absentLabel(m.table) ? <span>{absentLabel(m.table)}</span> : null}
               {warningSign(m) ? <span className={styles.warn}>{warningSign(m)}</span> : null}
@@ -691,7 +712,7 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
                   <span className="num">{m.comments.count}</span>
                 </span>
               ) : null}
-              {m.comments && m.comments.unread > 0 ? <span className={styles.newPill}>{newLabel(m.comments.unread)}</span> : null}
+              {m.comments && m.comments.unread > 0 ? <span className={styles.newPill}>{newLabel(m.comments)}</span> : null}
             </span>
           </button>
         </li>
@@ -706,7 +727,7 @@ function mealLabel(m: Meal, ownHere = false): string {
   if (m.readOnly && m.houseName) parts.push(`pasto di ${m.houseName}`);
   if (m.kind === "recipe" && m.servings !== null) parts.push(peopleLabel(m.servings));
   if (m.kind === "free") parts.push("non nella spesa");
-  if (m.kind === "undecided") parts.push("in sola lettura");
+  if (m.kind === "undecided") parts.push(optionsOf(m).length > 0 ? `${optionsLabel(optionsOf(m).length)}: ${optionsPreview(m)}` : optionsPreview(m));
   if (m.recipe && !m.recipe.available) parts.push(unavailableLabel(m));
   const absent = absentLabel(m.table);
   // «Giulia non c'è» keeps the name as it is; «Non ci sei» goes in the middle of the sentence.
@@ -716,7 +737,7 @@ function mealLabel(m: Meal, ownHere = false): string {
   if (m.readOnly && ownHere) parts.push("hai anche un pasto tuo");
   if (m.note) parts.push("ha una nota");
   if (m.comments && m.comments.count > 0) parts.push(commentsLabel(m.comments.count));
-  if (m.comments && m.comments.unread > 0) parts.push(newLabel(m.comments.unread));
+  if (m.comments && m.comments.unread > 0) parts.push(newLabel(m.comments));
   return parts.join(", ");
 }
 

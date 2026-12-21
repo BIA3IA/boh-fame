@@ -54,6 +54,8 @@ export const RETENTION = {
   deletedMealCommentsDays: 1,
   /** …and one taken away by who manages the house loses its text after a day: «Commento tolto da…» stays. */
   removedMealCommentBodiesDays: 1,
+  /** An option withdrawn before anyone else voted for it is only kept for «Annulla» (calendario-proposte.md A.7). */
+  withdrawnMealOptionsDays: 1,
   /** A guest's needs go this many days after the meal; «Luca (ospite)» stays (condivisione.md §7.3). */
   guestNeedsDays: CALENDAR_LIMITS.guestNeedsDays,
 } as const;
@@ -76,6 +78,7 @@ export interface RetentionCounts {
   meals: number;
   mealComments: number;
   mealCommentBodies: number;
+  mealOptions: number;
   guestNeeds: number;
   tables: number;
 }
@@ -227,6 +230,15 @@ export async function runRetention(db: Database, config: Cfg, now: Date, options
     if (rows.length < batch) break;
   }
 
+  // Options withdrawn and not part of the history (calendario-proposte.md A.7): `keep_in_history` was
+  // fixed when they were withdrawn. The rest goes with the meal.
+  const mealOptions = await deleteInBatches(
+    db,
+    "meal_options",
+    sql`status = 'withdrawn' and not keep_in_history and closed_at < ${ago(RETENTION.withdrawnMealOptionsDays)}::timestamptz`,
+    batch,
+  );
+
   // Guests' needs (condivisione.md §7.3, calendario.md A.7): 7 days after the meal's day in Rome;
   // at once when who wrote them deleted the account, since nobody sees them any more; and on a
   // deleted meal once «Annulla» can't bring it back (the row itself goes the day after).
@@ -244,7 +256,7 @@ export async function runRetention(db: Database, config: Cfg, now: Date, options
   // it also mends a recount that failed after «Elimina i miei dati».
   const tables = await resyncHouseTables(db, zonedDate(now));
 
-  return { meals, mealComments, mealCommentBodies, guestNeeds, tables, guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, houses, houseInvites, placeCache, videoUploads };
+  return { meals, mealComments, mealCommentBodies, mealOptions, guestNeeds, tables, guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, houses, houseInvites, placeCache, videoUploads };
 }
 
 export function retentionHandler(deps: { db: Database; config: Cfg & Pick<Config, "RETENTION_ENABLED">; now?: () => Date; log?: Logger }): JobHandler {

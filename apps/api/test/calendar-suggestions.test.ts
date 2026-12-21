@@ -145,6 +145,40 @@ describe("dessert slot, alreadyPresent, plannedSoon and draft exclusion", () => 
     }
   });
 
+  it("counts the open options of a meal to be decided as already present: that meal, another place, a house in «Mie»", async () => {
+    const bianca = await ctx.account();
+    const h = (await bianca.req("POST", "/houses", { name: "Casa Opzioni", displayName: "Bianca" })).json as HouseDetail;
+    const cals = await calendarsOf(bianca);
+    const mine = cals.find((c) => c.owner.kind === "me")!;
+    const houseCal = cals.find((c) => c.owner.kind === "house" && c.owner.houseId === h.id)!;
+    const first = await suggest(bianca, houseCal.id, { date: TUESDAY, slot: "dinner" });
+    const [a, b, c] = first.items.map((x) => x.recipe.id) as [string, string, string];
+    const meal = (await bianca.req("POST", `/calendars/${houseCal.id}/meals`, { kind: "undecided", date: TUESDAY, slot: "dinner", options: [a, b].map((recipeId) => ({ kind: "recipe", recipeId })) })).json as Meal;
+    const pool = async (cal: string, body: { date: string; slot: string; mealId?: string }) => {
+      const pages = await Promise.all([0, 1, 2, 3].map((draw) => suggest(bianca, cal, { ...body, draw })));
+      return { ids: new Set(pages.flatMap((p) => p.items.map((x) => x.recipe.id))), size: pages[0]!.poolSize };
+    };
+    // Inside the meal itself, in another place of that day, and in «Mie» where that dinner is also hers.
+    const inside = await pool(houseCal.id, { date: TUESDAY, slot: "dinner", mealId: meal.id });
+    expect(inside.size).toBe(first.poolSize - 2);
+    for (const seen of [inside, await pool(houseCal.id, { date: TUESDAY, slot: "lunch" }), await pool(mine.id, { date: TUESDAY, slot: "dinner" })]) {
+      for (const id of [a, b]) expect([...seen.ids]).not.toContain(id);
+    }
+    // Nobody has chosen them yet: the day before they are proposed as usual.
+    const monday = await suggest(bianca, houseCal.id, { date: MONDAY, slot: "dinner" });
+    // Withdrawn, it is free again; decided, the chosen one is the meal's recipe and the others are free.
+    const [optionA, optionB] = meal.vote!.options;
+    expect((await bianca.req("DELETE", `/meals/${meal.id}/options/${optionA!.id}`)).status).toBe(204);
+    expect((await suggest(bianca, houseCal.id, { date: TUESDAY, slot: "dinner", mealId: meal.id })).poolSize).toBe(first.poolSize - 1);
+    expect((await bianca.req("POST", `/meals/${meal.id}/options`, { option: { kind: "recipe", recipeId: c } })).status).toBe(201);
+    expect((await bianca.req("POST", `/meals/${meal.id}/decision`, { optionId: optionB!.id, expectedRound: 1 })).status).toBe(200);
+    const after = await pool(houseCal.id, { date: TUESDAY, slot: "dinner", mealId: meal.id });
+    expect(after.size).toBe(first.poolSize - 1);
+    expect([...after.ids]).not.toContain(b);
+    // …and only now it waits for the day before.
+    expect((await suggest(bianca, houseCal.id, { date: MONDAY, slot: "dinner" })).poolSize).toBe(monday.poolSize - 1);
+  });
+
   it("queues recipes already planned for tomorrow or the day after", async () => {
     const a = await ctx.account();
     const cal = (await calendarsOf(a))[0]!;
