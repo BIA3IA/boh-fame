@@ -72,7 +72,7 @@ test("a tavola: presenze, un ospite, le persone che seguono la tavola", async ({
   await expect(panel.getByRole("status")).toHaveText("Fatto: non ci sei.");
   await expect(table.getByText("Stato: non sei a tavola")).toBeVisible();
   await expect(table.getByRole("button", { name: "Non ci sarò" })).toHaveAttribute("aria-pressed", "true");
-  await expect(table.getByRole("button", { name: "Ci sarò" })).toHaveAttribute("aria-pressed", "false");
+  await expect(table.getByRole("button", { name: "Ci sarò", exact: true })).toHaveAttribute("aria-pressed", "false");
   await bruno.keyboard.press("Escape");
   await expect(mondayCell(bruno, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 1 persona, non ci sei" })).toBeVisible();
 
@@ -102,7 +102,7 @@ test("a tavola: presenze, un ospite, le persone che seguono la tavola", async ({
   panel = bruno.getByRole("complementary", { name: /^Cena, lunedì/ });
   await expect(panel.getByRole("region", { name: /A tavola/ }).getByText("Luca (ospite)")).toBeVisible(POLL);
   await expect(panel.getByText("Non mangia: glutine")).toHaveCount(0);
-  await panel.getByRole("button", { name: "Ci sarò" }).click();
+  await panel.getByRole("button", { name: "Ci sarò", exact: true }).click();
   await expect(panel.getByRole("status")).toHaveText("Ci sei.");
   await bruno.keyboard.press("Escape");
   await bruno.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: "Mie" }).click();
