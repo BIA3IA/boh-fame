@@ -126,7 +126,7 @@ Giulia non c'è                       Giulia: non c'è
   non una foto inventata.
 - Nessun caricamento nuovo per la vista Giorno: si ri userà `GET /calendars/:id/days` con
   `from = to`, la stessa risposta con ETag e polling a 15 secondi della settimana. I commenti si
-  leggono con `GET /meals/:id/comments`เมื่อ si apre il filo, non per tutti i pasti in una volta.
+  leggono con `GET /meals/:id/comments` quando si apre il filo, non per tutti i pasti in una volta.
 
 ### 4.3 Telefono e desktop
 
