@@ -81,7 +81,9 @@ export function useRowsEditor(rows: Row[], onChange: (rows: Row[]) => void, kind
       const empty = newRow();
       return change([empty], { id: empty.id, part: "text" });
     }
-    change(next, { id: next[Math.min(i, next.length - 1)]!.id, part: "text" });
+    // On a touch screen a field would open the keyboard at every removal: a button of the same row keeps the place.
+    const touch = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+    change(next, { id: next[Math.min(i, next.length - 1)]!.id, part: touch ? "up" : "text" });
   };
 
   const undo = () => {

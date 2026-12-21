@@ -127,6 +127,17 @@ describe("recipe form: rows and times", { timeout: 15_000 }, () => {
     expect(formRows("Ingredienti")[2]).toHaveFocus();
   });
 
+  it("on a touch screen a removal doesn't open the keyboard: the focus stays on a button of the row", async () => {
+    vi.stubGlobal("matchMedia", (media: string) => ({ matches: media === "(pointer: coarse)", media, addEventListener: () => {}, removeEventListener: () => {} }));
+    try {
+      open("2 uova\nsale\npepe");
+      fireEvent.click(screen.getByRole("button", { name: "Elimina riga 1 degli ingredienti" }));
+      expect(screen.getByRole("button", { name: "Sposta su riga 1 degli ingredienti" })).toHaveFocus();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("a double tap on the bin removes one row; an empty row removed keeps the written one restorable", async () => {
     const clock = vi.spyOn(performance, "now").mockReturnValue(10_000);
     try {

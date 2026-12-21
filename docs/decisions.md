@@ -4496,7 +4496,7 @@ dettagli sono **decisi su delega della proprietaria, 21/12/2026, si può cambiar
   la sposta. Le righe vuote non si salvano.
 - **Spostare ed eliminare** con tre pulsanti per riga, niente trascinamento (sul telefono litiga con
   lo scorrimento). Il fuoco resta sulla riga spostata; dopo un'eliminazione va al campo della riga
-  vicina, mai su un altro cestino, e un secondo tocco entro mezzo secondo non conta. «Ripristina la riga
+  vicina (sul telefono a un suo pulsante, per non aprire la tastiera), mai su un altro cestino, e un secondo tocco entro mezzo secondo non conta. «Ripristina la riga
   eliminata» dice quale riga torna e la rimette accanto alla vicina di prima, nella sua sezione, anche
   se nel frattempo le altre si sono spostate. Togliere una riga vuota non tocca il ripristino.
 - **Errori del server sulla loro riga**: «ingredients.3…» segna la riga giusta, contando come il server
