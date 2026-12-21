@@ -1852,3 +1852,51 @@ export const meals = pgTable(
     check("meals_note_len", sql`${t.note} is null or char_length(${t.note}) <= 200`),
   ],
 );
+
+/**
+ * «Non ci sono» (calendario.md §6, A.1, step 3): a member of the house who is not at the
+ * table of one meal. At the table = the members in the house that day (joined by then, not
+ * gone before) minus these rows. A value, not a toggle: one row per meal and member, written
+ * by anyone in the house, never touching the meal's version. A new day for the meal empties
+ * them (§4.4); deleting the account removes the member row and these with it.
+ */
+export const mealAbsences = pgTable(
+  "meal_absences",
+  {
+    mealId: uuid("meal_id")
+      .notNull()
+      .references(() => meals.id, { onDelete: "cascade" }),
+    houseMemberId: uuid("house_member_id")
+      .notNull()
+      .references(() => houseMembers.id, { onDelete: "cascade" }),
+    setByPrincipalId: uuid("set_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.mealId, t.houseMemberId] }), index("meal_absences_member_idx").on(t.houseMemberId)],
+);
+
+/**
+ * Guests at the table of a house meal (condivisione.md §7.3, calendario.md A.1): an optional
+ * name and needs from the list of #24 (`GuestNeeds`: allergens and catalogue ingredients),
+ * seen only by who wrote them. The nightly cleanup empties `needs` 7 days after the meal,
+ * and at once when the writer's account is gone; «Luca (ospite)» stays.
+ */
+export const mealGuests = pgTable(
+  "meal_guests",
+  {
+    id: id(),
+    mealId: uuid("meal_id")
+      .notNull()
+      .references(() => meals.id, { onDelete: "cascade" }),
+    name: text("name"),
+    needs: jsonb("needs"),
+    writtenByPrincipalId: uuid("written_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    needsClearedAt: timestamp("needs_cleared_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("meal_guests_meal_idx").on(t.mealId),
+    index("meal_guests_written_by_idx").on(t.writtenByPrincipalId),
+    check("meal_guests_name_len", sql`${t.name} is null or char_length(${t.name}) between 1 and 40`),
+  ],
+);

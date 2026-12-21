@@ -49,6 +49,8 @@ const meal = (id: string, over: Partial<Meal> = {}): Meal => ({
   followTable: false,
   note: null,
   createdBy: { name: "Anna", inHouse: true },
+  table: null,
+  warning: null,
   readOnly: false,
   houseId: HOUSE,
   houseName: "Casa Milano",
@@ -179,7 +181,8 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
     expect(within(panel).getByText(/È una tua ricetta privata: per metterla nel calendario di Casa Milano la condividi con la casa/)).toBeInTheDocument();
     await user.click(within(panel).getByRole("button", { name: "Condividi con Casa Milano e metti in calendario" }));
     await waitFor(() => expect(order).toEqual(["share", "meal"]));
-    expect(bodies).toEqual([{ date: monday, slot: "dinner", kind: "recipe", recipeId: OWN, servings: 3 }]);
+    // Untouched, the people follow who is at the table (§3.3): no number.
+    expect(bodies).toEqual([{ date: monday, slot: "dinner", kind: "recipe", recipeId: OWN, servings: null }]);
   });
 
   it("offers the recipes others shared with the house, and a public one without sharing", async () => {
@@ -224,6 +227,194 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
     expect(await screen.findByText(/Il calendario di Casa Milano/, undefined, LAZY)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
     expect(screen.queryByText(/Non sei più in Casa Milano/)).toBeNull();
+  });
+});
+
+const BIANCA = "aaaa0000-0000-4000-8000-000000000001";
+const GIULIA = "aaaa0000-0000-4000-8000-000000000002";
+const MARCO = "aaaa0000-0000-4000-8000-000000000003";
+const GUEST = "aaaa0000-0000-4000-8000-0000000000aa";
+const person = (memberId: string, name: string, me = false) => ({ memberId, name, inHouse: true, me });
+const tableOf = (over: Partial<NonNullable<Meal["table"]>> = {}): NonNullable<Meal["table"]> => ({
+  present: [person(BIANCA, "Bianca", true), person(GIULIA, "Giulia"), person(MARCO, "Marco")],
+  absent: [],
+  guests: [],
+  size: 3,
+  ...over,
+});
+const MEAL = "abababab-abab-4bab-8bab-abababababab";
+
+describe("«A tavola», «Non ci sono» and the guests (calendario.md §6)", { timeout: 20_000 }, () => {
+  async function openMeal(over: Partial<Meal> = {}, handlers: Record<string, Handler> = {}) {
+    const user = userEvent.setup();
+    const utils = renderHouse({ path: `/calendario?casa=${HOUSE}`, home: [meal(MEAL, { followTable: true, table: tableOf(), ...over })], handlers });
+    await user.click(await screen.findByRole("button", { name: /^Carbonara/ }, LAZY));
+    return { user, panel: await screen.findByRole("dialog", { name: /^Cena,/ }), ...utils };
+  }
+
+  it("lists who is at the table, and «Non ci sono» is one tap for oneself and for the others", async () => {
+    const puts: Array<{ url: string; body: unknown }> = [];
+    const put: Handler = (init, url) => {
+      puts.push({ url: url.replace(/^\/api\/v1/, ""), body: JSON.parse(String(init?.body)) });
+      return json(meal(MEAL, { table: tableOf() }));
+    };
+    const { user, panel } = await openMeal({}, { [`PUT /meals/${MEAL}/table/me`]: put, [`PUT /meals/${MEAL}/table/${GIULIA}`]: put });
+    const table = within(panel).getByRole("region", { name: /A tavola/ });
+    expect(within(table).getByText("Bianca (tu)")).toBeInTheDocument();
+    expect(within(panel).getByText("Le persone seguono chi è a tavola.")).toBeInTheDocument();
+    await user.click(within(table).getByRole("button", { name: "Non ci sono" }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    const row = within(table).getByText("Giulia").closest("li")!;
+    await user.click(within(row as HTMLElement).getByRole("button", { name: "Non c'è" }));
+    await waitFor(() => expect(puts).toHaveLength(2));
+    expect(puts).toEqual([
+      { url: `/meals/${MEAL}/table/me`, body: { present: false } },
+      { url: `/meals/${MEAL}/table/${GIULIA}`, body: { present: false } },
+    ]);
+  });
+
+  it("follows the new people after «Non ci sono», though the version didn't move, so «Salva» doesn't detach them", async () => {
+    let setHome: (m: Meal[]) => void = () => {};
+    const after = meal(MEAL, { followTable: true, servings: 2, table: tableOf({ present: [person(GIULIA, "Giulia"), person(MARCO, "Marco")], absent: [person(BIANCA, "Bianca", true)], size: 2 }) });
+    const { user, panel, ...utils } = await openMeal({}, { [`PUT /meals/${MEAL}/table/me`]: () => (setHome([after]), json(after)) });
+    setHome = utils.setHome;
+    expect(within(panel).getByLabelText("Persone")).toHaveValue("3");
+    await user.click(within(panel).getByRole("button", { name: "Non ci sono" }));
+    await waitFor(() => expect(within(panel).getByLabelText("Persone")).toHaveValue("2"));
+    expect(within(panel).getByRole("button", { name: "Salva" })).toBeDisabled();
+    expect(within(panel).getByRole("button", { name: "Ci sono" })).toBeInTheDocument();
+  });
+
+  it("says on the row who is not there, and offers «Segui chi è a tavola» when the people were set by hand", async () => {
+    const patches: unknown[] = [];
+    const { user, panel } = await openMeal(
+      { followTable: false, servings: 4, table: tableOf({ present: [person(BIANCA, "Bianca", true), person(MARCO, "Marco")], absent: [person(GIULIA, "Giulia")], size: 2 }) },
+      { [`PATCH /meals/${MEAL}`]: (init) => (patches.push(JSON.parse(String(init?.body))), json(meal(MEAL))) },
+    );
+    expect(screen.getByRole("button", { name: /^Carbonara/ })).toHaveTextContent("Giulia non c'è");
+    expect(within(panel).getByText("4 persone, a tavola siete in 2.")).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Segui chi è a tavola" }));
+    await waitFor(() => expect(patches).toEqual([{ expectedVersion: 0, followTable: true }]));
+  });
+
+  it("adds a guest with what they don't eat, and shows the needs only of one's own guests", async () => {
+    const posts: unknown[] = [];
+    const guests = [
+      { id: GUEST, name: "Luca", mine: true, needs: { allergens: ["glutine" as const], avoidedIngredients: [] } },
+      { id: "aaaa0000-0000-4000-8000-0000000000bb", name: null, mine: false, needs: null },
+    ];
+    const { user, panel } = await openMeal(
+      { table: tableOf({ guests, size: 5 }) },
+      {
+        [`POST /meals/${MEAL}/guests`]: (init) => {
+          posts.push(JSON.parse(String(init?.body)));
+          return json(meal(MEAL, { table: tableOf() }), 201);
+        },
+      },
+    );
+    const table = within(panel).getByRole("region", { name: /A tavola/ });
+    expect(within(table).getByText("Luca (ospite)")).toBeInTheDocument();
+    expect(within(table).getByText("Non mangia: glutine")).toBeInTheDocument();
+    expect(within(table).getByText("Un ospite")).toBeInTheDocument();
+    await user.click(within(table).getByRole("button", { name: "Aggiungi un ospite" }));
+    await user.type(within(table).getByLabelText("Nome (se vuoi)"), "Sara");
+    await user.click(within(table).getByRole("button", { name: "Sesamo" }));
+    await user.click(within(table).getByRole("button", { name: "Aggiungi a tavola" }));
+    await waitFor(() => expect(posts).toEqual([{ name: "Sara", allergens: ["sesamo"], avoidedIngredientIds: [] }]));
+  });
+
+  it("warns without saying who or what, and gives the reader their own detail", async () => {
+    const { panel } = await openMeal({
+      warning: { you: ["uova"], yourGuests: [GUEST], someone: true },
+      table: tableOf({ guests: [{ id: GUEST, name: "Luca", mine: true, needs: { allergens: ["uova"], avoidedIngredients: [] } }], size: 4 }),
+    });
+    expect(screen.getByRole("button", { name: /^Carbonara/ })).toHaveTextContent("Non puoi mangiarla");
+    expect(within(panel).getByText("Non puoi mangiarla: contiene uova.")).toBeInTheDocument();
+    expect(within(panel).getByText("Luca (ospite) non può mangiarla.")).toBeInTheDocument();
+    expect(within(panel).getByText("Qualcuno a tavola non può mangiarla.")).toBeInTheDocument();
+  });
+
+  it("in «Mie», asks about a house meal next to one's own, with «Non ci sono» there", async () => {
+    const puts: string[] = [];
+    const user = userEvent.setup();
+    renderHouse({
+      mine: [
+        meal("cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd", { calendarId: MINE, title: "Pasta al pesto", houseId: null, houseName: null, createdBy: null }),
+        meal(MEAL, { readOnly: true, table: tableOf() }),
+      ],
+      handlers: { [`PUT /meals/${MEAL}/table/me`]: (_i, url) => (puts.push(url), json(meal(MEAL, { readOnly: false, table: tableOf() }))) },
+    });
+    const row = await screen.findByRole("button", { name: /^Carbonara, pasto di Casa Milano/ }, LAZY);
+    expect(row).toHaveTextContent("Hai anche un pasto tuo");
+    await user.click(row);
+    const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
+    expect(within(panel).getByText(/Hai anche una cena tua lunedì: ci sei alla cena di casa\?/)).toBeInTheDocument();
+    // Only one's own «Non ci sono»: the others change in the house calendar.
+    expect(within(panel).queryByRole("button", { name: "Non c'è" })).toBeNull();
+    expect(within(panel).queryByRole("button", { name: "Aggiungi un ospite" })).toBeNull();
+    await user.click(within(panel).getByRole("button", { name: "Non ci sono" }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(await screen.findByText(/se cambi idea, «Ci sono» è nel calendario di casa/)).toBeInTheDocument();
+  });
+
+  it("after a move to another day, says everyone is back at the table and asks about the guests (§4.4)", async () => {
+    const patches: Array<{ date: string }> = [];
+    const deletes: string[] = [];
+    const guests = [
+      { id: GUEST, name: "Luca", mine: true, needs: null },
+      { id: "aaaa0000-0000-4000-8000-0000000000bb", name: null, mine: false, needs: null },
+    ];
+    const { user, panel } = await openMeal(
+      { table: tableOf({ present: [person(BIANCA, "Bianca", true), person(MARCO, "Marco")], absent: [person(GIULIA, "Giulia")], guests, size: 4 }) },
+      {
+        [`PATCH /meals/${MEAL}`]: (init) => {
+          const body = JSON.parse(String(init?.body)) as { date: string };
+          patches.push(body);
+          return json(meal(MEAL, { date: body.date, version: 1, table: tableOf({ guests, size: 5 }) }));
+        },
+        [`DELETE /meals/${MEAL}/guests/${GUEST}`]: (_i, url) => (deletes.push(url), new Response(null, { status: 204 })),
+        [`DELETE /meals/${MEAL}/guests/aaaa0000-0000-4000-8000-0000000000bb`]: (_i, url) => (deletes.push(url), new Response(null, { status: 204 })),
+      },
+    );
+    expect(screen.getByRole("button", { name: /^Carbonara/ })).toHaveTextContent("Giulia non c'è");
+    await user.click(within(panel).getByRole("button", { name: "Sposta" }));
+    const dayField = within(panel).getAllByRole("spinbutton")[0]!;
+    await user.click(dayField);
+    // One day back, or on the 1st to the end of the same month: always in the write window.
+    await user.keyboard("{ArrowDown}");
+    await user.click(within(panel).getByRole("button", { name: "Sposta qui" }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    const notice = await screen.findByText(/a tavola tornano tutti, controlla chi c'è\. Luca e un ospite vengono anche \S+\?/);
+    expect(patches[0]!.date).not.toBe(monday);
+    await user.click(within(notice.parentElement!).getByRole("button", { name: "Toglili" }));
+    await waitFor(() => expect(deletes).toHaveLength(2));
+    expect(await screen.findByText("Ospiti tolti.")).toBeInTheDocument();
+  });
+
+  it("names one's own guest on the row when only they can't eat it", async () => {
+    await openMeal({
+      warning: { you: null, yourGuests: [GUEST], someone: false },
+      table: tableOf({ guests: [{ id: GUEST, name: "Luca", mine: true, needs: { allergens: ["uova"], avoidedIngredients: [] } }], size: 4 }),
+    });
+    expect(screen.getByRole("button", { name: /^Carbonara/ })).toHaveTextContent("Un tuo ospite non può mangiarla");
+  });
+
+  it("sends a number when the people are changed by hand in a house", async () => {
+    const bodies: unknown[] = [];
+    const user = userEvent.setup();
+    renderHouse({
+      path: `/calendario?casa=${HOUSE}`,
+      handlers: { [`POST /calendars/${HOME}/meals`]: (init) => (bodies.push(JSON.parse(String(init?.body))), json(meal("f0f0f0f0-f0f0-4f0f-8f0f-f0f0f0f0f0f0"), 201)) },
+    });
+    const first = (await screen.findAllByRole("region", undefined, LAZY))[0]!;
+    await user.click(within(first).getByRole("button", { name: /^Aggiungi cena/ }));
+    const panel = await screen.findByRole("dialog");
+    await user.click(await within(panel).findByRole("button", { name: "Carbonara" }));
+    expect(within(panel).getByText(/Seguono chi è a tavola/)).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Persone: più" }));
+    expect(within(panel).getByText(/Restano queste/)).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Metti in calendario" }));
+    await waitFor(() => expect(bodies).toEqual([{ date: monday, slot: "dinner", kind: "recipe", recipeId: RECIPE, servings: 4 }]));
   });
 });
 

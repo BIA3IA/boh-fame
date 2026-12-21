@@ -99,7 +99,7 @@ export interface TableMember {
  * At the table of a house meal by default (calendario.md §6, A.1): who had joined by the meal's
  * day and had not left before it. Someone who joins is at the table from the day they join, not
  * before; someone who leaves stays at the tables up to the day they leave, not after. Absences
- * («Non ci sono») and guests come with step 3.
+ * («Non ci sono») and guests are in table.ts.
  */
 export const atTableOn = (m: TableMember, date: string): boolean => m.joinedOn <= date && (m.leftOn === null || date <= m.leftOn);
 

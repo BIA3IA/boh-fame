@@ -29,7 +29,9 @@ import {
   visibleSlots,
   weekLabel,
 } from "./data.ts";
-import { AddPanel, MealPanel, noticeOf, type PanelNotice } from "./MealPanel.tsx";
+import { AddPanel, MealPanel, Notice } from "./MealPanel.tsx";
+import { noticeOf, type PanelNotice } from "./notice.ts";
+import { absentLabel, warningSign } from "./TableSection.tsx";
 import styles from "./calendar.module.css";
 
 /**
@@ -215,7 +217,8 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   const weekTitle = useRef<HTMLHeadingElement>(null);
   const [focusTarget, setFocusTarget] = useState<"undo" | "swap" | "week" | null>(null);
 
-  const refresh = useCallback(() => qc.invalidateQueries({ queryKey: calendarKeys.daysOf(calendar.id) }), [qc, calendar.id]);
+  // House meals also appear in «Mie»: a table change can add or remove them there.
+  const refresh = useCallback(() => qc.invalidateQueries({ queryKey: calendarKeys.all }), [qc]);
 
   const data = days.data;
   const today = data?.today ?? todayInRome();
@@ -358,11 +361,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
             </Button>
           </div>
         ) : null}
-        {notice && !panelOpen ? (
-          <p className={notice.tone === "error" ? styles.noticeError : styles.notice} role={notice.tone === "error" ? "alert" : "status"}>
-            {notice.text}
-          </p>
-        ) : null}
+        {!panelOpen ? <Notice notice={notice} /> : null}
 
         {days.isPending ? (
           <Loading />
@@ -433,6 +432,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
             setSelection(null);
             setFocusTarget("swap");
           }}
+          ownInSlot={selectedMeal.readOnly && meals.some((m) => m.date === selectedMeal.date && m.slot === selectedMeal.slot && !m.readOnly)}
         />
       ) : null}
       {selection?.kind === "add" && data ? (
@@ -545,6 +545,8 @@ const ownCount = (meals: readonly Meal[], slot: MealSlot) => mealsIn(meals, slot
 
 function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false }: { meals: Meal[]; swapping: boolean; selectedId?: string | null; onMeal: (meal: Meal, el: HTMLElement) => void; compact?: boolean }) {
   if (meals.length === 0) return null;
+  // In «Mie», a house meal next to one of mine: «ci sei alla cena di casa?» (§3.1).
+  const ownHere = meals.some((m) => !m.readOnly);
   return (
     <ul className={styles.meals}>
       {meals.map((m) => (
@@ -555,7 +557,7 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
             aria-pressed={compact ? selectedId === m.id : undefined}
             data-swapping={swapping || undefined}
             disabled={swapping && m.readOnly}
-            aria-label={mealLabel(m)}
+            aria-label={mealLabel(m, ownHere)}
             onClick={(e) => onMeal(m, e.currentTarget)}
           >
             {m.readOnly && m.houseName ? (
@@ -569,6 +571,9 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
               {m.kind === "recipe" && m.servings !== null ? <span className="num">{peopleLabel(m.servings)}</span> : null}
               {m.kind === "free" ? <span>Non nella spesa</span> : null}
               {m.recipe && !m.recipe.available ? <span className={styles.warn}>{unavailableLabel(m)}</span> : null}
+              {absentLabel(m.table) ? <span>{absentLabel(m.table)}</span> : null}
+              {warningSign(m) ? <span className={styles.warn}>{warningSign(m)}</span> : null}
+              {m.readOnly && ownHere ? <span>Hai anche un pasto tuo</span> : null}
               {m.note ? (
                 <span className={styles.noteMark} title={m.note}>
                   <Icon as={MessageSquareText} size={14} />
@@ -583,12 +588,18 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
 }
 
 /** What a screen reader says for a meal row: the same facts as the row, with commas. */
-function mealLabel(m: Meal): string {
+function mealLabel(m: Meal, ownHere = false): string {
   const parts = [m.title];
   if (m.readOnly && m.houseName) parts.push(`pasto di ${m.houseName}`);
   if (m.kind === "recipe" && m.servings !== null) parts.push(peopleLabel(m.servings));
   if (m.kind === "free") parts.push("non nella spesa");
   if (m.recipe && !m.recipe.available) parts.push(unavailableLabel(m));
+  const absent = absentLabel(m.table);
+  // «Giulia non c'è» keeps the name as it is; «Non ci sei» goes in the middle of the sentence.
+  if (absent) parts.push(absent.startsWith("Non ") ? absent.toLowerCase() : absent);
+  const warning = warningSign(m);
+  if (warning) parts.push(warning.toLowerCase());
+  if (m.readOnly && ownHere) parts.push("hai anche un pasto tuo");
   if (m.note) parts.push("ha una nota");
   return parts.join(", ");
 }
