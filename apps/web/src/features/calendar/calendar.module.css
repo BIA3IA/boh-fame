@@ -812,6 +812,12 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+.viewPicker > [aria-pressed="true"],
+.viewPicker > [aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
 .daySections {
   width: 100%;
   max-width: var(--page-form);
@@ -839,6 +845,9 @@
   width: 100%;
   aspect-ratio: 16 / 9;
   object-fit: cover;
+}
+/* Only the photo: `.dayImage` also sizes RecipeArt, which centres its drawing with its own grid. */
+img.dayImage {
   display: block;
 }
 .dayMealContent {

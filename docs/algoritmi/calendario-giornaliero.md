@@ -271,7 +271,7 @@ Quando la proprietaria approva questo progetto:
 
 1. **Passo A — presenze** (attuato il 21/12/2026): etichette di stato separate dai pulsanti, test e
    screenshot. PR piccola, nessuna migrazione.
-2. **Passo B — vista Giorno** (attuato il 21/12/2026; verifica build, e2e e screenshot su Drago Bianco ancora da completare): selettore, indirizzo, schede con foto e segnaposti, senza commenti
+2. **Passo B — vista Giorno** (attuato il 21/12/2026; build, e2e e screenshot verificati su Drago Bianco): selettore, indirizzo, schede con foto e segnaposti, senza commenti
    nuovi. Nessuna migrazione.
 3. **Passo C — commenti personali**: migrazione con autore e segno di lettura per principal,
    contratti, rotte, test API e pannello della settimana. Aggiornare §7.1 di `calendario.md` solo
