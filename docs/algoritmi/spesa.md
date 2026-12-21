@@ -601,8 +601,9 @@ scrive data, campione e motivo in `docs/sources.md`.
 Ogni passo è una PR con i suoi test, e ogni migrazione aggiunge senza togliere (così il ritorno
 automatico alla versione precedente funziona, `docs/deploy.md`).
 
-1. **Fabbisogni dal calendario** (dopo #29): pasti → lista, voci libere in «Non nella spesa», la
-   stessa ricetta più volte (S1, S2). Correzioni del codice elencate in A.10.
+1. **Fabbisogni dal calendario** (dopo #29): **Fatto** (`decisions.md`, «Calendario, passo 6»). Pasti →
+   lista, voci libere in «Non nella spesa», la stessa ricetta più volte (S1, S2). Correzioni del
+   codice elencate in A.10.
 2. **Domande sulla dispensa** e prenotazioni del calendario (S3, S12).
 3. **Scelte di marca ricordate** (S5).
 4. **Carte per catena e giorno della spesa** (S8).
@@ -871,7 +872,7 @@ Tutte additive, con colonne nullable (o con un default) e tabelle nuove:
 - tabelle `product_preferences`, `ingredient_preferences`, `loyalty_cards`;
 - `sales_contexts.retailer_id`;
 - su `shopping_lists`: `shopping_date` (giorno della spesa), `free_entries` (jsonb, «Non nella
-  spesa»), `released_meal_ids` (prenotazioni tolte);
+  spesa»; c'è dal passo 1), `released_meal_ids` (prenotazioni tolte);
 - su `shopping_items`: `purchased_quantity` e `purchased_unit`, `added_to_pantry_at`;
 - le soglie dei due negozi: nelle impostazioni dell'account (una tabella per persona, se quando
   si scrive il codice non esiste ancora).

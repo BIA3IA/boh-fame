@@ -4476,3 +4476,61 @@ scelte sono **deciso su delega della proprietaria, 21/12/2026, si può cambiare*
   (`RecipeArt` come segnaposto quando la foto non c'è o la ricetta non è più leggibile). Nessuna
   foto generata presentata come vera, nessuna copia nuova in locale e nessuna nuova fonte in
   `docs/sources.md`.
+
+## Calendario, passo 6: la spesa della settimana (21/12/2026, issue #40 e #29)
+
+È il passo 6 di `docs/algoritmi/calendario.md` §14 e il passo 1 di `docs/algoritmi/spesa.md` §11: dai
+pasti alla lista, e l'avviso quando il calendario cambia. Il progetto è quello approvato; qui ci sono
+le aggiunte e i buchi riempiti scrivendo il codice (**decisi da noi, si possono cambiare**).
+
+**Cosa è diverso dai documenti**
+
+- **Due rotte in più** di A.3: l'anteprima della finestra «Fai la spesa» e
+  `recalculate-from-calendar`, che prepara «Aggiorna la lista». Si applica con la rotta di sempre.
+  La creazione riceve anche dispensa, negozio, carta e «da ricomprare», come una lista da ricetta.
+- **`shopping_lists.free_entries`** arriva adesso, da spesa A.11: serve a «Non nella spesa».
+- **La spesa parte da oggi**: i giorni passati non si scelgono, anche se la settimana sullo schermo li
+  contiene.
+- **La dispensa** è quella di sempre per le liste (la predefinita, o una della casa): la dispensa del
+  calendario (§9.2) arriva con il passo 7. Gli avanzi (§5) e le prenotazioni (spesa §11 passo 2) non ci
+  sono ancora, quindi non contano.
+- Un tipo di pasto che questo codice non conosce, come il «da decidere» in arrivo, va in «Non nella
+  spesa» e non rompe niente.
+
+**Aggiungere a una lista aperta** si applica subito, senza anteprima: entrano solo pasti nuovi, le
+spunte e le righe a mano restano. Dispensa e negozio sono quelli della lista. Se il negozio della lista
+non è più utilizzabile da chi aggiunge, la risposta è 422 e dice di sceglierne un altro in «Ricette e
+dosi».
+
+**Quando il calendario cambia** (§8.3)
+
+- Il confronto c'è finché la lista è aperta e il suo ultimo giorno non è più vecchio dei 14 giorni in cui
+  il calendario si scrive ancora. Un pasto nuovo in un giorno già passato non è una novità.
+- Le persone si confrontano solo se la ricetta è «per N persone». Un pasto tornato «da decidere» conta
+  come tolto. Una nuova revisione della ricetta non è una novità: restano la revisione e le scelte fatte
+  nella lista. Quando cambiano le persone, gli arrotondamenti a mano di quel pasto si azzerano.
+- Un pasto tolto a mano dalla lista è «lasciato fuori apposta»: non torna come «pasto nuovo». Torna se si
+  rifà la spesa di quel giorno in quella lista.
+- **Ricetta non più condivisa**: la revisione che la lista usa già resta leggibile per i conti di quella
+  lista, e solo per quella. **Ricetta cancellata**: le sue righe restano ferme. Limite: una riga che
+  serviva anche ad altre ricette cresce solo se le altre, da sole, ne chiedono di più.
+- Al momento di applicare, un pasto finito nel frattempo in un'altra lista aperta fa rispondere 409: si
+  rifà l'anteprima.
+
+**Le liste di sempre**
+
+- Una lista dal calendario può restare senza ricette; le altre ne hanno sempre almeno una. Le ricette
+  aggiunte a mano restano al massimo 10, i pasti si contano a parte.
+- Una pagina aperta da prima, che non manda il pasto di ogni ricetta, si ricollega dalla revisione.
+- «Copia» e «Porta in casa» lasciano indietro il legame con il calendario, i pasti e «Non nella spesa»:
+  altrimenti la casa leggerebbe le voci del calendario personale.
+- «Non nella spesa» non entra in «Copia testo»: è un promemoria, non una cosa da comprare.
+
+**La pagina.** «Fai la spesa» è l'azione principale del calendario: a destra sotto la settimana sul
+desktop, fissa sopra la barra in basso sul telefono; con un pannello aperto diventa un contorno, così
+l'azione zucca resta una. La finestra non chiede il nome («Spesa di sabato», si cambia nella lista). I
+giorni portano il numero solo quando due hanno lo stesso nome.
+
+**Tornare alla versione precedente.** La migrazione aggiunge soltanto, e i campi nuovi delle risposte
+sono facoltativi. Limite: se la versione vecchia ricalcola una lista nata dal calendario, le ricette
+perdono il legame con i pasti; le righe e le spunte restano.
