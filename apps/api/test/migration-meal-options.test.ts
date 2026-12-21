@@ -70,7 +70,7 @@ afterAll(async () => {
 describe("migration «meal-options»", () => {
   it("checks at the end of the transaction that a round and an option have their meal (written by hand: a new `db:generate` loses it)", async () => {
     const rows = await db`select conname, condeferrable, condeferred from pg_constraint
-      where contype = 'f' and conrelid in ('meal_options'::regclass, 'meal_option_rounds'::regclass) and (condeferrable or conname in ('meal_options_meal_id_meals_id_fk', 'meal_options_round_fk', 'meal_option_rounds_meal_id_meals_id_fk'))
+      where contype = 'f' and conrelid in ('meal_options'::regclass, 'meal_option_rounds'::regclass) and (condeferred or conname in ('meal_options_meal_id_meals_id_fk', 'meal_options_round_fk', 'meal_option_rounds_meal_id_meals_id_fk'))
       order by conname`;
     expect(rows.map((r) => ({ ...r }))).toEqual(
       ["meal_option_rounds_meal_id_meals_id_fk", "meal_options_meal_id_meals_id_fk", "meal_options_round_fk"].map((conname) => ({ conname, condeferrable: true, condeferred: true })),

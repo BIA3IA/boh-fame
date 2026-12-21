@@ -197,9 +197,3 @@ export async function revokeSession(deps: Deps, sessionId: string) {
   await deps.db.update(s.sessions).set({ revokedAt: sql`now()` }).where(and(eq(s.sessions.id, sessionId), isNull(s.sessions.revokedAt)));
 }
 
-export async function revokeAllSessions(deps: Deps, principalId: string) {
-  await deps.db
-    .update(s.sessions)
-    .set({ revokedAt: sql`now()` })
-    .where(and(eq(s.sessions.principalId, principalId), isNull(s.sessions.revokedAt)));
-}

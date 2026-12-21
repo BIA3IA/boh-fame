@@ -119,7 +119,7 @@ try {
       break;
     }
     case "retention": {
-      console.table(await runRetention(db, config, new Date()));
+      console.table(await runRetention(db, config, new Date(), { log: { error: (message, fields) => console.error(message, fields) } }));
       break;
     }
     case "relink": {
