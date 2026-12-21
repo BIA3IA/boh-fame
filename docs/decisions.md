@@ -4457,14 +4457,14 @@ Richiesta della proprietaria dopo il feedback sulla pagina del calendario: i pul
 non si capivano («ci sono», «non ci sono» sembravano frasi, non comandi) e immaginava una vista
 giornaliera con una bella foto per ciascun pasto e un filo di commenti sotto ogni pasto. Il progetto
 prima del codice è in [`algoritmi/calendario-giornaliero.md`](algoritmi/calendario-giornaliero.md).
-Nessun codice della funzione è ancora attivo. Le scelte sono **deciso su delega della proprietaria,
-21/12/2026, si può cambiare**:
+Il Passo A (presenze) è attuato; vista Giorno e commenti personali non sono ancora attivi. Le
+scelte sono **deciso su delega della proprietaria, 21/12/2026, si può cambiare**:
 
 - **Le presenze mostrano lo stato come stato e l'azione come azione**: lo stato resta una frase
   descrittiva, non un pulsante («Stato: non sei a tavola», «Giulia: non c'è»); le azioni sono
-  controlli con verbo esplicito (`Ci sarò` / `Non ci sarò`, `Segna che Giulia c'è` / `Segna che
-  Giulia non c'è`), con `aria-pressed` e la spunta sullo stato attivo. Scompaiono le etichette
-  ambigue «Ci sono», «Non ci sono», «C'è», «Non c'è» come pulsanti.
+  controlli con verbo esplicito: `Ci sarò` / `Non ci sarò` per sé (due `Chip` con `aria-pressed` e
+  la spunta sullo stato attivo) e `Segna che Giulia c'è` / `Segna che Giulia non c'è` per gli
+  altri. Scompaiono le etichette ambigue «Ci sono», «Non ci sono», «C'è», «Non c'è» come pulsanti.
 - **La settimana resta la vista principale**: si aggiunge una seconda vista **Giorno** sullo stesso
   giorno, con una foto per ciascun pasto, senza sostituire la settimana né cambiare le quattro mete
   della barra del telefono.

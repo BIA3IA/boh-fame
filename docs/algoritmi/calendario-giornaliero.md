@@ -5,7 +5,8 @@ del calendario. Si aggiunge a [`calendario.md`](calendario.md): non cambia la se
 le voci, «A tavola», gli ospiti, gli spostamenti, la spesa, il polling e le regole del motore.
 Quando questo progetto sarà attuato, la deviazione da `calendario.md` §7.1 (commenti solo di casa)
 sarà quella registrata in [`../decisions.md`](../decisions.md), «Vista giornaliera e presenze».
-Nessuna funzione descritta qui è attiva: questo documento decide *cosa* costruire, non lo costruisce.
+Il Passo A (presenze) è attuato; il resto di questo progetto no: questo documento decide *cosa*
+costruire, non lo costruisce.
 
 La richiesta, con le parole della proprietaria:
 
@@ -55,8 +56,8 @@ pasti del calendario personale. Le persone, i piatti e i commenti degli esempi s
 
 Nella riga e nel pannello, lo **stato** resta una frase descrittiva, in un badge neutro con bordo
 morbido e nessun ruolo di pulsante. L'**azione** è un controllo con verbo al futuro o verbo
-esplicito, bordo visibile, hover, focus e stato premuto con una spunta, come gli altri `Chip`
-(`components/ui/Controls.tsx`, `aria-pressed`).
+esplicito, bordo visibile, hover e focus; per le due azioni di chi legge è un `Chip`
+(`components/ui/Controls.tsx`, `aria-pressed`) con la spunta sullo stato attivo.
 
 | Chi | Stato mostrato (non pulsante) | Azioni (pulsanti) |
 |---|---|---|
@@ -268,8 +269,8 @@ non alle persone. I gruppi restano come sono.
 
 Quando la proprietaria approva questo progetto:
 
-1. **Passo A — presenze**: etichette di stato separate dai pulsanti, test e screenshot. PR piccola,
-   nessuna migrazione.
+1. **Passo A — presenze** (attuato il 21/12/2026): etichette di stato separate dai pulsanti, test e
+   screenshot. PR piccola, nessuna migrazione.
 2. **Passo B — vista Giorno**: selettore, indirizzo, schede con foto e segnaposti, senza commenti
    nuovi. Nessuna migrazione.
 3. **Passo C — commenti personali**: migrazione con autore e segno di lettura per principal,
@@ -382,8 +383,9 @@ per entrambi i casi; cambia solo il controllo d'accesso, che parte dal pasto:
 
 - Nuovo componente `DaySection.tsx` accanto a `TableSection.tsx`; `CalendarPage.tsx` legge
   `vista` e `data` dalla query e passa il giorno selezionato a una sola delle due viste.
-- I controlli di presenza usano `Chip` (`components/ui/Controls.tsx`) con `aria-pressed` e spunta;
-  i badge di stato usano lo stile dei badge esistenti, non `button`, non `role="button"`.
+- I controlli di presenza usano `Chip` (`components/ui/Controls.tsx`) con `aria-pressed` e spunta
+  per le due azioni di chi legge; quelle sugli altri sono un `Button` secondario con verbo esplicito.
+  I badge di stato usano lo stile dei badge esistenti, non `button`, non `role="button"`.
 - `RecipeCard.tsx` è il riferimento per foto e `RecipeArt`: non si scrive un altro caricatore di
   immagini. `referrerPolicy="no-referrer"` resta.
 - Il filo commenti riusa il componente del pannello di oggi, spostato in un componente condiviso
