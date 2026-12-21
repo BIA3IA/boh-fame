@@ -4774,3 +4774,11 @@ conosce:
 pulizia notturna li elimina per sempre. Anche «Fai la spesa» ricontrolla la versione della dispensa mentre scrive, e se è cambiata
 risponde 409. La chiave della richiesta resta la stessa finché la richiesta è la stessa: ripremere dopo una
 risposta persa non fa una seconda lista.
+
+**Chi se ne va.** Una lista personale se ne va con l'account; quella di una casa resta, senza i nomi, i
+pasti del calendario personale e le ricette private di chi è uscito. Ogni collegamento della lista è un
+«set null», e se una cancellazione tocca due volte la stessa riga Postgres ricontrolla tutte le sue chiavi
+esterne, anche verso righe appena sparite: «Elimina i miei dati» rispondeva 500 e la pulizia notturna si
+fermava, per esempio con una riga di casa spuntata e messa nella propria dispensa personale (il calendario
+non serve). Ora, prima di eliminare gli account, le liste che restano lasciano tutti quei collegamenti in
+una sola scrittura (`apps/api/src/lists/release.ts`), nella stessa transazione.

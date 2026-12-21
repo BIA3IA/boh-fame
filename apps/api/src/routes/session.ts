@@ -13,6 +13,7 @@ import { exportCalendar } from "./calendars.ts";
 import { exportComments } from "./meal-comments.ts";
 import { loadDetail } from "./recipes.ts";
 import { loadDietaryProfile } from "../dietary/service.ts";
+import { releaseLists } from "../lists/release.ts";
 import { listSummaries, loadList } from "../lists/service.ts";
 import { loadContexts, toSalesContext } from "../pricing/visibility.ts";
 import { z } from "zod";
@@ -281,7 +282,10 @@ export const sessionRoutes = new Hono<AppEnv>()
       .select({ houseId: s.houseMembers.houseId })
       .from(s.houseMembers)
       .where(and(eq(s.houseMembers.principalId, session.principalId), eq(s.houseMembers.state, "active")));
-    const deleted = await deps.db.delete(s.principals).where(eq(s.principals.id, session.principalId)).returning({ id: s.principals.id });
+    const deleted = await deps.db.transaction(async (tx) => {
+      await releaseLists(tx, [session.principalId]);
+      return tx.delete(s.principals).where(eq(s.principals.id, session.principalId)).returning({ id: s.principals.id });
+    });
     if (deleted.length === 0) throw new AppError(404, "NOT_FOUND", "Non abbiamo trovato i tuoi dati.");
     // Their member rows went with the account, «Non ci sono» included: the open meals of their
     // houses that follow the table count one less (calendario.md §12). Each house on its own, after.
