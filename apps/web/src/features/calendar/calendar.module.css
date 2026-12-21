@@ -759,8 +759,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  min-height: var(--tap);
-  padding: var(--space-1) 0;
+  padding: var(--space-2) 0;
   border-bottom: 1px solid var(--border-soft);
 }
 
@@ -769,12 +768,21 @@
   overflow-wrap: anywhere;
 }
 
-.absentName {
-  color: var(--text-muted);
+/* Status reads as a badge, actions as controls: no button pretends to be a statement. */
+.presence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
 }
 
-.absentTag {
-  font-size: var(--text-xs);
+.presenceActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .guestNeeds {
