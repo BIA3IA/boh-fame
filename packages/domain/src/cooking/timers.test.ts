@@ -100,6 +100,17 @@ describe("minutesFromSteps: a proposal for the recipe form", () => {
     expect(minutesFromSteps([])).toEqual({ cookMinutes: null, restMinutes: null });
     expect(minutesFromSteps(["Tritate in 2 minuti.", "Cuocete finché è dorato."])).toEqual({ cookMinutes: null, restMinutes: null });
     // A wait of unclear phase is left out rather than put in the wrong one.
-    expect(minutesFromSteps(["Attendete 5 minuti."])).toEqual({ cookMinutes: null, restMinutes: null });
+    for (const step of [
+      "Attendete 5 minuti.",
+      "Spegnete il fuoco e attendete 5 minuti.",
+      "Togliete dal forno e lasciate 10 minuti nello stampo.",
+      "Cuocete la pasta, poi attendete 5 minuti.",
+      "Coprite a fuoco spento per 5 minuti.",
+    ]) {
+      expect(minutesFromSteps([step]), step).toEqual({ cookMinutes: null, restMinutes: null });
+      // Cook mode still offers its timer.
+      expect(stepTimers(step), step).toHaveLength(1);
+    }
+    expect(minutesFromSteps(["Togliete dal fuoco e lasciate riposare 10 minuti.", "Cuocete in forno per 20 minuti."])).toEqual({ cookMinutes: 20, restMinutes: 10 });
   });
 });

@@ -84,8 +84,17 @@ const ACTION =
 const REST = /^(?:(?:ripos|lievit|raffredd|intiepid|rassod|rapprend|marin|macer|ammoll|frigo|congelator|rinven)\p{L}*|bagno|freezer)$/u;
 const NO_PHASE = /^(?:(?:lasci|attend|aspett|prosegu|vorr|occorr)\p{L}*|dopo)$/u;
 
+/** Where food cooks, not that it is cooking: «dal forno», «a fuoco spento» are off the heat. */
+const HEAT_PLACE = /^(?:forno|grill|microonde|fiamma|fuoco|vapore)$/;
+const OFF_HEAT = /(?<!\p{L})(?:spegn|spent|dal(?:la|l')?\s*(?:forno|grill|microonde|fiamma|fuoco|vapore))/u;
+
 type Phase = "cook" | "rest" | null;
-const phaseOf = (word: string): Phase => (cueOf(word) !== "wait" || NO_PHASE.test(word) ? null : REST.test(word) ? "rest" : "cook");
+/** The phase said by the word that makes the duration a wait; null when it does not say. */
+const phaseOf = (word: string | undefined, segment: string): Phase => {
+  if (word === undefined || cueOf(word) !== "wait" || NO_PHASE.test(word)) return null;
+  if (REST.test(word)) return "rest";
+  return HEAT_PLACE.test(word) && OFF_HEAT.test(segment) ? null : "cook";
+};
 
 /** «negli ultimi 5 minuti», «ogni 10 minuti», «a 5 minuti dalla fine»: part of another wait, not one. */
 const NOT_A_WAIT_BEFORE = /(?:ultim[ie]|ogni)\s+(?:circa\s+)?$/;
@@ -139,8 +148,9 @@ function findWaits(text: string): Array<StepDuration & { phase: Phase }> {
     const before = t.slice(Math.max(sentenceStart, prev?.end ?? 0), d.start);
     const after = t.slice(d.end, Math.min(sentenceEnd, next && next.start > d.end ? next.start : sentenceEnd));
     if (NOT_A_WAIT_BEFORE.test(before) || NOT_A_WAIT_AFTER.test(after)) return;
-    let cue = words(before).reverse().map(cueOf).find(Boolean) ?? words(after).map(cueOf).find(Boolean) ?? null;
-    let phase = words(before).reverse().map(phaseOf).find(Boolean) ?? words(after).map(phaseOf).find(Boolean) ?? null;
+    const word = words(before).reverse().find(cueOf) ?? words(after).find(cueOf);
+    let cue = word === undefined ? null : cueOf(word);
+    let phase = phaseOf(word, `${before} ${after}`);
     // «Infornate per 20 minuti e poi altri 10 minuti»: a duration with no verb of its own
     // goes with the one before it in the same sentence.
     if (cue === null && sentenceCue && sentenceCue.end > sentenceStart) ({ cue, phase } = sentenceCue);
