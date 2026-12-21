@@ -564,8 +564,10 @@ confronta con il calendario:
 | Un pasto lasciato fuori apposta (§8.1) | Niente: la lista sa che l'hai escluso |
 | Un pasto cucinato o saltato | Niente: cucinare dopo la spesa è il caso normale. Un pasto saltato prima della spesa si toglie a mano |
 | La ricetta non è più disponibile o non è più condivisa | Niente: le righe restano com'erano, senza errori (`condivisione.md` §6.2). Le liste nuove la mettono in «Non nella spesa» |
-| Persone cambiate (a mano, una presenza, un ospite) | «Amatriciana: da 4 a 3 persone» |
-| Ricetta cambiata nel pasto | «Mercoledì: Amatriciana diventa Gricia» |
+| Persone cambiate (a mano, una presenza, un ospite) | «Mercoledì cena, Amatriciana: da 4 a 3 persone» |
+| Ricetta cambiata nel pasto | «Mercoledì cena: Amatriciana diventa Gricia» |
+| Un pasto di un giorno già passato | Niente: resta nella lista come storia e non conta più nei fabbisogni (`decisions.md`, «Calendario, passo 6») |
+| Una versione vecchia ha riscritto la lista e non si capisce per quale pasto è una ricetta | «Segna quelli già in lista»: chiede, e fino alla risposta non aggiunge niente |
 | Un pasto spostato **dentro** i giorni della lista | Niente: la spesa è la stessa |
 | Una nota, un commento | Niente |
 
@@ -1135,7 +1137,7 @@ DO UPDATE SET seen_at = greatest(seen_at, :now)`.
 |---|---|---|---|
 | `cooking_records.meal_id` (indice) | 7 | `meals` | SET NULL |
 | `shopping_lists.calendar_id` (indice), `plan_days` (`date[]`, al massimo 28), `excluded_meal_ids` (`uuid[]`), `free_entries` (jsonb, spesa A.11) | 6 | `calendars` | SET NULL |
-| `list_recipe_selections.meal_id` (indice), `meal_version`, `meal_servings` | 6 | `meals` | SET NULL |
+| `list_recipe_selections.meal_id` (indice), `meal_version`, `meal_servings`, `by_hand` (vero se aggiunta a mano; vuoto senza pasto: legame perso) | 6 | `meals` | SET NULL |
 | `house_recipe_shares` (tabella di `condivisione.md` §3.4) | 2 | `houses`, `recipes`, `house_members` | CASCADE |
 | `calendar_rules` | 10 | `calendars` | CASCADE |
 
@@ -1182,7 +1184,7 @@ Tutte sotto `/api/v1`. Le creazioni chiedono `Idempotency-Key`; le modifiche `ex
 | `POST /calendars/:id/fill` | Salva le proposte scelte: `{ items: [{ date, slot, recipeId, servings }] }`; risponde con le voci create e quelle saltate |
 | `GET /calendars/:id/shopping-list/preview?from&to&listId?` | Il riepilogo del §8.1: quanti pasti, «Non nella spesa», quelli già in un'altra lista, le liste aperte a cui aggiungere |
 | `POST /calendars/:id/shopping-list` | «Fai la spesa»: `{ from, to, listId?, expectedVersion?, name?, includeListedMealIds, pantryId, salesContextId, loyaltyEligibility, restock }`; `listId` solo di una lista dello stesso calendario o senza calendario, con la sua `expectedVersion` |
-| `POST /shopping-lists/:id/recalculate-from-calendar` | L'anteprima di «Aggiorna la lista» (§8.3); si applica con `apply-recalculation`, come ogni ricalcolo |
+| `POST /shopping-lists/:id/recalculate-from-calendar` | `{ listedMealIds? }`, la risposta sui pasti `unclear`. L'anteprima di «Aggiorna la lista» (§8.3); si applica con `apply-recalculation`, come ogni ricalcolo |
 | `GET /meals/:id/comments` | I commenti, dal più vecchio |
 | `POST /meals/:id/comments` | Nuovo commento |
 | `PATCH /meal-comments/:id` | Modifica (solo l'autore) |

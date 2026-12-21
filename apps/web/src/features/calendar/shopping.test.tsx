@@ -55,7 +55,7 @@ describe("the words of the shopping", () => {
       { kind: "servings", meal: at("Amatriciana", "2026-12-23"), before: 4, after: 3 },
       { kind: "recipe", meal: at("Gricia", "2026-12-23"), before: "Amatriciana" },
     ];
-    expect(changeLines(changes)).toEqual(["1 pasto nuovo (giovedì cena)", "1 pasto tolto (Frittata)", "Amatriciana: da 4 a 3 persone", "Mercoledì: Amatriciana diventa Gricia"]);
+    expect(changeLines(changes).map((l) => l.text)).toEqual(["1 pasto nuovo (giovedì cena)", "1 pasto tolto (Frittata)", "Mercoledì cena, Amatriciana: da 4 a 3 persone", "Mercoledì cena: Amatriciana diventa Gricia"]);
   });
 });
 
@@ -221,6 +221,44 @@ describe("«Fai la spesa»", { timeout: 20_000 }, () => {
   });
 });
 
+describe("the same press twice", { timeout: 20_000 }, () => {
+  it("an answer lost on the way: pressing again sends the same request with the same key; another choice has another", async () => {
+    const user = userEvent.setup();
+    const keys: Array<string | null> = [];
+    let previews = 0;
+    const { bodies } = render("/calendario", {
+      [`GET /calendars/${CAL}/shopping-list/preview`]: () => {
+        previews++;
+        return json({ ...summary, alreadyListed: [{ meal: { id: M1, date: sunday, slot: "dinner", title: "Carbonara" }, lists: [{ id: OTHER, name: "Spesa di lunedì" }] }] });
+      },
+      [`POST /calendars/${CAL}/shopping-list`]: (init) => {
+        keys.push(new Headers(init?.headers).get("idempotency-key"));
+        return keys.length < 3 ? Promise.reject(new TypeError("Failed to fetch")) : apiError(500, "INTERNAL", "Riprova.");
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Fai la spesa" }, LAZY));
+    const dialog = await screen.findByRole("dialog", { name: "Fai la spesa" });
+    await within(dialog).findByText(/^2 pasti/);
+    const asked = previews;
+    const press = async (n: number) => {
+      await user.click(within(dialog).getByRole("button", { name: "Crea la lista" }));
+      await waitFor(() => expect(keys).toHaveLength(n));
+      await within(dialog).findByRole("alert");
+    };
+    await press(1);
+    await press(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    // The meals on screen are not asked again: they would be «già in un'altra lista», the one just made.
+    expect(previews).toBe(asked);
+    await user.click(within(dialog).getByRole("checkbox", { name: /Domenica cena è già in/ }));
+    await press(3);
+    expect(keys[2]).not.toBe(keys[0]);
+    const [a, b] = bodies("POST", `/calendars/${CAL}/shopping-list`);
+    expect(b).toEqual(a);
+  });
+});
+
 describe("a list from the calendar", { timeout: 20_000 }, () => {
   const changed = list({
     calendar: { id: CAL, days: ["2026-12-24", "2026-12-25", "2026-12-26"], changes: [{ kind: "added", meal: { id: M2, date: "2026-12-25", slot: "lunch", title: "Gricia" } }] },
@@ -277,5 +315,38 @@ describe("a list from the calendar", { timeout: 20_000 }, () => {
     render(`/liste/${LIST}`, { [`GET /shopping-lists/${LIST}`]: () => json(old) });
     expect(await screen.findByRole("heading", { level: 1, name: "Spesa di domenica" }, LAZY)).toBeInTheDocument();
     expect(screen.queryByText("Il calendario è cambiato")).not.toBeInTheDocument();
+  });
+
+  it("two meals that read alike are two lines, each with its day and place", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const servings = (id: string, date: string, slot: "lunch" | "dinner"): ShoppingCalendarChange => ({ kind: "servings", meal: { id, date, slot, title: "Carbonara" }, before: 2, after: 3 });
+    const two = list({ calendar: { id: CAL, days: ["2026-12-24", "2026-12-25"], changes: [servings(M1, "2026-12-24", "dinner"), servings(M2, "2026-12-25", "lunch")] } });
+    render(`/liste/${LIST}`, { [`GET /shopping-lists/${LIST}`]: () => json(two) });
+    expect(await screen.findByText("Giovedì cena, Carbonara: da 2 a 3 persone", undefined, LAZY)).toBeInTheDocument();
+    expect(screen.getByText("Venerdì pranzo, Carbonara: da 2 a 3 persone")).toBeInTheDocument();
+    expect(errors.mock.calls.filter((c) => String(c[0]).includes("same key"))).toEqual([]);
+    errors.mockRestore();
+  });
+
+  it("asks which meals are already in the list when it can't tell, and sends the answer", async () => {
+    const user = userEvent.setup();
+    const unclear = (id: string, date: string): ShoppingCalendarChange => ({ kind: "unclear", meal: { id, date, slot: "dinner", title: "Carbonara" } });
+    const { bodies } = render(`/liste/${LIST}`, {
+      [`GET /shopping-lists/${LIST}`]: () => json(list({ calendar: { id: CAL, days: ["2026-12-24", "2026-12-25"], changes: [unclear(M1, "2026-12-24"), unclear(M2, "2026-12-25")] } })),
+      [`POST /shopping-lists/${LIST}/recalculate-from-calendar`]: () => json(preview, 201),
+    });
+    const question = await screen.findByRole("group", { name: /Segna quelli già in lista/ }, LAZY);
+    await user.click(within(question).getByRole("checkbox", { name: "Carbonara di giovedì cena" }));
+    expect(within(question).getByRole("checkbox", { name: "Carbonara di venerdì cena" })).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Aggiorna la lista" }));
+    expect(await screen.findByText("Guanciale · 150 g")).toBeInTheDocument();
+    expect(bodies("POST", `/shopping-lists/${LIST}/recalculate-from-calendar`)).toEqual([{ listedMealIds: [M1] }]);
+  });
+
+  it("says that a meal already past no longer counts", async () => {
+    const past = list();
+    past.selections[0]!.meal = { id: M1, date: addDays(today, -1), slot: "dinner" };
+    render(`/liste/${LIST}`, { [`GET /shopping-lists/${LIST}`]: () => json(past) });
+    expect(await screen.findByText(/a cena\. Già passato: non conta più nella spesa$/, undefined, LAZY)).toBeInTheDocument();
   });
 });

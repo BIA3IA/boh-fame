@@ -21,6 +21,7 @@ import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import {
   applyCheck,
+  assertPantryUnchanged,
   itemStillVisible,
   ownQuoteId,
   applyPlan,
@@ -35,13 +36,14 @@ import {
   recipeItemValues,
   requireList,
   restockItemValues,
-  toItem,
+  shownItem,
   writeSelections,
   type Proposal,
 } from "../lists/service.ts";
 import { houseAccess, listVisible } from "../houses/access.ts";
 import { addPurchases } from "../lists/purchases.ts";
-import { assertNotTakenMeanwhile, matchRecipes, proposeRecipes, storedRecipes, storeRecalculation } from "../lists/week.ts";
+import { NO_CALENDAR, storedRecipes, withCalendar } from "../lists/week-meals.ts";
+import { assertNotTakenMeanwhile, matchRecipes, proposeRecipes, storeRecalculation } from "../lists/week.ts";
 import { restockRows } from "../pantry/outlook.ts";
 import { PANTRY_NOT_IN_HOUSE } from "../houses/service.ts";
 import type { SessionPrincipal } from "../http/env.ts";
@@ -64,8 +66,7 @@ async function requireItem(tx: Tx | AppEnv["Variables"]["deps"]["db"], listId: s
 
 type ListRow = typeof s.shoppingLists.$inferSelect;
 
-/** A list, and its recipes, no longer tied to a calendar (calendario.md §8.1). */
-const NO_CALENDAR = { calendarId: null, planDays: [], excludedMealIds: [], freeEntries: [] };
+/** The recipes of a list no longer tied to a calendar, like `NO_CALENDAR`. */
 const NO_MEAL = { mealId: null, mealVersion: null, mealServings: null };
 
 /** A house list may use only a pantry of that house (docs/algoritmi/condivisione.md §7.4): another one answers 404. */
@@ -316,7 +317,7 @@ export const listRoutes = new Hono<AppEnv>()
     };
     const same = Object.entries(patch).every(([k, v]) => (item as Record<string, unknown>)[k] === v);
     const names = await namesFor(db, list);
-    if (same) return c.json(toItem(item, names));
+    if (same) return c.json(await shownItem(db, list, item, names));
     const [row] = await db
       .update(s.shoppingItems)
       .set({ ...patch, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
@@ -326,7 +327,7 @@ export const listRoutes = new Hono<AppEnv>()
       await requireList(db, session.principalId, id);
       throw versionConflict((await requireItem(db, id, itemId)).version);
     }
-    return c.json(toItem(row, names));
+    return c.json(await shownItem(db, list, row, names));
   })
   /**
    * Explicit desired state per row (spec §15.2, §21.4): a retry with the same
@@ -341,7 +342,7 @@ export const listRoutes = new Hono<AppEnv>()
     const list = await requireList(db, session.principalId, id);
     const names = await namesFor(db, list);
     const row = await applyCheck(db, id, itemId, session.principalId, body, itemStillVisible(session.principalId));
-    return c.json(toItem(row, names));
+    return c.json(await shownItem(db, list, row, names));
   })
   .delete("/shopping-lists/:id/items/:itemId", async (c) => {
     const session = requireAccount(c);
@@ -381,13 +382,15 @@ export const listRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, RecalculationRequest);
     const { db, config } = c.get("deps");
-    const list = await requireList(db, session.principalId, id);
+    const { list, calendar } = await withCalendar(db, await requireList(db, session.principalId, id));
     await assertListPantry(db, list, body.pantryId);
     const now = nowOf(c);
-    const stored = await storedRecipes(db, id);
+    const { rows: stored } = await storedRecipes(db, list, calendar);
     const { recipes, excludedMealIds } = matchRecipes(body.recipes, stored, list);
     const computed = await proposeRecipes(db, config, session.principalId, recipes, stored, body, now);
-    const out = await storeRecalculation(db, list, { ...computed, plan: { excludedMealIds } }, body, now);
+    // Without a calendar of its own, nothing of one stays behind (`withCalendar`).
+    const plan = calendar ? { excludedMealIds } : { ...NO_CALENDAR, freeEntries: [] };
+    const out = await storeRecalculation(db, list, { ...computed, plan }, body, now);
     return c.json(out, 201);
   })
   /**
@@ -418,16 +421,11 @@ export const listRoutes = new Hono<AppEnv>()
       if (recalc.expiresAt.getTime() <= now.getTime()) throw new AppError(410, "GONE", "Questa proposta di aggiornamento è scaduta. Ricalcola la lista.");
       if (list.version !== body.expectedVersion || list.version !== recalc.baseListVersion) throw versionConflict(list.version);
       const proposal = recalc.proposal as Proposal;
-      if (proposal.pantryId) {
-        const [p] = await tx.select({ version: s.pantries.version }).from(s.pantries).where(eq(s.pantries.id, proposal.pantryId));
-        if (!p || p.version !== proposal.pantryVersion) {
-          throw new AppError(409, "VERSION_CONFLICT", "La dispensa è cambiata dopo l'anteprima. Ricalcola la lista: le tue spunte restano.", { retryable: true, currentVersion: list.version });
-        }
-      }
+      await assertPantryUnchanged(tx, proposal, "La dispensa è cambiata dopo l'anteprima. Ricalcola la lista: le tue spunte restano.", list.version);
       if (calendar) await assertNotTakenMeanwhile(tx, list, calendar, proposal);
       // Re-plan on the rows as they are now: ticks added since the preview are kept.
       const items = await tx.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, id));
-      await applyPlan(tx, id, (await planFor(tx, items, proposal)).ops);
+      await applyPlan(tx, id, (await planFor(tx, id, items, proposal)).ops);
       await writeSelections(tx, id, proposal);
       await tx
         .update(s.shoppingLists)

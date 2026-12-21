@@ -202,4 +202,53 @@ describe("recalculation plan (spec §15.3, AC-33)", () => {
     const plan = planRecalculation([existing("i-a", item("a", "100"), false, { state: "not_needed" })], [item("a", "100")]);
     expect(plan.ops).toEqual([{ op: "update", itemId: "i-a", item: item("a", "100") }]);
   });
+
+  describe("a bought row that went into a pantry", () => {
+    const bought = (entered: ExistingItem["entered"]) => existing("i-pasta", item("pasta", "200"), true, { entered });
+    /** Now 400 g are needed; `missing` is what the pantry of the sums does not have. */
+    const now = (missing: string | null, required: string | null = "400") => item("pasta", missing, { required: required === null ? null : { value: required, unit: "g" } });
+    const topUp = (e: ExistingItem, p: ProposedItem) => planRecalculation([e], [p]).ops[0];
+    const g = (value: string) => ({ value, unit: "g" as const });
+
+    it("in this pantry: it is already in the count, so all that is missing is to buy", () => {
+      expect(topUp(bought([{ here: true, quantity: g("200") }]), now("200"))).toMatchObject({ op: "keep_checked", topUp: g("200") });
+      expect(topUp(bought([{ here: true, quantity: g("200") }]), now("300", "500"))).toMatchObject({ topUp: g("300") });
+      // Less was bought, or how much is not known: the pantry says what is missing.
+      expect(topUp(bought([{ here: true, quantity: g("150") }]), now("250"))).toMatchObject({ topUp: g("250") });
+      expect(topUp(bought([{ here: true, quantity: null }]), now("250"))).toMatchObject({ topUp: g("250") });
+    });
+
+    it("in another pantry: it comes off for what it was, in whatever unit", () => {
+      expect(topUp(bought([{ here: false, quantity: { value: "0.15", unit: "kg" } }]), now("400"))).toMatchObject({ topUp: g("250") });
+      expect(topUp(bought([{ here: false, quantity: g("200") }, { here: false, quantity: g("200") }]), now("400"))).toMatchObject({ topUp: null });
+      expect(topUp(bought([{ here: true, quantity: g("200") }, { here: false, quantity: g("50") }]), now("200"))).toMatchObject({ topUp: g("150") });
+    });
+
+    it("an unknown amount in the way is neither zero nor a number: to check", () => {
+      const cases: Array<[ExistingItem["entered"], ProposedItem]> = [
+        [[{ here: false, quantity: null }], now("400")],
+        [[{ here: false, quantity: { value: "2", unit: "piece" } }], now("400")],
+        [[{ here: true, quantity: null }], now(null)],
+      ];
+      for (const [entered, p] of cases) {
+        const plan = planRecalculation([bought(entered)], [p]);
+        expect(plan.ops).toEqual([{ op: "to_check", itemId: "i-pasta" }]);
+        expect(plan.changes).toMatchObject([{ kind: "to_check", after: null }]);
+      }
+      // «q.b.» asks for no amount: nothing to check.
+      expect(topUp(bought([{ here: false, quantity: null }]), now(null, null))).toMatchObject({ op: "keep_checked", topUp: null });
+    });
+  });
+
+  it("a bought row covered by the pantry, or of a meal already past, stays as it is", () => {
+    const row = existing("i-pasta", item("pasta", "200"), true);
+    for (const options of [{ covered: ["pasta"] }, { past: new Set(["i-pasta"]) }]) {
+      const plan = planRecalculation([row], [], options);
+      expect(plan.ops).toEqual([]);
+      expect(plan.changes.map((c) => c.kind)).toEqual(["unchanged_checked"]);
+    }
+    expect(planRecalculation([row], []).ops).toEqual([{ op: "not_needed", itemId: "i-pasta" }]);
+    // One not bought goes, and the preview says it.
+    expect(planRecalculation([{ ...row, checked: false }], [], { past: new Set(["i-pasta"]) }).changes.map((c) => c.kind)).toEqual(["remove"]);
+  });
 });

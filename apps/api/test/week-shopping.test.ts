@@ -1,9 +1,9 @@
-import type { CalendarDays, CalendarShoppingPreview, CalendarSummary, HouseDetail, HouseInviteCreated, Meal, PantrySummary, Recalculation, RecipeDetail, RecipeInput, ShoppingList } from "@boh/contracts";
-import { schema as s } from "@boh/db";
-import { parseIngredientsText, parseStepsText } from "@boh/domain";
-import { eq, sql } from "drizzle-orm";
+import type { CalendarDays, CalendarShoppingPreview, PantrySummary, Recalculation, ShoppingList } from "@boh/contracts";
+import { DEMO_IDS, schema as s } from "@boh/db";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Client, createTestContext } from "./harness.ts";
+import { apply, calendarOf, changesOf, get, houseOf, input, needs, put, recipe, refresh, row, shop, versionOf } from "./week.ts";
 
 /**
  * «La spesa della settimana» (docs/algoritmi/calendario.md §8, step 6 of §14; docs/algoritmi/
@@ -27,69 +27,9 @@ const FRI = "2026-12-25";
 const SAT = "2026-12-26";
 const SUN = "2026-12-27";
 
-const input = (title: string, people: number, ingredients: string, raw?: string): RecipeInput => ({
-  title,
-  description: null,
-  yield: raw ? { raw, kind: "pieces", value: String(people) } : { raw: `${people} persone`, kind: "servings", value: String(people) },
-  times: { prepMinutes: 10, cookMinutes: 20, restMinutes: null, activeMinutes: null, totalMinutes: 30, totalIsDerived: false },
-  difficulty: "easy",
-  categories: [],
-  occasions: [],
-  attributes: [],
-  ingredients: parseIngredientsText(ingredients),
-  steps: parseStepsText("Cuocete e servite."),
-});
-
 const CARBONARA = "200 g di spaghetti\n150 g di guanciale\n2 uova\n60 g di pecorino\npepe nero q.b.";
 const AMATRICIANA = "200 g di spaghetti\n100 g di guanciale\n40 g di pecorino\n400 g di pomodori pelati";
 const FRITTATA = "8 uova\n300 g di cipolle\n60 g di pecorino\nsale fino q.b.";
-
-let published = 0;
-async function recipe(c: Client, r: RecipeInput, visibility: "public" | "private" = "private"): Promise<RecipeDetail> {
-  // Two public recipes can't share a title.
-  const title = visibility === "public" ? `${r.title} ${++published}` : r.title;
-  const res = await c.req("POST", "/recipes", { ...r, title, visibility });
-  expect(res.status, JSON.stringify(res.json)).toBe(201);
-  return res.json as RecipeDetail;
-}
-
-async function calendarOf(c: Client, kind: "me" | "house"): Promise<CalendarSummary> {
-  return ((await c.req("GET", "/calendars")).json.items as CalendarSummary[]).find((x) => x.owner.kind === kind)!;
-}
-
-async function put(c: Client, calendarId: string, date: string, slot: string, what: RecipeDetail | string, servings?: number): Promise<Meal> {
-  const res = await c.req("POST", `/calendars/${calendarId}/meals`, typeof what === "string" ? { kind: "free", date, slot, text: what } : { kind: "recipe", date, slot, recipeId: what.id, ...(servings ? { servings } : {}) });
-  expect(res.status, JSON.stringify(res.json)).toBe(201);
-  return res.json as Meal;
-}
-
-async function shop(c: Client, calendarId: string, body: Record<string, unknown>, status = 201): Promise<ShoppingList> {
-  const res = await c.req("POST", `/calendars/${calendarId}/shopping-list`, body);
-  expect(res.status, JSON.stringify(res.json)).toBe(status);
-  return res.json as ShoppingList;
-}
-
-const get = async (c: Client, id: string) => (await c.req("GET", `/shopping-lists/${id}`)).json as ShoppingList;
-const changesOf = async (c: Client, id: string) => (await get(c, id)).calendar!.changes;
-
-async function apply(c: Client, list: ShoppingList, preview: Recalculation): Promise<ShoppingList> {
-  const res = await c.req("POST", `/shopping-lists/${list.id}/apply-recalculation`, { recalculationId: preview.recalculationId, expectedVersion: preview.baseListVersion });
-  expect(res.status, JSON.stringify(res.json)).toBe(200);
-  return res.json as ShoppingList;
-}
-
-/** «Aggiorna la lista»: preview, then apply. */
-async function refresh(c: Client, id: string) {
-  const res = await c.req("POST", `/shopping-lists/${id}/recalculate-from-calendar`);
-  expect(res.status, JSON.stringify(res.json)).toBe(201);
-  const preview = res.json as Recalculation;
-  return { preview, list: await apply(c, await get(c, id), preview) };
-}
-
-const needs = (l: ShoppingList) =>
-  Object.fromEntries(l.items.filter((i) => i.origin === "recipe" && i.state === "needed").map((i) => [i.name.toLowerCase(), i.content!.required ? `${i.content!.required.value} ${i.content!.required.unit}` : null]));
-const row = (l: ShoppingList, name: string) => l.items.find((i) => i.name.toLowerCase().includes(name))!;
-const versionOf = (r: RecipeDetail) => r.shownVersion.id;
 
 /** Bianca alone, with the week of spesa.md §3.5 in her calendar. */
 async function week() {
@@ -103,14 +43,7 @@ async function week() {
   return { c, cal, carbonara, amatriciana, frittata, mon, wed, fri, sat };
 }
 
-async function house() {
-  const bianca = await ctx.account();
-  const giulia = await ctx.account();
-  const h = (await bianca.req("POST", "/houses", { name: "Casa Milano", displayName: "Bianca" })).json as HouseDetail;
-  const { token } = (await bianca.req("POST", `/houses/${h.id}/invites`, {})).json as HouseInviteCreated;
-  await giulia.req("POST", "/houses/join", { token, displayName: "Giulia" });
-  return { bianca, giulia, house: h, cal: await calendarOf(bianca, "house") };
-}
+const house = async () => houseOf(await ctx.account(), await ctx.account());
 
 describe("«Fai la spesa» (§8.1)", () => {
   it("S1: makes one list of the week, each meal with its people, and «pizza fuori» out of it", async () => {
@@ -160,11 +93,28 @@ describe("«Fai la spesa» (§8.1)", () => {
     expect(list.recipeTitles).toEqual(["Carbonara"]);
   });
 
-  it("takes away what the chosen pantry has, and prices it in the chosen store", async () => {
+  it("takes away what the chosen pantry has, and prices the rest in the chosen store", async () => {
     const w = await week();
     const pantry = (await w.c.req("POST", "/pantries", { name: "Casa" })).json as PantrySummary;
-    const list = await shop(w.c, w.cal.id, { from: MON, to: SAT, pantryId: pantry.id, name: "Spesa grande" });
-    expect(list).toMatchObject({ name: "Spesa grande", context: { pantryId: pantry.id } });
+    const plain = await shop(w.c, w.cal.id, { from: MON, to: MON });
+    const lot = async (name: string, quantity: { value: string; unit: string } | null) => {
+      const body = { ingredientId: row(plain, name).content!.ingredientId, quantityState: quantity ? "known" : "present_unknown", ...(quantity ? { quantity } : {}) };
+      expect((await w.c.req("POST", `/pantries/${pantry.id}/lots`, body)).status).toBe(201);
+    };
+    await lot("spaghetti", { value: "500", unit: "g" });
+    await lot("guanciale", { value: "1", unit: "kg" });
+    await lot("pepe", null);
+    await w.c.req("PATCH", `/shopping-lists/${plain.id}`, { expectedVersion: plain.version, status: "archived" });
+
+    const list = await shop(w.c, w.cal.id, { from: MON, to: SAT, pantryId: pantry.id, salesContextId: DEMO_IDS.contextAlfa, name: "Spesa grande" });
+    expect(list).toMatchObject({ name: "Spesa grande", context: { pantryId: pantry.id, salesContextId: DEMO_IDS.contextAlfa } });
+    // 600 g are needed and 500 are there: one package of 500 g at 1,19 €.
+    expect(row(list, "spaghetti").content).toMatchObject({ required: { value: "600", unit: "g" }, missing: { value: "100", unit: "g" }, product: { packages: 1, costCents: 119, purchased: { value: "500", unit: "g" } } });
+    expect(list.totals.knownCents).toBeGreaterThanOrEqual(119);
+    // Fully covered: not a row, and said.
+    expect(row(list, "guanciale")).toBeUndefined();
+    expect(list.coveredByPantry).toContain("guanciale");
+
     const other = await ctx.account();
     const foreign = (await other.req("POST", "/pantries", { name: "Altra" })).json as PantrySummary;
     await put(w.c, w.cal.id, SUN, "dinner", w.carbonara);
@@ -506,12 +456,5 @@ describe("whose list it is", () => {
     expect(days.days[0]!.meals).toHaveLength(1);
     const preview = (await w.bianca.req("GET", `/calendars/${mine.id}/shopping-list/preview?from=${MON}&to=${MON}`)).json as CalendarShoppingPreview;
     expect(preview).toMatchObject({ mealCount: 0, freeEntries: [], alreadyListed: [] });
-  });
-
-  it("the days of the list come back as plain dates, whatever the time zone", async () => {
-    const w = await week();
-    const list = await shop(w.c, w.cal.id, { from: MON, to: WED });
-    const [stored] = await ctx.db.execute<{ d: string }>(sql`select array_to_string(plan_days, ',') as d from shopping_lists where id = ${list.id}`);
-    expect(stored!.d).toBe(`${MON},2026-12-22,${WED}`);
   });
 });

@@ -1144,6 +1144,11 @@ export const listRecipeSelections = pgTable(
     mealId: uuid("meal_id").references((): AnyPgColumn => meals.id, { onDelete: "set null" }),
     mealVersion: integer("meal_version"),
     mealServings: integer("meal_servings"),
+    /**
+     * True for a recipe added by hand, when this version writes it. Null with no meal, in a list of
+     * a calendar: written by a version that doesn't know the calendar, so its meal is to find again.
+     */
+    byHand: boolean("by_hand"),
   },
   (t) => [uniqueIndex("list_recipe_selections_position_uq").on(t.listId, t.position), index("list_recipe_selections_meal_idx").on(t.mealId)],
 );
@@ -1178,6 +1183,8 @@ export const shoppingItems = pgTable(
     /**
      * «Aggiungi gli acquisti alla dispensa» (docs/algoritmi/frigo.md §4.1, A.1): the row went
      * into a pantry once, with this event, by this person. Like a tick, it never moves `version`.
+     * A top-up empties the date, so the row can go in again, and keeps the event: what was bought
+     * before is in that pantry.
      */
     addedToPantryAt: timestamp("added_to_pantry_at", { withTimezone: true }),
     addedToPantryEventId: uuid("added_to_pantry_event_id").references((): AnyPgColumn => inventoryEvents.id, { onDelete: "set null" }),

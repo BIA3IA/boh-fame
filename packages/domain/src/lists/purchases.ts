@@ -24,6 +24,19 @@ export function purchaseProposal(content: ProposedItem | null): PurchaseProposal
   return { quantity: product.purchased, packages: product.packages, packageQuantity: packageOf(product.purchased, product.packages), needed };
 }
 
+/**
+ * What goes in when a row also has something to top up («da integrare»): the top-up alone when what
+ * was bought before is already in a pantry, else both. Null when a part is not known.
+ */
+export function topUpProposal(content: ProposedItem | null, topUp: Quantity, boughtInPantry: boolean): Quantity | null {
+  if (boughtInPantry) return topUp;
+  const bought = purchaseProposal(content).quantity;
+  if (!bought) return null;
+  const a = toBase(bought);
+  const b = toBase(topUp);
+  return a.dimension === b.dimension ? fromBase({ dimension: a.dimension, value: a.value.plus(b.value) }) : null;
+}
+
 /** One package of `purchased` bought as `packages` of them, in the base unit. */
 function packageOf(purchased: Quantity, packages: number): Quantity | null {
   if (packages < 1) return null;

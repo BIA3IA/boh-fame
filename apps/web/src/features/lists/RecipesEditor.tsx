@@ -1,4 +1,5 @@
 import type { QuoteRecipeInput, Recalculation, RecalculationChange, SelectionMeal, ShoppingList } from "@boh/contracts";
+import { isPast, zonedDate } from "@boh/domain";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -62,6 +63,7 @@ const CHANGE_GROUPS: Array<{ kinds: RecalculationChange["kind"][]; title: string
   { kinds: ["add"], title: "Da aggiungere" },
   { kinds: ["update"], title: "Quantità cambiate" },
   { kinds: ["top_up"], title: "Già presi, ma ne serve di più" },
+  { kinds: ["to_check"], title: "Già presi, ma non sappiamo quanto ne resta: controlla se bastano" },
   { kinds: ["not_needed"], title: "Già presi, non più necessari" },
   { kinds: ["remove"], title: "Da togliere" },
 ];
@@ -160,6 +162,7 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
   // A house list uses only its house's pantries; a personal one any of the person's (§7.4).
   const pantryOptions = usePantryOptions(list.owner);
   const base = fromList(list);
+  const today = zonedDate(new Date());
   const [draft, setDraft] = useState<Draft | null>(null);
   const [preview, setPreview] = useState<Recalculation | null>(null);
   const current = draft ?? base;
@@ -238,7 +241,7 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
                   Togli<span className="visually-hidden"> {s.title}{s.meal ? `, ${mealPlace(s.meal).toLowerCase()}` : ""}</span>
                 </Button>
               </div>
-              {s.meal ? <p className={f.hint}>{mealPlace(s.meal)}</p> : null}
+              {s.meal ? <p className={f.hint}>{mealPlace(s.meal)}{isPast(s.meal.date, today) ? ". Già passato: non conta più nella spesa" : ""}</p> : null}
               {s.yieldKind === "servings" || s.yieldKind === "pieces" ? (
                 <Stepper
                   label={`${s.yieldKind === "servings" ? "Persone" : "Pezzi"} per ${s.title}${s.meal ? `, ${mealPlace(s.meal).toLowerCase()}` : ""}`}

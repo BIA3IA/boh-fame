@@ -6,14 +6,14 @@ import {
   type Recalculation,
 } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
-import { calendarChanges, chooseMeals, daysFrom, fromMeal, mealRef, mergeDays, type ListedRecipe, type MealTag, type NextRecipe, type ShoppingChoice, updatedFromCalendar, weekdayIndex, zonedDate } from "@boh/domain";
-import { and, asc, between, desc, eq, isNull, or } from "drizzle-orm";
+import { calendarChanges, chooseMeals, daysFrom, fromMeal, isPast, mealRef, mergeDays, type MealTag, type NextRecipe, type ShoppingChoice, updatedFromCalendar, weekdayIndex, zonedDate } from "@boh/domain";
+import { and, asc, between, desc, eq, isNull } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
 import { AppError } from "../http/errors.ts";
-import { dec, loadVisibleContext } from "../pricing/visibility.ts";
-import { computeProposal, mealTagOf, planFor, type ListInputs, type ListRow, type Proposal, type StoredSelection } from "./service.ts";
-import { calendarNow, listedElsewhere, loadShoppingMeals, ownedBy } from "./week-meals.ts";
+import { loadVisibleContext } from "../pricing/visibility.ts";
+import { computeProposal, planFor, type ListInputs, type ListRow, type Proposal, type StoredSelection } from "./service.ts";
+import { calendarNow, listedElsewhere, loadShoppingMeals, ownedBy, storedRecipes, type StoredRecipe, type StoredRecipes, withCalendar } from "./week-meals.ts";
 
 /**
  * «La spesa della settimana» (docs/algoritmi/calendario.md §8): the recipes of a list from the
@@ -38,31 +38,11 @@ export interface PlannedRecipe {
   input: RecipeInput;
   meal: MealTag | null;
   gone: { title: string } | null;
+  /** Its meal is not known, and nobody said it was added by hand (`relink`). */
+  lost?: boolean;
 }
 
-export interface StoredRecipe extends ListedRecipe<RecipeInput> {
-  recipeVersionId: string | null;
-}
-
-/** The recipes of a list as stored, in order. */
-export async function storedRecipes(db: Db, listId: string): Promise<StoredRecipe[]> {
-  const rows = await db
-    .select({ sel: s.listRecipeSelections, yieldKind: s.recipeVersions.yieldKind, yieldValue: s.recipeVersions.yieldValue })
-    .from(s.listRecipeSelections)
-    .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.listRecipeSelections.recipeVersionId))
-    .where(eq(s.listRecipeSelections.listId, listId))
-    .orderBy(asc(s.listRecipeSelections.position));
-  return rows.map(({ sel, yieldKind, yieldValue }) => ({
-    title: sel.title,
-    recipeId: sel.recipeId,
-    recipeVersionId: sel.recipeVersionId,
-    yield: yieldKind ? { kind: yieldKind, value: dec(yieldValue) } : null,
-    input: QuoteRecipeInput.parse(sel.input),
-    meal: mealTagOf(sel),
-  }));
-}
-
-const asStored = (row: StoredRecipe): PlannedRecipe => ({ input: row.input, meal: row.meal, gone: row.recipeVersionId === null ? { title: row.title } : null });
+const asStored = (row: StoredRecipe): PlannedRecipe => ({ input: row.input, meal: row.meal, gone: row.recipeVersionId === null ? { title: row.title } : null, lost: row.lost ?? false });
 
 const asPlanned = (next: NextRecipe<RecipeInput>): PlannedRecipe => {
   if (next.from === "list") return asStored(next.row as StoredRecipe);
@@ -71,7 +51,11 @@ const asPlanned = (next: NextRecipe<RecipeInput>): PlannedRecipe => {
   return { input: { ...next.input, selectedAlternativeIds: [], selectedOptionalIngredientIds: [], quantityOverrides: [] }, meal: next.meal, gone: null };
 };
 
-/** Run the engine on the recipes that still exist and put the others back in their places. */
+/**
+ * Run the engine on the recipes that still exist and are still to cook, and put the others back in
+ * their places: the meals of days gone by stay as history, as the list had them, and need nothing
+ * (docs/decisions.md, «Calendario, passo 6»).
+ */
 export async function proposeRecipes(
   db: Database,
   config: Config,
@@ -82,13 +66,18 @@ export async function proposeRecipes(
   now: Date,
 ): Promise<Proposal> {
   const allowedVersionIds = new Set(stored.flatMap((r) => (r.recipeVersionId ? [r.recipeVersionId] : [])));
-  const live = recipes.filter((r) => !r.gone);
+  const today = zonedDate(now);
+  const eaten = new Map(stored.flatMap((r) => (r.meal?.id && r.recipeVersionId && r.place && isPast(r.place.date, today) ? [[r.meal.id, r] as const] : [])));
+  const pastOf = (r: PlannedRecipe) => (r.meal?.id ? eaten.get(r.meal.id) : undefined);
+  const live = recipes.filter((r) => !r.gone && !pastOf(r));
   const { proposal } = await computeProposal(db, config, principalId, { ...context, recipes: live.map((r) => r.input), allowedVersionIds }, now);
   let next = 0;
-  const selections = recipes.map(
-    (r, position): StoredSelection =>
-      r.gone ? { position, recipeId: null, recipeVersionId: null, title: r.gone.title, input: r.input, meal: r.meal } : { ...proposal.selections[next++]!, position, meal: r.meal },
-  );
+  const selections = recipes.map((r, position): StoredSelection => {
+    if (r.gone) return { position, recipeId: null, recipeVersionId: null, title: r.gone.title, input: r.input, meal: r.meal, lost: r.lost ?? false };
+    const past = pastOf(r);
+    if (past) return { position, recipeId: past.recipeId, recipeVersionId: past.recipeVersionId, title: past.title, input: past.input, meal: r.meal, past: true };
+    return { ...proposal.selections[next++]!, position, meal: r.meal, lost: r.lost ?? false };
+  });
   return { ...proposal, selections };
 }
 
@@ -121,7 +110,7 @@ export function matchRecipes(sent: ReadonlyArray<RecipeInput & { mealId?: string
   const recipes = sent.map(({ mealId: _mealId, ...input }, i): PlannedRecipe => {
     const row = matched.get(i);
     if (row && row.recipeVersionId === null) return asStored(row);
-    return { input, meal: row?.meal ?? null, gone: null };
+    return { input, meal: row?.meal ?? null, gone: null, lost: row?.lost ?? false };
   });
   if (recipes.length === 0 && !list.calendarId) throw invalid("recipes", "Una lista ha almeno una ricetta: per togliere tutto elimina la lista.");
   // The ones already in the list stay, however many: the limit is on those being added.
@@ -154,16 +143,21 @@ export interface WeekPlan {
   fingerprint: string;
 }
 
-async function chooseFrom(db: Db, calendar: CalendarRow, list: ListRow | null, stored: readonly StoredRecipe[], req: WeekRequest) {
+const NOTHING: StoredRecipes = { rows: [], unclear: new Set() };
+
+async function chooseFrom(db: Db, calendar: CalendarRow, list: ListRow | null, stored: StoredRecipes, req: WeekRequest) {
   const meals = await loadShoppingMeals(db, calendar, between(s.meals.date, req.from, req.to));
   const listed = await listedElsewhere(db, calendar, meals.map((m) => m.id), list?.id ?? null);
-  const inThisList = new Set(stored.flatMap((r) => (r.meal?.id ? [r.meal.id] : [])));
+  // One the list may already have is not added either: the list asks about it (`relink`).
+  const inThisList = new Set([...stored.unclear, ...stored.rows.flatMap((r) => (r.meal?.id ? [r.meal.id] : []))]);
   return { meals, listed, choice: chooseMeals(meals, { inThisList, listedElsewhere: new Set(listed.keys()), include: new Set(req.include) }) };
 }
 
 /** What «Fai la spesa» would put in a new list, or add to `list` (§8.1). */
-export async function weekPlan(db: Db, calendar: CalendarRow, list: ListRow | null, req: WeekRequest): Promise<WeekPlan> {
-  const stored = list ? await storedRecipes(db, list.id) : [];
+export async function weekPlan(db: Db, calendar: CalendarRow, target: ListRow | null, req: WeekRequest): Promise<WeekPlan> {
+  // A list still tied to another owner's calendar starts again from this one.
+  const { list, calendar: own } = target ? await withCalendar(db, target) : { list: null, calendar: null };
+  const stored = list ? await storedRecipes(db, list, own) : NOTHING;
   const { choice } = await chooseFrom(db, calendar, list, stored, req);
   if (choice.take.length === 0) {
     const why = choice.already.length
@@ -184,8 +178,8 @@ export async function weekPlan(db: Db, calendar: CalendarRow, list: ListRow | nu
   const plan = { calendarId: calendar.id, planDays, excludedMealIds, freeEntries };
   return {
     choice,
-    recipes: [...stored.map(asStored), ...choice.take.map((m) => asPlanned(fromMeal(m)))],
-    stored,
+    recipes: [...stored.rows.map(asStored), ...choice.take.map((m) => asPlanned(fromMeal(m)))],
+    stored: stored.rows,
     plan,
     fingerprint: JSON.stringify([choice, plan]),
   };
@@ -207,13 +201,15 @@ export async function assertWeekUnchanged(tx: Tx, calendar: CalendarRow, list: L
   }
 }
 
-/** Open lists the meals can be added to: of the same owner, from this calendar or from none (§8.1). */
-export const canTakeMeals = (calendar: CalendarRow) =>
-  and(ownedBy(calendar), eq(s.shoppingLists.status, "active"), isNull(s.shoppingLists.roomId), or(isNull(s.shoppingLists.calendarId), eq(s.shoppingLists.calendarId, calendar.id)));
+/**
+ * Open lists the meals can be added to: of the same owner, from this calendar or from none (§8.1).
+ * An owner has one calendar, so a list tied to another one is tied to somebody else's: none.
+ */
+export const canTakeMeals = (calendar: CalendarRow) => and(ownedBy(calendar), eq(s.shoppingLists.status, "active"), isNull(s.shoppingLists.roomId));
 
-export async function weekPreview(db: Db, calendar: CalendarRow, list: ListRow | null, req: WeekRequest): Promise<CalendarShoppingPreview> {
-  const stored = list ? await storedRecipes(db, list.id) : [];
-  const { choice, listed } = await chooseFrom(db, calendar, list, stored, req);
+export async function weekPreview(db: Db, calendar: CalendarRow, target: ListRow | null, req: WeekRequest): Promise<CalendarShoppingPreview> {
+  const { list, calendar: own } = target ? await withCalendar(db, target) : { list: null, calendar: null };
+  const { choice, listed } = await chooseFrom(db, calendar, list, list ? await storedRecipes(db, list, own) : NOTHING, req);
   const lists = await db
     .select({ id: s.shoppingLists.id, name: s.shoppingLists.name, version: s.shoppingLists.version })
     .from(s.shoppingLists)
@@ -228,16 +224,28 @@ export async function weekPreview(db: Db, calendar: CalendarRow, list: ListRow |
   };
 }
 
-/** «Aggiorna la lista» (§8.3): the list's recipes brought up to its calendar, to preview. */
-export async function proposeFromCalendar(db: Database, config: Config, principalId: string, list: ListRow, now: Date): Promise<Proposal> {
-  const [calendar] = list.calendarId ? await db.select().from(s.calendars).where(eq(s.calendars.id, list.calendarId)) : [];
+/**
+ * «Aggiorna la lista» (§8.3): the list's recipes brought up to its calendar, to preview.
+ * `listedMealIds`: which of the unclear meals the list already has; the others go in.
+ */
+export async function proposeFromCalendar(db: Database, config: Config, principalId: string, row: ListRow, listedMealIds: readonly string[] | undefined, now: Date): Promise<Proposal> {
+  const { list, calendar } = await withCalendar(db, row);
   if (!calendar) throw invalid("listId", "Questa lista non viene da un calendario.");
-  const stored = await storedRecipes(db, list.id);
+  let stored = await storedRecipes(db, list, calendar);
+  const asked = stored.unclear.size > 0;
+  if (asked) {
+    if (!listedMealIds) throw invalid("listedMealIds", "Prima dicci quali di questi pasti sono già in lista.");
+    const answered = await storedRecipes(db, list, calendar, new Set(listedMealIds));
+    if (!answered) throw invalid("listedMealIds", "Hai segnato più pasti di quante volte la ricetta è in lista: togline qualcuno.");
+    // The recipes still without a meal are now known to be on their own.
+    stored = { ...answered, rows: answered.rows.map((r) => ({ ...r, lost: false })) };
+  }
+  const { rows } = stored;
   const plan = { days: list.planDays, excludedMealIds: list.excludedMealIds };
-  const state = await calendarNow(db, calendar, list, stored.flatMap((r) => (r.meal?.id ? [r.meal.id] : [])), zonedDate(now));
-  if (calendarChanges(stored, plan, state).length === 0) throw new AppError(409, "VERSION_CONFLICT", "La lista è già aggiornata con il calendario.", { retryable: false, currentVersion: list.version });
-  const recipes = updatedFromCalendar(stored, plan, state).map(asPlanned);
-  const proposal = await proposeRecipes(db, config, principalId, recipes, stored, await contextOf(db, config, principalId, list), now);
+  const state = await calendarNow(db, calendar, list, rows.flatMap((r) => (r.meal?.id ? [r.meal.id] : [])), zonedDate(now));
+  if (!asked && calendarChanges(rows, plan, state).length === 0) throw new AppError(409, "VERSION_CONFLICT", "La lista è già aggiornata con il calendario.", { retryable: false, currentVersion: list.version });
+  const recipes = updatedFromCalendar(rows, plan, state).map(asPlanned);
+  const proposal = await proposeRecipes(db, config, principalId, recipes, rows, await contextOf(db, config, principalId, list), now);
   const days = new Set(list.planDays);
   const { freeEntries } = chooseMeals(state.meals.filter((m) => days.has(m.date)), { inThisList: new Set(), listedElsewhere: new Set(), include: new Set() });
   return { ...proposal, plan: { freeEntries } };
@@ -259,7 +267,7 @@ export async function assertNotTakenMeanwhile(tx: Tx, list: ListRow, calendar: C
 /** Keep a proposal as the immutable preview of a recalculation (spec §15.3). */
 export async function storeRecalculation(db: Database, list: ListRow, proposal: Proposal, inputSnapshot: unknown, now: Date): Promise<Recalculation> {
   const items = await db.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, list.id));
-  const plan = await planFor(db, items, proposal);
+  const plan = await planFor(db, list.id, items, proposal);
   const expiresAt = new Date(now.getTime() + RECALC_TTL_MS);
   const [row] = await db
     .insert(s.listRecalculations)

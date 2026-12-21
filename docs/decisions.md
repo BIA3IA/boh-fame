@@ -4558,6 +4558,13 @@ dosi».
 
 - Il confronto c'è finché la lista è aperta e il suo ultimo giorno non è più vecchio dei 14 giorni in cui
   il calendario si scrive ancora. Un pasto nuovo in un giorno già passato non è una novità.
+- **I pasti passati** (giorno prima di oggi, a Roma) restano nella lista come storia ma **non contano nel
+  nuovo fabbisogno** (deciso su delega della proprietaria, 21/12/2026, si può cambiare): dopo aver
+  cucinato la dispensa è scalata, e contarli ancora ricomprerebbe la cena di ieri. Quello che era già
+  comprato resta, con il suo prezzo, e restano le righe a mano. Una riga non spuntata che serviva solo a
+  loro si propone da togliere nell'anteprima, mai in silenzio: aggiungendo giorni a una lista aperta, che
+  non ha anteprima, resta dov'è. Limite: se una riga spuntata ma non messa in dispensa serviva anche a un
+  pasto passato, l'app non sa quanta ne è rimasta e la conta tutta.
 - Le persone si confrontano solo se la ricetta è «per N persone». Un pasto tornato «da decidere» conta
   come tolto. Una nuova revisione della ricetta non è una novità: restano la revisione e le scelte fatte
   nella lista. Quando cambiano le persone, gli arrotondamenti a mano di quel pasto si azzerano.
@@ -4568,6 +4575,21 @@ dosi».
   serviva anche ad altre ricette cresce solo se le altre, da sole, ne chiedono di più.
 - Al momento di applicare, un pasto finito nel frattempo in un'altra lista aperta fa rispondere 409: si
   rifà l'anteprima.
+
+**Quello che è già comprato si conta una volta sola.** Il mancante di adesso tiene già conto della
+dispensa, quindi da lì si toglie solo quello che è stato comprato e lì dentro non c'è:
+
+- mai messo in dispensa: è ancora a casa, e manca solo la crescita da quando è stato spuntato;
+- messo nella dispensa della lista: manca tutto il mancante, perché la quantità comprata è già nel conto.
+  Vale la quantità registrata da «Aggiungi gli acquisti alla dispensa», anche se minore del previsto, e
+  una correzione fatta poi in dispensa;
+- messo in un'altra dispensa: si toglie la quantità registrata lì;
+- quantità sconosciuta: né zero né un numero. L'anteprima dice «Già presi, ma non sappiamo quanto ne
+  resta: controlla se bastano», e la riga resta com'è.
+
+Una riga comprata che la dispensa ora copre resta tra quelle prese, invece di passare in «già acquistato,
+non più necessario». Quando c'è «da integrare», «Aggiungi gli acquisti» propone solo l'integrazione se il
+resto è già in una dispensa, altrimenti tutte e due.
 
 **Le liste di sempre**
 
@@ -4583,6 +4605,20 @@ desktop, fissa sopra la barra in basso sul telefono; con un pannello aperto dive
 l'azione zucca resta una. La finestra non chiede il nome («Spesa di sabato», si cambia nella lista). I
 giorni portano il numero solo quando due hanno lo stesso nome.
 
-**Tornare alla versione precedente.** La migrazione aggiunge soltanto, e i campi nuovi delle risposte
-sono facoltativi. Limite: se la versione vecchia ricalcola una lista nata dal calendario, le ricette
-perdono il legame con i pasti; le righe e le spunte restano.
+**Tornare alla versione precedente, e poi avanti.** La migrazione aggiunge soltanto, e i campi nuovi delle
+risposte sono facoltativi. La versione vecchia però può riscrivere una lista senza le colonne che non
+conosce:
+
+- **se la ricalcola**, le ricette perdono il pasto. Questa versione segna `by_hand` sulle ricette aggiunte a
+  mano, quindi riconosce quelle rimaste senza. Ritrova il pasto da sola quando il modo è uno solo: stessa
+  ricetta e stesse persone, oppure una ricetta e un pasto soli. Altrimenti lo chiede, e fino alla risposta
+  non aggiunge niente. Limite: finché la lista non viene riscritta da questa versione, i suoi pasti non
+  risultano «In lista» nel calendario;
+- **se la porta in una casa**, restano il calendario personale e «Non nella spesa». Una lista vale come
+  «dal calendario» solo se il padrone è lo stesso: altrimenti si legge, si ricalcola e si aggiungono pasti
+  come a una lista senza calendario, e alla prima scrittura i resti si cancellano.
+
+**Due cose insieme.** I pasti si bloccano prima delle ricette della lista, come quando un pasto si elimina
+per sempre. Anche «Fai la spesa» ricontrolla la versione della dispensa mentre scrive, e se è cambiata
+risponde 409. La chiave della richiesta resta la stessa finché la richiesta è la stessa: ripremere dopo una
+risposta persa non fa una seconda lista.

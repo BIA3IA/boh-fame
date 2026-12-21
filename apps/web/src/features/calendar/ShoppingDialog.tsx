@@ -9,7 +9,7 @@ import { Button } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Select } from "../../components/ui/Select.tsx";
-import { api, newIdempotencyKey } from "../../lib/api.ts";
+import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { pantryOutlookQuery, queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
 import { pantryForList, useResolvedPlaces } from "../decide/resolved.ts";
@@ -60,7 +60,7 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
   const [listId, setListId] = useState("");
   const [included, setIncluded] = useState<ReadonlySet<string>>(new Set());
   const [withRestock, setWithRestock] = useState(true);
-  const key = useRef(newIdempotencyKey());
+  const sent = useRef({ request: "", key: "" });
 
   const problem = from && to ? shoppingRangeProblem(from, to, today) : null;
   const valid = from !== "" && to !== "" && problem === null;
@@ -84,27 +84,27 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
   // Only what the checkbox names goes in: nothing while it loads, or for an open list (frigo.md §8.2).
   const restock = pantry && !target ? (outlook.data?.restock ?? []).filter((r) => !r.inList) : [];
 
-  /** Every change is another request: a new key, and the error of the last one goes. */
+  /** The error of the last request goes with the first change. */
   const change = <T,>(set: (v: T) => void) => (v: T) => {
-    key.current = newIdempotencyKey();
     create.reset();
     set(v);
   };
 
   const create = useMutation({
-    mutationFn: () =>
-      api<ShoppingList>(`/calendars/${calendar.id}/shopping-list`, {
-        method: "POST",
-        body: {
-          from,
-          to,
-          includeListedMealIds: chosen.map((x) => x.meal.id),
-          ...(target
-            ? { listId: target.id, expectedVersion: target.version }
-            : { pantryId: pantry?.id ?? null, salesContextId: places.salesContextId, loyaltyEligibility: places.loyalty, restock: withRestock && restock.length > 0 }),
-        },
-        idempotencyKey: key.current,
-      }),
+    mutationFn: () => {
+      const body = {
+        from,
+        to,
+        includeListedMealIds: chosen.map((x) => x.meal.id),
+        ...(target
+          ? { listId: target.id, expectedVersion: target.version }
+          : { pantryId: pantry?.id ?? null, salesContextId: places.salesContextId, loyaltyEligibility: places.loyalty, restock: withRestock && restock.length > 0 }),
+      };
+      // One key per request: sent again as it is, after an answer lost on the way, it makes one list.
+      const request = JSON.stringify(body);
+      if (sent.current.request !== request) sent.current = { request, key: newIdempotencyKey() };
+      return api<ShoppingList>(`/calendars/${calendar.id}/shopping-list`, { method: "POST", body, idempotencyKey: sent.current.key });
+    },
     onSuccess: (list) => {
       qc.setQueryData(queryKeys.list(list.id), list);
       void qc.invalidateQueries({ queryKey: queryKeys.lists, exact: true });
@@ -114,10 +114,10 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
       onClose();
       void navigate(`/liste/${list.id}`);
     },
-    onError: () => {
-      // The calendar or a list changed meanwhile: show how things are now, then try again.
-      key.current = newIdempotencyKey();
-      void preview.refetch();
+    onError: (err) => {
+      // The calendar or a list changed meanwhile: show how things are now, then try again. Without an
+      // answer the list may be there already: the choices stay, so that «Crea la lista» asks for the same.
+      if (err instanceof ApiError && err.status >= 400 && err.status < 500) void preview.refetch();
     },
   });
 

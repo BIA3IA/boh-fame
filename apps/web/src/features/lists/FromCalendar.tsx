@@ -1,10 +1,10 @@
-import type { Recalculation, ShoppingList } from "@boh/contracts";
+import type { Recalculation, RecalculateFromCalendar, ShoppingList } from "@boh/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { api } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
-import { changeLines, freeEntryText, needsNumbers } from "../calendar/shopping.ts";
+import { changeLines, freeEntryText, mealName, needsNumbers } from "../calendar/shopping.ts";
 import f from "../forms.module.css";
 import styles from "./lists.module.css";
 import { Preview, useApplyRecalculation } from "./RecipesEditor.tsx";
@@ -17,8 +17,15 @@ export function CalendarChanged({ list }: { list: ShoppingList }) {
   const qc = useQueryClient();
   const [preview, setPreview] = useState<Recalculation | null>(null);
   const [done, setDone] = useState(false);
+  /** The meals said to be already in the list, when it can't tell by itself. */
+  const [listed, setListed] = useState<ReadonlySet<string>>(new Set());
+  const changes = list.calendar?.changes ?? [];
+  const unclear = changes.flatMap((c) => (c.kind === "unclear" && c.meal.id ? [{ ...c.meal, id: c.meal.id }] : []));
   const recalc = useMutation({
-    mutationFn: () => api<Recalculation>(`/shopping-lists/${list.id}/recalculate-from-calendar`, { method: "POST" }),
+    mutationFn: () => {
+      const answer: RecalculateFromCalendar = { listedMealIds: unclear.map((m) => m.id).filter((id) => listed.has(id)) };
+      return api<Recalculation>(`/shopping-lists/${list.id}/recalculate-from-calendar`, { method: "POST", ...(unclear.length ? { body: answer } : {}) });
+    },
     onSuccess: (p) => {
       apply.reset();
       setPreview(p);
@@ -29,7 +36,6 @@ export function CalendarChanged({ list }: { list: ShoppingList }) {
     setDone(true);
   });
   const error = (apply.error ?? recalc.error) as Error | null;
-  const changes = list.calendar?.changes ?? [];
 
   if (changes.length === 0) {
     return done ? (
@@ -38,6 +44,8 @@ export function CalendarChanged({ list }: { list: ShoppingList }) {
       </p>
     ) : null;
   }
+  const numbered = needsNumbers(list.calendar!.days);
+  const lines = changeLines(changes, numbered);
   const again = () => {
     setPreview(null);
     void qc.invalidateQueries({ queryKey: queryKeys.list(list.id) });
@@ -48,11 +56,33 @@ export function CalendarChanged({ list }: { list: ShoppingList }) {
       <h2 id="calendar-changed" className={styles.previewTitle}>
         Il calendario è cambiato
       </h2>
-      <ul className={styles.calendarChanges}>
-        {changeLines(changes, needsNumbers(list.calendar!.days)).map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
+      {lines.length > 0 ? (
+        <ul className={styles.calendarChanges}>
+          {lines.map((line) => (
+            <li key={line.id}>{line.text}</li>
+          ))}
+        </ul>
+      ) : null}
+      {unclear.length > 0 && !preview ? (
+        <fieldset className={styles.unclearMeals}>
+          <legend>Non sappiamo più per quali pasti sono alcune ricette. Segna quelli già in lista: gli altri li aggiungiamo.</legend>
+          {unclear.map((m) => (
+            <label key={m.id} className={f.radio}>
+              <input
+                type="checkbox"
+                checked={listed.has(m.id)}
+                onChange={(e) => {
+                  const next = new Set(listed);
+                  if (e.target.checked) next.add(m.id);
+                  else next.delete(m.id);
+                  setListed(next);
+                }}
+              />
+              <span>{mealName(m, numbered)}</span>
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
       {preview && !error ? (
         <Preview preview={preview} applying={apply.isPending} onApply={() => apply.mutate(preview)} onCancel={() => setPreview(null)} />
       ) : (

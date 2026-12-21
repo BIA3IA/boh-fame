@@ -66,7 +66,7 @@ describe("migration week-shopping", () => {
     expect(list).toMatchObject({ calendar_id: null, plan_days: [], excluded_meal_ids: [], free_entries: [] });
     const [sel] = await db`select * from list_recipe_selections`;
     expect(sel).toMatchObject(before.list_recipe_selections![0]!);
-    expect(sel).toMatchObject({ meal_id: null, meal_version: null, meal_servings: null });
+    expect(sel).toMatchObject({ meal_id: null, meal_version: null, meal_servings: null, by_hand: null });
   });
 
   it("lets the version already deployed write, without the new columns", async () => {

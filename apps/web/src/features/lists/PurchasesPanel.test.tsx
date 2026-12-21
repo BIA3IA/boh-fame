@@ -218,6 +218,16 @@ describe("«Aggiungi gli acquisti alla dispensa»", { timeout: 20_000 }, () => {
     expect(within(panel).getByText("Zero no: se non sai quanto, lascia vuoto.")).toBeInTheDocument();
   });
 
+  it("a row to top up whose first purchase never went in proposes both", async () => {
+    const user = userEvent.setup();
+    setup([{ ...SPAGHETTI, topUp: { value: "200", unit: "g" }, boughtInPantry: false }], () => json({}, 500));
+    await user.click(await screen.findByRole("button", { name: "Aggiungi gli acquisti alla dispensa" }, { timeout: 8000 }));
+    const panel = screen.getByRole("region", { name: "Cosa hai comprato" });
+    const bought = Number(SPAGHETTI.content!.product!.purchased.value) + 200;
+    expect((within(panel).getByLabelText("Quanto ne hai preso") as HTMLInputElement).value).toBe(String(bought));
+    expect(within(panel).getByText(/· da integrare: 200 g$/)).toBeInTheDocument();
+  });
+
   it("no button when every ingredient row is already in a pantry; who did it is shown in a house list", async () => {
     setup([{ ...SALE, addedToPantry: { at: NOW, by: { name: "Giulia", inHouse: true } } }, TOVAGLIOLI], () => json({}, 500));
     expect(await screen.findByText("messa in dispensa da Giulia", {}, { timeout: 8000 })).toBeInTheDocument();

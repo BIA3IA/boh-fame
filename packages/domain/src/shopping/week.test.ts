@@ -14,6 +14,7 @@ import {
   type ListedRecipe,
   mealTarget,
   mergeDays,
+  relink,
   shoppingRangeProblem,
   type ShoppingMeal,
   updatedFromCalendar,
@@ -270,10 +271,63 @@ describe("the calendar changed after the list: every row of the table (calendari
     expect(updatedFromCalendar([byHand], PLAN, now([]))).toEqual([{ from: "list", row: byHand }]);
   });
 
+  it("a meal already past is history: other people, another recipe, nothing", () => {
+    silent([{ ...monday, servings: 5, version: 2 }, wednesday, friday], { today: "2026-12-22" });
+    silent([{ ...monday, recipe: wednesday.recipe, version: 2 }, wednesday, friday], { today: "2026-12-22" });
+    // Today's dinner is still to cook.
+    expect(changes([{ ...monday, servings: 5 }, wednesday, friday], { today: "2026-12-21" })).toHaveLength(1);
+  });
+
   it("stops comparing when the calendar of those days can't change any more", () => {
     expect(comparesWithCalendar(DAYS, "2027-01-09")).toBe(true);
     expect(comparesWithCalendar(DAYS, "2027-01-10")).toBe(false);
     expect(comparesWithCalendar([], TODAY)).toBe(false);
+  });
+});
+
+describe("relink: recipes a version of before the calendar wrote without their meal", () => {
+  const thursday = meal("m-thu", "2026-12-24", "dinner", CARBONARA, 2);
+  const lost = (m: ShoppingMeal) => ({ ...listed(m), meal: null, lost: true });
+  const run = (rows: ListedRecipe<Input>[], meals: ShoppingMeal[], answer?: string[], extra: Partial<CalendarNow> = {}) => {
+    const r = relink(rows, PLAN, now(meals, extra), answer && new Set(answer));
+    return r && { meals: r.rows.map((x) => x.meal?.id ?? null), unclear: [...r.unclear] };
+  };
+
+  it("one way only: every recipe has its meal again, past ones too, and nothing is new", () => {
+    expect(run([monday, wednesday, friday].map(lost), WEEK, undefined, { today: "2026-12-24" })).toEqual({ meals: ["m-mon", "m-wed", "m-fri"], unclear: [] });
+    const { rows } = relink([monday, wednesday, friday].map(lost), PLAN, now(WEEK))!;
+    expect(calendarChanges(rows, PLAN, now(WEEK))).toEqual([]);
+  });
+
+  it("two meals of the same recipe for the same people are the same thing", () => {
+    expect(run([lost(monday), lost(thursday)], [monday, thursday])).toEqual({ meals: ["m-mon", "m-thu"], unclear: [] });
+  });
+
+  it("the people tell two meals apart; a different number for the only meal left is still told", () => {
+    const five = { ...thursday, servings: 5 };
+    expect(run([lost(five), lost(monday)], [monday, five])).toEqual({ meals: ["m-thu", "m-mon"], unclear: [] });
+    const { rows } = relink([lost(monday)], PLAN, now([{ ...monday, servings: 3 }]))!;
+    expect(calendarChanges(rows, PLAN, now([{ ...monday, servings: 3 }]))).toMatchObject([{ kind: "servings", before: 2, after: 3 }]);
+  });
+
+  it("more ways: it asks, and until then nothing is added", () => {
+    expect(run([lost(monday)], [monday, thursday])).toEqual({ meals: [null], unclear: ["m-mon", "m-thu"] });
+    const state = now([monday, thursday], { unclear: new Set(["m-mon", "m-thu"]) });
+    expect(calendarChanges([lost(monday)], PLAN, state).map((c) => c.kind)).toEqual(["unclear", "unclear"]);
+    expect(updatedFromCalendar([lost(monday)], PLAN, state)).toHaveLength(1);
+  });
+
+  it("the answer settles it: those said to be there, and no more than the recipes", () => {
+    expect(run([lost(monday)], [monday, thursday], ["m-thu"])).toEqual({ meals: ["m-thu"], unclear: [] });
+    expect(run([lost(monday)], [monday, thursday], [])).toEqual({ meals: [null], unclear: [] });
+    expect(run([lost(monday)], [monday, thursday], ["m-mon", "m-thu"])).toBeNull();
+  });
+
+  it("leaves alone recipes added by hand, meals left out on purpose or in another list", () => {
+    const byHand = { ...listed(monday), meal: null };
+    expect(run([byHand], [monday])).toEqual({ meals: [null], unclear: [] });
+    expect(run([lost(monday)], [monday], undefined, { listedElsewhere: new Set(["m-mon"]) })).toEqual({ meals: [null], unclear: [] });
+    expect(relink([lost(monday)], { ...PLAN, excludedMealIds: ["m-mon"] }, now([monday]))!.rows[0]!.meal).toBeNull();
   });
 });
 
@@ -305,13 +359,13 @@ describe("rows of a recipe that no longer exists (planRecalculation)", () => {
     const before = rows([CARBONARA, FRITTATA]);
     const proposed = rows([FRITTATA]).map((r) => r.content!);
     const frozen = new Set(before.filter((r) => r.content!.recipes.some((x) => x.recipeId === CARBONARA.id)).map((r) => r.id));
-    expect(planRecalculation(before, proposed, frozen).ops).toEqual([]);
+    expect(planRecalculation(before, proposed, { frozen }).ops).toEqual([]);
     expect(planRecalculation(before, proposed).ops.length).toBeGreaterThan(0);
   });
 
   it("grow when the recipes still there need more than the row has", () => {
     const [eggs] = rows([FRITTATA]).filter((r) => r.id === "uova");
     const more = { ...eggs!.content!, required: { value: "12", unit: "piece" as const }, missing: { value: "12", unit: "piece" as const } };
-    expect(planRecalculation([eggs!], [more], new Set(["uova"])).ops).toEqual([{ op: "update", itemId: "uova", item: more }]);
+    expect(planRecalculation([eggs!], [more], { frozen: new Set(["uova"]) }).ops).toEqual([{ op: "update", itemId: "uova", item: more }]);
   });
 });

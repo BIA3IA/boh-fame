@@ -780,3 +780,9 @@
   margin: 0;
   padding-left: var(--space-5);
 }
+
+.unclearMeals {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

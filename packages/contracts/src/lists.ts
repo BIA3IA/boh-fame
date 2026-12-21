@@ -151,6 +151,8 @@ export const ShoppingItem = z.object({
   state: ItemState,
   /** Bought already, but the need grew by this much (spec §15.3). */
   topUp: Quantity.nullable(),
+  /** Only with a top-up: what was bought before it already went into a pantry, so only the top-up is left to add. */
+  boughtInPantry: z.boolean().optional(),
   /** Optional purchase facts: never a silent correction of a price source (spec §15.2). */
   paidCents: z.int().nonnegative().nullable(),
   /**
@@ -339,7 +341,8 @@ export const RecalculationRequest = z.object({
 export type RecalculationRequest = z.input<typeof RecalculationRequest>;
 
 export const RecalculationChange = z.object({
-  kind: z.enum(["add", "update", "top_up", "not_needed", "remove", "unchanged_checked"]),
+  /** `to_check`: bought, and how much is there is not known, so neither is what is missing (never zero). */
+  kind: z.enum(["add", "update", "top_up", "to_check", "not_needed", "remove", "unchanged_checked"]),
   itemId: Id.nullable(),
   name: z.string(),
   before: Quantity.nullable(),

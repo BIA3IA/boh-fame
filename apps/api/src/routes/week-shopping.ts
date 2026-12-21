@@ -1,4 +1,4 @@
-import { CalendarShoppingCreate, CalendarShoppingQuery, type ShoppingList } from "@boh/contracts";
+import { CalendarShoppingCreate, CalendarShoppingQuery, RecalculateFromCalendar, type ShoppingList } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
 import { shoppingRangeProblem, zonedDate } from "@boh/domain";
 import { and, eq, sql } from "drizzle-orm";
@@ -7,7 +7,7 @@ import { houseAccess, pantryVisible } from "../houses/access.ts";
 import { AppError, notFound, versionConflict, zodFieldErrors } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
-import { applyPlan, listContext, listPantryCondition, loadList, planFor, recipeItemValues, requireList, restockItemValues, writeSelections, type ListRow } from "../lists/service.ts";
+import { applyPlan, assertPantryUnchanged, listContext, listPantryCondition, loadList, planFor, recipeItemValues, requireList, restockItemValues, writeSelections, type ListRow } from "../lists/service.ts";
 import { assertWeekUnchanged, canTakeMeals, proposeFromCalendar, proposeWeek, storeRecalculation, weekListName, weekPlan, weekPreview, type WeekRequest } from "../lists/week.ts";
 import { restockRows } from "../pantry/outlook.ts";
 import { withIdempotency } from "../security/idempotency.ts";
@@ -95,9 +95,10 @@ export const weekShoppingRoutes = new Hono<AppEnv>()
         const list = target ? await targetList(tx, me, calendar, target.id, true) : null;
         if (list && list.version !== target!.version) throw versionConflict(list.version);
         await assertWeekUnchanged(tx, calendar, list, req, week);
+        await assertPantryUnchanged(tx, proposal, "La dispensa è appena cambiata. Riprova: i conti si rifanno.", list?.version);
         if (list) {
           const items = await tx.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, list.id));
-          await applyPlan(tx, list.id, (await planFor(tx, items, proposal)).ops);
+          await applyPlan(tx, list.id, (await planFor(tx, list.id, items, proposal, { unseen: true })).ops);
           await writeSelections(tx, list.id, proposal);
           await tx
             .update(s.shoppingLists)
@@ -130,6 +131,8 @@ export const weekShoppingRoutes = new Hono<AppEnv>()
     const { db, config } = c.get("deps");
     const now = nowOf(c);
     const list = await requireList(db, session.principalId, id);
-    const proposal = await proposeFromCalendar(db, config, session.principalId, list, now);
+    // The body came with the question about the unclear meals: without one, nothing was asked.
+    const { listedMealIds } = c.req.header("content-type")?.includes("json") ? await jsonBody(c, RecalculateFromCalendar) : {};
+    const proposal = await proposeFromCalendar(db, config, session.principalId, list, listedMealIds, now);
     return c.json(await storeRecalculation(db, list, proposal, { fromCalendar: list.calendarId }, now), 201);
   });

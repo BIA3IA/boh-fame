@@ -68,6 +68,8 @@ export interface ListedRecipe<I extends { recipeVersionId: string }> {
   yield: MealYield | null;
   input: I;
   meal: MealTag | null;
+  /** In a calendar list, a recipe without a meal that nobody said was added by hand: see `relink`. */
+  lost?: boolean;
 }
 
 export interface ListPlan {
@@ -80,8 +82,13 @@ export interface CalendarNow {
   meals: readonly ShoppingMeal[];
   /** Meals in another open list of the same owner: already bought for, not new. */
   listedElsewhere: ReadonlySet<string>;
+  /** Meals that may already be behind a recipe of the list (`relink`): asked about, never added alone. */
+  unclear?: ReadonlySet<string>;
   today: string;
 }
+
+/** A meal of a day gone by (in Rome): history, it needs no shopping (calendario.md §8.3). */
+export const isPast = (date: string, today: string): boolean => date < today;
 
 /** What to do with one recipe of the list after the calendar changed. */
 type Verdict<I extends { recipeVersionId: string }> =
@@ -90,7 +97,7 @@ type Verdict<I extends { recipeVersionId: string }> =
   | { kind: "servings"; meal: RecipeMeal; before: number; row: ListedRecipe<I> }
   | { kind: "recipe"; meal: RecipeMeal };
 
-function judge<I extends { recipeVersionId: string }>(row: ListedRecipe<I>, days: ReadonlySet<string>, byId: ReadonlyMap<string, ShoppingMeal>): Verdict<I> {
+function judge<I extends { recipeVersionId: string }>(row: ListedRecipe<I>, days: ReadonlySet<string>, byId: ReadonlyMap<string, ShoppingMeal>, now: CalendarNow): Verdict<I> {
   if (!row.meal) return { kind: "same" };
   const meal = row.meal.id === null ? undefined : byId.get(row.meal.id);
   if (!meal) return { kind: "removed", meal: null };
@@ -98,6 +105,8 @@ function judge<I extends { recipeVersionId: string }>(row: ListedRecipe<I>, days
   if (!days.has(meal.date) || meal.kind !== "recipe") return { kind: "removed", meal };
   // The recipe is gone or no longer shared: the rows stay as they were (condivisione.md §6.2).
   if (!isToBuy(meal)) return { kind: "same" };
+  // Eaten, whatever one writes about it now.
+  if (isPast(meal.date, now.today)) return { kind: "same" };
   if (meal.recipe.id !== row.recipeId) return { kind: "recipe", meal };
   // People only matter when the amounts follow them.
   if (row.meal.servings !== null && meal.servings !== row.meal.servings && row.yield?.kind === "servings") return { kind: "servings", meal, before: row.meal.servings, row };
@@ -110,7 +119,7 @@ function newMeals(rows: readonly ListedRecipe<{ recipeVersionId: string }>[], pl
   return now.meals
     .filter(isToBuy)
     // A meal written on a day already past is a note of what one ate, not something to buy.
-    .filter((m) => days.has(m.date) && m.date >= now.today && !known.has(m.id) && !now.listedElsewhere.has(m.id))
+    .filter((m) => days.has(m.date) && !isPast(m.date, now.today) && !known.has(m.id) && !now.listedElsewhere.has(m.id) && !now.unclear?.has(m.id))
     .sort(compareMeals);
 }
 
@@ -126,11 +135,12 @@ export function calendarChanges<I extends { recipeVersionId: string }>(rows: rea
   const byId = new Map(now.meals.map((m) => [m.id, m]));
   const out: ShoppingCalendarChange[] = newMeals(rows, plan, now).map((m) => ({ kind: "added", meal: changed(m) }));
   for (const row of rows) {
-    const v = judge(row, days, byId);
+    const v = judge(row, days, byId, now);
     if (v.kind === "removed") out.push({ kind: "removed", meal: v.meal ? { ...changed(v.meal), title: row.title } : { id: null, date: null, slot: null, title: row.title } });
     else if (v.kind === "servings") out.push({ kind: "servings", meal: changed(v.meal), before: v.before, after: v.meal.servings });
     else if (v.kind === "recipe") out.push({ kind: "recipe", meal: changed(v.meal), before: row.title });
   }
+  for (const m of now.meals) if (now.unclear?.has(m.id)) out.push({ kind: "unclear", meal: changed(m) });
   return out;
 }
 
@@ -168,12 +178,70 @@ export function updatedFromCalendar<I extends { recipeVersionId: string }>(rows:
   const byId = new Map(now.meals.map((m) => [m.id, m]));
   const out: NextRecipe<I>[] = [];
   for (const row of rows) {
-    const v = judge(row, days, byId);
+    const v = judge(row, days, byId, now);
     if (v.kind === "same") out.push({ from: "list", row });
     else if (v.kind === "recipe") out.push(fromMeal(v.meal));
     else if (v.kind === "servings") out.push({ from: "servings", row, targetYield: mealTarget(v.meal.servings, row.yield!), meal: tagOf(v.meal) });
   }
   return [...out, ...newMeals(rows, plan, now).map((m) => fromMeal(m))];
+}
+
+/** The people the list computes a recipe for; null when its yield is not in people. */
+function peopleOf(row: { yield: MealYield | null; input: { targetYield?: { kind: string; value: string } | null | undefined } }): number | null {
+  const value = row.input.targetYield?.kind === "servings" ? row.input.targetYield.value : row.yield?.kind === "servings" && !row.input.targetYield ? row.yield.value : null;
+  return value === null ? null : new D(value).toNumber();
+}
+
+type Relinkable = ListedRecipe<{ recipeVersionId: string; targetYield?: { kind: string; value: string } | null | undefined }>;
+
+/**
+ * Recipes that lost their meal: a version of before the calendar rewrote the list without the
+ * columns it doesn't know (calendario.md §8.3, docs/deploy.md). They get their meal back only when
+ * there is one way to do it: the same recipe for the same people, with no more meals than recipes;
+ * or one recipe left and one meal left. Otherwise the meals are `unclear`, to ask about: added,
+ * they could be bought twice; left out, not at all.
+ *
+ * `listed`: the answer, meals said to be already in the list. Null when they are more than the
+ * recipes they could be. With an answer nothing is unclear any more.
+ */
+export function relink<R extends Relinkable>(rows: readonly R[], plan: ListPlan, now: Pick<CalendarNow, "meals" | "listedElsewhere">, listed?: ReadonlySet<string>): { rows: R[]; unclear: Set<string> } | null {
+  const out = [...rows];
+  const lost = new Set(out.flatMap((r, i) => (r.lost && !r.meal && r.recipeId ? [i] : [])));
+  const unclear = new Set<string>();
+  if (lost.size === 0) return { rows: out, unclear };
+  const days = new Set(plan.days);
+  const known = new Set([...plan.excludedMealIds, ...rows.flatMap((r) => (r.meal?.id ? [r.meal.id] : []))]);
+  // Past meals too: one that is not found again would count as a recipe added by hand.
+  const free = new Set(now.meals.filter(isToBuy).filter((m) => days.has(m.date) && !known.has(m.id) && !now.listedElsewhere.has(m.id)).sort(compareMeals));
+  const attach = (i: number, m: RecipeMeal) => {
+    const row = out[i]!;
+    // The people of the list, so that a different number in the calendar is still told.
+    out[i] = { ...row, lost: false, meal: { id: m.id, version: m.version, servings: peopleOf(row) ?? m.servings } };
+    lost.delete(i);
+    free.delete(m);
+  };
+  const samePeople = (i: number, m: RecipeMeal) => (peopleOf(out[i]!) ?? m.servings) === m.servings;
+
+  for (const recipeId of new Set([...lost].map((i) => out[i]!.recipeId!))) {
+    const mine = () => [...lost].filter((i) => out[i]!.recipeId === recipeId);
+    const meals = () => [...free].filter((m) => m.recipe.id === recipeId);
+    if (listed) {
+      for (const m of meals().filter((x) => listed.has(x.id))) {
+        const i = mine().find((x) => samePeople(x, m)) ?? mine()[0];
+        if (i === undefined) return null;
+        attach(i, m);
+      }
+      continue;
+    }
+    for (const people of new Set(meals().map((m) => m.servings))) {
+      const same = meals().filter((m) => m.servings === people);
+      const at = mine().filter((i) => samePeople(i, same[0]!));
+      if (at.length >= same.length) same.forEach((m, k) => attach(at[k]!, m));
+    }
+    if (mine().length === 1 && meals().length === 1) attach(mine()[0]!, meals()[0]!);
+    if (mine().length > 0) for (const m of meals()) unclear.add(m.id);
+  }
+  return { rows: out, unclear };
 }
 
 export interface ShoppingChoice {

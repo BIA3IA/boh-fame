@@ -359,7 +359,7 @@ export async function addToRoomList(
     if (existing?.id !== list.id) throw new AppError(409, "VERSION_CONFLICT", "La lista della stanza è cambiata proprio ora. Riprova.", { retryable: true, currentVersion: list.version });
     if (already) return list.id;
     const items = await tx.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, list.id));
-    await applyPlan(tx, list.id, planRecalculation(items.map(existingOf), proposal.items).ops);
+    await applyPlan(tx, list.id, planRecalculation(items.map((i) => existingOf(i)), proposal.items).ops);
     await writeSelections(tx, list.id, proposal);
     await tx
       .update(s.shoppingLists)

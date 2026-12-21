@@ -45,17 +45,29 @@ const WHY: Record<FreeEntry["reason"], string> = {
 /** «sabato, pizza fuori» */
 export const freeEntryText = (e: FreeEntry, numbered = false): string => `${numbered ? dayTitle(e.date).toLowerCase() : weekdayOf(e.date)}, ${e.title}${WHY[e.reason]}`;
 
-/** The changes as short lines (§8.3): «1 pasto nuovo (giovedì cena)», «Amatriciana: da 4 a 3 persone». */
-export function changeLines(changes: readonly ShoppingCalendarChange[], numbered = false): string[] {
+/** «Carbonara di giovedì cena»: a meal among others of the same recipe. */
+export const mealName = (m: ShoppingCalendarChange["meal"], numbered = false): string => (m.date && m.slot ? `${m.title} di ${mealWhen({ date: m.date, slot: m.slot }, numbered)}` : m.title);
+
+export interface ChangeLine {
+  /** The meal's id, or the kind of a line about several: two meals may read the same. */
+  id: string;
+  text: string;
+}
+
+/**
+ * The changes as short lines (§8.3): «1 pasto nuovo (giovedì cena)», «Mercoledì cena, Amatriciana: da
+ * 4 a 3 persone». The `unclear` ones are a question, not a line (`FromCalendar`).
+ */
+export function changeLines(changes: readonly ShoppingCalendarChange[], numbered = false): ChangeLine[] {
   const of = <K extends ShoppingCalendarChange["kind"]>(kind: K) => changes.filter((c): c is Extract<ShoppingCalendarChange, { kind: K }> => c.kind === kind);
-  const when = (m: ShoppingCalendarChange["meal"]) => (m.date && m.slot ? mealWhen({ date: m.date, slot: m.slot }, numbered) : m.title);
-  const day = (m: ShoppingCalendarChange["meal"]) => (m.date ? cap(numbered ? dayTitle(m.date) : weekdayOf(m.date)) : null);
+  const when = (m: ShoppingCalendarChange["meal"]) => (m.date && m.slot ? mealWhen({ date: m.date, slot: m.slot }, numbered) : null);
+  const one = (m: ShoppingCalendarChange["meal"], sep: string, text: string): ChangeLine => ({ id: m.id ?? text, text: when(m) ? `${cap(when(m)!)}${sep}${text}` : text });
   const added = of("added");
   const removed = of("removed");
   return [
-    ...(added.length ? [`${added.length === 1 ? "1 pasto nuovo" : `${added.length} pasti nuovi`} (${added.map((c) => when(c.meal)).join(", ")})`] : []),
-    ...(removed.length ? [`${removed.length === 1 ? "1 pasto tolto" : `${removed.length} pasti tolti`} (${removed.map((c) => c.meal.title).join(", ")})`] : []),
-    ...of("servings").map((c) => `${c.meal.title}: da ${c.before} a ${c.after === 1 ? "1 persona" : `${c.after} persone`}`),
-    ...of("recipe").map((c) => `${day(c.meal) ? `${day(c.meal)}: ` : ""}${c.before} diventa ${c.meal.title}`),
+    ...(added.length ? [{ id: "added", text: `${added.length === 1 ? "1 pasto nuovo" : `${added.length} pasti nuovi`} (${added.map((c) => when(c.meal) ?? c.meal.title).join(", ")})` }] : []),
+    ...(removed.length ? [{ id: "removed", text: `${removed.length === 1 ? "1 pasto tolto" : `${removed.length} pasti tolti`} (${removed.map((c) => c.meal.title).join(", ")})` }] : []),
+    ...of("servings").map((c) => one(c.meal, ", ", `${c.meal.title}: da ${c.before} a ${c.after === 1 ? "1 persona" : `${c.after} persone`}`)),
+    ...of("recipe").map((c) => one(c.meal, ": ", `${c.before} diventa ${c.meal.title}`)),
   ];
 }

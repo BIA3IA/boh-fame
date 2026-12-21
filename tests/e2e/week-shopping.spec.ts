@@ -86,7 +86,7 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   // The list tells, previews, and changes only on the second «Aggiorna la lista».
   await page.goto(listUrl);
   const changed = page.getByRole("region", { name: "Il calendario è cambiato" });
-  await expect(changed.getByText("Spaghetti alla carbonara: da 2 a 4 persone")).toBeVisible();
+  await expect(changed.getByText("Lunedì cena, Spaghetti alla carbonara: da 2 a 4 persone")).toBeVisible();
   await changed.getByRole("button", { name: "Aggiorna la lista" }).click();
   await expect(changed.getByRole("heading", { name: "Ecco cosa cambia" })).toBeVisible();
   await expect(changed.getByText("Già presi, ma ne serve di più")).toBeVisible();

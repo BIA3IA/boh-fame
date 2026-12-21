@@ -72,12 +72,24 @@ export const ShoppingCalendarChange = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("servings"), meal: ChangedMeal, before: z.int(), after: z.int() }),
   /** `meal.title` is the new recipe, `before` the one in the list. */
   z.object({ kind: z.literal("recipe"), meal: ChangedMeal, before: z.string() }),
+  /**
+   * The list has this recipe but no longer knows for which meal (a version of before the calendar
+   * wrote it): the page asks, and nothing is added meanwhile.
+   */
+  z.object({ kind: z.literal("unclear"), meal: ChangedMeal }),
 ]);
 export type ShoppingCalendarChange = z.infer<typeof ShoppingCalendarChange>;
 
 /** The link of a list with its calendar; the changes only while the list is open. */
 export const ListCalendar = z.object({ id: Id, days: z.array(IsoDate), changes: z.array(ShoppingCalendarChange) });
 export type ListCalendar = z.infer<typeof ListCalendar>;
+
+/**
+ * POST /shopping-lists/:id/recalculate-from-calendar. `listedMealIds`: the answer about the
+ * `unclear` meals, those the list already has; the others are added. Required when there are any.
+ */
+export const RecalculateFromCalendar = z.object({ listedMealIds: z.array(Id).max(LIST_PLAN_MEALS).optional() });
+export type RecalculateFromCalendar = z.input<typeof RecalculateFromCalendar>;
 
 /** The meal a recipe of the list comes from. */
 export const SelectionMeal = z.object({ id: Id, date: IsoDate, slot: MealSlot });
