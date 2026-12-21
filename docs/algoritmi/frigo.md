@@ -567,6 +567,8 @@ Cosa ci dice:
    *Fatto il 20/12/2026: `docs/decisions.md`, «Frigo, passo 3». «Prima ne avevi?» arriva con il
    passo 5, «Ce l'ho ancora» con il 6.*
 4. **Luogo, «aperto il», date proposte**: servono le durate del catalogo (`alimenti.md`, #38).
+   *Fatto il 21/12/2026: `docs/decisions.md`, «Frigo, passo 4: luogo, «aperto il» e date
+   proposte».*
 5. **Il ritmo e la simulazione**, insieme. «Sta finendo» per stima e le domande «in bilico»
    (§7.2, il primo caso) si accendono solo quando la simulazione raggiunge gli obiettivi del §9.2.
 6. **Le domande.** Quelle sulle cose senza ritmo o con quantità sconosciuta non dipendono dalla

@@ -4476,3 +4476,49 @@ scelte sono **deciso su delega della proprietaria, 21/12/2026, si può cambiare*
   (`RecipeArt` come segnaposto quando la foto non c'è o la ricetta non è più leggibile). Nessuna
   foto generata presentata come vera, nessuna copia nuova in locale e nessuna nuova fonte in
   `docs/sources.md`.
+
+## Frigo, passo 4: luogo, «aperto il» e date proposte (21/12/2026, issue #41 e #33)
+
+Il quarto passo del §10 di `docs/algoritmi/frigo.md` (§6, A.1, A.3, A.6, A.7): luogo di
+conservazione (`Frigo`, `Freezer`, `Dispensa`), data di apertura («L'ho aperto»), proposte di
+scadenza dal catalogo da confermare con «Va bene», «Ancora buono» sui lotti scaduti e «In scadenza»
+nell'outlook della dispensa. Le scelte aperte sono **decise su delega della proprietaria,
+21/12/2026, si possono cambiare**:
+
+- **Migrazione `0027_pantry-storage-expiry` di sole aggiunte.** Aggiunge gli enum `lot_storage`
+  (`fridge`, `freezer`, `pantry`) e `lot_expiry_source` (`user`, `suggested`) e le quattro colonne
+  facoltative su `pantry_lots`: `storage`, `opened_on`, `expiry_source`, `package_quantity` (con
+  solo il check `package_quantity > 0`). **Nessun vincolo** lega `expires_on` ed `expiry_source`
+  (A.1, A.7): se il deploy torna alla release precedente, quella continua a scrivere `expires_on`
+  senza `expiry_source`, e una data con `expiry_source` vuoto si legge come `user`.
+- **Struttura JSONB di `ingredients.shelf_life`.** La colonna `shelf_life` (`0015_catalog-columns`)
+  usa lo schema Zod condiviso `ShelfLife`: `{ defaultStorage?, fridge?, freezer?, pantry? }`, dove
+  ogni luogo ha `{ closed?: { min, max? }, open?: { min, max? } }` in giorni interi positivi. Il
+  seed (`packages/db/seed-data/ingredients.json`, `packages/db/src/seed/catalog.ts`) popola durate
+  prudenti per 31 alimenti comuni (latte, panna da cucina e fresca, burro, uova, formaggi, carni,
+  ortaggi, passata, pasta, riso, farina, olio, pane, piselli). Per gli altri alimenti senza durata
+  in catalogo la proposta di scadenza resta `null` (il luogo di default si ricava dal reparto, o
+  `null` per «altro»).
+- **Regole di `suggestExpiry` (A.3).** Usa sempre il minimo (`min`) per luogo e stato; `add` non
+  sovrascrive mai una data scritta dall'utente (`user` o `null`); `open` propone la più vicina tra
+  la data attuale e `oggi + open.min` nel luogo scelto; `to_freezer` sostituisce con `oggi +
+  freezer.closed.min`; `from_freezer` sostituisce con `oggi + fridge.open.min`; senza durata per
+  quel luogo e stato risponde `null`. Una data proposta e mai confermata non si salva mai.
+- **Rotte esplicite per «L'ho aperto» e «Ancora buono».** `POST /pantries/:id/lots/:lotId/open`
+  imposta `opened_on = oggi` (Europe/Rome) e accetta `storage` ed eventuale `expiresOn` confermata;
+  su un lotto chiuso con più confezioni (`quantity > package_quantity` nella stessa unità), scala
+  una confezione dal lotto chiuso e crea nella stessa transazione un nuovo lotto aperto da una
+  confezione, senza scrivere eventi di quantità (il totale dell'alimento non cambia, A.2).
+  `POST /pantries/:id/lots/:lotId/still-good` aggiorna un lotto scaduto con una nuova data scritta
+  dall'utente (`expirySource: "user"`, da oggi in poi) e registra un evento `correction` in
+  `inventory_events` con `beforeExpiresOn` e `afterExpiresOn`, così la data vecchia resta nella
+  storia (§6.3). Anche un `PATCH` che estende la data di un lotto già scaduto registra lo stesso
+  evento.
+- **«In scadenza» nell'outlook (`GET /pantries/:id/outlook`).** Aggiunge `expiring` (lotti non
+  assenti con data confermata scaduta `< 0` giorni o in scadenza `0–3` giorni in `Europe/Rome`,
+  ordinati per scadenza crescente), popolato anche quando la dispensa non ha cose «da tenere
+  sempre». `useSoonSignal(lots, today)` in `packages/domain/src/pantry/expiry.ts` è pronta per il
+  collegamento con i consigli (passo 7).
+- **Se il deploy torna indietro** (A.7): la release precedente ignora le quattro colonne nuove di
+  `pantry_lots` e continua a leggere/scrivere `expires_on` senza `expiry_source`; al ritorno di
+  questa release ogni data scritta senza origine si legge come `user`.

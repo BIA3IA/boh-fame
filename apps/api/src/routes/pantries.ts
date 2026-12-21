@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  ExpirySuggestionsRequest,
   InventoryEventCreate,
   type InventoryEventApply,
   type LotLastEvent,
@@ -7,8 +8,12 @@ import {
   MoveToHouse,
   PantryCreate,
   PantryLotCreate,
+  PantryLotOpen,
   PantryLotPatch,
+  PantryLotStillGood,
   PantryPatch,
+  ShelfLife,
+  type ExpirySuggestion,
   type InventoryEventResult,
   type PantryDetail,
   type PantryLot,
@@ -17,7 +22,7 @@ import {
   type Quantity,
 } from "@boh/contracts";
 import { effectiveIngredients, ingredientOrMergedInto, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
-import { D, fromBase, toBase, toDecimalString, zonedDate } from "@boh/domain";
+import { D, defaultStorageFor, fromBase, suggestExpiry, toBase, toDecimalString, zonedDate } from "@boh/domain";
 import { and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
@@ -64,7 +69,12 @@ function toLot(l: LotRow, ingredientName: string, today: string, lastEvent: LotL
     ingredient: { id: l.ingredientId, name: ingredientName },
     quantityState: l.quantityState,
     quantity: l.quantity !== null && l.unit ? { value: dec(l.quantity), unit: l.unit } : null,
+    storage: l.storage,
+    openedOn: l.openedOn,
     expiresOn: l.expiresOn,
+    // A date written without a source (e.g. by the previous release) reads as "user" (frigo.md A.1).
+    expirySource: l.expiresOn !== null ? (l.expirySource ?? "user") : null,
+    packageQuantity: l.packageQuantity !== null && l.unit ? { value: dec(l.packageQuantity), unit: l.unit } : null,
     expired: l.expiresOn !== null && l.expiresOn < today,
     note: l.note,
     lastEvent,
@@ -72,6 +82,20 @@ function toLot(l: LotRow, ingredientName: string, today: string, lastEvent: LotL
     createdAt: l.createdAt.toISOString(),
     updatedAt: l.updatedAt.toISOString(),
   };
+}
+
+/** Convert a package quantity to the lot's unit, rejecting incompatible dimensions. */
+function packageInLotUnit(pkg: Quantity | null | undefined, lotUnit: LotRow["unit"]): string | null {
+  if (!pkg || !lotUnit) return null;
+  if (pkg.unit === lotUnit) return pkg.value;
+  const a = toBase(pkg);
+  const b = toBase({ value: "1", unit: lotUnit });
+  if (a.dimension !== b.dimension) {
+    throw new AppError(422, "VALIDATION_FAILED", "L'unità della confezione non si confronta con quella della scorta.", {
+      fieldErrors: { packageQuantity: ["Unità diversa da quella della scorta"] },
+    });
+  }
+  return toDecimalString(a.value.div(b.value));
 }
 
 export async function loadPantryDetail(db: Database | Tx, principalId: string, id: string, now: Date): Promise<PantryDetail | null> {
@@ -160,12 +184,29 @@ export async function requireOwnedPantry(tx: Database | Tx, principalId: string,
   return row;
 }
 
-function sameLotState(l: LotRow, body: { quantityState: string; quantity: Quantity | null; expiresOn: string | null; note: string | null }): boolean {
-  const q = body.quantity;
+function sameLotState(
+  l: LotRow,
+  next: {
+    quantityState: string;
+    quantity: Quantity | null;
+    storage: LotRow["storage"];
+    openedOn: string | null;
+    expiresOn: string | null;
+    expirySource: LotRow["expirySource"];
+    packageQuantity: string | null;
+    note: string | null;
+  },
+): boolean {
+  const q = next.quantity;
+  const samePkg = next.packageQuantity === null ? l.packageQuantity === null : l.packageQuantity !== null && new D(l.packageQuantity).eq(next.packageQuantity);
   return (
-    l.quantityState === body.quantityState &&
-    l.expiresOn === body.expiresOn &&
-    l.note === body.note &&
+    l.quantityState === next.quantityState &&
+    l.storage === next.storage &&
+    l.openedOn === next.openedOn &&
+    l.expiresOn === next.expiresOn &&
+    l.expirySource === next.expirySource &&
+    samePkg &&
+    l.note === next.note &&
     (q === null ? l.quantity === null : l.quantity !== null && new D(l.quantity).eq(q.value) && l.unit === q.unit)
   );
 }
@@ -378,22 +419,32 @@ async function applyPurchase(tx: Tx, id: string, principalId: string, adjustment
   for (const adj of adjustments) {
     const ingredientId = effective.get(adj.ingredientId)!.id;
     const expiresOn = adj.expiresOn ?? null;
+    const storage = adj.storage ?? null;
+    const expirySource = expiresOn ? (adj.expirySource ?? "user") : null;
     const lots = await lotsOfIngredient(tx, id, ingredientId);
     const want = adj.quantity ? toBase(adj.quantity) : null;
+    const pkgQty = want ? packageInLotUnit(adj.packageQuantity, adj.quantity!.unit) : null;
     const record = (lotId: string, before: LotStateSnapshot | null, after: LotStateSnapshot) => out.push({ lotId, ingredientId, before, after });
 
     if (want && expiresOn === null) {
-      const target = lots.find((l) => l.quantityState === "known" && l.expiresOn === null && l.unit && toBase({ value: dec(l.quantity!), unit: l.unit }).dimension === want.dimension);
+      // Without a date, sum into a known lot without a date and with the same storage (frigo.md A.2).
+      const target = lots.find(
+        (l) => l.quantityState === "known" && l.expiresOn === null && l.storage === storage && l.unit && toBase({ value: dec(l.quantity!), unit: l.unit }).dimension === want.dimension,
+      );
       if (target) {
         const q = fromBase({ dimension: want.dimension, value: toBase({ value: dec(target.quantity!), unit: target.unit! }).value.plus(want.value) });
-        await setLot(tx, target.id, { quantityState: "known", quantity: q.value, unit: q.unit });
+        const nextPkg = pkgQty !== null ? packageInLotUnit(adj.packageQuantity, q.unit) : target.packageQuantity !== null && target.unit ? packageInLotUnit({ value: dec(target.packageQuantity)!, unit: target.unit }, q.unit) : null;
+        await tx
+          .update(s.pantryLots)
+          .set({ quantityState: "known", quantity: q.value, unit: q.unit, packageQuantity: nextPkg, version: sql`${s.pantryLots.version} + 1`, updatedAt: sql`now()` })
+          .where(eq(s.pantryLots.id, target.id));
         record(target.id, snapshot(target), { quantityState: "known", quantity: q });
         continue;
       }
     }
-    if (!want && lots.some((l) => l.quantityState === "present_unknown" && l.expiresOn === expiresOn)) {
-      // Already «c'è, non so quanto» with that date: buying more of an unknown amount changes nothing.
-      const same = lots.find((l) => l.quantityState === "present_unknown" && l.expiresOn === expiresOn)!;
+    if (!want && lots.some((l) => l.quantityState === "present_unknown" && l.expiresOn === expiresOn && l.storage === storage)) {
+      // Already «c'è, non so quanto» with that date and storage: buying more of an unknown amount changes nothing.
+      const same = lots.find((l) => l.quantityState === "present_unknown" && l.expiresOn === expiresOn && l.storage === storage)!;
       record(same.id, snapshot(same), snapshot(same));
       continue;
     }
@@ -407,12 +458,15 @@ async function applyPurchase(tx: Tx, id: string, principalId: string, adjustment
       await tx
         .update(s.pantryLots)
         // A new lot in an old row: it starts now, so «earliest first» does not take it for an old one.
-        .set({ ...values, ingredientId, productId: null, expiresOn, note: null, version: sql`${s.pantryLots.version} + 1`, createdAt: sql`now()`, updatedAt: sql`now()` })
+        .set({ ...values, ingredientId, productId: null, storage, openedOn: null, expiresOn, expirySource, packageQuantity: pkgQty, note: null, version: sql`${s.pantryLots.version} + 1`, createdAt: sql`now()`, updatedAt: sql`now()` })
         .where(eq(s.pantryLots.id, absent.id));
       record(absent.id, snapshot(absent), after);
     } else {
       if (total >= 2000) throw new AppError(409, "LIMIT_REACHED", "Questa dispensa ha troppi elementi finiti: togline qualcuno dai Finiti.");
-      const [lot] = await tx.insert(s.pantryLots).values({ pantryId: id, ingredientId, ...values, expiresOn }).returning({ id: s.pantryLots.id });
+      const [lot] = await tx
+        .insert(s.pantryLots)
+        .values({ pantryId: id, ingredientId, ...values, storage, openedOn: null, expiresOn, expirySource, packageQuantity: pkgQty })
+        .returning({ id: s.pantryLots.id });
       record(lot!.id, null, after);
       total++;
     }
@@ -557,7 +611,20 @@ export const pantryRoutes = new Hono<AppEnv>()
         const lots = all.filter((l) => eff.has(l.ingredientId));
         if (lots.length)
           await tx.insert(s.pantryLots).values(
-            lots.map((l) => ({ pantryId: copy!.id, ingredientId: eff.get(l.ingredientId)!.id, productId: l.productId, quantityState: l.quantityState, quantity: l.quantity, unit: l.unit, expiresOn: l.expiresOn, note: l.note })),
+            lots.map((l) => ({
+              pantryId: copy!.id,
+              ingredientId: eff.get(l.ingredientId)!.id,
+              productId: l.productId,
+              quantityState: l.quantityState,
+              quantity: l.quantity,
+              unit: l.unit,
+              storage: l.storage,
+              openedOn: l.openedOn,
+              expiresOn: l.expiresOn,
+              expirySource: l.expirySource,
+              packageQuantity: l.packageQuantity,
+              note: l.note,
+            })),
           );
         return copy!.id;
       });
@@ -610,6 +677,8 @@ export const pantryRoutes = new Hono<AppEnv>()
         // Finished lots are history, but not without end: a hard cap on every row.
         const [{ all } = { all: 0 }] = await tx.select({ all: sql<number>`count(*)::int` }).from(s.pantryLots).where(eq(s.pantryLots.pantryId, id));
         if (all >= 2000) throw new AppError(409, "LIMIT_REACHED", "Questa dispensa ha troppi elementi finiti: togline qualcuno dai Finiti.");
+        const expirySource = body.expiresOn ? (body.expirySource ?? "user") : null;
+        const packageQuantity = body.quantityState === "known" && body.quantity ? packageInLotUnit(body.packageQuantity, body.quantity.unit) : null;
         const [lot] = await tx
           .insert(s.pantryLots)
           .values({
@@ -618,7 +687,11 @@ export const pantryRoutes = new Hono<AppEnv>()
             quantityState: body.quantityState,
             quantity: body.quantity?.value ?? null,
             unit: body.quantity?.unit ?? null,
+            storage: body.storage,
+            openedOn: body.openedOn,
             expiresOn: body.expiresOn,
+            expirySource,
+            packageQuantity,
             note: body.note,
           })
           .returning();
@@ -644,43 +717,285 @@ export const pantryRoutes = new Hono<AppEnv>()
     const lotId = uuidParam(c, "lotId");
     const body = await jsonBody(c, PantryLotPatch);
     const { db } = c.get("deps");
+    const today = zonedDate(nowOf(c));
     await db.transaction(async (tx) => {
       await requireOwnedPantry(tx, session.principalId, id, true);
       const [lot] = await tx.select().from(s.pantryLots).where(and(eq(s.pantryLots.id, lotId), eq(s.pantryLots.pantryId, id)));
       if (!lot) throw notFound();
+      const nextStorage = body.storage !== undefined ? body.storage : lot.storage;
+      const nextOpenedOn = body.openedOn !== undefined ? body.openedOn : lot.openedOn;
+      const nextExpirySource =
+        body.expiresOn === null
+          ? null
+          : body.expirySource !== undefined
+            ? body.expirySource
+            : body.expiresOn !== lot.expiresOn
+              ? "user"
+              : lot.expirySource;
+      const nextPkg =
+        body.quantityState === "known" && body.quantity
+          ? body.packageQuantity !== undefined
+            ? packageInLotUnit(body.packageQuantity, body.quantity.unit)
+            : lot.packageQuantity !== null && lot.unit
+              ? packageInLotUnit({ value: dec(lot.packageQuantity)!, unit: lot.unit }, body.quantity.unit)
+              : null
+          : null;
+      const next = {
+        quantityState: body.quantityState,
+        quantity: body.quantity,
+        storage: nextStorage,
+        openedOn: nextOpenedOn,
+        expiresOn: body.expiresOn,
+        expirySource: nextExpirySource,
+        packageQuantity: nextPkg,
+        note: body.note,
+      };
       if (lot.version !== body.expectedVersion) {
         // Same desired state twice is a success, not a conflict (spec §21.4).
-        if (sameLotState(lot, body)) return;
+        if (sameLotState(lot, next)) return;
         throw versionConflict(lot.version);
       }
       const [updated] = await tx
         .update(s.pantryLots)
         .set({
-          quantityState: body.quantityState,
-          quantity: body.quantity?.value ?? null,
-          unit: body.quantity?.unit ?? null,
-          expiresOn: body.expiresOn,
-          note: body.note,
+          quantityState: next.quantityState,
+          quantity: next.quantity?.value ?? null,
+          unit: next.quantity?.unit ?? null,
+          storage: next.storage,
+          openedOn: next.openedOn,
+          expiresOn: next.expiresOn,
+          expirySource: next.expirySource,
+          packageQuantity: next.packageQuantity,
+          note: next.note,
           version: sql`${s.pantryLots.version} + 1`,
           updatedAt: sql`now()`,
         })
         .where(and(eq(s.pantryLots.id, lotId), eq(s.pantryLots.version, body.expectedVersion)))
         .returning();
       if (!updated) throw versionConflict(lot.version);
-      // A new quantity or state is a correction, a fact with before and after; date and note alone are not (frigo.md §4.3).
+      // A new quantity or state is a correction; also updating an expired lot's date keeps the old date in history (frigo.md §4.3, §6.3).
       const before = snapshot(lot);
       const after = snapshot(updated);
-      if (!sameSnapshot(before, after)) {
+      const extendedExpired = lot.expiresOn !== null && lot.expiresOn < today && updated.expiresOn !== lot.expiresOn;
+      if (!sameSnapshot(before, after) || extendedExpired) {
         await insertEvent(tx, id, session.principalId, {
           type: "correction",
           operationId: `lot:${lotId}:v${lot.version}`,
-          adjustments: [{ lotId, ingredientId: lot.ingredientId, before, after }],
+          adjustments: [
+            {
+              lotId,
+              ingredientId: lot.ingredientId,
+              before,
+              after,
+              ...(extendedExpired ? { stillGood: true, beforeExpiresOn: lot.expiresOn, afterExpiresOn: updated.expiresOn } : {}),
+            },
+          ],
           result: {},
         });
       }
       await bumpPantry(tx, id);
     });
     return c.json((await loadPantryDetail(db, session.principalId, id, nowOf(c)))!);
+  })
+  /**
+   * «L'ho aperto» (frigo.md §6.2, A.2): sets openedOn = today and optionally updates the confirmed
+   * expiry date and storage. On a closed multipack (`quantity > packageQuantity`), splits out one
+   * package into a new opened lot and keeps the rest closed, with no quantity event.
+   */
+  .post("/pantries/:id/lots/:lotId/open", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const lotId = uuidParam(c, "lotId");
+    const body = await jsonBody(c, PantryLotOpen);
+    const { db } = c.get("deps");
+    const today = zonedDate(nowOf(c));
+    await db.transaction(async (tx) => {
+      await requireOwnedPantry(tx, session.principalId, id, true);
+      const [lot] = await tx.select().from(s.pantryLots).where(and(eq(s.pantryLots.id, lotId), eq(s.pantryLots.pantryId, id)));
+      if (!lot) throw notFound();
+      if (lot.version !== body.expectedVersion) throw versionConflict(lot.version);
+      if (lot.quantityState === "absent") {
+        throw new AppError(422, "VALIDATION_FAILED", "Questo elemento è già finito.");
+      }
+      const nextStorage = body.storage !== undefined ? body.storage : lot.storage;
+      const nextExpiresOn = body.expiresOn !== undefined ? body.expiresOn : lot.expiresOn;
+      const nextExpirySource =
+        nextExpiresOn === null
+          ? null
+          : body.expiresOn !== undefined
+            ? (body.expirySource ?? "user")
+            : lot.expirySource;
+
+      const canSplit =
+        lot.openedOn === null &&
+        lot.quantityState === "known" &&
+        lot.quantity !== null &&
+        lot.unit !== null &&
+        lot.packageQuantity !== null &&
+        new D(lot.quantity).gt(lot.packageQuantity);
+
+      if (canSplit) {
+        const [{ inUse, all } = { inUse: 0, all: 0 }] = await tx
+          .select({ inUse: sql<number>`(count(*) filter (where ${s.pantryLots.quantityState} <> 'absent'))::int`, all: sql<number>`count(*)::int` })
+          .from(s.pantryLots)
+          .where(eq(s.pantryLots.pantryId, id));
+        if (inUse >= 300) throw new AppError(409, "LIMIT_REACHED", "Questa dispensa ha già 300 elementi.");
+        if (all >= 2000) throw new AppError(409, "LIMIT_REACHED", "Questa dispensa ha troppi elementi finiti: togline qualcuno dai Finiti.");
+
+        const remaining = toDecimalString(new D(lot.quantity!).minus(lot.packageQuantity!));
+        const [closedUpdated] = await tx
+          .update(s.pantryLots)
+          .set({ quantity: remaining, version: sql`${s.pantryLots.version} + 1`, updatedAt: sql`now()` })
+          .where(and(eq(s.pantryLots.id, lotId), eq(s.pantryLots.version, body.expectedVersion)))
+          .returning({ id: s.pantryLots.id });
+        if (!closedUpdated) throw versionConflict(lot.version);
+
+        await tx.insert(s.pantryLots).values({
+          pantryId: id,
+          ingredientId: lot.ingredientId,
+          productId: lot.productId,
+          quantityState: "known",
+          quantity: lot.packageQuantity,
+          unit: lot.unit,
+          storage: nextStorage,
+          openedOn: today,
+          expiresOn: nextExpiresOn,
+          expirySource: nextExpirySource,
+          packageQuantity: lot.packageQuantity,
+          note: lot.note,
+        });
+      } else {
+        const [updated] = await tx
+          .update(s.pantryLots)
+          .set({
+            storage: nextStorage,
+            openedOn: today,
+            expiresOn: nextExpiresOn,
+            expirySource: nextExpirySource,
+            version: sql`${s.pantryLots.version} + 1`,
+            updatedAt: sql`now()`,
+          })
+          .where(and(eq(s.pantryLots.id, lotId), eq(s.pantryLots.version, body.expectedVersion)))
+          .returning({ id: s.pantryLots.id });
+        if (!updated) throw versionConflict(lot.version);
+      }
+      await bumpPantry(tx, id);
+    });
+    return c.json((await loadPantryDetail(db, session.principalId, id, nowOf(c)))!);
+  })
+  /**
+   * «Ancora buono» on an expired lot (frigo.md §6.3): updates expiresOn with a new user-written
+   * date (`expirySource: "user"`) and records a `correction` event so the old date stays in history.
+   */
+  .post("/pantries/:id/lots/:lotId/still-good", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const lotId = uuidParam(c, "lotId");
+    const body = await jsonBody(c, PantryLotStillGood);
+    const { db } = c.get("deps");
+    const today = zonedDate(nowOf(c));
+    if (body.expiresOn < today) {
+      throw new AppError(422, "VALIDATION_FAILED", "La nuova data deve essere da oggi in poi.", {
+        fieldErrors: { expiresOn: ["Scegli oggi o una data futura"] },
+      });
+    }
+    await db.transaction(async (tx) => {
+      await requireOwnedPantry(tx, session.principalId, id, true);
+      const [lot] = await tx.select().from(s.pantryLots).where(and(eq(s.pantryLots.id, lotId), eq(s.pantryLots.pantryId, id)));
+      if (!lot) throw notFound();
+      if (lot.version !== body.expectedVersion) throw versionConflict(lot.version);
+      if (lot.quantityState === "absent") {
+        throw new AppError(422, "VALIDATION_FAILED", "Questo elemento è già finito.");
+      }
+      const [updated] = await tx
+        .update(s.pantryLots)
+        .set({
+          expiresOn: body.expiresOn,
+          expirySource: "user",
+          version: sql`${s.pantryLots.version} + 1`,
+          updatedAt: sql`now()`,
+        })
+        .where(and(eq(s.pantryLots.id, lotId), eq(s.pantryLots.version, body.expectedVersion)))
+        .returning();
+      if (!updated) throw versionConflict(lot.version);
+      await insertEvent(tx, id, session.principalId, {
+        type: "correction",
+        operationId: `lot:${lotId}:v${lot.version}`,
+        adjustments: [
+          {
+            lotId,
+            ingredientId: lot.ingredientId,
+            before: snapshot(lot),
+            after: snapshot(updated),
+            stillGood: true,
+            beforeExpiresOn: lot.expiresOn,
+            afterExpiresOn: body.expiresOn,
+          },
+        ],
+        result: {},
+      });
+      await bumpPantry(tx, id);
+    });
+    return c.json((await loadPantryDetail(db, session.principalId, id, nowOf(c)))!);
+  })
+  /**
+   * Proposed storage and expiry dates from the catalogue (frigo.md §6.2, A.3).
+   * Purely a suggestion: nothing is saved until the person confirms.
+   */
+  .post("/pantries/:id/expiry-suggestions", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, ExpirySuggestionsRequest);
+    const { db } = c.get("deps");
+    await requireOwnedPantry(db, session.principalId, id);
+    const today = zonedDate(nowOf(c));
+    const effective = await loadEffectiveIngredients(
+      db,
+      body.items.map((i) => i.ingredientId),
+      session.principalId,
+    );
+    if (body.items.some((i) => !effective.has(i.ingredientId))) {
+      throw new AppError(422, "VALIDATION_FAILED", "Ingrediente sconosciuto.", { fieldErrors: { items: ["Ingrediente sconosciuto"] } });
+    }
+    const lotIds = body.items.flatMap((i) => (i.lotId ? [i.lotId] : []));
+    const lotsById = lotIds.length
+      ? new Map(
+          (await db.select().from(s.pantryLots).where(and(eq(s.pantryLots.pantryId, id), inArray(s.pantryLots.id, lotIds)))).map((l) => [l.id, l]),
+        )
+      : new Map<string, LotRow>();
+    if (lotsById.size !== new Set(lotIds).size) throw notFound();
+
+    const items: ExpirySuggestion[] = body.items.map((item) => {
+      const ing = effective.get(item.ingredientId)!;
+      const lot = item.lotId ? lotsById.get(item.lotId) : undefined;
+      const parsedShelfLife = ing.shelfLife ? ShelfLife.safeParse(ing.shelfLife) : null;
+      const shelfLife = parsedShelfLife?.success ? parsedShelfLife.data : null;
+      const storage = item.storage !== undefined ? item.storage : (lot?.storage ?? defaultStorageFor(shelfLife, ing.department));
+      const currentExpiresOn = item.currentExpiresOn !== undefined ? item.currentExpiresOn : (lot?.expiresOn ?? null);
+      const currentSource =
+        item.currentSource !== undefined
+          ? item.currentSource
+          : lot?.expiresOn
+            ? (lot.expirySource ?? "user")
+            : null;
+      const suggestedExpiresOn = suggestExpiry({
+        shelfLife,
+        action: item.action,
+        storage,
+        today,
+        purchasedOn: item.purchasedOn ?? today,
+        currentExpiresOn,
+        currentSource,
+      });
+      return {
+        ingredientId: ing.id,
+        lotId: item.lotId ?? null,
+        action: item.action,
+        storage,
+        suggestedExpiresOn,
+      };
+    });
+    return c.json({ today, items });
   })
   .delete("/pantries/:id/lots/:lotId", async (c) => {
     const session = requireAccount(c);
