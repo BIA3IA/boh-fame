@@ -3023,9 +3023,42 @@ l'impaginazione migliorata dove è ancora debole».
 - Il segnaposto della ricerca nel catalogo è «Cerca: carbonara, ceci…»: quello lungo si tagliava
   a 390 px.
 
+## Nuova ricetta a righe (21/12/2026, issue #32)
 
+Richiesta della proprietaria: ingredienti come righe di una tabella, passaggi come righe numerate e
+non testo libero, tempi da scrivere o calcolati. Vale per ogni pagina del modulo ricetta (nuova,
+modifica, controllo di un'importazione). Colonna unica, «Privata» e tag a sezioni c'erano già. I
+dettagli sono **decisi su delega della proprietaria, 21/12/2026, si può cambiare**:
 
-
+- **Una riga ha un campo solo**, non una casella per la quantità, una per l'unità e una per il nome:
+  si scrive «200 g di spaghetti» come su un foglio e accanto si vede come l'abbiamo letto. Così si
+  aggiunge in fretta, si incolla un elenco intero e il testo originale resta com'è. La tabella
+  «Come l'abbiamo letto» che stava sotto è diventata la colonna «Letto come»; sul telefono sta
+  sotto il campo della sua riga.
+- **Tastiera.** Invio apre la riga dopo (a metà riga la divide) e non invia il modulo; più righe
+  incollate diventano più righe, senza pallini (anche attaccati al testo) e, nei passaggi, senza i
+  numeri copiati, anche quelli rimasti soli su una riga; Backspace a
+  inizio riga la unisce a quella sopra; le frecce passano da una riga all'altra e Alt con le frecce
+  la sposta. Le righe vuote non si salvano.
+- **Spostare ed eliminare** con tre pulsanti per riga, niente trascinamento (sul telefono litiga con
+  lo scorrimento). Il fuoco resta sulla riga spostata; dopo un'eliminazione va al campo della riga
+  vicina (sul telefono a un suo pulsante, per non aprire la tastiera), mai su un altro cestino, e un secondo tocco entro mezzo secondo non conta. «Ripristina la riga
+  eliminata» dice quale riga torna e la rimette accanto alla vicina di prima, nella sua sezione, anche
+  se nel frattempo le altre si sono spostate. Togliere una riga vuota non tocca il ripristino.
+- **Errori del server sulla loro riga**: «ingredients.3…» segna la riga giusta, contando come il server
+  (senza sezioni e righe vuote), finché quella riga non cambia.
+- **Le sezioni** restano una riga che finisce con i due punti, e «oppure» un inizio di riga: sono le
+  stesse regole di prima, quindi le ricette salvate si riaprono uguali. Una sezione non ha numero.
+- **Tempi.** Cottura e riposo si leggono dalle attese scritte nei passaggi (`minutesFromSteps`, le
+  stesse dei timer) e si propongono con un pulsante: entrano nel campo solo con un tocco, perché due
+  attese possono sovrapporsi, e portano «dai passaggi» finché valgono quanto dicono i passaggi; se i
+  passaggi cambiano, l'etichetta sparisce e si propone il tempo nuovo. Decide la parola che segna
+  l'attesa: se non dice la fase («attendete 5 minuti», «a fuoco spento») non si propone niente. La preparazione non si
+  indovina: si scrive. Il totale calcolato ora si vede («Totale calcolato: 55 min») e se manca una
+  fase il modulo dice quale, invece di lasciare il totale vuoto in silenzio. Sconosciuto resta `null`.
+- **Limite.** Una volta salvata, solo il totale ricorda di essere calcolato (`totalIsDerived`). Una
+  cottura presa dai passaggi con un tocco si salva come un tempo confermato da te: distinguerla anche
+  dopo chiederebbe colonne nuove, e abbiamo preferito nessuna migrazione.
 
 ## Frigo, passo 1 (19/12/2026, issue #41 e #33)
 
@@ -4477,39 +4510,54 @@ scelte sono **deciso su delega della proprietaria, 21/12/2026, si può cambiare*
   foto generata presentata come vera, nessuna copia nuova in locale e nessuna nuova fonte in
   `docs/sources.md`.
 
-## Nuova ricetta a righe (21/12/2026, issue #32)
+## Calendario, passo 5: «Metti in calendario» e proposte per un posto (21/12/2026, issue #29)
 
-Richiesta della proprietaria: ingredienti come righe di una tabella, passaggi come righe numerate e
-non testo libero, tempi da scrivere o calcolati. Vale per ogni pagina del modulo ricetta (nuova,
-modifica, controllo di un'importazione). Colonna unica, «Privata» e tag a sezioni c'erano già. I
-dettagli sono **decisi su delega della proprietaria, 21/12/2026, si può cambiare**:
+Il passo 5 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14, senza migrazioni del
+database: il motore dei consigli (`packages/domain/src/recommend/calendar.ts`) con il contesto del
+calendario, la rotta `POST /calendars/:id/suggestions`, «Metti in calendario» sulla pagina della
+ricetta e «Proposte per questo posto» (con «Altre tre» e «Cambia») in `/calendario`. Tutto ciò che
+sta fuori dal calendario (Sorprendimi, home, ruota, stanze e le loro fotografie in `golden.test.ts`)
+resta invariato. Le scelte di dettaglio, ognuna **decisa su delega della proprietaria, 21/12/2026,
+si può cambiare**:
 
-- **Una riga ha un campo solo**, non una casella per la quantità, una per l'unità e una per il nome:
-  si scrive «200 g di spaghetti» come su un foglio e accanto si vede come l'abbiamo letto. Così si
-  aggiunge in fretta, si incolla un elenco intero e il testo originale resta com'è. La tabella
-  «Come l'abbiamo letto» che stava sotto è diventata la colonna «Letto come»; sul telefono sta
-  sotto il campo della sua riga.
-- **Tastiera.** Invio apre la riga dopo (a metà riga la divide) e non invia il modulo; più righe
-  incollate diventano più righe, senza pallini (anche attaccati al testo) e, nei passaggi, senza i
-  numeri copiati, anche quelli rimasti soli su una riga; Backspace a
-  inizio riga la unisce a quella sopra; le frecce passano da una riga all'altra e Alt con le frecce
-  la sposta. Le righe vuote non si salvano.
-- **Spostare ed eliminare** con tre pulsanti per riga, niente trascinamento (sul telefono litiga con
-  lo scorrimento). Il fuoco resta sulla riga spostata; dopo un'eliminazione va al campo della riga
-  vicina (sul telefono a un suo pulsante, per non aprire la tastiera), mai su un altro cestino, e un secondo tocco entro mezzo secondo non conta. «Ripristina la riga
-  eliminata» dice quale riga torna e la rimette accanto alla vicina di prima, nella sua sezione, anche
-  se nel frattempo le altre si sono spostate. Togliere una riga vuota non tocca il ripristino.
-- **Errori del server sulla loro riga**: «ingredients.3…» segna la riga giusta, contando come il server
-  (senza sezioni e righe vuote), finché quella riga non cambia.
-- **Le sezioni** restano una riga che finisce con i due punti, e «oppure» un inizio di riga: sono le
-  stesse regole di prima, quindi le ricette salvate si riaprono uguali. Una sezione non ha numero.
-- **Tempi.** Cottura e riposo si leggono dalle attese scritte nei passaggi (`minutesFromSteps`, le
-  stesse dei timer) e si propongono con un pulsante: entrano nel campo solo con un tocco, perché due
-  attese possono sovrapporsi, e portano «dai passaggi» finché valgono quanto dicono i passaggi; se i
-  passaggi cambiano, l'etichetta sparisce e si propone il tempo nuovo. Decide la parola che segna
-  l'attesa: se non dice la fase («attendete 5 minuti», «a fuoco spento») non si propone niente. La preparazione non si
-  indovina: si scrive. Il totale calcolato ora si vede («Totale calcolato: 55 min») e se manca una
-  fase il modulo dice quale, invece di lasciare il totale vuoto in silenzio. Sconosciuto resta `null`.
-- **Limite.** Una volta salvata, solo il totale ricorda di essere calcolato (`totalIsDerived`). Una
-  cottura presa dai passaggi con un tocco si salva come un tempo confermato da te: distinguerla anche
-  dopo chiederebbe colonne nuove, e abbiamo preferito nessuna migrazione.
+- **Contratto di `POST /calendars/:id/suggestions`**: accetta `{ date, slot, draw?, mealId? }`
+  (`draw` da 0 a 50, default 0) e risponde con `{ date, slot, draw, hasMore, poolSize, items }`,
+  dove ogni elemento ha `{ recipe: RecipeSummary, reason: { kind, text } | null }`.
+- **`mealId` facoltativo per «Cambia»**: quando si cambiano le proposte di un pasto già nel
+  calendario di casa, la pagina manda `mealId`. Il server verifica che il pasto appartenga a quel
+  calendario, sia attivo (altrimenti 404) e coincida con `date` e `slot` (altrimenti 422), e usa la
+  tavola vera di quel pasto (`splitTable` alla data del pasto, tolte le assenze e aggiunti gli
+  ospiti con le loro esigenze). Senza `mealId` usa comunque `splitTable` alla data `date` (così chi
+  è entrato dopo `date` non impone vincoli o gusti a un posto di quel giorno).
+- **Visibilità e privacy**: nel personale entrano solo ricette pronte pubbliche o proprie; in casa
+  solo pronte pubbliche o condivise con la casa (mai le private non condivise di chi chiede).
+  L'unione rigida delle allergie e dei cibi evitati di chi è a tavola (ospiti compresi) esclude sia
+  le incompatibili sia le «Da controllare» (`consigli.md` §4, decisione 4). Ogni `RecipeSummary`
+  porta solo il profilo di chi legge (`loadExtras` del chiamante): nessuna allergia, alimento
+  evitato, voto o preferito altrui entra mai nel JSON.
+- **Posto `dessert` («Dolce»)**: filtro rigido sulla categoria `dolci`, con fattore del pasto ×1
+  (`calendario.md` §3.2, §4.2).
+- **Già presente e domani/dopodomani**: nel calendario di casa si guardano i pasti del calendario;
+  in «Mie» anche i pasti di casa in cui sei a tavola. Le ricette dello stesso giorno escono per
+  filtro rigido (§4 filtro 8); quelle già messe per `date + 1` o `date + 2` entrano in `queued`
+  insieme alle ricette appena cucinate da qualcuno a tavola (`consigli.md` §5.1, A.3), e non
+  ricevono mai frasi di lode sui gusti.
+- **Tempo massimo nei giorni feriali (`weekdayMaxMinutes`)**: `PATCH /calendars/:id` accetta ora
+  anche `weekdayMaxMinutes` (5–600 o `null`, già in `calendars.settings`). Quando è acceso vale
+  come filtro rigido su pranzo e cena dei giorni feriali italiani (`isWorkday`, escluse feste
+  nazionali e weekend); le ricette con tempo sconosciuto restano fuori.
+- **Scadenze della dispensa**: finché il passo 7 non aggiunge `calendars.pantry_id`, il calendario
+  usa la dispensa unica del padrone (l'unica dispensa della casa per un calendario di casa, l'unica
+  personale per «Mie»; con zero o più di una, nessuna). I lotti con data confermata si valutano
+  rispetto alla data del pasto (`date`), non a oggi: `1` a 0–1 giorni, `0,6` a 2–3 giorni, `0` se
+  già scaduti prima di `date`. Le scadenze parlano sempre per prime nella frase.
+- **«Altre tre» (`draw`)**: seme deterministico `plan:<ownerId>:<date>:<slot>:<step>` su giri
+  infiniti `pickSurprise`/`takeEndless` da `0` a `draw` (come Sorprendimi): riaprire dà le stesse
+  tre proposte, non si ripetono ricette finché il giro non finisce e poi riparte un giro nuovo
+  evitando la pagina appena vista. `hasMore` vale `poolSize > items.length` (vero quando ci sono
+  più ricette di una pagina, così il giro successivo cambia sempre almeno una proposta).
+- **Etichetta e interfaccia**: «Proposte per questo posto» non usa «Non lo so,» (`calendario.md`
+  §4.1, `docs/design.md`). Sulla pagina della ricetta «Metti in calendario» sta accanto alle azioni
+  secondarie (l'unica azione arancione resta «Cucina») e, per una propria ricetta privata scelta per
+  una casa, propone «Condividi con <Casa> e metti in calendario». Le bozze proprie si mettono solo
+  in «Mie»; una ricetta privata condivisa da un altro membro solo nelle case con cui è condivisa.
