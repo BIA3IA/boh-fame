@@ -4378,3 +4378,21 @@ cambiare**:
   può, in un caso rarissimo, finire in un deadlock che Postgres interrompe con un 500 (la cascata del
   membro e il lock del pasto si incrociano). Si riprova e passa; non vale un lock in più su ogni
   cancellazione.
+
+
+## Calendario: proposte, voti, ruota e opzioni scartate (21/12/2026, issue #29)
+
+Richiesta della proprietaria: proporre più opzioni per giorno e pasto, votare, girare una ruota,
+commentare il pasto e tenere le opzioni scartate in una tendina chiusa. Il progetto prima del codice
+è in [`algoritmi/calendario-proposte.md`](algoritmi/calendario-proposte.md). I dettagli del §15 sono
+**decisi su delega della proprietaria, 21/12/2026, si possono cambiare**: pasto da decidere con id
+stabile, approvazione «Mi va», nomi dei votanti visibili in casa, scadenza facoltativa (default la
+sera prima alle20), ruota decisa dal server, storico dei giri e «Annulla». Nessun codice della
+funzione è ancora attivo.
+
+La review del progetto ha richiesto dati persistenti per ripristinare persone/scadenza e raccontare
+ogni giro, ritiro storico indipendente dai voti poi cancellati, selezione esplicita di massimo
+quattro opzioni quando si copia in casa, migrazioni che non usano un nuovo enum prima del commit,
+e una release di compatibilità4a0 prima di scrivere pasti nuovi. Le opzioni ritirate del giro
+aperto restano subito consultabili; l’export dopo l’uscita non legge il contesto attuale della casa.
+Il codice viene dopo il progetto e il passo4 dei commenti, nei passi4a0,4a,4b,4c descritti nel documento.
