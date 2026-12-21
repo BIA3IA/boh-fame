@@ -96,8 +96,8 @@ export function recipeSeason(produce: ReadonlyArray<{ months: readonly number[] 
  * `nextMainMeal`.
  */
 
-/** A meal of the day. Breakfast and snack only when chosen (the calendar, #29), never from the clock. */
-export type Meal = "colazione" | "pranzo" | "cena" | "merenda";
+/** A meal of the day. Breakfast, snack and dessert only when chosen (the calendar, #29), never from the clock. */
+export type Meal = "colazione" | "pranzo" | "cena" | "merenda" | "dolce";
 
 /**
  * What a page proposes for (§5.4): the home always «principale» (lunch or dinner, without the
@@ -196,15 +196,18 @@ const MEAL_REASONS: Record<Meal | "principale", string | null> = {
   merenda: "Per merenda",
   pranzo: "Veloce per un pranzo in settimana",
   cena: null,
+  dolce: null,
   principale: null,
 };
 
 /**
  * The meal factor of a candidate (§5.4, appendix A.2): the best of its categories for the meal
  * (1 without a category in the table), times the time on a working-day lunch (more than 60
- * minutes ×0.6, up to 30 ×1.2, unknown ×1). `reason` only when the factor is above 1.
+ * minutes ×0.6, up to 30 ×1.2, unknown ×1). For «dolce» (calendario.md §3.2, §4.2) only desserts
+ * pass the slot's hard filter and the meal factor is ×1. `reason` only when the factor is above 1.
  */
 export function mealFactor(c: MealCandidate, ctx: MealContext): { value: number; reason: string | null } {
+  if (ctx.meal === "dolce") return { value: 1, reason: null };
   const column: MealColumn = ctx.meal === "pranzo" || ctx.meal === "cena" ? "principale" : ctx.meal;
   let category: number | null = null;
   for (const slug of c.categories) {

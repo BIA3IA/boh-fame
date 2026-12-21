@@ -102,6 +102,7 @@ const GATED: Array<[string, string, unknown?]> = [
   ["GET", `/calendars/${ID}/days?from=2026-12-21&to=2026-12-27`],
   ["GET", `/calendars/${ID}/shopping-list/preview?from=2026-12-21&to=2026-12-27`],
   ["POST", `/calendars/${ID}/shopping-list`, { from: "2026-12-21", to: "2026-12-27" }],
+  ["POST", `/calendars/${ID}/suggestions`, { date: "2026-12-21", slot: "dinner" }],
   ["POST", `/calendars/${ID}/meals`, { kind: "free", date: "2026-12-21", slot: "lunch", text: "pizza" }],
   ["PATCH", `/meals/${ID}`, { expectedVersion: 0, note: "x" }],
   ["POST", "/meals/swap", {}],
