@@ -10,11 +10,9 @@ import {
   ShoppingListCreate,
   ShoppingListPatch,
   type ListPurchasesResult,
-  type Recalculation,
   type ShoppingList,
 } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
-import { planRecalculation } from "@boh/domain";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { type Context, Hono } from "hono";
@@ -28,12 +26,12 @@ import {
   applyPlan,
   bumpList,
   computeProposal,
-  existingOf,
   houseNames,
   listContext,
   listPantryCondition,
   listSummaries,
   loadList,
+  planFor,
   recipeItemValues,
   requireList,
   restockItemValues,
@@ -43,14 +41,12 @@ import {
 } from "../lists/service.ts";
 import { houseAccess, listVisible } from "../houses/access.ts";
 import { addPurchases } from "../lists/purchases.ts";
+import { assertNotTakenMeanwhile, matchRecipes, proposeRecipes, storedRecipes, storeRecalculation } from "../lists/week.ts";
 import { restockRows } from "../pantry/outlook.ts";
 import { PANTRY_NOT_IN_HOUSE } from "../houses/service.ts";
 import type { SessionPrincipal } from "../http/env.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { requireAccount } from "../security/session.ts";
-
-/** Recalculation previews expire after 15 minutes (spec §15.3). */
-const RECALC_TTL_MS = 15 * 60_000;
 
 const nowOf = (c: { get: (k: "deps") => { now?: () => Date } }) => c.get("deps").now?.() ?? new Date();
 
@@ -67,6 +63,10 @@ async function requireItem(tx: Tx | AppEnv["Variables"]["deps"]["db"], listId: s
 }
 
 type ListRow = typeof s.shoppingLists.$inferSelect;
+
+/** A list, and its recipes, no longer tied to a calendar (calendario.md §8.1). */
+const NO_CALENDAR = { calendarId: null, planDays: [], excludedMealIds: [], freeEntries: [] };
+const NO_MEAL = { mealId: null, mealVersion: null, mealServings: null };
 
 /** A house list may use only a pantry of that house (docs/algoritmi/condivisione.md §7.4): another one answers 404. */
 async function assertListPantry(db: Database | Tx, list: Pick<ListRow, "houseId" | "ownerPrincipalId">, pantryId: string | null) {
@@ -106,7 +106,7 @@ async function createList(
     if (restock.length) await tx.insert(s.shoppingItems).values(restock.map((r) => restockItemValues(list!.id, session.principalId, r)));
     return list!.id;
   });
-  return (await loadList(db, config, session.principalId, listId))!;
+  return (await loadList(db, config, session.principalId, listId, nowOf(c)))!;
 }
 
 export const listRoutes = new Hono<AppEnv>()
@@ -147,7 +147,7 @@ export const listRoutes = new Hono<AppEnv>()
     const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const { db, config } = c.get("deps");
-    const list = await loadList(db, config, session.principalId, id);
+    const list = await loadList(db, config, session.principalId, id, nowOf(c));
     if (!list) throw notFound();
     const body = JSON.stringify(list);
     const etag = `"${createHash("sha256").update(body).digest("base64url").slice(0, 27)}"`;
@@ -176,7 +176,7 @@ export const listRoutes = new Hono<AppEnv>()
         throw versionConflict(now.version);
       }
     }
-    return c.json((await loadList(db, config, session.principalId, id))!);
+    return c.json((await loadList(db, config, session.principalId, id, nowOf(c)))!);
   })
   /**
    * Deleting for good. A house list: only who manages the house or created
@@ -202,7 +202,8 @@ export const listRoutes = new Hono<AppEnv>()
    * «Porta in casa» (§4): one's own list becomes the house's. A pantry that is
    * not of that house is dropped from it, so the house never reads a personal pantry (§7.4):
    * with it go the «già in casa» names it covered, and a notice asks for a recalculation,
-   * because the rows still lack what that pantry had.
+   * because the rows still lack what that pantry had. The link with one's own calendar goes too:
+   * its meals and «Non nella spesa» are personal (calendario.md §12).
    */
   .post("/shopping-lists/:id/move-to-house", async (c) => {
     const session = requireAccount(c);
@@ -225,12 +226,16 @@ export const listRoutes = new Hono<AppEnv>()
       const pantry = dropped ? { pantryId: null, coveredByPantry: [], notice: PANTRY_NOT_IN_HOUSE } : { notice: null };
       await tx
         .update(s.shoppingLists)
-        .set({ ownerPrincipalId: null, houseId: body.houseId, ...pantry, version: sql`${s.shoppingLists.version} + 1`, updatedAt: sql`now()` })
+        .set({ ownerPrincipalId: null, houseId: body.houseId, ...pantry, ...NO_CALENDAR, version: sql`${s.shoppingLists.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.shoppingLists.id, id));
+      await tx.update(s.listRecipeSelections).set(NO_MEAL).where(eq(s.listRecipeSelections.listId, id));
     });
-    return c.json((await loadList(db, config, session.principalId, id))!);
+    return c.json((await loadList(db, config, session.principalId, id, nowOf(c)))!);
   })
-  /** «Copia tra le mie»: a personal copy with its rows and ticks; the original is untouched. */
+  /**
+   * «Copia tra le mie»: a personal copy with its rows and ticks; the original is untouched. The
+   * calendar stays with the original, so its meals are not in two lists.
+   */
   .post("/shopping-lists/:id/copy", async (c) => {
     const session = requireAccount(c);
     const id = uuidParam(c, "id");
@@ -257,7 +262,7 @@ export const listRoutes = new Hono<AppEnv>()
           })
           .returning({ id: s.shoppingLists.id });
         const sels = await tx.select().from(s.listRecipeSelections).where(eq(s.listRecipeSelections.listId, id));
-        if (sels.length) await tx.insert(s.listRecipeSelections).values(sels.map(({ id: _id, listId: _l, ...rest }) => ({ ...rest, listId: copy!.id })));
+        if (sels.length) await tx.insert(s.listRecipeSelections).values(sels.map(({ id: _id, listId: _l, ...rest }) => ({ ...rest, ...NO_MEAL, listId: copy!.id })));
         const items = await tx.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, id));
         if (items.length)
           await tx.insert(s.shoppingItems).values(
@@ -267,7 +272,7 @@ export const listRoutes = new Hono<AppEnv>()
           );
         return copy!.id;
       });
-      return { status: 201, body: (await loadList(db, config, session.principalId, copyId))! };
+      return { status: 201, body: (await loadList(db, config, session.principalId, copyId, nowOf(c)))! };
     });
     return c.json(result.body, result.status);
   })
@@ -283,7 +288,7 @@ export const listRoutes = new Hono<AppEnv>()
         await tx.insert(s.shoppingItems).values({ listId: id, origin: "manual", name: body.name, quantityText: body.quantityText, department: body.department, createdByPrincipalId: session.principalId });
         await bumpList(tx, id);
       });
-      return { status: 201, body: (await loadList(db, config, session.principalId, id))! };
+      return { status: 201, body: (await loadList(db, config, session.principalId, id, nowOf(c)))! };
     });
     return c.json(result.body, result.status);
   })
@@ -365,7 +370,7 @@ export const listRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, ListPurchasesCreate);
     const { db, config } = c.get("deps");
     const outcome = await db.transaction((tx) => addPurchases(tx, session.principalId, id, body));
-    const list = await loadList(db, config, session.principalId, id);
+    const list = await loadList(db, config, session.principalId, id, nowOf(c));
     if (!list) throw notFound();
     const out: ListPurchasesResult = { ...outcome, list };
     return c.json(out, outcome.eventId && !outcome.replayed ? 201 : 200);
@@ -379,34 +384,10 @@ export const listRoutes = new Hono<AppEnv>()
     const list = await requireList(db, session.principalId, id);
     await assertListPantry(db, list, body.pantryId);
     const now = nowOf(c);
-    const { proposal } = await computeProposal(db, config, session.principalId, body, now);
-    const items = await db.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, id));
-    const plan = planRecalculation(items.map(existingOf), proposal.items);
-    const expiresAt = new Date(now.getTime() + RECALC_TTL_MS);
-    const [row] = await db
-      .insert(s.listRecalculations)
-      .values({
-        listId: id,
-        baseListVersion: list.version,
-        pantryVersion: proposal.pantryVersion,
-        inputSnapshot: body,
-        proposedQuoteId: proposal.quoteId,
-        proposal,
-        proposedDiff: { changes: plan.changes, manualKept: plan.manualKept },
-        expiresAt,
-        createdAt: now,
-      })
-      .returning({ id: s.listRecalculations.id });
-    const out: Recalculation = {
-      recalculationId: row!.id,
-      listId: id,
-      baseListVersion: list.version,
-      expiresAt: expiresAt.toISOString(),
-      quoteId: proposal.quoteId,
-      changes: plan.changes,
-      manualKept: plan.manualKept,
-      selections: proposal.selections.map((sel) => ({ title: sel.title, targetYield: sel.input.targetYield?.value ?? null })),
-    };
+    const stored = await storedRecipes(db, id);
+    const { recipes, excludedMealIds } = matchRecipes(body.recipes, stored, list);
+    const computed = await proposeRecipes(db, config, session.principalId, recipes, stored, body, now);
+    const out = await storeRecalculation(db, list, { ...computed, plan: { excludedMealIds } }, body, now);
     return c.json(out, 201);
   })
   /**
@@ -420,6 +401,9 @@ export const listRoutes = new Hono<AppEnv>()
     const { db, config } = c.get("deps");
     const now = nowOf(c);
     const outcome = await db.transaction(async (tx) => {
+      // The calendar's lock before the list's, like «Fai la spesa»: a meal goes in one list at a time.
+      const { calendarId } = await requireList(tx, session.principalId, id);
+      const [calendar] = calendarId ? await tx.select().from(s.calendars).where(eq(s.calendars.id, calendarId)).for("update") : [];
       const list = await requireList(tx, session.principalId, id, true);
       const [recalc] = await tx
         .select()
@@ -440,20 +424,21 @@ export const listRoutes = new Hono<AppEnv>()
           throw new AppError(409, "VERSION_CONFLICT", "La dispensa è cambiata dopo l'anteprima. Ricalcola la lista: le tue spunte restano.", { retryable: true, currentVersion: list.version });
         }
       }
+      if (calendar) await assertNotTakenMeanwhile(tx, list, calendar, proposal);
       // Re-plan on the rows as they are now: ticks added since the preview are kept.
       const items = await tx.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, id));
-      await applyPlan(tx, id, planRecalculation(items.map(existingOf), proposal.items).ops);
+      await applyPlan(tx, id, (await planFor(tx, items, proposal)).ops);
       await writeSelections(tx, id, proposal);
       await tx
         .update(s.shoppingLists)
         .set({ ...listContext(proposal, now), notice: null, version: sql`${s.shoppingLists.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.shoppingLists.id, id));
-      const applied = (await loadList(tx, config, session.principalId, id))!;
+      const applied = (await loadList(tx, config, session.principalId, id, nowOf(c)))!;
       await tx.update(s.listRecalculations).set({ appliedAt: now, appliedResult: applied }).where(eq(s.listRecalculations.id, recalc.id));
       return { applied };
     });
     if (!("replay" in outcome)) return c.json(outcome.applied, 200);
-    const current = await loadList(db, config, session.principalId, id);
+    const current = await loadList(db, config, session.principalId, id, nowOf(c));
     if (!current) throw notFound();
     return c.json(current, 200);
   });

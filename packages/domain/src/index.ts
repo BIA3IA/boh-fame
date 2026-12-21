@@ -36,3 +36,4 @@ export * from "./barcode/gtin.ts";
 export * from "./pantry/restock.ts";
 export * from "./calendar/calendar.ts";
 export * from "./calendar/table.ts";
+export * from "./shopping/week.ts";

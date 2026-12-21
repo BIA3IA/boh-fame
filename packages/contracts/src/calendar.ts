@@ -242,6 +242,10 @@ export const MealWarning = z.object({
 });
 export type MealWarning = z.infer<typeof MealWarning>;
 
+/** An open shopping list a meal is in: «In lista: Spesa di sabato» (§8.3). */
+export const ListedIn = z.object({ id: Id, name: z.string() });
+export type ListedIn = z.infer<typeof ListedIn>;
+
 export const Meal = z.object({
   id: Id,
   calendarId: Id,
@@ -286,6 +290,8 @@ export const Meal = z.object({
   /** The house of a house meal, in its calendar and in «Mie»; null for a personal meal. */
   houseId: Id.nullable(),
   houseName: z.string().nullable(),
+  /** The open lists it is in, among those the reader can see. Missing from an older server. */
+  inLists: z.array(ListedIn).optional(),
   version: z.int(),
   createdAt: Timestamp,
   updatedAt: Timestamp,

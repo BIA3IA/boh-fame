@@ -4,6 +4,7 @@ import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts
 import { Category } from "./recipes.ts";
 import { ClientOperationId, RestockReason } from "./pantry.ts";
 import { PriceAttribution, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
+import { FreeEntry, LIST_HAND_RECIPES, LIST_PLAN_MEALS, ListCalendar, SelectionMeal } from "./week-shopping.ts";
 
 /**
  * Indicative departments (spec §15.2): editable, not a map of the store. Listed in shop order,
@@ -171,6 +172,8 @@ export const ListSelection = z.object({
   /** Yield kind of the recipe, so the client knows what the target means. */
   yieldKind: z.enum(["servings", "pieces", "weight", "unknown"]),
   originalYield: z.string().nullable(),
+  /** The calendar meal it is for (calendario.md §8); null when added by hand, missing from an older server. */
+  meal: SelectionMeal.nullable().optional(),
 });
 export type ListSelection = z.infer<typeof ListSelection>;
 
@@ -248,11 +251,15 @@ export const ShoppingList = ShoppingListSummary.extend({
   /** Requirements fully covered by the pantry, for the "già in casa" note. */
   coveredByPantry: z.array(z.string()),
   totals: ListTotals,
+  /** The calendar the list comes from, with what changed there since (calendario.md §8.3). */
+  calendar: ListCalendar.nullable().optional(),
+  /** «Non nella spesa: sabato, pizza fuori» (spesa.md §3.1). */
+  freeEntries: z.array(FreeEntry).optional(),
 });
 export type ShoppingList = z.infer<typeof ShoppingList>;
 
 const listInputs = {
-  recipes: z.array(QuoteRecipeInput).min(1).max(10),
+  recipes: z.array(QuoteRecipeInput).min(1).max(LIST_HAND_RECIPES),
   pantryId: Id.nullable().default(null),
   salesContextId: Id.nullable().default(null),
   loyaltyEligibility: z.boolean().default(false),
@@ -319,8 +326,16 @@ export type ItemPatch = z.input<typeof ItemPatch>;
 export const ItemCheck = z.object({ checked: z.boolean(), expectedCheckVersion: z.int().nonnegative().optional() });
 export type ItemCheck = z.infer<typeof ItemCheck>;
 
-/** POST /shopping-lists/:id/recalculate: the new full set of recipes and portions. */
-export const RecalculationRequest = z.object(listInputs);
+/**
+ * POST /shopping-lists/:id/recalculate: the new full set of recipes and portions. `mealId` says
+ * which of the list's calendar meals a recipe is for, null that it was added by hand; missing
+ * (a page of before) the list finds it by recipe. A calendar list may end with no recipes, and
+ * may hold more than ten: at most ten by hand, checked by the server.
+ */
+export const RecalculationRequest = z.object({
+  ...listInputs,
+  recipes: z.array(QuoteRecipeInput.extend({ mealId: Id.nullable().optional() })).max(LIST_PLAN_MEALS + LIST_HAND_RECIPES),
+});
 export type RecalculationRequest = z.input<typeof RecalculationRequest>;
 
 export const RecalculationChange = z.object({

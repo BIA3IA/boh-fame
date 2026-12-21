@@ -58,8 +58,11 @@ function growth(before: Quantity | null, after: Quantity | null): Quantity | nul
  * bought products are never erased, a grown need shows the top-up, a row no
  * longer needed but already bought is kept apart. Pure: the same inputs give
  * the same plan, so preview and apply agree.
+ *
+ * `frozen`: rows (by id) of a recipe that no longer exists, so its need cannot be computed again.
+ * They stay as they were (calendario.md §8.3), unless the other recipes alone now need more.
  */
-export function planRecalculation(existing: readonly ExistingItem[], proposed: readonly ProposedItem[]): RecalculationPlan {
+export function planRecalculation(existing: readonly ExistingItem[], proposed: readonly ProposedItem[], frozen: ReadonlySet<string> = new Set()): RecalculationPlan {
   const ops: RecalculationOp[] = [];
   const changes: RecalculationChange[] = [];
   const byKey = new Map<string, ExistingItem>();
@@ -89,6 +92,7 @@ export function planRecalculation(existing: readonly ExistingItem[], proposed: r
       changes.push({ kind: topUp ? "top_up" : "unchanged_checked", itemId: e.id, name: p.name, before: amount(e.content), after: topUp ?? amount(p) });
       continue;
     }
+    if (frozen.has(e.id) && !growth(amount(e.content), amount(p))) continue;
     if (e.state !== "needed" || !sameContent(e.content!, p)) {
       ops.push({ op: "update", itemId: e.id, item: p });
       changes.push({ kind: "update", itemId: e.id, name: p.name, before: amount(e.content), after: amount(p) });
@@ -96,7 +100,7 @@ export function planRecalculation(existing: readonly ExistingItem[], proposed: r
   }
 
   for (const e of byKey.values()) {
-    if (proposedKeys.has(e.content!.key)) continue;
+    if (proposedKeys.has(e.content!.key) || frozen.has(e.id)) continue;
     if (e.checked) {
       if (e.state !== "not_needed") {
         ops.push({ op: "not_needed", itemId: e.id });

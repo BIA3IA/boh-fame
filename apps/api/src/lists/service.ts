@@ -1,7 +1,7 @@
-import type { Category, ItemAuthor, ItemRecipeRef, ItemRestock, ListRecipeRef, ListSelection, ProposedItem, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
-import { QuoteRecipeInput } from "@boh/contracts";
+import type { Category, FreeEntry, ItemAuthor, ItemRecipeRef, ItemRestock, ListRecipeRef, ListSelection, ProposedItem, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
+import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
 import { recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
-import { buildListItems, departmentOf, listTotals, type ExistingItem, type RecalculationOp } from "@boh/domain";
+import { buildListItems, departmentOf, listTotals, planRecalculation, type ExistingItem, type MealTag, type RecalculationOp } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
@@ -10,6 +10,7 @@ import { attributedPurchaseLines, evaluateRecipes, storeQuote, type Evaluation, 
 import { dec, loadContexts, loadVisibleContext } from "../pricing/visibility.ts";
 import { listVisible, pantryVisible as pantryVisibleSql } from "../houses/access.ts";
 import { readerOf, type Reader } from "../houses/service.ts";
+import { listCalendar } from "./week-meals.ts";
 
 type Db = Database | Tx;
 type RecipeInput = z.output<typeof QuoteRecipeInput>;
@@ -20,14 +21,19 @@ export interface ListInputs {
   salesContextId: string | null;
   loyaltyEligibility: boolean;
   sufficiencyConfirmations: SufficiencyConfirmation[];
+  /** Revisions already in the list: readable for its recalculation even if no longer shared. */
+  allowedVersionIds?: ReadonlySet<string>;
 }
 
 export interface StoredSelection {
   position: number;
-  recipeId: string;
-  recipeVersionId: string;
+  /** Both null for a recipe deleted since: the list keeps its title and its rows. */
+  recipeId: string | null;
+  recipeVersionId: string | null;
   title: string;
   input: RecipeInput;
+  /** The calendar meal it is for; missing or null when added by hand (and in proposals of before). */
+  meal?: MealTag | null;
 }
 
 export interface Proposal {
@@ -40,6 +46,15 @@ export interface Proposal {
   pantryId: string | null;
   pantryVersion: number | null;
   loyaltyEligibility: boolean;
+  /** What the list remembers of its calendar after this proposal; missing: unchanged. */
+  plan?: ProposalPlan;
+}
+
+export interface ProposalPlan {
+  calendarId?: string;
+  planDays?: string[];
+  excludedMealIds?: string[];
+  freeEntries?: FreeEntry[];
 }
 
 /**
@@ -69,11 +84,12 @@ export async function computeProposal(
       sufficiencyConfirmations: inputs.sufficiencyConfirmations,
       budget: null,
       people: null,
+      allowedVersionIds: inputs.allowedVersionIds,
     },
     now,
     room,
   );
-  const quote = evaluation.ctx ? await storeQuote(db, principalId, evaluation, now) : null;
+  const quote = evaluation.ctx && evaluation.recipes.length ? await storeQuote(db, principalId, evaluation, now) : null;
 
   const lineRecipe = new Map<string, ItemRecipeRef>();
   for (const r of evaluation.recipes) for (const l of r.engine.lines) lineRecipe.set(l.lineId, { recipeId: r.recipeId, title: r.title });
@@ -107,7 +123,8 @@ export async function computeProposal(
 }
 
 type ItemRow = typeof s.shoppingItems.$inferSelect;
-type ListRow = typeof s.shoppingLists.$inferSelect;
+export type ListRow = typeof s.shoppingLists.$inferSelect;
+export type SelectionRow = typeof s.listRecipeSelections.$inferSelect;
 
 /** Names of a house's members by principal, for «spuntata da…» (any state: who left is still named). */
 export type HouseNames = Map<string, { name: string; inHouse: boolean }>;
@@ -195,8 +212,8 @@ export const bumpList = (db: Db, id: string) =>
 
 const itemOrder = [asc(s.shoppingItems.createdAt), asc(s.shoppingItems.id)];
 
-export async function loadList(db: Db, config: Config, principalId: string, id: string): Promise<ShoppingList | null> {
-  return loadListWhere(db, config, ownedList(principalId, id), await readerOf(db, principalId));
+export async function loadList(db: Db, config: Config, principalId: string, id: string, now = new Date()): Promise<ShoppingList | null> {
+  return loadListWhere(db, config, ownedList(principalId, id), await readerOf(db, principalId), now);
 }
 
 /**
@@ -204,7 +221,7 @@ export async function loadList(db: Db, config: Config, principalId: string, id: 
  * public recipes only: the members are not the host, and a host's private recipe stays a title.
  */
 export async function loadRoomList(db: Db, config: Config, roomId: string): Promise<ShoppingList | null> {
-  return loadListWhere(db, config, eq(s.shoppingLists.roomId, roomId), null);
+  return loadListWhere(db, config, eq(s.shoppingLists.roomId, roomId), null, new Date());
 }
 
 /** The pantry a list may use: a house list only its house's, a personal list its owner's or one of their houses' (§7.4). */
@@ -276,7 +293,12 @@ function refsOf(recipeIds: Array<string | null>, refs: Map<string, ListRecipeRef
   return out;
 }
 
-async function loadListWhere(db: Db, config: Config, where: SQL | undefined, reader: Reader | null): Promise<ShoppingList | null> {
+/** «Non nella spesa», read one by one: an entry of another version never breaks the list. */
+export function readFreeEntries(raw: unknown): FreeEntry[] {
+  return Array.isArray(raw) ? raw.flatMap((x) => FreeEntrySchema.safeParse(x).data ?? []) : [];
+}
+
+async function loadListWhere(db: Db, config: Config, where: SQL | undefined, reader: Reader | null, now: Date): Promise<ShoppingList | null> {
   const [list] = await db.select().from(s.shoppingLists).where(where);
   if (!list) return null;
   const id = list.id;
@@ -285,8 +307,9 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
   const principalId = list.ownerPrincipalId;
   const [selections, items] = await Promise.all([
     db
-      .select({ sel: s.listRecipeSelections, yieldKind: s.recipeVersions.yieldKind, yieldValue: s.recipeVersions.yieldValue })
+      .select({ sel: s.listRecipeSelections, yieldKind: s.recipeVersions.yieldKind, yieldValue: s.recipeVersions.yieldValue, mealDate: s.meals.date, mealSlot: s.meals.slot })
       .from(s.listRecipeSelections)
+      .leftJoin(s.meals, and(eq(s.meals.id, s.listRecipeSelections.mealId), isNull(s.meals.deletedAt)))
       .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.listRecipeSelections.recipeVersionId))
       .where(eq(s.listRecipeSelections.listId, id))
       .orderBy(asc(s.listRecipeSelections.position)),
@@ -303,7 +326,7 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
   const [pantry] = list.pantryId ? await db.select({ name: s.pantries.name }).from(s.pantries).where(listPantryCondition(list, list.pantryId)) : [];
   const names = list.houseId ? await houseNames(db, list.houseId) : null;
   const shopping = items.map((i) => toItem(i, names));
-  const sels: ListSelection[] = selections.map(({ sel, yieldKind, yieldValue }) => ({
+  const sels: ListSelection[] = selections.map(({ sel, yieldKind, yieldValue, mealDate, mealSlot }) => ({
     recipeId: sel.recipeId,
     recipeVersionId: sel.recipeVersionId,
     title: sel.title,
@@ -311,6 +334,7 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
     yieldKind: yieldKind ?? "unknown",
     /** Numeric original yield ("4"), so the client can show and change the portions. */
     originalYield: dec(yieldValue),
+    meal: sel.mealId && mealDate && mealSlot ? { id: sel.mealId, date: mealDate, slot: mealSlot } : null,
   }));
   const refs = await loadRecipeRefs(db, reader?.principalId ?? null, sels.map((x) => x.recipeId).filter((x): x is string => x !== null));
   return {
@@ -330,6 +354,13 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
     notice: list.notice === "pantry_left_house" || list.notice === "pantry_not_in_house" ? list.notice : null,
     coveredByPantry: list.coveredByPantry as string[],
     totals: listTotals(shopping, ctx !== null),
+    calendar: await listCalendar(
+      db,
+      list,
+      selections.map(({ sel, yieldKind, yieldValue }) => ({ title: sel.title, recipeId: sel.recipeId, yield: yieldKind ? { kind: yieldKind, value: dec(yieldValue) } : null, input: { recipeVersionId: sel.recipeVersionId ?? "" }, meal: mealTagOf(sel) })),
+      now,
+    ),
+    freeEntries: readFreeEntries(list.freeEntries),
   };
 }
 
@@ -342,7 +373,8 @@ function summaryOf(list: ListRow, titles: string[], recipes: ListRecipeRef[], it
     owner: list.houseId ? { kind: "house", houseId: list.houseId, houseName: house?.name ?? "" } : { kind: "me" },
     canDelete: list.houseId ? !!house && (house.manages || list.createdByPrincipalId === reader?.principalId) : !!reader && list.ownerPrincipalId === reader.principalId,
     status: list.status,
-    recipeTitles: titles,
+    // The same recipe for two meals is one title.
+    recipeTitles: [...new Set(titles)],
     recipes,
     itemCount: live.length,
     checkedCount: live.filter((i) => i.checked).length,
@@ -388,10 +420,23 @@ export async function listSummaries(db: Db, principalId: string, houseId: string
 
 export async function writeSelections(tx: Tx, listId: string, proposal: Proposal) {
   await tx.delete(s.listRecipeSelections).where(eq(s.listRecipeSelections.listId, listId));
-  if (proposal.selections.length)
-    await tx.insert(s.listRecipeSelections).values(
-      proposal.selections.map((sel) => ({ listId, position: sel.position, recipeId: sel.recipeId, recipeVersionId: sel.recipeVersionId, title: sel.title, input: sel.input })),
-    );
+  if (proposal.selections.length === 0) return;
+  // A meal deleted for good since the preview: its recipe stays, as a meal taken away.
+  const mealIds = proposal.selections.flatMap((sel) => (sel.meal?.id ? [sel.meal.id] : []));
+  const live = new Set(mealIds.length ? (await tx.select({ id: s.meals.id }).from(s.meals).where(inArray(s.meals.id, mealIds)).for("key share")).map((m) => m.id) : []);
+  await tx.insert(s.listRecipeSelections).values(
+    proposal.selections.map((sel) => ({
+      listId,
+      position: sel.position,
+      recipeId: sel.recipeId,
+      recipeVersionId: sel.recipeVersionId,
+      title: sel.title,
+      input: sel.input,
+      mealId: sel.meal?.id && live.has(sel.meal.id) ? sel.meal.id : null,
+      mealVersion: sel.meal?.version ?? null,
+      mealServings: sel.meal?.servings ?? null,
+    })),
+  );
 }
 
 export const listContext = (proposal: Proposal, now: Date) => ({
@@ -402,7 +447,32 @@ export const listContext = (proposal: Proposal, now: Date) => ({
   dataMode: proposal.dataMode,
   coveredByPantry: proposal.coveredByPantry,
   computedAt: now,
+  ...proposal.plan,
 });
+
+/** The tag of a stored recipe (calendario.md A.1): `meal_version` alone says it came from the calendar. */
+export const mealTagOf = (sel: Pick<SelectionRow, "mealId" | "mealVersion" | "mealServings">): MealTag | null =>
+  sel.mealVersion === null ? null : { id: sel.mealId, version: sel.mealVersion, servings: sel.mealServings };
+
+/**
+ * The rows of recipes that no longer exist but are still in the list: they can't be computed
+ * again, so they stay as they were (calendario.md §8.3). Such a row credits a recipe id that is
+ * gone, under the title the list remembers.
+ */
+export async function frozenItems(db: Db, items: readonly ItemRow[], selections: readonly StoredSelection[]): Promise<Set<string>> {
+  const titles = new Set(selections.filter((x) => x.recipeVersionId === null).map((x) => x.title));
+  if (titles.size === 0) return new Set();
+  const refs = (i: ItemRow) => (i.origin === "recipe" ? (((i.content as ProposedItem | null)?.recipes ?? []).filter((r) => titles.has(r.title))) : []);
+  const ids = [...new Set(items.flatMap((i) => refs(i).map((r) => r.recipeId)))];
+  if (ids.length === 0) return new Set();
+  const there = new Set((await db.select({ id: s.recipes.id }).from(s.recipes).where(inArray(s.recipes.id, ids))).map((r) => r.id));
+  return new Set(items.filter((i) => refs(i).some((r) => !there.has(r.recipeId))).map((i) => i.id));
+}
+
+/** The plan for the rows as they are now, for a preview and for applying it. */
+export async function planFor(db: Db, items: readonly ItemRow[], proposal: Proposal) {
+  return planRecalculation(items.map(existingOf), proposal.items, await frozenItems(db, items, proposal.selections));
+}
 
 /**
  * A row already in a pantry was bought, ticked or not (frigo.md §4.1): a recalculation keeps

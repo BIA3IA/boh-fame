@@ -1097,11 +1097,21 @@ export const shoppingLists = pgTable(
      * (e.g. "pantry_left_house": its owner left the house whose pantry it used).
      */
     notice: text("notice"),
+    /** The calendar it comes from (calendario.md §8, A.1); null for a list made of recipes. */
+    calendarId: uuid("calendar_id").references((): AnyPgColumn => calendars.id, { onDelete: "set null" }),
+    /** The days chosen, not an interval: adding to an open list sums them (at most 28). */
+    planDays: date("plan_days", { mode: "string" }).array().notNull().default(sql`'{}'::date[]`),
+    /** Meals of those days left out on purpose. */
+    excludedMealIds: uuid("excluded_meal_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    /** «Non nella spesa» (spesa.md A.2): FreeEntry[] as they were at the last computation. */
+    freeEntries: jsonb("free_entries").notNull().default(sql`'[]'::jsonb`),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
+    index("shopping_lists_calendar_idx").on(t.calendarId),
+    check("shopping_lists_plan_days_max", sql`cardinality(${t.planDays}) <= 28`),
     index("shopping_lists_owner_updated_idx").on(t.ownerPrincipalId, t.updatedAt),
     index("shopping_lists_house_updated_idx").on(t.houseId, t.updatedAt),
     uniqueIndex("shopping_lists_room_uq").on(t.roomId).where(sql`${t.roomId} is not null`),
@@ -1126,8 +1136,16 @@ export const listRecipeSelections = pgTable(
     title: text("title").notNull(),
     /** QuoteRecipeInput as validated (target yield, alternatives, optionals, roundings). */
     input: jsonb("input").notNull(),
+    /**
+     * The calendar meal it is for, with its version and people when it was taken (calendario.md
+     * A.1). `meal_version` stays when the meal is deleted for good: that is a meal taken away,
+     * while a recipe added by hand has none of the three.
+     */
+    mealId: uuid("meal_id").references((): AnyPgColumn => meals.id, { onDelete: "set null" }),
+    mealVersion: integer("meal_version"),
+    mealServings: integer("meal_servings"),
   },
-  (t) => [uniqueIndex("list_recipe_selections_position_uq").on(t.listId, t.position)],
+  (t) => [uniqueIndex("list_recipe_selections_position_uq").on(t.listId, t.position), index("list_recipe_selections_meal_idx").on(t.mealId)],
 );
 
 /** Row with an id independent of its position (spec §19.5). Recipe rows carry the engine snapshot. */

@@ -22,6 +22,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { commentCountSql, commentUnreadSql, noteMealChange } from "../calendar/comments.ts";
 import { loadTables, syncTableServings } from "../calendar/table.ts";
+import { listsOfMeals } from "../lists/week-meals.ts";
 import { activeHouseIds } from "../houses/access.ts";
 import { AppError, notFound, zodFieldErrors } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
@@ -240,8 +241,9 @@ async function selectMeals(db: Db, principalId: string, where: SQL | undefined, 
     principalId,
     rows.map((r) => ({ id: r.meal.id, houseId: r.houseId, date: r.meal.date, recipeVersionId: r.meal.kind === "recipe" && r.recipeVisibleId !== null ? r.currentVersionId : null })),
   );
+  const lists = await listsOfMeals(db, principalId, rows.map((r) => r.meal.id));
   return rows
-    .map((r) => ({ ...toMeal(r, viewing, today), ...tables.get(r.meal.id) }))
+    .map((r) => ({ ...toMeal(r, viewing, today), ...tables.get(r.meal.id), inLists: lists.get(r.meal.id) ?? [] }))
     // In «Mie» a place shows one's own meals first, then the houses' (each in its own order):
     // positions of two calendars don't interleave.
     .sort(
