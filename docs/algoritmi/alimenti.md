@@ -753,7 +753,8 @@ sa già ignorare un alimento privato e seguire un rimando.
 | 6 | L'abbinatore puro in `packages/domain`; `resolve.ts` lo chiama (`docs/decisions.md`, «Catalogo, passo 6») | codice |
 | 7 | Nello stesso rilascio: catalogo da 126 a circa 400 alimenti, famiglie, plurali, conversioni (uova comprese), sinonimi corretti (4.3), e il seed che cancella i sinonimi `seed` tolti dal file (3.5). Si toglie la chiave unica vecchia di `unit_conversions`, senza taglia, rimasta al passo 1 per il ritorno indietro (`docs/decisions.md`, «Catalogo, passo 1»). Se i campi vegetariano e vegano (7.6) non ci sono ancora, le carni e i pesci nuovi entrano anche nella mappa della dieta (passo 3). Fatto: 461 alimenti, 148 conversioni (`docs/decisions.md`, «Catalogo, passo 7») | seed, migrazione |
 | 8 | Il job che rilegge le righe (6.8). Prima un giro di prova che conta soltanto. Fatto: migrazione `catalog-relink`, `CATALOG_RELINK=count` come giro di prova (`docs/decisions.md`, «Catalogo, passo 8») | job |
-| 9 | Coda dell'operatrice: nomi non riconosciuti, sinonimi proposti, doppioni, unione. Da qui in poi si **scrivono** alimenti uniti, privati o in attesa (rilascio N+1 o dopo) | API, web |
+| 9a | Coda dell'operatrice: nomi non riconosciuti (esempi solo da ricette pubbliche), sinonimi proposti (≥ 2 persone), alimenti nuovi in attesa (approva o tieni privato), correzioni sulle ricette pubbliche altrui, righe curate «da rivedere», più i ganci lato utente (sinonimi privati, proposte alimento, correzioni personali) e `/operatore/catalogo`. Fatto (`docs/decisions.md`, «Catalogo, passo 9a») | API, web |
+| 9b | Ricerca dei doppioni e unione/annulla unione (§3.6). Da fare | API, web |
 
 Le tabelle dei prodotti (`products`, `product_matches`) non cambiano. Più avanti un prodotto
 potrà avere il suo reparto (7.3).

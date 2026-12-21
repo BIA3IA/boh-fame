@@ -4450,3 +4450,68 @@ quattro opzioni quando si copia in casa, migrazioni che non usano un nuovo enum 
 e una release di compatibilità4a0 prima di scrivere pasti nuovi. Le opzioni ritirate del giro
 aperto restano subito consultabili; l’export dopo l’uscita non legge il contesto attuale della casa.
 Il codice viene dopo il progetto e il passo4 dei commenti, nei passi4a0,4a,4b,4c descritti nel documento.
+
+## Catalogo, passo 9a: la coda dell'operatrice (21/12/2026, issue #38)
+
+Il passo 9 del §10 di `docs/algoritmi/alimenti.md` viene diviso in due PR: **passo 9a** (questa:
+coda dell'operatrice, azioni auditate, ganci utente e pagina `/operatore/catalogo`) e **passo 9b**
+(successiva: ricerca dei doppioni e unione/annulla unione, §3.6). **Nessuna migrazione database**:
+tutte le colonne e le tabelle (`ingredients.status/owner_principal_id/merged_into_id`,
+`ingredient_aliases.kind/source/owner_principal_id`, `recipe_ingredient_corrections.review_status`,
+`recipe_ingredients.review_candidate_ids/review_marked_at`, `audit_events`,
+`principals.kind = 'operator'`) erano già pronte dai passi 1 e 8. Scelte **decise su delega della
+proprietaria, 21/12/2026, si possono cambiare**:
+
+- **Accesso operatrice (`requireOperator`) e account.** Le rotte `/operator/catalog/*` ammettono
+  solo `principal.kind === 'operator'`: senza sessione rispondono `401 SESSION_REQUIRED`, a ospiti e
+  account normali `403 FORBIDDEN`. L'operatrice resta comunque un account a tutti gli effetti
+  (`requireAccount` e `accountIdOf` accettano sia `account` sia `operator`, come già faceva il sito
+  con `kind !== 'guest'`), così può usare dispense, ricette, allergie e impostazioni. Sul sito,
+  `/operatore/catalogo` mostra «Area riservata» a chi non è operatrice senza mai chiamare l'API
+  operatore; in Impostazioni il link «Coda del catalogo» compare solo all'operatrice.
+- **Privacy nella coda (§3.4).** I «Nomi non riconosciuti» elencano solo i nomi normalizzati che
+  compaiono in almeno una ricetta pubblica pronta (`public` o `public_curated`), così nessun testo
+  presente solo in una ricetta privata altrui esce mai nella coda; il conteggio totale resta
+  aggregato sulle revisioni attuali e gli esempi (fino a 3, titolo e riga originale) vengono
+  **esclusivamente** dalle ricette pubbliche pronte. I nomi già coperti da un sinonimo pubblico
+  approvato escono subito dalla coda appena l'operatrice aggiunge il sinonimo, senza aspettare il
+  giro notturno del job di rilettura. «Alimenti in attesa» e «Correzioni» non espongono mai
+  `ownerPrincipalId`, `principalId` né titoli di ricette private.
+- **Apprendimento dei sinonimi privati e promozione (§3.4, §6.5).** Salvare una ricetta (o
+  scegliere una proposta in «da rivedere») con una scelta esplicita non già inferita dal catalogo
+  salva un sinonimo privato (`scope = 'private'`, `source = 'utente'`) per chi salva, **tranne**
+  quando scatta il controllo sugli allergeni o una formula «senza …» (`canLearnPrivateAlias` nel
+  dominio). Quando almeno due persone distinte hanno lo stesso sinonimo privato verso lo stesso
+  alimento pubblico approvato (non ancora sinonimo pubblico), compare tra i «Sinonimi proposti».
+  `POST /operator/catalog/aliases` aggiunge un sinonimo pubblico (`source = 'operatore'`), o risponde
+  `409 ALIAS_EXISTS` se esiste già.
+- **Alimenti proposti (`POST /ingredients/proposals`) e approvazione/rifiuto senza migrazione.**
+  Un account propone un alimento nuovo che nasce privato e `status = 'pending'`, con chiave
+  `priv-<uuid>` fuori dallo spazio del seed (limite di 100 per account, `409 INGREDIENT_EXISTS` sul
+  doppione proprio). Approvandolo (`POST /operator/catalog/ingredients/:id/approve`), l'operatrice
+  può rifinire nome, plurale, dimensione, reparto, genitore e allergeni: l'alimento diventa pubblico
+  (`owner_principal_id = null`, `status = 'approved'`), `accepted_by_parent` viene calcolato con la
+  stessa regola di sicurezza del seed (§3.2) e i nomi canonico/plurale diventano sinonimi pubblici
+  `operatore`. Rifiutandolo (`POST /operator/catalog/ingredients/:id/reject`), siccome l'enum
+  `ingredient_status` non ha uno stato `rejected` e non aggiungiamo migrazioni, l'alimento proposto
+  da un utente resta **privato del proponente** (`status = 'approved'`, `owner_principal_id`
+  invariato, con `attributes.proposalRejected = true`): esce dalla coda, resta invisibile agli altri
+  e alle ricette pubbliche, e non rompe nessuna ricetta privata o dispensa già salvata. Un'eventuale
+  riga `pending` orfana (`owner_principal_id IS NULL`) viene invece eliminata per non renderla mai
+  pubblica per sbaglio.
+- **Correzioni personali su ricette pubbliche altrui (`PUT/DELETE /recipes/:id/lines/:lineId/correction`).**
+  Valgono solo su ricette pubbliche di altri (non sulle proprie, 422), puntano a un alimento pubblico
+  approvato, entrano nei preventivi e nelle liste solo per chi le ha salvate (`loadEngineLines`) e
+  compaiono nella coda operatore con `review_status = 'pending'`. Accettando
+  (`PUT /operator/catalog/corrections/:id`, `{ decision: 'accept' }`), la riga pubblica viene
+  aggiornata con `resolution_status = 'confirmed'`, `match_method = 'person'`, pulisce `review_*` e
+  segna la proposta (e gli eventuali doppioni pendenti verso lo stesso alimento) come `approved`
+  (il valore dell'enum `alias_status` già presente nello schema). Respingendo (`reject`), segna
+  `rejected` lasciando intatta la correzione personale del proponente per i propri conti.
+- **Righe curate «da rivedere» (`PUT /operator/catalog/curated-lines/:lineId/review`).** Stesso
+  contratto del passo 8 (`{ ingredientId: uuid | null }`), riservato alle righe della revisione
+  attuale delle ricette curate (`owner_principal_id IS NULL`).
+- **Registro (`audit_events`).** Ogni scrittura dell'operatrice avviene in transazione con la propria
+  riga in `audit_events` (`catalog.alias.add`, `catalog.ingredient.approve`,
+  `catalog.ingredient.reject`, `catalog.correction.accept`, `catalog.correction.reject`,
+  `catalog.curated_line.review`), con `actor_principal_id` e `before`/`after` nel `diff`.
