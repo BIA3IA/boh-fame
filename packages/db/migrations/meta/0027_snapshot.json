@@ -1,141 +1,9 @@
 {
-  "id": "1fce1598-e000-4968-9a5a-c82ef110afaf",
+  "id": "14ad5cb1-aded-4237-9f5e-199ea6ce330d",
   "prevId": "7aafc038-9ad1-4288-81a0-7eeff633735e",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
-    "public.alias_dismissals": {
-      "name": "alias_dismissals",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "alias_dismissals_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "alias_normalized": {
-          "name": "alias_normalized",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ingredient_id": {
-          "name": "ingredient_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "decision": {
-          "name": "decision",
-          "type": "alias_proposal_decision",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_principal_id": {
-          "name": "actor_principal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "alias_dismissals_pair_idx": {
-          "name": "alias_dismissals_pair_idx",
-          "columns": [
-            {
-              "expression": "alias_normalized",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ingredient_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "alias_dismissals_ingredient_idx": {
-          "name": "alias_dismissals_ingredient_idx",
-          "columns": [
-            {
-              "expression": "ingredient_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "alias_dismissals_ingredient_id_ingredients_id_fk": {
-          "name": "alias_dismissals_ingredient_id_ingredients_id_fk",
-          "tableFrom": "alias_dismissals",
-          "tableTo": "ingredients",
-          "columnsFrom": [
-            "ingredient_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "alias_dismissals_actor_principal_id_principals_id_fk": {
-          "name": "alias_dismissals_actor_principal_id_principals_id_fk",
-          "tableFrom": "alias_dismissals",
-          "tableTo": "principals",
-          "columnsFrom": [
-            "actor_principal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.audit_events": {
       "name": "audit_events",
       "schema": "",
@@ -3962,9 +3830,35 @@
           "primaryKey": false,
           "notNull": false
         },
+        "storage": {
+          "name": "storage",
+          "type": "lot_storage",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opened_on": {
+          "name": "opened_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
         "expires_on": {
           "name": "expires_on",
           "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expiry_source": {
+          "name": "expiry_source",
+          "type": "lot_expiry_source",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "package_quantity": {
+          "name": "package_quantity",
+          "type": "numeric(20, 6)",
           "primaryKey": false,
           "notNull": false
         },
@@ -4071,6 +3965,10 @@
         "pantry_lots_known_qty": {
           "name": "pantry_lots_known_qty",
           "value": "(\"pantry_lots\".\"quantity_state\" = 'known') = (\"pantry_lots\".\"quantity\" is not null and \"pantry_lots\".\"unit\" is not null)"
+        },
+        "pantry_lots_pkg_qty_pos": {
+          "name": "pantry_lots_pkg_qty_pos",
+          "value": "\"pantry_lots\".\"package_quantity\" is null or \"pantry_lots\".\"package_quantity\" > 0"
         },
         "pantry_lots_note_len": {
           "name": "pantry_lots_note_len",
@@ -9918,14 +9816,6 @@
         "refuso"
       ]
     },
-    "public.alias_proposal_decision": {
-      "name": "alias_proposal_decision",
-      "schema": "public",
-      "values": [
-        "dismissed",
-        "restored"
-      ]
-    },
     "public.alias_source": {
       "name": "alias_source",
       "schema": "public",
@@ -10140,6 +10030,14 @@
         "archived"
       ]
     },
+    "public.lot_expiry_source": {
+      "name": "lot_expiry_source",
+      "schema": "public",
+      "values": [
+        "user",
+        "suggested"
+      ]
+    },
     "public.lot_quantity_state": {
       "name": "lot_quantity_state",
       "schema": "public",
@@ -10148,6 +10046,15 @@
         "present_unknown",
         "absent",
         "check_expiry"
+      ]
+    },
+    "public.lot_storage": {
+      "name": "lot_storage",
+      "schema": "public",
+      "values": [
+        "fridge",
+        "freezer",
+        "pantry"
       ]
     },
     "public.match_method": {

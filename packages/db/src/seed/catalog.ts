@@ -13,6 +13,7 @@ import {
   Occasion,
   RecipeInput,
   ScalingStrategy,
+  ShelfLife,
   Unit,
 } from "@boh/contracts";
 import { parseIngredientsText, parseStepsText, parseYield } from "@boh/domain";
@@ -59,6 +60,8 @@ const IngredientSeed = z.array(
       allergens: z.array(Allergen).optional(),
       /** Generic products often made with these ("may contain"). */
       mayContain: z.array(Allergen).default([]),
+      /** Suggested shelf life (alimenti.md §7.4, frigo.md §6.2): conservative days per place and state. */
+      shelfLife: ShelfLife.optional(),
     })
     .strict(),
 );
@@ -183,6 +186,7 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
         mayContain: item.mayContain,
         pluralName: item.plural ?? null,
         varieties: item.varieties ?? null,
+        shelfLife: item.shelfLife ?? null,
       })
       .onConflictDoUpdate({
         target: s.ingredients.key,
@@ -197,6 +201,7 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
           mayContain: item.mayContain,
           pluralName: item.plural ?? null,
           varieties: item.varieties ?? null,
+          shelfLife: item.shelfLife ?? null,
           updatedAt: sql`now()`,
         },
         // The seed writes the public catalogue only: a private ingredient is never touched, and

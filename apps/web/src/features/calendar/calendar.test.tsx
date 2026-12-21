@@ -31,7 +31,7 @@ const meal = (id: string, over: Partial<Meal> = {}): Meal => ({
   position: 0,
   kind: "recipe",
   title: "Carbonara",
-  recipe: { id: RECIPE, available: true, unavailable: null, slug: "carbonara", yieldInServings: true },
+  recipe: { id: RECIPE, available: true, unavailable: null, slug: "carbonara", yieldInServings: true, imageUrl: null, imageAlt: null, categories: [] },
   servings: 2,
   followTable: false,
   note: null,
@@ -64,7 +64,7 @@ function daysFor(url: string, meals: Meal[]): CalendarDays {
   };
 }
 
-function renderCalendar(meals: Meal[] = [], handlers: Record<string, Parameters<typeof stubApi>[0][string]> = {}, kind: "account" | "guest" = "account") {
+function renderCalendar(meals: Meal[] = [], handlers: Record<string, Parameters<typeof stubApi>[0][string]> = {}, kind: "account" | "guest" = "account", path = "/calendario") {
   let current = meals;
   const fetchMock = stubApi({
     "GET /meta": () => json(meta),
@@ -74,7 +74,7 @@ function renderCalendar(meals: Meal[] = [], handlers: Record<string, Parameters<
     "GET /recipes": () => json({ items: [{ id: RECIPE, slug: "carbonara", title: "Carbonara", isOwn: false }], nextCursor: null }),
     ...handlers,
   });
-  const utils = renderRoutes(routes, "/calendario");
+  const utils = renderRoutes(routes, path);
   return { ...utils, fetchMock, setMeals: (m: Meal[]) => (current = m) };
 }
 
@@ -297,5 +297,77 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes(`from=${addDays(monday, 7)}`))).toBe(true));
     await user.click(screen.getByRole("button", { name: "Torna a questa settimana" }));
     await waitFor(() => expect(router.state.location.search).toBe(""));
+  });
+});
+
+
+describe("vista Giorno", { timeout: 20_000 }, () => {
+  it("opens from a weekday link, asks only that date and preserves browser history", async () => {
+    const user = userEvent.setup();
+    const { router, fetchMock } = renderCalendar([meal("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")]);
+    const strip = await screen.findByRole("navigation", { name: "Giorni della settimana" }, LAZY);
+    await user.click(within(strip).getAllByRole("link")[0]!);
+    expect(await screen.findByRole("article", { name: "Carbonara" })).toBeInTheDocument();
+    expect(router.state.location.search).toContain(`data=${monday}`);
+    expect(router.state.location.search).toContain("vista=giorno");
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith(`from=${monday}&to=${monday}`))).toBe(true));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salva" })).toBeDisabled();
+    expect(screen.queryByRole("heading", { name: "A tavola" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Giorno dopo" }));
+    await waitFor(() => expect(router.state.location.search).toContain(`data=${addDays(monday, 1)}`));
+    await router.navigate(-1);
+    await waitFor(() => expect(router.state.location.search).toContain(`data=${monday}`));
+    await user.click(screen.getByRole("button", { name: "Settimana" }));
+    expect(router.state.location.search).not.toContain("vista");
+    expect(router.state.location.search).toContain(`settimana=${monday}`);
+  });
+
+  it("on desktop opens from the header of the grid, with no second row of days", async () => {
+    screenWidth(true);
+    const user = userEvent.setup();
+    const { router } = renderCalendar();
+    const grid = await screen.findByRole("table", { name: "Pasti della settimana" }, LAZY);
+    expect(screen.queryByRole("navigation", { name: "Giorni della settimana" })).toBeNull();
+    const days = within(grid).getAllByRole("link", { name: /^Apri / });
+    expect(days).toHaveLength(7);
+    await user.click(days[1]!);
+    await waitFor(() => expect(router.state.location.search).toContain(`data=${addDays(monday, 1)}`));
+    expect(router.state.location.search).toContain("vista=giorno");
+  });
+
+  it("uses only this day's optional slots and opens the remaining empty slots", async () => {
+    const user = userEvent.setup();
+    renderCalendar([meal("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", { slot: "dessert" }), meal("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", { date: addDays(monday, 1), slot: "breakfast" })], {}, "account", `/calendario?vista=giorno&data=${monday}`);
+    await screen.findByRole("article", { name: "Carbonara" }, LAZY);
+    expect(screen.getByRole("region", { name: "Dolce" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Colazione" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aggiungi pranzo" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Altri posti" }));
+    expect(screen.getByRole("region", { name: "Colazione" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Merenda" })).toBeInTheDocument();
+  });
+
+  it.each(["2026-02-30", "bad", "0001-01-01", "10000-01-01"])("falls back to the week for invalid date %s", async (date) => {
+    const { router } = renderCalendar([], {}, "account", `/calendario?vista=giorno&data=${date}`);
+    await screen.findByRole("navigation", { name: "Giorni della settimana" }, LAZY);
+    await waitFor(() => expect(router.state.location.search).not.toContain("vista"));
+    expect(screen.getByRole("button", { name: "Settimana" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("loads a permitted source URL directly, hides unavailable images, and leaves free meals compact", async () => {
+    const recipe = { ...meal("x").recipe!, imageUrl: "https://example.test/recipe.jpg", imageAlt: "Pasta", categories: ["primi" as const] };
+    renderCalendar([
+      meal("a", { recipe }),
+      meal("b", { title: "Non condivisa", position: 1, recipe: { ...recipe, available: false, unavailable: "not_shared" } }),
+      meal("c", { title: "pizza fuori", kind: "free", recipe: null, servings: null, position: 2 }),
+    ], {}, "account", `/calendario?vista=giorno&data=${monday}`);
+    const photo = await screen.findByRole("img", { name: "Pasta" }, LAZY);
+    expect(photo).toHaveAttribute("src", recipe.imageUrl);
+    expect(photo).toHaveAttribute("loading", "lazy");
+    expect(photo).toHaveAttribute("referrerpolicy", "no-referrer");
+    expect(screen.getAllByRole("img")).toHaveLength(1);
+    expect(within(screen.getByRole("article", { name: "Non condivisa" })).queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "pizza fuori" }).querySelector("svg")).toBeNull();
   });
 });

@@ -171,7 +171,7 @@ export const cookingRoutes = new Hono<AppEnv>()
         const nameOf = new Map([...names].map(([id, i]) => [id, i.canonicalName]));
         let notSubtracted: StoredConsumption["notSubtracted"] = [];
         if (adjustments.length) {
-          const applied = await applyInventoryEvent(tx, session.principalId, pantryId, { operationId: `cook:${body.operationId}`, type: "consumption", adjustments });
+          const applied = await applyInventoryEvent(tx, session.principalId, pantryId, { operationId: `cook:${body.operationId}`, type: "consumption", adjustments }, nowOf(c));
           eventId = applied.eventId;
           notSubtracted = applied.notSubtracted;
         }

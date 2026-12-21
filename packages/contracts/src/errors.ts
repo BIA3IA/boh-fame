@@ -74,6 +74,8 @@ export const ErrorCode = z.enum([
   "ALIAS_EXISTS",
   /** 409: the caller already proposed a private ingredient with the same name. */
   "INGREDIENT_EXISTS",
+  /** 409: the meal is still to be decided (`undecided`) and cannot be changed in this way. */
+  "MEAL_UNDECIDED",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

@@ -6,6 +6,7 @@ import {
   HouseRecipeShare,
   IsoDate,
   Meal,
+  MealComment,
   MealCopy,
   MealCreate,
   MealGuestCreate,
@@ -75,7 +76,7 @@ describe("calendar contracts (calendario.md A.5)", () => {
       position: 0,
       kind: "recipe",
       title: "Panettone farcito",
-      recipe: { id: ID, available: false, unavailable: "not_shared", slug: null, yieldInServings: true },
+      recipe: { id: ID, available: false, unavailable: "not_shared", slug: null, yieldInServings: true, imageUrl: null, imageAlt: null, categories: [] },
       servings: 2,
       followTable: false,
       note: null,
@@ -110,5 +111,54 @@ describe("calendar contracts (calendario.md A.5)", () => {
     // «Segui chi è a tavola» and a number by hand are two different things.
     expect(MealUpdate.safeParse({ expectedVersion: 0, servings: 3, followTable: true }).success).toBe(false);
     expect(MealUpdate.safeParse({ expectedVersion: 0, servings: 3, followTable: false }).success).toBe(true);
+  });
+
+  it("reads undecided meals and future system comments, while refusing undecided creation (step 4a0)", () => {
+    expect(MealCreate.safeParse({ kind: "undecided", date: "2026-12-26", slot: "dinner" }).success).toBe(false);
+    const undecided = {
+      id: ID,
+      calendarId: ID,
+      date: "2026-12-26",
+      slot: "dinner",
+      position: 0,
+      kind: "undecided",
+      title: "Da decidere",
+      recipe: null,
+      servings: 2,
+      followTable: true,
+      note: null,
+      createdBy: { name: "Bianca", inHouse: true },
+      table: null,
+      warning: null,
+      readOnly: false,
+      houseId: ID,
+      houseName: "Casa Milano",
+      comments: { count: 0, unread: 0, open: true },
+      version: 0,
+      createdAt: "2026-12-20T10:00:00.000Z",
+      updatedAt: "2026-12-20T10:00:00.000Z",
+    };
+    expect(Meal.parse(undecided)).toEqual(undecided);
+    for (const kind of ["vote_opened", "meal_undecided", "option_added", "decided", "vote_unresolved", "decision_undone", "system"] as const) {
+      expect(
+        MealComment.safeParse({
+          id: ID,
+          mealId: ID,
+          kind,
+          author: { name: "Bianca", inHouse: true },
+          body: null,
+          moved: null,
+          previousTitle: null,
+          removed: null,
+          edited: false,
+          createdAt: "2026-12-20T10:00:00.000Z",
+          unread: false,
+          canEdit: false,
+          canDelete: false,
+          canRemove: false,
+          version: 0,
+        }).success,
+      ).toBe(true);
+    }
   });
 });

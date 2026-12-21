@@ -3023,9 +3023,42 @@ l'impaginazione migliorata dove è ancora debole».
 - Il segnaposto della ricerca nel catalogo è «Cerca: carbonara, ceci…»: quello lungo si tagliava
   a 390 px.
 
+## Nuova ricetta a righe (21/12/2026, issue #32)
 
+Richiesta della proprietaria: ingredienti come righe di una tabella, passaggi come righe numerate e
+non testo libero, tempi da scrivere o calcolati. Vale per ogni pagina del modulo ricetta (nuova,
+modifica, controllo di un'importazione). Colonna unica, «Privata» e tag a sezioni c'erano già. I
+dettagli sono **decisi su delega della proprietaria, 21/12/2026, si può cambiare**:
 
-
+- **Una riga ha un campo solo**, non una casella per la quantità, una per l'unità e una per il nome:
+  si scrive «200 g di spaghetti» come su un foglio e accanto si vede come l'abbiamo letto. Così si
+  aggiunge in fretta, si incolla un elenco intero e il testo originale resta com'è. La tabella
+  «Come l'abbiamo letto» che stava sotto è diventata la colonna «Letto come»; sul telefono sta
+  sotto il campo della sua riga.
+- **Tastiera.** Invio apre la riga dopo (a metà riga la divide) e non invia il modulo; più righe
+  incollate diventano più righe, senza pallini (anche attaccati al testo) e, nei passaggi, senza i
+  numeri copiati, anche quelli rimasti soli su una riga; Backspace a
+  inizio riga la unisce a quella sopra; le frecce passano da una riga all'altra e Alt con le frecce
+  la sposta. Le righe vuote non si salvano.
+- **Spostare ed eliminare** con tre pulsanti per riga, niente trascinamento (sul telefono litiga con
+  lo scorrimento). Il fuoco resta sulla riga spostata; dopo un'eliminazione va al campo della riga
+  vicina (sul telefono a un suo pulsante, per non aprire la tastiera), mai su un altro cestino, e un secondo tocco entro mezzo secondo non conta. «Ripristina la riga
+  eliminata» dice quale riga torna e la rimette accanto alla vicina di prima, nella sua sezione, anche
+  se nel frattempo le altre si sono spostate. Togliere una riga vuota non tocca il ripristino.
+- **Errori del server sulla loro riga**: «ingredients.3…» segna la riga giusta, contando come il server
+  (senza sezioni e righe vuote), finché quella riga non cambia.
+- **Le sezioni** restano una riga che finisce con i due punti, e «oppure» un inizio di riga: sono le
+  stesse regole di prima, quindi le ricette salvate si riaprono uguali. Una sezione non ha numero.
+- **Tempi.** Cottura e riposo si leggono dalle attese scritte nei passaggi (`minutesFromSteps`, le
+  stesse dei timer) e si propongono con un pulsante: entrano nel campo solo con un tocco, perché due
+  attese possono sovrapporsi, e portano «dai passaggi» finché valgono quanto dicono i passaggi; se i
+  passaggi cambiano, l'etichetta sparisce e si propone il tempo nuovo. Decide la parola che segna
+  l'attesa: se non dice la fase («attendete 5 minuti», «a fuoco spento») non si propone niente. La preparazione non si
+  indovina: si scrive. Il totale calcolato ora si vede («Totale calcolato: 55 min») e se manca una
+  fase il modulo dice quale, invece di lasciare il totale vuoto in silenzio. Sconosciuto resta `null`.
+- **Limite.** Una volta salvata, solo il totale ricorda di essere calcolato (`totalIsDerived`). Una
+  cottura presa dai passaggi con un tocco si salva come un tempo confermato da te: distinguerla anche
+  dopo chiederebbe colonne nuove, e abbiamo preferito nessuna migrazione.
 
 ## Frigo, passo 1 (19/12/2026, issue #41 e #33)
 
@@ -4113,6 +4146,69 @@ sotto soglia) e la lista nuova le propone. Niente ritmo, simulazione o «sta fin
   righe a mano), e si aggiungono a mano. Le cose da tenere sempre restano e ricompaiono con questa
   release.
 
+## Frigo, passo 4: luogo, «aperto il» e date proposte (21/12/2026, issue #41 e #33)
+
+Il quarto passo del §10 di `docs/algoritmi/frigo.md` (§6, A.1, A.3, A.6, A.7): luogo di
+conservazione (`Frigo`, `Freezer`, `Dispensa`), data di apertura («L'ho aperto»), proposte di
+scadenza dal catalogo da confermare con «Va bene», «Ancora buono» sui lotti scaduti e «In scadenza»
+nell'outlook della dispensa. Le scelte aperte sono **decise su delega della proprietaria,
+21/12/2026, si possono cambiare**:
+
+- **Migrazione `0027_pantry-storage-expiry` di sole aggiunte.** Aggiunge gli enum `lot_storage`
+  (`fridge`, `freezer`, `pantry`) e `lot_expiry_source` (`user`, `suggested`) e le quattro colonne
+  facoltative su `pantry_lots`: `storage`, `opened_on`, `expiry_source`, `package_quantity` (con
+  solo il check `package_quantity > 0`). **Nessun vincolo** lega `expires_on` ed `expiry_source`
+  (A.1, A.7): se il deploy torna alla release precedente, quella continua a scrivere `expires_on`
+  senza `expiry_source`, e una data con `expiry_source` vuoto si legge come `user`.
+- **Struttura JSONB di `ingredients.shelf_life`.** La colonna `shelf_life` (`0015_catalog-columns`)
+  usa lo schema Zod condiviso `ShelfLife`: `{ defaultStorage?, fridge?, freezer?, pantry? }`, dove
+  ogni luogo ha `{ closed?: { min, max? }, open?: { min, max? } }` in giorni interi positivi. Il
+  seed (`packages/db/seed-data/ingredients.json`, `packages/db/src/seed/catalog.ts`) popola durate
+  prudenti per 31 alimenti comuni (latte, panna da cucina e fresca, burro, uova, formaggi, carni,
+  ortaggi, passata, pasta, riso, farina, olio, pane, piselli). Per gli altri alimenti senza durata
+  in catalogo la proposta di scadenza resta `null` (il luogo di default si ricava dal reparto, o
+  `null` per «altro»).
+- **Regole di `suggestExpiry` (A.3).** Usa sempre il minimo (`min`) per luogo e stato; `add` non
+  sovrascrive mai una data scritta dall'utente (`user` o `null`); `open` propone la più vicina tra
+  la data attuale e `oggi + open.min` nel luogo scelto; `to_freezer` sostituisce con `oggi +
+  freezer.closed.min`; `from_freezer` sostituisce con `oggi + fridge.open.min`; senza durata per
+  quel luogo e stato risponde `null`. Una data proposta e mai confermata non si salva mai.
+- **Rotte esplicite per «L'ho aperto» e «Ancora buono».** `POST /pantries/:id/lots/:lotId/open`
+  imposta `opened_on = oggi` (Europe/Rome) e accetta `storage` ed eventuale `expiresOn` confermata;
+  su un lotto chiuso con più confezioni (`quantity > package_quantity` nella stessa unità), scala
+  una confezione dal lotto chiuso e crea nella stessa transazione un nuovo lotto aperto da una
+  confezione, senza scrivere eventi di quantità (il totale dell'alimento non cambia, A.2).
+  `POST /pantries/:id/lots/:lotId/still-good` aggiorna un lotto scaduto con una nuova data scritta
+  dall'utente (`expirySource: "user"`, da oggi in poi) e registra un evento `correction` in
+  `inventory_events` con `beforeExpiresOn` e `afterExpiresOn`, così la data vecchia resta nella
+  storia (§6.3). Anche un `PATCH` che estende la data di un lotto già scaduto registra lo stesso
+  evento.
+- **«In scadenza» nell'outlook (`GET /pantries/:id/outlook`).** Aggiunge `expiring` (lotti non
+  assenti con data confermata scaduta `< 0` giorni o in scadenza `0–3` giorni in `Europe/Rome`,
+  ordinati per scadenza crescente), popolato anche quando la dispensa non ha cose «da tenere
+  sempre». `useSoonSignal(lots, today)` in `packages/domain/src/pantry/expiry.ts` è pronta per il
+  collegamento con i consigli (passo 7).
+- **Se il deploy torna indietro** (A.7): la release precedente ignora le quattro colonne nuove di
+  `pantry_lots` e continua a leggere/scrivere `expires_on` senza `expiry_source`; al ritorno di
+  questa release ogni data scritta senza origine si legge come `user`.
+
+## Review frigo, passo 4 (21/12/2026)
+
+- Decisione su delega della proprietaria: ogni data persistita è confermata, anche con
+  `expirySource: suggested`; la proposta non confermata non entra nel database. Anteprima e
+  consumo saltano tutte le date passate con `isLotExpired`, usando il giorno in Europe/Rome
+  dall'orologio iniettato. Oggi resta utilizzabile; ciò che manca torna in `notSubtracted`.
+  «Ancora buono» riabilita il lotto, «Buttato» continua ad agire anche sugli scaduti.
+- Dopo consumo o scarto la confezione conserva la sua dimensione fisica quando il lotto cambia
+  unità (1 l diventa 1000 ml). Una quantità senza unità resta sconosciuta.
+- L'aggiunta manuale aggiorna anche «In scadenza»; cambiare luogo dopo aver accettato una
+  proposta durante l'apertura la cancella e chiede una nuova conferma. In «Correggi» torna invece
+  la data che il lotto aveva.
+- Un acquisto non si somma mai a un lotto già aperto: diventa un lotto chiuso a sé, altrimenti la
+  confezione nuova risulterebbe aperta.
+- Se una correzione passa a un'unità non confrontabile (da grammi a pezzi), la confezione ereditata
+  diventa sconosciuta invece di far fallire il salvataggio.
+
 ## Le stanze passano dal motore (20/12/2026, issue #39)
 
 Quinto e ultimo cambio di comportamento del passo 4 di [algoritmi/consigli.md](algoritmi/consigli.md)
@@ -4557,13 +4653,42 @@ e una release di compatibilità4a0 prima di scrivere pasti nuovi. Le opzioni rit
 aperto restano subito consultabili; l’export dopo l’uscita non legge il contesto attuale della casa.
 Il codice viene dopo il progetto e il passo4 dei commenti, nei passi4a0,4a,4b,4c descritti nel documento.
 
+## Calendario, passo 4a0: compatibilità per i pasti da decidere (21/12/2026, issue #29)
+
+Release di preparazione prima del passo 4a (`docs/algoritmi/calendario-proposte.md` §14, §A.1, §A.9):
+**nessuna migrazione database**, nessuna lettura di tabelle o colonne future e creazione di pasti
+`undecided` ancora disabilitata (`422` su `POST /calendars/:id/meals`). Serve a rendere sicuro il
+ritorno automatico da 4a (limite minimo di ritorno annotato in `docs/deploy.md`).
+
+- **Contratti** (`packages/contracts/src/calendar.ts`, `errors.ts`): `MealKind` in lettura ammette
+  `"undecided"` (mai in `MealCreate` né in `MealUpdate`); `MealCommentKind` accetta i sei nuovi tipi
+  di sistema del passo 4a (`vote_opened`, `meal_undecided`, `option_added`, `decided`,
+  `vote_unresolved`, `decision_undone`) più un ripiego neutro `"system"` per eventuali tipi futuri
+  sconosciuti; `ErrorCode` aggiunge `"MEAL_UNDECIDED"`.
+- **API** (`apps/api/src/routes/calendars.ts`, `meal-comments.ts`): i pasti `undecided` si leggono in
+  sola lettura con titolo «Da decidere», `recipe: null` e senza avvisi allergie; ogni mutazione sul
+  pasto (`PATCH`, `copy`, `swap` quando `first` o `second` è `undecided`, `DELETE`, `restore`,
+  `PUT …/table/:memberId`, `POST`/`DELETE …/guests`) risponde `409 MEAL_UNDECIDED` senza toccare la
+  riga né le sue opzioni. Le operazioni su pasti normali nello stesso posto continuano a funzionare
+  senza danneggiare il pasto `undecided`. Lettura commenti, segna-letti, conteggi non letti ed export
+  (`/me/export`) gestiscono senza errori sia i pasti `undecided` sia le future righe di sistema.
+- **Pagine** (`apps/web/src/features/calendar/`): nella settimana e nel pannello un pasto `undecided`
+  compare in sola lettura («Da decidere» in corsivo, senza bottoni di modifica, spostamento, scambio,
+  copia, eliminazione o gestione della tavola, e disabilitato come destinazione di uno scambio); le
+  future righe di sistema nei commenti mostrano il testo neutro «Aggiornamento del pasto.».
+- **Verifica**: `apps/api/test/rollback-4a0.test.ts` prova l'app 4a0 via HTTP contro un database
+  isolato su cui vengono applicate le DDL sintetiche del futuro passo 4a (`meal_kind`,
+  `meal_comment_kind`, colonne extra su `meals`, `meal_option_rounds` e `meal_options` con
+  `ON DELETE CASCADE`).
+
 ## Vista giornaliera e presenze (21/12/2026, issue #29)
 
 Richiesta della proprietaria dopo il feedback sulla pagina del calendario: i pulsanti di presenza
 non si capivano («ci sono», «non ci sono» sembravano frasi, non comandi) e immaginava una vista
 giornaliera con una bella foto per ciascun pasto e un filo di commenti sotto ogni pasto. Il progetto
 prima del codice è in [`algoritmi/calendario-giornaliero.md`](algoritmi/calendario-giornaliero.md).
-Il Passo A (presenze) è attuato; vista Giorno e commenti personali non sono ancora attivi. Le
+I Passi A (presenze) e B (vista Giorno) sono attuati; i commenti personali e il filo nelle schede
+restano ai passi C e D. Le
 scelte sono **deciso su delega della proprietaria, 21/12/2026, si può cambiare**:
 
 - **Le presenze mostrano lo stato come stato e l'azione come azione**: lo stato resta una frase
@@ -4634,3 +4759,20 @@ si può cambiare**:
   secondarie (l'unica azione arancione resta «Cucina») e, per una propria ricetta privata scelta per
   una casa, propone «Condividi con <Casa> e metti in calendario». Le bozze proprie si mettono solo
   in «Mie»; una ricetta privata condivisa da un altro membro solo nelle case con cui è condivisa.
+
+
+### Vista Giorno, passo B
+
+Scelte **deciso su delega della proprietaria, 21/12/2026, si può cambiare**:
+
+- La scheda riusa `MealPanel` espanso, senza overlay né lettura automatica dei commenti. Il comando
+  «Vedi» degli avvisi apre ancora il pannello della settimana per leggere i commenti esistenti;
+  il filo nelle schede arriva al passo D, senza anticipare i commenti personali del C.
+- Il selettore «Giorno» apre oggi se è nella settimana mostrata, altrimenti il lunedì mostrato.
+  I link dei sette giorni sono disponibili anche su desktop. Tornare a Settimana conserva la
+  settimana del giorno aperto; ogni cambio è una voce di cronologia e non azzera lo scroll.
+- L'intervallo tecnico delle date è 0100-01-04–9999-12-26: conserva settimane intere nel formato
+  ISO a quattro cifre supportato dal dominio. Date invalide o esterne tornano alla settimana;
+  la finestra di scrittura resta quella del server, senza limitare la lettura allo scrivibile.
+- Per questo passo build, e2e e screenshot telefono/desktop chiaro/scuro sono differiti a Drago
+  Bianco su istruzione della proprietaria; la PR resta in MERGE-HOLD fino a tale verifica.

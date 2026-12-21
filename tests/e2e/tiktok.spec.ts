@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./account.ts";
+import { rowWith } from "./recipe-form.ts";
 
 // A TikTok share link, resolved and read through the public oEmbed answer
 // served by tests/e2e/fixture-server.mjs (IMPORT_TEST_UPSTREAM). No video,
@@ -26,7 +27,7 @@ test("TikTok link → draft from the caption → public recipe crediting the vid
   // The caption is open from the start: a tap on its title would close it.
   await expect(page.getByText(/Montate tutto con le fruste/).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Copia negli ingredienti" })).toBeVisible();
-  await expect(page.getByLabel("Ingredienti, uno per riga")).toHaveValue(/200 ml di panna fresca/);
+  await expect(rowWith(page, "Ingredienti", "200 ml di panna fresca")).toBeVisible();
   await expect(page.locator("video, iframe")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Salva nel catalogo" }).click();

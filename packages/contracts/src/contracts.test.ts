@@ -1,5 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { ApiError, DecimalString, IngredientLineInput, InventoryEventCreate, ListPurchasesCreate, ManualPriceCreate, Money, PantryCreate, PantryOutlook, Quote, RecipeInput, RecipeListQuery, ShoppingItem, ShoppingListCreate, StaplePut } from "./index.ts";
+import {
+  ApiError,
+  DecimalString,
+  ExpirySuggestionsRequest,
+  IngredientLineInput,
+  InventoryEventCreate,
+  ListPurchasesCreate,
+  ManualPriceCreate,
+  Money,
+  PantryCreate,
+  PantryLotCreate,
+  PantryLotOpen,
+  PantryLotStillGood,
+  PantryOutlook,
+  Quote,
+  RecipeInput,
+  RecipeListQuery,
+  ShelfLife,
+  ShoppingItem,
+  ShoppingListCreate,
+  StaplePut,
+} from "./index.ts";
 
 describe("wire formats (spec §19.1, §20.1)", () => {
   it("accepts only plain non-negative decimal strings for quantities", () => {
@@ -171,9 +192,37 @@ describe("«Da tenere sempre» and «Da ricomprare» (frigo.md §5.1, §5.5, §8
       pantryId: id(1),
       staples: [{ ingredient: { id: id(2), name: "olio", dimension: "volume" }, threshold: null, recorded: null, version: 0, updatedAt: ts }],
       restock: [{ ingredient: { id: id(2), name: "olio" }, reason: "finished", recorded: null, threshold: null, suggested: null, lastEvent: null, inList: null }],
+      expiring: [
+        {
+          lotId: id(3),
+          ingredient: { id: id(2), name: "olio" },
+          quantityState: "known",
+          quantity: { value: "500", unit: "ml" },
+          storage: "pantry",
+          openedOn: null,
+          expiresOn: "2026-12-22",
+          expirySource: "suggested",
+          status: "expiring",
+          daysLeft: 1,
+        },
+      ],
     };
     expect(PantryOutlook.parse(outlook)).toEqual(outlook);
     expect(PantryOutlook.safeParse({ ...outlook, restock: [{ ...outlook.restock[0], reason: "estimate" }] }).success).toBe(false);
+  });
+
+  it("storage, shelf life, open, still-good and expiry suggestions contracts", () => {
+    expect(ShelfLife.parse({ defaultStorage: "fridge", fridge: { closed: { min: 5, max: 7 }, open: { min: 2, max: 3 } } })).toBeTruthy();
+    expect(ShelfLife.safeParse({ fridge: { closed: { min: 7, max: 5 } } }).success).toBe(false);
+    expect(PantryLotCreate.parse({ ingredientId: id(1), quantityState: "known", quantity: { value: "2", unit: "l" }, storage: "fridge", packageQuantity: { value: "1", unit: "l" } })).toMatchObject({
+      storage: "fridge",
+      packageQuantity: { value: "1", unit: "l" },
+    });
+    expect(PantryLotCreate.safeParse({ ingredientId: id(1), quantityState: "known", quantity: { value: "2", unit: "l" }, packageQuantity: { value: "0", unit: "l" } }).success).toBe(false);
+    expect(PantryLotOpen.parse({ expectedVersion: 0, expiresOn: "2026-12-23", expirySource: "suggested" })).toBeTruthy();
+    expect(PantryLotStillGood.parse({ expectedVersion: 1, expiresOn: "2026-12-25" })).toBeTruthy();
+    expect(ExpirySuggestionsRequest.parse({ items: [{ ingredientId: id(1), action: "add", storage: "fridge" }] })).toBeTruthy();
+    expect(ExpirySuggestionsRequest.safeParse({ items: [] }).success).toBe(false);
   });
 
   it("a new list proposes them unless told not to; a purchase says it came from them", () => {

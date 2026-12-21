@@ -415,3 +415,54 @@ describe("settings (§3.2)", () => {
     expect((await a.req("PATCH", `/calendars/${cal.id}`, { expectedVersion: 1, pinnedSlots: ["lunch"] })).status).toBe(422);
   });
 });
+
+
+describe("day-view recipe images", () => {
+  it("keeps source photos subject to rights and readability, and includes categories", async () => {
+    const a = await ctx.account();
+    const cal = await calendarOf(a);
+    const recipeId = await publicRecipeId();
+    const [recipe] = await ctx.db.select().from(s.recipes).where(eq(s.recipes.id, recipeId));
+    const [source] = await ctx.db.select().from(s.recipeSources).where(eq(s.recipeSources.id, recipe!.sourceId));
+    const [version] = await ctx.db.select().from(s.recipeVersions).where(eq(s.recipeVersions.id, recipe!.currentVersionId!));
+    const path = `/calendars/${cal.id}/days?from=${day(0)}&to=${day(0)}`;
+    await a.req("POST", `/calendars/${cal.id}/meals`, { kind: "recipe", date: day(0), slot: "lunch", recipeId });
+    const photo = "https://example.test/permitted-recipe.jpg";
+    try {
+      await ctx.db.update(s.recipeVersions).set({ imageUrl: photo, imageAlt: "Pasta di prova" }).where(eq(s.recipeVersions.id, version!.id));
+      await ctx.db.update(s.recipeSources).set({ permissions: { ...(source!.permissions as object), publishImagesAllowed: true } }).where(eq(s.recipeSources.id, source!.id));
+      const permitted = await a.req("GET", path);
+      expect(permitted.status).toBe(200);
+      expect(mealsOf(permitted.json)[0]!.recipe).toMatchObject({ imageUrl: photo, imageAlt: "Pasta di prova" });
+      const etag = permitted.headers.get("etag")!;
+      expect((await a.req("GET", path, undefined, { "if-none-match": etag })).status).toBe(304);
+      await ctx.db.update(s.recipeSources).set({ permissions: { ...(source!.permissions as object), publishImagesAllowed: false } }).where(eq(s.recipeSources.id, source!.id));
+      const forbidden = await a.req("GET", path, undefined, { "if-none-match": etag });
+      expect(forbidden.status).toBe(200);
+      expect(mealsOf(forbidden.json)[0]!.recipe).toMatchObject({ imageUrl: null, imageAlt: null });
+      await ctx.db.update(s.recipes).set({ status: "archived" }).where(eq(s.recipes.id, recipeId));
+      expect(mealsOf((await a.req("GET", path)).json)[0]!.recipe).toMatchObject({ available: false, imageUrl: null, imageAlt: null, categories: [] });
+    } finally {
+      await ctx.db.update(s.recipes).set({ status: recipe!.status }).where(eq(s.recipes.id, recipeId));
+      await ctx.db.update(s.recipeSources).set({ permissions: source!.permissions }).where(eq(s.recipeSources.id, source!.id));
+      await ctx.db.update(s.recipeVersions).set({ imageUrl: version!.imageUrl, imageAlt: version!.imageAlt }).where(eq(s.recipeVersions.id, version!.id));
+    }
+  });
+
+  it("shows one's own photo even when the source disallows publishing images", async () => {
+    const a = await ctx.account();
+    const cal = await calendarOf(a);
+    const own = (await a.req("POST", "/recipes", { ...ownRecipe("Pasta fotografata"), categories: ["primi"] })).json;
+    await ctx.db.update(s.recipeVersions).set({ imageUrl: "https://example.test/own.jpg", imageAlt: null }).where(eq(s.recipeVersions.recipeId, own.id));
+    const [recipe] = await ctx.db.select().from(s.recipes).where(eq(s.recipes.id, own.id));
+    const [source] = await ctx.db.select().from(s.recipeSources).where(eq(s.recipeSources.id, recipe!.sourceId));
+    try {
+      await ctx.db.update(s.recipeSources).set({ permissions: { ...(source!.permissions as object), publishImagesAllowed: false } }).where(eq(s.recipeSources.id, source!.id));
+      const added = await a.req("POST", `/calendars/${cal.id}/meals`, { kind: "recipe", date: day(0), slot: "dinner", recipeId: own.id });
+      expect(added.status).toBe(201);
+      expect(added.json.recipe).toMatchObject({ imageUrl: "https://example.test/own.jpg", imageAlt: null, categories: ["primi"] });
+    } finally {
+      await ctx.db.update(s.recipeSources).set({ permissions: source!.permissions }).where(eq(s.recipeSources.id, source!.id));
+    }
+  });
+});

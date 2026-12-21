@@ -804,10 +804,16 @@ export const recipeBookmarks = pgTable(
 // ---------------------------------------------------------------------------
 
 export const lotQuantityState = pgEnum("lot_quantity_state", ["known", "present_unknown", "absent", "check_expiry"]);
+/** Where a lot is kept (docs/algoritmi/frigo.md §6.1, A.1). */
+export const lotStorage = pgEnum("lot_storage", ["fridge", "freezer", "pantry"]);
+/** Who set `expires_on` (frigo.md §6.1, A.1): a person, or a confirmed catalogue suggestion. */
+export const lotExpirySource = pgEnum("lot_expiry_source", ["user", "suggested"]);
 
 /**
  * Pantry lot. "Sufficient" is never stored here as an infinite quantity: it is
  * a confirmation of a quote requirement (spec §19.2).
+ * No check binds `expires_on` and `expiry_source` (frigo.md A.1, A.7): the previous
+ * release writes `expires_on` without `expiry_source`, and a null source reads as `user`.
  */
 export const pantryLots = pgTable(
   "pantry_lots",
@@ -823,7 +829,12 @@ export const pantryLots = pgTable(
     quantityState: lotQuantityState("quantity_state").notNull(),
     quantity: qty("quantity"),
     unit: unit("unit"),
+    storage: lotStorage("storage"),
+    openedOn: date("opened_on"),
     expiresOn: date("expires_on"),
+    expirySource: lotExpirySource("expiry_source"),
+    /** One package, in the lot's unit, for «L'ho aperto» on multipacks (frigo.md §6.2, A.1). */
+    packageQuantity: qty("package_quantity"),
     note: text("note"),
     version: version(),
     createdAt: createdAt(),
@@ -836,6 +847,7 @@ export const pantryLots = pgTable(
       "pantry_lots_known_qty",
       sql`(${t.quantityState} = 'known') = (${t.quantity} is not null and ${t.unit} is not null)`,
     ),
+    check("pantry_lots_pkg_qty_pos", sql`${t.packageQuantity} is null or ${t.packageQuantity} > 0`),
     check("pantry_lots_note_len", sql`${t.note} is null or char_length(${t.note}) <= 200`),
   ],
 );

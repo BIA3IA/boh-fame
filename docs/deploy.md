@@ -27,6 +27,11 @@ Il sito vero gira su Drago Nero, la macchina Oracle di Bianca, definita in `BIA3
   `DEPLOY_USER` (`bohfame`).
 - Una migrazione che la versione precedente non sa gestire rende inutile il ritorno indietro automatico: in quel
   caso si corregge in avanti con un nuovo commit.
+- **Limite minimo di ritorno per il calendario, passo 4a («Pasto da decidere»)**: almeno la release del passo
+  **4a0** (compatibilità di ritorno: legge `undecided` in sola lettura, rifiuta con `409 MEAL_UNDECIDED` le
+  mutazioni che non sanno preservare le opzioni, e legge senza errori le nuove righe di sistema nei commenti;
+  `docs/algoritmi/calendario-proposte.md` §A.1, §A.9). Il passo 4a non va distribuito prima che 4a0 sia in
+  produzione.
 - **La voce dei video TikTok** (sotto, «La voce dei video») è spenta. Per accenderla, alla macchina servono il
   servizio `transcriber` nel suo compose (la stessa immagine `boh-fame:<commit>`, comando `transcriber`, una rete
   interna con `app`), il segreto `TRANSCRIBER_TOKEN` per tutti e due e, in nginx, un limite di 100 MB **solo** su

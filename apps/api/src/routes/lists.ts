@@ -364,7 +364,7 @@ export const listRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, ListPurchasesCreate);
     const { db, config } = c.get("deps");
-    const outcome = await db.transaction((tx) => addPurchases(tx, session.principalId, id, body));
+    const outcome = await db.transaction((tx) => addPurchases(tx, session.principalId, id, body, nowOf(c)));
     const list = await loadList(db, config, session.principalId, id);
     if (!list) throw notFound();
     const out: ListPurchasesResult = { ...outcome, list };
