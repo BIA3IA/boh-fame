@@ -4,6 +4,7 @@ import {
   CalendarDaysQuery,
   CalendarPatch,
   CalendarSettings,
+  CalendarSuggestionsRequest,
   MealCopy,
   MealCreate,
   MealGuestCreate,
@@ -21,6 +22,7 @@ import { and, asc, between, eq, inArray, isNull, or, sql, type SQL } from "drizz
 import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { commentCountSql, commentUnreadSql, noteMealChange } from "../calendar/comments.ts";
+import { calendarSuggestions } from "../calendar/suggestions.ts";
 import { loadTables, syncTableServings } from "../calendar/table.ts";
 import { activeHouseIds } from "../houses/access.ts";
 import { AppError, notFound, zodFieldErrors } from "../http/errors.ts";
@@ -392,7 +394,12 @@ export const calendarRoutes = new Hono<AppEnv>()
       if (calendar.version !== body.expectedVersion) {
         throw new AppError(409, "VERSION_CONFLICT", "Le impostazioni del calendario sono appena cambiate. Ricarica e riprova.", { currentVersion: calendar.version, retryable: true });
       }
-      const settings = { ...readSettings(calendar.settings), pinnedSlots: body.pinnedSlots };
+      const current = readSettings(calendar.settings);
+      const settings = {
+        ...current,
+        ...(body.pinnedSlots !== undefined ? { pinnedSlots: body.pinnedSlots } : {}),
+        ...(body.weekdayMaxMinutes !== undefined ? { weekdayMaxMinutes: body.weekdayMaxMinutes } : {}),
+      };
       const [updated] = await tx
         .update(s.calendars)
         .set({ settings, version: sql`${s.calendars.version} + 1`, updatedAt: sql`now()` })
@@ -420,6 +427,27 @@ export const calendarRoutes = new Hono<AppEnv>()
     c.header("Cache-Control", "private, no-cache");
     if (c.req.header("if-none-match") === etag) return c.body(null, 304);
     return c.body(body, 200, { "content-type": "application/json; charset=utf-8" });
+  })
+  /** «Proposte per questo posto» (calendario.md §4.1, §4.2, A.3): three recipes from the engine. */
+  .post("/calendars/:id/suggestions", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, CalendarSuggestionsRequest);
+    const { db } = c.get("deps");
+    const calendar = await requireCalendar(db, session.principalId, id);
+    const res = await calendarSuggestions(db, {
+      calendar,
+      settings: readSettings(calendar.settings),
+      principalId: session.principalId,
+      date: body.date,
+      slot: body.slot,
+      draw: body.draw,
+      mealId: body.mealId,
+      now: nowOf(c),
+      atMyHouseTables: atMyHouseTables(session.principalId),
+    });
+    c.header("Cache-Control", "private, no-store");
+    return c.json(res);
   })
   .post("/calendars/:id/meals", async (c) => {
     const session = requireAccount(c);
