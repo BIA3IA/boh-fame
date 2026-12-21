@@ -277,7 +277,7 @@ function toMeal(r: MealSelectRow, viewing: string | null, today: string): Meal {
     // Gone accounts leave no name (condivisione.md decision 8); who left keeps theirs, marked.
     createdBy: r.houseId ? { name: m.createdByPrincipalId ? r.authorName : null, inHouse: m.createdByPrincipalId !== null && r.authorState === "active" } : null,
     // Comments only exist on house meals (§7.1), in their calendar and in «Mie».
-    comments: r.houseId ? { count: r.commentCount, unread: r.commentUnread, open: commentsOpenOn(m.date, today) } : null,
+    comments: { count: r.commentCount, unread: r.houseId ? r.commentUnread : 0, open: commentsOpenOn(m.date, today) },
     table: null,
     warning: null,
     readOnly: viewing !== null && m.calendarId !== viewing,

@@ -272,9 +272,8 @@ export const Meal = z.object({
   /** Who put it, in a house calendar (condivisione.md §6.1); null in the personal one. */
   createdBy: MemberRef.nullable(),
   /**
-   * House meals only (§7.1): how many comments (live, not taken away), how many are new for the
-   * reader (§7.6) and whether one can still write (until 7 days after the day). null in the
-   * personal calendar, which has no comments.
+   * Comments live on both personal and house meals. Personal unread is always zero.
+   * Nullable for compatibility with clients from before step C.
    */
   comments: z.object({ count: z.int().nonnegative(), unread: z.int().nonnegative(), open: z.boolean() }).nullable(),
   /** «A tavola», for a house meal (in its calendar and in «Mie»); null for a personal one. */
@@ -373,12 +372,15 @@ export type MealCommentsRead = z.infer<typeof MealCommentsRead>;
 
 const Place = z.object({ date: IsoDate, slot: MealSlot });
 
+export const MealCommentAuthor = z.object({ name: z.string().nullable(), me: z.boolean(), inHouse: z.boolean().nullable() });
+export type MealCommentAuthor = z.infer<typeof MealCommentAuthor>;
+
 export const MealComment = z.object({
   id: Id,
   mealId: Id,
   kind: MealCommentKind,
   /** Who wrote it (`text`) or who moved or changed the meal (the lines of the system). */
-  author: MemberRef.nullable(),
+  author: MealCommentAuthor.nullable(),
   /** null for the lines of the system and for a comment taken away (§7.3). */
   body: z.string().nullable(),
   /** `moved`: from where to where, and whether everyone is back at the table (§4.4). */

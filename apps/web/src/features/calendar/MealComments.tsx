@@ -48,8 +48,8 @@ export function MealComments({ meal, today, onChanged }: { meal: Meal; today: st
   });
   const unreadKey = unreadIds.join(",");
   useEffect(() => {
-    if (!unreadKey || !lastId) return;
-    setFresh((prev) => new Set([...prev, ...unreadKey.split(",")]));
+    if ((!unreadKey && meal.houseId) || !lastId) return;
+    setFresh((prev) => new Set([...prev, ...unreadKey.split(",").filter(Boolean)]));
     // Only a new set of unread comments marks again.
     markRead.mutate(lastId);
   }, [unreadKey, lastId]);
@@ -98,7 +98,7 @@ export function MealComments({ meal, today, onChanged }: { meal: Meal; today: st
           </button>
         </p>
       ) : shown.length === 0 ? (
-        <p className={f.hint}>Ancora nessun commento. Per dire «compro io il pesce» o «torno tardi», scrivilo qui: lo leggono solo le persone in casa.</p>
+        <p className={f.hint}>{meal.houseId ? "Ancora nessun commento. Per dire «compro io il pesce» o «torno tardi», scrivilo qui: lo leggono solo le persone in casa." : "Ancora nessun commento. Scrivi un appunto su questo pasto: lo leggi solo tu."}</p>
       ) : (
         <ol className={styles.commentList} aria-label="Commenti">
           {shown.map(({ comment, deleted }, index) =>
@@ -185,7 +185,7 @@ function CommentRow({
       </li>
     );
   }
-  const name = c.author ? authorLabel(c.author) : "una persona che non è più in casa";
+  const name = c.author?.inHouse === null ? "Tu" : c.author ? authorLabel({ ...c.author, inHouse: c.author.inHouse ?? false }) : "una persona che non è più in casa";
   if (c.removed) {
     return (
       <li className={styles.comment}>

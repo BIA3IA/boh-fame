@@ -3,7 +3,7 @@ import { schema as s, type Database, type Tx } from "@boh/db";
 import { commentsOpenOn, isUnread, zonedDate } from "@boh/domain";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { myMember } from "../calendar/comments.ts";
 import { houseAccess } from "../houses/access.ts";
@@ -12,13 +12,11 @@ import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
-import { requireAccount } from "../security/session.ts";
 import { calendarVisible, lockMeal, nowOf, type CalendarRow } from "./calendars.ts";
 
 /**
- * Comments on the meals of a house calendar (docs/algoritmi/calendario.md §7, A.3): the active
- * members read and write them; on a personal meal they don't exist (404), like everything of a
- * house for whoever is not in it. Only who wrote a comment edits or deletes it; who manages the
+ * Comments on personal and house meals: the owner or active house members read and write.
+ * Everyone else receives 404. Only who wrote a comment edits or deletes it; who manages the
  * house takes away the others', leaving «Commento tolto da…». No comment text is ever logged:
  * the request log has the path only, and errors carry no input.
  */
@@ -27,6 +25,13 @@ type Db = Database | Tx;
 type MealRow = typeof s.meals.$inferSelect;
 type CommentRow = typeof s.mealComments.$inferSelect;
 type MemberRow = typeof s.houseMembers.$inferSelect;
+
+function requireCommentAccount(c: Context<AppEnv>) {
+  const session = c.get("session");
+  if (session?.kind !== "account") throw notFound();
+  return session;
+}
+const owns = (comment: CommentRow, me: MemberRow | null, principalId: string) => me ? comment.authorMemberId === me.id : comment.authorPrincipalId === principalId;
 
 const closed = () => new AppError(422, "COMMENTS_CLOSED", `Non si commenta più: il pasto è di più di ${CALENDAR_LIMITS.commentDaysAfter} giorni fa.`);
 const full = () => new AppError(409, "COMMENTS_FULL", `Questo pasto ha già ${CALENDAR_LIMITS.commentsPerMeal} commenti.`);
@@ -37,30 +42,29 @@ const Payload = z.union([
   z.object({ previousTitle: z.string() }),
 ]);
 
-/** A live meal of a house calendar the reader is in, and their membership; anything else is 404. */
-async function houseMeal(db: Db, principalId: string, mealId: string): Promise<{ meal: MealRow; houseId: string; me: MemberRow }> {
+/** A live meal owned by the reader or in their house, with membership when applicable. */
+async function visibleMeal(db: Db, principalId: string, mealId: string): Promise<{ meal: MealRow; houseId: string | null; me: MemberRow | null }> {
   const [row] = await db
     .select({ meal: s.meals, houseId: s.calendars.houseId })
     .from(s.meals)
     .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
     .where(and(eq(s.meals.id, mealId), isNull(s.meals.deletedAt), calendarVisible(principalId)));
-  if (!row?.houseId) throw notFound();
-  const me = await myMember(db, row.houseId, principalId);
-  if (!me) throw notFound();
+  if (!row) throw notFound();
+  const me = row.houseId ? await myMember(db, row.houseId, principalId) : null;
+  if (row.houseId && !me) throw notFound();
   return { meal: row.meal, houseId: row.houseId, me };
 }
 
 /** The same, for a write: the calendar is locked first, as for every write on a calendar (A.4). */
-async function lockHouseMeal(tx: Tx, principalId: string, mealId: string): Promise<{ meal: MealRow; calendar: CalendarRow; houseId: string; me: MemberRow }> {
+async function lockVisibleMeal(tx: Tx, principalId: string, mealId: string): Promise<{ meal: MealRow; calendar: CalendarRow; houseId: string | null; me: MemberRow | null }> {
   const { meal, calendar } = await lockMeal(tx, principalId, mealId);
-  if (!calendar.houseId) throw notFound();
-  const me = await myMember(tx, calendar.houseId, principalId);
-  if (!me) throw notFound();
+  const me = calendar.houseId ? await myMember(tx, calendar.houseId, principalId) : null;
+  if (calendar.houseId && !me) throw notFound();
   return { meal, calendar, houseId: calendar.houseId, me };
 }
 
 /**
- * A comment of a live house meal the reader can see, with its meal; the calendar locked. A comment
+ * A comment of a live visible meal the reader can see, with its meal; the calendar locked. A comment
  * deleted by who wrote it exists only for them (for «Annulla»): for the others it is gone.
  */
 async function lockComment(tx: Tx, principalId: string, commentId: string) {
@@ -71,9 +75,9 @@ async function lockComment(tx: Tx, principalId: string, commentId: string) {
     .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
     .where(and(eq(s.mealComments.id, commentId), calendarVisible(principalId)));
   if (!found) throw notFound();
-  const ctx = await lockHouseMeal(tx, principalId, found.mealId);
+  const ctx = await lockVisibleMeal(tx, principalId, found.mealId);
   const [comment] = await tx.select().from(s.mealComments).where(and(eq(s.mealComments.id, commentId), eq(s.mealComments.mealId, ctx.meal.id))).for("update");
-  if (!comment || (comment.deletedAt && comment.authorMemberId !== ctx.me.id)) throw notFound();
+  if (!comment || (comment.deletedAt && !owns(comment, ctx.me, principalId))) throw notFound();
   return { ...ctx, comment };
 }
 
@@ -91,7 +95,7 @@ const actor = alias(s.houseMembers, "actor");
 const remover = alias(s.houseMembers, "remover");
 
 /** The comments of a meal as the reader sees them, oldest first. `onlyId`: just that one (even deleted, for its author). */
-async function readComments(db: Db, principalId: string, meal: MealRow, houseId: string, me: MemberRow, today: string, onlyId: string | null = null): Promise<MealCommentList> {
+async function readComments(db: Db, principalId: string, meal: MealRow, houseId: string | null, me: MemberRow | null, today: string, onlyId: string | null = null): Promise<MealCommentList> {
   const rows = await db
     .select({
       comment: s.mealComments,
@@ -111,28 +115,28 @@ async function readComments(db: Db, principalId: string, meal: MealRow, houseId:
   const [read] = await db
     .select({ seenAt: s.mealCommentReads.seenAt })
     .from(s.mealCommentReads)
-    .where(and(eq(s.mealCommentReads.mealId, meal.id), eq(s.mealCommentReads.houseMemberId, me.id)));
-  const manages = (await houseAccess(db, houseId, principalId)).role === "admin";
+    .where(and(eq(s.mealCommentReads.mealId, meal.id), me ? eq(s.mealCommentReads.houseMemberId, me.id) : eq(s.mealCommentReads.principalId, principalId)));
+  const manages = houseId ? (await houseAccess(db, houseId, principalId)).role === "admin" : false;
   const open = commentsOpenOn(meal.date, today);
-  const reader = { memberId: me.id, joinedAt: me.joinedAt, seenAt: read?.seenAt ?? null };
+  const reader = me ? { memberId: me.id, joinedAt: me.joinedAt, seenAt: read?.seenAt ?? null } : null;
   const ref = (name: string | null, state: string | null) => ({ name, inHouse: state === "active" });
   const items = rows.map(({ comment: c, ...r }): MealComment => {
     const payload = Payload.safeParse(c.payload);
-    const mine = c.authorMemberId === me.id;
+    const mine = owns(c, me, principalId);
     const live = c.kind === "text" && !c.removedAt && !c.deletedAt;
     return {
       id: c.id,
       mealId: c.mealId,
       kind: c.kind,
       // A line of the system whose actor deleted the account keeps no name (condivisione.md decision 8).
-      author: c.kind === "text" ? ref(r.authorName, r.authorState) : c.actorMemberId ? ref(r.actorName, r.actorState) : { name: null, inHouse: false },
+      author: !me ? { name: "Tu", me: true, inHouse: null } : { ...(c.kind === "text" ? ref(r.authorName, r.authorState) : ref(r.actorName, r.actorState)), me: (c.authorMemberId ?? c.actorMemberId) === me.id },
       body: c.removedAt ? null : c.body,
       moved: c.kind === "moved" && payload.success && "from" in payload.data ? (payload.data as { from: { date: string; slot: MealSlot }; to: { date: string; slot: MealSlot }; tableReset: boolean }) : null,
       previousTitle: c.kind === "recipe_changed" && payload.success && "previousTitle" in payload.data ? payload.data.previousTitle : null,
       removed: c.removedAt ? { by: c.removedByMemberId ? ref(r.removerName, r.removerState) : null } : null,
       edited: c.editedAt !== null,
       createdAt: c.createdAt.toISOString(),
-      unread: isUnread({ byMemberId: c.authorMemberId ?? c.actorMemberId, createdAt: c.createdAt, live: !c.removedAt && !c.deletedAt }, reader, meal.date, today),
+      unread: reader ? isUnread({ byMemberId: c.authorMemberId ?? c.actorMemberId, createdAt: c.createdAt, live: !c.removedAt && !c.deletedAt }, reader, meal.date, today) : false,
       canEdit: live && mine && open,
       canDelete: live && mine,
       canRemove: live && !mine && manages,
@@ -148,30 +152,30 @@ async function readComments(db: Db, principalId: string, meal: MealRow, houseId:
   };
 }
 
-async function oneComment(db: Db, principalId: string, meal: MealRow, houseId: string, me: MemberRow, today: string, id: string): Promise<MealComment> {
+async function oneComment(db: Db, principalId: string, meal: MealRow, houseId: string | null, me: MemberRow | null, today: string, id: string): Promise<MealComment> {
   const [comment] = (await readComments(db, principalId, meal, houseId, me, today, id)).items;
   if (!comment) throw notFound();
   return comment;
 }
 
 export const mealCommentRoutes = new Hono<AppEnv>()
-  /** The comments of a house meal, oldest first. Reading doesn't mark them read: PUT …/read does. */
+  /** The comments of a visible meal, oldest first. Reading doesn't mark them read: PUT …/read does. */
   .get("/meals/:id/comments", async (c) => {
-    const session = requireAccount(c);
+    const session = requireCommentAccount(c);
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
-    const { meal, houseId, me } = await houseMeal(db, session.principalId, id);
+    const { meal, houseId, me } = await visibleMeal(db, session.principalId, id);
     c.header("Cache-Control", "private, no-store");
     return c.json(await readComments(db, session.principalId, meal, houseId, me, zonedDate(nowOf(c))));
   })
   .post("/meals/:id/comments", async (c) => {
-    const session = requireAccount(c);
+    const session = requireCommentAccount(c);
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, MealCommentCreate);
     const { db } = c.get("deps");
     const today = zonedDate(nowOf(c));
     const result = await db.transaction(async (tx) => {
-      const ctx = await lockHouseMeal(tx, session.principalId, id);
+      const ctx = await lockVisibleMeal(tx, session.principalId, id);
       // The calendar lock serializes the key lookup, comment and response record together.
       // Access is checked even when an old response can be replayed.
       return withIdempotency(c, session.principalId, `meals.comments.create:${id}`, body, async () => {
@@ -181,7 +185,7 @@ export const mealCommentRoutes = new Hono<AppEnv>()
         if ((await countForLimit(tx, ctx.meal.id)) >= CALENDAR_LIMITS.commentsPerMeal) throw full();
         const [row] = await tx
           .insert(s.mealComments)
-          .values({ mealId: ctx.meal.id, kind: "text", authorMemberId: ctx.me.id, body: body.body, createdAt: sql`clock_timestamp()` })
+          .values({ mealId: ctx.meal.id, kind: "text", authorMemberId: ctx.me?.id ?? null, authorPrincipalId: ctx.me ? null : session.principalId, body: body.body, createdAt: sql`clock_timestamp()` })
           .returning({ id: s.mealComments.id });
         return { status: 201 as const, body: await oneComment(tx, session.principalId, ctx.meal, ctx.houseId, ctx.me, today, row!.id) };
       }, tx);
@@ -190,12 +194,12 @@ export const mealCommentRoutes = new Hono<AppEnv>()
   })
   /** Marks the comments read for me only (§7.6): nobody sees «letto da». Doesn't touch the meal's version. */
   .put("/meals/:id/comments/read", async (c) => {
-    const session = requireAccount(c);
+    const session = requireCommentAccount(c);
     const id = uuidParam(c, "id");
     const hasBody = (c.req.header("content-length") ?? "0") !== "0" || (c.req.header("content-type") ?? "").startsWith("application/json");
     const body = hasBody ? await jsonBody(c, MealCommentsRead) : {};
     const { db } = c.get("deps");
-    const { meal, me } = await houseMeal(db, session.principalId, id);
+    const { meal, me } = await visibleMeal(db, session.principalId, id);
     let upTo = sql`now()`;
     if (body.lastCommentId) {
       const [last] = await db
@@ -206,14 +210,15 @@ export const mealCommentRoutes = new Hono<AppEnv>()
       // Read in the database: created_at has microseconds a JavaScript Date would drop.
       upTo = sql`(select created_at from ${s.mealComments} where id = ${last.id})`;
     }
+    const readerColumn = me ? sql`house_member_id` : sql`principal_id`;
     await db.execute(sql`
-      insert into ${s.mealCommentReads} (meal_id, house_member_id, seen_at) values (${meal.id}, ${me.id}, ${upTo})
-      on conflict (meal_id, house_member_id) do update set seen_at = greatest(${s.mealCommentReads.seenAt}, excluded.seen_at)`);
+      insert into ${s.mealCommentReads} (meal_id, ${readerColumn}, seen_at) values (${meal.id}, ${me?.id ?? session.principalId}, ${upTo})
+      on conflict (meal_id, ${readerColumn}) do update set seen_at = greatest(${s.mealCommentReads.seenAt}, excluded.seen_at)`);
     return c.json({ ok: true });
   })
   /** Only who wrote it, while the meal can be commented (§7.3). The comment says «modificato». */
   .patch("/meal-comments/:id", async (c) => {
-    const session = requireAccount(c);
+    const session = requireCommentAccount(c);
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, MealCommentUpdate);
     const { db } = c.get("deps");
@@ -221,7 +226,7 @@ export const mealCommentRoutes = new Hono<AppEnv>()
     const ctx = await db.transaction(async (tx) => {
       const found = await lockComment(tx, session.principalId, id);
       const { comment } = found;
-      if (comment.kind !== "text" || comment.authorMemberId !== found.me.id) throw notYours();
+      if (comment.kind !== "text" || !owns(comment, found.me, session.principalId)) throw notYours();
       if (comment.deletedAt) throw notFound();
       if (comment.removedAt) throw new AppError(403, "FORBIDDEN", "Questo commento l'ha tolto chi gestisce la casa.");
       if (comment.version !== body.expectedVersion) {
@@ -243,17 +248,18 @@ export const mealCommentRoutes = new Hono<AppEnv>()
    * who manages the house, «Commento tolto da Bianca» stays; a member gets 403 (§7.3, A.6).
    */
   .delete("/meal-comments/:id", async (c) => {
-    const session = requireAccount(c);
+    const session = requireCommentAccount(c);
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
     const now = nowOf(c);
     await db.transaction(async (tx) => {
       const { comment, me, houseId } = await lockComment(tx, session.principalId, id);
       if (comment.kind !== "text") throw new AppError(403, "FORBIDDEN", "Le righe che dicono cosa è cambiato nel pasto non si tolgono.");
-      if (comment.authorMemberId === me.id) {
+      if (owns(comment, me, session.principalId)) {
         if (!comment.deletedAt) await tx.update(s.mealComments).set({ deletedAt: now, version: sql`${s.mealComments.version} + 1` }).where(eq(s.mealComments.id, id));
         return;
       }
+      if (!houseId || !me) throw notFound();
       const access = await houseAccess(tx, houseId, session.principalId);
       if (access.role !== "admin") throw new AppError(403, "FORBIDDEN", "Solo chi gestisce la casa toglie i commenti degli altri.");
       if (!comment.removedAt) {
@@ -264,7 +270,7 @@ export const mealCommentRoutes = new Hono<AppEnv>()
   })
   /** «Annulla» after deleting one's own comment, while its row is still there (24 hours). */
   .post("/meal-comments/:id/restore", async (c) => {
-    const session = requireAccount(c);
+    const session = requireCommentAccount(c);
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
     const now = nowOf(c);
@@ -287,7 +293,7 @@ export const mealCommentRoutes = new Hono<AppEnv>()
  * One's own comments for «Scarica i tuoi dati» (calendario.md §7.5): with the day, the place and the
  * meal's title. Deleted ones are not there; taken-away ones say so, with their text while it lasts.
  */
-export async function exportComments(db: Db, houseId: string, memberId: string, includeMeal: boolean) {
+export async function exportComments(db: Db, houseId: string | null, memberId: string, includeMeal: boolean) {
   const rows = await db
     .select({
       date: s.meals.date,
@@ -301,7 +307,7 @@ export async function exportComments(db: Db, houseId: string, memberId: string, 
     .from(s.mealComments)
     .innerJoin(s.meals, eq(s.meals.id, s.mealComments.mealId))
     .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
-    .where(and(eq(s.calendars.houseId, houseId), eq(s.mealComments.authorMemberId, memberId), isNull(s.mealComments.deletedAt), isNull(s.meals.deletedAt)))
+    .where(and(houseId ? eq(s.calendars.houseId, houseId) : eq(s.calendars.ownerPrincipalId, memberId), houseId ? eq(s.mealComments.authorMemberId, memberId) : eq(s.mealComments.authorPrincipalId, memberId), isNull(s.mealComments.deletedAt), isNull(s.meals.deletedAt)))
     .orderBy(asc(s.meals.date), asc(s.mealComments.createdAt));
   return rows.map((r) => ({ date: includeMeal ? r.date : null, slot: includeMeal ? r.slot : null, mealTitle: includeMeal ? r.mealTitle : null, body: r.body, createdAt: r.createdAt.toISOString(), edited: r.editedAt !== null, removed: r.removedAt !== null }));
 }

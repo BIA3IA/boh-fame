@@ -4476,3 +4476,22 @@ scelte sono **deciso su delega della proprietaria, 21/12/2026, si può cambiare*
   (`RecipeArt` come segnaposto quando la foto non c'è o la ricetta non è più leggibile). Nessuna
   foto generata presentata come vera, nessuna copia nuova in locale e nessuna nuova fonte in
   `docs/sources.md`.
+
+
+### Commenti personali, passo C (21/12/2026)
+
+Richiesta della proprietaria: «Anche personali». I commenti dei pasti personali sono appunti
+privati del principal proprietario, firmati «Tu», senza email, moderazione o non letti.
+Gli stessi limiti e le stesse rotte della casa valgono anche qui; le righe del sistema personali
+non azzerano una tavola inesistente. L'export li include in `mealComments` al livello principale.
+Gli accessi senza account alle rotte commenti rispondono 404 per non distinguere risorse personali.
+
+Gli indici unici di lettura sono **non parziali**: i NULL distinti permettono entrambi i tipi di
+lettore e la vecchia `ON CONFLICT (meal_id, house_member_id)` continua a funzionare anche dopo
+rollback dell'app senza rollback schema. Le vecchie rotte rifiutano i pasti personali prima di
+leggere i commenti; la vecchia pulizia, basata su deleted_at/removed_at, continua a cancellarli.
+Il vecchio export, filtrato per autore membro e casa, omette gli appunti personali durante un
+rollback senza divulgarli; tornano esportabili con questa release. La cancellazione dell'account
+li rimuove anche con la vecchia release grazie alle FK CASCADE.
+
+*Deciso su delega della proprietaria, 21/12/2026, si può cambiare.*
