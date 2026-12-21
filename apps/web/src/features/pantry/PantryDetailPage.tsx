@@ -135,6 +135,7 @@ function AddLotForm({ pantry, formRef }: { pantry: PantryDetail; formRef: RefObj
       }),
     onSuccess: (data) => {
       qc.setQueryData(queryKeys.pantry(pantry.id), data);
+      void qc.invalidateQueries({ queryKey: queryKeys.pantryOutlook(pantry.id) });
       void qc.invalidateQueries({ queryKey: queryKeys.quotes });
       intentKey.current = newIdempotencyKey();
       setIngredient(null);
@@ -324,7 +325,7 @@ function LotRow({ pantryId, lot, staple = false, onEvent, onRemoved }: { pantryI
           : null
       : null;
   const moveSuggestion = useQuery({
-    queryKey: ["pantry", pantryId, "expiry-suggestion", moveAction, lot.id, storage],
+    queryKey: ["pantry", pantryId, "expiry-suggestion", moveAction, lot.id, lot.version, storage],
     enabled: Boolean(moveAction),
     queryFn: () =>
       api<ExpirySuggestionsResponse>(`/pantries/${pantryId}/expiry-suggestions`, {
@@ -441,7 +442,18 @@ function LotRow({ pantryId, lot, staple = false, onEvent, onRemoved }: { pantryI
           {gone ? <p className={f.hint}>Ce n'è ancora? Scrivi quanto ne hai e salva: torna in dispensa.</p> : null}
           <ModeToggle mode={mode} setMode={setMode} name={radioName} />
           {mode === "known" ? <QuantityFields amount={amount} setAmount={setAmount} unit={unit} setUnit={setUnit} invalid={!value} /> : null}
-          <StorageToggle value={storage} onChange={setStorage} disabled={save.isPending} />
+          <StorageToggle
+            value={storage}
+            onChange={(next) => {
+              setStorage(next);
+              // A date accepted here was proposed for the other place: back to the lot's own.
+              if (expirySource === "suggested" && expiresOn !== (lot.expiresOn ?? "")) {
+                setExpiresOn(lot.expiresOn ?? "");
+                setExpirySource(lot.expirySource);
+              }
+            }}
+            disabled={save.isPending}
+          />
           <div className={styles.expiryFieldWrap}>
             <DateField
               label="Scadenza"

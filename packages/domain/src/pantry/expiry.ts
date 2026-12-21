@@ -131,3 +131,8 @@ export function useSoonSignal(lots: readonly UseSoonLot[], today: string): Map<s
   }
   return out;
 }
+
+/** A persisted date has been confirmed, including suggested dates accepted by the user. */
+export function isLotExpired(lot: { expiresOn: string | null }, today: string): boolean {
+  return lot.expiresOn !== null && lot.expiresOn < today;
+}

@@ -10,7 +10,7 @@ import { Client, createTestContext } from "./harness.ts";
  * and rollback compatibility (expires_on with null expiry_source reads as "user").
  */
 
-const FIXED_NOW = new Date("2026-12-21T11:00:00Z"); // 2026-12-21 in Europe/Rome
+const FIXED_NOW = new Date("2026-12-20T23:30:00Z"); // 2026-12-21 in Europe/Rome
 
 let ctx: Awaited<ReturnType<typeof createTestContext>>;
 beforeAll(async () => {
@@ -92,6 +92,27 @@ describe("POST /pantries/:id/expiry-suggestions (frigo.md §6.2, A.3)", () => {
 });
 
 describe("storage, «L'ho aperto», «Ancora buono» and rollback compatibility", () => {
+  it.each(["discarded", "consumption"] as const)("keeps package size across unit changes after %s, then splits the right amount", async (type) => {
+    const a = await ctx.account();
+    const p = await createPantry(a);
+    const latte = await ingredientId(a, "latte intero");
+    const created = (await a.req("POST", `/pantries/${p.id}/lots`, {
+      ingredientId: latte, quantityState: "known", quantity: { value: "2", unit: "l" },
+      packageQuantity: { value: "1", unit: "l" },
+    })).json as PantryDetail;
+    const lot = created.lots[0]!;
+    const result = await a.req("POST", `/pantries/${p.id}/inventory-events`, {
+      operationId: crypto.randomUUID(), type,
+      adjustments: [{ ingredientId: latte, lotId: lot.id, quantity: { value: "100", unit: "ml" } }],
+    });
+    expect(result.status).toBe(201);
+    const current = (await a.req("GET", `/pantries/${p.id}`)).json as PantryDetail;
+    expect(current.lots[0]).toMatchObject({ quantity: { value: "1900", unit: "ml" }, packageQuantity: { value: "1000", unit: "ml" } });
+    const opened = await a.req("POST", `/pantries/${p.id}/lots/${lot.id}/open`, { expectedVersion: current.lots[0]!.version });
+    expect(opened.status).toBe(200);
+    expect((opened.json as PantryDetail).lots.find((l) => l.openedOn !== null)?.quantity).toEqual({ value: "1000", unit: "ml" });
+  });
+
   it("stores storage/expirySource/packageQuantity and reads legacy null expiry_source as user", async () => {
     const a = await ctx.account();
     const p = await createPantry(a);
@@ -264,5 +285,86 @@ describe("GET /pantries/:id/outlook expiring (frigo.md §6.3, A.6)", () => {
       { ingredient: { name: "latte intero" }, expiresOn: "2026-12-21", status: "expiring", daysLeft: 0, expirySource: "suggested" },
       { ingredient: { name: "burro" }, expiresOn: "2026-12-24", status: "expiring", daysLeft: 3, quantity: null },
     ]);
+  });
+});
+
+
+describe("consumption skips expired lots using the Rome day", () => {
+  it.each(["user", "suggested"] as const)("keeps expired %s dates untouched, consumes today's lot, and replays once", async (expirySource) => {
+    const a = await ctx.account();
+    const p = await createPantry(a);
+    const latte = await ingredientId(a, "latte intero");
+    const added = (await a.req("POST", `/pantries/${p.id}/lots`, {
+      ingredientId: latte, quantityState: "known", quantity: { value: "1", unit: "l" },
+      expiresOn: "2026-12-20", expirySource,
+    })).json as PantryDetail;
+    const expired = added.lots[0]!;
+    await a.req("POST", `/pantries/${p.id}/lots`, {
+      ingredientId: latte, quantityState: "known", quantity: { value: "500", unit: "ml" }, expiresOn: "2026-12-21",
+    });
+    const body = { operationId: crypto.randomUUID(), type: "consumption", adjustments: [{ ingredientId: latte, quantity: { value: "700", unit: "ml" } }] };
+    const first = await a.req("POST", `/pantries/${p.id}/inventory-events`, body);
+    expect(first.status).toBe(201);
+    expect(first.json.notSubtracted).toEqual([{ ingredientId: latte, quantity: { value: "200", unit: "ml" } }]);
+    expect((first.json.pantry as PantryDetail).lots.find((l) => l.id === expired.id)).toEqual(expired);
+    expect((first.json.pantry as PantryDetail).lots.find((l) => l.id !== expired.id)?.quantityState).toBe("absent");
+    const replay = await a.req("POST", `/pantries/${p.id}/inventory-events`, body);
+    expect(replay.status).toBe(200);
+    expect(replay.json.replayed).toBe(true);
+    expect(replay.json.notSubtracted).toEqual(first.json.notSubtracted);
+  });
+
+  it("returns the whole uncovered amount for only expired lots, then consumes after «Ancora buono»", async () => {
+    const a = await ctx.account();
+    const p = await createPantry(a);
+    const latte = await ingredientId(a, "latte intero");
+    const added = (await a.req("POST", `/pantries/${p.id}/lots`, {
+      ingredientId: latte, quantityState: "known", quantity: { value: "1", unit: "l" }, expiresOn: "2026-12-20",
+    })).json as PantryDetail;
+    const expired = added.lots[0]!;
+    const consume = () => a.req("POST", `/pantries/${p.id}/inventory-events`, {
+      operationId: crypto.randomUUID(), type: "consumption", adjustments: [{ ingredientId: latte, quantity: { value: "100", unit: "ml" } }],
+    });
+    const skipped = await consume();
+    expect(skipped.json.notSubtracted).toEqual([{ ingredientId: latte, quantity: { value: "100", unit: "ml" } }]);
+    expect((skipped.json.pantry as PantryDetail).lots[0]).toEqual(expired);
+    expect((await a.req("POST", `/pantries/${p.id}/lots/${expired.id}/still-good`, { expectedVersion: expired.version, expiresOn: "2026-12-21" })).status).toBe(200);
+    const consumed = await consume();
+    expect(consumed.json.notSubtracted).toEqual([]);
+    expect((consumed.json.pantry as PantryDetail).lots[0]?.quantity).toEqual({ value: "900", unit: "ml" });
+  });
+});
+
+describe("packages and opened lots (frigo.md §6.2, A.2)", () => {
+  it("forgets an inherited package when a correction moves to an incomparable unit", async () => {
+    const a = await ctx.account();
+    const p = await createPantry(a);
+    const latte = await ingredientId(a, "latte intero");
+    const lot = ((await a.req("POST", `/pantries/${p.id}/lots`, {
+      ingredientId: latte, quantityState: "known", quantity: { value: "2", unit: "l" }, packageQuantity: { value: "1", unit: "l" },
+    })).json as PantryDetail).lots[0]!;
+    const body = { expectedVersion: lot.version, quantityState: "known", quantity: { value: "2", unit: "piece" }, expiresOn: null, note: null };
+    const patched = await a.req("PATCH", `/pantries/${p.id}/lots/${lot.id}`, body);
+    expect(patched.status, JSON.stringify(patched.json)).toBe(200);
+    expect((patched.json as PantryDetail).lots[0]).toMatchObject({ quantity: { value: "2", unit: "piece" }, packageQuantity: null });
+    // A package that is sent and cannot be compared is still an error.
+    const sent = await a.req("PATCH", `/pantries/${p.id}/lots/${lot.id}`, { ...body, expectedVersion: lot.version + 1, packageQuantity: { value: "1", unit: "l" } });
+    expect(sent.status).toBe(422);
+  });
+
+  it.each([{ value: "1", unit: "l" }, null])("never adds a purchase to an opened lot (%j)", async (quantity) => {
+    const a = await ctx.account();
+    const p = await createPantry(a);
+    const latte = await ingredientId(a, "latte intero");
+    const lot = ((await a.req("POST", `/pantries/${p.id}/lots`, {
+      ingredientId: latte, quantityState: quantity ? "known" : "present_unknown", quantity,
+    })).json as PantryDetail).lots[0]!;
+    const opened = (await a.req("POST", `/pantries/${p.id}/lots/${lot.id}/open`, { expectedVersion: lot.version })).json as PantryDetail;
+    const buy = await a.req("POST", `/pantries/${p.id}/inventory-events`, { operationId: crypto.randomUUID(), type: "purchase", adjustments: [{ ingredientId: latte, quantity }] });
+    expect(buy.status, JSON.stringify(buy.json)).toBe(201);
+    const lots = (buy.json.pantry as PantryDetail).lots;
+    expect(lots).toHaveLength(2);
+    expect(lots.find((l) => l.id === lot.id)).toEqual(opened.lots[0]);
+    expect(lots.find((l) => l.id !== lot.id)).toMatchObject({ openedOn: null, quantity });
   });
 });

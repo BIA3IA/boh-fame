@@ -22,7 +22,7 @@ import {
   type Quantity,
 } from "@boh/contracts";
 import { effectiveIngredients, ingredientOrMergedInto, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
-import { D, defaultStorageFor, fromBase, suggestExpiry, toBase, toDecimalString, zonedDate } from "@boh/domain";
+import { D, defaultStorageFor, fromBase, isLotExpired, suggestExpiry, toBase, toDecimalString, zonedDate } from "@boh/domain";
 import { and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
@@ -75,7 +75,7 @@ function toLot(l: LotRow, ingredientName: string, today: string, lastEvent: LotL
     // A date written without a source (e.g. by the previous release) reads as "user" (frigo.md A.1).
     expirySource: l.expiresOn !== null ? (l.expirySource ?? "user") : null,
     packageQuantity: l.packageQuantity !== null && l.unit ? { value: dec(l.packageQuantity), unit: l.unit } : null,
-    expired: l.expiresOn !== null && l.expiresOn < today,
+    expired: isLotExpired(l, today),
     note: l.note,
     lastEvent,
     version: l.version,
@@ -255,11 +255,14 @@ async function lotsOf(tx: Tx, pantryId: string, ids: string[]): Promise<Map<stri
 
 const ABSENT = { quantityState: "absent", quantity: null, unit: null } as const;
 
-async function setLot(tx: Tx, lotId: string, values: { quantityState: LotRow["quantityState"]; quantity: string | null; unit: LotRow["unit"] }): Promise<number> {
+async function setLot(tx: Tx, lot: LotRow, values: { quantityState: LotRow["quantityState"]; quantity: string | null; unit: LotRow["unit"] }): Promise<number> {
+  const packageQuantity = lot.packageQuantity !== null && lot.unit
+    ? packageInLotUnit({ value: dec(lot.packageQuantity)!, unit: lot.unit }, values.unit)
+    : null;
   const [row] = await tx
     .update(s.pantryLots)
-    .set({ ...values, version: sql`${s.pantryLots.version} + 1`, updatedAt: sql`now()` })
-    .where(eq(s.pantryLots.id, lotId))
+    .set({ ...values, packageQuantity, version: sql`${s.pantryLots.version} + 1`, updatedAt: sql`now()` })
+    .where(eq(s.pantryLots.id, lot.id))
     .returning({ version: s.pantryLots.version });
   return row!.version;
 }
@@ -290,7 +293,7 @@ async function applyFinished(
     }
     for (const l of lots) {
       if (l.quantityState === "absent" || touched.some((t) => t.lotId === l.id)) continue;
-      const version = await setLot(tx, l.id, ABSENT);
+      const version = await setLot(tx, l, ABSENT);
       touched.push({ lotId: l.id, ingredientId: l.ingredientId, before: snapshot(l), after: snapshot(ABSENT), version });
     }
   }
@@ -315,7 +318,7 @@ async function applyDiscarded(
     if (l.quantityState === "absent") continue; // already gone, e.g. two phones at once
     const before = snapshot(l);
     if (adj.quantity === null) {
-      const version = await setLot(tx, l.id, ABSENT);
+      const version = await setLot(tx, l, ABSENT);
       touched.push({ lotId: l.id, ingredientId: l.ingredientId, before, after: snapshot(ABSENT), version, discarded: before.quantity, partial: false, reason: adj.reason });
       continue;
     }
@@ -330,7 +333,7 @@ async function applyDiscarded(
     const take = D.min(have.value, want.value);
     const left = have.value.minus(take);
     const after = left.lte(0) ? ABSENT : (() => { const q = fromBase({ dimension: have.dimension, value: left }); return { quantityState: "known" as const, quantity: q.value, unit: q.unit }; })();
-    const version = await setLot(tx, l.id, after);
+    const version = await setLot(tx, l, after);
     const thrown = fromBase({ dimension: have.dimension, value: take });
     touched.push({ lotId: l.id, ingredientId: l.ingredientId, before, after: snapshot(after), version, discarded: thrown, partial: left.gt(0), reason: adj.reason });
     const rest = want.value.minus(take);
@@ -349,6 +352,7 @@ export async function applyInventoryEvent(
   principalId: string,
   id: string,
   body: InventoryEventApply,
+  now: Date,
   /** Written into the event's result too: where a purchase came from (a shopping list). */
   extra: Pick<StoredResult, "fromList"> = {},
 ): Promise<{ eventId: string; replayed: boolean; notSubtracted: InventoryEventResult["notSubtracted"] }> {
@@ -374,7 +378,7 @@ export async function applyInventoryEvent(
   } else if (body.type === "purchase") {
     result = { notSubtracted: [], purchased: await applyPurchase(tx, id, principalId, body.adjustments) };
   } else {
-    result = { notSubtracted: await applyConsumption(tx, id, principalId, body.adjustments) };
+    result = { notSubtracted: await applyConsumption(tx, id, principalId, body.adjustments, zonedDate(now)) };
   }
   result = { ...result, ...extra };
   const eventId = await insertEvent(tx, id, principalId, { type: body.type, operationId: body.operationId, adjustments: body.adjustments, result });
@@ -427,9 +431,9 @@ async function applyPurchase(tx: Tx, id: string, principalId: string, adjustment
     const record = (lotId: string, before: LotStateSnapshot | null, after: LotStateSnapshot) => out.push({ lotId, ingredientId, before, after });
 
     if (want && expiresOn === null) {
-      // Without a date, sum into a known lot without a date and with the same storage (frigo.md A.2).
+      // Without a date, sum into a known, still closed lot without a date and with the same storage (frigo.md A.2).
       const target = lots.find(
-        (l) => l.quantityState === "known" && l.expiresOn === null && l.storage === storage && l.unit && toBase({ value: dec(l.quantity!), unit: l.unit }).dimension === want.dimension,
+        (l) => l.quantityState === "known" && l.openedOn === null && l.expiresOn === null && l.storage === storage && l.unit && toBase({ value: dec(l.quantity!), unit: l.unit }).dimension === want.dimension,
       );
       if (target) {
         const q = fromBase({ dimension: want.dimension, value: toBase({ value: dec(target.quantity!), unit: target.unit! }).value.plus(want.value) });
@@ -442,9 +446,9 @@ async function applyPurchase(tx: Tx, id: string, principalId: string, adjustment
         continue;
       }
     }
-    if (!want && lots.some((l) => l.quantityState === "present_unknown" && l.expiresOn === expiresOn && l.storage === storage)) {
-      // Already «c'è, non so quanto» with that date and storage: buying more of an unknown amount changes nothing.
-      const same = lots.find((l) => l.quantityState === "present_unknown" && l.expiresOn === expiresOn && l.storage === storage)!;
+    const same = want ? undefined : lots.find((l) => l.quantityState === "present_unknown" && l.openedOn === null && l.expiresOn === expiresOn && l.storage === storage);
+    if (same) {
+      // Already «c'è, non so quanto», closed, with that date and storage: buying more of an unknown amount changes nothing.
       record(same.id, snapshot(same), snapshot(same));
       continue;
     }
@@ -480,13 +484,13 @@ async function applyPurchase(tx: Tx, id: string, principalId: string, adjustment
  * below zero. The adjustment is for the ingredient it reads as for the caller: a merged one is
  * its target, and its lots include those left on what was merged into it (alimenti.md §3.6).
  */
-async function applyConsumption(tx: Tx, id: string, principalId: string, adjustments: Array<{ ingredientId: string; quantity: Quantity }>): Promise<InventoryEventResult["notSubtracted"]> {
+async function applyConsumption(tx: Tx, id: string, principalId: string, adjustments: Array<{ ingredientId: string; quantity: Quantity }>, today: string): Promise<InventoryEventResult["notSubtracted"]> {
   const effective = await effectiveOf(tx, principalId, adjustments.map((a) => a.ingredientId));
   const notSubtracted: InventoryEventResult["notSubtracted"] = [];
   for (const adj of adjustments) {
     const want = toBase(adj.quantity);
     const lots = (await lotsOfIngredient(tx, id, effective.get(adj.ingredientId)!.id)).filter(
-      (l) => l.quantityState === "known" && l.unit && toBase({ value: dec(l.quantity!), unit: l.unit }).dimension === want.dimension,
+      (l) => !isLotExpired(l, today) && l.quantityState === "known" && l.unit && toBase({ value: dec(l.quantity!), unit: l.unit }).dimension === want.dimension,
     );
     let rest = want.value;
     for (const l of lots) {
@@ -496,13 +500,10 @@ async function applyConsumption(tx: Tx, id: string, principalId: string, adjustm
       rest = rest.minus(take);
       const left = have.minus(take);
       if (left.lte(0)) {
-        await setLot(tx, l.id, ABSENT);
+        await setLot(tx, l, ABSENT);
       } else {
         const q = fromBase({ dimension: want.dimension, value: left });
-        await tx
-          .update(s.pantryLots)
-          .set({ quantity: q.value, unit: q.unit, version: sql`${s.pantryLots.version} + 1`, updatedAt: sql`now()` })
-          .where(eq(s.pantryLots.id, l.id));
+        await setLot(tx, l, { quantityState: "known", quantity: q.value, unit: q.unit });
       }
     }
     if (rest.gt(0)) notSubtracted.push({ ingredientId: adj.ingredientId, quantity: { value: toDecimalString(rest), unit: fromBase({ dimension: want.dimension, value: rest }).unit } });
@@ -736,8 +737,9 @@ export const pantryRoutes = new Hono<AppEnv>()
         body.quantityState === "known" && body.quantity
           ? body.packageQuantity !== undefined
             ? packageInLotUnit(body.packageQuantity, body.quantity.unit)
-            : lot.packageQuantity !== null && lot.unit
-              ? packageInLotUnit({ value: dec(lot.packageQuantity)!, unit: lot.unit }, body.quantity.unit)
+            : lot.packageQuantity !== null && lot.unit && toBase({ value: "1", unit: lot.unit }).dimension === toBase(body.quantity).dimension
+              ? // Not sent, so inherited; from grams to pieces the old package says nothing, it becomes unknown.
+                packageInLotUnit({ value: dec(lot.packageQuantity)!, unit: lot.unit }, body.quantity.unit)
               : null
           : null;
       const next = {
@@ -1032,7 +1034,7 @@ export const pantryRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, InventoryEventCreate);
     const { db } = c.get("deps");
-    const outcome = await db.transaction((tx) => applyInventoryEvent(tx, session.principalId, id, body));
+    const outcome = await db.transaction((tx) => applyInventoryEvent(tx, session.principalId, id, body, nowOf(c)));
     const pantry = (await loadPantryDetail(db, session.principalId, id, nowOf(c)))!;
     const out: InventoryEventResult = { eventId: outcome.eventId, operationId: body.operationId, replayed: outcome.replayed, pantry, notSubtracted: outcome.notSubtracted };
     return c.json(out, outcome.replayed ? 200 : 201);

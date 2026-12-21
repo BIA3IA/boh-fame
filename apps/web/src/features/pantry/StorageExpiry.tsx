@@ -124,7 +124,7 @@ export function OpenLotPanel({
   const [failed, setFailed] = useState<string | null>(null);
 
   const suggestion = useQuery({
-    queryKey: ["pantry", pantryId, "expiry-suggestion", "open", lot.id, storage],
+    queryKey: ["pantry", pantryId, "expiry-suggestion", "open", lot.id, lot.version, storage],
     queryFn: () =>
       api<ExpirySuggestionsResponse>(`/pantries/${pantryId}/expiry-suggestions`, {
         method: "POST",
@@ -184,7 +184,13 @@ export function OpenLotPanel({
       {willSplit && lot.packageQuantity ? (
         <p className={f.hint}>Apre una confezione da {qtyLabel(lot.packageQuantity)}; il resto rimane chiuso.</p>
       ) : null}
-      <StorageToggle value={storage} onChange={setStorage} disabled={openLot.isPending} legend="Dove lo metti da aperto?" />
+      <StorageToggle value={storage} onChange={(next) => {
+        setStorage(next);
+        if (expirySource === "suggested") {
+          setExpiresOn("");
+          setExpirySource(null);
+        }
+      }} disabled={openLot.isPending} legend="Dove lo metti da aperto?" />
       <div className={styles.expiryFieldWrap}>
         <DateField
           label={

@@ -2,7 +2,7 @@ import type { ShelfLife } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
 import { addDays, daysBetween } from "../calendar/calendar.ts";
 import { zonedDate } from "../cost/time.ts";
-import { classifyExpiry, defaultStorageFor, suggestExpiry, useSoonSignal } from "./expiry.ts";
+import { classifyExpiry, defaultStorageFor, isLotExpired, suggestExpiry, useSoonSignal } from "./expiry.ts";
 
 const panna: ShelfLife = {
   defaultStorage: "pantry",
@@ -196,5 +196,17 @@ describe("classifyExpiry & useSoonSignal (Europe/Rome)", () => {
     expect(signal.get("undated")).toBe(0);
     expect(signal.get("absent")).toBe(0);
     expect(signal.get("multi")).toBe(1);
+  });
+});
+
+
+describe("confirmed expiry availability", () => {
+  it("uses the supplied Rome day, including midnight and daylight saving", () => {
+    for (const instant of ["2026-12-20T23:30:00Z", "2026-06-20T22:30:00Z"]) {
+      const today = zonedDate(new Date(instant));
+      expect(isLotExpired({ expiresOn: today }, today)).toBe(false);
+      expect(isLotExpired({ expiresOn: addDays(today, -1) }, today)).toBe(true);
+      expect(isLotExpired({ expiresOn: null }, today)).toBe(false);
+    }
   });
 });

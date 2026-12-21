@@ -4522,3 +4522,21 @@ nell'outlook della dispensa. Le scelte aperte sono **decise su delega della prop
 - **Se il deploy torna indietro** (A.7): la release precedente ignora le quattro colonne nuove di
   `pantry_lots` e continua a leggere/scrivere `expires_on` senza `expiry_source`; al ritorno di
   questa release ogni data scritta senza origine si legge come `user`.
+
+
+## Review frigo, passo 4 (21/12/2026)
+
+- Decisione su delega della proprietaria: ogni data persistita è confermata, anche con
+  `expirySource: suggested`; la proposta non confermata non entra nel database. Anteprima e
+  consumo saltano tutte le date passate con `isLotExpired`, usando il giorno in Europe/Rome
+  dall'orologio iniettato. Oggi resta utilizzabile; ciò che manca torna in `notSubtracted`.
+  «Ancora buono» riabilita il lotto, «Buttato» continua ad agire anche sugli scaduti.
+- Dopo consumo o scarto la confezione conserva la sua dimensione fisica quando il lotto cambia
+  unità (1 l diventa 1000 ml). Una quantità senza unità resta sconosciuta.
+- L'aggiunta manuale aggiorna anche «In scadenza»; cambiare luogo dopo aver accettato una
+  proposta durante l'apertura la cancella e chiede una nuova conferma. In «Correggi» torna invece
+  la data che il lotto aveva.
+- Un acquisto non si somma mai a un lotto già aperto: diventa un lotto chiuso a sé, altrimenti la
+  confezione nuova risulterebbe aperta.
+- Se una correzione passa a un'unità non confrontabile (da grammi a pezzi), la confezione ereditata
+  diventa sconosciuta invece di far fallire il salvataggio.

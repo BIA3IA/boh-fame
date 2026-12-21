@@ -54,7 +54,7 @@ Cosa c'è oggi nel codice (`origin/main` a `ddc2f5a`):
 | Lotti (`pantry_lots`) | Alimento, prodotto facoltativo, quantità e unità, scadenza facoltativa, nota. Quattro stati: quantità nota, «c'è, non so quanto», assente, da verificare per scadenza (spec §10.2). Nessun luogo (frigo, freezer, dispensa) e nessun «aperto il». |
 | Eventi (`inventory_events`) | Solo due tipi: **acquisto** e **consumo**. Ognuno ha un `operation_id` unico per dispensa: ripetere la stessa operazione non scala due volte. |
 | Acquisto | Somma la quantità a un lotto noto senza scadenza dello stesso alimento, altrimenti crea un lotto nuovo. Non porta né data né luogo. |
-| Consumo | Toglie dai lotti noti, prima quello che scade prima, **anche se è già scaduto** (l'anteprima invece lo salta). Non va mai sotto zero: un lotto che arriva a zero diventa «assente», e quello che mancava torna indietro come «non scalato». I lotti «c'è, non so quanto» non vengono toccati. |
+| Consumo | Toglie dai lotti noti, prima quello che scade prima, **saltando quelli già scaduti**, come l’anteprima. Non va mai sotto zero: un lotto che arriva a zero diventa «assente», e quello che mancava torna indietro come «non scalato». I lotti «c'è, non so quanto» non vengono toccati. |
 | «Ho cucinato» | Un'anteprima propone le quantità da scalare per le porzioni cucinate; tu le correggi e confermi. Ricetta cucinata e consumo si salvano insieme, una volta sola. |
 | Aggiungere, correggere o togliere un lotto a mano | Crea, cambia o cancella il lotto, ma **non lascia traccia** negli eventi. Una dispensa ha al massimo 300 lotti, contando anche quelli assenti. |
 | Motore dei costi | Sottrae i lotti noti, tratta «c'è, non so quanto» come presenza da confermare e **ignora i lotti scaduti** (spec §10.2 e §10.4). |
@@ -677,10 +677,9 @@ li rifiuta se contengono `:`, così un client non può occupare l'id di un'opera
 In `applyInventoryEvent` (`apps/api/src/routes/pantries.ts`):
 
 - **purchase**: con `expiresOn` crea sempre un lotto nuovo; senza, si somma come oggi a un lotto
-  noto **senza data e con lo stesso luogo**, oppure riusa un lotto `absent` dello stesso alimento.
+  noto **ancora chiuso, senza data e con lo stesso luogo**, oppure riusa un lotto `absent` dello stesso alimento.
   `before` e `fromRestock` si scrivono nell'evento e servono solo al ritmo.
-- **consumption**: salta i lotti scaduti (`expires_on < oggi`), come già fa l'anteprima; oggi
-  invece li scala per primi.
+- **consumption**: salta i lotti scaduti (`expires_on < oggi`), come fa l'anteprima, con la stessa regola condivisa.
 - **finished**: senza `lotId`, tutti i lotti dell'alimento (noti e «c'è, non so quanto») diventano
   `absent`; con `lotId`, solo quello.
 - **discarded**: come un consumo su un lotto preciso, anche scaduto; senza `quantity`, tutto il

@@ -65,6 +65,7 @@ describe("Frigo passo 4: luogo, «L'ho aperto», «Ancora buono» e «In scadenz
     const user = userEvent.setup();
     let current = makePantry([]);
     const postedLots: Array<Record<string, unknown>> = [];
+    let outlookReads = 0;
 
     stubApi({
       "GET /meta": () => json(meta),
@@ -74,7 +75,10 @@ describe("Frigo passo 4: luogo, «L'ho aperto», «Ancora buono» e «In scadenz
       "GET /sales-contexts": () => json({ items: [] }),
       "GET /ingredients/basics": () => json({ items: [] }),
       [`GET /pantries/${PANTRY}`]: () => json(current),
-      [`GET /pantries/${PANTRY}/outlook`]: () => json({ pantryId: PANTRY, staples: [], restock: [], expiring: [] }),
+      [`GET /pantries/${PANTRY}/outlook`]: () => {
+        outlookReads++;
+        return json({ pantryId: PANTRY, staples: [], restock: [], expiring: [] });
+      },
       "GET /ingredients/suggest": () => json({ items: [{ id: MILK, name: "latte intero", dimension: "volume" }] }),
       [`POST /pantries/${PANTRY}/expiry-suggestions`]: () =>
         json({
@@ -113,6 +117,7 @@ describe("Frigo passo 4: luogo, «L'ho aperto», «Ancora buono» e «In scadenz
     await waitFor(() => expect(postedLots).toHaveLength(1));
     expect(postedLots[0]).toMatchObject({ storage: "fridge", expiresOn: null });
     expect(postedLots[0]!.expirySource).toBeUndefined();
+    await waitFor(() => expect(outlookReads).toBeGreaterThan(1));
 
     // Pick again and tap «Va bene» -> submits with expirySource: "suggested"
     await user.type(within(form).getByRole("combobox", { name: "Cerca un ingrediente" }), "latte");
@@ -200,10 +205,48 @@ describe("Frigo passo 4: luogo, «L'ho aperto», «Ancora buono» e «In scadenz
     await user.click(screen.getByRole("button", { name: "L'ho aperto: latte intero" }));
     const openForm = await screen.findByRole("form", { name: "Segna aperto latte intero" });
     await user.click(await within(openForm).findByRole("button", { name: "Va bene" }));
+    expect(within(openForm).getByRole("button", { name: "Togli la data" })).toBeVisible();
+    await user.click(within(openForm).getByRole("button", { name: "Freezer" }));
+    expect(within(openForm).queryByRole("button", { name: "Togli la data" })).not.toBeInTheDocument();
+    await user.click(within(openForm).getByRole("button", { name: "Frigo" }));
+    await user.click(await within(openForm).findByRole("button", { name: "Va bene" }));
     await user.click(within(openForm).getByRole("button", { name: "Segna aperto" }));
 
     await waitFor(() => expect(openCalls).toHaveLength(1));
     expect(openCalls[0]).toMatchObject({ expectedVersion: 0, storage: "fridge", expiresOn: "2026-12-24", expirySource: "suggested" });
     expect(await screen.findByText(/Hai segnato aperto: latte intero/)).toBeVisible();
+  });
+
+  it("«Correggi»: changing place again drops the date accepted for the other place", async () => {
+    const user = userEvent.setup();
+    const milk = makeLot("a4a4a4a4-a4a4-4a4a-8a4a-a4a4a4a4a4a4", MILK, "latte intero", { expiresOn: "2099-01-10", expirySource: "user" });
+    const patches: Array<Record<string, unknown>> = [];
+    stubApi({
+      "GET /meta": () => json(meta),
+      "GET /me": () => json(me),
+      "GET /pantries": () => json({ items: [] }),
+      "GET /houses": () => json({ items: [], maxHouses: 5 }),
+      "GET /sales-contexts": () => json({ items: [] }),
+      "GET /ingredients/basics": () => json({ items: [] }),
+      [`GET /pantries/${PANTRY}`]: () => json(makePantry([milk])),
+      [`GET /pantries/${PANTRY}/outlook`]: () => json({ pantryId: PANTRY, staples: [], restock: [], expiring: [] }),
+      [`POST /pantries/${PANTRY}/expiry-suggestions`]: () =>
+        json({ today: "2098-12-21", items: [{ ingredientId: MILK, lotId: milk.id, action: "to_freezer", storage: "freezer", suggestedExpiresOn: "2099-03-21" }] }),
+      [`PATCH /pantries/${PANTRY}/lots/${milk.id}`]: (init) => {
+        patches.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+        return json(makePantry([milk]));
+      },
+    });
+    renderRoutes(routes, `/dispense/${PANTRY}`);
+
+    await user.click(await screen.findByRole("button", { name: /^Correggi/ }));
+    const form = await screen.findByRole("form", { name: /latte intero/i });
+    await user.click(within(form).getByRole("button", { name: "Freezer" }));
+    await user.click(await within(form).findByRole("button", { name: "Va bene" }));
+    await user.click(within(form).getByRole("button", { name: "Frigo" }));
+    await user.click(within(form).getByRole("button", { name: "Salva" }));
+
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toMatchObject({ storage: "fridge", expiresOn: "2099-01-10", expirySource: "user" });
   });
 });

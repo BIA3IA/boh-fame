@@ -20,7 +20,7 @@ type Body = z.output<typeof ListPurchasesCreate>;
  * prefixed with the list (`list:<listId>:<id>`): a retry replays the first answer, and the
  * same id with other rows is a conflict, never a second purchase.
  */
-export async function addPurchases(tx: Tx, principalId: string, listId: string, body: Body): Promise<Omit<ListPurchasesResult, "list">> {
+export async function addPurchases(tx: Tx, principalId: string, listId: string, body: Body, now: Date): Promise<Omit<ListPurchasesResult, "list">> {
   // Pantry first, then the list: the order of `DELETE /pantries/:id`, whose SET NULL reaches
   // the list's row. The other way round, the two could wait on each other.
   const unlocked = await requireList(tx, principalId, listId);
@@ -93,7 +93,7 @@ export async function addPurchases(tx: Tx, principalId: string, listId: string, 
   }
   if (adjustments.length === 0) return { eventId: null, operationId: body.operationId, replayed: false, pantryId: pantry.id, added, alreadyAdded };
 
-  const { eventId } = await applyInventoryEvent(tx, principalId, pantry.id, { operationId, type: "purchase", adjustments }, { fromList: { listId, itemIds: added, alreadyAdded, requestHash } });
+  const { eventId } = await applyInventoryEvent(tx, principalId, pantry.id, { operationId, type: "purchase", adjustments }, now, { fromList: { listId, itemIds: added, alreadyAdded, requestHash } });
   // Like a tick, being in the pantry is not an edit of the row: `version` stays, so whoever is
   // writing the price paid on the same row gets no conflict (condivisione.md §10.1).
   await tx
