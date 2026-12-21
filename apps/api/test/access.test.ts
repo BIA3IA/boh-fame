@@ -75,6 +75,10 @@ const GATED: Array<[string, string, unknown?]> = [
   ["POST", "/recipes", ownRecipe],
   ["POST", `/recipes/${ID}/versions`, {}],
   ["PUT", `/recipes/${ID}/visibility`, { expectedVersion: 0, visibility: "public" }],
+  ["PUT", `/recipes/${ID}/lines/${ID}/review`, { ingredientId: null }],
+  ["PUT", `/recipes/${ID}/lines/${ID}/correction`, { ingredientId: ID }],
+  ["DELETE", `/recipes/${ID}/lines/${ID}/correction`],
+  ["POST", "/ingredients/proposals", { name: "fregola" }],
   ["DELETE", `/recipes/${ID}`],
   ["GET", "/favorites"],
   ["PUT", `/favorites/${ID}`],
@@ -228,5 +232,34 @@ describe("a guest's data from before accounts were required", () => {
 
     const exported = (await c.req("GET", "/me/export")).json;
     expect(exported.pantries.map((p: { name: string }) => p.name)).toEqual(["Casa di prima"]);
+  });
+});
+
+const OPERATOR_ONLY: Array<[string, string, unknown?]> = [
+  ["GET", "/operator/catalog/queue"],
+  ["POST", "/operator/catalog/aliases", { alias: "zuchine", ingredientId: ID, kind: "refuso" }],
+  ["POST", `/operator/catalog/ingredients/${ID}/approve`, {}],
+  ["POST", `/operator/catalog/ingredients/${ID}/reject`, {}],
+  ["PUT", `/operator/catalog/corrections/${ID}`, { decision: "reject" }],
+  ["PUT", `/operator/catalog/curated-lines/${ID}/review`, { ingredientId: null }],
+];
+
+describe("operator-only catalogue routes", () => {
+  it.each(OPERATOR_ONLY)("%s %s: 401 without session, 403 for guest and account", async (method, path, body) => {
+    const anon = await new Client(ctx.app).req(method, path, body);
+    expect([anon.status, anon.json.error.code]).toEqual([401, "SESSION_REQUIRED"]);
+
+    const asGuest = await (await guest()).req(method, path, body);
+    expect([asGuest.status, asGuest.json.error.code]).toEqual([403, "FORBIDDEN"]);
+
+    const asAccount = await (await ctx.account()).req(method, path, body);
+    expect([asAccount.status, asAccount.json.error.code]).toEqual([403, "FORBIDDEN"]);
+  });
+
+  it("allows operator on queue and keeps normal account features working for operators", async () => {
+    const op = await ctx.operator();
+    expect((await op.req("GET", "/operator/catalog/queue")).status).toBe(200);
+    expect((await op.req("GET", "/pantries")).status).toBe(200);
+    expect((await op.req("GET", "/me/dietary")).status).toBe(200);
   });
 });

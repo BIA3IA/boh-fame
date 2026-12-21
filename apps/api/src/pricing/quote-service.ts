@@ -59,12 +59,27 @@ export async function loadEngineLines(db: Db, versionIds: string[], principalId:
   for (const id of versionIds) out.set(id, []);
   if (versionIds.length === 0) return out;
   const eff = effectiveIngredients(principalId);
-  const rows = await db
-    .select({ line: s.recipeIngredients, ingredientId: eff.id, name: eff.canonicalName, dimension: eff.baseDimension })
-    .from(s.recipeIngredients)
-    .leftJoin(eff, eq(eff.sourceId, s.recipeIngredients.ingredientId))
-    .where(inArray(s.recipeIngredients.recipeVersionId, versionIds))
-    .orderBy(asc(s.recipeIngredients.recipeVersionId), asc(s.recipeIngredients.position));
+  // Personal corrections on someone else's public recipe count only for who saved them (alimenti.md §3.4).
+  const rows = principalId
+    ? await db
+        .select({ line: s.recipeIngredients, ingredientId: eff.id, name: eff.canonicalName, dimension: eff.baseDimension })
+        .from(s.recipeIngredients)
+        .leftJoin(
+          s.recipeIngredientCorrections,
+          and(
+            eq(s.recipeIngredientCorrections.recipeIngredientId, s.recipeIngredients.id),
+            eq(s.recipeIngredientCorrections.principalId, principalId),
+          ),
+        )
+        .leftJoin(eff, eq(eff.sourceId, sql`coalesce(${s.recipeIngredientCorrections.ingredientId}, ${s.recipeIngredients.ingredientId})`))
+        .where(inArray(s.recipeIngredients.recipeVersionId, versionIds))
+        .orderBy(asc(s.recipeIngredients.recipeVersionId), asc(s.recipeIngredients.position))
+    : await db
+        .select({ line: s.recipeIngredients, ingredientId: eff.id, name: eff.canonicalName, dimension: eff.baseDimension })
+        .from(s.recipeIngredients)
+        .leftJoin(eff, eq(eff.sourceId, s.recipeIngredients.ingredientId))
+        .where(inArray(s.recipeIngredients.recipeVersionId, versionIds))
+        .orderBy(asc(s.recipeIngredients.recipeVersionId), asc(s.recipeIngredients.position));
   const accepted = await loadAcceptedChildren(db, rows.flatMap((r) => (r.ingredientId ? [r.ingredientId] : [])), principalId);
   for (const { line: l, ingredientId, name, dimension } of rows) {
     const children = ingredientId ? accepted.get(ingredientId) : undefined;

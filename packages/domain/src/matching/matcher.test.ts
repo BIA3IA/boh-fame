@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseIngredientLine } from "../ingredient-line.ts";
-import { buildMatcherIndex, type CatalogIngredient, matchKey, matchLine, matchName, type MatcherCatalog } from "./matcher.ts";
+import { buildMatcherIndex, canLearnPrivateAlias, type CatalogIngredient, matchKey, matchLine, matchName, type MatcherCatalog } from "./matcher.ts";
 
 /** A small synthetic catalogue: ids are keys, so the expectations read plainly. */
 const ingredients: CatalogIngredient[] = [
@@ -214,5 +214,12 @@ describe("matchLine: reading with the catalogue (§6.1)", () => {
     expect(one("2 cm di zenzero")).toMatchObject({ ingredientId: "zenzero", name: "zenzero", unit: null, unitText: "cm" });
     expect(one("1 pezzo di zenzero (3 cm)")).toMatchObject({ ingredientId: "zenzero" });
     expect(one("Per servire parmigiano")).toMatchObject({ ingredientId: "parmigiano" });
+  });
+
+  it("canLearnPrivateAlias blocks learning after an allergen warning or declared-free phrase (§3.4, §6.5)", () => {
+    expect(canLearnPrivateAlias("200 g di zuchine", { allergens: [], mayContain: [] })).toBe(true);
+    expect(canLearnPrivateAlias("2 cucchiai di burro di arachidi", { allergens: ["latte"], mayContain: [] })).toBe(false);
+    expect(canLearnPrivateAlias("2 cucchiai di burro di arachidi", { allergens: ["arachidi"], mayContain: [] })).toBe(true);
+    expect(canLearnPrivateAlias("200 g di pasta senza glutine", { allergens: ["glutine"], mayContain: [] })).toBe(false);
   });
 });

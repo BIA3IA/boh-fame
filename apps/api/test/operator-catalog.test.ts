@@ -1,0 +1,461 @@
+import type { OperatorCatalogQueue, RecipeDetail, RecipeList } from "@boh/contracts";
+import { DEMO_IDS, schema as s } from "@boh/db";
+import { parseIngredientsText, parseStepsText } from "@boh/domain";
+import { and, desc, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Client, createTestContext } from "./harness.ts";
+
+/**
+ * Operator catalogue queue and audited actions (docs/algoritmi/alimenti.md §3.4, §6.5, §6.8, §10 step 9a):
+ * - access matrix (401 unauthenticated, 403 guest/account, 200 operator);
+ * - strict privacy for unrecognized names (never expose private recipes or private-only names);
+ * - private alias learning (excluding allergen warnings §6.5) and promotion (>= 2 distinct users);
+ * - pending ingredient proposals, approval (with safe acceptedByParent) and safe rejection (keeps private);
+ * - personal corrections on someone else's public recipe (applied only for the user's own quotes) and accept/reject;
+ * - curated recipe lines «da rivedere» settled by the operator;
+ * - every operator write audited in `audit_events`.
+ */
+
+let ctx: Awaited<ReturnType<typeof createTestContext>>;
+beforeAll(async () => {
+  ctx = await createTestContext({ catalog: true });
+});
+afterAll(async () => ctx?.dispose());
+
+const baseRecipe = (title: string, ingredientsText: string, visibility: "private" | "public" = "private") => ({
+  title,
+  description: null,
+  visibility,
+  yield: { raw: "2 persone", kind: "servings", value: "2" },
+  times: { prepMinutes: 5, cookMinutes: 10, restMinutes: null, activeMinutes: null, totalMinutes: 15, totalIsDerived: false },
+  difficulty: "easy",
+  categories: ["primi"],
+  occasions: [],
+  attributes: [],
+  ingredients: parseIngredientsText(ingredientsText),
+  steps: parseStepsText("Cuocete tutto."),
+});
+
+async function ingredientByKey(key: string) {
+  const [row] = await ctx.db.select().from(s.ingredients).where(eq(s.ingredients.key, key));
+  if (!row) throw new Error(`Missing seeded ingredient ${key}`);
+  return row;
+}
+
+async function latestAudit(action: string, resourceId?: string) {
+  const where = resourceId
+    ? and(eq(s.auditEvents.action, action), eq(s.auditEvents.resourceId, resourceId))
+    : eq(s.auditEvents.action, action);
+  const [row] = await ctx.db.select().from(s.auditEvents).where(where).orderBy(desc(s.auditEvents.createdAt)).limit(1);
+  return row ?? null;
+}
+
+describe("operator catalogue queue & access (step 9a)", () => {
+  it("enforces access matrix: anonymous 401, guest 403, account 403, operator 200", async () => {
+    const anon = new Client(ctx.app);
+    expect((await anon.req("GET", "/operator/catalog/queue")).status).toBe(401);
+
+    const g = new Client(ctx.app);
+    await g.guest();
+    expect((await g.req("GET", "/operator/catalog/queue")).status).toBe(403);
+
+    const acc = await ctx.account();
+    expect((await acc.req("GET", "/operator/catalog/queue")).status).toBe(403);
+
+    const op = await ctx.operator();
+    const res = await op.req("GET", "/operator/catalog/queue");
+    expect(res.status).toBe(200);
+    expect(res.json.counts).toMatchObject({
+      unrecognized: expect.any(Number),
+      aliasProposals: expect.any(Number),
+      pendingIngredients: expect.any(Number),
+      corrections: expect.any(Number),
+      curatedReviews: expect.any(Number),
+    });
+  });
+
+  it("unrecognized names: shows ONLY public examples, hides private-only names, and clears on alias add", async () => {
+    const alice = await ctx.account();
+    const bob = await ctx.account();
+    const op = await ctx.operator();
+    const opMe = (await op.req("GET", "/me")).json;
+    const zucchina = await ingredientByKey("zucchina");
+
+    // Private recipe with both a private-only secret name and a name shared with a public recipe.
+    const priv = await alice.req(
+      "POST",
+      "/recipes",
+      baseRecipe("Ricetta Segretissima di Alice", "200 g di zuchinone strano\n100 g di segreto privato di alice", "private"),
+    );
+    expect(priv.status).toBe(201);
+
+    // Public recipe containing "zuchinone strano" (so it appears publicly).
+    const pub = await bob.req(
+      "POST",
+      "/recipes",
+      baseRecipe("Pasta Pubblica di Bob", "250 g di zuchinone strano", "public"),
+    );
+    expect(pub.status).toBe(201);
+
+    const queue = (await op.req("GET", "/operator/catalog/queue?limit=100")).json as OperatorCatalogQueue;
+    // Private-only unrecognized name MUST NOT appear at all.
+    expect(queue.unrecognized.items.find((i) => i.normalizedName.includes("segreto privato"))).toBeUndefined();
+    expect(JSON.stringify(queue)).not.toContain("Ricetta Segretissima di Alice");
+    expect(JSON.stringify(queue)).not.toContain("segreto privato di alice");
+
+    // Shared name appears with aggregate count 2, public count 1, and ONLY Bob's public example.
+    const hit = queue.unrecognized.items.find((i) => i.normalizedName === "zuchinone strano");
+    expect(hit).toBeDefined();
+    expect(hit!.occurrences).toBe(2);
+    expect(hit!.publicRecipeCount).toBe(1);
+    expect(hit!.examples).toEqual([
+      { recipeId: pub.json.id, recipeTitle: "Pasta Pubblica di Bob", rawText: "250 g di zuchinone strano" },
+    ]);
+
+    // Operator adds a public alias -> 201, audited, disappears from queue, duplicate -> 409 ALIAS_EXISTS.
+    const added = await op.req("POST", "/operator/catalog/aliases", {
+      alias: "zuchinone strano",
+      ingredientId: zucchina.id,
+      kind: "refuso",
+    });
+    expect(added.status).toBe(201);
+    expect(added.json).toMatchObject({
+      aliasNormalized: "zuchinone strano",
+      ingredient: { id: zucchina.id, name: zucchina.canonicalName },
+      kind: "refuso",
+      source: "operatore",
+    });
+
+    const audit = await latestAudit("catalog.alias.add", added.json.id);
+    expect(audit).not.toBeNull();
+    expect(audit!.actorPrincipalId).toBe(opMe.principalId);
+    expect(audit!.diff).toMatchObject({
+      before: null,
+      after: { aliasNormalized: "zuchinone strano", ingredientId: zucchina.id, kind: "refuso", source: "operatore" },
+    });
+
+    const dup = await op.req("POST", "/operator/catalog/aliases", {
+      alias: "zuchinone strano",
+      ingredientId: zucchina.id,
+      kind: "sinonimo",
+    });
+    expect([dup.status, dup.json.error.code]).toEqual([409, "ALIAS_EXISTS"]);
+
+    const afterQueue = (await op.req("GET", "/operator/catalog/queue?limit=100")).json as OperatorCatalogQueue;
+    expect(afterQueue.unrecognized.items.find((i) => i.normalizedName === "zuchinone strano")).toBeUndefined();
+  });
+
+  it("private alias promotion requires >= 2 distinct users and excludes allergen warnings (§3.4, §6.5)", async () => {
+    const u1 = await ctx.account();
+    const u2 = await ctx.account();
+    const op = await ctx.operator();
+    const zucchina = await ingredientByKey("zucchina");
+    const burro = await ingredientByKey("burro");
+
+    // User 1 picks zucchina for "zuchinelle verdi" -> private alias learned, NOT promoted yet (only 1 user).
+    const r1 = baseRecipe("Zuchinelle di U1", "200 g di zuchinelle verdi", "private");
+    r1.ingredients[0]!.ingredientId = zucchina.id;
+    expect((await u1.req("POST", "/recipes", r1)).status).toBe(201);
+
+    const q1 = (await op.req("GET", "/operator/catalog/queue?limit=100")).json as OperatorCatalogQueue;
+    expect(q1.aliasProposals.items.find((a) => a.aliasNormalized === "zuchinelle verdi")).toBeUndefined();
+
+    // User 2 also picks zucchina for "zuchinelle verdi" -> now 2 distinct users -> appears in aliasProposals!
+    const r2 = baseRecipe("Zuchinelle di U2", "300 g di zuchinelle verdi", "private");
+    r2.ingredients[0]!.ingredientId = zucchina.id;
+    expect((await u2.req("POST", "/recipes", r2)).status).toBe(201);
+
+    // Allergen warning exclusion (§6.5): both users pick burro for "burro di arachidi cremoso" (mentions arachidi, burro lacks arachidi).
+    const a1 = baseRecipe("Toast arachidi U1", "20 g di burro di arachidi cremoso", "private");
+    a1.ingredients[0]!.ingredientId = burro.id;
+    expect((await u1.req("POST", "/recipes", a1)).status).toBe(201);
+    const a2 = baseRecipe("Toast arachidi U2", "20 g di burro di arachidi cremoso", "private");
+    a2.ingredients[0]!.ingredientId = burro.id;
+    expect((await u2.req("POST", "/recipes", a2)).status).toBe(201);
+
+    const q2 = (await op.req("GET", "/operator/catalog/queue?limit=100")).json as OperatorCatalogQueue;
+    const proposal = q2.aliasProposals.items.find((a) => a.aliasNormalized === "zuchinelle verdi");
+    expect(proposal).toMatchObject({
+      aliasNormalized: "zuchinelle verdi",
+      ingredient: { id: zucchina.id, name: zucchina.canonicalName },
+      userCount: 2,
+    });
+    // Allergen-warned choice was NEVER learned as a private alias.
+    expect(q2.aliasProposals.items.find((a) => a.aliasNormalized.includes("arachidi"))).toBeUndefined();
+    const learnedPeanut = await ctx.db
+      .select()
+      .from(s.ingredientAliases)
+      .where(eq(s.ingredientAliases.aliasNormalized, "burro di arachidi cremoso"));
+    expect(learnedPeanut).toHaveLength(0);
+
+    // Operator promotes the alias proposal -> leaves aliasProposals.
+    const promoted = await op.req("POST", "/operator/catalog/aliases", {
+      alias: "zuchinelle verdi",
+      ingredientId: zucchina.id,
+      kind: "sinonimo",
+    });
+    expect(promoted.status).toBe(201);
+
+    const q3 = (await op.req("GET", "/operator/catalog/queue?limit=100")).json as OperatorCatalogQueue;
+    expect(q3.aliasProposals.items.find((a) => a.aliasNormalized === "zuchinelle verdi")).toBeUndefined();
+  });
+
+  it("pending ingredients: user proposes, uses privately, operator approves with refinements or rejects keeping private", async () => {
+    const proposer = await ctx.account();
+    const other = await ctx.account();
+    const op = await ctx.operator();
+    const opMe = (await op.req("GET", "/me")).json;
+    const farina = await ingredientByKey("farina");
+
+    // 1. Propose a new ingredient to approve.
+    const p1 = await proposer.req("POST", "/ingredients/proposals", {
+      name: "fregola sarda",
+      baseDimension: "mass",
+      department: "dispensa",
+    });
+    expect(p1.status).toBe(201);
+    expect(p1.json).toMatchObject({
+      name: "fregola sarda",
+      status: "pending",
+      baseDimension: "mass",
+      department: "dispensa",
+    });
+
+    // Duplicate proposal by same user -> 409 INGREDIENT_EXISTS.
+    const dupProp = await proposer.req("POST", "/ingredients/proposals", { name: "Fregola Sarda" });
+    expect([dupProp.status, dupProp.json.error.code]).toEqual([409, "INGREDIENT_EXISTS"]);
+
+    // Proposer can use it immediately in a private recipe; other users do not see it in suggest.
+    const priv1 = baseRecipe("Fregola privata segreta", "200 g di fregola sarda", "private");
+    priv1.ingredients[0]!.ingredientId = p1.json.id;
+    const savedPriv1 = await proposer.req("POST", "/recipes", priv1);
+    expect(savedPriv1.status).toBe(201);
+    expect(savedPriv1.json.ingredients[0].ingredient).toEqual({ id: p1.json.id, name: "fregola sarda" });
+
+    const otherSuggest = (await other.req("GET", "/ingredients/suggest?q=fregola")).json;
+    expect(otherSuggest.items).toEqual([]);
+
+    // Operator sees it in pendingIngredients WITHOUT ownerPrincipalId or private recipe title.
+    const q1 = (await op.req("GET", "/operator/catalog/queue?limit=100")).json as OperatorCatalogQueue;
+    const pendingItem = q1.pendingIngredients.items.find((i) => i.id === p1.json.id);
+    expect(pendingItem).toMatchObject({ id: p1.json.id, name: "fregola sarda", baseDimension: "mass", department: "dispensa" });
+    expect("ownerPrincipalId" in pendingItem!).toBe(false);
+    expect(JSON.stringify(q1)).not.toContain("Fregola privata segreta");
+
+    // Approve with refinements: plural, parent with extra allergen check (farina has glutine; adding frutta_a_guscio -> acceptedByParent = false).
+    const approved = await op.req("POST", `/operator/catalog/ingredients/${p1.json.id}/approve`, {
+      canonicalName: "fregola sarda",
+      pluralName: "fregole sarde",
+      parentId: farina.id,
+      allergens: ["glutine", "frutta_a_guscio"],
+    });
+    expect(approved.status).toBe(200);
+    expect(approved.json).toMatchObject({
+      id: p1.json.id,
+      name: "fregola sarda",
+      pluralName: "fregole sarde",
+      parentId: farina.id,
+      acceptedByParent: false, // Extra allergen frutta_a_guscio -> never accepted by parent (§3.2)!
+      allergens: ["glutine", "frutta_a_guscio"],
+      status: "approved",
+    });
+
+    // Now visible to everyone in suggest, gone from pendingIngredients, audited.
+    const otherSuggestAfter = (await other.req("GET", "/ingredients/suggest?q=fregola")).json;
+    expect(otherSuggestAfter.items.map((i: { id: string }) => i.id)).toContain(p1.json.id);
+    const approveAudit = await latestAudit("catalog.ingredient.approve", p1.json.id);
+    expect(approveAudit?.actorPrincipalId).toBe(opMe.principalId);
+    expect(approveAudit?.diff).toMatchObject({
+      before: { status: "pending" },
+      after: { status: "approved", ownerPrincipalId: null, acceptedByParent: false },
+    });
+
+    // Re-approving -> 409 VERSION_CONFLICT.
+    expect((await op.req("POST", `/operator/catalog/ingredients/${p1.json.id}/approve`, {})).status).toBe(409);
+
+    // 2. Propose a second ingredient and reject it -> kept private, proposer's private recipe still works!
+    const p2 = await proposer.req("POST", "/ingredients/proposals", { name: "spezia di famiglia" });
+    expect(p2.status).toBe(201);
+    const priv2 = baseRecipe("Piatto di famiglia", "5 g di spezia di famiglia", "private");
+    priv2.ingredients[0]!.ingredientId = p2.json.id;
+    const savedPriv2 = await proposer.req("POST", "/recipes", priv2);
+    expect(savedPriv2.status).toBe(201);
+
+    const rejected = await op.req("POST", `/operator/catalog/ingredients/${p2.json.id}/reject`, {
+      reason: "Troppo specifico per il catalogo pubblico",
+    });
+    expect(rejected.status).toBe(200);
+    expect(rejected.json).toEqual({ id: p2.json.id, outcome: "kept_private" });
+
+    // Gone from operator queue, audited, STILL works in proposer's private recipe, invisible to other users!
+    const qAfterReject = (await op.req("GET", "/operator/catalog/queue?limit=100")).json as OperatorCatalogQueue;
+    expect(qAfterReject.pendingIngredients.items.find((i) => i.id === p2.json.id)).toBeUndefined();
+    const detailPriv2 = (await proposer.req("GET", `/recipes/${savedPriv2.json.id}`)).json as RecipeDetail;
+    expect(detailPriv2.ingredients[0]!.ingredient).toEqual({ id: p2.json.id, name: "spezia di famiglia" });
+    expect((await other.req("GET", "/ingredients/suggest?q=spezia di famiglia")).json.items).toEqual([]);
+
+    const rejectAudit = await latestAudit("catalog.ingredient.reject", p2.json.id);
+    expect(rejectAudit?.actorPrincipalId).toBe(opMe.principalId);
+    expect(rejectAudit?.diff).toMatchObject({
+      before: { status: "pending" },
+      after: { status: "approved", proposalRejected: true },
+    });
+  });
+
+  it("personal corrections on public recipes: apply to user's quote only, then operator accepts or rejects", async () => {
+    const author = await ctx.account();
+    const reader = await ctx.account();
+    const otherReader = await ctx.account();
+    const op = await ctx.operator();
+    const opMe = (await op.req("GET", "/me")).json;
+    const pomodoro = await ingredientByKey("pomodoro");
+    const zucchina = await ingredientByKey("zucchina");
+
+    // Author publishes a public recipe with an unrecognized ingredient line.
+    const created = await author.req("POST", "/recipes", baseRecipe("Sugo Pubblico da Correggere", "300 g di ortaggio misterioso", "public"));
+    expect(created.status).toBe(201);
+    const recipe = created.json as RecipeDetail;
+    const lineId = recipe.ingredients[0]!.id;
+
+    // Author cannot submit a personal correction on their own recipe (422).
+    const ownAttempt = await author.req("PUT", `/recipes/${recipe.id}/lines/${lineId}/correction`, { ingredientId: pomodoro.id });
+    expect(ownAttempt.status).toBe(422);
+
+    // Reader submits a personal correction -> 200, reviewStatus = 'pending'.
+    const corr1 = await reader.req("PUT", `/recipes/${recipe.id}/lines/${lineId}/correction`, { ingredientId: pomodoro.id });
+    expect(corr1.status).toBe(200);
+    expect(corr1.json).toMatchObject({
+      recipeId: recipe.id,
+      lineId,
+      ingredient: { id: pomodoro.id, name: pomodoro.canonicalName },
+      reviewStatus: "pending",
+    });
+
+    // Reader's quote uses their personal correction (pomodoro), while otherReader still sees the line unresolved!
+    const readerQuote = await reader.req("POST", "/quotes", {
+      recipes: [{ recipeVersionId: recipe.shownVersion.id }],
+      salesContextId: DEMO_IDS.contextAlfa,
+    });
+    expect(readerQuote.status).toBe(201);
+    expect(readerQuote.json.requirements.some((r: { ingredient: { id: string } | null }) => r.ingredient?.id === pomodoro.id)).toBe(true);
+
+    const otherQuote = await otherReader.req("POST", "/quotes", {
+      recipes: [{ recipeVersionId: recipe.shownVersion.id }],
+      salesContextId: DEMO_IDS.contextAlfa,
+    });
+    expect(otherQuote.status).toBe(201);
+    expect(otherQuote.json.requirements.some((r: { ingredient: { id: string } | null }) => r.ingredient?.id === pomodoro.id)).toBe(false);
+
+    // Operator sees the correction in the queue (without principalId) and rejects it first.
+    const q1 = (await op.req("GET", "/operator/catalog/queue?limit=100")).json as OperatorCatalogQueue;
+    const item1 = q1.corrections.items.find((c) => c.id === corr1.json.id);
+    expect(item1).toMatchObject({
+      id: corr1.json.id,
+      recipeId: recipe.id,
+      recipeTitle: "Sugo Pubblico da Correggere",
+      lineId,
+      currentIngredient: null,
+      proposedIngredient: { id: pomodoro.id, name: pomodoro.canonicalName },
+    });
+    expect("principalId" in item1!).toBe(false);
+
+    const rej = await op.req("PUT", `/operator/catalog/corrections/${corr1.json.id}`, { decision: "reject" });
+    expect(rej.status).toBe(200);
+    expect(rej.json).toEqual({ id: corr1.json.id, reviewStatus: "rejected" });
+    expect((await latestAudit("catalog.correction.reject", corr1.json.id))?.actorPrincipalId).toBe(opMe.principalId);
+
+    // Public recipe line is still unresolved after rejection.
+    const detailAfterRej = (await otherReader.req("GET", `/recipes/${recipe.id}`)).json as RecipeDetail;
+    expect(detailAfterRej.ingredients[0]!.ingredient).toBeNull();
+
+    // Another reader proposes zucchina -> operator accepts -> public recipe line updates to confirmed/person!
+    const corr2 = await otherReader.req("PUT", `/recipes/${recipe.id}/lines/${lineId}/correction`, { ingredientId: zucchina.id });
+    expect(corr2.status).toBe(200);
+
+    const acc = await op.req("PUT", `/operator/catalog/corrections/${corr2.json.id}`, { decision: "accept" });
+    expect(acc.status).toBe(200);
+    expect(acc.json).toEqual({ id: corr2.json.id, reviewStatus: "approved" });
+
+    const detailAfterAcc = (await author.req("GET", `/recipes/${recipe.id}`)).json as RecipeDetail;
+    expect(detailAfterAcc.ingredients[0]!.ingredient).toEqual({ id: zucchina.id, name: zucchina.canonicalName });
+    expect(detailAfterAcc.ingredients[0]!.resolutionStatus).toBe("confirmed");
+
+    const accAudit = await latestAudit("catalog.correction.accept", corr2.json.id);
+    expect(accAudit?.actorPrincipalId).toBe(opMe.principalId);
+    expect(accAudit?.diff).toMatchObject({
+      before: { ingredientId: null, resolutionStatus: "unresolved" },
+      after: { ingredientId: zucchina.id, resolutionStatus: "confirmed", matchMethod: "person" },
+    });
+
+    // Queue no longer has either correction.
+    const qAfter = (await op.req("GET", "/operator/catalog/queue?limit=100")).json as OperatorCatalogQueue;
+    expect(qAfter.corrections.items.find((c) => c.lineId === lineId)).toBeUndefined();
+  });
+
+  it("curated lines «da rivedere»: lists marked curated lines, rejects invalid candidate, settles with audit", async () => {
+    const op = await ctx.operator();
+    const opMe = (await op.req("GET", "/me")).json;
+    const olioArachidi = await ingredientByKey("olio-arachidi");
+    const zucchina = await ingredientByKey("zucchina");
+
+    // Grab a seeded curated recipe (owner_principal_id IS NULL) and mark two of its lines «da rivedere».
+    const list = (await op.req("GET", "/recipes?limit=5")).json as RecipeList;
+    const curatedSummary = list.items.find((r) => r.visibility === "public_curated")!;
+    const detail = (await op.req("GET", `/recipes/${curatedSummary.id}`)).json as RecipeDetail;
+    const lineA = detail.ingredients[0]!;
+    const lineB = detail.ingredients[1]!;
+
+    await ctx.db
+      .update(s.recipeIngredients)
+      .set({ reviewCandidateIds: [olioArachidi.id], reviewMarkedAt: new Date("2026-12-21T04:30:00.000Z") })
+      .where(eq(s.recipeIngredients.id, lineA.id));
+    await ctx.db
+      .update(s.recipeIngredients)
+      .set({ reviewCandidateIds: [zucchina.id], reviewMarkedAt: new Date("2026-12-21T04:31:00.000Z") })
+      .where(eq(s.recipeIngredients.id, lineB.id));
+
+    const q = (await op.req("GET", "/operator/catalog/queue?limit=100")).json as OperatorCatalogQueue;
+    const revA = q.curatedReviews.items.find((i) => i.lineId === lineA.id);
+    expect(revA).toMatchObject({
+      lineId: lineA.id,
+      recipeId: curatedSummary.id,
+      recipeTitle: curatedSummary.title,
+      candidates: [{ id: olioArachidi.id, name: olioArachidi.canonicalName }],
+    });
+
+    // Non-candidate ingredient -> 422.
+    const bad = await op.req("PUT", `/operator/catalog/curated-lines/${lineA.id}/review`, { ingredientId: zucchina.id });
+    expect(bad.status).toBe(422);
+
+    // Choose proposed candidate on line A.
+    const chosen = await op.req("PUT", `/operator/catalog/curated-lines/${lineA.id}/review`, { ingredientId: olioArachidi.id });
+    expect(chosen.status).toBe(200);
+    expect(chosen.json).toEqual({
+      lineId: lineA.id,
+      recipeId: curatedSummary.id,
+      ingredient: { id: olioArachidi.id, name: olioArachidi.canonicalName },
+      resolutionStatus: "confirmed",
+    });
+
+    // Keep current ingredient on line B (`ingredientId: null`).
+    const kept = await op.req("PUT", `/operator/catalog/curated-lines/${lineB.id}/review`, { ingredientId: null });
+    expect(kept.status).toBe(200);
+    expect(kept.json.resolutionStatus).toBe(lineB.ingredient ? "confirmed" : "unresolved");
+
+    // Both lines are gone from queue and audited.
+    const qAfter = (await op.req("GET", "/operator/catalog/queue?limit=100")).json as OperatorCatalogQueue;
+    expect(qAfter.curatedReviews.items.find((i) => i.lineId === lineA.id || i.lineId === lineB.id)).toBeUndefined();
+
+    const auditA = await latestAudit("catalog.curated_line.review", lineA.id);
+    expect(auditA?.actorPrincipalId).toBe(opMe.principalId);
+    expect(auditA?.diff).toMatchObject({
+      after: { ingredientId: olioArachidi.id, resolutionStatus: "confirmed", matchMethod: "person" },
+    });
+
+    // Owned (non-curated) recipe line -> 404 on curated endpoint.
+    const owner = await ctx.account();
+    const own = (await owner.req("POST", "/recipes", baseRecipe("Non curata", "200 g di pasta", "public"))).json as RecipeDetail;
+    const wrongLine = await op.req("PUT", `/operator/catalog/curated-lines/${own.ingredients[0]!.id}/review`, { ingredientId: null });
+    expect(wrongLine.status).toBe(404);
+  });
+});
