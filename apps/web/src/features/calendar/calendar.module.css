@@ -288,6 +288,10 @@
   hyphens: auto;
 }
 
+.mealTitleUndecided {
+  font-style: italic;
+}
+
 .mealMeta {
   display: flex;
   flex-wrap: wrap;

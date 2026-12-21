@@ -22,7 +22,7 @@ export type MealSlot = z.infer<typeof MealSlot>;
 export const ALWAYS_SHOWN_SLOTS: readonly MealSlot[] = ["lunch", "dinner"];
 export const OPTIONAL_SLOTS = ["breakfast", "snack", "dessert"] as const;
 
-export const MealKind = z.enum(["recipe", "free", "leftovers"]);
+export const MealKind = z.enum(["recipe", "free", "leftovers", "undecided"]);
 export type MealKind = z.infer<typeof MealKind>;
 
 /** The numbers of §11; the API and the page read them from here. */
@@ -338,8 +338,24 @@ export type MealSwapResult = z.infer<typeof MealSwapResult>;
 // Comments on the meals of a house calendar (§7, A.1, A.3)
 // ---------------------------------------------------------------------------
 
-/** `text`: what someone wrote; the others are lines of the system on a move or a new recipe (§7.4). */
-export const MealCommentKind = z.enum(["text", "moved", "recipe_changed"]);
+/**
+ * `text`: what someone wrote; `moved` and `recipe_changed` are lines of the system on a move or
+ * a new recipe (§7.4); the others are future system lines of step 4a (`calendario-proposte.md`
+ * A.1, A.5) plus a neutral `"system"` fallback for any unknown future kind on rollback.
+ */
+export const MEAL_COMMENT_KINDS = [
+  "text",
+  "moved",
+  "recipe_changed",
+  "vote_opened",
+  "meal_undecided",
+  "option_added",
+  "decided",
+  "vote_unresolved",
+  "decision_undone",
+  "system",
+] as const;
+export const MealCommentKind = z.enum(MEAL_COMMENT_KINDS);
 export type MealCommentKind = z.infer<typeof MealCommentKind>;
 
 /**
