@@ -1,5 +1,6 @@
 import type { CalendarSummary, HouseDetail, HouseInviteCreated, Meal, MealComment, PantryDetail, PantrySummary, Recalculation, RecipeDetail, RecipeInput, RecipeList, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { addDays, parseIngredientsText, parseStepsText, zonedDate } from "@boh/domain";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, createTestContext } from "./harness.ts";
 
@@ -13,12 +14,14 @@ import { Client, createTestContext } from "./harness.ts";
 
 let ctx: Awaited<ReturnType<typeof createTestContext>>;
 let versionId: string;
+let recipeId: string;
 let spaghettiId: string;
 
 beforeAll(async () => {
   ctx = await createTestContext({ catalog: true });
   const c = new Client(ctx.app);
   const list = (await c.req("GET", "/recipes?q=carbonara")).json as RecipeList;
+  recipeId = list.items[0]!.id;
   versionId = ((await c.req("GET", `/recipes/${list.items[0]!.id}`)).json as RecipeDetail).shownVersion.id;
   spaghettiId = ((await c.req("GET", "/ingredients/suggest?q=spaghetti")).json.items as Array<{ id: string; name: string }>).find((i) => i.name === "spaghetti")!.id;
 });
@@ -134,6 +137,11 @@ const H = (w: World) => `/houses/${w.house.id}`;
 const P = (w: World) => `/pantries/${w.pantry.id}`;
 const L = (w: World) => `/shopping-lists/${w.list.id}`;
 const C = (w: World) => `/calendars/${w.calendarId}`;
+/** A recipe in the house calendar, the only one: something to buy for, in no list yet. */
+const recipeMeal = async (w: World, slot: string) => {
+  await ctx.db.execute(sql`delete from meals where calendar_id = ${w.calendarId} and kind = 'recipe'`);
+  expect((await w.c.admin.req("POST", `${C(w)}/meals`, { kind: "recipe", date: tomorrow(), slot, recipeId })).status).toBe(201);
+};
 const M = (w: World) => `/meals/${w.mealId}`;
 const ANY_ID = "00000000-0000-4000-8000-00000000abcd";
 const canAct = (who: Who) => who === "admin" || who === "member";
@@ -229,6 +237,30 @@ const CASES: Case[] = [
   },
   // The house calendar (calendario.md A.6): every member reads and changes everything.
   { method: "GET", route: "/calendars/:id/days", path: (w) => `${C(w)}/days?from=${tomorrow()}&to=${addDays(tomorrow(), 6)}`, admin: 200, member: 200 },
+  { method: "GET", route: "/calendars/:id/shopping-list/preview", path: (w) => `${C(w)}/shopping-list/preview?from=${tomorrow()}&to=${tomorrow()}`, admin: 200, member: 200 },
+  {
+    method: "POST",
+    route: "/calendars/:id/shopping-list",
+    path: async (w) => {
+      await recipeMeal(w, "dessert");
+      return `${C(w)}/shopping-list`;
+    },
+    body: () => ({ from: tomorrow(), to: tomorrow() }),
+    admin: 201,
+    member: 201,
+  },
+  {
+    method: "POST",
+    route: "/shopping-lists/:id/recalculate-from-calendar",
+    path: async (w) => {
+      await recipeMeal(w, "dessert");
+      const list = (await w.c.admin.req("POST", `${C(w)}/shopping-list`, { from: tomorrow(), to: tomorrow() })).json as ShoppingList;
+      await recipeMeal(w, "snack");
+      return `/shopping-lists/${list.id}/recalculate-from-calendar`;
+    },
+    admin: 201,
+    member: 201,
+  },
   { method: "PATCH", route: "/calendars/:id", path: C, body: () => ({ expectedVersion: 0, pinnedSlots: ["dessert"] }), admin: 200, member: 200 },
   { method: "POST", route: "/calendars/:id/meals", path: (w) => `${C(w)}/meals`, body: () => ({ kind: "free", date: tomorrow(), slot: "dinner", text: "avanzi" }), admin: 201, member: 201 },
   { method: "PATCH", route: "/meals/:id", path: M, body: () => ({ expectedVersion: 0, note: "compro io il pesce" }), admin: 200, member: 200 },

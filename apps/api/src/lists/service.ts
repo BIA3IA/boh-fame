@@ -309,7 +309,8 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
     db
       .select({ sel: s.listRecipeSelections, yieldKind: s.recipeVersions.yieldKind, yieldValue: s.recipeVersions.yieldValue, mealDate: s.meals.date, mealSlot: s.meals.slot })
       .from(s.listRecipeSelections)
-      .leftJoin(s.meals, and(eq(s.meals.id, s.listRecipeSelections.mealId), isNull(s.meals.deletedAt)))
+      // A meal just deleted still has its row, and «Annulla»: the recipe still says which one it was for.
+      .leftJoin(s.meals, eq(s.meals.id, s.listRecipeSelections.mealId))
       .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.listRecipeSelections.recipeVersionId))
       .where(eq(s.listRecipeSelections.listId, id))
       .orderBy(asc(s.listRecipeSelections.position)),
