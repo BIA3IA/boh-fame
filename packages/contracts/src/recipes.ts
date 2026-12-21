@@ -148,6 +148,25 @@ export type IngredientLineInput = z.input<typeof IngredientLineInput>;
 export const IngredientRef = z.object({ id: Id, name: z.string() });
 export type IngredientRef = z.infer<typeof IngredientRef>;
 
+/**
+ * «Da rivedere» (docs/algoritmi/alimenti.md §6.8): the catalogue changed, and the matcher would
+ * no longer pick the line's ingredient on its own. The ingredient stays until the owner keeps it
+ * or picks one of `candidates` (possibly none). Only the owner sees it; for anyone else it is null.
+ * Both are read as the recipe's readers read them (a public recipe: public approved ingredients
+ * only), so what is offered is what the choice can save.
+ */
+export const LineReview = z.object({
+  /** What keeping saves; null when the line's ingredient can no longer be used: keeping leaves the line unrecognised. */
+  current: IngredientRef.nullable(),
+  candidates: z.array(IngredientRef),
+  markedAt: Timestamp,
+});
+export type LineReview = z.infer<typeof LineReview>;
+
+/** The owner settles a line «da rivedere»: null keeps its ingredient, an id is one of its candidates. */
+export const LineReviewDecision = z.object({ ingredientId: Id.nullable() });
+export type LineReviewDecision = z.infer<typeof LineReviewDecision>;
+
 export const IngredientLine = z.object({
   id: Id,
   position: z.int().nonnegative(),
@@ -165,6 +184,7 @@ export const IngredientLine = z.object({
   optional: z.boolean(),
   alternativeGroup: z.string().nullable(),
   scaling: ScalingStrategy,
+  review: LineReview.nullable(),
 });
 export type IngredientLine = z.infer<typeof IngredientLine>;
 

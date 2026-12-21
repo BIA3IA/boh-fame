@@ -76,6 +76,12 @@ const EnvSchema = z.object({
   PROVIDER_REFRESH_ENABLED: bool.default(false),
   /** Daily retention cleanup (spec §23.7) in the in-process worker. */
   RETENTION_ENABLED: bool.default(true),
+  /**
+   * The daily job that re-reads saved recipe lines with the matcher of today (alimenti.md §6.8,
+   * §10 step 8): «count» only counts and logs what it would change (the trial run), «apply»
+   * writes, «off» skips it. `ops.js relink` runs it by hand.
+   */
+  CATALOG_RELINK: z.enum(["off", "count", "apply"]).default("count"),
   /** Abuse limits (spec §23.6): per session, with an IP fallback. Off only for local experiments. */
   RATE_LIMIT_ENABLED: bool.default(true),
   /**

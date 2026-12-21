@@ -34,7 +34,7 @@ const recipe = (sourceKey: string): RecipeDetail => ({
   ingredients: [
     {
       id: ID(2), position: 0, rawText: "200 g di pasta", section: null, name: "pasta", ingredient: null, resolutionStatus: "unresolved",
-      quantityKind: "exact", quantityMin: "200", quantityMax: "200", unit: "g", unitText: null, preparationNote: null, optional: false, alternativeGroup: null, scaling: "linear",
+      quantityKind: "exact", quantityMin: "200", quantityMax: "200", unit: "g", unitText: null, preparationNote: null, optional: false, alternativeGroup: null, scaling: "linear", review: null,
     },
   ],
   steps: [{ id: ID(3), position: 0, section: null, text: "Cuocete.", timerSeconds: null }],

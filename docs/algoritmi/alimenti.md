@@ -540,6 +540,19 @@ Quando arrivano sinonimi o alimenti nuovi, un job rilegge le righe delle ricette
 Cambia solo l'abbinamento, mai il testo: il testo della revisione resta immutabile, e non nasce
 una revisione nuova. Decisione 10.
 
+Come lo fa (passo 8, `docs/decisions.md`, «Catalogo, passo 8»):
+
+- legge **solo la revisione attuale** di ogni ricetta: le revisioni vecchie restano come erano;
+- «portare a un altro alimento» vuol dire anche **chiedere** (più candidati, una proposta
+  approssimata, l'avviso sugli allergeni) o **non trovare più niente**: in tutti questi casi la
+  riga tiene il suo alimento ed è segnata «da rivedere», con al massimo tre proposte;
+- il segno lo vede solo chi possiede la ricetta, nella pagina della ricetta: «Usa …» prende una
+  proposta, «Tieni …» lascia l'alimento di prima. Tutte e due rendono la riga **confermata**, senza
+  una revisione nuova; un alimento che la ricetta non può più usare non si tiene, e la riga torna
+  non riconosciuta. Se il catalogo torna a dare l'alimento di prima, il segno sparisce da solo;
+- il giro di prova (`CATALOG_RELINK=count`, il default) conta soltanto; scrive solo con
+  `CATALOG_RELINK=apply`, e ogni giro che scrive lascia le righe cambiate nel registro (`audit`).
+
 ## 7. Attributi per gli altri algoritmi
 
 | Attributo | Forma | Se non si sa | Chi lo usa |
@@ -739,7 +752,7 @@ sa già ignorare un alimento privato e seguire un rimando.
 | 5 | Il corpus, con la parte tenuta da parte, prima dell'abbinatore; i numeri di oggi come punto di partenza (`docs/decisions.md`, «Catalogo, passo 5») | test |
 | 6 | L'abbinatore puro in `packages/domain`; `resolve.ts` lo chiama (`docs/decisions.md`, «Catalogo, passo 6») | codice |
 | 7 | Nello stesso rilascio: catalogo da 126 a circa 400 alimenti, famiglie, plurali, conversioni (uova comprese), sinonimi corretti (4.3), e il seed che cancella i sinonimi `seed` tolti dal file (3.5). Si toglie la chiave unica vecchia di `unit_conversions`, senza taglia, rimasta al passo 1 per il ritorno indietro (`docs/decisions.md`, «Catalogo, passo 1»). Se i campi vegetariano e vegano (7.6) non ci sono ancora, le carni e i pesci nuovi entrano anche nella mappa della dieta (passo 3). Fatto: 461 alimenti, 148 conversioni (`docs/decisions.md`, «Catalogo, passo 7») | seed, migrazione |
-| 8 | Il job che rilegge le righe (6.8). Prima un giro di prova che conta soltanto | job |
+| 8 | Il job che rilegge le righe (6.8). Prima un giro di prova che conta soltanto. Fatto: migrazione `catalog-relink`, `CATALOG_RELINK=count` come giro di prova (`docs/decisions.md`, «Catalogo, passo 8») | job |
 | 9 | Coda dell'operatrice: nomi non riconosciuti, sinonimi proposti, doppioni, unione. Da qui in poi si **scrivono** alimenti uniti, privati o in attesa (rilascio N+1 o dopo) | API, web |
 
 Le tabelle dei prodotti (`products`, `product_matches`) non cambiano. Più avanti un prodotto

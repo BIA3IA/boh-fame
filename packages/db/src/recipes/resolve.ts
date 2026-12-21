@@ -94,7 +94,11 @@ export async function resolveIngredientLines(
   options: ResolveOptions = {},
 ): Promise<LineResolution[]> {
   if (lines.length === 0) return [];
-  const index = buildMatcherIndex(await loadMatcherCatalog(db, principalId, options));
+  return resolveWithIndex(buildMatcherIndex(await loadMatcherCatalog(db, principalId, options)), lines);
+}
+
+/** The same with a catalogue index already built, for callers that read many recipes (the re-reading job, §6.8). */
+export function resolveWithIndex(index: MatcherIndex, lines: readonly LineInput[]): LineResolution[] {
   return lines.map((l) => toResolution(index, l.name, matchLine(index, l)));
 }
 

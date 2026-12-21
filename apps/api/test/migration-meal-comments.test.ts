@@ -7,8 +7,8 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 /**
- * Migration 0025 (docs/algoritmi/calendario.md §14, step 4: `meal_comments` and
- * `meal_comment_reads`) on a database stopped at 0024 with a synthetic house, two members and a
+ * Migration 0026 (docs/algoritmi/calendario.md §14, step 4: `meal_comments` and
+ * `meal_comment_reads`) on a database stopped at 0025 with a synthetic house, two members and a
  * house meal: every row of before is still there and the same, and the new tables keep their
  * shapes (A.1): a member's comments go with the membership (the account), a line of the system
  * stays without a name, and everything goes with the meal.
@@ -38,7 +38,7 @@ beforeAll(async () => {
   cpSync(MIGRATIONS_FOLDER, oldFolder, { recursive: true });
   const journalPath = join(oldFolder, "meta", "_journal.json");
   const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: Array<{ idx: number }> };
-  journal.entries = journal.entries.filter((e) => e.idx <= 24);
+  journal.entries = journal.entries.filter((e) => e.idx <= 25);
   writeFileSync(journalPath, JSON.stringify(journal));
   await runMigrations(url, oldFolder);
 
@@ -67,7 +67,7 @@ afterAll(async () => {
   if (oldFolder) rmSync(oldFolder, { recursive: true, force: true });
 });
 
-describe("migration 0025: comments on the meals", () => {
+describe("migration 0026: comments on the meals", () => {
   it("keeps every row of before, unchanged, and starts with no comments", async () => {
     for (const t of TABLES) expect([t, await db.unsafe(`select * from ${t} order by id`)]).toEqual([t, before[t]]);
     expect(await db`select * from meal_comments`).toHaveLength(0);

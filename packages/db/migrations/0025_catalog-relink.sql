@@ -1,0 +1,3 @@
+ALTER TABLE "recipe_ingredients" ADD COLUMN "review_candidate_ids" uuid[];--> statement-breakpoint
+ALTER TABLE "recipe_ingredients" ADD COLUMN "review_marked_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "recipe_ingredients" ADD CONSTRAINT "recipe_ingredients_review_marked" CHECK (("recipe_ingredients"."review_candidate_ids" is null) = ("recipe_ingredients"."review_marked_at" is null));
