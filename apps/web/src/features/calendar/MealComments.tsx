@@ -10,7 +10,8 @@ import { calendarKeys, commentsQuery, commentTime, systemLine } from "./data.ts"
 import styles from "./calendar.module.css";
 
 /**
- * The comments of a house meal, under its panel (docs/algoritmi/calendario.md §7, §13.4): oldest
+ * The comments of a house meal, or the private notes on a personal one, under its panel
+ * (docs/algoritmi/calendario.md §7, §13.4; calendario-giornaliero.md, step C): oldest
  * first, each signed with the name in the house and the time; «Modifica» and «Elimina» on one's
  * own, «Togli» on the others' for who manages the house; the lines of the system in italics.
  * Opening them marks them read for me only; the new ones keep a plum rule until the panel closes.
@@ -43,8 +44,10 @@ export function MealComments({ meal, today, onChanged }: { meal: Meal; today: st
   const lastId = data?.items.at(-1)?.id ?? null;
   const markRead = useMutation({
     mutationFn: (lastCommentId: string) => api(`/meals/${encodeURIComponent(meal.id)}/comments/read`, { method: "PUT", body: { lastCommentId } }),
-    // The counters of the week and of the page Casa go down.
-    onSuccess: onChanged,
+    // The counters of the week and of the page Casa go down; a personal meal has none.
+    onSuccess: () => {
+      if (meal.houseId) onChanged();
+    },
   });
   const unreadKey = unreadIds.join(",");
   useEffect(() => {
@@ -128,7 +131,7 @@ export function MealComments({ meal, today, onChanged }: { meal: Meal; today: st
           )}
         </ol>
       )}
-      {data ? <CommentForm mealId={meal.id} list={data} onNotice={setNotice} onSent={refresh} /> : null}
+      {data ? <CommentForm mealId={meal.id} personal={!meal.houseId} list={data} onNotice={setNotice} onSent={refresh} /> : null}
     </section>
   );
 }
@@ -283,7 +286,7 @@ function Counter({ length }: { length: number }) {
   );
 }
 
-function CommentForm({ mealId, list, onNotice, onSent }: { mealId: string; list: MealCommentList; onNotice: (n: Notice) => void; onSent: () => void }) {
+function CommentForm({ mealId, personal, list, onNotice, onSent }: { mealId: string; personal: boolean; list: MealCommentList; onNotice: (n: Notice) => void; onSent: () => void }) {
   const [text, setText] = useState("");
   const fieldId = useId();
   const hintId = useId();
@@ -325,15 +328,17 @@ function CommentForm({ mealId, list, onNotice, onSent }: { mealId: string; list:
           value={text}
           rows={3}
           maxLength={CALENDAR_LIMITS.commentLength}
-          aria-describedby={hintId}
-          placeholder="Es. compro io il pesce"
+          aria-describedby={personal ? undefined : hintId}
+          placeholder={personal ? "Es. la prossima volta meno sale" : "Es. compro io il pesce"}
           onChange={(e) => setText(e.target.value)}
         />
         <Counter length={text.length} />
         {/* Dietary needs belong in the private table fields, never in the conversation. */}
-        <p id={hintId} className={f.hint}>
-          Allergie e cibi che non mangi non scriverli qui: mettili in «A tavola», dove restano privati.
-        </p>
+        {personal ? null : (
+          <p id={hintId} className={f.hint}>
+            Allergie e cibi che non mangi non scriverli qui: mettili in «A tavola», dove restano privati.
+          </p>
+        )}
       </div>
       <div className={styles.commentActions}>
         <Button type="submit" variant="secondary" disabled={!body || send.isPending}>

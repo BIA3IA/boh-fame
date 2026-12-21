@@ -4484,7 +4484,8 @@ Richiesta della proprietaria: «Anche personali». I commenti dei pasti personal
 privati del principal proprietario, firmati «Tu», senza email, moderazione o non letti.
 Gli stessi limiti e le stesse rotte della casa valgono anche qui; le righe del sistema personali
 non azzerano una tavola inesistente. L'export li include in `mealComments` al livello principale.
-Gli accessi senza account alle rotte commenti rispondono 404 per non distinguere risorse personali.
+Senza account le rotte dei commenti rispondono come tutte le altre: 401 senza sessione, 403
+all'ospite, prima di guardare l'id, quindi senza dire se il pasto esiste. Un altro account riceve 404.
 
 Gli indici unici di lettura sono **non parziali**: i NULL distinti permettono entrambi i tipi di
 lettore e la vecchia `ON CONFLICT (meal_id, house_member_id)` continua a funzionare anche dopo

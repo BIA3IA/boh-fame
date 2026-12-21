@@ -111,6 +111,23 @@ describe("writing and reading (§7.1, §7.2)", () => {
     expect(remaining).toHaveLength(0);
   });
 
+  it("personal lines of the system: a swap and a new recipe are signed Tu, a copy takes no notes", async () => {
+    const w = await house();
+    const recipes = (await w.bianca.req("GET", "/recipes?limit=2")).json as RecipeList;
+    const [first, second] = recipes.items;
+    const m = (await w.bianca.req("POST", `/calendars/${w.biancaCal.id}/meals`, { kind: "recipe", date: day(3), slot: "dinner", recipeId: first!.id, servings: 2 })).json as Meal;
+    await write(w.bianca, m.id, "La prossima volta meno pepe");
+    const changed = await w.bianca.req("PATCH", `/meals/${m.id}`, { expectedVersion: m.version, recipeId: second!.id });
+    expect(changed.status, JSON.stringify(changed.json)).toBe(200);
+    expect((await comments(w.bianca, m.id)).items.at(-1)).toMatchObject({ kind: "recipe_changed", author: { name: "Tu", me: true, inHouse: null }, previousTitle: first!.title, unread: false });
+    const copy = (await w.bianca.req("POST", `/meals/${m.id}/copy`, { date: day(5), slot: "lunch" })).json as Meal;
+    expect(copy.comments).toMatchObject({ count: 0 });
+    const other = await meal(w.bianca, w.biancaCal.id, day(2));
+    const now = mealIn(await week(w.bianca, w.biancaCal.id), m.id);
+    expect((await w.bianca.req("POST", "/meals/swap", { first: { id: m.id, expectedVersion: now.version }, second: { id: other.id, expectedVersion: other.version } })).status).toBe(200);
+    expect((await comments(w.bianca, m.id)).items.at(-1)).toMatchObject({ kind: "moved", author: { name: "Tu", me: true, inHouse: null }, moved: { from: { date: day(3) }, to: { date: day(2) } } });
+  });
+
   it("personal limits: 500 characters, 20 per principal, idempotency, 50 per meal, seven days", async () => {
     const w = await house();
     const m = await meal(w.bianca, w.biancaCal.id);

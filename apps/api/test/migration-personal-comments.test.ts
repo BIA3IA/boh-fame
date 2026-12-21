@@ -87,13 +87,20 @@ describe("0027 personal comments: old SQL on the expanded schema", () => {
     await expect(db`insert into meal_comment_reads (meal_id, principal_id, seen_at) values (${m!.id}, ${principal!.id}, now())`).rejects.toThrow(/meal_comment_reads_principal_uq/);
     await expect(db`insert into meal_comment_reads (meal_id, house_member_id, principal_id, seen_at) values (${m!.id}, ${bianca}, ${principal!.id}, now())`).rejects.toThrow(/meal_comment_reads_reader/);
     await expect(db`insert into meal_comments (meal_id, kind, author_member_id, author_principal_id, body) values (${m!.id}, 'text', ${bianca}, ${principal!.id}, 'due autori')`).rejects.toThrow(/meal_comments_text_shape/);
+    // Bianca has a private note too: the previous export must not mistake it for a house comment.
+    const [own] = await db`select c.id from calendars c join house_members hm on hm.principal_id = c.owner_principal_id where hm.id = ${bianca}`;
+    const [ownMeal] = await db`insert into meals (calendar_id, date, slot, position, kind, title) values (${own!.id}, '2026-12-23', 'dinner', 0, 'free', 'mio') returning id`;
+    await db`insert into meal_comments (meal_id, kind, author_principal_id, body) select ${ownMeal!.id}, 'text', principal_id, 'privato di Bianca' from house_members where id = ${bianca}`;
     // Previous exportComments filters both the house and member author.
     expect(await db`select mc.body from meal_comments mc join meals m on m.id = mc.meal_id join calendars c on c.id = m.calendar_id
       where c.house_id = (select house_id from house_members where id = ${bianca}) and mc.author_member_id = ${bianca} and mc.deleted_at is null`).toHaveLength(1);
     // Previous nightly cleanup doesn't depend on author columns.
     await db`delete from meal_comments where deleted_at is not null and deleted_at < now() - interval '1 day'`;
     expect((await db`select body from meal_comments where meal_id = ${m!.id}`).map(r => r.body)).toEqual(['privato']);
+    // The author's key alone cascades, on a meal that isn't theirs and so stays.
+    await db`insert into meal_comments (meal_id, kind, author_principal_id, body) values (${ownMeal!.id}, 'text', ${principal!.id}, 'solo la chiave')`;
     await db`delete from principals where id = ${principal!.id}`;
+    expect((await db`select body from meal_comments where meal_id = ${ownMeal!.id}`).map((r) => r.body)).toEqual(["privato di Bianca"]);
     expect(await db`select id from meal_comments where meal_id = ${m!.id}`).toHaveLength(0);
     expect(await db`select meal_id from meal_comment_reads where meal_id = ${m!.id}`).toHaveLength(0);
   });

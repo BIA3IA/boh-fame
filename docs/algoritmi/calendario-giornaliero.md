@@ -367,7 +367,7 @@ per entrambi i casi; cambia solo il controllo d'accesso, che parte dal pasto:
 | Pasto | Autore | Lettura/scrittura | 404 |
 |---|---|---|---|
 | Casa | `house_members` attivo | come `calendario.md` §7 | id straniero, membro uscito, id malformato |
-| Personale | `principal_id` del calendario | solo quel principal | qualunque altro principal, ospite, id malformato |
+| Personale | `principal_id` del calendario | solo quel principal | qualunque altro account, id malformato (senza account 401 o 403, prima di guardare l'id) |
 
 - Il limite 20/10 minuti si conta per persona nelle case e per principal in «Mie», dopo il controllo
   d'accesso, escludendo le ripetizioni con la stessa `Idempotency-Key`.

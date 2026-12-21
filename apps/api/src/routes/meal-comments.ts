@@ -3,7 +3,7 @@ import { schema as s, type Database, type Tx } from "@boh/db";
 import { commentsOpenOn, isUnread, zonedDate } from "@boh/domain";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
 import { z } from "zod";
 import { myMember } from "../calendar/comments.ts";
 import { houseAccess } from "../houses/access.ts";
@@ -12,11 +12,13 @@ import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
+import { requireAccount } from "../security/session.ts";
 import { calendarVisible, lockMeal, nowOf, type CalendarRow } from "./calendars.ts";
 
 /**
  * Comments on personal and house meals: the owner or active house members read and write.
- * Everyone else receives 404. Only who wrote a comment edits or deletes it; who manages the
+ * Every other account receives 404; without an account the answer is the usual 401 or 403, given
+ * before looking at the id, so it says nothing about it. Only who wrote a comment edits or deletes it; who manages the
  * house takes away the others', leaving «Commento tolto da…». No comment text is ever logged:
  * the request log has the path only, and errors carry no input.
  */
@@ -26,11 +28,6 @@ type MealRow = typeof s.meals.$inferSelect;
 type CommentRow = typeof s.mealComments.$inferSelect;
 type MemberRow = typeof s.houseMembers.$inferSelect;
 
-function requireCommentAccount(c: Context<AppEnv>) {
-  const session = c.get("session");
-  if (session?.kind !== "account") throw notFound();
-  return session;
-}
 const owns = (comment: CommentRow, me: MemberRow | null, principalId: string) => me ? comment.authorMemberId === me.id : comment.authorPrincipalId === principalId;
 
 const closed = () => new AppError(422, "COMMENTS_CLOSED", `Non si commenta più: il pasto è di più di ${CALENDAR_LIMITS.commentDaysAfter} giorni fa.`);
@@ -161,7 +158,7 @@ async function oneComment(db: Db, principalId: string, meal: MealRow, houseId: s
 export const mealCommentRoutes = new Hono<AppEnv>()
   /** The comments of a visible meal, oldest first. Reading doesn't mark them read: PUT …/read does. */
   .get("/meals/:id/comments", async (c) => {
-    const session = requireCommentAccount(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
     const { meal, houseId, me } = await visibleMeal(db, session.principalId, id);
@@ -169,7 +166,7 @@ export const mealCommentRoutes = new Hono<AppEnv>()
     return c.json(await readComments(db, session.principalId, meal, houseId, me, zonedDate(nowOf(c))));
   })
   .post("/meals/:id/comments", async (c) => {
-    const session = requireCommentAccount(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, MealCommentCreate);
     const { db } = c.get("deps");
@@ -194,7 +191,7 @@ export const mealCommentRoutes = new Hono<AppEnv>()
   })
   /** Marks the comments read for me only (§7.6): nobody sees «letto da». Doesn't touch the meal's version. */
   .put("/meals/:id/comments/read", async (c) => {
-    const session = requireCommentAccount(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const hasBody = (c.req.header("content-length") ?? "0") !== "0" || (c.req.header("content-type") ?? "").startsWith("application/json");
     const body = hasBody ? await jsonBody(c, MealCommentsRead) : {};
@@ -218,7 +215,7 @@ export const mealCommentRoutes = new Hono<AppEnv>()
   })
   /** Only who wrote it, while the meal can be commented (§7.3). The comment says «modificato». */
   .patch("/meal-comments/:id", async (c) => {
-    const session = requireCommentAccount(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, MealCommentUpdate);
     const { db } = c.get("deps");
@@ -248,7 +245,7 @@ export const mealCommentRoutes = new Hono<AppEnv>()
    * who manages the house, «Commento tolto da Bianca» stays; a member gets 403 (§7.3, A.6).
    */
   .delete("/meal-comments/:id", async (c) => {
-    const session = requireCommentAccount(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
     const now = nowOf(c);
@@ -270,7 +267,7 @@ export const mealCommentRoutes = new Hono<AppEnv>()
   })
   /** «Annulla» after deleting one's own comment, while its row is still there (24 hours). */
   .post("/meal-comments/:id/restore", async (c) => {
-    const session = requireCommentAccount(c);
+    const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
     const now = nowOf(c);

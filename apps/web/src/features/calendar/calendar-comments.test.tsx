@@ -144,7 +144,13 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     expect(within(list).getByText("Tu", { exact: true })).toBeInTheDocument();
     expect(within(list).queryByRole("button", { name: "Togli" })).toBeNull();
     expect(screen.queryByText("Nuovi da qui")).toBeNull();
+    // «A tavola» isn't in the panel of a personal meal: no hint sends there.
+    expect(screen.queryByText(/mettili in «A tavola»/)).toBeNull();
+    const weeks = callsTo(mock, "GET", `/calendars/${MINE}/days`).length;
     await waitFor(() => expect(callsTo(mock, "PUT", `/meals/${MEAL}/comments/read`)).toHaveLength(1));
+    // No counter to bring down, so the mark reloads nothing.
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(callsTo(mock, "GET", `/calendars/${MINE}/days`)).toHaveLength(weeks);
   });
 
   it("reading comments clears the Casa badge before its cached summary expires", async () => {
@@ -385,6 +391,9 @@ describe("the words of the comments", () => {
     expect(systemLine({ ...base, moved: { from: place("2026-12-23", "dinner"), to: place("2026-12-24", "lunch"), tableReset: true } })).toBe(
       "Giulia ha spostato il pasto da cena di mercoledì 23 a pranzo di giovedì 24. A tavola tornano tutti.",
     );
+    const you = { name: "Tu", me: true, inHouse: null };
+    expect(systemLine({ ...base, author: you, moved: { from: place("2026-12-24", "dinner"), to: place("2026-12-24", "lunch"), tableReset: false } })).toBe("Tu hai spostato il pasto da cena a pranzo.");
+    expect(systemLine({ ...base, kind: "recipe_changed", author: you, previousTitle: "Carbonara" })).toBe("Tu hai cambiato la ricetta: prima era Carbonara.");
     expect(systemLine({ ...base, kind: "recipe_changed", author: { name: "Bianca", me: false, inHouse: false }, previousTitle: "Carbonara" })).toBe(
       "Bianca (non è più in casa) ha cambiato la ricetta: prima era Carbonara.",
     );

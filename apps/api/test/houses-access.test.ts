@@ -296,8 +296,8 @@ describe("houses: authorization matrix (condivisione.md §12)", () => {
     it(`${k.method} ${k.route}${k.label ? ` (${k.label})` : ""}`, async () => {
       // Outsiders, guests and visitors change nothing, so one house serves them all.
       for (const who of OUTSIDERS) expect([who, (await call(shared, who, k)).status]).toEqual([who, 404]);
-      expect((await call(shared, "guest", k)).status).toBe(k.route.includes("comments") ? 404 : 403);
-      expect((await call(shared, "none", k)).status).toBe(k.route.includes("comments") ? 404 : 401);
+      expect((await call(shared, "guest", k)).status).toBe(403);
+      expect((await call(shared, "none", k)).status).toBe(401);
       // Admin and member act on a house of their own each time.
       for (const who of ["admin", "member"] as const) {
         const res = await call(await world(), who, k);
