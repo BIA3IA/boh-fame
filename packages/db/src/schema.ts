@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  bigint,
   boolean,
   check,
   date,
@@ -411,6 +412,31 @@ export const ingredientAliases = pgTable(
     unique("ingredient_aliases_uq").on(t.aliasNormalized, t.ingredientId, t.ownerPrincipalId).nullsNotDistinct(),
     index("ingredient_aliases_alias_idx").on(t.aliasNormalized),
     check("ingredient_aliases_private_owner", sql`(${t.scope} = 'public') = (${t.ownerPrincipalId} is null)`),
+  ],
+);
+
+export const aliasProposalDecision = pgEnum("alias_proposal_decision", ["dismissed", "restored"]);
+
+/**
+ * The operator's «Scarta» and its «Annulla» on a proposed synonym (alimenti.md §3.4), per
+ * normalized name + ingredient. Append-only: the row with the highest id decides, so people's
+ * private aliases are never touched. The id is an identity, not a uuid, because it gives the order.
+ */
+export const aliasDismissals = pgTable(
+  "alias_dismissals",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    aliasNormalized: text("alias_normalized").notNull(),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id, { onDelete: "cascade" }),
+    decision: aliasProposalDecision("decision").notNull(),
+    actorPrincipalId: uuid("actor_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("alias_dismissals_pair_idx").on(t.aliasNormalized, t.ingredientId, t.id),
+    index("alias_dismissals_ingredient_idx").on(t.ingredientId),
   ],
 );
 

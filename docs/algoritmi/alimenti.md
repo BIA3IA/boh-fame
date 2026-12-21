@@ -192,12 +192,20 @@ noi (§11).
   **solo per sé** (nei suoi costi e nelle sue liste), salvata a parte, senza toccare la ricetta.
   Diventa anche una **proposta** nella coda dell'operatrice. La mappatura pubblica non cambia mai
   da sola (spec §9.6). Decisione 13.
+  **Ambito del passo 9a**: identità nei calcoli di preventivi/liste e valutazioni economiche
+  e dispensa della ricerca. Dettaglio, controlli dietetici (allergeni, dieta, cibi evitati) e
+  caratteristiche per classificare/ordinare i consigli leggono ancora la riga pubblica.
+  Le valutazioni economiche condivise dai consigli possono invece riflettere la correzione.
+  Correggere i conti non certifica la compatibilità alimentare. Il rifiuto dell'operatrice
+  lascia attiva la scelta personale; il DELETE la rimuove; l'accettazione aggiorna la riga per
+  tutti. **deciso su delega della proprietaria, 21/12/2026, si può cambiare**.
 - **La coda «Nomi non riconosciuti»**, per l'operatrice: i nomi delle righe non riconosciute,
-  raggruppati e contati. Gli esempi mostrati vengono **solo dalle ricette pubbliche**. È una
+  raggruppati e contati **solo sulle ricette pubbliche pronte**. Anche gli esempi vengono solo da queste ricette. È una
   query, non una tabella nuova.
 - **La promozione dei sinonimi**: quando due persone diverse scelgono in privato lo stesso
   sinonimo per lo stesso alimento, il sinonimo compare nella coda come proposta pubblica. Non
-  diventa mai pubblico da solo.
+  diventa mai pubblico da solo. L'operatrice lo approva o lo **scarta**: lo scarto vale per la coppia
+  nome + alimento, si può annullare e non tocca i sinonimi privati.
 
 ### 3.5 Il seed dei sinonimi
 
@@ -753,7 +761,8 @@ sa già ignorare un alimento privato e seguire un rimando.
 | 6 | L'abbinatore puro in `packages/domain`; `resolve.ts` lo chiama (`docs/decisions.md`, «Catalogo, passo 6») | codice |
 | 7 | Nello stesso rilascio: catalogo da 126 a circa 400 alimenti, famiglie, plurali, conversioni (uova comprese), sinonimi corretti (4.3), e il seed che cancella i sinonimi `seed` tolti dal file (3.5). Si toglie la chiave unica vecchia di `unit_conversions`, senza taglia, rimasta al passo 1 per il ritorno indietro (`docs/decisions.md`, «Catalogo, passo 1»). Se i campi vegetariano e vegano (7.6) non ci sono ancora, le carni e i pesci nuovi entrano anche nella mappa della dieta (passo 3). Fatto: 461 alimenti, 148 conversioni (`docs/decisions.md`, «Catalogo, passo 7») | seed, migrazione |
 | 8 | Il job che rilegge le righe (6.8). Prima un giro di prova che conta soltanto. Fatto: migrazione `catalog-relink`, `CATALOG_RELINK=count` come giro di prova (`docs/decisions.md`, «Catalogo, passo 8») | job |
-| 9 | Coda dell'operatrice: nomi non riconosciuti, sinonimi proposti, doppioni, unione. Da qui in poi si **scrivono** alimenti uniti, privati o in attesa (rilascio N+1 o dopo) | API, web |
+| 9a | Coda dell'operatrice: nomi non riconosciuti (esempi solo da ricette pubbliche), sinonimi proposti (≥ 2 persone, da approvare o scartare), alimenti nuovi in attesa (approva o tieni privato), correzioni sulle ricette pubbliche altrui, righe curate «da rivedere», più i ganci lato utente (sinonimi privati, proposte alimento, correzioni personali) e `/operatore/catalogo`. Fatto (`docs/decisions.md`, «Catalogo, passo 9a») | API, web, migrazione |
+| 9b | Ricerca dei doppioni e unione/annulla unione (§3.6). Da fare | API, web |
 
 Le tabelle dei prodotti (`products`, `product_matches`) non cambiano. Più avanti un prodotto
 potrà avere il suo reparto (7.3).

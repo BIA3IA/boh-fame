@@ -72,7 +72,7 @@ import {
 } from "../rooms/service.ts";
 import { loadRoomView, storeNameOf, type CandidateSummary, type RoundSnapshot, type WheelEntry } from "../rooms/view.ts";
 import { withIdempotency } from "../security/idempotency.ts";
-import { requireAccount, requireSession } from "../security/session.ts";
+import { ACCOUNT_KINDS, hasAccount, requireAccount, requireSession } from "../security/session.ts";
 import { baseColumns, catalogConditions, loadDetail, type BaseRow } from "./recipes.ts";
 import { seasonalProduce } from "./recommendations.ts";
 import { loadTable } from "../recommend/load.ts";
@@ -165,7 +165,7 @@ async function tableOf(db: Database, members: ReadonlyArray<{ principalId: strin
   const accounts = await db
     .select({ id: s.principals.id })
     .from(s.principals)
-    .where(and(inArray(s.principals.id, consenting), eq(s.principals.kind, "account")));
+    .where(and(inArray(s.principals.id, consenting), inArray(s.principals.kind, ACCOUNT_KINDS)));
   const ids = new Set(accounts.map((a) => a.id));
   return loadTable(
     db,
@@ -292,7 +292,7 @@ export const roomRoutes = new Hono<AppEnv>()
     const now = nowOf(deps);
     await validateConstraints(deps.db, body.constraints, "constraints", session.principalId);
     // Only an account has a taste to lend (docs/algoritmi/consigli.md §6): a guest's switch stays off.
-    const useTaste = body.useTaste && session.kind === "account";
+    const useTaste = body.useTaste && hasAccount(session);
     const found = await findInvite(deps.db, body.token, now);
     if (!found) throw invalidInvite();
     const roomId = found.room.id;
@@ -742,7 +742,7 @@ export const roomRoutes = new Hono<AppEnv>()
     // Each recipe must be visible to the host or shared into this room by an active member.
     // The host's own recipes count only with an account: a guest's are hidden until sign-in.
     const recipeIds = [...new Set(body.recipeIds)];
-    const ownerFilter = session.kind === "account" ? sql` or ${s.recipes.ownerPrincipalId} = ${host}` : sql``;
+    const ownerFilter = hasAccount(session) ? sql` or ${s.recipes.ownerPrincipalId} = ${host}` : sql``;
     const shared = await db
       .select({ recipeId: s.roomRecipeShares.recipeId, versionId: s.roomRecipeShares.recipeVersionId })
       .from(s.roomRecipeShares)
@@ -1007,7 +1007,7 @@ export const roomRoutes = new Hono<AppEnv>()
         .from(s.recipes)
         .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
         .where(eq(s.recipes.id, body.recipeId));
-      const own = session.kind === "account" && r?.owner === session.principalId;
+      const own = hasAccount(session) && r?.owner === session.principalId;
       const pub = !!r && isPublicVisibility(r.visibility) && r.status === "ready";
       let versionId = r?.versionId ?? null;
       if (r && !own && !pub) {
