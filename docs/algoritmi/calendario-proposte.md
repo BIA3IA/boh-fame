@@ -1166,7 +1166,7 @@ Tutte sotto `/api/v1`. Le creazioni chiedono `Idempotency-Key`.
 | `DELETE /meals/:id/options/:optionId` | Ritira (chi l'ha proposta) o toglie (chi gestisce), 204; `POST /meals/:id/options/:optionId/restore` per «Annulla», entro 10 minuti, con i controlli di una proposta |
 | `PUT /meals/:id/options/:optionId/vote` | `{ approve: boolean }`, per sé (4b) |
 | `POST /meals/:id/decision` | «Scegli questa»: `{ optionId, expectedRound }` |
-| `DELETE /meals/:id/decision?round=` | «Annulla» la decisione: 204; dopo 10 minuti 410 `GONE`; pasto cambiato 409 `VERSION_CONFLICT` |
+| `DELETE /meals/:id/decision?round=&decidedVersion=` | «Annulla» la decisione: 204; dopo 10 minuti 410 `GONE`; pasto cambiato 409 `VERSION_CONFLICT` |
 | `POST /meals/:id/wheel/draws` | Gira: `{ expectedRound, expectedDraws, scope: "tied" \| "all" }` (4c); risponde col giro e il pasto deciso |
 | `GET /meals/:id/options/history` | I giri chiusi e le ritirate del giro aperto da conservare: scelte, scartate, giri della ruota |
 | `POST /calendars/:id/suggestions` | Come oggi (passo 5); dentro un `undecided`, «già presente» conta anche le opzioni aperte |
@@ -1194,7 +1194,7 @@ il limite lo permette; altrimenti 422 e la pagina chiede la selezione.
   :meal AND kind = 'undecided' AND vote_round = :expectedRound`. Zero righe: 409 `VOTE_CLOSED` con il
   pasto attuale. Poi l'opzione vincitrice `chosen`, le altre aperte del giro `discarded`, la riga del
   sistema nei commenti.
-- **«Annulla» della decisione**: `UPDATE meals … WHERE id = :meal AND decided_version = version AND
+- **«Annulla» della decisione**: `UPDATE meals … WHERE id = :meal AND decided_version = :expectedDecidedVersion AND decided_version = version AND
   decided_at > now() - interval '10 minutes' AND cooked_at IS NULL`, che rimette `kind = 'undecided'`,
   `recipe_id = NULL`, `title = 'Da decidere'` e `decided_* = NULL`; le opzioni del giro `chosen` e
   `discarded` con `closed_at = decided_at` tornano `open`; il giro della ruota prende `undone_at`; la
@@ -1291,7 +1291,7 @@ export const MealVote = z.object({
 // Meal: campi in più.
 //   vote: MealVote.nullable()          — solo per «undecided»
 //   decided: { how: DecidedHow, at: Timestamp, by: MemberRef.nullable(),
-//              undoUntil: Timestamp.nullable() }.nullable()
+//              undoUntil: Timestamp.nullable(), decidedVersion: z.int().nonnegative() }.nullable()
 //   discardedCount: z.int().nonnegative()
 
 export const HistoricalOption = MealOption.extend({
@@ -1354,3 +1354,19 @@ intero: per ogni sequenza di operazioni che non contiene «Annulla» della decis
 di ogni pasto, l'insieme delle opzioni con stato `discarded` o `withdrawn` di quel giro non perde mai un
 elemento, e un'opzione `discarded` non diventa mai `open`; con «Annulla» entro il tempo, tornano
 `open` solo le opzioni chiuse da quella decisione.
+
+
+### A.9 Identità della decisione e compatibilità di ogni passo
+
+«Annulla» porta sia il giro sia `decidedVersion`, ricevuta con la decisione. Sotto il lock
+si confrontano entrambi con quelli correnti; un retry della vecchia scelta non annulla mai una
+nuova scelta nello stesso giro. Caso obbligatorio: decisioneA, annullaA, decisioneB, annullaA
+ritardato da un secondo browser:409, B resta scelta.
+
+La prova di ritorno vale **prima di ogni passo**, non solo4a. Prima di4b, la versione precedente
+deve preservare o rifiutare in sicurezza i pasti con scadenza, anche per decidere e annullare: i
+nuovi CHECK non devono trasformare una vecchia azione in un500 né perdere regola/scadenza. Prima
+di4c si provano allo stesso modo decisioni e storico con giri della ruota. Se la versione precedente
+non sa trattare lo schema futuro, serve un'altra PR di compatibilità con letture e rifiuti sicuri,
+unita e distribuita prima del passo. Nessuna feature nuova si abilita prima della prova; la versione
+minima di ritorno va aggiornata in `docs/deploy.md`.
