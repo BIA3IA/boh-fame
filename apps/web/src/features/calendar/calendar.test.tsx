@@ -323,6 +323,19 @@ describe("vista Giorno", { timeout: 20_000 }, () => {
     expect(router.state.location.search).toContain(`settimana=${monday}`);
   });
 
+  it("on desktop opens from the header of the grid, with no second row of days", async () => {
+    screenWidth(true);
+    const user = userEvent.setup();
+    const { router } = renderCalendar();
+    const grid = await screen.findByRole("table", { name: "Pasti della settimana" }, LAZY);
+    expect(screen.queryByRole("navigation", { name: "Giorni della settimana" })).toBeNull();
+    const days = within(grid).getAllByRole("link", { name: /^Apri / });
+    expect(days).toHaveLength(7);
+    await user.click(days[1]!);
+    await waitFor(() => expect(router.state.location.search).toContain(`data=${addDays(monday, 1)}`));
+    expect(router.state.location.search).toContain("vista=giorno");
+  });
+
   it("uses only this day's optional slots and opens the remaining empty slots", async () => {
     const user = userEvent.setup();
     renderCalendar([meal("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", { slot: "dessert" }), meal("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", { date: addDays(monday, 1), slot: "breakfast" })], {}, "account", `/calendario?vista=giorno&data=${monday}`);

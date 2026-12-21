@@ -6,7 +6,9 @@ for (const width of [390, 1440]) {
   test(`vista Giorno: navigazione e pasto modificabile a ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await signIn(page, "/calendario");
-    const first = page.getByRole("navigation", { name: "Giorni della settimana" }).getByRole("link").first();
+    // Phones have the strip of the days; on desktop the headers of the grid are the links.
+    const days = width < 1024 ? page.getByRole("navigation", { name: "Giorni della settimana" }) : page.getByRole("table", { name: "Pasti della settimana" });
+    const first = days.getByRole("link").first();
     await first.click();
     await expect(page).toHaveURL(/vista=giorno/);
     const address = page.url();

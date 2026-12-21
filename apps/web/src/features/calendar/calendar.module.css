@@ -354,7 +354,7 @@
 
 .gridCorner,
 .gridDay {
-  padding: var(--space-2) var(--space-2);
+  padding: 0 var(--space-2);
   border-bottom: 1px solid var(--border);
 }
 
@@ -366,6 +366,22 @@
 .gridDay[data-today] {
   color: var(--primary);
   box-shadow: inset 0 -2px 0 var(--primary);
+}
+
+.gridDayLink {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 4px;
+}
+
+.gridDayLink:hover {
+  color: var(--primary);
+  text-decoration-color: currentColor;
 }
 
 .gridSlot {

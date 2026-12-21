@@ -3,7 +3,7 @@ import { CALENDAR_LIMITS, OPTIONAL_SLOTS } from "@boh/contracts";
 import { addDays, isIsoDate, mondayOf, zonedDate } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, House, MessageCircle, MessageSquareText, Plus } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -224,6 +224,15 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
     if (params.get("vista") !== "giorno" || daily) return;
     setParams((p) => { const out = new URLSearchParams(p); out.delete("vista"); out.delete("data"); return out; }, { replace: true, preventScrollReset: true });
   }, [params, daily, setParams]);
+  // A real link, so that a new tab works too; a plain tap stays in the page.
+  const dayLink = (day: string): DayLink => ({
+    href: `?${new URLSearchParams({ ...(house ? { casa: house.id } : {}), vista: "giorno", data: day })}`,
+    onClick: (e) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      navigateView(day, true);
+    },
+  });
   const sunday = addDays(monday, 6);
   const days = useQuery(daysQuery(calendar.id, daily ? date : monday, daily ? date : sunday, poll));
   // Only a 404 means the house is gone; an expired session (401) is not «Non sei più in casa».
@@ -395,12 +404,13 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
           </p>
         ) : null}
 
-        {!daily && data ? (
+        {/* On desktop the headers of the grid open the day: one row of days is enough. */}
+        {!daily && !wide && data ? (
           <nav className={styles.strip} aria-label="Giorni della settimana">
             {data.days.map((d) => {
               const { weekday, day } = dayShort(d.date);
               return (
-                <a key={d.date} href={`?${new URLSearchParams({ ...(house ? { casa: house.id } : {}), vista: "giorno", data: d.date })}`} onClick={(e) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navigateView(d.date, true); } }} className={styles.stripDay} data-today={d.date === today || undefined} aria-current={d.date === today ? "date" : undefined}>
+                <a key={d.date} {...dayLink(d.date)} className={styles.stripDay} data-today={d.date === today || undefined} aria-current={d.date === today ? "date" : undefined}>
                   <span className={styles.stripWeekday}>{weekday}</span>
                   <span className={`${styles.stripNumber} num`}>{day}</span>
                 </a>
@@ -473,6 +483,7 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
                 today={today}
                 selectedId={selectedMeal?.id ?? null}
                 swapping={swapFrom !== null}
+                dayLink={dayLink}
                 onMeal={onMealPress}
                 onAdd={(date, slot, el) => open({ kind: "add", date, slot }, el)}
               />
@@ -546,6 +557,8 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
   );
 }
 
+type DayLink = { href: string; onClick: (e: MouseEvent<HTMLAnchorElement>) => void };
+
 type WeekProps = {
   data: CalendarDays;
   slots: MealSlot[];
@@ -593,7 +606,7 @@ function WeekList({ data, slots, openDays, today, swapping, onOpenDay, onMeal, o
 }
 
 /** Desktop: seven columns, a row per place (§13.3). */
-function WeekGrid({ data, slots, today, selectedId, swapping, onMeal, onAdd }: WeekProps & { selectedId: string | null }) {
+function WeekGrid({ data, slots, today, selectedId, swapping, dayLink, onMeal, onAdd }: WeekProps & { selectedId: string | null; dayLink: (date: string) => DayLink }) {
   return (
     <div className={styles.grid} role="table" aria-label="Pasti della settimana">
       <div className={styles.gridRow} role="row">
@@ -604,7 +617,9 @@ function WeekGrid({ data, slots, today, selectedId, swapping, onMeal, onAdd }: W
           const { weekday, day } = dayShort(d.date);
           return (
             <span key={d.date} role="columnheader" className={styles.gridDay} data-today={d.date === today || undefined} aria-label={dayTitle(d.date)}>
-              <span className={styles.stripWeekday}>{weekday}</span> <span className="num">{day}</span>
+              <a {...dayLink(d.date)} className={styles.gridDayLink} aria-label={`Apri ${dayTitle(d.date)}`} aria-current={d.date === today ? "date" : undefined}>
+                <span className={styles.stripWeekday}>{weekday}</span> <span className="num">{day}</span>
+              </a>
             </span>
           );
         })}

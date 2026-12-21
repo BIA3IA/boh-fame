@@ -100,7 +100,8 @@ Giulia non c'è                       Giulia: non c'è
 
 - In cima alla pagina, accanto al selettore «Mie · Casa …», un selettore a due voci: **Settimana** e
   **Giorno**. `Settimana` è il default: chi arriva su `/calendario` non vede nulla di nuovo.
-- Toccare un giorno nella fila dei sette apre la vista Giorno su quel giorno. In Giorno, «Settimana»
+- Toccare un giorno apre la vista Giorno su quel giorno: sul telefono nella fila dei sette, su
+  desktop nelle intestazioni della griglia, senza una seconda fila di giorni sopra. In Giorno, «Settimana»
   torna alla settimana che contiene il giorno aperto; le frecce «Giorno prima» e «Giorno dopo»
   (Lucide, con etichetta per i lettori di schermo) cambiano data restando in Giorno.
 - Indirizzo: `/calendario?casa=<id>&vista=giorno&data=2026-12-21`. `casa` resta come è oggi; senza
