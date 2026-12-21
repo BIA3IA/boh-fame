@@ -110,23 +110,28 @@ Giulia non c'è                       Giulia: non c'è
 
 ### 4.2 Cosa mostra
 
-- Un titolo («Giovedì 24 dicembre»), poi le tre voci del giorno nell'ordine dei posti: colazione,
-  pranzo, cena. I posti vuoti restano una riga compatta con «Aggiungi»: non sono schede finte.
+- Un titolo («Giovedì 24 dicembre»), poi i posti visibili del giorno con la stessa regola della
+  settimana applicata al giorno (`visibleSlots([day], …)`): pranzo e cena sempre, colazione,
+  merenda e dolce se fissati o se quel giorno hanno qualcosa; «Altri posti» apre gli altri. I posti
+  vuoti restano una riga compatta con «Aggiungi»: non sono schede finte.
 - Ogni pasto è una scheda con:
   1. la **foto** (§5), grande abbastanza da essere riconosciuta: sul telefono sopra il testo, su
      desktop a lato, senza riempire la pagina;
   2. il titolo del pasto, il posto, le persone, la nota;
   3. lo **stato e le azioni di presenza** del §3, solo nei pasti di casa;
-  4. i pulsanti già noti del pannello («Modifica», «Sposta», «Copia in…», «Elimina», «Ho cucinato»),
-     senza duplicare il pannello: la scheda è il pannello del pasto, espanso;
+  4. i campi e i pulsanti già noti del pannello (campi modificabili con «Salva», «Sposta»,
+     «Scambia con…», «Copia in…», «Elimina»), senza duplicare il pannello: la scheda è il pannello
+     del pasto, espanso;
   5. in fondo, la **testa del filo commenti** (§6): «Commenti (3)», l'ultima riga scritta e, se ci
      sono, «2 nuovi».
 - Se il pasto è «Da decidere» (progetto `calendario-proposte.md`, quando sarà attuato), la scheda
   mostra le opzioni e il voto come nel pannello di oggi; la sua immagine è un segnaposto neutrale,
   non una foto inventata.
-- Nessun caricamento nuovo per la vista Giorno: si ri userà `GET /calendars/:id/days` con
-  `from = to`, la stessa risposta con ETag e polling a 15 secondi della settimana. I commenti si
-  leggono con `GET /meals/:id/comments` quando si apre il filo, non per tutti i pasti in una volta.
+- Nessun caricamento nuovo per la vista Giorno: si riuserà `GET /calendars/:id/days` con
+  `from = to`, la stessa risposta con ETag e gli stessi intervalli della settimana: 15 secondi
+  nel calendario di casa, 60 secondi in «Mie» (solo se l'account è in almeno una casa, com'è
+  oggi). I commenti si leggono con `GET /meals/:id/comments` quando si apre il filo, non per tutti
+  i pasti in una volta.
 
 ### 4.3 Telefono e desktop
 
@@ -140,7 +145,7 @@ Giulia non c'è                       Giulia: non c'è
   principale zucca in più d'una per vista: il pulsante pieno resta «Invia» quando il filo è aperto,
   e le azioni di presenza sono contornate.
 - Se i commenti sono 50, il filo si apre con i 10 più recenti e «Mostra tutti i commenti (50)»;
-  i più vecchi si aprono senza cambare pagina. Nel personale, dove non ci sono non letti, il filo
+  i più vecchi si aprono senza cambiare pagina. Nel personale, dove non ci sono non letti, il filo
   si può aprire direttamente con tutti i commenti senza contatore «nuovi».
 
 ## 5. Le foto
@@ -148,8 +153,10 @@ Giulia non c'è                       Giulia: non c'è
 ### 5.1 Da dove vengono
 
 - Solo da `imageUrl` della ricetta del pasto, se la ricetta è ancora disponibile e leggibile dove
-  si guarda il calendario. I diritti sono già stati verificati all'import (`sources.md`): qui non
-  si scarica, non si copia, non si genera nulla.
+  si guarda il calendario **e** lo stesso controllo dei diritti di `toSummary` e di
+  `lists/service.ts` lo permette: ricetta propria (`isOwn`) oppure fonte con
+  `publishImagesAllowed`. Se la fonte non lo permette, `imageUrl` e `imageAlt` sono `null` anche se
+  nel database c'è un'immagine. Qui non si scarica, non si copia, non si genera nulla.
 - L'immagine è caricata dal browser direttamente dall'indirizzo della fonte, con `loading="lazy"`
   e `referrerPolicy="no-referrer"`, come fa già `RecipeCard.tsx`. Il titolo del pasto resta testo
   accanto: l'immagine non deve portare da sola il nome del piatto.
@@ -162,10 +169,10 @@ Giulia non c'è                       Giulia: non c'è
 
 | Pasto | Immagine |
 |---|---|
-| Ricetta con foto usable | Foto dalla fonte |
-| Ricetta senza foto o non più leggibile | `RecipeArt` con le categorie della ricetta |
+| Ricetta con foto utilizzabile | Foto dalla fonte |
+| Ricetta senza foto, non più leggibile o con diritti che non la permettono | `RecipeArt`; le categorie della ricetta se è leggibile, altrimenti `[]` (posate neutre) |
 | Voce libera («pizza fuori») | Nessuna foto: una riga di testo, non una piastrella vuota grande |
-| Avanzi | `RecipeArt` del piatto d'origine, se la ricetta d'origine è ancora leggibile; altrimenti nessuna foto |
+| Avanzi | `RecipeArt` neutro con `categories: []`: il contratto attuale non porta la ricetta d'origine, e il passo 9 non c'è ancora |
 | Pasto da decidere | Segnaposto neutrale con l'icona del voto (quando il progetto sarà attuato) |
 
 Il segnaposto è una piastrella piatta con una sola icona di categoria (`design.md` regola 13), con
@@ -215,8 +222,8 @@ volta meno pepe». Quindi:
   dell'account e non si crea un profilo globale: il calendario è di una persona sola;
 - `unread` è sempre `false`, «Togli» non esiste (non c'è un gestore di casa), e non c'è il contatore
   in cima: non può arrivare un commento da altri;
-- le righe del sistema su spostamenti e cambi di ricetta ci sono anche qui, senza nome, perché chi
-  legge è sempre la persona che li ha fatti;
+- le righe del sistema su spostamenti e cambi di ricetta ci sono anche qui, firmate «Tu»: solo il
+  proprietario può farli e chi legge è sempre lui;
 - eliminare il proprio commento si può anche dopo i 7 giorni, come nella casa; cancellare
   l'account cancella i commenti personali con i pasti.
 
@@ -229,9 +236,9 @@ Quello che vale oggi per la casa vale anche per «Mie», senza duplicare il moto
 | Testo 1–500 caratteri, newlines normalizzate, link come testo | Sì | Sì |
 | 50 commenti per pasto, 20 ogni 10 minuti per persona | Sì | Sì, contati per principal |
 | Finestra di scrittura fino a 7 giorni dopo il pasto | Sì | Sì |
-| Modifica del proprio, eliminazione con «Annulla» per 24 ore | Sì | Sì |
+| Modifica del proprio; eliminazione con «Annulla» in pagina per 10 secondi, ripristino lato server per 24 ore | Sì | Sì |
 | «Togli» di un altro commento, solo chi gestisce la casa | Sì | No |
-| Righe del sistema su spostamento e cambio ricetta | Sì | Sì, senza nome |
+| Righe del sistema su spostamento e cambio ricetta | Sì | Sì, firmate «Tu» |
 | Segno di letto | per membro di casa | per principal |
 | Esportazione | commenti propri, con i dettagli del pasto finché si è in casa | commenti propri, con giorno, posto e titolo del pasto |
 | Pulizia notturna | testo tolto/eliminato dopo un giorno | testo eliminato dopo un giorno |
@@ -278,7 +285,7 @@ indipendenti: questa serie non le tocca e non le unisce.
 
 Scelte su delega della proprietaria, 21/12/2026, **si possono cambiare**:
 
-- **La settimane non viene sostituita**: la vista Giorno è un secondo modo di leggere lo stesso
+- **La settimana non viene sostituita**: la vista Giorno è un secondo modo di leggere lo stesso
   giorno, non la pagina principale. Non si toccano le quattro mete della barra del telefono.
 - **La foto è della ricetta, non del pasto**: non si memorizza un'immagine nel pasto e non si copia
   quella della fonte. Se la ricetta non è più leggibile, la foto sparisce; il titolo salvato resta.
@@ -307,32 +314,42 @@ recipe: {
 } | null
 ~~~
 
-`imageUrl` è `null` se la ricetta non è disponibile o non è leggibile in quel calendario, anche se
-nel database ha una foto. `categories` serve a `RecipeArt`. `Meal.comments` cessa di essere `null`
-per i pasti personali e usa lo stesso oggetto `{ count, unread, open }` di oggi, con `unread: 0`.
+`imageUrl` e `imageAlt` sono `null` se la ricetta non è disponibile, non è leggibile in quel
+calendario o il controllo dei diritti (`isOwn || publishImagesAllowed`, come `toSummary` e
+`lists/service.ts`) non lo permette, anche se nel database c'è una foto. `categories` è la lista
+della ricetta solo se è leggibile; altrimenti `[]`, così `RecipeArt` usa le posate neutre senza
+rivelare categorie di una ricetta non più condivisa. `Meal.comments` cessa di essere `null` per i
+pasti personali e usa lo stesso oggetto `{ count, unread, open }` di oggi, con `unread: 0`.
 
 Sostituire l'autore dei commenti con un tipo che copra i due mondi senza esporre identità globali:
 
 ~~~ts
 MealCommentAuthor = {
   name: string | null;     // nome in casa, o "Tu" nel personale
-  me: boolean;
+  me: boolean;             // è chi legge
   inHouse: boolean | null; // casa: true/false; personale: null
 }
-MealComment.author: MealCommentAuthor | null  // null per le righe del sistema
+MealComment.author: MealCommentAuthor | null
 ~~~
 
-`MealCommentList`, `MealCommentCreate`, `MealCommentUpdate`, `MealCommentsRead` e `normalizeCommentBody`
-restano come sono. `canRemove` è sempre `false` nel personale; `canEdit`/`canDelete` seguono la
-regola attuale (modifica entro 7 giorni, eliminazione anche dopo).
+`author` non è mai `null` per le righe del sistema. Nella casa l'attore resta `actor_member_id`
+come oggi: se l'account è stato cancellato, `{ name: null, me: false, inHouse: false }`, cioè «Una
+persona che non è più in casa». Nel personale le righe del sistema sono sempre
+`{ name: "Tu", me: true, inHouse: null }`, perché solo il principal proprietario può spostare o
+cambiare un pasto personale. `MealCommentList`, `MealCommentCreate`, `MealCommentUpdate`,
+`MealCommentsRead` e `normalizeCommentBody` restano come sono. `canRemove` è sempre `false` nel
+personale; `canEdit`/`canDelete` seguono la regola attuale (modifica entro 7 giorni, eliminazione
+anche dopo).
 
 ### A.2 Tabelle (migrazione solo aggiuntiva, nuovo numero dopo le aperte)
 
 - `meal_comments`: aggiungere `author_principal_id uuid null` con FK a `principals(id)` `ON DELETE
   CASCADE`, e un indice. `author_member_id` diventa nullable. I vincoli diventano: per `kind='text'`
-  esattamente uno dei due autori è presente; per le righe del sistema entrambi sono nulli e `body`
-  è nullo. `removed_by_member_id` resta riservato alla casa. Nessun retrofill: le righe esistenti
-  hanno già l'autore di casa.
+  esattamente uno dei due autori è presente; per le righe del sistema `author_member_id` e
+  `author_principal_id` restano entrambi nulli e `body` è nullo. `actor_member_id` resta l'attore
+  della casa; per le righe personali del sistema è nullo (l'API le firma «Tu», A.1).
+  `removed_by_member_id` resta riservato alla casa. Nessun retrofill: le righe esistenti hanno già
+  l'autore di casa.
 - `meal_comment_reads`: aggiungere `principal_id uuid null` con FK a `principals(id)` `ON DELETE
   CASCADE`; `house_member_id` diventa nullable; sostituire la primary key con due indici unici
   parziali su `(meal_id, house_member_id) WHERE house_member_id IS NOT NULL` e `(meal_id,
@@ -354,7 +371,8 @@ per entrambi i casi; cambia solo il controllo d'accesso, che parte dal pasto:
 - Il limite 20/10 minuti si conta per persona nelle case e per principal in «Mie», dopo il controllo
   d'accesso, escludendo le ripetizioni con la stessa `Idempotency-Key`.
 - Il passo C aggiorna le righe del sistema quando un pasto personale si sposta o cambia ricetta, con
-  `author_member_id`/`author_principal_id` nulli e lo stesso `payload` di oggi.
+  `author_member_id`, `author_principal_id` e `actor_member_id` nulli e lo stesso `payload` di
+  oggi; la risposta le firma «Tu» (A.1).
 - `PUT .../comments/read` con `lastCommentId` funziona uguale: scrive `seen_at` sulla riga
   dell'autore giusto (membro o principal). Non cambia la versione del pasto.
 - L'esportazione include i commenti personali con giorno, posto e titolo, senza email; dopo
@@ -363,10 +381,10 @@ per entrambi i casi; cambia solo il controllo d'accesso, che parte dal pasto:
 ### A.4 Interfaccia
 
 - Nuovo componente `DaySection.tsx` accanto a `TableSection.tsx`; `CalendarPage.tsx` legge
-  `vista` e `data` dalla query e passa il day setto a una sola delle due viste.
+  `vista` e `data` dalla query e passa il giorno selezionato a una sola delle due viste.
 - I controlli di presenza usano `Chip` (`components/ui/Controls.tsx`) con `aria-pressed` e spunta;
   i badge di stato usano lo stile dei badge esistenti, non `button`, non `role="button"`.
-- `RecipeCard.tsx` è il riferimento per foto e `RecipeArt`: non si Scrive un altro caricatore di
+- `RecipeCard.tsx` è il riferimento per foto e `RecipeArt`: non si scrive un altro caricatore di
   immagini. `referrerPolicy="no-referrer"` resta.
 - Il filo commenti riusa il componente del pannello di oggi, spostato in un componente condiviso
   tra pannello della settimana e scheda del giorno. Niente `dangerouslySetInnerHTML`: il testo del
