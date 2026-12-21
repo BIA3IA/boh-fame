@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Allergen, ALLERGEN_KEYS, DietaryLimits } from "./dietary.ts";
 import { MemberRef } from "./houses.ts";
 import { Id, Timestamp } from "./primitives.ts";
+import { RecipeSummary } from "./recipes.ts";
 
 /**
  * The calendar (docs/algoritmi/calendario.md, appendice A.5). Step 1 is the personal
@@ -106,14 +107,18 @@ export type CalendarSummary = z.infer<typeof CalendarSummary>;
 export const CalendarList = z.object({ items: z.array(CalendarSummary) });
 export type CalendarList = z.infer<typeof CalendarList>;
 
-/** PATCH /calendars/:id. Step 1 changes the pinned places only. */
-export const CalendarPatch = z.object({
-  expectedVersion: z.int().nonnegative(),
-  pinnedSlots: z
-    .array(z.enum(OPTIONAL_SLOTS))
-    .max(3)
-    .transform((v) => [...new Set(v)]),
-});
+/** PATCH /calendars/:id: pinned places and/or weekday max minutes. */
+export const CalendarPatch = z
+  .object({
+    expectedVersion: z.int().nonnegative(),
+    pinnedSlots: z
+      .array(z.enum(OPTIONAL_SLOTS))
+      .max(3)
+      .transform((v) => [...new Set(v)])
+      .optional(),
+    weekdayMaxMinutes: z.int().min(5).max(600).nullable().optional(),
+  })
+  .refine((v) => v.pinnedSlots !== undefined || v.weekdayMaxMinutes !== undefined, "Niente da cambiare");
 export type CalendarPatch = z.input<typeof CalendarPatch>;
 
 /** A new option of a meal to be decided (calendario-proposte.md §4.2): a recipe or a short free text. */
@@ -610,3 +615,47 @@ export const MealCommentList = z.object({
   full: z.boolean(),
 });
 export type MealCommentList = z.infer<typeof MealCommentList>;
+
+/** POST /calendars/:id/suggestions: three proposals for a day and place (calendario.md §4.1, A.3). */
+export const CalendarSuggestionsRequest = z.object({
+  date: IsoDate,
+  slot: MealSlot,
+  /** 0 for the first three, 1 for «Altre tre», and so on. */
+  draw: z.int().min(0).max(50).default(0),
+  /**
+   * Optional meal being replaced («Cambia»): in a house calendar the engine uses that meal's
+   * own table (absences and guests) instead of everyone active in the house (§4.2).
+   */
+  mealId: Id.optional(),
+});
+export type CalendarSuggestionsRequest = z.input<typeof CalendarSuggestionsRequest>;
+
+export const CalendarSuggestionReason = z.object({
+  /** `expiry`: pantry lot expiring near the meal's day; `occasion`, `taste`, `meal`, `season` from the engine. */
+  kind: z.enum(["expiry", "occasion", "taste", "meal", "season"]),
+  text: z.string(),
+});
+export type CalendarSuggestionReason = z.infer<typeof CalendarSuggestionReason>;
+
+export const CalendarSuggestion = z.object({
+  recipe: RecipeSummary,
+  /** Null when no factor pushed the recipe above 1 (consigli.md §8). */
+  reason: CalendarSuggestionReason.nullable(),
+});
+export type CalendarSuggestion = z.infer<typeof CalendarSuggestion>;
+
+export const CalendarSuggestionsResponse = z.object({
+  date: IsoDate,
+  slot: MealSlot,
+  draw: z.int().nonnegative(),
+  /**
+   * True when more eligible recipes exist than fit in one page (`poolSize > items.length`):
+   * «Altre tre» cycles endlessly in rounds (like Sorprendimi), restarting cleanly after showing
+   * the whole pool, so when `hasMore` is true the next draw always changes by at least one recipe.
+   */
+  hasMore: z.boolean(),
+  /** Number of eligible recipes the draws cycle through. */
+  poolSize: z.int().nonnegative(),
+  items: z.array(CalendarSuggestion),
+});
+export type CalendarSuggestionsResponse = z.infer<typeof CalendarSuggestionsResponse>;

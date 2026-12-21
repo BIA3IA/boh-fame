@@ -264,6 +264,7 @@ const CASES: Case[] = [
   // The house calendar (calendario.md A.6): every member reads and changes everything.
   { method: "GET", route: "/calendars/:id/days", path: (w) => `${C(w)}/days?from=${tomorrow()}&to=${addDays(tomorrow(), 6)}`, admin: 200, member: 200 },
   { method: "PATCH", route: "/calendars/:id", path: C, body: () => ({ expectedVersion: 0, pinnedSlots: ["dessert"] }), admin: 200, member: 200 },
+  { method: "POST", route: "/calendars/:id/suggestions", path: (w) => `${C(w)}/suggestions`, body: () => ({ date: tomorrow(), slot: "dinner" }), admin: 200, member: 200 },
   { method: "POST", route: "/calendars/:id/meals", path: (w) => `${C(w)}/meals`, body: () => ({ kind: "free", date: tomorrow(), slot: "dinner", text: "avanzi" }), admin: 201, member: 201 },
   { method: "PATCH", route: "/meals/:id", path: M, body: () => ({ expectedVersion: 0, note: "compro io il pesce" }), admin: 200, member: 200 },
   { method: "POST", route: "/meals/:id/copy", path: (w) => `${M(w)}/copy`, body: () => ({ date: addDays(tomorrow(), 1), slot: "dinner" }), admin: 201, member: 201 },

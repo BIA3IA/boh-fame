@@ -1,5 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { AlternativeCreate, CALENDAR_LIMITS, CalendarPatch, DecisionCreate, DecisionUndoQuery, HouseRecipeShare, IsoDate, Meal, MealComment, MealCopy, MealCreate, MealGuestCreate, MealSwap, MealTablePut, MealUpdate, OptionCreate } from "./index.ts";
+import {
+  AlternativeCreate,
+  CALENDAR_LIMITS,
+  CalendarPatch,
+  CalendarSuggestionsRequest,
+  DecisionCreate,
+  DecisionUndoQuery,
+  HouseRecipeShare,
+  IsoDate,
+  Meal,
+  MealComment,
+  MealCopy,
+  MealCreate,
+  MealGuestCreate,
+  MealSwap,
+  MealTablePut,
+  MealUpdate,
+  OptionCreate,
+} from "./index.ts";
 
 const ID = "00000000-0000-4000-8000-000000000001";
 
@@ -35,9 +53,22 @@ describe("calendar contracts (calendario.md A.5)", () => {
     expect(MealCopy.safeParse({ date: "2026-12-24", slot: "dessert" }).success).toBe(true);
   });
 
-  it("pins only the optional places, once each", () => {
+  it("pins only the optional places, once each, and accepts weekdayMaxMinutes", () => {
     expect(CalendarPatch.parse({ expectedVersion: 0, pinnedSlots: ["dessert", "breakfast", "dessert"] }).pinnedSlots).toEqual(["dessert", "breakfast"]);
     expect(CalendarPatch.safeParse({ expectedVersion: 0, pinnedSlots: ["dinner"] }).success).toBe(false);
+    expect(CalendarPatch.parse({ expectedVersion: 0, weekdayMaxMinutes: 30 }).weekdayMaxMinutes).toBe(30);
+    expect(CalendarPatch.parse({ expectedVersion: 0, weekdayMaxMinutes: null }).weekdayMaxMinutes).toBeNull();
+    expect(CalendarPatch.safeParse({ expectedVersion: 0 }).success).toBe(false);
+    expect(CalendarPatch.safeParse({ expectedVersion: 0, weekdayMaxMinutes: 4 }).success).toBe(false);
+  });
+
+  it("validates calendar suggestion requests (step 5)", () => {
+    expect(CalendarSuggestionsRequest.parse({ date: "2026-12-21", slot: "dinner" })).toEqual({ date: "2026-12-21", slot: "dinner", draw: 0 });
+    expect(CalendarSuggestionsRequest.parse({ date: "2026-12-21", slot: "dessert", draw: 2, mealId: ID })).toEqual({ date: "2026-12-21", slot: "dessert", draw: 2, mealId: ID });
+    expect(CalendarSuggestionsRequest.safeParse({ date: "2026-02-30", slot: "lunch" }).success).toBe(false);
+    expect(CalendarSuggestionsRequest.safeParse({ date: "2026-12-21", slot: "dinner", draw: -1 }).success).toBe(false);
+    expect(CalendarSuggestionsRequest.safeParse({ date: "2026-12-21", slot: "dinner", draw: 51 }).success).toBe(false);
+    expect(CalendarSuggestionsRequest.safeParse({ date: "2026-12-21", slot: "dinner", mealId: "non-un-id" }).success).toBe(false);
   });
 
   it("says who put a house meal and why its recipe is not there any more (step 2)", () => {

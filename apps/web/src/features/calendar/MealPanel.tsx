@@ -1,7 +1,7 @@
 import type { HouseSummary, Meal, MealSlot } from "@boh/contracts";
 import { CALENDAR_LIMITS, MEAL_SLOTS } from "@boh/contracts";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Sparkles, X } from "lucide-react";
 import { type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
@@ -20,6 +20,7 @@ import { useIdempotencyKey } from "./idempotency.ts";
 import { MealChoice } from "./MealChoice.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { type RecipePick, useRecipeSearch } from "./recipe-search.ts";
+import { SlotSuggestions } from "./SlotSuggestions.tsx";
 import { TableSection, warningLines } from "./TableSection.tsx";
 import { MealComments } from "./MealComments.tsx";
 import styles from "./calendar.module.css";
@@ -147,6 +148,7 @@ export function MealPanel({
   const [move, setMove] = useState<Move>(null);
   // A meal with comments asks before going: they go with it (§4.4).
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [changing, setChanging] = useState(false);
   const noteId = useId();
   const textId = useId();
   const undecided = meal.kind === "undecided";
@@ -186,6 +188,15 @@ export function MealPanel({
   const follow = useMutation({
     mutationFn: () => api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, followTable: true } }),
     onSuccess: () => onNotice({ tone: "success", text: "Le persone seguono chi è a tavola." }),
+    onError: (err) => onNotice(noticeOf(err)),
+    onSettled: onChanged,
+  });
+  const changeRecipe = useMutation({
+    mutationFn: (recipeId: string) => api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, recipeId } }),
+    onSuccess: () => {
+      setChanging(false);
+      onNotice({ tone: "success", text: "Ricetta cambiata." });
+    },
     onError: (err) => onNotice(noticeOf(err)),
     onSettled: onChanged,
   });
@@ -317,8 +328,13 @@ export function MealPanel({
       {table ? <TableSection meal={meal} writable={writable} onlyMe={meal.readOnly && inWindow} onNotice={onNotice} onChanged={onChanged} /> : null}
 
       {writable ? (
-        <section className={styles.actions} aria-label="Sposta, riordina, scambia, copia, elimina">
+        <section className={styles.actions} aria-label="Cambia, sposta, riordina, scambia, copia, elimina">
           <div className={styles.actionRow}>
+            {meal.kind === "recipe" ? (
+              <Button variant="secondary" aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
+                Cambia
+              </Button>
+            ) : null}
             <Button variant="secondary" aria-expanded={move === "move"} onClick={() => setMove(move === "move" ? null : "move")}>
               Sposta
             </Button>
@@ -344,6 +360,20 @@ export function MealPanel({
                 </Button>
               </div>
             </div>
+          ) : null}
+          {changing && meal.kind === "recipe" ? (
+            <section className={styles.addSection} aria-label="Proposte per questo posto">
+              <h3 className={styles.sectionTitle}>Proposte per questo posto</h3>
+              <SlotSuggestions
+                key={`${meal.date}:${meal.slot}:${meal.id}`}
+                calendarId={meal.calendarId}
+                date={meal.date}
+                slot={meal.slot}
+                mealId={meal.id}
+                busy={changeRecipe.isPending}
+                onPick={(recipe) => changeRecipe.mutate(recipe.id)}
+              />
+            </section>
           ) : null}
           {slotSize > 1 ? (
             <div className={styles.actionRow} role="group" aria-label={`Ordine ${SLOT_IN_SENTENCE[meal.slot]}`}>
@@ -472,7 +502,9 @@ export function AddPanel({
   const [servingsTouched, setServingsTouched] = useState(false);
   const follows = house !== null && !!tableSize && !servingsTouched;
   const [text, setText] = useState("");
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [notice, setNotice] = useState<PanelNotice | null>(null);
+  const suggestionsId = useId();
   const searchId = useId();
   const textId = useId();
   const idem = useIdempotencyKey();
@@ -522,6 +554,26 @@ export function AddPanel({
   return (
     <Panel title={`Aggiungi ${SLOT_IN_SENTENCE[slot]}, ${dayLong(date)}`} wide={wide} onClose={onClose}>
       <Notice notice={notice} />
+      <section className={styles.addSection} aria-label="Proposte per questo posto">
+        <div className={styles.formActions}>
+          <Button variant="secondary" aria-expanded={showSuggestions} aria-controls={suggestionsId} onClick={() => setShowSuggestions((v) => !v)}>
+            <Icon as={Sparkles} size={18} />
+            Proposte per questo posto
+          </Button>
+        </div>
+        {showSuggestions ? (
+          <div id={suggestionsId}>
+            <SlotSuggestions
+              key={`${date}:${slot}:`}
+              calendarId={calendarId}
+              date={date}
+              slot={slot}
+              busy={add.isPending}
+              onPick={(recipe) => add.mutate({ body: { kind: "recipe", recipeId: recipe.id, servings: follows ? null : servings } })}
+            />
+          </div>
+        ) : null}
+      </section>
       <section className={styles.addSection} aria-labelledby={`${searchId}-h`}>
         <h3 id={`${searchId}-h`} className={styles.sectionTitle}>
           Una ricetta

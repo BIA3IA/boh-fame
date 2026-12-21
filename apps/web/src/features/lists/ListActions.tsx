@@ -46,6 +46,10 @@ interface Props {
    * sits on its own line above the whole row, in the order it is read.
    */
   lead?: ReactNode;
+  /** Extra action button in the same row (e.g. «Metti in calendario» for accounts). */
+  extra?: ReactNode;
+  /** Inline panel or confirmation rendered directly under the action row. */
+  extraPanel?: ReactNode;
 }
 
 /**
@@ -69,7 +73,7 @@ export function ListActions(props: Props) {
   return <AccountListActions {...props} />;
 }
 
-function AccountListActions({ recipe, target, choices, lead }: Props) {
+function AccountListActions({ recipe, target, choices, lead, extra, extraPanel }: Props) {
   const quiet = lead !== undefined;
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -188,7 +192,9 @@ function AccountListActions({ recipe, target, choices, lead }: Props) {
           </Button>
         )
       ) : null}
+      {extra}
       </div>
+      {extraPanel}
       {!recipe.capabilities.canEstimateCost ? <p className={f.hint}>Servono ingredienti strutturati per fare una lista.</p> : null}
       {!places.salesContextId && recipe.capabilities.canEstimateCost ? (
         <p className={f.hint}>Senza negozio la lista avrà le quantità ma non i prezzi.</p>

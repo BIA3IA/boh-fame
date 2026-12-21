@@ -1,6 +1,7 @@
 import type { Category, RecipeDetail, RecipeSearchResponse, TodayRecommendations, WheelFillResponse } from "@boh/contracts";
 import { seedTags } from "@boh/db";
 import { parseIngredientsText, parseStepsText } from "@boh/domain";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, createTestContext } from "./harness.ts";
 
@@ -39,6 +40,10 @@ beforeAll(async () => {
   ctx = await createTestContext({ now: () => clock, env: { RATE_LIMIT_ENABLED: "false" } });
   // The categories, without the sample recipes.
   await seedTags(ctx.db);
+  // The draw mixes the seed with the recipe's id: with random ids the counts below change at every
+  // run, and now and then cross their margin by chance. Fixed ids make the same draws every time.
+  await ctx.db.execute(sql`create sequence test_recipe_ids`);
+  await ctx.db.execute(sql`alter table recipes alter column id set default ('00000000-0000-4000-8000-' || lpad(nextval('test_recipe_ids')::text, 12, '0'))::uuid`);
   const author = await ctx.account();
   for (const r of RECIPES) {
     const res = await author.req("POST", "/recipes", {

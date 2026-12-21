@@ -840,10 +840,14 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0024`).
    «nuovi», `LIMITS.mealComments`, esportazione, cancellazione con l'account, pulizia. Test: matrice
    (§A.6), limite di frequenza, 50 per pasto, finestra dei 7 giorni, nessun testo nei log, e2e con due
    persone in due browser.
-5. **Metti in calendario e le proposte per un posto.** Nessuna migrazione. Il motore con il
-   contesto del calendario: il posto del dolce, «già presente», appena cucinata per domani e
-   dopodomani (consigli A.3), i posti dove sei a tavola in casa. Test: fotografie del motore
-   invariate fuori dal calendario.
+5. **Metti in calendario e le proposte per un posto.** **Fatto** (nessuna migrazione,
+   `decisions.md`, «Calendario, passo 5»). Il motore con il contesto del calendario
+   (`packages/domain/src/recommend/calendar.ts`): il posto del dolce, «già presente», appena
+   cucinata per domani e dopodomani (consigli A.3), `weekdayMaxMinutes` sui giorni feriali,
+   scadenze della dispensa contate dalla data del pasto, i posti dove sei a tavola in casa; rotta
+   `POST /calendars/:id/suggestions` (anche con `mealId` per «Cambia»), «Metti in calendario» sulla
+   pagina della ricetta (con «Condividi con <Casa> e metti in calendario») e «Proposte per questo
+   posto» con «Altre tre». Test: fotografie del motore invariate fuori dal calendario.
 6. **La spesa della settimana.** È il passo 1 di spesa §11, visto dal calendario. Migrazione:
    `shopping_lists.calendar_id`, `plan_days`, `excluded_meal_ids` e `list_recipe_selections.meal_id`,
    `meal_version`, `meal_servings`.

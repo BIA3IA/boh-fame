@@ -1,4 +1,4 @@
-import type { CalendarDays, CalendarList, HouseRecipeShareList, Meal, MealComment, MealCommentList, MealSlot, MealVoteEvent } from "@boh/contracts";
+import type { CalendarDays, CalendarList, CalendarSuggestionsResponse, HouseRecipeShareList, Meal, MealComment, MealCommentList, MealSlot, MealVoteEvent } from "@boh/contracts";
 import { ALWAYS_SHOWN_SLOTS, CALENDAR_LIMITS, MEAL_SLOTS } from "@boh/contracts";
 import { addDays, daysBetween, mondayOf, weekdayIndex, zonedDate } from "@boh/domain";
 import { queryOptions } from "@tanstack/react-query";
@@ -14,6 +14,8 @@ export const calendarKeys = {
   list: ["calendars", "list"] as const,
   days: (id: string, from: string, to: string) => ["calendars", "days", id, from, to] as const,
   daysOf: (id: string) => ["calendars", "days", id] as const,
+  suggestions: (id: string, date: string, slot: MealSlot, mealId: string | null, draw: number) =>
+    ["calendars", "suggestions", id, date, slot, mealId, draw] as const,
   shares: (houseId: string) => ["houses", houseId, "recipe-shares"] as const,
   comments: (mealId: string) => ["meals", mealId, "comments"] as const,
 };
@@ -65,6 +67,20 @@ export const recipeSharesQuery = (houseId: string) =>
     queryKey: calendarKeys.shares(houseId),
     queryFn: async ({ signal }) => (await api<HouseRecipeShareList>(`/houses/${encodeURIComponent(houseId)}/recipe-shares`, { signal })).items,
     retry: (count, err) => !gone(err) && count < 2,
+  });
+
+/** «Proposte per questo posto» (calendario.md §4.1, §4.2): three recipes for a day, place and draw. */
+export const suggestionsQuery = (calendarId: string, date: string, slot: MealSlot, draw: number, mealId?: string) =>
+  queryOptions({
+    queryKey: calendarKeys.suggestions(calendarId, date, slot, mealId ?? null, draw),
+    queryFn: ({ signal }) =>
+      api<CalendarSuggestionsResponse>(`/calendars/${encodeURIComponent(calendarId)}/suggestions`, {
+        method: "POST",
+        body: { date, slot, draw, ...(mealId ? { mealId } : {}) },
+        signal,
+      }),
+    placeholderData: (previous) => previous,
+    retry: (count, err) => !gone(err) && count < 1,
   });
 
 /** «/calendario?casa=…&settimana=…»: where «Apri in Casa Milano» goes. */
