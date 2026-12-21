@@ -30,8 +30,8 @@ In breve:
 2. **Si riempie a mano o con il motore dei consigli.** Da una ricetta, dalle proposte per un
    posto, o con «Riempi i giorni vuoti», che propone tutta la settimana in una volta e non salva
    niente finché non confermi.
-3. **Il calendario di casa è di tutti i membri**, come deciso in `condivisione.md`. Ognuno può dire
-   «Non ci sono» a un pasto con un tocco: cambiano le persone, i vincoli e la spesa.
+3. **Il calendario di casa è di tutti i membri**, come deciso in `condivisione.md`. Ognuno può
+   segnare `Non ci sarò` a un pasto con un tocco: cambiano le persone, i vincoli e la spesa.
 4. **Sui pasti di casa si lasciano commenti brevi** («compro io il pesce»), solo tra chi è in casa.
    Niente notifiche: un contatore sul pasto e in cima al calendario dice cosa c'è di nuovo.
 5. **Dai giorni scelti nasce una lista**, con l'algoritmo di `spesa.md`. Se poi il calendario
@@ -94,13 +94,13 @@ casa ha **un calendario di casa**.
   decisione 2 di quel documento). Chi entra vede anche i giorni passati (§5.3 di quel documento).
 - **Nel personale si vedono anche i pasti di casa** in cui sei a tavola, col nome della casa, in
   sola lettura (`condivisione.md` §3.3). Si cambiano dal calendario di casa: il pasto ha «Apri in
-  Casa Milano». Un pasto di casa da cui ti sei tolta («Non ci sono») non compare nel tuo.
+  Casa Milano». Un pasto di casa da cui ti sei tolta (`Non ci sarò`) non compare nel tuo.
 - **Il selettore in alto** è quello di Dispensa e Lista: «Mie · Casa Milano · Casa di mamma». «Mie»
   è il calendario personale, con dentro i pasti di casa.
 
 Se nello stesso posto c'è un pasto tuo e uno di casa, si vedono tutti e due. Nella vista «Mie» il
-pasto di casa porta l'avviso «Hai anche una cena tua giovedì: ci sei alla cena di casa?», con «Non
-ci sono» lì accanto. È solo un suggerimento nella tua pagina: la casa non vede mai il tuo
+pasto di casa porta l'avviso «Hai anche una cena tua giovedì: ci sei alla cena di casa?», con `Non ci sarò`
+lì accanto. È solo un suggerimento nella tua pagina: la casa non vede mai il tuo
 calendario.
 
 ### 3.2 Giorni e posti
@@ -138,10 +138,10 @@ condivisa» (`condivisione.md` §4), e la voce esce dalla spesa con quella riga 
 **Le persone.** Ogni ricetta ha le sue persone (1–50), come ogni pasto di `spesa.md` §3.2.
 
 - Nel **calendario di casa** di default **seguono chi è a tavola**: membri presenti più ospiti. Se
-  Giulia dice «Non ci sono», la cena passa da 3 a 2 persone. Chi cambia le persone a mano le
+  Giulia segna `Non ci sarò`, la cena passa da 3 a 2 persone. Chi cambia le persone a mano le
   stacca da «A tavola»; la voce lo dice («3 persone, a tavola siete in 2») e propone «Segui chi è a
   tavola». Una voce nuova senza numero segue la tavola; con un numero scelto a mano no. Se a tavola
-  non resta nessuno (tutti «Non ci sono», nessun ospite) le persone restano quelle di prima, e il
+  non resta nessuno (tutti assenti, nessun ospite) le persone restano quelle di prima, e il
   pasto dice «Nessuno a tavola»: una ricetta ha sempre le sue persone, e rimettere qualcuno a tavola
   ridà il conto.
 - **Il numero è salvato nel pasto**, e il server lo aggiorna a ogni cambio della sua tavola («Non ci
@@ -328,14 +328,18 @@ Cucinare il doppio oggi per mangiarlo domani è il caso più comune (#4 parla de
 Quello che resta di una **confezione** (compri 500 g, ne usi 300) non è un avanzo del calendario: va
 in dispensa con «Aggiungi gli acquisti» (spesa §5.5, `frigo.md` §8.2).
 
-## 6. A tavola e «Non ci sono»
+## 6. A tavola e le presenze
 
 «A tavola» è deciso in `condivisione.md` §7.1: di default tutti i membri, e chiunque in casa può
-togliere qualcuno («Non c'è» accanto al nome degli altri, «C'è» per rimetterlo). Qui si aggiungono
-due cose.
+togliere gli altri o rimetterli. Qui si aggiungono due cose.
 
-**«Non ci sono», con un tocco.** Su ogni pasto di casa, accanto al tuo nome, c'è «Non ci sono» (e
-poi «Ci sono»). Lo vedono tutti: «Giulia non c'è». È la risposta strutturata alla domanda più
+**Presenza con un tocco.** Su ogni pasto di casa lo stato si legge come stato, in un badge neutro
+non pulsante: «Stato: sei a tavola» / «Stato: non sei a tavola» per chi legge, «Giulia: a tavola» /
+«Giulia: non c'è» per gli altri. Le azioni sono pulsanti con verbo esplicito: `Ci sarò` / `Non ci
+sarò` per sé (due `Chip` con `aria-pressed` opposti e la spunta su quello attivo), `Segna che
+Giulia c'è` / `Segna che Giulia non c'è` per gli altri. Scompaiono le etichette ambigue «Ci sono»,
+«Non ci sono», «C'è», «Non c'è» come pulsanti; nella riga della settimana resta il segnaposto di
+stato «Giulia non c'è» (`calendario-giornaliero.md` §3). È la risposta strutturata alla domanda più
 comune in una casa, e fa tre cose che un commento («io quel giorno torno tardi») non può fare:
 
 - le persone del pasto scendono, se seguono chi è a tavola (§3.3);
@@ -343,13 +347,13 @@ comune in una casa, e fa tre cose che un commento («io quel giorno torno tardi�
 - la spesa compra per una persona in meno, alla prossima lista o al prossimo ricalcolo (§8).
 
 Come le spunte della lista (`condivisione.md` §10.1) è un valore, non un «inverti»: mandare due
-volte «Non ci sono» non fa niente, e tra due persone che cambiano lo stesso nome vince l'ultima. Non
+volte la stessa presenza non fa niente, e tra due persone che cambiano lo stesso nome vince l'ultima. Non
 tocca la versione del pasto, così non blocca chi intanto cambia la ricetta.
 
 **Chi entra e chi esce.** Chi entra in casa è a tavola nei pasti dal giorno in cui entra, come
 tutti; nei pasti di prima no. Chi esce non è a tavola nei pasti dal giorno dopo la sua uscita; in
 quelli di prima resta, con «(non è più in casa)». Le persone di un pasto chiuso non cambiano (§3.3).
-«Non ci sono» per qualcuno che quel giorno non era in casa risponde 422: non era a tavola.
+Segnare assente chi quel giorno non era in casa risponde 422: non era a tavola.
 
 **Ospiti a tavola**: come `condivisione.md` §7.3, senza cambiare niente (nome facoltativo, esigenze
 dall'elenco di #24, le vede solo chi le scrive, si cancellano 7 giorni dopo il pasto). Contano nelle
@@ -368,7 +372,7 @@ si legge il pasto, mai salvato. Chi guarda vede sempre il suo («Non puoi mangia
 e i suoi ospiti («Luca (ospite) non può mangiarla»); degli altri solo «Qualcuno». Conta solo una
 ricetta che non si può mangiare, non una «da controllare».
 
-**Le reazioni no.** Niente «mi piace», cuori o emoji sui pasti e sui commenti. «Non ci sono» copre il
+**Le reazioni no.** Niente «mi piace», cuori o emoji sui pasti e sui commenti. `Non ci sarò` copre il
 caso utile; il resto avvicinerebbe il calendario ai feed e alle chat che la spec esclude (§3.2), e le
 emoji come icone le esclude `docs/design.md`.
 
@@ -490,7 +494,7 @@ Mercoledì 23, cena, amatriciana per 4 (Bianca, Giulia, Marco e Sara ospiti).
 1. Lunedì Giulia scrive: «Compro io il guanciale in macelleria, non mettetelo nella lista».
 2. Bianca apre il calendario martedì: sul pasto vede «1 nuovo», in cima «1 commento nuovo questa
    settimana». Lo legge, e il contatore si spegne per lei.
-3. Martedì sera Giulia scopre che mercoledì lavora fino a tardi: preme «Non ci sono». Le persone
+3. Martedì sera Giulia scopre che mercoledì lavora fino a tardi: segna «Non ci sarò». Le persone
    passano a 3, e la lista di casa dice «Il calendario è cambiato» (§8.3). Non serve un commento.
 4. Mercoledì mattina Bianca sposta la cena a giovedì 24, così può esserci anche Giulia. Nella
    conversazione compare «Bianca ha spostato il pasto da mercoledì 23 a giovedì 24. A tavola tornano
@@ -560,7 +564,7 @@ confronta con il calendario:
 | Un pasto lasciato fuori apposta (§8.1) | Niente: la lista sa che l'hai escluso |
 | Un pasto cucinato o saltato | Niente: cucinare dopo la spesa è il caso normale. Un pasto saltato prima della spesa si toglie a mano |
 | La ricetta non è più disponibile o non è più condivisa | Niente: le righe restano com'erano, senza errori (`condivisione.md` §6.2). Le liste nuove la mettono in «Non nella spesa» |
-| Persone cambiate (a mano, «Non ci sono», un ospite) | «Amatriciana: da 4 a 3 persone» |
+| Persone cambiate (a mano, una presenza, un ospite) | «Amatriciana: da 4 a 3 persone» |
 | Ricetta cambiata nel pasto | «Mercoledì: Amatriciana diventa Gricia» |
 | Un pasto spostato **dentro** i giorni della lista | Niente: la spesa è la stessa |
 | Una nota, un commento | Niente |
@@ -651,7 +655,8 @@ la domanda sparisce: il pasto resta com'è, né cucinato né saltato.
   calendario, poi contando.
 - **Spostare in un posto pieno**, scambiare con una voce che intanto è cambiata: 409, e non cambia
   niente.
-- **«Non ci sono»**, ospiti e lettura dei commenti non toccano la versione del pasto (§6).
+- **Le presenze** (`Ci sarò` / `Non ci sarò`), ospiti e lettura dei commenti non toccano la versione
+  del pasto (§6).
 - **Creazioni ripetute**: aggiungere una voce, un commento o salvare «Riempi» portano una chiave di
   idempotenza (spec §21.5). Lo stesso tocco ripetuto dopo un errore di rete non crea due voci.
 - **«Ho cucinato» due volte**: §9.1.
@@ -737,8 +742,8 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
   l'icona dei commenti con il numero e «2 nuovi» (pillola melanzana). Un posto vuoto è una riga
   «Aggiungi» in testo melanzana. Pranzo e cena sempre; gli altri posti con «Altri posti».
 - **Toccando una voce** si apre un foglio dal basso (`--radius-l`): ricetta (con «Apri la ricetta»),
-  persone (con «Segui chi è a tavola»), «A tavola» con i nomi a pillola e il proprio «Non ci sono»,
-  ospiti, nota; poi «Sposta», «Scambia con…», «Copia in…», «Cucina anche per un altro pasto», «Ho
+  persone (con «Segui chi è a tavola»), «A tavola» con stato in badge e azioni `Ci sarò` / `Non ci
+  sarò` e `Segna che …`, ospiti, nota; poi «Sposta», «Scambia con…», «Copia in…», «Cucina anche per un altro pasto», «Ho
   cucinato» (quando si può) ed «Elimina»; sotto, i commenti (§13.4).
 - **Toccando «Aggiungi»**: un foglio con la ricerca delle ricette, e in cima «Proposte per questo posto» (tre
   proposte con la loro frase), «Voce libera», «Avanzi di…».
@@ -819,12 +824,14 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0024`).
    `condivisione.md` §12 e la tabella che si controlla da sola, più un e2e con due persone nella
    stessa casa. Fino al passo 3 chi era a tavola era chi è in casa quel giorno, e «Segui la tavola»
    rispondeva 422.
-3. **A tavola, ospiti e «Non ci sono».** **Fatto** (migrazione `0024_meal-table`, `decisions.md`,
+3. **A tavola, ospiti e presenze.** **Fatto** (migrazione `0024_meal-table`, `decisions.md`,
    «Calendario, passo 3»). Migrazione `meal_absences` e `meal_guests`; persone che
    seguono la tavola; l'avviso «Qualcuno a tavola non può mangiarla»; la pulizia delle esigenze degli
-   ospiti dopo 7 giorni; in «Mie» l'avviso «Hai anche una cena tua» con «Non ci sono». Test: privacy
-   (nessun vincolo altrui nel JSON), regola delle due persone, «Non ci sono» idempotente e senza
-   conflitti di versione, le rotte nuove nella tabella che si controlla da sola.
+   ospiti dopo 7 giorni; in «Mie» l'avviso «Hai anche una cena tua» con `Non ci sarò`. Test: privacy
+   (nessun vincolo altrui nel JSON), regola delle due persone, la presenza idempotente e senza
+   conflitti di versione, le rotte nuove nella tabella che si controlla da sola. Le etichette delle
+   presenze sono poi state chiarite col passo A di `calendario-giornaliero.md` (stato in badge, azioni
+   `Ci sarò` / `Non ci sarò` e `Segna che …`).
 4. **I commenti.** **Fatto** (migrazione `0026_meal-comments`, `decisions.md`, «Calendario, passo 4»).
    Migrazione `meal_comments` e `meal_comment_reads`; scrivere, modificare, eliminare
    con «Annulla», togliere da chi gestisce, righe del sistema su spostamenti e ricette, contatori
@@ -938,10 +945,10 @@ così. Ognuna si può cambiare: basta dirlo, e il documento si aggiorna prima de
     spesa e in «Ho cucinato» (§5). Perché: si compra e si cucina una volta, e non indoviniamo quanto
     durano.
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
-12. **«Non ci sono» sì, con un tocco, per sé** (§6). Perché: è il commento più comune, e così cambia
-    persone, vincoli e spesa invece di restare testo.
+12. **`Ci sarò` / `Non ci sarò` sì, con un tocco, per sé** (§6). Perché: è il commento più comune, e
+    così cambia persone, vincoli e spesa invece di restare testo.
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
-13. **Reazioni no** (§6). Perché: «Non ci sono» copre il caso utile; il resto avvicina il calendario ai
+13. **Reazioni no** (§6). Perché: le presenze coprono il caso utile; il resto avvicina il calendario ai
     feed e alle chat che la spec esclude.
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
 14. **Commenti solo nei calendari di casa, tra membri attivi; niente sulle stanze** (§7.1). Perché: nel
@@ -1073,8 +1080,8 @@ Indici: `(calendar_id, date) WHERE deleted_at IS NULL`; `(leftovers_of_meal_id)`
 Quando le persone seguono la tavola, il codice ricalcola `servings` nella stessa transazione di ogni
 cambio di tavola o di ospiti, per il pasto cambiato, qualunque sia la sua data (§3.3). Entrare,
 uscire o essere tolti dalla casa lo fa per i pasti aperti di quel calendario (data da oggi, né
-cucinati né saltati), e così la pulizia di ogni notte. Chi esce perde i suoi «Non ci sono» dei giorni
-dopo l'uscita: se rientra, rientra come nuovo.
+cucinati né saltati), e così la pulizia di ogni notte. Chi esce perde le sue presenze segnate assenti
+dei giorni dopo l'uscita: se rientra, rientra come nuovo.
 
 **`meal_absences`** (passo 3): `meal_id` → `meals` CASCADE, `house_member_id` → `house_members`
 CASCADE, `set_by_principal_id` → `principals` SET NULL, `created_at`. Chiave `(meal_id,
@@ -1243,7 +1250,7 @@ export const Meal = z.object({
   servings: z.number().int().nullable(), followTable: z.boolean(), note: z.string().nullable(),
   leftoversOf: z.object({ id: z.string().uuid(), date: IsoDate, slot: MealSlot }).nullable(),
   leftoversOrphan: z.boolean(),
-  // Il passo 3: chi è a tavola con l'id del membro (per «Non c'è»), gli ospiti con le esigenze solo
+  // Il passo 3: chi è a tavola con l'id del membro (per `Segna che …`), gli ospiti con le esigenze solo
   // per chi le ha scritte, e un avviso che può dire più cose insieme (`decisions.md`, «Calendario, passo 3»).
   table: z.object({ present: z.array(TablePerson), absent: z.array(TablePerson),
                     guests: z.array(z.object({ id: z.string().uuid(), name: z.string().nullable(),

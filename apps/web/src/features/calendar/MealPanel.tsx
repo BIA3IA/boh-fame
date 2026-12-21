@@ -168,7 +168,7 @@ export function MealPanel({
   const inWindow = meal.date >= window.from && meal.date <= window.to;
   const writable = inWindow && !meal.readOnly && !undecided;
 
-  // The meal changed on the server (a move, a save, another tab, or «Non ci sono», which changes
+  // The meal changed on the server (a move, a save, another tab, or `Non ci sarò`, which changes
   // the people without the version): each field follows it, unless it holds an edit not saved
   // yet, which stays.
   const server = useRef({ version: meal.version, servings: meal.servings ?? 2, text: meal.kind === "free" ? meal.title : "", note: meal.note ?? "" });
@@ -320,7 +320,7 @@ export function MealPanel({
               </Link>
             </p>
           ) : !undecided ? (
-            <p className={f.hint}>{inWindow ? "Questo pasto non si cambia da qui." : "Questo giorno è troppo lontano per cambiarlo."}</p>
+            <p className={f.hint}>{inWindow ? "Questo pasto non si cambia da qui." : "Questo giorno non si cambia più."}</p>
           ) : null}
         </>
       )}
@@ -597,7 +597,7 @@ export function AddPanel({
             />
             {house && tableSize ? (
               <p className={f.hint}>
-                {follows ? "Seguono chi è a tavola: se qualcuno dice «Non ci sono», scendono da sole." : "Restano queste, anche se cambia chi è a tavola."}
+                {follows ? "Seguono chi è a tavola: se qualcuno non c'è, scendono da sole." : "Restano queste, anche se cambia chi è a tavola."}
               </p>
             ) : null}
             {picked.needsShare && house ? (
