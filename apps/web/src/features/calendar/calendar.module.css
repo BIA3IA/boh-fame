@@ -1,27 +1,17 @@
 /* «Boh, calendario» (docs/algoritmi/calendario.md §13): the page, the day and a meal's panel. The
    week has its own sheet, week.module.css. */
 
-.layout {
-  display: grid;
-  gap: var(--space-5);
-  margin-top: var(--space-4);
-}
-
-/* Desktop with a meal open: the grid narrows, it never goes under the panel (§13.3). */
-.layoutWithPanel {
-  grid-template-columns: minmax(0, 1fr) 400px;
-  align-items: start;
-}
-
 .main {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
+  margin-top: var(--space-4);
 }
 
-/* One line under a rule: when, with its arrows, and how one looks at it (docs/design.md, «La barra
-   del calendario»). On a phone they are two rows, each as wide as the screen. */
+/* One line under a rule: when, with its arrows, then how one looks at it and, on desktop, «Fai la
+   spesa» (docs/design.md, «La barra del calendario»). On a phone they are two rows, each as wide as
+   the screen. */
 .bar {
   display: flex;
   flex-wrap: wrap;
@@ -38,18 +28,21 @@
 
 .when {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0 var(--space-3);
+  gap: var(--space-3);
   min-width: 0;
+  /* The arrow is drawn in the middle of its 44 px: this puts its sign on the edge of the page. */
+  margin-left: calc(-1 * var(--space-4));
+}
+
+.when > .linkButton {
+  flex: none;
 }
 
 .dates {
   display: flex;
   align-items: center;
-  max-width: 100%;
-  /* The arrow is drawn in the middle of its 44 px: this puts its sign on the edge of the page. */
-  margin-left: calc(-1 * var(--space-4));
+  min-width: 0;
 }
 
 .weekTitle {
@@ -61,16 +54,31 @@
   line-height: 1.2;
 }
 
+.tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 .view {
   flex: none;
-  width: 15rem;
+  width: 14rem;
+}
+
+@media (min-width: 600px) {
+  .weekTitle {
+    white-space: nowrap;
+  }
 }
 
 @media (max-width: 599.98px) {
   .when,
-  .view {
+  .tools {
     flex: 1 1 100%;
-    width: 100%;
+  }
+
+  .view {
+    flex: 1;
   }
 
   .weekTitle {
@@ -82,6 +90,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  min-width: var(--tap);
   min-height: var(--tap);
   padding: 0;
   border: 0;
@@ -148,12 +157,17 @@
   margin: 0;
 }
 
-/* The panel: a sheet from the bottom on phones, a column on the right on desktop. */
+/* The panel, over the page: a sheet from the bottom on phones, a drawer on the right on desktop. */
 .backdrop {
   position: fixed;
   inset: 0;
   z-index: 40;
   background: rgb(var(--shadow-color) / 0.45);
+}
+
+/* The week stays readable behind the drawer. */
+.backdrop[data-light] {
+  background: rgb(var(--shadow-color) / 0.25);
 }
 
 .sheet {
@@ -173,16 +187,20 @@
   box-shadow: var(--shadow-m);
 }
 
-.side {
-  position: sticky;
-  top: calc(var(--header-h) + var(--space-4));
-  max-height: calc(100dvh - var(--header-h) - var(--space-6));
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 41;
+  width: min(400px, 100%);
   overflow-y: auto;
-  --pad: var(--space-5);
-  padding: 0 var(--pad) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
+  overscroll-behavior: contain;
+  --pad: max(var(--space-5), env(safe-area-inset-right));
+  padding: 0 var(--pad) calc(var(--space-5) + env(safe-area-inset-bottom));
+  border-left: 1px solid var(--border);
   background: var(--surface);
+  box-shadow: var(--shadow-m);
 }
 
 .panelHeader {
@@ -311,6 +329,10 @@
 
 .rows {
   margin-inline: calc(-1 * var(--pad, 0px));
+}
+
+.addAnother {
+  align-self: flex-start;
 }
 
 .saveRow {
@@ -671,18 +693,12 @@ textarea.textarea {
   gap: var(--space-2);
 }
 
-/* The day: as wide as the page, lunch and dinner side by side where there is room; a card that
-   opens doesn't stretch its neighbour (docs/design.md, «Il giorno»). */
+/* The day: as wide as the page, one place under the other, from the first of the day to the last
+   (docs/design.md, «Il giorno»). */
 .dayGrid {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-5);
-  align-items: start;
-}
-
-@media (min-width: 900px) {
-  .dayGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 .daySlot {
@@ -733,30 +749,17 @@ textarea.textarea {
   background: var(--primary-soft);
 }
 
-/* `.dayImage` also sizes RecipeArt, which centres its drawing with its own grid. */
 .dayPhoto {
   position: relative;
   aspect-ratio: 16 / 9;
 }
 
-.dayPhoto > .dayImage {
+.dayPhoto > img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-/* One column but wide: the photo at the side of its text, as tall as it. */
-@media (min-width: 600px) and (max-width: 899.98px) {
-  .dayMeal .mealHead:has(> .dayPhoto) {
-    grid-template-columns: 42% minmax(0, 1fr);
-  }
-
-  .dayPhoto {
-    min-height: 11rem;
-    aspect-ratio: auto;
-  }
 }
 
 .dayMeal .mealHeadText,
@@ -772,9 +775,39 @@ textarea.textarea {
   margin-inline: 0;
 }
 
+/* From here the photo is at the side of all the rest, as tall as it up to a point: a row that opens
+   makes the card longer, not the photo. */
+@media (min-width: 600px) {
+  .dayMeal:has(.dayPhoto) {
+    display: grid;
+    grid-template-columns: clamp(13rem, 30%, 20rem) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .dayMeal:has(.dayPhoto) .mealHead {
+    display: contents;
+  }
+
+  .dayMeal:has(.dayPhoto) .mealHeadText,
+  .dayMeal:has(.dayPhoto) .mealMain,
+  .dayMeal:has(.dayPhoto) .rows {
+    grid-column: 2;
+  }
+
+  .dayPhoto {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    min-height: 9rem;
+    max-height: 15rem;
+    margin: var(--pad) 0 var(--pad) var(--pad);
+    aspect-ratio: auto;
+    overflow: hidden;
+    border-radius: var(--radius-control);
+  }
+}
+
 .hiddenSlots {
-  grid-column: 1 / -1;
-  justify-self: start;
+  align-self: flex-start;
   color: var(--text-muted);
 }
 

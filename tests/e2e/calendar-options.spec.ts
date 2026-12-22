@@ -28,7 +28,7 @@ const mondayDinner = (page: Page): Locator =>
     .filter({ has: page.getByRole("rowheader", { name: "Cena" }) })
     .getByRole("cell")
     .first();
-const dinnerPanel = (page: Page) => page.getByRole("complementary", { name: /^Cena, lunedì/ });
+const dinnerPanel = (page: Page) => page.getByRole("dialog", { name: /^Cena, lunedì/ });
 
 async function openNextWeek(page: Page, house: string) {
   await page.goto("/calendario");
@@ -61,7 +61,7 @@ test("in casa: un'alternativa, le opzioni di due persone, la scelta e il suo «A
   // Anna puts Monday's dinner.
   await openNextWeek(anna, house);
   await mondayDinner(anna).getByRole("button", { name: /^Aggiungi cena/ }).click();
-  let panel = anna.getByRole("complementary", { name: /^Aggiungi a cena/ });
+  let panel = anna.getByRole("dialog", { name: /^Aggiungi a cena/ });
   await panel.getByLabel("Cerca tra le ricette").fill("carbonara");
   await panel.getByRole("list", { name: "Ricette trovate" }).getByRole("button", { name: "Spaghetti alla carbonara" }).click();
   await panel.getByRole("button", { name: "Metti in calendario" }).click();
@@ -130,8 +130,11 @@ test.describe("telefono", () => {
     await page.getByRole("button", { name: "Settimana dopo" }).click();
     await expect(page).toHaveURL(/settimana=\d{4}-\d{2}-\d{2}/);
     const width = await watchPageWidth(page);
-    await page.getByRole("button", { name: /^Aggiungi cena, lunedì/ }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Metti un pasto da decidere" }).click();
+    await page.getByRole("button", { name: /^Aggiungi a lunedì/ }).click();
+    const form = page.getByRole("dialog", { name: /^Aggiungi a lunedì/ });
+    await expect(form.getByRole("radio", { name: "Pranzo" })).toBeChecked();
+    await form.getByRole("radio", { name: "Cena" }).check();
+    await form.getByRole("button", { name: "Metti un pasto da decidere" }).click();
     const panel = page.getByRole("dialog", { name: /^Cena, lunedì/ });
     const picker = panel.getByRole("region", { name: "Aggiungi un'opzione" });
     for (const text of ["Zuppa di ceci", "Un'insalata con dentro tutto quello che resta nel frigo di domenica"]) {

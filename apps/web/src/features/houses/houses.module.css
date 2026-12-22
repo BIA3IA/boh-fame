@@ -29,6 +29,24 @@
     border-color var(--dur-fast) ease;
 }
 
+/* A long name ends with dots inside its button, never cut by the edge of the screen; with many
+   houses the row scrolls. */
+.scopeHouse {
+  flex: 0 1 auto;
+  min-width: 7rem;
+}
+
+.scopeButton svg {
+  flex: none;
+}
+
+.scopeName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .scopeButton:hover {
   border-color: var(--primary);
 }

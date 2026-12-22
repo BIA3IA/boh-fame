@@ -69,7 +69,7 @@ test("il calendario di casa: due persone, un pasto, i cambi arrivano da soli", a
   await anna.getByRole("button", { name: "Settimana dopo" }).click();
   await expect(anna).toHaveURL(/settimana=\d{4}-\d{2}-\d{2}/);
   await mondayCell(anna, "Cena").getByRole("button", { name: /^Aggiungi cena/ }).click();
-  let panel = anna.getByRole("complementary", { name: /^Aggiungi a cena/ });
+  let panel = anna.getByRole("dialog", { name: /^Aggiungi a cena/ });
   await panel.getByLabel("Cerca tra le ricette").fill("carbonara");
   await panel.getByRole("list", { name: "Ricette trovate" }).getByRole("button", { name: "Spaghetti alla carbonara" }).click();
   await expect(panel.getByRole("textbox", { name: "Persone" })).toHaveValue("2");
@@ -81,7 +81,7 @@ test("il calendario di casa: due persone, un pasto, i cambi arrivano da soli", a
   const brunoMeal = mondayCell(bruno, "Cena").getByRole("button", { name: /^Spaghetti alla carbonara/ });
   await expect(brunoMeal).toBeVisible(POLL);
   await brunoMeal.click();
-  panel = bruno.getByRole("complementary", { name: /^Cena, lunedì/ });
+  panel = bruno.getByRole("dialog", { name: /^Cena, lunedì/ });
   await expect(panel.getByText("Messo da Anna.")).toBeVisible();
   await openRow(panel, "A tavola");
   await panel.getByRole("button", { name: "Porzioni: più" }).click();
@@ -97,7 +97,7 @@ test("il calendario di casa: due persone, un pasto, i cambi arrivano da soli", a
   const mine = mondayCell(bruno, "Cena").getByRole("button", { name: `Spaghetti alla carbonara, pasto di ${house}, 3 porzioni` });
   await expect(mine).toBeVisible();
   await mine.click();
-  panel = bruno.getByRole("complementary", { name: /^Cena, lunedì/ });
+  panel = bruno.getByRole("dialog", { name: /^Cena, lunedì/ });
   await expect(panel.getByRole("button", { name: /^Modifica/ })).toHaveCount(0);
   await panel.getByRole("link", { name: `Apri in ${house}` }).click();
   await expect(bruno).toHaveURL(/\/calendario\?casa=[0-9a-f-]{36}/);

@@ -66,13 +66,13 @@ test("i commenti sui pasti di casa: due persone, «nuovi» e risposta arrivano d
   await anna.getByRole("button", { name: "Settimana dopo" }).click();
   await expect(anna).toHaveURL(/settimana=\d{4}-\d{2}-\d{2}/);
   await mondayCell(anna, "Cena").getByRole("button", { name: /^Aggiungi cena/ }).click();
-  let panel = anna.getByRole("complementary", { name: /^Aggiungi a cena/ });
+  let panel = anna.getByRole("dialog", { name: /^Aggiungi a cena/ });
   await panel.getByLabel("Cerca tra le ricette").fill("carbonara");
   await panel.getByRole("list", { name: "Ricette trovate" }).getByRole("button", { name: "Spaghetti alla carbonara" }).click();
   await panel.getByRole("button", { name: "Metti in calendario" }).click();
   await expect(panel).toHaveCount(0);
   await mondayCell(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 porzioni" }).click();
-  panel = anna.getByRole("complementary", { name: /^Cena, lunedì/ });
+  panel = anna.getByRole("dialog", { name: /^Cena, lunedì/ });
   await openRow(panel, "Commenti");
   await panel.getByLabel("Scrivi un commento").fill("Compro io il pesce");
   await panel.getByRole("button", { name: "Invia" }).click();
@@ -86,7 +86,7 @@ test("i commenti sui pasti di casa: due persone, «nuovi» e risposta arrivano d
   const news = bruno.getByRole("status").filter({ hasText: "1 commento nuovo questa settimana" });
   await expect(news).toBeVisible();
   await news.getByRole("button", { name: "Vedi" }).click();
-  panel = bruno.getByRole("complementary", { name: /^Cena, lunedì/ });
+  panel = bruno.getByRole("dialog", { name: /^Cena, lunedì/ });
   const brunoList = panel.getByRole("list", { name: "Commenti" });
   await expect(brunoList.getByText("Compro io il pesce")).toBeVisible();
   await expect(brunoList.getByText("Anna", { exact: true })).toBeVisible();
@@ -105,7 +105,7 @@ test("i commenti sui pasti di casa: due persone, «nuovi» e risposta arrivano d
   const annaMeal = mondayCell(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 porzioni, 2 commenti, 1 nuovo" });
   await expect(annaMeal).toBeVisible(POLL);
   await annaMeal.click();
-  panel = anna.getByRole("complementary", { name: /^Cena, lunedì/ });
+  panel = anna.getByRole("dialog", { name: /^Cena, lunedì/ });
   await openRow(panel, "Commenti");
   const annaList = panel.getByRole("list", { name: "Commenti" });
   await expect(annaList.getByText("Allora io porto il vino")).toBeVisible();

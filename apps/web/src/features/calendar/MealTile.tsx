@@ -1,4 +1,5 @@
 import type { Meal, MealSlot } from "@boh/contracts";
+import { CALENDAR_LIMITS, MEAL_SLOTS } from "@boh/contracts";
 import { House, MessageCircle, MessageSquareText, Plus } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { optionsLabel, optionsOf, optionsPreview } from "./choice.ts";
@@ -7,12 +8,23 @@ import { inListsLabel } from "./shopping.ts";
 import { absentLabel, warningSign } from "./TableSection.tsx";
 import styles from "./week.module.css";
 
-/** The meals of a place that count for its three: in «Mie» the house meals don't (§3.1). */
-export const ownCount = (meals: readonly Meal[], slot: MealSlot) => mealsIn(meals, slot).filter((m) => !m.readOnly).length;
+/** Whether a place of a day takes one more: in «Mie» the house meals don't count for its three (§3.1). */
+export const hasRoom = (meals: readonly Meal[], slot: MealSlot) => mealsIn(meals, slot).filter((m) => !m.readOnly).length < CALENDAR_LIMITS.mealsPerSlot;
+
+/**
+ * Where a meal added to a whole day can go, and where it goes unless one says otherwise: the first
+ * empty place among those of the week on screen, then among the others. Null with no room at all.
+ */
+export function placesFor(meals: readonly Meal[], shown: readonly MealSlot[]): { slot: MealSlot; places: MealSlot[] } | null {
+  const places = MEAL_SLOTS.filter((s) => hasRoom(meals, s));
+  const empty = places.filter((s) => mealsIn(meals, s).length === 0);
+  const slot = empty.find((s) => shown.includes(s)) ?? empty[0] ?? places[0];
+  return slot ? { slot, places } : null;
+}
 
 export type TileProps = {
   swapping: boolean;
-  /** The one open in the panel beside the grid; undefined where nothing stays beside it. */
+  /** The one open in the drawer over the grid, marked behind it. */
   selectedId?: string | null;
   onMeal: (meal: Meal, el: HTMLElement) => void;
 };
@@ -23,7 +35,7 @@ export const tileId = (mealId: string) => `tessera-${mealId}`;
 /**
  * The meals of a place in the week, as tiles (docs/design.md, «La settimana»): the photo when the
  * recipe has one, the title, the portions, then only the signs that ask for something. The whole
- * tile is pressed; what it is short on is in its name and in its panel.
+ * tile is pressed; what it is short on, a long title included, is whole in its name and in its panel.
  */
 export function MealTiles({ meals, side = false, swapping, selectedId, onMeal }: TileProps & { meals: Meal[]; side?: boolean }) {
   if (meals.length === 0) return null;
@@ -40,7 +52,7 @@ export function MealTiles({ meals, side = false, swapping, selectedId, onMeal }:
             data-side={side || undefined}
             data-undecided={m.kind === "undecided" || undefined}
             data-swapping={swapping || undefined}
-            aria-pressed={selectedId === undefined ? undefined : selectedId === m.id}
+            data-open={selectedId === m.id || undefined}
             disabled={swapping && m.readOnly}
             aria-label={mealLabel(m, ownHere)}
             onClick={(e) => onMeal(m, e.currentTarget)}
@@ -95,11 +107,16 @@ function Signs({ meal: m, ownHere }: { meal: Meal; ownHere: boolean }) {
       {inListsLabel(m) ? <span>In lista</span> : null}
       {m.note || comments > 0 || m.comments?.unread ? (
         <span className={styles.marks}>
-          {m.note ? <Icon as={MessageSquareText} size={14} /> : null}
+          {m.note ? (
+            <span className={styles.mark}>
+              <Icon as={MessageSquareText} size={14} />
+              nota
+            </span>
+          ) : null}
           {comments > 0 ? (
-            <span className={styles.count}>
+            <span className={`${styles.mark} num`}>
               <Icon as={MessageCircle} size={14} />
-              <span className="num">{comments}</span>
+              {commentsLabel(comments)}
             </span>
           ) : null}
           {m.comments && m.comments.unread > 0 ? <span className={styles.new}>{newLabel(m.comments)}</span> : null}
@@ -132,21 +149,15 @@ function mealLabel(m: Meal, ownHere = false): string {
 
 export type OnAdd = (date: string, slot: MealSlot, el: HTMLElement) => void;
 
-/**
- * An empty place: just a quiet «+», never the word twenty times over the dishes. `quiet`, under a
- * meal, for a second one; `word`, on phones, says which place, since there is no row to say it.
- */
-export function AddButton({ date, slot, onAdd, quiet = false, word = false }: { date: string; slot: MealSlot; onAdd: OnAdd; quiet?: boolean; word?: boolean }) {
+/** An empty place of the grid: just a faint «+», with no box until one gets to it. */
+export function AddButton({ date, slot, onAdd }: { date: string; slot: MealSlot; onAdd: OnAdd }) {
   return (
     <button
       type="button"
       className={styles.plus}
-      data-quiet={quiet || undefined}
-      data-word={word || undefined}
       aria-label={`Aggiungi ${SLOT_LABEL[slot].toLowerCase()}, ${dayTitle(date).toLowerCase()}`}
       onClick={(e) => onAdd(date, slot, e.currentTarget)}
     >
-      {word ? SLOT_LABEL[slot] : null}
       <Icon as={Plus} size={18} />
     </button>
   );

@@ -5,6 +5,7 @@ import styles from "./Segmented.module.css";
  * the segments inside, the chosen one filled. Views of a page are buttons (`aria-pressed`); a
  * field of a form passes `name` and gets radios, with the arrow keys that come with them.
  * Pressing the chosen one does nothing. `fill`: as wide as its place, segments of the same width.
+ * `wrap`: more of them than a phone has room for go on a second row, each row full.
  */
 export function Segmented<T extends string>({
   label,
@@ -13,6 +14,7 @@ export function Segmented<T extends string>({
   onChange,
   name,
   fill = false,
+  wrap = false,
 }: {
   label: string;
   options: ReadonlyArray<{ value: T; label: string }>;
@@ -20,9 +22,10 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
   name?: string;
   fill?: boolean;
+  wrap?: boolean;
 }) {
   return (
-    <div className={styles.segmented} role={name ? "radiogroup" : "group"} aria-label={label} data-fill={fill || undefined}>
+    <div className={styles.segmented} role={name ? "radiogroup" : "group"} aria-label={label} data-fill={fill || undefined} data-wrap={wrap || undefined}>
       {options.map((o) =>
         name ? (
           <label key={o.value} className={styles.option}>

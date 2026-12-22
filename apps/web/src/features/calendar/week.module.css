@@ -1,5 +1,6 @@
 /* The week (docs/design.md, «La settimana»): dishes stand out, everything around them is quiet.
-   Tiles for the meals, a faint «+» for the rest, one light rule between a row and the next. */
+   Tiles for the meals, a faint «+» with no box for the rest, one light rule between a row and the
+   next. */
 
 /* A tile: the photo when there is one, then the text. The whole of it is pressed. */
 .tiles {
@@ -41,8 +42,8 @@
   outline-offset: 2px;
 }
 
-/* Open in the panel. */
-.tile[aria-pressed="true"] {
+/* Open in the drawer. */
+.tile[data-open] {
   border-color: var(--primary);
   background: color-mix(in srgb, var(--primary) 14%, var(--surface));
   box-shadow: 0 0 0 1px var(--primary);
@@ -55,11 +56,11 @@
 }
 
 .tile[data-undecided]:hover:not(:disabled),
-.tile[data-undecided][aria-pressed="true"] {
+.tile[data-undecided][data-open] {
   border-color: var(--primary);
 }
 
-.tile[data-undecided][aria-pressed="true"] {
+.tile[data-undecided][data-open] {
   background: var(--primary-soft);
 }
 
@@ -73,9 +74,10 @@
   cursor: not-allowed;
 }
 
+/* Low, and the same in every tile: a taste of the dish, not the dish. */
 .photo {
   display: block;
-  aspect-ratio: 16 / 10;
+  height: 4.75rem;
   background: var(--surface-raised);
 }
 
@@ -99,14 +101,20 @@
   max-width: 100%;
 }
 
-/* Long Italian words break with a hyphen at a syllable; one with no syllables to break, anywhere. */
+/* Three lines, then dots: the whole title is in the name of the tile and in its panel. Never a
+   hyphen; only a word longer than the column breaks. */
 .title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   color: var(--text);
   font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
-  hyphens: auto;
+  hyphens: none;
 }
 
 .house {
@@ -137,7 +145,7 @@
   gap: 2px var(--space-2);
 }
 
-.count {
+.mark {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -159,8 +167,8 @@
   position: relative;
   flex: none;
   width: 104px;
+  height: auto;
   min-height: 72px;
-  aspect-ratio: auto;
 }
 
 .tile[data-side] .photo img {
@@ -178,38 +186,25 @@
   font-size: 1rem;
 }
 
-/* An empty place: a low box with a «+» that takes colour when one gets to it. */
+/* An empty place: a faint «+» on nothing. The box is there only under the pointer or the focus, as
+   big as the place it fills. */
 .plus {
-  --quiet-icon: color-mix(in srgb, var(--text-muted) 75%, var(--bg));
   display: flex;
+  flex: 1;
   align-items: center;
   justify-content: center;
-  gap: var(--space-1);
   width: 100%;
-  min-height: 56px;
+  min-height: var(--tap);
   padding: 0;
   border: 0;
   border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--text) 4%, transparent);
-  color: var(--quiet-icon);
+  background: none;
+  color: color-mix(in srgb, var(--text-muted) 75%, var(--bg));
   font: inherit;
   cursor: pointer;
   transition:
     background-color var(--dur-fast) ease,
     color var(--dur-fast) ease;
-}
-
-.plus[data-quiet] {
-  min-height: var(--tap);
-  background: none;
-}
-
-.plus[data-word] {
-  width: auto;
-  min-height: var(--tap);
-  padding: 0 var(--space-3);
-  color: var(--text-muted);
-  font-size: var(--text-s);
 }
 
 .plus:hover,
@@ -271,10 +266,6 @@
 }
 
 /* Desktop: a column of places, then seven days (§13.3). No vertical rules: the columns do it. */
-.week {
-  container-type: inline-size;
-}
-
 .grid {
   display: grid;
   grid-template-columns: 4.5rem repeat(7, minmax(0, 1fr));
@@ -308,34 +299,8 @@
   border-top: 1px solid var(--border-soft);
 }
 
-/* With the panel beside it: the name of the place goes above its row and leaves its column to the
-   days, which are never narrower than a word; past that, only the grid scrolls. */
-@container (max-width: 56rem) {
-  .grid {
-    grid-template-columns: repeat(7, minmax(6rem, 1fr));
-    /* The box cuts at its edge: room for the focus ring. */
-    margin: calc(-1 * var(--space-1));
-    padding: var(--space-1);
-    overflow-x: auto;
-  }
-
-  .corner {
-    position: absolute;
-  }
-
-  .grid .slot {
-    grid-column: 1 / -1;
-    padding: var(--space-3) var(--space-1) 0;
-  }
-
-  .cell {
-    padding-top: var(--space-2);
-    border-top: 0;
-  }
-}
-
 /* Days gone by step back: no card behind them, a paler photo. */
-[data-past] .tile:not([aria-pressed="true"]) {
+[data-past] .tile:not([data-open]) {
   background: none;
 }
 
@@ -372,9 +337,17 @@
 .listDay {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding-block: var(--space-4);
+  gap: var(--space-3);
+  padding-block: var(--space-1);
   border-top: 1px solid var(--border-soft);
+}
+
+.listHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--tap);
 }
 
 .listTitle {
@@ -401,21 +374,36 @@
   font-weight: 600;
 }
 
-.listSlotHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: var(--tap);
+/* Under its meals a day takes more air than an empty one, which is just its name. */
+.listDay:has(.listSlot) {
+  padding-bottom: var(--space-4);
 }
 
-.listSlotHead .plus {
-  width: var(--tap);
-}
-
-.emptySlots {
+.listSlot {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: var(--space-2);
+}
+
+.addToDay {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-size: var(--text-s);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.addToDay:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {

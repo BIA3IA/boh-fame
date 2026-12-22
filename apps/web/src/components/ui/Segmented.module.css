@@ -13,6 +13,15 @@
   grid-auto-columns: minmax(0, 1fr);
 }
 
+.segmented[data-wrap] {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.segmented[data-wrap] > * {
+  flex: 1 1 auto;
+}
+
 .option {
   position: relative;
   display: flex;

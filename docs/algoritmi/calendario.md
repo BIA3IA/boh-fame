@@ -754,11 +754,12 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
   servono: «Cucinata», «Avanzi della carbonara di lunedì», «Non nella spesa», «Giulia non c'è»,
   l'icona dei commenti con il numero e «2 nuovi» (pillola melanzana). Un posto vuoto è una riga
   «Aggiungi» in testo melanzana. Pranzo e cena sempre; gli altri posti con «Altri posti».
+  (Dal 22/12/2026: i posti vuoti non si vedono, e ogni giorno ha un solo «Aggiungi» accanto al titolo.)
 - **Toccando una voce** si apre un foglio dal basso (`--radius-l`): ricetta (con «Apri la ricetta»),
   persone (con «Segui chi è a tavola»), «A tavola» con stato in badge e azioni `Ci sarò` / `Non ci
   sarò` e `Segna che …`, ospiti, nota; poi «Sposta», «Scambia con…», «Copia in…», «Cucina anche per un altro pasto», «Ho
   cucinato» (quando si può) ed «Elimina»; sotto, i commenti (§13.4).
-- **Toccando «Aggiungi»**: un foglio con la ricerca delle ricette, e in cima «Proposte per questo posto» (tre
+- **Toccando «Aggiungi»**: un foglio con il posto da scegliere (già sul primo vuoto), la ricerca delle ricette, e in cima «Proposte per questo posto» (tre
   proposte con la loro frase), «Voce libera», «Avanzi di…».
 - **In fondo alla pagina**, ferma sopra la barra in basso: l'azione principale «Fai la spesa»
   (zucca), e accanto «Riempi i giorni vuoti» a contorno.
@@ -768,11 +769,12 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
 - Larghezza `--page-wide`. **Una griglia**: sette colonne (i giorni) e una riga per posto, pranzo e
   cena sempre, gli altri in una riga «Altri posti» che si apre. Ogni cella mostra le sue voci, con gli
   stessi segni del telefono, più compatti.
-- **Selezionando una voce** si apre un pannello a destra (400 px, non modale), con lo stesso
-  contenuto del foglio del telefono e i commenti. La griglia si stringe, non va sotto il pannello.
+- **Selezionando una voce** si apre un cassetto a destra (400 px, modale, con un velo leggero), con lo
+  stesso contenuto del foglio del telefono e i commenti. Sta sopra la griglia, che non cambia; Esc,
+  «Chiudi» o un clic fuori lo chiudono. (Fino al 22/12/2026 non era modale e stringeva la griglia.)
 - **Trascinare** una voce in un'altra cella la sposta; su una voce la scambia (con la conferma
   «Scambiare carbonara e gricia?»). «Sposta» resta nel pannello per tastiera e lettori di schermo.
-- **In alto a destra** «Fai la spesa» (zucca) e «Riempi i giorni vuoti» (contorno).
+- **In alto a destra**, sulla riga di Settimana | Giorno, «Fai la spesa» (zucca) e «Riempi i giorni vuoti» (contorno).
 
 ### 13.4 I commenti
 

@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { apiError, type Handler, json, renderRoutes, stubApi } from "../../test-utils.tsx";
-import { openRow } from "./test-rows.ts";
+import { addTo, openRow, regionOf } from "./test-rows.ts";
 import { addingProblem, copyNeedsChoice, decidedLabel, deleteLines, optionsPreview, roomForOptions } from "./choice.ts";
 import { systemLine } from "./data.ts";
 import own from "./options.module.css";
@@ -336,8 +336,7 @@ describe("a meal to be decided on the page", () => {
       }),
       "mine",
     );
-    const day = new Date(`${today}T12:00:00Z`).getUTCDate();
-    await user.click(await screen.findByRole("button", { name: new RegExp(`^Aggiungi cena, \\S+ ${day}$`) }, LAZY));
+    await addTo(user, await regionOf(today), "Cena");
     await user.click(await screen.findByRole("button", { name: "Metti un pasto da decidere" }));
     expect(await screen.findByRole("heading", { name: "Aggiungi un'opzione" }, LAZY)).toBeVisible();
     expect(sent).toMatchObject({ kind: "undecided", date: today, slot: "dinner", servings: expect.any(Number) as number });
@@ -563,7 +562,7 @@ describe("the engine's recipes in the sheet of the options (§9.1)", () => {
 
 describe("a meal to be decided in the day view", () => {
   const DAY = `&vista=giorno&data=${today}`;
-  it("is a card like the others: its title once, a neutral picture, the options with their buttons", async () => {
+  it("is a card like the others: its title once, no picture, the options with their buttons", async () => {
     const photo = { id: RECIPE, available: true, unavailable: null, slug: "carbonara", yieldInServings: true, imageUrl: "https://example.test/carbonara.jpg", imageAlt: "Carbonara", categories: ["primi" as const] };
     const { user, week } = open(
       [undecided([option(O1, "Carbonara"), mineOption], { discardedCount: 1 })],
@@ -578,7 +577,7 @@ describe("a meal to be decided in the day view", () => {
     // The section keeps its own heading for screen readers only: on screen the title is there once.
     expect(within(card).getByRole("heading", { level: 5, name: "Opzioni" })).toHaveClass("visually-hidden");
     expect(within(card).queryByRole("img")).toBeNull();
-    expect(card.querySelector("svg")).not.toBeNull();
+    expect(card.querySelector("svg:not(.lucide)")).toBeNull();
     const options = within(within(card).getByRole("list", { name: "Opzioni (2)" }));
     expect(options.getByRole("link", { name: "Carbonara" })).toHaveAttribute("href", `/ricette/${RECIPE}/carbonara`);
     expect(options.getByRole("button", { name: "Ritira: Pizza fuori" })).toBeEnabled();

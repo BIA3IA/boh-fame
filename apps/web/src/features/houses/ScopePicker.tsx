@@ -18,8 +18,8 @@ export function ScopePicker({ scope, houses, onChange, label }: { scope: Scope; 
         <Icon as={UserRound} size={18} /> Mie
       </button>
       {houses.map((h) => (
-        <button key={h.id} type="button" className={styles.scopeButton} aria-pressed={current === h.id} onClick={() => onChange(h.id)}>
-          <Icon as={House} size={18} /> {h.name}
+        <button key={h.id} type="button" className={`${styles.scopeButton} ${styles.scopeHouse}`} aria-pressed={current === h.id} onClick={() => onChange(h.id)}>
+          <Icon as={House} size={18} /> <span className={styles.scopeName}>{h.name}</span>
         </button>
       ))}
     </div>

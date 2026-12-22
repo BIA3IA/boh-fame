@@ -44,7 +44,7 @@ test("metti in calendario dalla pagina ricetta, poi proposte per questo posto e 
   await page.getByRole("button", { name: "Settimana dopo" }).click();
   await expect(page).not.toHaveURL(week);
   await mondayCell(page, "Pranzo").getByRole("button", { name: /^Aggiungi pranzo/ }).click();
-  const addPanel = page.getByRole("complementary", { name: /^Aggiungi a pranzo/ });
+  const addPanel = page.getByRole("dialog", { name: /^Aggiungi a pranzo/ });
   const suggestBtn = addPanel.getByRole("button", { name: "Proposte per questo posto" });
   await expect(suggestBtn).toBeVisible();
   await suggestBtn.click();

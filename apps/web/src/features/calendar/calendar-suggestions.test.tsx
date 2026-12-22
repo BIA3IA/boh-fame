@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { json, renderRoutes, stubApi } from "../../test-utils.tsx";
-import { openRow, regionOf } from "./test-rows.ts";
+import { addTo, openRow, regionOf } from "./test-rows.ts";
 
 const CAL_ME = "11111111-1111-4111-8111-111111111111";
 const CAL_HOUSE = "22222222-2222-4222-8222-222222222222";
@@ -273,8 +273,7 @@ describe("«Proposte per questo posto» nel calendario", { timeout: 20_000 }, ()
 
     renderRoutes(routes, "/calendario");
     const first = await regionOf(today);
-    await user.click(within(first).getByRole("button", { name: /^Aggiungi cena/ }));
-    const panel = await screen.findByRole("dialog", { name: /^Aggiungi a cena/ });
+    const panel = await addTo(user, first, "Cena");
 
     // Label never uses «Non lo so,» (calendario.md §4.1).
     const btn = within(panel).getByRole("button", { name: "Proposte per questo posto" });
@@ -373,8 +372,7 @@ describe("«Proposte per questo posto» nel calendario", { timeout: 20_000 }, ()
 
     renderRoutes(routes, "/calendario");
     const first = await regionOf(today);
-    await user.click(within(first).getByRole("button", { name: /^Aggiungi cena/ }));
-    let panel = await screen.findByRole("dialog", { name: /^Aggiungi a cena/ });
+    let panel = await addTo(user, first, "Cena");
     await user.click(within(panel).getByRole("button", { name: "Proposte per questo posto" }));
     expect(await within(panel).findByText("Pasta al pesto")).toBeInTheDocument();
     await user.click(within(panel).getByRole("button", { name: "Altre tre" }));
@@ -382,8 +380,7 @@ describe("«Proposte per questo posto» nel calendario", { timeout: 20_000 }, ()
     await user.click(within(panel).getByRole("button", { name: "Chiudi" }));
 
     // Open lunch on the same day: draw starts back at 0.
-    await user.click(within(first).getByRole("button", { name: /^Aggiungi pranzo/ }));
-    panel = await screen.findByRole("dialog", { name: /^Aggiungi a pranzo/ });
+    panel = await addTo(user, first, "Pranzo");
     await user.click(within(panel).getByRole("button", { name: "Proposte per questo posto" }));
     expect(await within(panel).findByText("Pasta al pesto")).toBeInTheDocument();
     expect(calls).toEqual([

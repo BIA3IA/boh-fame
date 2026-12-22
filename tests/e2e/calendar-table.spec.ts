@@ -54,7 +54,7 @@ test("a tavola: presenze, un ospite, le persone che seguono la tavola", async ({
   await anna.getByRole("button", { name: "Settimana dopo" }).click();
   await expect(anna).toHaveURL(/settimana=\d{4}-\d{2}-\d{2}/);
   await mondayCell(anna, "Cena").getByRole("button", { name: /^Aggiungi cena/ }).click();
-  let panel = anna.getByRole("complementary", { name: /^Aggiungi a cena/ });
+  let panel = anna.getByRole("dialog", { name: /^Aggiungi a cena/ });
   await panel.getByLabel("Cerca tra le ricette").fill("carbonara");
   await panel.getByRole("list", { name: "Ricette trovate" }).getByRole("button", { name: "Spaghetti alla carbonara" }).click();
   await expect(panel.getByText(/Seguono chi è a tavola/)).toBeVisible();
@@ -66,7 +66,7 @@ test("a tavola: presenze, un ospite, le persone che seguono la tavola", async ({
   await bruno.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: house }).click();
   await bruno.getByRole("button", { name: "Settimana dopo" }).click();
   await mondayCell(bruno, "Cena").getByRole("button", { name: /^Spaghetti alla carbonara/ }).click();
-  panel = bruno.getByRole("complementary", { name: /^Cena, lunedì/ });
+  panel = bruno.getByRole("dialog", { name: /^Cena, lunedì/ });
   // The closed row says who is there; inside, a switch per person.
   await expect(panel.getByRole("button", { name: "A tavola, tu e Anna" })).toHaveAttribute("aria-expanded", "false");
   await openRow(panel, "A tavola");
@@ -88,7 +88,7 @@ test("a tavola: presenze, un ospite, le persone che seguono la tavola", async ({
 
   // Anna adds Luca, who doesn't eat gluten: 2 people again, and only she sees why.
   await mondayCell(anna, "Cena").getByRole("button", { name: /^Spaghetti alla carbonara/ }).click();
-  panel = anna.getByRole("complementary", { name: /^Cena, lunedì/ });
+  panel = anna.getByRole("dialog", { name: /^Cena, lunedì/ });
   await openRow(panel, "A tavola");
   const annaTable = panel.getByRole("group", { name: "A tavola", exact: true });
   await annaTable.getByRole("button", { name: "Aggiungi un ospite" }).click();
@@ -103,7 +103,7 @@ test("a tavola: presenze, un ospite, le persone che seguono la tavola", async ({
   // Bruno turns his switch on from the house calendar: 3, and the dinner is back in «Mie».
   await bruno.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: house }).click();
   await mondayCell(bruno, "Cena").getByRole("button", { name: /^Spaghetti alla carbonara/ }).click();
-  panel = bruno.getByRole("complementary", { name: /^Cena, lunedì/ });
+  panel = bruno.getByRole("dialog", { name: /^Cena, lunedì/ });
   await openRow(panel, "A tavola");
   await expect(panel.getByText("Luca (ospite)")).toBeVisible(POLL);
   await expect(panel.getByText("Non mangia: glutine")).toHaveCount(0);

@@ -5110,3 +5110,29 @@ Dopo una revisione indipendente, lo stesso giorno:
   resta per le ricette scelte dal motore.
 - **La frase sotto «Boh, calendario» in «Mie»** torna a dire che lo vedi solo tu e, se hai una casa, dove
   si cambiano i pasti di casa.
+
+Secondo giro, lo stesso giorno, guardando le schermate della prima versione: la griglia e il giorno su
+desktop non andavano ancora. Scelte **prese su delega della proprietaria (22/12/2026), si possono
+cambiare**; dove contraddicono i punti sopra, valgono queste:
+
+- **Su desktop il pannello è un cassetto sopra la pagina**, a destra, largo 400 px: velo leggero, si
+  chiude con Esc, «Chiudi» o un clic fuori, e il fuoco torna alla tessera. Prima stringeva la griglia
+  fino a spezzare i titoli; ora la griglia è la stessa, aperto o chiuso. Il prezzo: per passare da un
+  pasto all'altro prima si chiude.
+- **Tessere**: titolo di tre righe al massimo, poi i puntini, senza trattini; il titolo intero è nel nome
+  accessibile e nel cassetto. Foto bassa e uguale per tutte. «nota» e «2 commenti» scritti, non solo
+  un'icona.
+- **Un posto vuoto della griglia è un «+» tenue senza fondo**: il riquadro c'è solo con il puntatore o il
+  fuoco. Sotto un pasto non c'è più un secondo «+»: «Aggiungi un altro pasto» sta nel suo pannello.
+- **Telefono, settimana: un solo «Aggiungi» per giorno**, accanto al nome. Il posto si sceglie in cima al
+  modulo, con tutti e cinque i posti (tranne quelli pieni) e già scelto il primo vuoto tra quelli che la
+  settimana mostra. Per questo lì non serve più «Mostra colazione, merenda e dolce». Un giorno vuoto è una
+  riga sola.
+- **Giorno: una colonna sola a ogni larghezza**, nell'ordine della giornata. Da 600 px la foto sta a
+  sinistra (fino a 320 per 240 px circa) e tutto il resto, righe comprese, a destra. Sul telefono la foto
+  grande resta.
+- **Senza foto niente segnaposto, neanche nel giorno**: la scheda è il suo testo.
+- **Testata**: due mesi si scrivono corti («28 dic 2026 – 3 gen 2027»), così la data sta su una riga; «Fai
+  la spesa» su desktop è sulla riga di Settimana | Giorno; sul telefono la frase sotto il titolo è una riga
+  e il ritorno a questa settimana dice «Oggi», accanto alle frecce. Il nome lungo di una casa finisce con i
+  puntini dentro il suo pulsante, anche in Dispensa e Liste.

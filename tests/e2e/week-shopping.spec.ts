@@ -30,13 +30,13 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   const week = page.url();
 
   await mondayCell(page, "Pranzo").getByRole("button", { name: /^Aggiungi pranzo/ }).click();
-  let panel = page.getByRole("complementary", { name: /^Aggiungi a pranzo/ });
+  let panel = page.getByRole("dialog", { name: /^Aggiungi a pranzo/ });
   await panel.getByLabel("Cosa mangiate").fill("pizza fuori");
   await panel.getByRole("button", { name: "Aggiungi", exact: true }).click();
   await expect(panel).toHaveCount(0);
 
   await mondayCell(page, "Cena").getByRole("button", { name: /^Aggiungi cena/ }).click();
-  panel = page.getByRole("complementary", { name: /^Aggiungi a cena/ });
+  panel = page.getByRole("dialog", { name: /^Aggiungi a cena/ });
   await panel.getByLabel("Cerca tra le ricette").fill("carbonara");
   await panel.getByRole("list", { name: "Ricette trovate" }).getByRole("button", { name: "Spaghetti alla carbonara" }).click();
   const people = panel.getByRole("textbox", { name: "Persone" });
@@ -80,7 +80,7 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   // Two more people.
   await expect(meal).toHaveAccessibleName(new RegExp(`in lista: ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
   await meal.click();
-  panel = page.getByRole("complementary", { name: /^Cena, lunedì/ });
+  panel = page.getByRole("dialog", { name: /^Cena, lunedì/ });
   await openRow(panel, "Porzioni");
   await panel.getByRole("button", { name: "Porzioni: più" }).click();
   await panel.getByRole("button", { name: "Porzioni: più" }).click();

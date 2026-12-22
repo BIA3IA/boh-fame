@@ -39,16 +39,18 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
 
   // A free entry in Monday's lunch.
   await mondayCell(page, "Pranzo").getByRole("button", { name: /^Aggiungi pranzo/ }).click();
-  let panel = page.getByRole("complementary", { name: /^Aggiungi a pranzo/ });
+  let panel = page.getByRole("dialog", { name: /^Aggiungi a pranzo/ });
   await panel.getByLabel("Cosa mangiate").fill("pizza fuori");
   await panel.getByRole("button", { name: "Aggiungi", exact: true }).click();
   await expect(panel).toHaveCount(0);
   await expect(mondayCell(page, "Pranzo").getByRole("button", { name: "pizza fuori, non nella spesa" })).toBeVisible();
   await expect(page.getByText("Nessun pasto in questa settimana")).toHaveCount(0);
 
-  // A recipe from the catalog in the same place, for three.
-  await mondayCell(page, "Pranzo").getByRole("button", { name: /^Aggiungi pranzo/ }).click();
-  panel = page.getByRole("complementary", { name: /^Aggiungi a pranzo/ });
+  // A recipe from the catalog in the same place, for three: from the panel of the meal already there.
+  await expect(mondayCell(page, "Pranzo").getByRole("button", { name: /^Aggiungi/ })).toHaveCount(0);
+  await mondayCell(page, "Pranzo").getByRole("button", { name: /^pizza fuori/ }).click();
+  await page.getByRole("dialog", { name: /^Pranzo, lunedì/ }).getByRole("button", { name: "Aggiungi un altro pasto a pranzo" }).click();
+  panel = page.getByRole("dialog", { name: /^Aggiungi a pranzo/ });
   await panel.getByLabel("Cerca tra le ricette").fill("carbonara");
   await panel.getByRole("list", { name: "Ricette trovate" }).getByRole("button", { name: "Spaghetti alla carbonara" }).click();
   const people = panel.getByRole("textbox", { name: "Persone" });
@@ -63,7 +65,7 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
 
   // Move it to Monday's dinner from the panel (the keyboard way, §13.3).
   await carbonara.click();
-  panel = page.getByRole("complementary", { name: /^Pranzo, lunedì/ });
+  panel = page.getByRole("dialog", { name: /^Pranzo, lunedì/ });
   await expect(panel.getByRole("link", { name: "Spaghetti alla carbonara" })).toBeVisible();
   await openRow(panel, "Modifica");
   await panel.getByRole("button", { name: "Sposta", exact: true }).click();
@@ -78,7 +80,7 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
   expect(blocked).toEqual([]);
   await panel.getByRole("button", { name: "Sposta qui" }).click();
   // The panel stays open on the moved meal, so its title becomes «Cena, …».
-  panel = page.getByRole("complementary", { name: /^Cena, lunedì/ });
+  panel = page.getByRole("dialog", { name: /^Cena, lunedì/ });
   await expect(panel.getByRole("status")).toHaveText(/^Spostato a cena di lunedì/);
   await expect(mondayCell(page, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" })).toBeVisible();
   await expect(mondayCell(page, "Pranzo").getByRole("button", { name: /carbonara/ })).toHaveCount(0);
@@ -86,7 +88,7 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
 
   // Delete the free entry, then take it back.
   await mondayCell(page, "Pranzo").getByRole("button", { name: /^pizza fuori/ }).click();
-  panel = page.getByRole("complementary", { name: /^Pranzo, lunedì/ });
+  panel = page.getByRole("dialog", { name: /^Pranzo, lunedì/ });
   await openRow(panel, "Modifica");
   await panel.getByRole("button", { name: "Elimina" }).click();
   await expect(page.getByText("Hai eliminato «pizza fuori».")).toBeVisible();

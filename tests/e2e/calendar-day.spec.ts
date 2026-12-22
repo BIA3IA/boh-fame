@@ -15,7 +15,7 @@ for (const width of [390, 1440]) {
     const address = page.url();
     const checkWidth = await watchPageWidth(page);
     await page.getByRole("button", { name: "Aggiungi pranzo", exact: true }).click();
-    const panel = page.getByRole(width < 1024 ? "dialog" : "complementary");
+    const panel = page.getByRole("dialog");
     await panel.getByLabel("Cosa mangiate").fill("pizza fuori");
     await panel.getByRole("button", { name: "Aggiungi", exact: true }).click();
     const meal = page.getByRole("article", { name: "pizza fuori" });
@@ -33,10 +33,9 @@ for (const width of [390, 1440]) {
     await save.click();
     await expect(meal.getByRole("status")).toHaveText("Salvato.");
     await expect(save).toHaveCount(0);
-    // Lunch and dinner are side by side where there is room, one under the other on a phone.
+    // Lunch and dinner are one under the other, in the order of the day, at any width.
     const [lunch, dinner] = [(await page.getByRole("region", { name: "Pranzo" }).boundingBox())!, (await page.getByRole("region", { name: "Cena" }).boundingBox())!];
-    if (width >= 900) expect(Math.abs(lunch.y - dinner.y)).toBeLessThan(2);
-    else expect(dinner.y).toBeGreaterThanOrEqual(lunch.y + lunch.height);
+    expect(dinner.y).toBeGreaterThanOrEqual(lunch.y + lunch.height);
     await page.getByRole("button", { name: "Giorno dopo", exact: true }).click();
     await expect(meal).toHaveCount(0);
     await page.goBack();

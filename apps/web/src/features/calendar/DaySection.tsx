@@ -4,7 +4,6 @@ import { Plus } from "lucide-react";
 import type { ComponentProps } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
-import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import f from "../forms.module.css";
 import { mealsIn, SLOT_LABEL, visibleSlots } from "./data.ts";
 import { HiddenSlotsToggle } from "./HiddenSlots.tsx";
@@ -15,8 +14,8 @@ import styles from "./calendar.module.css";
 export const mealCardId = (id: string) => `pasto-${id}`;
 
 /**
- * A day as wide as the page, its places side by side where there is room (calendario-giornaliero.md
- * §4.5): the same meal as the week's panel, in a card with its photo.
+ * A day as wide as the page, its places one under the other in the order of the day
+ * (calendario-giornaliero.md §4.5): the same meal as the week's panel, in a card with its photo.
  */
 export function DaySection({
   data,
@@ -53,7 +52,7 @@ export function DaySection({
                 <MealPanel
                   {...panelProps(meal)}
                   inline
-                  photo={meal.kind !== "free" ? <MealImage meal={meal} /> : null}
+                  photo={<MealImage meal={meal} />}
                   headAction={
                     swapping ? (
                       <Button variant="secondary" disabled={meal.readOnly} onClick={(e) => onSwapTarget(meal, e.currentTarget)}>
@@ -80,16 +79,13 @@ export function DaySection({
   );
 }
 
-/** A meal to be decided has no photo, even with recipes among its options: the neutral placeholder. */
+/** Only a real photo: without one, or still to be decided, the card is its text. */
 export function MealImage({ meal }: { meal: Meal }) {
   const recipe = meal.recipe?.available ? meal.recipe : null;
+  if (!recipe?.imageUrl) return null;
   return (
     <div className={styles.dayPhoto}>
-      {recipe?.imageUrl ? (
-        <img className={styles.dayImage} src={recipe.imageUrl} alt={recipe.imageAlt ?? ""} loading="lazy" referrerPolicy="no-referrer" />
-      ) : (
-        <RecipeArt className={styles.dayImage} categories={recipe?.categories ?? []} seed={meal.id} />
-      )}
+      <img src={recipe.imageUrl} alt={recipe.imageAlt ?? ""} loading="lazy" referrerPolicy="no-referrer" />
     </div>
   );
 }

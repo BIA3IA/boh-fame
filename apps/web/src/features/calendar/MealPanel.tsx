@@ -1,12 +1,13 @@
 import type { HouseSummary, Meal, MealSlot } from "@boh/contracts";
 import { CALENDAR_LIMITS } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Sparkles, X } from "lucide-react";
+import { Plus, Sparkles, X } from "lucide-react";
 import { type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Stepper } from "../../components/ui/Controls.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
+import { Segmented } from "../../components/ui/Segmented.tsx";
 import { Switch } from "../../components/ui/Switch.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { useSearchContext } from "../../lib/context.ts";
@@ -30,9 +31,9 @@ import styles from "./calendar.module.css";
 export { noticeOf, type PanelNotice } from "./notice.ts";
 
 /**
- * The panel of a meal or of an empty place: a sheet from the bottom on phones, a column
- * on the right on desktop that leaves the grid usable (§13.2, §13.3). Escape closes it and
- * gives focus back to what opened it.
+ * The panel of a meal or of an empty place, over the page: a sheet from the bottom on phones, a
+ * drawer on the right on desktop, where the week stays as it was behind it (§13.2, §13.3). Escape,
+ * «Chiudi» and a press outside close it and give focus back to what opened it.
  */
 function Panel({ title, wide, onClose, children }: { title: string; wide: boolean; onClose: () => void; children: ReactNode }) {
   const headingId = useId();
@@ -47,9 +48,9 @@ function Panel({ title, wide, onClose, children }: { title: string; wide: boolea
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
-  // The phone sheet is modal: Tab cycles inside it instead of reaching the week behind.
+  // Modal: Tab cycles inside it instead of reaching the week behind.
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
-    if (wide || e.key !== "Tab") return;
+    if (e.key !== "Tab") return;
     const focusable = [...e.currentTarget.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])")];
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
@@ -64,8 +65,8 @@ function Panel({ title, wide, onClose, children }: { title: string; wide: boolea
   };
   return (
     <>
-      {wide ? null : <div className={styles.backdrop} onClick={onClose} aria-hidden="true" />}
-      <aside className={wide ? styles.side : styles.sheet} aria-labelledby={headingId} role={wide ? "complementary" : "dialog"} aria-modal={wide ? undefined : true} onKeyDown={onKeyDown}>
+      <div className={styles.backdrop} data-light={wide || undefined} onClick={onClose} aria-hidden="true" />
+      <aside className={wide ? styles.drawer : styles.sheet} aria-labelledby={headingId} role="dialog" aria-modal onKeyDown={onKeyDown}>
         <header className={styles.panelHeader}>
           <h2 id={headingId} ref={ref} tabIndex={-1} className={styles.panelTitle}>
             {title}
@@ -121,6 +122,7 @@ export function MealPanel({
   onChanged,
   onDeleted,
   onSwap,
+  onAddAnother,
   ownInSlot = false,
   inline = false,
   photo,
@@ -141,6 +143,8 @@ export function MealPanel({
   onChanged: () => Promise<unknown>;
   onDeleted: (meal: Meal) => void;
   onSwap: (meal: Meal) => void;
+  /** «Aggiungi un altro» in the same place, when there is room; the day has its own under the cards. */
+  onAddAnother?: (() => void) | undefined;
   /** In «Mie», a house meal in a place where one has a meal of one's own too (§3.1). */
   ownInSlot?: boolean;
   inline?: boolean;
@@ -430,6 +434,12 @@ export function MealPanel({
           </MealRow>
         ) : null}
       </div>
+      {onAddAnother ? (
+        <button type="button" className={`${styles.linkButton} ${styles.addAnother}`} aria-label={`Aggiungi un altro pasto ${SLOT_IN_SENTENCE[meal.slot]}`} onClick={onAddAnother}>
+          <Icon as={Plus} size={18} />
+          Aggiungi un altro pasto
+        </button>
+      ) : null}
     </>
   );
   if (inline) return body;
@@ -466,14 +476,16 @@ function TextField({ label, value, onChange, maxLength, placeholder, lines }: { 
  * «Aggiungi» on a place: a recipe from the catalog and your own, or a free text (§4.1). In a
  * house calendar the recipes shared with the house are there too, and one's own private
  * recipe goes in with «Condividi con Casa Milano e metti in calendario» (§3.4): the house
- * calendar takes only what everyone in the house can open.
+ * calendar takes only what everyone in the house can open. Opened from a whole day, the place is
+ * chosen on top, with `slot` already taken; what one has written stays when it changes.
  */
 export function AddPanel({
   calendarId,
   house,
   tableSize,
   date,
-  slot,
+  slot: firstSlot,
+  places,
   canDecideLater,
   wide,
   onClose,
@@ -485,6 +497,8 @@ export function AddPanel({
   tableSize: number | null;
   date: string;
   slot: MealSlot;
+  /** The places to choose from; without, it is `slot` and nothing asks. */
+  places?: MealSlot[] | undefined;
   /** A meal to be decided goes only from today on: one proposes until the end of its day. */
   canDecideLater: boolean;
   wide: boolean;
@@ -493,6 +507,7 @@ export function AddPanel({
 }) {
   const [context] = useSearchContext();
   const qc = useQueryClient();
+  const [slot, setSlot] = useState(firstSlot);
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<RecipePick | null>(null);
   // In a house the people start from who is at the table that day (§3.3): the meal is everyone's.
@@ -506,6 +521,7 @@ export function AddPanel({
   const suggestionsId = useId();
   const searchId = useId();
   const textId = useId();
+  const slotName = useId();
   const idem = useIdempotencyKey();
   const { results, options } = useRecipeSearch(house?.id ?? null, q);
 
@@ -551,7 +567,8 @@ export function AddPanel({
   });
 
   return (
-    <Panel title={`Aggiungi ${SLOT_IN_SENTENCE[slot]}, ${dayLong(date)}`} wide={wide} onClose={onClose}>
+    <Panel title={places ? `Aggiungi a ${dayLong(date)}` : `Aggiungi ${SLOT_IN_SENTENCE[slot]}, ${dayLong(date)}`} wide={wide} onClose={onClose}>
+      {places ? <Segmented wrap name={slotName} label="Pasto" options={places.map((value) => ({ value, label: SLOT_LABEL[value] }))} value={slot} onChange={setSlot} /> : null}
       <Notice notice={notice} />
       <section className={styles.addSection} aria-label="Proposte per questo posto">
         <div className={styles.formActions}>

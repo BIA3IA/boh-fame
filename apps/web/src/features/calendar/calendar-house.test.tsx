@@ -7,7 +7,7 @@ import { routes } from "../../app/router.tsx";
 import { ApiError } from "../../lib/api.ts";
 import { apiError, deferred, json, renderRoutes, stubApi } from "../../test-utils.tsx";
 import { daysQuery, HOUSE_POLL_MS, houseCalendarHref, PERSONAL_POLL_MS } from "./data.ts";
-import { openRow, regionOf } from "./test-rows.ts";
+import { addTo, openRow, regionOf } from "./test-rows.ts";
 
 const MINE = "11111111-1111-4111-8111-111111111111";
 const HOME = "33333333-3333-4333-8333-333333333333";
@@ -123,13 +123,13 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
     const { router } = renderHouse({ home: [meal("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")] });
     const picker = await screen.findByRole("group", { name: "Di chi è il calendario" }, LAZY);
     expect(within(picker).getByRole("button", { name: /Mie/ })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Cosa mangi nei prossimi giorni: lo vedi solo tu, e i pasti di casa si cambiano nel calendario della casa.")).toBeInTheDocument();
+    expect(screen.getByText("I tuoi pasti: li vedi solo tu.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Gestisci la casa" })).toBeNull();
 
     await user.click(within(picker).getByRole("button", { name: /Casa Milano/ }));
     await waitFor(() => expect(router.state.location.search).toBe(`?casa=${HOUSE}`));
     // One sentence, and the house is managed from its end, not from the row of the choice.
-    const about = await screen.findByText(/Il calendario di Casa Milano: chi è in casa lo vede e lo cambia/);
+    const about = await screen.findByText(/Lo cambiate tutti\./);
     expect(within(about).getByRole("link", { name: "Gestisci la casa" })).toHaveAttribute("href", `/casa/${HOUSE}`);
     await user.click(await screen.findByRole("button", { name: /^Carbonara/ }));
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
@@ -182,8 +182,7 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
       },
     });
     const first = await regionOf(today);
-    await user.click(within(first).getByRole("button", { name: /^Aggiungi cena/ }));
-    const panel = await screen.findByRole("dialog");
+    const panel = await addTo(user, first, "Cena");
     await user.click(await within(panel).findByRole("button", { name: /Torta della nonna/ }));
     expect(within(panel).getByRole("button", { name: /Torta della nonna/ })).toHaveTextContent("tua, privata");
     expect(within(panel).getByLabelText("Persone")).toHaveValue("3");
@@ -203,8 +202,7 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
       handlers: { [`POST /calendars/${HOME}/meals`]: () => json(meal("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"), 201) },
     });
     const first = await regionOf(today);
-    await user.click(within(first).getByRole("button", { name: /^Aggiungi cena/ }));
-    const panel = await screen.findByRole("dialog");
+    const panel = await addTo(user, first, "Cena");
     expect(await within(panel).findByRole("button", { name: /Pasta di Anna/ })).toHaveTextContent("di Anna");
     await user.click(within(panel).getByRole("button", { name: "Carbonara" }));
     await user.click(within(panel).getByRole("button", { name: "Metti in calendario" }));
@@ -233,7 +231,7 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
       path: `/calendario?casa=${HOUSE}`,
       handlers: { [`GET /calendars/${HOME}/days`]: () => apiError(401, "UNAUTHENTICATED", "Accedi di nuovo.") },
     });
-    expect(await screen.findByText(/Il calendario di Casa Milano/, undefined, LAZY)).toBeInTheDocument();
+    expect(await screen.findByText(/Lo cambiate tutti\./, undefined, LAZY)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
     expect(screen.queryByText(/Non sei più in Casa Milano/)).toBeNull();
   });
@@ -407,24 +405,27 @@ describe("«A tavola», presence and the guests (calendario.md §6)", { timeout:
     expect(toggle).not.toHaveAccessibleName(/da salvare/);
   });
 
-  it.each(["saved", "refused"] as const)("in the day, a switch pressed while adding elsewhere keeps what is being added (%s)", async (how) => {
+  it.each(["saved", "refused"] as const)("in the day, the answer to a switch that comes while adding elsewhere keeps what is being added (%s)", async (how) => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("min-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} }));
     const user = userEvent.setup();
+    let answer = () => {};
+    const waiting = new Promise<void>((resolve) => (answer = resolve));
     renderHouse({
       path: `/calendario?casa=${HOUSE}&vista=giorno&data=${monday}`,
       home: [meal(MEAL, { followTable: true, table: tableOf() })],
-      handlers: { [`PUT /meals/${MEAL}/table/me`]: () => (how === "saved" ? json(meal(MEAL, { table: tableOf() })) : apiError(500, "INTERNAL", "Qualcosa non va.")) },
+      handlers: { [`PUT /meals/${MEAL}/table/me`]: () => waiting.then(() => (how === "saved" ? json(meal(MEAL, { table: tableOf() })) : apiError(500, "INTERNAL", "Qualcosa non va."))) },
     });
     const card = await screen.findByRole("article", { name: "Carbonara" }, LAZY);
     const { content } = await openRow(user, card, "A tavola");
-    await user.click(screen.getByRole("button", { name: "Aggiungi pranzo" }));
-    const panel = await screen.findByRole("complementary", { name: /^Aggiungi a pranzo/ });
-    await user.type(within(panel).getByLabelText("Cosa mangiate"), "pizza fuori");
     const mine = within(content).getByRole("switch", { name: "Tu a tavola" });
     await user.click(mine);
+    await user.click(screen.getByRole("button", { name: "Aggiungi pranzo" }));
+    const panel = await screen.findByRole("dialog", { name: /^Aggiungi a pranzo/ });
+    await user.type(within(panel).getByLabelText("Cosa mangiate"), "pizza fuori");
+    answer();
     await waitFor(() => expect(mine).not.toHaveAttribute("aria-disabled"));
     if (how === "refused") expect(await screen.findByRole("alert")).toBeInTheDocument();
-    expect(within(screen.getByRole("complementary", { name: /^Aggiungi a pranzo/ })).getByLabelText("Cosa mangiate")).toHaveValue("pizza fuori");
+    expect(within(screen.getByRole("dialog", { name: /^Aggiungi a pranzo/ })).getByLabelText("Cosa mangiate")).toHaveValue("pizza fuori");
   });
 
   it("only says who is there on a day outside the write window", async () => {
@@ -553,8 +554,7 @@ describe("«A tavola», presence and the guests (calendario.md §6)", { timeout:
       handlers: { [`POST /calendars/${HOME}/meals`]: (init) => (bodies.push(JSON.parse(String(init?.body))), json(meal("f0f0f0f0-f0f0-4f0f-8f0f-f0f0f0f0f0f0"), 201)) },
     });
     const first = await regionOf(today);
-    await user.click(within(first).getByRole("button", { name: /^Aggiungi cena/ }));
-    const panel = await screen.findByRole("dialog");
+    const panel = await addTo(user, first, "Cena");
     await user.click(await within(panel).findByRole("button", { name: "Carbonara" }));
     expect(within(panel).getByText(/Seguono chi è a tavola/)).toBeInTheDocument();
     await user.click(within(panel).getByRole("button", { name: "Persone: più" }));

@@ -12,11 +12,11 @@ test("appunti personali: Tu, modifica, elimina, Annulla e persistenza", async ({
   await expect(page).toHaveURL(/settimana=\d{4}-\d{2}-\d{2}/);
   const cell = page.getByRole("table", { name: "Pasti della settimana" }).getByRole("row").filter({ has: page.getByRole("rowheader", { name: "Pranzo" }) }).getByRole("cell").first();
   await cell.getByRole("button", { name: /^Aggiungi pranzo/ }).click();
-  let panel = page.getByRole("complementary");
+  let panel = page.getByRole("dialog");
   await panel.getByLabel("Cosa mangiate").fill("Appunto personale");
   await panel.getByRole("button", { name: "Aggiungi", exact: true }).click();
   await cell.getByRole("button", { name: /^Appunto personale/ }).click();
-  panel = page.getByRole("complementary");
+  panel = page.getByRole("dialog");
   await openRow(panel, "Commenti");
   await expect(panel.getByText(/lo leggi solo tu/)).toBeVisible();
   await panel.getByLabel("Scrivi un commento").fill("La prossima volta meno pepe");

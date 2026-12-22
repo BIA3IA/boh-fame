@@ -29,8 +29,8 @@ pasti del calendario personale. Le persone, i piatti e i commenti degli esempi s
 3. **Il filo di commenti è lo stesso per casa e «Mie».** In casa lo scrivono i membri attivi come
    oggi; in «Mie» lo scrive e lo legge solo chi possiede il calendario. Non è un forum pubblico:
    non ci sono risposte annidate, reazioni, grassetti né immagini nei messaggi.
-4. **Le foto vengono solo dalle ricette che le hanno già con diritti validi.** Se non ci sono, si
-   mostra il segnaposto di categoria (`RecipeArt`): mai una foto generata presentata come vera,
+4. **Le foto vengono solo dalle ricette che le hanno già con diritti validi.** Se non ci sono, la
+   scheda è il suo testo (§5.2): mai una foto generata presentata come vera,
    mai una foto di terze parti scaricata e riservata da noi.
 
 ## 2. Da dove partiamo
@@ -142,8 +142,7 @@ due `Chip` e «Segna che Giulia non c'è».
   5. in fondo, la **testa del filo commenti** (§6): «Commenti (3)», l'ultima riga scritta e, se ci
      sono, «2 nuovi».
 - Se il pasto è «Da decidere» (`calendario-proposte.md`, passo 4a; il voto con 4b), la scheda
-  mostra le opzioni e il voto come nel pannello di oggi; la sua immagine è un segnaposto neutrale,
-  non una foto inventata.
+  mostra le opzioni e il voto come nel pannello di oggi, senza immagine: mai una foto inventata.
 - Nessun caricamento nuovo per la vista Giorno: si riuserà `GET /calendars/:id/days` con
   `from = to`, la stessa risposta con ETag e gli stessi intervalli della settimana: 15 secondi
   nel calendario di casa, 60 secondi in «Mie» (solo se l'account è in almeno una casa, com'è
@@ -178,14 +177,17 @@ La stessa nel giorno e nel pannello della settimana (`MealPanel`); nel pannello 
   «Cambia ricetta», «Proponi un'alternativa», «Sposta», «Scambia con un altro pasto», «Copia in un altro
   giorno», «Prima» e «Dopo» se il posto ha più pasti, «Elimina». Il modulo di ognuna si apre lì sotto, uno
   alla volta.
+- Nel pannello, in fondo, «Aggiungi un altro pasto» nello stesso posto, se ce n'è ancora (tre al massimo) e
+  il giorno non è passato. Nel giorno c'è già «Aggiungi» sotto le schede.
 - Quello che si sta scrivendo resta se la riga si chiude e se il polling rilegge il pasto.
 - Un pasto in sola lettura non ha «Modifica» e rimanda al calendario di casa per i commenti.
 
 ### 4.5 L'impaginazione (22/12/2026)
 
-Il giorno è largo come la pagina: da 900 px pranzo e cena affiancati con la foto sopra, tra 600 e 900 px
-una colonna con la foto a sinistra, sul telefono una colonna con la foto sopra. Gli altri posti stanno
-dietro «Mostra colazione, merenda e dolce», che dice i nomi di quelli nascosti, qui e nella settimana.
+Il giorno è largo come la pagina, una colonna sola nell'ordine della giornata: da 600 px la foto a sinistra
+(al massimo 320 per 240 px) e il resto della scheda a destra, sul telefono la foto sopra. Gli altri posti
+stanno dietro «Mostra colazione, merenda e dolce», che dice i nomi di quelli nascosti, qui e nella griglia
+della settimana; nella settimana del telefono si scelgono nel modulo di «Aggiungi».
 L'ordine nel DOM è quello che si vede.
 
 ## 5. Le foto
@@ -203,21 +205,21 @@ L'ordine nel DOM è quello che si vede.
 - `imageAlt` della ricetta, se presente; altrimenti `alt=""` perché il titolo basta. Mai testi
   generati al posto del titolo.
 - Se la ricetta non è più disponibile («non più disponibile» o «non più condivisa», `calendario.md`
-  §3.3), non si mostra la foto vecchia: si usa il segnaposto e il titolo salvato nel pasto.
+  §3.3), non si mostra la foto vecchia: resta il titolo salvato nel pasto.
 
 ### 5.2 Quando non ci sono
 
 | Pasto | Immagine |
 |---|---|
 | Ricetta con foto utilizzabile | Foto dalla fonte |
-| Ricetta senza foto, non più leggibile o con diritti che non la permettono | `RecipeArt`; le categorie della ricetta se è leggibile, altrimenti `[]` (posate neutre) |
-| Voce libera («pizza fuori») | Nessuna foto: una riga di testo, non una piastrella vuota grande |
-| Avanzi | `RecipeArt` neutro con `categories: []`: il contratto attuale non porta la ricetta d'origine, e il passo 9 non c'è ancora |
-| Pasto da decidere | Segnaposto neutrale, `RecipeArt` con `categories: []`; con l'icona del voto quando ci saranno i voti (4b) |
+| Ricetta senza foto, non più leggibile o con diritti che non la permettono | Nessuna: la scheda è il suo testo |
+| Voce libera («pizza fuori») | Nessuna |
+| Avanzi | Nessuna: il contratto attuale non porta la ricetta d'origine, e il passo 9 non c'è ancora |
+| Pasto da decidere | Nessuna, anche se tra le opzioni c'è una ricetta con la foto |
 
-Il segnaposto è una piastrella piatta con una sola icona di categoria (`design.md` regola 13), con
-il movimento già scelto per `RecipeArt` e `prefers-reduced-motion`. Non si scrive «Foto non
-disponibile» sopra: la pagina non deve scusarsi per una foto che non c'era.
+Fino al 22/12/2026 qui c'era `RecipeArt` come segnaposto: largo quanto una foto era la cosa più grande
+della pagina e non diceva niente (`decisions.md`, «Calendario: scheda, testata e settimana»). Non si
+scrive «Foto non disponibile»: la pagina non deve scusarsi per una foto che non c'era.
 
 ## 6. Il filo dei commenti
 
@@ -297,7 +299,7 @@ non alle persone. I gruppi restano come sono.
   fuoco resta sul pulsante dopo il click e che un giorno fuori finestra non offre azioni.
 - **Vista Giorno**: link da un giorno della settimana, avanti/indietro, ritorno alla settimana,
   indirizzo con `casa` e `data`, variante «Mie», pasti vuoti, polling con ETag.
-- **Foto**: un pasto con foto di fonte abilitata, uno senza foto (`RecipeArt`), una ricetta diventata
+- **Foto**: un pasto con foto di fonte abilitata, uno senza foto, una ricetta diventata
   non leggibile, una voce libera e un pasto da decidere. Un test controlla che non esista una copia
   locale dell'immagine e che non sia generata una foto simile a quella della ricetta.
 - **Commenti**: casa e personale, apertura del filo, segno di letto con `lastCommentId`, 50 e 500
@@ -361,8 +363,8 @@ recipe: {
 `imageUrl` e `imageAlt` sono `null` se la ricetta non è disponibile, non è leggibile in quel
 calendario o il controllo dei diritti (`isOwn || publishImagesAllowed`, come `toSummary` e
 `lists/service.ts`) non lo permette, anche se nel database c'è una foto. `categories` è la lista
-della ricetta solo se è leggibile; altrimenti `[]`, così `RecipeArt` usa le posate neutre senza
-rivelare categorie di una ricetta non più condivisa. `Meal.comments` cessa di essere `null` per i
+della ricetta solo se è leggibile; altrimenti `[]`, per non
+rivelare le categorie di una ricetta non più condivisa. `Meal.comments` cessa di essere `null` per i
 pasti personali e usa lo stesso oggetto `{ count, unread, open }` di oggi, con `unread: 0`.
 
 Dal passo D `Meal.comments` ha anche `last: { author: MealCommentAuthor, body } | null`, facoltativo:
@@ -433,7 +435,7 @@ per entrambi i casi; cambia solo il controllo d'accesso, che parte dal pasto:
 - I controlli di presenza usano `Chip` (`components/ui/Controls.tsx`) con `aria-pressed` e spunta
   per le due azioni di chi legge; quelle sugli altri sono un `Button` secondario con verbo esplicito.
   I badge di stato usano lo stile dei badge esistenti, non `button`, non `role="button"`.
-- `RecipeCard.tsx` è il riferimento per foto e `RecipeArt`: non si scrive un altro caricatore di
+- `RecipeCard.tsx` è il riferimento per le foto: non si scrive un altro caricatore di
   immagini. `referrerPolicy="no-referrer"` resta.
 - Il filo commenti riusa il componente del pannello di oggi, spostato in un componente condiviso
   tra pannello della settimana e scheda del giorno. Niente `dangerouslySetInnerHTML`: il testo del
@@ -443,7 +445,7 @@ per entrambi i casi; cambia solo il controllo d'accesso, che parte dal pasto:
 
 - Le PR #109 (proposte), #110 (rollback 4a0) e #111 (coda operatrice) possono essere unite in
   qualunque ordine prima di questo lavoro: i passi A–D non toccano le loro tabelle.
-- Se il passo 4a0 non è ancora unito quando arriva il passo C, i pasti «Da decidere» non esistono:
-  il segnaposto del §5.2 resta solo una preparazione, senza righe nuove.
+- Se il passo 4a0 non è ancora unito quando arriva il passo C, i pasti «Da decidere» non esistono
+  e non serve altro.
 - Ogni passo lascia typecheck, test e build verdi; screenshot telefono/desktop chiaro/scuro prima
   del commit quando cambia una pagina. Nessun deploy dalla branch: lo fa la proprietaria.
