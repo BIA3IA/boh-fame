@@ -6,7 +6,6 @@ import { type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactN
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Stepper } from "../../components/ui/Controls.tsx";
-import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Switch } from "../../components/ui/Switch.tsx";
 import { api, ApiError } from "../../lib/api.ts";
@@ -23,6 +22,7 @@ import { InLists } from "./ShoppingDialog.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { type RecipePick, useRecipeSearch } from "./recipe-search.ts";
 import { SlotSuggestions } from "./SlotSuggestions.tsx";
+import { MealRow } from "./MealRow.tsx";
 import { TableSection, tableSummary, warningLines } from "./TableSection.tsx";
 import { MealComments } from "./MealComments.tsx";
 import styles from "./calendar.module.css";
@@ -356,7 +356,7 @@ export function MealPanel({
       </div>
       <div className={styles.rows}>
         {table || portions ? (
-          <Disclosure
+          <MealRow
             level={inline ? 5 : 4}
             title={table ? "A tavola" : "Porzioni"}
             unsaved={servingsDirty || guestDraft}
@@ -367,11 +367,11 @@ export function MealPanel({
           >
             {table ? <TableSection meal={meal} writable={writable} onlyMe={meal.readOnly && inWindow} onNotice={onNotice} onChanged={onChanged} onDraft={setGuestDraft} /> : null}
             {portionRows}
-          </Disclosure>
+          </MealRow>
         ) : null}
         {/* Private notes on one's own meals; a house meal's comments are read in the house calendar, not in «Mie» (§7.1). */}
         {meal.comments && !meal.readOnly ? (
-          <Disclosure
+          <MealRow
             level={inline ? 5 : 4}
             title={meal.comments.count > 0 ? `Commenti (${meal.comments.count})` : "Commenti"}
             pill={meal.comments.unread > 0 ? newLabel(meal.comments) : null}
@@ -382,10 +382,10 @@ export function MealPanel({
             toggleRef={commentsToggle}
           >
             <MealComments meal={meal} today={today} active={open.has("comments")} onChanged={() => void onChanged()} onDraft={setCommentDraft} />
-          </Disclosure>
+          </MealRow>
         ) : null}
         {writable ? (
-          <Disclosure
+          <MealRow
             level={inline ? 5 : 4}
             title="Modifica"
             unsaved={textDirty || noteDirty || moveDraft}
@@ -427,7 +427,7 @@ export function MealPanel({
               onSwap={onSwap}
               onDraft={setMoveDraft}
             />
-          </Disclosure>
+          </MealRow>
         ) : null}
       </div>
     </>

@@ -1,5 +1,5 @@
 /* Rows as wide as their card: `--pad`, set by the card, keeps their text in line with its text. */
-.disclosure {
+.row {
   border-top: 1px solid var(--border-soft);
 }
 
@@ -70,9 +70,7 @@
 }
 
 .chevron {
-  flex: none;
   color: var(--text-muted);
-  transition: transform var(--dur) var(--ease-out);
 }
 
 .toggle[aria-expanded="true"] .chevron {
@@ -88,8 +86,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .toggle,
-  .chevron {
+  .toggle {
     transition: none;
   }
 }
