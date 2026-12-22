@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { pantriesQuery, pantryDetailQuery } from "../../lib/queries.ts";
@@ -223,30 +224,26 @@ export function MyPanel({ room }: { room: RoomView }) {
       <h2 id="mine-room-title" className={styles.panelTitle}>
         Per te
       </h2>
-      <details className={styles.disclosure}>
-        <summary>Diete e ingredienti da evitare</summary>
+      <Disclosure title="Diete e ingredienti da evitare">
         <MyConstraints room={room} />
-      </details>
-      <details className={styles.disclosure}>
-        <summary>I tuoi gusti</summary>
+      </Disclosure>
+      <Disclosure title="I tuoi gusti">
         {access === "account" ? <MyTaste room={room} /> : <SignInHint>Per usare quello che ti è piaciuto nei suggerimenti della stanza serve un account.</SignInHint>}
-      </details>
-      <details className={styles.disclosure}>
-        <summary>Cosa hai in casa</summary>
+      </Disclosure>
+      <Disclosure title="Cosa hai in casa">
         {access === "account" ? (
           <SharePantry room={room} />
         ) : (
           <SignInHint>Per mettere a disposizione qualcosa dalla tua dispensa serve un account.</SignInHint>
         )}
-      </details>
-      <details className={styles.disclosure}>
-        <summary>Le tue ricette</summary>
+      </Disclosure>
+      <Disclosure title="Le tue ricette">
         {access === "account" ? (
           <ShareRecipes room={room} />
         ) : (
           <SignInHint>Per far leggere alla stanza una ricetta tua serve un account.</SignInHint>
         )}
-      </details>
+      </Disclosure>
     </section>
   );
 }

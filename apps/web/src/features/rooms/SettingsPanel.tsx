@@ -1,11 +1,10 @@
 import type { RoomMode, RoomView } from "@boh/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
-import { Icon } from "../../components/ui/Icon.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { Chip, Stepper } from "../../components/ui/Controls.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { api } from "../../lib/api.ts";
 import { salesContextsQuery } from "../../lib/queries.ts";
 import f from "../forms.module.css";
@@ -96,21 +95,16 @@ export function SettingsPanel({ room }: { room: RoomView }) {
     .join(" · ");
 
   return (
-    <details
-      className={styles.settings}
+    <Disclosure
+      look="box"
+      title="Impostazioni"
+      hint={summary}
       open={open}
-      onToggle={(e) => {
-        const isOpen = (e.currentTarget as HTMLDetailsElement).open;
+      onOpenChange={(isOpen) => {
         setOpen(isOpen);
         if (isOpen) reset();
       }}
     >
-      <summary>
-        <span className={styles.panelTitle}>
-          Impostazioni <Icon as={ChevronDown} size={18} className={styles.summaryChevron} />
-        </span>
-        <span className={styles.summaryHint}>{summary}</span>
-      </summary>
       <form onSubmit={submit} className={styles.stack} noValidate>
         <div className={`${f.field} ${styles.field}`}>
           <label className={f.label} htmlFor={ids.name}>
@@ -184,10 +178,9 @@ export function SettingsPanel({ room }: { room: RoomView }) {
             Rigido: non proporre niente che lo superi
           </label>
         </div>
-        <details className={styles.disclosure}>
-          <summary>Altri a tavola che non votano</summary>
+        <Disclosure title="Altri a tavola che non votano">
           <ConstraintsEditor legend="Vincoli di chi non vota" anyLabel="Nessun vincolo" excludeLabel="Qualcuno non mangia…" value={guests} onChange={setGuests} />
-        </details>
+        </Disclosure>
         {room.state === "voting" ? <p className={styles.warn}>Salvando, il voto in corso si annulla: serve un nuovo round con le nuove impostazioni.</p> : null}
         {save.error ? (
           <p className={f.error} role="alert">
@@ -204,6 +197,6 @@ export function SettingsPanel({ room }: { room: RoomView }) {
           {saved}
         </p>
       </form>
-    </details>
+    </Disclosure>
   );
 }

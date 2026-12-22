@@ -40,7 +40,6 @@
 .invite,
 .mine,
 .members,
-.settings,
 .waiting {
   display: grid;
   gap: var(--space-3);
@@ -51,7 +50,8 @@
 }
 
 @media (min-width: 640px) {
-  .panel {
+  .panel,
+  .listCard {
     padding: var(--space-5);
   }
 }
@@ -85,8 +85,9 @@
   font-size: 0.9375rem;
 }
 
+/* Out of the flow while it is empty, or its gap would leave a hole at the end of the panel. */
 .statusLine:empty {
-  min-height: 0;
+  position: absolute;
 }
 
 .warn,
@@ -97,6 +98,7 @@
 }
 
 .linkButton {
+  justify-self: start;
   min-height: var(--tap);
   padding: 0;
   border: 0;
@@ -132,7 +134,13 @@
 }
 
 .back {
-  margin: 0 0 var(--space-2);
+  margin: 0 0 var(--space-1);
+}
+
+.back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
 }
 
 /* ------------------------------------------------------------------ */
@@ -173,10 +181,11 @@
 }
 
 /* No browser padding: legends line up with the fields under them. */
+/* The fieldset's gap does not count under its legend: the legend carries its own. */
 .modeFieldset > legend,
 .plainFieldset > legend,
 .constraints > legend {
-  padding: 0;
+  padding: 0 0 var(--space-2);
 }
 
 .modeGrid {
@@ -260,12 +269,12 @@
   font-size: 0.9375rem;
 }
 
+/* Rows with thin lines, not boxes inside the box (docs/design.md, rule 5). */
 .roomList {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: var(--space-2);
 }
 
 .roomItem {
@@ -273,15 +282,16 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3);
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border-soft);
 }
 
-.roomItem:hover,
-.roomItem:focus-within {
-  border-color: var(--primary);
+.roomItem:last-child {
+  padding-bottom: 0;
+}
+
+.roomItem:hover .roomLink {
+  color: var(--primary);
 }
 
 .roomIcon {
@@ -421,28 +431,6 @@
   font-size: 1.0625rem;
 }
 
-.disclosure {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  padding: 0 var(--space-3);
-}
-
-.disclosure > summary {
-  min-height: var(--tap);
-  display: flex;
-  align-items: center;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.disclosure[open] {
-  padding-bottom: var(--space-3);
-}
-
-.disclosure[open] > summary {
-  margin-bottom: var(--space-2);
-}
-
 .constraints {
   border: 0;
   margin: 0;
@@ -482,8 +470,10 @@
   display: inline-flex;
   align-items: center;
   min-height: 40px;
-  padding: 0 var(--space-3);
+  /* Three short choices stay on one row in the side column and on a phone. */
+  padding: 0 var(--space-2);
   border-radius: var(--radius-inner);
+  font-size: 0.9375rem;
   font-weight: 650;
   color: var(--text-muted);
 }
@@ -546,10 +536,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-1) var(--space-2);
   margin: var(--space-2) 0 0;
   color: var(--text-muted);
   font-size: 0.9375rem;
+}
+
+.roomMetaLine > span:not(.stateBadge, :last-child)::after {
+  content: " ·";
 }
 
 .roomGrid {
@@ -678,44 +672,11 @@
   color: var(--text-muted);
 }
 
-.settings > summary {
-  display: grid;
-  gap: 2px;
-  min-height: var(--tap);
-  cursor: pointer;
-  list-style: none;
-}
-
-.settings > summary::-webkit-details-marker {
-  display: none;
-}
-
-.settings > summary .panelTitle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.summaryChevron {
-  color: var(--text-muted);
-  transition-property: transform;
-  transition-duration: var(--dur-fast);
-}
-
-.settings[open] > summary .summaryChevron {
-  transform: rotate(180deg);
-}
-
 /* The ↻ in front of a room notice (RoomPage), on the first line of the text. */
 .noticeIcon {
   vertical-align: -3px;
   margin-right: var(--space-1);
   color: var(--accent);
-}
-
-.summaryHint {
-  color: var(--text-muted);
-  font-size: 0.875rem;
 }
 
 .chips {
@@ -735,10 +696,6 @@
 
 .plainList > li {
   min-height: var(--tap);
-}
-
-.leave {
-  padding: 0 var(--space-2);
 }
 
 .confirmBox {
@@ -810,6 +767,11 @@
   border-radius: var(--radius-control);
   background: var(--brand);
   color: var(--on-brand);
+}
+
+/* On a plum block the plum tile would disappear. */
+:global(.brand-surface) .thumb {
+  background: var(--surface-raised);
 }
 
 .thumb[data-size="s"] {
@@ -950,16 +912,16 @@
   color: var(--on-primary);
 }
 
+/* One row on a phone too: the count wraps, the buttons keep their size. */
 .stickyBar {
   position: sticky;
   bottom: calc(var(--bottom-nav-h) + var(--space-2));
   z-index: 2;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
   border-radius: var(--radius-m);
   background: var(--surface-raised);
   border: 1px solid var(--border);
@@ -972,7 +934,12 @@
   }
 }
 
+.stickyBar > div {
+  flex: none;
+}
+
 .stickyText {
+  min-width: 0;
   margin: 0;
   font-weight: 700;
 }
@@ -1302,6 +1269,7 @@
 
 .wheelEmpty {
   margin: 0;
+  text-align: center;
   color: var(--text-muted);
 }
 
@@ -1324,19 +1292,21 @@
   text-align: center;
 }
 
+/* The names share one column, as wide as the longest: the dishes line up. */
 .picks {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: var(--space-1);
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  column-gap: var(--space-3);
 }
 
 .pick {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: baseline;
-  gap: var(--space-1) var(--space-3);
   padding: var(--space-2) 0;
   border-bottom: 1px solid var(--border);
 }
@@ -1346,7 +1316,7 @@
 }
 
 .pickWho {
-  min-width: 7ch;
+  overflow-wrap: anywhere;
   font-weight: 700;
 }
 
@@ -1355,7 +1325,6 @@
 }
 
 .pickWhat {
-  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -1414,7 +1383,7 @@
   margin: 0;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-m);
-  border: 1px dashed var(--border);
+  border: 1px solid var(--border-soft);
   color: var(--text-muted);
 }
 

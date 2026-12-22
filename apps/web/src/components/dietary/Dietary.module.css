@@ -11,7 +11,7 @@
 
 /* No browser padding: the legend lines up with the chips and the fields below. */
 .group > legend {
-  padding: 0;
+  padding: 0 0 var(--space-2);
 }
 
 .chips {
@@ -65,7 +65,15 @@
   border: 0;
   background: none;
   color: var(--text-muted);
+  position: relative;
   cursor: pointer;
+}
+
+/* 44 px to the finger, small to the eye. */
+.tagRemove::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
 }
 
 .tagRemove:hover {
