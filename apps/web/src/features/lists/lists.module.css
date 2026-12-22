@@ -232,6 +232,8 @@
 
 .item {
   border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  /* A name can be one long word. */
+  overflow-wrap: anywhere;
 }
 
 .itemMain {
@@ -273,6 +275,15 @@
   border: solid var(--on-primary);
   border-width: 0 3px 3px 0;
   transform: rotate(45deg);
+}
+
+.checkbox[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.checkbox[aria-disabled="true"]:not(:checked) {
+  border-color: var(--border);
 }
 
 .itemLabel {
@@ -656,8 +667,7 @@ a.selectionTitle {
   color: var(--text-muted);
 }
 
-.listNotice,
-.conflict {
+.listNotice {
   display: grid;
   gap: var(--space-3);
   margin: 0 0 var(--space-4);
@@ -667,9 +677,22 @@ a.selectionTitle {
   background: var(--surface);
 }
 
-.conflict p {
+/* What happened to a row's tick, inside the row: no box in the list, under the name and past the tick. */
+.rowNotice {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 0 var(--space-3) calc(28px + var(--space-3));
+}
+
+.rowNotice p {
   margin: 0;
   font-weight: 600;
+  color: var(--warning);
+}
+
+/* The row it was about is gone: only the notice, where the row was. */
+.item > .rowNotice:first-child {
+  padding-top: var(--space-3);
 }
 
 /* «Aggiungi gli acquisti alla dispensa» (frigo.md §4.1): a panel in the page, short fields

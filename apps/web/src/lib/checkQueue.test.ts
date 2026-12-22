@@ -24,6 +24,18 @@ describe("offline tick queue (docs/algoritmi/condivisione.md §10.3, A.6)", () =
     expect(q[ROW]).toEqual({ checked: false, base: 2, offline: true });
   });
 
+  it("a tick carries the amount it was put on, the last one seen; an untick needs none (issue #130)", () => {
+    const seen = (value: string) => ({ required: { value, unit: "g" as const }, missing: null, hasUnknownPart: false, quantityText: null });
+    let q = queueCheck(EMPTY_QUEUE, ROW, true, 4, true, seen("200"));
+    expect(checkBody(q[ROW]!)).toEqual({ checked: true, expectedCheckVersion: 4, seen: seen("200") });
+    q = queueCheck(q, ROW, false, 4, true, seen("200"));
+    expect(q[ROW]).toEqual({ checked: false, base: 4, offline: true });
+    q = queueCheck(q, ROW, true, 4, true, seen("800"));
+    expect(checkBody(markOffline(q, ROW)[ROW]!)).toEqual({ checked: true, expectedCheckVersion: 4, seen: seen("800") });
+    saveQueue(queueKey("p1", "l1"), q);
+    expect(loadQueue(queueKey("p1", "l1"))).toEqual(q);
+  });
+
   it("markOffline and dropCheck change nothing when there is nothing to change", () => {
     const q = queueCheck(EMPTY_QUEUE, ROW, true, 0, true);
     expect(markOffline(q, ROW)).toBe(q);

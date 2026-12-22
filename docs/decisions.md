@@ -5557,6 +5557,51 @@ Terzo giro, lo stesso giorno, unendo `main` con le tendine comuni (#131); sempre
 - **Lo scorrimento dietro al pannello si ferma con una regola di `base.css`** (`data-scroll-lock` su `html`),
   non con `usePreventScroll` di React Aria: su iOS quello aggiunge uno `<style>` che la CSP rifiuta.
 
+## Lista: una spunta vale per la quantità che si vedeva (22/12/2026, issue #130)
+
+Una pagina rimasta indietro mostrava «200 g di spaghetti», la lista intanto era passata a 800 g, e la
+spunta contava come 800 g comprati: nessun ricalcolo chiedeva più i 600 che mancavano. Deciso su delega
+della proprietaria, 22/12/2026, si può cambiare:
+
+- **La spunta non si salva e la pagina lo dice nella riga**, sotto il nome: «Era 200 g, adesso sono
+  800 g: spunta non salvata.», con «Spunta di nuovo» (vale per la quantità nuova) e «Va bene». La lista
+  si rilegge, le altre spunte e quelle in coda restano.
+  L'issue proponeva altro: tenere la spunta per i 200 g visti e mostrare «da integrare: 600 g». Qui il
+  server dovrebbe fidarsi di una quantità mandata dalla pagina e scriverla al posto della sua; la frase
+  chiede un tocco in più, ma chi è al supermercato sa subito che ne serve altra.
+- **Conta quello che resta da comprare**, di più o di meno, la parte «q.b.» e le parole scritte a mano,
+  con la tolleranza degli arrotondamenti. Non la versione della riga: una nota, un reparto o un prezzo
+  cambiati non fermano una spunta.
+- **Togliere una spunta non si rifiuta mai**, e una spunta che c'è già risponde «fatto»: non cambia
+  niente.
+- **Durante un aggiornamento del sito** (`seen` è facoltativo): una pagina vecchia non lo manda e la sua
+  spunta vale per la riga com'è, come prima, finché non si ricarica; un server vecchio ignora il campo di
+  una pagina nuova. Per le pagine vecchie l'errore dell'issue resta quindi possibile fino al
+  ricaricamento.
+- **L'avviso sta dove c'è il dito, non in cima.** La prova nel browser, con 20 righe a 390 px, lo
+  trovava circa 1.800 px più su: sembrava che la spunta non funzionasse. Ora ce n'è uno per riga, nella
+  lista e nella stanza, anche per le spunte cambiate da altri mentre non c'era rete. La riga resta
+  ferma, scendono quelle sotto; lo legge anche chi usa uno screen reader, e dopo un tasto il focus va
+  alla casella della riga.
+- **Una riga che non c'è più lo dice al suo posto**, finché non si tocca «Va bene»: ««Spaghetti» non è
+  più nella lista», e «è già in dispensa» quando la lista riletta lo dice («a disposizione» nella
+  stanza, come il resto di quella pagina). Solo il nome che era già sullo schermo; di una riga in coda da
+  prima di un ricaricamento il nome non si sa, e non si inventa. Se è sparita tutta la lista, come prima.
+- **L'avviso si deve vedere**: se la riga è sullo schermo e l'avviso finirebbe sotto il bordo o dietro la
+  barra in basso, la pagina scorre quel tanto. Se la riga non è in vista tra le due barre, o se la quantità
+  cambia ancora dopo, la pagina resta ferma.
+- **Anche gli altri errori stanno nella riga** («Spunta non salvata.» e il motivo), non più in cima. In una
+  stanza chiusa le caselle sono spente (`aria-disabled`: chi ci sta sopra con la tastiera non perde il
+  posto) e la pagina dice che la lista si può solo leggere e copiare.
+- **Si dice una volta sola**: chi ha cambiato la spunta si sa solo dopo aver riletto la lista, quindi
+  l'avviso aspetta quella lettura.
+- **Dopo «Va bene» su una riga sparita** il focus va alla riga più vicina, non al titolo del reparto o della
+  pagina: con un reparto lungo il titolo è molto più su, e la pagina saltava.
+- **Più tocchi veloci su una riga vecchia**: dopo il rifiuto parte subito l'ultima scelta, senza i 5
+  secondi del nuovo tentativo.
+- **La spunta blocca la riga mentre la guarda**: se un ricalcolo la sta riscrivendo aspetta e confronta
+  con la quantità nuova. Nessuna migrazione.
+
 ## Interfaccia: la dispensa (22/12/2026)
 
 Deciso su delega della proprietaria, 22/12/2026, si può cambiare. La regola è in `docs/design.md`, «La

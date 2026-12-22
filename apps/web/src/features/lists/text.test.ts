@@ -1,6 +1,6 @@
-import type { ShoppingItem, ShoppingList } from "@boh/contracts";
+import type { ItemSeen, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { groupByDepartment, listAsText, needText, productText, restockText } from "./text.ts";
+import { amountChangedText, goneText, groupByDepartment, listAsText, needText, productText, restockText } from "./text.ts";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const item = (over: Partial<ShoppingItem>): ShoppingItem => ({
@@ -134,5 +134,35 @@ describe("restockNames", () => {
     expect(restockNames(["olio", "latte", "uova"])).toBe("olio, latte e uova");
     expect(restockNames(["olio", "latte", "uova", "sale"])).toBe("olio, latte, uova e un'altra");
     expect(restockNames(["olio", "latte", "uova", "sale", "pane"])).toBe("olio, latte, uova e altre 2");
+  });
+});
+
+describe("amountChangedText: a tick on an amount that changed (issue #130)", () => {
+  const g = (value: string, over: Partial<ItemSeen> = {}): ItemSeen => ({ required: { value, unit: "g" }, missing: { value, unit: "g" }, hasUnknownPart: false, quantityText: null, ...over });
+  const pieces = (value: string): ItemSeen => ({ ...g(value), required: { value, unit: "piece" }, missing: { value, unit: "piece" } });
+  const none: ItemSeen = { required: null, missing: null, hasUnknownPart: false, quantityText: null };
+  const words = (quantityText: string): ItemSeen => ({ ...none, quantityText });
+  const said = (seen: ItemSeen, now: ItemSeen) => amountChangedText(seen, now).replaceAll("\u00a0", " ");
+  it("says before and now, one or many", () => {
+    expect(said(g("200"), g("600"))).toBe("Era 200 g, adesso sono 600 g: spunta non salvata.");
+    expect(said(pieces("3"), pieces("1"))).toBe("Era 3 pz, adesso è 1 pz: spunta non salvata.");
+    expect(said(pieces("1"), pieces("10"))).toBe("Era 1 pz, adesso sono 10 pz: spunta non salvata.");
+    expect(said({ ...none, hasUnknownPart: true }, g("200", { hasUnknownPart: true }))).toBe("Era q.b., adesso sono 200 g + q.b.: spunta non salvata.");
+    expect(said(g("200"), { ...none, hasUnknownPart: true })).toBe("Era 200 g, adesso è q.b.: spunta non salvata.");
+  });
+  it("quotes the words written by hand", () => {
+    expect(said(words("2 bottiglie"), words("una cassa"))).toBe("Era «2 bottiglie», adesso è «una cassa»: spunta non salvata.");
+  });
+  it("says only what it knows: no «era niente»", () => {
+    expect(said(words("2 bottiglie"), none)).toBe("La quantità è cambiata: spunta non salvata.");
+    expect(said(none, words("6 bottiglie"))).toBe("La quantità è cambiata, adesso è «6 bottiglie»: spunta non salvata.");
+  });
+});
+
+describe("goneText: a ticked row that is no longer in the list", () => {
+  it("says where it went only when the list says so", () => {
+    expect(goneText("spaghetti", [], "in dispensa")).toBe("«Spaghetti» non è più nella lista.");
+    expect(goneText("spaghetti", ["sale", "Spaghetti"], "in dispensa")).toBe("«Spaghetti» non è più nella lista: è già in dispensa.");
+    expect(goneText(null, ["sale"], "in dispensa")).toBe("Una riga che avevi cambiato non è più nella lista.");
   });
 });
