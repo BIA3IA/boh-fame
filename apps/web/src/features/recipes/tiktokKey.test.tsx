@@ -1,4 +1,4 @@
-import type { AiKeyStatus, ImportBatch, ImportItem, Me, RecipeDraft, SourceRegistry } from "@boh/contracts";
+import type { AiKeyStatus, ImportBatch, ImportItem, ImportToCheckList, Me, RecipeDraft, SourceRegistry } from "@boh/contracts";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -69,6 +69,9 @@ const batch: ImportBatch = {
   items: [row({}), row({ position: 1, url: OTHER, status: "ready", errorCode: null, message: null, retryable: false, sourceName: "GialloZafferano", title: "Pasta finta", draftId: DRAFT, draftVersion: 0 })],
 };
 
+const pendingRows = batch.items.map((i) => ({ ...i, batchId: BATCH, batchCreatedAt: batch.createdAt, imageUrl: null, author: null, ingredientLines: i.draftId ? 3 : null, ingredientsToConfirm: i.draftId ? 0 : null }));
+const toCheck: ImportToCheckList = { items: pendingRows, total: 2, ready: 1, pending: 0 };
+
 function open(path: string, handlers: Record<string, Handler>, sources = registry("giallozafferano", "tiktok")) {
   const fetched = stubApi({
     "GET /meta": () => json({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: true, name: "PocketID" } }),
@@ -76,7 +79,7 @@ function open(path: string, handlers: Record<string, Handler>, sources = registr
     "GET /me/dietary": () => json({ allergens: [], avoidedIngredients: [] }),
     "POST /sessions/guest": () => json(me),
     "GET /sources": () => json(sources),
-    "GET /recipe-imports": () => json({ items: [] }),
+    "GET /recipe-imports/to-check": () => json(toCheck),
     "GET /recipe-imports/recipes": () => json({ items: [], total: 0 }),
     [`GET /recipe-imports/${BATCH}`]: () => json(batch),
     ...handlers,
@@ -93,26 +96,36 @@ afterEach(() => {
 describe("«Importa» without an AI key", () => {
   it("says before pasting that TikTok needs one, with the button to Settings", async () => {
     open("/importa", { "GET /me/ai-key": () => json(none) });
-    expect(await screen.findByText("Per i video TikTok serve prima una tua chiave AI.", {}, slow)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Vai alle impostazioni" })).toHaveAttribute("href", "/impostazioni#chiave-ai");
+    const where = await screen.findByRole("region", { name: "Da dove si importa" }, slow);
+    expect(await within(where).findByText("Il video. Serve la tua chiave AI")).toBeInTheDocument();
+    expect(within(where).getByRole("link", { name: "Aggiungi la chiave" })).toHaveAttribute("href", "/impostazioni#chiave-ai");
   });
 
   it("says nothing with a key that works, or where TikTok is off; without the button where nobody can save one", async () => {
     const first = open("/importa", { "GET /me/ai-key": () => json(withKey("ok")) });
-    await screen.findByLabelText("Incolla il link", {}, slow);
+    await screen.findByLabelText("Il link della ricetta", {}, slow);
     await waitFor(() => expect(first.client.getQueryData(["me", "ai-key"])).toBeTruthy());
-    expect(screen.queryByRole("link", { name: "Vai alle impostazioni" })).toBeNull();
+    expect(screen.getByText("Il video, con la tua chiave AI")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Aggiungi la chiave" })).toBeNull();
     first.unmount();
-    const off = open("/importa", { "GET /me/ai-key": () => json(none) }, registry("giallozafferano"));
+    const empty = { items: [], total: 0, ready: 0, pending: 0 } satisfies ImportToCheckList;
+    const off = open("/importa", { "GET /me/ai-key": () => json(none), "GET /recipe-imports/to-check": () => json(empty) }, registry("giallozafferano"));
     await screen.findByRole("heading", { name: "GialloZafferano" }, slow);
-    expect(screen.queryByText(/chiave AI/)).toBeNull();
+    expect(within(screen.getByRole("region", { name: "Da dove si importa" })).queryByText(/chiave AI/)).toBeNull();
     expect(off.fetched.mock.calls.some(([u]) => u.includes("ai-key"))).toBe(false);
     off.unmount();
     open("/importa", { "GET /me/ai-key": () => json({ available: false, key: null }) });
-    expect(await screen.findByText("I video TikTok per ora non si possono importare.", {}, slow)).toBeInTheDocument();
-    expect(await screen.findByText("Per ora non si può importare.")).toBeInTheDocument();
-    expect(screen.queryByText(/chiave AI/)).toBeNull();
-    expect(screen.queryByRole("link", { name: "Vai alle impostazioni" })).toBeNull();
+    expect(await screen.findByText("Per ora non si può importare", {}, slow)).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Da dove si importa" })).queryByRole("link")).toBeNull();
+  });
+
+  it.each([
+    ["refused", "Il video. La tua chiave AI è stata rifiutata", "Sostituisci la chiave"],
+    ["unreadable", "Il video. La tua chiave AI va scritta di nuovo", "Riscrivi la chiave"],
+  ] as const)("says what to do with a key that does not work: %s", async (state, text, action) => {
+    open("/importa", { "GET /me/ai-key": () => json(withKey(state)) });
+    expect(await screen.findByText(text, {}, slow)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: action })).toHaveAttribute("href", "/impostazioni#chiave-ai");
   });
 
   it("a refused link says why; Settings saves the key and leads back to the link, still there", async () => {
@@ -123,47 +136,46 @@ describe("«Importa» without an AI key", () => {
       "PUT /me/ai-key": () => json((status = withKey("ok"))),
       "POST /recipe-imports": () => apiError(403, "AI_KEY_REQUIRED", REQUIRED),
     });
-    await user.type(await screen.findByLabelText("Incolla il link", {}, slow), VIDEO);
+    await user.type(await screen.findByLabelText("Il link della ricetta", {}, slow), VIDEO);
     await user.click(screen.getByRole("button", { name: "Importa" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(REQUIRED);
-    await user.click(screen.getByRole("link", { name: "Vai alle impostazioni" }));
+    await user.click(screen.getByRole("link", { name: "Aggiungi la chiave" }));
     await user.type(await screen.findByLabelText("La tua chiave", {}, slow), "sk-ant-finta-0123456789-abcd");
     await user.click(screen.getByRole("button", { name: "Salva la chiave" }));
     await user.click(await screen.findByRole("link", { name: "Torna all'importazione" }));
     expect(router.state.location.pathname).toBe("/importa");
-    expect(await screen.findByLabelText("Incolla il link")).toHaveValue(VIDEO);
-    expect(screen.queryByRole("link", { name: "Vai alle impostazioni" })).toBeNull();
+    expect(await screen.findByLabelText("Il link della ricetta")).toHaveValue(VIDEO);
+    expect(screen.queryByRole("link", { name: "Aggiungi la chiave" })).toBeNull();
   });
 
-  it("keeps the links of «Hai tanti link?» too, for this account only", async () => {
+  it("keeps many links too, for this account only", async () => {
     const user = userEvent.setup();
     const first = open("/importa", { "GET /me/ai-key": () => json(none) });
-    await user.click(await screen.findByRole("button", { name: "Hai tanti link?" }, slow));
-    await user.type(screen.getByLabelText("Incolla i link, uno per riga"), `${VIDEO}\n${OTHER}`);
+    await user.click(await screen.findByLabelText("Il link della ricetta", {}, slow));
+    await user.paste(`${VIDEO}\n${OTHER}`);
     first.unmount();
     const again = open("/importa", { "GET /me/ai-key": () => json(none) });
-    expect(await screen.findByLabelText("Incolla i link, uno per riga", {}, slow)).toHaveValue(`${VIDEO}\n${OTHER}`);
+    expect(await screen.findByLabelText("Il link della ricetta", {}, slow)).toHaveValue(`${VIDEO}\n${OTHER}`);
     again.unmount();
     open("/importa", { "GET /me/ai-key": () => json(none), "GET /me": () => json({ ...me, principalId: "66666666-6666-4666-8666-666666666666" }) });
-    await screen.findByLabelText("Incolla il link", {}, slow);
-    expect(screen.queryByLabelText("Incolla i link, uno per riga")).toBeNull();
+    expect(await screen.findByLabelText("Il link della ricetta", {}, slow)).toHaveValue("");
   });
 
-  it("in a report the TikTok row leads to Settings, and to «Riprova» once the key works", async () => {
+  it("the row of a TikTok link leads to Settings, and to «Riprova» once the key works", async () => {
     let status = none;
     const first = open(`/importa?lotto=${BATCH}`, { "GET /me/ai-key": () => json(status) });
-    const link = await screen.findByRole("link", { name: /^Vai alle impostazioni per la chiave AI/ }, slow);
+    const link = await screen.findByRole("link", { name: /^Aggiungi la chiave AI per: / }, slow);
     const li = link.closest("li")!;
     expect(within(li).getByText(new RegExp(REQUIRED))).toBeInTheDocument();
-    expect(within(li).queryByRole("button")).toBeNull();
+    expect(within(li).getAllByRole("button").map((x) => x.textContent)).toEqual(["Toglila"]);
     // Trying again without the key would only fail again.
     expect(screen.queryByRole("button", { name: /^Riprova/ })).toBeNull();
     expect(screen.getByRole("link", { name: /Controlla e salva: Pasta finta/ })).toBeInTheDocument();
     first.unmount();
     status = withKey("ok");
     open(`/importa?lotto=${BATCH}`, { "GET /me/ai-key": () => json(status) });
-    expect(await screen.findByRole("button", { name: "Riprova le non riuscite (1)" }, slow)).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /^Vai alle impostazioni/ })).toBeNull();
+    expect(await screen.findByRole("button", { name: /^Riprova: / }, slow)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Aggiungi la chiave/ })).toBeNull();
   });
 
   it("«Aggiungi il video» gives way to the reason and the button to Settings", async () => {

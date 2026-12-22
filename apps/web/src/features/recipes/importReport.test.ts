@@ -1,6 +1,6 @@
 import type { ImportItem } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { outcomeOf, pastedLines, reportCounts, splitLinks } from "./importReport.ts";
+import { draftState, linesToPaste, outcomeOf, pastedLines, reportCounts, rowSource, rowTitle, splitLinks } from "./importReport.ts";
 
 const it_ = (status: ImportItem["status"], errorCode: ImportItem["errorCode"] = null, sourceName: string | null = "GialloZafferano") => ({ status, errorCode, sourceName });
 
@@ -50,5 +50,63 @@ describe("pasted links", () => {
 
   it("keeps one line per link in the box, splitting only lines that hold several links", () => {
     expect(pastedLines("https://a.it/x https://b.it/y\n\n  non è un link  \nhttps://a.it/x\r\n")).toEqual(["https://a.it/x", "https://b.it/y", "non è un link", "https://a.it/x"]);
+  });
+  it("takes the links out of a message, and leaves alone a line without any", () => {
+    expect(linesToPaste("Guarda che buona! https://a.it/x\n\nnon è un link\nhttps://b.it/yhttps://c.it/z")).toEqual(["https://a.it/x", "non è un link", "https://b.it/y", "https://c.it/z"]);
+  });
+});
+
+describe("a failure taken away (import.md §4.3)", () => {
+  it("is neither a draft discarded nor a page stopped", () => {
+    expect(outcomeOf(it_("cancelled", "DISMISSED"))).toBe("dismissed");
+    expect(reportCounts([it_("cancelled", "DISMISSED"), it_("cancelled", "DISMISSED"), it_("cancelled")]).parts.map((p) => p.text)).toEqual(["1 fermata", "2 tolte"]);
+  });
+});
+
+describe("what a row is called and where it comes from", () => {
+  const title = (url: string, over: { title?: string; bookmarkTitle?: string } = {}) => rowTitle({ url, title: null, bookmarkTitle: null, ...over });
+
+  it("its title, or its bookmark's, before anything the address says", () => {
+    expect(title("https://a.it/Pasta-e-ceci.html", { title: "Pasta e ceci della casa" })).toBe("Pasta e ceci della casa");
+    expect(title("https://a.it/x", { title: "Pasta", bookmarkTitle: "Pasta della zia" })).toBe("Pasta della zia");
+  });
+
+  it("the words of its address, without the page's number", () => {
+    expect(title("https://ricette.giallozafferano.it/Parmigiana-di-melanzane.html")).toBe("Parmigiana di melanzane");
+    expect(title("https://a.it/ricette/torta-7-vasetti-12345.html")).toBe("Torta 7 vasetti");
+    expect(title("https://a.it/caff%C3%A8-freddo/")).toBe("Caffè freddo");
+  });
+
+  it("the address when it says nothing by itself, and a line that is no link as it was pasted", () => {
+    expect(title("https://vm.tiktok.com/ZN8xk2/")).toBe("vm.tiktok.com/ZN8xk2/");
+    expect(title("https://www.a.it/12345.html")).toBe("a.it/12345.html");
+    expect(title("https://www.a.it/")).toBe("a.it");
+    expect(title("https://a.it/%E0%A4%A")).toBe("a.it/%E0%A4%A");
+    expect(title("non è un link")).toBe("non è un link");
+    expect(title("https://www.tiktok.com/@cuoca.finta/video/7000000000000000001")).toBe("Video di @cuoca.finta");
+  });
+
+  it("the site's name, and who made the video", () => {
+    expect(rowSource({ url: "https://ricette.giallozafferano.it/A.html", sourceName: "GialloZafferano", author: "Autrice Finta" })).toEqual(["GialloZafferano"]);
+    expect(rowSource({ url: "https://www.tiktok.com/@cuoca.finta/video/7000000000000000001", sourceName: "TikTok" })).toEqual(["TikTok", "@cuoca.finta"]);
+    expect(rowSource({ url: "https://vm.tiktok.com/ZN8xk2/", sourceName: "TikTok", author: "@cuoca.finta" })).toEqual(["TikTok", "@cuoca.finta"]);
+    expect(rowSource({ url: "https://www.altro-sito.it/x", sourceName: null })).toEqual(["altro-sito.it"]);
+    expect(rowSource({ url: "non è un link", sourceName: null })).toEqual([]);
+  });
+});
+
+describe("draftState", () => {
+  const state = (ingredientLines: number | null, ingredientsToConfirm: number | null, updatesExisting = false) => draftState({ ingredientLines, ingredientsToConfirm, updatesExisting });
+
+  it("says what is missing, one or many", () => {
+    expect(state(8, 2)).toEqual({ text: "2 ingredienti da confermare", open: true });
+    expect(state(8, 1).text).toBe("1 ingrediente da confermare");
+    expect(state(0, 0)).toEqual({ text: "Mancano gli ingredienti", open: true });
+    expect(state(8, 0)).toEqual({ text: "Ingredienti tutti riconosciuti", open: false });
+  });
+
+  it("does not claim what it does not know", () => {
+    expect(state(null, null)).toEqual({ text: "Pronta da controllare", open: false });
+    expect(state(8, 0, true).text).toBe("Ingredienti tutti riconosciuti · aggiorna una ricetta che hai già");
   });
 });

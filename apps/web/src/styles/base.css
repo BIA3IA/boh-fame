@@ -236,6 +236,9 @@ progress {
   --on-primary: #2a0f33;
   --primary-soft: color-mix(in srgb, #f3cdf8 16%, transparent);
   --accent: var(--accent-fill);
+  --link: var(--primary);
+  /* The dark theme's one: the light theme's is made for paper, not for plum. */
+  --danger: #ff9d92;
   --surface: color-mix(in srgb, var(--on-brand) 7%, var(--brand));
   --surface-raised: color-mix(in srgb, var(--on-brand) 12%, var(--brand));
   --border: color-mix(in srgb, var(--on-brand) 30%, var(--brand));

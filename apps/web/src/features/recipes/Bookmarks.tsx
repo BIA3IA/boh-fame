@@ -10,8 +10,8 @@ import f from "../forms.module.css";
 import styles from "./bookmarks.module.css";
 
 /**
- * Bookmarks (docs/algoritmi/import.md §3.3): a link with its title and image, saved from the import
- * report when the page has no recipe we can read, or the site is not one we read. They live in
+ * Bookmarks (docs/algoritmi/import.md §3.3): a link with its title and image, saved from an
+ * import's row when the page has no recipe we can read, or the site is not one we read. They live in
  * «Da completare» among one's recipes until «Scrivila tu» turns them into a recipe.
  */
 
@@ -26,19 +26,19 @@ export const writeFromTitle = (title: string | null) => (title ? `/ricette/nuova
  * (the title found on the page, or empty for a site we do not read), «Scrivila tu» the form.
  * Once saved, the row's status says «Tra i segnalibri» and «Scrivila tu» brings the link along.
  * On a phone the buttons share one row in equal halves, under the field when it is open.
- * `discard`: «Non la voglio», for a page read and waiting for an answer.
+ * `discard`: «Non la voglio» or «Toglila», the way to answer no.
  */
-export function BookmarkActions({ item, title, onSaved, discard }: { item: ImportItem; title: string; onSaved: () => void; discard?: ReactNode }) {
+export function BookmarkActions({ item, title, onSaved, discard }: { item: ImportItem; title: string; onSaved: (b: RecipeBookmark) => void; discard?: ReactNode }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(item.title ?? "");
   const ids = { input: useId(), error: useId() };
   const save = useMutation({
     mutationFn: () => api<RecipeBookmark>("/recipe-bookmarks", { method: "POST", body: { importItemId: item.id, title: text.trim() } }),
-    onSuccess: () => {
+    onSuccess: (b) => {
       setOpen(false);
       void qc.invalidateQueries({ queryKey: queryKeys.bookmarks });
-      onSaved();
+      onSaved(b);
     },
   });
   if (item.bookmarkId) {

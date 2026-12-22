@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 import { rowWith, writeRows } from "./recipe-form.ts";
 
@@ -8,29 +8,43 @@ import { rowWith, writeRows } from "./recipe-form.ts";
 // server answers any /E2E-Pasta-al-pomodoro*.html with the same synthetic recipe).
 const RECIPE = `https://ricette.giallozafferano.it/E2E-Pasta-al-pomodoro-${Date.now()}.html`;
 
+const FIELD = "Il link della ricetta";
+/** What waits for an answer, from every import (docs/algoritmi/import.md §4.2). */
+const toCheck = (page: Page) => page.getByRole("region", { name: /^Da controllare/ });
+
 test("import → review → commit: an imported recipe is public, credits its source, and is not imported twice", async ({ page, browser }) => {
   await signIn(page, "/importa");
-  // One link at a time; the curated selection is no longer offered on the page (issue #31).
+  // The curated selection is no longer offered on the page (issue #31).
   await expect(page.getByRole("button", { name: /selezione consigliata/ })).toHaveCount(0);
-  await expect(page.locator("textarea")).toHaveCount(0);
-  const field = page.getByLabel("Incolla il link");
+  // The first time there is nothing under the field: no list, no empty box.
+  await expect(page.getByRole("region", { name: "Da dove si importa" })).toBeVisible();
+  await expect(toCheck(page)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Le ultime che hai importato" })).toHaveCount(0);
+  const field = page.getByLabel(FIELD);
   await field.fill("https://www.sito-non-supportato.it/ricetta");
   await page.getByRole("button", { name: "Importa", exact: true }).click();
   await expect(page).toHaveURL(/lotto=/);
-  await expect(page.getByText("Questo sito non è ancora importabile", { exact: false })).toBeVisible();
+  await expect(toCheck(page).getByText("Questo sito non è ancora importabile", { exact: false })).toBeVisible();
   const firstBatch = page.url();
 
   await field.fill(RECIPE);
   await page.getByRole("button", { name: "Importa", exact: true }).click();
   await expect(page).not.toHaveURL(firstBatch);
-  const review = page.getByRole("link", { name: "Controlla e salva: Pasta al pomodoro E2E" });
+  const review = toCheck(page).getByRole("link", { name: "Controlla e salva: Pasta al pomodoro E2E" });
   await expect(review).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole("progressbar", { name: "Pagine lette" })).toHaveAttribute("aria-valuenow", "1");
-  // Leaving the page loses ?lotto=: «Da finire» leads back to the draft still to check.
   const batchUrl = page.url();
+  // Without ?lotto= too: the list has every import's, the newest first.
   await page.goto("/importa");
-  await page.getByRole("region", { name: "Da finire" }).getByRole("link", { name: /1 da controllare/ }).click();
-  await expect(page).toHaveURL(batchUrl);
+  const rows = toCheck(page).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("Pasta al pomodoro E2E");
+  await expect(rows.nth(1)).toContainText("Questo sito non è ancora importabile");
+  // «Toglila» is for good: not back after a reload.
+  await rows.nth(1).getByRole("button", { name: /^Toglila/ }).click();
+  await expect(rows).toHaveCount(1);
+  await page.reload();
+  await expect(review).toBeVisible();
+  await expect(rows).toHaveCount(1);
   await review.click();
 
   await expect(page.getByRole("heading", { level: 1, name: "Controlla e salva" })).toBeVisible();
@@ -57,7 +71,7 @@ test("import → review → commit: an imported recipe is public, credits its so
   const recipeUrl = page.url();
 
   await page.goto(batchUrl);
-  await expect(page.getByRole("link", { name: "Apri: Pasta al pomodoro della E2E" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Apri la ricetta: Pasta al pomodoro della E2E" })).toBeVisible();
   // The saved recipe heads «Le ultime che hai importato», as a catalog card.
   const recent = page.getByRole("region", { name: "Le ultime che hai importato" });
   await expect(recent.getByRole("listitem").first().getByRole("link", { name: "Pasta al pomodoro della E2E" })).toHaveAttribute(
@@ -79,7 +93,7 @@ test("import → review → commit: an imported recipe is public, credits its so
 
   // Someone else pasting the same page is sent to it.
   await signIn(otherPage, "/importa");
-  await otherPage.getByLabel("Incolla il link").fill(RECIPE);
+  await otherPage.getByLabel(FIELD).fill(RECIPE);
   await otherPage.getByRole("button", { name: "Importa", exact: true }).click();
   const notice = otherPage.getByRole("alert").filter({ hasText: "C'è già" });
   await expect(notice).toBeVisible();
@@ -91,28 +105,28 @@ test("import → review → commit: an imported recipe is public, credits its so
   await other.close();
 });
 
-test("«Hai tanti link?»: one report row per pasted line, repeats and non-links included", async ({ page }) => {
+test("many links in the same field: each line has its row, repeats and non-links included", async ({ page }) => {
   const page1 = `https://ricette.giallozafferano.it/E2E-Pasta-al-pomodoro-lotto-${Date.now()}.html`;
   await signIn(page, "/importa");
-  await page.getByRole("button", { name: "Hai tanti link?" }).click();
-  await page.getByLabel("Incolla i link, uno per riga").fill([page1, "", "non è un link", page1, "https://www.sito-non-supportato.it/ricetta"].join("\n"));
-  await expect(page.getByText("4 righe")).toBeVisible();
-  await page.getByRole("button", { name: "Importa tutti (4)" }).click();
+  await page.getByLabel(FIELD).fill([page1, "", "non è un link", page1, "https://www.sito-non-supportato.it/ricetta"].join("\n"));
+  await page.getByRole("button", { name: "Importa tutte (4)" }).click();
   await expect(page).toHaveURL(/lotto=/);
   const report = page.getByRole("region", { name: "La tua importazione" });
-  const rows = report.getByRole("listitem");
-  await expect(rows).toHaveCount(4);
+  // What waits for an answer in the list, in the order pasted; what does not, under the count.
+  const rows = toCheck(page).getByRole("listitem");
+  await expect(rows).toHaveCount(3);
   await expect(rows.nth(0).getByRole("link", { name: "Controlla e salva: Pasta al pomodoro E2E" })).toBeVisible({ timeout: 15_000 });
   await expect(rows.nth(1)).toContainText("Questa riga non è un link");
-  await expect(rows.nth(2)).toContainText("Questo link c'è già più su");
-  await expect(rows.nth(3)).toContainText("Non importabile");
+  await expect(rows.nth(2)).toContainText("Questo sito non è ancora importabile");
+  await expect(report.getByRole("listitem")).toHaveCount(1);
+  await expect(report.getByRole("listitem")).toContainText("Questo link c'è già più su", { ignoreCase: true });
   await expect(report).toContainText("4 link: 1 pronta, 1 ripetuta, 1 non è un link, 1 non importabile");
 });
 
 test("microdata: a page with the recipe only in itemprop reads like a JSON-LD one", async ({ page }) => {
   const url = `https://ricette.giallozafferano.it/E2E-Frittata-microdata-${Date.now()}.html`;
   await signIn(page, "/importa");
-  await page.getByLabel("Incolla il link").fill(url);
+  await page.getByLabel(FIELD).fill(url);
   await page.getByRole("button", { name: "Importa", exact: true }).click();
   await page.getByRole("link", { name: "Controlla e salva: Frittata E2E" }).click({ timeout: 15_000 });
   await expect(page.getByRole("heading", { level: 1, name: "Controlla e salva" })).toBeVisible();
@@ -130,12 +144,10 @@ test("only title and image: saved as a bookmark, completed with «Scrivila tu»,
   const url = `https://ricette.giallozafferano.it/E2E-Solo-titolo-${Date.now()}.html`;
   await page.route(IMAGE_HOST, (r) => r.fulfill({ contentType: "image/png", body: PIXEL }));
   await signIn(page, "/importa");
-  await page.getByLabel("Incolla il link").fill(url);
+  await page.getByLabel(FIELD).fill(url);
   await page.getByRole("button", { name: "Importa", exact: true }).click();
-  const report = page.getByRole("region", { name: "La tua importazione" });
-  const row = report.getByRole("listitem").first();
-  await expect(row).toContainText("Solo titolo · Abbiamo trovato solo titolo e foto", { timeout: 15_000 });
-  await expect(report).toContainText("1 link: 1 solo titolo");
+  const row = toCheck(page).getByRole("listitem").first();
+  await expect(row).toContainText("Abbiamo trovato solo titolo e foto", { timeout: 15_000 });
   await row.getByRole("button", { name: "Salva come segnalibro: Gnocchi di zucca E2E" }).click();
   await expect(row.getByLabel("Titolo del segnalibro")).toHaveValue("Gnocchi di zucca E2E");
   await row.getByRole("button", { name: "Salva", exact: true }).click();
@@ -175,10 +187,10 @@ test("only title and image: saved as a bookmark, completed with «Scrivila tu»,
 
 test("a site we do not read: bookmarked with a title written by hand, never opened", async ({ page }) => {
   await signIn(page, "/importa");
-  await page.getByLabel("Incolla il link").fill(`https://www.sito-non-supportato.it/ricetta-${Date.now()}`);
+  await page.getByLabel(FIELD).fill(`https://www.sito-non-supportato.it/ricetta-${Date.now()}`);
   await page.getByRole("button", { name: "Importa", exact: true }).click();
-  const row = page.getByRole("region", { name: "La tua importazione" }).getByRole("listitem").first();
-  await expect(row).toContainText("Non importabile");
+  const row = toCheck(page).getByRole("listitem").first();
+  await expect(row).toContainText("Questo sito non è ancora importabile");
   await row.getByRole("button", { name: /Salva come segnalibro/ }).click();
   await row.getByLabel("Titolo del segnalibro").fill("Torta della vicina E2E");
   await row.getByRole("button", { name: "Salva", exact: true }).click();
@@ -194,13 +206,14 @@ test("a site we do not read: bookmarked with a title written by hand, never open
 test("«Non la voglio»: from the review to the next one, from the list, all together, and always back", async ({ page }) => {
   const links = ["a", "b", "c"].map((x) => `https://ricette.giallozafferano.it/E2E-Pasta-al-pomodoro-scarto-${x}-${Date.now()}.html`);
   await signIn(page, "/importa");
-  await page.getByRole("button", { name: "Hai tanti link?" }).click();
-  await page.getByLabel("Incolla i link, uno per riga").fill(links.join("\n"));
-  await page.getByRole("button", { name: "Importa tutti (3)" }).click();
+  await page.getByLabel(FIELD).fill(links.join("\n"));
+  await page.getByRole("button", { name: "Importa tutte (3)" }).click();
   const report = page.getByRole("region", { name: "La tua importazione" });
   await expect(report).toContainText("3 link: 3 pronte", { timeout: 20_000 });
   const batchUrl = page.url();
-  const rows = report.getByRole("listitem");
+  const rows = toCheck(page).getByRole("listitem");
+  const settled = report.getByRole("listitem");
+  await expect(rows).toHaveCount(3);
 
   // With a change not saved: no question, the next draft opens, and «Annulla» gives the change back.
   await rows.nth(0).getByRole("link", { name: /^Controlla e salva/ }).click();
@@ -217,12 +230,17 @@ test("«Non la voglio»: from the review to the next one, from the list, all tog
   await page.getByRole("button", { name: "Non la voglio" }).click();
   await expect(outcome).toBeFocused();
 
-  // From the list, in place.
+  // Back on the page: put away under the count, and from there in the list again.
   await page.goto(batchUrl);
-  await expect(rows.nth(0)).toContainText("Scartata · puoi rimetterla fino al");
-  await rows.nth(0).getByRole("button", { name: "Rimettila: Pasta che non voglio" }).click();
-  await expect(rows.nth(0)).toContainText("Pronta da controllare");
+  await expect(rows).toHaveCount(2);
+  await expect(settled).toContainText("Scartata · puoi rimetterla fino al");
+  await settled.getByRole("button", { name: "Rimettila: Pasta che non voglio" }).click();
+  await expect(rows).toHaveCount(3);
+  await expect(settled).toHaveCount(0);
+  // From the list, in place.
   await rows.nth(0).getByRole("button", { name: "Non la voglio: Pasta che non voglio" }).click();
+  await expect(rows.nth(0)).toContainText("Scartata · puoi rimetterla fino al");
+  await expect(rows.nth(0).getByRole("button", { name: "Rimettila: Pasta che non voglio" })).toBeVisible();
   await expect(report).toContainText("3 link: 2 pronte, 1 scartata");
 
   // The two left, after a question; «Annulla» brings back those two only.
@@ -237,8 +255,8 @@ test("«Non la voglio»: from the review to the next one, from the list, all tog
 
   // On a small phone, after the last one, «Annulla» is there without scrolling.
   await page.setViewportSize({ width: 375, height: 667 });
-  await rows.nth(2).getByRole("button", { name: /^Rimettila/ }).click();
-  await rows.nth(2).getByRole("link", { name: /^Controlla e salva/ }).click();
+  await settled.last().getByRole("button", { name: /^Rimettila/ }).click();
+  await toCheck(page).getByRole("link", { name: /^Controlla e salva/ }).click();
   await page.getByRole("button", { name: "Non la voglio" }).click();
   await expect(page).toHaveURL(batchUrl);
   const undo = page.getByRole("button", { name: /^Annulla: rimetti / });
@@ -252,8 +270,8 @@ test("«Non la voglio»: from the review to the next one, from the list, all tog
   // Nothing on hold any more, and the same link can be read again.
   await page.goto("/importa");
   await expect(page.getByRole("region", { name: "Da dove si importa" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Da finire" })).toHaveCount(0);
-  await page.getByLabel("Incolla il link").fill(links[0]!);
+  await expect(toCheck(page)).toHaveCount(0);
+  await page.getByLabel(FIELD).fill(links[0]!);
   await page.getByRole("button", { name: "Importa", exact: true }).click();
   await expect(page.getByRole("link", { name: "Controlla e salva: Pasta al pomodoro E2E" })).toBeVisible({ timeout: 15_000 });
 });

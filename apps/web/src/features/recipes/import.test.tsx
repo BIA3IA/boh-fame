@@ -1,6 +1,6 @@
-import type { ImportItem, ImportBatch, ImportedRecipeList, ImportSelectionList, Me, RecipeDraft, RecipeInput, RecipeSummary, SourceRegistry } from "@boh/contracts";
+import type { ImportItem, ImportBatch, ImportedRecipeList, ImportToCheckList, Me, RecipeDraft, RecipeInput, RecipeSummary, SourceRegistry } from "@boh/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -67,7 +67,7 @@ const summary = (n: number, over: Partial<RecipeSummary> = {}): RecipeSummary =>
   dietary: null,
   ...over,
 });
-const imported: ImportedRecipeList = { items: [summary(4), summary(3, { imageUrl: "https://img.example.it/foto.jpg", imageAlt: "Importata 3" }), summary(2)], total: 4 };
+const imported: ImportedRecipeList = { items: [summary(5), summary(4, { imageUrl: "https://img.example.it/foto.jpg", imageAlt: "Importata 4" }), summary(3), summary(2)], total: 5 };
 const item = (over: Partial<ImportBatch["items"][number]>): ImportBatch["items"][number] => ({
   id: crypto.randomUUID(),
   position: 0,
@@ -100,6 +100,16 @@ const batch: ImportBatch = {
     item({ position: 1, url: "https://www.altro-sito.it/x", status: "failed", errorCode: "UNSUPPORTED_SOURCE", message: "Questo sito non è ancora importabile. Puoi salvare il link o inserire una tua ricetta." }),
     item({ position: 2, status: "failed", errorCode: "FETCH_TIMEOUT", message: "Il sito non ha risposto in tempo. Riprova tra poco.", retryable: true }),
   ],
+};
+/** What the server lists in «Da controllare» for these imports: what waits for an answer. */
+const toCheckOf = (...batches: ImportBatch[]): ImportToCheckList => {
+  const items = batches.flatMap((b) =>
+    b.items
+      .filter((i) => (i.status === "ready" && i.draftId) || i.status === "queued" || i.status === "running" || (i.status === "failed" && !i.bookmarkId))
+      .map((i) => ({ ...i, batchId: b.id, batchCreatedAt: b.createdAt, imageUrl: null, author: null, ingredientLines: i.status === "ready" ? 5 : null, ingredientsToConfirm: i.status === "ready" ? 0 : null })),
+  );
+  const count = (...s: ImportItem["status"][]) => items.filter((i) => s.includes(i.status)).length;
+  return { items, total: items.length, ready: count("ready"), pending: count("queued", "running") };
 };
 const draft: RecipeDraft = {
   id: DRAFT,
@@ -158,7 +168,9 @@ const PUBLIC_ID = "66666666-6666-4666-8666-666666666666";
 const duplicate = () =>
   json({ error: { code: "DUPLICATE_RECIPE", message: "C'è già.", fieldErrors: {}, details: { recipeId: PUBLIC_ID, title: "Torta di tutti" }, retryable: false, requestId: "r" } }, 409);
 
-function renderAt(path: string, override?: (url: string, method: string) => Response | undefined) {
+const renderAt = (...args: Parameters<typeof renderPage>) => renderPage(...args).calls;
+
+function renderPage(path: string, override?: (url: string, method: string) => Response | undefined) {
   const calls: Array<{ url: string; method: string; body: unknown }> = [];
   vi.stubGlobal(
     "fetch",
@@ -170,8 +182,12 @@ function renderAt(path: string, override?: (url: string, method: string) => Resp
       // Imports and drafts need an account (docs/decisions.md, «Cosa serve l'account»).
       if (url.endsWith("/me")) return json(ACCOUNT_ME);
       if (url.endsWith("/sources")) return json(sources);
-      if (url.endsWith("/recipe-imports/recipes?limit=3")) return json(imported);
-      if (url.endsWith("/recipe-imports")) return json({ items: [] });
+      if (url.endsWith("/recipe-imports/recipes?limit=4")) return json(imported);
+      // The same import, seen from the list: an override of the first changes both.
+      if (url.includes("/recipe-imports/to-check?")) {
+        const own = override?.(`/api/v1/recipe-imports/${BATCH}`, "GET");
+        return json(toCheckOf(own?.ok ? ((await own.json()) as ImportBatch) : batch));
+      }
       if (url.endsWith(`/recipe-imports/${BATCH}`)) return json(batch);
       if (url.endsWith(`/recipe-drafts/${DRAFT}`)) return json(draft);
       if (url.endsWith(`/recipe-drafts/${VIDEO_DRAFT}`)) return json(videoDraft);
@@ -186,7 +202,7 @@ function renderAt(path: string, override?: (url: string, method: string) => Resp
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return calls;
+  return { calls, router };
 }
 
 afterEach(() => {
@@ -198,100 +214,93 @@ afterEach(() => {
 Element.prototype.scrollIntoView = () => {};
 
 describe("/importa", () => {
-  it("takes one link at a time, lists where links come from, and offers manual entry", async () => {
-    const calls = renderAt("/importa", (url, method) =>
-      url.endsWith("/sessions/guest") ? json(ACCOUNT_ME) : url.endsWith("/recipe-imports") && method === "POST" ? json(batch, 202) : undefined,
-    );
+  const nothing = (url: string) =>
+    url.includes("/recipe-imports/to-check?")
+      ? json({ items: [], total: 0, ready: 0, pending: 0 } satisfies ImportToCheckList)
+      : url.endsWith("/recipe-imports/recipes?limit=4")
+        ? json({ items: [], total: 0 })
+        : undefined;
+  const field = () => screen.findByLabelText<HTMLTextAreaElement>("Il link della ricetta");
+  const starts = (url: string, method: string) => (url.endsWith("/sessions/guest") ? json(ACCOUNT_ME) : url.endsWith("/recipe-imports") && method === "POST" ? json(batch, 202) : undefined);
+  const toCheck = () => screen.findByRole("region", { name: /^Da controllare/ });
+
+  it("the first time shows only the field, where links come from and «Scrivila tu»", async () => {
+    const calls = renderAt("/importa", nothing);
     expect(await screen.findByRole("heading", { level: 1, name: "Boh, importa ricette" })).toBeInTheDocument();
-    // One block per importable source, then the others.
     const where = await screen.findByRole("region", { name: "Da dove si importa" });
-    const rows = within(where).getAllByRole("listitem");
-    expect(within(where).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["GialloZafferano", "TikTok", "Altri siti"]);
-    expect(within(rows[1]!).getByText(/anche quello corto di «Condividi»/)).toBeInTheDocument();
-    // The curated selection is no longer offered here (issue #31).
-    expect(screen.queryByText(/Non sai da dove partire/)).toBeNull();
-    expect(screen.queryByRole("button", { name: /selezione consigliata/ })).toBeNull();
-    expect(calls.some((c) => c.url.endsWith("/recipe-imports/selections"))).toBe(false);
-    expect(screen.getByRole("link", { name: "Nuova ricetta" })).toHaveAttribute("href", "/ricette/nuova");
+    expect(within(where).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["GialloZafferano", "TikTok"]);
     expect(screen.getByRole("heading", { name: "Scrivila tu" })).toBeInTheDocument();
-
-    // A single-line field, not a textarea.
-    const field = screen.getByLabelText("Incolla il link");
-    expect(field.tagName).toBe("INPUT");
-    expect(document.querySelector("textarea")).toBeNull();
-    const importButton = screen.getByRole("button", { name: "Importa" });
-    expect(importButton).toBeDisabled();
-    await userEvent.type(field, "https://ricette.giallozafferano.it/A.html https://ricette.giallozafferano.it/B.html");
-    expect(screen.getByText(/Un link alla volta: lascia solo il primo/)).toBeInTheDocument();
-    expect(field).toHaveAttribute("aria-invalid", "true");
-    expect(importButton).toBeDisabled();
-    // Line breaks dropped by the browser glue the links together: still two.
-    await userEvent.clear(field);
-    await userEvent.type(field, "https://ricette.giallozafferano.it/A.htmlhttps://vm.tiktok.com/B/");
-    expect(screen.getByText(/Un link alla volta: lascia solo il primo/)).toBeInTheDocument();
-    expect(importButton).toBeDisabled();
-    await userEvent.clear(field);
-    await userEvent.type(field, "  https://ricette.giallozafferano.it/A.html {enter}");
-    expect(await screen.findByRole("heading", { name: "La tua importazione" })).toBeInTheDocument();
-    const sent = calls.find((c) => c.url.endsWith("/recipe-imports") && c.method === "POST")!;
-    expect(sent.body).toEqual({ urls: ["https://ricette.giallozafferano.it/A.html"] });
-    expect(field).toHaveValue("");
+    expect(screen.getByRole("link", { name: "Nuova ricetta" })).toHaveAttribute("href", "/ricette/nuova");
+    expect(screen.getByText(/^Importiamo solo dai siti verificati/)).toHaveTextContent(/Le foto restano sul sito originale/);
+    await waitFor(() => expect(calls.filter((c) => /to-check|recipes\?limit=4/.test(c.url))).toHaveLength(2));
+    // No empty boxes.
+    for (const name of [/^Da controllare/, "La tua importazione", "Le ultime che hai importato"]) expect(screen.queryByRole("region", { name })).toBeNull();
   });
 
-  it("opens «Hai tanti link?» under the field and imports up to 20 lines, one result each", async () => {
-    const calls = renderAt("/importa", (url, method) =>
-      url.endsWith("/sessions/guest") ? json(ACCOUNT_ME) : url.endsWith("/recipe-imports") && method === "POST" ? json(batch, 202) : undefined,
-    );
-    const toggle = await screen.findByRole("button", { name: "Hai tanti link?" });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(document.querySelector("textarea")).toBeNull();
-    await userEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const box = screen.getByLabelText("Incolla i link, uno per riga");
-    expect(box.tagName).toBe("TEXTAREA");
-    // Every pasted line counts, repeats and non-links too; blank lines do not.
-    await userEvent.click(box);
+  it("imports one link with Enter, and empties the field", async () => {
+    const calls = renderAt("/importa", starts);
+    const input = await field();
+    await userEvent.type(input, "  https://ricette.giallozafferano.it/A.html {enter}");
+    expect(await toCheck()).toBeInTheDocument();
+    await waitFor(() => expect(input).toHaveValue(""));
+    expect(calls.find((c) => c.url.endsWith("/recipe-imports") && c.method === "POST")!.body).toEqual({ urls: ["https://ricette.giallozafferano.it/A.html"] });
+  });
+
+  it("says what is missing when «Importa» is pressed with the field empty", async () => {
+    const calls = renderAt("/importa");
+    const input = await field();
+    await userEvent.click(screen.getByRole("button", { name: "Importa" }));
+    expect(screen.getByText("Incolla prima il link.")).toBeInTheDocument();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveFocus();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    await userEvent.type(input, "h");
+    expect(screen.queryByText("Incolla prima il link.")).toBeNull();
+  });
+
+  it("takes many links in the same field, one per line, every line sent as pasted", async () => {
+    const calls = renderAt("/importa", starts);
+    const input = await field();
+    await userEvent.click(input);
     await userEvent.paste("https://ricette.giallozafferano.it/A.html\n\nnon è un link\nhttps://ricette.giallozafferano.it/A.html\n");
-    expect(screen.getByText("3 righe")).toBeInTheDocument();
-    // Secondary: the single link keeps the one main action of the page; no «Salva tutte».
-    const submit = screen.getByRole("button", { name: "Importa tutti (3)" });
-    // Never a second «Importa»: the single link keeps that name.
-    expect(screen.getAllByRole("button", { name: "Importa" })).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: /Salva tutte/ })).toBeNull();
-    await userEvent.click(submit);
-    expect(await screen.findByRole("heading", { name: "La tua importazione" })).toBeInTheDocument();
-    const sent = calls.find((c) => c.url.endsWith("/recipe-imports") && c.method === "POST")!;
-    expect(sent.body).toEqual({ urls: ["https://ricette.giallozafferano.it/A.html", "non è un link", "https://ricette.giallozafferano.it/A.html"] });
-    // Closed again, empty, once the import started.
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await userEvent.click(toggle);
-    expect(screen.getByLabelText("Incolla i link, uno per riga")).toHaveValue("");
+    // Blank lines do not count; repeats and lines that are not links do, each with its own answer.
+    expect(input).toHaveValue("https://ricette.giallozafferano.it/A.html\nnon è un link\nhttps://ricette.giallozafferano.it/A.html");
+    expect(input.rows).toBe(3);
+    expect(screen.queryByRole("button", { name: "Importa" })).toBeNull();
+    // With more than one line Enter adds another.
+    await userEvent.type(input, "{enter}");
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Importa tutte (3)" }));
+    const report = await screen.findByRole("heading", { name: "La tua importazione" });
+    // The focus is on how it is going, not lost with the button.
+    await waitFor(() => expect(report).toHaveFocus());
+    expect(calls.find((c) => c.url.endsWith("/recipe-imports") && c.method === "POST")!.body).toEqual({
+      urls: ["https://ricette.giallozafferano.it/A.html", "non è un link", "https://ricette.giallozafferano.it/A.html"],
+    });
+    expect(input).toHaveValue("");
   });
 
-  it("refuses more than 20 lines in «Hai tanti link?», saying how many to take out", async () => {
+  it("puts each pasted link on its own line, without the words around it", async () => {
     renderAt("/importa");
-    await userEvent.click(await screen.findByRole("button", { name: "Hai tanti link?" }));
-    await userEvent.click(screen.getByLabelText("Incolla i link, uno per riga"));
+    const input = await field();
+    await userEvent.click(input);
+    await userEvent.paste("Guarda che buona! https://ricette.giallozafferano.it/A.html");
+    await userEvent.paste("https://vm.tiktok.com/B/ https://ricette.giallozafferano.it/C.html");
+    expect(input).toHaveValue("https://ricette.giallozafferano.it/A.html\nhttps://vm.tiktok.com/B/\nhttps://ricette.giallozafferano.it/C.html");
+    expect(screen.getByRole("button", { name: "Importa tutte (3)" })).toBeEnabled();
+  });
+
+  it("refuses more than 20 lines, saying how many to take out", async () => {
+    renderAt("/importa");
+    const input = await field();
+    await userEvent.click(input);
     await userEvent.paste(Array.from({ length: 22 }, (_, i) => `https://ricette.giallozafferano.it/R${i}.html`).join("\n"));
     expect(screen.getByText("22 righe: al massimo 20 per volta. Togline 2.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Incolla i link, uno per riga")).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByRole("button", { name: "Importa tutti (22)" })).toBeDisabled();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("button", { name: "Importa tutte (22)" })).toBeDisabled();
   });
 
-  it("moves several links pasted in the single field to «Hai tanti link?»", async () => {
-    renderAt("/importa");
-    const field = await screen.findByLabelText("Incolla il link");
-    await userEvent.type(field, "https://ricette.giallozafferano.it/A.htmlhttps://vm.tiktok.com/B/ https://ricette.giallozafferano.it/C.html");
-    await userEvent.click(screen.getByRole("button", { name: "Spostali in «Hai tanti link?»" }));
-    expect(field).toHaveValue("");
-    expect(screen.getByRole("button", { name: "Hai tanti link?" })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByLabelText("Incolla i link, uno per riga")).toHaveValue(
-      "https://ricette.giallozafferano.it/A.html\nhttps://vm.tiktok.com/B/\nhttps://ricette.giallozafferano.it/C.html",
-    );
-    expect(screen.getByRole("button", { name: "Importa tutti (3)" })).toBeEnabled();
-  });
-
-  it("reports one row per pasted line, in order, with the counts on top and an action only where it helps", async () => {
+  it("counts every pasted line in the report, and splits the rows between what is settled and what waits for an answer", async () => {
     const report: ImportBatch = {
       ...batch,
       status: "running",
@@ -313,27 +322,36 @@ describe("/importa", () => {
     expect(within(panel).getByText("9 link").parentElement).toHaveTextContent(
       "9 link: 2 in coda, 1 pronta, 1 già tua, 1 già nel catalogo, 1 ripetuta, 1 non è un link, 1 non importabile, 1 non riuscita",
     );
-    const rows = within(panel).getAllByRole("listitem");
-    expect(rows).toHaveLength(9);
-    expect(rows[0]).toHaveTextContent("Pronta da controllare");
+    expect(within(panel).getByRole("progressbar", { name: "Pagine lette" })).toHaveAttribute("aria-valuetext", "7 di 9");
+    // Nothing left to check: only here.
+    const settled = within(panel).getAllByRole("listitem");
+    expect(settled).toHaveLength(3);
+    expect(settled[0]).toHaveTextContent("Già nel catalogo · qualcuno l'ha importata prima di te");
+    expect(within(settled[0]!).getByRole("link", { name: "Apri la ricetta: Torta di tutti" })).toHaveAttribute("href", `/ricette/${PUBLIC_ID}`);
+    expect(settled[1]).toHaveTextContent("È già tra le tue ricette, uguale");
+    expect(settled[2]).toHaveTextContent("Ripetuta · questo link c'è già più su");
+    expect(within(settled[2]!).queryByRole("button")).toBeNull();
+
+    const list = await screen.findByRole("region", { name: /^Da controllare/ });
+    expect(within(list).getByRole("heading", { level: 2 })).toHaveTextContent("Da controllare 1");
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(6);
+    expect(rows[0]).toHaveTextContent("Ingredienti tutti riconosciuti");
+    expect(within(rows[0]!).getByRole("link", { name: "Controlla e salva: Pasta di prova" })).toHaveAttribute("href", `/importazioni/${DRAFT}`);
     expect(rows[1]).toHaveTextContent("In coda · GialloZafferano ne legge 6 al minuto");
     expect(rows[2]).toHaveTextContent("In coda · Il sito non ha risposto: riproviamo tra poco.");
-    expect(rows[3]).toHaveTextContent("Già nel catalogo · Qualcuno l'ha importata prima di te");
-    expect(within(rows[3]!).getByRole("link", { name: "Apri: Torta di tutti" })).toBeInTheDocument();
-    expect(rows[4]).toHaveTextContent("È già tra le tue ricette, uguale");
-    expect(rows[5]).toHaveTextContent("Ripetuta · Questo link c'è già più su");
-    expect(rows[6]).toHaveTextContent("non è un link");
-    expect(rows[6]).toHaveTextContent("Questa riga non è un link");
-    expect(rows[7]).toHaveTextContent("Non importabile · Questo sito non è ancora importabile.");
+    // A line that is not a link: as it was pasted, no link out, only the way to take it off.
+    expect(rows[3]).toHaveTextContent("non è un link");
+    expect(rows[3]).toHaveTextContent("Questa riga non è un link");
+    expect(within(rows[3]!).queryByRole("link")).toBeNull();
+    expect(within(rows[3]!).getAllByRole("button").map((x) => x.textContent)).toEqual(["Toglila"]);
     // A site we do not read: save the link as a bookmark, or write the recipe (import.md §3.4).
-    expect(within(rows[7]!).getByRole("button", { name: "Salva come segnalibro: altro-sito.it · x" })).toBeInTheDocument();
-    expect(within(rows[7]!).getByRole("link", { name: "Scrivila tu: altro-sito.it · x" })).toHaveAttribute("href", "/ricette/nuova");
-    expect(rows[8]).toHaveTextContent("Non riuscita · Abbiamo trovato la ricetta");
-    // Nothing to do on a repeat or a line that is not a link; no link out for the pasted text.
-    for (const r of [rows[5]!, rows[6]!]) {
-      expect(within(r).queryByRole("link")).toBeNull();
-      expect(within(r).queryByRole("button")).toBeNull();
-    }
+    expect(rows[4]).toHaveTextContent("Questo sito non è ancora importabile.");
+    expect(within(rows[4]!).getByRole("button", { name: "Salva come segnalibro: altro-sito.it/x" })).toBeInTheDocument();
+    expect(within(rows[4]!).getByRole("link", { name: "Scrivila tu: altro-sito.it/x" })).toHaveAttribute("href", "/ricette/nuova");
+    expect(within(rows[4]!).getByRole("button", { name: "Toglila: altro-sito.it/x" })).toBeInTheDocument();
+    expect(rows[5]).toHaveTextContent("Abbiamo trovato la ricetta ma non riusciamo a leggerla.");
+    expect(within(rows[5]!).queryByRole("button", { name: /^Riprova/ })).toBeNull();
     expect(within(panel).getByRole("button", { name: "Ferma quelle in coda" })).toBeInTheDocument();
   });
 
@@ -366,10 +384,10 @@ describe("/importa", () => {
       }
       return undefined;
     });
-    const panel = await screen.findByRole("region", { name: "La tua importazione" });
-    expect(within(panel).getByText("1 link").parentElement).toHaveTextContent("1 link: 1 solo titolo");
-    const row = within(panel).getByRole("listitem");
-    expect(row).toHaveTextContent("Solo titolo · Abbiamo trovato solo titolo e foto");
+    const row = within(await toCheck()).getByRole("listitem");
+    expect(row).toHaveTextContent("Abbiamo trovato solo titolo e foto");
+    // One link: its row says everything, no report over it.
+    expect(screen.queryByRole("region", { name: "La tua importazione" })).toBeNull();
     // Not a recipe to check: no «Controlla», no «Riprova».
     expect(within(row).queryByRole("link", { name: /Controlla/ })).toBeNull();
     expect(within(row).queryByRole("button", { name: /Riprova/ })).toBeNull();
@@ -384,74 +402,44 @@ describe("/importa", () => {
     expect(field).toHaveFocus();
     await user.type(field, " e salvia");
     await user.click(within(row).getByRole("button", { name: "Salva" }));
-    expect(await within(row).findByText("Tra i segnalibri")).toBeInTheDocument();
+    expect(await within(row).findByText(/^Tra i segnalibri/)).toBeInTheDocument();
     expect(calls.find((c) => c.url.endsWith("/recipe-bookmarks") && c.method === "POST")?.body).toEqual({ importItemId: ITEM, title: "Gnocchi di zucca e salvia" });
     // The row now says what happened, with the title as saved; the server's hint is done with.
     expect(row).toHaveTextContent("Gnocchi di zucca e salvia");
-    expect(row).toHaveTextContent("Tra i segnalibri · la trovi in «Da completare», tra le tue ricette");
+    expect(row).toHaveTextContent("Tra i segnalibri: la trovi in «Da completare», tra le tue ricette");
     expect(row).not.toHaveTextContent("puoi salvarla come segnalibro");
     expect(within(row).queryByRole("button", { name: /Salva come segnalibro/ })).toBeNull();
     expect(within(row).getByRole("link", { name: "Scrivila tu: Gnocchi di zucca e salvia" })).toHaveAttribute("href", `/ricette/nuova?segnalibro=${BOOKMARK}`);
   });
 
-  it("shows the last 3 imported recipes as cards, with «Vedi tutte» when there are more", async () => {
+  it("shows the last 4 imported recipes as cards, with «Vedi tutte» when there are more", async () => {
     renderAt("/importa");
     const recent = await screen.findByRole("region", { name: "Le ultime che hai importato" });
     const cards = within(recent).getAllByRole("listitem");
-    expect(cards).toHaveLength(3);
-    expect(within(cards[0]!).getByRole("link", { name: "Importata 4" })).toHaveAttribute("href", "/ricette/88888884-8888-4888-8888-888888888888/importata-4");
-    expect(within(cards[1]!).getByRole("img", { name: "Importata 3" })).toHaveAttribute("src", "https://img.example.it/foto.jpg");
+    expect(cards).toHaveLength(4);
+    expect(within(cards[0]!).getByRole("link", { name: "Importata 5" })).toHaveAttribute("href", "/ricette/88888885-8888-4888-8888-888888888888/importata-5");
+    expect(cards[1]!.querySelector("img")).toHaveAttribute("src", "https://img.example.it/foto.jpg");
     expect(within(recent).getByRole("link", { name: "Vedi tutte" })).toHaveAttribute("href", "/ricette?mie=1");
-    expect(screen.queryByText("Importazioni recenti")).toBeNull();
-  });
-
-  it("links back to imports with drafts to check or pages still being read, and only those", async () => {
-    const summaryOf = (id: string, status: ImportBatch["status"], ready: number, pending = 0) => ({
-      id,
-      status,
-      selection: null,
-      createdAt: new Date().toISOString(),
-      counts: { total: 2, pending, ready, imported: 2 - ready - pending, duplicate: 0, failed: 0, cancelled: 0 },
-    });
-    const TO_CHECK = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-    const RUNNING = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-    const DONE = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
-    renderAt("/importa", (url, method) =>
-      url.endsWith("/recipe-imports") && method === "GET"
-        ? json({ items: [summaryOf(TO_CHECK, "done", 1), summaryOf(RUNNING, "running", 0, 2), summaryOf(DONE, "done", 0)] })
-        : undefined,
-    );
-    const pending = await screen.findByRole("region", { name: "Da finire" });
-    const links = within(pending).getAllByRole("link");
-    expect(links.map((l) => l.getAttribute("href"))).toEqual([`/importa?lotto=${TO_CHECK}`, `/importa?lotto=${RUNNING}`]);
-    expect(links[0]).toHaveTextContent("1 da controllare");
-    expect(links[1]).toHaveTextContent("La sto leggendo…");
   });
 
   it("hides «Vedi tutte» when every import is on the page", async () => {
-    renderAt("/importa", (url) => (url.endsWith("/recipe-imports/recipes?limit=3") ? json({ items: [summary(1)], total: 1 }) : undefined));
+    renderAt("/importa", (url) => (url.endsWith("/recipe-imports/recipes?limit=4") ? json({ items: [summary(1)], total: 1 }) : undefined));
     const recent = await screen.findByRole("region", { name: "Le ultime che hai importato" });
     expect(within(recent).getAllByRole("listitem")).toHaveLength(1);
     expect(within(recent).queryByRole("link", { name: "Vedi tutte" })).toBeNull();
   });
 
-  it("leaves the section out before the first import", async () => {
-    const calls = renderAt("/importa", (url) => (url.endsWith("/recipe-imports/recipes?limit=3") ? json({ items: [], total: 0 }) : undefined));
-    expect(await screen.findByLabelText("Incolla il link")).toBeInTheDocument();
-    await screen.findByRole("region", { name: "Da dove si importa" });
-    expect(calls.some((c) => c.url.endsWith("/recipe-imports/recipes?limit=3"))).toBe(true);
-    expect(screen.queryByRole("region", { name: "Le ultime che hai importato" })).toBeNull();
-  });
-
   it("shows each item's state in plain words, with the right action", async () => {
     renderAt(`/importa?lotto=${BATCH}`);
     expect(await screen.findByRole("heading", { name: "La tua importazione" })).toBeInTheDocument();
-    expect(screen.getByRole("progressbar", { name: "Pagine lette" })).toHaveAttribute("aria-valuenow", "3");
+    // All read: the bar has nothing more to say.
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    await toCheck();
     expect(screen.getByRole("link", { name: "Controlla e salva: Pasta di prova" })).toHaveAttribute("href", `/importazioni/${DRAFT}`);
     expect(screen.getByText(/Questo sito non è ancora importabile/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Riprova: / })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Riprova le non riuscite (1)" })).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: /Scrivila a mano/ })).toHaveLength(1);
+    // One alone has its own «Riprova» in its row.
+    expect(screen.queryByRole("button", { name: /^Riprova le non riuscite/ })).toBeNull();
     expect(document.body.textContent).not.toMatch(/SSRF|UNSUPPORTED_SOURCE|FETCH_TIMEOUT/);
   });
 
@@ -462,20 +450,155 @@ describe("/importa", () => {
       items: [item({ status: "duplicate", errorCode: "DUPLICATE_RECIPE", message: "Qualcuno l'ha importata prima di te: aprila da qui.", title: "Torta di tutti", recipeId: PUBLIC_ID })],
     };
     renderAt(`/importa?lotto=${BATCH}`, (url) => (url.endsWith(`/recipe-imports/${BATCH}`) ? json(inCatalog) : undefined));
-    expect(await screen.findByText("Già nel catalogo")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Apri: Torta di tutti" })).toHaveAttribute("href", `/ricette/${PUBLIC_ID}`);
+    expect(await screen.findByText(/^Già nel catalogo/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Apri la ricetta: Torta di tutti" })).toHaveAttribute("href", `/ricette/${PUBLIC_ID}`);
   });
 
   it("answers a single link already in the catalog with «C'è già: apri la ricetta»", async () => {
     renderAt("/importa", (url, method) =>
       url.endsWith("/sessions/guest") ? json(ACCOUNT_ME) : url.endsWith("/recipe-imports") && method === "POST" ? duplicate() : undefined,
     );
-    const field = await screen.findByLabelText("Incolla il link");
-    await userEvent.type(field, "https://ricette.giallozafferano.it/Torta.html");
+    await userEvent.type(await field(), "https://ricette.giallozafferano.it/Torta.html");
     await userEvent.click(screen.getByRole("button", { name: "Importa" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/C'è già: apri la ricetta «Torta di tutti»/);
     expect(within(alert).getByRole("link", { name: "apri la ricetta" })).toHaveAttribute("href", `/ricette/${PUBLIC_ID}`);
+  });
+});
+
+describe("«Da controllare» (docs/algoritmi/import.md §4.2)", () => {
+  const OLDER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const importOf = (id: string, minutesAgo: number, ...items: ImportItem[]): ImportBatch => {
+    const n = (...s: ImportItem["status"][]) => items.filter((i) => s.includes(i.status)).length;
+    const pending = n("queued", "running");
+    return {
+      ...batch,
+      id,
+      status: pending ? "running" : "done",
+      createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+      counts: { total: items.length, pending, ready: n("ready"), imported: n("imported"), duplicate: n("duplicate"), failed: n("failed"), cancelled: n("cancelled") },
+      items,
+    };
+  };
+  /** A server with several imports: the list, each import, and the three answers on a row. */
+  function server(...batches: ImportBatch[]) {
+    const change = (itemId: string, over: Partial<ImportItem>) => {
+      const at = batches.findIndex((b) => b.items.some((i) => i.id === itemId));
+      const b = batches[at]!;
+      batches[at] = importOf(b.id, 0, ...b.items.map((i) => (i.id === itemId ? { ...i, ...over, updatedAt: new Date(Date.now() + 1000).toISOString() } : i)));
+      batches[at].createdAt = b.createdAt;
+      return batches[at];
+    };
+    const handler = (url: string): Response | undefined => {
+      if (url.includes("/recipe-imports/to-check?")) return json(toCheckOf(...batches));
+      const answer = /recipe-imports\/items\/([0-9a-f-]+)\/(stop|dismiss)$/.exec(url);
+      if (answer) return json(change(answer[1]!, answer[2] === "stop" ? { status: "cancelled" } : { status: "cancelled", errorCode: "DISMISSED", message: null, retryable: false }));
+      const one = batches.find((b) => url.includes(`/recipe-imports/${b.id}`));
+      if (!one) return undefined;
+      return json(url.endsWith("/retry") ? change(one.items.find((i) => i.status === "failed")!.id, { status: "queued", errorCode: null, message: null, retryable: false }) : one);
+    };
+    return { change, handler };
+  }
+  const list = () => screen.findByRole("region", { name: /^Da controllare/ });
+  const timedOut = { status: "failed", errorCode: "FETCH_TIMEOUT", message: "Il sito non ha risposto in tempo. Riprova tra poco.", retryable: true } as const;
+
+  it("shows what waits from every import, with what is missing in each draft", async () => {
+    const drafts = { items: [
+      { ...item({ status: "ready", title: "Lasagne finte", draftId: DRAFT }), imageUrl: "https://img.example.it/l.jpg", ingredientLines: 9, ingredientsToConfirm: 2 },
+      { ...item({ status: "ready", title: "Zuppa finta", draftId: VIDEO_DRAFT, updatesExisting: true }), imageUrl: null, ingredientLines: 0, ingredientsToConfirm: 0 },
+    ].map((i, n) => ({ ...i, batchId: n ? OLDER : BATCH, batchCreatedAt: new Date(Date.now() - n * 60_000).toISOString(), author: null })), total: 2, ready: 2, pending: 0 } satisfies ImportToCheckList;
+    renderAt("/importa", (url) => (url.includes("/to-check?") ? json(drafts) : undefined));
+    const region = await list();
+    expect(within(region).getByRole("heading", { level: 2 })).toHaveTextContent("Da controllare 2");
+    const rows = within(region).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("2 ingredienti da confermare");
+    expect(rows[0]!.querySelector("img")).toHaveAttribute("src", "https://img.example.it/l.jpg");
+    expect(within(rows[0]!).getByRole("link", { name: /l'originale di Lasagne finte/ })).toHaveAttribute("href", "https://ricette.giallozafferano.it/Prova.html");
+    // The source stops serving the photo: the flat tile, never a broken image.
+    fireEvent.error(rows[0]!.querySelector("img")!);
+    expect(rows[0]!.querySelector("img")).toBeNull();
+    expect(rows[1]).toHaveTextContent("Mancano gli ingredienti · aggiorna una ricetta che hai già");
+    // Without an import in the address there is no report.
+    expect(screen.queryByRole("region", { name: "La tua importazione" })).toBeNull();
+  });
+
+  it("follows a page being read and says aloud how it ended", async () => {
+    const reading = item({ url: "https://ricette.giallozafferano.it/Risotto-di-prova.html", status: "running" });
+    const { change, handler } = server(importOf(BATCH, 0, reading));
+    renderAt(`/importa?lotto=${BATCH}`, handler);
+    const row = within(await list()).getByRole("listitem");
+    expect(row).toHaveTextContent("La sto leggendo…");
+    expect(within(row).getByRole("button", { name: "Ferma: Risotto di prova" })).toBeInTheDocument();
+    change(reading.id, { status: "ready", title: "Risotto di prova", draftId: DRAFT, draftVersion: 0 });
+    // Asked again by itself after two seconds.
+    expect(await within(row).findByRole("link", { name: "Controlla e salva: Risotto di prova" }, { timeout: 5000 })).toBeInTheDocument();
+    const said = await screen.findByText("Pronta da controllare: Risotto di prova.");
+    expect(said).toHaveAttribute("role", "status");
+  });
+
+  it("«Ferma» stops one page, which stays saying so", async () => {
+    const reading = item({ url: "https://ricette.giallozafferano.it/Risotto-di-prova.html", status: "queued" });
+    const { handler } = server(importOf(BATCH, 0, reading));
+    const calls = renderAt("/importa", handler);
+    const row = within(await list()).getByRole("listitem");
+    await userEvent.click(within(row).getByRole("button", { name: "Ferma: Risotto di prova" }));
+    await waitFor(() => expect(row).toHaveTextContent("Fermata"));
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith(`/recipe-imports/items/${reading.id}/stop`))).toBe(true);
+    await waitFor(() => expect(row.contains(document.activeElement)).toBe(true));
+    expect(within(row).queryByRole("button")).toBeNull();
+  });
+
+  it("a page that did not work can be tried again", async () => {
+    const failed = item({ url: "https://ricette.giallozafferano.it/Risotto-di-prova.html", ...timedOut });
+    const { handler } = server(importOf(BATCH, 0, failed));
+    const calls = renderAt("/importa", handler);
+    const row = within(await list()).getByRole("listitem");
+    expect(row).toHaveTextContent("Il sito non ha risposto in tempo. Riprova tra poco.");
+    await userEvent.click(within(row).getByRole("button", { name: "Riprova: Risotto di prova" }));
+    expect(await within(row).findByText(/^In coda/)).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith(`/recipe-imports/${BATCH}/retry`))!.body).toEqual({ itemIds: [failed.id] });
+    expect(row.contains(document.activeElement)).toBe(true);
+  });
+
+  it("«Toglila» takes a failure away for good, says so, and the focus goes to the list", async () => {
+    const failed = item({ url: "https://ricette.giallozafferano.it/Risotto-di-prova.html", ...timedOut });
+    const { handler } = server(importOf(BATCH, 0, failed), importOf(OLDER, 5, item({ status: "ready", title: "Pasta di prova", draftId: DRAFT })));
+    const calls = renderAt("/importa", handler);
+    await userEvent.click(within(await list()).getByRole("button", { name: "Toglila: Risotto di prova" }));
+    expect(await screen.findByText("Tolta: Risotto di prova.")).toHaveAttribute("role", "status");
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith(`/recipe-imports/items/${failed.id}/dismiss`))).toBe(true);
+    await waitFor(() => expect(within(screen.getByRole("region", { name: /^Da controllare/ })).getAllByRole("listitem")).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole("heading", { name: /^Da controllare/ })).toHaveFocus());
+    cleanup();
+    // After a reload too: the server does not list it any more.
+    renderAt("/importa", handler);
+    expect(within(await list()).getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByText(/Risotto di prova/)).toBeNull();
+  });
+
+  it("the last row taken away leaves the focus on the link field, not nowhere", async () => {
+    const failed = item({ url: "https://ricette.giallozafferano.it/Risotto-di-prova.html", ...timedOut });
+    const { handler } = server(importOf(BATCH, 0, failed));
+    renderAt("/importa", handler);
+    await userEvent.click(within(await list()).getByRole("button", { name: "Toglila: Risotto di prova" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: /^Da controllare/ })).toBeNull());
+    await waitFor(() => expect(screen.getByLabelText("Il link della ricetta")).toHaveFocus());
+  });
+
+  it("asks for the rows after the first 20 only when wanted", async () => {
+    const all = Array.from({ length: 23 }, (_, n) => item({ position: n, status: "ready", title: `Ricetta ${n + 1}`, draftId: crypto.randomUUID() }));
+    const whole = toCheckOf(importOf(BATCH, 0, ...all));
+    const calls = renderAt("/importa", (url) => {
+      const limit = /to-check\?limit=(\d+)/.exec(url)?.[1];
+      return limit ? json({ ...whole, items: whole.items.slice(0, Number(limit)) }) : undefined;
+    });
+    const region = await list();
+    expect(within(region).getByRole("heading", { level: 2 })).toHaveTextContent("Da controllare 23");
+    expect(within(region).getAllByRole("listitem")).toHaveLength(20);
+    await userEvent.click(within(region).getByRole("button", { name: "Mostra le altre" }));
+    await waitFor(() => expect(within(region).getAllByRole("listitem")).toHaveLength(23));
+    expect(calls.at(-1)!.url).toContain("limit=40");
+    expect(within(region).queryByRole("button", { name: "Mostra le altre" })).toBeNull();
   });
 });
 
@@ -748,12 +871,12 @@ describe("«Non la voglio» (docs/algoritmi/import.md §4.3)", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Boh, importa ricette" })).toBeInTheDocument();
     expect(await screen.findByText("Scartata: «Pasta di prova bis».")).toBeInTheDocument();
     expect(calls.find((c) => c.url.endsWith("/discard"))!.body).toMatchObject({ expectedVersion: 0, recipe: { title: "Pasta di prova bis" } });
-    const row = within(screen.getByRole("region", { name: "La tua importazione" })).getByRole("listitem");
-    expect(row).toHaveTextContent(`Scartata · puoi rimetterla fino al ${UNTIL_LABEL}`);
-    // Put back from the row: «Scartata…» above has nothing more to say.
-    await userEvent.click(within(row).getByRole("button", { name: /^Rimettila/ }));
-    expect(await within(row).findByRole("link", { name: /^Controlla e salva/ })).toBeInTheDocument();
-    expect(screen.queryByText(/^Scartata:/)).toBeNull();
+    // Said once: no report repeating it under the notice.
+    expect(screen.queryByRole("region", { name: "La tua importazione" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /^Annulla/ }));
+    expect(await screen.findByText("Rimessa tra quelle da controllare: «Pasta di prova bis».")).toBeInTheDocument();
+    const list = await screen.findByRole("region", { name: /^Da controllare/ });
+    expect(within(list).getByRole("link", { name: "Controlla e salva: Pasta di prova" })).toBeInTheDocument();
   });
 
   it("with changes not saved it leaves without the question of who leaves; the next page asks again", async () => {
@@ -877,17 +1000,40 @@ describe("«Non la voglio» (docs/algoritmi/import.md §4.3)", () => {
   it("discards a row from the list, where it stays with «Rimettila» and the focus", async () => {
     const { handler } = server();
     const calls = renderAt(`/importa?lotto=${BATCH}`, handler);
-    const panel = await screen.findByRole("region", { name: "La tua importazione" });
-    const row = within(panel).getAllByRole("listitem")[1]!;
+    const list = await screen.findByRole("region", { name: /^Da controllare/ });
+    const row = within(list).getAllByRole("listitem")[1]!;
     await userEvent.click(within(row).getByRole("button", { name: "Non la voglio: Pasta dopo" }));
     expect(await within(row).findByRole("button", { name: "Rimettila: Pasta dopo" })).toBeInTheDocument();
+    expect(row).toHaveTextContent(`Scartata · puoi rimetterla fino al ${UNTIL_LABEL}`);
     expect(calls.find((c) => c.url.endsWith(`/recipe-drafts/${OTHER}/discard`))!.body).toEqual({ expectedVersion: 0 });
     expect(row.contains(document.activeElement)).toBe(true);
     expect(within(row).queryByRole("link", { name: /Controlla/ })).toBeNull();
-    expect(panel).toHaveTextContent("3 link: 2 pronte, 1 scartata");
+    // The server no longer lists it: it stays in its place, and is not counted.
+    await waitFor(() => expect(within(list).getByRole("heading", { level: 2 })).toHaveTextContent("Da controllare 2"));
+    expect(within(list).getAllByRole("listitem")[1]).toBe(row);
+    const report = screen.getByRole("region", { name: "La tua importazione" });
+    expect(report).toHaveTextContent("3 link: 2 pronte, 1 scartata");
+    expect(within(report).queryByRole("listitem")).toBeNull();
     await userEvent.click(within(row).getByRole("button", { name: "Rimettila: Pasta dopo" }));
     expect(await within(row).findByRole("button", { name: "Non la voglio: Pasta dopo" })).toBeInTheDocument();
     expect(calls.find((c) => c.url.endsWith(`/recipe-drafts/${OTHER}/restore`))!.body).toEqual({ expectedVersion: 1 });
+  });
+
+  it("leaves the undo in the address: a reload still offers «Rimettila»", async () => {
+    const { handler } = server([DRAFT]);
+    const { router } = renderPage("/importa", handler);
+    await userEvent.click(await screen.findByRole("button", { name: "Non la voglio: Pasta di prova" }));
+    await screen.findByRole("button", { name: "Rimettila: Pasta di prova" });
+    expect(router.state.location.search).toBe(`?lotto=${BATCH}`);
+    // Quietly: the row says it already.
+    expect(screen.queryByRole("region", { name: "La tua importazione" })).toBeNull();
+    cleanup();
+    renderAt(`/importa?lotto=${BATCH}`, handler);
+    const report = await screen.findByRole("region", { name: "La tua importazione" });
+    await userEvent.click(within(report).getByRole("button", { name: "Rimettila: Pasta di prova" }));
+    expect(await screen.findByRole("link", { name: "Controlla e salva: Pasta di prova" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "La tua importazione" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("heading", { name: /^Da controllare/ })).toHaveFocus());
   });
 
   it("discards all those left after asking, and undoes them together", async () => {
@@ -908,7 +1054,7 @@ describe("«Non la voglio» (docs/algoritmi/import.md §4.3)", () => {
     await userEvent.click(within(panel).getByRole("button", { name: /^Annulla/ }));
     expect(await within(panel).findByText("Rimesse 3 ricette tra quelle da controllare.")).toBeInTheDocument();
     expect(calls.find((c) => c.url.endsWith("/restore"))!.body).toEqual({ drafts: [DRAFT, OTHER, THIRD].map((id) => ({ id, expectedVersion: 1 })) });
-    expect(within(panel).getAllByRole("link", { name: /^Controlla e salva/ })).toHaveLength(3);
+    await waitFor(() => expect(screen.getAllByRole("link", { name: /^Controlla e salva/ })).toHaveLength(3));
   });
 
   it("says so when none could be discarded because all had changed meanwhile", async () => {
@@ -920,7 +1066,7 @@ describe("«Non la voglio» (docs/algoritmi/import.md §4.3)", () => {
     await userEvent.click(within(panel).getByRole("button", { name: "Scarta le 3 da controllare" }));
     expect(await within(panel).findByRole("alert")).toHaveTextContent("Nel frattempo sono cambiate tutte");
     expect(within(panel).queryByText(/^Scartate/)).toBeNull();
-    expect(within(panel).getAllByRole("link", { name: /^Controlla e salva/ })).toHaveLength(3);
+    await waitFor(() => expect(screen.getAllByRole("link", { name: /^Controlla e salva/ })).toHaveLength(3));
   });
 });
 

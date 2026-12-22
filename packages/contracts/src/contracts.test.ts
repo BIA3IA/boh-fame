@@ -3,6 +3,10 @@ import {
   ApiError,
   DecimalString,
   ExpirySuggestionsRequest,
+  ImportedRecipesQuery,
+  ImportLimits,
+  ImportsToCheckQuery,
+  ImportToCheck,
   IngredientLineInput,
   InventoryEventCreate,
   ListPurchasesCreate,
@@ -258,5 +262,47 @@ describe("«Da tenere sempre» and «Da ricomprare» (frigo.md §5.1, §5.5, §8
       updatedAt: ts,
     };
     expect(ShoppingItem.parse(row)).toEqual(row);
+  });
+});
+
+describe("imports to check (docs/algoritmi/import.md §4.2)", () => {
+  it("bounds the list: 20 rows unless asked, never more than 100", () => {
+    expect(ImportsToCheckQuery.parse({})).toEqual({ limit: ImportLimits.toCheckPage });
+    expect(ImportsToCheckQuery.parse({ limit: "100" }).limit).toBe(ImportLimits.toCheckMax);
+    for (const bad of ["0", "101", "1.5", "tutte"]) expect(ImportsToCheckQuery.safeParse({ limit: bad }).success).toBe(false);
+    expect(ImportedRecipesQuery.parse({}).limit).toBe(4);
+  });
+
+  it("keeps unknown what a page not read yet cannot say", () => {
+    const ts = "2026-12-22T10:00:00.000Z";
+    const id = "11111111-1111-4111-8111-111111111111";
+    const row: ImportToCheck = {
+      id,
+      position: 0,
+      url: "https://ricette.example/pasta.html",
+      status: "queued",
+      errorCode: null,
+      message: null,
+      retryable: false,
+      sourceName: "Ricette finte",
+      sourceRatePerMinute: 6,
+      title: null,
+      draftId: null,
+      draftVersion: null,
+      restorableUntil: null,
+      recipeId: null,
+      updatesExisting: false,
+      bookmarkId: null,
+      bookmarkTitle: null,
+      updatedAt: ts,
+      batchId: id,
+      batchCreatedAt: ts,
+      imageUrl: null,
+      author: null,
+      ingredientLines: null,
+      ingredientsToConfirm: null,
+    };
+    expect(ImportToCheck.parse(row)).toEqual(row);
+    expect(ImportToCheck.safeParse({ ...row, ingredientsToConfirm: undefined }).success).toBe(false);
   });
 });
