@@ -637,7 +637,7 @@ verrebbe rifiutato (spec §21.5).
 ### 9.3 I pasti passati non segnati
 
 Un pasto dei 7 giorni passati, ricetta, non cucinato e non segnato come saltato, compare in cima al
-calendario: «Lunedì: carbonara. L'hai cucinata?» con «Sì» (apre «Ho cucinato») e «No» (il pasto
+calendario: «Lunedì: carbonara. L'hai cucinato?» con «Sì» (apre «Ho cucinato») e «No» (il pasto
 diventa **saltato**). È la riga che `spesa.md` §4.4 chiede al calendario. Un pasto saltato non prenota
 dispensa, non conta come appena cucinato e non chiede più; «Non era saltato» lo riapre. Dopo 7 giorni
 la domanda sparisce: il pasto resta com'è, né cucinato né saltato.
@@ -747,7 +747,7 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
   dicembre») con «Settimana prima» e «Settimana dopo» (icone Lucide con l'etichetta per i lettori di
   schermo), e sotto una fila di sette giorni da toccare per saltare (raggio `--radius-inner`), con
   oggi segnato in melanzana.
-- **Gli avvisi**, uno sotto l'altro, solo se ci sono: «Lunedì: carbonara. L'hai cucinata?»; «3
+- **Gli avvisi**, uno sotto l'altro, solo se ci sono: «Lunedì: carbonara. L'hai cucinato?»; «3
   commenti nuovi questa settimana».
 - **I giorni**, uno sotto l'altro. Ogni giorno è un titolo («Lunedì 21») con le righe dei posti. Una
   riga: il posto in maiuscoletto piccolo («CENA»), il titolo della ricetta, «2 persone», e i segni che
@@ -870,9 +870,10 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0024`).
    condivisa tiene le sue righe invece di rispondere 404 (`decisions.md`, «Calendario, passo 2»).
    Poi spesa §11 passo 2 (prenotazioni) parte da qui. Test:
    S1 e S2 di spesa §9.1 partendo dal calendario, e ogni riga della tabella del §8.3.
-7. **«Ho cucinato» dal calendario.** Migrazione `meals.cooked_at`, `cooked_by_principal_id`,
+7. **«Ho cucinato» dal calendario.** **Fatto** (migrazione `meal-cooked`, `decisions.md`, «Calendario,
+   passo 7»). Migrazione `meals.cooked_at`, `cooked_by_principal_id`,
    `cooked_recipe_version_id`, `cook_count`, `skipped_at`, `calendars.pantry_id`,
-   `cooking_records.meal_id`. L'evento `meal:<id>:<n>`, la dispensa del calendario (e la sua pulizia
+   `calendars.notice`, `cooking_records.meal_id`. L'evento `meal:<id>:<n>`, la dispensa del calendario (e la sua pulizia
    quando si esce da una casa), «Segna come non cucinato», «L'hai cucinato?». Test: due «Ho cucinato»
    sullo stesso pasto da due persone e da due schede (la dispensa scala una volta); cucinato, non
    cucinato, cucinato di nuovo (due eventi, nessun 409).
@@ -1080,7 +1081,7 @@ tiene il suo.
 | cooked_at, skipped_at | timestamptz null | passo 7; mai tutti e due. Per gli avanzi, `cooked_at` vuol dire «Mangiati» |
 | cooked_by_principal_id | uuid null | → `principals` SET NULL (passo 7) |
 | cooked_recipe_version_id | uuid null | → `recipe_versions` SET NULL (passo 7): la versione cucinata, che resta anche se lo storico di chi ha cucinato sparisce |
-| cook_count | integer | default 0 (passo 7): +1 a ogni «Ho cucinato» che scala; dà l'identità dell'evento di dispensa (A.4) |
+| cook_count | integer | default 0 (passo 7): +1 a ogni «Ho cucinato», anche senza scalare; dà l'identità dell'evento di dispensa (A.4) |
 | deleted_at, deleted_by_principal_id | null | eliminazione con «Annulla»: ripristino per 10 minuti, la pulizia cancella dopo 24 h |
 | version | integer | per le modifiche del pasto (§10) |
 | created_at, updated_at | timestamptz | |

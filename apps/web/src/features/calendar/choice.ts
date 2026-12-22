@@ -207,3 +207,9 @@ export function leftUndecidedLine(m: { date: string; slot: MealSlot }, more: num
   const line = `${day.charAt(0).toUpperCase()}${day.slice(1)} ${SLOT_LABEL[m.slot].toLowerCase()} è ${FEMININE.has(m.slot) ? "rimasta" : "rimasto"} da decidere`;
   return more === 0 ? line : `${line}, e ${more === 1 ? "un altro pasto" : `altri ${more} pasti`}`;
 }
+
+/** «Lunedì: carbonara. L'hai cucinato?» (calendario.md §9.3). */
+export function confirmLine(m: { date: string; title: string }): string {
+  const day = weekdayOf(m.date);
+  return `${day.charAt(0).toUpperCase()}${day.slice(1)}: ${m.title}. L'hai cucinato?`;
+}

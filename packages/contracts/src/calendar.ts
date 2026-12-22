@@ -84,6 +84,10 @@ export const CALENDAR_LIMITS = {
   closeMorningOfHour: 10,
   /** «Giovedì cena è rimasta da decidere» stays on top this many days after the meal (§5.6, §9.3). */
   leftUndecidedDays: 7,
+  /** «Ho cucinato», «Segna come non cucinato» and «L'hai cucinato?»: from this many days ago… (calendario.md §9.1, §9.3) */
+  cookDaysBack: 7,
+  /** …to this many days ahead: who cooks the evening before. */
+  cookDaysAhead: 1,
 } as const;
 
 /** A real day (no 2026-02-30), "YYYY-MM-DD". */
@@ -111,6 +115,14 @@ export const CalendarSummary = z.object({
   id: Id,
   owner: z.discriminatedUnion("kind", [z.object({ kind: z.literal("me") }), z.object({ kind: z.literal("house"), houseId: Id, houseName: z.string() })]),
   settings: CalendarSettings,
+  /**
+   * The pantry «Ho cucinato» takes from (calendario.md §9.2): the chosen one, or the only one there
+   * is (`chosen: false`); null when there is none or there are several to pick from. `houseName`:
+   * null for one's own. Missing from an older server, like `pantryNotice`.
+   */
+  pantry: z.object({ id: Id, name: z.string(), houseId: Id.nullable(), houseName: z.string().nullable(), chosen: z.boolean() }).nullable().optional(),
+  /** `left_house`: the pantry it used was of a house one left; none is used until another is chosen. */
+  pantryNotice: z.enum(["left_house"]).nullable().optional(),
   version: z.int(),
 });
 export type CalendarSummary = z.infer<typeof CalendarSummary>;
@@ -118,7 +130,7 @@ export type CalendarSummary = z.infer<typeof CalendarSummary>;
 export const CalendarList = z.object({ items: z.array(CalendarSummary) });
 export type CalendarList = z.infer<typeof CalendarList>;
 
-/** PATCH /calendars/:id: pinned places and/or weekday max minutes. */
+/** PATCH /calendars/:id: pinned places, weekday max minutes and/or the pantry (null: back to the only one there is). */
 export const CalendarPatch = z
   .object({
     expectedVersion: z.int().nonnegative(),
@@ -128,8 +140,9 @@ export const CalendarPatch = z
       .transform((v) => [...new Set(v)])
       .optional(),
     weekdayMaxMinutes: z.int().min(5).max(600).nullable().optional(),
+    pantryId: Id.nullable().optional(),
   })
-  .refine((v) => v.pinnedSlots !== undefined || v.weekdayMaxMinutes !== undefined, "Niente da cambiare");
+  .refine((v) => v.pinnedSlots !== undefined || v.weekdayMaxMinutes !== undefined || v.pantryId !== undefined, "Niente da cambiare");
 export type CalendarPatch = z.input<typeof CalendarPatch>;
 
 /** When the vote on a house meal closes by itself (calendario-proposte.md §5.5); `manual`: never. */
@@ -498,6 +511,13 @@ export const Meal = z.object({
    * open turns when it finds a new one (§6.3). null: never. Missing from an older server.
    */
   wheel: z.object({ draws: z.int().positive(), last: MealWheelDraw }).nullable().optional(),
+  /**
+   * «Cucinato da Giulia» (calendario.md §9.1): when and, in a house, by whom; null while not cooked.
+   * `inMyHistory`: the reader has this cooking in their own Storico. Missing from an older server.
+   */
+  cooked: z.object({ at: Timestamp, by: MemberRef.nullable(), inMyHistory: z.boolean() }).nullable().optional(),
+  /** «No» to «L'hai cucinato?» (§9.3): «saltato». Missing from an older server. */
+  skipped: z.boolean().optional(),
   /** House meals shown in «Mie» are read-only there: they change in the house calendar (§3.1). */
   readOnly: z.boolean(),
   /** The house of a house meal, in its calendar and in «Mie»; null for a personal meal. */
@@ -541,6 +561,11 @@ export const CalendarDays = z.object({
   unreadComments: z.object({ total: z.int().nonnegative(), written: z.int().nonnegative(), first: z.object({ mealId: Id, date: IsoDate }).nullable() }).nullable(),
   /** This calendar's meals of the last 7 days still to be decided, in any week, the latest first (calendario-proposte.md §5.6). */
   leftUndecided: z.array(z.object({ mealId: Id, date: IsoDate, slot: MealSlot })),
+  /**
+   * «Lunedì: carbonara. L'hai cucinato?» (calendario.md §9.3): this calendar's recipe meals of the
+   * last 7 days neither cooked nor skipped, in any week, the latest first. Missing from an older server.
+   */
+  toConfirm: z.array(z.object({ mealId: Id, date: IsoDate, slot: MealSlot, title: z.string() })).optional(),
   /**
    * The meals of a house to be decided from today on, in any week (§9.5): how many, how many wait for
    * the reader's vote, and the first of those, or the first of all when none does. null in the

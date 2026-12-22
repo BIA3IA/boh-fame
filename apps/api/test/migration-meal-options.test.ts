@@ -80,7 +80,13 @@ describe("migration «meal-options»", () => {
   it("keeps every row of before: the meals only gain a round of zero and no decision", async () => {
     for (const t of TABLES) {
       const after = await db.unsafe(`select * from ${t} order by id`);
-      const added = t === "meals" ? { vote_round: 0, decided_at: null, decided_by_principal_id: null, decided_how: null, decided_version: null } : {};
+      // Every pending migration ran: the empty columns of «meal-cooked» are there too.
+      const added =
+        t === "meals"
+          ? { vote_round: 0, decided_at: null, decided_by_principal_id: null, decided_how: null, decided_version: null, cooked_at: null, cooked_by_principal_id: null, cooked_recipe_version_id: null, cook_count: 0, skipped_at: null }
+          : t === "calendars"
+            ? { pantry_id: null, notice: null }
+            : {};
       expect([t, after.map((r) => ({ ...r }))]).toEqual([t, before[t]!.map((r) => ({ ...r, ...added }))]);
     }
     expect(await db`select * from meal_options`).toHaveLength(0);

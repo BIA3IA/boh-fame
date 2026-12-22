@@ -4,6 +4,7 @@ import { zonedDate } from "@boh/domain";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Config } from "../config.ts";
+import { PANTRY_LEFT_HOUSE } from "../calendar/pantry.ts";
 import { syncHouseTable } from "../calendar/table.ts";
 import { AppError } from "../http/errors.ts";
 import { validInvite } from "../sharing/invites.ts";
@@ -17,8 +18,6 @@ export const settingsOf = (house: { settings: unknown }): HouseSettings => House
 
 export const canInvite = (a: HouseAccess) => a.role === "admin" || settingsOf(a.house).membersCanInvite;
 
-/** Every list a person's own lists computed with a pantry of this house loses it (§6.2). */
-export const PANTRY_LEFT_HOUSE = "pantry_left_house";
 /** A list brought into a house lost a pantry that is not of that house (§7.4). */
 export const PANTRY_NOT_IN_HOUSE = "pantry_not_in_house";
 
@@ -194,13 +193,35 @@ async function detachHousePantries(tx: Tx, houseId: string, principalId: string 
 }
 
 /**
+ * The same for the personal calendars that took from a pantry of this house (calendario.md §9.2):
+ * they say «Scegli una dispensa» until another is chosen. The caller holds them already.
+ */
+async function detachCalendarPantries(tx: Tx, houseId: string, principalId: string | null) {
+  await tx
+    .update(s.calendars)
+    .set({ pantryId: null, notice: PANTRY_LEFT_HOUSE, version: sql`${s.calendars.version} + 1`, updatedAt: sql`now()` })
+    .where(
+      and(
+        isNotNull(s.calendars.ownerPrincipalId),
+        principalId ? eq(s.calendars.ownerPrincipalId, principalId) : undefined,
+        inArray(s.calendars.pantryId, tx.select({ id: s.pantries.id }).from(s.pantries).where(eq(s.pantries.houseId, houseId))),
+      ),
+    );
+}
+
+/**
  * The house with its calendar, pantries, lists and members. The caller holds the house's row; the
  * rest is taken here before anything changes, in the one order (A.4): left to the cascade, the
  * lists would come before the pantry that somebody putting the shopping away already holds.
  */
 export async function deleteHouse(tx: Tx, houseId: string) {
   const ofHouse = sql`house_id = ${houseId}::uuid`;
-  await holdInOrder(tx, { calendars: ofHouse, pantries: ofHouse, shopping_lists: sql`${ofHouse} or pantry_id in (select id from pantries where ${ofHouse})` });
+  await holdInOrder(tx, {
+    calendars: sql`${ofHouse} or pantry_id in (select id from pantries where ${ofHouse})`,
+    pantries: ofHouse,
+    shopping_lists: sql`${ofHouse} or pantry_id in (select id from pantries where ${ofHouse})`,
+  });
+  await detachCalendarPantries(tx, houseId, null);
   await detachHousePantries(tx, houseId, null);
   await tx.delete(s.houses).where(eq(s.houses.id, houseId));
 }
@@ -221,7 +242,11 @@ export async function endMembership(tx: Tx, houseId: string, member: HouseMember
   await tx.delete(s.houseRecipeShares).where(eq(s.houseRecipeShares.sharedByMemberId, member.id));
   // From the day after, they are no longer at the table: the open meals that follow it recount (calendario.md §6).
   const today = zonedDate(now);
+  // The house's calendar and their own, together and by id: the second one may lose its pantry (A.4).
+  const mine = member.principalId ? sql` or owner_principal_id = ${member.principalId}::uuid` : sql``;
+  await holdInOrder(tx, { calendars: sql`house_id = ${houseId}::uuid${mine}` });
   await syncHouseTable(tx, houseId, today);
+  if (member.principalId) await detachCalendarPantries(tx, houseId, member.principalId);
   // Lists after the calendar (A.4).
   await detachHousePantries(tx, houseId, member.principalId);
   // Their «Non ci sono» after that day means nothing any more, and coming back is joining anew:

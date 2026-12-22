@@ -1,4 +1,4 @@
-import type { CookingProgress, CookingTimer, QuoteRecipeInput, RecipeDetail } from "@boh/contracts";
+import type { CookingProgress, CookingTimer, RecipeDetail } from "@boh/contracts";
 import { D, formatClock, scaleFactor, stepTimers } from "@boh/domain";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Pause, Play, RotateCcw, Timer } from "lucide-react";
@@ -15,6 +15,7 @@ import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import { type IngredientChoices, IngredientList } from "../recipes/IngredientList.tsx";
 import f from "../forms.module.css";
 import { CookedPanel } from "./CookedPanel.tsx";
+import { inputFor } from "./input.ts";
 import { useBeep, useWakeLock } from "./device.ts";
 import { StepClock } from "./StepClock.tsx";
 import { pauseTimer, resumeTimer, startTimer, timerState, useNow } from "./timers.ts";
@@ -73,19 +74,6 @@ function useProgress(versionId: string, stepCount: number) {
   }, [progress, hasSession, versionId]);
 
   return [progress, setProgress] as const;
-}
-
-function inputFor(r: RecipeDetail, target: string): QuoteRecipeInput {
-  const groups = new Set(r.ingredients.map((l) => l.alternativeGroup).filter(Boolean) as string[]);
-  const alternatives = [...groups].map((g) => r.ingredients.find((l) => l.alternativeGroup === g)!.id);
-  const scaled = r.capabilities.canScale && r.yield.kind !== "unknown" && target !== (r.yield.value ?? "1");
-  return {
-    recipeVersionId: r.shownVersion.id,
-    targetYield: scaled ? { kind: r.yield.kind as "servings" | "pieces" | "weight", value: target } : null,
-    selectedAlternativeIds: alternatives,
-    selectedOptionalIngredientIds: [],
-    quantityOverrides: [],
-  };
 }
 
 /**

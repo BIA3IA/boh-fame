@@ -47,6 +47,8 @@ export interface StoredRecipe extends ListedRecipe<z.output<typeof QuoteRecipeIn
   recipeVersionId: string | null;
   /** Where its meal is now, or was when it was deleted; null without a meal, or once it is deleted for good. */
   place: { date: string; slot: MealSlot } | null;
+  /** «Ho cucinato» on its meal: it needs no more shopping, like one of a day gone by. */
+  cooked: boolean;
 }
 
 export interface StoredRecipes {
@@ -64,14 +66,14 @@ export async function storedRecipes(db: Db, list: ListRow, calendar: CalendarRow
 export async function storedRecipes(db: Db, list: ListRow, calendar: CalendarRow | null, listed: ReadonlySet<string>): Promise<StoredRecipes | null>;
 export async function storedRecipes(db: Db, list: ListRow, calendar: CalendarRow | null, listed?: ReadonlySet<string>): Promise<StoredRecipes | null> {
   const found = await db
-    .select({ sel: s.listRecipeSelections, yieldKind: s.recipeVersions.yieldKind, yieldValue: s.recipeVersions.yieldValue, date: s.meals.date, slot: s.meals.slot })
+    .select({ sel: s.listRecipeSelections, yieldKind: s.recipeVersions.yieldKind, yieldValue: s.recipeVersions.yieldValue, date: s.meals.date, slot: s.meals.slot, cookedAt: s.meals.cookedAt })
     .from(s.listRecipeSelections)
     // A meal just deleted still has its row, and «Annulla»: the recipe still says which one it was for.
     .leftJoin(s.meals, eq(s.meals.id, s.listRecipeSelections.mealId))
     .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.listRecipeSelections.recipeVersionId))
     .where(eq(s.listRecipeSelections.listId, list.id))
     .orderBy(asc(s.listRecipeSelections.position));
-  const rows = found.map(({ sel, yieldKind, yieldValue, date, slot }): StoredRecipe => {
+  const rows = found.map(({ sel, yieldKind, yieldValue, date, slot, cookedAt }): StoredRecipe => {
     const meal = calendar ? mealTagOf(sel) : null;
     return {
       title: sel.title,
@@ -82,6 +84,7 @@ export async function storedRecipes(db: Db, list: ListRow, calendar: CalendarRow
       meal,
       lost: calendar !== null && meal === null && !sel.byHand,
       place: meal && date && slot ? { date, slot } : null,
+      cooked: meal !== null && cookedAt !== null,
     };
   });
   if (!calendar || !rows.some((r) => r.lost)) return { rows, unclear: new Set() };
@@ -94,7 +97,7 @@ export async function storedRecipes(db: Db, list: ListRow, calendar: CalendarRow
   return {
     rows: again.rows.map((r) => {
       const m = r.meal?.id && !r.place ? meals.get(r.meal.id) : undefined;
-      return m ? { ...r, place: { date: m.date, slot: m.slot } } : r;
+      return m ? { ...r, place: { date: m.date, slot: m.slot }, cooked: m.cooked } : r;
     }),
     unclear: again.unclear,
   };
@@ -132,6 +135,8 @@ export async function loadShoppingMeals(db: Db, calendar: CalendarOwner, where: 
     version: m.version,
     recipe: recipeId && versionId && title !== null && yieldKind ? { id: recipeId, versionId, title, yield: { kind: yieldKind, value: dec(yieldValue) } } : null,
     unavailable: recipeId && versionId ? null : m.recipeId === null || !calendar.houseId ? "gone" : "not_shared",
+    cooked: m.cookedAt !== null,
+    skipped: m.skippedAt !== null,
   }));
 }
 

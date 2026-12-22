@@ -61,8 +61,8 @@ export interface ListBefore {
 
 /**
  * Run the engine on the recipes that still exist and are still to cook, and put the others back in
- * their places: the meals of days gone by stay as history, as the list had them, and need nothing
- * from the pantry (docs/decisions.md, «Calendario, passo 6»). What was bought and never went in it
+ * their places: the meals of days gone by, and those already cooked, stay as history, as the list
+ * had them, and need nothing from the pantry (docs/decisions.md, «Calendario, passo 6»). What was bought and never went in it
  * is compared with the meals gone by too, since they ate it: `withPast` (docs/algoritmi/spesa.md §8.1).
  */
 export async function proposeRecipes(
@@ -77,7 +77,7 @@ export async function proposeRecipes(
 ): Promise<Proposal> {
   const allowedVersionIds = new Set(stored.flatMap((r) => (r.recipeVersionId ? [r.recipeVersionId] : [])));
   const today = zonedDate(now);
-  const eaten = new Map(stored.flatMap((r) => (r.meal?.id && r.recipeVersionId && r.place && isPast(r.place.date, today) ? [[r.meal.id, r] as const] : [])));
+  const eaten = new Map(stored.flatMap((r) => (r.meal?.id && r.recipeVersionId && r.place && (r.cooked || isPast(r.place.date, today)) ? [[r.meal.id, r] as const] : [])));
   const pastOf = (r: PlannedRecipe) => (r.meal?.id ? eaten.get(r.meal.id) : undefined);
   const live = recipes.filter((r) => !r.gone && !pastOf(r));
   const { proposal } = await computeProposal(db, config, principalId, { ...context, recipes: live.map((r) => r.input), allowedVersionIds }, now);
@@ -97,7 +97,8 @@ export async function proposeRecipes(
   const state = { ...(await calendarNow(db, calendar, list, mine, today)), unclear };
   const meals = new Map(state.meals.map((m) => [m.id, m]));
   const past = [
-    ...recipes.flatMap((r) => pastOf(r) ?? []).map((r) => ({ date: r.place!.date, input: asPlanned(eatenBy(r, meals.get(r.meal!.id!))).input })),
+    // A skipped one ate nothing: what was bought for it is still there.
+    ...recipes.flatMap((r) => pastOf(r) ?? []).filter((r) => !meals.get(r.meal!.id!)?.skipped).map((r) => ({ date: r.place!.date, input: asPlanned(eatenBy(r, meals.get(r.meal!.id!))).input })),
     ...missedMeals(stored, { days: list.planDays, excludedMealIds: list.excludedMealIds }, state).map((m) => ({ date: m.date, input: asPlanned(fromMeal(m)).input })),
   ];
   const withPast: Record<string, Need> = {};

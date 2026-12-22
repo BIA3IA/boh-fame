@@ -280,6 +280,84 @@ describe("one order for the locks (condivisione.md A.4)", () => {
 });
 
 /**
+ * «Ho cucinato» on a meal of the calendar (calendario.md §9) takes the calendar, then the pantry,
+ * then the recipe; whoever takes away the house, the person or the pantry waits or finds it done.
+ */
+describe("«Ho cucinato» on a meal while something else goes", () => {
+  /** Monday's dinner, tomorrow: the pasta, with 1 kg of spaghetti in the pantry of the house. */
+  async function dinner() {
+    const h = await home();
+    const meal = await put(h.bianca, h.cal.id, MON, "lunch", h.pasta);
+    const proposed = await h.giulia.req("POST", "/ingredients/proposals", { name: "Spaghetti di casa", baseDimension: "mass" });
+    expect(proposed.status, JSON.stringify(proposed.json)).toBeLessThan(300);
+    const ingredientId = proposed.json.id as string;
+    expect((await h.giulia.req("POST", `/pantries/${h.pantry.id}/lots`, { ingredientId, quantityState: "known", quantity: { value: "1000", unit: "g" } })).status).toBe(201);
+    const cook = (c: Client, adjusted = true) =>
+      c.req("POST", "/cooking-records", { operationId: crypto.randomUUID(), recipeVersionId: h.pasta.shownVersion.id, mealId: meal.id, servings: 2, feedback: null, note: null, consumption: { pantryId: h.pantry.id, adjustments: adjusted ? [{ ingredientId, quantity: { value: "200", unit: "g" } }] : [] } });
+    const grams = async () => (await ctx.db.execute<{ n: number }>(sql`select quantity::float as n from pantry_lots where pantry_id = ${h.pantry.id}`)).map((l) => l.n);
+    return { ...h, meal, cook, grams };
+  }
+  type Dinner = Awaited<ReturnType<typeof dinner>>;
+  const calendar = (h: Dinner): Row => ({ table: "calendars", id: h.cal.id });
+  const pantry = (h: Dinner): Row => ({ table: "pantries", id: h.pantry.id });
+  const cookedIn = async (h: Dinner) => (await mealOf(h.bianca, h.cal.id, h.meal.id)).cooked;
+
+  it.each([true, false])("waits for the calendar, then for the pantry, with the recipe still free (lines: %s)", async (adjusted) => {
+    const h = await dinner();
+    const other = await dinner();
+    expect((await whileItWaits(calendar(other), () => other.cook(other.giulia, adjusted), async (tx) => expect(await taken(tx, pantry(other))).toBe(false))).status).toBe(201);
+    const res = await whileItWaits(pantry(h), () => h.cook(h.giulia, adjusted), async (tx) => {
+      expect([await taken(tx, calendar(h)), await taken(tx, { table: "recipes", id: h.pasta.id })]).toEqual([true, false]);
+    });
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    expect(await h.grams()).toEqual([adjusted ? 800 : 1000]);
+  });
+
+  it("ended for a deadlock it runs again, and the pantry drops once", async () => {
+    const h = await dinner();
+    const res = await crossing(calendar(h), pantry(h), () => h.cook(h.giulia));
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    expect(await h.grams()).toEqual([800]);
+  });
+
+  it("removed from the house while waiting: 404, and nothing is written", async () => {
+    const h = await dinner();
+    const res = await whileItWaits(calendar(h), () => h.cook(h.giulia), (tx) => tx.execute(sql`update house_members set state = 'removed', removed_at = now() where principal_id = ${h.giuliaId}`));
+    expect(res.status, JSON.stringify(res.json)).toBe(404);
+    expect([await h.grams(), await cookedIn(h), (await h.giulia.req("GET", "/cooking-records")).json.items]).toEqual([[1000], null, []]);
+  });
+
+  it.each<[string, (h: Dinner) => Promise<Answer>]>([
+    ["the house", (h) => h.bianca.req("DELETE", `/houses/${h.house.id}`)],
+    ["the pantry the calendar uses", async (h) => h.bianca.req("DELETE", `/pantries/${h.pantry.id}`)],
+  ])("%s waits for the calendar before taking the pantry", async (_what, go) => {
+    const h = await dinner();
+    const { version } = await calendarOf(h.bianca, "house");
+    expect((await h.bianca.req("PATCH", `/calendars/${h.cal.id}`, { expectedVersion: version, pantryId: h.pantry.id })).status).toBe(200);
+    const res = await whileItWaits(calendar(h), () => go(h), async (tx) => expect(await taken(tx, pantry(h))).toBe(false));
+    expect(res.status, JSON.stringify(res.json)).toBe(204);
+  });
+
+  it.each<[string, (h: Dinner) => Promise<Answer>, number]>([
+    ["the house", (h) => h.bianca.req("DELETE", `/houses/${h.house.id}`), 204],
+    ["who leaves", (h) => h.giulia.req("POST", `/houses/${h.house.id}/leave`, {}), 200],
+    ["the account of who cooks", (h) => eraseMe(h.giulia), 204],
+    ["the account of who wrote the recipe", (h) => eraseMe(h.bianca), 204],
+    ["the pantry", (h) => h.bianca.req("DELETE", `/pantries/${h.pantry.id}`), 204],
+    ["the recipe", (h) => h.bianca.req("DELETE", `/recipes/${h.pasta.id}`), 204],
+  ])("%s goes in the same moment: both end, neither with an error of the server", async (_what, go, status) => {
+    for (const cookFirst of [true, false]) {
+      const h = await dinner();
+      const writes = cookFirst ? [h.cook(h.giulia), go(h)] : [go(h), h.cook(h.giulia)];
+      const answers = await Promise.all(writes);
+      const [cooked, gone] = cookFirst ? answers : [answers[1]!, answers[0]!];
+      expect(gone!.status, JSON.stringify(gone!.json)).toBe(status);
+      expect([201, 401, 404, 422], JSON.stringify(cooked!.json)).toContain(cooked!.status);
+    }
+  });
+});
+
+/**
  * Deleting a recipe takes it and then the meals, options and lists that have it. Who puts it there
  * waits for it with none of those rows in hand, and then finds a recipe that is gone.
  */

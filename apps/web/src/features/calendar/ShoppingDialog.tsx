@@ -79,7 +79,9 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
   const count = (p?.mealCount ?? 0) + chosen.length;
   const numbered = valid && needsNumbers(daysFrom(from, to));
 
-  const pantry = pantryForList(places, houseId);
+  // The calendar's own (calendario.md §9.2), else the one in use; none while it waits for another to be chosen.
+  const own = calendar.pantry;
+  const pantry = own ? (places.pantries.find((p) => p.id === own.id) ?? own) : calendar.pantryNotice ? null : pantryForList(places, houseId);
   const outlook = useQuery({ ...pantryOutlookQuery(pantry?.id ?? ""), enabled: Boolean(pantry) && !target });
   // Only what the checkbox names goes in: nothing while it loads, or for an open list (frigo.md §8.2).
   const restock = pantry && !target ? (outlook.data?.restock ?? []).filter((r) => !r.inList) : [];

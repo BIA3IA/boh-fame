@@ -1,0 +1,80 @@
+import type { CalendarSummary } from "@boh/contracts";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useId } from "react";
+import { ButtonLink } from "../../components/ui/Button.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
+import { Select, type SelectOption } from "../../components/ui/Select.tsx";
+import { api, ApiError } from "../../lib/api.ts";
+import f from "../forms.module.css";
+import { houseLabel, useAllPantries } from "../houses/data.ts";
+import { calendarKeys } from "./data.ts";
+import { noticeOf, type PanelNotice } from "./notice.ts";
+import styles from "./calendar.module.css";
+
+/**
+ * The pantries a calendar may use (docs/algoritmi/calendario.md §9.2), each with whose it is: a house
+ * calendar takes the house's, one's own takes also those of one's houses.
+ */
+export function useCalendarPantries(calendar: CalendarSummary): { ready: boolean; label: string; options: SelectOption[] } {
+  const all = useAllPantries();
+  const { owner } = calendar;
+  if (owner.kind === "house") {
+    return {
+      ready: all.ready,
+      label: `Dispensa di ${houseLabel(owner.houseName)}`,
+      options: all.items.filter((p) => p.houseId === owner.houseId).map((p) => ({ value: p.id, label: p.name })),
+    };
+  }
+  // Next to a house's, one's own says so, unless its name does already.
+  const mine = (name: string) => (all.houses.length === 0 || /\bmi[ao]\b/i.test(name) ? name : `${name} (la mia)`);
+  return { ready: all.ready, label: "Dispensa", options: all.items.map((p) => ({ value: p.id, label: p.houseId ? p.label : mine(p.name) })) };
+}
+
+function useChoosePantry(calendar: CalendarSummary, onNotice: (n: PanelNotice | null) => void) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (pantryId: string | null) => api<CalendarSummary>(`/calendars/${calendar.id}`, { method: "PATCH", body: { expectedVersion: calendar.version, pantryId } }),
+    onSuccess: (now) => onNotice({ tone: "success", text: now.pantry ? `Da ora il calendario usa la dispensa «${now.pantry.name}».` : "Il calendario non usa nessuna dispensa." }),
+    onError: (err) =>
+      onNotice(err instanceof ApiError && err.code === "VERSION_CONFLICT" ? { tone: "error", text: "Il calendario è appena cambiato: lo abbiamo ricaricato, controlla e riprova." } : noticeOf(err)),
+    onSettled: () => qc.invalidateQueries({ queryKey: calendarKeys.all }),
+  });
+}
+
+/** The pantry the calendar used was of a house one left: nothing is taken from any until one says from which (§9.2). */
+export function PantryNotice({ calendar, onNotice }: { calendar: CalendarSummary; onNotice: (n: PanelNotice | null) => void }) {
+  const { ready, label, options } = useCalendarPantries(calendar);
+  const choose = useChoosePantry(calendar, onNotice);
+  const id = useId();
+  if (!calendar.pantryNotice || !ready) return null;
+  return (
+    <div className={styles.pantryNotice} role="group" aria-labelledby={id}>
+      <p id={id}>
+        {options.length > 0 ? "Scegli una dispensa: quella che usavi era di una casa in cui non sei più." : "La dispensa che usavi era di una casa in cui non sei più. Per scalare quello che cucini te ne serve una tua."}
+      </p>
+      {options.length > 0 ? (
+        <Select label={label} labelHidden value="" onChange={(v) => v && choose.mutate(v)} options={options} disabled={choose.isPending} className={styles.pantrySelect} />
+      ) : (
+        <ButtonLink variant="secondary" to="/dispense" className="fill-narrow">
+          Vai alla Dispensa
+        </ButtonLink>
+      )}
+    </div>
+  );
+}
+
+/** Which pantry the calendar uses, when there is more than one to choose from: a closed row after the days. */
+export function PantryRow({ calendar, onNotice }: { calendar: CalendarSummary; onNotice: (n: PanelNotice | null) => void }) {
+  const { ready, label, options } = useCalendarPantries(calendar);
+  const choose = useChoosePantry(calendar, onNotice);
+  // `pantry` is missing from a server of before.
+  if (!ready || calendar.pantryNotice || calendar.pantry === undefined || options.length < 2) return null;
+  const value = calendar.pantry?.id ?? "";
+  return (
+    <Disclosure title={label} hint={options.find((o) => o.value === value)?.label ?? "Nessuna"} className={styles.pantryRow}>
+      <Select label="Quale usa il calendario" value={value} onChange={(v) => v && v !== value && choose.mutate(v)} options={options} disabled={choose.isPending} className={styles.pantrySelect}>
+        <p className={f.hint}>Per «Ho cucinato», le ricette proposte e «Fai la spesa».</p>
+      </Select>
+    </Disclosure>
+  );
+}

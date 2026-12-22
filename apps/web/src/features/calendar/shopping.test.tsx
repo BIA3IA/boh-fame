@@ -197,6 +197,26 @@ describe("«Fai la spesa»", { timeout: 20_000 }, () => {
     ]);
   });
 
+  it("counts on the calendar's pantry, and on none while the one it used is of a house one left", async () => {
+    const user = userEvent.setup();
+    const pantry = { id: OTHER, name: "Cantina", houseId: null, houseName: null, chosen: true };
+    for (const own of [{ pantry, pantryNotice: null }, { pantry: null, pantryNotice: "left_house" as const }]) {
+      const { bodies, unmount } = render("/calendario", {
+        "GET /pantries": () => json({ items: [{ id: M2, name: "Cucina" }, { id: OTHER, name: "Cantina" }] }),
+        "GET /calendars": () => json({ items: [{ id: CAL, owner: { kind: "me" }, settings: { pinnedSlots: [], weekdayMaxMinutes: null }, version: 0, ...own }] }),
+        [PREVIEW]: () => json(summary),
+        [CREATE]: () => json(list(), 201),
+        [`GET /shopping-lists/${LIST}`]: () => json(list()),
+      });
+      await user.click(await screen.findByRole("button", { name: "Fai la spesa" }, LAZY));
+      const create = within(await screen.findByRole("dialog", { name: "Fai la spesa" })).getByRole("button", { name: "Crea la lista" });
+      await waitFor(() => expect(create).toBeEnabled());
+      await user.click(create);
+      await waitFor(() => expect(bodies("POST", `/calendars/${CAL}/shopping-list`)).toMatchObject([{ pantryId: own.pantry?.id ?? null }]));
+      unmount();
+    }
+  });
+
   it("adds to an open list with its version, says what went wrong without closing, and looks again before the next try", async () => {
     const user = userEvent.setup();
     let version = 4;

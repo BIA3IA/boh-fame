@@ -185,10 +185,11 @@ export function MealActions({
   }
 
   // Two to a row, even on a phone; an odd one out, and the alternative, take the whole row.
+  // What was cooked stays what and when it was (calendario.md §4.4).
+  const cooked = !!meal.cooked;
   const pairs = [
-    ...(meal.kind === "recipe" ? [opener("recipe", "Cambia ricetta")] : []),
-    opener("move", "Sposta", "quiet", "Sposta in un altro giorno"),
-    swap,
+    ...(meal.kind === "recipe" && !cooked ? [opener("recipe", "Cambia ricetta")] : []),
+    ...(cooked ? [] : [opener("move", "Sposta", "quiet", "Sposta in un altro giorno"), swap]),
     opener("copy", "Copia", "quiet", "Copia in un altro giorno"),
   ];
   return (

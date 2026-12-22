@@ -8,7 +8,7 @@ import {
 } from "@boh/contracts";
 import { D } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Chip } from "../../components/ui/Controls.tsx";
@@ -87,74 +87,16 @@ function GuestFinish({ active }: { active: boolean }) {
 
 /**
  * «Com'è andata?» (spec §16.1 «Hai cucinato?», renamed by the owner): a private record,
- * and only if asked an explicit pantry update. Finishing the steps never consumes anything (AC-46); the
- * operation id makes a retry record and subtract once (AC-34).
+ * and only if asked an explicit pantry update. Finishing the steps never consumes anything (AC-46).
  */
 function AccountCookedPanel({ recipeVersionId, title, input, servings, active, onSaved }: Props) {
-  const qc = useQueryClient();
   const places = useResolvedPlaces();
-  const scope = `cook:${recipeVersionId}`;
-  const [feedback, setFeedback] = useState<CookFeedback | null>(null);
-  const [note, setNote] = useState("");
   const [usePantry, setUsePantry] = useState(false);
-  const [rows, setRows] = useState<Record<string, Row>>({});
-  const ids = { note: useId() };
+  const [saved, setSaved] = useState<CookingRecordResult | null>(null);
+  const headingRef = useHeadingFocus(active, saved !== null);
 
-  const preview = useQuery({
-    queryKey: ["cook-preview", recipeVersionId, places.pantryId, JSON.stringify(input)],
-    queryFn: ({ signal }) => api<ConsumptionPreview>("/cooking-records/preview", { method: "POST", body: { recipe: input, pantryId: places.pantryId }, signal }),
-    enabled: usePantry && places.pantryId !== null,
-    staleTime: Infinity,
-  });
-  useEffect(() => {
-    if (!preview.data) return;
-    setRows(
-      Object.fromEntries(
-        preview.data.items.map((i) => [i.ingredientId, { use: i.fromPantry !== null, amount: i.fromPantry ? decimalIt(i.fromPantry.value) : "" }]),
-      ),
-    );
-  }, [preview.data]);
-
-  const items = preview.data?.items ?? [];
-  const invalid = usePantry && items.some((i) => rows[i.ingredientId]?.use && parseAmount(rows[i.ingredientId]!.amount) === null);
-
-  const save = useMutation({
-    mutationFn: async () => {
-      await ensureGuestSession();
-      const adjustments =
-        usePantry && preview.data
-          ? items
-              .filter((i) => rows[i.ingredientId]?.use)
-              .map((i) => {
-                const unit = (i.fromPantry ?? i.required)?.unit ?? "g";
-                return { ingredientId: i.ingredientId, quantity: { value: parseAmount(rows[i.ingredientId]!.amount)!, unit } };
-              })
-          : [];
-      const body: CookingRecordCreate = {
-        operationId: operationId(scope),
-        recipeVersionId,
-        servings,
-        feedback,
-        note: note.trim() || null,
-        consumption: usePantry && preview.data && adjustments.length > 0 ? { pantryId: preview.data.pantryId, adjustments } : null,
-      };
-      return api<CookingRecordResult>("/cooking-records", { method: "POST", body });
-    },
-    onSuccess: (res) => {
-      finishOperation(scope);
-      onSaved?.();
-      void qc.invalidateQueries({ queryKey: queryKeys.cookingRecords });
-      // What you cooked and how it went change the home's personal picks.
-      void qc.invalidateQueries({ queryKey: queryKeys.today });
-      void qc.invalidateQueries({ queryKey: queryKeys.pantries });
-      if (res.pantry) qc.setQueryData(queryKeys.pantry(res.pantry.id), res.pantry);
-      void qc.invalidateQueries({ queryKey: queryKeys.search });
-    },
-  });
-  const headingRef = useHeadingFocus(active, save.isSuccess);
-
-  if (save.isSuccess) {
-    const r = save.data.record;
+  if (saved) {
+    const r = saved.record;
     return (
       <section className={styles.cooked} aria-labelledby="cooked-done">
         <h2 id="cooked-done" ref={headingRef} tabIndex={-1} className={styles.cookedTitle}>
@@ -194,7 +136,153 @@ function AccountCookedPanel({ recipeVersionId, title, input, servings, active, o
       <p id="cooked-lead" className={styles.cookedLead}>
         <Phrase text="I mean, dicci tu." /> Lo segniamo nello storico, solo per te{servings ? `: ${servings} ${servings === 1 ? "persona" : "persone"}` : ""}.
       </p>
+      <CookedForm
+        recipeVersionId={recipeVersionId}
+        input={input}
+        servings={servings}
+        scope={`cook:${recipeVersionId}`}
+        pantryId={usePantry ? places.pantryId : null}
+        pantryField={
+          places.pantryId ? (
+            <label className={styles.check}>
+              <input type="checkbox" checked={usePantry} onChange={(e) => setUsePantry(e.target.checked)} />
+              <span>Togli gli ingredienti usati dalla dispensa «{places.pantryName}»</span>
+            </label>
+          ) : places.ready ? (
+            <p className={f.hint}>Nessuna dispensa attiva: lo storico si salva lo stesso.</p>
+          ) : null
+        }
+        hint="La dispensa cambia solo se l'hai chiesto qui sopra."
+        onSaved={(res) => {
+          setSaved(res);
+          onSaved?.();
+        }}
+      />
+    </section>
+  );
+}
 
+/**
+ * How it went, what to take from the pantry and «Salva»: the end of cook mode and «Ho cucinato» on a
+ * calendar meal (docs/algoritmi/calendario.md §9.1) are this same form. The operation id makes a
+ * retry record and subtract once (AC-34).
+ */
+export function CookedForm({
+  recipeVersionId,
+  input,
+  servings,
+  scope,
+  mealId,
+  pantryId,
+  pantryField,
+  saveLabel = "Salva",
+  hint,
+  inRow = false,
+  onDraft,
+  onSaved,
+}: {
+  recipeVersionId: string;
+  input: QuoteRecipeInput;
+  servings: number | null;
+  /** Of the operation id: one per thing being cooked. */
+  scope: string;
+  /** The calendar meal it marks as cooked. */
+  mealId?: string;
+  /** Where to take the ingredients from; null: nowhere. */
+  pantryId: string | null;
+  /** How `pantryId` is chosen. */
+  pantryField: ReactNode;
+  saveLabel?: string;
+  hint?: string;
+  /** Inside a row of a meal: the button is one of the row's, not the page's. */
+  inRow?: boolean;
+  /** Whether there is something written and not saved. */
+  onDraft?: (unsaved: boolean) => void;
+  /** While what it gives back runs, the form still says «Salvo…». */
+  onSaved: (res: CookingRecordResult) => unknown;
+}) {
+  const qc = useQueryClient();
+  const [feedback, setFeedback] = useState<CookFeedback | null>(null);
+  const [note, setNote] = useState("");
+  const [rows, setRows] = useState<Record<string, Row>>({});
+  const ids = { note: useId() };
+
+  const preview = useQuery({
+    queryKey: [...queryKeys.cookPreview, recipeVersionId, pantryId, JSON.stringify(input), mealId ?? null],
+    queryFn: ({ signal }) => api<ConsumptionPreview>("/cooking-records/preview", { method: "POST", body: { recipe: input, pantryId, ...(mealId ? { mealId } : {}) }, signal }),
+    enabled: pantryId !== null,
+    // Not under the amounts one is writing, but every time the form opens: meanwhile the pantry may
+    // have been put right by hand.
+    staleTime: Infinity,
+    refetchOnMount: "always",
+  });
+  const usePantry = pantryId !== null;
+  // Also while old amounts are read again: what they propose may no longer be there.
+  const checking = preview.isPending || preview.isFetching;
+  const draft = feedback !== null || note.trim() !== "";
+  useEffect(() => {
+    onDraft?.(draft);
+    return () => onDraft?.(false);
+  }, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Ticked off and on again, the amounts written stay; another pantry has its own.
+  const rowsOf = useRef<ConsumptionPreview | null>(null);
+  useEffect(() => {
+    if (!preview.data || rowsOf.current === preview.data) return;
+    rowsOf.current = preview.data;
+    setRows(
+      Object.fromEntries(
+        preview.data.items.map((i) => [i.ingredientId, { use: i.fromPantry !== null, amount: i.fromPantry ? decimalIt(i.fromPantry.value) : "" }]),
+      ),
+    );
+  }, [preview.data]);
+
+  const items = (usePantry && preview.data?.items) || [];
+  const invalid = usePantry && items.some((i) => rows[i.ingredientId]?.use && parseAmount(rows[i.ingredientId]!.amount) === null);
+
+  const save = useMutation({
+    mutationFn: async () => {
+      await ensureGuestSession();
+      const adjustments =
+        usePantry && preview.data
+          ? items
+              .filter((i) => rows[i.ingredientId]?.use)
+              .map((i) => {
+                const unit = (i.fromPantry ?? i.required)?.unit ?? "g";
+                return { ingredientId: i.ingredientId, quantity: { value: parseAmount(rows[i.ingredientId]!.amount)!, unit } };
+              })
+          : [];
+      const body: CookingRecordCreate = {
+        operationId: operationId(scope),
+        recipeVersionId,
+        servings,
+        feedback,
+        note: note.trim() || null,
+        consumption: usePantry && preview.data && adjustments.length > 0 ? { pantryId: preview.data.pantryId, adjustments } : null,
+        ...(mealId ? { mealId } : {}),
+      };
+      return api<CookingRecordResult>("/cooking-records", { method: "POST", body });
+    },
+    onSuccess: async (res) => {
+      finishOperation(scope);
+      void qc.invalidateQueries({ queryKey: queryKeys.cookingRecords });
+      // What you cooked and how it went change the home's personal picks.
+      void qc.invalidateQueries({ queryKey: queryKeys.today });
+      void qc.invalidateQueries({ queryKey: queryKeys.pantries });
+      if (res.pantry) qc.setQueryData(queryKeys.pantry(res.pantry.id), res.pantry);
+      void qc.invalidateQueries({ queryKey: queryKeys.search });
+      // What is left to take is another amount now, for every form.
+      void qc.invalidateQueries({ queryKey: queryKeys.cookPreview });
+      await onSaved(res);
+    },
+    onError: (err) => {
+      // On a meal the server knows the cooking by itself: a new id cannot take twice, while the old
+      // one, of a cooking taken back since, would be refused for ever.
+      if (mealId && err instanceof ApiError && err.code === "IDEMPOTENCY_CONFLICT") finishOperation(scope);
+    },
+  });
+
+  return (
+    <div className={styles.cookedForm}>
       <fieldset className={styles.fieldset}>
         <legend className="visually-hidden">La rifaresti?</legend>
         <div className={styles.chips}>
@@ -213,22 +301,20 @@ function AccountCookedPanel({ recipeVersionId, title, input, servings, active, o
         <textarea id={ids.note} className={`${f.input} ${styles.textarea}`} value={note} maxLength={2000} rows={2} onChange={(e) => setNote(e.target.value)} placeholder="es. meno sale la prossima volta" />
       </div>
 
-      {places.pantryId ? (
-        <label className={styles.check}>
-          <input type="checkbox" checked={usePantry} onChange={(e) => setUsePantry(e.target.checked)} />
-          <span>Togli gli ingredienti usati dalla dispensa «{places.pantryName}»</span>
-        </label>
-      ) : places.ready ? (
-        <p className={f.hint}>Nessuna dispensa attiva: lo storico si salva lo stesso.</p>
-      ) : null}
+      {pantryField}
 
       {usePantry ? (
-        preview.isPending ? (
+        checking ? (
           <p role="status">Controllo la dispensa…</p>
         ) : preview.isError ? (
-          <p className={f.error} role="alert">
-            {(preview.error as Error).message}
-          </p>
+          <div>
+            <p className={f.error} role="alert">
+              {(preview.error as Error).message}
+            </p>
+            <Button variant="secondary" className="fill-narrow" onClick={() => void preview.refetch()}>
+              Ricontrolla la dispensa
+            </Button>
+          </div>
         ) : items.length === 0 ? (
           <p className={f.hint}>Nessun ingrediente di questa ricetta è nella dispensa.</p>
         ) : (
@@ -274,10 +360,16 @@ function AccountCookedPanel({ recipeVersionId, title, input, servings, active, o
       ) : null}
 
       <div className={styles.cookedSave}>
-        <Button size="large" onClick={() => save.mutate()} disabled={save.isPending || invalid || (usePantry && preview.isPending)}>
-          {save.isPending ? "Salvo…" : "Salva"}
+        <Button
+          size={inRow ? "normal" : "large"}
+          variant={inRow ? "secondary" : "primary"}
+          className={inRow ? "fill-narrow" : undefined}
+          onClick={() => save.mutate()}
+          disabled={save.isPending || invalid || (usePantry && (checking || preview.isError))}
+        >
+          {save.isPending ? "Salvo…" : saveLabel}
         </Button>
-        <p className={f.hint}>La dispensa cambia solo se l'hai chiesto qui sopra.</p>
+        {hint ? <p className={f.hint}>{hint}</p> : null}
       </div>
       {invalid ? <p className={f.error}>Scrivi una quantità valida per le righe selezionate, oppure deselezionale.</p> : null}
       {save.isError ? (
@@ -286,6 +378,6 @@ function AccountCookedPanel({ recipeVersionId, title, input, servings, active, o
           {save.error instanceof ApiError && save.error.code === "NETWORK" ? " Riprova: non lo registriamo due volte." : ""}
         </p>
       ) : null}
-    </section>
+    </div>
   );
 }

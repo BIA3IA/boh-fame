@@ -12,7 +12,8 @@ import {
   type Quantity,
 } from "@boh/contracts";
 import { loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { zonedDate } from "@boh/domain";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
@@ -21,6 +22,9 @@ import { evaluateRecipes, recipeVisible } from "../pricing/quote-service.ts";
 import { accountIdOf, requireAccount, requireSession } from "../security/session.ts";
 import { pantryVisible } from "../houses/access.ts";
 import { holdRecipes, inTransaction } from "../transaction.ts";
+import { assertCookable, cookName, markCooked, mealOperationId, recordOfCooking, takenBack } from "../calendar/cooked.ts";
+import { requireCalendarPantry } from "../calendar/pantry.ts";
+import { calendarVisible, loadMeal, lockMeal, requireCalendar } from "./calendars.ts";
 import { applyInventoryEvent, loadPantryDetail } from "./pantries.ts";
 import { baseColumns, loadExtras, toSummary, type BaseRow } from "./recipes.ts";
 
@@ -59,6 +63,18 @@ async function toRecords(db: Db, principalId: string, rows: RecordRow[]): Promis
     const extras = await loadExtras(db as Database, recipeRows, principalId);
     for (const r of recipeRows) cards.set(r.id, toSummary(r, extras, principalId));
   }
+  // «Dal calendario di Casa Milano»: only while the reader still sees that calendar.
+  const mealIds = rows.map((r) => r.mealId).filter((x): x is string => x !== null);
+  const calendars = new Map<string, { houseName: string | null }>();
+  if (mealIds.length) {
+    const from = await db
+      .select({ mealId: s.meals.id, houseName: s.houses.name })
+      .from(s.meals)
+      .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
+      .leftJoin(s.houses, eq(s.houses.id, s.calendars.houseId))
+      .where(and(inArray(s.meals.id, mealIds), calendarVisible(principalId)));
+    for (const m of from) calendars.set(m.mealId, { houseName: m.houseName });
+  }
   return rows.map((r) => {
     const c = r.consumption as StoredConsumption | null;
     return {
@@ -72,9 +88,25 @@ async function toRecords(db: Db, principalId: string, rows: RecordRow[]): Promis
       feedback: r.feedback,
       note: r.note,
       consumption: c ? { pantryId: r.pantryId, pantryName: c.pantryName, adjustments: c.adjustments, notSubtracted: c.notSubtracted } : null,
+      calendar: r.mealId ? (calendars.get(r.mealId) ?? null) : null,
       version: r.version,
     };
   });
+}
+
+/** «Giulia l'ha già segnato»: also when the answer of the first try got lost and this is its replay. */
+async function cookedBefore(db: Db, principalId: string, outcome: { row: RecordRow; replayed: boolean; meal: { meal: typeof s.meals.$inferSelect; calendar: typeof s.calendars.$inferSelect } | null }): Promise<CookingRecordResult["alreadyCooked"]> {
+  let on = outcome.meal;
+  if (!on && outcome.replayed && outcome.row.mealId) {
+    const [found] = await db
+      .select({ meal: s.meals, calendar: s.calendars })
+      .from(s.meals)
+      .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
+      .where(and(eq(s.meals.id, outcome.row.mealId), calendarVisible(principalId)));
+    if (found?.meal.cookedAt && found.meal.cookedByPrincipalId !== principalId) on = found;
+  }
+  if (!on) return null;
+  return { byMe: on.meal.cookedByPrincipalId === principalId, name: await cookName(db, on.calendar, on.meal.cookedByPrincipalId) };
 }
 
 export const cookingRoutes = new Hono<AppEnv>()
@@ -116,6 +148,11 @@ export const cookingRoutes = new Hono<AppEnv>()
     const session = requireAccount(c);
     const body = await jsonBody(c, ConsumptionPreviewRequest);
     const { db, config } = c.get("deps");
+    if (body.mealId) {
+      const [meal] = await db.select({ calendarId: s.meals.calendarId }).from(s.meals).where(and(eq(s.meals.id, body.mealId), isNull(s.meals.deletedAt)));
+      if (!meal) throw notFound();
+      await requireCalendarPantry(db, session.principalId, await requireCalendar(db, session.principalId, meal.calendarId), body.pantryId);
+    }
     const ev = await evaluateRecipes(
       db,
       config,
@@ -142,14 +179,17 @@ export const cookingRoutes = new Hono<AppEnv>()
   /**
    * "Ho cucinato" (spec §16.1): record and explicit consumption in one
    * transaction, keyed by the operation id, so a retry changes nothing (AC-34, AC-46).
+   * On a calendar meal (calendario.md §9.1) the pantry event takes the meal's identity instead:
+   * two people, or two tabs, make it drop once, and whoever comes second gets their history line.
    */
   .post("/cooking-records", async (c) => {
     const session = requireAccount(c);
     const body = await jsonBody(c, CookingRecordCreate);
     const { db } = c.get("deps");
     const payloadHash = createHash("sha256")
-      .update(JSON.stringify({ v: body.recipeVersionId, s: body.servings, f: body.feedback, n: body.note, c: body.consumption }))
+      .update(JSON.stringify({ v: body.recipeVersionId, s: body.servings, f: body.feedback, n: body.note, c: body.consumption, ...(body.mealId ? { m: body.mealId } : {}) }))
       .digest("hex");
+    let now = nowOf(c);
     const outcome = await inTransaction(db, async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`cook:${session.principalId}:${body.operationId}`}))`);
       const [existing] = await tx
@@ -157,13 +197,42 @@ export const cookingRoutes = new Hono<AppEnv>()
         .from(s.cookingRecords)
         .where(and(eq(s.cookingRecords.ownerPrincipalId, session.principalId), eq(s.cookingRecords.operationId, body.operationId)));
       if (existing) {
+        // Of a cooking taken back since: answering it again would say «Cucinato» of a meal that is not.
+        if (existing.mealId && (await takenBack(tx, existing.mealId, existing.cookedAt))) {
+          throw new AppError(409, "IDEMPOTENCY_CONFLICT", "Intanto questo pasto è cambiato: la conferma di prima non vale più. Controlla e riprova.");
+        }
         if (existing.payloadHash !== payloadHash) throw new AppError(409, "IDEMPOTENCY_CONFLICT", "Questa conferma è già stata registrata con dati diversi.");
-        return { row: existing, replayed: true };
+        return { row: existing, replayed: true, meal: null };
       }
-      const version = await visibleVersion(tx, session.principalId, body.recipeVersionId);
+      // The calendar first (condivisione.md A.4): every write on its meals waits here.
+      const on = body.mealId ? await lockMeal(tx, session.principalId, body.mealId) : null;
+      // Read once it is one's turn, and never before the cooking it adds to: a line older than
+      // `meals.cooked_at` would not count as of this cooking (`recordOfCooking`).
+      now = new Date(Math.max(nowOf(c).getTime(), on?.meal.cookedAt?.getTime() ?? 0));
+      if (on) {
+        await assertCookable(tx, session.principalId, on.meal, on.calendar, zonedDate(now));
+        const mine = await recordOfCooking(tx, session.principalId, on.meal);
+        if (mine) return { row: mine, replayed: true, meal: on };
+      }
+      let versionId = body.recipeVersionId;
+      let version = await visibleVersion(tx, session.principalId, versionId);
+      if (on && version.recipeId !== on.meal.recipeId) {
+        throw new AppError(409, "VERSION_CONFLICT", "La ricetta di questo pasto è appena cambiata. Ricarica e riprova.", {
+          currentVersion: on.meal.version,
+          retryable: true,
+          details: { meal: await loadMeal(tx, session.principalId, on.meal.id, now) },
+        });
+      }
+      const already = on !== null && on.meal.cookedAt !== null;
+      // Who comes second ate what was cooked, also if the recipe was edited since.
+      if (already && on.meal.cookedRecipeVersionId) {
+        versionId = on.meal.cookedRecipeVersionId;
+        version = await visibleVersion(tx, session.principalId, versionId);
+      }
       let consumption: StoredConsumption | null = null;
       let eventId: string | null = null;
-      if (body.consumption) {
+      if (body.consumption && !already) {
+        if (on) await requireCalendarPantry(tx, session.principalId, on.calendar, body.consumption.pantryId);
         const { pantryId, adjustments } = body.consumption;
         // Names as the cook sees them: a merged ingredient by its target's name, someone else's
         // private one as missing (alimenti.md §3.4, §3.6).
@@ -176,7 +245,7 @@ export const cookingRoutes = new Hono<AppEnv>()
         const visible = tx.select({ name: s.pantries.name }).from(s.pantries).where(and(eq(s.pantries.id, pantryId), pantryVisible(session.principalId)));
         let pantry: { name: string } | undefined;
         if (adjustments.length) {
-          const applied = await applyInventoryEvent(tx, session.principalId, pantryId, { operationId: `cook:${body.operationId}`, type: "consumption", adjustments }, nowOf(c));
+          const applied = await applyInventoryEvent(tx, session.principalId, pantryId, { operationId: on ? mealOperationId(on.meal) : `cook:${body.operationId}`, type: "consumption", adjustments }, now);
           eventId = applied.eventId;
           notSubtracted = applied.notSubtracted;
           [pantry] = await visible;
@@ -187,6 +256,7 @@ export const cookingRoutes = new Hono<AppEnv>()
         consumption = { pantryId, pantryName: pantry.name, adjustments: adjustments.map((a) => ({ ...a, name: nameOf.get(a.ingredientId)! })), notSubtracted };
       }
       if (!(await holdRecipes(tx, [version.recipeId])).has(version.recipeId)) throw notFound();
+      if (on && !already) await markCooked(tx, session.principalId, on.meal, { versionId, title: version.title, at: now });
       const [row] = await tx
         .insert(s.cookingRecords)
         .values({
@@ -194,22 +264,24 @@ export const cookingRoutes = new Hono<AppEnv>()
           operationId: body.operationId,
           payloadHash,
           recipeId: version.recipeId,
-          recipeVersionId: body.recipeVersionId,
+          recipeVersionId: versionId,
           title: version.title,
           servings: body.servings,
           feedback: body.feedback,
           note: body.note,
-          pantryId: body.consumption?.pantryId ?? null,
+          pantryId: consumption?.pantryId ?? null,
+          mealId: body.mealId ?? null,
           inventoryEventId: eventId,
           consumption,
-          cookedAt: nowOf(c),
+          cookedAt: now,
         })
         .returning();
-      return { row: row!, replayed: false };
+      return { row: row!, replayed: false, meal: already ? on : null };
     });
     const [record] = await toRecords(db, session.principalId, [outcome.row]);
-    const pantry = outcome.row.pantryId ? await loadPantryDetail(db, session.principalId, outcome.row.pantryId, nowOf(c)) : null;
-    const out: CookingRecordResult = { record: record!, replayed: outcome.replayed, pantry };
+    const pantry = outcome.row.pantryId ? await loadPantryDetail(db, session.principalId, outcome.row.pantryId, now) : null;
+    const alreadyCooked = await cookedBefore(db, session.principalId, outcome);
+    const out: CookingRecordResult = { record: record!, replayed: outcome.replayed, pantry, alreadyCooked };
     return c.json(out, outcome.replayed ? 200 : 201);
   })
   .get("/cooking-records", async (c) => {

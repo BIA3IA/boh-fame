@@ -25,6 +25,10 @@ export interface ShoppingMeal {
   recipe: { id: string; versionId: string; title: string; yield: MealYield } | null;
   /** Why a recipe meal has no recipe to read. */
   unavailable: "gone" | "not_shared" | null;
+  /** «Ho cucinato» (calendario.md §9.1): eaten from what there was, whatever its day. */
+  cooked: boolean;
+  /** «Saltato» (§9.3): nobody ate it, and nobody is going to. */
+  skipped: boolean;
 }
 
 type RecipeMeal = ShoppingMeal & { recipe: NonNullable<ShoppingMeal["recipe"]>; servings: number };
@@ -92,6 +96,9 @@ export interface CalendarNow {
 /** A meal of a day gone by (in Rome): history, it needs no shopping (calendario.md §8.3). */
 export const isPast = (date: string, today: string): boolean => date < today;
 
+/** Nothing more to buy for it: its day is gone, or it was cooked before that. */
+const isEaten = (m: ShoppingMeal, today: string): boolean => m.cooked || isPast(m.date, today);
+
 /** What to do with one recipe of the list after the calendar changed. */
 type Verdict<I extends { recipeVersionId: string }> =
   | { kind: "same" }
@@ -103,6 +110,8 @@ function judge<I extends { recipeVersionId: string }>(row: ListedRecipe<I>, days
   if (!row.meal) return { kind: "same" };
   const meal = row.meal.id === null ? undefined : byId.get(row.meal.id);
   if (!meal) return { kind: "removed", meal: null };
+  // Cooking after the shopping is what it is for; a skipped one is taken off by hand (§8.3).
+  if (meal.cooked || meal.skipped) return { kind: "same" };
   // Moved out of the days, or no longer a recipe meal (put back to decide): nothing to buy for it.
   if (!days.has(meal.date) || meal.kind !== "recipe") return { kind: "removed", meal };
   // The recipe is gone or no longer shared: the rows stay as they were (condivisione.md §6.2).
@@ -118,7 +127,7 @@ const otherPeople = (row: ListedRecipe<{ recipeVersionId: string }>, meal: Recip
   !!row.meal && row.meal.servings !== null && meal.servings !== row.meal.servings && row.yield?.kind === "servings";
 
 /**
- * What a meal gone by ate, for the sums only (spesa.md §8.1): the recipe and the people the calendar
+ * What a meal gone by or cooked ate, for the sums only (spesa.md §8.1): the recipe and the people the calendar
  * says now, which may have changed after the list was made. `meal`: undefined when it can't be read.
  */
 export function eatenBy<I extends { recipeVersionId: string }>(row: ListedRecipe<I>, meal: ShoppingMeal | undefined): NextRecipe<I> {
@@ -127,13 +136,13 @@ export function eatenBy<I extends { recipeVersionId: string }>(row: ListedRecipe
   return otherPeople(row, meal) ? { from: "servings", row, targetYield: mealTarget(meal.servings, row.yield!), meal: tagOf(meal) } : { from: "list", row };
 }
 
-/** Recipe meals of the list's days that are not in it, though nobody left them out: those to come, or those gone by. */
-function notListed(rows: readonly ListedRecipe<{ recipeVersionId: string }>[], plan: ListPlan, now: CalendarNow, past: boolean): RecipeMeal[] {
+/** Recipe meals of the list's days that are not in it, though nobody left them out: those to come, or those eaten. Never a skipped one. */
+function notListed(rows: readonly ListedRecipe<{ recipeVersionId: string }>[], plan: ListPlan, now: CalendarNow, eaten: boolean): RecipeMeal[] {
   const days = new Set(plan.days);
   const known = new Set([...plan.excludedMealIds, ...rows.flatMap((r) => (r.meal?.id ? [r.meal.id] : []))]);
   return now.meals
     .filter(isToBuy)
-    .filter((m) => days.has(m.date) && isPast(m.date, now.today) === past && !known.has(m.id) && !now.listedElsewhere.has(m.id) && !now.unclear?.has(m.id))
+    .filter((m) => days.has(m.date) && !m.skipped && isEaten(m, now.today) === eaten && !known.has(m.id) && !now.listedElsewhere.has(m.id) && !now.unclear?.has(m.id))
     .sort(compareMeals);
 }
 
@@ -285,7 +294,8 @@ export function chooseMeals(
   meals: readonly ShoppingMeal[],
   opts: { inThisList: ReadonlySet<string>; listedElsewhere: ReadonlySet<string>; include: ReadonlySet<string> },
 ): ShoppingChoice {
-  const toBuy = meals.filter(isToBuy).sort(compareMeals);
+  // «Le voci ricetta non ancora cucinate» (§8.1).
+  const toBuy = meals.filter(isToBuy).filter((m) => !m.cooked && !m.skipped).sort(compareMeals);
   const already = toBuy.filter((m) => opts.inThisList.has(m.id));
   const candidates = toBuy.filter((m) => !opts.inThisList.has(m.id));
   const listed = candidates.filter((m) => opts.listedElsewhere.has(m.id));

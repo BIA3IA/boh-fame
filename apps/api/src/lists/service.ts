@@ -406,7 +406,7 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
     yieldKind: r.yield?.kind ?? "unknown",
     /** Numeric original yield ("4"), so the client can show and change the portions. */
     originalYield: r.yield?.value ?? null,
-    meal: r.meal?.id && r.place ? { id: r.meal.id, ...r.place } : null,
+    meal: r.meal?.id && r.place ? { id: r.meal.id, ...r.place, cooked: r.cooked } : null,
   }));
   const refs = await loadRecipeRefs(db, reader?.principalId ?? null, sels.map((x) => x.recipeId).filter((x): x is string => x !== null));
   return {

@@ -20,6 +20,7 @@ import { AppError, notFound } from "../http/errors.ts";
 import { loadTable } from "../recommend/load.ts";
 import { baseColumns, loadExtras, toSummary, type BaseRow } from "../routes/recipes.ts";
 import { seasonalProduce } from "../routes/recommendations.ts";
+import { calendarPantry } from "./pantry.ts";
 import { followNeeds, readNeeds } from "./table.ts";
 
 /**
@@ -50,19 +51,6 @@ interface SuggestionsInput {
 }
 
 /**
- * Default pantry of the calendar until step 7 adds `calendars.pantry_id` (calendario.md §9.2):
- * the house's only pantry for a house calendar, or the user's only personal pantry for «Mie».
- */
-async function defaultPantryId(db: Database, calendar: CalendarRow, principalId: string): Promise<string | null> {
-  const rows = await db
-    .select({ id: s.pantries.id })
-    .from(s.pantries)
-    .where(calendar.houseId ? eq(s.pantries.houseId, calendar.houseId) : eq(s.pantries.ownerPrincipalId, principalId))
-    .limit(2);
-  return rows.length === 1 ? rows[0]!.id : null;
-}
-
-/**
  * Confirmed pantry expiries within [date, date + 3] for the calendar's pantry, plus required
  * ingredient ids of candidate recipes when at least one expiring lot exists.
  */
@@ -74,7 +62,7 @@ async function loadPantryExpiries(
   versionIds: string[],
 ): Promise<{ expiring: PantryExpiry[]; requiredByVersion: Map<string, string[]> }> {
   const requiredByVersion = new Map<string, string[]>();
-  const pantryId = await defaultPantryId(db, calendar, principalId);
+  const pantryId = (await calendarPantry(db, principalId, calendar))?.id;
   if (!pantryId || versionIds.length === 0) return { expiring: [], requiredByVersion };
 
   const eff = effectiveIngredients(principalId);

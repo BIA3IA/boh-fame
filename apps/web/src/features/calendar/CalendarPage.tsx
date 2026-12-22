@@ -16,7 +16,8 @@ import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { houseKeys, houseLabel, housesQuery, useScope } from "../houses/data.ts";
 import { ScopePicker } from "../houses/ScopePicker.tsx";
 import { calendarKeys, calendarsQuery, dayLong, daysQuery, HOUSE_POLL_MS, newsLabel, PERSONAL_POLL_MS, useWideScreen, visibleSlots, weekLabel } from "./data.ts";
-import { DEADLINE_LOST, deadlineLost, leftUndecidedLine, undecidedNews } from "./choice.ts";
+import { confirmLine, DEADLINE_LOST, deadlineLost, leftUndecidedLine, undecidedNews } from "./choice.ts";
+import { PantryNotice, PantryRow } from "./CalendarPantry.tsx";
 import { DaySection, mealCardId } from "./DaySection.tsx";
 import { DraftsContext, DraftStore } from "./kept-drafts.ts";
 import { HiddenSlotsToggle } from "./HiddenSlots.tsx";
@@ -44,10 +45,10 @@ const VIEWS = [
 ] as const;
 
 /**
- * `comments`: «Vedi» asked for its comments; a new number each time. `places`: «Aggiungi» of a whole
+ * `comments`: «Vedi» asked for its comments; a new number each time. `cook`: «Sì» to «L'hai cucinato?». `places`: «Aggiungi» of a whole
  * day, where the place is chosen in the form; without, the place was the one pressed.
  */
-type Selection = { kind: "meal"; id: string; comments?: number } | { kind: "add"; date: string; slot: MealSlot; places?: MealSlot[] } | null;
+type Selection = { kind: "meal"; id: string; comments?: number; cook?: number } | { kind: "add"; date: string; slot: MealSlot; places?: MealSlot[] } | null;
 type Undo = { meal: Meal } | null;
 
 const todayInRome = () => zonedDate(new Date());
@@ -317,18 +318,19 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   const [focusMeal, setFocusMeal] = useState<string | null>(null);
 
   // `?pasto=<id>` («Vedi» for another day or week, the link of the page Casa): the meal opens once its
-  // days are here, on its comments with `&commenti=1`, and the address goes back to the plain one, so
+  // days are here, on its comments with `&commenti=1` or on «Ho cucinato» with `&cucinato=1`, and the address goes back to the plain one, so
   // closing it is not undone by a reload.
   const asks = useRef(0);
   const askedMeal = params.get("pasto");
   const askedComments = params.get("commenti") === "1";
+  const askedCook = params.get("cucinato") === "1";
   const askedReady = askedMeal !== null && !!data && !stale && (!days.isFetching || meals.some((m) => m.id === askedMeal));
   useEffect(() => {
     if (!askedReady || !askedMeal) return;
-    setSelection({ kind: "meal", id: askedMeal, ...(askedComments ? { comments: (asks.current += 1) } : {}) });
-    if (daily && !askedComments) setFocusMeal(askedMeal);
-    setParams((p) => { const out = new URLSearchParams(p); out.delete("pasto"); out.delete("commenti"); return out; }, { replace: true, preventScrollReset: true });
-  }, [askedReady, askedMeal, askedComments, daily, setParams]);
+    setSelection({ kind: "meal", id: askedMeal, ...(askedComments ? { comments: (asks.current += 1) } : {}), ...(askedCook ? { cook: (asks.current += 1) } : {}) });
+    if (daily && !askedComments && !askedCook) setFocusMeal(askedMeal);
+    setParams((p) => { const out = new URLSearchParams(p); out.delete("pasto"); out.delete("commenti"); out.delete("cucinato"); return out; }, { replace: true, preventScrollReset: true });
+  }, [askedReady, askedMeal, askedComments, askedCook, daily, setParams]);
 
   // Focus moves after the element it goes to is on screen.
   useEffect(() => {
@@ -441,7 +443,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
     const here = newHere[0];
     if (here) return open({ kind: "meal", id: here.id, comments: (asks.current += 1) }, el);
     const first = newElsewhere?.first;
-    if (first) openIn(first, true);
+    if (first) openIn(first, "commenti");
   };
   /**
    * A meal that may be in another day or week: where it is and the meal go in the address together,
@@ -449,7 +451,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
    * found in the days still on screen and would close: the router changes the address a moment later
    * than the page its state.
    */
-  const openIn = (first: { mealId: string; date: string }, comments = false) => {
+  const openIn = (first: { mealId: string; date: string }, on?: "commenti" | "cucinato") => {
     returnFocus.current = null;
     setNotice(null);
     setSelection(null);
@@ -459,7 +461,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
       out.set("settimana", mondayOf(first.date));
       if (daily) out.set("data", first.date);
       out.set("pasto", first.mealId);
-      if (comments) out.set("commenti", "1");
+      if (on) out.set(on, "1");
       return out;
     }, { replace: false, preventScrollReset: true });
   };
@@ -473,6 +475,31 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   };
   // «Giovedì cena è rimasta da decidere», for 7 days (§5.6). Missing from an API of before.
   const leftOver = stale ? [] : (data?.leftUndecided ?? []);
+  // «Lunedì: carbonara. L'hai cucinato?» (calendario.md §9.3), one at a time, the latest first.
+  const toConfirm = stale ? undefined : data?.toConfirm?.[0];
+  const cookedYes = (m: { mealId: string; date: string }, el: HTMLElement) => {
+    if (!meals.some((x) => x.id === m.mealId)) return openIn(m, "cucinato");
+    open({ kind: "meal", id: m.mealId, cook: (asks.current += 1) }, el);
+  };
+  const skip = useMutation({
+    mutationFn: (mealId: string) => api(`/meals/${mealId}/skip`, { method: "POST" }),
+    onSuccess: () => {
+      answered.current = true;
+      return refresh();
+    },
+    onError: (err) => {
+      setNotice(noticeOf(err));
+      void refresh();
+    },
+  });
+  // Another question takes the place of the one answered, or none: then the week takes the focus.
+  const answered = useRef(false);
+  const asking = toConfirm?.mealId;
+  useEffect(() => {
+    if (!answered.current) return;
+    answered.current = false;
+    if (!asking && document.activeElement === document.body) setFocusTarget("week");
+  }, [asking]);
   const prevWeek = () => goTo(addDays(monday, -7));
   const nextWeek = () => goTo(addDays(monday, 7));
   const thisWeek = mondayOf(today);
@@ -558,6 +585,20 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
             </Button>
           </p>
         ) : null}
+        {data ? <PantryNotice calendar={data.calendar} onNotice={setNotice} /> : null}
+        {toConfirm ? (
+          <div className={styles.commentsNews} role="group" aria-label="L'hai cucinato?">
+            <span>{confirmLine(toConfirm)}</span>
+            <span className={styles.yesNo}>
+              <Button variant="secondary" className={styles.rowButton} aria-label={`Sì, ho cucinato ${toConfirm.title}`} onClick={(e) => cookedYes(toConfirm, e.currentTarget)}>
+                Sì
+              </Button>
+              <Button variant="secondary" className={styles.rowButton} aria-label={`No, ${toConfirm.title}: saltato`} onClick={() => skip.mutate(toConfirm.mealId)} aria-disabled={skip.isPending || undefined}>
+                No
+              </Button>
+            </span>
+          </div>
+        ) : null}
         {swapFrom ? (
           <div className={styles.banner} role="status">
             <span>Scegli il pasto da scambiare con «{swapFrom.title}».</span>
@@ -597,7 +638,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
             ) : null}
             {daily ? <DaySection data={data} pinned={calendar.settings.pinnedSlots} allSlots={allSlots} onAllSlots={(all) => setAllSlotsWeek(all ? date : null)}
               onAdd={(day, slot, el) => open({ kind: "add", date: day, slot }, el)} swapping={swapFrom !== null} onSwapTarget={onMealPress}
-              panelProps={(meal) => ({ meal, slotSize: meals.filter((m) => m.slot === meal.slot && !m.readOnly).length,
+              panelProps={(meal) => ({ meal, calendar: data.calendar, slotSize: meals.filter((m) => m.slot === meal.slot && !m.readOnly).length,
                 window: { from: data.writableFrom, to: data.writableTo }, today: data.today, wide,
                 notice: selectedMeal?.id === meal.id ? noticeFor(meal.id) : null,
                 onNotice: (n) => {
@@ -606,6 +647,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                   setNoticeFor(meal.id, n);
                 },
                 showComments: selection?.kind === "meal" && selection.id === meal.id ? selection.comments : undefined,
+                showCook: selection?.kind === "meal" && selection.id === meal.id ? selection.cook : undefined,
                 onClose: close, onChanged: refresh,
                 onDeleted,
                 onSwap: (from) => { setSwapFrom(from); setSelection(null); setFocusTarget("swap"); },
@@ -645,12 +687,14 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
           </div>
         ) : null}
         {!wide ? shop : null}
+        {data ? <PantryRow calendar={data.calendar} onNotice={setNotice} /> : null}
       </div>
 
       {!daily && selection?.kind === "meal" && selectedMeal && data ? (
         <MealPanel
           key={selectedMeal.id}
           meal={selectedMeal}
+          calendar={data.calendar}
           slotSize={meals.filter((m) => m.date === selectedMeal.date && m.slot === selectedMeal.slot && !m.readOnly).length}
           window={{ from: data.writableFrom, to: data.writableTo }}
           today={data.today}
@@ -669,6 +713,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
               : undefined
           }
           showComments={selection.comments}
+          showCook={selection.cook}
           onHold={setHeld}
           onDeleted={onDeleted}
           onSwap={(meal) => {

@@ -43,9 +43,10 @@ async function justDecided(tx: Tx, ctx: OptionContext, meal: MealRow) {
 const optionGone = async (tx: Tx, ctx: OptionContext, meal: MealRow) =>
   new AppError(409, "VERSION_CONFLICT", "Questa opzione non c'è più.", { currentVersion: meal.version, retryable: true, details: { meal: await loadMeal(tx, ctx.principalId, meal.id, ctx.now) } });
 
-const ALTERNATIVE_REFUSED: Record<AlternativeRefusal, { status: 409 | 422; code: "MEAL_UNDECIDED" | "VALIDATION_FAILED" | "VOTE_CLOSED" | "ROUND_LIMIT"; message: string }> = {
+const ALTERNATIVE_REFUSED: Record<AlternativeRefusal, { status: 409 | 422; code: "MEAL_UNDECIDED" | "MEAL_COOKED" | "VALIDATION_FAILED" | "VOTE_CLOSED" | "ROUND_LIMIT"; message: string }> = {
   undecided: { status: 409, code: "MEAL_UNDECIDED", message: "Questo pasto è già da decidere: aggiungi un'opzione." },
   leftovers: { status: 422, code: "VALIDATION_FAILED", message: "Agli avanzi non si propone un'alternativa." },
+  cooked: { status: 409, code: "MEAL_COOKED", message: "Questo pasto è già cucinato: non si propone più un'alternativa." },
   past: { status: 409, code: "VOTE_CLOSED", message: "Il giorno è passato: non si propone più un'alternativa." },
   round_limit: { status: 409, code: "ROUND_LIMIT", message: `Questo pasto è già stato da decidere ${CALENDAR_LIMITS.voteRoundsPerMeal} volte: cambialo direttamente.` },
 };
@@ -173,7 +174,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
       return withIdempotency(c, session.principalId, `meals.alternatives.create:${id}`, body, async () => {
         enforceLimit(c, LIMITS.mealOptions);
         assertWritable(meal.date, ctx.today);
-        const refused = alternativeRefusal({ kind: meal.kind, date: meal.date, round: meal.voteRound }, ctx.today);
+        const refused = alternativeRefusal({ kind: meal.kind, date: meal.date, round: meal.voteRound, cooked: meal.cookedAt !== null }, ctx.today);
         if (refused) {
           const r = ALTERNATIVE_REFUSED[refused];
           throw new AppError(r.status, r.code, r.message, { details: { meal: await loadMeal(tx, session.principalId, id, ctx.now) } });

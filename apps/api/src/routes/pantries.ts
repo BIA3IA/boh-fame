@@ -35,7 +35,7 @@ import { requireAccount } from "../security/session.ts";
 import { houseAccess, pantryVisible } from "../houses/access.ts";
 import { readerOf, type Reader } from "../houses/service.ts";
 import { houseNames } from "../lists/service.ts";
-import { inTransaction } from "../transaction.ts";
+import { holdInOrder, inTransaction } from "../transaction.ts";
 
 type PantryRow = typeof s.pantries.$inferSelect;
 type LotRow = typeof s.pantryLots.$inferSelect;
@@ -565,6 +565,10 @@ export const pantryRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
     await inTransaction(db, async (tx) => {
+      // The calendars that take from it come before it (condivisione.md A.4): the delete empties their
+      // choice, and each of them may be held by a «Ho cucinato» waiting for this same pantry.
+      await requireOwnedPantry(tx, session.principalId, id);
+      await holdInOrder(tx, { calendars: sql`pantry_id = ${id}::uuid` });
       const pantry = await requireOwnedPantry(tx, session.principalId, id, true);
       if (pantry.houseId) {
         const a = await houseAccess(tx, pantry.houseId, session.principalId);

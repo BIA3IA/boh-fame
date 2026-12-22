@@ -5227,7 +5227,7 @@ si può cambiare**:
   anche `weekdayMaxMinutes` (5–600 o `null`, già in `calendars.settings`). Quando è acceso vale
   come filtro rigido su pranzo e cena dei giorni feriali italiani (`isWorkday`, escluse feste
   nazionali e weekend); le ricette con tempo sconosciuto restano fuori.
-- **Scadenze della dispensa**: finché il passo 7 non aggiunge `calendars.pantry_id`, il calendario
+- **Scadenze della dispensa** (superata dal passo 7: ora è la dispensa del calendario): finché il passo 7 non aggiunge `calendars.pantry_id`, il calendario
   usa la dispensa unica del padrone (l'unica dispensa della casa per un calendario di casa, l'unica
   personale per «Mie»; con zero o più di una, nessuna). I lotti con data confermata si valutano
   rispetto alla data del pasto (`date`), non a oggi: `1` a 0–1 giorni, `0,6` a 2–3 giorni, `0` se
@@ -5309,7 +5309,7 @@ le aggiunte e i buchi riempiti scrivendo il codice (**decisi da noi, si possono 
   lista è aperta, la pagina la legge dal calendario di adesso; la copia serve quando si archivia.
 - **La spesa parte da oggi**: i giorni passati non si scelgono, anche se la settimana sullo schermo li
   contiene.
-- **La dispensa** è quella di sempre per le liste (la predefinita, o una della casa): la dispensa del
+- **La dispensa** (superata dal passo 7: ora parte da quella del calendario) è quella di sempre per le liste (la predefinita, o una della casa): la dispensa del
   calendario (§9.2) arriva con il passo 7. Gli avanzi (§5) e le prenotazioni (spesa §11 passo 2) non ci
   sono ancora, quindi non contano.
 - Un tipo di pasto che questo codice non conosce, come il «da decidere» in arrivo, va in «Non nella
@@ -5331,7 +5331,7 @@ dosi».
   loro si propone da togliere nell'anteprima, mai in silenzio: aggiungendo giorni a una lista aperta, che
   non ha anteprima, resta dov'è. Una riga non spuntata che serve anche a pasti da cucinare prende subito
   la quantità giusta.
-- **Il pasto di oggi conta fino a mezzanotte**, anche se l'hai già cucinato e la dispensa è scalata: per
+- **Il pasto di oggi conta fino a mezzanotte** (superata dal passo 7 per i pasti segnati «Cucinato»), anche se l'hai già cucinato e la dispensa è scalata: per
   quelle ore la lista può chiedere troppo, mai troppo poco. «Ho cucinato» oggi non sa per quale pasto è;
   lo saprà con il passo 7 («Ho cucinato» dal calendario).
 - Le persone si confrontano solo se la ricetta è «per N persone». Un pasto tornato «da decidere» conta
@@ -5983,3 +5983,63 @@ Il resto è deciso su delega della proprietaria, 22/12/2026, si può cambiare:
 - **I link `http://` si aprono in `https://`**, per tutte le fonti: prima erano rifiutati.
 - **Il link all'originale è `nofollow ugc`**: lo sceglie chi importa, non è un sito che abbiamo controllato.
 - **Una voce spenta non si riapre da qui**: un sito con una voce sua segue le sue regole.
+
+## Calendario, passo 7: «Ho cucinato» (22/12/2026, issue #29)
+
+Il passo 7 di `calendario.md` §14, migrazione 0037 `meal-cooked`. Dove i documenti lasciavano una scelta
+aperta vale quello che segue: **deciso su delega della proprietaria, 22/12/2026, si può cambiare.**
+
+**Cucinare.**
+
+- **Un modulo solo**: è quello di fine «Cucina» (com'è andata, nota, dispensa, quantità), con la stessa rotta
+  `POST /cooking-records` e in più `mealId`. L'evento di dispensa è `meal:<id>:<n>`.
+- **`cook_count` cresce a ogni «Ho cucinato»**, anche con «Non scalare niente»: conta le volte che il pasto è
+  stato segnato, non quelle in cui la dispensa è cambiata. Così due eventi non hanno mai la stessa identità.
+- **Chi preme per secondo** non tocca la dispensa: il piatto entra solo nel suo storico, e la pagina dice chi
+  l'aveva già segnato. La stessa persona da un'altra scheda ritrova la riga che ha già.
+- **Quando**: da 7 giorni fa a domani (la cena di domani cucinata stasera). Vale anche per «Segna come non
+  cucinato».
+- **Che cosa**: solo una ricetta che si può ancora leggere. Se non c'è più, niente bottone (422
+  `RECIPE_UNAVAILABLE`) e niente domanda. Un pasto di casa visto da «Il mio» si segna nel calendario della casa.
+- **Un pasto cucinato è fermo**: giorno, ricetta, porzioni, tavola che decide le porzioni e alternative
+  rispondono 409 `MEAL_COOKED`. Si può ancora scrivere la nota, commentare, riordinare nello stesso posto ed
+  eliminare con «Annulla». Per cambiare il resto, prima «Segna come non cucinato».
+- **La revisione cucinata e il titolo restano** sul pasto anche se la ricetta sparisce.
+- **«Segna come non cucinato»** non rimette niente in dispensa e non tocca lo storico: lo dice prima e dopo.
+
+- **Un nuovo tentativo dopo «Segna come non cucinato»** non risponde «già fatto»: la conferma di prima vale solo finché il
+  pasto è segnato con quella cottura. Altrimenti è un 409, e premendo ancora si segna di nuovo.
+- **Se la dispensa non si riesce a leggere** non si salva: si riprova, oppure si sceglie «Non scalare niente».
+- **Chi conferma per secondo** ha nello storico la revisione cucinata, anche se intanto la ricetta è cambiata.
+
+**«L'hai cucinato?»** (al maschile, è il piatto; il §9.3 diceva «cucinata»).
+
+- Una domanda per volta, solo per il calendario sullo schermo. «No» segna il pasto come saltato
+  (`POST /meals/:id/skip`, un valore e non un interruttore: due «No» insieme fanno la stessa cosa).
+- Si salta solo una ricetta, da 7 giorni fa a oggi. Spostare il pasto o cambiare la ricetta toglie «Saltato», e così
+  cucinarlo.
+
+**La dispensa del calendario.**
+
+- `PATCH /calendars/:id` con `pantryId`; `null` torna alla predefinita. La usano «Ho cucinato», le proposte e
+  «Fai la spesa». Si sceglie in una riga chiusa in fondo alla pagina, che c'è solo se le dispense sono più di una.
+- **Uscire da una casa** (o venirne tolti) stacca la dispensa di quella casa dal calendario personale e scrive
+  `calendars.notice = 'pantry_left_house'`, colonna in più rispetto al documento. Finché l'avviso c'è non si usa
+  nessuna predefinita: scalare da una dispensa non scelta sarebbe peggio che chiedere.
+
+**La spesa.** Un pasto cucinato conta come già mangiato anche se è di oggi o di domani: la lista non ne chiede più gli
+ingredienti. Uno saltato resta nella lista e si toglie a mano; quello che avevi comprato per lui non conta come mangiato.
+
+**Privacy.** Lo storico dice «Dal calendario di <Casa>» solo finché quel calendario si può leggere. Chi è in casa vede chi
+ha cucinato, mai voto e nota. Se l'account sparisce, il pasto resta «Cucinato» senza nome.
+
+**Rimandato.** Le domande di `frigo.md` §4.2 («Ne avevi più…», «Ne è rimasto?») restano al loro passo.
+
+**Migrazione e ritorno indietro.** Solo aggiunte. Le quattro chiavi esterne nuove aspettano la fine della transazione,
+come le altre del calendario (nella migrazione sono scritte a mano: `db:generate` non le sa fare). I test API
+della release precedente (f460f0c5) sullo schema nuovo: 1465 su 1466; l'altro confronta l'elenco esatto delle
+colonne. Limiti finché gira la versione vecchia:
+
+- non sa che un pasto è cucinato, quindi lascia spostarlo o cambiarlo, e il suo «Ho cucinato» non lo segna;
+- se da un pasto già cucinato si propone un'alternativa, il vincolo
+  `meals_cooked_not_undecided` rifiuta: errore 500, dati intatti.

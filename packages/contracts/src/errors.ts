@@ -95,6 +95,8 @@ export const ErrorCode = z.enum([
   "MERGE_REFUSED",
   /** 409: the meal is still to be decided (`undecided`) and cannot be changed in this way. */
   "MEAL_UNDECIDED",
+  /** 409: the meal is already cooked: its day, recipe and servings no longer change (calendario.md §4.4); details carry it. */
+  "MEAL_COOKED",
   // Meals to be decided (docs/algoritmi/calendario-proposte.md §10)
   /** 409: six options are open already, or four of one's own in a house. */
   "OPTIONS_FULL",

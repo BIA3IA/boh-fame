@@ -546,6 +546,12 @@
   gap: var(--space-3);
 }
 
+.cookedForm {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
 .cookedTitle {
   margin: 0;
   font-size: clamp(1.5rem, 4vw, 2rem);
@@ -643,7 +649,12 @@
 }
 
 .amount input {
-  width: 9ch;
+  width: 11ch;
+}
+
+/* «g» and «pz» take the same room, so the fields line up. */
+.amount > span {
+  min-width: 2ch;
 }
 
 .linkButton {
