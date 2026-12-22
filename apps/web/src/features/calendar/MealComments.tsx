@@ -1,7 +1,7 @@
 import type { Meal, MealComment, MealCommentList } from "@boh/contracts";
 import { CALENDAR_LIMITS, normalizeCommentBody } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Ellipsis } from "lucide-react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -222,6 +222,13 @@ function CommentRow({
     else if (goes === "confirm") confirmBox.current?.focus();
     else if (goes === "menu") menuButton.current?.focus({ preventScroll: true });
   }, [editing, confirmRemove]);
+  // Taken away from here: the question is gone, the line left in its place says it.
+  const takenAway = useRef(false);
+  const removedLine = useRef<HTMLLIElement>(null);
+  const isRemoved = c.kind === "text" && !!c.removed;
+  useEffect(() => {
+    if (isRemoved && takenAway.current && document.activeElement === document.body) removedLine.current?.focus({ preventScroll: true });
+  }, [isRemoved]);
   const newFrom = firstNew ? <p className={styles.newFrom}>Nuovi da qui</p> : null;
   const time = <time dateTime={c.createdAt}>{commentTime(c.createdAt, today)}</time>;
 
@@ -239,7 +246,10 @@ function CommentRow({
     onSuccess: () => {
       onNotice(null);
       if (c.canDelete) onDeleted(c);
-      else onChanged();
+      else {
+        takenAway.current = true;
+        onChanged();
+      }
     },
     onError: (err) => {
       onNotice({ tone: "error", text: problem(err) });
@@ -260,7 +270,7 @@ function CommentRow({
   const name = c.author?.inHouse === null ? "Tu" : c.author ? authorLabel({ ...c.author, inHouse: c.author.inHouse ?? false }) : "una persona che non è più in casa";
   if (c.removed) {
     return (
-      <li className={styles.comment}>
+      <li ref={removedLine} tabIndex={-1} className={styles.comment}>
         <p className={styles.commentSystem}>
           Commento tolto da {c.removed.by ? authorLabel(c.removed.by) : "una persona che non è più in casa"}. <span className={styles.commentTime}>{time}</span>
         </p>
@@ -268,6 +278,13 @@ function CommentRow({
     );
   }
   const normalized = normalizeCommentBody(draft);
+  /** Escape closes the actions, not the panel they are in: from the button that opened them too. */
+  const closeMenu = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || !menuOpen) return;
+    e.stopPropagation();
+    setMenuOpen(false);
+    menuButton.current?.focus({ preventScroll: true });
+  };
   return (
     <li className={styles.comment} data-fresh={fresh || undefined}>
       {newFrom}
@@ -289,6 +306,7 @@ function CommentRow({
                 aria-controls={menuOpen ? menuId : undefined}
                 aria-label={`${c.author?.inHouse === null ? "Azioni sul tuo commento" : `Azioni sul commento di ${name}`}, ${commentTime(c.createdAt, today)}`}
                 onClick={() => setMenuOpen((v) => !v)}
+                onKeyDown={closeMenu}
               >
                 <Icon as={Ellipsis} />
               </button>
@@ -344,13 +362,7 @@ function CommentRow({
             <div
               id={menuId}
               className={styles.commentActions}
-              onKeyDown={(e) => {
-                if (e.key !== "Escape") return;
-                // Closes the actions, not the panel they are in.
-                e.stopPropagation();
-                setMenuOpen(false);
-                menuButton.current?.focus({ preventScroll: true });
-              }}
+              onKeyDown={closeMenu}
             >
               {c.canEdit ? (
                 <Button

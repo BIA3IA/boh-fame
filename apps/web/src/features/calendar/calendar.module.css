@@ -266,7 +266,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-4) 0 var(--space-3);
+  /* As wide as the panel: the lines of the rows under it reach the edges. */
+  margin-inline: calc(-1 * var(--pad, 0px));
+  padding: var(--space-4) var(--pad, 0px) var(--space-3);
   background: var(--surface);
   border-bottom: 1px solid var(--border-soft);
 }
@@ -504,12 +506,23 @@ textarea.textarea {
   outline-offset: 2px;
 }
 
-/* On a phone the fields of a form are as wide as the column, all of the same width. */
-@media (max-width: 599.98px) {
-  .moveForm .dateField.dateField,
-  .moveForm .slotField.slotField {
-    max-width: none;
-  }
+/* Day, meal and the two buttons one under the other: all of the same width, on every screen. */
+.moveForm {
+  max-width: 24rem;
+}
+
+.moveForm .dateField.dateField,
+.moveForm .slotField.slotField {
+  max-width: none;
+}
+
+.moveForm > .formActions {
+  align-self: stretch;
+  --side-by-side: 18rem;
+}
+
+.moveForm > .formActions > * {
+  flex: 1;
 }
 
 .actionRow {

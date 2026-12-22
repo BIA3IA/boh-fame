@@ -166,12 +166,13 @@ export function MealActions({
             onDraft={onDraft}
           />
         ) : null}
-        {action === "delete" && goesWithIt.length ? (
+        {/* It stays also when what went with the meal is gone meanwhile: never a question without answers. */}
+        {action === "delete" ? (
           <>
-            <p className={styles.readOnlyLine}>{goesWithIt.join(" ")}</p>
+            {goesWithIt.length ? <p className={styles.readOnlyLine}>{goesWithIt.join(" ")}</p> : null}
             <div className={`${styles.actionRow} fill-rows`}>
               <Button variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
-                Elimina comunque
+                {goesWithIt.length ? "Elimina comunque" : "Elimina"}
               </Button>
               <Button variant="secondary" onClick={() => onAction(null)}>
                 Lascia stare

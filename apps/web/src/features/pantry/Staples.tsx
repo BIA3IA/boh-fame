@@ -14,6 +14,7 @@ import { api, ApiError } from "../../lib/api.ts";
 import { basicsQuery, pantryOutlookQuery, queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
 import f from "../forms.module.css";
+import { houseLabel } from "../houses/data.ts";
 import { parseAmount, qtyLabel, UNIT_OPTIONS } from "../pricing/format.ts";
 import { lastEventLabel } from "./lotEvents.ts";
 import styles from "./pantry.module.css";
@@ -226,7 +227,7 @@ export function StaplesFold({ pantry, outlook, error, onRetry, children }: { pan
     },
   });
   const proposals = (basics.data?.items ?? []).filter((b) => !marked.has(b.id));
-  const purpose = `Quello che non deve mai mancare${pantry.owner.kind === "house" ? ` in ${pantry.owner.houseName}` : ""}: quando finisce te lo mettiamo tra le cose da ricomprare.`;
+  const purpose = `Quello che non deve mai mancare${pantry.owner.kind === "house" ? ` in ${houseLabel(pantry.owner.houseName)}` : ""}: quando finisce te lo mettiamo tra le cose da ricomprare.`;
   if (!outlook) {
     return (
       <Disclosure title="Le basi" hint={error ? "Non siamo riusciti a caricare quelle da tenere sempre" : purpose}>

@@ -340,6 +340,13 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     expect(within(list).queryByRole("button", { name: "Modifica" })).toBeNull();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(dots).toHaveFocus();
+    // The same just after opening it, with the focus still on the «…».
+    await user.click(dots);
+    expect(dots).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(within(list).queryByRole("button", { name: "Modifica" })).toBeNull();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(dots).toHaveFocus();
     // Edit: the field has the focus; «Lascia stare» gives it back to the «…».
     await user.click(dots);
     await user.click(within(list).getByRole("button", { name: "Modifica" }));
@@ -374,6 +381,8 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     await user.click(within(within(list).getByRole("group", { name: "Togliere il commento" })).getByRole("button", { name: "Togli" }));
     expect(await within(list).findByText(/Commento tolto da Bianca\./)).toBeInTheDocument();
     expect(within(list).queryByText("Compro io il guanciale")).toBeNull();
+    // What was pressed is gone: the focus is on the line left in its place, not lost.
+    await waitFor(() => expect(within(list).getByRole("listitem")).toHaveFocus());
   });
 
   it("closes the field a week after the meal, and when the meal has 50", async () => {
@@ -424,6 +433,39 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     expect(within(panel).getByText(/Ci sono 3 commenti: spariscono con il pasto/)).toBeInTheDocument();
     expect(callsTo(fetchMock, "DELETE", `/meals/${MEAL}`)).toHaveLength(0);
     await user.click(within(panel).getByRole("button", { name: "Elimina comunque" }));
+    await waitFor(() => expect(callsTo(fetchMock, "DELETE", `/meals/${MEAL}`)).toHaveLength(1));
+  });
+
+  it("the only comment goes away while it asks: the question keeps its answers", async () => {
+    const user = userEvent.setup();
+    const own = comment(C1, { author: { name: "Bianca", me: true, inHouse: true }, unread: false, canEdit: true, canDelete: true, canRemove: false });
+    const meals = [meal({ comments: { count: 1, unread: 0, unreadWritten: 0, open: true } })];
+    let items = [own];
+    const fetchMock = render({
+      meals,
+      unread: { total: 0, written: 0, first: null },
+      list: () => ({ items, count: items.length, open: true, full: false }),
+      handlers: {
+        [`DELETE /meal-comments/${C1}`]: () => {
+          items = [];
+          meals[0] = meal({ comments: { count: 0, unread: 0, unreadWritten: 0, open: true } });
+          return new Response(null, { status: 204 });
+        },
+        [`DELETE /meals/${MEAL}`]: () => new Response(null, { status: 204 }),
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
+    const panel = await screen.findByRole("dialog");
+    await openRow(user, panel, "Modifica");
+    await user.click(within(panel).getByRole("button", { name: "Elimina" }));
+    await openRow(user, panel, "Commenti");
+    const list = await within(panel).findByRole("list", { name: "Commenti" });
+    await user.click(menu(list));
+    await user.click(within(list).getByRole("button", { name: "Elimina" }));
+    await waitFor(() => expect(within(panel).queryByText(/spariscono con il pasto|sparisce con il pasto/)).toBeNull());
+    const question = within(panel).getByRole("group", { name: "Eliminare questo pasto?" });
+    expect(within(question).getByRole("button", { name: "Lascia stare" })).toBeInTheDocument();
+    await user.click(within(question).getByRole("button", { name: "Elimina" }));
     await waitFor(() => expect(callsTo(fetchMock, "DELETE", `/meals/${MEAL}`)).toHaveLength(1));
   });
 

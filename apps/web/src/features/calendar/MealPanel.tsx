@@ -13,7 +13,7 @@ import { api, ApiError } from "../../lib/api.ts";
 import { useSearchContext } from "../../lib/context.ts";
 import { cap } from "../../lib/text.ts";
 import f from "../forms.module.css";
-import { authorLabel } from "../houses/data.ts";
+import { authorLabel, houseLabel } from "../houses/data.ts";
 import { type Draft, draftUnsaved, editUnsaved, useMealDrafts, written } from "./kept-drafts.ts";
 import { calendarKeys, commentsLabel, dayLong, houseCalendarHref, lastCommentLabel, newLabel, portionsLabel, SLOT_AT_HOUSE, SLOT_IN_SENTENCE, SLOT_LABEL, SLOT_OF_YOURS, weekdayOf } from "./data.ts";
 import { canProposeAlternative } from "./choice.ts";
@@ -327,11 +327,11 @@ export function MealPanel({
           {meal.readOnly && meal.houseId && meal.houseName ? (
             <>
               <p className={styles.readOnlyLine}>
-                Pasto di {meal.houseName}: si cambia nel calendario della casa
+                Pasto di {houseLabel(meal.houseName)}: si cambia nel calendario della casa
                 {meal.comments?.count ? ` (${commentsLabel(meal.comments.count)}: si leggono lì)` : ""}.
               </p>
               <ButtonLink variant="secondary" to={houseCalendarHref(meal.houseId, meal.date)} className={`${styles.openHouse} fill-narrow`}>
-                Apri in {meal.houseName}
+                Apri in {houseLabel(meal.houseName)}
               </ButtonLink>
             </>
           ) : !writable ? (
@@ -570,7 +570,7 @@ export function AddPanel({
     },
     onError: (err, { body }, sent) => {
       const sentTo = sent?.sentTo ?? slot;
-      const shared = sharedNow.current && house ? ` La ricetta ora è condivisa con ${house.name}.` : "";
+      const shared = sharedNow.current && house ? ` La ricetta ora è condivisa con ${houseLabel(house.name)}.` : "";
       if (err instanceof ApiError && err.status === 404 && house) {
         // Either the recipe isn't shared (any more) or the house is gone: the week asks again, and
         // a house that answers 404 takes the page back to «Mie».
@@ -580,7 +580,7 @@ export function AddPanel({
           tone: "error",
           text:
             body.kind === "recipe"
-              ? `Non troviamo questa ricetta per ${house.name}: se è privata, chi l'ha scritta può condividerla con la casa dalla sua pagina.`
+              ? `Non troviamo questa ricetta per ${houseLabel(house.name)}: se è privata, chi l'ha scritta può condividerla con la casa dalla sua pagina.`
               : noticeOf(err).text,
         });
       } else {
@@ -669,13 +669,13 @@ export function AddPanel({
             ) : null}
             {picked.needsShare && house ? (
               <p className={f.hint}>
-                È una tua ricetta privata: per metterla nel calendario di {house.name} la condividi con la casa. Chi è in casa potrà aprirla, non modificarla; la
+                È una tua ricetta privata: per metterla nel calendario di {houseLabel(house.name)} la condividi con la casa. Chi è in casa potrà aprirla, non modificarla; la
                 condivisione si toglie dalla pagina della ricetta.
               </p>
             ) : null}
             <div className={`${styles.formActions} fill-rows`}>
               <Button type="submit" disabled={add.isPending}>
-                {add.isPending ? "Metto…" : picked.needsShare && house ? `Condividi con ${house.name} e metti in calendario` : "Metti in calendario"}
+                {add.isPending ? "Metto…" : picked.needsShare && house ? `Condividi con ${houseLabel(house.name)} e metti in calendario` : "Metti in calendario"}
               </Button>
             </div>
           </form>
