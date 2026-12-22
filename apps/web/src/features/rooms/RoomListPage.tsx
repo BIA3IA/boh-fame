@@ -1,4 +1,5 @@
-import { type Department, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
+import { type Department, type ItemCheck, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
+import { seenOf } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -12,7 +13,8 @@ import { useOnline } from "../../lib/online.ts";
 import { queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
 import { ItemRow } from "../lists/ItemRow.tsx";
-import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "../lists/text.ts";
+import { amountChangedText, DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "../lists/text.ts";
+import { amountConflict } from "../lists/useChecks.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import { useAccess } from "../account/account.ts";
 import { euro } from "../pricing/format.ts";
@@ -29,23 +31,34 @@ import styles from "./rooms.module.css";
 function useRoomChecks(roomId: string, list: ShoppingList | undefined) {
   const qc = useQueryClient();
   const online = useOnline();
-  const [pending, setPending] = useState<Record<string, boolean>>({});
+  const [pending, setPending] = useState<Record<string, ItemCheck>>({});
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(new Set<string>());
   const send = useCallback(
-    async (itemId: string, checked: boolean) => {
+    async (itemId: string, wanted: ItemCheck) => {
       if (!list || inFlight.current.has(itemId)) return;
       inFlight.current.add(itemId);
       try {
-        const item = await api<ShoppingItem>(`/rooms/${roomId}/list/items/${itemId}/check`, { method: "PUT", body: { checked } });
+        const item = await api<ShoppingItem>(`/rooms/${roomId}/list/items/${itemId}/check`, { method: "PUT", body: wanted });
         qc.setQueryData<ShoppingList>(roomKeys.list(roomId), (old) => (old ? { ...old, items: old.items.map((i) => (i.id === item.id ? item : i)) } : old));
         setPending((p) => {
-          if (p[itemId] !== checked) return p;
+          if (p[itemId]?.checked !== wanted.checked) return p;
           const { [itemId]: _, ...rest } = p;
           return rest;
         });
       } catch (err) {
-        if (!(err instanceof ApiError && err.code === "NETWORK")) {
+        const amount = amountConflict(err, wanted.seen);
+        if (amount) {
+          const name = list.items.find((i) => i.id === itemId)?.name ?? "una riga";
+          void qc.invalidateQueries({ queryKey: roomKeys.list(roomId) });
+          // Changed again while it travelled: what the person wants now is still to send.
+          setPending((p) => {
+            if (p[itemId] !== wanted) return { ...p };
+            const { [itemId]: _, ...rest } = p;
+            return rest;
+          });
+          setError(amountChangedText(name, amount.seen, amount.now));
+        } else if (!(err instanceof ApiError && err.code === "NETWORK")) {
           setPending(({ [itemId]: _, ...rest }) => rest);
           setError(err instanceof Error ? err.message : "Non siamo riusciti a salvare la spunta.");
         }
@@ -55,14 +68,16 @@ function useRoomChecks(roomId: string, list: ShoppingList | undefined) {
     },
     [list, qc, roomId],
   );
-  const check = (itemId: string, checked: boolean) => {
+  const check = (item: ShoppingItem, checked: boolean) => {
+    // The amount on screen: the row may ask for another one by the time this arrives (issue #130).
+    const wanted: ItemCheck = checked ? { checked, seen: seenOf(item) } : { checked };
     setError(null);
-    setPending((p) => ({ ...p, [itemId]: checked }));
-    if (online) void send(itemId, checked);
+    setPending((p) => ({ ...p, [item.id]: wanted }));
+    if (online) void send(item.id, wanted);
   };
   useEffect(() => {
     if (!online) return;
-    for (const [id, checked] of Object.entries(pending)) if (!inFlight.current.has(id)) void send(id, checked);
+    for (const [id, wanted] of Object.entries(pending)) if (!inFlight.current.has(id)) void send(id, wanted);
   }, [online, pending, send]);
   return { pending, check, error };
 }
@@ -167,7 +182,7 @@ export function RoomListPage() {
     return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   }
   const l = list.data!;
-  const isChecked = (i: ShoppingItem) => (i.id in pending ? pending[i.id]! : i.checked);
+  const isChecked = (i: ShoppingItem) => (pending[i.id]?.checked ?? i.checked);
   const needed = l.items.filter((i) => i.state === "needed");
   const notNeeded = l.items.filter((i) => i.state === "not_needed");
   const done = needed.filter(isChecked).length;
@@ -192,7 +207,7 @@ export function RoomListPage() {
       showRecipes={multi}
       busy={(deleteItem.isPending && deleteItem.variables?.id === i.id) || !open}
       canEditDepartment={isHost}
-      onCheck={(v) => (open ? check(i.id, v) : undefined)}
+      onCheck={(v) => (open ? check(i, v) : undefined)}
       onPatch={(patch) => patchItem.mutateAsync({ item: i, patch })}
       onDelete={isHost && open && (i.origin === "manual" || i.state === "not_needed") ? () => deleteItem.mutate(i) : null}
     />

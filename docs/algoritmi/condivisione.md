@@ -607,6 +607,9 @@ niente service worker né app installabile, §3.2):
   - se dalla prima modifica senza rete nessuno ha toccato la spunta, la applica;
   - altrimenti tiene lo stato che c'è, e la pagina lo dice: «Mentre eri senza rete Giulia ha tolto
     la spunta al latte». Online vince l'ultima spunta; da offline vince chi era online;
+- **una spunta vale per la quantità che si vedeva** (issue #130), con la rete o senza: se intanto la
+  riga chiede altro, il server non la salva e la pagina dice com'era e com'è, rilegge la lista e
+  offre «Spunta di nuovo». Le altre spunte in coda restano. Togliere una spunta riesce sempre;
 - la coda appartiene a una persona e a una lista: si svuota quando si esce dall'account o quando
   la lista risponde 404 (per esempio perché si è usciti dalla casa);
 - chiusa la scheda, la coda non salvata si perde. Se ci sono spunte in coda, la pagina avvisa
@@ -906,5 +909,11 @@ persona, per non creare stalli.
   voluto: 200 senza modifiche. Se `check_version = expectedCheckVersion`: si applica. Altrimenti:
   409 con lo stato attuale; la pagina lo mostra e non ritenta.
 - Spunte online: senza `expectedCheckVersion`, vince l'ultima.
+- Ogni spunta (non chi la toglie) porta `seen`: serve, manca, parte «q.b.», parole scritte a mano,
+  come la pagina li mostrava. Il server blocca la riga, e se `checked` cambierebbe confronta quello
+  che resta da comprare (`sameToBuy` in `packages/domain`, con la tolleranza degli arrotondamenti):
+  diverso, 409 `VERSION_CONFLICT` con `details.now`, `retryable: false`, niente scritto. Si guarda
+  prima di `expectedCheckVersion`. Una nota o un prezzo cambiati non contano. Senza `seen` (una
+  pagina aperta prima dell'aggiornamento del sito) la spunta vale per la riga com'è, come prima.
 - Chiave della coda in `sessionStorage`: persona e lista. Si svuota all'uscita dall'account e su un
   404 della lista.

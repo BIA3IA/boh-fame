@@ -1,4 +1,5 @@
-import type { ShoppingItem, ShoppingList } from "@boh/contracts";
+import type { ItemSeen, ItemSeenConflict, ShoppingItem, ShoppingList } from "@boh/contracts";
+import { seenOf } from "@boh/domain";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../lib/api.ts";
@@ -6,8 +7,18 @@ import { type CheckQueue, checkBody, dropCheck, loadQueue, markOffline, queueChe
 import { useOnline } from "../../lib/online.ts";
 import { queryKeys } from "../../lib/queries.ts";
 
-/** A tick from the offline queue the server did not apply: somebody else changed it meanwhile. */
-export type CheckConflict = { itemId: string; name: string; wanted: boolean };
+/**
+ * A tick the server did not apply. From the offline queue: somebody else changed it meanwhile. With
+ * `amount`: the row asks for another amount than the one it was put on.
+ */
+export type CheckConflict = { itemId: string; name: string; wanted: boolean; amount?: { seen: ItemSeen; now: ItemSeen } };
+
+/** The 409 of a tick put on another amount: before and now. Null: another error. */
+export function amountConflict(err: unknown, seen: ItemSeen | undefined): CheckConflict["amount"] | null {
+  if (!seen || !(err instanceof ApiError) || err.code !== "VERSION_CONFLICT") return null;
+  const { now } = err.details as Partial<ItemSeenConflict>;
+  return now ? { seen, now } : null;
+}
 
 /** While something waits, retry every few seconds: `online` can be true with no real network. */
 const RETRY_MS = 5_000;
@@ -17,7 +28,8 @@ const RETRY_MS = 5_000;
  * once but never claimed as saved: a tick that cannot be sent waits in a queue
  * kept in this tab's storage, and goes when the connection returns. A queued
  * tick somebody else changed meanwhile is not applied: the conflict is kept so
- * the page can say so, and offer to put the person's tick back.
+ * the page can say so, and offer to put the person's tick back. The same for a tick on an amount
+ * that changed meanwhile (issue #130).
  */
 export function useChecks(list: ShoppingList | undefined, principalId: string | null, listId: string) {
   const qc = useQueryClient();
@@ -59,7 +71,15 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
         putItem(item);
         update((q) => settleCheck(q, itemId, entry.checked, item.checkVersion));
       } catch (err) {
-        if (err instanceof ApiError && (err.code === "NETWORK" || err.retryable || err.status >= 500)) {
+        const amount = amountConflict(err, entry.seen);
+        if (amount) {
+          void qc.invalidateQueries({ queryKey: queryKeys.list(listId) });
+          // Changed again while it travelled: what the person wants now is still to send.
+          if (queueRef.current[itemId] !== entry) return;
+          update((q) => dropCheck(q, itemId));
+          const name = queryNameOf(qc.getQueryData<ShoppingList>(queryKeys.list(listId)), itemId);
+          setConflicts((c) => [...c.filter((x) => x.itemId !== itemId), { itemId, name, wanted: entry.checked, amount }]);
+        } else if (err instanceof ApiError && (err.code === "NETWORK" || err.retryable || err.status >= 500)) {
           // No answer, or the API restarting (every deploy): the tick waits, as if offline. If it
           // did get saved, the retry finds the row already in that state and the server says «fatto».
           update((q) => markOffline(q, itemId));
@@ -86,7 +106,7 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
   const check = (item: ShoppingItem, checked: boolean) => {
     setError(null);
     setConflicts((c) => c.filter((x) => x.itemId !== item.id));
-    update((q) => queueCheck(q, item.id, checked, item.checkVersion, !online));
+    update((q) => queueCheck(q, item.id, checked, item.checkVersion, !online, seenOf(item)));
     if (online) void send(item.id);
   };
 

@@ -1,4 +1,4 @@
-import type { ItemState, PantryGap, PantryHolds, ProposedItem, Quantity, RecalculationChange } from "@boh/contracts";
+import type { ItemSeen, ItemState, PantryGap, PantryHolds, ProposedItem, Quantity, RecalculationChange, ShoppingItem } from "@boh/contracts";
 import { D } from "../decimal.ts";
 import { fromBase, toBase } from "../quantity.ts";
 import { type FoodsNow, NO_MERGES, readGaps, readRows, together } from "./merged.ts";
@@ -120,6 +120,26 @@ const isCovered = (name: string, covered: ReadonlySet<string>): boolean => cover
  * piece of 3 kg is 999.999 g. So it grows with the need.
  */
 const roundingOf = (need: D): D => D.max("0.001", need.times("0.00001"));
+
+/** How much a row asks for, as whoever ticks it sees it. */
+export const seenOf = (i: Pick<ShoppingItem, "content" | "quantityText">): ItemSeen => ({
+  required: i.content?.required ?? null,
+  missing: i.content?.missing ?? null,
+  hasUnknownPart: i.content?.hasUnknownPart ?? false,
+  quantityText: i.quantityText,
+});
+
+/**
+ * Whether a tick put on `seen` holds for `now`: the same amount to buy, which is what a tick
+ * counts as bought (`amount`). More would never be asked for again, less would be asked for twice.
+ */
+export function sameToBuy(seen: ItemSeen, now: ItemSeen): boolean {
+  if (seen.hasUnknownPart !== now.hasUnknownPart || (seen.quantityText ?? "") !== (now.quantityText ?? "")) return false;
+  const [a, b] = [seen.missing ?? seen.required, now.missing ?? now.required];
+  if (!a || !b) return a === b;
+  const [x, y] = [toBase(a), toBase(b)];
+  return x.dimension === y.dimension && x.value.minus(y.value).abs().lte(roundingOf(D.max(x.value, y.value)));
+}
 
 const includesAll = (a: readonly string[], b: readonly string[]) => b.every((x) => a.includes(x));
 

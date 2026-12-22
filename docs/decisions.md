@@ -5489,3 +5489,27 @@ Terzo giro, lo stesso giorno, unendo `main` con le tendine comuni (#131); sempre
 - **Cambiare settimana, giorno o vista chiude il pannello**, anche con «indietro» del browser.
 - **Lo scorrimento dietro al pannello si ferma con una regola di `base.css`** (`data-scroll-lock` su `html`),
   non con `usePreventScroll` di React Aria: su iOS quello aggiunge uno `<style>` che la CSP rifiuta.
+
+## Lista: una spunta vale per la quantità che si vedeva (22/12/2026, issue #130)
+
+Una pagina rimasta indietro mostrava «200 g di spaghetti», la lista intanto era passata a 800 g, e la
+spunta contava come 800 g comprati: nessun ricalcolo chiedeva più i 600 che mancavano. Deciso su delega
+della proprietaria, 22/12/2026, si può cambiare:
+
+- **La spunta non si salva e la pagina lo dice**: «La quantità di «Spaghetti» è cambiata: era 200 g,
+  adesso è 800 g. La spunta non è stata salvata: controlla quanto ne hai, poi spunta di nuovo». La lista
+  si rilegge, le altre spunte e quelle in coda restano, «Spunta di nuovo» vale per la quantità nuova.
+  L'issue proponeva altro: tenere la spunta per i 200 g visti e mostrare «da integrare: 600 g». Qui il
+  server dovrebbe fidarsi di una quantità mandata dalla pagina e scriverla al posto della sua; la frase
+  chiede un tocco in più, ma chi è al supermercato sa subito che ne serve altra.
+- **Conta quello che resta da comprare**, di più o di meno, la parte «q.b.» e le parole scritte a mano,
+  con la tolleranza degli arrotondamenti. Non la versione della riga: una nota, un reparto o un prezzo
+  cambiati non fermano una spunta.
+- **Togliere una spunta non si rifiuta mai**, e una spunta che c'è già risponde «fatto»: non cambia
+  niente.
+- **Durante un aggiornamento del sito** (`seen` è facoltativo): una pagina vecchia non lo manda e la sua
+  spunta vale per la riga com'è, come prima, finché non si ricarica; un server vecchio ignora il campo di
+  una pagina nuova. Per le pagine vecchie l'errore dell'issue resta quindi possibile fino al
+  ricaricamento.
+- **La spunta blocca la riga mentre la guarda**: se un ricalcolo la sta riscrivendo aspetta e confronta
+  con la quantità nuova. Nessuna migrazione.

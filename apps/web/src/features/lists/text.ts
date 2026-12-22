@@ -1,4 +1,4 @@
-import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemUncertainty, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
+import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemSeen, type ItemUncertainty, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
 import { cap, keepUnits } from "../../lib/text.ts";
 import { euro, qtyLabel } from "../pricing/format.ts";
 
@@ -43,6 +43,20 @@ export function needText(item: ShoppingItem): string | null {
   else if (c.hasUnknownPart) parts.push("q.b.");
   if (c.missing && c.required && c.missing.value !== c.required.value) parts.push(`ne mancano ${qtyLabel(c.missing)}`);
   return parts.join(" · ") || null;
+}
+
+/** "490 g", "490 g + q.b.", "2 pacchi": how much to buy. Null when the row doesn't say. */
+function amountText(s: ItemSeen): string | null {
+  if (s.quantityText) return s.quantityText;
+  const q = s.missing ?? s.required;
+  return q ? `${qtyLabel(q)}${s.hasUnknownPart ? " + q.b." : ""}` : s.hasUnknownPart ? "q.b." : null;
+}
+
+/** A tick that was not saved, because the row asks for another amount than the one it was put on. */
+export function amountChangedText(name: string, seen: ItemSeen, now: ItemSeen): string {
+  const [before, after] = [amountText(seen), amountText(now)];
+  const what = before && after && before !== after ? `: era ${before}, adesso è ${after}` : "";
+  return `La quantità di «${cap(name)}» è cambiata${what}. La spunta non è stata salvata: controlla quanto ne hai, poi spunta di nuovo.`;
 }
 
 export function productText(item: ShoppingItem): string | null {

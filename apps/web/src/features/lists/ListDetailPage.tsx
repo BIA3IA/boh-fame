@@ -19,7 +19,7 @@ import { euro, observedLabel } from "../pricing/format.ts";
 import { CalendarChanged, NotInShopping } from "./FromCalendar.tsx";
 import { ItemRow } from "./ItemRow.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
-import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "./text.ts";
+import { amountChangedText, DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "./text.ts";
 import styles from "./lists.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { authorLabel, houseKeys, housePoll, LIST_NOTICES, LIST_POLL_MS } from "../houses/data.ts";
@@ -411,14 +411,17 @@ function ListDetailPageContent() {
 /**
  * A queued tick the server did not apply (§10.3): somebody else changed it while
  * this person was offline. Online the last tick wins; from offline, whoever was
- * online wins, and the page says so instead of losing the tick in silence.
+ * online wins, and the page says so instead of losing the tick in silence. The same for a tick on
+ * an amount that changed meanwhile: the person says whether what they have is enough.
  */
 function ConflictNotice({ conflict, item, onReapply, onDismiss }: { conflict: CheckConflict; item: ShoppingItem | undefined; onReapply: () => void; onDismiss: () => void }) {
   const name = cap(item?.name ?? conflict.name);
   const now = item?.checked ?? !conflict.wanted;
-  const text = item?.checkedBy
-    ? `Mentre eri senza rete ${authorLabel(item.checkedBy)} ha ${now ? `spuntato «${name}»` : `tolto la spunta a «${name}»`}: abbiamo tenuto la sua.`
-    : `Mentre eri senza rete la spunta di «${name}» è cambiata altrove: abbiamo tenuto quella.`;
+  const text = conflict.amount
+    ? amountChangedText(name, conflict.amount.seen, conflict.amount.now)
+    : item?.checkedBy
+      ? `Mentre eri senza rete ${authorLabel(item.checkedBy)} ha ${now ? `spuntato «${name}»` : `tolto la spunta a «${name}»`}: abbiamo tenuto la sua.`
+      : `Mentre eri senza rete la spunta di «${name}» è cambiata altrove: abbiamo tenuto quella.`;
   return (
     <div className={styles.conflict} role="alert">
       <p>{text}</p>

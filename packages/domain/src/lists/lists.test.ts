@@ -1,10 +1,10 @@
-import type { Department, ItemRecipeRef, PantryHolds, ProposedItem, Requirement } from "@boh/contracts";
+import type { Department, ItemRecipeRef, ItemSeen, PantryHolds, ProposedItem, Requirement } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
 import { computeQuote } from "../cost/engine.ts";
 import { input, line, lot, observation, product, recipe } from "../cost/fixtures.ts";
 import { buildListItems, listTotals } from "./build.ts";
 import { departmentOf, mapDepartmentOf } from "./departments.ts";
-import { type ExistingItem, type NeedToCheck, planRecalculation } from "./diff.ts";
+import { type ExistingItem, type NeedToCheck, planRecalculation, sameToBuy } from "./diff.ts";
 
 const refs = (pairs: Array<[string, ItemRecipeRef]>) => new Map(pairs);
 const dept = (id: string | null) => (id === "pasta" ? ("dispensa" as const) : id === "uova" ? ("latticini_uova" as const) : ("altro" as const));
@@ -358,5 +358,27 @@ describe("recalculation plan (spec §15.3, AC-33)", () => {
       expect(same.ops).toEqual([{ op: "update", itemId: "i-pasta", item: item("pasta", "400") }]);
       expect(same.changes).toEqual([]);
     });
+  });
+});
+
+describe("the amount a tick was put on (issue #130)", () => {
+  const seen = (missing: string | null, over: Partial<ItemSeen> = {}): ItemSeen => ({ required: null, missing: missing === null ? null : { value: missing, unit: "g" }, hasUnknownPart: false, quantityText: null, ...over });
+
+  it("is the same when there is the same to buy, whatever the unit, what is needed in all or the rounding", () => {
+    expect(sameToBuy(seen("1500"), { ...seen(null), missing: { value: "1.5", unit: "kg" } })).toBe(true);
+    expect(sameToBuy(seen("200"), seen("200", { required: { value: "900", unit: "g" } }))).toBe(true);
+    // Nobody knows what is missing: the row asks for all of it.
+    expect(sameToBuy(seen(null, { required: { value: "200", unit: "g" } }), seen("200"))).toBe(true);
+    expect(sameToBuy(seen("1000"), seen("999.999"))).toBe(true);
+    expect(sameToBuy(seen(null, { hasUnknownPart: true }), seen(null, { hasUnknownPart: true }))).toBe(true);
+    expect(sameToBuy(seen(null), seen(null, { quantityText: "" }))).toBe(true);
+  });
+
+  it("is another one when there is more, less, in another measure, or a part with no amount", () => {
+    for (const now of [seen("800"), seen("100"), seen(null), seen("200", { hasUnknownPart: true }), { ...seen(null), missing: { value: "200", unit: "ml" as const } }]) {
+      expect(sameToBuy(seen("200"), now), JSON.stringify(now)).toBe(false);
+      expect(sameToBuy(now, seen("200")), JSON.stringify(now)).toBe(false);
+    }
+    expect(sameToBuy(seen(null, { quantityText: "2 pacchi" }), seen(null, { quantityText: "6 pacchi" }))).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
-import type { ShoppingItem, ShoppingList } from "@boh/contracts";
+import type { ItemSeen, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { groupByDepartment, listAsText, needText, productText, restockText } from "./text.ts";
+import { amountChangedText, groupByDepartment, listAsText, needText, productText, restockText } from "./text.ts";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const item = (over: Partial<ShoppingItem>): ShoppingItem => ({
@@ -134,5 +134,16 @@ describe("restockNames", () => {
     expect(restockNames(["olio", "latte", "uova"])).toBe("olio, latte e uova");
     expect(restockNames(["olio", "latte", "uova", "sale"])).toBe("olio, latte, uova e un'altra");
     expect(restockNames(["olio", "latte", "uova", "sale", "pane"])).toBe("olio, latte, uova e altre 2");
+  });
+});
+
+describe("amountChangedText: a tick on an amount that changed (issue #130)", () => {
+  const g = (value: string, over: Partial<ItemSeen> = {}): ItemSeen => ({ required: { value, unit: "g" }, missing: { value, unit: "g" }, hasUnknownPart: false, quantityText: null, ...over });
+  const none: ItemSeen = { required: null, missing: null, hasUnknownPart: true, quantityText: null };
+  it("says before and now, and only what it knows", () => {
+    expect(amountChangedText("spaghetti", g("200"), g("800")).replaceAll("\u00a0", " ")).toBe("La quantità di «Spaghetti» è cambiata: era 200 g, adesso è 800 g. La spunta non è stata salvata: controlla quanto ne hai, poi spunta di nuovo.");
+    expect(amountChangedText("sale", none, g("200", { hasUnknownPart: true })).replaceAll("\u00a0", " ")).toContain("era q.b., adesso è 200 g + q.b.");
+    // By hand, with the words taken away: no «era … adesso è niente».
+    expect(amountChangedText("birre", { ...none, hasUnknownPart: false, quantityText: "2 bottiglie" }, { ...none, hasUnknownPart: false })).toMatch(/^La quantità di «Birre» è cambiata\. /);
   });
 });
