@@ -127,7 +127,7 @@ Una voce è di uno di tre tipi.
 |---|---|---|---|
 | **Ricetta** | La ricetta, le persone, una nota facoltativa | Sì | Sì |
 | **Voce libera** | Un testo di 1–80 caratteri («pizza fuori») | No: «Non nella spesa» (spesa §3.1) | No |
-| **Avanzi** | Il pasto da cui vengono, le persone | No: il pasto d'origine compra anche per loro (§5) | «Mangiati», senza dispensa |
+| **Avanzi** | Il pasto da cui vengono, le persone | No: il pasto d'origine compra anche per loro (§5) | «Mangiati», senza dispensa né storico |
 
 **La ricetta.** La voce ricorda la ricetta e ne salva il titolo. Finché il pasto non è cucinato
 segue **l'ultima versione** della ricetta: chi corregge una dose lo vede nella spesa. Quando si
@@ -323,8 +323,13 @@ Cucinare il doppio oggi per mangiarlo domani è il caso più comune (#4 parla de
   vieta di attribuire scadenze che non conosciamo (spec §17.4).
 - **Se il pasto d'origine si sposta** dopo gli avanzi, o si elimina, gli avanzi restano dove sono
   con l'avviso «Il pasto d'origine non c'è più» (o «è dopo gli avanzi»), e la spesa non li conta più.
+  Lo stesso se l'origine finisce più di 7 giorni prima, torna da decidere o è segnata come saltata.
   Si possono collegare a un altro pasto o trasformare in voce libera.
+- **Se il pasto d'origine è già cucinato** gli avanzi si mettono lo stesso («Avanzi per un altro pasto»),
+  ma la spesa e la dispensa non cambiano: le dosi restano quelle cucinate.
 - **Gli avanzi del frigo** («avanzi» senza un pasto d'origine) sono una voce libera.
+
+Le scelte prese costruendolo sono in `decisions.md`, «Calendario, passo 9».
 
 Quello che resta di una **confezione** (compri 500 g, ne usi 300) non è un avanzo del calendario: va
 in dispensa con «Aggiungi gli acquisti» (spesa §5.5, `frigo.md` §8.2).
@@ -882,7 +887,8 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0024`).
    Estrazione della settimana di consigli A.3 punto 7, scadenze dal giorno del pasto, una scadenza per
    un pasto, tempo nei giorni feriali, anteprima e salvataggio che salta i posti occupati,
    `LIMITS.planFill`. Test: proprietà (§A.8) e la simulazione di consigli §10.1 con un calendario.
-9. **Avanzi.** Migrazione `meals.leftovers_of_meal_id`. «Cucina anche per un altro pasto», le persone
+9. **Avanzi.** **Fatto** (migrazione `meal-leftovers`, `decisions.md`, «Calendario, passo 9»). Migrazione
+   `meals.leftovers_of_meal_id` e `cooked_servings`. «Cucina anche per un altro pasto», le persone
    sommate nella spesa e in «Ho cucinato», «Mangiati», gli avanzi orfani. Test: carbonara 2 + 2 conta
    4 nella spesa e nel consumo; spostare o eliminare l'origine.
 10. **Regole del pasto** (consigli, decisione 11). Migrazione `calendar_rules`: «a colazione solo
@@ -1077,7 +1083,8 @@ tiene il suo.
 | servings | integer null | 1–50; pieno per `recipe` e `leftovers`, vuoto per `free` |
 | servings_follow_table | boolean | default false; il codice la mette a true creando una voce di un calendario di casa |
 | note | text null | ≤ 200 |
-| leftovers_of_meal_id | uuid null | → `meals` SET NULL (passo 9) |
+| leftovers_of_meal_id | uuid null | → `meals` SET NULL (passo 9), a fine transazione; si legge solo per gli avanzi |
+| cooked_servings | integer null | ≥ 1 (passo 9): per quante persone si è cucinato, avanzi compresi, fissato da «Ho cucinato» |
 | created_by_principal_id, updated_by_principal_id | uuid null | → `principals` SET NULL |
 | cooked_at, skipped_at | timestamptz null | passo 7; mai tutti e due. Per gli avanzi, `cooked_at` vuol dire «Mangiati» |
 | cooked_by_principal_id | uuid null | → `principals` SET NULL (passo 7) |
@@ -1092,7 +1099,8 @@ Vincoli: `char_length(title) BETWEEN 1 AND 200` (i titoli delle ricette arrivano
 `char_length(title) <= 80 AND servings IS NULL AND recipe_id IS NULL`; `kind IN ('recipe',
 'leftovers')` ⇒ `servings IS NOT NULL` (le persone non sono mai sconosciute: c'è sempre un default,
 §3.3); `servings BETWEEN 1 AND 50`; `kind = 'leftovers'` ⇒ `recipe_id IS NULL`; `kind <> 'leftovers'`
-⇒ `leftovers_of_meal_id IS NULL`; `position BETWEEN 0 AND 2`; `num_nonnulls(cooked_at, skipped_at) <=
+⇒ `leftovers_of_meal_id IS NULL` (questo lo tiene il codice, non il database: vedi `decisions.md`,
+«Calendario, passo 9»); `position BETWEEN 0 AND 2`; `num_nonnulls(cooked_at, skipped_at) <=
 1`; `cook_count >= 0`. Le tre voci per posto le conta il codice sotto il lock del
 calendario (A.4), perché le voci eliminate con «Annulla» non contano.
 
@@ -1168,7 +1176,8 @@ DO UPDATE SET seen_at = greatest(seen_at, :now)`.
   eccezione: le rotte commenti rispondono 404 anche senza account, per la privacy personale.
 - Una ricetta in un pasto: visibile a chi scrive (pubblica, propria) e, in casa, condivisa con la casa
   (`condivisione.md` §8.6). Altrimenti 404.
-- Avanzi: il pasto d'origine deve essere nello stesso calendario; altrimenti 404.
+- Avanzi: il pasto d'origine deve essere nello stesso calendario; altrimenti 404. Un'origine da decidere è
+  409 `MEAL_UNDECIDED`; una che non è una ricetta, o un posto prima o più di 7 giorni dopo, 422.
 - «Riempi», proposte e «Metti in calendario»: il server rifà i filtri rigidi del motore su ogni
   ricetta che arriva dal browser (visibilità, pronta, vincoli di chi è a tavola, «da controllare» mai
   messa da sola), e non si fida del risultato dell'anteprima (spec §21.6).
@@ -1278,8 +1287,12 @@ export const Meal = z.object({
   position: z.number().int(), kind: MealKind, title: z.string(),
   recipe: z.object({ id: z.string().uuid(), available: z.boolean() }).nullable(),
   servings: z.number().int().nullable(), followTable: z.boolean(), note: z.string().nullable(),
-  leftoversOf: z.object({ id: z.string().uuid(), date: IsoDate, slot: MealSlot }).nullable(),
-  leftoversOrphan: z.boolean(),
+  leftoversOf: z.object({ id: z.string().uuid(), date: IsoDate, slot: MealSlot, title: z.string() }).nullable(),
+  // Il passo 9: perché la spesa non li conta più (null se li conta), e sul pasto d'origine i suoi avanzi
+  // e per quante persone si cucina.
+  leftoversProblem: z.enum(["gone", "after", "too_far", "undecided", "skipped"]).nullable(),
+  leftovers: z.array(z.object({ id: z.string().uuid(), date: IsoDate, slot: MealSlot, servings: z.number().int() })),
+  cookFor: z.number().int().nullable(),
   // Il passo 3: chi è a tavola con l'id del membro (per `Segna che …`), gli ospiti con le esigenze solo
   // per chi le ha scritte, e un avviso che può dire più cose insieme (`decisions.md`, «Calendario, passo 3»).
   table: z.object({ present: z.array(TablePerson), absent: z.array(TablePerson),

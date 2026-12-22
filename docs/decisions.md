@@ -5310,8 +5310,8 @@ le aggiunte e i buchi riempiti scrivendo il codice (**decisi da noi, si possono 
 - **La spesa parte da oggi**: i giorni passati non si scelgono, anche se la settimana sullo schermo li
   contiene.
 - **La dispensa** (superata dal passo 7: ora parte da quella del calendario) è quella di sempre per le liste (la predefinita, o una della casa): la dispensa del
-  calendario (§9.2) arriva con il passo 7. Gli avanzi (§5) e le prenotazioni (spesa §11 passo 2) non ci
-  sono ancora, quindi non contano.
+  calendario (§9.2) arriva con il passo 7. Le prenotazioni (spesa §11 passo 2) non ci
+  sono ancora, quindi non contano; gli avanzi (§5) contano dal passo 9.
 - Un tipo di pasto che questo codice non conosce, come il «da decidere» in arrivo, va in «Non nella
   spesa» e non rompe niente.
 
@@ -6112,3 +6112,48 @@ che il calendario propone, mentre l'obiettivo del 30% suppone che si cucini solo
 
 **Ritorno alla versione precedente.** Nessuna migrazione: si scrivono pasti normali. Provato con il codice della PR #151
 sui dati scritti da questa: legge la settimana, modifica ed elimina un pasto, propone per un altro posto.
+
+## Calendario, passo 9: «Avanzi» (22/12/2026, issue #29)
+
+Il §5 di `docs/algoritmi/calendario.md`, migrazione 0038 `meal-leftovers`. Le scelte qui sotto sono **decise su delega
+della proprietaria, 22/12/2026, si può cambiare**.
+
+**Quanto si compra e si cucina.**
+
+- **Il pasto d'origine conta le sue persone più quelle dei suoi avanzi**: 2 + 2 fa 4 nella spesa, nel modulo di «Ho
+  cucinato» e sulla scheda («2 porzioni, si cucina per 4»). Non c'è un massimo sul totale di un pasto.
+- **«Ho cucinato» fissa il totale** (`cooked_servings`, colonna in più rispetto al documento): avanzi aggiunti o tolti dopo
+  non cambiano per quante persone si è cucinato.
+- **Gli avanzi già mangiati contano ancora**: erano nella pentola.
+- **Contano anche se la spesa si ferma prima di loro**: chi compra solo per lunedì compra anche per gli avanzi di martedì.
+- **Un pasto d'origine saltato** non conta più i suoi avanzi: non c'è niente da mangiare. Lo stesso se è da decidere.
+- Nella lista la riga dice «2 + 2 per martedì» solo finché il totale è quello della lista: se le persone si cambiano a mano,
+  la somma sarebbe falsa.
+- In «Non nella spesa» vanno solo gli avanzi che nessun pasto compra. Gli altri sono già nella riga dell'origine.
+
+**Scrivere.**
+
+- **Creare, copiare e collegare controllano il posto** (dopo l'origine, entro 7 giorni). **Spostare, scambiare e
+  ripristinare no**: si può sempre, e la scheda dice perché la spesa non conta più quegli avanzi.
+- **Copiare gli avanzi** tiene la stessa origine; se non c'è più, 422. **Copiare l'origine** non copia i suoi avanzi.
+- **Mettere avanzi non cambia la versione del pasto d'origine**: chi lo sta modificando non si prende un conflitto.
+- **Le persone si scelgono a mano** quando gli avanzi nascono; in casa dopo possono seguire la tavola.
+- Su un pasto già cucinato la riga si chiama «Avanzi per un altro pasto», e dice che spesa e dispensa non cambiano.
+- **Da dove vengono** si sceglie tra le ricette dei 7 giorni prima nello stesso calendario, la più vicina per prima.
+- Il titolo «Avanzi di …» segue quello dell'origine; quando questa sparisce resta l'ultimo.
+- **Niente alternative né voti sugli avanzi**: prima si trasformano in voce libera (`calendario-proposte.md` §9.2).
+
+**«Mangiati»** è una riga chiusa, come «Ho cucinato», e non dice chi ha premuto. Nel personale si riapre con «Non li ho
+mangiati», in casa con «Non li abbiamo mangiati». Vale nei giorni di «Ho cucinato».
+
+**«Riempi i giorni vuoti» e proposte.** Gli avanzi occupano il posto e per la varietà contano come il
+piatto d'origine: dopo il ragù di lunedì e i suoi avanzi di martedì, il ragù aspetta. Non consumano niente dalla dispensa.
+
+**Migrazione e ritorno indietro.** Solo aggiunte. Il database non controlla che `leftovers_of_meal_id` ci sia solo sugli
+avanzi, come voleva A.1: la versione vecchia non conosce la colonna, e trasformando un pasto andrebbe in errore.
+Provato con il codice di main (41943906) sullo stesso database, dopo aver scritto avanzi e spesa con quello nuovo: legge la
+settimana e la lista, sposta, scambia, copia, commenta ed elimina gli avanzi, cucina, elimina e ripristina l'origine. I
+suoi test API sullo schema nuovo: 1632 su 1633; l'altro confronta l'elenco esatto delle colonne. Limiti finché gira la versione vecchia:
+
+- non somma gli avanzi: una lista fatta prima dice «da 4 a 2 persone», e aggiornandola si compra per 2;
+- una copia degli avanzi fatta lì nasce senza pasto d'origine, e dopo si può ricollegare.
