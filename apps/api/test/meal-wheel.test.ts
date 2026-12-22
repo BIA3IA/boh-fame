@@ -177,6 +177,9 @@ describe("«Annulla» and the history (§6.4, §7.1)", () => {
     expect(open.vote!.options.map((o) => [o.title, o.standing])).toEqual([["Ramen", "tied"], ["Sushi", "tied"], ["Toast", "none"]]);
     expect(await history(w.giulia, w.m)).toMatchObject({ rounds: [], currentDraws: [{ id: first.draw.id, undone: true, drawnBy: { name: "Giulia" } }] });
 
+    // Saved on the row too, not only read from the round.
+    expect([...(await ctx.db.execute(sql`select undone_at is not null as undone from meal_wheel_draws where meal_id = ${w.m.id}`))]).toEqual([{ undone: true }]);
+
     // A page still on the first spin is told, and doesn't spin over the «Annulla».
     const stale = await spin(w.giulia, w.m);
     expect([stale.status, stale.json.error.code, stale.json.error.details.draw.undone]).toEqual([409, "VERSION_CONFLICT", true]);
