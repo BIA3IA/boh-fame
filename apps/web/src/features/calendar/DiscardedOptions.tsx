@@ -23,6 +23,8 @@ export function DiscardedOptions({ meal, today, canRepropose, busy, onRepropose 
         {o.title}
         {o.proposedBy ? `, proposta da ${authorLabel(o.proposedBy)}` : ""}
         {o.status === "withdrawn" ? (o.withdrawnBy ? ` (${o.removed ? "tolta" : "ritirata"} da ${authorLabel(o.withdrawnBy)})` : " (ritirata)") : ""}
+        {/* Missing from an API of before; null in one's own calendar, where nobody votes. */}
+        {o.voters ? (o.voters.length ? `. Mi va: ${o.voters.map((v) => authorLabel(v)).join(", ")}` : ". Nessun voto") : ""}
       </span>
       {!o.selectable ? (
         <span>{optionUnavailable(o)}</span>
@@ -41,7 +43,7 @@ export function DiscardedOptions({ meal, today, canRepropose, busy, onRepropose 
       <li key={r.round} className={own.historyRound}>
         <p className={own.historyHead}>
           {decidedLabel({ how: r.how, by: r.decidedBy }).replace(/\.$/, "")}, {commentTime(r.closedAt, today)}
-          {chosen ? `. Scelta: ${chosen.title}` : ""}
+          {chosen ? `. Scelta: ${chosen.title}${chosen.voters?.length ? ` · Mi va: ${chosen.voters.map((v) => authorLabel(v)).join(", ")}` : ""}` : ""}
         </p>
         <ul className={own.list}>{discarded.map(row)}</ul>
       </li>
@@ -52,7 +54,7 @@ export function DiscardedOptions({ meal, today, canRepropose, busy, onRepropose 
       <summary>Opzioni scartate ({meal.discardedCount})</summary>
       {history.data ? (
         <ul className={own.list} aria-label="Opzioni scartate">
-          {history.data.currentWithdrawn.length ? <li className={own.historyRound}><ul className={own.list}>{history.data.currentWithdrawn.map(row)}</ul></li> : null}
+          {history.data.currentWithdrawn.length ? <li className={own.historyRound}><p className={own.historyHead}>{meal.houseId ? "Ritirate durante questo voto" : "Ritirate durante questa scelta"}</p><ul className={own.list}>{history.data.currentWithdrawn.map(row)}</ul></li> : null}
           {history.data.rounds.map(round)}
         </ul>
       ) : history.isError ? (

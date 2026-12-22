@@ -25,6 +25,42 @@
   border-top: 1px solid var(--border-soft);
 }
 
+/* The title on the left and «Mi va» on the right; a long title takes its own lines, not the chip's. */
+.optionHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.optionHead > button {
+  flex-shrink: 0;
+}
+
+.optionText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.deadline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+}
+
+.deadlineLine {
+  margin: 0;
+}
+
+/* forms.module.css .field grows: here it is a line of its own, as wide as its text. */
+.deadlineField.deadlineField {
+  flex: 1 1 100%;
+  max-width: 24rem;
+}
+
 .optionTitle {
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -46,6 +82,8 @@
 .optionMeta {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  overflow-wrap: anywhere;
   gap: 0 var(--space-3);
   margin: 0;
   color: var(--text-muted);
@@ -178,4 +216,12 @@
   font-size: var(--text-s);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The image of a meal to be decided in the day view: a flat tile with one icon, like the recipes without a photo (design, rule 13). */
+.dayVote {
+  display: grid;
+  place-items: center;
+  background: var(--primary-soft);
+  color: var(--primary);
 }

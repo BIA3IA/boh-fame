@@ -25,10 +25,13 @@ function zoneOffsetMs(instant: number, timeZone: string): number {
  * Start of a calendar day in a time zone, as a UTC instant. A price known only
  * by its date is aged from here: the conservative choice (spec §11.7).
  */
-export function zonedStartOfDay(date: string, timeZone = DEFAULT_TIME_ZONE): Date {
+export const zonedStartOfDay = (date: string, timeZone = DEFAULT_TIME_ZONE): Date => zonedHour(date, 0, timeZone);
+
+/** What the clock on the wall says: that hour of that day in a time zone, also on the days the clocks change. */
+export function zonedHour(date: string, hour: number, timeZone = DEFAULT_TIME_ZONE): Date {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!m) throw new RangeError(`Data non valida: ${date}`);
-  const guess = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const guess = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), hour);
   let t = guess - zoneOffsetMs(guess, timeZone);
   const second = guess - zoneOffsetMs(t, timeZone);
   if (second !== t) t = second;

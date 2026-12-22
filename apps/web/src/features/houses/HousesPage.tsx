@@ -119,6 +119,11 @@ function HousesPageContent() {
                       Novità nel calendario
                     </Link>
                   ) : null}
+                  {h.mealsToDecide > 0 ? (
+                    <Link to={`/calendario?casa=${encodeURIComponent(h.id)}`} className={styles.newComments}>
+                      Pasti da decidere nel calendario
+                    </Link>
+                  ) : null}
                 </span>
                 {h.role === "admin" ? <Badge>Gestisci tu</Badge> : null}
               </li>

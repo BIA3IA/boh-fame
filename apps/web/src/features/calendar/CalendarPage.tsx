@@ -33,7 +33,7 @@ import {
   visibleSlots,
   weekLabel,
 } from "./data.ts";
-import { optionsLabel, optionsOf, optionsPreview } from "./choice.ts";
+import { DEADLINE_LOST, deadlineLost, deadlineShort, isTied, leftUndecidedLine, optionsLabel, optionsOf, optionsPreview, undecidedNews } from "./choice.ts";
 import { DaySection, mealCardId } from "./DaySection.tsx";
 import { AddPanel, MealPanel, Notice } from "./MealPanel.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
@@ -310,9 +310,10 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
 
   const swap = useMutation({
     mutationFn: ({ first, second }: { first: Meal; second: Meal }) =>
-      api("/meals/swap", { method: "POST", body: { first: { id: first.id, expectedVersion: first.version }, second: { id: second.id, expectedVersion: second.version } } }),
+      api<{ first: Meal; second: Meal }>("/meals/swap", { method: "POST", body: { first: { id: first.id, expectedVersion: first.version }, second: { id: second.id, expectedVersion: second.version } } }),
     onSettled: () => void refresh(),
-    onSuccess: () => setNotice({ tone: "success", text: "Fatto: i due pasti si sono scambiati di posto." }),
+    onSuccess: (now, before) =>
+      setNotice({ tone: "success", text: `Fatto: i due pasti si sono scambiati di posto.${deadlineLost(before.first, now.first) || deadlineLost(before.second, now.second) ? ` ${DEADLINE_LOST}` : ""}` }),
     onError: (err) => setNotice(noticeOf(err)),
   });
 
@@ -366,13 +367,21 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
     const here = newHere[0];
     if (here) { if (daily) navigateView(here.date, false); return open({ kind: "meal", id: here.id }, el); }
     const first = newElsewhere?.first;
-    if (!first) return;
+    if (first) openIn(first);
+  };
+  /** A meal that may be in another week: the panel opens when that week arrives. */
+  const openIn = (first: { mealId: string; date: string }) => {
     returnFocus.current = null;
     setNotice(null);
     if (daily) navigateView(first.date, false);
     else setMonday(mondayOf(first.date));
     setSelection({ kind: "meal", id: first.mealId });
   };
+  // «2 pasti da decidere questa settimana, 1 aspetta il tuo voto» (calendario-proposte.md §9.5): only in the
+  // house's calendar, and not in the day view, where they are open on the page.
+  const toDecide = house && !daily && !stale ? undecidedNews(meals, today) : null;
+  // «Giovedì cena è rimasta da decidere», for 7 days (§5.6). Missing from an API of before.
+  const left = stale ? [] : (data?.leftUndecided ?? []);
   const prevWeek = () => goTo(addDays(monday, -7));
   const nextWeek = () => goTo(addDays(monday, 7));
   const thisWeek = mondayOf(today);
@@ -445,6 +454,22 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
                 Vedi
               </button>
             ) : null}
+          </p>
+        ) : null}
+        {toDecide ? (
+          <p className={styles.commentsNews}>
+            <span>{toDecide.text}</span>
+            <button type="button" className={styles.linkButton} aria-label="Vedi il pasto da decidere" onClick={(e) => open({ kind: "meal", id: toDecide.first.id }, e.currentTarget)}>
+              Vedi
+            </button>
+          </p>
+        ) : null}
+        {left[0] ? (
+          <p className={styles.commentsNews}>
+            <span>{leftUndecidedLine(left[0], left.length - 1)}</span>
+            <button type="button" className={styles.linkButton} aria-label={`Decidi: ${leftUndecidedLine(left[0], 0)}`} onClick={() => openIn(left[0]!)}>
+              Decidi
+            </button>
           </p>
         ) : null}
         {swapFrom ? (
@@ -697,6 +722,9 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
               {m.kind === "recipe" && m.servings !== null ? <span className="num">{peopleLabel(m.servings)}</span> : null}
               {m.kind === "free" ? <span>Non nella spesa</span> : null}
               {m.kind === "undecided" && optionsOf(m).length > 0 ? <span className="num">{optionsLabel(optionsOf(m).length)}</span> : null}
+              {m.kind === "undecided" && deadlineShort(m) ? <span className="num">{compact || m.vote?.closing ? deadlineShort(m) : `si decide ${deadlineShort(m)}`}</span> : null}
+              {m.kind === "undecided" && isTied(m) ? <span>Pari</span> : null}
+              {m.vote?.awaitingMyVote ? <span className={styles.newPill}>Da votare</span> : null}
               {m.recipe && !m.recipe.available ? <span className={styles.warn}>{unavailableLabel(m)}</span> : null}
               {absentLabel(m.table) ? <span>{absentLabel(m.table)}</span> : null}
               {warningSign(m) ? <span className={styles.warn}>{warningSign(m)}</span> : null}
@@ -728,6 +756,12 @@ function mealLabel(m: Meal, ownHere = false): string {
   if (m.kind === "recipe" && m.servings !== null) parts.push(peopleLabel(m.servings));
   if (m.kind === "free") parts.push("non nella spesa");
   if (m.kind === "undecided") parts.push(optionsOf(m).length > 0 ? `${optionsLabel(optionsOf(m).length)}: ${optionsPreview(m)}` : optionsPreview(m));
+  if (m.kind === "undecided") {
+    const deadline = deadlineShort(m);
+    if (deadline) parts.push(m.vote?.closing ? deadline : `si decide ${deadline}`);
+    if (isTied(m)) parts.push("pari");
+    if (m.vote?.awaitingMyVote) parts.push("da votare");
+  }
   if (m.recipe && !m.recipe.available) parts.push(unavailableLabel(m));
   const absent = absentLabel(m.table);
   // «Giulia non c'è» keeps the name as it is; «Non ci sei» goes in the middle of the sentence.

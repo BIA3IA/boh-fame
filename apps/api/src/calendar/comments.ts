@@ -1,7 +1,7 @@
 import type { MealSlot, MealVoteEvent } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
 import { unreadFloor } from "@boh/domain";
-import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 
 /**
  * What the meals and the houses need to know of the comments (docs/algoritmi/calendario.md
@@ -51,6 +51,17 @@ export async function unreadByHouse(db: Db, principalId: string, today: string):
   return new Map(rows.filter((r) => r.houseId !== null).map((r) => [r.houseId!, r.n]));
 }
 
+/** The meals still to be decided in the houses' calendars, from today on: «Pasti da decidere nel calendario» (calendario-proposte.md §9.5). */
+export async function undecidedByHouse(db: Db, houseIds: readonly string[], today: string): Promise<Map<string, number>> {
+  const rows = await db
+    .select({ houseId: s.calendars.houseId, n: sql<number>`count(*)::int` })
+    .from(s.meals)
+    .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
+    .where(and(inArray(s.calendars.houseId, [...houseIds]), eq(s.meals.kind, "undecided"), isNull(s.meals.deletedAt), sql`${s.meals.date} >= ${today}::date`))
+    .groupBy(s.calendars.houseId);
+  return new Map(rows.map((r) => [r.houseId!, r.n]));
+}
+
 /** The reader's active membership in a house: whoever writes or reads comments is one. */
 export async function myMember(db: Db, houseId: string, principalId: string) {
   const [member] = await db
@@ -89,11 +100,11 @@ export async function noteMealChange(tx: Tx, houseId: string | null, mealId: str
 /**
  * A line about a meal to be decided (calendario-proposte.md §9.5). Unlike a move, it is written
  * even when nobody commented: it is how the others notice there is something to choose. Only in a
- * house: one's own calendar tells nobody. The author is the line's actor, never in the payload.
+ * house: one's own calendar tells nobody. The author is the line's actor, never in the payload; nobody when the deadline did it.
  */
-export async function noteVoteEvent(tx: Tx, houseId: string | null, mealId: string, principalId: string, event: MealVoteEvent): Promise<void> {
+export async function noteVoteEvent(tx: Tx, houseId: string | null, mealId: string, principalId: string | null, event: MealVoteEvent): Promise<void> {
   if (!houseId) return;
-  const actor = await myMember(tx, houseId, principalId);
+  const actor = principalId ? await myMember(tx, houseId, principalId) : null;
   const { kind, ...payload } = event;
   await tx.insert(s.mealComments).values({ mealId, kind, actorMemberId: actor?.id ?? null, payload, createdAt: sql`clock_timestamp()` });
 }

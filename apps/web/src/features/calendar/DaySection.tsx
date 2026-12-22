@@ -1,11 +1,14 @@
 import type { CalendarDays, Meal, MealSlot } from "@boh/contracts";
 import { CALENDAR_LIMITS } from "@boh/contracts";
+import { Vote } from "lucide-react";
 import type { ComponentProps } from "react";
 import { Button } from "../../components/ui/Button.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { mealsIn, SLOT_LABEL, visibleSlots } from "./data.ts";
 import { MealPanel } from "./MealPanel.tsx";
 import styles from "./calendar.module.css";
+import own from "./options.module.css";
 
 /** Where focus goes when a meal just put appears. */
 export const mealCardId = (id: string) => `pasto-${id}`;
@@ -46,8 +49,15 @@ export function DaySection({ data, pinned, allSlots, onMore, onAdd, panelProps, 
   </div>;
 }
 
-/** A meal to be decided has no photo, even with recipes among its options: the neutral placeholder. */
+/** A meal to be decided has no photo, even with recipes among its options: the neutral placeholder, with the vote's icon where one votes. */
 export function MealImage({ meal }: { meal: Meal }) {
+  if (meal.kind === "undecided" && meal.houseId) {
+    return (
+      <div className={`${styles.dayImage} ${own.dayVote}`} aria-hidden="true">
+        <Icon as={Vote} size={56} />
+      </div>
+    );
+  }
   const recipe = meal.recipe?.available ? meal.recipe : null;
   return recipe?.imageUrl ? <img className={styles.dayImage} src={recipe.imageUrl} alt={recipe.imageAlt ?? ""} loading="lazy" referrerPolicy="no-referrer" /> :
     <RecipeArt className={styles.dayImage} categories={recipe?.categories ?? []} seed={meal.id} />;

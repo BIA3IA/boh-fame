@@ -361,7 +361,7 @@ function LeavePanel({ house }: { house: HouseDetail }) {
           <CopyBeforeLeaving houseId={house.id} />
           {last ? null : (
             <p className={f.hint}>
-              I tuoi commenti sui pasti restano in casa: se vuoi, eliminali prima di uscire. Restano anche le opzioni che hai proposto: puoi ritirare solo quelle dei pasti ancora da decidere, e resta scritto che le avevi proposte. Dopo non potrai più farlo.
+              I tuoi commenti sui pasti restano in casa: se vuoi, eliminali prima di uscire. Restano anche le opzioni che hai proposto: puoi ritirare solo quelle dei pasti ancora da decidere, e resta scritto che le avevi proposte. I tuoi «Mi va» restano con il tuo nome, ma non contano più. Dopo non potrai più farlo.
             </p>
           )}
           {last ? (

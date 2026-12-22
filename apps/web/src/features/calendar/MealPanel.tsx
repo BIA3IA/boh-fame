@@ -14,7 +14,7 @@ import { useSearchContext } from "../../lib/context.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
 import { calendarKeys, commentsLabel, dayLong, houseCalendarHref, peopleLabel, SLOT_AT_HOUSE, SLOT_IN_SENTENCE, SLOT_LABEL, SLOT_OF_YOURS, weekdayOf } from "./data.ts";
-import { copyDefault, copyNeedsChoice, deleteLines, stillCopyable } from "./choice.ts";
+import { copyDefault, copyNeedsChoice, DEADLINE_LOST, deadlineLost, deleteLines, stillCopyable } from "./choice.ts";
 import { CopyOptions } from "./CopyOptions.tsx";
 import { useIdempotencyKey } from "./idempotency.ts";
 import { MealChoice } from "./MealChoice.tsx";
@@ -417,15 +417,16 @@ function MoveForm({ meal, mode, window, onNotice, onDone }: { meal: Meal; mode: 
       mode === "move"
         ? api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, date, slot } })
         : api<Meal>(`/meals/${meal.id}/copy`, { method: "POST", body: copyBody, idempotencyKey: idem.keyFor(copyBody) }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       idem.done();
       const where = `${SLOT_IN_SENTENCE[slot]} di ${dayLong(date)}`;
       if (mode === "copy") return onNotice({ tone: "success", text: `Copiato ${where}.` });
       // Who is at the table is a fact of the day: on another day everyone is back, and the guests
       // come along with a question (§4.4).
       const table = date !== meal.date ? meal.table : null;
-      if (!table) return onNotice({ tone: "success", text: `Spostato ${where}.` });
-      const back = table.absent.length > 0 ? `Spostato ${where}: a tavola tornano tutti, controlla chi c'è.` : `Spostato ${where}.`;
+      const lost = deadlineLost(meal, saved) ? ` ${DEADLINE_LOST}` : "";
+      if (!table) return onNotice({ tone: "success", text: `Spostato ${where}.${lost}` });
+      const back = (table.absent.length > 0 ? `Spostato ${where}: a tavola tornano tutti, controlla chi c'è.` : `Spostato ${where}.`) + lost;
       const guests = table.guests;
       if (guests.length === 0) return onNotice({ tone: "success", text: back });
       onNotice({

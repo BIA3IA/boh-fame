@@ -1,15 +1,15 @@
 import type { CalendarDays, CalendarSuggestionsResponse, CalendarSummary, HistoricalOption, Meal, MealComment, MealOption, OptionHistory, RecipeSummary } from "@boh/contracts";
-import { addDays, daysFrom, zonedDate } from "@boh/domain";
+import { addDays, daysFrom, zonedDate, zonedHour } from "@boh/domain";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { apiError, type Handler, json, renderRoutes, stubApi } from "../../test-utils.tsx";
-import { addingProblem, copyNeedsChoice, decidedLabel, deleteLines, optionsPreview, roomForOptions } from "./choice.ts";
+import { addingProblem, againstVote, copyNeedsChoice, deadlineChoices, decidedLabel, deleteLines, leftUndecidedLine, optionsPreview, roomForOptions, voterLabel, withdrawQuestion } from "./choice.ts";
 import { systemLine } from "./data.ts";
 import own from "./options.module.css";
 
-/** Step 4a (docs/algoritmi/calendario-proposte.md §12): the meal to be decided on the page, in a house and in «Mie». */
+/** Steps 4a and 4b (docs/algoritmi/calendario-proposte.md §12): the meal to be decided on the page, in a house and in «Mie», «Mi va» and the deadline. */
 
 const MINE = "11111111-1111-4111-8111-111111111111";
 const HOME = "33333333-3333-4333-8333-333333333333";
@@ -32,7 +32,7 @@ const me = {
   account: { provider: "pocketid", email: null },
   preferences: { locale: "it-IT", theme: "system", version: 0 },
 };
-const house = { id: HOUSE, name: "Casa Milano", role: "member", memberCount: 2, newCalendarComments: 0 };
+const house = { id: HOUSE, name: "Casa Milano", role: "member", memberCount: 2, newCalendarComments: 0, mealsToDecide: 0 };
 const today = zonedDate(new Date());
 const calendars: CalendarSummary[] = [
   { id: MINE, owner: { kind: "me" }, settings: { pinnedSlots: [], weekdayMaxMinutes: null }, version: 0 },
@@ -48,6 +48,8 @@ const option = (id: string, title: string, over: Partial<MealOption> = {}): Meal
   proposedBy: { name: "Giulia", inHouse: true },
   mine: false,
   selectable: true,
+  votes: null,
+  standing: "none",
   warning: null,
   canWithdraw: false,
   canRemove: false,
@@ -71,7 +73,7 @@ const undecided = (options: MealOption[], over: Partial<Meal> = {}): Meal => ({
   table: null,
   warning: null,
   comments: { count: 0, unread: 0, unreadWritten: 0, open: true },
-  vote: { round: 1, open: true, options },
+  vote: { round: 1, open: true, closeRule: "manual", closesAt: null, closing: false, awaitingMyVote: false, options },
   decided: null,
   discardedCount: 0,
   readOnly: false,
@@ -104,8 +106,19 @@ const ZUPPA = "f3f3f3f3-f3f3-4f3f-8f3f-f3f3f3f3f3f3";
 
 const bodyOf = (init: RequestInit | undefined) => JSON.parse(String(init?.body)) as unknown;
 
+type Voter = { name: string; inHouse?: boolean; me?: boolean; counts?: boolean };
+/** Votes of these people; «Bianca» is the reader. */
+const votes = (...who: Array<string | Voter>): NonNullable<MealOption["votes"]> => {
+  const voters = who.map((v) => ({ inHouse: true, counts: true, me: (typeof v === "string" ? v : v.name) === "Bianca", ...(typeof v === "string" ? { name: v } : v) }));
+  return { count: voters.filter((v) => v.counts).length, voters, mine: voters.some((v) => v.me) };
+};
+const inVote = (options: MealOption[], vote: Partial<NonNullable<Meal["vote"]>> = {}, over: Partial<Meal> = {}) => {
+  const m = undecided(options, over);
+  return { ...m, vote: { ...m.vote!, ...vote } };
+};
+
 /** The page on a week whose meals the handlers change through `week.meals`. */
-function open(meals: Meal[], handlers: (week: { meals: Meal[] }) => Record<string, Handler> = () => ({}), where: "house" | "mine" = "house", view = "") {
+function open(meals: Meal[], handlers: (week: { meals: Meal[] }) => Record<string, Handler> = () => ({}), where: "house" | "mine" = "house", view = "", left: CalendarDays["leftUndecided"] = []) {
   const week = { meals };
   const days: Handler = (_init, url) => {
     const q = new URL(url, "http://x").searchParams;
@@ -121,6 +134,7 @@ function open(meals: Meal[], handlers: (week: { meals: Meal[] }) => Record<strin
       writableTo: addDays(today, 180),
       days: daysFrom(from, to).map((date) => ({ date, meals: week.meals.filter((m) => m.date === date), tableSize: inHouse ? 2 : null })),
       unreadComments: inHouse ? { total: 0, written: 0, first: null } : null,
+      leftUndecided: left,
     } satisfies CalendarDays);
   };
   const fetchMock = stubApi({
@@ -175,7 +189,7 @@ describe("a meal to be decided on the page", () => {
     const undone: string[] = [];
     const { user, fetchMock } = open([before], (week) => ({
       [`POST /meals/${MEAL}/decision`]: () => {
-        week.meals = [recipeMeal({ version: 1, discardedCount: 1, decided: { round: 1, how: "chosen", at: NOW, by: { name: "Bianca", inHouse: true }, undoUntil: NOW, decidedVersion: 1 } })];
+        week.meals = [recipeMeal({ version: 1, discardedCount: 1, decided: { round: 1, how: "chosen", at: NOW, by: { name: "Bianca", inHouse: true }, tally: null, undoUntil: NOW, decidedVersion: 1 } })];
         return json(week.meals[0]);
       },
       [`DELETE /meals/${MEAL}/decision`]: (_init, url) => {
@@ -193,7 +207,7 @@ describe("a meal to be decided on the page", () => {
     expect(await within(dialog).findByText("Scelto da Bianca.")).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "Proponi un'alternativa" })).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Annulla" }));
-    expect(await within(dialog).findByText("Scelta annullata: il pasto è di nuovo da decidere.")).toBeVisible();
+    expect(await within(dialog).findByText("Scelta annullata: si torna a votare.")).toBeVisible();
     expect(undone[0]).toContain("round=1&decidedVersion=1");
     expect(await within(dialog).findByRole("list", { name: "Opzioni (2)" })).toBeVisible();
   });
@@ -288,6 +302,7 @@ describe("a meal to be decided on the page", () => {
       closedAt: NOW,
       withdrawnBy: null,
       removed: false,
+      voters: null,
       ...over,
     });
     const history: OptionHistory = {
@@ -378,7 +393,7 @@ describe("a meal to be decided on the page", () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ optionIds: [five[4]!.id, five[0]!.id] });
     await user.click(within(dialog).getByRole("button", { name: "Elimina" }));
-    expect(within(dialog).getByText("C'è una scelta aperta con 5 opzioni: sparisce con il pasto. Con «Annulla» torna tutto.")).toBeVisible();
+    expect(within(dialog).getByText("C'è un voto aperto con 5 opzioni: sparisce con il pasto. Con «Annulla» torna tutto.")).toBeVisible();
   });
 
   it("an option withdrawn by someone else leaves the ones to copy; the choice made stays", async () => {
@@ -554,7 +569,7 @@ describe("a meal to be decided in the day view", () => {
     const { user, week } = open(
       [undecided([option(O1, "Carbonara"), mineOption], { discardedCount: 1 })],
       (w) => ({
-        [`POST /meals/${MEAL}/decision`]: () => ((w.meals = [recipeMeal({ version: 1, recipe: photo, discardedCount: 1, decided: { round: 1, how: "chosen", at: NOW, by: { name: "Bianca", inHouse: true }, undoUntil: NOW, decidedVersion: 1 } })]), json(w.meals[0])),
+        [`POST /meals/${MEAL}/decision`]: () => ((w.meals = [recipeMeal({ version: 1, recipe: photo, discardedCount: 1, decided: { round: 1, how: "chosen", at: NOW, by: { name: "Bianca", inHouse: true }, tally: null, undoUntil: NOW, decidedVersion: 1 } })]), json(w.meals[0])),
       }),
       "house",
       DAY,
@@ -643,7 +658,7 @@ describe("what the page says about options", () => {
     expect(deleteLines(recipeMeal({ discardedCount: 2 }))[0]).toBe("Le opzioni scartate spariscono con il pasto.");
     expect(copyNeedsChoice(undecided([option(O1, "A", { selectable: false })]))).toBe(true);
     expect(copyNeedsChoice(undecided([option(O1, "A")]))).toBe(false);
-    expect(optionsPreview(undecided([], { vote: { round: 1, open: false, options: [] } }))).toBe("Nessuna opzione");
+    expect(optionsPreview(undecided([], { vote: { ...undecided([]).vote!, open: false } }))).toBe("Nessuna opzione");
   });
 
   it("writes the lines of the system, and a neutral one for what it doesn't know", () => {
@@ -654,6 +669,185 @@ describe("what the page says about options", () => {
     expect(line({ kind: "meal_undecided", round: 1 })).toBe("Giulia ha messo il pasto da decidere.");
     expect(line({ kind: "option_added", round: 1, optionId: O1, title: "Risotto" })).toBe("Giulia ha proposto: Risotto.");
     expect(line({ kind: "decided", round: 1, optionId: O1, title: "Risotto", how: "chosen", votes: null, tableMembers: null })).toBe("Giulia ha scelto: Risotto.");
-    expect(line({ kind: "decision_undone", round: 1 })).toBe("Giulia ha annullato la scelta: il pasto è di nuovo da decidere.");
+    const byItself = { round: 1, optionId: O1, title: "Risotto", how: "deadline" as const };
+    expect(line({ kind: "decided", ...byItself, votes: 3, tableMembers: 3 })).toBe("Deciso alla scadenza: Risotto, 3 voti su 3.");
+    expect(line({ kind: "decided", ...byItself, votes: 1, tableMembers: 2 })).toBe("Deciso alla scadenza: Risotto, 1 voto su 2.");
+    expect(line({ kind: "vote_unresolved", round: 1, reason: "no_votes" })).toBe("Scadenza passata senza voti: decidete voi.");
+    expect(line({ kind: "vote_unresolved", round: 1, reason: "tie" })).toBe("Pari alla scadenza: decidete voi.");
+    expect(line({ kind: "vote_unresolved", round: 1, reason: "unavailable" })).toMatch(/non si possono più scegliere: decidete voi\.$/);
+    expect(line({ kind: "decision_undone", round: 1 })).toBe("Giulia ha annullato la scelta: si torna a votare.");
+  });
+});
+
+describe("«Mi va» and the deadline on the page (step 4b)", () => {
+  // Thirty days on: the evening before and the morning are both ahead whatever the hour the tests run.
+  const far = addDays(today, 30);
+  const farWeek = `&settimana=${addDays(far, -((new Date(`${far}T12:00:00Z`).getUTCDay() + 6) % 7))}`;
+  const eve = zonedHour(addDays(far, -1), 20).toISOString();
+
+  it("«Mi va» shows at once, sends a value and keeps the row under the finger where it was", async () => {
+    const sent: unknown[] = [];
+    let answer: (r: Response) => void = () => {};
+    const before = inVote([option(O1, "Carbonara", { votes: votes("Giulia"), standing: "tied" }), option(O2, "Risotto", { votes: votes("Anna"), standing: "tied" })], { awaitingMyVote: true });
+    const after = inVote([option(O2, "Risotto", { votes: votes("Anna", "Bianca"), standing: "leading" }), option(O1, "Carbonara", { votes: votes("Giulia"), standing: "none" })]);
+    const { user, week } = open([before], () => ({
+      [`PUT /meals/${MEAL}/options/${O2}/vote`]: (init) => {
+        sent.push(bodyOf(init));
+        return new Promise<Response>((resolve) => (answer = resolve));
+      },
+    }));
+    const dialog = await press(user, /Da decidere, 2 opzioni.*pari, da votare/);
+    expect(within(dialog).getByText("Tocca «Mi va» su tutte quelle che ti vanno bene.")).toBeVisible();
+    expect(within(dialog).getAllByText("Pari")).toHaveLength(2);
+    // On a tie the page suggests nothing (the wheel is step 4c).
+    expect(within(dialog).queryByRole("button", { name: /^Scegli (Carbonara|Risotto)$/ })).toBeNull();
+    const chip = () => within(dialog).getByRole("button", { name: /^Mi va: Risotto/ });
+    expect(chip()).toHaveAttribute("aria-pressed", "false");
+    expect(chip()).toHaveAccessibleName("Mi va: Risotto, 1 voto");
+    await user.click(chip());
+    expect(chip()).toHaveAttribute("aria-pressed", "true");
+    expect(chip()).toHaveTextContent("✓");
+    // Still being sent: another tap does nothing, and focus stays.
+    await user.click(chip());
+    expect(chip()).toHaveFocus();
+    expect(sent).toEqual([{ approve: true }]);
+    week.meals = [after];
+    answer(json(after));
+    await waitFor(() => expect(chip()).toHaveAccessibleName("Mi va: Risotto, 2 voti"));
+    const rows = within(within(dialog).getByRole("list", { name: "Opzioni (2)" })).getAllByRole("listitem");
+    expect(rows.map((r) => within(r).getByRole("link").textContent)).toEqual(["Carbonara", "Risotto"]);
+    expect(rows[1]).toHaveTextContent("In testa");
+    expect(rows[1]).toHaveTextContent("Mi va: Anna, Tu");
+    expect(within(dialog).getByRole("button", { name: "Scegli Risotto" })).toBeVisible();
+    expect(within(dialog).queryByRole("button", { name: "Scegli questa: Risotto" })).toBeNull();
+  });
+
+  it("a vote refused goes back, with the reason", async () => {
+    const { user } = open([inVote([option(O1, "Carbonara", { votes: votes("Giulia") })])], () => ({
+      [`PUT /meals/${MEAL}/options/${O1}/vote`]: () => apiError(409, "VOTE_CLOSED", "Il voto è chiuso: il pasto è già deciso."),
+    }));
+    const dialog = await press(user, /Da decidere/);
+    await user.click(within(dialog).getByRole("button", { name: /^Mi va: Carbonara/ }));
+    expect(await within(dialog).findByText("Il voto è chiuso: il pasto è già deciso.")).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: /^Mi va: Carbonara/ })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("asks before choosing against the vote and before withdrawing what others voted for", async () => {
+    const calls: string[] = [];
+    const against = option(O2, "Vellutata", { votes: votes("Giulia", "Bianca"), mine: true, canWithdraw: true });
+    const { user } = open([inVote([option(O1, "Risotto", { votes: votes("Bianca", "Giulia", "Anna"), standing: "leading" }), against])], () => ({
+      [`POST /meals/${MEAL}/decision`]: (init) => (calls.push(JSON.stringify(bodyOf(init))), json(recipeMeal({ title: "Vellutata" }))),
+      [`DELETE /meals/${MEAL}/options/${O2}`]: () => (calls.push("withdraw"), new Response(null, { status: 204 })),
+    }));
+    const dialog = await press(user, /Da decidere/);
+    const choose = within(dialog).getByRole("button", { name: "Scegli questa: Vellutata" });
+    await user.click(choose);
+    expect(choose).toHaveAttribute("aria-expanded", "true");
+    expect(within(dialog).getByText("Risotto ha 3 voti, Vellutata 2. Scegliere Vellutata lo stesso?")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Lascia stare" }));
+    expect(calls).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Ritira: Vellutata" }));
+    expect(within(dialog).getByText("Giulia l'aveva votata. Ritirarla? Resta tra le scartate.")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Ritira lo stesso" }));
+    await waitFor(() => expect(calls).toEqual(["withdraw"]));
+    await user.click(await within(dialog).findByRole("button", { name: "Scegli questa: Vellutata" }));
+    await user.click(within(dialog).getByRole("button", { name: "Scegli lo stesso" }));
+    await waitFor(() => expect(calls.at(-1)).toBe(JSON.stringify({ optionId: O2, expectedRound: 1 })));
+  });
+
+  it("says when it closes, and anyone changes it", async () => {
+    const sent: unknown[] = [];
+    const meal = inVote([option(O1, "Carbonara", { votes: votes("Bianca"), standing: "leading" })], { closeRule: "evening_before", closesAt: eve }, { date: far, version: 4 });
+    const manual = { ...meal, version: 5, vote: { ...meal.vote!, closeRule: "manual" as const, closesAt: null } };
+    const { user } = open(
+      [meal],
+      (week) => ({
+        [`PATCH /meals/${MEAL}`]: (init) => {
+          sent.push(bodyOf(init));
+          week.meals = [manual];
+          return json(manual);
+        },
+      }),
+      "house",
+      farWeek,
+    );
+    const dialog = await press(user, /Da decidere, 1 opzione: Carbonara, si decide \w{3} 20:00/);
+    expect(within(dialog).getByText(/^Si decide da solo (lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica) \d+ alle 20:00\.$/)).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Cambia la scadenza" }));
+    await user.click(within(dialog).getByRole("button", { name: /Quando si decide/ }));
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([expect.stringMatching(/^La sera prima \(\S+ alle 20:00\)/), expect.stringMatching(/^La mattina stessa \(\S+ alle 10:00\)/), "Decidiamo a mano"]);
+    await user.click(screen.getByRole("option", { name: "Decidiamo a mano" }));
+    await waitFor(() => expect(sent).toEqual([{ expectedVersion: 4, closeRule: "manual" }]));
+    expect((await within(dialog).findAllByText("Lo decidete voi: nessuna scadenza.")).length).toBeGreaterThan(0);
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Cambia la scadenza" })).toHaveFocus());
+  });
+
+  it("while the server is closing one reads, without buttons", async () => {
+    const { user } = open([inVote([option(O1, "Carbonara", { votes: votes("Giulia"), standing: "leading" })], { closeRule: "evening_before", closesAt: NOW, closing: true, open: false })]);
+    const dialog = await press(user, /si sta decidendo/);
+    expect(within(dialog).getByText("Si sta decidendo…")).toBeVisible();
+    expect(within(dialog).queryByRole("button", { name: /Mi va|Cambia la scadenza|Aggiungi un'opzione/ })).toBeNull();
+    expect(within(dialog).queryByText(/Il giorno è passato/)).toBeNull();
+    expect(dialog).toHaveTextContent("1 voto");
+  });
+
+  it("after a move past its time says one decides by hand", async () => {
+    const meal = inVote([option(O1, "Carbonara", { votes: votes("Bianca") })], { closeRule: "evening_before", closesAt: eve }, { date: far });
+    const { user } = open([meal], () => ({ [`PATCH /meals/${MEAL}`]: () => json({ ...meal, vote: { ...meal.vote!, closeRule: "manual", closesAt: null } }) }), "house", farWeek);
+    const dialog = await press(user, /Da decidere/);
+    await user.click(within(dialog).getByRole("button", { name: "Sposta" }));
+    await user.click(within(dialog).getByRole("button", { name: /^(Cena )?Pasto$|Pasto/ }));
+    await user.click(await screen.findByRole("option", { name: "Pranzo" }));
+    await user.click(within(dialog).getByRole("button", { name: "Sposta qui" }));
+    expect(await within(dialog).findByText(/^Spostato a pranzo .*La scadenza era già passata: lo decidete voi\.$/)).toBeVisible();
+  });
+
+  it("on top of the house's week: how many to decide, whose vote is missing, and what was left behind", async () => {
+    const first = inVote([option(O1, "Carbonara", { votes: votes("Bianca") })]);
+    const second = inVote([option(O2, "Risotto", { votes: votes("Giulia") })], { awaitingMyVote: true }, { id: OTHER, position: 1 });
+    const { user } = open([first, second], () => ({ [`GET /meals/${OTHER}/comments`]: () => json({ items: [], count: 0, open: true, full: false }) }), "house", "", [{ mealId: MEAL, date: "2026-12-17", slot: "dinner" }]);
+    expect(await screen.findByText("2 pasti da decidere questa settimana, 1 aspetta il tuo voto", undefined, LAZY)).toBeVisible();
+    expect(screen.getByText("Giovedì cena è rimasta da decidere")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Decidi: Giovedì cena è rimasta da decidere" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Vedi il pasto da decidere" }));
+    expect(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Mi va: Risotto/ })).toBeVisible();
+  });
+
+  it("in «Mie» a house meal says who voted and has nothing to press; one's own has no votes", async () => {
+    const { user } = open([inVote([option(O1, "Carbonara", { votes: votes("Giulia", { name: "Anna", counts: false }) })], { awaitingMyVote: true }, { readOnly: true })], undefined, "mine");
+    const dialog = await press(user, /da votare/);
+    expect(dialog).toHaveTextContent("1 voto");
+    expect(dialog).toHaveTextContent("Mi va: Giulia, Anna (non c'è)");
+    expect(within(dialog).queryByRole("button", { name: /Mi va/ })).toBeNull();
+    // The line on top is of the house's calendar.
+    expect(screen.queryByText(/da decidere questa settimana/)).toBeNull();
+  });
+
+  it("with an API of before, after a rollback, the page works without votes and deadline", async () => {
+    const { votes: _v, standing: _s, ...old } = option(O1, "Carbonara");
+    const meal = undecided([old as MealOption, { ...old, id: O2, title: "Risotto" } as MealOption]);
+    const { user } = open([{ ...meal, vote: { round: 1, open: true, options: meal.vote!.options } as unknown as Meal["vote"] }], undefined, "house", "", undefined as never);
+    const dialog = await press(user, /Da decidere, 2 opzioni/);
+    expect(within(dialog).getByRole("button", { name: "Scegli questa: Carbonara" })).toBeVisible();
+    expect(within(dialog).queryByRole("button", { name: /Mi va|Cambia la scadenza/ })).toBeNull();
+  });
+
+  it("the words: who counts, against the vote, withdrawing, the choices of the deadline, what is left", () => {
+    expect([voterLabel({ name: "Giulia", inHouse: true, counts: false }), voterLabel({ name: "Marco", inHouse: false, counts: false }), voterLabel({ name: "Bianca", inHouse: true, me: true, counts: false })]).toEqual(["Giulia (non c'è)", "Marco (non è più in casa)", "Tu (non ci sei)"]);
+    const [a, b, c] = [option(O1, "Risotto", { votes: votes("Anna", "Giulia") }), option(O2, "Gricia", { votes: votes("Anna", "Marco") }), option(O3, "Zuppa", { votes: votes() })];
+    const m = undecided([a!, b!, c!]);
+    expect([againstVote(m, a!), againstVote(m, c!)]).toEqual([null, "Risotto e Gricia hanno 2 voti, Zuppa nessuno. Scegliere Zuppa lo stesso?"]);
+    expect(withdrawQuestion(option(O1, "X", { mine: true, votes: votes("Bianca", "Giulia", "Anna") }))).toBe("Giulia e Anna l'avevano votata. Ritirarla? Resta tra le scartate.");
+    expect(withdrawQuestion(option(O1, "X", { votes: votes("Giulia", "Bianca") }))).toBe("L'avevi votata anche tu. Toglierla? Resta tra le scartate.");
+    expect(withdrawQuestion(option(O1, "X", { votes: votes("Giulia", "Bianca", "Anna") }))).toBe("Tu e Anna l'avevate votata. Toglierla? Resta tra le scartate.");
+    expect(withdrawQuestion(option(O1, "X", { votes: votes("Giulia") }))).toBeNull();
+    const at = new Date("2026-12-23T19:30:00Z");
+    expect(deadlineChoices({ date: "2026-12-24", slot: "dinner" }, at).map((o) => [o.label, o.disabled])).toEqual([["La sera prima (già passata)", true], ["La mattina stessa (giovedì alle 10:00)", false], ["Decidiamo a mano", false]]);
+    expect(deadlineChoices({ date: "2026-12-24", slot: "breakfast" }, at).map((o) => o.value)).toEqual(["evening_before", "manual"]);
+    expect(leftUndecidedLine({ date: "2026-12-17", slot: "lunch" }, 2)).toBe("Giovedì pranzo è rimasto da decidere, e altri 2 pasti");
+    expect(decidedLabel({ how: "vote", by: null, tally: { votes: 3, members: 3 } })).toBe("Deciso col voto: 3 voti su 3.");
+    expect(decidedLabel({ how: "deadline", by: null })).toBe("Deciso alla scadenza.");
+    expect(deleteLines(undecided([a!, b!, c!]))[0]).toBe("C'è un voto aperto con 3 opzioni: sparisce con il pasto.");
+    expect(deleteLines(undecided([a!], personal))[0]).toBe("C'è una scelta aperta con 1 opzione: sparisce con il pasto.");
   });
 });

@@ -74,6 +74,12 @@ export const CALENDAR_LIMITS = {
   voteRoundsPerMeal: 10,
   /** «Annulla» of a decision, on the server; on the page it lasts `undoSeconds`. */
   decisionUndoMinutes: 10,
+  /** The only hours of the calendar, in Rome (calendario-proposte.md §5.5): «La sera prima»… */
+  closeEveningBeforeHour: 20,
+  /** …and «La mattina stessa». */
+  closeMorningOfHour: 10,
+  /** «Giovedì cena è rimasta da decidere» stays on top this many days after the meal (§5.6, §9.3). */
+  leftUndecidedDays: 7,
 } as const;
 
 /** A real day (no 2026-02-30), "YYYY-MM-DD". */
@@ -122,6 +128,11 @@ export const CalendarPatch = z
   .refine((v) => v.pinnedSlots !== undefined || v.weekdayMaxMinutes !== undefined, "Niente da cambiare");
 export type CalendarPatch = z.input<typeof CalendarPatch>;
 
+/** When the vote on a house meal closes by itself (calendario-proposte.md §5.5); `manual`: never. */
+export const VOTE_CLOSE_RULES = ["evening_before", "morning_of", "manual"] as const;
+export const VoteCloseRule = z.enum(VOTE_CLOSE_RULES);
+export type VoteCloseRule = z.infer<typeof VoteCloseRule>;
+
 /** A new option of a meal to be decided (calendario-proposte.md §4.2): a recipe or a short free text. */
 const RecipeOptionInput = z.object({ kind: z.literal("recipe"), recipeId: Id });
 const FreeOptionInput = z.object({ kind: z.literal("free"), text: FreeText });
@@ -155,6 +166,8 @@ export const MealCreate = z.discriminatedUnion("kind", [
     servings: Servings.nullable().default(null),
     note: Note.default(null),
     options: z.array(z.discriminatedUnion("kind", [RecipeOptionInput, FreeOptionInput])).max(CALENDAR_LIMITS.openOptionsPerMeal).default([]),
+    /** Only in a house; without it, «La sera prima» or what is still ahead (§5.5). */
+    closeRule: VoteCloseRule.optional(),
   }),
 ]);
 export type MealCreate = z.input<typeof MealCreate>;
@@ -164,7 +177,8 @@ export type MealCreate = z.input<typeof MealCreate>;
  * says where; `position` alone reorders inside the place. `recipeId` only on a recipe
  * meal, `text` only on a free one. `servings` by hand detaches the people from the table;
  * `followTable: true` («Segui chi è a tavola») attaches them again, only in a house calendar
- * and not together with `servings`. A new day empties «Non ci sono» (§4.4).
+ * and not together with `servings`. A new day empties «Non ci sono» (§4.4). `closeRule` only on a
+ * house meal to be decided; without it, a new day moves the deadline by the same rule.
  */
 export const MealUpdate = z
   .object({
@@ -177,6 +191,7 @@ export const MealUpdate = z
     followTable: z.boolean().optional(),
     text: FreeText.optional(),
     note: Note.optional(),
+    closeRule: VoteCloseRule.optional(),
   })
   .refine((v) => Object.keys(v).some((k) => k !== "expectedVersion"), "Niente da cambiare")
   .refine((v) => !(v.servings !== undefined && v.followTable === true), { message: "O le persone a mano, o chi è a tavola", path: ["followTable"] });
@@ -286,7 +301,10 @@ export const MealWarning = z.object({
 });
 export type MealWarning = z.infer<typeof MealWarning>;
 
-/** How a meal was decided (calendario-proposte.md §3.3). Step 4a only writes `chosen`; the others come with 4b and 4c. */
+/**
+ * How a meal was decided (calendario-proposte.md §3.3). `chosen`: by hand; `vote`: by hand, the one
+ * option ahead; `deadline`: the vote closed by itself. The two of the wheel come with step 4c.
+ */
 export const DECIDED_HOW = ["chosen", "vote", "wheel", "deadline", "deadline_wheel"] as const;
 export const DecidedHow = z.enum(DECIDED_HOW);
 export type DecidedHow = z.infer<typeof DecidedHow>;
@@ -311,8 +329,30 @@ const OptionBase = z.object({
   selectable: z.boolean(),
 });
 
+/** Ahead, tied with others for the most votes, or neither (§5.4); both take at least a vote. */
+export const OptionStanding = z.enum(["leading", "tied", "none"]);
+export type OptionStanding = z.infer<typeof OptionStanding>;
+
+/** Who said «Mi va». In a house the names are shown (§5.3); never who didn't vote. */
+export const OptionVoter = MemberRef.extend({
+  me: z.boolean(),
+  /** false: not at the table, or not in the house any more; the vote stays and counts again when they are back. */
+  counts: z.boolean(),
+});
+export type OptionVoter = z.infer<typeof OptionVoter>;
+
 /** An open option of a meal to be decided, as the reader sees it. */
 export const MealOption = OptionBase.extend({
+  /** null in the personal calendar. */
+  votes: z
+    .object({
+      /** Only the ones that count (§5.4). */
+      count: z.int().nonnegative(),
+      voters: z.array(OptionVoter),
+      mine: z.boolean(),
+    })
+    .nullable(),
+  standing: OptionStanding,
   /** Someone at the table can't eat it: the same private object as a meal's. */
   warning: MealWarning.nullable(),
   /** «Ritira»: one's own. */
@@ -322,12 +362,19 @@ export const MealOption = OptionBase.extend({
 });
 export type MealOption = z.infer<typeof MealOption>;
 
-/** The open round of a meal to be decided. Votes and the deadline come with step 4b, the wheel with 4c. */
+/** The open round of a meal to be decided. The wheel comes with step 4c. */
 export const MealVote = z.object({
   round: z.int().positive(),
-  /** One can propose: until the end of the meal's day (§5.6). */
+  /** One can propose and vote: until the deadline is being applied, and never after the meal's day (§5.6). */
   open: z.boolean(),
-  /** Only the open ones, in the order they were proposed. */
+  /** null in the personal calendar: there is no deadline there. */
+  closeRule: VoteCloseRule.nullable(),
+  closesAt: Timestamp.nullable(),
+  /** The deadline is past and the server is about to close: «Si sta decidendo…». */
+  closing: z.boolean(),
+  /** At the table, and no «Mi va» on any option yet (§9.5). */
+  awaitingMyVote: z.boolean(),
+  /** Only the open ones: in a house by votes (§5.4), otherwise in the order they were proposed. */
   options: z.array(MealOption),
 });
 export type MealVote = z.infer<typeof MealVote>;
@@ -336,8 +383,10 @@ export const MealDecision = z.object({
   round: z.int().positive(),
   how: DecidedHow,
   at: Timestamp,
-  /** null in the personal calendar. */
+  /** null in the personal calendar and when nobody did: the deadline. */
   by: MemberRef.nullable(),
+  /** «3 voti su 3», as it was then: votes for the chosen option, and members at the table. null without votes. */
+  tally: z.object({ votes: z.int().nonnegative(), members: z.int().nonnegative() }).nullable(),
   /** «Annulla» until then; null when the meal changed after the decision. */
   undoUntil: Timestamp.nullable(),
   /** Which decision «Annulla» takes back (A.9). */
@@ -431,6 +480,8 @@ export const CalendarDays = z.object({
    * any week, and the first meal holding some (for «Vedi»). null in the personal calendar.
    */
   unreadComments: z.object({ total: z.int().nonnegative(), written: z.int().nonnegative(), first: z.object({ mealId: Id, date: IsoDate }).nullable() }).nullable(),
+  /** This calendar's meals of the last 7 days still to be decided, in any week, the latest first (calendario-proposte.md §5.6). */
+  leftUndecided: z.array(z.object({ mealId: Id, date: IsoDate, slot: MealSlot })),
 });
 export type CalendarDays = z.infer<typeof CalendarDays>;
 
@@ -441,7 +492,7 @@ export const MealSwapResult = z.object({ first: Meal, second: Meal });
 export type MealSwapResult = z.infer<typeof MealSwapResult>;
 
 // ---------------------------------------------------------------------------
-// Meals to be decided (docs/algoritmi/calendario-proposte.md, A.3, A.5; step 4a)
+// Meals to be decided (docs/algoritmi/calendario-proposte.md, A.3, A.5; steps 4a and 4b)
 // ---------------------------------------------------------------------------
 
 /** POST /meals/:id/options (Idempotency-Key). */
@@ -453,8 +504,12 @@ export const OptionResult = z.object({ optionId: Id, created: z.boolean(), meal:
 export type OptionResult = z.infer<typeof OptionResult>;
 
 /** POST /meals/:id/alternatives (Idempotency-Key): «Proponi un'alternativa» on a recipe or free meal (§3.4). */
-export const AlternativeCreate = z.object({ expectedVersion: z.int().nonnegative(), option: OptionInput });
+export const AlternativeCreate = z.object({ expectedVersion: z.int().nonnegative(), option: OptionInput, closeRule: VoteCloseRule.optional() });
 export type AlternativeCreate = z.input<typeof AlternativeCreate>;
+
+/** PUT /meals/:id/options/:optionId/vote: «Mi va», a value and not a toggle, for oneself (§5.2). */
+export const OptionVotePut = z.object({ approve: z.boolean() });
+export type OptionVotePut = z.infer<typeof OptionVotePut>;
 
 /** POST /meals/:id/decision: «Scegli questa», in the round the page showed. */
 export const DecisionCreate = z.object({ optionId: Id, expectedRound: z.int().positive() });
@@ -473,6 +528,8 @@ export const HistoricalOption = OptionBase.extend({
   /** Who withdrew it or, with `removed`, who manages the house and took it away. */
   withdrawnBy: MemberRef.nullable(),
   removed: z.boolean(),
+  /** Who had said «Mi va», counted or not; null in the personal calendar. */
+  voters: z.array(MemberRef).nullable(),
 });
 export type HistoricalOption = z.infer<typeof HistoricalOption>;
 
@@ -488,7 +545,7 @@ export const OptionHistory = z.object({
       options: z.array(HistoricalOption),
     }),
   ),
-  /** Withdrawn in the round still open and kept because someone else had voted for them (from step 4b). */
+  /** Withdrawn in the round still open and kept because someone else had voted for them (§4.3). */
   currentWithdrawn: z.array(HistoricalOption),
 });
 export type OptionHistory = z.infer<typeof OptionHistory>;
@@ -554,6 +611,9 @@ export type MealCommentsRead = z.infer<typeof MealCommentsRead>;
 const Place = z.object({ date: IsoDate, slot: MealSlot });
 
 const VoteRound = z.int().positive();
+/** Why the deadline decided nothing (§5.5). `tie`: until step 4c, when the wheel will break it. */
+export const VoteUnresolvedReason = z.enum(["no_votes", "unavailable", "tie"]);
+export type VoteUnresolvedReason = z.infer<typeof VoteUnresolvedReason>;
 /**
  * What a line of the system about a meal to be decided says (calendario-proposte.md §9.5, A.5).
  * Titles are the ones of that moment; who did it is the comment's author, never repeated here.
@@ -568,11 +628,11 @@ export const MealVoteEvent = z.discriminatedUnion("kind", [
     optionId: Id,
     title: z.string(),
     how: DecidedHow,
-    /** null without votes (step 4a, or decided by hand in the personal calendar). */
+    /** null without votes: before step 4b. */
     votes: z.int().nonnegative().nullable(),
     tableMembers: z.int().nonnegative().nullable(),
   }),
-  z.object({ kind: z.literal("vote_unresolved"), round: VoteRound, reason: z.enum(["no_votes", "unavailable", "tie"]) }),
+  z.object({ kind: z.literal("vote_unresolved"), round: VoteRound, reason: VoteUnresolvedReason }),
   z.object({ kind: z.literal("decision_undone"), round: VoteRound }),
 ]);
 export type MealVoteEvent = z.infer<typeof MealVoteEvent>;

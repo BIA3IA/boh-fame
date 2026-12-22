@@ -11,7 +11,7 @@ import { accountInfo } from "./auth.ts";
 import { loadPantryDetail } from "./pantries.ts";
 import { exportCalendar } from "./calendars.ts";
 import { exportComments } from "./meal-comments.ts";
-import { exportOptions } from "../calendar/options.ts";
+import { exportOptions, exportVotes } from "../calendar/options.ts";
 import { loadDetail } from "./recipes.ts";
 import { loadDietaryProfile } from "../dietary/service.ts";
 import { listSummaries, loadList } from "../lists/service.ts";
@@ -244,6 +244,8 @@ export const sessionRoutes = new Hono<AppEnv>()
         mealComments: await exportComments(db, h.houseId, memberId, h.state === "active"),
         // The options one proposed for its meals to be decided (calendario-proposte.md §11).
         mealOptions: await exportOptions(db, { houseId: h.houseId, proposedBy: session.principalId }, h.state === "active"),
+        // One's own «Mi va», with the option's saved title.
+        mealVotes: await exportVotes(db, h.houseId, memberId, h.state === "active"),
       });
     }
     // Own stores, typed in or chosen nearby: where someone shops is personal too. Their prices

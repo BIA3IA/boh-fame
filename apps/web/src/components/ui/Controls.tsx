@@ -28,6 +28,7 @@ export function Chip({
   children,
   disabled,
   pending,
+  label,
   ref,
 }: {
   pressed: boolean;
@@ -35,6 +36,8 @@ export function Chip({
   children: ReactNode;
   disabled?: boolean;
   pending?: boolean;
+  /** For screen readers, when the text on the chip needs its context; it starts with that text. */
+  label?: string;
   ref?: ComponentPropsWithRef<"button">["ref"];
 }) {
   return (
@@ -42,6 +45,7 @@ export function Chip({
       ref={ref}
       type="button"
       className={styles.chip}
+      aria-label={label}
       aria-pressed={pressed}
       aria-disabled={pending || undefined}
       onClick={() => {

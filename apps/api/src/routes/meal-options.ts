@@ -1,12 +1,14 @@
-import { AlternativeCreate, CALENDAR_LIMITS, DecisionCreate, DecisionUndoQuery, OptionCreate, type OptionResult } from "@boh/contracts";
+import { AlternativeCreate, CALENDAR_LIMITS, DecisionCreate, DecisionUndoQuery, OptionCreate, OptionVotePut, type OptionResult } from "@boh/contracts";
 import { schema as s, type Tx } from "@boh/db";
 import { alternativeRefusal, proposalsOpenOn, undoRefusal, zonedDate, type AlternativeRefusal } from "@boh/domain";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { calendarVisible, recipeServings } from "../calendar/access.ts";
 import { myMember } from "../calendar/comments.ts";
+import { closeDueVotes } from "../calendar/deadline.ts";
 import { addOption, currentRound, decide, loadOptionHistory, openAlternative, reopenWithdrawn, resolveOption, undoDecision, type MealRow, type OptionContext } from "../calendar/options.ts";
 import { syncTableServings } from "../calendar/table.ts";
+import { addVote, removeVote } from "../calendar/votes.ts";
 import { assertManages, houseAccess } from "../houses/access.ts";
 import { AppError, notFound } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
@@ -17,15 +19,19 @@ import { requireAccount } from "../security/session.ts";
 import { assertWritable, loadMeal, lockMeal, mealConflict, nowOf } from "./calendars.ts";
 
 /**
- * Meals to be decided (docs/algoritmi/calendario-proposte.md, step 4a, A.2–A.4): proposing and
- * withdrawing options, «Proponi un'alternativa», «Scegli questa» and its «Annulla», «Opzioni
+ * Meals to be decided (docs/algoritmi/calendario-proposte.md, steps 4a and 4b, A.2–A.4): proposing and
+ * withdrawing options, «Mi va», «Proponi un'alternativa», «Scegli questa» and its «Annulla», «Opzioni
  * scartate». Creating, moving and copying such a meal are in calendars.ts with every other meal.
  * Every write reaches the meal through its calendar and the access filter (404 for anyone
- * else's), locks the calendar, then checks and writes; keys are looked up under that lock.
+ * else's), locks the calendar, then checks and writes; keys are looked up under that lock. A vote
+ * whose deadline is past is closed first (`closeDueVotes`).
  */
 
 const voteClosed = async (tx: Tx, ctx: OptionContext, meal: MealRow, message = "Il voto è chiuso: il pasto è già deciso.") =>
-  new AppError(409, "VOTE_CLOSED", message, { details: { meal: await loadMeal(tx, ctx.principalId, meal.id, ctx.today) } });
+  new AppError(409, "VOTE_CLOSED", message, { details: { meal: await loadMeal(tx, ctx.principalId, meal.id, ctx.now) } });
+
+const optionGone = async (tx: Tx, ctx: OptionContext, meal: MealRow) =>
+  new AppError(409, "VERSION_CONFLICT", "Questa opzione non c'è più.", { currentVersion: meal.version, retryable: true, details: { meal: await loadMeal(tx, ctx.principalId, meal.id, ctx.now) } });
 
 const ALTERNATIVE_REFUSED: Record<AlternativeRefusal, { status: 409 | 422; code: "MEAL_UNDECIDED" | "VALIDATION_FAILED" | "VOTE_CLOSED" | "ROUND_LIMIT"; message: string }> = {
   undecided: { status: 409, code: "MEAL_UNDECIDED", message: "Questo pasto è già da decidere: aggiungi un'opzione." },
@@ -55,6 +61,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, OptionCreate);
     const { db } = c.get("deps");
+    await closeDueVotes(db, session.principalId, [id], nowOf(c));
     const result = await db.transaction(async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       return withIdempotency<OptionResult>(c, session.principalId, `meals.options.create:${id}`, body, async () => {
@@ -62,7 +69,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
         assertWritable(meal.date, ctx.today);
         if (meal.kind !== "undecided") throw await voteClosed(tx, ctx, meal);
         const added = await addOption(tx, ctx, { date: meal.date, round: meal.voteRound }, await resolveOption(tx, ctx, body.option));
-        return { status: added.created ? 201 : 200, body: { ...added, meal: await loadMeal(tx, session.principalId, id, ctx.today) } };
+        return { status: added.created ? 201 : 200, body: { ...added, meal: await loadMeal(tx, session.principalId, id, ctx.now) } };
       }, tx);
     });
     return c.json(result.body, result.status);
@@ -73,6 +80,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const optionId = uuidParam(c, "optionId");
     const { db } = c.get("deps");
+    await closeDueVotes(db, session.principalId, [id], nowOf(c));
     await db.transaction(async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       const option = await optionOf(tx, id, optionId);
@@ -83,8 +91,14 @@ export const mealOptionRoutes = new Hono<AppEnv>()
       if (option.status === "withdrawn") return;
       if (meal.kind !== "undecided" || option.round !== meal.voteRound) throw await voteClosed(tx, ctx, meal);
       if (!proposalsOpenOn(meal.date, ctx.today)) throw await voteClosed(tx, ctx, meal, "Il giorno è passato: le opzioni non cambiano più.");
-      // Nobody votes yet (step 4b), so nothing withdrawn is kept in the history.
-      await tx.update(s.mealOptions).set({ status: "withdrawn", closedAt: ctx.now, withdrawnByPrincipalId: session.principalId, keepInHistory: false }).where(eq(s.mealOptions.id, optionId));
+      // Kept in the history when someone else than its proposer had voted for it (§4.3), fixed now: accounts deleted later don't change it.
+      const [supported] = await tx
+        .select({ id: s.houseMembers.id })
+        .from(s.mealOptionVotes)
+        .innerJoin(s.houseMembers, eq(s.houseMembers.id, s.mealOptionVotes.houseMemberId))
+        .where(and(eq(s.mealOptionVotes.optionId, optionId), sql`${s.houseMembers.principalId} is distinct from ${option.proposedByPrincipalId}`))
+        .limit(1);
+      await tx.update(s.mealOptions).set({ status: "withdrawn", closedAt: ctx.now, withdrawnByPrincipalId: session.principalId, keepInHistory: supported !== undefined }).where(eq(s.mealOptions.id, optionId));
     });
     return c.body(null, 204);
   })
@@ -94,11 +108,12 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const optionId = uuidParam(c, "optionId");
     const { db } = c.get("deps");
+    await closeDueVotes(db, session.principalId, [id], nowOf(c));
     const result = await db.transaction(async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       return withIdempotency<OptionResult>(c, session.principalId, `meals.options.restore:${optionId}`, {}, async () => {
         const option = await optionOf(tx, id, optionId);
-        const answer = async (r: { optionId: string; created: boolean }) => ({ status: 200 as const, body: { ...r, meal: await loadMeal(tx, session.principalId, id, ctx.today) } });
+        const answer = async (r: { optionId: string; created: boolean }) => ({ status: 200 as const, body: { ...r, meal: await loadMeal(tx, session.principalId, id, ctx.now) } });
         if (option.status === "open") return answer({ optionId, created: false });
         if (option.status !== "withdrawn" || meal.kind !== "undecided" || option.round !== meal.voteRound) throw await voteClosed(tx, ctx, meal);
         if (option.withdrawnByPrincipalId !== session.principalId) throw new AppError(403, "FORBIDDEN", "L'opzione la riporta chi l'ha ritirata.");
@@ -110,12 +125,38 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     });
     return c.json(result.body, result.status);
   })
+  /**
+   * «Mi va», for oneself (§5.2): a value, so sending it twice changes nothing and the last one wins.
+   * It never touches the meal's version. Only in a house: a personal meal answers 404 like one that
+   * isn't there. Who said «Non ci sono» may vote too: it counts if they come back to the table.
+   */
+  .put("/meals/:id/options/:optionId/vote", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const optionId = uuidParam(c, "optionId");
+    const body = await jsonBody(c, OptionVotePut);
+    const { db } = c.get("deps");
+    await closeDueVotes(db, session.principalId, [id], nowOf(c));
+    const meal = await db.transaction(async (tx) => {
+      const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
+      const member = ctx.calendar.houseId ? await myMember(tx, ctx.calendar.houseId, session.principalId) : null;
+      if (!member) throw notFound();
+      const option = await optionOf(tx, id, optionId);
+      if (meal.kind !== "undecided") throw await voteClosed(tx, ctx, meal);
+      if (!proposalsOpenOn(meal.date, ctx.today)) throw await voteClosed(tx, ctx, meal, "Il giorno è passato: non si vota più. Scegliete cosa avete mangiato.");
+      if (option.status !== "open" || option.round !== meal.voteRound) throw await optionGone(tx, ctx, meal);
+      await (body.approve ? addVote : removeVote)(tx, optionId, member.id);
+      return loadMeal(tx, session.principalId, id, ctx.now);
+    });
+    return c.json(meal);
+  })
   /** «Proponi un'alternativa» (§3.4): the meal goes back to be decided, with what it was as the first option. */
   .post("/meals/:id/alternatives", async (c) => {
     const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, AlternativeCreate);
     const { db } = c.get("deps");
+    await closeDueVotes(db, session.principalId, [id], nowOf(c));
     const result = await db.transaction(async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       return withIdempotency(c, session.principalId, `meals.alternatives.create:${id}`, body, async () => {
@@ -124,12 +165,12 @@ export const mealOptionRoutes = new Hono<AppEnv>()
         const refused = alternativeRefusal({ kind: meal.kind, date: meal.date, round: meal.voteRound }, ctx.today);
         if (refused) {
           const r = ALTERNATIVE_REFUSED[refused];
-          throw new AppError(r.status, r.code, r.message, { details: { meal: await loadMeal(tx, session.principalId, id, ctx.today) } });
+          throw new AppError(r.status, r.code, r.message, { details: { meal: await loadMeal(tx, session.principalId, id, ctx.now) } });
         }
-        if (meal.version !== body.expectedVersion) throw await mealConflict(tx, session.principalId, meal);
-        await openAlternative(tx, ctx, meal, await resolveOption(tx, ctx, body.option));
+        if (meal.version !== body.expectedVersion) throw await mealConflict(tx, session.principalId, meal, ctx.now);
+        await openAlternative(tx, ctx, meal, await resolveOption(tx, ctx, body.option), body.closeRule);
         if (ctx.calendar.houseId) await syncTableServings(tx, { mealIds: [id] });
-        return { status: 201 as const, body: await loadMeal(tx, session.principalId, id, ctx.today) };
+        return { status: 201 as const, body: await loadMeal(tx, session.principalId, id, ctx.now) };
       }, tx);
     });
     return c.json(result.body, result.status);
@@ -144,22 +185,23 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, DecisionCreate);
     const { db } = c.get("deps");
+    await closeDueVotes(db, session.principalId, [id], nowOf(c));
     const meal = await db.transaction(async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       const option = await optionOf(tx, id, body.optionId);
       assertWritable(meal.date, ctx.today);
       if (meal.kind !== "undecided" || meal.voteRound !== body.expectedRound) {
         if (meal.kind !== "undecided" && meal.voteRound === body.expectedRound && meal.decidedByPrincipalId === session.principalId && option.status === "chosen" && option.round === meal.voteRound) {
-          return loadMeal(tx, session.principalId, id, ctx.today);
+          return loadMeal(tx, session.principalId, id, ctx.now);
         }
         const who = ctx.calendar.houseId && meal.decidedAt && meal.decidedByPrincipalId ? await myMember(tx, ctx.calendar.houseId, meal.decidedByPrincipalId) : null;
         throw await voteClosed(tx, ctx, meal, who ? `${who.displayName} ha appena scelto: ${meal.title}.` : undefined);
       }
       if (option.status !== "open" || option.round !== meal.voteRound) {
-        throw new AppError(409, "VERSION_CONFLICT", "Questa opzione non c'è più.", { currentVersion: meal.version, retryable: true, details: { meal: await loadMeal(tx, session.principalId, id, ctx.today) } });
+        throw await optionGone(tx, ctx, meal);
       }
       await decide(tx, ctx, meal, option, recipeServings);
-      return loadMeal(tx, session.principalId, id, ctx.today);
+      return loadMeal(tx, session.principalId, id, ctx.now);
     });
     return c.json(meal);
   })
@@ -173,6 +215,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const query = DecisionUndoQuery.safeParse({ round: c.req.query("round"), decidedVersion: c.req.query("decidedVersion") });
     const { db } = c.get("deps");
+    await closeDueVotes(db, session.principalId, [id], nowOf(c));
     await db.transaction(async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       if (!query.success) throw new AppError(422, "VALIDATION_FAILED", "Manca la scelta da annullare.");
@@ -182,7 +225,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
       const refused = undoRefusal({ round: meal.voteRound, version: meal.version, decidedVersion: meal.decidedVersion, decidedAt: meal.decidedAt }, seen, ctx.now);
       if (refused === "expired") throw new AppError(410, "GONE", "È passato troppo tempo: proponi un'alternativa.");
       if (refused) {
-        throw new AppError(409, "VERSION_CONFLICT", "Il pasto è cambiato dopo la scelta: proponi un'alternativa.", { currentVersion: meal.version, details: { meal: await loadMeal(tx, session.principalId, id, ctx.today) } });
+        throw new AppError(409, "VERSION_CONFLICT", "Il pasto è cambiato dopo la scelta: proponi un'alternativa.", { currentVersion: meal.version, details: { meal: await loadMeal(tx, session.principalId, id, ctx.now) } });
       }
       await undoDecision(tx, ctx, meal);
       if (ctx.calendar.houseId) await syncTableServings(tx, { mealIds: [id] });

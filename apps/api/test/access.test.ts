@@ -113,6 +113,7 @@ const GATED: Array<[string, string, unknown?]> = [
   ["POST", `/meals/${ID}/options`, { option: { kind: "free", text: "pizza" } }],
   ["DELETE", `/meals/${ID}/options/${ID}`],
   ["POST", `/meals/${ID}/options/${ID}/restore`],
+  ["PUT", `/meals/${ID}/options/${ID}/vote`, { approve: true }],
   ["POST", `/meals/${ID}/alternatives`, { expectedVersion: 0, option: { kind: "free", text: "pizza" } }],
   ["POST", `/meals/${ID}/decision`, { optionId: ID, expectedRound: 1 }],
   ["DELETE", `/meals/${ID}/decision?round=1&decidedVersion=1`],

@@ -31,7 +31,7 @@ const me = {
   account: { provider: "pocketid", email: null },
   preferences: { locale: "it-IT", theme: "system", version: 0 },
 };
-const house = { id: HOUSE, name: "Casa Milano", role: "admin", memberCount: 2, newCalendarComments: 2 };
+const house = { id: HOUSE, name: "Casa Milano", role: "admin", memberCount: 2, newCalendarComments: 2, mealsToDecide: 0 };
 const today = zonedDate(new Date());
 const monday = mondayOf(today);
 
@@ -101,6 +101,7 @@ function daysFor(calendar: CalendarSummary, url: string, meals: Meal[], unread: 
     writableTo: addDays(today, 180),
     days: daysFrom(from, to).map((date) => ({ date, meals: meals.filter((m) => m.date === date), tableSize: calendar.owner.kind === "house" ? 2 : null })),
     unreadComments: calendar.owner.kind === "house" ? unread : null,
+    leftUndecided: [],
   };
 }
 
