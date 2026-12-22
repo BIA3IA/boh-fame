@@ -402,6 +402,11 @@ img.miniPicture {
 
 /* On a phone half a row is too narrow for icon, label and arrow: the shortcuts lose the arrow. */
 @media (max-width: 480px) {
+  /* As wide as the cards it sits between. */
+  .resumeLink {
+    justify-self: stretch;
+  }
+
   .start {
     font-size: 1rem;
   }
