@@ -298,7 +298,10 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Hai eliminato il tuo commento.");
     await user.click(within(list).getByRole("button", { name: "Annulla" }));
     await waitFor(() => expect(callsTo(fetchMock, "POST", `/meal-comments/${C1}/restore`)).toHaveLength(1));
-    await user.click(await within(list).findByRole("button", { name: /^Azioni sul commento di Bianca, / }));
+    const more = await within(list).findByRole("button", { name: /^Azioni sul commento di Bianca, / });
+    // «Annulla» is gone: the focus stays in the conversation, not on the page.
+    expect(list).toHaveFocus();
+    await user.click(more);
 
     await user.click(within(list).getByRole("button", { name: "Modifica" }));
     const edit = within(list).getByLabelText("Modifica il commento");

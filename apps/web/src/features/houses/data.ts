@@ -130,7 +130,7 @@ export function useAllPantries(): {
   const housePantries = useQueries({ queries: list.map((h) => housePantriesQuery(h.id)) });
   const items: PantryChoice[] = [
     ...(mine.data ?? []).map((p) => ({ id: p.id, name: p.name, label: p.name, houseId: null, houseName: null })),
-    ...list.flatMap((h, i) => (housePantries[i]?.data ?? []).map((p) => ({ id: p.id, name: p.name, label: `${p.name} (${h.name})`, houseId: h.id, houseName: h.name }))),
+    ...list.flatMap((h, i) => (housePantries[i]?.data ?? []).map((p) => ({ id: p.id, name: p.name, label: `${p.name} (${houseLabel(h.name)})`, houseId: h.id, houseName: h.name }))),
   ];
   const ready = !mine.isPending && !me.isPending && (!account || (!houses.isPending && housePantries.every((q) => !q.isPending)));
   // A house one has just left answers 404: it is not a failure, it has nothing to show.

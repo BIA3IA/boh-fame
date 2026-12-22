@@ -39,6 +39,7 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
   const [notice, setNotice] = useState<Notice>(null);
   const [all, setAll] = useState(false);
   const listRef = useRef<HTMLOListElement>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
   // New when they were shown: the rule stays until the row closes, even once marked read (§13.4).
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   // One's own just deleted, kept in its place with «Annulla» for a few seconds: nothing below moves.
@@ -78,7 +79,10 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
 
   useEffect(() => {
     if (!undo) return;
-    const t = setTimeout(() => setUndo(null), CALENDAR_LIMITS.undoSeconds * 1000);
+    const t = setTimeout(() => {
+      if (undoButton.current && document.activeElement === undoButton.current) listRef.current?.focus({ preventScroll: true });
+      setUndo(null);
+    }, CALENDAR_LIMITS.undoSeconds * 1000);
     return () => clearTimeout(t);
   }, [undo]);
 
@@ -109,7 +113,10 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
   const from = all || !data ? 0 : start.current;
 
   // The comment was just taken out: the focus goes to what takes it back, not to the page.
-  const focusOnMount = useCallback((el: HTMLButtonElement | null) => el?.focus({ preventScroll: true }), []);
+  const undoRef = useCallback((el: HTMLButtonElement | null) => {
+    undoButton.current = el;
+    el?.focus({ preventScroll: true });
+  }, []);
 
   return (
     <div className={styles.comments}>
@@ -149,7 +156,16 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
                 <li key={comment.id} className={styles.comment}>
                   <p className={styles.commentSystem}>Hai eliminato il tuo commento.</p>
                   <div className={styles.commentActions}>
-                    <Button ref={focusOnMount} variant="secondary" onClick={() => restore.mutate(comment)} disabled={restore.isPending}>
+                    <Button
+                      ref={undoRef}
+                      variant="secondary"
+                      onClick={() => {
+                        // The button goes with the answer: the focus waits on the list, not on the page.
+                        listRef.current?.focus({ preventScroll: true });
+                        restore.mutate(comment);
+                      }}
+                      disabled={restore.isPending}
+                    >
                       Annulla
                     </Button>
                   </div>
@@ -469,7 +485,7 @@ function CommentForm({ mealId, personal, list, onNotice, onSent }: { mealId: str
           </p>
         )}
       </div>
-      <div className={styles.commentActions}>
+      <div className={`${styles.commentActions} fill-rows`}>
         <Button type="submit" variant="accent" disabled={!body || send.isPending}>
           {send.isPending ? "Invio…" : "Invia"}
         </Button>
