@@ -12,7 +12,7 @@ export const CAPTION_AI_MODEL = "claude-haiku-5-5";
 
 const BASE_URL = "https://api.anthropic.com";
 const VERIFY_TIMEOUT_MS = 10_000;
-/** With the two requests to TikTok it must end before the job's 60-second lease, or it would be paid twice. */
+/** With TikTok's 25 seconds (pipeline.ts) it must end before the job's 60-second lease, or it would be paid twice. */
 const EXTRACT_TIMEOUT_MS = 30_000;
 
 export class AnthropicProvider implements AiProvider {
@@ -35,7 +35,7 @@ export class AnthropicProvider implements AiProvider {
       return "ok";
     } catch (err) {
       const status = err instanceof APIError ? err.status : undefined;
-      if (status === 401 || status === 403) return "refused";
+      if (isRefusal(err)) return "refused";
       if (status === 404) return "no_model";
       return "unreachable";
     }
@@ -72,14 +72,19 @@ function parsed(text: string): unknown {
   }
 }
 
+/** A 403 is about the key only when Anthropic itself says so: a proxy or a firewall in between answers 403 too. */
+function isRefusal(err: unknown): boolean {
+  return err instanceof APIError && (err.status === 401 || (err.status === 403 && err.type === "permission_error"));
+}
+
 function failureOf(err: unknown): AiFailure {
   // Anything else broke while the answer was arriving.
   if (!(err instanceof APIError)) return "unreachable";
   const { status } = err;
   // No status: timeout, abort or network.
   if (status === undefined || status >= 500) return "unreachable";
-  if (status === 401 || status === 403) return "key_refused";
+  if (isRefusal(err)) return "key_refused";
   if (status === 402 || err.type === "billing_error" || /credit balance|spend(ing)? limit/i.test(err.message)) return "no_credit";
   if (status === 429) return err.errorCode === "enforced_spend_limit_reached" ? "no_credit" : "rate_limited";
-  return status === 408 ? "unreachable" : "invalid";
+  return status === 408 || status === 403 ? "unreachable" : "invalid";
 }

@@ -56,16 +56,17 @@ const message = (text: string, stop_reason = "end_turn"): Reply => ({
 });
 
 describe("trying a key", () => {
-  it.each([
-    [200, "ok"],
-    [401, "refused"],
-    [403, "refused"],
-    [404, "no_model"],
-    [429, "unreachable"],
-    [500, "unreachable"],
-    [529, "unreachable"],
-  ])("%i → %s", async (status, expected) => {
-    reply = status === 200 ? { status, body: { id: CAPTION_AI_MODEL, type: "model" } } : failed(status, "x");
+  it.each<[number, string, string]>([
+    [200, "", "ok"],
+    [401, "authentication_error", "refused"],
+    [403, "permission_error", "refused"],
+    [403, "forbidden", "unreachable"],
+    [404, "not_found_error", "no_model"],
+    [429, "rate_limit_error", "unreachable"],
+    [500, "api_error", "unreachable"],
+    [529, "overloaded_error", "unreachable"],
+  ])("%i %s → %s", async (status, type, expected) => {
+    reply = status === 200 ? { status, body: { id: CAPTION_AI_MODEL, type: "model" } } : failed(status, type);
     expect(await provider.verify(KEY)).toBe(expected);
     // One free request, with the person's key, about the model we use. No message is sent.
     expect(seen).toHaveLength(1);
@@ -99,6 +100,7 @@ describe("reading a caption", () => {
   it.each<[string, Reply, string]>([
     ["401", failed(401, "authentication_error"), "key_refused"],
     ["403", failed(403, "permission_error"), "key_refused"],
+    ["403 from something in between", failed(403, "forbidden"), "unreachable"],
     ["402", failed(402, "billing_error"), "no_credit"],
     ["400 with no credit left", failed(400, "invalid_request_error", "Your credit balance is too low to access the API."), "no_credit"],
     ["429", failed(429, "rate_limit_error"), "rate_limited"],

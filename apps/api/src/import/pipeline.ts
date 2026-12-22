@@ -13,7 +13,7 @@ import { PAGE_META_ADAPTER_VERSION, readPageMeta } from "./page-meta.ts";
 import { IMPORT_MESSAGES, type ItemFailure } from "./messages.ts";
 import type { SourceRateLimiter } from "./rate-limit.ts";
 import { normalizeHost, type SafeFetcher, SafeFetchError } from "./safe-fetch.ts";
-import { buildTikTokDraft, fetchTikTokOEmbed, resolveTikTokVideo, TIKTOK_ADAPTER_VERSION, TIKTOK_SOURCE_KEY, TikTokError } from "./tiktok.ts";
+import { buildTikTokDraft, fetchTikTokOEmbed, resolveTikTokVideo, TIKTOK_ADAPTER_VERSION, TIKTOK_SOURCE_KEY, TikTokError, withDeadline } from "./tiktok.ts";
 
 /**
  * Import pipeline for one item (spec §8.4): provider check → fetch → extraction →
@@ -421,6 +421,9 @@ async function publicByOthers(db: Database, canonicalUrl: string, owner: string)
   return rows.length > 0 && !rows.some((r) => r.owner === owner);
 }
 
+/** All the requests to TikTok for one video: with the AI's 30 seconds they end before the job's 60-second lease. */
+const TIKTOK_DEADLINE_MS = 25_000;
+
 /** TikTok (docs/sources.md#tiktok): short link → canonical video → oEmbed → caption draft. */
 async function prepareTikTok(
   deps: ImportPipelineDeps,
@@ -434,9 +437,10 @@ async function prepareTikTok(
 ): Promise<PreparedDraft | JobOutcome> {
   let video;
   let oembed;
+  const timed = withDeadline(settings, TIKTOK_DEADLINE_MS);
   try {
-    video = await resolveTikTokVideo(deps.fetcher, item.inputUrl, settings);
-    oembed = await fetchTikTokOEmbed(deps.fetcher, video, settings);
+    video = await resolveTikTokVideo(deps.fetcher, item.inputUrl, timed);
+    oembed = await fetchTikTokOEmbed(deps.fetcher, video, timed);
   } catch (err) {
     if (err instanceof SafeFetchError) {
       const f = classifyFetchError(err);
@@ -463,6 +467,12 @@ async function prepareTikTok(
   // Content goes to a model only where the registry allows it (spec §17.7), with the key of who is
   // importing, and not when the video is already in the catalogue: nobody would see what they paid for.
   const useAI = permissions.sendToAIAllowed && !(await publicByOthers(deps.db, video.canonicalUrl, item.ownerPrincipalId));
+  if (useAI) {
+    // Read again now that it is needed: removed or replaced while TikTok was answering, the old one is not used.
+    const current = await lookupKey(deps.db, deps.aiKeysSecret, item.ownerPrincipalId);
+    if (current.state !== "ok") return permanent(keyFailure(current.state));
+    aiKey = current;
+  }
   const ai = useAI ? { extract: (caption: string, language: CaptionLanguage | null) => deps.aiProvider.extractCaption(aiKey.key, caption, language) } : null;
   let built;
   try {

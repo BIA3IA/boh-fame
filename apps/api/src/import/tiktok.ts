@@ -1,5 +1,5 @@
 import type { CaptionRecipeExtraction, ReviewNote } from "@boh/contracts";
-import { type CaptionLanguage, checkedIngredientLine, LANGUAGE_NAMES_IT, localizeIngredientLine, numbersInText, parseRecipeCaption, unknownNumber } from "@boh/domain";
+import { type CaptionLanguage, checkedIngredientLine, hoursInText, LANGUAGE_NAMES_IT, localizeIngredientLine, numbersInText, parseRecipeCaption, unknownNumber } from "@boh/domain";
 import { z } from "zod";
 import type { AiFailure } from "../ai/provider.ts";
 import type { CaptionAI } from "./caption-ai.ts";
@@ -91,6 +91,20 @@ export async function resolveTikTokVideo(fetcher: SafeFetcher, input: string, se
     throw statusFailure(res.status, res.retryAfterSeconds) ?? new TikTokError("not_video");
   }
   throw new TikTokError("not_video");
+}
+
+/**
+ * The same settings, with one deadline for all the requests they are used for: each one reads the
+ * time it has left. The job's lease (60 seconds) has to cover TikTok's requests and the AI's.
+ */
+export function withDeadline(settings: FetchSettings, totalMs: number, clock: () => number = Date.now): FetchSettings {
+  const end = clock() + totalMs;
+  return {
+    ...settings,
+    get timeoutMs() {
+      return Math.max(1, Math.min(settings.timeoutMs, end - clock()));
+    },
+  };
 }
 
 /** oEmbed answer (oembed.com). TikTok documents few fields, so every one is optional. */
@@ -264,13 +278,13 @@ export function untranslatedNote(language: CaptionLanguage | string, what: "dida
 /** What the review says when the AI could not read the caption: what happened, and what to do (chiavi-ai.md §5). */
 const AI_FAILURE_NOTES: Record<AiFailure, string> = {
   key_refused:
-    "La tua chiave AI è stata rifiutata da Anthropic, quindi questa bozza viene solo dalle nostre regole. Sostituisci la chiave nelle impostazioni e importa di nuovo il video, oppure correggi qui la bozza.",
+    "La tua chiave AI è stata rifiutata da Anthropic, quindi questa bozza viene solo dalle nostre regole. Sostituisci la chiave nelle impostazioni e importa di nuovo il video (questa bozza poi scartala), oppure correggila qui.",
   no_credit:
-    "Il credito della tua chiave AI è finito, quindi questa bozza viene solo dalle nostre regole. Ricaricalo nella console di Anthropic e importa di nuovo il video, oppure correggi qui la bozza.",
+    "Il credito della tua chiave AI è finito, quindi questa bozza viene solo dalle nostre regole. Ricaricalo nella console di Anthropic e importa di nuovo il video (questa bozza poi scartala), oppure correggila qui.",
   rate_limited:
-    "La tua chiave AI ha ricevuto troppe richieste in poco tempo, quindi questa bozza viene solo dalle nostre regole. Importa di nuovo il video tra qualche minuto, oppure correggi qui la bozza.",
+    "La tua chiave AI ha ricevuto troppe richieste in poco tempo, quindi questa bozza viene solo dalle nostre regole. Importa di nuovo il video tra qualche minuto (questa bozza poi scartala), oppure correggila qui.",
   unreachable:
-    "L'AI non ha risposto in tempo, quindi questa bozza viene solo dalle nostre regole. Importa di nuovo il video più tardi, oppure correggi qui la bozza.",
+    "L'AI non ha risposto in tempo, quindi questa bozza viene solo dalle nostre regole. Importa di nuovo il video più tardi (questa bozza poi scartala), oppure correggila qui.",
   declined: "L'AI non ha voluto leggere questa didascalia, quindi questa bozza viene solo dalle nostre regole: completala guardando il video.",
   invalid: "L'AI ha dato una risposta che non possiamo usare, quindi questa bozza viene solo dalle nostre regole: completala guardando il video.",
 };
@@ -292,18 +306,28 @@ function withoutInventedNumbers(
     if (c.dropped) dropped.push(c.line);
     return { ...i, text: c.line };
   });
-  // «1 ora e 20» is 80 minutes: the hours and the minutes have to be there, the sum does not.
-  const hours = Math.floor((ai.totalMinutes ?? 0) / 60);
-  const rest = (ai.totalMinutes ?? 0) % 60;
+  // «1.5 hours» is 90 minutes and «1 ora e 20» is 80: the hours have to be said as hours («3 uova»
+  // are not three), the minutes left over have to be there, the sum does not.
+  const total = ai.totalMinutes;
   const minutesKnown =
-    ai.totalMinutes === null ||
-    known.has(ai.totalMinutes) ||
-    readMinutes.includes(ai.totalMinutes) ||
-    (hours > 0 && known.has(hours) && (rest === 0 || known.has(rest) || known.has(rest / 60)));
+    total === null ||
+    known.has(total) ||
+    readMinutes.includes(total) ||
+    [...hoursInText(caption, language)].some((h) => {
+      const rest = total - Math.round(h * 60);
+      return rest === 0 || (rest > 0 && rest < 60 && known.has(rest));
+    });
+  const servingsKnown = ai.servings === null || known.has(ai.servings);
   const steps = ai.steps.flatMap((step, i) => (unknownNumber(step.text, known) === null ? [] : [i + 1]));
   const notes: ReviewNote[] = [];
   if (dropped.length) {
     notes.push({ field: "ingredients", level: "warning", message: `Questa dose non è nel testo: controllala. L'abbiamo tolta da: ${dropped.join("; ")}.`.slice(0, 500) });
+  }
+  if (!servingsKnown) {
+    notes.push({ field: "yield", level: "warning", message: "L'AI ha scritto per quante persone è la ricetta, ma nel testo non c'è: l'abbiamo tolto. Se lo sai, scrivilo tu." });
+  }
+  if (!minutesKnown) {
+    notes.push({ field: "times", level: "warning", message: "L'AI ha scritto un tempo che non è nel testo: l'abbiamo tolto. Se lo sai, scrivilo tu." });
   }
   if (steps.length) {
     notes.push({
@@ -313,7 +337,7 @@ function withoutInventedNumbers(
     });
   }
   return {
-    checked: { ...ai, ingredients, servings: ai.servings !== null && known.has(ai.servings) ? ai.servings : null, totalMinutes: minutesKnown ? ai.totalMinutes : null },
+    checked: { ...ai, ingredients, servings: servingsKnown ? ai.servings : null, totalMinutes: minutesKnown ? total : null },
     notes,
   };
 }

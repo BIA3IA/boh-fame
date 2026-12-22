@@ -6,6 +6,7 @@ import { lookupKey, markRefused, removeKey, saveKey } from "../src/ai/keys.ts";
 import type { AiFailure, AiProvider, KeyCheck } from "../src/ai/provider.ts";
 import { createApp } from "../src/app.ts";
 import { mergePrincipalInto } from "../src/auth/accounts.ts";
+import { IMPORT_JOB_TYPE } from "../src/import/pipeline.ts";
 import { createImportWorker } from "../src/import/runtime.ts";
 import type { Resolver, Transport } from "../src/import/safe-fetch.ts";
 import type { JobWorker } from "../src/jobs/worker.ts";
@@ -247,8 +248,9 @@ describe("where the key ends up", () => {
       expect(text).not.toContain(key.slice(0, -4));
       expect(text).not.toContain(base64);
     }
-    const [event] = await ctx.db.select().from(s.jobs).where(eq(s.jobs.type, "import_recipe")).limit(1);
-    if (event) expect(JSON.stringify(event.payload)).not.toMatch(/key|chiave/i);
+    const jobs = await ctx.db.select().from(s.jobs).where(eq(s.jobs.type, IMPORT_JOB_TYPE));
+    expect(jobs.length).toBeGreaterThan(0);
+    for (const job of jobs) expect(JSON.stringify(job.payload)).not.toMatch(/key|chiave/i);
   });
 });
 
@@ -348,6 +350,24 @@ describe("TikTok without a usable key", () => {
     await worker.drain();
     expect((await batchOf(c, res.json.id)).items[0]).toMatchObject({ status: "failed", errorCode: "AI_KEY_REQUIRED" });
     await nothingHappened(id);
+  });
+
+  it("is not used once removed, also while TikTok is answering; a new one is", async () => {
+    const { c } = await withKey();
+    const res = await start(c, [newVideo()]);
+    duringFetch = () => c.req("DELETE", "/me/ai-key");
+    await worker.drain();
+    expect(usedKeys).toEqual([]);
+    expect((await batchOf(c, res.json.id)).items[0]).toMatchObject({ status: "failed", errorCode: "AI_KEY_REQUIRED", retryable: true });
+    duringFetch = null;
+    clock += 61_000;
+
+    const other = await withKey();
+    const next = newKey();
+    await start(other.c, [newVideo()]);
+    duringFetch = () => save(other.c, next);
+    await worker.drain();
+    expect(usedKeys).toEqual([next]);
   });
 
   it("still opens a video whose recipe is already public", async () => {

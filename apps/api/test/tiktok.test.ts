@@ -7,7 +7,7 @@ import type { AiProvider } from "../src/ai/provider.ts";
 import { validateCaptionExtraction } from "../src/import/caption-ai.ts";
 import { createImportWorker } from "../src/import/runtime.ts";
 import type { Resolver, Transport } from "../src/import/safe-fetch.ts";
-import { captionNeedsAI, normalizeTikTokInput, parseTikTokVideoUrl } from "../src/import/tiktok.ts";
+import { captionNeedsAI, normalizeTikTokInput, parseTikTokVideoUrl, withDeadline } from "../src/import/tiktok.ts";
 import type { JobWorker } from "../src/jobs/worker.ts";
 import { Client, createTestContext } from "./harness.ts";
 
@@ -375,6 +375,38 @@ describe("optional AI extraction", () => {
     const draft = (await c.req("GET", `/recipe-drafts/${item.draftId}`)).json as RecipeDraft;
     expect(draft.video?.extraction).toBe("caption");
     expect(draft.notes.map((n) => n.message).join("\n")).toMatch(/risposta che non possiamo usare/);
+  });
+
+  it.each<[string, string, number | null, number | null]>([
+    ["Torta di mele, farina e burro a sentimento: pronta in mezz'ora", "keeps half an hour", 30, 30],
+    ["Lazy roast with potatoes and butter, forget it for 1.5 hours", "keeps an hour and a half", 90, 90],
+    ["Frittata con 3 uova, patate e cipolle, come la faceva la nonna", "removes the hours read from the eggs", 180, null],
+  ])("%s: %s", async (caption, _what, minutes, kept) => {
+    await setAIPermission(true);
+    const video = `https://www.tiktok.com/@cuoca.finta/video/73000000000000003${String(minutes)}`;
+    oembed(video, caption);
+    aiAnswer = { ...aiResult, totalMinutes: minutes, servings: 7 };
+    const c = await signedIn();
+    const item = await importOne(c, video);
+    expect(aiCalls).toHaveLength(1);
+    const draft = (await c.req("GET", `/recipe-drafts/${item.draftId}`)).json as RecipeDraft;
+    const recipe = draft.recipe as RecipeInput;
+    expect(recipe.times.totalMinutes).toBe(kept);
+    expect(recipe.yield.value).toBeNull();
+    const notes = draft.notes.map((n) => n.message).join("\n");
+    expect(notes).toMatch(/per quante persone è la ricetta, ma nel testo non c'è/);
+    if (kept === null) expect(notes).toMatch(/un tempo che non è nel testo/);
+    else expect(notes).not.toMatch(/un tempo che non è nel testo/);
+  });
+
+  it("gives all the requests to TikTok one deadline", () => {
+    let time = 0;
+    const timed = withDeadline({ allowedHosts: [], maxBytes: 1, timeoutMs: 10_000 }, 25_000, () => time);
+    expect({ ...timed }.timeoutMs).toBe(10_000);
+    time = 18_000;
+    expect({ ...timed }.timeoutMs).toBe(7_000);
+    time = 40_000;
+    expect({ ...timed }.timeoutMs).toBe(1);
   });
 
   it("validates model output against the shared contract", () => {

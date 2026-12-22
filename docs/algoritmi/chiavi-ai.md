@@ -101,10 +101,10 @@ Un errore non ferma mai l'import: resta la bozza a regole, e la revisione dice c
 
 | Motivo | Da cosa si riconosce | Cosa si dice di fare |
 | --- | --- | --- |
-| `key_refused` | 401, 403 | sostituire la chiave; in Impostazioni risulta rifiutata |
+| `key_refused` | 401, o 403 con `permission_error` (lo dice il fornitore, non un proxy in mezzo) | sostituire la chiave; in Impostazioni risulta rifiutata |
 | `no_credit` | 402, «credit balance», limite di spesa raggiunto (429) | ricaricare dal fornitore |
 | `rate_limited` | altri 429 | riprovare tra qualche minuto |
-| `unreachable` | tempo scaduto, rete, 5xx, 529 | riprovare più tardi |
+| `unreachable` | tempo scaduto, rete, 5xx, 529, altri 403 | riprovare più tardi |
 | `declined` | `stop_reason: refusal` | completare a mano |
 | `invalid` | risposta tagliata o fuori schema, altri 4xx | completare a mano |
 
@@ -114,7 +114,14 @@ Un errore non ferma mai l'import: resta la bozza a regole, e la revisione dice c
 - **Controllo dei numeri** (`import.md` §5.3), adesso che l'AI si accende: un numero scritto dall'AI
   deve essere nella didascalia, in cifre o a parole (italiano, inglese, romeno). Se non c'è, la riga
   resta senza quantità e la revisione dice «Questa dose non è nel testo: controllala»; persone e
-  tempi si tolgono.
+  tempi si tolgono, e la revisione dice anche questo. Le somme contano («un litro e mezzo» è 1,5,
+  «un paio» è 2) e le ore valgono solo se sono dette come ore: «mezz'ora» è 30 minuti, «3 uova» non
+  sono 180.
+- **La chiave si rilegge subito prima di usarla**: tolta mentre TikTok rispondeva, non si usa più e
+  il link si ferma come senza chiave.
+- **Il tempo**: tutte le richieste a TikTok insieme hanno 25 secondi e l'AI 30, così finiscono prima
+  dei 60 del turno del lavoro in coda e nessuna lettura si paga due volte.
+- «Importa di nuovo il video» crea un'altra bozza: la nota dice di scartare quella vecchia.
 
 ## 6. Fuori da questo passo
 

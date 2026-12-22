@@ -267,7 +267,8 @@ una trascrizione, una pagina) in righe di ingredienti e passaggi. Ogni riga che 
 dal lettore a regole e dall'abbinamento, come una riga scritta a mano.
 
 **Il controllo dei numeri.** Ogni numero di una riga scritta dall'AI deve comparire nel testo di
-partenza, in cifre o a parole («180» o «centottanta»). Se non compare:
+partenza, in cifre o a parole («180» o «centottanta»). Valgono anche i conti che il testo dice
+(«un litro e mezzo», «un paio», «un'ora e mezza» = 90 minuti). Se non compare:
 
 - la riga resta, **senza quantità**;
 - la revisione lo dice: «Questa dose non è nel testo: controllala»;
