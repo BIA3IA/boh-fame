@@ -3,11 +3,15 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import * as s from "../schema.ts";
 
+/** Adapter and version of the imports that left them. */
+const LEFT_THEM = sql`(('jsonld', 'jsonld-1'), ('jsonld', 'jsonld-2'), ('microdata', 'microdata-1'))`;
+
 /**
- * Web pages imported with the first JSON-LD adapter (`jsonld-1`, until 19/12/2026) kept the
- * site's photo numbers in their steps («tritate la cipolla 1 . Trasferitela…»). From `jsonld-2`
- * the import drops them; this takes them out of what `jsonld-1` saved and of its drafts still
- * to check. Nothing else is read: own recipes, TikTok captions and newer imports never are.
+ * Web pages imported until 22/12/2026 kept the site's photo numbers in their steps («tritate la
+ * cipolla 1 . Trasferitela…»): all of them with `jsonld-1`, many with `jsonld-2` and
+ * `microdata-1`. From `jsonld-3` and `microdata-2` the import drops them; this takes them out of
+ * what the earlier ones saved and of their drafts still to check. Nothing else is read: own
+ * recipes, TikTok captions and newer imports never are.
  *
  * It rewrites the steps of those versions in place, the one exception to «a version never
  * changes» (docs/decisions.md, «I numeri delle foto nei passaggi»). Idempotent: cleaned text has
@@ -22,8 +26,7 @@ export async function cleanStepPhotoMarkers(db: Database): Promise<{ versionIds:
       .where(
         and(
           sql`${s.recipeVersions.provenance}->>'kind' = 'import'`,
-          sql`${s.recipeVersions.provenance}->>'adapter' = 'jsonld'`,
-          sql`${s.recipeVersions.provenance}->>'adapterVersion' = 'jsonld-1'`,
+          sql`(${s.recipeVersions.provenance}->>'adapter', ${s.recipeVersions.provenance}->>'adapterVersion') in ${LEFT_THEM}`,
         ),
       )
       .orderBy(asc(s.recipeSteps.recipeVersionId), asc(s.recipeSteps.position));
@@ -51,8 +54,7 @@ export async function cleanStepPhotoMarkers(db: Database): Promise<{ versionIds:
       .where(
         and(
           eq(s.recipeDrafts.status, "ready"),
-          sql`${s.recipeDrafts.extracted}->'provenance'->>'adapter' = 'jsonld'`,
-          sql`${s.recipeDrafts.extracted}->'provenance'->>'adapterVersion' = 'jsonld-1'`,
+          sql`(${s.recipeDrafts.extracted}->'provenance'->>'adapter', ${s.recipeDrafts.extracted}->'provenance'->>'adapterVersion') in ${LEFT_THEM}`,
         ),
       );
     const draftIds: string[] = [];

@@ -2490,30 +2490,39 @@ condizione sua nella query.
     cambiano anche le righe che non ne contenevano: togliere una candidata cambia i numeri
     casuali di quelle che la seguono per id.
 
-## I numeri delle foto nei passaggi (19/12/2026)
+## I numeri delle foto nei passaggi (19/12/2026, regola nuova il 22/12/2026)
 
 Alcuni siti numerano le foto del procedimento e lasciano il numero nel testo del passaggio,
 dopo la parola che la foto mostra: «tritate finemente la cipolla 1 . Trasferitela…», «un filo
 d'olio 2 e lasciatela appassire». Importati così, sembravano quantità (segnalato dalla
 proprietaria con una schermata del risotto al pomodoro).
 
+- **La regola del 19/12 era troppo prudente.** Pretendeva che tutti i numeri contassero 1, 2, 3…
+  senza buchi, e al primo dubbio lasciava il procedimento com'era. Il 22/12 la proprietaria ha
+  visto che i numeri c'erano ancora («ti giuro, evita»): ne restavano in un centinaio delle 135
+  ricette pubbliche. Ora si decide numero per numero, e uno che non si capisce non salva gli altri.
 - **Cosa conta come numero di foto** (`packages/domain/src/step-markers.ts`). L'impronta del
-  sito è lo spazio prima della punteggiatura («cipolla 1 .», «mantecato 13 ,»), che nessuno
-  scrive a mano. Un numero seguito da «e»/«o» conta solo se la parola prima non conta o misura
-  («impasto 1 e», «per 1 o 2 minuti» restano). In tutto il procedimento questi numeri devono
-  contare 1, 2, 3…, almeno tre, almeno metà con l'impronta, e ogni numero con l'impronta deve
-  stare nella serie. Se no il procedimento resta com'è: un numero vero perso («vel 1», «Fase 2:»)
-  è peggio di un numero di foto rimasto.
-- **Importazioni nuove:** solo le pagine web (JSON-LD), dall'adapter `jsonld-2`. Le didascalie
-  di TikTok e i passaggi scritti dall'AI non li hanno e non si toccano. L'impronta del contenuto
-  (`sourceContentHash`) resta calcolata sui passaggi come li ha la pagina, numeri compresi: una
-  pagina già importata e non cambiata resta «già importata».
-- **Ricette importate prima, con `jsonld-1`, e le loro bozze ancora da controllare:** le ripulisce
-  il seed di produzione a ogni avvio, e solo quelle (le ricette proprie, le didascalie e le
-  importazioni nuove non vengono lette). Una seconda volta non cambia niente, perché nel testo
-  ripulito non resta nessuna impronta. Il log dice quali versioni e bozze ha cambiato. Le bozze
-  ripulite cambiano versione: una revisione lasciata aperta durante il rilascio riceve un
-  conflitto invece di salvare il testo vecchio.
+  sito è lo spazio prima della punteggiatura («cipolla 1 .», «prezzemolo 7 8 .», «1 cm 9 .»),
+  che nessuno scrive a mano: quel numero va sempre via, anche da solo, salvo dopo una parola che
+  imposta qualcosa («minuti 20 .») se è lontano dalla serie. Solo dove c'è almeno un'impronta
+  si guardano gli altri numeri: «olio 2 e lasciatela», «ciotola 4 (per comodità» vanno via;
+  «lievitazione 19 stendete» o «le altre 17 e» solo se continuano la serie. Resta sempre un numero
+  che conta o misura quello che segue («i 2 tuorli», «riempite 4 stampini», «2 o 3 volte», «per 7
+  minuti»), e una ricetta senza impronte non si tocca («vel 1», «Fase 2:»).
+- **Come è stata provata:** sui procedimenti delle 135 ricette pubbliche, letti da visitatore
+  anonimo il 22/12: 1.448 numeri tolti, letti uno per uno quelli senza impronta e quelli rimasti;
+  nessuna quantità persa e nessun numero di foto rimasto. I testi non sono nel repository: i test
+  usano frasi inventate con le stesse forme.
+- **Importazioni nuove:** solo le pagine web, dagli adapter `jsonld-3` e `microdata-2`. Le
+  didascalie di TikTok e i passaggi scritti dall'AI non li hanno e non si toccano. L'impronta del
+  contenuto (`sourceContentHash`) resta calcolata sui passaggi come li ha la pagina, numeri
+  compresi: una pagina già importata e non cambiata resta «già importata».
+- **Ricette importate prima (`jsonld-1`, `jsonld-2`, `microdata-1`) e le loro bozze ancora da
+  controllare:** le ripulisce il seed di produzione a ogni avvio, e solo quelle (le ricette
+  proprie, le didascalie e le importazioni nuove non vengono lette). Una seconda volta non cambia
+  niente, perché nel testo ripulito non resta nessuna impronta. Il log dice quali versioni e bozze
+  ha cambiato. Le bozze ripulite cambiano versione: una revisione lasciata aperta durante il
+  rilascio riceve un conflitto invece di salvare il testo vecchio.
 - **Eccezione al §19.1 della specifica** («una versione non cambia mai»): il seed riscrive il
   testo dei passaggi di quelle versioni senza crearne una nuova. È una correzione della nostra
   importazione, non una modifica di qualcuno; il testo originale resta nell'`extracted` della
@@ -2826,7 +2835,7 @@ documento lasciava aperto è **deciso su delega della proprietaria, 19/12/2026, 
   si decodificano) e oltre 256 livelli di annidamento non scende più: una pagina ostile non lo
   manda in errore e non lo rallenta oltre il tempo lineare. Come per il JSON-LD (`jsonld-2`), dai
   passaggi letti in microdata si tolgono i numeri delle foto (sezione «I numeri delle foto nei
-  passaggi»): `microdata-1` nasce già così, quindi il seed non ha nulla da ripulire.
+  passaggi»); quelle salvate con `microdata-1` le ripulisce il seed, come per `jsonld-2`.
 - **Solo titolo e foto.** Se né JSON-LD né microdata hanno una ricetta, si leggono dai metadati
   della stessa pagina, con lo stesso lettore HTML (niente da commenti, script o `<svg>`): titolo da
   `og:title`, poi `twitter:title`, poi `<title>`; immagine da

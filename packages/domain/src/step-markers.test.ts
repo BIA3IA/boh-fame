@@ -35,11 +35,50 @@ describe("stripStepPhotoMarkers", () => {
     expect(stripStepPhotoMarkers(steps)).toEqual(steps);
   });
 
-  it("needs a run of at least three markers counting from 1", () => {
-    const two = ["Tritate la cipolla 1 . Unite il riso 2 ."];
-    expect(stripStepPhotoMarkers(two)).toEqual(two);
-    const notFromOne = ["Tritate la cipolla 2 . Unite il riso 3 . Mescolate 4 ."];
-    expect(stripStepPhotoMarkers(notFromOne)).toEqual(notFromOne);
+  // The shapes the first rule (19/12/2026) left in the recipes, one invented sentence each.
+  it.each([
+    ["a single one", ["Tritate la cipolla 6 ."], ["Tritate la cipolla."]],
+    ["a numbering that starts late", ["Unite il riso 13 . Mescolate 14 ."], ["Unite il riso. Mescolate."]],
+    ["two in a row", ["Unite il prezzemolo 7 8 . Servite 9 ."], ["Unite il prezzemolo. Servite."]],
+    ["a range in brackets", ["Fate dei tocchetti di circa 1 cm (7-8). Impastate 9 ."], ["Fate dei tocchetti di circa 1 cm. Impastate."]],
+    ["one number in brackets", ["Lavate il riso 2 . Livellate la superficie ( 3) . Coprite 4 ."], ["Lavate il riso. Livellate la superficie. Coprite."]],
+    ["after a measure", ["Stendete la pasta a 1 cm 9 . Cuocete per 10 minuti 10 ."], ["Stendete la pasta a 1 cm. Cuocete per 10 minuti."]],
+    ["before a preposition", ["Lasciate raffreddare 7 in frigorifero. Affettate il pane 8 ."], ["Lasciate raffreddare in frigorifero. Affettate il pane."]],
+    ["before a verb", ["Dopo il riposo 19 stendete la pasta 20 ."], ["Dopo il riposo stendete la pasta."]],
+    ["before a bracket", ["Versate la farina nella ciotola 4 (anche di vetro) e il latte 5 ."], ["Versate la farina nella ciotola (anche di vetro) e il latte."]],
+    ["at the end of the step", ["Unite le patate 11 .", "Aggiungete le olive 12", "Servite 13 ."], ["Unite le patate.", "Aggiungete le olive", "Servite."]],
+    ["gaps, repeats and one out of order", ["Unite l'olio 9 . Poi il sale 11 . Coprite 11 e aspettate 15 . Girate per pochi minuti 14 , poi servite 16 ."], ["Unite l'olio. Poi il sale. Coprite e aspettate. Girate per pochi minuti, poi servite."]],
+    ["a missing one in the middle", ["Tritate la cipolla 1 . Mettetela in pentola 2 con l'olio.", "Aggiungete il riso 3 . Poi il brodo 5 . Mescolate 6 ."], ["Tritate la cipolla. Mettetela in pentola con l'olio.", "Aggiungete il riso. Poi il brodo. Mescolate."]],
+    ["after a full stop", ["Coprite il fondo (tutto). 2 . Lasciate rosolare 3 ."], ["Coprite il fondo (tutto). Lasciate rosolare."]],
+    ["after «altre», inside the numbering", ["Impanate le fette 16 . Fate così per le altre 17 e friggete 18 ."], ["Impanate le fette. Fate così per le altre e friggete."]],
+  ])("takes out %s", (_name, steps, clean) => {
+    expect(stripStepPhotoMarkers(steps)).toEqual(clean);
+    expect(stripStepPhotoMarkers(clean)).toEqual(clean);
+  });
+
+  it.each([
+    ["Unite 3 uova", "Tritate la cipolla 2 . Unite 3 uova e mescolate 4 ."],
+    ["i 2 tuorli", "Tritate la cipolla 1 . Unite i 2 tuorli 3 ."],
+    ["4 stampini", "Mescolate 3 . Riempite 4 stampini e infornate 5 ."],
+    ["2 forchette", "Infarinatele 1 . Giratele utilizzando 2 forchette 3 ."],
+    ["6 cornetti", "Tagliate la pasta 5 . Arrotolate così da ottenere 6 cornetti 7 ."],
+    ["2 o 3 volte", "Mescolate 1 . Versate il latte in 2 o 3 volte 4 ."],
+    ["in 4 porzioni", "Impastate 3 . Dividete in 4 porzioni 5 ."],
+    ["7 minuti", "Coprite 6 . Lasciate cuocere 7 minuti 8 ."],
+    ["5 - 6 minuti", "Coprite 4 . Cuocete a fuoco dolce per 5 - 6 minuti 7 ."],
+    ["1 h", "Impastate 2 . Lasciate riposare almeno 1 h, poi stendete 3 ."],
+    ["circa 1 litro", "Tostate il riso 13 . Versate circa 1 litro di brodo 14 15 ."],
+    ["160°-170°", "Scaldate l'olio a 160°-170° 4 . Friggete 5 ."],
+    ["spicchi d'aglio, 2 foglie", "Lavate il timo 1 . Tritate finemente 2 spicchi d'aglio, 2 foglie di salvia e il timo 3 ."],
+    ["7,5 cm", "Stendete la pasta 6 . Ritagliate con un coppapasta da 7,5 cm 8 ."],
+    ["10X14 cm", "Stendete la pasta 9 . Ricavate dei rettangoli 10X14 cm 11 ."],
+    ["2/3 della pasta", "Stendete 1 . Usate 2/3 della pasta 3 ."],
+    ["farina 00", "Setacciate la farina 00 e il lievito 1 ."],
+    ["minuti 20 ,", "Impastate 1 . Coprite 2 . Tempo di cottura: minuti 20 , a fuoco dolce."],
+  ])("keeps «%s» in a numbered procedure", (kept, text) => {
+    const [out] = stripStepPhotoMarkers([text]);
+    expect(out).toContain(kept);
+    expect(out).not.toMatch(/\d [.!]/);
   });
 
   it("takes a marker after a bracket or before «o»", () => {
@@ -62,13 +101,6 @@ describe("stripStepPhotoMarkers", () => {
     const out = stripStepPhotoMarkers(steps);
     if (_name === "decimals") expect(out[1]).toContain("1,5 litri");
     else expect(out).toEqual(steps);
-  });
-
-  it("leaves the procedure alone when a printed marker falls outside the run", () => {
-    // «(carnaroli) 4 .» is read, but «pentola 2 con» is not: 3 would follow 1, then 4, 5, 6
-    // stay out of the run. Half a cleanup is worse than none.
-    const steps = ["Tritate la cipolla 1 . Mettetela in pentola 2 con l'olio.", "Aggiungete il riso 3 . Poi il brodo 5 . Mescolate 6 ."];
-    expect(stripStepPhotoMarkers(steps)).toEqual(steps);
   });
 
   it("does not eat a second run on a second pass", () => {
