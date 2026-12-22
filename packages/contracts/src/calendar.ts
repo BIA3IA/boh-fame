@@ -543,7 +543,19 @@ export const Meal = z.object({
   /** «No» to «L'hai cucinato?» (§9.3): «saltato». Missing from an older server. */
   skipped: z.boolean().optional(),
   /** Leftovers only (§5): the live meal they come from; null for the others and once it is gone. Missing from an older server. */
-  leftoversOf: z.object({ id: Id, date: IsoDate, slot: MealSlot, title: z.string() }).nullable().optional(),
+  leftoversOf: z
+    .object({
+      id: Id,
+      date: IsoDate,
+      slot: MealSlot,
+      title: z.string(),
+      /** Cooked already: the shopping doesn't change any more. */
+      cooked: z.boolean(),
+      /** Whether its recipe can still be read there, and so bought. */
+      available: z.boolean(),
+    })
+    .nullable()
+    .optional(),
   /** Leftovers only: why that meal is not bought and cooked for them too; null while it is. */
   leftoversProblem: LeftoversProblem.nullable().optional(),
   /** A recipe meal: the leftovers it is cooked for too, in order. */

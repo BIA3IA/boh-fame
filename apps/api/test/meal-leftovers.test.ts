@@ -221,10 +221,21 @@ describe("the shopping", () => {
     expect(needs(list)).toEqual({ spaghetti: "400 g" });
     expect(list.selections).toHaveLength(1);
     expect(list.selections[0]!.meal).toMatchObject({ id: w.origin.id, split: { own: 2, leftovers: [{ date: TUE, slot: "lunch", servings: 2 }] } });
-    expect(JSON.stringify(list.calendar)).not.toContain("Avanzi di");
+    expect(list.freeEntries).toEqual([]);
     // Tuesday's leftovers count even when the shopping stops on Monday.
     const again = await shop(w.c, w.cal, { from: MON, to: MON, pantryId: null, includeListedMealIds: [w.origin.id] });
     expect(needs(again)).toEqual({ spaghetti: "400 g" });
+  });
+
+  it("leftovers whose meal is bought in another shopping, or can't be read any more, are «Non nella spesa»", async () => {
+    const w = await mine();
+    await put(w.c, w.cal, TUE, "dinner", await recipe(w.c, input("Riso in bianco", 2, "160 g di riso")), 2);
+    const list = await shop(w.c, w.cal, { from: TUE, to: TUE, pantryId: null });
+    expect(needs(list)).toEqual({ riso: "160 g" });
+    expect(list.freeEntries).toMatchObject([{ id: w.left.id, reason: "other" }]);
+    await ok(w.c.req("DELETE", `/recipes/${w.recipe.id}`), 204);
+    expect(await read(w.c, w.cal, w.left.id)).toMatchObject({ leftoversOf: { id: w.origin.id, cooked: false, available: false } });
+    expect((await w.c.req("POST", `/calendars/${w.cal}/meals`, leftoversBody(w.origin, { date: WED }))).status).toBe(422);
   });
 
   it("the list is out of date when leftovers are added, changed, or no longer count", async () => {
@@ -278,6 +289,13 @@ describe("cooking and eating", () => {
     const { version } = await read(w.bianca, w.calId, w.origin.id);
     await ok(w.bianca.req("DELETE", `/meals/${w.origin.id}/cooked?expectedVersion=${version}`));
     expect((await read(w.bianca, w.calId, w.origin.id)).cookFor).toBe(6);
+  });
+
+  it("leftovers added while «Ho cucinato» was open: the meal says what was confirmed, as the pantry does", async () => {
+    const w = await home();
+    await ok(w.bianca.req("POST", "/cooking-records", cookBody(w.recipe, w.origin.id, 2, w.pantry.id, 200)), 201);
+    expect(await stock(w.bianca, w.pantry.id)).toBe(800);
+    expect((await read(w.bianca, w.calId, w.origin.id)).cookFor).toBe(2);
   });
 
   it("eaten leftovers don't change until «Non li abbiamo mangiati»", async () => {

@@ -1287,7 +1287,8 @@ export const Meal = z.object({
   position: z.number().int(), kind: MealKind, title: z.string(),
   recipe: z.object({ id: z.string().uuid(), available: z.boolean() }).nullable(),
   servings: z.number().int().nullable(), followTable: z.boolean(), note: z.string().nullable(),
-  leftoversOf: z.object({ id: z.string().uuid(), date: IsoDate, slot: MealSlot, title: z.string() }).nullable(),
+  leftoversOf: z.object({ id: z.string().uuid(), date: IsoDate, slot: MealSlot, title: z.string(),
+                          cooked: z.boolean(), available: z.boolean() }).nullable(),
   // Il passo 9: perché la spesa non li conta più (null se li conta), e sul pasto d'origine i suoi avanzi
   // e per quante persone si cucina.
   leftoversProblem: z.enum(["gone", "after", "too_far", "undecided", "skipped"]).nullable(),

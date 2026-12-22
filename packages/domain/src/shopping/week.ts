@@ -32,8 +32,8 @@ export interface ShoppingMeal {
   skipped: boolean;
   /** The part of `servings` that is for leftovers, by place; none when missing. */
   leftovers?: ReadonlyArray<{ date: string; slot: MealSlot; servings: number }>;
-  /** Leftovers their meal cooks for: bought with it, so they are not «Non nella spesa». */
-  boughtWithOrigin?: boolean;
+  /** Leftovers their meal cooks for: which one it is. Where it is bought, they are not «Non nella spesa». */
+  cookedWith?: string | null;
 }
 
 type RecipeMeal = ShoppingMeal & { recipe: NonNullable<ShoppingMeal["recipe"]>; servings: number };
@@ -43,10 +43,14 @@ export const isToBuy = (m: ShoppingMeal): m is RecipeMeal => m.kind === "recipe"
 
 export const mealRef = (m: ShoppingMeal): ShoppingMealRef => ({ id: m.id, date: m.date, slot: m.slot, title: m.recipe?.title ?? m.title });
 
-/** «Non nella spesa»: everything in those days that nothing is bought for (spesa.md §3.1). */
-export function freeEntriesOf(meals: readonly ShoppingMeal[]): FreeEntry[] {
+/**
+ * «Non nella spesa»: everything in those days that nothing is bought for (spesa.md §3.1). Leftovers are
+ * bought for only with their meal: one of these, with a recipe to read, or one the list already has.
+ */
+export function freeEntriesOf(meals: readonly ShoppingMeal[], listed: ReadonlySet<string> = new Set()): FreeEntry[] {
+  const bought = new Set([...listed, ...meals.filter(isToBuy).map((m) => m.id)]);
   return meals
-    .filter((m) => !isToBuy(m) && !m.boughtWithOrigin)
+    .filter((m) => !bought.has(m.id) && !(m.cookedWith && bought.has(m.cookedWith)))
     .sort(compareMeals)
     .map((m) => ({ ...mealRef(m), reason: m.kind === "free" ? "free" : m.kind === "recipe" ? (m.unavailable ?? "gone") : "other" }));
 }

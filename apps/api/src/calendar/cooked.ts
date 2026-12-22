@@ -55,8 +55,9 @@ export async function takenBack(tx: Tx, mealId: string, confirmedAt: Date): Prom
   return !!meal && (meal.cookedAt === null || meal.cookedAt > confirmedAt);
 }
 
-export async function markCooked(tx: Tx, principalId: string, meal: MealRow, cooked: { versionId: string; title: string; at: Date }) {
-  const people = cookForOf(meal, (await leftoversCounted(tx, [meal])).get(meal.id));
+export async function markCooked(tx: Tx, principalId: string, meal: MealRow, cooked: { versionId: string; title: string; at: Date; servings: number | null }) {
+  // What was confirmed is what left the pantry, also if leftovers were added while the form was open.
+  const people = cooked.servings ?? cookForOf(meal, (await leftoversCounted(tx, [meal])).get(meal.id));
   const [row] = await tx
     .update(s.meals)
     .set({

@@ -24,6 +24,7 @@ import { FillDays } from "./FillDialog.tsx";
 import { HiddenSlotsToggle } from "./HiddenSlots.tsx";
 import { AddPanel, MealPanel, Notice } from "./MealPanel.tsx";
 import { hasRoom, placesFor, tileId } from "./MealTile.tsx";
+import { leftoversLost } from "./leftovers-text.ts";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { ShopForDays } from "./ShoppingDialog.tsx";
 import { addableFromWeek, type DayLink, WeekGrid } from "./WeekGrid.tsx";
@@ -389,7 +390,8 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
     onSettled: () => void refresh(),
     onSuccess: (swapped, before) => {
       const lost = deadlineLost(before.first, swapped.first) || deadlineLost(before.second, swapped.second);
-      setNotice({ tone: "success", text: `Fatto: i due pasti si sono scambiati di posto.${lost ? ` ${DEADLINE_LOST}` : ""}` });
+      const left = leftoversLost(before.first, swapped.first) || leftoversLost(before.second, swapped.second);
+      setNotice({ tone: "success", text: `Fatto: i due pasti si sono scambiati di posto.${lost ? ` ${DEADLINE_LOST}` : ""}${left ? " Degli avanzi ora vengono prima del loro pasto, o troppo dopo: la spesa non li conta più." : ""}` });
     },
     onError: (err) => setNotice(noticeOf(err)),
   });

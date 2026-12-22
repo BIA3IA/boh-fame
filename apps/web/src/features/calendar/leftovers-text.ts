@@ -20,6 +20,21 @@ export function originProblemText(meal: Pick<Meal, "leftoversProblem" | "leftove
   return `Il pasto d'origine${meal.leftoversOf ? `, ${mealWhenLong(meal.leftoversOf)},` : ""} ${WHY[p]}: la spesa non conta questi avanzi.`;
 }
 
+/** Under the title of leftovers that count: where they come from, and what that means for the shopping. */
+export function originText(origin: NonNullable<Meal["leftoversOf"]>): string {
+  const from = `Dal pasto di ${mealWhenLong(origin)}`;
+  if (origin.cooked) return `${from}, già cucinato: la spesa e la dispensa non cambiano.`;
+  if (!origin.available) return `${from}. La sua ricetta non è più disponibile: la spesa non conta né quel pasto né questi avanzi.`;
+  return `${from}: la spesa si fa lì, anche per questi.`;
+}
+
+/** «si cucina per 4», when it isn't just for who is at that meal. */
+export const cookForText = (meal: Pick<Meal, "kind" | "cookFor" | "servings" | "cooked">): string | null =>
+  meal.kind === "recipe" && meal.cookFor && meal.cookFor !== meal.servings ? `${meal.cooked ? "cucinato" : "si cucina"} per ${meal.cookFor}` : null;
+
+/** What a meal moved in the calendar leaves behind: leftovers that no longer count. */
+export const leftoversLost = (before: Pick<Meal, "leftovers">, after: Pick<Meal, "leftovers">): boolean => (after.leftovers?.length ?? 0) < (before.leftovers?.length ?? 0);
+
 /** The same on a tile. */
 export function originSign(meal: Pick<Meal, "leftoversProblem">): string | null {
   const p = meal.leftoversProblem;

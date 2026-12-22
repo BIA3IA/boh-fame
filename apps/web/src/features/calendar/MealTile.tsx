@@ -4,8 +4,9 @@ import { House, MessageCircle, MessageSquareText, Plus } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { deadlineShort, isTied, optionsLabel, optionsOf, optionsPreview } from "./choice.ts";
 import { commentsLabel, dayTitle, mealsIn, newLabel, portionsLabel, SLOT_LABEL, unavailableLabel } from "./data.ts";
+import { cap } from "../../lib/text.ts";
 import { houseLabel } from "../houses/data.ts";
-import { originSign } from "./leftovers-text.ts";
+import { cookForText, originSign } from "./leftovers-text.ts";
 import { inListsLabel } from "./shopping.ts";
 import { absentLabel, warningSign } from "./TableSection.tsx";
 import styles from "./week.module.css";
@@ -100,7 +101,14 @@ function Facts({ meal: m, preview }: { meal: Meal; preview: boolean }) {
     );
   }
   if (m.kind === "free") return <span>Non nella spesa</span>;
-  return m.servings !== null ? <span className="num">{portionsLabel(m.servings)}</span> : null;
+  const cookFor = cookForText(m);
+  return (
+    <>
+      {m.servings !== null ? <span className="num">{portionsLabel(m.servings)}</span> : null}
+      {/* Once cooked it is in the panel: here it says how much to cook. */}
+      {cookFor && !m.cooked ? <span className="num">{cap(cookFor)}</span> : null}
+    </>
+  );
 }
 
 /** «Cucinato», «Saltato», «Mangiati»: who did is in the panel. */
@@ -145,6 +153,7 @@ function mealLabel(m: Meal, ownHere = false): string {
   const parts = [m.kind === "undecided" ? "Da decidere" : m.title];
   if (m.readOnly && m.houseName) parts.push(`pasto di ${houseLabel(m.houseName)}`);
   if ((m.kind === "recipe" || m.kind === "leftovers") && m.servings !== null) parts.push(portionsLabel(m.servings));
+  if (cookForText(m) && !m.cooked) parts.push(cookForText(m)!);
   if (m.kind === "free") parts.push("non nella spesa");
   if (cookedLabel(m)) parts.push(cookedLabel(m)!.toLowerCase());
   if (inListsLabel(m)) parts.push(inListsLabel(m)!.replace("In lista", "in lista"));

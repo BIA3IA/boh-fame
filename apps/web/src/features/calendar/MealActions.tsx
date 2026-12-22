@@ -12,6 +12,7 @@ import { dayLong, SLOT_IN_SENTENCE, SLOT_LABEL, weekdayOf } from "./data.ts";
 import { useDraft } from "./draft.ts";
 import { useIdempotencyKey } from "./idempotency.ts";
 import { LinkForm } from "./Leftovers.tsx";
+import { leftoversLost } from "./leftovers-text.ts";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { SlotSuggestions } from "./SlotSuggestions.tsx";
 import styles from "./calendar.module.css";
@@ -316,7 +317,7 @@ function MoveForm({
       // Who is at the table is a fact of the day: on another day everyone is back, and the guests
       // come along with a question (§4.4).
       const table = date !== meal.date ? meal.table : null;
-      const left = (saved.leftovers?.length ?? 0) < (meal.leftovers?.length ?? 0) ? " I suoi avanzi restano dov'erano, e la spesa non li conta più." : "";
+      const left = leftoversLost(meal, saved) ? " I suoi avanzi restano dov'erano, e la spesa non li conta più." : "";
       const lost = (deadlineLost(meal, saved) ? ` ${DEADLINE_LOST}` : "") + left;
       if (!table) return onNotice({ tone: "success", text: `Spostato ${where}.${lost}` });
       const back = (table.absent.length > 0 ? `Spostato ${where}: a tavola tornano tutti, controlla chi c'è.` : `Spostato ${where}.`) + lost;

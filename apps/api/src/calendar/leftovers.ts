@@ -38,7 +38,7 @@ export async function leftoversCounted(db: Db, origins: readonly OriginState[]):
   return out;
 }
 
-/** Which of these leftovers their meal still buys and cooks for: nothing else to say about them in the shopping (§8.1). */
+/** Which of these leftovers their meal still cooks for (§8.1); whether it is bought is up to the shopping. */
 export async function leftoversOfLiveMeals(db: Db, meals: readonly MealRow[]): Promise<Set<string>> {
   const left = meals.filter((m) => m.kind === "leftovers" && m.leftoversOfMealId);
   if (left.length === 0) return new Set();
@@ -54,7 +54,7 @@ export const cookForOf = (m: Pick<OriginState, "servings" | "cookedServings" | "
 /** The live origins of some leftovers, by the id of the leftovers, with the title one reads there (§3.3). */
 async function originsOf(db: Db, principalId: string, left: readonly MealRow[]) {
   const wanted = left.filter((m) => m.kind === "leftovers" && m.leftoversOfMealId);
-  if (wanted.length === 0) return new Map<string, { meal: MealRow; title: string }>();
+  if (wanted.length === 0) return new Map<string, { meal: MealRow; title: string; available: boolean }>();
   const rows = await db
     .select({ meal: s.meals, current: s.recipeVersions.title })
     .from(s.meals)
@@ -62,7 +62,7 @@ async function originsOf(db: Db, principalId: string, left: readonly MealRow[]) 
     .leftJoin(s.recipes, and(eq(s.recipes.id, s.meals.recipeId), recipeAllowedIn(principalId)))
     .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, sql`case when ${s.recipes.id} is not null then coalesce(${s.meals.cookedRecipeVersionId}, ${s.recipes.currentVersionId}) end`))
     .where(and(inArray(s.meals.id, [...new Set(wanted.map((m) => m.leftoversOfMealId!))]), isNull(s.meals.deletedAt)));
-  const byId = new Map(rows.map((r) => [r.meal.id, { meal: r.meal, title: r.current ?? r.meal.title }]));
+  const byId = new Map(rows.map((r) => [r.meal.id, { meal: r.meal, title: r.current ?? r.meal.title, available: r.current !== null }]));
   return new Map(
     wanted.flatMap((m) => {
       const o = byId.get(m.leftoversOfMealId!);
@@ -92,7 +92,7 @@ export async function loadLeftovers(db: Db, principalId: string, meals: readonly
     const origin = origins.get(m.id) ?? null;
     const problem = leftoversProblem(m, origin && stateOf(origin.meal));
     return {
-      leftoversOf: origin && problem !== "gone" ? { id: origin.meal.id, date: origin.meal.date, slot: origin.meal.slot, title: origin.title } : null,
+      leftoversOf: origin && problem !== "gone" ? { id: origin.meal.id, date: origin.meal.date, slot: origin.meal.slot, title: origin.title, cooked: origin.meal.cookedAt !== null, available: origin.available } : null,
       leftoversProblem: problem,
       leftovers: [],
       cookFor: null,
@@ -116,6 +116,8 @@ export async function requireOrigin(tx: Tx, principalId: string, calendarId: str
   if (meal.kind === "undecided") throw new AppError(409, "MEAL_UNDECIDED", "Il pasto d'origine è ancora da decidere: scegli prima cosa si mangia.");
   if (meal.kind !== "recipe") throw invalid("leftoversOfMealId", "Gli avanzi vengono da un pasto con una ricetta.");
   if (meal.skippedAt) throw invalid("leftoversOfMealId", "Il pasto d'origine è saltato: non ci sono avanzi.");
+  // Cooked, what is in the pot is there whatever became of the recipe.
+  if (current === null && !meal.cookedAt) throw invalid("leftoversOfMealId", "La ricetta del pasto d'origine non è più disponibile.");
   const problem = leftoversPlaceProblem(place, meal);
   if (problem === "after") throw invalid("date", "Gli avanzi si mangiano dopo il pasto d'origine.");
   if (problem === "too_far") throw invalid("date", `Gli avanzi si mettono al massimo ${CALENDAR_LIMITS.leftoversDays} giorni dopo il pasto d'origine.`);

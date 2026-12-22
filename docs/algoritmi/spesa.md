@@ -100,7 +100,8 @@ Una lista nasce da:
 
 Ogni pasto porta la sua ricetta, le sue persone e le sue scelte (alternative, opzionali). Le voci
 libere («pizza fuori», «avanzi») non entrano nella spesa: la lista le elenca in fondo, «Non nella
-spesa: sabato, pizza fuori», così si vede che non le abbiamo dimenticate.
+spesa: sabato, pizza fuori», così si vede che non le abbiamo dimenticate. Gli avanzi collegati a un pasto
+sono già nella riga di quel pasto, se la lista lo compra (`calendario.md` §5): altrimenti stanno lì anche loro.
 
 ### 3.2 Scalare ogni pasto
 

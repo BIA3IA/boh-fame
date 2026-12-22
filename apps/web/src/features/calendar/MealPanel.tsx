@@ -23,7 +23,7 @@ import { useIdempotencyKey } from "./idempotency.ts";
 import { type EditAction, MealActions } from "./MealActions.tsx";
 import { MealChoice } from "./MealChoice.tsx";
 import { AddLeftovers, CookForAnother, EatenSection, LeftoversLine } from "./Leftovers.tsx";
-import { leftoversSummary } from "./leftovers-text.ts";
+import { cookForText, leftoversSummary } from "./leftovers-text.ts";
 import { InLists } from "./ShoppingDialog.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { type RecipePick, useRecipeSearch } from "./recipe-search.ts";
@@ -275,7 +275,7 @@ export function MealPanel({
     // «0 a tavola, 4 porzioni» says nothing: that nobody is there is on the row «A tavola».
     table && table.size > 0 ? `${table.size} a tavola` : null,
     hasPeople && meal.servings !== null ? portionsLabel(meal.servings) : null,
-    meal.kind === "recipe" && meal.cookFor && meal.cookFor !== meal.servings ? `${meal.cooked ? "cucinato" : "si cucina"} per ${meal.cookFor}` : null,
+    cookForText(meal),
     meal.kind === "free" ? "non entra nella spesa" : null,
   ].filter((x) => x !== null);
   // What was cooked stays as it was (calendario.md §4.4).

@@ -6122,14 +6122,16 @@ della proprietaria, 22/12/2026, si può cambiare**.
 
 - **Il pasto d'origine conta le sue persone più quelle dei suoi avanzi**: 2 + 2 fa 4 nella spesa, nel modulo di «Ho
   cucinato» e sulla scheda («2 porzioni, si cucina per 4»). Non c'è un massimo sul totale di un pasto.
-- **«Ho cucinato» fissa il totale** (`cooked_servings`, colonna in più rispetto al documento): avanzi aggiunti o tolti dopo
+- **«Ho cucinato» fissa il totale confermato nel modulo** (`cooked_servings`, colonna in più rispetto al documento), lo
+  stesso che scala la dispensa: se intanto qualcuno ha messo altri avanzi, non contano. Gli avanzi aggiunti o tolti dopo
   non cambiano per quante persone si è cucinato.
 - **Gli avanzi già mangiati contano ancora**: erano nella pentola.
 - **Contano anche se la spesa si ferma prima di loro**: chi compra solo per lunedì compra anche per gli avanzi di martedì.
 - **Un pasto d'origine saltato** non conta più i suoi avanzi: non c'è niente da mangiare. Lo stesso se è da decidere.
 - Nella lista la riga dice «2 + 2 per martedì» solo finché il totale è quello della lista: se le persone si cambiano a mano,
   la somma sarebbe falsa.
-- In «Non nella spesa» vanno solo gli avanzi che nessun pasto compra. Gli altri sono già nella riga dell'origine.
+- In «Non nella spesa» vanno gli avanzi che quella lista non compra: senza origine, con l'origine in un altro giorno di
+  spesa o con la sua ricetta non più leggibile. Gli altri sono già nella riga dell'origine.
 
 **Scrivere.**
 
@@ -6156,4 +6158,5 @@ settimana e la lista, sposta, scambia, copia, commenta ed elimina gli avanzi, cu
 suoi test API sullo schema nuovo: 1632 su 1633; l'altro confronta l'elenco esatto delle colonne. Limiti finché gira la versione vecchia:
 
 - non somma gli avanzi: una lista fatta prima dice «da 4 a 2 persone», e aggiornandola si compra per 2;
-- una copia degli avanzi fatta lì nasce senza pasto d'origine, e dopo si può ricollegare.
+- una copia degli avanzi fatta lì nasce senza pasto d'origine, e dopo si può ricollegare;
+- un pasto cucinato con la versione nuova, poi riaperto e ricucinato con la vecchia, tiene il numero di persone di prima.

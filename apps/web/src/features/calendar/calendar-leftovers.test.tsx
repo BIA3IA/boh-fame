@@ -7,7 +7,7 @@ import { routes } from "../../app/router.tsx";
 import { apiError, json, renderRoutes, stubApi } from "../../test-utils.tsx";
 import { deleteLines } from "./choice.ts";
 import { weekdayOf } from "./data.ts";
-import { mealWhenLong, originProblemText, splitText } from "./leftovers-text.ts";
+import { cookForText, leftoversLost, mealWhenLong, originProblemText, originText, splitText } from "./leftovers-text.ts";
 import { openRow } from "./test-rows.ts";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -30,7 +30,7 @@ const meal = (over: Partial<Meal> = {}): Meal => ({
   ...over,
 });
 const leftovers = (over: Partial<Meal> = {}): Meal =>
-  meal({ id: LEFT, date: tuesday, slot: "lunch", kind: "leftovers", title: "Avanzi di Carbonara", recipe: null, cookFor: null, leftoversOf: { id: ORIGIN, date: next, slot: "dinner", title: "Carbonara" }, ...over });
+  meal({ id: LEFT, date: tuesday, slot: "lunch", kind: "leftovers", title: "Avanzi di Carbonara", recipe: null, cookFor: null, leftoversOf: { id: ORIGIN, date: next, slot: "dinner", title: "Carbonara", cooked: false, available: true }, ...over });
 const linked = (over: Partial<Meal> = {}) => meal({ leftovers: [{ id: LEFT, date: tuesday, slot: "lunch", servings: 2 }], cookFor: 4, ...over });
 
 type Handler = Parameters<typeof stubApi>[0][string];
@@ -160,7 +160,7 @@ describe("gli avanzi in calendario", { timeout: 20_000 }, () => {
 
   it("«Mangiati» asks nothing about the pantry and can be taken back", async () => {
     const user = userEvent.setup();
-    const base = { date: today, leftoversOf: { id: ORIGIN, date: addDays(today, -1), slot: "dinner" as const, title: "Carbonara" } };
+    const base = { date: today, leftoversOf: { id: ORIGIN, date: addDays(today, -1), slot: "dinner" as const, title: "Carbonara", cooked: false, available: true } };
     const view = show([leftovers(base)], {
       [`POST /meals/${LEFT}/eaten`]: () => {
         view.state.meals = [leftovers({ ...base, version: 4, cooked: { at: NOW, by: null, inMyHistory: false } })];
@@ -201,10 +201,25 @@ describe("gli avanzi in calendario", { timeout: 20_000 }, () => {
 
 describe("le parole degli avanzi", () => {
   it("name what is wrong with the meal they come from", () => {
-    const of = { id: ORIGIN, date: "2026-12-22", slot: "dinner" as const, title: "Carbonara" };
+    const of = { id: ORIGIN, date: "2026-12-22", slot: "dinner" as const, title: "Carbonara", cooked: false, available: true };
     expect(originProblemText({ leftoversOf: of, leftoversProblem: null })).toBeNull();
     expect(originProblemText({ leftoversOf: of, leftoversProblem: "after" })).toBe("Il pasto d'origine, martedì 22 dicembre, a cena, è dopo gli avanzi: la spesa non conta questi avanzi.");
     expect(originProblemText({ leftoversOf: of, leftoversProblem: "skipped" })).toContain("è saltato");
+  });
+  it("say what their meal means for the shopping", () => {
+    const of = { id: ORIGIN, date: "2026-12-22", slot: "dinner" as const, title: "Carbonara", cooked: false, available: true };
+    expect(originText(of)).toContain("la spesa si fa lì");
+    expect(originText({ ...of, cooked: true, available: false })).toContain("già cucinato: la spesa e la dispensa non cambiano");
+    expect(originText({ ...of, available: false })).toContain("la spesa non conta né quel pasto né questi avanzi");
+  });
+  it("the meal says how many it cooks for, only when it isn't just its own people", () => {
+    expect(cookForText(linked())).toBe("si cucina per 4");
+    expect(cookForText(meal())).toBeNull();
+  });
+  it("a move that leaves them behind is noticed", () => {
+    expect(leftoversLost(linked(), meal())).toBe(true);
+    expect(leftoversLost(linked(), linked())).toBe(false);
+    expect(leftoversLost(meal(), linked())).toBe(false);
   });
   it("«2 + 2 per martedì»", () => {
     expect(splitText({ own: 2, leftovers: [{ date: "2026-12-22", servings: 2 }] }, weekdayOf)).toBe("2 + 2 per martedì");

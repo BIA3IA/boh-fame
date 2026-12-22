@@ -14,7 +14,7 @@ import { dayLong, daysQuery, portionsLabel, SLOT_IN_SENTENCE, SLOT_LABEL } from 
 import { useDraft } from "./draft.ts";
 import { useIdempotencyKey } from "./idempotency.ts";
 import { noticeOf, type PanelNotice } from "./notice.ts";
-import { mealWhenLong, originProblemText } from "./leftovers-text.ts";
+import { mealWhenLong, originProblemText, originText } from "./leftovers-text.ts";
 import styles from "./calendar.module.css";
 
 /** «Avanzi» on the page (docs/algoritmi/calendario.md §5): where they come from, where they go, «Mangiati». */
@@ -25,7 +25,7 @@ const SLOT_OPTIONS = MEAL_SLOTS.map((s) => ({ value: s, label: SLOT_LABEL[s] }))
 export function LeftoversLine({ meal, writable }: { meal: Meal; writable: boolean }) {
   if (meal.kind !== "leftovers" || meal.leftoversProblem === undefined) return null;
   const problem = originProblemText(meal);
-  if (!problem) return meal.leftoversOf ? <p className={f.hint}>Dal pasto di {mealWhenLong(meal.leftoversOf)}: la spesa si fa lì, anche per questi.</p> : null;
+  if (!problem) return meal.leftoversOf ? <p className={f.hint}>{originText(meal.leftoversOf)}</p> : null;
   return (
     <div role="note">
       <p className={styles.warn}>{problem}</p>
@@ -101,7 +101,7 @@ export function OriginPicker({ calendarId, houseName, place, not, picked, onPick
   // The nearest first.
   const meals = days.data.days
     .flatMap((d) => d.meals)
-    .filter((m) => !m.readOnly && m.kind === "recipe" && !m.skipped && m.id !== not && leftoversPlaceProblem(place, m) === null)
+    .filter((m) => !m.readOnly && m.kind === "recipe" && (m.recipe?.available || m.cooked) && !m.skipped && m.id !== not && leftoversPlaceProblem(place, m) === null)
     .reverse();
   if (meals.length === 0) return <p className={f.hint}>Nessuna ricetta {where} nei {CALENDAR_LIMITS.leftoversDays} giorni prima: gli avanzi vengono da un pasto già in calendario.</p>;
   return (

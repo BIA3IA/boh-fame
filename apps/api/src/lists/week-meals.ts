@@ -160,7 +160,7 @@ export async function loadShoppingMeals(db: Db, calendar: CalendarOwner, where: 
     cooked: m.cookedAt !== null,
     skipped: m.skippedAt !== null,
     leftovers: counted.get(m.id) ?? [],
-    boughtWithOrigin: withOrigin.has(m.id),
+    cookedWith: withOrigin.has(m.id) ? m.leftoversOfMealId : null,
   }));
 }
 
@@ -171,7 +171,7 @@ export async function loadShoppingMeals(db: Db, calendar: CalendarOwner, where: 
 export async function freeEntriesNow(db: Db, calendar: CalendarOwner, days: readonly string[], listed: ReadonlyArray<Pick<StoredRecipe, "meal">> = []) {
   if (days.length === 0) return [];
   const inList = new Set(listed.flatMap((r) => (r.meal?.id ? [r.meal.id] : [])));
-  return freeEntriesOf(await loadShoppingMeals(db, calendar, inArray(s.meals.date, [...days]))).filter((e) => !inList.has(e.id));
+  return freeEntriesOf(await loadShoppingMeals(db, calendar, inArray(s.meals.date, [...days])), inList);
 }
 
 /** The open lists some meals are in, among those `where` lets through; archived lists don't count. */
