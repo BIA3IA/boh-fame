@@ -13,6 +13,7 @@ import { jsonBody, uuidParam } from "../http/validate.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { requireAccount } from "../security/session.ts";
+import { inTransaction } from "../transaction.ts";
 import { calendarVisible, lockMeal, nowOf, type CalendarRow } from "./calendars.ts";
 
 /**
@@ -177,7 +178,7 @@ export const mealCommentRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, MealCommentCreate);
     const { db } = c.get("deps");
     const today = zonedDate(nowOf(c));
-    const result = await db.transaction(async (tx) => {
+    const result = await inTransaction(db, async (tx) => {
       const ctx = await lockVisibleMeal(tx, session.principalId, id);
       // The calendar lock serializes the key lookup, comment and response record together.
       // Access is checked even when an old response can be replayed.
@@ -226,7 +227,7 @@ export const mealCommentRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, MealCommentUpdate);
     const { db } = c.get("deps");
     const today = zonedDate(nowOf(c));
-    const ctx = await db.transaction(async (tx) => {
+    const ctx = await inTransaction(db, async (tx) => {
       const found = await lockComment(tx, session.principalId, id);
       const { comment } = found;
       if (comment.kind !== "text" || !owns(comment, found.me, session.principalId)) throw notYours();
@@ -255,7 +256,7 @@ export const mealCommentRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
     const now = nowOf(c);
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const { comment, me, houseId } = await lockComment(tx, session.principalId, id);
       if (comment.kind !== "text") throw new AppError(403, "FORBIDDEN", "Le righe che dicono cosa è cambiato nel pasto non si tolgono.");
       if (owns(comment, me, session.principalId)) {
@@ -278,7 +279,7 @@ export const mealCommentRoutes = new Hono<AppEnv>()
     const { db } = c.get("deps");
     const now = nowOf(c);
     const today = zonedDate(now);
-    const ctx = await db.transaction(async (tx) => {
+    const ctx = await inTransaction(db, async (tx) => {
       const found = await lockComment(tx, session.principalId, id);
       const { comment } = found;
       if (!comment.deletedAt) return found;

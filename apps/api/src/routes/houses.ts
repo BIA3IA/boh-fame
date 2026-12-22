@@ -25,7 +25,7 @@ import {
   bumpHouse,
   canInvite,
   countAdmins,
-  detachHousePantries,
+  deleteHouse,
   endMembership,
   houseSummaries,
   invalidHouseInvite,
@@ -40,6 +40,7 @@ import {
 import { withIdempotency } from "../security/idempotency.ts";
 import { requireAccount } from "../security/session.ts";
 import { consumeInvite, inviteHash, newInviteToken, validInvite } from "../sharing/invites.ts";
+import { holdRecipes, inTransaction } from "../transaction.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Valid links one house can have at once: enough for any real house, a bound against abuse. */
@@ -75,7 +76,7 @@ export const houseRoutes = new Hono<AppEnv>()
     const { db, config } = c.get("deps");
     const result = await withIdempotency(c, session.principalId, "houses.create", body, async () => {
       const now = nowOf(c);
-      const houseId = await db.transaction(async (tx) => {
+      const houseId = await inTransaction(db, async (tx) => {
         await lockPrincipal(tx, session.principalId);
         await assertHouseRoom(tx, config, session.principalId);
         const [house] = await tx.insert(s.houses).values({ name: body.name, createdByPrincipalId: session.principalId, createdAt: now }).returning({ id: s.houses.id });
@@ -133,7 +134,7 @@ export const houseRoutes = new Hono<AppEnv>()
     const found = await findHouseInvite(db, body.token, now);
     if (!found) throw invalidHouseInvite();
     const houseId = found.house.id;
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const [house] = await tx.select().from(s.houses).where(eq(s.houses.id, houseId)).for("update");
       if (!house) throw invalidHouseInvite();
       await lockPrincipal(tx, session.principalId);
@@ -193,7 +194,7 @@ export const houseRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, HousePatch);
     const { db, config } = c.get("deps");
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const a = await houseAccess(tx, id, session.principalId, true);
       assertManages(a);
       // Only the keys sent change: `settings: {}` leaves the switch as it is.
@@ -215,11 +216,10 @@ export const houseRoutes = new Hono<AppEnv>()
     const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const a = await houseAccess(tx, id, session.principalId, true);
       assertManages(a);
-      await detachHousePantries(tx, id, null);
-      await tx.delete(s.houses).where(eq(s.houses.id, id));
+      await deleteHouse(tx, id);
     });
     return c.body(null, 204);
   })
@@ -240,7 +240,7 @@ export const houseRoutes = new Hono<AppEnv>()
     const { db } = c.get("deps");
     const now = nowOf(c);
     const token = newInviteToken();
-    const out = await db.transaction(async (tx) => {
+    const out = await inTransaction(db, async (tx) => {
       const a = await houseAccess(tx, id, session.principalId, true);
       if (!canInvite(a)) throw new AppError(403, "FORBIDDEN", "In questa casa gli inviti li crea chi la gestisce.");
       const [{ n } = { n: 0 }] = await tx
@@ -264,7 +264,7 @@ export const houseRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const inviteId = uuidParam(c, "inviteId");
     const { db } = c.get("deps");
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const a = await houseAccess(tx, id, session.principalId, true);
       const [invite] = await tx.select().from(s.houseInvites).where(and(eq(s.houseInvites.id, inviteId), eq(s.houseInvites.houseId, id)));
       if (!invite) throw notFound();
@@ -283,7 +283,7 @@ export const houseRoutes = new Hono<AppEnv>()
     const memberId = uuidParam(c, "memberId");
     const body = await jsonBody(c, HouseMemberPatch);
     const { db, config } = c.get("deps");
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const a = await houseAccess(tx, id, session.principalId, true);
       assertManages(a);
       const [target] = await tx
@@ -316,7 +316,7 @@ export const houseRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const memberId = uuidParam(c, "memberId");
     const { db, config } = c.get("deps");
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const a = await houseAccess(tx, id, session.principalId, true);
       assertManages(a);
       const [target] = await tx
@@ -340,15 +340,14 @@ export const houseRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, HouseLeave);
     const { db } = c.get("deps");
-    const deleted = await db.transaction(async (tx) => {
+    const deleted = await inTransaction(db, async (tx) => {
       const a = await houseAccess(tx, id, session.principalId, true);
       const others = (await activeMembers(tx, id)).filter((m) => m.id !== a.member.id);
       if (others.length === 0) {
         if (!body.deleteHouse) {
           throw new AppError(409, "LAST_MEMBER", "Sei l'ultima persona: uscendo elimini la casa con dispense, liste e calendario.", { details: { lastMember: true } });
         }
-        await detachHousePantries(tx, id, null);
-        await tx.delete(s.houses).where(eq(s.houses.id, id));
+        await deleteHouse(tx, id);
         return true;
       }
       const successor = body.successorMemberId ? others.find((m) => m.id === body.successorMemberId) : undefined;
@@ -386,8 +385,9 @@ export const houseRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const recipeId = uuidParam(c, "recipeId");
     const { db } = c.get("deps");
-    const share = await db.transaction(async (tx) => {
+    const share = await inTransaction(db, async (tx) => {
       const a = await houseAccess(tx, id, session.principalId, true);
+      await holdRecipes(tx, [recipeId]);
       const [own] = await tx
         .select({ id: s.recipes.id })
         .from(s.recipes)
@@ -405,7 +405,7 @@ export const houseRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const recipeId = uuidParam(c, "recipeId");
     const { db } = c.get("deps");
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const a = await houseAccess(tx, id, session.principalId, true);
       const [share] = await tx
         .select()

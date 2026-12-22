@@ -12,6 +12,7 @@ import { assertWeekUnchanged, canTakeMeals, proposeFromCalendar, proposeWeek, st
 import { restockRows } from "../pantry/outlook.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { requireAccount } from "../security/session.ts";
+import { inTransaction } from "../transaction.ts";
 import { nowOf, requireCalendar, type CalendarRow } from "./calendars.ts";
 
 /**
@@ -120,9 +121,7 @@ export const weekShoppingRoutes = new Hono<AppEnv>()
         if (restock.length) await tx.insert(s.shoppingItems).values(restock.map((r) => restockItemValues(created!.id, me, r)));
         return created!.id;
       };
-      return db.transaction(async (tx) => {
-        // The record of the request points to the person: before anything else, in the order of who deletes the account.
-        await tx.select({ id: s.principals.id }).from(s.principals).where(eq(s.principals.id, me)).for("key share");
+      return inTransaction(db, async (tx) => {
         if (calendar.houseId) await houseAccess(tx, calendar.houseId, me, true);
         await requireCalendar(tx, me, id, true);
         // Again under the lock: the same request twice at once makes one list, also with meals asked for on purpose.
