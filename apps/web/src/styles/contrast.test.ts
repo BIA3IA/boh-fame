@@ -32,6 +32,12 @@ const PAIRS: [fg: string, bg: string, min: number][] = [
   ["primary", "bg", 4.5],
   ["primary", "surface", 4.5],
   ["on-primary", "primary", 4.5],
+  ["link", "bg", 4.5],
+  ["link", "surface", 4.5],
+  ["link", "surface-raised", 4.5],
+  // The words around a link: told apart by colour too, not only by weight.
+  ["link", "text", 3],
+  ["primary", "demo-bg", 4.5],
   ["accent", "bg", 4.5],
   ["accent", "surface", 4.5],
   ["on-accent", "accent", 4.5],

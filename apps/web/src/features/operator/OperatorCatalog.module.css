@@ -198,11 +198,6 @@
   color: var(--text-muted);
 }
 
-.exampleLink {
-  color: var(--primary);
-  font-weight: var(--weight-strong);
-}
-
 .inlineForm {
   padding: var(--space-4);
   border-radius: var(--radius-m);

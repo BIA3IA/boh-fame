@@ -23,7 +23,7 @@ export function Thumb({ card, size = "m" }: { card: Pick<RoomRecipeCard, "imageU
   );
 }
 
-export function RecipeTile({ card, children, footer }: { card: RoomRecipeCard; children?: ReactNode; footer?: ReactNode }) {
+export function RecipeTile({ card, children }: { card: RoomRecipeCard; children?: ReactNode }) {
   return (
     <div className={styles.tile}>
       <Thumb card={card} />
@@ -32,7 +32,6 @@ export function RecipeTile({ card, children, footer }: { card: RoomRecipeCard; c
         <p className={styles.tileMeta}>{recipeMeta(card)}</p>
         {children}
       </div>
-      {footer ? <div className={styles.tileFooter}>{footer}</div> : null}
     </div>
   );
 }

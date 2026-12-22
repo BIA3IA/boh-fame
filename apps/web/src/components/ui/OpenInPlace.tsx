@@ -37,7 +37,7 @@ export function OpenInPlace({
   }, [open]);
   if (!open) {
     return (
-      <Button ref={button} variant="secondary" className={styles.opener} onClick={() => change(true)}>
+      <Button ref={button} variant="secondary" className={`${styles.opener} fill-narrow`} onClick={() => change(true)}>
         <Icon as={Plus} size={18} /> {label}
       </Button>
     );

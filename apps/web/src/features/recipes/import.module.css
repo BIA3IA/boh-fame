@@ -368,10 +368,6 @@
   overflow-wrap: anywhere;
 }
 
-.itemUrl a {
-  color: var(--text-muted);
-}
-
 .itemAction {
   display: flex;
 }
@@ -432,10 +428,9 @@
   margin-bottom: var(--space-4);
 }
 
-/* «Scarta le N da controllare»: under the rows, its words in line with them. */
+/* «Scarta le N da controllare», under the rows. */
 .discardAll {
   align-self: start;
-  margin-inline-start: calc(-1 * var(--space-4));
 }
 
 /* Imports with work left: rows with thin rules, each a link back to its batch. */
@@ -495,17 +490,10 @@
 
 .recentHead {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   flex-wrap: wrap;
-}
-
-.seeAll {
-  font-weight: 650;
-  min-height: var(--tap);
-  display: inline-flex;
-  align-items: center;
 }
 
 /* Draft review */
@@ -533,6 +521,8 @@
 }
 
 .sourceText {
+  display: grid;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -629,8 +619,7 @@
 }
 
 .back {
-  display: inline-block;
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 
 /* Video drafts (TikTok): link + caption, nothing rehosted. */
@@ -668,10 +657,6 @@
   color: #fff;
 }
 
-.videoLink {
-  font-weight: 650;
-}
-
 .caption {
   border-top: 1px solid var(--border);
   padding-top: var(--space-3);
@@ -695,9 +680,6 @@
 }
 
 .captionActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
   margin-top: var(--space-3);
 }
 

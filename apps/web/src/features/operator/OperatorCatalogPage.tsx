@@ -387,7 +387,7 @@ function UnrecognizedRow({ item, onFeedback }: { item: UnrecognizedNameItem; onF
         <ul className={styles.examples} aria-label={`Esempi pubblici per ${item.normalizedName}`}>
           {item.examples.map((ex) => (
             <li key={`${ex.recipeId}:${ex.rawText}`} className={styles.example}>
-              <Link to={`/ricette/${ex.recipeId}`} className={styles.exampleLink}>
+              <Link to={`/ricette/${ex.recipeId}`}>
                 {ex.recipeTitle}
               </Link>
               : «{ex.rawText}»
@@ -703,7 +703,7 @@ function CorrectionRow({ item, onFeedback }: { item: CorrectionProposalItem; onF
           <p className={styles.itemTitle}>{item.rawText}</p>
           <p className={styles.itemMeta}>
             In{" "}
-            <Link to={`/ricette/${item.recipeId}`} className={styles.exampleLink}>
+            <Link to={`/ricette/${item.recipeId}`}>
               {item.recipeTitle}
             </Link>{" "}
             · ora {before}, proposto «{item.proposedIngredient.name}»
@@ -752,7 +752,7 @@ function CuratedReviewRow({ item, onFeedback }: { item: CuratedReviewItem; onFee
         <p className={styles.itemTitle}>{item.rawText}</p>
         <p className={styles.itemMeta}>
           In{" "}
-          <Link to={`/ricette/${item.recipeId}`} className={styles.exampleLink}>
+          <Link to={`/ricette/${item.recipeId}`}>
             {item.recipeTitle}
           </Link>{" "}
           · {nowText} {thenText}

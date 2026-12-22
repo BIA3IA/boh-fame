@@ -5674,8 +5674,7 @@ dispensa personale, e poi niente: per vedere del cibo serviva un altro tocco. Ne
   cambia. Prima erano pillole «Mie · Casa …».
 - **Niente riga «La vedi solo tu»**, e «Nuova dispensa» è un pulsante a contorno con il più.
 - **Pulsanti, non parole sottolineate**, in tutto il sito: «Non mi piacciono in generale i link sottolineati al
-  posto dei pulsanti». La sottolineatura resta ai link dentro una frase. Qui è applicata alle pagine della
-  dispensa; il resto del sito in una PR a parte.
+  posto dei pulsanti». Come sono i link dentro una frase lo dice «Link e pulsanti», sotto.
 
 **Deciso su delega della proprietaria, 22/12/2026, si può cambiare:**
 
@@ -5730,3 +5729,26 @@ vecchie.
 - **Se non sappiamo più quali ingredienti copre**, la riga resta nel pannello sotto «Da aggiungere a mano», con
   il motivo.
 - **Sul telefono i campi del pannello sono larghi quanto la riga**, per tutte le righe.
+
+## Link e pulsanti (22/12/2026)
+
+La proprietaria: «Non mi piacciono in generale i link sottolineati al posto dei pulsanti» e «in giro per il
+sito se riusciamo ad evitare i link sottolineati è meglio». La regola è in `docs/design.md`, «Link e
+pulsanti»; qui il perché delle scelte, che si possono cambiare. Nessun cambio a API o database.
+
+- **La regola sta in `base.css`, con `:where()`**: specificità zero, così un pulsante o una scheda non si
+  sottolineano per sbaglio al passaggio del puntatore. Il peso 600 vale solo per i link senza classe, e nei
+  titoli resta quello del titolo.
+- **Un colore in più, `--link`.** Senza sottolineatura il colore conta, e `--primary` dal testo intorno si
+  stacca poco: 1,7:1 nel tema scuro, 2,0:1 nel chiaro. `--link` è lo stesso viola, più scuro nel tema scuro e
+  più chiaro nel chiaro: 3,1:1 e 3,3:1 dal testo, almeno 4,5:1 sulla pagina e sui riquadri
+  (`contrast.test.ts`). Accanto al testo attenuato si ferma a 1,8:1 e 1,4:1: un colore che arrivi a 3:1 da lì
+  non si leggerebbe più sullo sfondo. Lì il segno è il peso, più la sottolineatura con puntatore e tastiera.
+- **Nel banner demo il link usa `--primary`**: sul fondo ambra `--link` non si legge abbastanza.
+- **`quiet` ha un fondo tenue** al posto della sottolineatura. Un bordo l'avrebbe reso uguale a `secondary`,
+  accanto al quale sta sempre.
+- **Stessa larghezza, in un posto solo**: `fill-narrow` (un pulsante) e `fill-rows` (una fila) in `base.css`.
+  Guardano la larghezza della colonna, non dello schermo, così valgono anche nelle schede strette del computer.
+  Restano larghi quanto le parole i pulsanti dentro un avviso scritto come una frase e «Torna a…».
+- **Restano link** le attribuzioni (fonte, autore, OpenStreetMap), l'elenco delle versioni di una ricetta e gli
+  indirizzi delle pagine importate: sono riferimenti, non azioni.

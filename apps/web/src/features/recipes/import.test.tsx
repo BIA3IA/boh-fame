@@ -578,7 +578,7 @@ describe("/importazioni/:draftId", () => {
     // Saving opens the next draft, saying the saved one is in the catalog.
     await userEvent.click(screen.getByRole("button", { name: "Salva nel catalogo" }));
     const status = await screen.findByText(/«Pasta di prova bis» è salvata nel catalogo/);
-    expect(within(status).getByRole("link", { name: "Apri la ricetta salvata" })).toHaveAttribute("href", `/ricette/${PUBLIC_ID}/pasta-di-prova`);
+    expect(within(status.closest<HTMLElement>("[role=status]")!).getByRole("link", { name: "Apri la ricetta salvata" })).toHaveAttribute("href", `/ricette/${PUBLIC_ID}/pasta-di-prova`);
     expect(await screen.findByRole("textbox", { name: "Titolo" })).toHaveValue("Pasta dopo");
     expect(calls.some((c) => c.url.endsWith(`/recipe-drafts/${OTHER}`))).toBe(true);
   });

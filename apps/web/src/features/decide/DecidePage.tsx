@@ -4,7 +4,7 @@ import { Phrase } from "../../components/ui/Logo.tsx";
 import type { RecipeSearchRequest, RecipeSearchResponse, SearchResult } from "@boh/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Chip, ConnectionBanner } from "../../components/ui/Controls.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
@@ -300,12 +300,16 @@ export function DecidePage() {
             )}
 
             {data.dietaryExcludedCount > 0 ? (
-              <p className={styles.hint} role="status">
-                {data.dietaryExcludedCount === 1
-                  ? "Una ricetta non te la proponiamo: contiene qualcosa che non mangi."
-                  : `${data.dietaryExcludedCount} ricette non te le proponiamo: contengono qualcosa che non mangi.`}{" "}
-                <Link to="/impostazioni#allergie">Cambia allergie e cibi</Link>
-              </p>
+              <div className={styles.excluded}>
+                <p className={styles.hint} role="status">
+                  {data.dietaryExcludedCount === 1
+                    ? "Una ricetta non te la proponiamo: contiene qualcosa che non mangi."
+                    : `${data.dietaryExcludedCount} ricette non te le proponiamo: contengono qualcosa che non mangi.`}
+                </p>
+                <ButtonLink variant="secondary" to="/impostazioni#allergie">
+                  Cambia allergie e cibi
+                </ButtonLink>
+              </div>
             ) : null}
 
             {data.indicative.length > 0 ? (
