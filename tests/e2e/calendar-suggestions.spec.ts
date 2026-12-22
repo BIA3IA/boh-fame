@@ -25,7 +25,7 @@ test("metti in calendario dalla pagina ricetta, poi proposte per questo posto e 
   await expect(page.getByRole("heading", { level: 1, name: "Spaghetti alla carbonara" })).toBeVisible();
 
   // Put the recipe into the personal calendar via «Metti in calendario».
-  await page.getByRole("button", { name: "Metti in calendario" }).click();
+  await page.getByRole("button", { name: "In calendario" }).click();
   const putPanel = page.getByRole("region", { name: "Metti in calendario" });
   await expect(putPanel).toBeVisible();
   await putPanel.getByRole("button", { name: /Pasto/ }).click();

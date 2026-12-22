@@ -31,8 +31,8 @@ function ListsPageContent() {
       ) : lists.data.length === 0 && house ? (
         <Empty title={`${house.name} non ha ancora liste`} art="list">
           <p>
-            Apri una ricetta e in «Crea la lista» scegli «Per {house.name}»: chi è in casa la vede, la spunta e la cambia. Oppure apri una delle tue
-            liste e premi «Porta in casa».
+            Apri una ricetta, premi «In lista» e scegli «{house.name}»: chi è in casa la vede, la spunta e la cambia. Oppure apri una delle tue liste e
+            premi «Porta in casa».
           </p>
           <div className={styles.emptyActions}>
             <ButtonLink to="/scegli">Trova una ricetta</ButtonLink>
@@ -40,7 +40,7 @@ function ListsPageContent() {
         </Empty>
       ) : lists.data.length === 0 ? (
         <Empty title="Nessuna lista per ora" art="list">
-          <p>Apri una ricetta e premi «Crea la lista»: calcoliamo cosa manca rispetto alla tua dispensa, nel negozio che hai scelto.</p>
+          <p>Apri una ricetta e premi «In lista»: calcoliamo cosa manca rispetto alla tua dispensa, nel negozio che hai scelto.</p>
           <div className={styles.emptyActions}>
             <ButtonLink to="/scegli">Trova una ricetta</ButtonLink>
             <ButtonLink to="/ricette" variant="secondary">

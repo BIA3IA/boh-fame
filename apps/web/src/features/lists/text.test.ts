@@ -128,7 +128,7 @@ describe("«Da ricomprare» rows (frigo.md §8.2)", () => {
 
 describe("restockNames", () => {
   it("a short Italian list of what goes in", async () => {
-    const { restockNames } = await import("./ListActions.tsx");
+    const { restockNames } = await import("./PutInList.tsx");
     expect(restockNames(["olio"])).toBe("olio");
     expect(restockNames(["olio", "latte"])).toBe("olio e latte");
     expect(restockNames(["olio", "latte", "uova"])).toBe("olio, latte e uova");

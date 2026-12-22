@@ -66,7 +66,8 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
   // Recipe → list.
   await page.goto("/ricette?q=carbonara");
   await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
-  await page.getByRole("button", { name: "Crea la lista della spesa" }).click();
+  await page.getByRole("button", { name: "In lista" }).click();
+  await page.getByRole("button", { name: "Crea la lista", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Spaghetti alla carbonara" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Ricette e dosi" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Dispensa/ })).toBeVisible();
@@ -137,7 +138,7 @@ test("a guest finds proposals, cooks and finishes without saving anything", asyn
 
   await page.goto("/ricette?q=carbonara");
   await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
-  await expect(page.getByRole("button", { name: "Crea la lista della spesa" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "In lista" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Lista della spesa e preferiti" })).toBeVisible();
   await page.getByRole("link", { name: "Cucina passo passo" }).click();
   const steps = page.getByRole("navigation", { name: "Passaggi" }).getByRole("button");
@@ -256,7 +257,8 @@ test.describe("mobile viewport", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     await page.goto("/ricette?q=carbonara");
     await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
-    await page.getByRole("button", { name: "Crea la lista della spesa" }).click();
+    await page.getByRole("button", { name: "In lista" }).click();
+    await page.getByRole("button", { name: "Crea la lista", exact: true }).click();
     const row = page.getByRole("checkbox", { name: /^Spaghetti/ });
     await row.check();
     await expect(row).toBeChecked();

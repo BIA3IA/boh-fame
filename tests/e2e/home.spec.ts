@@ -28,7 +28,8 @@ test.describe("home: picks of the day and shopping to finish", () => {
   test("a half-done list shows its recipe beside it, as a link to the recipe", async ({ page }) => {
     await signIn(page, "/ricette?q=carbonara");
     await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
-    await page.getByRole("button", { name: "Crea la lista della spesa" }).click();
+    await page.getByRole("button", { name: "In lista" }).click();
+    await page.getByRole("button", { name: "Crea la lista", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Spaghetti alla carbonara" })).toBeVisible();
 
     await page.goto("/");
