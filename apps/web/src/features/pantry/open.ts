@@ -51,4 +51,11 @@ export function forgetPantry(qc: QueryClient, id: string) {
   if (readPreference("lastPantryId") === id) writePreference("lastPantryId", null);
   void qc.invalidateQueries({ queryKey: queryKeys.pantries, exact: true });
   void qc.invalidateQueries({ predicate: housePantries });
+  // It may be gone because one is no longer in its house: the house goes too.
+  void qc.invalidateQueries({ queryKey: houseKeys.all, exact: true });
 }
+
+/** The pantries deleted from this tab: «Indietro» may still come across their pages. */
+const deleted = new WeakMap<QueryClient, Set<string>>();
+export const markDeleted = (qc: QueryClient, id: string) => void deleted.set(qc, new Set(deleted.get(qc)).add(id));
+export const wasDeleted = (qc: QueryClient, id: string) => deleted.get(qc)?.has(id) ?? false;

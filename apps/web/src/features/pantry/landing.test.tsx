@@ -1,10 +1,14 @@
 import type { HouseSummary, PantryDetail, PantrySummary } from "@boh/contracts";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { readPreference, writePreference } from "../../lib/preferences.ts";
+import { queryKeys } from "../../lib/queries.ts";
 import { apiError, deferred, type Handler, json, renderRoutes, stubApi } from "../../test-utils.tsx";
+import { houseLabel } from "../houses/data.ts";
+import { DeletedNotice } from "./PantryTop.tsx";
 
 /** `/dispense`: which pantry it opens, the choice among them, and where the first one is made. */
 
@@ -43,7 +47,7 @@ const summary = (p: Pantry): PantrySummary => {
 };
 
 /** A server that keeps the pantries: deleting and making one changes what it answers next. */
-function renderAt(path: string, start: Pantry[], houses: HouseSummary[] = [], extra: Record<string, Handler> = {}) {
+function renderAt(path: string, start: Pantry[], houses: HouseSummary[] = [], extra: Record<string, Handler> = {}, options: { staleTime?: number } = {}) {
   let pantries = start;
   const of = (house?: HouseSummary) => json({ items: pantries.filter((p) => p.house?.id === house?.id).map(summary) });
   const handlers: Record<string, Handler> = {
@@ -80,7 +84,7 @@ function renderAt(path: string, start: Pantry[], houses: HouseSummary[] = [], ex
     };
   }
   const fetchMock = stubApi({ ...handlers, ...extra });
-  return { ...renderRoutes(routes, path), fetchMock };
+  return { ...renderRoutes(routes, path, options), fetchMock };
 }
 
 const LAZY = { timeout: 8000 };
@@ -216,8 +220,8 @@ describe("the choice among the pantries", { timeout: 20_000 }, () => {
       [`GET /houses/${MILANO.id}/pantries`]: () => (down ? apiError(500, "INTERNAL") : json({ items: [summary(SHARED)] })),
     });
     await opened(HOME);
+    await screen.findByText("Non riusciamo a mostrarti tutte le dispense.", undefined, LAZY);
     expect(choice()).toBeNull();
-    expect(screen.getByText("Non riusciamo a mostrarti tutte le dispense.")).toBeInTheDocument();
     down = false;
     await user.click(screen.getByRole("button", { name: "Riprova" }));
     await waitFor(() => expect(words()).toEqual(["La mia", "Casa NonLoSo"]));
@@ -358,7 +362,8 @@ describe("making and deleting", { timeout: 20_000 }, () => {
     const user = userEvent.setup();
     writePreference("lastPantryId", id(6));
     const { router, fetchMock } = renderAt(`/dispense/${id(6)}`, [HOME]);
-    await screen.findByRole("heading", { level: 2, name: "Dispensa non trovata" }, LAZY);
+    // What happened is what gets the focus, not the title every pantry has.
+    expect(await screen.findByRole("heading", { level: 2, name: "Dispensa non trovata" }, LAZY)).toHaveFocus();
     expect(screen.getByRole("heading", { level: 1, name: "Boh, dispensa" })).toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "Le tue dispense" }));
     await opened(HOME);
@@ -377,4 +382,235 @@ describe("making and deleting", { timeout: 20_000 }, () => {
     expect(screen.getByText("In uso per la spesa")).toBeInTheDocument();
     expect(screen.getByText(/quello che hai già non te lo facciamo ricomprare/)).toHaveFocus();
   });
+});
+
+/** As in the app: what was read less than 30 s ago is not asked for again. */
+const PROD = { staleTime: 30_000 };
+const DOWN = () => apiError(500, "INTERNAL");
+const GONE = () => apiError(404, "NOT_FOUND");
+const listOf = (...p: Pantry[]) => json({ items: p.map(summary) });
+
+describe("when something does not answer", { timeout: 20_000 }, () => {
+  it("a house still on its way does not hide the pantry, and its place fills in without taking the focus", async () => {
+    const user = userEvent.setup();
+    const late = deferred<Response>();
+    renderAt(`/dispense/${HOME.id}`, [HOME, SHARED], [MILANO], { [`GET /houses/${MILANO.id}/pantries`]: () => late.promise });
+    await opened(HOME);
+    // The row is there already, so the food stays where it is when the rest comes.
+    await waitFor(() => expect(words()).toEqual(["La mia"]));
+    const field = screen.getByRole("combobox", { name: /Aggiungi un ingrediente/ });
+    await user.type(field, "ri");
+    await act(async () => late.resolve(listOf(SHARED)));
+    await waitFor(() => expect(words()).toEqual(["La mia", "Casa NonLoSo"]));
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue("ri");
+  });
+
+  it("«Boh, dispensa» does not wait for a house either, when it knows where to go", async () => {
+    writePreference("lastPantryId", CELLAR.id);
+    renderAt("/dispense", [HOME, CELLAR], [MILANO], { [`GET /houses/${MILANO.id}/pantries`]: () => new Promise<Response>(() => {}) });
+    await opened(CELLAR);
+  });
+
+  it("a house's only pantry: no choice of one while its list is on its way", async () => {
+    renderAt(`/dispense/${SHARED.id}`, [SHARED], [MILANO], { [`GET /houses/${MILANO.id}/pantries`]: () => new Promise<Response>(() => {}) });
+    await opened(SHARED);
+    await waitFor(() => expect(screen.getAllByRole("link", { name: "Casa NonLoSo" })[0]).toHaveAttribute("href", `/casa/${MILANO.id}`));
+    expect(choice()).toBeNull();
+  });
+
+  it("a pantry that cannot be read leaves the others to go to", async () => {
+    const user = userEvent.setup();
+    renderAt(`/dispense/${CELLAR.id}`, [HOME, CELLAR], [], { [`GET /pantries/${CELLAR.id}`]: DOWN });
+    await screen.findByRole("button", { name: "Riprova" }, LAZY);
+    expect(words()).toEqual(["Casa", "Cantina"]);
+    await user.click(within(choice()!).getByRole("link", { name: "Casa" }));
+    await opened(HOME);
+    expect(screen.queryByRole("button", { name: "Riprova" })).toBeNull();
+  });
+
+  it("another one in place of the last, whose house did not answer: the last one stays the last", async () => {
+    const user = userEvent.setup();
+    writePreference("lastPantryId", SHARED.id);
+    renderAt("/dispense", [HOME, CELLAR, SHARED], [MILANO], { [`GET /houses/${MILANO.id}/pantries`]: DOWN });
+    await opened(HOME);
+    await screen.findByText("Non riusciamo a mostrarti tutte le dispense.", undefined, LAZY);
+    expect(readPreference("lastPantryId")).toBe(SHARED.id);
+    // One the person goes to does count.
+    await user.click(screen.getByRole("link", { name: "Cantina" }));
+    await opened(CELLAR);
+    await waitFor(() => expect(readPreference("lastPantryId")).toBe(CELLAR.id));
+  });
+
+  it("the form for a house's first one stays while another house keeps failing", async () => {
+    const user = userEvent.setup();
+    let asked = 0;
+    renderAt(`/dispense?casa=${MARE.id}`, [HOME], [MILANO, MARE], {
+      [`GET /houses/${MILANO.id}/pantries`]: () => {
+        asked++;
+        return DOWN();
+      },
+    });
+    const name = await screen.findByLabelText("Nome della dispensa", undefined, LAZY);
+    await user.clear(name);
+    await user.type(name, "Scaffale");
+    // The form reads the lists too, and that asks the house again: it must still be the same form.
+    await waitFor(() => expect(asked).toBeGreaterThan(2), LAZY);
+    await screen.findByText("Non riusciamo a mostrarti tutte le dispense.", undefined, LAZY);
+    expect(name).toBeInTheDocument();
+    expect(name).toHaveValue("Scaffale");
+  });
+
+  it("one's own first one can be made even if a house did not answer, and is not put in use by itself", async () => {
+    const user = userEvent.setup();
+    renderAt("/dispense?mia", [], [MILANO], { [`GET /houses/${MILANO.id}/pantries`]: DOWN });
+    await user.click(await screen.findByRole("button", { name: "Crea la dispensa" }, LAZY));
+    await opened({ name: "Dispensa" });
+    // That house may have one: nobody knows that this is the first.
+    expect(readPreference("pantryId")).toBeNull();
+  });
+});
+
+describe("where the focus goes", { timeout: 20_000 }, () => {
+  it("to the title, from a pantry to a house without one and back", async () => {
+    const user = userEvent.setup();
+    renderAt("/dispense", [HOME], [MARE]);
+    await opened(HOME);
+    await user.click(await screen.findByRole("link", { name: "Casa al mare" }));
+    await screen.findByText("Casa al mare non ha ancora una dispensa", undefined, LAZY);
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
+    await user.click(screen.getByRole("link", { name: "La mia" }));
+    await opened(HOME);
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
+  });
+
+  it("what was deleted is written in a region that is already there, or it may not be read aloud", () => {
+    expect(renderToStaticMarkup(<DeletedNotice arrival={{ arrived: true, deleted: "Casa" }} />)).toMatch(/^<p role="status"[^>]*><\/p>$/);
+  });
+});
+
+describe("one that is no longer there", { timeout: 20_000 }, () => {
+  it("out of a house: the house goes from the choice too, not left as one without a pantry", async () => {
+    const user = userEvent.setup();
+    let out = false;
+    const { client } = renderAt(
+      `/dispense/${SHARED.id}`,
+      [HOME, SHARED],
+      [MILANO],
+      {
+        "GET /houses": () => json({ items: out ? [] : [MILANO], maxHouses: 5 }),
+        [`GET /houses/${MILANO.id}/pantries`]: () => (out ? GONE() : listOf(SHARED)),
+        [`GET /pantries/${SHARED.id}`]: () => (out ? GONE() : json(detail(SHARED))),
+      },
+      PROD,
+    );
+    await opened(SHARED);
+    await waitFor(() => expect(words()).toEqual(["La mia", "Casa NonLoSo"]));
+    out = true;
+    // What the page does by itself every 15 s.
+    await act(() => client.invalidateQueries({ queryKey: queryKeys.pantry(SHARED.id), exact: true }));
+    await screen.findByRole("heading", { level: 2, name: "Dispensa non trovata" }, LAZY);
+    await user.click(screen.getByRole("link", { name: "Le tue dispense" }));
+    await opened(HOME);
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Casa NonLoSo" })).toBeNull());
+    expect(choice()).toBeNull();
+  });
+
+  /** «Cantina» is looked at, then deleted from another device while one is elsewhere. */
+  async function deletedElsewhere(left: Pantry[]) {
+    let gone = false;
+    const now = () => (gone ? left : [...left, CELLAR]);
+    const r = renderAt(
+      `/dispense/${CELLAR.id}`,
+      [HOME, CELLAR],
+      [],
+      { "GET /pantries": () => listOf(...now()), [`GET /pantries/${CELLAR.id}`]: () => (gone ? GONE() : json(detail(CELLAR))) },
+      PROD,
+    );
+    await opened(CELLAR);
+    await waitFor(() => expect(readPreference("lastPantryId")).toBe(CELLAR.id));
+    await act(() => r.router.navigate("/liste"));
+    await screen.findByRole("heading", { level: 1, name: "Boh, lista della spesa" }, LAZY);
+    gone = true;
+    return r;
+  }
+
+  it("the last one, deleted elsewhere: «Boh, dispensa» opens another", async () => {
+    const { client, router } = await deletedElsewhere([HOME]);
+    client.removeQueries({ queryKey: queryKeys.pantry(CELLAR.id) });
+    await act(() => router.navigate("/dispense"));
+    await opened(HOME);
+    expect(screen.queryByText("Dispensa non trovata")).toBeNull();
+    await act(() => router.navigate(-1));
+    await screen.findByRole("heading", { level: 1, name: "Boh, lista della spesa" }, LAZY);
+  });
+
+  it("the same, with its food still on screen for a moment: it says which one is gone", async () => {
+    const { client, router } = await deletedElsewhere([HOME]);
+    await act(() => client.invalidateQueries({ queryKey: queryKeys.pantry(CELLAR.id), exact: true, refetchType: "none" }));
+    await act(() => router.navigate("/dispense"));
+    await opened(HOME);
+    expect(await screen.findByText("«Cantina» non c'è più.")).toBeInTheDocument();
+  });
+
+  it("the same, and it was the only one: the form for a new one", async () => {
+    const { client, router } = await deletedElsewhere([]);
+    client.removeQueries({ queryKey: queryKeys.pantry(CELLAR.id) });
+    await act(() => router.navigate("/dispense"));
+    await screen.findByText("Ancora nessuna dispensa", undefined, LAZY);
+  });
+
+  it("its own address still says it is not there", async () => {
+    const { client, router } = await deletedElsewhere([HOME]);
+    client.removeQueries({ queryKey: queryKeys.pantry(CELLAR.id) });
+    await act(() => router.navigate(`/dispense/${CELLAR.id}`));
+    await screen.findByRole("heading", { level: 2, name: "Dispensa non trovata" }, LAZY);
+  });
+
+  it("lists that go on naming one that is not there do not send round in circles", async () => {
+    const { fetchMock } = renderAt("/dispense", [HOME], [], { [`GET /pantries/${HOME.id}`]: GONE });
+    await waitFor(() => expect(screen.queryByText(/Dispensa non trovata|Ancora nessuna dispensa/)).not.toBeNull(), LAZY);
+    await act(() => new Promise((r) => setTimeout(r, 300)));
+    expect(fetchMock.mock.calls.filter(([url]) => url.endsWith(`/pantries/${HOME.id}`)).length).toBeLessThan(5);
+  });
+
+  it("«Indietro» after deleting one never stops at its page", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("confirm", () => true);
+    const { router } = renderAt(`/dispense/${HOME.id}`, [HOME, CELLAR]);
+    await opened(HOME);
+    await user.click(await screen.findByRole("link", { name: "Cantina" }));
+    await opened(CELLAR);
+    await user.click(within(choice()!).getByRole("link", { name: "Casa" }));
+    await opened(HOME);
+    await user.click(screen.getByText("Nome e altre azioni"));
+    await user.click(screen.getByRole("button", { name: "Elimina dispensa" }));
+    await opened(CELLAR);
+    await act(() => router.navigate(-2));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/dispense/${CELLAR.id}`));
+    await opened(CELLAR);
+    expect(screen.queryByText("Dispensa non trovata")).toBeNull();
+  });
+});
+
+it("a second pantry is not put in use for the shopping by itself", { timeout: 20_000 }, async () => {
+  const user = userEvent.setup();
+  renderAt("/dispense", [HOME]);
+  await opened(HOME);
+  await user.click(screen.getByRole("button", { name: "Nuova dispensa" }));
+  await user.type(screen.getByLabelText("Nome della dispensa"), "Garage");
+  await user.click(screen.getByRole("button", { name: "Crea la dispensa" }));
+  await opened({ name: "Garage" });
+  expect(readPreference("pantryId")).toBeNull();
+});
+
+it("«Casa» goes before a house's name unless the name says it already", () => {
+  expect(["NonLoSo", "Casali", "Casa al mare", "La nostra casa", "Casetta", "La Casina blu"].map(houseLabel)).toEqual([
+    "Casa NonLoSo",
+    "Casa Casali",
+    "Casa al mare",
+    "La nostra casa",
+    "Casetta",
+    "La Casina blu",
+  ]);
 });

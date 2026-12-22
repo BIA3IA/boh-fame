@@ -5681,7 +5681,11 @@ dispensa personale, e poi niente: per vedere del cibo serviva un altro tocco. Ne
 
 - **Niente pagina di mezzo.** `/dispense` apre l'ultima dispensa guardata in questo browser; se non c'è più,
   quella in uso per la spesa; poi la prima delle mie, poi la prima di una casa. L'ultima guardata si ricorda
-  solo nel browser (`lastPantryId`); aprirne una non cambia mai quella in uso per la spesa.
+  solo nel browser (`lastPantryId`); aprirne una non cambia mai quella in uso per la spesa. Se quella scelta
+  così è stata eliminata altrove, se ne apre un'altra; un link diretto invece dice «Dispensa non trovata». Se le
+  dispense di una casa non si riescono a leggere, quella aperta al loro posto non diventa l'ultima guardata.
+- **Una casa che non risponde non nasconde il cibo**: la dispensa si apre appena arriva, e il selettore si
+  completa dopo. Se è la dispensa a non rispondere, il selettore resta sopra l'errore.
 - **Il pulsante «Dispensa di casa» apre la dispensa di quella casa** (`/dispense?casa=<id>`), o la pagina per
   crearla. Prima cambiava anche la scelta di Lista e Calendario; ora no.
 - **Una casa senza dispensa è una voce del selettore** che porta a crearla, non un secondo pulsante.
@@ -5690,4 +5694,8 @@ dispensa personale, e poi niente: per vedere del cibo serviva un altro tocco. Ne
 - **«Per la spesa» sta sotto il cibo** e dice cosa fa davvero: idee, costi e nuove liste partono da quella
   dispensa, solo su quel dispositivo; le liste di una casa usano sempre le dispense della casa.
 - **Eliminata una dispensa se ne apre un'altra**, e la pagina dice quale non c'è più. Se era quella in uso per
-  la spesa, nessuna prende il suo posto da sola.
+  la spesa, nessuna prende il suo posto da sola. «Indietro» non torna alla pagina di quella eliminata.
+- **Solo la prima dispensa in assoluto va in uso per la spesa da sola**, contando le mie e quelle delle case.
+  Dalla seconda in poi, o se non si sa se ce ne sono altre, lo decide il pulsante «Usala per la spesa».
+- **«Casa» davanti al nome di una casa** solo se il nome non dice già «casa», «casetta» o «casina»: «Casa
+  Milano», ma «La nostra casa».

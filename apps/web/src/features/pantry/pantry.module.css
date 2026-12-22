@@ -65,6 +65,10 @@
   color: var(--text-muted);
 }
 
+.deleted:empty {
+  margin: 0;
+}
+
 .partial {
   display: flex;
   flex-wrap: wrap;

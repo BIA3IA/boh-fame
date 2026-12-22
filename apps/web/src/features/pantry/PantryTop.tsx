@@ -1,5 +1,5 @@
 import type { HouseSummary } from "@boh/contracts";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useLocation, useNavigationType } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { OpenInPlace } from "../../components/ui/OpenInPlace.tsx";
@@ -10,10 +10,20 @@ import { NewPantryForm } from "./NewPantryForm.tsx";
 import { housePantryHref, pantryLabels } from "./open.ts";
 import styles from "./pantry.module.css";
 
-/** Said by the page one leaves to the next one: the button pressed is gone, or a pantry is. */
+/** Said by the page one leaves to the next one. */
 export interface Arrival {
-  arrived: true;
+  /** What was pressed is gone: the focus goes to the title. */
+  arrived?: true;
+  /** The name of the pantry just deleted. */
   deleted?: string;
+  /** The name of the one on screen that turned out to be gone. */
+  lost?: string;
+  /** The `/dispense` that chose it, not the person: if it is not there, that chooses again. */
+  chosen?: string;
+  /** Already chosen on the way here, and not there. */
+  tried?: string[];
+  /** In place of the last one looked at, which could not be read: that one stays the last. */
+  standIn?: true;
 }
 
 /** Only on the way there: not on a reload, nor coming back with «Indietro». */
@@ -25,18 +35,28 @@ export function useArrival(): Arrival | null {
 
 /** After a deletion another pantry opens, which looks just like the one that is gone. */
 export function DeletedNotice({ arrival }: { arrival: Arrival | null }) {
-  return arrival?.deleted ? <p role="status" className={styles.deleted}>Hai eliminato «{arrival.deleted}».</p> : null;
+  const text = arrival?.deleted ? `Hai eliminato «${arrival.deleted}».` : arrival?.lost ? `«${arrival.lost}» non c'è più.` : "";
+  // First the empty region, then the words: one that is born with its words may not be read aloud.
+  const [said, setSaid] = useState("");
+  useEffect(() => setSaid(text), [text]);
+  return (
+    <p role="status" className={styles.deleted}>
+      {said}
+    </p>
+  );
 }
 
 /** Everywhere one can go from here: every pantry, and the houses that have none yet, to make it. */
 export function pantryPlaces(all: Pick<ReturnType<typeof useAllPantries>, "houses" | "without">, items: readonly PantryChoice[], current: { pantryId?: string; houseId?: string }) {
   const labels = pantryLabels(items, all.houses);
-  const link = (p: PantryChoice) => ({ to: `/dispense/${p.id}`, label: labels.get(p.id)!, current: p.id === current.pantryId });
+  // The choice starts again on the page that makes a house's first one, and back: the link pressed goes.
+  const state = { arrived: true } satisfies Arrival;
+  const link = (p: PantryChoice) => ({ to: `/dispense/${p.id}`, label: labels.get(p.id)!, current: p.id === current.pantryId, state, houseId: p.houseId });
   return [
     ...items.filter((p) => p.houseId === null).map(link),
     ...all.houses.flatMap((h) =>
       all.without.some((w) => w.id === h.id) && !items.some((p) => p.houseId === h.id)
-        ? [{ to: housePantryHref(h.id), label: houseLabel(h.name), current: h.id === current.houseId }]
+        ? [{ to: housePantryHref(h.id), label: houseLabel(h.name), current: h.id === current.houseId, state, houseId: h.id }]
         : items.filter((p) => p.houseId === h.id).map(link),
     ),
     // Its house is not among one's own (yet): the page is open all the same.
@@ -65,17 +85,20 @@ export function PantrySwitcher({
   at,
   alone,
 }: {
-  all: Pick<ReturnType<typeof useAllPantries>, "houses" | "error" | "retry">;
+  all: Pick<ReturnType<typeof useAllPantries>, "waiting" | "houses" | "error" | "retry">;
   places: ReturnType<typeof pantryPlaces>;
   /** The pantry on screen: another one closes the form. None where one is already being made. */
   at?: string;
   /** In place of the choice when this is the only pantry: with others beside it, the choice says whose it is. */
   alone?: ReactNode;
 }) {
+  // A house that has not answered yet will have its place too: the row is there from now, so the
+  // food does not jump when it does.
+  const coming = all.waiting.filter((h) => !places.some((p) => p.houseId === h.id)).length;
   return (
     <>
       <div className={styles.switcher}>
-        {places.length > 1 ? (
+        {places.length > 0 && places.length + coming > 1 ? (
           <div className={styles.switcherPlaces}>
             <SegmentedLinks label="Dispense" options={places} />
           </div>

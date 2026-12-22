@@ -75,8 +75,8 @@ export function housePoll(base: number) {
     q.state.data?.owner.kind === "house" && !gone(q.state.error) ? pollDelay(q.state.fetchFailureCount, base) : false;
 }
 
-/** «Casa Milano», «Casa NonLoSo»: a house's name where nothing else says it is a house. */
-export const houseLabel = (name: string) => (/^casa(\s|$)/i.test(name.trim()) ? name : `Casa ${name}`);
+/** «Casa Milano», «Casa NonLoSo», but «La nostra casa» and «Casetta»: a house's name where nothing else says it is a house. */
+export const houseLabel = (name: string) => (/\b(casa|casetta|casina)\b/i.test(name) ? name : `Casa ${name}`);
 
 /** «Mie» or a house: what Liste and Calendario show. */
 export type Scope = { kind: "me" } | { kind: "house"; house: HouseSummary };
@@ -113,8 +113,13 @@ export function useAllPantries(): {
   houses: HouseSummary[];
   /** The houses that surely have no pantry yet: not those whose answer failed. */
   without: HouseSummary[];
+  /** The houses whose answer is still on its way. */
+  waiting: HouseSummary[];
   /** Something could not be read, so a pantry may be missing from `items`. */
   error: unknown;
+  /** One's own are known, or could not be read. */
+  ownReady: boolean;
+  ownError: unknown;
   retry: () => void;
 } {
   const me = useQuery(meQuery);
@@ -134,8 +139,12 @@ export function useAllPantries(): {
     ready,
     items,
     houses: list,
-    without: list.filter((_, i) => housePantries[i]?.data?.length === 0),
+    // Nor a house one is no longer in, whose list was emptied here and now answers 404.
+    without: list.filter((_, i) => housePantries[i]?.data?.length === 0 && !gone(housePantries[i].error)),
+    waiting: list.filter((_, i) => housePantries[i]?.isPending),
     error: failed[0]?.error ?? null,
+    ownReady: !mine.isPending && !me.isPending,
+    ownError: failed.includes(mine) ? mine.error : null,
     retry: () => failed.forEach((q) => void q.refetch()),
   };
 }

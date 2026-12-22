@@ -38,7 +38,7 @@ export function NewPantryForm({
   const qc = useQueryClient();
   const navigate = useNavigate();
   const all = useAllPantries();
-  const [activeId, setActiveId] = usePreference("pantryId");
+  const [, setActiveId] = usePreference("pantryId");
   const [name, setName] = useState(start);
   const [owner, setOwner] = useState(houseId ?? ME);
   const inputId = useId();
@@ -62,10 +62,9 @@ export function NewPantryForm({
       qc.setQueryData<PantrySummary[]>(list, (cur) => cur && [...cur.filter((p) => p.id !== created.id), created]);
       void qc.invalidateQueries({ queryKey: list, exact: true });
       void qc.invalidateQueries({ queryKey: queryKeys.me });
-      // The first one is the one the shopping uses. The saved id is per browser: it can belong to
-      // a deleted pantry or to someone signed out. Checked against every pantry, one's own and the
-      // houses': a new one never quietly replaces the one in use.
-      if (all.ready && !all.error && !all.items.some((x) => x.id === activeId)) setActiveId(created.id);
+      // Only the very first one, among one's own and the houses', is by itself the one the shopping
+      // uses. With others there, or when it is not known, nothing changes unless one says so.
+      if (all.ready && !all.error && all.items.every((x) => x.id === created.id)) setActiveId(created.id);
       void navigate(`/dispense/${created.id}`, { replace, state: { arrived: true } satisfies Arrival });
     },
   });

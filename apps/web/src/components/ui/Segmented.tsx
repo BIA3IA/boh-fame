@@ -72,12 +72,12 @@ export function Segmented<T extends string>({
 }
 
 /** The same look as `flow`, for places one goes to: links, the open one with `aria-current`. */
-export function SegmentedLinks({ label, options }: { label: string; options: ReadonlyArray<{ to: string; label: string; current: boolean }> }) {
+export function SegmentedLinks({ label, options }: { label: string; options: ReadonlyArray<{ to: string; label: string; current: boolean; state?: unknown }> }) {
   return (
     <nav className={styles.segmented} data-flow aria-label={label}>
       {options.map((o) => (
         // The page below changes, not the place one is looking at.
-        <Link key={o.to} to={o.to} preventScrollReset className={styles.segment} aria-current={o.current ? "page" : undefined}>
+        <Link key={o.to} to={o.to} state={o.state} preventScrollReset className={styles.segment} aria-current={o.current ? "page" : undefined}>
           {o.current ? <Icon as={Check} size={16} /> : null}
           {o.label}
         </Link>
