@@ -2,7 +2,7 @@ import type { PantryDetail, PantrySummary, Quantity, Recalculation, ShoppingList
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type Client, createTestContext } from "./harness.ts";
-import { apply, calendarOf, get, input, put, recipe, refresh, row, shop } from "./week.ts";
+import { apply, calendarOf, get, houseOf, input, put, recipe, refresh, row, shop } from "./week.ts";
 
 /**
  * The shopping lists when two foods are merged and when the merge is undone (docs/algoritmi/alimenti.md
@@ -288,6 +288,60 @@ describe("a food measured another way", () => {
     expect(parted.items).toHaveLength(2);
     expect(rows(parted)).toContainEqual(bought(w.id));
     expect(parted.items.find((i) => i.id !== w.id)).toMatchObject({ checked: false, content: { ingredientId: w.t, missing: g(300) } });
+  });
+});
+
+describe("a food only its owner sees, in a recipe shared with the house", () => {
+  /** Alice proposed `s` and cooks it for the house; Bob makes the list, where it is a line nobody recognised. */
+  async function shared() {
+    const f = await pair();
+    const w = await houseOf(await ctx.account(), await ctx.account());
+    const [alice, bob] = [w.bianca, w.giulia];
+    const secret = `segretino${f.sName}`;
+    const proposed = await alice.req("POST", "/ingredients/proposals", { name: secret, baseDimension: "mass" });
+    expect(proposed.status).toBe(201);
+    const s = proposed.json.id as string;
+    const ofS = await recipe(alice, input("Della nonna", 2, `200 g di ${secret}`));
+    // Written by Alice, the line has the name of the food: in the recipe the house reads another one.
+    await ctx.db.execute(sql`update recipe_ingredients set raw_text = '200 g di quello buono', name = 'quello buono' where recipe_version_id = ${ofS.shownVersion.id}`);
+    expect((await ctx.db.execute<{ id: string }>(sql`select ingredient_id as id from recipe_ingredients where recipe_version_id = ${ofS.shownVersion.id}`)).map((x) => x.id)).toEqual([s]);
+    const ofT = await recipe(bob, input("Con il secondo", 2, `300 g di ${f.tName}`));
+    for (const [c, r] of [[alice, ofS], [bob, ofT]] as const) expect((await c.req("PUT", `/houses/${w.house.id}/recipe-shares/${r.id}`)).status).toBe(200);
+    await put(alice, w.cal.id, MON, "dinner", ofS, 2);
+    const list = await shop(bob, w.cal.id, { from: MON, to: SAT, pantryId: null });
+    expect(list.items).toMatchObject([{ content: { ingredientId: null, required: g(200) } }]);
+    expect(list.items[0]!.content!.requirementIds[0]).toMatch(/^line:/);
+    return { ...f, s, secret, bob, cal: w.cal, ofT, list, id: list.items[0]!.id };
+  }
+
+  it("bought: it is still bought after the merge, and the undo finds the line; its private name is never said", async () => {
+    const w = await shared();
+    expect((await w.bob.req("PUT", `/shopping-lists/${w.list.id}/items/${w.id}/check`, { checked: true })).status).toBe(200);
+    const undo = await merge(w.s, w.t);
+    const { preview, list } = await again(w.bob, w.list.id);
+    expect(preview.changes.filter((x) => x.kind !== "unchanged_checked")).toEqual([]);
+    expect(rows(list)).toEqual([bought(w.id)]);
+    await put(w.bob, w.cal.id, WED, "dinner", w.ofT, 2);
+    const grown = await refresh(w.bob, list.id);
+    expect(rows(grown.list)).toEqual([bought(w.id, "300")]);
+
+    await undo();
+    const parted = await again(w.bob, list.id);
+    expect(parted.list.items).toHaveLength(2);
+    expect(rows(parted.list)).toContainEqual(bought(w.id));
+    expect(parted.list.items.find((i) => i.id !== w.id)).toMatchObject({ checked: false, content: { ingredientId: w.t, missing: g(300) } });
+    for (const seen of [preview, list, grown, parted]) expect(JSON.stringify(seen)).not.toContain(w.secret);
+  });
+
+  it("not bought: it changes food, and is a line again after the undo", async () => {
+    const w = await shared();
+    const undo = await merge(w.s, w.t);
+    const { list } = await again(w.bob, w.list.id);
+    expect(list.items).toMatchObject([{ id: w.id, name: w.tName, checked: false, content: { ingredientId: w.t, required: g(200) } }]);
+    await undo();
+    const parted = (await again(w.bob, list.id)).list;
+    expect(parted.items).toMatchObject([{ checked: false, content: { ingredientId: null, required: g(200) } }]);
+    expect(JSON.stringify(parted)).not.toContain(w.secret);
   });
 });
 

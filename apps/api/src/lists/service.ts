@@ -1,7 +1,7 @@
 import type { Category, FreeEntry, ItemAuthor, ItemRecipeRef, ItemRestock, ListRecipeRef, ListSelection, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
-import { holdVocabulary, loadRedirects, recipeReadableBy, schema as s, UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
-import { buildListItems, departmentOf, foodsOfRequirement, listTotals, NO_MERGES, planRecalculation, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
+import { holdVocabulary, ingredientUsableBy, loadRedirects, recipeReadableBy, schema as s, UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
+import { buildListItems, departmentOf, foodsOfRequirement, lineOfRequirement, listTotals, NO_MERGES, planRecalculation, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
@@ -555,24 +555,41 @@ export async function pantryEntries(db: Db, listId: string, items: readonly Item
 
 const foodsIn = (items: ReadonlyArray<Pick<ProposedItem, "requirementIds">>) => [...new Set(items.flatMap((i) => i.requirementIds).flatMap(foodsOfRequirement))];
 
+/** The needs a row was written for, and those an answer about it named: once two foods are parted they are not the same. */
+const needsOfRow = (i: ItemRow): string[] => {
+  if (i.origin !== "recipe" || !i.content) return [];
+  const c = i.checkedFor as NeedToCheck | null;
+  return [...(i.content as ProposedItem).requirementIds, ...(c?.gaps ?? []).map((g) => g.requirementId), ...(c?.of ?? [])];
+};
+
+/** Recipe line → the food it is written on, for the needs that are lines nobody recognised. */
+async function foodsOfLines(db: Db, requirementIds: readonly string[]): Promise<Map<string, string>> {
+  const lines = [...new Set(requirementIds.flatMap((id) => lineOfRequirement(id) ?? []))];
+  if (lines.length === 0) return new Map();
+  const rows = await db.select({ id: s.recipeIngredients.id, food: s.recipeIngredients.ingredientId }).from(s.recipeIngredients).where(inArray(s.recipeIngredients.id, lines));
+  return new Map(rows.flatMap((r) => (r.food ? [[r.id, r.food] as const] : [])));
+}
+
+const foodRows = (db: Db, ids: readonly string[]) =>
+  db
+    .select({ id: s.ingredients.id, parentId: s.ingredients.parentId, name: s.ingredients.canonicalName, isPublic: sql<boolean>`${ingredientUsableBy(null)}` })
+    .from(s.ingredients)
+    .where(inArray(s.ingredients.id, [...ids]));
+
 /** What a recalculation needs to know of the catalogue to read rows written before a merge, or its undo (alimenti.md §3.6). */
 export async function foodsNow(db: Db, items: readonly ItemRow[], proposal: Pick<Proposal, "items" | "withPast">): Promise<FoodsNow> {
-  const rows = items.flatMap((i) => (i.origin === "recipe" && i.content ? [i.content as ProposedItem] : []));
-  // What an answer was about too: a row says it with other foods than its own once they are parted.
-  const answers = items.flatMap((i) => {
-    const c = i.checkedFor as NeedToCheck | null;
-    return c ? [...(c.gaps ?? []).map((g) => g.requirementId), ...(c.of ?? [])].flatMap(foodsOfRequirement) : [];
-  });
+  const ofRows = items.flatMap(needsOfRow);
+  const lines = await foodsOfLines(db, ofRows);
   const needs = [...proposal.items, ...Object.values(proposal.withPast ?? {}).flatMap((n) => n.items)];
-  const ids = [...new Set([...foodsIn([...rows, ...needs]), ...answers])];
+  const ids = [...new Set([...ofRows.flatMap(foodsOfRequirement), ...foodsIn(needs), ...lines.values()])];
   if (ids.length === 0) return NO_MERGES;
   const into = await loadRedirects(db, ids);
   const read = [...new Set([...ids, ...into.values()])];
-  const foods = await db
-    .select({ id: s.ingredients.id, parentId: s.ingredients.parentId, name: s.ingredients.canonicalName })
-    .from(s.ingredients)
-    .where(inArray(s.ingredients.id, read));
-  return { into, parentOf: new Map(foods.map((f) => [f.id, f.parentId])), nameOf: new Map(foods.map((f) => [f.id, f.name])), conversions: await loadConversions(db, read) };
+  const foods = await foodRows(db, read);
+  // Only a food of the public catalogue: the private one of whoever wrote the recipe stays a line, with no name.
+  const catalogue = new Set(foods.filter((f) => f.isPublic).map((f) => f.id));
+  const lineFood = new Map([...lines].map(([line, food]) => [line, into.get(food) ?? food] as const).filter(([, food]) => catalogue.has(food)));
+  return { into, parentOf: new Map(foods.map((f) => [f.id, f.parentId])), nameOf: new Map(foods.map((f) => [f.id, f.name])), conversions: await loadConversions(db, read), lineFood };
 }
 
 /**

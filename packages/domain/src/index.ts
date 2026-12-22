@@ -20,7 +20,7 @@ export * from "./caption-language.ts";
 export * from "./lists/departments.ts";
 export * from "./lists/build.ts";
 export * from "./lists/diff.ts";
-export { type FoodsNow, foodsOfRequirement, NO_MERGES } from "./lists/merged.ts";
+export { type FoodsNow, foodsOfRequirement, lineOfRequirement, NO_MERGES } from "./lists/merged.ts";
 export * from "./lists/purchases.ts";
 export * from "./search/rank.ts";
 export * from "./recommend/index.ts";

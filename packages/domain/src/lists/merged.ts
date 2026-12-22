@@ -16,6 +16,9 @@ import type { ExistingItem, NeedToCheck } from "./diff.ts";
  * conversions. Without one nobody can tell whether it is enough: the amounts stay as they are, and
  * `stillToBuy` says «controlla».
  *
+ * A food only its owner sees is a line nobody recognises for the others of the house
+ * (`line:<recipe line>`). Merged into one of the catalogue, that line reads as it for everybody.
+ *
  * Pure, and nothing here is written: a bought row keeps what it says, so undoing the merge finds it.
  */
 
@@ -28,9 +31,11 @@ export interface FoodsNow {
   nameOf: ReadonlyMap<string, string>;
   /** Those of the foods above, as the engine has them. */
   conversions: EngineConversion[];
+  /** Recipe line → the food it reads as, only where everybody may know it: one of the public catalogue. */
+  lineFood: ReadonlyMap<string, string>;
 }
 
-export const NO_MERGES: FoodsNow = { into: new Map(), parentOf: new Map(), nameOf: new Map(), conversions: [] };
+export const NO_MERGES: FoodsNow = { into: new Map(), parentOf: new Map(), nameOf: new Map(), conversions: [], lineFood: new Map() };
 
 interface Need {
   foods: string[];
@@ -45,6 +50,9 @@ function parse(requirementId: string): Need | null {
 
 /** Every food an id names. */
 export const foodsOfRequirement = (requirementId: string): string[] => parse(requirementId)?.foods ?? [];
+
+/** The recipe line of a need nobody recognised; null for a need of a food. */
+export const lineOfRequirement = (requirementId: string): string | null => (requirementId.startsWith("line:") ? requirementId.slice(5) : null);
 
 type NeedOf = Pick<ProposedItem, "requirementIds"> & { ingredientId?: string | null };
 
@@ -76,11 +84,16 @@ export function readRows(existing: readonly ExistingItem[], now: readonly NeedOf
     current.set(food, (current.get(food) ?? new Map<Dimension, string>()).set(need.dimension, id));
   }
   const canConvert = (food: string, from: Dimension, to: Dimension) => convertBase(new D(1), from, to, [food], foods.conversions) !== null;
-  /** The need of `food` for an amount in `from`. `merged`: it is that need even when nothing converts into it. */
-  const needOf = (food: string, from: Dimension, merged: boolean): string | undefined => {
+  /** The need of `food` for an amount in `from`, null when it had none. `merged`: it is that need even when nothing converts into it. */
+  const needOf = (food: string, from: Dimension | null, merged: boolean): string | undefined => {
     const needs = current.get(food);
     if (!needs) return undefined;
-    return needs.get(from) ?? [...needs].find(([to]) => canConvert(food, from, to))?.[1] ?? (merged ? [...needs.values()][0] : undefined);
+    return (from && (needs.get(from) ?? [...needs].find(([to]) => canConvert(food, from, to))?.[1])) ?? (merged ? [...needs.values()][0] : undefined);
+  };
+  /** What the line of a row reads as now; null while who computed the needs doesn't recognise it either. */
+  const recognised = (c: ProposedItem): string | null => {
+    const line = c.requirementIds.length === 1 && !known.has(c.requirementIds[0]!) ? lineOfRequirement(c.requirementIds[0]!) : null;
+    return (line && foods.lineFood.get(line)) ?? null;
   };
   const idNow = (id: string, said?: string | null): string => {
     const need = known.has(id) ? null : parse(id);
@@ -102,11 +115,14 @@ export function readRows(existing: readonly ExistingItem[], now: readonly NeedOf
     if (e.origin !== "recipe" || !e.content) return e;
     const c = e.content;
     const said = single(c);
-    const to = new Map(c.requirementIds.map((id) => [id, idNow(id, said)]));
+    const line = recognised(c);
+    const amount = c.required ?? c.missing;
+    // With no need of that food now it keeps its id: its name is enough to find it in the pantry.
+    const to = new Map(c.requirementIds.map((id) => [id, line ? (needOf(line, amount && toBase(amount).dimension, true) ?? id) : idNow(id, said)]));
     const read = (id: string) => to.get(id) ?? idNow(id);
     const requirementIds = [...new Set(to.values())].sort();
     const checkedFor = e.checkedFor ? readCheck(e.checkedFor, requirementIds, read, inNeed) : e.checkedFor;
-    if (c.requirementIds.every((id) => to.get(id) === id)) return checkedFor === e.checkedFor ? e : { ...e, checkedFor, stored: e };
+    if (!line && c.requirementIds.every((id) => to.get(id) === id)) return checkedFor === e.checkedFor ? e : { ...e, checkedFor, stored: e };
     // The words of the row follow, or what the pantry covers now would not be found in it.
     const names = new Map(c.requirementIds.flatMap(foodsOfRequirement).flatMap((id) => {
       const [before, after] = [foods.nameOf.get(id), foods.nameOf.get(readsAs(id))];
@@ -122,11 +138,11 @@ export function readRows(existing: readonly ExistingItem[], now: readonly NeedOf
       missing: amountNow(c.missing),
       key: requirementIds.join("|"),
       requirementIds,
-      ingredientId: c.ingredientId && readsAs(c.ingredientId),
-      name: [...new Set(c.name.split(", ").map((n) => names.get(n) ?? n))].join(", "),
+      ingredientId: line ?? (c.ingredientId && readsAs(c.ingredientId)),
+      name: (line && foods.nameOf.get(line)) ?? [...new Set(c.name.split(", ").map((n) => names.get(n) ?? n))].join(", "),
       ...(c.gaps ? { gaps: readGaps(c.gaps, read, inNeed) } : {}),
     };
-    const merged = said ? foods.into.has(said) : c.requirementIds.some((id) => foodsOfRequirement(id).some((f) => foods.into.has(f)));
+    const merged = line ? true : said ? foods.into.has(said) : c.requirementIds.some((id) => foodsOfRequirement(id).some((f) => foods.into.has(f)));
     const entered = turned && e.entered ? { entered: e.entered.map((x) => ({ ...x, quantity: amountNow(x.quantity) })) } : {};
     return { ...e, content, checkedFor, ...entered, stored: e, merged };
   });
