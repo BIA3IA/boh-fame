@@ -157,6 +157,34 @@ describe("what was bought is counted once (spec §15.3)", () => {
     expect(row(await get(w.c, list.id), "spaghetti").toCheck).toBe(false);
   });
 
+  it.each([["a lot taken away", true], ["the list no longer uses the pantry", false]])("«Basta così», then the pantry has less (%s): it asks again", async (_what, lotGone) => {
+    const w = await monday({ pantry: false });
+    await tick(w.c, w.list, "spaghetti");
+    const other = await pantryOf(w.c, "Mare");
+    await store(w.c, w.list, "spaghetti", other.id, null);
+    const { lots: away } = (await w.c.req("GET", `/pantries/${other.id}`)).json as PantryDetail;
+    const lot = await w.c.req("POST", `/pantries/${w.pantry.id}/lots`, { ingredientId: away[0]!.ingredient.id, quantityState: "known", quantity: g("700") });
+    expect(lot.status, JSON.stringify(lot.json)).toBe(201);
+    await put(w.c, w.cal.id, WED, "dinner", w.pasta, 6);
+    let list = (await refresh(w.c, w.list.id)).list;
+    const again = async (pantryId: string | null) => {
+      const preview = (await w.c.req("POST", `/shopping-lists/${list.id}/recalculate`, { ...same(list), pantryId })).json as Recalculation;
+      list = await apply(w.c, list, preview);
+      return row(list, "spaghetti");
+    };
+    // 800 g to cook, 700 in the pantry, and some at the seaside.
+    const asked = await again(w.pantry.id);
+    expect(asked.toCheck).toBe(true);
+    expect((await w.c.req("PATCH", `/shopping-lists/${list.id}/items/${asked.id}`, { expectedVersion: asked.version, enough: true })).status).toBe(200);
+    list = await get(w.c, list.id);
+    expect((await again(w.pantry.id)).toCheck).toBe(false);
+    if (lotGone) {
+      const { lots } = (await w.c.req("GET", `/pantries/${w.pantry.id}`)).json as PantryDetail;
+      expect((await w.c.req("DELETE", `/pantries/${w.pantry.id}/lots/${lots[0]!.id}`)).status).toBe(204);
+    }
+    expect((await again(lotGone ? w.pantry.id : null)).toCheck).toBe(true);
+  });
+
   it("a meal with no amount does not hide what is missing for sure", async () => {
     const w = await monday({ pantry: false });
     await tick(w.c, w.list, "spaghetti");

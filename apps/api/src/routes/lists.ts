@@ -167,9 +167,12 @@ export const listRoutes = new Hono<AppEnv>()
     const list = await requireList(db, session.principalId, id);
     const unchanged = (body.name === undefined || body.name === list.name) && (body.status === undefined || body.status === list.status);
     if (!unchanged) {
+      // Closed, «Non nella spesa» stays as it was that day; open, it follows the calendar.
+      const { list: own, calendar } = body.status === "archived" && list.status === "active" ? await withCalendar(db, list) : { list, calendar: null };
+      const closed = calendar ? { freeEntries: await freeEntriesNow(db, calendar, own.planDays, (await storedRecipes(db, own, calendar)).rows) } : {};
       const [row] = await db
         .update(s.shoppingLists)
-        .set({ ...(body.name ? { name: body.name } : {}), ...(body.status ? { status: body.status } : {}), version: sql`${s.shoppingLists.version} + 1`, updatedAt: sql`now()` })
+        .set({ ...(body.name ? { name: body.name } : {}), ...(body.status ? { status: body.status } : {}), ...closed, version: sql`${s.shoppingLists.version} + 1`, updatedAt: sql`now()` })
         // The access filter again in the write: membership may end between the check and here (§8.7).
         .where(and(eq(s.shoppingLists.id, id), eq(s.shoppingLists.version, body.expectedVersion), listVisible(session.principalId)))
         .returning({ id: s.shoppingLists.id });

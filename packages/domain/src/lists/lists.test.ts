@@ -320,6 +320,19 @@ describe("recalculation plan (spec §15.3, AC-33)", () => {
       expect(planRecalculation([row({ checkedFor, toCheck: false })], [item("pasta", "400")], { withPast: need([item("pasta", "600")]) })).toMatchObject({ changes: [{ kind: "to_check" }] });
     });
 
+    it("looked at once, «controlla» comes back when the pantry has less, with nothing more to cook", () => {
+      const row = (toCheck: boolean, checkedFor: NeedToCheck | null) => bought("200", { entered: [{ here: false, quantity: null }], toCheck, checkedFor });
+      const lacking = (grams: string | null) => item("pasta", "800", { missing: grams === null ? null : g(grams) });
+      const [first] = planRecalculation([row(false, null)], [lacking("100")]).ops as Array<{ check: NeedToCheck }>;
+      expect(first!.check).toMatchObject({ required: g("800"), missing: g("100") });
+      for (const grams of ["100", "50", null]) expect(planRecalculation([row(false, first!.check)], [lacking(grams)])).toMatchObject({ ops: [{ check: { open: false, missing: g("100") } }] });
+      expect(planRecalculation([row(false, first!.check)], [lacking("800")])).toMatchObject({ ops: [{ check: { open: true, missing: g("800") } }], changes: [{ kind: "to_check" }] });
+      // Not answered yet: the answer will be about the need of now.
+      expect(planRecalculation([row(true, { ...first!.check, missing: g("800") })], [lacking("100")])).toMatchObject({ ops: [{ check: { open: true, missing: g("100") } }] });
+      // It held some without saying how much, and now it is known to hold nothing.
+      expect(planRecalculation([row(false, { ...first!.check, missing: null })], [lacking("800")])).toMatchObject({ ops: [{ check: { open: true } }] });
+    });
+
     it("one product for two needs, and only one is left: the same row, not a second one", () => {
       const eggs = item("albume|tuorlo", "6", { requirementIds: ["albume", "tuorlo"], name: "tuorlo, albume" });
       const left = item("tuorlo", "3");

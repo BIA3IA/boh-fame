@@ -316,6 +316,10 @@ describe("the calendar changes after the list (§8.3)", () => {
     const now = await get(w.bianca, list.id);
     expect(now.freeEntries).toMatchObject([{ title: "pizza fuori", reason: "free" }]);
     expect(now.calendar!.changes).toEqual([]);
+    // Closed, it stays as it was that day.
+    expect((await w.bianca.req("PATCH", `/shopping-lists/${list.id}`, { expectedVersion: now.version, status: "archived" })).status).toBe(200);
+    await put(w.bianca, w.cal.id, FRI, "dinner", "sushi");
+    expect((await get(w.bianca, list.id)).freeEntries).toMatchObject([{ title: "pizza fuori", reason: "free" }]);
   });
 
   it("may end with no recipes at all", async () => {
@@ -378,6 +382,8 @@ describe("a recipe no longer shared or deleted keeps its rows (condivisione.md �
     await put(w.bianca, w.cal.id, FRI, "dinner", w.plain, 2);
     const { list: updated } = await refresh(w.bianca, w.list.id);
     expect(row(updated, "pelati").content!.required).toEqual({ value: "300", unit: "g" });
+    // Bought here, it is not «Non nella spesa».
+    expect(updated.freeEntries).toEqual([]);
     // The recipe is not hers to use anywhere else.
     expect((await w.bianca.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: versionOf(w.secret) }] })).status).toBe(404);
     const other = (await w.bianca.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: versionOf(w.plain) }] })).json as ShoppingList;

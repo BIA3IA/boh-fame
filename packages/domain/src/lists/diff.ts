@@ -24,6 +24,8 @@ export interface ExistingItem {
 /** What a bought row was needed for when nobody could tell whether it was enough. */
 export interface NeedToCheck {
   required: Quantity | null;
+  /** What the pantry lacked for the meals to come: it can go down with nothing more to cook. */
+  missing: Quantity | null;
   /** Some of it had no amount. */
   hasUnknownPart: boolean;
 }
@@ -147,24 +149,28 @@ function stillToBuy(e: ExistingItem, p: ProposedItem, all: Pick<ProposedItem, "r
  * Whether to say «controlla se basta» on a bought row: the missing part is unknown, or some of the
  * need has no amount («spaghetti», «q.b.») while the row was bought for amounts one knew. The need is
  * the one with the meals gone by, which only grows with new meals: looked at once, it is said again
- * only when there is more to cook.
+ * only when there is more to cook, or less in the pantry.
  */
-function checkFor(e: ExistingItem, p: ProposedItem, unknown: boolean, all: NeedToCheck): Check | null {
+function checkFor(e: ExistingItem, p: ProposedItem, unknown: boolean, all: Pick<ProposedItem, "required" | "hasUnknownPart">): Check | null {
   // In this pantry, the meals gone by are already taken away.
   const allHere = !!e.entered?.length && e.entered.every((x) => x.here);
   const noAmount = p.hasUnknownPart || (all.hasUnknownPart && !allHere);
   if (!unknown && !(noAmount && !e.content!.hasUnknownPart)) return null;
-  const { required, hasUnknownPart } = all;
-  const before = e.checkedFor;
-  if (before && !more(before, all)) return { ...before, open: e.toCheck ?? false };
-  return { required, hasUnknownPart, open: true };
+  const now: NeedToCheck = { required: all.required, missing: p.missing, hasUnknownPart: all.hasUnknownPart };
+  // An answer is about what there was when it was given: until then, the row keeps up.
+  if (e.checkedFor && !e.toCheck && !more(e.checkedFor, now)) return { ...e.checkedFor, open: false };
+  return { ...now, open: true };
 }
 
 function more(before: NeedToCheck, now: NeedToCheck): boolean {
-  if (now.hasUnknownPart && !before.hasUnknownPart) return true;
-  if (!now.required) return false;
-  if (!before.required) return true;
-  const [a, b] = [toBase(before.required), toBase(now.required)];
+  return (now.hasUnknownPart && !before.hasUnknownPart) || bigger(before.required, now.required) || bigger(before.missing, now.missing);
+}
+
+/** An amount where there was none is bigger; none now can't be told. */
+function bigger(before: Quantity | null, now: Quantity | null): boolean {
+  if (!now) return false;
+  if (!before) return true;
+  const [a, b] = [toBase(before), toBase(now)];
   return a.dimension !== b.dimension || b.value.gt(a.value);
 }
 

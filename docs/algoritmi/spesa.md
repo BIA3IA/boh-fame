@@ -558,7 +558,10 @@ modi, secondo dove è finito il comprato:
 - **«Controlla» resta scritto sulla riga** (`shopping_items.to_check`), perché aggiungendo giorni a una
   lista aperta non c'è un'anteprima che lo dica. Se ne va con «Basta così», toccando la spunta, mettendo
   l'acquisto in dispensa o quando il ricalcolo dopo sa la risposta. La riga ricorda per quanto l'ha chiesto
-  (`checked_for`, pasti passati compresi) e lo richiede solo se c'è più da cucinare di allora.
+  (`checked_for`, pasti passati compresi) e lo richiede solo se c'è più da cucinare di allora, o se nella
+  dispensa della lista ce n'è meno (un lotto tolto, un'altra dispensa): può richiederlo anche perché un
+  pasto cucinato oggi l'ha usata. Limite: se manca un numero sicuro e in più c'è un pasto senza quantità,
+  con parte del comprato altrove, la riga può dire solo «controlla», senza il numero.
 - **Un pasto passato ha mangiato quello che dice il calendario adesso**, persone e ricetta, anche se la
   lista era stata fatta per altri numeri. Nella lista resta com'era, come storia.
 - **«Da integrare» si rifà ogni volta**: quando non manca più niente se ne va, e l'anteprima lo dice.

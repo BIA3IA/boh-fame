@@ -4960,7 +4960,8 @@ dispense (indice nuovo su `inventory_events.operation_id`). Scelte:
   una parte e un pasto passato l'ha usata, la lista può chiedere quella parte in più. Se il comprato è un
   po' in quella dispensa e un po' altrove, e da questo dipende se manca qualcosa, l'anteprima dice «Già
   presi, ma non sappiamo quanto ne resta: controlla se bastano», e la riga resta com'è con scritto
-  «Controlla se basta» e il pulsante «Basta così». Risposto una volta, torna solo se c'è più da cucinare.
+  «Controlla se basta» e il pulsante «Basta così». Risposto una volta, torna solo se c'è più da cucinare o
+  se nella dispensa della lista ce n'è meno.
   Limite: un secondo pasto senza quantità, dopo la risposta sul primo, non lo fa tornare.
 - **Spuntare vuol dire aver comprato quello che la lista chiedeva**, non la confezione intera: il resto
   del pacco conta solo quando entra in dispensa, dove si scrive quanto si è preso davvero.
