@@ -58,12 +58,13 @@ test("a suspicious pair is told apart and put back", async ({ page }) => {
   await signIn(page, "/impostazioni");
   const me = await (await page.request.get("/api/v1/me")).json();
   const sql = postgres(process.env.DATABASE_URL, { max: 1 });
+  // Not a seed food (key «priv-…», as the proposals): two seed foods are never a suspicious pair.
   // Sorted first among the pairs: a name in common comes before the close ones.
   const name = `aaa doppione ${tag()}`;
   let ingredientId: string | undefined;
   try {
     const [target] = await sql`select id, canonical_name from ingredients where key = 'zucchina'`;
-    const [food] = await sql`insert into ingredients (key, canonical_name, base_dimension, status) values (${name}, ${name}, 'mass', 'approved') returning id`;
+    const [food] = await sql`insert into ingredients (key, canonical_name, base_dimension, status) values (${`priv-${name}`}, ${name}, 'mass', 'approved') returning id`;
     ingredientId = food.id;
     await sql`insert into ingredient_aliases (alias_normalized, ingredient_id, scope, source) values (${name}, ${target.id}, 'public', 'operatore')`;
     await sql`update principals set kind = 'operator' where id = ${me.principalId}`;
