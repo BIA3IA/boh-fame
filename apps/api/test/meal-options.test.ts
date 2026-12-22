@@ -179,7 +179,7 @@ describe("proposing and withdrawing (§4)", () => {
 
   it("after the day one only chooses", async () => {
     const w = await house();
-    const m = await undecided(w.bianca, w.cal, [free("Sushi"), free("Pizza")], { date: today() });
+    const m = await undecided(w.bianca, w.cal, [free("Sushi"), free("Pizza")], { date: today(), closeRule: "manual" });
     const [sushi, pizza] = m.vote!.options;
     minutes(24 * 60);
     expect((await read(w.bianca, w.cal, m.id, m.date)).vote).toMatchObject({ open: false, options: [{ canWithdraw: false }, { canWithdraw: false }] });

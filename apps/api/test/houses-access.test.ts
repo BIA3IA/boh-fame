@@ -116,9 +116,10 @@ async function ownRecipe(c: Client) {
   return ((await c.req("POST", "/recipes", privateRecipe("Ricetta mia"))).json as RecipeDetail).id;
 }
 /** A meal of the caller's personal calendar, with private comments (calendario.md §7.1). */
-async function ownMeal(c: Client) {
+/** A meal of one's own calendar; with options, one to be decided. */
+async function ownMeal(c: Client, options?: string[]) {
   const mine = ((await c.req("GET", "/calendars")).json.items as CalendarSummary[]).find((x) => x.owner.kind === "me")!;
-  return ((await c.req("POST", `/calendars/${mine.id}/meals`, { kind: "free", date: tomorrow(), slot: "lunch", text: "insalata" })).json as Meal).id;
+  return ((await c.req("POST", `/calendars/${mine.id}/meals`, options ? { kind: "undecided", date: tomorrow(), slot: "lunch", options: options.map((text) => ({ kind: "free", text })) } : { kind: "free", date: tomorrow(), slot: "lunch", text: "insalata" })).json as Meal).id;
 }
 async function ownList(c: Client) {
   return ((await c.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: versionId }] })).json as ShoppingList).id;
@@ -353,6 +354,10 @@ const CASES: Case[] = [
   { method: "PATCH", route: "/meals/:id", label: "scadenza", path: async (w) => `/meals/${(await choice(w)).mealId}`, body: () => ({ expectedVersion: 0, closeRule: "manual" }), admin: 200, member: 200 },
   { method: "POST", route: "/meals/:id/alternatives", path: (w) => `${M(w)}/alternatives`, body: () => ({ expectedVersion: 0, option: { kind: "free", text: "sushi" } }), admin: 201, member: 201 },
   { method: "POST", route: "/meals/:id/decision", path: async (w) => `/meals/${(await choice(w)).mealId}/decision`, body: async (w) => ({ optionId: (await choice(w)).member.open, expectedRound: 1 }), admin: 200, member: 200 },
+  // «Gira la ruota» (step 4c): anyone in the house, and the owner in their own calendar.
+  { method: "POST", route: "/meals/:id/wheel/draws", path: async (w) => `/meals/${(await choice(w)).mealId}/wheel/draws`, body: () => ({ expectedRound: 1, expectedDraws: 0, scope: "all" }), admin: 201, member: 201 },
+  { method: "POST", route: "/meals/:id/wheel/draws", label: "nel personale", path: async (w, who) => `/meals/${who === "admin" || who === "member" ? await ownMeal(w.c[who], ["Pane", "Pizza"]) : w.personalMealId}/wheel/draws`, body: () => ({ expectedRound: 1, expectedDraws: 0, scope: "all" }), admin: 201, member: 201 },
+  { method: "POST", route: "/meals/:id/wheel/draws", label: "nel personale di un altro", path: (w) => `/meals/${w.personalMealId}/wheel/draws`, body: () => ({ expectedRound: 1, expectedDraws: 0, scope: "all" }), admin: 409, member: 404 },
   // Whoever is in the house takes back a choice, also someone else's.
   {
     method: "DELETE",

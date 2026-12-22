@@ -1,6 +1,7 @@
 import { CALENDAR_LIMITS, type MealOptionStatus } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { alternativeRefusal, closeOutcome, closeRound, closeRuleFits, closingTime, deadlineFor, defaultDeadline, movedDeadline, normalizeOptionText, rankOptions, type BallotOption, optionsPerPerson, proposalsOpenOn, proposeOption, recipeOptionKey, reopenRound, textOptionKey, undoRefusal } from "./vote.ts";
+import { pickWheelIndex } from "../wheel.ts";
+import { alternativeRefusal, closeOutcome, closeRound, closeRuleFits, closingTime, deadlineFor, defaultDeadline, defaultWheelScope, movedDeadline, normalizeOptionText, rankOptions, type BallotOption, optionsPerPerson, proposalsOpenOn, proposeOption, recipeOptionKey, reopenRound, textOptionKey, undoRefusal, wheelSlices } from "./vote.ts";
 
 const DAY = "2026-12-24";
 const open = (key: string, proposer: string | null = "anna") => ({ id: `id-${key}`, key, proposer });
@@ -183,15 +184,44 @@ describe("who counts and who is ahead (§5.4)", () => {
     expect(rankOptions([ballot("o1", ["a", "b"], { selectable: false }), ballot("o2", ["a"])], table("a", "b")).map((r) => [r.id, r.standing])).toEqual([["o1", "none"], ["o2", "leading"]]);
   });
 
-  it("the deadline: one ahead wins, a tie and no vote that counts decide nothing (§5.5)", () => {
-    const close = (options: BallotOption[], seated = table("a", "b")) => closeOutcome(rankOptions(options, seated));
+  it("the deadline: one ahead wins, a tie goes to the wheel, no vote that counts decides nothing (§5.5)", () => {
+    const close = (options: BallotOption[], seated = table("a", "b"), draws = 0) => closeOutcome(rankOptions(options, seated), draws);
     expect(close([ballot("o1", ["a", "b"]), ballot("o2", ["a"])])).toEqual({ kind: "winner", id: "o1", votes: 2 });
     expect(close([ballot("o1", ["a"], { wasMeal: true }), ballot("o2", ["b"])])).toEqual({ kind: "winner", id: "o1", votes: 1 });
-    expect(close([ballot("o1", ["a"]), ballot("o2", ["b"])])).toEqual({ kind: "unresolved", reason: "tie" });
+    expect(close([ballot("o1", ["a"]), ballot("o2", ["b"])])).toEqual({ kind: "wheel" });
+    // The last spin left is the 20th; after it a tie is decided by hand.
+    expect(close([ballot("o1", ["a"]), ballot("o2", ["b"])], undefined, 19)).toEqual({ kind: "wheel" });
+    expect(close([ballot("o1", ["a"]), ballot("o2", ["b"])], undefined, 20)).toEqual({ kind: "unresolved", reason: "tie" });
+    expect(close([ballot("o1", ["a", "b"]), ballot("o2", ["a"])], undefined, 20)).toMatchObject({ kind: "winner" });
     expect(close([ballot("o1", ["marco"])])).toEqual({ kind: "unresolved", reason: "no_votes" });
     expect(close([])).toEqual({ kind: "unresolved", reason: "no_votes" });
     expect(close([ballot("o1", [], { selectable: false })])).toEqual({ kind: "unresolved", reason: "unavailable" });
     expect(close([ballot("o1", ["a"], { selectable: false }), ballot("o2", [])])).toEqual({ kind: "unresolved", reason: "unavailable" });
+  });
+});
+
+describe("the slices of the wheel (§6.1)", () => {
+  const ids = (options: BallotOption[], scope: "tied" | "all") => wheelSlices(rankOptions(options, table("a", "b")), scope).map((o) => o.id);
+  const scopeOf = (options: BallotOption[]) => defaultWheelScope(rankOptions(options, table("a", "b")));
+
+  it("only the tied ones, or all; the tied ones first when there are", () => {
+    const tie = [ballot("o1", ["a"]), ballot("o2", ["b"]), ballot("o3", [])];
+    expect(ids(tie, "tied")).toEqual(["o1", "o2"]);
+    expect(ids(tie, "all")).toEqual(["o1", "o2", "o3"]);
+    expect(scopeOf(tie)).toBe("tied");
+    // One ahead, or no vote at all: nothing is tied, and the wheel offers them all.
+    for (const options of [[ballot("o1", ["a", "b"]), ballot("o2", ["b"])], [ballot("o1", []), ballot("o2", [])]]) {
+      expect(ids(options, "tied")).toEqual([]);
+      expect(scopeOf(options)).toBe("all");
+      expect(ids(options, "all")).toHaveLength(2);
+    }
+  });
+
+  it("never what can't be chosen, and never fewer than two", () => {
+    expect(ids([ballot("o1", ["a"]), ballot("o2", ["b"], { selectable: false }), ballot("o3", [])], "all")).toEqual(["o1", "o3"]);
+    expect(ids([ballot("o1", ["a"]), ballot("o2", ["b"], { selectable: false })], "all")).toEqual([]);
+    expect(ids([ballot("o1", ["a"])], "all")).toEqual([]);
+    expect(ids([], "all")).toEqual([]);
   });
 });
 
@@ -261,13 +291,14 @@ describe("properties of the vote (§13)", () => {
   it("hold on 3,000 random sequences", () => {
     const random = mulberry32(20261222);
     const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(random() * xs.length)]!;
-    const seen = { winner: 0, tie: 0, no_votes: 0, unavailable: 0, undone: 0, again: 0 };
+    const seen = { winner: 0, wheel: 0, tie: 0, no_votes: 0, unavailable: 0, undone: 0, again: 0 };
     for (let run = 0; run < 3_000; run++) {
       const rows: Row[] = [];
       const seated = new Set(PEOPLE);
       let round = 1;
       let decided: string | null = null;
       let n = 0;
+      let draws = pick([0, 0, 0, CALENDAR_LIMITS.wheelDrawsPerMeal]);
       const open = () => rows.filter((r) => r.status === "open");
       const propose = (key: string, proposer: string) => {
         const answer = proposeOption(open(), { key, proposer }, inHouse);
@@ -300,7 +331,7 @@ describe("properties of the vote (§13)", () => {
             if (!seated.delete(who)) seated.add(who);
           } else if (what < 0.9 && open().some((r) => r.selectable)) close(pick(open().filter((r) => r.selectable)).id);
           else if (what >= 0.9) {
-            const outcome = closeOutcome(ranked);
+            const outcome = closeOutcome(ranked, draws);
             if (outcome.kind === "winner") {
               const winner = ranked.find((r) => r.id === outcome.id)!;
               // Never fewer votes than another that could be chosen, never one that can't.
@@ -308,6 +339,15 @@ describe("properties of the vote (§13)", () => {
               must(ranked.every((r) => !r.selectable || r.votes <= winner.votes), "a winner with fewer votes");
               seen.winner++;
               close(outcome.id);
+            } else if (outcome.kind === "wheel") {
+              const slices = wheelSlices(ranked, "tied");
+              const most = Math.max(...ranked.filter((r) => r.selectable).map((r) => r.votes));
+              must(slices.length >= 2 && slices.every((o) => o.selectable && o.votes === most && most > 0), "a slice that is not tied ahead");
+              must(slices.every((o) => rows.find((r) => r.id === o.id)!.status === "open"), "a slice that is not open");
+              must(draws < CALENDAR_LIMITS.wheelDrawsPerMeal, "too many spins");
+              draws++;
+              seen.wheel++;
+              close(slices[pickWheelIndex(slices.length, random)]!.id);
             } else seen[outcome.reason]++;
           }
         } else if (what < 0.3) {

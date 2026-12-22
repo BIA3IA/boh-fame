@@ -26,6 +26,7 @@ import { calendarVisible, recipeAllowedIn, recipeServings, visibleRecipe, type C
 import { commentCountSql, commentUnreadSql, lastComment, lastCommentSql, noteMealChange, undecidedByHouse, withoutLastComment } from "../calendar/comments.ts";
 import { CLEAR_DECISION, deadlineOfRound, exportOptions, holdOpenRecipes, holdOptionRecipes, loadMealChoices, optionsToCopy, startVote, resolveOption, UNDECIDED_TITLE, type NewOption } from "../calendar/options.ts";
 import { closeDueVotes, closeIfDue } from "../calendar/deadline.ts";
+import { exportDraws } from "../calendar/draws.ts";
 import { calendarSuggestions } from "../calendar/suggestions.ts";
 import { loadTables, syncTableServings } from "../calendar/table.ts";
 import { chosenDeadline, moveDeadline, noDeadlineHere, setDeadline } from "../calendar/votes.ts";
@@ -266,7 +267,7 @@ async function selectMeals(db: Db, principalId: string, where: SQL | undefined, 
 }
 
 /** The meal's own row; its options, table and warning are read apart (`selectMeals`). */
-function toMeal(r: MealSelectRow, viewing: string | null, today: string): Omit<Meal, "vote" | "decided" | "discardedCount" | "table" | "warning"> {
+function toMeal(r: MealSelectRow, viewing: string | null, today: string): Omit<Meal, "vote" | "decided" | "discardedCount" | "wheel" | "table" | "warning"> {
   const m = r.meal;
   const available = r.recipeVisibleId !== null;
   const unavailable = available ? null : m.recipeId === null || r.houseId === null ? "gone" : "not_shared";
@@ -393,6 +394,7 @@ export async function exportCalendar(db: Db, principalId: string) {
     meals: await selectMeals(db, principalId, eq(s.meals.calendarId, calendar.id), calendar.id, new Date()),
     // Every option of every round, the discarded ones too (calendario-proposte.md §11).
     mealOptions: await exportOptions(db, { ownerPrincipalId: principalId }),
+    wheelDraws: await exportDraws(db, principalId),
   };
 }
 

@@ -1,4 +1,4 @@
-import { AlternativeCreate, CALENDAR_LIMITS, DecisionCreate, DecisionUndoQuery, OptionCreate, OptionVotePut, type OptionResult } from "@boh/contracts";
+import { AlternativeCreate, CALENDAR_LIMITS, DecisionCreate, DecisionUndoQuery, MealWheelDrawCreate, OptionCreate, OptionVotePut, type MealWheelDrawResult, type OptionResult } from "@boh/contracts";
 import { schema as s, type Tx } from "@boh/db";
 import { alternativeRefusal, proposalsOpenOn, undoRefusal, zonedDate, type AlternativeRefusal } from "@boh/domain";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -6,9 +6,11 @@ import { Hono, type Context } from "hono";
 import { calendarVisible, recipeServings } from "../calendar/access.ts";
 import { myMember, withoutLastComment } from "../calendar/comments.ts";
 import { closeDueVotes } from "../calendar/deadline.ts";
+import { byWheel, lastDraws } from "../calendar/draws.ts";
 import { addOption, currentRound, decide, holdOptionRecipes, loadOptionHistory, openAlternative, reopenWithdrawn, resolveOption, undoDecision, type MealRow, type OptionContext } from "../calendar/options.ts";
 import { syncTableServings } from "../calendar/table.ts";
 import { addVote, removeVote } from "../calendar/votes.ts";
+import { spin, wheelLimit } from "../calendar/wheel.ts";
 import { assertManages, houseAccess } from "../houses/access.ts";
 import { AppError, notFound } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
@@ -20,9 +22,9 @@ import { inTransaction } from "../transaction.ts";
 import { assertWritable, loadMeal, lockMeal, mealConflict, nowOf } from "./calendars.ts";
 
 /**
- * Meals to be decided (docs/algoritmi/calendario-proposte.md, steps 4a and 4b, A.2–A.4): proposing and
- * withdrawing options, «Mi va», «Proponi un'alternativa», «Scegli questa» and its «Annulla», «Opzioni
- * scartate». Creating, moving and copying such a meal are in calendars.ts with every other meal.
+ * Meals to be decided (docs/algoritmi/calendario-proposte.md, steps 4a, 4b and 4c, A.2–A.4): proposing and
+ * withdrawing options, «Mi va», «Proponi un'alternativa», «Scegli questa», «Gira la ruota» and
+ * their «Annulla», «Opzioni scartate». Creating, moving and copying such a meal are in calendars.ts with every other meal.
  * Every write reaches the meal through its calendar and the access filter (404 for anyone
  * else's), locks the calendar, then checks and writes; keys are looked up under that lock. A vote
  * whose deadline is past is closed first (`closeDueVotes`).
@@ -30,6 +32,13 @@ import { assertWritable, loadMeal, lockMeal, mealConflict, nowOf } from "./calen
 
 const voteClosed = async (tx: Tx, ctx: OptionContext, meal: MealRow, message = "Il voto è chiuso: il pasto è già deciso.") =>
   new AppError(409, "VOTE_CLOSED", message, { details: { meal: await loadMeal(tx, ctx.principalId, meal.id, ctx.now) } });
+
+/** Someone else, or the wheel, decided a moment before: the second one reads what (§5.5). */
+async function justDecided(tx: Tx, ctx: OptionContext, meal: MealRow) {
+  if (meal.decidedAt && byWheel(meal.decidedHow)) return voteClosed(tx, ctx, meal, `Ha appena deciso la ruota: ${meal.title}.`);
+  const who = ctx.calendar.houseId && meal.decidedAt && meal.decidedByPrincipalId ? await myMember(tx, ctx.calendar.houseId, meal.decidedByPrincipalId) : null;
+  return voteClosed(tx, ctx, meal, who ? `${who.displayName} ha appena scelto: ${meal.title}.` : undefined);
+}
 
 const optionGone = async (tx: Tx, ctx: OptionContext, meal: MealRow) =>
   new AppError(409, "VERSION_CONFLICT", "Questa opzione non c'è più.", { currentVersion: meal.version, retryable: true, details: { meal: await loadMeal(tx, ctx.principalId, meal.id, ctx.now) } });
@@ -199,8 +208,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
         if (meal.kind !== "undecided" && meal.voteRound === body.expectedRound && meal.decidedByPrincipalId === session.principalId && option.status === "chosen" && option.round === meal.voteRound) {
           return loadMeal(tx, session.principalId, id, ctx.now);
         }
-        const who = ctx.calendar.houseId && meal.decidedAt && meal.decidedByPrincipalId ? await myMember(tx, ctx.calendar.houseId, meal.decidedByPrincipalId) : null;
-        throw await voteClosed(tx, ctx, meal, who ? `${who.displayName} ha appena scelto: ${meal.title}.` : undefined);
+        throw await justDecided(tx, ctx, meal);
       }
       if (option.status !== "open" || option.round !== meal.voteRound) {
         throw await optionGone(tx, ctx, meal);
@@ -209,6 +217,43 @@ export const mealOptionRoutes = new Hono<AppEnv>()
       return loadMeal(tx, session.principalId, id, ctx.now);
     });
     return c.json(meal);
+  })
+  /**
+   * «Gira la ruota» (§6), by anyone in the house, also after the day like «Scegli questa»: the server
+   * draws once and the winner becomes the meal in the same transaction. Of two people spinning
+   * together the second gets a 409 with the draw of the first, which their page then turns to.
+   */
+  .post("/meals/:id/wheel/draws", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, MealWheelDrawCreate);
+    const { db } = c.get("deps");
+    await closeDueVotes(db, session.principalId, [id], nowOf(c));
+    const result = await inTransaction(db, async (tx) => {
+      const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
+      return withIdempotency<MealWheelDrawResult>(c, session.principalId, `meals.wheel.draw:${id}`, body, async () => {
+        assertWritable(meal.date, ctx.today);
+        const answer = async (): Promise<MealWheelDrawResult> => {
+          const now = withoutLastComment(await loadMeal(tx, session.principalId, id, ctx.now));
+          return { draw: now.wheel!.last, meal: now };
+        };
+        const last = (await lastDraws(tx, [id])).get(id);
+        const draws = last?.seq ?? 0;
+        const undecided = meal.kind === "undecided";
+        if (last && meal.voteRound === body.expectedRound && draws !== body.expectedDraws && (undecided || !last.undone)) {
+          const message = last.undone ? "La ruota è già stata girata e annullata: riguarda le opzioni e girala di nuovo." : "La ruota è appena stata girata: ecco il risultato.";
+          throw new AppError(409, "VERSION_CONFLICT", message, { currentVersion: draws, retryable: false, details: await answer() });
+        }
+        if (!undecided || meal.voteRound !== body.expectedRound) throw await justDecided(tx, ctx, meal);
+        if (draws >= CALENDAR_LIMITS.wheelDrawsPerMeal) throw wheelLimit();
+        if (!(await spin(tx, ctx, meal, body.scope, draws))) {
+          const message = body.scope === "tied" ? "Non ci sono più opzioni alla pari: riguarda le opzioni e gira di nuovo." : "Per la ruota servono almeno due opzioni.";
+          throw new AppError(409, "VERSION_CONFLICT", message, { currentVersion: draws, retryable: false, details: { meal: await loadMeal(tx, session.principalId, id, ctx.now) } });
+        }
+        return { status: 201 as const, body: await answer() };
+      }, tx);
+    });
+    return c.json(result.body, result.status);
   })
   /**
    * «Annulla» of a decision, by anyone in the house, for 10 minutes and while the meal didn't

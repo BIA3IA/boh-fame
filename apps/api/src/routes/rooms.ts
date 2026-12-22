@@ -1,4 +1,4 @@
-import { createHash, randomInt } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
   isPublicVisibility,
   ChooseRequest,
@@ -72,6 +72,7 @@ import {
 } from "../rooms/service.ts";
 import { loadRoomView, storeNameOf, type CandidateSummary, type RoundSnapshot, type WheelEntry } from "../rooms/view.ts";
 import { withIdempotency } from "../security/idempotency.ts";
+import { cryptoRandom } from "../security/random.ts";
 import { ACCOUNT_KINDS, hasAccount, requireAccount, requireSession } from "../security/session.ts";
 import { baseColumns, catalogConditions, loadDetail, type BaseRow } from "./recipes.ts";
 import { seasonalProduce } from "./recommendations.ts";
@@ -83,9 +84,6 @@ type C = Context<AppEnv>;
 const HOUR_MS = 3_600_000;
 
 const toBudget = (b: RoomSettings["budget"]): Budget | null => (b ? { amountCents: b.amountCents, mode: "total", basis: "missing_purchase", strict: b.strict } : null);
-
-/** Uniform float in [0, 1) from the OS CSPRNG, for the one server-side draw. */
-const cryptoRandom = () => randomInt(0, 2 ** 48 - 1) / (2 ** 48 - 1);
 
 async function view(c: C, roomId: string, status: 200 | 201 = 200) {
   const session = requireSession(c);

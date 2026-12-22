@@ -1,12 +1,12 @@
-import { CALENDAR_LIMITS, type MealKind, type MealOptionStatus, type MealSlot, type OptionStanding, type VoteCloseRule, type VoteUnresolvedReason } from "@boh/contracts";
+import { CALENDAR_LIMITS, type MealKind, type MealOptionStatus, type MealSlot, type OptionStanding, type VoteCloseRule, type VoteUnresolvedReason, type WheelScope } from "@boh/contracts";
 import { zonedHour } from "../cost/time.ts";
 import { addDays } from "./calendar.ts";
 
 /**
  * The rules of a meal still to be decided (docs/algoritmi/calendario-proposte.md §3–§5, §7),
- * steps 4a and 4b: when one may propose, what counts as the same option twice, what a decision and
+ * steps 4a, 4b and 4c: when one may propose, what counts as the same option twice, what a decision and
  * its «Annulla» do to the options, which votes count and who is ahead, when the vote closes by
- * itself and with what. The API asks these functions under the calendar's lock and writes what
+ * itself and with what, which options go on the wheel. The API asks these functions under the calendar's lock and writes what
  * they answer. No React, ORM or HTTP here.
  */
 
@@ -147,13 +147,31 @@ export function rankOptions(options: readonly BallotOption[], seated: ReadonlySe
   }));
 }
 
-export type VoteOutcome = { kind: "winner"; id: string; votes: number } | { kind: "unresolved"; reason: VoteUnresolvedReason };
+type WheelOption = Pick<RankedOption, "id" | "selectable" | "standing">;
 
-/** What the deadline does (§5.5): the one ahead wins; a tie, no vote that counts or nothing to choose decide nothing. */
-export function closeOutcome(ranked: readonly RankedOption[]): VoteOutcome {
+/**
+ * The slices of the wheel (§6.1), in the order given: the tied ones, or all that can win. Empty when
+ * there are fewer than two, because then there is nothing to draw.
+ */
+export function wheelSlices<T extends WheelOption>(options: readonly T[], scope: WheelScope): T[] {
+  const slices = options.filter((o) => o.selectable && (scope === "all" || o.standing === "tied"));
+  return slices.length >= 2 ? slices : [];
+}
+
+/** What the page offers first: the tied ones when there are, otherwise all. */
+export const defaultWheelScope = (options: readonly WheelOption[]): WheelScope => (wheelSlices(options, "tied").length > 0 ? "tied" : "all");
+
+export type VoteOutcome = { kind: "winner"; id: string; votes: number } | { kind: "wheel" } | { kind: "unresolved"; reason: VoteUnresolvedReason };
+
+/**
+ * What the deadline does (§5.5): the one ahead wins; between tied ones the wheel turns, unless its
+ * spins for the meal (`draws` so far) are used up; no vote that counts or nothing to choose decide
+ * nothing.
+ */
+export function closeOutcome(ranked: readonly RankedOption[], draws: number): VoteOutcome {
   const ahead = ranked.find((r) => r.standing === "leading");
   if (ahead) return { kind: "winner", id: ahead.id, votes: ahead.votes };
-  if (ranked.some((r) => r.standing === "tied")) return { kind: "unresolved", reason: "tie" };
+  if (wheelSlices(ranked, "tied").length > 0) return draws < CALENDAR_LIMITS.wheelDrawsPerMeal ? { kind: "wheel" } : { kind: "unresolved", reason: "tie" };
   // Voted, but only what can't be chosen any more: «senza voti» would be false.
   const gone = ranked.length > 0 && (ranked.every((r) => !r.selectable) || ranked.some((r) => r.votes > 0));
   return { kind: "unresolved", reason: gone ? "unavailable" : "no_votes" };

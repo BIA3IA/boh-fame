@@ -1,4 +1,4 @@
-import type { Meal, PantrySummary, Recalculation, ShoppingList } from "@boh/contracts";
+import type { Meal, MealWheelDrawResult, PantrySummary, Recalculation, ShoppingList } from "@boh/contracts";
 import type { Tx } from "@boh/db";
 import { type SQL, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -131,6 +131,7 @@ describe("a write that Postgres ends for a deadlock runs again", () => {
   const member = async (h: Home): Promise<Row> => ({ table: "house_members", id: (await ctx.db.execute<{ id: string }>(sql`select id from house_members where principal_id = ${h.giuliaId}`))[0]!.id });
   it.each<[string, (h: Home) => Promise<Answer>, number, ((h: Home) => Promise<Row>)?]>([
     ["«Scegli questa»", (h) => h.giulia.req("POST", `/meals/${h.meal.id}/decision`, { optionId: h.meal.vote!.options[0]!.id, expectedRound: 1 }), 200],
+    ["«Gira la ruota»", (h) => h.giulia.req("POST", `/meals/${h.meal.id}/wheel/draws`, { expectedRound: 1, expectedDraws: 0, scope: "all" }), 201],
     ["«Copia in…»", (h) => h.giulia.req("POST", `/meals/${h.dinner.id}/copy`, { date: SAT, slot: "lunch" }), 201],
     ["«Non ci sono»", (h) => h.giulia.req("PUT", `/meals/${h.dinner.id}/table/me`, { present: false }), 200],
     ["a new option", (h) => h.giulia.req("POST", `/meals/${h.meal.id}/options`, { option: { kind: "free", text: "Risotto" } }), 201],
@@ -301,6 +302,7 @@ describe("a recipe deleted while somebody puts it on a meal or a list", () => {
     return res;
   };
   const decision = (h: Soup, optionId: string) => h.giulia.req("POST", `/meals/${h.vote.id}/decision`, { optionId, expectedRound: 1 });
+  const spin = (h: Soup) => h.giulia.req("POST", `/meals/${h.vote.id}/wheel/draws`, { expectedRound: 1, expectedDraws: 0, scope: "all" });
   const alternative = (h: Soup, meal: Meal, option: unknown) => () => h.giulia.req("POST", `/meals/${meal.id}/alternatives`, { expectedVersion: meal.version, option });
 
   /** What each write answers; what it needs first is done before the recipe starts to go. */
@@ -312,6 +314,7 @@ describe("a recipe deleted while somebody puts it on a meal or a list", () => {
     ["«Proponi un'alternativa» with it", async (h) => alternative(h, h.dinner, { kind: "recipe", recipeId: h.zuppa.id }), 404, "NOT_FOUND"],
     ["«Riproponi»", async (h) => alternative(h, (await ok(decision(h, h.toast.id))).json as Meal, { kind: "again", optionId: h.option.id }), 422, "RECIPE_UNAVAILABLE"],
     ["«Scegli questa»", async (h) => () => decision(h, h.option.id), 422, "RECIPE_UNAVAILABLE"],
+    ["«Gira la ruota» with one other option", async (h) => () => spin(h), 409, "VERSION_CONFLICT"],
     ["«Annulla» of a withdrawal", async (h) => {
       await ok(h.bianca.req("DELETE", `/meals/${h.vote.id}/options/${h.option.id}`), 204);
       return () => h.bianca.req("POST", `/meals/${h.vote.id}/options/${h.option.id}/restore`);
@@ -351,6 +354,14 @@ describe("a recipe deleted while somebody puts it on a meal or a list", () => {
     expect((await mealOf(h.bianca, h.cal.id, h.vote.id)).vote!.options.map((o) => o.selectable)).toEqual([false, true]);
   });
 
+  it("«Gira la ruota»: it is not a slice", async () => {
+    const h = await soup();
+    await ok(h.giulia.req("POST", `/meals/${h.vote.id}/options`, { option: { kind: "free", text: "Risotto" } }), 201);
+    const res = await goes(h.zuppa.id, () => spin(h));
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    expect((res.json as MealWheelDrawResult).draw.entries.map((e) => e.title).sort()).toEqual(["Risotto", "Toast"]);
+  });
+
   /** The soup is ahead with two votes; Toast has one. */
   async function voted() {
     const h = await soup();
@@ -372,6 +383,13 @@ describe("a recipe deleted while somebody puts it on a meal or a list", () => {
     clock = new Date(closesAt + 60_000);
     const res = await goes(h.zuppa.id, () => h.giulia.req("POST", `/meals/${h.vote.id}/restore`));
     expect([res.status, res.json.title], JSON.stringify(res.json)).toEqual([200, "Toast"]);
+  });
+
+  it("the tie that closes at its time: without the soup nothing is tied, and the other one wins", async () => {
+    const h = await soup();
+    clock = new Date(Date.parse(h.vote.vote!.closesAt!) + 60_000);
+    const res = await goes(h.zuppa.id, () => spin(h));
+    expect([res.status, res.json.error?.code, res.json.error?.details?.meal.title, res.json.error?.details?.meal.wheel], JSON.stringify(res.json)).toEqual([409, "VOTE_CLOSED", "Toast", null]);
   });
 
   /** In a list the recipe stays with its title, like one deleted a moment later. */

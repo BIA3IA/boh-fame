@@ -232,6 +232,13 @@
       "when": 1797917712789,
       "tag": "0032_meal-votes",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797927190711,
+      "tag": "0033_meal-wheel",
+      "breakpoints": true
     }
   ]
 }
