@@ -114,3 +114,25 @@
     flex: 1 1 0;
   }
 }
+
+/* An empty place: what one can change to get a proposal, one under the other at the same width. */
+.empty {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.empty:has([role="group"]) {
+  flex: 1 1 100%;
+}
+
+.place:focus {
+  outline: none;
+}
+
+@media (max-width: 639.98px) {
+  .empty {
+    flex: 1 1 100%;
+  }
+}

@@ -1,7 +1,7 @@
 import type { CalendarShoppingPreview, FreeEntry, Meal, MealSlot, ShoppingCalendarChange } from "@boh/contracts";
 import { addDays, mondayOf } from "@boh/domain";
 import { cap } from "../../lib/text.ts";
-import { dayTitle, SLOT_LABEL, weekdayOf } from "./data.ts";
+import { dayTitle, SLOT_IN_SENTENCE, SLOT_LABEL, weekdayOf } from "./data.ts";
 
 /** What «Fai la spesa» and «Il calendario è cambiato» say (docs/algoritmi/calendario.md §8). */
 
@@ -15,6 +15,13 @@ export function defaultDays(monday: string, today: string): { from: string; to: 
 type When = { date: string; slot: MealSlot };
 /** «giovedì cena»; with the number when the days are more than a week and a name is not enough. */
 export const mealWhen = (m: When, numbered = false): string => `${numbered ? dayTitle(m.date).toLowerCase() : weekdayOf(m.date)} ${SLOT_LABEL[m.slot].toLowerCase()}`;
+
+/** «Nessuna ricetta per venerdì a cena», «Nessun dolce per venerdì»: a place left empty, in a sentence. */
+export function nothingFor(m: When, { numbered = false, still = false } = {}): string {
+  const day = numbered ? dayTitle(m.date).toLowerCase() : weekdayOf(m.date);
+  const none = still ? "Ancora ness" : "Ness";
+  return m.slot === "dessert" ? `${none}un dolce per ${day}` : `${none}una ricetta per ${day} ${SLOT_IN_SENTENCE[m.slot]}`;
+}
 
 /** Two of these days may share a name. */
 export const needsNumbers = (days: readonly string[]): boolean => new Set(days.map(weekdayOf)).size < new Set(days).size;

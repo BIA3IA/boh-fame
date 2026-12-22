@@ -17,6 +17,7 @@ import { houseKeys, houseLabel, housesQuery, useScope } from "../houses/data.ts"
 import { ScopePicker } from "../houses/ScopePicker.tsx";
 import { calendarKeys, calendarsQuery, dayLong, daysQuery, HOUSE_POLL_MS, newsLabel, PERSONAL_POLL_MS, useWideScreen, visibleSlots, weekLabel } from "./data.ts";
 import { confirmLine, DEADLINE_LOST, deadlineLost, leftUndecidedLine, undecidedNews } from "./choice.ts";
+import { RulesRow } from "./CalendarRules.tsx";
 import { PantryNotice, PantryRow } from "./CalendarPantry.tsx";
 import { DaySection, mealCardId } from "./DaySection.tsx";
 import { DraftsContext, DraftStore } from "./kept-drafts.ts";
@@ -709,6 +710,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
           </div>
         ) : null}
         {!wide ? shop : null}
+        {data ? <RulesRow key={data.calendar.id} calendar={data.calendar} onNotice={setNotice} /> : null}
         {data ? <PantryRow calendar={data.calendar} onNotice={setNotice} /> : null}
       </div>
 

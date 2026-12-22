@@ -55,13 +55,17 @@ export {
   CALENDAR_WEIGHTS,
   calendarSlotSeed,
   expirySignalOn,
+  isFishDish,
+  matchesFoods,
   passesWeekdayMaxMinutes,
   planCalendarSuggestions,
+  ruleFor,
   slotToMeal,
   type CalendarCandidate,
   type CalendarPick,
   type CalendarSuggestionOptions,
   type CalendarSuggestionsPlan,
   type PantryExpiry,
+  type PlaceRule,
 } from "./calendar.ts";
 export { calendarFillSeed, planCalendarFill, type CalendarFillOptions, type CalendarFillPick, type FilledMeal, type FillPlace } from "./calendar-fill.ts";

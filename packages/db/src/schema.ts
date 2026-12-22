@@ -1940,6 +1940,32 @@ export const calendars = pgTable(
 );
 
 /**
+ * «Regole dei pasti» (calendario.md §14 step 10): in this place, every day or one day of the week,
+ * only recipes that are at least one of `foods` are proposed. One rule per place and day.
+ */
+export const calendarRules = pgTable(
+  "calendar_rules",
+  {
+    id: id(),
+    calendarId: uuid("calendar_id")
+      .notNull()
+      .references(() => calendars.id, { onDelete: "cascade" }),
+    slot: mealSlot("slot").notNull(),
+    /** 0 Monday … 6 Sunday; null: every day. */
+    weekday: smallint("weekday"),
+    /** `RuleFood` of the contracts: recipe categories and `pesce`. */
+    foods: text("foods").array().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("calendar_rules_place_uq").on(t.calendarId, t.slot, t.weekday).nullsNotDistinct(),
+    check("calendar_rules_weekday", sql`${t.weekday} between 0 and 6`),
+    check("calendar_rules_foods", sql`cardinality(${t.foods}) > 0`),
+  ],
+);
+
+/**
  * A thing put in a place of a day (calendario.md §3.3, A.1): a recipe with its people,
  * or a short free text. At most three live meals per place, counted by the code under
  * the calendar's lock, because meals deleted with «Annulla» still hold their row.
