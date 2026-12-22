@@ -9,6 +9,7 @@ import { jsonBody, uuidParam } from "../http/validate.ts";
 import { requireAccount } from "../security/session.ts";
 import { loadOutlook } from "../pantry/outlook.ts";
 import { dec } from "../pricing/visibility.ts";
+import { inTransaction } from "../transaction.ts";
 import { requireOwnedPantry } from "./pantries.ts";
 
 const nowOf = (c: { get: (k: "deps") => { now?: () => Date } }) => c.get("deps").now?.() ?? new Date();
@@ -67,7 +68,7 @@ export const stapleRoutes = new Hono<AppEnv>()
     const ingredientId = uuidParam(c, "ingredientId");
     const body = await jsonBody(c, StaplePut);
     const { db } = c.get("deps");
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       // The pantry row is locked: two phones marking the same ingredient are served in turn.
       await requireOwnedPantry(tx, session.principalId, id, true);
       const ing = await effectiveIngredient(tx, session.principalId, ingredientId);
@@ -122,7 +123,7 @@ export const stapleRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const ingredientId = uuidParam(c, "ingredientId");
     const { db } = c.get("deps");
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       await requireOwnedPantry(tx, session.principalId, id, true);
       const ing = await effectiveIngredient(tx, session.principalId, ingredientId);
       await tx.delete(s.pantryStaples).where(and(eq(s.pantryStaples.pantryId, id), ingredientOrMergedInto(s.pantryStaples.ingredientId, [ing.id])));

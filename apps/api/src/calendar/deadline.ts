@@ -3,9 +3,10 @@ import { closeOutcome, zonedDate } from "@boh/domain";
 import { and, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { z } from "zod";
 import type { JobHandler } from "../jobs/worker.ts";
+import { inTransaction } from "../transaction.ts";
 import { calendarVisible, recipeServings, type CalendarRow } from "./access.ts";
 import { noteVoteEvent } from "./comments.ts";
-import { currentRound, decide, openOptions, type MealRow } from "./options.ts";
+import { currentRound, decide, holdOpenRecipes, openOptions, type MealRow } from "./options.ts";
 import { mendedDeadline, queueClose, setDeadline, standings, VOTE_CLOSE_JOB } from "./votes.ts";
 
 /**
@@ -31,6 +32,8 @@ export async function closeIfDue(tx: Tx, calendar: CalendarRow, meal: MealRow, n
     return false;
   }
   if (!round.closesAt || round.closesAt > now) return false;
+  // A recipe deleted right now can't win: the next one does, as if it had gone a moment before.
+  await holdOpenRecipes(tx, meal.id);
   const { ranked } = await standings(tx, houseId, meal);
   const outcome = closeOutcome(ranked);
   if (outcome.kind === "winner") {
@@ -44,7 +47,7 @@ export async function closeIfDue(tx: Tx, calendar: CalendarRow, meal: MealRow, n
 }
 
 async function closeLocked(db: Database, mealId: string, now: Date, expected?: { round: number; closesAt: string }): Promise<boolean> {
-  return db.transaction(async (tx) => {
+  return inTransaction(db, async (tx) => {
     const [found] = await tx.select({ calendarId: s.meals.calendarId }).from(s.meals).where(eq(s.meals.id, mealId));
     if (!found) return false;
     const [calendar] = await tx.select().from(s.calendars).where(eq(s.calendars.id, found.calendarId)).for("update");

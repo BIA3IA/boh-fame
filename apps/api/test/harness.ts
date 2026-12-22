@@ -31,6 +31,8 @@ export async function createTestContext(
     aiProvider?: AiProvider;
     /** Every `account()` has its own AI key saved: what TikTok imports need (chiavi-ai.md). */
     aiKeys?: boolean;
+    /** How long a write waits before Postgres looks whether it is blocked for good; 1 s otherwise. */
+    deadlockTimeout?: string;
   } = {},
 ) {
   const adminUrl = process.env.TEST_DATABASE_URL;
@@ -38,6 +40,7 @@ export async function createTestContext(
   const name = `bohfame_test_${randomBytes(6).toString("hex")}`;
   const admin = postgres(adminUrl, { max: 1, onnotice: () => {} });
   await admin.unsafe(`create database ${name}`);
+  if (options.deadlockTimeout) await admin.unsafe(`alter database ${name} set deadlock_timeout = '${options.deadlockTimeout}'`);
   const url = new URL(adminUrl);
   url.pathname = `/${name}`;
   const databaseUrl = url.toString();

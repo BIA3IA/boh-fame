@@ -39,6 +39,7 @@ import {
   requireList,
   restockItemValues,
   shownItem,
+  stillThere,
   writeSelections,
   type Proposal,
 } from "../lists/service.ts";
@@ -51,6 +52,7 @@ import { PANTRY_NOT_IN_HOUSE } from "../houses/service.ts";
 import type { SessionPrincipal } from "../http/env.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { requireAccount } from "../security/session.ts";
+import { holdRecipes, inTransaction } from "../transaction.ts";
 
 const nowOf = (c: { get: (k: "deps") => { now?: () => Date } }) => c.get("deps").now?.() ?? new Date();
 
@@ -93,7 +95,7 @@ async function createList(
   const { proposal } = await computeProposal(db, config, session.principalId, body, now);
   // «Da ricomprare» of the pantry the list uses, once, at creation (docs/algoritmi/frigo.md §8.2).
   const restock = body.restock && proposal.pantryId ? await restockRows(db, session.principalId, proposal.pantryId, now) : [];
-  const listId = await db.transaction(async (tx) => {
+  const listId = await inTransaction(db, async (tx) => {
     if (houseId) await houseAccess(tx, houseId, session.principalId, true);
     const [list] = await tx
       .insert(s.shoppingLists)
@@ -192,7 +194,7 @@ export const listRoutes = new Hono<AppEnv>()
     const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const list = await requireList(tx, session.principalId, id, true);
       if (list.houseId) {
         const a = await houseAccess(tx, list.houseId, session.principalId);
@@ -216,7 +218,7 @@ export const listRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, MoveToHouse);
     const { db, config } = c.get("deps");
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       await houseAccess(tx, body.houseId, session.principalId, true);
       const [list] = await tx
         .select()
@@ -247,7 +249,7 @@ export const listRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const { db, config } = c.get("deps");
     const result = await withIdempotency(c, session.principalId, `lists.copy:${id}`, {}, async () => {
-      const copyId = await db.transaction(async (tx) => {
+      const copyId = await inTransaction(db, async (tx) => {
         const list = await requireList(tx, session.principalId, id);
         const [copy] = await tx
           .insert(s.shoppingLists)
@@ -268,7 +270,8 @@ export const listRoutes = new Hono<AppEnv>()
           })
           .returning({ id: s.shoppingLists.id });
         const sels = await tx.select().from(s.listRecipeSelections).where(eq(s.listRecipeSelections.listId, id));
-        if (sels.length) await tx.insert(s.listRecipeSelections).values(sels.map(({ id: _id, listId: _l, ...rest }) => ({ ...rest, ...NO_MEAL, listId: copy!.id })));
+        const recipes = await holdRecipes(tx, sels.map((sel) => sel.recipeId));
+        if (sels.length) await tx.insert(s.listRecipeSelections).values(sels.map(({ id: _id, listId: _l, ...rest }) => ({ ...rest, ...stillThere(recipes, rest), ...NO_MEAL, listId: copy!.id })));
         const items = await tx.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, id));
         if (items.length)
           await tx.insert(s.shoppingItems).values(
@@ -289,7 +292,7 @@ export const listRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, ManualItemCreate);
     const { db, config } = c.get("deps");
     const result = await withIdempotency(c, session.principalId, `lists.items.create:${id}`, body, async () => {
-      await db.transaction(async (tx) => {
+      await inTransaction(db, async (tx) => {
         await requireList(tx, session.principalId, id, true);
         await tx.insert(s.shoppingItems).values({ listId: id, origin: "manual", name: body.name, quantityText: body.quantityText, department: body.department, createdByPrincipalId: session.principalId });
         await bumpList(tx, id);
@@ -348,7 +351,7 @@ export const listRoutes = new Hono<AppEnv>()
     const { db } = c.get("deps");
     const list = await requireList(db, session.principalId, id);
     const names = await namesFor(db, list);
-    const row = await applyCheck(db, id, itemId, session.principalId, body, itemStillVisible(session.principalId));
+    const row = await inTransaction(db, (tx) => applyCheck(tx, id, itemId, session.principalId, body, itemStillVisible(session.principalId)));
     return c.json(await shownItem(db, list, row, names));
   })
   .delete("/shopping-lists/:id/items/:itemId", async (c) => {
@@ -356,7 +359,7 @@ export const listRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const itemId = uuidParam(c, "itemId");
     const { db } = c.get("deps");
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       await requireList(tx, session.principalId, id, true);
       const item = await requireItem(tx, id, itemId);
       if (item.origin === "recipe" && item.state === "needed") {
@@ -377,7 +380,7 @@ export const listRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, ListPurchasesCreate);
     const { db, config } = c.get("deps");
-    const outcome = await db.transaction((tx) => addPurchases(tx, session.principalId, id, body, nowOf(c)));
+    const outcome = await inTransaction(db, (tx) => addPurchases(tx, session.principalId, id, body, nowOf(c)));
     const list = await loadList(db, config, session.principalId, id, nowOf(c));
     if (!list) throw notFound();
     const out: ListPurchasesResult = { ...outcome, list };
@@ -410,10 +413,18 @@ export const listRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, ApplyRecalculation);
     const { db, config } = c.get("deps");
     const now = nowOf(c);
-    const outcome = await db.transaction(async (tx) => {
+    const outcome = await inTransaction(db, async (tx) => {
       // The calendar's lock before the list's, like «Fai la spesa»: a meal goes in one list at a time.
       const { calendarId } = await requireList(tx, session.principalId, id);
       const [calendar] = calendarId ? await tx.select().from(s.calendars).where(eq(s.calendars.id, calendarId)).for("update") : [];
+      // Then the pantry's, like «Aggiungi gli acquisti» (A.4): a list that changes pantry points to
+      // it. A proposal is never rewritten: read here, it is the one below.
+      const [asked] = await tx
+        .select({ proposal: s.listRecalculations.proposal })
+        .from(s.listRecalculations)
+        .where(and(eq(s.listRecalculations.id, body.recalculationId), eq(s.listRecalculations.listId, id)));
+      const pantryId = (asked?.proposal as Proposal | undefined)?.pantryId;
+      if (pantryId) await tx.select({ id: s.pantries.id }).from(s.pantries).where(eq(s.pantries.id, pantryId)).for("key share");
       const list = await requireList(tx, session.principalId, id, true);
       const [recalc] = await tx
         .select()

@@ -6,7 +6,7 @@ import { Hono, type Context } from "hono";
 import { calendarVisible, recipeServings } from "../calendar/access.ts";
 import { myMember, withoutLastComment } from "../calendar/comments.ts";
 import { closeDueVotes } from "../calendar/deadline.ts";
-import { addOption, currentRound, decide, loadOptionHistory, openAlternative, reopenWithdrawn, resolveOption, undoDecision, type MealRow, type OptionContext } from "../calendar/options.ts";
+import { addOption, currentRound, decide, holdOptionRecipes, loadOptionHistory, openAlternative, reopenWithdrawn, resolveOption, undoDecision, type MealRow, type OptionContext } from "../calendar/options.ts";
 import { syncTableServings } from "../calendar/table.ts";
 import { addVote, removeVote } from "../calendar/votes.ts";
 import { assertManages, houseAccess } from "../houses/access.ts";
@@ -16,6 +16,7 @@ import { jsonBody, uuidParam } from "../http/validate.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { requireAccount } from "../security/session.ts";
+import { inTransaction } from "../transaction.ts";
 import { assertWritable, loadMeal, lockMeal, mealConflict, nowOf } from "./calendars.ts";
 
 /**
@@ -62,12 +63,13 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, OptionCreate);
     const { db } = c.get("deps");
     await closeDueVotes(db, session.principalId, [id], nowOf(c));
-    const result = await db.transaction(async (tx) => {
+    const result = await inTransaction(db, async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       return withIdempotency<OptionResult>(c, session.principalId, `meals.options.create:${id}`, body, async () => {
         enforceLimit(c, LIMITS.mealOptions);
         assertWritable(meal.date, ctx.today);
         if (meal.kind !== "undecided") throw await voteClosed(tx, ctx, meal);
+        await holdOptionRecipes(tx, [body.option]);
         const added = await addOption(tx, ctx, { date: meal.date, round: meal.voteRound }, await resolveOption(tx, ctx, body.option));
         return { status: added.created ? 201 : 200, body: { ...added, meal: withoutLastComment(await loadMeal(tx, session.principalId, id, ctx.now)) } };
       }, tx);
@@ -81,7 +83,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const optionId = uuidParam(c, "optionId");
     const { db } = c.get("deps");
     await closeDueVotes(db, session.principalId, [id], nowOf(c));
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       const option = await optionOf(tx, id, optionId);
       const { houseId } = ctx.calendar;
@@ -109,7 +111,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const optionId = uuidParam(c, "optionId");
     const { db } = c.get("deps");
     await closeDueVotes(db, session.principalId, [id], nowOf(c));
-    const result = await db.transaction(async (tx) => {
+    const result = await inTransaction(db, async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       return withIdempotency<OptionResult>(c, session.principalId, `meals.options.restore:${optionId}`, {}, async () => {
         const option = await optionOf(tx, id, optionId);
@@ -137,7 +139,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, OptionVotePut);
     const { db } = c.get("deps");
     await closeDueVotes(db, session.principalId, [id], nowOf(c));
-    const meal = await db.transaction(async (tx) => {
+    const meal = await inTransaction(db, async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       const member = ctx.calendar.houseId ? await myMember(tx, ctx.calendar.houseId, session.principalId) : null;
       if (!member) throw notFound();
@@ -157,7 +159,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, AlternativeCreate);
     const { db } = c.get("deps");
     await closeDueVotes(db, session.principalId, [id], nowOf(c));
-    const result = await db.transaction(async (tx) => {
+    const result = await inTransaction(db, async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       return withIdempotency(c, session.principalId, `meals.alternatives.create:${id}`, body, async () => {
         enforceLimit(c, LIMITS.mealOptions);
@@ -168,7 +170,10 @@ export const mealOptionRoutes = new Hono<AppEnv>()
           throw new AppError(r.status, r.code, r.message, { details: { meal: await loadMeal(tx, session.principalId, id, ctx.now) } });
         }
         if (meal.version !== body.expectedVersion) throw await mealConflict(tx, session.principalId, meal, ctx.now);
-        await openAlternative(tx, ctx, meal, await resolveOption(tx, ctx, body.option), body.closeRule);
+        const there = await holdOptionRecipes(tx, [body.option], meal.recipeId);
+        // Its recipe deleted while this waited: what it was stays among the options, by its title.
+        const was = { ...meal, recipeId: meal.recipeId && there.has(meal.recipeId) ? meal.recipeId : null };
+        await openAlternative(tx, ctx, was, await resolveOption(tx, ctx, body.option), body.closeRule);
         if (ctx.calendar.houseId) await syncTableServings(tx, { mealIds: [id] });
         return { status: 201 as const, body: withoutLastComment(await loadMeal(tx, session.principalId, id, ctx.now)) };
       }, tx);
@@ -186,7 +191,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, DecisionCreate);
     const { db } = c.get("deps");
     await closeDueVotes(db, session.principalId, [id], nowOf(c));
-    const meal = await db.transaction(async (tx) => {
+    const meal = await inTransaction(db, async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       const option = await optionOf(tx, id, body.optionId);
       assertWritable(meal.date, ctx.today);
@@ -216,7 +221,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const query = DecisionUndoQuery.safeParse({ round: c.req.query("round"), decidedVersion: c.req.query("decidedVersion") });
     const { db } = c.get("deps");
     await closeDueVotes(db, session.principalId, [id], nowOf(c));
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       if (!query.success) throw new AppError(422, "VALIDATION_FAILED", "Manca la scelta da annullare.");
       const seen = query.data;

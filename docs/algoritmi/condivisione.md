@@ -895,6 +895,42 @@ Ingresso con invito, uscita, togliere qualcuno, cambiare un ruolo:
 Qualunque errore annulla la transazione: l'invito non perde l'uso. Sempre prima la casa, poi la
 persona, per non creare stalli.
 
+**Un ordine solo per tutti** (issue #127). Chi scrive e ha bisogno di più di una di queste righe le
+blocca così: casa, calendario, dispensa, stanza, lista, ricetta, righe, persona. Più righe della stessa
+tabella si bloccano per `id`. La persona viene ultima perché quasi ogni scrittura la tocca alla fine, con la
+chiave esterna di «chi l'ha scritto».
+
+- «Elimina i miei dati» blocca prima le case della persona (anche quelle da cui è uscita), i loro
+  calendari, dispense e liste, i suoi, le stanze che ospita e le sue ricette, poi la persona, e solo
+  allora cancella (`erasePerson`);
+- «Applica» blocca il calendario, la dispensa della proposta (`FOR KEY SHARE`), poi la lista, come
+  «Aggiungi gli acquisti»;
+- eliminare la casa blocca calendario, dispense e liste prima della cascata (`deleteHouse`);
+- eliminare una ricetta blocca le dispense e le liste che la usano (svuotando le loro righe Postgres le
+  ricontrolla), la ricetta, e poi scrive su tutti i pasti, le opzioni e le liste che la
+  usano. Perciò chi sta per metterla lì la blocca prima di quelle righe, `FOR KEY SHARE`, tutte insieme
+  (`holdRecipes`): pasto nuovo, modificato, copiato o ripristinato, opzioni e alternative, scelta e il
+  suo annulla, voto che si chiude, «Fai la spesa», «Applica», liste nuove e copiate, «Ho cucinato»,
+  ricetta condivisa con la casa.
+  Modificare una ricetta, o renderla pubblica, non aspetta loro (`FOR NO KEY UPDATE`). Se nel frattempo è stata eliminata, si risponde come per
+  una ricetta che non c'è; una lista la tiene con il solo titolo; un voto che si chiude passa
+  all'opzione dopo;
+- fa eccezione una lista personale nuova o copiata: la persona, che ne è la proprietaria, viene prima della
+  ricetta. Può incrociarsi solo con «Elimina i miei dati» della stessa persona, e si riprova;
+- «Elimina i miei dati» non blocca le liste e le dispense di altri che usano le sue ricette pubbliche: anche
+  qui si riprova;
+- fa eccezione l'ingresso in casa: la persona viene prima del calendario, ma chi entra non è ancora
+  della casa e in quel calendario non può avere un'altra scrittura in corso.
+
+Chi aspetta un blocco ha controllato l'accesso prima di aspettare: `requireCalendar`, `requireOwnedPantry`
+e `requireList` lo ricontrollano appena lo ottengono, perché intanto la persona può essere stata tolta
+dalla casa. In quel caso 404, come sempre.
+
+Se due scritture si incrociano lo stesso, Postgres ne annulla una (`40P01`) e `inTransaction`
+(`apps/api/src/transaction.ts`) la rifà da capo, fino a tre volte in tutto, con un'attesa ogni volta
+diversa. Perciò dentro una transazione si scrive solo con `tx`: niente chiamate fuori, niente file,
+niente contatori che non si annullano.
+
 ### A.5 «Ho cucinato» su un pasto di casa
 
 - Evento di dispensa con `operation_id = 'meal:<mealId>'` (unico per dispensa, come oggi).

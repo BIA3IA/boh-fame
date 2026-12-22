@@ -24,7 +24,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { calendarVisible, recipeAllowedIn, recipeServings, visibleRecipe, type CalendarRow, type RecipeInfo } from "../calendar/access.ts";
 import { commentCountSql, commentUnreadSql, lastComment, lastCommentSql, noteMealChange, undecidedByHouse, withoutLastComment } from "../calendar/comments.ts";
-import { CLEAR_DECISION, deadlineOfRound, exportOptions, loadMealChoices, optionsToCopy, startVote, resolveOption, UNDECIDED_TITLE, type NewOption } from "../calendar/options.ts";
+import { CLEAR_DECISION, deadlineOfRound, exportOptions, holdOpenRecipes, holdOptionRecipes, loadMealChoices, optionsToCopy, startVote, resolveOption, UNDECIDED_TITLE, type NewOption } from "../calendar/options.ts";
 import { closeDueVotes, closeIfDue } from "../calendar/deadline.ts";
 import { calendarSuggestions } from "../calendar/suggestions.ts";
 import { loadTables, syncTableServings } from "../calendar/table.ts";
@@ -36,6 +36,7 @@ import { jsonBody, uuidParam } from "../http/validate.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { requireAccount } from "../security/session.ts";
+import { holdRecipes, inTransaction } from "../transaction.ts";
 
 /**
  * The calendar (docs/algoritmi/calendario.md). Step 1: the personal calendar; step 2: the
@@ -90,7 +91,8 @@ export async function requireCalendar(db: Db, principalId: string, id: string, l
   const q = db.select().from(s.calendars).where(and(eq(s.calendars.id, id), calendarVisible(principalId)));
   const [row] = lock ? await q.for("update") : await q;
   if (!row) throw notFound();
-  return row;
+  // Whoever held it may have taken this person out of the house: looked at again, now that it's ours.
+  return lock ? requireCalendar(db, principalId, id) : row;
 }
 
 /**
@@ -415,7 +417,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, CalendarPatch);
     const { db } = c.get("deps");
-    const row = await db.transaction(async (tx) => {
+    const row = await inTransaction(db, async (tx) => {
       const calendar = await requireCalendar(tx, session.principalId, id, true);
       if (calendar.version !== body.expectedVersion) {
         throw new AppError(409, "VERSION_CONFLICT", "Le impostazioni del calendario sono appena cambiate. Ricarica e riprova.", { currentVersion: calendar.version, retryable: true });
@@ -483,7 +485,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const { db } = c.get("deps");
     const now = nowOf(c);
     const today = zonedDate(now);
-    const result = await db.transaction(async (tx) => {
+    const result = await inTransaction(db, async (tx) => {
       const calendar = await requireCalendar(tx, session.principalId, id, true);
       // Under the lock, like the comments: access first, then the key, the meal and the stored answer together.
       return withIdempotency(c, session.principalId, `calendars.meals.create:${id}`, body, async () => {
@@ -491,6 +493,7 @@ export const calendarRoutes = new Hono<AppEnv>()
         const ids = await slotIds(tx, calendar.id, body.date, body.slot);
         if (!slotHasRoom(ids.length)) throw slotFull();
         const base = { calendarId: calendar.id, date: body.date, slot: body.slot, position: ids.length, note: body.note, createdByPrincipalId: session.principalId, updatedByPrincipalId: session.principalId };
+        await holdOptionRecipes(tx, body.kind === "undecided" ? body.options : [], body.kind === "recipe" ? body.recipeId : null);
         let values: typeof s.meals.$inferInsert;
         if (body.kind === "undecided") {
           assertDecidable(body.date, today);
@@ -526,7 +529,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const now = nowOf(c);
     const today = zonedDate(now);
     await closeDueVotes(db, session.principalId, [id], now);
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
       if (isUndecided(meal) && (body.recipeId !== undefined || body.text !== undefined)) throw mealUndecided();
       if (meal.version !== body.expectedVersion) throw await mealConflict(tx, session.principalId, meal, now);
@@ -540,6 +543,7 @@ export const calendarRoutes = new Hono<AppEnv>()
         if (!isUndecided(meal)) throw invalid("closeRule", "Solo un pasto da decidere ha una scadenza.");
       }
       assertWritable(meal.date, today);
+      await holdRecipes(tx, [body.recipeId]);
 
       const date = body.date ?? meal.date;
       const slot = body.slot ?? meal.slot;
@@ -597,7 +601,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const now = nowOf(c);
     const today = zonedDate(now);
     await closeDueVotes(db, session.principalId, [body.first.id, body.second.id], now);
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const a = await lockMeal(tx, session.principalId, body.first.id);
       // The calendar is locked once, and that lock serializes every writer of its meals; both must be in it.
       const [other] = await tx.select().from(s.meals).where(and(eq(s.meals.id, body.second.id), eq(s.meals.calendarId, a.calendar.id), isNull(s.meals.deletedAt)));
@@ -631,11 +635,13 @@ export const calendarRoutes = new Hono<AppEnv>()
     const now = nowOf(c);
     const today = zonedDate(now);
     await closeDueVotes(db, session.principalId, [id], now);
-    const result = await db.transaction(async (tx) => {
+    const result = await inTransaction(db, async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
       return withIdempotency(c, session.principalId, `meals.copy:${id}`, body, async () => {
         assertWritable(body.date, today);
         if (body.optionIds && !isUndecided(meal)) throw invalid("optionIds", "Questo pasto non ha opzioni da copiare.");
+        if (isUndecided(meal)) await holdOpenRecipes(tx, meal.id);
+        else await holdRecipes(tx, [meal.recipeId]);
         // The open options, proposed by who copies; not the discarded ones (calendario-proposte.md §7.3).
         let options: NewOption[] = [];
         if (isUndecided(meal)) {
@@ -696,7 +702,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     if (!Number.isInteger(expected)) throw invalid("expectedVersion", "Manca la versione del pasto.");
     const { db } = c.get("deps");
     const now = nowOf(c);
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
       if (meal.version !== expected) throw await mealConflict(tx, session.principalId, meal, now);
       assertWritable(meal.date, zonedDate(now));
@@ -718,7 +724,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
     const now = nowOf(c);
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id, true);
       if (!meal.deletedAt) return;
       if (now.getTime() - meal.deletedAt.getTime() > CALENDAR_LIMITS.restoreMinutes * 60_000) {
@@ -727,6 +733,8 @@ export const calendarRoutes = new Hono<AppEnv>()
       assertWritable(meal.date, zonedDate(now));
       const ids = await slotIds(tx, calendar.id, meal.date, meal.slot);
       if (!slotHasRoom(ids.length)) throw slotFull();
+      // Closing its vote, below, may put one of them on the meal.
+      if (isUndecided(meal)) await holdOpenRecipes(tx, meal.id);
       await tx
         .update(s.meals)
         .set({ deletedAt: null, deletedByPrincipalId: null, position: ids.length, updatedByPrincipalId: session.principalId, version: sql`${s.meals.version} + 1`, updatedAt: sql`now()` })
@@ -755,7 +763,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const now = nowOf(c);
     const today = zonedDate(now);
     await closeDueVotes(db, session.principalId, [id], now);
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
       if (!calendar.houseId) throw notInHouse();
       const [member] = await tx
@@ -801,7 +809,7 @@ export const calendarRoutes = new Hono<AppEnv>()
       if (found.size !== ids.length) throw invalid("avoidedIngredientIds", "Un ingrediente scelto non esiste.");
       const avoided = [...new Map(ids.map((x) => [found.get(x)!.id, { id: found.get(x)!.id, name: found.get(x)!.canonicalName }])).values()];
       const allergens = [...new Set(body.allergens)];
-      await db.transaction(async (tx) => {
+      await inTransaction(db, async (tx) => {
         const { meal, calendar } = await lockMeal(tx, session.principalId, id);
         if (!calendar.houseId) throw notInHouse();
           assertWritable(meal.date, today);
@@ -827,7 +835,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const { db } = c.get("deps");
     const now = nowOf(c);
     const today = zonedDate(now);
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
       if (!calendar.houseId) throw notInHouse();
       const gone = await tx.delete(s.mealGuests).where(and(eq(s.mealGuests.id, guestId), eq(s.mealGuests.mealId, id))).returning({ id: s.mealGuests.id });

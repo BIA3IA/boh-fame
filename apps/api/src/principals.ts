@@ -1,5 +1,6 @@
 import type { Database, Tx } from "@boh/db";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
+import { holdInOrder, inTransaction } from "./transaction.ts";
 
 /**
  * Deletes people for good, with everything that is theirs (`on delete cascade`); what stays to a
@@ -28,39 +29,30 @@ export async function erasePrincipals(tx: Tx, ids: readonly string[]): Promise<n
   return rows.length;
 }
 
-const ATTEMPTS = 3;
-
-/** Postgres broke a deadlock by ending this transaction: nothing happened, and it can run again. */
-function wasDeadlock(error: unknown): boolean {
-  const e = error as { code?: unknown; cause?: { code?: unknown } } | null;
-  return e?.code === "40P01" || e?.cause?.code === "40P01";
-}
-
 /**
  * `erasePrincipals` for one person, in its own transaction; with `where`, only if they still match.
- * It locks rows all over their house, so it can cross someone writing there, or themselves in
- * another tab: then it tries again.
+ *
+ * It touches rows all over their houses, and whoever writes there holds the calendar, a pantry, a
+ * room or a list and then points to a person: so it takes those first and the person last
+ * (condivisione.md A.4), and waits for them with nothing they need in its hands. Houses they left
+ * count too: their name is still on what they wrote there. Their recipes go with them, and others
+ * may have them on their meals and lists: taken before the person, like deleting one.
  */
-export async function erasePerson(db: Database, id: string, where: ReturnType<typeof sql> = sql`true`): Promise<number> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await db.transaction(async (tx) => {
-        const still = await tx.execute(sql`select 1 from principals where id = ${id}::uuid and (${where}) for update`);
-        return still.length > 0 ? erasePrincipals(tx, [id]) : 0;
-      });
-    } catch (error) {
-      if (attempt >= ATTEMPTS || !wasDeadlock(error)) throw error;
-      // Never the same wait: with a merge going on, trying again at once crosses it again.
-      await new Promise((resolve) => setTimeout(resolve, 20 + Math.random() * 130 * attempt));
-    }
-  }
+export async function erasePerson(db: Database, id: string, where: SQL = sql`true`): Promise<number> {
+  return inTransaction(db, async (tx) => {
+    const houses = sql`select house_id from house_members where principal_id = ${id}::uuid`;
+    const theirs = sql`owner_principal_id = ${id}::uuid or house_id in (${houses})`;
+    await holdInOrder(tx, { houses: sql`id in (${houses})`, calendars: theirs, pantries: theirs, rooms: sql`host_principal_id = ${id}::uuid`, shopping_lists: theirs, recipes: sql`owner_principal_id = ${id}::uuid` });
+    const still = await tx.execute(sql`select 1 from principals where id = ${id}::uuid and (${where}) for update`);
+    return still.length > 0 ? erasePrincipals(tx, [id]) : 0;
+  });
 }
 
 /**
  * The people matching `where`, one transaction each: one that fails is reported and stays, and does
  * not keep the others, or the rest of the nightly cleanup, from going.
  */
-export async function eraseEach(db: Database, where: ReturnType<typeof sql>, onError: (error: unknown) => void, batchSize = 100): Promise<number> {
+export async function eraseEach(db: Database, where: SQL, onError: (error: unknown) => void, batchSize = 100): Promise<number> {
   let total = 0;
   let after = "00000000-0000-0000-0000-000000000000";
   for (;;) {

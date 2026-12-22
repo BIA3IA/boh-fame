@@ -22,6 +22,7 @@ import { AppError, versionConflict } from "../http/errors.ts";
 import type { AppEnv, Deps, SessionPrincipal } from "../http/env.ts";
 import { jsonBody } from "../http/validate.ts";
 import { clearSessionCookie, createGuestSession, requireSession } from "../security/session.ts";
+import { inTransaction } from "../transaction.ts";
 
 async function loadPreferences(deps: Deps, principalId: string): Promise<Preferences> {
   const [row] = await deps.db.select().from(s.preferences).where(eq(s.preferences.principalId, principalId));
@@ -295,7 +296,7 @@ export const sessionRoutes = new Hono<AppEnv>()
     // Their member rows went with the account, «Non ci sono» included: the open meals of their
     // houses that follow the table count one less (calendario.md §12). Each house on its own, after.
     const today = zonedDate(deps.now?.() ?? new Date());
-    for (const { houseId } of houses) await deps.db.transaction((tx) => syncHouseTable(tx, houseId, today));
+    for (const { houseId } of houses) await inTransaction(deps.db, (tx) => syncHouseTable(tx, houseId, today));
     clearSessionCookie(c);
     return c.body(null, 204);
   });

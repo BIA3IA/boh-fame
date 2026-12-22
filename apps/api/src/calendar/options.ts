@@ -7,6 +7,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { houseAccess } from "../houses/access.ts";
 import { AppError, notFound } from "../http/errors.ts";
+import { holdRecipes } from "../transaction.ts";
 import { recipeAllowedIn, visibleRecipe, type CalendarRow } from "./access.ts";
 import { myMember, noteVoteEvent } from "./comments.ts";
 import { addVote, chosenDeadline, noDeadlineHere, queueClose, setDeadline, standings, toVoter, votesOf } from "./votes.ts";
@@ -281,6 +282,21 @@ async function recipeOrNull(tx: Tx, ctx: Pick<DecisionContext, "principalId" | "
 }
 
 /**
+ * The recipes of the options sent, and of the meal when it has one, held before anything is written
+ * (condivisione.md A.4); the ones still there come back.
+ */
+export async function holdOptionRecipes(tx: Tx, inputs: readonly OptionInput[], mealRecipeId: string | null = null): Promise<Set<string>> {
+  const again = inputs.flatMap((o) => (o.kind === "again" ? [o.optionId] : []));
+  const old = again.length ? await tx.select({ recipeId: s.mealOptions.recipeId }).from(s.mealOptions).where(inArray(s.mealOptions.id, again)) : [];
+  return holdRecipes(tx, [mealRecipeId, ...inputs.map((o) => (o.kind === "recipe" ? o.recipeId : null)), ...old.map((o) => o.recipeId)]);
+}
+
+/** The recipes of the open options of a meal, for who may be about to choose or copy one. */
+export async function holdOpenRecipes(tx: Tx, mealId: string): Promise<void> {
+  await holdRecipes(tx, (await openOptions(tx, mealId)).map((o) => o.recipeId));
+}
+
+/**
  * What the page sent, checked like a meal's recipe (§4.2): one the house can't open answers 404,
  * one's own private recipe included. `again` («Riproponi») must be of this meal and in its
  * history; its recipe gone meanwhile is a 422, since the reader sees the option.
@@ -376,6 +392,7 @@ export async function reopenWithdrawn(tx: Tx, ctx: OptionContext, meal: MealRow,
   const answer = proposeOption(open, { key: option.dedupeKey, proposer: option.proposedByPrincipalId ?? "" }, { mealDate: meal.date, today: ctx.today, inHouse: ctx.calendar.houseId !== null });
   if (answer.kind === "duplicate") return { optionId: answer.id, created: false };
   if (answer.kind === "refused") throw answer.why === "past" ? pastDay() : optionsFull(answer.why);
+  await holdRecipes(tx, [option.recipeId]);
   if (option.kind === "recipe" && !(await recipeOrNull(tx, ctx, option.recipeId))) throw recipeUnavailable();
   await tx.update(s.mealOptions).set({ status: "open", closedAt: null, withdrawnByPrincipalId: null, keepInHistory: false }).where(eq(s.mealOptions.id, option.id));
   return { optionId: option.id, created: true };
@@ -493,6 +510,7 @@ async function roundOptions(tx: Tx, meal: MealRow) {
  * round keeps its rule and time. `servingsOf`: the people when the meal has none yet.
  */
 export async function decide(tx: Tx, ctx: DecisionContext, meal: MealRow, option: OptionRow, servingsOf: (r: Awaited<ReturnType<typeof visibleRecipe>>) => number): Promise<void> {
+  await holdRecipes(tx, [option.recipeId]);
   const recipe = option.kind === "recipe" ? await recipeOrNull(tx, ctx, option.recipeId) : null;
   if (option.kind === "recipe" && !recipe) throw recipeUnavailable();
   const changes = closeRound(await roundOptions(tx, meal), meal.voteRound, option.id);
@@ -544,6 +562,8 @@ export async function currentRound(tx: Tx, meal: MealRow): Promise<RoundRow | nu
  * ones of before, and so is the deadline when it is still ahead; past, one decides by hand.
  */
 export async function undoDecision(tx: Tx, ctx: OptionContext, meal: MealRow): Promise<void> {
+  // The meal and the chosen option have the same recipe: deleting it writes on both, in another order.
+  await holdRecipes(tx, [meal.recipeId]);
   const round = await currentRound(tx, meal);
   const { servings, servingsFollowTable } = Snapshot.parse(round?.decisionSnapshot);
   const changes = reopenRound(await roundOptions(tx, meal), meal.voteRound);
