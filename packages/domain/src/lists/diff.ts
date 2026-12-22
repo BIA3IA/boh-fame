@@ -155,7 +155,9 @@ function checkFor(e: ExistingItem, p: ProposedItem, unknown: boolean, all: Pick<
   // In this pantry, the meals gone by are already taken away.
   const allHere = !!e.entered?.length && e.entered.every((x) => x.here);
   const noAmount = p.hasUnknownPart || (all.hasUnknownPart && !allHere);
-  if (!unknown && !(noAmount && !e.content!.hasUnknownPart)) return null;
+  // Salt and oil: with no amount to compare, all one can tell is that the pantry has none left.
+  const gone = allHere && noAmount && !!p.gaps?.some((g) => g.holds === "nothing");
+  if (!unknown && !gone && !(noAmount && !e.content!.hasUnknownPart)) return null;
   const now: NeedToCheck = { required: all.required, gaps: p.gaps ?? [], hasUnknownPart: all.hasUnknownPart };
   // An answer is about what there was when it was given: until then, the row keeps up.
   if (e.checkedFor && !e.toCheck && !more(e.checkedFor, now)) return { ...e.checkedFor, open: false };

@@ -559,19 +559,26 @@ function allocate(input: EngineInput, reqs: Req[]): Map<string, ReqState> {
     }
   }
 
-  /** What the pantry is known to have left for a need: nothing was set aside for one with a q.b. in it. */
-  const known = (req: Req): D =>
-    lots.reduce((sum, l) => {
-      const cap = req.accepted.includes(l.ingredientId) ? capacity.get(l.lotId) : undefined;
-      return sum.plus((cap && convertBase(cap.value, cap.dimension, req.dimension, [l.ingredientId], input.conversions)) ?? ZERO);
-    }, ZERO);
+  // Nothing was set aside for a need with a q.b. in it. Its known part still has to come out of what
+  // is left, once for each lot, or two needs of the same lot would both count it.
+  for (const req of order) {
+    if (!req.hasKnown) continue;
+    const st = states.get(req.id)!;
+    st.uncovered = D.max(req.known.minus(st.allocated), ZERO);
+    if (req.unknownReasons.size === 0) continue;
+    for (const lot of lotOrder) {
+      const cap = req.accepted.includes(lot.ingredientId) ? capacity.get(lot.lotId) : undefined;
+      const here = cap && convertBase(cap.value, cap.dimension, req.dimension, [lot.ingredientId], input.conversions);
+      if (!cap || !here || here.lte(0) || st.uncovered.lte(0)) continue;
+      const take = D.min(st.uncovered, here);
+      st.uncovered = st.uncovered.minus(take);
+      const used = take.eq(here) ? cap.value : convertBase(take, req.dimension, cap.dimension, [lot.ingredientId], input.conversions)!;
+      cap.value = D.max(cap.value.minus(used), ZERO);
+    }
+  }
 
   for (const st of states.values()) {
     const { req } = st;
-    if (req.hasKnown && st.confirmed !== "sufficient") {
-      const without = req.known.minus(req.unknownReasons.size > 0 ? known(req) : st.allocated);
-      st.uncovered = without.gt(0) ? without : ZERO;
-    }
     if (req.unresolvedIngredient) {
       st.status = "to_confirm";
       st.extra = "uncertain";
@@ -580,6 +587,7 @@ function allocate(input: EngineInput, reqs: Req[]): Map<string, ReqState> {
     if (st.confirmed === "sufficient") {
       st.allocated = req.hasKnown ? req.known : ZERO;
       st.missing = ZERO;
+      st.uncovered = ZERO;
       st.status = "available";
       st.extra = "none";
       continue;

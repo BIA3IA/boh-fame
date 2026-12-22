@@ -203,6 +203,22 @@ describe("what was bought is counted once (spec §15.3)", () => {
     expect((await again()).toCheck).toBe(true);
   });
 
+  it("salt and oil: bought with no amount, once the pantry has none left it is to check", async () => {
+    const w = await monday();
+    await put(w.c, w.cal.id, WED, "dinner", await recipe(w.c, input("Uova al sale", 2, "sale fino q.b.")), 2);
+    const salted = (await refresh(w.c, w.list.id)).list;
+    await tick(w.c, salted, "sale fino");
+    await store(w.c, salted, "sale fino", w.pantry.id, g("1000"));
+    const again = async () => {
+      const now = await get(w.c, w.list.id);
+      return row(await apply(w.c, now, (await w.c.req("POST", `/shopping-lists/${now.id}/recalculate`, same(now))).json as Recalculation), "sale fino");
+    };
+    expect((await again()).toCheck).toBe(false);
+    const { lots } = (await w.c.req("GET", `/pantries/${w.pantry.id}`)).json as PantryDetail;
+    expect((await w.c.req("DELETE", `/pantries/${w.pantry.id}/lots/${lots.find((l) => l.ingredient.name.startsWith("sale"))!.id}`)).status).toBe(204);
+    expect((await again()).toCheck).toBe(true);
+  });
+
   it("a meal with no amount does not hide what is missing for sure", async () => {
     const w = await monday({ pantry: false });
     await tick(w.c, w.list, "spaghetti");

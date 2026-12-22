@@ -221,6 +221,16 @@ describe("pantry and quantities", () => {
     expect(pantryOf([known("300")], [line("pasta", "pasta", null, null)])).toMatchObject({ pantry: { uncovered: null, holds: "known" } });
   });
 
+  it("two needs with a q.b. on the same lot count it once", () => {
+    const any = { acceptedIngredientIds: ["latte", "latte-intero"] };
+    const lines = [line("latte", "latte", "800", "g", any), line("latte", "latte", null, null, any), line("latte intero", "latte-intero", "800", "g"), line("latte intero", "latte-intero", null, null)];
+    const sum = (grams: string) =>
+      computeQuote(input({ recipes: [recipe(lines)], lots: [lot("latte-intero", { value: grams, unit: "g" })] }))
+        .requirements.reduce((acc, r) => acc.plus(r.pantry!.uncovered ?? 0), new D(0))
+        .toString();
+    expect([sum("1600"), sum("800"), sum("0.5")]).toEqual(["0", "800", "1599.5"]);
+  });
+
   it("AC-12: unknown quantity is not sufficient; a confirmation stops applying when the need grows", () => {
     const lines = [line("pasta", "pasta", "200", "g")];
     const unknown = computeQuote(input({ products: [pasta], observations: prices, recipes: [recipe(lines)], lots: [lot("pasta", null)] }));
