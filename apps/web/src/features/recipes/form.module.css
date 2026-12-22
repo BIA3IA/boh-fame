@@ -11,77 +11,8 @@
   gap: var(--space-5);
 }
 
-/* Shared `.field` is sized for horizontal rows (flex-basis 220px); in this
-   vertical form that basis would become a 220px height. */
 .form > * {
   flex: 0 0 auto;
-}
-
-.times {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  /* Two per row on a phone, filling it; four short fields in a row from 560 px. */
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-
-@media (min-width: 560px) {
-  .times {
-    /* The empty last track lets the checkbox and the hint below use the whole row. */
-    grid-template-columns: repeat(4, minmax(0, 8.5rem)) minmax(0, 1fr);
-  }
-}
-
-.times legend {
-  padding: 0;
-  margin-bottom: var(--space-1);
-}
-
-.times > :global(p),
-.times > .offers,
-.times > .sequential {
-  grid-column: 1 / -1;
-}
-
-.timeField {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-/* «Dosi per» holds a few words («4 persone»): a short field, its hint below. */
-.yieldInput {
-  width: 100%;
-  max-width: 20rem;
-}
-
-/* Proposals read in the steps: they enter the fields only with a tap. */
-.offers {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-
-/* Ingredients and steps: one row per line, thin rules between them, no cards. */
-.rowsGroup {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.rowsTitle {
-  margin: 0;
-  font-size: 1.125rem;
-}
-
-.rowField {
-  display: grid;
-  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -102,179 +33,634 @@
   grid-area: 1 / 1;
   min-width: 0;
   box-sizing: border-box;
-  padding: calc((var(--tap) - 1.5em - 2px) / 2) var(--space-3);
-  border-width: 1px;
-  border-style: solid;
+  padding: calc((var(--tap) - 1.5em) / 2) 0;
   font: inherit;
+  letter-spacing: inherit;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
 .grow > textarea {
   width: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
   resize: none;
   overflow: hidden;
 }
 
-.rowActions {
-  display: flex;
-}
-
-.rowActions button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--tap);
-  height: var(--tap);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
+.form ::placeholder {
   color: var(--text-muted);
-  cursor: pointer;
+  opacity: 1;
 }
 
-.rowActions button:hover:not([aria-disabled="true"]) {
-  color: var(--text);
-  background: var(--primary-soft);
+/* The title of the recipe: a field like the others, in larger letters than what is under it. */
+.title {
+  font-size: 1.25rem;
+  font-weight: var(--weight-strong);
 }
 
-.rowActions button:active:not([aria-disabled="true"]) {
-  color: var(--primary);
+.title ::placeholder {
+  font-weight: 400;
 }
 
-.rowActions button[aria-disabled="true"] {
-  opacity: 0.4;
-  cursor: not-allowed;
+.titleLabel {
+  display: block;
+  margin-bottom: var(--space-1);
 }
 
-.rowsFooter {
+/* A text of a few lines in a field with a frame (the title, the description). */
+.boxed::after,
+.boxed > textarea {
+  padding: calc((var(--tap) - 1.5em - 2px) / 2) var(--space-3);
+  border: 1px solid transparent;
+}
+
+.boxed > textarea {
+  border-color: var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.boxed > textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
 }
 
-.rowsFooter > :global(p) {
+.head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+/* What to check about a field, above it. */
+.note {
+  display: flex;
+  gap: var(--space-2);
+  max-width: 68ch;
+  margin: 0;
+  font-size: 0.9375rem;
   overflow-wrap: anywhere;
 }
 
-/* On a phone the field takes the whole row, what was read and the buttons go below it. */
-.table,
-.table thead,
-.table tbody {
-  display: block;
-  width: 100%;
+.note > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning);
 }
 
-.table thead {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
-.table tr {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: var(--space-3);
-  row-gap: var(--space-1);
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--border-soft);
-}
-
-.table tbody td:first-child {
-  grid-column: 1 / -1;
+.note > span {
   min-width: 0;
 }
 
-.table th,
-.table td {
-  padding: 0;
-  text-align: left;
-}
-
-.table th {
-  color: var(--text-muted);
-  font-size: 0.9375rem;
-  font-weight: 650;
-}
-
-.table tr[data-section] textarea,
-.table tr[data-section] .grow::after {
-  font-weight: 650;
-}
-
-.reading {
+/* «per − 4 + persone». */
+.yield {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-2);
+  color: var(--text-muted);
+}
+
+.yield > p {
+  flex-basis: 100%;
+}
+
+.yieldBox {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.yieldBox:focus-within {
+  border-color: var(--primary);
+}
+
+.yieldBox:has([aria-invalid="true"]) {
+  border-color: var(--danger);
+}
+
+.yieldBox button {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  cursor: pointer;
+}
+
+.yieldBox button:hover:not([aria-disabled="true"]) {
+  color: var(--primary);
+}
+
+.yieldBox button[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.yieldBox input {
+  width: 4ch;
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* Between − and +, two rules: an empty number still looks like a box to write in. */
+.yieldBox:not([data-words]) input {
+  width: 3.5rem;
+  border-inline: 1px solid var(--border);
+  border-radius: 0;
+}
+
+.yieldBox[data-words] input {
+  width: 11rem;
+  padding: 0 var(--space-3);
+  font-weight: inherit;
+  text-align: left;
+}
+
+/* A quiet command inside the sheet: words, with the room of a button. */
+.textButton {
+  min-height: var(--tap);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--primary);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.textButton:hover {
+  background: var(--primary-soft);
+}
+
+/* The sheet: one box, and rows divided by thin rules, with no frames of their own. */
+.sheet {
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+/* Its corners cut what sticks out: the focus ring goes inside. */
+.sheet :focus-visible {
+  outline-offset: -3px;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  column-gap: var(--space-3);
+  min-height: 52px;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+}
+
+.row + .row,
+.sheetFoot,
+.how,
+.undo {
+  border-top: 1px solid var(--border-soft);
+}
+
+/* The row being written: a tint and a bar at its side, instead of a frame around the field. */
+.row:has(textarea:focus-visible) {
+  background: var(--primary-soft);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.row textarea:focus-visible {
+  outline: none;
+}
+
+.row:has([aria-invalid="true"]) {
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
+.rowMain {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: var(--space-3);
   min-width: 0;
-  font-size: 0.9375rem;
+}
+
+.rowField {
+  flex: 1;
+  min-width: 0;
+}
+
+.rowField > :global(p) {
+  padding-bottom: var(--space-2);
+}
+
+.row[data-section] .grow {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+/* Only on the rows with something to look at: under the text on a phone, right after it on a wide screen. */
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  flex-basis: 100%;
+  min-width: 0;
+  padding-bottom: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-s);
+  overflow-wrap: anywhere;
+}
+
+.amount {
   font-variant-numeric: tabular-nums;
 }
 
-.readName {
-  overflow-wrap: anywhere;
-  min-width: 0;
-}
-
-@media (min-width: 768px) {
-  .table thead {
-    position: static;
-    width: 100%;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
-  }
-
-  .table tr {
-    grid-template-columns: minmax(0, 1fr) 17rem calc(3 * var(--tap));
-  }
-
-  .table tbody td:first-child {
-    grid-column: auto;
-  }
-}
-
-.stepRows {
-  list-style: none;
-  margin: 0;
+.status button {
   padding: 0;
+  color: var(--primary);
+  font-weight: 650;
 }
 
-.stepRow {
-  display: grid;
-  grid-template-columns: 1.75rem minmax(0, 1fr);
-  align-items: start;
-  column-gap: var(--space-2);
-  row-gap: var(--space-1);
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--border-soft);
+.status .ask {
+  margin-block: var(--space-1);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-pill);
+  color: var(--warning);
+}
+
+.rowMenu {
+  opacity: 0.7;
+}
+
+.row:hover .rowMenu,
+.row:focus-within .rowMenu {
+  opacity: 1;
 }
 
 .stepNumber {
-  line-height: var(--tap);
-  color: var(--text-muted);
-  font-weight: 650;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--surface-raised);
+  color: var(--primary);
+  font-size: var(--text-s);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
-.stepRow > .rowActions {
-  grid-column: 1 / -1;
-  justify-self: end;
+.sheetFoot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  padding: var(--space-1) var(--space-2);
 }
 
-@media (min-width: 768px) {
-  .stepRow {
-    grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+.how {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.how[hidden] {
+  display: none;
+}
+
+.how p {
+  margin: 0;
+}
+
+.how b {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-4);
+}
+
+.undo > :global(p) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .rowMain {
+    flex-wrap: nowrap;
   }
 
-  .stepRow > .rowActions {
-    grid-column: auto;
+  .rowMain:has(.status) .rowField {
+    flex: 0 1 auto;
+  }
+
+  .status {
+    flex: 0 0 auto;
+    max-width: 45%;
+    min-height: var(--tap);
+    padding: 0;
+  }
+
+  .status .ask {
+    margin-block: 0;
+  }
+}
+
+/* Four boxes: two per row on a phone, four in a row from 640 px. */
+.timesGroup {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+
+@media (min-width: 640px) {
+  .times {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.time label {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-size: 0.9375rem;
+}
+
+.time small {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+/* The number and its «min» in one box, empty or not. */
+.timeValue {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-right: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.timeValue:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px var(--primary-soft);
+}
+
+.timeValue:has([aria-invalid="true"]) {
+  border-color: var(--danger);
+}
+
+.timeValue input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0 0 0 var(--space-3);
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 1.125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeValue input:focus-visible {
+  outline: none;
+}
+
+/* A question with its answer: it enters the field only with a tap. */
+.offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  color: var(--text-muted);
+}
+
+/* The categories: two even columns on a phone, instead of rows of any length. */
+@media (max-width: 639.98px) {
+  .categories > div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .categories button {
+    justify-content: center;
+    padding: var(--space-1) var(--space-2);
+    font-size: 0.9375rem;
+    line-height: 1.2;
+  }
+}
+
+/* What is rarely filled in. */
+.more {
+  border-block: 1px solid var(--border-soft);
+}
+
+.more > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 56px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.more > summary > span {
+  flex: none;
+}
+
+.more > summary > small {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.moreBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  padding-block: var(--space-2) var(--space-5);
+}
+
+.moreBody label {
+  display: block;
+  margin-bottom: var(--space-1);
+}
+
+.choices {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+
+.notice {
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.notice summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  min-height: var(--tap);
+  color: var(--primary);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.notice p {
+  max-width: 68ch;
+  margin: 0;
+}
+
+/* The actions stay at the bottom of the screen, above the phone's bar and under its menus, until
+   the form ends; the page under them stops above (scroll-padding below). */
+.bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline: calc(-1 * var(--page-gutter));
+  padding: var(--space-3) var(--page-gutter);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.bar > p {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+/* The third action, away from the two that keep the recipe: words only, at the far end of the row,
+   or centred under them on a phone (next to «Bozza salvata», when that is there). */
+.apart {
+  margin-inline-start: auto;
+}
+
+/* A field reached with Tab, or an error the page goes to, is never behind the bar. */
+html:has(.bar) {
+  scroll-padding-bottom: 6rem;
+}
+
+@media (max-width: 767.98px) {
+  .bar {
+    /* The height of the phone's bar (Shell.module.css .bottomNav), safe area included. */
+    bottom: calc(var(--bottom-nav-h) + max(0px, env(safe-area-inset-bottom) - 6px));
+  }
+
+  .bar > button {
+    flex: 1 1 auto;
+  }
+
+  .bar > p {
+    flex-basis: 55%;
+  }
+
+  .apart {
+    margin-inline: auto;
+  }
+
+  .apart > button {
+    padding-inline: var(--space-2);
+  }
+
+  html:has(.bar) {
+    scroll-padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 12rem);
+  }
+
+  /* The room for the phone's bar is under the footer already: here it would be a gap after the actions. */
+  main:has(.bar) {
+    padding-bottom: 0;
+  }
+}
+
+/* A low window (a phone on its side, or with a keyboard that takes room from the page): the bar
+   would cover what is being written, so it goes back to the end of the form. */
+@media (max-height: 520px) {
+  .bar {
+    position: static;
+  }
+
+  html:has(.bar) {
+    scroll-padding-bottom: calc(var(--bottom-nav-h) + var(--space-3));
+  }
+}
+
+/* As wide as the form it belongs to; on a phone it goes from edge to edge, like the bar under it. */
+@media (min-width: 768px) {
+  .bar {
+    margin-inline: 0;
+    padding-inline: var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m) var(--radius-m) 0 0;
   }
 }
 
@@ -354,43 +740,10 @@
   }
 }
 
-/* Tags sit high in the form: on an import review they are what to check first. */
-.tags {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-
-.tagsTitle {
-  margin: 0;
-  font-size: 1.125rem;
-}
-
-.tags > :global(p) {
-  margin: 0 0 var(--space-2);
-}
-
 /* What the form starts from (a bookmark's link): one line above the title, where it is read. */
 .lead {
   margin: 0;
   color: var(--text-muted);
   font-size: 0.9375rem;
   overflow-wrap: anywhere;
-}
-
-/* The third action, away from the two that keep the recipe: at the far end of the row, or on a
-   line of its own under them on a phone, with its words in line with the buttons' edge. */
-.apart {
-  margin-inline-start: auto;
-}
-
-@media (max-width: 767.98px) {
-  .apart {
-    flex-basis: 100%;
-    margin: var(--space-3) 0 0 calc(-1 * var(--space-4));
-  }
 }

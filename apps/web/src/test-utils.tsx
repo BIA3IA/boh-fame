@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { createMemoryRouter, type RouteObject, RouterProvider } from "react-router";
 import { vi } from "vitest";
@@ -52,6 +53,13 @@ export function renderRoutes(routes: RouteObject[], path: string) {
   return { ...utils, client, router };
 }
 
-/** The rows of the recipe form («Ingredienti», «Procedimento»): their fields, and what they say. */
+/** The rows of the recipe form («Ingredienti», «Procedimento»), the empty last one included: their fields, and what they say. */
 export const formRows = (group: "Ingredienti" | "Procedimento") => within(screen.getByRole("group", { name: group })).getAllByRole<HTMLTextAreaElement>("textbox");
 export const formRowTexts = (group: "Ingredienti" | "Procedimento") => formRows(group).map((r) => r.value);
+
+/** Something from the «⋯» of row `n` (from 1) of the recipe form: «Sposta su», «Togli»… */
+export async function formRowMenu(group: "Ingredienti" | "Procedimento", n: number, action: string) {
+  const row = formRows(group)[n - 1]!.closest("li")!;
+  await userEvent.click(within(row).getByRole("button", { name: /^Altro, / }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: action }));
+}

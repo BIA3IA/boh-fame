@@ -318,7 +318,7 @@ export async function buildTikTokDraft(video: TikTokVideo, oembed: OEmbed, ai: C
         field: "ingredients",
         level: "warning",
         message: foreign
-          ? `La didascalia è in ${LANGUAGE_NAMES_IT[foreign]}: un modello AI l'ha tradotta in italiano partendo solo dalla didascalia. Confronta ogni riga con la didascalia originale qui sopra e con il video prima di salvare.`
+          ? `La didascalia è in ${LANGUAGE_NAMES_IT[foreign]}: un modello AI l'ha tradotta in italiano partendo solo dalla didascalia. Confronta ogni riga con la didascalia originale e con il video prima di salvare.`
           : "Ingredienti e passaggi sono stati riordinati da un modello AI partendo solo dalla didascalia: controllali uno per uno con il video prima di salvare.",
       };
     }

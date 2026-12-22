@@ -1,5 +1,5 @@
 import type { DraftTranscript, RecipeDraft, TranscriptDecisionRequest, TranscriptField } from "@boh/contracts";
-import { AudioLines, Check, Video } from "lucide-react";
+import { AudioLines, Check, ChevronDown, Video } from "lucide-react";
 import { type MutableRefObject, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
@@ -126,14 +126,19 @@ function Upload({ d, t, onDraft }: { d: RecipeDraft; t: DraftTranscript | null; 
       ) : null}
       {t?.status === "rejected" ? <p className={f.hint}>Non abbiamo usato le parole di quel video. Se vuoi, aggiungi quello giusto.</p> : null}
       <p id={hintId} className={styles.voiceText}>
-        Salva il video dal telefono e aggiungilo qui: lo ascoltiamo e scriviamo nei campi vuoti quello che si sente. Quello che c'è già nella
-        didascalia resta com'è.
+        Salvalo dal telefono e aggiungilo qui: lo ascoltiamo e riempiamo solo i campi vuoti.
       </p>
       {upload ? (
-        <p className={f.hint}>
-          Al massimo {minutes(upload.maxSeconds)} minuti e {mb(upload.maxBytes)} MB. Il video si cancella appena ne abbiamo tolto l'audio, l'audio appena
-          l'abbiamo ascoltato; le parole restano solo in questa bozza.
-        </p>
+        <details className={styles.howRead}>
+          <summary>
+            Che fine fa il video?
+            <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
+          </summary>
+          <p>
+            Al massimo {minutes(upload.maxSeconds)} minuti e {mb(upload.maxBytes)} MB. Il video si cancella appena ne abbiamo tolto l'audio, l'audio
+            appena l'abbiamo ascoltato; le parole restano solo in questa bozza.
+          </p>
+        </details>
       ) : null}
       {busy ? (
         <div role="status" className={styles.voiceProgress}>
@@ -233,8 +238,7 @@ function IsThisTheVideo({ d, t, control, version, onDraft }: { d: RecipeDraft; t
         </figure>
       </div>
       <p className={styles.voiceText}>
-        Se è il video del link, usiamo le parole nei campi ancora vuoti. Se è un altro video, non le usiamo: la ricetta salvata porta il nome di chi ha
-        fatto il video del link.
+        Se è lui, le parole vanno nei campi ancora vuoti. Se è un altro non le usiamo: la ricetta porta il nome di chi ha fatto il video del link.
       </p>
       <div className={styles.voiceActions}>
         <Button variant="secondary" disabled={pending !== null} onClick={() => void decide("confirm")}>
