@@ -143,7 +143,9 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
     const user = userEvent.setup();
     renderHouse({ mine: [meal("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", { calendarId: HOME, readOnly: true })] });
     const row = await screen.findByRole("button", { name: "Carbonara, pasto di Casa Milano, 3 porzioni" }, LAZY);
-    expect(row).toHaveTextContent("Casa Milano");
+    // The dish first, then whose it is.
+    expect(row).toHaveTextContent(/^CarbonaraCasa Milano3 porzioni$/);
+    expect(within(row).getByTitle("Casa Milano")).toBeInTheDocument();
     await user.click(row);
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
     expect(within(panel).getByRole("link", { name: "Apri in Casa Milano" })).toHaveAttribute("href", houseCalendarHref(HOUSE, monday));
@@ -264,6 +266,13 @@ describe("«A tavola», presence and the guests (calendario.md §6)", { timeout:
     const { toggle, content } = await openRow(opened.user, opened.panel, "A tavola");
     return { ...opened, toggle, table: within(content) };
   };
+
+  it("with nobody at the table says the portions only: the row says «nessuno»", async () => {
+    const { panel } = await openMeal({ table: tableOf({ present: [], absent: [person(BIANCA, "Bianca", true), person(MARCO, "Marco")], size: 0 }), servings: 4 });
+    expect(within(panel).getByText("4 porzioni", { selector: "p" })).toBeInTheDocument();
+    expect(within(panel).queryByText(/0 a tavola/)).toBeNull();
+    expect(within(panel).getByRole("button", { name: "A tavola, nessuno" })).toBeInTheDocument();
+  });
 
   it("has one switch per person, its state in words, and says who is there on the closed row", async () => {
     const { panel, user } = await openMeal({ table: tableOf({ present: [person(MARCO, "Marco"), person(BIANCA, "Bianca", true)], absent: [person(GIULIA, "Giulia")], size: 2 }), servings: 5 });

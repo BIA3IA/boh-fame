@@ -121,11 +121,18 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  overflow-wrap: anywhere;
 }
 
 .house svg {
   flex: none;
+}
+
+/* One line: whose meal it is comes after the dish. Whole in the name of the tile. */
+.houseName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .preview {

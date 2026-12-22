@@ -30,12 +30,20 @@
   overflow-wrap: anywhere;
 }
 
-/* The title is a link of its own: as tall as a finger, like the buttons below. */
+/* The title is a link of its own: what one presses is as tall as a finger, but takes no more room
+   than the title of a free text, so every option has the same spaces. */
 .optionLink {
-  display: inline-flex;
-  align-items: center;
+  position: relative;
   align-self: flex-start;
-  min-height: var(--tap);
+}
+
+.optionLink::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: max(100%, var(--tap));
+  transform: translateY(-50%);
 }
 
 /* «Ritira» and «Togli» are shorter than a finger is wide. */

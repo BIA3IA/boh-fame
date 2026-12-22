@@ -5221,3 +5221,9 @@ Terzo giro, lo stesso giorno, unendo `main` con le tendine comuni (#131); sempre
 - **Ospite, spostamento, porzioni e il modulo «Aggiungi» no**: si rifanno in un attimo.
 - **«Opzioni scartate» usa `Disclosure`.** Le righe di un pasto restano `MealRow`; il perché è in
   `docs/design.md`.
+- **«Mostra colazione, merenda e dolce» ha il colore di ciò che si preme e una freccia**: grigio sembrava
+  una frase, e la proprietaria se n'era già lamentata.
+- **In «Mie» il piatto viene prima della casa**: il nome della casa sta sotto, su una riga, con i puntini;
+  intero è nel nome accessibile.
+- **«0 a tavola» non si scrive accanto alle porzioni**: lo dice già la riga «A tavola», «nessuno».
+- **La riga «Commenti» aperta non ripete l'ultimo commento**, che è subito sotto.

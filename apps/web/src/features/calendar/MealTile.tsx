@@ -63,13 +63,13 @@ export function MealTiles({ meals, side = false, swapping, selectedId, onMeal }:
               </span>
             ) : null}
             <span className={styles.text}>
+              <span className={styles.title}>{m.kind === "undecided" ? "Da decidere" : m.title}</span>
               {m.readOnly && m.houseName ? (
-                <span className={styles.house}>
+                <span className={styles.house} title={m.houseName}>
                   <Icon as={House} size={14} />
-                  {m.houseName}
+                  <span className={styles.houseName}>{m.houseName}</span>
                 </span>
               ) : null}
-              <span className={styles.title}>{m.kind === "undecided" ? "Da decidere" : m.title}</span>
               <Facts meal={m} preview={side} />
               <Signs meal={m} ownHere={ownHere} />
             </span>

@@ -13,13 +13,23 @@
   grid-auto-columns: minmax(0, 1fr);
 }
 
+/* Columns of the same width, three to a row; two when that would leave one alone below. */
 .segmented[data-wrap] {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.segmented[data-wrap] > * {
-  flex: 1 1 auto;
+.segmented[data-wrap]:has(> :nth-child(2):last-child, > :nth-child(4):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.segmented[data-wrap]:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* «Colazione» in a third of a 320 px phone. */
+.segmented[data-wrap] .segment {
+  padding-inline: var(--space-1);
 }
 
 .option {

@@ -808,17 +808,13 @@ textarea.textarea {
 
 .hiddenSlots {
   align-self: flex-start;
-  color: var(--text-muted);
+  text-align: left;
 }
 
 .pastHint {
   margin: var(--space-2) 0 0;
   color: var(--text-muted);
   font-size: var(--text-s);
-}
-
-.hiddenSlots:hover {
-  color: var(--primary);
 }
 
 /* «Proposte per questo posto» (§4.1): three rows with hairlines, each with a quiet outline action. */

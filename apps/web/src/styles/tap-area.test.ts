@@ -9,7 +9,9 @@ const rule = (name: string) => ruleOf(css, name);
 
 describe("tap area of a meal's options", () => {
   it("the title is as tall as a finger, and «Ritira» and «Togli» as wide", () => {
-    expect(rule("optionLink")).toMatch(/display: inline-flex;[^]*min-height: var\(--tap\);/);
+    // Without taking the room: the same spaces as an option without a link.
+    expect(rule("optionLink")).toContain("position: relative;");
+    expect(rule("optionLink::after")).toMatch(/position: absolute;[^]*height: max\(100%, var\(--tap\)\);/);
     expect(rule("optionAction")).toContain("min-width: var(--tap);");
   });
 });

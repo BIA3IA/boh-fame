@@ -5,7 +5,7 @@ import styles from "./Segmented.module.css";
  * the segments inside, the chosen one filled. Views of a page are buttons (`aria-pressed`); a
  * field of a form passes `name` and gets radios, with the arrow keys that come with them.
  * Pressing the chosen one does nothing. `fill`: as wide as its place, segments of the same width.
- * `wrap`: more of them than a phone has room for go on a second row, each row full.
+ * `wrap`: more of them than a phone has room for go on more rows, in columns of the same width.
  */
 export function Segmented<T extends string>({
   label,

@@ -410,6 +410,8 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     const { toggle, content } = await openRow(user, panel, "Commenti");
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "PUT")).toBe(true));
     expect(within(content).getAllByRole("listitem")[1]).toHaveAttribute("data-fresh", "true");
+    // Open, the last comment is not said twice.
+    expect(toggle).not.toHaveTextContent("Compro io");
     // Half a comment stays through closing; what was new no longer is.
     await user.type(within(content).getByLabelText("Scrivi un commento"), "Arrivo");
     await user.click(toggle);
@@ -497,13 +499,13 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     expect(toggle).toHaveAccessibleName("Commenti (1), da salvare");
     await user.click(toggle);
     await user.clear(field);
-    expect(toggle).toHaveAccessibleName("Commenti (1), 1 commento");
+    expect(toggle).toHaveAccessibleName("Commenti (1)");
     await user.click(within(content).getByRole("button", { name: "Modifica" }));
-    expect(toggle).toHaveAccessibleName("Commenti (1), 1 commento");
+    expect(toggle).toHaveAccessibleName("Commenti (1)");
     await user.type(within(content).getByLabelText("Modifica il commento"), " e il pecorino");
     expect(toggle).toHaveAccessibleName("Commenti (1), da salvare");
     await user.click(within(content).getByRole("button", { name: "Lascia stare" }));
-    expect(toggle).toHaveAccessibleName("Commenti (1), 1 commento");
+    expect(toggle).toHaveAccessibleName("Commenti (1)");
   });
 
   // Each way out of the panel, on a phone; the text is there again without a question in between.
@@ -570,7 +572,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     const again = await openRow(user, await openMeal(user), "Commenti");
     expect(await within(again.content).findByLabelText("Modifica il commento")).toHaveValue("Commento 1 bis");
     await user.click(within(again.content).getByRole("button", { name: "Lascia stare" }));
-    expect(again.toggle).toHaveAccessibleName("Commenti (13), 13 commenti");
+    expect(again.toggle).toHaveAccessibleName("Commenti (13)");
   });
 
   it("sent again from a panel opened again it is the same comment, and once sent the field is empty", async () => {

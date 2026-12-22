@@ -270,7 +270,8 @@ export function MealPanel({
 
   const warnings = warningLines(meal);
   const facts = [
-    table ? `${table.size} a tavola` : null,
+    // «0 a tavola, 4 porzioni» says nothing: that nobody is there is on the row «A tavola».
+    table && table.size > 0 ? `${table.size} a tavola` : null,
     hasPeople && meal.servings !== null ? portionsLabel(meal.servings) : null,
     meal.kind === "free" ? "non entra nella spesa" : null,
   ].filter((x) => x !== null);
@@ -403,7 +404,8 @@ export function MealPanel({
             title={meal.comments.count > 0 ? `Commenti (${meal.comments.count})` : "Commenti"}
             pill={meal.comments.unread > 0 ? newLabel(meal.comments) : null}
             unsaved={commentDirty}
-            summary={lastCommentLabel(meal.comments)}
+            // Open, the last comment is in the list right below.
+            summary={open.has("comments") ? null : lastCommentLabel(meal.comments)}
             open={open.has("comments")}
             onToggle={() => toggle("comments")}
             toggleRef={commentsToggle}
