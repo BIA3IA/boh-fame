@@ -82,8 +82,8 @@ function AccountActions({ recipe, target, choices, isOld }: Omit<Props, "cookHre
       ) : (
         <p className={f.hint}>Servono ingredienti strutturati per fare una lista.</p>
       )}
-      {open === "calendar" ? <PutInCalendarPanel id={calendarId} recipe={recipe} target={target} onDone={closeCalendar} onClose={() => closeCalendar(null)} /> : null}
-      {done ? <PutInCalendarDone result={done} /> : null}
+      {!isOld && open === "calendar" ? <PutInCalendarPanel id={calendarId} recipe={recipe} target={target} onDone={closeCalendar} onClose={() => closeCalendar(null)} /> : null}
+      {!isOld && done ? <PutInCalendarDone result={done} /> : null}
     </>
   );
 }

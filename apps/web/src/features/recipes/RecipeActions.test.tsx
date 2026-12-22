@@ -1,8 +1,9 @@
 import type { PantryOutlook, PantrySummary, RecipeDetail, ShoppingListSummary } from "@boh/contracts";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { json, apiError, renderRoutes, stubApi, type Handler } from "../../test-utils.tsx";
+import { json, apiError, deferred, renderRoutes, stubApi, type Handler } from "../../test-utils.tsx";
 import { RecipeActions } from "./RecipeActions.tsx";
 
 const RECIPE = "44444444-4444-4444-8444-444444444444";
@@ -68,6 +69,19 @@ const outlook: PantryOutlook = {
   expiring: [],
 };
 
+/** The page around the actions: the version one is looking at can change under them. */
+function Page({ recipe, isOld }: { recipe: RecipeDetail; isOld: boolean }) {
+  const [old, setOld] = useState(isOld);
+  return (
+    <>
+      <button type="button" onClick={() => setOld(true)}>
+        Versione vecchia
+      </button>
+      <RecipeActions recipe={recipe} target="4" choices={{ alternatives: {}, optionals: [], rounding: {} }} cookHref="/cucina/x" isOld={old} />
+    </>
+  );
+}
+
 function show({ kind = "account", lists = [], houses = [], handlers = {}, over = {}, isOld = false }: { kind?: "account" | "guest"; lists?: ShoppingListSummary[]; houses?: string[]; handlers?: Record<string, Handler>; over?: Partial<RecipeDetail>; isOld?: boolean } = {}) {
   const me = { principalId: ME, kind, expiresAt: NOW, account: kind === "account" ? { provider: "pocketid", email: null } : null, preferences: { locale: "it-IT", theme: "system", version: 0 } };
   const fetchMock = stubApi({
@@ -87,14 +101,15 @@ function show({ kind = "account", lists = [], houses = [], handlers = {}, over =
     [
       {
         path: "/",
-        element: <RecipeActions recipe={{ ...recipe, ...over }} target="4" choices={{ alternatives: {}, optionals: [], rounding: {} }} cookHref="/cucina/x" isOld={isOld} />,
+        element: <Page recipe={{ ...recipe, ...over }} isOld={isOld} />,
       },
       { path: "*", element: <p>Altra pagina</p> },
     ],
     "/",
   );
   const posts = () => fetchMock.mock.calls.filter(([url, init]) => init?.method === "POST" && !url.includes("/sessions/")).map(([url, init]) => ({ url, body: JSON.parse(String(init!.body)), key: new Headers(init!.headers).get("idempotency-key") }));
-  return { ...rendered, posts };
+  const requests = (path: string) => fetchMock.mock.calls.filter(([url]) => url.replace(/^\/api\/v1/, "") === path).length;
+  return { ...rendered, posts, requests };
 }
 
 const openList = async (user: ReturnType<typeof userEvent.setup>) => {
@@ -135,6 +150,16 @@ describe("le azioni della ricetta", () => {
     expect(await screen.findByRole("button", { name: "In lista" })).toBeDisabled();
     expect(screen.getByText("Servono ingredienti strutturati per fare una lista.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "In calendario" })).toBeNull();
+  });
+
+  it("passando a una versione vecchia il riquadro del calendario sparisce con il suo pulsante", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole("button", { name: "In calendario" }));
+    expect(screen.getByRole("region", { name: "Metti in calendario" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Versione vecchia" }));
+    expect(screen.queryByRole("button", { name: "In calendario" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Metti in calendario" })).toBeNull();
   });
 });
 
@@ -195,6 +220,72 @@ describe("il riquadro «In lista»", () => {
     await user.click(panel.getByRole("button", { name: "Crea la lista" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/liste/new"));
     expect(posts()[0]!.url).toContain(`/houses/${HOUSE}/shopping-lists`);
+  });
+
+  it("finché non sa quali case hai non chiede e non crea niente", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(`bohfame.owner.${ME}`, HOUSE);
+    const houses = deferred<Response>();
+    const { requests } = show({ lists: [SATURDAY], handlers: { "GET /houses": () => houses.promise } });
+    const panel = await openList(user);
+    expect(panel.getByRole("status")).toHaveTextContent("Guardo le liste aperte…");
+    expect(panel.queryByRole("button")).toBeNull();
+    expect(requests("/shopping-lists")).toBe(0);
+    houses.resolve(json({ items: [{ id: HOUSE, name: "Casa Milano", role: "admin", memberCount: 2, newCalendarComments: 0 }], maxHouses: 5 }));
+    expect(await panel.findByRole("radio", { name: "Casa Milano" })).toBeChecked();
+    expect(requests("/shopping-lists")).toBe(0);
+  });
+
+  it("se le case non si leggono lo dice, e si riprova", async () => {
+    const user = userEvent.setup();
+    let ok = false;
+    show({ handlers: { "GET /houses": () => (ok ? json({ items: [], maxHouses: 5 }) : apiError(503, "UNAVAILABLE")) } });
+    const panel = await openList(user);
+    expect(await panel.findByRole("alert")).toHaveTextContent("Non riusciamo a leggere le tue case.");
+    expect(panel.queryByRole("button", { name: "Crea la lista" })).toBeNull();
+    ok = true;
+    await user.click(panel.getByRole("button", { name: "Riprova" }));
+    expect(await panel.findByRole("button", { name: "Crea la lista" })).toBeInTheDocument();
+  });
+
+  it("dice che sta leggendo le liste, e quando non ci riesce", async () => {
+    const user = userEvent.setup();
+    const first = deferred<Response>();
+    let answers = 0;
+    const { posts } = show({ handlers: { "GET /shopping-lists": () => (answers++ === 0 ? first.promise : json({ items: [SATURDAY] })) } });
+    const panel = await openList(user);
+    expect(await panel.findByRole("status")).toHaveTextContent("Guardo le liste aperte…");
+    // Not yet: the list one wants may be about to show up.
+    await user.click(panel.getByRole("button", { name: "Crea la lista" }));
+    expect(posts()).toEqual([]);
+    first.resolve(apiError(503, "UNAVAILABLE"));
+    expect(await panel.findByRole("alert")).toHaveTextContent("Non riusciamo a leggere le liste che hai già. Puoi farne una nuova.");
+    expect(panel.getByRole("button", { name: "Crea la lista" })).not.toHaveAttribute("aria-disabled");
+    await user.click(panel.getByRole("button", { name: "Riprova" }));
+    expect(await panel.findByRole("radio", { name: "Spesa di sabato" })).toBeInTheDocument();
+    expect(panel.queryByRole("alert")).toBeNull();
+  });
+
+  it("l'errore va via quando cambi una risposta", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("bohfame.pantryId", PANTRY);
+    show({ lists: [SATURDAY], houses: ["Casa Milano"], handlers: { "POST /shopping-lists": () => apiError(503, "UNAVAILABLE", "Riprova tra poco.") } });
+    const panel = await openList(user);
+    await panel.findByRole("checkbox");
+    const fail = async () => {
+      await user.click(panel.getByRole("button", { name: "Crea la lista" }));
+      expect(await panel.findByRole("alert")).toHaveTextContent("Riprova tra poco.");
+    };
+    await fail();
+    await user.click(panel.getByRole("checkbox"));
+    expect(panel.queryByRole("alert")).toBeNull();
+    await fail();
+    await user.click(panel.getByRole("radio", { name: "Spesa di sabato" }));
+    expect(panel.queryByRole("alert")).toBeNull();
+    await user.click(panel.getByRole("radio", { name: "Lista nuova" }));
+    await fail();
+    await user.click(panel.getByRole("radio", { name: "Casa Milano" }));
+    expect(panel.queryByRole("alert")).toBeNull();
   });
 
   it("«da ricomprare» solo per una lista nuova; riprovare la stessa richiesta tiene la chiave, una diversa no", async () => {
