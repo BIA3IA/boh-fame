@@ -261,7 +261,7 @@ describe("room list", { timeout: 20_000 }, () => {
     const box = () => screen.getByRole("checkbox", { name: /^Spaghetti/ });
     await screen.findByRole("checkbox", { name: /^Spaghetti/ }, LAZY);
     await user.click(box());
-    expect(await screen.findByRole("alert")).toHaveTextContent(/La quantità di «Spaghetti» è cambiata: era 200 g, adesso è 800 g\. La spunta non è stata salvata/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Era 200\s?g, adesso sono 800\s?g: spunta non salvata\./);
     await waitFor(() => expect(box()).not.toBeChecked());
     await waitFor(() => expect(screen.getByText(/^servono 800/)).toBeInTheDocument());
     await user.click(box());

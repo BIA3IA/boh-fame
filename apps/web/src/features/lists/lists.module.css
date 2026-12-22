@@ -656,8 +656,7 @@ a.selectionTitle {
   color: var(--text-muted);
 }
 
-.listNotice,
-.conflict {
+.listNotice {
   display: grid;
   gap: var(--space-3);
   margin: 0 0 var(--space-4);
@@ -667,9 +666,22 @@ a.selectionTitle {
   background: var(--surface);
 }
 
-.conflict p {
+/* What happened to a row's tick, inside the row: no box in the list, under the name and past the tick. */
+.rowNotice {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 0 var(--space-3) calc(28px + var(--space-3));
+}
+
+.rowNotice p {
   margin: 0;
   font-weight: 600;
+  color: var(--warning);
+}
+
+/* The row it was about is gone: only the notice, where the row was. */
+.item > .rowNotice:first-child {
+  padding-top: var(--space-3);
 }
 
 /* «Aggiungi gli acquisti alla dispensa» (frigo.md §4.1): a panel in the page, short fields

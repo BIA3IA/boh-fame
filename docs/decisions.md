@@ -5496,9 +5496,9 @@ Una pagina rimasta indietro mostrava «200 g di spaghetti», la lista intanto er
 spunta contava come 800 g comprati: nessun ricalcolo chiedeva più i 600 che mancavano. Deciso su delega
 della proprietaria, 22/12/2026, si può cambiare:
 
-- **La spunta non si salva e la pagina lo dice**: «La quantità di «Spaghetti» è cambiata: era 200 g,
-  adesso è 800 g. La spunta non è stata salvata: controlla quanto ne hai, poi spunta di nuovo». La lista
-  si rilegge, le altre spunte e quelle in coda restano, «Spunta di nuovo» vale per la quantità nuova.
+- **La spunta non si salva e la pagina lo dice nella riga**, sotto il nome: «Era 200 g, adesso sono
+  800 g: spunta non salvata.», con «Spunta di nuovo» (vale per la quantità nuova) e «Va bene». La lista
+  si rilegge, le altre spunte e quelle in coda restano.
   L'issue proponeva altro: tenere la spunta per i 200 g visti e mostrare «da integrare: 600 g». Qui il
   server dovrebbe fidarsi di una quantità mandata dalla pagina e scriverla al posto della sua; la frase
   chiede un tocco in più, ma chi è al supermercato sa subito che ne serve altra.
@@ -5511,5 +5511,16 @@ della proprietaria, 22/12/2026, si può cambiare:
   spunta vale per la riga com'è, come prima, finché non si ricarica; un server vecchio ignora il campo di
   una pagina nuova. Per le pagine vecchie l'errore dell'issue resta quindi possibile fino al
   ricaricamento.
+- **L'avviso sta dove c'è il dito, non in cima.** La prova nel browser, con 20 righe a 390 px, lo
+  trovava circa 1.800 px più su: sembrava che la spunta non funzionasse. Ora ce n'è uno per riga, nella
+  lista e nella stanza, anche per le spunte cambiate da altri mentre non c'era rete. La riga resta
+  ferma, scendono quelle sotto; lo legge anche chi usa uno screen reader, e dopo un tasto il focus va
+  alla casella della riga.
+- **Una riga che non c'è più lo dice al suo posto**, finché non si tocca «Va bene»: ««Spaghetti» non è
+  più nella lista», e «è già in dispensa» quando la lista riletta lo dice («a disposizione» nella
+  stanza, come il resto di quella pagina). Solo il nome che era già sullo schermo; di una riga in coda da
+  prima di un ricaricamento il nome non si sa, e non si inventa. Se è sparita tutta la lista, come prima.
+- **Più tocchi veloci su una riga vecchia**: dopo il rifiuto parte subito l'ultima scelta, senza i 5
+  secondi del nuovo tentativo.
 - **La spunta blocca la riga mentre la guarda**: se un ricalcolo la sta riscrivendo aspetta e confronta
   con la quantità nuova. Nessuna migrazione.

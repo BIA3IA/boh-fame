@@ -19,12 +19,14 @@ import { euro, observedLabel } from "../pricing/format.ts";
 import { CalendarChanged, NotInShopping } from "./FromCalendar.tsx";
 import { ItemRow } from "./ItemRow.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
-import { amountChangedText, DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "./text.ts";
+import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "./text.ts";
+import { GoneRow, RowNotice } from "./TickNotice.tsx";
+import { type TickNotice, withGoneRows } from "./tickNotices.ts";
 import styles from "./lists.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
-import { authorLabel, houseKeys, housePoll, LIST_NOTICES, LIST_POLL_MS } from "../houses/data.ts";
+import { houseKeys, housePoll, LIST_NOTICES, LIST_POLL_MS } from "../houses/data.ts";
 import { CopyToMine, MoveToHouse } from "../houses/MoveCopy.tsx";
-import { type CheckConflict, useChecks } from "./useChecks.ts";
+import { useChecks } from "./useChecks.ts";
 import { canAddToPantry, PurchasesPanel, purchasesMessage } from "./PurchasesPanel.tsx";
 
 function AddManual({ list }: { list: ShoppingList }) {
@@ -92,7 +94,7 @@ function ListDetailPageContent() {
   const me = useQuery(meQuery);
   // A house list follows the others every 4 s while the tab is visible (§10.2); a personal one does not.
   const list = useQuery({ ...listQuery(listId), refetchInterval: housePoll(LIST_POLL_MS), refetchIntervalInBackground: false, refetchOnWindowFocus: true });
-  const { queue, check, error: checkError, conflicts, reapply, dismiss, forget } = useChecks(list.data, me.data?.principalId ?? null, listId);
+  const { queue, check, error: checkError, notices, reapply, dismiss, forget } = useChecks(list.data, me.data?.principalId ?? null, listId);
   const notFound = list.error instanceof ApiError && (list.error.status === 404 || list.error.status === 401);
   useEffect(() => {
     // Left the house, or the list is gone: its queued ticks have nowhere to go (A.6).
@@ -157,7 +159,6 @@ function ListDetailPageContent() {
   const l = list.data;
   const isChecked = (i: ShoppingItem) => queue[i.id]?.checked ?? i.checked;
   const needed = l.items.filter((i) => i.state === "needed");
-  const notNeeded = l.items.filter((i) => i.state === "not_needed");
   const done = needed.filter(isChecked).length;
   const pct = needed.length ? Math.round((done / needed.length) * 100) : 0;
   const pendingCount = Object.keys(queue).length;
@@ -176,19 +177,35 @@ function ListDetailPageContent() {
     }
   };
 
-  const row = (i: ShoppingItem) => (
-    <ItemRow
-      key={i.id}
-      item={i}
-      checked={isChecked(i)}
-      pending={i.id in queue}
-      showRecipes={multi}
-      busy={deleteItem.isPending && deleteItem.variables?.id === i.id}
-      onCheck={(v) => check(i, v)}
-      onPatch={(patch) => patchItem.mutateAsync({ item: i, patch })}
-      onDelete={i.origin !== "recipe" || i.state === "not_needed" ? () => deleteItem.mutate(i) : null}
-    />
-  );
+  // A row ticked here that is gone keeps its place until the page has said so (`GoneRow`).
+  const inList = new Set(l.items.map((i) => i.id));
+  const shown = withGoneRows(l.items, notices);
+  const notNeeded = shown.filter((i) => i.state === "not_needed");
+  const countOf = (items: ShoppingItem[]) => {
+    const here = items.filter((i) => inList.has(i.id));
+    return here.length > 0 ? `${here.filter(isChecked).length}/${here.length}` : null;
+  };
+  const settled = list.isError || !list.isFetching;
+  const goneRow = (n: TickNotice) => <GoneRow key={n.itemId} notice={n} list={l} covered="in dispensa" onDismiss={() => dismiss(n.itemId)} />;
+  const neverSeen = notices.filter((n) => !n.was && !inList.has(n.itemId));
+  const row = (i: ShoppingItem) => {
+    const n = notices.find((x) => x.itemId === i.id);
+    if (n && !inList.has(i.id)) return goneRow(n);
+    return (
+      <ItemRow
+        key={i.id}
+        item={i}
+        checked={isChecked(i)}
+        pending={i.id in queue}
+        showRecipes={multi}
+        busy={deleteItem.isPending && deleteItem.variables?.id === i.id}
+        onCheck={(v) => check(i, v)}
+        onPatch={(patch) => patchItem.mutateAsync({ item: i, patch })}
+        onDelete={i.origin !== "recipe" || i.state === "not_needed" ? () => deleteItem.mutate(i) : null}
+        notice={n && (!n.gone || settled) ? <RowNotice notice={n} item={i} onReapply={() => reapply(i, n)} onDismiss={() => dismiss(i.id)} /> : null}
+      />
+    );
+  };
 
   return (
     <article className={styles.detail}>
@@ -220,9 +237,6 @@ function ListDetailPageContent() {
         </p>
       ) : null}
       <CalendarChanged list={l} />
-      {conflicts.map((c) => (
-        <ConflictNotice key={c.itemId} conflict={c} item={l.items.find((i) => i.id === c.itemId)} onReapply={() => reapply(c)} onDismiss={() => dismiss(c.itemId)} />
-      ))}
 
       <section className={styles.totals} aria-label="Riepilogo">
         <div>
@@ -359,21 +373,17 @@ function ListDetailPageContent() {
 
       <div className={styles.columns}>
         <div className={styles.itemsCol}>
-          {needed.length === 0 ? (
-            <p className={styles.allSet}>Non manca niente: hai già tutto quello che serve.</p>
-          ) : (
-            groupByDepartment(needed).map((g) => (
-              <section key={g.department} className={styles.department} aria-labelledby={`dep-${g.department}`}>
-                <h2 id={`dep-${g.department}`} className={styles.departmentTitle}>
-                  {g.label}
-                  <span className={styles.departmentCount}>
-                    {g.items.filter(isChecked).length}/{g.items.length}
-                  </span>
-                </h2>
-                <ul className={styles.items}>{g.items.map(row)}</ul>
-              </section>
-            ))
-          )}
+          {neverSeen.length > 0 ? <ul className={styles.items}>{neverSeen.map(goneRow)}</ul> : null}
+          {needed.length === 0 ? <p className={styles.allSet}>Non manca niente: hai già tutto quello che serve.</p> : null}
+          {groupByDepartment(shown.filter((i) => i.state === "needed")).map((g) => (
+            <section key={g.department} className={styles.department} aria-labelledby={`dep-${g.department}`}>
+              <h2 id={`dep-${g.department}`} className={styles.departmentTitle}>
+                {g.label}
+                <span className={styles.departmentCount}>{countOf(g.items)}</span>
+              </h2>
+              <ul className={styles.items}>{g.items.map(row)}</ul>
+            </section>
+          ))}
 
           {l.coveredByPantry.length > 0 ? (
             <p className={styles.covered}>
@@ -405,37 +415,6 @@ function ListDetailPageContent() {
         </aside>
       </div>
     </article>
-  );
-}
-
-/**
- * A queued tick the server did not apply (§10.3): somebody else changed it while
- * this person was offline. Online the last tick wins; from offline, whoever was
- * online wins, and the page says so instead of losing the tick in silence. The same for a tick on
- * an amount that changed meanwhile: the person says whether what they have is enough.
- */
-function ConflictNotice({ conflict, item, onReapply, onDismiss }: { conflict: CheckConflict; item: ShoppingItem | undefined; onReapply: () => void; onDismiss: () => void }) {
-  const name = cap(item?.name ?? conflict.name);
-  const now = item?.checked ?? !conflict.wanted;
-  const text = conflict.amount
-    ? amountChangedText(name, conflict.amount.seen, conflict.amount.now)
-    : item?.checkedBy
-      ? `Mentre eri senza rete ${authorLabel(item.checkedBy)} ha ${now ? `spuntato «${name}»` : `tolto la spunta a «${name}»`}: abbiamo tenuto la sua.`
-      : `Mentre eri senza rete la spunta di «${name}» è cambiata altrove: abbiamo tenuto quella.`;
-  return (
-    <div className={styles.conflict} role="alert">
-      <p>{text}</p>
-      <div className={f.actions}>
-        {now !== conflict.wanted ? (
-          <Button variant="secondary" onClick={onReapply}>
-            {conflict.wanted ? "Spunta di nuovo" : "Togli di nuovo la spunta"}
-          </Button>
-        ) : null}
-        <Button variant="secondary" onClick={onDismiss}>
-          Va bene
-        </Button>
-      </div>
-    </div>
   );
 }
 

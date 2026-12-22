@@ -52,11 +52,26 @@ function amountText(s: ItemSeen): string | null {
   return q ? `${qtyLabel(q)}${s.hasUnknownPart ? " + q.b." : ""}` : s.hasUnknownPart ? "q.b." : null;
 }
 
-/** A tick that was not saved, because the row asks for another amount than the one it was put on. */
-export function amountChangedText(name: string, seen: ItemSeen, now: ItemSeen): string {
+/**
+ * A tick that was not saved, because the row asks for another amount than the one it was put on.
+ * Said in the row, under its name: «Era 200 g, adesso sono 600 g: spunta non salvata.»
+ */
+export function amountChangedText(seen: ItemSeen, now: ItemSeen): string {
   const [before, after] = [amountText(seen), amountText(now)];
-  const what = before && after && before !== after ? `: era ${before}, adesso è ${after}` : "";
-  return `La quantità di «${cap(name)}» è cambiata${what}. La spunta non è stata salvata: controlla quanto ne hai, poi spunta di nuovo.`;
+  // Words written by hand are quoted as they are; «1 pz», «1,5 kg» and «q.b.» are one thing, «600 g» many.
+  const said = (s: ItemSeen, text: string) => (s.quantityText ? `«${text}»` : text);
+  const what =
+    after === null || after === before
+      ? "La quantità è cambiata"
+      : `${before === null ? "La quantità è cambiata" : `Era ${said(seen, before)}`}, adesso ${now.quantityText || /^([01]\b|q)/.test(after) ? "è" : "sono"} ${said(now, after)}`;
+  return `${what}: spunta non salvata.`;
+}
+
+/** A row that was ticked here and is no longer in the list. `covered`: «in dispensa», or what the page calls it. */
+export function goneText(name: string | null, coveredByPantry: string[], covered: string): string {
+  if (name === null) return "Una riga che avevi cambiato non è più nella lista.";
+  const inPantry = coveredByPantry.some((n) => cap(n) === cap(name));
+  return `«${cap(name)}» non è più nella lista${inPantry ? `: è già ${covered}` : ""}.`;
 }
 
 export function productText(item: ShoppingItem): string | null {

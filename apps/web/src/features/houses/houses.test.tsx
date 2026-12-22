@@ -262,7 +262,7 @@ describe("owner selector and house lists", () => {
     const sent = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith(`${ROW}/check`)).map(([, init]) => JSON.parse(String(init!.body)));
     fireEvent.click(await screen.findByRole("checkbox", { name: /^Pane/ }, { timeout: 3000 }));
     fireEvent.click(screen.getByRole("checkbox", { name: /^Birre/ }));
-    expect(await screen.findByText(/La quantità di «Birre» è cambiata: era 2 bottiglie, adesso è 6 bottiglie\. La spunta non è stata salvata/)).toBeInTheDocument();
+    expect(await screen.findByText("Era «2 bottiglie», adesso è «6 bottiglie»: spunta non salvata.")).toBeInTheDocument();
     expect(sent()).toEqual([{ checked: true, seen: amount("2 bottiglie") }]);
     await waitFor(() => expect(screen.getByRole("checkbox", { name: /^Birre/ })).not.toBeChecked());
     expect(screen.getByRole("checkbox", { name: /^Pane/ })).toBeChecked();
@@ -273,10 +273,10 @@ describe("owner selector and house lists", () => {
       items = items.map((i) => (i.id === ROW ? { ...i, checked: true, checkedAt: NOW, checkVersion: 2 } : i));
       return json(items[0]);
     };
-    fireEvent.click(screen.getByRole("button", { name: "Spunta di nuovo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Spunta di nuovo: birre" }));
     await waitFor(() => expect(sent()).toHaveLength(2));
     expect(sent()[1]).toEqual({ checked: true, seen: amount("6 bottiglie") });
-    await waitFor(() => expect(screen.queryByText(/La quantità di «Birre»/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/spunta non salvata/)).toBeNull());
     expect(screen.getByRole("checkbox", { name: /^Birre/ })).toBeChecked();
   });
 });

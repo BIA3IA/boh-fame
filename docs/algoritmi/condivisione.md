@@ -610,6 +610,8 @@ niente service worker né app installabile, §3.2):
 - **una spunta vale per la quantità che si vedeva** (issue #130), con la rete o senza: se intanto la
   riga chiede altro, il server non la salva e la pagina dice com'era e com'è, rilegge la lista e
   offre «Spunta di nuovo». Le altre spunte in coda restano. Togliere una spunta riesce sempre;
+- tutto questo la pagina lo dice **dentro la riga**, una frase per riga; se la riga non c'è più, lo
+  dice dov'era, finché la persona non l'ha letto;
 - la coda appartiene a una persona e a una lista: si svuota quando si esce dall'account o quando
   la lista risponde 404 (per esempio perché si è usciti dalla casa);
 - chiusa la scheda, la coda non salvata si perde. Se ci sono spunte in coda, la pagina avvisa
