@@ -6326,3 +6326,37 @@ altro valore raggiunge tutto:
   grandi nasconderebbero una crescita.
 
 **Ritorno alla versione precedente.** Nessuna migrazione e nessun cambio nell'app.
+
+## La pagina di un negozio (23/12/2026)
+
+La proprietaria, 23/12/2026: «la pagina dei negozi è tipo una lista infinita e non mi piace». Mostrava fino a 100 prodotti in ordine
+alfabetico, tagliati senza dirlo, e i primi erano luci LED e tappetini per animali.
+
+**Solo cibo. Deciso dalla proprietaria, 23/12/2026**: «non devi mostrare cose che non sono alimentari, solo quello che matcha
+i cibi». Nelle pagine dei negozi un prodotto c'è solo se è abbinato a un alimento, con un abbinamento approvato che chi
+guarda può vedere. Vale per i reparti, per la ricerca e per i numeri, e lo decide l'API
+(`/sales-contexts/:id/departments` e `/sales-contexts/:id/products`), non la pagina. Quindi:
+
+- «45 cibi con prezzo» (`coverage.pricedProducts`) conta la stessa cosa in ogni pagina: cibi abbinati con almeno un prezzo
+  intero in quel negozio. Il numero grezzo resta solo nell'API di caricamento dei cataloghi, per chi li carica.
+- La ricerca guarda nome e marca del prodotto e anche il nome del cibo, i suoi sinonimi e la sua famiglia: «pasta» trova gli
+  spaghetti, non «Adesivo in pasta per protesi».
+- Un negozio senza abbinamenti dice una frase sola, senza un campo di ricerca che non può trovare niente.
+- I prodotti scritti a mano hanno già il loro alimento: chi li ha inseriti li vede, gli altri no.
+- `GET /products` e le pagine dell'operatore vedono ancora tutto: gli abbinamenti si correggono lì.
+
+**Deciso su delega della proprietaria, 23/12/2026, si può cambiare:**
+
+- **Soglia: una pagina, 20 cibi** (`STORE_PRODUCTS_PAGE`). Fino a 20 si mostrano subito, senza reparti né ricerca; da 21 in su
+  ci sono la ricerca e i reparti chiusi. Un reparto e una ricerca portano 20 cibi alla volta, con «Mostra altri».
+- **Reparti e parole della lista della spesa**: «Ortofrutta», non «Frutta e verdura». Un prodotto abbinato a cibi di due
+  reparti sta nel primo dei due, così i numeri sommati fanno il totale. Un alimento senza reparto sta in «Altro».
+- **L'ordine è per nome, quantità e identificativo**, e la pagina dopo parte dall'ultimo visto: nessun cibo salta o si ripete.
+- **Negozi: i primi 5**, poi «Mostra altri» ne aggiunge 5, sia per quelli vicini sia per l'elenco. Quello in uso sta in cima e
+  non si ripete nell'elenco, tranne quando lo cerca il filtro. L'API ne manda al massimo 50: a 50 la pagina lo dice.
+- **«Inserisci un prezzo» sta dopo i cibi**: la pagina si apre più spesso per guardare che per scrivere.
+- **L'avviso in fondo** dice com'è oggi: alcuni prezzi vengono da cataloghi caricati e ancora da verificare, altri li inserisce
+  chi usa il sito, nessuno si aggiorna da solo.
+
+**Ritorno alla versione precedente.** Nessuna migrazione. Con 5.000 prodotti sintetici in un negozio ogni lettura sta sotto i 60 ms
+sulla macchina di sviluppo: nessun indice nuovo.

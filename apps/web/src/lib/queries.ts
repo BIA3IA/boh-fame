@@ -3,6 +3,7 @@ import type {
   AppMeta,
   CookingProgress,
   CookingRecordList,
+  Department,
   DietaryProfile,
   ShoppingList,
   ShoppingListSummary,
@@ -22,7 +23,6 @@ import type {
   PantryDetail,
   PantryOutlook,
   PantrySummary,
-  ProductWithPrice,
   RecipeBookmark,
   RecipeBookmarkList,
   RecipeDetail,
@@ -30,6 +30,8 @@ import type {
   RecipeList,
   SalesContext,
   SourceRegistry,
+  StoreDepartments,
+  StoreProducts,
 } from "@boh/contracts";
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api, ApiError } from "./api.ts";
@@ -46,7 +48,9 @@ export const queryKeys = {
   salesContexts: (q: string) => ["sales-contexts", q] as const,
   salesContextsAll: ["sales-contexts"] as const,
   salesContext: (id: string) => ["sales-contexts", "one", id] as const,
-  products: (contextId: string, q: string) => ["products", contextId, q] as const,
+  /** Under "products": a new price refreshes the counts and the rows of its store. */
+  storeDepartments: (contextId: string) => ["products", contextId, "departments"] as const,
+  storeProducts: (contextId: string, filter: StoreFilter) => ["products", contextId, "list", filter.department ?? "", filter.q ?? ""] as const,
   productsAll: ["products"] as const,
   quotes: ["quotes"] as const,
   basics: ["ingredients", "basics"] as const,
@@ -235,11 +239,27 @@ export const salesContextQuery = (id: string) =>
     retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 2,
   });
 
-export const productsQuery = (contextId: string, q: string) =>
+/** What part of a store's foods to read: one department, what a search finds, or all of them. */
+export interface StoreFilter {
+  department?: Department;
+  q?: string;
+}
+
+export const storeDepartmentsQuery = (contextId: string) =>
   queryOptions({
-    queryKey: queryKeys.products(contextId, q),
-    queryFn: ({ signal }) =>
-      api<{ items: ProductWithPrice[] }>(`/products?contextId=${encodeURIComponent(contextId)}${q ? `&q=${encodeURIComponent(q)}` : ""}`, { signal }),
+    queryKey: queryKeys.storeDepartments(contextId),
+    queryFn: ({ signal }) => api<StoreDepartments>(`/sales-contexts/${encodeURIComponent(contextId)}/departments`, { signal }),
+  });
+
+export const storeProductsQuery = (contextId: string, filter: StoreFilter) =>
+  infiniteQueryOptions({
+    queryKey: queryKeys.storeProducts(contextId, filter),
+    queryFn: ({ signal, pageParam }) => {
+      const params = new URLSearchParams({ ...filter, ...(pageParam ? { cursor: pageParam } : {}) });
+      return api<StoreProducts>(`/sales-contexts/${encodeURIComponent(contextId)}/products${params.size ? `?${params}` : ""}`, { signal });
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
   });
 
 export const basicsQuery = queryOptions({

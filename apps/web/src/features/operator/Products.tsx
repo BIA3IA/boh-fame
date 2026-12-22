@@ -9,7 +9,7 @@ import { api } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
 import { operatorProductLinksQuery, queryKeys } from "../../lib/queries.ts";
 import f from "../forms.module.css";
-import { More } from "./More.tsx";
+import { More } from "../../components/ui/More.tsx";
 import { OutcomeRows, type RowOutcome } from "./Outcome.tsx";
 import { RowError } from "./RowError.tsx";
 import styles from "./OperatorCatalog.module.css";
