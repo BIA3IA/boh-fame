@@ -130,7 +130,7 @@ export function buildDraft(x: ExtractedRecipe, origin: DraftOrigin = JSONLD_ORIG
     notes.push({
       field: "times",
       level: "info",
-      message: "La fonte non indica il tempo totale. Non lo calcoliamo sommando le fasi, che spesso si sovrappongono: scrivilo tu se lo sai.",
+      message: "La fonte non indica il tempo totale. Le fasi spesso si sovrappongono, quindi la somma la proponiamo soltanto: confermala o scrivilo tu.",
     });
   } else if (total === null) {
     notes.push({ field: "times", level: "warning", message: origin.missingTimes });

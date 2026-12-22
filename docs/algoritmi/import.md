@@ -196,7 +196,7 @@ Ogni riga ha tre cose: cosa hai incollato (il link accorciato), cosa è successo
 Richiesta della proprietaria, 22/12/2026: dopo aver controllato una ricetta si deve poter decidere
 di non inserirla, senza lasciarla in sospeso.
 
-- **Dove**: nella revisione, accanto a «Salva nel catalogo» e «Salva la bozza per dopo»; su ogni
+- **Dove**: nella revisione, nella barra di «Salva nel catalogo» e «Salva per dopo»; su ogni
   riga «Pronta da controllare» e «Solo titolo» del resoconto; e, con almeno due da controllare,
   «Scarta le N da controllare» in fondo all'elenco. Pesa meno delle altre azioni: è una via d'uscita.
 - **Una alla volta non chiede conferma**, perché si annulla. Dalla revisione si passa alla prossima
@@ -205,7 +205,8 @@ di non inserirla, senza lasciarla in sospeso.
   «Annulla» lo stesso.
 - **Le modifiche non salvate** entrano nella bozza nella stessa richiesta dello scarto: «Annulla» le
   ridà. Solo se la bozza non può tenerle (un campo troppo lungo) la pagina chiede.
-  Dopo «Salva la bozza per dopo» il modulo viaggia sempre.
+  Dopo «Salva per dopo» contano solo quelle fatte da allora. La domanda di chi esce con modifiche
+  non salvate qui non compare; resta se lo scarto non riesce.
 - **Gli stati** sono quelli che c'erano: bozza `discarded`, elemento `cancelled` con il codice
   `DISCARDED`, che lo distingue da uno fermato in coda e resta anche quando la bozza non c'è più.
   Una scartata non è tra le «pronte» in nessun conto. Rimessa, torna com'era (anche «Solo titolo»).

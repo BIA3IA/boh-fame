@@ -3050,6 +3050,9 @@ l'impaginazione migliorata dove è ancora debole».
 
 ## Nuova ricetta a righe (21/12/2026, issue #32)
 
+Aggiornata il 22/12/2026 da «Il modulo della ricetta come un foglio», in fondo: colonna «Letto come»,
+tre pulsanti per riga, sezioni con i due punti e casella del totale non ci sono più.
+
 Richiesta della proprietaria: ingredienti come righe di una tabella, passaggi come righe numerate e
 non testo libero, tempi da scrivere o calcolati. Vale per ogni pagina del modulo ricetta (nuova,
 modifica, controllo di un'importazione). Colonna unica, «Privata» e tag a sezioni c'erano già. I
@@ -3998,7 +4001,7 @@ Le scelte, ognuna **decisa su delega della proprietaria, 20/12/2026, si può cam
   didascalia originale resta nella scheda del video, accanto alla traduzione, e una nota chiede di
   confrontarle. Quando arriverà il controllo dei numeri del §5.3 di `import.md`, va fatto sulla
   risposta del modello **prima** della conversione delle once, che è nostra.
-- **La didascalia è sempre aperta** nella revisione, intera, e sotto ha «Copia negli ingredienti»
+- **La didascalia è sempre aperta** nella revisione (dal 22/12/2026 sta nella riga della fonte, che si apre), intera, e sotto ha «Copia negli ingredienti»
   e «Copia nei passaggi». Copiano le righe della didascalia (divise come le divide il lettore,
   senza emoji, pallini, intestazioni e hashtag) **in fondo** al campo, senza sostituire niente: chi
   importa toglie quello che non serve. Se la didascalia ha almeno una delle sue intestazioni
@@ -5228,3 +5231,55 @@ Una spunta che sta arrivando si aspetta: la riga appena presa non si riscrive co
 pasti del calendario personale e le ricette private di chi è uscito. I collegamenti nuovi (il calendario
 della lista, il pasto di ogni ricetta) aspettano la fine della cancellazione come gli altri: vedi
 «Cancellare l'account: i controlli tra tabelle aspettano la fine».
+
+## Il modulo della ricetta come un foglio (22/12/2026)
+
+Richiesta della proprietaria, 22/12/2026, guardando «Controlla e salva» online: «anche qui, una serie
+di cose difficili da capire, molto brutta la ui di inserimento». Vale per «Nuova ricetta», «Modifica la
+ricetta» e «Controlla e salva». La regola di stile è in `docs/design.md`, «Il foglio». Contratti, API e
+quello che si salva non cambiano. I dettagli sono **decisi su delega della proprietaria, 22/12/2026, si
+può cambiare**:
+
+- **Ordine**: titolo, ingredienti (con «per 4 persone» nella stessa testata), procedimento, quanto ci
+  vuole, che piatto è, «Altri dettagli» (descrizione, difficoltà, occasioni, caratteristiche), azioni.
+  Le otto categorie si vedono tutte. Invio nel titolo porta al primo ingrediente.
+- **Dosi**: − e + sulle persone; «Pezzi o peso» passa a un testo libero («12 biscotti», «una teglia»).
+  Quello che non si riconosce resta com'è scritto. Da vuoto, + parte da 4.
+- **Righe**: ce n'è sempre una vuota in fondo, quindi «Aggiungi ingrediente» e «Aggiungi passaggio» non
+  servono. Sposta su, sposta giù, inizia una parte da qui e togli stanno in un «⋯» per riga (con il menu
+  la protezione dal doppio tocco non serve più); Alt con le frecce, Invio, Backspace e incolla restano.
+- **Parti**: «Dividi in parti» crea una riga titolo, che nel modulo si vede senza i due punti; si salva
+  come prima («Per la crema:»), quindi le ricette di prima si riaprono uguali. Backspace non unisce mai
+  una parte a un ingrediente. «Per la crema:» scritto a mano diventa una parte appena si esce dalla riga.
+  Un elenco incollato nel nome di una parte arriva intero: il nome si ferma alla sua lunghezza massima e
+  quello che avanza va su una riga sua.
+- **Come l'abbiamo letto** si dice solo quando c'è da guardare: «letto come sale fino» se l'alimento non è
+  quello scritto, «Quale pepe?», «non riconosciuto» (che va bene lo stesso), la quantità se è diversa da
+  quella scritta («letto 800 g», «quantità non letta») o se la misura non è stata capita («5 dag di
+  burro»: «letto 5 pezzi»). Una riga letta com'è scritta non dice niente: la spunta da sola non si capiva.
+  Le etichette «facoltativo» e «alternativa» non ci sono più: lo dice già il testo.
+- **Tempi**: niente casella «Le fasi sono una dopo l'altra». Se «In tutto» è vuoto e ci sono la
+  preparazione e almeno un'altra fase, il modulo chiede «In tutto fanno 25 minuti?» e lo scrive solo con
+  il sì. Dopo il sì il totale segue le sue fasi finché restano quelle; con una fase in più o in meno si
+  richiede. `totalIsDerived` («stimato») vale solo con tutte e tre le fasi note, come prima: con una
+  sconosciuta il totale è quello che hai confermato tu. Una ricetta salvata con un totale calcolato si
+  riapre e si risalva identica.
+- **Controlla e salva** comincia dal titolo della ricetta. Subito sotto c'è quello che c'è da controllare:
+  ogni avviso intero, una volta sola, con un pulsante che porta al primo campo da sistemare; accanto al
+  campo restano poche parole («Mancano i tempi.»), che spariscono quando lo hai sistemato (gli ingredienti
+  e i passaggi già letti restano da confrontare). Le note che non chiedono niente stanno chiuse in «Come
+  l'abbiamo letta». Poi una riga che si apre, «Da TikTok · …», con l'originale, la didascalia e il video:
+  la didascalia non è più aperta dall'inizio (lo era dal 20/12/2026), ma basta un tocco; se il video
+  aspetta una risposta la riga è già aperta.
+- **Azioni** in una barra ferma in basso. Dopo un rifiuto il fuoco va al primo campo da correggere, o
+  alla categoria che manca. «Salva la bozza per dopo» è «Salva per dopo»; che la ricetta la leggono tutti
+  lo dice una riga, con il resto a richiesta.
+- **Uscire con modifiche non salvate** chiede conferma, in tutte e tre le pagine: un link, «indietro», la
+  scheda chiusa. Mai dopo un salvataggio riuscito; dopo «Salva per dopo» contano solo le modifiche nuove.
+  Nemmeno dopo «Non la voglio»: le modifiche sono nella bozza scartata, e «Annulla» le ridà.
+- **«Non la voglio»** è la terza azione della barra, solo parole: in fondo alla riga, o sotto i due
+  pulsanti sul telefono.
+- **Invio** nelle persone e nei minuti passa al campo dopo, come nel titolo: salva solo il pulsante.
+- **Gli errori** del server spariscono quando si cambia il loro campo, e «Da controllare (N)» scende.
+- **Titolo della ricetta**: un campo con la sua etichetta e il bordo. Il titolo della pagina resta il più
+  grande, e in modifica non ripete il nome della ricetta.
