@@ -285,7 +285,7 @@ export function MealPanel({
       <div className={styles.mealHead}>
         {photo}
         <div className={styles.mealHeadText}>
-          <Title ref={title} tabIndex={-1} className={undecided ? `${styles.mealName} ${styles.mealTitleUndecided}` : styles.mealName}>
+          <Title ref={title} tabIndex={-1} className={styles.mealName}>
             {meal.recipe?.available && meal.recipe.id ? <Link to={`/ricette/${meal.recipe.id}${meal.recipe.slug ? `/${meal.recipe.slug}` : ""}`}>{name}</Link> : name}
           </Title>
           {facts.length ? <p className={`${styles.facts} num`}>{cap(facts.join(", "))}</p> : null}

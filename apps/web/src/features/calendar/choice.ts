@@ -18,6 +18,8 @@ export const optionsOf = (meal: Meal): MealOption[] => meal.vote?.options ?? [];
 
 /** «1 opzione», «4 opzioni». */
 export const optionsLabel = (n: number) => (n === 1 ? "1 opzione" : `${n} opzioni`);
+/** The same on its tile in the week: «Da decidere», «3 proposte». */
+export const proposalsLabel = (n: number) => (n === 1 ? "1 proposta" : `${n} proposte`);
 
 /** Why an option can't be chosen: taken back by who shared it, or gone for everyone. */
 export const optionUnavailable = (o: Pick<MealOption, "recipe">) => (o.recipe?.unavailable === "not_shared" ? "Ricetta non più condivisa con la casa" : "Ricetta non più disponibile");

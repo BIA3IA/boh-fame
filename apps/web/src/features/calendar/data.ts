@@ -159,7 +159,7 @@ export const portionsLabel = (n: number) => (n === 1 ? "1 porzione" : `${n} porz
 
 /**
  * The places shown in a week: lunch and dinner always, the pinned ones, any optional place
- * with something in it this week, and all of them once «Altri posti» is open (§3.2).
+ * with something in it this week, and all of them once «Mostra colazione e merenda» is pressed (§3.2).
  */
 export function visibleSlots(days: CalendarDays["days"], pinned: readonly MealSlot[], allOpen: boolean): MealSlot[] {
   if (allOpen) return [...MEAL_SLOTS];

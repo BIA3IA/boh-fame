@@ -1,11 +1,11 @@
 import type { CalendarDays, Meal } from "@boh/contracts";
-import { addDays, daysFrom, mondayOf, zonedDate } from "@boh/domain";
+import { addDays, daysFrom, mondayOf, weekdayIndex, zonedDate } from "@boh/domain";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { apiError, json, renderRoutes, stubApi } from "../../test-utils.tsx";
-import { openRow } from "./test-rows.ts";
+import { openRow, regionOf } from "./test-rows.ts";
 
 const CAL = "11111111-1111-4111-8111-111111111111";
 const RECIPE = "22222222-2222-4222-8222-222222222222";
@@ -110,12 +110,13 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     const days = await screen.findAllByRole("region");
     expect(days).toHaveLength(7);
     const first = days[0]!;
-    expect(within(first).getByText("Pranzo")).toBeInTheDocument();
     expect(within(first).getByText("Cena")).toBeInTheDocument();
-    expect(within(first).getByRole("button", { name: "Carbonara, 2 persone, ha una nota" })).toHaveTextContent("2 persone");
-    // A place used this week shows in every day; the others wait behind «Altri posti».
-    expect(within(first).getByText("Dolce")).toBeInTheDocument();
-    expect(within(first).queryByText("Colazione")).toBeNull();
+    expect(within(first).getByRole("button", { name: "Carbonara, 2 porzioni, ha una nota" })).toHaveTextContent("2 porzioni");
+    // A place used this week shows in every day; the others wait behind their names.
+    const now = within(days[weekdayIndex(today)]!);
+    expect(now.getByRole("button", { name: /^Aggiungi pranzo, / })).toHaveTextContent("Pranzo");
+    expect(now.getByRole("button", { name: /^Aggiungi dolce, / })).toBeInTheDocument();
+    expect(now.queryByRole("button", { name: /^Aggiungi colazione, / })).toBeNull();
     expect(within(days[2]!).getByRole("button", { name: "panettone, non nella spesa" })).toHaveTextContent("Non nella spesa");
     // No Unicode arrows on the week buttons.
     for (const name of ["Settimana prima", "Settimana dopo"]) expect(screen.getByRole("button", { name }).textContent).not.toMatch(/[←→]/);
@@ -135,15 +136,18 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
         return json(created, 201);
       },
     });
-    const first = (await screen.findAllByRole("region", undefined, LAZY))[0]!;
+    const first = await regionOf(today);
     await user.click(within(first).getAllByRole("button", { name: /^Aggiungi pranzo/ })[0]!);
     const panel = await screen.findByRole("dialog", { name: /^Aggiungi a pranzo/ });
     await user.type(within(panel).getByLabelText("Cosa mangiate"), "pizza fuori");
     await user.click(within(panel).getByRole("button", { name: "Aggiungi" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(bodies).toEqual([{ date: monday, slot: "lunch", kind: "free", text: "pizza fuori" }]);
+    expect(bodies).toEqual([{ date: today, slot: "lunch", kind: "free", text: "pizza fuori" }]);
     expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
-    expect(await within(first).findByRole("button", { name: /pizza fuori/ })).toBeInTheDocument();
+    // Its «Pranzo +» went: the focus is on what it put, and a second dish still has a «+».
+    const tile = await within(first).findByRole("button", { name: /pizza fuori/ });
+    await waitFor(() => expect(tile).toHaveFocus());
+    expect(within(first).getByRole("button", { name: /^Aggiungi pranzo/ })).toHaveTextContent("");
   });
 
   it("puts a recipe with the people of the search context", async () => {
@@ -156,13 +160,13 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
         return json(meal("dddddddd-dddd-4ddd-8ddd-dddddddddddd", { servings: 4 }), 201);
       },
     });
-    const first = (await screen.findAllByRole("region", undefined, LAZY))[0]!;
+    const first = await regionOf(today);
     await user.click(within(first).getByRole("button", { name: /^Aggiungi cena/ }));
     const panel = await screen.findByRole("dialog");
     await user.click(await within(panel).findByRole("button", { name: "Carbonara" }));
     expect(within(panel).getByLabelText("Persone")).toHaveValue("4");
     await user.click(within(panel).getByRole("button", { name: "Metti in calendario" }));
-    await waitFor(() => expect(bodies).toEqual([{ date: monday, slot: "dinner", kind: "recipe", recipeId: RECIPE, servings: 4 }]));
+    await waitFor(() => expect(bodies).toEqual([{ date: today, slot: "dinner", kind: "recipe", recipeId: RECIPE, servings: 4 }]));
   });
 
   it("saves people and note with the meal's version, and says so when someone changed it first", async () => {
@@ -307,6 +311,54 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("complementary", { name: /^Cena,/ })).toBeNull());
     expect(within(grid).getByRole("button", { name: /Carbonara/ })).toHaveFocus();
+  });
+
+  it("shows the photo a recipe has, no drawing in its place, and no word on the empty places", async () => {
+    screenWidth(true);
+    const user = userEvent.setup();
+    const next = addDays(monday, 7);
+    const recipe = { ...meal("x").recipe!, imageUrl: "https://example.test/recipe.jpg", imageAlt: "Pasta" };
+    renderCalendar(
+      [
+        meal("a", { date: next, recipe }),
+        meal("b", { date: next, position: 1, title: "Non condivisa", recipe: { ...recipe, available: false, unavailable: "not_shared" } }),
+        meal("c", { date: next, slot: "lunch", kind: "free", title: "pizza fuori", recipe: null, servings: null }),
+      ],
+      {},
+      "account",
+      `/calendario?settimana=${next}`,
+    );
+    const grid = await screen.findByRole("table", { name: "Pasti della settimana" }, LAZY);
+    const tile = (name: RegExp) => within(grid).getByRole("button", { name });
+    const photo = tile(/^Carbonara/).querySelector("img")!;
+    // The title is next to it: the photo adds nothing to its name.
+    for (const [name, value] of Object.entries({ src: recipe.imageUrl, alt: "", loading: "lazy", referrerpolicy: "no-referrer" })) expect(photo).toHaveAttribute(name, value);
+    for (const name of [/^Non condivisa/, /^pizza fuori/]) expect(tile(name).querySelector("img, svg")).toBeNull();
+    // Fourteen places, all with room: a «+» each, named in full and never written.
+    const plus = within(grid).getAllByRole("button", { name: /^Aggiungi / });
+    expect(plus).toHaveLength(14);
+    expect(plus.map((b) => b.textContent).join("")).toBe("");
+    expect(plus[0]).toHaveAccessibleName(`Aggiungi pranzo, lunedì ${Number(next.slice(8))}`);
+    await user.click(screen.getByRole("button", { name: "Mostra colazione, merenda e dolce" }));
+    expect(within(grid).getAllByRole("rowheader").map((h) => h.textContent)).toEqual(["Colazione", "Pranzo", "Merenda", "Cena", "Dolce"]);
+  });
+
+  it("has no «+» on the days gone by, and says where to add to them", async () => {
+    screenWidth(true);
+    renderCalendar([], {}, "account", `/calendario?settimana=${addDays(monday, -7)}`);
+    const grid = await screen.findByRole("table", { name: "Pasti della settimana" }, LAZY);
+    expect(within(grid).queryByRole("button")).toBeNull();
+    expect(within(grid).getAllByRole("link")).toHaveLength(7);
+    expect(screen.getByText(/È una settimana passata/)).toBeInTheDocument();
+  });
+
+  it("marks today in the headers, which are links as a whole", async () => {
+    screenWidth(true);
+    renderCalendar();
+    const grid = await screen.findByRole("table", { name: "Pasti della settimana" }, LAZY);
+    const current = within(grid).getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "date");
+    expect(current).toHaveLength(1);
+    expect(current[0]).toHaveTextContent(String(Number(today.slice(8))));
   });
 
   it("moves to the next week through the address", async () => {

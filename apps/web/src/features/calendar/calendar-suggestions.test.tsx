@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { json, renderRoutes, stubApi } from "../../test-utils.tsx";
-import { openRow } from "./test-rows.ts";
+import { openRow, regionOf } from "./test-rows.ts";
 
 const CAL_ME = "11111111-1111-4111-8111-111111111111";
 const CAL_HOUSE = "22222222-2222-4222-8222-222222222222";
@@ -272,7 +272,7 @@ describe("«Proposte per questo posto» nel calendario", { timeout: 20_000 }, ()
     });
 
     renderRoutes(routes, "/calendario");
-    const first = (await screen.findAllByRole("region", undefined, LAZY))[0]!;
+    const first = await regionOf(today);
     await user.click(within(first).getByRole("button", { name: /^Aggiungi cena/ }));
     const panel = await screen.findByRole("dialog", { name: /^Aggiungi a cena/ });
 
@@ -296,7 +296,7 @@ describe("«Proposte per questo posto» nel calendario", { timeout: 20_000 }, ()
     // Pick it: creates the meal and closes the panel.
     await user.click(within(panel).getByRole("button", { name: "Scegli Gnocchi al pomodoro" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(created).toEqual([{ date: monday, slot: "dinner", kind: "recipe", recipeId: RECIPE_D, servings: 2 }]);
+    expect(created).toEqual([{ date: today, slot: "dinner", kind: "recipe", recipeId: RECIPE_D, servings: 2 }]);
   });
 
   it("con «Cambia ricetta» su un pasto passa mealId e aggiorna la ricetta del pasto", async () => {
@@ -372,7 +372,7 @@ describe("«Proposte per questo posto» nel calendario", { timeout: 20_000 }, ()
     });
 
     renderRoutes(routes, "/calendario");
-    const first = (await screen.findAllByRole("region", undefined, LAZY))[0]!;
+    const first = await regionOf(today);
     await user.click(within(first).getByRole("button", { name: /^Aggiungi cena/ }));
     let panel = await screen.findByRole("dialog", { name: /^Aggiungi a cena/ });
     await user.click(within(panel).getByRole("button", { name: "Proposte per questo posto" }));
@@ -387,9 +387,9 @@ describe("«Proposte per questo posto» nel calendario", { timeout: 20_000 }, ()
     await user.click(within(panel).getByRole("button", { name: "Proposte per questo posto" }));
     expect(await within(panel).findByText("Pasta al pesto")).toBeInTheDocument();
     expect(calls).toEqual([
-      { date: monday, slot: "dinner", draw: 0 },
-      { date: monday, slot: "dinner", draw: 1 },
-      { date: monday, slot: "lunch", draw: 0 },
+      { date: today, slot: "dinner", draw: 0 },
+      { date: today, slot: "dinner", draw: 1 },
+      { date: today, slot: "lunch", draw: 0 },
     ]);
   });
 });

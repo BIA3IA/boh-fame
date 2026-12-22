@@ -1,9 +1,9 @@
-import type { CalendarDays, CalendarSummary, HouseSummary, Meal, MealSlot } from "@boh/contracts";
-import { CALENDAR_LIMITS, OPTIONAL_SLOTS } from "@boh/contracts";
+import type { CalendarSummary, HouseSummary, Meal, MealSlot } from "@boh/contracts";
+import { CALENDAR_LIMITS } from "@boh/contracts";
 import { addDays, isIsoDate, mondayOf, zonedDate } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, House, MessageCircle, MessageSquareText, Plus } from "lucide-react";
-import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -15,35 +15,16 @@ import { cap } from "../../lib/text.ts";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { houseKeys, housesQuery, useScope } from "../houses/data.ts";
 import { ScopePicker } from "../houses/ScopePicker.tsx";
-import {
-  calendarKeys,
-  calendarsQuery,
-  commentsLabel,
-  daysQuery,
-  dayLong,
-  dayShort,
-  dayTitle,
-  HOUSE_POLL_MS,
-  mealsIn,
-  newLabel,
-  newsLabel,
-  peopleLabel,
-  PERSONAL_POLL_MS,
-  SLOT_LABEL,
-  unavailableLabel,
-  useWideScreen,
-  visibleSlots,
-  weekLabel,
-} from "./data.ts";
-import { optionsLabel, optionsOf, optionsPreview } from "./choice.ts";
+import { calendarKeys, calendarsQuery, dayLong, daysQuery, HOUSE_POLL_MS, newsLabel, PERSONAL_POLL_MS, useWideScreen, visibleSlots, weekLabel } from "./data.ts";
 import { DaySection, mealCardId } from "./DaySection.tsx";
+import { HiddenSlotsToggle } from "./HiddenSlots.tsx";
 import { AddPanel, MealPanel, Notice } from "./MealPanel.tsx";
+import { tileId } from "./MealTile.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { ShopForDays } from "./ShoppingDialog.tsx";
-import { inListsLabel } from "./shopping.ts";
-import { absentLabel, warningSign } from "./TableSection.tsx";
+import { addableFromWeek, type DayLink, WeekGrid } from "./WeekGrid.tsx";
+import { DayStrip, WeekList } from "./WeekList.tsx";
 import styles from "./calendar.module.css";
-import own from "./options.module.css";
 
 /**
  * «Boh, calendario» (docs/algoritmi/calendario.md §13): the personal calendar and, with the
@@ -266,7 +247,6 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   // «Mostra colazione e merenda» is for the week or the day on screen only.
   const [allSlotsWeek, setAllSlotsWeek] = useState<string | null>(null);
   const allSlots = allSlotsWeek === (daily ? date : monday);
-  const [openDays, setOpenDays] = useState<ReadonlySet<string>>(new Set());
   const [undo, setUndo] = useState<Undo>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
@@ -311,6 +291,14 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
     if (selection?.kind === "meal" && selection.id === focusMeal) document.getElementById(mealCardId(focusMeal))?.focus();
     setFocusMeal(null);
   }, [focusMeal, selection]);
+
+  // A meal just put in the week: when its «+» went with it, the focus goes to its tile.
+  const [added, setAdded] = useState<string | null>(null);
+  useEffect(() => {
+    if (!added) return;
+    if (document.activeElement === document.body) document.getElementById(tileId(added))?.focus();
+    setAdded(null);
+  }, [added]);
 
   const close = useCallback(() => {
     setSelection(null);
@@ -398,7 +386,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   const elsewhere = daily ? date !== today : monday !== thisWeek;
 
   const slots = data ? visibleSlots(data.days, calendar.settings.pinnedSlots, allSlots) : [];
-  const hiddenSlots = OPTIONAL_SLOTS.filter((s) => !slots.includes(s));
+  const canAddHere = !!data && data.days.some((d) => (daily ? d.date >= data.writableFrom && d.date <= data.writableTo : addableFromWeek(data, today)(d.date)));
   const panelOpen = (!daily && selectedMeal !== null) || selection?.kind === "add";
   // «Fai la spesa»: under the week on wide screens, still above the bottom bar on phones (§13.2, §13.3).
   const shop = <ShopForDays calendar={calendar} monday={monday} today={today} quiet={panelOpen} />;
@@ -441,19 +429,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
         <div className={styles.main}>
           {wide ? shop : null}
           {/* On desktop the headers of the grid open the day: one row of days is enough. */}
-          {!daily && !wide && data ? (
-            <nav className={styles.strip} aria-label="Giorni della settimana">
-              {data.days.map((d) => {
-                const { weekday, day } = dayShort(d.date);
-                return (
-                  <a key={d.date} {...dayLink(d.date)} className={styles.stripDay} data-today={d.date === today || undefined} aria-current={d.date === today ? "date" : undefined}>
-                    <span className={styles.stripWeekday}>{weekday}</span>
-                    <span className={`${styles.stripNumber} num`}>{day}</span>
-                  </a>
-                );
-              })}
-            </nav>
-          ) : null}
+          {!daily && !wide && data ? <DayStrip data={data} today={today} dayLink={dayLink} /> : null}
 
           {!stale && (hasNews || newsWeek === monday) ? (
             <p className={styles.commentsNews} role="status">
@@ -497,10 +473,14 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
             <div className={stale ? styles.stale : undefined} inert={stale} aria-busy={stale || undefined}>
               {meals.length === 0 ? (
                 <Empty title={daily ? "Nessun pasto in questo giorno" : "Nessun pasto in questa settimana"} art="history">
-                  <p>
-                    Tocca «Aggiungi» in un giorno: una ricetta con le sue persone, o una voce libera come «pizza fuori».
-                    {house ? ` Chi è in ${house.name} lo vede subito.` : ""}
-                  </p>
+                  {canAddHere ? (
+                    <p>
+                      Premi {daily ? "«Aggiungi»" : "il «+» di un giorno"}: una ricetta con le sue persone, o una voce libera come «pizza fuori».
+                      {house ? ` Chi è in ${house.name} lo vede subito.` : ""}
+                    </p>
+                  ) : sunday >= data.writableFrom && sunday < today && !daily ? (
+                    <p>È una settimana passata: per aggiungere un pasto che avete fatto, apri il suo giorno.</p>
+                  ) : null}
                 </Empty>
               ) : null}
               {daily ? <DaySection data={data} pinned={calendar.settings.pinnedSlots} allSlots={allSlots} onAllSlots={(all) => setAllSlotsWeek(all ? date : null)}
@@ -528,20 +508,14 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                 <WeekList
                   data={data}
                   slots={slots}
-                  openDays={openDays}
                   today={today}
                   swapping={swapFrom !== null}
-                  onOpenDay={(date) => setOpenDays((prev) => new Set(prev).add(date))}
                   onMeal={onMealPress}
                   onAdd={(date, slot, el) => open({ kind: "add", date, slot }, el)}
                 />
               )}
-              {!daily && wide && hiddenSlots.length > 0 ? (
-                <p className={styles.moreSlots}>
-                  <button type="button" className={styles.linkButton} onClick={() => setAllSlotsWeek(monday)}>
-                    <Icon as={Plus} size={16} /> Altri posti: {hiddenSlots.map((s) => SLOT_LABEL[s].toLowerCase()).join(", ")}
-                  </button>
-                </p>
+              {!daily && canAddHere ? (
+                <HiddenSlotsToggle slots={visibleSlots(data.days, calendar.settings.pinnedSlots, false)} open={allSlots} onToggle={(all) => setAllSlotsWeek(all ? monday : null)} />
               ) : null}
             </div>
           ) : null}
@@ -594,7 +568,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                   if (daily) setFocusMeal(meal.id);
                 });
               }
-              void refresh();
+              void refresh().then(() => setAdded(meal.id));
               setSelection(null);
               returnFocus.current?.focus();
             }}
@@ -602,186 +576,6 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
         ) : null}
       </div>
     </>
-  );
-}
-
-type DayLink = { href: string; onClick: (e: MouseEvent<HTMLAnchorElement>) => void };
-
-type WeekProps = {
-  data: CalendarDays;
-  slots: MealSlot[];
-  today: string;
-  swapping: boolean;
-  onMeal: (meal: Meal, el: HTMLElement) => void;
-  onAdd: (date: string, slot: MealSlot, el: HTMLElement) => void;
-};
-
-/** Phones: each day a title with the rows of its places (§13.2). */
-function WeekList({ data, slots, openDays, today, swapping, onOpenDay, onMeal, onAdd }: WeekProps & { openDays: ReadonlySet<string>; onOpenDay: (date: string) => void }) {
-  return (
-    <div className={styles.days}>
-      {data.days.map((d) => {
-        const daySlots = openDays.has(d.date) ? visibleSlots([d], [], true) : slots;
-        const hidden = OPTIONAL_SLOTS.filter((s) => !daySlots.includes(s));
-        const writable = d.date >= data.writableFrom && d.date <= data.writableTo;
-        return (
-          <section key={d.date} id={`giorno-${d.date}`} className={styles.day} aria-labelledby={`titolo-${d.date}`}>
-            <h3 id={`titolo-${d.date}`} className={styles.dayTitle} data-today={d.date === today || undefined}>
-              {dayTitle(d.date)}
-              {d.date === today ? <span className={styles.todayMark}>oggi</span> : null}
-            </h3>
-            <ul className={styles.slotRows}>
-              {daySlots.map((slot) => (
-                <li key={slot} className={styles.slotRow}>
-                  <span className={styles.slotLabel}>{SLOT_LABEL[slot]}</span>
-                  <SlotMeals meals={mealsIn(d.meals, slot)} swapping={swapping} onMeal={onMeal} />
-                  {writable && ownCount(d.meals, slot) < CALENDAR_LIMITS.mealsPerSlot && !swapping ? (
-                    <AddButton date={d.date} slot={slot} onAdd={onAdd} />
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-            {hidden.length > 0 && writable ? (
-              <button type="button" className={styles.linkButton} onClick={() => onOpenDay(d.date)}>
-                <Icon as={Plus} size={16} /> Altri posti
-              </button>
-            ) : null}
-          </section>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Desktop: seven columns, a row per place (§13.3). */
-function WeekGrid({ data, slots, today, selectedId, swapping, dayLink, onMeal, onAdd }: WeekProps & { selectedId: string | null; dayLink: (date: string) => DayLink }) {
-  return (
-    <div className={styles.grid} role="table" aria-label="Pasti della settimana">
-      <div className={styles.gridRow} role="row">
-        <span className={styles.gridCorner} role="columnheader">
-          <span className="visually-hidden">Posto</span>
-        </span>
-        {data.days.map((d) => {
-          const { weekday, day } = dayShort(d.date);
-          return (
-            <span key={d.date} role="columnheader" className={styles.gridDay} data-today={d.date === today || undefined} aria-label={dayTitle(d.date)}>
-              <a {...dayLink(d.date)} className={styles.gridDayLink} aria-label={`Apri ${dayTitle(d.date)}`} aria-current={d.date === today ? "date" : undefined}>
-                <span className={styles.stripWeekday}>{weekday}</span> <span className="num">{day}</span>
-              </a>
-            </span>
-          );
-        })}
-      </div>
-      {slots.map((slot) => (
-        <div key={slot} className={styles.gridRow} role="row">
-          <span role="rowheader" className={styles.gridSlot}>
-            {SLOT_LABEL[slot]}
-          </span>
-          {data.days.map((d) => {
-            const here = mealsIn(d.meals, slot);
-            const writable = d.date >= data.writableFrom && d.date <= data.writableTo;
-            return (
-              <div key={d.date} role="cell" className={styles.gridCell} data-today={d.date === today || undefined}>
-                <SlotMeals meals={here} swapping={swapping} selectedId={selectedId} onMeal={onMeal} compact />
-                {writable && ownCount(d.meals, slot) < CALENDAR_LIMITS.mealsPerSlot && !swapping ? <AddButton date={d.date} slot={slot} onAdd={onAdd} compact /> : null}
-              </div>
-            );
-          })}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** The meals of a place that count for its three: in «Mie» the house meals don't (§3.1). */
-const ownCount = (meals: readonly Meal[], slot: MealSlot) => mealsIn(meals, slot).filter((m) => !m.readOnly).length;
-
-function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false }: { meals: Meal[]; swapping: boolean; selectedId?: string | null; onMeal: (meal: Meal, el: HTMLElement) => void; compact?: boolean }) {
-  if (meals.length === 0) return null;
-  // In «Mie», a house meal next to one of mine: «ci sei alla cena di casa?» (§3.1).
-  const ownHere = meals.some((m) => !m.readOnly);
-  return (
-    <ul className={styles.meals}>
-      {meals.map((m) => (
-        <li key={m.id}>
-          <button
-            type="button"
-            className={[styles.meal, compact ? styles.mealCompact : "", m.readOnly ? styles.mealHouse : ""].filter(Boolean).join(" ")}
-            aria-pressed={compact ? selectedId === m.id : undefined}
-            data-swapping={swapping || undefined}
-            disabled={swapping && m.readOnly}
-            aria-label={mealLabel(m, ownHere)}
-            onClick={(e) => onMeal(m, e.currentTarget)}
-          >
-            {m.readOnly && m.houseName ? (
-              <span className={styles.houseTag}>
-                <Icon as={House} size={14} />
-                {m.houseName}
-              </span>
-            ) : null}
-            <span className={m.kind === "undecided" ? `${styles.mealTitle} ${styles.mealTitleUndecided}` : styles.mealTitle}>{m.kind === "undecided" ? "Da decidere" : m.title}</span>
-            {m.kind === "undecided" && !(compact && optionsOf(m).length > 0) ? <span className={compact ? undefined : own.preview}>{optionsPreview(m)}</span> : null}
-            <span className={styles.mealMeta}>
-              {m.kind === "recipe" && m.servings !== null ? <span className="num">{peopleLabel(m.servings)}</span> : null}
-              {m.kind === "free" ? <span>Non nella spesa</span> : null}
-              {inListsLabel(m) ? <span>{inListsLabel(m)}</span> : null}
-              {m.kind === "undecided" && optionsOf(m).length > 0 ? <span className="num">{optionsLabel(optionsOf(m).length)}</span> : null}
-              {m.recipe && !m.recipe.available ? <span className={styles.warn}>{unavailableLabel(m)}</span> : null}
-              {absentLabel(m.table) ? <span>{absentLabel(m.table)}</span> : null}
-              {warningSign(m) ? <span className={styles.warn}>{warningSign(m)}</span> : null}
-              {m.readOnly && ownHere ? <span>Hai anche un pasto tuo</span> : null}
-              {m.note ? (
-                <span className={styles.noteMark} title={m.note}>
-                  <Icon as={MessageSquareText} size={14} />
-                </span>
-              ) : null}
-              {m.comments && m.comments.count > 0 ? (
-                <span className={styles.commentMark}>
-                  <Icon as={MessageCircle} size={14} />
-                  <span className="num">{m.comments.count}</span>
-                </span>
-              ) : null}
-              {m.comments && m.comments.unread > 0 ? <span className={styles.newPill}>{newLabel(m.comments)}</span> : null}
-            </span>
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** What a screen reader says for a meal row: the same facts as the row, with commas. */
-function mealLabel(m: Meal, ownHere = false): string {
-  const parts = [m.kind === "undecided" ? "Da decidere" : m.title];
-  if (m.readOnly && m.houseName) parts.push(`pasto di ${m.houseName}`);
-  if (m.kind === "recipe" && m.servings !== null) parts.push(peopleLabel(m.servings));
-  if (m.kind === "free") parts.push("non nella spesa");
-  if (inListsLabel(m)) parts.push(inListsLabel(m)!.replace("In lista", "in lista"));
-  if (m.kind === "undecided") parts.push(optionsOf(m).length > 0 ? `${optionsLabel(optionsOf(m).length)}: ${optionsPreview(m)}` : optionsPreview(m));
-  if (m.recipe && !m.recipe.available) parts.push(unavailableLabel(m));
-  const absent = absentLabel(m.table);
-  // «Giulia non c'è» keeps the name as it is; «Non ci sei» goes in the middle of the sentence.
-  if (absent) parts.push(absent.startsWith("Non ") ? absent.toLowerCase() : absent);
-  const warning = warningSign(m);
-  if (warning) parts.push(warning.toLowerCase());
-  if (m.readOnly && ownHere) parts.push("hai anche un pasto tuo");
-  if (m.note) parts.push("ha una nota");
-  if (m.comments && m.comments.count > 0) parts.push(commentsLabel(m.comments.count));
-  if (m.comments && m.comments.unread > 0) parts.push(newLabel(m.comments));
-  return parts.join(", ");
-}
-
-function AddButton({ date, slot, onAdd, compact = false }: { date: string; slot: MealSlot; onAdd: (date: string, slot: MealSlot, el: HTMLElement) => void; compact?: boolean }) {
-  return (
-    <button
-      type="button"
-      className={compact ? `${styles.add} ${styles.addCompact}` : styles.add}
-      aria-label={`Aggiungi ${SLOT_LABEL[slot].toLowerCase()}, ${dayTitle(date).toLowerCase()}`}
-      onClick={(e) => onAdd(date, slot, e.currentTarget)}
-    >
-      <Icon as={Plus} size={16} />
-      Aggiungi
-    </button>
   );
 }
 

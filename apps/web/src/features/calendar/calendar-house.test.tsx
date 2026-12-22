@@ -7,7 +7,7 @@ import { routes } from "../../app/router.tsx";
 import { ApiError } from "../../lib/api.ts";
 import { apiError, deferred, json, renderRoutes, stubApi } from "../../test-utils.tsx";
 import { daysQuery, HOUSE_POLL_MS, houseCalendarHref, PERSONAL_POLL_MS } from "./data.ts";
-import { openRow } from "./test-rows.ts";
+import { openRow, regionOf } from "./test-rows.ts";
 
 const MINE = "11111111-1111-4111-8111-111111111111";
 const HOME = "33333333-3333-4333-8333-333333333333";
@@ -142,7 +142,7 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
   it("shows a house meal in «Mie» read-only, with a link to the house's week", async () => {
     const user = userEvent.setup();
     renderHouse({ mine: [meal("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", { calendarId: HOME, readOnly: true })] });
-    const row = await screen.findByRole("button", { name: "Carbonara, pasto di Casa Milano, 3 persone" }, LAZY);
+    const row = await screen.findByRole("button", { name: "Carbonara, pasto di Casa Milano, 3 porzioni" }, LAZY);
     expect(row).toHaveTextContent("Casa Milano");
     await user.click(row);
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
@@ -181,7 +181,7 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
         },
       },
     });
-    const first = (await screen.findAllByRole("region", undefined, LAZY))[0]!;
+    const first = await regionOf(today);
     await user.click(within(first).getByRole("button", { name: /^Aggiungi cena/ }));
     const panel = await screen.findByRole("dialog");
     await user.click(await within(panel).findByRole("button", { name: /Torta della nonna/ }));
@@ -191,7 +191,7 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
     await user.click(within(panel).getByRole("button", { name: "Condividi con Casa Milano e metti in calendario" }));
     await waitFor(() => expect(order).toEqual(["share", "meal"]));
     // Untouched, the people follow who is at the table (§3.3): no number.
-    expect(bodies).toEqual([{ date: monday, slot: "dinner", kind: "recipe", recipeId: OWN, servings: null }]);
+    expect(bodies).toEqual([{ date: today, slot: "dinner", kind: "recipe", recipeId: OWN, servings: null }]);
   });
 
   it("offers the recipes others shared with the house, and a public one without sharing", async () => {
@@ -202,7 +202,7 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
       shares: [{ recipeId: SHARED, slug: "pasta-di-anna", title: "Pasta di Anna", sharedBy: { name: "Anna", inHouse: true }, mine: false, createdAt: NOW }],
       handlers: { [`POST /calendars/${HOME}/meals`]: () => json(meal("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"), 201) },
     });
-    const first = (await screen.findAllByRole("region", undefined, LAZY))[0]!;
+    const first = await regionOf(today);
     await user.click(within(first).getByRole("button", { name: /^Aggiungi cena/ }));
     const panel = await screen.findByRole("dialog");
     expect(await within(panel).findByRole("button", { name: /Pasta di Anna/ })).toHaveTextContent("di Anna");
@@ -496,7 +496,7 @@ describe("«A tavola», presence and the guests (calendario.md §6)", { timeout:
       path: `/calendario?casa=${HOUSE}`,
       handlers: { [`POST /calendars/${HOME}/meals`]: (init) => (bodies.push(JSON.parse(String(init?.body))), json(meal("f0f0f0f0-f0f0-4f0f-8f0f-f0f0f0f0f0f0"), 201)) },
     });
-    const first = (await screen.findAllByRole("region", undefined, LAZY))[0]!;
+    const first = await regionOf(today);
     await user.click(within(first).getByRole("button", { name: /^Aggiungi cena/ }));
     const panel = await screen.findByRole("dialog");
     await user.click(await within(panel).findByRole("button", { name: "Carbonara" }));
@@ -504,7 +504,7 @@ describe("«A tavola», presence and the guests (calendario.md §6)", { timeout:
     await user.click(within(panel).getByRole("button", { name: "Persone: più" }));
     expect(within(panel).getByText(/Restano queste/)).toBeInTheDocument();
     await user.click(within(panel).getByRole("button", { name: "Metti in calendario" }));
-    await waitFor(() => expect(bodies).toEqual([{ date: monday, slot: "dinner", kind: "recipe", recipeId: RECIPE, servings: 4 }]));
+    await waitFor(() => expect(bodies).toEqual([{ date: today, slot: "dinner", kind: "recipe", recipeId: RECIPE, servings: 4 }]));
   });
 });
 

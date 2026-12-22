@@ -1,4 +1,5 @@
-import { within } from "@testing-library/react";
+import { weekdayIndex } from "@boh/domain";
+import { screen, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { expect } from "vitest";
 
@@ -9,3 +10,6 @@ export async function openRow(user: UserEvent, meal: HTMLElement, title: "A tavo
   expect(toggle).toHaveAttribute("aria-expanded", "true");
   return { toggle, content: document.getElementById(toggle.getAttribute("aria-controls")!)! };
 }
+
+/** On a phone, the day of the week one can always add to: a past one has no «+». */
+export const regionOf = async (date: string) => (await screen.findAllByRole("region", undefined, { timeout: 8000 }))[weekdayIndex(date)]!;
