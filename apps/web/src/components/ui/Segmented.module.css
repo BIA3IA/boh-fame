@@ -13,6 +13,17 @@
   grid-auto-columns: minmax(0, 1fr);
 }
 
+/* Each as wide as its words need: a tick and «Non rifarei» don't fit in a third of a phone. */
+.segmented[data-fill="words"] {
+  display: flex;
+}
+
+.segmented[data-fill="words"] :is(.option, .segment) {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Columns of the same width, three to a row; two when that would leave one alone below. */
 .segmented[data-wrap] {
   display: grid;
@@ -53,6 +64,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: var(--space-1);
   min-height: var(--tap);
   padding: var(--space-1) var(--space-4);
   border: 0;
@@ -74,8 +86,13 @@
   padding-inline: var(--space-2);
 }
 
-.segment:hover,
-.option:hover .segment {
+.segment > svg {
+  flex: none;
+}
+
+/* Never the chosen one: after a press the mouse is still on it, and its words must stay readable. */
+.segment:hover:not([aria-pressed="true"]),
+.option:hover input:not(:checked) + .segment {
   color: var(--text);
 }
 
@@ -89,4 +106,24 @@
 .option input:focus-visible + .segment {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
+}
+
+.segment[aria-disabled="true"] {
+  cursor: progress;
+}
+
+/* `Choice`: the question over its answers. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* Three answers and a tick on one line of a 320 px phone. */
+@media (max-width: 380px) {
+  .segmented[data-fill="words"] .segment {
+    padding-inline: var(--space-1);
+    font-size: 0.875rem;
+  }
 }

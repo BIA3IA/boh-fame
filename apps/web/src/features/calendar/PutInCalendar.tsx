@@ -11,7 +11,7 @@ import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useSearchContext } from "../../lib/context.ts";
 import f from "../forms.module.css";
 import { useScope } from "../houses/data.ts";
-import { calendarKeys, calendarsQuery, dayLong, peopleLabel, recipeSharesQuery, SLOT_IN_SENTENCE, SLOT_LABEL } from "./data.ts";
+import { calendarKeys, calendarsQuery, dayLong, recipeSharesQuery, SLOT_IN_SENTENCE, SLOT_LABEL } from "./data.ts";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import styles from "./calendar.module.css";
 
@@ -236,11 +236,10 @@ export function PutInCalendarPanel({
                 setServings(v);
                 setServingsTouched(true);
               }}
-              unit={peopleLabel}
             />
             {selectedHouse ? (
               <p className={f.hint}>
-                {follows ? "Seguono chi è a tavola: se qualcuno dice «Non ci sono», scendono da sole." : "Restano queste, anche se cambia chi è a tavola."}
+                {follows ? "Seguono chi è a tavola: se qualcuno non c'è, scendono da sole." : "Restano queste, anche se cambia chi è a tavola."}
               </p>
             ) : null}
           </div>

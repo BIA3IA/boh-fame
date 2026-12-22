@@ -154,7 +154,6 @@ export function weekLabel(monday: string): string {
   return `${a.day}–${b.day} ${MONTHS[a.month]}`;
 }
 
-export const peopleLabel = (n: number) => (n === 1 ? "1 persona" : `${n} persone`);
 /** What a meal already in the calendar is cooked for: next to «2 a tavola» these are not people. */
 export const portionsLabel = (n: number) => (n === 1 ? "1 porzione" : `${n} porzioni`);
 

@@ -63,9 +63,9 @@ test("two accounts share a house: invite, join, one list, ticks with names", asy
   // Anna makes a list for the house from a recipe, and adds a row by hand.
   await anna.goto("/ricette?q=carbonara");
   await anna.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
-  await anna.getByRole("button", { name: /Per chi è la lista$/ }).click();
-  await anna.getByRole("option", { name: `Per ${house}` }).click();
-  await anna.getByRole("button", { name: "Crea la lista della spesa" }).click();
+  await anna.getByRole("button", { name: "In lista" }).click();
+  await anna.getByRole("radiogroup", { name: "Per chi" }).getByRole("radio", { name: house }).check();
+  await anna.getByRole("button", { name: "Crea la lista", exact: true }).click();
   await expect(anna).toHaveURL(LIST_URL);
   const listUrl = anna.url();
   await expect(anna.getByText(`Lista di ${house}`, { exact: false })).toBeVisible();
