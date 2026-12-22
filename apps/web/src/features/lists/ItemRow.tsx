@@ -49,6 +49,11 @@ export function ItemRow({
   const [written, setWritten] = useState<{ note?: string; department?: Department; paid?: string }>({});
   const write = (change: typeof written) => setWritten((now) => ({ ...now, ...change }));
   const unsaved = Object.keys(written).length > 0;
+  // For the answer to a save, which comes back to an older render.
+  const latest = useRef(written);
+  useEffect(() => {
+    latest.current = written;
+  }, [written]);
   const note = written.note ?? item.note ?? "";
   const department = written.department ?? item.department;
   const paid = written.paid ?? (item.paidCents !== null ? (item.paidCents / 100).toFixed(2).replace(".", ",") : "");
@@ -181,14 +186,17 @@ export function ItemRow({
             if (!unsaved) return setEditing(false);
             setSaving(true);
             setSaveError(null);
+            const sent = written;
             onPatch({
               ...(written.note !== undefined ? { note: note.trim() || null } : {}),
               ...(written.department !== undefined && canEditDepartment ? { department } : {}),
               ...(written.paid !== undefined ? { paidCents: paid.trim() ? parseEuroToCents(paid) : null } : {}),
             })
               .then(() => {
-                setWritten({});
-                setEditing(false);
+                // What was typed while it was being saved is still to save: the form stays open with it.
+                const left = Object.entries(latest.current).filter(([field, value]) => value !== sent[field as keyof typeof sent]);
+                setWritten(Object.fromEntries(left));
+                setEditing(left.length > 0);
               })
               .catch((err: unknown) => setSaveError(err instanceof Error ? err.message : "Non siamo riusciti a salvare: riprova."))
               .finally(() => setSaving(false));

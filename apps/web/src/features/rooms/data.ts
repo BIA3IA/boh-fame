@@ -52,6 +52,7 @@ export const roomListQuery = (id: string) =>
     queryFn: ({ signal }) => api<ShoppingList>(`/rooms/${encodeURIComponent(id)}/list`, { signal }),
     refetchInterval: (q) => (gone(q.state.error) || neverRead(q.state) ? false : pollDelay(q.state.fetchFailureCount, 4_000)),
     refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
     retry: (count, err) => !gone(err) && count < 2,
   });
 
