@@ -15,6 +15,9 @@ describe("tap area of a meal's options", () => {
     expect(rule("optionAction")).toContain("min-width: var(--tap);");
     // The buttons below keep all of their own area.
     expect(rule("optionActions")).toMatch(/position: relative;\s*z-index: 1;/);
+    // And pass under the panel's title and «Chiudi» when it scrolls.
+    const panel = readFileSync(new URL("../features/calendar/calendar.module.css", import.meta.url), "utf8");
+    expect(ruleOf(panel, "panelHeader")).toMatch(/position: sticky;[^]*z-index: 2;/);
   });
 });
 

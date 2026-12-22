@@ -62,8 +62,8 @@ function Panel({ title, wide, onClose, children }: { title: string; wide: boolea
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.key !== "Tab") return;
     const focusable = [...e.currentTarget.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])")]
-      // Closed rows keep their controls in the page, where Tab doesn't stop.
-      .filter((el) => !el.closest("[hidden]"));
+      // Where Tab doesn't stop: the controls of closed rows, and React Aria's own hidden <select>.
+      .filter((el) => el.tabIndex >= 0 && !el.closest("[hidden]"));
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     if (!first || !last) return;
@@ -578,7 +578,7 @@ export function AddPanel({
     return () => void (closed.current = true);
   }, []);
   // Closed before the answer: the page says it, and which place it was about.
-  const fail = (n: PanelNotice) => (closed.current ? onLateError({ ...n, text: `${SLOT_LABEL[slot]}, ${dayLong(date)}: ${n.text}` }) : setNotice(n));
+  const fail = (sentTo: MealSlot, n: PanelNotice) => (closed.current ? onLateError({ ...n, text: `${SLOT_LABEL[sentTo]}, ${dayLong(date)}: ${n.text}` }) : setNotice(n));
   const suggestionsId = useId();
   const searchId = useId();
   const textId = useId();
@@ -590,6 +590,8 @@ export function AddPanel({
   // is shared now, since that stays.
   const sharedNow = useRef(false);
   const add = useMutation({
+    // The place it was sent for: another one may be picked before the answer.
+    onMutate: () => ({ sentTo: slot }),
     mutationFn: async ({ body, share }: { body: Record<string, unknown>; share?: string }) => {
       sharedNow.current = false;
       // Sharing twice changes nothing, so a retry after a network error is safe.
@@ -606,14 +608,15 @@ export function AddPanel({
       if (share && house) void qc.invalidateQueries({ queryKey: calendarKeys.shares(house.id) });
       onAdded(meal);
     },
-    onError: (err, { body }) => {
+    onError: (err, { body }, sent) => {
+      const sentTo = sent?.sentTo ?? slot;
       const shared = sharedNow.current && house ? ` La ricetta ora è condivisa con ${house.name}.` : "";
       if (err instanceof ApiError && err.status === 404 && house) {
         // Either the recipe isn't shared (any more) or the house is gone: the week asks again, and
         // a house that answers 404 takes the page back to «Mie».
         void qc.invalidateQueries({ queryKey: calendarKeys.shares(house.id) });
         void qc.invalidateQueries({ queryKey: calendarKeys.daysOf(calendarId) });
-        fail({
+        fail(sentTo, {
           tone: "error",
           text:
             body.kind === "recipe"
@@ -622,7 +625,7 @@ export function AddPanel({
         });
       } else {
         const n = noticeOf(err);
-        fail({ ...n, text: n.text + shared });
+        fail(sentTo, { ...n, text: n.text + shared });
       }
     },
   });

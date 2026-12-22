@@ -657,6 +657,23 @@ describe("the panel over the week", { timeout: 20_000 }, () => {
     expect(within(panel).getByRole("button", { name: "Chiudi" })).toHaveFocus();
   });
 
+  it("keeps Tab inside also when the last button is off and a hidden list comes after what can be reached", async () => {
+    const u = user();
+    renderCalendar([free(A, "Gricia"), free(B, "insalata", { position: 1 }), free("aaaaaaaa-0000-4000-8000-000000000003", "torta", { position: 2 })]);
+    const panel = await openTile(u, /^Gricia/);
+    const { content } = await openRow(u, panel, "Modifica");
+    await u.click(within(content).getByRole("button", { name: "Sposta" }));
+    // Nothing chosen yet: «Sposta qui» is off, and after «Pasto» there is only the hidden <select> of React Aria.
+    expect(within(content).getByRole("button", { name: "Sposta qui" })).toBeDisabled();
+    const last = within(content).getByRole("button", { name: /Pasto/ });
+    act(() => last.focus());
+    await u.tab();
+    const first = within(panel).getByRole("button", { name: "Chiudi" });
+    expect(first).toHaveFocus();
+    await u.tab({ shift: true });
+    expect(last).toHaveFocus();
+  });
+
   it("a note written and deleted is no draft: saving the free text leaves someone else's note alone", async () => {
     const u = user();
     const bodies: unknown[] = [];
@@ -726,6 +743,19 @@ describe("the panel over the week", { timeout: 20_000 }, () => {
     await escape(u);
     await act(async () => answer.resolve(apiError(500, "INTERNAL", "Qualcosa non va.")));
     expect(await screen.findByRole("alert")).toHaveTextContent(/^Cena, .+: Qualcosa non va\.$/);
+  });
+
+  it("and names the place it was sent for, not one picked while waiting", async () => {
+    const u = user();
+    const answer = deferred<Response>();
+    renderCalendar([], { [`POST /calendars/${CAL}/meals`]: () => answer.promise });
+    const form = await addTo(u, await regionOf(today), "Cena");
+    await u.type(within(form).getByLabelText("Cosa mangiate"), "pizza fuori");
+    await u.click(within(form).getByRole("button", { name: "Aggiungi" }));
+    await u.click(within(form).getByRole("radio", { name: "Pranzo" }));
+    await escape(u);
+    await act(async () => answer.resolve(apiError(500, "INTERNAL", "Qualcosa non va.")));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Cena, /);
   });
 
   it("an answer that comes late leaves open the panel of another meal: added, deleted", async () => {

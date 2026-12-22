@@ -203,10 +203,11 @@
   box-shadow: var(--shadow-m);
 }
 
+/* Over what scrolls under it, the raised buttons of the options too. */
 .panelHeader {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
