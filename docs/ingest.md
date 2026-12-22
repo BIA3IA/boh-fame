@@ -57,7 +57,7 @@ dagli abbinamenti, ma un «Petto di pollo 70 g» per gatti passerebbe per pollo.
       "externalId": "8001234567890",
       "gtin": "8001234567890",
       "name": "Farina di grano tenero tipo 00",
-      "brand": "Marca",
+      "brand": "Barilla",
       "packageQuantity": { "value": "1", "unit": "kg" },
       "priceCents": 129,
       "observedAt": "2026-12-18"
@@ -69,7 +69,8 @@ dagli abbinamenti, ma un «Petto di pollo 70 g» per gatti passerebbe per pollo.
 - `storeExternalId`: un negozio già caricato. Se non c'è, la voce torna in `skipped` (`unknown_store`).
 - `externalId`: il vostro id del prodotto, lo stesso in tutti i negozi che lo vendono. Il prodotto è
   uno, i prezzi sono per negozio. Rimandandolo, nome e confezione si aggiornano.
-- `name`, `brand`, `gtin` (EAN di 8-14 cifre, se c'è).
+- `name`: il nome intero, come lo scrive il negozio. `gtin`: EAN di 8-14 cifre, se c'è.
+- `brand`: la marca, o `null` se il negozio non ne mostra nessuna. **Mandatela sempre**: vedi «La marca», qui sotto.
 - `packageQuantity`: la confezione come è venduta. `value` è una stringa decimale con il punto
   (`"0.5"`), `unit` è uno fra `mg g kg ml cl l piece`.
 - `usableQuantity`: solo se diversa (peso sgocciolato). `multipackCount`: confezioni multiple (2-48).
@@ -81,8 +82,6 @@ dagli abbinamenti, ma un «Petto di pollo 70 g» per gatti passerebbe per pollo.
 - **La vostra chiave resta anche se il prodotto cambia nome.** Se rimandate lo stesso `externalId` senza
   chiave, teniamo quella di prima e il nome nuovo non si guarda. Se quell'id ora è un altro prodotto, mandate
   la chiave giusta, o un `externalId` nuovo.
-- **Mandate `brand` ogni volta che il negozio la mostra**, e il nome intero. Senza la marca non possiamo
-  accorgerci che una «Mozzarella» è vegetale.
 - `priceCents`: il prezzo pieno della confezione, in centesimi interi. Mai il prezzo al kg, mai un'offerta.
 - `observedAt`: quando il prezzo era quello, come data (`2026-12-18`) o istante con fuso
   (`2026-12-18T09:30:00+01:00`). Nel futuro: `skipped` (`future_date`). Un prezzo vale come «fresco»
@@ -91,6 +90,29 @@ dagli abbinamenti, ma un «Petto di pollo 70 g» per gatti passerebbe per pollo.
   (il vostro id di quel prezzo in quel negozio; senza, lo identificano negozio, prodotto, data e
   prezzo). Un `priceId` già visto in quel negozio non si salva di nuovo: un prezzo nuovo vuole un id
   nuovo, non l'id della riga del prodotto. Nel dubbio non mandatelo.
+
+### La marca
+
+Una «Mozzarella 125 g» può essere mozzarella o un prodotto vegetale con lo stesso nome: spesso solo la marca lo
+dice. Per questo un prodotto senza `ingredientKey` si abbina da solo solo se sappiamo che marca ha, o che il
+negozio non ne mostra nessuna. Quattro casi, con «Farina 00 1 kg»:
+
+| Cosa mandate | Cosa vuol dire | Cosa succede |
+| --- | --- | --- |
+| `"brand": "Barilla"` | È di questa marca | La marca fa farina: si abbina. Con una marca che non conosciamo per quell'alimento resta in dubbio, `brand_unknown` |
+| `"brand": null` | Avete guardato, e il negozio non mostra nessuna marca | Si abbina, se il nome è sicuro |
+| niente `brand`, o `"brand": ""` | Non ci state dicendo la marca | Non si abbina **mai** da solo: resta in dubbio, `brand_missing`, con l'alimento già proposto |
+| `"brand": "Senza marca"`, `"Generico"`, `"N/D"`, `"-"` | Un testo messo al posto della marca | Vale come una marca che non conosciamo: resta in dubbio, `brand_unknown` |
+
+- **Non mandate `null` per comodità.** Se il vostro programma non legge la marca, non mandate il campo: con `null`
+  una mozzarella vegetale finirebbe nel costo delle ricette.
+- Se il negozio scrive proprio «Senza marca», e avete controllato che vuol dire questo, mandate `null`.
+- **Vale l'ultimo carico, anche per la marca.** Se prima avevate mandato `"Barilla"` e poi rimandate il prodotto
+  senza `brand`, la marca di prima si perde e il prodotto torna in dubbio. Rimandatela ogni volta.
+- Un prodotto abbinato con la vostra `ingredientKey`, o da una persona, resta abbinato anche senza marca.
+- I prodotti caricati prima di questa regola senza marca contano come «non ce l'avete detta».
+
+### La risposta
 
 La risposta dice cosa è successo. **Ignorate i campi che non conoscete**: ne possiamo aggiungere, anche dentro
 `unmatched` e fra i valori di `reason` e `why`, senza cambiare indirizzo.
@@ -128,7 +150,8 @@ La risposta dice cosa è successo. **Ignorate i campi che non conoscete**: ne po
   - `refused`: qui è già stato deciso che nessun alimento del catalogo va bene.
 - `candidates`: al massimo tre proposte, con la chiave da rimandare se una è giusta. `why` dice perché non
   l'abbiamo abbinata: l'elenco è in `docs/algoritmi/prodotti.md` §2. Il più comune è
-  `brand_unknown`: l'alimento sembra giusto, ma non conosciamo la marca. Se nessuna va bene non serve fare niente.
+  `brand_unknown`: l'alimento sembra giusto, ma non conosciamo la marca. `brand_missing` vuol dire che la marca non
+  ce l'avete detta: rimandate il prodotto con `brand`. Se nessuna va bene non serve fare niente.
 
 Un blocco con una voce non valida (campo mancante, prezzo zero, quantità zero) è rifiutato tutto con
 `422` e `fieldErrors` che dicono quale voce: niente viene salvato.

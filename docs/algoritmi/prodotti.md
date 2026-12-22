@@ -44,12 +44,13 @@ Anche con il nome giusto il prodotto resta dubbio se c'è un'obiezione:
 | `why` | Significa | Esempio |
 | --- | --- | --- |
 | `extra_words` | Il nome comincia con quell'alimento e dice altro | «Farina 00 per pizza», «Spaghetti senza glutine» |
-| `generic_name` | Per una ricetta basta, su uno scaffale può essere altro | «Acqua», «Cioccolato», «Coppa» |
+| `generic_name` | Per una ricetta basta, su uno scaffale può essere altro | «Acqua», «Cioccolato», «Coppa», «Latte in polvere» (anche per neonati) |
 | `several_foods` | Il nome è di più alimenti | «Panna 200 ml»: fresca o da cucina |
 | `form_unknown` | Fresco, secco, in scatola o con il guscio: non si capisce | «Melanzane 280 g», «Fagioli neri 400 g», «Noci 500 g» |
 | `unit` | La confezione è misurata in un modo in cui quell'alimento non si vende | «Latte intero 500 g» |
-| `pack_size` | Quell'alimento non si vende in confezioni così | «Petto di tacchino 120 g» (affettato), «Curry 150 g» (patatine), «Uovo 1 pz» (cioccolato) |
+| `pack_size` | Quell'alimento non si vende in confezioni così | «Petto di tacchino 120 g» (affettato), «Curry 150 g» (patatine), «Uovo 1 pz» (cioccolato), «Rum 10 ml» (aroma) |
 | `brand_unknown` | La marca non è fra quelle ammesse per quell'alimento (§2.1) | «Mozzarella» di una marca vegetale, «Limone» di una marca di tisane |
+| `brand_missing` | Tutto va bene, ma chi carica non ha detto la marca (§2.1) | «Mozzarella 125 g» senza `brand` |
 | `allergens` | Il nome, senza la marca, nomina un allergene che l'alimento non ha, o ne esclude uno: una rete di sicurezza, di solito basta `extra_words` | |
 | `similar_name` | Solo un nome simile | |
 | `same_name` | Il nome sarebbe sicuro, ma è arrivata una chiave che non conosciamo (§3) | |
@@ -67,7 +68,7 @@ La stessa parola su una marca diversa è un altro prodotto: «Mozzarella» può 
 tisana, «Pesca» un tè, «Uovo» cioccolato. Vietare quelle marche una per una non finisce mai, quindi l'elenco è
 di quelle **ammesse** (`product-brands.ts`). Un nome sicuro si abbina solo se:
 
-- non c'è nessuna marca; oppure
+- chi carica dice che il negozio non ne mostra nessuna (`brand: null`); oppure
 - è il marchio normale di un'insegna (Esselunga, Coop, Conad, Carrefour, Lidl…), che vale per ogni alimento. Le
   loro linee vegetali, «senza» e per bambini hanno un altro nome e non ci sono; oppure
 - è un produttore elencato **per quel tipo di alimento**: Barilla per pasta e farina, Mutti per il pomodoro,
@@ -80,7 +81,11 @@ lo conferma una volta. Se il prodotto porta due marche (una in `brand`, una nel 
 quell'alimento. Mai una marca vegetale, «senza» o per bambini, né una che ha una linea così con lo stesso nome.
 Poi si alza `PRODUCT_MATCHER_VERSION`.
 
-Senza marca il nome decide da solo: per questo `docs/ingest.md` chiede di mandarla sempre quando c'è.
+**«Nessuna marca» e «non lo so» sono due cose diverse.** Se `brand` manca, o è un testo vuoto, il prodotto non si
+abbina mai da solo: è `brand_missing`, con le stesse proposte. Un testo messo al posto della marca («Senza
+marca», «Generico», «N/D», «-») è una marca che non conosciamo, quindi `brand_unknown`: non sappiamo cosa copre.
+La differenza resta sul prodotto, nella colonna `no_brand`, così la rilettura notturna decide come il carico.
+Con `brand` a `null` e `no_brand` falso la marca manca: vale anche per tutti i prodotti caricati prima della colonna.
 
 ### 2.2 La confezione
 
@@ -93,12 +98,16 @@ Senza marca il nome decide da solo: per questo `docs/ingest.md` chiede di mandar
   pesce, e mai come prima parola.
 - **Pesi plausibili** (`PACKS`): spezie fino a 80 g, carne cruda da 200 g, uova da 4 a 30, riso e cereali da
   300 g, pasta da 250 g… Una quantità che non si sa non passa.
+- **A peso variabile** non c'è una confezione da giudicare, ma il banco dei salumi usa gli stessi nomi: «Petto di
+  tacchino 0,1 kg» è affettato. Carne cruda, salmone e trota vogliono almeno 200 g; roastbeef e petto di tacchino
+  400 g, perché di affettato se ne prendono 200-300 g. Frutta e verdura almeno 50 g: «Zucca 0,02 kg» sono semi.
+- **Liquori e vini liquorosi** da 200 ml in su: sotto sono aromi per dolci.
 - **Bevande e brodo a peso** non sono mai sicuri: sono latte in polvere, dadi, dolci al rum.
 
 ## 3. Chi decide, e dove è scritto
 
 L'abbinamento è la riga pubblica di `product_matches`, come prima. Chi l'ha fatto sta in
-`products.attributes.match`, senza migrazione:
+`products.attributes.match`:
 
 - `by`: `auto` (dal nome), `caller` (la chiave di chi carica), `person` (la proprietaria);
 - `outcome`: `linked`, `doubt` (non abbinato, con proposte), `none` (non abbinato, niente da proporre o rifiutato).
@@ -112,6 +121,9 @@ non un JSON. Un abbinamento senza `match` è di prima di questo passo: lo ha fat
 | Nessuna chiave, e c'è una scelta di chi carica o di una persona (anche «Nessuno di questi») | Resta |
 | Nessuna chiave, negli altri casi | Decide il nome: sicuro, si abbina; non sicuro, si toglie anche un abbinamento automatico di prima |
 | Una chiave che non conosciamo | Torna in `unmatched` con le proposte. Non si abbina niente, neanche se il nome è sicuro: chi carica intendeva un alimento che non abbiamo. L'abbinamento che c'era resta |
+
+La marca segue l'ultimo carico, come ogni campo facoltativo: un carico senza `brand` cancella quella di prima, e un
+abbinamento fatto dal nome torna in dubbio. Quello di chi carica o di una persona resta.
 
 Una scelta il cui alimento non è più nel catalogo non vale più, e torna a decidere il nome. Lo stesso blocco
 mandato due volte dà la stessa risposta e non scrive niente di nuovo.
@@ -144,18 +156,21 @@ porterebbe altrove **si sposta**, e uno che non è più sicuro **si toglie**: ne
 costo che manca è meglio di uno sbagliato. Non tocca le scelte di chi carica o di una persona, né i prodotti
 arrivati con una chiave sconosciuta.
 
+I prodotti caricati prima della colonna `no_brand` e senza marca contano come `brand_missing`: un loro abbinamento
+fatto dal nome si toglie al primo giro con `apply`, finché chi carica non li rimanda con `brand`.
+
 Va a pagine, una transazione per pagina. Un prodotto occupato da un carico in corso si salta e aspetta il giro
 dopo. Gli abbinamenti cambiati restano in `audit_events` (`catalog.relink_products`), con la versione delle
 regole; nei log ci sono solo i conteggi.
 
 ## 6. Il corpus
 
-`packages/domain/src/matching/products.corpus.it.json`: 1345 nomi di prodotto in italiano, con marca e
-confezione, e l'alimento giusto. 589 hanno un alimento nel catalogo che il nome basta a dire; gli altri sono
+`packages/domain/src/matching/products.corpus.it.json`: 1373 nomi di prodotto in italiano, con marca e
+confezione, e l'alimento giusto. 599 hanno un alimento nel catalogo che il nome basta a dire; gli altri sono
 trappole o prodotti che il catalogo non ha. Sono **scritti a mano**, nessuno viene da un negozio. Il test
 pretende **zero abbinamenti sbagliati** e scrive il recupero.
 
-- Oggi: 522 abbinati, tutti giusti; recupero 522 su 589, **88,6%**.
+- Oggi: 530 abbinati, tutti giusti; recupero 530 su 599, **88,5%**.
 - **Questo numero non è una misura**: i nomi sono serviti a scrivere le regole. Contano i blocchi mai visti, al
   primo giro:
 
@@ -167,6 +182,8 @@ pretende **zero abbinamenti sbagliati** e scrive il recupero.
 | Revisione, nomi scelti per ingannare | un revisore indipendente | 153 | **117** |
 | Revisione, nomi alla cieca | un revisore indipendente | 162 | 1 |
 | Quinto, dopo l'elenco delle marche (153 nomi) | chi ha scritto le regole | 54 | 0 |
+| Seconda revisione, nomi alla cieca (238) | un revisore indipendente | 88 | 0 |
+| Gli stessi 238, senza dire la marca | un revisore indipendente | 131 | **circa 21** |
 
 - Nel quinto blocco 63 nomi si potevano abbinare: 54 abbinati, 9 rimasti in dubbio. Zero sbagliati su 54 è
   compatibile con un errore vero fino a circa il 6%, e chi l'ha scritto conosceva le regole: il quarto blocco
@@ -174,8 +191,11 @@ pretende **zero abbinamenti sbagliati** e scrive il recupero.
   nel corpus come trappole.
 - Su un catalogo vero **la precisione non è misurata**. Al primo carico vero e **prima di accendere la fonte**
   si guarda a mano un campione di `autoMatched`. Ogni errore diventa una riga del corpus e una regola.
-- **Limite noto**: senza `brand`, e con un nome e una confezione normali, non c'è niente che faccia venire un
-  dubbio: «Mozzarella 125 g» vegetale mandata senza marca si abbina alla mozzarella. Lo stesso vale per il cibo
-  per animali. Chi carica deve mandare la marca e solo alimenti per persone (`docs/ingest.md`).
+- L'ultima riga è il motivo di `brand_missing`: senza la marca passavano prodotti vegetali, senza glutine, gelati e
+  saponi. Oggi in quel caso non si abbina niente. Nella stessa revisione, fuori dal blocco, gli affettati a peso
+  variabile si abbinavano alla carne cruda: ora sono nel corpus (§2.2).
+- **Limite noto**: ci fidiamo di `brand: null`. «Mozzarella 125 g» vegetale mandata dicendo che il negozio non
+  mostra marche si abbina alla mozzarella. Lo stesso vale per il cibo per animali. Chi carica deve mandare la marca
+  vera e solo alimenti per persone (`docs/ingest.md`).
 
 Cambiando una regola o una marca si alza `PRODUCT_MATCHER_VERSION`.

@@ -774,7 +774,8 @@ sa già ignorare un alimento privato e seguire un rimando.
 | 9a | Coda dell'operatrice: nomi non riconosciuti (esempi solo da ricette pubbliche), sinonimi proposti (≥ 2 persone, da approvare o scartare), alimenti nuovi in attesa (approva o tieni privato), correzioni sulle ricette pubbliche altrui, righe curate «da rivedere», più i ganci lato utente (sinonimi privati, proposte alimento, correzioni personali) e `/operatore/catalogo`. Fatto (`docs/decisions.md`, «Catalogo, passo 9a») | API, web, migrazione |
 | 9b | Ricerca dei doppioni e unione/annulla unione (§3.6). Quando un alimento proposto viene unito a uno pubblico, lotti, scorte e cose condivise nelle stanze passano all'alimento pubblico: altrimenti se ne vanno con l'account di chi l'ha proposto (`apps/api/src/principals.ts`). Fatto, senza migrazione; i propri alimenti privati li unisce solo l'operatrice, dalle API, finché non c'è una pagina che li elenca (`docs/decisions.md`, «Catalogo, passo 9b») | API, web |
 
-Le tabelle dei prodotti (`products`, `product_matches`) non cambiano. Come un prodotto caricato trova da solo
+Le tabelle dei prodotti (`products`, `product_matches`) non cambiano con questi passi; dopo, `products` ha preso
+solo la colonna `no_brand`. Come un prodotto caricato trova da solo
 il suo alimento è in [prodotti.md](prodotti.md): regole più strette di queste, perché un nome di prodotto non è
 una riga di ricetta. Più avanti un prodotto
 potrà avere il suo reparto (7.3).

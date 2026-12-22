@@ -5874,10 +5874,23 @@ vanno in una revisione corta con le proposte. Progetto in `docs/algoritmi/prodot
 
 - **Precisione prima del recupero**: si abbina solo se tutto il nome, tolti marca, formato e una lista chiusa di
   parole innocue, è il nome di un solo alimento. L'abbinatore delle ricette qui propone soltanto.
-- **Le marche sono un elenco di quelle ammesse, non di quelle vietate**: senza marca, con il marchio normale di
+- **Le marche sono un elenco di quelle ammesse, non di quelle vietate**: se il negozio non ne mostra, con il marchio normale di
   un'insegna, o con un produttore elencato per quel tipo di alimento, il nome può bastare. Una marca che non
   conosciamo è un dubbio (`brand_unknown`) con l'alimento già proposto. Una marca nota per altro non fa mai un
   frutto. Si abbina meno, e va bene: un dubbio si conferma una volta, un abbinamento sbagliato non si nota.
+- **Marca non detta e nessuna marca sono due cose diverse**: senza il campo `brand` il nome non abbina mai da solo
+  (`brand_missing`), con `brand: null`, «il negozio non ne mostra», sì. In una prova alla cieca di 238 nomi, togliere
+  la marca portava gli abbinamenti da 88, tutti giusti, a 131 con circa 21 sbagliati. Un testo vuoto vale come
+  campo assente; «Senza marca», «Generico», «N/D» e «-» come una marca che non conosciamo.
+- **La differenza è una colonna, `products.no_brand`** (migrazione 0035): serve al giro notturno. Vale falso per i
+  prodotti che ci sono già, quindi quelli senza marca contano come «non detta». La migrazione aggiunge soltanto, e la
+  versione di prima continua a funzionare; per questo il database non vieta `no_brand` insieme a una marca, che
+  quella versione potrebbe scrivere: chi legge guarda prima la marca.
+- **Un carico senza `brand` cancella la marca di prima**, come già fa ogni campo facoltativo che manca. Tenerla
+  vorrebbe dire abbinare un prodotto che ha cambiato marca. Le scelte di una persona o di chi carica restano.
+- **Il peso conta anche a peso variabile**: carne cruda, salmone e trota da 200 g, roastbeef e petto di tacchino da 400 g,
+  frutta e verdura da 50 g. Sotto è affettato, affumicato o semi. Chi compra davvero una fettina da 150 g la trova
+  in revisione.
 - **Anche la confezione deve essere plausibile** (`pack_size`), e frutta e verdura vogliono un segno che sono
   fresche.
 - **La chiave di chi carica vince sempre**, anche su una scelta fatta nella pagina operatore: è la sola via per
@@ -5885,7 +5898,7 @@ vanno in una revisione corta con le proposte. Progetto in `docs/algoritmi/prodot
   questi».
 - **Una chiave che non conosciamo non si sostituisce con il nome**, neanche se il nome è sicuro: torna in
   `unmatched` con le proposte.
-- **Chi ha deciso sta in `products.attributes.match`**, senza migrazione. Un abbinamento che non lo dice è di chi
+- **Chi ha deciso sta in `products.attributes.match`**, senza una colonna. Un abbinamento che non lo dice è di chi
   carica.
 - **Un abbinamento automatico si può spostare o togliere da solo** quando il catalogo o le regole cambiano, a
   differenza delle righe delle ricette, che chiedono: nessuno l'aveva scelto, e un costo che manca è meglio di uno
