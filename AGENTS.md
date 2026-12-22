@@ -59,6 +59,8 @@ Run them before pushing a milestone. `pnpm build` must precede `test:e2e` (it ru
 
 - Use production data or real personal data; seeds and fixtures are synthetic.
 - Enable a recipe or price source without recording the evidence in `docs/sources.md`.
+  Only exception: `ingest`, turned on by the owner on 22/12/2026 (`docs/decisions.md`, «I prezzi
+  caricati si vedono»); don't turn it off on your own.
 - Rehost third-party recipe photos (they are only linked from the source).
 - Mark automatic price retrieval as done with demo or fake data.
 - Put secrets in `VITE_*` variables, commits or logs.

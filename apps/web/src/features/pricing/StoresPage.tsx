@@ -180,8 +180,8 @@ export function StoresPage() {
         ) : contexts.data.items.length === 0 ? (
           <Empty title={q ? "Nessun negozio trovato" : "Nessun negozio per ora"} art={q ? "search" : "store"}>
             {access === "account"
-              ? "Trova un negozio vicino qui sopra, oppure aggiungine uno a mano. I prezzi li inserisci tu: quelli automatici arrivano con la prima fonte verificata."
-              : "I prezzi automatici arrivano con la prima fonte verificata. Con un account trovi i negozi vicini e inserisci i prezzi a mano."}
+              ? "Trova un negozio vicino qui sopra, oppure aggiungine uno a mano. I prezzi dei negozi che aggiungi li inserisci tu."
+              : "Con un account trovi i negozi vicini e inserisci i prezzi a mano."}
           </Empty>
         ) : (
           <ul className={styles.storeList} aria-label="Negozi" aria-busy={contexts.isFetching}>

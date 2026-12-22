@@ -20,7 +20,7 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | M3 | Dispense, prezzi manuali, motore dei costi | **Fatto** |
 | M4 | Tre proposte, lista della spesa, modalità cucina | **Fatto** |
 | M5 | Stanze di gruppo, voti e ruota della fortuna | **Fatto** |
-| M6 | Prima fonte prezzi reale, deploy su VPS, backup | **Fatto, variante «prezzi manuali»**: deploy, backup, limiti, pulizia e comandi operatore pronti; Open Prices collegata ma non attiva (dati insufficienti nelle zone pilota) |
+| M6 | Prima fonte prezzi reale, deploy su VPS, backup | **Fatto, variante «prezzi manuali»**: deploy, backup, limiti, pulizia e comandi operatore pronti; Open Prices collegata ma non attiva (dati insufficienti nelle zone pilota). Dal 22/12/2026 si vedono i prezzi caricati in blocco (`docs/ingest.md`), non ancora confrontati con i negozi |
 | R2 · Case | Case condivise (#43, `docs/algoritmi/condivisione.md`): membri, inviti, dispense e liste di casa | **Fatto**: modello, API e interfaccia (pagina Casa, inviti, «Mie · Casa …», lista di casa con spunte e coda senza rete); il calendario di casa e le ricette condivise con la casa sono arrivati con #29 |
 | R2 · Alimenti | Il catalogo degli alimenti (#38, `docs/algoritmi/alimenti.md`) | **Passi 1–9a di 9**: colonne, letture, reparti, unità, corpus, abbinatore, catalogo di 461 alimenti con famiglie, plurali e conversioni, il job che rilegge le righe salvate (per ora solo il giro di prova che conta) e la coda dell'operatrice (`/operatore/catalogo`: nomi non riconosciuti con esempi solo pubblici, sinonimi proposti da ≥ 2 persone, alimenti in attesa, correzioni sulle ricette pubbliche, righe curate da rivedere, con ganci lato utente e registro audit). Da fare doppioni e unioni (9b) |
 | R2 · Codice a barre | Leggere i codici a barre (#42, `docs/algoritmi/codice-a-barre.md`) | **Passo 1 e lettore del passo 5, di 8**: `parseBarcode`; in dispensa «Aggiungi con il codice» legge il codice dalla fotocamera (lettore del browser o libreria WebAssembly dal nostro sito) o scritto a mano, e lo controlla. Dal codice al prodotto e all'alimento (passi 2–4), lotto con codice, spunta in lista e accensione: da fare |
@@ -177,8 +177,10 @@ Cosa funziona oggi (M0–M6):
 - Stanze con scadenza (`ROOM_TTL_HOURS`, default 72 ore) e numero massimo di persone
   (`ROOM_MAX_MEMBERS`, default 12); scadute o chiuse restano leggibili.
 
-Fonti prezzi: **nessuna fonte automatica reale attiva**. Ci sono i prezzi che inserisci tu
-(privati) e i prezzi demo (dati inventati, etichettati, solo con `DEMO_MODE=true`).
+Fonti prezzi: **nessuna fonte che si aggiorna da sola**. Ci sono i prezzi che inserisci tu
+(privati), quelli caricati in blocco con l'API (`docs/ingest.md`, attivi dal 22/12/2026 per scelta
+della proprietaria, provenienza ancora da documentare) e i prezzi demo (dati inventati, etichettati,
+solo con `DEMO_MODE=true`).
 L'aggiornamento automatico da **Open Prices** (Open Food Facts, licenza ODbL) è pronto ma
 spento: il 17/12/2026 a Milano c'erano 91 prezzi, nessuno degli ultimi 30 giorni e solo 3
 prodotti utili alle nostre ricette; in Langa Astigiana nessun negozio. Evidenze e cosa serve

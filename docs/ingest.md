@@ -5,14 +5,14 @@ non usa la sessione: ogni richiesta porta `Authorization: Bearer <INGEST_TOKEN>`
 sul server, o con un token sbagliato, ogni indirizzo qui sotto risponde `404` come se non esistesse.
 Perché e con quali limiti: `docs/decisions.md`, «Caricamento di negozi e prezzi».
 
-Tutto finisce sotto la fonte `ingest`, che parte **in valutazione**: i dati si salvano ma il sito non
-ne mostra niente, né negozi né prodotti né prezzi. Si accende con `node dist/ops.js provider-status ingest enabled`, dopo aver scritto da dove
-vengono in `docs/sources.md#ingest`. Si spegne allo stesso modo (`evaluating` o `disabled`), senza
-cancellare niente.
+Tutto finisce sotto la fonte `ingest`, **attiva** dal 22/12/2026 (`docs/sources.md#ingest`): quello che si
+carica **si vede subito sul sito**, quindi niente dati di prova. Si spegne con
+`node dist/ops.js provider-status ingest evaluating` (o `disabled`): i dati si salvano ancora ma il sito
+non ne mostra niente, né negozi né prodotti né prezzi, e non si cancella niente. Si riaccende con `enabled`.
 
 ## Cosa ci serve sapere da chi carica
 
-Prima di accendere la fonte, `docs/sources.md#ingest` deve dire:
+La fonte è accesa ma queste risposte mancano ancora in `docs/sources.md#ingest`:
 
 - **da dove vengono i dati**: quale sito o sistema, come sono stati raccolti, e se le sue condizioni
   permettono di riusarli qui;

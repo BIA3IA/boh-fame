@@ -66,8 +66,8 @@ Il sito vero gira su Drago Nero, la macchina Oracle di Bianca, definita in `BIA3
   container `app` deve poter uscire in https verso `api.anthropic.com`. `ANTHROPIC_API_KEY` non serve più.
 - **Il caricamento di negozi e prezzi** (`docs/ingest.md`) esiste solo con il segreto `INGEST_TOKEN`
   (`openssl rand -hex 32`) nei segreti sops di dragonero, accanto a `OIDC_CLIENT_SECRET`. Senza, gli
-  indirizzi `/api/v1/ingest/*` rispondono `404`. I dati caricati restano nascosti finché la fonte non si
-  accende: `docker compose exec app node dist/ops.js provider-status ingest enabled`.
+  indirizzi `/api/v1/ingest/*` rispondono `404`. La fonte è accesa e quello che si carica si vede
+  subito. Per nasconderla: `docker compose exec app node dist/ops.js provider-status ingest evaluating`.
 
 Il resto di questa pagina vale per un VPS qualsiasi, con `compose.prod.yml` e Caddy.
 

@@ -2295,7 +2295,7 @@ il sito ha qualche prezzo vero. Come è fatto (`docs/ingest.md`):
   prezzi: vale anche per Open Prices ed Esselunga, che sono in valutazione. Poi si guarda cosa è
   arrivato con `GET /stores` e `ops coverage ingest`, si scrive la provenienza in
   `docs/sources.md#ingest` e solo allora si accende. È la regola di `AGENTS.md`: nessuna fonte di
-  prezzi attiva senza evidenze.
+  prezzi attiva senza evidenze. (Superato il 22/12/2026: «I prezzi caricati si vedono».)
 - **Solo prezzi pieni**: niente offerte né prezzi al kg in questa prima versione. Le offerte hanno
   bisogno di date e condizioni certe per ridurre un totale (spec §12.6); si aggiungono quando
   sappiamo cosa contiene il catalogo.
@@ -5908,7 +5908,7 @@ vanno in una revisione corta con le proposte. Progetto in `docs/algoritmi/prodot
 - **Nella pagina operatore solo i dubbi con una proposta**, non tutto quello che il catalogo non ha.
 - **Un abbinamento automatico sbagliato si corregge dalla stessa pagina**, nella riga chiusa «Abbinati dal nome»
   sotto «Prodotti da abbinare»: chiusa perché di solito non serve. La correzione conta come scelta di una persona.
-- **La fonte `ingest` resta in valutazione.** La precisione è provata solo su nomi scritti a mano: prima di
+- **La fonte `ingest` resta in valutazione** (superato lo stesso giorno: «I prezzi caricati si vedono»). La precisione è provata solo su nomi scritti a mano: prima di
   accenderla serve un campione vero guardato a mano (`docs/sources.md#ingest`).
 
 ## «Boh, importa ricette» rifatta (22/12/2026, issue #36)
@@ -5951,3 +5951,16 @@ proprietaria, 22/12/2026, si può cambiare*:
   e foto. «Salva il link» era «Salva come segnalibro», che andava a capo: sul telefono i tre pulsanti stanno su una
   riga, e sotto i 360 px il terzo va a capo.
 - **«Fermata» non torna nell'elenco**: chi ferma una pagina ha già risposto.
+
+## I prezzi caricati si vedono (22/12/2026)
+
+La proprietaria ha chiesto di mostrare i prezzi veri. La fonte `ingest` passa da «in valutazione» ad «attiva».
+È uno **scostamento dalla spec §11.8** e dalla regola «nessuna fonte di prezzi attiva senza evidenze»: non sappiamo
+ancora da dove vengono quei prezzi, e nessuno ne ha confrontati venti con lo scaffale. Lo dice la nota della
+fonte nella pagina Fonti, e lo dice `docs/sources.md#ingest`, dove restano scritte le due cose da fare.
+
+- **Lo accende una migrazione** (0036), una volta sola e solo se la fonte era in valutazione: il seed non cambia mai
+  lo stato di una fonte che c'è già, così l'interruttore dell'operatore resta l'ultima parola.
+- **Accanto a ogni prezzo caricato** si legge «catalogo caricato, da verificare», anche nella lista della spesa.
+- **Le altre fonti in valutazione restano spente** (Open Prices, Esselunga).
+- **La freschezza non cambia**: dopo 7 giorni un prezzo si vede ancora ma non prova un budget.

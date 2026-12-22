@@ -253,6 +253,13 @@
       "when": 1797951153978,
       "tag": "0035_product-no-brand",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797954183936,
+      "tag": "0036_ingest-enabled",
+      "breakpoints": true
     }
   ]
 }

@@ -3,7 +3,8 @@
 Stato e permessi di ogni fonte di ricette, prezzi e luoghi (spec §8.3, §11.8). Il database
 (`recipe_sources`, `price_providers`) parte da `packages/db/src/seed/registry.ts`; questo file
 tiene le evidenze e le decisioni che giustificano ogni stato. Nessuna fonte esterna è attiva
-per presunzione.
+per presunzione, con una sola eccezione voluta dalla proprietaria: i prezzi caricati in blocco
+([ingest](#ingest--catalogo-caricato)), attivi dal 22/12/2026 mentre le evidenze mancano ancora.
 
 ## Ricette
 
@@ -581,11 +582,13 @@ con data e prodotti annotati qui.
 
 ### ingest — Catalogo caricato
 
-- Stato: **evaluating**. Negozi e prezzi mandati in blocco da uno script alle API nascoste
+- Stato: **attiva** dal 22/12/2026, per decisione della proprietaria («fai vedere i prezzi veri»), **prima**
+  del controllo della spec §11.8 (`docs/decisions.md`, «I prezzi caricati si vedono»). Negozi e prezzi mandati in blocco da uno script alle API nascoste
   `/api/v1/ingest/*` (`docs/ingest.md`; decisione in `docs/decisions.md`, «Caricamento di negozi e
-  prezzi»). In valutazione si salvano ma il sito non li mostra (`docs/algoritmi/spesa.md` §10).
-- **Evidenze: mancano.** Il primo carico previsto (19/12/2026) è il catalogo alimentare che ha un
-  amico della proprietaria. Prima di `ops provider-status ingest enabled` qui va scritto da dove
+  prezzi»). La pagina Fonti dice che non sono ancora confrontati con i negozi. Per nasconderli:
+  `ops provider-status ingest evaluating` (`docs/algoritmi/spesa.md` §10).
+- **Evidenze: mancano ancora.** Il primo carico previsto (19/12/2026) è il catalogo alimentare che ha un
+  amico della proprietaria; lei non sa da quale sito o sistema venga. Qui va scritto da dove
   vengono quei prezzi (quale sito o sistema, come sono stati raccolti, di quando sono, a quali
   negozi si riferiscono) e il confronto a mano di una ventina di prezzi con lo scaffale o il sito
   del negozio, come per le altre fonti (spec §11.8). Dati finti o di prova non si caricano qui.
@@ -594,8 +597,8 @@ con data e prodotti annotati qui.
 - Abbinamenti: se il carico dà `ingredientKey`, lo script se ne assume la responsabilità. Senza chiave
   l'abbinamento lo fa il nome, solo se è sicuro (`docs/algoritmi/prodotti.md`); gli altri restano
   inutilizzati, con le proposte nella risposta (`unmatched`) e nella pagina operatore. L'abbinamento è
-  pubblico. Le regole sono provate solo su nomi scritti a mano: **prima di accendere la fonte** si guarda
-  a mano anche un campione di quelli fatti in automatico (`autoMatched`).
+  pubblico. Le regole sono provate solo su nomi scritti a mano: resta da guardare
+  a mano un campione di quelli fatti in automatico (`autoMatched`).
 - Da chiedere a chi carica: `docs/ingest.md`, «Cosa ci serve sapere da chi carica».
 
 ## Luoghi
