@@ -9,7 +9,7 @@ import { AppError, notFound } from "../http/errors.ts";
 import type { Deps } from "../http/env.ts";
 import { applyPlan, assertFoodsUnchanged, computeProposal, existingOf, FOODS_CHANGED, foodsNow, listContext, recipeItemValues, writeSelections } from "../lists/service.ts";
 import type { RoomEvaluation } from "../pricing/quote-service.ts";
-import { dec } from "../pricing/visibility.ts";
+import { dec, loadVisibleContext } from "../pricing/visibility.ts";
 import { inviteHash, newInviteToken, validInvite } from "../sharing/invites.ts";
 
 type Db = Database | Tx;
@@ -30,6 +30,13 @@ export function effectiveState(room: Pick<RoomRow, "state" | "expiresAt">, now: 
 }
 
 export const settingsOf = (room: Pick<RoomRow, "settings">): RoomSettings => RoomSettings.parse(room.settings);
+
+/** The settings to work out costs with: a store the room may no longer use counts as no store. */
+export async function usableSettings(db: Database, config: Config, room: RoomRow): Promise<RoomSettings> {
+  const settings = settingsOf(room);
+  if (!settings.salesContextId || (await loadVisibleContext(db, config, settings.salesContextId, room.hostPrincipalId, true))) return settings;
+  return { ...settings, salesContextId: null };
+}
 
 /** Diners: the host's number, or (null) as many as the room's active members, at least 1. */
 export const dinersOf = (settings: RoomSettings, activeMemberCount: number): number => settings.people ?? Math.min(50, Math.max(1, activeMemberCount));
@@ -323,7 +330,7 @@ export async function addToRoomList(
   now: Date,
   options: { lots?: EngineLot[]; inTx?: (tx: Tx, room: RoomRow) => Promise<void> } = {},
 ): Promise<string> {
-  const settings = settingsOf(room);
+  const settings = await usableSettings(db, config, room);
   const [existing] = await db.select({ id: s.shoppingLists.id }).from(s.shoppingLists).where(eq(s.shoppingLists.roomId, room.id));
   const previous = existing
     ? await db.select().from(s.listRecipeSelections).where(eq(s.listRecipeSelections.listId, existing.id)).orderBy(asc(s.listRecipeSelections.position))

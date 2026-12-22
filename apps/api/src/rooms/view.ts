@@ -32,7 +32,7 @@ export type WheelEntry = Omit<WheelEntryView, "isPublic"> & { isPublic: boolean 
 
 export async function storeNameOf(db: Db, config: Config, salesContextId: string | null, hostPrincipalId: string): Promise<string | null> {
   if (!salesContextId) return null;
-  const ctx = await loadVisibleContext(db, config, salesContextId, hostPrincipalId);
+  const ctx = await loadVisibleContext(db, config, salesContextId, hostPrincipalId, true);
   return ctx ? (ctx.store?.name ?? ctx.ctx.area ?? null) : null;
 }
 

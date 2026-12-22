@@ -40,6 +40,8 @@ export const SalesContext = z.object({
    * Its prices are still the caller's own: no chain source is active yet.
    */
   osmId: z.string().nullable(),
+  /** Prices read from the chain's site: only people with an account see this store, and no room can use it. */
+  accountOnly: z.literal(true).optional(),
   coverage: ContextCoverage.optional(),
 });
 export type SalesContext = z.infer<typeof SalesContext>;

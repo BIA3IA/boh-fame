@@ -11,6 +11,8 @@ export interface BatchOptions {
   pantryId: string | null;
   /** Availability shared into a room, used instead of a pantry (spec §15.4). */
   lots?: EngineLot[];
+  /** The result is for a room, where not everybody has an account (`pricing/visibility.ts`). */
+  shared?: boolean;
   ctx: ContextRow | null;
   people: number | null;
   budget: Budget | null;
@@ -36,7 +38,7 @@ export async function evaluateBatch(db: Database, config: Config, rows: BaseRow[
     else ({ pantry, lots } = await loadPantryLots(db, o.principalId, o.pantryId));
   }
   const ingredientIds = ingredientIdsOfLines([...lines.values()].flat());
-  const market = o.ctx ? await loadMarket(db, config, o.ctx, o.principalId, ingredientIds) : { products: [], observations: [] };
+  const market = o.ctx ? await loadMarket(db, config, o.ctx, o.principalId, ingredientIds, o.shared) : { products: [], observations: [] };
   const conversions = await loadConversions(db, ingredientIds);
   const excludedIngredients = await loadExclusions(db);
 
