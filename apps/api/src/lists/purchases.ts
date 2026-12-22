@@ -99,7 +99,6 @@ export async function addPurchases(tx: Tx, principalId: string, listId: string, 
       ...(line.expiresOn !== null ? { expiresOn: line.expiresOn } : {}),
       // Bought because «Da ricomprare» said so, from a fact (frigo.md §5.3, A.2): written now, never recomputed.
       ...(row.origin === "restock" ? { fromRestock: "fact" as const } : {}),
-      ...(line.before ? { before: line.before } : {}),
     });
     added.push(row.id);
   }

@@ -237,10 +237,6 @@ export const ClientOperationId = z
   .max(128)
   .refine((v) => !v.includes(":"), "Identificativo di operazione non valido");
 
-/** «Prima ne avevi?»: Finito, Ancora un po' (frigo.md §4.1). «Non so» is not sent. */
-export const PurchaseBefore = z.enum(["finished", "some"]);
-export type PurchaseBefore = z.infer<typeof PurchaseBefore>;
-
 /**
  * One line of a purchase (frigo.md §4.1, A.2). Without a quantity it is «c'è, non so quanto»:
  * unknown stays unknown, never zero. With a date it is a lot of its own; without, it adds up
@@ -264,8 +260,6 @@ export const PurchaseAdjustment = z.object({
    * "fact": the staple was finished, thrown away, missing or under its threshold.
    */
   fromRestock: z.enum(["fact", "estimate"]).optional(),
-  /** «Prima ne avevi?» (frigo.md §4.1): only for the rhythm, the lots do not change. Absent: «Non so». */
-  before: PurchaseBefore.optional(),
 });
 export type PurchaseAdjustment = z.infer<typeof PurchaseAdjustment>;
 

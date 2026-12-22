@@ -1,6 +1,6 @@
-import type { ListPurchasesCreate, ListPurchasesResult, PurchaseBefore, Quantity, ShoppingItem, ShoppingList, Unit } from "@boh/contracts";
+import type { ListPurchasesCreate, ListPurchasesResult, Quantity, ShoppingItem, ShoppingList, Unit } from "@boh/contracts";
 import { fromBase, purchaseProposal, toBase, topUpProposal } from "@boh/domain";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type CSSProperties, useId, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
@@ -10,7 +10,7 @@ import { Select } from "../../components/ui/Select.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { useOnline } from "../../lib/online.ts";
 import { finishOperation, operationId } from "../../lib/operation.ts";
-import { pantryOutlookQuery, queryKeys } from "../../lib/queries.ts";
+import { queryKeys } from "../../lib/queries.ts";
 import { cap, keepUnits } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { usePantryOptions } from "../houses/data.ts";
@@ -38,15 +38,7 @@ interface Draft {
   expiresOn: string;
   /** Of the ingredients of a row bought for several, the one it goes in as. */
   food?: string;
-  /** «Prima ne avevi?»; absent: «Non so». */
-  before?: PurchaseBefore;
 }
-
-const BEFORE: ReadonlyArray<{ value: PurchaseBefore | "unknown"; label: string }> = [
-  { value: "finished", label: "Finito" },
-  { value: "some", label: "Ancora un po'" },
-  { value: "unknown", label: "Non so" },
-];
 
 /** What a row bought for several ingredients goes in as: the one chosen, or the one the list proposes. */
 const foodOf = (i: ShoppingItem, d: Draft) => i.pantryFoods?.find((x) => x.ingredientId === d.food) ?? i.pantryFoods?.[0];
@@ -119,12 +111,6 @@ export function PurchasesPanel({
   const [chosenPantry, setPantry] = useState<string | null>(null);
   const pantryId = chosenPantry ?? (pantries.some((p) => p.value === list.context.pantryId) ? list.context.pantryId : (pantries[0]?.value ?? null));
   const [failed, setFailed] = useState<string | null>(null);
-  // «Prima ne avevi?» is only for the staples of the pantry chosen, and not when it already knows
-  // they were finished (frigo.md §4.1). Without the answer the panel works the same.
-  const outlook = useQuery({ ...pantryOutlookQuery(pantryId ?? ""), enabled: Boolean(pantryId) }).data;
-  const knownGone = new Set(outlook?.restock.filter((r) => r.reason === "finished" || r.reason === "discarded").map((r) => r.ingredient.id));
-  const askBefore = new Set(outlook?.staples.map((x) => x.ingredient.id).filter((id) => !knownGone.has(id)));
-  const asksBefore = (i: ShoppingItem, d: Draft) => askBefore.has(foodOf(i, d)?.ingredientId ?? i.content?.ingredientId ?? "");
 
   // A row that came while the panel was open (another phone, a recalculation) has no draft yet: it is
   // proposed like the others, but nobody has chosen it.
@@ -170,7 +156,7 @@ export function PurchasesPanel({
       const value = parseAmount(d.amount);
       const food = foodOf(i, d);
       if (food) foods[i.id] = food.name;
-      return { itemId: i.id, quantity: value ? { value, unit: d.unit } : null, expiresOn: d.expiresOn || null, ...(food ? { ingredientId: food.ingredientId } : {}), ...(d.before && asksBefore(i, d) ? { before: d.before } : {}) };
+      return { itemId: i.id, quantity: value ? { value, unit: d.unit } : null, expiresOn: d.expiresOn || null, ...(food ? { ingredientId: food.ingredientId } : {}) };
     });
     add.mutate({ body: { pantryId, lines }, foods });
   };
@@ -224,11 +210,6 @@ export function PurchasesPanel({
             </div>
             <Select label="Unità" value={d.unit} onChange={(v) => edit(i, { unit: v as Unit })} options={UNIT_OPTIONS} className={styles.unitPick} />
             <DateField label="Scade il (facoltativo)" value={d.expiresOn} onChange={(v) => edit(i, { expiresOn: v })} clearable className={styles.dateField} />
-            {asksBefore(i, d) ? (
-              <div className={styles.foodPick}>
-                <Choice label="Prima ne avevi?" value={d.before ?? "unknown"} onChange={(v) => edit(i, { before: v === "unknown" ? undefined : (v as PurchaseBefore) })} options={BEFORE} />
-              </div>
-            ) : null}
           </div>
         ) : null}
       </li>

@@ -40,11 +40,6 @@ test("una confezione per due ingredienti: si sceglie come va in dispensa", async
   });
   const list = await post("/shopping-lists", { recipes: [{ recipeVersionId: recipe.shownVersion.id }], salesContextId: DEMO_STORE });
 
-  const foods = list.items.flatMap((i: { pantryFoods?: Array<{ ingredientId: string; name: string }> }) => i.pantryFoods ?? []);
-  const egg = foods.find((x: { name: string }) => /^uov/i.test(x.name));
-  const staple = await page.request.put(`/api/v1/pantries/${pantry.id}/staples/${egg.ingredientId}`, { headers, data: {} });
-  expect(staple.ok(), await staple.text()).toBe(true);
-
   await page.goto(`/liste/${list.id}`);
   await page.getByRole("button", { name: "Aggiungi gli acquisti alla dispensa" }).click();
   const width = await watchPageWidth(page);
@@ -52,22 +47,14 @@ test("una confezione per due ingredienti: si sceglie come va in dispensa", async
   await panel.getByRole("checkbox", { name: /tuorlo/i }).check();
   const choice = panel.getByRole("radiogroup", { name: "In dispensa va come" });
   await expect(choice.getByRole("radio", { name: "Uovo" })).toBeChecked();
-  // Eggs are always to be kept, yolks are not: only for eggs «Prima ne avevi?» (frigo.md §4.1).
-  const before = panel.getByRole("radiogroup", { name: "Prima ne avevi?" });
-  await expect(before.getByRole("radio", { name: "Non so" })).toBeChecked();
-  await before.getByRole("radio", { name: "Ancora un po'" }).check();
 
-  const asked = await before.boundingBox();
   const [picked, date] = [await choice.boundingBox(), await panel.getByRole("group", { name: /Scade il/ }).boundingBox()];
   expect(picked!.height).toBeGreaterThanOrEqual(44);
   expect(Math.abs(picked!.width - date!.width)).toBeLessThanOrEqual(1);
-  expect(asked!.height).toBeGreaterThanOrEqual(44);
-  expect(Math.abs(asked!.width - date!.width)).toBeLessThanOrEqual(1);
   expect((await width.widest()).scrollWidth).toBeLessThanOrEqual(360);
 
   await choice.getByRole("radio", { name: "Tuorlo" }).check();
   await expect(choice.getByRole("radio", { name: "Tuorlo" })).toBeChecked();
-  await expect(before).toHaveCount(0);
   await panel.getByRole("button", { name: "Aggiungi 1 acquisto" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Tuorlo è nella dispensa «Dispensa di prova»." })).toBeVisible();
 
