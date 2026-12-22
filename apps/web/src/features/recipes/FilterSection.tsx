@@ -17,7 +17,6 @@ export function FilterSection({
   note,
   attention = 0,
   describedBy,
-  name,
   children,
 }: {
   legend: string;
@@ -31,8 +30,6 @@ export function FilterSection({
   attention?: number;
   /** Id of a message about the whole group (an error), read with it. */
   describedBy?: string;
-  /** Marks the group, for a page that needs to reach it (e.g. to focus its first choice). */
-  name?: string;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen ?? chosen > 0);
@@ -52,7 +49,7 @@ export function FilterSection({
         ) : null}
         <Icon as={ChevronDown} size={18} className={styles.chevron} />
       </summary>
-      <fieldset className={`${styles.group} ${groupClassName ?? ""}`} aria-describedby={describedBy} data-section={name}>
+      <fieldset className={`${styles.group} ${groupClassName ?? ""}`} aria-describedby={describedBy}>
         <legend className="visually-hidden">
           {legend}
           {note ? `, ${note}` : ""}

@@ -1,13 +1,18 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { json, renderUi, stubApi } from "../../test-utils.tsx";
 import { tagHintsOf } from "./DraftReviewPage.tsx";
-import { type RecipeTags, type TagHints, TagPicker } from "./TagPicker.tsx";
+import { EMPTY } from "./formState.ts";
+import { RecipeForm } from "./RecipeFormPage.tsx";
+import { type RecipeTags, TagPicker } from "./TagPicker.tsx";
 
-function Harness({ initial, hints }: { initial: RecipeTags; hints?: TagHints }) {
+afterEach(() => vi.unstubAllGlobals());
+
+function Harness({ initial }: { initial: RecipeTags }) {
   const [value, setValue] = useState(initial);
-  return <TagPicker value={value} onChange={setValue} hints={hints} />;
+  return <TagPicker value={value} onChange={setValue} />;
 }
 
 const none: RecipeTags = { difficulty: "unknown", categories: [], occasions: [], attributes: [] };
@@ -55,7 +60,7 @@ describe("the tag picker", () => {
     expect(screen.getByRole("button", { name: "Facile" })).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("shows what the import guessed only while the guess is still the value", async () => {
+  it("the form shows what the import guessed only while the guess is still the value", async () => {
     const hints = tagHintsOf({
       resolutions: {
         categories: { original: "Torta di mele", method: "category-from-title", status: "inferred" },
@@ -63,7 +68,11 @@ describe("the tag picker", () => {
       },
       recipe: { categories: ["dolci"], difficulty: "easy" },
     });
-    render(<Harness initial={{ ...none, categories: ["dolci"], difficulty: "easy" }} hints={hints} />);
+    stubApi({ "POST /ingredients/resolve": () => json({ items: [] }) });
+    renderUi(<RecipeForm initial={{ ...EMPTY, categories: ["dolci"], difficulty: "easy" }} tagHints={hints} submitLabel="Salva" onSave={async () => ({ id: "x", slug: "x" })} />);
+    // Closed, the details still say that the difficulty is a guess.
+    expect(screen.getByText("Facile (stimata)")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Altri dettagli"));
     expect(screen.getByText(/Dedotta dal titolo/)).toBeInTheDocument();
     expect(screen.getByText(/Stimata dai tempi/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Colazioni e merende" }));

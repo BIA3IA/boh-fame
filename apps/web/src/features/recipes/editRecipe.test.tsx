@@ -3,8 +3,9 @@ import { parseIngredientsText, parseStepsText } from "@boh/domain";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
-import { formRowTexts, json, renderUi, stubApi } from "../../test-utils.tsx";
-import { fromDetail, RecipeForm } from "./RecipeFormPage.tsx";
+import { formRowMenu, formRowTexts, json, renderUi, stubApi } from "../../test-utils.tsx";
+import { fromDetail } from "./formState.ts";
+import { RecipeForm } from "./RecipeFormPage.tsx";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const PANNA = { id: id(50), name: "panna fresca" };
@@ -54,15 +55,15 @@ it("an existing recipe opened and saved untouched stays the same", async () => {
 it("the ingredient chosen by hand follows its line when rows move, go and come back", async () => {
   const save = open();
   expect(formRowTexts("Ingredienti")[2]).toBe("200 ml di panna");
-  await userEvent.click(screen.getByRole("button", { name: "Sposta su riga 3 degli ingredienti" }));
-  await userEvent.click(screen.getByRole("button", { name: "Elimina riga 1 degli ingredienti" }));
+  await formRowMenu("Ingredienti", 3, "Sposta su");
+  await formRowMenu("Ingredienti", 1, "Togli");
   const chosen = (r: RecipeInput) => r.ingredients.filter((l) => l.ingredientId).map((l) => [l.name, l.ingredientId]);
   expect(chosen(await save())).toEqual([["panna", PANNA.id]]);
 }, 15_000);
 
 it("the ingredient chosen by hand survives removing and restoring its own row", async () => {
   const save = open();
-  await userEvent.click(screen.getByRole("button", { name: "Elimina riga 3 degli ingredienti" }));
-  await userEvent.click(screen.getByRole("button", { name: "Ripristina la riga eliminata" }));
+  await formRowMenu("Ingredienti", 3, "Togli");
+  await userEvent.click(screen.getByRole("button", { name: "Rimettila" }));
   expect((await save()).ingredients.find((l) => l.name === "panna")).toMatchObject({ ingredientId: PANNA.id, section: "Per il sugo" });
 }, 15_000);

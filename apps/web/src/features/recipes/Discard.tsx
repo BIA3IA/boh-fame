@@ -1,7 +1,7 @@
 import type { ImportItem, RecipeDraft } from "@boh/contracts";
 import { zonedDate } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type MouseEvent, type ReactNode, type RefObject, useEffect, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { api } from "../../lib/api.ts";
 import { importBatchQuery, queryKeys } from "../../lib/queries.ts";
@@ -49,13 +49,13 @@ export function Outcome({ children, action, error, focusRef }: { children: React
 }
 
 /** Its page was saved meanwhile, by you or by someone else: there is nothing to check any more. */
-export function AlreadyThere({ item, title, focusRef, onOpen }: { item: ImportItem; title: string; focusRef?: RefObject<HTMLDivElement | null>; onOpen?: (e: MouseEvent) => void }) {
+export function AlreadyThere({ item, title, focusRef }: { item: ImportItem; title: string; focusRef?: RefObject<HTMLDivElement | null> }) {
   return (
     <Outcome
       focusRef={focusRef}
       action={
         item.recipeId ? (
-          <ButtonLink to={`/ricette/${item.recipeId}`} variant="secondary" onClick={onOpen} aria-label={`Apri la ricetta: ${title}`}>
+          <ButtonLink to={`/ricette/${item.recipeId}`} variant="secondary" aria-label={`Apri la ricetta: ${title}`}>
             Apri la ricetta
           </ButtonLink>
         ) : null
@@ -70,16 +70,7 @@ export function AlreadyThere({ item, title, focusRef, onOpen }: { item: ImportIt
  * «Scartata: «Titolo».» with «Annulla», on the page that follows. What it says comes from the
  * import as it is now, so it stays true after a reload, or if the row was used instead.
  */
-export function DiscardNotice({
-  discarded,
-  batchId,
-  onOpen,
-}: {
-  discarded: NonNullable<DiscardedState["discarded"]>;
-  batchId: string | null;
-  /** Before «Aprila» or «Apri la ricetta» leaves the page (a form with changes asks first). */
-  onOpen?: (e: MouseEvent) => void;
-}) {
+export function DiscardNotice({ discarded, batchId }: { discarded: NonNullable<DiscardedState["discarded"]>; batchId: string | null }) {
   const qc = useQueryClient();
   const box = useRef<HTMLDivElement>(null);
   const batch = useQuery({ ...importBatchQuery(batchId ?? ""), enabled: !!batchId });
@@ -94,14 +85,14 @@ export function DiscardNotice({
   });
   // Not loaded yet, or deleted by the cleanup: nothing to say.
   if (batchId && !item) return null;
-  if (item?.status === "duplicate") return <AlreadyThere item={item} title={discarded.title} focusRef={box} onOpen={onOpen} />;
+  if (item?.status === "duplicate") return <AlreadyThere item={item} title={discarded.title} focusRef={box} />;
   const back = item?.status === "ready" || (item?.status !== "cancelled" && restore.isSuccess);
   if (back && !restore.isSuccess) return null;
   return back ? (
     <Outcome
       focusRef={box}
       action={
-        <ButtonLink to={`/importazioni/${discarded.id}`} variant="secondary" onClick={onOpen} aria-label={`Aprila: ${discarded.title}`}>
+        <ButtonLink to={`/importazioni/${discarded.id}`} variant="secondary" aria-label={`Aprila: ${discarded.title}`}>
           Aprila
         </ButtonLink>
       }
