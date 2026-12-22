@@ -5124,5 +5124,6 @@ Sistemata la pagina e cercati gli stessi errori nelle altre. Le regole sono in `
 - **Lista**: «Gestisci lista» è un pulsante come gli altri e apre un pannello sotto la fila.
 - **Ruota**: la nota sotto «Non lo so, riempila tu» è più corta; dice ancora che le idee vengono
   dai tuoi gusti e che mancano quelle che non mangi.
-- **Restano com'erano** calendario, `ScopePicker`, modulo ricetta, bozza e importazione: ci lavora
-  altro codice in parallelo.
+- **Restano com'erano** calendario, `ScopePicker` e la pagina che importa: ci lavora altro codice in
+  parallelo. Nel modulo della ricetta solo «Pezzi o peso» si allinea alla colonna; in «Controlla e
+  salva» la riga della fonte usa la tendina comune.
