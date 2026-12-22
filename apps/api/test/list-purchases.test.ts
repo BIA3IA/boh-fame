@@ -3,6 +3,7 @@ import { DEMO_IDS, schema as s } from "@boh/db";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, createTestContext } from "./harness.ts";
+import { houseOf, input, recipe } from "./week.ts";
 
 /**
  * Step 2 of docs/algoritmi/frigo.md §10: «Aggiungi gli acquisti alla dispensa» from a
@@ -336,5 +337,202 @@ describe("a merged ingredient (alimenti.md §3.6)", () => {
     expect(lots.map((l) => l.quantity)).toEqual([{ value: "800", unit: "g" }]);
     const stored = await ctx.db.select().from(s.pantryLots).where(and(eq(s.pantryLots.pantryId, pantry.id), eq(s.pantryLots.quantityState, "known")));
     expect(stored).toHaveLength(1);
+  });
+});
+
+describe("one product for several ingredients (spesa.md §5.5)", () => {
+  const idOf = async (key: string) => (await ctx.db.select({ id: s.ingredients.id }).from(s.ingredients).where(eq(s.ingredients.key, key)))[0]!.id;
+  const several = (l: ShoppingList) => l.items.find((i) => i.origin === "recipe" && !i.content!.ingredientId && i.content!.requirementIds.length > 1)!;
+  const read = async (c: Client, l: ShoppingList) => (await c.req("GET", `/shopping-lists/${l.id}`)).json as ShoppingList;
+  const names = (i: ShoppingItem) => i.pantryFoods?.map((x) => x.name);
+  const setContent = (i: ShoppingItem, over: object) => ctx.db.update(s.shoppingItems).set({ content: { ...i.content!, ...over } }).where(eq(s.shoppingItems.id, i.id));
+
+  /** Eggs and yolks: at the demo store both are one box of eggs. */
+  async function eggs(c: Client, path = "/shopping-lists", ingredients = "2 uova\n4 tuorli\n200 g spaghetti") {
+    const r = await recipe(c, input("Crema di prova", 2, ingredients));
+    const res = await c.req("POST", path, { recipes: [{ recipeVersionId: r.shownVersion.id }], salesContextId: DEMO_IDS.contextAlfa });
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    const list = res.json as ShoppingList;
+    return { list, box: several(list), version: r.shownVersion.id };
+  }
+
+  it("the row says what it can go in as, eggs first; the one chosen goes in, once; a retry is the same purchase", async () => {
+    const a = await ctx.account();
+    const pantry = await pantryOf(a);
+    const { list, box } = await eggs(a);
+    const [egg, yolk] = [await idOf("uovo"), await idOf("tuorlo")];
+    expect(box.pantryFoods).toEqual([{ ingredientId: egg, name: "uovo" }, { ingredientId: yolk, name: "tuorlo" }]);
+    // The others don't have the choice, and a tick doesn't lose it.
+    expect(rowOf(list, "spaghetti")).not.toHaveProperty("pantryFoods");
+    const ticked = await a.req("PUT", `/shopping-lists/${list.id}/items/${box.id}/check`, { checked: true, expectedCheckVersion: box.checkVersion, operationId: op() });
+    expect(ticked.status, JSON.stringify(ticked.json)).toBe(200);
+    expect((ticked.json as ShoppingItem).pantryFoods).toEqual(box.pantryFoods);
+
+    const quantity = box.content!.product!.purchased;
+    const body = { operationId: op(), pantryId: pantry.id, lines: [{ itemId: box.id, quantity, ingredientId: egg }] };
+    const res = await purchase(a, list.id, body);
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    expect(res.json).toMatchObject({ added: [box.id], alreadyAdded: [] });
+    expect((await lotsOf(a, pantry.id, egg)).map((l) => l.quantity)).toEqual([quantity]);
+    expect(await lotsOf(a, pantry.id, yolk)).toEqual([]);
+
+    const retry = await purchase(a, list.id, body);
+    expect(retry.status).toBe(200);
+    expect(retry.json).toMatchObject({ replayed: true, added: [box.id] });
+    // The same operation with the other ingredient is another request; a new one finds the row already in.
+    expect((await purchase(a, list.id, { ...body, lines: [{ ...body.lines[0]!, ingredientId: yolk }] })).status).toBe(409);
+    const again = await purchase(a, list.id, { ...body, operationId: op(), lines: [{ ...body.lines[0]!, ingredientId: yolk }] });
+    expect(again.json).toMatchObject({ added: [], alreadyAdded: [box.id] });
+    expect((await eventsOf(pantry.id)).filter((e) => e.type === "purchase")).toHaveLength(1);
+  });
+
+  it("the other one can be chosen, without a quantity too: it stays unknown", async () => {
+    const a = await ctx.account();
+    const pantry = await pantryOf(a);
+    const { list, box } = await eggs(a);
+    const yolk = await idOf("tuorlo");
+    expect((await purchase(a, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: box.id, quantity: null, ingredientId: yolk }] })).status).toBe(201);
+    expect(await lotsOf(a, pantry.id, yolk)).toMatchObject([{ quantity: null, quantityState: "present_unknown" }]);
+    expect(await lotsOf(a, pantry.id, await idOf("uovo"))).toEqual([]);
+  });
+
+  it("yolks and whites alone: only what the recipes asked for, in the order of the names", async () => {
+    const a = await ctx.account();
+    const { box } = await eggs(a, "/shopping-lists", "3 tuorli\n2 albumi");
+    expect(names(box)).toEqual(["albume", "tuorlo"]);
+  });
+
+  it("no choice, or one the row was not bought for: 422, a malformed id too; and nothing goes in", async () => {
+    const a = await ctx.account();
+    const b = await ctx.account();
+    const pantry = await pantryOf(a);
+    const { list, box } = await eggs(a);
+    const mine = (await b.req("GET", "/me")).json.principalId as string;
+    const [secret] = await ctx.db.execute<{ id: string }>(sql`
+      insert into ingredients (key, canonical_name, base_dimension, status, owner_principal_id)
+      values ('zz-segreto-di-b', 'zz segreto di b', 'mass', 'approved', ${mine}) returning id`);
+    const send = (line: Record<string, unknown>) => purchase(a, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ quantity: null, ...line }] });
+    const spaghetti = rowOf(list, "spaghetti");
+
+    const none = await send({ itemId: box.id });
+    expect(none.status).toBe(422);
+    expect(none.json.error.message).toContain("uovo, tuorlo");
+    for (const ingredientId of [await idOf("albume"), spaghetti.content!.ingredientId, secret!.id, "00000000-0000-4000-8000-00000000dead", "uovo"]) {
+      const res = await send({ itemId: box.id, ingredientId });
+      expect(res.status, String(ingredientId)).toBe(422);
+      expect(JSON.stringify(res.json)).not.toContain("segreto");
+    }
+    // A row of one ingredient is that ingredient; saying so changes nothing.
+    expect((await send({ itemId: spaghetti.id, ingredientId: await idOf("uovo") })).status).toBe(422);
+    expect(await eventsOf(pantry.id)).toHaveLength(0);
+    expect((await send({ itemId: spaghetti.id, ingredientId: spaghetti.content!.ingredientId })).status).toBe(201);
+    // Not the owner's list, or pantry: 404 as for every row.
+    const line = { itemId: box.id, quantity: null, ingredientId: await idOf("uovo") };
+    expect((await purchase(b, list.id, { operationId: op(), pantryId: (await pantryOf(b)).id, lines: [line] })).status).toBe(404);
+    expect((await purchase(a, list.id, { operationId: op(), pantryId: (await pantryOf(b)).id, lines: [line] })).status).toBe(404);
+  });
+
+  it("a row that no longer tells its ingredients says so, with an empty choice, and is refused", async () => {
+    const a = await ctx.account();
+    const pantry = await pantryOf(a);
+    const { list, box } = await eggs(a);
+    await setContent(box, { requirementIds: ["line:x", "line:y"] });
+    expect((await read(a, list)).items.find((i) => i.id === box.id)!.pantryFoods).toEqual([]);
+    const res = await purchase(a, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: box.id, quantity: null, ingredientId: await idOf("uovo") }] });
+    expect(res.status).toBe(422);
+    expect(res.json.error.message).toContain("non riusciamo a dire quali");
+    expect(await eventsOf(pantry.id)).toHaveLength(0);
+  });
+
+  it("an ingredient merged since is the one it went into, also for a page that still shows the old one", async () => {
+    const a = await ctx.account();
+    const pantry = await pantryOf(a);
+    const { list, box } = await eggs(a);
+    const egg = await idOf("uovo");
+    const [merged] = await ctx.db.execute<{ id: string }>(sql`
+      insert into ingredients (key, canonical_name, base_dimension, status, merged_into_id)
+      values ('zz-uova-unite', 'zz uova unite', 'count', 'merged', ${egg}) returning id`);
+    await setContent(box, { requirementIds: box.content!.requirementIds.map((r) => r.replace(egg, merged!.id)) });
+    expect(names((await read(a, list)).items.find((i) => i.id === box.id)!)).toEqual(["uovo", "tuorlo"]);
+    expect((await purchase(a, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: box.id, quantity: null, ingredientId: merged!.id }] })).status).toBe(201);
+    expect(await lotsOf(a, pantry.id, egg)).toHaveLength(1);
+  });
+
+  it("a house: the same choice for everyone, once; another member's private ingredient is not offered", async () => {
+    const { bianca, giulia, house } = await houseOf(await ctx.account(), await ctx.account());
+    const pantry = await pantryOf(bianca, `/houses/${house.id}/pantries`);
+    const { list, box } = await eggs(bianca, `/houses/${house.id}/shopping-lists`);
+    expect(names((await read(giulia, list)).items.find((i) => i.id === box.id)!)).toEqual(["uovo", "tuorlo"]);
+
+    const biancaId = (await bianca.req("GET", "/me")).json.principalId as string;
+    const [own] = await ctx.db.execute<{ id: string }>(sql`
+      insert into ingredients (key, canonical_name, base_dimension, status, owner_principal_id)
+      values ('zz-uova-di-bianca', 'zz uova di bianca', 'count', 'approved', ${biancaId}) returning id`);
+    await setContent(box, { requirementIds: [...box.content!.requirementIds, `ing:${own!.id}:count`] });
+    const seenBy = async (c: Client) => names((await read(c, list)).items.find((i) => i.id === box.id)!);
+    expect(await seenBy(bianca)).toEqual(["uovo", "tuorlo", "zz uova di bianca"]);
+    expect(await seenBy(giulia)).toEqual(["uovo", "tuorlo"]);
+    const refused = await purchase(giulia, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: box.id, quantity: null, ingredientId: own!.id }] });
+    expect(refused.status).toBe(422);
+    expect(refused.json.error.message).not.toContain("bianca");
+
+    const quantity = { value: "6", unit: "piece" };
+    const press = (c: Client, ingredientId: string) => purchase(c, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: box.id, quantity, ingredientId }] });
+    const both = await Promise.all([press(bianca, await idOf("uovo")), press(giulia, await idOf("tuorlo"))]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 201]);
+    expect((await eventsOf(pantry.id)).filter((e) => e.type === "purchase")).toHaveLength(1);
+  });
+
+  /** Bought, put in the pantry as `key`, ticked, and the list computed again with that pantry. */
+  async function recalculated(key: string, amount: string | null, ingredients?: string, store: string | null = DEMO_IDS.contextAlfa) {
+    const a = await ctx.account();
+    const pantry = await pantryOf(a);
+    const { list, box, version } = await eggs(a, undefined, ingredients);
+    const quantity = amount === null ? null : { value: amount, unit: "piece" };
+    expect((await purchase(a, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: box.id, quantity, ingredientId: await idOf(key) }] })).status).toBe(201);
+    await a.req("PUT", `/shopping-lists/${list.id}/items/${box.id}/check`, { checked: true, expectedCheckVersion: box.checkVersion, operationId: op() });
+    const again = async () => {
+      const preview = await a.req("POST", `/shopping-lists/${list.id}/recalculate`, { recipes: [{ recipeVersionId: version }], salesContextId: store, pantryId: pantry.id });
+      expect(preview.status, JSON.stringify(preview.json)).toBe(201);
+      const applied = await a.req("POST", `/shopping-lists/${list.id}/apply-recalculation`, { recalculationId: preview.json.recalculationId, expectedVersion: (await read(a, list)).version });
+      expect(applied.status, JSON.stringify(applied.json)).toBe(200);
+      return (applied.json as ShoppingList).items.filter((i) => /uov|tuorl|album/.test(i.name));
+    };
+    const putIn = async (value: string) =>
+      expect((await purchase(a, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: box.id, quantity: { value, unit: "piece" }, ingredientId: await idOf(key) }] })).status).toBe(201);
+    return { box, rows: await again(), again, putIn };
+  }
+
+  it("in as eggs, a recalculation never buys a second box: at most the row says to check", async () => {
+    const { box, rows } = await recalculated("uovo", "6");
+    expect(rows.map((i) => i.id)).toEqual([box.id]);
+    expect(rows[0]).toMatchObject({ checked: true, topUp: null, toCheck: true });
+  });
+
+  it.each([
+    ["as yolks, nobody knows how many", "tuorlo", null, undefined, DEMO_IDS.contextAlfa],
+    ["as eggs, nobody knows how many", "uovo", null, undefined, DEMO_IDS.contextAlfa],
+    ["as eggs, for whites too, and then with no store", "uovo", "6", "2 uova\n4 tuorli\n2 albumi\n200 g spaghetti", null],
+  ])("the needs of the box come apart (%s): still one row, to check, also the second time", async (_, key, amount, ingredients, store) => {
+    const { box, rows, again } = await recalculated(key, amount, ingredients, store);
+    for (const now of [rows, await again()]) {
+      expect(now.map((i) => i.id)).toEqual([box.id]);
+      expect(now[0]).toMatchObject({ checked: true, topUp: null, toCheck: true });
+    }
+  });
+
+  it.each([["the same store", DEMO_IDS.contextAlfa], ["no store", null]])("one egg in, for two and four yolks: the five missing are asked for on the same row (%s)", async (_, store) => {
+    const { box, rows } = await recalculated("uovo", "1", undefined, store);
+    expect(rows.map((i) => i.id)).toEqual([box.id]);
+    expect(rows[0]).toMatchObject({ checked: true, topUp: { value: "5", unit: "piece" } });
+  });
+
+  it("the missing ones bought and put in too: the next recalculation does not ask for them again", async () => {
+    const { box, again, putIn } = await recalculated("uovo", "1");
+    await putIn("5");
+    for (const now of [await again(), await again()]) {
+      expect(now.map((i) => i.id)).toEqual([box.id]);
+      expect(now[0]).toMatchObject({ checked: true, topUp: null, toCheck: true });
+    }
   });
 });

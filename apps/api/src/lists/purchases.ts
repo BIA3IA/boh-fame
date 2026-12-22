@@ -6,7 +6,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { AppError, notFound } from "../http/errors.ts";
 import { applyInventoryEvent } from "../routes/pantries.ts";
-import { listPantryCondition, LOOKED_AT, requireList } from "./service.ts";
+import { listPantryCondition, LOOKED_AT, pantryFoods, requireList } from "./service.ts";
 
 type Body = z.output<typeof ListPurchasesCreate>;
 
@@ -19,6 +19,9 @@ type Body = z.output<typeof ListPurchasesCreate>;
  * added, write one purchase event and mark the rows. The operation id is the browser's,
  * prefixed with the list (`list:<listId>:<id>`): a retry replays the first answer, and the
  * same id with other rows is a conflict, never a second purchase.
+ *
+ * A row bought for several ingredients goes in as the one the person chose, only among those it
+ * was really bought for (`pantryFoods`); with one left to choose, as that one.
  */
 export async function addPurchases(tx: Tx, principalId: string, listId: string, body: Body, now: Date): Promise<Omit<ListPurchasesResult, "list">> {
   // Pantry first, then the list: the order of `DELETE /pantries/:id`, whose SET NULL reaches
@@ -52,9 +55,10 @@ export async function addPurchases(tx: Tx, principalId: string, listId: string, 
   const byId = new Map(rows.map((r) => [r.id, r]));
   const effective = await loadEffectiveIngredients(
     tx,
-    rows.flatMap((r) => ((r.content as ProposedItem | null)?.ingredientId ? [(r.content as ProposedItem).ingredientId!] : [])),
+    [...rows.flatMap((r) => (r.content as ProposedItem | null)?.ingredientId ?? []), ...body.lines.flatMap((l) => l.ingredientId ?? [])],
     principalId,
   );
+  const choices = await pantryFoods(tx, rows, principalId);
 
   const added: string[] = [];
   const alreadyAdded: string[] = [];
@@ -66,17 +70,29 @@ export async function addPurchases(tx: Tx, principalId: string, listId: string, 
       continue;
     }
     const content = (row.content as ProposedItem | null) ?? null;
-    // A manual row is a note («tovaglioli»), never reinterpreted as an ingredient (spec §15.1).
-    if (row.origin === "manual" || !content?.ingredientId) {
-      throw new AppError(422, "VALIDATION_FAILED", `«${row.name}» non è un alimento della lista: aggiungilo alla dispensa a mano.`, { fieldErrors: { lines: ["Riga senza alimento"] } });
-    }
-    // Someone else's private ingredient (a house list) is unknown here: say which row.
-    if (!effective.has(content.ingredientId)) {
-      throw new AppError(422, "VALIDATION_FAILED", `«${row.name}» usa un alimento che non vedi: toglilo dalla scelta e aggiungilo a mano.`, { fieldErrors: { lines: ["Alimento non visibile"] } });
+    // What was chosen, read as the page read it: two foods may have been merged since.
+    const chosen = line.ingredientId && (effective.get(line.ingredientId)?.id ?? line.ingredientId);
+    const refuse = (why: string, field: string) => new AppError(422, "VALIDATION_FAILED", `«${row.name}» ${why}`, { fieldErrors: { lines: [field] } });
+    const foods = choices.get(row.id);
+    let ingredientId: string;
+    if (foods) {
+      if (foods.length === 0) throw refuse("vale per più ingredienti, ma non riusciamo a dire quali: aggiungili alla dispensa a mano.", "Ingredienti non noti");
+      if (!chosen && foods.length > 1) throw refuse(`vale per più ingredienti: scegli quale mettere in dispensa tra ${foods.map((x) => x.name).join(", ")}.`, "Ingrediente da scegliere");
+      const food = chosen ? foods.find((x) => x.ingredientId === chosen) : foods[0];
+      if (!food) throw refuse(`va in dispensa solo come ${foods.map((x) => x.name).join(" o ")}: ricarica la lista e scegli di nuovo.`, "Ingrediente di un'altra riga");
+      ingredientId = food.ingredientId;
+    } else {
+      // A manual row is a note («tovaglioli»), never reinterpreted as an ingredient (spec §15.1).
+      if (row.origin === "manual" || !content?.ingredientId) throw refuse("non è un alimento della lista: aggiungilo alla dispensa a mano.", "Riga senza alimento");
+      // Someone else's private ingredient (a house list) is unknown here: say which row.
+      const own = effective.get(content.ingredientId);
+      if (!own) throw refuse("usa un alimento che non vedi: toglilo dalla scelta e aggiungilo a mano.", "Alimento non visibile");
+      if (chosen && chosen !== own.id) throw refuse("è un altro ingrediente: ricarica la lista e riprova.", "Ingrediente di un'altra riga");
+      ingredientId = content.ingredientId;
     }
     const { packages, packageQuantity } = purchasePackaging(content, line.quantity);
     adjustments.push({
-      ingredientId: content.ingredientId,
+      ingredientId,
       quantity: line.quantity,
       ...(packages !== null ? { packages } : {}),
       ...(packageQuantity !== null ? { packageQuantity } : {}),

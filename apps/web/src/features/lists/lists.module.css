@@ -768,6 +768,15 @@ a.selectionTitle {
   padding-left: calc(28px + var(--space-3));
 }
 
+/* A row of its own, as wide as the amount and the unit below it. */
+.foodPick {
+  flex: 1 0 100%;
+}
+
+.foodPick > * {
+  max-width: calc(20rem + var(--space-3));
+}
+
 .amountField {
   flex: 0 1 12rem;
   min-width: 9rem;
@@ -793,6 +802,23 @@ a.selectionTitle {
 @media (max-width: 480px) {
   .purchaseFields {
     padding-left: 0;
+  }
+
+  /* One under the other: all as wide as the row. */
+  .foodPick > * {
+    max-width: none;
+  }
+
+  .amountField {
+    flex: 1 1 9rem;
+  }
+
+  .unitPick {
+    flex: 1 1 8rem;
+  }
+
+  .dateField {
+    flex: 1 0 100%;
   }
 }
 
