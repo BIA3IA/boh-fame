@@ -498,44 +498,58 @@
   margin: 0;
 }
 
-.notes {
+/* What to check: the names of the fields to go to, then how the rest was read, closed. */
+.toCheck {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
   border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
-  background: color-mix(in srgb, var(--warning) 7%, var(--surface));
   border-radius: var(--radius-m);
-  padding: var(--space-4);
 }
 
-.notes h2 {
+.toCheck h2 {
+  margin: 0;
   font-size: 1.125rem;
 }
 
-.noteList {
+.toCheck p {
+  margin: 0;
+}
+
+.places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
-  display: grid;
-  gap: var(--space-2);
 }
 
-.note {
-  display: grid;
-  grid-template-columns: 1.5rem 1fr;
+.howRead summary {
+  display: flex;
+  align-items: center;
   gap: var(--space-2);
-}
-
-.note::before {
-  content: "•";
+  width: fit-content;
+  min-height: var(--tap);
   color: var(--text-muted);
-  font-weight: 700;
-  text-align: center;
+  cursor: pointer;
 }
 
-.note[data-level="warning"]::before {
-  content: "!";
-  color: var(--warning);
+.howRead ul,
+.howRead p {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
 }
 
-/* «Prossima da controllare»: a row under the form, with a rule above it. */
+.howRead ul {
+  display: grid;
+  gap: var(--space-2);
+  padding-left: var(--space-4);
+}
+
+/* «Prossima da controllare»: a row above the buttons, with a rule above it. */
 .nextDraft {
   display: flex;
   flex-wrap: wrap;
@@ -632,7 +646,7 @@
 .captionText {
   margin: var(--space-2) 0 0;
   padding: var(--space-3);
-  max-height: 320px;
+  max-height: 12rem;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

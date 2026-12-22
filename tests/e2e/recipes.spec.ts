@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./account.ts";
-import { rowFields, writeRows } from "./recipe-form.ts";
+import { rowFields, rowMenu, writeRows } from "./recipe-form.ts";
 
 test("AC-03: presets and filters combine and survive refresh and back", async ({ page }) => {
   await page.goto("/ricette?preset=zero-sbatti");
@@ -39,7 +39,7 @@ test("own recipe: private by default; create, find, open, scale; invisible to an
   await page.getByLabel("Dosi per").fill("2 persone");
   // «farina» is a family now and goes to its parent; «panna» still asks (docs/decisions.md).
   await writeRows(page, "Ingredienti", "160 g di pasta corta\n2 patate\nsale q.b.\npanna q.b.");
-  await expect(page.getByRole("button", { name: /Quale panna intendi\?$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Quale panna?" })).toBeVisible();
   await writeRows(page, "Procedimento", "Cuocete le patate.\nAggiungete la pasta.");
   await expect(page.getByRole("switch", { name: "Privata" })).toBeChecked();
   await page.getByRole("button", { name: "Salva ricetta" }).click();
@@ -99,22 +99,27 @@ test("new recipe on a phone: rows by keyboard, pasted, moved, removed; times fro
   await page.keyboard.type("sale q.b.");
   await page.keyboard.press("Enter");
   await writeRows(page, "Ingredienti", "- 1 l di acqua\n- 50 g di burro");
-  await expect(ingredients).toHaveCount(4);
+  await expect(ingredients).toHaveCount(5);
   await expect(ingredients.nth(3)).toHaveValue("50 g di burro");
 
-  // Moved: the focus stays on the button of the same row.
-  await page.getByRole("button", { name: "Sposta su riga 3 degli ingredienti" }).click();
+  // Moved from its menu: the focus stays on the button of the same row.
+  await rowMenu(page, "Ingredienti", 3, "Sposta su");
   await expect(ingredients.nth(1)).toHaveValue("1 l di acqua");
-  await expect(page.getByRole("button", { name: "Sposta su riga 2 degli ingredienti" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Altro, riga 2 degli ingredienti" })).toBeFocused();
   // Removed, then put back.
-  await page.getByRole("button", { name: "Elimina riga 4 degli ingredienti" }).click();
-  await expect(ingredients).toHaveCount(3);
-  await page.getByRole("button", { name: "Ripristina la riga eliminata" }).click();
+  await rowMenu(page, "Ingredienti", 4, "Togli");
+  await expect(ingredients).toHaveCount(4);
+  await page.getByRole("button", { name: "Rimettila" }).click();
   await expect(ingredients.nth(3)).toHaveValue("50 g di burro");
   await expect(ingredients.nth(3)).toBeFocused();
+  // A part has a name, and no «:» to know about.
+  await page.getByRole("button", { name: "Dividi in parti" }).click();
+  await page.keyboard.type("Per servire");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("salvia q.b.");
 
   await writeRows(page, "Procedimento", "1. Cuocete la polenta per 40 minuti.\n2. Lasciate riposare 10 minuti.");
-  await expect(steps).toHaveCount(2);
+  await expect(steps).toHaveCount(3);
   await expect(page.getByRole("textbox", { name: "Passaggio 2", exact: true })).toHaveValue("Lasciate riposare 10 minuti.");
 
   // A long line grows its row instead of hiding, and the page never gets wider than the phone.
@@ -122,15 +127,31 @@ test("new recipe on a phone: rows by keyboard, pasted, moved, removed; times fro
   expect((await steps.nth(1).boundingBox())!.height).toBeGreaterThan(60);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
-  await page.getByRole("button", { name: "Usa 40 min per la cottura" }).click();
-  await page.getByRole("button", { name: "Usa 10 min per il riposo" }).click();
-  await page.getByRole("checkbox", { name: /Le fasi sono una dopo l'altra/ }).check();
-  await expect(page.getByText(/Per calcolare il totale manca la preparazione/)).toBeVisible();
+  await page.getByRole("button", { name: "Sì, 40 min per la cottura" }).click();
+  await page.getByRole("button", { name: "Sì, 10 min per il riposo" }).click();
+  // Without the preparation no total is proposed; then it enters only with «Sì».
+  await expect(page.getByRole("button", { name: "Sì, 50 min" })).toHaveCount(0);
   await page.getByLabel("Preparazione").fill("5");
-  await expect(page.getByText("Totale calcolato: 55 min.")).toBeVisible();
+  await expect(page.getByLabel("In tutto")).toHaveValue("");
+  await page.getByRole("button", { name: "Sì, 55 min" }).click();
+  await expect(page.getByLabel("In tutto")).toHaveValue("55");
+
+  // The actions stay on screen, above the phone's bar, and a field reached from the keyboard is never behind them.
+  await ingredients.first().focus();
+  const save = (await page.getByRole("button", { name: "Salva ricetta" }).boundingBox())!;
+  const nav = (await page.getByRole("navigation", { name: "Principale (mobile)" }).boundingBox())!;
+  expect(save.y + save.height).toBeLessThanOrEqual(nav.y + 1);
+  await steps.nth(2).focus();
+  const last = (await steps.nth(2).boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual((await page.getByRole("button", { name: "Salva ricetta" }).boundingBox())!.y);
+  // The narrowest phone: nothing pushes the page sideways.
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.setViewportSize({ width: 390, height: 844 });
 
   await page.getByRole("button", { name: "Salva ricetta" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Polenta a righe della E2E" })).toBeVisible();
   await expect(page.getByText("55 min (stimato)").first()).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3, name: "Per servire" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Procedimento" }).getByRole("listitem")).toHaveCount(2);
 });

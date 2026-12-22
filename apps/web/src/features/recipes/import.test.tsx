@@ -477,13 +477,15 @@ describe("/importazioni/:draftId", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", draft.canonicalUrl);
     expect(screen.getByText(/Autrice Finta/)).toBeInTheDocument();
+    // First on the page: where to look. The reason is by the field.
     const notes = screen.getByRole("region", { name: "Da controllare (1)" });
-    expect(within(notes).getByText(/una pentola/)).toBeInTheDocument();
+    expect(notes.compareDocumentPosition(screen.getByText(/Autrice Finta/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText(/una pentola/)).toBeInTheDocument();
     expect(screen.getByLabelText("Titolo")).toHaveValue("Pasta di prova");
-    expect(formRowTexts("Ingredienti")).toEqual(["200 g di pasta"]);
+    expect(formRowTexts("Ingredienti")).toEqual(["200 g di pasta", ""]);
     expect(screen.getByRole("button", { name: "Salva nel catalogo" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Salva la bozza per dopo" })).toBeEnabled();
-    expect(screen.getByText(/Salvandola la metti nel catalogo: la leggono tutti/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salva per dopo" })).toBeEnabled();
+    expect(screen.getByText("Nel catalogo la leggono tutti")).toBeInTheDocument();
   });
 
   it("needs a category to save: proposed when inferred, asked with a tap when not (docs/algoritmi/import.md §6.2)", async () => {
@@ -502,13 +504,11 @@ describe("/importazioni/:draftId", () => {
             : undefined,
     );
     await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 });
-    const categoria = screen.getByText("Categoria", { selector: "summary span" }).closest("details")!;
-    expect(categoria).toHaveAttribute("open");
-    expect(within(categoria).getByText("obbligatoria")).toBeInTheDocument();
+    const categoria = screen.getByRole("group", { name: "Che piatto è?" });
     expect(within(categoria).getByText("La fonte non la dice in modo chiaro: sceglila tu.")).toBeInTheDocument();
 
-    // «Salva la bozza per dopo» still works without it.
-    await userEvent.click(screen.getByRole("button", { name: "Salva la bozza per dopo" }));
+    // «Salva per dopo» still works without it.
+    await userEvent.click(screen.getByRole("button", { name: "Salva per dopo" }));
     expect(await screen.findByText(/Bozza salvata/)).toBeInTheDocument();
     // Saving without a category stays on the page, says why next to it, and goes there.
     await userEvent.click(screen.getByRole("button", { name: "Salva nel catalogo" }));
@@ -527,7 +527,7 @@ describe("/importazioni/:draftId", () => {
   it("proposes the inferred category and saves it as it is", async () => {
     renderAt(`/importazioni/${DRAFT}`);
     await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 });
-    const categoria = screen.getByText("Categoria", { selector: "summary span" }).closest("details")!;
+    const categoria = screen.getByRole("group", { name: "Che piatto è?" });
     expect(within(categoria).getByRole("button", { name: /Primi/ })).toHaveAttribute("aria-pressed", "true");
     expect(within(categoria).queryByText("Serve per salvarla: scegline una.")).toBeNull();
   });
@@ -616,7 +616,7 @@ describe("/importazioni/:draftId for a TikTok video", () => {
     expect(formRowTexts("Procedimento")).toEqual([""]);
     await userEvent.click(screen.getByRole("button", { name: "Copia nei passaggi" }));
     // The caption has its own headings: only the part under «Directions» goes into the steps.
-    expect(formRowTexts("Procedimento")).toEqual(["Boil the pasta. Toss with the oil."]);
+    expect(formRowTexts("Procedimento")).toEqual(["Boil the pasta. Toss with the oil.", ""]);
     expect(screen.getByText(/Una riga aggiunta in fondo ai passaggi/)).toBeInTheDocument();
 
     // Once is enough: a second tap would add nothing new.
@@ -624,7 +624,7 @@ describe("/importazioni/:draftId for a TikTok video", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Copia negli ingredienti" }));
     // Only the part under «Ingredients», with the English units made the app's, as in the reading.
-    expect(formRowTexts("Ingredienti")).toEqual(["2 cucchiai di olive oil", "200g spaghetti"]);
+    expect(formRowTexts("Ingredienti")).toEqual(["2 cucchiai di olive oil", "200g spaghetti", ""]);
     expect(screen.getByText(/2 righe aggiunte in fondo agli ingredienti/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copia negli ingredienti" })).toBeDisabled();
   });
@@ -639,7 +639,7 @@ describe("/importazioni/:draftId for a TikTok video", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Copia negli ingredienti" }));
     // «200g spaghetti» is already there as «200 g spaghetti»: it is not added twice.
-    expect(formRowTexts("Ingredienti")).toEqual(["200 g spaghetti", "Garlic pasta for 2", "3 spicchi di garlic", "Boil the pasta, then toss with the garlic."]);
+    expect(formRowTexts("Ingredienti")).toEqual(["200 g spaghetti", "Garlic pasta for 2", "3 spicchi di garlic", "Boil the pasta, then toss with the garlic.", ""]);
     expect(screen.getByText(/3 righe aggiunte in fondo agli ingredienti/)).toBeInTheDocument();
 
     await userEvent.type(formRows("Procedimento")[0]!, "Garlic pasta for 2{enter}200g spaghetti{enter}3 cloves garlic{enter}Boil the pasta, then toss with the garlic.");
@@ -745,11 +745,11 @@ describe("/importazioni/:draftId: the voice of a TikTok video", () => {
     const sent = calls.find((c) => c.url.endsWith("/transcript"))!;
     expect(sent.body).toMatchObject({ expectedVersion: 0, decision: "confirm", recipe: { title: "Pasta al limone di prova" } });
     expect(screen.getByText(/Dal video: ingredienti/)).toBeInTheDocument();
-    expect(formRowTexts("Ingredienti")).toEqual(["320 g di spaghetti"]);
+    expect(formRowTexts("Ingredienti")).toEqual(["320 g di spaghetti", ""]);
 
     // «Forse manca»: one tap adds the line the caption did not have.
     await userEvent.click(screen.getByRole("button", { name: "Aggiungi 2 limoni" }));
-    expect(formRowTexts("Ingredienti")).toEqual(["320 g di spaghetti", "2 limoni"]);
+    expect(formRowTexts("Ingredienti")).toEqual(["320 g di spaghetti", "2 limoni", ""]);
 
     // Numbers heard are confirmed by a person, never by themselves.
     const check = screen.getByRole("checkbox", { name: "Ho controllato dosi e tempi sentiti nel video" });

@@ -36,13 +36,14 @@ test("import → review → commit: an imported recipe is public, credits its so
   await expect(page.getByRole("heading", { level: 1, name: "Controlla e salva" })).toBeVisible();
   await expect(page.getByText("Autrice E2E")).toBeVisible();
   await expect(page.getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", RECIPE);
+  await page.getByText("Come l'abbiamo letta").click();
   await expect(page.getByText(/non lo calcoliamo sommando le fasi/i)).toBeVisible();
   await expect(page.getByLabel("Titolo")).toHaveValue("Pasta al pomodoro E2E");
   await expect(rowWith(page, "Ingredienti", "320 g di spaghetti")).toBeVisible();
   await page.getByLabel("Titolo").fill("Pasta al pomodoro della E2E");
-  await page.getByRole("button", { name: "Salva la bozza per dopo" }).click();
+  await page.getByRole("button", { name: "Salva per dopo" }).click();
   await expect(page.getByText("Bozza salvata.", { exact: false })).toBeVisible();
-  await expect(page.getByText(/Salvandola la metti nel catalogo: la leggono tutti/)).toBeVisible();
+  await expect(page.getByText("Nel catalogo la leggono tutti")).toBeVisible();
   await page.getByRole("button", { name: "Salva nel catalogo" }).click();
 
   await expect(page.getByRole("heading", { level: 1, name: "Pasta al pomodoro della E2E" })).toBeVisible();

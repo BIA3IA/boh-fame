@@ -3050,6 +3050,9 @@ l'impaginazione migliorata dove è ancora debole».
 
 ## Nuova ricetta a righe (21/12/2026, issue #32)
 
+Aggiornata il 22/12/2026 da «Il modulo della ricetta come un foglio», in fondo: colonna «Letto come»,
+tre pulsanti per riga, sezioni con i due punti e casella del totale non ci sono più.
+
 Richiesta della proprietaria: ingredienti come righe di una tabella, passaggi come righe numerate e
 non testo libero, tempi da scrivere o calcolati. Vale per ogni pagina del modulo ricetta (nuova,
 modifica, controllo di un'importazione). Colonna unica, «Privata» e tag a sezioni c'erano già. I
@@ -4899,3 +4902,43 @@ Scelte **deciso su delega della proprietaria, 21/12/2026, si può cambiare**:
   la finestra di scrittura resta quella del server, senza limitare la lettura allo scrivibile.
 - Per questo passo build, e2e e screenshot telefono/desktop chiaro/scuro sono differiti a Drago
   Bianco su istruzione della proprietaria; la PR resta in MERGE-HOLD fino a tale verifica.
+
+## Il modulo della ricetta come un foglio (22/12/2026)
+
+Richiesta della proprietaria, 22/12/2026, guardando «Controlla e salva» online: «anche qui, una serie
+di cose difficili da capire, molto brutta la ui di inserimento». Vale per «Nuova ricetta», «Modifica la
+ricetta» e «Controlla e salva». La regola di stile è in `docs/design.md`, «Il foglio». Contratti, API e
+quello che si salva non cambiano. I dettagli sono **decisi su delega della proprietaria, 22/12/2026, si
+può cambiare**:
+
+- **Ordine**: titolo, ingredienti (con «per 4 persone» nella stessa testata), procedimento, quanto ci
+  vuole, che piatto è, «Altri dettagli» (descrizione, difficoltà, occasioni, caratteristiche), azioni.
+  Le otto categorie si vedono tutte. Invio nel titolo porta al primo ingrediente.
+- **Dosi**: − e + sulle persone; «Pezzi o peso» passa a un testo libero («12 biscotti», «una teglia»).
+  Quello che non si riconosce resta com'è scritto. Da vuoto, + parte da 4.
+- **Righe**: ce n'è sempre una vuota in fondo, quindi «Aggiungi ingrediente» e «Aggiungi passaggio» non
+  servono. Sposta su, sposta giù, inizia una parte da qui e togli stanno in un «⋯» per riga (con il menu
+  la protezione dal doppio tocco non serve più); Alt con le frecce, Invio, Backspace e incolla restano.
+- **Parti**: «Dividi in parti» crea una riga titolo, che nel modulo si vede senza i due punti; si salva
+  come prima («Per la crema:»), quindi le ricette di prima si riaprono uguali. Backspace non unisce mai
+  una parte a un ingrediente.
+- **Come l'abbiamo letto**: «✓ spaghetti», «Quale pepe?», oppure «Non riconosciuto», che va bene lo
+  stesso. La quantità letta si mostra **solo quando è diversa da quella scritta** («letto 800 g»,
+  «quantità non letta»): così un errore si nota senza rimettere la tabella. Sul telefono, se il nome
+  riconosciuto è già quello scritto, resta la sola spunta. Le etichette «facoltativo» e «alternativa»
+  non ci sono più: lo dice già il testo.
+- **Tempi**: niente casella «Le fasi sono una dopo l'altra». Se «In tutto» è vuoto e ci sono la
+  preparazione e almeno un'altra fase, il modulo chiede «In tutto fanno 25 minuti?» e lo scrive solo con
+  il sì. Dopo il sì il totale segue le sue fasi finché restano quelle; con una fase in più o in meno si
+  richiede. `totalIsDerived` («stimato») vale solo con tutte e tre le fasi note, come prima: con una
+  sconosciuta il totale è quello che hai confermato tu. Una ricetta salvata con un totale calcolato si
+  riapre e si risalva identica.
+- **Da controllare**: in «Controlla e salva» viene per prima cosa quello che c'è da controllare, con un
+  pulsante che porta al campo; la stessa nota sta anche accanto al campo e sparisce quando lo hai
+  sistemato (gli ingredienti e i passaggi già letti restano da confrontare). Le note che non chiedono
+  niente stanno chiuse in «Come l'abbiamo letta». La didascalia resta aperta (20/12/2026), ma in un
+  riquadro più basso che scorre.
+- **Azioni** in una barra ferma in basso. Dopo un rifiuto il fuoco va al primo campo da correggere, o
+  alla categoria che manca. «Salva la bozza per dopo» è «Salva per dopo»; che la ricetta la leggono tutti
+  lo dice una riga, con il resto a richiesta.
+- **Titolo della pagina** piccolo, e in modifica senza il nome della ricetta: quello grande è il campo.

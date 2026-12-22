@@ -1,415 +1,37 @@
-import {
-  type Attribute,
-  CATEGORY_REQUIRED_MESSAGE,
-  type Category,
-  type Difficulty,
-  type IngredientResolution,
-  type IngredientResolveResponse,
-  type Occasion,
-  type OwnRecipeVisibility,
-  type RecipeBookmark,
-  type RecipeDetail,
-  type RecipeInput,
-} from "@boh/contracts";
-import { deriveTotalMinutes, formatQuantityIt, ingredientsToText, minutesFromSteps, parseIngredientsText, parseStepsText, parseYield, stepsToText } from "@boh/domain";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, type MutableRefObject, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { ATTRIBUTE_LABELS, Attribute, CATEGORY_LABELS, CATEGORY_REQUIRED_MESSAGE, Category, DIFFICULTY_LABELS, OCCASION_LABELS, Occasion, type OwnRecipeVisibility, type RecipeBookmark, type RecipeDetail, type RecipeInput, type ReviewNote } from "@boh/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown, CircleAlert } from "lucide-react";
+import { type FormEvent, type MutableRefObject, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
-import { Select } from "../../components/ui/Select.tsx";
-import { Badge, PageHeader } from "../../components/ui/Page.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
+import { PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
-import { useDebounced } from "../../lib/hooks.ts";
 import { bookmarkQuery, ensureGuestSession, queryKeys, recipeQuery } from "../../lib/queries.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import styles from "./form.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { DuplicateNotice, duplicateOf } from "./DuplicateNotice.tsx";
-import { formatMinutes } from "./format.ts";
-import { isBlank, isSection, lineRows, type Row, rowsFromText, rowsToText, SECTION_MAX } from "./rows.ts";
-import { listRef, RowActions, RowField, RowsFooter, useRowsEditor } from "./RowsEditor.tsx";
-import { type TagHints, TagPicker } from "./TagPicker.tsx";
+import { contentOf, EMPTY, type FormState, fromDetail, toInput } from "./formState.ts";
+import { IngredientRows } from "./IngredientRows.tsx";
+import { isBlank, lineRows, rowsFromText, rowsToText, SECTION_MAX, withFreeRow, writtenRows } from "./rows.ts";
+import { StepRows } from "./StepRows.tsx";
+import { DifficultyChips, hintsFor, TagChips, type TagHints } from "./TagPicker.tsx";
+import { TimesFields } from "./TimesFields.tsx";
+import { YieldField } from "./YieldField.tsx";
 
-export type Minutes = { prep: string; cook: string; rest: string; total: string };
+type NoteField = ReviewNote["field"];
 
-export interface FormState {
-  title: string;
-  description: string;
-  yieldText: string;
-  minutes: Minutes;
-  sequential: boolean;
-  difficulty: Difficulty;
-  categories: Category[];
-  occasions: Occasion[];
-  attributes: Attribute[];
-  /** One row per line, as written: ingredients, «oppure» lines and «Per il sugo:» sections. */
-  ingredients: Row[];
-  steps: Row[];
-  /** normalized name → chosen canonical ingredient id ("" = none of the candidates) */
-  picks: Record<string, string>;
-}
+/** Where each field of the form is, to go there from what is to check. */
+const fieldId = (field: NoteField) => `campo-${field}`;
 
-export const EMPTY: FormState = {
-  title: "",
-  description: "",
-  yieldText: "",
-  minutes: { prep: "", cook: "", rest: "", total: "" },
-  sequential: false,
-  difficulty: "unknown",
-  categories: [],
-  occasions: [],
-  attributes: [],
-  ingredients: rowsFromText(""),
-  steps: rowsFromText(""),
-  picks: {},
-};
-
-const key = (name: string) => name.trim().toLowerCase();
-const num = (v: string) => (v.trim() === "" ? null : Math.max(0, Math.min(10_080, Math.round(Number(v)))));
-
-export function fromDetail(r: RecipeDetail): FormState {
-  const picks: Record<string, string> = {};
-  for (const l of r.ingredients) if (l.resolutionStatus === "confirmed" && l.ingredient) picks[key(l.name)] = l.ingredient.id;
-  const m = (v: number | null) => (v === null ? "" : String(v));
-  return {
-    title: r.title,
-    description: r.description ?? "",
-    yieldText: r.yield.raw ?? (r.yield.value ? `${r.yield.value} persone` : ""),
-    minutes: { prep: m(r.times.prepMinutes), cook: m(r.times.cookMinutes), rest: m(r.times.restMinutes), total: m(r.times.totalIsDerived ? null : r.times.totalMinutes) },
-    sequential: r.times.totalIsDerived,
-    difficulty: r.difficulty,
-    categories: r.categories,
-    occasions: r.occasions,
-    attributes: r.attributes,
-    ingredients: rowsFromText(ingredientsToText(r.ingredients)),
-    steps: rowsFromText(r.steps ? stepsToText(r.steps) : ""),
-    picks,
-  };
-}
-
-/** Editable state from a recipe body (e.g. an import draft). */
-export function fromInput(r: RecipeInput): FormState {
-  const picks: Record<string, string> = {};
-  for (const l of r.ingredients) if (l.ingredientId) picks[key(l.name)] = l.ingredientId;
-  const m = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
-  return {
-    title: r.title,
-    description: r.description ?? "",
-    yieldText: r.yield.raw ?? (r.yield.value ? `${r.yield.value} persone` : ""),
-    minutes: { prep: m(r.times.prepMinutes), cook: m(r.times.cookMinutes), rest: m(r.times.restMinutes), total: m(r.times.totalIsDerived ? null : r.times.totalMinutes) },
-    sequential: r.times.totalIsDerived,
-    difficulty: r.difficulty,
-    categories: [...r.categories],
-    occasions: [...r.occasions],
-    attributes: [...r.attributes],
-    ingredients: rowsFromText(ingredientsToText(r.ingredients)),
-    steps: rowsFromText(stepsToText(r.steps)),
-    picks,
-  };
-}
-
-/** The total as it will be saved: written, or the phases summed when they are all known. */
-const totalOf = (s: FormState) =>
-  deriveTotalMinutes(
-    { prepMinutes: num(s.minutes.prep), cookMinutes: num(s.minutes.cook), restMinutes: num(s.minutes.rest), totalMinutes: num(s.minutes.total) },
-    s.sequential,
-  );
-
-function toInput(s: FormState): RecipeInput {
-  const times = totalOf(s);
-  return {
-    title: s.title.trim(),
-    description: s.description.trim() || null,
-    yield: parseYield(s.yieldText),
-    times: {
-      prepMinutes: num(s.minutes.prep),
-      cookMinutes: num(s.minutes.cook),
-      restMinutes: num(s.minutes.rest),
-      activeMinutes: null,
-      totalMinutes: times.totalMinutes,
-      totalIsDerived: times.totalIsDerived,
-    },
-    difficulty: s.difficulty,
-    categories: s.categories,
-    occasions: s.occasions,
-    attributes: s.attributes,
-    ingredients: parseIngredientsText(rowsToText(s.ingredients)).map((l) => ({ ...l, ingredientId: s.picks[key(l.name)] || null })),
-    steps: parseStepsText(rowsToText(s.steps)),
-  };
-}
-
-/** What the server said about single rows, by row id. */
-type RowErrors = ReadonlyMap<number, string>;
-
-/** The ingredients: a table with one row per line, what the app read next to what was written. */
-function Ingredients({ state, setRows, setPicks, error, rowErrors }: { state: FormState; setRows: (r: Row[]) => void; setPicks: (p: Record<string, string>) => void; error?: string; rowErrors: RowErrors }) {
-  const ids = { title: useId(), help: useId(), error: useId() };
-  const rows = state.ingredients;
-  const editor = useRowsEditor(rows, setRows, "ingredients");
-  const lines = useMemo(() => parseIngredientsText(rows.map((r) => r.text)), [rows]);
-  // The n-th line read is the n-th row that is neither empty nor a section.
-  const lineOf = new Map(lineRows(rows, SECTION_MAX.ingredients).map((r, i) => [r.id, lines[i]]));
-  const names = useDebounced(useMemo(() => [...new Set(lines.map((l) => l.name))].slice(0, 80), [lines]), 500);
-  const resolved = useQuery({
-    queryKey: ["ingredients", "resolve", names],
-    queryFn: ({ signal }) => api<IngredientResolveResponse>("/ingredients/resolve", { method: "POST", body: { names }, signal }),
-    enabled: names.length > 0,
-    staleTime: 5 * 60_000,
-    // While a new answer comes, the old one stays: no cells turning to «…», no rows jumping.
-    placeholderData: keepPreviousData,
-  });
-  // Every name read so far keeps its last answer, so a line already resolved (and an open
-  // «Quale … intendi?») stays put while lines typed after it are being resolved.
-  const known = useRef(new Map<string, IngredientResolution>());
-  for (const r of resolved.data?.items ?? []) known.current.set(key(r.name), r);
-  const byName = known.current;
-  // Counted only once every line on screen has its answer (the names are debounced).
-  const settled = resolved.isSuccess && !resolved.isPlaceholderData && !resolved.isFetching && lines.every((l) => byName.has(key(l.name)));
-  // Ambiguous without a choice, or not recognised.
-  const toCheck = lines.filter((l) => {
-    const r = byName.get(key(l.name));
-    return r !== undefined && !state.picks[key(l.name)] && (r.candidates.length > 1 || !r.ingredient);
-  }).length;
-
-  const reading = (row: Row): ReactNode => {
-    if (isBlank(row)) return null;
-    const l = lineOf.get(row.id);
-    if (!l) return <span className={f.hint}>Apre una sezione</span>;
-    const r = byName.get(key(l.name));
-    const pick = state.picks[key(l.name)];
-    return (
-      <>
-        <span>
-          {l.quantityKind === "to_taste"
-            ? "q.b."
-            : l.quantityMin && l.quantityMax
-              ? formatQuantityIt(l.quantityMin, l.quantityMax, l.unit, l.unitText)
-              : "senza quantità"}
-        </span>
-        <span className={styles.readName}>{l.name}</span>
-        {!r ? (
-          <span className={f.hint}>…</span>
-        ) : r.candidates.length > 1 || pick !== undefined ? (
-          <Select
-            label={`Quale ${l.name} intendi?`}
-            labelHidden
-            value={pick ?? ""}
-            onChange={(v) => setPicks({ ...state.picks, [key(l.name)]: v })}
-            options={[
-              { value: "", label: r.candidates.length > 1 ? "Ambiguo: scegli…" : "Nessuno" },
-              ...r.candidates.map((c) => ({ value: c.id, label: c.name })),
-            ]}
-          />
-        ) : r.ingredient ? (
-          <Badge tone="success">{r.ingredient.name}</Badge>
-        ) : (
-          <Badge tone="warning">Non riconosciuto</Badge>
-        )}
-        {l.optional ? <span className={f.hint}>facoltativo</span> : null}
-        {l.alternativeGroup ? <span className={f.hint}>alternativa</span> : null}
-      </>
-    );
-  };
-
-  return (
-    <div role="group" aria-labelledby={ids.title} aria-describedby={error ? `${ids.help} ${ids.error}` : ids.help} className={styles.rowsGroup}>
-      <h2 id={ids.title} className={styles.rowsTitle}>
-        Ingredienti
-      </h2>
-      <p id={ids.help} className={f.hint}>
-        Uno per riga, come su un foglio: «200 g di spaghetti», «2 uova», «sale q.b.». Invio apre la riga dopo; puoi anche incollare un elenco intero.
-        Una riga che finisce con i due punti apre una sezione («Per il sugo:»), «oppure» all'inizio dà un'alternativa alla riga sopra,
-        «(facoltativo)» segna un ingrediente opzionale.
-      </p>
-      {/* One short line for screen readers, not the whole table on every change. */}
-      <p className="visually-hidden" role="status">
-        {lines.length ? `${lines.length === 1 ? "1 riga letta" : `${lines.length} righe lette`}${settled && toCheck > 0 ? `, ${toCheck} da controllare` : ""}` : ""}
-      </p>
-      {/* The roles are written out: laid out as a grid, some browsers forget it is a table. */}
-      <table role="table" aria-labelledby={ids.title} className={styles.table}>
-        <thead role="rowgroup">
-          <tr role="row">
-            <th role="columnheader" scope="col">
-              Ingrediente
-            </th>
-            <th role="columnheader" scope="col">
-              Letto come
-            </th>
-            <th role="columnheader" scope="col">
-              <span className="visually-hidden">Azioni</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody role="rowgroup" ref={listRef<HTMLTableSectionElement>(editor)}>
-          {rows.map((row, i) => (
-            <tr role="row" key={row.id} data-row={row.id} data-section={isSection(row.text, SECTION_MAX.ingredients) || undefined}>
-              <td role="cell">
-                <RowField
-                  editor={editor}
-                  index={i}
-                  label={isSection(row.text, SECTION_MAX.ingredients) ? `Sezione, riga ${i + 1}` : `Ingrediente, riga ${i + 1}`}
-                  placeholder={rows.length === 1 ? "200 g di spaghetti" : undefined}
-                  invalid={!!error && lines.length === 0 && i === 0}
-                  error={rowErrors.get(row.id)}
-                />
-              </td>
-              <td role="cell" className={styles.reading}>
-                {reading(row)}
-              </td>
-              <td role="cell">
-                <RowActions editor={editor} index={i} name={`riga ${i + 1} degli ingredienti`} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {error ? (
-        <p id={ids.error} className={f.error}>
-          {error}
-        </p>
-      ) : null}
-      <RowsFooter editor={editor} addLabel="Aggiungi ingrediente" />
-      {lines.length ? (
-        <p className={f.hint}>
-          Gli ingredienti non riconosciuti restano nella ricetta così come li hai scritti; servono solo a calcolare costi e dispensa più avanti.
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-/** The steps: numbered rows. Sections («Per la crema:») take no number, as on the recipe page. */
-function Steps({ rows, setRows, error, rowErrors }: { rows: Row[]; setRows: (r: Row[]) => void; error?: string; rowErrors: RowErrors }) {
-  const ids = { title: useId(), help: useId(), error: useId() };
-  const editor = useRowsEditor(rows, setRows, "steps");
-  let count = 0;
-  return (
-    <div role="group" aria-labelledby={ids.title} aria-describedby={error ? `${ids.help} ${ids.error}` : ids.help} className={styles.rowsGroup}>
-      <h2 id={ids.title} className={styles.rowsTitle}>
-        Procedimento
-      </h2>
-      <p id={ids.help} className={f.hint}>
-        Un passaggio per riga: i numeri li mettiamo noi. Invio apre il passaggio dopo; se incolli più righe diventano più passaggi.
-      </p>
-      <ol role="list" ref={listRef<HTMLOListElement>(editor)} className={styles.stepRows}>
-        {rows.map((row, i) => {
-          const section = isSection(row.text, SECTION_MAX.steps);
-          const n = section ? null : ++count;
-          return (
-            <li key={row.id} data-row={row.id} className={styles.stepRow}>
-              <span className={styles.stepNumber} aria-hidden="true">
-                {n}
-              </span>
-              <RowField
-                editor={editor}
-                index={i}
-                label={section ? `Sezione, riga ${i + 1}` : `Passaggio ${n}`}
-                placeholder={rows.length === 1 ? "Portate a bollore l'acqua" : undefined}
-                error={rowErrors.get(row.id)}
-              />
-              <RowActions editor={editor} index={i} name={section ? `sezione, riga ${i + 1}` : `passaggio ${n}`} />
-            </li>
-          );
-        })}
-      </ol>
-      {error ? (
-        <p id={ids.error} className={f.error}>
-          {error}
-        </p>
-      ) : null}
-      <RowsFooter editor={editor} addLabel="Aggiungi passaggio" />
-    </div>
-  );
-}
-
-const PHASES = [
-  ["prep", "Preparazione", "la preparazione"],
-  ["cook", "Cottura", "la cottura"],
-  ["rest", "Riposo", "il riposo"],
-] as const;
-
-/**
- * Times written by hand or worked out: cooking and resting proposed from the steps (they enter
- * only with a tap), the total from the phases. What the app worked out says so; unknown stays
- * unknown, never zero (spec §7.5).
- */
-function Times({ state, setState }: { state: FormState; setState: (change: (s: FormState) => FormState) => void }) {
-  const hint = useId();
-  const fields = useRef<HTMLFieldSetElement>(null);
-  const read = useMemo(() => minutesFromSteps(parseStepsText(rowsToText(state.steps)).map((s) => s.text)), [state.steps]);
-  const proposed = { prep: null, cook: read.cookMinutes, rest: read.restMinutes };
-  // Phases taken from the steps with a tap, until the person writes over them.
-  const [taken, setTaken] = useState<Partial<Record<keyof Minutes, string>>>({});
-  const write = (k: keyof Minutes, v: string) => setState((s) => ({ ...s, minutes: { ...s.minutes, [k]: v } }));
-  const total = totalOf(state);
-  const written = state.minutes.total !== "";
-  const missing = PHASES.filter(([k]) => state.minutes[k] === "").map(([, , name]) => name);
-  const fromSteps = (k: keyof Minutes) => taken[k] !== undefined && taken[k] === state.minutes[k];
-  const current = (k: keyof Minutes) => k !== "total" && proposed[k] !== null && String(proposed[k]) === state.minutes[k];
-  // Also for a time taken before the steps changed: it stays as it is until the new one is taken.
-  const offers = PHASES.filter(([k]) => proposed[k] !== null && (state.minutes[k] === "" || (fromSteps(k) && !current(k))));
-  return (
-    <fieldset ref={fields} className={styles.times}>
-      <legend className={f.label}>Tempi in minuti</legend>
-      {([...PHASES, ["total", "Totale"]] as const).map(([k, label]) => (
-        <label key={k} className={styles.timeField}>
-          <span>{label}</span>
-          <input
-            className={f.input}
-            inputMode="numeric"
-            data-time={k}
-            value={state.minutes[k]}
-            onChange={(e) => {
-              setTaken((t) => ({ ...t, [k]: undefined }));
-              write(k, e.target.value.replace(/\D/g, "").slice(0, 5));
-            }}
-          />
-          {fromSteps(k) && current(k) ? <span className={f.hint}>dai passaggi</span> : null}
-        </label>
-      ))}
-      {offers.length ? (
-        <div className={styles.offers}>
-          <p className={f.hint}>Letti nei passaggi, se vanno bene:</p>
-          {offers.map(([k, , name]) => (
-            <Button
-              key={k}
-              variant="secondary"
-              onClick={() => {
-                const v = String(proposed[k]);
-                setTaken((t) => ({ ...t, [k]: v }));
-                write(k, v);
-                // The button goes away: the focus moves to the field it filled.
-                fields.current?.querySelector<HTMLElement>(`[data-time="${k}"]`)?.focus();
-              }}
-            >
-              Usa {formatMinutes(proposed[k]!)} per {name}
-            </Button>
-          ))}
-        </div>
-      ) : null}
-      <label className={`${f.radio} ${styles.sequential}`}>
-        <input
-          type="checkbox"
-          checked={state.sequential && !written}
-          disabled={written}
-          aria-describedby={hint}
-          onChange={() => setState((s) => ({ ...s, sequential: !s.sequential }))}
-        />
-        Le fasi sono una dopo l'altra: calcola il totale sommandole
-      </label>
-      <p id={hint} className={f.hint} role="status">
-        {written
-          ? "Totale scritto da te. Svuotalo per farlo calcolare."
-          : total.totalIsDerived
-            ? `Totale calcolato: ${formatMinutes(total.totalMinutes!)}.`
-            : state.sequential
-              ? `Per calcolare il totale ${missing.length === 1 ? "manca" : "mancano"} ${missing.join(", ").replace(/, ([^,]*)$/, " e $1")}: scrivi 0 se non c'è. Finché manca, il totale resta sconosciuto.`
-              : "Non sommiamo i tempi da soli, perché spesso si sovrappongono. Senza totale la ricetta non passa i filtri sul tempo."}
-      </p>
-    </fieldset>
-  );
+/** Takes the page, and the focus, to a field of the form. */
+export function goToField(field: NoteField) {
+  const el = document.getElementById(fieldId(field));
+  el?.scrollIntoView({ block: "start" });
+  el?.focus({ preventScroll: true });
 }
 
 /**
@@ -444,9 +66,6 @@ export function newLines(text: string, incoming: readonly string[], numbered = f
   return added.some((l) => !isSectionHeader(l)) ? added : [];
 }
 
-/** The form's content to compare: an empty row more is not a change. */
-const contentOf = (s: FormState) => JSON.stringify({ ...s, ingredients: rowsToText(s.ingredients), steps: rowsToText(s.steps) });
-
 /** What a page around the form may do with it: read it as it is now, add ingredient lines. */
 export interface RecipeFormControl {
   current(): RecipeInput;
@@ -466,7 +85,10 @@ export interface RecipeFormProps {
   onSave: (input: RecipeInput) => Promise<{ id: string; slug: string }>;
   /** Optional second action that keeps the user on the page (e.g. "save draft"). */
   secondary?: { label: string; pendingLabel: string; doneLabel: string; onSave: (input: RecipeInput) => Promise<void> };
-  notice?: ReactNode;
+  /** A third, quieter action at the end of the bar. */
+  extraAction?: ReactNode;
+  /** One short line above the buttons; `details` open on request. */
+  notice?: { text: string; details?: string } | null;
   /** Shown above the title (e.g. «Dal segnalibro: …»): what the form starts from. */
   lead?: ReactNode;
   conflictMessage?: string;
@@ -476,6 +98,8 @@ export interface RecipeFormProps {
   duplicateHint?: string;
   /** What an import guessed about its tags, said next to them. */
   tagHints?: TagHints;
+  /** What an import asks to check: each note next to its field, until the field changes. */
+  notes?: readonly ReviewNote[];
   /** Filled by the form on every render (import review: the words heard in a video). */
   control?: MutableRefObject<RecipeFormControl | null>;
   /** Shown just above the buttons (e.g. «Ho controllato…»). */
@@ -487,18 +111,24 @@ export interface RecipeFormProps {
   requireCategory?: boolean;
 }
 
+/**
+ * The recipe as a sheet of paper (docs/design.md, «Il foglio»): title, ingredients, steps, times,
+ * what kind of dish it is, then what is rarely filled in; the actions stay at the bottom.
+ */
 export function RecipeForm({
   initial,
   submitLabel,
   pendingLabel = "Salvo…",
   onSave,
   secondary,
+  extraAction,
   notice,
   lead,
   conflictMessage,
   visibility,
   duplicateHint,
   tagHints,
+  notes = [],
   control,
   beforeActions,
   afterSave,
@@ -513,9 +143,8 @@ export function RecipeForm({
   const append = (field: "ingredients" | "steps", numbered: boolean, incoming: string[]) => {
     const added = newLines(rowsToText(latest.current[field]), incoming, numbered);
     if (!added.length) return 0;
-    const fresh = rowsFromText(added.join("\n"));
-    // After what is written: an empty row left at the end gives way.
-    const put = (s: FormState): FormState => ({ ...s, [field]: [...s[field].slice(0, s[field].findLastIndex((r) => !isBlank(r)) + 1), ...fresh] });
+    const fresh = writtenRows(rowsFromText(added.join("\n"), SECTION_MAX[field]));
+    const put = (s: FormState): FormState => ({ ...s, [field]: withFreeRow([...writtenRows(s[field]), ...fresh]) });
     latest.current = put(latest.current);
     setState(put);
     return added.filter((l) => !isSectionHeader(l)).length;
@@ -531,9 +160,8 @@ export function RecipeForm({
   });
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const ids = { title: useId(), desc: useId(), yieldId: useId(), tags: useId() };
+  const ids = { title: useId(), ingredients: useId(), steps: useId(), times: useId(), category: useId() };
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setState((s) => ({ ...s, [k]: v }));
-  const parsedYield = parseYield(state.yieldText);
 
   // The rows as sent: the server names them by position, and they may move before it answers.
   const sent = useRef(state);
@@ -552,10 +180,14 @@ export function RecipeForm({
   });
   const saveSecondary = useMutation({ mutationFn: () => secondary!.onSave(send()) });
 
-  // Saving without a required category: say it next to «Categoria», open it and go there.
+  const formRef = useRef<HTMLFormElement>(null);
+  // Saving without a required category: say it next to the choices and go there.
   const [askedCategory, setAskedCategory] = useState(0);
-  const tagsRef = useRef<HTMLElement>(null);
   const missingCategory = requireCategory && state.categories.length === 0;
+  const goToCategory = () => {
+    goToField("categories");
+    document.getElementById(fieldId("categories"))?.querySelector("button")?.focus({ preventScroll: true });
+  };
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (missingCategory) {
@@ -563,11 +195,8 @@ export function RecipeForm({
       save.reset();
       saveSecondary.reset();
       setAskedCategory((n) => n + 1);
-      requestAnimationFrame(() => {
-        // No `behavior`: the CSS decides, and stays still for reduced motion (docs/design.md 19).
-        tagsRef.current?.scrollIntoView({ block: "start" });
-        tagsRef.current?.querySelector<HTMLElement>('[data-section="categoria"] button')?.focus({ preventScroll: true });
-      });
+      // No scroll `behavior`: the CSS decides, and stays still for reduced motion (docs/design.md 19).
+      requestAnimationFrame(goToCategory);
       return;
     }
     save.mutate();
@@ -597,69 +226,133 @@ export function RecipeForm({
   };
   const busy = save.isPending || saveSecondary.isPending;
   const categoryError = missingCategory && (askedCategory > 0 || fieldError("categories")) ? (fieldError("categories") ?? CATEGORY_REQUIRED_MESSAGE) : null;
+  const detailsError = fieldError("description") ?? fieldError("difficulty") ?? fieldError("occasions") ?? fieldError("attributes");
   const duplicate = duplicateOf(lastError);
 
+  // The buttons are always at hand, the reason for a refusal may be far up: go to the first field
+  // to fix, else to the message.
+  const goToError = useRef(() => {});
+  goToError.current = () => {
+    const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (field) field.focus();
+    else if (categoryError) goToCategory();
+    else formRef.current?.querySelector("[data-alert]")?.scrollIntoView({ block: "nearest" });
+  };
+  useEffect(() => {
+    if (!lastError) return;
+    const frame = requestAnimationFrame(() => goToError.current());
+    return () => cancelAnimationFrame(frame);
+  }, [lastError]);
+
+  // A note is about what the import read: once its field has been dealt with, it is gone.
+  const dealtWith = (field: NoteField) => {
+    if (field === "title") return state.title !== initial.title;
+    if (field === "yield") return state.yieldText !== initial.yieldText;
+    if (field === "times") return JSON.stringify([state.minutes, state.summed]) !== JSON.stringify([initial.minutes, initial.summed]);
+    if (field === "categories") return state.categories.length > 0;
+    // A list that was missing is there; one that was read stays to be compared.
+    if (field === "ingredients" || field === "steps") return initial[field].every(isBlank) && !state[field].every(isBlank);
+    return false;
+  };
+  const toCheck = (field: NoteField) => notes.filter((n) => n.field === field && n.level === "warning" && !dealtWith(field));
+  const noted = (field: NoteField) => <FieldNotes notes={toCheck(field)} />;
+  const hints = hintsFor(tagHints, state);
+
   return (
-    <form onSubmit={onSubmit} noValidate className={styles.form}>
-      {lead ? <p className={styles.lead}>{lead}</p> : null}
-      <div className={f.field}>
-        <label htmlFor={ids.title} className={f.label}>
-          Titolo
-        </label>
-        <input id={ids.title} className={f.input} value={state.title} maxLength={160} required aria-invalid={!!fieldError("title")} onChange={(e) => set("title", e.target.value)} />
-        {fieldError("title") ? <p className={f.error}>{fieldError("title")}</p> : null}
-      </div>
-      <div className={f.field}>
-        <label htmlFor={ids.desc} className={f.label}>
-          Descrizione breve <span className={f.hint}>(facoltativa)</span>
-        </label>
-        <input id={ids.desc} className={f.input} value={state.description} maxLength={500} onChange={(e) => set("description", e.target.value)} />
+    <form ref={formRef} onSubmit={onSubmit} noValidate className={styles.form}>
+      {lead ? <div className={styles.lead}>{lead}</div> : null}
+      <div>
+        <div className={`${styles.grow} ${styles.title}`} data-value={state.title || "Come si chiama?"}>
+          <textarea
+            id={fieldId("title")}
+            aria-label="Titolo"
+            placeholder="Come si chiama?"
+            rows={1}
+            value={state.title}
+            maxLength={160}
+            required
+            enterKeyHint="next"
+            aria-invalid={!!fieldError("title") || undefined}
+            aria-describedby={fieldError("title") ? ids.title : undefined}
+            // One line of text on as many rows as it takes; Enter goes on to the ingredients.
+            onChange={(e) => set("title", e.target.value.replace(/\s*\n\s*/g, " "))}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              document.getElementById(fieldId("ingredients"))?.querySelector("textarea")?.focus();
+            }}
+          />
+        </div>
+        {fieldError("title") ? (
+          <p id={ids.title} className={f.error}>
+            {fieldError("title")}
+          </p>
+        ) : null}
+        {noted("title")}
       </div>
 
-      <section ref={tagsRef} className={styles.tags} aria-labelledby={ids.tags}>
-        <h2 id={ids.tags} className={styles.tagsTitle}>
-          Tag
-        </h2>
-        <p className={f.hint}>Servono ai filtri e alle proposte: senza categoria o difficoltà la ricetta si trova meno.</p>
-        <TagPicker
-          value={{ difficulty: state.difficulty, categories: state.categories, occasions: state.occasions, attributes: state.attributes }}
-          onChange={(t) => setState((s) => ({ ...s, ...t }))}
-          hints={tagHints}
-          category={requireCategory ? { required: true, error: categoryError, attention: askedCategory } : undefined}
-        />
-      </section>
-
-      <div className={f.field}>
-        <label htmlFor={ids.yieldId} className={f.label}>
-          Dosi per
-        </label>
-        <input id={ids.yieldId} className={`${f.input} ${styles.yieldInput}`} placeholder="4 persone, 12 biscotti, 1 kg…" value={state.yieldText} maxLength={60} onChange={(e) => set("yieldText", e.target.value)} />
-        <p className={f.hint}>
-          {parsedYield.kind === "servings" && parsedYield.value
-            ? `Letto come ${parsedYield.value} persone: potrai ridimensionare le dosi.`
-            : parsedYield.kind === "pieces"
-              ? `Letto come ${parsedYield.value} pezzi: le dosi si adattano ai pezzi, non alle persone.`
-              : parsedYield.kind === "weight"
-                ? `Letto come ${parsedYield.value} g.`
-                : state.yieldText.trim()
-                  ? "Non riconosciuto: la ricetta si salva, ma le dosi non si potranno ridimensionare."
-                  : "Se non lo indichi, le dosi non si potranno ridimensionare."}
-        </p>
+      <div id={fieldId("ingredients")} tabIndex={-1} className={styles.section}>
+        <div className={styles.head}>
+          <h2 id={ids.ingredients}>Ingredienti</h2>
+          <div id={fieldId("yield")} tabIndex={-1}>
+            <YieldField value={state.yieldText} onChange={(v) => set("yieldText", v)} error={fieldError("yield")} />
+          </div>
+        </div>
+        {noted("yield")}
+        {noted("ingredients")}
+        <IngredientRows titleId={ids.ingredients} rows={state.ingredients} setRows={(r) => set("ingredients", r)} picks={state.picks} setPicks={(p) => set("picks", p)} {...rowErrorsOf("ingredients")} />
       </div>
-      <Times state={state} setState={setState} />
 
-      <Ingredients state={state} setRows={(r) => set("ingredients", r)} setPicks={(p) => set("picks", p)} {...rowErrorsOf("ingredients")} />
-      <Steps rows={state.steps} setRows={(r) => set("steps", r)} {...rowErrorsOf("steps")} />
+      <div id={fieldId("steps")} tabIndex={-1} className={styles.section}>
+        <div className={styles.head}>
+          <h2 id={ids.steps}>Procedimento</h2>
+        </div>
+        {noted("steps")}
+        <StepRows titleId={ids.steps} rows={state.steps} setRows={(r) => set("steps", r)} {...rowErrorsOf("steps")} />
+      </div>
+
+      <div id={fieldId("times")} tabIndex={-1} className={styles.section}>
+        <div className={styles.head}>
+          <h2 id={ids.times}>Quanto ci vuole</h2>
+        </div>
+        {noted("times")}
+        <TimesFields titleId={ids.times} state={state} setState={setState} error={fieldError("times")} />
+      </div>
+
+      <div id={fieldId("categories")} tabIndex={-1} role="group" aria-labelledby={ids.category} aria-describedby={`${ids.category}-below`} className={styles.section}>
+        <div className={styles.head}>
+          <h2 id={ids.category}>Che piatto è?</h2>
+        </div>
+        <TagChips options={Category.options} labels={CATEGORY_LABELS} chosen={state.categories} onChange={(v) => set("categories", v)} />
+        <div id={`${ids.category}-below`}>
+          {categoryError ? (
+            // A new element at each save without a category, so it is announced again.
+            <p key={askedCategory} className={f.error} role="alert">
+              {categoryError}
+            </p>
+          ) : toCheck("categories").length ? (
+            noted("categories")
+          ) : hints.categories ? (
+            <p className={f.hint}>{hints.categories}</p>
+          ) : missingCategory ? (
+            <p className={f.hint}>Serve per salvarla: scegline una.</p>
+          ) : null}
+        </div>
+      </div>
+
+      <MoreDetails state={state} set={set} difficultyHint={hints.difficulty} notes={notes.filter((n) => n.field === "attributes")} error={detailsError} attention={lastError} descriptionError={fieldError("description")} />
 
       {visibility ? <VisibilityChoice value={visibility.value} onChange={visibility.onChange} /> : null}
+      {notice ? <Notice {...notice} /> : null}
+      {beforeActions}
 
       {duplicate ? (
-        <div className={styles.alert}>
+        <div data-alert className={styles.alert}>
           <DuplicateNotice duplicate={duplicate} />
           {duplicateHint ? <p className={f.hint}>{duplicateHint}</p> : null}
         </div>
       ) : err ? (
-        <div role="alert" className={styles.alert}>
+        <div data-alert role="alert" className={styles.alert}>
           <p className={f.error}>
             {err.code === "VERSION_CONFLICT"
               ? (conflictMessage ?? "La ricetta è stata modificata altrove. Ricarica la pagina per vedere l'ultima versione; il testo qui sopra resta finché non ricarichi.")
@@ -667,13 +360,13 @@ export function RecipeForm({
           </p>
         </div>
       ) : lastError ? (
-        <div role="alert" className={styles.alert}>
+        <div data-alert role="alert" className={styles.alert}>
           <p className={f.error}>Qualcosa è andato storto. Riprova: il testo che hai scritto resta qui.</p>
         </div>
       ) : null}
-      {beforeActions}
-      <div className={f.actions}>
-        <Button type="submit" disabled={busy}>
+
+      <div className={styles.bar}>
+        <Button type="submit" variant="accent" disabled={busy}>
           {save.isPending ? pendingLabel : submitLabel}
         </Button>
         {secondary ? (
@@ -681,14 +374,132 @@ export function RecipeForm({
             {saveSecondary.isPending ? secondary.pendingLabel : secondary.label}
           </Button>
         ) : null}
+        {extraAction}
         {secondary && saveSecondary.isSuccess && !saveSecondary.isPending ? (
           <p className={f.hint} role="status">
             {secondary.doneLabel}
           </p>
         ) : null}
       </div>
-      {notice ? <p className={f.notice}>{notice}</p> : null}
     </form>
+  );
+}
+
+/** What the import asks to check about a field, right above it. */
+function FieldNotes({ notes }: { notes: readonly ReviewNote[] }) {
+  return notes.map((n, i) => (
+    <p key={i} className={styles.note}>
+      <Icon as={CircleAlert} size={18} />
+      <span>
+        <span className="visually-hidden">Da controllare: </span>
+        {n.message}
+      </span>
+    </p>
+  ));
+}
+
+/** One line, and the rest for who wants it. */
+function Notice({ text, details }: { text: string; details?: string }) {
+  if (!details) return <p className={f.hint}>{text}</p>;
+  return (
+    <details className={styles.notice}>
+      <summary>
+        {text}
+        <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
+      </summary>
+      <p>{details}</p>
+    </details>
+  );
+}
+
+const DESCRIPTION_EXAMPLE = "Cremosa, pronta mentre cuoce la pasta.";
+
+/** What is rarely filled in, closed behind one line that says what is already chosen. */
+function MoreDetails({
+  state,
+  set,
+  difficultyHint,
+  notes,
+  error,
+  descriptionError,
+  attention,
+}: {
+  state: FormState;
+  set: <K extends keyof FormState>(k: K, v: FormState[K]) => void;
+  difficultyHint: string | null;
+  notes: readonly ReviewNote[];
+  error?: string;
+  descriptionError?: string;
+  /** Changes at each refusal: with an error in here, it opens. */
+  attention: unknown;
+}) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (attention && error) setOpen(true);
+  }, [attention, error]);
+  const chosen = [
+    state.description.trim() ? "con descrizione" : "",
+    state.difficulty === "unknown" ? "" : `${DIFFICULTY_LABELS[state.difficulty]}${difficultyHint ? " (stimata)" : ""}`,
+    ...state.occasions.map((o) => OCCASION_LABELS[o]),
+    ...state.attributes.map((a) => ATTRIBUTE_LABELS[a]),
+  ].filter(Boolean);
+  return (
+    <details className={styles.more} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        <span>Altri dettagli</span>
+        <small>{chosen.length ? chosen.join(" · ") : "descrizione, difficoltà, occasioni"}</small>
+        <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
+      </summary>
+      <div className={styles.moreBody}>
+        {error && !descriptionError ? <p className={f.error}>{error}</p> : null}
+        <div>
+          <label htmlFor={`${id}-desc`} className={f.label}>
+            Descrizione
+          </label>
+          <div className={`${styles.grow} ${styles.boxed}`} data-value={state.description || DESCRIPTION_EXAMPLE}>
+            <textarea
+              id={`${id}-desc`}
+              className={f.input}
+              rows={1}
+              maxLength={500}
+              placeholder={DESCRIPTION_EXAMPLE}
+              aria-invalid={!!descriptionError || undefined}
+              aria-describedby={descriptionError ? `${id}-desc-error` : undefined}
+              value={state.description}
+              // One paragraph: a pasted line break becomes a space.
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) e.preventDefault();
+              }}
+              onChange={(e) => set("description", e.target.value.replace(/\s*\n\s*/g, " "))}
+            />
+          </div>
+          {descriptionError ? (
+            <p id={`${id}-desc-error`} className={f.error}>
+              {descriptionError}
+            </p>
+          ) : null}
+        </div>
+        <fieldset className={styles.choices}>
+          <legend className={f.label}>Difficoltà</legend>
+          {difficultyHint ? <p className={f.hint}>{difficultyHint}</p> : null}
+          <DifficultyChips value={state.difficulty} onChange={(v) => set("difficulty", v)} />
+        </fieldset>
+        <fieldset className={styles.choices}>
+          <legend className={f.label}>Occasioni</legend>
+          <TagChips options={Occasion.options} labels={OCCASION_LABELS} chosen={state.occasions} onChange={(v) => set("occasions", v)} />
+        </fieldset>
+        <fieldset className={styles.choices}>
+          <legend className={f.label}>Caratteristiche</legend>
+          {notes.map((n, i) => (
+            <p key={i} className={f.hint}>
+              {n.message}
+            </p>
+          ))}
+          <TagChips options={Attribute.options} labels={ATTRIBUTE_LABELS} chosen={state.attributes} onChange={(v) => set("attributes", v)} />
+        </fieldset>
+      </div>
+    </details>
   );
 }
 
@@ -758,8 +569,8 @@ function OwnRecipeForm({ initial, existing, bookmark }: { initial: FormState; ex
       notice={
         existing
           ? choosable
-            ? "Le versioni precedenti restano consultabili."
-            : "Le versioni precedenti restano consultabili. Le ricette importate sono di tutti, con il link all'originale."
+            ? null
+            : { text: "Nel catalogo la leggono tutti", details: "Le ricette importate sono di tutti, con il link all'originale." }
           : null
       }
     />
@@ -792,8 +603,8 @@ function NewRecipePageContent() {
   // «Scrivila tu» from a report row: the title found on the page, if any.
   const title = (params.get("titolo") ?? "").trim().slice(0, 160);
   return (
-    <div className={styles.formPage}>
-      <PageHeader title="Nuova ricetta" lead="Inserisci una tua ricetta. È privata finché non decidi di renderla pubblica." />
+    <div className={`${styles.formPage} ${styles.sheetPage}`}>
+      <PageHeader title="Nuova ricetta" lead="La vedi solo tu, finché non decidi di renderla pubblica." />
       {bookmarkId && UUID.test(bookmarkId) ? <FromBookmark id={bookmarkId} /> : <OwnRecipeForm initial={{ ...EMPTY, title }} />}
     </div>
   );
@@ -809,8 +620,8 @@ function EditRecipePageContent() {
   }
   if (!recipe.data.capabilities.canEdit) return <NotFoundPage />;
   return (
-    <div className={styles.formPage}>
-      <PageHeader title={`Modifica: ${recipe.data.title}`} lead="Salvando crei una nuova versione; quella attuale resta consultabile." />
+    <div className={`${styles.formPage} ${styles.sheetPage}`}>
+      <PageHeader title="Modifica la ricetta" lead="Salvando crei una nuova versione: quella di adesso resta consultabile." />
       <OwnRecipeForm key={recipe.data.currentVersion.id} initial={fromDetail(recipe.data)} existing={recipe.data} />
     </div>
   );
