@@ -186,6 +186,7 @@
   "plural": "tuorli",
   "dimension": "count",
   "department": "latticini_uova",
+  "boughtAs": "uovo",
   "aliases": [
    "tuorli d'uovo",
    "tuorlo d'uovo"
@@ -200,6 +201,7 @@
   "plural": "albumi",
   "dimension": "count",
   "department": "latticini_uova",
+  "boughtAs": "uovo",
   "aliases": [
    "chiara d'uovo",
    "chiare d'uovo"

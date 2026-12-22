@@ -3,7 +3,7 @@ import { schema as s, type Database } from "@boh/db";
 import type { CaptionLanguage } from "@boh/domain";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { keyFailure, lookupKey, markRefused } from "../ai/keys.ts";
-import type { AiProvider } from "../ai/provider.ts";
+import type { AiProvider, CaptionAnswer } from "../ai/provider.ts";
 import type { JobHandler, JobOutcome, JobRow } from "../jobs/worker.ts";
 import { errorFields, type Logger } from "../log.ts";
 import { inTransaction } from "../transaction.ts";
@@ -67,12 +67,19 @@ async function aiAlreadyAsked(db: Database, jobId: string | null): Promise<boole
   return (job?.payload as Record<string, unknown> | undefined)?.[AI_ASKED] === true;
 }
 
+/** The job's turn starts over when the AI is asked: its 30 seconds (ai/anthropic.ts) and saving the draft fit, however long the rest took. */
+const AI_LEASE_MS = 60_000;
+
 /** Written before asking, by the attempt that holds the job. False: another one has it now, and this one must not ask. */
-async function markAIAsked(db: Database, jobId: string | null, attempt: number): Promise<boolean> {
+async function markAIAsked(db: Database, jobId: string | null, attempt: number, now: Date): Promise<boolean> {
   if (!jobId) return false;
+  const leaseUntil = new Date(now.getTime() + AI_LEASE_MS).toISOString();
   const rows = await db
     .update(s.jobs)
-    .set({ payload: sql`${s.jobs.payload} || ${JSON.stringify({ [AI_ASKED]: true })}::jsonb` })
+    .set({
+      payload: sql`${s.jobs.payload} || ${JSON.stringify({ [AI_ASKED]: true })}::jsonb`,
+      leaseUntil: sql`greatest(${s.jobs.leaseUntil}, ${leaseUntil}::timestamptz)`,
+    })
     .where(and(eq(s.jobs.id, jobId), eq(s.jobs.status, "running"), eq(s.jobs.attempts, attempt), sql`not ${s.jobs.payload} ? ${AI_ASKED}`))
     .returning({ id: s.jobs.id });
   return rows.length > 0;
@@ -525,12 +532,17 @@ async function prepareTikTok(
     aiKey = current;
   }
   let aiAsked = false;
-  const extract = async (caption: string, language: CaptionLanguage | null) => {
-    aiAsked = await markAIAsked(deps.db, item.jobId, attempt).catch((cause: unknown) => {
+  const extract = async (caption: string, language: CaptionLanguage | null): Promise<CaptionAnswer> => {
+    aiAsked = await markAIAsked(deps.db, item.jobId, attempt, deps.now?.() ?? new Date()).catch((cause: unknown) => {
       throw new NotAsked("mark_failed", { cause });
     });
     if (!aiAsked) throw new NotAsked("job_lost");
-    return deps.aiProvider.extractCaption(aiKey.key, caption, language);
+    try {
+      return await deps.aiProvider.extractCaption(aiKey.key, caption, language);
+    } catch {
+      // A provider must not throw: if one does, the rules' draft stays. Its error is not logged, it could quote the key.
+      return { ok: false, reason: "unreachable" };
+    }
   };
   let built;
   try {

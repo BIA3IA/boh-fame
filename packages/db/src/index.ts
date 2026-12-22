@@ -29,6 +29,7 @@ export {
   holdEffectiveIngredients,
   ingredientOrMergedInto,
   ingredientUsableBy,
+  loadBoughtAs,
   loadEffectiveIngredients,
   loadPublicIngredientsByKey,
   loadRedirects,

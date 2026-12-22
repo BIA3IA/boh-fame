@@ -2491,34 +2491,50 @@ condizione sua nella query.
     cambiano anche le righe che non ne contenevano: togliere una candidata cambia i numeri
     casuali di quelle che la seguono per id.
 
-## I numeri delle foto nei passaggi (19/12/2026)
+## I numeri delle foto nei passaggi (19/12/2026, regola nuova il 22/12/2026)
 
 Alcuni siti numerano le foto del procedimento e lasciano il numero nel testo del passaggio,
 dopo la parola che la foto mostra: «tritate finemente la cipolla 1 . Trasferitela…», «un filo
 d'olio 2 e lasciatela appassire». Importati così, sembravano quantità (segnalato dalla
 proprietaria con una schermata del risotto al pomodoro).
 
+- **La regola del 19/12 era troppo prudente.** Pretendeva che tutti i numeri contassero 1, 2, 3…
+  senza buchi, e al primo dubbio lasciava il procedimento com'era. Il 22/12 la proprietaria ha
+  visto che i numeri c'erano ancora («ti giuro, evita»): ne restavano in un centinaio delle 135
+  ricette pubbliche. Ora si decide numero per numero, e uno che non si capisce non salva gli altri.
 - **Cosa conta come numero di foto** (`packages/domain/src/step-markers.ts`). L'impronta del
-  sito è lo spazio prima della punteggiatura («cipolla 1 .», «mantecato 13 ,»), che nessuno
-  scrive a mano. Un numero seguito da «e»/«o» conta solo se la parola prima non conta o misura
-  («impasto 1 e», «per 1 o 2 minuti» restano). In tutto il procedimento questi numeri devono
-  contare 1, 2, 3…, almeno tre, almeno metà con l'impronta, e ogni numero con l'impronta deve
-  stare nella serie. Se no il procedimento resta com'è: un numero vero perso («vel 1», «Fase 2:»)
-  è peggio di un numero di foto rimasto.
-- **Importazioni nuove:** solo le pagine web (JSON-LD), dall'adapter `jsonld-2`. Le didascalie
-  di TikTok e i passaggi scritti dall'AI non li hanno e non si toccano. L'impronta del contenuto
-  (`sourceContentHash`) resta calcolata sui passaggi come li ha la pagina, numeri compresi: una
-  pagina già importata e non cambiata resta «già importata».
-- **Ricette importate prima, con `jsonld-1`, e le loro bozze ancora da controllare:** le ripulisce
-  il seed di produzione a ogni avvio, e solo quelle (le ricette proprie, le didascalie e le
-  importazioni nuove non vengono lette). Una seconda volta non cambia niente, perché nel testo
-  ripulito non resta nessuna impronta. Il log dice quali versioni e bozze ha cambiato. Le bozze
-  ripulite cambiano versione: una revisione lasciata aperta durante il rilascio riceve un
-  conflitto invece di salvare il testo vecchio.
+  sito è lo spazio prima della punteggiatura («cipolla 1 .», «prezzemolo 7 8 .», «1 cm 9 .»),
+  che nessuno scrive a mano: quel numero va sempre via, anche da solo, salvo dopo una parola che
+  imposta qualcosa («minuti 20 .») se è lontano dalla serie. Solo dove c'è almeno un'impronta
+  si guardano gli altri numeri, e vanno via solo se tornano con la serie: vicini a lei dopo un
+  nome quando la frase va avanti («olio 2 e lasciatela»), attaccati a lei dopo un verbo
+  («Mescolate 8 e unite»), in un buco di uno esatto dove le parole possono voler dire tutte e due
+  le cose («le altre 17 e», «i restanti 3 e», «(3)»). Resta sempre un numero che conta o misura («i
+  2 tuorli», «4 patate», «3 alla volta», «2 o 3 volte», «per 7 minuti») o che segue una parola che
+  chiede una quantità («in 2 e», «Ricavatene 12 e», «cm 24 e»), e una ricetta senza impronte non si
+  tocca («vel 1», «Fase 2:»). Nel dubbio il numero resta: meglio un numero di foto in più che una
+  quantità persa.
+- **Come è stata provata:** sui procedimenti delle 135 ricette pubbliche, letti da visitatore
+  anonimo il 22/12: 1.445 numeri tolti, letti uno per uno quelli senza impronta e quelli rimasti;
+  nessuna quantità persa. Restano tre numeri di foto, dove la numerazione della pagina salta o è
+  sbagliata. I testi non sono nel repository: i test usano frasi inventate con le stesse forme.
+- **Importazioni nuove:** solo le pagine web, dagli adapter `jsonld-3` e `microdata-2`. Le
+  didascalie di TikTok e i passaggi scritti dall'AI non li hanno e non si toccano. L'impronta del
+  contenuto (`sourceContentHash`) resta calcolata sui passaggi come li ha la pagina, numeri
+  compresi: una pagina già importata e non cambiata resta «già importata».
+- **Ricette importate prima (`jsonld-1`, `jsonld-2`, `microdata-1`) e le loro bozze ancora da
+  controllare:** le ripulisce il seed di produzione a ogni avvio, insieme alle revisioni che chi le
+  ha importate ne ha fatto (salvate come `manual`, con i numeri ancora dentro). Le ricette scritte
+  qui, le didascalie e le importazioni nuove non vengono lette. Una seconda volta non cambia
+  niente, perché nel testo ripulito non resta nessuna impronta. Il log dice quali versioni e bozze
+  ha cambiato. Le bozze ripulite cambiano versione: una revisione lasciata aperta durante il
+  rilascio riceve un conflitto invece di salvare il testo vecchio.
 - **Eccezione al §19.1 della specifica** («una versione non cambia mai»): il seed riscrive il
   testo dei passaggi di quelle versioni senza crearne una nuova. È una correzione della nostra
   importazione, non una modifica di qualcuno; il testo originale resta nell'`extracted` della
   bozza finché la bozza esiste. L'impronta della versione (`content_hash`) non si ricalcola.
+  Non c'è un tasto per tornare indietro: valgono il backup notturno del database o una nuova
+  importazione della pagina.
 
 ## Pasto e ora (19/12/2026, issue #39)
 
@@ -2827,7 +2843,7 @@ documento lasciava aperto è **deciso su delega della proprietaria, 19/12/2026, 
   si decodificano) e oltre 256 livelli di annidamento non scende più: una pagina ostile non lo
   manda in errore e non lo rallenta oltre il tempo lineare. Come per il JSON-LD (`jsonld-2`), dai
   passaggi letti in microdata si tolgono i numeri delle foto (sezione «I numeri delle foto nei
-  passaggi»): `microdata-1` nasce già così, quindi il seed non ha nulla da ripulire.
+  passaggi»); quelle salvate con `microdata-1` le ripulisce il seed, come per `jsonld-2`.
 - **Solo titolo e foto.** Se né JSON-LD né microdata hanno una ricetta, si leggono dai metadati
   della stessa pagina, con lo stesso lettore HTML (niente da commenti, script o `<svg>`): titolo da
   `og:title`, poi `twitter:title`, poi `<title>`; immagine da
@@ -5762,6 +5778,43 @@ dispensa personale, e poi niente: per vedere del cibo serviva un altro tocco. Ne
   Dalla seconda in poi, o se non si sa se ce ne sono altre, lo decide il pulsante «Usala per la spesa».
 - **«Casa» davanti al nome di una casa** solo se il nome non dice già «casa», «casetta» o «casina»: «Casa
   Milano», ma «La nostra casa».
+
+### Un acquisto che vale per più ingredienti (22/12/2026)
+
+Una riga della lista può essere un prodotto solo per più ingredienti: «Uovo, tuorlo», una confezione di uova.
+Quando si mettevano gli acquisti in dispensa quella riga non compariva, e niente diceva perché. Nessuna
+migrazione: gli ingredienti coperti erano già scritti nella riga (`content.requirementIds`), anche nelle liste
+vecchie.
+
+**Deciso dalla proprietaria, 22/12/2026:**
+
+- **La riga compare nel pannello** come le altre, e **la persona sceglie quale ingrediente va in dispensa**.
+  «Uovo» è già scelto.
+
+**Deciso su delega della proprietaria, 22/12/2026, si può cambiare:**
+
+- **«Uovo» viene dal catalogo, non dal codice**: tuorlo e albume hanno `boughtAs: "uovo"` nei dati del
+  catalogo. Se il legame manca, o porta a un ingrediente che la riga non copre, è scelto il primo in ordine
+  alfabetico. Una riga «tuorlo, albume» propone quindi «albume», e «uovo» non si può scegliere.
+- **Una riga per un ingrediente solo non cambia**: «tuorlo» da solo va in dispensa come tuorlo.
+- **Il server controlla la scelta**: solo un ingrediente della riga, altrimenti 422, anche se è di un altro o non
+  esiste. Se la riga ne copre più di uno e la scelta manca, 422 con i nomi. Un ingrediente unito a un altro nel
+  catalogo vale come quello rimasto.
+- **La quantità proposta non dipende dalla scelta** e non si converte: 6 uova non diventano 6 tuorli da sole. La
+  corregge la persona, o la lascia vuota se non la sa.
+- **Se la confezione è entrata come uova, il ricalcolo non ne chiede un'altra per i tuorli**: la riga già
+  comprata dice «controlla», anche se è entrata senza quantità o se il ricalcolo separa uova e tuorli. Se quelle
+  in dispensa sono di meno per certo, dice quante ne mancano.
+- **Un'integrazione già messa in dispensa non si chiede più**: se il ricalcolo dopo non sa quanto manca, la riga
+  dice solo «controlla». Quella ancora da comprare resta.
+- **Limiti noti**, quando il ricalcolo separa uova e tuorli e non sa della confezione (spuntata e mai messa in
+  dispensa, o lista senza dispensa scelta): può chiedere di nuovo tutto, come fa per le righe normali. Chiede in
+  più, mai in meno.
+- **Se resta un solo ingrediente che si può aggiungere**, il pannello lo dice e non chiede. Un alimento privato
+  di un altro membro della casa non è tra le scelte.
+- **Se non sappiamo più quali ingredienti copre**, la riga resta nel pannello sotto «Da aggiungere a mano», con
+  il motivo.
+- **Sul telefono i campi del pannello sono larghi quanto la riga**, per tutte le righe.
 
 ## Link e pulsanti (22/12/2026)
 

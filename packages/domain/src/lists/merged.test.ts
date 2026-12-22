@@ -2,7 +2,7 @@ import type { PantryGap, ProposedItem, Quantity } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
 import type { EngineConversion } from "../cost/engine.ts";
 import { type ExistingItem, type NeedToCheck, planRecalculation, type RecalculationOptions } from "./diff.ts";
-import type { FoodsNow } from "./merged.ts";
+import { foodsBoughtFor, type FoodsNow } from "./merged.ts";
 
 /**
  * A list with the rows of two foods, `s` and `t`, once `s` is merged into `t` and once they are
@@ -341,5 +341,20 @@ describe("the food that went was private to somebody else: for who reads it is a
 
   it("while who computes the needs still doesn't recognise it, and after the undo, it stays a line", () => {
     for (const now of [KNOWN, MERGED, PARTED]) expect(plan([bought("i", lineRow(200))], [lineRow(200)], {}, now).ops).toEqual([{ op: "keep_checked", itemId: "i", item: lineRow(200), topUp: null, check: null }]);
+  });
+});
+
+describe("the foods a row was bought for", () => {
+  it("one for each need, the food it is about and never a child it would accept; the merged one is the one it went into", () => {
+    expect(foodsBoughtFor([need("s", "cs"), need("x")], PARTED)).toEqual(["s", "x"]);
+    expect(foodsBoughtFor([need("s"), need("x")], MERGED)).toEqual(["t", "x"]);
+    // The same food in two measures, or two foods that are one now.
+    expect(foodsBoughtFor([need("x"), "ing:x:count"], PARTED)).toEqual(["x"]);
+    expect(foodsBoughtFor([need("s"), need("t")], MERGED)).toEqual(["t"]);
+  });
+
+  it("a need that doesn't tell gives none", () => {
+    expect(foodsBoughtFor(["line:abc", need("s", "x")], PARTED)).toEqual([]);
+    expect(foodsBoughtFor(["line:abc", need("x")], PARTED)).toEqual(["x"]);
   });
 });

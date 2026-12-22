@@ -54,6 +54,22 @@ export const foodsOfRequirement = (requirementId: string): string[] => parse(req
 /** The recipe line of a need nobody recognised; null for a need of a food. */
 export const lineOfRequirement = (requirementId: string): string | null => (requirementId.startsWith("line:") ? requirementId.slice(5) : null);
 
+/** The food a need is about: the parent of the others it accepts. Null when that can't be told. */
+function rootOf(foods: readonly string[], { into, parentOf }: Pick<FoodsNow, "into" | "parentOf">): string | null {
+  const ids = [...new Set(foods.map((id) => into.get(id) ?? id))];
+  const roots = ids.filter((id) => !ids.includes(parentOf.get(id) ?? ""));
+  return roots.length === 1 ? roots[0]! : null;
+}
+
+/**
+ * The foods a row was bought for, each once, as the catalogue reads them now («tuorlo, uovo»: one
+ * box of eggs for two needs). Only those its needs are about, never a child they would accept too.
+ * A need that doesn't tell gives none.
+ */
+export function foodsBoughtFor(requirementIds: readonly string[], foods: Pick<FoodsNow, "into" | "parentOf">): string[] {
+  return [...new Set(requirementIds.flatMap((id) => rootOf(foodsOfRequirement(id), foods) ?? []))];
+}
+
 type NeedOf = Pick<ProposedItem, "requirementIds"> & { ingredientId?: string | null };
 
 /**
@@ -62,12 +78,11 @@ type NeedOf = Pick<ProposedItem, "requirementIds"> & { ingredientId?: string | n
  */
 export function readRows(existing: readonly ExistingItem[], now: readonly NeedOf[], foods: FoodsNow): ExistingItem[] {
   const readsAs = (id: string) => foods.into.get(id) ?? id;
-  /** The food a need is about: the parent of the others. Null when that can't be told. */
+  /** The food a need is about, the one its row says when it says one. */
   const about = (need: Need, said: string | null | undefined): string | null => {
     const ids = [...new Set(need.foods.map(readsAs))];
     if (said && ids.includes(readsAs(said))) return readsAs(said);
-    const roots = ids.filter((id) => !ids.includes(foods.parentOf.get(id) ?? ""));
-    return roots.length === 1 ? roots[0]! : null;
+    return rootOf(need.foods, foods);
   };
   const single = (i: NeedOf) => (i.requirementIds.length === 1 ? i.ingredientId : null);
   /** Food → its needs, by dimension, in the order they were computed. */
@@ -183,4 +198,21 @@ export function together(quantities: ReadonlyArray<Quantity | null>): Quantity |
   const some = quantities.filter((q): q is Quantity => q !== null);
   if (some.length === 0 || some.some((q) => q.unit !== some[0]!.unit)) return null;
   return { value: toDecimalString(some.reduce((sum, q) => sum.plus(q.value), new D(0))), unit: some[0]!.unit };
+}
+
+type Part = Pick<ProposedItem, "requirementIds" | "required" | "missing" | "hasUnknownPart" | "gaps">;
+
+/**
+ * Several needs one row was bought for, as one. A part with no amount at all («q.b.») adds none, it
+ * only says so; a part whose missing amount nobody knows makes the whole unknown, never smaller.
+ */
+export function asOne(parts: readonly Part[]): Part {
+  const counted = parts.filter((i) => i.required || i.missing);
+  return {
+    requirementIds: [...new Set(parts.flatMap((i) => i.requirementIds))].sort(),
+    required: together(counted.map((i) => i.required ?? i.missing)),
+    missing: counted.every((i) => i.missing) ? together(counted.map((i) => i.missing)) : null,
+    hasUnknownPart: parts.some((i) => i.hasUnknownPart),
+    gaps: readGaps(parts.flatMap((i) => i.gaps ?? [])),
+  };
 }

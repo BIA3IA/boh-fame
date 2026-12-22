@@ -1,5 +1,5 @@
 import type { Allergen } from "@boh/contracts";
-import { eq, inArray, ne, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import { alias, QueryBuilder, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database, Tx } from "./client.ts";
 import * as s from "./schema.ts";
@@ -168,4 +168,22 @@ export async function loadPublicIngredientsByKey(db: Db, keys: Iterable<string>)
 export function ingredientOrMergedInto(column: AnyPgColumn, ids: readonly string[]): SQL {
   const m = alias(s.ingredients, "ing_merged");
   return sql`${column} in (select ${m.id} from ${s.ingredients} ${sql.identifier("ing_merged")} where ${inArray(followed(m), [...ids])})`;
+}
+
+/**
+ * Among `ids`, food → the one it is bought as (alimenti.md §5.4): yolks and whites are bought as eggs.
+ * The seed writes the key in `attributes`; one that no longer reads as a food says nothing.
+ */
+export async function loadBoughtAs(db: Db, ids: Iterable<string>): Promise<Map<string, string>> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return new Map();
+  const key = sql<string | null>`${s.ingredients.attributes}->>'boughtAs'`;
+  const rows = await db.select({ id: s.ingredients.id, key }).from(s.ingredients).where(and(inArray(s.ingredients.id, unique), isNotNull(key)));
+  const byKey = await loadPublicIngredientsByKey(db, rows.map((r) => r.key!));
+  return new Map(
+    rows.flatMap((r) => {
+      const as = byKey.get(r.key!);
+      return as ? [[r.id, as.id] as const] : [];
+    }),
+  );
 }
