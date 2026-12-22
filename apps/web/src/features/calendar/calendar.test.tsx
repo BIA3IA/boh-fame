@@ -395,6 +395,10 @@ describe("vista Giorno", { timeout: 20_000 }, () => {
     await waitFor(() => expect(router.state.location.search).toContain(`data=${monday}`));
     const views = within(screen.getByRole("group", { name: "Vista del calendario" }));
     expect(views.getByRole("button", { name: "Giorno" })).toHaveAttribute("aria-pressed", "true");
+    // The one already chosen adds nothing to the history.
+    const here = router.state.location.key;
+    await user.click(views.getByRole("button", { name: "Giorno" }));
+    expect(router.state.location.key).toBe(here);
     await user.click(views.getByRole("button", { name: "Settimana" }));
     expect(router.state.location.search).not.toContain("vista");
     expect(router.state.location.search).toContain(`settimana=${monday}`);

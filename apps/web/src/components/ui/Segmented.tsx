@@ -4,7 +4,7 @@ import styles from "./Segmented.module.css";
  * One choice among a few, in one control (docs/design.md, «Selettore a segmenti»): a frame with
  * the segments inside, the chosen one filled. Views of a page are buttons (`aria-pressed`); a
  * field of a form passes `name` and gets radios, with the arrow keys that come with them.
- * `fill`: as wide as its place, segments of the same width.
+ * Pressing the chosen one does nothing. `fill`: as wide as its place, segments of the same width.
  */
 export function Segmented<T extends string>({
   label,
@@ -30,7 +30,7 @@ export function Segmented<T extends string>({
             <span className={styles.segment}>{o.label}</span>
           </label>
         ) : (
-          <button key={o.value} type="button" className={styles.segment} aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
+          <button key={o.value} type="button" className={styles.segment} aria-pressed={o.value === value} onClick={() => o.value !== value && onChange(o.value)}>
             {o.label}
           </button>
         ),

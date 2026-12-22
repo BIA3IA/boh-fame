@@ -226,8 +226,13 @@
   cursor: pointer;
 }
 
-.iconButton:hover {
+.iconButton:hover:not(:disabled) {
   background: var(--primary-soft);
+}
+
+.iconButton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .panelBody {
