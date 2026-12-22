@@ -751,11 +751,18 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
         .update(s.shoppingItems)
         .set({ state: "needed", topUp: null, ...LOOKED_AT, ...backInPantry, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.shoppingItems.id, op.itemId));
-    // Nobody knows what is missing: nothing changes, not even a top-up of before, and the row says so.
+    // Nobody knows what is missing: nothing changes, and the row says so. A top-up of before stays while it is
+    // still to buy; once in the pantry it is bought (a new top-up empties `addedToPantryAt`), and goes away.
     else if (op.op === "to_check")
       await tx
         .update(s.shoppingItems)
-        .set({ state: "needed", ...checkValues(op.check), version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
+        .set({
+          state: "needed",
+          topUp: sql`case when ${s.shoppingItems.addedToPantryAt} is null then ${s.shoppingItems.topUp} end`,
+          ...checkValues(op.check),
+          version: sql`${s.shoppingItems.version} + 1`,
+          updatedAt: sql`now()`,
+        })
         .where(eq(s.shoppingItems.id, op.itemId));
     else if (op.op === "not_needed")
       await tx.update(s.shoppingItems).set({ state: "not_needed", topUp: null, ...LOOKED_AT, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` }).where(eq(s.shoppingItems.id, op.itemId));

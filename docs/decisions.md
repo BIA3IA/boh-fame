@@ -5804,6 +5804,11 @@ vecchie.
 - **Se la confezione è entrata come uova, il ricalcolo non ne chiede un'altra per i tuorli**: la riga già
   comprata dice «controlla», anche se è entrata senza quantità o se il ricalcolo separa uova e tuorli. Se quelle
   in dispensa sono di meno per certo, dice quante ne mancano.
+- **Un'integrazione già messa in dispensa non si chiede più**: se il ricalcolo dopo non sa quanto manca, la riga
+  dice solo «controlla». Quella ancora da comprare resta.
+- **Limiti noti**, quando il ricalcolo separa uova e tuorli e non sa della confezione (spuntata e mai messa in
+  dispensa, o lista senza dispensa scelta): può chiedere di nuovo tutto, come fa per le righe normali. Chiede in
+  più, mai in meno.
 - **Se resta un solo ingrediente che si può aggiungere**, il pannello lo dice e non chiede. Un alimento privato
   di un altro membro della casa non è tra le scelte.
 - **Se non sappiamo più quali ingredienti copre**, la riga resta nel pannello sotto «Da aggiungere a mano», con

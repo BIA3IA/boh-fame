@@ -498,7 +498,9 @@ describe("one product for several ingredients (spesa.md §5.5)", () => {
       expect(applied.status, JSON.stringify(applied.json)).toBe(200);
       return (applied.json as ShoppingList).items.filter((i) => /uov|tuorl|album/.test(i.name));
     };
-    return { box, rows: await again(), again };
+    const putIn = async (value: string) =>
+      expect((await purchase(a, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: box.id, quantity: { value, unit: "piece" }, ingredientId: await idOf(key) }] })).status).toBe(201);
+    return { box, rows: await again(), again, putIn };
   }
 
   it("in as eggs, a recalculation never buys a second box: at most the row says to check", async () => {
@@ -523,5 +525,14 @@ describe("one product for several ingredients (spesa.md §5.5)", () => {
     const { box, rows } = await recalculated("uovo", "1", undefined, store);
     expect(rows.map((i) => i.id)).toEqual([box.id]);
     expect(rows[0]).toMatchObject({ checked: true, topUp: { value: "5", unit: "piece" } });
+  });
+
+  it("the missing ones bought and put in too: the next recalculation does not ask for them again", async () => {
+    const { box, again, putIn } = await recalculated("uovo", "1");
+    await putIn("5");
+    for (const now of [await again(), await again()]) {
+      expect(now.map((i) => i.id)).toEqual([box.id]);
+      expect(now[0]).toMatchObject({ checked: true, topUp: null, toCheck: true });
+    }
   });
 });
