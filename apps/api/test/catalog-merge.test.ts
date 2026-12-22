@@ -608,7 +608,15 @@ describe("a write on the food while it is merged", () => {
       c.req("POST", `/pantries/${p}/lots`, { ingredientId: source, quantityState: "known", quantity: { value: "7", unit: "g" }, expiresOn: null, note: null }),
       c.req("PUT", `/pantries/${p}/staples/${source}`, {}),
     ]);
-    const [done, ...rest] = await Promise.all([merge(source, target), ...writes, c.req("PUT", "/me/dietary", { avoidedIngredientIds: [source] })]);
+    // A write between the preview and the confirmation makes it stale: 409, and the operator looks again.
+    const lookingAgain = async () => {
+      for (let i = 0; ; i++) {
+        const res = await merge(source, target);
+        if (res.status !== 409 || i === 9) return res;
+        expect(res.json.error).toMatchObject({ code: "VERSION_CONFLICT", retryable: true });
+      }
+    };
+    const [done, ...rest] = await Promise.all([lookingAgain(), ...writes, c.req("PUT", "/me/dietary", { avoidedIngredientIds: [source] })]);
     expect(done!.status).toBe(201);
     expect(rest.map((r) => r.status).filter((x) => x >= 300)).toEqual([]);
     for (const t of ["pantry_lots", "pantry_staples", "avoided_ingredients"]) expect(await onFood(t, source), t).toEqual([]);
