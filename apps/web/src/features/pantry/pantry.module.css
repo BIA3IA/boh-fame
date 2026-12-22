@@ -15,28 +15,49 @@
   min-width: 0;
 }
 
-/* Whose pantry it is, and «Nuova dispensa» at the end of the row; below it when they don't fit. */
+/* Whose pantry it is, then «Nuova dispensa». One under the other they are as wide as the field
+   below, with the same edges; side by side, as soon as there is room, each as wide as its words
+   and the button at the end of the row. */
 .switcher {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
 }
 
-.switcherPlaces {
-  flex: 1 1 22rem;
+.switcher > * {
+  flex: 1 0 100%;
   min-width: 0;
+  max-width: 100%;
+}
+
+.switcherPlaces > nav {
+  display: flex;
 }
 
 .switcherNew {
   display: grid;
-  flex: none;
-  max-width: 100%;
 }
 
-/* The form has a row of its own. */
-.switcherNew[data-open] {
-  flex: 1 0 100%;
+.switcherNew:not([data-open]) > button {
+  justify-self: stretch;
+}
+
+@container (min-width: 35rem) {
+  .switcherPlaces,
+  .whose {
+    flex: 1 1 0;
+  }
+
+  .switcherPlaces > nav {
+    display: inline-flex;
+  }
+
+  /* The form keeps a row of its own. */
+  .switcherNew:not([data-open]) {
+    flex: none;
+  }
 }
 
 .deleted {
@@ -57,8 +78,6 @@
 }
 
 .whose {
-  flex: 1 1 22rem;
-  min-width: 0;
   margin: 0;
   color: var(--text-muted);
 }
@@ -320,6 +339,7 @@
 }
 
 /* Name and button on one row; inside the empty state it sits centred under the text. */
+/* The field takes the room left in its row; buttons that end up under it fill theirs. */
 .newPantry {
   display: flex;
   flex-wrap: wrap;
@@ -330,7 +350,7 @@
 }
 
 .newPantry > :first-child {
-  flex: 1 1 220px;
+  flex: 999 1 220px;
 }
 
 .newPantryOwner {
@@ -338,9 +358,14 @@
 }
 
 .newPantryButtons {
+  flex: 1 1 auto;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+.newPantryButtons > button {
+  flex: 1 1 auto;
 }
 
 /* Under its row, in the row's own column: no frame, the next line closes it. */
@@ -361,6 +386,15 @@
 .renameForm {
   max-width: 32rem;
   margin-bottom: 0;
+}
+
+/* As in `.newPantry`: beside the field, or under it and as wide. */
+.renameForm > :first-child {
+  flex-grow: 999;
+}
+
+.renameForm > button {
+  flex-grow: 1;
 }
 
 /* Deleting comes last, apart from everything that can be undone. */

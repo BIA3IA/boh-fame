@@ -1,4 +1,4 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 
 /**
@@ -71,6 +71,26 @@ test("two accounts share a house: invite, join, one list, ticks with names", asy
   await bruno.getByRole("button", { name: "Crea la dispensa" }).click();
   const pantries = bruno.getByRole("navigation", { name: "Dispense" });
   await expect(pantries.getByRole("link", { name: "La mia" })).toHaveAttribute("aria-current", "page");
+  // One under the other on a phone they share their edges with the field; with room, one row.
+  const newOne = bruno.getByRole("button", { name: "Nuova dispensa" });
+  const edges = async (l: Locator) => {
+    const b = (await l.boundingBox())!;
+    return [Math.round(b.x), Math.round(b.x + b.width)];
+  };
+  const before = bruno.viewportSize()!;
+  for (const width of [320, 390]) {
+    await bruno.setViewportSize({ width, height: 800 });
+    const field = await edges(bruno.getByRole("form", { name: "Aggiungi un ingrediente" }));
+    expect(await edges(pantries)).toEqual(field);
+    expect(await edges(newOne)).toEqual(field);
+  }
+  for (const width of [700, 1440]) {
+    await bruno.setViewportSize({ width, height: 800 });
+    const [choice, button] = [(await pantries.boundingBox())!, (await newOne.boundingBox())!];
+    expect(button.x).toBeGreaterThan(choice.x + choice.width);
+    expect(button.y).toBeLessThan(choice.y + choice.height);
+  }
+  await bruno.setViewportSize(before);
   await bruno.goto(houseUrl);
   await bruno.getByRole("link", { name: "Dispensa di casa" }).click();
   await expect(pantries.getByRole("link", { name: house })).toHaveAttribute("aria-current", "page");
