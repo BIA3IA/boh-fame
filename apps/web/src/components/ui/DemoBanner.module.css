@@ -31,4 +31,6 @@
   color: inherit;
   font-weight: 700;
   white-space: nowrap;
+  /* A taller target, up to the banner's own edges. */
+  padding-block: 7px;
 }

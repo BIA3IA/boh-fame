@@ -114,6 +114,17 @@ a.rowTitle {
   background: var(--surface);
 }
 
+/* Inside the box like any panel's title, not across its border. */
+.fieldset > legend {
+  float: left;
+  width: 100%;
+  padding: 0 0 var(--space-1);
+}
+
+.fieldset > legend + * {
+  clear: both;
+}
+
 .radio {
   display: flex;
   align-items: center;

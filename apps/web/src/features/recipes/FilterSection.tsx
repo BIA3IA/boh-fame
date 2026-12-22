@@ -1,12 +1,11 @@
-import { ChevronDown } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { Icon } from "../../components/ui/Icon.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import styles from "./FilterSection.module.css";
 
 /**
  * A group of choices behind its name, with how many are chosen: the catalogue's filters and
- * the recipe's tag picker (the owner, 18/12/2026: «come i filtri del catalogo»). A native
- * `<details>`: it starts open when something is chosen (or `defaultOpen`), then stays as the
+ * the recipe's tag picker (the owner, 18/12/2026: «come i filtri del catalogo»). A
+ * `Disclosure`: it starts open when something is chosen (or `defaultOpen`), then stays as the
  * user leaves it.
  */
 export function FilterSection({
@@ -40,18 +39,22 @@ export function FilterSection({
     if (attention > 0) setOpen(true);
   }, [attention]);
   return (
-    <details className={styles.section} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className={styles.summary}>
-        <span>{legend}</span>
-        {note ? <span className={styles.note}>{note}</span> : null}
-        {chosen > 0 ? (
-          <span className={styles.count}>
-            {chosen}
-            <span className="visually-hidden"> {chosen === 1 ? "scelto" : "scelti"}</span>
-          </span>
-        ) : null}
-        <Icon as={ChevronDown} size={18} className={styles.chevron} />
-      </summary>
+    <Disclosure
+      open={open}
+      onOpenChange={setOpen}
+      title={
+        <span className={styles.head}>
+          <span>{legend}</span>
+          {note ? <span className={styles.note}>{note}</span> : null}
+          {chosen > 0 ? (
+            <span className={styles.count}>
+              {chosen}
+              <span className="visually-hidden"> {chosen === 1 ? "scelto" : "scelti"}</span>
+            </span>
+          ) : null}
+        </span>
+      }
+    >
       <fieldset className={`${styles.group} ${groupClassName ?? ""}`} aria-describedby={describedBy} data-section={name}>
         <legend className="visually-hidden">
           {legend}
@@ -59,6 +62,6 @@ export function FilterSection({
         </legend>
         {children}
       </fieldset>
-    </details>
+    </Disclosure>
   );
 }
