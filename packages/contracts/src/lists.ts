@@ -51,6 +51,8 @@ export const ItemUncertainty = z.enum([
   "unavailable",
   "variable_weight",
   "no_store",
+  /** Nothing missing in the price: the package of another row is enough for both. */
+  "in_other_package",
 ]);
 export type ItemUncertainty = z.infer<typeof ItemUncertainty>;
 
@@ -98,7 +100,13 @@ export const ItemPantryCheck = z.object({
   /** No amount to compare, or no date and older than the food usually lasts. */
   reason: z.enum(["unknown_quantity", "past_usual_life"]),
   /** What the row becomes with «Da comprare». */
-  ifBought: z.object({ missing: Quantity.nullable(), product: ItemProduct.nullable(), uncertainty: ItemUncertainty.nullable() }),
+  ifBought: z.object({
+    missing: Quantity.nullable(),
+    product: ItemProduct.nullable(),
+    uncertainty: ItemUncertainty.nullable(),
+    /** With `in_other_package`: the key of the row whose package is enough for this one too. */
+    inPackageOf: z.string().optional(),
+  }),
   /** Missing until someone answers. */
   answer: PantryAnswer.optional(),
   /** The need it was given for: a bigger one asks again. */

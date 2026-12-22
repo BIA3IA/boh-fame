@@ -1,6 +1,6 @@
 import type { ItemSeen, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { amountChangedText, asksPantry, goneText, groupByDepartment, listAsText, needText, openRowsText, productText, restockText } from "./text.ts";
+import { amountChangedText, asksPantry, goneText, groupByDepartment, listAsText, needText, openRowsText, productText, restockText, withTicks } from "./text.ts";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const item = (over: Partial<ShoppingItem>): ShoppingItem => ({
@@ -183,6 +183,12 @@ describe("what the pantry may have (spesa.md §4.3)", () => {
     expect(openRowsText(listOf([asked], 1))).toBe("1 riga da controllare");
     expect(openRowsText(listOf([asked, item({}), item({})], 3))).toBe("1 riga da controllare e 2 senza prezzo");
     expect(openRowsText(listOf([item({})], 1))).toBe("1 riga senza prezzo");
+  });
+
+  it("a tick still to send on a row said to be at home shows it as bought", () => {
+    const home = item({ ...asked, state: "not_needed", content: { ...asked.content!, pantryCheck: { ...asked.content!.pantryCheck!, answer: "have" } } });
+    expect(withTicks([home], () => true)[0]!.state).toBe("needed");
+    expect(withTicks([home], () => false)[0]).toBe(home);
   });
 
   it("the copied text says to look in the pantry", () => {

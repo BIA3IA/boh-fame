@@ -1,5 +1,5 @@
 import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemSeen, type ItemUncertainty, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
-import { isPantryQuestion } from "@boh/domain";
+import { isAtHome, isPantryQuestion } from "@boh/domain";
 import { cap, keepUnits } from "../../lib/text.ts";
 import { euro, qtyLabel } from "../pricing/format.ts";
 
@@ -13,6 +13,7 @@ export const UNCERTAINTY: Record<ItemUncertainty, string> = {
   unavailable: "esaurito in questo negozio",
   variable_weight: "peso variabile: prezzo indicativo",
   no_store: "nessun negozio scelto",
+  in_other_package: "già nella confezione di un'altra riga",
 };
 
 const RESTOCK_REASON: Record<RestockReason, string> = {
@@ -102,6 +103,10 @@ export function groupByDepartment(items: ShoppingItem[]) {
 /** A row that waits for «C'è» or «Da comprare». One in the cart, or bought before, was decided already. */
 export const asksPantry = (item: ShoppingItem, checked: boolean): boolean =>
   isPantryQuestion(item) && !checked && !item.topUp && !item.toCheck && !item.addedToPantry;
+
+/** A row somebody said is at home, with a tick here still to send: it was bought, as the server will say too. */
+export const withTicks = (items: ShoppingItem[], isChecked: (i: ShoppingItem) => boolean): ShoppingItem[] =>
+  items.map((i) => (isAtHome(i) && isChecked(i) ? { ...i, state: "needed" } : i));
 
 /** What the total leaves out: «1 riga da controllare e 2 senza prezzo». */
 export function openRowsText(list: ShoppingList): string {

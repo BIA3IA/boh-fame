@@ -482,6 +482,12 @@ describe("final choice and shared list (spec §14.6, §15.4)", () => {
     expect((await answer(t.b, "buy", row.version)).status).toBe(409);
     expect((await answer(t.b, "buy", have.json.version)).json).toMatchObject({ state: "needed", content: { pantryCheck: { answer: "buy" } } });
     expect((await answer(await person(), "have", row.version)).status).toBe(404);
+    // Bruno ticks it after Carla said again that it is there: it was bought.
+    const latest = (await read()).items.find((i) => i.id === row.id)!;
+    expect((await answer(t.c, "have", latest.version)).status).toBe(200);
+    const ticked = await t.b.req("PUT", `/rooms/${t.id}/list/items/${row.id}/check`, { checked: true });
+    expect(ticked.status, JSON.stringify(ticked.json)).toBe(200);
+    expect((await read()).items.find((i) => i.id === row.id)).toMatchObject({ checked: true, state: "needed", content: { pantryCheck: { answer: "buy" } } });
   });
 
   it("a budget no longer respected asks for a new round", async () => {

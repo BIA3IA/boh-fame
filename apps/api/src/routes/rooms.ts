@@ -38,7 +38,7 @@ import { Hono, type Context } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
-import { applyCheck, bumpList, loadRoomList, pantryAnswerPatch, recipeItemValues, stillUnticked, toItem } from "../lists/service.ts";
+import { applyCheck, bumpList, loadRoomList, pantryAnswerPatch, recipeItemValues, settledRow, stillUnticked, toItem } from "../lists/service.ts";
 import { evaluateRecipes, loadPantryLots, storeQuote, type Evaluation } from "../pricing/quote-service.ts";
 import { loadContextForSession, loadVisibleContext } from "../pricing/visibility.ts";
 import {
@@ -1149,7 +1149,7 @@ export const roomRoutes = new Hono<AppEnv>()
     const deps = c.get("deps");
     const { list } = await roomListFor(deps.db, id, session.principalId, nowOf(deps));
     // Ticks have their own counter: they never block a note or a price on the same row (condivisione.md §10.1).
-    return c.json(toItem(await applyCheck(deps.db, list.id, itemId, session.principalId, body)));
+    return c.json(toItem(await settledRow(deps.db, await applyCheck(deps.db, list.id, itemId, session.principalId, body))));
   })
   /** Members: note and price paid. Host: also department, and name and quantity of manual rows. */
   .patch("/rooms/:id/list/items/:itemId", async (c) => {
@@ -1175,14 +1175,14 @@ export const roomRoutes = new Hono<AppEnv>()
       ...(body.enough ? { toCheck: false } : {}),
       ...(body.pantryAnswer ? pantryAnswerPatch(item, body.pantryAnswer) : {}),
     };
-    if (Object.entries(patch).every(([k, v]) => (item as Record<string, unknown>)[k] === v)) return c.json(toItem(item));
+    if (Object.entries(patch).every(([k, v]) => (item as Record<string, unknown>)[k] === v)) return c.json(toItem(await settledRow(deps.db, item)));
     const [row] = await deps.db
       .update(s.shoppingItems)
       .set({ ...patch, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
       .where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.version, body.expectedVersion), stillUnticked(body)))
       .returning();
     if (!row) throw new AppError(409, "VERSION_CONFLICT", "Qualcuno ha appena cambiato questa riga. Ricarichiamo la versione aggiornata: rifai la modifica se serve ancora.", { currentVersion: item.version, retryable: true });
-    return c.json(toItem(row));
+    return c.json(toItem(await settledRow(deps.db, row)));
   })
   .delete("/rooms/:id/list/items/:itemId", async (c) => {
     const session = requireSession(c);

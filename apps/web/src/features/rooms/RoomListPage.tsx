@@ -14,7 +14,7 @@ import { queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
 import { ItemRow } from "../lists/ItemRow.tsx";
 import { AtHomeRows, useFollowAnswered } from "../lists/PantryCheck.tsx";
-import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "../lists/text.ts";
+import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, withTicks } from "../lists/text.ts";
 import { GoneRow, RowNotice } from "../lists/TickNotice.tsx";
 import { amountConflict, failedText, isSayable, type Place, placeOf, type Refusal, type TickNotice, withGoneRows, withNotice, withoutNotice, withRead } from "../lists/tickNotices.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
@@ -226,8 +226,8 @@ export function RoomListPage() {
     }
     return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   }
-  const l = list.data!;
   const isChecked = (i: ShoppingItem) => (pending[i.id]?.checked ?? i.checked);
+  const l = { ...list.data!, items: withTicks(list.data!.items, isChecked) };
   const needed = l.items.filter((i) => i.state === "needed");
   const done = needed.filter(isChecked).length;
   const pct = needed.length ? Math.round((done / needed.length) * 100) : 0;

@@ -98,6 +98,7 @@ function sameCheck({ pantryCheck: a }: ProposedItem, { pantryCheck: b }: Propose
     sameQuantity(a.answeredFor ?? null, b.answeredFor ?? null) &&
     sameQuantity(x.missing, y.missing) &&
     x.uncertainty === y.uncertainty &&
+    x.inPackageOf === y.inPackageOf &&
     x.product?.productId === y.product?.productId &&
     x.product?.packages === y.product?.packages &&
     x.product?.costCents === y.product?.costCents

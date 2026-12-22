@@ -172,6 +172,67 @@ describe("What the pantry may have, asked in the list (spesa.md §4.3)", () => {
     expect((await listOf(a, r, p.id)).coveredByPantry).toContain("latte intero");
   });
 
+  it("older than usual and less than needed: it counts for what it is, and only the rest is to buy", async () => {
+    const a = await ctx.account();
+    const p = await pantryOf(a);
+    const id = await addLot(a, p.id, "latte intero", { value: "100", unit: "ml" });
+    await ctx.db.update(s.pantryLots).set({ updatedAt: sql`${NOW.toISOString()}::timestamptz - interval '400 days'` }).where(eq(s.pantryLots.ingredientId, id));
+    const r = await recipe(a, input("Budino", 2, "500 ml di latte intero"));
+    const row = rowOf(await listOf(a, r, p.id), "latte intero");
+    expect(row.content!.pantryCheck).toBeUndefined();
+    expect(row).toMatchObject({ state: "needed", content: { missing: { value: "400", unit: "ml" } } });
+  });
+
+  it("a late tick on a row somebody said is at home: it was bought, and is a row like the others", async () => {
+    const a = await ctx.account();
+    const p = await pantryOf(a);
+    await addLot(a, p.id, "spaghetti", null);
+    const r = await recipe(a, input("Spaghetti in bianco", 2, "200 g di spaghetti"));
+    const list = await listOf(a, r, p.id, { salesContextId: DEMO_IDS.contextAlfa });
+    const row = rowOf(list, "spaghetti");
+    const have = (await answer(a, list, row, "have")).json as ShoppingItem;
+    const seen = { required: row.content!.required, missing: row.content!.missing, hasUnknownPart: row.content!.hasUnknownPart, quantityText: row.quantityText };
+    const tick = (body: Record<string, unknown>) => a.req("PUT", `/shopping-lists/${list.id}/items/${row.id}/check`, body);
+    // The phone was offline and had the question on the screen.
+    const res = await tick({ checked: true, seen, expectedCheckVersion: row.checkVersion });
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    expect(res.json).toMatchObject({ checked: true, state: "needed", content: { missing: { value: "200", unit: "g" }, product: { packages: 1 }, pantryCheck: { answer: "buy" } } });
+    expect(res.json.version).toBeGreaterThan(have.version);
+    const off = await tick({ checked: false });
+    expect(off.json).toMatchObject({ checked: false, state: "needed", version: res.json.version, content: { pantryCheck: { answer: "buy" } } });
+    // Another amount is still refused.
+    await answer(a, list, off.json as ShoppingItem, "have");
+    expect((await tick({ checked: true, seen: { ...seen, required: { value: "900", unit: "g" }, missing: null } })).status).toBe(409);
+    expect(rowOf(await read(a, list.id), "spaghetti")).toMatchObject({ checked: false, state: "not_needed" });
+    // In the cart again, from «Ci sono già»: it can go into the pantry.
+    expect((await tick({ checked: true })).status).toBe(200);
+    const put = await a.req("POST", `/shopping-lists/${list.id}/purchases`, { operationId: crypto.randomUUID(), pantryId: p.id, lines: [{ itemId: row.id, quantity: { value: "500", unit: "g" } }] });
+    expect(put.status, JSON.stringify(put.json)).toBe(201);
+    expect(put.json.added).toEqual([row.id]);
+  });
+
+  it("two rows in one package: whoever answers, the package is on a row that is to buy, in the answer and in the list", async () => {
+    const a = await ctx.account();
+    const p = await pantryOf(a);
+    await addLot(a, p.id, "spaghetti", null);
+    await addLot(a, p.id, "pecorino romano", null);
+    const r = await recipe(a, input("Spaghetti in bianco", 2, "200 g di spaghetti\n50 g di pecorino romano"));
+    const list = await listOf(a, r, p.id, { salesContextId: DEMO_IDS.contextAlfa });
+    const [holder, other] = [rowOf(list, "spaghetti"), rowOf(list, "pecorino romano")];
+    // As if one product served both: the demo shop has none like that for these two.
+    const inHolder = { ...other.content!, pantryCheck: { ...other.content!.pantryCheck!, ifBought: { ...other.content!.pantryCheck!.ifBought, product: null, uncertainty: "in_other_package" as const, inPackageOf: holder.content!.key } } };
+    await ctx.db.update(s.shoppingItems).set({ content: inHolder }).where(eq(s.shoppingItems.id, other.id));
+    const bought = holder.content!.pantryCheck!.ifBought.product!;
+    expect((await answer(a, list, holder, "have")).status).toBe(200);
+    expect((await answer(a, list, other, "buy")).json).toMatchObject({ content: { uncertainty: null, product: { productId: bought.productId } } });
+    const after = await read(a, list.id);
+    expect(after.totals).toEqual({ knownCents: bought.costCents, undeterminedRows: 0, complete: true });
+    expect((await answer(a, after, rowOf(after, "spaghetti"), "buy")).status).toBe(200);
+    const both = await read(a, list.id);
+    expect(rowOf(both, "pecorino romano").content).toMatchObject({ product: null, uncertainty: "in_other_package" });
+    expect(both.totals).toEqual({ knownCents: bought.costCents, undeterminedRows: 0, complete: true });
+  });
+
   it("a recalculation keeps the answer, and asks again when more is needed", async () => {
     const a = await ctx.account();
     const p = await pantryOf(a);

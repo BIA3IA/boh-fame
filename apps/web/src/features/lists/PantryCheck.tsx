@@ -31,10 +31,14 @@ function useAnswer(onPatch: OnPatch, busy: boolean) {
  */
 export function PantryQuestion({ item, shared, busy, onPatch }: { item: ShoppingItem; shared: boolean; busy: boolean; onPatch: OnPatch }) {
   const { answer, error, disabled } = useAnswer(onPatch, busy);
-  const where = shared ? "Fra le cose a disposizione" : "In dispensa";
+  const text = shared
+    ? "Qualcuno ce l'ha, ma non sappiamo se basta."
+    : item.content?.pantryCheck?.reason === "past_usual_life"
+      ? "In dispensa c'è da più del solito: guarda se è ancora buono."
+      : "In dispensa c'è, ma non sappiamo se basta.";
   return (
     <div className={styles.toCheck} role="group" aria-label={`Da controllare: ${item.name}`}>
-      <span>{item.content?.pantryCheck?.reason === "past_usual_life" ? `${where} c'è da più del solito: guarda se è ancora buono.` : `${where} c'è, ma non sappiamo se basta.`}</span>
+      <span>{text}</span>
       <span className={styles.answers}>
         <Button variant="secondary" aria-label={`C'è: ${item.name}`} aria-disabled={disabled || undefined} onClick={() => answer("have")}>
           C'è

@@ -1,8 +1,10 @@
+import type { ShoppingItem } from "@boh/contracts";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
-import { apiError, deferred, json, renderRoutes, stubApi } from "../../test-utils.tsx";
+import { apiError, deferred, json, renderRoutes, renderUi, stubApi } from "../../test-utils.tsx";
+import { PantryQuestion } from "./PantryCheck.tsx";
 
 const LIST = "33333333-3333-4333-8333-333333333333";
 const MILK = "44444444-4444-4444-8444-444444444444";
@@ -302,6 +304,11 @@ describe("what the pantry may have", { timeout: 20_000 }, () => {
       { pantryAnswer: "have", expectedVersion: 0 },
       { pantryAnswer: "buy", expectedVersion: 1 },
     ]);
+  });
+
+  it("in a room it says somebody has it", () => {
+    renderUi(<PantryQuestion item={spaghetti as unknown as ShoppingItem} shared busy={false} onPatch={() => Promise.resolve()} />);
+    expect(screen.getByRole("group", { name: "Da controllare: spaghetti" })).toHaveTextContent("Qualcuno ce l'ha, ma non sappiamo se basta.");
   });
 
   it("an answer that doesn't get through is said beside the buttons, and the question stays", async () => {

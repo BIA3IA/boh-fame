@@ -2,9 +2,9 @@ import type { ItemRecipeRef, ProposedItem } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
 import { computeQuote, type EngineInput } from "../cost/engine.ts";
 import { input, line, lot, observation, product, recipe } from "../cost/fixtures.ts";
-import { buildListItems } from "./build.ts";
+import { buildListItems, listTotals } from "./build.ts";
 import { type ExistingItem, planRecalculation } from "./diff.ts";
-import { answerPantry, asIfBought, isAtHome, isPantryQuestion, pantryDoubts, stateOfItem, withPantryChecks } from "./pantry-check.ts";
+import { answerPantry, asIfBought, doubtOldFood, isAtHome, isPantryQuestion, pantryDoubts, settlePackages, stateOfItem, withPantryChecks } from "./pantry-check.ts";
 
 const refs = new Map<string, ItemRecipeRef>();
 function rows(over: Partial<EngineInput>, { past = [], hasStore = true }: { past?: string[]; hasStore?: boolean } = {}) {
@@ -60,10 +60,106 @@ describe("what the pantry may have (spesa.md §4.3)", () => {
     expect(stateOfItem(buy)).toBe("needed");
     const have = answerPantry(buy, "have");
     expect(have).toMatchObject({ missing: null, product: null, pantryCheck: { answer: "have", answeredFor: { value: "300", unit: "g" } } });
-    expect(isAtHome({ content: have, state: stateOfItem(have) })).toBe(true);
+    expect(isAtHome({ content: have, state: stateOfItem(have), checked: false })).toBe(true);
+    // Ticked by somebody who hadn't seen the answer: bought.
+    expect(isAtHome({ content: have, state: stateOfItem(have), checked: true })).toBe(false);
     expect(answerPantry(have, "buy")).toEqual(buy);
     const plain = { ...item, pantryCheck: undefined };
     expect(answerPantry(plain, "have")).toBe(plain);
+  });
+});
+
+describe("food past its usual life, with its amount written", () => {
+  const milk = (ml: string, id: string) => line("latte", "latte", ml, "ml", { lineId: id });
+  const ask = (lines: ReturnType<typeof line>[], lots: NonNullable<EngineInput["lots"]>, past: string[]) =>
+    rows(doubtOldFood(input({ recipes: [recipe(lines)], lots }), new Set(past)), { past, hasStore: false });
+  const old = (value: string) => lot("latte", { value, unit: "ml" });
+
+  it("enough of it is a question; too little counts for what it is, and only the rest is to buy", () => {
+    const enough = old("1000");
+    expect(ask([milk("500", "a")], [enough], [enough.lotId])[0]!.pantryCheck).toMatchObject({ reason: "past_usual_life", ifBought: { missing: { value: "500", unit: "ml" } } });
+    const little = old("100");
+    const [row] = ask([milk("500", "a")], [little], [little.lotId]);
+    expect(row!.missing).toEqual({ value: "400", unit: "ml" });
+    expect(row!.pantryCheck).toBeUndefined();
+  });
+
+  it("with fresh food too: a question only if the two together are enough", () => {
+    const [fresh, aged] = [old("300"), old("200")];
+    expect(ask([milk("500", "a")], [fresh, aged], [aged.lotId])[0]!.pantryCheck).toMatchObject({ reason: "past_usual_life", ifBought: { missing: { value: "200", unit: "ml" } } });
+    const [row] = ask([milk("600", "a")], [fresh, aged], [aged.lotId]);
+    expect(row!.missing).toEqual({ value: "100", unit: "ml" });
+    expect(row!.pantryCheck).toBeUndefined();
+  });
+
+  it("each food by itself, and nothing changes without old food", () => {
+    const [aged, spinachLot] = [old("100"), lot("spinaci", { value: "500", unit: "g" })];
+    const both = ask([milk("500", "a"), line("spinaci", "spinaci", "300", "g", { lineId: "b" })], [aged, spinachLot], [aged.lotId, spinachLot.lotId]);
+    expect(both.find((i) => i.name === "latte")!.pantryCheck).toBeUndefined();
+    expect(both.find((i) => i.name === "spinaci")!.pantryCheck!.reason).toBe("past_usual_life");
+    const engine = input({ recipes: [recipe([milk("500", "a")])], lots: [aged] });
+    expect(doubtOldFood(engine, new Set())).toBe(engine);
+  });
+
+  it("«500 ml and some more» with 100 ml at home: what is surely missing is not put to a question", () => {
+    const lines = [milk("500", "a"), line("latte", "latte", null, null, { lineId: "b", baseDimension: "volume" })];
+    const [short] = ask(lines, [old("100")], []);
+    expect(short!.pantryCheck).toBeUndefined();
+    expect(ask(lines, [old("600")], [])[0]!.pantryCheck).toBeDefined();
+  });
+});
+
+describe("one package for two rows", () => {
+  const eggs = (usable: string) => product("uovo", { value: usable, unit: "piece" }, { ingredientIds: ["uovo", "tuorlo"] });
+  const list = (each: string, inDoubt: string[], usable = "6") => {
+    const p = eggs(usable);
+    return rows({
+      products: [p],
+      observations: [observation(p, 259)],
+      recipes: [recipe(["uovo", "tuorlo"].map((x) => line(x, x, each, "piece", { lineId: x })))],
+      lots: inDoubt.map((x) => lot(x, null)),
+    });
+  };
+  const shown = (items: ProposedItem[], checked = false) => settlePackages(items.map((content) => ({ content, checked, state: stateOfItem(content) })));
+  const named = (items: ProposedItem[], name: string) => items.find((i) => i.name === name)!;
+  const buyAll = (items: ProposedItem[]) => items.map((i) => answerPantry(i, "buy"));
+
+  it("both in doubt: the package and its price are on one, the other says so, and the total is complete", () => {
+    const items = list("2", ["uovo", "tuorlo"]);
+    const holders = items.filter((i) => i.pantryCheck!.ifBought.product);
+    expect(holders).toHaveLength(1);
+    expect(holders[0]!.pantryCheck!.ifBought).toMatchObject({ missing: { value: "2" }, uncertainty: null, product: { packages: 1, costCents: 259 } });
+    const other = items.find((i) => i !== holders[0])!;
+    expect(other.pantryCheck!.ifBought).toEqual({ missing: { value: "2", unit: "piece" }, product: null, uncertainty: "in_other_package", inPackageOf: holders[0]!.key });
+    const bought = buyAll(items);
+    expect(bought.every((i) => !("inPackageOf" in i))).toBe(true);
+    expect(listTotals(shown(bought), true)).toEqual({ knownCents: 259, undeterminedRows: 0, complete: true });
+  });
+
+  it("only one in doubt: it is in the package the list buys anyway", () => {
+    const items = list("2", ["uovo"]);
+    expect(named(items, "tuorlo").product).toMatchObject({ packages: 1, costCents: 259 });
+    expect(named(items, "uovo").pantryCheck!.ifBought).toMatchObject({ product: null, uncertainty: "in_other_package", inPackageOf: named(items, "tuorlo").key });
+    expect(listTotals(shown(buyAll(items)), true)).toEqual({ knownCents: 259, undeterminedRows: 0, complete: true });
+  });
+
+  it("when one package is no longer enough, the row in doubt has only the ones more", () => {
+    const items = list("4", ["uovo"]);
+    expect(named(items, "uovo").pantryCheck!.ifBought).toMatchObject({ uncertainty: null, product: { packages: 1, costCents: 259 } });
+    expect(listTotals(shown(buyAll(items)), true).knownCents).toBe(518);
+  });
+
+  it("«c'è» on the row with the package: the other one buys it, and gives it back", () => {
+    const items = list("2", ["uovo", "tuorlo"]);
+    const split = items.map((i) => answerPantry(i, i.pantryCheck!.ifBought.product ? "have" : "buy"));
+    const rowsNow = shown(split);
+    expect(rowsNow.find((r) => r.state === "needed")!.content).toMatchObject({ uncertainty: null, product: { packages: 1, costCents: 259 } });
+    expect(listTotals(rowsNow, true)).toEqual({ knownCents: 259, undeterminedRows: 0, complete: true });
+    expect(listTotals(shown(split.map((i) => answerPantry(i, "buy"))), true).knownCents).toBe(259);
+  });
+  it("without the other row the price is not known", () => {
+    const uovo = answerPantry(named(list("2", ["uovo"]), "uovo"), "buy");
+    expect(shown([uovo])[0]!.content.uncertainty).toBe("missing_price");
   });
 });
 

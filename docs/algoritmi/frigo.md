@@ -439,7 +439,7 @@ non conta ancora: `docs/decisions.md`, «Frigo, passo 7».*
   «Risultano 500 ml d'olio, ma di solito a quest'ora ne resta poco». È lo stesso stato «da
   confermare» che il motore usa già per «c'è, non so quanto».
 - Senza stime (oggi), la riga è «da controllare» quando la quantità non si sa, o quando un lotto
-  senza data è lì da più della durata solita del suo alimento (`spesa.md` §4.3).
+  senza data, che basterebbe, è lì da più della durata solita del suo alimento (`spesa.md` §4.3).
 - I lotti scaduti non coprono niente (come oggi). Con il calendario, un lotto che scade prima del
   giorno del pasto non copre quel pasto.
 - **Dopo la spesa**, «Aggiungi gli acquisti alla dispensa» (§4.1) porta in dispensa le confezioni

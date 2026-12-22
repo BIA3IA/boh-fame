@@ -3,6 +3,7 @@ import { attributionFor, ShelfLife, type Budget, type PriceAttribution, type Quo
 import { effectiveIngredients, ingredientOrMergedInto, ingredientUsableBy, loadEffectiveIngredients, loadPublicIngredientsByKey, recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
 import {
   computeQuote,
+  doubtOldFood,
   ENGINE_VERSION,
   isPastUsualLife,
   parseDecimalString,
@@ -397,7 +398,8 @@ export interface EvaluationRequest {
   allowedVersionIds?: ReadonlySet<string> | undefined;
   /**
    * For a shopping list: food with no date and past its usual life is there, but nobody knows
-   * whether it is still good, so it covers nothing until someone says so (frigo.md §8.2).
+   * whether it is still good. Where it would be enough, it covers nothing until someone says so
+   * (frigo.md §8.2).
    */
   doubtOldFood?: boolean;
 }
@@ -436,13 +438,12 @@ export async function evaluateRecipes(db: Db, config: Config, principalId: strin
   if (!room && body.pantryId && !principalId) throw notFound();
   const pantryData = room || !principalId ? null : body.pantryId ? await loadPantryLots(db, principalId, body.pantryId, body.expectedPantryVersion, now) : null;
   const pastLotIds = (body.doubtOldFood && pantryData?.pastLotIds) || new Set<string>();
-  const pantryLots = pantryData?.lots.map((l) => (pastLotIds.has(l.lotId) && l.state === "known" ? { ...l, state: "present_unknown" as const, quantity: null } : l)) ?? null;
   const ingredientIds = ingredientIdsOf(recipes.map((r) => r.engine));
   const market = ctx ? await loadMarket(db, config, ctx, principalId, ingredientIds) : { products: [], observations: [], attributions: new Map<string, PriceAttribution>() };
-  const engineInput: EngineInput = {
+  const written: EngineInput = {
     now: now.toISOString(),
     recipes: recipes.map((r) => r.engine),
-    lots: room ? room.lots : pantryLots,
+    lots: room ? room.lots : (pantryData?.lots ?? null),
     products: market.products,
     observations: market.observations,
     conversions: await loadConversions(db, ingredientIds),
@@ -455,6 +456,7 @@ export async function evaluateRecipes(db: Db, config: Config, principalId: strin
     evaluationMode: ctx?.ctx.dataMode ?? "manual",
     recheckMinutes: config.QUOTE_RECHECK_MINUTES,
   };
+  const engineInput = doubtOldFood(written, pastLotIds);
   return { recipes, pantry: pantryData?.pantry ?? null, ctx, engineInput, result: computeQuote(engineInput), attributions: market.attributions, pastLotIds };
 }
 

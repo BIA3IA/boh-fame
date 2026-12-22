@@ -200,7 +200,8 @@ Regole:
 
 **Com'è nel codice dal 22/12/2026** (`docs/decisions.md`, «Frigo, passo 7»): niente card prima dei
 conti. La domanda sta sulla riga della lista, con due risposte, [C'è] e [Da comprare], e si può
-saltare. Si chiede anche per un lotto senza data più vecchio della durata solita del suo alimento.
+saltare. Si chiede anche per un lotto senza data più vecchio della durata solita del suo alimento, ma
+solo se la sua quantità basterebbe: altrimenti conta per quello che è, e si compra il resto.
 «Ne ho ___» non c'è: la quantità si corregge nella dispensa.
 
 ### 4.4 Pasti già in calendario

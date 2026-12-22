@@ -21,7 +21,7 @@ import { CalendarChanged, NotInShopping } from "./FromCalendar.tsx";
 import { ItemRow } from "./ItemRow.tsx";
 import { AtHomeRows, useFollowAnswered } from "./PantryCheck.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
-import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, openRowsText } from "./text.ts";
+import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, openRowsText, withTicks } from "./text.ts";
 import { GoneRow, RowNotice } from "./TickNotice.tsx";
 import { isSayable, type TickNotice, withGoneRows } from "./tickNotices.ts";
 import styles from "./lists.module.css";
@@ -166,8 +166,8 @@ function ListDetailPageContent() {
   if (list.isError && !list.data) {
     return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   }
-  const l = list.data;
   const isChecked = (i: ShoppingItem) => queue[i.id]?.checked ?? i.checked;
+  const l = { ...list.data, items: withTicks(list.data.items, isChecked) };
   const needed = l.items.filter((i) => i.state === "needed");
   const done = needed.filter(isChecked).length;
   const pct = needed.length ? Math.round((done / needed.length) * 100) : 0;
