@@ -1,4 +1,5 @@
 import type { NearbyStore, SalesContext } from "@boh/contracts";
+import { DOT } from "../../lib/text.ts";
 
 export const CHANNEL: Record<SalesContext["channel"], string> = { physical: "Negozio fisico", online: "Catalogo online per questa area" };
 export const FULFILLMENT: Record<NonNullable<SalesContext["fulfillment"]>, string> = {
@@ -20,7 +21,7 @@ export const contextDetails = (ctx: SalesContext) =>
     ctx.fulfillment ? FULFILLMENT[ctx.fulfillment] : null,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(DOT);
 
 export const coverageLabel = (ctx: SalesContext) => {
   const n = ctx.coverage?.pricedProducts ?? 0;

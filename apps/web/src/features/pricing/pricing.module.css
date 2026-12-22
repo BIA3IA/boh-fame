@@ -99,7 +99,7 @@
   box-shadow: var(--shadow-s);
 }
 
-/* The action always on the right, whatever the length of the name. */
+/* The action on the right, whatever the length of the name. */
 .store {
   display: flex;
   gap: var(--space-3);
@@ -143,6 +143,34 @@
   flex: none;
   display: flex;
   gap: var(--space-2);
+}
+
+/* On a phone the action goes under the text, which keeps the whole width; «In uso» is short and
+   stays at the top right, on the line of the name. */
+@media (max-width: 479px) {
+  .store:not([data-current]) {
+    flex-wrap: wrap;
+  }
+
+  .store:not([data-current]) > .storeText {
+    flex-basis: 100%;
+  }
+
+  .store[data-current] {
+    position: relative;
+  }
+
+  .store[data-current] > .storeActions {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-4);
+    align-items: center;
+    min-height: var(--tap);
+  }
+
+  .store[data-current] .storeName {
+    padding-right: 5rem;
+  }
 }
 
 .productSearch {
