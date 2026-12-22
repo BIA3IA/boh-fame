@@ -126,7 +126,28 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
   const record = page.getByRole("listitem").filter({ hasText: "Spaghetti alla carbonara" });
   await expect(record).toHaveCount(1);
   await expect(record.getByRole("button", { name: "Rifarei", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(record).toContainText("tolto dalla dispensa");
+  await expect(record).toContainText("Tolto dalla dispensa");
+
+  // One title for the day, whatever was cooked in it; the rest is behind the «⋯».
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Oggi"]);
+  const more = record.getByRole("button", { name: "Altro, Spaghetti alla carbonara" });
+  await more.click();
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  await more.click();
+  await page.getByRole("menuitem", { name: "Aggiungi una nota" }).click();
+  const note = record.getByLabel("Nota privata");
+  await expect(note).toBeFocused();
+  await note.fill("Più pepe");
+  await record.getByRole("button", { name: "Salva" }).click();
+  await expect(record.getByText("«Più pepe»")).toBeVisible();
+  await expect(more).toBeFocused();
+
+  // «Togli» asks first; the last one leaves the empty page.
+  await more.click();
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("menuitem", { name: "Togli" }).click();
+  await expect(page.getByText("Ancora niente qui")).toBeVisible();
 });
 
 test("a guest finds proposals, cooks and finishes without saving anything", async ({ page }) => {

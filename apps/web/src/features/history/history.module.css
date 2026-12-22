@@ -1,30 +1,92 @@
-/* Wider cards than the catalogue: each carries the verdict, a note and the actions. */
-.grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+/* One box per day under its title; inside, one row per recipe between thin lines. */
+.days {
+  display: grid;
+  gap: var(--space-6);
 }
 
-.meta {
+.day {
+  margin: 0 0 var(--space-3);
+  font-size: 1.25rem;
+}
+
+.records {
   margin: 0;
+  padding: 0 var(--space-4);
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.record {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: start;
+  padding: var(--space-4) 0;
+}
+
+.record + .record {
+  border-top: 1px solid var(--border-soft);
+}
+
+.picture {
+  grid-row: 1 / span 2;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-control);
+  object-fit: cover;
+}
+
+.title {
+  min-width: 0;
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+/* The name lines up with the «⋯» beside it, and is as easy to press. */
+.link {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+a.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.details {
+  display: grid;
+  grid-column: 2 / -1;
+  gap: var(--space-1);
   color: var(--text-muted);
   font-size: 0.9375rem;
+  overflow-wrap: anywhere;
 }
 
-.feedback,
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-/* The verdict and the actions each keep to one row on a phone. */
-.feedback > *,
-.actions > * {
-  padding-inline: var(--space-3);
+.details p {
+  margin: 0;
 }
 
 .note {
-  margin: 0;
+  color: var(--text);
   font-style: italic;
+}
+
+/* The dots end where the verdict under them does. */
+.menu {
+  margin-right: calc(-1 * var(--space-2));
+}
+
+.verdict,
+.noteForm,
+.error {
+  grid-column: 1 / -1;
+  margin-top: var(--space-2);
 }
 
 .noteForm {
@@ -36,4 +98,17 @@
   min-height: 72px;
   padding-top: var(--space-2);
   resize: vertical;
+}
+
+/* With room, the verdict stays under the name instead of crossing the whole box. */
+@media (min-width: 641px) {
+  .verdict,
+  .noteForm,
+  .error {
+    grid-column: 2 / -1;
+  }
+
+  .verdict {
+    max-width: 24rem;
+  }
 }
