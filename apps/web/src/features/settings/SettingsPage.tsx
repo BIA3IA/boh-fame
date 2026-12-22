@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Preferences, Theme } from "@boh/contracts";
 import { useId, useState } from "react";
-import { Link } from "react-router";
-import { Button } from "../../components/ui/Button.tsx";
+import { Button, ButtonAnchor, ButtonLink } from "../../components/ui/Button.tsx";
 import { PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { ErrorState } from "../../components/ui/Status.tsx";
 import { api } from "../../lib/api.ts";
@@ -77,9 +76,9 @@ export function SettingsPage() {
           </h2>
           <p>Gestisci i nomi non riconosciuti, i sinonimi proposti, gli alimenti in attesa e le correzioni sulle ricette pubbliche.</p>
           <div className={f.actions}>
-            <Link to="/operatore/catalogo" className={f.rowTitle}>
+            <ButtonLink variant="secondary" to="/operatore/catalogo">
               Coda del catalogo
-            </Link>
+            </ButtonLink>
           </div>
         </section>
       ) : null}
@@ -104,9 +103,9 @@ export function SettingsPage() {
             </>
           )}
           <div className={f.actions}>
-            <a href="/api/v1/me/export" download="boh-fame-export.json" className={f.rowTitle}>
+            <ButtonAnchor variant="secondary" href="/api/v1/me/export" download="boh-fame-export.json">
               Scarica i tuoi dati (JSON)
-            </a>
+            </ButtonAnchor>
           </div>
           <h3 className={f.sectionTitle}>Cancella tutto</h3>
           <p>

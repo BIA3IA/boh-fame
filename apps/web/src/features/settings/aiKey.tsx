@@ -14,10 +14,10 @@ export const aiKeyWorks = (status: AiKeyStatus | undefined) => status?.available
 /** Where «Vai alle impostazioni» was pressed, so that Settings can offer the way back. */
 export type AiKeyFrom = { aiKeyFrom?: string };
 
-export function AiKeyLink({ label }: { label?: string }) {
+export function AiKeyLink({ label, className = "fill-narrow" }: { label?: string; className?: string }) {
   const { pathname, search } = useLocation();
   return (
-    <ButtonLink to={`/impostazioni#${AI_KEY_HASH}`} state={{ aiKeyFrom: pathname + search } satisfies AiKeyFrom} variant="secondary" aria-label={label}>
+    <ButtonLink to={`/impostazioni#${AI_KEY_HASH}`} state={{ aiKeyFrom: pathname + search } satisfies AiKeyFrom} variant="secondary" className={className} aria-label={label}>
       Vai alle impostazioni
     </ButtonLink>
   );

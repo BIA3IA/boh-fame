@@ -497,15 +497,17 @@
   gap: var(--space-2);
 }
 
+.selectionTitle {
+  font-weight: 650;
+  color: var(--text);
+}
+
+/* No underline at rest: the colour says that it leads to the recipe. */
 a.selectionTitle {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
-}
-
-.selectionTitle {
-  font-weight: 650;
-  color: var(--text);
+  color: var(--link);
 }
 
 .places {
@@ -789,11 +791,22 @@ a.selectionTitle {
 }
 
 .bought {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
   margin: 0 0 var(--space-4);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-m);
   border: 1px solid var(--success);
   background: var(--surface);
+}
+
+.bought p {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* «Il calendario è cambiato» (calendario.md §8.3). */

@@ -2,6 +2,7 @@ import type { BudgetMode } from "@boh/contracts";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { ChevronDown, Clock, Euro, Refrigerator, ShoppingBasket, Store, Users, type LucideIcon } from "lucide-react";
+import { ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Chip, Stepper } from "../../components/ui/Controls.tsx";
 import { Select } from "../../components/ui/Select.tsx";
@@ -265,16 +266,17 @@ export function ContextFilters({ open, onOpenChange }: { open: FilterId | null; 
             })),
           ]}
         >
-          <p className={f.hint}>
-            Con un negozio vedi quanto spendi.{" "}
+          <p className={f.hint}>Con un negozio vedi quanto spendi.</p>
+          <div className="fill-rows">
             {access === "account" ? (
-              <>
-                <Link to="/negozi#vicini">Trova un negozio vicino</Link> · <Link to="/negozi">Gestisci i negozi</Link>
-              </>
-            ) : (
-              <Link to="/negozi">Gestisci i negozi</Link>
-            )}
-          </p>
+              <ButtonLink variant="secondary" to="/negozi#vicini">
+                Trova un negozio vicino
+              </ButtonLink>
+            ) : null}
+            <ButtonLink variant="secondary" to="/negozi">
+              Gestisci i negozi
+            </ButtonLink>
+          </div>
         </Select>
       </Filter>
 

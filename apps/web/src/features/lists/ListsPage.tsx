@@ -22,7 +22,7 @@ function ListsPageContent() {
   return (
     <>
       <PageHeader title="Boh, lista della spesa" lead="Quello che manca, in confezioni vere, raggruppato per reparto." />
-      <ScopePicker scope={scope} houses={houses} onChange={setScope} label="Di chi sono le liste" />
+      <ScopePicker scope={scope} houses={houses} onChange={setScope} label="Di chi sono le liste" mine="Le mie" />
       <ConnectionBanner />
       {!ready || lists.isPending ? (
         <Loading />

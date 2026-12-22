@@ -115,6 +115,8 @@
   order: 1;
   grid-column: 1 / -1;
   display: grid;
+  /* A long store name is cut in its select, it does not widen the page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   padding: var(--space-4);
   border: 1px solid var(--primary);
@@ -454,7 +456,8 @@
   font-size: 0.9375rem;
 }
 
-.cards + .hint {
+.cards + .hint,
+.excluded {
   margin-top: var(--space-4);
 }
 

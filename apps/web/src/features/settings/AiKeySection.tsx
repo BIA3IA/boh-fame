@@ -2,8 +2,7 @@ import type { AiKeyInfo, AiKeyPut, AiKeyStatus } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "react-router";
-import buttons from "../../components/ui/Button.module.css";
-import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { Button, ButtonAnchor, ButtonLink } from "../../components/ui/Button.tsx";
 import { ErrorState } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { aiKeyQuery, queryKeys } from "../../lib/queries.ts";
@@ -89,7 +88,7 @@ function AiKeyPanel() {
       ) : null}
       {remove.isError ? <ErrorState error={remove.error} /> : null}
       {key && !replacing ? (
-        <div className={f.actions}>
+        <div className="fill-rows">
           {from && aiKeyWorks(status.data) ? <ButtonLink to={from}>Torna all&apos;importazione</ButtonLink> : null}
           {available && key.state !== "unreadable" ? (
             <Button
@@ -166,10 +165,10 @@ function KeyForm({ replacing, onSaved, onCancel }: { replacing: boolean; onSaved
       <p id={ids.help} className={f.hint}>
         La crei nella console di Anthropic e la incolli qui. Prima di salvarla controlliamo che funzioni; poi non la mostriamo più a nessuno, nemmeno a te.
       </p>
-      <div className={f.actions}>
-        <a href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" className={`${buttons.button} ${buttons.secondary}`}>
+      <div className="fill-rows">
+        <ButtonAnchor variant="secondary" href={CONSOLE_URL} target="_blank" rel="noopener noreferrer">
           Apri la console di Anthropic
-        </a>
+        </ButtonAnchor>
       </div>
       <label htmlFor={ids.input} className={f.label}>
         {replacing ? "La chiave nuova" : "La tua chiave"}
@@ -197,7 +196,7 @@ function KeyForm({ replacing, onSaved, onCancel }: { replacing: boolean; onSaved
           {error}
         </p>
       ) : null}
-      <div className={f.actions}>
+      <div className="fill-rows">
         <Button type="submit" disabled={save.isPending || !typed} aria-label={save.isPending ? undefined : "Salva la chiave"}>
           {save.isPending ? "La provo…" : "Salva"}
         </Button>
