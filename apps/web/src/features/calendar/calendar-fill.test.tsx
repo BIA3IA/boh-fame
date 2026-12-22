@@ -1,10 +1,10 @@
 import type { CalendarDays, CalendarFillPlace, CalendarFillPreview, CalendarFillResult, RecipeSummary } from "@boh/contracts";
 import { addDays, daysFrom, mondayOf, zonedDate } from "@boh/domain";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
-import { apiError, type Handler, json, renderRoutes, stubApi } from "../../test-utils.tsx";
+import { apiError, deferred, type Handler, json, renderRoutes, stubApi } from "../../test-utils.tsx";
 import { chosenRows, fillDone, fillRow, regenerated } from "./fill.ts";
 
 /** «Riempi i giorni vuoti» (docs/algoritmi/calendario.md §4.3, §13.5). */
@@ -80,6 +80,8 @@ describe("the words and the rows of a filling", () => {
     const row = fillRow(place("2026-12-24", "dinner", carbonara));
     const same = regenerated(row, place("2026-12-24", "dinner", null), false);
     expect(same).toMatchObject({ suggestion: row.suggestion, step: 1, note: "Non c'è altro da proporre qui." });
+    // Longer ones exist: the row says that the next «Rigenera» looks there.
+    expect(regenerated(row, place("2026-12-24", "dinner", null, { longerExist: true }), false)).toMatchObject({ suggestion: row.suggestion, longerExist: true, note: expect.stringContaining("più lunghe") });
     const next = regenerated(same, place("2026-12-24", "dinner", zuppa), false);
     expect(next).toMatchObject({ step: 2, seen: [A, B], note: null });
     const taken = regenerated(next, undefined, false);
@@ -259,5 +261,64 @@ describe("«Riempi i giorni vuoti»", { timeout: 20_000 }, () => {
     expect(within(dialog).getByText("Scegli almeno un pasto.")).toBeInTheDocument();
     await user.click(propose);
     expect(bodies(PREVIEW)).toHaveLength(2);
+  });
+
+  it("drops an answer to days or meals changed meanwhile", async () => {
+    const user = userEvent.setup();
+    const answer = deferred<Response>();
+    render(WEEK, { [`POST ${PREVIEW}`]: () => answer.promise });
+    const dialog = await openDialog(user);
+    await user.click(within(dialog).getByRole("button", { name: "Proponi" }));
+    await user.click(within(dialog).getByRole("checkbox", { name: "Pranzo" }));
+    await act(async () => answer.resolve(json(two)));
+    expect(within(dialog).getByRole("button", { name: "Proponi" })).toBeInTheDocument();
+    expect(within(dialog).queryByText(/^2 proposte/)).not.toBeInTheDocument();
+  });
+
+  it("stays open while it saves, so that a failure is seen", async () => {
+    const user = userEvent.setup();
+    const answer = deferred<Response>();
+    render(WEEK, { [`POST ${PREVIEW}`]: () => json(two), [`POST ${FILL}`]: () => answer.promise });
+    const dialog = await openDialog(user);
+    await user.click(within(dialog).getByRole("button", { name: "Proponi" }));
+    await user.click(await within(dialog).findByRole("button", { name: "Metti nel calendario (2 pasti)" }));
+    await user.keyboard("{Escape}");
+    await user.click(within(dialog).getByRole("button", { name: "Chiudi" }));
+    await act(async () => answer.reject(new TypeError("network")));
+    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("looks among the longer ones when nothing else is quick", async () => {
+    const user = userEvent.setup();
+    const { bodies } = render(WEEK, {
+      [`POST ${PREVIEW}`]: (init) => {
+        const again = JSON.parse(String(init!.body)).regenerate;
+        return json({ places: [again?.anyTime ? place(monday, "dinner", zuppa) : place(monday, "dinner", again ? null : carbonara, { longerExist: !!again })] });
+      },
+    });
+    const dialog = await openDialog(user);
+    await user.click(within(dialog).getByRole("button", { name: "Proponi" }));
+    const again = await within(dialog).findByRole("button", { name: "Rigenera lunedì cena" });
+    await user.click(again);
+    expect(await within(dialog).findByText(/cerca anche tra quelle più lunghe/)).toBeInTheDocument();
+    await user.click(again);
+    expect(await within(dialog).findByText("Zuppa di farro")).toBeInTheDocument();
+    expect(bodies(PREVIEW)[2].regenerate).toMatchObject({ step: 2, anyTime: true });
+  });
+
+  it("from «Giorno» goes to the first day filled, when it is not the one on screen", async () => {
+    const user = userEvent.setup();
+    const filled = addDays(monday, 2);
+    const { router } = render(`/calendario?vista=giorno&data=${monday}`, {
+      [`POST ${PREVIEW}`]: () => json({ places: [place(filled, "dinner", zuppa)] }),
+      [`POST ${FILL}`]: () => json({ created: [{ date: filled, slot: "dinner", mealId: A }], skipped: [] }, 201),
+    });
+    const dialog = await openDialog(user);
+    await user.click(within(dialog).getByRole("button", { name: "Proponi" }));
+    await user.click(await within(dialog).findByRole("button", { name: "Metti nel calendario (1 pasto)" }));
+    expect(await screen.findByText("Fatto: 1 pasto nel calendario.")).toBeInTheDocument();
+    expect(new URLSearchParams(router.state.location.search).get("data")).toBe(filled);
   });
 });

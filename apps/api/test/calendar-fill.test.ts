@@ -230,6 +230,9 @@ describe("the preview", () => {
     const pantry = ((await a.req("GET", "/pantries")).json.items as PantrySummary[])[0] ?? ((await a.req("POST", "/pantries", { name: "Casa" })).json as PantrySummary);
     const lot = await a.req("POST", `/pantries/${pantry.id}/lots`, { ingredientId: spinaciId, quantityState: "known", quantity: { value: "300", unit: "g" }, expiresOn: WEDNESDAY });
     expect(lot.status, JSON.stringify(lot.json)).toBe(201);
+    // Yesterday's, never marked as cooked: it doesn't say the spinach is gone.
+    const past = await create(a, makeRecipe("Vellutata di spinaci", { categories: ["primi"], ingredientsText: "300 g di spinaci" }));
+    expect((await a.req("POST", `/calendars/${cal.id}/meals`, { kind: "recipe", date: addDays(MONDAY, -1), slot: "dinner", recipeId: past.id })).status).toBe(201);
     const places = await preview(a, cal.id, { from: MONDAY, to: SUNDAY, slots: ["lunch", "dinner"] });
     const because = places.filter((p) => p.suggestion?.reason?.text.toLowerCase().includes("spinaci"));
     expect(because).toHaveLength(1);

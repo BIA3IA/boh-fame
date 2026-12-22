@@ -1,6 +1,6 @@
 import type { CalendarFillPreview, CalendarFillPreviewRequest, CalendarFillResult, CalendarSummary, HouseSummary, MealSlot } from "@boh/contracts";
 import { MEAL_SLOTS } from "@boh/contracts";
-import { daysFrom, mondayOf, shoppingRangeProblem } from "@boh/domain";
+import { daysFrom, shoppingRangeProblem } from "@boh/domain";
 import { useMutation } from "@tanstack/react-query";
 import { RefreshCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -33,8 +33,8 @@ interface Props {
   today: string;
   /** The calendar changed: also when only someone else's meals were found there. */
   onChanged: () => void;
-  /** What to say, and a day to go to when nothing of it is in the week on screen. */
-  onDone: (notice: PanelNotice, day: string | null) => void;
+  /** What to say, and the days that got a meal, in order. */
+  onDone: (notice: PanelNotice, days: string[]) => void;
 }
 
 /**
@@ -45,6 +45,8 @@ export function FillDays(props: Props) {
   const [open, setOpen] = useState(false);
   // With proposals on screen a tap outside would throw them away: Escape and the cross remain.
   const [proposing, setProposing] = useState(false);
+  // While it saves nothing closes it: how it went would be lost.
+  const saving = useRef(false);
   const change = (next: boolean) => {
     setOpen(next);
     if (!next) setProposing(false);
@@ -54,10 +56,10 @@ export function FillDays(props: Props) {
       <Button variant="secondary" className={styles.onMeals} aria-haspopup="dialog" onClick={() => change(true)}>
         Riempi i giorni vuoti
       </Button>
-      <ModalOverlay className={styles.overlay} isOpen={open} onOpenChange={change} isDismissable={!proposing}>
+      <ModalOverlay className={styles.overlay} isOpen={open} onOpenChange={(next) => (next || !saving.current) && change(next)} isDismissable={!proposing}>
         <Modal className={`${styles.modal} ${own.modal}`}>
           <Dialog className={styles.dialog}>
-            <Fill {...props} onProposing={setProposing} onClose={() => change(false)} />
+            <Fill {...props} onProposing={setProposing} onSaving={(on) => (saving.current = on)} onClose={() => change(false)} />
           </Dialog>
         </Modal>
       </ModalOverlay>
@@ -67,10 +69,10 @@ export function FillDays(props: Props) {
 
 const placeKey = (p: { date: string; slot: MealSlot }) => `${p.date} ${p.slot}`;
 
-function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, onClose }: Props & { onProposing: (on: boolean) => void; onClose: () => void }) {
-  const start = defaultDays(monday, today);
-  const [from, setFrom] = useState(start.from);
-  const [to, setTo] = useState(start.to);
+function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, onSaving, onClose }: Props & { onProposing: (on: boolean) => void; onSaving: (on: boolean) => void; onClose: () => void }) {
+  const initial = defaultDays(monday, today);
+  const [from, setFrom] = useState(initial.from);
+  const [to, setTo] = useState(initial.to);
   const [slots, setSlots] = useState<ReadonlySet<MealSlot>>(new Set(["lunch", "dinner"]));
   const [rows, setRows] = useState<FillRow[] | null>(null);
   const sent = useRef({ request: "", key: "" });
@@ -82,14 +84,17 @@ function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, 
   const asked = { from, to, slots: MEAL_SLOTS.filter((s) => slots.has(s)) };
   const ask = (body: CalendarFillPreviewRequest) => api<CalendarFillPreview>(`/calendars/${calendar.id}/fill/preview`, { method: "POST", body });
 
-  const propose = useMutation({
-    mutationFn: () => ask(asked),
-    onSuccess: ({ places }) => {
-      if (places.length === 0) return;
-      setRows(places.map(fillRow));
-      onProposing(true);
-    },
-  });
+  const propose = useMutation({ mutationFn: () => ask(asked) });
+  // The callback goes with the call: after `reset` (other days or meals chosen meanwhile) or once
+  // closed, a late answer is dropped.
+  const start = () =>
+    propose.mutate(undefined, {
+      onSuccess: ({ places }) => {
+        if (places.length === 0) return;
+        setRows(places.map(fillRow));
+        onProposing(true);
+      },
+    });
   // The button that was pressed is gone: the focus goes to what came in its place.
   const proposing = rows !== null;
   const before = useRef(proposing);
@@ -138,11 +143,14 @@ function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, 
       if (sent.current.request !== request) sent.current = { request, key: newIdempotencyKey() };
       return api<CalendarFillResult>(`/calendars/${calendar.id}/fill`, { method: "POST", body, idempotencyKey: sent.current.key });
     },
+    onMutate: () => onSaving(true),
+    onSettled: () => onSaving(false),
+    // Perhaps only the answer was lost: the calendar behind shows what is really there.
+    onError: onChanged,
     onSuccess: (result) => {
       onChanged();
       onClose();
-      const here = result.created.length === 0 || result.created.some((m) => mondayOf(m.date) === monday);
-      onDone({ tone: result.created.length > 0 ? "success" : "error", text: fillDone(result, numbered) }, here ? null : result.created[0]!.date);
+      onDone({ tone: result.created.length > 0 ? "success" : "error", text: fillDone(result, numbered) }, result.created.map((m) => m.date));
     },
   });
 
@@ -157,7 +165,7 @@ function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, 
       <Heading slot="title" className={styles.title}>
         <BrandText text="Boh, riempi i giorni vuoti" />
       </Heading>
-      <Button variant="secondary" className={styles.close} aria-label="Chiudi" onClick={onClose}>
+      <Button variant="secondary" className={styles.close} aria-label="Chiudi" aria-disabled={save.isPending || undefined} onClick={() => !save.isPending && onClose()}>
         <Icon as={X} />
       </Button>
     </div>
@@ -171,7 +179,7 @@ function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, 
         className={styles.form}
         onSubmit={(e) => {
           e.preventDefault();
-          if (valid && !propose.isPending) propose.mutate();
+          if (valid && !propose.isPending) start();
         }}
         noValidate
       >
@@ -317,7 +325,7 @@ function Place({ row, numbered, busy, searching, onAgain, onToggle }: { row: Fil
       {row.taken ? null : recipe ? (
         <div className={own.buttons}>
           {row.off ? null : (
-            <Button variant="secondary" aria-label={`Rigenera ${when}`} aria-disabled={busy || undefined} onClick={() => onAgain(row.anyTime)}>
+            <Button variant="secondary" aria-label={`Rigenera ${when}`} aria-disabled={busy || undefined} onClick={() => onAgain(row.anyTime || row.longerExist)}>
               <Icon as={RefreshCw} size={16} />
               {searching ? "Cerco…" : "Rigenera"}
             </Button>

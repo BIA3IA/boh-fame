@@ -685,7 +685,7 @@ la domanda sparisce: il pasto resta com'è, né cucinato né saltato.
 | Voci per posto | 3 (quindi 15 al giorno) | Primo, secondo, contorno |
 | Giorni in cui si scrive | Da 14 giorni fa a 180 giorni avanti | Il passato recente si sistema, quello lontano è memoria |
 | Giorni letti in una richiesta | 42 (sei settimane) | Una vista mese, non di più |
-| «Riempi i giorni vuoti» | 14 giorni; 30 anteprime ogni 10 minuti per persona | Il motore lavora per ogni posto |
+| «Riempi i giorni vuoti» | 14 giorni; 30 anteprime e 30 salvataggi ogni 10 minuti per persona | Il motore lavora per ogni posto |
 | «Fai la spesa» | 14 giorni | Una lista oltre due settimane non è una spesa |
 | Voce libera | 1–80 caratteri | «pizza fuori», non un diario |
 | Nota del pasto | 200 caratteri | |

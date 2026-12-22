@@ -107,6 +107,9 @@ describe("properties (calendario.md §A.8)", () => {
     const two = [cand("a"), cand("b")];
     expect(idsOf(fill(two, { places: [place], step: 2, seen: ["a", "b"] }))).toEqual(["a"]);
     expect(idsOf(fill([cand("a")], { places: [place], step: 1, seen: ["a"] }))).toEqual([null]);
+    // After the first round, not the ones just seen.
+    const six = ["a", "b", "c", "d", "e", "f"];
+    for (let step = 6; step < 30; step++) expect(["a", "b", "c"]).toContain(idsOf(fill(six.map((id) => cand(id)), { places: [place], step, seen: six }))[0]);
   });
 });
 

@@ -6077,7 +6077,7 @@ aggiunge solo le regole della settimana.
   conta le proposte, settimana per settimana.
 - **Una ricetta messa nei due giorni prima o dopo** aspetta in coda, anche a cavallo della domenica.
 - **Un pasto già messo che usa un alimento in scadenza lo consuma**: quell'alimento non spinge altre proposte. Non vale
-  per i pasti cucinati, saltati o di casa (visti dal calendario personale).
+  per i pasti cucinati, saltati, di casa (visti dal calendario personale) o dei giorni passati.
 - **Le opzioni di un pasto da decidere non contano per la varietà**: non si sa ancora quale vincerà.
 - **A pranzo e a cena mai una ricetta che è solo un dolce o solo una colazione**: qui la proposta è tutto il pasto, e un
   tiramisù per cena non lo è. Se restano solo quelle, il posto resta vuoto e lo dice. Le «Proposte per questo posto»
@@ -6091,7 +6091,10 @@ aggiunge solo le regole della settimana.
 - **Nel personale** i posti in cui sei a tavola in casa si saltano sempre, anche al salvataggio.
 - **«Cerca anche tra quelle più lunghe»** toglie il limite di minuti dei giorni feriali a un posto solo. È il modo di
   «allargare il tempo» del §4.3, perché quel limite non ha ancora un campo nelle impostazioni del calendario.
-- Un tocco fuori dal dialogo non chiude l'anteprima; Esc e «Chiudi» sì.
+- Con una proposta già sullo schermo e niente altro di veloce, la riga lo dice, e il «Rigenera» dopo cerca anche tra
+  quelle più lunghe.
+- Un tocco fuori dal dialogo non chiude l'anteprima; Esc e «Chiudi» sì. Mentre salva non si chiude: l'esito si
+  perderebbe.
 - La settimana vuota nomina il pulsante e non lo ripete (il §13.6 ne voleva due nel riquadro).
 
 **Il salvataggio.**

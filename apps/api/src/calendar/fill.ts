@@ -101,8 +101,10 @@ export async function previewFill(db: Database, input: PreviewInput): Promise<Ca
   const versionIds = rows.map((r) => r.versionId);
   // A meal to be decided holds its place, but nobody knows yet which recipe wins: its options
   // don't count for variety (calendario-proposte.md §9.2).
+  // A meal of the past never marked as cooked says nothing of what is still in the pantry.
+  const today = zonedDate(now);
   const placed: FilledMeal[] = around.flatMap((m) =>
-    m.recipeId && m.kind === "recipe" ? [{ day: m.date, slot: m.slot, recipeId: m.recipeId, usesPantry: m.calendarId === calendar.id && !m.cookedAt && !m.skippedAt }] : [],
+    m.recipeId && m.kind === "recipe" ? [{ day: m.date, slot: m.slot, recipeId: m.recipeId, usesPantry: m.calendarId === calendar.id && m.date >= today && !m.cookedAt && !m.skippedAt }] : [],
   );
   for (const k of regenerate?.kept ?? []) if (!taken.has(placeKey(k)) && !(k.date === regenerate!.date && k.slot === regenerate!.slot)) placed.push({ day: k.date, slot: k.slot, recipeId: k.recipeId, proposed: true });
 
@@ -121,7 +123,7 @@ export async function previewFill(db: Database, input: PreviewInput): Promise<Ca
     places: empty.map((p) => ({ day: p.date, slot: p.slot })),
     placed,
     ownerId: calendar.houseId ?? calendar.ownerPrincipalId!,
-    today: zonedDate(now),
+    today,
     tableOn: (day) => tableOn.get(day) ?? [],
     dietaryOn: (day, c) => tables.statusOn(day).get(c.row.versionId) ?? null,
     weekdayMaxMinutes: regenerate?.anyTime ? null : input.weekdayMaxMinutes,

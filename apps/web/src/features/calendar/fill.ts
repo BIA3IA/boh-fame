@@ -27,14 +27,18 @@ export interface FillRow {
 
 export const fillRow = (p: CalendarFillPlace): FillRow => ({ ...p, step: 0, seen: p.suggestion ? [p.suggestion.recipe.id] : [], off: false, anyTime: false, taken: false, note: null });
 
-/** «Rigenera» can be asked 500 times for a place: the oldest ones seen come back first. */
+/** «Rigenera» can be asked 500 times for a place; past that the oldest ones seen are forgotten. */
 const SEEN_MAX = 500;
 
 /** The row after an answer to «Rigenera»: no place means it was filled, no recipe that there is nothing else. */
 export function regenerated(row: FillRow, answer: CalendarFillPlace | undefined, anyTime: boolean): FillRow {
   const step = Math.min(row.step + 1, SEEN_MAX);
   if (!answer) return { ...row, step, taken: true, note: null };
-  if (!answer.suggestion) return { ...row, step, longerExist: row.suggestion ? false : answer.longerExist, note: row.suggestion ? "Non c'è altro da proporre qui." : "Niente nemmeno tra quelle più lunghe." };
+  if (!answer.suggestion) {
+    // With a proposal on screen, the next «Rigenera» looks among the longer ones: the note says so.
+    const nothingElse = answer.longerExist ? "Di veloce non c'è altro. «Rigenera» ora cerca anche tra quelle più lunghe." : "Non c'è altro da proporre qui.";
+    return { ...row, step, longerExist: answer.longerExist, note: row.suggestion ? nothingElse : "Niente nemmeno tra quelle più lunghe." };
+  }
   const id = answer.suggestion.recipe.id;
   return { ...row, step, anyTime, suggestion: answer.suggestion, longerExist: false, seen: [...row.seen.filter((x) => x !== id), id].slice(-SEEN_MAX), note: null };
 }

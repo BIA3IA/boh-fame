@@ -520,9 +520,11 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
         monday={shownMonday}
         today={today}
         onChanged={refresh}
-        onDone={(said, first) => {
-          // What was put may be in another week than the one on screen: there it is seen.
-          if (first && mondayOf(first) !== shownMonday) goTo(mondayOf(first));
+        onDone={(said, filled) => {
+          // What was put may be all in other days than those on screen: there it is seen.
+          const first = filled[0];
+          if (first && daily && !filled.includes(date)) navigateView(first, true);
+          else if (first && !daily && !filled.some((d) => mondayOf(d) === shownMonday)) goTo(mondayOf(first));
           setNotice(said);
           setFocusTarget("week");
         }}

@@ -144,11 +144,14 @@ export function planCalendarFill<T extends CalendarCandidate>(candidates: readon
     const { propose, queued, scored } = score(options.weekdayMaxMinutes);
     const weight = (c: { id: string }) => scored.get(c.id)?.weight ?? 0;
 
-    // «Rigenera» goes on to what this place has not shown yet, then starts again; never the one on screen.
+    // «Rigenera» goes on to what this place has not shown yet, then starts again from the ones not
+    // seen for longer; never the one on screen.
     const last = seen.at(-1);
     const usable = (pool: typeof propose) => pool.filter((c) => c.id !== last && weight(c) > 0);
     const fresh = usable(propose).filter((c) => !seen.includes(c.id));
-    const pool = [fresh, usable(propose), usable(queued)].find((p) => p.length > 0) ?? [];
+    const seenAgain = usable(propose);
+    const recent = new Set(seen.slice(-Math.ceil(seenAgain.length / 2)));
+    const pool = [fresh, seenAgain.filter((c) => !recent.has(c.id)), seenAgain, usable(queued)].find((p) => p.length > 0) ?? [];
 
     const index = mainMealIndex({ day, slot });
     const near = index === null ? [] : placed.filter((m) => Math.abs((mainMealIndex(m) ?? Infinity) - index) <= 1);

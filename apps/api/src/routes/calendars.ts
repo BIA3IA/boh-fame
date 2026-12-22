@@ -594,6 +594,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const today = zonedDate(nowOf(c));
     const result = await inTransaction(db, async (tx) => {
       const calendar = await requireCalendar(tx, session.principalId, id, true);
+      enforceLimit(c, LIMITS.planFillSave);
       return withIdempotency(c, session.principalId, `calendars.fill:${id}`, body, async () => {
         for (const item of body.items) assertWritable(item.date, today);
         return { status: 201 as const, body: await fillCalendar(tx, { calendar, principalId: session.principalId, items: body.items, atMyHouseTables: atMyHouseTables(session.principalId) }) };
