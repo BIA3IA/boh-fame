@@ -213,12 +213,15 @@ describe("the AI is not asked", () => {
     expect(asked).toEqual([]);
   });
 
-  it("for giallozafferano.it and its subdomains, whatever the registry says", async () => {
+  it("for GialloZafferano, all its hosts, whatever the registry says", async () => {
     const { c } = await withKey();
     // A synthetic answer: nothing is fetched from the real site.
     const url = "https://blog.giallozafferano.it/finto/torta/";
     web.set(url, { status: 200, body: page(RECIPE_TEXT) });
     await notAsked(c, url);
+    const english = "https://www.giallozafferano.com/recipes/Finto-cake.html";
+    web.set(english, { status: 200, body: page(RECIPE_TEXT) });
+    await notAsked(c, english);
     const own = "https://ricette.giallozafferano.it/Torta-finta.html";
     web.set(own, { status: 200, body: page(RECIPE_TEXT) });
     await ctx.db.execute(sql`update recipe_sources set permissions = jsonb_set(permissions, '{sendToAIAllowed}', 'true'::jsonb) where key = 'giallozafferano'`);

@@ -873,6 +873,10 @@ describe("/importazioni/:draftId", () => {
     renderAt(`/importazioni/${DRAFT}`, (url, method) => (url.endsWith(`/recipe-drafts/${DRAFT}`) && method === "GET" ? json({ ...draft, readByAI: true }) : undefined));
     const band = (await screen.findByText("Letta dall'AI: controlla dosi e tempi con la pagina originale.")).closest<HTMLElement>('[role="note"]')!;
     expect(within(band).getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", draft.canonicalUrl);
+    // The card below doesn't deny the band.
+    await userEvent.type(screen.getByLabelText(/^Dosi per/), " grande");
+    expect(await screen.findByRole("heading", { name: "Nessun altro dubbio" })).toBeInTheDocument();
+    expect(screen.queryByText("Niente di urgente da controllare")).not.toBeInTheDocument();
   });
 
   it("needs a category to save: proposed when inferred, asked with a tap when not (docs/algoritmi/import.md §6.2)", async () => {
