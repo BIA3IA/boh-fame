@@ -9,7 +9,7 @@ import type { Json, Obj } from "./jsonld.ts";
  * included): `readRecipe` decodes it once, as it does for JSON-LD.
  */
 
-export const MICRODATA_ADAPTER_VERSION = "microdata-1";
+export const MICRODATA_ADAPTER_VERSION = "microdata-2";
 
 export interface El {
   tag: string;

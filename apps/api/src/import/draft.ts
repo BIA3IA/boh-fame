@@ -172,7 +172,9 @@ export function buildDraft(x: ExtractedRecipe, origin: DraftOrigin = JSONLD_ORIG
   // Steps: order and sections kept (AC-05). Recipe sites leave photo numbers in the text
   // (step-markers.ts); captions and the AI never do, so only web pages (JSON-LD or microdata) are cleaned.
   const kept = x.steps.slice(0, RecipeLimits.steps);
-  const texts = origin === JSONLD_ORIGIN || origin === MICRODATA_ORIGIN ? stripStepPhotoMarkers(kept.map((s) => s.text)) : kept.map((s) => s.text);
+  // Cut well past the limit first: a page can be megabytes, and what is cleaned is clipped below.
+  const read = kept.map((s) => s.text.slice(0, RecipeLimits.stepText * 2));
+  const texts = origin === JSONLD_ORIGIN || origin === MICRODATA_ORIGIN ? stripStepPhotoMarkers(read) : read;
   const steps: StepInput[] = kept.map((s, i) => ({
     section: s.section ? clip(s.section, RecipeLimits.section) : null,
     text: clip(texts[i]!, RecipeLimits.stepText),
