@@ -5884,6 +5884,10 @@ proprietaria, 22/12/2026, si può cambiare*:
   fermarle tutte c'è «Ferma quelle in coda».
 - **Una non riuscita sparisce quando la stessa pagina è importata di nuovo**, anche dal resoconto e dai conti. Resta
   solo nel caso di un link corto mai aperto e poi importato con il link lungo: non sappiamo che è la stessa pagina.
+  La pulizia notturna la cancella, altrimenti tornerebbe quando se ne va la bozza che le aveva risposto.
+- **Una pagina letta che è già una ricetta lo dice sulla sua riga**, con «Apri la ricetta», quando il resoconto della
+  sua importazione non è sullo schermo: ogni link incollato ha una risposta. Dopo una ricarica l'indirizzo ne ricorda
+  una sola, l'importazione in `?lotto=`.
 - **«Non la voglio» lascia la riga dov'è**, con «Rimettila». Dopo una ricarica sta nel resoconto della sua
   importazione: per questo l'indirizzo prende `?lotto=` senza dirlo. La data «fino al…» compare solo lì dove
   «Rimettila» si ritrova davvero.

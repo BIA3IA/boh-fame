@@ -207,8 +207,15 @@ uno, o quando di uno solo non resta niente da controllare. Ha i conti («12 link
 - **«Toglila»** toglie dall'elenco per sempre una riga non riuscita: l'elemento diventa `cancelled` con il codice
   `DISMISSED`. Una riga con una bozza («solo titolo») ha «Non la voglio», che si annulla.
 - **Una riga a cui hai appena risposto resta al suo posto** finché non lasci la pagina, e dice com'è andata.
+- **Una pagina letta che è già una ricetta** (tua o del catalogo) non ha niente da controllare. Se la sua
+  importazione è quella sullo schermo, passa nel resoconto; se è un'altra, la riga resta al suo posto, dice «È già
+  tra le tue ricette, uguale» o «Già nel catalogo…» e ha «Apri la ricetta». Senza `?lotto=` l'indirizzo prende la
+  sua importazione, così dopo una ricarica la dice il resoconto. L'indirizzo ne ricorda una sola: se le righe
+  rimaste sono di importazioni diverse, o c'era già un `?lotto=`, le altre dopo una ricarica non ci sono più.
 - **Non compaiono** le non riuscite già tra i segnalibri, né quelle la cui pagina è stata importata di nuovo dopo:
-  parla la riga nuova. Queste ultime spariscono anche dal resoconto e dai suoi conti, e «Riprova» non le tocca. La
+  parla la riga nuova. Queste ultime spariscono anche dal resoconto e dai suoi conti, e «Riprova» non le tocca. Se
+  in un'importazione non resta altro, la pagina dice «Questi link li hai importati di nuovo». La pulizia notturna le
+  cancella prima delle bozze: l'indirizzo canonico sta nella bozza, e senza quella la riga vecchia tornerebbe. La
   pagina è la stessa se è uguale il link incollato o l'indirizzo canonico. Un link corto che non si era mai aperto
   non ha un indirizzo canonico: se poi importi lo stesso video con il link lungo, la riga vecchia resta, e si
   toglie con «Toglila».
@@ -219,9 +226,12 @@ uno, o quando di uno solo non resta niente da controllare. Ha i conti («12 link
   chiede altre 20; oltre 100 la pagina dice quante ne restano, e compaiono quando rispondi a quelle che vedi.
   `POST /recipe-imports/items/:itemId/stop` e `/dismiss` rispondono con l'importazione aggiornata; ripeterle non
   cambia niente. La pagina richiede l'elenco ogni 2 secondi solo finché c'è qualcosa da leggere. Con 20 bozze e
-  il catalogo di prova (461 alimenti) la risposta arriva in circa 25 ms.
+  il catalogo di prova (461 alimenti) la risposta arriva in circa 25 ms, anche con 3000 link in 30 giorni, metà
+  non riusciti: gli indirizzi importati di nuovo si calcolano una volta sola per tutte le righe.
 - **Le righe ripetute** si mostrano: chi incolla 15 righe e vede 13 risultati pensa di aver perso
   qualcosa.
+- **«Ferma» su un TikTok mentre l'AI lo sta leggendo**: la risposta arriva lo stesso, si paga con la chiave di chi
+  importa, e si butta. Limite noto.
 - **Il video di TikTok non passa dal lotto**: si aggiunge nella revisione della bozza (7.2).
 - **Nessun «Salva tutte».** Ogni bozza si controlla e si salva una per una, con «Prossima da
   controllare» in fondo alla revisione. Le ricette importate sono pubbliche, e una ricetta
@@ -251,7 +261,9 @@ di non inserirla, senza lasciarla in sospeso.
 - **Se intanto la stessa pagina è stata salvata** da un'altra importazione, «Rimettila» lo dice: se la
   ricetta è tua la bozza la aggiorna («aggiorna una ricetta che hai già»), se è di altri la riga
   diventa «Già nel catalogo» con «Apri la ricetta». Una «Solo titolo» diventa «già tua» o «già nel
-  catalogo».
+  catalogo». La riga resta dov'era, con il focus.
+- **Se intanto la stessa pagina è stata importata di nuovo** e la riga era non riuscita, «Rimettila» non la riporta:
+  la pagina dice «L'hai importata di nuovo dopo, e vale quella».
 - **L'API**: `POST /recipe-drafts/:id/discard` (`expectedVersion`, `recipe` facoltativa) e
   `/restore`; `POST /recipe-imports/:batchId/discard` e `/restore` con l'elenco delle bozze viste e
   la loro versione. Ripetere la stessa richiesta dà la stessa risposta; con altre modifiche, o una

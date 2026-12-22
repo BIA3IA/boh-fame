@@ -1,6 +1,6 @@
 import type { ImportItem, RecipeDraft } from "@boh/contracts";
 import { zonedDate } from "@boh/domain";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { api } from "../../lib/api.ts";
@@ -19,6 +19,18 @@ export interface DiscardedState {
 }
 
 export const restoreDraft = (id: string, expectedVersion: number) => api<RecipeDraft>(`/recipe-drafts/${id}/restore`, { method: "POST", body: { expectedVersion } });
+
+/**
+ * «Rimettila» on a row, and what the row is now: to check again, or `duplicate` if its page was saved
+ * meanwhile. null: its import no longer has it, because the page was imported again later.
+ */
+export async function restoreRow(qc: QueryClient, item: Pick<ImportItem, "id" | "draftId" | "draftVersion">, batchId: string): Promise<ImportItem | null | undefined> {
+  await restoreDraft(item.draftId!, item.draftVersion!);
+  await qc.invalidateQueries({ queryKey: queryKeys.imports });
+  // Asked again only if it is not on screen: there it has just been. Unknown is not an error: it is back.
+  const b = await qc.fetchQuery({ ...importBatchQuery(batchId), staleTime: Infinity }).catch(() => undefined);
+  return b && (b.items.find((i) => i.id === item.id) ?? null);
+}
 
 /** «28 dicembre», the last day «Rimettila» is sure to work; null when it is past and the draft is still there. */
 export function restorableDay(until: string | null): string | null {

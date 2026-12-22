@@ -1,6 +1,6 @@
-import type { ImportBatch, ImportItem, ImportToCheck } from "@boh/contracts";
+import type { ImportBatch, ImportItem } from "@boh/contracts";
 import { ImportLimits } from "@boh/contracts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { ButtonLink } from "../../components/ui/Button.tsx";
@@ -17,10 +17,10 @@ import { type DiscardedState, DiscardNotice } from "./Discard.tsx";
 import { totalTimeLabel, yieldLabel } from "./format.ts";
 import { ImportForm, ImportSources } from "./ImportForm.tsx";
 import styles from "./import.module.css";
-import { ImportReport, settledRows } from "./ImportReport.tsx";
+import { ImportReport, settledRows, settledText } from "./ImportReport.tsx";
 import { type Outcome, outcomeOf, rowTitle } from "./importReport.ts";
 import { keepPastedLinks, readPastedLinks } from "./pastedLinks.ts";
-import { type Answered, groupHeading, type PlacedRow, ToCheck, withAnswered } from "./ToCheck.tsx";
+import { type Answered, groupHeading, isPending, placed, type PlacedRow, ToCheck, withAnswered } from "./ToCheck.tsx";
 
 /** The account's last imported recipes: photo, name, time and servings; the rest is on their page. */
 function RecentImports() {
@@ -74,7 +74,7 @@ const READ: Partial<Record<Outcome, string>> = {
   failed: "Non riuscita",
 };
 
-const isPending = (i: ImportItem) => i.status === "queued" || i.status === "running";
+const isGone = (error: unknown) => error instanceof ApiError && (error.status === 404 || error.status === 401);
 
 function ImportPageContent() {
   const [params, setParams] = useSearchParams();
@@ -92,11 +92,19 @@ function ImportPageContent() {
   const list = useQuery(importsToCheckQuery(limit));
   const batch = useQuery({ ...importBatchQuery(batchId ?? ""), enabled: !!batchId });
   const [answered, setAnswered] = useState<Answered>(new Map());
-  // Put in the address only so that «Rimettila» is still there after a reload: its report would
-  // repeat what the row above already says.
+  // Put in the address only so that an answered row is still there after a reload: until then its
+  // rows say in the list how they end, and its report would only repeat them.
   const [quiet, setQuiet] = useState<string | null>(null);
-  const [said, setSaid] = useState("");
+  const [said, setSaid] = useState({ text: "", times: 0 });
+  const say = (text: string) => setSaid((prev) => ({ text, times: prev.times + 1 }));
   const [started, setStarted] = useState<string | null>(null);
+
+  /** With no import in the address, this one: its report has the answered row after a reload. */
+  const remember = (id: string) => {
+    if (batchId) return;
+    setQuiet(id);
+    setParams({ lotto: id }, { replace: true, preventScrollReset: true, state });
+  };
 
   const reportHeading = useRef<HTMLHeadingElement>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -110,15 +118,50 @@ function ImportPageContent() {
   const field = () => top.current?.querySelector("textarea");
   const listHeading = () => groupHeading("ready") ?? groupHeading("pending") ?? groupHeading("failed");
 
+  // A page that was being read and is not in the list any more keeps its row until its import says
+  // how it ended: it may be a recipe somebody already saved, and no other row would tell.
+  const [seen, setSeen] = useState(list.data);
+  if (list.data && list.data !== seen) {
+    setSeen(list.data);
+    const listed = new Set(list.data.items.map((i) => i.id));
+    const next = new Map([...answered].filter(([id, row]) => !(row.leftAt && listed.has(id))));
+    for (const was of seen?.items ?? []) {
+      if (isPending(was) && !listed.has(was.id) && !next.has(was.id)) next.set(was.id, { ...placed(was), reading: true, leftAt: list.dataUpdatedAt });
+    }
+    setAnswered(next);
+  }
+  const leaving = [...answered.values()].filter((row) => row.leftAt);
+  const leavingFrom = [...new Set(leaving.map((row) => row.batchId))];
+  const asked = useQueries({ queries: leavingFrom.map((id) => ({ ...importBatchQuery(id), staleTime: 0, refetchInterval: 2_000 })) });
+  /** How a row that left the list ended. null: nothing to tell, a later import has it. undefined: not known yet. */
+  const endOf = (row: PlacedRow): ImportItem | null | undefined => {
+    const { data, error } = asked[leavingFrom.indexOf(row.batchId)]!;
+    if (isGone(error)) return null;
+    if (!data) return undefined;
+    const item = data.items.find((i) => i.id === row.id);
+    return item && isPending(item) ? undefined : (item ?? null);
+  };
+  /** Still in the queue: only out of the rows asked for, and counted by the server. */
+  const stillQueued = (row: PlacedRow) => {
+    const { data, dataUpdatedAt } = asked[leavingFrom.indexOf(row.batchId)]!;
+    return dataUpdatedAt > row.leftAt! && !!data?.items.some((i) => i.id === row.id && isPending(i));
+  };
+
   const rows = withAnswered(list.data?.items ?? [], answered);
   const totalOf = (group: "ready" | "pending" | "failed") => ({
     all: list.data?.[group] ?? 0,
     listed: (list.data?.items ?? []).filter((i) => (isPending(i) ? "pending" : i.status) === group).length,
   });
-  const totals = { ready: totalOf("ready"), pending: totalOf("pending"), failed: totalOf("failed") };
+  const queue = totalOf("pending");
+  const totals = {
+    ready: totalOf("ready"),
+    pending: { all: queue.all + leaving.filter((row) => !stillQueued(row)).length, listed: queue.listed + leaving.length },
+    failed: totalOf("failed"),
+  };
   // TikTok rows stopped by the AI key: Settings first, then «Riprova».
   const keyRows = rows.filter((i) => i.status === "failed" && needsAiKey(i.errorCode)).length;
-  const keyWorks = aiKeyWorks(useQuery({ ...aiKeyQuery, enabled: keyRows > 0 }).data);
+  const key = useQuery({ ...aiKeyQuery, enabled: keyRows > 0 });
+  const keyWorks = keyRows > 0 && key.isPending ? undefined : aiKeyWorks(key.data);
   useEffect(() => {
     // The worker may have just found out that the key is refused: what this browser knew is old.
     if (keyRows > 0) void qc.invalidateQueries({ queryKey: queryKeys.aiKey });
@@ -130,30 +173,36 @@ function ImportPageContent() {
   const report = b && b.id !== quiet && (b.items.length > 1 || settled.length > 0) ? b : null;
 
   // Pages that were being read and no longer are: said aloud, since their row changes by itself.
-  const reading = useRef(new Map<string, ImportToCheck>());
+  const before = useRef(list.data);
   useEffect(() => {
-    if (!list.data) return;
-    const now = new Map<string, ImportItem>([...(b?.items ?? []), ...list.data.items].map((i) => [i.id, i]));
-    const still = (was: ImportToCheck) => now.has(was.id) && isPending(now.get(was.id)!);
-    const before = [...reading.current.values()].filter((was) => !answered.has(was.id));
-    const ended = before.filter((was) => !still(was));
-    // The import on screen is asked on its own: it may say a moment later what the list already knows.
-    reading.current = new Map([...before.filter(still), ...list.data.items.filter(isPending)].map((i) => [i.id, i]));
-    if (!ended.length) return;
-    if (!reading.current.size) {
-      void qc.invalidateQueries({ queryKey: queryKeys.aiKey });
-      if (batchId) void qc.invalidateQueries({ queryKey: queryKeys.importBatch(batchId) });
+    const was = before.current;
+    before.current = list.data;
+    const wasPending = new Set(was === list.data ? [] : was?.items.filter(isPending).map((i) => i.id));
+    const read = (list.data?.items ?? []).filter((i) => wasPending.has(i.id) && !isPending(i)).map((i) => ({ item: i as ImportItem | null, batchId: i.batchId }));
+    const left = leaving.flatMap((row) => {
+      const item = endOf(row);
+      return item === undefined ? [] : [{ row, item, batchId: row.batchId }];
+    });
+    if (!read.length && !left.length) return;
+    // An import on screen shows its own; the others have no other place where to say it.
+    const told = (id: string) => id === b?.id && id !== quiet;
+    if (left.length) {
+      const stay = left.flatMap(({ row, item }) => (item && settledText(item) !== null && !told(row.batchId) ? [{ ...row, ...item, leftAt: undefined }] : []));
+      setAnswered((prev) => {
+        const next = new Map(prev);
+        for (const { row } of left) next.delete(row.id);
+        for (const row of stay) next.set(row.id, row);
+        return next;
+      });
+      if (stay[0]) remember(stay[0].batchId);
     }
-    // Neither here nor in the import on screen: saved by somebody else meanwhile. Its own import says so.
-    const gone = ended.find((was) => !now.has(was.id));
-    if (gone && !batchId) setParams({ lotto: gone.batchId }, { replace: true, preventScrollReset: true, state });
-    const news = ended.flatMap((was) => {
-      const item = now.get(was.id);
+    if (!list.data?.pending) void qc.invalidateQueries({ queryKey: queryKeys.aiKey });
+    const news = [...read, ...left].flatMap(({ item, batchId: from }) => {
       const what = item && READ[outcomeOf(item)];
       // An import of many links has its own line, read aloud as it changes.
-      return what && !(report && report.items.length > 1 && was.batchId === report.id) ? [`${what}: ${rowTitle(item)}.`] : [];
+      return what && !(told(from) && b!.items.length > 1) ? [`${what}: ${rowTitle(item)}.`] : [];
     });
-    if (news.length) setSaid(news.join(" "));
+    if (news.length) say(news.join(" "));
   });
 
   const onStarted = async (next: ImportBatch) => {
@@ -180,13 +229,14 @@ function ImportPageContent() {
       else next.delete(id);
       return next;
     });
-    if (row && outcomeOf(row) === "discarded" && !batchId) {
-      setQuiet(row.batchId);
-      setParams({ lotto: row.batchId }, { replace: true, preventScrollReset: true, state });
-    }
+    if (row && outcomeOf(row) === "discarded") remember(row.batchId);
   };
 
-  const notFound = batch.error instanceof ApiError && (batch.error.status === 404 || batch.error.status === 401);
+  const onReplaced = (title: string) => {
+    say(`L'hai importata di nuovo dopo, e vale quella: ${title}.`);
+    goTo(false, listHeading, field);
+  };
+
   return (
     <>
       <PageHeader title="Boh, importa ricette" lead="Incolla il link: noi leggiamo la ricetta, tu la controlli e la salvi." />
@@ -215,7 +265,9 @@ function ImportPageContent() {
       </div>
 
       <p className="visually-hidden" role="status">
-        {said}
+        {said.text}
+        {/* The same words twice in a row are read again only if the text changes. */}
+        {said.times % 2 ? "\u00a0" : null}
       </p>
       {report ? (
         <ImportReport
@@ -225,13 +277,14 @@ function ImportPageContent() {
           keyWorks={keyWorks}
           headingRef={reportHeading}
           onRestored={(title) => {
-            setSaid(`Rimessa tra quelle da controllare: ${title}.`);
+            say(`Rimessa tra quelle da controllare: ${title}.`);
             goTo(false, listHeading);
           }}
+          onReplaced={onReplaced}
         />
       ) : batch.isError ? (
         <div className={styles.section}>
-          {notFound ? (
+          {isGone(batch.error) ? (
             <>
               <p className={f.rowTitle}>Importazione non trovata</p>
               <p className={f.hint}>Forse è di un altro account, oppure il link è sbagliato.</p>
@@ -239,6 +292,11 @@ function ImportPageContent() {
           ) : (
             <ErrorState error={batch.error} onRetry={() => void batch.refetch()} />
           )}
+        </div>
+      ) : b && !b.items.length ? (
+        <div className={styles.section}>
+          <p className={f.rowTitle}>Questi link li hai importati di nuovo</p>
+          <p className={f.hint}>Com'è andata lo dice l'importazione più recente.</p>
         </div>
       ) : null}
 
@@ -254,9 +312,10 @@ function ImportPageContent() {
           keyWorks={keyWorks}
           batchId={batchId}
           onAnswered={onAnswered}
-          onRetried={(title) => setSaid(`Di nuovo in coda: ${title}.`)}
+          onRetried={(title) => say(`Di nuovo in coda: ${title}.`)}
+          onReplaced={onReplaced}
           onDismissed={(title) => {
-            setSaid(`Tolta: ${title}.`);
+            say(`Tolta: ${title}.`);
             goTo(false, () => groupHeading("failed"), listHeading, field);
           }}
         />

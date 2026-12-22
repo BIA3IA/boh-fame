@@ -1,4 +1,4 @@
-import type { ImportBatch, ImportItem, RecipeDraft } from "@boh/contracts";
+import type { ImportBatch, ImportItem } from "@boh/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, type RefObject, useRef, useState } from "react";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
@@ -8,10 +8,10 @@ import { queryKeys } from "../../lib/queries.ts";
 import f from "../forms.module.css";
 import { needsAiKey } from "../settings/aiKey.tsx";
 import { BookmarkActions } from "./Bookmarks.tsx";
-import { Outcome as OutcomeNotice, restorableDay } from "./Discard.tsx";
+import { Outcome as OutcomeNotice, restorableDay, restoreRow } from "./Discard.tsx";
 import styles from "./import.module.css";
-import { type Outcome, outcomeOf, reportCounts, rowTitle } from "./importReport.ts";
-import { refreshImport, RowSource } from "./ToCheck.tsx";
+import { ALREADY, type Outcome, outcomeOf, reportCounts, rowTitle } from "./importReport.ts";
+import { focusRow, type KeyWorks, refreshImport, RowSource } from "./ToCheck.tsx";
 
 /**
  * How one import is going (docs/algoritmi/import.md §4.2): the line that counts them all, and the
@@ -21,14 +21,13 @@ import { refreshImport, RowSource } from "./ToCheck.tsx";
 const dateLabel = (iso: string) => new Date(iso).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** What became of a link that has nothing left to check; null for one that is in «Da controllare», or put away. */
-function settledText(item: ImportItem): string | null {
-  switch (outcomeOf(item)) {
+export function settledText(item: ImportItem): string | null {
+  const outcome = outcomeOf(item);
+  switch (outcome) {
     case "imported":
-      return "Salvata";
     case "yours":
-      return "È già tra le tue ricette, uguale";
     case "inCatalog":
-      return "Già nel catalogo · qualcuno l'ha importata prima di te";
+      return ALREADY[outcome];
     case "repeated":
       return "Ripetuta · questo link c'è già più su";
     case "cancelled":
@@ -48,21 +47,30 @@ function settledText(item: ImportItem): string | null {
 /** The links of an import that only the report shows. `elsewhere`: the ones already told on this page. */
 export const settledRows = (b: ImportBatch, elsewhere: (item: ImportItem) => boolean) => b.items.filter((i) => settledText(i) !== null && !elsewhere(i));
 
-function SettledRow({ item, onRestored }: { item: ImportItem; onRestored: (title: string) => void }) {
+interface Restoring {
+  /** «Rimettila»: the row is among the ones to check again. */
+  onRestored: (title: string) => void;
+  /** The same, on a page imported again later: the newer row counts. */
+  onReplaced: (title: string) => void;
+}
+
+function SettledRow({ item, batchId, onRestored, onReplaced }: { item: ImportItem; batchId: string } & Restoring) {
   const qc = useQueryClient();
   const title = rowTitle(item);
   const outcome = outcomeOf(item);
   const restore = useMutation({
-    mutationFn: () => api<RecipeDraft>(`/recipe-drafts/${item.draftId}/restore`, { method: "POST", body: { expectedVersion: item.draftVersion } }),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: queryKeys.imports });
-      onRestored(title);
+    mutationFn: () => restoreRow(qc, item, batchId),
+    onSuccess: (now) => {
+      if (now === null) onReplaced(title);
+      // Saved meanwhile, by you or by someone else: the row stays here and says so, with the way to it.
+      else if (now?.status === "duplicate") requestAnimationFrame(() => focusRow(item.id));
+      else onRestored(title);
     },
     onError: () => void qc.invalidateQueries({ queryKey: queryKeys.imports }),
   });
   return (
     <li className={styles.settled} data-outcome={outcome}>
-      <div className={styles.rowBody}>
+      <div data-row={item.id} tabIndex={-1} className={styles.rowBody}>
         <p className={styles.settledTitle}>{title}</p>
         <RowSource item={item} title={title} />
         <p className={styles.rowState}>{settledText(item)}</p>
@@ -94,14 +102,13 @@ export function ImportReport({
   rows,
   keyWorks,
   headingRef,
-  onRestored,
+  ...restoring
 }: {
   batch: ImportBatch;
   rows: ImportItem[];
-  keyWorks: boolean;
+  keyWorks: KeyWorks;
   headingRef: RefObject<HTMLHeadingElement | null>;
-  onRestored: (title: string) => void;
-}) {
+} & Restoring) {
   const qc = useQueryClient();
   const act = useMutation({
     mutationFn: (what: "retry" | "cancel") => api<ImportBatch>(`/recipe-imports/${b.id}/${what}`, { method: "POST", body: {} }),
@@ -139,6 +146,8 @@ export function ImportReport({
   const undoable = ofTogether("discarded");
   const report = reportCounts(b.items);
   const several = b.items.length > 1;
+  // «Ferma» on the only link stops the import too, whatever the server calls it.
+  const stopped = b.status === "cancelled" || b.items.every((i) => outcomeOf(i) === "cancelled");
 
   return (
     <section className={styles.section} aria-labelledby="batch-title">
@@ -149,8 +158,8 @@ export function ImportReport({
           </h2>
           <p className={f.hint}>Iniziata il {dateLabel(b.createdAt)}</p>
         </div>
-        <Badge tone={b.status === "running" ? "warning" : b.status === "done" ? "success" : "muted"}>
-          {b.status === "running" ? "In corso" : b.status === "done" ? "Finita" : "Fermata"}
+        <Badge tone={b.status === "running" ? "warning" : stopped ? "muted" : "success"}>
+          {b.status === "running" ? "In corso" : stopped ? "Fermata" : "Finita"}
         </Badge>
       </div>
       {several && pending > 0 ? (
@@ -203,7 +212,7 @@ export function ImportReport({
       {rows.length ? (
         <ul className={styles.rows}>
           {rows.map((item) => (
-            <SettledRow key={item.id} item={item} onRestored={onRestored} />
+            <SettledRow key={item.id} item={item} batchId={b.id} {...restoring} />
           ))}
         </ul>
       ) : null}

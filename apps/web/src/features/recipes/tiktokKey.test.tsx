@@ -178,6 +178,16 @@ describe("«Importa» without an AI key", () => {
     expect(screen.queryByRole("link", { name: /^Aggiungi la chiave/ })).toBeNull();
   });
 
+  it("a row does not ask for a key while it is not known whether there is one", async () => {
+    let answer = (_: Response) => {};
+    open("/importa", { "GET /me/ai-key": () => new Promise<Response>((resolve) => (answer = resolve)) });
+    const failures = await screen.findByRole("region", { name: /^Non riuscite/ }, slow);
+    expect(within(failures).getByRole("button", { name: /^Toglila/ })).toBeInTheDocument();
+    expect(within(failures).queryByRole("link", { name: /^Aggiungi la chiave/ })).toBeNull();
+    answer(json(none));
+    expect(await within(failures).findByRole("link", { name: /^Aggiungi la chiave/ })).toBeInTheDocument();
+  });
+
   it("«Aggiungi il video» gives way to the reason and the button to Settings", async () => {
     const draft: RecipeDraft = {
       id: DRAFT,

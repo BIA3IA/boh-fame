@@ -12,26 +12,31 @@ import { DOT, keepDots } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { AiKeyLink, needsAiKey } from "../settings/aiKey.tsx";
 import { BookmarkActions } from "./Bookmarks.tsx";
-import { DISCARD_LABEL, restorableDay } from "./Discard.tsx";
+import { DISCARD_LABEL, restorableDay, restoreRow } from "./Discard.tsx";
 import styles from "./import.module.css";
-import { draftState, outcomeOf, rowSource, rowTitle, withoutWaysOut } from "./importReport.ts";
+import { ALREADY, draftState, outcomeOf, rowSource, rowTitle, withoutWaysOut } from "./importReport.ts";
 
 /**
  * «Da controllare», «In lettura», «Non riuscite» (docs/algoritmi/import.md §4.2): what waits, from
- * every import, by what the person can do about it. A row just answered stays where it is for this
- * visit, saying what happened («Rimettila» is there).
+ * every import, by what the person can do about it. A row just answered, by the person or by its
+ * page (already a recipe), stays where it is for this visit, saying what happened.
  */
 
 const GROUPS = ["ready", "pending", "failed"] as const;
 export type Group = (typeof GROUPS)[number];
 
 /** A row and its place, kept once answered: a discarded draft stays among the ones to check. */
-export type PlacedRow = ImportToCheck & { group: Group; reading: boolean };
+export type PlacedRow = ImportToCheck & {
+  group: Group;
+  reading: boolean;
+  /** It was being read when the list stopped having it, at this time: how it ended is still to know. */
+  leftAt?: number;
+};
 
-const isPending = (row: Pick<ImportItem, "status">) => row.status === "queued" || row.status === "running";
-const placed = (row: ImportToCheck): PlacedRow => ({ ...row, group: isPending(row) ? "pending" : row.status === "failed" ? "failed" : "ready", reading: row.status === "running" });
+export const isPending = (row: Pick<ImportItem, "status">) => row.status === "queued" || row.status === "running";
+export const placed = (row: ImportToCheck): PlacedRow => ({ ...row, group: isPending(row) ? "pending" : row.status === "failed" ? "failed" : "ready", reading: row.status === "running" });
 
-/** Rows answered during this visit: the server no longer lists them. By item id. */
+/** Rows the server no longer lists, answered during this visit or about to say how they ended. By item id. */
 export type Answered = ReadonlyMap<string, PlacedRow>;
 
 /** The server's rows and the ones just answered, in the server's order (api, `placesToCheck`); the newer of the two wins. */
@@ -53,7 +58,7 @@ export function withAnswered(rows: ImportToCheck[], answered: Answered): PlacedR
 export const groupHeading = (group: Group) => document.getElementById(`to-check-${group}`);
 
 /** The focus on a row; on the fold that hides it, if it is closed. False when the row is not here. */
-function focusRow(id: string): boolean {
+export function focusRow(id: string): boolean {
   const row = document.querySelector<HTMLElement>(`[data-row="${id}"]`);
   const to = row?.closest("details:not([open])")?.querySelector("summary") ?? row;
   to?.focus({ preventScroll: true });
@@ -94,16 +99,24 @@ type Tone = "muted" | "warning" | "danger";
 /** «GialloZafferano ne legge 3 al minuto»: why a page waits. */
 const pace = (row: ImportToCheck) => (row.sourceName && row.sourceRatePerMinute ? `${row.sourceName} ne legge ${row.sourceRatePerMinute} al minuto` : null);
 
+/** Whether TikTok can be read with the account's AI key; undefined while it is not known yet. */
+export type KeyWorks = boolean | undefined;
+
 /** The buttons of a page we could not read: they are the ways out its message ends with. */
 const offersBookmark = (row: ImportToCheck) => ["titleOnly", "notImportable"].includes(outcomeOf(row));
-const needsKey = (row: ImportToCheck, keyWorks: boolean) => needsAiKey(row.errorCode) && !keyWorks;
-const offersWriting = (row: ImportToCheck, keyWorks: boolean) => offersBookmark(row) || (outcomeOf(row) === "failed" && !row.retryable && !needsKey(row, keyWorks));
+const needsKey = (row: ImportToCheck, keyWorks: KeyWorks) => needsAiKey(row.errorCode) && !keyWorks;
+const offersWriting = (row: ImportToCheck, keyWorks: KeyWorks) => offersBookmark(row) || (outcomeOf(row) === "failed" && !row.retryable && !needsKey(row, keyWorks));
 
 /** The line under the source: what is missing, how it is going, or why it did not work. */
 function stateOf(row: ImportToCheck, { undoDay, keyWorks, paceTold }: RowContext): { text: string; tone: Tone } {
   if (row.bookmarkId) return { text: "Tra i segnalibri: la trovi in «Da completare», tra le tue ricette", tone: "muted" };
   const why = row.message && offersWriting(row, keyWorks) ? withoutWaysOut(row.message) : row.message;
-  switch (outcomeOf(row)) {
+  const outcome = outcomeOf(row);
+  switch (outcome) {
+    case "imported":
+    case "yours":
+    case "inCatalog":
+      return { text: ALREADY[outcome], tone: "muted" };
     case "running":
       return { text: row.message ?? "Ci vuole circa un minuto", tone: "muted" };
     case "queued": {
@@ -133,7 +146,7 @@ function stateOf(row: ImportToCheck, { undoDay, keyWorks, paceTold }: RowContext
 }
 
 interface RowContext {
-  keyWorks: boolean;
+  keyWorks: KeyWorks;
   /** A discarded row says until when it can come back: only where it is still here after a reload. */
   undoDay: boolean;
   /** The fold of the queue says how fast each site is read: its rows do not repeat it. */
@@ -147,9 +160,11 @@ export interface RowEvents {
   onRetried: (title: string) => void;
   /** «Toglila» was pressed: the row is gone, and the focus with it. */
   onDismissed: (title: string) => void;
+  /** «Rimettila» on a page imported again later: the row does not come back, the newer one counts. */
+  onReplaced: (title: string) => void;
 }
 
-function Row({ row, context, onAnswered, onRetried, onDismissed }: { row: PlacedRow; context: RowContext } & RowEvents) {
+function Row({ row, context, onAnswered, onRetried, onDismissed, onReplaced }: { row: PlacedRow; context: RowContext } & RowEvents) {
   const qc = useQueryClient();
   const outcome = outcomeOf(row);
   const title = rowTitle(row);
@@ -169,11 +184,12 @@ function Row({ row, context, onAnswered, onRetried, onDismissed }: { row: Placed
     onError: refresh,
   });
   const restore = useMutation({
-    mutationFn: () => api<RecipeDraft>(`/recipe-drafts/${row.draftId}/restore`, { method: "POST", body: { expectedVersion: row.draftVersion } }),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: queryKeys.imports });
-      onAnswered(row.id, null);
-      settle();
+    mutationFn: () => restoreRow(qc, row, row.batchId),
+    onSuccess: (now) => {
+      // Saved meanwhile, by you or by someone else: the row says so, with the way to the recipe.
+      onAnswered(row.id, now?.status === "duplicate" ? { ...row, ...now } : null);
+      if (now === null) onReplaced(title);
+      else settle();
     },
     onError: refresh,
   });
@@ -230,12 +246,20 @@ function Row({ row, context, onAnswered, onRetried, onDismissed }: { row: Placed
             {restore.isPending ? "La rimetto…" : "Rimettila"}
           </Button>
         );
+      case "imported":
+      case "yours":
+      case "inCatalog":
+        return row.recipeId ? (
+          <ButtonLink to={`/ricette/${row.recipeId}`} variant="secondary" aria-label={`Apri la ricetta: ${title}`}>
+            Apri la ricetta
+          </ButtonLink>
+        ) : null;
       case "notLink":
         return away;
       case "failed":
         return (
           <>
-            {needsKey(row, context.keyWorks) ? (
+            {needsAiKey(row.errorCode) && context.keyWorks === undefined ? null : needsKey(row, context.keyWorks) ? (
               <AiKeyLink label={`Aggiungi la chiave AI per: ${title}`} className="">
                 Aggiungi la chiave
               </AiKeyLink>
@@ -335,7 +359,7 @@ export function ToCheck({
   /** The rows the server has in each group, and how many of them it sent. */
   totals: Record<Group, { all: number; listed: number }>;
   more: More;
-  keyWorks: boolean;
+  keyWorks: KeyWorks;
   /** The import in the address: only its discarded rows are still here after a reload. */
   batchId: string | null;
 } & RowEvents) {
@@ -419,7 +443,7 @@ export function ToCheck({
             ),
           )
         : null}
-      {plain("failed", (row) => !row.bookmarkId)}
+      {plain("failed", (row) => row.status === "failed" && !row.bookmarkId)}
     </div>
   );
 }

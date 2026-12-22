@@ -40,6 +40,13 @@ export function outcomeOf(item: Pick<ImportItem, "status" | "errorCode" | "sourc
   }
 }
 
+/** Links whose page is already a recipe: the same words in the list and in the report. */
+export const ALREADY = {
+  imported: "Salvata",
+  yours: "È già tra le tue ricette, uguale",
+  inCatalog: "Già nel catalogo · qualcuno l'ha importata prima di te",
+} as const;
+
 /** Singular and plural of each count in the report's first line, in this order. */
 const COUNT_WORDS: Array<[Outcome | "pending", string, string]> = [
   ["pending", "in coda", "in coda"],
