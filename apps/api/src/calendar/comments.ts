@@ -41,6 +41,16 @@ export function lastComment(row: LastCommentRow | null, houseId: string | null):
 }
 
 /**
+ * A meal in an answer that `withIdempotency` keeps for 24 hours: without the words of its last
+ * comment, someone else's, which must go when they delete it or their account.
+ */
+export function withoutLastComment(meal: Meal): Meal {
+  if (!meal.comments) return meal;
+  const { last: _last, ...comments } = meal.comments;
+  return { ...meal, comments };
+}
+
+/**
  * Comments new for the reader on a meal (§7.6, the same rule as `isUnread` in the domain):
  * live, by someone else (a line of the system by whoever moved the meal; nameless ones count),
  * after the reader last opened them and after they joined, on a meal from 7 days ago on.

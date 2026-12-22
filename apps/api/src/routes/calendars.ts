@@ -23,7 +23,7 @@ import { and, asc, between, eq, inArray, isNull, or, sql, type SQL } from "drizz
 import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { calendarVisible, recipeAllowedIn, recipeServings, visibleRecipe, type CalendarRow, type RecipeInfo } from "../calendar/access.ts";
-import { commentCountSql, commentUnreadSql, lastComment, lastCommentSql, noteMealChange } from "../calendar/comments.ts";
+import { commentCountSql, commentUnreadSql, lastComment, lastCommentSql, noteMealChange, withoutLastComment } from "../calendar/comments.ts";
 import { CLEAR_DECISION, exportOptions, loadMealChoices, optionsToCopy, startVote, resolveOption, UNDECIDED_TITLE, type NewOption } from "../calendar/options.ts";
 import { calendarSuggestions } from "../calendar/suggestions.ts";
 import { loadTables, syncTableServings } from "../calendar/table.ts";
@@ -780,7 +780,7 @@ export const calendarRoutes = new Hono<AppEnv>()
         });
         await syncTableServings(tx, { mealIds: [id] });
       });
-      return { status: 201 as const, body: await loadMeal(db, session.principalId, id) };
+      return { status: 201 as const, body: withoutLastComment(await loadMeal(db, session.principalId, id)) };
     });
     return c.json(result.body, result.status);
   })

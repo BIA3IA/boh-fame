@@ -374,6 +374,37 @@ describe("the last comment under a closed thread (calendario-giornaliero.md §6.
     expect(moved.comments!.last).toMatchObject({ body: "Apro io il vino" });
   });
 
+  it("is never kept in the answers for repeated requests: gone with its author, it is gone there too", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    const words = `Compro io il pesce spada ${m.id}`;
+    const theirs = (await write(w.giulia, m.id, words)).json as MealComment;
+    const key = (k: string) => ({ "idempotency-key": `ultimo-commento-${k}-${m.id}` });
+    const guest = () => w.bianca.req("POST", `/meals/${m.id}/guests`, { name: "Luca", allergens: [], avoidedIngredientIds: [] }, key("ospite"));
+    const first = await guest();
+    expect(first.status, JSON.stringify(first.json)).toBe(201);
+    const version = mealIn(await week(w.bianca, w.cal.id), m.id).version;
+    const alternative = await w.bianca.req("POST", `/meals/${m.id}/alternatives`, { expectedVersion: version, option: { kind: "free", text: "Pizza fuori" } }, key("alternativa"));
+    expect(alternative.status, JSON.stringify(alternative.json)).toBe(201);
+    const option = await w.bianca.req("POST", `/meals/${m.id}/options`, { option: { kind: "free", text: "Frittata" } }, key("opzione"));
+    expect(option.status, JSON.stringify(option.json)).toBe(201);
+    expect((await w.bianca.req("DELETE", `/meals/${m.id}/options/${option.json.optionId}`)).status).toBe(204);
+    const back = await w.bianca.req("POST", `/meals/${m.id}/options/${option.json.optionId}/restore`, undefined, key("ritorno"));
+    expect(back.status, JSON.stringify(back.json)).toBe(200);
+    // The week still has it; the four kept answers don't, though they keep the count.
+    expect(await last(w.bianca, w.cal.id, m.id)).toMatchObject({ body: words.slice(0, 80) });
+    const kept = await ctx.db.execute(sql`select operation, response::text as response from idempotency_records where key like ${`ultimo-commento-%-${m.id}`}`);
+    expect(kept).toHaveLength(4);
+    for (const k of kept as unknown as Array<{ response: string }>) {
+      expect(k.response).not.toContain("pesce spada");
+      expect(k.response).toMatch(/"comments": ?\{/);
+    }
+    expect((await w.giulia.req("DELETE", `/meal-comments/${theirs.id}`)).status).toBe(204);
+    const again = await guest();
+    expect(again.json).toEqual(first.json);
+    expect(JSON.stringify(again.json)).not.toContain("pesce spada");
+  });
+
   it("is on one line and cut short, without splitting a letter", async () => {
     const w = await house();
     const m = await meal(w.bianca, w.cal.id);
