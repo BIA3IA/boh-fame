@@ -25,3 +25,10 @@ export function parseIsoDurationMinutes(input: unknown): number | null {
   if (rounded > MAX_RECIPE_MINUTES) return null;
   return rounded;
 }
+
+/** Minutes as a person says them: "25 minuti", "1 h 5 min", "16 h". */
+export function minutesInWords(minutes: number): string {
+  if (minutes < 60) return minutes === 1 ? "1 minuto" : `${minutes} minuti`;
+  const rest = minutes % 60;
+  return `${Math.floor(minutes / 60)} h${rest ? ` ${rest} min` : ""}`;
+}

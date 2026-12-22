@@ -15,6 +15,7 @@ import { Link } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
+import { DOT } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { euro } from "../pricing/format.ts";
 import { roomKeys } from "./data.ts";
@@ -70,7 +71,7 @@ function CandidatePicker({ room, onCancel }: { room: RoomView; onCancel?: () => 
   };
   const items: Pickable[] = (suggestions.data?.items ?? []).map((s) => ({
     ...s,
-    note: s.compatibility.status === "unverified" ? `Da verificare: ${s.compatibility.notes.join("; ")}` : null,
+    note: s.compatibility.status === "unverified" ? `Da verificare: ${s.compatibility.notes.join(" ")}` : null,
     price: s.estimateCents !== null ? `${euro(s.estimateCents)} di spesa` : room.settings.storeName ? "prezzi non noti" : null,
   }));
   const shared = room.sharedRecipes.filter((r) => !items.some((i) => i.recipeId === r.recipeId));
@@ -135,7 +136,7 @@ function CandidatePicker({ room, onCancel }: { room: RoomView; onCancel?: () => 
       <div className={styles.stickyBar}>
         <p className={styles.stickyText} aria-live="polite">
           {n === 0 ? "Nessuna ricetta scelta" : n === 1 ? "1 ricetta scelta" : `${n} ricette scelte`}
-          {n > 0 && n < 3 ? <span className={styles.warnInline}> · meglio almeno 3</span> : null}
+          {n > 0 && n < 3 ? <span className={styles.warnInline}>{DOT}meglio almeno 3</span> : null}
         </p>
         <div className={styles.inline}>
           {onCancel ? (
@@ -224,7 +225,7 @@ function Ballot({ room, candidate }: { room: RoomView; candidate: RoundCandidate
     <li className={styles.ballot} data-voted={candidate.myVote ? "true" : undefined}>
       <RecipeTile card={candidate} footer={href ? <Link to={href}>Leggi la ricetta</Link> : null}>
         {priceLabel(candidate) ? <p className={styles.tileMeta}>{priceLabel(candidate)}</p> : null}
-        {candidate.compatibility.status === "unverified" ? <p className={styles.pickNote}>Da verificare: {candidate.compatibility.notes.join("; ")}</p> : null}
+        {candidate.compatibility.status === "unverified" ? <p className={styles.pickNote}>Da verificare: {candidate.compatibility.notes.join(" ")}</p> : null}
       </RecipeTile>
       <fieldset className={styles.voteGroup} aria-busy={vote.isPending}>
         <legend className="visually-hidden">Il tuo voto per {candidate.title}</legend>
@@ -426,11 +427,6 @@ function Chosen({ room, onNewRound }: { room: RoomView; onNewRound: () => void }
         <p className={styles.tileMeta}>{recipeMeta(c)}</p>
         <div className={styles.inline}>
           {href ? <ButtonLink to={href}>Apri la ricetta</ButtonLink> : null}
-          {room.list ? (
-            <ButtonLink to={`/gruppi/${room.id}/lista`} variant="secondary">
-              Apri la lista
-            </ButtonLink>
-          ) : null}
           {room.me.role === "host" && room.state === "chosen" ? (
             <Button variant="secondary" onClick={onNewRound}>
               Rifacciamo

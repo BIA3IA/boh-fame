@@ -130,9 +130,9 @@ describe("«Da ricomprare» (frigo.md §5.5)", { timeout: 20_000 }, () => {
     const section = (await screen.findByRole("heading", { name: /Da ricomprare/ }, LAZY)).closest("section")!;
     const rows = within(section).getAllByRole("listitem");
     expect(rows.map((r) => r.textContent)).toEqual([
-      "Latte interoFinito oggi · Marcoda comprare: 1 l",
+      "Latte interoFinito oggi · Marcoda comprare: 1\u00a0l",
       "OlioNon è in dispensagià nella lista «Spesa di sabato»",
-      "RisoNe risultano 300 g, la soglia è 1 kgda comprare: 700 g",
+      "RisoNe risultano 300\u00a0g, la soglia è 1\u00a0kgda comprare: 700\u00a0g",
     ]);
     expect(within(rows[1]!).getByRole("link", { name: "«Spesa di sabato»" })).toHaveAttribute("href", `/liste/${LIST}`);
     // A lot of a staple says so.

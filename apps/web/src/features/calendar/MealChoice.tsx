@@ -2,6 +2,7 @@ import type { CalendarDays, HistoricalOption, Meal, MealOption, OptionInput, Opt
 import { CALENDAR_LIMITS } from "@boh/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Chip } from "../../components/ui/Controls.tsx";
@@ -39,21 +40,34 @@ function useSteadyOrder(options: MealOption[], round: number): MealOption[] {
 
 /**
  * The part of a meal's panel about choosing (docs/algoritmi/calendario-proposte.md §12.2, §12.3):
- * the options of a meal to be decided with «Mi va», «Scegli questa», «Ritira» and
- * «Aggiungi un'opzione»; on a decided one how it was decided and «Proponi un'alternativa»; below
- * both, «Opzioni scartate». `inline`: in the day view, where the card already has the title and there
- * may be several meals, so no title of its own and no orange button. One component for the two, so «Annulla» survives the choice.
+ * the options of a meal to be decided with «Mi va», «Scegli questa», «Ritira» and «Aggiungi
+ * un'opzione»; on a decided one how it was decided; below both, «Opzioni scartate». The meal's head
+ * has the title. `inline`: in the day view, where there may be several meals, so no main
+ * button. One component for the two, so «Annulla» survives the choice.
  */
-export function MealChoice({ meal, writable, today, inline = false, onNotice, onChanged }: { meal: Meal; writable: boolean; today: string; inline?: boolean; onNotice: (n: PanelNotice | null) => void; onChanged: () => void }) {
+export function MealChoice({ meal, writable, today, inline = false, level, onNotice, onChanged, alternative }: {
+  meal: Meal;
+  writable: boolean;
+  today: string;
+  inline?: boolean;
+  /** The heading it is, under the title of its meal: like the rows below it. */
+  level: 4 | 5;
+  onNotice: (n: PanelNotice | null) => void;
+  onChanged: () => void;
+  /** «Proponi un'alternativa» is asked in «Modifica» (`MealActions`): its form is drawn in `slot`. */
+  alternative: { open: boolean; slot: HTMLElement | null; onClose: () => void; onProposed: () => void };
+}) {
   const qc = useQueryClient();
   const headingId = useId();
+  const Heading = `h${level}` as const;
   const undecided = meal.kind === "undecided";
   const options = useSteadyOrder(optionsOf(meal), meal.vote?.round ?? 0);
   const house = meal.houseId && meal.houseName ? { id: meal.houseId, name: meal.houseName } : null;
   const canAdd = writable && undecided && meal.vote?.open === true;
   const canChange = writable && !undecided && canProposeAlternative(meal, today);
   // A meal just put to be decided opens straight on what to propose (§12.4).
-  const [picking, setPicking] = useState<"start" | "asked" | null>(canAdd && options.length === 0 ? "start" : null);
+  const [adding, setPicking] = useState<"start" | "asked" | null>(canAdd && options.length === 0 ? "start" : null);
+  const picking = undecided ? adding : alternative.open ? "asked" : null;
   const [pickMessage, setPickMessage] = useState<PanelNotice | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
@@ -108,9 +122,9 @@ export function MealChoice({ meal, writable, today, inline = false, onNotice, on
       idem.done();
       setUndo(null);
       if (!undecided) {
-        setPicking(null);
+        setPickMessage(null);
         onNotice({ tone: "success", text: house ? `Hai proposto ${title}: ora il pasto è da decidere.` : `Aggiunta: ${title}. Ora il pasto è da decidere.` });
-        setFocusTarget("heading");
+        alternative.onProposed();
         return;
       }
       const said: PanelNotice = { tone: "success", text: created ? `Aggiunta: ${title}.` : `C'era già: ${title}.${house ? " L'hai votata." : ""}` };
@@ -211,8 +225,9 @@ export function MealChoice({ meal, writable, today, inline = false, onNotice, on
     setPicking("asked");
   };
   const closePicker = () => {
-    setPicking(null);
     setPickMessage(null);
+    if (!undecided) return alternative.onClose();
+    setPicking(null);
     setFocusTarget("open");
   };
   const onPick = ({ option, title, share }: PickedOption, done: () => void) => {
@@ -220,13 +235,36 @@ export function MealChoice({ meal, writable, today, inline = false, onNotice, on
     propose.mutate({ option, title, share }, { onSuccess: done });
   };
 
-  if (!undecided && !undo && !canChange && !meal.decided && !meal.discardedCount) return null;
+  const picker =
+    (canAdd || canChange) && picking ? (
+      <OptionPicker
+        mode={undecided ? "option" : "alternative"}
+        place={{ calendarId: meal.calendarId, date: meal.date, slot: meal.slot, mealId: meal.id }}
+        house={house}
+        title={undecided ? "Aggiungi un'opzione" : house ? "Proponi un'alternativa" : "Aggiungi un'alternativa"}
+        level={level}
+        open={options}
+        room={roomForOptions(meal)}
+        message={pickMessage}
+        busy={busy}
+        blocked={blocked}
+        focusTitle={picking === "asked"}
+        onPick={onPick}
+        onPickAll={(recipes, done) => {
+          setPickMessage(null);
+          proposeAll.mutate(recipes, { onSuccess: done });
+        }}
+        onClose={closePicker}
+      />
+    ) : null;
+  const asked = !undecided && picker && alternative.slot ? createPortal(picker, alternative.slot) : null;
+  if (!undecided && !undo && !meal.decided && !meal.discardedCount) return asked;
 
   return (
     <section className={own.choice} aria-labelledby={headingId}>
-      <h3 id={headingId} ref={heading} tabIndex={-1} className={undecided && !inline ? `${styles.mealName} ${styles.mealTitleUndecided}` : "visually-hidden"}>
-        {undecided ? "Da decidere" : meal.decided ? "Come è stato deciso" : "Alternative"}
-      </h3>
+      <Heading id={headingId} ref={heading} tabIndex={-1} className="visually-hidden">
+        {undecided ? "Opzioni" : meal.decided ? "Come è stato deciso" : "Alternative"}
+      </Heading>
       {undo ? (
         <div className={own.undo}>
           <p role="status">
@@ -269,26 +307,7 @@ export function MealChoice({ meal, writable, today, inline = false, onNotice, on
         </p>
       ) : null}
 
-      {(canAdd || canChange) && picking ? (
-        <OptionPicker
-          mode={undecided ? "option" : "alternative"}
-          place={{ calendarId: meal.calendarId, date: meal.date, slot: meal.slot, mealId: meal.id }}
-          house={house}
-          title={undecided ? "Aggiungi un'opzione" : house ? "Proponi un'alternativa" : "Aggiungi un'alternativa"}
-          open={options}
-          room={roomForOptions(meal)}
-          message={pickMessage}
-          busy={busy}
-          blocked={blocked}
-          focusTitle={picking === "asked"}
-          onPick={onPick}
-          onPickAll={(recipes, done) => {
-            setPickMessage(null);
-            proposeAll.mutate(recipes, { onSuccess: done });
-          }}
-          onClose={closePicker}
-        />
-      ) : null}
+      {undecided ? picker : asked}
       <div className={styles.actionRow}>
         {writable && undecided && main ? (
           <Button variant={inline ? "secondary" : "primary"} onClick={() => choose.mutate(main)} disabled={busy}>
@@ -298,11 +317,6 @@ export function MealChoice({ meal, writable, today, inline = false, onNotice, on
         {canAdd && !picking ? (
           <Button ref={openButton} variant={options.length === 0 && !inline ? "primary" : "secondary"} onClick={openPicker} disabled={blocked !== null}>
             Aggiungi un'opzione
-          </Button>
-        ) : null}
-        {canChange && !picking ? (
-          <Button ref={openButton} variant="secondary" onClick={openPicker}>
-            {house ? "Proponi un'alternativa" : "Aggiungi un'alternativa"}
           </Button>
         ) : null}
       </div>
@@ -335,6 +349,13 @@ function OptionRow({ meal, option: o, busy, sending, onVote, onChoose, onWithdra
   // The votes may change while it asks: with nothing left to ask, the question goes.
   const question = asking === "choose" ? against : asking === "withdraw" ? supported : null;
   const toggle = (what: "choose" | "withdraw") => setAsking((a) => (a === what ? null : what));
+  const chooseButton = useRef<HTMLButtonElement>(null);
+  const withdrawButton = useRef<HTMLButtonElement>(null);
+  // Answered, the question goes with the focus in it: back to the button that asked.
+  const answered = () => {
+    (asking === "choose" ? chooseButton : withdrawButton).current?.focus();
+    setAsking(null);
+  };
   const count = o.votes?.count ?? 0;
   const voters = o.votes?.voters ?? [];
   return (
@@ -349,7 +370,7 @@ function OptionRow({ meal, option: o, busy, sending, onVote, onChoose, onWithdra
             <span className={own.optionTitle}>{o.title}</span>
           )}
           <p className={own.optionMeta}>
-            {o.standing === "leading" ? <span className={styles.newPill}>In testa</span> : o.standing === "tied" ? <span className={styles.newPill}>Pari</span> : null}
+            {o.standing === "leading" ? <span className={own.pill}>In testa</span> : o.standing === "tied" ? <span className={own.pill}>Pari</span> : null}
             {o.wasMeal ? <span>C'era già</span> : null}
             {o.kind === "free" ? <span>Non nella spesa</span> : null}
             {o.proposedBy ? <span>{o.mine ? "Proposta da te" : `Proposta da ${authorLabel(o.proposedBy)}`}</span> : null}
@@ -379,12 +400,12 @@ function OptionRow({ meal, option: o, busy, sending, onVote, onChoose, onWithdra
       {(onChoose && o.selectable) || onWithdraw ? (
         <div className={own.optionActions}>
           {onChoose && o.selectable ? (
-            <button type="button" className={styles.linkButton} aria-label={`Scegli questa: ${o.title}`} aria-expanded={against ? asking === "choose" : undefined} onClick={against ? () => toggle("choose") : onChoose} disabled={busy}>
+            <button ref={chooseButton} type="button" className={styles.linkButton} aria-label={`Scegli questa: ${o.title}`} aria-expanded={against ? asking === "choose" : undefined} onClick={against ? () => toggle("choose") : onChoose} disabled={busy}>
               Scegli questa
             </button>
           ) : null}
           {onWithdraw ? (
-            <button type="button" className={`${styles.linkButton} ${own.optionAction}`} aria-label={`${withdraw}: ${o.title}`} aria-expanded={supported ? asking === "withdraw" : undefined} onClick={supported ? () => toggle("withdraw") : onWithdraw} disabled={busy}>
+            <button ref={withdrawButton} type="button" className={`${styles.linkButton} ${own.optionAction}`} aria-label={`${withdraw}: ${o.title}`} aria-expanded={supported ? asking === "withdraw" : undefined} onClick={supported ? () => toggle("withdraw") : onWithdraw} disabled={busy}>
               {withdraw}
             </button>
           ) : null}
@@ -400,13 +421,13 @@ function OptionRow({ meal, option: o, busy, sending, onVote, onChoose, onWithdra
               variant="secondary"
               disabled={busy}
               onClick={() => {
-                setAsking(null);
+                answered();
                 (asking === "choose" ? onChoose : onWithdraw)?.();
               }}
             >
               {asking === "choose" ? "Scegli lo stesso" : `${withdraw} lo stesso`}
             </Button>
-            <Button variant="secondary" onClick={() => setAsking(null)}>
+            <Button variant="secondary" onClick={answered}>
               Lascia stare
             </Button>
           </div>

@@ -32,3 +32,13 @@ export function useResolvedPlaces() {
     setContextId,
   };
 }
+
+/**
+ * The pantry a new list of this house, or of mine (null), starts from (condivisione.md §7.4): the
+ * one in use if the list may use it, else the house's only one, else none.
+ */
+export function pantryForList(places: Pick<ReturnType<typeof useResolvedPlaces>, "pantries" | "pantryId">, houseId: string | null) {
+  if (!houseId) return places.pantries.find((p) => p.id === places.pantryId) ?? null;
+  const ofHouse = places.pantries.filter((p) => p.houseId === houseId);
+  return ofHouse.find((p) => p.id === places.pantryId) ?? (ofHouse.length === 1 ? ofHouse[0]! : null);
+}

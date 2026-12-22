@@ -1,6 +1,6 @@
 import type { ShoppingItem, ShoppingList } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { groupByDepartment, listAsText, needText, restockText } from "./text.ts";
+import { groupByDepartment, listAsText, needText, productText, restockText } from "./text.ts";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const item = (over: Partial<ShoppingItem>): ShoppingItem => ({
@@ -61,7 +61,11 @@ const spaghetti = item({
 
 describe("list text", () => {
   it("shows needed and missing apart", () => {
-    expect(needText(spaghetti)).toBe("servono 540 g · ne mancano 490 g");
+    expect(needText(spaghetti)).toBe("servono 540\u00a0g · ne mancano 490\u00a0g");
+  });
+
+  it("keeps a number with its unit, in a package label too", () => {
+    expect(productText(spaghetti)).toBe("1 × Spaghetti · 500\u00a0g");
   });
 
   it("groups by department in the editorial order", () => {
@@ -92,7 +96,9 @@ describe("list text", () => {
       items: [spaghetti, item({ name: "Tovaglioli", checked: true, quantityText: "1 pacco" }), item({ name: "Vecchio", state: "not_needed" })],
       totals: { knownCents: 119, undeterminedRows: 0, complete: true },
     } as unknown as ShoppingList;
-    const text = listAsText(list).replace(/\s/g, " ");
+    const text = listAsText(list);
+    // Plain spaces: pasted elsewhere, «500 g» is found again by who searches it.
+    expect(text).not.toContain("\u00a0");
     expect(text).toContain("[ ] Spaghetti — 1 × Spaghetti · 500 g");
     expect(text).toContain("[x] Tovaglioli — 1 pacco");
     expect(text).not.toContain("Vecchio");
@@ -112,7 +118,7 @@ describe("«Da ricomprare» rows (frigo.md §8.2)", () => {
   it("say why, and how much only when something says it", () => {
     const finished = item({ origin: "restock", name: "olio", content: { ...content, required: { value: "1", unit: "l" }, missing: { value: "1", unit: "l" } }, restock: { reason: "finished", recorded: null, threshold: null } });
     expect(restockText(finished)).toBe("da ricomprare · è finito");
-    expect(needText(finished)).toBe("da comprare: 1 l");
+    expect(needText(finished)).toBe("da comprare: 1\u00a0l");
     const unknown = item({ origin: "restock", name: "olio", content: { ...content, required: null, missing: null, hasUnknownPart: true }, restock: { reason: "missing", recorded: null, threshold: null } });
     expect(restockText(unknown)).toBe("da ricomprare · non era in dispensa");
     expect(needText(unknown)).toBeNull();

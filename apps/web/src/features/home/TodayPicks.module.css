@@ -181,14 +181,15 @@ img.picture {
 .track {
   list-style: none;
   margin: 0 calc(-1 * var(--space-4));
-  padding: var(--space-1) var(--space-4) var(--space-3);
+  /* The slides' own padding and border bleed into the gutter: pictures line up with the heading. */
+  padding: var(--space-1) calc(var(--space-4) - var(--space-2) - 1px) var(--space-3);
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: min(72%, 260px);
   gap: var(--space-4);
   overflow-x: auto;
   scroll-snap-type: x mandatory;
-  scroll-padding-inline: var(--space-4);
+  scroll-padding-inline: calc(var(--space-4) - var(--space-2) - 1px);
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }

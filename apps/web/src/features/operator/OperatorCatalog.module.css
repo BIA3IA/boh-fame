@@ -129,6 +129,30 @@
   flex-wrap: wrap;
 }
 
+/* Wide: what it is on the left, the choices on the right, in every kind of row. */
+@media (min-width: 640px) {
+  .itemHead > :first-child {
+    flex: 1 1 14rem;
+    min-width: 0;
+  }
+
+  .itemHead > :last-child:not(:first-child) {
+    flex: none;
+    justify-content: flex-end;
+  }
+}
+
+/* On a phone the kind takes its own line and the two buttons stay together under it. */
+@media (max-width: 639px) {
+  .itemHead > div:last-child:not(:first-child) {
+    width: 100%;
+  }
+
+  .itemHead .kindSelect {
+    flex: 1 0 100%;
+  }
+}
+
 .itemTitle {
   margin: 0;
   font-weight: var(--weight-strong);
@@ -181,7 +205,8 @@
 }
 
 .kindSelect {
-  max-width: 14rem;
+  flex: none;
+  width: 10rem;
 }
 
 .narrowField {

@@ -70,7 +70,7 @@ function FavoritesPageContent() {
             ) : (
               <ul className={styles.grid}>
                 {shown.map((r) => (
-                  <RecipeCard key={r.id} recipe={r} level={2} />
+                  <RecipeCard key={r.id} recipe={r} level={2} favoriteBadge={false} />
                 ))}
               </ul>
           )}

@@ -1,11 +1,12 @@
 import type { CalendarDays, CalendarSummary, Meal, MealComment, MealCommentList } from "@boh/contracts";
 import { addDays, daysFrom, mondayOf, zonedDate } from "@boh/domain";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { apiError, json, renderRoutes, stubApi } from "../../test-utils.tsx";
 import { commentsQuery, commentTime, systemLine } from "./data.ts";
+import { openRow } from "./test-rows.ts";
 
 /**
  * The comments on the meals of a house calendar (docs/algoritmi/calendario.md §7, §13.4): the
@@ -145,6 +146,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
       handlers: { [`GET /calendars/${MINE}/days`]: (_init, url) => json(daysFor(calendars[0]!, url, [personal], null)) },
     });
     await user.click(await screen.findByRole("button", { name: "Amatriciana, non nella spesa, 1 commento" }, LAZY));
+    await openRow(user, await screen.findByRole("dialog"), "Commenti");
     const list = await screen.findByRole("list", { name: "Commenti" });
     expect(within(list).getByText("Tu", { exact: true })).toBeInTheDocument();
     expect(within(list).queryByRole("button", { name: "Togli" })).toBeNull();
@@ -195,7 +197,11 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
     const list = await within(panel).findByRole("list", { name: "Commenti" });
     expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([expect.stringContaining("Compro io il guanciale"), expect.stringContaining("E il pecorino")]);
-    expect(within(panel).getByRole("heading", { name: "Commenti (2)" })).toBeInTheDocument();
+    // «Vedi» goes to the comments: their row is open and has the focus.
+    const row2 = within(within(panel).getByRole("heading", { name: /^Commenti \(2\)/ })).getByRole("button");
+    expect(row2).toHaveAttribute("aria-expanded", "true");
+    expect(row2).toHaveFocus();
+    expect(within(list).getAllByText("Nuovi da qui")).toHaveLength(1);
     // Marked read up to the last one shown, and the new ones keep their rule while the panel is open.
     await waitFor(() => expect(callsTo(fetchMock, "PUT", `/meals/${MEAL}/comments/read`)).toHaveLength(1));
     expect(bodyOf(callsTo(fetchMock, "PUT", `/meals/${MEAL}/comments/read`)[0]!)).toEqual({ lastCommentId: C2 });
@@ -222,6 +228,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     });
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     const panel = await screen.findByRole("dialog");
+    await openRow(user, panel, "Commenti");
     expect(await within(panel).findByText(/Ancora nessun commento/)).toBeInTheDocument();
     const field = within(panel).getByLabelText("Scrivi un commento");
     expect(within(panel).getByText(/Allergie e cibi che non mangi non scriverli qui/)).toBeInTheDocument();
@@ -271,6 +278,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     let restoreTo: MealComment | null = null;
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     const panel = await screen.findByRole("dialog");
+    await openRow(user, panel, "Commenti");
     const list = await within(panel).findByRole("list", { name: "Commenti" });
     await user.click(within(list).getByRole("button", { name: "Elimina" }));
     expect(await within(list).findByText("Hai eliminato il tuo commento.")).toBeInTheDocument();
@@ -305,6 +313,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     });
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     const panel = await screen.findByRole("dialog");
+    await openRow(user, panel, "Commenti");
     const list = await within(panel).findByRole("list", { name: "Commenti" });
     await user.click(within(list).getByRole("button", { name: "Togli" }));
     expect(within(list).getByText(/Togliere il commento di Giulia\?/)).toBeInTheDocument();
@@ -324,6 +333,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     });
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     const panel = await screen.findByRole("dialog");
+    await openRow(user, panel, "Commenti");
     expect(await within(panel).findByText("Non si commenta più: il pasto è di più di una settimana fa.")).toBeInTheDocument();
     expect(within(panel).queryByLabelText("Scrivi un commento")).toBeNull();
   });
@@ -338,6 +348,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     });
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     const panel = await screen.findByRole("dialog");
+    await openRow(user, panel, "Commenti");
     const field = await within(panel).findByLabelText("Scrivi un commento");
     await user.type(field, "Ciao");
     await user.click(within(panel).getByRole("button", { name: "Invia" }));
@@ -355,6 +366,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     });
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     const panel = await screen.findByRole("dialog");
+    await openRow(user, panel, "Modifica");
     await user.click(within(panel).getByRole("button", { name: "Elimina" }));
     expect(within(panel).getByText(/Ci sono 3 commenti: spariscono con il pasto/)).toBeInTheDocument();
     expect(callsTo(fetchMock, "DELETE", `/meals/${MEAL}`)).toHaveLength(0);
@@ -368,6 +380,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     render({ meals: [meal({ comments: { count: 1, unread: 0, unreadWritten: 0, open: true } })], unread: { total: 0, written: 0, first: null }, list: () => ({ items, count: items.length, open: true, full: false }) });
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     let panel = await screen.findByRole("dialog", { name: /^Cena,/ });
+    await openRow(user, panel, "Commenti");
     expect(await within(panel).findByText("Compro io il guanciale")).toBeInTheDocument();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -375,9 +388,64 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     items = [...items, comment(C2, { body: "Allora io porto il vino" })];
     await user.click(screen.getByRole("button", { name: /^Amatriciana/ }));
     panel = await screen.findByRole("dialog", { name: /^Cena,/ });
+    await openRow(user, panel, "Commenti");
     expect(await within(panel).findByText("Allora io porto il vino")).toBeInTheDocument();
     // The app's client keeps queries fresh for 30 s (main.tsx); this one has to opt out of that.
     expect(commentsQuery(MEAL).staleTime).toBe(0);
+  });
+
+  it("shows the last comment on the closed row, and reads and marks nothing until it opens", async () => {
+    const user = userEvent.setup();
+    const last = { author: { name: "Giulia", me: false, inHouse: true }, body: "Compro io il guanciale" };
+    render({
+      meals: [meal({ comments: { count: 2, unread: 1, unreadWritten: 1, open: true, last } })],
+      // New until it is marked read, as the server does.
+      list: () => ({ items: [comment(C1, { unread: false }), comment(C2, { unread: !vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "PUT") })], count: 2, open: true, full: false }),
+    });
+    await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
+    const panel = await screen.findByRole("dialog");
+    const calls = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes(`/meals/${MEAL}/comments`)).length;
+    expect(within(panel).getByRole("button", { name: "Commenti (2), 1 nuovo, Giulia: Compro io il guanciale" })).toHaveAttribute("aria-expanded", "false");
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(calls()).toBe(0);
+    const { toggle, content } = await openRow(user, panel, "Commenti");
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "PUT")).toBe(true));
+    expect(within(content).getAllByRole("listitem")[1]).toHaveAttribute("data-fresh", "true");
+    // Open, the last comment is not said twice.
+    expect(toggle).not.toHaveTextContent("Compro io");
+    // Half a comment stays through closing; what was new no longer is.
+    await user.type(within(content).getByLabelText("Scrivi un commento"), "Arrivo");
+    await user.click(toggle);
+    await user.click(toggle);
+    expect(within(content).getByLabelText("Scrivi un commento")).toHaveValue("Arrivo");
+    await waitFor(() => expect(within(content).queryByText("Nuovi da qui")).toBeNull());
+  });
+
+  it("shows the last ten, and all of them when asked", async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 13 }, (_, i) => comment(`c${String(i).padStart(7, "0")}-c1c1-4c1c-8c1c-c1c1c1c1c1c1`, { body: `Commento ${i + 1}`, unread: false }));
+    render({ meals: [meal({ comments: { count: 13, unread: 0, unreadWritten: 0, open: true } })], unread: { total: 0, written: 0, first: null }, list: () => ({ items: many, count: 13, open: true, full: false }) });
+    await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
+    const { content } = await openRow(user, await screen.findByRole("dialog"), "Commenti");
+    const list = await within(content).findByRole("list", { name: "Commenti" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(10);
+    expect(within(list).queryByText("Commento 3")).toBeNull();
+    await user.click(within(content).getByRole("button", { name: "Mostra tutti i commenti (13)" }));
+    expect(within(list).getAllByRole("listitem")).toHaveLength(13);
+    expect(list).toHaveFocus();
+  });
+
+  it("«Vedi» in the day stays in the day, on the comments", async () => {
+    const user = userEvent.setup();
+    const mock = render({ list: () => ({ items: [comment(C1)], count: 1, open: true, full: false }) });
+    await act(() => mock.router.navigate(`/calendario?casa=${HOUSE}&vista=giorno&data=${today}`));
+    const card = await screen.findByRole("article", { name: "Amatriciana" }, LAZY);
+    await user.click(screen.getByRole("button", { name: "Vedi" }));
+    expect(mock.router.state.location.search).toContain("vista=giorno");
+    const toggle = within(card).getByRole("button", { name: /^Commenti/ });
+    await waitFor(() => expect(toggle).toHaveFocus());
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(await within(card).findByText("Compro io il guanciale")).toBeInTheDocument();
   });
 
   it("points to another week when the new comments are there", async () => {
@@ -386,6 +454,182 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     expect(await screen.findByText("1 commento nuovo in un'altra settimana", undefined, LAZY)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Vedi" }));
     expect(await screen.findByRole("dialog", { name: /^Cena,/ }, LAZY)).toBeInTheDocument();
+  });
+
+  it("«Vedi» goes to the other week and opens the meal there on its comments", async () => {
+    const user = userEvent.setup();
+    const date = addDays(monday, 7);
+    const { router } = render({ meals: [meal({ date })], unread: { total: 1, written: 1, first: { mealId: MEAL, date } }, list: () => ({ items: [comment(C1)], count: 1, open: true, full: false }) });
+    await screen.findByText("1 commento nuovo in un'altra settimana", undefined, LAZY);
+    await user.click(screen.getByRole("button", { name: "Vedi" }));
+    const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
+    const toggle = within(panel).getByRole("button", { name: /^Commenti/ });
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-expanded", "true"));
+    expect(toggle).toHaveFocus();
+    expect(await within(panel).findByText("Compro io il guanciale")).toBeInTheDocument();
+    // The address keeps the week, not the request: closed, a reload doesn't open it again.
+    await waitFor(() => expect(router.state.location.search).toBe(`?casa=${HOUSE}&settimana=${date}`));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Nothing in this week opened it: the focus goes to its tile.
+    expect(screen.getByRole("button", { name: /^Amatriciana/ })).toHaveFocus();
+  });
+
+  it("«Vedi» from a day goes to the other day, still in the day, on the comments", async () => {
+    const user = userEvent.setup();
+    const date = addDays(today, 1);
+    const mock = render({ meals: [meal({ date })], unread: { total: 1, written: 1, first: { mealId: MEAL, date } }, list: () => ({ items: [comment(C1)], count: 1, open: true, full: false }) });
+    await act(() => mock.router.navigate(`/calendario?casa=${HOUSE}&vista=giorno&data=${today}`));
+    await screen.findByText("1 commento nuovo in un altro giorno", undefined, LAZY);
+    await user.click(screen.getByRole("button", { name: "Vedi" }));
+    const card = await screen.findByRole("article", { name: "Amatriciana" }, LAZY);
+    const toggle = within(card).getByRole("button", { name: /^Commenti/ });
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-expanded", "true"));
+    expect(toggle).toHaveFocus();
+    await waitFor(() => expect(mock.router.state.location.search).not.toMatch(/pasto|commenti/));
+    expect(mock.router.state.location.search).toContain(`data=${date}`);
+    expect(mock.router.state.location.search).toContain("vista=giorno");
+  });
+
+  it("a comment half written, new or being edited, is said on the closed row", async () => {
+    const user = userEvent.setup();
+    const mine = comment(C1, { author: { name: "Bianca", me: true, inHouse: true }, unread: false, canEdit: true, canDelete: true, canRemove: false });
+    render({ meals: [meal({ comments: { count: 1, unread: 0, unreadWritten: 0, open: true } })], unread: { total: 0, written: 0, first: null }, list: () => ({ items: [mine], count: 1, open: true, full: false }) });
+    await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
+    const { toggle, content } = await openRow(user, await screen.findByRole("dialog"), "Commenti");
+    const field = await within(content).findByLabelText("Scrivi un commento");
+    await user.type(field, "Arrivo");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveAccessibleName("Commenti (1), da salvare");
+    await user.click(toggle);
+    await user.clear(field);
+    expect(toggle).toHaveAccessibleName("Commenti (1)");
+    await user.click(within(content).getByRole("button", { name: "Modifica" }));
+    expect(toggle).toHaveAccessibleName("Commenti (1)");
+    await user.type(within(content).getByLabelText("Modifica il commento"), " e il pecorino");
+    expect(toggle).toHaveAccessibleName("Commenti (1), da salvare");
+    await user.click(within(content).getByRole("button", { name: "Lascia stare" }));
+    expect(toggle).toHaveAccessibleName("Commenti (1)");
+  });
+
+  // Each way out of the panel, on a phone; the text is there again without a question in between.
+  const outside = (user: UserEvent) => user.click(screen.getByRole("dialog").previousElementSibling!);
+  const escape = (user: UserEvent) => user.keyboard("{Escape}");
+  const close = (user: UserEvent) => user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Chiudi" }));
+  const quiet = { unread: { total: 0, written: 0, first: null } };
+  const openMeal = async (user: UserEvent, name = /^Amatriciana/) => {
+    await user.click(await screen.findByRole("button", { name }, LAZY));
+    return screen.findByRole("dialog");
+  };
+  const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  it.each([
+    ["a press outside", outside],
+    ["Escape", escape],
+    ["«Chiudi»", close],
+  ])("%s keeps the comment and the note not sent, and doesn't ask", async (_name, leave) => {
+    const user = userEvent.setup();
+    const fetchMock = render({ ...quiet, meals: [meal({ comments: { count: 0, unread: 0, unreadWritten: 0, open: true } })], list: () => ({ items: [], count: 0, open: true, full: false }) });
+    const panel = await openMeal(user);
+    await user.type(await within((await openRow(user, panel, "Commenti")).content).findByLabelText("Scrivi un commento"), "Arrivo alle");
+    await user.type(within((await openRow(user, panel, "Modifica")).content).getByLabelText("Nota"), "scongela");
+    await leave(user);
+    await closed();
+    const again = await openMeal(user);
+    // Closed rows, and both say that something waits.
+    expect(within(again).getByRole("button", { name: "Commenti, da salvare" })).toHaveAttribute("aria-expanded", "false");
+    expect(within(again).getByRole("button", { name: "Modifica, da salvare" })).toHaveAttribute("aria-expanded", "false");
+    expect(await within((await openRow(user, again, "Commenti")).content).findByLabelText("Scrivi un commento")).toHaveValue("Arrivo alle");
+    expect(within((await openRow(user, again, "Modifica")).content).getByLabelText("Nota")).toHaveValue("scongela");
+    expect(callsTo(fetchMock, "POST", `/meals/${MEAL}/comments`)).toHaveLength(0);
+    expect(callsTo(fetchMock, "PATCH", `/meals/${MEAL}`)).toHaveLength(0);
+  });
+
+  it("the drafts are of their meal, and follow it from the week to its day", async () => {
+    const user = userEvent.setup();
+    const other = meal({ id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", slot: "lunch", title: "Gricia", comments: { count: 0, unread: 0, unreadWritten: 0, open: true } });
+    const mock = render({ ...quiet, meals: [meal(), other], list: () => ({ items: [], count: 0, open: true, full: false }) });
+    await user.type(within((await openRow(user, await openMeal(user), "Modifica")).content).getByLabelText("Nota"), "scongela");
+    await escape(user);
+    await closed();
+    const gricia = await openMeal(user, /^Gricia/);
+    expect(within((await openRow(user, gricia, "Modifica")).content).getByLabelText("Nota")).toHaveValue("");
+    await escape(user);
+    await closed();
+    await act(() => mock.router.navigate(`/calendario?casa=${HOUSE}&vista=giorno&data=${today}`));
+    const card = await screen.findByRole("article", { name: "Amatriciana" }, LAZY);
+    expect(within((await openRow(user, card, "Modifica")).content).getByLabelText("Nota")).toHaveValue("scongela");
+  });
+
+  it("a comment being edited is found again, however old", async () => {
+    const user = userEvent.setup();
+    const ids = Array.from({ length: 13 }, (_, i) => `c${String(i).padStart(7, "0")}-c1c1-4c1c-8c1c-c1c1c1c1c1c1`);
+    const mine = { author: { name: "Bianca", me: true, inHouse: true }, canEdit: true, canDelete: true, canRemove: false };
+    const many = ids.map((id, i) => comment(id, { body: `Commento ${i + 1}`, unread: false, ...(i === 0 ? mine : {}) }));
+    render({ ...quiet, meals: [meal({ comments: { count: 13, unread: 0, unreadWritten: 0, open: true } })], list: () => ({ items: many, count: 13, open: true, full: false }) });
+    const { content } = await openRow(user, await openMeal(user), "Commenti");
+    await user.click(await within(content).findByRole("button", { name: "Mostra tutti i commenti (13)" }));
+    await user.click(within(content).getByRole("button", { name: "Modifica" }));
+    await user.type(within(content).getByLabelText("Modifica il commento"), " bis");
+    await escape(user);
+    await closed();
+    const again = await openRow(user, await openMeal(user), "Commenti");
+    expect(await within(again.content).findByLabelText("Modifica il commento")).toHaveValue("Commento 1 bis");
+    await user.click(within(again.content).getByRole("button", { name: "Lascia stare" }));
+    expect(again.toggle).toHaveAccessibleName("Commenti (13)");
+  });
+
+  it("sent again from a panel opened again it is the same comment, and once sent the field is empty", async () => {
+    const user = userEvent.setup();
+    let tries = 0;
+    const fetchMock = render({
+      ...quiet,
+      meals: [meal({ comments: { count: 0, unread: 0, unreadWritten: 0, open: true } })],
+      list: () => ({ items: [], count: 0, open: true, full: false }),
+      handlers: { [`POST /meals/${MEAL}/comments`]: () => (++tries === 1 ? apiError(500, "INTERNAL", "Qualcosa è andato storto.") : json(comment(C1, { body: "Ciao" }), 201)) },
+    });
+    const first = await openRow(user, await openMeal(user), "Commenti");
+    await user.type(await within(first.content).findByLabelText("Scrivi un commento"), "Ciao");
+    await user.click(within(first.content).getByRole("button", { name: "Invia" }));
+    await within(first.content).findByRole("alert");
+    await escape(user);
+    await closed();
+    const second = await openRow(user, await openMeal(user), "Commenti");
+    const field = await within(second.content).findByLabelText("Scrivi un commento");
+    expect(field).toHaveValue("Ciao");
+    await user.click(within(second.content).getByRole("button", { name: "Invia" }));
+    await waitFor(() => expect(field).toHaveValue(""));
+    const keys = callsTo(fetchMock, "POST", `/meals/${MEAL}/comments`).map(([, init]) => new Headers(init?.headers).get("idempotency-key"));
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keys[1]).toBe(keys[0]);
+    await escape(user);
+    await closed();
+    expect(within(await openMeal(user)).queryByRole("button", { name: /da salvare/ })).toBeNull();
+  });
+
+  it("a panel closed while the note is being saved leaves no draft behind", async () => {
+    const user = userEvent.setup();
+    const meals = [meal({ version: 3 })];
+    let answer!: (r: Response) => void;
+    render({
+      ...quiet,
+      meals,
+      list: () => ({ items: [], count: 0, open: true, full: false }),
+      handlers: { [`PATCH /meals/${MEAL}`]: () => new Promise<Response>((resolve) => (answer = resolve)) },
+    });
+    const { content } = await openRow(user, await openMeal(user), "Modifica");
+    await user.type(within(content).getByLabelText("Nota"), "scongela ");
+    await user.click(within(content).getByRole("button", { name: "Salva" }));
+    await escape(user);
+    await closed();
+    meals[0] = meal({ version: 4, note: "scongela" });
+    await act(async () => answer(json(meals[0])));
+    await screen.findByRole("button", { name: /^Amatriciana.*ha una nota/ });
+    const again = await openMeal(user);
+    expect(within(again).queryByRole("button", { name: /da salvare/ })).toBeNull();
+    expect(within((await openRow(user, again, "Modifica")).content).getByLabelText("Nota")).toHaveValue("scongela");
   });
 });
 

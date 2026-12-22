@@ -222,8 +222,15 @@
     {
       "idx": 31,
       "version": "7",
-      "when": 1797895704755,
-      "tag": "0031_meal-votes",
+      "when": 1797902412879,
+      "tag": "0031_week-shopping",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797917712789,
+      "tag": "0032_meal-votes",
       "breakpoints": true
     }
   ]

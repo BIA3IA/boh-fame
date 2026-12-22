@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 import { watchPageWidth } from "./layout.ts";
+import { openRow } from "./meal.ts";
 
 /**
  * The personal calendar, step 1 of docs/algoritmi/calendario.md §14: «una settimana a mano».
@@ -31,19 +32,25 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
   await signIn(page, "/calendario");
   await expect(page.getByRole("heading", { level: 1, name: "Boh, calendario" })).toBeVisible();
   await expect(page.getByText("Nessun pasto in questa settimana")).toBeVisible();
+  // Next week: its Monday is ahead whatever day the test runs on, and a day gone by has no «+».
+  await page.getByRole("button", { name: "Settimana dopo" }).click();
+  await expect(page).toHaveURL(/settimana=\d{4}-\d{2}-\d{2}/);
+  await expect(page.getByRole("button", { name: "Questa settimana" })).toBeVisible();
 
-  // A free entry in Monday's lunch (the current week is always inside the write window).
+  // A free entry in Monday's lunch.
   await mondayCell(page, "Pranzo").getByRole("button", { name: /^Aggiungi pranzo/ }).click();
-  let panel = page.getByRole("complementary", { name: /^Aggiungi a pranzo/ });
+  let panel = page.getByRole("dialog", { name: /^Aggiungi a pranzo/ });
   await panel.getByLabel("Cosa mangiate").fill("pizza fuori");
   await panel.getByRole("button", { name: "Aggiungi", exact: true }).click();
   await expect(panel).toHaveCount(0);
   await expect(mondayCell(page, "Pranzo").getByRole("button", { name: "pizza fuori, non nella spesa" })).toBeVisible();
   await expect(page.getByText("Nessun pasto in questa settimana")).toHaveCount(0);
 
-  // A recipe from the catalog in the same place, for three.
-  await mondayCell(page, "Pranzo").getByRole("button", { name: /^Aggiungi pranzo/ }).click();
-  panel = page.getByRole("complementary", { name: /^Aggiungi a pranzo/ });
+  // A recipe from the catalog in the same place, for three: from the panel of the meal already there.
+  await expect(mondayCell(page, "Pranzo").getByRole("button", { name: /^Aggiungi/ })).toHaveCount(0);
+  await mondayCell(page, "Pranzo").getByRole("button", { name: /^pizza fuori/ }).click();
+  await page.getByRole("dialog", { name: /^Pranzo, lunedì/ }).getByRole("button", { name: "Aggiungi un altro pasto a pranzo" }).click();
+  panel = page.getByRole("dialog", { name: /^Aggiungi a pranzo/ });
   await panel.getByLabel("Cerca tra le ricette").fill("carbonara");
   await panel.getByRole("list", { name: "Ricette trovate" }).getByRole("button", { name: "Spaghetti alla carbonara" }).click();
   const people = panel.getByRole("textbox", { name: "Persone" });
@@ -53,13 +60,14 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
   await expect(people).toHaveValue("3");
   await panel.getByRole("button", { name: "Metti in calendario" }).click();
   await expect(panel).toHaveCount(0);
-  const carbonara = mondayCell(page, "Pranzo").getByRole("button", { name: "Spaghetti alla carbonara, 3 persone" });
+  const carbonara = mondayCell(page, "Pranzo").getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" });
   await expect(carbonara).toBeVisible();
 
   // Move it to Monday's dinner from the panel (the keyboard way, §13.3).
   await carbonara.click();
-  panel = page.getByRole("complementary", { name: /^Pranzo, lunedì/ });
-  await expect(panel.getByRole("link", { name: "Apri la ricetta" })).toBeVisible();
+  panel = page.getByRole("dialog", { name: /^Pranzo, lunedì/ });
+  await expect(panel.getByRole("link", { name: "Spaghetti alla carbonara" })).toBeVisible();
+  await openRow(panel, "Modifica");
   await panel.getByRole("button", { name: "Sposta", exact: true }).click();
   // Fields in a column are as tall as what they hold, whichever stylesheet loads first: the label
   // «Pasto» and its button, not 220px.
@@ -72,15 +80,17 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
   expect(blocked).toEqual([]);
   await panel.getByRole("button", { name: "Sposta qui" }).click();
   // The panel stays open on the moved meal, so its title becomes «Cena, …».
-  panel = page.getByRole("complementary", { name: /^Cena, lunedì/ });
+  panel = page.getByRole("dialog", { name: /^Cena, lunedì/ });
   await expect(panel.getByRole("status")).toHaveText(/^Spostato a cena di lunedì/);
-  await expect(mondayCell(page, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 3 persone" })).toBeVisible();
+  await expect(mondayCell(page, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" })).toBeVisible();
   await expect(mondayCell(page, "Pranzo").getByRole("button", { name: /carbonara/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   // Delete the free entry, then take it back.
   await mondayCell(page, "Pranzo").getByRole("button", { name: /^pizza fuori/ }).click();
-  await page.getByRole("complementary", { name: /^Pranzo, lunedì/ }).getByRole("button", { name: "Elimina" }).click();
+  panel = page.getByRole("dialog", { name: /^Pranzo, lunedì/ });
+  await openRow(panel, "Modifica");
+  await panel.getByRole("button", { name: "Elimina" }).click();
   await expect(page.getByText("Hai eliminato «pizza fuori».")).toBeVisible();
   await expect(mondayCell(page, "Pranzo").getByRole("button", { name: /^pizza fuori/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Annulla" }).click();
@@ -89,16 +99,16 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
   // The server kept all of it.
   await page.reload();
   await expect(mondayCell(page, "Pranzo").getByRole("button", { name: "pizza fuori, non nella spesa" })).toBeVisible();
-  await expect(mondayCell(page, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 3 persone" })).toBeVisible();
+  await expect(mondayCell(page, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" })).toBeVisible();
 
   // On a phone the week is a list of days, no wider than the screen.
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole("table", { name: "Pasti della settimana" })).toHaveCount(0);
   const monday = page.getByRole("region", { name: /^Lunedì/ });
-  await expect(monday.getByRole("button", { name: "Spaghetti alla carbonara, 3 persone" })).toBeVisible();
+  await expect(monday.getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" })).toBeVisible();
   // Watched once the list has replaced the grid: for a frame after the resize the grid is still there.
   const width = await watchPageWidth(page);
-  await monday.getByRole("button", { name: "Spaghetti alla carbonara, 3 persone" }).click();
+  await monday.getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" }).click();
   await expect(page.getByRole("dialog", { name: /^Cena, lunedì/ })).toBeVisible();
   await page.keyboard.press("Escape");
   const { scrollWidth, screenWidth } = await width.widest();

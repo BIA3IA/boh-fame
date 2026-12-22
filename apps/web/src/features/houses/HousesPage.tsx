@@ -4,8 +4,9 @@ import { House } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
-import { Icon } from "../../components/ui/Icon.tsx";
-import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
+import { LinkRow } from "../../components/ui/LinkRow.tsx";
+import { OpenInPlace } from "../../components/ui/OpenInPlace.tsx";
+import { PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
@@ -15,7 +16,7 @@ import f from "../forms.module.css";
 import { houseKeys, housesQuery, memberCountLabel } from "./data.ts";
 import styles from "./houses.module.css";
 
-export function NewHouseForm({ first }: { first: boolean }) {
+export function NewHouseForm({ first, onCancel }: { first: boolean; onCancel?: () => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState(first ? "Casa" : "");
@@ -73,10 +74,15 @@ export function NewHouseForm({ first }: { first: boolean }) {
           {fieldErrors.displayName?.[0] ?? "Lo vedono solo le persone della casa, accanto alle spunte e alle righe che aggiungi."}
         </p>
       </div>
-      <div>
+      <div className={f.actions}>
         <Button type="submit" disabled={!name.trim() || !displayName.trim() || create.isPending}>
           {create.isPending ? "Creo la casa…" : "Crea la casa"}
         </Button>
+        {onCancel ? (
+          <Button variant="secondary" onClick={onCancel} disabled={create.isPending}>
+            Annulla
+          </Button>
+        ) : null}
       </div>
       {create.isError && !fieldErrors.name && !fieldErrors.displayName ? <ErrorState error={create.error} /> : null}
     </form>
@@ -106,36 +112,30 @@ function HousesPageContent() {
         <div className={styles.stack}>
           <ul className={styles.houses} aria-label="Le tue case">
             {houses.data.items.map((h) => (
-              <li key={h.id} className={styles.houseRow}>
-                <span className={styles.houseIcon} aria-hidden="true">
-                  <Icon as={House} size={22} />
-                </span>
-                <span className={styles.houseText}>
-                  <Link to={`/casa/${h.id}`} className={styles.houseLink}>
-                    {h.name}
+              <LinkRow
+                key={h.id}
+                to={`/casa/${h.id}`}
+                icon={House}
+                title={h.name}
+                meta={`${memberCountLabel(h.memberCount)}${h.role === "admin" ? ", la gestisci tu" : ""}`}
+              >
+                {h.newCalendarComments > 0 ? (
+                  <Link to={`/calendario?casa=${encodeURIComponent(h.id)}`} className={styles.newComments}>
+                    Novità nel calendario
                   </Link>
-                  <span className={styles.meta}>{memberCountLabel(h.memberCount)}</span>
-                  {h.newCalendarComments > 0 ? (
-                    <Link to={`/calendario?casa=${encodeURIComponent(h.id)}`} className={styles.newComments}>
-                      Novità nel calendario
-                    </Link>
-                  ) : null}
-                  {h.mealsToDecide > 0 ? (
-                    <Link to={h.firstToDecide ? houseCalendarHref(h.id, h.firstToDecide.date, h.firstToDecide.mealId) : `/calendario?casa=${encodeURIComponent(h.id)}`} className={styles.newComments}>
-                      Pasti da decidere nel calendario
-                    </Link>
-                  ) : null}
-                </span>
-                {h.role === "admin" ? <Badge>Gestisci tu</Badge> : null}
-              </li>
+                ) : null}
+                {h.mealsToDecide > 0 ? (
+                  <Link to={h.firstToDecide ? houseCalendarHref(h.id, h.firstToDecide.date, h.firstToDecide.mealId) : `/calendario?casa=${encodeURIComponent(h.id)}`} className={styles.newComments}>
+                    Pasti da decidere nel calendario
+                  </Link>
+                ) : null}
+              </LinkRow>
             ))}
           </ul>
           {houses.data.items.length < houses.data.maxHouses ? (
-            <details className={styles.panel}>
-              <summary className={styles.panelTitle}>Un'altra casa? Creala qui</summary>
-              <p className={styles.panelLead}>Le scorte di case diverse non si sommano mai: il latte a Milano non è il latte dai tuoi.</p>
-              <NewHouseForm first={false} />
-            </details>
+            <OpenInPlace label="Crea un'altra casa" lead="Le scorte di case diverse non si sommano mai: il latte a Milano non è il latte dai tuoi.">
+              {(close) => <NewHouseForm first={false} onCancel={close} />}
+            </OpenInPlace>
           ) : (
             <p className={f.hint}>Sei già in {houses.data.maxHouses} case, il massimo: per entrare in un'altra esci prima da una di queste.</p>
           )}

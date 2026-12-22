@@ -18,6 +18,15 @@ html {
   }
 }
 
+/* A panel over the page is open: only the panel scrolls (features/calendar/MealPanel.tsx). */
+html[data-scroll-lock] {
+  overflow: hidden;
+}
+
+html[data-scroll-lock="gutter"] {
+  scrollbar-gutter: stable;
+}
+
 /* The rule react-aria would add by itself (index.html, `react-aria-pressable-style`). */
 @layer {
   [data-react-aria-pressable] {
@@ -217,8 +226,8 @@ progress {
   color: var(--on-brand);
 }
 
-/* A <details> whose summary is a flex row loses the browser's triangle: this chevron says it
-   opens, and turns when it is open. */
+/* The one chevron of everything that opens in place (`Disclosure`, a button with
+   `aria-expanded`): it turns when it is open. */
 .disclosure-chevron {
   flex: none;
   transition-property: transform;
@@ -235,7 +244,8 @@ summary:has(> .disclosure-chevron)::-webkit-details-marker {
   display: none;
 }
 
-details[open] > summary > .disclosure-chevron {
+details[open] > summary > .disclosure-chevron,
+[aria-expanded="true"] > .disclosure-chevron {
   transform: rotate(180deg);
 }
 

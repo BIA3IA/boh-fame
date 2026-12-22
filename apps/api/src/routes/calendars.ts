@@ -23,12 +23,13 @@ import { and, asc, between, eq, inArray, isNull, or, sql, type SQL } from "drizz
 import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { calendarVisible, recipeAllowedIn, recipeServings, visibleRecipe, type CalendarRow, type RecipeInfo } from "../calendar/access.ts";
-import { commentCountSql, commentUnreadSql, noteMealChange, undecidedByHouse } from "../calendar/comments.ts";
+import { commentCountSql, commentUnreadSql, lastComment, lastCommentSql, noteMealChange, undecidedByHouse, withoutLastComment } from "../calendar/comments.ts";
 import { CLEAR_DECISION, deadlineOfRound, exportOptions, loadMealChoices, optionsToCopy, startVote, resolveOption, UNDECIDED_TITLE, type NewOption } from "../calendar/options.ts";
 import { closeDueVotes, closeIfDue } from "../calendar/deadline.ts";
 import { calendarSuggestions } from "../calendar/suggestions.ts";
 import { loadTables, syncTableServings } from "../calendar/table.ts";
 import { chosenDeadline, moveDeadline, noDeadlineHere, setDeadline } from "../calendar/votes.ts";
+import { listsOfMeals } from "../lists/week-meals.ts";
 import { AppError, notFound, zodFieldErrors } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
@@ -187,6 +188,7 @@ const mealColumns = (principalId: string, today: string) => ({
   commentCount: commentCountSql(),
   commentUnread: commentUnreadSql(principalId, today),
   commentUnreadWritten: commentUnreadSql(principalId, today, true),
+  lastComment: lastCommentSql(principalId),
 });
 
 type MealSelectRow = {
@@ -207,6 +209,7 @@ type MealSelectRow = {
   commentCount: number;
   commentUnread: number;
   commentUnreadWritten: number;
+  lastComment: Parameters<typeof lastComment>[0];
 };
 
 /**
@@ -241,10 +244,11 @@ async function selectMeals(db: Db, principalId: string, where: SQL | undefined, 
       optionVersionIds: choices.versionsOf(r.meal.id),
     })),
   );
+  const lists = await listsOfMeals(db, principalId, rows.map((r) => r.meal.id));
   return rows
     .map((r): Meal => {
       const at = tables.get(r.meal.id);
-      return { ...toMeal(r, viewing, today), ...choices.choiceOf(r.meal, r.houseId, at), table: at?.table ?? null, warning: at?.warning ?? null };
+      return { ...toMeal(r, viewing, today), ...choices.choiceOf(r.meal, r.houseId, at), table: at?.table ?? null, warning: at?.warning ?? null, inLists: lists.get(r.meal.id) ?? [] };
     })
     // In «Mie» a place shows one's own meals first, then the houses' (each in its own order):
     // positions of two calendars don't interleave.
@@ -291,7 +295,7 @@ function toMeal(r: MealSelectRow, viewing: string | null, today: string): Omit<M
     // Gone accounts leave no name (condivisione.md decision 8); who left keeps theirs, marked.
     createdBy: r.houseId ? { name: m.createdByPrincipalId ? r.authorName : null, inHouse: m.createdByPrincipalId !== null && r.authorState === "active" } : null,
     // A personal meal's comments are private notes: never «nuovi» (calendario-giornaliero.md §7).
-    comments: { count: r.commentCount, unread: r.houseId ? r.commentUnread : 0, unreadWritten: r.houseId ? r.commentUnreadWritten : 0, open: commentsOpenOn(m.date, today) },
+    comments: { count: r.commentCount, unread: r.houseId ? r.commentUnread : 0, unreadWritten: r.houseId ? r.commentUnreadWritten : 0, open: commentsOpenOn(m.date, today), last: lastComment(r.lastComment, r.houseId) },
     readOnly: viewing !== null && m.calendarId !== viewing,
     houseId: r.houseId,
     houseName: r.houseName,
@@ -811,7 +815,7 @@ export const calendarRoutes = new Hono<AppEnv>()
         });
         await syncTableServings(tx, { mealIds: [id] });
       });
-      return { status: 201 as const, body: await loadMeal(db, session.principalId, id, now) };
+      return { status: 201 as const, body: withoutLastComment(await loadMeal(db, session.principalId, id, now)) };
     });
     return c.json(result.body, result.status);
   })

@@ -232,7 +232,7 @@ function Leave({ room }: { room: RoomView }) {
   });
   if (room.state === "closed" || room.state === "expired") return null;
   return (
-    <section className={styles.leave} aria-label={isHost ? "Chiudi la stanza" : "Esci dalla stanza"}>
+    <section aria-label={isHost ? "Chiudi la stanza" : "Esci dalla stanza"}>
       {asking ? (
         <div className={styles.confirmBox} role="group" aria-label="Conferma">
           <p>

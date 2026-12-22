@@ -3050,6 +3050,9 @@ l'impaginazione migliorata dove è ancora debole».
 
 ## Nuova ricetta a righe (21/12/2026, issue #32)
 
+Aggiornata il 22/12/2026 da «Il modulo della ricetta come un foglio», in fondo: colonna «Letto come»,
+tre pulsanti per riga, sezioni con i due punti e casella del totale non ci sono più.
+
 Richiesta della proprietaria: ingredienti come righe di una tabella, passaggi come righe numerate e
 non testo libero, tempi da scrivere o calcolati. Vale per ogni pagina del modulo ricetta (nuova,
 modifica, controllo di un'importazione). Colonna unica, «Privata» e tag a sezioni c'erano già. I
@@ -3998,7 +4001,7 @@ Le scelte, ognuna **decisa su delega della proprietaria, 20/12/2026, si può cam
   didascalia originale resta nella scheda del video, accanto alla traduzione, e una nota chiede di
   confrontarle. Quando arriverà il controllo dei numeri del §5.3 di `import.md`, va fatto sulla
   risposta del modello **prima** della conversione delle once, che è nostra.
-- **La didascalia è sempre aperta** nella revisione, intera, e sotto ha «Copia negli ingredienti»
+- **La didascalia è sempre aperta** nella revisione (dal 22/12/2026 sta nella riga della fonte, che si apre), intera, e sotto ha «Copia negli ingredienti»
   e «Copia nei passaggi». Copiano le righe della didascalia (divise come le divide il lettore,
   senza emoji, pallini, intestazioni e hashtag) **in fondo** al campo, senza sostituire niente: chi
   importa toglie quello che non serve. Se la didascalia ha almeno una delle sue intestazioni
@@ -4832,7 +4835,13 @@ aperto, o il codice se ne scosta, è **deciso su delega della proprietaria, 22/1
   `&pasto=<id>`, che la pagina toglie dall'indirizzo appena ha aperto il pannello.
 - **«Vedi» verso un'altra settimana** passa dallo stesso `&pasto=<id>`. Prima il pannello si chiudeva appena
   aperto, perché il pasto si cercava nella settimana ancora sullo schermo: valeva anche per i commenti nuovi.
-- **La vista Giorno** mette l'icona del voto sui pasti da decidere di casa; nel personale restano le posate.
+- **La vista Giorno** mette l'icona del voto sui pasti da decidere di casa; nel personale la scheda è solo testo.
+  Sul telefono è una fascia alta 5,5 rem, non 16:9: un segnaposto grande come una foto spingeva giù le opzioni.
+- **La scadenza sta sopra le opzioni**, non nella riga chiusa «Modifica»: è la prima cosa da sapere di un voto. Di
+  chiuso c'è la modifica: le tre scelte si aprono con «Cambia». Dopo «Scegli lo stesso», «Ritira lo stesso» o
+  «Lascia stare» il focus torna sul pulsante che aveva fatto la domanda.
+- **Nella griglia la tessera** dice solo «mer 20:00» (nell'elenco del telefono «si decide mer 20:00»), poi «Pari» e
+  «Da votare»; chi usa un lettore di schermo sente sempre la frase intera.
 - **Con l'app aperta e il server tornato indietro**, la pagina nuova legge risposte senza voti né scadenza: non
   mostra «Mi va» né «Cambia», e il resto funziona.
 
@@ -4944,7 +4953,6 @@ si può cambiare**:
   una casa, propone «Condividi con <Casa> e metti in calendario». Le bozze proprie si mettono solo
   in «Mie»; una ricetta privata condivisa da un altro membro solo nelle case con cui è condivisa.
 
-
 ### Vista Giorno, passo B
 
 Scelte **deciso su delega della proprietaria, 21/12/2026, si può cambiare**:
@@ -4960,3 +4968,338 @@ Scelte **deciso su delega della proprietaria, 21/12/2026, si può cambiare**:
   la finestra di scrittura resta quella del server, senza limitare la lettura allo scrivibile.
 - Per questo passo build, e2e e screenshot telefono/desktop chiaro/scuro sono differiti a Drago
   Bianco su istruzione della proprietaria; la PR resta in MERGE-HOLD fino a tale verifica.
+
+## «Non la voglio»: scartare una ricetta importata (22/12/2026)
+
+Richiesta della proprietaria, 22/12/2026: «dopo aver controllato una ricetta da inserire, devi anche
+poter decidere di non inserirla, e annullarla e non tenerla on hold». Il comportamento è nel §4.3 di
+[algoritmi/import.md](algoritmi/import.md). Nessuna migrazione. Le scelte qui sotto sono **decise su
+delega, si può cambiare**:
+
+- **Le modifiche non salvate si salvano nella bozza**, nella stessa richiesta dello scarto, invece di
+  chiedere: chi scarta ha già deciso, e «Annulla» deve ridare la bozza come l'aveva davanti. La
+  pagina chiede solo se la bozza non le può tenere (un campo non valido).
+- **«Annulla» dopo la revisione non cambia pagina**: la rimette tra quelle da controllare e offre
+  «Aprila». Riportare subito indietro farebbe perdere quello che si è cominciato nella prossima.
+- **Dall'elenco la risposta è nella riga** («Scartata», con «Rimettila» al posto di «Non la
+  voglio»), non un avviso in cima: con venti righe l'avviso sarebbe fuori dallo schermo.
+- **«Scarta le N da controllare»** c'è da due in su, chiede conferma e scarta solo le bozze viste in
+  pagina, alla versione vista. Una diventata pronta, salvata o cambiata intanto resta. Non tocca
+  quelle «Solo titolo», che non sono tra le ricette da controllare.
+- **Il codice `DISCARDED`** sull'elemento `cancelled` invece di uno stato nuovo: un valore nuovo
+  dell'enum chiederebbe una migrazione. La versione del sito di prima lo legge come «Fermata», senza
+  rompersi, quindi il ritorno alla versione precedente funziona.
+- **L'audio in attesa si dimentica, le parole già sentite no**: stanno nella bozza e se ne vanno con
+  lei, come diceva già il §7.5. Il video caricato conta comunque tra i 10 del giorno.
+- **«Solo titolo»** non aveva un modo di dire no: ora ha «Non la voglio». **I segnalibri** in «Da
+  completare» ce l'avevano già («Togli») e restano così. Un sito non importabile non ha una bozza,
+  quindi non c'è niente da scartare.
+- **La bozza si rilegge ogni volta che si apre la pagina.** Prima, riaperta entro cinque minuti,
+  mostrava il testo di quando era stata aperta la prima volta, anche dopo «Salva la bozza per dopo».
+- **La data è l'ultimo giorno intero sicuro**, non il settimo: la pulizia passa di notte, o più tardi
+  se il server era spento. Le bozze scartate restano 7 giorni, come dice la specifica.
+- **«Rimettila» dopo aver salvato la stessa pagina da un'altra importazione** avvisa che la bozza
+  aggiorna quella ricetta. L'avviso non dice più «sulla fonte è cambiata»: qui può non esserlo.
+- **Gli e2e alzano il ritmo di lettura delle fonti nel loro database** (`tests/e2e/setup.ts`) e alla fine
+  lo rimettono: insieme superavano le 6 pagine al minuto. Il codice dell'app non cambia.
+
+## Calendario, passo 6: la spesa della settimana (21/12/2026, issue #40 e #29)
+
+È il passo 6 di `docs/algoritmi/calendario.md` §14 e il passo 1 di `docs/algoritmi/spesa.md` §11: dai
+pasti alla lista, e l'avviso quando il calendario cambia. Il progetto è quello approvato; qui ci sono
+le aggiunte e i buchi riempiti scrivendo il codice (**decisi da noi, si possono cambiare**).
+
+**Cosa è diverso dai documenti**
+
+- **Due rotte in più** di A.3: l'anteprima della finestra «Fai la spesa» e
+  `recalculate-from-calendar`, che prepara «Aggiorna la lista». Si applica con la rotta di sempre.
+  La creazione riceve anche dispensa, negozio, carta e «da ricomprare», come una lista da ricetta.
+- **`shopping_lists.free_entries`** arriva adesso, da spesa A.11: serve a «Non nella spesa». Finché la
+  lista è aperta, la pagina la legge dal calendario di adesso; la copia serve quando si archivia.
+- **La spesa parte da oggi**: i giorni passati non si scelgono, anche se la settimana sullo schermo li
+  contiene.
+- **La dispensa** è quella di sempre per le liste (la predefinita, o una della casa): la dispensa del
+  calendario (§9.2) arriva con il passo 7. Gli avanzi (§5) e le prenotazioni (spesa §11 passo 2) non ci
+  sono ancora, quindi non contano.
+- Un tipo di pasto che questo codice non conosce, come il «da decidere» in arrivo, va in «Non nella
+  spesa» e non rompe niente.
+
+**Aggiungere a una lista aperta** si applica subito, senza anteprima: entrano solo pasti nuovi, le
+spunte e le righe a mano restano. Dispensa e negozio sono quelli della lista. Se il negozio della lista
+non è più utilizzabile da chi aggiunge, la risposta è 422 e dice di sceglierne un altro in «Ricette e
+dosi».
+
+**Quando il calendario cambia** (§8.3)
+
+- Il confronto c'è finché la lista è aperta e il suo ultimo giorno non è più vecchio dei 14 giorni in cui
+  il calendario si scrive ancora. Un pasto nuovo in un giorno già passato non è una novità.
+- **I pasti passati** (giorno prima di oggi, a Roma) restano nella lista come storia ma **non contano nel
+  fabbisogno da togliere alla dispensa** (deciso su delega della proprietaria, 21/12/2026, si può cambiare): dopo aver
+  cucinato la dispensa è scalata, e contarli ancora ricomprerebbe la cena di ieri. Quello che era già
+  comprato resta, con il suo prezzo, e restano le righe a mano. Una riga non spuntata che serviva solo a
+  loro si propone da togliere nell'anteprima, mai in silenzio: aggiungendo giorni a una lista aperta, che
+  non ha anteprima, resta dov'è. Una riga non spuntata che serve anche a pasti da cucinare prende subito
+  la quantità giusta.
+- **Il pasto di oggi conta fino a mezzanotte**, anche se l'hai già cucinato e la dispensa è scalata: per
+  quelle ore la lista può chiedere troppo, mai troppo poco. «Ho cucinato» oggi non sa per quale pasto è;
+  lo saprà con il passo 7 («Ho cucinato» dal calendario).
+- Le persone si confrontano solo se la ricetta è «per N persone». Un pasto tornato «da decidere» conta
+  come tolto. Una nuova revisione della ricetta non è una novità: restano la revisione e le scelte fatte
+  nella lista. Quando cambiano le persone, gli arrotondamenti a mano di quel pasto si azzerano.
+- Un pasto tolto a mano dalla lista è «lasciato fuori apposta»: non torna come «pasto nuovo». Torna se si
+  rifà la spesa di quel giorno in quella lista.
+- **Ricetta non più condivisa**: la revisione che la lista usa già resta leggibile per i conti di quella
+  lista, e solo per quella. **Ricetta cancellata**: le sue righe restano ferme. Limite: una riga che
+  serviva anche ad altre ricette cresce solo se le altre, da sole, ne chiedono di più.
+- Al momento di applicare, un pasto finito nel frattempo in un'altra lista aperta fa rispondere 409: si
+  rifà l'anteprima.
+
+**Quello che è già comprato si conta una volta sola, e mai troppo poco.** La regola, con i casi e la
+simulazione che la controlla, è in `spesa.md` §8.1: fabbisogno, meno la dispensa della lista adesso, meno
+il comprato che lì non è mai entrato; contro quest'ultimo contano anche i pasti passati, che l'hanno
+mangiato. Gli acquisti sono quelli registrati da «Aggiungi gli acquisti alla dispensa», in tutte le
+dispense (indice nuovo su `inventory_events.operation_id`). Scelte:
+
+- **Nel dubbio si chiede di più, o si dice «controlla».** Per esempio, se la dispensa della lista copriva
+  una parte e un pasto passato l'ha usata, la lista può chiedere quella parte in più. Se il comprato è un
+  po' in quella dispensa e un po' altrove, e da questo dipende se manca qualcosa, l'anteprima dice «Già
+  presi, ma non sappiamo quanto ne resta: controlla se bastano», e la riga resta com'è con scritto
+  «Controlla se basta» e il pulsante «Basta così». Risposto una volta, torna solo se c'è più da cucinare o
+  se nella dispensa della lista ce n'è meno.
+  Limite: un secondo pasto senza quantità, dopo la risposta sul primo, non lo fa tornare.
+- **Spuntare vuol dire aver comprato quello che la lista chiedeva**, non la confezione intera: il resto
+  del pacco conta solo quando entra in dispensa, dove si scrive quanto si è preso davvero.
+- **Un pasto passato tolto dalla lista o dal calendario vale come non cucinato**: quello che era per lui
+  risulta ancora in casa. Limite: se invece l'avevi mangiato, la lista chiede troppo poco.
+- **Un acquisto messo in un'altra dispensa conta per la quantità registrata**, anche se lì poi l'hai
+  buttato o corretto: la lista guarda dentro una dispensa sola, la sua. Limite: in quel caso chiede troppo
+  poco; si rimedia con una riga a mano.
+- **«Da integrare» se ne va** quando non manca più niente, e l'anteprima lo dice («Già presi, non c'è più
+  niente da integrare»). La riga torna «in dispensa», così lo stesso acquisto non si propone due volte.
+
+Una riga comprata che la dispensa ora copre resta tra quelle prese, invece di passare in «già acquistato,
+non più necessario». Quando c'è «da integrare», «Aggiungi gli acquisti» propone solo l'integrazione se il
+resto è già in una dispensa, altrimenti tutte e due.
+
+**Le liste di sempre**
+
+- Una lista dal calendario può restare senza ricette; le altre ne hanno sempre almeno una. Le ricette
+  aggiunte a mano restano al massimo 10, i pasti si contano a parte.
+- Una pagina aperta da prima, che non manda il pasto di ogni ricetta, si ricollega dalla revisione.
+- «Copia» e «Porta in casa» lasciano indietro il legame con il calendario, i pasti e «Non nella spesa»:
+  altrimenti la casa leggerebbe le voci del calendario personale.
+- «Non nella spesa» non entra in «Copia testo»: è un promemoria, non una cosa da comprare.
+
+**La pagina.** «Fai la spesa» è l'azione principale del calendario: a destra sotto la settimana sul
+desktop, fissa sopra la barra in basso sul telefono; con un pannello aperto diventa un contorno, così
+l'azione zucca resta una. La finestra non chiede il nome («Spesa di sabato», si cambia nella lista). I
+giorni portano il numero solo quando due hanno lo stesso nome.
+
+**Tornare alla versione precedente, e poi avanti.** La migrazione aggiunge soltanto, e i campi nuovi delle
+risposte sono facoltativi. La versione vecchia però può riscrivere una lista senza le colonne che non
+conosce:
+
+- **se la ricalcola**, le ricette perdono il pasto. Questa versione segna `by_hand` sulle ricette aggiunte a
+  mano, quindi riconosce quelle rimaste senza. Ritrova il pasto da sola quando il modo è uno solo: stessa
+  ricetta e stesse persone, oppure una ricetta e un pasto soli. Altrimenti lo chiede, e fino alla risposta
+  non aggiunge niente. Una ricetta che nessun pasto usa più resta in lista come aggiunta a mano, e la
+  lista lo dice una volta. Una nuova «Fai la spesa» guarda anche i pasti ritrovati nelle altre liste;
+  se non è sicura, li lascia fuori e scrive «forse è già in…», con «Metti lo stesso». Limite: finché
+  la lista non viene riscritta da questa versione, i suoi pasti non risultano «In lista» nel calendario;
+  e un pasto spostato fuori dai giorni della lista proprio in quel mentre non si ritrova: una nuova «Fai la
+  spesa» lo prende senza il «forse è già in…»;
+- **se la porta in una casa**, restano il calendario personale e «Non nella spesa». Una lista vale come
+  «dal calendario» solo se il padrone è lo stesso: altrimenti si legge, si ricalcola e si aggiungono pasti
+  come a una lista senza calendario, e alla prima scrittura i resti si cancellano.
+
+**Due cose insieme.** I pasti si bloccano prima delle ricette della lista e in ordine di id, come quando la
+pulizia notturna li elimina per sempre. Anche «Fai la spesa» ricontrolla la versione della dispensa mentre scrive, e se è cambiata
+risponde 409. La chiave della richiesta resta la stessa finché la richiesta è la stessa: ripremere dopo una
+risposta persa non fa una seconda lista, e due richieste uguali nello stesso istante ne fanno una sola.
+Una spunta che sta arrivando si aspetta: la riga appena presa non si riscrive come se fosse da comprare.
+
+**Chi se ne va.** Una lista personale se ne va con l'account; quella di una casa resta, senza i nomi, i
+pasti del calendario personale e le ricette private di chi è uscito. I collegamenti nuovi (il calendario
+della lista, il pasto di ogni ricetta) aspettano la fine della cancellazione come gli altri: vedi
+«Cancellare l'account: i controlli tra tabelle aspettano la fine».
+
+## Il modulo della ricetta come un foglio (22/12/2026)
+
+Richiesta della proprietaria, 22/12/2026, guardando «Controlla e salva» online: «anche qui, una serie
+di cose difficili da capire, molto brutta la ui di inserimento». Vale per «Nuova ricetta», «Modifica la
+ricetta» e «Controlla e salva». La regola di stile è in `docs/design.md`, «Il foglio». Contratti, API e
+quello che si salva non cambiano. I dettagli sono **decisi su delega della proprietaria, 22/12/2026, si
+può cambiare**:
+
+- **Ordine**: titolo, ingredienti (con «per 4 persone» nella stessa testata), procedimento, quanto ci
+  vuole, che piatto è, «Altri dettagli» (descrizione, difficoltà, occasioni, caratteristiche), azioni.
+  Le otto categorie si vedono tutte. Invio nel titolo porta al primo ingrediente.
+- **Dosi**: − e + sulle persone; «Pezzi o peso» passa a un testo libero («12 biscotti», «una teglia»).
+  Quello che non si riconosce resta com'è scritto. Da vuoto, + parte da 4.
+- **Righe**: ce n'è sempre una vuota in fondo, quindi «Aggiungi ingrediente» e «Aggiungi passaggio» non
+  servono. Sposta su, sposta giù, inizia una parte da qui e togli stanno in un «⋯» per riga (con il menu
+  la protezione dal doppio tocco non serve più); Alt con le frecce, Invio, Backspace e incolla restano.
+- **Parti**: «Dividi in parti» crea una riga titolo, che nel modulo si vede senza i due punti; si salva
+  come prima («Per la crema:»), quindi le ricette di prima si riaprono uguali. Backspace non unisce mai
+  una parte a un ingrediente. «Per la crema:» scritto a mano diventa una parte appena si esce dalla riga.
+  Un elenco incollato nel nome di una parte arriva intero: il nome si ferma alla sua lunghezza massima e
+  quello che avanza va su una riga sua.
+- **Come l'abbiamo letto** si dice solo quando c'è da guardare: «letto come sale fino» se l'alimento non è
+  quello scritto, «Quale pepe?», «non riconosciuto» (che va bene lo stesso), la quantità se è diversa da
+  quella scritta («letto 800 g», «quantità non letta») o se la misura non è stata capita («5 dag di
+  burro»: «letto 5 pezzi»). Una riga letta com'è scritta non dice niente: la spunta da sola non si capiva.
+  Le etichette «facoltativo» e «alternativa» non ci sono più: lo dice già il testo.
+- **Tempi**: niente casella «Le fasi sono una dopo l'altra». Se «In tutto» è vuoto e ci sono la
+  preparazione e almeno un'altra fase, il modulo chiede «In tutto fanno 25 minuti?» e lo scrive solo con
+  il sì. Dopo il sì il totale segue le sue fasi finché restano quelle; con una fase in più o in meno si
+  richiede. `totalIsDerived` («stimato») vale solo con tutte e tre le fasi note, come prima: con una
+  sconosciuta il totale è quello che hai confermato tu. Una ricetta salvata con un totale calcolato si
+  riapre e si risalva identica.
+- **Controlla e salva** comincia dal titolo della ricetta. Subito sotto c'è quello che c'è da controllare:
+  ogni avviso intero, una volta sola, con un pulsante che porta al primo campo da sistemare; accanto al
+  campo restano poche parole («Mancano i tempi.»), che spariscono quando lo hai sistemato (gli ingredienti
+  e i passaggi già letti restano da confrontare). Le note che non chiedono niente stanno chiuse in «Come
+  l'abbiamo letta». Poi una riga che si apre, «Da TikTok · …», con l'originale, la didascalia e il video:
+  la didascalia non è più aperta dall'inizio (lo era dal 20/12/2026), ma basta un tocco; se il video
+  aspetta una risposta la riga è già aperta.
+- **Azioni** in una barra ferma in basso. Dopo un rifiuto il fuoco va al primo campo da correggere, o
+  alla categoria che manca. «Salva la bozza per dopo» è «Salva per dopo»; che la ricetta la leggono tutti
+  lo dice una riga, con il resto a richiesta.
+- **Uscire con modifiche non salvate** chiede conferma, in tutte e tre le pagine: un link, «indietro», la
+  scheda chiusa. Mai dopo un salvataggio riuscito; dopo «Salva per dopo» contano solo le modifiche nuove.
+  Nemmeno dopo «Non la voglio»: le modifiche sono nella bozza scartata, e «Annulla» le ridà.
+- **«Non la voglio»** è la terza azione della barra, solo parole: in fondo alla riga, o sotto i due
+  pulsanti sul telefono.
+- **Invio** nelle persone e nei minuti passa al campo dopo, come nel titolo: salva solo il pulsante.
+- **Gli errori** del server spariscono quando si cambia il loro campo, e «Da controllare (N)» scende.
+- **Titolo della ricetta**: un campo con la sua etichetta e il bordo. Il titolo della pagina resta il più
+  grande, e in modifica non ripete il nome della ricetta.
+
+## Interfaccia: bordi, tendine e righe uguali in tutto il sito (22/12/2026)
+
+Richiesta della proprietaria, 22/12/2026: su «Boh, casa» la riga della casa era più stretta del
+riquadro sotto, la tendina aveva il triangolo del browser e «Gestisci tu» sembrava un pulsante.
+Sistemata la pagina e cercati gli stessi errori nelle altre. Le regole sono in `docs/design.md`,
+«Impaginazione».
+
+- **Tre componenti al posto di copie**: `Disclosure`, `LinkRow`, `OpenInPlace` in `components/ui/`.
+- **Schede delle ricette**: tempo, difficoltà e resa su una riga sola a ogni larghezza («40 min ·
+  Facile · 4 persone»), come già sul telefono. Le etichette restano per i lettori di schermo.
+- **«Boh, scegli tu»** dice «16 h 45 min in tutto», non «1005 minuti totali».
+- **Dispensa**: la matita sta accanto al nome e le azioni in una riga sotto. Dopo «Togli dalla
+  dispensa» il fuoco va ancora alla prima azione della riga vicina. «Elimina dispensa» è l'ultima.
+- **Lista**: «Gestisci lista» è un pulsante come gli altri e apre un pannello sotto la fila.
+- **Ruota**: la nota sotto «Non lo so, riempila tu» è più corta; dice ancora che le idee vengono
+  dai tuoi gusti e che mancano quelle che non mangi.
+- **Restano com'erano** calendario, `ScopePicker` e la pagina che importa: ci lavora altro codice in
+  parallelo. Nel modulo della ricetta solo «Pezzi o peso» si allinea alla colonna; in «Controlla e
+  salva» la riga della fonte usa la tendina comune.
+
+## Calendario: scheda, testata e settimana (22/12/2026, issue #29)
+
+La proprietaria ha guardato il calendario online e ha chiesto tre cose:
+
+> però questa ui è molto brutta... vedi come sono tutti i cambi, e poi tutto dovrebbe essere
+> chiudibile nella sua card, e poi i pulsanti settimana giorno pure sono brutti
+
+> anche qui, "gestisci la casa" lì non ha minimamente senso in quella posizione
+
+> anche la griglia della settimana è difficile da guardare
+
+Il disegno è in `docs/design.md` («Impaginazione» e «Controlli che tornano») e in
+[`algoritmi/calendario-giornaliero.md`](algoritmi/calendario-giornaliero.md) §3.3, §4.4 e §4.5. Con la
+scheda arriva anche il passo D: il filo dei commenti dentro la scheda del giorno. Nessuna migrazione.
+
+Chiesto da lei: righe richiudibili nella scheda, un selettore solo per Settimana | Giorno, interruttori al
+posto di frasi e pulsanti per le presenze, «Gestisci la casa» fuori dalla fila dei selettori, una settimana
+in cui si vedono i piatti.
+
+Le scelte di dettaglio, **decise da noi, si possono cambiare**:
+
+- **«Gestisci la casa» sparisce da Dispensa e Liste**: lì non c'è una frase sulla casa a cui attaccarlo, e
+  «Casa» è già nel menu. Nel calendario chiude la frase sotto il titolo.
+- **«Porzioni», non «persone», per un pasto già in calendario**: accanto a «2 a tavola», «5 persone»
+  sembrava contare qualcun altro. Il pannello per aggiungere una ricetta dice ancora «Persone».
+- **Porzioni e testi si salvano da soli, ognuno col suo «Salva»**, che c'è solo quando serve; prima un
+  «Salva» unico era sempre in fondo alla scheda. Gli interruttori valgono subito.
+- **L'ultimo commento nel riassunto** viaggia con il pasto (`Meal.comments.last`, facoltativo), tagliato a
+  80 caratteri e solo per chi può leggere il filo; la pagina non chiede i commenti di ogni pasto. Il filo
+  si apre sui dieci più recenti e sui nuovi, con «Mostra tutti i commenti (N)».
+- **I giorni passati non hanno il «+» nella settimana**, come nel mockup. Si possono ancora riempire entro
+  la finestra di scrittura dalla vista Giorno; una settimana tutta passata lo dice.
+- **In settimana niente segnaposto per le foto che mancano**, nel giorno sì: lì la scheda è una sola per
+  volta, qui sarebbero venti disegni.
+- **Il bordo tratteggiato** ora vuol dire solo «Da decidere». Un pasto di casa in «Mie» si riconosce
+  dall'icona e dal nome della casa.
+- **«In lista»** sulla tessera non dice più quale lista: il nome intero è nel pannello e nel nome
+  accessibile.
+- **«Mostra colazione, merenda e dolce»** vale per tutta la settimana anche sul telefono, dove prima si
+  apriva un giorno alla volta, e diventa «Nascondi …». Sotto, se nella settimana ci sono giorni passati,
+  una riga dice che lì si aggiunge aprendo il giorno.
+
+Dopo una revisione indipendente, lo stesso giorno:
+
+- **Spegnere «Come chi è a tavola» con un numero non salvato salva quel numero**: spegnere vuol dire «le
+  scelgo io», e il numero scelto è lì. Accenderlo, invece, lo butta via.
+- **«Vedi» verso un altro giorno o un'altra settimana** passa dall'indirizzo: `&pasto=<id>`, più
+  `&commenti=1` per aprire la riga dei commenti. Resta nella vista in cui si è (Giorno o Settimana), e la
+  pagina toglie i due segni appena ha aperto il pasto.
+- **L'ultimo commento non entra nelle risposte conservate** per le richieste ripetute
+  (`idempotency_records`, 24 ore): è testo di un'altra persona, e deve sparire quando lei lo elimina.
+  Quelle risposte (ospite, opzione, opzione riportata, alternativa) non hanno `comments.last`.
+- **«Opzioni», non «proposte»**, per un pasto da decidere: è la parola di
+  [`algoritmi/calendario-proposte.md`](algoritmi/calendario-proposte.md). «Proposte per questo posto»
+  resta per le ricette scelte dal motore.
+- **La frase sotto «Boh, calendario» in «Mie»** torna a dire che lo vedi solo tu e, se hai una casa, dove
+  si cambiano i pasti di casa.
+
+Secondo giro, lo stesso giorno, guardando le schermate della prima versione: la griglia e il giorno su
+desktop non andavano ancora. Scelte **prese su delega della proprietaria (22/12/2026), si possono
+cambiare**; dove contraddicono i punti sopra, valgono queste:
+
+- **Su desktop il pannello è un cassetto sopra la pagina**, a destra, largo 400 px: velo leggero, si
+  chiude con Esc, «Chiudi» o un clic fuori, e il fuoco torna alla tessera. Prima stringeva la griglia
+  fino a spezzare i titoli; ora la griglia è la stessa, aperto o chiuso. Il prezzo: per passare da un
+  pasto all'altro prima si chiude.
+- **Tessere**: titolo di tre righe al massimo, poi i puntini, senza trattini; il titolo intero è nel nome
+  accessibile e nel cassetto. Foto bassa e uguale per tutte. «nota» e «2 commenti» scritti, non solo
+  un'icona.
+- **Un posto vuoto della griglia è un «+» tenue senza fondo**: il riquadro c'è solo con il puntatore o il
+  fuoco. Sotto un pasto non c'è più un secondo «+»: «Aggiungi un altro pasto» sta nel suo pannello.
+- **Telefono, settimana: un solo «Aggiungi» per giorno**, accanto al nome. Il posto si sceglie in cima al
+  modulo, con tutti e cinque i posti (tranne quelli pieni) e già scelto il primo vuoto tra quelli che la
+  settimana mostra. Per questo lì non serve più «Mostra colazione, merenda e dolce». Un giorno vuoto è una
+  riga sola.
+- **Giorno: una colonna sola a ogni larghezza**, nell'ordine della giornata. Da 600 px la foto sta a
+  sinistra (fino a 320 per 240 px circa) e tutto il resto, righe comprese, a destra. Sul telefono la foto
+  grande resta.
+- **Senza foto niente segnaposto, neanche nel giorno**: la scheda è il suo testo.
+- **Testata**: due mesi si scrivono corti («28 dic 2026 – 3 gen 2027»), così la data sta su una riga; «Fai
+  la spesa» su desktop è sulla riga di Settimana | Giorno; sul telefono la frase sotto il titolo è una riga
+  e il ritorno a questa settimana dice «Oggi», accanto alle frecce. Il nome lungo di una casa finisce con i
+  puntini dentro il suo pulsante, anche in Dispensa e Liste.
+
+Terzo giro, lo stesso giorno, unendo `main` con le tendine comuni (#131); sempre su delega:
+
+- **Chiudere il pannello non perde le parole scritte.** Commento, modifica di un proprio commento, nota e
+  voce libera restano per pasto finché la pagina del calendario è aperta, comunque la si chiuda; riaprendo,
+  la riga dice «da salvare». Niente finestra di conferma: chiederebbe a ogni clic fuori una cosa che si può
+  semplicemente non perdere. Niente nel browser: uscendo dalla pagina o dall'account le bozze spariscono.
+- **Ospite, spostamento, porzioni e il modulo «Aggiungi» no**: si rifanno in un attimo.
+- **«Opzioni scartate» usa `Disclosure`.** Le righe di un pasto restano `MealRow`; il perché è in
+  `docs/design.md`.
+- **«Mostra colazione, merenda e dolce» ha il colore di ciò che si preme e una freccia**: grigio sembrava
+  una frase, e la proprietaria se n'era già lamentata.
+- **In «Mie» il piatto viene prima della casa**: il nome della casa sta sotto, su una riga, con i puntini;
+  intero è nel nome accessibile.
+- **«0 a tavola» non si scrive accanto alle porzioni**: lo dice già la riga «A tavola», «nessuno».
+- **La riga «Commenti» aperta non ripete l'ultimo commento**, che è subito sotto.
+- **Una bozza ricorda da che parole è partita.** Tornata a quelle, non è più una bozza e il campo segue il
+  pasto; si salvano solo i campi cambiati davvero. Se intanto la nota o la voce libera è cambiata, una riga
+  accanto al campo dice com'è adesso: salvare la sostituisce, ma sapendolo. Le porzioni no: quelle di adesso
+  sono già scritte in testa al pannello.
+- **Una risposta che arriva tardi non tocca il pannello di un altro pasto**: non lo chiude, non gli prende il
+  fuoco e non ci scrive dentro. L'esito si legge sulla pagina, a pannello chiuso.
+- **Cambiare settimana, giorno o vista chiude il pannello**, anche con «indietro» del browser.
+- **Lo scorrimento dietro al pannello si ferma con una regola di `base.css`** (`data-scroll-lock` su `html`),
+  non con `usePreventScroll` di React Aria: su iOS quello aggiunge uno `<style>` che la CSP rifiuta.

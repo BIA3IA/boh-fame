@@ -1,17 +1,9 @@
 /* Houses (docs/algoritmi/condivisione.md). Tokens only: docs/design.md, «Spaziature e forme». */
 
 /* «Mie · Casa Milano»: a row of pill buttons, scrolling sideways on a phone if it must. */
-.scopeBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-  margin-bottom: var(--space-4);
-}
-
 .scope {
   display: flex;
+  margin-bottom: var(--space-4);
   gap: var(--space-2);
   overflow-x: auto;
   max-width: 100%;
@@ -37,6 +29,24 @@
     border-color var(--dur-fast) ease;
 }
 
+/* A long name ends with dots inside its button, never cut by the edge of the screen; with many
+   houses the row scrolls. */
+.scopeHouse {
+  flex: 0 1 auto;
+  min-width: 7rem;
+}
+
+.scopeButton svg {
+  flex: none;
+}
+
+.scopeName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .scopeButton:hover {
   border-color: var(--primary);
 }
@@ -45,10 +55,6 @@
   background: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary);
-}
-
-.scopeManage {
-  font-weight: 600;
 }
 
 .stack {
@@ -103,63 +109,6 @@
   gap: var(--space-3);
 }
 
-.houseRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-m);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  position: relative;
-}
-
-.houseRow:hover {
-  border-color: var(--primary);
-}
-
-.houseIcon {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--primary-soft);
-  color: var(--primary);
-}
-
-.houseText {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
-}
-
-.houseLink {
-  font-weight: var(--weight-strong);
-  font-size: 1.0625rem;
-  color: var(--text);
-  text-decoration: none;
-}
-
-/* The whole row is the link's hit area. */
-.houseLink::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-
-.houseLink:focus-visible {
-  outline: none;
-}
-
-.houseRow:has(.houseLink:focus-visible) {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-
 .meta {
   margin: 0;
   color: var(--text-muted);
@@ -170,6 +119,10 @@
 .newComments {
   position: relative;
   z-index: 1;
+  /* Up to two, one under the other, on top of the row's own link: each as tall as a finger. */
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
   justify-self: start;
   color: var(--primary);
   font-size: var(--text-s);
@@ -193,13 +146,6 @@
 .member:first-child {
   border-top: 0;
   padding-top: 0;
-}
-
-.memberHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
 }
 
 .memberName {
@@ -251,6 +197,12 @@
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--space-2) var(--space-3);
+}
+
+/* A select or a field of a few words does not cross the page (docs/design.md, «Campi larghi»). */
+.moveBox .inline > :not(button) {
+  flex: 1 1 16rem;
+  max-width: 32rem;
 }
 
 .danger {

@@ -1,5 +1,5 @@
 import type { ListPurchasesCreate, ListPurchasesResult, Quantity, ShoppingItem, ShoppingList, Unit } from "@boh/contracts";
-import { fromBase, purchaseProposal, toBase } from "@boh/domain";
+import { fromBase, purchaseProposal, toBase, topUpProposal } from "@boh/domain";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Link } from "react-router";
@@ -10,7 +10,7 @@ import { api, ApiError } from "../../lib/api.ts";
 import { useOnline } from "../../lib/online.ts";
 import { finishOperation, operationId } from "../../lib/operation.ts";
 import { queryKeys } from "../../lib/queries.ts";
-import { cap } from "../../lib/text.ts";
+import { cap, keepUnits } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { usePantryOptions } from "../houses/data.ts";
 import { parseAmount, qtyLabel, UNIT_OPTIONS } from "../pricing/format.ts";
@@ -38,19 +38,21 @@ function fieldsOf(q: Quantity | null, fallback: Quantity | null): { amount: stri
 }
 
 /**
- * What goes in by default: the whole packages, or only the top-up when the row was already in a
- * pantry and a recalculation asked for more («da integrare»).
+ * What goes in by default: the whole packages; with something to top up («da integrare»), that too,
+ * or that alone when what was bought before is already in a pantry.
  */
-const proposedOf = (i: ShoppingItem): Quantity | null => i.topUp ?? purchaseProposal(i.content).quantity;
+const proposedOf = (i: ShoppingItem): Quantity | null => (i.topUp ? topUpProposal(i.content, i.topUp, i.boughtInPantry !== false) : purchaseProposal(i.content).quantity);
 
 /** «1 × 500 g · ne servivano 300 g»: what the list chose to buy and what the recipes needed. */
 function boughtText(item: ShoppingItem): string | null {
-  if (item.topUp) return `da integrare: ${qtyLabel(item.topUp)}`;
+  const topUp = item.topUp ? `da integrare: ${qtyLabel(item.topUp)}` : null;
+  if (topUp && item.boughtInPantry !== false) return topUp;
   const p = purchaseProposal(item.content);
   const product = item.content?.product;
   const parts = [
-    product ? `${product.packages} × ${product.packageLabel}` : null,
+    product ? `${product.packages} × ${keepUnits(product.packageLabel)}` : null,
     p.needed ? (item.origin === "restock" ? `da ricomprare: ${qtyLabel(p.needed)}` : `ne servivano ${qtyLabel(p.needed)}`) : item.origin === "restock" ? "da ricomprare" : null,
+    topUp,
   ].filter(Boolean);
   return parts.length ? parts.join(" · ") : null;
 }
@@ -164,12 +166,14 @@ export function PurchasesPanel({
                 value={d.amount}
                 placeholder="non so quanto"
                 aria-invalid={bad || undefined}
-                aria-describedby={`${i.id}-amount-hint`}
+                aria-describedby={bad ? `${i.id}-amount-error` : undefined}
                 onChange={(e) => edit(i.id, { amount: e.target.value })}
               />
-              <p id={`${i.id}-amount-hint`} className={bad ? f.error : f.hint}>
-                {zero ? "Zero no: se non sai quanto, lascia vuoto." : bad ? "Scrivi un numero, ad esempio 500, o lascia vuoto." : "Vuoto: c'è, ma non sai quanto."}
-              </p>
+              {bad ? (
+                <p id={`${i.id}-amount-error`} className={f.error}>
+                  {zero ? "Zero no: se non sai quanto, lascia vuoto." : "Scrivi un numero, ad esempio 500, o lascia vuoto."}
+                </p>
+              ) : null}
             </div>
             <Select label="Unità" value={d.unit} onChange={(v) => edit(i.id, { unit: v as Unit })} options={UNIT_OPTIONS} className={styles.unitPick} />
             <DateField label="Scade il (facoltativo)" value={d.expiresOn} onChange={(v) => edit(i.id, { expiresOn: v })} clearable className={styles.dateField} />
@@ -185,7 +189,7 @@ export function PurchasesPanel({
         Cosa hai comprato
       </h2>
       <p className={f.hint}>
-        In dispensa vanno le confezioni intere che hai preso, non solo quello che serviva alle ricette. Correggi le quantità se hai preso altro.
+        In dispensa vanno le confezioni intere che hai preso, non solo quello che serviva alle ricette. Correggi le quantità se hai preso altro; se non sai quanto, lascia vuoto.
         {list.owner.kind === "house" ? " Ogni riga entra una volta sola, anche se qualcun altro in casa preme dopo di te." : null}
       </p>
 

@@ -259,7 +259,7 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
             {fill.error ? <span className={f.error}>{(fill.error as Error).message}</span> : fillNote}
           </p>
           {account.status === "signed-in" ? (
-            <p className={f.hint}>Come «Non lo so, sorprendimi»: più spesso quello che ti è piaciuto e i preferiti, tipi di piatto diversi; mai quello che non rifaresti o che non mangi. Quello che hai cucinato oggi, ieri o l'altro ieri arriva solo se le altre idee non bastano.</p>
+            <p className={f.hint}>La riempiamo dai tuoi gusti: mai quello che non mangi o non rifaresti, e per ultimi i piatti cucinati negli ultimi giorni.</p>
           ) : (
             <SignInHint>Con un account la riempiamo come «Non lo so, sorprendimi», dai tuoi gusti: saltiamo le tue allergie e lasciamo per ultimi i piatti appena cucinati. La ruota resta comunque in questo browser.</SignInHint>
           )}

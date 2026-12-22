@@ -1,5 +1,5 @@
 import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemUncertainty, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
-import { cap } from "../../lib/text.ts";
+import { cap, keepUnits } from "../../lib/text.ts";
 import { euro, qtyLabel } from "../pricing/format.ts";
 
 export const UNCERTAINTY: Record<ItemUncertainty, string> = {
@@ -48,7 +48,7 @@ export function needText(item: ShoppingItem): string | null {
 export function productText(item: ShoppingItem): string | null {
   const p = item.content?.product;
   if (!p) return null;
-  return `${p.packages} × ${p.name}${p.brand ? ` (${p.brand})` : ""} · ${p.packageLabel}`;
+  return `${p.packages} × ${p.name}${p.brand ? ` (${p.brand})` : ""} · ${keepUnits(p.packageLabel)}`;
 }
 
 export function costText(item: ShoppingItem): string | null {
@@ -78,7 +78,7 @@ export function listAsText(list: ShoppingList): string {
     lines.push("", g.label.toUpperCase());
     for (const i of g.items) {
       const detail = productText(i) ?? needText(i);
-      const top = i.topUp ? ` (da integrare: +${qtyLabel(i.topUp)})` : "";
+      const top = `${i.toCheck ? " (controlla se basta)" : ""}${i.topUp ? ` (da integrare: +${qtyLabel(i.topUp)})` : ""}`;
       lines.push(`${i.checked ? "[x]" : "[ ]"} ${cap(i.name)}${detail ? ` — ${detail}` : ""}${top}${i.note ? ` · ${i.note}` : ""}`);
     }
   }
@@ -88,7 +88,8 @@ export function listAsText(list: ShoppingList): string {
   // Prices from a real provider keep their credit in the copied text too (ODbL).
   const credits = new Map(needed.flatMap((i) => (i.content?.product?.attribution ? [[i.content.product.attribution.providerKey, i.content.product.attribution] as const] : [])));
   for (const a of credits.values()) lines.push(`Prezzi: ${a.label}${a.licence ? `, licenza ${a.licence}` : ""}${a.url ? ` (${a.url})` : ""}`);
-  return lines.join("\n");
+  // Plain spaces: this text is pasted and searched elsewhere.
+  return lines.join("\n").replaceAll("\u00a0", " ");
 }
 
 /** Departments as select options, in shop order. */

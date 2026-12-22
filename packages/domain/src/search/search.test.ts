@@ -84,7 +84,7 @@ describe("ordering (spec §13.4)", () => {
       "Hai già 4 ingredienti su 5",
       "1 ingrediente da comprare",
       "2 quantità da confermare",
-      "25 minuti totali",
+      "25 minuti in tutto",
       "Rientra nel budget stimato",
       "Da spendere 3,40 €",
     ]);

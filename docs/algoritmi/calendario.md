@@ -109,7 +109,7 @@ Ogni giorno ha cinque posti, nell'ordine: **colazione, pranzo, merenda, cena, do
 la proprietaria.
 
 - **Pranzo e cena si vedono sempre.** Colazione, merenda e dolce si vedono quando hanno qualcosa;
-  per aggiungerne uno c'è «Altri posti» nel giorno. Nelle impostazioni del calendario si possono
+  per aggiungerne uno c'è «Mostra colazione, merenda e dolce», una volta per la settimana. Nelle impostazioni del calendario si possono
   fissare («Mostra sempre: colazione»). Sette giorni per cinque posti su un telefono sono
   trentacinque righe: quasi tutte vuote.
 - **Il dolce è un posto a sé**, dopo la cena, non legato a un pasto: la torta della domenica è il
@@ -465,7 +465,8 @@ pagina aperta (§10). Per accorgersi di quello che è successo mentre eri altrov
 - **Sul pasto**: un'icona con il numero dei commenti e, se ce ne sono di nuovi per te, «2 nuovi».
 - **In cima al calendario di casa**: «3 commenti nuovi questa settimana», con «Vedi» che porta al
   primo pasto con commenti nuovi. Se i nuovi sono in un'altra settimana: «1 commento nuovo in
-  un'altra settimana», e «Vedi» porta lì. Se tra i nuovi ci sono righe del sistema si
+  un'altra settimana» (in vista Giorno: «in un altro giorno»), e «Vedi» porta lì, nella stessa vista,
+  sui commenti di quel pasto. Se tra i nuovi ci sono righe del sistema si
   dice «3 novità» (anche sul pasto: «2 novità»), perché il numero dei commenti conta solo quelli
   scritti. Letti i commenti, la riga dice «Hai letto tutte le novità» e resta fino al cambio di
   settimana, così i giorni sotto non saltano.
@@ -566,8 +567,11 @@ confronta con il calendario:
 | Un pasto lasciato fuori apposta (§8.1) | Niente: la lista sa che l'hai escluso |
 | Un pasto cucinato o saltato | Niente: cucinare dopo la spesa è il caso normale. Un pasto saltato prima della spesa si toglie a mano |
 | La ricetta non è più disponibile o non è più condivisa | Niente: le righe restano com'erano, senza errori (`condivisione.md` §6.2). Le liste nuove la mettono in «Non nella spesa» |
-| Persone cambiate (a mano, una presenza, un ospite) | «Amatriciana: da 4 a 3 persone» |
-| Ricetta cambiata nel pasto | «Mercoledì: Amatriciana diventa Gricia» |
+| Persone cambiate (a mano, una presenza, un ospite) | «Mercoledì cena, Amatriciana: da 4 a 3 persone» |
+| Ricetta cambiata nel pasto | «Mercoledì cena: Amatriciana diventa Gricia» |
+| Un pasto di un giorno già passato | Niente: resta nella lista come storia e non conta più nei fabbisogni (`decisions.md`, «Calendario, passo 6») |
+| Una versione vecchia ha riscritto la lista e non si capisce per quale pasto è una ricetta | «Segna i pasti che la lista ha già»: chiede, e fino alla risposta non aggiunge niente |
+| Lo stesso, ma nessun pasto usa più quella ricetta | «Carbonara resta in lista, ma nessun pasto la usa più», una volta sola |
 | Un pasto spostato **dentro** i giorni della lista | Niente: la spesa è la stessa |
 | Una nota, un commento | Niente |
 
@@ -730,6 +734,13 @@ mangiate nei prossimi giorni». Indirizzo `/calendario`, e `/calendario?casa=<id
 barra in basso del telefono non cambia: le sue quattro mete le ha scelte la proprietaria, e il
 calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la prima cosa da proporle.
 
+> **Dal 22/12/2026** l'aspetto della settimana, della testata e del pannello è quello di
+> `docs/design.md` («La barra del calendario», «La settimana», «Controlli che tornano») e di
+> [`calendario-giornaliero.md`](calendario-giornaliero.md) §3.3 e §4.4, su richiesta della proprietaria
+> (`decisions.md`, «Calendario: scheda, testata e settimana»). In §13.2, §13.3 e §13.4 restano validi il
+> comportamento e i contenuti; dove descrivono righe, «Aggiungi», «Altri posti», badge e pulsanti
+> dell'«A tavola» o la posizione dei selettori, vale il nuovo aspetto.
+
 ### 13.2 Telefono (390 px)
 
 - **In alto**: il titolo «Boh, calendario», il selettore «Mie · Casa Milano», la settimana («21–27
@@ -743,11 +754,12 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
   servono: «Cucinata», «Avanzi della carbonara di lunedì», «Non nella spesa», «Giulia non c'è»,
   l'icona dei commenti con il numero e «2 nuovi» (pillola melanzana). Un posto vuoto è una riga
   «Aggiungi» in testo melanzana. Pranzo e cena sempre; gli altri posti con «Altri posti».
+  (Dal 22/12/2026: i posti vuoti non si vedono, e ogni giorno ha un solo «Aggiungi» accanto al titolo.)
 - **Toccando una voce** si apre un foglio dal basso (`--radius-l`): ricetta (con «Apri la ricetta»),
   persone (con «Segui chi è a tavola»), «A tavola» con stato in badge e azioni `Ci sarò` / `Non ci
   sarò` e `Segna che …`, ospiti, nota; poi «Sposta», «Scambia con…», «Copia in…», «Cucina anche per un altro pasto», «Ho
   cucinato» (quando si può) ed «Elimina»; sotto, i commenti (§13.4).
-- **Toccando «Aggiungi»**: un foglio con la ricerca delle ricette, e in cima «Proposte per questo posto» (tre
+- **Toccando «Aggiungi»**: un foglio con il posto da scegliere (già sul primo vuoto), la ricerca delle ricette, e in cima «Proposte per questo posto» (tre
   proposte con la loro frase), «Voce libera», «Avanzi di…».
 - **In fondo alla pagina**, ferma sopra la barra in basso: l'azione principale «Fai la spesa»
   (zucca), e accanto «Riempi i giorni vuoti» a contorno.
@@ -757,11 +769,12 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
 - Larghezza `--page-wide`. **Una griglia**: sette colonne (i giorni) e una riga per posto, pranzo e
   cena sempre, gli altri in una riga «Altri posti» che si apre. Ogni cella mostra le sue voci, con gli
   stessi segni del telefono, più compatti.
-- **Selezionando una voce** si apre un pannello a destra (400 px, non modale), con lo stesso
-  contenuto del foglio del telefono e i commenti. La griglia si stringe, non va sotto il pannello.
+- **Selezionando una voce** si apre un cassetto a destra (400 px, modale, con un velo leggero), con lo
+  stesso contenuto del foglio del telefono e i commenti. Sta sopra la griglia, che non cambia; Esc,
+  «Chiudi» o un clic fuori lo chiudono, e un commento o una nota a metà restano per quando si riapre. (Fino al 22/12/2026 non era modale e stringeva la griglia.)
 - **Trascinare** una voce in un'altra cella la sposta; su una voce la scambia (con la conferma
   «Scambiare carbonara e gricia?»). «Sposta» resta nel pannello per tastiera e lettori di schermo.
-- **In alto a destra** «Fai la spesa» (zucca) e «Riempi i giorni vuoti» (contorno).
+- **In alto a destra**, sulla riga di Settimana | Giorno, «Fai la spesa» (zucca) e «Riempi i giorni vuoti» (contorno).
 
 ### 13.4 I commenti
 
@@ -848,8 +861,9 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0024`).
    `POST /calendars/:id/suggestions` (anche con `mealId` per «Cambia»), «Metti in calendario» sulla
    pagina della ricetta (con «Condividi con <Casa> e metti in calendario») e «Proposte per questo
    posto» con «Altre tre». Test: fotografie del motore invariate fuori dal calendario.
-6. **La spesa della settimana.** È il passo 1 di spesa §11, visto dal calendario. Migrazione:
-   `shopping_lists.calendar_id`, `plan_days`, `excluded_meal_ids` e `list_recipe_selections.meal_id`,
+6. **La spesa della settimana.** **Fatto** (migrazione `week-shopping`, `decisions.md`, «Calendario,
+   passo 6»). È il passo 1 di spesa §11, visto dal calendario. Migrazione:
+   `shopping_lists.calendar_id`, `plan_days`, `excluded_meal_ids`, `free_entries` e `list_recipe_selections.meal_id`,
    `meal_version`, `meal_servings`.
    «Fai la spesa», i pasti già in un'altra lista, «Non nella spesa», l'avviso «Il calendario è
    cambiato» con il ricalcolo di spesa §8; il ricalcolo di una lista con una ricetta non più
@@ -1139,8 +1153,8 @@ DO UPDATE SET seen_at = greatest(seen_at, :now)`.
 | Colonna | Passo | Riferisce | Se sparisce il riferito |
 |---|---|---|---|
 | `cooking_records.meal_id` (indice) | 7 | `meals` | SET NULL |
-| `shopping_lists.calendar_id` (indice), `plan_days` (`date[]`, al massimo 28), `excluded_meal_ids` (`uuid[]`) | 6 | `calendars` | SET NULL |
-| `list_recipe_selections.meal_id` (indice), `meal_version`, `meal_servings` | 6 | `meals` | SET NULL |
+| `shopping_lists.calendar_id` (indice), `plan_days` (`date[]`, al massimo 28), `excluded_meal_ids` (`uuid[]`), `free_entries` (jsonb, spesa A.11) | 6 | `calendars` | SET NULL |
+| `list_recipe_selections.meal_id` (indice), `meal_version`, `meal_servings`, `by_hand` (vero se aggiunta a mano; vuoto senza pasto: legame perso) | 6 | `meals` | SET NULL |
 | `house_recipe_shares` (tabella di `condivisione.md` §3.4) | 2 | `houses`, `recipes`, `house_members` | CASCADE |
 | `calendar_rules` | 10 | `calendars` | CASCADE |
 
@@ -1186,14 +1200,17 @@ Tutte sotto `/api/v1`. Le creazioni chiedono `Idempotency-Key`; le modifiche `ex
 | `POST /calendars/:id/suggestions` | Proposte per un posto: `{ date, slot, draw }` |
 | `POST /calendars/:id/fill/preview` | Anteprima di «Riempi»: `{ from, to, slots, regenerate? }` |
 | `POST /calendars/:id/fill` | Salva le proposte scelte: `{ items: [{ date, slot, recipeId, servings }] }`; risponde con le voci create e quelle saltate |
-| `POST /calendars/:id/shopping-list` | «Fai la spesa»: `{ from, to, listId?, includeListedMealIds? }`; `listId` solo di una lista dello stesso calendario o senza calendario |
+| `GET /calendars/:id/shopping-list/preview?from&to&listId?` | Il riepilogo del §8.1: quanti pasti, «Non nella spesa», quelli già in un'altra lista, le liste aperte a cui aggiungere |
+| `POST /calendars/:id/shopping-list` | «Fai la spesa»: `{ from, to, listId?, expectedVersion?, name?, includeListedMealIds, pantryId, salesContextId, loyaltyEligibility, restock }`; `listId` solo di una lista dello stesso calendario o senza calendario, con la sua `expectedVersion` |
+| `POST /shopping-lists/:id/recalculate-from-calendar` | `{ listedMealIds? }`, la risposta sui pasti `unclear`. L'anteprima di «Aggiorna la lista» (§8.3); si applica con `apply-recalculation`, come ogni ricalcolo |
 | `GET /meals/:id/comments` | I commenti, dal più vecchio |
 | `POST /meals/:id/comments` | Nuovo commento |
 | `PATCH /meal-comments/:id` | Modifica (solo l'autore) |
 | `DELETE /meal-comments/:id` | Elimina (autore) o toglie (chi gestisce), 204; `POST /meal-comments/:id/restore` per «Annulla» |
 | `PUT /meals/:id/comments/read` | Segna letti, 200: `{ lastCommentId? }`, l'ultimo commento mostrato (senza, tutto fino a ora). Il segno non torna mai indietro |
 
-La lista risponde come oggi, più `calendarChanges` (le righe del §8.3) quando nasce da un calendario.
+La lista risponde come oggi, più `calendar: { id, days, changes }` (le righe del §8.3) quando nasce da un
+calendario, `freeEntries` («Non nella spesa») e, su ogni ricetta, il pasto da cui viene.
 
 ### A.4 Versioni, lock, idempotenza
 

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { ImportBatch, RecipeDetail, RecipeDraft, RecipeInput } from "@boh/contracts";
 import { schema as s } from "@boh/db";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createImportWorker } from "../src/import/runtime.ts";
 import type { Resolver, Transport } from "../src/import/safe-fetch.ts";
 import { HttpTranscriberClient } from "../src/import/transcriber-client.ts";
@@ -353,6 +353,47 @@ describe("a video added to a TikTok draft", () => {
     await transcribeWorker.drain();
     expect((await readFile(tools.whisperArgsLog, "utf8").catch(() => "")).split("\n").length).toBe(runs);
     expect(await workFiles()).toEqual([]);
+  });
+
+  it("forgets at once the audio of a draft discarded, and says so if the draft comes back", async () => {
+    const c = await ctx.account();
+    const d = await draftFrom(ctx, c, HASHTAGS_ONLY);
+    expect((await c.upload(`/recipe-drafts/${d.id}/video`, syntheticVideo({ say: SPOKEN }))).status).toBe(202);
+    expect(await workFiles()).toHaveLength(1);
+    const runs = (await readFile(tools.whisperArgsLog, "utf8").catch(() => "")).split("\n").length;
+    expect((await c.req("POST", `/recipe-drafts/${d.id}/discard`, { expectedVersion: d.version })).status).toBe(200);
+    expect(await workFiles()).toEqual([]);
+    const upload = await c.upload(`/recipe-drafts/${d.id}/video`, syntheticVideo({ say: SPOKEN }));
+    expect([upload.status, upload.json.error.message]).toEqual([409, expect.stringMatching(/l'hai scartata/)]);
+    // Put back before its turn in the queue: the old job has nothing to hear, the draft takes another video.
+    const back = (await c.req("POST", `/recipe-drafts/${d.id}/restore`, { expectedVersion: d.version + 1 })).json as RecipeDraft;
+    await transcribeWorker.drain();
+    expect((await readFile(tools.whisperArgsLog, "utf8").catch(() => "")).split("\n").length).toBe(runs);
+    expect(back.transcript).toMatchObject({ status: "failed", message: expect.stringMatching(/cancellato quando hai scartato/) });
+    expect(back.videoUpload).toMatchObject({ allowed: true });
+    expect((await heard(c, back)).transcript).toMatchObject({ status: "ready" });
+  });
+
+  it("keeps the words already heard with a discarded draft, for when it comes back", async () => {
+    const c = await ctx.account();
+    const d = await heard(c, await draftFrom(ctx, c, HASHTAGS_ONLY));
+    await c.req("POST", `/recipe-drafts/${d.id}/discard`, { expectedVersion: d.version });
+    const back = (await c.req("POST", `/recipe-drafts/${d.id}/restore`, { expectedVersion: d.version + 1 })).json as RecipeDraft;
+    expect(back.transcript).toEqual(d.transcript);
+  });
+
+  it("drops what is being heard while the draft is discarded", async () => {
+    const c = await ctx.account();
+    const d = await draftFrom(ctx, c, HASHTAGS_ONLY);
+    expect((await c.upload(`/recipe-drafts/${d.id}/video`, syntheticVideo({ say: SPOKEN, sleepMs: 3000 }))).status).toBe(202);
+    const run = transcribeWorker.drain();
+    const state = async () => (await ctx.db.select({ t: s.recipeDrafts.transcription }).from(s.recipeDrafts).where(eq(s.recipeDrafts.id, d.id)))[0]!.t;
+    // Once it is being heard, not after a fixed time: on a busy machine it could be over, and words already heard stay.
+    await vi.waitFor(async () => expect(await state()).toMatchObject({ status: "running" }), { timeout: 5_000 });
+    expect((await c.req("POST", `/recipe-drafts/${d.id}/discard`, { expectedVersion: d.version })).status).toBe(200);
+    await run;
+    expect(await workFiles()).toEqual([]);
+    expect(await state()).toMatchObject({ status: "failed", audioId: null, text: null });
   });
 
   it("puts a transcription back in the queue when the app shuts down, keeping the audio", async () => {

@@ -13,7 +13,7 @@ export interface RecipeTags {
 }
 
 /**
- * What the import guessed, said next to the group it concerns while the value is still the
+ * What an import guessed, said by the recipe form next to the group it concerns while the value is still the
  * guessed one (`guess`): once the importer picks something else, the hint is about nothing.
  */
 export type TagHints = {
@@ -25,22 +25,54 @@ const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x
 const sameSet = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((x) => b.includes(x));
 const KNOWN_DIFFICULTIES = Difficulty.options.filter((d) => d !== "unknown");
 
+/** A row of toggles, as many as wanted. */
+export function TagChips<T extends string>({ options, labels, chosen, onChange }: { options: readonly T[]; labels: Record<T, string>; chosen: T[]; onChange: (v: T[]) => void }) {
+  return (
+    <div className={styles.chips}>
+      {options.map((o) => (
+        <Chip key={o} pressed={chosen.includes(o)} onClick={() => onChange(toggle(chosen, o))}>
+          {labels[o]}
+        </Chip>
+      ))}
+    </div>
+  );
+}
+
+/** Difficulty is one choice; pressing the chosen one again leaves it «Non indicata». */
+export function DifficultyChips({ value, onChange }: { value: Difficulty; onChange: (v: Difficulty) => void }) {
+  return (
+    <>
+      <div className={styles.chips}>
+        {KNOWN_DIFFICULTIES.map((d) => (
+          <Chip key={d} pressed={value === d} onClick={() => onChange(value === d ? "unknown" : d)}>
+            {DIFFICULTY_LABELS[d]}
+          </Chip>
+        ))}
+      </div>
+      {value === "unknown" ? null : <p className={f.hint}>Premi di nuovo quella scelta per tornare a «{DIFFICULTY_LABELS.unknown}».</p>}
+    </>
+  );
+}
+
+/** The hints of an import that still concern what is chosen. */
+export const hintsFor = (hints: TagHints | undefined, value: Pick<RecipeTags, "categories" | "difficulty">) => ({
+  categories: hints?.categories && sameSet(hints.categories.guess, value.categories) ? hints.categories.text : null,
+  difficulty: hints?.difficulty && hints.difficulty.guess === value.difficulty ? hints.difficulty.text : null,
+});
+
 /**
  * The tags of a recipe as toggles (docs/decisions.md, «Tag delle ricette», 18/12/2026):
- * the same picker in the form, on the import review and on the recipe page. Each kind of tag
- * is a section that opens and closes, like the catalogue's filters (the owner: 28 chips in a
- * row were too many on a phone); a section with a choice, or with something to check, starts
- * open. Difficulty is one choice; pressing the chosen one again leaves it «Non indicata».
+ * the picker of the recipe page; the recipe form lays out the same chips in its sheet. Each
+ * kind of tag is a section that opens and closes, like the catalogue's filters (the owner: 28
+ * chips in a row were too many on a phone); a section with a choice starts open.
  */
 export function TagPicker({
   value,
   onChange,
-  hints,
   category,
 }: {
   value: RecipeTags;
   onChange: (v: RecipeTags) => void;
-  hints?: TagHints;
   /**
    * An import needs a category to be saved (docs/algoritmi/import.md §6.2): marked
    * «obbligatoria», open while none is chosen, with the error after a save without one.
@@ -48,68 +80,38 @@ export function TagPicker({
    */
   category?: { required: boolean; error: string | null; attention: number };
 }) {
-  const categoryHint = hints?.categories && sameSet(hints.categories.guess, value.categories) ? hints.categories.text : null;
   const required = !!category?.required;
   const none = value.categories.length === 0;
   const errorId = useId();
-  const difficultyHint = hints?.difficulty && hints.difficulty.guess === value.difficulty ? hints.difficulty.text : null;
   return (
     <div className={styles.picker}>
       <FilterSection
         legend="Categoria"
         note={required ? "obbligatoria" : undefined}
         chosen={value.categories.length}
-        defaultOpen={value.categories.length > 0 || !!categoryHint || required}
+        defaultOpen={value.categories.length > 0 || required}
         attention={category?.attention}
         describedBy={category?.error ? errorId : undefined}
-        name="categoria"
         groupClassName={styles.group}
       >
-        {categoryHint ? <p className={f.hint}>{categoryHint}</p> : null}
         {category?.error ? (
           // A new element at each save without a category, so it is announced again.
           <p key={category.attention} id={errorId} className={f.error} role="alert">
             {category.error}
           </p>
-        ) : required && none && !categoryHint ? (
+        ) : required && none ? (
           <p className={f.hint}>Serve per salvarla: scegline una.</p>
         ) : null}
-        <div className={styles.chips}>
-          {Category.options.map((c) => (
-            <Chip key={c} pressed={value.categories.includes(c)} onClick={() => onChange({ ...value, categories: toggle(value.categories, c) })}>
-              {CATEGORY_LABELS[c]}
-            </Chip>
-          ))}
-        </div>
+        <TagChips options={Category.options} labels={CATEGORY_LABELS} chosen={value.categories} onChange={(categories) => onChange({ ...value, categories })} />
       </FilterSection>
-      <FilterSection legend="Difficoltà" chosen={value.difficulty === "unknown" ? 0 : 1} defaultOpen={value.difficulty !== "unknown" || !!difficultyHint} groupClassName={styles.group}>
-        {difficultyHint ? <p className={f.hint}>{difficultyHint}</p> : null}
-        <div className={styles.chips}>
-          {KNOWN_DIFFICULTIES.map((d) => (
-            <Chip key={d} pressed={value.difficulty === d} onClick={() => onChange({ ...value, difficulty: value.difficulty === d ? "unknown" : d })}>
-              {DIFFICULTY_LABELS[d]}
-            </Chip>
-          ))}
-        </div>
-        <p className={f.hint}>Premi di nuovo quella scelta per tornare a «{DIFFICULTY_LABELS.unknown}».</p>
+      <FilterSection legend="Difficoltà" chosen={value.difficulty === "unknown" ? 0 : 1} groupClassName={styles.group}>
+        <DifficultyChips value={value.difficulty} onChange={(difficulty) => onChange({ ...value, difficulty })} />
       </FilterSection>
       <FilterSection legend="Occasione" chosen={value.occasions.length} groupClassName={styles.group}>
-        <div className={styles.chips}>
-          {Occasion.options.map((o) => (
-            <Chip key={o} pressed={value.occasions.includes(o)} onClick={() => onChange({ ...value, occasions: toggle(value.occasions, o) })}>
-              {OCCASION_LABELS[o]}
-            </Chip>
-          ))}
-        </div>
+        <TagChips options={Occasion.options} labels={OCCASION_LABELS} chosen={value.occasions} onChange={(occasions) => onChange({ ...value, occasions })} />
       </FilterSection>
       <FilterSection legend="Caratteristiche" chosen={value.attributes.length} groupClassName={styles.group}>
-        <div className={styles.chips}>
-          {Attribute.options.map((a) => (
-            <Chip key={a} pressed={value.attributes.includes(a)} onClick={() => onChange({ ...value, attributes: toggle(value.attributes, a) })}>
-              {ATTRIBUTE_LABELS[a]}
-            </Chip>
-          ))}
-        </div>
+        <TagChips options={Attribute.options} labels={ATTRIBUTE_LABELS} chosen={value.attributes} onChange={(attributes) => onChange({ ...value, attributes })} />
       </FilterSection>
     </div>
   );

@@ -1,4 +1,5 @@
-import type { QuoteRecipeInput, Recalculation, RecalculationChange, ShoppingList } from "@boh/contracts";
+import type { QuoteRecipeInput, Recalculation, RecalculationChange, SelectionMeal, ShoppingList } from "@boh/contracts";
+import { isPast, zonedDate } from "@boh/domain";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -7,6 +8,7 @@ import { Stepper } from "../../components/ui/Controls.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
+import { calendarKeys, SLOT_IN_SENTENCE, dayTitle } from "../calendar/data.ts";
 import { usePantryOptions } from "../houses/data.ts";
 import { useResolvedPlaces } from "../decide/resolved.ts";
 import { cap } from "../../lib/text.ts";
@@ -22,6 +24,8 @@ export interface DraftSelection {
   yieldKind: "servings" | "pieces" | "weight" | "unknown";
   originalYield: string | null;
   input: QuoteRecipeInput;
+  /** The calendar meal it is for; missing for one added by hand. */
+  meal?: SelectionMeal | null;
 }
 
 interface Draft {
@@ -41,19 +45,26 @@ const fromList = (list: ShoppingList): Draft => ({
     yieldKind: s.yieldKind,
     originalYield: s.originalYield,
     input: s.input,
+    meal: s.meal ?? null,
   })),
   salesContextId: list.context.salesContextId,
   pantryId: list.context.pantryId,
 });
 
-const sameDraft = (a: Draft, b: Draft) =>
-  JSON.stringify([a.selections.map((s) => s.input), a.salesContextId, a.pantryId]) ===
-  JSON.stringify([b.selections.map((s) => s.input), b.salesContextId, b.pantryId]);
+/** What the server gets: each recipe with the meal it is for, null when added by hand. */
+const recipesOf = (d: Draft) => d.selections.map((s) => ({ ...s.input, mealId: s.meal?.id ?? null }));
+
+const sameDraft = (a: Draft, b: Draft) => JSON.stringify([recipesOf(a), a.salesContextId, a.pantryId]) === JSON.stringify([recipesOf(b), b.salesContextId, b.pantryId]);
+
+/** «Giovedì 24, a cena» */
+const mealPlace = (m: SelectionMeal) => `${dayTitle(m.date)}, ${SLOT_IN_SENTENCE[m.slot]}`;
 
 const CHANGE_GROUPS: Array<{ kinds: RecalculationChange["kind"][]; title: string }> = [
   { kinds: ["add"], title: "Da aggiungere" },
   { kinds: ["update"], title: "Quantità cambiate" },
-  { kinds: ["top_up"], title: "Già presi, ma ne serve di più" },
+  { kinds: ["top_up"], title: "Già presi, da integrare" },
+  { kinds: ["top_up_done"], title: "Già presi, non c'è più niente da integrare" },
+  { kinds: ["to_check"], title: "Già presi, ma non sappiamo quanto ne resta: controlla se bastano" },
   { kinds: ["not_needed"], title: "Già presi, non più necessari" },
   { kinds: ["remove"], title: "Da togliere" },
 ];
@@ -62,13 +73,13 @@ function changeText(c: RecalculationChange): string {
   const b = c.before ? qtyLabel(c.before) : null;
   const a = c.after ? qtyLabel(c.after) : null;
   const name = cap(c.name);
-  if (c.kind === "update" && b && a) return `${name}: ${b} → ${a}`;
-  if (c.kind === "top_up" && a) return `${name}: +${a}`;
+  if (c.kind === "update" && b && a) return `${name}: da ${b} a ${a}`;
+  if (c.kind === "top_up" && a) return `${name}: ne mancano ${a} in tutto`; // all that is missing, not on top of the row's «+1,2 kg»
   if (c.kind === "add" && a) return `${name} · ${a}`;
   return name;
 }
 
-function Preview({
+export function Preview({
   preview,
   onApply,
   onCancel,
@@ -122,6 +133,26 @@ function Preview({
   );
 }
 
+/** Apply a preview by its id; the rows as they are now keep their ticks (spec §15.3). */
+export function useApplyRecalculation(list: ShoppingList, onDone: (next: ShoppingList) => void) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (p: Recalculation) =>
+      api<ShoppingList>(`/shopping-lists/${list.id}/apply-recalculation`, {
+        method: "POST",
+        body: { recalculationId: p.recalculationId, expectedVersion: p.baseListVersion },
+        idempotencyKey: `apply-${p.recalculationId}`,
+      }),
+    onSuccess: (next) => {
+      qc.setQueryData(queryKeys.list(list.id), next);
+      void qc.invalidateQueries({ queryKey: queryKeys.lists, exact: true });
+      // The calendar says which list each meal is in.
+      if (list.calendar) void qc.invalidateQueries({ queryKey: calendarKeys.all });
+      onDone(next);
+    },
+  });
+}
+
 /**
  * Recipes, portions, store and pantry of a list. A change is a server preview
  * first, then an explicit apply of that preview id (spec §15.3).
@@ -132,32 +163,25 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
   // A house list uses only its house's pantries; a personal one any of the person's (§7.4).
   const pantryOptions = usePantryOptions(list.owner);
   const base = fromList(list);
+  const today = zonedDate(new Date());
   const [draft, setDraft] = useState<Draft | null>(null);
   const [preview, setPreview] = useState<Recalculation | null>(null);
   const current = draft ?? base;
+  // A calendar list may stay with no recipes: its meals can come back (calendario.md §8.3).
+  const last = current.selections.length <= 1 && !list.calendar;
   const dirty = draft !== null && !sameDraft(draft, base);
 
   const recalc = useMutation({
     mutationFn: (d: Draft) =>
       api<Recalculation>(`/shopping-lists/${list.id}/recalculate`, {
         method: "POST",
-        body: { recipes: d.selections.map((s) => s.input), pantryId: d.pantryId, salesContextId: d.salesContextId, loyaltyEligibility: places.loyalty },
+        body: { recipes: recipesOf(d), pantryId: d.pantryId, salesContextId: d.salesContextId, loyaltyEligibility: places.loyalty },
       }),
     onSuccess: setPreview,
   });
-  const apply = useMutation({
-    mutationFn: (p: Recalculation) =>
-      api<ShoppingList>(`/shopping-lists/${list.id}/apply-recalculation`, {
-        method: "POST",
-        body: { recalculationId: p.recalculationId, expectedVersion: p.baseListVersion },
-        idempotencyKey: `apply-${p.recalculationId}`,
-      }),
-    onSuccess: (next) => {
-      qc.setQueryData(queryKeys.list(list.id), next);
-      void qc.invalidateQueries({ queryKey: queryKeys.lists, exact: true });
-      setPreview(null);
-      setDraft(null);
-    },
+  const apply = useApplyRecalculation(list, () => {
+    setPreview(null);
+    setDraft(null);
   });
 
   // A recipe handed over from its page: add it and preview at once.
@@ -211,16 +235,17 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
                 )}
                 <Button
                   variant="secondary"
-                  disabled={current.selections.length <= 1}
-                  title={current.selections.length <= 1 ? "Una lista ha almeno una ricetta: per togliere tutto elimina la lista" : undefined}
+                  disabled={last}
+                  title={last ? "Una lista ha almeno una ricetta: per togliere tutto elimina la lista" : undefined}
                   onClick={() => edit((d) => ({ ...d, selections: d.selections.filter((x) => x.key !== s.key) }))}
                 >
-                  Togli<span className="visually-hidden"> {s.title}</span>
+                  Togli<span className="visually-hidden"> {s.title}{s.meal ? `, ${mealPlace(s.meal).toLowerCase()}` : ""}</span>
                 </Button>
               </div>
+              {s.meal ? <p className={f.hint}>{mealPlace(s.meal)}{isPast(s.meal.date, today) ? ". Già passato: non conta più nella spesa" : ""}</p> : null}
               {s.yieldKind === "servings" || s.yieldKind === "pieces" ? (
                 <Stepper
-                  label={s.yieldKind === "servings" ? `Persone per ${s.title}` : `Pezzi per ${s.title}`}
+                  label={`${s.yieldKind === "servings" ? "Persone" : "Pezzi"} per ${s.title}${s.meal ? `, ${mealPlace(s.meal).toLowerCase()}` : ""}`}
                   value={Number.isFinite(value) && value > 0 ? value : 1}
                   min={1}
                   max={100}

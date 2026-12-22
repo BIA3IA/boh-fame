@@ -104,8 +104,11 @@ img.thumb {
   }
   .rowActions {
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* The odd one out (one button alone, or the third) takes the whole row. */
+  .rowActions > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
   .titleRow {
     grid-template-columns: 1fr 1fr;

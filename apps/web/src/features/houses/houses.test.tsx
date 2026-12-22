@@ -196,8 +196,30 @@ describe("owner selector and house lists", () => {
     expect(screen.getByText(/^spuntata da Giulia \(non è più in casa\) (alle|il)/)).toBeInTheDocument();
     expect(screen.getByText("aggiunta a mano da una persona che non è più in casa")).toBeInTheDocument();
     // Not the creator nor a manager: archive, not delete; and a copy is always possible.
+    fireEvent.click(screen.getByRole("button", { name: "Gestisci lista" }));
+    expect(screen.getByRole("button", { name: "Archivia" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Elimina" })).toBeNull();
     expect(screen.getByRole("button", { name: "Copia tra le mie" })).toBeInTheDocument();
+  });
+
+  it("closing «Gestisci lista» does not forget a copy that failed: the retry keeps its key", async () => {
+    const fetchMock = renderAt(`/liste/${LIST}`, {
+      [`GET /shopping-lists/${LIST}`]: () => json(houseList),
+      [`GET /houses/${HOUSE}/pantries`]: () => json({ items: [] }),
+      [`POST /shopping-lists/${LIST}/copy`]: () => json({ error: { code: "INTERNAL", message: "Copia non riuscita.", fieldErrors: {}, retryable: true, requestId: "r" } }, 500),
+    });
+    const manage = await screen.findByRole("button", { name: "Gestisci lista" }, { timeout: 3000 });
+    const keys = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/copy")).map(([, init]) => new Headers(init?.headers).get("idempotency-key"));
+    fireEvent.click(manage);
+    fireEvent.click(screen.getByRole("button", { name: "Copia tra le mie" }));
+    expect(await screen.findByText("Copia non riuscita.")).toBeInTheDocument();
+    fireEvent.click(manage);
+    expect(screen.queryByRole("button", { name: "Copia tra le mie" })).toBeNull();
+    fireEvent.click(manage);
+    fireEvent.click(screen.getByRole("button", { name: "Copia tra le mie" }));
+    await waitFor(() => expect(keys()).toHaveLength(2));
+    expect(keys()[0]).toBeTruthy();
+    expect(keys()[1]).toBe(keys()[0]);
   });
 
   it("a tick the API cannot take now (a deploy, 503) waits in the queue instead of being dropped", async () => {

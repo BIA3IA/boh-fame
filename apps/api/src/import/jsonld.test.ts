@@ -119,7 +119,7 @@ describe("draft normalization", () => {
     const d = buildDraft(extracted());
     expect(d.recipe.yield).toEqual({ raw: "8", kind: "servings", value: "8" });
     expect(d.recipe.times).toMatchObject({ prepMinutes: 30, cookMinutes: 45, totalMinutes: null, totalIsDerived: false });
-    expect(d.notes.some((n) => n.field === "times" && /calcoliamo sommando/.test(n.message))).toBe(true);
+    expect(d.notes.some((n) => n.field === "times" && /la somma la proponiamo soltanto/.test(n.message))).toBe(true);
     expect(d.recipe.ingredients.map((l) => [l.name, l.section, l.quantityKind])).toEqual([
       ["farina 00", null, "exact"],
       ["uova", null, "exact"],

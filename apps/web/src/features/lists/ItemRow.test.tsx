@@ -61,6 +61,49 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("shopping list row edit", { timeout: 20_000 }, () => {
+  it("«Basta così» answers for a row nobody knows is enough, and keeps its tick", async () => {
+    const user = userEvent.setup();
+    const milk = { ...item(MILK, "latte"), checked: true, toCheck: true };
+    let now = { ...list, items: [milk, item(BREAD, "pane")] };
+    const sent: unknown[] = [];
+    stubApi({
+      "GET /meta": () => json(meta),
+      "GET /me": () => json(me),
+      "GET /pantries": () => json({ items: [] }),
+      "GET /houses": () => json({ items: [], maxHouses: 5 }),
+      "GET /sales-contexts": () => json({ items: [] }),
+      [`GET /shopping-lists/${LIST}`]: () => json(now),
+      [`PATCH /shopping-lists/${LIST}/items/${MILK}`]: (init) => {
+        sent.push(JSON.parse(String(init?.body)));
+        const looked = { ...milk, toCheck: false, version: 1 };
+        now = { ...now, items: [looked, now.items[1]!] };
+        return json(looked);
+      },
+    });
+    renderRoutes(routes, `/liste/${LIST}`);
+    const enough = await screen.findByRole("button", { name: "Basta così: latte" }, { timeout: 8000 });
+    expect(screen.getAllByText("Controlla se basta per tutti i pasti.")).toHaveLength(1);
+    await user.click(enough);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Basta così/ })).toBeNull());
+    expect(sent).toEqual([{ enough: true, expectedVersion: 0 }]);
+    expect(screen.getByRole("checkbox", { name: /Latte/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Latte/ })).toHaveFocus();
+  });
+
+  it("says what is still to buy under the name, not beside the price", async () => {
+    stubApi({
+      "GET /meta": () => json(meta),
+      "GET /me": () => json(me),
+      "GET /pantries": () => json({ items: [] }),
+      "GET /houses": () => json({ items: [], maxHouses: 5 }),
+      "GET /sales-contexts": () => json({ items: [] }),
+      [`GET /shopping-lists/${LIST}`]: () => json({ ...list, items: [{ ...item(MILK, "latte"), checked: true, topUp: { value: "600", unit: "ml" } }] }),
+    });
+    renderRoutes(routes, `/liste/${LIST}`);
+    const badge = await screen.findByText("da integrare +600 ml", undefined, { timeout: 8000 });
+    expect(badge.closest("label")).toBe(screen.getByText("Latte").closest("label"));
+  });
+
   it("saving one row leaves the others usable, and its error shows in the row", async () => {
     const user = userEvent.setup();
     const patch = deferred<Response>();

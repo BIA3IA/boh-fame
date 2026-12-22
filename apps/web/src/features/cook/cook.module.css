@@ -537,27 +537,6 @@
   }
 }
 
-.ingredients {
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-
-.ingredients summary:hover {
-  color: var(--primary);
-}
-
-.ingredients summary {
-  min-height: var(--tap);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  font-weight: 650;
-  cursor: pointer;
-}
-
 .cooked {
   padding: var(--space-5);
   border-radius: var(--radius-m);

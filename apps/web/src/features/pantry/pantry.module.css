@@ -129,58 +129,6 @@
   font-weight: 400;
 }
 
-.segmented {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  padding: 3px;
-  margin: 0;
-  background: var(--bg);
-}
-
-.segment {
-  position: relative;
-  display: flex;
-}
-
-.segment input {
-  position: absolute;
-  /* Stretch over the label: the global checkbox/radio size (base.css) doesn't apply here. */
-  width: auto;
-  height: auto;
-  opacity: 0;
-  inset: 0;
-  margin: 0;
-  cursor: pointer;
-}
-
-.segment span {
-  flex: 1;
-  min-height: var(--tap);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-inner);
-  font-weight: 650;
-  font-size: 0.9375rem;
-  color: var(--text-muted);
-  line-height: 1.2;
-}
-
-.segment input:checked + span {
-  background: var(--primary);
-  color: var(--on-primary);
-}
-
-.segment input:focus-visible + span {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-
 .qtyRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 120px);
@@ -284,11 +232,11 @@
   gap: var(--space-1) var(--space-3);
 }
 
+/* A row of their own under the food, from its left edge; the pencil stays beside the name. */
 .lotActions {
-  margin-left: auto;
+  flex: 1 0 100%;
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: var(--space-2);
 }
 
@@ -300,7 +248,9 @@
 
 /* «Finito» and «Buttato»: words, the same height as the round edit button. */
 .lotButton {
-  padding: 0 var(--space-3);
+  gap: 6px;
+  padding: 0 var(--space-2);
+  font-size: 0.9375rem;
 }
 
 .listHead {
@@ -389,75 +339,11 @@
 /* Pantry list (/dispense): a row per pantry, the whole row is the link. */
 .pantryList {
   list-style: none;
-  margin: 0 0 var(--space-6);
+  margin: 0 0 var(--space-4);
   padding: 0;
   display: grid;
   gap: var(--space-3);
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-}
-
-.pantryRow {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 72px;
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-s);
-  transition:
-    border-color 160ms ease,
-    transform 200ms var(--ease-out);
-}
-
-.pantryRow:hover,
-.pantryRow:focus-within {
-  border-color: var(--primary);
-}
-
-.pantryRow:hover {
-  transform: translateY(-1px);
-}
-
-.pantryIcon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-control);
-  background: var(--primary-soft);
-  color: var(--primary);
-}
-
-.pantryText {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-1);
-  min-width: 0;
-  flex: 1;
-}
-
-.pantryLink {
-  color: var(--text);
-  font-weight: 650;
-  font-size: 1.0625rem;
-  text-decoration: none;
-}
-
-.pantryLink::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-
-.chevron {
-  flex: none;
-  color: var(--text-muted);
 }
 
 /* Name and button on one row; inside the empty state it sits centred under the text. */
@@ -466,52 +352,12 @@
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--space-3);
-  width: min(100%, 440px);
+  width: min(100%, 480px);
   text-align: left;
 }
 
 .newPantry > :first-child {
   flex: 1 1 220px;
-}
-
-.morePantries {
-  margin-top: var(--space-4);
-}
-
-/* A flex summary loses the browser's triangle: the plus icon and the hover say it opens. */
-.morePantries summary {
-  cursor: pointer;
-  min-height: var(--tap);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-control);
-  color: var(--text-muted);
-  font-weight: 600;
-  list-style: none;
-  transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease;
-}
-
-.morePantries summary::-webkit-details-marker {
-  display: none;
-}
-
-.morePantries summary:hover {
-  color: var(--text);
-  background: var(--primary-soft);
-}
-
-.morePantries summary svg {
-  transition: transform var(--dur) var(--ease-out);
-}
-
-.morePantries[open] summary svg {
-  transform: rotate(45deg);
-}
-
-.morePantries[open] summary {
-  margin-bottom: var(--space-3);
 }
 
 .lotEdit {
@@ -523,37 +369,25 @@
   border-top: 1px solid var(--border);
 }
 
-.settings {
-  border-top: 1px solid var(--border);
-  padding-top: var(--space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.settings summary {
-  cursor: pointer;
-  color: var(--text-muted);
-  min-height: var(--tap);
-  display: flex;
-  align-items: center;
-  font-weight: 600;
-}
-
-.settings[open] > :not(summary) {
-  margin-top: var(--space-3);
-}
-
 /* The pantry's name is a few words: its field and «Rinomina» don't span the page. */
-.settings > form {
+.renameForm {
   max-width: 32rem;
+  margin-bottom: 0;
+}
+
+/* Deleting comes last, apart from everything that can be undone. */
+.deleteBox {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-soft);
 }
 
 /* forms.module.css fields grow along a row; in these columns they must not. */
 .addForm > *,
 .basics > *,
-.lotEdit > *,
-.settings > * {
+.lotEdit > * {
   flex: none;
 }
 
@@ -571,8 +405,14 @@
 }
 
 .staples {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-soft);
   padding-top: var(--space-4);
+}
+
+/* «Finiti» already draws the line between them. */
+details + .staples {
+  border-top: 0;
+  padding-top: 0;
 }
 
 .rows {

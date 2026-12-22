@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { parseIngredientsText, parseStepsText } from "@boh/domain";
-import { isSection, removedFrom, restoreRow, type Row, rowsFromText, rowsToText, SECTION_MAX, splitLines } from "./rows.ts";
+import { fitName, isSection, newRow, removedFrom, restoreRow, type Row, rowsFromText, rowsToText, rowText, SECTION_MAX, splitLines, splitRow, withFreeRow, writtenRows } from "./rows.ts";
 
 describe("rows of the recipe form", () => {
-  it("one row per written line, at least one; empty rows are not saved", () => {
-    expect(rowsFromText("Per il sugo:\n\n200 ml di latte").map((r) => r.text)).toEqual(["Per il sugo:", "200 ml di latte"]);
+  it("one row per written line, then an empty one; empty rows are not saved", () => {
+    expect(rowsFromText("Per il sugo:\n\n200 ml di latte").map((r) => r.text)).toEqual(["Per il sugo", "200 ml di latte", ""]);
     expect(rowsFromText("")).toHaveLength(1);
     expect(rowsToText([{ id: 1, text: "2 uova" }, { id: 2, text: " " }, { id: 3, text: "sale" }])).toBe("2 uova\nsale");
   });
@@ -27,13 +27,48 @@ describe("rows of the recipe form", () => {
     const headers = ["Per il sugo:", "  Per il sugo:  ", "Cuocete così: 10 minuti", ":", "a:", ...[58, 59, 60, 61, 79, 80, 81, 82].map((n) => `${"x".repeat(n)}:`)];
     for (const h of headers) {
       const text = `${h}\n2 uova`;
-      expect(isSection(h, SECTION_MAX.ingredients), h).toBe(parseIngredientsText(text).length === 1);
-      expect(isSection(h, SECTION_MAX.steps), h).toBe(parseStepsText(text).length === 1);
+      expect(isSection(newRow(h), SECTION_MAX.ingredients), h).toBe(parseIngredientsText(text).length === 1);
+      expect(isSection(newRow(h), SECTION_MAX.steps), h).toBe(parseStepsText(text).length === 1);
     }
   });
 
+  it("the name of a part is written without «:», and goes back to the domain with it", () => {
+    const text = "Per il sugo:\n200 ml di latte\nPer finire:\n1 limone";
+    const rows = rowsFromText(text);
+    expect(rows.map((r) => !!r.section)).toEqual([true, false, true, false, false]);
+    expect(rowsToText(rows)).toBe(text);
+    // Typed with its «:», or left without a name: neither doubles it nor makes a line of it.
+    expect(rowText(newRow("Per la crema:", true))).toBe("Per la crema:");
+    expect(rowsToText([newRow("", true), newRow(" : ", true), newRow("sale")])).toBe("sale");
+    // Too long to be a part among the steps: it stays the step it was.
+    const long = `${"x".repeat(70)}:`;
+    expect(rowsToText(rowsFromText(long, SECTION_MAX.steps))).toBe(long);
+    expect(rowsFromText(long, SECTION_MAX.steps)[0]!.section).toBeUndefined();
+  });
+
+  it("one empty row at the end, whatever happened to the others", () => {
+    const [a, b, c] = [newRow("2 uova"), newRow(), newRow()];
+    expect(withFreeRow([a])).toHaveLength(2);
+    // The field being emptied is the one that stays.
+    expect(withFreeRow([a, b, c])).toEqual([a, b]);
+    const settled = [a, b];
+    expect(withFreeRow(settled)).toBe(settled);
+    // A part still without a name is not an empty row.
+    const part = newRow("", true);
+    expect(writtenRows([a, part, b])).toEqual([a, part]);
+  });
+
+  it("a split row keeps its id; the name of a part follows its text; the line being written is left alone", () => {
+    const row = newRow("2 uova");
+    const made = splitRow(row, ["2 uova", "Per la crema:", "Nota:"], 2, SECTION_MAX.ingredients);
+    expect(made.map((r) => [r.text, !!r.section])).toEqual([["2 uova", false], ["Per la crema", true], ["Nota:", false]]);
+    expect(made[0]!.id).toBe(row.id);
+    const part = newRow("Per la crema", true);
+    expect(splitRow(part, ["", "Per la crema"], 0, SECTION_MAX.ingredients).map((r) => !!r.section)).toEqual([false, true]);
+  });
+
   it("reads Windows line breaks", () => {
-    expect(rowsFromText("2 uova\r\n\r\nsale\r\n").map((r) => r.text)).toEqual(["2 uova", "sale"]);
+    expect(rowsFromText("2 uova\r\n\r\nsale\r\n").map((r) => r.text)).toEqual(["2 uova", "sale", ""]);
     expect(splitLines("2 uova\r\nsale", 12, false)).toEqual({ texts: ["2 uova", "sale"], at: 1, caret: 4 });
   });
 
@@ -48,10 +83,20 @@ describe("rows of the recipe form", () => {
   });
 });
 
+describe("fitName: a list pasted in the name of a part", () => {
+  it("keeps the first line as the name, and what does not fit in it on its own row", () => {
+    const list = { texts: ["Crema", "4 tuorli"], at: 1, caret: 8 };
+    expect(fitName(list, 10)).toBe(list);
+    expect(fitName({ texts: ["Per la crema", "4 tuorli"], at: 1, caret: 8 }, 8)).toEqual({ texts: ["Per la", "crema", "4 tuorli"], at: 2, caret: 8 });
+    expect(fitName({ texts: ["", "Per la crema"], at: 1, caret: 12 }, 8)).toEqual({ texts: ["", "Per la", "crema"], at: 2, caret: 5 });
+    expect(fitName({ texts: ["Perlacrema", ""], at: 1, caret: 0 }, 8).texts).toEqual(["Perlacre", "ma", ""]);
+  });
+});
+
 describe("restoreRow: back where it was, whatever happened meanwhile", () => {
   const MAX = SECTION_MAX.ingredients;
-  const list = () => rowsFromText("Base:\nfarina\nburro\nuova\nCrema:\nlatte");
-  const texts = (rows: Row[]) => rows.map((r) => r.text);
+  const list = () => writtenRows(rowsFromText("Base:\nfarina\nburro\nuova\nCrema:\nlatte"));
+  const texts = (rows: Row[]) => rows.map(rowText);
 
   it("follows the row above, else the one below", () => {
     const rows = list();

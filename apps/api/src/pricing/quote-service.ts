@@ -133,18 +133,23 @@ export interface LoadedRecipe {
   servings: number | null;
 }
 
-/** Validate one recipe of a request against its revision and build its engine form. */
-export async function loadQuoteRecipe(
+/**
+ * Validate the recipes of a request against their revisions and build their engine form, with one
+ * query for the revisions and one for the lines: a list can hold every meal of a few weeks.
+ */
+async function loadQuoteRecipes(
   db: Db,
   principalId: string | null,
-  input: RecipeInput,
-  index: number,
-  /** Revisions readable through a room (shared private recipes, spec §14.6). */
+  inputs: readonly RecipeInput[],
+  /** Revisions readable all the same: shared in a room (spec §14.6), or already in the list being computed again. */
   allowedVersionIds?: ReadonlySet<string>,
-): Promise<LoadedRecipe> {
-  const visible = allowedVersionIds?.has(input.recipeVersionId) ? sql`true` : recipeVisible(principalId);
-  const [v] = await db
+): Promise<LoadedRecipe[]> {
+  const ids = [...new Set(inputs.map((i) => i.recipeVersionId))];
+  if (ids.length === 0) return [];
+  const allowed = ids.filter((id) => allowedVersionIds?.has(id));
+  const rows = await db
     .select({
+      versionId: s.recipeVersions.id,
       recipeId: s.recipes.id,
       title: s.recipeVersions.title,
       yieldKind: s.recipeVersions.yieldKind,
@@ -153,9 +158,19 @@ export async function loadQuoteRecipe(
     })
     .from(s.recipeVersions)
     .innerJoin(s.recipes, eq(s.recipes.id, s.recipeVersions.recipeId))
-    .where(and(eq(s.recipeVersions.id, input.recipeVersionId), visible));
-  if (!v) throw notFound();
+    .where(and(inArray(s.recipeVersions.id, ids), allowed.length ? or(inArray(s.recipeVersions.id, allowed), recipeVisible(principalId)) : recipeVisible(principalId)));
+  const versions = new Map(rows.map((r) => [r.versionId, r]));
+  if (ids.some((id) => !versions.has(id))) throw notFound();
+  const linesOf = await loadEngineLines(db, ids, principalId);
+  return inputs.map((input, index) => quoteRecipe(versions.get(input.recipeVersionId)!, linesOf.get(input.recipeVersionId)!, input, index));
+}
 
+function quoteRecipe(
+  v: { recipeId: string; title: string; yieldKind: LoadedRecipe["yieldKind"]; yieldValue: string | null; yieldRaw: string | null },
+  lines: EngineLine[],
+  input: RecipeInput,
+  index: number,
+): LoadedRecipe {
   const original = { raw: v.yieldRaw, kind: v.yieldKind, value: dec(v.yieldValue) };
   let scale = "1";
   if (input.targetYield) {
@@ -164,7 +179,6 @@ export async function loadQuoteRecipe(
     scale = toDecimalString(k);
   }
 
-  const lines = (await loadEngineLines(db, [input.recipeVersionId], principalId)).get(input.recipeVersionId)!;
   const lineIds = new Set(lines.map((l) => l.lineId));
   for (const [field, ids] of [
     ["selectedAlternativeIds", input.selectedAlternativeIds],
@@ -366,6 +380,11 @@ export interface EvaluationRequest {
   sufficiencyConfirmations: SufficiencyConfirmation[];
   budget: Budget | null;
   people: number | null;
+  /**
+   * Revisions the list being computed already holds: a recipe no longer shared with the house
+   * keeps its rows instead of answering 404 (docs/algoritmi/condivisione.md §6.2).
+   */
+  allowedVersionIds?: ReadonlySet<string> | undefined;
 }
 
 /**
@@ -396,8 +415,7 @@ export interface Evaluation {
 export async function evaluateRecipes(db: Db, config: Config, principalId: string | null, body: EvaluationRequest, now: Date, room?: RoomEvaluation): Promise<Evaluation> {
   const ctx = body.salesContextId ? await loadVisibleContext(db, config, body.salesContextId, principalId) : null;
   if (body.salesContextId && !ctx) throw notFound();
-  const recipes: LoadedRecipe[] = [];
-  for (const [i, r] of body.recipes.entries()) recipes.push(await loadQuoteRecipe(db, principalId, r, i, room?.allowedVersionIds));
+  const recipes = await loadQuoteRecipes(db, principalId, body.recipes, room?.allowedVersionIds ?? body.allowedVersionIds);
   if (!room && body.pantryId && !principalId) throw notFound();
   const pantryData = room || !principalId ? null : body.pantryId ? await loadPantryLots(db, principalId, body.pantryId, body.expectedPantryVersion) : null;
   const ingredientIds = ingredientIdsOf(recipes.map((r) => r.engine));

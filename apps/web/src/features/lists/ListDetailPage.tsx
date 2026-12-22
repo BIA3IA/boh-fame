@@ -12,10 +12,11 @@ import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useOnline } from "../../lib/online.ts";
 import { listQuery, meQuery, queryKeys } from "../../lib/queries.ts";
-import { cap } from "../../lib/text.ts";
+import { DOT, cap } from "../../lib/text.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import { euro, observedLabel } from "../pricing/format.ts";
+import { CalendarChanged, NotInShopping } from "./FromCalendar.tsx";
 import { ItemRow } from "./ItemRow.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
 import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "./text.ts";
@@ -99,6 +100,7 @@ function ListDetailPageContent() {
   }, [notFound, forget]);
   const [copied, setCopied] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
+  const [managing, setManaging] = useState(false);
   const [name, setName] = useState("");
   const [buying, setBuying] = useState(false);
   const [bought, setBought] = useState<{ text: string; pantryId: string } | null>(null);
@@ -195,7 +197,9 @@ function ListDetailPageContent() {
         lead={
           <>
             {l.context.storeName ? `Prezzi di ${l.context.storeName}` : "Nessun negozio: quantità senza prezzi"}
-            {l.context.pantryName ? ` · dispensa «${l.context.pantryName}»` : " · senza dispensa"} · calcolata il {observedLabel(l.context.computedAt, "instant")}
+            {DOT}
+            {l.context.pantryName ? `dispensa «${l.context.pantryName}»` : "senza dispensa"}
+            {DOT}calcolata il {observedLabel(l.context.computedAt, "instant")}
           </>
         }
       >
@@ -215,6 +219,7 @@ function ListDetailPageContent() {
           {LIST_NOTICES[l.notice]}
         </p>
       ) : null}
+      <CalendarChanged list={l} />
       {conflicts.map((c) => (
         <ConflictNotice key={c.itemId} conflict={c} item={l.items.find((i) => i.id === c.itemId)} onReapply={() => reapply(c)} onDismiss={() => dismiss(c.itemId)} />
       ))}
@@ -265,39 +270,40 @@ function ListDetailPageContent() {
         <Button variant="secondary" onClick={() => window.print()}>
           Stampa
         </Button>
-        <details className={styles.manage}>
-          <summary>
-            Gestisci lista <Icon as={ChevronDown} size={18} className={styles.manageChevron} />
-          </summary>
-          <div className={styles.manageActions}>
+        <Button variant="secondary" aria-expanded={managing} aria-controls="manage-list" onClick={() => setManaging((v) => !v)}>
+          Gestisci lista <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
+        </Button>
+      </div>
+      {/* Closed it stays mounted: the copy keeps its idempotency key, so a retry never copies twice. */}
+      <div id="manage-list" className={styles.manage} hidden={!managing}>
+        <div className={styles.manageActions}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setName(l.name);
+              setRenaming((v) => !v);
+            }}
+            aria-expanded={renaming}
+          >
+            Rinomina
+          </Button>
+          <Button variant="secondary" onClick={() => patchList.mutate({ status: l.status === "active" ? "archived" : "active" })} disabled={patchList.isPending}>
+            {l.status === "active" ? "Archivia" : "Riattiva"}
+          </Button>
+          {l.canDelete ? (
             <Button
-              variant="secondary"
+              variant="danger"
+              disabled={remove.isPending}
               onClick={() => {
-                setName(l.name);
-                setRenaming((v) => !v);
+                if (window.confirm(`Eliminare la lista «${l.name}»${house ? ` per tutta ${house.houseName}` : ""}? Non si può annullare.`)) remove.mutate();
               }}
-              aria-expanded={renaming}
             >
-              Rinomina
+              Elimina
             </Button>
-            <Button variant="secondary" onClick={() => patchList.mutate({ status: l.status === "active" ? "archived" : "active" })} disabled={patchList.isPending}>
-              {l.status === "active" ? "Archivia" : "Riattiva"}
-            </Button>
-            {l.canDelete ? (
-              <Button
-                variant="danger"
-                disabled={remove.isPending}
-                onClick={() => {
-                  if (window.confirm(`Eliminare la lista «${l.name}»${house ? ` per tutta ${house.houseName}` : ""}? Non si può annullare.`)) remove.mutate();
-                }}
-              >
-                Elimina
-              </Button>
-            ) : null}
-          </div>
-          {house && !l.canDelete ? <p className={f.hint}>Una lista di casa la elimina per sempre chi gestisce la casa o chi l'ha creata: tu puoi archiviarla.</p> : null}
-          {house ? <CopyToMine kind="list" id={l.id} name={l.name} /> : <MoveToHouse kind="list" id={l.id} name={l.name} storeName={l.context.storeName} />}
-        </details>
+          ) : null}
+        </div>
+        {house && !l.canDelete ? <p className={f.hint}>Una lista di casa la elimina per sempre chi gestisce la casa o chi l'ha creata: tu puoi archiviarla.</p> : null}
+        {house ? <CopyToMine kind="list" id={l.id} name={l.name} /> : <MoveToHouse kind="list" id={l.id} name={l.name} storeName={l.context.storeName} />}
       </div>
       {copied ? (
         <p className={f.hint} role="status">
@@ -374,6 +380,8 @@ function ListDetailPageContent() {
               <strong>Già in dispensa:</strong> {l.coveredByPantry.map(cap).join(", ")}.
             </p>
           ) : null}
+
+          <NotInShopping list={l} />
 
           {notNeeded.length > 0 ? (
             <section className={styles.department} aria-labelledby="not-needed">

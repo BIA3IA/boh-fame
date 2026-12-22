@@ -60,6 +60,8 @@ export const CALENDAR_LIMITS = {
   commentCounterFrom: 400,
   /** …at most this many on a meal (deleted ones don't count)… */
   commentsPerMeal: 50,
+  /** The last comment, as the closed thread of a meal shows it: cut at this many characters. */
+  commentPreview: 80,
   /** …written until this many days after the meal's day; after that they are only read. */
   commentDaysAfter: 7,
   /** «Nuovi» counts the meals from this many days ago on: an old meal doesn't keep it lit (§7.6). */
@@ -301,6 +303,10 @@ export const MealWarning = z.object({
 });
 export type MealWarning = z.infer<typeof MealWarning>;
 
+/** An open shopping list a meal is in: «In lista: Spesa di sabato» (§8.3). */
+export const ListedIn = z.object({ id: Id, name: z.string() });
+export type ListedIn = z.infer<typeof ListedIn>;
+
 /**
  * How a meal was decided (calendario-proposte.md §3.3). `chosen`: by hand; `vote`: by hand, the one
  * option ahead; `deadline`: the vote closed by itself. The two of the wheel come with step 4c.
@@ -432,7 +438,20 @@ export const Meal = z.object({
    * Comments live on both personal and house meals. Personal unread is always zero.
    * Nullable for compatibility with clients from before step C.
    */
-  comments: z.object({ count: z.int().nonnegative(), unread: z.int().nonnegative(), unreadWritten: z.int().nonnegative(), open: z.boolean() }).nullable(),
+  comments: z
+    .object({
+      count: z.int().nonnegative(),
+      unread: z.int().nonnegative(),
+      unreadWritten: z.int().nonnegative(),
+      open: z.boolean(),
+      /**
+       * «Giulia: compro io il pesce» under a thread still closed (calendario-giornaliero.md §6.1): the
+       * newest comment one can still read, on one line and cut short; null when there is none, never
+       * one taken away or deleted. Missing from an older server.
+       */
+      last: z.object({ author: z.lazy(() => MealCommentAuthor), body: z.string() }).nullable().optional(),
+    })
+    .nullable(),
   /** «A tavola», for a house meal (in its calendar and in «Mie»); null for a personal one. */
   table: MealTable.nullable(),
   /** A recipe meal of a house that someone at the table can't eat; null when nothing to say. */
@@ -448,6 +467,8 @@ export const Meal = z.object({
   /** The house of a house meal, in its calendar and in «Mie»; null for a personal meal. */
   houseId: Id.nullable(),
   houseName: z.string().nullable(),
+  /** The open lists it is in, among those the reader can see. Missing from an older server. */
+  inLists: z.array(ListedIn).optional(),
   version: z.int(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
