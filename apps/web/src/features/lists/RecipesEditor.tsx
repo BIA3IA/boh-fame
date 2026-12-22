@@ -62,7 +62,7 @@ const mealPlace = (m: SelectionMeal) => `${dayTitle(m.date)}, ${SLOT_IN_SENTENCE
 const CHANGE_GROUPS: Array<{ kinds: RecalculationChange["kind"][]; title: string }> = [
   { kinds: ["add"], title: "Da aggiungere" },
   { kinds: ["update"], title: "Quantità cambiate" },
-  { kinds: ["top_up"], title: "Già presi, ma ne serve di più" },
+  { kinds: ["top_up"], title: "Già presi, da integrare" },
   { kinds: ["top_up_done"], title: "Già presi, non c'è più niente da integrare" },
   { kinds: ["to_check"], title: "Già presi, ma non sappiamo quanto ne resta: controlla se bastano" },
   { kinds: ["not_needed"], title: "Già presi, non più necessari" },
@@ -74,7 +74,7 @@ function changeText(c: RecalculationChange): string {
   const a = c.after ? qtyLabel(c.after) : null;
   const name = cap(c.name);
   if (c.kind === "update" && b && a) return `${name}: da ${b} a ${a}`;
-  if (c.kind === "top_up" && a) return `${name}: +${a}`;
+  if (c.kind === "top_up" && a) return `${name}: ne mancano ${a} in tutto`; // all that is missing, not on top of the row's «+1,2 kg»
   if (c.kind === "add" && a) return `${name} · ${a}`;
   return name;
 }

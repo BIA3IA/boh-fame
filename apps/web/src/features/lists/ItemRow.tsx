@@ -65,6 +65,12 @@ export function ItemRow({
         />
         <label htmlFor={`${id}-check`} className={styles.itemLabel}>
           <span className={styles.itemName}>{cap(item.name)}</span>
+          {/* Under the name, not beside the price: there it left the text one or two words a line. */}
+          {item.topUp ? (
+            <span className={styles.itemTopUp}>
+              <Badge tone="warning">da integrare +{qtyLabel(item.topUp)}</Badge>
+            </span>
+          ) : null}
           <span id={`${id}-detail`} className={styles.itemDetail}>
             {product ? <span>{keepDots(product)}</span> : null}
             {item.content?.product?.attribution ? (
@@ -100,7 +106,6 @@ export function ItemRow({
         </label>
         <div className={styles.itemSide}>
           {cost && !notNeeded ? <span className={styles.itemCost}>{cost}</span> : null}
-          {item.topUp ? <Badge tone="warning">da integrare +{qtyLabel(item.topUp)}</Badge> : null}
           <button
             type="button"
             className={styles.more}

@@ -345,6 +345,11 @@
   max-width: 45%;
 }
 
+.itemTopUp {
+  display: block;
+  margin: var(--space-1) 0;
+}
+
 .itemCost {
   font-weight: 650;
   white-space: nowrap;
@@ -498,7 +503,6 @@ a.selectionTitle {
 }
 
 .dirtyBar,
-.preview,
 .errorBox {
   margin-top: var(--space-4);
   padding: var(--space-4);
@@ -512,8 +516,15 @@ a.selectionTitle {
   border-left: 4px solid var(--accent);
 }
 
+/* Always inside a panel («Ricette e dosi», «Il calendario è cambiato»): a thin line, not a second box. */
 .preview {
-  border: 2px solid var(--primary);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.listNotice > .preview {
+  margin-top: 0;
 }
 
 .previewTitle {
@@ -521,7 +532,7 @@ a.selectionTitle {
 }
 
 .changeGroup {
-  margin-bottom: var(--space-3);
+  margin: var(--space-3) 0;
 }
 
 .changeGroup ul {
