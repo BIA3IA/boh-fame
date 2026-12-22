@@ -211,7 +211,10 @@ export function CookedForm({
     queryKey: [...queryKeys.cookPreview, recipeVersionId, pantryId, JSON.stringify(input), mealId ?? null],
     queryFn: ({ signal }) => api<ConsumptionPreview>("/cooking-records/preview", { method: "POST", body: { recipe: input, pantryId, ...(mealId ? { mealId } : {}) }, signal }),
     enabled: pantryId !== null,
+    // Not under the amounts one is writing, but every time the form opens: meanwhile the pantry may
+    // have been put right by hand.
     staleTime: Infinity,
+    refetchOnMount: "always",
   });
   const usePantry = pantryId !== null;
   // Also while old amounts are read again: what they propose may no longer be there.

@@ -1,6 +1,6 @@
 import type { CalendarDays, CalendarSummary, CookingRecordResult, Meal, RecipeDetail } from "@boh/contracts";
 import { addDays, daysFrom, mondayOf, zonedDate } from "@boh/domain";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
@@ -190,6 +190,26 @@ describe("«Ho cucinato» su un pasto", { timeout: 20_000 }, () => {
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]!.operationId).not.toBe(sent[0]!.operationId);
     expect(sent[1]!.consumption).toEqual({ pantryId: PANTRY, adjustments: [{ ingredientId: INGREDIENT, quantity: { value: "100", unit: "g" } }] });
+  });
+
+  it("opened again after putting the pantry right by hand, it proposes what is there now", async () => {
+    const user = userEvent.setup();
+    let left = "100";
+    const { router } = show({
+      handlers: {
+        "POST /cooking-records/preview": () => json({ pantryId: PANTRY, pantryName: "Cucina", pantryVersion: 1, items: [{ ingredientId: INGREDIENT, name: "spaghetti", required: { value: "200", unit: "g" }, fromPantry: { value: left, unit: "g" }, presenceUnknown: false }] }),
+      },
+    });
+    const amount = async () => {
+      const { content } = await openRow(user, await openMeal(user), "Ho cucinato");
+      return within(content).findByRole("textbox", { name: /Quanto togli di spaghetti/ });
+    };
+    expect(await amount()).toHaveValue("100");
+    await act(() => router.navigate("/fonti"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    left = "200";
+    await act(() => router.navigate("/calendario"));
+    expect(await amount()).toHaveValue("200");
   });
 
   it("a confirmation refused because the meal was taken back goes with a new id the next time", async () => {

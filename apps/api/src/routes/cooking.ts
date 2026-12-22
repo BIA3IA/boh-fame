@@ -199,7 +199,7 @@ export const cookingRoutes = new Hono<AppEnv>()
       if (existing) {
         // Of a cooking taken back since: answering it again would say «Cucinato» of a meal that is not.
         if (existing.mealId && (await takenBack(tx, existing.mealId, existing.cookedAt))) {
-          throw new AppError(409, "IDEMPOTENCY_CONFLICT", "Intanto il pasto è stato segnato come non cucinato. Riprova per segnarlo di nuovo.");
+          throw new AppError(409, "IDEMPOTENCY_CONFLICT", "Intanto questo pasto è cambiato: la conferma di prima non vale più. Controlla e riprova.");
         }
         if (existing.payloadHash !== payloadHash) throw new AppError(409, "IDEMPOTENCY_CONFLICT", "Questa conferma è già stata registrata con dati diversi.");
         return { row: existing, replayed: true, meal: null };
