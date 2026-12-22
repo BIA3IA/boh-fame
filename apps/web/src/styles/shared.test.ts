@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -7,6 +7,21 @@ import { describe, expect, it } from "vitest";
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 describe("fogli di stile condivisi", () => {
+  it("nessuna sottolineatura a riposo: solo sotto il puntatore o con la tastiera (docs/design.md, «Link e pulsanti»)", () => {
+    const src = new URL("../", import.meta.url);
+    const atRest = readdirSync(src, { recursive: true, encoding: "utf8" })
+      .filter((path) => path.endsWith(".css"))
+      .flatMap((path) =>
+        [...read(`../${path}`).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+          .filter(([, , body]) => /text-decoration(-line)?:[^;]*underline/.test(body!))
+          // Each selector of a list on its own; a comma inside `:is(…)` does not split it.
+          .flatMap(([, selectors]) => selectors!.split(/,(?![^()]*\))/))
+          .filter((selector) => !/:hover|:focus/.test(selector))
+          .map((selector) => `${path}: ${selector.trim()}`),
+      );
+    expect(atRest).toEqual([]);
+  });
+
   it("il `flex` di .field non ha specificità: ogni modulo può cambiarlo in qualunque ordine si carichi", () => {
     const css = read("../features/forms.module.css");
     expect(css).toMatch(/:where\(\.field\) \{\s*flex: 1 1 220px;\s*\}/);

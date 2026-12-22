@@ -187,7 +187,7 @@ function CalendarContent() {
           )
         }
       />
-      {ready ? <ScopePicker scope={house ? { kind: "house", house } : { kind: "me" }} houses={houses} onChange={pick} label="Di chi è il calendario" /> : null}
+      {ready ? <ScopePicker scope={house ? { kind: "house", house } : { kind: "me" }} houses={houses} onChange={pick} label="Di chi è il calendario" mine="Il mio" /> : null}
       {left ? (
         <p className={styles.notice} role="status">
           {left}

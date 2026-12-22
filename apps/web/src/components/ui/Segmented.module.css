@@ -43,6 +43,21 @@
   padding-inline: var(--space-1);
 }
 
+/* Names from the data, as many rows as they need: in one row as wide as its words, in more every
+   row is filled to the frame. A long name goes on more lines inside its own segment. */
+.segmented[data-flow] {
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+
+.segmented[data-flow] .segment {
+  padding-block: var(--space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .option {
   position: relative;
   display: flex;
@@ -76,6 +91,7 @@
   font-weight: var(--weight-strong);
   line-height: 1.2;
   text-align: center;
+  text-decoration: none;
   cursor: pointer;
   transition:
     background-color var(--dur-fast) ease,
@@ -91,12 +107,13 @@
 }
 
 /* Never the chosen one: after a press the mouse is still on it, and its words must stay readable. */
-.segment:hover:not([aria-pressed="true"]),
+.segment:hover:not([aria-pressed="true"], [aria-current="page"]),
 .option:hover input:not(:checked) + .segment {
   color: var(--text);
 }
 
 .segment[aria-pressed="true"],
+.segment[aria-current="page"],
 .option input:checked + .segment {
   background: var(--primary);
   color: var(--on-primary);

@@ -2,7 +2,7 @@ import type { InviteRotated, RoomMember, RoomView } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -130,7 +130,7 @@ function InvitePanel({ room }: { room: RoomView }) {
           <label className="visually-hidden" htmlFor="invite-link">
             Link d'invito
           </label>
-          <div className={styles.inviteRow}>
+          <div className="fill-rows">
             <input id="invite-link" className={`${f.input} ${styles.inviteInput}`} readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
             <Button onClick={() => void copy()}>Copia il link</Button>
             {canShare ? (
@@ -140,7 +140,7 @@ function InvitePanel({ room }: { room: RoomView }) {
             ) : null}
           </div>
           <p className={f.hint}>Chi ha il link entra con un nome, senza account. Vale finché la stanza è aperta.</p>
-          <div className={styles.inline}>
+          <div className="fill-rows">
             {revoking ? (
               <>
                 <Button variant="danger" onClick={() => revoke.mutate(undefined)} disabled={revoke.isPending}>
@@ -152,12 +152,12 @@ function InvitePanel({ room }: { room: RoomView }) {
               </>
             ) : (
               <>
-                <button type="button" className={styles.linkButton} onClick={() => rotate.mutate()} disabled={rotate.isPending}>
+                <Button variant="quiet" onClick={() => rotate.mutate()} disabled={rotate.isPending}>
                   Crea un link nuovo
-                </button>
-                <button type="button" className={styles.linkButton} onClick={askRevoke}>
+                </Button>
+                <Button variant="quiet" onClick={askRevoke}>
                   Disattiva l'invito
-                </button>
+                </Button>
               </>
             )}
           </div>
@@ -169,7 +169,7 @@ function InvitePanel({ room }: { room: RoomView }) {
               ? "Il link è stato creato su un altro dispositivo e qui non lo abbiamo. Creane uno nuovo: il vecchio smetterà di funzionare."
               : "L'invito non è attivo: nessuno può entrare finché non ne crei uno."}
           </p>
-          <div>
+          <div className="fill-rows">
             <Button onClick={() => rotate.mutate()} disabled={rotate.isPending}>
               {rotate.isPending ? "Un attimo…" : "Crea il link d'invito"}
             </Button>
@@ -205,7 +205,7 @@ function ListCard({ room }: { room: RoomView }) {
           <span style={{ transform: `scaleX(${pct / 100})` }} />
         </span>
       </div>
-      <ButtonLink to={`/gruppi/${room.id}/lista`} variant="secondary">
+      <ButtonLink to={`/gruppi/${room.id}/lista`} variant="secondary" className="fill-narrow">
         Apri la lista
       </ButtonLink>
     </section>
@@ -250,9 +250,9 @@ function Leave({ room }: { room: RoomView }) {
           </div>
         </div>
       ) : (
-        <button type="button" className={styles.linkButton} onClick={ask}>
+        <Button variant="secondary" onClick={ask} className="fill-narrow">
           {isHost ? "Chiudi la stanza" : "Esci dalla stanza"}
-        </button>
+        </Button>
       )}
       {leave.error ? (
         <p className={f.error} role="alert">
@@ -327,10 +327,12 @@ export function RoomPage() {
         </p>
       ) : null}
       {finished ? (
-        <p className={styles.finishedBanner} role="note">
-          {r.state === "closed" ? "La stanza è chiusa" : "La stanza è scaduta"}: puoi rileggere com'è andata, ma non si può più cambiare niente.{" "}
-          <Link to="/gruppi">Aprine una nuova</Link>
-        </p>
+        <div className={styles.finishedBanner} role="note">
+          <p>{r.state === "closed" ? "La stanza è chiusa" : "La stanza è scaduta"}: puoi rileggere com'è andata, ma non si può più cambiare niente.</p>
+          <ButtonLink to="/gruppi" variant="secondary">
+            Aprine una nuova
+          </ButtonLink>
+        </div>
       ) : null}
 
       <div className={styles.roomGrid}>

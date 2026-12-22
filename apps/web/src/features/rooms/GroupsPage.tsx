@@ -183,7 +183,7 @@ function JoinByCode() {
             aria-describedby={error ? `${id}-error` : undefined}
           />
         </div>
-        <Button type="submit" variant="secondary">
+        <Button type="submit" variant="secondary" className="fill-narrow">
           Apri l'invito
         </Button>
       </form>

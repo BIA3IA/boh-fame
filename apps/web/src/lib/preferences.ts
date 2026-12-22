@@ -8,7 +8,7 @@ import { useCallback, useSyncExternalStore } from "react";
 const PREFIX = "bohfame.";
 const EVENT = "bohfame:preference";
 
-function read(key: string): string | null {
+export function readPreference(key: string): string | null {
   try {
     return window.localStorage.getItem(PREFIX + key);
   } catch {
@@ -39,11 +39,15 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-/** `owner.<principalId>`: «Mie» or a house in Dispensa and Liste, remembered per person (condivisione.md §3.3). */
-export type PreferenceKey = "salesContextId" | "pantryId" | "loyalty" | `owner.${string}`;
+/**
+ * `owner.<principalId>`: «Mie» or a house in Liste and Calendario, remembered per person (condivisione.md §3.3).
+ * `pantryId`: the pantry proposals, costs and new lists start from. `lastPantryId`: only the one
+ * looked at last, which «Boh, dispensa» opens again: looking at a pantry never changes the other.
+ */
+export type PreferenceKey = "salesContextId" | "pantryId" | "lastPantryId" | "loyalty" | `owner.${string}`;
 
 export function usePreference(key: PreferenceKey): [string | null, (v: string | null) => void] {
-  const value = useSyncExternalStore(subscribe, () => read(key), () => null);
+  const value = useSyncExternalStore(subscribe, () => readPreference(key), () => null);
   const set = useCallback((v: string | null) => writePreference(key, v), [key]);
   return [value, set];
 }

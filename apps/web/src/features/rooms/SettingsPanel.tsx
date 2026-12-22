@@ -189,7 +189,7 @@ export function SettingsPanel({ room }: { room: RoomView }) {
         ) : null}
         <div className={styles.inline}>
           {/* aria-disabled, not disabled: the button keeps focus while the settings are saved. */}
-          <Button type="submit" aria-disabled={save.isPending || undefined}>
+          <Button type="submit" className="fill-narrow" aria-disabled={save.isPending || undefined}>
             {save.isPending ? "Salvo…" : "Salva"}
           </Button>
         </div>

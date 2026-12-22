@@ -14,6 +14,8 @@
   --border-soft: #32263a;
   --primary: #dcaaea;
   --on-primary: #1d0f24;
+  /* Links inside a sentence: --primary is too close to --text to tell apart (1.7:1), this is 3:1. */
+  --link: #b36fca;
   --accent: #ffa463;
   --on-accent: #1f0e03;
   /* Orange surfaces (the key button, number discs); text accents use --accent. */
@@ -112,6 +114,7 @@
     --border-soft: #e9e0ea;
     --primary: #6e2a82;
     --on-primary: #ffffff;
+    --link: #9c42b6;
     --accent: #b0440c;
     --on-accent: #ffffff;
     --accent-fill: #ff8b3d;
@@ -145,6 +148,7 @@
   --border-soft: #e9e0ea;
   --primary: #6e2a82;
   --on-primary: #ffffff;
+  --link: #9c42b6;
   --accent: #b0440c;
   --on-accent: #ffffff;
   --accent-fill: #ff8b3d;

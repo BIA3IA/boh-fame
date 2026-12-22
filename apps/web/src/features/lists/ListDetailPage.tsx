@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { Button } from "../../components/ui/Button.tsx";
+import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
@@ -106,7 +106,7 @@ function ListDetailPageContent() {
   const [name, setName] = useState("");
   const [buying, setBuying] = useState(false);
   const [bought, setBought] = useState<{ text: string; pantryId: string } | null>(null);
-  const boughtRef = useRef<HTMLParagraphElement>(null);
+  const boughtRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (bought) boughtRef.current?.focus();
   }, [bought]);
@@ -268,6 +268,7 @@ function ListDetailPageContent() {
         {toAdd.length > 0 ? (
           <Button
             variant={shopped && !buying ? "primary" : "secondary"}
+            className="fill-narrow"
             aria-expanded={buying}
             onClick={() => {
               setBought(null);
@@ -283,7 +284,7 @@ function ListDetailPageContent() {
         <Button variant="secondary" onClick={() => window.print()}>
           Stampa
         </Button>
-        <Button variant="secondary" aria-expanded={managing} aria-controls="manage-list" onClick={() => setManaging((v) => !v)}>
+        <Button variant="secondary" className="fill-narrow" aria-expanded={managing} aria-controls="manage-list" onClick={() => setManaging((v) => !v)}>
           Gestisci lista <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
         </Button>
       </div>
@@ -335,10 +336,13 @@ function ListDetailPageContent() {
         />
       ) : null}
       {bought ? (
-        // The panel that had the focus is gone: the answer takes it, so it is read and the link is near.
-        <p className={styles.bought} role="status" tabIndex={-1} ref={boughtRef}>
-          {bought.text} <Link to={`/dispense/${bought.pantryId}`}>Apri la dispensa</Link>
-        </p>
+        // The panel that had the focus is gone: the answer takes it, so it is read and the way to the pantry is near.
+        <div className={styles.bought} role="status" tabIndex={-1} ref={boughtRef}>
+          <p>{bought.text}</p>
+          <ButtonLink variant="secondary" to={`/dispense/${bought.pantryId}`}>
+            Apri la dispensa
+          </ButtonLink>
+        </div>
       ) : null}
       {renaming ? (
         <form

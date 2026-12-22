@@ -14,6 +14,7 @@ import { meQuery, queryKeys } from "../../lib/queries.ts";
 import { writePreference } from "../../lib/preferences.ts";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
+import { housePantryHref } from "../pantry/open.ts";
 import { expiryLabel } from "../rooms/data.ts";
 import f from "../forms.module.css";
 import { houseInviteLink, houseInvitesQuery, houseKeys, houseListsQuery, housePantriesQuery, houseQuery, memberCountLabel } from "./data.ts";
@@ -439,7 +440,7 @@ function HousePageContent() {
   const h = house.data;
   const canManage = h.me.role === "admin";
   const managers = h.members.filter((m) => m.manages).map((m) => (m.isMe ? "tu" : m.displayName));
-  // Opening the house's pantry or lists also selects the house there (§3.3).
+  // Opening the house's lists or calendar also selects the house there (§3.3).
   const choose = () => {
     if (me.data) writePreference(`owner.${me.data.principalId}`, h.id);
   };
@@ -452,7 +453,7 @@ function HousePageContent() {
           <ButtonLink to="/liste" variant="secondary" onClick={choose}>
             <Icon as={ListChecks} size={18} /> Liste di casa
           </ButtonLink>
-          <ButtonLink to="/dispense" variant="secondary" onClick={choose}>
+          <ButtonLink to={housePantryHref(h.id)} variant="secondary">
             <Icon as={Refrigerator} size={18} /> Dispensa di casa
           </ButtonLink>
           <ButtonLink to={`/calendario?casa=${h.id}`} variant="secondary" onClick={choose}>
