@@ -1,6 +1,6 @@
 import { schema as s } from "@boh/db";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SafeFetcher } from "../src/import/safe-fetch.ts";
 import type { Logger } from "../src/log.ts";
 import { OFF_CACHE_DAYS, OFF_PAUSE_MS, OFF_PER_MINUTE, OFF_PROVIDER_KEY, OFF_USER_AGENT, OpenFoodFacts, readOffAnswer } from "../src/providers/open-food-facts.ts";
@@ -168,8 +168,10 @@ describe("limits and pauses", () => {
     net.gate = new Promise((r) => (release = r));
     const asked = [1, 2, 3, 4, 5, 6].map((n) => off.lookup(testGtin(n)));
     // Those past the line are answered at once, while the first is still out.
-    const refused = await Promise.race([Promise.any(asked), new Promise((r) => setTimeout(() => r("stuck"), 5_000))]);
-    expect(refused).toMatchObject({ state: "unavailable" });
+    // Both, before letting it go: a slow one would find a free place.
+    let refused = 0;
+    for (const a of asked) void a.then((x) => x.state === "unavailable" && refused++);
+    await vi.waitFor(() => expect(refused).toBe(2), { timeout: 5_000 });
     release();
     const states = (await Promise.all(asked)).map((a) => a.state);
     expect(states.filter((x) => x === "known")).toHaveLength(4);
