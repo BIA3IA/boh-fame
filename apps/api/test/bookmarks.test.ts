@@ -189,6 +189,30 @@ describe("title and image only, and the bookmark (import.md §3.1 step 5, §3.3)
     expect(mine.items.map((r: { title: string }) => r.title)).not.toContain("Gnocchi di zucca");
   });
 
+  it("«Non la voglio» on a page with only a title, and back (import.md §4.3)", async () => {
+    const url = `${GZ}/Articolo-scartato.html`;
+    web.set(url, { status: 200, body: titleOnlyPage("Zuppa da scartare", "/Articolo-scartato.html") });
+    const c = await ctx.account();
+    const item = await importOne(c, url);
+    const row = async () => {
+      const [i] = await ctx.db.select().from(s.importItems).where(eq(s.importItems.id, item.id));
+      return ((await c.req("GET", `/recipe-imports/${i!.batchId}`)).json as ImportBatch).items[0]!;
+    };
+    expect((await c.req("POST", `/recipe-drafts/${item.draftId}/discard`, { expectedVersion: item.draftVersion })).status).toBe(200);
+    expect(await row()).toMatchObject({ status: "cancelled", errorCode: "DISCARDED", title: "Zuppa da scartare" });
+    // Nothing to save as a bookmark until it comes back.
+    expect((await c.req("POST", "/recipe-bookmarks", { importItemId: item.id, title: "Zuppa" })).status).toBe(422);
+    expect((await c.req("POST", `/recipe-drafts/${item.draftId}/restore`, { expectedVersion: 1 })).status).toBe(200);
+    expect(await row()).toMatchObject({ status: "failed", errorCode: "TITLE_ONLY", message: item.message, retryable: false });
+
+    // Saved as a bookmark (which closes the draft), the bookmark taken away: the row can still be discarded.
+    const saved = await c.req("POST", "/recipe-bookmarks", { importItemId: item.id, title: "Zuppa" });
+    expect(saved.status).toBe(201);
+    await c.req("DELETE", `/recipe-bookmarks/${saved.json.id}`);
+    expect((await c.req("POST", `/recipe-drafts/${item.draftId}/discard`, { expectedVersion: 2 })).status).toBe(200);
+    expect(await row()).toMatchObject({ status: "cancelled", errorCode: "DISCARDED" });
+  });
+
   it("links a page someone already made public, even when it now has only a title", async () => {
     const url = `${GZ}/Ora-solo-titolo.html`;
     web.set(url, { status: 200, body: microdataPage("Uova strapazzate") });

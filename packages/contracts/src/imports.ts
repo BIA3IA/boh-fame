@@ -8,6 +8,8 @@ export const ImportLimits = {
   urlsPerBatch: 20,
   curatedPerBatch: 60,
   activeBatchesPerPrincipal: 5,
+  /** A discarded draft is kept this long, then the nightly cleanup deletes it (`restorableUntil`). */
+  discardedDraftDays: 7,
 } as const;
 
 /** Curated selections offered in the UI ("Importa la selezione consigliata"). */
@@ -28,7 +30,8 @@ export type CreateImportRequest = z.infer<typeof CreateImportRequest>;
 
 /**
  * One result per input (spec §19.3 import_items):
- * queued → running → ready (draft to review) → imported, or failed / duplicate / cancelled.
+ * queued → running → ready (draft to review) → imported, or failed / duplicate / cancelled
+ * (stopped in the queue, or discarded after reading it: errorCode DISCARDED).
  */
 export const ImportItemStatus = z.enum(["queued", "running", "ready", "imported", "duplicate", "failed", "cancelled"]);
 export type ImportItemStatus = z.infer<typeof ImportItemStatus>;
@@ -55,6 +58,10 @@ export const ImportItem = z.object({
   sourceRatePerMinute: z.int().positive().nullable(),
   title: z.string().nullable(),
   draftId: Id.nullable(),
+  /** The draft's version, for «Non la voglio» and «Rimettila» from the row. null without a draft. */
+  draftVersion: z.int().nonnegative().nullable(),
+  /** A discarded draft: the last whole day (Rome) «Rimettila» is sure to work. It may be past, with the draft still there. */
+  restorableUntil: z.iso.date().nullable(),
   recipeId: Id.nullable(),
   /** The import updates a recipe you already have: saving creates a new revision. */
   updatesExisting: z.boolean(),
@@ -221,6 +228,8 @@ export const RecipeDraft = z.object({
   committedRecipeId: Id.nullable(),
   importedAt: Timestamp,
   batchId: Id.nullable(),
+  /** As in the import's row: only on a discarded draft. */
+  restorableUntil: z.iso.date().nullable(),
   /** Video drafts (TikTok): link and caption kept for reference during review. */
   video: z
     .object({
@@ -265,6 +274,27 @@ export const TranscriptDecisionRequest = z
   })
   .strict();
 export type TranscriptDecisionRequest = z.input<typeof TranscriptDecisionRequest>;
+
+/**
+ * POST /recipe-drafts/:id/discard («Non la voglio», docs/algoritmi/import.md §4.3). `recipe` is the
+ * form when it has changes not saved: kept in the draft, so «Annulla» gives them back. On a draft
+ * already discarded the same request answers the same; one with other changes is refused (409).
+ */
+export const DiscardDraftRequest = z.object({ expectedVersion: z.int().nonnegative(), recipe: DraftRecipeInput.optional() }).strict();
+export type DiscardDraftRequest = z.input<typeof DiscardDraftRequest>;
+
+/** POST /recipe-drafts/:id/restore («Annulla», «Rimettila»). */
+export const RestoreDraftRequest = z.object({ expectedVersion: z.int().nonnegative() }).strict();
+export type RestoreDraftRequest = z.infer<typeof RestoreDraftRequest>;
+
+/**
+ * POST /recipe-imports/:batchId/discard and /restore: exactly the drafts seen on the page, each at
+ * the version seen. One saved, changed or deleted meanwhile is left out; the answer is the batch.
+ */
+export const BatchDraftsRequest = z
+  .object({ drafts: z.array(z.object({ id: Id, expectedVersion: z.int().nonnegative() }).strict()).min(1).max(ImportLimits.curatedPerBatch) })
+  .strict();
+export type BatchDraftsRequest = z.infer<typeof BatchDraftsRequest>;
 
 export const CommitDraftResponse = z.object({
   recipeId: Id,
