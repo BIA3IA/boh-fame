@@ -57,6 +57,9 @@ function fieldsOf(q: Quantity | null, fallback: Quantity | null): { amount: stri
  */
 const proposedOf = (i: ShoppingItem): Quantity | null => (i.topUp ? topUpProposal(i.content, i.topUp, i.boughtInPantry !== false) : purchaseProposal(i.content).quantity);
 
+/** A row as the panel proposes it, before anybody touches it. */
+const draftFor = (i: ShoppingItem, include: boolean): Draft => ({ include, ...fieldsOf(proposedOf(i), i.content?.required ?? null), expiresOn: "" });
+
 /** «1 × 500 g · ne servivano 300 g»: what the list chose to buy and what the recipes needed. */
 function boughtText(item: ShoppingItem): string | null {
   const topUp = item.topUp ? `da integrare: ${qtyLabel(item.topUp)}` : null;
@@ -103,14 +106,16 @@ export function PurchasesPanel({
   const unknown = list.items.filter(cannotSay);
   const already = list.items.filter((i) => i.addedToPantry);
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
-    Object.fromEntries(eligible.map((i) => [i.id, { include: isChecked(i), ...fieldsOf(proposedOf(i), i.content?.required ?? null), expiresOn: "" }])),
+    Object.fromEntries(eligible.map((i) => [i.id, draftFor(i, isChecked(i))])),
   );
   const [chosenPantry, setPantry] = useState<string | null>(null);
   const pantryId = chosenPantry ?? (pantries.some((p) => p.value === list.context.pantryId) ? list.context.pantryId : (pantries[0]?.value ?? null));
   const [failed, setFailed] = useState<string | null>(null);
 
-  const draftOf = (i: ShoppingItem) => drafts[i.id] ?? { include: false, amount: "", unit: "g" as Unit, expiresOn: "" };
-  const edit = (id: string, patch: Partial<Draft>) => setDrafts((d) => ({ ...d, [id]: { ...d[id]!, ...patch } }));
+  // A row that came while the panel was open (another phone, a recalculation) has no draft yet: it is
+  // proposed like the others, but nobody has chosen it.
+  const draftOf = (i: ShoppingItem) => drafts[i.id] ?? draftFor(i, false);
+  const edit = (i: ShoppingItem, patch: Partial<Draft>) => setDrafts((d) => ({ ...d, [i.id]: { ...(d[i.id] ?? draftFor(i, false)), ...patch } }));
   const chosen = eligible.filter((i) => draftOf(i).include);
   const invalid = chosen.filter((i) => draftOf(i).amount.trim() !== "" && parseAmount(draftOf(i).amount) === null);
 
@@ -166,7 +171,7 @@ export function PurchasesPanel({
     return (
       <li key={i.id} className={styles.purchaseRow}>
         <label className={styles.purchaseHead}>
-          <input type="checkbox" className={styles.checkbox} checked={d.include} onChange={(e) => edit(i.id, { include: e.target.checked })} />
+          <input type="checkbox" className={styles.checkbox} checked={d.include} onChange={(e) => edit(i, { include: e.target.checked })} />
           <span>
             <span className={styles.itemName}>{cap(i.name)}</span>
             {bought ? <span className={`${styles.purchaseMeta} ${styles.muted}`}>{bought}</span> : null}
@@ -177,7 +182,7 @@ export function PurchasesPanel({
             {food ? (
               <div className={styles.foodPick}>
                 {foods.length > 1 ? (
-                  <Choice label="In dispensa va come" value={food.ingredientId} onChange={(v) => edit(i.id, { food: v })} options={foods.map((x) => ({ value: x.ingredientId, label: cap(x.name) }))} />
+                  <Choice label="In dispensa va come" value={food.ingredientId} onChange={(v) => edit(i, { food: v })} options={foods.map((x) => ({ value: x.ingredientId, label: cap(x.name) }))} />
                 ) : (
                   <p className={f.hint}>In dispensa va come «{cap(food.name)}».</p>
                 )}
@@ -195,7 +200,7 @@ export function PurchasesPanel({
                 placeholder="non so quanto"
                 aria-invalid={bad || undefined}
                 aria-describedby={bad ? `${i.id}-amount-error` : undefined}
-                onChange={(e) => edit(i.id, { amount: e.target.value })}
+                onChange={(e) => edit(i, { amount: e.target.value })}
               />
               {bad ? (
                 <p id={`${i.id}-amount-error`} className={f.error}>
@@ -203,8 +208,8 @@ export function PurchasesPanel({
                 </p>
               ) : null}
             </div>
-            <Select label="Unità" value={d.unit} onChange={(v) => edit(i.id, { unit: v as Unit })} options={UNIT_OPTIONS} className={styles.unitPick} />
-            <DateField label="Scade il (facoltativo)" value={d.expiresOn} onChange={(v) => edit(i.id, { expiresOn: v })} clearable className={styles.dateField} />
+            <Select label="Unità" value={d.unit} onChange={(v) => edit(i, { unit: v as Unit })} options={UNIT_OPTIONS} className={styles.unitPick} />
+            <DateField label="Scade il (facoltativo)" value={d.expiresOn} onChange={(v) => edit(i, { expiresOn: v })} clearable className={styles.dateField} />
           </div>
         ) : null}
       </li>

@@ -53,7 +53,7 @@ test("una confezione per due ingredienti: si sceglie come va in dispensa", async
   expect(Math.abs(picked!.width - date!.width)).toBeLessThanOrEqual(1);
   expect((await width.widest()).scrollWidth).toBeLessThanOrEqual(360);
 
-  await choice.getByText("Tuorlo").click();
+  await choice.getByRole("radio", { name: "Tuorlo" }).check();
   await expect(choice.getByRole("radio", { name: "Tuorlo" })).toBeChecked();
   await panel.getByRole("button", { name: "Aggiungi 1 acquisto" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Tuorlo è nella dispensa «Dispensa di prova»." })).toBeVisible();

@@ -1,7 +1,7 @@
 import type { ItemSeen, ItemState, PantryGap, PantryHolds, ProposedItem, Quantity, RecalculationChange, ShoppingItem } from "@boh/contracts";
 import { D } from "../decimal.ts";
 import { fromBase, toBase } from "../quantity.ts";
-import { type FoodsNow, foodsOfRequirement, NO_MERGES, readGaps, readRows, together } from "./merged.ts";
+import { asOne, type FoodsNow, foodsOfRequirement, NO_MERGES, readGaps, readRows, together } from "./merged.ts";
 
 export interface ExistingItem {
   id: string;
@@ -89,7 +89,7 @@ function sameContent(a: ProposedItem, b: ProposedItem): boolean {
 
 /** What the engine asks for, and what the pantry covers, with some meals counted in. */
 export interface Need {
-  items: ReadonlyArray<Pick<ProposedItem, "key" | "requirementIds" | "required" | "missing" | "hasUnknownPart">>;
+  items: ReadonlyArray<Pick<ProposedItem, "key" | "requirementIds" | "required" | "missing" | "hasUnknownPart" | "gaps">>;
   /** Names of what the pantry covers. */
   covered: readonly string[];
 }
@@ -306,22 +306,38 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
    * because a meal went by, or because it went in the pantry as the other, is still that row: a
    * second one would buy it twice.
    */
-  const rowsFor = (p: ProposedItem): ExistingItem[] => {
-    const same = rowsWith(p.key);
-    if (same.length) return same;
-    const wider = rows.find(
+  const widerFor = (p: ProposedItem): ExistingItem | undefined =>
+    rows.find(
       (e) =>
         e.checked &&
-        !matched.has(e.id) &&
         !proposedKeys.has(e.content!.key) &&
         (wentInAs(e).length > 0 || needOf(e).items.some((i) => i.key === e.content!.key)) &&
         includesAll(e.content!.requirementIds, p.requirementIds),
     );
-    return wider ? [wider] : [];
+  /**
+   * The needs left of each of those rows. Without a product for both, or with an amount nobody
+   * knows, «uovo» and «tuorlo» come apart: the box answers for them together, not for the first only.
+   */
+  const partsOf = new Map<string, ProposedItem[]>();
+  for (const p of proposed) {
+    const e = byKey.has(p.key) ? undefined : widerFor(p);
+    if (e) partsOf.set(e.id, [...(partsOf.get(e.id) ?? []), p]);
+  }
+  /** What such a row is needed for with the meals gone by too; undefined when a part is also in another need. */
+  const partsIn = (need: Need, e: ExistingItem) => {
+    const own = e.content!.requirementIds;
+    const touching = need.items.filter((i) => i.requirementIds.some((id) => own.includes(id)));
+    return touching.length > 0 && touching.every((i) => includesAll(own, i.requirementIds)) ? asOne(touching) : undefined;
   };
 
-  for (const p of proposed) {
-    const [e, ...others] = rowsFor(p);
+  for (const one of proposed) {
+    const same = rowsWith(one.key);
+    const wider = same.length ? undefined : widerFor(one);
+    // Already answered together with the first of its parts.
+    if (wider && matched.has(wider.id)) continue;
+    const parts = wider ? partsOf.get(wider.id)! : [one];
+    const p = parts.length > 1 ? { ...one, ...asOne(parts), key: wider!.content!.key, name: parts.map((i) => i.name).join(", "), ingredientId: null, product: null } : one;
+    const [e, ...others] = wider ? [wider] : same;
     if (!e) {
       ops.push({ op: "add", item: p });
       changes.push({ kind: "add", itemId: null, name: p.name, before: null, after: amount(p) });
@@ -336,10 +352,12 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
     if (e.checked) {
       const bought = [e, ...others.filter((r) => r.checked)];
       const first = bought.reduce((a, b) => ((b.content!.countedFrom ?? "") < (a.content!.countedFrom ?? "") ? b : a));
-      const all = ownIn(needOf(first), e);
+      const all = ownIn(needOf(first), e) ?? (parts.length > 1 ? partsIn(needOf(first), e) : undefined);
       const asked = p.requirementIds.flatMap(foodsOfRequirement).map((id) => foods.into.get(id) ?? id);
       const otherFood = bought.flatMap(wentInAs).some((id) => !asked.includes(id));
-      const topUp = stillToBuy(bought, p, all, bought.every((r) => needOf(r) === needOf(first)), otherFood);
+      // Amounts of two kinds (pieces and grams) are not one number: nobody can tell, and it is not nothing.
+      const mixed = !p.required && !p.missing && parts.some((i) => i.required || i.missing);
+      const topUp = mixed ? "unknown" : stillToBuy(bought, p, all, bought.every((r) => needOf(r) === needOf(first)), otherFood);
       const check = checkFor(bought, p, topUp === "unknown", all ?? p);
       for (const r of bought.slice(1)) {
         // What is missing is on the first row; when nobody knows, the amount already written stays.

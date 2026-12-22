@@ -199,3 +199,20 @@ export function together(quantities: ReadonlyArray<Quantity | null>): Quantity |
   if (some.length === 0 || some.some((q) => q.unit !== some[0]!.unit)) return null;
   return { value: toDecimalString(some.reduce((sum, q) => sum.plus(q.value), new D(0))), unit: some[0]!.unit };
 }
+
+type Part = Pick<ProposedItem, "requirementIds" | "required" | "missing" | "hasUnknownPart" | "gaps">;
+
+/**
+ * Several needs one row was bought for, as one. A part with no amount at all («q.b.») adds none, it
+ * only says so; a part whose missing amount nobody knows makes the whole unknown, never smaller.
+ */
+export function asOne(parts: readonly Part[]): Part {
+  const counted = parts.filter((i) => i.required || i.missing);
+  return {
+    requirementIds: [...new Set(parts.flatMap((i) => i.requirementIds))].sort(),
+    required: together(counted.map((i) => i.required ?? i.missing)),
+    missing: counted.every((i) => i.missing) ? together(counted.map((i) => i.missing)) : null,
+    hasUnknownPart: parts.some((i) => i.hasUnknownPart),
+    gaps: readGaps(parts.flatMap((i) => i.gaps ?? [])),
+  };
+}

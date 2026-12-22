@@ -299,6 +299,26 @@ describe("«Aggiungi gli acquisti alla dispensa»", { timeout: 20_000 }, () => {
     expect(within(panel).queryByText(/Non c'è niente da aggiungere/)).toBeNull();
   });
 
+  it("a row that comes while the panel is open is proposed like the others, not chosen; ticking it works", async () => {
+    const user = userEvent.setup();
+    const late = row(8, "farina", { checked: true, content: content("farina", { required: { value: "250", unit: "g" }, missing: { value: "250", unit: "g" } }) });
+    const items = [SPAGHETTI];
+    const sent = setup(items, answer(late));
+    const panel = await openPanel(user);
+    expect(within(panel).queryByRole("checkbox", { name: /Farina/ })).toBeNull();
+    // Another phone added it: the list is read again.
+    items.push(late);
+    window.dispatchEvent(new Event("visibilitychange"));
+    const box = await within(panel).findByRole("checkbox", { name: /Farina/ }, { timeout: 4000 });
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    expect(box).toBeChecked();
+    expect(within(panel).getAllByLabelText("Quanto ne hai preso").map((x) => (x as HTMLInputElement).value)).toEqual(["500", "250"]);
+    await user.click(within(panel).getByRole("button", { name: "Aggiungi 2 acquisti" }));
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.lines).toMatchObject([{ itemId: SPAGHETTI.id }, { itemId: late.id, quantity: { value: "250", unit: "g" }, expiresOn: null }]);
+  });
+
   it("no button when every ingredient row is already in a pantry; who did it is shown in a house list", async () => {
     setup([{ ...SALE, addedToPantry: { at: NOW, by: { name: "Giulia", inHouse: true } } }, TOVAGLIOLI], () => json({}, 500));
     expect(await screen.findByText("messa in dispensa da Giulia", {}, { timeout: 8000 })).toBeInTheDocument();

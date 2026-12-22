@@ -5724,7 +5724,8 @@ vecchie.
 - **La quantità proposta non dipende dalla scelta** e non si converte: 6 uova non diventano 6 tuorli da sole. La
   corregge la persona, o la lascia vuota se non la sa.
 - **Se la confezione è entrata come uova, il ricalcolo non ne chiede un'altra per i tuorli**: la riga già
-  comprata dice «controlla».
+  comprata dice «controlla», anche se è entrata senza quantità o se il ricalcolo separa uova e tuorli. Se quelle
+  in dispensa sono di meno per certo, dice quante ne mancano.
 - **Se resta un solo ingrediente che si può aggiungere**, il pannello lo dice e non chiede. Un alimento privato
   di un altro membro della casa non è tra le scelte.
 - **Se non sappiamo più quali ingredienti copre**, la riga resta nel pannello sotto «Da aggiungere a mano», con

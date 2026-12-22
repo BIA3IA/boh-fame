@@ -362,6 +362,56 @@ describe("recalculation plan (spec §15.3, AC-33)", () => {
       expect(planRecalculation([inAs("e")], [], { covered: ["uovo"] }).ops).toEqual([]);
     });
 
+    it("one product for three needs that come apart: the bought row answers for all of them, and nothing is asked twice", () => {
+      const keys = ["ing:a:count", "ing:e:count", "ing:y:count"];
+      const box = item(keys.join("|"), "8", { requirementIds: keys, name: "uovo, tuorlo, albume" });
+      const inAs = (as: string, quantity: ReturnType<typeof g> | null, extra: Partial<ExistingItem> = {}) => existing("i-uova", box, true, { entered: [{ here: true, quantity, as }], ...extra });
+      const [whites, yolks] = [item("ing:a:count", "2", { name: "albume" }), item("ing:y:count", "4", { name: "tuorlo" })];
+      const eggs = (missing: string | null) => item("ing:e:count", "2", { name: "uovo", missing: missing === null ? null : g(missing) });
+
+      // In as eggs; in as yolks with no amount, so the eggs are missing for sure and the yolks nobody knows; in as eggs with no amount.
+      for (const [row, left] of [
+        [inAs("e", g("6")), [whites, yolks]],
+        [inAs("y", null), [eggs("2"), { ...yolks, missing: null }]],
+        [inAs("e", null), [eggs(null), yolks]],
+      ] as const) for (const order of [left, [...left].reverse()]) {
+        const plan = planRecalculation([row], order);
+        expect(plan.ops).toMatchObject([{ op: "to_check", itemId: "i-uova", check: { open: true, required: g("6") } }]);
+        expect(plan.changes.map((c) => c.kind)).toEqual(["to_check"]);
+        // Somebody looked: quiet, until there is more to cook of any of them.
+        const checkedFor = (plan.ops[0] as { check: NeedToCheck }).check;
+        const looked = { ...row, checkedFor, toCheck: false };
+        expect(planRecalculation([looked], order).ops).toMatchObject([{ op: "to_check", check: { open: false } }]);
+        for (const n of [0, 1]) {
+          const grown = order.map((i, at) => (at === n ? { ...i, required: g("9") } : i));
+          expect(planRecalculation([looked], grown).ops).toMatchObject([{ op: "to_check", check: { open: true } }]);
+        }
+      }
+
+      // One egg in, and nobody has the rest: that is a real shortage, all of it is asked for on the same row.
+      const short = planRecalculation([inAs("e", g("1"))], [eggs("1"), yolks]);
+      expect(short.ops).toMatchObject([{ op: "keep_checked", itemId: "i-uova", topUp: g("5") }]);
+      expect(short.changes).toMatchObject([{ kind: "top_up", name: "uovo, tuorlo", after: g("5") }]);
+      // Pieces and grams are not one number, and not nothing.
+      const grams = item("ing:y:mass", "40", { name: "tuorlo" });
+      const both = { ...box, requirementIds: ["ing:e:count", "ing:y:mass"], key: "ing:e:count|ing:y:mass" };
+      const pieces = item("ing:e:count", "2", { required: { value: "2", unit: "piece" }, missing: { value: "1", unit: "piece" } });
+      expect(planRecalculation([{ ...inAs("e", null), content: both }], [pieces, grams]).ops).toMatchObject([{ op: "to_check", check: { open: true } }]);
+      // A need the box was not bought for is still a row of its own.
+      const milk = item("ing:m:volume", "200", { name: "latte" });
+      expect(planRecalculation([inAs("e", g("6"))], [whites, yolks, milk]).ops.map((o) => o.op)).toEqual(["to_check", "add"]);
+    });
+
+    it("one product for two needs, part here and part elsewhere: what is elsewhere is taken away once, not from each", () => {
+      const box = item("ing:e:count|ing:y:count", "12", { requirementIds: ["ing:e:count", "ing:y:count"], name: "uovo, tuorlo" });
+      const row = existing("i-uova", box, true, { entered: [{ here: true, quantity: g("2"), as: "e" }, { here: false, quantity: g("4"), as: "e" }] });
+      const left = [item("ing:e:count", "6", { missing: g("4") }), item("ing:y:count", "6")];
+      expect(planRecalculation([row], left).ops).toMatchObject([{ op: "keep_checked", topUp: g("6") }]);
+      // The yolks are also in another need, with the meals gone by: how many in all can't be told.
+      const past = need([item("ing:e:count", "6"), item("ing:a:count|ing:y:count", "9", { requirementIds: ["ing:a:count", "ing:y:count"] })]);
+      expect(planRecalculation([row], left, { withPast: past }).ops).toMatchObject([{ op: "to_check" }]);
+    });
+
     it("not bought: the amount is right at once; only one nobody will cook waits for the preview when days are added", () => {
       const row = existing("i-pasta", item("pasta", "400"));
       const past = { withPast: need([item("pasta", "600")]) };

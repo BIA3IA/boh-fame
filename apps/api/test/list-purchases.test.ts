@@ -483,18 +483,45 @@ describe("one product for several ingredients (spesa.md §5.5)", () => {
     expect((await eventsOf(pantry.id)).filter((e) => e.type === "purchase")).toHaveLength(1);
   });
 
-  it("in as eggs, a recalculation never buys a second box: at most the row says to check", async () => {
+  /** Bought, put in the pantry as `key`, ticked, and the list computed again with that pantry. */
+  async function recalculated(key: string, amount: string | null, ingredients?: string, store: string | null = DEMO_IDS.contextAlfa) {
     const a = await ctx.account();
     const pantry = await pantryOf(a);
-    const { list, box, version } = await eggs(a);
-    expect((await purchase(a, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: box.id, quantity: { value: "6", unit: "piece" }, ingredientId: await idOf("uovo") }] })).status).toBe(201);
+    const { list, box, version } = await eggs(a, undefined, ingredients);
+    const quantity = amount === null ? null : { value: amount, unit: "piece" };
+    expect((await purchase(a, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: box.id, quantity, ingredientId: await idOf(key) }] })).status).toBe(201);
     await a.req("PUT", `/shopping-lists/${list.id}/items/${box.id}/check`, { checked: true, expectedCheckVersion: box.checkVersion, operationId: op() });
-    const preview = await a.req("POST", `/shopping-lists/${list.id}/recalculate`, { recipes: [{ recipeVersionId: version }], salesContextId: DEMO_IDS.contextAlfa, pantryId: pantry.id });
-    expect(preview.status, JSON.stringify(preview.json)).toBe(201);
-    const applied = await a.req("POST", `/shopping-lists/${list.id}/apply-recalculation`, { recalculationId: preview.json.recalculationId, expectedVersion: (await read(a, list)).version });
-    expect(applied.status, JSON.stringify(applied.json)).toBe(200);
-    const rows = (applied.json as ShoppingList).items.filter((i) => /uov|tuorl/.test(i.name));
+    const again = async () => {
+      const preview = await a.req("POST", `/shopping-lists/${list.id}/recalculate`, { recipes: [{ recipeVersionId: version }], salesContextId: store, pantryId: pantry.id });
+      expect(preview.status, JSON.stringify(preview.json)).toBe(201);
+      const applied = await a.req("POST", `/shopping-lists/${list.id}/apply-recalculation`, { recalculationId: preview.json.recalculationId, expectedVersion: (await read(a, list)).version });
+      expect(applied.status, JSON.stringify(applied.json)).toBe(200);
+      return (applied.json as ShoppingList).items.filter((i) => /uov|tuorl|album/.test(i.name));
+    };
+    return { box, rows: await again(), again };
+  }
+
+  it("in as eggs, a recalculation never buys a second box: at most the row says to check", async () => {
+    const { box, rows } = await recalculated("uovo", "6");
     expect(rows.map((i) => i.id)).toEqual([box.id]);
     expect(rows[0]).toMatchObject({ checked: true, topUp: null, toCheck: true });
+  });
+
+  it.each([
+    ["as yolks, nobody knows how many", "tuorlo", null, undefined, DEMO_IDS.contextAlfa],
+    ["as eggs, nobody knows how many", "uovo", null, undefined, DEMO_IDS.contextAlfa],
+    ["as eggs, for whites too, and then with no store", "uovo", "6", "2 uova\n4 tuorli\n2 albumi\n200 g spaghetti", null],
+  ])("the needs of the box come apart (%s): still one row, to check, also the second time", async (_, key, amount, ingredients, store) => {
+    const { box, rows, again } = await recalculated(key, amount, ingredients, store);
+    for (const now of [rows, await again()]) {
+      expect(now.map((i) => i.id)).toEqual([box.id]);
+      expect(now[0]).toMatchObject({ checked: true, topUp: null, toCheck: true });
+    }
+  });
+
+  it.each([["the same store", DEMO_IDS.contextAlfa], ["no store", null]])("one egg in, for two and four yolks: the five missing are asked for on the same row (%s)", async (_, store) => {
+    const { box, rows } = await recalculated("uovo", "1", undefined, store);
+    expect(rows.map((i) => i.id)).toEqual([box.id]);
+    expect(rows[0]).toMatchObject({ checked: true, topUp: { value: "5", unit: "piece" } });
   });
 });

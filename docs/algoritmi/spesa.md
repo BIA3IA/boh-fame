@@ -563,7 +563,9 @@ modi, secondo dove è finito il comprato:
   quantità si convertono; senza conversione la riga dice «controlla» (`docs/decisions.md`, «Catalogo, passo 9b»).
 - **Una riga per più alimenti messa in dispensa come uno solo** (la confezione per uova e tuorli, entrata come
   uova): gli altri alimenti risultano ancora scoperti, ma li copre la stessa confezione. La riga dice
-  «controlla», e non se ne chiede una seconda.
+  «controlla», e non se ne chiede una seconda. Vale anche se il ricalcolo separa gli alimenti in più righe
+  (senza negozio, o con una quantità che nessuno sa): la riga comprata risponde per tutti insieme. Se manca un
+  numero sicuro (un uovo in dispensa, ne servono sei) la riga dice «da integrare» con quel numero.
 - **«Controlla» resta scritto sulla riga** (`shopping_items.to_check`), perché aggiungendo giorni a una
   lista aperta non c'è un'anteprima che lo dica. Se ne va con «Basta così», toccando la spunta, mettendo
   l'acquisto in dispensa o quando il ricalcolo dopo sa la risposta. La riga ricorda per quanto l'ha chiesto
