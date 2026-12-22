@@ -1,6 +1,6 @@
 import type { ProposedItem, Quantity } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { purchasePackaging, purchaseProposal } from "./purchases.ts";
+import { purchasePackaging, purchaseProposal, topUpProposal } from "./purchases.ts";
 
 const item = (over: Partial<ProposedItem> = {}): ProposedItem => ({
   key: "pasta",
@@ -72,5 +72,17 @@ describe("purchasePackaging", () => {
     const three = withPacks(3, { value: "1000", unit: "g" });
     expect(purchasePackaging(three, { value: "1", unit: "kg" }).packages).toBe(3);
     expect(purchasePackaging(three, { value: "2000", unit: "g" }).packages).toBe(6);
+  });
+});
+
+describe("topUpProposal: a bought row that needs more («da integrare»)", () => {
+  const more: Quantity = { value: "200", unit: "g" };
+  it("is the top-up alone when the rest is already in a pantry, else both", () => {
+    expect(topUpProposal(withPacks(1, { value: "500", unit: "g" }), more, true)).toEqual(more);
+    expect(topUpProposal(withPacks(1, { value: "0.5", unit: "kg" }), more, false)).toEqual({ value: "700", unit: "g" });
+  });
+  it("is unknown when what was bought before is, or does not add up", () => {
+    expect(topUpProposal(item({ missing: null }), more, false)).toBeNull();
+    expect(topUpProposal(item({ missing: { value: "2", unit: "piece" } }), more, false)).toBeNull();
   });
 });

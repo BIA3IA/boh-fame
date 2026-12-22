@@ -1,9 +1,11 @@
 import { z } from "zod";
+import { IsoDate } from "./calendar.ts";
 import { Ownership } from "./houses.ts";
 import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
 import { Category } from "./recipes.ts";
 import { ClientOperationId, RestockReason } from "./pantry.ts";
-import { PriceAttribution, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
+import { PantryHolds, PriceAttribution, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
+import { FreeEntry, LIST_HAND_RECIPES, LIST_PLAN_MEALS, ListCalendar, SelectionMeal } from "./week-shopping.ts";
 
 /**
  * Indicative departments (spec §15.2): editable, not a map of the store. Listed in shop order,
@@ -76,6 +78,18 @@ export const ItemRecipeRef = z.object({ recipeId: Id, title: z.string() });
 export type ItemRecipeRef = z.infer<typeof ItemRecipeRef>;
 
 /**
+ * How far the pantry goes for one need of a row, when that decides nothing by itself: a later
+ * recalculation compares, to know whether the pantry has less than when someone looked (spesa.md §8.1).
+ */
+export const PantryGap = z.object({
+  requirementId: z.string(),
+  /** What the amounts known in the pantry don't reach; null when only q.b. */
+  uncovered: Quantity.nullable(),
+  holds: PantryHolds,
+});
+export type PantryGap = z.infer<typeof PantryGap>;
+
+/**
  * Structured content of a recipe row as the server computed it. Manual rows
  * never carry one: "tovaglioli" is not reinterpreted (spec §15.1).
  */
@@ -91,9 +105,15 @@ export const ProposedItem = z.object({
   /** Still to buy after the pantry; null when not determinable. */
   missing: Quantity.nullable(),
   hasUnknownPart: z.boolean(),
+  gaps: z.array(PantryGap).optional(),
   product: ItemProduct.nullable(),
   uncertainty: ItemUncertainty.nullable(),
   recipes: z.array(ItemRecipeRef),
+  /**
+   * In a list with a calendar: the day (Rome) from which its meals were counted here. Meals gone by
+   * since then ate what was bought for this row, those of before did not (spesa.md §8.1).
+   */
+  countedFrom: IsoDate.optional(),
 });
 export type ProposedItem = z.infer<typeof ProposedItem>;
 
@@ -150,6 +170,10 @@ export const ShoppingItem = z.object({
   state: ItemState,
   /** Bought already, but the need grew by this much (spec §15.3). */
   topUp: Quantity.nullable(),
+  /** Bought already, and whether it is enough for the meals of now is not known (spesa.md §8.1). Missing from an older server. */
+  toCheck: z.boolean().optional(),
+  /** Only with a top-up: what was bought before it already went into a pantry, so only the top-up is left to add. */
+  boughtInPantry: z.boolean().optional(),
   /** Optional purchase facts: never a silent correction of a price source (spec §15.2). */
   paidCents: z.int().nonnegative().nullable(),
   /**
@@ -171,6 +195,8 @@ export const ListSelection = z.object({
   /** Yield kind of the recipe, so the client knows what the target means. */
   yieldKind: z.enum(["servings", "pieces", "weight", "unknown"]),
   originalYield: z.string().nullable(),
+  /** The calendar meal it is for (calendario.md §8); null when added by hand, missing from an older server. */
+  meal: SelectionMeal.nullable().optional(),
 });
 export type ListSelection = z.infer<typeof ListSelection>;
 
@@ -248,11 +274,15 @@ export const ShoppingList = ShoppingListSummary.extend({
   /** Requirements fully covered by the pantry, for the "già in casa" note. */
   coveredByPantry: z.array(z.string()),
   totals: ListTotals,
+  /** The calendar the list comes from, with what changed there since (calendario.md §8.3). */
+  calendar: ListCalendar.nullable().optional(),
+  /** «Non nella spesa: sabato, pizza fuori» (spesa.md §3.1). */
+  freeEntries: z.array(FreeEntry).optional(),
 });
 export type ShoppingList = z.infer<typeof ShoppingList>;
 
 const listInputs = {
-  recipes: z.array(QuoteRecipeInput).min(1).max(10),
+  recipes: z.array(QuoteRecipeInput).min(1).max(LIST_HAND_RECIPES),
   pantryId: Id.nullable().default(null),
   salesContextId: Id.nullable().default(null),
   loyaltyEligibility: z.boolean().default(false),
@@ -306,6 +336,8 @@ export const ItemPatch = z.object({
   department: Department.optional(),
   note: note.optional(),
   paidCents: z.int().nonnegative().max(10_000_000).nullable().optional(),
+  /** «Basta così»: the answer to `toCheck`. */
+  enough: z.literal(true).optional(),
 });
 export type ItemPatch = z.input<typeof ItemPatch>;
 
@@ -319,12 +351,24 @@ export type ItemPatch = z.input<typeof ItemPatch>;
 export const ItemCheck = z.object({ checked: z.boolean(), expectedCheckVersion: z.int().nonnegative().optional() });
 export type ItemCheck = z.infer<typeof ItemCheck>;
 
-/** POST /shopping-lists/:id/recalculate: the new full set of recipes and portions. */
-export const RecalculationRequest = z.object(listInputs);
+/**
+ * POST /shopping-lists/:id/recalculate: the new full set of recipes and portions. `mealId` says
+ * which of the list's calendar meals a recipe is for, null that it was added by hand; missing
+ * (a page of before) the list finds it by recipe. A calendar list may end with no recipes, and
+ * may hold more than ten: at most ten by hand, checked by the server.
+ */
+export const RecalculationRequest = z.object({
+  ...listInputs,
+  recipes: z.array(QuoteRecipeInput.extend({ mealId: Id.nullable().optional() })).max(LIST_PLAN_MEALS + LIST_HAND_RECIPES),
+});
 export type RecalculationRequest = z.input<typeof RecalculationRequest>;
 
 export const RecalculationChange = z.object({
-  kind: z.enum(["add", "update", "top_up", "not_needed", "remove", "unchanged_checked"]),
+  /**
+   * `to_check`: bought, and how much is there is not known, so neither is what is missing (never zero).
+   * `top_up_done`: there was something to top up (`before`), and now there is not.
+   */
+  kind: z.enum(["add", "update", "top_up", "top_up_done", "to_check", "not_needed", "remove", "unchanged_checked"]),
   itemId: Id.nullable(),
   name: z.string(),
   before: Quantity.nullable(),

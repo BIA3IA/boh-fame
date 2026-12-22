@@ -67,6 +67,7 @@ const GATED: Array<[string, string, unknown?]> = [
   ["DELETE", `/shopping-lists/${ID}/items/${ID}`],
   ["POST", `/shopping-lists/${ID}/recalculate`, {}],
   ["POST", `/shopping-lists/${ID}/apply-recalculation`, {}],
+  ["POST", `/shopping-lists/${ID}/recalculate-from-calendar`],
   // Private stores and manual prices
   ["POST", "/sales-contexts/manual", {}],
   ["POST", "/price-observations/manual", {}],
@@ -103,6 +104,8 @@ const GATED: Array<[string, string, unknown?]> = [
   ["GET", "/calendars"],
   ["PATCH", `/calendars/${ID}`, { expectedVersion: 0, pinnedSlots: [] }],
   ["GET", `/calendars/${ID}/days?from=2026-12-21&to=2026-12-27`],
+  ["GET", `/calendars/${ID}/shopping-list/preview?from=2026-12-21&to=2026-12-27`],
+  ["POST", `/calendars/${ID}/shopping-list`, { from: "2026-12-21", to: "2026-12-27" }],
   ["POST", `/calendars/${ID}/suggestions`, { date: "2026-12-21", slot: "dinner" }],
   ["POST", `/calendars/${ID}/meals`, { kind: "free", date: "2026-12-21", slot: "lunch", text: "pizza" }],
   ["PATCH", `/meals/${ID}`, { expectedVersion: 0, note: "x" }],

@@ -1,0 +1,101 @@
+import { z } from "zod";
+import { CALENDAR_LIMITS, IsoDate, ListedIn, MEAL_SLOTS, MealSlot } from "./calendar.ts";
+import { Id, Limits } from "./primitives.ts";
+
+/**
+ * «Fai la spesa»: from the meals of a calendar to a shopping list, and what changed in the
+ * calendar since (docs/algoritmi/calendario.md §8, docs/algoritmi/spesa.md §3 and §8).
+ */
+
+/** Days one «Fai la spesa» may cover (§8.1)… */
+export const WEEK_SHOPPING_DAYS = 14;
+/** …days one list may remember, adding more to an open list (A.1)… */
+export const LIST_PLAN_DAYS = 28;
+/** …and so the most meals a list can hold. */
+export const LIST_PLAN_MEALS = LIST_PLAN_DAYS * MEAL_SLOTS.length * CALENDAR_LIMITS.mealsPerSlot;
+/** Recipes added to a list by hand, not from a calendar. */
+export const LIST_HAND_RECIPES = 10;
+
+export const ShoppingMealRef = z.object({ id: Id, date: IsoDate, slot: MealSlot, title: z.string() });
+export type ShoppingMealRef = z.infer<typeof ShoppingMealRef>;
+
+/**
+ * An entry of «Non nella spesa»: `free` a free text, `gone` a recipe that no longer exists,
+ * `not_shared` one no longer shared with the house, `other` anything without a recipe to buy
+ * for (leftovers, a meal still to decide, a kind this version does not know).
+ */
+export const FreeEntry = ShoppingMealRef.extend({ reason: z.enum(["free", "gone", "not_shared", "other"]).catch("other") });
+export type FreeEntry = z.infer<typeof FreeEntry>;
+
+/** GET /calendars/:id/shopping-list/preview: the summary before creating. */
+export const CalendarShoppingQuery = z.object({ from: IsoDate, to: IsoDate, listId: Id.optional() });
+
+export const CalendarShoppingPreview = z.object({
+  /** Recipe meals of the days that go in, without those already in another open list. */
+  mealCount: z.int().nonnegative(),
+  freeEntries: z.array(FreeEntry),
+  /**
+   * Out by default: they are in another open list of the same owner. `unsure`: they may be, that
+   * list has their recipe and no longer knows for which meal.
+   */
+  alreadyListed: z.array(z.object({ meal: ShoppingMealRef, lists: z.array(ListedIn), unsure: z.boolean().optional() })),
+  /** Meals the chosen list already has: nothing to do. */
+  inThisList: z.int().nonnegative(),
+  /** Open lists the meals can be added to: same owner, from this calendar or from none. */
+  lists: z.array(z.object({ id: Id, name: z.string(), version: z.int().nonnegative() })),
+});
+export type CalendarShoppingPreview = z.infer<typeof CalendarShoppingPreview>;
+
+/**
+ * POST /calendars/:id/shopping-list (Idempotency-Key). With `listId` the meals are added to that
+ * list, computed with its own pantry and store; without, to a new one, computed with those given.
+ */
+export const CalendarShoppingCreate = z.object({
+  from: IsoDate,
+  to: IsoDate,
+  listId: Id.optional(),
+  expectedVersion: z.int().nonnegative().optional(),
+  /** New list only; «Spesa di sabato» when missing. */
+  name: z.string().trim().min(1).max(Limits.title).optional(),
+  /** Meals already in another open list to put in all the same. */
+  includeListedMealIds: z.array(Id).max(LIST_PLAN_MEALS).default([]),
+  pantryId: Id.nullable().default(null),
+  salesContextId: Id.nullable().default(null),
+  loyaltyEligibility: z.boolean().default(false),
+  /** «Da ricomprare» of the pantry, new list only (frigo.md §8.2); the page asks, so false unless said. */
+  restock: z.boolean().default(false),
+});
+export type CalendarShoppingCreate = z.input<typeof CalendarShoppingCreate>;
+
+/** What changed in the calendar since the list was computed (§8.3). `date` is null for a meal deleted for good. */
+const ChangedMeal = z.object({ id: Id.nullable(), date: IsoDate.nullable(), slot: MealSlot.nullable(), title: z.string() });
+export const ShoppingCalendarChange = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("added"), meal: ChangedMeal }),
+  z.object({ kind: z.literal("removed"), meal: ChangedMeal }),
+  z.object({ kind: z.literal("servings"), meal: ChangedMeal, before: z.int(), after: z.int() }),
+  /** `meal.title` is the new recipe, `before` the one in the list. */
+  z.object({ kind: z.literal("recipe"), meal: ChangedMeal, before: z.string() }),
+  /**
+   * The list has this recipe but no longer knows for which meal (a version of before the calendar
+   * wrote it): the page asks, and nothing is added meanwhile.
+   */
+  z.object({ kind: z.literal("unclear"), meal: ChangedMeal }),
+  /** The same, but no meal has this recipe any more: it stays, as if added by hand. Told once. */
+  z.object({ kind: z.literal("alone"), meal: ChangedMeal }),
+]);
+export type ShoppingCalendarChange = z.infer<typeof ShoppingCalendarChange>;
+
+/** The link of a list with its calendar; the changes only while the list is open. */
+export const ListCalendar = z.object({ id: Id, days: z.array(IsoDate), changes: z.array(ShoppingCalendarChange) });
+export type ListCalendar = z.infer<typeof ListCalendar>;
+
+/**
+ * POST /shopping-lists/:id/recalculate-from-calendar. `listedMealIds`: the answer about the
+ * `unclear` meals, those the list already has; the others are added. Required when there are any.
+ */
+export const RecalculateFromCalendar = z.object({ listedMealIds: z.array(Id).max(LIST_PLAN_MEALS).optional() });
+export type RecalculateFromCalendar = z.input<typeof RecalculateFromCalendar>;
+
+/** The meal a recipe of the list comes from. */
+export const SelectionMeal = z.object({ id: Id, date: IsoDate, slot: MealSlot });
+export type SelectionMeal = z.infer<typeof SelectionMeal>;

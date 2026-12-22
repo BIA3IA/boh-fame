@@ -18,6 +18,7 @@ import { copyDefault, copyNeedsChoice, deleteLines, stillCopyable } from "./choi
 import { CopyOptions } from "./CopyOptions.tsx";
 import { useIdempotencyKey } from "./idempotency.ts";
 import { MealChoice } from "./MealChoice.tsx";
+import { InLists } from "./ShoppingDialog.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { type RecipePick, useRecipeSearch } from "./recipe-search.ts";
 import { SlotSuggestions } from "./SlotSuggestions.tsx";
@@ -262,6 +263,7 @@ export function MealPanel({
           ) : (
             <p className={styles.warn}>Ricetta non più disponibile: resta il titolo, e il pasto non entra nella spesa.</p>
           )}
+          <InLists meal={meal} />
           {meal.recipe?.available && !meal.recipe.yieldInServings ? <p className={f.hint}>La resa non è in persone: dosi originali.</p> : null}
         </div>
       ) : null}

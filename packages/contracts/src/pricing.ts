@@ -329,6 +329,10 @@ export type SufficiencyConfirmation = z.infer<typeof SufficiencyConfirmation>;
 export const ExtraClass = z.enum(["none", "certain", "uncertain"]);
 export type ExtraClass = z.infer<typeof ExtraClass>;
 
+/** What the pantry has for a need: nothing, amounts one knows, or also some without an amount. */
+export const PantryHolds = z.enum(["nothing", "known", "unknown"]);
+export type PantryHolds = z.infer<typeof PantryHolds>;
+
 export const Requirement = z.object({
   requirementId: z.string(),
   ingredient: z.object({ id: Id, name: z.string() }).nullable(),
@@ -344,6 +348,17 @@ export const Requirement = z.object({
   allocated: DecimalString,
   /** Missing after the pantry; null when not determinable. */
   missing: DecimalString.nullable(),
+  /** Absent from an older server. */
+  pantry: z
+    .object({
+      /**
+       * How much of `required` goes beyond the amounts known in the pantry; null when only q.b. Unlike
+       * `missing` it is there also with a q.b. next to it, or with a lot of unknown amount.
+       */
+      uncovered: DecimalString.nullable(),
+      holds: PantryHolds,
+    })
+    .optional(),
   allocations: z.array(z.object({ lotId: Id, quantity: DecimalString, unit: Unit })),
   presenceUnknownLotIds: z.array(Id),
   confirmation: z.object({ kind: ConfirmationKind, valid: z.boolean() }).nullable(),

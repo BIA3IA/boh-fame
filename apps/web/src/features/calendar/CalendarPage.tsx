@@ -37,6 +37,8 @@ import { optionsLabel, optionsOf, optionsPreview } from "./choice.ts";
 import { DaySection, mealCardId } from "./DaySection.tsx";
 import { AddPanel, MealPanel, Notice } from "./MealPanel.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
+import { ShopForDays } from "./ShoppingDialog.tsx";
+import { inListsLabel } from "./shopping.ts";
 import { absentLabel, warningSign } from "./TableSection.tsx";
 import styles from "./calendar.module.css";
 import own from "./options.module.css";
@@ -380,6 +382,8 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
   const slots = data ? visibleSlots(data.days, calendar.settings.pinnedSlots, allSlots) : [];
   const hiddenSlots = OPTIONAL_SLOTS.filter((s) => !slots.includes(s));
   const panelOpen = (!daily && selectedMeal !== null) || selection?.kind === "add";
+  // «Fai la spesa»: under the week on wide screens, still above the bottom bar on phones (§13.2, §13.3).
+  const shop = <ShopForDays calendar={calendar} monday={monday} today={today} quiet={panelOpen} />;
 
   return (
     <div className={panelOpen && wide ? `${styles.layout} ${styles.layoutWithPanel}` : styles.layout}>
@@ -416,6 +420,7 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
           </p>
         ) : null}
 
+        {wide ? shop : null}
         {/* On desktop the headers of the grid open the day: one row of days is enough. */}
         {!daily && !wide && data ? (
           <nav className={styles.strip} aria-label="Giorni della settimana">
@@ -520,6 +525,7 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
             ) : null}
           </div>
         ) : null}
+        {!wide ? shop : null}
       </div>
 
       {!daily && selection?.kind === "meal" && selectedMeal && data ? (
@@ -696,6 +702,7 @@ function SlotMeals({ meals, swapping, selectedId = null, onMeal, compact = false
             <span className={styles.mealMeta}>
               {m.kind === "recipe" && m.servings !== null ? <span className="num">{peopleLabel(m.servings)}</span> : null}
               {m.kind === "free" ? <span>Non nella spesa</span> : null}
+              {inListsLabel(m) ? <span>{inListsLabel(m)}</span> : null}
               {m.kind === "undecided" && optionsOf(m).length > 0 ? <span className="num">{optionsLabel(optionsOf(m).length)}</span> : null}
               {m.recipe && !m.recipe.available ? <span className={styles.warn}>{unavailableLabel(m)}</span> : null}
               {absentLabel(m.table) ? <span>{absentLabel(m.table)}</span> : null}
@@ -727,6 +734,7 @@ function mealLabel(m: Meal, ownHere = false): string {
   if (m.readOnly && m.houseName) parts.push(`pasto di ${m.houseName}`);
   if (m.kind === "recipe" && m.servings !== null) parts.push(peopleLabel(m.servings));
   if (m.kind === "free") parts.push("non nella spesa");
+  if (inListsLabel(m)) parts.push(inListsLabel(m)!.replace("In lista", "in lista"));
   if (m.kind === "undecided") parts.push(optionsOf(m).length > 0 ? `${optionsLabel(optionsOf(m).length)}: ${optionsPreview(m)}` : optionsPreview(m));
   if (m.recipe && !m.recipe.available) parts.push(unavailableLabel(m));
   const absent = absentLabel(m.table);

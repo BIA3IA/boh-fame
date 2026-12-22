@@ -27,6 +27,7 @@ import { commentCountSql, commentUnreadSql, noteMealChange } from "../calendar/c
 import { CLEAR_DECISION, exportOptions, loadMealChoices, optionsToCopy, startVote, resolveOption, UNDECIDED_TITLE, type NewOption } from "../calendar/options.ts";
 import { calendarSuggestions } from "../calendar/suggestions.ts";
 import { loadTables, syncTableServings } from "../calendar/table.ts";
+import { listsOfMeals } from "../lists/week-meals.ts";
 import { AppError, notFound, zodFieldErrors } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
@@ -238,10 +239,11 @@ async function selectMeals(db: Db, principalId: string, where: SQL | undefined, 
       optionVersionIds: choices.versionsOf(r.meal.id),
     })),
   );
+  const lists = await listsOfMeals(db, principalId, rows.map((r) => r.meal.id));
   return rows
     .map((r): Meal => {
       const at = tables.get(r.meal.id);
-      return { ...toMeal(r, viewing, today), ...choices.choiceOf(r.meal, r.houseId, at?.optionWarnings ?? new Map()), table: at?.table ?? null, warning: at?.warning ?? null };
+      return { ...toMeal(r, viewing, today), ...choices.choiceOf(r.meal, r.houseId, at?.optionWarnings ?? new Map()), table: at?.table ?? null, warning: at?.warning ?? null, inLists: lists.get(r.meal.id) ?? [] };
     })
     // In «Mie» a place shows one's own meals first, then the houses' (each in its own order):
     // positions of two calendars don't interleave.
