@@ -12,7 +12,7 @@ export type Scope = z.infer<typeof Scope>;
 
 /** Price coverage of a context for the person asking (spec §11.2, §5.4). */
 export const ContextCoverage = z.object({
-  /** Products with at least one price visible to the caller in this context. */
+  /** Products linked to a food, with at least one price visible to the caller in this context. */
   pricedProducts: z.int().nonnegative(),
   lastObservedAt: Timestamp.nullable(),
 });

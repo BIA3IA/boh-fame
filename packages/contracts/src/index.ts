@@ -13,6 +13,7 @@ export * from "./ai-keys.ts";
 export * from "./bookmarks.ts";
 export * from "./search.ts";
 export * from "./lists.ts";
+export * from "./store-products.ts";
 export * from "./cooking.ts";
 export * from "./rooms.ts";
 export * from "./dietary.ts";

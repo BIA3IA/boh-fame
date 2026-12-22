@@ -34,6 +34,7 @@ import { recommendationRoutes } from "./routes/recommendations.ts";
 import { roomRoutes } from "./routes/rooms.ts";
 import { searchRoutes } from "./routes/search.ts";
 import { sessionRoutes } from "./routes/session.ts";
+import { storeProductRoutes } from "./routes/store-products.ts";
 import { upstreamTransport } from "./import/runtime.ts";
 import { SafeFetcher } from "./import/safe-fetch.ts";
 import { OsmClient, placesUserAgent } from "./places/osm.ts";
@@ -120,6 +121,7 @@ export function createApp(input: Deps) {
   api.route("/", transcriptRoutes);
   api.route("/", metaRoutes);
   api.route("/", priceRoutes);
+  api.route("/", storeProductRoutes);
   api.route("/", placeRoutes(createPlaces(deps)));
   api.route("/", quoteRoutes);
   api.route("/", searchRoutes);

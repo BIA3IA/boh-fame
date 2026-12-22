@@ -1,5 +1,5 @@
 import { attributionFor, type ContextCoverage, type PriceObservation, type Product, type ProductWithPrice, type Promotion, type SalesContext } from "@boh/contracts";
-import { loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
+import { effectiveIngredients, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
 import { and, eq, inArray, isNull, or, sql, type Column, type SQL } from "drizzle-orm";
 import type { Config } from "../config.ts";
 import type { SessionPrincipal } from "../http/env.ts";
@@ -91,6 +91,17 @@ export function matchVisible(principalId: string | null): SQL {
     : isNull(s.productMatches.ownerPrincipalId);
 }
 
+/**
+ * The product is linked to a food the caller can see: an approved match, public or their own. What a
+ * store's page and its count show (docs/decisions.md, «La pagina di un negozio»); the operator's
+ * pages, where matches are made, don't use it.
+ */
+export function productIsFood(principalId: string | null): SQL {
+  const eff = effectiveIngredients(principalId, "food_eff");
+  return sql`${s.products.id} in (select ${s.productMatches.productId} from ${s.productMatches} inner join ${eff} on ${eq(eff.sourceId, s.productMatches.ingredientId)}
+    where ${and(eq(s.productMatches.status, "approved"), matchVisible(principalId))})`;
+}
+
 export type ContextRow = {
   ctx: typeof s.salesContexts.$inferSelect;
   store: typeof s.stores.$inferSelect | null;
@@ -153,7 +164,7 @@ export async function loadContextForSession(
   return null;
 }
 
-/** How many products have a usable price for the caller in each context, and the latest date. */
+/** How many foods have a usable price for the caller in each context, and the latest date: what the store's page lists. */
 export async function contextCoverage(db: Db, contextIds: string[], principalId: string | null): Promise<Map<string, ContextCoverage>> {
   const out = new Map<string, ContextCoverage>();
   for (const id of contextIds) out.set(id, { pricedProducts: 0, lastObservedAt: null });
@@ -165,7 +176,18 @@ export async function contextCoverage(db: Db, contextIds: string[], principalId:
       last: sql<Date | null>`max(${s.priceObservations.observedAt})`,
     })
     .from(s.priceObservations)
-    .where(and(inArray(s.priceObservations.contextId, contextIds), observationVisible(principalId), priceRoleIs("full")))
+    .innerJoin(s.salesContexts, eq(s.salesContexts.id, s.priceObservations.contextId))
+    .innerJoin(s.products, eq(s.products.id, s.priceObservations.productId))
+    .where(
+      and(
+        inArray(s.priceObservations.contextId, contextIds),
+        observationVisible(principalId),
+        priceRoleIs("full"),
+        // Demo products count only in demo stores.
+        or(productVisible(principalId, false), and(eq(s.salesContexts.dataMode, "demo"), productVisible(principalId, true))),
+        productIsFood(principalId),
+      ),
+    )
     .groupBy(s.priceObservations.contextId);
   for (const r of rows) {
     out.set(r.contextId, { pricedProducts: r.n, lastObservedAt: r.last ? new Date(r.last).toISOString() : null });
