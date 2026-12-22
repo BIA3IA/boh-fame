@@ -62,3 +62,4 @@ export {
   type CalendarSuggestionsPlan,
   type PantryExpiry,
 } from "./calendar.ts";
+export { calendarFillSeed, planCalendarFill, type CalendarFillOptions, type CalendarFillPick, type FilledMeal, type FillPlace } from "./calendar-fill.ts";

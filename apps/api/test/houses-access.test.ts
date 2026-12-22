@@ -313,6 +313,9 @@ const CASES: Case[] = [
     member: 201,
   },
   { method: "PATCH", route: "/calendars/:id", path: C, body: () => ({ expectedVersion: 0, pinnedSlots: ["dessert"] }), admin: 200, member: 200 },
+  // «Riempi i giorni vuoti» (calendario.md §4.3): anyone in the house asks for proposals and puts them.
+  { method: "POST", route: "/calendars/:id/fill/preview", path: (w) => `${C(w)}/fill/preview`, body: () => ({ from: tomorrow(), to: tomorrow(), slots: ["dinner"] }), admin: 200, member: 200 },
+  { method: "POST", route: "/calendars/:id/fill", path: (w) => `${C(w)}/fill`, body: () => ({ items: [{ date: tomorrow(), slot: "dinner", recipeId: ANY_ID }] }), admin: 201, member: 201 },
   { method: "POST", route: "/calendars/:id/suggestions", path: (w) => `${C(w)}/suggestions`, body: () => ({ date: tomorrow(), slot: "dinner" }), admin: 200, member: 200 },
   { method: "POST", route: "/calendars/:id/meals", path: (w) => `${C(w)}/meals`, body: () => ({ kind: "free", date: tomorrow(), slot: "dinner", text: "avanzi" }), admin: 201, member: 201 },
   { method: "PATCH", route: "/meals/:id", path: M, body: () => ({ expectedVersion: 0, note: "compro io il pesce" }), admin: 200, member: 200 },

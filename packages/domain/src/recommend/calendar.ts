@@ -54,6 +54,11 @@ export interface PantryExpiry {
   name: string;
   /** Confirmed expiry date YYYY-MM-DD (never an estimated shelf life: consigli §5.5, decision 7). */
   expiresOn: string;
+  /**
+   * The ingredient of the lot itself, when `ingredientId` is a family it also counts as («latte»
+   * for «latte intero»): «Riempi i giorni vuoti» lets a lot push one meal only. Default: `ingredientId`.
+   */
+  lotIngredientId?: string;
 }
 
 export interface CalendarCandidate extends SurpriseCandidate, Readiness, MealCandidate {
@@ -197,13 +202,22 @@ export function passesWeekdayMaxMinutes(
   return c.totalMinutes !== null && c.totalMinutes <= weekdayMaxMinutes;
 }
 
-export function planCalendarSuggestions<T extends CalendarCandidate>(candidates: readonly T[], options: CalendarSuggestionOptions): CalendarSuggestionsPlan<T> {
-  const { day, slot, ownerId, table } = options;
-  const today = options.today ?? day;
-  const count = options.count ?? CALENDAR_SUGGESTIONS_COUNT;
-  const draw = Math.max(0, Math.floor(options.draw ?? 0));
-  if (count <= 0) return { picks: [], poolSize: 0, hasMore: false };
+export interface ScoredCandidates<T> {
+  /** Safe and not in the queue, in the order given. */
+  propose: T[];
+  /** Safe, but just cooked or planned close to `day`: only for the places `propose` leaves empty. */
+  queued: T[];
+  /** Weight and reason of each; whoever weighs nothing has no entry. */
+  scored: Map<string, { weight: number; reason: CalendarSuggestionReason | null }>;
+}
 
+/**
+ * What can go in one place and how much it weighs there: the hard filters, then the factors.
+ * Shared by the suggestions of a place and by «Riempi i giorni vuoti», so the two can't disagree.
+ */
+export function scoreForPlace<T extends CalendarCandidate>(candidates: readonly T[], options: Omit<CalendarSuggestionOptions, "ownerId" | "draw" | "seen" | "count">): ScoredCandidates<T> {
+  const { day, slot, table } = options;
+  const today = options.today ?? day;
   const presentSet = new Set(options.alreadyPresent ?? []);
   const plannedSoonSet = new Set(options.plannedSoon ?? []);
 
@@ -227,10 +241,6 @@ export function planCalendarSuggestions<T extends CalendarCandidate>(candidates:
   // «Da controllare» (`groups.toCheck`) is never proposed automatically in the calendar (decision 4).
   const propose = groups.propose;
   const queued = groups.queued;
-
-  if (propose.length === 0 && queued.length === 0) {
-    return { picks: [], poolSize: 0, hasMore: false };
-  }
 
   // Index pantry expiries relative to `day` (calendario §4.2: never relative to today).
   const expiringByIngredient = new Map<string, { name: string; signal: number; daysUntil: number }>();
@@ -300,6 +310,18 @@ export function planCalendarSuggestions<T extends CalendarCandidate>(candidates:
 
     scored.set(c.id, { weight: clampWeight(weight), reason });
   }
+
+  return { propose, queued, scored };
+}
+
+export function planCalendarSuggestions<T extends CalendarCandidate>(candidates: readonly T[], options: CalendarSuggestionOptions): CalendarSuggestionsPlan<T> {
+  const { day, slot, ownerId, table } = options;
+  const count = options.count ?? CALENDAR_SUGGESTIONS_COUNT;
+  const draw = Math.max(0, Math.floor(options.draw ?? 0));
+  if (count <= 0) return { picks: [], poolSize: 0, hasMore: false };
+
+  const { propose, queued, scored } = scoreForPlace(candidates, options);
+  if (propose.length === 0 && queued.length === 0) return { picks: [], poolSize: 0, hasMore: false };
 
   const weightOf = (c: T) => scored.get(c.id)?.weight ?? 0;
   const untried = table.length > 0 ? (c: T) => neverCookedByAnyone(table, c.id) : undefined;

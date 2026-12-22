@@ -1,5 +1,5 @@
 import type { CalendarSettings, CalendarSuggestionsResponse, MealSlot, Occasion } from "@boh/contracts";
-import { effectiveIngredients, recipeVisibleInHouse, recipeVisibleTo, schema as s, type Database } from "@boh/db";
+import { effectiveIngredients, recipeVisibleInHouse, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
 import {
   addDays,
   isEmptyConstraints,
@@ -51,14 +51,15 @@ interface SuggestionsInput {
 }
 
 /**
- * Confirmed pantry expiries within [date, date + 3] for the calendar's pantry, plus required
- * ingredient ids of candidate recipes when at least one expiring lot exists.
+ * Confirmed pantry expiries within [from, to + 3] for the meals of `from`…`to`, in the
+ * calendar's pantry, plus required ingredient ids of candidate recipes when at least one expiring lot exists.
  */
-async function loadPantryExpiries(
+export async function loadPantryExpiries(
   db: Database,
   calendar: CalendarRow,
   principalId: string,
-  date: string,
+  from: string,
+  to: string,
   versionIds: string[],
 ): Promise<{ expiring: PantryExpiry[]; requiredByVersion: Map<string, string[]> }> {
   const requiredByVersion = new Map<string, string[]>();
@@ -75,7 +76,7 @@ async function loadPantryExpiries(
         eq(s.pantryLots.pantryId, pantryId),
         ne(s.pantryLots.quantityState, "absent"),
         isNotNull(s.pantryLots.expiresOn),
-        between(s.pantryLots.expiresOn, date, addDays(date, 3)),
+        between(s.pantryLots.expiresOn, from, addDays(to, 3)),
       ),
     );
   if (lots.length === 0) return { expiring: [], requiredByVersion };
@@ -94,7 +95,7 @@ async function loadPantryExpiries(
     if (!l.expiresOn) continue;
     expiring.push({ ingredientId: l.ingredientId, name: l.name, expiresOn: l.expiresOn });
     const parentId = parentOf.get(l.ingredientId);
-    if (parentId) expiring.push({ ingredientId: parentId, name: l.name, expiresOn: l.expiresOn });
+    if (parentId) expiring.push({ ingredientId: parentId, lotIngredientId: l.ingredientId, name: l.name, expiresOn: l.expiresOn });
   }
 
   const lines = await db
@@ -114,6 +115,85 @@ async function loadPantryExpiries(
     requiredByVersion.set(line.versionId, list);
   }
   return { expiring, requiredByVersion };
+}
+
+/** The ready recipes this calendar may hold: public and one's own, or public and shared with the house. */
+export async function candidateRows(db: Database | Tx, calendar: CalendarRow, principalId: string, ids?: readonly string[]): Promise<BaseRow[]> {
+  if (ids?.length === 0) return [];
+  return (await db
+    .select(baseColumns)
+    .from(s.recipes)
+    .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+    .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
+    .where(
+      and(
+        ids ? inArray(s.recipes.id, [...ids]) : undefined,
+        eq(s.recipes.status, "ready"),
+        calendar.houseId ? recipeVisibleInHouse(calendar.houseId) : recipeVisibleTo(principalId),
+      ),
+    )) as BaseRow[];
+}
+
+/** Everyone who is or was in the house, with their days, for `splitTable`. */
+export async function houseTable(db: Database | Tx, houseId: string): Promise<Array<HouseTableMember & { principalId: string }>> {
+  const rows = await db
+    .select({
+      id: s.houseMembers.id,
+      principalId: s.houseMembers.principalId,
+      state: s.houseMembers.state,
+      joinedAt: s.houseMembers.joinedAt,
+      leftAt: s.houseMembers.leftAt,
+      removedAt: s.houseMembers.removedAt,
+    })
+    .from(s.houseMembers)
+    .where(eq(s.houseMembers.houseId, houseId))
+    .orderBy(asc(s.houseMembers.joinedAt), asc(s.houseMembers.id));
+  return rows.map((r) => {
+    const end = r.state === "left" ? r.leftAt : r.state === "removed" ? r.removedAt : null;
+    return { id: r.id, principalId: r.principalId, joinedOn: zonedDate(r.joinedAt), leftOn: end ? zonedDate(end) : null };
+  });
+}
+
+export interface TableNeeds {
+  constraints: RoomConstraintSet;
+  names: ReadonlyArray<{ id: string; name: string }>;
+}
+
+/** Each recipe version against the union of a table's needs. Stays on the server: only the outcome filters. */
+export function statusForTable(compat: Awaited<ReturnType<typeof compatibilityData>>, needs: readonly TableNeeds[]): Map<string, CompatibilityStatus> {
+  const union = unionConstraints(needs.map((n) => n.constraints));
+  const out = new Map<string, CompatibilityStatus>();
+  if (isEmptyConstraints(union)) return out;
+  const excludedNames = [...new Map(needs.flatMap((n) => n.names.map((x) => [x.id, x.name] as const)))].map(([id, name]) => ({ id, name }));
+  for (const [versionId, recipe] of compat) out.set(versionId, recipeCompatibility(recipe, union, { excludedNames }).status);
+  return out;
+}
+
+export type RowCandidate = CalendarCandidate & { row: BaseRow };
+
+export function toCandidates(
+  rows: readonly BaseRow[],
+  extras: Awaited<ReturnType<typeof loadExtras>>,
+  produce: Awaited<ReturnType<typeof seasonalProduce>>,
+  requiredByVersion: ReadonlyMap<string, string[]>,
+  dietary: ReadonlyMap<string, CompatibilityStatus>,
+): RowCandidate[] {
+  return rows.map((row) => {
+    const tags = extras.tags.get(row.versionId) ?? [];
+    const categories = tags.filter((t) => t.type === "category").map((t) => t.slug);
+    return {
+      id: row.id,
+      category: categories[0] ?? null,
+      categories,
+      totalMinutes: row.totalMinutes,
+      occasions: tags.filter((t) => t.type === "occasion").map((t) => t.slug as Occasion),
+      produce: produce.get(row.versionId) ?? [],
+      dietary: dietary.get(row.versionId) ?? null,
+      status: row.status,
+      requiredIngredientIds: requiredByVersion.get(row.versionId),
+      row,
+    };
+  });
 }
 
 export async function calendarSuggestions(db: Database, input: SuggestionsInput): Promise<CalendarSuggestionsResponse> {
@@ -136,12 +216,7 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
 
   // 1. Candidate recipes: ready only, visible in this calendar (public + own in personal;
   //    public + shared with the house in a house calendar, never unshared private recipes).
-  const rows = (await db
-    .select(baseColumns)
-    .from(s.recipes)
-    .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
-    .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
-    .where(and(eq(s.recipes.status, "ready"), calendar.houseId ? recipeVisibleInHouse(calendar.houseId) : recipeVisibleTo(principalId)))) as BaseRow[];
+  const rows = await candidateRows(db, calendar, principalId);
 
   if (rows.length === 0) {
     return { date, slot, draw, hasMore: false, poolSize: 0, items: [] };
@@ -156,24 +231,7 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
   if (!calendar.houseId) {
     tablePrincipalIds = [principalId];
   } else {
-    const memberRows = await db
-      .select({
-        id: s.houseMembers.id,
-        principalId: s.houseMembers.principalId,
-        state: s.houseMembers.state,
-        joinedAt: s.houseMembers.joinedAt,
-        leftAt: s.houseMembers.leftAt,
-        removedAt: s.houseMembers.removedAt,
-      })
-      .from(s.houseMembers)
-      .where(eq(s.houseMembers.houseId, calendar.houseId))
-      .orderBy(asc(s.houseMembers.joinedAt), asc(s.houseMembers.id));
-
-    type MemberEntry = HouseTableMember & { principalId: string };
-    const mapped: MemberEntry[] = memberRows.map((r) => {
-      const end = r.state === "left" ? r.leftAt : r.state === "removed" ? r.removedAt : null;
-      return { id: r.id, principalId: r.principalId, joinedOn: zonedDate(r.joinedAt), leftOn: end ? zonedDate(end) : null };
-    });
+    const members = await houseTable(db, calendar.houseId);
 
     let absentSet = new Set<string>();
     if (mealId) {
@@ -186,7 +244,7 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
         if (needs) guestNeeds.push({ allergens: needs.allergens, avoided: needs.avoidedIngredients });
       }
     }
-    tablePrincipalIds = splitTable(mapped, absentSet, date).present.map((m) => m.principalId);
+    tablePrincipalIds = splitTable(members, absentSet, date).present.map((m) => m.principalId);
   }
 
   const versionIds = rows.map((r) => r.versionId);
@@ -217,7 +275,7 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
       .innerJoin(s.meals, eq(s.meals.id, s.mealOptions.mealId))
       .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
       .where(and(inThisCalendar, isNull(s.meals.deletedAt), eq(s.meals.kind, "undecided"), eq(s.meals.date, date), eq(s.mealOptions.status, "open"), isNotNull(s.mealOptions.recipeId))),
-    loadPantryExpiries(db, calendar, principalId, date, versionIds),
+    loadPantryExpiries(db, calendar, principalId, date, date, versionIds),
   ]);
 
   const alreadyPresent = new Set<string>();
@@ -234,45 +292,15 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
   if (!calendar.houseId) {
     for (const [versionId, check] of extras.dietary) dietaryStatus.set(versionId, check.status);
   } else {
-    const sets: RoomConstraintSet[] = [];
-    const nameMap = new Map<string, string>();
     const profiles = await Promise.all(tablePrincipalIds.map((pid) => dietaryConstraintsOf(db, pid)));
-    for (const p of profiles) {
-      if (!p) continue;
-      sets.push(p.constraints);
-      for (const n of p.names) nameMap.set(n.id, n.name);
-    }
-    for (const g of guestNeeds) {
-      sets.push({ diet: null, excludedIngredientIds: g.avoided.map((i) => i.id), allergens: g.allergens ?? [] });
-      for (const n of g.avoided) nameMap.set(n.id, n.name);
-    }
-    const union = unionConstraints(sets);
-    if (!isEmptyConstraints(union)) {
-      const compat = await compatibilityData(db, versionIds, principalId);
-      const excludedNames = [...nameMap.entries()].map(([id, name]) => ({ id, name }));
-      for (const [v, recipe] of compat) {
-        dietaryStatus.set(v, recipeCompatibility(recipe, union, { excludedNames }).status);
-      }
+    const guests = guestNeeds.map((g) => ({ constraints: { diet: null, excludedIngredientIds: g.avoided.map((i) => i.id), allergens: g.allergens ?? [] }, names: g.avoided }));
+    const needs = [...profiles.filter((p) => p !== null), ...guests];
+    if (needs.some((n) => !isEmptyConstraints(n.constraints))) {
+      for (const [v, status] of statusForTable(await compatibilityData(db, versionIds, principalId), needs)) dietaryStatus.set(v, status);
     }
   }
 
-  type Cand = CalendarCandidate & { row: BaseRow };
-  const candidates: Cand[] = rows.map((row) => {
-    const tags = extras.tags.get(row.versionId) ?? [];
-    const categories = tags.filter((t) => t.type === "category").map((t) => t.slug);
-    return {
-      id: row.id,
-      category: categories[0] ?? null,
-      categories,
-      totalMinutes: row.totalMinutes,
-      occasions: tags.filter((t) => t.type === "occasion").map((t) => t.slug as Occasion),
-      produce: produce.get(row.versionId) ?? [],
-      dietary: dietaryStatus.get(row.versionId) ?? null,
-      status: row.status,
-      requiredIngredientIds: pantryData.requiredByVersion.get(row.versionId),
-      row,
-    };
-  });
+  const candidates = toCandidates(rows, extras, produce, pantryData.requiredByVersion, dietaryStatus);
 
   const ownerId = calendar.houseId ?? calendar.ownerPrincipalId!;
   const plan = planCalendarSuggestions(candidates, {
