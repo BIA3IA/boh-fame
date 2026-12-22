@@ -24,7 +24,7 @@ import {
   type UnrecognizedNameItem,
 } from "@boh/contracts";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { AllergenChips } from "../../components/dietary/Dietary.tsx";
 import { IngredientPicker } from "../../components/ingredients/IngredientPicker.tsx";
@@ -36,6 +36,7 @@ import { api, ApiError } from "../../lib/api.ts";
 import { meQuery, operatorCatalogQueueQuery, queryKeys } from "../../lib/queries.ts";
 import f from "../forms.module.css";
 import { DuplicatesSection, MergeInto } from "./Duplicates.tsx";
+import { OutcomeRows, useOpener, type RowOutcome } from "./Outcome.tsx";
 import { RowError } from "./RowError.tsx";
 import styles from "./OperatorCatalog.module.css";
 
@@ -118,7 +119,7 @@ export function OperatorCatalogPage() {
           onMore={(section) => setLimits((l) => ({ ...l, [section]: (l[section] ?? OPERATOR_QUEUE_PAGE) + OPERATOR_QUEUE_PAGE }))}
         />
       )}
-      <DuplicatesSection onFeedback={onFeedback} />
+      <DuplicatesSection />
     </div>
   );
 }
@@ -152,12 +153,15 @@ function QueueContent({ data, onFeedback, loadingMore, onMore }: {
   onMore: (section: OperatorQueueSection) => void;
 }) {
   const more = { data, loading: loadingMore, onMore };
+  // A merged proposal leaves the queue: what happened is said in its place.
+  const [merged, setMerged] = useState<RowOutcome | null>(null);
+  const pendingTitle = useRef<HTMLHeadingElement>(null);
   const { counts } = data;
   const totalAll =
     counts.unrecognized + counts.aliasProposals + counts.pendingIngredients + counts.corrections + counts.curatedReviews;
 
-  // With something dismissed the sections stay: their «Annulla» lives there.
-  if (totalAll === 0 && data.dismissedAliases.total === 0) {
+  // With something dismissed the sections stay: their «Annulla» lives there. So does the outcome of a merge.
+  if (totalAll === 0 && data.dismissedAliases.total === 0 && !merged) {
     return (
       <Empty title="La coda è vuota" art="list">
         <p>Nessun nome non riconosciuto, sinonimo proposto, alimento in attesa, correzione o riga curata da rivedere.</p>
@@ -251,7 +255,7 @@ function QueueContent({ data, onFeedback, loadingMore, onMore }: {
 
       <section id="alimenti" className={styles.section} aria-labelledby="sec-alimenti">
         <div className={styles.sectionHeader}>
-          <h2 id="sec-alimenti" className={styles.sectionTitle}>
+          <h2 ref={pendingTitle} tabIndex={-1} id="sec-alimenti" className={styles.sectionTitle}>
             Alimenti in attesa
           </h2>
           <Badge tone={counts.pendingIngredients > 0 ? "warning" : "muted"}>
@@ -261,15 +265,19 @@ function QueueContent({ data, onFeedback, loadingMore, onMore }: {
         <p className={styles.sectionLead}>
           Nuovi alimenti proposti dagli utenti. Finché restano in attesa li vede solo chi li ha proposti; rifiutandoli restano privati senza rompere le sue ricette.
         </p>
-        {data.pendingIngredients.items.length === 0 ? (
-          <p className={styles.sectionEmpty}>Nessun alimento in attesa di approvazione.</p>
-        ) : (
-          <ul className={styles.rows}>
-            {data.pendingIngredients.items.map((item) => (
-              <PendingIngredientRow key={item.id} item={item} onFeedback={onFeedback} />
-            ))}
-          </ul>
-        )}
+        <OutcomeRows
+          items={data.pendingIngredients.items}
+          outcome={merged}
+          onClose={() => {
+            pendingTitle.current?.focus({ preventScroll: true });
+            setMerged(null);
+          }}
+          empty="Nessun alimento in attesa di approvazione."
+        >
+          {(item, index) => (
+            <PendingIngredientRow key={item.id} item={item} onFeedback={onFeedback} onMerged={(text) => setMerged((m) => ({ id: (m?.id ?? 0) + 1, index, text }))} />
+          )}
+        </OutcomeRows>
         <MoreRows section="pendingIngredients" what="alimenti in attesa" {...more} />
       </section>
 
@@ -522,10 +530,10 @@ function AliasProposalRow({ item, onFeedback }: { item: AliasProposalItem; onFee
   );
 }
 
-function PendingIngredientRow({ item, onFeedback }: { item: PendingIngredientItem; onFeedback: OnFeedback }) {
+function PendingIngredientRow({ item, onFeedback, onMerged }: { item: PendingIngredientItem; onFeedback: OnFeedback; onMerged: (text: string) => void }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
-  const [merging, setMerging] = useState(false);
+  const merging = useOpener();
   const [name, setName] = useState(item.name);
   const [pluralName, setPluralName] = useState(item.pluralName ?? "");
   const [baseDimension, setBaseDimension] = useState<string>(item.baseDimension ?? "");
@@ -568,12 +576,12 @@ function PendingIngredientRow({ item, onFeedback }: { item: PendingIngredientIte
           <p className={styles.itemTitle}>{item.name}</p>
           <p className={styles.itemMeta}>{metaParts.length > 0 ? metaParts.join(" · ") : "Nessun dettaglio aggiuntivo indicato."}</p>
         </div>
-        {!editing && !merging ? (
+        {!editing && !merging.open ? (
           <div className={f.actions}>
             <Button variant="secondary" disabled={reject.isPending} onClick={() => setEditing(true)}>
               Approva…
             </Button>
-            <Button variant="secondary" disabled={reject.isPending} onClick={() => setMerging(true)} aria-label={`Unisci «${item.name}» a un altro alimento`}>
+            <Button ref={merging.button} variant="secondary" disabled={reject.isPending} onClick={merging.show} aria-label={`Unisci «${item.name}» a un altro alimento`}>
               È un doppione…
             </Button>
             <Button variant="secondary" disabled={reject.isPending} onClick={() => reject.mutate()}>
@@ -585,7 +593,16 @@ function PendingIngredientRow({ item, onFeedback }: { item: PendingIngredientIte
 
       <RowError error={reject.error} onReload={reject.reset} />
 
-      {merging ? <MergeInto source={{ id: item.id, name: item.name }} onFeedback={onFeedback} onClose={() => setMerging(false)} /> : null}
+      {merging.open ? (
+        <MergeInto
+          source={{ id: item.id, name: item.name }}
+          onDone={(text) => {
+            merging.done();
+            onMerged(text);
+          }}
+          onClose={merging.cancel}
+        />
+      ) : null}
 
       {editing ? (
         <form

@@ -2,7 +2,7 @@ import type { MergeCounts, MergeItem, MergeOutcome, MergePreview, OperatorDuplic
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { json, renderUi, stubApi } from "../../test-utils.tsx";
+import { deferred, json, renderUi, stubApi } from "../../test-utils.tsx";
 import { DuplicatesSection, MergeInto } from "./Duplicates.tsx";
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -41,6 +41,20 @@ const mergeItem = (over: Partial<MergeItem> = {}): MergeItem => ({
   blockedBy: null,
   ...over,
 });
+const undoPreview: OperatorUnmergePreview = {
+  mergeId: ID(50),
+  fingerprint: SEEN,
+  outcome: {
+    source: datterino,
+    target: ciliegino,
+    restored: { ...none, aliases: 2 },
+    edited: 1,
+    left: { ...none, lots: 1 },
+    recipeLines: { restored: 2, unclear: 1 },
+    removedAllergens: ["solfiti"],
+    removedMayContain: [],
+  },
+};
 const conflict = (message: string) => json({ error: { code: "VERSION_CONFLICT", message, fieldErrors: {}, retryable: true, requestId: "r" } }, 409);
 
 afterEach(() => vi.unstubAllGlobals());
@@ -48,7 +62,6 @@ afterEach(() => vi.unstubAllGlobals());
 describe("DuplicatesSection", () => {
   it("shows what moves and what stays before merging, then merges", async () => {
     const user = userEvent.setup();
-    const onFeedback = vi.fn();
     let merged = false;
     const posted: unknown[] = [];
     stubApi({
@@ -61,7 +74,7 @@ describe("DuplicatesSection", () => {
         return json({ mergeId: ID(50), outcome: outcome() }, 201);
       },
     });
-    renderUi(<DuplicatesSection onFeedback={onFeedback} />);
+    renderUi(<DuplicatesSection />);
     await user.click(await screen.findByRole("button", { name: "Unisci «datterino» e «pomodoro ciliegino»" }));
     const panel = screen.getByRole("group", { name: "Unisci «datterino» a «pomodoro ciliegino»" });
     expect(await within(panel).findByText("2 sinonimi e 1 scorta in dispensa")).toBeInTheDocument();
@@ -74,7 +87,9 @@ describe("DuplicatesSection", () => {
     await user.click(within(panel).getByRole("button", { name: "Unisci a «pomodoro ciliegino»" }));
     expect(await screen.findByText("Nessuna coppia sospetta.")).toBeInTheDocument();
     expect(posted).toEqual([{ sourceId: datterino.id, targetId: ciliegino.id, fingerprint: SEEN }]);
-    expect(onFeedback).toHaveBeenCalledWith(expect.stringContaining("«datterino» unito a «pomodoro ciliegino»"));
+    const said = screen.getByRole("status");
+    expect(said).toHaveTextContent("«datterino» unito a «pomodoro ciliegino»");
+    expect(said).toHaveFocus();
     expect(await screen.findByRole("heading", { name: "Unioni fatte" })).toBeInTheDocument();
   });
 
@@ -100,7 +115,7 @@ describe("DuplicatesSection", () => {
         return json(allowed());
       },
     });
-    renderUi(<DuplicatesSection onFeedback={() => {}} />);
+    renderUi(<DuplicatesSection />);
     await user.click(await screen.findByRole("button", { name: "Unisci «datterino» e «pomodoro ciliegino»" }));
     await user.click(await screen.findByRole("button", { name: "Tieni invece «datterino»" }));
     expect(await screen.findByRole("button", { name: "Unisci a «datterino»" })).toBeInTheDocument();
@@ -120,7 +135,7 @@ describe("DuplicatesSection", () => {
       "GET /operator/catalog/merges": () => json({ total: 0, items: [] }),
       "GET /operator/catalog/merges/preview": () => json(allowed({ warnings: ["source_allergens_unknown"] })),
     });
-    renderUi(<DuplicatesSection onFeedback={() => {}} />);
+    renderUi(<DuplicatesSection />);
     await user.click(await screen.findByRole("button", { name: "Unisci «datterino» e «pomodoro ciliegino»" }));
     expect(await screen.findByText(/Nessuno ha verificato gli allergeni di «datterino».*quelli di «pomodoro ciliegino»: latte e derivati\./)).toBeInTheDocument();
   });
@@ -132,10 +147,169 @@ describe("DuplicatesSection", () => {
       "GET /operator/catalog/merges": () => json({ total: 0, items: [] }),
       "GET /operator/catalog/merges/preview": () => json({ allowed: false, reason: "dimensions", message: "Uno si misura a peso e l'altro a pezzi." } satisfies MergePreview),
     });
-    renderUi(<DuplicatesSection onFeedback={() => {}} />);
+    renderUi(<DuplicatesSection />);
     await user.click(await screen.findByRole("button", { name: "Unisci «datterino» e «pomodoro ciliegino»" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Uno si misura a peso");
     expect(screen.queryByRole("button", { name: "Unisci a «pomodoro ciliegino»" })).not.toBeInTheDocument();
+  });
+
+  it("the outcome takes the place of its row, between the others", async () => {
+    const user = userEvent.setup();
+    const row = (n: number) => ({ source: { ...datterino, id: ID(100 + n), name: `alimento ${n}` }, target: ciliegino, reason: "same_name" as const, names: ["uno", "uno"] as [string, string] });
+    let merged = false;
+    stubApi({
+      "GET /operator/catalog/duplicates": () => json(pairs({ pairs: merged ? { total: 2, items: [row(1), row(3)] } : { total: 3, items: [row(1), row(2), row(3)] } })),
+      "GET /operator/catalog/merges": () => json({ total: 0, items: [] }),
+      "GET /operator/catalog/merges/preview": () => json(allowed()),
+      "POST /operator/catalog/merges": () => {
+        merged = true;
+        return json({ mergeId: ID(50), outcome: outcome() }, 201);
+      },
+    });
+    renderUi(<DuplicatesSection />);
+    await user.click(await screen.findByRole("button", { name: "Unisci «alimento 2» e «pomodoro ciliegino»" }));
+    await user.click(await screen.findByRole("button", { name: "Unisci a «pomodoro ciliegino»" }));
+    await waitFor(() => expect(screen.queryByText("«alimento 2» e «pomodoro ciliegino»")).not.toBeInTheDocument());
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(within(rows[1]!).getByRole("status")).toHaveTextContent("«alimento 2» unito a");
+    expect(within(rows[1]!).getByRole("status")).toHaveFocus();
+  });
+
+  it("the focus goes to the preview, and back to the button on «Annulla» and «Chiudi»", async () => {
+    const user = userEvent.setup();
+    stubApi({
+      "GET /operator/catalog/duplicates": () => json(pairs()),
+      "GET /operator/catalog/merges": () => json({ total: 1, items: [mergeItem()] }),
+      "GET /operator/catalog/merges/preview": () => json(allowed()),
+      [`GET /operator/catalog/merges/${ID(50)}/undo`]: () => json(undoPreview),
+    });
+    renderUi(<DuplicatesSection />);
+    const open = { name: "Unisci «datterino» e «pomodoro ciliegino»" };
+    await user.click(await screen.findByRole("button", open));
+    expect(screen.getByRole("group", { name: "Unisci «datterino» a «pomodoro ciliegino»" })).toHaveFocus();
+    // Keeping the other one opens another preview: the focus follows it.
+    await user.click(await screen.findByRole("button", { name: "Tieni invece «datterino»" }));
+    expect(screen.getByRole("group", { name: "Unisci «pomodoro ciliegino» a «datterino»" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Annulla" }));
+    expect(screen.getByRole("button", open)).toHaveFocus();
+
+    const undo = { name: /^Annulla l'unione di «datterino»/ };
+    await user.click(await screen.findByRole("button", undo));
+    expect(screen.getByRole("group", { name: "Annulla l'unione di «datterino»" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Chiudi" }));
+    expect(screen.getByRole("button", undo)).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Unisci altri due alimenti" }));
+    expect(screen.getByRole("combobox", { name: "Alimento da togliere" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Annulla" }));
+    expect(screen.getByRole("button", { name: "Unisci altri due alimenti" })).toHaveFocus();
+  });
+
+  it("two foods picked by hand are never the same one", async () => {
+    const user = userEvent.setup();
+    const foods = [datterino, ciliegino].map(({ id, name }) => ({ id, name }));
+    stubApi({
+      "GET /operator/catalog/duplicates": () => json(noPairs()),
+      "GET /operator/catalog/merges": () => json({ total: 0, items: [] }),
+      "GET /operator/catalog/merges/preview": () => json(allowed()),
+      "GET /ingredients/suggest": (_init, url) => {
+        const q = new URL(url, "http://x").searchParams.get("q") ?? "";
+        return json({ items: foods.filter((i) => i.name.includes(q) || q === "po") });
+      },
+      "POST /operator/catalog/merges": () => json({ mergeId: ID(50), outcome: outcome() }, 201),
+    });
+    renderUi(<DuplicatesSection />);
+    await user.click(await screen.findByRole("button", { name: "Unisci altri due alimenti" }));
+    const first = () => screen.getByRole("combobox", { name: "Alimento da togliere" });
+    const second = (name: string) => screen.getByRole("combobox", { name: `Alimento da tenere al posto di «${name}»` });
+    await user.type(first(), "datt");
+    await user.click(await screen.findByRole("option", { name: "datterino" }));
+    expect(second("datterino")).toHaveFocus();
+    // Both foods answer to «po», and only the other one is proposed.
+    await user.type(second("datterino"), "po");
+    await user.click(await screen.findByRole("option", { name: "pomodoro ciliegino" }));
+    expect(screen.queryByRole("option", { name: "datterino" })).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Unisci «datterino» a «pomodoro ciliegino»" })).toHaveFocus();
+
+    // The first becomes the food chosen in the second: the second is emptied.
+    await user.clear(first());
+    await user.type(first(), "cilie");
+    await user.click(await screen.findByRole("option", { name: "pomodoro ciliegino" }));
+    expect(second("pomodoro ciliegino")).toHaveValue("");
+    expect(screen.queryByRole("group")).not.toBeInTheDocument();
+
+    // With another first food, the second stays chosen.
+    await user.type(second("pomodoro ciliegino"), "datt");
+    await user.click(await screen.findByRole("option", { name: "datterino" }));
+    await user.clear(first());
+    await user.type(first(), "pomo");
+    await user.click(await screen.findByRole("option", { name: "pomodoro ciliegino" }));
+    expect(second("pomodoro ciliegino")).toHaveValue("datterino");
+    await user.click(await screen.findByRole("button", { name: "Unisci a «datterino»" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("«pomodoro ciliegino» unito a «datterino»"));
+    expect(screen.getByRole("status")).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Unisci altri due alimenti" })).toBeInTheDocument();
+  });
+
+  it("after a 409 nothing can be confirmed until «Ricarica» brings the new preview", async () => {
+    const user = userEvent.setup();
+    let changed = false;
+    const ready = deferred<void>();
+    const fresh = "b".repeat(64);
+    const sent: string[] = [];
+    stubApi({
+      "GET /operator/catalog/duplicates": () => json(pairs()),
+      "GET /operator/catalog/merges": () => json({ total: 0, items: [] }),
+      "GET /operator/catalog/merges/preview": () => (changed ? ready.promise.then(() => json({ ...allowed({ recipeLines: 9 }), fingerprint: fresh })) : json(allowed())),
+      "POST /operator/catalog/merges": (init) => {
+        sent.push(JSON.parse(String(init?.body)).fingerprint);
+        if (changed) return json({ mergeId: ID(50), outcome: outcome() }, 201);
+        changed = true;
+        return conflict("Nel frattempo è cambiato che cosa si sposta.");
+      },
+    });
+    renderUi(<DuplicatesSection />);
+    const confirm = { name: "Unisci a «pomodoro ciliegino»" };
+    await user.click(await screen.findByRole("button", { name: "Unisci «datterino» e «pomodoro ciliegino»" }));
+    await user.click(await screen.findByRole("button", confirm));
+    const alert = await screen.findByRole("alert");
+    expect(alert.parentElement).toHaveFocus();
+    expect(screen.queryByRole("button", confirm)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Tieni invece/ })).not.toBeInTheDocument();
+    const reload = screen.getByRole("button", { name: "Ricarica" });
+    expect(reload.className).toMatch(/primary/);
+
+    await user.click(reload);
+    expect(screen.getByRole("group")).toHaveFocus();
+    // The old preview is still on screen while the new one comes.
+    expect(screen.getByRole("button", confirm)).toBeDisabled();
+    ready.resolve();
+    expect(await screen.findByText(/9 righe non cambiano/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", confirm));
+    await waitFor(() => expect(sent).toEqual([SEEN, fresh]));
+  });
+
+  it("the undo waits for «Ricarica» too, and stays closed if the new preview can't be read", async () => {
+    const user = userEvent.setup();
+    let changed = false;
+    stubApi({
+      "GET /operator/catalog/duplicates": () => json(noPairs()),
+      "GET /operator/catalog/merges": () => json({ total: 1, items: [mergeItem()] }),
+      [`GET /operator/catalog/merges/${ID(50)}/undo`]: () => (changed ? conflict("Annulla prima quell'unione.") : json(undoPreview)),
+      [`POST /operator/catalog/merges/${ID(50)}/undo`]: () => {
+        changed = true;
+        return conflict("Nel frattempo è cambiato.");
+      },
+    });
+    renderUi(<DuplicatesSection />);
+    await user.click(await screen.findByRole("button", { name: /^Annulla l'unione di «datterino»/ }));
+    await user.click(await screen.findByRole("button", { name: "Annulla l'unione" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nel frattempo è cambiato.");
+    expect(screen.queryByRole("button", { name: "Annulla l'unione" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ricarica" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Annulla prima quell'unione."));
+    expect(screen.queryByRole("button", { name: "Annulla l'unione" })).not.toBeInTheDocument();
   });
 
   it("a merge someone else did first: «Ricarica» reads the pairs again", async () => {
@@ -150,7 +324,7 @@ describe("DuplicatesSection", () => {
         return conflict("Uno dei due è cambiato.");
       },
     });
-    renderUi(<DuplicatesSection onFeedback={() => {}} />);
+    renderUi(<DuplicatesSection />);
     await user.click(await screen.findByRole("button", { name: "Unisci «datterino» e «pomodoro ciliegino»" }));
     await user.click(await screen.findByRole("button", { name: "Unisci a «pomodoro ciliegino»" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Uno dei due è cambiato.");
@@ -173,7 +347,7 @@ describe("DuplicatesSection", () => {
         return json({ a: datterino, b: ciliegino, distinct: apart });
       },
     });
-    renderUi(<DuplicatesSection onFeedback={() => {}} />);
+    renderUi(<DuplicatesSection />);
     await user.click(await screen.findByRole("button", { name: "«datterino» e «pomodoro ciliegino» non sono doppioni" }));
     expect(await screen.findByRole("heading", { name: "Segnati come diversi" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^Annulla: «datterino»/ }));
@@ -183,37 +357,23 @@ describe("DuplicatesSection", () => {
 
   it("the undo says what comes back, what was edited and what stays, then does it", async () => {
     const user = userEvent.setup();
-    const onFeedback = vi.fn();
     let undone = false;
     const posted: unknown[] = [];
-    const answer: OperatorUnmergePreview = {
-      mergeId: ID(50),
-      fingerprint: SEEN,
-      outcome: {
-        source: datterino,
-        target: ciliegino,
-        restored: { ...none, aliases: 2 },
-        edited: 1,
-        left: { ...none, lots: 1 },
-        recipeLines: { restored: 2, unclear: 1 },
-        removedAllergens: ["solfiti"],
-        removedMayContain: [],
-      },
-    };
     stubApi({
       "GET /operator/catalog/duplicates": () => json(noPairs()),
       "GET /operator/catalog/merges": () => json(undone ? { total: 0, items: [] } : { total: 1, items: [mergeItem()] }),
-      [`GET /operator/catalog/merges/${ID(50)}/undo`]: () => json(answer),
+      [`GET /operator/catalog/merges/${ID(50)}/undo`]: () => json(undoPreview),
       [`POST /operator/catalog/merges/${ID(50)}/undo`]: (init) => {
         undone = true;
         posted.push(JSON.parse(String(init?.body)));
-        return json(answer);
+        return json(undoPreview);
       },
     });
-    renderUi(<DuplicatesSection onFeedback={onFeedback} />);
+    renderUi(<DuplicatesSection />);
     await user.click(await screen.findByRole("button", { name: /^Annulla l'unione di «datterino»/ }));
     const panel = screen.getByRole("group", { name: "Annulla l'unione di «datterino»" });
     expect(await within(panel).findByText("2 sinonimi")).toBeInTheDocument();
+    expect(panel).toHaveTextContent("«datterino» e «pomodoro ciliegino» tornano due alimenti separati.");
     expect(panel).toHaveTextContent("1 riga torna con le modifiche fatte dopo l'unione.");
     expect(panel).toHaveTextContent("1 scorta in dispensa: nel frattempo");
     expect(panel).toHaveTextContent("solfiti");
@@ -222,7 +382,13 @@ describe("DuplicatesSection", () => {
     await user.click(within(panel).getByRole("button", { name: "Annulla l'unione" }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Unioni fatte" })).not.toBeInTheDocument());
     expect(posted).toEqual([{ fingerprint: SEEN }]);
-    expect(onFeedback).toHaveBeenCalledWith(expect.stringContaining("Non sono tornati: 1 scorta in dispensa."));
+    // The last merge is undone: the list is gone, what happened is still there.
+    const said = screen.getByRole("status");
+    expect(said).toHaveTextContent("sono di nuovo due alimenti. Non sono tornati: 1 scorta in dispensa.");
+    expect(said).toHaveFocus();
+    await user.click(within(said).getByRole("button", { name: "Chiudi" }));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Doppioni" })).toHaveFocus();
   });
 
   it("a merge under a later one can't be undone yet, and says which goes first", async () => {
@@ -230,7 +396,7 @@ describe("DuplicatesSection", () => {
       "GET /operator/catalog/duplicates": () => json(noPairs()),
       "GET /operator/catalog/merges": () => json({ total: 1, items: [mergeItem({ blockedBy: { id: ID(51), name: "pomodoro ciliegino" } })] }),
     });
-    renderUi(<DuplicatesSection onFeedback={() => {}} />);
+    renderUi(<DuplicatesSection />);
     expect(await screen.findByText(/annulla prima l'unione di «pomodoro ciliegino»/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Annulla l'unione/ })).not.toBeInTheDocument();
   });
@@ -248,12 +414,12 @@ describe("MergeInto", () => {
         return json({ mergeId: ID(50), outcome: outcome() }, 201);
       },
     });
-    const onClose = vi.fn();
-    renderUi(<MergeInto source={proposta} onFeedback={() => {}} onClose={onClose} />);
+    const onDone = vi.fn();
+    renderUi(<MergeInto source={proposta} onDone={onDone} onClose={() => {}} />);
     await user.type(screen.getByRole("combobox", { name: "Alimento da tenere al posto di «pomodorino»" }), "cilie");
     await user.click(await screen.findByRole("option", { name: "pomodoro ciliegino" }));
     await user.click(await screen.findByRole("button", { name: "Unisci a «pomodoro ciliegino»" }));
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.stringContaining("«pomodorino» unito a «pomodoro ciliegino»")));
     expect(posted).toEqual([{ sourceId: proposta.id, targetId: ciliegino.id, fingerprint: SEEN }]);
   });
 });

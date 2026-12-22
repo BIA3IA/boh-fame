@@ -331,4 +331,56 @@ describe("SettingsPage operator link", () => {
     const link = await screen.findByRole("link", { name: "Coda del catalogo" });
     expect(link).toHaveAttribute("href", "/operatore/catalogo");
   });
+
+  it("a merged proposal: the outcome takes its place in the queue, even when the queue is left empty", async () => {
+    const user = userEvent.setup();
+    let merged = false;
+    const target = { id: ID(40), name: "fregola" };
+    const facts = { aliases: 0, conversions: 0, products: 0, lots: 0, staples: 0, roomItems: 0, children: 0, redirects: 0 };
+    const outcome = {
+      source: { id: ID(30), name: "fregola sarda", kind: "proposal", baseDimension: "mass" },
+      target: { ...target, kind: "public", baseDimension: "mass" },
+      moved: facts,
+      left: facts,
+      conversionConflicts: [],
+      recipeLines: 0,
+      addedAllergens: [],
+      addedMayContain: [],
+      targetAllergens: [],
+      targetMayContain: [],
+      warnings: [],
+    };
+    const queue = emptyQueue();
+    stubQueue({
+      "GET /me": () => json(meOf("operator")),
+      "GET /operator/catalog/queue": () =>
+        json(merged ? queue : { ...queue, counts: { ...queue.counts, pendingIngredients: 1 }, pendingIngredients: fullQueue().pendingIngredients }),
+      "GET /ingredients/suggest": () => json({ items: [target] }),
+      "GET /operator/catalog/merges/preview": () => json({ allowed: true, outcome, fingerprint: "a".repeat(64) }),
+      "POST /operator/catalog/merges": () => {
+        merged = true;
+        return json({ mergeId: ID(50), outcome }, 201);
+      },
+    });
+    renderUi(<OperatorCatalogPage />);
+    const open = { name: "Unisci «fregola sarda» a un altro alimento" };
+    await user.click(await screen.findByRole("button", open));
+    const pick = { name: "Alimento da tenere al posto di «fregola sarda»" };
+    expect(screen.getByRole("combobox", pick)).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Annulla" }));
+    expect(screen.getByRole("button", open)).toHaveFocus();
+
+    await user.click(screen.getByRole("button", open));
+    await user.type(screen.getByRole("combobox", pick), "freg");
+    await user.click(await screen.findByRole("option", { name: "fregola" }));
+    expect(screen.getByRole("group", { name: "Unisci «fregola sarda» a «fregola»" })).toHaveFocus();
+    await user.click(await screen.findByRole("button", { name: "Unisci a «fregola»" }));
+    const section = screen.getByRole("region", { name: "Alimenti in attesa" });
+    expect(await within(section).findByText("Nessun alimento in attesa di approvazione.")).toBeInTheDocument();
+    const said = within(section).getByRole("status");
+    expect(said).toHaveTextContent("«fregola sarda» unito a «fregola»");
+    expect(said).toHaveFocus();
+    await user.click(within(said).getByRole("button", { name: "Chiudi" }));
+    expect(await screen.findByText("La coda è vuota")).toBeInTheDocument();
+  });
 });

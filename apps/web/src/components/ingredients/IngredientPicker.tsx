@@ -16,11 +16,17 @@ export function IngredientPicker({
   value,
   onChange,
   required,
+  exclude,
+  autoFocus,
 }: {
   label: string;
   value: IngredientRef | null;
   onChange: (v: IngredientRef | null) => void;
   required?: boolean;
+  /** A food that makes no sense here (it is the other one of the pair): never proposed. */
+  exclude?: IngredientRef;
+  /** Takes the focus when it appears. */
+  autoFocus?: boolean;
 }) {
   const inputId = useId();
   const listId = useId();
@@ -29,7 +35,8 @@ export function IngredientPicker({
   const [active, setActive] = useState(0);
   const q = useDebounced(text.trim(), 200);
   const suggest = useQuery({ ...suggestQuery(q), placeholderData: keepPreviousData });
-  const items = q.length >= 2 ? (suggest.data?.items ?? []) : [];
+  const found = q.length >= 2 ? (suggest.data?.items ?? []) : [];
+  const items = exclude ? found.filter((i) => i.id !== exclude.id) : found;
   const shown = open && items.length > 0 && value?.name !== text;
   // The list on screen is for an older text (debounce running, or the previous answer kept
   // while the new one comes): Enter must not pick from it, and «Non conosciamo» must wait.
@@ -73,6 +80,7 @@ export function IngredientPicker({
         aria-required={required}
         aria-busy={stale && text.trim().length >= 2 ? true : undefined}
         autoComplete="off"
+        autoFocus={autoFocus}
         value={text}
         maxLength={80}
         placeholder="Scrivi almeno 2 lettere, es. spaghetti"
@@ -105,7 +113,9 @@ export function IngredientPicker({
       </ul>
       {q.length >= 2 && !stale && suggest.isSuccess && items.length === 0 && value === null ? (
         <p className={f.hint} role="status">
-          Non conosciamo «{q}». Prova con un nome più semplice, ad esempio «farina» o «pomodoro».
+          {exclude && found.length > 0
+            ? `Con «${q}» troviamo solo «${exclude.name}», che hai già scelto. Cerca un altro alimento.`
+            : `Non conosciamo «${q}». Prova con un nome più semplice, ad esempio «farina» o «pomodoro».`}
         </p>
       ) : null}
     </div>
