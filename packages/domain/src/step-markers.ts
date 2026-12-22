@@ -32,7 +32,7 @@ const SETS =
   /^(?:vel|velocità|fase|fasi|giorno|giorni|giro|giri|strato|strati|passaggio|passo|step|punto|parte|impasto|ore|ora|minuto|minuti|min|secondi|sec|livello|ripiano|tacca|potenza|numero|n|nr|tipo|persone|porzioni|dosi|in|per|da|di|a|circa)$/iu;
 /** Words that ask for a quantity: no photo number comes right after one. */
 const INTRODUCES =
-  /^(?:vel|velocità|fase|fasi|giorno|giorni|giro|giri|strato|strati|passaggio|passo|step|punto|livello|ripiano|tacca|potenza|numero|n|nr|tipo|persone|porzioni|dosi|diametr\p{L}*|larg[oahi]\p{L}?|lung[oahi]\p{L}?|alt[oaie]|lato|temperatura|peso|gas|in|per|da|dal|dalle|di|a|ad|al|circa|almeno|massimo|minimo|quasi|oltre|meglio|solo|soli|sole|poi|altri|altre|ultimi|ultime|primi|prime|ogni|tutti|tutte|i|gli|le|dei|degli|delle|ai|agli|alle|nei|nelle|sui|sulle|con|e|ed|o|oppure|tra|fra|vostri|vostre|verranno|vengono|saranno|sono|servono|occorrono|così)$/iu;
+  /^(?:vel|velocità|fase|fasi|giorno|giorni|giro|giri|strato|strati|passaggio|passo|step|punto|livello|ripiano|tacca|potenza|numero|n|nr|tipo|persone|porzioni|dosi|diametr\p{L}*|larg[oahi]\p{L}?|lung[oahi]\p{L}?|alt[oaie]|lato|temperatura|peso|gas|in|per|da|dal|dalle|di|a|ad|al|circa|almeno|massimo|minimo|quasi|oltre|meglio|solo|soli|sole|poi|altri|altre|ultimi|ultime|primi|prime|ogni|tutti|tutte|i|gli|le|dei|degli|delle|ai|agli|alle|nei|nelle|sui|sulle|con|e|ed|o|oppure|tra|fra|vostri|vostre|verranno|vengono|saranno|sono|servono|occorrono|così|quindi|infine|dopodiché|su|x)$/iu;
 /** «minuti 20 e», «cm 24 e»: the unit comes first. Not in «per 10 minuti 7 e», where it has its number. */
 const UNIT = /^(?:ore|minuti|min|secondi|sec|gradi|grammi|gr?|kg|ml|cl|dl|cm|mm)$/iu;
 const HAS_ITS_NUMBER = /(?:\d|(?<!\p{L})(?:poch[ie]|alcun[ie]|qualche|divers[ie]|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|un paio di)) ?$/iu;
@@ -41,11 +41,11 @@ const COUNTS_THEM = /(?:(?:[aei]te|[ae]ndo|[aei]r)ne|(?<!\p{L})(?:ne \p{L}+|in t
 /** Nouns and adjectives that only look like a verb with «ne». */
 const NOT_A_VERB = /^(?:carne|esterne|interne|lanterne|cisterne|moderne)$/iu;
 /** «Fate così per le altre 17 e friggete»: a quantity or a photo, the words can't say which. */
-const EITHER = /^(?:altr[ie]|restanti|rimanenti|parte|impasto|bocchetta|spessor\p{L}*|altezz\p{L}*|larghezz\p{L}*|lunghezz\p{L}*)$/iu;
+const EITHER = /^(?:altr[ie]|ancora|restanti|rimanenti|parte|impasto|bocchetta|spessor\p{L}*|altezz\p{L}*|larghezz\p{L}*|lunghezz\p{L}*)$/iu;
 const SOME_PART = /(?:altra|piccola|buona|da) parte$/iu;
 /** What a number before it counts or measures. */
 const MEASURED =
-  /^ *(?:[x×]|(?:g|gr|kg|mg|ml|cl|dl|l(?!['’])|lt|cm|mm|m|h|min|sec|minut[oi]|or[ae]|second[oi]|giorn[oi]|settiman[ae]|mes[ei]|gradi|gramm[oi]|chil[oi]|litr[oi]|centimetr[oi]|millimetr[oi]|cucchiai\p{L}*|bicchier\p{L}*|pizzic\p{L}+|tazz\p{L}+|volt[ae]|part[ie]|person[ae]|porzion[ei]|pezz[oi]|spicchi\p{L}*|fogli[ae]|fett[ae]|uov[ao]|tuorl[oi]|album[ei]|(?:per|alla) volta|a testa|per (?:lato|parte)|per \d+(?:[.,]\d+)? ?cm|in (?:tutto|totale)|al massimo|circa|da parte)(?!\p{L})|[oe] (?:\d|mezz|più|meno|meglio)|o (?:anche|ancora)(?!\p{L})|[-–] ?\d)/iu;
+  /^ *(?:[x×]|(?:g|gr|kg|mg|ml|cl|dl|l(?!['’])|lt|cm|mm|m|h|min|sec|minut[oi]|or[ae]|second[oi]|giorn[oi]|settiman[ae]|mes[ei]|gradi|gramm[oi]|chil[oi]|litr[oi]|centimetr[oi]|millimetr[oi]|cucchiai\p{L}*|bicchier\p{L}*|pizzic\p{L}+|tazz\p{L}+|volt[ae]|part[ie]|person[ae]|porzion[ei]|pezz[oi]|spicchi\p{L}*|fogli[ae]|fett[ae]|uov[ao]|tuorl[oi]|album[ei]|(?:per|alla) volta|a testa|dopo l['’]altr[oa]|da un lato|per (?:lato|parte|teglia|piatto|strato|spiedino|bicchiere|porzione|commensale)|per \d+(?:[.,]\d+)? ?cm|in (?:tutto|totale)|al massimo|circa|da parte)(?!\p{L})|[oe] (?:\d|mezz|più|meno|meglio)|o (?:anche|ancora)(?!\p{L})|[-–] ?\d)/iu;
 const VERB = /(?:(?:[aei]te|[ae]ndo|[aei]r)(?:l[oaie]|ne|vi|ci|gli)?|[aei]re|mente)$/iu;
 /** After these not even a verb leaves a count behind: «impastando 5 fino ad ottenere». */
 const UNTIL = /^ +(?:fino|finché|affinché)(?!\p{L})/iu;
@@ -73,6 +73,8 @@ function kindOf(text: string, m: RegExpExecArray, first: number, last: number): 
   const before = /\p{L}+$/u.exec(head)?.[0] ?? "";
   const bracket = m[1] !== undefined;
   if (!bracket && PRINTED_AFTER.test(after)) return SETS.test(before) ? "near" : "marker";
+  // «A 2 a 2».
+  if (new RegExp(`^ +a ${first}(?!\\d)`, "u").test(after)) return "never";
   if (MEASURED.test(after) || (COUNTS_THEM.test(head) && !NOT_A_VERB.test(before)) || head.endsWith(".")) return "never";
   if (UNIT.test(before) && !HAS_ITS_NUMBER.test(head.slice(0, -before.length))) return "never";
   const goesOn = GOES_ON.test(after);
@@ -113,7 +115,7 @@ function agrees(f: Found, before: number, after: number): boolean {
 }
 
 /** One pass each way: a marker found can place the one after it, then the one before. */
-function placeOnce(found: Found[]): void {
+function placeOnce(found: Found[], withGaps: boolean): void {
   const following = new Array<number>(found.length);
   for (let i = found.length - 1, next = Infinity; i >= 0; i -= 1) {
     following[i] = next;
@@ -123,20 +125,22 @@ function placeOnce(found: Found[]): void {
   let last = 0;
   for (const [i, f] of found.entries()) {
     preceding[i] = last;
-    if (f.kind !== "marker" && agrees(f, last, following[i]!)) f.kind = "marker";
+    if (f.kind !== "marker" && (withGaps || f.kind !== "between") && agrees(f, last, following[i]!)) f.kind = "marker";
     if (f.kind === "marker") last = f.last;
   }
   for (let i = found.length - 1, next = Infinity; i >= 0; i -= 1) {
     const f = found[i]!;
-    if (f.kind !== "marker" && agrees(f, preceding[i]!, next)) f.kind = "marker";
+    if (f.kind !== "marker" && (withGaps || f.kind !== "between") && agrees(f, preceding[i]!, next)) f.kind = "marker";
     if (f.kind === "marker") next = f.first;
   }
 }
 
-/** Twice, for two in a row that place each other. A fixed number of passes keeps the time linear. */
+/**
+ * The gaps last: before «l'olio 2 e» is placed, a gap of one seems open for the «2 giri» in front of
+ * it. Each twice, for two in a row that place each other; a fixed number of passes keeps the time linear.
+ */
 function place(found: Found[]): void {
-  placeOnce(found);
-  placeOnce(found);
+  for (const withGaps of [false, false, true, true]) placeOnce(found, withGaps);
 }
 
 export function stripStepPhotoMarkers(steps: readonly string[]): string[] {
