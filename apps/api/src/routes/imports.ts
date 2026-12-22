@@ -18,6 +18,8 @@ import {
   ImportLimits,
   type ImportSelectionKey,
   type ImportSelectionList,
+  ImportsToCheckQuery,
+  type ImportToCheckList,
   PatchDraftRequest,
   RecipeInput,
   RecipeLimits,
@@ -27,8 +29,8 @@ import {
   type ReviewNote,
   type SourceLimits,
 } from "@boh/contracts";
-import { getImportSelection, IMPORT_SELECTIONS, recipeContentHash, recipeVisibleTo, saveRecipeVersion, schema as s, slugify, type Database, type Tx } from "@boh/db";
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { getImportSelection, IMPORT_SELECTIONS, recipeContentHash, recipeVisibleTo, resolveIngredientNames, saveRecipeVersion, schema as s, slugify, type Database, type Tx } from "@boh/db";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { assertSameDiscard, closedDraft, committedAlready, discardDraft, lockRecipesOf, restorableUntil, restoreDraft } from "../import/discard.ts";
 import { IMPORT_JOB_TYPE, sourceAllowsImport, sourceForHost } from "../import/pipeline.ts";
@@ -102,6 +104,63 @@ function countItems(statuses: string[]): ImportCounts {
   return c;
 }
 
+/** What every view of an import row reads, with the caller's own bookmark and only recipes the caller can open. */
+const itemColumns = (principalId: string) => ({
+  item: s.importItems,
+  sourceName: s.recipeSources.name,
+  sourceLimits: s.recipeSources.limits,
+  draftTitle: sql<string | null>`${s.recipeDrafts.recipe}->>'title'`,
+  draftVersion: s.recipeDrafts.version,
+  draftStatus: s.recipeDrafts.status,
+  draftUpdatedAt: s.recipeDrafts.updatedAt,
+  updatesExisting: sql<boolean>`${s.recipeDrafts.existingRecipeId} is not null`,
+  recipeTitle: s.recipeVersions.title,
+  // Saved from this row, or the same link saved before (docs/algoritmi/import.md §3.3).
+  bookmarkId: sql<string | null>`(select b.id ${bookmarkOf(principalId)} order by b.created_at limit 1)`,
+  bookmarkTitle: sql<string | null>`(select b.title ${bookmarkOf(principalId)} order by b.created_at limit 1)`,
+});
+
+const bookmarkOf = (principalId: string) => sql`from ${s.recipeBookmarks} b where b.owner_principal_id = ${principalId}
+  and (b.import_item_id = ${s.importItems.id} or b.url = ${s.importItems.inputUrl})`;
+
+interface ItemRow {
+  item: typeof s.importItems.$inferSelect;
+  sourceName: string | null;
+  sourceLimits: unknown;
+  draftTitle: string | null;
+  draftVersion: number | null;
+  draftStatus: RecipeDraft["status"] | null;
+  draftUpdatedAt: Date | null;
+  updatesExisting: boolean;
+  recipeTitle: string | null;
+  bookmarkId: string | null;
+  bookmarkTitle: string | null;
+}
+
+function toItem({ item, ...r }: ItemRow, batchCreatedAt: Date): ImportItem {
+  return {
+    id: item.id,
+    position: item.position,
+    url: item.inputUrl,
+    status: item.status,
+    errorCode: (item.errorCode as ErrorCode | null) ?? null,
+    message: item.errorMessage,
+    retryable: item.status === "failed" && item.retryable,
+    sourceName: r.sourceName ?? null,
+    sourceRatePerMinute: (r.sourceLimits as SourceLimits | null)?.rateLimitPerMinute ?? null,
+    title: r.recipeTitle ?? r.draftTitle ?? null,
+    draftId: item.draftId,
+    draftVersion: r.draftVersion ?? null,
+    restorableUntil: r.draftStatus && r.draftUpdatedAt ? restorableUntil({ status: r.draftStatus, updatedAt: r.draftUpdatedAt }, batchCreatedAt) : null,
+    // Only a recipe the caller can open: a link to one gone private or deleted would 404.
+    recipeId: r.recipeTitle !== null ? item.recipeId : null,
+    updatesExisting: item.status === "ready" && !!r.updatesExisting,
+    bookmarkId: r.bookmarkId ?? null,
+    bookmarkTitle: r.bookmarkId ? (r.bookmarkTitle ?? null) : null,
+    updatedAt: item.updatedAt.toISOString(),
+  };
+}
+
 export async function loadBatch(db: Database, batchId: string, principalId: string): Promise<ImportBatch | null> {
   const [batch] = await db
     .select()
@@ -109,22 +168,7 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
     .where(and(eq(s.importBatches.id, batchId), eq(s.importBatches.ownerPrincipalId, principalId)));
   if (!batch) return null;
   const rows = await db
-    .select({
-      item: s.importItems,
-      sourceName: s.recipeSources.name,
-      sourceLimits: s.recipeSources.limits,
-      draftTitle: sql<string | null>`${s.recipeDrafts.recipe}->>'title'`,
-      draftVersion: s.recipeDrafts.version,
-      draftStatus: s.recipeDrafts.status,
-      draftUpdatedAt: s.recipeDrafts.updatedAt,
-      updatesExisting: sql<boolean>`${s.recipeDrafts.existingRecipeId} is not null`,
-      recipeTitle: s.recipeVersions.title,
-      // Saved from this row, or the same link saved before (docs/algoritmi/import.md §3.3).
-      bookmarkId: sql<string | null>`(select b.id from ${s.recipeBookmarks} b where b.owner_principal_id = ${principalId}
-        and (b.import_item_id = ${s.importItems.id} or b.url = ${s.importItems.inputUrl}) order by b.created_at limit 1)`,
-      bookmarkTitle: sql<string | null>`(select b.title from ${s.recipeBookmarks} b where b.owner_principal_id = ${principalId}
-        and (b.import_item_id = ${s.importItems.id} or b.url = ${s.importItems.inputUrl}) order by b.created_at limit 1)`,
-    })
+    .select(itemColumns(principalId))
     .from(s.importItems)
     .leftJoin(s.recipeSources, eq(s.recipeSources.id, s.importItems.sourceId))
     .leftJoin(s.recipeDrafts, eq(s.recipeDrafts.id, s.importItems.draftId))
@@ -133,27 +177,7 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
     .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
     .where(eq(s.importItems.batchId, batchId))
     .orderBy(s.importItems.position);
-  const items: ImportItem[] = rows.map(({ item, sourceName, sourceLimits, draftTitle, draftVersion, draftStatus, draftUpdatedAt, updatesExisting, recipeTitle, bookmarkId, bookmarkTitle }) => ({
-    id: item.id,
-    position: item.position,
-    url: item.inputUrl,
-    status: item.status,
-    errorCode: (item.errorCode as ErrorCode | null) ?? null,
-    message: item.errorMessage,
-    retryable: item.status === "failed" && item.retryable,
-    sourceName: sourceName ?? null,
-    sourceRatePerMinute: (sourceLimits as SourceLimits | null)?.rateLimitPerMinute ?? null,
-    title: recipeTitle ?? draftTitle ?? null,
-    draftId: item.draftId,
-    draftVersion: draftVersion ?? null,
-    restorableUntil: draftStatus && draftUpdatedAt ? restorableUntil({ status: draftStatus, updatedAt: draftUpdatedAt }, batch.createdAt) : null,
-    // Only a recipe the caller can open: a link to one gone private or deleted would 404.
-    recipeId: recipeTitle !== null ? item.recipeId : null,
-    updatesExisting: item.status === "ready" && !!updatesExisting,
-    bookmarkId: bookmarkId ?? null,
-    bookmarkTitle: bookmarkId ? (bookmarkTitle ?? null) : null,
-    updatedAt: item.updatedAt.toISOString(),
-  }));
+  const items = rows.map((r) => toItem(r, batch.createdAt));
   const counts = countItems(items.map((i) => i.status));
   return {
     id: batch.id,
@@ -163,6 +187,109 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
     createdAt: batch.createdAt.toISOString(),
     items,
   };
+}
+
+/**
+ * What still waits for the person, from every import: drafts ready, pages queued or being read, and
+ * failures. A failure leaves when it is answered: put away, kept as a bookmark, or the same link
+ * sent again later (that newer row says how it is going).
+ */
+const stillToCheck = (principalId: string): SQL =>
+  and(
+    eq(s.importItems.ownerPrincipalId, principalId),
+    sql`(${s.importItems.status} in ('queued', 'running')
+      or (${s.importItems.status} = 'ready' and ${s.recipeDrafts.status} = 'ready')
+      or (${s.importItems.status} = 'failed'
+        and not exists (select 1 ${bookmarkOf(principalId)})
+        and not exists (select 1 from ${s.importItems} later where later.owner_principal_id = ${principalId}
+          and later.input_url = ${s.importItems.inputUrl} and later.created_at > ${s.importItems.createdAt})))`,
+  )!;
+
+type DraftLine = { name?: string | null; rawText?: string | null; ingredientId?: string | null };
+
+/** «Da controllare» in one query for the rows and one reading of the catalogue for all their ingredients. */
+async function loadToCheck(db: Database, principalId: string, limit: number): Promise<ImportToCheckList> {
+  const rows = await db
+    .select({
+      ...itemColumns(principalId),
+      batchCreatedAt: s.importBatches.createdAt,
+      author: s.recipeDrafts.author,
+      imageUrl: sql<string | null>`coalesce(${s.recipeDrafts.imageUrl}, ${s.recipeDrafts.extracted}->'video'->>'thumbnailUrl')`,
+      lines: sql<DraftLine[] | null>`${s.recipeDrafts.recipe}->'ingredients'`,
+      total: sql<number>`(count(*) over ())::int`,
+      ready: sql<number>`(count(*) filter (where ${s.importItems.status} = 'ready') over ())::int`,
+      pending: sql<number>`(count(*) filter (where ${s.importItems.status} in ('queued', 'running')) over ())::int`,
+    })
+    .from(s.importItems)
+    .innerJoin(s.importBatches, eq(s.importBatches.id, s.importItems.batchId))
+    .leftJoin(s.recipeSources, eq(s.recipeSources.id, s.importItems.sourceId))
+    .leftJoin(s.recipeDrafts, and(eq(s.recipeDrafts.id, s.importItems.draftId), eq(s.recipeDrafts.ownerPrincipalId, principalId)))
+    .leftJoin(s.recipes, and(eq(s.recipes.id, s.importItems.recipeId), recipeVisibleTo(principalId)))
+    .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+    .where(stillToCheck(principalId))
+    .orderBy(desc(s.importBatches.createdAt), asc(s.importBatches.id), asc(s.importItems.position))
+    .limit(limit);
+  // The same question the review page asks (IngredientRows): a line is open when nobody picked its
+  // ingredient and the catalogue finds none, or more than one.
+  const nameOf = (l: DraftLine) => l.name ?? l.rawText ?? "";
+  const names = [...new Set(rows.flatMap((r) => (r.lines ?? []).filter((l) => !l.ingredientId).map(nameOf)))];
+  const open = new Set((names.length ? await resolveIngredientNames(db, names, principalId) : []).filter((r) => !r.ingredient || r.candidates.length > 1).map((r) => r.name));
+  return {
+    items: rows.map((r) => ({
+      ...toItem(r, r.batchCreatedAt),
+      batchId: r.item.batchId,
+      batchCreatedAt: r.batchCreatedAt.toISOString(),
+      imageUrl: r.imageUrl,
+      author: r.author,
+      ingredientLines: r.lines ? r.lines.length : null,
+      ingredientsToConfirm: r.lines ? r.lines.filter((l) => !l.ingredientId && open.has(nameOf(l))).length : null,
+    })),
+    total: rows[0]?.total ?? 0,
+    ready: rows[0]?.ready ?? 0,
+    pending: rows[0]?.pending ?? 0,
+  };
+}
+
+/** One row's own answer, «Ferma» or «Toglila»: the caller's import as it is afterwards. A repeated request changes nothing. */
+async function decideItem(c: Context<AppEnv>, action: "stop" | "dismiss") {
+  const session = requireAccount(c);
+  const id = uuidParam(c, "itemId");
+  const { db } = c.get("deps");
+  const mine = and(eq(s.importItems.id, id), eq(s.importItems.ownerPrincipalId, session.principalId));
+  const [item] = await db.select({ batchId: s.importItems.batchId }).from(s.importItems).where(mine);
+  if (!item) throw notFound();
+  await db.transaction(async (tx) => {
+    if (action === "dismiss") {
+      // A page with only its title has a draft: «Non la voglio» puts that one away, and can undo it.
+      await tx
+        .update(s.importItems)
+        .set({ status: "cancelled", errorCode: "DISMISSED", errorMessage: null, retryable: false, updatedAt: sql`now()` })
+        .where(and(mine, eq(s.importItems.status, "failed"), isNull(s.importItems.draftId)));
+      return;
+    }
+    // Being read already: the worker finds the row closed and drops what it read.
+    const [stopped] = await tx
+      .update(s.importItems)
+      .set({ status: "cancelled", errorCode: null, errorMessage: null, updatedAt: sql`now()` })
+      .where(and(mine, inArray(s.importItems.status, ["queued", "running"])))
+      .returning({ jobId: s.importItems.jobId });
+    if (stopped?.jobId) {
+      await tx
+        .update(s.jobs)
+        .set({ status: "cancelled", updatedAt: sql`now()` })
+        .where(and(eq(s.jobs.id, stopped.jobId), eq(s.jobs.status, "queued")));
+    }
+  });
+  return c.json((await loadBatch(db, item.batchId, session.principalId))!);
+}
+
+/** Polling-friendly (spec §20.1): unchanged state answers 304. */
+function polled(c: Context<AppEnv>, body: ImportBatch | ImportToCheckList) {
+  const etag = etagOf(body);
+  c.header("Cache-Control", "private, no-cache");
+  c.header("ETag", etag);
+  if (c.req.header("if-none-match") === etag) return c.body(null, 304);
+  return c.json(body);
 }
 
 async function enqueueItems(tx: Parameters<Parameters<Database["transaction"]>[0]>[0], itemIds: string[]) {
@@ -373,6 +500,15 @@ export const importRoutes = new Hono<AppEnv>()
     c.header("Cache-Control", "private, no-store");
     return c.json(body);
   })
+  // «Da controllare», from every import. Before /recipe-imports/:batchId, like the one above.
+  .get("/recipe-imports/to-check", async (c) => {
+    const session = requireAccount(c);
+    const parsed = ImportsToCheckQuery.safeParse(c.req.query());
+    if (!parsed.success) throw new AppError(422, "VALIDATION_FAILED", "Parametri non validi.");
+    return polled(c, await loadToCheck(c.get("deps").db, session.principalId, parsed.data.limit));
+  })
+  .post("/recipe-imports/items/:itemId/stop", (c) => decideItem(c, "stop"))
+  .post("/recipe-imports/items/:itemId/dismiss", (c) => decideItem(c, "dismiss"))
   .post("/recipe-imports", async (c) => {
     const session = requireAccount(c);
     const body = await jsonBody(c, CreateImportRequest);
@@ -488,12 +624,7 @@ export const importRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "batchId");
     const batch = await loadBatch(c.get("deps").db, id, session.principalId);
     if (!batch) throw notFound();
-    // Polling-friendly (spec §20.1): unchanged state answers 304.
-    const etag = etagOf(batch);
-    c.header("Cache-Control", "private, no-cache");
-    c.header("ETag", etag);
-    if (c.req.header("if-none-match") === etag) return c.body(null, 304);
-    return c.json(batch);
+    return polled(c, batch);
   })
   .post("/recipe-imports/:batchId/cancel", async (c) => {
     const session = requireAccount(c);

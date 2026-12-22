@@ -10,6 +10,9 @@ export const ImportLimits = {
   activeBatchesPerPrincipal: 5,
   /** A discarded draft is kept this long, then the nightly cleanup deletes it (`restorableUntil`). */
   discardedDraftDays: 7,
+  /** Rows of «Da controllare» in one answer: the first ones, and at most. */
+  toCheckPage: 20,
+  toCheckMax: 100,
 } as const;
 
 /** Curated selections offered in the UI ("Importa la selezione consigliata"). */
@@ -31,7 +34,8 @@ export type CreateImportRequest = z.infer<typeof CreateImportRequest>;
 /**
  * One result per input (spec §19.3 import_items):
  * queued → running → ready (draft to review) → imported, or failed / duplicate / cancelled
- * (stopped in the queue, or discarded after reading it: errorCode DISCARDED).
+ * (stopped, or discarded after reading it: errorCode DISCARDED, or a failure put away with
+ * «Toglila»: errorCode DISMISSED).
  */
 export const ImportItemStatus = z.enum(["queued", "running", "ready", "imported", "duplicate", "failed", "cancelled"]);
 export type ImportItemStatus = z.infer<typeof ImportItemStatus>;
@@ -103,10 +107,44 @@ export const ImportBatchList = z.object({ items: z.array(ImportBatchSummary) });
 export type ImportBatchList = z.infer<typeof ImportBatchList>;
 
 /**
- * The account's own imported recipes, newest first (the «Importa» page shows the last 3).
+ * GET /recipe-imports/to-check: «Da controllare», from every import of the account and not only the
+ * last one (docs/algoritmi/import.md §4.2). Newest import first, then the order of the paste.
+ */
+export const ImportsToCheckQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(ImportLimits.toCheckMax).default(ImportLimits.toCheckPage),
+});
+export type ImportsToCheckQuery = z.infer<typeof ImportsToCheckQuery>;
+
+/** A page read and waiting for an answer, one still to be read, or one that could not be read. */
+export const ImportToCheck = ImportItem.extend({
+  batchId: Id,
+  batchCreatedAt: Timestamp,
+  /** The source's own picture (for a video, its cover): linked, never copied. null until the page is read. */
+  imageUrl: z.string().nullable(),
+  author: z.string().nullable(),
+  /** Ingredient lines of the draft; 0 when the page had none. null without a draft. */
+  ingredientLines: z.int().nonnegative().nullable(),
+  /** Lines the catalogue does not recognise, or could be more than one ingredient. null without a draft. */
+  ingredientsToConfirm: z.int().nonnegative().nullable(),
+});
+export type ImportToCheck = z.infer<typeof ImportToCheck>;
+
+export const ImportToCheckList = z.object({
+  items: z.array(ImportToCheck),
+  /** All the rows, also those over the limit. */
+  total: z.int().nonnegative(),
+  /** Drafts ready to be checked: the number next to the title. */
+  ready: z.int().nonnegative(),
+  /** Pages in the queue or being read: while there are any, the page asks again. */
+  pending: z.int().nonnegative(),
+});
+export type ImportToCheckList = z.infer<typeof ImportToCheckList>;
+
+/**
+ * The account's own imported recipes, newest first (the «Importa» page shows the last 4).
  * Imported = owned by the principal and saved from a source page (it has a canonical URL).
  */
-export const ImportedRecipesQuery = z.object({ limit: z.coerce.number().int().min(1).max(12).default(3) });
+export const ImportedRecipesQuery = z.object({ limit: z.coerce.number().int().min(1).max(12).default(4) });
 export type ImportedRecipesQuery = z.infer<typeof ImportedRecipesQuery>;
 
 export const ImportedRecipeList = z.object({

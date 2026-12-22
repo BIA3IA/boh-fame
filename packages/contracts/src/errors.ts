@@ -37,6 +37,11 @@ export const ErrorCode = z.enum([
    * §4.3), so not one stopped in the queue. It stays when the draft is gone.
    */
   "DISCARDED",
+  /**
+   * Batch item only, on a `cancelled` one: «Toglila» on an import that failed (docs/algoritmi/import.md
+   * §4.3). It never comes back among the ones to check.
+   */
+  "DISMISSED",
   // Video added to a TikTok draft (docs/algoritmi/import.md §7)
   /** 413: over VideoLimits.maxBytes. */
   "VIDEO_TOO_LARGE",
