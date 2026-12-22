@@ -109,7 +109,21 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
   // Watched once the list has replaced the grid: for a frame after the resize the grid is still there.
   const width = await watchPageWidth(page);
   await monday.getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" }).click();
-  await expect(page.getByRole("dialog", { name: /^Cena, lunedì/ })).toBeVisible();
+  panel = page.getByRole("dialog", { name: /^Cena, lunedì/ });
+  await expect(panel).toBeVisible();
+  // Tab into «Nota» shows all of it with its focus ring, however short the sheet is.
+  await openRow(panel, "Modifica");
+  for (const height of [476, 488, 500, 512]) {
+    await page.setViewportSize({ width: 390, height });
+    await panel.evaluate((sheet) => sheet.scrollTo(0, 0));
+    await panel.getByRole("button", { name: /^Modifica/ }).focus();
+    await page.keyboard.press("Tab");
+    const note = panel.getByRole("textbox", { name: "Nota" });
+    await expect(note).toBeFocused();
+    const [field, sheet] = [(await note.boundingBox())!, (await panel.boundingBox())!];
+    expect(sheet.y + sheet.height - (field.y + field.height), `«Nota» a ${height}px`).toBeGreaterThanOrEqual(4);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.keyboard.press("Escape");
   const { scrollWidth, screenWidth } = await width.widest();
   expect(scrollWidth).toBeLessThanOrEqual(screenWidth);

@@ -158,10 +158,13 @@
 }
 
 /* The panel, over the page: a sheet from the bottom on phones, a drawer on the right on desktop. */
-/* `--panel-header`: as tall as `.panelHeader`, so that what gets the focus never stops under it. */
+/* `--panel-header`: as tall as `.panelHeader`, so that what gets the focus never stops under it.
+   `--panel-foot`: Tab into a field scrolls only to its caret, so this is what of «Nota» is below
+   its first line, with the focus ring. */
 .sheet,
 .drawer {
   --panel-header: calc(var(--tap) + var(--space-4) + var(--space-3) + var(--space-1));
+  --panel-foot: var(--space-7);
 }
 
 .backdrop {
@@ -186,6 +189,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-padding-top: var(--panel-header);
+  scroll-padding-bottom: var(--panel-foot);
   --pad: max(var(--page-gutter), env(safe-area-inset-left), env(safe-area-inset-right));
   padding: 0 var(--pad) calc(var(--space-5) + env(safe-area-inset-bottom));
   border-radius: var(--radius-l) var(--radius-l) 0 0;
@@ -204,6 +208,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-padding-top: var(--panel-header);
+  scroll-padding-bottom: var(--panel-foot);
   --pad: max(var(--space-5), env(safe-area-inset-right));
   padding: 0 var(--pad) calc(var(--space-5) + env(safe-area-inset-bottom));
   border-left: 1px solid var(--border);

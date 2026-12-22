@@ -18,9 +18,9 @@ describe("tap area of a meal's options", () => {
     // And pass under the panel's title and «Chiudi» when it scrolls.
     const panel = readFileSync(new URL("../features/calendar/calendar.module.css", import.meta.url), "utf8");
     expect(ruleOf(panel, "panelHeader")).toMatch(/position: sticky;[^]*z-index: 2;/);
-    // Where the focus never stops, going back with Shift+Tab.
+    // Where the focus never stops, going back with Shift+Tab, nor half under the bottom edge.
     for (const scroller of ["sheet", "drawer"]) {
-      expect(panel).toMatch(new RegExp(`^\\.${scroller} \\{[^}]*overflow-y: auto;[^}]*scroll-padding-top: var\\(--panel-header\\);`, "m"));
+      expect(panel).toMatch(new RegExp(`^\\.${scroller} \\{[^}]*overflow-y: auto;[^}]*scroll-padding-top: var\\(--panel-header\\);\\s*scroll-padding-bottom: var\\(--panel-foot\\);`, "m"));
     }
   });
 });
