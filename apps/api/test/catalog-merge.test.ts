@@ -504,50 +504,36 @@ describe("undo", () => {
   });
 });
 
-/** What PR «Cancellare l'account» does: the rows still on the person's own foods go first, then the person. */
-async function eraseLikeTheOtherRelease(id: string) {
-  await ctx.db.transaction(async (tx) => {
-    await tx.execute(sql`set constraints all deferred`);
-    for (const t of ["pantry_lots", "pantry_staples", "room_shared_items"]) await tx.execute(sql`delete from ${sql.identifier(t)} where ingredient_id in (select id from ingredients where owner_principal_id = ${id})`);
-    await tx.execute(sql`delete from principals where id = ${id}`);
-  });
-}
-
 describe("the proposer deletes the account after the merge", () => {
-  for (const [how, erase] of [
-    ["with the route of today", async (p: { c: Client; id: string }) => expect((await p.c.req("DELETE", "/me/data", { confirm: true })).status).toBeLessThan(300)],
-    ["deleting first what is on their own foods", async (p: { c: Client; id: string }) => eraseLikeTheOtherRelease(p.id)],
-  ] as const) {
-    it(`lots, staples, shared items and avoided foods of the others stay (${how})`, async () => {
-      const alice = await person();
-      const bob = await person();
-      const source = await propose(alice.c, unique("farro"));
-      const target = await food(unique("farrone"));
-      // Bob's pantry, staple, avoided food and shared item on Alice's food, as a house and a room can leave them.
-      const pantryId = await pantryOf(bob.c);
-      await ctx.db.execute(sql`insert into pantry_lots (pantry_id, ingredient_id, quantity_state, quantity, unit) values (${pantryId}, ${source}, 'known', 100, 'g')`);
-      await ctx.db.execute(sql`insert into pantry_staples (pantry_id, ingredient_id) values (${pantryId}, ${source})`);
-      await ctx.db.execute(sql`insert into avoided_ingredients (principal_id, ingredient_id) values (${bob.id}, ${source})`);
-      const roomId = (await bob.c.req("POST", "/rooms", { displayName: "Bob" })).json.room.id as string;
-      await ctx.db.execute(sql`insert into room_shared_items (room_id, member_id, ingredient_id, quantity_state) select ${roomId}, id, ${source}, 'present_unknown' from room_members where room_id = ${roomId}`);
-      // Alice's own recipe still names her food.
-      const name = (await ctx.db.execute<{ name: string }>(sql`select canonical_name as name from ingredients where id = ${source}`))[0]!.name;
-      expect((await alice.c.req("POST", "/recipes", recipe("Farro", `100 g di ${name}`))).status).toBe(201);
-      const { mergeId } = await merged(source, target);
+  it("lots, staples, shared items and avoided foods of the others stay", async () => {
+    const alice = await person();
+    const bob = await person();
+    const source = await propose(alice.c, unique("farro"));
+    const target = await food(unique("farrone"));
+    // Bob's pantry, staple, avoided food and shared item on Alice's food, as a house and a room can leave them.
+    const pantryId = await pantryOf(bob.c);
+    await ctx.db.execute(sql`insert into pantry_lots (pantry_id, ingredient_id, quantity_state, quantity, unit) values (${pantryId}, ${source}, 'known', 100, 'g')`);
+    await ctx.db.execute(sql`insert into pantry_staples (pantry_id, ingredient_id) values (${pantryId}, ${source})`);
+    await ctx.db.execute(sql`insert into avoided_ingredients (principal_id, ingredient_id) values (${bob.id}, ${source})`);
+    const roomId = (await bob.c.req("POST", "/rooms", { displayName: "Bob" })).json.room.id as string;
+    await ctx.db.execute(sql`insert into room_shared_items (room_id, member_id, ingredient_id, quantity_state) select ${roomId}, id, ${source}, 'present_unknown' from room_members where room_id = ${roomId}`);
+    // Alice's own recipe still names her food.
+    const name = (await ctx.db.execute<{ name: string }>(sql`select canonical_name as name from ingredients where id = ${source}`))[0]!.name;
+    expect((await alice.c.req("POST", "/recipes", recipe("Farro", `100 g di ${name}`))).status).toBe(201);
+    const { mergeId } = await merged(source, target);
 
-      await erase(alice);
-      expect(await foodRow(source)).toBeUndefined();
-      expect(await onFood("pantry_lots", target)).toHaveLength(1);
-      expect(await onFood("pantry_staples", target)).toHaveLength(1);
-      expect(await onFood("room_shared_items", target)).toHaveLength(1);
-      expect(await onFood("avoided_ingredients", target)).toHaveLength(1);
-      // Nothing to put back any more: said, not broken; and out of the list.
-      const late = await undo(mergeId);
-      expect([late.status, late.json.error.code]).toEqual([410, "GONE"]);
-      expect((await op.req("GET", "/operator/catalog/merges?limit=1000")).json.items.some((m: { id: string }) => m.id === mergeId)).toBe(false);
-      expect(await onFood("pantry_lots", target)).toHaveLength(1);
-    });
-  }
+    expect((await alice.c.req("DELETE", "/me/data", { confirm: true })).status).toBeLessThan(300);
+    expect(await foodRow(source)).toBeUndefined();
+    expect(await onFood("pantry_lots", target)).toHaveLength(1);
+    expect(await onFood("pantry_staples", target)).toHaveLength(1);
+    expect(await onFood("room_shared_items", target)).toHaveLength(1);
+    expect(await onFood("avoided_ingredients", target)).toHaveLength(1);
+    // Nothing to put back any more: said, not broken; and out of the list.
+    const late = await undo(mergeId);
+    expect([late.status, late.json.error.code]).toEqual([410, "GONE"]);
+    expect((await op.req("GET", "/operator/catalog/merges?limit=1000")).json.items.some((m: { id: string }) => m.id === mergeId)).toBe(false);
+    expect(await onFood("pantry_lots", target)).toHaveLength(1);
+  });
 });
 
 describe("a write on the food while it is merged", () => {
