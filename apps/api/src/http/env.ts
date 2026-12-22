@@ -1,4 +1,5 @@
 import type { Database } from "@boh/db";
+import type { AiProvider } from "../ai/provider.ts";
 import type { OidcClient } from "../auth/oidc.ts";
 import type { Config } from "../config.ts";
 import type { Resolver, Transport } from "../import/safe-fetch.ts";
@@ -25,6 +26,8 @@ export interface Deps {
   places?: { resolver?: Resolver; transport?: Transport; sleep?: (ms: number) => Promise<void>; budget?: UpstreamBudget };
   /** The `transcriber` service (TRANSCRIBE_ENABLED). Default: an http client from TRANSCRIBER_URL; tests pass their own. */
   transcriber?: TranscriberClient | null;
+  /** Tests: a fake AI provider. Default: the real one, always with the person's own key. */
+  aiProvider?: AiProvider;
 }
 
 export type AppEnv = {

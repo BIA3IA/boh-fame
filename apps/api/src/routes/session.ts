@@ -12,6 +12,7 @@ import { exportCalendar } from "./calendars.ts";
 import { exportComments } from "./meal-comments.ts";
 import { exportOptions, exportVotes } from "../calendar/options.ts";
 import { loadDetail } from "./recipes.ts";
+import { keyStatus } from "../ai/keys.ts";
 import { loadDietaryProfile } from "../dietary/service.ts";
 import { listSummaries, loadList } from "../lists/service.ts";
 import { erasePerson } from "../principals.ts";
@@ -261,6 +262,8 @@ export const sessionRoutes = new Hono<AppEnv>()
       preferences: await loadPreferences(c.get("deps"), session.principalId),
       // Allergies and foods not eaten: an account's only (guests have none).
       dietary: await loadDietaryProfile(db, session.principalId),
+      // Provider, last 4 characters, date and state: the key itself never leaves the server.
+      aiKey: (await keyStatus(db, c.get("deps").config.AI_KEYS_SECRET, session.principalId)).key,
       pantries,
       recipes,
       bookmarks,

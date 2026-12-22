@@ -113,10 +113,14 @@ const EnvSchema = z.object({
   /** Comma-separated verified emails allowed to sign in. Unset: anyone the provider lets through. */
   AUTH_ALLOWED_EMAILS: z.string().optional(),
   /**
-   * Optional AI extraction of recipes from video captions (TikTok). Used only
-   * when set AND the source allows it (sendToAIAllowed). Server-side only.
+   * Encrypts the personal AI keys people save in Settings (docs/algoritmi/chiavi-ai.md): each pays
+   * for their own TikTok imports, the server has no key. Unset: nobody can save one and TikTok
+   * links answer «not available now»; the rest works. Changed: the keys have to be typed again.
+   * Never logged, never VITE_*.
    */
-  ANTHROPIC_API_KEY: z.string().trim().min(1).optional(),
+  AI_KEYS_SECRET: z.string().min(32, "AI_KEYS_SECRET: almeno 32 caratteri").optional(),
+  /** Tests only: a fake AI provider on this address instead of the real one. Refused in production. */
+  AI_TEST_UPSTREAM: z.url().optional(),
   /**
    * «Aggiungi il video» on TikTok drafts (docs/algoritmi/import.md §7): the video goes to
    * the `transcriber` service, whisper.cpp hears the recipe. Off by default; on only after
@@ -162,6 +166,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   }
   if (cfg.NODE_ENV === "production" && cfg.PLACES_TEST_UPSTREAM) {
     throw new Error("PLACES_TEST_UPSTREAM è solo per i test e non può essere usata in produzione");
+  }
+  if (cfg.NODE_ENV === "production" && cfg.AI_TEST_UPSTREAM) {
+    throw new Error("AI_TEST_UPSTREAM è solo per i test e non può essere usata in produzione");
   }
   if (cfg.TRANSCRIBE_ENABLED && (!cfg.TRANSCRIBER_URL || !cfg.TRANSCRIBER_TOKEN)) {
     throw new Error("Con TRANSCRIBE_ENABLED=true servono TRANSCRIBER_URL e TRANSCRIBER_TOKEN");

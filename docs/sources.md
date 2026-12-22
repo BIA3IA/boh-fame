@@ -60,7 +60,8 @@ per presunzione.
 
 - Stato: **enabled** dal 17/12/2026 (`fetchAllowed`, `storePrivateAllowed`). Dal 18/12/2026
   anche `publishMetadataAllowed`, `publishInstructionsAllowed` e `publishImagesAllowed` (solo
-  link, vedi «Diritti»). `sendToAIAllowed` resta `false`. Parser `tiktok-oembed-1`.
+  link, vedi «Diritti»). Dal 22/12/2026 `sendToAIAllowed` è `true`, **solo per questa fonte** e
+  solo con la chiave AI personale di chi importa (sotto, «AI»). Parser `tiktok-oembed-1`.
 - Host ammessi: `www.tiktok.com`, `tiktok.com`, `m.tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`.
 - Cosa leggiamo: **solo** `https://www.tiktok.com/oembed?url=<link del video>`, l'endpoint
   pubblico pensato per incorporare i video in altri siti. Dalla risposta usiamo `title` (la
@@ -104,12 +105,15 @@ per presunzione.
   ricopiati (la miniatura non viene nemmeno salvata). Una sola ricetta pubblica per video; solo
   chi l'ha importata la modifica o la elimina. La didascalia intera resta nella bozza (per
   confronto) e nella provenienza della ricetta, che l'API non mostra a nessuno.
-- AI: **spenta**. Si accende solo con `ANTHROPIC_API_KEY` nell'ambiente **e** `sendToAIAllowed:
-  true` in questa voce del registro (procedura nel README, «Importare da TikTok e lettura con
-  l'AI»). Anche allora si manda al modello solo il testo della didascalia, e solo quando la
-  lettura euristica non trova un elenco di ingredienti o la didascalia non è in italiano (dal
-  20/12/2026: il modello la traduce in italiano, l'originale resta in revisione). Chi la accende
-  annota qui data e motivo.
+- AI: **accesa dal 22/12/2026, con la chiave di chi importa**. Decisione esplicita della
+  proprietaria del 22/12/2026: «serve effettivamente una chiave di un ai, e noi nella ui scriviamo
+  che dalle impostazioni devono inserire una chiave AI per poter usare la modalitá tiktok. Se no,
+  niente modalitá tiktok. […] mica posso dargli la mia». Senza una chiave salvata nelle
+  Impostazioni il server non apre il link (`docs/algoritmi/chiavi-ai.md`); una chiave del server non
+  esiste. Ad Anthropic, sul conto di chi importa, va solo il testo della didascalia, e solo quando la
+  lettura a regole non trova un elenco di ingredienti o la didascalia non è in italiano (il modello
+  la traduce, l'originale resta in revisione). Mai il video, l'audio, l'autore o il link. Ogni numero
+  scritto dal modello deve essere nella didascalia, se no si toglie.
 - Lingue (dal 20/12/2026): la lettura a regole capisce intestazioni, tempi, persone e unità di
   cucina in italiano, inglese e rumeno; once e libbre diventano grammi con il fattore esatto.
   Senza AI i nomi degli ingredienti restano come li ha scritti l'autore e la revisione chiede di
@@ -136,7 +140,8 @@ per presunzione.
     quando ingredienti e passaggi vengono dalle parole dette; la trascrizione intera non si
     pubblica mai (decisione 15 del documento, che estende la decisione della proprietaria del
     18/12/2026 sulle ricette pubbliche);
-  - `sendToAIAllowed` resta `false`: la trascrizione non va a nessun modello.
+  - la trascrizione non va a nessun modello, nemmeno dal 22/12/2026: la leggono le regole. Per
+    caricare un video nuovo serve comunque la chiave AI, come per il resto dell'import da TikTok.
 
 ## Prezzi
 

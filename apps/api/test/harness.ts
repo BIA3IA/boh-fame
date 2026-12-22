@@ -2,11 +2,17 @@ import { randomBytes } from "node:crypto";
 import { createDb, runMigrations, seedCatalog, seedDemo, seedIngredients, seedRegistry, seedTags } from "@boh/db";
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
+import { saveKey } from "../src/ai/keys.ts";
+import type { AiProvider } from "../src/ai/provider.ts";
 import { createApp } from "../src/app.ts";
 import { loadConfig } from "../src/config.ts";
 import type { Deps } from "../src/http/env.ts";
 
 export const ORIGIN = "http://localhost:5173";
+
+/** Synthetic, like every AI key in the tests: no provider ever gave them out. */
+export const TEST_AI_KEYS_SECRET = "0123456789abcdef".repeat(4);
+export const TEST_AI_KEY = "sk-test-chiave-finta-0000000000-wxyz";
 
 /**
  * Integration tests run against a real PostgreSQL (spec §26.5): each test file
@@ -22,6 +28,9 @@ export async function createTestContext(
     now?: () => Date;
     places?: Deps["places"];
     transcriber?: Deps["transcriber"];
+    aiProvider?: AiProvider;
+    /** Every `account()` has its own AI key saved: what TikTok imports need (chiavi-ai.md). */
+    aiKeys?: boolean;
     /** How long a write waits before Postgres looks whether it is blocked for good; 1 s otherwise. */
     deadlockTimeout?: string;
   } = {},
@@ -54,9 +63,12 @@ export async function createTestContext(
     LOG_LEVEL: "error",
     // Each test Client sends its own X-Forwarded-For, like distinct users behind Caddy.
     TRUST_PROXY: "true",
+    AI_KEYS_SECRET: TEST_AI_KEYS_SECRET,
+    // Nothing listens there: a test that forgets its fake provider can never reach the real one.
+    AI_TEST_UPSTREAM: "http://127.0.0.1:1",
     ...options.env,
   });
-  const app = createApp({ config, db, ...(options.oidc !== undefined ? { oidc: options.oidc } : {}), ...(options.now ? { now: options.now } : {}), ...(options.places ? { places: options.places } : {}), ...(options.transcriber !== undefined ? { transcriber: options.transcriber } : {}) });
+  const app = createApp({ config, db, ...(options.oidc !== undefined ? { oidc: options.oidc } : {}), ...(options.now ? { now: options.now } : {}), ...(options.places ? { places: options.places } : {}), ...(options.transcriber !== undefined ? { transcriber: options.transcriber } : {}), ...(options.aiProvider ? { aiProvider: options.aiProvider } : {}) });
 
   return {
     app,
@@ -70,6 +82,7 @@ export async function createTestContext(
     async account(c: Client = new Client(app)): Promise<Client> {
       const me = await c.guest();
       await db.execute(sql`update principals set kind = 'account' where id = ${me.json.principalId}`);
+      if (options.aiKeys) await saveKey(db, TEST_AI_KEYS_SECRET, me.json.principalId, "anthropic", TEST_AI_KEY, new Date());
       return c;
     },
     /** A signed-in catalogue operator (`principal.kind === 'operator'`). */

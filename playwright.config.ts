@@ -63,6 +63,9 @@ export default defineConfig({
             IMPORT_TEST_UPSTREAM: `http://127.0.0.1:${fixturePort}`,
             // So do OpenStreetMap requests (nearby stores): synthetic shops and places only.
             PLACES_TEST_UPSTREAM: `http://127.0.0.1:${fixturePort}`,
+            // Personal AI keys (docs/algoritmi/chiavi-ai.md): a test value, and a fake provider.
+            AI_KEYS_SECRET: "e2e-ai-keys-secret-0123456789abcdef",
+            AI_TEST_UPSTREAM: `http://127.0.0.1:${fixturePort}`,
             // "Accedi con PocketID" goes to the local fake provider (test values, not secrets;
             // http is accepted because NODE_ENV is not production).
             OIDC_ISSUER: `http://127.0.0.1:${oidcPort}`,

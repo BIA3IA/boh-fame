@@ -1,4 +1,5 @@
 import type {
+  AiKeyStatus,
   AppMeta,
   CookingProgress,
   CookingRecordList,
@@ -68,6 +69,7 @@ export const queryKeys = {
   cookingRecords: ["cooking-records"] as const,
   progress: (versionId: string) => ["cooking-progress", versionId] as const,
   dietary: ["me", "dietary"] as const,
+  aiKey: ["me", "ai-key"] as const,
   /** Every catalogue page of the operator: one decision can change the queue, the pairs and the merges. */
   operatorCatalog: ["operator", "catalog"] as const,
   operatorCatalogQueue: ["operator", "catalog", "queue"] as const,
@@ -285,6 +287,12 @@ export const progressQuery = (versionId: string) =>
     },
     staleTime: Infinity,
   });
+
+/** The account's own AI key, for TikTok: provider, last 4 characters, date and state. Never the key. */
+export const aiKeyQuery = queryOptions({
+  queryKey: queryKeys.aiKey,
+  queryFn: ({ signal }) => api<AiKeyStatus>("/me/ai-key", { signal }),
+});
 
 /** Allergies and foods not eaten: accounts only. A visitor reads an empty profile, never an error. */
 export const dietaryQuery = queryOptions({

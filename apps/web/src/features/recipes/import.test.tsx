@@ -189,7 +189,11 @@ function renderAt(path: string, override?: (url: string, method: string) => Resp
   return calls;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  // The links typed and not sent are kept for the tab.
+  sessionStorage.clear();
+});
 // jsdom does not scroll: starting an import scrolls to its progress.
 Element.prototype.scrollIntoView = () => {};
 
@@ -1004,7 +1008,7 @@ describe("/importazioni/:draftId: the voice of a TikTok video", () => {
     needsCheck: false,
     ...over,
   });
-  const canUpload: RecipeDraft = { ...videoDraft, videoUpload: { allowed: true, reason: null, uploadsLeftToday: 10, ...LIMITS } };
+  const canUpload: RecipeDraft = { ...videoDraft, videoUpload: { allowed: true, needsKey: false, reason: null, uploadsLeftToday: 10, ...LIMITS } };
   const listening: RecipeDraft = { ...canUpload, transcript: transcript({ status: "queued" }), videoUpload: { ...canUpload.videoUpload!, allowed: false, reason: "Stiamo già ascoltando un video." } };
   const ready: RecipeDraft = { ...listening, transcript: transcript({ status: "ready", preview: "Ciao a tutti, oggi pasta al limone. Vi servono 320 g di spaghetti…" }) };
   const applied: RecipeDraft = {
