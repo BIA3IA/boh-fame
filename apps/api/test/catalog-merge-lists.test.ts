@@ -1,4 +1,4 @@
-import type { PantryDetail, PantrySummary, Quantity, Recalculation, ShoppingList } from "@boh/contracts";
+import type { PantryDetail, PantrySummary, Quantity, Recalculation, RoomCreated, RoomView, ShoppingList } from "@boh/contracts";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type Client, createTestContext } from "./harness.ts";
@@ -423,5 +423,57 @@ describe("a preview made before", () => {
     await merge(w.s, w.t);
     await put(w.c, w.cal.id, TUE, "dinner", w.ofT, 2);
     expect(rows(await shop(w.c, w.cal.id, { from: TUE, to: TUE, listId: w.list.id }, 200))).toEqual([bought(id, "300")]);
+  });
+});
+
+describe("the list of a room", () => {
+  /** A wheel of two, where both pick a recipe with that ingredient: whichever wins, the list gets it. */
+  async function room() {
+    const [host, guest] = [await ctx.account(), await ctx.account()];
+    const made = (await host.req("POST", "/rooms", { displayName: "Anna", mode: "wheel", settings: { people: 2 } })).json as RoomCreated;
+    const path = `/rooms/${made.room.id}`;
+    expect((await guest.req("POST", "/rooms/join", { token: made.inviteToken, displayName: "Bruno" })).status).toBe(200);
+    let draws = 0;
+    const cook = async (ingredients: string) => {
+      for (const c of [host, guest]) {
+        const r = await recipe(c, input(`Piatto ${draws}`, 2, ingredients));
+        expect((await c.req("PUT", `${path}/wheel/pick`, { kind: "recipe", recipeId: r.id })).status).toBe(200);
+      }
+      const spun = await host.req("POST", `${path}/wheel/draws`, { expectedDraws: draws++ });
+      expect(spun.status, JSON.stringify(spun.json)).toBe(201);
+      const drawId = (spun.json as RoomView).wheel.draws.find((d) => d.seq === draws)!.id;
+      const added = await host.req("POST", `${path}/list/recipes`, { drawId });
+      expect(added.status, JSON.stringify(added.json)).toBe(201);
+      return list();
+    };
+    const list = async () => (await guest.req("GET", `${path}/list`)).json as ShoppingList;
+    const check = async (id: string) => expect((await guest.req("PUT", `${path}/list/items/${id}/check`, { checked: true })).status).toBe(200);
+    return { host, guest, path, cook, list, check };
+  }
+
+  it("a recipe added after the merge finds the row already bought, and one after the undo too; the copy has the same rows", async () => {
+    const f = await pair();
+    const r = await room();
+    const first = await r.cook(`200 g di ${f.sName}`);
+    expect(first.items).toMatchObject([{ content: { ingredientId: f.s, required: g(200) } }]);
+    const { id } = first.items[0]!;
+    await r.check(id);
+    const undo = await merge(f.s, f.t);
+    expect(rows(await r.cook(`300 g di ${f.tName}`))).toEqual([bought(id, "300")]);
+
+    await undo();
+    const parted = await r.cook(`100 g di ${f.sName}`);
+    expect(rows(parted)).toContainEqual(bought(id, "100"));
+    expect(parted.items.filter((i) => i.id !== id)).toMatchObject([{ checked: false, content: { ingredientId: f.t, required: g(300) } }]);
+    await r.check(parted.items.find((i) => i.id !== id)!.id);
+
+    // Merged again, the two rows bought are one need: the copy keeps them both.
+    await merge(f.s, f.t);
+    const both = await r.cook(`50 g di ${f.tName}`);
+    expect(both.items.map((i) => i.checked)).toEqual([true, true]);
+    const copied = await r.guest.req("POST", `${r.path}/list/copy`);
+    expect(copied.status, JSON.stringify(copied.json)).toBe(201);
+    const state = (l: ShoppingList) => l.items.map((i) => [i.name, i.checked, i.topUp?.value ?? null]).sort();
+    expect(state(await get(r.guest, copied.json.listId))).toEqual(state(both));
   });
 });
