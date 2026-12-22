@@ -7,7 +7,7 @@ import type { z } from "zod";
 import type { Config } from "../config.ts";
 import { AppError, notFound } from "../http/errors.ts";
 import type { Deps } from "../http/env.ts";
-import { applyPlan, computeProposal, existingOf, foodsNow, listContext, recipeItemValues, writeSelections } from "../lists/service.ts";
+import { applyPlan, assertFoodsUnchanged, computeProposal, existingOf, FOODS_CHANGED, foodsNow, listContext, recipeItemValues, writeSelections } from "../lists/service.ts";
 import type { RoomEvaluation } from "../pricing/quote-service.ts";
 import { dec } from "../pricing/visibility.ts";
 import { inviteHash, newInviteToken, validInvite } from "../sharing/invites.ts";
@@ -359,6 +359,8 @@ export async function addToRoomList(
     if (existing?.id !== list.id) throw new AppError(409, "VERSION_CONFLICT", "La lista della stanza è cambiata proprio ora. Riprova.", { retryable: true, currentVersion: list.version });
     if (already) return list.id;
     const items = await tx.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, list.id));
+    // With the version of the room, the one its host sends: with any other the client tries again by itself.
+    await assertFoodsUnchanged(tx, proposal, items, locked.version, FOODS_CHANGED);
     await applyPlan(tx, list.id, planRecalculation(items.map((i) => existingOf(i)), proposal.items, { foods: await foodsNow(tx, items, proposal) }).ops);
     await writeSelections(tx, list.id, proposal);
     await tx

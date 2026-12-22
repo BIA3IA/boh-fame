@@ -274,7 +274,13 @@ export async function assertPantryUnchanged(tx: Tx, proposal: Pick<Proposal, "pa
  * computed: its needs would be of another food than the ones of the next computation, and the list
  * would have the same thing twice, or do something its preview didn't say.
  */
-export async function assertFoodsUnchanged(tx: Tx, proposal: Pick<Proposal, "items" | "requirementIds" | "withPast" | "foodsAt">, items: readonly ItemRow[], currentVersion: number) {
+export async function assertFoodsUnchanged(
+  tx: Tx,
+  proposal: Pick<Proposal, "items" | "requirementIds" | "withPast" | "foodsAt">,
+  items: readonly ItemRow[],
+  currentVersion: number,
+  message = "Un alimento della lista è cambiato nel catalogo dopo l'anteprima. Ricalcola la lista: le tue spunte restano.",
+) {
   const needs = [...items.flatMap(needsOfRow), ...(proposal.requirementIds ?? []), ...[...proposal.items, ...Object.values(proposal.withPast ?? {}).flatMap((n) => n.items)].flatMap((i) => i.requirementIds)];
   const ids = [...new Set([...needs.flatMap(foodsOfRequirement), ...(await foodsOfLines(tx, needs)).values()])];
   if (!proposal.foodsAt || ids.length === 0) return;
@@ -290,8 +296,11 @@ export async function assertFoodsUnchanged(tx: Tx, proposal: Pick<Proposal, "ite
       ),
     )
     .limit(1);
-  if (changed) throw new AppError(409, "VERSION_CONFLICT", "Un alimento della lista è cambiato nel catalogo dopo l'anteprima. Ricalcola la lista: le tue spunte restano.", { retryable: true, currentVersion });
+  if (changed) throw new AppError(409, "VERSION_CONFLICT", message, { retryable: true, currentVersion });
 }
+
+/** For who applies a proposal in one go, with no preview to compute again: they only have to try again. */
+export const FOODS_CHANGED = "Un alimento della lista è appena cambiato nel catalogo. Riprova: i conti si rifanno e le spunte restano.";
 
 /** The quote id if the person owns that quote, else null (quotes are private to who computed them). */
 export async function ownQuoteId(db: Db, principalId: string, quoteId: string | null): Promise<string | null> {

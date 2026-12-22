@@ -54,6 +54,21 @@ async function merge(sourceId: string, targetId: string) {
   };
 }
 
+/**
+ * A write that computes, then waits for the list before writing, while `meanwhile` happens in between.
+ * The list is locked by somebody else until then.
+ */
+async function between<T>(listId: string, write: () => Promise<T>, meanwhile: () => Promise<unknown>): Promise<T> {
+  let writing: Promise<T> | undefined;
+  await ctx.db.transaction(async (tx) => {
+    await tx.execute(sql`select id from shopping_lists where id = ${listId} for update`);
+    writing = write();
+    await expect.poll(async () => (await tx.execute<{ n: number }>(sql`select count(*)::int as n from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))`))[0]!.n, { timeout: 10_000 }).toBe(1);
+    await meanwhile();
+  });
+  return writing!;
+}
+
 const pantryOf = async (c: Client, name = "Casa") => (await c.req("POST", "/pantries", { name })).json as PantrySummary;
 const tick = async (c: Client, list: ShoppingList, name: string) => expect((await c.req("PUT", `/shopping-lists/${list.id}/items/${row(list, name).id}/check`, { checked: true })).status).toBe(200);
 async function store(c: Client, list: ShoppingList, name: string, pantryId: string, quantity: Quantity | null) {
@@ -424,6 +439,27 @@ describe("a preview made before", () => {
     await put(w.c, w.cal.id, TUE, "dinner", w.ofT, 2);
     expect(rows(await shop(w.c, w.cal.id, { from: TUE, to: TUE, listId: w.list.id }, 200))).toEqual([bought(id, "300")]);
   });
+
+  it.each(["merge", "undo"] as const)("«Fai la spesa» on the open list, with a %s between the count and the writing: nothing is written, and trying again counts anew", async (what) => {
+    const w = await week();
+    await tick(w.c, w.list, w.sName);
+    const { id } = row(w.list, w.sName);
+    const undo = what === "undo" ? await merge(w.s, w.t) : null;
+    await put(w.c, w.cal.id, TUE, "dinner", w.ofT, 2);
+    // The same request both times, with its key: a refusal is not what it answers for ever.
+    const before = await get(w.c, w.list.id);
+    const add = () => w.c.req("POST", `/calendars/${w.cal.id}/shopping-list`, { from: TUE, to: TUE, listId: w.list.id, expectedVersion: before.version }, { "idempotency-key": "la-stessa" });
+
+    const refused = await between(w.list.id, add, () => (undo ? undo() : merge(w.s, w.t)));
+    expect([refused.status, refused.json.error]).toMatchObject([409, { code: "VERSION_CONFLICT", retryable: true, currentVersion: before.version }]);
+    expect(await get(w.c, w.list.id)).toMatchObject({ version: before.version, selections: before.selections, items: before.items });
+
+    expect((await add()).status).toBe(200);
+    const after = await get(w.c, w.list.id);
+    if (!undo) return expect(rows(after)).toEqual([bought(id, "300")]);
+    expect(rows(after)).toContainEqual(bought(id));
+    expect(after.items.filter((i) => i.id !== id)).toMatchObject([{ checked: false, content: { ingredientId: w.t, missing: g(300) } }]);
+  });
 });
 
 describe("the list of a room", () => {
@@ -434,7 +470,7 @@ describe("the list of a room", () => {
     const path = `/rooms/${made.room.id}`;
     expect((await guest.req("POST", "/rooms/join", { token: made.inviteToken, displayName: "Bruno" })).status).toBe(200);
     let draws = 0;
-    const cook = async (ingredients: string) => {
+    const draw = async (ingredients: string) => {
       for (const c of [host, guest]) {
         const r = await recipe(c, input(`Piatto ${draws}`, 2, ingredients));
         expect((await c.req("PUT", `${path}/wheel/pick`, { kind: "recipe", recipeId: r.id })).status).toBe(200);
@@ -442,13 +478,16 @@ describe("the list of a room", () => {
       const spun = await host.req("POST", `${path}/wheel/draws`, { expectedDraws: draws++ });
       expect(spun.status, JSON.stringify(spun.json)).toBe(201);
       const drawId = (spun.json as RoomView).wheel.draws.find((d) => d.seq === draws)!.id;
-      const added = await host.req("POST", `${path}/list/recipes`, { drawId });
+      return () => host.req("POST", `${path}/list/recipes`, { drawId });
+    };
+    const cook = async (ingredients: string) => {
+      const added = await (await draw(ingredients))();
       expect(added.status, JSON.stringify(added.json)).toBe(201);
       return list();
     };
     const list = async () => (await guest.req("GET", `${path}/list`)).json as ShoppingList;
     const check = async (id: string) => expect((await guest.req("PUT", `${path}/list/items/${id}/check`, { checked: true })).status).toBe(200);
-    return { host, guest, path, cook, list, check };
+    return { host, guest, path, draw, cook, list, check };
   }
 
   it("a recipe added after the merge finds the row already bought, and one after the undo too; the copy has the same rows", async () => {
@@ -475,5 +514,28 @@ describe("the list of a room", () => {
     expect(copied.status, JSON.stringify(copied.json)).toBe(201);
     const state = (l: ShoppingList) => l.items.map((i) => [i.name, i.checked, i.topUp?.value ?? null]).sort();
     expect(state(await get(r.guest, copied.json.listId))).toEqual(state(both));
+  });
+
+  it.each(["merge", "undo"] as const)("a %s between the count and the writing: nothing is written, and trying again counts anew", async (what) => {
+    const f = await pair();
+    const r = await room();
+    const first = await r.cook(`200 g di ${f.sName}`);
+    const { id } = first.items[0]!;
+    await r.check(id);
+    const undo = what === "undo" ? await merge(f.s, f.t) : null;
+    const add = await r.draw(`300 g di ${f.tName}`);
+    const before = await r.list();
+    const { version } = (await r.host.req("GET", r.path)).json as RoomView;
+
+    const refused = await between(first.id, add, () => (undo ? undo() : merge(f.s, f.t)));
+    // The version of the room: the client would send any other one again by itself, and be refused.
+    expect([refused.status, refused.json.error]).toMatchObject([409, { code: "VERSION_CONFLICT", retryable: true, currentVersion: version }]);
+    expect(await r.list()).toMatchObject({ version: before.version, items: before.items });
+
+    expect((await add()).status).toBe(201);
+    const after = await r.list();
+    if (!undo) return expect(rows(after)).toEqual([bought(id, "300")]);
+    expect(rows(after)).toContainEqual(bought(id));
+    expect(after.items.filter((i) => i.id !== id)).toMatchObject([{ checked: false, content: { ingredientId: f.t, required: g(300) } }]);
   });
 });

@@ -7,7 +7,7 @@ import { houseAccess, pantryVisible } from "../houses/access.ts";
 import { AppError, notFound, versionConflict, zodFieldErrors } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
-import { applyPlan, assertPantryUnchanged, listContext, listPantryCondition, loadList, lockItems, planFor, recipeItemValues, requireList, restockItemValues, writeSelections, type ListRow } from "../lists/service.ts";
+import { applyPlan, assertFoodsUnchanged, assertPantryUnchanged, FOODS_CHANGED, listContext, listPantryCondition, loadList, lockItems, planFor, recipeItemValues, requireList, restockItemValues, writeSelections, type ListRow } from "../lists/service.ts";
 import { assertWeekUnchanged, canTakeMeals, proposeFromCalendar, proposeWeek, storeRecalculation, weekListName, weekPlan, weekPreview, type WeekRequest } from "../lists/week.ts";
 import { restockRows } from "../pantry/outlook.ts";
 import { withIdempotency } from "../security/idempotency.ts";
@@ -97,6 +97,7 @@ export const weekShoppingRoutes = new Hono<AppEnv>()
         await assertPantryUnchanged(tx, proposal, "La dispensa è appena cambiata. Riprova: i conti si rifanno.", list?.version);
         if (list) {
           const items = await lockItems(tx, list.id);
+          await assertFoodsUnchanged(tx, proposal, items, list.version, FOODS_CHANGED);
           await applyPlan(tx, list.id, (await planFor(tx, list.id, items, proposal, { unseen: true })).ops);
           await writeSelections(tx, list.id, proposal);
           await tx
