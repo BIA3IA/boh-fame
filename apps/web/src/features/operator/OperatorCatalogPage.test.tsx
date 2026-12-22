@@ -381,6 +381,9 @@ describe("SettingsPage operator link", () => {
     expect(said).toHaveTextContent("«fregola sarda» unito a «fregola»");
     expect(said).toHaveFocus();
     await user.click(within(said).getByRole("button", { name: "Chiudi" }));
-    expect(await screen.findByText("La coda è vuota")).toBeInTheDocument();
+    // The sections go away, with the title that had taken the focus.
+    const emptied = await screen.findByText("La coda è vuota");
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toContainElement(emptied);
   });
 });

@@ -24,7 +24,7 @@ import {
   type UnrecognizedNameItem,
 } from "@boh/contracts";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { AllergenChips } from "../../components/dietary/Dietary.tsx";
 import { IngredientPicker } from "../../components/ingredients/IngredientPicker.tsx";
@@ -161,11 +161,24 @@ function QueueContent({ data, onFeedback, loadingMore, onMore }: {
     counts.unrecognized + counts.aliasProposals + counts.pendingIngredients + counts.corrections + counts.curatedReviews;
 
   // With something dismissed the sections stay: their «Annulla» lives there. So does the outcome of a merge.
-  if (totalAll === 0 && data.dismissedAliases.total === 0 && !merged) {
+  const empty = totalAll === 0 && data.dismissedAliases.total === 0 && !merged;
+
+  // The title that took the focus from a closed outcome goes away with the sections, now or when the queue is read again.
+  const emptyRef = useRef<HTMLDivElement>(null);
+  const closedHere = useRef(false);
+  useEffect(() => {
+    if (!empty || !closedHere.current) return;
+    closedHere.current = false;
+    if (document.activeElement === document.body) emptyRef.current?.focus();
+  }, [empty]);
+
+  if (empty) {
     return (
-      <Empty title="La coda è vuota" art="list">
-        <p>Nessun nome non riconosciuto, sinonimo proposto, alimento in attesa, correzione o riga curata da rivedere.</p>
-      </Empty>
+      <div ref={emptyRef} tabIndex={-1}>
+        <Empty title="La coda è vuota" art="list">
+          <p>Nessun nome non riconosciuto, sinonimo proposto, alimento in attesa, correzione o riga curata da rivedere.</p>
+        </Empty>
+      </div>
     );
   }
 
@@ -270,6 +283,7 @@ function QueueContent({ data, onFeedback, loadingMore, onMore }: {
           outcome={merged}
           onClose={(near) => {
             (near ?? pendingTitle.current)?.focus();
+            closedHere.current = true;
             setMerged(null);
           }}
           empty="Nessun alimento in attesa di approvazione."
