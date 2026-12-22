@@ -224,26 +224,28 @@ export function MyPanel({ room }: { room: RoomView }) {
       <h2 id="mine-room-title" className={styles.panelTitle}>
         Per te
       </h2>
-      <Disclosure title="Diete e ingredienti da evitare">
-        <MyConstraints room={room} />
-      </Disclosure>
-      <Disclosure title="I tuoi gusti">
-        {access === "account" ? <MyTaste room={room} /> : <SignInHint>Per usare quello che ti è piaciuto nei suggerimenti della stanza serve un account.</SignInHint>}
-      </Disclosure>
-      <Disclosure title="Cosa hai in casa">
-        {access === "account" ? (
-          <SharePantry room={room} />
-        ) : (
-          <SignInHint>Per mettere a disposizione qualcosa dalla tua dispensa serve un account.</SignInHint>
-        )}
-      </Disclosure>
-      <Disclosure title="Le tue ricette">
-        {access === "account" ? (
-          <ShareRecipes room={room} />
-        ) : (
-          <SignInHint>Per far leggere alla stanza una ricetta tua serve un account.</SignInHint>
-        )}
-      </Disclosure>
+      <div>
+        <Disclosure title="Diete e ingredienti da evitare">
+          <MyConstraints room={room} />
+        </Disclosure>
+        <Disclosure title="I tuoi gusti">
+          {access === "account" ? <MyTaste room={room} /> : <SignInHint>Per usare quello che ti è piaciuto nei suggerimenti della stanza serve un account.</SignInHint>}
+        </Disclosure>
+        <Disclosure title="Cosa hai in casa">
+          {access === "account" ? (
+            <SharePantry room={room} />
+          ) : (
+            <SignInHint>Per mettere a disposizione qualcosa dalla tua dispensa serve un account.</SignInHint>
+          )}
+        </Disclosure>
+        <Disclosure title="Le tue ricette">
+          {access === "account" ? (
+            <ShareRecipes room={room} />
+          ) : (
+            <SignInHint>Per far leggere alla stanza una ricetta tua serve un account.</SignInHint>
+          )}
+        </Disclosure>
+      </div>
     </section>
   );
 }

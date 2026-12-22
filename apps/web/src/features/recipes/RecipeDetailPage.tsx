@@ -509,27 +509,29 @@ function Credits({ r }: { r: RecipeDetail }) {
           </a>
         </p>
       ) : null}
-      <Disclosure title="Testo originale degli ingredienti">
-        <ul>
-          {r.ingredients.map((l) => (
-            <li key={l.id}>{l.rawText}</li>
-          ))}
-        </ul>
-      </Disclosure>
-      {r.versions.length > 1 ? (
-        <Disclosure title={`Versioni (${r.versions.length})`}>
+      <div>
+        <Disclosure title="Testo originale degli ingredienti">
           <ul>
-            {r.versions.map((v) => (
-              <li key={v.id}>
-                <Link to={`/ricette/${r.id}/versioni/${v.id}`} aria-current={v.id === r.shownVersion.id ? "page" : undefined}>
-                  Versione {v.revision}
-                </Link>{" "}
-                · {new Date(v.createdAt).toLocaleDateString("it-IT", { dateStyle: "medium" })}
-              </li>
+            {r.ingredients.map((l) => (
+              <li key={l.id}>{l.rawText}</li>
             ))}
           </ul>
         </Disclosure>
-      ) : null}
+        {r.versions.length > 1 ? (
+          <Disclosure title={`Versioni (${r.versions.length})`}>
+            <ul>
+              {r.versions.map((v) => (
+                <li key={v.id}>
+                  <Link to={`/ricette/${r.id}/versioni/${v.id}`} aria-current={v.id === r.shownVersion.id ? "page" : undefined}>
+                    Versione {v.revision}
+                  </Link>{" "}
+                  · {new Date(v.createdAt).toLocaleDateString("it-IT", { dateStyle: "medium" })}
+                </li>
+              ))}
+            </ul>
+          </Disclosure>
+        ) : null}
+      </div>
     </section>
   );
 }
