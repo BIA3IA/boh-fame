@@ -76,6 +76,7 @@ function renderPantry(handlers: Record<string, Parameters<typeof stubApi>[0][str
         ],
       }),
     [`GET /pantries/${PANTRY}`]: () => json(current),
+    [`GET /pantries/${PANTRY}/outlook`]: () => json({ pantryId: PANTRY, staples: [], restock: [], expiring: [] }),
     ...handlers,
   });
   const utils = renderRoutes(routes, `/dispense/${PANTRY}`);
@@ -159,18 +160,20 @@ describe("pantry focus", { timeout: 20_000 }, () => {
     const user = userEvent.setup();
     const add = deferred<Response>();
     const { setPantry } = renderPantry({ [`POST /pantries/${PANTRY}/lots`]: () => add.promise });
-    const salt = await screen.findByRole("button", { name: /sale/ }, LAZY);
+    // With food in the pantry the basics are folded away, under the staples.
+    await user.click(await screen.findByText("Le basi", {}, LAZY));
+    const chip = (name: string, pressed: boolean) => within(screen.getByRole("region", { name: "Segna quelle che hai in casa" })).getByRole("button", { name, pressed });
+    const salt = await waitFor(() => chip("sale", false));
     await user.click(salt);
     expect(salt).toHaveFocus();
     expect(salt).toHaveAttribute("aria-disabled", "true");
     // The other chips stay reachable too.
-    expect(screen.getByRole("button", { name: /olio/ })).not.toBeDisabled();
+    expect(chip("olio", false)).not.toBeDisabled();
 
     const withSalt = pantry({ lots: [...LOTS, lot("dddddddd-dddd-4ddd-8ddd-dddddddddddd", "sale", { ingredient: { id: SALT, name: "sale" }, quantityState: "present_unknown", quantity: null })] });
     setPantry(withSalt);
     await act(async () => add.resolve(json(withSalt, 201)));
-    await waitFor(() => expect(screen.getByRole("button", { name: /sale/, pressed: true })).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: /sale/, pressed: true })).toHaveFocus();
+    await waitFor(() => expect(chip("sale", true)).toHaveFocus());
   });
 
   it("«Togli dalla dispensa» moves focus to the next row, and to the heading after the last one", async () => {
@@ -235,8 +238,8 @@ describe("«Aggiungi con il codice» (codice-a-barre.md §1, reader step)", { ti
     await user.keyboard("{Enter}");
     const said = screen.getAllByRole("status").find((s) => s.textContent?.includes("Codice"));
     expect(said).toHaveTextContent("Codice 9 520000 000011 letto.");
-    expect(said).toHaveTextContent("per ora scegli tu l'ingrediente qui sotto");
-    expect(screen.getByRole("combobox", { name: "Cerca un ingrediente" })).toHaveFocus();
+    expect(said).toHaveTextContent("per ora scegli tu l'ingrediente qui sopra");
+    expect(screen.getByRole("combobox", { name: "Aggiungi un ingrediente" })).toHaveFocus();
     // Nothing went to the server: no lookup exists yet, and the pantry did not change.
     expect(fetchMock.mock.calls.slice(before).filter(([, init]) => (init as RequestInit | undefined)?.method && (init as RequestInit).method !== "GET")).toEqual([]);
   });

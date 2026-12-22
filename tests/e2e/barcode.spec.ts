@@ -104,7 +104,7 @@ test("a code by hand, then from the camera: checked, shown, and the food is your
   });
   await newPantry(page, "Casa E2E codice a barre");
   await page.getByRole("button", { name: "Aggiungi con il codice" }).click();
-  const search = page.getByRole("combobox", { name: "Cerca un ingrediente" });
+  const search = page.getByRole("combobox", { name: "Aggiungi un ingrediente" });
 
   // By hand: the check digit is checked before anything else.
   const field = page.getByLabel("Oppure scrivi il numero");
@@ -120,7 +120,7 @@ test("a code by hand, then from the camera: checked, shown, and the food is your
   await search.fill("burro");
   await page.getByRole("option", { name: /^burro/i }).first().click();
   await page.getByLabel("Quantità").fill("250");
-  await page.getByRole("form", { name: "Aggiungi un ingrediente" }).getByRole("button", { name: /^Aggiungi / }).click();
+  await page.getByRole("form", { name: "Aggiungi un ingrediente" }).getByRole("button", { name: /^Aggiungi (?!con il codice)/ }).click();
   await expect(page.getByRole("region", { name: /In dispensa/ }).getByText("250 g")).toBeVisible();
 
   // From the camera. Only what the reader does counts here: the ingredient form above already

@@ -92,25 +92,29 @@ describe("«Finito» and «Buttato» on a lot (frigo.md §4.3)", () => {
     }));
     await userEvent.click(await screen.findByRole("button", { name: "Finito: burro" }, SLOW));
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Hai segnato finito: burro.");
+    expect(await screen.findByText("Finito: burro. Puoi annullare.")).toBeInTheDocument();
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ type: "finished", adjustments: [{ ingredientId: burro.ingredient.id, lotId: burro.id }] });
     // A browser id never has the colon of the server's own ids.
     expect(sent[0]!.operationId).toMatch(/^[0-9a-f-]{36}$/);
 
-    const finished = screen.getByText("Finiti (1)").closest("details")!;
-    expect(within(finished).getByText("burro")).toBeInTheDocument();
+    const finished = screen.getByText("Finiti 1").closest("details")!;
+    expect(within(finished).getByText("Burro")).toBeInTheDocument();
     expect(within(finished).getByText("Finito oggi")).toBeInTheDocument();
     // Gone: no «Finito» or «Buttato» again, only the correction.
-    expect(within(finished).queryByRole("button", { name: /Finito: burro|Buttato: burro/ })).toBeNull();
-    expect(within(finished).getByRole("button", { name: "Correggi burro" })).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Finiti 1"));
+    expect(within(finished).queryByRole("button", { name: "Finito: burro" })).toBeNull();
+    await userEvent.click(within(finished).getByRole("button", { name: "Correggi burro" }));
+    expect(within(finished).getByRole("form", { name: "Correggi burro" })).toBeInTheDocument();
+    expect(within(finished).queryByRole("button", { name: "Buttato" })).toBeNull();
     expect(screen.getByRole("button", { name: "Finito: spaghetti" })).toBeInTheDocument();
   });
 
   it("«Buttato» opens in the row: no reason chosen for you, a part with its unit, one event", async () => {
     const latte = lot(3, "latte intero", { quantity: { value: "1", unit: "l" } });
     const sent = renderPantry(pantry([latte]), (_b, p) => ({ ...p, lots: [{ ...latte, quantity: { value: "800", unit: "ml" }, version: 1 }] }));
-    await userEvent.click(await screen.findByRole("button", { name: "Buttato: latte intero" }, SLOW));
+    await userEvent.click(await screen.findByRole("button", { name: "Correggi latte intero" }, SLOW));
+    await userEvent.click(screen.getByRole("button", { name: "Buttato" }));
     const panel = screen.getByRole("form", { name: "Butta via latte intero" });
     expect(screen.queryByRole("dialog")).toBeNull();
     for (const r of ["Scaduto", "Andato a male", "Altro"]) expect(within(panel).getByRole("button", { name: r })).toHaveAttribute("aria-pressed", "false");
@@ -125,7 +129,8 @@ describe("«Finito» and «Buttato» on a lot (frigo.md §4.3)", () => {
 
     await userEvent.type(within(panel).getByLabelText("Quanto ne hai buttato"), "0,2");
     await userEvent.click(within(panel).getByRole("button", { name: "Butta via" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Buttato: latte intero (0,2 l).");
+    // Under its row, and aloud.
+    expect(await screen.findAllByText("Buttato: latte intero (0,2 l).")).toHaveLength(2);
     expect(sent).toEqual([{ type: "discarded", operationId: expect.stringMatching(/^[0-9a-f-]{36}$/), adjustments: [{ lotId: latte.id, quantity: { value: "0.2", unit: "l" }, reason: "spoiled" }] }]);
     expect(screen.queryByRole("form", { name: "Butta via latte intero" })).toBeNull();
   });
@@ -133,30 +138,33 @@ describe("«Finito» and «Buttato» on a lot (frigo.md §4.3)", () => {
   it("the whole lot without a reason; an expired lot proposes «Scaduto», which can be taken back", async () => {
     const basilico = lot(4, "basilico", { quantityState: "present_unknown", quantity: null, expiresOn: "2026-12-10", expired: true });
     const sent = renderPantry(pantry([basilico]), (_b, p) => ({ ...p, lots: [{ ...basilico, quantityState: "absent", version: 1 }] }));
-    await userEvent.click(await screen.findByRole("button", { name: "Buttato: basilico" }, SLOW));
+    await userEvent.click(await screen.findByRole("button", { name: "Correggi basilico" }, SLOW));
+    await userEvent.click(screen.getByRole("button", { name: "Buttato" }));
     const panel = screen.getByRole("form", { name: "Butta via basilico" });
     // No quantity to split: «Tutto» or «Una parte» is not asked.
     expect(within(panel).queryByRole("radio", { name: "Una parte" })).toBeNull();
     expect(within(panel).getByRole("button", { name: "Scaduto" })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(within(panel).getByRole("button", { name: "Scaduto" }));
     await userEvent.click(within(panel).getByRole("button", { name: "Butta via" }));
-    await screen.findByRole("status");
+    expect(await screen.findByRole("button", { name: "Annulla «Buttato»: basilico" })).toBeInTheDocument();
     expect(sent[0]).toMatchObject({ type: "discarded", adjustments: [{ lotId: basilico.id, quantity: null, reason: null }] });
   });
 
-  it("a «Finito» the server refuses is said, not swallowed, and the focus lands on what was said", async () => {
+  it("a «Finito» the server refuses is said under its row, and the focus stays there", async () => {
     const burro = lot(1, "burro");
     renderPantry(pantry([burro]), () => null);
     await userEvent.click(await screen.findByRole("button", { name: "Finito: burro" }, SLOW));
-    const status = await screen.findByRole("status");
-    await vi.waitFor(() => expect(status).toHaveTextContent("Non abbiamo segnato finito burro."));
-    expect(status).toHaveFocus();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Non abbiamo segnato finito burro.");
+    expect(alert.closest("li")).toHaveTextContent("Burro");
+    expect(screen.getByRole("button", { name: "Finito: burro" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: /^Annulla/ })).toBeNull();
   });
 
   it("removing a lot is in the correction, not next to «Buttato»", async () => {
     renderPantry(pantry([lot(1, "burro")]), (_b, p) => p);
     await screen.findByRole("button", { name: "Finito: burro" }, SLOW);
-    expect(screen.queryByRole("button", { name: /Rimuovi/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Rimuovi|Togli/ })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Correggi burro" }));
     expect(within(screen.getByRole("form", { name: "Correggi burro" })).getByRole("button", { name: "Togli dalla dispensa" })).toBeInTheDocument();
   });

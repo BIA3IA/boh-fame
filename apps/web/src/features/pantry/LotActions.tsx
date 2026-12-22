@@ -1,9 +1,7 @@
-import type { DiscardReason, InventoryEventCreate, InventoryEventResult, PantryLot, Unit } from "@boh/contracts";
+import type { DiscardReason, InventoryEventCreate, InventoryEventResult, PantryDetail, PantryLot, Unit } from "@boh/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check } from "lucide-react";
 import { useId, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
-import { Icon } from "../../components/ui/Icon.tsx";
 import { Segmented } from "../../components/ui/Segmented.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { api, ApiError } from "../../lib/api.ts";
@@ -54,25 +52,109 @@ function useLotEvent(pantryId: string, scope: string, onDone: (r: InventoryEvent
   });
 }
 
-/** «Finito» on one lot: a single tap, no confirmation; a mistake is corrected from «Finiti». */
-export function FinishedButton({ pantryId, lot, onDone }: { pantryId: string; lot: PantryLot; onDone: (message: string) => void }) {
+/** A lot that has just left the pantry: as it was, and the version it left with, to bring it back. */
+export interface Gone {
+  before: PantryLot;
+  version: number;
+  how: "finished" | "discarded";
+  /** More was thrown away than the pantry had. */
+  short: boolean;
+}
+
+const goneFrom = (r: InventoryEventResult, before: PantryLot, how: Gone["how"]): Gone | null => {
+  const after = r.pantry.lots.find((l) => l.id === before.id);
+  return after?.quantityState === "absent" ? { before, version: after.version, how, short: r.notSubtracted.length > 0 } : null;
+};
+
+/** «Finito» on one lot: a single tap, no confirmation; the row it leaves has «Annulla». */
+export function FinishedButton({ pantryId, lot, onDone, onFail }: { pantryId: string; lot: PantryLot; onDone: (gone: Gone) => void; onFail: (message: string | null) => void }) {
   const finish = useLotEvent(
     pantryId,
     `pantry-finished:${lot.id}:v${lot.version}`,
-    () => onDone(`Hai segnato finito: ${lot.ingredient.name}. Lo trovi tra i Finiti, dove puoi correggerlo.`),
-    (message) => onDone(`Non abbiamo segnato finito ${lot.ingredient.name}. ${message}`),
+    (r) => {
+      const gone = goneFrom(r, lot, "finished");
+      if (gone) onDone(gone);
+    },
+    (message) => onFail(`Non abbiamo segnato finito ${lot.ingredient.name}. ${message}`),
   );
   return (
     <Button
       variant="secondary"
       className={styles.lotButton}
-      disabled={finish.isPending}
+      data-focus="done"
+      // aria-disabled, not disabled: after an error the button still has the focus.
+      aria-disabled={finish.isPending || undefined}
       aria-label={`Finito: ${lot.ingredient.name}`}
-      onClick={() => finish.mutate({ type: "finished", adjustments: [{ ingredientId: lot.ingredient.id, lotId: lot.id }] })}
+      onClick={() => {
+        if (finish.isPending) return;
+        onFail(null);
+        finish.mutate({ type: "finished", adjustments: [{ ingredientId: lot.ingredient.id, lotId: lot.id }] });
+      }}
     >
-      <Icon as={Check} size={18} />
       Finito
     </Button>
+  );
+}
+
+/**
+ * Where a finished food was, until the next one: «Finito: latte» and «Annulla». Taking it back is
+ * a correction like the one from «Finiti» (frigo.md §4.3), to the lot exactly as it was.
+ */
+export function GoneRow({ pantryId, gone, onUndone }: { pantryId: string; gone: Gone; onUndone: () => void }) {
+  const qc = useQueryClient();
+  const { before, version } = gone;
+  const word = gone.how === "finished" ? "Finito" : "Buttato";
+  const undo = useMutation({
+    mutationFn: () =>
+      api<PantryDetail>(`/pantries/${pantryId}/lots/${before.id}`, {
+        method: "PATCH",
+        body: {
+          expectedVersion: version,
+          quantityState: before.quantityState,
+          quantity: before.quantity,
+          storage: before.storage,
+          openedOn: before.openedOn,
+          expiresOn: before.expiresOn,
+          expirySource: before.expirySource,
+          packageQuantity: before.packageQuantity,
+          note: before.note,
+        },
+      }),
+    onSuccess: (data) => {
+      qc.setQueryData(queryKeys.pantry(pantryId), data);
+      void qc.invalidateQueries({ queryKey: queryKeys.quotes });
+      onUndone();
+    },
+    onError: (err) => {
+      if (err instanceof ApiError && (err.code === "VERSION_CONFLICT" || err.status === 404)) void qc.invalidateQueries({ queryKey: queryKeys.pantry(pantryId) });
+    },
+  });
+  return (
+    <li className={styles.lot} data-lot={before.id} data-gone="">
+      <div className={styles.lotMain}>
+        <span className={styles.lotMeta}>
+          {word}: {before.ingredient.name}
+          {gone.short && gone.how === "discarded" ? ". Ce n'era meno di così: ora è finito." : null}
+        </span>
+        <Button
+          variant="secondary"
+          className={styles.lotButton}
+          data-focus="undo"
+          aria-disabled={undo.isPending || undefined}
+          aria-label={`Annulla «${word}»: ${before.ingredient.name}`}
+          onClick={() => {
+            if (!undo.isPending) undo.mutate();
+          }}
+        >
+          Annulla
+        </Button>
+      </div>
+      {undo.isError ? (
+        <p className={f.error} role="alert">
+          {(undo.error as Error).message}
+        </p>
+      ) : null}
+    </li>
   );
 }
 
@@ -81,23 +163,22 @@ export function FinishedButton({ pantryId, lot, onDone }: { pantryId: string; lo
  * optional and nothing is chosen for you, except «Scaduto» on a lot whose date
  * has passed. For a lot with a known quantity, «Tutto» or «Una parte».
  */
-export function DiscardPanel({ pantryId, lot, onClose, onDone }: { pantryId: string; lot: PantryLot; onClose: () => void; onDone: (message: string) => void }) {
+export function DiscardPanel({ pantryId, lot, onClose, onGone, onDone }: { pantryId: string; lot: PantryLot; onClose: () => void; onGone: (gone: Gone) => void; onDone: (message: string) => void }) {
   const [reason, setReason] = useState<DiscardReason | null>(lot.expired ? "expired" : null);
   const [part, setPart] = useState(false);
   const [amount, setAmount] = useState("");
   const [unit, setUnit] = useState<Unit>(lot.quantity?.unit ?? "g");
   const [tried, setTried] = useState(false);
-  const ids = { reason: useId(), how: useId(), amount: useId(), amountError: useId() };
+  const ids = { how: useId(), amount: useId(), amountError: useId() };
   const value = parseAmount(amount);
   const [failed, setFailed] = useState<string | null>(null);
   const discard = useLotEvent(
     pantryId,
     `pantry-discarded:${lot.id}:v${lot.version}`,
     (r) => {
-      const thrown = part && value ? ` (${qtyLabel({ value, unit })})` : "";
-      const missing = r.notSubtracted.length ? " Ce n'era meno di così: ora è finito." : "";
-      onDone(`Buttato: ${lot.ingredient.name}${thrown}.${missing}`);
-      onClose();
+      const gone = goneFrom(r, lot, "discarded");
+      if (gone) onGone(gone);
+      else onDone(`Buttato: ${lot.ingredient.name}${part && value ? ` (${qtyLabel({ value, unit })})` : ""}.`);
     },
     setFailed,
   );
@@ -115,21 +196,26 @@ export function DiscardPanel({ pantryId, lot, onClose, onDone }: { pantryId: str
         discard.mutate({ type: "discarded", adjustments: [{ lotId: lot.id, quantity: part && value ? { value, unit } : null, reason }] });
       }}
     >
-      <fieldset className={styles.choiceGroup}>
-        <legend id={ids.reason} className={f.label}>
+      <div className={styles.choiceGroup}>
+        {/* The group below has the same name. */}
+        <span className={f.label} aria-hidden="true">
           Perché? <span className={styles.optional}>(facoltativo)</span>
-        </legend>
-        <div className={styles.choices}>
-          {(Object.keys(REASON_LABEL) as DiscardReason[]).map((r) => (
-            <button key={r} type="button" className={styles.choice} aria-pressed={reason === r} disabled={discard.isPending} onClick={() => setReason((cur) => (cur === r ? null : r))}>
-              {REASON_LABEL[r]}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+        </span>
+        <Segmented
+          fill="words"
+          label="Perché? (facoltativo)"
+          value={reason}
+          onChange={setReason}
+          onClear={() => setReason(null)}
+          pending={discard.isPending}
+          options={(Object.keys(REASON_LABEL) as DiscardReason[]).map((r) => ({ value: r, label: REASON_LABEL[r] }))}
+        />
+      </div>
       {lot.quantity ? (
-        <fieldset className={styles.choiceGroup}>
-          <legend className={f.label}>Quanto?</legend>
+        <div className={styles.choiceGroup}>
+          <span className={f.label} aria-hidden="true">
+            Quanto?
+          </span>
           <div className={styles.short}>
             <Segmented
               fill
@@ -143,7 +229,7 @@ export function DiscardPanel({ pantryId, lot, onClose, onDone }: { pantryId: str
               ]}
             />
           </div>
-        </fieldset>
+        </div>
       ) : null}
       {part ? (
         <div className={`${styles.qtyRow} ${styles.short}`}>

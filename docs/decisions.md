@@ -5282,3 +5282,30 @@ Terzo giro, lo stesso giorno, unendo `main` con le tendine comuni (#131); sempre
 - **Cambiare settimana, giorno o vista chiude il pannello**, anche con «indietro» del browser.
 - **Lo scorrimento dietro al pannello si ferma con una regola di `base.css`** (`data-scroll-lock` su `html`),
   non con `usePreventScroll` di React Aria: su iOS quello aggiunge uno `<style>` che la CSP rifiuta.
+
+## Interfaccia: la dispensa (22/12/2026)
+
+Deciso su delega della proprietaria, 22/12/2026, si può cambiare. La regola è in `docs/design.md`, «La
+dispensa». Sostituisce, dell'interfaccia del 18/12/2026 («La dispensa: prima cosa hai, poi la lista»), il
+riquadro «Cosa hai in casa?» con le basi a destra; poi la fila di azioni della #131 e, delle voci sul frigo,
+il posto di «Da ricomprare» e «In scadenza». Nessun cambio a API o database.
+
+- **Prima**: sopra la lista c'erano un riquadro grande per aggiungere, le basi, «In scadenza» e «Da
+  ricomprare»; ogni cosa aveva quattro o cinque pulsanti, e chi scadeva compariva due volte.
+- **Ora**: un campo solo, «Da usare presto», «Tutto il resto», e le altre cose in tendine chiuse in fondo.
+- **Una cosa sta in una lista sola.** «Da usare presto» usa la regola delle date che c'era già (scaduto o
+  entro tre giorni, `classifyExpiry`): non è un elenco in più.
+- **«Finito» si annulla, non si conferma.** «Annulla» rimette tutto com'era (quantità, posto, date,
+  confezione, nota) con la correzione di frigo.md §4.3: nella storia restano sia «Finito» sia la correzione.
+  Vale per l'ultima cosa segnata, finché si resta nella pagina e nessun altro la cambia; dopo si corregge da
+  «Finiti».
+- **Anche «Buttato» tutto si annulla**, allo stesso modo: è lo stesso errore, con lo stesso rimedio. Buttarne
+  una parte no: la riga resta lì e si corregge.
+- **Aprendo una cosa scaduta si parte da «Ancora buono»**, che le altre non hanno (frigo.md §6.3).
+- **«Scadeva ieri», non «scaduta ieri»**: del genere degli ingredienti non sappiamo niente.
+- **Una data che manca si dice nel pannello, non in ogni riga** («Non segnata: non sappiamo quando scade»):
+  ripetuta quaranta volte non direbbe più niente. La quantità che manca invece sta nella riga.
+- **Una riga aperta resta dov'è** anche se un aggiornamento la sposterebbe nell'altra lista: chi sta scrivendo
+  non perde le parole. Chiusa, va al suo posto e il fuoco la segue.
+- **«Togli» delle basi sta con la soglia**, dietro la matita, e si chiama «Non tenere sempre».
+- **«Niente di urgente da controllare»** (importazione) ha un bordo neutro: l'ambra resta a «Da controllare».

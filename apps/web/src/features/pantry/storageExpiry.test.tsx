@@ -56,11 +56,12 @@ const makePantry = (lots: PantryLot[]): PantryDetail => ({
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-describe("Frigo passo 4: luogo, «L'ho aperto», «Ancora buono» e «In scadenza»", () => {
+describe("Frigo passo 4: luogo, «L'ho aperto», «Ancora buono» e «Da usare presto»", () => {
   it("shows proposed storage and expiry date with «Va bene» on add; leaves expiresOn null if not confirmed", async () => {
     const user = userEvent.setup();
     let current = makePantry([]);
@@ -104,7 +105,7 @@ describe("Frigo passo 4: luogo, «L'ho aperto», «Ancora buono» e «In scadenz
     const form = await screen.findByRole("form", { name: "Aggiungi un ingrediente" });
 
     // Pick latte intero -> Frigo pre-selected, proposed date shown with «Va bene»
-    await user.type(within(form).getByRole("combobox", { name: "Cerca un ingrediente" }), "latte");
+    await user.type(within(form).getByRole("combobox", { name: "Aggiungi un ingrediente" }), "latte");
     await user.click(await screen.findByRole("option", { name: /latte intero/i }));
 
     expect(await within(form).findByRole("button", { name: "Va bene" })).toBeVisible();
@@ -120,7 +121,7 @@ describe("Frigo passo 4: luogo, «L'ho aperto», «Ancora buono» e «In scadenz
     await waitFor(() => expect(outlookReads).toBeGreaterThan(1));
 
     // Pick again and tap «Va bene» -> submits with expirySource: "suggested"
-    await user.type(within(form).getByRole("combobox", { name: "Cerca un ingrediente" }), "latte");
+    await user.type(within(form).getByRole("combobox", { name: "Aggiungi un ingrediente" }), "latte");
     await user.click(await screen.findByRole("option", { name: /latte intero/i }));
     await user.click(await within(form).findByRole("button", { name: "Va bene" }));
     await user.type(within(form).getByLabelText("Quantità"), "1");
@@ -130,7 +131,9 @@ describe("Frigo passo 4: luogo, «L'ho aperto», «Ancora buono» e «In scadenz
     expect(postedLots[1]).toMatchObject({ storage: "fridge", expiresOn: "2026-12-26", expirySource: "suggested" });
   });
 
-  it("supports «L'ho aperto» with proposed open date and «In scadenza» + «Ancora buono» on expired lots", async () => {
+  it("supports «L'ho aperto» with proposed open date and «Da usare presto» + «Ancora buono» on expired lots", async () => {
+    // «Ieri» needs a clock; real timers still drive the page.
+    vi.setSystemTime(new Date(NOW));
     const user = userEvent.setup();
     const milkLot = makeLot("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", MILK, "latte intero", {
       storage: "fridge",
@@ -193,16 +196,19 @@ describe("Frigo passo 4: luogo, «L'ho aperto», «Ancora buono» e «In scadenz
 
     renderRoutes(routes, `/dispense/${PANTRY}`);
 
-    // «In scadenza» section is visible with the expired chicken
-    const expiringSection = await screen.findByRole("region", { name: /In scadenza/ });
+    // «Da usare presto» comes first, with the expired chicken
+    const expiringSection = await screen.findByRole("region", { name: "Da usare presto 1" });
     expect(within(expiringSection).getByText("Petto di pollo")).toBeVisible();
-    expect(within(expiringSection).getByText("Scaduto ieri")).toBeVisible();
+    expect(within(expiringSection).getByText("Scadeva ieri")).toBeVisible();
 
-    // Expired lot row shows «Ancora buono» action
-    expect(screen.getByRole("button", { name: "Ancora buono: petto di pollo" })).toBeVisible();
+    // An expired lot opens on «Ancora buono», which a good one doesn't have
+    await user.click(screen.getByRole("button", { name: "Correggi petto di pollo" }));
+    expect(screen.getByRole("form", { name: "Ancora buono: petto di pollo" })).toBeVisible();
 
     // Open latte intero -> accepts proposed open date -> submits
-    await user.click(screen.getByRole("button", { name: "L'ho aperto: latte intero" }));
+    await user.click(screen.getByRole("button", { name: "Correggi latte intero" }));
+    expect(screen.queryByRole("button", { name: "Ancora buono" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "L'ho aperto" }));
     const openForm = await screen.findByRole("form", { name: "Segna aperto latte intero" });
     await user.click(await within(openForm).findByRole("button", { name: "Va bene" }));
     expect(within(openForm).getByRole("button", { name: "Togli la data" })).toBeVisible();
@@ -214,7 +220,7 @@ describe("Frigo passo 4: luogo, «L'ho aperto», «Ancora buono» e «In scadenz
 
     await waitFor(() => expect(openCalls).toHaveLength(1));
     expect(openCalls[0]).toMatchObject({ expectedVersion: 0, storage: "fridge", expiresOn: "2026-12-24", expirySource: "suggested" });
-    expect(await screen.findByText(/Hai segnato aperto: latte intero/)).toBeVisible();
+    expect(await screen.findAllByText(/Hai segnato aperto: latte intero/)).toHaveLength(2);
   });
 
   it("«Correggi»: changing place again drops the date accepted for the other place", async () => {

@@ -1,10 +1,10 @@
-import type { ExpirySuggestionsResponse, ExpiringLot, LotExpirySource, LotStorage, PantryDetail, PantryLot, PantryOutlook } from "@boh/contracts";
-import { classifyExpiry, zonedDate } from "@boh/domain";
+import type { ExpirySuggestionsResponse, LotExpirySource, LotStorage, PantryDetail, PantryLot } from "@boh/contracts";
+import { zonedDate } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
-import { Badge } from "../../components/ui/Page.tsx";
+import { Segmented } from "../../components/ui/Segmented.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
@@ -35,44 +35,38 @@ export function expiryDaysLabel(daysLeft: number, expiresOn: string): string {
   if (daysLeft === 0) return "Scade oggi";
   if (daysLeft === 1) return "Scade domani";
   if (daysLeft > 1) return `Scade fra ${daysLeft} giorni`;
-  if (daysLeft === -1) return "Scaduto ieri";
-  return `Scaduto il ${formatIsoDate(expiresOn)}`;
+  if (daysLeft === -1) return "Scadeva ieri";
+  return `Scadeva il ${formatIsoDate(expiresOn)}`;
 }
 
-/**
- * Storage selector (frigo.md §6.1): Frigo · Freezer · Dispensa, one tap to pick or clear.
- */
+/** Where it is kept (frigo.md §6.1): Frigo, Freezer or Dispensa, one tap to pick or take back. */
 export function StorageToggle({
   value,
   onChange,
-  disabled = false,
+  pending = false,
   legend = "Dove lo tieni?",
 }: {
   value: LotStorage | null;
   onChange: (next: LotStorage | null) => void;
-  disabled?: boolean;
+  pending?: boolean;
   legend?: string;
 }) {
   return (
-    <fieldset className={styles.choiceGroup}>
-      <legend className={f.label}>
+    <div className={`${styles.choiceGroup} ${styles.short}`}>
+      {/* The group below has the same name. */}
+      <span className={f.label} aria-hidden="true">
         {legend} <span className={styles.optional}>(facoltativo)</span>
-      </legend>
-      <div className={styles.choices}>
-        {STORAGE_ORDER.map((place) => (
-          <button
-            key={place}
-            type="button"
-            className={styles.choice}
-            aria-pressed={value === place}
-            disabled={disabled}
-            onClick={() => onChange(value === place ? null : place)}
-          >
-            {STORAGE_LABEL[place]}
-          </button>
-        ))}
-      </div>
-    </fieldset>
+      </span>
+      <Segmented
+        fill="words"
+        label={`${legend} (facoltativo)`}
+        value={value}
+        onChange={onChange}
+        onClear={() => onChange(null)}
+        pending={pending}
+        options={STORAGE_ORDER.map((place) => ({ value: place, label: STORAGE_LABEL[place] }))}
+      />
+    </div>
   );
 }
 
@@ -161,7 +155,6 @@ export function OpenLotPanel({
           ? `Hai aperto una confezione di ${lot.ingredient.name}; il resto rimane chiuso.`
           : `Hai segnato aperto: ${lot.ingredient.name}.`,
       );
-      onClose();
     },
     onError: (err) => {
       if (err instanceof ApiError && err.code === "VERSION_CONFLICT") {
@@ -190,7 +183,7 @@ export function OpenLotPanel({
           setExpiresOn("");
           setExpirySource(null);
         }
-      }} disabled={openLot.isPending} legend="Dove lo metti da aperto?" />
+      }} pending={openLot.isPending} legend="Dove lo metti da aperto?" />
       <div className={styles.expiryFieldWrap}>
         <DateField
           label={
@@ -263,7 +256,6 @@ export function StillGoodPanel({
       void qc.invalidateQueries({ queryKey: queryKeys.pantryOutlook(pantryId) });
       void qc.invalidateQueries({ queryKey: queryKeys.quotes });
       onDone(`${cap(lot.ingredient.name)} confermato ancora buono fino al ${formatIsoDate(expiresOn)}.`);
-      onClose();
     },
     onError: (err) => {
       if (err instanceof ApiError && err.code === "VERSION_CONFLICT") {
@@ -304,43 +296,4 @@ export function StillGoodPanel({
       ) : null}
     </form>
   );
-}
-
-/**
- * «In scadenza» section from `GET /pantries/:id/outlook` (frigo.md §6.3, A.6):
- * expiring within 3 days and expired lots, in calm list rows with thin rules.
- */
-export function ExpiringSection({ outlook }: { outlook: PantryOutlook }) {
-  if (outlook.expiring.length === 0) return null;
-  return (
-    <section aria-labelledby="expiring-title" className={styles.restock}>
-      <h2 id="expiring-title" className={styles.cardTitle}>
-        In scadenza <span className={styles.count}>{outlook.expiring.length}</span>
-      </h2>
-      <p className={f.hint}>Solo le date che hai confermato: fino a fra tre giorni, o già passate da ricontrollare.</p>
-      <ul className={styles.rows}>
-        {outlook.expiring.map((item: ExpiringLot) => (
-          <li key={item.lotId} className={styles.row}>
-            <span className={styles.rowName}>{cap(item.ingredient.name)}</span>
-            <Badge tone={item.status === "expired" ? "danger" : "warning"}>{expiryDaysLabel(item.daysLeft, item.expiresOn)}</Badge>
-            {item.quantity ? <span className={styles.rowMeta}>{qtyLabel(item.quantity)}</span> : null}
-            {item.storage ? <span className={styles.rowMeta}>{STORAGE_LABEL[item.storage]}</span> : null}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/** Status badge or calm date text for a lot row in «In dispensa». */
-export function LotExpiryMeta({ lot, today = zonedDate(new Date()) }: { lot: PantryLot; today?: string }) {
-  if (!lot.expiresOn) return null;
-  const { status, daysLeft } = classifyExpiry(lot.expiresOn, today);
-  if (status === "expired" && daysLeft !== null) {
-    return <Badge tone="danger">{expiryDaysLabel(daysLeft, lot.expiresOn)}: è ancora buono?</Badge>;
-  }
-  if (status === "expiring" && daysLeft !== null) {
-    return <Badge tone="warning">{expiryDaysLabel(daysLeft, lot.expiresOn)}</Badge>;
-  }
-  return <span className={styles.lotMeta}>scade il {formatIsoDate(lot.expiresOn)}</span>;
 }
