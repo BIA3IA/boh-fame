@@ -22,6 +22,7 @@ import { euro } from "../pricing/format.ts";
 import f from "../forms.module.css";
 import ls from "../lists/lists.module.css";
 import { roomKeys, roomListQuery, roomQuery, roomTitle } from "./data.ts";
+import { useAnnouncer } from "./hooks.ts";
 import styles from "./rooms.module.css";
 
 /**
@@ -156,7 +157,17 @@ export function RoomListPage() {
   const copyKey = useRef(newIdempotencyKey());
   const isHost = room.data?.me.role === "host";
   const access = useAccess();
-  const open = room.data ? room.data.state !== "closed" && room.data.state !== "expired" : false;
+  // Said only of a room that was read: while it is not known, it is neither open nor closed.
+  const finished = room.data ? room.data.state === "closed" || room.data.state === "expired" : false;
+  const open = room.data ? !finished : false;
+  const [announcement, say] = useAnnouncer();
+  // A room that closes or runs out while someone is looking: the page changes under them, so it is said.
+  const state = useRef(room.data?.state);
+  useEffect(() => {
+    const was = state.current;
+    state.current = room.data?.state;
+    if (was && room.data && was !== room.data.state && finished) say(`${room.data.state === "expired" ? "La stanza è scaduta" : "La stanza è stata chiusa"}: la lista non si può più cambiare, solo leggere e copiare.`);
+  }, [room.data, finished, say]);
 
   const patchItem = useMutation({
     mutationFn: ({ item, patch }: { item: ShoppingItem; patch: Omit<ItemPatch, "expectedVersion"> }) =>
@@ -179,6 +190,19 @@ export function RoomListPage() {
   });
 
   if (list.isPending || room.isPending) return <Loading />;
+  // Without the room we don't know whether it is open: say so, never treat it as closed.
+  if (room.isError && !room.data) {
+    if (room.error instanceof ApiError && (room.error.status === 404 || room.error.status === 401)) return <NotFoundPage />;
+    return (
+      <ErrorState
+        error={room.error}
+        onRetry={() => {
+          void room.refetch();
+          if (list.isError) void list.refetch();
+        }}
+      />
+    );
+  }
   if (list.isError && !list.data) {
     if (list.error instanceof ApiError && (list.error.status === 404 || list.error.status === 401)) {
       if (room.data)
@@ -259,6 +283,9 @@ export function RoomListPage() {
           <Badge>Condivisa con la stanza</Badge>
         </div>
       </PageHeader>
+      <p className="visually-hidden" role="status" aria-live="polite">
+        {announcement}
+      </p>
       <ConnectionBanner pending={Object.keys(pending).length} />
       {list.isError ? (
         <p className={styles.syncWarning} role="status">
@@ -302,7 +329,7 @@ export function RoomListPage() {
           {copied}
         </p>
       ) : null}
-      {!open ? (
+      {finished ? (
         <p className={styles.listHint}>{room.data?.state === "expired" ? "La stanza è scaduta" : "La stanza è chiusa"}: la lista si può solo leggere e copiare.</p>
       ) : !isHost ? (
         <p className={styles.listHint}>Puoi spuntare, aggiungere righe e scrivere note. Reparti e righe da togliere li gestisce chi ha creato la stanza.</p>

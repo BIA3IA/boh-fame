@@ -50,6 +50,7 @@ export function ItemRow({
   // Saving and its error belong to this row: on a phone the top of the page is far away.
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const unsaved = note !== (item.note ?? "") || department !== item.department || paid !== (item.paidCents !== null ? (item.paidCents / 100).toFixed(2).replace(".", ",") : "");
   const paidInvalid = paid.trim() !== "" && parseEuroToCents(paid) === null;
   const product = productText(item);
   const need = needText(item);
@@ -152,7 +153,13 @@ export function ItemRow({
           {saveError && !editing ? <span role="alert" className={styles.warn}>{saveError}</span> : null}
         </div>
       ) : null}
-      {editing ? (
+      {editing && locked ? (
+        // The list was closed while this was open, or it is read-only: say why there is nothing to save.
+        <p id={`${id}-edit`} className={f.hint} role="note">
+          La stanza non è più aperta: la lista non si può più cambiare.
+          {unsaved ? " Quello che avevi scritto qui non è stato salvato." : ""}
+        </p>
+      ) : editing ? (
         <form
           id={`${id}-edit`}
           className={styles.itemEdit}
