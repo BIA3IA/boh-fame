@@ -43,6 +43,11 @@ const IngredientSeed = z.array(
       /** Family (§3.2): the key of the parent, in this file. A tree, never a cycle. */
       parent: z.string().regex(/^[a-z0-9-]+$/).optional(),
       /**
+       * The key of what one really buys for it (§5.4): eggs, for yolks and whites. It is not its
+       * family, and converts nothing: it only says which of them a purchase is most likely to be.
+       */
+      boughtAs: z.string().regex(/^[a-z0-9-]+$/).optional(),
+      /**
        * Only `false`: a line on the parent does not accept this child even without extra allergens
        * (rice flour is a flour, not a «farina» for a cake). The seed decides the rest (§3.2).
        */
@@ -86,6 +91,7 @@ function checkFamilies(items: readonly IngredientSeedItem[]): void {
   const byKey = new Map(items.map((i) => [i.key, i]));
   if (byKey.size !== items.length) throw new Error("Chiavi ripetute nel file degli alimenti");
   for (const item of items) {
+    if (item.boughtAs !== undefined && (item.boughtAs === item.key || !byKey.has(item.boughtAs))) throw new Error(`${item.key} si compra come ${item.boughtAs}, che non è un altro alimento del file`);
     const seen = new Set([item.key]);
     for (let p = item.parent; p !== undefined; p = byKey.get(p)!.parent) {
       if (!byKey.has(p)) throw new Error(`Il genitore ${p} di ${item.key} non è nel file`);
@@ -183,8 +189,9 @@ async function writeIngredients(db: Tx, items: readonly IngredientSeedItem[]): P
   const written = new Set<string>();
   for (const item of items) {
     const fileAllergens = { allergens: item.allergens ?? null, mayContain: item.mayContain };
-    // Beside what else is there («Non sono doppioni»). See `fileAllergensOf`.
-    const attributes = sql`${s.ingredients.attributes} || ${JSON.stringify({ fileAllergens })}::jsonb`;
+    // Beside what else is there («Non sono doppioni»). See `fileAllergensOf` and `loadBoughtAs`.
+    const ofFile = { fileAllergens, boughtAs: item.boughtAs ?? null };
+    const attributes = sql`${s.ingredients.attributes} || ${JSON.stringify(ofFile)}::jsonb`;
     const [row] = await db
       .insert(s.ingredients)
       .values({
@@ -198,7 +205,7 @@ async function writeIngredients(db: Tx, items: readonly IngredientSeedItem[]): P
         pluralName: item.plural ?? null,
         varieties: item.varieties ?? null,
         shelfLife: item.shelfLife ?? null,
-        attributes: { fileAllergens },
+        attributes: ofFile,
       })
       .onConflictDoUpdate({
         target: s.ingredients.key,

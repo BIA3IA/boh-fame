@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RecipeDetail } from "@boh/contracts";
-import { acceptedByParent, SEED_DATA_DIR, seedIngredients } from "@boh/db";
+import { acceptedByParent, loadBoughtAs, SEED_DATA_DIR, seedIngredients } from "@boh/db";
 import { parseIngredientsText, parseStepsText } from "@boh/domain";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -180,6 +180,31 @@ describe("the seed of step 7", () => {
     expect((await aliasesOf("olio-evo")).map((a) => a.alias)).toEqual(expect.arrayContaining(["olio extravergine", "olio del frantoio", "olio della nonna"]));
     expect(await family("farina-integrale")).toEqual({ parent: "farina", accepted: false });
     expect(await family("latte-scremato")).toEqual({ parent: "latte", accepted: true });
+  });
+
+  it("writes what an ingredient is bought as, takes it away with the file, and refuses one that isn't there", async () => {
+    const boughtAs = async (key: string) => (await loadBoughtAs(ctx.db, [await idOf(key)])).get(await idOf(key)) ?? null;
+    const egg = await idOf("uovo");
+    expect([await boughtAs("tuorlo"), await boughtAs("albume"), await boughtAs("uovo")]).toEqual([egg, egg, null]);
+    const file = JSON.parse(readFileSync(join(SEED_DATA_DIR, "ingredients.json"), "utf8")) as Array<{ key: string; boughtAs?: string }>;
+    const dir = mkdtempSync(join(tmpdir(), "bohfame-seed-"));
+    try {
+      const path = join(dir, "ingredients.json");
+      const yolk = file.find((i) => i.key === "tuorlo")!;
+      delete yolk.boughtAs;
+      writeFileSync(path, JSON.stringify(file));
+      await seedIngredients(ctx.db, path);
+      expect([await boughtAs("tuorlo"), await boughtAs("albume")]).toEqual([null, egg]);
+      for (const wrong of ["zz-assente", "tuorlo"]) {
+        yolk.boughtAs = wrong;
+        writeFileSync(path, JSON.stringify(file));
+        await expect(seedIngredients(ctx.db, path), wrong).rejects.toThrow(/tuorlo/);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    await seedIngredients(ctx.db);
+    expect(await boughtAs("tuorlo")).toBe(egg);
   });
 
   it("refuses a parent outside the file and a circular family", async () => {
