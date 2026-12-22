@@ -52,6 +52,15 @@ function countsText(counts: MergeCounts): string | null {
   return parts.length ? list.format(parts) : null;
 }
 
+const FEMININE: ReadonlySet<MergeCountKind> = new Set(["conversions", "lots", "staples", "roomItems"]);
+/** The words that agree with `countsText`: one thing or many, feminine when they all are. */
+function agree<T>(counts: MergeCounts, words: { one: [m: T, f: T]; many: [m: T, f: T] }): T {
+  const kinds = (Object.keys(COUNT_LABELS) as MergeCountKind[]).filter((k) => counts[k] > 0);
+  const one = kinds.reduce((n, k) => n + counts[k], 0) === 1;
+  return words[one ? "one" : "many"][kinds.every((k) => FEMININE.has(k)) ? 1 : 0];
+}
+const isOne = (counts: MergeCounts) => agree(counts, { one: [true, true], many: [false, false] });
+
 const allergensText = (certain: readonly Allergen[], maybe: readonly Allergen[]): string | null => {
   const names = (a: readonly Allergen[]) => list.format(a.map((x) => ALLERGEN_LABELS[x].toLowerCase()));
   return [certain.length ? names(certain) : null, maybe.length ? `può contenere ${names(maybe)}` : null].filter(Boolean).join("; ") || null;
@@ -103,11 +112,12 @@ function MergeFacts({ outcome }: { outcome: MergeOutcome }) {
         Resta {target}: chi cerca {source} trova quello, e chi non lo mangia eviterà quello. Le ricette e i preventivi già salvati non si riscrivono.
       </p>
       <dl className={styles.facts}>
-        <Fact label={`Passano a ${target}`}>{countsText(outcome.moved) ?? "Niente: nessuno lo usa ancora."}</Fact>
-        <Fact label="Restano da parte">
+        <Fact label={`${isOne(outcome.moved) ? "Passa" : "Passano"} a ${target}`}>{countsText(outcome.moved) ?? "Niente: nessuno lo usa ancora."}</Fact>
+        <Fact label={isOne(outcome.left) ? "Resta da parte" : "Restano da parte"}>
           {countsText(outcome.left) ? (
             <>
-              {countsText(outcome.left)}: {target} li ha già, e valgono i suoi.
+              {countsText(outcome.left)}: {target}{" "}
+              {agree(outcome.left, { one: ["ce l'ha già, e vale il suo", "ce l'ha già, e vale la sua"], many: ["li ha già, e valgono i suoi", "le ha già, e valgono le sue"] })}.
               {outcome.conversionConflicts.map((c) => (
                 <span key={conflictText(c)} className={styles.factLine}>
                   {conflictText(c)}
@@ -354,13 +364,18 @@ function UnmergeFacts({ outcome }: { outcome: UnmergeOutcome }) {
         {source} e «{outcome.target.name}» tornano due alimenti separati. Il testo delle ricette non cambia.
       </p>
       <dl className={styles.facts}>
-        <Fact label={`Tornano a ${source}`}>{countsText(outcome.restored) ?? "Niente da spostare: torna solo l'alimento."}</Fact>
+        <Fact label={`${isOne(outcome.restored) ? "Torna" : "Tornano"} a ${source}`}>{countsText(outcome.restored) ?? "Niente da spostare: torna solo l'alimento."}</Fact>
         <Fact label="Righe di ricetta scritte durante l'unione">{linesText(outcome)}</Fact>
         <Fact label="Cambiate nel frattempo">
           {outcome.edited > 0 ? `${outcome.edited} ${outcome.edited === 1 ? "riga torna" : "righe tornano"} con le modifiche fatte dopo l'unione.` : null}
         </Fact>
-        <Fact label="Non tornano">
-          {countsText(outcome.left) ? `${countsText(outcome.left)}: nel frattempo eliminati, spostati o mescolati con cose nuove. Restano come sono ora.` : null}
+        <Fact label={isOne(outcome.left) ? "Non torna" : "Non tornano"}>
+          {countsText(outcome.left)
+            ? `${countsText(outcome.left)}: nel frattempo ${agree(outcome.left, {
+                one: ["eliminato, spostato o mescolato con cose nuove. Resta com'è", "eliminata, spostata o mescolata con cose nuove. Resta com'è"],
+                many: ["eliminati, spostati o mescolati con cose nuove. Restano come sono", "eliminate, spostate o mescolate con cose nuove. Restano come sono"],
+              })} ora.`
+            : null}
         </Fact>
         <Fact label={`Allergeni che «${outcome.target.name}» perde`}>{allergensText(outcome.removedAllergens, outcome.removedMayContain)}</Fact>
       </dl>
@@ -377,7 +392,7 @@ function UnmergePanel({ item, onDone, onClose }: { item: MergeItem; onDone: OnDo
       api<OperatorUnmergeResponse>(`/operator/catalog/merges/${item.id}/undo`, { method: "POST", body: { fingerprint } satisfies OperatorUnmergeRequest }),
     onSuccess: ({ outcome }) => {
       const left = countsText(outcome.left);
-      onDone(`«${item.source.name}» e «${item.target.name}» sono di nuovo due alimenti.${left ? ` Non sono tornati: ${left}.` : ""}`);
+      onDone(`«${item.source.name}» e «${item.target.name}» sono di nuovo due alimenti.${left ? ` ${agree(outcome.left, { one: ["Non è tornato", "Non è tornata"], many: ["Non sono tornati", "Non sono tornate"] })}: ${left}.` : ""}`);
       refresh();
     },
   });
@@ -475,8 +490,9 @@ export function DuplicatesSection() {
   /** The outcome goes where the action was, not at the top of a long page. */
   const doneAt = (place: Place, index = 0) => (text: string) => setOutcome((o) => ({ id: (o?.id ?? 0) + 1, place, index, text }));
   const outcomeAt = (place: Place) => (outcome?.place === place ? outcome : null);
-  const closeOutcome = () => {
-    title.current?.focus({ preventScroll: true });
+  /** The focus stays where one was reading: a button nearby, and the title only when there is none. */
+  const closeOutcome = (near: HTMLElement | null) => {
+    (near ?? manual.button.current ?? title.current)?.focus();
     setOutcome(null);
   };
   return (

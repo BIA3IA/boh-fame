@@ -268,8 +268,8 @@ function QueueContent({ data, onFeedback, loadingMore, onMore }: {
         <OutcomeRows
           items={data.pendingIngredients.items}
           outcome={merged}
-          onClose={() => {
-            pendingTitle.current?.focus({ preventScroll: true });
+          onClose={(near) => {
+            (near ?? pendingTitle.current)?.focus();
             setMerged(null);
           }}
           empty="Nessun alimento in attesa di approvazione."

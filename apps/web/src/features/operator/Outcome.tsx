@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import f from "../forms.module.css";
@@ -10,15 +11,33 @@ export interface RowOutcome {
   text: string;
 }
 
+/** The button of the row nearest to an outcome: the ones after it first, then the ones before. */
+function buttonNear(outcome: HTMLElement | null): HTMLElement | null {
+  const row = outcome?.closest("li");
+  for (const step of ["nextElementSibling", "previousElementSibling"] as const) {
+    for (let near = row?.[step]; near; near = near[step]) {
+      const button = near.querySelector<HTMLElement>("button:not(:disabled)");
+      if (button) return button;
+    }
+  }
+  return null;
+}
+
+/** Closing an outcome: `near` is what may take the focus in its place, null when no row is left. */
+export type OnCloseOutcome = (near: HTMLElement | null) => void;
+
 /** The outcome takes the focus, which also scrolls it into view: the button pressed is gone by then. */
-export function Outcome({ text, onClose }: { text: string; onClose: () => void }) {
+export function Outcome({ text, onClose }: { text: string; onClose: OnCloseOutcome }) {
+  const qc = useQueryClient();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => ref.current?.focus(), []);
+  // While the list loads again, the row nearby may be the one that is about to leave it.
+  const close = () => onClose(qc.isFetching() > 0 ? null : buttonNear(ref.current));
   return (
     <div ref={ref} tabIndex={-1} className={`${styles.notice} ${styles.outcome}`} role="status">
       <p className={styles.noticeText}>{text}</p>
       <div className={f.actions}>
-        <Button variant="secondary" onClick={onClose}>
+        <Button variant="secondary" onClick={close}>
           Chiudi
         </Button>
       </div>
@@ -33,7 +52,7 @@ export function Outcome({ text, onClose }: { text: string; onClose: () => void }
 export function OutcomeRows<T>({ items, outcome, onClose, empty, children }: {
   items: readonly T[];
   outcome: RowOutcome | null;
-  onClose: () => void;
+  onClose: OnCloseOutcome;
   empty?: string;
   /** A row, with its key. */
   children: (item: T, index: number) => ReactNode;
