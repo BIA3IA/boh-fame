@@ -1,11 +1,12 @@
 import type { ExpirySuggestionsResponse, IngredientRef, LotExpirySource, LotQuantityState, LotStorage, PantryDetail, PantryLot, PantrySummary, Unit } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { PackageOpen, Trash2 } from "lucide-react";
+import { PackageOpen, Pencil, Trash2 } from "lucide-react";
 import { type FormEvent, type RefObject, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { IngredientPicker } from "../../components/ingredients/IngredientPicker.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
@@ -390,41 +391,36 @@ function LotRow({ pantryId, lot, staple = false, onEvent, onRemoved }: { pantryI
           {lot.lastEvent ? <span className={styles.lotMeta}>{lastEventLabel(lot.lastEvent)}</span> : gone ? <span className={styles.lotMeta}>Finito</span> : null}
           {staple && !gone ? <span className={styles.lotMeta}>da tenere sempre</span> : null}
         </span>
-        <span className={styles.lotActions}>
-          {gone ? null : (
-            <>
-              <FinishedButton pantryId={pantryId} lot={lot} onDone={onEvent} />
-              {lot.expired ? (
-                <Button variant="secondary" className={styles.lotButton} aria-expanded={open === "still_good"} aria-label={`Ancora buono: ${lot.ingredient.name}`} onClick={() => toggle("still_good")}>
-                  Ancora buono
-                </Button>
-              ) : null}
-              {!lot.openedOn ? (
-                <Button variant="secondary" className={styles.lotButton} aria-expanded={open === "open_lot"} aria-label={`L'ho aperto: ${lot.ingredient.name}`} onClick={() => toggle("open_lot")}>
-                  <Icon as={PackageOpen} />
-                  L'ho aperto
-                </Button>
-              ) : null}
-              <Button variant="secondary" className={styles.lotButton} aria-expanded={open === "discard"} aria-label={`Buttato: ${lot.ingredient.name}`} onClick={() => toggle("discard")}>
-                <Icon as={Trash2} />
-                Buttato
+        <Button
+          variant="secondary"
+          className={styles.iconButton}
+          aria-expanded={open === "edit"}
+          onClick={() => (open === "edit" ? setOpen(null) : startEditing())}
+          aria-label={`Correggi ${lot.ingredient.name}`}
+          title="Correggi"
+        >
+          <Icon as={Pencil} />
+        </Button>
+        {gone ? null : (
+          <span className={styles.lotActions} data-lot-actions="">
+            <FinishedButton pantryId={pantryId} lot={lot} onDone={onEvent} />
+            {lot.expired ? (
+              <Button variant="secondary" className={styles.lotButton} aria-expanded={open === "still_good"} aria-label={`Ancora buono: ${lot.ingredient.name}`} onClick={() => toggle("still_good")}>
+                Ancora buono
               </Button>
-            </>
-          )}
-          <Button
-            variant="secondary"
-            className={styles.iconButton}
-            aria-expanded={open === "edit"}
-            onClick={() => (open === "edit" ? setOpen(null) : startEditing())}
-            aria-label={`Correggi ${lot.ingredient.name}`}
-            title="Correggi"
-          >
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-4-4L4 16z" />
-              <path d="M13.5 6.5l4 4" />
-            </svg>
-          </Button>
-        </span>
+            ) : null}
+            {!lot.openedOn ? (
+              <Button variant="secondary" className={styles.lotButton} aria-expanded={open === "open_lot"} aria-label={`L'ho aperto: ${lot.ingredient.name}`} onClick={() => toggle("open_lot")}>
+                <Icon as={PackageOpen} size={18} />
+                L'ho aperto
+              </Button>
+            ) : null}
+            <Button variant="secondary" className={styles.lotButton} aria-expanded={open === "discard"} aria-label={`Buttato: ${lot.ingredient.name}`} onClick={() => toggle("discard")}>
+              <Icon as={Trash2} size={18} />
+              Buttato
+            </Button>
+          </span>
+        )}
       </div>
       {open === "open_lot" ? <OpenLotPanel pantryId={pantryId} lot={lot} onClose={() => setOpen(null)} onDone={onEvent} /> : null}
       {open === "still_good" ? <StillGoodPanel pantryId={pantryId} lot={lot} onClose={() => setOpen(null)} onDone={onEvent} /> : null}
@@ -532,10 +528,9 @@ function PantrySettings({ pantry }: { pantry: PantryDetail }) {
   });
   const conflict = rename.error instanceof ApiError && rename.error.code === "VERSION_CONFLICT";
   return (
-    <details className={styles.settings}>
-      <summary>Nome e altre azioni</summary>
+    <Disclosure title="Nome e altre azioni">
       <form
-        className={f.form}
+        className={`${f.form} ${styles.renameForm}`}
         onSubmit={(e) => {
           e.preventDefault();
           if (!rename.isPending && name.trim() && name.trim() !== pantry.name) rename.mutate({ name: name.trim(), expectedVersion: pantry.version });
@@ -562,27 +557,29 @@ function PantrySettings({ pantry }: { pantry: PantryDetail }) {
       ) : rename.isError ? (
         <ErrorState error={rename.error} />
       ) : null}
-      {pantry.canDelete ? (
-        <Button
-          variant="danger"
-          disabled={remove.isPending}
-          onClick={() => {
-            const whose = pantry.owner.kind === "house" ? ` per tutta ${pantry.owner.houseName}` : "";
-            if (window.confirm(`Eliminare la dispensa “${pantry.name}”${whose}? Non si può annullare.`)) remove.mutate();
-          }}
-        >
-          Elimina dispensa
-        </Button>
-      ) : (
-        <p className={f.hint}>Una dispensa di casa la elimina chi gestisce la casa o chi l'ha creata.</p>
-      )}
-      {remove.isError ? <ErrorState error={remove.error} /> : null}
       {pantry.owner.kind === "house" ? (
         <CopyToMine kind="pantry" id={pantry.id} name={pantry.name} />
       ) : (
         <MoveToHouse kind="pantry" id={pantry.id} name={pantry.name} />
       )}
-    </details>
+      <div className={styles.deleteBox}>
+        {pantry.canDelete ? (
+          <Button
+            variant="danger"
+            disabled={remove.isPending}
+            onClick={() => {
+              const whose = pantry.owner.kind === "house" ? ` per tutta ${pantry.owner.houseName}` : "";
+              if (window.confirm(`Eliminare la dispensa “${pantry.name}”${whose}? Non si può annullare.`)) remove.mutate();
+            }}
+          >
+            Elimina dispensa
+          </Button>
+        ) : (
+          <p className={f.hint}>Una dispensa di casa la elimina chi gestisce la casa o chi l'ha creata.</p>
+        )}
+        {remove.isError ? <ErrorState error={remove.error} /> : null}
+      </div>
+    </Disclosure>
   );
 }
 
@@ -615,7 +612,9 @@ function PantryDetailPageContent() {
     // Only when the focus went down with the row: if you moved on meanwhile, it stays with you.
     const active = document.activeElement;
     if (active && active !== document.body) return;
-    const next = afterRemove.next ? document.querySelector<HTMLElement>(`[data-lot="${afterRemove.next}"] button`) : null;
+    // The row's first action; a finished lot has only its pencil.
+    const row = afterRemove.next ? document.querySelector(`[data-lot="${afterRemove.next}"]`) : null;
+    const next = row?.querySelector<HTMLElement>("[data-lot-actions] button") ?? row?.querySelector<HTMLElement>("button");
     (next ?? document.getElementById("lots-title"))?.focus();
   }, [afterRemove, lotIds]);
   const removedFrom = (list: PantryLot[], i: number) => () => setAfterRemove({ removed: list[i]!.id, next: (list[i + 1] ?? list[i - 1])?.id ?? null });
@@ -685,7 +684,7 @@ function PantryDetailPageContent() {
         <section aria-labelledby="lots-title" className={styles.mainCol}>
           <div className={styles.listHead}>
             <h2 id="lots-title" className={styles.cardTitle} tabIndex={-1}>
-              In dispensa <span className={styles.count}>{lots.length}</span>
+              In dispensa {lots.length > 0 ? <span className={styles.count}>{lots.length}</span> : null}
             </h2>
             <p role="status" ref={saidRef} tabIndex={-1} className={styles.said}>
               <span key={said.n}>{said.text}</span>
@@ -707,14 +706,13 @@ function PantryDetailPageContent() {
             </ul>
           )}
           {finished.length > 0 ? (
-            <details className={styles.settings}>
-              <summary>Finiti ({finished.length})</summary>
+            <Disclosure title={`Finiti (${finished.length})`}>
               <ul className={styles.lots}>
                 {finished.map((l, i) => (
                   <LotRow key={l.id} pantryId={p.id} lot={l} onEvent={say} onRemoved={removedFrom(finished, i)} />
                 ))}
               </ul>
-            </details>
+            </Disclosure>
           ) : null}
           {outlook.data ? <StaplesSection pantry={p} outlook={outlook.data} /> : null}
           <PantrySettings pantry={p} />

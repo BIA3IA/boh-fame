@@ -209,7 +209,8 @@ describe("pantry focus", { timeout: 20_000 }, () => {
     await removeLot("farina");
     const heading = await screen.findByRole("heading", { name: /In dispensa/ });
     await waitFor(() => expect(heading).toHaveFocus());
-    expect(within(heading).getByText("0")).toBeInTheDocument();
+    // Nothing left: no «0» next to the title, the empty state says it.
+    expect(heading).toHaveTextContent(/^In dispensa$/);
   });
 });
 
