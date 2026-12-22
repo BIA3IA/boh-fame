@@ -85,7 +85,7 @@ test("il calendario di casa: due persone, un pasto, i cambi arrivano da soli", a
   await expect(panel.getByText("Messo da Anna.")).toBeVisible();
   await openRow(panel, "A tavola");
   await panel.getByRole("button", { name: "Porzioni: più" }).click();
-  await panel.getByRole("button", { name: "Salva" }).click();
+  await panel.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(panel.getByRole("status")).toHaveText("Salvato.");
   await bruno.keyboard.press("Escape");
 

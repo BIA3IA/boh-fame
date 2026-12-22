@@ -435,6 +435,19 @@ describe("vista Giorno", { timeout: 20_000 }, () => {
     expect(router.state.location.search).toContain(`settimana=${monday}`);
   });
 
+  it("comes back to a day with its rows closed: the note is read once, in the head", async () => {
+    const user = userEvent.setup();
+    const { router } = renderCalendar([meal("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", { note: "prenotare alle 20" })], {}, "account", `/calendario?vista=giorno&data=${monday}`);
+    await openRow(user, await screen.findByRole("article", { name: "Carbonara" }, LAZY), "Modifica");
+    await user.click(screen.getByRole("button", { name: "Giorno dopo" }));
+    await waitFor(() => expect(screen.queryByRole("article")).toBeNull());
+    await act(() => router.navigate(-1));
+    const card = await screen.findByRole("article", { name: "Carbonara" });
+    expect(within(card).getByText("prenotare alle 20", { selector: "p" })).toBeVisible();
+    expect(within(card).getByRole("button", { name: /^Modifica/ })).toHaveAttribute("aria-expanded", "false");
+    expect(within(card).getByLabelText("Nota")).not.toBeVisible();
+  });
+
   it("goes back to today from another day only", async () => {
     const user = userEvent.setup();
     const { router } = renderCalendar([], {}, "account", `/calendario?vista=giorno&data=${addDays(today, 1)}`);

@@ -84,7 +84,7 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   await openRow(panel, "Porzioni");
   await panel.getByRole("button", { name: "Porzioni: più" }).click();
   await panel.getByRole("button", { name: "Porzioni: più" }).click();
-  await panel.getByRole("button", { name: "Salva" }).click();
+  await panel.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(panel.getByRole("status")).toHaveText("Salvato.");
 
   // The list tells, previews, and changes only on the second «Aggiorna la lista».

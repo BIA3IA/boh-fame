@@ -41,7 +41,10 @@ for (const width of [390, 1440]) {
     await expect(meal).toHaveCount(0);
     await page.goBack();
     await expect(page).toHaveURL(address);
-    await expect(meal.getByText("prenotare alle 20")).toBeVisible();
+    // In the head of the card; the field in «Modifica», closed again on the way back, has it too.
+    await expect(meal.getByRole("paragraph").filter({ hasText: "prenotare alle 20" })).toBeVisible();
+    await expect(meal.getByRole("button", { name: /^Modifica/ })).toHaveAttribute("aria-expanded", "false");
+    await expect(note).toBeHidden();
     const measured = await checkWidth.widest();
     expect(measured.scrollWidth).toBeLessThanOrEqual(measured.screenWidth);
     await page.reload();
