@@ -7,7 +7,7 @@ import { Select } from "../../components/ui/Select.tsx";
 import { api, newIdempotencyKey } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
 import f from "../forms.module.css";
-import { houseKeys, housesQuery } from "./data.ts";
+import { houseKeys, houseLabel, housesQuery } from "./data.ts";
 import styles from "./houses.module.css";
 
 type Kind = "list" | "pantry";
@@ -40,7 +40,7 @@ export function MoveToHouse({ kind, id, name, storeName = null }: { kind: Kind; 
   if (items.length === 0) return null;
 
   const confirmText = [
-    `Portare ${WHAT[kind]} «${name}» in ${house?.name ?? "casa"}?`,
+    `Portare ${WHAT[kind]} «${name}» in ${house ? houseLabel(house.name) : "casa"}?`,
     "Tutti in casa la vedranno e potranno cambiarla.",
     kind === "list" && storeName ? `Vedranno anche il negozio (${storeName}) e i prezzi usati in questa lista.` : null,
     "Non si torna indietro: potrai solo farne una copia tra le tue.",
@@ -66,7 +66,7 @@ export function MoveToHouse({ kind, id, name, storeName = null }: { kind: Kind; 
             label="In quale casa"
             value={chosen}
             onChange={setChosen}
-            options={[{ value: "", label: "Scegli una casa…" }, ...items.map((h) => ({ value: h.id, label: h.name }))]}
+            options={[{ value: "", label: "Scegli una casa…" }, ...items.map((h) => ({ value: h.id, label: houseLabel(h.name) }))]}
           />
         ) : null}
         <Button
@@ -76,7 +76,7 @@ export function MoveToHouse({ kind, id, name, storeName = null }: { kind: Kind; 
             if (window.confirm(confirmText)) move.mutate(houseId);
           }}
         >
-          {move.isPending ? "Porto in casa…" : items.length === 1 ? `Porta in ${items[0]!.name}` : "Porta in casa"}
+          {move.isPending ? "Porto in casa…" : items.length === 1 ? `Porta in ${houseLabel(items[0]!.name)}` : "Porta in casa"}
         </Button>
       </div>
       {move.isError ? (

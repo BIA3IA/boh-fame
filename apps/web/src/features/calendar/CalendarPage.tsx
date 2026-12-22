@@ -4,8 +4,8 @@ import { addDays, isIsoDate, mondayOf, zonedDate } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
-import { Button } from "../../components/ui/Button.tsx";
+import { useSearchParams } from "react-router";
+import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { Segmented } from "../../components/ui/Segmented.tsx";
@@ -13,7 +13,7 @@ import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { cap } from "../../lib/text.ts";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
-import { houseKeys, housesQuery, useScope } from "../houses/data.ts";
+import { houseKeys, houseLabel, housesQuery, useScope } from "../houses/data.ts";
 import { ScopePicker } from "../houses/ScopePicker.tsx";
 import { calendarKeys, calendarsQuery, dayLong, daysQuery, HOUSE_POLL_MS, newsLabel, PERSONAL_POLL_MS, useWideScreen, visibleSlots, weekLabel } from "./data.ts";
 import { DEADLINE_LOST, deadlineLost, leftUndecidedLine, undecidedNews } from "./choice.ts";
@@ -173,12 +173,7 @@ function CalendarContent() {
         title="Boh, calendario"
         lead={
           house ? (
-            <>
-              {wide ? `Il calendario di ${house.name}: chi è in casa lo vede e lo cambia.` : "Lo cambiate tutti."}{" "}
-              <Link to={`/casa/${house.id}`} className={styles.textLink}>
-                Gestisci la casa
-              </Link>
-            </>
+            wide ? `Il calendario di ${houseLabel(house.name)}: chi è in casa lo vede e lo cambia.` : "Lo cambiate tutti."
           ) : wide ? (
             `Cosa mangi nei prossimi giorni: lo vedi solo tu${houses.length > 0 ? ", e i pasti di casa si cambiano nel calendario della casa" : ""}.`
           ) : (
@@ -205,6 +200,14 @@ function CalendarContent() {
       ) : (
         <ErrorState error={new ApiError(404, "NOT_FOUND", "Non troviamo il tuo calendario. Ricarica la pagina.")} />
       )}
+      {house && calendar ? (
+        // At the end, after the days: a command on the house is not what one comes here to do.
+        <div className={styles.manageFoot}>
+          <ButtonLink variant="secondary" to={`/casa/${house.id}`} className={`${styles.manageHouse} fill-narrow`}>
+            Gestisci la casa
+          </ButtonLink>
+        </div>
+      ) : null}
     </>
   );
 }
@@ -498,9 +501,9 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
             </button>
           </div>
           {elsewhere ? (
-            <button
-              type="button"
-              className={styles.linkButton}
+            <Button
+              variant="quiet"
+              className={styles.today}
               onClick={() => {
                 if (daily) navigateView(today, true);
                 else goTo(thisWeek);
@@ -509,7 +512,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
               }}
             >
               {daily || !wide ? "Oggi" : "Questa settimana"}
-            </button>
+            </Button>
           ) : null}
         </div>
         <div className={styles.tools}>
@@ -533,26 +536,26 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                   : "Hai letto tutte le novità."}
             </span>
             {hasNews ? (
-              <button type="button" className={styles.linkButton} onClick={(e) => seeNew(e.currentTarget)}>
+              <Button variant="secondary" className={styles.rowButton} onClick={(e) => seeNew(e.currentTarget)}>
                 Vedi
-              </button>
+              </Button>
             ) : null}
           </p>
         ) : null}
         {toDecide ? (
           <p className={styles.commentsNews}>
             <span>{toDecide.text}</span>
-            <button type="button" className={styles.linkButton} aria-label="Vedi il pasto da decidere" onClick={(e) => seeToDecide(toDecide.first, e.currentTarget)}>
+            <Button variant="secondary" className={styles.rowButton} aria-label="Vedi il pasto da decidere" onClick={(e) => seeToDecide(toDecide.first, e.currentTarget)}>
               Vedi
-            </button>
+            </Button>
           </p>
         ) : null}
         {leftOver[0] ? (
           <p className={styles.commentsNews}>
             <span>{leftUndecidedLine(leftOver[0], leftOver.length - 1)}</span>
-            <button type="button" className={styles.linkButton} aria-label={`Decidi: ${leftUndecidedLine(leftOver[0], 0)}`} onClick={() => openIn(leftOver[0]!)}>
+            <Button variant="secondary" className={styles.rowButton} aria-label={`Decidi: ${leftUndecidedLine(leftOver[0], 0)}`} onClick={() => openIn(leftOver[0]!)}>
               Decidi
-            </button>
+            </Button>
           </p>
         ) : null}
         {swapFrom ? (
@@ -585,7 +588,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                 {canAddHere ? (
                   <p>
                     Premi {daily ? "«Aggiungi»" : wide ? "il «+» di un giorno" : "«Aggiungi» accanto a un giorno"}: una ricetta con le sue persone, o una voce libera come «pizza fuori».
-                    {house ? ` Chi è in ${house.name} lo vede subito.` : ""}
+                    {house ? ` Chi è in ${houseLabel(house.name)} lo vede subito.` : ""}
                   </p>
                 ) : sunday >= data.writableFrom && sunday < today && !daily ? (
                   <p>È una settimana passata: per aggiungere un pasto che avete fatto, apri il suo giorno.</p>

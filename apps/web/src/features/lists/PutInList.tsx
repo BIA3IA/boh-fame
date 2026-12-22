@@ -7,7 +7,7 @@ import { Choice } from "../../components/ui/Segmented.tsx";
 import { api, newIdempotencyKey } from "../../lib/api.ts";
 import { ensureGuestSession, listsQuery, pantryOutlookQuery, queryKeys } from "../../lib/queries.ts";
 import { pantryForList, useResolvedPlaces } from "../decide/resolved.ts";
-import { houseKeys, houseListsQuery, housesQuery, useScope } from "../houses/data.ts";
+import { houseKeys, houseLabel, houseListsQuery, housesQuery, useScope } from "../houses/data.ts";
 import type { IngredientChoices } from "../recipes/IngredientList.tsx";
 import f from "../forms.module.css";
 import type { PendingAdd } from "./RecipesEditor.tsx";
@@ -150,7 +150,7 @@ export function PutInListPanel({ id, open, recipe, target, choices }: { id: stri
             setWhere("");
             answered();
           }}
-          options={[{ value: "", label: "Per me" }, ...houses.map((h) => ({ value: h.id, label: h.name }))]}
+          options={[{ value: "", label: "Per me" }, ...houses.map((h) => ({ value: h.id, label: houseLabel(h.name) }))]}
         />
       ) : null}
       {lists.length > 0 ? (

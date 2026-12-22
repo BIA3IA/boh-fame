@@ -2,15 +2,14 @@ import { CALENDAR_LIMITS, isPublicVisibility, MEAL_SLOTS, type CalendarSummary, 
 import { addDays, mondayOf, nextMainMeal, zonedDate } from "@boh/domain";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router";
-import { Button } from "../../components/ui/Button.tsx";
+import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Stepper } from "../../components/ui/Controls.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useSearchContext } from "../../lib/context.ts";
 import f from "../forms.module.css";
-import { useScope } from "../houses/data.ts";
+import { houseLabel, useScope } from "../houses/data.ts";
 import { calendarKeys, calendarsQuery, dayLong, recipeSharesQuery, SLOT_IN_SENTENCE, SLOT_LABEL } from "./data.ts";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import styles from "./calendar.module.css";
@@ -165,7 +164,7 @@ export function PutInCalendarPanel({
       }
     },
     onError: (err) => {
-      const shared = sharedNow.current && selectedHouse ? ` La ricetta ora è condivisa con ${selectedHouse.houseName}.` : "";
+      const shared = sharedNow.current && selectedHouse ? ` La ricetta ora è condivisa con ${houseLabel(selectedHouse.houseName)}.` : "";
       const n = noticeOf(err);
       setNotice({ ...n, text: n.text + shared });
     },
@@ -212,7 +211,7 @@ export function PutInCalendarPanel({
                   setServingsTouched(false);
                   setNotice(null);
                 }}
-                options={available.map((c) => ({ value: c.id, label: c.owner.kind === "house" ? c.owner.houseName : "Mie" }))}
+                options={available.map((c) => ({ value: c.id, label: c.owner.kind === "house" ? houseLabel(c.owner.houseName) : "Il mio" }))}
               />
             ) : null}
             <DateField label="Giorno" value={date} onChange={setDate} min={minDate} max={maxDate} invalid={!validDate} className={styles.dateField}>
@@ -245,16 +244,16 @@ export function PutInCalendarPanel({
           </div>
           {needsShare && selectedHouse ? (
             <p className={f.hint}>
-              È una tua ricetta privata: per metterla nel calendario di {selectedHouse.houseName} la condividi con la casa. Chi è in casa potrà aprirla, non modificarla; la
+              È una tua ricetta privata: per metterla nel calendario di {houseLabel(selectedHouse.houseName)} la condividi con la casa. Chi è in casa potrà aprirla, non modificarla; la
               condivisione si toglie da «Gestisci».
             </p>
           ) : null}
-          <div className={styles.formActions}>
+          <div className={`${styles.formActions} fill-rows`}>
             <Button type="submit" variant="primary" disabled={!validDate || !selected || put.isPending}>
               {put.isPending
                 ? "Metto…"
                 : needsShare && selectedHouse
-                  ? `Condividi con ${selectedHouse.houseName} e metti in calendario`
+                  ? `Condividi con ${houseLabel(selectedHouse.houseName)} e metti in calendario`
                   : "Metti in calendario"}
             </Button>
             <Button type="button" variant="secondary" onClick={onClose} disabled={put.isPending}>
@@ -270,12 +269,14 @@ export function PutInCalendarPanel({
 /** Confirmation banner shown after «Metti in calendario» succeeds on the recipe page. */
 export function PutInCalendarDone({ result }: { result: PutInCalendarResult }) {
   return (
-    <p className={styles.notice} role="status">
-      Messa in calendario ({SLOT_IN_SENTENCE[result.slot]} di {dayLong(result.date)}
-      {result.houseName ? `, ${result.houseName}` : ""}).{" "}
-      <Link to={result.href} className={styles.textLink}>
+    <div className={`${styles.notice} ${styles.noticeWithAction}`} role="status">
+      <p>
+        Messa in calendario ({SLOT_IN_SENTENCE[result.slot]} di {dayLong(result.date)}
+        {result.houseName ? `, ${houseLabel(result.houseName)}` : ""}).
+      </p>
+      <ButtonLink variant="secondary" to={result.href}>
         Apri il calendario
-      </Link>
-    </p>
+      </ButtonLink>
+    </div>
   );
 }

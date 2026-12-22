@@ -1,6 +1,7 @@
 import type { Meal } from "@boh/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { Button } from "../../components/ui/Button.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { api } from "../../lib/api.ts";
 import { deadlineChoices, deadlineLine } from "./choice.ts";
@@ -39,9 +40,9 @@ export function VoteDeadline({ meal, canChange, onNotice, onChanged }: { meal: M
         {line}
       </p>
       {canChange ? (
-        <button ref={toggle} type="button" className={`${styles.linkButton} ${own.optionAction}`} aria-label="Cambia la scadenza" aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
+        <Button ref={toggle} variant="secondary" className={`${styles.rowButton} ${own.optionAction}`} aria-label="Cambia la scadenza" aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
           Cambia
-        </button>
+        </Button>
       ) : null}
       {canChange && changing ? (
         <Select

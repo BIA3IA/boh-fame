@@ -8,7 +8,7 @@ import { listsQuery } from "../../lib/queries.ts";
 import { DOT } from "../../lib/text.ts";
 import styles from "./lists.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
-import { houseListsQuery, useScope } from "../houses/data.ts";
+import { houseLabel, houseListsQuery, useScope } from "../houses/data.ts";
 import { ScopePicker } from "../houses/ScopePicker.tsx";
 
 const dateLabel = (iso: string) => new Date(iso).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "Europe/Rome" });
@@ -29,9 +29,9 @@ function ListsPageContent() {
       ) : lists.isError ? (
         <ErrorState error={lists.error} onRetry={() => void lists.refetch()} />
       ) : lists.data.length === 0 && house ? (
-        <Empty title={`${house.name} non ha ancora liste`} art="list">
+        <Empty title={`${houseLabel(house.name)} non ha ancora liste`} art="list">
           <p>
-            Apri una ricetta, premi «In lista» e scegli «{house.name}»: chi è in casa la vede, la spunta e la cambia. Oppure apri una delle tue liste e
+            Apri una ricetta, premi «In lista» e scegli «{houseLabel(house.name)}»: chi è in casa la vede, la spunta e la cambia. Oppure apri una delle tue liste e
             premi «Porta in casa».
           </p>
           <div className={styles.emptyActions}>

@@ -4,6 +4,7 @@ import { House, MessageCircle, MessageSquareText, Plus } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { deadlineShort, isTied, optionsLabel, optionsOf, optionsPreview } from "./choice.ts";
 import { commentsLabel, dayTitle, mealsIn, newLabel, portionsLabel, SLOT_LABEL, unavailableLabel } from "./data.ts";
+import { houseLabel } from "../houses/data.ts";
 import { inListsLabel } from "./shopping.ts";
 import { absentLabel, warningSign } from "./TableSection.tsx";
 import styles from "./week.module.css";
@@ -136,7 +137,7 @@ function Signs({ meal: m, ownHere }: { meal: Meal; ownHere: boolean }) {
 /** What a screen reader says for a meal: the same facts as the tile, with commas. */
 function mealLabel(m: Meal, ownHere = false): string {
   const parts = [m.kind === "undecided" ? "Da decidere" : m.title];
-  if (m.readOnly && m.houseName) parts.push(`pasto di ${m.houseName}`);
+  if (m.readOnly && m.houseName) parts.push(`pasto di ${houseLabel(m.houseName)}`);
   if (m.kind === "recipe" && m.servings !== null) parts.push(portionsLabel(m.servings));
   if (m.kind === "free") parts.push("non nella spesa");
   if (inListsLabel(m)) parts.push(inListsLabel(m)!.replace("In lista", "in lista"));

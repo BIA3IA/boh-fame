@@ -113,7 +113,7 @@ export function TableSection({
     onMutate: ({ person, present }) => setAsked((prev) => new Map(prev).set(person.memberId, present)),
     onSuccess: (_, { person, present }) =>
       // The switch says it already, except when the meal is about to leave the page.
-      onNotice(onlyMe && person.me && !present ? { tone: "success", text: "Fatto: non ci sei. Il pasto esce da «Mie»: se cambi idea, lo trovi nel calendario di casa." } : null),
+      onNotice(onlyMe && person.me && !present ? { tone: "success", text: "Fatto: non ci sei. Il pasto esce dal tuo calendario: se cambi idea, lo trovi nel calendario di casa." } : null),
     onError: (err) => onNotice(noticeOf(err)),
     onSettled: async (_data, _err, { person }) => {
       await onChanged();
@@ -175,9 +175,9 @@ export function TableSection({
                 {needs ? <span className={styles.guestNeeds}>Non mangia: {needs}</span> : null}
               </span>
               {writable ? (
-                <button type="button" className={styles.linkButton} disabled={removeGuest.isPending} onClick={() => removeGuest.mutate(g)} aria-label={`Togli ${guestLabel(g)}`}>
+                <Button variant="secondary" className={styles.rowButton} disabled={removeGuest.isPending} onClick={() => removeGuest.mutate(g)} aria-label={`Togli ${guestLabel(g)}`}>
                   Togli
-                </button>
+                </Button>
               ) : null}
             </li>
           );
@@ -203,9 +203,9 @@ export function TableSection({
         ) : full ? (
           <p className={f.hint}>A tavola ci sono già {CALENDAR_LIMITS.guestsPerMeal} ospiti.</p>
         ) : (
-          <button ref={addButton} type="button" className={styles.linkButton} onClick={() => setAdding(true)}>
+          <Button ref={addButton} variant="secondary" className={`${styles.addGuest} fill-narrow`} onClick={() => setAdding(true)}>
             Aggiungi un ospite
-          </button>
+          </Button>
         )
       ) : null}
     </>
@@ -257,7 +257,7 @@ function GuestForm({ meal, onNotice, onDraft, onDone, onCancel }: { meal: Meal; 
         <AvoidedIngredients value={avoided} onChange={setAvoided} label="Cibi che non mangia" />
       </div>
       <p className={f.hint}>Le sue esigenze le vedi solo tu; gli altri vedono il nome e l'effetto sulle ricette. Si cancellano {CALENDAR_LIMITS.guestNeedsDays} giorni dopo il pasto.</p>
-      <div className={styles.formActions}>
+      <div className={`${styles.formActions} fill-rows`}>
         <Button type="submit" variant="secondary" disabled={add.isPending}>
           {add.isPending ? "Aggiungo…" : "Aggiungi a tavola"}
         </Button>

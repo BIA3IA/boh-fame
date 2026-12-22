@@ -5,9 +5,9 @@ import { openRow } from "./meal.ts";
 /**
  * «A tavola», step 3 of docs/algoritmi/calendario.md §14. Anna and Bruno share a house. Anna
  * puts next Monday's dinner in the house's week: it follows who is at the table, 2 people.
- * Bruno turns his switch off: the dinner goes to 1 and leaves his «Mie», and Anna sees «Bruno
+ * Bruno turns his switch off: the dinner goes to 1 and leaves his «Il mio», and Anna sees «Bruno
  * non c'è» arrive by itself. Anna adds a guest, Luca, who doesn't eat gluten: 2 again, and
- * only Anna sees what Luca doesn't eat. Bruno turns it on again and the dinner is back in «Mie».
+ * only Anna sees what Luca doesn't eat. Bruno turns it on again and the dinner is back in «Il mio».
  */
 
 const HOUSE_URL = /\/casa\/[0-9a-f-]{36}$/;
@@ -82,7 +82,7 @@ test("a tavola: presenze, un ospite, le persone che seguono la tavola", async ({
   // It reaches Anna by itself.
   await expect(mondayCell(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 1 porzione, Bruno non c'è" })).toBeVisible(POLL);
 
-  // Not in Bruno's «Mie» any more.
+  // Not in Bruno's «Il mio» any more.
   await bruno.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: "Il mio" }).click();
   await expect(bruno.getByText("Nessun pasto in questa settimana")).toBeVisible();
 
@@ -100,7 +100,7 @@ test("a tavola: presenze, un ospite, le persone che seguono la tavola", async ({
   await anna.keyboard.press("Escape");
   await expect(mondayCell(anna, "Cena").getByRole("button", { name: /^Spaghetti alla carbonara, 2 porzioni/ })).toBeVisible();
 
-  // Bruno turns his switch on from the house calendar: 3, and the dinner is back in «Mie».
+  // Bruno turns his switch on from the house calendar: 3, and the dinner is back in «Il mio».
   await bruno.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: house }).click();
   await mondayCell(bruno, "Cena").getByRole("button", { name: /^Spaghetti alla carbonara/ }).click();
   panel = bruno.getByRole("dialog", { name: /^Cena, lunedì/ });

@@ -243,7 +243,16 @@ export function MealChoice({ meal, wheel, wide, writable, today, inline = false,
       onNotice(null);
       spun.current = ownSpin(result);
       // Sent again after an answer that got lost, and taken back by someone meanwhile.
-      if (result.draw.undone && result.meal.kind === "undecided") setWheelMessage("La ruota è già stata girata e annullata: riguarda le opzioni e girala di nuovo.");
+      if (result.draw.undone) {
+        if (result.meal.kind === "undecided") setWheelMessage("La ruota è già stata girata e annullata: riguarda le opzioni e girala di nuovo.");
+        else {
+          // Someone decided the meal otherwise after taking the spin back: the wheel has nothing left to say.
+          setWheelOpen(false);
+          // What was pressed (the wheel's own button) goes with the sheet: the heading takes the focus.
+          setFocusTarget("heading");
+          onNotice({ tone: "error", text: "La ruota è già stata girata e annullata, e il pasto è stato deciso in un altro modo: ecco com'è adesso." });
+        }
+      }
       putMeal(result.meal);
     },
     onError: (err, body) => {
@@ -567,14 +576,14 @@ function OptionRow({ meal, option: o, busy, sending, onVote, onChoose, onWithdra
       {(onChoose && o.selectable) || onWithdraw ? (
         <div className={own.optionActions}>
           {onChoose && o.selectable ? (
-            <button ref={chooseButton} type="button" className={styles.linkButton} aria-label={`Scegli questa: ${o.title}`} aria-expanded={against ? asking === "choose" : undefined} onClick={against ? () => toggle("choose") : onChoose} disabled={busy}>
+            <Button ref={chooseButton} variant="secondary" className={styles.rowButton} aria-label={`Scegli questa: ${o.title}`} aria-expanded={against ? asking === "choose" : undefined} onClick={against ? () => toggle("choose") : onChoose} disabled={busy}>
               Scegli questa
-            </button>
+            </Button>
           ) : null}
           {onWithdraw ? (
-            <button ref={withdrawButton} type="button" className={`${styles.linkButton} ${own.optionAction}`} aria-label={`${withdraw}: ${o.title}`} aria-expanded={supported ? asking === "withdraw" : undefined} onClick={supported ? () => toggle("withdraw") : onWithdraw} disabled={busy}>
+            <Button ref={withdrawButton} variant="quiet" className={`${styles.rowButton} ${own.optionAction}`} aria-label={`${withdraw}: ${o.title}`} aria-expanded={supported ? asking === "withdraw" : undefined} onClick={supported ? () => toggle("withdraw") : onWithdraw} disabled={busy}>
               {withdraw}
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}
@@ -583,7 +592,7 @@ function OptionRow({ meal, option: o, busy, sending, onVote, onChoose, onWithdra
           <p className={styles.readOnlyLine} role="status">
             {question}
           </p>
-          <div className={styles.actionRow}>
+          <div className={`${styles.actionRow} fill-rows`}>
             <Button
               variant="secondary"
               disabled={busy}

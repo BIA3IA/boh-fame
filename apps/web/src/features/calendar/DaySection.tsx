@@ -65,10 +65,17 @@ export function DaySection({
               </article>
             ))}
             {canAdd ? (
-              <button type="button" className={meals.length > 0 ? styles.linkButton : styles.emptySlot} onClick={(e) => onAdd(day.date, slot, e.currentTarget)} aria-label={`Aggiungi ${SLOT_LABEL[slot].toLowerCase()}`}>
-                <Icon as={Plus} size={18} />
-                Aggiungi
-              </button>
+              meals.length > 0 ? (
+                <Button variant="secondary" className={`${styles.addAnother} fill-narrow`} onClick={(e) => onAdd(day.date, slot, e.currentTarget)} aria-label={`Aggiungi ${SLOT_LABEL[slot].toLowerCase()}`}>
+                  <Icon as={Plus} size={18} />
+                  Aggiungi
+                </Button>
+              ) : (
+                <button type="button" className={styles.emptySlot} onClick={(e) => onAdd(day.date, slot, e.currentTarget)} aria-label={`Aggiungi ${SLOT_LABEL[slot].toLowerCase()}`}>
+                  <Icon as={Plus} size={18} />
+                  Aggiungi
+                </button>
+              )
             ) : meals.length === 0 ? (
               <p className={f.hint}>Nessun pasto.</p>
             ) : null}

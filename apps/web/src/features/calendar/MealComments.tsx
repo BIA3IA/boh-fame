@@ -1,8 +1,10 @@
 import type { Meal, MealComment, MealCommentList } from "@boh/contracts";
 import { CALENDAR_LIMITS, normalizeCommentBody } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { Ellipsis } from "lucide-react";
 import { Button } from "../../components/ui/Button.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
@@ -106,6 +108,9 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
   if (data) start.current = Math.min(start.current, Math.max(0, Math.min(shown.length - SHOWN, ...[firstNew, firstEdited].filter((i) => i >= 0))));
   const from = all || !data ? 0 : start.current;
 
+  // The comment was just taken out: the focus goes to what takes it back, not to the page.
+  const focusOnMount = useCallback((el: HTMLButtonElement | null) => el?.focus({ preventScroll: true }), []);
+
   return (
     <div className={styles.comments}>
       {notice ? (
@@ -116,27 +121,27 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
       {list.isPending ? (
         <p className={f.hint}>Carico i commenti…</p>
       ) : list.isError ? (
-        <p className={f.hint}>
-          Non riusciamo a leggere i commenti adesso.{" "}
-          <button type="button" className={styles.linkButton} onClick={() => void list.refetch()}>
+        <div className={styles.retry}>
+          <p className={f.hint}>Non riusciamo a leggere i commenti adesso.</p>
+          <Button variant="secondary" className={styles.rowButton} onClick={() => void list.refetch()}>
             Riprova
-          </button>
-        </p>
+          </Button>
+        </div>
       ) : shown.length === 0 ? (
         <p className={f.hint}>{meal.houseId ? "Ancora nessun commento. Per dire «compro io il pesce» o «torno tardi», scrivilo qui: lo leggono solo le persone in casa." : "Ancora nessun commento. Scrivi un appunto su questo pasto: lo leggi solo tu."}</p>
       ) : (
         <>
           {from > 0 ? (
-            <button
-              type="button"
-              className={styles.linkButton}
+            <Button
+              variant="secondary"
+              className="fill-narrow"
               onClick={() => {
                 setAll(true);
                 listRef.current?.focus();
               }}
             >
               Mostra tutti i commenti ({shown.length})
-            </button>
+            </Button>
           ) : null}
           <ol ref={listRef} tabIndex={-1} className={styles.commentList} aria-label="Commenti">
             {shown.map(({ comment, deleted }, index) =>
@@ -144,7 +149,7 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
                 <li key={comment.id} className={styles.comment}>
                   <p className={styles.commentSystem}>Hai eliminato il tuo commento.</p>
                   <div className={styles.commentActions}>
-                    <Button variant="secondary" onClick={() => restore.mutate(comment)} disabled={restore.isPending}>
+                    <Button ref={focusOnMount} variant="secondary" onClick={() => restore.mutate(comment)} disabled={restore.isPending}>
                       Annulla
                     </Button>
                   </div>
@@ -192,13 +197,38 @@ function CommentRow({
   onChanged: () => void;
 }) {
   const [confirmRemove, setConfirmRemove] = useState(false);
+  // What one can do to a comment is behind the «…» of its author line, closed: a conversation, not a form.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const confirmBox = useRef<HTMLDivElement>(null);
+  // Where the focus goes next, once what was pressed is gone: the field, the question, or the «…».
+  const next = useRef<"field" | "confirm" | "menu" | null>(null);
+  const menuId = useId();
   const [drafts, updateDrafts] = useMealDrafts(c.mealId);
   const edit = drafts.edits?.[c.id];
   const editing = edit !== undefined;
   const draft = edit?.text ?? "";
   const setDraft = (text: string) => updateDrafts((d) => ({ ...d, edits: { ...d.edits, [c.id]: { from: d.edits?.[c.id]?.from ?? c.body ?? "", text } } }));
-  const stopEditing = () => updateDrafts((d) => withoutEdit(d, c.id));
+  const stopEditing = () => {
+    next.current = "menu";
+    updateDrafts((d) => withoutEdit(d, c.id));
+  };
   const fieldId = useId();
+  useEffect(() => {
+    const goes = next.current;
+    next.current = null;
+    if (goes === "field") textarea.current?.focus();
+    else if (goes === "confirm") confirmBox.current?.focus();
+    else if (goes === "menu") menuButton.current?.focus({ preventScroll: true });
+  }, [editing, confirmRemove]);
+  // Taken away from here: the question is gone, the line left in its place says it.
+  const takenAway = useRef(false);
+  const removedLine = useRef<HTMLLIElement>(null);
+  const isRemoved = c.kind === "text" && !!c.removed;
+  useEffect(() => {
+    if (isRemoved && takenAway.current && document.activeElement === document.body) removedLine.current?.focus({ preventScroll: true });
+  }, [isRemoved]);
   const newFrom = firstNew ? <p className={styles.newFrom}>Nuovi da qui</p> : null;
   const time = <time dateTime={c.createdAt}>{commentTime(c.createdAt, today)}</time>;
 
@@ -216,7 +246,10 @@ function CommentRow({
     onSuccess: () => {
       onNotice(null);
       if (c.canDelete) onDeleted(c);
-      else onChanged();
+      else {
+        takenAway.current = true;
+        onChanged();
+      }
     },
     onError: (err) => {
       onNotice({ tone: "error", text: problem(err) });
@@ -237,7 +270,7 @@ function CommentRow({
   const name = c.author?.inHouse === null ? "Tu" : c.author ? authorLabel({ ...c.author, inHouse: c.author.inHouse ?? false }) : "una persona che non è più in casa";
   if (c.removed) {
     return (
-      <li className={styles.comment}>
+      <li ref={removedLine} tabIndex={-1} className={styles.comment}>
         <p className={styles.commentSystem}>
           Commento tolto da {c.removed.by ? authorLabel(c.removed.by) : "una persona che non è più in casa"}. <span className={styles.commentTime}>{time}</span>
         </p>
@@ -245,17 +278,40 @@ function CommentRow({
     );
   }
   const normalized = normalizeCommentBody(draft);
+  /** Escape closes the actions, not the panel they are in: from the button that opened them too. */
+  const closeMenu = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || !menuOpen) return;
+    e.stopPropagation();
+    setMenuOpen(false);
+    menuButton.current?.focus({ preventScroll: true });
+  };
   return (
     <li className={styles.comment} data-fresh={fresh || undefined}>
       {newFrom}
       <div className={styles.commentText}>
         <Initial name={c.author?.name ?? null} />
         <div className={styles.commentMain}>
-          <p className={styles.commentHead}>
-            <span className={styles.commentAuthor}>{name.charAt(0).toUpperCase() + name.slice(1)}</span> <span className={styles.commentTime}>{time}</span>
-            {c.edited ? <span className={styles.commentTime}> · modificato</span> : null}
-            {fresh ? <span className="visually-hidden">, nuovo</span> : null}
-          </p>
+          <div className={styles.commentHeadRow}>
+            <p className={styles.commentHead}>
+              <span className={styles.commentAuthor}>{name.charAt(0).toUpperCase() + name.slice(1)}</span> <span className={styles.commentTime}>{time}</span>
+              {c.edited ? <span className={styles.commentTime}> · modificato</span> : null}
+              {fresh ? <span className="visually-hidden">, nuovo</span> : null}
+            </p>
+            {!editing && !confirmRemove && (c.canEdit || c.canDelete || c.canRemove) ? (
+              <button
+                ref={menuButton}
+                type="button"
+                className={styles.commentMore}
+                aria-expanded={menuOpen}
+                aria-controls={menuOpen ? menuId : undefined}
+                aria-label={`${c.author?.inHouse === null ? "Azioni sul tuo commento" : `Azioni sul commento di ${name}`}, ${commentTime(c.createdAt, today)}`}
+                onClick={() => setMenuOpen((v) => !v)}
+                onKeyDown={closeMenu}
+              >
+                <Icon as={Ellipsis} />
+              </button>
+            ) : null}
+          </div>
           {editing ? (
             <form
               className={styles.commentForm}
@@ -269,10 +325,10 @@ function CommentRow({
                 <label htmlFor={fieldId} className={f.label}>
                   Modifica il commento
                 </label>
-                <textarea id={fieldId} className={`${f.input} ${styles.textarea}`} value={draft} rows={3} maxLength={CALENDAR_LIMITS.commentLength} onChange={(e) => setDraft(e.target.value)} />
+                <textarea ref={textarea} id={fieldId} className={`${f.input} ${styles.textarea}`} value={draft} rows={3} maxLength={CALENDAR_LIMITS.commentLength} onChange={(e) => setDraft(e.target.value)} />
                 <Counter length={draft.length} />
               </div>
-              <div className={styles.commentActions}>
+              <div className={`${styles.commentActions} fill-rows`}>
                 <Button type="submit" variant="secondary" disabled={!normalized || save.isPending}>
                   {save.isPending ? "Salvo…" : "Salva"}
                 </Button>
@@ -285,33 +341,59 @@ function CommentRow({
             <p className={styles.commentBody}>{c.body}</p>
           )}
           {confirmRemove ? (
-            <div className={styles.commentConfirm} role="group" aria-label="Togliere il commento">
+            <div ref={confirmBox} tabIndex={-1} className={styles.commentConfirm} role="group" aria-label="Togliere il commento">
               <p className={styles.commentSystem}>Togliere il commento di {name}? Al suo posto resta «Commento tolto da te».</p>
-              <div className={styles.commentActions}>
+              <div className={`${styles.commentActions} fill-rows`}>
                 <Button variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
                   Togli
                 </Button>
-                <Button variant="secondary" onClick={() => setConfirmRemove(false)}>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    next.current = "menu";
+                    setConfirmRemove(false);
+                  }}
+                >
                   Lascia stare
                 </Button>
               </div>
             </div>
-          ) : !editing && (c.canEdit || c.canDelete || c.canRemove) ? (
-            <div className={styles.commentActions}>
+          ) : menuOpen && !editing && (c.canEdit || c.canDelete || c.canRemove) ? (
+            <div
+              id={menuId}
+              className={styles.commentActions}
+              onKeyDown={closeMenu}
+            >
               {c.canEdit ? (
-                <button type="button" className={styles.linkButton} onClick={() => setDraft(c.body ?? "")}>
+                <Button
+                  variant="secondary"
+                  className={styles.rowButton}
+                  onClick={() => {
+                    next.current = "field";
+                    setMenuOpen(false);
+                    setDraft(c.body ?? "");
+                  }}
+                >
                   Modifica
-                </button>
+                </Button>
               ) : null}
               {c.canDelete ? (
-                <button type="button" className={styles.linkButton} onClick={() => remove.mutate()} disabled={remove.isPending}>
+                <Button variant="secondary" className={styles.rowButton} onClick={() => remove.mutate()} disabled={remove.isPending}>
                   Elimina
-                </button>
+                </Button>
               ) : null}
               {c.canRemove ? (
-                <button type="button" className={styles.linkButton} onClick={() => setConfirmRemove(true)}>
+                <Button
+                  variant="secondary"
+                  className={styles.rowButton}
+                  onClick={() => {
+                    next.current = "confirm";
+                    setMenuOpen(false);
+                    setConfirmRemove(true);
+                  }}
+                >
                   Togli
-                </button>
+                </Button>
               ) : null}
             </div>
           ) : null}
