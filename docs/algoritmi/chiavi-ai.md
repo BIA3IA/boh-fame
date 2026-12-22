@@ -111,12 +111,20 @@ Un errore non ferma mai l'import: resta la bozza a regole, e la revisione dice c
 - La chiave si segna rifiutata solo se è ancora quella usata: se nel frattempo è stata sostituita,
   quella nuova non si tocca.
 - Nei log va solo il motivo, mai l'errore del fornitore.
+- Un fornitore non deve lanciare errori: se succede lo stesso, vale come `unreachable` e resta la bozza
+  delle regole.
 - **Controllo dei numeri** (`import.md` §5.3), adesso che l'AI si accende: un numero scritto dall'AI
   deve essere nella didascalia, in cifre o a parole (italiano, inglese, romeno). Se non c'è, la riga
   resta senza quantità e la revisione dice «Questa dose non è nel testo: controllala»; persone e
   tempi si tolgono, e la revisione dice anche questo. Le somme contano («un litro e mezzo» è 1,5,
   «un paio» è 2) e le ore valgono solo se sono dette come ore: «mezz'ora» è 30 minuti, «1,5 ore»
-  sono 90, «2 ore e ½» 150, «3 uova» non sono 180.
+  sono 90, «2 ore e ½» 150, «3 uova» non sono 180. Le ore scritte in cifre si leggono così:
+  - due cifre fino a 59 dopo punto, virgola o due punti sono minuti: «1.30 h», «1,30 ore» e «1:30 h»
+    sono 90. Con «,25» e «,50» (o il punto) valgono tutte e due le letture («1.25 hours» è 75 o 85);
+  - una cifra sola è un decimale: «1.3 ore» sono 78 minuti, come «1,5 ore» sono 90. Se l'AI scrive 90
+    per «1.3 ore», il tempo si toglie e lo decide la persona;
+  - una virgola senza spazio e una cifra sola sono un elenco («uova 3,1 ora» è un'ora), tranne «,5» e
+    dopo uno zero («1,5 ore», «0,3 h»). Resta ambiguo «uova 3,5 ore»: si legge tre ore e mezza.
 - **La chiave si rilegge subito prima di usarla**: tolta mentre TikTok rispondeva, non si usa più e
   il link si ferma come senza chiave.
 - **Una risposta si paga una volta sola.** Subito prima di chiamare l'AI il lavoro in coda si segna
@@ -131,7 +139,8 @@ Un errore non ferma mai l'import: resta la bozza a regole, e la revisione dice c
   verrebbero dai nostri tagli) non si possono salvare, quindi si tolgono da quello che dice TikTok, e
   di nuovo da tutta la bozza prima di scriverla.
 - **Il tempo**: tutte le richieste a TikTok insieme hanno 25 secondi e l'AI 30, così finiscono prima
-  dei 60 del turno del lavoro in coda. Allo spegnimento il server aspetta il lavoro in corso, quindi
+  dei 60 del turno del lavoro in coda. Segnare `aiAsked` fa ripartire quei 60 secondi: anche se il
+  resto è stato lento, nessun altro prende il lavoro mentre l'AI risponde. Allo spegnimento il server aspetta il lavoro in corso, quindi
   fino a circa 55 secondi: quanto gliene lascia chi lo ferma (`stop_grace_period`) si decide nella
   configurazione della macchina, non in questo repo. Se sono meno, vale la regola qui sopra: non si
   paga due volte, ma quel link va incollato di nuovo.
