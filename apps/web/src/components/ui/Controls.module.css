@@ -124,3 +124,31 @@
 .stepperUnit {
   color: var(--text-muted);
 }
+
+.stepperRow {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 52px;
+}
+
+.stepperRow .stepperLabel {
+  font-weight: inherit;
+}
+
+.stepperRow .stepper {
+  flex: none;
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.stepperRow .stepperButton {
+  border: 0;
+}
+
+.stepperRow .stepperInput {
+  width: 2.5ch;
+  font-size: 1.125rem;
+}

@@ -143,21 +143,24 @@ export const dayLong = (iso: string) => `${WEEKDAYS[weekdayIndex(iso)]} ${parts(
 /** «lun» and «21», for the strip of days and the grid's header. */
 export const dayShort = (iso: string) => ({ weekday: WEEKDAYS_SHORT[weekdayIndex(iso)]!, day: String(parts(iso).day) });
 
-/** «21–27 dicembre», «28 dicembre – 3 gennaio», «29 dicembre 2026 – 4 gennaio 2027». */
+/** «21–27 dicembre»; across two months, short, to stay on one line of a phone: «30 nov – 6 dic», «28 dic 2026 – 3 gen 2027». */
 export function weekLabel(monday: string): string {
   const sunday = addDays(monday, 6);
   const a = parts(monday);
   const b = parts(sunday);
-  if (a.year !== b.year) return `${a.day} ${MONTHS[a.month]} ${a.year} – ${b.day} ${MONTHS[b.month]} ${b.year}`;
-  if (a.month !== b.month) return `${a.day} ${MONTHS[a.month]} – ${b.day} ${MONTHS[b.month]}`;
+  const short = (p: typeof a) => `${p.day} ${MONTHS[p.month]!.slice(0, 3)}`;
+  if (a.year !== b.year) return `${short(a)} ${a.year} – ${short(b)} ${b.year}`;
+  if (a.month !== b.month) return `${short(a)} – ${short(b)}`;
   return `${a.day}–${b.day} ${MONTHS[a.month]}`;
 }
 
 export const peopleLabel = (n: number) => (n === 1 ? "1 persona" : `${n} persone`);
+/** What a meal already in the calendar is cooked for: next to «2 a tavola» these are not people. */
+export const portionsLabel = (n: number) => (n === 1 ? "1 porzione" : `${n} porzioni`);
 
 /**
  * The places shown in a week: lunch and dinner always, the pinned ones, any optional place
- * with something in it this week, and all of them once «Altri posti» is open (§3.2).
+ * with something in it this week, and all of them once «Mostra colazione e merenda» is pressed (§3.2).
  */
 export function visibleSlots(days: CalendarDays["days"], pinned: readonly MealSlot[], allOpen: boolean): MealSlot[] {
   if (allOpen) return [...MEAL_SLOTS];
@@ -190,6 +193,12 @@ export const newLabel = (c: { unread: number; unreadWritten: number }) => (c.unr
 export const newsLabel = (total: number, written: number) => (total !== written ? `${total} novità` : total === 1 ? "1 commento nuovo" : `${total} commenti nuovi`);
 /** «1 commento», «3 commenti». */
 export const commentsLabel = (n: number) => (n === 1 ? "1 commento" : `${n} commenti`);
+
+/** «Marco: compro io il guanciale», on the closed row of the comments (calendario-giornaliero.md §6.1). */
+export function lastCommentLabel(c: NonNullable<Meal["comments"]>): string {
+  if (c.last) return `${c.last.author.me ? "Tu" : (c.last.author.name ?? "Una persona che non è più in casa")}: ${c.last.body}`;
+  return c.count > 0 ? commentsLabel(c.count) : "nessuno";
+}
 
 const TIME = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit" });
 

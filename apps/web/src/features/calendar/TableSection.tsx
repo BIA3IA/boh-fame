@@ -1,33 +1,36 @@
-import { ALLERGEN_LABELS, CALENDAR_LIMITS, type Allergen, type IngredientRef, type Meal, type MealGuest, type MealGuestCreate, type TablePerson } from "@boh/contracts";
+import { ALLERGEN_LABELS, CALENDAR_LIMITS, type Allergen, type IngredientRef, type Meal, type MealGuest, type MealGuestCreate, type MealTable, type TablePerson } from "@boh/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { AllergenChips, AvoidedIngredients } from "../../components/dietary/Dietary.tsx";
 import { Button } from "../../components/ui/Button.tsx";
-import { Chip } from "../../components/ui/Controls.tsx";
-import { Badge } from "../../components/ui/Page.tsx";
+import { Switch } from "../../components/ui/Switch.tsx";
 import { api, newIdempotencyKey } from "../../lib/api.ts";
 import f from "../forms.module.css";
+import { useDraft } from "./draft.ts";
+import { Initial } from "./Initial.tsx";
 import { type PanelNotice, noticeOf } from "./notice.ts";
 import styles from "./calendar.module.css";
 
 /**
  * «A tavola» of a house meal (docs/algoritmi/calendario.md §6, docs/algoritmi/calendario-giornaliero.md §3,
- * condivisione.md §7.1, §7.3): who is there as a status badge, the actions as explicit buttons
- * (`Ci sarò` / `Non ci sarò` for oneself, `Segna che …` for the others), the guests and their
- * needs, which only who wrote them sees. None of this touches the meal's version: no conflicts (§10).
+ * condivisione.md §7.1, §7.3): a row per person with one switch, its state in words next to it, then
+ * the guests and their needs, which only who wrote them sees. None of this touches the meal's
+ * version: no conflicts (§10).
  */
 
-/** The badge that says who is there; it is a status, never a button (calendario-giornaliero.md §3.1). */
-export function presenceLabel(p: TablePerson, present: boolean): string {
-  if (!p.inHouse) return `${p.name} (non è più in casa)`;
-  if (p.me) return present ? "Stato: sei a tavola" : "Stato: non sei a tavola";
-  return present ? `${p.name}: a tavola` : `${p.name}: non c'è`;
+/** Everyone of the house in one order that a switch doesn't change: the reader, then by name. */
+function peopleOf(table: MealTable): Array<{ person: TablePerson; present: boolean }> {
+  return [...table.present.map((person) => ({ person, present: true })), ...table.absent.map((person) => ({ person, present: false }))].sort(
+    (a, b) => Number(b.person.me) - Number(a.person.me) || a.person.name.localeCompare(b.person.name, "it") || a.person.memberId.localeCompare(b.person.memberId),
+  );
 }
 
-/** «Bianca (tu)», «Giulia (non è più in casa)». */
-export function personLabel(p: TablePerson): string {
-  if (p.me) return `${p.name} (tu)`;
-  return p.inHouse ? p.name : `${p.name} (non è più in casa)`;
+/** «tu, Tommaso e 1 ospite», «nessuno»: who is there, on the closed row. */
+export function tableSummary(table: MealTable): string {
+  const names = peopleOf(table).flatMap(({ person, present }) => (present ? [person.me ? "tu" : person.name] : []));
+  const guests = table.guests.length;
+  if (guests > 0) names.push(guests === 1 ? "1 ospite" : `${guests} ospiti`);
+  return names.length ? new Intl.ListFormat("it").format(names) : "nessuno";
 }
 
 /** «Luca (ospite)», or «Un ospite» without a name. */
@@ -79,6 +82,7 @@ export function TableSection({
   onlyMe = false,
   onNotice,
   onChanged,
+  onDraft,
 }: {
   meal: Meal;
   /** In the write window and not read-only: everything can change. */
@@ -86,161 +90,125 @@ export function TableSection({
   /** In «Mie», a house meal: only one's own presence. */
   onlyMe?: boolean;
   onNotice: (n: PanelNotice | null) => void;
-  onChanged: () => void;
+  /** Resolves once the page has the meal as it is now. */
+  onChanged: () => Promise<unknown>;
+  /** A guest half written. */
+  onDraft: (dirty: boolean) => void;
 }) {
   const table = meal.table;
-  const headingId = useId();
   const [adding, setAdding] = useState(false);
-  // Changing presence moves the person between the present and absent lists: the row is rebuilt,
-  // so put focus back on the action the reader chose instead of losing it to <body>.
-  const actionRefs = useRef(new Map<string, HTMLButtonElement>());
-  const focusKey = useRef<string | null>(null);
+  // What was just pressed, until the page has it: the switch never goes back and forth.
+  const [asked, setAsked] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const addButton = useRef<HTMLButtonElement>(null);
+  const [focusAdd, setFocusAdd] = useState(false);
+  // What had the focus (a guest's «Togli», the form) is gone: the button above it takes it.
   useEffect(() => {
-    const key = focusKey.current;
-    if (!key) return;
-    focusKey.current = null;
-    actionRefs.current.get(key)?.focus();
-  }, [table]);
+    if (!focusAdd) return;
+    if (document.activeElement === document.body) addButton.current?.focus();
+    setFocusAdd(false);
+  }, [focusAdd]);
   const setPresent = useMutation({
     mutationFn: ({ person, present }: { person: TablePerson; present: boolean }) =>
       api<Meal>(`/meals/${meal.id}/table/${person.me ? "me" : person.memberId}`, { method: "PUT", body: { present } }),
+    onMutate: ({ person, present }) => setAsked((prev) => new Map(prev).set(person.memberId, present)),
     onSuccess: (_, { person, present }) =>
-      onNotice({
-        tone: "success",
-        text: person.me
-          ? present
-            ? "Ci sei."
-            : onlyMe
-              ? "Fatto: non ci sei. Il pasto esce da «Mie»: se cambi idea, «Ci sarò» è nel calendario di casa."
-              : "Fatto: non ci sei."
-          : present
-            ? `${person.name} c'è.`
-            : `${person.name} non c'è.`,
-      }),
-    onError: (err) => {
-      focusKey.current = null;
-      onNotice(noticeOf(err));
+      // The switch says it already, except when the meal is about to leave the page.
+      onNotice(onlyMe && person.me && !present ? { tone: "success", text: "Fatto: non ci sei. Il pasto esce da «Mie»: se cambi idea, lo trovi nel calendario di casa." } : null),
+    onError: (err) => onNotice(noticeOf(err)),
+    onSettled: async (_data, _err, { person }) => {
+      await onChanged();
+      setAsked((prev) => {
+        const next = new Map(prev);
+        next.delete(person.memberId);
+        return next;
+      });
     },
-    onSettled: onChanged,
   });
   const removeGuest = useMutation({
     mutationFn: (g: MealGuest) => api(`/meals/${meal.id}/guests/${g.id}`, { method: "DELETE" }),
     onSuccess: (_, g) => onNotice({ tone: "success", text: `Tolto: ${guestLabel(g)}.` }),
     onError: (err) => onNotice(noticeOf(err)),
-    onSettled: onChanged,
+    onSettled: async () => {
+      await onChanged();
+      setFocusAdd(true);
+    },
   });
   if (!table) return null;
-  const canToggle = (p: TablePerson) => (onlyMe ? p.me : writable);
   const full = table.guests.length >= CALENDAR_LIMITS.guestsPerMeal;
 
-  const actionRef = (key: string) => (el: HTMLButtonElement | null) => {
-    if (el) actionRefs.current.set(key, el);
-    else actionRefs.current.delete(key);
-  };
-
-  const row = (p: TablePerson, present: boolean) => {
-    const pending = setPresent.isPending && setPresent.variables?.person.memberId === p.memberId;
-    const change = (next: boolean) => {
-      focusKey.current = p.me ? (next ? `${p.memberId}:present` : `${p.memberId}:absent`) : `${p.memberId}:other`;
-      setPresent.mutate({ person: p, present: next });
-    };
-    return (
-      <li key={p.memberId} className={styles.tableRow}>
-        <div className={styles.presence}>
-          <Badge>{presenceLabel(p, present)}</Badge>
-          {canToggle(p) && p.inHouse ? (
-            <div className={styles.presenceActions}>
-              {p.me ? (
-                <>
-                  <Chip
-                    ref={actionRef(`${p.memberId}:present`)}
-                    pressed={present}
-                    pending={pending}
-                    onClick={() => {
-                      if (!present) change(true);
-                    }}
-                  >
-                    Ci sarò
-                  </Chip>
-                  <Chip
-                    ref={actionRef(`${p.memberId}:absent`)}
-                    pressed={!present}
-                    pending={pending}
-                    onClick={() => {
-                      if (present) change(false);
-                    }}
-                  >
-                    Non ci sarò
-                  </Chip>
-                </>
-              ) : (
-                <Button
-                  ref={actionRef(`${p.memberId}:other`)}
-                  variant="secondary"
-                  className={styles.smallButton}
-                  aria-disabled={pending || undefined}
-                  onClick={() => {
-                    if (!pending) change(!present);
-                  }}
-                >
-                  {present ? `Segna che ${p.name} non c'è` : `Segna che ${p.name} c'è`}
-                </Button>
-              )}
-            </div>
-          ) : null}
-        </div>
-      </li>
-    );
-  };
-
   return (
-    <section className={styles.tableSection} aria-labelledby={headingId}>
-      <h3 id={headingId} className={styles.sectionTitle}>
-        A tavola <span className="num">({table.size})</span>
-      </h3>
-      <ul className={styles.tableList}>
-        {table.present.map((p) => row(p, true))}
-        {table.absent.map((p) => row(p, false))}
+    <>
+      <ul className={styles.tableList} aria-label="Chi è a tavola">
+        {peopleOf(table).map(({ person: p, present }) => {
+          const name = p.me ? "Tu" : p.name;
+          const here = asked.get(p.memberId) ?? present;
+          return (
+            <li key={p.memberId}>
+              {p.inHouse && (onlyMe ? p.me : writable) ? (
+                <Switch
+                  label={`${name} a tavola`}
+                  lead={<Initial name={p.name} />}
+                  word={here ? "A tavola" : "Non c'è"}
+                  checked={here}
+                  pending={asked.has(p.memberId)}
+                  onChange={(next) => setPresent.mutate({ person: p, present: next })}
+                >
+                  {name}
+                </Switch>
+              ) : (
+                <div className={styles.tableRow}>
+                  <Initial name={p.name} />
+                  <span className={styles.tableName}>{p.inHouse ? name : `${name} (non è più in casa)`}</span>
+                  <span className={styles.tableWord}>{present ? "A tavola" : "Non c'è"}</span>
+                </div>
+              )}
+            </li>
+          );
+        })}
         {table.guests.map((g) => {
           const needs = needsLabel(g);
           return (
             <li key={g.id} className={styles.tableRow}>
-              <span>
+              <Initial name={g.name} />
+              <span className={styles.tableName}>
                 {guestLabel(g)}
                 {needs ? <span className={styles.guestNeeds}>Non mangia: {needs}</span> : null}
               </span>
-              {writable && !onlyMe ? (
-                <Button variant="secondary" className={styles.smallButton} disabled={removeGuest.isPending} onClick={() => removeGuest.mutate(g)} aria-label={`Togli ${guestLabel(g)}`}>
+              {writable ? (
+                <button type="button" className={styles.linkButton} disabled={removeGuest.isPending} onClick={() => removeGuest.mutate(g)} aria-label={`Togli ${guestLabel(g)}`}>
                   Togli
-                </Button>
+                </button>
               ) : null}
             </li>
           );
         })}
       </ul>
       {table.present.length + table.guests.length === 0 ? <p className={f.hint}>Nessuno a tavola: rimetti qualcuno o elimina il pasto.</p> : null}
-      {writable && !onlyMe ? (
+      {writable ? (
         adding ? (
           <GuestForm
             meal={meal}
             onNotice={onNotice}
+            onDraft={onDraft}
             onDone={() => {
               setAdding(false);
-              onChanged();
+              setFocusAdd(true);
+              void onChanged();
             }}
-            onCancel={() => setAdding(false)}
+            onCancel={() => {
+              setAdding(false);
+              setFocusAdd(true);
+            }}
           />
         ) : full ? (
           <p className={f.hint}>A tavola ci sono già {CALENDAR_LIMITS.guestsPerMeal} ospiti.</p>
         ) : (
-          <div className={styles.formActions}>
-            <Button variant="secondary" onClick={() => setAdding(true)}>
-              Aggiungi un ospite
-            </Button>
-          </div>
+          <button ref={addButton} type="button" className={styles.linkButton} onClick={() => setAdding(true)}>
+            Aggiungi un ospite
+          </button>
         )
       ) : null}
-    </section>
+    </>
   );
 }
 
@@ -248,11 +216,12 @@ export function TableSection({
  * A guest without an account (condivisione.md §7.3): an optional name and what they don't eat,
  * from the list of the settings, never free text about health. Only who writes them sees them.
  */
-function GuestForm({ meal, onNotice, onDone, onCancel }: { meal: Meal; onNotice: (n: PanelNotice | null) => void; onDone: () => void; onCancel: () => void }) {
+function GuestForm({ meal, onNotice, onDraft, onDone, onCancel }: { meal: Meal; onNotice: (n: PanelNotice | null) => void; onDraft: (dirty: boolean) => void; onDone: () => void; onCancel: () => void }) {
   const [name, setName] = useState("");
   const [allergens, setAllergens] = useState<Allergen[]>([]);
   const [avoided, setAvoided] = useState<IngredientRef[]>([]);
   const nameId = useId();
+  useDraft(name.trim() !== "" || allergens.length > 0 || avoided.length > 0, onDraft);
   // One key per body: a retry after a network error doesn't add the guest twice.
   const key = useRef<{ body: string; key: string } | null>(null);
   const add = useMutation({

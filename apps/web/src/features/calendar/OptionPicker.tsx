@@ -24,6 +24,7 @@ export function OptionPicker({
   place,
   house,
   title,
+  level,
   open,
   room,
   message,
@@ -39,6 +40,8 @@ export function OptionPicker({
   place: { calendarId: string; date: string; slot: MealSlot; mealId: string };
   house: { id: string; name: string } | null;
   title: string;
+  /** The heading its title is; «Proposte per questo posto» is the one below. */
+  level: 4 | 5;
   /** The options already open. */
   open: readonly MealOption[];
   /** How many more can go in. */
@@ -58,6 +61,8 @@ export function OptionPicker({
   const [q, setQ] = useState("");
   const [text, setText] = useState("");
   const headingId = useId();
+  const Title = `h${level}` as const;
+  const Subtitle = level === 4 ? "h5" : "h6";
   const searchId = useId();
   const textId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -108,9 +113,9 @@ export function OptionPicker({
 
   return (
     <section className={own.picker} aria-labelledby={headingId}>
-      <h4 id={headingId} ref={heading} tabIndex={-1} className={styles.sectionTitle}>
+      <Title id={headingId} ref={heading} tabIndex={-1} className={styles.sectionTitle}>
         {title}
-      </h4>
+      </Title>
       {message ? (
         <p className={message.tone === "error" ? styles.noticeError : styles.notice} role={message.tone === "error" ? "alert" : "status"}>
           {message.text}
@@ -118,7 +123,7 @@ export function OptionPicker({
       ) : null}
       {blocked ? <p className={f.hint}>{blocked}</p> : null}
       <div className={own.suggested}>
-        <h5 className={f.label}>Proposte per questo posto</h5>
+        <Subtitle className={f.label}>Proposte per questo posto</Subtitle>
         <SlotSuggestions
           key={`${place.date}:${place.slot}:${place.mealId}`}
           {...place}

@@ -4,7 +4,7 @@ import { alternativeRefusal, proposalsOpenOn, undoRefusal, zonedDate, type Alter
 import { and, eq, isNull } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { calendarVisible, recipeServings } from "../calendar/access.ts";
-import { myMember } from "../calendar/comments.ts";
+import { myMember, withoutLastComment } from "../calendar/comments.ts";
 import { addOption, currentRound, decide, loadOptionHistory, openAlternative, reopenWithdrawn, resolveOption, undoDecision, type MealRow, type OptionContext } from "../calendar/options.ts";
 import { syncTableServings } from "../calendar/table.ts";
 import { assertManages, houseAccess } from "../houses/access.ts";
@@ -62,7 +62,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
         assertWritable(meal.date, ctx.today);
         if (meal.kind !== "undecided") throw await voteClosed(tx, ctx, meal);
         const added = await addOption(tx, ctx, { date: meal.date, round: meal.voteRound }, await resolveOption(tx, ctx, body.option));
-        return { status: added.created ? 201 : 200, body: { ...added, meal: await loadMeal(tx, session.principalId, id, ctx.today) } };
+        return { status: added.created ? 201 : 200, body: { ...added, meal: withoutLastComment(await loadMeal(tx, session.principalId, id, ctx.today)) } };
       }, tx);
     });
     return c.json(result.body, result.status);
@@ -98,7 +98,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       return withIdempotency<OptionResult>(c, session.principalId, `meals.options.restore:${optionId}`, {}, async () => {
         const option = await optionOf(tx, id, optionId);
-        const answer = async (r: { optionId: string; created: boolean }) => ({ status: 200 as const, body: { ...r, meal: await loadMeal(tx, session.principalId, id, ctx.today) } });
+        const answer = async (r: { optionId: string; created: boolean }) => ({ status: 200 as const, body: { ...r, meal: withoutLastComment(await loadMeal(tx, session.principalId, id, ctx.today)) } });
         if (option.status === "open") return answer({ optionId, created: false });
         if (option.status !== "withdrawn" || meal.kind !== "undecided" || option.round !== meal.voteRound) throw await voteClosed(tx, ctx, meal);
         if (option.withdrawnByPrincipalId !== session.principalId) throw new AppError(403, "FORBIDDEN", "L'opzione la riporta chi l'ha ritirata.");
@@ -129,7 +129,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
         if (meal.version !== body.expectedVersion) throw await mealConflict(tx, session.principalId, meal);
         await openAlternative(tx, ctx, meal, await resolveOption(tx, ctx, body.option));
         if (ctx.calendar.houseId) await syncTableServings(tx, { mealIds: [id] });
-        return { status: 201 as const, body: await loadMeal(tx, session.principalId, id, ctx.today) };
+        return { status: 201 as const, body: withoutLastComment(await loadMeal(tx, session.principalId, id, ctx.today)) };
       }, tx);
     });
     return c.json(result.body, result.status);

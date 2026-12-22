@@ -60,6 +60,8 @@ export function IngredientPicker({
       const item = items[active];
       if (item && !stale) choose(item);
     } else if (e.key === "Escape") {
+      // It closed the list: a panel around it stays.
+      if (shown) e.preventDefault();
       setOpen(false);
     }
   };

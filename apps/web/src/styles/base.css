@@ -18,6 +18,15 @@ html {
   }
 }
 
+/* A panel over the page is open: only the panel scrolls (features/calendar/MealPanel.tsx). */
+html[data-scroll-lock] {
+  overflow: hidden;
+}
+
+html[data-scroll-lock="gutter"] {
+  scrollbar-gutter: stable;
+}
+
 /* The rule react-aria would add by itself (index.html, `react-aria-pressable-style`). */
 @layer {
   [data-react-aria-pressable] {

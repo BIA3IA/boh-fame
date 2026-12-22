@@ -1,4 +1,4 @@
-import type { MealSlot, MealVoteEvent } from "@boh/contracts";
+import { CALENDAR_LIMITS, type Meal, type MealSlot, type MealVoteEvent } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
 import { unreadFloor } from "@boh/domain";
 import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
@@ -15,6 +15,40 @@ type Db = Database | Tx;
 /** Comments shown with their text on a meal: written, not deleted, not taken away. */
 export const commentCountSql = (): SQL<number> =>
   sql<number>`(select count(*)::int from ${s.mealComments} mc where mc.meal_id = ${s.meals.id} and mc.kind = 'text' and mc.deleted_at is null and mc.removed_at is null)`;
+
+type LastCommentRow = { body: string; name: string | null; active: boolean; me: boolean };
+
+/**
+ * The newest of those comments, for the line under a closed thread (calendario-giornaliero.md
+ * §6.1): on one line, with one character more than what is shown, so `lastComment` knows it was
+ * cut. Same reach as the meal's row: whoever reads the meal reads its thread.
+ */
+export const lastCommentSql = (principalId: string): SQL<LastCommentRow | null> =>
+  sql<LastCommentRow | null>`(select json_build_object(
+      'body', left(regexp_replace(mc.body, '\\s+', ' ', 'g'), ${CALENDAR_LIMITS.commentPreview + 1}::int),
+      'name', hm.display_name,
+      'active', coalesce(hm.state = 'active', false),
+      'me', coalesce(hm.principal_id = ${principalId}, false))
+    from ${s.mealComments} mc left join ${s.houseMembers} hm on hm.id = mc.author_member_id
+    where mc.meal_id = ${s.meals.id} and mc.kind = 'text' and mc.deleted_at is null and mc.removed_at is null
+    order by mc.created_at desc, mc.id desc limit 1)`;
+
+export function lastComment(row: LastCommentRow | null, houseId: string | null): NonNullable<NonNullable<Meal["comments"]>["last"]> | null {
+  if (!row) return null;
+  const letters = [...row.body];
+  const body = letters.length > CALENDAR_LIMITS.commentPreview ? `${letters.slice(0, CALENDAR_LIMITS.commentPreview).join("").trimEnd()}…` : row.body;
+  return { author: houseId ? { name: row.name, me: row.me, inHouse: row.active } : { name: "Tu", me: true, inHouse: null }, body };
+}
+
+/**
+ * A meal in an answer that `withIdempotency` keeps for 24 hours: without the words of its last
+ * comment, someone else's, which must go when they delete it or their account.
+ */
+export function withoutLastComment(meal: Meal): Meal {
+  if (!meal.comments) return meal;
+  const { last: _last, ...comments } = meal.comments;
+  return { ...meal, comments };
+}
 
 /**
  * Comments new for the reader on a meal (§7.6, the same rule as `isUnread` in the domain):
