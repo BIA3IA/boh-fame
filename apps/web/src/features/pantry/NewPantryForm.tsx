@@ -75,7 +75,7 @@ export function NewPantryForm({
   const fieldError = create.error instanceof ApiError ? create.error.fieldErrors.name?.[0] : undefined;
 
   return (
-    <form className={styles.newPantry} onSubmit={onSubmit} noValidate>
+    <form className={replace ? `${styles.newPantry} ${styles.newPantryAlone}` : styles.newPantry} onSubmit={onSubmit} noValidate>
       <div className={f.field}>
         <label htmlFor={inputId} className={f.label}>
           Nome della dispensa

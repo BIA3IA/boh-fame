@@ -372,6 +372,14 @@
   flex: 1 1 auto;
 }
 
+/* Where it is what the page is for, it sits in an empty state, whose frame does not show: on a
+   phone it takes that room back, to be as wide as what is above it. */
+@media (max-width: 480px) {
+  .newPantryAlone {
+    width: calc(100% + 2 * (var(--space-5) + 1px));
+  }
+}
+
 /* Under its row, in the row's own column: no frame, the next line closes it. */
 .lotPanel {
   display: grid;
