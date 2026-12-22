@@ -1,11 +1,11 @@
 import type { HistoricalOption, Meal, MealWheelDraw, OptionHistory } from "@boh/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Button } from "../../components/ui/Button.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { authorLabel } from "../houses/data.ts";
 import { commentTime } from "./data.ts";
 import { decidedLabel, drawLine, optionHistoryQuery, optionUnavailable } from "./choice.ts";
-import styles from "./calendar.module.css";
 import own from "./options.module.css";
 
 /**
@@ -45,9 +45,9 @@ export function DiscardedOptions({ meal, today, canRepropose, busy, onRepropose 
       {!o.selectable ? (
         <span>{optionUnavailable(o)}</span>
       ) : canRepropose ? (
-        <button type="button" className={styles.linkButton} aria-label={`Riproponi: ${o.title}`} disabled={busy} onClick={() => onRepropose(o)}>
+        <Button variant="secondary" aria-label={`Riproponi: ${o.title}`} disabled={busy} onClick={() => onRepropose(o)}>
           Riproponi
-        </button>
+        </Button>
       ) : null}
     </li>
   );
@@ -84,12 +84,12 @@ export function DiscardedOptions({ meal, today, canRepropose, busy, onRepropose 
           {history.data.rounds.map(round)}
         </ul>
       ) : history.isError ? (
-        <p>
-          Non riusciamo a leggerle adesso.{" "}
-          <button type="button" className={styles.linkButton} onClick={() => void history.refetch()}>
+        <div className={own.historyRow}>
+          <span>Non riusciamo a leggerle adesso.</span>
+          <Button variant="secondary" onClick={() => void history.refetch()}>
             Riprova
-          </button>
-        </p>
+          </Button>
+        </div>
       ) : open ? (
         <p role="status">Un attimo…</p>
       ) : null}
