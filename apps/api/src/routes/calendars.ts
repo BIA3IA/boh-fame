@@ -23,7 +23,7 @@ import { and, asc, between, eq, inArray, isNull, or, sql, type SQL } from "drizz
 import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { calendarVisible, recipeAllowedIn, recipeServings, visibleRecipe, type CalendarRow, type RecipeInfo } from "../calendar/access.ts";
-import { commentCountSql, commentUnreadSql, noteMealChange } from "../calendar/comments.ts";
+import { commentCountSql, commentUnreadSql, noteMealChange, undecidedByHouse } from "../calendar/comments.ts";
 import { CLEAR_DECISION, deadlineOfRound, exportOptions, loadMealChoices, optionsToCopy, startVote, resolveOption, UNDECIDED_TITLE, type NewOption } from "../calendar/options.ts";
 import { closeDueVotes, closeIfDue } from "../calendar/deadline.ts";
 import { calendarSuggestions } from "../calendar/suggestions.ts";
@@ -350,6 +350,7 @@ export async function loadDays(db: Db, principalId: string, calendar: CalendarRo
     days: daysFrom(from, to).map((date) => ({ date, meals: meals.filter((m) => m.date === date), tableSize: members ? tableOf(members, date) : null })),
     unreadComments: calendar.houseId ? await unreadComments(db, principalId, calendar.id, today) : null,
     leftUndecided: await leftUndecided(db, calendar.id, today),
+    toDecide: calendar.houseId ? ((await undecidedByHouse(db, principalId, [calendar.houseId], now)).get(calendar.houseId) ?? null) : null,
   };
 }
 

@@ -1,6 +1,6 @@
-import type { MealSlot, MealVoteEvent } from "@boh/contracts";
+import type { CalendarDays, MealSlot, MealVoteEvent } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
-import { unreadFloor } from "@boh/domain";
+import { compareMeals, unreadFloor, zonedDate } from "@boh/domain";
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 
 /**
@@ -51,15 +51,36 @@ export async function unreadByHouse(db: Db, principalId: string, today: string):
   return new Map(rows.filter((r) => r.houseId !== null).map((r) => [r.houseId!, r.n]));
 }
 
-/** The meals still to be decided in the houses' calendars, from today on: «Pasti da decidere nel calendario» (calendario-proposte.md §9.5). */
-export async function undecidedByHouse(db: Db, houseIds: readonly string[], today: string): Promise<Map<string, number>> {
+export type ToDecide = NonNullable<CalendarDays["toDecide"]>;
+
+/**
+ * The meals still to be decided in these houses' calendars, from today on and in any week
+ * (calendario-proposte.md §9.5). Waiting for the reader's vote: the same rule as `awaitingMyVote`
+ * of the meal (options.ts), at the table and with no «Mi va» on any open option before the deadline.
+ */
+export async function undecidedByHouse(db: Db, principalId: string, houseIds: readonly string[], now: Date): Promise<Map<string, ToDecide>> {
+  const today = zonedDate(now);
+  const openOption = sql`select 1 from ${s.mealOptions} o where o.meal_id = ${s.meals.id} and o.status = 'open'`;
+  const awaiting = sql<boolean>`(
+    not exists (select 1 from ${s.mealOptionRounds} r where r.meal_id = ${s.meals.id} and r.round = ${s.meals.voteRound} and r.closes_at <= ${now.toISOString()}::timestamptz)
+    and (${s.houseMembers.joinedAt} at time zone 'Europe/Rome')::date <= ${s.meals.date}
+    and not exists (select 1 from ${s.mealAbsences} a where a.meal_id = ${s.meals.id} and a.house_member_id = ${s.houseMembers.id})
+    and exists (${openOption})
+    and not exists (${openOption} and exists (select 1 from ${s.mealOptionVotes} v where v.option_id = o.id and v.house_member_id = ${s.houseMembers.id})))`;
   const rows = await db
-    .select({ houseId: s.calendars.houseId, n: sql<number>`count(*)::int` })
+    .select({ houseId: s.houseMembers.houseId, id: s.meals.id, date: s.meals.date, slot: s.meals.slot, position: s.meals.position, awaiting })
     .from(s.meals)
     .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
-    .where(and(inArray(s.calendars.houseId, [...houseIds]), eq(s.meals.kind, "undecided"), isNull(s.meals.deletedAt), sql`${s.meals.date} >= ${today}::date`))
-    .groupBy(s.calendars.houseId);
-  return new Map(rows.map((r) => [r.houseId!, r.n]));
+    .innerJoin(s.houseMembers, and(eq(s.houseMembers.houseId, s.calendars.houseId), eq(s.houseMembers.principalId, principalId), eq(s.houseMembers.state, "active")))
+    .where(and(inArray(s.calendars.houseId, [...houseIds]), eq(s.meals.kind, "undecided"), isNull(s.meals.deletedAt), sql`${s.meals.date} >= ${today}::date`));
+  const out = new Map<string, ToDecide>();
+  for (const houseId of houseIds) {
+    const mine = rows.filter((r) => r.houseId === houseId).sort(compareMeals);
+    const waiting = mine.filter((r) => r.awaiting);
+    const first = waiting[0] ?? mine[0];
+    out.set(houseId, { total: mine.length, awaiting: waiting.length, first: first ? { mealId: first.id, date: first.date } : null });
+  }
+  return out;
 }
 
 /** The reader's active membership in a house: whoever writes or reads comments is one. */

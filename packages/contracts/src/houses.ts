@@ -31,6 +31,8 @@ export const HouseSummary = z.object({
   newCalendarComments: z.int().nonnegative(),
   /** Meals of its calendar still to be decided, from today on (calendario-proposte.md §9.3). */
   mealsToDecide: z.int().nonnegative(),
+  /** The one that link opens: the first waiting for the reader's vote, or the first of all. Missing from a server of before. */
+  firstToDecide: z.object({ mealId: Id, date: z.iso.date() }).nullable().optional(),
 });
 export type HouseSummary = z.infer<typeof HouseSummary>;
 

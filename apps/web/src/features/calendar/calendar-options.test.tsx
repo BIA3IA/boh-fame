@@ -2,10 +2,10 @@ import type { CalendarDays, CalendarSuggestionsResponse, CalendarSummary, Histor
 import { addDays, daysFrom, zonedDate, zonedHour } from "@boh/domain";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { apiError, type Handler, json, renderRoutes, stubApi } from "../../test-utils.tsx";
-import { addingProblem, againstVote, copyNeedsChoice, deadlineChoices, decidedLabel, deleteLines, leftUndecidedLine, optionsPreview, roomForOptions, voterLabel, withdrawQuestion } from "./choice.ts";
+import { addingProblem, againstVote, copyNeedsChoice, deadlineChoices, decidedLabel, deleteLines, leftUndecidedLine, optionsPreview, roomForOptions, undecidedNews, voterLabel, withdrawQuestion } from "./choice.ts";
 import { systemLine } from "./data.ts";
 import own from "./options.module.css";
 
@@ -106,10 +106,10 @@ const ZUPPA = "f3f3f3f3-f3f3-4f3f-8f3f-f3f3f3f3f3f3";
 
 const bodyOf = (init: RequestInit | undefined) => JSON.parse(String(init?.body)) as unknown;
 
-type Voter = { name: string; inHouse?: boolean; me?: boolean; counts?: boolean };
+type Voter = { name: string; inHouse?: boolean; me?: boolean; counts?: boolean; proposer?: boolean };
 /** Votes of these people; «Bianca» is the reader. */
 const votes = (...who: Array<string | Voter>): NonNullable<MealOption["votes"]> => {
-  const voters = who.map((v) => ({ inHouse: true, counts: true, me: (typeof v === "string" ? v : v.name) === "Bianca", ...(typeof v === "string" ? { name: v } : v) }));
+  const voters = who.map((v) => ({ inHouse: true, counts: true, proposer: false, me: (typeof v === "string" ? v : v.name) === "Bianca", ...(typeof v === "string" ? { name: v } : v) }));
   return { count: voters.filter((v) => v.counts).length, voters, mine: voters.some((v) => v.me) };
 };
 const inVote = (options: MealOption[], vote: Partial<NonNullable<Meal["vote"]>> = {}, over: Partial<Meal> = {}) => {
@@ -118,7 +118,7 @@ const inVote = (options: MealOption[], vote: Partial<NonNullable<Meal["vote"]>> 
 };
 
 /** The page on a week whose meals the handlers change through `week.meals`. */
-function open(meals: Meal[], handlers: (week: { meals: Meal[] }) => Record<string, Handler> = () => ({}), where: "house" | "mine" = "house", view = "", left: CalendarDays["leftUndecided"] = []) {
+function open(meals: Meal[], handlers: (week: { meals: Meal[] }) => Record<string, Handler> = () => ({}), where: "house" | "mine" = "house", view = "", left: CalendarDays["leftUndecided"] = [], extra: { toDecide?: CalendarDays["toDecide"]; firstToDecide?: { mealId: string; date: string }; path?: string } = {}) {
   const week = { meals };
   const days: Handler = (_init, url) => {
     const q = new URL(url, "http://x").searchParams;
@@ -135,12 +135,13 @@ function open(meals: Meal[], handlers: (week: { meals: Meal[] }) => Record<strin
       days: daysFrom(from, to).map((date) => ({ date, meals: week.meals.filter((m) => m.date === date), tableSize: inHouse ? 2 : null })),
       unreadComments: inHouse ? { total: 0, written: 0, first: null } : null,
       leftUndecided: left,
+      ...(extra.toDecide ? { toDecide: inHouse ? extra.toDecide : null } : {}),
     } satisfies CalendarDays);
   };
   const fetchMock = stubApi({
     "GET /meta": () => json(meta),
     "GET /me": () => json(me),
-    "GET /houses": () => json({ items: where === "house" ? [house] : [], maxHouses: 3 }),
+    "GET /houses": () => json({ items: where === "house" ? [extra.firstToDecide ? { ...house, mealsToDecide: 1, firstToDecide: extra.firstToDecide } : house] : [], maxHouses: 3 }),
     "GET /calendars": () => json({ items: where === "house" ? calendars : calendars.slice(0, 1) }),
     [`GET /calendars/${MINE}/days`]: days,
     [`GET /calendars/${HOME}/days`]: days,
@@ -151,7 +152,7 @@ function open(meals: Meal[], handlers: (week: { meals: Meal[] }) => Record<strin
     [`POST /calendars/${MINE}/suggestions`]: () => json(suggested()),
     ...handlers(week),
   });
-  renderRoutes(routes, `/calendario?${where === "house" ? `casa=${HOUSE}` : ""}${view}`);
+  renderRoutes(routes, extra.path ?? `/calendario?${where === "house" ? `casa=${HOUSE}` : ""}${view}`);
   return { fetchMock, week, user: userEvent.setup() };
 }
 const press = async (user: ReturnType<typeof userEvent.setup>, name: RegExp) => {
@@ -159,6 +160,8 @@ const press = async (user: ReturnType<typeof userEvent.setup>, name: RegExp) => 
   return screen.findByRole("dialog");
 };
 
+// The router loads the page on demand: the first test would pay for it within its own wait.
+beforeAll(() => import("./CalendarPage.tsx"), 60_000);
 beforeEach(() => {
   localStorage.clear();
   window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
@@ -688,22 +691,23 @@ describe("«Mi va» and the deadline on the page (step 4b)", () => {
   it("«Mi va» shows at once, sends a value and keeps the row under the finger where it was", async () => {
     const sent: unknown[] = [];
     let answer: (r: Response) => void = () => {};
-    const before = inVote([option(O1, "Carbonara", { votes: votes("Giulia"), standing: "tied" }), option(O2, "Risotto", { votes: votes("Anna"), standing: "tied" })], { awaitingMyVote: true });
-    const after = inVote([option(O2, "Risotto", { votes: votes("Anna", "Bianca"), standing: "leading" }), option(O1, "Carbonara", { votes: votes("Giulia"), standing: "none" })]);
+    const before = inVote([option(O1, "Carbonara", { votes: votes() }), option(O2, "Risotto", { votes: votes() })], { awaitingMyVote: true });
+    const after = inVote([option(O2, "Risotto", { votes: votes("Bianca"), standing: "leading" }), option(O1, "Carbonara", { votes: votes() })]);
     const { user, week } = open([before], () => ({
       [`PUT /meals/${MEAL}/options/${O2}/vote`]: (init) => {
         sent.push(bodyOf(init));
         return new Promise<Response>((resolve) => (answer = resolve));
       },
     }));
-    const dialog = await press(user, /Da decidere, 2 opzioni.*pari, da votare/);
+    const dialog = await press(user, /Da decidere, 2 opzioni.*da votare/);
     expect(within(dialog).getByText("Tocca «Mi va» su tutte quelle che ti vanno bene.")).toBeVisible();
-    expect(within(dialog).getAllByText("Pari")).toHaveLength(2);
-    // On a tie the page suggests nothing (the wheel is step 4c).
+    // Without one ahead the page suggests nothing (the wheel is step 4c).
     expect(within(dialog).queryByRole("button", { name: /^Scegli (Carbonara|Risotto)$/ })).toBeNull();
     const chip = () => within(dialog).getByRole("button", { name: /^Mi va: Risotto/ });
     expect(chip()).toHaveAttribute("aria-pressed", "false");
-    expect(chip()).toHaveAccessibleName("Mi va: Risotto, 1 voto");
+    expect(chip()).toHaveAccessibleName("Mi va: Risotto, nessun voto");
+    const lines = within(within(dialog).getByRole("list", { name: "Opzioni (2)" })).getAllByRole("listitem").map((r) => r.querySelectorAll("p").length);
+    expect(within(dialog).getAllByText("Nessun voto")).toHaveLength(2);
     await user.click(chip());
     expect(chip()).toHaveAttribute("aria-pressed", "true");
     expect(chip()).toHaveTextContent("✓");
@@ -713,13 +717,15 @@ describe("«Mi va» and the deadline on the page (step 4b)", () => {
     expect(sent).toEqual([{ approve: true }]);
     week.meals = [after];
     answer(json(after));
-    await waitFor(() => expect(chip()).toHaveAccessibleName("Mi va: Risotto, 2 voti"));
+    await waitFor(() => expect(chip()).toHaveAccessibleName("Mi va: Risotto, 1 voto"));
     const rows = within(within(dialog).getByRole("list", { name: "Opzioni (2)" })).getAllByRole("listitem");
     expect(rows.map((r) => within(r).getByRole("link").textContent)).toEqual(["Carbonara", "Risotto"]);
+    // Nobody had voted for less lines before, nobody has more now: the rows don't move under the finger.
+    expect(rows.map((r) => r.querySelectorAll("p").length)).toEqual(lines);
     expect(rows[1]).toHaveTextContent("In testa");
-    expect(rows[1]).toHaveTextContent("Mi va: Anna, Tu");
+    expect(rows[1]).toHaveTextContent("Mi va: Tu");
     expect(within(dialog).getByRole("button", { name: "Scegli Risotto" })).toBeVisible();
-    expect(within(dialog).queryByRole("button", { name: "Scegli questa: Risotto" })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Scegli questa: Risotto" })).toBeVisible();
   });
 
   it("a vote refused goes back, with the reason", async () => {
@@ -734,7 +740,7 @@ describe("«Mi va» and the deadline on the page (step 4b)", () => {
 
   it("asks before choosing against the vote and before withdrawing what others voted for", async () => {
     const calls: string[] = [];
-    const against = option(O2, "Vellutata", { votes: votes("Giulia", "Bianca"), mine: true, canWithdraw: true });
+    const against = option(O2, "Vellutata", { votes: votes("Giulia", { name: "Bianca", proposer: true }), mine: true, canWithdraw: true });
     const { user } = open([inVote([option(O1, "Risotto", { votes: votes("Bianca", "Giulia", "Anna"), standing: "leading" }), against])], () => ({
       [`POST /meals/${MEAL}/decision`]: (init) => (calls.push(JSON.stringify(bodyOf(init))), json(recipeMeal({ title: "Vellutata" }))),
       [`DELETE /meals/${MEAL}/options/${O2}`]: () => (calls.push("withdraw"), new Response(null, { status: 204 })),
@@ -813,6 +819,38 @@ describe("«Mi va» and the deadline on the page (step 4b)", () => {
     expect(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Mi va: Risotto/ })).toBeVisible();
   });
 
+  it("a meal to vote in another week is on top too, and «Vedi» goes there", async () => {
+    const next = inVote([option(O1, "Carbonara", { votes: votes("Giulia") })], { awaitingMyVote: true }, { date: addDays(today, 7) });
+    const { user } = open([next], undefined, "house", "", [], { toDecide: { total: 1, awaiting: 1, first: { mealId: MEAL, date: next.date } } });
+    expect(await screen.findByText("1 pasto da decidere in un'altra settimana, 1 aspetta il tuo voto", undefined, LAZY)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Vedi il pasto da decidere" }));
+    expect(await within(await screen.findByRole("dialog", undefined, LAZY)).findByRole("button", { name: /^Mi va: Carbonara/ })).toBeVisible();
+    expect(screen.getByText("1 pasto da decidere questa settimana, 1 aspetta il tuo voto")).toBeInTheDocument();
+  });
+
+  it("from the page Casa one lands on that meal, open, in its week", async () => {
+    const next = inVote([option(O1, "Carbonara", { votes: votes("Giulia") })], { awaitingMyVote: true }, { date: addDays(today, 7) });
+    const { user } = open([next], undefined, "house", "", [], { firstToDecide: { mealId: MEAL, date: next.date }, path: "/casa" });
+    await user.click(await screen.findByRole("link", { name: "Pasti da decidere nel calendario" }, LAZY));
+    const dialog = await screen.findByRole("dialog", undefined, LAZY);
+    expect(within(dialog).getByRole("button", { name: /^Mi va: Carbonara/ })).toBeVisible();
+    // Closed, it stays closed: the address doesn't ask for it any more.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("how many to decide: this week, elsewhere, both; in the day view only the ones of other days", () => {
+    const here = inVote([option(O1, "Carbonara", { votes: votes() })], { awaitingMyVote: true });
+    const first = { mealId: OTHER, date: addDays(today, 7) };
+    const text = (meals: Meal[], ahead: CalendarDays["toDecide"], daily = false) => undecidedNews(meals, today, ahead, daily)?.text ?? null;
+    expect(text([here], undefined)).toBe("1 pasto da decidere questa settimana, 1 aspetta il tuo voto");
+    expect(text([here], { total: 3, awaiting: 2, first })).toBe("3 pasti da decidere, 2 aspettano il tuo voto");
+    expect(text([], { total: 2, awaiting: 0, first })).toBe("2 pasti da decidere nelle altre settimane");
+    expect(text([], { total: 0, awaiting: 0, first: null })).toBeNull();
+    expect(text([here], { total: 1, awaiting: 1, first: { mealId: MEAL, date: today } }, true)).toBeNull();
+    expect(text([here], { total: 2, awaiting: 1, first }, true)).toBe("2 pasti da decidere, 1 aspetta il tuo voto");
+  });
+
   it("in «Mie» a house meal says who voted and has nothing to press; one's own has no votes", async () => {
     const { user } = open([inVote([option(O1, "Carbonara", { votes: votes("Giulia", { name: "Anna", counts: false }) })], { awaitingMyVote: true }, { readOnly: true })], undefined, "mine");
     const dialog = await press(user, /da votare/);
@@ -837,10 +875,13 @@ describe("«Mi va» and the deadline on the page (step 4b)", () => {
     const [a, b, c] = [option(O1, "Risotto", { votes: votes("Anna", "Giulia") }), option(O2, "Gricia", { votes: votes("Anna", "Marco") }), option(O3, "Zuppa", { votes: votes() })];
     const m = undecided([a!, b!, c!]);
     expect([againstVote(m, a!), againstVote(m, c!)]).toEqual([null, "Risotto e Gricia hanno 2 voti, Zuppa nessuno. Scegliere Zuppa lo stesso?"]);
-    expect(withdrawQuestion(option(O1, "X", { mine: true, votes: votes("Bianca", "Giulia", "Anna") }))).toBe("Giulia e Anna l'avevano votata. Ritirarla? Resta tra le scartate.");
-    expect(withdrawQuestion(option(O1, "X", { votes: votes("Giulia", "Bianca") }))).toBe("L'avevi votata anche tu. Toglierla? Resta tra le scartate.");
-    expect(withdrawQuestion(option(O1, "X", { votes: votes("Giulia", "Bianca", "Anna") }))).toBe("Tu e Anna l'avevate votata. Toglierla? Resta tra le scartate.");
-    expect(withdrawQuestion(option(O1, "X", { votes: votes("Giulia") }))).toBeNull();
+    const giulia = { name: "Giulia", proposer: true };
+    expect(withdrawQuestion(option(O1, "X", { mine: true, votes: votes({ name: "Bianca", proposer: true }, "Giulia", "Anna") }))).toBe("Giulia e Anna l'avevano votata. Ritirarla? Resta tra le scartate.");
+    expect(withdrawQuestion(option(O1, "X", { votes: votes(giulia, "Bianca") }))).toBe("L'avevi votata anche tu. Toglierla? Resta tra le scartate.");
+    expect(withdrawQuestion(option(O1, "X", { votes: votes(giulia, "Bianca", "Anna") }))).toBe("Tu e Anna l'avevate votata. Toglierla? Resta tra le scartate.");
+    expect(withdrawQuestion(option(O1, "X", { votes: votes(giulia) }))).toBeNull();
+    // Another Giulia, in the house after the one who proposed it: her vote is not the proposer's.
+    expect(withdrawQuestion(option(O1, "X", { votes: votes({ ...giulia, inHouse: false, counts: false }, "Giulia") }))).toBe("Giulia l'aveva votata. Toglierla? Resta tra le scartate.");
     const at = new Date("2026-12-23T19:30:00Z");
     expect(deadlineChoices({ date: "2026-12-24", slot: "dinner" }, at).map((o) => [o.label, o.disabled])).toEqual([["La sera prima (già passata)", true], ["La mattina stessa (giovedì alle 10:00)", false], ["Decidiamo a mano", false]]);
     expect(deadlineChoices({ date: "2026-12-24", slot: "breakfast" }, at).map((o) => o.value)).toEqual(["evening_before", "manual"]);

@@ -252,8 +252,9 @@ export function MealChoice({ meal, writable, today, inline = false, onNotice, on
                 busy={busy}
                 sending={sending.get(o.id)}
                 onVote={canVote && o.votes ? (approve) => vote.mutate({ option: o, approve }) : null}
-                // The full button below says it for that one.
-                onChoose={writable && o.id !== main?.id ? () => choose.mutate(o) : null}
+                // The only one there is has the full button below. The one ahead keeps its own too:
+                // a vote that changes who is ahead must not add or take away lines above the finger.
+                onChoose={writable && (o.id !== main?.id || (house !== null && options.length > 1)) ? () => choose.mutate(o) : null}
                 onWithdraw={writable && (o.canWithdraw || o.canRemove) ? () => withdraw.mutate(o) : null}
               />
             ))}
@@ -360,9 +361,10 @@ function OptionRow({ meal, option: o, busy, sending, onVote, onChoose, onWithdra
           </Chip>
         ) : null}
       </div>
-      {o.votes && (voters.length > 0 || !onVote) ? (
+      {/* Always there in a house, so the first «Mi va» doesn't push the rows below down. */}
+      {o.votes ? (
         <p className={own.optionMeta}>
-          {onVote ? null : <span className="num">{count === 0 ? "Nessun voto" : votesLabel(count)}</span>}
+          {voters.length === 0 ? <span>Nessun voto</span> : onVote ? null : <span className="num">{count === 0 ? "Nessun voto" : votesLabel(count)}</span>}
           {voters.length > 0 ? <span>Mi va: {voters.map(voterLabel).join(", ")}</span> : null}
         </p>
       ) : null}

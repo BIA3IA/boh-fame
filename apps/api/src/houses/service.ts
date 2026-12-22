@@ -84,9 +84,9 @@ export async function houseSummaries(db: Db, principalId: string): Promise<House
     .from(s.houseMembers)
     .where(and(inArray(s.houseMembers.houseId, rows.map((r) => r.house.id)), eq(s.houseMembers.state, "active")))
     .groupBy(s.houseMembers.houseId);
-  const today = zonedDate(new Date());
-  const unread = await unreadByHouse(db, principalId, today);
-  const undecided = await undecidedByHouse(db, rows.map((r) => r.house.id), today);
+  const now = new Date();
+  const unread = await unreadByHouse(db, principalId, zonedDate(now));
+  const undecided = await undecidedByHouse(db, principalId, rows.map((r) => r.house.id), now);
   const out: HouseSummary[] = [];
   for (const { house, member } of rows) {
     const manages = member.role === "admin" || (await implicitManagerId(db, house.id)) === member.id;
@@ -96,7 +96,8 @@ export async function houseSummaries(db: Db, principalId: string): Promise<House
       role: manages ? "admin" : "member",
       memberCount: counts.find((c) => c.houseId === house.id)?.n ?? 1,
       newCalendarComments: unread.get(house.id) ?? 0,
-      mealsToDecide: undecided.get(house.id) ?? 0,
+      mealsToDecide: undecided.get(house.id)?.total ?? 0,
+      firstToDecide: undecided.get(house.id)?.first ?? null,
     });
   }
   return out;

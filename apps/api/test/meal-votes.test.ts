@@ -91,7 +91,7 @@ describe("«Mi va» (§5.1–§5.4)", () => {
     expect(seen.vote!.options[0]!.votes).toEqual({
       count: 2,
       mine: true,
-      voters: [{ name: "Bianca", inHouse: true, me: false, counts: true }, { name: "Giulia", inHouse: true, me: true, counts: true }],
+      voters: [{ name: "Bianca", inHouse: true, me: false, proposer: true, counts: true }, { name: "Giulia", inHouse: true, me: true, proposer: false, counts: true }],
     });
     expect(seen.version).toBe(m.version);
     expect(board(await ok<Meal>(vote(w.giulia, m, "Sushi", false)))).toEqual([["Ramen", 1, "tied"], ["Sushi", 1, "tied"]]);
@@ -106,7 +106,7 @@ describe("«Mi va» (§5.1–§5.4)", () => {
     await ok(propose(w.giulia, m, free("Sushi")), 201);
     const away = await ok<Meal>(w.giulia.req("PUT", `/meals/${m.id}/table/me`, { present: false }));
     expect(board(away)).toEqual([["Ramen", 1, "leading"], ["Sushi", 0, "none"]]);
-    expect(away.vote!.options[1]!.votes!.voters).toEqual([{ name: "Giulia", inHouse: true, me: true, counts: false }]);
+    expect(away.vote!.options[1]!.votes!.voters).toEqual([{ name: "Giulia", inHouse: true, me: true, proposer: true, counts: false }]);
     // Away one may vote, and isn't told to.
     await ok(vote(w.giulia, away, "Sushi", false));
     expect((await read(w.giulia, w.cal, m)).vote!.awaitingMyVote).toBe(false);
@@ -115,7 +115,7 @@ describe("«Mi va» (§5.1–§5.4)", () => {
     await ok(w.giulia.req("POST", `/houses/${w.house.id}/leave`, {}));
     const left = await read(w.bianca, w.cal, m);
     expect(board(left)).toEqual([["Ramen", 1, "leading"], ["Sushi", 0, "none"]]);
-    expect(left.vote!.options[1]!.votes!.voters).toEqual([{ name: "Giulia", inHouse: false, me: false, counts: false }]);
+    expect(left.vote!.options[1]!.votes!.voters).toEqual([{ name: "Giulia", inHouse: false, me: false, proposer: true, counts: false }]);
   });
 
   it("«Da votare» until one says «Mi va» on something; an empty meal waits for nobody", async () => {
@@ -498,6 +498,55 @@ describe("noticing it (§9.3, §9.5)", () => {
     expect((await week(w.bianca, w.mine)).leftUndecided).toEqual([{ mealId: mine.id, date: D, slot: "lunch" }]);
     clockAt(addDays(D, 8), 9);
     expect((await week(w.giulia, w.cal)).leftUndecided).toEqual([]);
+  });
+
+  it("says from any week how many are to be decided, and the first that waits for one's vote; the same rule as on the meal", async () => {
+    const w = await house();
+    const far = addDays(D, 7);
+    const near = await undecided(w.bianca, w.cal, ["Ramen"]);
+    const later = await undecided(w.bianca, w.cal, ["Sushi"], { date: far });
+    await undecided(w.bianca, w.cal, [], { slot: "lunch" });
+    // A week with none of them on screen; the calendar of today, as the page Casa reads it.
+    const toDecide = async (c: Client) => (await ok<CalendarDays>(c.req("GET", `/calendars/${w.cal}/days?from=${day(0)}&to=${day(1)}`))).toDecide;
+    const casa = async (c: Client) => ((await c.req("GET", "/houses")).json.items as HouseSummary[])[0]!.firstToDecide;
+    const at = (m: Meal) => ({ mealId: m.id, date: m.date });
+    const agrees = async (c: Client) => {
+      const meals = (await week(c, w.cal)).days.flatMap((x) => x.meals);
+      expect((await toDecide(c))!.awaiting).toBe(meals.filter((m) => m.vote?.awaitingMyVote).length);
+    };
+    expect(await toDecide(w.giulia)).toEqual({ total: 3, awaiting: 2, first: at(near) });
+    expect(await casa(w.giulia)).toEqual(at(near));
+    // Bianca proposed both, so she has voted: the first of all, an empty one at lunch.
+    expect(await toDecide(w.bianca)).toMatchObject({ total: 3, awaiting: 0, first: { date: D } });
+    await agrees(w.giulia);
+    await ok(vote(w.giulia, near, "Ramen"));
+    expect(await toDecide(w.giulia)).toEqual({ total: 3, awaiting: 1, first: at(later) });
+    expect(await casa(w.giulia)).toEqual(at(later));
+    await agrees(w.giulia);
+    // Away from the table one isn't waited for.
+    await ok(w.giulia.req("PUT", `/meals/${later.id}/table/me`, { present: false }));
+    expect((await toDecide(w.giulia))!.awaiting).toBe(0);
+    await agrees(w.giulia);
+    // Anna never voted; past the deadline of the near one only the far one waits for her.
+    expect((await toDecide(w.anna))!.awaiting).toBe(2);
+    clockAt(EVE, 20, 1);
+    expect(await toDecide(w.anna)).toEqual({ total: 3, awaiting: 1, first: at(later) });
+    await agrees(w.anna);
+    shift = 0;
+    expect((await week(w.bianca, w.mine)).toDecide).toBeNull();
+  });
+
+  it("tells who proposed an option from another person with the same name", async () => {
+    const w = await house();
+    const m = await undecided(w.bianca, w.cal, ["Ramen"]);
+    const { token } = await ok<HouseInviteCreated>(w.bianca.req("POST", `/houses/${w.house.id}/invites`, { maxUses: 5 }), 201);
+    await ok(propose(w.giulia, m, free("Sushi")), 201);
+    await ok(w.giulia.req("POST", `/houses/${w.house.id}/leave`, {}));
+    const other = await ctx.account();
+    await other.req("POST", "/houses/join", { token, displayName: "Giulia" });
+    await ok(vote(other, await read(other, w.cal, m), "Sushi"));
+    const sushi = (await read(w.bianca, w.cal, m)).vote!.options.find((o) => o.title === "Sushi")!;
+    expect(sushi.votes!.voters.map((v) => [v.name, v.inHouse, v.proposer])).toEqual([["Giulia", false, true], ["Giulia", true, false]]);
   });
 });
 

@@ -336,6 +336,8 @@ export type OptionStanding = z.infer<typeof OptionStanding>;
 /** Who said «Mi va». In a house the names are shown (§5.3); never who didn't vote. */
 export const OptionVoter = MemberRef.extend({
   me: z.boolean(),
+  /** Who proposed the option: two people of a house may have had the same name, so the page doesn't compare names. */
+  proposer: z.boolean(),
   /** false: not at the table, or not in the house any more; the vote stays and counts again when they are back. */
   counts: z.boolean(),
 });
@@ -482,6 +484,12 @@ export const CalendarDays = z.object({
   unreadComments: z.object({ total: z.int().nonnegative(), written: z.int().nonnegative(), first: z.object({ mealId: Id, date: IsoDate }).nullable() }).nullable(),
   /** This calendar's meals of the last 7 days still to be decided, in any week, the latest first (calendario-proposte.md §5.6). */
   leftUndecided: z.array(z.object({ mealId: Id, date: IsoDate, slot: MealSlot })),
+  /**
+   * The meals of a house to be decided from today on, in any week (§9.5): how many, how many wait for
+   * the reader's vote, and the first of those, or the first of all when none does. null in the
+   * personal calendar; missing from a server of before.
+   */
+  toDecide: z.object({ total: z.int().nonnegative(), awaiting: z.int().nonnegative(), first: z.object({ mealId: Id, date: IsoDate }).nullable() }).nullable().optional(),
 });
 export type CalendarDays = z.infer<typeof CalendarDays>;
 

@@ -281,6 +281,16 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
     setFocusTarget("week");
   }, [orphan]);
 
+  // `?pasto=<id>` («Vedi» for another week, the link of the page Casa): its panel opens once the week
+  // is here, and the address goes back to the plain week, so closing the panel is not undone by a reload.
+  const askedMeal = params.get("pasto");
+  const askedReady = askedMeal !== null && !!data && !stale && (!days.isFetching || meals.some((m) => m.id === askedMeal));
+  useEffect(() => {
+    if (!askedReady || !askedMeal) return;
+    setSelection({ kind: "meal", id: askedMeal });
+    setParams((p) => { const out = new URLSearchParams(p); out.delete("pasto"); return out; }, { replace: true, preventScrollReset: true });
+  }, [askedReady, askedMeal, setParams]);
+
   // Focus moves after the element it goes to is on screen.
   useEffect(() => {
     if (!focusTarget) return;
@@ -369,17 +379,28 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
     const first = newElsewhere?.first;
     if (first) openIn(first);
   };
-  /** A meal that may be in another week: the panel opens when that week arrives. */
+  /**
+   * A meal that may be in another week: week and meal go in the address together, and the panel opens
+   * when that week arrives. Selected at once, it would not be found in the week still on screen and
+   * the panel would close: the router changes the address a moment later than the page its state.
+   */
   const openIn = (first: { mealId: string; date: string }) => {
     returnFocus.current = null;
     setNotice(null);
-    if (daily) navigateView(first.date, false);
-    else setMonday(mondayOf(first.date));
-    setSelection({ kind: "meal", id: first.mealId });
+    setSelection(null);
+    setParams((p) => {
+      const out = new URLSearchParams(p);
+      out.delete("vista");
+      out.delete("data");
+      if (house) out.set("casa", house.id);
+      out.set("settimana", mondayOf(first.date));
+      out.set("pasto", first.mealId);
+      return out;
+    }, { replace: false, preventScrollReset: true });
   };
   // «2 pasti da decidere questa settimana, 1 aspetta il tuo voto» (calendario-proposte.md §9.5): only in the
-  // house's calendar, and not in the day view, where they are open on the page.
-  const toDecide = house && !daily && !stale ? undecidedNews(meals, today) : null;
+  // house's calendar, for the meals of any week from today on.
+  const toDecide = house && data && !stale ? undecidedNews(meals, today, data.toDecide, daily) : null;
   // «Giovedì cena è rimasta da decidere», for 7 days (§5.6). Missing from an API of before.
   const left = stale ? [] : (data?.leftUndecided ?? []);
   const prevWeek = () => goTo(addDays(monday, -7));
@@ -459,7 +480,7 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
         {toDecide ? (
           <p className={styles.commentsNews}>
             <span>{toDecide.text}</span>
-            <button type="button" className={styles.linkButton} aria-label="Vedi il pasto da decidere" onClick={(e) => open({ kind: "meal", id: toDecide.first.id }, e.currentTarget)}>
+            <button type="button" className={styles.linkButton} aria-label="Vedi il pasto da decidere" onClick={(e) => (meals.some((m) => m.id === toDecide.first.mealId) ? open({ kind: "meal", id: toDecide.first.mealId }, e.currentTarget) : openIn(toDecide.first))}>
               Vedi
             </button>
           </p>

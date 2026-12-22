@@ -170,7 +170,7 @@ export async function loadMealChoices(db: Db, principalId: string, rows: readonl
     const rows = openOf.get(meal.id) ?? [];
     const options = rows.map((r): MealOption => {
       const base = optionBase(r, principalId);
-      const voters = (votes.get(r.option.id) ?? []).map((v) => toVoter(v, principalId, seated));
+      const voters = (votes.get(r.option.id) ?? []).map((v) => toVoter(v, principalId, r.option.proposedByPrincipalId, seated));
       return {
         ...base,
         votes: houseId ? { count: voters.filter((v) => v.counts).length, voters, mine: voters.some((v) => v.me) } : null,

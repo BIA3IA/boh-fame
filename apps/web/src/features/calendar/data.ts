@@ -83,9 +83,9 @@ export const suggestionsQuery = (calendarId: string, date: string, slot: MealSlo
     retry: (count, err) => !gone(err) && count < 1,
   });
 
-/** «/calendario?casa=…&settimana=…»: where «Apri in Casa Milano» goes. */
-export function houseCalendarHref(houseId: string, date: string): string {
-  const p = new URLSearchParams({ casa: houseId, settimana: mondayOf(date) });
+/** «/calendario?casa=…&settimana=…»: where «Apri in Casa Milano» goes; with a meal, its panel opens too. */
+export function houseCalendarHref(houseId: string, date: string, mealId?: string): string {
+  const p = new URLSearchParams({ casa: houseId, settimana: mondayOf(date), ...(mealId ? { pasto: mealId } : {}) });
   return `/calendario?${p}`;
 }
 

@@ -42,10 +42,11 @@ export async function votesOf(db: Db, optionIds: readonly string[]): Promise<Map
   return out;
 }
 
-export const toVoter = (v: VoteRow, principalId: string, seated: ReadonlySet<string>): OptionVoter => ({
+export const toVoter = (v: VoteRow, principalId: string, proposerId: string | null, seated: ReadonlySet<string>): OptionVoter => ({
   name: v.name,
   inHouse: v.inHouse,
   me: v.principalId === principalId,
+  proposer: v.principalId === proposerId,
   counts: seated.has(v.memberId),
 });
 

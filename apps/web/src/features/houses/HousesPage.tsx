@@ -9,6 +9,7 @@ import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
+import { houseCalendarHref } from "../calendar/data.ts";
 import { rememberedName } from "../rooms/data.ts";
 import f from "../forms.module.css";
 import { houseKeys, housesQuery, memberCountLabel } from "./data.ts";
@@ -120,7 +121,7 @@ function HousesPageContent() {
                     </Link>
                   ) : null}
                   {h.mealsToDecide > 0 ? (
-                    <Link to={`/calendario?casa=${encodeURIComponent(h.id)}`} className={styles.newComments}>
+                    <Link to={h.firstToDecide ? houseCalendarHref(h.id, h.firstToDecide.date, h.firstToDecide.mealId) : `/calendario?casa=${encodeURIComponent(h.id)}`} className={styles.newComments}>
                       Pasti da decidere nel calendario
                     </Link>
                   ) : null}

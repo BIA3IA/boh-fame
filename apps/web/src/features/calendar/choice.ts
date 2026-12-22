@@ -1,4 +1,4 @@
-import type { DecidedHow, Meal, MealDecision, MealOption, MealSlot, MemberRef, OptionHistory, VoteCloseRule } from "@boh/contracts";
+import type { CalendarDays, DecidedHow, Meal, MealDecision, MealOption, MealSlot, MemberRef, OptionHistory, VoteCloseRule } from "@boh/contracts";
 import { CALENDAR_LIMITS } from "@boh/contracts";
 import { closeRuleFits, closingTime, deadlineFor, zonedDate } from "@boh/domain";
 import { queryOptions } from "@tanstack/react-query";
@@ -121,7 +121,7 @@ export function againstVote(meal: Meal, option: MealOption): string | null {
 
 /** «Giulia e Anna l'avevano votata. Ritirarla? Resta tra le scartate.» (§4.3), or null when nobody but its proposer had. */
 export function withdrawQuestion(o: MealOption): string | null {
-  const supporters = (o.votes?.voters ?? []).filter((v) => (o.mine ? !v.me : v.name !== o.proposedBy?.name));
+  const supporters = (o.votes?.voters ?? []).filter((v) => !v.proposer);
   if (supporters.length === 0) return null;
   const others = supporters.filter((v) => !v.me).map((v) => authorLabel(v));
   const said = !supporters.some((v) => v.me)
@@ -164,14 +164,21 @@ export function deadlineChoices(meal: { date: string; slot: MealSlot }, now: Dat
 export const deadlineLost = (before: Meal, after: Meal | undefined): boolean => !!before.vote?.closesAt && after?.kind === "undecided" && after.vote?.closeRule === "manual";
 export const DEADLINE_LOST = "La scadenza era già passata: lo decidete voi.";
 
-/** «2 pasti da decidere questa settimana, 1 aspetta il tuo voto» (§9.5), and the meal «Vedi» opens. */
-export function undecidedNews(meals: readonly Meal[], today: string): { text: string; first: Meal } | null {
-  const open = meals.filter((m) => m.kind === "undecided" && !m.readOnly && m.date >= today);
-  const waiting = open.filter((m) => m.vote?.awaitingMyVote);
-  const first = waiting[0] ?? open[0];
-  if (!first) return null;
-  const said = `${open.length === 1 ? "1 pasto" : `${open.length} pasti`} da decidere questa settimana`;
-  return { first, text: waiting.length === 0 ? said : `${said}, ${waiting.length === 1 ? "1 aspetta" : `${waiting.length} aspettano`} il tuo voto` };
+/**
+ * «2 pasti da decidere questa settimana, 1 aspetta il tuo voto» (§9.5), and the meal «Vedi» opens.
+ * `ahead`: from today on in any week, from the server; one of before doesn't send it, and then only
+ * the meals on screen are counted. In the day view (`daily`) those are open on the page already, so
+ * the line is there only for a meal of another day.
+ */
+export function undecidedNews(meals: readonly Meal[], today: string, ahead: CalendarDays["toDecide"], daily: boolean): { text: string; first: { mealId: string; date: string } } | null {
+  const here = meals.filter((m) => m.kind === "undecided" && !m.readOnly && m.date >= today);
+  const waiting = here.filter((m) => m.vote?.awaitingMyVote);
+  const mine = waiting[0] ?? here[0];
+  const { total, awaiting, first } = ahead ?? { total: here.length, awaiting: waiting.length, first: mine ? { mealId: mine.id, date: mine.date } : null };
+  if (!first || (daily && here.some((m) => m.id === first.mealId))) return null;
+  const where = daily ? "" : total === here.length ? " questa settimana" : here.length > 0 ? "" : total === 1 ? " in un'altra settimana" : " nelle altre settimane";
+  const said = `${total === 1 ? "1 pasto" : `${total} pasti`} da decidere${where}`;
+  return { first, text: awaiting === 0 ? said : `${said}, ${awaiting === 1 ? "1 aspetta" : `${awaiting} aspettano`} il tuo voto` };
 }
 
 const FEMININE: ReadonlySet<MealSlot> = new Set(["breakfast", "snack", "dinner"]);

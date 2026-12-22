@@ -381,9 +381,11 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
   });
 
   it("points to another week when the new comments are there", async () => {
-    render({ meals: [], unread: { total: 1, written: 1, first: { mealId: MEAL, date: addDays(monday, 7) } }, list: () => ({ items: [], count: 0, open: true, full: false }) });
+    const user = userEvent.setup();
+    render({ meals: [meal({ date: addDays(monday, 7) })], unread: { total: 1, written: 1, first: { mealId: MEAL, date: addDays(monday, 7) } }, list: () => ({ items: [], count: 0, open: true, full: false }) });
     expect(await screen.findByText("1 commento nuovo in un'altra settimana", undefined, LAZY)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Vedi" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Vedi" }));
+    expect(await screen.findByRole("dialog", { name: /^Cena,/ }, LAZY)).toBeInTheDocument();
   });
 });
 
