@@ -110,6 +110,8 @@ describe("«Importa» without an AI key", () => {
     off.unmount();
     open("/importa", { "GET /me/ai-key": () => json({ available: false, key: null }) });
     expect(await screen.findByText("I video TikTok per ora non si possono importare.", {}, slow)).toBeInTheDocument();
+    expect(await screen.findByText("Per ora non si può importare.")).toBeInTheDocument();
+    expect(screen.queryByText(/chiave AI/)).toBeNull();
     expect(screen.queryByRole("link", { name: "Vai alle impostazioni" })).toBeNull();
   });
 

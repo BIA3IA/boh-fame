@@ -203,6 +203,8 @@ function BatchProgress({ batchId }: { batchId: string }) {
     if (batch.data?.status === "running") wasRunning.current = true;
     else if (wasRunning.current && batch.data) {
       wasRunning.current = false;
+      // The worker may have marked the key as refused: Settings must not say it works.
+      void qc.invalidateQueries({ queryKey: queryKeys.aiKey });
       void qc.invalidateQueries({ queryKey: queryKeys.imports, exact: true });
     }
   }, [batch.data, qc]);
@@ -554,6 +556,8 @@ function BatchForm({ open, onOpenChange, text, onText, onStarted }: { open: bool
 
 /** Where links come from: one block per importable source, then everything else. */
 function SourceList({ sources }: { sources: Array<{ key: string; name: string }> }) {
+  const aiKey = useQuery({ ...aiKeyQuery, enabled: sources.some((src) => src.key === "tiktok") });
+  const howto = (key: string) => (key === "tiktok" && aiKey.data?.available === false ? "Per ora non si può importare." : (SOURCE_HOWTO[key] ?? DEFAULT_HOWTO));
   return (
     <section aria-labelledby="sources-title">
       <h2 id="sources-title" className={styles.sectionTitle}>
@@ -563,7 +567,7 @@ function SourceList({ sources }: { sources: Array<{ key: string; name: string }>
         {sources.map((src) => (
           <li key={src.key} className={styles.sourceRow}>
             <h3 className={styles.sourceRowName}>{src.name}</h3>
-            <p className={f.hint}>{SOURCE_HOWTO[src.key] ?? DEFAULT_HOWTO}</p>
+            <p className={f.hint}>{howto(src.key)}</p>
           </li>
         ))}
         <li className={styles.sourceRow}>

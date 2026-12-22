@@ -40,7 +40,8 @@ export function AiKeySection() {
 
 function AiKeyPanel() {
   const qc = useQueryClient();
-  const status = useQuery(aiKeyQuery);
+  // Always read again: an import may have just found out that the key is refused.
+  const status = useQuery({ ...aiKeyQuery, refetchOnMount: "always" });
   const from = (useLocation().state as AiKeyFrom | null)?.aiKeyFrom;
   const [replacing, setReplacing] = useState(false);
   const [done, setDone] = useState<"saved" | "removed" | null>(null);
