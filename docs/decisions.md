@@ -4811,7 +4811,8 @@ aperto, o il codice se ne scosta, è **deciso su delega della proprietaria, 22/1
   tavola). Se domani Giulia dice «Non ci sono», «Deciso col voto: 3 voti su 3» non diventa falso.
 - **Le righe non si riordinano mentre il pannello è aperto.** L'API manda l'ordine dei voti, e la settimana lo
   segue; nel pannello un voto spostava la riga sotto il dito e il «Mi va» dopo finiva su un'altra. Chi è in
-  testa lo dicono la pillola e il numero. `rank` è uscito dal contratto: è la posizione nell'elenco.
+  testa lo dicono la pillola e il numero. Per lo stesso motivo la riga dei voti c'è sempre («Nessun voto»), e
+  «Scegli questa» resta anche su chi è in testa quando le opzioni sono più di una. `rank` è uscito dal contratto: è la posizione nell'elenco.
 - **«Mi va» si accende subito**, ma ogni pulsante aspetta la sua risposta prima di un altro tocco. Se il
   server rifiuta, torna com'era e la pagina dice perché.
 - **Copiare un pasto da decidere** porta le opzioni, non i voti, e prende la scadenza di default del posto
@@ -4823,10 +4824,14 @@ aperto, o il codice se ne scosta, è **deciso su delega della proprietaria, 22/1
   «senza voti», che sarebbe falso.
 - **Ritirare un'opzione votata da altri chiede conferma** con i nomi, e la tiene tra le scartate
   (`keep_in_history`, fissato al ritiro). Prima della decisione si legge sotto «Ritirate durante questo voto».
-- **«2 pasti da decidere questa settimana…» sta solo nella settimana di casa**: in «Mie» il pasto di casa è in
-  sola lettura e ha già la pillola «Da votare», nella vista Giorno è aperto sulla pagina. **«Giovedì cena è
+- **«2 pasti da decidere…» conta da oggi in poi, in qualunque settimana**, e sta solo nel calendario di casa: in
+  «Mie» il pasto di casa è in sola lettura e ha già la pillola «Da votare». Il server manda quanti sono e il primo
+  da votare (`toDecide`, facoltativo); nella vista Giorno la riga c'è solo se quel pasto è di un altro giorno. **«Giovedì cena è
   rimasta da decidere»** (7 giorni) c'è anche nel personale; se sono di più, nomina l'ultimo e conta gli altri.
-- **Nella pagina Casa «Pasti da decidere nel calendario»** guarda da oggi in poi, non solo questa settimana.
+- **Nella pagina Casa «Pasti da decidere nel calendario»** apre il primo da votare, o il primo di tutti: il link ha
+  `&pasto=<id>`, che la pagina toglie dall'indirizzo appena ha aperto il pannello.
+- **«Vedi» verso un'altra settimana** passa dallo stesso `&pasto=<id>`. Prima il pannello si chiudeva appena
+  aperto, perché il pasto si cercava nella settimana ancora sullo schermo: valeva anche per i commenti nuovi.
 - **La vista Giorno** mette l'icona del voto sui pasti da decidere di casa; nel personale restano le posate.
 - **Con l'app aperta e il server tornato indietro**, la pagina nuova legge risposte senza voti né scadenza: non
   mostra «Mi va» né «Cambia», e il resto funziona.

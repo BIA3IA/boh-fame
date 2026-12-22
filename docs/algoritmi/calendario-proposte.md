@@ -568,8 +568,11 @@ Niente notifiche (spec §3.2), come per i commenti (`calendario.md` §7.6). Per 
   votare»** (melanzana) se il voto è aperto, sei a tavola e non hai ancora un «Mi va» su nessuna
   opzione. Proporre conta come votare.
 - **In cima al calendario di casa**, con gli altri avvisi: «2 pasti da decidere questa settimana, 1
-  aspetta il tuo voto», con «Vedi» che porta al primo da votare.
-- **Nella pagina Casa**, accanto alla casa: «Pasti da decidere nel calendario».
+  aspetta il tuo voto», con «Vedi» che porta al primo da votare. Conta da oggi in poi, in qualunque
+  settimana: la cena di lunedì si chiude domenica sera, e chi guarda la settimana prima deve saperlo. Se
+  sono altrove lo dice («1 pasto da decidere in un'altra settimana, …»), e «Vedi» ci va. Nella vista Giorno
+  compare solo per un pasto di un altro giorno.
+- **Nella pagina Casa**, accanto alla casa: «Pasti da decidere nel calendario», che apre quel pasto.
 - **Nei commenti** del pasto, le righe del sistema nuove: il voto aperto, ogni opzione aggiunta, la
   decisione e il suo annullamento. Accendono il contatore «nuovi» come le altre righe del sistema
   (`calendario.md` §7.6). I voti non fanno righe: sarebbero troppe, e i nomi sono già sotto le opzioni.
@@ -1234,7 +1237,8 @@ il limite lo permette; altrimenti 422 e la pagina chiede la selezione.
 ### A.5 Contratti (`packages/contracts/src/calendar.ts`)
 
 Schizzo: fa fede il codice (dal passo 4b: `VotePut` si chiama `OptionVotePut`, niente `rank`, e in più
-`MealDecision.tally`, `HistoricalOption.voters`, `CalendarDays.leftUndecided`, `HouseSummary.mealsToDecide`).
+`MealDecision.tally`, `HistoricalOption.voters`, `CalendarDays.leftUndecided`, `CalendarDays.toDecide`, `HouseSummary.mealsToDecide` e
+`firstToDecide`, `OptionVoter.proposer`).
 
 ~~~ts
 export const MealKind = z.enum(["recipe", "free", "leftovers", "undecided"]);
