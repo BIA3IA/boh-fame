@@ -12,7 +12,7 @@ export const CAPTION_AI_MODEL = "claude-haiku-5-5";
 
 const BASE_URL = "https://api.anthropic.com";
 const VERIFY_TIMEOUT_MS = 10_000;
-/** With TikTok's 25 seconds (pipeline.ts) it must end before the job's 60-second lease, or it would be paid twice. */
+/** With TikTok's 25 seconds (pipeline.ts) it must end before the job's 60-second lease, or another worker takes the item and the answer is lost. */
 const EXTRACT_TIMEOUT_MS = 30_000;
 
 export class AnthropicProvider implements AiProvider {

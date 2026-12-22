@@ -382,6 +382,9 @@ describe("optional AI extraction", () => {
     ["Lazy roast with potatoes and butter, forget it for 1.5 hours", "keeps an hour and a half", 90, 90],
     ["Arrosto con patate e burro, dimenticatelo nel forno per 1,5 ore", "keeps an hour and a half with a comma", 90, 90],
     ["Arrosto con patate e burro, dimenticatelo nel forno per 1,5 ore", "removes the five hours after the comma", 300, null],
+    ["Arrosto con patate e burro, dimenticatelo nel forno per 1.30 h", "keeps the minutes after the point", 90, 90],
+    ["Arrosto con patate e burro, dimenticatelo nel forno per 1.3 ore", "does not take one digit for minutes", 90, null],
+    ["Frittata al forno con patate, cipolle, uova 3,1 ora e si mangia", "keeps the hour after a list", 60, 60],
     ["Frittata con 3 uova, patate e cipolle, come la faceva la nonna", "removes the hours read from the eggs", 180, null],
   ])("%s: %s", async (caption, _what, minutes, kept) => {
     await setAIPermission(true);
