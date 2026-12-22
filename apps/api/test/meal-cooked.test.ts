@@ -9,7 +9,7 @@ import { calendarOf, get, houseOf, input, put, recipe, refresh, row, shop } from
 /**
  * Step 7 of docs/algoritmi/calendario.md §14: «Ho cucinato» on a calendar meal. Two people, or two
  * tabs, make the pantry drop once; cooked, not cooked and cooked again are two events; which pantry
- * the calendar uses, and what happens to it when someone leaves the house; «L'hai cucinata?».
+ * the calendar uses, and what happens to it when someone leaves the house; «L'hai cucinato?».
  */
 
 const NOW = new Date("2026-12-20T10:00:00.000Z");
@@ -297,7 +297,7 @@ describe("the calendar's pantry (§9.2)", () => {
   });
 });
 
-describe("«L'hai cucinata?» (§9.3)", () => {
+describe("«L'hai cucinato?» (§9.3)", () => {
   /** Meals of the days before today, put there when they could be. */
   async function past() {
     clock = at(FRI);

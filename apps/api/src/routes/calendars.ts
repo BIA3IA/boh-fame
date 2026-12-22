@@ -393,7 +393,7 @@ async function leftUndecided(db: Db, calendarId: string, today: string): Promise
   return rows.sort((a, b) => compareMeals(b, a)).map((m) => ({ mealId: m.id, date: m.date, slot: m.slot }));
 }
 
-/** «Lunedì: carbonara. L'hai cucinata?» (§9.3): the recipes still readable here, for 7 days after the meal, the latest first. */
+/** «Lunedì: carbonara. L'hai cucinato?» (§9.3): the recipes still readable here, for 7 days after the meal, the latest first. */
 async function toConfirm(db: Db, principalId: string, calendarId: string, today: string): Promise<NonNullable<CalendarDays["toConfirm"]>> {
   const rows = await db
     .select({ id: s.meals.id, date: s.meals.date, slot: s.meals.slot, position: s.meals.position, title: s.recipeVersions.title })
@@ -839,7 +839,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     });
     return c.json(await loadMeal(db, session.principalId, id, now));
   })
-  /** «No» to «L'hai cucinata?» (§9.3): the meal was skipped. A value, not a toggle: twice changes nothing. */
+  /** «No» to «L'hai cucinato?» (§9.3): the meal was skipped. A value, not a toggle: twice changes nothing. */
   .post("/meals/:id/skip", (c) => setSkipped(c, true))
   /** «Non era saltato». */
   .delete("/meals/:id/skip", (c) => setSkipped(c, false))

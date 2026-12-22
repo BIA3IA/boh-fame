@@ -17,6 +17,7 @@ import { cap, keepUnits } from "../../lib/text.ts";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { dayLong } from "../calendar/data.ts";
 import f from "../forms.module.css";
+import { houseLabel } from "../houses/data.ts";
 import { qtyLabel } from "../pricing/format.ts";
 import styles from "./history.module.css";
 
@@ -158,6 +159,7 @@ function RecordItem({ record, onRemoved }: { record: CookingRecord; onRemoved: (
         {/* «Rifalla» goes straight to the kitchen: what one doesn't eat is said here. */}
         <DietaryBadge check={recipe?.dietary} />
         <p>{record.servings ? `Per ${record.servings}` : "Dosi originali"}</p>
+        {record.calendar ? <p>Dal {record.calendar.houseName ? `calendario di ${houseLabel(record.calendar.houseName)}` : "tuo calendario"}</p> : null}
         {c && c.adjustments.length > 0 ? (
           <p>
             Tolto dalla dispensa{c.pantryName ? ` «${c.pantryName}»` : ""}: {c.adjustments.map((a) => `${a.name} ${keepUnits(qtyLabel(a.quantity))}`).join(", ")}
@@ -259,7 +261,7 @@ function HistoryPageContent() {
           <ErrorState error={records.error} onRetry={() => void records.refetch()} />
         ) : records.data.length === 0 ? (
           <Empty title="Ancora niente qui" art="history">
-            <p>Quando finisci una ricetta in modalità cucina, premi «Sì, ho cucinato»: la ritrovi qui con il tuo giudizio.</p>
+            <p>Quando finisci una ricetta in modalità cucina, premi «Sì, ho cucinato», oppure segna un pasto del calendario: la ritrovi qui con il tuo giudizio.</p>
             <ButtonLink to="/scegli">Trova cosa cucinare</ButtonLink>
           </Empty>
         ) : (

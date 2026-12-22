@@ -1,5 +1,6 @@
-import type { HouseSummary, Meal, MealSlot } from "@boh/contracts";
+import type { CalendarSummary, HouseSummary, Meal, MealSlot } from "@boh/contracts";
 import { CALENDAR_LIMITS } from "@boh/contracts";
+import { cookingOpenOn, skippingOpenOn } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Plus, Sparkles } from "lucide-react";
 import { type ChangeEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -17,6 +18,7 @@ import { authorLabel, houseLabel } from "../houses/data.ts";
 import { type Draft, draftUnsaved, editUnsaved, useMealDrafts, written } from "./kept-drafts.ts";
 import { calendarKeys, commentsLabel, dayLong, houseCalendarHref, lastCommentLabel, newLabel, portionsLabel, SLOT_AT_HOUSE, SLOT_IN_SENTENCE, SLOT_LABEL, SLOT_OF_YOURS, weekdayOf } from "./data.ts";
 import { canProposeAlternative } from "./choice.ts";
+import { CookSection } from "./CookSection.tsx";
 import { useIdempotencyKey } from "./idempotency.ts";
 import { type EditAction, MealActions } from "./MealActions.tsx";
 import { MealChoice } from "./MealChoice.tsx";
@@ -54,7 +56,7 @@ export function Notice({ notice }: { notice: PanelNotice | null }) {
   );
 }
 
-type Row = "table" | "comments" | "edit";
+type Row = "cook" | "table" | "comments" | "edit";
 
 /**
  * A meal, the same in the day (`inline`, a card with its photo) and in the week (a panel, without):
@@ -65,6 +67,7 @@ type Row = "table" | "comments" | "edit";
  */
 export function MealPanel({
   meal: current,
+  calendar,
   slotSize,
   window,
   today,
@@ -81,9 +84,12 @@ export function MealPanel({
   photo,
   headAction,
   showComments,
+  showCook,
   onHold,
 }: {
   meal: Meal;
+  /** The one on screen, for the pantry «Ho cucinato» takes from. */
+  calendar: CalendarSummary;
   /** How many meals share its place, for «Prima» and «Dopo». */
   slotSize: number;
   window: { from: string; to: string };
@@ -108,6 +114,8 @@ export function MealPanel({
   headAction?: ReactNode;
   /** «Vedi» asked for the comments: a new number opens their row and goes there. */
   showComments?: number | undefined;
+  /** The same for «Sì» to «L'hai cucinato?». */
+  showCook?: number | undefined;
   /** While its wheel turns, the meal as it still looks here, so the page behind doesn't tell first; then null. */
   onHold?: (meal: Meal | null) => void;
 }) {
@@ -133,12 +141,14 @@ export function MealPanel({
   const text = textDraft?.text ?? savedText;
   const note = drafts.note?.text ?? savedNote;
   const [open, setOpen] = useState<ReadonlySet<Row>>(new Set());
+  const [cookSeen, setCookSeen] = useState(false);
   const [action, setAction] = useState<EditAction | null>(null);
   // Half done in a row and not saved: a guest, a day to move to.
   const [guestDraft, setGuestDraft] = useState(false);
   const [moveDraft, setMoveDraft] = useState(false);
   const [pickerSlot, setPickerSlot] = useState<HTMLElement | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  const cookToggle = useRef<HTMLButtonElement>(null);
   const tableToggle = useRef<HTMLButtonElement>(null);
   const commentsToggle = useRef<HTMLButtonElement>(null);
   const editToggle = useRef<HTMLButtonElement>(null);
@@ -160,12 +170,20 @@ export function MealPanel({
       if (!next.delete(row)) next.add(row);
       return next;
     });
+  useEffect(() => {
+    if (open.has("cook")) setCookSeen(true);
+  }, [open]);
 
   useEffect(() => {
     if (!showComments) return;
     setOpen((prev) => new Set(prev).add("comments"));
     commentsToggle.current?.focus();
   }, [showComments]);
+  useEffect(() => {
+    if (!showCook) return;
+    setOpen((prev) => new Set(prev).add("cook"));
+    cookToggle.current?.focus();
+  }, [showCook]);
 
   // The meal changed on the server (a move, a save, another tab, or someone at the table, which
   // changes the people without the version): the number follows it, unless it holds an edit not
@@ -248,14 +266,20 @@ export function MealPanel({
   const warnings = warningLines(meal);
   const facts = [
     // «0 a tavola, 4 porzioni» says nothing: that nobody is there is on the row «A tavola».
+    meal.cooked ? (meal.cooked.by ? `cucinato da ${authorLabel(meal.cooked.by)}` : "cucinato") : meal.skipped ? "saltato" : null,
     table && table.size > 0 ? `${table.size} a tavola` : null,
     hasPeople && meal.servings !== null ? portionsLabel(meal.servings) : null,
     meal.kind === "free" ? "non entra nella spesa" : null,
   ].filter((x) => x !== null);
-  const alternative = canProposeAlternative(meal, today) && writable ? (meal.houseId ? "Proponi un'alternativa" : "Aggiungi un'alternativa") : null;
+  // What was cooked stays as it was (calendario.md §4.4).
+  const cooked = !!meal.cooked;
+  const alternative = canProposeAlternative(meal, today) && writable && !cooked ? (meal.houseId ? "Proponi un'alternativa" : "Aggiungi un'alternativa") : null;
   const Title = inline ? "h4" : "h3";
   const name = undecided ? "Da decidere" : meal.title;
-  const portions = writable && hasPeople;
+  const portions = writable && hasPeople && !cooked;
+  // «Ho cucinato» (§9.1), and what one can take back. Without `cooked` the server is one of before.
+  const cookRow =
+    writable && meal.kind === "recipe" && meal.cooked !== undefined && (cooked || meal.recipe?.available ? cookingOpenOn(meal.date, today) : !!meal.skipped && skippingOpenOn(meal.date, today));
 
   const portionRows = portions ? (
     <form
@@ -364,6 +388,31 @@ export function MealPanel({
         />
       </div>
       <div className={styles.rows}>
+        {cookRow ? (
+          <MealRow
+            level={inline ? 5 : 4}
+            title={cooked ? "Cucinato" : "Ho cucinato"}
+            summary={cooked ? (meal.cooked!.inMyHistory ? "nel tuo storico" : "non nel tuo storico") : meal.skipped ? "saltato" : "com'è andata, dispensa"}
+            open={open.has("cook")}
+            onToggle={() => toggle("cook")}
+            toggleRef={cookToggle}
+          >
+            {/* It reads the recipe and the pantries: only once asked for, then it stays with what one wrote. */}
+            {open.has("cook") || cookSeen ? (
+              <CookSection
+                meal={meal}
+                calendar={calendar}
+                onNotice={onNotice}
+                onChanged={onChanged}
+                onDone={() => {
+                  const at = document.activeElement;
+                  if (at === document.body || cookToggle.current?.closest("div")?.contains(at)) cookToggle.current?.focus({ preventScroll: true });
+                  setOpen((prev) => new Set([...prev].filter((r) => r !== "cook")));
+                }}
+              />
+            ) : null}
+          </MealRow>
+        ) : null}
         {table || portions ? (
           <MealRow
             level={inline ? 5 : 4}
@@ -399,7 +448,7 @@ export function MealPanel({
             level={inline ? 5 : 4}
             title="Modifica"
             unsaved={textDirty || noteDirty || moveDraft}
-            summary={undecided ? "nota, giorno" : meal.kind === "free" ? "testo, nota, giorno" : "nota, piatto, giorno"}
+            summary={cooked ? "nota, copia" : undecided ? "nota, giorno" : meal.kind === "free" ? "testo, nota, giorno" : "nota, piatto, giorno"}
             open={open.has("edit")}
             onToggle={() => toggle("edit")}
             toggleRef={editToggle}

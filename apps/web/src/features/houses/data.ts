@@ -95,7 +95,9 @@ export function useScope(): { scope: Scope; houses: HouseSummary[]; setScope: (h
     scope: house ? { kind: "house", house } : { kind: "me" },
     houses: items,
     setScope: setSaved,
-    ready: !houses.isPending && !me.isPending,
+    // An answer that failed and is asked again (another reader mounts) is pending once more, but not
+    // new: a page that waited for it again would unmount that reader, and so on without end.
+    ready: (houses.isFetched || !houses.isPending) && !me.isPending,
   };
 }
 

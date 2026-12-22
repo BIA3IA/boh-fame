@@ -90,7 +90,7 @@ describe("Boh, storico", { timeout: 20_000 }, () => {
           notSubtracted: [],
         },
       }),
-      record(2, "Frittata", at(today, "11:00")),
+      record(2, "Frittata", at(today, "11:00"), { calendar: { houseName: "Casa Milano" } }),
       record(3, "Risotto", at(addDays(today, -1)), { recipe: null, recipeId: null, servings: null }),
     ]);
     expect(await screen.findByRole("heading", { level: 2, name: "Oggi" }, LAZY)).toBeInTheDocument();
@@ -102,6 +102,8 @@ describe("Boh, storico", { timeout: 20_000 }, () => {
     expect(carbonara).toHaveTextContent(/Tolto dalla dispensa «Casa»: spaghetti 200\sg/);
     expect(carbonara).toHaveTextContent("«Più pepe»");
     expect(frittata).not.toHaveTextContent(/dispensa/);
+    expect(frittata).toHaveTextContent("Dal calendario di Casa Milano");
+    expect(carbonara).not.toHaveTextContent(/calendario/);
     expect(within(risotto!).queryByRole("link")).toBeNull();
     expect(risotto).toHaveTextContent("Ricetta non più disponibile");
 

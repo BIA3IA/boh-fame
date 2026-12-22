@@ -102,12 +102,16 @@ function Facts({ meal: m, preview }: { meal: Meal; preview: boolean }) {
   return m.servings !== null ? <span className="num">{portionsLabel(m.servings)}</span> : null;
 }
 
+/** «Cucinato», «Saltato»: who did is in the panel. */
+const cookedLabel = (m: Meal) => (m.cooked ? "Cucinato" : m.skipped ? "Saltato" : null);
+
 function Signs({ meal: m, ownHere }: { meal: Meal; ownHere: boolean }) {
   const absent = absentLabel(m.table);
   const warning = warningSign(m);
   const comments = m.comments?.count ?? 0;
   return (
     <>
+      {cookedLabel(m) ? <span>{cookedLabel(m)}</span> : null}
       {m.recipe && !m.recipe.available ? <span className={styles.warn}>{unavailableLabel(m)}</span> : null}
       {warning ? <span className={styles.warn}>{warning}</span> : null}
       {absent ? <span className={styles.warn}>{absent}</span> : null}
@@ -140,6 +144,7 @@ function mealLabel(m: Meal, ownHere = false): string {
   if (m.readOnly && m.houseName) parts.push(`pasto di ${houseLabel(m.houseName)}`);
   if (m.kind === "recipe" && m.servings !== null) parts.push(portionsLabel(m.servings));
   if (m.kind === "free") parts.push("non nella spesa");
+  if (cookedLabel(m)) parts.push(cookedLabel(m)!.toLowerCase());
   if (inListsLabel(m)) parts.push(inListsLabel(m)!.replace("In lista", "in lista"));
   if (m.kind === "undecided") parts.push(optionsOf(m).length > 0 ? `${optionsLabel(optionsOf(m).length)}: ${optionsPreview(m)}` : optionsPreview(m));
   if (m.kind === "undecided") {
