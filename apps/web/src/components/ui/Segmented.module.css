@@ -1,0 +1,92 @@
+/* A few options in one bordered track: one control, not a row of pills. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.track {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.segment {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Stretched over its label: the checkbox and radio size of base.css doesn't apply here. */
+.segment input {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.face {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: var(--tap);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-inner);
+  background: transparent;
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+.face > svg {
+  flex: none;
+}
+
+.segment:hover > .face,
+button.face:hover {
+  background: var(--primary-soft);
+}
+
+.segment input:checked + .face,
+.face[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.segment input:focus-visible + .face,
+.face:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.face[aria-disabled="true"] {
+  cursor: progress;
+}
+
+/* Three answers and a tick on one line of a 320 px phone. */
+@media (max-width: 380px) {
+  .face {
+    padding-inline: var(--space-1);
+    font-size: 0.875rem;
+  }
+}
