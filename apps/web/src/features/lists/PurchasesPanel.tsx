@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
+import { Choice } from "../../components/ui/Segmented.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { useOnline } from "../../lib/online.ts";
@@ -19,16 +20,28 @@ import styles from "./lists.module.css";
 
 /**
  * A row that can go into a pantry: an ingredient of the recipes or of «Da ricomprare», not yet in
- * (frigo.md §4.1, §8.2). Manual rows are notes.
+ * (frigo.md §4.1, §8.2); or one product for several of them, that goes in as the one chosen.
+ * Manual rows are notes.
  */
-export const canAddToPantry = (i: ShoppingItem) => i.origin !== "manual" && Boolean(i.content?.ingredientId) && !i.addedToPantry;
+const canAddToPantry = (i: ShoppingItem) => i.origin !== "manual" && !i.addedToPantry && Boolean(i.content?.ingredientId || i.pantryFoods?.length);
+
+/** One product for several ingredients, and the row no longer says which: the panel says why it can't go in. */
+const cannotSay = (i: ShoppingItem) => i.origin === "recipe" && !i.addedToPantry && !i.content?.ingredientId && (i.content?.requirementIds.length ?? 0) > 1 && !i.pantryFoods?.length;
+
+/** A row the panel has something to say about: the button that opens it is there for these. */
+export const inPurchases = (i: ShoppingItem) => canAddToPantry(i) || cannotSay(i);
 
 interface Draft {
   include: boolean;
   amount: string;
   unit: Unit;
   expiresOn: string;
+  /** Of the ingredients of a row bought for several, the one it goes in as. */
+  food?: string;
 }
+
+/** What a row bought for several ingredients goes in as: the one chosen, or the one the list proposes. */
+const foodOf = (i: ShoppingItem, d: Draft) => i.pantryFoods?.find((x) => x.ingredientId === d.food) ?? i.pantryFoods?.[0];
 
 /** The proposed amount as the fields show it: «1,5» and a unit of the menu. */
 function fieldsOf(q: Quantity | null, fallback: Quantity | null): { amount: string; unit: Unit } {
@@ -77,7 +90,8 @@ export function PurchasesPanel({
   /** The tick as the page shows it, offline queue included. */
   isChecked: (i: ShoppingItem) => boolean;
   onClose: () => void;
-  onDone: (result: ListPurchasesResult, pantryName: string) => void;
+  /** `foods`: by row, the name of the ingredient chosen for one bought for several. */
+  onDone: (result: ListPurchasesResult, pantryName: string, foods: Record<string, string>) => void;
 }) {
   const qc = useQueryClient();
   const online = useOnline();
@@ -86,6 +100,7 @@ export function PurchasesPanel({
   const eligible = list.items.filter(canAddToPantry);
   const ticked = eligible.filter(isChecked);
   const unticked = eligible.filter((i) => !isChecked(i));
+  const unknown = list.items.filter(cannotSay);
   const already = list.items.filter((i) => i.addedToPantry);
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
     Object.fromEntries(eligible.map((i) => [i.id, { include: isChecked(i), ...fieldsOf(proposedOf(i), i.content?.required ?? null), expiresOn: "" }])),
@@ -100,14 +115,14 @@ export function PurchasesPanel({
   const invalid = chosen.filter((i) => draftOf(i).amount.trim() !== "" && parseAmount(draftOf(i).amount) === null);
 
   const add = useMutation({
-    mutationFn: (body: Omit<ListPurchasesCreate, "operationId">) =>
+    mutationFn: ({ body }: { body: Omit<ListPurchasesCreate, "operationId">; foods: Record<string, string> }) =>
       api<ListPurchasesResult>(`/shopping-lists/${list.id}/purchases`, { method: "POST", body: { ...body, operationId: operationId(SCOPE(list.id)) } }),
-    onSuccess: (r) => {
+    onSuccess: (r, { foods }) => {
       finishOperation(SCOPE(list.id));
       qc.setQueryData(queryKeys.list(list.id), r.list);
       void qc.invalidateQueries({ queryKey: queryKeys.pantries });
       void qc.invalidateQueries({ queryKey: queryKeys.quotes });
-      onDone(r, pantries.find((p) => p.value === r.pantryId)?.label ?? "");
+      onDone(r, pantries.find((p) => p.value === r.pantryId)?.label ?? "", foods);
     },
     onError: (err) => {
       const code = err instanceof ApiError ? err.code : null;
@@ -130,20 +145,23 @@ export function PurchasesPanel({
   const submit = () => {
     if (add.isPending || !pantryId || chosen.length === 0 || invalid.length > 0) return;
     setFailed(null);
-    add.mutate({
-      pantryId,
-      lines: chosen.map((i) => {
-        const d = draftOf(i);
-        const value = parseAmount(d.amount);
-        return { itemId: i.id, quantity: value ? { value, unit: d.unit } : null, expiresOn: d.expiresOn || null };
-      }),
+    const foods: Record<string, string> = {};
+    const lines = chosen.map((i) => {
+      const d = draftOf(i);
+      const value = parseAmount(d.amount);
+      const food = foodOf(i, d);
+      if (food) foods[i.id] = food.name;
+      return { itemId: i.id, quantity: value ? { value, unit: d.unit } : null, expiresOn: d.expiresOn || null, ...(food ? { ingredientId: food.ingredientId } : {}) };
     });
+    add.mutate({ body: { pantryId, lines }, foods });
   };
 
   const row = (i: ShoppingItem) => {
     const d = draftOf(i);
     const bought = boughtText(i);
     const bad = d.include && d.amount.trim() !== "" && parseAmount(d.amount) === null;
+    const foods = i.pantryFoods ?? [];
+    const food = foodOf(i, d);
     const zero = bad && /^0+([.,]0*)?$/.test(d.amount.trim());
     return (
       <li key={i.id} className={styles.purchaseRow}>
@@ -156,6 +174,15 @@ export function PurchasesPanel({
         </label>
         {d.include ? (
           <div className={styles.purchaseFields}>
+            {food ? (
+              <div className={styles.foodPick}>
+                {foods.length > 1 ? (
+                  <Choice label="In dispensa va come" value={food.ingredientId} onChange={(v) => edit(i.id, { food: v })} options={foods.map((x) => ({ value: x.ingredientId, label: cap(x.name) }))} />
+                ) : (
+                  <p className={f.hint}>In dispensa va come «{cap(food.name)}».</p>
+                )}
+              </div>
+            ) : null}
             <div className={`${f.field} ${styles.amountField}`}>
               <label htmlFor={`${i.id}-amount`} className={f.label}>
                 Quanto ne hai preso
@@ -203,13 +230,26 @@ export function PurchasesPanel({
         <Select label="In quale dispensa" value={pantryId ?? ""} onChange={setPantry} options={pantries} className={styles.pantryPick} />
       )}
 
-      {eligible.length === 0 ? <p className={f.hint}>Non c'è niente da aggiungere: le righe degli ingredienti sono già in dispensa.</p> : null}
+      {eligible.length === 0 && unknown.length === 0 ? <p className={f.hint}>Non c'è niente da aggiungere: le righe degli ingredienti sono già in dispensa.</p> : null}
       {ticked.length > 0 ? <ul className={styles.purchaseList}>{ticked.map(row)}</ul> : null}
       {unticked.length > 0 ? (
         <>
           <h3 className={styles.purchasesSub}>{ticked.length > 0 ? "Non spuntate" : "Righe della lista"}</h3>
           {ticked.length === 0 ? <p className={f.hint}>Non hai spuntato niente: scegli tu cosa hai preso.</p> : null}
           <ul className={styles.purchaseList}>{unticked.map(row)}</ul>
+        </>
+      ) : null}
+      {unknown.length > 0 ? (
+        <>
+          <h3 className={styles.purchasesSub}>Da aggiungere a mano</h3>
+          <ul className={styles.purchaseList}>
+            {unknown.map((i) => (
+              <li key={i.id} className={styles.purchaseRow}>
+                <span className={styles.itemName}>{cap(i.name)}</span>
+                <p className={f.hint}>Vale per più ingredienti, ma non riusciamo a dire quali: aggiungili tu dalla pagina della dispensa.</p>
+              </li>
+            ))}
+          </ul>
         </>
       ) : null}
       {already.length > 0 ? (
@@ -238,12 +278,14 @@ export function PurchasesPanel({
 }
 
 /** What the page says after the purchases went in. */
-export function purchasesMessage(r: ListPurchasesResult, list: ShoppingList, pantryName: string): string {
-  const name = (id: string) => cap(list.items.find((i) => i.id === id)?.name ?? "");
+export function purchasesMessage(r: ListPurchasesResult, list: ShoppingList, pantryName: string, foods: Record<string, string> = {}): string {
+  const rowName = (id: string) => cap(list.items.find((i) => i.id === id)?.name ?? "");
+  // Of a row bought for several ingredients, the one that went in.
+  const name = (id: string) => cap(foods[id] ?? rowName(id));
   const where = pantryName ? ` nella dispensa «${pantryName}»` : " in dispensa";
   const added = r.added.length === 1 ? `${name(r.added[0]!)} è${where}.` : r.added.length > 1 ? `${r.added.length} acquisti sono${where}: ${r.added.map(name).join(", ")}.` : "";
   // Another phone or another member: the same words for both.
-  const before = r.alreadyAdded.length ? ` Erano già in dispensa: ${r.alreadyAdded.map(name).join(", ")}.` : "";
+  const before = r.alreadyAdded.length ? ` Erano già in dispensa: ${r.alreadyAdded.map(rowName).join(", ")}.` : "";
   if (!added) return `Era già tutto${where}: non abbiamo aggiunto niente.`;
   return `${added}${before}`;
 }

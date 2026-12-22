@@ -233,6 +233,72 @@ describe("«Aggiungi gli acquisti alla dispensa»", { timeout: 20_000 }, () => {
     expect(within(panel).getByText(/· da integrare: 200 g$/)).toBeInTheDocument();
   });
 
+  /** One box of eggs for the yolks and the eggs: the row says no ingredient of its own. */
+  const EGGS = [
+    { ingredientId: id(301), name: "uovo" },
+    { ingredientId: id(302), name: "tuorlo" },
+  ];
+  const several = (over: Partial<ShoppingItem> = {}) =>
+    row(6, "tuorlo, uovo", {
+      checked: true,
+      content: content("tuorlo, uovo", { ingredientId: null, requirementIds: [`ing:${id(301)}:count`, `ing:${id(302)}:count`], missing: { value: "6", unit: "piece" }, required: { value: "6", unit: "piece" } }),
+      pantryFoods: EGGS,
+      ...over,
+    });
+  const answer = (item: ShoppingItem) => (body: Record<string, unknown>) =>
+    json({ eventId: id(900), operationId: String(body.operationId), replayed: false, pantryId: OTHER_PANTRY, added: [item.id], alreadyAdded: [], list: list([{ ...item, addedToPantry: { at: NOW, by: null } }]) } satisfies ListPurchasesResult, 201);
+  const openPanel = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole("button", { name: "Aggiungi gli acquisti alla dispensa" }, { timeout: 8000 }));
+    return screen.getByRole("region", { name: "Cosa hai comprato" });
+  };
+
+  it("a row bought for several ingredients asks which one goes in, with the list's proposal chosen", async () => {
+    const user = userEvent.setup();
+    const sent = setup([several()], answer(several()));
+    const panel = await openPanel(user);
+    expect(within(panel).getByRole("checkbox", { name: /Tuorlo, uovo/ })).toBeChecked();
+    const choice = within(panel).getByRole("radiogroup", { name: "In dispensa va come" });
+    expect(within(choice).getAllByRole("radio").map((r) => r.closest("label")!.textContent)).toEqual(["Uovo", "Tuorlo"]);
+    expect(within(choice).getByRole("radio", { name: "Uovo" })).toBeChecked();
+    await user.click(within(panel).getByRole("button", { name: "Aggiungi 1 acquisto" }));
+    // The answer names what went in, not the whole row.
+    expect(await screen.findByRole("status", {}, { timeout: 4000 })).toHaveTextContent("Uovo è nella dispensa «Cantina».");
+    expect(sent[0]!.lines).toEqual([{ itemId: several().id, quantity: { value: "6", unit: "piece" }, expiresOn: null, ingredientId: id(301) }]);
+  });
+
+  it("the other ingredient can be chosen; a row of one ingredient sends none and asks nothing", async () => {
+    const user = userEvent.setup();
+    const sent = setup([several(), SPAGHETTI], answer(several()));
+    const panel = await openPanel(user);
+    expect(within(panel).getAllByRole("radiogroup", { name: "In dispensa va come" })).toHaveLength(1);
+    await user.click(within(panel).getByRole("radio", { name: "Tuorlo" }));
+    await user.click(within(panel).getByRole("button", { name: "Aggiungi 2 acquisti" }));
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    const lines = sent[0]!.lines as Array<Record<string, unknown>>;
+    expect(lines.find((x) => x.itemId === several().id)).toMatchObject({ ingredientId: id(302) });
+    expect(lines.find((x) => x.itemId === SPAGHETTI.id)).not.toHaveProperty("ingredientId");
+  });
+
+  it("names too long for the segments are a menu; one ingredient left is said, not asked", async () => {
+    const user = userEvent.setup();
+    const long = several({ pantryFoods: [{ ingredientId: id(301), name: "formaggio spalmabile fresco" }, { ingredientId: id(302), name: "robiola" }] });
+    const one = { ...several({ pantryFoods: [EGGS[1]!] }), id: id(107) };
+    setup([long, one], () => json({}, 500));
+    const panel = await openPanel(user);
+    expect(within(panel).queryByRole("radiogroup")).toBeNull();
+    expect(within(panel).getByRole("button", { name: /In dispensa va come/ })).toHaveTextContent("Formaggio spalmabile fresco");
+    expect(within(panel).getByText("In dispensa va come «Tuorlo».")).toBeInTheDocument();
+  });
+
+  it("a row that no longer says its ingredients stays in sight, with the reason", async () => {
+    const user = userEvent.setup();
+    setup([several({ pantryFoods: [] })], () => json({}, 500));
+    const panel = await openPanel(user);
+    expect(within(panel).getByText("Tuorlo, uovo").closest("li")).toHaveTextContent("Vale per più ingredienti, ma non riusciamo a dire quali");
+    expect(within(panel).queryByRole("checkbox")).toBeNull();
+    expect(within(panel).queryByText(/Non c'è niente da aggiungere/)).toBeNull();
+  });
+
   it("no button when every ingredient row is already in a pantry; who did it is shown in a house list", async () => {
     setup([{ ...SALE, addedToPantry: { at: NOW, by: { name: "Giulia", inHouse: true } } }, TOVAGLIOLI], () => json({}, 500));
     expect(await screen.findByText("messa in dispensa da Giulia", {}, { timeout: 8000 })).toBeInTheDocument();

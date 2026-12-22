@@ -347,6 +347,21 @@ describe("recalculation plan (spec §15.3, AC-33)", () => {
       expect(planRecalculation([existing("i-uova", eggs)], [left], { withPast: need([eggs]) }).ops).toEqual([{ op: "add", item: left }, { op: "remove", itemId: "i-uova" }]);
     });
 
+    it("one product for two needs, in the pantry as one of them: the same row says to check, and no second box", () => {
+      const box = item("ing:e:count|ing:y:count", "6", { requirementIds: ["ing:e:count", "ing:y:count"], name: "tuorlo, uovo" });
+      const yolks = item("ing:y:count", "4", { name: "tuorlo" });
+      const inAs = (as: string, here = true) => existing("i-uova", box, true, { entered: [{ here, quantity: g("6"), as }] });
+      // The eggs are in, so only the yolks are left to find: how many the eggs give is not for us to say.
+      const plan = planRecalculation([inAs("e")], [yolks], { covered: ["uovo"] });
+      expect(plan.ops).toMatchObject([{ op: "to_check", itemId: "i-uova" }]);
+      expect(plan.changes.map((c) => c.kind)).toEqual(["to_check"]);
+      // In as yolks, and more yolks are needed: the usual sum.
+      expect(planRecalculation([inAs("y")], [item("ing:y:count", "2", { name: "tuorlo" })], { covered: ["uovo"] }).ops).toMatchObject([{ op: "keep_checked", itemId: "i-uova", topUp: g("2") }]);
+      // Nothing is left to buy: it did its job, and the row stays as it is.
+      expect(planRecalculation([inAs("e")], [], { covered: ["tuorlo", "uovo"] }).ops).toEqual([]);
+      expect(planRecalculation([inAs("e")], [], { covered: ["uovo"] }).ops).toEqual([]);
+    });
+
     it("not bought: the amount is right at once; only one nobody will cook waits for the preview when days are added", () => {
       const row = existing("i-pasta", item("pasta", "400"));
       const past = { withPast: need([item("pasta", "600")]) };

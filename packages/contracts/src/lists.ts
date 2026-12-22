@@ -138,6 +138,10 @@ export const ItemRestock = z.object({
 });
 export type ItemRestock = z.infer<typeof ItemRestock>;
 
+/** An ingredient a purchase can go into a pantry as. */
+export const PantryFood = z.object({ ingredientId: Id, name: z.string() });
+export type PantryFood = z.infer<typeof PantryFood>;
+
 export const ShoppingItem = z.object({
   id: Id,
   /** «restock»: a staple of the list's pantry to buy again (frigo.md §8.2), not a recipe's need. */
@@ -181,6 +185,12 @@ export const ShoppingItem = z.object({
    * §4.1): a row goes in once, whoever presses next. `by` only in a house list, like `checkedBy`.
    */
   addedToPantry: z.object({ at: Timestamp, by: ItemAuthor.nullable() }).nullable(),
+  /**
+   * Only on a row bought for several ingredients with one product («tuorlo, uovo», one box of eggs):
+   * those it can go into a pantry as, the one to propose first (spesa.md §5.5). Empty when the row
+   * doesn't say them any more. Missing on every other row, and from an older server.
+   */
+  pantryFoods: z.array(PantryFood).optional(),
   version: z.int().nonnegative(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -421,6 +431,12 @@ export const ListPurchaseLine = z.object({
   quantity: Quantity.nullable(),
   /** A date written by the person, e.g. the one printed on the package. */
   expiresOn: z.iso.date().nullable().default(null),
+  /**
+   * Which of the row's ingredients goes in, when it was bought for several (`pantryFoods`): one of
+   * them, or the answer is 422. No default: a line without it stays as an older browser sent it, so
+   * its retry is still the same request.
+   */
+  ingredientId: Id.optional(),
 });
 export type ListPurchaseLine = z.input<typeof ListPurchaseLine>;
 

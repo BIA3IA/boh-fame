@@ -1,4 +1,4 @@
-import type { ProposedItem, Quantity } from "@boh/contracts";
+import type { PantryFood, ProposedItem, Quantity } from "@boh/contracts";
 import { fromBase, toBase } from "../quantity.ts";
 
 /**
@@ -63,4 +63,15 @@ export function purchasePackaging(content: ProposedItem | null, bought: Quantity
   const count = have.value.times(product.packages).div(all.value);
   const whole = count.isInteger() && count.gte(1) && count.lte(999);
   return { packages: whole ? count.toNumber() : null, packageQuantity };
+}
+
+/**
+ * What a row bought for several ingredients can go in as, the one to propose first (spesa.md §5.5):
+ * the one another of them is bought as (yolks are bought as eggs, alimenti.md §5.4), else the first
+ * by name. Only among those the row was bought for: for yolks and whites alone, eggs are not one.
+ */
+export function pantryFoodsOf(foods: readonly PantryFood[], boughtAs: ReadonlyMap<string, string>): PantryFood[] {
+  const sorted = [...foods].sort((a, b) => a.name.localeCompare(b.name, "it") || (a.ingredientId < b.ingredientId ? -1 : 1));
+  const first = sorted.find((x) => sorted.some((o) => o !== x && boughtAs.get(o.ingredientId) === x.ingredientId));
+  return first ? [first, ...sorted.filter((x) => x !== first)] : sorted;
 }

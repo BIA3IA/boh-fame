@@ -27,7 +27,7 @@ import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { houseKeys, housePoll, LIST_NOTICES, LIST_POLL_MS } from "../houses/data.ts";
 import { CopyToMine, MoveToHouse } from "../houses/MoveCopy.tsx";
 import { useChecks } from "./useChecks.ts";
-import { canAddToPantry, PurchasesPanel, purchasesMessage } from "./PurchasesPanel.tsx";
+import { inPurchases, PurchasesPanel, purchasesMessage } from "./PurchasesPanel.tsx";
 
 function AddManual({ list }: { list: ShoppingList }) {
   const qc = useQueryClient();
@@ -165,7 +165,7 @@ function ListDetailPageContent() {
   const house = l.owner.kind === "house" ? l.owner : null;
   const multi = l.selections.length > 1;
   // «Aggiungi gli acquisti alla dispensa» (frigo.md §4.1): the main action once something is in the cart.
-  const toAdd = l.items.filter(canAddToPantry);
+  const toAdd = l.items.filter(inPurchases);
   const shopped = toAdd.some(isChecked);
 
   const copy = async () => {
@@ -328,9 +328,9 @@ function ListDetailPageContent() {
           list={l}
           isChecked={isChecked}
           onClose={() => setBuying(false)}
-          onDone={(r, pantryName) => {
+          onDone={(r, pantryName, foods) => {
             setBuying(false);
-            setBought({ text: purchasesMessage(r, r.list, pantryName), pantryId: r.pantryId });
+            setBought({ text: purchasesMessage(r, r.list, pantryName, foods), pantryId: r.pantryId });
           }}
         />
       ) : null}

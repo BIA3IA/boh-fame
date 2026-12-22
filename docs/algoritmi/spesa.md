@@ -310,9 +310,12 @@ Dopo la spesa, «Aggiungi gli acquisti alla dispensa» (spec §10.5):
 
 - propone un lotto per ogni riga spuntata, con **quello che hai comprato** (1 pacco da 500 g), non
   solo l'avanzo. Le quantità si correggono prima di confermare;
-- se una riga serve a più alimenti (le uova per uova e tuorli), il lotto va all'alimento con cui
-  quel prodotto «si compra» (`alimenti.md` §5.4: tuorli e albumi si comprano come uova); se non è
-  chiaro, chiediamo;
+- se una riga serve a più alimenti (le uova per uova e tuorli), si sceglie quale va in dispensa, solo
+  tra quelli della riga. È già scelto l'alimento con cui quel prodotto «si compra» (`alimenti.md`
+  §5.4: tuorli e albumi si comprano come uova); se non si sa, o se quell'alimento non è nella riga, il
+  primo in ordine alfabetico. La quantità non si converte. Se non sappiamo più quali alimenti copre, la
+  riga resta visibile e dice di aggiungerli a mano (`docs/decisions.md`, «Un acquisto che vale per più
+  ingredienti»);
 - la scadenza è proposta dalla durata dell'alimento (`alimenti.md` §7.4), e la confermi tu;
 - poi «Ho cucinato» su ogni pasto toglie quello che il pasto usa. Alla fine della settimana in
   dispensa resta proprio l'avanzo;
@@ -558,6 +561,9 @@ modi, secondo dove è finito il comprato:
 - **Due alimenti uniti nel catalogo** (`alimenti.md` §3.6) sono un fabbisogno solo: le righe comprate di
   tutti e due contano insieme, e quello che manca si chiede una volta sola. Se si misurano in modo diverso le
   quantità si convertono; senza conversione la riga dice «controlla» (`docs/decisions.md`, «Catalogo, passo 9b»).
+- **Una riga per più alimenti messa in dispensa come uno solo** (la confezione per uova e tuorli, entrata come
+  uova): gli altri alimenti risultano ancora scoperti, ma li copre la stessa confezione. La riga dice
+  «controlla», e non se ne chiede una seconda.
 - **«Controlla» resta scritto sulla riga** (`shopping_items.to_check`), perché aggiungendo giorni a una
   lista aperta non c'è un'anteprima che lo dica. Se ne va con «Basta così», toccando la spunta, mettendo
   l'acquisto in dispensa o quando il ricalcolo dopo sa la risposta. La riga ricorda per quanto l'ha chiesto
@@ -870,7 +876,8 @@ e il budget le tratta come stime (`alimenti.md` §5.2).
 - Quantità proposta: la quantità comprata della riga, se l'hai scritta
   (`shopping_items.purchased_quantity`, colonna nuova), altrimenti `packages × usable` del
   prodotto. Scadenza proposta da `alimenti.md` §7.4. Alimento del lotto per una riga con più
-  alimenti: quello «si compra come» di `alimenti.md` §5.4, altrimenti si chiede.
+  alimenti: quello scelto dalla persona (`ingredientId` nella richiesta), proposto da «si compra
+  come» di `alimenti.md` §5.4. Il server accetta solo un alimento della riga, altrimenti 422.
 
 ### A.9 Ricalcolo
 

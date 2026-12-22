@@ -163,6 +163,14 @@ describe("purchases into a pantry (frigo.md §4.1, A.2)", () => {
     expect(ListPurchasesCreate.safeParse({ operationId: id(9), pantryId: id(2), lines: [{ ...line, expiresOn: "22/12/2026" }] }).success).toBe(false);
   });
 
+  it("a row bought for several ingredients says which one goes in; without it the line stays as it was sent", () => {
+    const parse = (l: object) => ListPurchasesCreate.safeParse({ operationId: id(9), pantryId: id(2), lines: [{ ...line, ...l }] });
+    expect(parse({ ingredientId: id(5) }).data!.lines[0]).toEqual({ ...line, expiresOn: null, ingredientId: id(5) });
+    // The server recognises a retry by these very lines: no key may appear by itself.
+    expect(JSON.stringify(parse({}).data!.lines[0])).toBe(JSON.stringify({ ...line, expiresOn: null }));
+    expect(parse({ ingredientId: "uovo" }).success).toBe(false);
+  });
+
   it("a purchase event keeps an old body as it was (no defaults added), and takes the new fields", () => {
     const old = { operationId: id(9), type: "purchase", adjustments: [{ ingredientId: id(1), quantity: { value: "1", unit: "l" } }] };
     expect(InventoryEventCreate.parse(old)).toEqual(old);

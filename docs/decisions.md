@@ -5699,3 +5699,34 @@ dispensa personale, e poi niente: per vedere del cibo serviva un altro tocco. Ne
   Dalla seconda in poi, o se non si sa se ce ne sono altre, lo decide il pulsante «Usala per la spesa».
 - **«Casa» davanti al nome di una casa** solo se il nome non dice già «casa», «casetta» o «casina»: «Casa
   Milano», ma «La nostra casa».
+
+### Un acquisto che vale per più ingredienti (22/12/2026)
+
+Una riga della lista può essere un prodotto solo per più ingredienti: «Uovo, tuorlo», una confezione di uova.
+Quando si mettevano gli acquisti in dispensa quella riga non compariva, e niente diceva perché. Nessuna
+migrazione: gli ingredienti coperti erano già scritti nella riga (`content.requirementIds`), anche nelle liste
+vecchie.
+
+**Deciso dalla proprietaria, 22/12/2026:**
+
+- **La riga compare nel pannello** come le altre, e **la persona sceglie quale ingrediente va in dispensa**.
+  «Uovo» è già scelto.
+
+**Deciso su delega della proprietaria, 22/12/2026, si può cambiare:**
+
+- **«Uovo» viene dal catalogo, non dal codice**: tuorlo e albume hanno `boughtAs: "uovo"` nei dati del
+  catalogo. Se il legame manca, o porta a un ingrediente che la riga non copre, è scelto il primo in ordine
+  alfabetico. Una riga «tuorlo, albume» propone quindi «albume», e «uovo» non si può scegliere.
+- **Una riga per un ingrediente solo non cambia**: «tuorlo» da solo va in dispensa come tuorlo.
+- **Il server controlla la scelta**: solo un ingrediente della riga, altrimenti 422, anche se è di un altro o non
+  esiste. Se la riga ne copre più di uno e la scelta manca, 422 con i nomi. Un ingrediente unito a un altro nel
+  catalogo vale come quello rimasto.
+- **La quantità proposta non dipende dalla scelta** e non si converte: 6 uova non diventano 6 tuorli da sole. La
+  corregge la persona, o la lascia vuota se non la sa.
+- **Se la confezione è entrata come uova, il ricalcolo non ne chiede un'altra per i tuorli**: la riga già
+  comprata dice «controlla».
+- **Se resta un solo ingrediente che si può aggiungere**, il pannello lo dice e non chiede. Un alimento privato
+  di un altro membro della casa non è tra le scelte.
+- **Se non sappiamo più quali ingredienti copre**, la riga resta nel pannello sotto «Da aggiungere a mano», con
+  il motivo.
+- **Sul telefono i campi del pannello sono larghi quanto la riga**, per tutte le righe.
