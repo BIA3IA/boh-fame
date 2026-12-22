@@ -244,6 +244,29 @@ describe("one order for the locks (condivisione.md A.4)", () => {
     });
     expect(res.status, JSON.stringify(res.json)).toBe(204);
   });
+
+  it.each(["pantry", "list"])("a recipe that goes waits for the %s that has it before taking the recipe", async (where) => {
+    const h = await home();
+    const w = await withPreview(h.bianca, h.house.id);
+    const { recipeId, recipeVersionId } = (await ctx.db.execute<{ recipeId: string; recipeVersionId: string }>(sql`select recipe_id as "recipeId", recipe_version_id as "recipeVersionId" from list_recipe_selections where list_id = ${w.list.id}`))[0]!;
+    const cooked = await h.bianca.req("POST", "/cooking-records", { operationId: crypto.randomUUID(), recipeVersionId, servings: 2, feedback: null, note: null, consumption: { pantryId: w.pantry.id, adjustments: [] } });
+    expect(cooked.status, JSON.stringify(cooked.json)).toBe(201);
+    const held: Row = where === "list" ? { table: "shopping_lists", id: w.list.id } : { table: "pantries", id: w.pantry.id };
+    const res = await whileItWaits(held, () => h.bianca.req("DELETE", `/recipes/${recipeId}`), async (tx) => expect(await taken(tx, { table: "recipes", id: recipeId })).toBe(false));
+    expect(res.status, JSON.stringify(res.json)).toBe(204);
+  });
+
+  it("making a recipe public does not wait for who is putting it on a meal", async () => {
+    const h = await home();
+    const mine = await recipe(h.bianca, input("Torta di mele", 2, "200 g di farina"));
+    await ctx.db.transaction(async (tx) => {
+      // If it did wait, it would wait for this transaction, which waits for it: end that here, not never.
+      await tx.execute(sql`set local idle_in_transaction_session_timeout = '4s'`);
+      await tx.execute(sql`select id from recipes where id = ${mine.id} for key share`);
+      const res = await h.bianca.req("PUT", `/recipes/${mine.id}/visibility`, { expectedVersion: mine.version, visibility: "public" });
+      expect(res.status, JSON.stringify(res.json)).toBe(200);
+    });
+  });
 });
 
 /**
@@ -299,6 +322,12 @@ describe("a recipe deleted while somebody puts it on a meal or a list", () => {
     const h = await soup();
     const res = await goes(h.zuppa.id, await before(h));
     expect([res.status, res.json.error?.code], JSON.stringify(res.json)).toEqual([status, code]);
+  });
+
+  it("sharing it with the house", async () => {
+    const h = await soup();
+    const res = await goes(h.zuppa.id, () => h.bianca.req("PUT", `/houses/${h.house.id}/recipe-shares/${h.zuppa.id}`));
+    expect([res.status, res.json.code ?? res.json.error?.code]).toEqual([404, "NOT_FOUND"]);
   });
 
   it("«Copia in…» of a meal with that recipe", async () => {

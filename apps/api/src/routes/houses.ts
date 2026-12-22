@@ -40,7 +40,7 @@ import {
 import { withIdempotency } from "../security/idempotency.ts";
 import { requireAccount } from "../security/session.ts";
 import { consumeInvite, inviteHash, newInviteToken, validInvite } from "../sharing/invites.ts";
-import { inTransaction } from "../transaction.ts";
+import { holdRecipes, inTransaction } from "../transaction.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Valid links one house can have at once: enough for any real house, a bound against abuse. */
@@ -387,6 +387,7 @@ export const houseRoutes = new Hono<AppEnv>()
     const { db } = c.get("deps");
     const share = await inTransaction(db, async (tx) => {
       const a = await houseAccess(tx, id, session.principalId, true);
+      await holdRecipes(tx, [recipeId]);
       const [own] = await tx
         .select({ id: s.recipes.id })
         .from(s.recipes)

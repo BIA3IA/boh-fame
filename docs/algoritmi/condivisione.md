@@ -901,13 +901,19 @@ chiave esterna di «chi l'ha scritto».
 - «Applica» blocca il calendario, la dispensa della proposta (`FOR KEY SHARE`), poi la lista, come
   «Aggiungi gli acquisti»;
 - eliminare la casa blocca calendario, dispense e liste prima della cascata (`deleteHouse`);
-- eliminare una ricetta blocca la ricetta e poi scrive su tutti i pasti, le opzioni e le liste che la
+- eliminare una ricetta blocca le dispense e le liste che la usano (svuotando le loro righe Postgres le
+  ricontrolla), la ricetta, e poi scrive su tutti i pasti, le opzioni e le liste che la
   usano. Perciò chi sta per metterla lì la blocca prima di quelle righe, `FOR KEY SHARE`, tutte insieme
   (`holdRecipes`): pasto nuovo, modificato, copiato o ripristinato, opzioni e alternative, scelta e il
-  suo annulla, voto che si chiude, «Fai la spesa», «Applica», liste nuove e copiate, «Ho cucinato».
-  Modificare una ricetta non aspetta nessuno. Se nel frattempo è stata eliminata, si risponde come per
+  suo annulla, voto che si chiude, «Fai la spesa», «Applica», liste nuove e copiate, «Ho cucinato»,
+  ricetta condivisa con la casa.
+  Modificare una ricetta, o renderla pubblica, non aspetta loro (`FOR NO KEY UPDATE`). Se nel frattempo è stata eliminata, si risponde come per
   una ricetta che non c'è; una lista la tiene con il solo titolo; un voto che si chiude passa
   all'opzione dopo;
+- fa eccezione una lista personale nuova o copiata: la persona, che ne è la proprietaria, viene prima della
+  ricetta. Può incrociarsi solo con «Elimina i miei dati» della stessa persona, e si riprova;
+- «Elimina i miei dati» non blocca le liste e le dispense di altri che usano le sue ricette pubbliche: anche
+  qui si riprova;
 - fa eccezione l'ingresso in casa: la persona viene prima del calendario, ma chi entra non è ancora
   della casa e in quel calendario non può avere un'altra scrittura in corso.
 

@@ -36,7 +36,7 @@ import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { accountIdOf, accountRequired, requireAccount } from "../security/session.ts";
-import { inTransaction } from "../transaction.ts";
+import { holdInOrder, inTransaction } from "../transaction.ts";
 
 const forbiddenPublic = () =>
   new AppError(403, "FORBIDDEN", "Questa ricetta è di tutti ma l'ha scritta qualcun altro: puoi leggerla, non modificarla.");
@@ -594,7 +594,8 @@ export const recipeRoutes = new Hono<AppEnv>()
         .select({ version: s.recipes.version })
         .from(s.recipes)
         .where(and(eq(s.recipes.id, id), eq(s.recipes.ownerPrincipalId, session.principalId)))
-        .for("update");
+        // Not «for update»: that would wait for whoever is putting the recipe on a meal, with the public titles in hand.
+        .for("no key update");
       if (!locked || locked.version !== body.expectedVersion) throw versionConflict(locked?.version ?? 0);
       if (visibility === "public") {
         const [current] = await tx
@@ -778,6 +779,12 @@ export const recipeRoutes = new Hono<AppEnv>()
     // The recipe and then the meals, options and lists that point to it: it may cross who is moving two of them.
     await inTransaction(db, async (tx) => {
       await requireOwnRecipe(tx, id, session.principalId);
+      // Emptying a line of a list, or of what was cooked, checks its list and its pantry too: those come before the recipe (A.4).
+      await holdInOrder(tx, {
+        pantries: sql`id in (select pantry_id from cooking_records where recipe_id = ${id}::uuid)`,
+        shopping_lists: sql`id in (select list_id from list_recipe_selections where recipe_id = ${id}::uuid)`,
+        recipes: sql`id = ${id}::uuid`,
+      });
       // Quotes keep their own snapshot (quote_links set null): the recipe can go for real.
       await tx.delete(s.recipes).where(and(eq(s.recipes.id, id), eq(s.recipes.ownerPrincipalId, session.principalId)));
     });
