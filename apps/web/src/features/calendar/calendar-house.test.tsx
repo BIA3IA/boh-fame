@@ -123,7 +123,7 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
     const { router } = renderHouse({ home: [meal("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")] });
     const picker = await screen.findByRole("group", { name: "Di chi è il calendario" }, LAZY);
     expect(within(picker).getByRole("button", { name: /Mie/ })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText(/^Cosa mangi nei prossimi giorni/)).toBeInTheDocument();
+    expect(screen.getByText("Cosa mangi nei prossimi giorni: lo vedi solo tu, e i pasti di casa si cambiano nel calendario della casa.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Gestisci la casa" })).toBeNull();
 
     await user.click(within(picker).getByRole("button", { name: /Casa Milano/ }));
@@ -369,6 +369,62 @@ describe("«A tavola», presence and the guests (calendario.md §6)", { timeout:
     expect(toggle).toHaveFocus();
     expect(follow()).not.toBeChecked();
     expect(patches).toEqual([{ expectedVersion: 0, followTable: true }, { expectedVersion: 1, servings: 3 }]);
+  });
+
+  it("turned off with a number not saved yet, «Come chi è a tavola» saves that number instead of losing it", async () => {
+    const patches: unknown[] = [];
+    const { user, table, toggle, setHome } = await withRow({ servings: 2 }, {
+      [`PATCH /meals/${MEAL}`]: (init) => {
+        const body = JSON.parse(String(init?.body)) as { followTable?: boolean; servings?: number };
+        patches.push(body);
+        const now = meal(MEAL, { version: patches.length, followTable: body.followTable ?? false, servings: body.servings ?? 2, table: tableOf() });
+        setHome([now]);
+        return json(now);
+      },
+    });
+    const follow = () => table.getByRole("switch", { name: "Porzioni come chi è a tavola" });
+    for (let i = 0; i < 3; i++) await user.click(table.getByRole("button", { name: "Porzioni: più" }));
+    await user.click(follow());
+    await waitFor(() => expect(follow()).not.toHaveAttribute("aria-disabled"));
+    expect(patches).toEqual([{ expectedVersion: 0, servings: 5 }]);
+    expect(follow()).not.toBeChecked();
+    expect(table.getByLabelText("Porzioni")).toHaveValue("5");
+    expect(table.queryByRole("button", { name: "Salva" })).toBeNull();
+    expect(toggle).not.toHaveAccessibleName(/da salvare/);
+  });
+
+  it("a guest half written is said on the closed row", async () => {
+    const { user, table, toggle } = await withRow();
+    await user.click(table.getByRole("button", { name: "Aggiungi un ospite" }));
+    expect(toggle).not.toHaveAccessibleName(/da salvare/);
+    await user.type(table.getByLabelText("Nome (se vuoi)"), "Sara");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveAccessibleName("A tavola, da salvare");
+    await user.click(toggle);
+    expect(table.getByLabelText("Nome (se vuoi)")).toHaveValue("Sara");
+    await user.click(table.getByRole("button", { name: "Lascia stare" }));
+    expect(toggle).not.toHaveAccessibleName(/da salvare/);
+  });
+
+  it.each(["saved", "refused"] as const)("in the day, a switch pressed while adding elsewhere keeps what is being added (%s)", async (how) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("min-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    const user = userEvent.setup();
+    renderHouse({
+      path: `/calendario?casa=${HOUSE}&vista=giorno&data=${monday}`,
+      home: [meal(MEAL, { followTable: true, table: tableOf() })],
+      handlers: { [`PUT /meals/${MEAL}/table/me`]: () => (how === "saved" ? json(meal(MEAL, { table: tableOf() })) : apiError(500, "INTERNAL", "Qualcosa non va.")) },
+    });
+    const card = await screen.findByRole("article", { name: "Carbonara" }, LAZY);
+    const { content } = await openRow(user, card, "A tavola");
+    await user.click(screen.getByRole("button", { name: "Aggiungi pranzo" }));
+    const panel = await screen.findByRole("complementary", { name: /^Aggiungi a pranzo/ });
+    await user.type(within(panel).getByLabelText("Cosa mangiate"), "pizza fuori");
+    const mine = within(content).getByRole("switch", { name: "Tu a tavola" });
+    await user.click(mine);
+    await waitFor(() => expect(mine).not.toHaveAttribute("aria-disabled"));
+    if (how === "refused") expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(within(screen.getByRole("complementary", { name: /^Aggiungi a pranzo/ })).getByLabelText("Cosa mangiate")).toHaveValue("pizza fuori");
   });
 
   it("only says who is there on a day outside the write window", async () => {

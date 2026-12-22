@@ -678,7 +678,7 @@ ruota è pieno, dove i colori della frase sparirebbero.
   il numero e «2 nuovi».
 
 Niente zucca nella riga: è uno stato, non un'azione. Dal 22/12/2026 la riga è una tessera e il bordo
-tratteggiato vuol dire proprio «Da decidere», senza corsivo e con «3 proposte» (`docs/design.md`, «La
+tratteggiato vuol dire proprio «Da decidere», senza corsivo e con «3 opzioni» (`docs/design.md`, «La
 settimana»; `decisions.md`, «Calendario: scheda, testata e settimana»).
 
 **Desktop (1440 px).** Nella cella della griglia: «Da decidere» in corsivo, «4 opzioni · mer 20:00» e la

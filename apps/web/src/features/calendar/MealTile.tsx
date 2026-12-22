@@ -1,7 +1,7 @@
 import type { Meal, MealSlot } from "@boh/contracts";
 import { House, MessageCircle, MessageSquareText, Plus } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
-import { optionsOf, optionsPreview, proposalsLabel } from "./choice.ts";
+import { optionsLabel, optionsOf, optionsPreview } from "./choice.ts";
 import { commentsLabel, dayTitle, mealsIn, newLabel, portionsLabel, SLOT_LABEL, unavailableLabel } from "./data.ts";
 import { inListsLabel } from "./shopping.ts";
 import { absentLabel, warningSign } from "./TableSection.tsx";
@@ -73,7 +73,7 @@ function Facts({ meal: m, preview }: { meal: Meal; preview: boolean }) {
     const n = optionsOf(m).length;
     return (
       <>
-        <span className="num">{n > 0 ? proposalsLabel(n) : optionsPreview(m)}</span>
+        <span className="num">{n > 0 ? optionsLabel(n) : optionsPreview(m)}</span>
         {preview && n > 0 ? <span className={styles.preview}>{optionsPreview(m)}</span> : null}
       </>
     );
@@ -116,7 +116,7 @@ function mealLabel(m: Meal, ownHere = false): string {
   if (m.kind === "recipe" && m.servings !== null) parts.push(portionsLabel(m.servings));
   if (m.kind === "free") parts.push("non nella spesa");
   if (inListsLabel(m)) parts.push(inListsLabel(m)!.replace("In lista", "in lista"));
-  if (m.kind === "undecided") parts.push(optionsOf(m).length > 0 ? `${proposalsLabel(optionsOf(m).length)}: ${optionsPreview(m)}` : optionsPreview(m));
+  if (m.kind === "undecided") parts.push(optionsOf(m).length > 0 ? `${optionsLabel(optionsOf(m).length)}: ${optionsPreview(m)}` : optionsPreview(m));
   if (m.recipe && !m.recipe.available) parts.push(unavailableLabel(m));
   const absent = absentLabel(m.table);
   // «Giulia non c'è» keeps the name as it is; «Non ci sei» goes in the middle of the sentence.

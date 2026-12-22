@@ -1,12 +1,13 @@
 import type { Meal, MealComment, MealCommentList } from "@boh/contracts";
 import { CALENDAR_LIMITS, normalizeCommentBody } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
 import { Initial } from "./Initial.tsx";
+import { useDraft } from "./draft.ts";
 import { calendarKeys, commentsQuery, commentTime, systemLine } from "./data.ts";
 import styles from "./calendar.module.css";
 
@@ -30,7 +31,7 @@ function problem(err: unknown): string {
 /** The last ones on screen at first; the new ones always are (§6.1). */
 const SHOWN = 10;
 
-export function MealComments({ meal, today, active, onChanged }: { meal: Meal; today: string; active: boolean; onChanged: () => void }) {
+export function MealComments({ meal, today, active, onChanged, onDraft }: { meal: Meal; today: string; active: boolean; onChanged: () => void; onDraft: (dirty: boolean) => void }) {
   const qc = useQueryClient();
   const list = useQuery({ ...commentsQuery(meal.id), enabled: active });
   const [notice, setNotice] = useState<Notice>(null);
@@ -40,6 +41,17 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   // One's own just deleted, kept in its place with «Annulla» for a few seconds: nothing below moves.
   const [undo, setUndo] = useState<{ comment: MealComment; index: number } | null>(null);
+  // What is half written: a new comment, or one's own being edited (by id).
+  const [drafts, setDrafts] = useState<ReadonlySet<string>>(new Set());
+  const reportDraft = useCallback((id: string, dirty: boolean) => {
+    setDrafts((prev) => {
+      const next = new Set(prev);
+      if (dirty) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  useDraft(drafts.size > 0, onDraft);
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: calendarKeys.comments(meal.id) });
     onChanged();
@@ -152,13 +164,14 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
                   }}
                   onNotice={setNotice}
                   onChanged={refresh}
+                  onDraft={reportDraft}
                 />
               ),
             )}
           </ol>
         </>
       )}
-      {data ? <CommentForm mealId={meal.id} personal={!meal.houseId} list={data} onNotice={setNotice} onSent={refresh} /> : null}
+      {data ? <CommentForm mealId={meal.id} personal={!meal.houseId} list={data} onNotice={setNotice} onSent={refresh} onDraft={reportDraft} /> : null}
     </div>
   );
 }
@@ -171,6 +184,7 @@ function CommentRow({
   onDeleted,
   onNotice,
   onChanged,
+  onDraft,
 }: {
   comment: MealComment;
   today: string;
@@ -180,10 +194,13 @@ function CommentRow({
   onDeleted: (c: MealComment) => void;
   onNotice: (n: Notice) => void;
   onChanged: () => void;
+  onDraft: (id: string, dirty: boolean) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [draft, setDraft] = useState(c.body ?? "");
+  const report = useCallback((dirty: boolean) => onDraft(c.id, dirty), [c.id, onDraft]);
+  useDraft(editing && draft !== (c.body ?? ""), report);
   const fieldId = useId();
   const newFrom = firstNew ? <p className={styles.newFrom}>Nuovi da qui</p> : null;
   const time = <time dateTime={c.createdAt}>{commentTime(c.createdAt, today)}</time>;
@@ -324,8 +341,10 @@ function Counter({ length }: { length: number }) {
   );
 }
 
-function CommentForm({ mealId, personal, list, onNotice, onSent }: { mealId: string; personal: boolean; list: MealCommentList; onNotice: (n: Notice) => void; onSent: () => void }) {
+function CommentForm({ mealId, personal, list, onNotice, onSent, onDraft }: { mealId: string; personal: boolean; list: MealCommentList; onNotice: (n: Notice) => void; onSent: () => void; onDraft: (id: string, dirty: boolean) => void }) {
   const [text, setText] = useState("");
+  const report = useCallback((dirty: boolean) => onDraft("new", dirty), [onDraft]);
+  useDraft(text.trim() !== "" && list.open && !list.full, report);
   const fieldId = useId();
   const hintId = useId();
   // One key per text: a retry after a network error is the same comment, a new text a new one.

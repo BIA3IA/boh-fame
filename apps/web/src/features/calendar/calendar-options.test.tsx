@@ -156,7 +156,8 @@ describe("a meal to be decided on the page", () => {
   it("shows its options in the week and who proposed them in the panel, with one button per action", async () => {
     const gone = option(O3, "Lasagne", { recipe: { id: null, slug: null, available: false, unavailable: "gone" }, selectable: false });
     const { user } = open([undecided([option(O1, "Carbonara", { wasMeal: true }), mineOption, gone])]);
-    const dialog = await press(user, /Da decidere, 3 proposte: Carbonara · Pizza fuori · Lasagne/);
+    const dialog = await press(user, /Da decidere, 3 opzioni: Carbonara · Pizza fuori · Lasagne/);
+    expect(within(dialog).getByRole("heading", { level: 4, name: "Opzioni" })).toBeInTheDocument();
     const list = within(dialog).getByRole("list", { name: "Opzioni (3)" });
     const [first, second, third] = within(list).getAllByRole("listitem");
     expect(first).toHaveTextContent("C'era già");
@@ -355,7 +356,7 @@ describe("a meal to be decided on the page", () => {
       }),
       "mine",
     );
-    const dialog = await press(user, /^Da decidere, 1 proposta: Pizza fuori, 1 commento$/);
+    const dialog = await press(user, /^Da decidere, 1 opzione: Pizza fuori, 1 commento$/);
     expect(within(dialog).getByRole("list", { name: "Opzioni (1)" })).toBeVisible();
     await openRow(user, dialog, "Commenti");
     const notes = within(await within(dialog).findByRole("list", { name: "Commenti" }));
@@ -367,7 +368,7 @@ describe("a meal to be decided on the page", () => {
   it("a copy starts with the options that fit, names what stays out, and is never empty", async () => {
     const sent: unknown[] = [];
     const { user } = open([undecided(five)], () => ({ [`POST /meals/${MEAL}/copy`]: (init) => (sent.push(bodyOf(init)), json(undecided([], { id: OTHER }), 201)) }));
-    const dialog = await press(user, /Da decidere, 5 proposte: Piatto A · Piatto B · Piatto C \+2/);
+    const dialog = await press(user, /Da decidere, 5 opzioni: Piatto A · Piatto B · Piatto C \+2/);
     await openRow(user, dialog, "Modifica");
     await user.click(within(dialog).getByRole("button", { name: "Copia in un altro giorno" }));
     const group = within(dialog).getByRole("group", { name: "Quali opzioni copiare (al massimo 4)" });
@@ -399,7 +400,7 @@ describe("a meal to be decided on the page", () => {
         return apiError(422, "VALIDATION_FAILED", "Un'opzione scelta non c'è più: ricontrolla quali copiare.");
       },
     }));
-    const dialog = await press(user, /Da decidere, 5 proposte/);
+    const dialog = await press(user, /Da decidere, 5 opzioni/);
     await openRow(user, dialog, "Modifica");
     await user.click(within(dialog).getByRole("button", { name: "Copia in un altro giorno" }));
     await user.click(within(dialog).getByRole("checkbox", { name: "Piatto B" }));
@@ -418,7 +419,7 @@ describe("a meal to be decided on the page", () => {
   it("a meal whose options are all gone can't be copied, and says why", async () => {
     const lost = (i: number, unavailable: "gone" | "not_shared") => piatto(i, { selectable: false, recipe: { id: null, slug: null, available: false, unavailable } });
     const { user } = open([undecided([lost(0, "gone"), lost(1, "not_shared")])]);
-    const dialog = await press(user, /Da decidere, 2 proposte/);
+    const dialog = await press(user, /Da decidere, 2 opzioni/);
     await openRow(user, dialog, "Modifica");
     await user.click(within(dialog).getByRole("button", { name: "Copia in un altro giorno" }));
     expect(within(dialog).getByRole("checkbox", { name: "Piatto A (ricetta non più disponibile)" })).toBeDisabled();
@@ -433,7 +434,7 @@ describe("a meal to be decided on the page", () => {
     const { user } = open([
       undecided([option(O1, "Carbonara", { warning: { you: ["uova"], yourGuests: [], someone: false } }), option(O2, "Frittata", { warning: { you: null, yourGuests: [LUCA], someone: true } }), option(O3, "Risotto")], { table }),
     ]);
-    const dialog = await press(user, /Da decidere, 3 proposte/);
+    const dialog = await press(user, /Da decidere, 3 opzioni/);
     const [first, second, third] = within(within(dialog).getByRole("list", { name: "Opzioni (3)" })).getAllByRole("listitem");
     expect(first).toHaveTextContent("Non puoi mangiarla: contiene uova.");
     expect(second).toHaveTextContent("Luca (ospite) non può mangiarla.");
@@ -552,7 +553,7 @@ describe("the engine's recipes in the sheet of the options (§9.1)", () => {
 
   it("with room for two only, the three have their own button and no «Aggiungi tutte»", async () => {
     const { user } = open([undecided([option(O1, "A", { mine: true }), option(O2, "B", { mine: true, recipe: null, kind: "free" })])], engine([]));
-    const dialog = await press(user, /Da decidere, 2 proposte/);
+    const dialog = await press(user, /Da decidere, 2 opzioni/);
     await user.click(within(dialog).getByRole("button", { name: "Aggiungi un'opzione" }));
     const picker = await sheet(dialog);
     expect(await picker.findByRole("button", { name: "Aggiungi come opzione: Gnocchi" })).toBeEnabled();
@@ -575,7 +576,7 @@ describe("a meal to be decided in the day view", () => {
     const card = await screen.findByRole("article", { name: "Da decidere" }, LAZY);
     expect(within(card).getByRole("heading", { level: 4, name: "Da decidere" })).toBeVisible();
     // The section keeps its own heading for screen readers only: on screen the title is there once.
-    expect(within(card).getByRole("heading", { level: 3, name: "Opzioni" })).toHaveClass("visually-hidden");
+    expect(within(card).getByRole("heading", { level: 5, name: "Opzioni" })).toHaveClass("visually-hidden");
     expect(within(card).queryByRole("img")).toBeNull();
     expect(card.querySelector("svg")).not.toBeNull();
     const options = within(within(card).getByRole("list", { name: "Opzioni (2)" }));

@@ -9,6 +9,7 @@ import { api } from "../../lib/api.ts";
 import { copyDefault, copyNeedsChoice, deleteLines, stillCopyable } from "./choice.ts";
 import { CopyOptions } from "./CopyOptions.tsx";
 import { dayLong, SLOT_IN_SENTENCE, SLOT_LABEL, weekdayOf } from "./data.ts";
+import { useDraft } from "./draft.ts";
 import { useIdempotencyKey } from "./idempotency.ts";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { SlotSuggestions } from "./SlotSuggestions.tsx";
@@ -37,6 +38,7 @@ export function MealActions({
   onChanged,
   onDeleted,
   onSwap,
+  onDraft,
 }: {
   meal: Meal;
   slotSize: number;
@@ -52,6 +54,8 @@ export function MealActions({
   onChanged: () => Promise<unknown>;
   onDeleted: (meal: Meal) => void;
   onSwap: (meal: Meal) => void;
+  /** A day or a place chosen, not moved or copied to yet. */
+  onDraft: (dirty: boolean) => void;
 }) {
   const formId = useId();
   const buttons = useRef(new Map<EditAction, HTMLButtonElement>());
@@ -158,6 +162,7 @@ export function MealActions({
               onNotice={onNotice}
               onMoved={() => onAction(null)}
               onDone={onChanged}
+              onDraft={onDraft}
             />
           ) : null}
           {action === "delete" && goesWithIt.length ? (
@@ -196,6 +201,7 @@ function MoveForm({
   onNotice,
   onMoved,
   onDone,
+  onDraft,
 }: {
   meal: Meal;
   mode: "move" | "copy";
@@ -204,9 +210,12 @@ function MoveForm({
   /** Moved: the form has nothing more to do. After a copy it stays, for another day. */
   onMoved: () => void;
   onDone: () => Promise<unknown>;
+  onDraft: (dirty: boolean) => void;
 }) {
-  const [date, setDate] = useState(meal.date < window.from ? window.from : meal.date);
-  const [slot, setSlot] = useState<MealSlot>(meal.slot);
+  const [start, setStart] = useState({ date: meal.date < window.from ? window.from : meal.date, slot: meal.slot });
+  const [date, setDate] = useState(start.date);
+  const [slot, setSlot] = useState<MealSlot>(start.slot);
+  useDraft(date !== start.date || slot !== start.slot, onDraft);
   const idem = useIdempotencyKey();
   // Which options a copy of a meal to be decided takes along, only when not all of them can (§7.3).
   // Once touched it keeps asking, even if the others' withdrawals make them all fit.
@@ -223,6 +232,8 @@ function MoveForm({
     onSuccess: () => {
       idem.done();
       const where = `${SLOT_IN_SENTENCE[slot]} di ${dayLong(date)}`;
+      // Copied there: until another day is chosen, nothing is half done.
+      setStart({ date, slot });
       if (mode === "copy") return onNotice({ tone: "success", text: `Copiato ${where}.` });
       onMoved();
       // Who is at the table is a fact of the day: on another day everyone is back, and the guests

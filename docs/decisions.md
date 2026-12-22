@@ -5055,4 +5055,21 @@ Le scelte di dettaglio, **decise da noi, si possono cambiare**:
 - **«In lista»** sulla tessera non dice più quale lista: il nome intero è nel pannello e nel nome
   accessibile.
 - **«Mostra colazione, merenda e dolce»** vale per tutta la settimana anche sul telefono, dove prima si
-  apriva un giorno alla volta, e diventa «Nascondi …».
+  apriva un giorno alla volta, e diventa «Nascondi …». Sotto, se nella settimana ci sono giorni passati,
+  una riga dice che lì si aggiunge aprendo il giorno.
+
+Dopo una revisione indipendente, lo stesso giorno:
+
+- **Spegnere «Come chi è a tavola» con un numero non salvato salva quel numero**: spegnere vuol dire «le
+  scelgo io», e il numero scelto è lì. Accenderlo, invece, lo butta via.
+- **«Vedi» verso un altro giorno o un'altra settimana** passa dall'indirizzo: `&pasto=<id>`, più
+  `&commenti=1` per aprire la riga dei commenti. Resta nella vista in cui si è (Giorno o Settimana), e la
+  pagina toglie i due segni appena ha aperto il pasto.
+- **L'ultimo commento non entra nelle risposte conservate** per le richieste ripetute
+  (`idempotency_records`, 24 ore): è testo di un'altra persona, e deve sparire quando lei lo elimina.
+  Quelle risposte (ospite, opzione, opzione riportata, alternativa) non hanno `comments.last`.
+- **«Opzioni», non «proposte»**, per un pasto da decidere: è la parola di
+  [`algoritmi/calendario-proposte.md`](algoritmi/calendario-proposte.md). «Proposte per questo posto»
+  resta per le ricette scelte dal motore.
+- **La frase sotto «Boh, calendario» in «Mie»** torna a dire che lo vedi solo tu e, se hai una casa, dove
+  si cambiano i pasti di casa.

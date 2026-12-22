@@ -6,6 +6,7 @@ import { Button } from "../../components/ui/Button.tsx";
 import { Switch } from "../../components/ui/Switch.tsx";
 import { api, newIdempotencyKey } from "../../lib/api.ts";
 import f from "../forms.module.css";
+import { useDraft } from "./draft.ts";
 import { Initial } from "./Initial.tsx";
 import { type PanelNotice, noticeOf } from "./notice.ts";
 import styles from "./calendar.module.css";
@@ -81,6 +82,7 @@ export function TableSection({
   onlyMe = false,
   onNotice,
   onChanged,
+  onDraft,
 }: {
   meal: Meal;
   /** In the write window and not read-only: everything can change. */
@@ -90,6 +92,8 @@ export function TableSection({
   onNotice: (n: PanelNotice | null) => void;
   /** Resolves once the page has the meal as it is now. */
   onChanged: () => Promise<unknown>;
+  /** A guest half written. */
+  onDraft: (dirty: boolean) => void;
 }) {
   const table = meal.table;
   const [adding, setAdding] = useState(false);
@@ -185,6 +189,7 @@ export function TableSection({
           <GuestForm
             meal={meal}
             onNotice={onNotice}
+            onDraft={onDraft}
             onDone={() => {
               setAdding(false);
               setFocusAdd(true);
@@ -211,11 +216,12 @@ export function TableSection({
  * A guest without an account (condivisione.md §7.3): an optional name and what they don't eat,
  * from the list of the settings, never free text about health. Only who writes them sees them.
  */
-function GuestForm({ meal, onNotice, onDone, onCancel }: { meal: Meal; onNotice: (n: PanelNotice | null) => void; onDone: () => void; onCancel: () => void }) {
+function GuestForm({ meal, onNotice, onDraft, onDone, onCancel }: { meal: Meal; onNotice: (n: PanelNotice | null) => void; onDraft: (dirty: boolean) => void; onDone: () => void; onCancel: () => void }) {
   const [name, setName] = useState("");
   const [allergens, setAllergens] = useState<Allergen[]>([]);
   const [avoided, setAvoided] = useState<IngredientRef[]>([]);
   const nameId = useId();
+  useDraft(name.trim() !== "" || allergens.length > 0 || avoided.length > 0, onDraft);
   // One key per body: a retry after a network error doesn't add the guest twice.
   const key = useRef<{ body: string; key: string } | null>(null);
   const add = useMutation({

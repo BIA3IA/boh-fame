@@ -156,6 +156,10 @@ export function MealPanel({
   const [note, setNote] = useState(saved.note);
   const [open, setOpen] = useState<ReadonlySet<Row>>(new Set());
   const [action, setAction] = useState<EditAction | null>(null);
+  // Half done in a row and not saved: a comment, a guest, a day to move to.
+  const [commentDraft, setCommentDraft] = useState(false);
+  const [guestDraft, setGuestDraft] = useState(false);
+  const [moveDraft, setMoveDraft] = useState(false);
   const [pickerSlot, setPickerSlot] = useState<HTMLElement | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const tableToggle = useRef<HTMLButtonElement>(null);
@@ -216,11 +220,13 @@ export function MealPanel({
     onSettled: onChanged,
   });
   const follow = useMutation({
-    mutationFn: (followTable: boolean) => patch({ followTable }),
-    onSuccess: (now) => {
+    // Turned off with a number written and not saved, that number is the one by hand: it is saved,
+    // which turns it off too.
+    mutationFn: (followTable: boolean) => patch(!followTable && servings !== meal.servings ? { servings } : { followTable }),
+    onSuccess: (now, followTable) => {
       onNotice(null);
-      // The people chosen by hand give way to who is at the table.
-      if (now.servings !== null) setServings(now.servings);
+      // Turned on, the people chosen by hand give way to who is at the table.
+      if (followTable && now.servings !== null) setServings(now.servings);
     },
     onError: (err) => onNotice(noticeOf(err)),
     onSettled: onChanged,
@@ -334,6 +340,7 @@ export function MealPanel({
           writable={writable}
           today={today}
           inline={inline}
+          level={inline ? 5 : 4}
           onNotice={onNotice}
           onChanged={() => void onChanged()}
           alternative={{
@@ -352,12 +359,13 @@ export function MealPanel({
           <Disclosure
             level={inline ? 5 : 4}
             title={table ? "A tavola" : "Porzioni"}
-            summary={servingsDirty ? "da salvare" : table ? tableSummary(table) : portionsLabel(servings)}
+            unsaved={servingsDirty || guestDraft}
+            summary={table ? tableSummary(table) : portionsLabel(servings)}
             open={open.has("table")}
             onToggle={() => toggle("table")}
             toggleRef={tableToggle}
           >
-            {table ? <TableSection meal={meal} writable={writable} onlyMe={meal.readOnly && inWindow} onNotice={onNotice} onChanged={onChanged} /> : null}
+            {table ? <TableSection meal={meal} writable={writable} onlyMe={meal.readOnly && inWindow} onNotice={onNotice} onChanged={onChanged} onDraft={setGuestDraft} /> : null}
             {portionRows}
           </Disclosure>
         ) : null}
@@ -367,19 +375,21 @@ export function MealPanel({
             level={inline ? 5 : 4}
             title={meal.comments.count > 0 ? `Commenti (${meal.comments.count})` : "Commenti"}
             pill={meal.comments.unread > 0 ? newLabel(meal.comments) : null}
+            unsaved={commentDraft}
             summary={lastCommentLabel(meal.comments)}
             open={open.has("comments")}
             onToggle={() => toggle("comments")}
             toggleRef={commentsToggle}
           >
-            <MealComments meal={meal} today={today} active={open.has("comments")} onChanged={() => void onChanged()} />
+            <MealComments meal={meal} today={today} active={open.has("comments")} onChanged={() => void onChanged()} onDraft={setCommentDraft} />
           </Disclosure>
         ) : null}
         {writable ? (
           <Disclosure
             level={inline ? 5 : 4}
             title="Modifica"
-            summary={textDirty || noteDirty ? "da salvare" : undecided ? "nota, giorno" : meal.kind === "free" ? "testo, nota, giorno" : "nota, piatto, giorno"}
+            unsaved={textDirty || noteDirty || moveDraft}
+            summary={undecided ? "nota, giorno" : meal.kind === "free" ? "testo, nota, giorno" : "nota, piatto, giorno"}
             open={open.has("edit")}
             onToggle={() => toggle("edit")}
             toggleRef={editToggle}
@@ -415,6 +425,7 @@ export function MealPanel({
               onChanged={onChanged}
               onDeleted={onDeleted}
               onSwap={onSwap}
+              onDraft={setMoveDraft}
             />
           </Disclosure>
         ) : null}

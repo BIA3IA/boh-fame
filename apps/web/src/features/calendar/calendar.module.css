@@ -778,6 +778,12 @@ textarea.textarea {
   color: var(--text-muted);
 }
 
+.pastHint {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
 .hiddenSlots:hover {
   color: var(--primary);
 }

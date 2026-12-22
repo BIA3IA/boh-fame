@@ -352,6 +352,37 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     expect(screen.getByText(/È una settimana passata/)).toBeInTheDocument();
   });
 
+  it("says where to add to the days gone by, also when only some of the week are", async () => {
+    screenWidth(true);
+    const sunday = addDays(monday, 6);
+    renderCalendar([], { [`GET /calendars/${CAL}/days`]: (_init, url) => json({ ...daysFor(url, []), today: sunday }) });
+    expect(await screen.findByText("Per aggiungere un pasto a un giorno passato, apri quel giorno.", undefined, LAZY)).toBeInTheDocument();
+  });
+
+  it("says nothing about days gone by in a week to come", async () => {
+    renderCalendar([], {}, "account", `/calendario?settimana=${addDays(monday, 7)}`);
+    await screen.findByText("Nessun pasto in questa settimana", undefined, LAZY);
+    expect(screen.queryByText(/giorno passato/)).toBeNull();
+    expect(screen.getByText("Cosa mangi nei prossimi giorni: lo vedi solo tu.")).toBeInTheDocument();
+  });
+
+  it("keeps the tile of the open meal in sight beside the panel", async () => {
+    screenWidth(true);
+    const seen: Array<[string, unknown]> = [];
+    Element.prototype.scrollIntoView = function (this: Element, how) {
+      seen.push([this.id, how]);
+    };
+    try {
+      const user = userEvent.setup();
+      renderCalendar([meal("abababab-abab-4bab-8bab-abababababab", { date: addDays(monday, 6) })]);
+      await user.click(await screen.findByRole("button", { name: /^Carbonara/ }, LAZY));
+      await screen.findByRole("complementary", { name: /^Cena,/ });
+      expect(seen).toEqual([["tessera-abababab-abab-4bab-8bab-abababababab", { block: "nearest", inline: "nearest" }]]);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
   it("marks today in the headers, which are links as a whole", async () => {
     screenWidth(true);
     renderCalendar();
@@ -482,6 +513,38 @@ describe("vista Giorno", { timeout: 20_000 }, () => {
     await user.click(edit.toggle);
     expect(within(edit.content).getByLabelText("Nota")).toHaveValue("scongela");
     expect(within(edit.content).getByRole("button", { name: "Salva" })).toBeEnabled();
+  });
+
+  it("a day chosen and not moved to yet is said on the closed row", async () => {
+    const user = userEvent.setup();
+    renderCalendar([meal("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")], {}, "account", `/calendario?vista=giorno&data=${monday}`);
+    const { toggle, content } = await openRow(user, await screen.findByRole("article", { name: "Carbonara" }, LAZY), "Modifica");
+    await user.click(within(content).getByRole("button", { name: "Sposta" }));
+    expect(toggle).toHaveAccessibleName("Modifica, nota, piatto, giorno");
+    await user.click(within(content).getAllByRole("spinbutton")[0]!);
+    await user.keyboard("{ArrowDown}");
+    expect(toggle).toHaveAccessibleName("Modifica, da salvare");
+    await user.click(within(content).getByRole("button", { name: "Sposta" }));
+    expect(toggle).toHaveAccessibleName("Modifica, nota, piatto, giorno");
+  });
+
+  it("the third dish takes «Aggiungi» away with it: the focus goes to its card", async () => {
+    const user = userEvent.setup();
+    const two = [meal("aaaaaaaa-0000-4000-8000-000000000001"), meal("aaaaaaaa-0000-4000-8000-000000000002", { title: "Gricia", position: 1 })];
+    const { setMeals } = renderCalendar(two, {
+      [`POST /calendars/${CAL}/meals`]: () => {
+        const third = meal("aaaaaaaa-0000-4000-8000-000000000003", { kind: "free", title: "pizza fuori", recipe: null, servings: null, position: 2 });
+        setMeals([...two, third]);
+        return json(third, 201);
+      },
+    }, "account", `/calendario?vista=giorno&data=${monday}`);
+    await user.click(await screen.findByRole("button", { name: "Aggiungi cena" }, LAZY));
+    const panel = await screen.findByRole("dialog", { name: /^Aggiungi a cena/ });
+    await user.type(within(panel).getByLabelText("Cosa mangiate"), "pizza fuori");
+    await user.click(within(panel).getByRole("button", { name: "Aggiungi" }));
+    const card = await screen.findByRole("article", { name: "pizza fuori" });
+    await waitFor(() => expect(card).toHaveFocus());
+    expect(screen.queryByRole("button", { name: "Aggiungi cena" })).toBeNull();
   });
 
   it("opens one form at a time in «Modifica», and gives the focus back to its word", async () => {

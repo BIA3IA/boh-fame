@@ -27,11 +27,13 @@ type Undo = { kind: "decision"; title: string; round: number; decidedVersion: nu
  * meal's head has the title. `inline`: in the day view, where there may be several meals, so no main
  * button. One component for the two, so «Annulla» survives the choice.
  */
-export function MealChoice({ meal, writable, today, inline = false, onNotice, onChanged, alternative }: {
+export function MealChoice({ meal, writable, today, inline = false, level, onNotice, onChanged, alternative }: {
   meal: Meal;
   writable: boolean;
   today: string;
   inline?: boolean;
+  /** The heading it is, under the title of its meal: like the rows below it. */
+  level: 4 | 5;
   onNotice: (n: PanelNotice | null) => void;
   onChanged: () => void;
   /** «Proponi un'alternativa» is asked in «Modifica» (`MealActions`): its form is drawn in `slot`. */
@@ -39,6 +41,7 @@ export function MealChoice({ meal, writable, today, inline = false, onNotice, on
 }) {
   const qc = useQueryClient();
   const headingId = useId();
+  const Heading = `h${level}` as const;
   const undecided = meal.kind === "undecided";
   const options = optionsOf(meal);
   const house = meal.houseId && meal.houseName ? { id: meal.houseId, name: meal.houseName } : null;
@@ -202,6 +205,7 @@ export function MealChoice({ meal, writable, today, inline = false, onNotice, on
         place={{ calendarId: meal.calendarId, date: meal.date, slot: meal.slot, mealId: meal.id }}
         house={house}
         title={undecided ? "Aggiungi un'opzione" : house ? "Proponi un'alternativa" : "Aggiungi un'alternativa"}
+        level={level}
         open={options}
         room={roomForOptions(meal)}
         message={pickMessage}
@@ -221,9 +225,9 @@ export function MealChoice({ meal, writable, today, inline = false, onNotice, on
 
   return (
     <section className={own.choice} aria-labelledby={headingId}>
-      <h3 id={headingId} ref={heading} tabIndex={-1} className="visually-hidden">
+      <Heading id={headingId} ref={heading} tabIndex={-1} className="visually-hidden">
         {undecided ? "Opzioni" : meal.decided ? "Come è stato deciso" : "Alternative"}
-      </h3>
+      </Heading>
       {undo ? (
         <div className={own.undo}>
           <p role="status">

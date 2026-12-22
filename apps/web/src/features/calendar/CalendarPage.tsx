@@ -174,7 +174,7 @@ function CalendarContent() {
               </Link>
             </>
           ) : (
-            "Cosa mangi nei prossimi giorni: una ricetta o una voce libera per ogni pasto."
+            `Cosa mangi nei prossimi giorni: lo vedi solo tu${houses.length > 0 ? ", e i pasti di casa si cambiano nel calendario della casa" : ""}.`
           )
         }
       />
@@ -276,6 +276,25 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
     setFocusTarget("week");
   }, [orphan]);
 
+  // `?pasto=<id>` («Vedi» for another day or week): the meal opens once its days are here, on its
+  // comments with `&commenti=1`, and the address goes back to the plain one, so closing it is not
+  // undone by a reload.
+  const asks = useRef(0);
+  const askedMeal = params.get("pasto");
+  const askedComments = params.get("commenti") === "1";
+  const askedReady = askedMeal !== null && !!data && !stale && (!days.isFetching || meals.some((m) => m.id === askedMeal));
+  useEffect(() => {
+    if (!askedReady || !askedMeal) return;
+    setSelection({ kind: "meal", id: askedMeal, ...(askedComments ? { comments: (asks.current += 1) } : {}) });
+    setParams((p) => { const out = new URLSearchParams(p); out.delete("pasto"); out.delete("commenti"); return out; }, { replace: true, preventScrollReset: true });
+  }, [askedReady, askedMeal, askedComments, setParams]);
+
+  // Beside the panel the grid is narrower and may scroll by itself: the tile just chosen stays in sight.
+  const beside = wide && !daily ? (selectedMeal?.id ?? null) : null;
+  useEffect(() => {
+    if (beside) document.getElementById(tileId(beside))?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [beside]);
+
   // Focus moves after the element it goes to is on screen.
   useEffect(() => {
     if (!focusTarget) return;
@@ -292,13 +311,13 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
     setFocusMeal(null);
   }, [focusMeal, selection]);
 
-  // A meal just put in the week: when its «+» went with it, the focus goes to its tile.
+  // A meal just put: when its «+» went with it, the focus goes to its tile, or to its card in the day.
   const [added, setAdded] = useState<string | null>(null);
   useEffect(() => {
     if (!added) return;
-    if (document.activeElement === document.body) document.getElementById(tileId(added))?.focus();
+    if (document.activeElement === document.body) document.getElementById(daily ? mealCardId(added) : tileId(added))?.focus();
     setAdded(null);
-  }, [added]);
+  }, [added, daily]);
 
   const close = useCallback(() => {
     setSelection(null);
@@ -365,18 +384,31 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   useEffect(() => {
     if (hasNews && !stale) setNewsWeek(monday);
   }, [hasNews, stale, monday]);
-  const asks = useRef(0);
   const seeNew = (el: HTMLElement) => {
-    const comments = (asks.current += 1);
     const here = newHere[0];
-    if (here) return open({ kind: "meal", id: here.id, comments }, el);
+    if (here) return open({ kind: "meal", id: here.id, comments: (asks.current += 1) }, el);
     const first = newElsewhere?.first;
-    if (!first) return;
+    if (first) openIn(first, true);
+  };
+  /**
+   * A meal that may be in another day or week: where it is and the meal go in the address together,
+   * and it opens when those days arrive, in the view one is in. Selected at once, it would not be
+   * found in the days still on screen and would close: the router changes the address a moment later
+   * than the page its state.
+   */
+  const openIn = (first: { mealId: string; date: string }, comments = false) => {
     returnFocus.current = null;
     setNotice(null);
-    if (daily) navigateView(first.date, true);
-    else setMonday(mondayOf(first.date));
-    setSelection({ kind: "meal", id: first.mealId, comments });
+    setSelection(null);
+    setParams((p) => {
+      const out = new URLSearchParams(p);
+      if (house) out.set("casa", house.id);
+      out.set("settimana", mondayOf(first.date));
+      if (daily) out.set("data", first.date);
+      out.set("pasto", first.mealId);
+      if (comments) out.set("commenti", "1");
+      return out;
+    }, { replace: false, preventScrollReset: true });
   };
   const prevWeek = () => goTo(addDays(monday, -7));
   const nextWeek = () => goTo(addDays(monday, 7));
@@ -437,7 +469,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                 {newHereCount > 0
                   ? `${newsLabel(newHereCount, newHereWritten)} ${daily ? "in questo giorno" : "questa settimana"}`
                   : newElsewhere
-                    ? `${newsLabel(newElsewhere.total, newElsewhere.written)} in un'altra settimana`
+                    ? `${newsLabel(newElsewhere.total, newElsewhere.written)} in un${daily ? " altro giorno" : "'altra settimana"}`
                     : "Hai letto tutte le novità."}
               </span>
               {hasNews ? (
@@ -463,7 +495,8 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
               </Button>
             </div>
           ) : null}
-          {!panelOpen && (!daily || !selectedMeal) ? <Notice notice={notice} /> : null}
+          {/* In the day a card says it itself, unless one is adding elsewhere: that choice stays. */}
+          {(daily ? !selectedMeal : !panelOpen) ? <Notice notice={notice} /> : null}
 
           {days.isPending ? (
             <Loading />
@@ -487,7 +520,11 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                 onAdd={(day, slot, el) => open({ kind: "add", date: day, slot }, el)} swapping={swapFrom !== null} onSwapTarget={onMealPress}
                 panelProps={(meal) => ({ meal, slotSize: meals.filter((m) => m.slot === meal.slot && !m.readOnly).length,
                   window: { from: data.writableFrom, to: data.writableTo }, today: data.today, wide,
-                  notice: selectedMeal?.id === meal.id ? notice : null, onNotice: (n) => { setSelection({ kind: "meal", id: meal.id }); setNotice(n); },
+                  notice: selectedMeal?.id === meal.id ? notice : null, 
+                  onNotice: (n) => {
+                    if (n) setSelection((s) => (s?.kind === "add" || (s?.kind === "meal" && s.id === meal.id) ? s : { kind: "meal", id: meal.id }));
+                    setNotice(n);
+                  },
                   showComments: selection?.kind === "meal" && selection.id === meal.id ? selection.comments : undefined,
                   onClose: close, onChanged: refresh,
                   onDeleted: (deleted) => { setUndo({ meal: deleted }); setSelection(null); setFocusTarget("undo"); void refresh(); },
@@ -516,6 +553,10 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
               )}
               {!daily && canAddHere ? (
                 <HiddenSlotsToggle slots={visibleSlots(data.days, calendar.settings.pinnedSlots, false)} open={allSlots} onToggle={(all) => setAllSlotsWeek(all ? monday : null)} />
+              ) : null}
+              {/* No «+» on the days gone by; an empty week all in the past says it above. */}
+              {!daily && !swapFrom && !(meals.length === 0 && sunday < today) && data.days.some((d) => d.date < today && d.date >= data.writableFrom) ? (
+                <p className={styles.pastHint}>Per aggiungere un pasto a un giorno passato, apri quel giorno.</p>
               ) : null}
             </div>
           ) : null}

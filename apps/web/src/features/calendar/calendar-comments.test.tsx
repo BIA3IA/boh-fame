@@ -450,6 +450,61 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     expect(await screen.findByText("1 commento nuovo in un'altra settimana", undefined, LAZY)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Vedi" })).toBeInTheDocument();
   });
+
+  it("«Vedi» goes to the other week and opens the meal there on its comments", async () => {
+    const user = userEvent.setup();
+    const date = addDays(monday, 7);
+    const { router } = render({ meals: [meal({ date })], unread: { total: 1, written: 1, first: { mealId: MEAL, date } }, list: () => ({ items: [comment(C1)], count: 1, open: true, full: false }) });
+    await screen.findByText("1 commento nuovo in un'altra settimana", undefined, LAZY);
+    await user.click(screen.getByRole("button", { name: "Vedi" }));
+    const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
+    const toggle = within(panel).getByRole("button", { name: /^Commenti/ });
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-expanded", "true"));
+    expect(toggle).toHaveFocus();
+    expect(await within(panel).findByText("Compro io il guanciale")).toBeInTheDocument();
+    // The address keeps the week, not the request: closed, a reload doesn't open it again.
+    await waitFor(() => expect(router.state.location.search).toBe(`?casa=${HOUSE}&settimana=${date}`));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("«Vedi» from a day goes to the other day, still in the day, on the comments", async () => {
+    const user = userEvent.setup();
+    const date = addDays(today, 1);
+    const mock = render({ meals: [meal({ date })], unread: { total: 1, written: 1, first: { mealId: MEAL, date } }, list: () => ({ items: [comment(C1)], count: 1, open: true, full: false }) });
+    await act(() => mock.router.navigate(`/calendario?casa=${HOUSE}&vista=giorno&data=${today}`));
+    await screen.findByText("1 commento nuovo in un altro giorno", undefined, LAZY);
+    await user.click(screen.getByRole("button", { name: "Vedi" }));
+    const card = await screen.findByRole("article", { name: "Amatriciana" }, LAZY);
+    const toggle = within(card).getByRole("button", { name: /^Commenti/ });
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-expanded", "true"));
+    expect(toggle).toHaveFocus();
+    await waitFor(() => expect(mock.router.state.location.search).not.toMatch(/pasto|commenti/));
+    expect(mock.router.state.location.search).toContain(`data=${date}`);
+    expect(mock.router.state.location.search).toContain("vista=giorno");
+  });
+
+  it("a comment half written, new or being edited, is said on the closed row", async () => {
+    const user = userEvent.setup();
+    const mine = comment(C1, { author: { name: "Bianca", me: true, inHouse: true }, unread: false, canEdit: true, canDelete: true, canRemove: false });
+    render({ meals: [meal({ comments: { count: 1, unread: 0, unreadWritten: 0, open: true } })], unread: { total: 0, written: 0, first: null }, list: () => ({ items: [mine], count: 1, open: true, full: false }) });
+    await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
+    const { toggle, content } = await openRow(user, await screen.findByRole("dialog"), "Commenti");
+    const field = await within(content).findByLabelText("Scrivi un commento");
+    await user.type(field, "Arrivo");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveAccessibleName("Commenti (1), da salvare");
+    await user.click(toggle);
+    await user.clear(field);
+    expect(toggle).toHaveAccessibleName("Commenti (1), 1 commento");
+    await user.click(within(content).getByRole("button", { name: "Modifica" }));
+    expect(toggle).toHaveAccessibleName("Commenti (1), 1 commento");
+    await user.type(within(content).getByLabelText("Modifica il commento"), " e il pecorino");
+    expect(toggle).toHaveAccessibleName("Commenti (1), da salvare");
+    await user.click(within(content).getByRole("button", { name: "Lascia stare" }));
+    expect(toggle).toHaveAccessibleName("Commenti (1), 1 commento");
+  });
 });
 
 describe("the words of the comments", () => {

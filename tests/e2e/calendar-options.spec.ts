@@ -82,7 +82,7 @@ test("in casa: un'alternativa, le opzioni di due persone, la scelta e il suo «A
   await expect(brunoOptions.getByRole("listitem").first()).toContainText("C'era già");
 
   // It reaches Anna by itself; she adds one, and what is there already is not added twice.
-  const undecided = mondayDinner(anna).getByRole("button", { name: /^Da decidere, 2 proposte: Spaghetti alla carbonara · Pizza fuori/ });
+  const undecided = mondayDinner(anna).getByRole("button", { name: /^Da decidere, 2 opzioni: Spaghetti alla carbonara · Pizza fuori/ });
   await expect(undecided).toBeVisible(POLL);
   await undecided.click();
   const annaPanel = dinnerPanel(anna);
