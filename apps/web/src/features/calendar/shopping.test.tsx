@@ -150,6 +150,7 @@ function render(path: string, handlers: Record<string, Handler>) {
         writableTo: addDays(today, 180),
         days: daysFrom(q.get("from")!, q.get("to")!).map((date) => ({ date, meals: date === dinner.date ? [dinner] : [], tableSize: null })),
         unreadComments: null,
+        leftUndecided: [],
       };
       return json(body);
     },

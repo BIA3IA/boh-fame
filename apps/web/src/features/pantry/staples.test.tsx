@@ -110,6 +110,12 @@ function renderPantry(handlers: Record<string, Parameters<typeof stubApi>[0][str
   const utils = renderRoutes(routes, `/dispense/${PANTRY}`);
   return { ...utils, fetchMock, setPantry: (p: PantryDetail) => (current = p), setOutlook: (o: PantryOutlook) => (outlook = o) };
 }
+/** The closed row with this title, opened. */
+async function openFold(title: string) {
+  const summary = await screen.findByText(title, {}, LAZY);
+  await userEvent.click(summary);
+  return summary.closest("details")!;
+}
 const calls = (fetchMock: ReturnType<typeof stubApi>, method: string, path: string) =>
   fetchMock.mock.calls.filter(([url, init]) => (init?.method ?? "GET") === method && String(url).replace(/^\/api\/v1/, "") === path);
 
@@ -127,7 +133,7 @@ describe("«Da ricomprare» (frigo.md §5.5)", { timeout: 20_000 }, () => {
     // The event fixtures and «oggi» share a clock; real timers still drive the page.
     vi.setSystemTime(new Date(NOW));
     renderPantry();
-    const section = (await screen.findByRole("heading", { name: /Da ricomprare/ }, LAZY)).closest("section")!;
+    const section = await openFold("Da ricomprare 3");
     const rows = within(section).getAllByRole("listitem");
     expect(rows.map((r) => r.textContent)).toEqual([
       "Latte interoFinito oggi · Marcoda comprare: 1\u00a0l",
@@ -136,7 +142,7 @@ describe("«Da ricomprare» (frigo.md §5.5)", { timeout: 20_000 }, () => {
     ]);
     expect(within(rows[1]!).getByRole("link", { name: "«Spesa di sabato»" })).toHaveAttribute("href", `/liste/${LIST}`);
     // A lot of a staple says so.
-    expect(within(screen.getByText("riso", { selector: "span" }).closest("li")!).getByText("da tenere sempre")).toBeInTheDocument();
+    expect(within(screen.getByRole("button", { name: "Finito: riso" }).closest("li")!).getByText("da tenere sempre")).toBeInTheDocument();
   });
 
   it("follows the pantry: after a «Finito» it is read again", async () => {
@@ -155,8 +161,8 @@ describe("«Da ricomprare» (frigo.md §5.5)", { timeout: 20_000 }, () => {
   it("nothing to buy again: no section", async () => {
     const { setOutlook } = renderPantry();
     setOutlook({ ...OUTLOOK, restock: [] });
-    await screen.findByRole("heading", { name: /Da tenere sempre/ }, LAZY);
-    expect(screen.queryByRole("heading", { name: /Da ricomprare/ })).toBeNull();
+    await screen.findByText("Le basi: ne hai 1 su 3", {}, LAZY);
+    expect(screen.queryByText(/^Da ricomprare/)).toBeNull();
   });
 });
 
@@ -172,7 +178,7 @@ describe("«Da tenere sempre» (frigo.md §5.1)", { timeout: 20_000 }, () => {
         return json(next);
       },
     });
-    const section = (await screen.findByRole("heading", { name: /Da tenere sempre/ }, LAZY)).closest("section")!;
+    const section = await openFold("Le basi: ne hai 1 su 3");
     expect(within(section).getByText(/in Casa Milano/)).toBeInTheDocument();
     // Olio is already a staple: only sale is proposed.
     expect(within(section).queryByRole("button", { name: "Tieni sempre olio" })).toBeNull();
@@ -191,7 +197,7 @@ describe("«Da tenere sempre» (frigo.md §5.1)", { timeout: 20_000 }, () => {
         return bodies.length === 1 ? apiError(409, "VERSION_CONFLICT", "Versione vecchia.") : json(OUTLOOK);
       },
     });
-    const section = (await screen.findByRole("heading", { name: /Da tenere sempre/ }, LAZY)).closest("section")!;
+    const section = await openFold("Le basi: ne hai 1 su 3");
     await user.click(within(section).getByRole("button", { name: "Soglia: olio" }));
     const form = within(section).getByRole("form", { name: "Soglia di olio" });
     // Oil is written in volume: the unit starts there, not in grams.
@@ -204,12 +210,42 @@ describe("«Da tenere sempre» (frigo.md §5.1)", { timeout: 20_000 }, () => {
     expect(bodies[0]).toEqual({ threshold: { value: "0.5", unit: "l" }, expectedVersion: 0 });
   });
 
-  it("«Togli» unmarks it", async () => {
+  it("«Non tenere sempre», with the threshold, unmarks it", async () => {
     const user = userEvent.setup();
     const { fetchMock } = renderPantry({ [`DELETE /pantries/${PANTRY}/staples/${MILK}`]: () => new Response(null, { status: 204 }) });
-    const section = (await screen.findByRole("heading", { name: /Da tenere sempre/ }, LAZY)).closest("section")!;
+    const section = await openFold("Le basi: ne hai 1 su 3");
+    await user.click(within(section).getByRole("button", { name: "Soglia: latte intero" }));
     await user.click(within(section).getByRole("button", { name: "Non tenere sempre: latte intero" }));
     await waitFor(() => expect(calls(fetchMock, "DELETE", `/pantries/${PANTRY}/staples/${MILK}`)).toHaveLength(1));
     await act(async () => {});
+  });
+
+  it("with a threshold open above, the focus does not land in it", async () => {
+    const user = userEvent.setup();
+    let staples = OUTLOOK.staples;
+    renderPantry({
+      [`GET /pantries/${PANTRY}/outlook`]: () => json({ ...OUTLOOK, staples }),
+      [`DELETE /pantries/${PANTRY}/staples/${OIL}`]: () => {
+        staples = staples.filter((s) => s.ingredient.id !== OIL);
+        return new Response(null, { status: 204 });
+      },
+      "GET /ingredients/suggest": () => json({ items: [{ id: SALT, name: "sale", dimension: "mass" }] }),
+      [`PUT /pantries/${PANTRY}/staples/${SALT}`]: () => {
+        staples = [...staples, staple(SALT, "sale")];
+        return json({ ...OUTLOOK, staples });
+      },
+    });
+    const section = await openFold("Le basi: ne hai 1 su 3");
+    await user.click(within(section).getByRole("button", { name: "Soglia: latte intero" }));
+    await user.click(within(section).getByRole("button", { name: "Soglia: olio" }));
+    await user.click(within(section).getByRole("button", { name: "Non tenere sempre: olio" }));
+    await waitFor(() => expect(within(section).getByRole("button", { name: "Soglia: riso" })).toHaveFocus());
+
+    const field = () => within(section).getByRole("combobox", { name: /Cosa non deve mancare/ });
+    await user.type(field(), "sale");
+    await user.click(await screen.findByRole("option", { name: "sale" }));
+    await user.click(within(section).getAllByRole("button", { name: "Tieni sempre sale" })[0]!);
+    await within(section).findByRole("button", { name: "Soglia: sale" });
+    await waitFor(() => expect(field()).toHaveFocus());
   });
 });

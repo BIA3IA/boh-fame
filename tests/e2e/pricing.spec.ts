@@ -13,11 +13,11 @@ async function createPantry(page: Page, name: string) {
 }
 
 async function addLot(page: Page, ingredient: string, amount: string | null) {
-  await page.getByRole("combobox", { name: "Cerca un ingrediente" }).fill(ingredient);
+  await page.getByRole("combobox", { name: "Aggiungi un ingrediente" }).fill(ingredient);
   await page.getByRole("option", { name: new RegExp(`^${ingredient}`, "i") }).first().click();
   if (amount === null) await page.getByRole("radio", { name: "Ce l'ho ma non so quanto" }).check();
   else await page.getByLabel("Quantità").fill(amount);
-  await page.getByRole("form", { name: "Aggiungi un ingrediente" }).getByRole("button", { name: /^Aggiungi / }).click();
+  await page.getByRole("form", { name: "Aggiungi un ingrediente" }).getByRole("button", { name: /^Aggiungi (?!con il codice)/ }).click();
   await expect(page.getByRole("listitem").filter({ hasText: new RegExp(ingredient, "i") }).first()).toBeVisible();
 }
 
@@ -72,7 +72,7 @@ test("pantry → demo store → recipe: three metrics with coverage, update on s
 test("AC-12: 'ce l'ho ma non so quanto' asks, the answer is bound to the quantity it confirmed", async ({ page }) => {
   await createPantry(page, "Montagna E2E");
   await addLot(page, "guanciale", null);
-  await expect(page.getByText("Quantità ignota")).toBeVisible();
+  await expect(page.getByText("c'è, non so quanto")).toBeVisible();
   await page.goto("/negozi");
   await page.getByRole("button", { name: "Usa Bottega Demo Alfa per le stime" }).click();
 

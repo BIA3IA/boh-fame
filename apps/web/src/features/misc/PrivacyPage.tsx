@@ -45,8 +45,9 @@ export function PrivacyPage() {
           cancellano con loro. Un commento eliminato sparisce del tutto dopo un giorno.
         </p>
         <p>
-          Quando un pasto di casa è da decidere, chi è in casa vede le opzioni e chi le ha proposte, anche quelle scartate. Se esci
-          restano con il tuo nome; se cancelli i tuoi dati restano senza nome, come i pasti che hai messo.
+          Quando un pasto di casa è da decidere, chi è in casa vede le opzioni, chi le ha proposte e chi ha detto «Mi va», anche su
+          quelle scartate. Se esci restano con il tuo nome, e i tuoi voti non contano più; se cancelli i tuoi dati i voti si
+          cancellano e le opzioni restano senza nome, come i pasti che hai messo.
         </p>
         <p>
           Le tue allergie e i cibi che non mangi non li mostriamo a nessuno. Chi vive con te, però, può dedurli dalle ricette che

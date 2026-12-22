@@ -4998,6 +4998,73 @@ Dove il codice si scosta dal progetto, o lo precisa:
   `rollback-4a0.test.ts` è uscito dal repo: descriveva il comportamento di 4a0 sulla versione corrente,
   che ora è un'altra, e le sue DDL finte si scontrano con quelle vere.
 
+## Calendario, passo 4b: «Mi va» e la scadenza (22/12/2026, issue #29)
+
+Attua il passo 4b di [`algoritmi/calendario-proposte.md`](algoritmi/calendario-proposte.md) (§14, con §5,
+§8, §9.4–§9.6, §10–§13 e l'appendice A per i voti). Niente ruota: arriva con 4c. Dove il progetto lascia
+aperto, o il codice se ne scosta, è **deciso su delega della proprietaria, 22/12/2026, si può cambiare**:
+
+- **Regola e ora stanno sul giro, non sul pasto**: `meal_option_rounds.close_rule` e `closes_at`, invece di
+  `meals.vote_close_*` (§A.1). Una decisione non le cancella e «Annulla» le ritrova lì, quindi non servono
+  nel `decision_snapshot`. È anche ciò che rende innocuo il ritorno alla versione di prima, che decide e
+  annulla senza sapere che esistono: con le colonne su `meals` avrebbe violato il vincolo «solo
+  `undecided` ha una scadenza» a ogni «Scegli questa».
+- **I pasti da decidere nati con 4a** si leggono «Decidiamo a mano» e senza voti. Non si inventa il «Mi va» di
+  chi aveva proposto, e una scadenza che nessuno ha scelto non decide da sola; chiunque la può mettere.
+- **Pari alla scadenza, senza quello che c'era**: il pasto resta da decidere, «Decidiamo a mano», con la riga
+  «Pari alla scadenza: decidete voi.». Finché non c'è la ruota, su una parità la pagina non propone nessun
+  pulsante pieno: ogni riga ha «Scegli questa».
+- **La chiusura pigra è una transazione sua**, prima della scrittura (§A.4 la voleva nella stessa). Chi vota
+  un secondo dopo la scadenza riceve 409 `VOTE_CLOSED`, e un errore annulla la sua transazione: dentro ci
+  sarebbe finita anche la chiusura. La fa solo chi può vedere il pasto; una lettura non chiude mai.
+- **`leading` anche a parità con quello che c'era**: il progetto lo fa vincere (§5.4), quindi è «In testa» e
+  non «Pari». «Scegli …» su chi è in testa è «Deciso col voto»; sceglierne una con gli stessi voti è una
+  scelta di una persona, senza conferma: la conferma c'è solo contro chi ha **più** voti.
+- **I numeri della decisione restano quelli di allora** (`tally` nel `decision_snapshot`: voti e persone a
+  tavola). Se domani Giulia dice «Non ci sono», «Deciso col voto: 3 voti su 3» non diventa falso.
+- **Le righe non si riordinano mentre il pannello è aperto.** L'API manda l'ordine dei voti, e la settimana lo
+  segue; nel pannello un voto spostava la riga sotto il dito e il «Mi va» dopo finiva su un'altra. Chi è in
+  testa lo dicono la pillola e il numero. Per lo stesso motivo la riga dei voti c'è sempre («Nessun voto»), e
+  «Scegli questa» resta anche su chi è in testa quando le opzioni sono più di una. `rank` è uscito dal contratto: è la posizione nell'elenco.
+- **«Mi va» si accende subito**, ma ogni pulsante aspetta la sua risposta prima di un altro tocco. Se il
+  server rifiuta, torna com'era e la pagina dice perché.
+- **Copiare un pasto da decidere** porta le opzioni, non i voti, e prende la scadenza di default del posto
+  nuovo: è un altro pasto (§7.3). «Proponi un'alternativa» mette invece i due voti del §A.4.
+- **Una scadenza già passata non si può scegliere**: 422 dal server, voce spenta con «(già passata)» nella
+  pagina. Per la colazione «La mattina stessa» non c'è proprio.
+- **«La mattina stessa» spostata su una colazione** prende la scadenza di default di quel posto, invece di
+  «Decidiamo a mano». **Voti solo su ricette che non si possono più scegliere**: la riga lo dice, invece di
+  «senza voti», che sarebbe falso.
+- **Ritirare un'opzione votata da altri chiede conferma** con i nomi, e la tiene tra le scartate
+  (`keep_in_history`, fissato al ritiro). Prima della decisione si legge sotto «Ritirate durante questo voto».
+- **«2 pasti da decidere…» conta da oggi in poi, in qualunque settimana**, e sta solo nel calendario di casa: in
+  «Mie» il pasto di casa è in sola lettura e ha già la pillola «Da votare». Il server manda quanti sono e il primo
+  da votare (`toDecide`, facoltativo); nella vista Giorno la riga c'è solo se quel pasto è di un altro giorno. **«Giovedì cena è
+  rimasta da decidere»** (7 giorni) c'è anche nel personale; se sono di più, nomina l'ultimo e conta gli altri.
+- **Nella pagina Casa «Pasti da decidere nel calendario»** apre il primo da votare, o il primo di tutti: il link ha
+  `&pasto=<id>`, che la pagina toglie dall'indirizzo appena ha aperto il pannello.
+- **«Vedi» verso un'altra settimana** passa dallo stesso `&pasto=<id>`. Prima il pannello si chiudeva appena
+  aperto, perché il pasto si cercava nella settimana ancora sullo schermo: valeva anche per i commenti nuovi.
+- **La vista Giorno** mette l'icona del voto sui pasti da decidere di casa; nel personale la scheda è solo testo.
+  Sul telefono è una fascia alta 5,5 rem, non 16:9: un segnaposto grande come una foto spingeva giù le opzioni.
+- **La scadenza sta sopra le opzioni**, non nella riga chiusa «Modifica»: è la prima cosa da sapere di un voto. Di
+  chiuso c'è la modifica: le tre scelte si aprono con «Cambia». Dopo «Scegli lo stesso», «Ritira lo stesso» o
+  «Lascia stare» il focus torna sul pulsante che aveva fatto la domanda.
+- **Nella griglia la tessera** dice solo «mer 20:00» (nell'elenco del telefono «si decide mer 20:00»), poi «Pari» e
+  «Da votare»; chi usa un lettore di schermo sente sempre la frase intera.
+- **Con l'app aperta e il server tornato indietro**, la pagina nuova legge risposte senza voti né scadenza: non
+  mostra «Mi va» né «Cambia», e il resto funziona.
+
+**La compatibilità di ritorno** (§A.9) è stata provata con il codice vero di `main` prima di questo passo (4a,
+commit `0028120`) sulla migrazione di questo: i suoi test di
+calendario, opzioni, tavola, commenti, case, pulizia, sessione e cancellazione dell'account (303), e uno scenario
+con le due versioni sullo stesso database. 4a legge i pasti con voti e scadenza, decide, annulla (anche ciò che
+4b ha deciso col voto o alla scadenza), sposta, scambia, copia, elimina, ripristina, esporta e cancella un account:
+nessun 500, voti e regola restano. Quindi **nessuna release di compatibilità a parte**. Quando 4b torna, lo
+scheduler ricalcola la scadenza dei pasti che 4a ha spostato, e mette «Decidiamo a mano» su quelli annullati dopo
+l'ora. Un limite, accettato: un'opzione votata da altri e ritirata mentre gira 4a sparisce dopo 24 ore invece di
+restare tra le scartate, perché 4a non sa dei voti. Lo scenario non è nel repo: servono due copie del codice.
+
 ## Vista giornaliera e presenze (21/12/2026, issue #29)
 
 Richiesta della proprietaria dopo il feedback sulla pagina del calendario: i pulsanti di presenza
@@ -5524,3 +5591,37 @@ della proprietaria, 22/12/2026, si può cambiare:
   secondi del nuovo tentativo.
 - **La spunta blocca la riga mentre la guarda**: se un ricalcolo la sta riscrivendo aspetta e confronta
   con la quantità nuova. Nessuna migrazione.
+
+## Interfaccia: la dispensa (22/12/2026)
+
+Deciso su delega della proprietaria, 22/12/2026, si può cambiare. La regola è in `docs/design.md`, «La
+dispensa». Sostituisce, dell'interfaccia del 18/12/2026 («La dispensa: prima cosa hai, poi la lista»), il
+riquadro «Cosa hai in casa?» con le basi a destra; poi la fila di azioni della #131 e, delle voci sul frigo,
+il posto di «Da ricomprare» e «In scadenza». Nessun cambio a API o database.
+
+- **Prima**: sopra la lista c'erano un riquadro grande per aggiungere, le basi, «In scadenza» e «Da
+  ricomprare»; ogni cosa aveva quattro o cinque pulsanti, e chi scadeva compariva due volte.
+- **Ora**: un campo solo, «Da usare presto», «Tutto il resto», e le altre cose in tendine chiuse in fondo.
+- **Una cosa sta in una lista sola.** «Da usare presto» usa la regola delle date che c'era già (scaduto o
+  entro tre giorni, `classifyExpiry`): non è un elenco in più.
+- **«Finito» si annulla, non si conferma.** «Annulla» rimette tutto com'era (quantità, posto, date,
+  confezione, nota) con la correzione di frigo.md §4.3: nella storia restano sia «Finito» sia la correzione.
+  Vale per l'ultima cosa segnata, finché si resta nella pagina e nessun altro la cambia; dopo si corregge da
+  «Finiti».
+- **Niente «Annulla» se la cosa era già cambiata** quando si è premuto «Finito»: in una casa la pagina può
+  essere indietro di 15 secondi, e «com'era» sul mio schermo cancellerebbe la modifica di un altro. Si capisce
+  dalla versione: «Finito» la aumenta di uno esatto. La riga lo dice e rimanda a «Finiti».
+- **Quello che si scrive in una riga non si perde** aprendone un'altra, o passando da «Correggi» a «Buttato» e
+  ritorno: resta finché si salva, si annulla o si lascia la pagina. Esc e la matita chiudono senza buttarlo.
+- **«Le basi» ci sono anche se «Da ricomprare» non si carica**: segnare quelle che hai non ne ha bisogno. Il
+  resto della tendina dice l'errore, con «Riprova».
+- **Anche «Buttato» tutto si annulla**, allo stesso modo: è lo stesso errore, con lo stesso rimedio. Buttarne
+  una parte no: la riga resta lì e si corregge.
+- **Aprendo una cosa scaduta si parte da «Ancora buono»**, che le altre non hanno (frigo.md §6.3).
+- **«Scadeva ieri», non «scaduta ieri»**: del genere degli ingredienti non sappiamo niente.
+- **Una data che manca si dice nel pannello, non in ogni riga** («Non segnata: non sappiamo quando scade»):
+  ripetuta quaranta volte non direbbe più niente. La quantità che manca invece sta nella riga.
+- **Una riga aperta resta dov'è** anche se un aggiornamento la sposterebbe nell'altra lista: chi sta scrivendo
+  non perde le parole. Chiusa, va al suo posto e il fuoco la segue.
+- **«Togli» delle basi sta con la soglia**, dietro la matita, e si chiama «Non tenere sempre».
+- **«Niente di urgente da controllare»** (importazione) ha un bordo neutro: l'ambra resta a «Da controllare».

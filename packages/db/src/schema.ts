@@ -1867,6 +1867,8 @@ export const mealSlot = pgEnum("meal_slot", ["breakfast", "lunch", "snack", "din
 export const mealKind = pgEnum("meal_kind", ["recipe", "free", "leftovers", "undecided"]);
 export const mealOptionKind = pgEnum("meal_option_kind", ["recipe", "free"]);
 export const mealOptionStatus = pgEnum("meal_option_status", ["open", "chosen", "discarded", "withdrawn"]);
+/** When the options of a house meal are decided by themselves (calendario-proposte.md §5.5). */
+export const mealVoteCloseRule = pgEnum("meal_vote_close_rule", ["evening_before", "morning_of", "manual"]);
 export const mealDecidedHow = pgEnum("meal_decided_how", ["chosen", "vote", "wheel", "deadline", "deadline_wheel"]);
 
 /**
@@ -1984,12 +1986,22 @@ export const mealOptionRounds = pgTable(
     decisionSnapshot: jsonb("decision_snapshot"),
     /** The last time a decision of this round was taken back. */
     undoneAt: timestamp("undone_at", { withTimezone: true }),
+    /**
+     * The deadline of a house round (step 4b); null in one's own calendar and for the rounds of
+     * before, which are decided by hand. It is on the round, not on the meal, and a decision leaves it
+     * here: so the version of before decides and takes back such a meal without knowing it (A.9).
+     */
+    closeRule: mealVoteCloseRule("close_rule"),
+    /** The moment `close_rule` means for the meal's day, in Rome; null by hand. */
+    closesAt: timestamp("closes_at", { withTimezone: true }),
   },
   (t) => [
     primaryKey({ columns: [t.mealId, t.round] }),
     index("meal_option_rounds_opened_by_idx").on(t.openedByPrincipalId),
     index("meal_option_rounds_decided_by_idx").on(t.decidedByPrincipalId),
     index("meal_option_rounds_chosen_idx").on(t.chosenOptionId),
+    index("meal_option_rounds_closes_idx").on(t.closesAt).where(sql`${t.closedAt} is null and ${t.closesAt} is not null`),
+    check("meal_option_rounds_deadline", sql`(${t.closesAt} is null) = (${t.closeRule} is null or ${t.closeRule} = 'manual')`),
     check("meal_option_rounds_range", sql`${t.round} between 1 and 10`),
     check("meal_option_rounds_closed", sql`num_nonnulls(${t.closedAt}, ${t.decidedHow}, ${t.decisionSnapshot}) in (0, 3)`),
   ],
@@ -2041,6 +2053,25 @@ export const mealOptions = pgTable(
     check("meal_options_closed", sql`(${t.status} = 'open') = (${t.closedAt} is null)`),
     check("meal_options_withdrawn_by", sql`${t.withdrawnByPrincipalId} is null or ${t.status} = 'withdrawn'`),
   ],
+);
+
+/**
+ * «Mi va» (calendario-proposte.md §5, A.1): the row is the vote, of a member of the house on an
+ * option. Leaving the house keeps it (it stops counting); deleting the account deletes the member
+ * and so the vote. Which votes count is never stored: it follows who is at the table.
+ */
+export const mealOptionVotes = pgTable(
+  "meal_option_votes",
+  {
+    optionId: uuid("option_id")
+      .notNull()
+      .references(() => mealOptions.id, { onDelete: "cascade" }),
+    houseMemberId: uuid("house_member_id")
+      .notNull()
+      .references(() => houseMembers.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.optionId, t.houseMemberId] }), index("meal_option_votes_member_idx").on(t.houseMemberId)],
 );
 
 /** What a comment is (calendario.md A.1): written by someone, or a line of the system on a move, a new recipe or a vote. */

@@ -142,7 +142,8 @@ due `Chip` e «Segna che Giulia non c'è».
   5. in fondo, la **testa del filo commenti** (§6): «Commenti (3)», l'ultima riga scritta e, se ci
      sono, «2 nuovi».
 - Se il pasto è «Da decidere» (`calendario-proposte.md`, passo 4a; il voto con 4b), la scheda
-  mostra le opzioni e il voto come nel pannello di oggi, senza immagine: mai una foto inventata.
+  mostra le opzioni e il voto come nel pannello di oggi, senza foto: mai una inventata. Nei pasti
+  di casa al suo posto c'è l'icona del voto; sul telefono è una fascia bassa.
 - Nessun caricamento nuovo per la vista Giorno: si riuserà `GET /calendars/:id/days` con
   `from = to`, la stessa risposta con ETag e gli stessi intervalli della settimana: 15 secondi
   nel calendario di casa, 60 secondi in «Mie» (solo se l'account è in almeno una casa, com'è
@@ -219,7 +220,7 @@ L'ordine nel DOM è quello che si vede.
 | Ricetta senza foto, non più leggibile o con diritti che non la permettono | Nessuna: la scheda è il suo testo |
 | Voce libera («pizza fuori») | Nessuna |
 | Avanzi | Nessuna: il contratto attuale non porta la ricetta d'origine, e il passo 9 non c'è ancora |
-| Pasto da decidere | Nessuna, anche se tra le opzioni c'è una ricetta con la foto |
+| Pasto da decidere | Nessuna, anche se tra le opzioni c'è una ricetta con la foto; nei pasti di casa, al posto della foto, l'icona del voto (4b) |
 
 Fino al 22/12/2026 qui c'era `RecipeArt` come segnaposto: largo quanto una foto era la cosa più grande
 della pagina e non diceva niente (`decisions.md`, «Calendario: scheda, testata e settimana»). Non si

@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { createDb } from "@boh/db";
 import { createApp, defaultTranscriber } from "./app.ts";
 import { TRANSCRIBE_JOB_TYPE, TRANSCRIBE_LEASE_MS, transcribeJobHandler } from "./import/transcript.ts";
+import { sweepVoteDeadlines } from "./calendar/deadline.ts";
 import { JobWorker } from "./jobs/worker.ts";
 import { loadConfig } from "./config.ts";
 import { createJobRuntime } from "./jobs/runtime.ts";
@@ -47,8 +48,12 @@ const transcribeWorker =
       })
     : null;
 transcribeWorker?.start();
-const schedule = () =>
-  void scheduleDailyJobs(db, config, new Date(), log).catch((err) => log.error("schedule_error", errorFields(err)));
+const schedule = () => {
+  const failed = (err: unknown) => log.error("schedule_error", errorFields(err));
+  void scheduleDailyJobs(db, config, new Date(), log).catch(failed);
+  // The deadlines of the meals to be decided left behind by a restart (calendario-proposte.md A.4).
+  void sweepVoteDeadlines(db, new Date()).catch(failed);
+};
 let scheduler: NodeJS.Timeout | null = null;
 if (worker) {
   schedule();

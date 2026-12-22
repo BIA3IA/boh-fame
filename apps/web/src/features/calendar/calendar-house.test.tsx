@@ -27,7 +27,7 @@ const me = {
   preferences: { locale: "it-IT", theme: "system", version: 0 },
 };
 // The cached list may be older than the week (one member here): the people come from the week.
-const house = { id: HOUSE, name: "Casa Milano", role: "member", memberCount: 1, newCalendarComments: 0 };
+const house = { id: HOUSE, name: "Casa Milano", role: "member", memberCount: 1, newCalendarComments: 0, mealsToDecide: 0 };
 
 const today = zonedDate(new Date());
 const monday = mondayOf(today);
@@ -78,6 +78,7 @@ function daysFor(calendar: CalendarSummary, url: string, meals: Meal[]): Calenda
     writableTo: addDays(today, 180),
     days: daysFrom(from, to).map((date) => ({ date, meals: meals.filter((m) => m.date === date), tableSize: calendar.owner.kind === "house" ? 3 : null })),
     unreadComments: calendar.owner.kind === "house" ? { total: 0, written: 0, first: null } : null,
+    leftUndecided: [],
   };
 }
 

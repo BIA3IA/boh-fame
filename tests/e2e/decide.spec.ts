@@ -11,11 +11,11 @@ async function setup(page: Page, lots: Array<[string, string | null]>) {
   await expect(page.getByRole("heading", { level: 1, name: "Casa M4" })).toBeVisible();
   await expect(page.getByText("In uso per la spesa")).toBeVisible();
   for (const [ingredient, amount] of lots) {
-    await page.getByRole("combobox", { name: "Cerca un ingrediente" }).fill(ingredient);
+    await page.getByRole("combobox", { name: "Aggiungi un ingrediente" }).fill(ingredient);
     await page.getByRole("option", { name: new RegExp(`^${ingredient}`, "i") }).first().click();
     if (amount === null) await page.getByRole("radio", { name: "Ce l'ho ma non so quanto" }).check();
     else await page.getByLabel("Quantità").fill(amount);
-    await page.getByRole("form", { name: "Aggiungi un ingrediente" }).getByRole("button", { name: /^Aggiungi / }).click();
+    await page.getByRole("form", { name: "Aggiungi un ingrediente" }).getByRole("button", { name: /^Aggiungi (?!con il codice)/ }).click();
     await expect(page.getByRole("listitem").filter({ hasText: new RegExp(ingredient, "i") }).first()).toBeVisible();
   }
   await page.goto("/negozi");

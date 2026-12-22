@@ -647,9 +647,12 @@ describe("/importazioni/:draftId", () => {
 
   it("«Da controllare (N)» goes down as things are dealt with", async () => {
     renderAt(`/importazioni/${DRAFT}`);
-    expect(await screen.findByRole("heading", { name: "Da controllare (1)" }, { timeout: 5000 })).toBeInTheDocument();
+    const card = (await screen.findByRole("heading", { name: "Da controllare (1)" }, { timeout: 5000 })).closest("section")!;
+    expect(card).toHaveAttribute("data-pending");
     await userEvent.type(screen.getByLabelText(/^Dosi per/), " grande");
     expect(await screen.findByRole("heading", { name: "Niente di urgente da controllare" })).toBeInTheDocument();
+    // Nothing to warn about: no amber border either.
+    expect(card).not.toHaveAttribute("data-pending");
   });
 
   it("links the public copy when someone saved the same page first", async () => {

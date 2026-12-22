@@ -4,9 +4,10 @@ import { watchPageWidth } from "./layout.ts";
 import { openRow } from "./meal.ts";
 
 /**
- * The meal to be decided, step 4a of docs/algoritmi/calendario-proposte.md §14 (no votes yet).
+ * The meal to be decided, step 4a of docs/algoritmi/calendario-proposte.md §14 (the votes and the
+ * deadline are in calendar-votes.spec.ts).
  * In a house: Anna puts a dinner, Bruno proposes an alternative, Anna sees it arrive and adds an
- * option, Bruno chooses, takes it back and chooses again; Anna finds the discarded ones and
+ * option, Bruno chooses against the vote, takes it back and chooses the one ahead; Anna finds the discarded ones and
  * proposes one again. On a phone, in one's own calendar: a meal to be decided, options one after
  * the other, «Ritira» with «Annulla», the choice.
  */
@@ -90,7 +91,7 @@ test("in casa: un'alternativa, le opzioni di due persone, la scelta e il suo «A
   const picker = annaPanel.getByRole("region", { name: "Aggiungi un'opzione" });
   await picker.getByLabel("Voce libera").fill("pizza fuori!");
   await picker.getByRole("button", { name: "Aggiungi come opzione", exact: true }).click();
-  await expect(picker.getByText("C'era già: pizza fuori!.")).toBeVisible();
+  await expect(picker.getByText("C'era già: pizza fuori!. L'hai votata.")).toBeVisible();
   await picker.getByLabel("Voce libera").fill("Sushi");
   await picker.getByRole("button", { name: "Aggiungi come opzione", exact: true }).click();
   await expect(picker.getByText("Aggiunta: Sushi.")).toBeVisible();
@@ -99,18 +100,20 @@ test("in casa: un'alternativa, le opzioni di due persone, la scelta e il suo «A
   await picker.getByRole("button", { name: "Fatto" }).click();
   await expect(annaPanel.getByRole("list", { name: "Opzioni (3)" })).toBeVisible();
 
-  // Bruno chooses, takes it back, chooses again.
+  // Bruno chooses against the vote (it asks), takes it back, chooses the one ahead.
   await expect(brunoOptions.getByRole("listitem")).toHaveCount(3, POLL);
   await panel.getByRole("button", { name: "Scegli questa: Sushi" }).click();
+  await expect(panel.getByText("Pizza fuori ha 2 voti, Sushi 1. Scegliere Sushi lo stesso?")).toBeVisible();
+  await panel.getByRole("button", { name: "Scegli lo stesso" }).click();
   await expect(panel.getByText("Scelto da Bruno.")).toBeVisible();
   await panel.getByRole("button", { name: "Annulla", exact: true }).click();
-  await expect(panel.getByText("Scelta annullata: il pasto è di nuovo da decidere.")).toBeVisible();
+  await expect(panel.getByText("Scelta annullata: si torna a votare.")).toBeVisible();
   await expect(brunoOptions.getByRole("listitem")).toHaveCount(3);
-  await panel.getByRole("button", { name: "Scegli questa: Pizza fuori" }).click();
-  await expect(panel.getByText("Scelto da Bruno.")).toBeVisible();
+  await panel.getByRole("button", { name: "Scegli Pizza fuori", exact: true }).click();
+  await expect(panel.getByText("Deciso col voto: 2 voti su 2.")).toBeVisible();
 
   // The same panel on Anna's side turns into a decided meal, with the others among the discarded.
-  await expect(annaPanel.getByText("Scelto da Bruno.")).toBeVisible(POLL);
+  await expect(annaPanel.getByText("Deciso col voto: 2 voti su 2.")).toBeVisible(POLL);
   await annaPanel.getByText("Opzioni scartate (2)").click();
   await annaPanel.getByRole("button", { name: "Riproponi: Sushi" }).click();
   await expect(annaPanel.getByRole("list", { name: "Opzioni (2)" })).toContainText("Sushi");

@@ -6,7 +6,7 @@ import { Button } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { api } from "../../lib/api.ts";
-import { copyDefault, copyNeedsChoice, deleteLines, stillCopyable } from "./choice.ts";
+import { copyDefault, copyNeedsChoice, DEADLINE_LOST, deadlineLost, deleteLines, stillCopyable } from "./choice.ts";
 import { CopyOptions } from "./CopyOptions.tsx";
 import { dayLong, SLOT_IN_SENTENCE, SLOT_LABEL, weekdayOf } from "./data.ts";
 import { useDraft } from "./draft.ts";
@@ -229,7 +229,7 @@ function MoveForm({
       mode === "move"
         ? api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, date, slot } })
         : api<Meal>(`/meals/${meal.id}/copy`, { method: "POST", body: copyBody, idempotencyKey: idem.keyFor(copyBody) }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       idem.done();
       const where = `${SLOT_IN_SENTENCE[slot]} di ${dayLong(date)}`;
       // Copied there: until another day is chosen, nothing is half done.
@@ -239,8 +239,9 @@ function MoveForm({
       // Who is at the table is a fact of the day: on another day everyone is back, and the guests
       // come along with a question (§4.4).
       const table = date !== meal.date ? meal.table : null;
-      if (!table) return onNotice({ tone: "success", text: `Spostato ${where}.` });
-      const back = table.absent.length > 0 ? `Spostato ${where}: a tavola tornano tutti, controlla chi c'è.` : `Spostato ${where}.`;
+      const lost = deadlineLost(meal, saved) ? ` ${DEADLINE_LOST}` : "";
+      if (!table) return onNotice({ tone: "success", text: `Spostato ${where}.${lost}` });
+      const back = (table.absent.length > 0 ? `Spostato ${where}: a tavola tornano tutti, controlla chi c'è.` : `Spostato ${where}.`) + lost;
       const guests = table.guests;
       if (guests.length === 0) return onNotice({ tone: "success", text: back });
       onNotice({
