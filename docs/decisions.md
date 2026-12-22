@@ -251,7 +251,8 @@ Richiesta R2 FR-24 (accesso facoltativo) e import dei video TikTok, sul ramo `fe
 - **Bozza M2 normale** (`DraftOrigin` permette messaggi diversi da quelli JSON-LD); attribuzione
   `{ sourceKey: "tiktok", author: "@utente", url }` e provenienza `tiktok-oembed`. Lo stesso
   video non crea doppioni (URL canonico `https://www.tiktok.com/@utente/video/<id>`).
-- **AI facoltativa e spenta**: serve `ANTHROPIC_API_KEY` **e** `sendToAIAllowed` sulla fonte.
+- **AI facoltativa e spenta** (*superata il 22/12/2026: ognuno usa la sua chiave, vedi «Chiavi AI
+  personali per TikTok»*): serve `ANTHROPIC_API_KEY` **e** `sendToAIAllowed` sulla fonte.
   Si usa solo se la lettura euristica trova meno di 2 ingredienti in una didascalia di almeno 40
   caratteri utili. Modello `claude-opus-5-5` con output strutturato (schema Zod), effort `low`,
   fallback lato server in caso di rifiuto, 1 nuovo tentativo, 45 s. Al modello va solo la
@@ -264,7 +265,7 @@ Richiesta R2 FR-24 (accesso facoltativo) e import dei video TikTok, sul ramo `fe
 | Pacchetto | Versione | Note |
 | --- | --- | --- |
 | jose | 6.2.19 | Verifica JWT/JWKS; fuori dalla finestra di età minima di pnpm |
-| @anthropic-ai/sdk | 1.20.0 | Solo se l'AI è accesa; importato comunque dal runtime |
+| @anthropic-ai/sdk | 1.20.0 | Dal 22/12/2026 con la chiave AI di chi importa da TikTok; importato comunque dal runtime |
 | @opentelemetry/api | 1.10.0 | Dipendenza di `packages/db`: l'SDK Anthropic la porta come peer di drizzle-orm, che altrimenti si risolveva in due varianti con tipi `SQL` incompatibili |
 
 ## Scelte tecniche di M4
@@ -5635,3 +5636,30 @@ il posto di «Da ricomprare» e «In scadenza». Nessun cambio a API o database.
   non perde le parole. Chiusa, va al suo posto e il fuoco la segue.
 - **«Togli» delle basi sta con la soglia**, dietro la matita, e si chiama «Non tenere sempre».
 - **«Niente di urgente da controllare»** (importazione) ha un bordo neutro: l'ambra resta a «Da controllare».
+
+## Chiavi AI personali per TikTok (22/12/2026, issue #36)
+
+Decisione della proprietaria, parole sue: «PEr quanto riguarda i video di tiktok, io farei che serve
+effettivamente una chiave di un ai, e noi nella ui scriviamo che dalle impostazioni devono inserire una chiave AI
+per poter usare la modalitá tiktok. Se no, niente modalitá tiktok. E gli diamo un campo nelle impostazioni in cui
+metterla... mica posso dargli la mia.»
+
+Progetto e motivi in `docs/algoritmi/chiavi-ai.md`. Supera la decisione 12 di `import.md` e «AI facoltativa e
+spenta» di «Import da TikTok», solo per TikTok: ogni altra fonte resta con `sendToAIAllowed: false`, GialloZafferano
+per sempre. Le scelte qui sotto sono *decise su delega della proprietaria, 22/12/2026, si può cambiare*.
+
+- **La chiave del server non esiste più**: `ANTHROPIC_API_KEY` non si legge. Nessuno paga per un altro.
+- **È di un account**, non di un ospite né di una casa. Un solo fornitore per ora, Anthropic.
+- **Cifrata nel database** con un segreto che nel database non c'è (`AI_KEYS_SECRET`). L'API ne mostra solo gli
+  ultimi 4 caratteri. Se il segreto cambia, la si riscrive.
+- **Senza `AI_KEYS_SECRET`** i link TikTok rispondono «non disponibile per ora» e il resto del sito funziona:
+  questa versione si può pubblicare prima che il segreto ci sia.
+- **Si prova prima di salvarla**, con una richiesta gratuita. Il credito non si può controllare gratis: se manca,
+  lo dice la revisione al primo uso.
+- **Senza chiave il server rifiuta il link** prima di aprirlo. Una ricetta già nel catalogo si apre comunque, se il
+  link è quello intero del video; bozze e ricette che c'erano già restano come prima.
+- **Modello `claude-haiku-5-5`** al posto di `claude-opus-5-5`: costa molto meno a chi paga. La qualità su
+  didascalie vere non è stata misurata.
+- **Se l'AI non ce la fa** resta la bozza a regole, e la revisione dice perché e cosa fare. Prima l'errore spariva.
+- **Un numero dell'AI che non è nella didascalia si toglie**, e la riga lo dice.
+- **La trascrizione del video all'AI: non in questo passo** (`chiavi-ai.md` §6).
