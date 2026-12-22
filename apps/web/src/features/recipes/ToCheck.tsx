@@ -391,7 +391,7 @@ export function ToCheck({
   const section = (group: Group, count: number, children: ReactNode) => (
     <section className={styles.group} aria-labelledby={`to-check-${group}`}>
       <h2 id={`to-check-${group}`} tabIndex={-1} className={styles.heading}>
-        {TITLES[group]}
+        {group === "pending" && !pending.some(isPending) ? "Appena finite" : TITLES[group]}
         {count ? " " : null}
         {count ? <span className={styles.count}>{count}</span> : null}
       </h2>

@@ -135,9 +135,10 @@ function ImportPageContent() {
   const asked = useQueries({ queries: leavingFrom.map((id) => ({ ...importBatchQuery(id), staleTime: 0, refetchInterval: 2_000 })) });
   /** How a row that left the list ended. null: nothing to tell, a later import has it. undefined: not known yet. */
   const endOf = (row: PlacedRow): ImportItem | null | undefined => {
-    const { data, error } = asked[leavingFrom.indexOf(row.batchId)]!;
+    const { data, dataUpdatedAt, error } = asked[leavingFrom.indexOf(row.batchId)]!;
     if (isGone(error)) return null;
-    if (!data) return undefined;
+    // An answer kept from before the row left may tell an older ending: the next one says it.
+    if (!data || dataUpdatedAt <= row.leftAt!) return undefined;
     const item = data.items.find((i) => i.id === row.id);
     return item && isPending(item) ? undefined : (item ?? null);
   };

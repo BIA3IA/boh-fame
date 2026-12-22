@@ -178,6 +178,7 @@ quello che puoi farci. Un gruppo vuoto non c'è.
 2. **«In lettura 6»**: la pagina che si sta leggendo, poi la coda nell'ordine in cui verrà letta (prima
    l'importazione più vecchia). Con più di 3 pagine si vede solo la prima; le altre stanno in una tendina chiusa,
    «Altre 5 in coda», che dice quante ne legge il sito al minuto.
+   Se restano solo pagine appena finite (una ricetta che c'era già, una fermata), il titolo è «Appena finite».
 3. **«Non riuscite 2»**: i link da cui non è venuta una ricetta, dai più recenti.
 
 | Esito | Cosa dice | Cosa puoi fare |

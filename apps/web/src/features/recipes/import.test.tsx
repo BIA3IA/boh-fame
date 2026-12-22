@@ -1,6 +1,6 @@
 import type { ImportItem, ImportBatch, ImportedRecipeList, ImportToCheckList, Me, RecipeDraft, RecipeInput, RecipeSummary, SourceRegistry } from "@boh/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -699,6 +699,32 @@ describe("«Da controllare» (docs/algoritmi/import.md §4.2)", () => {
     expect(within(row).getByRole("link", { name: "Apri la ricetta: Risotto di prova" })).toHaveAttribute("href", `/ricette/${PUBLIC_ID}`);
     expect(within(await queue()).getByRole("heading", { level: 2 })).toHaveTextContent(/^In lettura 1$/);
     expect(router.state.location.search).toBe(`?lotto=${BATCH}`);
+  }, 15_000);
+
+  it("how it ended is asked again, not taken from what this page knew of its import", async () => {
+    const mine = risotto(timedOut);
+    const { change, handler } = server(importOf(BATCH, 0, page(1)), importOf(OLDER, 5, mine));
+    const { calls, router } = renderPage(`/importa?lotto=${OLDER}`, handler);
+    await failures();
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith(`/recipe-imports/${OLDER}`))).toBe(true));
+    await act(() => router.navigate(`/importa?lotto=${BATCH}`));
+    // Retried from another device.
+    change(mine.id, { status: "running", errorCode: null, message: null, retryable: false });
+    await waitFor(async () => expect(within(await queue()).getAllByRole("listitem")).toHaveLength(2), slow);
+    const row = within(await queue()).getAllByRole("listitem")[0]!;
+    change(mine.id, saved);
+    await waitFor(() => expect(row).toHaveTextContent("È già tra le tue ricette, uguale"), slow);
+    expect(liveRegion()).toHaveTextContent("È già tra le tue ricette: Risotto di prova.");
+  }, 15_000);
+
+  it("when nothing is being read any more the heading does not say it is", async () => {
+    const mine = risotto();
+    const { change, handler } = server(importOf(BATCH, 0, item({ position: 0, status: "ready", title: "Pasta di prova", draftId: DRAFT })), importOf(OLDER, 5, mine));
+    renderAt(`/importa?lotto=${BATCH}`, handler);
+    const region = await queue();
+    change(mine.id, saved);
+    await waitFor(() => expect(within(region).getByRole("heading", { level: 2 })).toHaveTextContent(/^Appena finite$/), slow);
+    expect(within(region).getByRole("listitem")).toHaveTextContent("È già tra le tue ricette, uguale");
   }, 15_000);
 
   it("the same without an import in the address, which then remembers it for a reload", async () => {
