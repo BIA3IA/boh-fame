@@ -5454,14 +5454,20 @@ Una persona cancellava l'account mentre un'altra sceglieva la cena in casa: Post
 chi scriveva leggeva «Qualcosa è andato storto». Lo stesso tra «Applica» e «Aggiungi gli acquisti»
 sulla stessa dispensa. Deciso su delega della proprietaria, 22/12/2026, si può cambiare:
 
-- **Prima l'ordine, poi il riprovare.** Casa, calendario, dispensa, stanza, lista, righe, persona,
-  uguale per tutti (`algoritmi/condivisione.md` A.4): chi segue lo stesso ordine si aspetta e non si
+- **Prima l'ordine, poi il riprovare.** Casa, calendario, dispensa, stanza, lista, ricetta, righe,
+  persona, uguale per tutti (`algoritmi/condivisione.md` A.4): chi segue lo stesso ordine si aspetta e non si
   incrocia. Riprovare copre quello che l'ordine non prevede.
 - **Si riprova solo se Postgres ha annullato tutto** (`40P01`, `40001`), fino a tre volte in tutto. Una
   connessione caduta no: la scrittura potrebbe essere già passata.
-- **Dove**: calendario, opzioni, commenti, tavola, liste, dispense, scorte, «Ho cucinato» e case. Non
-  nelle stanze, nelle ricette e nelle importazioni, dove l'issue non ne ha viste; l'unione degli
-  alimenti riprovava già per conto suo.
+- **Dove**: calendario, opzioni, commenti, tavola, liste, dispense, scorte, «Ho cucinato», case ed
+  eliminazione di una ricetta. Quest'ultima all'inizio era fuori, ma provandola con richieste vere si
+  incrociava con «Proponi un'alternativa» e con «Applica». Restano fuori le stanze, le importazioni e
+  il resto delle ricette; l'unione degli alimenti riprovava già per conto suo.
+- **Una ricetta eliminata mentre qualcuno la usa** conta come eliminata un attimo prima. Metterla su un
+  pasto o tra le opzioni risponde che non c'è; «Scegli questa» e «Riproponi» dicono «Questa ricetta non
+  si può più scegliere.»; una lista la tiene con il solo titolo; un voto che si chiude passa all'opzione
+  dopo. Chi elimina non riceve errori: al massimo aspetta un momento.
+- **Chi viene tolto dalla casa mentre la sua scrittura aspetta** riceve 404 e non scrive niente.
 - **Cancellare l'account aspetta** chi sta scrivendo nelle sue case, e per quel momento le tiene ferme.
   In cambio nessuno perde una scrittura.
 - **Una richiesta conta una volta sola** nei limiti di frequenza, anche se la transazione si rifà.
