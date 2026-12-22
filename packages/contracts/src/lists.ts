@@ -3,7 +3,7 @@ import { IsoDate } from "./calendar.ts";
 import { Ownership } from "./houses.ts";
 import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
 import { Category } from "./recipes.ts";
-import { ClientOperationId, RestockReason } from "./pantry.ts";
+import { ClientOperationId, PurchaseBefore, RestockReason } from "./pantry.ts";
 import { PantryHolds, PriceAttribution, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
 import { FreeEntry, LIST_HAND_RECIPES, LIST_PLAN_MEALS, ListCalendar, SelectionMeal } from "./week-shopping.ts";
 
@@ -437,6 +437,8 @@ export const ListPurchaseLine = z.object({
    * its retry is still the same request.
    */
   ingredientId: Id.optional(),
+  /** «Prima ne avevi?», for a staple. No default, like `ingredientId`. */
+  before: PurchaseBefore.optional(),
 });
 export type ListPurchaseLine = z.input<typeof ListPurchaseLine>;
 

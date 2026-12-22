@@ -1,4 +1,4 @@
-import type { ListPurchasesResult, ProposedItem, ShoppingItem, ShoppingList } from "@boh/contracts";
+import type { ListPurchasesResult, PantryOutlook, PantryStaple, RestockItem, ProposedItem, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -107,7 +107,7 @@ const pantries = {
   ],
 };
 
-function setup(items: ShoppingItem[], post: (body: Record<string, unknown>) => Response) {
+function setup(items: ShoppingItem[], post: (body: Record<string, unknown>) => Response, outlook: Partial<PantryOutlook> = {}) {
   const sent: Array<Record<string, unknown>> = [];
   stubApi({
     "GET /meta": () => json(meta),
@@ -115,6 +115,9 @@ function setup(items: ShoppingItem[], post: (body: Record<string, unknown>) => R
     "GET /pantries": () => json(pantries),
     "GET /houses": () => json({ items: [], maxHouses: 5 }),
     "GET /sales-contexts": () => json({ items: [] }),
+    // Only the pantry of the list has staples.
+    [`GET /pantries/${PANTRY}/outlook`]: () => json({ pantryId: PANTRY, staples: [], restock: [], expiring: [] }),
+    [`GET /pantries/${OTHER_PANTRY}/outlook`]: () => json({ pantryId: OTHER_PANTRY, staples: [], restock: [], expiring: [], ...outlook }),
     [`GET /shopping-lists/${LIST}`]: () => json(list(items)),
     [`POST /shopping-lists/${LIST}/purchases`]: (init) => {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
@@ -137,7 +140,47 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+const staple = (r: ShoppingItem): PantryStaple => ({ ingredient: { id: r.content!.ingredientId!, name: r.name, dimension: "mass" }, threshold: null, recorded: null, version: 0, updatedAt: NOW });
+const finished = (r: ShoppingItem): RestockItem => ({ ingredient: { id: r.content!.ingredientId!, name: r.name }, reason: "finished", recorded: null, threshold: null, suggested: null, lastEvent: null, inList: null });
+
 describe("«Aggiungi gli acquisti alla dispensa»", { timeout: 20_000 }, () => {
+  it("«Prima ne avevi?» only for a staple the pantry does not know as finished; «Non so» sends nothing", async () => {
+    const user = userEvent.setup();
+    const items = [SPAGHETTI, PECORINO, { ...UOVA, checked: true }];
+    const sent = setup(items, (body) => json({ eventId: id(900), operationId: String(body.operationId), replayed: false, pantryId: OTHER_PANTRY, added: items.map((i) => i.id), alreadyAdded: [], list: list(items) } satisfies ListPurchasesResult, 201), {
+      staples: [staple(SPAGHETTI), staple(PECORINO)],
+      restock: [finished(PECORINO)],
+    });
+    await user.click(await screen.findByRole("button", { name: "Aggiungi gli acquisti alla dispensa" }, { timeout: 8000 }));
+    const panel = screen.getByRole("region", { name: "Cosa hai comprato" });
+
+    // One question: spaghetti. Pecorino is already marked finished, eggs are not a staple.
+    const before = await within(panel).findByRole("radiogroup", { name: "Prima ne avevi?" });
+    expect(within(before).getByRole("radio", { name: "Non so" })).toBeChecked();
+    await user.click(within(before).getByRole("radio", { name: "Finito" }));
+    await user.click(within(before).getByRole("radio", { name: "Non so" }));
+    await user.click(within(before).getByRole("radio", { name: "Ancora un po'" }));
+    await user.click(within(panel).getByRole("button", { name: "Aggiungi 3 acquisti" }));
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    const lines = sent[0]!.lines as Array<Record<string, unknown>>;
+    expect(lines.map((l) => l.before)).toEqual(["some", undefined, undefined]);
+    expect("before" in lines[1]!).toBe(false);
+  });
+
+  it("another pantry, where it is not a staple: no question, and an answer given before is not sent", async () => {
+    const user = userEvent.setup();
+    const sent = setup([SPAGHETTI], (body) => json({ eventId: id(900), operationId: String(body.operationId), replayed: false, pantryId: PANTRY, added: [SPAGHETTI.id], alreadyAdded: [], list: list([SPAGHETTI]) } satisfies ListPurchasesResult, 201), { staples: [staple(SPAGHETTI)] });
+    await user.click(await screen.findByRole("button", { name: "Aggiungi gli acquisti alla dispensa" }, { timeout: 8000 }));
+    const panel = screen.getByRole("region", { name: "Cosa hai comprato" });
+    await user.click(await within(panel).findByRole("radio", { name: "Finito" }));
+    await user.click(within(panel).getByRole("button", { name: /In quale dispensa/ }));
+    await user.click(await screen.findByRole("option", { name: "Casa" }));
+    await vi.waitFor(() => expect(within(panel).queryByRole("radiogroup", { name: "Prima ne avevi?" })).toBeNull());
+    await user.click(within(panel).getByRole("button", { name: "Aggiungi 1 acquisto" }));
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect("before" in (sent[0]!.lines as object[])[0]!).toBe(false);
+  });
+
   it("proposes the ticked rows with the whole packages; empty stays «non so quanto»; one press, the rows say «in dispensa»", async () => {
     const user = userEvent.setup();
     const sent = setup([SPAGHETTI, PECORINO, UOVA, SALE, TOVAGLIOLI], (body) => {

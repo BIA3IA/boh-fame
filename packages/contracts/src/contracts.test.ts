@@ -174,6 +174,9 @@ describe("purchases into a pantry (frigo.md §4.1, A.2)", () => {
     // The server recognises a retry by these very lines: no key may appear by itself.
     expect(JSON.stringify(parse({}).data!.lines[0])).toBe(JSON.stringify({ ...line, expiresOn: null }));
     expect(parse({ ingredientId: "uovo" }).success).toBe(false);
+    // «Prima ne avevi?»: the same; «Non so» is not sent.
+    expect(parse({ before: "some" }).data!.lines[0]).toEqual({ ...line, expiresOn: null, before: "some" });
+    expect(parse({ before: "unknown" }).success).toBe(false);
   });
 
   it("a purchase event keeps an old body as it was (no defaults added), and takes the new fields", () => {

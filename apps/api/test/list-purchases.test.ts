@@ -45,6 +45,30 @@ const eventsOf = (pantryId: string) =>
   ctx.db.select().from(s.inventoryEvents).where(eq(s.inventoryEvents.pantryId, pantryId)).orderBy(asc(s.inventoryEvents.createdAt), asc(s.inventoryEvents.id));
 
 describe("«Aggiungi gli acquisti alla dispensa» (frigo.md §4.1)", () => {
+  it("«Prima ne avevi?» is written in the event and changes no lot; the same id with another answer is a conflict", async () => {
+    const a = await ctx.account();
+    const list = await listOf(a);
+    const pantry = await pantryOf(a);
+    const [spaghetti, guanciale] = [rowOf(list, "spaghetti"), rowOf(list, "guanciale")];
+    const ingredientId = spaghetti.content!.ingredientId!;
+    await a.req("POST", `/pantries/${pantry.id}/inventory-events`, { operationId: op(), type: "purchase", adjustments: [{ ingredientId, quantity: { value: "100", unit: "g" } }] });
+
+    const quantity = { value: "500", unit: "g" };
+    const body = { operationId: op(), pantryId: pantry.id, lines: [{ itemId: spaghetti.id, quantity, before: "finished" }, { itemId: guanciale.id, quantity }] };
+    expect((await purchase(a, list.id, { ...body, lines: [{ itemId: spaghetti.id, quantity, before: "boh" }] })).status).toBe(422);
+    expect((await purchase(a, list.id, body)).status).toBe(201);
+
+    const adjustments = (await eventsOf(pantry.id)).find((e) => e.operationId.startsWith("list:"))!.adjustments as Array<Record<string, unknown>>;
+    expect(adjustments[0]).toMatchObject({ ingredientId, before: "finished" });
+    // Not answered: absent, never a made-up answer.
+    expect("before" in adjustments[1]!).toBe(false);
+    // Only for the rhythm: what was recorded stays, the purchase adds up.
+    expect((await lotsOf(a, pantry.id, ingredientId)).map((l) => l.quantity)).toEqual([{ value: "600", unit: "g" }]);
+
+    expect((await purchase(a, list.id, body)).json).toMatchObject({ replayed: true });
+    expect((await purchase(a, list.id, { ...body, lines: [{ ...body.lines[0]!, before: "some" }, body.lines[1]!] })).status).toBe(409);
+  });
+
   it("the whole packages bought go in, edited where the person changed them, as one event; the rows remember it", async () => {
     const a = await ctx.account();
     const list = await listOf(a);
