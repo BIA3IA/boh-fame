@@ -6017,5 +6017,5 @@ della release precedente (f460f0c5) sullo schema nuovo: 1465 su 1466; l'altro co
 colonne. Limiti finché gira la versione vecchia:
 
 - non sa che un pasto è cucinato, quindi lascia spostarlo o cambiarlo, e il suo «Ho cucinato» non lo segna;
-- se da un pasto già cucinato si propone un'alternativa o si annulla la decisione, il vincolo
+- se da un pasto già cucinato si propone un'alternativa, il vincolo
   `meals_cooked_not_undecided` rifiuta: errore 500, dati intatti.
