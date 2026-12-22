@@ -164,12 +164,14 @@ export function PurchasesPanel({
                 value={d.amount}
                 placeholder="non so quanto"
                 aria-invalid={bad || undefined}
-                aria-describedby={`${i.id}-amount-hint`}
+                aria-describedby={bad ? `${i.id}-amount-error` : undefined}
                 onChange={(e) => edit(i.id, { amount: e.target.value })}
               />
-              <p id={`${i.id}-amount-hint`} className={bad ? f.error : f.hint}>
-                {zero ? "Zero no: se non sai quanto, lascia vuoto." : bad ? "Scrivi un numero, ad esempio 500, o lascia vuoto." : "Vuoto: c'è, ma non sai quanto."}
-              </p>
+              {bad ? (
+                <p id={`${i.id}-amount-error`} className={f.error}>
+                  {zero ? "Zero no: se non sai quanto, lascia vuoto." : "Scrivi un numero, ad esempio 500, o lascia vuoto."}
+                </p>
+              ) : null}
             </div>
             <Select label="Unità" value={d.unit} onChange={(v) => edit(i.id, { unit: v as Unit })} options={UNIT_OPTIONS} className={styles.unitPick} />
             <DateField label="Scade il (facoltativo)" value={d.expiresOn} onChange={(v) => edit(i.id, { expiresOn: v })} clearable className={styles.dateField} />
@@ -185,7 +187,7 @@ export function PurchasesPanel({
         Cosa hai comprato
       </h2>
       <p className={f.hint}>
-        In dispensa vanno le confezioni intere che hai preso, non solo quello che serviva alle ricette. Correggi le quantità se hai preso altro.
+        In dispensa vanno le confezioni intere che hai preso, non solo quello che serviva alle ricette. Correggi le quantità se hai preso altro; se non sai quanto, lascia vuoto.
         {list.owner.kind === "house" ? " Ogni riga entra una volta sola, anche se qualcun altro in casa preme dopo di te." : null}
       </p>
 

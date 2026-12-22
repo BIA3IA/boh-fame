@@ -99,6 +99,7 @@ function ListDetailPageContent() {
   }, [notFound, forget]);
   const [copied, setCopied] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
+  const [managing, setManaging] = useState(false);
   const [name, setName] = useState("");
   const [buying, setBuying] = useState(false);
   const [bought, setBought] = useState<{ text: string; pantryId: string } | null>(null);
@@ -265,10 +266,12 @@ function ListDetailPageContent() {
         <Button variant="secondary" onClick={() => window.print()}>
           Stampa
         </Button>
-        <details className={styles.manage}>
-          <summary>
-            Gestisci lista <Icon as={ChevronDown} size={18} className={styles.manageChevron} />
-          </summary>
+        <Button variant="secondary" aria-expanded={managing} aria-controls={managing ? "manage-list" : undefined} onClick={() => setManaging((v) => !v)}>
+          Gestisci lista <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
+        </Button>
+      </div>
+      {managing ? (
+        <div id="manage-list" className={styles.manage}>
           <div className={styles.manageActions}>
             <Button
               variant="secondary"
@@ -297,8 +300,8 @@ function ListDetailPageContent() {
           </div>
           {house && !l.canDelete ? <p className={f.hint}>Una lista di casa la elimina per sempre chi gestisce la casa o chi l'ha creata: tu puoi archiviarla.</p> : null}
           {house ? <CopyToMine kind="list" id={l.id} name={l.name} /> : <MoveToHouse kind="list" id={l.id} name={l.name} storeName={l.context.storeName} />}
-        </details>
-      </div>
+        </div>
+      ) : null}
       {copied ? (
         <p className={f.hint} role="status">
           {copied}

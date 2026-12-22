@@ -59,6 +59,7 @@ function ListsPageContent() {
                 </Link>
                 <p className={styles.summaryMeta}>
                   {l.recipeTitles.join(" · ") || "Solo righe a mano"} · aggiornata il {dateLabel(l.updatedAt)}
+                  {l.status === "archived" ? " · archiviata" : ""}
                 </p>
                 <div className={styles.progressRow}>
                   <span className={styles.progress} aria-hidden="true">

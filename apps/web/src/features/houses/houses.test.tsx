@@ -196,6 +196,8 @@ describe("owner selector and house lists", () => {
     expect(screen.getByText(/^spuntata da Giulia \(non è più in casa\) (alle|il)/)).toBeInTheDocument();
     expect(screen.getByText("aggiunta a mano da una persona che non è più in casa")).toBeInTheDocument();
     // Not the creator nor a manager: archive, not delete; and a copy is always possible.
+    fireEvent.click(screen.getByRole("button", { name: "Gestisci lista" }));
+    expect(screen.getByRole("button", { name: "Archivia" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Elimina" })).toBeNull();
     expect(screen.getByRole("button", { name: "Copia tra le mie" })).toBeInTheDocument();
   });
