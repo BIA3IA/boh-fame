@@ -52,6 +52,25 @@ describe("FortuneWheel", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Ha deciso la ruota: Pizza margherita");
   });
 
+  it("scrolls to the wheel only for who asked for it", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ top: -10, bottom: 10 } as DOMRect);
+    const { unmount } = render(<FortuneWheel entries={entries} winnerIndex={1} spinId="d1" follow={false} />);
+    expect(scroll).not.toHaveBeenCalled();
+    unmount();
+    render(<FortuneWheel entries={entries} winnerIndex={1} spinId="d1" />);
+    expect(scroll).toHaveBeenCalledOnce();
+    vi.restoreAllMocks();
+  });
+
+  it("stacked still announces the result, which the page around it shows", () => {
+    render(<FortuneWheel entries={entries} winnerIndex={0} spinId="d1" durationMs={100} stacked />);
+    act(() => vi.advanceTimersByTime(300));
+    expect(screen.getByRole("status")).toHaveTextContent("Ha deciso la ruota: Carbonara");
+    expect(screen.getByRole("status")).toHaveClass("visually-hidden");
+  });
+
   it("never gives neighbouring slices the same colour, across the seam too", () => {
     for (let count = 2; count <= 24; count++) {
       for (let i = 0; i < count; i++) {

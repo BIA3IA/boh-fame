@@ -1,6 +1,6 @@
-import type { CalendarDays, DecidedHow, Meal, MealDecision, MealOption, MealSlot, MemberRef, OptionHistory, VoteCloseRule } from "@boh/contracts";
+import type { CalendarDays, DecidedHow, Meal, MealDecision, MealOption, MealSlot, MealWheelDraw, MemberRef, OptionHistory, VoteCloseRule } from "@boh/contracts";
 import { CALENDAR_LIMITS } from "@boh/contracts";
-import { closeRuleFits, closingTime, deadlineFor, zonedDate } from "@boh/domain";
+import { closeRuleFits, closingTime, deadlineFor, wheelSlices, zonedDate } from "@boh/domain";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api.ts";
 import { authorLabel, gone } from "../houses/data.ts";
@@ -130,6 +130,22 @@ export function withdrawQuestion(o: MealOption): string | null {
       ? `${namesList(["Tu", ...others])} l'avevate votata.`
       : "L'avevi votata anche tu.";
   return `${said} ${o.mine ? "Ritirarla" : "Toglierla"}? Resta tra le scartate.`;
+}
+
+// ---------------------------------------------------------------------------
+// The wheel (step 4c). An API of before doesn't send `wheel`: then there is none on the page either.
+// ---------------------------------------------------------------------------
+
+/** Whether the wheel can turn on this meal, and why not when the page should say it (§6.1, §10). */
+export function wheelFor(meal: Meal): "ready" | "limit" | "none" {
+  if (meal.kind !== "undecided" || meal.wheel === undefined || meal.vote?.closing || wheelSlices(optionsOf(meal), "all").length === 0) return "none";
+  return (meal.wheel?.draws ?? 0) >= CALENDAR_LIMITS.wheelDrawsPerMeal ? "limit" : "ready";
+}
+
+/** «Girata da Bianca, tra Gricia e Vellutata»; in one's own calendar there is nobody to name. */
+export function drawLine(d: MealWheelDraw): string {
+  const who = d.automatic ? "Girata alla scadenza" : d.drawnBy ? `Girata da ${authorLabel(d.drawnBy)}` : "Girata";
+  return `${who}${d.automatic || d.drawnBy ? "," : ""} tra ${namesList(d.entries.map((e) => e.title))}`;
 }
 
 /** «Si decide da solo mercoledì 23 alle 20:00.» (§12.2); null where there is no deadline to speak of. */

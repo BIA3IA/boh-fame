@@ -1,7 +1,7 @@
-import type { CalendarDays, HistoricalOption, Meal, MealOption, OptionInput, OptionResult } from "@boh/contracts";
+import type { CalendarDays, HistoricalOption, Meal, MealOption, MealWheelDraw, MealWheelDrawResult, OptionInput, OptionResult, WheelScope } from "@boh/contracts";
 import { CALENDAR_LIMITS } from "@boh/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
@@ -9,18 +9,24 @@ import { Chip } from "../../components/ui/Controls.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
-import { calendarKeys, votesLabel } from "./data.ts";
-import { addingProblem, againstVote, canProposeAlternative, decidedLabel, leaderOf, optionsOf, optionUnavailable, roomForOptions, voterLabel, withdrawQuestion } from "./choice.ts";
+import { calendarKeys, SLOT_LABEL, votesLabel, weekdayOf } from "./data.ts";
+import { addingProblem, againstVote, canProposeAlternative, decidedLabel, leaderOf, optionsOf, optionUnavailable, roomForOptions, voterLabel, wheelFor, withdrawQuestion } from "./choice.ts";
 import { DiscardedOptions } from "./DiscardedOptions.tsx";
 import { useIdempotencyKey } from "./idempotency.ts";
+import { MealWheel } from "./MealWheel.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { OptionPicker, type PickedOption } from "./OptionPicker.tsx";
+import { Panel } from "./Panel.tsx";
 import { warningLines } from "./TableSection.tsx";
 import { VoteDeadline } from "./VoteDeadline.tsx";
+import type { useWheelShow } from "./wheel-show.ts";
 import styles from "./calendar.module.css";
 import own from "./options.module.css";
 
-type Undo = { kind: "decision"; title: string; round: number; decidedVersion: number } | { kind: "withdrawn"; title: string; optionId: string; removed: boolean };
+type Undo = { kind: "decision"; wheel: boolean; title: string; round: number; decidedVersion: number } | { kind: "withdrawn"; title: string; optionId: string; removed: boolean };
+
+/** The decision to undo, out of the answer that made it. */
+const decisionUndo = (decided: Meal, wheel: boolean): Undo | null => (decided.decided ? { kind: "decision", wheel, title: decided.title, round: decided.decided.round, decidedVersion: decided.decided.decidedVersion } : null);
 
 /**
  * The rows in the order they had when the panel opened, new ones at the end: a vote reorders them in
@@ -43,10 +49,14 @@ function useSteadyOrder(options: MealOption[], round: number): MealOption[] {
  * the options of a meal to be decided with «Mi va», «Scegli questa», «Ritira» and «Aggiungi
  * un'opzione»; on a decided one how it was decided; below both, «Opzioni scartate». The meal's head
  * has the title. `inline`: in the day view, where there may be several meals, so no main
- * button. One component for the two, so «Annulla» survives the choice.
+ * button. One component for the two, so «Annulla» survives the choice. «Gira la ruota» opens the
+ * wheel in its place, on a phone in a sheet of its own; a wheel someone else turned shows in place.
  */
-export function MealChoice({ meal, writable, today, inline = false, level, onNotice, onChanged, alternative }: {
+export function MealChoice({ meal, wheel, wide, writable, today, inline = false, level, onNotice, onChanged, alternative }: {
+  /** While its wheel turns, the meal as it was before (`useWheelShow`). */
   meal: Meal;
+  wheel: Pick<ReturnType<typeof useWheelShow>, "show" | "settle" | "dismiss">;
+  wide: boolean;
   writable: boolean;
   today: string;
   inline?: boolean;
@@ -73,17 +83,32 @@ export function MealChoice({ meal, writable, today, inline = false, level, onNot
   const undoButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const openButton = useRef<HTMLButtonElement>(null);
-  const [focusTarget, setFocusTarget] = useState<"undo" | "heading" | "open" | null>(null);
+  const [focusTarget, setFocusTarget] = useState<"undo" | "heading" | "open" | "spin" | null>(null);
   // «Mi va» being sent, by option: what was pressed shows at once, and each chip waits for its own answer.
   const [sending, setSending] = useState<ReadonlyMap<string, boolean>>(new Map());
   const idem = useIdempotencyKey();
   const restoreIdem = useIdempotencyKey();
+  const { show, settle, dismiss } = wheel;
+  // Opened by the reader. A draw that comes by itself shows without it.
+  const [wheelOpen, setWheelOpen] = useState(false);
+  const [wheelMessage, setWheelMessage] = useState<string | null>(null);
+  const wasOpen = useRef(false);
+  const wheelButton = useRef<HTMLButtonElement>(null);
+  const wheelHeading = useRef<HTMLHeadingElement>(null);
+  const wheelTitle = useRef<HTMLParagraphElement>(null);
+  // The reader's own spin, whose «Annulla» starts when the wheel stops.
+  const spun = useRef<{ drawId: string; undo: Undo | null } | null>(null);
+  const spinIdem = useIdempotencyKey();
+  // The answer is the meal as it is now: on screen without waiting for the week to be read again.
+  const putMeal = (saved: Meal) =>
+    qc.setQueriesData<CalendarDays>({ queryKey: ["calendars", "days"] }, (d) => d && { ...d, days: d.days.map((day) => ({ ...day, meals: day.meals.map((m) => (m.id === saved.id ? { ...saved, readOnly: m.readOnly } : m)) })) });
 
   // Focus moves after what it goes to is on screen; what was pressed is gone by then.
   useEffect(() => {
     if (!focusTarget) return;
-    const el = focusTarget === "undo" ? undoButton.current : focusTarget === "open" ? openButton.current : null;
-    (el ?? heading.current)?.focus();
+    const el = focusTarget === "undo" ? undoButton.current : focusTarget === "open" ? openButton.current : focusTarget === "spin" ? wheelButton.current : null;
+    // With the result of the wheel on screen the focus stays with it: its sheet is over the rest.
+    (el ?? wheelTitle.current ?? heading.current)?.focus();
     setFocusTarget(null);
   }, [focusTarget]);
 
@@ -106,8 +131,18 @@ export function MealChoice({ meal, writable, today, inline = false, level, onNot
     wasUndecided.current = undecided;
     setPicking(null);
     setPickMessage(null);
+    // The wheel that decided stays with its result; otherwise what it was for is over.
+    if (show) return;
+    setWheelOpen(false);
+    setWheelMessage(null);
     if (focusInside.current && document.activeElement === document.body) setFocusTarget((t) => t ?? "heading");
-  }, [undecided]);
+  }, [undecided, show]);
+  // Undone and decided otherwise between two readings: nothing is left of the wheel that was open.
+  useEffect(() => {
+    if (!wheelOpen || show || undecided) return;
+    setWheelOpen(false);
+    if (focusInside.current && document.activeElement === document.body) setFocusTarget((t) => t ?? "heading");
+  }, [wheelOpen, show, undecided]);
 
   const propose = useMutation({
     mutationFn: async ({ option, share }: { option: OptionInput; title: string; share: boolean }): Promise<{ created: boolean }> => {
@@ -166,8 +201,7 @@ export function MealChoice({ meal, writable, today, inline = false, level, onNot
     onMutate: ({ option, approve }) => setSending((s) => new Map(s).set(option.id, approve)),
     onSuccess: (saved) => {
       onNotice(null);
-      // The answer is the meal as it is now: on screen without waiting for the week to be read again.
-      qc.setQueriesData<CalendarDays>({ queryKey: ["calendars", "days"] }, (d) => d && { ...d, days: d.days.map((day) => ({ ...day, meals: day.meals.map((m) => (m.id === saved.id ? { ...saved, readOnly: m.readOnly } : m)) })) });
+      putMeal(saved);
     },
     onError: (err) => onNotice(noticeOf(err)),
     onSettled: (_, __, { option }) => {
@@ -181,10 +215,39 @@ export function MealChoice({ meal, writable, today, inline = false, level, onNot
     onSuccess: (decided) => {
       onNotice(null);
       if (!decided.decided) return;
-      setUndo({ kind: "decision", title: decided.title, round: decided.decided.round, decidedVersion: decided.decided.decidedVersion });
+      setUndo(decisionUndo(decided, false));
       setFocusTarget("undo");
     },
     onError: (err) => onNotice(noticeOf(err)),
+    onSettled: onChanged,
+  });
+
+  const spin = useMutation({
+    mutationFn: (scope: WheelScope) => {
+      const body = { expectedRound: meal.vote!.round, expectedDraws: meal.wheel?.draws ?? 0, scope };
+      return api<MealWheelDrawResult>(`/meals/${meal.id}/wheel/draws`, { method: "POST", body, idempotencyKey: spinIdem.keyFor(body) });
+    },
+    onMutate: () => {
+      setWheelMessage(null);
+      setUndo(null);
+    },
+    onSuccess: ({ draw, meal: decided }) => {
+      spinIdem.done();
+      onNotice(null);
+      spun.current = { drawId: draw.id, undo: decisionUndo(decided, true) };
+      putMeal(decided);
+    },
+    onError: (err) => {
+      const { draw, meal: now } = (err instanceof ApiError ? err.details : {}) as { draw?: MealWheelDraw; meal?: Meal };
+      // The server says it better than the usual «appena cambiato».
+      const text = err instanceof ApiError && err.code === "VERSION_CONFLICT" ? err.message : noticeOf(err).text;
+      if (now) putMeal(now);
+      // Someone else spun a moment before: that wheel turns here too, and is the answer.
+      if (draw && !draw.undone && now?.kind !== "undecided") return;
+      if (!now || now.kind === "undecided") return setWheelMessage(text);
+      setWheelOpen(false);
+      onNotice({ tone: "error", text });
+    },
     onSettled: onChanged,
   });
 
@@ -212,16 +275,41 @@ export function MealChoice({ meal, writable, today, inline = false, level, onNot
     onError: (err) => onNotice(err instanceof ApiError && err.code === "VERSION_CONFLICT" ? { tone: "error", text: err.message } : noticeOf(err)),
     onSettled: () => {
       setUndo(null);
+      setWheelOpen(false);
+      dismiss();
       setFocusTarget("heading");
       onChanged();
     },
   });
 
-  const busy = propose.isPending || proposeAll.isPending || choose.isPending || withdraw.isPending || takeBack.isPending;
+  const busy = propose.isPending || proposeAll.isPending || choose.isPending || withdraw.isPending || takeBack.isPending || spin.isPending;
   const blocked = undecided ? addingProblem(meal) : null;
   // «Scegli Risotto alla zucca»: the one ahead, or the only one there is (§12.2). On a tie nothing is suggested.
   const main = leaderOf(meal) ?? (options.length === 1 && options[0]!.selectable ? options[0]! : null);
   const canVote = canAdd && house !== null && options.some((o) => o.votes);
+  const spins = writable ? wheelFor(meal) : "none";
+  const inWheel = show !== null || (wheelOpen && undecided);
+  // The wheel is its own sheet only for who asked for it, on a phone: nobody else's page is covered.
+  const sheet = inWheel && wheelOpen && !wide;
+  const onSettled = () => {
+    if (show && spun.current?.drawId === show.draw.id) setUndo(spun.current.undo);
+    settle();
+  };
+  const closeWheel = useCallback(() => {
+    // Closed while it turns, the result is told at once, with its «Annulla».
+    const mine = show && !show.settled && spun.current?.drawId === show.draw.id ? spun.current.undo : null;
+    if (mine) setUndo(mine);
+    setWheelOpen(false);
+    setWheelMessage(null);
+    dismiss();
+    setFocusTarget(mine || (show && undo) ? "undo" : show ? "heading" : "spin");
+  }, [show, undo, dismiss]);
+  // In its place, the heading takes the focus of the button that opened it; the sheet does it by itself.
+  useEffect(() => {
+    const opened = wheelOpen && !wasOpen.current;
+    wasOpen.current = wheelOpen;
+    if (opened && wide) wheelHeading.current?.focus();
+  }, [wheelOpen, wide]);
   const repropose = (o: HistoricalOption) => propose.mutate({ option: { kind: "again", optionId: o.id }, title: o.title, share: false });
   const openPicker = () => {
     setPickMessage(null);
@@ -261,17 +349,46 @@ export function MealChoice({ meal, writable, today, inline = false, level, onNot
       />
     ) : null;
   const asked = !undecided && picker && alternative.slot ? createPortal(picker, alternative.slot) : null;
-  if (!undecided && !undo && !meal.decided && !meal.discardedCount) return asked;
+  if (!undecided && !undo && !meal.decided && !meal.discardedCount && !meal.wheel && !inWheel) return asked;
+
+  const wheelName = `La ruota per ${weekdayOf(meal.date)} ${SLOT_LABEL[meal.slot].toLowerCase()}`;
+  const wheelView = inWheel ? (
+    <MealWheel
+      meal={meal}
+      show={show}
+      asked={wheelOpen}
+      full={sheet}
+      spinning={spin.isPending}
+      message={wheelMessage}
+      undoing={takeBack.isPending}
+      onSpin={(scope) => spin.mutate(scope)}
+      onSettled={onSettled}
+      onUndo={undo?.kind === "decision" && undo.wheel ? () => takeBack.mutate(undo) : null}
+      onClose={closeWheel}
+      undoRef={undoButton}
+      titleRef={wheelTitle}
+    />
+  ) : null;
+  if (inWheel && !sheet) {
+    return (
+      <section className={own.choice} aria-labelledby={headingId} onFocus={() => (focusInside.current = true)} onBlur={() => (focusInside.current = false)}>
+        <Heading id={headingId} ref={wheelHeading} tabIndex={-1} className={own.wheelHeading}>
+          {wheelName}
+        </Heading>
+        {wheelView}
+      </section>
+    );
+  }
 
   return (
     <section className={own.choice} aria-labelledby={headingId} onFocus={() => (focusInside.current = true)} onBlur={() => (focusInside.current = false)}>
       <Heading id={headingId} ref={heading} tabIndex={-1} className="visually-hidden">
         {undecided ? "Opzioni" : meal.decided ? "Come è stato deciso" : "Alternative"}
       </Heading>
-      {undo ? (
+      {undo && !sheet ? (
         <div className={own.undo}>
           <p role="status">
-            {undo.kind === "decision" ? "Hai scelto" : undo.removed ? "Hai tolto" : "Hai ritirato"}: {undo.title}.
+            {undo.kind === "decision" ? (undo.wheel ? "Ha deciso la ruota" : "Hai scelto") : undo.removed ? "Hai tolto" : "Hai ritirato"}: {undo.title}.
           </p>
           <Button ref={undoButton} variant="secondary" onClick={() => takeBack.mutate(undo)} disabled={takeBack.isPending}>
             Annulla
@@ -317,14 +434,28 @@ export function MealChoice({ meal, writable, today, inline = false, level, onNot
             Scegli {main.title}
           </Button>
         ) : null}
+        {spins === "ready" ? (
+          <Button ref={wheelButton} variant={main || inline ? "secondary" : "primary"} onClick={() => setWheelOpen(true)} disabled={busy}>
+            Gira la ruota
+          </Button>
+        ) : null}
         {canAdd && !picking ? (
           <Button ref={openButton} variant={options.length === 0 && !inline ? "primary" : "secondary"} onClick={openPicker} disabled={blocked !== null}>
             Aggiungi un'opzione
           </Button>
         ) : null}
       </div>
+      {spins === "limit" ? <p className={f.hint}>Basta ruota per questo pasto: {house ? "sceglietene" : "scegline"} una.</p> : null}
       {canAdd && !picking && blocked ? <p className={f.hint}>{blocked}</p> : null}
       {!meal.readOnly ? <DiscardedOptions meal={meal} today={today} canRepropose={(canAdd && !blocked) || canChange} busy={busy} onRepropose={repropose} /> : null}
+      {sheet
+        ? createPortal(
+            <Panel full wide={false} title={wheelName} onClose={closeWheel}>
+              {wheelView}
+            </Panel>,
+            document.body,
+          )
+        : null}
     </section>
   );
 }

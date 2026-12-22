@@ -30,6 +30,13 @@ export type FortuneWheelProps = {
    * draw, or sees it again): the result is the same, there is just no show.
    */
   instant?: boolean;
+  /**
+   * In a narrow place on a wide screen (the drawer of a meal): the names stay under the wheel, and
+   * the result is only announced, because the page shows it below in its own block.
+   */
+  stacked?: boolean;
+  /** Bring the wheel on screen when it turns; false for who didn't ask for it: their page stays still. */
+  follow?: boolean;
 };
 
 const SIZE = 320;
@@ -49,6 +56,8 @@ export function FortuneWheel({
   durationMs = 5200,
   label = "Ruota della fortuna",
   instant = false,
+  stacked = false,
+  follow = true,
 }: FortuneWheelProps) {
   const [rotation, setRotation] = useState(0);
   const [phase, setPhase] = useState<"idle" | "spinning" | "settled">("idle");
@@ -65,6 +74,8 @@ export function FortuneWheel({
   // Read at spin time: changing `instant` or the motion preference never re-spins a settled draw.
   const durationRef = useRef(duration);
   durationRef.current = duration;
+  const followRef = useRef(follow);
+  followRef.current = follow;
 
   useEffect(() => {
     if (winnerIndex === null || count === 0 || winnerIndex < 0 || winnerIndex >= count) return;
@@ -79,7 +90,7 @@ export function FortuneWheel({
     setSettledIndex(null);
     setPhase("spinning");
     // On a phone the spin button sits below the legend: bring the wheel on screen to watch it turn.
-    if (durationRef.current > 0) {
+    if (durationRef.current > 0 && followRef.current) {
       const box = stageRef.current?.getBoundingClientRect();
       if (box && (box.top < 0 || box.bottom > window.innerHeight)) {
         stageRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
@@ -102,7 +113,7 @@ export function FortuneWheel({
   const maxChars = Math.max(4, Math.floor((LABEL_OUTER - LABEL_INNER) / (fontSize * 0.56)));
 
   return (
-    <figure className={styles.wheel} data-empty={count === 0 || undefined} aria-labelledby={`${legendId}-caption`}>
+    <figure className={styles.wheel} data-empty={count === 0 || undefined} data-stacked={stacked || undefined} aria-labelledby={`${legendId}-caption`}>
       <figcaption id={`${legendId}-caption`} className="visually-hidden">
         {label}
       </figcaption>
@@ -170,7 +181,7 @@ export function FortuneWheel({
         </ol>
       ) : null}
 
-      <p className={styles.status} role="status" aria-live="polite">
+      <p className={stacked ? "visually-hidden" : styles.status} role="status" aria-live="polite">
         {phase === "spinning" && "La ruota gira…"}
         {phase === "settled" && winner && (
           <>
