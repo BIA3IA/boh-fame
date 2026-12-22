@@ -4921,10 +4921,12 @@ può cambiare**:
   la protezione dal doppio tocco non serve più); Alt con le frecce, Invio, Backspace e incolla restano.
 - **Parti**: «Dividi in parti» crea una riga titolo, che nel modulo si vede senza i due punti; si salva
   come prima («Per la crema:»), quindi le ricette di prima si riaprono uguali. Backspace non unisce mai
-  una parte a un ingrediente.
+  una parte a un ingrediente. «Per la crema:» scritto a mano diventa una parte appena si esce dalla riga.
+  Un elenco incollato nel nome di una parte arriva intero: il nome si ferma alla sua lunghezza massima e
+  quello che avanza va su una riga sua.
 - **Come l'abbiamo letto**: «✓ spaghetti», «Quale pepe?», oppure «Non riconosciuto», che va bene lo
   stesso. La quantità letta si mostra **solo quando è diversa da quella scritta** («letto 800 g»,
-  «quantità non letta»): così un errore si nota senza rimettere la tabella. Sul telefono, se il nome
+  «quantità non letta»), anche per una misura non capita («5 dag di burro»: «letto 5 pezzi»): così un errore si nota senza rimettere la tabella. Sul telefono, se il nome
   riconosciuto è già quello scritto, resta la sola spunta. Le etichette «facoltativo» e «alternativa»
   non ci sono più: lo dice già il testo.
 - **Tempi**: niente casella «Le fasi sono una dopo l'altra». Se «In tutto» è vuoto e ci sono la
@@ -4941,4 +4943,8 @@ può cambiare**:
 - **Azioni** in una barra ferma in basso. Dopo un rifiuto il fuoco va al primo campo da correggere, o
   alla categoria che manca. «Salva la bozza per dopo» è «Salva per dopo»; che la ricetta la leggono tutti
   lo dice una riga, con il resto a richiesta.
+- **Uscire con modifiche non salvate** chiede conferma, in tutte e tre le pagine: un link, «indietro», la
+  scheda chiusa. Mai dopo un salvataggio riuscito; dopo «Salva per dopo» contano solo le modifiche nuove.
+- **Invio** nelle persone e nei minuti passa al campo dopo, come nel titolo: salva solo il pulsante.
+- **Gli errori** del server spariscono quando si cambia il loro campo, e «Da controllare (N)» scende.
 - **Titolo della pagina** piccolo, e in modifica senza il nome della ricetta: quello grande è il campo.

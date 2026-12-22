@@ -16,6 +16,9 @@ const LABELS: Record<Phase, [label: string, name: string]> = {
 };
 const FIELDS = ["prep", "cook", "rest", "total"] as const;
 
+/** What the server refused, on the box it is about. */
+export type TimeErrors = Partial<Record<(typeof FIELDS)[number], string>>;
+
 const inWords = (min: number) => (min === 1 ? "1 minuto" : min < 60 ? `${min} minuti` : formatMinutes(min));
 
 /**
@@ -23,8 +26,9 @@ const inWords = (min: number) => (min === 1 ? "1 minuto" : min < 60 ? `${min} mi
  * only with a tap: cooking and resting read in the steps, the total from the phases. Unknown
  * stays unknown, never zero (spec §7.5).
  */
-export function TimesFields({ titleId, state, setState, error }: { titleId: string; state: FormState; setState: (change: (s: FormState) => FormState) => void; error?: string }) {
+export function TimesFields({ titleId, state, setState, errors }: { titleId: string; state: FormState; setState: (change: (s: FormState) => FormState) => void; errors: TimeErrors }) {
   const id = useId();
+  const error = FIELDS.map((k) => errors[k]).find(Boolean);
   const fields = useRef<HTMLDivElement>(null);
   const read = useMemo(() => minutesFromSteps(parseStepsText(rowsToText(state.steps)).map((s) => s.text)), [state.steps]);
   const inSteps = { prep: null, cook: read.cookMinutes, rest: read.restMinutes };
@@ -49,7 +53,7 @@ export function TimesFields({ titleId, state, setState, error }: { titleId: stri
   const said = useDebounced(question, 1000);
 
   return (
-    <div role="group" aria-labelledby={titleId} aria-describedby={error ? `${id}-error` : undefined} className={styles.timesGroup}>
+    <div role="group" aria-labelledby={titleId} className={styles.timesGroup}>
       <div ref={fields} className={styles.times}>
         {FIELDS.map((k) => (
           <div key={k} className={styles.time}>
@@ -61,8 +65,9 @@ export function TimesFields({ titleId, state, setState, error }: { titleId: stri
                 autoComplete="off"
                 placeholder="–"
                 data-time={k}
-                aria-invalid={!!error || undefined}
-                aria-describedby={`${id}-${k}-unit`}
+                enterKeyHint="next"
+                aria-invalid={!!errors[k] || undefined}
+                aria-describedby={errors[k] ? `${id}-${k}-unit ${id}-error` : `${id}-${k}-unit`}
                 value={value(k)}
                 onChange={(e) => {
                   if (k !== "total") setTaken((t) => ({ ...t, [k]: undefined }));
@@ -112,6 +117,7 @@ export function TimesFields({ titleId, state, setState, error }: { titleId: stri
           </Button>
         </p>
       ) : null}
+      {total.totalMinutes === null ? <p className={f.hint}>Senza totale la ricetta non esce nei filtri sul tempo.</p> : null}
       <p className="visually-hidden" role="status">
         {said === question ? said : ""}
       </p>

@@ -1,8 +1,8 @@
 import { ATTRIBUTE_LABELS, Attribute, CATEGORY_LABELS, CATEGORY_REQUIRED_MESSAGE, Category, DIFFICULTY_LABELS, OCCASION_LABELS, Occasion, type OwnRecipeVisibility, type RecipeBookmark, type RecipeDetail, type RecipeInput, type ReviewNote } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, CircleAlert } from "lucide-react";
-import { type FormEvent, type MutableRefObject, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { type FormEvent, type KeyboardEvent, type MutableRefObject, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type Location, useBlocker, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
@@ -19,7 +19,8 @@ import { IngredientRows } from "./IngredientRows.tsx";
 import { isBlank, lineRows, rowsFromText, rowsToText, SECTION_MAX, withFreeRow, writtenRows } from "./rows.ts";
 import { StepRows } from "./StepRows.tsx";
 import { DifficultyChips, hintsFor, TagChips, type TagHints } from "./TagPicker.tsx";
-import { TimesFields } from "./TimesFields.tsx";
+import { type TimeErrors, TimesFields } from "./TimesFields.tsx";
+import { PHASES, totalOf } from "./times.ts";
 import { YieldField } from "./YieldField.tsx";
 
 type NoteField = ReviewNote["field"];
@@ -73,7 +74,7 @@ export interface RecipeFormControl {
   appendIngredients(lines: string[]): number;
   /** One step per line, after the ones written (import review: the caption copied in); skips steps already there, returns how many it added. */
   appendSteps(lines: string[]): number;
-  /** Whether the form differs from what it opened with. */
+  /** Whether the form differs from what was last saved (or from what it opened with). */
   isDirty(): boolean;
 }
 
@@ -100,6 +101,8 @@ export interface RecipeFormProps {
   tagHints?: TagHints;
   /** What an import asks to check: each note next to its field, until the field changes. */
   notes?: readonly ReviewNote[];
+  /** The fields whose note is dealt with, told as they change (import review: «Da controllare (N)»). */
+  onDealtWith?: (fields: NoteField[]) => void;
   /** Filled by the form on every render (import review: the words heard in a video). */
   control?: MutableRefObject<RecipeFormControl | null>;
   /** Shown just above the buttons (e.g. «Ho controllato…»). */
@@ -116,7 +119,7 @@ export interface RecipeFormProps {
  * what kind of dish it is, then what is rarely filled in; the actions stay at the bottom.
  */
 export function RecipeForm({
-  initial,
+  initial: opening,
   submitLabel,
   pendingLabel = "Salvo…",
   onSave,
@@ -128,14 +131,21 @@ export function RecipeForm({
   visibility,
   duplicateHint,
   tagHints,
-  notes = [],
+  notes = NO_NOTES,
+  onDealtWith,
   control,
   beforeActions,
   afterSave,
 
   requireCategory = false,
 }: RecipeFormProps) {
+  // What the form opened with: a draft saved for later comes back from the server as new props.
+  const [initial] = useState(opening);
   const [state, setState] = useState(initial);
+  const contentNow = (s: FormState) => `${visibility?.value ?? ""}${contentOf(s)}`;
+  const [lastSaved, setLastSaved] = useState(() => contentNow(initial));
+  const dirty = contentNow(state) !== lastSaved;
+  const letGo = useLeaveGuard(dirty);
   // What the form holds right now, also between a change and its render: two appends in one
   // handler must each see the lines the other added.
   const latest = useRef(state);
@@ -155,7 +165,7 @@ export function RecipeForm({
       current: () => toInput(state),
       appendIngredients: (lines) => append("ingredients", false, lines),
       appendSteps: (lines) => append("steps", true, lines),
-      isDirty: () => contentOf(state) !== contentOf(initial),
+      isDirty: () => dirty,
     };
   });
   const navigate = useNavigate();
@@ -175,10 +185,15 @@ export function RecipeForm({
       void qc.invalidateQueries({ queryKey: queryKeys.recipes });
       void qc.invalidateQueries({ queryKey: queryKeys.me });
       const next = afterSave?.(r);
+      letGo();
       void (next ? navigate(next.to, { state: next.state }) : navigate(`/ricette/${r.id}/${r.slug}`));
     },
   });
-  const saveSecondary = useMutation({ mutationFn: () => secondary!.onSave(send()) });
+  const saveSecondary = useMutation({
+    mutationFn: () => secondary!.onSave(send()),
+    // What was sent, not what has been written meanwhile.
+    onSuccess: () => setLastSaved(contentNow(sent.current)),
+  });
 
   const formRef = useRef<HTMLFormElement>(null);
   // Saving without a required category: say it next to the choices and go there.
@@ -204,6 +219,8 @@ export function RecipeForm({
   const lastError = save.error ?? saveSecondary.error;
   const err = lastError instanceof ApiError ? lastError : null;
   const fieldErrors = err?.fieldErrors ?? {};
+  // An error is about what was sent: once its field changes, it is gone.
+  const asSent = (...keys: (keyof FormState)[]) => keys.every((k) => JSON.stringify(state[k]) === JSON.stringify(sent.current[k]));
   // Draft endpoints nest the recipe under "recipe.": the form shows the same fields.
   const fieldError = (prefix: string) =>
     Object.entries(fieldErrors)
@@ -219,22 +236,41 @@ export function RecipeForm({
       const [name, index] = path.replace(/^recipe\./, "").split(".");
       if (name !== field) continue;
       const line = index === undefined ? undefined : lines[Number(index)];
-      if (!line) group ??= messages[0];
+      if (!line) {
+        if (rowsToText(state[field]) === rowsToText(sent.current[field])) group ??= messages[0];
+      }
       else if (messages[0] && !rows.has(line.id) && state[field].some((r) => r.id === line.id && r.text === line.text)) rows.set(line.id, messages[0]);
     }
     return { rowErrors: rows, error: group };
   };
+  const titleError = asSent("title") ? fieldError("title") : undefined;
+  const yieldError = asSent("yieldText") ? fieldError("yield") : undefined;
+  const descriptionError = asSent("description") ? fieldError("description") : undefined;
+  // «times.totalMinutes» goes to its box; what names no box is about the total.
+  const timeErrors: TimeErrors = {};
+  for (const [path, messages] of Object.entries(fieldErrors)) {
+    const [name, key] = path.replace(/^recipe\./, "").split(".");
+    if (name !== "times") continue;
+    const box = PHASES.find((p) => key === `${p}Minutes`) ?? "total";
+    const same = box === "total" ? totalOf(state).totalMinutes === totalOf(sent.current).totalMinutes : state.minutes[box] === sent.current.minutes[box];
+    if (same) timeErrors[box] ??= messages[0];
+  }
+  const ingredientErrors = rowErrorsOf("ingredients");
+  const stepErrors = rowErrorsOf("steps");
   const busy = save.isPending || saveSecondary.isPending;
   const categoryError = missingCategory && (askedCategory > 0 || fieldError("categories")) ? (fieldError("categories") ?? CATEGORY_REQUIRED_MESSAGE) : null;
-  const detailsError = fieldError("description") ?? fieldError("difficulty") ?? fieldError("occasions") ?? fieldError("attributes");
+  const detailsError = descriptionError ?? (["difficulty", "occasions", "attributes"] as const).map((k) => (asSent(k) ? fieldError(k) : undefined)).find(Boolean);
   const duplicate = duplicateOf(lastError);
 
   // The buttons are always at hand, the reason for a refusal may be far up: go to the first field
   // to fix, else to the message.
   const goToError = useRef(() => {});
   goToError.current = () => {
-    const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
-    if (field) field.focus();
+    const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-error]');
+    // An error about a whole list: its first field to fix, else the list itself.
+    const inside = field?.matches("[data-error]") ? field.querySelector<HTMLElement>('[aria-invalid="true"]') : field;
+    if (inside) inside.focus();
+    else if (field) goToField(field.dataset.error as NoteField);
     else if (categoryError) goToCategory();
     else formRef.current?.querySelector("[data-alert]")?.scrollIntoView({ block: "nearest" });
   };
@@ -254,12 +290,16 @@ export function RecipeForm({
     if (field === "ingredients" || field === "steps") return initial[field].every(isBlank) && !state[field].every(isBlank);
     return false;
   };
+  const dealt = [...new Set(notes.map((n) => n.field))].filter(dealtWith).join();
+  const tellDealt = useRef(onDealtWith);
+  tellDealt.current = onDealtWith;
+  useEffect(() => tellDealt.current?.(dealt ? (dealt.split(",") as NoteField[]) : []), [dealt]);
   const toCheck = (field: NoteField) => notes.filter((n) => n.field === field && n.level === "warning" && !dealtWith(field));
   const noted = (field: NoteField) => <FieldNotes notes={toCheck(field)} />;
   const hints = hintsFor(tagHints, state);
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} noValidate className={styles.form}>
+    <form ref={formRef} onSubmit={onSubmit} onKeyDown={enterGoesOn} noValidate className={styles.form}>
       {lead ? <div className={styles.lead}>{lead}</div> : null}
       <div>
         <div className={`${styles.grow} ${styles.title}`} data-value={state.title || "Come si chiama?"}>
@@ -272,8 +312,8 @@ export function RecipeForm({
             maxLength={160}
             required
             enterKeyHint="next"
-            aria-invalid={!!fieldError("title") || undefined}
-            aria-describedby={fieldError("title") ? ids.title : undefined}
+            aria-invalid={!!titleError || undefined}
+            aria-describedby={titleError ? ids.title : undefined}
             // One line of text on as many rows as it takes; Enter goes on to the ingredients.
             onChange={(e) => set("title", e.target.value.replace(/\s*\n\s*/g, " "))}
             onKeyDown={(e) => {
@@ -283,32 +323,32 @@ export function RecipeForm({
             }}
           />
         </div>
-        {fieldError("title") ? (
+        {titleError ? (
           <p id={ids.title} className={f.error}>
-            {fieldError("title")}
+            {titleError}
           </p>
         ) : null}
         {noted("title")}
       </div>
 
-      <div id={fieldId("ingredients")} tabIndex={-1} className={styles.section}>
+      <div id={fieldId("ingredients")} tabIndex={-1} data-error={ingredientErrors.error ? "ingredients" : undefined} className={styles.section}>
         <div className={styles.head}>
           <h2 id={ids.ingredients}>Ingredienti</h2>
           <div id={fieldId("yield")} tabIndex={-1}>
-            <YieldField value={state.yieldText} onChange={(v) => set("yieldText", v)} error={fieldError("yield")} />
+            <YieldField value={state.yieldText} onChange={(v) => set("yieldText", v)} error={yieldError} />
           </div>
         </div>
         {noted("yield")}
         {noted("ingredients")}
-        <IngredientRows titleId={ids.ingredients} rows={state.ingredients} setRows={(r) => set("ingredients", r)} picks={state.picks} setPicks={(p) => set("picks", p)} {...rowErrorsOf("ingredients")} />
+        <IngredientRows titleId={ids.ingredients} rows={state.ingredients} setRows={(r) => set("ingredients", r)} picks={state.picks} setPicks={(p) => set("picks", p)} {...ingredientErrors} />
       </div>
 
-      <div id={fieldId("steps")} tabIndex={-1} className={styles.section}>
+      <div id={fieldId("steps")} tabIndex={-1} data-error={stepErrors.error ? "steps" : undefined} className={styles.section}>
         <div className={styles.head}>
           <h2 id={ids.steps}>Procedimento</h2>
         </div>
         {noted("steps")}
-        <StepRows titleId={ids.steps} rows={state.steps} setRows={(r) => set("steps", r)} {...rowErrorsOf("steps")} />
+        <StepRows titleId={ids.steps} rows={state.steps} setRows={(r) => set("steps", r)} {...stepErrors} />
       </div>
 
       <div id={fieldId("times")} tabIndex={-1} className={styles.section}>
@@ -316,7 +356,7 @@ export function RecipeForm({
           <h2 id={ids.times}>Quanto ci vuole</h2>
         </div>
         {noted("times")}
-        <TimesFields titleId={ids.times} state={state} setState={setState} error={fieldError("times")} />
+        <TimesFields titleId={ids.times} state={state} setState={setState} errors={timeErrors} />
       </div>
 
       <div id={fieldId("categories")} tabIndex={-1} role="group" aria-labelledby={ids.category} aria-describedby={`${ids.category}-below`} className={styles.section}>
@@ -340,7 +380,7 @@ export function RecipeForm({
         </div>
       </div>
 
-      <MoreDetails state={state} set={set} difficultyHint={hints.difficulty} notes={notes.filter((n) => n.field === "attributes")} error={detailsError} attention={lastError} descriptionError={fieldError("description")} />
+      <MoreDetails state={state} set={set} difficultyHint={hints.difficulty} notes={notes.filter((n) => n.field === "attributes")} error={detailsError} attention={lastError} descriptionError={descriptionError} />
 
       {visibility ? <VisibilityChoice value={visibility.value} onChange={visibility.onChange} /> : null}
       {notice ? <Notice {...notice} /> : null}
@@ -383,6 +423,53 @@ export function RecipeForm({
       </div>
     </form>
   );
+}
+
+const NO_NOTES: readonly ReviewNote[] = [];
+
+/** Enter in a one-line field (people, minutes) goes on to the next one, as in the title: it never saves by surprise. */
+function enterGoesOn(e: KeyboardEvent<HTMLFormElement>) {
+  const el = e.target;
+  if (e.key !== "Enter" || e.defaultPrevented || e.nativeEvent.isComposing || !(el instanceof HTMLInputElement)) return;
+  e.preventDefault();
+  if (el.type !== "text") return;
+  const fields = [...e.currentTarget.querySelectorAll<HTMLElement>('input[type="text"], input:not([type]), textarea, button[aria-pressed]')];
+  fields[fields.indexOf(el) + 1]?.focus();
+}
+
+const LEAVING = "Le modifiche non sono salvate e si perdono. Uscire lo stesso?";
+
+/**
+ * Asks before leaving with changes not saved: another page of the site, «back», a closed tab.
+ * Returns what to call once they are saved, before going on.
+ */
+function useLeaveGuard(dirty: boolean) {
+  const holding = useRef(dirty);
+  const saved = useRef(false);
+  holding.current = dirty && !saved.current;
+  const blocker = useBlocker(
+    useCallback(
+      ({ currentLocation: from, nextLocation: to }: { currentLocation: Location; nextLocation: Location }) =>
+        holding.current && (from.pathname !== to.pathname || from.search !== to.search) && !window.confirm(LEAVING),
+      [],
+    ),
+  );
+  // Already answered in the question: nothing is left waiting.
+  useEffect(() => {
+    if (blocker.state === "blocked") blocker.reset();
+  }, [blocker]);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      if (holding.current) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  return () => {
+    saved.current = true;
+    holding.current = false;
+  };
 }
 
 /** What the import asks to check about a field, right above it. */

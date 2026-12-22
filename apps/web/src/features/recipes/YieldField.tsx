@@ -40,7 +40,9 @@ export function YieldField({ value, onChange, error }: { value: string; onChange
   const write = (text: string) => {
     if (words) return onChange(text);
     if (/^\d*$/.test(text)) {
-      const typed = Number(text.slice(0, 3));
+      const typed = Number(text);
+      // One digit too many is not written, rather than another number.
+      if (typed > MAX) return;
       return onChange(typed > 0 ? people(typed) : "");
     }
     // «4 persone» pasted is still a number of people; «4 » is the start of something else.
@@ -76,6 +78,7 @@ export function YieldField({ value, onChange, error }: { value: string; onChange
           aria-describedby={hint ? below : undefined}
           inputMode={words ? "text" : "numeric"}
           autoComplete="off"
+          enterKeyHint="next"
           placeholder={words ? "12 biscotti, 1 kg…" : "–"}
           maxLength={60}
           value={words ? value : (n ?? "")}

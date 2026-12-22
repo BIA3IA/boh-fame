@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseIngredientsText, parseStepsText } from "@boh/domain";
-import { isSection, newRow, removedFrom, restoreRow, type Row, rowsFromText, rowsToText, rowText, SECTION_MAX, splitLines, splitRow, withFreeRow, writtenRows } from "./rows.ts";
+import { fitName, isSection, newRow, removedFrom, restoreRow, type Row, rowsFromText, rowsToText, rowText, SECTION_MAX, splitLines, splitRow, withFreeRow, writtenRows } from "./rows.ts";
 
 describe("rows of the recipe form", () => {
   it("one row per written line, then an empty one; empty rows are not saved", () => {
@@ -80,6 +80,16 @@ describe("rows of the recipe form", () => {
     // A number is a quantity's start among the ingredients, and nothing follows it here.
     expect(splitLines("2\nuova", 0, false).texts).toEqual(["2", "uova"]);
     expect(splitLines("2\n", 2, true).texts).toEqual(["2", ""]);
+  });
+});
+
+describe("fitName: a list pasted in the name of a part", () => {
+  it("keeps the first line as the name, and what does not fit in it on its own row", () => {
+    const list = { texts: ["Crema", "4 tuorli"], at: 1, caret: 8 };
+    expect(fitName(list, 10)).toBe(list);
+    expect(fitName({ texts: ["Per la crema", "4 tuorli"], at: 1, caret: 8 }, 8)).toEqual({ texts: ["Per la", "crema", "4 tuorli"], at: 2, caret: 8 });
+    expect(fitName({ texts: ["", "Per la crema"], at: 1, caret: 12 }, 8)).toEqual({ texts: ["", "Per la", "crema"], at: 2, caret: 5 });
+    expect(fitName({ texts: ["Perlacrema", ""], at: 1, caret: 0 }, 8).texts).toEqual(["Perlacre", "ma", ""]);
   });
 });
 

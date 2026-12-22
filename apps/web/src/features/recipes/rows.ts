@@ -26,6 +26,9 @@ export const rowText = (r: Row) => (r.section ? `${partName(r.text)}:` : r.text)
 /** The name of a part: made as one, or a line that ends with «:» («Per il sugo:»). */
 export const isSection = (r: Row, max: number) => isHeader(rowText(r), max);
 
+/** A line written by hand that turned out to be the name of a part, once left: the same row, as a part. */
+export const asPart = (r: Row, max: number): Row => (!r.section && isSection(r, max) ? { id: r.id, text: partName(r.text), section: true } : r);
+
 /** A written line as a row; «Per il sugo:» becomes the part «Per il sugo». */
 const rowFromLine = (line: string, max: number) => (isHeader(line, max) ? newRow(partName(line), true) : newRow(line));
 
@@ -67,6 +70,22 @@ export function splitRow(row: Row, texts: readonly string[], at: number, section
     const made = n === name ? newRow(text, true) : n === at ? newRow(text) : rowFromLine(text, sectionMax);
     return n === 0 ? { ...made, id: row.id } : made;
   });
+}
+
+/**
+ * Lines pasted in the name of a part: the first is the name, and only as much of it as the domain
+ * reads as one (`limit`); what is left of it goes on a row of its own, so nothing pasted is lost.
+ */
+export function fitName(split: { texts: string[]; at: number; caret: number }, limit: number): { texts: string[]; at: number; caret: number } {
+  const n = split.texts.findIndex((t) => t.trim() !== "");
+  const name = split.texts[n];
+  if (name === undefined || name.length <= limit) return split;
+  const space = name.lastIndexOf(" ", limit);
+  const cut = space > 0 ? space : limit;
+  const rest = name.slice(cut).trimStart();
+  const texts = [...split.texts.slice(0, n), name.slice(0, cut), ...(rest ? [rest] : []), ...split.texts.slice(n + 1)];
+  if (!rest || split.at < n || (split.at === n && split.caret <= cut)) return { ...split, texts };
+  return split.at === n ? { texts, at: n + 1, caret: Math.max(0, split.caret - (name.length - rest.length)) } : { ...split, texts, at: split.at + 1 };
 }
 
 /** A removed row with what was around it, to put it back even after the others have moved. */

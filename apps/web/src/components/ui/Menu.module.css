@@ -24,7 +24,10 @@
 .choice {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-1);
+  /* On a phone only a tick may be left in it. */
+  min-width: var(--tap);
   min-height: var(--tap);
   max-width: 100%;
   border: 0;

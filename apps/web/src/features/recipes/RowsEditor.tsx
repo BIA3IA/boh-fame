@@ -4,7 +4,7 @@ import { Button } from "../../components/ui/Button.tsx";
 import { ActionMenu } from "../../components/ui/Menu.tsx";
 import f from "../forms.module.css";
 import styles from "./form.module.css";
-import { isBlank, isSection, newRow, type Removed, removedFrom, restoreRow, type Row, SECTION_MAX, splitLines, splitRow, withFreeRow, writtenRows } from "./rows.ts";
+import { asPart, fitName, isBlank, isSection, newRow, type Removed, removedFrom, restoreRow, type Row, SECTION_MAX, splitLines, splitRow, withFreeRow, writtenRows } from "./rows.ts";
 
 type Part = "text" | "menu";
 
@@ -52,14 +52,30 @@ export function useRowsEditor(rows: Row[], onChange: (rows: Row[]) => void, kind
 
   const write = (i: number, value: string, caret: number) => {
     const row = rows[i]!;
-    if (!value.includes("\n")) return change(rows.map((r) => (r === row ? { ...row, text: value } : r)));
-    const split = splitLines(value, caret, numbered);
+    // The longest name the domain reads as one, its «:» aside.
+    const limit = sectionMax - 1;
+    if (!value.includes("\n")) {
+      const over = row.section ? value.length - limit : 0;
+      if (over <= 0) return change(rows.map((r) => (r === row ? { ...row, text: value } : r)));
+      // As a full field does: what does not fit of what was just written stays out.
+      const kept = Math.max(0, caret - over);
+      return change(rows.map((r) => (r === row ? { ...row, text: (value.slice(0, kept) + value.slice(caret)).slice(0, limit) } : r)), { id: row.id, part: "text", caret: kept });
+    }
+    const split = row.section ? fitName(splitLines(value, caret, numbered), limit) : splitLines(value, caret, numbered);
     const after = rows[i + 1];
     // Enter at the end with an empty row already below: go there, not one more.
     if (split.at > 0 && split.at === split.texts.length - 1 && split.texts[split.at]!.trim() === "" && after && !after.section && isBlank(after)) split.texts.pop();
     const made = splitRow(row, split.texts, split.at, sectionMax);
     const target = made[split.at] ?? after!;
     change([...rows.slice(0, i), ...made, ...rows.slice(i + 1)], { id: target.id, part: "text", caret: split.caret });
+  };
+
+  /** Out of a row: «Per la crema:» written by hand becomes the part it means. */
+  const leave = (i: number) => {
+    const row = rows[i];
+    if (!row) return;
+    const part = asPart(row, sectionMax);
+    if (part !== row) onChange(withFreeRow(rows.map((r) => (r === row ? part : r))));
   };
 
   const move = (i: number, by: -1 | 1, target: Omit<Target, "id">) => {
@@ -131,13 +147,13 @@ export function useRowsEditor(rows: Row[], onChange: (rows: Row[]) => void, kind
       }
       const target: Target = { id: above.id, part: "text", caret: above.text.length };
       // The name of a part and a line never melt into one.
-      if ((above.section || row.section) && !isBlank(above) && !isBlank(row)) return focus(target);
+      if ([above, row].some((r) => r.section || isSection(r, sectionMax)) && !isBlank(above) && !isBlank(row)) return focus(target);
       const joined = isBlank(above) && !isBlank(row) ? { ...row, id: above.id, text: above.text + row.text } : { ...above, text: above.text + row.text };
       change([...rows.slice(0, i - 1), joined, ...rows.slice(i + 1)], target);
     }
   };
 
-  return { rows, written: written.length, sectionMax, sheet, write, move, remove, undo, addSection, onKeyDown, removed, message };
+  return { rows, written: written.length, sectionMax, sheet, write, leave, move, remove, undo, addSection, onKeyDown, removed, message };
 }
 
 export type RowsEditor = ReturnType<typeof useRowsEditor>;
@@ -159,11 +175,10 @@ export function RowField({ editor, index, label, placeholder, invalid, error }: 
           aria-invalid={invalid || !!error || undefined}
           aria-describedby={error ? errorId : undefined}
           placeholder={hint}
-          // A longer name would no longer be read as one.
-          maxLength={row.section ? editor.sectionMax - 1 : undefined}
           value={row.text}
           onChange={(e) => editor.write(index, e.target.value, e.target.selectionStart)}
           onKeyDown={(e) => editor.onKeyDown(index, e)}
+          onBlur={() => editor.leave(index)}
         />
       </div>
       {error ? (

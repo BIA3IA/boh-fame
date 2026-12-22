@@ -187,6 +187,7 @@ function ReviewForm({
   control,
   next,
   after,
+  onDealtWith,
 }: {
   d: RecipeDraft;
   version: MutableRefObject<number>;
@@ -194,6 +195,7 @@ function ReviewForm({
   next: ImportItem | null;
   /** What comes after this draft, above the buttons. */
   after: ReactNode;
+  onDealtWith: (fields: ReviewNote["field"][]) => void;
 }) {
   const qc = useQueryClient();
   // Numbers heard in the video are never confirmed by themselves (docs/algoritmi/import.md §7.3).
@@ -204,6 +206,7 @@ function ReviewForm({
       initial={fromInput(d.recipe as RecipeInput)}
       tagHints={tagHintsOf(d)}
       notes={d.notes}
+      onDealtWith={onDealtWith}
       control={control}
       beforeActions={
         <>
@@ -238,6 +241,8 @@ function ReviewForm({
         onSave: async (recipe) => {
           const next = await api<RecipeDraft>(`/recipe-drafts/${d.id}`, { method: "PATCH", body: { expectedVersion: version.current, recipe } });
           version.current = next.version;
+          // Coming back to the draft opens it as saved, with its version.
+          qc.setQueryData(queryKeys.draft(d.id), next);
         },
       }}
       conflictMessage="La bozza è stata modificata in un'altra scheda. Ricarica la pagina per vedere l'ultima versione; il testo qui sopra resta finché non ricarichi."
@@ -268,9 +273,9 @@ interface SavedState {
 /**
  * «Prossima da controllare» (docs/algoritmi/import.md §4.2): the drafts of a batch are checked
  * and saved one by one, never all together. Saving this one opens the next; this row says
- * which, and lets you skip to it (asking first if the form has changes not saved).
+ * which, and lets you skip to it (the form asks first, with changes not saved).
  */
-function NextDraft({ next, left, isDirty }: { next: ImportItem; left: number; isDirty: () => boolean }) {
+function NextDraft({ next, left }: { next: ImportItem; left: number }) {
   return (
     <section className={styles.nextDraft} aria-labelledby="next-draft-title">
       <div>
@@ -279,13 +284,7 @@ function NextDraft({ next, left, isDirty }: { next: ImportItem; left: number; is
         </h2>
         <p className={f.hint}>Salvando questa passi alla prossima{next.title ? `, «${next.title}»` : ""}.</p>
       </div>
-      <ButtonLink
-        to={`/importazioni/${next.draftId}`}
-        variant="secondary"
-        onClick={(e) => {
-          if (isDirty() && !window.confirm("Le modifiche a questa bozza non sono salvate e si perdono. Passare alla prossima?")) e.preventDefault();
-        }}
-      >
+      <ButtonLink to={`/importazioni/${next.draftId}`} variant="secondary">
         Salta, passa alla prossima
       </ButtonLink>
     </section>
@@ -306,8 +305,8 @@ const NOTE_PLACES = [
  * What to check, first on the page: the names of the fields, one tap away. The reason is written
  * next to each field; how the rest was read opens on request.
  */
-function ToCheck({ notes }: { notes: readonly ReviewNote[] }) {
-  const warnings = notes.filter((n) => n.level === "warning");
+function ToCheck({ notes, dealt }: { notes: readonly ReviewNote[]; dealt: readonly ReviewNote["field"][] }) {
+  const warnings = notes.filter((n) => n.level === "warning" && !dealt.includes(n.field));
   const read = notes.filter((n) => n.level === "info");
   const places = NOTE_PLACES.filter(([p]) => warnings.some((n) => n.field === p));
   // The photo has no field, and what is under «Altri dettagli» may be closed: told here.
@@ -316,7 +315,7 @@ function ToCheck({ notes }: { notes: readonly ReviewNote[] }) {
   if (!notes.length) return null;
   return (
     <section className={styles.toCheck} aria-labelledby="notes-title">
-      <h2 id="notes-title">{count ? `Da controllare (${count})` : "Abbiamo letto tutto"}</h2>
+      <h2 id="notes-title">{count ? `Da controllare (${count})` : "Niente di urgente da controllare"}</h2>
       {places.length ? (
         <ul className={styles.places}>
           {places.map(([field, name]) => (
@@ -362,6 +361,7 @@ function DraftReviewPageContent() {
   // The draft's version moves forward with every "save draft" and every merge; the form keeps the user's text.
   const version = useRef<number | null>(null);
   const control = useRef<RecipeFormControl | null>(null);
+  const [dealt, setDealt] = useState<ReviewNote["field"][]>([]);
   const { next, left } = useNextDraft(draft.data?.batchId ?? null, draftId);
   const saved = (useLocation().state as SavedState | null)?.saved;
 
@@ -399,9 +399,9 @@ function DraftReviewPageContent() {
           «{saved.title || "La ricetta"}» è salvata nel catalogo. <Link to={`/ricette/${saved.id}/${saved.slug}`}>Apri la ricetta salvata</Link>
         </p>
       ) : null}
-      <PageHeader title="Controlla e salva" lead="Correggi quello che non va, poi salvala." />
+      <PageHeader title="Controlla e salva" lead="Correggi quello che non va, poi salvala: nel catalogo la leggono tutti." />
       <div className={styles.review}>
-        <ToCheck notes={d.notes} />
+        <ToCheck notes={d.notes} dealt={dealt} />
         {d.existingRecipeId ? (
           <p className={f.notice} role="note">
             Hai già questa ricetta e sulla fonte è cambiata: salvando ne crei una nuova versione, quelle di prima restano.{" "}
@@ -417,7 +417,8 @@ function DraftReviewPageContent() {
           version={versionRef}
           control={control}
           next={next}
-          after={next ? <NextDraft next={next} left={left} isDirty={() => control.current?.isDirty() ?? false} /> : null}
+          onDealtWith={setDealt}
+          after={next ? <NextDraft next={next} left={left} /> : null}
         />
       </div>
     </div>

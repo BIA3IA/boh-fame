@@ -555,7 +555,7 @@ describe("/importazioni/:draftId", () => {
     const next = await screen.findByRole("region", { name: "Ne restano altre 2 da controllare" }, { timeout: 5000 });
     expect(next).toHaveTextContent("Salvando questa passi alla prossima, «Pasta dopo».");
     expect(within(next).getByRole("link", { name: "Salta, passa alla prossima" })).toHaveAttribute("href", `/importazioni/${OTHER}`);
-    // Skipping with changes not saved asks first.
+    // Skipping with changes not saved asks first, once.
     await userEvent.type(screen.getByRole("textbox", { name: "Titolo" }), " bis");
     const confirm = vi.fn(() => false);
     vi.stubGlobal("confirm", confirm);
@@ -576,6 +576,39 @@ describe("/importazioni/:draftId", () => {
     );
     await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 });
     expect(screen.queryByRole("link", { name: "Salta, passa alla prossima" })).toBeNull();
+  });
+
+  it("«Salva per dopo» is what one finds coming back, and does not count as a change", async () => {
+    const calls = renderAt(`/importazioni/${DRAFT}`, (url, method) =>
+      url.endsWith(`/recipe-drafts/${DRAFT}`) && method === "PATCH"
+        ? json({ ...draft, version: 1, recipe: (calls.findLast((c) => c.method === "PATCH")!.body as { recipe: RecipeInput }).recipe })
+        : url.endsWith(`/recipe-drafts/${DRAFT}`) && calls.some((c) => c.method === "PATCH")
+          ? json({ ...draft, version: 1, recipe: { ...(draft.recipe as RecipeInput), title: "Pasta di prova bis" } })
+          : url.endsWith("/commit")
+            ? json({ recipeId: PUBLIC_ID, slug: "pasta-di-prova", outcome: "created" })
+            : undefined,
+    );
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 });
+    expect(screen.getByText("Correggi quello che non va, poi salvala: nel catalogo la leggono tutti.")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Titolo"), " bis");
+    await userEvent.click(screen.getByRole("button", { name: "Salva per dopo" }));
+    await screen.findByText(/Bozza salvata/);
+    // Away and back, without a question.
+    await userEvent.click(screen.getByRole("link", { name: "Torna all'importazione" }));
+    await userEvent.click(await screen.findByRole("link", { name: "Controlla e salva: Pasta di prova" }, { timeout: 5000 }));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(await screen.findByLabelText("Titolo")).toHaveValue("Pasta di prova bis");
+    await userEvent.click(screen.getByRole("button", { name: "Salva nel catalogo" }));
+    await vi.waitFor(() => expect(calls.find((c) => c.url.endsWith("/commit"))?.body).toMatchObject({ expectedVersion: 1 }));
+  });
+
+  it("«Da controllare (N)» goes down as things are dealt with", async () => {
+    renderAt(`/importazioni/${DRAFT}`);
+    expect(await screen.findByRole("heading", { name: "Da controllare (1)" }, { timeout: 5000 })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/^Dosi per/), " grande");
+    expect(await screen.findByRole("heading", { name: "Niente di urgente da controllare" })).toBeInTheDocument();
   });
 
   it("links the public copy when someone saved the same page first", async () => {

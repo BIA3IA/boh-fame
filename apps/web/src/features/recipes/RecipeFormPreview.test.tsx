@@ -1,13 +1,14 @@
 import type { IngredientResolution } from "@boh/contracts";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { deferred, formRowMenu, formRows, formRowTexts, json, renderUi, stubApi } from "../../test-utils.tsx";
+import { deferred, formRowMenu, formRows, formRowTexts, json, renderRoutes, renderUi, stubApi } from "../../test-utils.tsx";
 import userEvent from "@testing-library/user-event";
 import type { RecipeInput } from "@boh/contracts";
 import { ApiError } from "../../lib/api.ts";
 import { EMPTY } from "./formState.ts";
 import { RecipeForm } from "./RecipeFormPage.tsx";
 import { rowsFromText } from "./rows.ts";
+import { Link } from "react-router";
 
 const ref = (id: string, name: string) => ({ id: `${id}0000000-0000-4000-8000-000000000000`, name });
 const RESOLVED: Record<string, IngredientResolution> = {
@@ -34,6 +35,8 @@ function renderForm(text: string) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+// jsdom does not scroll.
+Element.prototype.scrollIntoView = () => {};
 
 describe("recipe form: what was read, next to each line", { timeout: 15_000 }, () => {
   const row = (name: string) => formRows("Ingredienti").find((r) => r.value.endsWith(name))!.closest("li")!;
@@ -366,5 +369,144 @@ describe("recipe form: rows and times", { timeout: 15_000 }, () => {
     expect(screen.getByText("Manca il procedimento.")).toBeInTheDocument();
     await userEvent.type(formRows("Procedimento")[0]!, "Mescolate.");
     expect(screen.queryByText("Manca il procedimento.")).toBeNull();
+  });
+});
+
+describe("recipe form: nothing lost, nothing sent by surprise", { timeout: 15_000 }, () => {
+  type Over = Partial<Parameters<typeof RecipeForm>[0]>;
+  function open(state: Partial<typeof EMPTY> = {}, over: Over = {}) {
+    stubApi({ "POST /ingredients/resolve": () => json({ items: [] }) });
+    const onSave = vi.fn(async (_: RecipeInput) => ({ id: "x", slug: "x" }));
+    const page = (
+      <>
+        <Link to="/altrove">Vai altrove</Link>
+        <RecipeForm initial={{ ...EMPTY, title: "Prova", ...state }} submitLabel="Salva" onSave={onSave} {...over} />
+      </>
+    );
+    const { router } = renderRoutes(
+      [
+        { path: "/", element: page },
+        { path: "*", element: <p>Altra pagina</p> },
+      ],
+      "/",
+    );
+    return { onSave, router };
+  }
+  const refuse = (errors: Record<string, string[]>) => async () => {
+    throw new ApiError(422, "VALIDATION_FAILED", "Alcuni campi non sono validi.", errors);
+  };
+  const save = () => userEvent.click(screen.getByRole("button", { name: "Salva" }));
+  const unloading = () => {
+    const e = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+
+  it("a long list pasted in the name of a part arrives whole; a name typed stops at its limit", async () => {
+    open();
+    await userEvent.click(screen.getByRole("button", { name: "Dividi in parti" }));
+    const list = Array.from({ length: 12 }, (_, i) => `${i + 1} cucchiai di farina`);
+    await userEvent.paste(["Per la crema", ...list].join("\n"));
+    expect(formRowTexts("Ingredienti")).toEqual(["Per la crema", ...list, ""]);
+    const name = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Nome della parte, riga 1" });
+    fireEvent.change(name, { target: { value: "a".repeat(90) } });
+    expect(name).toHaveValue("a".repeat(80));
+  });
+
+  it("«Per la crema:» written by hand is a part once left, and the line below does not melt into it", async () => {
+    open({ ingredients: rowsFromText("sale") });
+    fireEvent.change(formRows("Ingredienti")[1]!, { target: { value: "Per la crema:" } });
+    await formRowMenu("Ingredienti", 1, "Sposta giù");
+    expect(formRowTexts("Ingredienti")).toEqual(["Per la crema:", "sale", ""]);
+    await userEvent.click(formRows("Ingredienti")[1]!);
+    formRows("Ingredienti")[1]!.setSelectionRange(0, 0);
+    await userEvent.keyboard("{Backspace}");
+    expect(formRowTexts("Ingredienti")).toEqual(["Per la crema:", "sale", ""]);
+    expect(formRows("Ingredienti")[0]).toHaveFocus();
+    await userEvent.click(formRows("Ingredienti")[1]!);
+    expect(formRowTexts("Ingredienti")).toEqual(["Per la crema", "sale", ""]);
+    expect(screen.getByRole("textbox", { name: "Nome della parte, riga 1" })).toBeInTheDocument();
+  });
+
+  it("a number of people too long is not cut into another", async () => {
+    open();
+    const field = screen.getByLabelText(/^Dosi per/);
+    await userEvent.type(field, "1000");
+    expect(field).toHaveValue("100");
+    await userEvent.clear(field);
+    await userEvent.click(field);
+    await userEvent.paste("1000");
+    expect(field).toHaveValue("");
+  });
+
+  it("Enter in people and minutes goes on to the next field, without saving", async () => {
+    const { onSave } = open();
+    await userEvent.type(screen.getByLabelText(/^Dosi per/), "4{Enter}");
+    expect(formRows("Ingredienti")[0]).toHaveFocus();
+    await userEvent.type(screen.getByLabelText("Preparazione"), "5{Enter}");
+    expect(screen.getByLabelText("Cottura")).toHaveFocus();
+    await userEvent.type(screen.getByLabelText("In tutto"), "9{Enter}");
+    expect(screen.getByRole("button", { name: "Antipasti" })).toHaveFocus();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("an error about the whole list takes the focus there, and goes once the list changes", async () => {
+    open({ steps: rowsFromText("Uno.") }, { onSave: refuse({ "recipe.steps": ["Troppi passaggi."] }) });
+    await save();
+    await waitFor(() => expect(document.getElementById("campo-steps")).toHaveFocus());
+    expect(screen.getByRole("group", { name: "Procedimento" })).toHaveAccessibleDescription(/Troppi passaggi/);
+    await userEvent.type(formRows("Procedimento")[0]!, " Due.");
+    expect(screen.queryByText("Troppi passaggi.")).toBeNull();
+  });
+
+  it("an error about the total marks the total only, with the focus; like the title's, it goes when corrected", async () => {
+    open({ minutes: { prep: "10", cook: "", rest: "", total: "99999" } }, { onSave: refuse({ "recipe.times.totalMinutes": ["Troppi minuti."], "recipe.title": ["Titolo troppo corto."] }) });
+    await save();
+    await waitFor(() => expect(screen.getByLabelText("Titolo")).toHaveFocus());
+    await userEvent.type(screen.getByLabelText("Titolo"), " mia");
+    expect(screen.queryByText("Titolo troppo corto.")).toBeNull();
+    const total = screen.getByLabelText("In tutto");
+    expect(total).toHaveAttribute("aria-invalid", "true");
+    expect(total).toHaveAccessibleDescription(/Troppi minuti/);
+    for (const other of ["Preparazione", "Cottura", "Riposo"]) expect(screen.getByLabelText(other)).not.toHaveAttribute("aria-invalid");
+    await userEvent.clear(total);
+    await userEvent.type(total, "40");
+    expect(total).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByText("Troppi minuti.")).toBeNull();
+  });
+
+  it("the focus goes to the total when it is the only field refused", async () => {
+    open({}, { onSave: refuse({ "times.totalMinutes": ["Troppi minuti."] }) });
+    await save();
+    await waitFor(() => expect(screen.getByLabelText("In tutto")).toHaveFocus());
+  });
+
+  it("asks before leaving with changes not saved, and only then", async () => {
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    const { router } = open();
+    expect(unloading()).toBe(false);
+    await userEvent.type(screen.getByLabelText("Titolo"), " mia");
+    expect(unloading()).toBe(true);
+    await userEvent.click(screen.getByRole("link", { name: "Vai altrove" }));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(router.state.location.pathname).toBe("/");
+    expect(screen.getByLabelText("Titolo")).toHaveValue("Prova mia");
+    confirm.mockReturnValue(true);
+    await userEvent.click(screen.getByRole("link", { name: "Vai altrove" }));
+    expect(await screen.findByText("Altra pagina")).toBeInTheDocument();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(unloading()).toBe(false);
+  });
+
+  it("does not ask with nothing changed, nor after saving", async () => {
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    const { router } = open();
+    await userEvent.type(screen.getByLabelText("Titolo"), " mia");
+    await save();
+    expect(await screen.findByText("Altra pagina")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/ricette/x/x");
+    expect(confirm).not.toHaveBeenCalled();
   });
 });
