@@ -1,7 +1,7 @@
 import type { HouseSummary, Meal, MealSlot } from "@boh/contracts";
 import { CALENDAR_LIMITS } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Sparkles, X } from "lucide-react";
+import { ChevronDown, Plus, Sparkles, X } from "lucide-react";
 import { type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
@@ -14,6 +14,7 @@ import { useSearchContext } from "../../lib/context.ts";
 import { cap } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
+import { editUnsaved, useMealDrafts } from "./kept-drafts.ts";
 import { calendarKeys, commentsLabel, dayLong, houseCalendarHref, lastCommentLabel, newLabel, peopleLabel, portionsLabel, SLOT_AT_HOUSE, SLOT_IN_SENTENCE, SLOT_LABEL, SLOT_OF_YOURS, weekdayOf } from "./data.ts";
 import { canProposeAlternative } from "./choice.ts";
 import { useIdempotencyKey } from "./idempotency.ts";
@@ -108,7 +109,8 @@ type Row = "table" | "comments" | "edit";
  * A meal, the same in the day (`inline`, a card with its photo) and in the week (a panel, without):
  * on top what it is, always in sight; below, rows that open on one thing each, all closed at the
  * start (docs/algoritmi/calendario-giornaliero.md §4). The rows stay mounted when closed, and an
- * edit not saved yet stays with them.
+ * edit not saved yet stays with them; a comment, a note and a free text stay also when the panel
+ * itself closes (`useMealDrafts`).
  */
 export function MealPanel({
   meal,
@@ -154,14 +156,15 @@ export function MealPanel({
   /** «Vedi» asked for the comments: a new number opens their row and goes there. */
   showComments?: number | undefined;
 }) {
-  const saved = { version: meal.version, servings: meal.servings ?? 2, text: meal.kind === "free" ? meal.title : "", note: meal.note ?? "" };
-  const [servings, setServings] = useState(saved.servings);
-  const [text, setText] = useState(saved.text);
-  const [note, setNote] = useState(saved.note);
+  const savedServings = meal.servings ?? 2;
+  const [servings, setServings] = useState(savedServings);
+  // Without a draft the fields are what the server says, and follow it.
+  const [drafts, updateDrafts] = useMealDrafts(meal.id);
+  const text = (meal.kind === "free" ? drafts.freeText : undefined) ?? (meal.kind === "free" ? meal.title : "");
+  const note = drafts.note ?? meal.note ?? "";
   const [open, setOpen] = useState<ReadonlySet<Row>>(new Set());
   const [action, setAction] = useState<EditAction | null>(null);
-  // Half done in a row and not saved: a comment, a guest, a day to move to.
-  const [commentDraft, setCommentDraft] = useState(false);
+  // Half done in a row and not saved: a guest, a day to move to.
   const [guestDraft, setGuestDraft] = useState(false);
   const [moveDraft, setMoveDraft] = useState(false);
   const [pickerSlot, setPickerSlot] = useState<HTMLElement | null>(null);
@@ -195,18 +198,25 @@ export function MealPanel({
   }, [showComments]);
 
   // The meal changed on the server (a move, a save, another tab, or someone at the table, which
-  // changes the people without the version): each field follows it, unless it holds an edit not
+  // changes the people without the version): the number follows it, unless it holds an edit not
   // saved yet, which stays.
-  const server = useRef(saved);
+  const serverServings = useRef(savedServings);
   useEffect(() => {
-    const before = server.current;
-    const next = saved;
-    if (next.version === before.version && next.servings === before.servings && next.text === before.text && next.note === before.note) return;
-    server.current = next;
-    setServings((v) => (v === before.servings ? next.servings : v));
-    setText((v) => (v === before.text ? next.text : v));
-    setNote((v) => (v === before.note ? next.note : v));
-  }, [meal]);
+    const before = serverServings.current;
+    serverServings.current = savedServings;
+    setServings((v) => (v === before ? savedServings : v));
+  }, [savedServings]);
+  // The same for the words: a draft that says what the meal said, or says now, is not one.
+  const serverWords = useRef({ freeText: meal.title, note: meal.note ?? "" });
+  useEffect(() => {
+    const before = serverWords.current;
+    const now = { freeText: meal.title, note: meal.note ?? "" };
+    serverWords.current = now;
+    updateDrafts((d) => {
+      const drop = (["freeText", "note"] as const).filter((k) => d[k] !== undefined && [before[k], now[k]].includes(d[k].trim()));
+      return drop.length ? { ...d, ...Object.fromEntries(drop.map((k) => [k, undefined])) } : d;
+    });
+  }, [meal.title, meal.note, updateDrafts]);
 
   // What an open form was about is gone when the meal becomes to be decided, or is decided.
   const kind = useRef(meal.kind);
@@ -216,12 +226,22 @@ export function MealPanel({
     setAction(null);
   }, [meal.kind]);
 
-  const patch = (body: Record<string, unknown>) => api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, ...body } });
+  const patch = (body: { servings?: number; followTable?: boolean; text?: string; note?: string | null }) => api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, ...body } });
   const save = useMutation({
     mutationFn: patch,
     onSuccess: () => onNotice({ tone: "success", text: "Salvato." }),
     onError: (err) => onNotice(noticeOf(err)),
-    onSettled: onChanged,
+    onSettled: async (now, _err, sent) => {
+      await onChanged();
+      // Only once the page has the meal again, or the field would show the words of before; and
+      // here, not in an effect, because the panel may be closed by now.
+      if (!now) return;
+      updateDrafts((d) => ({
+        ...d,
+        freeText: sent.text !== undefined && d.freeText?.trim() === sent.text ? undefined : d.freeText,
+        note: sent.note !== undefined && d.note?.trim() === (sent.note ?? "") ? undefined : d.note,
+      }));
+    },
   });
   const follow = useMutation({
     // Turned off with a number written and not saved, that number is the one by hand: it is saved,
@@ -240,6 +260,9 @@ export function MealPanel({
   const servingsDirty = hasPeople && servings !== meal.servings && !follow.isPending;
   const textDirty = meal.kind === "free" && text.trim() !== meal.title;
   const noteDirty = (note.trim() || null) !== meal.note;
+  // With the thread closed or full there is nowhere to send a new one.
+  const canComment = !!meal.comments?.open && meal.comments.count < CALENDAR_LIMITS.commentsPerMeal;
+  const commentDirty = (canComment && !!drafts.comment?.trim()) || Object.values(drafts.edits ?? {}).some(editUnsaved);
   const saving = (key: "servings" | "words") => save.isPending && ("servings" in save.variables ? "servings" : "words") === key;
   // «Salva» goes once saved: the row it was in takes the focus it had.
   useFocusWhenGone(servingsDirty, tableToggle);
@@ -379,13 +402,13 @@ export function MealPanel({
             level={inline ? 5 : 4}
             title={meal.comments.count > 0 ? `Commenti (${meal.comments.count})` : "Commenti"}
             pill={meal.comments.unread > 0 ? newLabel(meal.comments) : null}
-            unsaved={commentDraft}
+            unsaved={commentDirty}
             summary={lastCommentLabel(meal.comments)}
             open={open.has("comments")}
             onToggle={() => toggle("comments")}
             toggleRef={commentsToggle}
           >
-            <MealComments meal={meal} today={today} active={open.has("comments")} onChanged={() => void onChanged()} onDraft={setCommentDraft} />
+            <MealComments meal={meal} today={today} active={open.has("comments")} onChanged={() => void onChanged()} />
           </MealRow>
         ) : null}
         {writable ? (
@@ -408,8 +431,8 @@ export function MealPanel({
               }}
               noValidate
             >
-              {meal.kind === "free" ? <TextField label="Voce libera" value={text} maxLength={CALENDAR_LIMITS.freeText} onChange={setText} /> : null}
-              <TextField label="Nota" lines={2} value={note} maxLength={CALENDAR_LIMITS.note} placeholder="Es. scongela il pesce la sera prima" onChange={setNote} />
+              {meal.kind === "free" ? <TextField label="Voce libera" value={text} maxLength={CALENDAR_LIMITS.freeText} onChange={(v) => updateDrafts((d) => ({ ...d, freeText: v }))} /> : null}
+              <TextField label="Nota" lines={2} value={note} maxLength={CALENDAR_LIMITS.note} placeholder="Es. scongela il pesce la sera prima" onChange={(v) => updateDrafts((d) => ({ ...d, note: v }))} />
               {textDirty || noteDirty ? (
                 <Button type="submit" variant="secondary" disabled={textDirty && !text.trim()} aria-disabled={saving("words") || undefined}>
                   {saving("words") ? "Salvo…" : "Salva"}
@@ -575,6 +598,7 @@ export function AddPanel({
           <Button variant="secondary" aria-expanded={showSuggestions} aria-controls={suggestionsId} onClick={() => setShowSuggestions((v) => !v)}>
             <Icon as={Sparkles} size={18} />
             Proposte per questo posto
+            <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
           </Button>
         </div>
         {showSuggestions ? (

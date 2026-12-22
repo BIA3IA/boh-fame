@@ -5211,3 +5211,13 @@ cambiare**; dove contraddicono i punti sopra, valgono queste:
   la spesa» su desktop è sulla riga di Settimana | Giorno; sul telefono la frase sotto il titolo è una riga
   e il ritorno a questa settimana dice «Oggi», accanto alle frecce. Il nome lungo di una casa finisce con i
   puntini dentro il suo pulsante, anche in Dispensa e Liste.
+
+Terzo giro, lo stesso giorno, unendo `main` con le tendine comuni (#131); sempre su delega:
+
+- **Chiudere il pannello non perde le parole scritte.** Commento, modifica di un proprio commento, nota e
+  voce libera restano per pasto finché la pagina del calendario è aperta, comunque la si chiuda; riaprendo,
+  la riga dice «da salvare». Niente finestra di conferma: chiederebbe a ogni clic fuori una cosa che si può
+  semplicemente non perdere. Niente nel browser: uscendo dalla pagina o dall'account le bozze spariscono.
+- **Ospite, spostamento, porzioni e il modulo «Aggiungi» no**: si rifanno in un attimo.
+- **«Opzioni scartate» usa `Disclosure`.** Le righe di un pasto restano `MealRow`; il perché è in
+  `docs/design.md`.

@@ -17,6 +17,7 @@ import { houseKeys, housesQuery, useScope } from "../houses/data.ts";
 import { ScopePicker } from "../houses/ScopePicker.tsx";
 import { calendarKeys, calendarsQuery, dayLong, daysQuery, HOUSE_POLL_MS, newsLabel, PERSONAL_POLL_MS, useWideScreen, visibleSlots, weekLabel } from "./data.ts";
 import { DaySection, mealCardId } from "./DaySection.tsx";
+import { DraftsContext, DraftStore } from "./kept-drafts.ts";
 import { HiddenSlotsToggle } from "./HiddenSlots.tsx";
 import { AddPanel, MealPanel, Notice } from "./MealPanel.tsx";
 import { hasRoom, placesFor, tileId } from "./MealTile.tsx";
@@ -635,11 +636,21 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   );
 }
 
+/** Inside the gate, so that what one wrote goes with one's account. */
+function CalendarWithDrafts() {
+  const [drafts] = useState(() => new DraftStore());
+  return (
+    <DraftsContext value={drafts}>
+      <CalendarContent />
+    </DraftsContext>
+  );
+}
+
 /** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
 export function CalendarPage() {
   return (
     <AccountOnly title="Boh, calendario" gate={GATES.calendar}>
-      <CalendarContent />
+      <CalendarWithDrafts />
     </AccountOnly>
   );
 }

@@ -179,7 +179,11 @@ La stessa nel giorno e nel pannello della settimana (`MealPanel`); nel pannello 
   alla volta.
 - Nel pannello, in fondo, «Aggiungi un altro pasto» nello stesso posto, se ce n'è ancora (tre al massimo) e
   il giorno non è passato. Nel giorno c'è già «Aggiungi» sotto le schede.
-- Quello che si sta scrivendo resta se la riga si chiude e se il polling rilegge il pasto.
+- Quello che si sta scrivendo resta se la riga si chiude e se il polling rilegge il pasto. Commento, modifica
+  di un proprio commento, nota e voce libera restano, pasto per pasto, anche quando il pannello si chiude o
+  si cambia giorno, settimana o vista: riaprendo, la riga chiusa dice «da salvare». Vivono nella pagina
+  (`kept-drafts.ts`), non nel browser: uscendo dal calendario o ricaricando si perdono. Un ospite, uno
+  spostamento e un numero di porzioni non salvati si perdono invece con il pannello.
 - Un pasto in sola lettura non ha «Modifica» e rimanda al calendario di casa per i commenti.
 
 ### 4.5 L'impaginazione (22/12/2026)

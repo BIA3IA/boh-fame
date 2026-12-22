@@ -771,7 +771,7 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
   stessi segni del telefono, più compatti.
 - **Selezionando una voce** si apre un cassetto a destra (400 px, modale, con un velo leggero), con lo
   stesso contenuto del foglio del telefono e i commenti. Sta sopra la griglia, che non cambia; Esc,
-  «Chiudi» o un clic fuori lo chiudono. (Fino al 22/12/2026 non era modale e stringeva la griglia.)
+  «Chiudi» o un clic fuori lo chiudono, e un commento o una nota a metà restano per quando si riapre. (Fino al 22/12/2026 non era modale e stringeva la griglia.)
 - **Trascinare** una voce in un'altra cella la sposta; su una voce la scambia (con la conferma
   «Scambiare carbonara e gricia?»). «Sposta» resta nel pannello per tastiera e lettori di schermo.
 - **In alto a destra**, sulla riga di Settimana | Giorno, «Fai la spesa» (zucca) e «Riempi i giorni vuoti» (contorno).

@@ -1,13 +1,13 @@
 import type { Meal, MealComment, MealCommentList } from "@boh/contracts";
 import { CALENDAR_LIMITS, normalizeCommentBody } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
 import { Initial } from "./Initial.tsx";
-import { useDraft } from "./draft.ts";
+import { editUnsaved, useMealDrafts, withoutEdit } from "./kept-drafts.ts";
 import { calendarKeys, commentsQuery, commentTime, systemLine } from "./data.ts";
 import styles from "./calendar.module.css";
 
@@ -18,7 +18,7 @@ import styles from "./calendar.module.css";
  * own, «Togli» on the others' for who manages the house; the lines of the system in italics.
  * They are asked for and marked read, for me only, while the row is open (`active`); the new ones
  * keep a plum rule until it closes.
- * Text stays text: no links, no formatting.
+ * Text stays text: no links, no formatting. What is half written outlives the panel (`useMealDrafts`).
  */
 
 type Notice = { tone: "success" | "error"; text: string } | null;
@@ -31,7 +31,7 @@ function problem(err: unknown): string {
 /** The last ones on screen at first; the new ones always are (§6.1). */
 const SHOWN = 10;
 
-export function MealComments({ meal, today, active, onChanged, onDraft }: { meal: Meal; today: string; active: boolean; onChanged: () => void; onDraft: (dirty: boolean) => void }) {
+export function MealComments({ meal, today, active, onChanged }: { meal: Meal; today: string; active: boolean; onChanged: () => void }) {
   const qc = useQueryClient();
   const list = useQuery({ ...commentsQuery(meal.id), enabled: active });
   const [notice, setNotice] = useState<Notice>(null);
@@ -41,23 +41,19 @@ export function MealComments({ meal, today, active, onChanged, onDraft }: { meal
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   // One's own just deleted, kept in its place with «Annulla» for a few seconds: nothing below moves.
   const [undo, setUndo] = useState<{ comment: MealComment; index: number } | null>(null);
-  // What is half written: a new comment, or one's own being edited (by id).
-  const [drafts, setDrafts] = useState<ReadonlySet<string>>(new Set());
-  const reportDraft = useCallback((id: string, dirty: boolean) => {
-    setDrafts((prev) => {
-      const next = new Set(prev);
-      if (dirty) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  }, []);
-  useDraft(drafts.size > 0, onDraft);
+  const [drafts, updateDrafts] = useMealDrafts(meal.id);
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: calendarKeys.comments(meal.id) });
     onChanged();
   };
 
   const data = list.data;
+  // An edit of a comment deleted, taken away or too old meanwhile has nowhere to go.
+  useEffect(() => {
+    if (!data) return;
+    const editable = new Set(data.items.filter((c) => c.canEdit).map((c) => c.id));
+    updateDrafts((d) => Object.keys(d.edits ?? {}).filter((id) => !editable.has(id)).reduce(withoutEdit, d));
+  }, [data, updateDrafts]);
   const unreadIds = (data?.items ?? []).filter((c) => c.unread).map((c) => c.id);
   const lastId = data?.items.at(-1)?.id ?? null;
   const markRead = useMutation({
@@ -103,9 +99,11 @@ export function MealComments({ meal, today, active, onChanged, onDraft }: { meal
   if (undo && !items.some((c) => c.id === undo.comment.id)) shown.splice(Math.min(undo.index, shown.length), 0, { comment: undo.comment, deleted: true });
 
   const firstNew = shown.findIndex(({ comment }) => fresh.has(comment.id));
+  // One being edited when the panel closed is on screen too, however old.
+  const firstEdited = shown.findIndex(({ comment }) => editUnsaved(drafts.edits?.[comment.id]));
   // Only ever earlier: a comment arriving while one edits the first on screen doesn't push it out.
   const start = useRef(Number.POSITIVE_INFINITY);
-  if (data) start.current = Math.min(start.current, Math.max(0, Math.min(shown.length - SHOWN, firstNew < 0 ? shown.length : firstNew)));
+  if (data) start.current = Math.min(start.current, Math.max(0, Math.min(shown.length - SHOWN, ...[firstNew, firstEdited].filter((i) => i >= 0))));
   const from = all || !data ? 0 : start.current;
 
   return (
@@ -164,14 +162,13 @@ export function MealComments({ meal, today, active, onChanged, onDraft }: { meal
                   }}
                   onNotice={setNotice}
                   onChanged={refresh}
-                  onDraft={reportDraft}
                 />
               ),
             )}
           </ol>
         </>
       )}
-      {data ? <CommentForm mealId={meal.id} personal={!meal.houseId} list={data} onNotice={setNotice} onSent={refresh} onDraft={reportDraft} /> : null}
+      {data ? <CommentForm mealId={meal.id} personal={!meal.houseId} list={data} onNotice={setNotice} onSent={refresh} /> : null}
     </div>
   );
 }
@@ -184,7 +181,6 @@ function CommentRow({
   onDeleted,
   onNotice,
   onChanged,
-  onDraft,
 }: {
   comment: MealComment;
   today: string;
@@ -194,13 +190,14 @@ function CommentRow({
   onDeleted: (c: MealComment) => void;
   onNotice: (n: Notice) => void;
   onChanged: () => void;
-  onDraft: (id: string, dirty: boolean) => void;
 }) {
-  const [editing, setEditing] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const [draft, setDraft] = useState(c.body ?? "");
-  const report = useCallback((dirty: boolean) => onDraft(c.id, dirty), [c.id, onDraft]);
-  useDraft(editing && draft !== (c.body ?? ""), report);
+  const [drafts, updateDrafts] = useMealDrafts(c.mealId);
+  const edit = drafts.edits?.[c.id];
+  const editing = edit !== undefined;
+  const draft = edit?.text ?? "";
+  const setDraft = (text: string) => updateDrafts((d) => ({ ...d, edits: { ...d.edits, [c.id]: { from: d.edits?.[c.id]?.from ?? c.body ?? "", text } } }));
+  const stopEditing = () => updateDrafts((d) => withoutEdit(d, c.id));
   const fieldId = useId();
   const newFrom = firstNew ? <p className={styles.newFrom}>Nuovi da qui</p> : null;
   const time = <time dateTime={c.createdAt}>{commentTime(c.createdAt, today)}</time>;
@@ -208,7 +205,7 @@ function CommentRow({
   const save = useMutation({
     mutationFn: () => api<MealComment>(`/meal-comments/${encodeURIComponent(c.id)}`, { method: "PATCH", body: { expectedVersion: c.version, body: draft } }),
     onSuccess: () => {
-      setEditing(false);
+      stopEditing();
       onNotice(null);
     },
     onError: (err) => onNotice({ tone: "error", text: err instanceof ApiError && err.code === "VERSION_CONFLICT" ? "Il commento è appena cambiato: lo abbiamo ricaricato." : problem(err) }),
@@ -279,13 +276,7 @@ function CommentRow({
                 <Button type="submit" variant="secondary" disabled={!normalized || save.isPending}>
                   {save.isPending ? "Salvo…" : "Salva"}
                 </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setEditing(false);
-                    setDraft(c.body ?? "");
-                  }}
-                >
+                <Button variant="secondary" onClick={stopEditing}>
                   Lascia stare
                 </Button>
               </div>
@@ -308,7 +299,7 @@ function CommentRow({
           ) : !editing && (c.canEdit || c.canDelete || c.canRemove) ? (
             <div className={styles.commentActions}>
               {c.canEdit ? (
-                <button type="button" className={styles.linkButton} onClick={() => setEditing(true)}>
+                <button type="button" className={styles.linkButton} onClick={() => setDraft(c.body ?? "")}>
                   Modifica
                 </button>
               ) : null}
@@ -341,23 +332,22 @@ function Counter({ length }: { length: number }) {
   );
 }
 
-function CommentForm({ mealId, personal, list, onNotice, onSent, onDraft }: { mealId: string; personal: boolean; list: MealCommentList; onNotice: (n: Notice) => void; onSent: () => void; onDraft: (id: string, dirty: boolean) => void }) {
-  const [text, setText] = useState("");
-  const report = useCallback((dirty: boolean) => onDraft("new", dirty), [onDraft]);
-  useDraft(text.trim() !== "" && list.open && !list.full, report);
+function CommentForm({ mealId, personal, list, onNotice, onSent }: { mealId: string; personal: boolean; list: MealCommentList; onNotice: (n: Notice) => void; onSent: () => void }) {
+  const [drafts, updateDrafts] = useMealDrafts(mealId);
+  const text = drafts.comment ?? "";
   const fieldId = useId();
   const hintId = useId();
-  // One key per text: a retry after a network error is the same comment, a new text a new one.
-  const key = useRef<{ body: string; key: string } | null>(null);
   const body = normalizeCommentBody(text);
   const send = useMutation({
-    mutationFn: () => {
-      if (key.current?.body !== body) key.current = { body, key: newIdempotencyKey() };
-      return api<MealComment>(`/meals/${encodeURIComponent(mealId)}/comments`, { method: "POST", body: { body }, idempotencyKey: key.current.key });
+    // One key per text: a retry after a network error is the same comment, a new text a new one.
+    mutationFn: ({ body }: { body: string; written: string }) => {
+      const commentKey = drafts.commentKey?.body === body ? drafts.commentKey : { body, key: newIdempotencyKey() };
+      updateDrafts((d) => ({ ...d, commentKey }));
+      return api<MealComment>(`/meals/${encodeURIComponent(mealId)}/comments`, { method: "POST", body: { body }, idempotencyKey: commentKey.key });
     },
-    onSuccess: () => {
-      key.current = null;
-      setText("");
+    onSuccess: (_sent, { written }) => {
+      // What was written while it was going stays.
+      updateDrafts((d) => ({ ...d, commentKey: undefined, comment: d.comment === written ? undefined : d.comment }));
       onNotice(null);
     },
     onError: (err) => onNotice({ tone: "error", text: problem(err) }),
@@ -371,7 +361,7 @@ function CommentForm({ mealId, personal, list, onNotice, onSent, onDraft }: { me
       className={styles.commentForm}
       onSubmit={(e) => {
         e.preventDefault();
-        if (body && body.length <= CALENDAR_LIMITS.commentLength) send.mutate();
+        if (body && body.length <= CALENDAR_LIMITS.commentLength) send.mutate({ body, written: text });
       }}
       noValidate
     >
@@ -387,7 +377,7 @@ function CommentForm({ mealId, personal, list, onNotice, onSent, onDraft }: { me
           maxLength={CALENDAR_LIMITS.commentLength}
           aria-describedby={personal ? undefined : hintId}
           placeholder={personal ? "Es. la prossima volta meno sale" : "Es. compro io il pesce"}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => updateDrafts((d) => ({ ...d, comment: e.target.value }))}
         />
         <Counter length={text.length} />
         {/* Dietary needs belong in the private table fields, never in the conversation. */}

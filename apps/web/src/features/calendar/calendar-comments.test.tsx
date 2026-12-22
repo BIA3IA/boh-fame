@@ -1,7 +1,7 @@
 import type { CalendarDays, CalendarSummary, Meal, MealComment, MealCommentList } from "@boh/contracts";
 import { addDays, daysFrom, mondayOf, zonedDate } from "@boh/domain";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { apiError, json, renderRoutes, stubApi } from "../../test-utils.tsx";
@@ -504,6 +504,125 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     expect(toggle).toHaveAccessibleName("Commenti (1), da salvare");
     await user.click(within(content).getByRole("button", { name: "Lascia stare" }));
     expect(toggle).toHaveAccessibleName("Commenti (1), 1 commento");
+  });
+
+  // Each way out of the panel, on a phone; the text is there again without a question in between.
+  const outside = (user: UserEvent) => user.click(screen.getByRole("dialog").previousElementSibling!);
+  const escape = (user: UserEvent) => user.keyboard("{Escape}");
+  const close = (user: UserEvent) => user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Chiudi" }));
+  const quiet = { unread: { total: 0, written: 0, first: null } };
+  const openMeal = async (user: UserEvent, name = /^Amatriciana/) => {
+    await user.click(await screen.findByRole("button", { name }, LAZY));
+    return screen.findByRole("dialog");
+  };
+  const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  it.each([
+    ["a press outside", outside],
+    ["Escape", escape],
+    ["«Chiudi»", close],
+  ])("%s keeps the comment and the note not sent, and doesn't ask", async (_name, leave) => {
+    const user = userEvent.setup();
+    const fetchMock = render({ ...quiet, meals: [meal({ comments: { count: 0, unread: 0, unreadWritten: 0, open: true } })], list: () => ({ items: [], count: 0, open: true, full: false }) });
+    const panel = await openMeal(user);
+    await user.type(await within((await openRow(user, panel, "Commenti")).content).findByLabelText("Scrivi un commento"), "Arrivo alle");
+    await user.type(within((await openRow(user, panel, "Modifica")).content).getByLabelText("Nota"), "scongela");
+    await leave(user);
+    await closed();
+    const again = await openMeal(user);
+    // Closed rows, and both say that something waits.
+    expect(within(again).getByRole("button", { name: "Commenti, da salvare" })).toHaveAttribute("aria-expanded", "false");
+    expect(within(again).getByRole("button", { name: "Modifica, da salvare" })).toHaveAttribute("aria-expanded", "false");
+    expect(await within((await openRow(user, again, "Commenti")).content).findByLabelText("Scrivi un commento")).toHaveValue("Arrivo alle");
+    expect(within((await openRow(user, again, "Modifica")).content).getByLabelText("Nota")).toHaveValue("scongela");
+    expect(callsTo(fetchMock, "POST", `/meals/${MEAL}/comments`)).toHaveLength(0);
+    expect(callsTo(fetchMock, "PATCH", `/meals/${MEAL}`)).toHaveLength(0);
+  });
+
+  it("the drafts are of their meal, and follow it from the week to its day", async () => {
+    const user = userEvent.setup();
+    const other = meal({ id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", slot: "lunch", title: "Gricia", comments: { count: 0, unread: 0, unreadWritten: 0, open: true } });
+    const mock = render({ ...quiet, meals: [meal(), other], list: () => ({ items: [], count: 0, open: true, full: false }) });
+    await user.type(within((await openRow(user, await openMeal(user), "Modifica")).content).getByLabelText("Nota"), "scongela");
+    await escape(user);
+    await closed();
+    const gricia = await openMeal(user, /^Gricia/);
+    expect(within((await openRow(user, gricia, "Modifica")).content).getByLabelText("Nota")).toHaveValue("");
+    await escape(user);
+    await closed();
+    await act(() => mock.router.navigate(`/calendario?casa=${HOUSE}&vista=giorno&data=${today}`));
+    const card = await screen.findByRole("article", { name: "Amatriciana" }, LAZY);
+    expect(within((await openRow(user, card, "Modifica")).content).getByLabelText("Nota")).toHaveValue("scongela");
+  });
+
+  it("a comment being edited is found again, however old", async () => {
+    const user = userEvent.setup();
+    const ids = Array.from({ length: 13 }, (_, i) => `c${String(i).padStart(7, "0")}-c1c1-4c1c-8c1c-c1c1c1c1c1c1`);
+    const mine = { author: { name: "Bianca", me: true, inHouse: true }, canEdit: true, canDelete: true, canRemove: false };
+    const many = ids.map((id, i) => comment(id, { body: `Commento ${i + 1}`, unread: false, ...(i === 0 ? mine : {}) }));
+    render({ ...quiet, meals: [meal({ comments: { count: 13, unread: 0, unreadWritten: 0, open: true } })], list: () => ({ items: many, count: 13, open: true, full: false }) });
+    const { content } = await openRow(user, await openMeal(user), "Commenti");
+    await user.click(await within(content).findByRole("button", { name: "Mostra tutti i commenti (13)" }));
+    await user.click(within(content).getByRole("button", { name: "Modifica" }));
+    await user.type(within(content).getByLabelText("Modifica il commento"), " bis");
+    await escape(user);
+    await closed();
+    const again = await openRow(user, await openMeal(user), "Commenti");
+    expect(await within(again.content).findByLabelText("Modifica il commento")).toHaveValue("Commento 1 bis");
+    await user.click(within(again.content).getByRole("button", { name: "Lascia stare" }));
+    expect(again.toggle).toHaveAccessibleName("Commenti (13), 13 commenti");
+  });
+
+  it("sent again from a panel opened again it is the same comment, and once sent the field is empty", async () => {
+    const user = userEvent.setup();
+    let tries = 0;
+    const fetchMock = render({
+      ...quiet,
+      meals: [meal({ comments: { count: 0, unread: 0, unreadWritten: 0, open: true } })],
+      list: () => ({ items: [], count: 0, open: true, full: false }),
+      handlers: { [`POST /meals/${MEAL}/comments`]: () => (++tries === 1 ? apiError(500, "INTERNAL", "Qualcosa è andato storto.") : json(comment(C1, { body: "Ciao" }), 201)) },
+    });
+    const first = await openRow(user, await openMeal(user), "Commenti");
+    await user.type(await within(first.content).findByLabelText("Scrivi un commento"), "Ciao");
+    await user.click(within(first.content).getByRole("button", { name: "Invia" }));
+    await within(first.content).findByRole("alert");
+    await escape(user);
+    await closed();
+    const second = await openRow(user, await openMeal(user), "Commenti");
+    const field = await within(second.content).findByLabelText("Scrivi un commento");
+    expect(field).toHaveValue("Ciao");
+    await user.click(within(second.content).getByRole("button", { name: "Invia" }));
+    await waitFor(() => expect(field).toHaveValue(""));
+    const keys = callsTo(fetchMock, "POST", `/meals/${MEAL}/comments`).map(([, init]) => new Headers(init?.headers).get("idempotency-key"));
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keys[1]).toBe(keys[0]);
+    await escape(user);
+    await closed();
+    expect(within(await openMeal(user)).queryByRole("button", { name: /da salvare/ })).toBeNull();
+  });
+
+  it("a panel closed while the note is being saved leaves no draft behind", async () => {
+    const user = userEvent.setup();
+    const meals = [meal({ version: 3 })];
+    let answer!: (r: Response) => void;
+    render({
+      ...quiet,
+      meals,
+      list: () => ({ items: [], count: 0, open: true, full: false }),
+      handlers: { [`PATCH /meals/${MEAL}`]: () => new Promise<Response>((resolve) => (answer = resolve)) },
+    });
+    const { content } = await openRow(user, await openMeal(user), "Modifica");
+    await user.type(within(content).getByLabelText("Nota"), "scongela ");
+    await user.click(within(content).getByRole("button", { name: "Salva" }));
+    await escape(user);
+    await closed();
+    meals[0] = meal({ version: 4, note: "scongela" });
+    await act(async () => answer(json(meals[0])));
+    await screen.findByRole("button", { name: /^Amatriciana.*ha una nota/ });
+    const again = await openMeal(user);
+    expect(within(again).queryByRole("button", { name: /da salvare/ })).toBeNull();
+    expect(within((await openRow(user, again, "Modifica")).content).getByLabelText("Nota")).toHaveValue("scongela");
   });
 });
 
