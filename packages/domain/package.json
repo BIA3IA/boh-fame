@@ -8,7 +8,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "sim:frigo": "node scripts/sim-frigo.ts"
   },
   "dependencies": {
     "decimal.js": "10.6.0",
