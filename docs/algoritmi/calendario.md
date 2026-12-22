@@ -246,7 +246,8 @@ ricetta con il tempo sconosciuto resta fuori, come oggi.
    già messi contano**: se lunedì c'è la carbonara, il motore non la ripropone e tiene conto della
    sua categoria. Con più di una settimana le regole e la quota valgono per ogni settimana di
    calendario (lunedì–domenica), ognuna con il suo seme (consigli A.4).
-   A pranzo e a cena non propone una ricetta che è solo un dolce o solo una colazione.
+   A pranzo e a cena non propone una ricetta che da sola non fa un pasto: solo dolce, colazione,
+   antipasto, aperitivo o contorno. Una regola che chiede quella categoria la riammette (passo 10).
    **Nel personale** i posti in cui sei a tavola in un pasto di casa si saltano di default (non ti
    proponiamo una cena tua il giovedì della cena di casa), e quei pasti contano per la varietà e per
    «appena cucinata».
@@ -267,6 +268,10 @@ ricorda le proposte che non hai preso (consigli, decisione 12).
 **Se un posto resta senza ricette** (filtri troppo stretti, una regola del pasto), l'anteprima
 lascia il posto vuoto e lo dice: «Nessuna ricetta per venerdì colazione con queste regole».
 Propone di allargare la regola o il tempo, mai allergie o «non rifarei» (consigli §4, decisione 11).
+
+**Regole dei pasti.** Nella pagina del calendario una riga chiusa, «Regole dei pasti», dice per un
+pasto, ogni giorno o in un giorno della settimana, che cosa proporre: «Venerdì a cena: pesce». La regola di un giorno prende il posto di quella di ogni giorno. Valgono per le proposte e
+per «Riempi»; a mano si mette quello che si vuole, e i pasti già messi non cambiano.
 
 **Esempio.** Lunedì 21, in Casa Milano, Bianca preme «Riempi i giorni vuoti» per martedì–domenica,
 pranzo e cena. Ci sono già amatriciana, frittata e le due voci libere: restano 8 posti.
@@ -891,7 +896,8 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0024`).
    `meals.leftovers_of_meal_id` e `cooked_servings`. «Cucina anche per un altro pasto», le persone
    sommate nella spesa e in «Ho cucinato», «Mangiati», gli avanzi orfani. Test: carbonara 2 + 2 conta
    4 nella spesa e nel consumo; spostare o eliminare l'origine.
-10. **Regole del pasto** (consigli, decisione 11). Migrazione `calendar_rules`: «a colazione solo
+10. **Regole del pasto** (consigli, decisione 11). **Fatto** (migrazione `calendar-rules`,
+    `decisions.md`, «Calendario, passo 10»). Tabella `calendar_rules`: «a colazione solo
     colazioni e dolci», «il venerdì a cena pesce», come filtri rigidi nelle proposte e in «Riempi».
 
 Dopo: il ponte dalla stanza alla casa (`condivisione.md` §3.2, decisione 13): da un posto vuoto del
@@ -1166,7 +1172,7 @@ DO UPDATE SET seen_at = greatest(seen_at, :now)`.
 | `shopping_lists.calendar_id` (indice), `plan_days` (`date[]`, al massimo 28), `excluded_meal_ids` (`uuid[]`), `free_entries` (jsonb, spesa A.11) | 6 | `calendars` | SET NULL |
 | `list_recipe_selections.meal_id` (indice), `meal_version`, `meal_servings`, `by_hand` (vero se aggiunta a mano; vuoto senza pasto: legame perso) | 6 | `meals` | SET NULL |
 | `house_recipe_shares` (tabella di `condivisione.md` §3.4) | 2 | `houses`, `recipes`, `house_members` | CASCADE |
-| `calendar_rules` | 10 | `calendars` | CASCADE |
+| `calendar_rules` (tabella: `slot`, `weekday` da 0, lunedì, a 6, o vuoto per ogni giorno, `foods`; una per calendario, pasto e giorno) | 10 | `calendars` | CASCADE |
 
 ### A.2 Accesso
 
@@ -1197,6 +1203,8 @@ Tutte sotto `/api/v1`. Le creazioni chiedono `Idempotency-Key`; le modifiche `ex
 |---|---|
 | `GET /calendars` | I calendari che vedo: il personale e quelli delle mie case, con impostazioni |
 | `PATCH /calendars/:id` | Impostazioni e dispensa (`expectedVersion`) |
+| `PUT /calendars/:id/rules` | Scrive la regola di un pasto e di un giorno: `{ slot, weekday, foods }`; se c'è già la sostituisce. Risponde con tutte le regole |
+| `DELETE /calendars/:id/rules/:ruleId` | Toglie una regola e risponde con le altre; già tolta: 404 |
 | `GET /calendars/:id/days?from&to` | Giorni con voci, tavola, segni, contatori dei commenti, avvisi; nella vista personale anche i pasti di casa (`readOnly: true`). ETag; ≤ 42 giorni |
 | `POST /calendars/:id/meals` | Nuova voce |
 | `PATCH /meals/:id` | Giorno, posto, posizione, ricetta, persone, «segui la tavola», testo, nota; per gli avanzi anche il pasto d'origine, o `kind: "free"` per farne una voce libera |

@@ -6160,3 +6160,48 @@ suoi test API sullo schema nuovo: 1632 su 1633; l'altro confronta l'elenco esatt
 - non somma gli avanzi: una lista fatta prima dice «da 4 a 2 persone», e aggiornandola si compra per 2;
 - una copia degli avanzi fatta lì nasce senza pasto d'origine, e dopo si può ricollegare;
 - un pasto cucinato con la versione nuova, poi riaperto e ricucinato con la vecchia, tiene il numero di persone di prima.
+
+## Calendario, passo 10: «Regole dei pasti» (22/12/2026, issue #29)
+
+Il passo 10 di `docs/algoritmi/calendario.md` §14 e la decisione 11 di `consigli.md`, migrazione 0039 `calendar-rules`. Le
+scelte qui sotto sono **decise su delega della proprietaria, 22/12/2026, si può cambiare**.
+
+**Che cos'è una regola.**
+
+- Un pasto (colazione, pranzo, merenda, cena), ogni giorno o un giorno della settimana, e che cosa si può proporre:
+  «Venerdì a cena: pesce». Più cose nella stessa regola vogliono dire «una di queste».
+- **La regola di un giorno prende il posto di quella di ogni giorno**, non si somma. Con «ogni giorno a cena: primi» e «venerdì a
+  cena: pesce», il venerdì va bene anche un secondo di pesce.
+- **Una sola regola per pasto e giorno**: riscriverla la cambia. Due persone insieme: vale l'ultima. La versione del
+  calendario non cambia, quindi chi ha le impostazioni aperte non si prende un conflitto.
+- **Si sceglie tra le otto categorie delle ricette, più «pesce».** Occasioni, attributi e famiglie di alimenti (consigli §4)
+  aspettano che servano. Il dolce non ha regole: lì vanno già solo i dolci.
+- In casa le scrive chiunque ne faccia parte, come il resto del calendario.
+
+**«Pesce»** non è una categoria, e non è un campo nuovo: si legge dagli ingredienti.
+
+- Vale con pesce, crostacei o molluschi freschi o surgelati e nessuna carne; anche con tonno o sgombro in scatola.
+- **Quello che non si sa non conta come pesce**: allergeni mai controllati non provano niente. Con il solo pesce in scatola basta
+  una riga non riconosciuta per dire no, perché può essere la carne (vitello tonnato). Con il pesce fresco no: una
+  riga non riconosciuta si ignora.
+- Acciughe, colatura, salsa Worcester, fumetto e nero di seppia condiscono e non bastano. Ingredienti facoltativi o in
+  alternativa non contano.
+- Una ricetta senza categorie non soddisfa una regola di categoria.
+
+**Dove valgono.** «Proposte per questo posto» e «Riempi i giorni vuoti», come filtro rigido. Non toccano i pasti già messi né quello che si
+aggiunge a mano. La ruota del pasto gira solo le opzioni messe dalle persone, quindi non le guarda; `/ruota` non è di un
+calendario. Il salvataggio di «Riempi» non le ricontrolla: chi conferma ha visto la ricetta.
+
+**Un pasto intero.** Senza regole, a pranzo e a cena «Riempi» non mette più una ricetta che è solo antipasto, aperitivo o
+contorno (Hummus, Patate al forno), oltre a dolci e colazioni. Una regola che chiede quella categoria la riammette. «Pesce» no: un
+antipasto di pesce resta un antipasto. Con poche ricette restano vuoti più posti di prima.
+
+**Un posto vuoto.**
+
+- «Nessuna ricetta per venerdì cena con queste regole», con «Cambia la regola» lì sotto, solo se senza la regola una ricetta ci
+  sarebbe. Altrimenti la frase finisce prima, perché la regola non c'entra. Mai allergie o «non rifarei».
+- Cambiata in «Riempi», si richiedono tutti i posti vuoti per la regola in quello stesso pasto; le altre proposte restano. Ogni richiesta conta nel
+  limite di 30 anteprime ogni 10 minuti.
+
+**Migrazione e ritorno indietro.** Solo una tabella nuova. La versione vecchia non la conosce: propone senza guardare le regole, che
+restano per quando si torna avanti. Provato: i test API del codice di main (66b05cb6) sullo schema nuovo passano tutti, 1663.
