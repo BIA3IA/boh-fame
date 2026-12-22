@@ -14,7 +14,8 @@ export type Outcome =
   | "notImportable"
   | "titleOnly"
   | "failed"
-  | "cancelled";
+  | "cancelled"
+  | "discarded";
 
 /** One outcome per report row (docs/algoritmi/import.md §4.2). */
 export function outcomeOf(item: Pick<ImportItem, "status" | "errorCode" | "sourceName">): Outcome {
@@ -29,6 +30,9 @@ export function outcomeOf(item: Pick<ImportItem, "status" | "errorCode" | "sourc
       // page, or a TikTok link that is not a video, is a failure of that page.
       if (item.errorCode === "SOURCE_DISABLED" || (item.errorCode === "UNSUPPORTED_SOURCE" && !item.sourceName)) return "notImportable";
       return "failed";
+    case "cancelled":
+      // «Non la voglio» after reading it (import.md §4.3), not «Ferma quelle in coda».
+      return item.errorCode === "DISCARDED" ? "discarded" : "cancelled";
     default:
       return item.status;
   }
@@ -47,6 +51,7 @@ const COUNT_WORDS: Array<[Outcome | "pending", string, string]> = [
   ["titleOnly", "solo titolo", "solo titolo"],
   ["failed", "non riuscita", "non riuscite"],
   ["cancelled", "fermata", "fermate"],
+  ["discarded", "scartata", "scartate"],
 ];
 
 /** «12 link: 8 pronte, 2 già nel catalogo, 1 non importabile, 1 non riuscita». */

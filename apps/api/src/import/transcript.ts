@@ -4,6 +4,7 @@ import { cleanTranscript, transcriptPreview } from "@boh/domain";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Config } from "../config.ts";
+import type { Deps } from "../http/env.ts";
 import { notFound } from "../http/errors.ts";
 import type { JobHandler, JobOutcome, JobRow } from "../jobs/worker.ts";
 import type { Logger } from "../log.ts";
@@ -67,6 +68,7 @@ export const TRANSCRIPT_MESSAGES = {
   timeout: "Ascoltare il video ha richiesto troppo tempo. La bozza resta con la didascalia.",
   failed: "Non siamo riusciti ad ascoltare il video. La bozza resta con la didascalia.",
   silent: "Nel video non abbiamo sentito parole: forse c'è solo musica. La bozza resta con la didascalia.",
+  discarded: "L'audio di questo video l'abbiamo cancellato quando hai scartato la bozza. Se ti serve, carica di nuovo il video.",
   nothingToDecide: "Non c'è una trascrizione da confermare.",
   checkFirst: "Prima di salvare controlla dosi e tempi sentiti nel video, poi spunta «Ho controllato».",
 } as const;
@@ -78,10 +80,11 @@ export const TRANSCRIPT_MESSAGES = {
 /** The owner's draft with its source and batch; foreign or missing ids answer 404. */
 export async function requireDraft(db: Database, id: string, principalId: string) {
   const [row] = await db
-    .select({ draft: s.recipeDrafts, source: s.recipeSources, batchId: s.importItems.batchId })
+    .select({ draft: s.recipeDrafts, source: s.recipeSources, batchId: s.importItems.batchId, batchCreatedAt: s.importBatches.createdAt })
     .from(s.recipeDrafts)
     .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipeDrafts.sourceId))
     .leftJoin(s.importItems, eq(s.importItems.id, s.recipeDrafts.importItemId))
+    .leftJoin(s.importBatches, eq(s.importBatches.id, s.importItems.batchId))
     .where(and(eq(s.recipeDrafts.id, id), eq(s.recipeDrafts.ownerPrincipalId, principalId)));
   if (!row) throw notFound();
   return row;
@@ -279,6 +282,11 @@ export function transcribeJobHandler(deps: TranscribeJobDeps): JobHandler {
       await deps.client.remove(audioId);
     },
   };
+}
+
+/** The transcriber, when hearing videos is switched on. */
+export function transcriberFor(deps: Pick<Deps, "config" | "transcriber">): TranscriberClient | null {
+  return deps.config.TRANSCRIBE_ENABLED ? (deps.transcriber ?? null) : null;
 }
 
 /** Best effort, before an account goes: the audio it still has waiting at the transcriber. */
