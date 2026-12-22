@@ -109,9 +109,10 @@ export const PRICE_ATTRIBUTIONS: Record<string, PriceAttribution> = {
     licence: "ODbL",
     url: "https://prices.openfoodfacts.org",
   },
+  // The site doesn't say which store these prices are from, and nobody compared them with one.
   esselunga: {
     providerKey: "esselunga",
-    label: "Esselunga Spesa Online",
+    label: "Esselunga online, prezzi indicativi",
     licence: null,
     url: "https://spesaonline.esselunga.it",
   },

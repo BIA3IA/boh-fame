@@ -212,9 +212,10 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
     adapter: "esselunga",
     // Owner's decision of 18/12/2026 (docs/decisions.md, docs/sources.md#esselunga): the shop's
     // internal anonymous API may be used for this private app, accepting the terms-of-use risk.
-    // NOT enabled: the spec §11.8 gate is not passed. The anonymous visit gives the prices of an
-    // unnamed default store that the site itself hides; choosing a store needs the reCAPTCHA
-    // address check, which is never automated; no 20-product comparison with the site exists.
+    // On 23/12/2026 the owner waived the hand comparison of spec §11.8 for this source: nobody has
+    // checked these prices against a store. They belong to an unnamed default store that the site
+    // itself hides; choosing one needs the reCAPTCHA address check, which is never automated.
+    // Still off: turning it on is a separate change (docs/sources.md#esselunga).
     status: "evaluating",
     isDemo: false,
     capabilities: ["contexts", "observations", "promotions"],
@@ -232,7 +233,7 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
         areas: [{ key: "spesaonline", label: "Esselunga Spesa Online", kind: "online" }],
       },
     },
-    notes: "Prezzi letti dal sito Esselunga Spesa Online (area predefinita del negozio online, non un punto vendita). Collegata ma non attiva: manca il confronto a mano con il sito.",
+    notes: "Prezzi indicativi, letti dal sito della spesa online. Il sito non dice di quale negozio sono: nel tuo possono essere diversi, e nessuno li ha confrontati con un negozio. Collegata ma non ancora attiva.",
   },
   {
     key: "ingest",

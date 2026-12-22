@@ -1,50 +1,226 @@
 {
   "provider": "esselunga",
-  "about": "Prodotti di Esselunga Spesa Online visti il 18/12/2026 durante la valutazione (docs/sources.md#esselunga), associati a mano a un ingrediente del catalogo. Tutti 'candidate': nessuno viene usato finché la proprietaria non li rivede e il gate della spec §11.8 non è superato. 'externalCode' è il codice prodotto di Esselunga (quello con cui l'adapter legge il prezzo), 'gtin' il barcode che il sito dà nella scheda prodotto. Quantità utilizzabile rivista a mano: mai quella testuale del sito.",
+  "about": "Prodotti di Esselunga Spesa Online controllati uno per uno il 23/12/2026 sulla scheda del sito o, per i due risi, nella ricerca (docs/sources.md#esselunga): alimento giusto, confezione a peso fisso, quantità uguale a quella del sito, prezzo al chilo coerente. Il controllo l'ha fatto l'agente; la proprietaria ha rinunciato al confronto a mano della spec §11.8, quindi nessuno ha confrontato i prezzi con un negozio (docs/decisions.md). 'approved' conta solo quando la fonte è accesa, e oggi è spenta. 'externalCode' è il codice prodotto di Esselunga (quello con cui l'adapter legge il prezzo), 'gtin' il barcode che il sito dà nella scheda prodotto. A ogni lettura la confezione del sito deve essere ancora quella di 'usable': se cambia, il prezzo si salta.",
   "mappings": [
     {
       "gtin": "8001420010732",
       "externalCode": "107157",
       "ingredient": "riso-carnaroli",
-      "status": "candidate",
+      "status": "approved",
       "name": "Riso Gallo Carnaroli",
       "brand": "Riso Gallo",
       "packageLabel": "1 kg",
       "usable": { "value": "1000", "unit": "g" },
-      "note": "Sul sito 1 kg (unitText kg, unitValue 1). Il 18/12/2026 aveva uno sconto senza carta fino al 07/01/2027: utile per il campione delle offerte."
+      "note": "Sul sito 1 kg."
     },
     {
       "gtin": "8002330008536",
       "externalCode": "107013",
       "ingredient": "riso-arborio",
-      "status": "candidate",
+      "status": "approved",
       "name": "Riso Arborio",
       "brand": "Esselunga",
       "packageLabel": "1 kg",
       "usable": { "value": "1000", "unit": "g" },
-      "note": "Sul sito 1000 g (unitText kg, unitValue 1); associazione diretta."
+      "note": "Sul sito 1 kg."
     },
     {
       "gtin": "8002330116255",
       "externalCode": "331034",
       "ingredient": "uovo",
-      "status": "candidate",
+      "status": "approved",
       "name": "Uova fresche medie, 4 pezzi",
       "brand": "Esselunga",
       "packageLabel": "4 uova",
       "usable": { "value": "4", "unit": "piece" },
-      "note": "Sul sito 4 pezzi (unitText pz, unitValue 4): prodotto a pezzi per il campione."
+      "note": "Sul sito 4 pezzi."
     },
     {
       "gtin": "8002330125912",
       "externalCode": "301242",
       "ingredient": "latte-intero",
-      "status": "candidate",
+      "status": "approved",
       "name": "Latte fresco intero",
       "brand": "Esselunga",
       "packageLabel": "1 l",
       "usable": { "value": "1000", "unit": "ml" },
-      "note": "Sul sito 1 l (unitText l, unitValue 1); associazione diretta."
+      "note": "Sul sito 1 l."
+    },
+    {
+      "gtin": "8002330003524",
+      "externalCode": "101057",
+      "ingredient": "farina-00",
+      "status": "approved",
+      "name": "Farina di grano tenero 00",
+      "brand": "Esselunga",
+      "packageLabel": "1 kg",
+      "usable": { "value": "1000", "unit": "g" },
+      "note": "Sul sito 1 kg."
+    },
+    {
+      "gtin": "8076800195057",
+      "externalCode": "114081",
+      "ingredient": "spaghetti",
+      "status": "approved",
+      "name": "Spaghetti n.5",
+      "brand": "Barilla",
+      "packageLabel": "500 g",
+      "usable": { "value": "500", "unit": "g" },
+      "note": "Sul sito 500 g."
+    },
+    {
+      "gtin": "8076802085738",
+      "externalCode": "114795",
+      "ingredient": "pasta-corta",
+      "status": "approved",
+      "name": "Penne Rigate n.73",
+      "brand": "Barilla",
+      "packageLabel": "500 g",
+      "usable": { "value": "500", "unit": "g" },
+      "note": "Sul sito 500 g."
+    },
+    {
+      "gtin": "8002330011383",
+      "externalCode": "351250",
+      "ingredient": "olio-evo",
+      "status": "approved",
+      "name": "Olio extra vergine di oliva classico",
+      "brand": "Esselunga",
+      "packageLabel": "1 l",
+      "usable": { "value": "1000", "unit": "ml" },
+      "note": "Sul sito 1 l."
+    },
+    {
+      "gtin": "8000320010095",
+      "externalCode": "411052",
+      "ingredient": "passata-pomodoro",
+      "status": "approved",
+      "name": "Passata Verace",
+      "brand": "Cirio",
+      "packageLabel": "700 g",
+      "usable": { "value": "700", "unit": "g" },
+      "note": "Sul sito 700 g."
+    },
+    {
+      "gtin": "8000320993800",
+      "externalCode": "411047",
+      "ingredient": "pomodori-pelati",
+      "status": "approved",
+      "name": "Pelati, 3 lattine",
+      "brand": "Cirio",
+      "packageLabel": "3 x 400 g",
+      "usable": { "value": "1200", "unit": "g" },
+      "note": "Sul sito 1200 g: peso netto con il succo, che si usa in cucina (sgocciolati 750 g)."
+    },
+    {
+      "gtin": "8002330025168",
+      "externalCode": "313076",
+      "ingredient": "burro",
+      "status": "approved",
+      "name": "Burro",
+      "brand": "Esselunga",
+      "packageLabel": "250 g",
+      "usable": { "value": "250", "unit": "g" },
+      "note": "Sul sito 250 g."
+    },
+    {
+      "gtin": "8002330033460",
+      "externalCode": "311218",
+      "ingredient": "yogurt-bianco",
+      "status": "approved",
+      "name": "Yogurt intero bianco",
+      "brand": "Esselunga",
+      "packageLabel": "500 g",
+      "usable": { "value": "500", "unit": "g" },
+      "note": "Sul sito 500 g."
+    },
+    {
+      "gtin": "8000121900403",
+      "externalCode": "201001",
+      "ingredient": "zucchero",
+      "status": "approved",
+      "name": "Zucchero Bianco",
+      "brand": "Eridania",
+      "packageLabel": "1 kg",
+      "usable": { "value": "1000", "unit": "g" },
+      "note": "Sul sito 1 kg."
+    },
+    {
+      "gtin": "8002330015459",
+      "externalCode": "721586",
+      "ingredient": "parmigiano",
+      "status": "approved",
+      "name": "Parmigiano Reggiano DOP 22 mesi",
+      "brand": "Esselunga",
+      "packageLabel": "250 g",
+      "usable": { "value": "250", "unit": "g" },
+      "note": "Sul sito 250 g, peso fisso."
+    },
+    {
+      "gtin": "8002330105983",
+      "externalCode": "412104",
+      "ingredient": "ceci-cotti",
+      "status": "approved",
+      "name": "Ceci, 3 lattine",
+      "brand": "Esselunga",
+      "packageLabel": "3 x 380 g",
+      "usable": { "value": "690", "unit": "g" },
+      "note": "Sul sito 690 g: peso sgocciolato delle tre lattine."
+    },
+    {
+      "gtin": "8002330106003",
+      "externalCode": "412102",
+      "ingredient": "cannellini-cotti",
+      "status": "approved",
+      "name": "Fagioli cannellini, 3 lattine",
+      "brand": "Esselunga",
+      "packageLabel": "3 x 380 g",
+      "usable": { "value": "690", "unit": "g" },
+      "note": "Sul sito 690 g: peso sgocciolato delle tre lattine."
+    },
+    {
+      "gtin": "8002330091897",
+      "externalCode": "109214",
+      "ingredient": "lenticchie-secche",
+      "status": "approved",
+      "name": "Lenticchie verdi mignon",
+      "brand": "Esselunga",
+      "packageLabel": "500 g",
+      "usable": { "value": "500", "unit": "g" },
+      "note": "Sul sito 500 g, secche."
+    },
+    {
+      "gtin": "8002670011814",
+      "externalCode": "721679",
+      "ingredient": "mozzarella",
+      "status": "approved",
+      "name": "Mozzarella Fior di Latte",
+      "brand": "Granarolo",
+      "packageLabel": "125 g",
+      "usable": { "value": "125", "unit": "g" },
+      "note": "Sul sito 125 g: peso sgocciolato."
+    },
+    {
+      "gtin": "8002670171211",
+      "externalCode": "303071",
+      "ingredient": "panna-fresca",
+      "status": "approved",
+      "name": "Panna Fresca",
+      "brand": "Granarolo",
+      "packageLabel": "250 ml",
+      "usable": { "value": "250", "unit": "ml" },
+      "note": "Sul sito 250 ml."
+    },
+    {
+      "gtin": "8002330033712",
+      "externalCode": "431249",
+      "ingredient": "tonno-olio",
+      "status": "candidate",
+      "name": "Tonno all'olio di oliva",
+      "brand": "Esselunga",
+      "packageLabel": "105 g",
+      "usable": { "value": "105", "unit": "g" },
+      "note": "Non approvato: il sito conta 105 g con l'olio, il tonno sgocciolato è 78 g. Non è chiaro quale quantità usare in cucina."
     }
   ]
 }

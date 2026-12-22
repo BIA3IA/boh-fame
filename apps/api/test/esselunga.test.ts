@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import type { Quantity } from "@boh/contracts";
 import { applyProviderMappings, schema as s } from "@boh/db";
 import { zonedDate, zonedStartOfDay } from "@boh/domain";
 import { and, eq, sql } from "drizzle-orm";
@@ -9,6 +10,7 @@ import { scheduleDailyJobs } from "../src/jobs/scheduler.ts";
 import type { JobWorker } from "../src/jobs/worker.ts";
 import {
   ESSELUNGA_USER_AGENT,
+  checkPackage,
   EsselungaCache,
   EsselungaProvider,
   type EsselungaProductJson,
@@ -30,13 +32,22 @@ const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/es
 const product = (code: string) => fixture(`detail-${code}.json`).displayableProduct as EsselungaProductJson;
 const NOW = new Date("2026-12-18T10:30:00Z");
 const PLACE = "spesaonline-PRVA";
+/** The approved package of each synthetic product, as the reviewed mappings would give it. */
+const PACKAGES = new Map<string, Quantity>([
+  ["900001", { value: "1000", unit: "g" }],
+  ["900002", { value: "1000", unit: "g" }],
+  ["900003", { value: "12", unit: "piece" }],
+  ["900005", { value: "1000", unit: "g" }],
+  ["900006", { value: "1000", unit: "ml" }],
+  ["900007", { value: "700", unit: "g" }],
+]);
 
 // ---------------------------------------------------------------------------
 // Pure mapping
 // ---------------------------------------------------------------------------
 
 describe("Esselunga mapping (unit)", () => {
-  const ctx = (code: string) => ({ requestedCode: code, locationExternalId: PLACE, now: NOW });
+  const ctx = (code: string) => ({ requestedCode: code, locationExternalId: PLACE, now: NOW, approvedPackage: PACKAGES.get(code) });
 
   it("maps a plain price read now, with the shop's package in provenance", () => {
     const m = mapProduct(product("900001"), ctx("900001"));
@@ -99,6 +110,25 @@ describe("Esselunga mapping (unit)", () => {
     expect(mapProduct({ ...product("900001"), price: 0 }, ctx("900001"))).toEqual({ skip: "no_price" });
     expect(mapProduct({ ...product("900001"), price: 1.2345 }, ctx("900001"))).toEqual({ skip: "sub_cent" });
     expect(mapProduct(product("900001"), ctx("900002"))).toEqual({ skip: "other_product" });
+  });
+
+  it("confirms the package only when the site still shows the approved one", () => {
+    const kilo: Quantity = { value: "1000", unit: "g" };
+    expect(checkPackage({ unitText: "kg", unitValue: "1" }, kilo)).toBe("same");
+    expect(checkPackage({ unitText: " KG ", unitValue: "1,0" }, kilo)).toBe("same");
+    expect(checkPackage({ unitText: "cl", unitValue: "50" }, { value: "500", unit: "ml" })).toBe("same");
+    expect(checkPackage({ unitText: "g", unitValue: "900" }, kilo)).toBe("changed");
+    // Same number, other kind of measure: millilitres are not grams.
+    expect(checkPackage({ unitText: "ml", unitValue: "1000" }, kilo)).toBe("changed");
+    expect(checkPackage({ unitText: "pz", unitValue: "6" }, { value: "4", unit: "piece" })).toBe("changed");
+    // Nothing to compare is not a confirmation.
+    expect(checkPackage({ unitText: "ms", unitValue: "20" }, kilo)).toBe("unknown");
+    expect(checkPackage({ unitText: null, unitValue: "1" }, kilo)).toBe("unknown");
+    expect(checkPackage({ unitText: "g", unitValue: "3 x 380" }, kilo)).toBe("unknown");
+    expect(checkPackage({ unitText: "kg", unitValue: "1" }, undefined)).toBe("unknown");
+
+    expect(mapProduct({ ...product("900001"), unitText: "g", unitValue: "900" }, ctx("900001"))).toEqual({ skip: "package_changed" });
+    expect(mapProduct({ ...product("900001"), unitValue: null }, ctx("900001"))).toEqual({ skip: "package_unknown" });
   });
 
   it("states stock only as the shop does", () => {
@@ -184,15 +214,16 @@ describe("Esselunga adapter (fake network)", () => {
     const res = await adapter().listContexts({ kind: "online", limit: 1 });
     expect(res.status).toBe("ok");
     expect(res.data).toEqual([
-      { externalId: PLACE, channel: "online", name: "Esselunga Spesa Online (area predefinita PRVA)", brand: "Esselunga", city: null, postalCode: null, countryCode: "IT", priceCount: 0 },
+      { externalId: PLACE, channel: "online", name: "Esselunga online, prezzi indicativi", brand: "Esselunga", city: null, postalCode: null, countryCode: "IT", priceCount: 0 },
     ]);
+    expect(res.limits.join(" ")).toContain("non dice di quale negozio");
     expect(res.limits.join(" ")).toContain("non mostra questi prezzi");
     expect((await adapter().listContexts({ kind: "city", city: "Milano", limit: 5 })).status).toBe("unsupported");
     expect(requests).toHaveLength(1);
   });
 
   it("asks politely: our User-Agent, JSON, the shop's page header, no cookies, one product at a time", async () => {
-    const res = await adapter().observations(PLACE, ["900003", "900001", "900002"], "2026-12-17");
+    const res = await adapter().observations(PLACE, ["900003", "900001", "900002"], "2026-12-17", PACKAGES);
     expect(res.status).toBe("ok");
     expect(res.data!.map((o) => o.productCode)).toEqual(["900001", "900002", "900003"]);
     expect(requests.map((r) => r.url.pathname)).toEqual([
@@ -227,7 +258,7 @@ describe("Esselunga adapter (fake network)", () => {
 
   it("reuses cached reads of the same place, dated when the shop answered, and remembers missing products", async () => {
     const cache = new EsselungaCache();
-    const first = await adapter(cache).observations(PLACE, ["900001", "900099"], "2026-12-17");
+    const first = await adapter(cache).observations(PLACE, ["900001", "900099"], "2026-12-17", PACKAGES);
     expect(first.limits).toEqual(["skipped:not_found=1"]);
     expect(requests).toHaveLength(2);
     const later = new Date(NOW.getTime() + 3 * 60 * 60 * 1000);
@@ -238,39 +269,48 @@ describe("Esselunga adapter (fake network)", () => {
       cache,
       sleep: async () => {},
     });
-    const second = await again.observations(PLACE, ["900001", "900099"], "2026-12-17");
+    const second = await again.observations(PLACE, ["900001", "900099"], "2026-12-17", PACKAGES);
     expect(requests).toHaveLength(2);
     // A cached price is not fresher than the moment it was read (spec §11.7).
     expect(second.data!.map((o) => o.observedAt)).toEqual([NOW.toISOString()]);
     // Another place never gets this place's prices.
-    await again.observations("spesaonline-ALTRO", ["900001"], "2026-12-17");
+    await again.observations("spesaonline-ALTRO", ["900001"], "2026-12-17", PACKAGES);
     expect(requests).toHaveLength(3);
   });
 
   it("degrades when every product asked for is gone (the endpoint moved)", async () => {
     route = () => ({ status: 404 });
-    const res = await adapter().observations(PLACE, ["900001", "900002"], "2026-12-17");
+    const res = await adapter().observations(PLACE, ["900001", "900002"], "2026-12-17", PACKAGES);
     expect(res).toMatchObject({ status: "unavailable", failure: { kind: "incompatible", code: "all_not_found" } });
   });
 
   it("counts skipped products and refuses malformed codes without asking", async () => {
-    const res = await adapter().observations(PLACE, ["900005", "900007", "../x", "900006"], "2026-12-17");
+    const res = await adapter().observations(PLACE, ["900005", "900007", "../x", "900006"], "2026-12-17", PACKAGES);
     expect(res.limits).toEqual(["skipped:bad_code=1", "skipped:no_price=1", "skipped:variable_weight=1"]);
     expect(res.data!.map((o) => [o.productCode, o.availability])).toEqual([["900006", "unavailable"]]);
     expect(requests).toHaveLength(3);
   });
 
+  it("skips and counts a product whose package changed on the site, and keeps the others", async () => {
+    const packages = new Map(PACKAGES).set("900001", { value: "900", unit: "g" });
+    packages.delete("900003");
+    const res = await adapter().observations(PLACE, ["900001", "900002", "900003"], "2026-12-17", packages);
+    expect(res.status).toBe("ok");
+    expect(res.data!.map((o) => o.productCode)).toEqual(["900002"]);
+    expect(res.limits).toEqual(["skipped:package_changed=1", "skipped:package_unknown=1"]);
+  });
+
   it("stops the whole call on a refusal, a rate limit or a login redirect (spec §22.3)", async () => {
     route = (url) => (url.pathname.endsWith("900002") ? { status: 403 } : defaultRoutes(url));
-    const blocked = await adapter().observations(PLACE, ["900001", "900002", "900003"], "2026-12-17");
+    const blocked = await adapter().observations(PLACE, ["900001", "900002", "900003"], "2026-12-17", PACKAGES);
     expect(blocked).toMatchObject({ status: "unavailable", data: null, failure: { kind: "blocked", code: "http_403" } });
     expect(requests).toHaveLength(2);
 
     route = () => ({ status: 429, headers: { "retry-after": "120" } });
-    expect((await adapter().observations(PLACE, ["900001"], "2026-12-17")).failure).toEqual({ kind: "rate_limited", retryAfterSeconds: 120, code: "http_429" });
+    expect((await adapter().observations(PLACE, ["900001"], "2026-12-17", PACKAGES)).failure).toEqual({ kind: "rate_limited", retryAfterSeconds: 120, code: "http_429" });
 
     route = () => ({ status: 302, headers: { location: "https://spesaonline.esselunga.it/commerce/login" } });
-    expect((await adapter().observations(PLACE, ["900001"], "2026-12-17")).failure).toMatchObject({ kind: "blocked", code: "http_302" });
+    expect((await adapter().observations(PLACE, ["900001"], "2026-12-17", PACKAGES)).failure).toMatchObject({ kind: "blocked", code: "http_302" });
 
     route = () => ({ status: 200, body: { unexpected: true } });
     expect((await adapter().listContexts({ kind: "online", limit: 1 })).failure).toMatchObject({ kind: "incompatible", code: "no_default_store" });
@@ -279,7 +319,7 @@ describe("Esselunga adapter (fake network)", () => {
   });
 
   it("stops within its time budget and asks to be called again", async () => {
-    const res = await adapter(new EsselungaCache(), { callBudgetMs: -1 }).observations(PLACE, ["900001", "900002"], "2026-12-17");
+    const res = await adapter(new EsselungaCache(), { callBudgetMs: -1 }).observations(PLACE, ["900001", "900002"], "2026-12-17", PACKAGES);
     expect(res).toMatchObject({ status: "partial", more: true });
     expect(res.data).toHaveLength(1);
     expect(requests).toHaveLength(1);
@@ -378,6 +418,12 @@ describe("Esselunga refresh (integration)", () => {
     expect(refreshGate(ctx.config, row!)).toEqual({ open: false, reason: "registry_off" });
     const scheduled = await scheduleDailyJobs(ctx.db, ctx.config, clock);
     expect(scheduled.some((k) => k.includes("esselunga"))).toBe(false);
+    // The environment switch alone (on in this test) wakes no other source either.
+    const [open] = await ctx.db.select().from(s.priceProviders).where(eq(s.priceProviders.key, "open-prices"));
+    expect(open!.status).toBe("evaluating");
+    expect(refreshGate(ctx.config, open!)).toEqual({ open: false, reason: "registry_off" });
+    expect(refreshGate(ctx.config, { ...open!, status: "enabled" })).toEqual({ open: false, reason: "registry_off" });
+    expect(scheduled.filter((k) => k.startsWith("price-refresh"))).toEqual([]);
     await settle();
     expect(requests).toHaveLength(0);
   });
@@ -416,6 +462,28 @@ describe("Esselunga refresh (integration)", () => {
     await settle();
     expect(requests).toHaveLength(0);
     expect((await ctx.db.select().from(s.priceObservations).where(eq(s.priceObservations.providerId, providerId))).length).toBe(obs.length);
+  });
+
+  it("stores no price for a product whose package changed on the site", async () => {
+    sharedCache.clear();
+    route = (url) => {
+      const r = defaultRoutes(url);
+      if (!url.pathname.endsWith("/900001")) return r;
+      const body = structuredClone(r.body) as { displayableProduct: EsselungaProductJson };
+      Object.assign(body.displayableProduct, { unitText: "g", unitValue: "900", price: 3.99 });
+      return { status: 200, body };
+    };
+    const count = async (code: string) =>
+      (await ctx.db.select({ provenance: s.priceObservations.provenance }).from(s.priceObservations).where(eq(s.priceObservations.providerId, providerId))).filter(
+        (o) => (o.provenance as { productCode: string }).productCode === code,
+      ).length;
+    clock = new Date(clock.getTime() + DAY);
+    const before = [await count("900001"), await count("900002")];
+    const [place] = await ctx.db.select({ id: s.salesContexts.id }).from(s.salesContexts).where(eq(s.salesContexts.providerId, providerId));
+    await ctx.db.insert(s.jobs).values({ type: "price_refresh.place", payload: { provider: "esselunga", contextId: place!.id }, dedupeKey: "esselunga-package" });
+    await settle();
+    expect(requests).toHaveLength(4);
+    expect([await count("900001"), await count("900002")]).toEqual([before[0], before[1]! + 1]);
   });
 
   it("drops the public match of a product whose code is no longer approved", async () => {

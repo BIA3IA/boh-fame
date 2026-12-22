@@ -1,4 +1,4 @@
-import type { Availability, Promotion } from "@boh/contracts";
+import type { Availability, Promotion, Quantity } from "@boh/contracts";
 
 /**
  * Adapter contracts (spec §20.8). Adapters never write public recipes and
@@ -121,6 +121,15 @@ export interface PriceProvider {
   capabilities(): readonly ("contexts" | "products" | "observations" | "promotions")[];
   /** Places with prices in an area, largest price count first. */
   listContexts(area: AreaQuery): Promise<AdapterResult<ProviderLocation[]>>;
-  /** Prices for the given product codes at one place, observed on or after `sinceDate`. */
-  observations(locationExternalId: string, productCodes: string[], sinceDate: string): Promise<AdapterResult<ProviderObservation[]>>;
+  /**
+   * Prices for the given product codes at one place, observed on or after `sinceDate`.
+   * `approvedPackages` (code → reviewed usable quantity) lets an adapter that sees the
+   * package check that it is still the approved one; adapters that cannot see it ignore it.
+   */
+  observations(
+    locationExternalId: string,
+    productCodes: string[],
+    sinceDate: string,
+    approvedPackages?: ReadonlyMap<string, Quantity>,
+  ): Promise<AdapterResult<ProviderObservation[]>>;
 }

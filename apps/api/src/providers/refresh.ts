@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { Quantity } from "@boh/contracts";
 import { schema as s, type Database, type ProviderRefreshPolicy } from "@boh/db";
 import { zonedDate, zonedStartOfDay } from "@boh/domain";
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
@@ -294,19 +295,23 @@ export function createRefreshHandlers(deps: RefreshDeps): Record<string, JobHand
       const slot = deps.limiter.take(`provider:${row.key}`, gate.policy.rateLimitPerMinute, now().getTime());
       if (!slot.ok) return { kind: "defer", until: new Date(slot.retryAt) };
 
+      const productRows = await deps.db
+        .select({ id: s.products.id, usableQuantity: s.products.usableQuantity, usableUnit: s.products.usableUnit })
+        .from(s.products)
+        .where(inArray(s.products.id, [...products.values()]));
+      const byId = new Map(productRows.map((p) => [p.id, p]));
+      const packages = new Map<string, Quantity>();
+      for (const [code, id] of products) {
+        const p = byId.get(id);
+        if (p?.usableQuantity && p.usableUnit) packages.set(code, { value: p.usableQuantity, unit: p.usableUnit });
+      }
+
       const at = now();
       const sinceDate = zonedDate(new Date(at.getTime() - gate.policy.lookbackDays * DAY_MS));
-      const result = await deps.providerFor(row.key, gate.policy).observations(ctx.externalId, [...products.keys()], sinceDate);
+      const result = await deps.providerFor(row.key, gate.policy).observations(ctx.externalId, [...products.keys()], sinceDate, packages);
       if (result.failure) return onFailure(row, job, result.failure);
       const observations = result.data ?? [];
 
-      const productRows = products.size
-        ? await deps.db
-            .select({ id: s.products.id, usableQuantity: s.products.usableQuantity, usableUnit: s.products.usableUnit })
-            .from(s.products)
-            .where(inArray(s.products.id, [...products.values()]))
-        : [];
-      const byId = new Map(productRows.map((p) => [p.id, p]));
       let inserted = 0;
       for (const o of observations) {
         const productId = products.get(o.productCode);
