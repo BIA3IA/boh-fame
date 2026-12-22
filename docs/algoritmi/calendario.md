@@ -109,7 +109,7 @@ Ogni giorno ha cinque posti, nell'ordine: **colazione, pranzo, merenda, cena, do
 la proprietaria.
 
 - **Pranzo e cena si vedono sempre.** Colazione, merenda e dolce si vedono quando hanno qualcosa;
-  per aggiungerne uno c'è «Altri posti» nel giorno. Nelle impostazioni del calendario si possono
+  per aggiungerne uno c'è «Mostra colazione, merenda e dolce», una volta per la settimana. Nelle impostazioni del calendario si possono
   fissare («Mostra sempre: colazione»). Sette giorni per cinque posti su un telefono sono
   trentacinque righe: quasi tutte vuote.
 - **Il dolce è un posto a sé**, dopo la cena, non legato a un pasto: la torta della domenica è il
@@ -732,6 +732,13 @@ Nella sezione **Cucina** della barra in alto, una voce nuova: «Boh, calendario�
 mangiate nei prossimi giorni». Indirizzo `/calendario`, e `/calendario?casa=<id>` per una casa. La
 barra in basso del telefono non cambia: le sue quattro mete le ha scelte la proprietaria, e il
 calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la prima cosa da proporle.
+
+> **Dal 22/12/2026** l'aspetto della settimana, della testata e del pannello è quello di
+> `docs/design.md` («La barra del calendario», «La settimana», «Controlli che tornano») e di
+> [`calendario-giornaliero.md`](calendario-giornaliero.md) §3.3 e §4.4, su richiesta della proprietaria
+> (`decisions.md`, «Calendario: scheda, testata e settimana»). In §13.2, §13.3 e §13.4 restano validi il
+> comportamento e i contenuti; dove descrivono righe, «Aggiungi», «Altri posti», badge e pulsanti
+> dell'«A tavola» o la posizione dei selettori, vale il nuovo aspetto.
 
 ### 13.2 Telefono (390 px)
 

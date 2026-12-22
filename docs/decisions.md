@@ -5008,3 +5008,44 @@ risposta persa non fa una seconda lista.
 pasti del calendario personale e le ricette private di chi è uscito. I collegamenti nuovi (il calendario
 della lista, il pasto di ogni ricetta) aspettano la fine della cancellazione come gli altri: vedi
 «Cancellare l'account: i controlli tra tabelle aspettano la fine».
+
+## Calendario: scheda, testata e settimana (22/12/2026, issue #29)
+
+La proprietaria ha guardato il calendario online e ha chiesto tre cose:
+
+> però questa ui è molto brutta... vedi come sono tutti i cambi, e poi tutto dovrebbe essere
+> chiudibile nella sua card, e poi i pulsanti settimana giorno pure sono brutti
+
+> anche qui, "gestisci la casa" lì non ha minimamente senso in quella posizione
+
+> anche la griglia della settimana è difficile da guardare
+
+Il disegno è in `docs/design.md` («Impaginazione» e «Controlli che tornano») e in
+[`algoritmi/calendario-giornaliero.md`](algoritmi/calendario-giornaliero.md) §3.3, §4.4 e §4.5. Con la
+scheda arriva anche il passo D: il filo dei commenti dentro la scheda del giorno. Nessuna migrazione.
+
+Chiesto da lei: righe richiudibili nella scheda, un selettore solo per Settimana | Giorno, interruttori al
+posto di frasi e pulsanti per le presenze, «Gestisci la casa» fuori dalla fila dei selettori, una settimana
+in cui si vedono i piatti.
+
+Le scelte di dettaglio, **decise da noi, si possono cambiare**:
+
+- **«Gestisci la casa» sparisce da Dispensa e Liste**: lì non c'è una frase sulla casa a cui attaccarlo, e
+  «Casa» è già nel menu. Nel calendario chiude la frase sotto il titolo.
+- **«Porzioni», non «persone», per un pasto già in calendario**: accanto a «2 a tavola», «5 persone»
+  sembrava contare qualcun altro. Il pannello per aggiungere una ricetta dice ancora «Persone».
+- **Porzioni e testi si salvano da soli, ognuno col suo «Salva»**, che c'è solo quando serve; prima un
+  «Salva» unico era sempre in fondo alla scheda. Gli interruttori valgono subito.
+- **L'ultimo commento nel riassunto** viaggia con il pasto (`Meal.comments.last`, facoltativo), tagliato a
+  80 caratteri e solo per chi può leggere il filo; la pagina non chiede i commenti di ogni pasto. Il filo
+  si apre sui dieci più recenti e sui nuovi, con «Mostra tutti i commenti (N)».
+- **I giorni passati non hanno il «+» nella settimana**, come nel mockup. Si possono ancora riempire entro
+  la finestra di scrittura dalla vista Giorno; una settimana tutta passata lo dice.
+- **In settimana niente segnaposto per le foto che mancano**, nel giorno sì: lì la scheda è una sola per
+  volta, qui sarebbero venti disegni.
+- **Il bordo tratteggiato** ora vuol dire solo «Da decidere». Un pasto di casa in «Mie» si riconosce
+  dall'icona e dal nome della casa.
+- **«In lista»** sulla tessera non dice più quale lista: il nome intero è nel pannello e nel nome
+  accessibile.
+- **«Mostra colazione, merenda e dolce»** vale per tutta la settimana anche sul telefono, dove prima si
+  apriva un giorno alla volta, e diventa «Nascondi …».

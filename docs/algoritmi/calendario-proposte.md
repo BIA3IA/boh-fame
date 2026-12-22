@@ -677,7 +677,9 @@ ruota è pieno, dove i colori della frase sparirebbero.
   **«Da votare»** se manca il tuo voto, «Pari» quando c'è una parità in testa, l'icona dei commenti con
   il numero e «2 nuovi».
 
-Niente bordi tratteggiati e niente zucca nella riga: è uno stato, non un'azione.
+Niente zucca nella riga: è uno stato, non un'azione. Dal 22/12/2026 la riga è una tessera e il bordo
+tratteggiato vuol dire proprio «Da decidere», senza corsivo e con «3 proposte» (`docs/design.md`, «La
+settimana»; `decisions.md`, «Calendario: scheda, testata e settimana»).
 
 **Desktop (1440 px).** Nella cella della griglia: «Da decidere» in corsivo, «4 opzioni · mer 20:00» e la
 pillola «Da votare». Le opzioni si vedono nel pannello.

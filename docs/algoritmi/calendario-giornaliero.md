@@ -5,8 +5,9 @@ del calendario. Si aggiunge a [`calendario.md`](calendario.md): non cambia la se
 le voci, «A tavola», gli ospiti, gli spostamenti, la spesa, il polling e le regole del motore.
 Quando questo progetto sarà attuato, la deviazione da `calendario.md` §7.1 (commenti solo di casa)
 sarà quella registrata in [`../decisions.md`](../decisions.md), «Vista giornaliera e presenze».
-I Passi A (presenze) e B (vista Giorno) sono attuati; i commenti dei passi C e D no: questo documento decide *cosa*
-costruire, non lo costruisce.
+I passi A, B, C e D sono attuati. Il 22/12/2026 la proprietaria ha visto la vista Giorno online e ha
+chiesto di rifarne l'aspetto: §3.3, §4.4 e §4.5 valgono al posto di quello che dicono §3.1, §3.2 e §4.3
+su badge, pulsanti e colonne.
 
 La richiesta, con le parole della proprietaria:
 
@@ -94,6 +95,20 @@ Giulia non c'è                       Giulia: non c'è
                                      [Segna che Giulia c'è]
 ~~~
 
+### 3.3 Com'è adesso (22/12/2026)
+
+Stato e azione stanno in un **interruttore** solo (`design.md`, «Controlli che tornano»), dentro la riga
+«A tavola» della scheda: una riga per persona con il nome, la parola «A tavola» o «Non c'è» e
+l'interruttore (`role="switch"`, nome accessibile «Giulia a tavola»). Spariscono i badge «Stato: …», i
+due `Chip` e «Segna che Giulia non c'è».
+
+- L'ordine è fisso, prima chi legge e poi per nome: un cambio non sposta le righe. La pressione si vede
+  subito; se il salvataggio non riesce, l'interruttore torna indietro e un avviso dice perché.
+- Chi è uscito dalla casa, e tutti in un giorno che non si cambia più, hanno la parola senza interruttore.
+- In «Mie», su un pasto di casa, l'interruttore c'è solo per sé.
+- Sotto: gli ospiti con «Togli», «Aggiungi un ospite», «Porzioni» con lo stepper e l'interruttore «Come
+  chi è a tavola». Nei pasti personali la riga si chiama «Porzioni» e contiene solo lo stepper.
+
 ## 4. La vista giornaliera
 
 ### 4.1 Dove sta
@@ -114,7 +129,7 @@ Giulia non c'è                       Giulia: non c'è
 
 - Un titolo («Giovedì 24 dicembre»), poi i posti visibili del giorno con la stessa regola della
   settimana applicata al giorno (`visibleSlots([day], …)`): pranzo e cena sempre, colazione,
-  merenda e dolce se fissati o se quel giorno hanno qualcosa; «Altri posti» apre gli altri. I posti
+  merenda e dolce se fissati o se quel giorno hanno qualcosa; «Mostra …» apre gli altri (§4.5). I posti
   vuoti restano una riga compatta con «Aggiungi»: non sono schede finte.
 - Ogni pasto è una scheda con:
   1. la **foto** (§5), grande abbastanza da essere riconosciuta: sul telefono sopra il testo, su
@@ -149,6 +164,29 @@ Giulia non c'è                       Giulia: non c'è
 - Se i commenti sono 50, il filo si apre con i 10 più recenti e «Mostra tutti i commenti (50)»;
   i più vecchi si aprono senza cambiare pagina. Nel personale, dove non ci sono non letti, il filo
   si può aprire direttamente con tutti i commenti senza contatore «nuovi».
+
+### 4.4 La scheda di un pasto (22/12/2026)
+
+La stessa nel giorno e nel pannello della settimana (`MealPanel`); nel pannello manca solo la foto.
+
+- **Sempre in vista**: foto, titolo (è il link alla ricetta), «2 a tavola, 5 porzioni», la nota, chi l'ha
+  messo, gli avvisi su allergie e ricette non disponibili, «In lista: …». Per un pasto da decidere anche
+  le opzioni: sono il contenuto. Una voce libera non ha foto.
+- **Sotto, righe richiudibili**, tutte chiuse all'inizio, con un riassunto: «A tavola» (chi c'è),
+  «Commenti» («1 nuovo» e l'ultimo commento), «Modifica» (nota e azioni). Si aprono in modo indipendente.
+- **«Modifica»**: la nota (e il testo di una voce libera), poi le azioni come parole con un filetto:
+  «Cambia ricetta», «Proponi un'alternativa», «Sposta», «Scambia con un altro pasto», «Copia in un altro
+  giorno», «Prima» e «Dopo» se il posto ha più pasti, «Elimina». Il modulo di ognuna si apre lì sotto, uno
+  alla volta.
+- Quello che si sta scrivendo resta se la riga si chiude e se il polling rilegge il pasto.
+- Un pasto in sola lettura non ha «Modifica» e rimanda al calendario di casa per i commenti.
+
+### 4.5 L'impaginazione (22/12/2026)
+
+Il giorno è largo come la pagina: da 900 px pranzo e cena affiancati con la foto sopra, tra 600 e 900 px
+una colonna con la foto a sinistra, sul telefono una colonna con la foto sopra. Gli altri posti stanno
+dietro «Mostra colazione, merenda e dolce», che dice i nomi di quelli nascosti, qui e nella settimana.
+L'ordine nel DOM è quello che si vede.
 
 ## 5. Le foto
 
@@ -190,6 +228,9 @@ disponibile» sopra: la pagina non deve scusarsi per una foto che non c'era.
   più recente, come il pannello di oggi.
 - Ogni riga ha autore, ora e testo. Le righe del sistema («Giulia ha spostato il pasto…», «Hai
   cambiato la ricetta: da X a Y») stanno nel filo come oggi, ma non si possono modificare né togliere.
+- L'ultima riga scritta arriva con il pasto (`Meal.comments.last`, A.1), tagliata a 80 caratteri: non si
+  chiede il filo di ogni pasto per riempire una riga chiusa. Mai una riga del sistema, né un commento
+  eliminato o tolto; e solo a chi può leggere il filo. In una riga stretta con «1 nuovo» non si mostra.
 - «Nuovi da qui» segna il primo commento arrivato dopo l'ultima apertura, come il contatore «2
   nuovi». Aprire il filo segna letti i commenti mostrati, con `lastCommentId` come oggi: uno
   arrivato mentre la pagina è aperta resta nuovo e arriva col polling.
@@ -277,7 +318,8 @@ Quando la proprietaria approva questo progetto:
 3. **Passo C — commenti personali** (attuato il 21/12/2026; verifica browser su Drago Bianco pendente): migrazione con autore e segno di lettura per principal,
    contratti, rotte, test API e pannello della settimana. Aggiornare §7.1 di `calendario.md` solo
    qui, dicendo che i commenti ci sono anche in «Mie».
-4. **Passo D — filo nella vista Giorno**: collegare i commenti alle schede, «2 nuovi», box di
+4. **Passo D — filo nella vista Giorno** (attuato il 22/12/2026, insieme al nuovo aspetto; build, e2e e
+   screenshot su Drago Bianco): collegare i commenti alle schede, «2 nuovi», box di
    scrittura, screenshot finali.
 
 Una PR per passo contro `main`, come sempre. Le PR #109, #110 e #111 aperte al 21/12/2026 restano
@@ -322,6 +364,10 @@ calendario o il controllo dei diritti (`isOwn || publishImagesAllowed`, come `to
 della ricetta solo se è leggibile; altrimenti `[]`, così `RecipeArt` usa le posate neutre senza
 rivelare categorie di una ricetta non più condivisa. `Meal.comments` cessa di essere `null` per i
 pasti personali e usa lo stesso oggetto `{ count, unread, open }` di oggi, con `unread: 0`.
+
+Dal passo D `Meal.comments` ha anche `last: { author: MealCommentAuthor, body } | null`, facoltativo:
+l'ultimo commento scritto e ancora leggibile, con gli spazi e gli a capo ridotti a uno e tagliato a
+`CALENDAR_LIMITS.commentPreview` (80) caratteri. Nessuna migrazione.
 
 Sostituire l'autore dei commenti con un tipo che copra i due mondi senza esporre identità globali:
 
