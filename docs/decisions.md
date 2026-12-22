@@ -2129,7 +2129,8 @@ La seconda parte di #43 (la prima è il modello con le API, sopra). Scelte prese
   dall'indirizzo, così sopravvive all'accesso con PocketID nella stessa scheda e non finisce
   nell'indirizzo di ritorno.
 - **Crea la lista** da una ricetta chiede «Per chi è la lista» («Per me», «Per Casa Milano») solo a
-  chi ha una casa. Una lista di casa prende la dispensa in uso se è di quella casa, altrimenti
+  chi ha una casa (dal 22/12/2026 è «Per chi», dentro «In lista»: «Interfaccia: le azioni della
+  ricetta e lo storico»). Una lista di casa prende la dispensa in uso se è di quella casa, altrimenti
   l'unica dispensa della casa, altrimenti nessuna (§7.4). I selettori di dispensa (costo, «Boh,
   scegli tu», ricalcolo di una lista personale) mostrano anche le dispense delle proprie case, col
   nome della casa; il ricalcolo di una lista di casa solo quelle della sua casa.
@@ -4884,7 +4885,8 @@ si può cambiare**:
   più ricette di una pagina, così il giro successivo cambia sempre almeno una proposta).
 - **Etichetta e interfaccia**: «Proposte per questo posto» non usa «Non lo so,» (`calendario.md`
   §4.1, `docs/design.md`). Sulla pagina della ricetta «Metti in calendario» sta accanto alle azioni
-  secondarie (l'unica azione arancione resta «Cucina») e, per una propria ricetta privata scelta per
+  secondarie (l'unica azione arancione resta «Cucina»; dal 22/12/2026 il pulsante è «In calendario»:
+  «Interfaccia: le azioni della ricetta e lo storico») e, per una propria ricetta privata scelta per
   una casa, propone «Condividi con <Casa> e metti in calendario». Le bozze proprie si mettono solo
   in «Mie»; una ricetta privata condivisa da un altro membro solo nelle case con cui è condivisa.
 
@@ -5150,6 +5152,11 @@ cambiare. Le regole che valgono anche altrove sono in `docs/design.md`, «Impagi
   alimenti non hanno il genere.
 - Riprovare la stessa richiesta non crea due liste, come prima; se nel frattempo cambi una risposta è
   una richiesta nuova, con la sua chiave.
+- Finché non si sa quali case e quali liste ci sono, «In lista» lo dice e non crea niente: altrimenti
+  la lista sarebbe tua invece che della casa scelta l'ultima volta. Se le liste non si leggono lo dice,
+  con «Riprova», e se ne può fare comunque una nuova; se non si leggono le case, no.
+- L'errore di una richiesta sparisce quando si cambia una risposta: parlava di quella di prima.
+- Sul telefono le domande e i pulsanti di «In lista» e «In calendario» sono larghi quanto il riquadro.
 - Su desktop le azioni stanno nella colonna di sempre, larghe al massimo 36rem.
 
 **Storico.** Prima: una scheda per volta, con la data ripetuta e sei pulsanti.
@@ -5162,4 +5169,7 @@ cambiare. Le regole che valgono anche altrove sono in `docs/design.md`, «Impagi
 - Il giudizio è a segmenti, con la spunta su quello scelto; premuto di nuovo si toglie, come prima.
 - «Dispensa non toccata» non c'è più: è il caso normale, non chiede niente e si leggeva come un
   errore. Resta «Tolto dalla dispensa «Casa»: …» quando qualcosa è stato tolto davvero.
-- Dopo «Togli» il fuoco va alla riga che ne prende il posto.
+- L'avviso su allergie e dieta («Contiene: …», «Da controllare») sta nella riga, come prima nella
+  scheda: «Rifalla» porta dritto in cucina, senza passare dalla pagina della ricetta.
+- «Modifica la nota» con la nota già aperta riporta solo il fuoco nel campo: la bozza resta.
+- Dopo «Togli» il fuoco va alla riga che ne prende il posto, o al titolo della pagina se era l'ultima.
