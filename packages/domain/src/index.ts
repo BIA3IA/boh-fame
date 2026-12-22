@@ -29,6 +29,7 @@ export * from "./rooms/results.ts";
 export * from "./rooms/constraints.ts";
 export * from "./dietary/allergens.ts";
 export * from "./matching/matcher.ts";
+export * from "./matching/product-matcher.ts";
 export * from "./matching/relink.ts";
 export * from "./matching/duplicates.ts";
 export * from "./matching/unmerge.ts";
