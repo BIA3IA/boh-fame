@@ -104,6 +104,27 @@ describe("numbers an AI writes must be in its source (import.md §5.3)", () => {
     ["three quarters of an hour", "en", [0.75]],
     ["tre quarti d'ora", "it", [0.75]],
     ["a quarter of an hour", "en", [0.25]],
+    // Two digits are minutes, one is a decimal.
+    ["riposo 1.30 h", "it", [1.5]],
+    ["in forno per 1,30 ore", "it", [1.5]],
+    ["cottura: 1:30 h", "it", [1.5]],
+    ["2.05h", "it", [2.083]],
+    ["1.30-2 ore", "it", [1.5, 2]],
+    ["1.3 ore", "it", [1.3]],
+    ["1.75 hours", "en", [1.75]],
+    ["0,3 h", "it", [0.3]],
+    // A quarter or a half as often as 25 or 50 minutes: both.
+    ["1.25 hours", "en", [1.417, 1.25]],
+    ["1,50 ore", "it", [1.833, 1.5]],
+    ["pronta in mezz'oretta", "it", [0.5]],
+    ["un'oretta di forno", "it", [1]],
+    ["due orette", "it", [2]],
+    // A list or a decimal, a label or minutes: both.
+    ["uova 3,1 ora", "it", [3.1, 1]],
+    ["uova 3,2 ore", "it", [3.2, 2]],
+    ["nel forno per 1,2 ore", "it", [1.2, 2]],
+    ["giorno 1:12 ore di lievitazione", "it", [1.2, 12]],
+    ["passo 3:24 ore in frigo", "it", [3.4, 24]],
   ])("reads only those of «%s»", (source, language, hours) => {
     expect([...hoursInText(source, language)]).toEqual(hours);
   });
@@ -112,6 +133,14 @@ describe("numbers an AI writes must be in its source (import.md §5.3)", () => {
     expect(hoursInText("200 g di riso,5 uova, un'ora", "it").has(5)).toBe(false);
     expect([...hoursInText("3 uova, 2 cipolle. Cuoci 20 minuti", "it")]).toEqual([]);
     expect(hoursInText("3 uova, un'ora di forno", "it").has(3)).toBe(false);
+    expect(hoursInText("alle 12:30 1 ora di forno", "it").has(12)).toBe(false);
+  });
+
+  it("reads both numbers of a list without spaces before the hours", () => {
+    expect(check("3 uova", "uova 3,1 ora").dropped).toBe(false);
+    // Copied as it was, it is still in the source.
+    expect(unknownNumber("Cuoci per 1,3 ore.", numbersInText("cuoci per 1,3 ore", "it"))).toBeNull();
+    expect(check("5 l di latte", "1,5 l di latte").dropped).toBe(true);
   });
 
   it("finds the number to name in a step", () => {

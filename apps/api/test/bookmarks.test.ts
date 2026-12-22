@@ -128,7 +128,7 @@ describe("microdata (import.md §3.1, step 2)", () => {
       .from(s.recipeVersions)
       .innerJoin(s.recipes, eq(s.recipes.currentVersionId, s.recipeVersions.id))
       .where(eq(s.recipes.id, saved.json.recipeId));
-    expect(version!.provenance).toMatchObject({ adapter: "microdata", adapterVersion: "microdata-1", sourceUrl: url });
+    expect(version!.provenance).toMatchObject({ adapter: "microdata", adapterVersion: "microdata-2", sourceUrl: url });
   });
 });
 

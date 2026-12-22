@@ -688,6 +688,42 @@ describe("an answer is paid once", () => {
     expect((await item()).status).toBe("ready");
   });
 
+  it("when TikTok and the AI are both slow: nobody takes the job over while the AI answers", async () => {
+    const { c, key } = await withKey();
+    const { item } = await importItem(c);
+    duringFetch = async () => {
+      duringFetch = null;
+      clock += 40_000;
+    };
+    let taken: number | null = null;
+    duringAI = async () => {
+      clock += 40_000;
+      taken = await worker.drain();
+    };
+    await worker.execute((await worker.claim())!);
+    expect(taken).toBe(0);
+    expect(usedKeys).toEqual([key]);
+    expect(await item()).toMatchObject({ status: "ready", errorCode: null });
+  });
+
+  it("when the provider throws: the rules' draft stays, and its error is not logged", async () => {
+    const { c, key } = await withKey();
+    const { item } = await importItem(c);
+    duringAI = () => Promise.reject(new Error(`synthetic ${key}`));
+    const out = [vi.spyOn(process.stdout, "write"), vi.spyOn(process.stderr, "write"), vi.spyOn(console, "log"), vi.spyOn(console, "error")];
+    await runOut();
+    const logged = JSON.stringify(out.flatMap((spy) => spy.mock.calls.map(([line]) => String(line))));
+    for (const spy of out) spy.mockRestore();
+    expect(logged).toContain("caption_ai_failed");
+    expect(logged).not.toContain(key);
+    expect(usedKeys).toEqual([key]);
+    expect(await item()).toMatchObject({ status: "ready", errorCode: null });
+    const draft = await draftOf(c, (await item()).draftId);
+    expect(draft.video?.extraction).toBe("caption");
+    expect((draft.recipe as RecipeInput).ingredients).not.toEqual([]);
+    expect(draft.notes.map((n) => n.message).join("\n")).toMatch(/solo dalle nostre regole/);
+  });
+
   it("but an attempt that never asked is tried again as always", async () => {
     const { c, key } = await withKey();
     const { item } = await importItem(c);
