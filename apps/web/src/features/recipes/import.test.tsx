@@ -727,8 +727,8 @@ describe("«Non la voglio» (docs/algoritmi/import.md §4.3)", () => {
     await titleField();
     await userEvent.click(screen.getByRole("button", { name: "Non la voglio" }));
     await userEvent.click(await screen.findByRole("button", { name: /^Annulla/ }));
-    const outcome = await screen.findByText("È già nel catalogo: «Pasta di prova».");
-    expect(outcome.parentElement).toHaveFocus();
+    // The focus lands a frame after the notice.
+    await waitFor(() => expect(screen.getByText("È già nel catalogo: «Pasta di prova».").parentElement).toHaveFocus());
     expect(screen.getByRole("link", { name: "Apri la ricetta: Pasta di prova" })).toHaveAttribute("href", `/ricette/${OTHER}`);
     expect(screen.queryByText(/Rimessa tra quelle/)).toBeNull();
   });
