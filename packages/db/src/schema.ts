@@ -910,7 +910,11 @@ export const inventoryEvents = pgTable(
     createdByPrincipalId: uuid("created_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("inventory_events_operation_uq").on(t.pantryId, t.operationId)],
+  (t) => [
+    uniqueIndex("inventory_events_operation_uq").on(t.pantryId, t.operationId),
+    /** The purchases of one list, in whatever pantry: `list:<listId>:…`, by prefix (spesa.md §8.1). */
+    index("inventory_events_operation_idx").on(t.operationId.op("text_pattern_ops")),
+  ],
 );
 
 /**
@@ -1137,11 +1141,21 @@ export const shoppingLists = pgTable(
      * (e.g. "pantry_left_house": its owner left the house whose pantry it used).
      */
     notice: text("notice"),
+    /** The calendar it comes from (calendario.md §8, A.1); null for a list made of recipes. */
+    calendarId: uuid("calendar_id").references((): AnyPgColumn => calendars.id, { onDelete: "set null" }),
+    /** The days chosen, not an interval: adding to an open list sums them (at most 28). */
+    planDays: date("plan_days", { mode: "string" }).array().notNull().default(sql`'{}'::date[]`),
+    /** Meals of those days left out on purpose. */
+    excludedMealIds: uuid("excluded_meal_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    /** «Non nella spesa» (spesa.md A.2): FreeEntry[] as they were at the last computation. */
+    freeEntries: jsonb("free_entries").notNull().default(sql`'[]'::jsonb`),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
+    index("shopping_lists_calendar_idx").on(t.calendarId),
+    check("shopping_lists_plan_days_max", sql`cardinality(${t.planDays}) <= 28`),
     index("shopping_lists_owner_updated_idx").on(t.ownerPrincipalId, t.updatedAt),
     index("shopping_lists_house_updated_idx").on(t.houseId, t.updatedAt),
     uniqueIndex("shopping_lists_room_uq").on(t.roomId).where(sql`${t.roomId} is not null`),
@@ -1166,8 +1180,21 @@ export const listRecipeSelections = pgTable(
     title: text("title").notNull(),
     /** QuoteRecipeInput as validated (target yield, alternatives, optionals, roundings). */
     input: jsonb("input").notNull(),
+    /**
+     * The calendar meal it is for, with its version and people when it was taken (calendario.md
+     * A.1). `meal_version` stays when the meal is deleted for good: that is a meal taken away,
+     * while a recipe added by hand has none of the three.
+     */
+    mealId: uuid("meal_id").references((): AnyPgColumn => meals.id, { onDelete: "set null" }),
+    mealVersion: integer("meal_version"),
+    mealServings: integer("meal_servings"),
+    /**
+     * True for a recipe added by hand, when this version writes it. Null with no meal, in a list of
+     * a calendar: written by a version that doesn't know the calendar, so its meal is to find again.
+     */
+    byHand: boolean("by_hand"),
   },
-  (t) => [uniqueIndex("list_recipe_selections_position_uq").on(t.listId, t.position)],
+  (t) => [uniqueIndex("list_recipe_selections_position_uq").on(t.listId, t.position), index("list_recipe_selections_meal_idx").on(t.mealId)],
 );
 
 /** Row with an id independent of its position (spec §19.5). Recipe rows carry the engine snapshot. */
@@ -1196,10 +1223,16 @@ export const shoppingItems = pgTable(
     checkVersion: integer("check_version").notNull().default(0),
     state: itemState("state").notNull().default("needed"),
     topUp: jsonb("top_up"),
+    /** Bought, and nobody knows whether it is enough (docs/algoritmi/spesa.md §8.1), until someone looks or the answer is known. */
+    toCheck: boolean("to_check").notNull().default(false),
+    /** `NeedToCheck`: for how much it was said last, so that it is not said again for the same. */
+    checkedFor: jsonb("checked_for"),
     paidCents: integer("paid_cents"),
     /**
      * «Aggiungi gli acquisti alla dispensa» (docs/algoritmi/frigo.md §4.1, A.1): the row went
      * into a pantry once, with this event, by this person. Like a tick, it never moves `version`.
+     * A top-up empties the date, so the row can go in again, and keeps the event: what was bought
+     * before is in that pantry.
      */
     addedToPantryAt: timestamp("added_to_pantry_at", { withTimezone: true }),
     addedToPantryEventId: uuid("added_to_pantry_event_id").references((): AnyPgColumn => inventoryEvents.id, { onDelete: "set null" }),

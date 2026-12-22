@@ -1,5 +1,5 @@
 import type { ListPurchasesCreate, ListPurchasesResult, Quantity, ShoppingItem, ShoppingList, Unit } from "@boh/contracts";
-import { fromBase, purchaseProposal, toBase } from "@boh/domain";
+import { fromBase, purchaseProposal, toBase, topUpProposal } from "@boh/domain";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Link } from "react-router";
@@ -38,19 +38,21 @@ function fieldsOf(q: Quantity | null, fallback: Quantity | null): { amount: stri
 }
 
 /**
- * What goes in by default: the whole packages, or only the top-up when the row was already in a
- * pantry and a recalculation asked for more («da integrare»).
+ * What goes in by default: the whole packages; with something to top up («da integrare»), that too,
+ * or that alone when what was bought before is already in a pantry.
  */
-const proposedOf = (i: ShoppingItem): Quantity | null => i.topUp ?? purchaseProposal(i.content).quantity;
+const proposedOf = (i: ShoppingItem): Quantity | null => (i.topUp ? topUpProposal(i.content, i.topUp, i.boughtInPantry !== false) : purchaseProposal(i.content).quantity);
 
 /** «1 × 500 g · ne servivano 300 g»: what the list chose to buy and what the recipes needed. */
 function boughtText(item: ShoppingItem): string | null {
-  if (item.topUp) return `da integrare: ${qtyLabel(item.topUp)}`;
+  const topUp = item.topUp ? `da integrare: ${qtyLabel(item.topUp)}` : null;
+  if (topUp && item.boughtInPantry !== false) return topUp;
   const p = purchaseProposal(item.content);
   const product = item.content?.product;
   const parts = [
     product ? `${product.packages} × ${product.packageLabel}` : null,
     p.needed ? (item.origin === "restock" ? `da ricomprare: ${qtyLabel(p.needed)}` : `ne servivano ${qtyLabel(p.needed)}`) : item.origin === "restock" ? "da ricomprare" : null,
+    topUp,
   ].filter(Boolean);
   return parts.length ? parts.join(" · ") : null;
 }

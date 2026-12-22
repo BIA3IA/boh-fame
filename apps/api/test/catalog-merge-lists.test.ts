@@ -1,0 +1,281 @@
+import type { PantryDetail, PantrySummary, Quantity, Recalculation, ShoppingList } from "@boh/contracts";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { type Client, createTestContext } from "./harness.ts";
+import { apply, calendarOf, get, input, put, recipe, refresh, row, shop } from "./week.ts";
+
+/**
+ * The shopping lists when two foods are merged and when the merge is undone (docs/algoritmi/alimenti.md
+ * §3.6; docs/decisions.md, «Catalogo, passo 9b»): nothing bought disappears, nothing is to buy
+ * twice, «Basta così» stays said. It is Sunday 20 December 2026 unless a test moves the clock.
+ */
+
+const SUNDAY = new Date("2026-12-20T10:00:00.000Z");
+let clock = SUNDAY;
+let ctx: Awaited<ReturnType<typeof createTestContext>>;
+let op: Client;
+beforeAll(async () => {
+  ctx = await createTestContext({ now: () => clock });
+  op = await ctx.operator();
+});
+beforeEach(() => {
+  clock = SUNDAY;
+});
+afterAll(async () => ctx?.dispose());
+
+const [MON, TUE, WED, THU, SAT] = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-26"] as const;
+const g = (value: number | string): Quantity => ({ value: String(value), unit: "g" });
+
+let n = 0;
+async function food(name: string, parent: string | null = null): Promise<string> {
+  const [made] = await ctx.db.execute<{ id: string }>(sql`
+    insert into ingredients (key, canonical_name, base_dimension, status, allergens, parent_id, accepted_by_parent)
+    values (${`priv-${crypto.randomUUID()}`}, ${name}, 'mass', 'approved', '{}', ${parent}, ${parent !== null}) returning id`);
+  return made!.id;
+}
+/** Two foods with a child each, accepted: the ids of the needs change for both, whichever goes. */
+async function pair() {
+  const tail = `${["zorba", "quillo", "fresna", "tubaldo", "wexio", "gamulto"][n % 6]}${String.fromCharCode(97 + n++)}`;
+  const [sName, tName] = [`lampino${tail}`, `ortugo${tail}`];
+  const [s, t] = [await food(sName), await food(tName)];
+  await food(`figlio di ${sName}`, s);
+  await food(`figlio di ${tName}`, t);
+  return { sName, tName, s, t };
+}
+async function merge(sourceId: string, targetId: string) {
+  const seen = await op.req("GET", `/operator/catalog/merges/preview?sourceId=${sourceId}&targetId=${targetId}`);
+  const res = await op.req("POST", "/operator/catalog/merges", { sourceId, targetId, fingerprint: seen.json.fingerprint });
+  expect(res.status, JSON.stringify(res.json)).toBe(201);
+  const { mergeId } = res.json as { mergeId: string };
+  return async () => {
+    const { fingerprint } = (await op.req("GET", `/operator/catalog/merges/${mergeId}/undo`)).json as { fingerprint: string };
+    const undone = await op.req("POST", `/operator/catalog/merges/${mergeId}/undo`, { fingerprint });
+    expect(undone.status, JSON.stringify(undone.json)).toBe(200);
+  };
+}
+
+const pantryOf = async (c: Client, name = "Casa") => (await c.req("POST", "/pantries", { name })).json as PantrySummary;
+const tick = async (c: Client, list: ShoppingList, name: string) => expect((await c.req("PUT", `/shopping-lists/${list.id}/items/${row(list, name).id}/check`, { checked: true })).status).toBe(200);
+async function store(c: Client, list: ShoppingList, name: string, pantryId: string, quantity: Quantity | null) {
+  const res = await c.req("POST", `/shopping-lists/${list.id}/purchases`, { operationId: crypto.randomUUID(), pantryId, lines: [{ itemId: row(list, name).id, quantity }] });
+  expect(res.status, JSON.stringify(res.json)).toBe(201);
+}
+const same = (l: ShoppingList) => ({ recipes: l.selections.map((x) => ({ ...x.input, mealId: x.meal?.id ?? null })), pantryId: l.context.pantryId, salesContextId: null });
+async function again(c: Client, id: string) {
+  const list = await get(c, id);
+  const res = await c.req("POST", `/shopping-lists/${id}/recalculate`, same(list));
+  expect(res.status, JSON.stringify(res.json)).toBe(201);
+  const preview = res.json as Recalculation;
+  return { preview, list: await apply(c, list, preview) };
+}
+/** Each row: which it is, whether it is bought, and what is still to buy. */
+const rows = (l: ShoppingList) => l.items.map((i) => ({ id: i.id, checked: i.checked, state: i.state, topUp: i.topUp?.value ?? null, toCheck: i.toCheck })).sort((a, b) => a.id.localeCompare(b.id));
+const bought = (id: string, topUp: string | null = null) => ({ id, checked: true, state: "needed", topUp, toCheck: false });
+const both = (...xs: Array<ReturnType<typeof bought>>) => xs.sort((a, b) => a.id.localeCompare(b.id));
+
+/** A week with 200 g of the food that will go, on Monday; with `target`, also 300 g of the one that stays, on Wednesday. */
+async function week(options: { pantry?: boolean; target?: boolean } = {}) {
+  const f = await pair();
+  const c = await ctx.account();
+  const cal = await calendarOf(c, "me");
+  const pantry = await pantryOf(c);
+  const ofS = await recipe(c, input("Con il primo", 2, `200 g di ${f.sName}`));
+  const ofT = await recipe(c, input("Con il secondo", 2, `300 g di ${f.tName}`));
+  await put(c, cal.id, MON, "dinner", ofS, 2);
+  if (options.target) await put(c, cal.id, WED, "dinner", ofT, 2);
+  const list = await shop(c, cal.id, { from: MON, to: SAT, pantryId: options.pantry === false ? null : pantry.id });
+  expect(list.items.map((i) => i.content?.ingredientId).sort()).toEqual(options.target ? [f.s, f.t].sort() : [f.s]);
+  return { ...f, c, cal, pantry, ofS, ofT, list };
+}
+
+describe("a row already bought", () => {
+  it.each([
+    ["on the table", null, "300"],
+    ["in the pantry of the list", "here", "300"],
+    ["in another pantry", "there", "300"],
+  ] as const)("%s: it is still bought after the merge, only what is new is to buy, and the undo parts them", async (_where, where, more) => {
+    const w = await week();
+    await tick(w.c, w.list, w.sName);
+    if (where) await store(w.c, w.list, w.sName, where === "here" ? w.pantry.id : (await pantryOf(w.c, "Mare")).id, g(200));
+    const { id } = row(w.list, w.sName);
+    const undo = await merge(w.s, w.t);
+
+    const { preview, list } = await again(w.c, w.list.id);
+    expect(preview.changes.filter((x) => x.kind !== "unchanged_checked")).toEqual([]);
+    expect(rows(list)).toEqual([bought(id)]);
+
+    // A new meal with the food that stayed: the same row, for what it adds.
+    await put(w.c, w.cal.id, WED, "dinner", w.ofT, 2);
+    const grown = await refresh(w.c, list.id);
+    expect(grown.preview.changes).toMatchObject([{ kind: "top_up", itemId: id, after: g(more) }]);
+    expect(rows(grown.list)).toEqual([bought(id, more)]);
+
+    await undo();
+    const parted = (await again(w.c, list.id)).list;
+    expect(parted.items).toHaveLength(2);
+    expect(rows(parted)).toContainEqual(bought(id));
+    expect(parted.items.find((i) => i.id !== id)).toMatchObject({ checked: false, content: { ingredientId: w.t, missing: g(300) } });
+    // And once more, nothing moves.
+    expect((await again(w.c, list.id)).preview.changes.filter((x) => x.kind !== "unchanged_checked")).toEqual([]);
+  });
+
+  it("not bought yet: it changes food, and changes back", async () => {
+    const w = await week();
+    const undo = await merge(w.s, w.t);
+    const { list } = await again(w.c, w.list.id);
+    expect(list.items).toMatchObject([{ id: row(w.list, w.sName).id, name: w.tName, checked: false, content: { ingredientId: w.t, required: g(200) } }]);
+    await undo();
+    const back = (await again(w.c, list.id)).list;
+    expect(back.items).toMatchObject([{ name: w.sName, checked: false, content: { ingredientId: w.s, required: g(200) } }]);
+  });
+
+  it("meals gone by: they ate it, whatever it is called now", async () => {
+    const w = await week({ pantry: false });
+    await put(w.c, w.cal.id, WED, "dinner", w.ofS, 2);
+    const { list } = await refresh(w.c, w.list.id);
+    await tick(w.c, list, w.sName);
+    const { id } = row(list, w.sName);
+    clock = new Date("2026-12-22T10:00:00.000Z");
+    const undo = await merge(w.s, w.t);
+    // Bought 400 g: 200 eaten on Monday, 200 for Wednesday.
+    expect(rows((await again(w.c, list.id)).list)).toEqual([bought(id)]);
+    await put(w.c, w.cal.id, THU, "dinner", w.ofT, 2);
+    expect(rows((await refresh(w.c, list.id)).list)).toEqual([bought(id, "300")]);
+    await undo();
+    const parted = (await again(w.c, list.id)).list;
+    expect(rows(parted)).toContainEqual(bought(id));
+    expect(parted.items.filter((i) => i.id !== id)).toMatchObject([{ checked: false, content: { ingredientId: w.t, missing: g(300) } }]);
+  });
+});
+
+describe("a list with both foods", () => {
+  it.each([["on the table", false], ["in the pantry", true]])("both bought, %s: both stay, one row says what is missing, and the undo finds each", async (_where, stored) => {
+    const w = await week({ target: true });
+    for (const [name, grams] of [[w.sName, 200], [w.tName, 300]] as const) {
+      await tick(w.c, w.list, name);
+      if (stored) await store(w.c, w.list, name, w.pantry.id, g(grams));
+    }
+    const [idS, idT] = [row(w.list, w.sName).id, row(w.list, w.tName).id];
+    const undo = await merge(w.s, w.t);
+    const { preview, list } = await again(w.c, w.list.id);
+    expect(preview.changes.every((x) => x.kind === "unchanged_checked")).toBe(true);
+    expect(rows(list)).toEqual(both(bought(idS), bought(idT)));
+
+    await put(w.c, w.cal.id, THU, "dinner", w.ofS, 4);
+    const grown = await refresh(w.c, list.id);
+    expect(rows(grown.list)).toEqual(both(bought(idS, "400"), bought(idT)));
+
+    await undo();
+    expect(rows((await again(w.c, list.id)).list)).toEqual(both(bought(idS, "400"), bought(idT)));
+  });
+
+  it.each([["the one that goes", true], ["the one that stays", false]])("only %s bought: the other goes, for what it asked", async (_which, source) => {
+    const w = await week({ target: true });
+    const [kept, left] = source ? [w.sName, "300"] : [w.tName, "200"];
+    await tick(w.c, w.list, kept);
+    const { id } = row(w.list, kept);
+    const undo = await merge(w.s, w.t);
+    const { list } = await again(w.c, w.list.id);
+    expect(rows(list)).toEqual([bought(id, left)]);
+    await undo();
+    const parted = (await again(w.c, list.id)).list;
+    expect(parted.items).toHaveLength(2);
+    expect(rows(parted)).toContainEqual(bought(id));
+    expect(parted.items.find((i) => i.id !== id)).toMatchObject({ checked: false, content: { ingredientId: source ? w.t : w.s, missing: g(left) } });
+  });
+
+  it("neither bought: one row for all of it, then two again", async () => {
+    const w = await week({ target: true });
+    const undo = await merge(w.s, w.t);
+    const { list } = await again(w.c, w.list.id);
+    expect(list.items).toMatchObject([{ id: row(w.list, w.tName).id, content: { ingredientId: w.t, required: g(500) } }]);
+    await undo();
+    const parted = (await again(w.c, list.id)).list;
+    expect(parted.items.map((i) => [i.content!.ingredientId, i.content!.required!.value]).sort()).toEqual([[w.s, "200"], [w.t, "300"]].sort());
+  });
+});
+
+describe("«Basta così», already said", () => {
+  /** 400 g needed, some of it at the seaside, nobody knows how much, 300 g in the pantry of the list. */
+  async function answered() {
+    const w = await week();
+    await tick(w.c, w.list, w.sName);
+    await store(w.c, w.list, w.sName, (await pantryOf(w.c, "Mare")).id, null);
+    expect((await w.c.req("POST", `/pantries/${w.pantry.id}/lots`, { ingredientId: w.s, quantityState: "known", quantity: g(300) })).status).toBe(201);
+    await put(w.c, w.cal.id, WED, "dinner", w.ofS, 2);
+    const asked = row((await refresh(w.c, w.list.id)).list, w.sName);
+    expect(asked).toMatchObject({ checked: true, toCheck: true });
+    const enough = async () => {
+      const now = (await get(w.c, w.list.id)).items.find((i) => i.id === asked.id)!;
+      expect((await w.c.req("PATCH", `/shopping-lists/${w.list.id}/items/${now.id}`, { expectedVersion: now.version, enough: true })).status).toBe(200);
+    };
+    await enough();
+    const throwAway = async () => {
+      const { lots } = (await w.c.req("GET", `/pantries/${w.pantry.id}`)).json as PantryDetail;
+      expect((await w.c.req("DELETE", `/pantries/${w.pantry.id}/lots/${lots[0]!.id}`)).status).toBe(204);
+    };
+    const toCheck = async () => {
+      const { list } = await again(w.c, w.list.id);
+      expect(list.items.map((i) => [i.id, i.checked])).toEqual([[asked.id, true]]);
+      return list.items[0]!.toCheck;
+    };
+    return { ...w, enough, throwAway, toCheck };
+  }
+
+  it("stays said after the merge and after the undo", async () => {
+    const w = await answered();
+    expect(await w.toCheck()).toBe(false);
+    const undo = await merge(w.s, w.t);
+    expect(await w.toCheck()).toBe(false);
+    expect(await w.toCheck()).toBe(false);
+    await undo();
+    expect(await w.toCheck()).toBe(false);
+    await w.throwAway();
+    expect(await w.toCheck()).toBe(true);
+  });
+
+  it("comes back when the pantry has less; what is said then is about both, and not about one after the undo", async () => {
+    const w = await answered();
+    const undo = await merge(w.s, w.t);
+    await w.throwAway();
+    expect(await w.toCheck()).toBe(true);
+    await w.enough();
+    expect(await w.toCheck()).toBe(false);
+    await undo();
+    expect(await w.toCheck()).toBe(true);
+    await w.enough();
+    expect(await w.toCheck()).toBe(false);
+  });
+});
+
+describe("a preview made before", () => {
+  it("is not applied after a merge of its foods, nor after the undo; one that has none of them is", async () => {
+    const w = await week();
+    const previewed = async () => {
+      const list = await get(w.c, w.list.id);
+      const res = await w.c.req("POST", `/shopping-lists/${list.id}/recalculate`, same(list));
+      return res.json as Recalculation;
+    };
+    const applied = async (p: Recalculation) => w.c.req("POST", `/shopping-lists/${w.list.id}/apply-recalculation`, { recalculationId: p.recalculationId, expectedVersion: p.baseListVersion });
+    const before = await previewed();
+    const undo = await merge(w.s, w.t);
+    const refused = await applied(before);
+    expect([refused.status, refused.json.error]).toMatchObject([409, { code: "VERSION_CONFLICT", retryable: true }]);
+    const during = await previewed();
+    await undo();
+    expect((await applied(during)).status).toBe(409);
+    const after = await previewed();
+    const others = await pair();
+    await merge(others.s, others.t);
+    expect((await applied(after)).status).toBe(200);
+  });
+
+  it("«Fai la spesa» on the open list, with no preview, finds the row too", async () => {
+    const w = await week();
+    await tick(w.c, w.list, w.sName);
+    const { id } = row(w.list, w.sName);
+    await merge(w.s, w.t);
+    await put(w.c, w.cal.id, TUE, "dinner", w.ofT, 2);
+    expect(rows(await shop(w.c, w.cal.id, { from: TUE, to: TUE, listId: w.list.id }, 200))).toEqual([bought(id, "300")]);
+  });
+});

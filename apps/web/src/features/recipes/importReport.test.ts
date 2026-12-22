@@ -27,6 +27,14 @@ describe("outcomeOf", () => {
   });
 });
 
+describe("discarded (import.md §4.3)", () => {
+  it("tells a draft discarded from one stopped in the queue", () => {
+    expect(outcomeOf(it_("cancelled", "DISCARDED"))).toBe("discarded");
+    expect(outcomeOf(it_("cancelled"))).toBe("cancelled");
+    expect(reportCounts([it_("ready"), it_("cancelled"), it_("cancelled", "DISCARDED"), it_("cancelled", "DISCARDED")]).parts.map((p) => p.text)).toEqual(["1 pronta", "1 fermata", "2 scartate"]);
+  });
+});
+
 describe("reportCounts", () => {
   it("writes the first line in order, singular and plural", () => {
     const r = reportCounts([it_("ready"), it_("ready"), it_("queued"), it_("running"), it_("duplicate", "DUPLICATE_IN_BATCH"), it_("failed", "VALIDATION_FAILED", null), it_("failed", "VALIDATION_FAILED", null)]);

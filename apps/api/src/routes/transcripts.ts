@@ -6,10 +6,10 @@ import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
-import type { AppEnv, Deps } from "../http/env.ts";
+import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { TIKTOK_SOURCE_KEY } from "../import/tiktok.ts";
-import { TranscriberError, type TranscriberClient } from "../import/transcriber-client.ts";
+import { TranscriberError } from "../import/transcriber-client.ts";
 import {
   canUpload,
   mergeAnnotations,
@@ -18,10 +18,12 @@ import {
   type StoredTranscription,
   TRANSCRIBE_JOB_TYPE,
   TRANSCRIPT_MESSAGES,
+  transcriberFor,
   uploadsToday,
 } from "../import/transcript.ts";
 import { requireAccount } from "../security/session.ts";
-import { committedAlready, draftView, inCatalog, ownsRecipe, publicRecipeForUrl } from "./imports.ts";
+import { closedDraft } from "../import/discard.ts";
+import { draftView, inCatalog, ownsRecipe, publicRecipeForUrl } from "./imports.ts";
 
 /**
  * «La ricetta è detta nel video? Aggiungi il video» (docs/algoritmi/import.md §7.2):
@@ -55,10 +57,6 @@ function transcriberError(err: TranscriberError): AppError {
   }
 }
 
-export function transcriberFor(deps: Deps): TranscriberClient | null {
-  return deps.config.TRANSCRIBE_ENABLED ? (deps.transcriber ?? null) : null;
-}
-
 export const transcriptRoutes = new Hono<AppEnv>()
   .post("/recipe-drafts/:id/video", async (c) => {
     const deps = c.get("deps");
@@ -68,7 +66,7 @@ export const transcriptRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const { db } = deps;
     const row = await requireDraft(db, id, session.principalId);
-    if (row.draft.status !== "ready") throw committedAlready();
+    if (row.draft.status !== "ready") throw closedDraft(row.draft.status);
     if (row.source.key !== TIKTOK_SOURCE_KEY) throw new AppError(422, "VALIDATION_FAILED", TRANSCRIPT_MESSAGES.notTikTok);
     const current = readTranscription(row.draft.transcription);
     if (!canUpload(current)) {
@@ -121,8 +119,9 @@ export const transcriptRoutes = new Hono<AppEnv>()
           .from(s.recipeDrafts)
           .where(and(eq(s.recipeDrafts.id, id), eq(s.recipeDrafts.ownerPrincipalId, session.principalId)))
           .for("update");
-        // Saved or given another video in another tab while this one was uploading.
-        if (!locked || locked.status !== "ready" || !canUpload(readTranscription(locked.transcription))) return false;
+        // Saved, discarded or given another video in another tab while this one was uploading.
+        if (locked && locked.status !== "ready") throw closedDraft(locked.status);
+        if (!locked || !canUpload(readTranscription(locked.transcription))) return false;
         await tx.update(s.recipeDrafts).set({ transcription: stored, updatedAt: sql`now()` }).where(eq(s.recipeDrafts.id, id));
         await tx.insert(s.videoUploads).values({ ownerPrincipalId: session.principalId, draftId: id });
         await tx.insert(s.jobs).values({ type: TRANSCRIBE_JOB_TYPE, payload: { draftId: id, audioId: extracted.audioId }, dedupeKey: `transcribe:${extracted.audioId}`, maxAttempts: 3 });
@@ -150,7 +149,7 @@ export const transcriptRoutes = new Hono<AppEnv>()
         .where(and(eq(s.recipeDrafts.id, id), eq(s.recipeDrafts.ownerPrincipalId, session.principalId)))
         .for("update");
       if (!draft) throw notFound();
-      if (draft.status !== "ready") throw committedAlready();
+      if (draft.status !== "ready") throw closedDraft(draft.status);
       const t = readTranscription(draft.transcription);
       if (!t || t.status !== "ready" || !t.text) throw new AppError(422, "VALIDATION_FAILED", TRANSCRIPT_MESSAGES.nothingToDecide);
       if (draft.version !== body.expectedVersion) throw versionConflict(draft.version);

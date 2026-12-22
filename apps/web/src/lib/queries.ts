@@ -191,7 +191,10 @@ export const draftQuery = (id: string) =>
   queryOptions({
     queryKey: queryKeys.draft(id),
     queryFn: ({ signal }) => api<RecipeDraft>(`/recipe-drafts/${id}`, { signal }),
+    // Never read again under the form being edited; always read again when the page is opened, since
+    // it may have been saved, discarded or put back from the list meanwhile.
     staleTime: Infinity,
+    gcTime: 0,
   });
 
 export const pantryDetailQuery = (id: string) =>

@@ -481,6 +481,7 @@ interface ReqState {
   presenceUnknownLotIds: string[];
   hasPresence: boolean;
   missing: D | null;
+  uncovered: D;
   status: RequirementStatus;
   extra: ExtraClass;
 }
@@ -499,6 +500,7 @@ function allocate(input: EngineInput, reqs: Req[]): Map<string, ReqState> {
       presenceUnknownLotIds: [],
       hasPresence: false,
       missing: null,
+      uncovered: ZERO,
       status: "to_confirm",
       extra: "uncertain",
     });
@@ -557,6 +559,24 @@ function allocate(input: EngineInput, reqs: Req[]): Map<string, ReqState> {
     }
   }
 
+  // Nothing was set aside for a need with a q.b. in it. Its known part still has to come out of what
+  // is left, once for each lot, or two needs of the same lot would both count it.
+  for (const req of order) {
+    if (!req.hasKnown) continue;
+    const st = states.get(req.id)!;
+    st.uncovered = D.max(req.known.minus(st.allocated), ZERO);
+    if (req.unknownReasons.size === 0) continue;
+    for (const lot of lotOrder) {
+      const cap = req.accepted.includes(lot.ingredientId) ? capacity.get(lot.lotId) : undefined;
+      const here = cap && convertBase(cap.value, cap.dimension, req.dimension, [lot.ingredientId], input.conversions);
+      if (!cap || !here || here.lte(0) || st.uncovered.lte(0)) continue;
+      const take = D.min(st.uncovered, here);
+      st.uncovered = st.uncovered.minus(take);
+      const used = take.eq(here) ? cap.value : convertBase(take, req.dimension, cap.dimension, [lot.ingredientId], input.conversions)!;
+      cap.value = D.max(cap.value.minus(used), ZERO);
+    }
+  }
+
   for (const st of states.values()) {
     const { req } = st;
     if (req.unresolvedIngredient) {
@@ -567,6 +587,7 @@ function allocate(input: EngineInput, reqs: Req[]): Map<string, ReqState> {
     if (st.confirmed === "sufficient") {
       st.allocated = req.hasKnown ? req.known : ZERO;
       st.missing = ZERO;
+      st.uncovered = ZERO;
       st.status = "available";
       st.extra = "none";
       continue;
@@ -1058,6 +1079,10 @@ export function computeQuote(input: EngineInput): EngineResult {
       scale: toDecimalString(r.scale),
       allocated: toDecimalString(st.allocated),
       missing: st.missing === null ? null : toDecimalString(st.missing),
+      pantry: {
+        uncovered: r.hasKnown ? toDecimalString(st.uncovered) : null,
+        holds: st.presenceUnknownLotIds.length > 0 && st.confirmed !== "not_enough" ? "unknown" : st.hasPresence ? "known" : "nothing",
+      },
       allocations: st.allocations.map((a) => ({ lotId: a.lotId, quantity: toDecimalString(a.quantity), unit: a.unit })),
       presenceUnknownLotIds: st.presenceUnknownLotIds,
       confirmation: st.confirmation,

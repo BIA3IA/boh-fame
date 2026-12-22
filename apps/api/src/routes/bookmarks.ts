@@ -73,6 +73,12 @@ export const bookmarkRoutes = new Hono<AppEnv>()
     const result = await db.transaction(async (tx) => {
       // One at a time per person: the limit and «one per link» hold under concurrency.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`bookmarks:${session.principalId}`}))`);
+      // The draft first, then its row, as «Non la voglio» does: of the two, the second sees the first.
+      await tx
+        .select({ id: s.recipeDrafts.id })
+        .from(s.recipeDrafts)
+        .where(and(eq(s.recipeDrafts.importItemId, body.importItemId), eq(s.recipeDrafts.ownerPrincipalId, session.principalId)))
+        .for("update");
       const [item] = await tx
         .select({
           id: s.importItems.id,

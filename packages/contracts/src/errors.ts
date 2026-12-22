@@ -32,6 +32,11 @@ export const ErrorCode = z.enum([
    * its metadata (docs/algoritmi/import.md §3.1, step 5). The item offers «Salva come segnalibro».
    */
   "TITLE_ONLY",
+  /**
+   * Batch item only, on a `cancelled` one: «Non la voglio» after reading it (docs/algoritmi/import.md
+   * §4.3), so not one stopped in the queue. It stays when the draft is gone.
+   */
+  "DISCARDED",
   // Video added to a TikTok draft (docs/algoritmi/import.md §7)
   /** 413: over VideoLimits.maxBytes. */
   "VIDEO_TOO_LARGE",
