@@ -484,7 +484,7 @@ describe("/importazioni/:draftId", () => {
     expect(screen.getByText(/Autrice Finta/)).toBeInTheDocument();
     // The title, then what to check, then the source in one closed row.
     const notes = screen.getByRole("region", { name: "Da controllare (1)" });
-    const source = screen.getByRole("heading", { name: "Da GialloZafferano · Autrice Finta" });
+    const source = screen.getByRole("heading", { name: "Da GialloZafferano\u00a0· Autrice Finta" });
     expect(screen.getByLabelText("Titolo").compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(notes.compareDocumentPosition(source) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(source.closest("details")).not.toHaveAttribute("open");
@@ -922,7 +922,7 @@ describe("/importazioni/:draftId for a TikTok video", () => {
     renderAt(`/importazioni/${VIDEO_DRAFT}`);
     // The review page is a lazy chunk: under a loaded machine its first render takes more than 1 s.
     expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Da TikTok · @cuoca.finta" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Da TikTok\u00a0· @cuoca.finta" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Guarda il video originale" })).toHaveAttribute("href", videoDraft.video!.url);
     expect(screen.getByText("Didascalia del video")).toBeInTheDocument();
     expect(screen.getByText(/ricetta nel video!/)).toBeInTheDocument();
