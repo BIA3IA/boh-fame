@@ -7,14 +7,14 @@ import {
   type Recalculation,
 } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
-import { calendarChanges, chooseMeals, daysFrom, eatenBy, freeEntriesOf, fromMeal, isPast, mealRef, mergeDays, missedMeals, type MealTag, type Need, type NextRecipe, type ShoppingChoice, type ShoppingMeal, updatedFromCalendar, weekdayIndex, zonedDate } from "@boh/domain";
-import { and, asc, between, desc, eq, inArray, isNull } from "drizzle-orm";
+import { calendarChanges, chooseMeals, daysFrom, eatenBy, freeEntriesOf, fromMeal, isPast, mealRef, mergeDays, missedMeals, type MealTag, type Need, type NextRecipe, type ShoppingChoice, updatedFromCalendar, weekdayIndex, zonedDate } from "@boh/domain";
+import { and, asc, between, desc, eq, isNull } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
 import { AppError } from "../http/errors.ts";
 import { loadVisibleContext } from "../pricing/visibility.ts";
 import { computeNeed, computeProposal, planFor, type ListInputs, type ListRow, type Proposal, type StoredSelection } from "./service.ts";
-import { calendarNow, listedElsewhere, loadShoppingMeals, ownedBy, storedRecipes, type StoredRecipe, type StoredRecipes, withCalendar } from "./week-meals.ts";
+import { calendarNow, freeEntriesNow, listedElsewhere, loadShoppingMeals, ownedBy, storedRecipes, type StoredRecipe, type StoredRecipes, withCalendar } from "./week-meals.ts";
 
 /**
  * «La spesa della settimana» (docs/algoritmi/calendario.md §8): the recipes of a list from the
@@ -209,10 +209,7 @@ export async function weekPlan(db: Db, calendar: CalendarRow, target: ListRow | 
   if (!planDays) throw invalid("to", `Una lista tiene al massimo ${LIST_PLAN_DAYS} giorni: fanne una nuova.`);
   const taken = new Set(choice.take.map((m) => m.id));
   const excludedMealIds = [...new Set([...(list?.excludedMealIds ?? []).filter((id) => !taken.has(id)), ...choice.leaveOut.map((m) => m.id)])];
-  // The free entries of the days added replace those of the same days; the other days keep theirs.
-  const before = ((list?.freeEntries ?? []) as ShoppingChoice["freeEntries"]).filter((e) => !days.includes(e.date));
-  const freeEntries = [...before, ...choice.freeEntries].sort((a, b) => a.date.localeCompare(b.date));
-  const plan = { calendarId: calendar.id, planDays, excludedMealIds, freeEntries };
+  const plan = { calendarId: calendar.id, planDays, excludedMealIds, freeEntries: await freeEntriesNow(db, calendar, planDays) };
   return {
     choice,
     recipes: [...stored.rows.map(asStored), ...choice.take.map((m) => asPlanned(fromMeal(m)))],
@@ -289,13 +286,8 @@ export async function proposeFromCalendar(db: Database, config: Config, principa
   const known = rows.map((r) => (r.alone ? { ...r, lost: false } : r));
   const recipes = updatedFromCalendar(known, plan, state).map(asPlanned);
   const proposal = await proposeRecipes(db, config, principalId, recipes, rows, await contextOf(db, config, principalId, list), { list, calendar, unclear: stored.unclear }, now);
-  return { ...proposal, plan: { freeEntries: freeEntriesIn(list, state.meals) } };
+  return { ...proposal, confirmedMealIds: asked ? [...listedMealIds!] : [], plan: { freeEntries: freeEntriesOf(state.meals.filter((m) => list.planDays.includes(m.date))) } };
 }
-
-const freeEntriesIn = (list: ListRow, meals: readonly ShoppingMeal[]) => freeEntriesOf(meals.filter((m) => list.planDays.includes(m.date)));
-
-/** «Non nella spesa» as the calendar says now: it can change with nothing to buy more or less (§8.1). */
-export const freeEntriesNow = async (db: Db, list: ListRow, calendar: CalendarRow) => (list.planDays.length ? freeEntriesIn(list, await loadShoppingMeals(db, calendar, inArray(s.meals.date, list.planDays))) : []);
 
 /**
  * Applying a preview that brings in meals: one that another open list took meanwhile would be
@@ -303,7 +295,7 @@ export const freeEntriesNow = async (db: Db, list: ListRow, calendar: CalendarRo
  */
 export async function assertNotTakenMeanwhile(tx: Tx, list: ListRow, calendar: CalendarRow, proposal: Proposal) {
   // As the preview read them: a meal the list found again (`relink`) was in it already.
-  const had = new Set((await storedRecipes(tx, list, calendar)).rows.map((r) => r.meal?.id));
+  const had = new Set([...(proposal.confirmedMealIds ?? []), ...(await storedRecipes(tx, list, calendar)).rows.map((r) => r.meal?.id)]);
   const added = proposal.selections.flatMap((x) => (x.meal?.id && !had.has(x.meal.id) ? [x.meal.id] : []));
   if (added.length === 0) return;
   if ((await listedElsewhere(tx, calendar, added, list.id)).sure.size > 0) {

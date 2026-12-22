@@ -304,7 +304,7 @@ describe("the calendar changes after the list (§8.3)", () => {
     expect(after.selections.map((x) => x.title)).toEqual(["Carbonara"]);
   });
 
-  it("«Non nella spesa» follows the calendar at every recalculation, also with nothing else to change", async () => {
+  it("«Non nella spesa» follows the calendar by itself, with nothing to update", async () => {
     const w = await house();
     await put(w.bianca, w.cal.id, MON, "dinner", await recipe(w.bianca, input("Risotto", 2, "160 g di riso carnaroli"), "public"));
     const made = await w.bianca.req("POST", `/calendars/${w.cal.id}/meals`, { kind: "undecided", date: WED, slot: "dinner", options: [{ kind: "free", text: "pizza fuori" }] });
@@ -313,8 +313,9 @@ describe("the calendar changes after the list (§8.3)", () => {
     expect(list.freeEntries).toMatchObject([{ reason: "other" }]);
     expect((await w.bianca.req("DELETE", `/meals/${made.json.id}?expectedVersion=${made.json.version}`)).status).toBe(204);
     await put(w.bianca, w.cal.id, WED, "dinner", "pizza fuori");
-    const preview = (await w.bianca.req("POST", `/shopping-lists/${list.id}/recalculate`, { recipes: list.selections.map((x) => ({ ...x.input, mealId: x.meal!.id })), pantryId: null, salesContextId: null })).json as Recalculation;
-    expect((await apply(w.bianca, list, preview)).freeEntries).toMatchObject([{ title: "pizza fuori", reason: "free" }]);
+    const now = await get(w.bianca, list.id);
+    expect(now.freeEntries).toMatchObject([{ title: "pizza fuori", reason: "free" }]);
+    expect(now.calendar!.changes).toEqual([]);
   });
 
   it("may end with no recipes at all", async () => {

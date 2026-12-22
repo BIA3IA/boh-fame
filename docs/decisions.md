@@ -4910,7 +4910,8 @@ le aggiunte e i buchi riempiti scrivendo il codice (**decisi da noi, si possono 
 - **Due rotte in più** di A.3: l'anteprima della finestra «Fai la spesa» e
   `recalculate-from-calendar`, che prepara «Aggiorna la lista». Si applica con la rotta di sempre.
   La creazione riceve anche dispensa, negozio, carta e «da ricomprare», come una lista da ricetta.
-- **`shopping_lists.free_entries`** arriva adesso, da spesa A.11: serve a «Non nella spesa».
+- **`shopping_lists.free_entries`** arriva adesso, da spesa A.11: serve a «Non nella spesa». Finché la
+  lista è aperta, la pagina la legge dal calendario di adesso; la copia serve quando si archivia.
 - **La spesa parte da oggi**: i giorni passati non si scelgono, anche se la settimana sullo schermo li
   contiene.
 - **La dispensa** è quella di sempre per le liste (la predefinita, o una della casa): la dispensa del
@@ -4959,7 +4960,8 @@ dispense (indice nuovo su `inventory_events.operation_id`). Scelte:
   una parte e un pasto passato l'ha usata, la lista può chiedere quella parte in più. Se il comprato è un
   po' in quella dispensa e un po' altrove, e da questo dipende se manca qualcosa, l'anteprima dice «Già
   presi, ma non sappiamo quanto ne resta: controlla se bastano», e la riga resta com'è con scritto
-  «controlla se basta», finché qualcuno tocca la spunta.
+  «Controlla se basta» e il pulsante «Basta così». Risposto una volta, torna solo se c'è più da cucinare.
+  Limite: un secondo pasto senza quantità, dopo la risposta sul primo, non lo fa tornare.
 - **Spuntare vuol dire aver comprato quello che la lista chiedeva**, non la confezione intera: il resto
   del pacco conta solo quando entra in dispensa, dove si scrive quanto si è preso davvero.
 - **Un pasto passato tolto dalla lista o dal calendario vale come non cucinato**: quello che era per lui

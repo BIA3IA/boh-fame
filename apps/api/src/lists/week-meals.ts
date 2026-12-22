@@ -1,6 +1,6 @@
 import { type ListCalendar, type ListedIn, type MealSlot, QuoteRecipeInput } from "@boh/contracts";
 import { recipeVisibleInHouse, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
-import { calendarChanges, comparesWithCalendar, type ListedRecipe, type MealTag, relink, type ShoppingMeal, zonedDate } from "@boh/domain";
+import { calendarChanges, comparesWithCalendar, freeEntriesOf, type ListedRecipe, type MealTag, relink, type ShoppingMeal, zonedDate } from "@boh/domain";
 import { and, asc, eq, exists, inArray, isNull, ne, or, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import { listVisible } from "../houses/access.ts";
@@ -134,6 +134,9 @@ export async function loadShoppingMeals(db: Db, calendar: CalendarOwner, where: 
     unavailable: recipeId && versionId ? null : m.recipeId === null || !calendar.houseId ? "gone" : "not_shared",
   }));
 }
+
+/** «Non nella spesa» for these days, as the calendar says now (§8.1). */
+export const freeEntriesNow = async (db: Db, calendar: CalendarOwner, days: readonly string[]) => (days.length ? freeEntriesOf(await loadShoppingMeals(db, calendar, inArray(s.meals.date, [...days]))) : []);
 
 /** The open lists some meals are in, among those `where` lets through; archived lists don't count. */
 async function openListsOf(db: Db, mealIds: string[], where: SQL | undefined): Promise<Map<string, ListedIn[]>> {

@@ -323,6 +323,8 @@ export const ItemPatch = z.object({
   department: Department.optional(),
   note: note.optional(),
   paidCents: z.int().nonnegative().max(10_000_000).nullable().optional(),
+  /** «Basta così»: the answer to `toCheck`. */
+  enough: z.literal(true).optional(),
 });
 export type ItemPatch = z.input<typeof ItemPatch>;
 

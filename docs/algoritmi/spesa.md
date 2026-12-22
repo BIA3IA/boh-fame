@@ -554,9 +554,11 @@ modi, secondo dove è finito il comprato:
 - **Mai troppo poco in silenzio.** Dove l'app non può sapere chi ha mangiato cosa, chiede di più o dice
   «controlla se bastano». Una quantità sconosciuta è sempre «controlla»: né zero né un numero. Vale anche
   per un pasto nuovo senza quantità («spaghetti», «q.b.») su una riga comprata a peso.
+  Se una parte manca di sicuro, la riga dice tutte e due le cose: quanto integrare e di controllare.
 - **«Controlla» resta scritto sulla riga** (`shopping_items.to_check`), perché aggiungendo giorni a una
-  lista aperta non c'è un'anteprima che lo dica. Se ne va quando qualcuno tocca la spunta, o quando il
-  ricalcolo dopo sa la risposta.
+  lista aperta non c'è un'anteprima che lo dica. Se ne va con «Basta così», toccando la spunta, mettendo
+  l'acquisto in dispensa o quando il ricalcolo dopo sa la risposta. La riga ricorda per quanto l'ha chiesto
+  (`checked_for`, pasti passati compresi) e lo richiede solo se c'è più da cucinare di allora.
 - **Un pasto passato ha mangiato quello che dice il calendario adesso**, persone e ricetta, anche se la
   lista era stata fatta per altri numeri. Nella lista resta com'era, come storia.
 - **«Da integrare» si rifà ogni volta**: quando non manca più niente se ne va, e l'anteprima lo dice.
