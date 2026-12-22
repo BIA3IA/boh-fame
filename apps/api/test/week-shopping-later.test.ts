@@ -185,6 +185,24 @@ describe("what was bought is counted once (spec §15.3)", () => {
     expect((await again(lotGone ? w.pantry.id : null)).toCheck).toBe(true);
   });
 
+  it.each([["800 g di spaghetti\nspaghetti q.b."], ["spaghetti q.b."]])("«Basta così» with a q.b. in it (%j), then the lot is thrown away: it asks again", async (ingredients) => {
+    const w = await monday();
+    await tick(w.c, w.list, "spaghetti");
+    await store(w.c, w.list, "spaghetti", w.pantry.id, g("1000"));
+    await put(w.c, w.cal.id, WED, "dinner", await recipe(w.c, input("Pasta a occhio", 2, ingredients)), 2);
+    const asked = row((await refresh(w.c, w.list.id)).list, "spaghetti");
+    expect(asked).toMatchObject({ checked: true, toCheck: true });
+    expect((await w.c.req("PATCH", `/shopping-lists/${w.list.id}/items/${asked.id}`, { expectedVersion: asked.version, enough: true })).status).toBe(200);
+    const again = async () => {
+      const list = await get(w.c, w.list.id);
+      return row(await apply(w.c, list, (await w.c.req("POST", `/shopping-lists/${list.id}/recalculate`, same(list))).json as Recalculation), "spaghetti");
+    };
+    expect((await again()).toCheck).toBe(false);
+    const { lots } = (await w.c.req("GET", `/pantries/${w.pantry.id}`)).json as PantryDetail;
+    expect((await w.c.req("DELETE", `/pantries/${w.pantry.id}/lots/${lots[0]!.id}`)).status).toBe(204);
+    expect((await again()).toCheck).toBe(true);
+  });
+
   it("a meal with no amount does not hide what is missing for sure", async () => {
     const w = await monday({ pantry: false });
     await tick(w.c, w.list, "spaghetti");

@@ -210,6 +210,17 @@ describe("pantry and quantities", () => {
     expect(res.extras).toEqual({ extraMin: 1, extraMax: 1 });
   });
 
+  it("what the pantry is known not to cover, also next to a q.b. or a lot of unknown amount", () => {
+    const pantryOf = (lots: EngineInput["lots"], lines = [line("pasta", "pasta", "800", "g"), line("pasta", "pasta", null, null)]) => computeQuote(input({ recipes: [recipe(lines)], lots })).requirements[0]!;
+    const known = (value: string) => lot("pasta", { value, unit: "g" });
+    expect(pantryOf([known("1000")])).toMatchObject({ missing: null, pantry: { uncovered: "0", holds: "known" } });
+    expect(pantryOf([known("300")])).toMatchObject({ missing: null, pantry: { uncovered: "500", holds: "known" } });
+    expect(pantryOf([known("300"), lot("pasta", null)])).toMatchObject({ missing: null, pantry: { uncovered: "500", holds: "unknown" } });
+    expect(pantryOf([])).toMatchObject({ missing: null, pantry: { uncovered: "800", holds: "nothing" } });
+    expect(pantryOf([known("300")], [line("pasta", "pasta", "800", "g")])).toMatchObject({ missing: "500", pantry: { uncovered: "500", holds: "known" } });
+    expect(pantryOf([known("300")], [line("pasta", "pasta", null, null)])).toMatchObject({ pantry: { uncovered: null, holds: "known" } });
+  });
+
   it("AC-12: unknown quantity is not sufficient; a confirmation stops applying when the need grows", () => {
     const lines = [line("pasta", "pasta", "200", "g")];
     const unknown = computeQuote(input({ products: [pasta], observations: prices, recipes: [recipe(lines)], lots: [lot("pasta", null)] }));

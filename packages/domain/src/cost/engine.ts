@@ -481,6 +481,7 @@ interface ReqState {
   presenceUnknownLotIds: string[];
   hasPresence: boolean;
   missing: D | null;
+  uncovered: D;
   status: RequirementStatus;
   extra: ExtraClass;
 }
@@ -499,6 +500,7 @@ function allocate(input: EngineInput, reqs: Req[]): Map<string, ReqState> {
       presenceUnknownLotIds: [],
       hasPresence: false,
       missing: null,
+      uncovered: ZERO,
       status: "to_confirm",
       extra: "uncertain",
     });
@@ -557,8 +559,19 @@ function allocate(input: EngineInput, reqs: Req[]): Map<string, ReqState> {
     }
   }
 
+  /** What the pantry is known to have left for a need: nothing was set aside for one with a q.b. in it. */
+  const known = (req: Req): D =>
+    lots.reduce((sum, l) => {
+      const cap = req.accepted.includes(l.ingredientId) ? capacity.get(l.lotId) : undefined;
+      return sum.plus((cap && convertBase(cap.value, cap.dimension, req.dimension, [l.ingredientId], input.conversions)) ?? ZERO);
+    }, ZERO);
+
   for (const st of states.values()) {
     const { req } = st;
+    if (req.hasKnown && st.confirmed !== "sufficient") {
+      const without = req.known.minus(req.unknownReasons.size > 0 ? known(req) : st.allocated);
+      st.uncovered = without.gt(0) ? without : ZERO;
+    }
     if (req.unresolvedIngredient) {
       st.status = "to_confirm";
       st.extra = "uncertain";
@@ -1058,6 +1071,10 @@ export function computeQuote(input: EngineInput): EngineResult {
       scale: toDecimalString(r.scale),
       allocated: toDecimalString(st.allocated),
       missing: st.missing === null ? null : toDecimalString(st.missing),
+      pantry: {
+        uncovered: r.hasKnown ? toDecimalString(st.uncovered) : null,
+        holds: st.presenceUnknownLotIds.length > 0 && st.confirmed !== "not_enough" ? "unknown" : st.hasPresence ? "known" : "nothing",
+      },
       allocations: st.allocations.map((a) => ({ lotId: a.lotId, quantity: toDecimalString(a.quantity), unit: a.unit })),
       presenceUnknownLotIds: st.presenceUnknownLotIds,
       confirmation: st.confirmation,

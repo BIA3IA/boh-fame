@@ -559,7 +559,9 @@ modi, secondo dove è finito il comprato:
   lista aperta non c'è un'anteprima che lo dica. Se ne va con «Basta così», toccando la spunta, mettendo
   l'acquisto in dispensa o quando il ricalcolo dopo sa la risposta. La riga ricorda per quanto l'ha chiesto
   (`checked_for`, pasti passati compresi) e lo richiede solo se c'è più da cucinare di allora, o se nella
-  dispensa della lista ce n'è meno (un lotto tolto, un'altra dispensa): può richiederlo anche perché un
+  dispensa della lista ce n'è meno (un lotto tolto, un'altra dispensa). Per saperlo ricorda quanto del
+  fabbisogno restava scoperto e se lì c'era qualcosa (`gaps`): `missing` non basta, perché con un «q.b.»
+  accanto è sempre sconosciuto. Può richiederlo anche perché un
   pasto cucinato oggi l'ha usata. Limite: se manca un numero sicuro e in più c'è un pasto senza quantità,
   con parte del comprato altrove, la riga può dire solo «controlla», senza il numero.
 - **Un pasto passato ha mangiato quello che dice il calendario adesso**, persone e ricetta, anche se la

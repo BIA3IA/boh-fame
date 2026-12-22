@@ -4,7 +4,7 @@ import { Ownership } from "./houses.ts";
 import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
 import { Category } from "./recipes.ts";
 import { ClientOperationId, RestockReason } from "./pantry.ts";
-import { PriceAttribution, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
+import { PantryHolds, PriceAttribution, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
 import { FreeEntry, LIST_HAND_RECIPES, LIST_PLAN_MEALS, ListCalendar, SelectionMeal } from "./week-shopping.ts";
 
 /**
@@ -78,6 +78,18 @@ export const ItemRecipeRef = z.object({ recipeId: Id, title: z.string() });
 export type ItemRecipeRef = z.infer<typeof ItemRecipeRef>;
 
 /**
+ * How far the pantry goes for one need of a row, when that decides nothing by itself: a later
+ * recalculation compares, to know whether the pantry has less than when someone looked (spesa.md §8.1).
+ */
+export const PantryGap = z.object({
+  requirementId: z.string(),
+  /** What the amounts known in the pantry don't reach; null when only q.b. */
+  uncovered: Quantity.nullable(),
+  holds: PantryHolds,
+});
+export type PantryGap = z.infer<typeof PantryGap>;
+
+/**
  * Structured content of a recipe row as the server computed it. Manual rows
  * never carry one: "tovaglioli" is not reinterpreted (spec §15.1).
  */
@@ -93,6 +105,7 @@ export const ProposedItem = z.object({
   /** Still to buy after the pantry; null when not determinable. */
   missing: Quantity.nullable(),
   hasUnknownPart: z.boolean(),
+  gaps: z.array(PantryGap).optional(),
   product: ItemProduct.nullable(),
   uncertainty: ItemUncertainty.nullable(),
   recipes: z.array(ItemRecipeRef),

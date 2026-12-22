@@ -568,7 +568,7 @@ const backInPantry = {
 
 /** Nothing to check, and nothing said about it. */
 export const LOOKED_AT = { toCheck: false, checkedFor: null };
-const checkValues = (check: Check | null) => (check ? { toCheck: check.open, checkedFor: { required: check.required, missing: check.missing, hasUnknownPart: check.hasUnknownPart } } : LOOKED_AT);
+const checkValues = (check: Check | null) => (check ? { toCheck: check.open, checkedFor: { required: check.required, gaps: check.gaps, hasUnknownPart: check.hasUnknownPart } } : LOOKED_AT);
 
 /** Apply a recalculation plan on the rows as they are now: ticks and manual rows stay (spec §15.3). */
 export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) {

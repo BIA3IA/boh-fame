@@ -1,4 +1,4 @@
-import type { ItemState, ProposedItem, Quantity, RecalculationChange } from "@boh/contracts";
+import type { ItemState, PantryGap, PantryHolds, ProposedItem, Quantity, RecalculationChange } from "@boh/contracts";
 import { D } from "../decimal.ts";
 import { fromBase, toBase } from "../quantity.ts";
 
@@ -24,8 +24,8 @@ export interface ExistingItem {
 /** What a bought row was needed for when nobody could tell whether it was enough. */
 export interface NeedToCheck {
   required: Quantity | null;
-  /** What the pantry lacked for the meals to come: it can go down with nothing more to cook. */
-  missing: Quantity | null;
+  /** How far the pantry went for the meals to come: it can hold less with nothing more to cook. */
+  gaps?: readonly PantryGap[];
   /** Some of it had no amount. */
   hasUnknownPart: boolean;
 }
@@ -156,14 +156,22 @@ function checkFor(e: ExistingItem, p: ProposedItem, unknown: boolean, all: Pick<
   const allHere = !!e.entered?.length && e.entered.every((x) => x.here);
   const noAmount = p.hasUnknownPart || (all.hasUnknownPart && !allHere);
   if (!unknown && !(noAmount && !e.content!.hasUnknownPart)) return null;
-  const now: NeedToCheck = { required: all.required, missing: p.missing, hasUnknownPart: all.hasUnknownPart };
+  const now: NeedToCheck = { required: all.required, gaps: p.gaps ?? [], hasUnknownPart: all.hasUnknownPart };
   // An answer is about what there was when it was given: until then, the row keeps up.
   if (e.checkedFor && !e.toCheck && !more(e.checkedFor, now)) return { ...e.checkedFor, open: false };
   return { ...now, open: true };
 }
 
 function more(before: NeedToCheck, now: NeedToCheck): boolean {
-  return (now.hasUnknownPart && !before.hasUnknownPart) || bigger(before.required, now.required) || bigger(before.missing, now.missing);
+  return (now.hasUnknownPart && !before.hasUnknownPart) || bigger(before.required, now.required) || (now.gaps ?? []).some((g) => wider(before.gaps?.find((x) => x.requirementId === g.requirementId), g));
+}
+
+const HOLDS = ["nothing", "known", "unknown"] as const satisfies readonly PantryHolds[];
+
+/** The pantry goes less far for a need than it did: an amount went, or something with no amount. */
+function wider(before: PantryGap | undefined, now: PantryGap): boolean {
+  if (now.uncovered && new D(now.uncovered.value).lte(0)) return false;
+  return HOLDS.indexOf(now.holds) < HOLDS.indexOf(before?.holds ?? "nothing") || bigger(before?.uncovered ?? null, now.uncovered);
 }
 
 /** An amount where there was none is bigger; none now can't be told. */

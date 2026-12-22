@@ -1,4 +1,4 @@
-import type { Department, ItemRecipeRef, ProposedItem, Requirement } from "@boh/contracts";
+import type { Department, ItemRecipeRef, PantryHolds, ProposedItem, Requirement } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
 import { computeQuote } from "../cost/engine.ts";
 import { input, line, lot, observation, product, recipe } from "../cost/fixtures.ts";
@@ -322,15 +322,20 @@ describe("recalculation plan (spec §15.3, AC-33)", () => {
 
     it("looked at once, «controlla» comes back when the pantry has less, with nothing more to cook", () => {
       const row = (toCheck: boolean, checkedFor: NeedToCheck | null) => bought("200", { entered: [{ here: false, quantity: null }], toCheck, checkedFor });
-      const lacking = (grams: string | null) => item("pasta", "800", { missing: grams === null ? null : g(grams) });
+      const lacking = (grams: string | null, holds: PantryHolds = "known") => item("pasta", "800", { gaps: [{ requirementId: "pasta", uncovered: grams === null ? null : g(grams), holds }] });
       const [first] = planRecalculation([row(false, null)], [lacking("100")]).ops as Array<{ check: NeedToCheck }>;
-      expect(first!.check).toMatchObject({ required: g("800"), missing: g("100") });
-      for (const grams of ["100", "50", null]) expect(planRecalculation([row(false, first!.check)], [lacking(grams)])).toMatchObject({ ops: [{ check: { open: false, missing: g("100") } }] });
-      expect(planRecalculation([row(false, first!.check)], [lacking("800")])).toMatchObject({ ops: [{ check: { open: true, missing: g("800") } }], changes: [{ kind: "to_check" }] });
+      expect(first!.check).toMatchObject({ required: g("800"), gaps: [{ uncovered: g("100") }] });
+      for (const grams of ["100", "50", "0"]) expect(planRecalculation([row(false, first!.check)], [lacking(grams)])).toMatchObject({ ops: [{ check: { open: false, gaps: [{ uncovered: g("100") }] } }] });
+      expect(planRecalculation([row(false, first!.check)], [lacking("800")])).toMatchObject({ ops: [{ check: { open: true, gaps: [{ uncovered: g("800") }] } }], changes: [{ kind: "to_check" }] });
       // Not answered yet: the answer will be about the need of now.
-      expect(planRecalculation([row(true, { ...first!.check, missing: g("800") })], [lacking("100")])).toMatchObject({ ops: [{ check: { open: true, missing: g("100") } }] });
+      expect(planRecalculation([row(true, { ...first!.check, gaps: lacking("800").gaps! })], [lacking("100")])).toMatchObject({ ops: [{ check: { open: true, gaps: [{ uncovered: g("100") }] } }] });
+      // Only q.b.: there is no amount to compare, but it was there and now it is not.
+      for (const [holds, open] of [["known", false], ["nothing", true]] as const) {
+        const [op] = planRecalculation([row(false, { ...first!.check, gaps: lacking(null).gaps! })], [lacking(null, holds)]).ops as Array<{ check: NeedToCheck }>;
+        expect(op!.check).toMatchObject({ open });
+      }
       // It held some without saying how much, and now it is known to hold nothing.
-      expect(planRecalculation([row(false, { ...first!.check, missing: null })], [lacking("800")])).toMatchObject({ ops: [{ check: { open: true } }] });
+      expect(planRecalculation([row(false, { ...first!.check, gaps: lacking("800", "unknown").gaps! })], [lacking("800")])).toMatchObject({ ops: [{ check: { open: true } }] });
     });
 
     it("one product for two needs, and only one is left: the same row, not a second one", () => {
