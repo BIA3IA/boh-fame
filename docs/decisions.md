@@ -4732,6 +4732,25 @@ Se sono state contate da giorni diversi e la differenza decide tra «basta» e �
 Se si risponde durante l'unione, la risposta riguarda tutti e due gli alimenti (`checked_for.of`): dopo
 l'annullamento non vale per uno solo, e la domanda torna.
 
+Dopo la seconda review, sempre **deciso su delega della proprietaria, 22/12/2026, si può cambiare**:
+
+- **I due alimenti si misurano in modo diverso** (uno a millilitri, l'altro a grammi). Il fabbisogno è nella
+  misura di chi resta: le quantità della riga comprata (quanto serviva, quanto è entrato in dispensa, quanto
+  copriva, «Basta così») si convertono con le conversioni del catalogo, solo per il confronto. Se una
+  conversione non c'è, o se la riga era una confezione per due cose, la riga dice «controlla», mai «non più
+  necessario». Una differenza sotto 0,001 è arrotondamento, non roba da comprare.
+- **L'alimento privato di un altro**, in una ricetta condivisa con la casa, per chi non lo vede è solo una riga
+  di ricetta (`line:<id>`). Se viene unito a un alimento pubblico, quella riga si legge come l'alimento pubblico.
+  Se resta privato, resta una riga: il suo nome non compare in nessuna risposta, e nemmeno che esiste.
+- **L'account di chi l'aveva proposto non c'è più**: l'alimento e il rimando se ne sono andati con lui, e la
+  riga si ritrova dal registro dell'operatrice (`catalog.ingredient.merge`), che ha già i due id. Non si
+  conserva nessun dato personale in più. Quello che era stato comprato conta come per ogni altro alimento.
+- **Un'anteprima non si applica** (409, si ricalcola) anche se l'alimento unito era coperto dalla dispensa, o
+  stava solo su una riga già scritta e non tra i fabbisogni nuovi.
+- **La lista della stanza** segue le stesse regole quando si aggiunge una ricetta. Due righe con la stessa
+  chiave di contenuto nascono solo accanto alla riga di una ricetta che non c'è più, che resta da sola: le liste
+  di stanza non hanno righe così, quindi copiarle non può urtare l'indice unico.
+
 **Cancellare l'account** mentre si unisce: `erasePerson` aspetta un tempo a caso tra un tentativo e l'altro
 (issue #127, solo questo pezzo).
 
@@ -4754,8 +4773,14 @@ l'annullamento non vale per uno solo, e la domanda torna.
   comprata può essere chiesta di nuovo.
 - Un'anteprima della lista fatta prima di un'unione, o del suo annullamento, non si applica: 409, si ricalcola.
 - Una voce già scritta in una lista della casa con l'alimento di un account cancellato resta leggibile, ma
-  non si può mettere in dispensa: va ricalcolata la lista. Il rimando se n'è andato con l'alimento, quindi lì
-  la stessa cosa torna da comprare con l'altro nome.
+  non si può mettere in dispensa finché non si ricalcola la lista.
+- Una riga **non comprata** che se ne va perché l'altra copre anche lei perde la sua nota e il prezzo scritto a
+  mano. L'annullamento la rifà da capo, senza.
+- Con tutte e due le righe comprate, dopo l'annullamento la **seconda** può richiedere «Basta così» anche se la
+  risposta era già stata data durante l'unione: valeva per la somma, non per lei sola.
+- Quello che si compra durante l'unione, dopo l'annullamento può tornare da comprare in altri due casi: chi non
+  vede l'alimento privato l'ha comprato con il nome pubblico; oppure la misura della riga si converte solo
+  con le conversioni dell'altro alimento.
 
 ## Calendario, passo 3: a tavola, ospiti e «Non ci sono» (20/12/2026, issue #29)
 
