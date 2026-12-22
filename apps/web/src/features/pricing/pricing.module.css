@@ -437,6 +437,10 @@
 }
 
 @media (max-width: 479px) {
+  .nearbyEnd {
+    margin-left: 0;
+  }
+
   .store[data-current] > .nearbyEnd {
     position: absolute;
     top: var(--space-3);
