@@ -241,4 +241,42 @@ describe("owner selector and house lists", () => {
     expect(box).not.toBeChecked();
     expect(screen.queryByRole("alert", { name: /Non siamo riusciti/ })).toBeNull();
   });
+
+  it("a tick on an amount that changed meanwhile: said with before and now, the list read again, the other ticks kept (issue #130)", async () => {
+    const OTHER = "99999999-9999-4999-8999-999999999999";
+    const amount = (quantityText: string) => ({ required: null, missing: null, hasUnknownPart: false, quantityText });
+    const row = { ...item, name: "birre", quantityText: "2 bottiglie" as string | null, checked: false, checkedAt: null as string | null, checkedBy: null };
+    let items = [row, { ...row, id: OTHER, name: "pane", quantityText: null }];
+    const busy = () => json({ error: { code: "DEPENDENCY_UNAVAILABLE", message: "Riprova.", fieldErrors: {}, retryable: true, requestId: "r" } }, 503);
+    const stale = () => {
+      items = items.map((i) => (i.id === ROW ? { ...i, quantityText: "6 bottiglie", version: 1 } : i));
+      return json({ error: { code: "VERSION_CONFLICT", message: "…", fieldErrors: {}, retryable: false, requestId: "r", currentVersion: 1, details: { now: amount("6 bottiglie") } } }, 409);
+    };
+    let answer: () => Response = stale;
+    const fetchMock = renderAt(`/liste/${LIST}`, {
+      [`GET /shopping-lists/${LIST}`]: () => json({ ...houseList, items, checkedCount: 0, itemCount: 2 }),
+      [`GET /houses/${HOUSE}/pantries`]: () => json({ items: [] }),
+      [`PUT /shopping-lists/${LIST}/items/${ROW}/check`]: () => answer(),
+      [`PUT /shopping-lists/${LIST}/items/${OTHER}/check`]: busy,
+    });
+    const sent = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith(`${ROW}/check`)).map(([, init]) => JSON.parse(String(init!.body)));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^Pane/ }, { timeout: 3000 }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Birre/ }));
+    expect(await screen.findByText("Era «2 bottiglie», adesso è «6 bottiglie»: spunta non salvata.")).toBeInTheDocument();
+    expect(sent()).toEqual([{ checked: true, seen: amount("2 bottiglie") }]);
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: /^Birre/ })).not.toBeChecked());
+    expect(screen.getByRole("checkbox", { name: /^Pane/ })).toBeChecked();
+
+    // Read again, «Spunta di nuovo» sends the amount of now.
+    await waitFor(() => expect(screen.getByText(/^6 bottiglie/)).toBeInTheDocument());
+    answer = () => {
+      items = items.map((i) => (i.id === ROW ? { ...i, checked: true, checkedAt: NOW, checkVersion: 2 } : i));
+      return json(items[0]);
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Spunta di nuovo: birre" }));
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1]).toEqual({ checked: true, seen: amount("6 bottiglie") });
+    await waitFor(() => expect(screen.queryByText(/spunta non salvata/)).toBeNull());
+    expect(screen.getByRole("checkbox", { name: /^Birre/ })).toBeChecked();
+  });
 });

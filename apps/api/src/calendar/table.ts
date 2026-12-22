@@ -3,6 +3,7 @@ import { loadRedirects, schema as s, type Database, type Tx } from "@boh/db";
 import { recipeCompatibility, splitTable, tableWarning, zonedDate, type Diner, type HouseTableMember, type RoomConstraintSet } from "@boh/domain";
 import { asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { compatibilityData, dietaryConstraintsOf, type DietaryProfileData } from "../dietary/service.ts";
+import { inTransaction } from "../transaction.ts";
 
 /**
  * «A tavola» of the house meals (docs/algoritmi/calendario.md §3.3, §6, A.1; condivisione.md
@@ -73,7 +74,7 @@ export async function resyncHouseTables(db: Database, today: string): Promise<nu
     where c.house_id is not null and m.servings_follow_table and m.deleted_at is null and m.servings is not null and m.date >= ${today}::date`);
   let changed = 0;
   for (const { calendar_id } of stale) {
-    changed += await db.transaction(async (tx) => {
+    changed += await inTransaction(db, async (tx) => {
       await tx.select({ id: s.calendars.id }).from(s.calendars).where(eq(s.calendars.id, calendar_id)).for("update");
       return syncTableServings(tx, { calendarId: calendar_id, today });
     });

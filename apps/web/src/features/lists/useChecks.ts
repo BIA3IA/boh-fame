@@ -1,13 +1,12 @@
 import type { ShoppingItem, ShoppingList } from "@boh/contracts";
+import { seenOf } from "@boh/domain";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../lib/api.ts";
 import { type CheckQueue, checkBody, dropCheck, loadQueue, markOffline, queueCheck, queueKey, saveQueue, settleCheck } from "../../lib/checkQueue.ts";
 import { useOnline } from "../../lib/online.ts";
 import { queryKeys } from "../../lib/queries.ts";
-
-/** A tick from the offline queue the server did not apply: somebody else changed it meanwhile. */
-export type CheckConflict = { itemId: string; name: string; wanted: boolean };
+import { amountConflict, failedText, type Place, placeOf, type Refusal, type TickNotice, withNotice, withoutNotice, withRead } from "./tickNotices.ts";
 
 /** While something waits, retry every few seconds: `online` can be true with no real network. */
 const RETRY_MS = 5_000;
@@ -16,17 +15,19 @@ const RETRY_MS = 5_000;
  * Ticks of a list (spec §15.5, docs/algoritmi/condivisione.md §10.3). Shown at
  * once but never claimed as saved: a tick that cannot be sent waits in a queue
  * kept in this tab's storage, and goes when the connection returns. A queued
- * tick somebody else changed meanwhile is not applied: the conflict is kept so
- * the page can say so, and offer to put the person's tick back.
+ * tick somebody else changed meanwhile is not applied: a notice is kept so
+ * the row can say so, and offer to put the person's tick back. The same for a tick on an amount
+ * that changed meanwhile (issue #130), or on a row that is gone.
  */
 export function useChecks(list: ShoppingList | undefined, principalId: string | null, listId: string) {
   const qc = useQueryClient();
   const online = useOnline();
   const key = principalId ? queueKey(principalId, listId) : null;
   const [queue, setQueue] = useState<CheckQueue>(() => (key ? loadQueue(key) : {}));
-  const [conflicts, setConflicts] = useState<CheckConflict[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [notices, setNotices] = useState<TickNotice[]>([]);
   const inFlight = useRef(new Set<string>());
+  // Where each row was when it was touched: a poll may take it away before the answer comes.
+  const touched = useRef(new Map<string, Place | null>());
   // The queue as of now, ahead of React's next render: every change goes through `update`, so a
   // tick, a save and a failure arriving in the same moment never overwrite each other.
   const queueRef = useRef(queue);
@@ -54,49 +55,55 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
       const entry = queueRef.current[itemId];
       if (!entry || inFlight.current.has(itemId)) return;
       inFlight.current.add(itemId);
+      let again = false;
+      const refused = (why: Refusal) => {
+        const was = placeOf(qc.getQueryData<ShoppingList>(queryKeys.list(listId)), itemId) ?? touched.current.get(itemId) ?? null;
+        const notice: TickNotice = { itemId, wanted: entry.checked, was, ...why };
+        update((q) => dropCheck(q, itemId));
+        setNotices((all) => withNotice(all, notice));
+        void qc.invalidateQueries({ queryKey: queryKeys.list(listId) }).then(() => setNotices((all) => withRead(all, notice)));
+      };
       try {
         const item = await api<ShoppingItem>(`/shopping-lists/${listId}/items/${itemId}/check`, { method: "PUT", body: checkBody(entry) });
         putItem(item);
         update((q) => settleCheck(q, itemId, entry.checked, item.checkVersion));
       } catch (err) {
-        if (err instanceof ApiError && (err.code === "NETWORK" || err.retryable || err.status >= 500)) {
+        const amount = amountConflict(err, entry.seen);
+        if (amount && queueRef.current[itemId] !== entry) {
+          // Changed again while it travelled: what the person wants now is still to send, at once.
+          again = true;
+        } else if (amount) {
+          refused({ amount });
+        } else if (err instanceof ApiError && (err.code === "NETWORK" || err.retryable || err.status >= 500)) {
           // No answer, or the API restarting (every deploy): the tick waits, as if offline. If it
           // did get saved, the retry finds the row already in that state and the server says «fatto».
           update((q) => markOffline(q, itemId));
         } else if (err instanceof ApiError && err.code === "CHECK_CONFLICT") {
-          update((q) => dropCheck(q, itemId));
-          const name = queryNameOf(qc.getQueryData<ShoppingList>(queryKeys.list(listId)), itemId);
-          setConflicts((c) => [...c.filter((x) => x.itemId !== itemId), { itemId, name, wanted: entry.checked }]);
-          void qc.invalidateQueries({ queryKey: queryKeys.list(listId) });
+          refused({});
         } else if (err instanceof ApiError && err.status === 404) {
           // The list or the row is gone (left the house, row deleted): nothing left to send.
-          update((q) => dropCheck(q, itemId));
-          void qc.invalidateQueries({ queryKey: queryKeys.list(listId) });
+          refused({ gone: true });
         } else {
-          update((q) => dropCheck(q, itemId));
-          setError(err instanceof Error ? err.message : "Non siamo riusciti a salvare la spunta.");
+          refused({ failed: failedText(err) });
         }
       } finally {
         inFlight.current.delete(itemId);
+        if (again) void send(itemId);
       }
     },
     [listId, putItem, qc, update],
   );
 
   const check = (item: ShoppingItem, checked: boolean) => {
-    setError(null);
-    setConflicts((c) => c.filter((x) => x.itemId !== item.id));
-    update((q) => queueCheck(q, item.id, checked, item.checkVersion, !online));
+    setNotices((all) => withoutNotice(all, item.id));
+    touched.current.set(item.id, placeOf(list, item.id));
+    update((q) => queueCheck(q, item.id, checked, item.checkVersion, !online, seenOf(item)));
     if (online) void send(item.id);
   };
 
   /** «Rimetti la mia»: the person saw the other tick and still wants theirs. Online, the last tick wins. */
-  const reapply = (conflict: CheckConflict) => {
-    setConflicts((c) => c.filter((x) => x.itemId !== conflict.itemId));
-    const item = list?.items.find((i) => i.id === conflict.itemId);
-    if (item) check(item, conflict.wanted);
-  };
-  const dismiss = (itemId: string) => setConflicts((c) => c.filter((x) => x.itemId !== itemId));
+  const reapply = (item: ShoppingItem, notice: TickNotice) => check(item, notice.wanted);
+  const dismiss = (itemId: string) => setNotices((all) => withoutNotice(all, itemId));
 
   // Back online, after a retry delay, or after a change: send what is still waiting.
   const loaded = list !== undefined;
@@ -126,9 +133,5 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
     if (key) saveQueue(key, {});
   }, [key, update]);
 
-  return { queue, check, error, conflicts, reapply, dismiss, forget };
-}
-
-function queryNameOf(list: ShoppingList | undefined, itemId: string): string {
-  return list?.items.find((i) => i.id === itemId)?.name ?? "una riga";
+  return { queue, check, notices, reapply, dismiss, forget };
 }

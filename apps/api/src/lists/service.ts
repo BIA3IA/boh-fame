@@ -1,7 +1,7 @@
-import type { Category, FreeEntry, ItemAuthor, ItemRecipeRef, ItemRestock, ListRecipeRef, ListSelection, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
+import type { Category, FreeEntry, ItemAuthor, ItemCheck, ItemRecipeRef, ItemRestock, ItemSeenConflict, ListRecipeRef, ListSelection, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
 import { holdVocabulary, ingredientUsableBy, loadRedirects, recipeReadableBy, schema as s, UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
-import { buildListItems, departmentOf, foodsOfRequirement, lineOfRequirement, listTotals, NO_MERGES, planRecalculation, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
+import { buildListItems, departmentOf, foodsOfRequirement, lineOfRequirement, listTotals, NO_MERGES, planRecalculation, sameToBuy, seenOf, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
@@ -11,6 +11,7 @@ import { attributedPurchaseLines, evaluateRecipes, loadConversions, storeQuote, 
 import { dec, loadContexts, loadVisibleContext } from "../pricing/visibility.ts";
 import { listVisible, pantryVisible as pantryVisibleSql } from "../houses/access.ts";
 import { readerOf, type Reader } from "../houses/service.ts";
+import { holdRecipes } from "../transaction.ts";
 import { freeEntriesNow, listCalendar, storedRecipes, withCalendar } from "./week-meals.ts";
 
 type Db = Database | Tx;
@@ -235,7 +236,8 @@ export async function requireList(db: Db, principalId: string, id: string, lock 
   const q = db.select().from(s.shoppingLists).where(ownedList(principalId, id));
   const [row] = lock ? await q.for("update") : await q;
   if (!row) throw notFound();
-  return row;
+  // Whoever held it may have taken this person out of the house: looked at again, now that it's ours.
+  return lock ? requireList(db, principalId, id) : row;
 }
 
 export const bumpList = (db: Db, id: string) =>
@@ -482,9 +484,14 @@ export async function listSummaries(db: Db, principalId: string, houseId: string
   });
 }
 
+/** A recipe deleted since the list was computed: its line stays with its title, as if deleted right after (calendario.md §8.3). */
+export const stillThere = (recipes: ReadonlySet<string>, sel: { recipeId: string | null; recipeVersionId: string | null }) =>
+  sel.recipeId && recipes.has(sel.recipeId) ? { recipeId: sel.recipeId, recipeVersionId: sel.recipeVersionId } : { recipeId: null, recipeVersionId: null };
+
 export async function writeSelections(tx: Tx, listId: string, proposal: Proposal) {
-  // The meals before the recipes, like deleting a meal for good («set null» comes after its row): the
-  // other way round the two could wait on each other. One already gone: its recipe stays, as taken away.
+  const recipes = await holdRecipes(tx, proposal.selections.map((sel) => sel.recipeId));
+  // The meals before the rows of the list, like deleting a meal for good («set null» comes after its row):
+  // the other way round the two could wait on each other. One already gone: its recipe stays, as taken away.
   const mealIds = proposal.selections.flatMap((sel) => (sel.meal?.id ? [sel.meal.id] : []));
   const live = new Set(mealIds.length ? (await tx.select({ id: s.meals.id }).from(s.meals).where(inArray(s.meals.id, mealIds)).orderBy(asc(s.meals.id)).for("key share")).map((m) => m.id) : []);
   await tx.delete(s.listRecipeSelections).where(eq(s.listRecipeSelections.listId, listId));
@@ -493,8 +500,7 @@ export async function writeSelections(tx: Tx, listId: string, proposal: Proposal
     proposal.selections.map((sel) => ({
       listId,
       position: sel.position,
-      recipeId: sel.recipeId,
-      recipeVersionId: sel.recipeVersionId,
+      ...stillThere(recipes, sel),
       title: sel.title,
       input: sel.input,
       mealId: sel.meal?.id && live.has(sel.meal.id) ? sel.meal.id : null,
@@ -742,49 +748,59 @@ export const itemStillVisible = (principalId: string): SQL =>
  * conflict. Online the last tick wins; the same state twice changes nothing.
  * From the offline queue (`expectedCheckVersion`): applied only if nobody
  * touched the tick since; otherwise 409 CHECK_CONFLICT with the row as it is.
+ * A tick is for the amount the page showed (`seen`): the row is locked, so a
+ * recalculation comes either before it, and here the amount is another one
+ * (409 VERSION_CONFLICT), or after, and finds the row bought.
  */
 export async function applyCheck(
   db: Db,
   listId: string,
   itemId: string,
   principalId: string,
-  body: { checked: boolean; expectedCheckVersion?: number | undefined },
+  body: ItemCheck,
   /** Personal and house lists pass `itemStillVisible`; a room list checks the room itself. */
   guard?: SQL,
 ): Promise<ItemRow> {
-  const [current] = await db.select().from(s.shoppingItems).where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.listId, listId)));
-  if (!current) throw notFound();
-  if (current.checked === body.checked) return current;
-  const [row] = await db
-    .update(s.shoppingItems)
-    .set({
-      checked: body.checked,
-      // Whoever ticks or unticks it has looked.
-      toCheck: false,
-      checkedAt: body.checked ? sql`now()` : null,
-      checkedByPrincipalId: principalId,
-      checkVersion: sql`${s.shoppingItems.checkVersion} + 1`,
-    })
-    .where(
-      and(
-        eq(s.shoppingItems.id, itemId),
-        eq(s.shoppingItems.listId, listId),
-        sql`${s.shoppingItems.checked} <> ${body.checked}`,
-        body.expectedCheckVersion !== undefined ? eq(s.shoppingItems.checkVersion, body.expectedCheckVersion) : undefined,
-        guard,
-      ),
-    )
-    .returning();
-  if (row) return row;
-  if (guard) {
-    const [still] = await db.select({ id: s.shoppingItems.id }).from(s.shoppingItems).where(and(eq(s.shoppingItems.id, itemId), guard));
-    if (!still) throw notFound();
-  }
-  const [now] = await db.select().from(s.shoppingItems).where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.listId, listId)));
-  if (!now) throw notFound();
-  if (now.checked === body.checked || body.expectedCheckVersion === undefined) return now;
-  throw new AppError(409, "CHECK_CONFLICT", "Mentre eri senza rete qualcuno ha cambiato questa spunta: abbiamo tenuto la sua.", {
-    currentVersion: now.checkVersion,
-    details: { checked: now.checked, checkVersion: now.checkVersion },
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(s.shoppingItems)
+      .where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.listId, listId)))
+      .for("no key update");
+    if (!current) throw notFound();
+    // Read again under the lock: whoever was removed meanwhile learns nothing, not even a conflict.
+    if (guard) {
+      const [still] = await tx.select({ id: s.shoppingItems.id }).from(s.shoppingItems).where(and(eq(s.shoppingItems.id, itemId), guard));
+      if (!still) throw notFound();
+    }
+    if (current.checked === body.checked) return current;
+    const now = seenOf({ content: current.content as ProposedItem | null, quantityText: current.quantityText });
+    if (body.checked && body.seen && !sameToBuy(body.seen, now)) {
+      const details: ItemSeenConflict = { now };
+      throw new AppError(409, "VERSION_CONFLICT", `Intanto la quantità di «${current.name}» è cambiata: questa spunta non è stata salvata. Guarda quanto ne serve adesso e spunta di nuovo.`, {
+        currentVersion: current.version,
+        details,
+      });
+    }
+    if (body.expectedCheckVersion !== undefined && body.expectedCheckVersion !== current.checkVersion) {
+      throw new AppError(409, "CHECK_CONFLICT", "Mentre eri senza rete qualcuno ha cambiato questa spunta: abbiamo tenuto la sua.", {
+        currentVersion: current.checkVersion,
+        details: { checked: current.checked, checkVersion: current.checkVersion },
+      });
+    }
+    const [row] = await tx
+      .update(s.shoppingItems)
+      .set({
+        checked: body.checked,
+        // Whoever ticks or unticks it has looked.
+        toCheck: false,
+        checkedAt: body.checked ? sql`now()` : null,
+        checkedByPrincipalId: principalId,
+        checkVersion: sql`${s.shoppingItems.checkVersion} + 1`,
+      })
+      .where(and(eq(s.shoppingItems.id, itemId), guard))
+      .returning();
+    if (!row) throw notFound();
+    return row;
   });
 }

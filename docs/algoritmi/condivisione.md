@@ -607,6 +607,11 @@ niente service worker né app installabile, §3.2):
   - se dalla prima modifica senza rete nessuno ha toccato la spunta, la applica;
   - altrimenti tiene lo stato che c'è, e la pagina lo dice: «Mentre eri senza rete Giulia ha tolto
     la spunta al latte». Online vince l'ultima spunta; da offline vince chi era online;
+- **una spunta vale per la quantità che si vedeva** (issue #130), con la rete o senza: se intanto la
+  riga chiede altro, il server non la salva e la pagina dice com'era e com'è, rilegge la lista e
+  offre «Spunta di nuovo». Le altre spunte in coda restano. Togliere una spunta riesce sempre;
+- tutto questo la pagina lo dice **dentro la riga**, una frase per riga; se la riga non c'è più, lo
+  dice dov'era, finché la persona non l'ha letto;
 - la coda appartiene a una persona e a una lista: si svuota quando si esce dall'account o quando
   la lista risponde 404 (per esempio perché si è usciti dalla casa);
 - chiusa la scheda, la coda non salvata si perde. Se ci sono spunte in coda, la pagina avvisa
@@ -890,6 +895,42 @@ Ingresso con invito, uscita, togliere qualcuno, cambiare un ruolo:
 Qualunque errore annulla la transazione: l'invito non perde l'uso. Sempre prima la casa, poi la
 persona, per non creare stalli.
 
+**Un ordine solo per tutti** (issue #127). Chi scrive e ha bisogno di più di una di queste righe le
+blocca così: casa, calendario, dispensa, stanza, lista, ricetta, righe, persona. Più righe della stessa
+tabella si bloccano per `id`. La persona viene ultima perché quasi ogni scrittura la tocca alla fine, con la
+chiave esterna di «chi l'ha scritto».
+
+- «Elimina i miei dati» blocca prima le case della persona (anche quelle da cui è uscita), i loro
+  calendari, dispense e liste, i suoi, le stanze che ospita e le sue ricette, poi la persona, e solo
+  allora cancella (`erasePerson`);
+- «Applica» blocca il calendario, la dispensa della proposta (`FOR KEY SHARE`), poi la lista, come
+  «Aggiungi gli acquisti»;
+- eliminare la casa blocca calendario, dispense e liste prima della cascata (`deleteHouse`);
+- eliminare una ricetta blocca le dispense e le liste che la usano (svuotando le loro righe Postgres le
+  ricontrolla), la ricetta, e poi scrive su tutti i pasti, le opzioni e le liste che la
+  usano. Perciò chi sta per metterla lì la blocca prima di quelle righe, `FOR KEY SHARE`, tutte insieme
+  (`holdRecipes`): pasto nuovo, modificato, copiato o ripristinato, opzioni e alternative, scelta e il
+  suo annulla, voto che si chiude, «Fai la spesa», «Applica», liste nuove e copiate, «Ho cucinato»,
+  ricetta condivisa con la casa.
+  Modificare una ricetta, o renderla pubblica, non aspetta loro (`FOR NO KEY UPDATE`). Se nel frattempo è stata eliminata, si risponde come per
+  una ricetta che non c'è; una lista la tiene con il solo titolo; un voto che si chiude passa
+  all'opzione dopo;
+- fa eccezione una lista personale nuova o copiata: la persona, che ne è la proprietaria, viene prima della
+  ricetta. Può incrociarsi solo con «Elimina i miei dati» della stessa persona, e si riprova;
+- «Elimina i miei dati» non blocca le liste e le dispense di altri che usano le sue ricette pubbliche: anche
+  qui si riprova;
+- fa eccezione l'ingresso in casa: la persona viene prima del calendario, ma chi entra non è ancora
+  della casa e in quel calendario non può avere un'altra scrittura in corso.
+
+Chi aspetta un blocco ha controllato l'accesso prima di aspettare: `requireCalendar`, `requireOwnedPantry`
+e `requireList` lo ricontrollano appena lo ottengono, perché intanto la persona può essere stata tolta
+dalla casa. In quel caso 404, come sempre.
+
+Se due scritture si incrociano lo stesso, Postgres ne annulla una (`40P01`) e `inTransaction`
+(`apps/api/src/transaction.ts`) la rifà da capo, fino a tre volte in tutto, con un'attesa ogni volta
+diversa. Perciò dentro una transazione si scrive solo con `tx`: niente chiamate fuori, niente file,
+niente contatori che non si annullano.
+
 ### A.5 «Ho cucinato» su un pasto di casa
 
 - Evento di dispensa con `operation_id = 'meal:<mealId>'` (unico per dispensa, come oggi).
@@ -906,5 +947,11 @@ persona, per non creare stalli.
   voluto: 200 senza modifiche. Se `check_version = expectedCheckVersion`: si applica. Altrimenti:
   409 con lo stato attuale; la pagina lo mostra e non ritenta.
 - Spunte online: senza `expectedCheckVersion`, vince l'ultima.
+- Ogni spunta (non chi la toglie) porta `seen`: serve, manca, parte «q.b.», parole scritte a mano,
+  come la pagina li mostrava. Il server blocca la riga, e se `checked` cambierebbe confronta quello
+  che resta da comprare (`sameToBuy` in `packages/domain`, con la tolleranza degli arrotondamenti):
+  diverso, 409 `VERSION_CONFLICT` con `details.now`, `retryable: false`, niente scritto. Si guarda
+  prima di `expectedCheckVersion`. Una nota o un prezzo cambiati non contano. Senza `seen` (una
+  pagina aperta prima dell'aggiornamento del sito) la spunta vale per la riga com'è, come prima.
 - Chiave della coda in `sessionStorage`: persona e lista. Si svuota all'uscita dall'account e su un
   404 della lista.

@@ -2107,7 +2107,8 @@ L'ordine dipende da come è nato il database, quindi un ripristino da backup lo 
   (`principal_not_erased`) e si riprova la notte dopo; il resto della pulizia va avanti.
 - **Se la cancellazione fallisce si resta connessi.** Prima le sessioni erano già revocate.
 - **Se incrocia chi sta scrivendo** (un'altra scheda, qualcuno della casa) e Postgres la interrompe per un
-  deadlock, riprova da sola fino a tre volte.
+  deadlock, riprova da sola fino a tre volte. Dal 22/12/2026 riprova anche l'altra scrittura e
+  l'ordine dei lock è uno solo («Scritture che si incrociano»).
 - **Un alimento proposto e non ancora approvato è solo di chi l'ha proposto**: se ne va con l'account,
   insieme ai lotti e alle scorte che lo usano, anche nella dispensa di casa, dove nessun altro
   potrebbe leggerne il nome (deciso su delega della proprietaria, 21/12/2026, si può cambiare).
@@ -4871,10 +4872,9 @@ cambiare**:
 - **Nella riga** l'avviso dice «Un tuo ospite non può mangiarla» quando il problema è solo un ospite
   scritto da chi legge. In «Mie», dopo «Non ci sono» il pasto esce dalla lista, e l'avviso dice dove
   ritrovare «Ci sono»: nel calendario di casa.
-- **Non cambiato**: cancellare un account mentre qualcuno dice «Non ci sono» proprio per quel membro
-  può, in un caso rarissimo, finire in un deadlock che Postgres interrompe con un 500 (la cascata del
-  membro e il lock del pasto si incrociano). Si riprova e passa; non vale un lock in più su ogni
-  cancellazione.
+- **Cambiato il 22/12/2026**: cancellare un account mentre qualcuno dice «Non ci sono» poteva finire
+  in un deadlock e in un 500. Ora la cancellazione aspetta il calendario e la scrittura si rifà da
+  sola («Scritture che si incrociano», issue #127).
 
 
 ## Calendario: proposte, voti, ruota e opzioni scartate (21/12/2026, issue #29)
@@ -5448,6 +5448,31 @@ cambiare. Le regole che valgono anche altrove sono in `docs/design.md`, «Impagi
 - «Modifica la nota» con la nota già aperta riporta solo il fuoco nel campo: la bozza resta.
 - Dopo «Togli» il fuoco va alla riga che ne prende il posto, o al titolo della pagina se era l'ultima.
 
+## Scritture che si incrociano (22/12/2026, issue #127)
+
+Una persona cancellava l'account mentre un'altra sceglieva la cena in casa: Postgres ne fermava una e
+chi scriveva leggeva «Qualcosa è andato storto». Lo stesso tra «Applica» e «Aggiungi gli acquisti»
+sulla stessa dispensa. Deciso su delega della proprietaria, 22/12/2026, si può cambiare:
+
+- **Prima l'ordine, poi il riprovare.** Casa, calendario, dispensa, stanza, lista, ricetta, righe,
+  persona, uguale per tutti (`algoritmi/condivisione.md` A.4): chi segue lo stesso ordine si aspetta e non si
+  incrocia. Riprovare copre quello che l'ordine non prevede.
+- **Si riprova solo se Postgres ha annullato tutto** (`40P01`, `40001`), fino a tre volte in tutto. Una
+  connessione caduta no: la scrittura potrebbe essere già passata.
+- **Dove**: calendario, opzioni, commenti, tavola, liste, dispense, scorte, «Ho cucinato», case ed
+  eliminazione di una ricetta. Quest'ultima all'inizio era fuori, ma provandola con richieste vere si
+  incrociava con «Proponi un'alternativa» e con «Applica». Restano fuori le stanze, le importazioni e
+  il resto delle ricette; l'unione degli alimenti riprovava già per conto suo.
+- **Una ricetta eliminata mentre qualcuno la usa** conta come eliminata un attimo prima. Metterla su un
+  pasto o tra le opzioni risponde che non c'è; «Scegli questa» e «Riproponi» dicono «Questa ricetta non
+  si può più scegliere.»; una lista la tiene con il solo titolo; un voto che si chiude passa all'opzione
+  dopo. Chi elimina non riceve errori: al massimo aspetta un momento.
+- **Chi viene tolto dalla casa mentre la sua scrittura aspetta** riceve 404 e non scrive niente.
+- **Cancellare l'account aspetta** chi sta scrivendo nelle sue case, e per quel momento le tiene ferme.
+  In cambio nessuno perde una scrittura.
+- **Una richiesta conta una volta sola** nei limiti di frequenza, anche se la transazione si rifà.
+- **La spunta di una stanza** resta com'era. Nessuna migrazione.
+
 ## Calendario: scheda, testata e settimana (22/12/2026, issue #29)
 
 La proprietaria ha guardato il calendario online e ha chiesto tre cose:
@@ -5556,6 +5581,51 @@ Terzo giro, lo stesso giorno, unendo `main` con le tendine comuni (#131); sempre
 - **Cambiare settimana, giorno o vista chiude il pannello**, anche con «indietro» del browser.
 - **Lo scorrimento dietro al pannello si ferma con una regola di `base.css`** (`data-scroll-lock` su `html`),
   non con `usePreventScroll` di React Aria: su iOS quello aggiunge uno `<style>` che la CSP rifiuta.
+
+## Lista: una spunta vale per la quantità che si vedeva (22/12/2026, issue #130)
+
+Una pagina rimasta indietro mostrava «200 g di spaghetti», la lista intanto era passata a 800 g, e la
+spunta contava come 800 g comprati: nessun ricalcolo chiedeva più i 600 che mancavano. Deciso su delega
+della proprietaria, 22/12/2026, si può cambiare:
+
+- **La spunta non si salva e la pagina lo dice nella riga**, sotto il nome: «Era 200 g, adesso sono
+  800 g: spunta non salvata.», con «Spunta di nuovo» (vale per la quantità nuova) e «Va bene». La lista
+  si rilegge, le altre spunte e quelle in coda restano.
+  L'issue proponeva altro: tenere la spunta per i 200 g visti e mostrare «da integrare: 600 g». Qui il
+  server dovrebbe fidarsi di una quantità mandata dalla pagina e scriverla al posto della sua; la frase
+  chiede un tocco in più, ma chi è al supermercato sa subito che ne serve altra.
+- **Conta quello che resta da comprare**, di più o di meno, la parte «q.b.» e le parole scritte a mano,
+  con la tolleranza degli arrotondamenti. Non la versione della riga: una nota, un reparto o un prezzo
+  cambiati non fermano una spunta.
+- **Togliere una spunta non si rifiuta mai**, e una spunta che c'è già risponde «fatto»: non cambia
+  niente.
+- **Durante un aggiornamento del sito** (`seen` è facoltativo): una pagina vecchia non lo manda e la sua
+  spunta vale per la riga com'è, come prima, finché non si ricarica; un server vecchio ignora il campo di
+  una pagina nuova. Per le pagine vecchie l'errore dell'issue resta quindi possibile fino al
+  ricaricamento.
+- **L'avviso sta dove c'è il dito, non in cima.** La prova nel browser, con 20 righe a 390 px, lo
+  trovava circa 1.800 px più su: sembrava che la spunta non funzionasse. Ora ce n'è uno per riga, nella
+  lista e nella stanza, anche per le spunte cambiate da altri mentre non c'era rete. La riga resta
+  ferma, scendono quelle sotto; lo legge anche chi usa uno screen reader, e dopo un tasto il focus va
+  alla casella della riga.
+- **Una riga che non c'è più lo dice al suo posto**, finché non si tocca «Va bene»: ««Spaghetti» non è
+  più nella lista», e «è già in dispensa» quando la lista riletta lo dice («a disposizione» nella
+  stanza, come il resto di quella pagina). Solo il nome che era già sullo schermo; di una riga in coda da
+  prima di un ricaricamento il nome non si sa, e non si inventa. Se è sparita tutta la lista, come prima.
+- **L'avviso si deve vedere**: se la riga è sullo schermo e l'avviso finirebbe sotto il bordo o dietro la
+  barra in basso, la pagina scorre quel tanto. Se la riga non è in vista tra le due barre, o se la quantità
+  cambia ancora dopo, la pagina resta ferma.
+- **Anche gli altri errori stanno nella riga** («Spunta non salvata.» e il motivo), non più in cima. In una
+  stanza chiusa le caselle sono spente (`aria-disabled`: chi ci sta sopra con la tastiera non perde il
+  posto) e la pagina dice che la lista si può solo leggere e copiare.
+- **Si dice una volta sola**: chi ha cambiato la spunta si sa solo dopo aver riletto la lista, quindi
+  l'avviso aspetta quella lettura.
+- **Dopo «Va bene» su una riga sparita** il focus va alla riga più vicina, non al titolo del reparto o della
+  pagina: con un reparto lungo il titolo è molto più su, e la pagina saltava.
+- **Più tocchi veloci su una riga vecchia**: dopo il rifiuto parte subito l'ultima scelta, senza i 5
+  secondi del nuovo tentativo.
+- **La spunta blocca la riga mentre la guarda**: se un ricalcolo la sta riscrivendo aspetta e confronta
+  con la quantità nuova. Nessuna migrazione.
 
 ## Interfaccia: la dispensa (22/12/2026)
 

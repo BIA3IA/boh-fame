@@ -20,6 +20,7 @@ import { jsonBody, uuidParam } from "../http/validate.ts";
 import { evaluateRecipes, recipeVisible } from "../pricing/quote-service.ts";
 import { accountIdOf, requireAccount, requireSession } from "../security/session.ts";
 import { pantryVisible } from "../houses/access.ts";
+import { holdRecipes, inTransaction } from "../transaction.ts";
 import { applyInventoryEvent, loadPantryDetail } from "./pantries.ts";
 import { baseColumns, loadExtras, toSummary, type BaseRow } from "./recipes.ts";
 
@@ -149,7 +150,7 @@ export const cookingRoutes = new Hono<AppEnv>()
     const payloadHash = createHash("sha256")
       .update(JSON.stringify({ v: body.recipeVersionId, s: body.servings, f: body.feedback, n: body.note, c: body.consumption }))
       .digest("hex");
-    const outcome = await db.transaction(async (tx) => {
+    const outcome = await inTransaction(db, async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`cook:${session.principalId}:${body.operationId}`}))`);
       const [existing] = await tx
         .select()
@@ -179,6 +180,7 @@ export const cookingRoutes = new Hono<AppEnv>()
         if (!pantry) throw notFound();
         consumption = { pantryId, pantryName: pantry.name, adjustments: adjustments.map((a) => ({ ...a, name: nameOf.get(a.ingredientId)! })), notSubtracted };
       }
+      if (!(await holdRecipes(tx, [version.recipeId])).has(version.recipeId)) throw notFound();
       const [row] = await tx
         .insert(s.cookingRecords)
         .values({

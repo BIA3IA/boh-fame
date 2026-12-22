@@ -1,4 +1,5 @@
-import { type Department, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
+import { type Department, type ItemCheck, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
+import { seenOf } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -13,6 +14,8 @@ import { queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
 import { ItemRow } from "../lists/ItemRow.tsx";
 import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "../lists/text.ts";
+import { GoneRow, RowNotice } from "../lists/TickNotice.tsx";
+import { amountConflict, failedText, isSayable, type Place, placeOf, type Refusal, type TickNotice, withGoneRows, withNotice, withoutNotice, withRead } from "../lists/tickNotices.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import { useAccess } from "../account/account.ts";
 import { euro } from "../pricing/format.ts";
@@ -29,25 +32,43 @@ import styles from "./rooms.module.css";
 function useRoomChecks(roomId: string, list: ShoppingList | undefined) {
   const qc = useQueryClient();
   const online = useOnline();
-  const [pending, setPending] = useState<Record<string, boolean>>({});
-  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<Record<string, ItemCheck>>({});
+  const [notices, setNotices] = useState<TickNotice[]>([]);
   const inFlight = useRef(new Set<string>());
+  // The last wish for each row, ahead of React's next render.
+  const wish = useRef<Record<string, ItemCheck>>({});
+  // Where each row was when it was touched: a poll may take it away before the answer comes.
+  const touched = useRef(new Map<string, Place | null>());
   const send = useCallback(
-    async (itemId: string, checked: boolean) => {
+    async (itemId: string, wanted: ItemCheck) => {
       if (!list || inFlight.current.has(itemId)) return;
       inFlight.current.add(itemId);
       try {
-        const item = await api<ShoppingItem>(`/rooms/${roomId}/list/items/${itemId}/check`, { method: "PUT", body: { checked } });
+        const item = await api<ShoppingItem>(`/rooms/${roomId}/list/items/${itemId}/check`, { method: "PUT", body: wanted });
         qc.setQueryData<ShoppingList>(roomKeys.list(roomId), (old) => (old ? { ...old, items: old.items.map((i) => (i.id === item.id ? item : i)) } : old));
         setPending((p) => {
-          if (p[itemId] !== checked) return p;
+          if (p[itemId]?.checked !== wanted.checked) return p;
           const { [itemId]: _, ...rest } = p;
           return rest;
         });
       } catch (err) {
-        if (!(err instanceof ApiError && err.code === "NETWORK")) {
+        const amount = amountConflict(err, wanted.seen);
+        const refused = (why: Refusal) => {
+          const was = placeOf(qc.getQueryData<ShoppingList>(roomKeys.list(roomId)), itemId) ?? touched.current.get(itemId) ?? null;
+          const notice: TickNotice = { itemId, wanted: wanted.checked, was, ...why };
           setPending(({ [itemId]: _, ...rest }) => rest);
-          setError(err instanceof Error ? err.message : "Non siamo riusciti a salvare la spunta.");
+          setNotices((all) => withNotice(all, notice));
+          void qc.invalidateQueries({ queryKey: roomKeys.list(roomId) }).then(() => setNotices((all) => withRead(all, notice)));
+        };
+        if (amount && wish.current[itemId] !== wanted) {
+          // Changed again while it travelled: what the person wants now is still to send, at once.
+          setPending((p) => ({ ...p }));
+        } else if (amount) {
+          refused({ amount });
+        } else if (err instanceof ApiError && err.status === 404) {
+          refused({ gone: true });
+        } else if (!(err instanceof ApiError && err.code === "NETWORK")) {
+          refused({ failed: failedText(err) });
         }
       } finally {
         inFlight.current.delete(itemId);
@@ -55,16 +76,21 @@ function useRoomChecks(roomId: string, list: ShoppingList | undefined) {
     },
     [list, qc, roomId],
   );
-  const check = (itemId: string, checked: boolean) => {
-    setError(null);
-    setPending((p) => ({ ...p, [itemId]: checked }));
-    if (online) void send(itemId, checked);
+  const check = (item: ShoppingItem, checked: boolean) => {
+    // The amount on screen: the row may ask for another one by the time this arrives (issue #130).
+    const wanted: ItemCheck = checked ? { checked, seen: seenOf(item) } : { checked };
+    setNotices((all) => withoutNotice(all, item.id));
+    touched.current.set(item.id, placeOf(list, item.id));
+    wish.current[item.id] = wanted;
+    setPending((p) => ({ ...p, [item.id]: wanted }));
+    if (online) void send(item.id, wanted);
   };
   useEffect(() => {
     if (!online) return;
-    for (const [id, checked] of Object.entries(pending)) if (!inFlight.current.has(id)) void send(id, checked);
+    for (const [id, wanted] of Object.entries(pending)) if (!inFlight.current.has(id)) void send(id, wanted);
   }, [online, pending, send]);
-  return { pending, check, error };
+  const dismiss = (itemId: string) => setNotices((all) => withoutNotice(all, itemId));
+  return { pending, check, notices, dismiss };
 }
 
 function AddRow({ roomId }: { roomId: string }) {
@@ -125,7 +151,7 @@ export function RoomListPage() {
   const navigate = useNavigate();
   const room = useQuery(roomQuery(roomId));
   const list = useQuery(roomListQuery(roomId));
-  const { pending, check, error: checkError } = useRoomChecks(roomId, list.data);
+  const { pending, check, notices, dismiss } = useRoomChecks(roomId, list.data);
   const [copied, setCopied] = useState<string | null>(null);
   const copyKey = useRef(newIdempotencyKey());
   const isHost = room.data?.me.role === "host";
@@ -167,9 +193,8 @@ export function RoomListPage() {
     return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   }
   const l = list.data!;
-  const isChecked = (i: ShoppingItem) => (i.id in pending ? pending[i.id]! : i.checked);
+  const isChecked = (i: ShoppingItem) => (pending[i.id]?.checked ?? i.checked);
   const needed = l.items.filter((i) => i.state === "needed");
-  const notNeeded = l.items.filter((i) => i.state === "not_needed");
   const done = needed.filter(isChecked).length;
   const pct = needed.length ? Math.round((done / needed.length) * 100) : 0;
   const multi = l.selections.length > 1;
@@ -183,20 +208,37 @@ export function RoomListPage() {
     }
   };
 
-  const row = (i: ShoppingItem) => (
-    <ItemRow
-      key={i.id}
-      item={i}
-      checked={isChecked(i)}
-      pending={i.id in pending}
-      showRecipes={multi}
-      busy={(deleteItem.isPending && deleteItem.variables?.id === i.id) || !open}
-      canEditDepartment={isHost}
-      onCheck={(v) => (open ? check(i.id, v) : undefined)}
-      onPatch={(patch) => patchItem.mutateAsync({ item: i, patch })}
-      onDelete={isHost && open && (i.origin === "manual" || i.state === "not_needed") ? () => deleteItem.mutate(i) : null}
-    />
-  );
+  // A row ticked here that is gone keeps its place until the page has said so (`GoneRow`).
+  const inList = new Set(l.items.map((i) => i.id));
+  const shown = withGoneRows(l.items, notices);
+  const notNeeded = shown.filter((i) => i.state === "not_needed");
+  const countOf = (items: ShoppingItem[]) => {
+    const here = items.filter((i) => inList.has(i.id));
+    return here.length > 0 ? `${here.filter(isChecked).length}/${here.length}` : null;
+  };
+  // The room itself is gone: that is about the page, not about a row.
+  const roomGone = list.error instanceof ApiError && list.error.status === 404;
+  const tickError = roomGone && notices.some((n) => n.gone) ? (list.error as ApiError).message : null;
+  const row = (i: ShoppingItem) => {
+    const n = notices.find((x) => x.itemId === i.id);
+    if (n && !inList.has(i.id)) return <GoneRow key={i.id} notice={n} list={l} covered="a disposizione" onDismiss={() => dismiss(i.id)} />;
+    return (
+      <ItemRow
+        key={i.id}
+        item={i}
+        checked={isChecked(i)}
+        pending={i.id in pending}
+        showRecipes={multi}
+        busy={(deleteItem.isPending && deleteItem.variables?.id === i.id) || !open}
+        canEditDepartment={isHost}
+        locked={!open}
+        onCheck={(v) => check(i, v)}
+        onPatch={(patch) => patchItem.mutateAsync({ item: i, patch })}
+        onDelete={isHost && open && (i.origin === "manual" || i.state === "not_needed") ? () => deleteItem.mutate(i) : null}
+        notice={n && isSayable(n) && !(n.gone && roomGone) ? <RowNotice notice={n} item={i} onReapply={open ? () => check(i, n.wanted) : null} onDismiss={() => dismiss(i.id)} /> : null}
+      />
+    );
+  };
 
   return (
     <article className={ls.detail}>
@@ -260,28 +302,27 @@ export function RoomListPage() {
           {copied}
         </p>
       ) : null}
-      {!isHost ? <p className={styles.listHint}>Puoi spuntare, aggiungere righe e scrivere note. Reparti e righe da togliere li gestisce chi ha creato la stanza.</p> : null}
-      {checkError || deleteItem.isError || copyPrivate.isError ? (
+      {!open ? (
+        <p className={styles.listHint}>{room.data?.state === "expired" ? "La stanza è scaduta" : "La stanza è chiusa"}: la lista si può solo leggere e copiare.</p>
+      ) : !isHost ? (
+        <p className={styles.listHint}>Puoi spuntare, aggiungere righe e scrivere note. Reparti e righe da togliere li gestisce chi ha creato la stanza.</p>
+      ) : null}
+      {tickError || deleteItem.isError || copyPrivate.isError ? (
         <p className={f.error} role="alert">
-          {checkError ?? ((deleteItem.error ?? copyPrivate.error) as Error).message}
+          {tickError ?? ((deleteItem.error ?? copyPrivate.error) as Error).message}
         </p>
       ) : null}
 
-      {needed.length === 0 ? (
-        <p className={ls.allSet}>Non manca niente.</p>
-      ) : (
-        groupByDepartment(needed).map((g) => (
-          <section key={g.department} className={ls.department} aria-labelledby={`dep-${g.department}`}>
-            <h2 id={`dep-${g.department}`} className={ls.departmentTitle}>
-              {g.label}
-              <span className={ls.departmentCount}>
-                {g.items.filter(isChecked).length}/{g.items.length}
-              </span>
-            </h2>
-            <ul className={ls.items}>{g.items.map(row)}</ul>
-          </section>
-        ))
-      )}
+      {needed.length === 0 ? <p className={ls.allSet}>Non manca niente.</p> : null}
+      {groupByDepartment(shown.filter((i) => i.state === "needed")).map((g) => (
+        <section key={g.department} className={ls.department} aria-labelledby={`dep-${g.department}`}>
+          <h2 id={`dep-${g.department}`} className={ls.departmentTitle}>
+            {g.label}
+            <span className={ls.departmentCount}>{countOf(g.items)}</span>
+          </h2>
+          <ul className={ls.items}>{g.items.map(row)}</ul>
+        </section>
+      ))}
       {l.coveredByPantry.length > 0 ? (
         <p className={ls.covered}>
           <strong>Già a disposizione:</strong> {l.coveredByPantry.map(cap).join(", ")}.
