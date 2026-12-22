@@ -9,8 +9,19 @@ const rule = (name: string) => ruleOf(css, name);
 
 describe("tap area of a meal's options", () => {
   it("the title is as tall as a finger, and «Ritira» and «Togli» as wide", () => {
-    expect(rule("optionLink")).toMatch(/display: inline-flex;[^]*min-height: var\(--tap\);/);
+    // Without taking the room: the same spaces as an option without a link.
+    expect(rule("optionLink")).toContain("position: relative;");
+    expect(rule("optionLink::after")).toMatch(/position: absolute;[^]*height: max\(100%, var\(--tap\)\);/);
     expect(rule("optionAction")).toContain("min-width: var(--tap);");
+    // The buttons below keep all of their own area.
+    expect(rule("optionActions")).toMatch(/position: relative;\s*z-index: 1;/);
+    // And pass under the panel's title and «Chiudi» when it scrolls.
+    const panel = readFileSync(new URL("../features/calendar/calendar.module.css", import.meta.url), "utf8");
+    expect(ruleOf(panel, "panelHeader")).toMatch(/position: sticky;[^]*z-index: 2;/);
+    // Where the focus never stops, going back with Shift+Tab.
+    for (const scroller of ["sheet", "drawer"]) {
+      expect(panel).toMatch(new RegExp(`^\\.${scroller} \\{[^}]*overflow-y: auto;[^}]*scroll-padding-top: var\\(--panel-header\\);`, "m"));
+    }
   });
 });
 

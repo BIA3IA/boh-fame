@@ -1,21 +1,36 @@
 import type { CalendarDays, Meal, MealSlot } from "@boh/contracts";
 import { CALENDAR_LIMITS } from "@boh/contracts";
+import { Plus } from "lucide-react";
 import type { ComponentProps } from "react";
 import { Button } from "../../components/ui/Button.tsx";
-import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
+import f from "../forms.module.css";
 import { mealsIn, SLOT_LABEL, visibleSlots } from "./data.ts";
+import { HiddenSlotsToggle } from "./HiddenSlots.tsx";
 import { MealPanel } from "./MealPanel.tsx";
 import styles from "./calendar.module.css";
 
 /** Where focus goes when a meal just put appears. */
 export const mealCardId = (id: string) => `pasto-${id}`;
 
-/** A day uses the same meal editor as the week, expanded in the document. Comments arrive in step D. */
-export function DaySection({ data, pinned, allSlots, onMore, onAdd, panelProps, swapping, onSwapTarget }: {
+/**
+ * A day as wide as the page, its places one under the other in the order of the day
+ * (calendario-giornaliero.md §4.5): the same meal as the week's panel, in a card with its photo.
+ */
+export function DaySection({
+  data,
+  pinned,
+  allSlots,
+  onAllSlots,
+  onAdd,
+  panelProps,
+  swapping,
+  onSwapTarget,
+}: {
   data: CalendarDays;
   pinned: MealSlot[];
   allSlots: boolean;
-  onMore: () => void;
+  onAllSlots: (all: boolean) => void;
   onAdd: (date: string, slot: MealSlot, el: HTMLElement) => void;
   panelProps: (meal: Meal) => ComponentProps<typeof MealPanel>;
   swapping: boolean;
@@ -23,32 +38,54 @@ export function DaySection({ data, pinned, allSlots, onMore, onAdd, panelProps, 
 }) {
   const day = data.days[0];
   if (!day) return null;
-  const slots = visibleSlots([day], pinned, allSlots);
   const writable = day.date >= data.writableFrom && day.date <= data.writableTo;
-  return <div className={styles.daySections}>
-    {slots.map((slot) => {
-      const meals = mealsIn(day.meals, slot);
-      return <section key={slot} aria-label={SLOT_LABEL[slot]} className={styles.daySlot}>
-        <h3 className={styles.slotLabel}>{SLOT_LABEL[slot]}</h3>
-        {meals.map((meal) => <article key={meal.id} id={mealCardId(meal.id)} tabIndex={-1} aria-label={meal.title} className={styles.dayMeal}>
-          {meal.kind !== "free" ? <MealImage meal={meal} /> : null}
-          <div className={styles.dayMealContent}>
-            <h4 className={meal.kind === "undecided" ? `${styles.mealName} ${styles.mealTitleUndecided}` : styles.mealName}>{meal.title}</h4>
-            {swapping ? <Button variant="secondary" disabled={meal.readOnly} onClick={(e) => onSwapTarget(meal, e.currentTarget)}>Scambia con {meal.title}</Button> : null}
-            <MealPanel {...panelProps(meal)} inline />
-          </div>
-        </article>)}
-        {writable && meals.filter((m) => !m.readOnly).length < CALENDAR_LIMITS.mealsPerSlot && !swapping ?
-          <button type="button" className={styles.add} onClick={(e) => onAdd(day.date, slot, e.currentTarget)} aria-label={`Aggiungi ${SLOT_LABEL[slot].toLowerCase()}`}>Aggiungi</button> : null}
-      </section>;
-    })}
-    {slots.length < 5 ? <button type="button" className={styles.linkButton} onClick={onMore}>Altri posti</button> : null}
-  </div>;
+  return (
+    <div className={styles.dayGrid}>
+      {visibleSlots([day], pinned, allSlots).map((slot) => {
+        const meals = mealsIn(day.meals, slot);
+        const canAdd = writable && meals.filter((m) => !m.readOnly).length < CALENDAR_LIMITS.mealsPerSlot && !swapping;
+        return (
+          <section key={slot} aria-label={SLOT_LABEL[slot]} className={styles.daySlot}>
+            <h3 className={styles.daySlotName}>{SLOT_LABEL[slot]}</h3>
+            {meals.map((meal) => (
+              <article key={meal.id} id={mealCardId(meal.id)} tabIndex={-1} aria-label={meal.title} className={styles.dayMeal}>
+                <MealPanel
+                  {...panelProps(meal)}
+                  inline
+                  photo={<MealImage meal={meal} />}
+                  headAction={
+                    swapping ? (
+                      <Button variant="secondary" disabled={meal.readOnly} onClick={(e) => onSwapTarget(meal, e.currentTarget)}>
+                        Scambia con {meal.title}
+                      </Button>
+                    ) : null
+                  }
+                />
+              </article>
+            ))}
+            {canAdd ? (
+              <button type="button" className={meals.length > 0 ? styles.linkButton : styles.emptySlot} onClick={(e) => onAdd(day.date, slot, e.currentTarget)} aria-label={`Aggiungi ${SLOT_LABEL[slot].toLowerCase()}`}>
+                <Icon as={Plus} size={18} />
+                Aggiungi
+              </button>
+            ) : meals.length === 0 ? (
+              <p className={f.hint}>Nessun pasto.</p>
+            ) : null}
+          </section>
+        );
+      })}
+      {writable ? <HiddenSlotsToggle slots={visibleSlots([day], pinned, false)} open={allSlots} onToggle={onAllSlots} /> : null}
+    </div>
+  );
 }
 
-/** A meal to be decided has no photo, even with recipes among its options: the neutral placeholder. */
+/** Only a real photo: without one, or still to be decided, the card is its text. */
 export function MealImage({ meal }: { meal: Meal }) {
   const recipe = meal.recipe?.available ? meal.recipe : null;
-  return recipe?.imageUrl ? <img className={styles.dayImage} src={recipe.imageUrl} alt={recipe.imageAlt ?? ""} loading="lazy" referrerPolicy="no-referrer" /> :
-    <RecipeArt className={styles.dayImage} categories={recipe?.categories ?? []} seed={meal.id} />;
+  if (!recipe?.imageUrl) return null;
+  return (
+    <div className={styles.dayPhoto}>
+      <img src={recipe.imageUrl} alt={recipe.imageAlt ?? ""} loading="lazy" referrerPolicy="no-referrer" />
+    </div>
+  );
 }

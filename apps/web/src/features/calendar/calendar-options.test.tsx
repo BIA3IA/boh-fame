@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { apiError, type Handler, json, renderRoutes, stubApi } from "../../test-utils.tsx";
+import { addTo, openRow, regionOf } from "./test-rows.ts";
 import { addingProblem, copyNeedsChoice, decidedLabel, deleteLines, optionsPreview, roomForOptions } from "./choice.ts";
 import { systemLine } from "./data.ts";
 import own from "./options.module.css";
@@ -156,6 +157,7 @@ describe("a meal to be decided on the page", () => {
     const gone = option(O3, "Lasagne", { recipe: { id: null, slug: null, available: false, unavailable: "gone" }, selectable: false });
     const { user } = open([undecided([option(O1, "Carbonara", { wasMeal: true }), mineOption, gone])]);
     const dialog = await press(user, /Da decidere, 3 opzioni: Carbonara · Pizza fuori · Lasagne/);
+    expect(within(dialog).getByRole("heading", { level: 4, name: "Opzioni" })).toBeInTheDocument();
     const list = within(dialog).getByRole("list", { name: "Opzioni (3)" });
     const [first, second, third] = within(list).getAllByRole("listitem");
     expect(first).toHaveTextContent("C'era già");
@@ -167,7 +169,8 @@ describe("a meal to be decided on the page", () => {
     expect(within(third!).queryByRole("button")).toBeNull();
     // Nothing decides for the reader among several options: no orange «Scegli …» (4b, 4c).
     expect(within(dialog).queryByRole("button", { name: /^Scegli (Carbonara|Pizza)/ })).toBeNull();
-    for (const label of ["Sposta", "Scambia con…", "Copia in…", "Elimina"]) expect(within(dialog).getByRole("button", { name: label })).toBeEnabled();
+    await openRow(user, dialog, "Modifica");
+    for (const label of ["Sposta", "Scambia con un altro pasto", "Copia in un altro giorno", "Elimina"]) expect(within(dialog).getByRole("button", { name: label })).toBeEnabled();
   });
 
   it("chooses an option, keeps «Annulla» on the decided meal and takes the choice back", async () => {
@@ -191,7 +194,7 @@ describe("a meal to be decided on the page", () => {
     const sent = fetchMock.mock.calls.find(([url, init]) => url.endsWith("/decision") && init?.method === "POST");
     expect(bodyOf(sent?.[1])).toEqual({ optionId: O1, expectedRound: 1 });
     expect(await within(dialog).findByText("Scelto da Bianca.")).toBeVisible();
-    expect(within(dialog).getByRole("button", { name: "Proponi un'alternativa" })).toBeVisible();
+    expect(within((await openRow(user, dialog, "Modifica")).content).getByRole("button", { name: "Proponi un'alternativa" })).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Annulla" }));
     expect(await within(dialog).findByText("Scelta annullata: il pasto è di nuovo da decidere.")).toBeVisible();
     expect(undone[0]).toContain("round=1&decidedVersion=1");
@@ -264,6 +267,7 @@ describe("a meal to be decided on the page", () => {
       },
     }));
     const dialog = await press(user, /^Carbonara/);
+    await openRow(user, dialog, "Modifica");
     await user.click(within(dialog).getByRole("button", { name: "Proponi un'alternativa" }));
     expect(within(dialog).getByRole("heading", { name: "Proponi un'alternativa" })).toHaveFocus();
     await user.type(within(dialog).getAllByRole("textbox", { name: "Voce libera" })[0]!, "Pizza fuori");
@@ -272,6 +276,8 @@ describe("a meal to be decided on the page", () => {
     expect(sent).toEqual({ expectedVersion: 3, option: { kind: "free", text: "Pizza fuori" } });
     expect(await within(dialog).findByRole("list", { name: "Opzioni (2)" })).toBeVisible();
     expect(within(dialog).queryByRole("heading", { name: "Proponi un'alternativa" })).toBeNull();
+    // The form is gone: the focus is on the title, which now says «Da decidere».
+    expect(within(dialog).getByRole("heading", { level: 3, name: "Da decidere" })).toHaveFocus();
   });
 
   it("reads the discarded options only when opened, and proposes one again", async () => {
@@ -330,8 +336,7 @@ describe("a meal to be decided on the page", () => {
       }),
       "mine",
     );
-    const day = new Date(`${today}T12:00:00Z`).getUTCDate();
-    await user.click(await screen.findByRole("button", { name: new RegExp(`^Aggiungi cena, \\S+ ${day}$`) }, LAZY));
+    await addTo(user, await regionOf(today), "Cena");
     await user.click(await screen.findByRole("button", { name: "Metti un pasto da decidere" }));
     expect(await screen.findByRole("heading", { name: "Aggiungi un'opzione" }, LAZY)).toBeVisible();
     expect(sent).toMatchObject({ kind: "undecided", date: today, slot: "dinner", servings: expect.any(Number) as number });
@@ -352,6 +357,7 @@ describe("a meal to be decided on the page", () => {
     );
     const dialog = await press(user, /^Da decidere, 1 opzione: Pizza fuori, 1 commento$/);
     expect(within(dialog).getByRole("list", { name: "Opzioni (1)" })).toBeVisible();
+    await openRow(user, dialog, "Commenti");
     const notes = within(await within(dialog).findByRole("list", { name: "Commenti" }));
     expect(notes.getByText("Tu", { exact: true })).toBeVisible();
     expect(notes.getByText("Ho voglia di brodo")).toBeVisible();
@@ -362,7 +368,8 @@ describe("a meal to be decided on the page", () => {
     const sent: unknown[] = [];
     const { user } = open([undecided(five)], () => ({ [`POST /meals/${MEAL}/copy`]: (init) => (sent.push(bodyOf(init)), json(undecided([], { id: OTHER }), 201)) }));
     const dialog = await press(user, /Da decidere, 5 opzioni: Piatto A · Piatto B · Piatto C \+2/);
-    await user.click(within(dialog).getByRole("button", { name: "Copia in…" }));
+    await openRow(user, dialog, "Modifica");
+    await user.click(within(dialog).getByRole("button", { name: "Copia in un altro giorno" }));
     const group = within(dialog).getByRole("group", { name: "Quali opzioni copiare (al massimo 4)" });
     const box = (t: string) => within(group).getByRole("checkbox", { name: `Piatto ${t}` });
     for (const t of ["A", "B", "C", "D"]) expect(box(t)).toBeChecked();
@@ -393,7 +400,8 @@ describe("a meal to be decided on the page", () => {
       },
     }));
     const dialog = await press(user, /Da decidere, 5 opzioni/);
-    await user.click(within(dialog).getByRole("button", { name: "Copia in…" }));
+    await openRow(user, dialog, "Modifica");
+    await user.click(within(dialog).getByRole("button", { name: "Copia in un altro giorno" }));
     await user.click(within(dialog).getByRole("checkbox", { name: "Piatto B" }));
     await user.click(within(dialog).getByRole("button", { name: "Copia qui" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("ricontrolla quali copiare");
@@ -411,7 +419,8 @@ describe("a meal to be decided on the page", () => {
     const lost = (i: number, unavailable: "gone" | "not_shared") => piatto(i, { selectable: false, recipe: { id: null, slug: null, available: false, unavailable } });
     const { user } = open([undecided([lost(0, "gone"), lost(1, "not_shared")])]);
     const dialog = await press(user, /Da decidere, 2 opzioni/);
-    await user.click(within(dialog).getByRole("button", { name: "Copia in…" }));
+    await openRow(user, dialog, "Modifica");
+    await user.click(within(dialog).getByRole("button", { name: "Copia in un altro giorno" }));
     expect(within(dialog).getByRole("checkbox", { name: "Piatto A (ricetta non più disponibile)" })).toBeDisabled();
     expect(within(dialog).getByRole("checkbox", { name: "Piatto B (ricetta non più condivisa con la casa)" })).toBeDisabled();
     expect(within(dialog).getByText("Nessuna di queste opzioni si può copiare.")).toBeVisible();
@@ -434,10 +443,14 @@ describe("a meal to be decided on the page", () => {
     expect(within(first!).getByRole("button", { name: "Scegli questa: Carbonara" })).toBeEnabled();
   });
 
-  it("names the hidden heading after what there is: a meal never decided doesn't say «Come è stato deciso»", async () => {
+  it("says nothing about choosing on a meal never decided; the alternative closes back to its word", async () => {
     const { user } = open([recipeMeal()]);
     const dialog = await press(user, /^Carbonara/);
-    expect(within(dialog).getByRole("region", { name: "Alternative" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("region", { name: "Alternative" })).toBeNull();
+    await openRow(user, dialog, "Modifica");
+    await user.click(within(dialog).getByRole("button", { name: "Proponi un'alternativa" }));
+    await user.click(within(dialog).getByRole("button", { name: "Lascia stare" }));
+    expect(within(dialog).getByRole("button", { name: "Proponi un'alternativa" })).toHaveFocus();
     expect(within(dialog).queryByRole("heading", { name: "Come è stato deciso" })).toBeNull();
   });
 
@@ -549,7 +562,7 @@ describe("the engine's recipes in the sheet of the options (§9.1)", () => {
 
 describe("a meal to be decided in the day view", () => {
   const DAY = `&vista=giorno&data=${today}`;
-  it("is a card like the others: its title once, a neutral picture, the options with their buttons", async () => {
+  it("is a card like the others: its title once, no picture, the options with their buttons", async () => {
     const photo = { id: RECIPE, available: true, unavailable: null, slug: "carbonara", yieldInServings: true, imageUrl: "https://example.test/carbonara.jpg", imageAlt: "Carbonara", categories: ["primi" as const] };
     const { user, week } = open(
       [undecided([option(O1, "Carbonara"), mineOption], { discardedCount: 1 })],
@@ -562,9 +575,9 @@ describe("a meal to be decided in the day view", () => {
     const card = await screen.findByRole("article", { name: "Da decidere" }, LAZY);
     expect(within(card).getByRole("heading", { level: 4, name: "Da decidere" })).toBeVisible();
     // The section keeps its own heading for screen readers only: on screen the title is there once.
-    expect(within(card).getByRole("heading", { level: 3, name: "Da decidere" })).toHaveClass("visually-hidden");
+    expect(within(card).getByRole("heading", { level: 5, name: "Opzioni" })).toHaveClass("visually-hidden");
     expect(within(card).queryByRole("img")).toBeNull();
-    expect(card.querySelector("svg")).not.toBeNull();
+    expect(card.querySelector("svg:not(.lucide)")).toBeNull();
     const options = within(within(card).getByRole("list", { name: "Opzioni (2)" }));
     expect(options.getByRole("link", { name: "Carbonara" })).toHaveAttribute("href", `/ricette/${RECIPE}/carbonara`);
     expect(options.getByRole("button", { name: "Ritira: Pizza fuori" })).toBeEnabled();

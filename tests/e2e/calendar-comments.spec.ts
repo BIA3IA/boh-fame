@@ -1,5 +1,6 @@
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
+import { openRow } from "./meal.ts";
 
 /**
  * Comments on the meals of the house calendar, step 4 of docs/algoritmi/calendario.md §14.
@@ -65,14 +66,14 @@ test("i commenti sui pasti di casa: due persone, «nuovi» e risposta arrivano d
   await anna.getByRole("button", { name: "Settimana dopo" }).click();
   await expect(anna).toHaveURL(/settimana=\d{4}-\d{2}-\d{2}/);
   await mondayCell(anna, "Cena").getByRole("button", { name: /^Aggiungi cena/ }).click();
-  let panel = anna.getByRole("complementary", { name: /^Aggiungi a cena/ });
+  let panel = anna.getByRole("dialog", { name: /^Aggiungi a cena/ });
   await panel.getByLabel("Cerca tra le ricette").fill("carbonara");
   await panel.getByRole("list", { name: "Ricette trovate" }).getByRole("button", { name: "Spaghetti alla carbonara" }).click();
   await panel.getByRole("button", { name: "Metti in calendario" }).click();
   await expect(panel).toHaveCount(0);
-  await mondayCell(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 persone" }).click();
-  panel = anna.getByRole("complementary", { name: /^Cena, lunedì/ });
-  await expect(panel.getByRole("heading", { name: "Commenti (0)" })).toBeVisible();
+  await mondayCell(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 porzioni" }).click();
+  panel = anna.getByRole("dialog", { name: /^Cena, lunedì/ });
+  await openRow(panel, "Commenti");
   await panel.getByLabel("Scrivi un commento").fill("Compro io il pesce");
   await panel.getByRole("button", { name: "Invia" }).click();
   await expect(panel.getByRole("list", { name: "Commenti" }).getByText("Compro io il pesce")).toBeVisible();
@@ -81,11 +82,11 @@ test("i commenti sui pasti di casa: due persone, «nuovi» e risposta arrivano d
   await anna.keyboard.press("Escape");
 
   // It reaches Bruno by itself: on the meal, and in the line at the top.
-  await expect(mondayCell(bruno, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 persone, 1 commento, 1 nuovo" })).toBeVisible(POLL);
+  await expect(mondayCell(bruno, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 porzioni, 1 commento, 1 nuovo" })).toBeVisible(POLL);
   const news = bruno.getByRole("status").filter({ hasText: "1 commento nuovo questa settimana" });
   await expect(news).toBeVisible();
   await news.getByRole("button", { name: "Vedi" }).click();
-  panel = bruno.getByRole("complementary", { name: /^Cena, lunedì/ });
+  panel = bruno.getByRole("dialog", { name: /^Cena, lunedì/ });
   const brunoList = panel.getByRole("list", { name: "Commenti" });
   await expect(brunoList.getByText("Compro io il pesce")).toBeVisible();
   await expect(brunoList.getByText("Anna", { exact: true })).toBeVisible();
@@ -98,13 +99,14 @@ test("i commenti sui pasti di casa: due persone, «nuovi» e risposta arrivano d
   await bruno.keyboard.press("Escape");
   // Read: the line stays, so the days below do not jump, and says so.
   await expect(bruno.getByText("Hai letto tutte le novità.")).toBeVisible();
-  await expect(mondayCell(bruno, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 persone, 2 commenti" })).toBeVisible();
+  await expect(mondayCell(bruno, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 porzioni, 2 commenti" })).toBeVisible();
 
   // Anna sees the answer arrive the same way.
-  const annaMeal = mondayCell(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 persone, 2 commenti, 1 nuovo" });
+  const annaMeal = mondayCell(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 porzioni, 2 commenti, 1 nuovo" });
   await expect(annaMeal).toBeVisible(POLL);
   await annaMeal.click();
-  panel = anna.getByRole("complementary", { name: /^Cena, lunedì/ });
+  panel = anna.getByRole("dialog", { name: /^Cena, lunedì/ });
+  await openRow(panel, "Commenti");
   const annaList = panel.getByRole("list", { name: "Commenti" });
   await expect(annaList.getByText("Allora io porto il vino")).toBeVisible();
 

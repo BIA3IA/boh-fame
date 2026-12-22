@@ -7,6 +7,7 @@ import { IngredientPicker } from "../../components/ingredients/IngredientPicker.
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
+import { Segmented } from "../../components/ui/Segmented.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
@@ -30,17 +31,17 @@ type Mode = "known" | "present_unknown";
 
 function ModeToggle({ mode, setMode, name }: { mode: Mode; setMode: (m: Mode) => void; name: string }) {
   return (
-    <fieldset className={styles.segmented}>
-      <legend className="visually-hidden">Quanto ne hai?</legend>
-      <label className={styles.segment}>
-        <input type="radio" name={name} checked={mode === "known"} onChange={() => setMode("known")} />
-        <span>So quanto</span>
-      </label>
-      <label className={styles.segment}>
-        <input type="radio" name={name} checked={mode === "present_unknown"} onChange={() => setMode("present_unknown")} />
-        <span>Ce l'ho ma non so quanto</span>
-      </label>
-    </fieldset>
+    <Segmented
+      fill
+      label="Quanto ne hai?"
+      name={name}
+      value={mode}
+      onChange={setMode}
+      options={[
+        { value: "known", label: "So quanto" },
+        { value: "present_unknown", label: "Ce l'ho ma non so quanto" },
+      ]}
+    />
   );
 }
 

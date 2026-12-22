@@ -39,6 +39,7 @@ const PAIRS: [fg: string, bg: string, min: number][] = [
   ["on-accent-fill", "lilac-fill", 4.5],
   ["success", "surface", 4.5],
   ["warning", "surface", 4.5],
+  ["warning", "bg", 4.5],
   ["danger", "surface", 4.5],
   ["demo-text", "demo-bg", 4.5],
   ["on-brand", "brand", 4.5],
@@ -80,5 +81,14 @@ describe.each(Object.entries(themes))("%s theme: phrases on a hovered secondary 
     ["text", "surface"],
   ])("%s on primary-soft over %s", (fg, bg) => {
     expect(ratio(t[fg]!, over(t.primary!, 14, t[bg]!))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+// The «+» of an empty place in the week is quiet on purpose, and still a control one must see
+// (WCAG 1.4.11): --text-muted at 75 % over the page, on its faint box (week.module.css, .plus).
+describe.each(Object.entries(themes))("%s theme: the quiet «+» of the week", (_name, t) => {
+  it("is 3:1 on the page and on its box", () => {
+    const icon = over(t["text-muted"]!, 75, t.bg!);
+    for (const back of [t.bg!, over(t.text!, 4, t.bg!)]) expect(ratio(icon, back)).toBeGreaterThanOrEqual(3);
   });
 });

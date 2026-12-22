@@ -23,7 +23,7 @@ import { and, asc, between, eq, inArray, isNull, or, sql, type SQL } from "drizz
 import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { calendarVisible, recipeAllowedIn, recipeServings, visibleRecipe, type CalendarRow, type RecipeInfo } from "../calendar/access.ts";
-import { commentCountSql, commentUnreadSql, noteMealChange } from "../calendar/comments.ts";
+import { commentCountSql, commentUnreadSql, lastComment, lastCommentSql, noteMealChange, withoutLastComment } from "../calendar/comments.ts";
 import { CLEAR_DECISION, exportOptions, loadMealChoices, optionsToCopy, startVote, resolveOption, UNDECIDED_TITLE, type NewOption } from "../calendar/options.ts";
 import { calendarSuggestions } from "../calendar/suggestions.ts";
 import { loadTables, syncTableServings } from "../calendar/table.ts";
@@ -186,6 +186,7 @@ const mealColumns = (principalId: string, today: string) => ({
   commentCount: commentCountSql(),
   commentUnread: commentUnreadSql(principalId, today),
   commentUnreadWritten: commentUnreadSql(principalId, today, true),
+  lastComment: lastCommentSql(principalId),
 });
 
 type MealSelectRow = {
@@ -206,6 +207,7 @@ type MealSelectRow = {
   commentCount: number;
   commentUnread: number;
   commentUnreadWritten: number;
+  lastComment: Parameters<typeof lastComment>[0];
 };
 
 /**
@@ -290,7 +292,7 @@ function toMeal(r: MealSelectRow, viewing: string | null, today: string): Omit<M
     // Gone accounts leave no name (condivisione.md decision 8); who left keeps theirs, marked.
     createdBy: r.houseId ? { name: m.createdByPrincipalId ? r.authorName : null, inHouse: m.createdByPrincipalId !== null && r.authorState === "active" } : null,
     // A personal meal's comments are private notes: never «nuovi» (calendario-giornaliero.md §7).
-    comments: { count: r.commentCount, unread: r.houseId ? r.commentUnread : 0, unreadWritten: r.houseId ? r.commentUnreadWritten : 0, open: commentsOpenOn(m.date, today) },
+    comments: { count: r.commentCount, unread: r.houseId ? r.commentUnread : 0, unreadWritten: r.houseId ? r.commentUnreadWritten : 0, open: commentsOpenOn(m.date, today), last: lastComment(r.lastComment, r.houseId) },
     readOnly: viewing !== null && m.calendarId !== viewing,
     houseId: r.houseId,
     houseName: r.houseName,
@@ -778,7 +780,7 @@ export const calendarRoutes = new Hono<AppEnv>()
         });
         await syncTableServings(tx, { mealIds: [id] });
       });
-      return { status: 201 as const, body: await loadMeal(db, session.principalId, id) };
+      return { status: 201 as const, body: withoutLastComment(await loadMeal(db, session.principalId, id)) };
     });
     return c.json(result.body, result.status);
   })

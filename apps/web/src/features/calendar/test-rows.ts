@@ -1,0 +1,23 @@
+import { weekdayIndex } from "@boh/domain";
+import { screen, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
+import { expect } from "vitest";
+
+/** Opens a row of a meal («A tavola», «Commenti», «Modifica») if it is closed, and gives what is in it. */
+export async function openRow(user: UserEvent, meal: HTMLElement, title: "A tavola" | "Porzioni" | "Commenti" | "Modifica") {
+  const toggle = within(meal).getByRole("button", { name: new RegExp(`^${title}( \\(\\d+\\))?(,|$)`) });
+  if (toggle.getAttribute("aria-expanded") === "false") await user.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  return { toggle, content: document.getElementById(toggle.getAttribute("aria-controls")!)! };
+}
+
+/** On a phone, «Aggiungi» of a day, then the place in its form; gives the form. */
+export async function addTo(user: UserEvent, day: HTMLElement, place: "Colazione" | "Pranzo" | "Merenda" | "Cena" | "Dolce") {
+  await user.click(within(day).getByRole("button", { name: /^Aggiungi a / }));
+  const form = await screen.findByRole("dialog", { name: /^Aggiungi a / });
+  await user.click(within(form).getByRole("radio", { name: place }));
+  return form;
+}
+
+/** On a phone, the day of the week one can always add to: a past one has no «Aggiungi». */
+export const regionOf = async (date: string) => (await screen.findAllByRole("region", undefined, { timeout: 8000 }))[weekdayIndex(date)]!;
