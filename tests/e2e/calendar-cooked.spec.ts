@@ -65,13 +65,13 @@ test("«Ho cucinato»: due persone sullo stesso pasto, la dispensa di casa cala 
 
   await hers.getByLabel("Quanto togli di spaghetti (g)").fill("200");
   await hers.getByRole("button", { name: "Segna come cucinato" }).click();
-  await expect(hers.getByRole("status")).toContainText("Dalla dispensa «Cucina» abbiamo tolto 1 ingrediente.");
+  await expect(hers.getByRole("status").filter({ hasText: "Dalla dispensa «Cucina» abbiamo tolto 1 ingrediente." })).toBeVisible();
   await expect(hers.getByText(/Cucinato da /)).toBeVisible();
   expect(await grams()).toBe(800);
 
   // Bruno's page may have asked again meanwhile, and then the button is the one for his history.
   await his.getByRole("button", { name: /^(Segna come cucinato|Aggiungi al tuo storico)$/ }).click();
-  await expect(his.getByRole("status")).toContainText("Anna l'ha già segnato: la dispensa è già aggiornata.");
+  await expect(his.getByRole("status").filter({ hasText: "Anna l'ha già segnato: la dispensa è già aggiornata." })).toBeVisible();
   expect(await grams()).toBe(800);
   await bruno.goto("/storico");
   await expect(bruno.getByText("Dal calendario di Casa Prova")).toBeVisible();
@@ -79,13 +79,13 @@ test("«Ho cucinato»: due persone sullo stesso pasto, la dispensa di casa cala 
   // A mistake: the pantry stays as it is until one cooks it again.
   await openRow(hers, "Cucinato");
   await hers.getByRole("button", { name: "Segna come non cucinato" }).click();
-  await expect(hers.getByRole("status")).toContainText("Se la dispensa non torna, sistemala a mano.");
+  await expect(hers.getByRole("status").filter({ hasText: "Se la dispensa non torna, sistemala a mano." })).toBeVisible();
   expect(await grams()).toBe(800);
   await openRow(hers, "Ho cucinato");
   await expect(hers.getByRole("checkbox", { name: /^Spaghetti/ })).toBeChecked();
   await hers.getByLabel("Quanto togli di spaghetti (g)").fill("200");
   await hers.getByRole("button", { name: "Segna come cucinato" }).click();
-  await expect(hers.getByRole("status")).toContainText("Dalla dispensa «Cucina» abbiamo tolto 1 ingrediente.");
+  await expect(hers.getByRole("status").filter({ hasText: "Dalla dispensa «Cucina» abbiamo tolto 1 ingrediente." })).toBeVisible();
   expect(await grams()).toBe(600);
 
   await anna.context().close();
