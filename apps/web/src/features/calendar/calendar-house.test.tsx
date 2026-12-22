@@ -123,11 +123,14 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
     const { router } = renderHouse({ home: [meal("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")] });
     const picker = await screen.findByRole("group", { name: "Di chi è il calendario" }, LAZY);
     expect(within(picker).getByRole("button", { name: /Mie/ })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText(/I tuoi pasti, più quelli delle tue case/)).toBeInTheDocument();
+    expect(screen.getByText(/^Cosa mangi nei prossimi giorni/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Gestisci la casa" })).toBeNull();
 
     await user.click(within(picker).getByRole("button", { name: /Casa Milano/ }));
     await waitFor(() => expect(router.state.location.search).toBe(`?casa=${HOUSE}`));
-    expect(await screen.findByText(/Il calendario di Casa Milano: chi è in casa lo vede e lo cambia/)).toBeInTheDocument();
+    // One sentence, and the house is managed from its end, not from the row of the choice.
+    const about = await screen.findByText(/Il calendario di Casa Milano: chi è in casa lo vede e lo cambia/);
+    expect(within(about).getByRole("link", { name: "Gestisci la casa" })).toHaveAttribute("href", `/casa/${HOUSE}`);
     await user.click(await screen.findByRole("button", { name: /^Carbonara/ }));
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
     expect(within(panel).getByText("Messo da Anna.")).toBeInTheDocument();

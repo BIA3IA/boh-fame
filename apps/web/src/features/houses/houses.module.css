@@ -1,17 +1,9 @@
 /* Houses (docs/algoritmi/condivisione.md). Tokens only: docs/design.md, «Spaziature e forme». */
 
 /* «Mie · Casa Milano»: a row of pill buttons, scrolling sideways on a phone if it must. */
-.scopeBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-  margin-bottom: var(--space-4);
-}
-
 .scope {
   display: flex;
+  margin-bottom: var(--space-4);
   gap: var(--space-2);
   overflow-x: auto;
   max-width: 100%;
@@ -45,10 +37,6 @@
   background: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary);
-}
-
-.scopeManage {
-  font-weight: 600;
 }
 
 .stack {

@@ -315,11 +315,13 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     await user.click(await screen.findByRole("button", { name: "Settimana dopo" }, LAZY));
     await waitFor(() => expect(router.state.location.search).toBe(`?settimana=${addDays(monday, 7)}`));
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes(`from=${addDays(monday, 7)}`))).toBe(true));
-    await user.click(screen.getByRole("button", { name: "Torna a questa settimana" }));
+    await user.click(screen.getByRole("button", { name: "Questa settimana" }));
     await waitFor(() => expect(router.state.location.search).toBe(""));
+    // It is only there from elsewhere; the date it brought has the focus.
+    expect(screen.queryByRole("button", { name: "Questa settimana" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 2 })).toHaveFocus();
   });
 });
-
 
 describe("vista Giorno", { timeout: 20_000 }, () => {
   it("opens from a weekday link, asks only that date and preserves browser history", async () => {
@@ -339,9 +341,19 @@ describe("vista Giorno", { timeout: 20_000 }, () => {
     await waitFor(() => expect(router.state.location.search).toContain(`data=${addDays(monday, 1)}`));
     await router.navigate(-1);
     await waitFor(() => expect(router.state.location.search).toContain(`data=${monday}`));
-    await user.click(screen.getByRole("button", { name: "Settimana" }));
+    const views = within(screen.getByRole("group", { name: "Vista del calendario" }));
+    expect(views.getByRole("button", { name: "Giorno" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(views.getByRole("button", { name: "Settimana" }));
     expect(router.state.location.search).not.toContain("vista");
     expect(router.state.location.search).toContain(`settimana=${monday}`);
+  });
+
+  it("goes back to today from another day only", async () => {
+    const user = userEvent.setup();
+    const { router } = renderCalendar([], {}, "account", `/calendario?vista=giorno&data=${addDays(today, 1)}`);
+    await user.click(await screen.findByRole("button", { name: "Oggi" }, LAZY));
+    await waitFor(() => expect(router.state.location.search).toContain(`data=${today}`));
+    expect(screen.queryByRole("button", { name: "Oggi" })).toBeNull();
   });
 
   it("on desktop opens from the header of the grid, with no second row of days", async () => {
@@ -364,9 +376,11 @@ describe("vista Giorno", { timeout: 20_000 }, () => {
     expect(screen.getByRole("region", { name: "Dolce" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Colazione" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Aggiungi pranzo" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Altri posti" }));
-    expect(screen.getByRole("region", { name: "Colazione" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Merenda" })).toBeInTheDocument();
+    // The hidden ones by name; shown, they are in the order of the day, and go away the same way.
+    await user.click(screen.getByRole("button", { name: "Mostra colazione e merenda" }));
+    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label")).filter(Boolean)).toEqual(["Colazione", "Pranzo", "Merenda", "Cena", "Dolce"]);
+    await user.click(screen.getByRole("button", { name: "Nascondi colazione e merenda" }));
+    expect(screen.queryByRole("region", { name: "Colazione" })).toBeNull();
   });
 
   it.each(["2026-02-30", "bad", "0001-01-01", "10000-01-01"])("falls back to the week for invalid date %s", async (date) => {

@@ -3,13 +3,15 @@ import { CALENDAR_LIMITS, OPTIONAL_SLOTS } from "@boh/contracts";
 import { addDays, isIsoDate, mondayOf, zonedDate } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, House, MessageCircle, MessageSquareText, Plus } from "lucide-react";
-import { type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
+import { Segmented } from "../../components/ui/Segmented.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
+import { cap } from "../../lib/text.ts";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { houseKeys, housesQuery, useScope } from "../houses/data.ts";
 import { ScopePicker } from "../houses/ScopePicker.tsx";
@@ -52,6 +54,11 @@ import own from "./options.module.css";
  * personal one every 60 s when it shows house meals (§10). House meals carry their comments
  * (§7): a count and «2 nuovi» on the row, «3 commenti nuovi questa settimana» on top.
  */
+
+const VIEWS = [
+  { value: "week", label: "Settimana" },
+  { value: "day", label: "Giorno" },
+] as const;
 
 /** `comments`: «Vedi» asked for its comments; a new number each time. */
 type Selection = { kind: "meal"; id: string; comments?: number } | { kind: "add"; date: string; slot: MealSlot } | null;
@@ -175,8 +182,22 @@ function CalendarContent() {
 
   return (
     <>
-      <PageHeader title="Boh, calendario" lead="Cosa mangiate nei prossimi giorni: una ricetta o una voce libera in ogni pasto, fino a tre." />
-      {ready && !calendar ? <ScopePicker scope={house ? { kind: "house", house } : { kind: "me" }} houses={houses} onChange={pick} label="Di chi è il calendario" /> : null}
+      <PageHeader
+        title="Boh, calendario"
+        lead={
+          house ? (
+            <>
+              Il calendario di {house.name}: chi è in casa lo vede e lo cambia.{" "}
+              <Link to={`/casa/${house.id}`} className={styles.textLink}>
+                Gestisci la casa
+              </Link>
+            </>
+          ) : (
+            "Cosa mangi nei prossimi giorni: una ricetta o una voce libera per ogni pasto."
+          )
+        }
+      />
+      {ready ? <ScopePicker scope={house ? { kind: "house", house } : { kind: "me" }} houses={houses} onChange={pick} label="Di chi è il calendario" /> : null}
       {left ? (
         <p className={styles.notice} role="status">
           {left}
@@ -187,16 +208,7 @@ function CalendarContent() {
       ) : calendars.isError ? (
         <ErrorState error={calendars.error} onRetry={() => void calendars.refetch()} />
       ) : calendar ? (
-        <>
-          <p className={styles.scopeHint}>
-            {house
-              ? `Il calendario di ${house.name}: chi è in casa lo vede e lo cambia, e ogni pasto dice chi l'ha messo. Si aggiorna da solo mentre è aperto.`
-              : houses.length > 0
-                ? "I tuoi pasti, più quelli delle tue case: questi si cambiano nel calendario della casa."
-                : "Lo vedi solo tu."}
-          </p>
-          <Week key={calendar.id} calendar={calendar} house={house} poll={house ? HOUSE_POLL_MS : houses.length > 0 ? PERSONAL_POLL_MS : false} onGone={onGone} scopePicker={<ScopePicker scope={house ? { kind: "house", house } : { kind: "me" }} houses={houses} onChange={pick} label="Di chi è il calendario" />} />
-        </>
+        <Week key={calendar.id} calendar={calendar} house={house} poll={house ? HOUSE_POLL_MS : houses.length > 0 ? PERSONAL_POLL_MS : false} onGone={onGone} />
       ) : house ? (
         // The house is in the list but its calendar not yet: the list is older than the house.
         <Loading />
@@ -207,7 +219,7 @@ function CalendarContent() {
   );
 }
 
-function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: CalendarSummary; house: HouseSummary | null; poll: number | false; onGone: (houseName: string) => void; scopePicker: ReactNode }) {
+function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; house: HouseSummary | null; poll: number | false; onGone: (houseName: string) => void }) {
   const [monday, setMonday] = useWeek();
   const [params, setParams] = useSearchParams();
   const rawDate = params.get("data") ?? "";
@@ -251,7 +263,7 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
   const [selection, setSelection] = useState<Selection>(null);
   const [swapFrom, setSwapFrom] = useState<Meal | null>(null);
   const [notice, setNotice] = useState<PanelNotice | null>(null);
-  // «Altri posti» on desktop opens the rows for the week on screen only.
+  // «Mostra colazione e merenda» is for the week or the day on screen only.
   const [allSlotsWeek, setAllSlotsWeek] = useState<string | null>(null);
   const allSlots = allSlotsWeek === (daily ? date : monday);
   const [openDays, setOpenDays] = useState<ReadonlySet<string>>(new Set());
@@ -381,6 +393,9 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
   const prevWeek = () => goTo(addDays(monday, -7));
   const nextWeek = () => goTo(addDays(monday, 7));
   const thisWeek = mondayOf(today);
+  // Where «Giorno» goes: today when it is in the week on screen, else its Monday.
+  const dayToOpen = daily ? date : today >= shownMonday && today <= addDays(shownMonday, 6) ? today : shownMonday;
+  const elsewhere = daily ? date !== today : monday !== thisWeek;
 
   const slots = data ? visibleSlots(data.days, calendar.settings.pinnedSlots, allSlots) : [];
   const hiddenSlots = OPTIONAL_SLOTS.filter((s) => !slots.includes(s));
@@ -389,202 +404,204 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
   const shop = <ShopForDays calendar={calendar} monday={monday} today={today} quiet={panelOpen} />;
 
   return (
-    <div className={panelOpen && wide ? `${styles.layout} ${styles.layoutWithPanel}` : styles.layout}>
-      <div className={styles.main}>
-        <div className={styles.calendarSelectors}>
-        {scopePicker}
-        <div className={styles.viewPicker} role="group" aria-label="Vista del calendario">
-          <Button variant="secondary" aria-pressed={!daily} onClick={() => navigateView(date, false)}>Settimana</Button>
-          <Button variant="secondary" aria-pressed={daily} onClick={() => navigateView(daily ? date : today >= shownMonday && today <= addDays(shownMonday, 6) ? today : shownMonday, true)}>Giorno</Button>
-        </div>
-        </div>
-        <div className={styles.weekBar}>
-          <Button variant="secondary" className={styles.weekButton} onClick={daily ? () => navigateView(addDays(date, -1), true) : prevWeek} disabled={daily && !validDate(addDays(date, -1))} aria-label={daily ? "Giorno prima" : "Settimana prima"}>
-            <Icon as={ChevronLeft} size={18} />
-            <span className={styles.weekButtonText} aria-hidden="true">
-              {daily ? "Giorno prima" : "Settimana prima"}
-            </span>
-          </Button>
-          <h2 ref={weekTitle} tabIndex={-1} className={styles.weekTitle} aria-live="polite">
-            {daily ? dayLong(date).replace(/^./, (c) => c.toUpperCase()) : weekLabel(monday)}
-          </h2>
-          <Button variant="secondary" className={styles.weekButton} onClick={daily ? () => navigateView(addDays(date, 1), true) : nextWeek} disabled={daily && !validDate(addDays(date, 1))} aria-label={daily ? "Giorno dopo" : "Settimana dopo"}>
-            <span className={styles.weekButtonText} aria-hidden="true">
-              {daily ? "Giorno dopo" : "Settimana dopo"}
-            </span>
-            <Icon as={ChevronRight} size={18} />
-          </Button>
-        </div>
-        {!daily && monday !== thisWeek ? (
-          <p className={styles.backToToday}>
-            <button type="button" className={styles.linkButton} onClick={() => goTo(thisWeek)}>
-              Torna a questa settimana
+    <>
+      <div className={styles.bar}>
+        <div className={styles.when}>
+          <div className={styles.dates}>
+            <button type="button" className={styles.iconButton} onClick={daily ? () => navigateView(addDays(date, -1), true) : prevWeek} disabled={daily && !validDate(addDays(date, -1))} aria-label={daily ? "Giorno prima" : "Settimana prima"}>
+              <Icon as={ChevronLeft} size={22} />
             </button>
-          </p>
-        ) : null}
-
-        {wide ? shop : null}
-        {/* On desktop the headers of the grid open the day: one row of days is enough. */}
-        {!daily && !wide && data ? (
-          <nav className={styles.strip} aria-label="Giorni della settimana">
-            {data.days.map((d) => {
-              const { weekday, day } = dayShort(d.date);
-              return (
-                <a key={d.date} {...dayLink(d.date)} className={styles.stripDay} data-today={d.date === today || undefined} aria-current={d.date === today ? "date" : undefined}>
-                  <span className={styles.stripWeekday}>{weekday}</span>
-                  <span className={`${styles.stripNumber} num`}>{day}</span>
-                </a>
-              );
-            })}
-          </nav>
-        ) : null}
-
-        {!stale && (hasNews || newsWeek === monday) ? (
-          <p className={styles.commentsNews} role="status">
-            <span>
-              {newHereCount > 0
-                ? `${newsLabel(newHereCount, newHereWritten)} ${daily ? "in questo giorno" : "questa settimana"}`
-                : newElsewhere
-                  ? `${newsLabel(newElsewhere.total, newElsewhere.written)} in un'altra settimana`
-                  : "Hai letto tutte le novità."}
-            </span>
-            {hasNews ? (
-              <button type="button" className={styles.linkButton} onClick={(e) => seeNew(e.currentTarget)}>
-                Vedi
-              </button>
-            ) : null}
-          </p>
-        ) : null}
-        {swapFrom ? (
-          <div className={styles.banner} role="status">
-            <span>Scegli il pasto da scambiare con «{swapFrom.title}».</span>
-            <Button ref={swapButton} variant="secondary" onClick={() => setSwapFrom(null)}>
-              Lascia stare
-            </Button>
+            <h2 ref={weekTitle} tabIndex={-1} className={styles.weekTitle} aria-live="polite">
+              {daily ? cap(dayLong(date)) : weekLabel(monday)}
+            </h2>
+            <button type="button" className={styles.iconButton} onClick={daily ? () => navigateView(addDays(date, 1), true) : nextWeek} disabled={daily && !validDate(addDays(date, 1))} aria-label={daily ? "Giorno dopo" : "Settimana dopo"}>
+              <Icon as={ChevronRight} size={22} />
+            </button>
           </div>
-        ) : null}
-        {undo ? (
-          <div className={styles.banner} role="status">
-            <span>Hai eliminato «{undo.meal.title}».</span>
-            <Button ref={undoButton} variant="secondary" onClick={() => restore.mutate(undo.meal)} disabled={restore.isPending}>
-              Annulla
-            </Button>
-          </div>
-        ) : null}
-        {!panelOpen && (!daily || !selectedMeal) ? <Notice notice={notice} /> : null}
-
-        {days.isPending ? (
-          <Loading />
-        ) : days.isError ? (
-          <ErrorState error={days.error} onRetry={() => void days.refetch()} />
-        ) : data ? (
-          <div className={stale ? styles.stale : undefined} inert={stale} aria-busy={stale || undefined}>
-            {meals.length === 0 ? (
-              <Empty title={daily ? "Nessun pasto in questo giorno" : "Nessun pasto in questa settimana"} art="history">
-                <p>
-                  Tocca «Aggiungi» in un giorno: una ricetta con le sue persone, o una voce libera come «pizza fuori».
-                  {house ? ` Chi è in ${house.name} lo vede subito.` : ""}
-                </p>
-              </Empty>
-            ) : null}
-            {daily ? <DaySection data={data} pinned={calendar.settings.pinnedSlots} allSlots={allSlots} onMore={() => setAllSlotsWeek(date)}
-              onAdd={(day, slot, el) => open({ kind: "add", date: day, slot }, el)} swapping={swapFrom !== null} onSwapTarget={onMealPress}
-              panelProps={(meal) => ({ meal, slotSize: meals.filter((m) => m.slot === meal.slot && !m.readOnly).length,
-                window: { from: data.writableFrom, to: data.writableTo }, today: data.today, wide,
-                notice: selectedMeal?.id === meal.id ? notice : null, onNotice: (n) => { setSelection({ kind: "meal", id: meal.id }); setNotice(n); },
-                showComments: selection?.kind === "meal" && selection.id === meal.id ? selection.comments : undefined,
-                onClose: close, onChanged: refresh,
-                onDeleted: (deleted) => { setUndo({ meal: deleted }); setSelection(null); setFocusTarget("undo"); void refresh(); },
-                onSwap: (from) => { setSwapFrom(from); setSelection(null); setFocusTarget("swap"); },
-                ownInSlot: meal.readOnly && meals.some((m) => m.slot === meal.slot && !m.readOnly),
-              })} /> : wide ? (
-              <WeekGrid
-                data={data}
-                slots={slots}
-                today={today}
-                selectedId={selectedMeal?.id ?? null}
-                swapping={swapFrom !== null}
-                dayLink={dayLink}
-                onMeal={onMealPress}
-                onAdd={(date, slot, el) => open({ kind: "add", date, slot }, el)}
-              />
-            ) : (
-              <WeekList
-                data={data}
-                slots={slots}
-                openDays={openDays}
-                today={today}
-                swapping={swapFrom !== null}
-                onOpenDay={(date) => setOpenDays((prev) => new Set(prev).add(date))}
-                onMeal={onMealPress}
-                onAdd={(date, slot, el) => open({ kind: "add", date, slot }, el)}
-              />
-            )}
-            {!daily && wide && hiddenSlots.length > 0 ? (
-              <p className={styles.moreSlots}>
-                <button type="button" className={styles.linkButton} onClick={() => setAllSlotsWeek(monday)}>
-                  <Icon as={Plus} size={16} /> Altri posti: {hiddenSlots.map((s) => SLOT_LABEL[s].toLowerCase()).join(", ")}
-                </button>
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-        {!wide ? shop : null}
+          {elsewhere ? (
+            <button
+              type="button"
+              className={styles.linkButton}
+              onClick={() => {
+                if (daily) navigateView(today, true);
+                else goTo(thisWeek);
+                // This button goes: the date it brought takes the focus.
+                setFocusTarget("week");
+              }}
+            >
+              {daily ? "Oggi" : "Questa settimana"}
+            </button>
+          ) : null}
+        </div>
+        <div className={styles.view}>
+          <Segmented fill label="Vista del calendario" options={VIEWS} value={daily ? "day" : "week"} onChange={(v) => navigateView(v === "day" ? dayToOpen : date, v === "day")} />
+        </div>
       </div>
+      <div className={panelOpen && wide ? `${styles.layout} ${styles.layoutWithPanel}` : styles.layout}>
+        <div className={styles.main}>
+          {wide ? shop : null}
+          {/* On desktop the headers of the grid open the day: one row of days is enough. */}
+          {!daily && !wide && data ? (
+            <nav className={styles.strip} aria-label="Giorni della settimana">
+              {data.days.map((d) => {
+                const { weekday, day } = dayShort(d.date);
+                return (
+                  <a key={d.date} {...dayLink(d.date)} className={styles.stripDay} data-today={d.date === today || undefined} aria-current={d.date === today ? "date" : undefined}>
+                    <span className={styles.stripWeekday}>{weekday}</span>
+                    <span className={`${styles.stripNumber} num`}>{day}</span>
+                  </a>
+                );
+              })}
+            </nav>
+          ) : null}
 
-      {!daily && selection?.kind === "meal" && selectedMeal && data ? (
-        <MealPanel
-          key={selectedMeal.id}
-          meal={selectedMeal}
-          slotSize={meals.filter((m) => m.date === selectedMeal.date && m.slot === selectedMeal.slot && !m.readOnly).length}
-          window={{ from: data.writableFrom, to: data.writableTo }}
-          today={data.today}
-          wide={wide}
-          notice={notice}
-          onNotice={setNotice}
-          onClose={close}
-          onChanged={refresh}
-          showComments={selection.comments}
-          onDeleted={(meal) => {
-            setUndo({ meal });
-            setSelection(null);
-            setFocusTarget("undo");
-            void refresh();
-          }}
-          onSwap={(meal) => {
-            setSwapFrom(meal);
-            setSelection(null);
-            setFocusTarget("swap");
-          }}
-          ownInSlot={selectedMeal.readOnly && meals.some((m) => m.date === selectedMeal.date && m.slot === selectedMeal.slot && !m.readOnly)}
-        />
-      ) : null}
-      {selection?.kind === "add" && data ? (
-        <AddPanel
-          key={`${selection.date}-${selection.slot}`}
-          calendarId={calendar.id}
-          house={house}
-          tableSize={data.days.find((d) => d.date === selection.date)?.tableSize ?? null}
-          date={selection.date}
-          slot={selection.slot}
-          canDecideLater={selection.date >= today}
-          wide={wide}
-          onClose={close}
-          onAdded={(meal) => {
-            // A meal to be decided opens on its options, once the week has it: before, the panel would close.
-            if (meal.kind === "undecided") {
-              return void refresh().then(() => {
-                setSelection((s) => (s === selection ? { kind: "meal", id: meal.id } : s));
-                if (daily) setFocusMeal(meal.id);
-              });
-            }
-            void refresh();
-            setSelection(null);
-            returnFocus.current?.focus();
-          }}
-        />
-      ) : null}
-    </div>
+          {!stale && (hasNews || newsWeek === monday) ? (
+            <p className={styles.commentsNews} role="status">
+              <span>
+                {newHereCount > 0
+                  ? `${newsLabel(newHereCount, newHereWritten)} ${daily ? "in questo giorno" : "questa settimana"}`
+                  : newElsewhere
+                    ? `${newsLabel(newElsewhere.total, newElsewhere.written)} in un'altra settimana`
+                    : "Hai letto tutte le novità."}
+              </span>
+              {hasNews ? (
+                <button type="button" className={styles.linkButton} onClick={(e) => seeNew(e.currentTarget)}>
+                  Vedi
+                </button>
+              ) : null}
+            </p>
+          ) : null}
+          {swapFrom ? (
+            <div className={styles.banner} role="status">
+              <span>Scegli il pasto da scambiare con «{swapFrom.title}».</span>
+              <Button ref={swapButton} variant="secondary" onClick={() => setSwapFrom(null)}>
+                Lascia stare
+              </Button>
+            </div>
+          ) : null}
+          {undo ? (
+            <div className={styles.banner} role="status">
+              <span>Hai eliminato «{undo.meal.title}».</span>
+              <Button ref={undoButton} variant="secondary" onClick={() => restore.mutate(undo.meal)} disabled={restore.isPending}>
+                Annulla
+              </Button>
+            </div>
+          ) : null}
+          {!panelOpen && (!daily || !selectedMeal) ? <Notice notice={notice} /> : null}
+
+          {days.isPending ? (
+            <Loading />
+          ) : days.isError ? (
+            <ErrorState error={days.error} onRetry={() => void days.refetch()} />
+          ) : data ? (
+            <div className={stale ? styles.stale : undefined} inert={stale} aria-busy={stale || undefined}>
+              {meals.length === 0 ? (
+                <Empty title={daily ? "Nessun pasto in questo giorno" : "Nessun pasto in questa settimana"} art="history">
+                  <p>
+                    Tocca «Aggiungi» in un giorno: una ricetta con le sue persone, o una voce libera come «pizza fuori».
+                    {house ? ` Chi è in ${house.name} lo vede subito.` : ""}
+                  </p>
+                </Empty>
+              ) : null}
+              {daily ? <DaySection data={data} pinned={calendar.settings.pinnedSlots} allSlots={allSlots} onAllSlots={(all) => setAllSlotsWeek(all ? date : null)}
+                onAdd={(day, slot, el) => open({ kind: "add", date: day, slot }, el)} swapping={swapFrom !== null} onSwapTarget={onMealPress}
+                panelProps={(meal) => ({ meal, slotSize: meals.filter((m) => m.slot === meal.slot && !m.readOnly).length,
+                  window: { from: data.writableFrom, to: data.writableTo }, today: data.today, wide,
+                  notice: selectedMeal?.id === meal.id ? notice : null, onNotice: (n) => { setSelection({ kind: "meal", id: meal.id }); setNotice(n); },
+                  showComments: selection?.kind === "meal" && selection.id === meal.id ? selection.comments : undefined,
+                  onClose: close, onChanged: refresh,
+                  onDeleted: (deleted) => { setUndo({ meal: deleted }); setSelection(null); setFocusTarget("undo"); void refresh(); },
+                  onSwap: (from) => { setSwapFrom(from); setSelection(null); setFocusTarget("swap"); },
+                  ownInSlot: meal.readOnly && meals.some((m) => m.slot === meal.slot && !m.readOnly),
+                })} /> : wide ? (
+                <WeekGrid
+                  data={data}
+                  slots={slots}
+                  today={today}
+                  selectedId={selectedMeal?.id ?? null}
+                  swapping={swapFrom !== null}
+                  dayLink={dayLink}
+                  onMeal={onMealPress}
+                  onAdd={(date, slot, el) => open({ kind: "add", date, slot }, el)}
+                />
+              ) : (
+                <WeekList
+                  data={data}
+                  slots={slots}
+                  openDays={openDays}
+                  today={today}
+                  swapping={swapFrom !== null}
+                  onOpenDay={(date) => setOpenDays((prev) => new Set(prev).add(date))}
+                  onMeal={onMealPress}
+                  onAdd={(date, slot, el) => open({ kind: "add", date, slot }, el)}
+                />
+              )}
+              {!daily && wide && hiddenSlots.length > 0 ? (
+                <p className={styles.moreSlots}>
+                  <button type="button" className={styles.linkButton} onClick={() => setAllSlotsWeek(monday)}>
+                    <Icon as={Plus} size={16} /> Altri posti: {hiddenSlots.map((s) => SLOT_LABEL[s].toLowerCase()).join(", ")}
+                  </button>
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {!wide ? shop : null}
+        </div>
+
+        {!daily && selection?.kind === "meal" && selectedMeal && data ? (
+          <MealPanel
+            key={selectedMeal.id}
+            meal={selectedMeal}
+            slotSize={meals.filter((m) => m.date === selectedMeal.date && m.slot === selectedMeal.slot && !m.readOnly).length}
+            window={{ from: data.writableFrom, to: data.writableTo }}
+            today={data.today}
+            wide={wide}
+            notice={notice}
+            onNotice={setNotice}
+            onClose={close}
+            onChanged={refresh}
+            showComments={selection.comments}
+            onDeleted={(meal) => {
+              setUndo({ meal });
+              setSelection(null);
+              setFocusTarget("undo");
+              void refresh();
+            }}
+            onSwap={(meal) => {
+              setSwapFrom(meal);
+              setSelection(null);
+              setFocusTarget("swap");
+            }}
+            ownInSlot={selectedMeal.readOnly && meals.some((m) => m.date === selectedMeal.date && m.slot === selectedMeal.slot && !m.readOnly)}
+          />
+        ) : null}
+        {selection?.kind === "add" && data ? (
+          <AddPanel
+            key={`${selection.date}-${selection.slot}`}
+            calendarId={calendar.id}
+            house={house}
+            tableSize={data.days.find((d) => d.date === selection.date)?.tableSize ?? null}
+            date={selection.date}
+            slot={selection.slot}
+            canDecideLater={selection.date >= today}
+            wide={wide}
+            onClose={close}
+            onAdded={(meal) => {
+              // A meal to be decided opens on its options, once the week has it: before, the panel would close.
+              if (meal.kind === "undecided") {
+                return void refresh().then(() => {
+                  setSelection((s) => (s === selection ? { kind: "meal", id: meal.id } : s));
+                  if (daily) setFocusMeal(meal.id);
+                });
+              }
+              void refresh();
+              setSelection(null);
+              returnFocus.current?.focus();
+            }}
+          />
+        ) : null}
+      </div>
+    </>
   );
 }
 
