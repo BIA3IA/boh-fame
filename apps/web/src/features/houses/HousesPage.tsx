@@ -78,7 +78,7 @@ export function NewHouseForm({ first, onCancel }: { first: boolean; onCancel?: (
           {create.isPending ? "Creo la casa…" : "Crea la casa"}
         </Button>
         {onCancel ? (
-          <Button variant="secondary" onClick={onCancel}>
+          <Button variant="secondary" onClick={onCancel} disabled={create.isPending}>
             Annulla
           </Button>
         ) : null}

@@ -85,7 +85,7 @@ function NewPantryForm({
         {create.isPending ? "Salvo…" : first ? "Crea la dispensa" : "Aggiungi"}
       </Button>
       {onCancel ? (
-        <Button variant="secondary" onClick={onCancel}>
+        <Button variant="secondary" onClick={onCancel} disabled={create.isPending}>
           Annulla
         </Button>
       ) : null}

@@ -118,7 +118,7 @@ function AddStoreForm({ onCreated, onCancel }: { onCreated: (ctx: SalesContext) 
         <Button type="submit" disabled={create.isPending}>
           {create.isPending ? "Aggiungo…" : "Aggiungi negozio"}
         </Button>
-        <Button variant="secondary" onClick={onCancel}>
+        <Button variant="secondary" onClick={onCancel} disabled={create.isPending}>
           Annulla
         </Button>
       </div>
