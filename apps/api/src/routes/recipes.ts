@@ -27,7 +27,7 @@ import {
   type Step,
 } from "@boh/contracts";
 import { canLearnPrivateAlias, normalizeIngredientName, recipeTitleKey } from "@boh/domain";
-import { effectiveIngredients, loadEffectiveIngredients, publicRecipeSql, recipeReadableBy, recipeVisibleTo, resolveIngredientNames, saveRecipeVersion, schema as s, slugify, suggestIngredients, type Database, type Tx } from "@boh/db";
+import { effectiveIngredients, holdVocabulary, loadEffectiveIngredients, publicRecipeSql, recipeReadableBy, recipeVisibleTo, resolveIngredientNames, saveRecipeVersion, schema as s, slugify, suggestIngredients, type Database, type Tx } from "@boh/db";
 import { and, asc, desc, eq, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { dietaryChecks, dietaryConstraintsOf } from "../dietary/service.ts";
@@ -625,56 +625,53 @@ export const recipeRoutes = new Hono<AppEnv>()
     const { db } = c.get("deps");
     const own = await requireOwnRecipe(db, id, session.principalId);
     const t = s.recipeIngredients;
-    const [line] = await db
-      .select({ id: t.id, name: t.name, rawText: t.rawText, ingredientId: t.ingredientId, status: t.resolutionStatus, candidates: t.reviewCandidateIds })
-      .from(t)
-      .innerJoin(s.recipes, eq(s.recipes.currentVersionId, t.recipeVersionId))
-      .where(and(eq(s.recipes.id, id), eq(t.id, lineId)));
-    if (!line) throw notFound();
-    if (!line.candidates) {
-      // Already settled: the same answer again (a retry) is fine, anything else is stale.
-      const kept = body.ingredientId === null && (line.status === "confirmed" || (line.status === "unresolved" && line.ingredientId === null));
-      if (kept || (line.status === "confirmed" && body.ingredientId === line.ingredientId)) {
-        return c.json((await loadDetail(db, id, session.principalId))!);
+    await db.transaction(async (tx) => {
+      // Before reading the proposals: a merge undone in between would change what they are.
+      await holdVocabulary(tx);
+      const [line] = await tx
+        .select({ id: t.id, name: t.name, rawText: t.rawText, ingredientId: t.ingredientId, status: t.resolutionStatus, candidates: t.reviewCandidateIds })
+        .from(t)
+        .innerJoin(s.recipes, eq(s.recipes.currentVersionId, t.recipeVersionId))
+        .where(and(eq(s.recipes.id, id), eq(t.id, lineId)));
+      if (!line) throw notFound();
+      if (!line.candidates) {
+        // Already settled: the same answer again (a retry) is fine, anything else is stale.
+        const kept = body.ingredientId === null && (line.status === "confirmed" || (line.status === "unresolved" && line.ingredientId === null));
+        if (kept || (line.status === "confirmed" && body.ingredientId === line.ingredientId)) return;
+        throw new AppError(409, "VERSION_CONFLICT", "Questa riga non è più da rivedere. Ricarica la ricetta.", { retryable: true });
       }
-      throw new AppError(409, "VERSION_CONFLICT", "Questa riga non è più da rivedere. Ricarica la ricetta.", { retryable: true });
-    }
-    // Read as the recipe may use it: a public recipe only public approved ones (§3.4), as the GET shows them.
-    const usable = await loadEffectiveIngredients(db, [...line.candidates, ...(line.ingredientId ? [line.ingredientId] : [])], reviewContext(own.visibility, session.principalId));
-    let chosen: string | null;
-    let chosenEffective = null as Awaited<ReturnType<typeof loadEffectiveIngredients>> extends Map<string, infer V> ? V | null : never;
-    if (body.ingredientId !== null) {
-      const hit = line.candidates.map((cid) => usable.get(cid)).find((e) => e?.id === body.ingredientId);
-      if (!hit) {
-        throw new AppError(422, "VALIDATION_FAILED", "Scegli uno degli ingredienti proposti.", { fieldErrors: { ingredientId: ["Non è tra quelli proposti."] } });
-      }
-      chosen = hit.id;
-      chosenEffective = hit;
-    } else {
+      // Read as the recipe may use it: a public recipe only public approved ones (§3.4), as the GET shows them.
+      const usable = await loadEffectiveIngredients(tx, [...line.candidates, ...(line.ingredientId ? [line.ingredientId] : [])], reviewContext(own.visibility, session.principalId));
       // Keeping: the ingredient as it reads now. One the recipe can no longer use (someone's private
       // one on a public recipe, a broken redirect) is not kept: the line becomes unrecognised.
-      chosenEffective = line.ingredientId ? (usable.get(line.ingredientId) ?? null) : null;
-      chosen = chosenEffective?.id ?? null;
-    }
-    const updated = await db.transaction(async (tx) => {
+      const chosen =
+        body.ingredientId !== null
+          ? line.candidates.map((cid) => usable.get(cid)).find((e) => e?.id === body.ingredientId)
+          : line.ingredientId
+            ? usable.get(line.ingredientId)
+            : undefined;
+      if (body.ingredientId !== null && !chosen) {
+        throw new AppError(422, "VALIDATION_FAILED", "Scegli uno degli ingredienti proposti.", { fieldErrors: { ingredientId: ["Non è tra quelli proposti."] } });
+      }
       const rows = await tx
         .update(t)
         .set(
           chosen
-            ? { ingredientId: chosen, resolutionStatus: "confirmed", matchMethod: "person", reviewCandidateIds: null, reviewMarkedAt: null }
+            ? { ingredientId: chosen.id, resolutionStatus: "confirmed", matchMethod: "person", reviewCandidateIds: null, reviewMarkedAt: null }
             : { ingredientId: null, resolutionStatus: "unresolved", matchMethod: null, reviewCandidateIds: null, reviewMarkedAt: null },
         )
         .where(and(eq(t.id, line.id), isNotNull(t.reviewMarkedAt)))
         .returning({ id: t.id });
-      if (rows.length > 0 && body.ingredientId !== null && chosenEffective) {
+      if (rows.length === 0) throw new AppError(409, "VERSION_CONFLICT", "Questa riga non è più da rivedere. Ricarica la ricetta.", { retryable: true });
+      if (body.ingredientId !== null && chosen) {
         const aliasNormalized = normalizeIngredientName(line.name);
-        if (aliasNormalized.length >= 2 && aliasNormalized.length <= 80 && canLearnPrivateAlias(`${line.name} ${line.rawText}`, chosenEffective)) {
+        if (aliasNormalized.length >= 2 && aliasNormalized.length <= 80 && canLearnPrivateAlias(`${line.name} ${line.rawText}`, chosen)) {
           await tx
             .insert(s.ingredientAliases)
             .values({
               aliasNormalized,
               locale: "it",
-              ingredientId: chosenEffective.id,
+              ingredientId: chosen.id,
               scope: "private",
               ownerPrincipalId: session.principalId,
               status: "approved",
@@ -684,9 +681,7 @@ export const recipeRoutes = new Hono<AppEnv>()
             .onConflictDoNothing();
         }
       }
-      return rows;
     });
-    if (updated.length === 0) throw new AppError(409, "VERSION_CONFLICT", "Questa riga non è più da rivedere. Ricarica la ricetta.", { retryable: true });
     return c.json((await loadDetail(db, id, session.principalId))!);
   })
   /**

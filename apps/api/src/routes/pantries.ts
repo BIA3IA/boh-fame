@@ -21,10 +21,11 @@ import {
   type PurchaseAdjustment,
   type Quantity,
 } from "@boh/contracts";
-import { effectiveIngredients, ingredientOrMergedInto, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
+import { effectiveIngredients, holdEffectiveIngredients, ingredientOrMergedInto, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
 import { D, defaultStorageFor, fromBase, isLotExpired, suggestExpiry, toBase, toDecimalString, zonedDate } from "@boh/domain";
 import { and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
+import { LOT_SPLIT_ACTION } from "../catalog/merge.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
@@ -239,9 +240,11 @@ async function insertEvent(
 ): Promise<string> {
   // No ON CONFLICT: a duplicate id is a unique violation and rolls the whole change back,
   // so an effect is never committed without its event.
+  // The clock, read with the pantry locked, and not the start of the transaction, which may have
+  // waited for that lock: undoing a merge compares the two (catalog/merge.ts).
   const [row] = await tx
     .insert(s.inventoryEvents)
-    .values({ pantryId, type: e.type, operationId: e.operationId, payloadHash: hashOf(e.type, e.adjustments), adjustments: e.adjustments, result: e.result, createdByPrincipalId: principalId })
+    .values({ pantryId, type: e.type, operationId: e.operationId, payloadHash: hashOf(e.type, e.adjustments), adjustments: e.adjustments, result: e.result, createdByPrincipalId: principalId, createdAt: sql`clock_timestamp()` })
     .returning({ id: s.inventoryEvents.id });
   return row!.id;
 }
@@ -396,7 +399,7 @@ const lotsOfIngredient = (tx: Tx, pantryId: string, ingredientId: string) =>
 
 /** Someone else's private ingredient is unknown here, as a missing one (alimenti.md §3.4). */
 async function effectiveOf(tx: Tx, principalId: string, ids: string[]) {
-  const effective = await loadEffectiveIngredients(tx, ids, principalId);
+  const effective = await holdEffectiveIngredients(tx, ids, principalId);
   if (ids.some((i) => !effective.has(i))) {
     throw new AppError(422, "VALIDATION_FAILED", "Ingrediente sconosciuto.", { fieldErrors: { adjustments: ["Ingrediente sconosciuto"] } });
   }
@@ -608,7 +611,7 @@ export const pantryRoutes = new Hono<AppEnv>()
         // Only what the copier sees, as they see it: a merged ingredient as its target; a lot on
         // another member's private ingredient stays behind (alimenti.md §3.4, §3.6).
         const all = await tx.select().from(s.pantryLots).where(eq(s.pantryLots.pantryId, id));
-        const eff = await loadEffectiveIngredients(tx, all.map((l) => l.ingredientId), session.principalId);
+        const eff = await holdEffectiveIngredients(tx, all.map((l) => l.ingredientId), session.principalId);
         const lots = all.filter((l) => eff.has(l.ingredientId));
         if (lots.length)
           await tx.insert(s.pantryLots).values(
@@ -667,7 +670,7 @@ export const pantryRoutes = new Hono<AppEnv>()
         await requireOwnedPantry(tx, session.principalId, id, true);
         // Someone else's private ingredient is as unknown as a missing one; a merged one is stored
         // as its target (alimenti.md §3.4, §3.6).
-        const ing = (await loadEffectiveIngredients(tx, [body.ingredientId], session.principalId)).get(body.ingredientId);
+        const ing = (await holdEffectiveIngredients(tx, [body.ingredientId], session.principalId)).get(body.ingredientId);
         if (!ing) throw new AppError(422, "VALIDATION_FAILED", "Ingrediente sconosciuto.", { fieldErrors: { ingredientId: ["Sconosciuto"] } });
         // Finished lots stay as history and do not count (frigo.md A.1).
         const [{ n } = { n: 0 }] = await tx
@@ -852,7 +855,7 @@ export const pantryRoutes = new Hono<AppEnv>()
           .returning({ id: s.pantryLots.id });
         if (!closedUpdated) throw versionConflict(lot.version);
 
-        await tx.insert(s.pantryLots).values({
+        const [opened] = await tx.insert(s.pantryLots).values({
           pantryId: id,
           ingredientId: lot.ingredientId,
           productId: lot.productId,
@@ -865,7 +868,12 @@ export const pantryRoutes = new Hono<AppEnv>()
           expirySource: nextExpirySource,
           packageQuantity: lot.packageQuantity,
           note: lot.note,
-        });
+        }).returning({ id: s.pantryLots.id });
+        // Undoing a merge of the food takes this one back with the lot it came from. Nobody's name:
+        // it only says that a lot was opened.
+        if (await tx.$count(s.ingredients, eq(s.ingredients.mergedIntoId, lot.ingredientId))) {
+          await tx.insert(s.auditEvents).values({ action: LOT_SPLIT_ACTION, resourceType: "pantry_lots", resourceId: opened!.id, diff: { from: lot.id } });
+        }
       } else {
         const [updated] = await tx
           .update(s.pantryLots)

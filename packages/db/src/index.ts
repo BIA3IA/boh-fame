@@ -11,10 +11,16 @@ export { loadMatcherCatalog, resolveIngredientLines, resolveIngredientNames, res
 export { relinkRecipeLines, RELINK_AUDIT_ACTION, type RelinkCounts, type RelinkOptions } from "./recipes/relink.ts";
 export {
   effectiveIngredients,
+  fileAllergensOf,
+  holdEffectiveIngredients,
   ingredientOrMergedInto,
   ingredientUsableBy,
   loadEffectiveIngredients,
   loadPublicIngredientsByKey,
+  loadRedirects,
+  holdVocabulary,
+  lockVocabulary,
+  UNMERGE_ACTION,
   type EffectiveIngredient,
 } from "./ingredients.ts";
 export { saveRecipeVersion, recipeContentHash, slugify } from "./recipes/save.ts";

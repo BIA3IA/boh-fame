@@ -1,5 +1,5 @@
 import { CALENDAR_LIMITS, GuestNeeds, type MealGuest, type MealTable, type MealWarning, type TablePerson } from "@boh/contracts";
-import { schema as s, type Database, type Tx } from "@boh/db";
+import { loadRedirects, schema as s, type Database, type Tx } from "@boh/db";
 import { recipeCompatibility, splitTable, tableWarning, zonedDate, type Diner, type HouseTableMember, type RoomConstraintSet } from "@boh/domain";
 import { asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { compatibilityData, dietaryConstraintsOf, type DietaryProfileData } from "../dietary/service.ts";
@@ -88,6 +88,21 @@ export function readNeeds(raw: unknown): GuestNeeds | null {
   return parsed.data.allergens.length || parsed.data.avoidedIngredients.length ? parsed.data : null;
 }
 
+/**
+ * The needs with every food as the one it reads as now: they are kept as JSON, which a merge of two
+ * foods doesn't touch, and the recipes name the food that stayed (alimenti.md §3.6).
+ */
+export async function followNeeds(db: Db, needs: ReadonlyArray<GuestNeeds | null>): Promise<Array<GuestNeeds | null>> {
+  const into = await loadRedirects(db, needs.flatMap((n) => n?.avoidedIngredients.map((i) => i.id) ?? []));
+  if (into.size === 0) return [...needs];
+  return needs.map((n) => {
+    if (!n) return null;
+    // Two foods that became one are said once.
+    const byId = new Map(n.avoidedIngredients.map((i) => [into.get(i.id) ?? i.id, i.name]).reverse() as Array<[string, string]>);
+    return { ...n, avoidedIngredients: [...byId].reverse().map(([id, name]) => ({ id, name })) };
+  });
+}
+
 const needsConstraints = (n: GuestNeeds): RoomConstraintSet => ({
   diet: null,
   excludedIngredientIds: n.avoidedIngredients.map((i) => i.id).sort(),
@@ -146,6 +161,8 @@ export async function loadTables(db: Db, principalId: string, meals: readonly Ta
   const absentOf = new Map<string, Set<string>>();
   for (const a of absences) absentOf.set(a.mealId, (absentOf.get(a.mealId) ?? new Set()).add(a.memberId));
   const guests = await db.select().from(s.mealGuests).where(inArray(s.mealGuests.mealId, mealIds)).orderBy(asc(s.mealGuests.createdAt), asc(s.mealGuests.id));
+  const followed = await followNeeds(db, guests.map((g) => readNeeds(g.needs)));
+  const needsById = new Map(guests.map((g, i) => [g.id, followed[i] ?? null]));
   const guestsOf = new Map<string, (typeof guests)[number][]>();
   for (const g of guests) guestsOf.set(g.mealId, [...(guestsOf.get(g.mealId) ?? []), g]);
 
@@ -171,7 +188,7 @@ export async function loadTables(db: Db, principalId: string, meals: readonly Ta
     const person = (p: MemberRow): TablePerson => ({ memberId: p.id, name: p.name, inHouse: p.inHouse, me: p.principalId === principalId });
     const tableGuests: MealGuest[] = t.guests.map((g) => {
       const mine = g.writtenByPrincipalId === principalId;
-      return { id: g.id, name: g.name, mine, needs: mine ? readNeeds(g.needs) : null };
+      return { id: g.id, name: g.name, mine, needs: mine ? (needsById.get(g.id) ?? null) : null };
     });
     const warningFor = (versionId: string | null): MealWarning | null => {
       const recipe = versionId ? compat.get(versionId) : undefined;
@@ -184,7 +201,7 @@ export async function loadTables(db: Db, principalId: string, meals: readonly Ta
         diners.push(p.principalId === principalId ? { kind: "me", cannotEat: cannot ? check!.contains : [] } : { kind: "hidden", cannotEat: cannot });
       }
       for (const g of t.guests) {
-        const needs = readNeeds(g.needs);
+        const needs = needsById.get(g.id) ?? null;
         const cannot = needs ? recipeCompatibility(recipe, needsConstraints(needs), { excludedNames: needs.avoidedIngredients }).status === "incompatible" : false;
         diners.push(g.writtenByPrincipalId === principalId ? { kind: "my_guest", id: g.id, cannotEat: cannot } : { kind: "hidden", cannotEat: cannot });
       }

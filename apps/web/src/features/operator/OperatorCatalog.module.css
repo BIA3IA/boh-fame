@@ -55,6 +55,26 @@
   color: var(--text);
 }
 
+/* The outcome of an action in the place of its row. Names can be long: they wrap at 320 px. */
+.outcome {
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+
+.outcome .noticeText {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.outcomeRow {
+  padding: var(--space-3) 0;
+}
+
+.outcomeRow:not(:last-child) {
+  border-bottom: 1px solid var(--border-soft);
+}
+
 .section {
   margin-top: var(--space-6);
 }
@@ -211,6 +231,65 @@
 
 .narrowField {
   max-width: 32rem;
+}
+
+.rowError {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* What a merge, or its undo, would do: one fact per row, label over text on a phone. */
+.facts {
+  margin: 0;
+}
+
+.fact {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+.fact dt {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+.fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .fact {
+    grid-template-columns: 12rem minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+}
+
+.factLine {
+  display: block;
+}
+
+.factLine:not(:first-child) {
+  margin-top: var(--space-1);
+}
+
+.manual {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  margin-top: var(--space-4);
+}
+
+.manual > * {
+  width: 100%;
+}
+
+.manual > button {
+  width: auto;
 }
 
 .deniedActions {

@@ -31,7 +31,7 @@ import {
   type Suggestion,
   type SuggestionsResponse,
 } from "@boh/contracts";
-import { loadEffectiveIngredients, publicRecipeSql, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
+import { holdEffectiveIngredients, loadEffectiveIngredients, publicRecipeSql, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
 import { pickWheelIndex, planRoomSuggestions, recipeCompatibility, RESULT_RULES_VERSION, sameConstraints, splitByDietary, WHEEL_MAX_ENTRIES, deriveRoundResults, zonedDate, type EngineResult, type TasteProfile } from "@boh/domain";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
@@ -535,8 +535,11 @@ export const roomRoutes = new Hono<AppEnv>()
         .map((l) => ({ roomId: id, memberId: member.id, ingredientId: l.ingredientId!, quantityState: l.state, quantity: l.quantity?.value ?? null, unit: l.quantity?.unit ?? null }));
     }
     await deps.db.transaction(async (tx) => {
+      // The lots were read before: the ingredient is the one they read as now (alimenti.md §3.6).
+      const eff = await holdEffectiveIngredients(tx, copies.map((x) => x.ingredientId), session.principalId);
+      const items = copies.flatMap((x) => (eff.has(x.ingredientId) ? [{ ...x, ingredientId: eff.get(x.ingredientId)!.id }] : []));
       await tx.delete(s.roomSharedItems).where(eq(s.roomSharedItems.memberId, member.id));
-      if (copies.length) await tx.insert(s.roomSharedItems).values(copies);
+      if (items.length) await tx.insert(s.roomSharedItems).values(items);
       await bumpRoom(tx, id);
     });
     return view(c, id);

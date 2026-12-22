@@ -555,6 +555,9 @@ modi, secondo dove è finito il comprato:
   «controlla se bastano». Una quantità sconosciuta è sempre «controlla»: né zero né un numero. Vale anche
   per un pasto nuovo senza quantità («spaghetti», «q.b.») su una riga comprata a peso.
   Se una parte manca di sicuro, la riga dice tutte e due le cose: quanto integrare e di controllare.
+- **Due alimenti uniti nel catalogo** (`alimenti.md` §3.6) sono un fabbisogno solo: le righe comprate di
+  tutti e due contano insieme, e quello che manca si chiede una volta sola. Se si misurano in modo diverso le
+  quantità si convertono; senza conversione la riga dice «controlla» (`docs/decisions.md`, «Catalogo, passo 9b»).
 - **«Controlla» resta scritto sulla riga** (`shopping_items.to_check`), perché aggiungendo giorni a una
   lista aperta non c'è un'anteprima che lo dica. Se ne va con «Basta così», toccando la spunta, mettendo
   l'acquisto in dispensa o quando il ricalcolo dopo sa la risposta. La riga ricorda per quanto l'ha chiesto

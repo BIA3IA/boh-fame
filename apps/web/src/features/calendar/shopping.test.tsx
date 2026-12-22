@@ -197,10 +197,11 @@ describe("«Fai la spesa»", { timeout: 20_000 }, () => {
     ]);
   });
 
-  it("adds to an open list with its version, and says what went wrong without closing", async () => {
+  it("adds to an open list with its version, says what went wrong without closing, and looks again before the next try", async () => {
     const user = userEvent.setup();
+    let version = 4;
     const { bodies } = render("/calendario", {
-      [PREVIEW]: () => json({ ...summary, lists: [{ id: OTHER, name: "Spesa di lunedì", version: 4 }] }),
+      [PREVIEW]: () => json({ ...summary, mealCount: version - 2, lists: [{ id: OTHER, name: "Spesa di lunedì", version }] }),
       [CREATE]: () => apiError(409, "VERSION_CONFLICT", "Il calendario o le liste sono appena cambiati. Riprova."),
     });
     await user.click(await screen.findByRole("button", { name: "Fai la spesa" }, LAZY));
@@ -210,9 +211,16 @@ describe("«Fai la spesa»", { timeout: 20_000 }, () => {
     await user.click(await screen.findByRole("option", { name: "Spesa di lunedì" }));
     const add = await within(dialog).findByRole("button", { name: "Aggiungi alla lista" });
     await waitFor(() => expect(add).toBeEnabled());
+    version = 5;
     await user.click(add);
     expect(await within(dialog).findByText("Il calendario o le liste sono appena cambiati. Riprova.")).toBeInTheDocument();
-    expect(bodies("POST", `/calendars/${CAL}/shopping-list`)).toEqual([{ from: today, to: sunday, includeListedMealIds: [], listId: OTHER, expectedVersion: 4 }]);
+    const sent = { from: today, to: sunday, includeListedMealIds: [], listId: OTHER, expectedVersion: 4 };
+    expect(bodies("POST", `/calendars/${CAL}/shopping-list`)).toEqual([sent]);
+    // The summary is asked again by itself, and the next try says the version it brought.
+    expect(await within(dialog).findByText("3 pasti")).toBeInTheDocument();
+    await waitFor(() => expect(add).toBeEnabled());
+    await user.click(add);
+    await waitFor(() => expect(bodies("POST", `/calendars/${CAL}/shopping-list`)).toEqual([sent, { ...sent, expectedVersion: 5 }]));
   });
 
   it("a meal that another list may already have says so", async () => {

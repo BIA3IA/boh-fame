@@ -151,7 +151,7 @@ export function matchKey(name: string): string {
 }
 
 /** Without spaces and apostrophes: «extra vergine» meets «extravergine», «fior di latte» «fiordilatte». */
-const compactKey = (key: string) => key.replace(/[\s']+/g, "");
+export const compactKey = (key: string) => key.replace(/[\s']+/g, "");
 
 /** The second key of §4.1, only for the approximate search: no accents. */
 const plainKey = (key: string) => key.normalize("NFD").replace(/\p{M}/gu, "");
@@ -332,19 +332,24 @@ function findByVariety(index: MatcherIndex, name: string): Found | null {
 // ---------------------------------------------------------------------------
 // Step 4: approximate search, which only proposes
 
-/** Optimal string alignment distance (one swap counts as one typo). */
+/** Optimal string alignment distance (one swap counts as one typo). Three rows are all it reads. */
 function editDistance(a: string, b: string): number {
-  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
-  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
+  let before = new Uint16Array(b.length + 1);
+  let above = new Uint16Array(b.length + 1);
+  let row = new Uint16Array(b.length + 1);
+  for (let j = 1; j <= b.length; j++) above[j] = j;
   for (let i = 1; i <= a.length; i++) {
+    const c = a.charCodeAt(i - 1);
+    row[0] = i;
     for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      let v = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + cost);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, d[i - 2]![j - 2]! + 1);
-      d[i]![j] = v;
+      const d = b.charCodeAt(j - 1);
+      let v = Math.min(above[j]! + 1, row[j - 1]! + 1, above[j - 1]! + (c === d ? 0 : 1));
+      if (i > 1 && j > 1 && c === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === d) v = Math.min(v, before[j - 2]! + 1);
+      row[j] = v;
     }
+    [before, above, row] = [above, row, before];
   }
-  return d[a.length]![b.length]!;
+  return above[b.length]!;
 }
 
 /**
@@ -352,7 +357,12 @@ function editDistance(a: string, b: string): number {
  * «penna» is not «panna», «pesci» is not «pesca».
  */
 const SHORT_WORD = 5;
-const tokenClose = (a: string, b: string) => a === b || (Math.min(a.length, b.length) > SHORT_WORD && editDistance(a, b) <= Math.floor(Math.max(a.length, b.length) / 5));
+function tokenClose(a: string, b: string): boolean {
+  if (a === b) return true;
+  const typos = Math.floor(Math.max(a.length, b.length) / 5);
+  // The lengths alone may already say no: the distance is the slow part.
+  return Math.min(a.length, b.length) > SHORT_WORD && Math.abs(a.length - b.length) <= typos && editDistance(a, b) <= typos;
+}
 
 /**
  * The minimum score of a proposal. Set on the development corpus (§6.5: the
@@ -363,18 +373,36 @@ const tokenClose = (a: string, b: string) => a === b || (Math.min(a.length, b.le
 export const FUZZY_THRESHOLD = 0.8;
 const MAX_CANDIDATES = 3;
 
-function fuzzyCandidates(index: MatcherIndex, name: string): Candidate[] {
+/** A name ready to be compared with another by `nameSimilarity`. */
+export interface ComparableName {
+  plain: string;
+  tokens: string[];
+}
+export const comparableName = (name: string): ComparableName => {
   const plain = plainKey(matchKey(name));
-  if (plain.length < 4) return [];
-  const tokens = tokensOf(plain);
+  return { plain, tokens: tokensOf(plain) };
+};
+
+/**
+ * 0–1: letters in common, or word pieces in common, whichever is more. Only to compare with
+ * FUZZY_THRESHOLD: names whose lengths alone keep them under it count no letters.
+ */
+export function nameSimilarity(a: ComparableName, b: ComparableName): number {
+  const longest = Math.max(a.plain.length, b.plain.length);
+  const reachable = longest > SHORT_WORD && Math.min(a.plain.length, b.plain.length) / longest >= FUZZY_THRESHOLD;
+  const letters = reachable ? 1 - editDistance(a.plain, b.plain) / longest : 0;
+  // Word pieces in common: every word of both sides must meet one on the other.
+  const matched = b.tokens.filter((t) => a.tokens.some((q) => tokenClose(q, t))).length;
+  const words = a.tokens.length && b.tokens.length ? matched / Math.max(a.tokens.length, b.tokens.length) : 0;
+  return Math.max(letters, words);
+}
+
+function fuzzyCandidates(index: MatcherIndex, name: string): Candidate[] {
+  const wanted = comparableName(name);
+  if (wanted.plain.length < 4) return [];
   const best = new Map<string, number>();
   for (const e of index.fuzzy) {
-    const longest = Math.max(plain.length, e.plain.length);
-    const letters = longest > SHORT_WORD ? 1 - editDistance(plain, e.plain) / longest : 0;
-    // Word pieces in common: every word of both sides must meet one on the other.
-    const matched = e.tokens.filter((t) => tokens.some((q) => tokenClose(q, t))).length;
-    const words = tokens.length && e.tokens.length ? matched / Math.max(tokens.length, e.tokens.length) : 0;
-    const score = Math.max(letters, words);
+    const score = nameSimilarity(wanted, e);
     if (score >= FUZZY_THRESHOLD && score > (best.get(e.id) ?? 0)) best.set(e.id, score);
   }
   return [...best]
