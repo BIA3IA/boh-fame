@@ -9,6 +9,7 @@ import { AppError } from "../http/errors.ts";
 import { validInvite } from "../sharing/invites.ts";
 import { houseAccess, implicitManagerId, type HouseAccess, type HouseMemberRow } from "./access.ts";
 import { unreadByHouse } from "../calendar/comments.ts";
+import { holdInOrder } from "../transaction.ts";
 
 type Db = Database | Tx;
 
@@ -174,7 +175,7 @@ export async function revokeNonManagerInvites(tx: Tx, houseId: string, now: Date
  * note, so the next recalculation does not fail (§6.2). With no principal:
  * everyone's lists (the house is being deleted).
  */
-export async function detachHousePantries(tx: Tx, houseId: string, principalId: string | null) {
+async function detachHousePantries(tx: Tx, houseId: string, principalId: string | null) {
   const housePantries = tx.select({ id: s.pantries.id }).from(s.pantries).where(eq(s.pantries.houseId, houseId));
   await tx
     .update(s.shoppingLists)
@@ -188,6 +189,18 @@ export async function detachHousePantries(tx: Tx, houseId: string, principalId: 
     );
 }
 
+/**
+ * The house with its calendar, pantries, lists and members. The caller holds the house's row; the
+ * rest is taken here before anything changes, in the one order (A.4): left to the cascade, the
+ * lists would come before the pantry that somebody putting the shopping away already holds.
+ */
+export async function deleteHouse(tx: Tx, houseId: string) {
+  const ofHouse = sql`house_id = ${houseId}::uuid`;
+  await holdInOrder(tx, { calendars: ofHouse, pantries: ofHouse, shopping_lists: sql`${ofHouse} or pantry_id in (select id from pantries where ${ofHouse})` });
+  await detachHousePantries(tx, houseId, null);
+  await tx.delete(s.houses).where(eq(s.houses.id, houseId));
+}
+
 /** Leaving and being removed share the same effects; only the state differs (§6.2, §6.3). */
 export async function endMembership(tx: Tx, houseId: string, member: HouseMemberRow, state: "left" | "removed", now: Date) {
   await tx
@@ -199,16 +212,17 @@ export async function endMembership(tx: Tx, houseId: string, member: HouseMember
     )
     .where(eq(s.houseMembers.id, member.id));
   await revokeInvitesOf(tx, member.id);
-  await detachHousePantries(tx, houseId, member.principalId);
   // Their recipes stop being shared with the house: calendar and lists keep the saved title with
   // «ricetta non più condivisa» (§6.2). The row stays `left`/`removed`, so the cascade alone wouldn't.
   await tx.delete(s.houseRecipeShares).where(eq(s.houseRecipeShares.sharedByMemberId, member.id));
   // From the day after, they are no longer at the table: the open meals that follow it recount (calendario.md §6).
   const today = zonedDate(now);
   await syncHouseTable(tx, houseId, today);
+  // Lists after the calendar (A.4).
+  await detachHousePantries(tx, houseId, member.principalId);
   // Their «Non ci sono» after that day means nothing any more, and coming back is joining anew:
   // the row is reused, so an old absence would hide them from a dinner they never said no to.
-  // Deleted under the calendar's lock, taken just above (A.4).
+  // Deleted under the calendar's lock, taken above (A.4).
   await tx
     .delete(s.mealAbsences)
     .where(

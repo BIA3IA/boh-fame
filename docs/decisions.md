@@ -2107,7 +2107,8 @@ L'ordine dipende da come è nato il database, quindi un ripristino da backup lo 
   (`principal_not_erased`) e si riprova la notte dopo; il resto della pulizia va avanti.
 - **Se la cancellazione fallisce si resta connessi.** Prima le sessioni erano già revocate.
 - **Se incrocia chi sta scrivendo** (un'altra scheda, qualcuno della casa) e Postgres la interrompe per un
-  deadlock, riprova da sola fino a tre volte.
+  deadlock, riprova da sola fino a tre volte. Dal 22/12/2026 riprova anche l'altra scrittura e
+  l'ordine dei lock è uno solo («Scritture che si incrociano»).
 - **Un alimento proposto e non ancora approvato è solo di chi l'ha proposto**: se ne va con l'account,
   insieme ai lotti e alle scorte che lo usano, anche nella dispensa di casa, dove nessun altro
   potrebbe leggerne il nome (deciso su delega della proprietaria, 21/12/2026, si può cambiare).
@@ -4871,10 +4872,9 @@ cambiare**:
 - **Nella riga** l'avviso dice «Un tuo ospite non può mangiarla» quando il problema è solo un ospite
   scritto da chi legge. In «Mie», dopo «Non ci sono» il pasto esce dalla lista, e l'avviso dice dove
   ritrovare «Ci sono»: nel calendario di casa.
-- **Non cambiato**: cancellare un account mentre qualcuno dice «Non ci sono» proprio per quel membro
-  può, in un caso rarissimo, finire in un deadlock che Postgres interrompe con un 500 (la cascata del
-  membro e il lock del pasto si incrociano). Si riprova e passa; non vale un lock in più su ogni
-  cancellazione.
+- **Cambiato il 22/12/2026**: cancellare un account mentre qualcuno dice «Non ci sono» poteva finire
+  in un deadlock e in un 500. Ora la cancellazione aspetta il calendario e la scrittura si rifà da
+  sola («Scritture che si incrociano», issue #127).
 
 
 ## Calendario: proposte, voti, ruota e opzioni scartate (21/12/2026, issue #29)
@@ -5380,6 +5380,25 @@ cambiare. Le regole che valgono anche altrove sono in `docs/design.md`, «Impagi
   scheda: «Rifalla» porta dritto in cucina, senza passare dalla pagina della ricetta.
 - «Modifica la nota» con la nota già aperta riporta solo il fuoco nel campo: la bozza resta.
 - Dopo «Togli» il fuoco va alla riga che ne prende il posto, o al titolo della pagina se era l'ultima.
+
+## Scritture che si incrociano (22/12/2026, issue #127)
+
+Una persona cancellava l'account mentre un'altra sceglieva la cena in casa: Postgres ne fermava una e
+chi scriveva leggeva «Qualcosa è andato storto». Lo stesso tra «Applica» e «Aggiungi gli acquisti»
+sulla stessa dispensa. Deciso su delega della proprietaria, 22/12/2026, si può cambiare:
+
+- **Prima l'ordine, poi il riprovare.** Casa, calendario, dispensa, stanza, lista, righe, persona,
+  uguale per tutti (`algoritmi/condivisione.md` A.4): chi segue lo stesso ordine si aspetta e non si
+  incrocia. Riprovare copre quello che l'ordine non prevede.
+- **Si riprova solo se Postgres ha annullato tutto** (`40P01`, `40001`), fino a tre volte in tutto. Una
+  connessione caduta no: la scrittura potrebbe essere già passata.
+- **Dove**: calendario, opzioni, commenti, tavola, liste, dispense, scorte, «Ho cucinato» e case. Non
+  nelle stanze, nelle ricette e nelle importazioni, dove l'issue non ne ha viste; l'unione degli
+  alimenti riprovava già per conto suo.
+- **Cancellare l'account aspetta** chi sta scrivendo nelle sue case, e per quel momento le tiene ferme.
+  In cambio nessuno perde una scrittura.
+- **Una richiesta conta una volta sola** nei limiti di frequenza, anche se la transazione si rifà.
+- **La spunta di una stanza** resta com'era. Nessuna migrazione.
 
 ## Calendario: scheda, testata e settimana (22/12/2026, issue #29)
 

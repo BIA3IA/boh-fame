@@ -34,6 +34,7 @@ import { jsonBody, uuidParam } from "../http/validate.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { requireAccount } from "../security/session.ts";
+import { inTransaction } from "../transaction.ts";
 
 /**
  * The calendar (docs/algoritmi/calendario.md). Step 1: the personal calendar; step 2: the
@@ -401,7 +402,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, CalendarPatch);
     const { db } = c.get("deps");
-    const row = await db.transaction(async (tx) => {
+    const row = await inTransaction(db, async (tx) => {
       const calendar = await requireCalendar(tx, session.principalId, id, true);
       if (calendar.version !== body.expectedVersion) {
         throw new AppError(409, "VERSION_CONFLICT", "Le impostazioni del calendario sono appena cambiate. Ricarica e riprova.", { currentVersion: calendar.version, retryable: true });
@@ -469,7 +470,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const { db } = c.get("deps");
     const now = nowOf(c);
     const today = zonedDate(now);
-    const result = await db.transaction(async (tx) => {
+    const result = await inTransaction(db, async (tx) => {
       const calendar = await requireCalendar(tx, session.principalId, id, true);
       // Under the lock, like the comments: access first, then the key, the meal and the stored answer together.
       return withIdempotency(c, session.principalId, `calendars.meals.create:${id}`, body, async () => {
@@ -510,7 +511,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, MealUpdate);
     const { db } = c.get("deps");
     const today = zonedDate(nowOf(c));
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
       if (isUndecided(meal) && (body.recipeId !== undefined || body.text !== undefined)) throw mealUndecided();
       if (meal.version !== body.expectedVersion) throw await mealConflict(tx, session.principalId, meal);
@@ -573,7 +574,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, MealSwap);
     const { db } = c.get("deps");
     const today = zonedDate(nowOf(c));
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const a = await lockMeal(tx, session.principalId, body.first.id);
       // The calendar is locked once, and that lock serializes every writer of its meals; both must be in it.
       const [other] = await tx.select().from(s.meals).where(and(eq(s.meals.id, body.second.id), eq(s.meals.calendarId, a.calendar.id), isNull(s.meals.deletedAt)));
@@ -604,7 +605,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const { db } = c.get("deps");
     const now = nowOf(c);
     const today = zonedDate(now);
-    const result = await db.transaction(async (tx) => {
+    const result = await inTransaction(db, async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
       return withIdempotency(c, session.principalId, `meals.copy:${id}`, body, async () => {
         assertWritable(body.date, today);
@@ -666,7 +667,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     if (!Number.isInteger(expected)) throw invalid("expectedVersion", "Manca la versione del pasto.");
     const { db } = c.get("deps");
     const now = nowOf(c);
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
       if (meal.version !== expected) throw await mealConflict(tx, session.principalId, meal);
       assertWritable(meal.date, zonedDate(now));
@@ -688,7 +689,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
     const now = nowOf(c);
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id, true);
       if (!meal.deletedAt) return;
       if (now.getTime() - meal.deletedAt.getTime() > CALENDAR_LIMITS.restoreMinutes * 60_000) {
@@ -721,7 +722,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, MealTablePut);
     const { db } = c.get("deps");
     const today = zonedDate(nowOf(c));
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
       if (!calendar.houseId) throw notInHouse();
       const [member] = await tx
@@ -766,7 +767,7 @@ export const calendarRoutes = new Hono<AppEnv>()
       if (found.size !== ids.length) throw invalid("avoidedIngredientIds", "Un ingrediente scelto non esiste.");
       const avoided = [...new Map(ids.map((x) => [found.get(x)!.id, { id: found.get(x)!.id, name: found.get(x)!.canonicalName }])).values()];
       const allergens = [...new Set(body.allergens)];
-      await db.transaction(async (tx) => {
+      await inTransaction(db, async (tx) => {
         const { meal, calendar } = await lockMeal(tx, session.principalId, id);
         if (!calendar.houseId) throw notInHouse();
           assertWritable(meal.date, today);
@@ -791,7 +792,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const guestId = uuidParam(c, "guestId");
     const { db } = c.get("deps");
     const today = zonedDate(nowOf(c));
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
       if (!calendar.houseId) throw notInHouse();
       const gone = await tx.delete(s.mealGuests).where(and(eq(s.mealGuests.id, guestId), eq(s.mealGuests.mealId, id))).returning({ id: s.mealGuests.id });

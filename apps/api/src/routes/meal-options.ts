@@ -14,6 +14,7 @@ import { jsonBody, uuidParam } from "../http/validate.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { requireAccount } from "../security/session.ts";
+import { inTransaction } from "../transaction.ts";
 import { assertWritable, loadMeal, lockMeal, mealConflict, nowOf } from "./calendars.ts";
 
 /**
@@ -55,7 +56,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, OptionCreate);
     const { db } = c.get("deps");
-    const result = await db.transaction(async (tx) => {
+    const result = await inTransaction(db, async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       return withIdempotency<OptionResult>(c, session.principalId, `meals.options.create:${id}`, body, async () => {
         enforceLimit(c, LIMITS.mealOptions);
@@ -73,7 +74,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const optionId = uuidParam(c, "optionId");
     const { db } = c.get("deps");
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       const option = await optionOf(tx, id, optionId);
       const { houseId } = ctx.calendar;
@@ -94,7 +95,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const optionId = uuidParam(c, "optionId");
     const { db } = c.get("deps");
-    const result = await db.transaction(async (tx) => {
+    const result = await inTransaction(db, async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       return withIdempotency<OptionResult>(c, session.principalId, `meals.options.restore:${optionId}`, {}, async () => {
         const option = await optionOf(tx, id, optionId);
@@ -116,7 +117,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, AlternativeCreate);
     const { db } = c.get("deps");
-    const result = await db.transaction(async (tx) => {
+    const result = await inTransaction(db, async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       return withIdempotency(c, session.principalId, `meals.alternatives.create:${id}`, body, async () => {
         enforceLimit(c, LIMITS.mealOptions);
@@ -144,7 +145,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, DecisionCreate);
     const { db } = c.get("deps");
-    const meal = await db.transaction(async (tx) => {
+    const meal = await inTransaction(db, async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       const option = await optionOf(tx, id, body.optionId);
       assertWritable(meal.date, ctx.today);
@@ -173,7 +174,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const query = DecisionUndoQuery.safeParse({ round: c.req.query("round"), decidedVersion: c.req.query("decidedVersion") });
     const { db } = c.get("deps");
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
       if (!query.success) throw new AppError(422, "VALIDATION_FAILED", "Manca la scelta da annullare.");
       const seen = query.data;

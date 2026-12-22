@@ -100,10 +100,20 @@ export function limitKey(c: Context<AppEnv>): string {
   return `ip:${clientAddress(c, c.get("deps").config.TRUST_PROXY)}`;
 }
 
-/** Throws the standard 429 envelope with Retry-After when the rule is exceeded. */
+/** The rules each request already counted against. */
+const counted = new WeakMap<Context<AppEnv>, Set<string>>();
+
+/**
+ * Throws the standard 429 envelope with Retry-After when the rule is exceeded. A request counts once
+ * against a rule: inside a transaction that crossed another one, this runs again (`inTransaction`).
+ */
 export function enforceLimit(c: Context<AppEnv>, rule: LimitRule, cost = 1, key = limitKey(c)): void {
   const deps = c.get("deps");
   if (!deps.config.RATE_LIMIT_ENABLED) return;
+  const done = counted.get(c) ?? new Set<string>();
+  counted.set(c, done);
+  const id = `${rule.name}\u0000${key}`;
+  if (done.has(id)) return;
   const limiter = c.get("rateLimiter");
   const nowMs = (deps.now?.() ?? new Date()).getTime();
   const res = limiter.hit(rule, key, nowMs, cost);
@@ -111,6 +121,7 @@ export function enforceLimit(c: Context<AppEnv>, rule: LimitRule, cost = 1, key 
     c.header("Retry-After", String(res.retryAfterSeconds));
     throw new AppError(429, "RATE_LIMITED", rateLimitMessage(res.retryAfterSeconds), { retryable: true });
   }
+  done.add(id);
 }
 
 export function rateLimitMessage(seconds: number): string {
