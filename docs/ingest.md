@@ -10,11 +10,23 @@ ne mostra niente, né negozi né prodotti né prezzi. Si accende con `node dist/
 vengono in `docs/sources.md#ingest`. Si spegne allo stesso modo (`evaluating` o `disabled`), senza
 cancellare niente.
 
+## Cosa ci serve sapere da chi carica
+
+Prima di accendere la fonte, `docs/sources.md#ingest` deve dire:
+
+- **da dove vengono i dati**: quale sito o sistema, come sono stati raccolti, e se le sue condizioni
+  permettono di riusarli qui;
+- **quali negozi** coprono: catena, città, negozio fisico o online, e se il prezzo è di quel negozio o di
+  tutta la catena;
+- **ogni quanto si aggiornano**, e di quando è il primo carico.
+
+## Indirizzi
+
 | Metodo | Indirizzo | Cosa fa |
 | --- | --- | --- |
 | `GET` | `/api/v1/ingest/stores` | I negozi caricati, con quanti prodotti e prezzi ha ciascuno, e lo stato della fonte |
 | `POST` | `/api/v1/ingest/stores` | Aggiunge negozi, o li aggiorna se il loro `externalId` c'è già |
-| `GET` | `/api/v1/ingest/ingredients` | Gli ingredienti del catalogo, per scegliere `ingredientKey` |
+| `GET` | `/api/v1/ingest/ingredients` | Gli ingredienti del catalogo, per chi vuole mandare `ingredientKey` |
 | `POST` | `/api/v1/ingest/products` | Prodotti con il loro prezzo in un negozio |
 
 Al massimo 500 voci e 256 KB per richiesta: un catalogo grande va mandato a blocchi. Mandare due volte
@@ -34,6 +46,9 @@ curl -sS https://bohfame.bia3ia.com/api/v1/ingest/stores \
 
 ## Prodotti e prezzi
 
+Solo alimenti per persone: niente cibo per animali, detersivi o cosmetici. I più riconoscibili li scartiamo
+dagli abbinamenti, ma un «Petto di pollo 70 g» per gatti passerebbe per pollo.
+
 ```json
 {
   "products": [
@@ -44,7 +59,6 @@ curl -sS https://bohfame.bia3ia.com/api/v1/ingest/stores \
       "name": "Farina di grano tenero tipo 00",
       "brand": "Marca",
       "packageQuantity": { "value": "1", "unit": "kg" },
-      "ingredientKey": "farina-00",
       "priceCents": 129,
       "observedAt": "2026-12-18"
     }
@@ -60,10 +74,10 @@ curl -sS https://bohfame.bia3ia.com/api/v1/ingest/stores \
   (`"0.5"`), `unit` è uno fra `mg g kg ml cl l piece`.
 - `usableQuantity`: solo se diversa (peso sgocciolato). `multipackCount`: confezioni multiple (2-48).
   `variableWeight: true` per i prodotti a peso variabile.
-- `ingredientKey`: l'ingrediente del catalogo (`GET /ingredients`). **Senza, il prezzo si salva ma
-  nessun costo di ricetta lo usa**: queste voci tornano in `unmatched`. Anche una chiave che non
-  esiste torna lì, e un abbinamento fatto prima resta com'era. Rimandando il prodotto con la chiave
-  giusta, si collega.
+- `ingredientKey`: l'ingrediente del catalogo (`GET /ingredients`). **Facoltativa**: senza, lo cerchiamo
+  noi dal nome e lo abbiniamo solo se è sicuro (`docs/algoritmi/prodotti.md`). Aiuta mandare il nome intero
+  e la marca in `brand`. Se la mandate vince sempre, anche su un abbinamento già fatto. Una chiave che non
+  esiste torna in `unmatched`, e un abbinamento fatto prima resta com'era.
 - `priceCents`: il prezzo pieno della confezione, in centesimi interi. Mai il prezzo al kg, mai un'offerta.
 - `observedAt`: quando il prezzo era quello, come data (`2026-12-18`) o istante con fuso
   (`2026-12-18T09:30:00+01:00`). Nel futuro: `skipped` (`future_date`). Un prezzo vale come «fresco»
@@ -77,13 +91,37 @@ La risposta dice cosa è successo:
 
 ```json
 {
-  "received": 1,
-  "products": { "created": 1, "updated": 0 },
-  "prices": { "inserted": 1, "alreadyKnown": 0 },
+  "received": 2,
+  "products": { "created": 2, "updated": 0 },
+  "prices": { "inserted": 2, "alreadyKnown": 0 },
   "skipped": [],
-  "unmatched": []
+  "autoMatched": [
+    { "index": 0, "externalId": "8001234567890", "ingredientKey": "farina-00", "ingredientName": "farina 00" }
+  ],
+  "unmatched": [
+    {
+      "index": 1,
+      "externalId": "8001234567906",
+      "ingredientKey": null,
+      "reason": "doubtful",
+      "candidates": [{ "key": "biscotti-secchi", "name": "biscotti secchi", "why": "extra_words" }]
+    }
+  ]
 }
 ```
+
+(La seconda voce era «Biscotti al burro 300 g».)
+
+- `autoMatched`: le voci mandate senza chiave che abbiamo abbinato noi dal nome. Dateci un'occhiata: se una è
+  sbagliata, rimandate il prodotto con la chiave giusta.
+- `unmatched`: il prezzo è salvato, ma **nessun costo di ricetta usa il prodotto** (con `unknown_key`, a meno che
+  fosse già abbinato). `reason` dice perché:
+  - `unknown_key`: la chiave non è nel catalogo;
+  - `doubtful`: senza chiave, e il nome non basta;
+  - `no_match`: senza chiave, e nel catalogo non c'è niente di simile;
+  - `refused`: qui è già stato deciso che nessun alimento del catalogo va bene.
+- `candidates`: al massimo tre proposte, con la chiave da rimandare se una è giusta. `why` dice perché non
+  l'abbiamo abbinata: l'elenco è in `docs/algoritmi/prodotti.md` §2. Se nessuna va bene non serve fare niente.
 
 Un blocco con una voce non valida (campo mancante, prezzo zero, quantità zero) è rifiutato tutto con
 `422` e `fieldErrors` che dicono quale voce: niente viene salvato.

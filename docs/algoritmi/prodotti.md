@@ -1,0 +1,129 @@
+# Dal nome di un prodotto all'alimento
+
+Chi carica negozi e prezzi (`docs/ingest.md`) può dire di ogni prodotto che alimento è, con
+`ingredientKey`. Farlo a mano per migliaia di prodotti è il lavoro vero, e senza quell'abbinamento
+nessun costo di ricetta usa il prezzo. Qui è deciso quando lo facciamo noi, dal nome.
+
+**Una regola sopra tutte**: meglio un abbinamento in meno che uno sbagliato. Un prezzo che nessuno usa
+si nota (torna in `unmatched`); un costo sbagliato no.
+
+Codice: `packages/domain/src/matching/product-matcher.ts` (le regole),
+`packages/db/src/products/auto-match.ts` (chi decide, la rilettura, la coda).
+
+## 1. Perché non basta l'abbinatore delle ricette
+
+In una riga di ricetta le parole in più sono quasi sempre innocue: «burro freddo a cubetti» è burro.
+Sullo scaffale sono quasi sempre un altro prodotto: «Biscotti al burro», «Latte di cocco», «Sugo al
+basilico», «Pasta ripiena agli spinaci», «Shampoo al miele». E la stessa parola cambia senso:
+«Melanzane 280 g» è un vasetto, «Banana 200 g» uno snack, «Funghi porcini 30 g» sono secchi e costano
+dieci volte i freschi. Per questo l'abbinatore di `alimenti.md` §6 serve solo per **proporre**, mai per
+abbinare un prodotto.
+
+## 2. Quando è sicuro
+
+Un prodotto si abbina da solo solo se **tutto** il suo nome è il nome di **un** alimento, tolte tre cose:
+
+1. la marca mandata con il prodotto, se è un nome proprio (mai se contiene una parola come «yogurt» o il
+   nome di un alimento: «Frutta Viva Yogurt» resta);
+2. pesi e formati («500 g», «6 x 1,5 l», «conf. da 4»);
+3. una lista chiusa di parole che non cambiano cosa si compra: bio, DOP, IGP, italiano, UHT, sottovuoto…
+   Alcune valgono solo per certi alimenti: «da allevamento a terra» per le uova, «trafilata al bronzo» per
+   la pasta, «24 mesi» per parmigiano e grana, «surgelato» per verdura, carne e pesce.
+
+Qualunque altra parola che resta («al limone», «per lavastoviglie», una marca scritta nel nome ma non
+mandata in `brand`) rende il prodotto dubbio.
+
+Il nome deve poi essere uno di questi: il nome o il plurale del catalogo; un sinonimo che dice tutto quello
+che dice il nome («petti di pollo»); un nome della lista rivista a mano `PRODUCT_NAMES` («semola
+rimacinata», le forme della pasta); un nome più una varietà dichiarata nel catalogo («mele golden»). Gli
+altri sinonimi, nati per le ricette, propongono soltanto.
+
+Anche con il nome giusto il prodotto resta dubbio se c'è un'obiezione:
+
+| `why` | Significa | Esempio |
+| --- | --- | --- |
+| `extra_words` | Il nome comincia con quell'alimento e dice altro | «Farina 00 per pizza», «Spaghetti senza glutine» |
+| `generic_name` | Per una ricetta basta, su uno scaffale può essere altro | «Acqua», «Cioccolato», «Coppa» |
+| `several_foods` | Il nome è di più alimenti | «Panna 200 ml»: fresca o da cucina |
+| `form_unknown` | Fresco, secco, in scatola o con il guscio: non si capisce | «Melanzane 280 g», «Noci 500 g» |
+| `unit` | La confezione è misurata in un modo in cui quell'alimento non si vende | «Latte intero 500 g» |
+| `special_brand` | Marca di versioni vegetali o «senza» | «Burro» di una marca vegetale |
+| `allergens` | Nome o marca nominano un allergene che l'alimento non ha, o ne escludono uno: una rete di sicurezza, di solito basta `extra_words` | |
+| `similar_name` | Solo un nome simile | |
+| `same_name` | Il nome sarebbe sicuro, ma è arrivata una chiave che non conosciamo (§3) | |
+
+L'alimento proposto è quello con cui il nome **comincia**, mai uno che viene dopo: «Biscotti al burro»
+propone i biscotti, non il burro. Al massimo tre proposte. Quello che non si mangia (detersivi, cosmetici,
+cibo per animali riconoscibile) non propone niente.
+
+Il catalogo che si legge è solo quello **pubblico**. L'unità decide se il nome è sicuro, non come si calcola
+un costo: pezzi contro grammi resta alle regole dei costi, e quello che non si sa resta `null`.
+
+## 3. Chi decide, e dove è scritto
+
+L'abbinamento è la riga pubblica di `product_matches`, come prima. Chi l'ha fatto sta in
+`products.attributes.match`, senza migrazione:
+
+- `by`: `auto` (dal nome), `caller` (la chiave di chi carica), `person` (la proprietaria);
+- `outcome`: `linked`, `doubt` (non abbinato, con proposte), `none` (non abbinato, niente da proporre o rifiutato).
+
+L'alimento lì dentro non c'è: unire due alimenti (`alimenti.md` §3.6) sposta le righe di `product_matches`,
+non un JSON. Un abbinamento senza `match` è di prima di questo passo: lo ha fatto la chiave di chi carica.
+
+| Arriva | Cosa succede |
+| --- | --- |
+| Una chiave che conosciamo | Vince sempre, anche su una scelta della persona |
+| Nessuna chiave, e c'è una scelta di chi carica o di una persona (anche «Nessuno di questi») | Resta |
+| Nessuna chiave, negli altri casi | Decide il nome: sicuro, si abbina; non sicuro, si toglie anche un abbinamento automatico di prima |
+| Una chiave che non conosciamo | Torna in `unmatched` con le proposte. Non si abbina niente, neanche se il nome è sicuro: chi carica intendeva un alimento che non abbiamo. L'abbinamento che c'era resta |
+
+Una scelta il cui alimento non è più nel catalogo non vale più, e torna a decidere il nome. Lo stesso blocco
+mandato due volte dà la stessa risposta e non scrive niente di nuovo.
+
+## 4. I dubbi
+
+- **Chi carica** li riceve nella risposta: `unmatched` con `reason` e `candidates` (`key`, `name`, `why`).
+  Rimanda il prodotto con la chiave giusta.
+- **La proprietaria** li trova nella pagina operatore del catalogo, «Prodotti da abbinare», prima quelli
+  venduti in più negozi: «Usa …», «Scegli un altro alimento», «Nessuno di questi». Ci sono solo i prodotti
+  in `doubt`: quelli senza nessuna proposta (`none`) riempirebbero la lista di cose che il catalogo non ha.
+  Le proposte si ricalcolano ogni volta, con il catalogo di oggi. La lista c'è anche con la fonte spenta,
+  così si può sistemare prima di accenderla.
+
+Un abbinamento automatico sbagliato si corregge rimandando il prodotto con la chiave. Nella pagina operatore
+non c'è ancora un modo.
+
+## 5. Quando il catalogo cresce
+
+Lo stesso job notturno delle righe delle ricette (`alimenti.md` §6.8), con lo stesso interruttore
+`CATALOG_RELINK` (`off`, `count`, `apply`), rilegge anche i prodotti caricati. **Con `count`, il default,
+conta soltanto**: i prodotti già salvati si abbinano con `apply`, con `ops relink --apply`, o quando chi
+carica li rimanda.
+
+Cambia solo quello che ha deciso il nome. A differenza delle ricette, un abbinamento automatico che oggi
+porterebbe altrove **si sposta**, e uno che non è più sicuro **si toglie**: nessuno l'aveva scelto, e un
+costo che manca è meglio di uno sbagliato. Non tocca le scelte di chi carica o di una persona, né i prodotti
+arrivati con una chiave sconosciuta.
+
+Va a pagine, una transazione per pagina. Un prodotto occupato da un carico in corso si salta e aspetta il giro
+dopo. Gli abbinamenti cambiati restano in `audit_events` (`catalog.relink_products`), con la versione delle
+regole; nei log ci sono solo i conteggi.
+
+## 6. Il corpus
+
+`packages/domain/src/matching/products.corpus.it.json`: 896 nomi di prodotto in italiano con l'alimento
+giusto, di cui 364 hanno un alimento nel catalogo che il nome basta a dire. Sono **scritti a mano**, nessuno
+viene da un negozio. Il test pretende **zero abbinamenti sbagliati** e scrive il recupero.
+
+- Oggi: 339 abbinati, tutti giusti; recupero 339 su 364, **93%**.
+- **Quanto fidarsi**: i nomi li ha scritti chi ha scritto le regole, e quasi tutti sono serviti a correggerle.
+  Il numero onesto è quello dei blocchi mai visti: 4 sbagliati su 37 abbinamenti nel secondo blocco, 12 su
+  circa 60 nel terzo; dopo le regole più strette, 0 su 35 nel quarto, che però aveva trappole di tipi già
+  visti. Su un catalogo vero **la precisione non è misurata**, e qualche errore è probabile.
+- Per questo, al primo carico vero e **prima di accendere la fonte**, si guarda a mano un campione di
+  `autoMatched`. Ogni errore diventa una riga del corpus e una regola.
+- **Limite noto**: il cibo per animali di una marca che non conosciamo, senza una parola che lo dica («Petto
+  di pollo 70 g»), si abbina al pollo. Chi carica non deve mandare prodotti che non sono alimenti per persone
+  (`docs/ingest.md`).
+
+Cambiando una regola si alza `PRODUCT_MATCHER_VERSION`.

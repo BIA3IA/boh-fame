@@ -2304,7 +2304,8 @@ il sito ha qualche prezzo vero. Come è fatto (`docs/ingest.md`):
 - **L'abbinamento all'ingrediente lo dà chi carica** (`ingredientKey`) e diventa pubblico. È uno
   scostamento dalle fonti automatiche, dove ogni codice è rivisto a mano in
   `provider_product_mappings`: lì i prodotti sono pochi e scelti da noi, qui sono un catalogo
-  intero. La fonte spenta finché non è controllata è la rete di sicurezza.
+  intero. La fonte spenta finché non è controllata è la rete di sicurezza. Dal 22/12/2026 la chiave è
+  facoltativa: «Prodotti caricati: l'alimento dal nome».
 
 ## Un import si salva solo con la categoria (19/12/2026, issue #44)
 
@@ -5811,3 +5812,28 @@ per sempre. Le scelte qui sotto sono *decise su delega della proprietaria, 22/12
 - **Se l'AI non ce la fa** resta la bozza a regole, e la revisione dice perché e cosa fare. Prima l'errore spariva.
 - **Un numero dell'AI che non è nella didascalia si toglie**, e la riga lo dice.
 - **La trascrizione del video all'AI: non in questo passo** (`chiavi-ai.md` §6).
+
+## Prodotti caricati: l'alimento dal nome (22/12/2026, issue #28)
+
+Un prodotto caricato senza `ingredientKey` trova da solo il suo alimento quando il nome è sicuro; gli altri
+vanno in una revisione corta con le proposte. Progetto in `docs/algoritmi/prodotti.md`. Le scelte qui sotto sono
+*decise su delega della proprietaria, 22/12/2026, si può cambiare*.
+
+- **Precisione prima del recupero**: si abbina solo se tutto il nome, tolti marca, formato e una lista chiusa di
+  parole innocue, è il nome di un solo alimento. L'abbinatore delle ricette qui propone soltanto.
+- **La chiave di chi carica vince sempre**, anche su una scelta fatta nella pagina operatore: è la sola via per
+  correggere un abbinamento da fuori. Il nome invece non cambia mai la scelta di qualcuno, né un «Nessuno di
+  questi».
+- **Una chiave che non conosciamo non si sostituisce con il nome**, neanche se il nome è sicuro: torna in
+  `unmatched` con le proposte.
+- **Chi ha deciso sta in `products.attributes.match`**, senza migrazione. Un abbinamento che non lo dice è di chi
+  carica.
+- **Un abbinamento automatico si può spostare o togliere da solo** quando il catalogo o le regole cambiano, a
+  differenza delle righe delle ricette, che chiedono: nessuno l'aveva scelto, e un costo che manca è meglio di uno
+  sbagliato.
+- **Il giro notturno usa l'interruttore che c'è**, `CATALOG_RELINK`: con `count`, il default, i prodotti già salvati
+  si contano e basta.
+- **Nella pagina operatore solo i dubbi con una proposta**, non tutto quello che il catalogo non ha. Correggere da lì
+  un abbinamento automatico sbagliato: non in questo passo.
+- **La fonte `ingest` resta in valutazione.** La precisione è provata solo su nomi scritti da noi: prima di
+  accenderla serve un campione vero guardato a mano (`docs/sources.md#ingest`).
