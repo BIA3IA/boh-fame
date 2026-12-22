@@ -268,6 +268,7 @@ function ListDetailPageContent() {
         {toAdd.length > 0 ? (
           <Button
             variant={shopped && !buying ? "primary" : "secondary"}
+            className="fill-narrow"
             aria-expanded={buying}
             onClick={() => {
               setBought(null);
@@ -283,7 +284,7 @@ function ListDetailPageContent() {
         <Button variant="secondary" onClick={() => window.print()}>
           Stampa
         </Button>
-        <Button variant="secondary" aria-expanded={managing} aria-controls="manage-list" onClick={() => setManaging((v) => !v)}>
+        <Button variant="secondary" className="fill-narrow" aria-expanded={managing} aria-controls="manage-list" onClick={() => setManaging((v) => !v)}>
           Gestisci lista <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
         </Button>
       </div>

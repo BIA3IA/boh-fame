@@ -80,7 +80,7 @@ function ResumeList({ list }: { list: ShoppingListSummary }) {
   const more = Math.max(0, new Set(list.recipeTitles).size - shown.length);
   return (
     <li className={styles.resumeList}>
-      <ButtonLink variant="secondary" to={`/liste/${list.id}`} className={styles.resumeLink}>
+      <ButtonLink variant="secondary" to={`/liste/${list.id}`} className={`${styles.resumeLink} fill-narrow`}>
         <Icon as={ShoppingBasket} size={18} />
         <span>
           {list.name}

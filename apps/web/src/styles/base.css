@@ -245,6 +245,30 @@ progress {
   color: var(--on-brand);
 }
 
+/*
+ * In a narrow column (a phone, a side card) a button on a row of its own is as wide as the column,
+ * so it has the same edges as the field, card or button above it. With room it is as wide as its
+ * words again. `fill-narrow` goes on the button, `fill-rows` on a row of buttons: those stack, all
+ * of the same width, when the column is narrower than `--side-by-side`. A row that fits a phone
+ * says how much room it needs; a button left alone in it fills the column like any other.
+ * The percentage is the column's width: below the threshold the product is huge and `100%` wins,
+ * above it is negative and the words decide, or `--button-min` if a button has one. `:root` is there to win over the button's own minimum.
+ */
+.fill-rows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+:root .fill-narrow,
+:root .fill-rows > * {
+  min-width: max(var(--button-min, var(--tap)), min(100%, calc((var(--side-by-side, 28rem) - 100%) * 999)));
+}
+
+.fill-rows > :only-child {
+  --side-by-side: 28rem;
+}
+
 /* The one chevron of everything that opens in place (`Disclosure`, a button with
    `aria-expanded`): it turns when it is open. */
 .disclosure-chevron {

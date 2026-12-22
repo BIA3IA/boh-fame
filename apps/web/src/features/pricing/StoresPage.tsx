@@ -47,7 +47,7 @@ function CurrentStore({ id, onClear }: { id: string; onClear: () => void }) {
         <ContextBadges ctx={ctx.data} />
       </div>
       {ctx.data.osmId ? <p className={f.hint}>{NEARBY_PRICES_NOTE}</p> : null}
-      <div className={f.actions}>
+      <div className="fill-rows">
         <ButtonLink to={`/negozi/${ctx.data.id}`}>Vedi e inserisci prezzi</ButtonLink>
         <Button variant="secondary" onClick={onClear}>
           Non usare un negozio

@@ -5678,5 +5678,8 @@ pulsanti»; qui il perché delle scelte, che si possono cambiare. Nessun cambio 
 - **Nel banner demo il link usa `--primary`**: sul fondo ambra `--link` non si legge abbastanza.
 - **`quiet` ha un fondo tenue** al posto della sottolineatura. Un bordo l'avrebbe reso uguale a `secondary`,
   accanto al quale sta sempre.
+- **Stessa larghezza, in un posto solo**: `fill-narrow` (un pulsante) e `fill-rows` (una fila) in `base.css`.
+  Guardano la larghezza della colonna, non dello schermo, così valgono anche nelle schede strette del computer.
+  Restano larghi quanto le parole i pulsanti dentro un avviso scritto come una frase e «Torna a…».
 - **Restano link** le attribuzioni (fonte, autore, OpenStreetMap), l'elenco delle versioni di una ricetta e gli
   indirizzi delle pagine importate: sono riferimenti, non azioni.

@@ -13,8 +13,11 @@ describe("fogli di stile condivisi", () => {
       .filter((path) => path.endsWith(".css"))
       .flatMap((path) =>
         [...read(`../${path}`).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-          .filter(([, selector, body]) => /text-decoration(-line)?:[^;]*underline/.test(body!) && !/:hover|:focus/.test(selector!))
-          .map(([, selector]) => `${path}: ${selector!.trim()}`),
+          .filter(([, , body]) => /text-decoration(-line)?:[^;]*underline/.test(body!))
+          // Each selector of a list on its own; a comma inside `:is(…)` does not split it.
+          .flatMap(([, selectors]) => selectors!.split(/,(?![^()]*\))/))
+          .filter((selector) => !/:hover|:focus/.test(selector))
+          .map((selector) => `${path}: ${selector.trim()}`),
       );
     expect(atRest).toEqual([]);
   });

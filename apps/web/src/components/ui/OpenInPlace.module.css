@@ -1,4 +1,4 @@
-/* As wide as its words, in a grid or in a column. */
+/* As wide as its words, in a grid or in a column; on a phone as wide as the cards above. */
 .opener {
   justify-self: start;
   align-self: flex-start;

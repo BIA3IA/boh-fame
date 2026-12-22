@@ -428,15 +428,9 @@
   margin-bottom: var(--space-4);
 }
 
-/* «Scarta le N da controllare»: under the rows, and as wide as them on a phone. */
+/* «Scarta le N da controllare», under the rows. */
 .discardAll {
   align-self: start;
-}
-
-@media (max-width: 479px) {
-  .discardAll {
-    align-self: stretch;
-  }
 }
 
 /* Imports with work left: rows with thin rules, each a link back to its batch. */
@@ -686,9 +680,6 @@
 }
 
 .captionActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
   margin-top: var(--space-3);
 }
 

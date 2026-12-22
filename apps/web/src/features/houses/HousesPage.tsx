@@ -119,15 +119,19 @@ function HousesPageContent() {
                 title={h.name}
                 meta={`${memberCountLabel(h.memberCount)}${h.role === "admin" ? ", la gestisci tu" : ""}`}
               >
-                {h.newCalendarComments > 0 ? (
-                  <ButtonLink variant="secondary" to={`/calendario?casa=${encodeURIComponent(h.id)}`} className={styles.newComments}>
-                    Novità nel calendario
-                  </ButtonLink>
-                ) : null}
-                {h.mealsToDecide > 0 ? (
-                  <ButtonLink variant="secondary" to={h.firstToDecide ? houseCalendarHref(h.id, h.firstToDecide.date, h.firstToDecide.mealId) : `/calendario?casa=${encodeURIComponent(h.id)}`} className={styles.newComments}>
-                    Pasti da decidere nel calendario
-                  </ButtonLink>
+                {h.newCalendarComments > 0 || h.mealsToDecide > 0 ? (
+                  <span className={`${styles.toCalendar} fill-narrow`}>
+                    {h.newCalendarComments > 0 ? (
+                      <ButtonLink variant="secondary" to={`/calendario?casa=${encodeURIComponent(h.id)}`}>
+                        Novità nel calendario
+                      </ButtonLink>
+                    ) : null}
+                    {h.mealsToDecide > 0 ? (
+                      <ButtonLink variant="secondary" to={h.firstToDecide ? houseCalendarHref(h.id, h.firstToDecide.date, h.firstToDecide.mealId) : `/calendario?casa=${encodeURIComponent(h.id)}`}>
+                        Pasti da decidere nel calendario
+                      </ButtonLink>
+                    ) : null}
+                  </span>
                 ) : null}
               </LinkRow>
             ))}

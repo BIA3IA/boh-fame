@@ -532,7 +532,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
               </ul>
             ) : null}
             <p className={f.hint}>I prezzi valgono solo per questo negozio.</p>
-            <ButtonLink variant="secondary" to={`/negozi/${q.context.salesContextId}`} className={styles.fixPrice}>
+            <ButtonLink variant="secondary" to={`/negozi/${q.context.salesContextId}`} className={`${styles.fixPrice} fill-narrow`}>
               Inserisci o correggi un prezzo
             </ButtonLink>
           </Disclosure>

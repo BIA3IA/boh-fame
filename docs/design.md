@@ -100,7 +100,7 @@ Niente link sottolineati al posto dei pulsanti (la proprietaria, 22/12/2026).
 - **`quiet`** è per l'uscita accanto alle azioni che contano («Non la voglio», «Svuota la ruota»): fondo tenue, niente bordo.
 - **Niente muri di pulsanti a contorno.** Un'azione che si ripete in ogni riga è un'icona con il suo nome accessibile, o un pulsante a contorno con parole più piccole. Se un link ripete qualcosa che si preme lì accanto, si toglie.
 - **Dentro una frase** (pagine legali, fonti, inviti ad accedere, piè di pagina, banner demo) resta un link: colore `--link` e peso 600, sottolineato solo con il puntatore sopra o il fuoco della tastiera. Lo fa già `styles/base.css` per ogni `<a>` senza classe: non serve altro. `--link` è un viola diverso da `--primary` perché deve staccarsi dal testo intorno (3:1) e restare leggibile sulla pagina (4,5:1); accanto al testo attenuato a 3:1 non ci si arriva con nessun colore leggibile, e lì a distinguerlo è il peso.
-- Righe e schede che si premono intere (`LinkRow`, le tessere) restano come sono: il titolo si può sottolineare al passaggio del puntatore.
+- Righe e schede che si premono intere (`LinkRow`, le tessere) restano come sono. Un link con una classe non si sottolinea da solo: se il titolo di una riga deve farlo al passaggio del puntatore, lo dice il foglio di stile di quella pagina.
 - `styles/shared.test.ts` non lascia passare una sottolineatura a riposo.
 
 ### Testo

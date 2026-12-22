@@ -12,22 +12,6 @@
   gap: var(--space-2) var(--space-3);
 }
 
-/* On a phone a button under something wider (a card, a field) takes its width; two that don't fit
-   side by side are as wide as each other. */
-@media (max-width: 479px) {
-  .phoneWide {
-    width: 100%;
-  }
-}
-
-@media (max-width: 409px) {
-  .sameWidth {
-    display: grid;
-    width: fit-content;
-    align-items: stretch;
-  }
-}
-
 /* A wide panel keeps its fields at 32rem (docs/design.md, «Campi larghi quanto il
    contenuto»): a name or a search doesn't cross the panel. Narrower screens are under
    32rem anyway, so on a phone the field still takes the whole width. */
@@ -670,12 +654,6 @@
   flex-wrap: wrap;
 }
 
-.inviteRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 .inviteInput {
   flex: 1 1 100%;
   min-width: 0;
@@ -838,11 +816,6 @@
   margin: 0;
   color: var(--text-muted);
   font-size: 0.875rem;
-}
-
-.tileFooter {
-  grid-column: 2;
-  font-size: 0.9375rem;
 }
 
 /* Candidate picker */
@@ -1318,7 +1291,7 @@
 }
 
 .spinButton {
-  min-width: 220px;
+  --button-min: 220px;
   background: var(--accent);
   color: var(--on-accent);
 }

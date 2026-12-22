@@ -1,7 +1,7 @@
 import { type Department, type ItemCheck, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
 import { seenOf } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
@@ -288,7 +288,7 @@ export function RoomListPage() {
         </div>
       </section>
 
-      <div className={ls.toolbar}>
+      <div className={`${ls.toolbar} fill-rows`} style={{ "--side-by-side": "21rem" } as CSSProperties}>
         <Button variant="secondary" onClick={() => void copyText()}>
           Copia testo
         </Button>

@@ -147,7 +147,7 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
               label="La tua ruota"
             />
             <div className={rooms.spinBar}>
-              <Button size="large" variant="accent" className={styles.spinButton} onClick={doSpin} disabled={entries.length < 2 || busy}>
+              <Button size="large" variant="accent" className={`${styles.spinButton} fill-narrow`} onClick={doSpin} disabled={entries.length < 2 || busy}>
                 {turning ? "La ruota gira…" : winner ? "Rigira" : "Gira la ruota"}
               </Button>
               {entries.length < 2 ? <p className={f.hint}>Servono almeno due idee per girare.</p> : null}
@@ -235,7 +235,7 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
             </ul>
           ) : null}
 
-          <div className={styles.actions}>
+          <div className={`${styles.actions} fill-rows`}>
             <Button variant="secondary" onClick={() => fill.mutate()} disabled={full || busy}>
               <Icon as={Sparkles} size={18} />
               {fill.isPending ? "Cerco…" : <Phrase text="Non lo so, riempila tu" />}

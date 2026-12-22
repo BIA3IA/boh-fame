@@ -19,7 +19,7 @@
 }
 
 .spinButton {
-  min-width: 220px;
+  --button-min: 220px;
 }
 
 .addForm {
@@ -85,17 +85,7 @@
 }
 
 .actions {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-4);
 }
 
-/* Here the two don't fit side by side: the one below is as wide as the one above. */
-@media (max-width: 451px) {
-  .actions {
-    display: grid;
-    width: fit-content;
-    align-items: stretch;
-  }
-}

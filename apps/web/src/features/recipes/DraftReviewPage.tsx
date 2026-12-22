@@ -153,7 +153,7 @@ function CaptionBox({ caption, control }: { caption: string; control: Control })
       <h3 id="caption-title">Didascalia del video</h3>
       <p className={styles.captionText}>{caption}</p>
       {lines.length ? (
-        <div className={styles.captionActions}>
+        <div className={`${styles.captionActions} fill-rows`}>
           <Button type="button" variant="secondary" disabled={done("ingredienti")} onClick={() => copy("ingredienti")}>
             Copia negli ingredienti
           </Button>

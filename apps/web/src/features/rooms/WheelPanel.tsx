@@ -1,6 +1,6 @@
 import type { RecipeList, RoomView, WheelDraw, WheelEntryView, WheelPickPut } from "@boh/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { FortuneWheel, type WheelEntry } from "../../components/wheel/FortuneWheel.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
@@ -50,7 +50,7 @@ function MyPick({ room }: { room: RoomView }) {
       <div className={styles.myPick}>
         <p className={styles.kicker}>Il tuo piatto</p>
         <p className={styles.myPickTitle}>{mine.title}</p>
-        <div className={styles.inline}>
+        <div className="fill-rows" style={{ "--side-by-side": "18rem" } as CSSProperties}>
           <Button variant="secondary" onClick={() => setEditing(true)}>
             Cambia
           </Button>
@@ -122,7 +122,7 @@ function MyPick({ room }: { room: RoomView }) {
       {put.error || remove.error ? <p className={f.error}>{((put.error ?? remove.error) as Error).message}</p> : null}
       {mine ? (
         <div>
-          <Button variant="quiet" onClick={() => setEditing(false)} className={styles.phoneWide}>
+          <Button variant="quiet" onClick={() => setEditing(false)} className="fill-narrow">
             Lascia «{mine.title}»
           </Button>
         </div>
@@ -224,7 +224,7 @@ export function WheelPanel({ room }: { room: RoomView }) {
                   </div>
                 </div>
               ) : (
-                <Button size="large" className={styles.spinButton} onClick={tryspin} disabled={picks.length < 2 || spin.isPending || turning}>
+                <Button size="large" className={`${styles.spinButton} fill-narrow`} onClick={tryspin} disabled={picks.length < 2 || spin.isPending || turning}>
                   {spin.isPending || turning ? "La ruota gira…" : latest ? "Rigira" : "Gira la ruota"}
                 </Button>
               )}
