@@ -1,13 +1,14 @@
 import { lookup as dnsLookup } from "node:dns/promises";
 import https from "node:https";
 import { BlockList, isIP } from "node:net";
-import { Readable } from "node:stream";
+import { pipeline, Readable, type Transform } from "node:stream";
 import zlib from "node:zlib";
 
 /**
  * The only network client allowed to fetch third-party pages (spec §23.3, §20.8).
  *
- * - HTTPS only, default port, no credentials, no IP literals, exact host allowlist.
+ * - HTTPS only, default port, no credentials, no IP literals; hosts from an exact list, or
+ *   from a rule for the sites not in the registry (./web-source.ts).
  * - DNS is resolved here and every address must be public; the connection is pinned
  *   to the validated address (no second, uncontrolled resolution) while TLS still
  *   verifies the certificate for the hostname.
@@ -69,8 +70,11 @@ export interface TransportResponse {
 }
 export type Transport = (req: TransportRequest) => Promise<TransportResponse>;
 
+/** An exact list of hosts, or a rule that says whether a (normalized) host may be opened. */
+export type AllowedHosts = readonly string[] | ((host: string) => boolean);
+
 export interface FetchLimits {
-  allowedHosts: readonly string[];
+  allowedHosts: AllowedHosts;
   maxBytes: number;
   timeoutMs: number;
   maxRedirects?: number;
@@ -79,8 +83,12 @@ export interface FetchLimits {
    * no body is read. Used to resolve short links without opening the page behind them.
    */
   followRedirects?: boolean;
+  /** true: of a body over `maxBytes` keep the beginning instead of refusing it. */
+  cut?: boolean;
   /** Accept header; default: HTML and JSON-LD pages. */
   accept?: string;
+  /** Content types accepted instead of HTML and JSON. */
+  contentTypes?: readonly string[];
   /** Socket inactivity limit; default 5 s. A slow API may need longer (still bounded by timeoutMs). */
   idleTimeoutMs?: number;
   /**
@@ -169,13 +177,13 @@ export function normalizeHost(hostname: string): string {
 }
 
 /** Static checks, no network. `allowHttp` exists for injected test transports only. */
-export function validateTarget(url: URL, allowedHosts: readonly string[], allowHttp = false): void {
+export function validateTarget(url: URL, allowedHosts: AllowedHosts, allowHttp = false): void {
   if (url.protocol !== "https:" && !(allowHttp && url.protocol === "http:")) throw new SafeFetchError("scheme", url.protocol);
   if (url.username || url.password) throw new SafeFetchError("credentials");
   if (url.port !== "" && !allowHttp) throw new SafeFetchError("port", url.port);
   const host = normalizeHost(url.hostname);
   if (isIP(host.replace(/^\[|\]$/g, ""))) throw new SafeFetchError("ip_literal");
-  if (!allowedHosts.map(normalizeHost).includes(host)) throw new SafeFetchError("host_not_allowed", host);
+  if (!(typeof allowedHosts === "function" ? allowedHosts(host) : allowedHosts.map(normalizeHost).includes(host))) throw new SafeFetchError("host_not_allowed", host);
 }
 
 // ---------------------------------------------------------------------------
@@ -270,7 +278,7 @@ export class SafeFetcher {
     try {
       for (let hop = 0; ; hop++) {
         validateTarget(url, limits.allowedHosts, this.allowHttp);
-        const address = await this.resolve(normalizeHost(url.hostname));
+        const address = await this.resolve(normalizeHost(url.hostname), signal);
         const res = await this.transport({
           url,
           address,
@@ -315,17 +323,17 @@ export class SafeFetcher {
           return { status: res.status, url, contentType, body: "", retryAfterSeconds };
         }
         const mime = (contentType ?? "").split(";")[0]!.trim().toLowerCase();
-        if (!ALLOWED_TYPES.includes(mime)) {
+        if (!(limits.contentTypes ?? ALLOWED_TYPES).includes(mime)) {
           res.dispose();
           throw new SafeFetchError("content_type", mime || "none");
         }
         const declared = Number(res.headers["content-length"]);
-        if (!res.headers["content-encoding"] && Number.isFinite(declared) && declared > limits.maxBytes) {
+        if (!limits.cut && !res.headers["content-encoding"] && Number.isFinite(declared) && declared > limits.maxBytes) {
           res.dispose();
           throw new SafeFetchError("too_large");
         }
-        const bytes = await readLimited(res, limits.maxBytes);
-        return { status: res.status, url, contentType, body: decode(bytes, contentType), retryAfterSeconds };
+        const bytes = await readLimited(res, limits.maxBytes, signal, limits.cut);
+        return { status: res.status, url, contentType, body: decode(bytes, contentType, mime), retryAfterSeconds };
       }
     } catch (err) {
       if (err instanceof SafeFetchError) throw err;
@@ -334,10 +342,10 @@ export class SafeFetcher {
     }
   }
 
-  private async resolve(host: string): Promise<ResolvedAddress> {
+  private async resolve(host: string, signal: AbortSignal): Promise<ResolvedAddress> {
     let addresses: ResolvedAddress[];
     try {
-      addresses = await this.resolver(host);
+      addresses = await withinTime(this.resolver(host), signal);
     } catch (err) {
       if (err instanceof SafeFetchError) throw err;
       throw new SafeFetchError("dns");
@@ -349,37 +357,74 @@ export class SafeFetcher {
   }
 }
 
+/** A DNS lookup cannot be stopped: past the total timeout its answer is not waited for. */
+function withinTime<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const late = () => reject(new SafeFetchError("timeout", "dns"));
+    if (signal.aborted) late();
+    signal.addEventListener("abort", late, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", late));
+  });
+}
+
+const decoders: Record<string, () => Transform> = {
+  gzip: () => zlib.createGunzip(),
+  "x-gzip": () => zlib.createGunzip(),
+  deflate: () => zlib.createInflate(),
+  br: () => zlib.createBrotliDecompress(),
+};
+
 /** Reads the body, decompressing if needed, and stops as soon as the decoded size exceeds the limit. */
-async function readLimited(res: TransportResponse, maxBytes: number): Promise<Buffer> {
+async function readLimited(res: TransportResponse, maxBytes: number, signal: AbortSignal, cut = false): Promise<Buffer> {
   const encoding = (res.headers["content-encoding"] ?? "identity").toLowerCase().trim();
   const source = Readable.from(res.body);
-  let stream: NodeJS.ReadableStream = source;
-  if (encoding === "gzip" || encoding === "x-gzip") stream = source.pipe(zlib.createGunzip());
-  else if (encoding === "deflate") stream = source.pipe(zlib.createInflate());
-  else if (encoding === "br") stream = source.pipe(zlib.createBrotliDecompress());
-  else if (encoding !== "identity") {
-    res.dispose();
-    throw new SafeFetchError("content_type", `encoding ${encoding}`);
+  let stream: Readable = source;
+  if (encoding !== "identity") {
+    const decoder = Object.hasOwn(decoders, encoding) ? decoders[encoding]!() : null;
+    if (!decoder) {
+      res.dispose();
+      throw new SafeFetchError("content_type", `encoding ${encoding}`);
+    }
+    // Not `source.pipe(decoder)`: an answer broken halfway would be an error nobody listens to, and
+    // stop the process. Here it reaches the decoder, and the loop below.
+    stream = pipeline(source, decoder, () => {});
   }
   const chunks: Buffer[] = [];
   let total = 0;
   try {
     for await (const chunk of stream as AsyncIterable<Buffer>) {
       total += chunk.length;
-      if (total > maxBytes) throw new SafeFetchError("too_large");
+      if (total > maxBytes && !cut) throw new SafeFetchError("too_large");
       chunks.push(chunk);
+      if (total > maxBytes) break;
     }
   } catch (err) {
     source.destroy();
     res.dispose();
     if (err instanceof SafeFetchError) throw err;
-    throw new SafeFetchError("network", "body");
+    throw new SafeFetchError(signal.aborted ? "timeout" : "network", "body");
   }
-  return Buffer.concat(chunks);
+  if (total > maxBytes) {
+    source.destroy();
+    res.dispose();
+  }
+  return Buffer.concat(chunks).subarray(0, maxBytes);
 }
 
-function decode(bytes: Buffer, contentType: string | null): string {
-  const charset = /charset=["']?([\w-]+)/i.exec(contentType ?? "")?.[1]?.toLowerCase() ?? "utf-8";
+/** As browsers do: the mark at the start of the file, the header, what the page says of itself in its first 1024 bytes. */
+function charsetOf(bytes: Buffer, contentType: string | null, mime: string): string {
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return "utf-8";
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return "utf-16le";
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return "utf-16be";
+  const named = /charset=["']?([\w-]+)/i.exec(contentType ?? "")?.[1];
+  if (named) return named.toLowerCase();
+  const inPage = mime.includes("html") ? /<meta\s[^>]{0,300}?charset\s*=\s*["']?\s*([\w-]+)/i.exec(bytes.subarray(0, 1024).toString("latin1"))?.[1]?.toLowerCase() : undefined;
+  // A page whose own tag could be read is not UTF-16, whatever it says.
+  return !inPage || inPage.startsWith("utf-16") ? "utf-8" : inPage;
+}
+
+function decode(bytes: Buffer, contentType: string | null, mime: string): string {
+  const charset = charsetOf(bytes, contentType, mime);
   try {
     return new TextDecoder(charset).decode(bytes);
   } catch {

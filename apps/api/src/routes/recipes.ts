@@ -34,6 +34,7 @@ import { dietaryChecks, dietaryConstraintsOf } from "../dietary/service.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
+import { sourceLabelSql } from "../import/web-source.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { accountIdOf, accountRequired, requireAccount } from "../security/session.ts";
 import { holdInOrder, inTransaction } from "../transaction.ts";
@@ -98,7 +99,7 @@ export const baseColumns = {
   totalMinutes: s.recipeVersions.totalMinutes,
   totalIsDerived: s.recipeVersions.totalIsDerived,
   sourceKey: s.recipeSources.key,
-  sourceName: s.recipeSources.name,
+  sourceName: sourceLabelSql(s.recipes.canonicalUrl),
   permissions: s.recipeSources.permissions,
   /** An own recipe written from a bookmark cites its link (docs/algoritmi/import.md §3.3). */
   citedUrl: sql<string | null>`${s.recipeVersions.provenance}->>'citedUrl'`,

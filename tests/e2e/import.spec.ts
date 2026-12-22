@@ -23,7 +23,7 @@ test("import → review → commit: an imported recipe is public, credits its so
   await expect(toCheck(page)).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Le ultime che hai importato" })).toHaveCount(0);
   const field = page.getByLabel(FIELD);
-  await field.fill("https://www.sito-non-supportato.it/ricetta");
+  await field.fill("https://www.instagram.com/ricetta");
   await page.getByRole("button", { name: "Importa", exact: true }).click();
   await expect(page).toHaveURL(/lotto=/);
   await expect(failures(page).getByText("Questo sito non è ancora importabile", { exact: false })).toBeVisible();
@@ -113,7 +113,7 @@ test("import → review → commit: an imported recipe is public, credits its so
 test("many links in the same field: each line has its row, repeats and non-links included", async ({ page }) => {
   const page1 = `https://ricette.giallozafferano.it/E2E-Pasta-al-pomodoro-lotto-${Date.now()}.html`;
   await signIn(page, "/importa");
-  await page.getByLabel(FIELD).fill([page1, "", "non è un link", page1, "https://www.sito-non-supportato.it/ricetta"].join("\n"));
+  await page.getByLabel(FIELD).fill([page1, "", "non è un link", page1, "https://www.instagram.com/ricetta"].join("\n"));
   await page.getByRole("button", { name: "Importa tutte (4)" }).click();
   await expect(page).toHaveURL(/lotto=/);
   const report = page.getByRole("region", { name: "La tua importazione" });
@@ -194,7 +194,7 @@ test("only title and image: saved as a bookmark, completed with «Scrivila tu»,
 
 test("a site we do not read: bookmarked with a title written by hand, never opened", async ({ page }) => {
   await signIn(page, "/importa");
-  await page.getByLabel(FIELD).fill(`https://www.sito-non-supportato.it/ricetta-${Date.now()}`);
+  await page.getByLabel(FIELD).fill(`https://www.instagram.com/ricetta-${Date.now()}`);
   await page.getByRole("button", { name: "Importa", exact: true }).click();
   const row = failures(page).getByRole("listitem").first();
   await expect(row).toContainText("Questo sito non è ancora importabile");

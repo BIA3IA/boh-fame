@@ -12,10 +12,16 @@ export const BookmarkLimits = {
 } as const;
 
 /**
- * Import outcomes a bookmark can be saved from: a page with only title and image, a site not in
- * the registry (UNSUPPORTED_SOURCE without a source), a source whose imports are suspended.
+ * Import outcomes a bookmark can be saved from: a page with only title and image, a source whose
+ * imports are suspended, a site we never read (UNSUPPORTED_SOURCE without a source: with one it is
+ * a TikTok link that is not a video), a site that did not let us read its page (FETCH_BLOCKED with
+ * a source: without one the link itself is not a public address).
  */
-export const BOOKMARKABLE_ERRORS = ["TITLE_ONLY", "UNSUPPORTED_SOURCE", "SOURCE_DISABLED"] as const;
+export function offersBookmark(errorCode: string | null, hasSource: boolean): boolean {
+  if (errorCode === "UNSUPPORTED_SOURCE") return !hasSource;
+  if (errorCode === "FETCH_BLOCKED") return hasSource;
+  return errorCode === "TITLE_ONLY" || errorCode === "SOURCE_DISABLED";
+}
 
 export const RecipeBookmark = z.object({
   id: Id,

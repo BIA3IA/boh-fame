@@ -72,8 +72,8 @@ Cosa funziona oggi (M0–M6):
   ignota, dettaglio per ingrediente con prodotto, confezioni, prezzo e data del prezzo,
   «Aggiorna stima». Il costo segue dosi, alternative, facoltativi e arrotondamenti scelti.
   Motore deterministico in `packages/domain` con le fixture A–E della spec.
-- Pagina **Fonti**: stato e permessi di ogni fonte. GialloZafferano e TikTok sono attive per
-  l'importazione su richiesta, con le ricette salvate pubbliche e le foto solo linkate; Open Prices è "in verifica" e non viene usata (se un giorno lo sarà,
+- Pagina **Fonti**: stato e permessi di ogni fonte. GialloZafferano, TikTok e «Altri siti» (qualsiasi
+  sito con i dati della ricetta nella pagina) sono attive per l'importazione su richiesta, con le ricette salvate pubbliche e le foto solo linkate; Open Prices è "in verifica" e non viene usata (se un giorno lo sarà,
   ogni suo prezzo mostrerà fonte, data e licenza ODbL).
 - **Ricette**: il catalogo sono le ricette importate (pubbliche, una per pagina d'origine) e le
   ricette proprie rese pubbliche; in sviluppo e nei test ci sono anche 18 ricette di prova scritte

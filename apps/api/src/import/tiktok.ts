@@ -5,7 +5,7 @@ import type { AiFailure } from "../ai/provider.ts";
 import type { CaptionAI } from "./caption-ai.ts";
 import { buildDraft, type DraftContent, type DraftOrigin } from "./draft.ts";
 import type { ExtractedRecipe } from "./jsonld.ts";
-import { normalizeHost, type SafeFetcher } from "./safe-fetch.ts";
+import { type AllowedHosts, normalizeHost, type SafeFetcher } from "./safe-fetch.ts";
 import { storable } from "./text.ts";
 
 /**
@@ -65,7 +65,7 @@ export class TikTokError extends Error {
 }
 
 interface FetchSettings {
-  allowedHosts: readonly string[];
+  allowedHosts: AllowedHosts;
   maxBytes: number;
   timeoutMs: number;
 }

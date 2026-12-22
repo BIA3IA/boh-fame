@@ -278,7 +278,9 @@ export function readRecipe(node: Obj, base: URL): ExtractedRecipe {
   const steps: ExtractedStep[] = [];
   readInstructions(node.recipeInstructions, null, steps);
   const mainEntity = node.mainEntityOfPage;
-  const pageId = isObj(mainEntity) ? str(mainEntity["@id"]) : str(mainEntity);
+  const said = isObj(mainEntity) ? str(mainEntity["@id"]) : str(mainEntity);
+  // Some sites write «True» here: as an address it would be the same one for all their recipes.
+  const pageId = said && !/^(?:true|false)$/i.test(said) ? said : null;
   return {
     id: typeof node["@id"] === "string" ? decodeEntities(node["@id"]) : null,
     title: str(node.name) ?? str(node.headline),

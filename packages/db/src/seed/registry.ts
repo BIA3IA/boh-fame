@@ -1,4 +1,4 @@
-import type { SourceLimits, SourcePermissions } from "@boh/contracts";
+import { ANY_SITE_SOURCE_KEY, type SourceLimits, type SourcePermissions } from "@boh/contracts";
 
 /**
  * Initial source registry (spec §8.3, §M0.8). Nothing is enabled on assumption:
@@ -93,6 +93,21 @@ export const RECIPE_SOURCES: RecipeSourceSeed[] = [
     rightsReference: "docs/sources.md#tiktok",
     reviewedAt: new Date("2026-12-22T00:00:00Z"),
     parserVersion: "tiktok-oembed-1",
+  },
+  {
+    key: ANY_SITE_SOURCE_KEY,
+    name: "Altri siti",
+    // No list: any public site without an entry of its own, by the rule in apps/api/src/import/web-source.ts.
+    allowedHosts: [],
+    // Owner's decision (22/12/2026, docs/sources.md#web): a recipe imported from any site is public
+    // at once, with source and link, without approving the site first. robots.txt is read before
+    // each page; the limits below are per site. Nothing is sent to AI models.
+    status: "enabled",
+    permissions: { ...OFF, fetchAllowed: true, storePrivateAllowed: true, ...PUBLISH_AS_LINKED },
+    limits: DEFAULT_LIMITS,
+    rightsReference: "docs/sources.md#web",
+    reviewedAt: new Date("2026-12-22T00:00:00Z"),
+    parserVersion: "jsonld-1",
   },
 ];
 

@@ -232,7 +232,7 @@ describe("/importa", () => {
     expect(within(where).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["GialloZafferano", "TikTok"]);
     expect(screen.getByRole("heading", { name: "Scrivila tu" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Nuova ricetta" })).toHaveAttribute("href", "/ricette/nuova");
-    expect(screen.getByText(/^Importiamo solo dai siti verificati/)).toHaveTextContent(/Le foto restano sul sito originale/);
+    expect(screen.getByText(/^Le ricette che salvi le leggono tutti/)).toHaveTextContent(/Le foto restano sul sito/);
     await waitFor(() => expect(calls.filter((c) => /to-check|recipes\?limit=4/.test(c.url))).toHaveLength(2));
     // No empty boxes.
     for (const name of [/^Da controllare/, "La tua importazione", "Le ultime che hai importato"]) expect(screen.queryByRole("region", { name })).toBeNull();

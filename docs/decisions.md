@@ -5965,6 +5965,25 @@ fonte nella pagina Fonti, e lo dice `docs/sources.md#ingest`, dove restano scrit
 - **Le altre fonti in valutazione restano spente** (Open Prices, Esselunga).
 - **La freschezza non cambia**: dopo 7 giorni un prezzo si vede ancora ma non prova un budget.
 
+## Si importa da qualsiasi sito (22/12/2026)
+
+La proprietaria ha chiesto di importare da qualsiasi sito, non solo da quelli del registro, e ha deciso che quelle
+ricette «sono pubbliche» subito, senza approvare prima ogni sito: «Tanto le usiamo noi». È uno **scostamento dalla
+spec §8.3** («Default per una fonte non verificata: recupero automatico disabilitato») e dalla regola che vuole host
+esatti e abilitati uno per uno (§23.3). `docs/sources.md#web` dice cosa resta non verificato.
+
+Il resto è deciso su delega della proprietaria, 22/12/2026, si può cambiare:
+
+- **Una voce sola nel registro**, «Altri siti», con una regola al posto degli host. Chi importa vede il nome del sito.
+- **Il `robots.txt` si legge prima di ogni pagina** e si rispetta, perché nessuno lo ha letto prima per noi.
+- **I social restano segnalibri**: dalla loro pagina non si legge una ricetta. TikTok resta com'era.
+- **Le protezioni restano tutte**: solo `https`, mai indirizzi privati, ogni redirect ricontrollato. In più la pagina
+  si legge in un thread con tempo e memoria limitati, e non può dichiararsi la pagina di un altro sito.
+- **«Salva il link» compare anche quando il sito rifiuta la pagina**: prima si poteva solo scrivere la ricetta.
+- **I link `http://` si aprono in `https://`**, per tutte le fonti: prima erano rifiutati.
+- **Il link all'originale è `nofollow ugc`**: lo sceglie chi importa, non è un sito che abbiamo controllato.
+- **Una voce spenta non si riapre da qui**: un sito con una voce sua segue le sue regole.
+
 ## Calendario, passo 7: «Ho cucinato» (22/12/2026, issue #29)
 
 Il passo 7 di `calendario.md` §14, migrazione 0037 `meal-cooked`. Dove i documenti lasciavano una scelta

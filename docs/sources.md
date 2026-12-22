@@ -5,6 +5,7 @@ Stato e permessi di ogni fonte di ricette, prezzi e luoghi (spec §8.3, §11.8).
 tiene le evidenze e le decisioni che giustificano ogni stato. Nessuna fonte esterna è attiva
 per presunzione, con una sola eccezione voluta dalla proprietaria: i prezzi caricati in blocco
 ([ingest](#ingest--catalogo-caricato)), attivi dal 22/12/2026 mentre le evidenze mancano ancora.
+Per le ricette, dal 22/12/2026 vale anche per i siti senza una voce loro: [web](#web--altri-siti).
 
 ## Ricette
 
@@ -143,6 +144,26 @@ per presunzione, con una sola eccezione voluta dalla proprietaria: i prezzi cari
     18/12/2026 sulle ricette pubbliche);
   - la trascrizione non va a nessun modello, nemmeno dal 22/12/2026: la leggono le regole. Per
     caricare un video nuovo serve comunque la chiave AI, come per il resto dell'import da TikTok.
+
+### web — Altri siti
+
+- Stato: **enabled** dal 22/12/2026, con gli stessi permessi di GialloZafferano (`fetchAllowed`,
+  `storePrivateAllowed` e i tre di pubblicazione; la foto solo come link). `sendToAIAllowed` è
+  `false`. Parser `jsonld-1`.
+- Host: nessun elenco. Vale per ogni sito pubblico senza una voce in questo registro, tranne i
+  social (TikTok, Instagram, Facebook, Threads, YouTube) e questo sito (`docs/algoritmi/import.md` §3.4).
+- **Decisione esplicita della proprietaria (22/12/2026)**: le ricette importate da qualsiasi sito
+  «sono pubbliche», subito e senza approvare prima il sito; il sito lo usano lei e pochi amici.
+- **Cosa non è verificato**: nessuno ha letto le condizioni d'uso di questi siti prima di
+  importarne una pagina. Un sito può limitare la ripubblicazione dei suoi testi, come fa
+  GialloZafferano. Al posto della verifica ci sono: il `robots.txt` letto e rispettato prima di
+  ogni pagina, una pagina per volta e solo quando qualcuno la chiede, nome del sito, autore e link
+  sempre visibili, nessuna foto ricopiata, niente ai modelli AI, e la ricetta che si toglie dal
+  catalogo se il sito lo chiede.
+- Come scarichiamo: come GialloZafferano (User-Agent, 10 s per richiesta e 15 in tutto, 5 MB, 3 redirect), 6 pagine al minuto
+  **per sito**, più il suo `robots.txt` una volta al giorno. Solo `https`, solo indirizzi pubblici.
+- Per fermare un sito si aggiunge la sua voce, `disabled`, con i suoi host. Per fermarli tutti si
+  spegne `web`: i link tornano a offrire il segnalibro.
 
 ## Prezzi
 
