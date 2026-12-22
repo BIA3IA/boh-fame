@@ -65,16 +65,26 @@ async function seatedAt(db: Db, houseId: string, meal: Pick<MealRow, "id" | "dat
   return new Set(present.map((m) => m.id));
 }
 
-/** The vote as it stands, to decide on it: the open options ranked, and how many are at the table. */
-export async function standings(tx: Tx, houseId: string, meal: MealRow): Promise<{ ranked: RankedOption[]; tableMembers: number }> {
-  const options = await tx
-    .select({ id: s.mealOptions.id, position: s.mealOptions.position, wasMeal: s.mealOptions.wasMeal, selectable: sql<boolean>`(${s.mealOptions.kind} = 'free' or ${s.recipes.id} is not null)` })
+/** `titles`: of the options that can be chosen, and only of those. */
+export type Standings = { ranked: RankedOption[]; titles: ReadonlyMap<string, string>; tableMembers: number };
+
+/**
+ * The vote as it stands, to decide on it: the open options ranked, and how many are at the table.
+ * What can be chosen and its title come from one query: sharing a recipe, or not any more, takes no
+ * lock of the calendar, so a second one could say otherwise.
+ */
+export async function standings(tx: Tx, houseId: string, meal: MealRow): Promise<Standings> {
+  const rows = await tx
+    .select({ id: s.mealOptions.id, position: s.mealOptions.position, wasMeal: s.mealOptions.wasMeal, title: sql<string | null>`case when ${s.mealOptions.kind} = 'free' then ${s.mealOptions.title} else ${s.recipeVersions.title} end` })
     .from(s.mealOptions)
     .leftJoin(s.recipes, and(eq(s.recipes.id, s.mealOptions.recipeId), recipeVisibleInHouse(houseId)))
+    .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
     .where(and(eq(s.mealOptions.mealId, meal.id), eq(s.mealOptions.round, meal.voteRound), eq(s.mealOptions.status, "open")));
+  const options = rows.map((o) => ({ ...o, selectable: o.title !== null }));
+  const titles = new Map(rows.flatMap(({ id, title }) => (title === null ? [] : [[id, title] as const])));
   const votes = await votesOf(tx, options.map((o) => o.id));
   const seated = await seatedAt(tx, houseId, meal);
-  return { ranked: rankOptions(options.map((o) => ({ ...o, voters: (votes.get(o.id) ?? []).map((v) => v.memberId) })), seated), tableMembers: seated.size };
+  return { titles, ranked: rankOptions(options.map((o) => ({ ...o, voters: (votes.get(o.id) ?? []).map((v) => v.memberId) })), seated), tableMembers: seated.size };
 }
 
 // ---------------------------------------------------------------------------

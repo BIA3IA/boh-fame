@@ -15,7 +15,6 @@ type Db = Database | Tx;
 
 /** What a row keeps of its slices. No names: who proposed an option is read from the option (§11). */
 export const DrawEntries = z.array(z.object({ optionId: z.string(), kind: z.enum(["recipe", "free"]), title: z.string(), recipeId: z.string().nullable() }));
-export type DrawEntry = z.infer<typeof DrawEntries>[number];
 
 /** Decided by the wheel, spun by someone or by the deadline. */
 export const byWheel = (how: string | null): boolean => how === "wheel" || how === "deadline_wheel";

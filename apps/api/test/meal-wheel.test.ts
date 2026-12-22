@@ -1,7 +1,7 @@
 import type { CalendarDays, CalendarSummary, HouseDetail, HouseInviteCreated, Meal, MealCommentList, MealWheelDrawResult, OptionHistory, RecipeDetail, RecipeInput, WheelScope } from "@boh/contracts";
 import { addDays, parseIngredientsText, parseStepsText, zonedDate, zonedHour } from "@boh/domain";
 import { sql } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { VOTE_CLOSE_JOB, voteCloseHandler } from "../src/calendar/deadline.ts";
 import { runRetention } from "../src/jobs/retention.ts";
 import { JobWorker } from "../src/jobs/worker.ts";
@@ -289,6 +289,23 @@ describe("at the same time (§8)", () => {
     expect(await drawn(w.m)).toBe(1);
   });
 
+  it("the same request again, after someone took the decision back, says how things are now", async () => {
+    const w = await tie();
+    const key = { "idempotency-key": "gira-e-annulla" };
+    const first = await ok<MealWheelDrawResult>(spin(w.giulia, w.m, "all", key), 201);
+    await ok(undo(w.bianca, first.meal), 204);
+    const undone = await ok<MealWheelDrawResult>(spin(w.giulia, w.m, "all", key), 201);
+    expect(undone.draw).toEqual({ ...first.draw, undone: true });
+    expect(undone.meal).toMatchObject({ kind: "undecided", decided: null, wheel: { draws: 1, last: { undone: true } } });
+    expect(await drawn(w.m)).toBe(1);
+    // Spun again by the other: the draw is still the one asked for, the meal the one of now.
+    const second = await ok<MealWheelDrawResult>(spin(w.bianca, undone.meal), 201);
+    const later = await ok<MealWheelDrawResult>(spin(w.giulia, w.m, "all", key), 201);
+    expect([later.draw.id, later.draw.undone]).toEqual([first.draw.id, true]);
+    expect([later.meal.title, later.meal.wheel!.last.id]).toEqual([second.meal.title, second.draw.id]);
+    expect(await drawn(w.m)).toBe(2);
+  });
+
   it("a choice by hand and a spin: one of the two, and the other is told what", async () => {
     for (let i = 0; i < 4; i++) {
       const w = await tie();
@@ -335,6 +352,101 @@ describe("at the same time (§8)", () => {
       expect(draw.entries.some((e) => e.title === "Ramen")).toBe(gone.status !== 204);
     }
   });
+});
+
+/**
+ * Sharing a recipe takes no lock of the calendar: whatever a transaction reads twice may differ. The
+ * recipe is not shared any more only for the `gap`-th query of the next transaction. Gives how many
+ * queries it made.
+ */
+function unsharedDuring(gap: number, house: string, recipe: string) {
+  const share = sql`insert into house_recipe_shares select * from held_share where house_id = ${house} and recipe_id = ${recipe} on conflict do nothing`;
+  const real = ctx.db.transaction.bind(ctx.db);
+  let queries = 0;
+  const spy = vi.spyOn(ctx.db, "transaction").mockImplementationOnce((run, config) =>
+    real(async (tx) => {
+      const { session } = tx._ as unknown as { session: { prepareQuery: (...a: unknown[]) => { execute: (...a: unknown[]) => Promise<unknown> } } };
+      const prepare = session.prepareQuery.bind(session);
+      session.prepareQuery = (...a) => {
+        const query = prepare(...a);
+        const execute = query.execute.bind(query);
+        query.execute = async (...x) => {
+          const hidden = ++queries === gap;
+          if (hidden) await ctx.db.execute(sql`delete from house_recipe_shares where house_id = ${house} and recipe_id = ${recipe}`);
+          try {
+            return await execute(...x);
+          } finally {
+            if (hidden) await ctx.db.execute(share);
+          }
+        };
+        return query;
+      };
+      return run(tx);
+    }, config),
+  );
+  return { queries: () => queries, end: () => spy.mockRestore() };
+}
+
+describe("a recipe not shared for an instant, while the wheel turns", () => {
+  /** A tie between a recipe of Giulia's, private and shared with the house, and Sushi. */
+  async function sharedTie() {
+    const w = await house();
+    const own = await ok<RecipeDetail>(w.giulia.req("POST", "/recipes", privateRecipe("Lasagne di Giulia")), 201);
+    await ok(w.giulia.req("PUT", `/houses/${w.house.id}/recipe-shares/${own.id}`));
+    await ctx.db.execute(sql`insert into held_share select * from house_recipe_shares where recipe_id = ${own.id}`);
+    const m = await undecided(w.giulia, w.cal, [], { options: [{ kind: "recipe", recipeId: own.id }, free("Sushi")] });
+    return { ...w, m, recipe: own.id };
+  }
+  beforeAll(async () => {
+    await ctx.db.execute(sql`create table held_share as select * from house_recipe_shares where false`);
+  });
+  /** What must hold whatever was read when: the week opens, and a draw has two slices with their titles. */
+  async function sound(c: Client, cal: string, m: Meal, gap: number) {
+    const after = await read(c, cal, m);
+    // Seen without the recipe from the start, Sushi was alone and there was no tie.
+    if (!after.wheel && after.decided) expect([after.title, after.decided.how], `query ${gap}`).toEqual(["Sushi", "deadline"]);
+    if (after.wheel) expect(after.wheel.last.entries.map((e) => e.title), `query ${gap}`).toEqual(["Lasagne di Giulia", "Sushi"]);
+    return after;
+  }
+
+  it("by hand: a draw whose slices all have a title, or no draw at all", async () => {
+    let gap = 0;
+    for (let more = true; more; ) {
+      shift = 0;
+      const { bianca, cal, house: h, m, recipe } = await sharedTie();
+      const during = unsharedDuring(++gap, h.id, recipe);
+      const res = await spin(bianca, m);
+      during.end();
+      expect([201, 409, 422], `query ${gap}: ${JSON.stringify(res.json)}`).toContain(res.status);
+      const after = await sound(bianca, cal, m, gap);
+      expect(after.wheel !== null).toBe(res.status === 201);
+      more = gap < during.queries();
+    }
+    expect(gap).toBeGreaterThan(10);
+  }, 60_000);
+
+  it("at the deadline: the same, and a closing that failed is done by the next one", async () => {
+    let gap = 0;
+    for (let more = true; more; ) {
+      shift = 0;
+      const { bianca, cal, house: h, m, recipe } = await sharedTie();
+      pastDeadline();
+      const during = unsharedDuring(++gap, h.id, recipe);
+      const [job] = await ctx.db.execute<{ payload: unknown }>(sql`select payload from jobs where type = ${VOTE_CLOSE_JOB} and payload->>'mealId' = ${m.id}`);
+      const close = () => voteCloseHandler({ db: ctx.db, now }).run(job as never, undefined as never);
+      const failed = await close().then(() => null, (err: Error) => err.message);
+      during.end();
+      // Nothing to turn on would mean that the tie was read twice, and differently.
+      if (failed) expect(failed, `query ${gap}`).not.toMatch(/nothing to spin/);
+      expect((await sound(bianca, cal, m, gap)).kind === "undecided", `query ${gap}`).toBe(failed !== null);
+      if (failed) {
+        await close();
+        expect((await sound(bianca, cal, m, gap)).decided?.how).toBe("deadline_wheel");
+      }
+      more = gap < during.queries();
+    }
+    expect(gap).toBeGreaterThan(10);
+  }, 60_000);
 });
 
 describe("export, deletion, cleanup (§11)", () => {

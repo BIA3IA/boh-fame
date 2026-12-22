@@ -36,16 +36,16 @@ export async function closeIfDue(tx: Tx, calendar: CalendarRow, meal: MealRow, n
   if (!round.closesAt || round.closesAt > now) return false;
   // A recipe deleted right now can't win: the next one does, as if it had gone a moment before.
   await holdOpenRecipes(tx, meal.id);
-  const { ranked } = await standings(tx, houseId, meal);
+  const vote = await standings(tx, houseId, meal);
   const draws = await drawCount(tx, meal.id);
-  const outcome = closeOutcome(ranked, draws);
+  const outcome = closeOutcome(vote.ranked, draws);
   const nobody: DecisionContext = { mealId: meal.id, calendar, principalId: null, now, today: zonedDate(now) };
   if (outcome.kind === "winner") {
     const option = (await openOptions(tx, meal.id)).find((o) => o.id === outcome.id)!;
     await decide(tx, nobody, meal, option, recipeServings);
   } else if (outcome.kind === "wheel") {
-    // The same recipes held and the same votes read just above: the tied ones are still there.
-    if (!(await spin(tx, nobody, meal, "tied", draws))) throw new Error("A tie with nothing to spin on");
+    // On the vote read just above: read again, a recipe not shared any more could have undone the tie.
+    if (!(await spin(tx, nobody, meal, "tied", draws, vote))) throw new Error("A tie with nothing to spin on");
   } else {
     await setDeadline(tx, meal, { closeRule: "manual", closesAt: null });
     await noteVoteEvent(tx, houseId, meal.id, null, { kind: "vote_unresolved", round: meal.voteRound, reason: outcome.reason });

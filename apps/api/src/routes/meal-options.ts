@@ -6,7 +6,7 @@ import { Hono, type Context } from "hono";
 import { calendarVisible, recipeServings } from "../calendar/access.ts";
 import { myMember, withoutLastComment } from "../calendar/comments.ts";
 import { closeDueVotes } from "../calendar/deadline.ts";
-import { byWheel, lastDraws } from "../calendar/draws.ts";
+import { allDraws, byWheel, lastDraws } from "../calendar/draws.ts";
 import { addOption, currentRound, decide, holdOptionRecipes, loadOptionHistory, openAlternative, reopenWithdrawn, resolveOption, undoDecision, type MealRow, type OptionContext } from "../calendar/options.ts";
 import { syncTableServings } from "../calendar/table.ts";
 import { addVote, removeVote } from "../calendar/votes.ts";
@@ -221,7 +221,9 @@ export const mealOptionRoutes = new Hono<AppEnv>()
   /**
    * «Gira la ruota» (§6), by anyone in the house, also after the day like «Scegli questa»: the server
    * draws once and the winner becomes the meal in the same transaction. Of two people spinning
-   * together the second gets a 409 with the draw of the first, which their page then turns to.
+   * together the second gets a 409 with the draw of the first, which their page then turns to. The
+   * same request again, after an answer that got lost, gives its draw and the meal as they are now:
+   * someone may have taken the decision back meanwhile.
    */
   .post("/meals/:id/wheel/draws", async (c) => {
     const session = requireAccount(c);
@@ -231,12 +233,14 @@ export const mealOptionRoutes = new Hono<AppEnv>()
     await closeDueVotes(db, session.principalId, [id], nowOf(c));
     const result = await inTransaction(db, async (tx) => {
       const { meal, ctx } = await lockForOptions(c, tx, session.principalId, id);
-      return withIdempotency<MealWheelDrawResult>(c, session.principalId, `meals.wheel.draw:${id}`, body, async () => {
+      const answer = async (): Promise<MealWheelDrawResult> => {
+        const now = withoutLastComment(await loadMeal(tx, session.principalId, id, ctx.now));
+        return { draw: now.wheel!.last, meal: now };
+      };
+      let first = false;
+      const said = await withIdempotency<MealWheelDrawResult>(c, session.principalId, `meals.wheel.draw:${id}`, body, async () => {
+        first = true;
         assertWritable(meal.date, ctx.today);
-        const answer = async (): Promise<MealWheelDrawResult> => {
-          const now = withoutLastComment(await loadMeal(tx, session.principalId, id, ctx.now));
-          return { draw: now.wheel!.last, meal: now };
-        };
         const last = (await lastDraws(tx, [id])).get(id);
         const draws = last?.seq ?? 0;
         const undecided = meal.kind === "undecided";
@@ -252,6 +256,9 @@ export const mealOptionRoutes = new Hono<AppEnv>()
         }
         return { status: 201 as const, body: await answer() };
       }, tx);
+      if (first) return said;
+      const draw = (await allDraws(tx, id)).find((d) => d.id === said.body.draw.id) ?? said.body.draw;
+      return { ...said, body: { ...(await answer()), draw } };
     });
     return c.json(result.body, result.status);
   })

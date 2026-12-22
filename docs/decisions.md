@@ -5085,6 +5085,10 @@ proprietaria, 22/12/2026, si può cambiare**:
   `VERSION_CONFLICT` con il pasto di adesso, e la pagina lo mostra; non si gira su altro senza dirlo.
 - **Una ricetta che qualcuno sta eliminando non va sugli spicchi**, come se fosse sparita un attimo prima: i lock
   sono quelli di «Scegli questa» (`holdRecipes`), nello stesso ordine.
+- **Cosa si può scegliere e il suo titolo si leggono con una query sola** (`standings`), e la scadenza gira sul voto che
+  ha appena letto. Condividere una ricetta con la casa, o smettere, non prende il lock del calendario: con due letture
+  una ricetta poteva mancare nella prima ed esserci nella seconda, e finire sulla ruota senza titolo. Gli spicchi si
+  controllano prima di salvarli, perché una riga illeggibile renderebbe illeggibile tutta la settimana.
 - **Chi gira per secondo riceve 409 con il giro del primo** (`details: { draw, meal }`): la sua ruota gira verso quel
   risultato. Se il primo giro è già stato annullato, il messaggio lo dice e la ruota resta da girare.
 - **«Annullato» si deduce, non si legge solo da `undone_at`**: un giro vale se è l'ultimo di un giro di voto deciso
