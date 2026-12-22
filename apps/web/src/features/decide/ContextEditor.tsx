@@ -267,7 +267,7 @@ export function ContextFilters({ open, onOpenChange }: { open: FilterId | null; 
           ]}
         >
           <p className={f.hint}>Con un negozio vedi quanto spendi.</p>
-          <div className={f.actions}>
+          <div className={`${f.actions} ${styles.storeLinks}`}>
             {access === "account" ? (
               <ButtonLink variant="secondary" to="/negozi#vicini">
                 Trova un negozio vicino

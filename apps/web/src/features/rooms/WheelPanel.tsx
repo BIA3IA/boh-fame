@@ -122,7 +122,7 @@ function MyPick({ room }: { room: RoomView }) {
       {put.error || remove.error ? <p className={f.error}>{((put.error ?? remove.error) as Error).message}</p> : null}
       {mine ? (
         <div>
-          <Button variant="quiet" onClick={() => setEditing(false)}>
+          <Button variant="quiet" onClick={() => setEditing(false)} className={styles.phoneWide}>
             Lascia «{mine.title}»
           </Button>
         </div>

@@ -99,6 +99,13 @@
   transform: rotate(180deg);
 }
 
+/* Stacked on a phone, the two ways to the stores are as wide as the fields above. */
+@media (max-width: 451px) {
+  .storeLinks > * {
+    flex: 1 1 100%;
+  }
+}
+
 /* On a phone the tile is narrow: the value gets the chevron's room. */
 @media (max-width: 640px) {
   .filterButton {

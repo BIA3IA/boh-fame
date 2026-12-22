@@ -140,7 +140,7 @@ function InvitePanel({ room }: { room: RoomView }) {
             ) : null}
           </div>
           <p className={f.hint}>Chi ha il link entra con un nome, senza account. Vale finché la stanza è aperta.</p>
-          <div className={styles.inline}>
+          <div className={revoking ? styles.inline : `${styles.inline} ${styles.sameWidth}`}>
             {revoking ? (
               <>
                 <Button variant="danger" onClick={() => revoke.mutate(undefined)} disabled={revoke.isPending}>
@@ -250,7 +250,7 @@ function Leave({ room }: { room: RoomView }) {
           </div>
         </div>
       ) : (
-        <Button variant="secondary" onClick={ask}>
+        <Button variant="secondary" onClick={ask} className={styles.phoneWide}>
           {isHost ? "Chiudi la stanza" : "Esci dalla stanza"}
         </Button>
       )}
