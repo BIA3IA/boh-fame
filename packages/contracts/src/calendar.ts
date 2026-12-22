@@ -74,6 +74,8 @@ export const CALENDAR_LIMITS = {
   openOptionsPerPerson: 4,
   /** Times a meal can go back to be decided. */
   voteRoundsPerMeal: 10,
+  /** Spins of the wheel for a meal, in all its rounds and the undone ones too. */
+  wheelDrawsPerMeal: 20,
   /** «Annulla» of a decision, on the server; on the page it lasts `undoSeconds`. */
   decisionUndoMinutes: 10,
   /** The only hours of the calendar, in Rome (calendario-proposte.md §5.5): «La sera prima»… */
@@ -309,7 +311,8 @@ export type ListedIn = z.infer<typeof ListedIn>;
 
 /**
  * How a meal was decided (calendario-proposte.md §3.3). `chosen`: by hand; `vote`: by hand, the one
- * option ahead; `deadline`: the vote closed by itself. The two of the wheel come with step 4c.
+ * option ahead; `deadline`: the vote closed by itself; `wheel`: someone spun it; `deadline_wheel`:
+ * the vote closed on a tie and the server spun it.
  */
 export const DECIDED_HOW = ["chosen", "vote", "wheel", "deadline", "deadline_wheel"] as const;
 export const DecidedHow = z.enum(DECIDED_HOW);
@@ -370,7 +373,7 @@ export const MealOption = OptionBase.extend({
 });
 export type MealOption = z.infer<typeof MealOption>;
 
-/** The open round of a meal to be decided. The wheel comes with step 4c. */
+/** The open round of a meal to be decided. */
 export const MealVote = z.object({
   round: z.int().positive(),
   /** One can propose and vote: until the deadline is being applied, and never after the meal's day (§5.6). */
@@ -386,6 +389,34 @@ export const MealVote = z.object({
   options: z.array(MealOption),
 });
 export type MealVote = z.infer<typeof MealVote>;
+
+/** What the wheel turns on: the options tied for the most votes, or every one that can win (§6.1). */
+export const WHEEL_SCOPES = ["tied", "all"] as const;
+export const WheelScope = z.enum(WHEEL_SCOPES);
+export type WheelScope = z.infer<typeof WheelScope>;
+
+/**
+ * A spin of the wheel for a meal (§6.3): drawn once by the server and saved, so every page turns the
+ * same wheel to the same slice. The titles are the ones of that moment; never who proposed them.
+ */
+export const MealWheelDraw = z.object({
+  id: Id,
+  /** 1, 2… in the meal, whatever the round. */
+  seq: z.int().positive(),
+  round: z.int().positive(),
+  scope: WheelScope,
+  /** The slices, clockwise from the top. */
+  entries: z.array(z.object({ optionId: Id, kind: z.enum(["recipe", "free"]), title: z.string() })),
+  winnerIndex: z.int().nonnegative(),
+  /** Spun by the deadline, on a tie (§5.5). */
+  automatic: z.boolean(),
+  /** null in the personal calendar and when nobody did. */
+  drawnBy: MemberRef.nullable(),
+  /** Its decision was taken back: it only stays in the history. */
+  undone: z.boolean(),
+  createdAt: Timestamp,
+});
+export type MealWheelDraw = z.infer<typeof MealWheelDraw>;
 
 export const MealDecision = z.object({
   round: z.int().positive(),
@@ -462,6 +493,11 @@ export const Meal = z.object({
   decided: MealDecision.nullable(),
   /** «Opzioni scartate (3)»: read with GET /meals/:id/options/history. */
   discardedCount: z.int().nonnegative(),
+  /**
+   * How many times the wheel was spun for this meal, and the last one, undone or not: a page left
+   * open turns when it finds a new one (§6.3). null: never. Missing from an older server.
+   */
+  wheel: z.object({ draws: z.int().positive(), last: MealWheelDraw }).nullable().optional(),
   /** House meals shown in «Mie» are read-only there: they change in the house calendar (§3.1). */
   readOnly: z.boolean(),
   /** The house of a house meal, in its calendar and in «Mie»; null for a personal meal. */
@@ -521,7 +557,7 @@ export const MealSwapResult = z.object({ first: Meal, second: Meal });
 export type MealSwapResult = z.infer<typeof MealSwapResult>;
 
 // ---------------------------------------------------------------------------
-// Meals to be decided (docs/algoritmi/calendario-proposte.md, A.3, A.5; steps 4a and 4b)
+// Meals to be decided (docs/algoritmi/calendario-proposte.md, A.3, A.5; steps 4a, 4b and 4c)
 // ---------------------------------------------------------------------------
 
 /** POST /meals/:id/options (Idempotency-Key). */
@@ -543,6 +579,17 @@ export type OptionVotePut = z.infer<typeof OptionVotePut>;
 /** POST /meals/:id/decision: «Scegli questa», in the round the page showed. */
 export const DecisionCreate = z.object({ optionId: Id, expectedRound: z.int().positive() });
 export type DecisionCreate = z.infer<typeof DecisionCreate>;
+
+/**
+ * POST /meals/:id/wheel/draws (Idempotency-Key): «Gira la ruota». `expectedDraws`: how many spins the
+ * page knew of, so two people spinning together get one draw (§6.3).
+ */
+export const MealWheelDrawCreate = z.object({ expectedRound: z.int().positive(), expectedDraws: z.int().nonnegative(), scope: WheelScope });
+export type MealWheelDrawCreate = z.infer<typeof MealWheelDrawCreate>;
+
+/** The spin decides the meal: both come back together. Also in the details of the 409 of who came second. */
+export const MealWheelDrawResult = z.object({ draw: MealWheelDraw, meal: Meal });
+export type MealWheelDrawResult = z.infer<typeof MealWheelDrawResult>;
 
 /** DELETE /meals/:id/decision: which decision to take back. */
 export const DecisionUndoQuery = z.object({
@@ -572,10 +619,14 @@ export const OptionHistory = z.object({
       decidedBy: MemberRef.nullable(),
       chosenOptionId: Id.nullable(),
       options: z.array(HistoricalOption),
+      /** «I giri della ruota», the first first. Missing from an older server. */
+      draws: z.array(MealWheelDraw).optional(),
     }),
   ),
   /** Withdrawn in the round still open and kept because someone else had voted for them (§4.3). */
   currentWithdrawn: z.array(HistoricalOption),
+  /** The spins of the round still open, all undone. Missing from an older server. */
+  currentDraws: z.array(MealWheelDraw).optional(),
 });
 export type OptionHistory = z.infer<typeof OptionHistory>;
 
@@ -640,7 +691,7 @@ export type MealCommentsRead = z.infer<typeof MealCommentsRead>;
 const Place = z.object({ date: IsoDate, slot: MealSlot });
 
 const VoteRound = z.int().positive();
-/** Why the deadline decided nothing (§5.5). `tie`: until step 4c, when the wheel will break it. */
+/** Why the deadline decided nothing (§5.5). `tie`: before the wheel, or with its spins used up. */
 export const VoteUnresolvedReason = z.enum(["no_votes", "unavailable", "tie"]);
 export type VoteUnresolvedReason = z.infer<typeof VoteUnresolvedReason>;
 /**
@@ -660,6 +711,8 @@ export const MealVoteEvent = z.discriminatedUnion("kind", [
     /** null without votes: before step 4b. */
     votes: z.int().nonnegative().nullable(),
     tableMembers: z.int().nonnegative().nullable(),
+    /** Decided by the wheel: between how many options. */
+    slices: z.int().positive().nullable().optional(),
   }),
   z.object({ kind: z.literal("vote_unresolved"), round: VoteRound, reason: VoteUnresolvedReason }),
   z.object({ kind: z.literal("decision_undone"), round: VoteRound }),

@@ -2105,6 +2105,41 @@ export const mealOptionVotes = pgTable(
   (t) => [primaryKey({ columns: [t.optionId, t.houseMemberId] }), index("meal_option_votes_member_idx").on(t.houseMemberId)],
 );
 
+/**
+ * The spins of the wheel for a meal (calendario-proposte.md §6, A.1): drawn once by the server and
+ * kept with their slices, `[{ optionId, kind, title, recipeId }]` clockwise and without names. A spin
+ * decides the meal in its own transaction; taking that decision back leaves the row, `undone_at`.
+ */
+export const mealWheelDraws = pgTable(
+  "meal_wheel_draws",
+  {
+    id: id(),
+    mealId: uuid("meal_id")
+      .notNull()
+      .references(() => meals.id, { onDelete: "cascade" }),
+    round: smallint("round").notNull(),
+    /** 1, 2… in the meal: also how many spins there have been. */
+    seq: integer("seq").notNull(),
+    scope: text("scope").notNull(),
+    entries: jsonb("entries").notNull(),
+    winnerIndex: smallint("winner_index").notNull(),
+    /** Spun by the deadline. */
+    automatic: boolean("automatic").notNull().default(false),
+    /** null when automatic, or when the account is gone. */
+    drawnByPrincipalId: uuid("drawn_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    undoneAt: timestamp("undone_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("meal_wheel_draws_seq_uq").on(t.mealId, t.seq),
+    index("meal_wheel_draws_drawn_by_idx").on(t.drawnByPrincipalId),
+    check("meal_wheel_draws_scope", sql`${t.scope} in ('tied', 'all')`),
+    check("meal_wheel_draws_entries", sql`jsonb_typeof(${t.entries}) = 'array' and jsonb_array_length(${t.entries}) between 2 and 6`),
+    check("meal_wheel_draws_winner", sql`${t.winnerIndex} >= 0 and ${t.winnerIndex} < jsonb_array_length(${t.entries})`),
+    check("meal_wheel_draws_automatic", sql`not ${t.automatic} or ${t.drawnByPrincipalId} is null`),
+  ],
+);
+
 /** What a comment is (calendario.md A.1): written by someone, or a line of the system on a move, a new recipe or a vote. */
 export const mealCommentKind = pgEnum("meal_comment_kind", [
   "text",

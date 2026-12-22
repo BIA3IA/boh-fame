@@ -6,8 +6,10 @@ import type { JobHandler } from "../jobs/worker.ts";
 import { inTransaction } from "../transaction.ts";
 import { calendarVisible, recipeServings, type CalendarRow } from "./access.ts";
 import { noteVoteEvent } from "./comments.ts";
-import { currentRound, decide, holdOpenRecipes, openOptions, type MealRow } from "./options.ts";
+import { drawCount } from "./draws.ts";
+import { currentRound, decide, holdOpenRecipes, openOptions, type DecisionContext, type MealRow } from "./options.ts";
 import { mendedDeadline, queueClose, setDeadline, standings, VOTE_CLOSE_JOB } from "./votes.ts";
+import { spin } from "./wheel.ts";
 
 /**
  * The vote that closes by itself (docs/algoritmi/calendario-proposte.md §5.5, A.4): at its time a
@@ -17,9 +19,9 @@ import { mendedDeadline, queueClose, setDeadline, standings, VOTE_CLOSE_JOB } fr
  */
 
 /**
- * Closes the vote of a meal whose deadline is past: the one ahead wins; without one, nothing is
- * decided, the deadline becomes by hand and the comments say why. False when there is nothing to
- * close. The calendar is locked and the meal read under that lock.
+ * Closes the vote of a meal whose deadline is past: the one ahead wins, tied ones go to the wheel;
+ * otherwise nothing is decided, the deadline becomes by hand and the comments say why. False when
+ * there is nothing to close. The calendar is locked and the meal read under that lock.
  */
 export async function closeIfDue(tx: Tx, calendar: CalendarRow, meal: MealRow, now: Date): Promise<boolean> {
   const { houseId } = calendar;
@@ -34,11 +36,16 @@ export async function closeIfDue(tx: Tx, calendar: CalendarRow, meal: MealRow, n
   if (!round.closesAt || round.closesAt > now) return false;
   // A recipe deleted right now can't win: the next one does, as if it had gone a moment before.
   await holdOpenRecipes(tx, meal.id);
-  const { ranked } = await standings(tx, houseId, meal);
-  const outcome = closeOutcome(ranked);
+  const vote = await standings(tx, houseId, meal);
+  const draws = await drawCount(tx, meal.id);
+  const outcome = closeOutcome(vote.ranked, draws);
+  const nobody: DecisionContext = { mealId: meal.id, calendar, principalId: null, now, today: zonedDate(now) };
   if (outcome.kind === "winner") {
     const option = (await openOptions(tx, meal.id)).find((o) => o.id === outcome.id)!;
-    await decide(tx, { mealId: meal.id, calendar, principalId: null, now, today: zonedDate(now) }, meal, option, recipeServings);
+    await decide(tx, nobody, meal, option, recipeServings);
+  } else if (outcome.kind === "wheel") {
+    // On the vote read just above: read again, a recipe not shared any more could have undone the tie.
+    if (!(await spin(tx, nobody, meal, "tied", draws, vote))) throw new Error("A tie with nothing to spin on");
   } else {
     await setDeadline(tx, meal, { closeRule: "manual", closesAt: null });
     await noteVoteEvent(tx, houseId, meal.id, null, { kind: "vote_unresolved", round: meal.voteRound, reason: outcome.reason });

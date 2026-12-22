@@ -53,7 +53,7 @@ export function DaySection({
                 <MealPanel
                   {...panelProps(meal)}
                   inline
-                  photo={<MealImage meal={meal} />}
+                  photo={(shown) => <MealImage meal={shown} />}
                   headAction={
                     swapping ? (
                       <Button variant="secondary" disabled={meal.readOnly} onClick={(e) => onSwapTarget(meal, e.currentTarget)}>

@@ -201,9 +201,19 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0 var(--space-3);
+  gap: var(--space-2) var(--space-3);
   min-height: var(--tap);
+  padding: var(--space-2) 0;
   border-bottom: 1px solid var(--border-soft);
+  overflow-wrap: anywhere;
+}
+
+.historySpins {
+  padding-top: var(--space-2);
+}
+
+.historySpin {
+  padding: var(--space-1) 0;
   overflow-wrap: anywhere;
 }
 
@@ -221,6 +231,93 @@
   align-items: center;
   gap: var(--space-2);
   min-height: var(--tap);
+}
+
+/* The wheel of a meal (§12.6): in the panel, or in a sheet as tall as the phone. */
+.wheel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.wheelHeading {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+}
+
+.wheelHeading:focus:not(:focus-visible),
+.wheelTitle:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.wheelFoot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.wheelFoot p {
+  margin: 0;
+}
+
+/* Under the thumb, whatever the number of slices: the result appears there too, with the wheel still in sight. */
+.wheel[data-full] .wheelFoot {
+  position: sticky;
+  bottom: calc(-1 * (var(--space-5) + env(safe-area-inset-bottom)));
+  z-index: 1;
+  margin-inline: calc(-1 * var(--pad));
+  padding: var(--space-3) var(--pad) calc(var(--space-4) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border-soft);
+  background: var(--surface);
+}
+
+.wheelWinner {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border-radius: var(--radius-m);
+}
+
+.wheelKicker,
+.wheelBy {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+.wheelTitle {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: var(--weight-heavy);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.wheelBy {
+  overflow-wrap: anywhere;
+}
+
+/* «Annulla» and «Chiudi» fit side by side on any phone: stacked they would cover the wheel. */
+.wheelActions {
+  --side-by-side: 14rem;
+}
+
+/* There they take half the row each, with the edges of the result above; one alone fills it
+   (`fill-rows`). In a wide column, and in the drawer, they are as wide as their words. */
+@media (max-width: 1023.98px) {
+  :root .wheelActions > :not(:only-child) {
+    min-width: max(
+      var(--tap),
+      min(100%, calc((var(--side-by-side) - 100%) * 999)),
+      min(calc((100% - var(--space-2)) / 2), calc((28rem - 100%) * 999))
+    );
+  }
+}
+
+/* One per discarded option: smaller words, same height for the finger. */
+.repropose {
+  padding-inline: var(--space-3);
+  font-size: var(--text-s);
 }
 
 /* One line under «Da decidere» in the week, cut where the row ends. */

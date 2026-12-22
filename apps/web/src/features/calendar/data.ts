@@ -238,7 +238,7 @@ export function systemLine(c: MealComment): string {
     return `${subject}${c.author?.inHouse === null ? " hai" : " ha"} spostato il pasto da ${placeOf(from, to)} a ${placeOf(to, from)}.${tableReset ? " A tavola tornano tutti." : ""}`;
   }
   if (c.kind === "recipe_changed") return c.previousTitle ? `${subject}${c.author?.inHouse === null ? " hai" : " ha"} cambiato la ricetta: prima era ${c.previousTitle}.` : `${subject}${c.author?.inHouse === null ? " hai" : " ha"} cambiato la ricetta.`;
-  return (c.vote && voteLine(subject, c.vote)) ?? "Aggiornamento del pasto.";
+  return (c.vote && voteLine(subject, c.vote, c.author?.inHouse === null ? null : who)) ?? "Aggiornamento del pasto.";
 }
 
 /** «1 voto», «3 voti». */
@@ -246,8 +246,8 @@ export const votesLabel = (n: number) => (n === 1 ? "1 voto" : `${n} voti`);
 /** «3 voti su 3»: for the chosen option, of who was at the table. */
 export const votesOutOf = (votes: number, members: number) => `${votesLabel(votes)} su ${members}`;
 
-/** The lines of a meal to be decided (calendario-proposte.md §9.5). */
-function voteLine(subject: string, v: MealVoteEvent): string {
+/** The lines of a meal to be decided (calendario-proposte.md §9.5). `who`: null in one's own calendar, with nobody to name. */
+function voteLine(subject: string, v: MealVoteEvent, who: string | null): string {
   switch (v.kind) {
     case "vote_opened":
       return `${subject} ha proposto un'alternativa: ${v.title}.`;
@@ -256,9 +256,9 @@ function voteLine(subject: string, v: MealVoteEvent): string {
     case "option_added":
       return `${subject} ha proposto: ${v.title}.`;
     case "decided":
-      if (v.how === "wheel") return `Ha deciso la ruota: ${v.title}.`;
+      if (v.how === "wheel") return `Ha deciso la ruota${who ? ` (girata da ${who})` : ""}: ${v.title}.`;
       if (v.how === "deadline") return `Deciso alla scadenza: ${v.title}${v.votes !== null && v.tableMembers !== null ? `, ${votesOutOf(v.votes, v.tableMembers)}` : ""}.`;
-      if (v.how === "deadline_wheel") return `Pari alla scadenza, ha deciso la ruota: ${v.title}.`;
+      if (v.how === "deadline_wheel") return `Pari${v.slices ? ` tra ${v.slices} opzioni` : ""}: ha deciso la ruota alla scadenza: ${v.title}.`;
       return `${subject} ha scelto: ${v.title}.`;
     case "vote_unresolved":
       if (v.reason === "tie") return "Pari alla scadenza: decidete voi.";

@@ -276,6 +276,9 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   const data = days.data;
   const today = data?.today ?? todayInRome();
   const meals = data ? data.days.flatMap((d) => d.meals) : [];
+  // While the wheel of the open meal turns, its tile behind the panel says what the panel says.
+  const [held, setHeld] = useState<Meal | null>(null);
+  const shown = data && held ? { ...data, days: data.days.map((d) => ({ ...d, meals: d.meals.map((m) => (m.id === held.id ? held : m)) })) } : data;
   const selectedMeal = selection?.kind === "meal" ? (meals.find((m) => m.id === selection.id) ?? null) : null;
   const panelOpen = (!daily && selectedMeal !== null) || selection?.kind === "add";
   // For the answers that come late, to a panel closed or changed meanwhile.
@@ -606,7 +609,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                 ownInSlot: meal.readOnly && meals.some((m) => m.slot === meal.slot && !m.readOnly),
               })} /> : wide ? (
               <WeekGrid
-                data={data}
+                data={shown!}
                 slots={slots}
                 today={today}
                 selectedId={selectedMeal?.id ?? null}
@@ -617,7 +620,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
               />
             ) : (
               <WeekList
-                data={data}
+                data={shown!}
                 slots={slots}
                 today={today}
                 swapping={swapFrom !== null}
@@ -663,6 +666,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
               : undefined
           }
           showComments={selection.comments}
+          onHold={setHeld}
           onDeleted={onDeleted}
           onSwap={(meal) => {
             setSwapFrom(meal);

@@ -1,8 +1,8 @@
 import type { HouseSummary, Meal, MealSlot } from "@boh/contracts";
 import { CALENDAR_LIMITS } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Plus, Sparkles, X } from "lucide-react";
-import { type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { ChevronDown, Plus, Sparkles } from "lucide-react";
+import { type ChangeEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Stepper } from "../../components/ui/Controls.tsx";
@@ -23,75 +23,15 @@ import { MealChoice } from "./MealChoice.tsx";
 import { InLists } from "./ShoppingDialog.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { type RecipePick, useRecipeSearch } from "./recipe-search.ts";
+import { Panel } from "./Panel.tsx";
 import { SlotSuggestions } from "./SlotSuggestions.tsx";
 import { MealRow } from "./MealRow.tsx";
 import { TableSection, tableSummary, warningLines } from "./TableSection.tsx";
 import { MealComments } from "./MealComments.tsx";
+import { useWheelShow } from "./wheel-show.ts";
 import styles from "./calendar.module.css";
 
 export { noticeOf, type PanelNotice } from "./notice.ts";
-
-/**
- * The panel of a meal or of an empty place, over the page: a sheet from the bottom on phones, a
- * drawer on the right on desktop, where the week stays as it was behind it (§13.2, §13.3). Escape,
- * «Chiudi» and a press outside close it and give focus back to what opened it.
- */
-function Panel({ title, wide, onClose, children }: { title: string; wide: boolean; onClose: () => void; children: ReactNode }) {
-  const headingId = useId();
-  const ref = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // Escape taken by something open inside, a list or a menu, closes only that.
-      if (e.key === "Escape" && !e.defaultPrevented) onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  // The page behind stays still: a rule of ours in base.css, because the content security policy
-  // refuses the <style> React Aria's own lock adds on iOS.
-  useEffect(() => {
-    const page = document.documentElement;
-    // The room of the scrollbar stays only where there was one, or the page would shift.
-    page.dataset.scrollLock = window.innerWidth > page.clientWidth ? "gutter" : "";
-    return () => void delete page.dataset.scrollLock;
-  }, []);
-  // Modal: Tab cycles inside it instead of reaching the week behind.
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
-    if (e.key !== "Tab") return;
-    const focusable = [...e.currentTarget.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])")]
-      // Where Tab doesn't stop: the controls of closed rows, and React Aria's own hidden <select>.
-      .filter((el) => el.tabIndex >= 0 && !el.closest("[hidden]"));
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (!first || !last) return;
-    if (e.shiftKey && (document.activeElement === first || document.activeElement === ref.current)) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  };
-  return (
-    <>
-      <div className={styles.backdrop} data-light={wide || undefined} onClick={onClose} aria-hidden="true" />
-      <aside className={wide ? styles.drawer : styles.sheet} aria-labelledby={headingId} role="dialog" aria-modal onKeyDown={onKeyDown}>
-        <header className={styles.panelHeader}>
-          <h2 id={headingId} ref={ref} tabIndex={-1} className={styles.panelTitle}>
-            {title}
-          </h2>
-          <button type="button" className={styles.iconButton} onClick={onClose} aria-label="Chiudi">
-            <Icon as={X} size={20} />
-          </button>
-        </header>
-        <div className={styles.panelBody}>{children}</div>
-      </aside>
-    </>
-  );
-}
 
 /** The notice line, with its action when it has one; the panel's and the week's. */
 export function Notice({ notice }: { notice: PanelNotice | null }) {
@@ -124,7 +64,7 @@ type Row = "table" | "comments" | "edit";
  * itself closes (`useMealDrafts`).
  */
 export function MealPanel({
-  meal,
+  meal: current,
   slotSize,
   window,
   today,
@@ -141,6 +81,7 @@ export function MealPanel({
   photo,
   headAction,
   showComments,
+  onHold,
 }: {
   meal: Meal;
   /** How many meals share its place, for «Prima» and «Dopo». */
@@ -161,12 +102,27 @@ export function MealPanel({
   /** In «Mie», a house meal in a place where one has a meal of one's own too (§3.1). */
   ownInSlot?: boolean;
   inline?: boolean;
-  photo?: ReactNode;
+  /** Of the meal the panel shows, which is the one of before while its wheel turns. */
+  photo?: (meal: Meal) => ReactNode;
   /** While choosing what to swap with: the button that chooses this one. */
   headAction?: ReactNode;
   /** «Vedi» asked for the comments: a new number opens their row and goes there. */
   showComments?: number | undefined;
+  /** While its wheel turns, the meal as it still looks here, so the page behind doesn't tell first; then null. */
+  onHold?: (meal: Meal | null) => void;
 }) {
+  const wheel = useWheelShow(current);
+  // What is saved while the wheel turns is saved on the meal of now.
+  const meal = wheel.held ? { ...wheel.held, version: current.version } : wheel.meal;
+  const hold = useRef(onHold);
+  useLayoutEffect(() => {
+    hold.current = onHold;
+  });
+  useLayoutEffect(() => {
+    if (!wheel.held) return;
+    hold.current?.(wheel.held);
+    return () => hold.current?.(null);
+  }, [wheel.held]);
   const savedServings = meal.servings ?? 2;
   const [servings, setServings] = useState(savedServings);
   // Without a draft the fields are what the server says, and follow it.
@@ -338,7 +294,7 @@ export function MealPanel({
   const body = (
     <>
       <div className={styles.mealHead}>
-        {photo}
+        {photo?.(meal)}
         <div className={styles.mealHeadText}>
           <Title ref={title} tabIndex={-1} className={styles.mealName}>
             {meal.recipe?.available && meal.recipe.id ? <Link to={`/ricette/${meal.recipe.id}${meal.recipe.slug ? `/${meal.recipe.slug}` : ""}`}>{name}</Link> : name}
@@ -386,6 +342,8 @@ export function MealPanel({
         <Notice notice={notice} />
         <MealChoice
           meal={meal}
+          wheel={wheel}
+          wide={wide}
           writable={writable}
           today={today}
           inline={inline}

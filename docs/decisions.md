@@ -5014,7 +5014,7 @@ aperto, o il codice se ne scosta, è **deciso su delega della proprietaria, 22/1
   chi aveva proposto, e una scadenza che nessuno ha scelto non decide da sola; chiunque la può mettere.
 - **Pari alla scadenza, senza quello che c'era**: il pasto resta da decidere, «Decidiamo a mano», con la riga
   «Pari alla scadenza: decidete voi.». Finché non c'è la ruota, su una parità la pagina non propone nessun
-  pulsante pieno: ogni riga ha «Scegli questa».
+  pulsante pieno: ogni riga ha «Scegli questa». Cambiato dal passo 4c: decide la ruota.
 - **La chiusura pigra è una transazione sua**, prima della scrittura (§A.4 la voleva nella stessa). Chi vota
   un secondo dopo la scadenza riceve 409 `VOTE_CLOSED`, e un errore annulla la sua transazione: dentro ci
   sarebbe finita anche la chiusura. La fa solo chi può vedere il pasto; una lettura non chiude mai.
@@ -5065,6 +5065,68 @@ nessun 500, voti e regola restano. Quindi **nessuna release di compatibilità a 
 scheduler ricalcola la scadenza dei pasti che 4a ha spostato, e mette «Decidiamo a mano» su quelli annullati dopo
 l'ora. Un limite, accettato: un'opzione votata da altri e ritirata mentre gira 4a sparisce dopo 24 ore invece di
 restare tra le scartate, perché 4a non sa dei voti. Lo scenario non è nel repo: servono due copie del codice.
+
+## Calendario, passo 4c: la ruota del pasto (22/12/2026, issue #29)
+
+Attua il passo 4c di [`algoritmi/calendario-proposte.md`](algoritmi/calendario-proposte.md) (§14, con §5.5, §6,
+§7.1, §12.6 e l'appendice A per i giri). La richiesta della proprietaria: «la possibilità di creare una ruota per
+quel giorno per quel pasto». Il server estrae una volta sola, salva spicchi e vincitore e decide il pasto nella
+stessa transazione. Dove il progetto lascia aperto, o il codice se ne scosta, è **deciso su delega della
+proprietaria, 22/12/2026, si può cambiare**:
+
+- **I giri stanno sul pasto, non dentro il voto**: `Meal.wheel` (`draws`, `last`), invece di `MealVote.wheel`
+  (§A.5). Appena la ruota decide, il pasto non ha più un `vote`, e l'altro telefono non avrebbe saputo quale giro
+  mostrare. `tiedOptionIds` non c'è: le pari si leggono già da `standing`.
+- **La parità alla scadenza la scioglie la ruota**, e la riga «Pari alla scadenza: decidete voi.» del passo 4b resta
+  in un caso solo: i 20 giri del pasto sono finiti. Il limite conta anche i giri automatici, quindi lì decide una
+  persona. I pasti rimasti aperti su una parità prima di questo passo restano com'erano: nessuno li gira da solo.
+- **Gli spicchi si ricalcolano quando si gira**, sotto il lock, dalle opzioni e dai voti di quel momento: chi gira
+  manda solo «le pari» o «tutte». Se intanto non ce ne sono più due, o non ci sono più pari, risponde 409
+  `VERSION_CONFLICT` con il pasto di adesso, e la pagina lo mostra; non si gira su altro senza dirlo.
+- **Una ricetta che qualcuno sta eliminando non va sugli spicchi**, come se fosse sparita un attimo prima: i lock
+  sono quelli di «Scegli questa» (`holdRecipes`), nello stesso ordine.
+- **Cosa si può scegliere e il suo titolo si leggono con una query sola** (`standings`), e la scadenza gira sul voto che
+  ha appena letto. Condividere una ricetta con la casa, o smettere, non prende il lock del calendario: con due letture
+  una ricetta poteva mancare nella prima ed esserci nella seconda, e finire sulla ruota senza titolo. Gli spicchi si
+  controllano prima di salvarli, perché una riga illeggibile renderebbe illeggibile tutta la settimana.
+- **Chi gira per secondo riceve 409 con il giro del primo** (`details: { draw, meal }`): la sua ruota gira verso quel
+  risultato. Se il primo giro è già stato annullato, il messaggio lo dice e la ruota resta da girare.
+- **«Annullato» si deduce, non si legge solo da `undone_at`**: un giro vale se è l'ultimo di un giro di voto deciso
+  dalla ruota. Così resta vero anche se ad annullare è stata la versione di prima, che non conosce la tabella.
+- **La ruota gira sotto gli occhi solo a chi ha il pannello aperto**, una volta per giro. Chi apre dopo vede il pasto
+  deciso, fermo; rileggere la settimana ogni 15 secondi non la fa mai ripartire. Finché gira, titolo, foto e casella
+  della settimana restano quelli di prima: altrimenti direbbero il risultato in anticipo. Lo può ancora anticipare la
+  riga del sistema, per chi tiene aperti i «Commenti» di quel pasto: accettato.
+- **A chi non l'ha chiesta la pagina non si muove**: la ruota girata da un altro, o dalla scadenza, compare al posto
+  delle opzioni, senza foglio, senza scorrere e senza spostare il focus. Il foglio a tutta altezza è solo per chi
+  tocca «Gira la ruota» sul telefono.
+- **«Annulla» sulla pagina ce l'ha chi ha girato**, per 10 secondi da quando la ruota **si ferma** e non dalla
+  risposta: con l'animazione ne sarebbero rimasti pochi. Il server lo accetta da chiunque in casa per 10 minuti,
+  come per «Scegli questa». Chi chiude il foglio mentre gira legge subito il risultato, con lo stesso «Annulla».
+- **Se la risposta del giro si perde**, la pagina dice «Non salvato» solo finché non vede girare la ruota. Allora
+  rimanda la stessa richiesta con la stessa chiave, che non può girare di nuovo: se il giro era suo riceve il suo
+  «Annulla», se era di un altro il 409 di sempre. La stessa richiesta ripetuta risponde con lo stato di adesso, non con
+  quello di allora: se intanto qualcuno ha annullato, lo dice.
+- **Su una parità, o senza voti, il pulsante pieno è «Gira la ruota»**; se qualcuno è in testa resta «Scegli …», e la ruota è un
+  pulsante secondario. Con meno di due opzioni sceglibili il pulsante non c'è; dopo 20 giri al suo posto si
+  legge «Basta ruota per questo pasto: sceglietene una.».
+- **La tendina «Opzioni scartate» c'è anche con soli giri annullati**: i giri del voto ancora aperto (`currentDraws`)
+  si leggono subito, senza aspettare la decisione. Un risultato annullato di nascosto è proprio quello che il §6.4
+  vuole evitare.
+- **Sotto il risultato, più di due opzioni si contano** («Girata da Bruno, tra 6 opzioni.»): i nomi sono già nella
+  legenda, e su un telefono piccolo il riquadro copriva mezza ruota. Per intero restano in «I giri della ruota». Su
+  tutte le ruote, con 2, 3 o 4 spicchi un nome lungo va su due righe invece di fermarsi a 11 caratteri.
+- **La riga nei commenti salva su quanti spicchi si è girato** (`slices`): «Pari tra 2 opzioni» resta vero anche
+  quando le opzioni cambiano.
+
+**La compatibilità di ritorno** (§A.9) è stata provata con il codice vero di `main` prima di questo passo (4b, commit
+`1be0935`) sulla migrazione di questo: i suoi test di calendario, opzioni, voti, tavola, commenti, case, spesa,
+pulizia, sessione e cancellazione dell'account (422), e uno scenario con le due versioni sullo stesso database. 4b legge un
+pasto deciso dalla ruota (anche alla scadenza), lo annulla, ne sceglie un altro, lo sposta, scambia, copia, elimina,
+ripristina, esporta e cancella l'account di chi ha girato: nessun 500, i giri restano, e 4c non scambia mai per valido
+un giro che 4b ha annullato. Quindi **nessuna release di compatibilità a parte**. Mentre gira 4b una parità alla
+scadenza torna «decidete voi», e resta così anche al ritorno di 4c. Lo scenario non è nel repo: servono due copie del
+codice.
 
 ## Vista giornaliera e presenze (21/12/2026, issue #29)
 

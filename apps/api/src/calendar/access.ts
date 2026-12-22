@@ -1,4 +1,4 @@
-import { CALENDAR_LIMITS } from "@boh/contracts";
+import { CALENDAR_LIMITS, type MemberRef } from "@boh/contracts";
 import { recipeVisibleInHouse, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
 import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { activeHouseIds } from "../houses/access.ts";
@@ -12,6 +12,9 @@ import { notFound } from "../http/errors.ts";
 
 type Db = Database | Tx;
 export type CalendarRow = typeof s.calendars.$inferSelect;
+
+/** Someone by the name they use in the house: none once the account is gone; who left keeps theirs, marked. */
+export const memberRef = (principalId: string | null, name: string | null, state: string | null): MemberRef => ({ name: principalId ? name : null, inHouse: principalId !== null && state === "active" });
 
 /** «Posso vedere questo calendario» (A.2, condivisione.md A.1): mine, or of a house I am an active member of. */
 export const calendarVisible = (principalId: string): SQL =>
