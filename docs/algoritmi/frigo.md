@@ -510,7 +510,8 @@ fatte solo di fatti (§10, passi 1–4) funzionano lo stesso, e il documento tor
 ### 9.3 Una prova preliminare
 
 *La simulazione vera è del 22/12/2026: i suoi numeri sono in `docs/decisions.md`, «Frigo, passo 5:
-il ritmo e la simulazione». Nemmeno lei arriva agli obiettivi del §9.2.*
+il ritmo e la simulazione». Nemmeno lei arriva agli obiettivi del §9.2.
+La riga «Intervalli tra acquisti» qui sotto ha un errore di formula, spiegato lì.*
 
 Per scegliere il metodo è stata fatta una prova veloce: una casa con 8 cose da tenere sempre, un
 anno, ripetuto 200 volte, una persona finta come nel §9.1, ma con la spesa sempre ogni 7 giorni,
@@ -567,16 +568,17 @@ Cosa ci dice:
    avevi?» arrivano con i passi 3 e 4.*
 3. **Da tenere sempre e «Da ricomprare» dai fatti**: finito, buttato, sotto soglia. La lista
    successiva li propone (#30).
-   *Fatto il 20/12/2026: `docs/decisions.md`, «Frigo, passo 3». «Prima ne avevi?» arriva con il
-   passo 5, «Ce l'ho ancora» con il 6.*
+   *Fatto il 20/12/2026: `docs/decisions.md`, «Frigo, passo 3». «Prima ne avevi?» arriva con
+   le stime (passo 5), «Ce l'ho ancora» con il 6.*
 4. **Luogo, «aperto il», date proposte**: servono le durate del catalogo (`alimenti.md`, #38).
    *Fatto il 21/12/2026: `docs/decisions.md`, «Frigo, passo 4: luogo, «aperto il» e date
    proposte».*
 5. **Il ritmo e la simulazione**, insieme. «Sta finendo» per stima e le domande «in bilico»
    (§7.2, il primo caso) si accendono solo quando la simulazione raggiunge gli obiettivi del §9.2.
    *Fatto il 22/12/2026: `docs/decisions.md`, «Frigo, passo 5: il ritmo e la simulazione». La
-   simulazione **non** raggiunge gli obiettivi: le stime restano spente. In uso c'è solo «Prima ne
-   avevi?», che è un fatto.*
+   simulazione **non** raggiunge gli obiettivi: le stime restano spente e nell'app non cambia
+   niente. Anche «Prima ne avevi?» (§4.1) aspetta: torna insieme alle stime, chiesta una volta per
+   alimento.*
 6. **Le domande.** Quelle sulle cose senza ritmo o con quantità sconosciuta non dipendono dalla
    stima e possono arrivare prima.
 7. **I collegamenti**: il segnale «da usare presto» nei consigli (#39), la riga «da controllare»

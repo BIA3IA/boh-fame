@@ -106,6 +106,14 @@ describe("estimateStaple (frigo.md §5, §7.1, A.4)", () => {
     expect(Number(some.estimate!.value)).toBeCloseTo(1350, 6);
   });
 
+  it("two rows of one purchase, both with the answer: the cycle closes once and no package is lost", () => {
+    const level = (rows: StapleEvent[]) => Number(estimate([bought(1), ...rows], 13, known(3000)).estimate!.value);
+    // 1000 g in ten days, then two packages and two days.
+    expect(level([bought(11, { before: "finished" }), bought(11, { before: "finished" })])).toBeCloseTo(1800, 6);
+    expect(level([bought(11), bought(11, { before: "finished" })])).toBeCloseTo(1800, 6);
+    expect(level([bought(11, { before: "finished" }), bought(11)])).toBeCloseTo(1800, 6);
+  });
+
   it("thrown away does not count as used", () => {
     const half = (day: number): StapleEvent => ({ at: at(day), type: "discarded", quantity: g(500), allAbsent: false });
     // 500 g used in ten days and 500 thrown away: 50 g a day.

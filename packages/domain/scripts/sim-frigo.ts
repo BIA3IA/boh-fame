@@ -21,6 +21,7 @@ for (const scenario of scenarios) {
   const r = simulateScenario(scenario);
   for (const s of ["finishedOnly", "intervals", "ours", "oursNoQuestions"] as const) console.log(row(`${SCENARIOS[scenario]}: ${STRATEGIES[s]}`, r[s], r.finishedOnly.unwarned));
   if (r.withoutUseSoon) console.log(row(`${SCENARIOS[scenario]}: Il nostro, senza «da usare presto»`, r.withoutUseSoon, r.finishedOnly.unwarned));
+  if (r.useSoonGain) console.log(`  «da usare presto»: ${n(r.useSoonGain.mean * 100, 2)} punti in più, errore standard ${n(r.useSoonGain.error * 100, 2)}`);
   console.log(`  mancati: ${missedTargets(r).join(", ") || "nessuno"}`);
 }
 console.log(`${CHECK_SEEDS.length} semi per scenario, ${((performance.now() - started) / 1000).toFixed(1)} s`);

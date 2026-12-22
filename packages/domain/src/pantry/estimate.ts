@@ -205,7 +205,10 @@ function someLeft(s: RhythmState, day: number): RhythmState {
   return { ...slower, anchor: { day, level: s.pack!.times(SOME_LEFT + 0.1), exact: false }, bought: ZERO, cooked: ZERO, discarded: ZERO, closed: { ...slower, closed: null } };
 }
 
-/** An event in the base unit of the ingredient; `null` amounts are unknown or do not convert. */
+/**
+ * An event in the base unit of the ingredient; `null` amounts are unknown or do not convert.
+ * `before` only on the first purchase of a day: on another it would close the cycle again.
+ */
 export type RhythmEvent =
   | { type: "purchase"; quantity: D | null; pack: D | null; before: "finished" | "some" | null; fromRestock: "fact" | "estimate" | null }
   | { type: "consumption"; quantity: D | null; finishes: boolean }
@@ -388,13 +391,23 @@ export function estimateStaple(input: EstimateInput, p: RhythmParameters = RHYTH
     return b.dimension === dimension ? b.value : null;
   };
 
+  // «Prima ne avevi?» is about what was there before the shopping. Two rows of one purchase may both
+  // carry it: it counts once a day, before the first of them is added up.
+  const beforeOf = new Map<number, "finished" | "some">();
+  for (const e of input.events) {
+    if (e.type !== "purchase" || !e.before) continue;
+    const day = dayNumber(zonedDate(new Date(e.at), timeZone));
+    if (!beforeOf.has(day)) beforeOf.set(day, e.before);
+  }
+
   let state = emptyRhythm();
   let lastPack: Quantity | null = null;
   for (const e of input.events) {
     const day = dayNumber(zonedDate(new Date(e.at), timeZone));
     let event: RhythmEvent;
     if (e.type === "purchase") {
-      event = { type: "purchase", quantity: amount(e.quantity), pack: amount(e.packageQuantity), before: e.before ?? null, fromRestock: e.fromRestock ?? null };
+      event = { type: "purchase", quantity: amount(e.quantity), pack: amount(e.packageQuantity), before: beforeOf.get(day) ?? null, fromRestock: e.fromRestock ?? null };
+      beforeOf.delete(day);
       lastPack = event.pack ? e.packageQuantity! : event.quantity ? e.quantity : lastPack;
     } else if (e.type === "consumption") event = { type: "consumption", quantity: amount(e.quantity), finishes: e.finishesStaple ?? false };
     else if (e.type === "discarded") event = { type: "discarded", quantity: amount(e.quantity), allAbsent: e.allAbsent };
