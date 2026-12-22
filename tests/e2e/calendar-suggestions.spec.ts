@@ -28,6 +28,12 @@ test("metti in calendario dalla pagina ricetta, poi proposte per questo posto e 
   await page.getByRole("button", { name: "In calendario" }).click();
   const putPanel = page.getByRole("region", { name: "Metti in calendario" });
   await expect(putPanel).toBeVisible();
+  // On a phone every question is as wide as the button that ends them.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const width = async (name: RegExp) => Math.round((await putPanel.getByRole("button", { name }).boundingBox())!.width);
+  const day = (await putPanel.getByRole("group", { name: "Giorno" }).boundingBox())!.width;
+  expect([Math.round(day), await width(/Pasto/)]).toEqual([await width(/^Metti in calendario$/), await width(/^Metti in calendario$/)]);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await putPanel.getByRole("button", { name: /Pasto/ }).click();
   await page.getByRole("option", { name: "Cena" }).click();
   await putPanel.getByRole("button", { name: "Metti in calendario" }).click();

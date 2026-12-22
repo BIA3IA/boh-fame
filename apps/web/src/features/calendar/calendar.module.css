@@ -987,3 +987,17 @@ img.dayImage {
   width: 100%;
   max-width: 14rem;
 }
+
+/* On a phone the questions and the buttons all end where the panel does, as in «In lista». */
+@media (max-width: 640px) {
+  .putFields > *,
+  .putForm > .formActions,
+  .putForm > .formActions > * {
+    width: 100%;
+    max-width: none;
+  }
+
+  .putForm > .formActions {
+    flex-direction: column;
+  }
+}
