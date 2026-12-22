@@ -238,6 +238,8 @@ describe("a house without a pantry", { timeout: 20_000 }, () => {
 
     await user.click(screen.getByRole("button", { name: "Crea la dispensa" }));
     await opened({ name: "Dispensa" });
+    // The form is gone: the focus lands on the title of what it made.
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Boh, dispensa: Dispensa" })).toHaveFocus());
     expect(fetchMock.mock.calls.some(([url, init]) => init?.method === "POST" && url.endsWith(`/houses/${MARE.id}/pantries`))).toBe(true);
     expect(words()).toEqual(["La mia", "Casa al mare"]);
     // The one in use for the shopping stays.
@@ -294,6 +296,8 @@ describe("making and deleting", { timeout: 20_000 }, () => {
     expect(screen.queryByRole("button", { name: "Nuova dispensa" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Crea la dispensa" }));
     await opened({ name: "Dispensa" });
+    // The form is gone: the focus lands on the title of what it made.
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Boh, dispensa: Dispensa" })).toHaveFocus());
     expect(readPreference("pantryId")).toBe(id(7));
     expect(screen.getByText("In uso per la spesa")).toBeInTheDocument();
   });

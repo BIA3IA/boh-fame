@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Navigate, useSearchParams } from "react-router";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
@@ -6,7 +7,7 @@ import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { houseLabel, useAllPantries } from "../houses/data.ts";
 import { NewPantryForm } from "./NewPantryForm.tsx";
 import { pantryToOpen } from "./open.ts";
-import { DeletedNotice, pantryPlaces, PantrySwitcher, useArrival } from "./PantryTop.tsx";
+import { type Arrival, DeletedNotice, pantryPlaces, PantrySwitcher, useArrival } from "./PantryTop.tsx";
 
 export const GUEST_NOTICE =
   "Sei ospite: cerchi ricette, vedi i costi nei negozi pubblici e giochi nei gruppi da questo browser. Dispense, liste, preferiti e ricette tue servono un account.";
@@ -24,6 +25,7 @@ function PantriesPageContent() {
   const [last] = usePreference("lastPantryId");
   const [inUse] = usePreference("pantryId");
   const arrival = useArrival();
+  const [stayed, setStayed] = useState(false);
 
   if (!all.ready) return <Loading />;
   // A house one is not in counts for nothing: any pantry will do.
@@ -34,7 +36,11 @@ function PantriesPageContent() {
   const open = pantryToOpen(asked, { last, inUse });
   // It may be one of the houses that could not be read: not somebody else's pantry in its place.
   const unsure = casa !== null && !house && all.error !== null;
-  if (open && !unsure) return <Navigate to={`/dispense/${open.id}`} replace state={arrival} />;
+  // The form was on screen and its pantry is now in the list (or another member made it): what had
+  // the focus is gone, and this may leave before the form's own way there does.
+  const state: Arrival | null = arrival ?? (stayed ? { arrived: true } : null);
+  if (open && !unsure) return <Navigate to={`/dispense/${open.id}`} replace state={state} />;
+  if (!stayed) setStayed(true);
 
   const header = <PageHeader title="Boh, dispensa" arrived={arrival !== null} />;
   // «You have none» only when that is what the server said.

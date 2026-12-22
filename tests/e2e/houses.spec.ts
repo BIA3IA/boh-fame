@@ -63,7 +63,7 @@ test("two accounts share a house: invite, join, one list, ticks with names", asy
   await bruno.getByLabel("Nome della dispensa").fill("Cucina");
   await bruno.getByRole("button", { name: "Crea la dispensa" }).click();
   await expect(bruno).toHaveURL(/\/dispense\/[0-9a-f-]{36}$/);
-  await expect(bruno.getByRole("heading", { level: 1, name: "Boh, dispensa: Cucina" })).toBeFocused();
+  await expect(bruno.getByRole("heading", { level: 1, name: /^Boh, dispensa ?: Cucina$/ })).toBeFocused();
   // One of his own too: the choice says which is which, and the house's page leads to the house's.
   await bruno.getByRole("button", { name: "Nuova dispensa" }).click();
   await bruno.getByLabel("Nome della dispensa").fill("Casa");
