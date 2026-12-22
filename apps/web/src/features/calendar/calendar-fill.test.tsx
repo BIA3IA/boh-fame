@@ -238,7 +238,7 @@ describe("«Riempi i giorni vuoti»", { timeout: 20_000 }, () => {
     });
     const dialog = await openDialog(user);
     await user.click(within(dialog).getByRole("button", { name: "Proponi" }));
-    expect(await within(dialog).findByText("Nessuna ricetta per lunedì cena con queste regole.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("Nessuna ricetta per lunedì cena.")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Metti nel calendario" })).toHaveAttribute("aria-disabled", "true");
     await user.click(within(dialog).getByRole("button", { name: "Cerca anche tra quelle più lunghe per lunedì cena" }));
     expect(await within(dialog).findByText("Zuppa di farro")).toBeInTheDocument();

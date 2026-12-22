@@ -11,6 +11,8 @@ export interface FillRow {
   slot: MealSlot;
   suggestion: CalendarSuggestion | null;
   longerExist: boolean;
+  /** Empty because of the rule of the place («Regole dei pasti»). */
+  ruleExcludes: boolean;
   /** How many times it was asked again: the next one is another draw. */
   step: number;
   /** The recipes this place already showed, oldest first. */
@@ -25,7 +27,7 @@ export interface FillRow {
   note: string | null;
 }
 
-export const fillRow = (p: CalendarFillPlace): FillRow => ({ ...p, step: 0, seen: p.suggestion ? [p.suggestion.recipe.id] : [], off: false, anyTime: false, taken: false, note: null });
+export const fillRow = (p: CalendarFillPlace): FillRow => ({ ...p, ruleExcludes: p.ruleExcludes ?? false, step: 0, seen: p.suggestion ? [p.suggestion.recipe.id] : [], off: false, anyTime: false, taken: false, note: null });
 
 /** «Rigenera» can be asked 500 times for a place; past that the oldest ones seen are forgotten. */
 const SEEN_MAX = 500;
@@ -37,10 +39,11 @@ export function regenerated(row: FillRow, answer: CalendarFillPlace | undefined,
   if (!answer.suggestion) {
     // With a proposal on screen, the next «Rigenera» looks among the longer ones: the note says so.
     const nothingElse = answer.longerExist ? "Di veloce non c'è altro. «Rigenera» ora cerca anche tra quelle più lunghe." : "Non c'è altro da proporre qui.";
-    return { ...row, step, longerExist: answer.longerExist, note: row.suggestion ? nothingElse : "Niente nemmeno tra quelle più lunghe." };
+    const stillNothing = anyTime ? "Niente nemmeno tra quelle più lunghe." : "Ancora niente, anche con la regola nuova.";
+    return { ...row, step, longerExist: answer.longerExist, ruleExcludes: answer.ruleExcludes ?? false, note: row.suggestion ? nothingElse : stillNothing };
   }
   const id = answer.suggestion.recipe.id;
-  return { ...row, step, anyTime, suggestion: answer.suggestion, longerExist: false, seen: [...row.seen.filter((x) => x !== id), id].slice(-SEEN_MAX), note: null };
+  return { ...row, step, anyTime, suggestion: answer.suggestion, longerExist: false, ruleExcludes: false, seen: [...row.seen.filter((x) => x !== id), id].slice(-SEEN_MAX), note: null };
 }
 
 /** The proposals that go in the calendar as things are now. */

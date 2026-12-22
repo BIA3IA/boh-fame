@@ -13,6 +13,7 @@ import { api, newIdempotencyKey } from "../../lib/api.ts";
 import f from "../forms.module.css";
 import { houseLabel } from "../houses/data.ts";
 import { formatMinutes } from "../recipes/format.ts";
+import { ChangeRule } from "./CalendarRules.tsx";
 import { dayTitle, SLOT_LABEL } from "./data.ts";
 import { chosenRows, fillDone, type FillRow, fillRow, mealsCount, regenerated } from "./fill.ts";
 import own from "./fill.module.css";
@@ -107,20 +108,21 @@ function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, 
 
   const patch = (key: string, next: (row: FillRow) => FillRow) => setRows((all) => all && all.map((r) => (placeKey(r) === key ? next(r) : r)));
 
+  const askAgain = (row: FillRow, anyTime: boolean, all: readonly FillRow[]) =>
+    ask({
+      ...asked,
+      regenerate: {
+        date: row.date,
+        slot: row.slot,
+        step: Math.min(row.step + 1, 500),
+        seen: row.seen,
+        // Those taken out too: they can come back, and the week must still not repeat itself.
+        kept: all.flatMap((r) => (placeKey(r) !== placeKey(row) && r.suggestion && !r.taken ? [{ date: r.date, slot: r.slot, recipeId: r.suggestion.recipe.id }] : [])),
+        anyTime,
+      },
+    });
   const again = useMutation({
-    mutationFn: ({ row, anyTime }: { row: FillRow; anyTime: boolean }) =>
-      ask({
-        ...asked,
-        regenerate: {
-          date: row.date,
-          slot: row.slot,
-          step: Math.min(row.step + 1, 500),
-          seen: row.seen,
-          // Those taken out too: they can come back, and the week must still not repeat itself.
-          kept: rows!.flatMap((r) => (r !== row && r.suggestion && !r.taken ? [{ date: r.date, slot: r.slot, recipeId: r.suggestion.recipe.id }] : [])),
-          anyTime,
-        },
-      }),
+    mutationFn: ({ row, anyTime }: { row: FillRow; anyTime: boolean }) => askAgain(row, anyTime, rows!),
     onSuccess: ({ places }, { row, anyTime }) => {
       patch(placeKey(row), (r) => regenerated(r, places[0], anyTime));
       if (places.length === 0) onChanged();
@@ -129,8 +131,24 @@ function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, 
   });
   const searching = again.isPending ? placeKey(again.variables.row) : null;
   const regenerate = (row: FillRow, anyTime: boolean) => {
-    if (!again.isPending && !save.isPending) again.mutate({ row, anyTime });
+    if (!busy) again.mutate({ row, anyTime });
   };
+  // A rule changed from an empty place may fill the others it had emptied too: asked one at a time,
+  // because each has to know what the ones before got.
+  const refill = useMutation({
+    mutationFn: async (slot: MealSlot) => {
+      let all = rows!;
+      for (const row of all.filter((r) => r.slot === slot && r.ruleExcludes && !r.suggestion && !r.taken)) {
+        const next = await askAgain(row, row.anyTime, all).then(
+          ({ places }) => regenerated(row, places[0], row.anyTime),
+          (err: Error) => ({ ...row, note: err.message }),
+        );
+        all = all.map((r) => (r === row ? next : r));
+        patch(placeKey(row), () => next);
+        if (next.taken) onChanged();
+      }
+    },
+  });
 
   const items = chosenRows(rows ?? []);
   const numbered = valid && needsNumbers(daysFrom(from, to));
@@ -158,7 +176,7 @@ function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, 
     propose.reset();
     set(v);
   };
-  const busy = again.isPending || save.isPending;
+  const busy = again.isPending || refill.isPending || save.isPending;
 
   const head = (
     <div className={styles.head}>
@@ -245,7 +263,7 @@ function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, 
     <div className={styles.form}>
       {head}
       <p ref={count} tabIndex={-1} className={own.count}>
-        {found === 0 ? "Nessuna proposta con queste regole." : `${found === 1 ? "1 proposta" : `${found} proposte`}. Niente è ancora nel calendario.`}
+        {found === 0 ? "Nessuna proposta per questi posti." : `${found === 1 ? "1 proposta" : `${found} proposte`}. Niente è ancora nel calendario.`}
       </p>
       {days.map((day) => (
         <section key={day} className={own.day} aria-label={dayTitle(day)}>
@@ -256,11 +274,13 @@ function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, 
               .map((row) => (
                 <Place
                   key={row.slot}
+                  calendarId={calendar.id}
                   row={row}
                   numbered={numbered}
                   busy={busy}
                   searching={searching === placeKey(row)}
                   onAgain={(anyTime) => regenerate(row, anyTime)}
+                  onRule={() => refill.mutate(row.slot)}
                   onToggle={() => {
                     if (!save.isPending) patch(placeKey(row), (r) => ({ ...r, off: !r.off, note: null }));
                   }}
@@ -302,16 +322,17 @@ function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, 
   );
 }
 
-function Place({ row, numbered, busy, searching, onAgain, onToggle }: { row: FillRow; numbered: boolean; busy: boolean; searching: boolean; onAgain: (anyTime: boolean) => void; onToggle: () => void }) {
+function Place({ calendarId, row, numbered, busy, searching, onAgain, onRule, onToggle }: { calendarId: string; row: FillRow; numbered: boolean; busy: boolean; searching: boolean; onAgain: (anyTime: boolean) => void; onRule: () => void; onToggle: () => void }) {
   const when = mealWhen(row, numbered);
   const recipe = row.suggestion?.recipe;
   const minutes = recipe?.times.totalMinutes ?? null;
   const muted = row.off || row.taken;
+  const item = useRef<HTMLLIElement>(null);
   return (
-    <li className={muted ? `${own.place} ${own.off}` : own.place}>
+    <li ref={item} tabIndex={-1} className={muted ? `${own.place} ${own.off}` : own.place}>
       <div className={own.what}>
         <span className={own.slot}>{SLOT_LABEL[row.slot]}</span>
-        {recipe ? <span className={own.recipe}>{recipe.title}</span> : <span>Nessuna ricetta per {when} con queste regole.</span>}
+        {recipe ? <span className={own.recipe}>{recipe.title}</span> : <span>Nessuna ricetta per {when}{row.ruleExcludes ? " con queste regole" : ""}.</span>}
         {recipe && !muted && (minutes !== null || row.suggestion?.reason) ? (
           <span className={own.meta}>
             {minutes !== null ? <span className="num">{formatMinutes(minutes)}</span> : null}
@@ -334,11 +355,26 @@ function Place({ row, numbered, busy, searching, onAgain, onToggle }: { row: Fil
             {row.off ? "Rimetti" : "Togli"}
           </Button>
         </div>
-      ) : row.longerExist ? (
-        <div className={own.buttons}>
-          <Button variant="secondary" aria-label={`Cerca anche tra quelle più lunghe per ${when}`} aria-disabled={busy || undefined} onClick={() => onAgain(true)}>
-            {searching ? "Cerco…" : "Cerca anche tra quelle più lunghe"}
-          </Button>
+      ) : row.longerExist || row.ruleExcludes ? (
+        <div className={own.empty}>
+          {row.longerExist ? (
+            <Button variant="secondary" className="fill-narrow" aria-label={`Cerca anche tra quelle più lunghe per ${when}`} aria-disabled={busy || undefined} onClick={() => onAgain(true)}>
+              {searching ? "Cerco…" : "Cerca anche tra quelle più lunghe"}
+            </Button>
+          ) : null}
+          {row.ruleExcludes ? (
+            <ChangeRule
+              calendarId={calendarId}
+              date={row.date}
+              slot={row.slot}
+              when={when}
+              busy={busy}
+              onSaved={() => {
+                item.current?.focus();
+                onRule();
+              }}
+            />
+          ) : null}
         </div>
       ) : null}
     </li>

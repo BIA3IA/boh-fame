@@ -1,12 +1,14 @@
 import type { CalendarSuggestionsResponse, MealSlot, RecipeSummary } from "@boh/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { formatMinutes } from "../recipes/format.ts";
 import f from "../forms.module.css";
+import { ChangeRule } from "./CalendarRules.tsx";
 import { suggestionsQuery } from "./data.ts";
+import { mealWhen } from "./shopping.ts";
 import styles from "./calendar.module.css";
 
 /**
@@ -50,10 +52,19 @@ export function SlotSuggestions({
   const query = useQuery(suggestionsQuery(calendarId, date, slot, draw, mealId, seen));
   const [kept, setKept] = useState<{ key: string; data: CalendarSuggestionsResponse } | null>(null);
   const page = `${contextKey}:${draw}`;
-  if (action && query.data && !query.isPlaceholderData && !query.isFetching && kept?.key !== page) setKept({ key: page, data: query.data });
+  if (action && query.data?.items.length && !query.isPlaceholderData && !query.isFetching && kept?.key !== page) setKept({ key: page, data: query.data });
   const pinned = action && kept?.key === page ? kept.data : null;
   const data = pinned ?? query.data;
   const switching = query.isPlaceholderData && !pinned;
+  // The rule was changed from here: its button is gone, the focus goes to the proposals that came.
+  const list = useRef<HTMLUListElement>(null);
+  const ruled = useRef(false);
+  const found = (data?.items.length ?? 0) > 0;
+  useEffect(() => {
+    if (!found || !ruled.current) return;
+    ruled.current = false;
+    list.current?.focus();
+  }, [found]);
 
   if (query.isPending && !data) {
     return (
@@ -71,6 +82,14 @@ export function SlotSuggestions({
         <Button variant="secondary" onClick={() => void query.refetch()}>
           Riprova
         </Button>
+      </div>
+    );
+  }
+  if (data?.items.length === 0 && data.ruleExcludes) {
+    return (
+      <div className={styles.suggestionsEmpty}>
+        <p className={f.hint}>Nessuna ricetta per {mealWhen({ date, slot })} con queste regole.</p>
+        <ChangeRule calendarId={calendarId} date={date} slot={slot} onSaved={() => (ruled.current = true)} />
       </div>
     );
   }
@@ -94,7 +113,7 @@ export function SlotSuggestions({
 
   return (
     <div className={styles.suggestions} aria-busy={switching || undefined}>
-      <ul className={styles.suggestionList} aria-label="Proposte per questo posto">
+      <ul ref={list} tabIndex={-1} className={styles.suggestionList} aria-label="Proposte per questo posto">
         {data.items.map((item) => (
           <li key={item.recipe.id} className={styles.suggestionItem}>
             <div className={styles.suggestionInfo}>
