@@ -466,6 +466,8 @@ export interface RecipeFormProps {
   onSave: (input: RecipeInput) => Promise<{ id: string; slug: string }>;
   /** Optional second action that keeps the user on the page (e.g. "save draft"). */
   secondary?: { label: string; pendingLabel: string; doneLabel: string; onSave: (input: RecipeInput) => Promise<void> };
+  /** Optional third action, after the second; it leaves the page by itself (import review: «Non la voglio»). */
+  tertiary?: { label: string; pendingLabel: string; onRun: (input: RecipeInput) => Promise<void> };
   notice?: ReactNode;
   /** Shown above the title (e.g. «Dal segnalibro: …»): what the form starts from. */
   lead?: ReactNode;
@@ -493,6 +495,7 @@ export function RecipeForm({
   pendingLabel = "Salvo…",
   onSave,
   secondary,
+  tertiary,
   notice,
   lead,
   conflictMessage,
@@ -551,6 +554,7 @@ export function RecipeForm({
     },
   });
   const saveSecondary = useMutation({ mutationFn: () => secondary!.onSave(send()) });
+  const runTertiary = useMutation({ mutationFn: () => tertiary!.onRun(send()) });
 
   // Saving without a required category: say it next to «Categoria», open it and go there.
   const [askedCategory, setAskedCategory] = useState(0);
@@ -570,9 +574,10 @@ export function RecipeForm({
       });
       return;
     }
+    runTertiary.reset();
     save.mutate();
   };
-  const lastError = save.error ?? saveSecondary.error;
+  const lastError = save.error ?? saveSecondary.error ?? runTertiary.error;
   const err = lastError instanceof ApiError ? lastError : null;
   const fieldErrors = err?.fieldErrors ?? {};
   // Draft endpoints nest the recipe under "recipe.": the form shows the same fields.
@@ -595,7 +600,7 @@ export function RecipeForm({
     }
     return { rowErrors: rows, error: group };
   };
-  const busy = save.isPending || saveSecondary.isPending;
+  const busy = save.isPending || saveSecondary.isPending || runTertiary.isPending;
   const categoryError = missingCategory && (askedCategory > 0 || fieldError("categories")) ? (fieldError("categories") ?? CATEGORY_REQUIRED_MESSAGE) : null;
   const duplicate = duplicateOf(lastError);
 
@@ -677,7 +682,7 @@ export function RecipeForm({
           {save.isPending ? pendingLabel : submitLabel}
         </Button>
         {secondary ? (
-          <Button variant="secondary" disabled={busy} onClick={() => saveSecondary.mutate()}>
+          <Button variant="secondary" disabled={busy} onClick={() => { runTertiary.reset(); saveSecondary.mutate(); }}>
             {saveSecondary.isPending ? secondary.pendingLabel : secondary.label}
           </Button>
         ) : null}
@@ -685,6 +690,13 @@ export function RecipeForm({
           <p className={f.hint} role="status">
             {secondary.doneLabel}
           </p>
+        ) : null}
+        {tertiary ? (
+          <div className={styles.apart}>
+            <Button variant="quiet" disabled={busy} onClick={() => { save.reset(); saveSecondary.reset(); runTertiary.mutate(); }}>
+              {runTertiary.isPending ? tertiary.pendingLabel : tertiary.label}
+            </Button>
+          </div>
         ) : null}
       </div>
       {notice ? <p className={f.notice}>{notice}</p> : null}

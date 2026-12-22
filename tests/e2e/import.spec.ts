@@ -189,3 +189,70 @@ test("a site we do not read: bookmarked with a title written by hand, never open
   await page.goto("/ricette?mie=1");
   await expect(page.getByRole("region", { name: "Da completare" }).getByText("Torta della vicina E2E")).toBeVisible();
 });
+
+test("«Non la voglio»: from the review to the next one, from the list, all together, and always back", async ({ page }) => {
+  const links = ["a", "b", "c"].map((x) => `https://ricette.giallozafferano.it/E2E-Pasta-al-pomodoro-scarto-${x}-${Date.now()}.html`);
+  await signIn(page, "/importa");
+  await page.getByRole("button", { name: "Hai tanti link?" }).click();
+  await page.getByLabel("Incolla i link, uno per riga").fill(links.join("\n"));
+  await page.getByRole("button", { name: "Importa tutti (3)" }).click();
+  const report = page.getByRole("region", { name: "La tua importazione" });
+  await expect(report).toContainText("3 link: 3 pronte", { timeout: 20_000 });
+  const batchUrl = page.url();
+  const rows = report.getByRole("listitem");
+
+  // With a change not saved: no question, the next draft opens, and «Annulla» gives the change back.
+  await rows.nth(0).getByRole("link", { name: /^Controlla e salva/ }).click();
+  await page.getByLabel("Titolo").fill("Pasta che non voglio");
+  await page.getByRole("button", { name: "Non la voglio" }).click();
+  const outcome = page.getByRole("status").filter({ hasText: "Scartata: «Pasta che non voglio»." });
+  await expect(outcome).toBeFocused();
+  await expect(page.getByLabel("Titolo")).toHaveValue("Pasta al pomodoro E2E");
+  await expect(page.getByRole("heading", { name: "Ne resta un'altra da controllare" })).toBeVisible();
+  await outcome.getByRole("button", { name: /^Annulla/ }).click();
+  await expect(page.getByRole("heading", { name: "Ne restano altre 2 da controllare" })).toBeVisible();
+  await page.getByRole("link", { name: "Aprila: Pasta che non voglio" }).click();
+  await expect(page.getByLabel("Titolo")).toHaveValue("Pasta che non voglio");
+  await page.getByRole("button", { name: "Non la voglio" }).click();
+  await expect(outcome).toBeFocused();
+
+  // From the list, in place.
+  await page.goto(batchUrl);
+  await expect(rows.nth(0)).toContainText("Scartata · puoi rimetterla fino al");
+  await rows.nth(0).getByRole("button", { name: "Rimettila: Pasta che non voglio" }).click();
+  await expect(rows.nth(0)).toContainText("Pronta da controllare");
+  await rows.nth(0).getByRole("button", { name: "Non la voglio: Pasta che non voglio" }).click();
+  await expect(report).toContainText("3 link: 2 pronte, 1 scartata");
+
+  // The two left, after a question; «Annulla» brings back those two only.
+  page.on("dialog", (d) => void d.accept());
+  await report.getByRole("button", { name: "Scarta le 2 da controllare" }).click();
+  await expect(report.getByText("Scartate 2 ricette.")).toBeVisible();
+  await expect(report).toContainText("3 link: 3 scartate");
+  await report.getByRole("button", { name: /^Annulla/ }).click();
+  await expect(report).toContainText("3 link: 2 pronte, 1 scartata");
+  await report.getByRole("button", { name: "Scarta le 2 da controllare" }).click();
+  await expect(report).toContainText("3 link: 3 scartate");
+
+  // On a small phone, after the last one, «Annulla» is there without scrolling.
+  await page.setViewportSize({ width: 375, height: 667 });
+  await rows.nth(2).getByRole("button", { name: /^Rimettila/ }).click();
+  await rows.nth(2).getByRole("link", { name: /^Controlla e salva/ }).click();
+  await page.getByRole("button", { name: "Non la voglio" }).click();
+  await expect(page).toHaveURL(batchUrl);
+  const undo = page.getByRole("button", { name: /^Annulla: rimetti / });
+  await expect(undo).toBeVisible();
+  // Not only inside the window: nothing, like the bar at the bottom, is over it.
+  await expect.poll(() => undo.evaluate((e) => {
+    const r = e.getBoundingClientRect();
+    return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  })).toBe(true);
+
+  // Nothing on hold any more, and the same link can be read again.
+  await page.goto("/importa");
+  await expect(page.getByRole("region", { name: "Da dove si importa" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Da finire" })).toHaveCount(0);
+  await page.getByLabel("Incolla il link").fill(links[0]!);
+  await page.getByRole("button", { name: "Importa", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Controlla e salva: Pasta al pomodoro E2E" })).toBeVisible({ timeout: 15_000 });
+});

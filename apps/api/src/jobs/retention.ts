@@ -1,4 +1,4 @@
-import { CALENDAR_LIMITS } from "@boh/contracts";
+import { CALENDAR_LIMITS, ImportLimits } from "@boh/contracts";
 import { type Database } from "@boh/db";
 import { zonedDate } from "@boh/domain";
 import { sql, type SQL } from "drizzle-orm";
@@ -27,7 +27,7 @@ export const RETENTION = {
   /** Finished, failed or cancelled jobs. */
   finishedJobsDays: 7,
   /** Drafts already saved or discarded keep the raw import payload (spec: max 7 days). */
-  closedDraftsDays: 7,
+  closedDraftsDays: ImportLimits.discardedDraftDays,
   /** Drafts never reviewed: kept longer so a guest does not lose unfinished work in a week. */
   openDraftsDays: 30,
   /** Import batches (progress view of finished imports). */

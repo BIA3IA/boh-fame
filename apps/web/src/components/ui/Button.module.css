@@ -70,6 +70,20 @@
   background: var(--primary-soft);
 }
 
+/* Words with the room of a button: a way out next to the actions that matter. */
+.quiet {
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.quiet:hover:not(:disabled, [aria-disabled="true"]) {
+  color: var(--text);
+  background: var(--primary-soft);
+}
+
 .danger {
   background: transparent;
   color: var(--danger);
