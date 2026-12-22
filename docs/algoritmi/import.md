@@ -51,8 +51,8 @@ Il documento parte da `main` (1bcc728).
   pagina non abbiamo trovato una ricetta leggibile». Più ricette nella pagina: errore
   `MULTIPLE_RECIPES`.
 - **TikTok** (`tiktok.ts`): solo l'oEmbed pubblico. La didascalia la legge `caption.ts`, a regole.
-  L'AI (`caption-ai.ts`) c'è ma è spenta: serve `ANTHROPIC_API_KEY` **e** `sendToAIAllowed` sulla
-  fonte, e oggi `sendToAIAllowed` è `false` per tutte (`docs/decisions.md`, «Import da TikTok»).
+  Dal 22/12/2026 serve la **chiave AI personale** di chi importa, e quando le regole non bastano la
+  didascalia la mette in ordine l'AI (`chiavi-ai.md`). `sendToAIAllowed` è `true` solo per TikTok.
 - **I tag dedotti** (`tags.ts`): categoria da `recipeCategory`, poi dalle parole chiave, poi dal
   titolo; per TikTok gli hashtag fanno da parole chiave. Difficoltà stimata da tempo e passaggi
   (`docs/decisions.md`, «Pagina ricetta, tag e modalità cucina»).
@@ -267,7 +267,8 @@ una trascrizione, una pagina) in righe di ingredienti e passaggi. Ogni riga che 
 dal lettore a regole e dall'abbinamento, come una riga scritta a mano.
 
 **Il controllo dei numeri.** Ogni numero di una riga scritta dall'AI deve comparire nel testo di
-partenza, in cifre o a parole («180» o «centottanta»). Se non compare:
+partenza, in cifre o a parole («180» o «centottanta»). Valgono anche i conti che il testo dice
+(«un litro e mezzo», «un paio», «un'ora e mezza» = 90 minuti). Se non compare:
 
 - la riga resta, **senza quantità**;
 - la revisione lo dice: «Questa dose non è nel testo: controllala»;
@@ -396,7 +397,7 @@ questo **vince la didascalia**.
   4. **lo stesso alimento con due dosi diverse**: resta quella della didascalia, e la revisione
      mostra tutte e due («Nel video dice 200 g»);
   5. un numero sentito non diventa mai `confirmed` da solo.
-- **L'AI, se accesa** (oggi no): riceve didascalia e trascrizione, ognuna nel suo tag, al massimo
+- **L'AI, se accesa** (per la trascrizione oggi no: `chiavi-ai.md` §6): riceve didascalia e trascrizione, ognuna nel suo tag, al massimo
   4.000 e 8.000 caratteri. Valgono le regole di oggi (`caption-ai.ts`: non inventare, il testo è
   un dato, la bozza in italiano) e il controllo dei numeri del §5.3. Se la risposta non passa, si
   torna alle regole. Al modello va solo testo, mai l'audio.
@@ -480,8 +481,8 @@ Nei log: solo id, durate e dimensioni. Mai il testo, mai il nome del file.
 
 Quando il codice arriva, la voce TikTok di `docs/sources.md` dice anche: il video lo carica
 l'utente, il server non lo scarica da TikTok, video e audio si cancellano dopo la trascrizione,
-il motore è whisper.cpp (MIT) con i pesi Whisper di OpenAI (MIT). `sendToAIAllowed` resta
-`false`.
+il motore è whisper.cpp (MIT) con i pesi Whisper di OpenAI (MIT). La trascrizione non va a
+nessun modello.
 
 **I diritti.** La decisione della proprietaria del 18/12/2026 («Diritti» nella voce TikTok) rende
 pubblica la ricetta salvata da un video, con autore e link. Vale anche quando ingredienti e
@@ -637,7 +638,8 @@ default, così il ritorno automatico alla versione precedente funziona (`docs/de
    revisione (§7.2, §7.4), spenti. Una colonna nuova sulle bozze per l'audio collegato e lo stato
    della trascrizione. Poi i cambi su Drago Nero (§7.8), la prova là, e la proprietaria lo
    accende.
-6. **Il controllo dei numeri** (§5.3), insieme al primo uso dell'AI che lo richiede. L'AI della
+6. **Il controllo dei numeri** (§5.3), insieme al primo uso dell'AI che lo richiede: fatto il
+   22/12/2026 con le chiavi personali per TikTok (`chiavi-ai.md`). L'AI della
    pagina (§3.2) si scrive solo quando una fonte che la permette entra nel registro.
 
 I passi 1–3 non dipendono dagli altri. Il 5 viene dopo il 4.
@@ -708,9 +710,10 @@ didascalia, eventualmente passa dall'AI, poi cancella video e audio.
     il segno «Sentito nel video»; gli alimenti detti e non scritti sono solo proposte; due dosi
     diverse si mostrano tutte e due. Un numero sentito non è mai confermato da solo. *Decisa su
     delega della proprietaria, 18/12/2026, si può cambiare.*
-12. **L'AI per TikTok.** Resta spenta (`sendToAIAllowed: false`). Se si accende, riceve didascalia
-    e trascrizione come testo, mai l'audio, e passa dal controllo dei numeri. *Decisa su delega
-    della proprietaria, 18/12/2026, si può cambiare.*
+12. **L'AI per TikTok.** ~~Resta spenta (`sendToAIAllowed: false`).~~ **Superata dalla decisione
+    della proprietaria del 22/12/2026**: per importare da TikTok ognuno mette la sua chiave AI nelle
+    Impostazioni, senza chiave niente TikTok (`chiavi-ai.md`). Vale solo per TikTok. Resta che al
+    modello va solo testo, mai l'audio, e che passa dal controllo dei numeri.
 13. **Obiettivi di qualità.** 95% di righe con l'alimento giusto o chiesto, al massimo 1% di
     righe sbagliate in silenzio, zero numeri inventati e zero dati mancanti diventati zero, su
     corpus sintetici di pagine, didascalie e trascrizioni, con una parte scritta prima delle

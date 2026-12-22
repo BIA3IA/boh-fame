@@ -94,10 +94,10 @@ beforeAll(async () => {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const client = new HttpTranscriberClient(baseUrl, TOKEN);
-  ctx = await createTestContext({ catalog: true, env: { TRANSCRIBE_ENABLED: "true", TRANSCRIBER_URL: baseUrl, TRANSCRIBER_TOKEN: TOKEN }, transcriber: client });
+  ctx = await createTestContext({ catalog: true, aiKeys: true, env: { TRANSCRIBE_ENABLED: "true", TRANSCRIBER_URL: baseUrl, TRANSCRIBER_TOKEN: TOKEN }, transcriber: client });
   importWorker = createImportWorker({ db: ctx.db, config: ctx.config, resolver, transport, now: importNow });
   transcribeWorker = new JobWorker({ db: ctx.db, handlers: { [TRANSCRIBE_JOB_TYPE]: transcribeJobHandler({ db: ctx.db, client }) } });
-  off = await createTestContext({ catalog: true });
+  off = await createTestContext({ catalog: true, aiKeys: true });
 });
 
 afterAll(async () => {
@@ -153,7 +153,7 @@ describe("a video added to a TikTok draft", () => {
   it("is heard, confirmed, merged into the empty fields, and saved without its transcript", async () => {
     const c = await ctx.account();
     const d = await draftFrom(ctx, c, HASHTAGS_ONLY);
-    expect(d.videoUpload).toEqual({ allowed: true, reason: null, maxBytes: 100 * 1024 * 1024, maxSeconds: 180, uploadsLeftToday: 10 });
+    expect(d.videoUpload).toEqual({ allowed: true, reason: null, needsKey: false, maxBytes: 100 * 1024 * 1024, maxSeconds: 180, uploadsLeftToday: 10 });
     expect(d.transcript).toBeNull();
     expect((d.recipe as RecipeInput).ingredients).toEqual([]);
 
@@ -494,6 +494,19 @@ describe("what the upload refuses", () => {
     await transcribeWorker.drain();
   });
 
+  it("a new video without the person's own AI key, before a byte of it is read", async () => {
+    const c = await ctx.account();
+    const d = await draftFrom(ctx, c, HASHTAGS_ONLY);
+    expect(d.videoUpload).toMatchObject({ allowed: true, needsKey: false });
+    await c.req("DELETE", "/me/ai-key");
+    expect(((await c.req("GET", `/recipe-drafts/${d.id}`)).json as RecipeDraft).videoUpload).toMatchObject({ allowed: false, needsKey: true, reason: expect.stringMatching(/chiave AI/) });
+    const before = await workFiles();
+    const res = await c.upload(`/recipe-drafts/${d.id}/video`, syntheticVideo({ say: SPOKEN }));
+    expect(res.status).toBe(403);
+    expect(res.json.error.code).toBe("AI_KEY_REQUIRED");
+    expect(await workFiles()).toEqual(before);
+  });
+
   it("someone else's draft, a draft that is not a video, a saved draft", async () => {
     const owner = await ctx.account();
     const d = await draftFrom(ctx, owner, HASHTAGS_ONLY);
@@ -515,6 +528,7 @@ describe("what the upload refuses", () => {
 
   it("answers «riprova tra poco» when the transcriber is down", async () => {
     const down = await createTestContext({
+      aiKeys: true,
       catalog: true,
       env: { TRANSCRIBE_ENABLED: "true", TRANSCRIBER_URL: "http://127.0.0.1:9", TRANSCRIBER_TOKEN: TOKEN },
     });

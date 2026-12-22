@@ -30,6 +30,14 @@ export const IMPORT_MESSAGES = {
   retrying: "Il sito non ha risposto: riproviamo tra poco.",
   internal: "Qualcosa è andato storto da parte nostra. Riprova.",
   tiktokNotVideo: "Questo link TikTok non porta a un video: apri il video e copia il link da «Condividi».",
+  // Personal AI key (docs/algoritmi/chiavi-ai.md §4). The page offers «Vai alle impostazioni».
+  aiKeyMissing: "Per importare da TikTok serve una tua chiave AI: aggiungila nelle impostazioni, poi riprova.",
+  aiKeyUnreadable: "Non riusciamo più a leggere la tua chiave AI: scrivila di nuovo nelle impostazioni, poi riprova.",
+  aiKeyRefused: "La tua chiave AI è stata rifiutata da chi te l'ha data: sostituiscila nelle impostazioni, poi riprova.",
+  aiUnavailable: "L'importazione da TikTok per ora non è disponibile. Gli altri siti funzionano, e puoi inserire la ricetta a mano.",
+  /** The answer was asked for (and maybe paid) and the draft could not be saved: never asked twice (§5). */
+  aiAsked:
+    "Abbiamo già chiesto all'AI di leggere questo video, ma qualcosa da parte nostra è andato storto prima di salvare la bozza. Non gliel'abbiamo chiesto di nuovo, perché ogni lettura si paga con la tua chiave. Se vuoi riprovare, incolla di nuovo il link.",
   tiktokUnavailable: "Questo video non è disponibile: è privato, è stato rimosso, oppure il link non è giusto.",
 } as const;
 

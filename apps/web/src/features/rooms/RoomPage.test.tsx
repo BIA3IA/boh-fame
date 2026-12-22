@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { apiError, deferred, json, renderRoutes, stubApi, type Handler } from "../../test-utils.tsx";
+import { roomListQuery, roomQuery } from "./data.ts";
 
 const ROOM = "11111111-1111-4111-8111-111111111111";
 const ROUND = "22222222-2222-4222-8222-222222222222";
@@ -193,54 +194,56 @@ describe("room: my panel and leaving", { timeout: 20_000 }, () => {
 });
 
 describe("room list", { timeout: 20_000 }, () => {
+  const amount = (value: string) => ({ required: { value, unit: "g" as const }, missing: { value, unit: "g" as const }, hasUnknownPart: false, quantityText: null });
+  const row = (value: string, over: Partial<ShoppingItem> = {}): ShoppingItem => ({
+    id: CANDIDATE,
+    origin: "recipe",
+    content: { key: "k", requirementIds: ["k"], ingredientId: null, name: "spaghetti", department: "dispensa", required: amount(value).required, missing: amount(value).missing, hasUnknownPart: false, product: null, uncertainty: null, recipes: [] },
+    restock: null,
+    name: "spaghetti",
+    quantityText: null,
+    department: "dispensa",
+    note: null,
+    checked: false,
+    checkedAt: null,
+    checkVersion: 0,
+    checkedBy: null,
+    addedBy: null,
+    state: "needed",
+    topUp: null,
+    paidCents: null,
+    addedToPantry: null,
+    version: 0,
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...over,
+  });
+  const listOf = (items: ShoppingItem[]) => ({
+    id: ROUND,
+    name: "Spesa della stanza",
+    owner: { kind: "room", roomId: ROOM },
+    canDelete: false,
+    status: "active",
+    recipeTitles: [],
+    recipes: [],
+    itemCount: 1,
+    checkedCount: 0,
+    version: 1,
+    createdAt: NOW,
+    updatedAt: NOW,
+    selections: [],
+    items,
+    context: { salesContextId: null, storeName: null, pantryId: null, pantryName: null, quoteId: null, computedAt: NOW, dataMode: null, storeUsable: true },
+    notice: null,
+    coveredByPantry: [],
+    totals: { knownCents: null, undeterminedRows: 1, complete: false },
+  });
+
   it("a tick on an amount that changed meanwhile is not saved: it says before and now, and the list is read again (issue #130)", async () => {
     const user = userEvent.setup();
-    const amount = (value: string) => ({ required: { value, unit: "g" as const }, missing: { value, unit: "g" as const }, hasUnknownPart: false, quantityText: null });
-    const row = (value: string, over: Partial<ShoppingItem> = {}): ShoppingItem => ({
-      id: CANDIDATE,
-      origin: "recipe",
-      content: { key: "k", requirementIds: ["k"], ingredientId: null, name: "spaghetti", department: "dispensa", required: amount(value).required, missing: amount(value).missing, hasUnknownPart: false, product: null, uncertainty: null, recipes: [] },
-      restock: null,
-      name: "spaghetti",
-      quantityText: null,
-      department: "dispensa",
-      note: null,
-      checked: false,
-      checkedAt: null,
-      checkVersion: 0,
-      checkedBy: null,
-      addedBy: null,
-      state: "needed",
-      topUp: null,
-      paidCents: null,
-      addedToPantry: null,
-      version: 0,
-      createdAt: NOW,
-      updatedAt: NOW,
-      ...over,
-    });
     let item = row("200");
     const bodies: unknown[] = [];
-    const list = () => ({
-      id: ROUND,
-      name: "Spesa della stanza",
-      owner: { kind: "room", roomId: ROOM },
-      canDelete: false,
-      status: "active",
-      recipeTitles: [],
-      recipes: [],
-      itemCount: 1,
-      checkedCount: 0,
-      version: 1,
-      createdAt: NOW,
-      updatedAt: NOW,
-      selections: [],
-      items: [item],
-      context: { salesContextId: null, storeName: null, pantryId: null, pantryName: null, quoteId: null, computedAt: NOW, dataMode: null, storeUsable: true },
-      notice: null,
-      coveredByPantry: [],
-      totals: { knownCents: null, undeterminedRows: 1, complete: false },
-    });
+    const list = () => listOf([item]);
     stubApi({
       "GET /meta": () => json(meta),
       "GET /me": () => apiError(401, "SESSION_REQUIRED"),
@@ -269,5 +272,109 @@ describe("room list", { timeout: 20_000 }, () => {
     expect(bodies).toEqual([{ checked: true, seen: amount("200") }, { checked: true, seen: amount("800") }]);
     await waitFor(() => expect(box()).toBeChecked());
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  const base = (over: Record<string, (init: RequestInit | undefined, url: string) => Response | Promise<Response>>) =>
+    stubApi({
+      "GET /meta": () => json(meta),
+      "GET /me": () => apiError(401, "SESSION_REQUIRED"),
+      "GET /pantries": () => apiError(401, "SESSION_REQUIRED"),
+      ...over,
+    });
+
+  it("a room that could not be read is not shown as closed: loading, then the error with a retry", async () => {
+    const user = userEvent.setup();
+    let failing = true;
+    base({
+      [`GET /rooms/${ROOM}`]: () => (failing ? apiError(500, "INTERNAL", "Il server non risponde.") : json(room)),
+      [`GET /rooms/${ROOM}/list`]: () => json(listOf([row("200")])),
+    });
+    renderRoutes(routes, `/gruppi/${ROOM}/lista`);
+    expect(await screen.findByRole("alert", {}, { timeout: 15_000 })).toHaveTextContent("Il server non risponde.");
+    expect(screen.queryByText(/La stanza è (chiusa|scaduta)/)).toBeNull();
+    failing = false;
+    await user.click(screen.getByRole("button", { name: "Riprova" }));
+    await screen.findByRole("checkbox", { name: /^Spaghetti/ }, LAZY);
+    expect(screen.queryByText(/La stanza è (chiusa|scaduta)/)).toBeNull();
+    expect(screen.getByRole("checkbox", { name: /^Spaghetti/ })).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("never read and failed: no poll puts the page back to «loading» in place of «Riprova»; with something on screen it goes on", () => {
+    const error = new Error("boom");
+    for (const query of [roomQuery(ROOM), roomListQuery(ROOM)]) {
+      const every = (state: object) => (query.refetchInterval as unknown as (q: { state: object }) => number | false)({ state });
+      expect(every({ data: undefined, error, fetchFailureCount: 3 })).toBe(false);
+      expect(every({ data: { state: "voting" }, error, fetchFailureCount: 3 })).toBeGreaterThan(0);
+      expect(every({ data: undefined, error: null, fetchFailureCount: 0 })).toBeGreaterThan(0);
+    }
+  });
+
+  it("a room that closes while someone edits a row says so, and the open form gives way to the reason", async () => {
+    const user = userEvent.setup();
+    let state: RoomView["state"] = "voting";
+    base({
+      [`GET /rooms/${ROOM}`]: () => json({ ...room, state }),
+      [`GET /rooms/${ROOM}/list`]: () => json(listOf([row("200")])),
+    });
+    renderRoutes(routes, `/gruppi/${ROOM}/lista`);
+    await user.click(await screen.findByRole("button", { name: "Modifica spaghetti" }, LAZY));
+    await user.type(screen.getByLabelText("Nota"), "integrali");
+    expect(screen.getByRole("button", { name: "Salva" })).toBeEnabled();
+    state = "closed";
+    expect(await screen.findByText(/La stanza è stata chiusa: la lista non si può più cambiare/, {}, { timeout: 10_000 })).toBeInTheDocument();
+    // The live region says it; the page keeps its own line too.
+    expect(screen.getAllByRole("status").some((s) => s.classList.contains("visually-hidden") && /stata chiusa/.test(s.textContent ?? ""))).toBe(true);
+    expect(screen.queryByRole("button", { name: "Salva" })).toBeNull();
+    // The focus was in the form that went away: it goes back to the button that opened it.
+    expect(screen.getByRole("button", { name: "Modifica spaghetti" })).toHaveFocus();
+    expect(screen.getByRole("note")).toHaveTextContent(/non è stato salvato/);
+    // A closed room does not open the form at all: the reason is there instead.
+    await user.click(screen.getByRole("button", { name: "Modifica spaghetti" }));
+    await user.click(screen.getByRole("button", { name: "Modifica spaghetti" }));
+    expect(screen.queryByRole("textbox", { name: "Nota" })).toBeNull();
+    expect(screen.getByText(/La stanza non è più aperta/)).toBeInTheDocument();
+  });
+
+  it("saving one field sends only that one: a note someone else wrote meanwhile stays", async () => {
+    const user = userEvent.setup();
+    let item = row("200");
+    const patches: Record<string, unknown>[] = [];
+    base({
+      [`GET /rooms/${ROOM}`]: () => json(room),
+      [`GET /rooms/${ROOM}/list`]: () => json(listOf([item])),
+      [`PATCH /rooms/${ROOM}/list/items/${CANDIDATE}`]: (init) => {
+        patches.push(JSON.parse(String(init?.body)));
+        item = { ...item, paidCents: 250, version: item.version + 1 };
+        return json(item);
+      },
+    });
+    renderRoutes(routes, `/gruppi/${ROOM}/lista`);
+    await screen.findByRole("button", { name: "Modifica spaghetti" }, LAZY);
+    item = { ...item, note: "integrali", version: 1 };
+    await user.click(screen.getByRole("button", { name: "Modifica spaghetti" }));
+    // The form shows the row as it is now, not as it was when the page opened.
+    await waitFor(() => expect(screen.getByLabelText("Nota")).toHaveValue("integrali"), { timeout: 10_000 });
+    await user.type(screen.getByLabelText(/^Prezzo pagato/), "2,50");
+    await user.click(screen.getByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(patches).toEqual([{ expectedVersion: 1, paidCents: 250 }]));
+  });
+
+  it("«Annulla» forgets what was written: the form opens again on what the row says", async () => {
+    const user = userEvent.setup();
+    let state: RoomView["state"] = "voting";
+    base({
+      [`GET /rooms/${ROOM}`]: () => json({ ...room, state }),
+      [`GET /rooms/${ROOM}/list`]: () => json(listOf([row("200", { note: "integrali" })])),
+    });
+    renderRoutes(routes, `/gruppi/${ROOM}/lista`);
+    const more = await screen.findByRole("button", { name: "Modifica spaghetti" }, LAZY);
+    await user.click(more);
+    await user.type(screen.getByLabelText("Nota"), " grossi");
+    await user.click(screen.getByRole("button", { name: "Annulla" }));
+    await user.click(more);
+    expect(screen.getByLabelText("Nota")).toHaveValue("integrali");
+    state = "closed";
+    // Nothing was being written: the reason does not say that something was lost.
+    expect(await screen.findByText(/La stanza non è più aperta/, {}, { timeout: 10_000 })).not.toHaveTextContent(/non è stato salvato/);
   });
 });

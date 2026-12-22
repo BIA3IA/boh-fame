@@ -13,6 +13,7 @@ import { weekShoppingRoutes } from "./routes/week-shopping.ts";
 import { mealCommentRoutes } from "./routes/meal-comments.ts";
 import { mealOptionRoutes } from "./routes/meal-options.ts";
 import { cookingRoutes } from "./routes/cooking.ts";
+import { aiKeyRoutes } from "./routes/ai-keys.ts";
 import { dietaryRoutes } from "./routes/dietary.ts";
 import { wheelRoutes } from "./routes/wheel.ts";
 import { houseRoutes } from "./routes/houses.ts";
@@ -127,6 +128,7 @@ export function createApp(input: Deps) {
   api.route("/", cookingRoutes);
   api.route("/", roomRoutes);
   api.route("/", dietaryRoutes);
+  api.route("/", aiKeyRoutes);
   api.route("/", wheelRoutes);
   api.route("/", houseRoutes);
   api.route("/", calendarRoutes);

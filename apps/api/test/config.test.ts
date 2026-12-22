@@ -12,9 +12,17 @@ describe("configuration (spec §24.5)", () => {
     expect(cfg.secureCookies).toBe(true);
   });
   it("treats empty variables (VAR= in a .env file) as unset", () => {
-    const cfg = loadConfig({ DATABASE_URL: "postgres://x", OIDC_ISSUER: "", OIDC_CLIENT_ID: "", OIDC_CLIENT_SECRET: " ", AUTH_ALLOWED_EMAILS: "", ANTHROPIC_API_KEY: "" });
+    const cfg = loadConfig({ DATABASE_URL: "postgres://x", OIDC_ISSUER: "", OIDC_CLIENT_ID: "", OIDC_CLIENT_SECRET: " ", AUTH_ALLOWED_EMAILS: "", AI_KEYS_SECRET: "" });
     expect(cfg.oidcEnabled).toBe(false);
-    expect(cfg.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(cfg.AI_KEYS_SECRET).toBeUndefined();
+  });
+  it("wants a long secret for the personal AI keys, and no fake provider in production", () => {
+    const base = { DATABASE_URL: "postgres://x", APP_ORIGIN: "https://a.example" };
+    expect(loadConfig({ ...base, NODE_ENV: "production" }).AI_KEYS_SECRET).toBeUndefined();
+    expect(() => loadConfig({ ...base, AI_KEYS_SECRET: "corto" })).toThrow(/AI_KEYS_SECRET/);
+    expect(() => loadConfig({ ...base, NODE_ENV: "production", AI_TEST_UPSTREAM: "http://127.0.0.1:1" })).toThrow(/AI_TEST_UPSTREAM/);
+    // The server's own key is gone: nobody uses someone else's.
+    expect(loadConfig({ ...base, ANTHROPIC_API_KEY: "sk-test" })).not.toHaveProperty("ANTHROPIC_API_KEY");
   });
   it("explains missing variables", () => {
     expect(() => loadConfig({})).toThrow(/DATABASE_URL/);

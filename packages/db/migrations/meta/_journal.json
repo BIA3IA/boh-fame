@@ -232,6 +232,13 @@
       "when": 1797917712789,
       "tag": "0032_meal-votes",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797931953077,
+      "tag": "0033_ai-provider-keys",
+      "breakpoints": true
     }
   ]
 }
